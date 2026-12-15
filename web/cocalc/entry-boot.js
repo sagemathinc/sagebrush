@@ -12,6 +12,8 @@
 // conat client is a one-line swap there. A failure to open is said in the page's status as plain text, never thrown on.
 // Milestone M1 is read-only: the store is given a read-only view of the session (its caps.write false), so a save is
 // refused as "not saved: read-only here", never reported saved, until the write path (M2) turns ENTRY_WRITES on.
+// With it on (web/cocalc/entry-writes.js): the store keeps this tab's drafts, and once the file is open the notebook's
+// edits and runs reach it, with the "changed on disk" dialog and the offers of drafts and recovery copies.
 // The tab's storage falls back to this page's memory where the browser refuses it (site data blocked): the landing
 // fragment still goes first, and the session lasts as long as the page.
 // Tests only: on a loopback page (127.0.0.1, localhost), never an entry's own origin (p-<k>.sagebrushusercontent.com or
@@ -21,6 +23,7 @@ import { openSession } from "./session.js";
 import { CocalcProjectStore } from "./store.js";
 import { isCocalcEntry, trustBar } from "./trust-bar.js";
 import { connect as defaultConnect } from "./connect.js";
+import { entryDrafts, wireEntryWrites } from "./entry-writes.js";
 
 /** CoCalc's site: the hub the session exchanges its code with, and where pasted pictures are served from. */
 export const COCALC_HUB = "https://cocalc.ai";
@@ -57,7 +60,10 @@ export function sharedStorage(win) {
   if (!s) return null;
   return {
     getItem: (k) => { try { return s.getItem(k); } catch { return null; } },
-    setItem: (k, v) => { try { s.setItem(k, v); } catch {} },
+    // (whether it was written: false when the browser refuses it (a full quota), so a sign-out that can't be recorded
+    //  is made one that signs every tab out, web/cocalc/session.js)
+    setItem: (k, v) => { try { s.setItem(k, v); return true; } catch { return false; } },
+    removeItem: (k) => { try { s.removeItem(k); } catch {} },
   };
 }
 // (the session as the store sees it in M1: the same object, its caps.write false)
@@ -82,17 +88,20 @@ export function startCocalcEntry({ doc = globalThis.document, win = globalThis.w
   });
   // (handled by finishCocalcEntry; never an unhandled rejection while the page loads)
   ready.catch(() => {});
-  return { hub, ready };
+  return { hub, ready, channel: (name) => new win.BroadcastChannel(name) };
 }
 
 /**
  * Step 2: the session's file opened, and the trust bar shown.
  * @param entry what startCocalcEntry returned; o.open(store, path) the page's own open of a store in its notebook;
  * o.root the trust bar's element; o.doc the document; o.status(text) the page's status line; o.onDownload, o.flushEdits, o.lockEdits,
- * o.onSignedOut the trust bar's (web/cocalc/trust-bar.js); o.createStore(opts) the store (tests)
+ * o.onSignedOut the trust bar's (web/cocalc/trust-bar.js); o.createStore(opts) the store (tests); with writes on
+ * (o.writes, ENTRY_WRITES by default): o.notebook the page's notebook (on, snapshot, applyRemote), o.dialogRoot where the
+ * "changed on disk" dialog and the offers go (o.root by default), o.kv the drafts' storage (tests),
+ * o.historyAfter the TimeTravel menu item, o.hostLog the optional source of history records
  * @returns {{files, session, store, bar} | {handedOff: true} | {failed: Error}}
  */
-export async function finishCocalcEntry(entry, { open, root, doc = globalThis.document, status = () => {}, onDownload = null, flushEdits = null, lockEdits = undefined, onSignedOut = () => {}, createStore = (o) => new CocalcProjectStore(o) }) {
+export async function finishCocalcEntry(entry, { open, root, doc = globalThis.document, status = () => {}, onDownload = null, flushEdits = null, lockEdits = undefined, onSignedOut = () => {}, createStore = (o) => new CocalcProjectStore(o), writes = ENTRY_WRITES, notebook = null, historyAfter = null, hostLog = undefined, dialogRoot = root, kv = undefined, confirm = undefined }) {
   let r;
   try {
     r = await entry.ready;
@@ -106,13 +115,51 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
     const { files, session } = r;
     const path = session.path ?? "";
     if (typeof path !== "string") throw new Error("the answer named no file");
-    const store = path ? createStore({ files, session: ENTRY_WRITES ? session : readOnlyView(session), path }) : null;
+    // (with writes on, this tab's drafts, its session marker written first: web/cocalc/drafts.js)
+    const tabs = writes && path ? await entryDrafts({ session, path, channel: entry.channel ?? (() => null), ...(kv ? { kv } : {}) }) : null;
+    const store = path ? createStore({ files, session: writes ? session : readOnlyView(session), path, writes, ...(tabs ? { drafts: tabs.drafts, isLive: tabs.isLive } : {}) }) : null;
     const bar = trustBar({ session, store, root, doc, path, onDownload, flushEdits, lockEdits, onSignedOut });
     if (store) {
+      if (writes) store.historyStatus = bar.setHistory;
+      // (saving wired before the file opens, so the offers its first read finds are shown: the notebook's edits and
+      //  runs (none while it loads), the "changed on disk" dialog, the offers of drafts and recovery copies)
+      const unwire = writes && notebook ? wireEntryWrites({ store, notebook, root: dialogRoot, doc, confirm, onCopy: (p, o) => status(o?.kept ? `Saved a copy in the project as ${p}. You kept editing meanwhile, so this notebook still has your newer edits: choose again what to do with them.` : `Saved a copy in the project as ${p}.`) }) : null;
+      // (the store closed (sign-out, or the page leaving the file): the wiring off, and this tab stops answering for its
+      //  drafts, so no listener is left on a dead store)
+      if (unwire || tabs) store.onClose(() => { unwire?.(); tabs?.close(); });
+      if (tabs?.memoryOnly) status("This browser blocks site storage: unsaved work is kept only while this page is open.");
       // (signed out while the file was read: the store, closed, discarded what it read; nothing opened, nothing to say)
-      try { await open(store, path); } catch (e) { if (!store.closed) throw e; return { files, session, store, bar }; }
-      // (a file that couldn't be read because the sign-in had lapsed is read again once it is back; never once signed out)
-      session.on("reconnected", () => { if (store.state === "refused" && !store.closed) Promise.resolve(open(store, path)).catch(() => {}); });
+      // (the "Can't open" placeholder isn't the user's document, but it can be edited: anything typed there, a renamed
+      //  notebook or a cell added, would be lost when the file is read again on reconnect (#13713). So the page's view of
+      //  the placeholder is noted as it was shown, and a reconnect reads the file again only while it's unchanged; else it
+      //  says why, and nothing is replaced. The page's edit lock is never touched)
+      const snap = () => { try { return JSON.stringify(notebook?.snapshot?.() ?? null); } catch { return null; } };
+      let shownPlaceholder = null;
+      const notePlaceholder = () => { shownPlaceholder = store.placeholderShown && notebook ? snap() : null; };
+      try { await open(store, path); } catch (e) { unwire?.(); tabs?.close(); if (!store.closed) throw e; return { files, session, store, bar }; }
+      notePlaceholder();
+      if (writes && notebook && historyAfter && path.endsWith(".ipynb")) {
+        const { wireProjectHistory } = await import("./history-view.js");
+        wireProjectHistory({ doc, after: historyAfter, files, path, notebook, store, hostLog });
+      }
+      // (a file that couldn't be read because the sign-in had lapsed is read again once it is back; never once signed out,
+      //  and never over edits made to the placeholder meanwhile)
+      const edited = () => shownPlaceholder !== null && snap() !== shownPlaceholder;
+      const keptEdits = () => status("Reconnected, but this notebook wasn't read again from CoCalc: it has changes made here that would be replaced. Download it to keep them, then open the notebook from CoCalc again.");
+      session.on("reconnected", () => {
+        if (store.state !== "refused" || store.closed) return;
+        if (edited()) return keptEdits();
+        // (and checked again after the read, just before the page would show it: a cell typed while the file was being
+        //  read is kept too, the file's version not shown over it (a TESTS review))
+        // (the page's document, not the file's, is then what the load gives: the page attaches it again, the store stays
+        //  refused, and the placeholder compared stays the one shown, so a later reconnect doesn't read over it either)
+        let kept = false;
+        store.loadGuard = () => { if (!edited()) return null; kept = true; return notebook.snapshot(); };
+        Promise.resolve(open(store, path)).then(() => { if (kept) keptEdits(); else notePlaceholder(); }, () => {
+          store.loadGuard = null;
+          if (kept) keptEdits(); else notePlaceholder();
+        });
+      });
     } else status("Open a notebook from CoCalc to see it here.");
     return { files, session, store, bar };
   } catch (e) {

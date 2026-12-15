@@ -12,12 +12,13 @@
 //     page made the entry's), not the site's or none.
 // Build web/dist first (bun web/build.ts), then
 //   node web/test-cocalc-entry-page.mjs
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "./test-port.mjs";
+import { runChild } from "./test-deadline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -26,12 +27,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const get = async (url) => { const r = await fetch(url); await r.arrayBuffer(); return r; };
 let failures = 0, count = 0;
 const ok = (c, what) => { count++; console.log((c ? "ok   " : "FAIL ") + what); if (!c) failures++; };
-let at = "building the entry";
-// (a cold engine on a shared runner can take minutes to start: the budget covers the waits below, 120 s + 240 s, and the rest)
-setTimeout(() => { console.log(`FAIL the test did not end within 480 s; it was at: ${at}`); process.exit(1); }, 480_000).unref();
+let at = "building the entry", build;
+// (a cold engine on a shared runner can take minutes to start: the budget covers the waits below, 120 s + 240 s, and the rest;
+//  the entry is built by a child awaited, not run synchronously, so this can fire during the build too and stop it, #5715)
+setTimeout(() => { console.log(`FAIL the test did not end within 480 s; it was at: ${at}`); build?.kill(); process.exit(1); }, 480_000).unref();
 
 const out = mkdtempSync(join(tmpdir(), "sb-entry-page-"));
-execFileSync(process.env.BUN ?? "bun", [join(here, "cocalc-entry.mts"), join(here, "dist"), out], { stdio: "inherit" });
+await (build = runChild(process.env.BUN ?? "bun", [join(here, "cocalc-entry.mts"), join(here, "dist"), out]));
 const server = spawn("python3", [join(here, "serve.py"), "0"], { env: { ...process.env, SB_DIST: out }, stdio: ["ignore", "pipe", "ignore"] });
 const port = await new Promise((r) => server.stdout.once("data", (d) => r(Number(String(d).trim()))));
 const base = `http://127.0.0.1:${port}/`;
@@ -95,10 +97,16 @@ try {
   ok((await ev("location.hash")) === "" && /Files in CoCalc project Entry test · signed in as Tester\./.test(await ev("document.querySelector('.sb-trust-bar')?.textContent ?? ''")), "the landing fragment gone, the trust bar naming the project");
 
   at = "running Python";
-  await ev(`(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()`);
+  // (#6276: the cell's text locked while the entry can't write, and the cell run by its own Run button, a real hover and
+  //  click: run-only hides nothing that runs)
+  const readOnlyAtRun = await ev("sagebrush.notebook.cells()[0].ta.readOnly");
+  const runAt = await ev(`(() => { const b = sagebrush.notebook.cells()[0].el.querySelector(".runb"); b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width }; })()`);
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: runAt.x, y: runAt.y });
+  const runShown = await ev(`getComputedStyle(sagebrush.notebook.cells()[0].el.querySelector(".runb")).visibility === "visible"`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: runAt.x, y: runAt.y, button: "left", clickCount: 1 });
   await until(`/42|Error|Traceback/.test(sagebrush.notebook.cells()[0].out.textContent)`, 240000,
     `({ ...${kernelState}, input: sagebrush.notebook.cells()[0].input?.value ?? null, output: sagebrush.notebook.cells()[0].out.textContent })`);
-  ok((await ev("sagebrush.notebook.cells()[0].out.textContent")).trim() === "42", "Python runs under the entry's headers");
+  ok((await ev("sagebrush.notebook.cells()[0].out.textContent")).trim() === "42" && readOnlyAtRun === true && runAt.w > 0 && runShown, `Python runs under the entry's headers, by the cell's Run button, its text locked here (#6276: ${JSON.stringify({ readOnlyAtRun, runAt, runShown })})`);
 
   at = "the service worker's copy";
   await until("navigator.serviceWorker.controller !== null || (location.reload(), false)", 60000).catch(() => {});
@@ -112,6 +120,43 @@ try {
   const sw = await ev(`(async () => { try { const r = await fetch("./"); return { via: !!navigator.serviceWorker.controller, status: r.status, xfo: r.headers.get("x-frame-options"), csp: r.headers.get("content-security-policy"), meta: (await r.text()).includes('name="sagebrush-entry"') }; } catch (e) { return { error: String(e) }; } })()`);
   ok(sw.via && sw.status === 200 && sw.meta && sw.xfo === "DENY" && /frame-ancestors 'none'/.test(sw.csp ?? ""), `with the server gone, the service worker serves the entry's page with the entry's headers (${JSON.stringify({ ...sw, csp: undefined })})`);
 
+  at = "the notebook read-only while the entry can't write";
+  // (#6276: milestone M1's store can't write (entry-boot.js ENTRY_WRITES), so the notebook opens run-only (as it did
+  // before the reload above, where its cell ran): text typed into a cell isn't taken, nor a new text cell, a title or a
+  // language, so no edit is offered and then refused as a save.  The page may still be the one whose cell ran (the
+  // service worker already in control, no reload): the run's own save, of the notebook as it was, was refused then, and
+  // is kept.  What is checked is that no edit reached a refused save: a refused document, if any, is the notebook as
+  // it stood before the typing: its one cell's code, no new cell, the title not the one typed, its language)
+  const editRefused = `((d, b) => d != null && (d.cells?.length !== 1 || d.cells[0].code !== "print(6 * 7)" || /Renamed/.test(d.name ?? "") || d.mode !== b.mode))(sagebrush.notebook.store?.refusedDoc, globalThis.__before)`;
+  const typed = await ev(`(() => {
+    const nb = sagebrush.notebook, ta = nb.cells()[0].ta; globalThis.__before = nb.snapshot(); const refusedBefore = ${editRefused}; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    const inserted = document.execCommand("insertText", false, " # typed");
+    const name = document.querySelector("#nbname"), mode = document.querySelector("#mode"), addmd = document.querySelector("#addmd"), title = name.value, lang = nb.mode;
+    name.focus(); name.select();
+    const renamed = document.execCommand("insertText", false, "Renamed");
+    addmd.click();
+    return { refusedBefore, runOnly: nb.store?.runOnly ?? null, readOnly: ta.readOnly, cls: document.querySelector("#cells").classList.contains("runonly"), inserted, code: ta.value, model: nb.snapshot().cells[0].code,
+      renamed, titleKept: name.value === title, modeOff: mode.disabled, addOff: addmd.disabled, cells: nb.cells().length, langKept: nb.mode === lang };
+  })()`);
+  await sleep(1000);
+  const refusedAfterTyping = await ev(editRefused);
+  ok(typed.runOnly === true && typed.readOnly && typed.cls && !typed.inserted && typed.code === "print(6 * 7)" && typed.model === "print(6 * 7)" && !typed.refusedBefore && !refusedAfterTyping, `the notebook opens run-only: typing changes nothing and no save is refused (${JSON.stringify({ ...typed, refusedAfterTyping })})`);
+  ok(!typed.renamed && typed.titleKept && typed.modeOff && typed.addOff && typed.cells === 1 && typed.langKept && !refusedAfterTyping, `…nor do the page's controls: the title, the language, + Text cell (${JSON.stringify(typed)})`);
+
+  // (#8579: the page calls setRunOnly again with the same value each time the writer changes: a notebook already
+  // run-only is locked and guarded again, every field (a new text cell's too) read-only, nothing typed taken or refused)
+  const again = await ev(`(() => {
+    const nb = sagebrush.notebook;
+    for (const c of nb.cells()) c.ta.readOnly = false;
+    nb.setRunOnly(true);
+    const ta = nb.cells()[0].ta; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    const inserted = document.execCommand("insertText", false, " # again");
+    return { allLocked: nb.cells().every((c) => c.ta.readOnly), inserted, code: ta.value, model: nb.snapshot().cells[0].code };
+  })()`);
+  await sleep(500);
+  const refusedAgain = await ev(editRefused);
+  ok(again.allLocked && !again.inserted && again.code === "print(6 * 7)" && again.model === "print(6 * 7)" && !refusedAgain, `…and set run-only again (the same value): every field locked again, nothing typed taken or refused (${JSON.stringify({ ...again, refusedAgain })})`);
+
   at = "signing out with an edit that can't be saved";
   // (a real click on a trust bar button, found by its text and scrolled into view, so the browser may ask before the
   // page is left)
@@ -121,6 +166,9 @@ try {
     for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at2.x, y: at2.y, button: "left", clickCount: 1 });
   };
   const barStatus = "document.querySelector('.sb-trust-status')?.textContent ?? ''";
+  // (an edit that reached the notebook all the same, as the store's own guard behind the read-only editor: the editor
+  // unlocked here, so the store, which still can't write, refuses its save)
+  await ev("(sagebrush.notebook.setRunOnly(false), true)");
   // (the editor as sign-out flushes it: locked from the click, so nothing typed meanwhile can be lost)
   await ev(`(() => { const nb = sagebrush.notebook, saved = nb.saved; nb.saved = () => { globalThis.__lockedAtFlush = nb.cells()[0].ta.readOnly; return saved(); }; return true; })()`);
   // (an edit typed into the cell, as the browser's own text insertion does it (its input event and all), and Sign out
@@ -130,7 +178,9 @@ try {
   const beforeAutosave = await ev(`(() => {
     const ta = sagebrush.notebook.cells()[0].ta; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
     if (!document.execCommand("insertText", false, " # kept")) return "no insertText";
-    const before = !sagebrush.notebook.store?.refusedDoc;
+    // (this edit's own autosave not run yet: the document a save refused, if any, doesn't hold it.  One may be there
+    //  already: the run's output, refused on a page the service worker didn't reload first (#8383))
+    const before = !sagebrush.notebook.store?.refusedDoc?.cells?.some((c) => (c.code ?? "").includes("# kept"));
     const b = [...document.querySelectorAll('.sb-trust-bar button')].find((x) => x.textContent === "Sign out of Sagebrush" && !x.hidden);
     if (!b) return "no Sign out button";
     b.click();
