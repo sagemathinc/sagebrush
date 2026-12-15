@@ -766,12 +766,21 @@ def module_shas():
 UNREADABLE = "unreadable"
 
 
+def _no_duplicate_keys(pairs):
+    """json's object_pairs_hook: a key named twice in one object (after decoding, so an escaped spelling too) makes the
+    pins unreadable, never the last one silently winning (the Codex review of #16719)."""
+    keys = [k for k, _ in pairs]
+    if len(set(keys)) != len(keys):
+        raise ValueError("a key named twice")
+    return dict(pairs)
+
+
 def pin_shas():
     """Each module's pin (wasm/pins.json); None for one readable pins omit (a module just added, its pins pending), and
-    UNREADABLE for every one when the pins can't be read."""
+    UNREADABLE for every one when the pins can't be read (or name a key twice anywhere)."""
     try:
         with open(os.path.join(ROOT, "wasm", "pins.json")) as f:
-            mods = json.load(f)["modules"]
+            mods = json.load(f, object_pairs_hook=_no_duplicate_keys)["modules"]
         return {m: mods[m]["sha256"] if m in mods else None for m in MODULES}
     except (OSError, KeyError, ValueError, TypeError, AttributeError):
         return dict.fromkeys(MODULES, UNREADABLE)

@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync, writeFileSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { strictParse } from "./size-measure.mjs";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm"];
@@ -111,26 +112,23 @@ export function sourceOf(root = ROOT, rev = "HEAD") {
 // pins.json: {"v": 1, "source": <64 hex>, "modules": {<name>: {"sha256": <64 hex>, "bytes": <n>}}}, exactly the five
 // names (or exactly `modules`: another checkout's set, read by baseModules).  "source" (sourceOf) names the source
 // the modules are the build of; without it, or when it isn't this tree's, the pins are pending (pinsState).
-// (a module named twice in pins.json's text: JSON.parse would keep the last silently)
-// (and a top-level key named twice: a second "modules" would hide the first, a tampered pin behind a set that omits it,
-// read as pending; the Codex review of #16689.  Module names never collide with these keys)
-function duplicated(text) {
-  const seen = new Set(), twice = new Set();
-  for (const m of String(text).matchAll(/"(sagebrush-[A-Za-z0-9_.-]+\.wasm)"\s*:/g)) (seen.has(m[1]) ? twice : seen).add(m[1]);
-  for (const key of ["v", "source", "modules"]) if ((String(text).match(new RegExp(`"${key}"\\s*:`, "g")) ?? []).length > 1) twice.add(key);
-  return [...twice];
+// pins.json's text, parsed with every key DECODED before it is compared (size-measure.mjs strictParse): a key named
+// twice anywhere, at the top ("v", "source", "modules"), a module's name, or a field inside a pin, escaped
+// ("\\u006dodules") or not, is refused.  JSON.parse would keep the last silently: a second "modules" hides a tampered
+// first, read as a pending pin (the Codex reviews of #16689 and #16719).  Integers only; nesting bounded.
+export function pinsDoc(text) {
+  try {
+    return strictParse(String(text));
+  } catch (e) {
+    const d = /^duplicate key ("(?:[^"\\]|\\.)*")/.exec(e.message);
+    if (d) throw new Error(`wasm/pins.json names ${JSON.parse(d[1])} more than once`);
+    throw new Error(`wasm/pins.json is not valid JSON: ${e.message}`);
+  }
 }
 // `partial`: the set may omit modules of `modules` (never the engine's, never a name outside it).  Only readPins passes
 // it, and only for pins that turn out pending (below)
 export function parsePins(text, modules = MODULES, { partial = false } = {}) {
-  const twice = duplicated(text);
-  if (twice.length) throw new Error(`wasm/pins.json names ${twice.join(", ")} more than once`);
-  let doc;
-  try {
-    doc = JSON.parse(text);
-  } catch (e) {
-    throw new Error(`wasm/pins.json is not valid JSON: ${e.message}`);
-  }
+  const doc = pinsDoc(text);
   if (doc?.v !== 1 || typeof doc.modules !== "object" || doc.modules === null) throw new Error('wasm/pins.json: expected {"v": 1, "modules": {...}}');
   const extra = Object.keys(doc).filter((k) => !["v", "source", "modules"].includes(k));
   if (extra.length) throw new Error(`wasm/pins.json: unknown keys ${extra.join(", ")}`);
@@ -154,7 +152,7 @@ export const loadPins = (root = ROOT, modules = MODULES) => parsePins(readFileSy
 export function loadPinsSource(root = ROOT, modules = MODULES) {
   const text = readFileSync(pinsPath(root), "utf8");
   parsePins(text, modules, { partial: true });
-  return JSON.parse(text).source ?? null;
+  return pinsDoc(text).source ?? null;
 }
 // The pins with their state (design/wasm-artifacts.md section 13, "Adding a module").  A module newly added to MODULES
 // has no pin until master's pin commit after its merge: a pull request never writes wasm/pins.json, so until then the
@@ -166,7 +164,7 @@ export function loadPinsSource(root = ROOT, modules = MODULES) {
 // The state of pins.json's text for `source` (ci-paths reads it at a revision): pending when it omits a module of
 // `modules`, or records another source or none; else current.  (Only the state: readPins also checks the pins.)
 export function pinsTextState(text, source, modules = MODULES) {
-  const doc = JSON.parse(text);
+  const doc = pinsDoc(text);
   if (modules.some((n) => !(n in (doc?.modules ?? {})))) return "pending";
   const recorded = doc.source ?? null;
   return recorded !== null && source !== null && recorded === source ? "current" : "pending";
@@ -174,7 +172,7 @@ export function pinsTextState(text, source, modules = MODULES) {
 export function readPins(root = ROOT, { source = sourceOf(root), modules = MODULES } = {}) {
   const text = readFileSync(pinsPath(root), "utf8");
   const pins = parsePins(text, modules, { partial: true });
-  const recorded = JSON.parse(text).source ?? null;
+  const recorded = pinsDoc(text).source ?? null;
   const unpinned = modules.filter((n) => !(n in pins));
   const state = recorded !== null && source !== null && recorded === source && unpinned.length === 0 ? "current" : "pending";
   return { pins, state, recorded, unpinned };
@@ -209,15 +207,12 @@ export function ownModules(root) {
   return MODULES.filter((n) => names.includes(n));
 }
 export function baseModules(root) {
-  let doc, text;
+  let doc;
   try {
-    text = readFileSync(pinsPath(root), "utf8");
-    doc = JSON.parse(text);
+    doc = pinsDoc(readFileSync(pinsPath(root), "utf8"));
   } catch (e) {
     throw new Error(`${pinsPath(root)}: ${e.message}`);
   }
-  const twice = duplicated(text);
-  if (twice.length) throw new Error(`${pinsPath(root)} names ${twice.join(", ")} more than once`);
   const names = doc?.modules !== null && typeof doc?.modules === "object" ? Object.keys(doc.modules) : [];
   const unknown = names.filter((n) => !MODULES.includes(n));
   if (unknown.length) throw new Error(`${pinsPath(root)} pins ${unknown.join(", ")}, which this checkout's scripts don't know`);
