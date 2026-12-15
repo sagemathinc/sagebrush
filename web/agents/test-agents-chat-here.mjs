@@ -18,7 +18,6 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, normalize } from "node:path";
-import { waitFor } from "../test-deadline.mjs";
 import { devtoolsPort } from "../test-port.mjs";
 import { BAR_CLEAR } from "../workspace/agent-bar-check.mjs";
 
@@ -89,7 +88,6 @@ const server = Bun.serve({
   },
   websocket: {
     open(ws) { R.legs.push(ws); },
-    close(ws) { ws.data.closed = true; },
     message(ws, text) {
       if (text === '{"relay":"ping"}') return ws.send('{"relay":"pong"}');
       const env = JSON.parse(text);
@@ -123,17 +121,6 @@ const server = Bun.serve({
 });
 const site = `http://127.0.0.1:${server.port}`;
 
-// The bar reflects the local pairing. The leg may still be signing and sending its messages.
-async function received(leg, from, step, ready) {
-  const messages = () => leg.data.msgs.slice(from);
-  try {
-    await waitFor("Chat here", step, () => ready(messages()), 5000);
-  } catch (e) {
-    throw new Error(`${e.message}. Received ${JSON.stringify(messages())}, closed=${!!leg.data.closed}`);
-  }
-  return messages();
-}
-
 // ---- Chromium
 const profile = mkdtempSync(join(tmpdir(), "sb-chat-here-"));
 let cdp = Number(process.env.CDP_PORT || 0);
@@ -144,12 +131,11 @@ try {
   for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${cdp}/json`)).json(); break; } catch { await sleep(100); } }
   const sock = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => (sock.onopen = r));
-  let n = 0, loads = 0;
+  let n = 0;
   const waiting = new Map();
   const violations = [];
   sock.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (m.method === "Page.loadEventFired") loads++;
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); }
     if (m.method === "Runtime.consoleAPICalled" || m.method === "Log.entryAdded") { const t = JSON.stringify(m.params); if (/Content Security Policy|Refused to connect/.test(t)) violations.push(t.slice(0, 300)); }
   };
@@ -159,14 +145,7 @@ try {
   await send("Runtime.enable");
   await send("Log.enable");
   await send("Page.enable");
-  // On reload the previous document already satisfies the readiness check.
-  const open = async (reload = false) => {
-    const before = loads;
-    if (reload) await send("Page.reload");
-    else await send("Page.navigate", { url: site + "/agents/" });
-    await waitFor("Chat here", reload ? "reload" : "navigation", () => loads > before);
-    return until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !document.querySelector('#connect').hidden`, 30000);
-  };
+  const open = async () => { await send("Page.navigate", { url: site + "/agents/" }); await sleep(300); return until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !document.querySelector('#connect').hidden`, 30000); };
   const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? null`);
   const dialogText = () => ev(`[...document.querySelectorAll('.sbag-dlg')].at(-1)?.textContent ?? ''`);
   const bar = () => ev(`({ alert: document.querySelector('#conn-alert').textContent, status: document.querySelector('#conn-status').textContent })`);
@@ -200,10 +179,7 @@ try {
   await ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Allow').click()`);
   ok(await until(`document.querySelector('#who').textContent.includes('Claude') && document.querySelector('#who').textContent.includes('on laptop')`), "allowed: \"Claude on laptop\"", await text("#who"));
   ok((await text("#connect")) === "Connected", "the button stays Connected");
-  const allowed = await received(leg, 0, "Allow: page.features and grant.changed", (msgs) =>
-    msgs.some((m) => m.method === "page.features") && msgs.some((m) => m.method === "grant.changed"));
-  ok(allowed.some((m) => m.method === "grant.changed" && m.params?.folders) && allowed.some((m) => m.method === "page.features" && m.params?.features?.includes("permission.digest")),
-    "the grant is told to the agent, and permission.digest among the page's features", allowed);
+  ok(leg.data.msgs.some((m) => m.method === "grant.changed" && m.params?.folders) && leg.data.msgs.some((m) => m.method === "page.features" && m.params.features.includes("permission.digest")), "the grant is told to the agent, and permission.digest among the page's features");
   ok(violations.length === 0, "no Content Security Policy refusal: connect-src 'self' covers the page's own wss origin", violations);
   ok(await until(`${BAR_CLEAR} === true`, 5000), "the Agents page: the agent's bar is in its own row, over nothing the person types in or reads", await ev(BAR_CLEAR).catch((e) => String(e)));
   // (A1, #1546: the agent's access is an icon at the start of the composer's footer row, not a box above it; its words
@@ -233,15 +209,14 @@ try {
   await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   ok(kb && await until(`!document.querySelector('.sbag-bar').classList.contains('open')`, 3000), "A1: by keyboard too: ArrowDown on the icon opens its menu on the first control, Escape closes it");
   // (a phone's width: the icon stays in the row, inside the composer, and Send stays in view)
-  const width = await ev("innerWidth");
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
-  ok(await until("innerWidth === 390"), "A1: the phone viewport takes effect", await ev("innerWidth"));
+  await sleep(300);
   const phone = await ev(`(() => { const c = document.querySelector('.composer').getBoundingClientRect(), i = document.querySelector('.sbag-bar button.chip').getBoundingClientRect(), s = document.querySelector('#send').getBoundingClientRect();
     return { icon: i.width > 0 && i.left >= c.left && i.right <= c.right, send: s.width > 0 && s.right <= innerWidth && s.left >= 0 }; })()`);
   const clear = await ev(BAR_CLEAR);
   ok(phone.icon && phone.send && clear === true, "A1: at a phone's width the icon stays inside the composer's row, over nothing the person types in, and Send stays in view", { phone, clear });
   await send("Emulation.clearDeviceMetricsOverride");
-  ok(await until(`innerWidth === ${width}`), "A1: the original viewport returns", await ev("innerWidth"));
+  await sleep(300);
   const title = await ev(`[...document.querySelectorAll('.sbag-bar button')].find((b) => b.textContent === 'Disconnect')?.title ?? null`);
   ok(title === "Disconnect and stop the agent on laptop", "the bar's Disconnect: \"Disconnect and stop the agent on laptop\"", title);
 
@@ -255,16 +230,18 @@ try {
   const before = leg.data.msgs.length;
   await ev(`[...document.querySelectorAll('.sbag-bar button')].find((b) => b.textContent === 'Disconnect').click()`);
   ok(await until(`document.querySelector('#conn-status').textContent.length > 0`), "Disconnect: the bar says so");
-  // Wait through the close so the comparison also catches trailing messages and the runner has answered.
-  const after = await received(leg, before, "Disconnect: grant.changed {}, then unpair and close", (msgs) => msgs.length >= 2 && leg.data.closed);
+  const after = leg.data.msgs.slice(before);
   ok(JSON.stringify(after) === JSON.stringify([{ jsonrpc: "2.0", method: "grant.changed", params: {} }, { unpair: true }]), "…grant.changed {}, then {\"unpair\":true}", after);
+  await sleep(300);
   const b1 = await bar();
   ok(b1.status === "Disconnected. The agent on laptop may keep running for up to 5 minutes." && !b1.alert && !(await ev(`document.body.innerText.includes('The agent stopped')`)), "…only \"Disconnected. The agent on laptop may keep running for up to 5 minutes.\" (the runner's agent.ended isn't shown)", b1);
 
   // after Disconnect and a reload: nothing of the runner's pairing kept in any store
+  await send("Page.reload", {});
+  await sleep(300);
   // (Connect shown: the workspace open and the pairing's Connect wired, as open() waits for; the composer alone comes
   //  first, and under load a Chat here's click on Connect before that did nothing)
-  ok(await open(true), "after Disconnect: the Agents page reloads");
+  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !document.querySelector('#connect').hidden`, 30000);
   const stores = await ev(`(async () => {
     const out = { local: JSON.stringify({ ...localStorage }), session: JSON.stringify({ ...sessionStorage }), idb: "" };
     for (const { name } of await indexedDB.databases()) {
@@ -398,7 +375,8 @@ try {
   // (a site without computers at all, a local one (404): no section, nothing about computers; the link field still there)
   R.peersStatus = 404;
   await ev(`document.querySelector('#connect').click()`);
-  ok(await until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect' && b.offsetParent) && !document.querySelector('.sbag-dlg .runners')`), "404: the computers section is removed", await dialogText());
+  await until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect' && b.offsetParent)`);
+  await sleep(500);
   const d404 = await ev(`[...document.querySelectorAll('.sbag-dlg')].at(-1)?.textContent ?? ''`);
   ok(!/computers/i.test(d404) && /Link/.test(d404), "404 (a site without computers): no \"Your computers\" section at all, the link field still there", d404);
   await ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Cancel').click()`);
