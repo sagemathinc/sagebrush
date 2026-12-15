@@ -124,6 +124,7 @@ _TRACE_VALIDATORS = {
     "connectgaps": _v.Boolean("connectgaps", "scatter3d"),
     "legendgroup": _v.String("legendgroup", "scatter3d"),
     "hovertemplate": _v.String("hovertemplate", "scatter3d", array_ok=True),
+    "uid": _v.String("uid", "scatter3d"),
     "x": _v.DataArray("x", "scatter3d"), "y": _v.DataArray("y", "scatter3d"), "z": _v.DataArray("z", "scatter3d")}
 
 
@@ -298,15 +299,6 @@ def _snapshot(trace):
 
 
 def _set(obj, name, value, overwrite, path, node=None, before=None):
-    if isinstance(obj, _Trace) and name == "uid":
-        # (plotly's uid: any value as its str, None clearing it and its place among the properties set later)
-        if value is None:
-            if "uid" in obj._order:
-                obj._order.remove("uid")
-            object.__setattr__(obj, "uid", None)
-        else:
-            obj.uid = str(value)
-        return
     if obj is None or (isinstance(obj, _Props) and name not in obj._validators) or \
             (isinstance(obj, _Trace) and name not in _TRACE_VALIDATORS and name not in _COMPOUNDS and name != "type"):
         if value is None and not (isinstance(obj, _Trace) and name == "scene"):
@@ -376,7 +368,7 @@ class _Trace:
         order = self.__dict__.get("_order")
         if order is not None and name in _LATE and value is not None and name not in order:
             order.append(name)
-        elif order is not None and name == "uid" and value is None and name in order:
+        elif order is not None and name in _LATE and value is None and name in order:
             order.remove(name)
         object.__setattr__(self, name, value)
 
@@ -399,11 +391,20 @@ class _Trace:
         overwrite, as plotly's batch applies them, a whole line or marker (line=...) is replaced first, from
         either, and the paths into it (line_width) are set after, in whatever order they were given.  A value
         refused stops the batch there: the ones given before it are set, and none after."""
-        # (a property first set by this call takes its place after the others in name order, as plotly's)
+        # (a property first set by this call takes its place after the others in name order, as plotly's; a value
+        # refused gives the places back to those the batch didn't set)
+        kept = list(self._order)
         for k in sorted(k for k in set(dict1 or ()) | set(kwargs) if isinstance(k, str)):
             v = (kwargs if k in kwargs else dict1)[k]
             if k in _LATE and v is not None and k not in self._order:
                 self._order.append(k)
+        try:
+            return self._update_values(dict1, overwrite, kwargs)
+        except Exception:
+            self._order[:] = [k for k in self._order if k in kept or getattr(self, k, None) is not None]
+            raise
+
+    def _update_values(self, dict1, overwrite, kwargs):
         if not overwrite:
             before = _snapshot(self)
             _update(self, dict1, before)

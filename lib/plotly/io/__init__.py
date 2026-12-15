@@ -30,14 +30,10 @@ def _check_scatter3d(trace):
              if k not in ("type", "uid") and not (k == "scene" and v == "scene") and not (k in ("x", "y", "z") and typed(v))}
     scratch = _Trace([], [], [], "", "#000000")
     for k, v in props.items():
-        # (a compound, marker or line, a sub-property at a time: one Sagebrush's plotly doesn't model skips only
-        # itself, so marker.opacity=1.5 beside marker.size is still refused)
-        parts = [{k: {sk: sv}} for sk, sv in v.items()] if isinstance(v, dict) else [{k: v}]
-        for part in parts:
-            try:
-                scratch.update(part)
-            except NotImplementedError:
-                pass  # (a property plotly has that Sagebrush's plotly doesn't model, meta say: written as given)
+        try:
+            scratch.update({k: v})
+        except NotImplementedError:
+            pass  # (a property plotly has that Sagebrush's plotly doesn't model, meta say: written as given)
 
 
 def _validated(d):

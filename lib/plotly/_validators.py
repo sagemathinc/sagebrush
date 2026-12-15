@@ -84,27 +84,6 @@ class _Validator:
 
     def refuse_array(self, v):
         if self.array_ok and _is_array(v):
-            # (its elements checked first, as plotly's: an invalid one is plotly's "Invalid element(s)"; a valid
-            # array is then not in Sagebrush's plotly yet)
-            els = v.tolist() if hasattr(v, "tolist") else list(v)
-            if isinstance(self, Number):
-                # (a number array's elements of the wrong type first, then, all numbers, those out of range, as
-                # plotly's NumberValidator)
-                wrong = [e for e in els if not isinstance(e, numbers.Number) or isinstance(e, bool)]
-                if wrong:
-                    self.raise_invalid_elements(wrong)
-            bad = []
-            self.array_ok = False
-            try:
-                for e in els:
-                    try:
-                        self.validate_coerce(e)
-                    except ValueError:
-                        bad.append(e)
-            finally:
-                self.array_ok = True
-            if bad:
-                self.raise_invalid_elements(bad)
             raise NotImplementedError("update_traces: a per-point %s.%s (a list or array) is not in Sagebrush's "
                                       "plotly" % (self.parent_name, self.plotly_name))
 
