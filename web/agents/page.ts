@@ -45,6 +45,8 @@ import { chatHere } from "./chat-here";
 import { filesIcon, modeSwitch, answerAgentsLive, agentsTabLive, agentsTabRemembered, releaseAgentsTab, FILES_TAB } from "../workspace/mode-switch";
 import { icon as panelIcon } from "../workspace/files-toggle";
 import { entryUrl } from "../workspace/entry-url";
+import { mountBrowser } from "../workspace/browser";
+import type { Entry } from "../workspace/api";
 import { threadMarkdown, turnMarkdown, userMarkdown } from "../workspace/agent-chat/transcript";
 import { DelegateTasks } from "./delegate";
 import { mountDelegate } from "./delegate-ui";
@@ -305,7 +307,7 @@ function closeMirror() {
 // The /linux/ prototype (localhost:41959 only, served by the prototype's own server): with no agent connected, the
 // first message offers "Claude in browser", Claude Code in Linux in this tab (/linux-proto/client.mjs, not part of the
 // site's build). Once it is running, chats go to it (the session's local turn, `demo` above).
-async function offerLinuxClaude(): Promise<void> {
+async function offerLinuxClaude(auto = false): Promise<void> {
   if (linuxProtoOpen) return;
   linuxProtoOpen = true;
   try {
@@ -332,7 +334,7 @@ async function offerLinuxClaude(): Promise<void> {
       closed: () => { linuxProtoOpen = false; renderHeader(); },
       // (Claude in browser chosen: starting; the header says so until it is ready)
       started: (short: string) => { linuxProtoStarted = true; linuxProtoName = short === "Codex" ? "Codex" : "Claude"; renderHeader(); },
-    });
+    }, { auto });
   } catch (e) {
     linuxProtoOpen = false;
     toast(`Couldn't load the agent in browser: ${String((e as Error)?.message ?? e)}`, 8000);
@@ -342,7 +344,7 @@ async function offerLinuxClaude(): Promise<void> {
 // (the run verbs for the workspace they were made for: made again when the page's workspace is another)
 let linuxRunVerbs: { ws: Workspace; verbs: ReturnType<typeof runVerbsFor> } | null = null;
 /** The run verbs the in-browser agent's tools offer (its MCP server's run_notebook and run_file), and no others. */
-const LINUX_RUN_VERBS = new Set(["workspace.run_notebook", "workspace.run_file"]);
+const LINUX_RUN_VERBS = new Set(["workspace.run_notebook", "workspace.run_file", "workspace.latex_build"]);
 /** An in-browser agent's run verb call: its result, or { error: { code, message } }. */
 function linuxRun(actor: string, method: string, params: unknown): Promise<unknown> {
   return new Promise((resolve) => {
@@ -901,7 +903,10 @@ function renderArtifacts() {
     if (a.path && workspace)
       void workspace.stat(a.path).then((e) => {
         const url = e && entryUrl(e);
-        if (url && open.isConnected) {
+        // (a .tex opens in the LaTeX editor, which is on only on its hosts (__SB_LATEX_HOSTS__): elsewhere no Open, as the
+        //  page it goes to couldn't open it)
+        const texOff = !!url && url.startsWith("/?tex=") && !(__SB_LATEX__ && __SB_LATEX_HOSTS__.includes(location.hostname));
+        if (url && !texOff && open.isConnected) {
           Object.assign(open, { href: url, hidden: false });
           open.setAttribute("aria-label", `Open ${a.title} in Sagebrush (a new tab)`);
         }
@@ -1608,7 +1613,7 @@ const editor: ReturnType<typeof mountComposer> = mountComposer({
 placeholderTo = (text) => editor.setPlaceholder(text);
 // (dictation into the draft, #1791: a mic by Send where the browser turns speech into text)
 const dictation = mountDictation({
-  before: $("#send"),
+  before: $("#row-gap"),
   conversation: () => draftOf || current().id,
   // (the words heard, at the end of the draft of the chat they were spoken for: the composer's if it is shown)
   append: (conv, text) => {
@@ -1633,7 +1638,7 @@ function showDraft() {
 draftOf = "";
 showDraft();
 // (an image pasted or dropped into the composer: saved in its chat's folder, its path added to that chat's draft)
-mountAttach({
+const attachments = mountAttach({
   composer: $(".composer"),
   conversation: () => draftOf || current().id,
   create: (path, bytes) => (workspace ? workspace.createByPerson(path, { content: bytes }) : Promise.reject(new Error("this browser's workspace isn't open"))),
@@ -1646,6 +1651,13 @@ mountAttach({
   agent: () => (live() && pairing?.grant ? { name: agentName(), reads: (p) => inGrant(p, pairing!.grant!.folders) } : null),
   toast: (t) => toast(t, 6000),
 });
+// (the composer's +: pick images, attached as a paste or drop would)
+{
+  const pick = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", multiple: true, hidden: true });
+  document.body.append(pick);
+  pick.onchange = () => { const fs = [...(pick.files ?? [])]; pick.value = ""; if (fs.length) void attachments.add(fs); };
+  $("#attach-add").onclick = () => pick.click();
+}
 // (Delegate, for an agent on this computer that offers it: delegate.ts's tasks, drawn by delegate-ui.ts)
 const delegateTasks = new DelegateTasks({ changed: () => delegateUi?.render() });
 const delegateUi = mountDelegate({
@@ -1717,6 +1729,49 @@ async function toFiles() {
   }
 }
 // (Files…, at the foot of the chat list; and the switch's own Files, through the same way out)
+// (the sidebar's sections: each folds to its heading, kept in this browser; the Files section mounts the workspace's
+//  file browser once the workspace is open)
+for (const sec of document.querySelectorAll<HTMLElement>("nav.side .side-sec")) {
+  const key = `sb-side-${sec.id}`, h = sec.querySelector<HTMLButtonElement>(".sec-h")!;
+  const set = (open: boolean) => { sec.classList.toggle("open", open); h.setAttribute("aria-expanded", String(open)); try { localStorage.setItem(key, open ? "1" : "0"); } catch {} };
+  try { if (localStorage.getItem(key) === "0") set(false); } catch {}
+  h.onclick = () => set(!sec.classList.contains("open"));
+}
+let sideFiles: ReturnType<typeof mountBrowser> | null = null;
+function mountSideFiles() {
+  if (sideFiles || !workspace) return;
+  sideFiles = mountBrowser($("#side-files-body"), {
+    ws: workspace, heading: "This browser",
+    open: (e, how) => void openFromSide(e, how),
+    // (a file: Markdown and code files in the pane (the rest: the browser's own preview))
+    openFile: (e, tab) => { if (!sideOpens(e)) return false; void openFromSide(e, tab ? "tab" : "here"); return true; },
+  });
+}
+const TEXT_KINDS: Record<string, string> = { md: "markdown", markdown: "markdown" };
+const sideOpens = (e: Entry) => { const ext = (/\.([A-Za-z0-9]+)$/.exec(e.path)?.[1] ?? "").toLowerCase(); return e.kind === "notebook" || (e.kind === "file" && (!!TEXT_KINDS[ext] || !!entryUrl(e))); };
+/** A file opened from the sidebar: a notebook, Markdown or code file in the pane beside the chat (the chat and its agent
+ *  stay as they are); anything else on its own page, in a new tab. */
+async function openFromSide(e: Entry, how: "here" | "tab") {
+  const url = entryUrl(e);
+  const ext = (/\.([A-Za-z0-9]+)$/.exec(e.path)?.[1] ?? "").toLowerCase();
+  const code = e.kind === "file" && !!url && !TEXT_KINDS[ext] && !/\.tex$/i.test(e.path);
+  const inPane = how === "here" && workspace && (e.kind === "notebook" || (e.kind === "file" && (TEXT_KINDS[ext] || code)));
+  if (!inPane) { if (url) window.open(url, "_blank", "noopener"); return; }
+  const thread = current();
+  if (!thread.artifacts.some((a) => a.id === e.path)) {
+    let body = "notebook";
+    if (e.kind === "file") {
+      const r = await workspace!.read(e.path).catch(() => null);
+      const c = r?.content;
+      body = typeof c === "string" ? c : c instanceof Uint8Array ? new TextDecoder().decode(c) : "";
+    }
+    const title = e.path.split("/").pop()!;
+    thread.artifacts.push(e.kind === "notebook" ? { id: e.path, kind: "notebook", title, path: e.path, body, turn_id: "" } : TEXT_KINDS[ext] ? { id: e.path, kind: "markdown", title, path: e.path, body, turn_id: "" } : { id: e.path, kind: "code", title, path: e.path, body, turn_id: "", lang: ext });
+    save();
+  }
+  openArtifact = e.path;
+  renderArtifacts();
+}
 $("#files-big").prepend(filesIcon());
 $("#files-big").onclick = () => void toFiles();
 $("#new").onclick = async () => {
@@ -1792,6 +1847,9 @@ async function openWorkspace(again = false): Promise<boolean> {
   let why = "";
   try {
     workspace = await Workspace.open();
+    mountSideFiles();
+    // (B2: the agent in browser chosen before starts again at once, with no dialog: a reload, or back from Files)
+    if (LINUX_PROTO && !linuxClaude && !linuxProtoStarted) void offerLinuxClaude(true);
   } catch (e) {
     workspace = null;
     why = String((e as Error)?.message ?? e).slice(0, 300);
@@ -2283,6 +2341,7 @@ function renderHeader() {
   for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = `Message ${agentName()}…`;
   placeholderTo?.(`Message ${agentName()}…`);
   $("#attach-hint").textContent = ATTACH_COPY.help + (live() && pairing?.hello?.features?.includes("workspace.image") ? " " + ATTACH_COPY.sees(agentName()) : "");
+  $("#attach-add").title = $("#attach-hint").textContent!;
   $("#connect").textContent = live() ? "Connected" : "Connect Claude";
   $("#stop").textContent = stopLabel(agentName());
   $("#connect").toggleAttribute("disabled", live());

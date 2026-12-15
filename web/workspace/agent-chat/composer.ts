@@ -44,8 +44,14 @@ export function mountComposer(h: ComposerHooks): BlockEditor {
   keysShown(editor.value);
   $("#send").onclick = primary;
   // (beside Steer, the second button queues; beside Queue, it is Send now, which interrupts)
-  $("#send-now").onclick = () => h.submit(steer ? "queued" : "sent");
-  $("#note").onclick = () => h.submit("note");
+  // (the send mode's menu: Send now or Queue, Note, and the keys; it closes on a choice, Escape or a click outside)
+  const menu = $("#send-menu"), mode = $("#send-mode");
+  const showMenu = (on: boolean) => { menu.hidden = !on; mode.setAttribute("aria-expanded", String(on)); };
+  mode.onclick = (e) => { e.stopPropagation(); showMenu(menu.hidden); };
+  document.addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target as Node)) showMenu(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) showMenu(false); });
+  $("#send-now").onclick = () => { showMenu(false); h.submit(steer ? "queued" : "sent"); };
+  $("#note").onclick = () => { showMenu(false); h.submit("note"); };
   $("#stop").onclick = () => h.stop();
   return editor;
 }
@@ -58,6 +64,7 @@ export function renderComposerState(busy: boolean, queued: number, away = false,
   running = busy || away;
   steer = busy && canSteer;
   $("#send").textContent = steer ? "Steer" : busy || away ? "Queue" : "Send";
+  $("#send-mode").textContent = $("#send").textContent!;
   $("#send").title = steer ? "Send to the running turn: the agent reads it at its next step (Shift+Enter)" : busy ? "Send after the current turn (Shift+Enter)" : away ? "Send once the agent says how its last turn went (Shift+Enter)" : "Send (Shift+Enter)";
   $("#send-now").hidden = !busy;
   $("#send-now").textContent = steer ? "Queue" : "Send now";

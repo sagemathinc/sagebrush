@@ -42,6 +42,17 @@
   #mirror-dlg button.danger { color: #a3261a; }
   #log[hidden], .composer-wrap[hidden], #mirror-log[hidden], #mirror-readonly[hidden] { display: none !important; }
   #threads { overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+  nav.side .side-sec { display: flex; flex-direction: column; min-height: 0; gap: 6px; }
+  nav.side .side-sec .sec-h { all: unset; cursor: pointer; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 4px 6px; display: flex; align-items: center; gap: 6px; }
+  nav.side .side-sec .sec-h::before { content: "▾"; font-size: 10px; transition: transform .1s; }
+  nav.side .side-sec:not(.open) .sec-h::before { transform: rotate(-90deg); }
+  nav.side .side-sec:not(.open) .sec-b { display: none; }
+  nav.side .side-sec .sec-b { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+  nav.side #side-agents.open { flex: 0 1 auto; max-height: 45%; }
+  nav.side #side-agents .sec-b { overflow: auto; }
+  nav.side #side-files.open { flex: 1 1 auto; }
+  nav.side #side-files .sec-b { flex: 1; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  nav.side #side-files .sec-b > * { flex: 1; min-height: 0; }
   .thread { border: 0; background: none; text-align: left; padding: 7px 9px; border-radius: 7px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
   .thread:hover { background: #e8e5db; }
   .thread.on { background: #e2ded2; font-weight: 550; }
@@ -52,6 +63,7 @@
      without knowing the small switch at the top) */
   nav.side #files-big { margin-top: auto; display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: inherit; font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; }
   nav.side #files-big:hover { border-color: #c9c5b8; }
+  nav.side #files-big[hidden] { display: none; }
   nav.side #files-big:focus-visible { outline: 2px solid #4a6b49; outline-offset: 1px; }
   nav.side #files-big svg { width: 20px; height: 20px; flex: none; }
 
@@ -235,10 +247,27 @@
   .composer { max-width: 760px; margin: 0 auto; border: 1px solid #d5d1c4; background: var(--card); border-radius: 14px; box-shadow: 0 1px 6px #0000000d; padding: 8px 10px 8px 12px; }
   .composer:focus-within { border-color: #b5b0a0; }
   #editor { max-height: 40vh; overflow-y: auto; min-height: 28px; }
-  .composer .row { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 6px; }
-  .composer .hint { font-size: 12px; color: var(--muted); margin-right: auto; flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .composer { position: relative; }
+  .composer .row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+  .composer .row .grow { flex: 1; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .composer .row button.icon, .composer .row #mic { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; font-size: 20px; line-height: 1; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
+  .composer .row #mic { font-size: 16px; }
+  .composer .row button.icon:hover, .composer .row #mic:hover { background: var(--side); color: var(--ink); }
+  .composer .row #send-mode { border: 0; background: transparent; color: var(--muted); font-size: 13px; padding: 6px 8px; border-radius: 8px; }
+  .composer .row #send-mode::after { content: " ▾"; font-size: 11px; }
+  .composer .row #send-mode:hover, .composer .row #send-mode[aria-expanded="true"] { background: var(--side); color: var(--ink); }
+  .composer .row #send { width: 34px; height: 34px; padding: 0; border-radius: 50%; font-size: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .composer .row #send::after { content: "↑"; font-size: 18px; font-weight: 700; }
+  #send-menu { position: absolute; right: 8px; bottom: 52px; z-index: 30; min-width: 240px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px #0000002a; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+  #send-menu[hidden] { display: none; }
+  #send-menu button { text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 8px; font: inherit; cursor: pointer; }
+  #send-menu button:hover { background: var(--side); }
+  #send-menu .hint { font-size: 12px; color: var(--muted); padding: 6px 10px 4px; border-top: 1px solid var(--line); margin-top: 4px; }
+  #agent-opts { max-width: 760px; margin: 4px auto 0; display: flex; gap: 14px; justify-content: flex-end; font-size: 13px; color: var(--muted); }
+  #agent-opts select { border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; padding: 2px 0; }
+  #agent-opts select:hover { color: var(--ink); }
   /* (the keys, once there's something to send: the empty prompt shows none, #1806; the place is kept, nothing moves) */
-  .composer:not(.has-text) .hint { visibility: hidden; }
   .composer .hint kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--side); }
   #queued { font-size: 12px; color: var(--accent); }
   #send { background: var(--ink); color: #fff; border-color: var(--ink); }
@@ -353,7 +382,7 @@
   dialog.arts-dlg .arts-item small { color: var(--muted); }
   dialog.arts-dlg menu { display: flex; justify-content: flex-end; padding: 0; margin: 10px 0 0; }
   /* (dictation, #1791: the mic by Send, red while listening, and what is being heard) */
-  #mic { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 5px 12px; cursor: pointer; font: inherit; } /* (the same size as Note and Send) */
+  #mic { cursor: pointer; }
   #mic.rec { background: #b3261e; border-color: #b3261e; color: #fff; animation: mic-pulse 1.2s ease-in-out infinite; }
   @keyframes mic-pulse { 50% { opacity: .65; } }
   @media (prefers-reduced-motion: reduce) { #mic.rec { animation: none; } }
@@ -441,9 +470,17 @@
 <div class="app">
   <nav class="side" id="chats" aria-label="Chats">
     <div class="brand"><button id="sidetoggle" class="sb-side-toggle" aria-controls="chats"></button><span class="brand-name">Agents</span></div>
-    <button id="new">＋ New chat</button>
-    <div id="threads"></div>
-    <button id="files-big" type="button" title="Your files and notebooks, in the file browser">Files…</button>
+    <!-- (two sections, as one sidebar: the agents (chats and tasks) and the files, each folding to its heading; a file
+         opened here opens in the pane beside the chat, so the chat and its agent stay as they are) -->
+    <section class="side-sec open" id="side-agents">
+      <button class="sec-h" type="button" aria-expanded="true">Agents</button>
+      <div class="sec-b"><button id="new">＋ New chat</button><div id="threads"></div></div>
+    </section>
+    <section class="side-sec open" id="side-files">
+      <button class="sec-h" type="button" aria-expanded="true">Files</button>
+      <div class="sec-b" id="side-files-body"></div>
+    </section>
+    <button id="files-big" type="button" title="Your files and notebooks, in the file browser" hidden>Files…</button>
     <button id="mirror-btn" type="button" hidden>Mirror…</button>
     <div class="foot sbver" id="sbversion" hidden></div>
   </nav>
@@ -489,21 +526,31 @@
       <div data-sbag-slot="1"></div>
       <div class="composer">
         <div id="editor"></div>
-        <!-- (the attach hint above the buttons: the Note, mic and Send row is the composer's bottom edge) -->
-        <div id="attach-hint"></div>
+        <!-- (the attach hint: the + button's tooltip and screen readers' words; not a line of its own) -->
+        <div id="attach-hint" class="sr-only"></div>
+        <!-- (the composer's one row, as chat apps have it: + and the mic at the start; the send mode and the round send
+             button at the end. Note, Send now/Queue and the keys are in the mode's menu) -->
         <div class="row">
           <!-- (the agent's access, an icon at the start of the composer's footer row: click it for the details, Turn off
                running code and Revoke; workspace/agent-ui.ts, [data-sbag-footer]. A1, #1546) -->
           <span data-sbag-slot="2" data-sbag-footer></span>
-          <span class="hint"><kbd>Shift</kbd>+<kbd>Enter</kbd> <span id="keys">send</span> · <kbd>Alt</kbd>+<kbd>Enter</kbd> queue · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> note</span>
+          <button id="attach-add" class="icon" type="button" title="Attach an image (or paste or drop one)" aria-label="Attach an image">+</button>
+          <span id="row-gap" class="grow"></span>
           <span id="queued"></span>
-          <button id="note" title="Post a note, not sent to the agent (Ctrl+Enter)">Note</button>
-          <button id="send-now" title="Interrupt the agent and send this now" hidden>Send now</button>
           <button id="stop" title="Stop the agent (Esc)" hidden>Stop</button>
           <span id="send-hint" hidden><span id="send-hint-text">Not connected: Connect Claude to send</span> <button id="send-hint-act">Connect</button></span>
+          <button id="send-mode" type="button" aria-haspopup="menu" aria-expanded="false" title="More ways to send">Send</button>
           <button id="send" title="Send (Shift+Enter)">Send</button>
+          <div id="send-menu" role="menu" hidden>
+            <button id="send-now" role="menuitem" title="Interrupt the agent and send this now" hidden>Send now</button>
+            <button id="note" role="menuitem" title="Post a note, not sent to the agent (Ctrl+Enter)">Note</button>
+            <div class="hint"><kbd>Shift</kbd>+<kbd>Enter</kbd> <span id="keys">send</span> · <kbd>Alt</kbd>+<kbd>Enter</kbd> queue · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> note</div>
+          </div>
         </div>
       </div>
+      <!-- (the agent's model and thinking level, under the composer as chat apps have them; filled by the agent's
+           client where it has them to choose) -->
+      <div id="agent-opts" hidden></div>
       <div id="conn-bar">
         <span id="conn-alert" role="alert"></span><span id="conn-status" role="status"></span>
         <span class="acts" hidden>

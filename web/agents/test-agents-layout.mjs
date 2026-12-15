@@ -350,7 +350,9 @@ try {
   await fresh(1600);
   {
     const b = await ev(`(() => { const b = document.getElementById('files-big'), r = b?.getBoundingClientRect(), nav = document.querySelector('nav.side').getBoundingClientRect(); return b && { text: b.textContent.trim(), w: r.width, h: r.height, fromBottom: nav.bottom - r.bottom, inNav: !!b.closest('nav.side'), shown: r.width > 0 && getComputedStyle(b).visibility === 'visible', font: parseFloat(getComputedStyle(b).fontSize) }; })()`);
-    ok("L2-files-button", b && b.text === "Files…" && b.inNav && b.shown && b.w >= 200 && b.h >= 36 && b.font >= 15 && b.fromBottom < 120, "a big Files… button at the foot of the chat list", b);
+    // (William, Dec 14: the sidebar has two sections, Agents and Files, rather than a Files… button to another page)
+    const secs = await ev(`[...document.querySelectorAll('nav.side .side-sec .sec-h')].map((h) => h.textContent)`);
+    ok("L2-files-section", JSON.stringify(secs) === JSON.stringify(["Agents", "Files"]) && b && !b.shown, "the sidebar's two sections, Agents and Files (no Files… button)", { secs, b });
     await ev(`localStorage.setItem("sagebrush-files-sidebar", "0")`);
     await ev(`document.getElementById('files-big').click()`);
     await until(`location.pathname === "/" && document.readyState === "complete"`);
@@ -380,12 +382,17 @@ try {
     ok("Q1-idle", idle.primary === "Send" && idle.keys === "send" && idle.now === false && !idle.running, "with no turn running: Send, Shift+Enter sends, no Send now", idle);
     // (#1806: the keys aren't said three times: no sidebar line, a plain placeholder, and the row under the prompt only
     //  once there's text; Send's tooltip says its key)
-    const keysOf = () => ev(`(() => { const ph = [...document.querySelectorAll('#editor [data-placeholder], #editor textarea')].map((e) => e.dataset?.placeholder || e.placeholder || '').filter(Boolean); return { hint: getComputedStyle(document.querySelector('.composer .hint')).visibility, side: document.querySelector('nav.side').innerText, ph, sendTitle: document.querySelector('#send').title }; })()`);
+    const keysOf = () => ev(`(() => { const ph = [...document.querySelectorAll('#editor [data-placeholder], #editor textarea')].map((e) => e.dataset?.placeholder || e.placeholder || '').filter(Boolean); return { hint: document.querySelector('.composer .hint')?.checkVisibility?.() ? 'visible' : 'hidden', menu: !document.querySelector('#send-menu').hidden, side: document.querySelector('nav.side').innerText, ph, sendTitle: document.querySelector('#send').title }; })()`);
     const k0 = await keysOf();
     ok("K1-empty", k0.hint === "hidden" && !/Shift\+Enter/.test(k0.side) && k0.ph.length > 0 && k0.ph.every((p) => /^Message .+…$/.test(p) && !/Enter/.test(p)) && /Shift\+Enter/.test(k0.sendTitle), "with nothing typed: no keys under the prompt, none in the chat list, the placeholder plain; Send's tooltip says Shift+Enter (#1806)", k0);
     await type("plot a Fourier series");
     const k1 = await keysOf();
-    ok("K1-typed", k1.hint === "visible", "once there's text, the keys row shows (#1806)", k1);
+    // (the keys are in the send mode's menu, as chat apps keep them: typing doesn't show them; opening the menu does)
+    ok("K1-typed", k1.hint === "hidden" && !k1.menu, "with text typed the composer stays uncluttered: the keys aren't under the prompt", k1);
+    await ev(`document.querySelector('#send-mode').click(), true`);
+    const km = await keysOf();
+    ok("K1-menu", km.hint === "visible" && km.menu && /Shift\+Enter/.test(await ev(`document.querySelector('#send-menu').innerText`)), "the send mode's menu shows Note and the keys", km);
+    await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), true`);
     await shiftEnter();
     await until(`!document.querySelector('#stop').hidden`, 10000);
     await until(`getComputedStyle(document.querySelector('.composer .hint')).visibility === 'hidden'`, 3000).catch(() => {});
