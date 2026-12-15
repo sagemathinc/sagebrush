@@ -317,9 +317,10 @@ def _fstring(lit, raw=False, quotes=None):
                     j += 2 if lit[j] == "\\" else 1
                 j += len(q) - 1
             elif d == "#":
-                # (a comment in a field, which from Python 3.12 can span lines: its quotes and : { } are text too)
-                k = lit.find("\n", j)
-                j = (len(lit) if k < 0 else k) - 1
+                # (a comment in a field, which from Python 3.12 can span lines: its quotes and : { } are text too;
+                # it ends at its line's end, \n, \r\n or \r)
+                k = re.compile(r"[\r\n]").search(lit, j)
+                j = (k.start() if k else len(lit)) - 1
             j += 1
         inner, ls = _strip(lit[i + 1:j])
         expr = _expression(inner)
