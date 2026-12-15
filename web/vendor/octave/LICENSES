@@ -5,35 +5,18 @@ This optional runtime is a separate program. It is distributed without
 warranty. You can redistribute it and modify it under the applicable
 licenses below. No fee or account is required to download source.
 
-Corresponding source
---------------------
+Source downloads, licenses and build provenance
+----------------------------------------------
+/vendor/octave/10.3.0-20260311/source/SOURCES.md
+
+This test inventory is incomplete. See SOURCES.md for unresolved inputs.
 
 GNU Octave 10.3.0 (GPL-3.0-or-later)
-https://ftp.gnu.org/gnu/octave/octave-10.3.0.tar.xz
-
 xeus-octave 0.7.0 (GPL-3.0-only)
-https://github.com/jupyter-xeus/xeus-octave/archive/refs/tags/0.7.0.tar.gz
-
-Octave packages (GPL-3.0-or-later)
-https://downloads.sourceforge.net/project/octave/Octave%20Forge%20Packages/Individual%20Package%20Releases/fuzzy-logic-toolkit-0.6.2.tar.gz
-https://downloads.sourceforge.net/project/octave/Octave%20Forge%20Packages/Individual%20Package%20Releases/splines-1.3.5.tar.gz
-
+fuzzy-logic-toolkit 0.6.2 and splines 1.3.5 (GPL-3.0-or-later)
 xeus 6.0.2 and xeus-lite 5.0.0 (BSD-3-Clause)
-https://github.com/jupyter-xeus/xeus/archive/refs/tags/6.0.2.tar.gz
-https://github.com/jupyter-xeus/xeus-lite/archive/refs/tags/5.0.0.tar.gz
-
 zlib 1.3.2 (Zlib)
-https://zlib.net/fossils/zlib-1.3.2.tar.gz
-
-Build tools and recipes
------------------------
-
-Emscripten 4.0.9
-https://github.com/emscripten-core/emscripten/archive/refs/tags/4.0.9.tar.gz
-
-emscripten-forge recipes and patches for the wasm32 build
-https://github.com/emscripten-forge/recipes/tree/main/recipes/recipes_emscripten/octave
-https://github.com/emscripten-forge/recipes/tree/main/recipes/recipes_emscripten/xeus-octave
+Emscripten 4.0.9 (MIT or NCSA)
 
 The runtime is the xeus-octave JupyterLite deployment of 2026-03-11.
 Sagebrush adds only a gzip transport wrapper to files other than the

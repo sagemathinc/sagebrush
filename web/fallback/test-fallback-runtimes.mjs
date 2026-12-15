@@ -9,7 +9,7 @@
 //  - R (GNU R): output before an error kept, the error failing the run; a message isn't an error; a warning as R says
 //    it; a base plot as PNG; Stop restarts R (webR 0.6.1 can't evaluate again after its interrupt).
 // Needs a built site (bun web/build.ts).  CHROME=google-chrome bun web/fallback/test-fallback-runtimes.mjs
-// Add --octave to run only the self-hosted GNU Octave suite (stage with node scripts/vendor-octave.mjs before building).
+// Add --octave to run only the self-hosted GNU Octave suite (see web/vendor/octave/README.md).
 import { octaveChecks } from "./octave-checks.mjs";
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -31,6 +31,7 @@ try {
   cpSync(join(dist, "fallback"), join(site, "fallback"), { recursive: true });
   const octave = process.argv.includes("--octave");
   if (octave) {
+    cpSync(join(dist, "index.html"), join(site, "notebook.html"));
     cpSync(join(dist, "vendor/octave"), join(site, "vendor/octave"), { recursive: true });
     cpSync(join(dist, "sagebrush-analyze.js"), join(site, "sagebrush-analyze.js"));
   }

@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
+import inventory from "../vendor/octave/sources.json" with { type: "json" };
 import pin from "../vendor/octave/manifest.json" with { type: "json" };
 
 export async function octaveChecks({ site, send, ev, ask, tab, check, transferred }) {
@@ -95,7 +96,24 @@ export async function octaveChecks({ site, send, ev, ask, tab, check, transferre
   check(await bytes("new notebook") === 0, "Octave: new notebook transfers zero runtime bytes");
 
   check(await ev(`fetch("${paths[0]}", {credentials:"omit"}).then(r => /immutable/.test(r.headers.get("cache-control")))`), "Octave: immutable HTTP caching");
-  check(await ev(`fetch("${base}LICENSES").then(r => r.text()).then(text => text.includes("GNU GENERAL PUBLIC LICENSE") && text.includes("octave-10.3.0.tar"))`), "Octave: licenses and corresponding source available");
+  const links = await ev(`(async () => {
+    const html = await fetch("/notebook.html").then(r => r.text());
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    return Promise.all([...doc.querySelectorAll("#runsdlg #octave-info a")].map(async a => {
+      const r = await fetch(a.getAttribute("href"));
+      return [new URL(r.url).pathname, r.ok ? await r.text() : ""];
+    }));
+  })()`);
+  const pages = Object.fromEntries(links);
+  const sources = base + "source/SOURCES.md", md = pages[sources] ?? "";
+  check(pages[base + "LICENSES"]?.includes("GNU GENERAL PUBLIC LICENSE") && pages[base + "LICENSES"].includes(sources), "Octave: About reaches licenses with the source location");
+  check(Object.keys(pin.files).every(name => md.includes("| " + name + " |")), "Octave: About reaches the source inventory for every artifact");
+  for (const { file, sha256 } of Object.values(inventory.sources)) {
+    if (!file) continue;
+    const path = base + "source/" + file;
+    const hash = await ev(`fetch("${path}").then(async r => r.ok && Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await r.arrayBuffer())), b => b.toString(16).padStart(2, "0")).join(""))`);
+    check(hash === sha256 && md.includes(`(${path}) | ${hash} |`), "Octave: published SHA-256 for " + file);
+  }
 
   // Change only gzip's timestamp. Without the hash check this still unpacks and runs.
   await ev("K.restart()");

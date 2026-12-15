@@ -1,0 +1,92 @@
+{
+  "version": "10.3.0-20260311",
+  "outstanding": [
+    "The exact emscripten-forge recipe commits, patches and build scripts are unverified.",
+    "The release hashes below are local measurements pending comparison with published checksums.",
+    "Octave reports revision 8ee1afeed21e and LAPACK 3.12.0. Its build metadata lists BLAS, FortranRuntime, FreeType, libm and PCRE2 and reports iconv support. Their exact build inputs and the full static dependency list are unresolved."
+  ],
+  "artifacts": {
+    "bin/xoctave.js": [
+      "xeus-octave",
+      "xeus-lite",
+      "emscripten"
+    ],
+    "bin/xoctave.wasm": [
+      "xeus-octave",
+      "xeus-lite",
+      "emscripten"
+    ],
+    "libxeus.so": [
+      "xeus",
+      "emscripten"
+    ],
+    "xoctave/liboctinterp.so": [
+      "octave",
+      "emscripten"
+    ],
+    "xoctave/liboctave.so": [
+      "octave",
+      "emscripten"
+    ],
+    "xoctave/libz.so": [
+      "zlib",
+      "emscripten"
+    ],
+    "kernel_packages/mount_0.tar.gz": [
+      "octave",
+      "fuzzy-logic-toolkit",
+      "splines"
+    ],
+    "kernel_packages/mount_1.tar.gz": [
+      "xeus-octave"
+    ]
+  },
+  "sources": {
+    "octave": {
+      "license": "GPL-3.0-or-later",
+      "url": "https://ftp.gnu.org/gnu/octave/octave-10.3.0.tar.xz",
+      "file": "octave-10.3.0.tar.xz",
+      "sha256": "92ae9bf2edcd288bd2df9fd0b4f7aa719b49d3940fceb154c5fdcd846f254da1"
+    },
+    "xeus-octave": {
+      "license": "GPL-3.0-only",
+      "url": "https://github.com/jupyter-xeus/xeus-octave/archive/refs/tags/0.7.0.tar.gz",
+      "missing": "Release URL returned HTTP 404"
+    },
+    "xeus": {
+      "license": "BSD-3-Clause",
+      "url": "https://github.com/jupyter-xeus/xeus/archive/refs/tags/6.0.2.tar.gz",
+      "file": "xeus-6.0.2.tar.gz",
+      "sha256": "f38c462f082af5db11d3336171f416b9bd0fbaf3a85fb2e4a6f990d944214051"
+    },
+    "xeus-lite": {
+      "license": "BSD-3-Clause",
+      "url": "https://github.com/jupyter-xeus/xeus-lite/archive/refs/tags/5.0.0.tar.gz",
+      "file": "xeus-lite-5.0.0.tar.gz",
+      "sha256": "d0f03b73526f398d43b404170459135abcb2489f9b10ee007c90f7af46f66228"
+    },
+    "emscripten": {
+      "license": "MIT OR NCSA",
+      "url": "https://github.com/emscripten-core/emscripten/archive/refs/tags/4.0.9.tar.gz",
+      "file": "emscripten-4.0.9.tar.gz",
+      "sha256": "11a7d950453ee31da03ee3c3b261934ad3d7d2e470e41ea3222a13cecb9b98ef"
+    },
+    "zlib": {
+      "license": "Zlib",
+      "url": "https://zlib.net/fossils/zlib-1.3.2.tar.gz",
+      "file": "zlib-1.3.2.tar.gz",
+      "sha256": "bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16"
+    },
+    "fuzzy-logic-toolkit": {
+      "license": "GPL-3.0-or-later",
+      "url": "https://downloads.sourceforge.net/project/octave/Octave%20Forge%20Packages/Individual%20Package%20Releases/fuzzy-logic-toolkit-0.6.2.tar.gz",
+      "missing": "Release URL returned HTTP 404"
+    },
+    "splines": {
+      "license": "GPL-3.0-or-later",
+      "url": "https://downloads.sourceforge.net/project/octave/Octave%20Forge%20Packages/Individual%20Package%20Releases/splines-1.3.5.tar.gz",
+      "file": "splines-1.3.5.tar.gz",
+      "sha256": "af886877797c3a9c8a36ce7d94613c1059f79fab4883429e7b32a3b01e03d7a6"
+    }
+  }
+}

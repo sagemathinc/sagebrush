@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { previewHost } from "./latex/preview-host.mjs";
 import { latexModeName } from "./latex/build-mode.mjs";
 import { bundledPackageDir } from "./build-package-dir.mjs";
+import { distribution, publishSources } from "../scripts/octave-sources.mjs";
 import { builtAt } from "./build-time.mjs";
 
 /** A site page with the early-alpha notice's script (web/alpha-banner.js), just before </head>. */
@@ -393,11 +394,14 @@ for (const r of [result, consoleResult, mathResult, mystResult, plotlyResult, pd
 // inline script, about 908 KB of the 957 KB page, made every visit download the whole page again).
 // scripts/notebook-page.mjs puts it back inline for the measures that read the
 // page as one file.
+const octavePin = JSON.parse(readFileSync(join(here, "vendor/octave/manifest.json"), "utf8"));
 const octaveCache = join(here, "../build/octave");
 const hasOctave = existsSync(octaveCache);
+const octaveSources = hasOctave ? distribution() : undefined;
+if (octaveSources?.missing.length && hasSite) throw new Error("Incomplete Octave source inventory requires SAGEBRUSH_NO_SITE=1");
 let appHash = "";
 {
-  const html = readFileSync(join(here, "index.html"), "utf8");
+  const html = readFileSync(join(here, "index.html"), "utf8").replaceAll("__OCTAVE_BASE__", `/vendor/octave/${octavePin.version}/`);
   const m = /<script id="app">([\s\S]*?)<\/script>/.exec(html)!;
   const tmp = join(here, "app.tmp.js"); // beside index.html: its imports are relative to web/
   // (without the LaTeX editor, its entry's import line is taken out first: its one use is in a branch the build drops)
@@ -556,13 +560,12 @@ copyFileSync(join(here, "fallback", "index.html"), join(here, "dist", "fallback"
 // The optional Octave distribution is prepared separately (scripts/vendor-octave.mjs).
 // Ordinary builds stay offline.
 {
-  const pin = JSON.parse(readFileSync(join(here, "vendor/octave/manifest.json"), "utf8"));
   const roots = [join(here, "dist"), ...(hasSite ? [join(siteDir, "public")] : [])];
   for (const root of roots) rmSync(join(root, "vendor/octave"), { recursive: true, force: true });
-  if (hasOctave) {
-    const dir = join("vendor/octave", pin.version);
-    for (const root of roots) mkdirSync(join(root, dir), { recursive: true });
-    for (const { wire } of Object.values(pin.files) as { wire: string }[]) {
+  if (octaveSources) {
+    const dir = join("vendor/octave", octavePin.version);
+    publishSources(octaveCache, roots.map(root => join(root, dir)), octaveSources);
+    for (const { wire } of Object.values(octavePin.files) as { wire: string }[]) {
       const name = wire + ".bin", bytes = readFileSync(join(octaveCache, name));
       if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== wire) throw new Error(`Octave SHA-256 mismatch: ${name}`);
       for (const root of roots) writeFileSync(join(root, dir, name), bytes);
@@ -712,6 +715,8 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   };
   for (const [what, r] of builds) {
     for (const input of Object.keys(r.metafile?.inputs ?? {})) {
+      if (/(^|\/)(build\/octave\/|vendor\/octave\/(sources\.json|[^/]+\/source\/))/.test(input.replaceAll("\\", "/")))
+        throw new Error(`${what} bundles Octave source material: ${input}`);
       const dir = bundledPackageDir(input, process.cwd());
       if (dir !== null) add(dir, what);
     }

@@ -1,21 +1,30 @@
 # GNU Octave fallback
 
-Run `node scripts/vendor-octave.mjs` with Node 24.21.0 before `bun web/build.ts`.
-This stages the optional distribution in the ignored build tree. The web build
-works offline and checks every staged file again for both the standalone site
-and the public asset tree. Run the browser suite with
-`CHROME=google-chrome bun web/fallback/test-fallback-runtimes.mjs --octave`.
+**Distribution is blocked while corresponding source is incomplete.**
+See `sources.json` for the unresolved inputs and the measured archive hashes.
+For a standalone local test with Node 24.21.0, after the usual CLI build, run
 
-The manifest identifies the March 11, 2026 xeus-octave JupyterLite deployment.
-Each exact upstream URL is `base` followed by the file key. The upstream site
-can change in place. Preserve the staged files for repeat builds. A changed
-upstream file or compression result fails closed. Each `sha256` covers the
+```sh
+SAGEBRUSH_OCTAVE_TEST=1 node scripts/vendor-octave.mjs
+SAGEBRUSH_OCTAVE_TEST=1 SAGEBRUSH_NO_SITE=1 bun web/build.ts
+node scripts/test-octave-sources.mjs
+CHROME=google-chrome bun web/fallback/test-fallback-runtimes.mjs --octave
+```
+
+The binary manifest identifies the March 11, 2026 xeus-octave JupyterLite
+deployment. Each upstream URL is `base` followed by the file key. Preserve
+the ignored staging directory for repeat builds. Each `sha256` covers the
 original artifact and each `wire` covers the published bytes. Node's gzip at
 level 9 leaves the two already compressed mounts alone. The notebook fetches
 only `/vendor/octave/<version>/<wire>.bin` and verifies even cached responses.
 
-The upstream kernel reports xoctave 0.7.0 and Octave 10.3.0 through
-`kernel_info_request`. See LICENSES for component versions and source locations.
-Before distributing binaries, verify that the exact recipe revisions, patches,
-build instructions and upstream archives for this deployment remain available
-to recipients, and mirror them if needed. Update the offer and pins together.
+The separate source inventory maps those artifacts to components. Staging
+downloads archives unchanged. The offline build rechecks staged files and
+writes the archives and generated `SOURCES.md` under the version's `source/`
+directory. The notebook links to that inventory and LICENSES in Run target →
+About. Source downloads are independent of the runtime and its cache.
+
+Before distribution, match the deployment to the conda package records,
+including static libraries. Verify the release hashes against published
+checksums and add the exact recipe archives including patches and build
+scripts. Update the pins, outstanding items and license notice together.
