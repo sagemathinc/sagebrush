@@ -118,7 +118,7 @@
     "value": {
       "kind": "float",
       "type": "builtins.float",
-      "bits": "4001e3779b97f4ae"
+      "bits": "4001e3779b97f4a8"
     },
     "warnings": []
   },
@@ -299,12 +299,12 @@
         "iterations": {
           "kind": "int",
           "type": "builtins.int",
-          "value": "9"
+          "value": "13"
         },
         "function_calls": {
           "kind": "int",
           "type": "builtins.int",
-          "value": "10"
+          "value": "14"
         },
         "converged": {
           "kind": "bool",
