@@ -382,6 +382,19 @@ def _infinite_relation(kind, a, b):
     return {"<": sa < sb, "<=": sa < sb, ">": sa > sb, ">=": sa > sb}[kind]
 
 
+def _log_form(e, simplify=False):
+    s = e._s
+    logs = "F3:log" in s or "cp" in s or "P{ce}" in s
+    # The constant term alone can also be a hidden zero. Keep the
+    # existing cheap separation test for radicals far from zero.
+    if not logs and ("P{" not in s or "F" in s):
+        return None
+    if e.is_relational() or e.variables() or (not logs and _call("const_sign", s)[0]):
+        return None
+    import _sage_logforms
+    return _sage_logforms.decide(e, simplify)
+
+
 def _exact_sign(d):
     """The exact sign of a constant relation's difference, for when the
     engine and the double enclosure cannot decide it: 0, 1, -1, "c" (not
@@ -645,14 +658,15 @@ class Expression:
             if inf is not None:
                 return inf
             if kind in ("==", "!="):
+                proved = _log_form(a - b)
+                if proved is not None:
+                    return proved if kind == "==" else not proved
                 z = _call("is_zero", (a - b)._s)[0] == "1"
                 # (a constant the enclosure cannot separate from 0: exactly,
                 # when it is algebraic)
                 xs = _exact_sign(a - b) if not z and not (a - b).variables() and _call("const_sign", (a - b)._s)[0] == "" else None
                 if xs is not None:
                     z = xs == 0
-                # (other constants the enclosure cannot separate stay
-                # undecided, as Sage: log(6) == log(2) + log(3) is False)
                 if not z and _ASSUMPTIONS and (a - b).variables() and _implied("==", a - b) is True:
                     # (the assumptions pin a - b to 0: x >= 0 and x <= 0)
                     z = True
@@ -685,7 +699,7 @@ class Expression:
                     return False
             sg = int(sg)
             return {"<": sg < 0, "<=": sg <= 0, ">": sg > 0, ">=": sg >= 0}[kind]
-        return _call("is_zero", self._s)[0] != "1"
+        return not self.is_zero()
 
     def lhs(self):
         """The left-hand side of an equation (also left()).
@@ -851,7 +865,8 @@ class Expression:
             sage: (x - x).is_zero(), (sin(x)^2 + cos(x)^2 - 1).is_zero()
             (True, True)
         """
-        return _call("is_zero", self._s)[0] == "1"
+        proved = _log_form(self)
+        return proved if proved is not None else _call("is_zero", self._s)[0] == "1"
 
     def is_trivial_zero(self):
         """Whether the expression is literally 0.
@@ -1444,6 +1459,9 @@ class Expression:
             sage: assume(x > 0); sqrt(x^2).simplify(), sqrt(x^3).simplify(); forget()
             (x, x^(3/2))
         """
+        normal = _log_form(self, True)
+        if normal is not None:
+            return normal
         # (Sage's simplify() only applies Maxima's simplification, which uses
         # the assumptions: sqrt(x^2) is x under assume(x > 0))
         return _assume_simplify(self) if _ASSUMPTIONS else self
@@ -1486,7 +1504,9 @@ class Expression:
         if self.is_relational():
             r = self._map_rel("simplify_full")
         else:
-            r = _one("simplify_full", self._s)
+            r = _log_form(self, True)
+            if r is None:
+                r = _one("simplify_full", self._s)
         return _assume_simplify(r) if _ASSUMPTIONS else r
 
     full_simplify = simplify_full

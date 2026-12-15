@@ -1,0 +1,533 @@
+"""Exact linear forms in principal logarithms, loaded by the symbolic ring.
+
+A. Baker, Linear forms in the logarithms of algebraic numbers I-III,
+Mathematika 13-14 (1966-67), and Transcendental Number Theory (Cambridge,
+1975), Thm 2.1: for Q-linearly independent determinations of logarithms
+of nonzero algebraic numbers, those logarithms and 1 are linearly
+independent over the algebraic numbers.
+
+In particular a basis of the multiplicative group of the arguments
+modulo torsion gives independent logs together with i*pi = log(-1):
+clear denominators and exponentiate a putative relation. Each original
+log differs from its integral combination by q*i*pi, q rational, since
+the quotient is a root of unity and branch changes add 2*pi*i.
+
+We can transpose this reduction. In a power basis of a common number
+field write every *coefficient* in rational coordinates. By Baker, a
+form vanishes iff its constant and each rational row of logs vanish:
+expand in the independent logs above, then compare power coordinates.
+Thus only the particular products specified by the rows are needed.
+Clear denominators, multiply in the field (including units), and count
+turns exactly. This avoids computing the whole ideal and unit relation
+lattice or assuming GRH (engine/classgroup's nf/bnf documents the
+assumptions of its class group certificate). No precision cutoff decides
+equality. For exp(x) = 1 only the rational coordinate may retain turns.
+"""
+
+from fractions import Fraction as Q
+from math import gcd, lcm
+import _capacity
+import _memguard
+import _sage_qqbar as qb
+from _sage_expr import Expression, I, pi, _expr, _one
+
+
+def _budget(need):
+    # The same share as a working matrix in _sage_ffmat.
+    allowance = _capacity.heap_figure() // 4
+    if need > allowance:
+        raise _memguard.memory_guard("A linear form in logarithms", need, allowance, "one number field computation")
+
+
+def _degree(a):
+    return 1 if a._gen is None else len(a._gen.g) - 1
+
+
+def _height(a):
+    # Include reduction by the defining polynomial, and a common
+    # denominator for all coordinates of one factor.
+    return (sum(abs(c.numerator).bit_length() + c.denominator.bit_length() for c in a._c)
+            + (sum(abs(c).bit_length() for c in a._gen.g) if a._gen else 1))
+
+
+def _power_budget(a, n):
+    # Integer bits grow linearly in |n|. Allow for the reduced product,
+    # convolution, interval operations and their temporaries.
+    _budget(32 * _degree(a) ** 2 * (1 + abs(n) * _height(a)))
+
+
+def _embedding(a, f, other=None):
+    """Identify a known root of f by excluding all other roots with balls."""
+    digits = 40
+    while True:
+        _budget(64 * digits * len(f) ** 2)
+        x, y, err = a._ball(digits)
+        if other is not None:
+            ox, oy, oe = other._ball(digits)
+        possible = []
+        matches = []
+        for u, v in qb._roots(f, digits):
+            r = err + max(1, abs(u) + abs(v)) / Q(10) ** digits
+            if abs(x - u) <= r and abs(y - v) <= r:
+                possible.append((u, v))
+            if other is not None:
+                r += oe - err
+                if abs(ox - u) <= r and abs(oy - v) <= r:
+                    matches.append((u, v))
+        if other is not None and len(possible) == len(matches) == 1:
+            return possible == matches
+        if other is None and len(possible) == 1:
+            return possible[0]
+        if not possible or (other is not None and not matches):
+            raise ArithmeticError("could not enclose an algebraic root")
+        digits *= 2
+
+
+def _side(a):
+    """Class of Arg a: negative, zero or positive (including +pi)."""
+    if not a:
+        raise ValueError("argument of zero")
+    if a._gen is None:
+        return 1 if a._q() < 0 else 0
+    x, y, err = a._ball(40)
+    if abs(y) > err:
+        return 1 if y > 0 else -1
+    if a._gen.real and abs(x) > err:
+        return 1 if x < 0 else 0
+    # In one field the characteristic polynomial is a power of ONE
+    # irreducible polynomial. The isolated roots distinguish a real
+    # value from one arbitrarily close to the cut.
+    u, v = _embedding(a, a._minpoly_coeffs())
+    return (1 if v > 0 else -1) if v else int(u < 0)
+
+
+def _times(x, y):
+    """(a,k) represents log(a) + 2*k*pi*i. Only like signs can wrap."""
+    a, i = x
+    b, j = y
+    c = a * b
+    s = _side(a)
+    if s and s == _side(b):
+        if s > 0 and _side(c) <= 0:
+            i += 1
+        elif s < 0 and _side(c) > 0:
+            i -= 1
+    return c, i + j
+
+
+def _power(a, n):
+    _power_budget(a, n)
+    r = (qb.QQbar(1), 0)
+    b = (a, 0)
+    if n < 0:
+        inv = 1 / a
+        # Inverting on the negative real axis takes +pi to -pi.
+        b = (inv, -_times(b, (inv, 0))[1])
+        n = -n
+    while n:
+        if n & 1:
+            r = _times(r, b)
+        n >>= 1
+        if n:
+            b = _times(b, b)
+    return r
+
+
+def _compose(c, t):
+    r = qb.QQbar(0)
+    for x in reversed(c):
+        r = r * t + x
+    return r
+
+
+def _extend(theta, a, n):
+    """Adjoin t^n = a != 0. Return the old generator and the principal
+    root in the new field, and k with new generator theta + k*t.
+
+    In K[T]/(T^n-a) try powers of theta+k*T until they span. Only one k
+    per pair of distinct embeddings can identify them. Exact linear solves
+    recover theta and T. Enumerate the factors and embeddings, retaining
+    the one extending the chosen theta with n Arg(t) in (-pi,pi].
+    In particular no approximate factor selection in QQbar._combine is
+    needed. All subsequent QQbar operations share a generator.
+    """
+    from _sagebrush_lib import linalg
+    d = _degree(theta)
+    m = d * n
+    # Dense rational matrices, including powers through m and elimination
+    # temporaries. Charge coefficient growth before building the matrices.
+    qb._check_degree(m, "a logarithm field")
+    _budget(m*m * (8192 + 32*m*m*(_height(a) + _height(theta))))
+    g = theta._gen.g if d > 1 else [0, 1]
+    u = qb._companion(g)
+    v = qb._mult_matrix(a._c, g)
+    for k in range(1, m*(m-1)//2 + 2):
+        mat = [[Q(0)] * m for _ in range(m)]
+        # Columns in the basis theta^i T^j, i varying fastest. The
+        # shift in T wraps via multiplication by a in the last block.
+        for j in range(m):
+            for i in range(d):
+                mat[j - j%d + i][j] = u[i][j%d]
+            if j+d < m:
+                mat[j+d][j] = Q(k)
+            else:
+                for i in range(d):
+                    mat[i][j] = k * v[i][j%d]
+        powers = [[Q(1)] + [Q(0)] * (m-1)]
+        for _ in range(m-1):
+            powers.append([sum(x*y for x, y in zip(row, powers[-1])) for row in mat])
+        try:
+            sol = linalg.solve(list(zip(*powers)), [[int(i == d)] for i in range(m)])
+            break
+        except ZeroDivisionError:
+            continue
+    else:
+        raise ArithmeticError("could not separate field embeddings")
+    tc = [Q(row[0]) for row in sol]
+    for f, _ in qb._factor(qb._primitive(qb._charpoly(mat))):
+        roots, digits = qb._separated_roots(f)
+        for z in roots:
+            w = qb.QQbar(Q(-f[0], f[1])) if len(f) == 2 else qb.AlgebraicNumber(qb._Gen(f, z, digits), [0, 1])
+            t = _compose(tc, w)
+            old = w - k*t
+            if d > 1 and not _embedding(old, g, theta):
+                continue
+            if _power(t, n)[1] == 0:
+                return old, t, k
+    raise ArithmeticError("could not isolate a principal root")
+
+
+class _Field:
+    """Evaluate exact SR algebraic subtrees in one power basis."""
+    def __init__(self):
+        self.theta = qb.QQbar(0)
+        self.symbol = _expr(0)
+        self.values = {}
+
+    def root(self, key, a, n, symbol):
+        if key not in self.values:
+            if not a:
+                return a
+            old, t, k = _extend(self.theta, a, n)
+            self.values = {s: _compose(v._c, old) for s, v in self.values.items()}
+            self.theta = old + k*t
+            self.symbol = self.symbol + k*symbol if self.theta._gen else _expr(0)
+            self.values[key] = t
+        return self.values[key]
+
+    def conjugate(self, e):
+        # Build an exact conjugate symbolically for abs. On the negative
+        # axis conjugation changes the chosen argument from pi to -pi.
+        tag, *args = e._op()
+        if tag in ("rational", "fun:abs"):
+            return e
+        if tag == "complex":
+            x, y = e._s[1:-1].split(";")
+            return _expr(Q(x)) - I * _expr(Q(y))
+        if tag in ("add", "mul"):
+            values = [self.conjugate(Expression(s)) for s in args]
+            r = values[0]
+            for t in values[1:]:
+                r = r + t if tag == "add" else r * t
+            return r
+        if tag == "pow" and args[0] == "ce":
+            return 1 / e
+        if tag == "pow" and args[1].startswith("n"):
+            a = self.values[args[0]]
+            q = Q(args[1][1:-1])
+            v = self.conjugate(Expression(args[0])) ** _expr(q)
+            if a and _side(a) == _side(1/a) == 1:
+                v *= _expr(-1) ** _expr(-2*q)
+            return v
+        raise ValueError("outside algebraic expressions")
+
+    def read(self, e):
+        s = e._s
+        if s in self.values:
+            return self.values[s]
+        tag, *args = e._op()
+        if tag == "rational":
+            r = qb.QQbar(e)
+        elif tag == "complex":
+            x, y = s[1:-1].split(";")
+            r = self.root(I._s, qb.QQbar(-1), 2, I) * Q(y) + Q(x)
+        elif tag in ("add", "mul"):
+            for t in args:
+                self.read(Expression(t))
+            r = self.values[args[0]]
+            for t in args[1:]:
+                r = r + self.values[t] if tag == "add" else r * self.values[t]
+        elif tag == "fun:abs":
+            base = Expression(args[0])
+            a = self.read(base)
+            if not a or not _side(a):
+                r = a
+            elif _side(a) == _side(1/a) == 1:
+                r = -a
+            else:
+                b = self.read(self.conjugate(base))
+                r = self.root(s, self.values[args[0]] * b, 2, e)
+        elif tag == "pow" and args[0] == "ce":
+            # A rational multiple of i*pi in an algebraic argument.
+            form = _linear(Expression(args[1]))
+            if list(form) != ["pi"] or not form["pi"]._s.startswith("n"):
+                raise ValueError("nonalgebraic exponential")
+            q = Q(form["pi"]._s[1:-1])
+            r = self.read(_expr(-1) ** _expr(q))
+        elif tag == "pow" and args[1].startswith("n"):
+            q = Q(args[1][1:-1])
+            base = Expression(args[0])
+            r = self.read(base)
+            if q.denominator > 1:
+                root = base ** _expr(Q(1, q.denominator))
+                r = self.root(root._s, r, q.denominator, root)
+            _power_budget(r, q.numerator)
+            r = r ** q.numerator
+        else:
+            raise ValueError("outside algebraic expressions")
+        self.values[s] = r
+        return r
+
+    def sr(self, a):
+        r = _expr(0)
+        for x in reversed(a._c):
+            r = r * self.symbol + _expr(x)
+        return r
+
+
+def _torsion(a):
+    """Arg(a)/pi for a root of unity, else None. If phi(h)=d then
+    h <= 2*d^2: in phi(h)^2/h each odd prime-power factor is >= 1
+    and the factor at 2 is >= 1/2. Test divisibility by the minimal
+    polynomial exactly, then h*log(a) = 2*k*pi*i by counted turns.
+    There is no rounding of an angle to a nearby rational.
+    """
+    if a._gen is None:
+        return int(a._q() < 0) if abs(a._q()) == 1 else None
+    f = a._minpoly_coeffs()
+    if f[-1] != 1 or f[0] != 1:
+        return None
+    d = len(f) - 1
+    p = [Q(1)]
+    for h in range(1, 2*d*d + 1):
+        p = qb._pmod([0] + p, f)
+        if p == [1]:
+            return Q(2 * _power(a, h)[1], h)
+    return None
+
+
+def _rational(terms):
+    """Factor positive rationals into pairwise coprime integer bases.
+    Small primes first. Recursively split remaining factors by gcd:
+    even an enormous unfactored cofactor is safe once coprime to every
+    other base. A prime dividing just that base proves independence.
+    """
+    from sage_all import _SMALL
+    todo = []
+    for a, c in terms:
+        todo.extend([(a.numerator, c), (a.denominator, -c)])
+    bases = {}
+    while todo:
+        n, c = todo.pop()
+        for p in _SMALL:
+            if n == 1:
+                break
+            e = 0
+            if p == 2:
+                e = (n & -n).bit_length() - 1
+                n >>= e
+            while n % p == 0:
+                n //= p
+                e += 1
+            if e:
+                bases[p] = bases.get(p, 0) + e*c
+        if n == 1:
+            continue
+        for b in bases:
+            g = gcd(b, n)
+            if g > 1:
+                v = bases.pop(b)
+                todo.extend([(g, v+c), (n//g, c), (b//g, v)])
+                break
+        else:
+            bases[n] = c
+    return [(qb.QQbar(n), c) for n, c in sorted(bases.items()) if c]
+
+
+def _reduce(terms, angle, theta):
+    """Return angle and remaining log terms. In a nonrational row,
+    reduce the primitive integer vector to a single principal log.
+    A nontorsion product proves that row nonzero for *any* angle.
+    """
+    if all(a._gen is None for a, c in terms):
+        for a, c in terms:
+            if a._q() < 0:
+                angle += c
+        return angle, _rational([(abs(a._q()), c) for a, c in terms])
+    logs, rationals = [], []
+    basis = qb.QQbar(1)
+    for j in range(_degree(theta)):
+        row = [(a, c._c[j]) for a, c in terms if j < len(c._c) and c._c[j]]
+        if row:
+            den = lcm(*(q.denominator for _, q in row))
+            integers = [int(q * den) for _, q in row]
+            scale = gcd(*integers)
+            powers = [(a, n//scale) for (a, _), n in zip(row, integers)]
+            _budget(32 * max(_degree(a) for a, _ in powers)**2 * sum(abs(n)*_height(a) for a, n in powers))
+            product = (qb.QQbar(1), 0)
+            for a, n in powers:
+                product = _times(product, _power(a, n))
+            a, turns = product
+            c = Q(scale, den) * basis
+            angle += 2*turns*c
+            q = _torsion(a)
+            if q is not None:
+                angle += q*c
+            elif a._gen is None:
+                # Products such as sqrt(2)*sqrt(8) can land back in Q.
+                if a._q() < 0:
+                    angle += c
+                rationals.append((abs(a._q()), c))
+            else:
+                logs.append((a, c))
+        basis *= theta
+    return angle, logs + _rational(rationals)
+
+
+def _linear(e):
+    """Map log arguments to SR coefficients. None denotes 1, 'pi'
+    denotes i*pi. Reject nonlinear products before field construction.
+    """
+    if e._s == pi._s:
+        return {"pi": -I}
+    if e._s.startswith("P{ce}") or ("F3:log" not in e._s and "cp" not in e._s):
+        return {None: e}
+    tag, *args = e._op()
+    if tag == "fun:log" and len(args) == 1:
+        return {args[0]: _expr(1)}
+    if tag == "add":
+        out = {}
+        for t in args:
+            for s, c in _linear(Expression(t)).items():
+                out[s] = out.get(s, 0) + c
+        return out
+    if tag == "mul":
+        out, factor = None, _expr(1)
+        for t in args:
+            r = _linear(Expression(t))
+            if list(r) == [None]:
+                factor *= r[None]
+            elif out is None:
+                out = r
+            else:
+                raise ValueError("nonlinear logarithms")
+        if out is None:
+            return {None: factor}
+        return {s: c * factor for s, c in out.items()}
+    raise ValueError("outside linear forms")
+
+
+def _normal(e, period, simplify):
+    coeff = _linear(e)
+    # No compositum of the argument and coefficient fields is needed.
+    field, arguments = _Field(), _Field()
+    for arg, c in coeff.items():
+        if arg not in (None, "pi"):
+            arguments.read(Expression(arg))
+        field.read(c)
+    zero = qb.QQbar(0)
+    const = field.read(coeff[None]) if None in coeff else zero
+    angle = field.read(coeff["pi"]) if "pi" in coeff else zero
+    terms = [(arguments.values[s], field.read(c)) for s, c in coeff.items() if s not in (None, "pi")]
+    if any(not a for a, _ in terms):
+        raise ValueError("logarithm of zero")
+    angle, logs = _reduce(terms, angle, field.theta)
+    if period and angle._is_rational() and (angle._q()/2).denominator == 1:
+        angle = zero
+    if not simplify:
+        return not (const or angle or logs)
+    r = field.sr(const) + field.sr(angle)*I*pi
+    for a, c in logs:
+        r += field.sr(c) * _one("fun", "log", arguments.sr(a)._s)
+    return r
+
+
+def _exponent(e):
+    if e._s.startswith("P{ce}"):
+        return Expression(e._op()[2])
+    if e._s == "ce":
+        return _expr(1)
+    if e._s == "n1/1;":
+        return _expr(0)
+    return None
+
+
+def _exp_argument(e):
+    """Reduce log ratios in an exponent before testing its period."""
+    if "}{n-1/1;}" not in e._s:
+        return e
+    result = _expr(0)
+    for part in e.operands() if e._op()[0] == "add" else [e]:
+        num, den = part.numerator_denominator()
+        if "F3:log" not in den._s and "cp" not in den._s:
+            result += part
+            continue
+        if _normal(den, False, False):
+            raise ValueError("zero denominator")
+        value = _expr(1)
+        for factor in num.operands() if num._op()[0] == "mul" else [num]:
+            value *= _normal(factor, False, True)
+        result += value / _normal(den, False, True)
+    return result
+
+
+def _decide(e, simplify=False):
+    if "F3:log" not in e._s and "cp" not in e._s and "P{ce}" not in e._s:
+        # Pure algebraic remainder. Estimate the tower before adjoining
+        # any roots, as in the symbolic ring's exact sign test.
+        from _sage_expr_more import _exact_degree_bound
+        d = _exact_degree_bound(e)
+        if d is None:
+            raise ValueError("outside algebraic expressions")
+        _budget(d*d * (8192 + 32*d*d))
+        z = not _Field().read(e)
+        return (_expr(0) if z else None) if simplify else z
+    # exp(u) - exp(v), including exp(u) - 1 in either order.
+    if "P{ce}" in e._s:
+        tag, *args = e._op()
+        if tag == "add" and len(args) == 2:
+            for a, b in (args, args[::-1]):
+                u, v = _exponent(Expression(a)), _exponent(-Expression(b))
+                if u is not None and v is not None:
+                    z = _normal(_exp_argument(u - v), True, False)
+                    return (_expr(0) if z else None) if simplify else z
+        u = _exponent(e)
+        if u is not None:
+            u = _exp_argument(u)
+            one = _normal(u, True, False)
+            if not simplify:
+                return False
+            return _expr(1) if one else Expression("ce") ** _normal(u, False, True)
+    # One linear denominator. Verify it before clearing it, including
+    # denominators which vanish only by a logarithmic relation.
+    if "P{" in e._s and "}{n-1/1;}" in e._s:
+        parts = e.operands() if e._op()[0] == "add" else [e]
+        for part in parts:
+            den = part.denominator()
+            if "F3:log" not in den._s and "cp" not in den._s:
+                continue
+            if _normal(den, False, False):
+                raise ValueError("zero denominator")
+            num = sum((p * den for p in parts), _expr(0))
+            if simplify:
+                return _normal(num, False, True) / _normal(den, False, True)
+            return _normal(num, False, False)
+    return _normal(e, False, simplify)
+
+
+def decide(e, simplify=False):
+    """None delegates unsupported syntax or resource refusals to SR."""
+    try:
+        return _decide(e, simplify)
+    except (ValueError, TypeError, ArithmeticError, NotImplementedError, MemoryError, RecursionError):
+        return None
