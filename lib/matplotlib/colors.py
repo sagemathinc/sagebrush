@@ -653,18 +653,51 @@ class BoundaryNorm(Normalize):
         raise ValueError("BoundaryNorm is not invertible")
 
 
-# the CSS named colors, which matplotlib's names are (CSS Color Module Level 4: _graphics.CSS_COLORS)
-CSS4_COLORS = dict(_CSS_COLORS)
+# the CSS named colors, which matplotlib's names are (CSS Color Module Level 4: _graphics.CSS_COLORS), their hex
+# digits in upper case as matplotlib's
+CSS4_COLORS = {n: h.upper() for n, h in _CSS_COLORS.items()}
 
 
-# matplotlib's Tableau colors (its color cycle), each also with "grey"
+# matplotlib's Tableau colors (its color cycle; "tab:grey" is only in the map of names, below)
 TABLEAU_COLORS = {"tab:" + n: h for n, h in zip(
     ["blue", "orange", "green", "red", "purple", "brown", "pink", "gray", "olive", "cyan"], _TAB10)}
-TABLEAU_COLORS["tab:grey"] = TABLEAU_COLORS["tab:gray"]
 
 # matplotlib's one-letter colors
 BASE_COLORS = {"b": (0, 0, 1), "g": (0, 0.5, 0), "r": (1, 0, 0), "c": (0, 0.75, 0.75), "m": (0.75, 0, 0.75),
                "y": (0.75, 0.75, 0), "k": (0, 0, 0), "w": (1, 1, 1)}
+
+# matplotlib's map of every color name to its color (get_named_colors_mapping, ColorConverter.colors), later ones over
+# earlier ones: the CSS ones, the Tableau ones, the one-letter ones (not the xkcd ones: not in sagebrush). to_rgba
+# looks names up in it, so a name added to it is a color.
+_colors_full_map = {}
+_colors_full_map.update(CSS4_COLORS)
+_colors_full_map.update(TABLEAU_COLORS)
+_colors_full_map["tab:grey"] = TABLEAU_COLORS["tab:gray"]
+_colors_full_map.update(BASE_COLORS)
+# (its own entries, to tell a name added or changed there from a built-in one)
+_BUILTIN_NAMED = dict(_colors_full_map)
+
+
+def get_named_colors_mapping():
+    """the map of every color name to its color, as matplotlib's (the same dict each time)"""
+    return _colors_full_map
+
+
+def _named(c):
+    """the name c's entry in the map of names, as to_rgba finds it (as it is, then in lower case unless it is one
+    letter), and its key; (None, None) for no name there"""
+    if c in _colors_full_map:
+        return _colors_full_map[c], c
+    if len(c) != 1 and c.lower() in _colors_full_map:
+        return _colors_full_map[c.lower()], c.lower()
+    return None, None
+
+
+def _named_changed(c):
+    """whether the string c is a name whose color in the map of names is not its built-in one (a name added there,
+    or one given another color): what the drawing must take from to_rgba's numbers, not as CSS"""
+    named, key = _named(c)
+    return named is not None and _BUILTIN_NAMED.get(key) is not named
 
 
 def _hex_rgba(h, c):
@@ -704,29 +737,37 @@ def to_rgba(c, alpha=None):
         lc = c.lower()
         if lc == "none":
             return (0.0, 0.0, 0.0, 0.0)
-        if c in BASE_COLORS:
-            rgba = tuple(float(v) for v in BASE_COLORS[c]) + (1,)
-        elif _re.fullmatch(r"C[0-9]+", c):  # (the color cycle's, round and round)
+        # (a name, as it is, then in lower case unless it is one letter, in the map of names: its color)
+        named = _named(c)[0]
+        if _re.fullmatch(r"C[0-9]+", c):  # (the color cycle's, round and round)
             cyc = _cycle_colors()
             if cyc is None:
                 rgba = _hex_rgba(_TAB10[int(c[1:]) % 10], c)[:3] + (1,)
             else:
                 rgba = to_rgba(cyc[int(c[1:]) % len(cyc)])[:3] + (1,)
-        elif lc.startswith("xkcd:"):
+            return rgba if alpha is None else rgba[:3] + (alpha,)
+        elif named is None and lc.startswith("xkcd:"):
             raise NotImplementedError("the xkcd colors (%r) are not supported by sagebrush's matplotlib" % (c,))
-        elif lc in TABLEAU_COLORS or lc in CSS4_COLORS:  # (names in any case)
-            rgba = _hex_rgba(TABLEAU_COLORS.get(lc) or CSS4_COLORS[lc], c)
-        elif c.startswith("#"):
-            rgba = _hex_rgba(c, c)
+        elif named is not None and not isinstance(named, str):
+            # (an RGB(A) sequence, as the one-letter colors': its numbers, read below; never a (color, alpha) pair,
+            # as matplotlib's, nor another name)
+            c = named
         else:
-            try:  # (a gray level)
-                g = float(c)
-            except ValueError:
-                raise ValueError("Invalid RGBA argument: %r" % (c,)) from None
-            if not 0 <= g <= 1:
-                raise ValueError("Invalid string grayscale value %r. Value must be within 0-1 range" % (c,))
-            rgba = (g, g, g, 1.0)
-        return rgba if alpha is None else rgba[:3] + (alpha,)
+            s = c if named is None else named
+            if s.startswith("#"):
+                rgba = _hex_rgba(s, c)
+            else:
+                try:  # (a gray level)
+                    g = float(s)
+                except ValueError:
+                    raise ValueError("Invalid RGBA argument: %r" % (c,)) from None
+                if not 0 <= g <= 1:
+                    raise ValueError("Invalid string grayscale value %r. Value must be within 0-1 range" % (c,))
+                rgba = (g, g, g, 1.0)
+            return rgba if alpha is None else rgba[:3] + (alpha,)
+    if getattr(getattr(c, "dtype", None), "kind", None) == "b":
+        # (a boolean array: its values numpy booleans, which are not numbers to matplotlib)
+        raise ValueError("Invalid RGBA argument: %r" % (orig,))
     if hasattr(c, "tolist") and getattr(c, "ndim", 1) == 2 and c.shape[0] == 1:
         c = c.reshape(-1)  # (an array of one color)
     if hasattr(c, "tolist"):
@@ -754,6 +795,83 @@ def to_rgb(c):
 def to_hex(c, keep_alpha=False):
     rgba = to_rgba(c)
     return "#" + "".join("%02x" % round(v * 255) for v in (rgba if keep_alpha else rgba[:3]))
+
+
+def to_rgba_array(c, alpha=None):
+    """c, one color or a sequence of them, as an (n, 4) array of RGBA, as matplotlib's; alpha, a number or one per
+    color, replaces each one's; 'none' is no colors. An (n, 3) or (n, 4) integer or float array keeps its dtype (an
+    alpha put in an integer one is truncated, as numpy's assignment), as does a list of RGBA rows (integers stay
+    integers); one color with a sequence of alphas is one row per alpha (none for an empty one: shape (0,))."""
+    import numpy as np
+    if isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], _Real):  # (a color and its alpha)
+        if alpha is None:
+            c, alpha = c
+        else:
+            c = c[0]
+    if _iterable(alpha):
+        alpha = np.asarray(alpha).ravel()
+    if isinstance(c, np.ndarray) and c.dtype.kind in "if" and c.ndim == 2 and c.shape[1] in (3, 4):
+        if _iterable(alpha):
+            if c.shape[0] == 1 and alpha.shape[0] > 1:
+                c = np.tile(c, (alpha.shape[0], 1))
+            elif c.shape[0] != alpha.shape[0]:
+                raise ValueError("The number of colors must match the number of alpha values if there are more "
+                                 "than one of each.")
+        if c.shape[1] == 3:
+            result = np.column_stack([c, np.zeros(len(c))])
+            result[:, -1] = alpha if alpha is not None else 1.0
+        else:
+            result = c.copy()
+            if alpha is not None:
+                result[:, -1] = alpha
+        if np.any((result < 0) | (result > 1)):
+            raise ValueError("RGBA values should be within 0-1 range")
+        return result
+    if isinstance(c, str) and c.lower() == "none":
+        return np.zeros((0, 4), float)
+    # (one color: any pair given an alpha is matplotlib's (color, alpha), its first entry that color, so two RGBA
+    # rows in a tuple with an alpha are the first row at that alpha)
+    one = c[0] if isinstance(c, tuple) and len(c) == 2 and alpha is not None else c
+    try:
+        if _iterable(alpha):
+            return np.array([to_rgba(one, a) for a in alpha], float)
+        return np.array([to_rgba(one, alpha)], float)
+    except TypeError:
+        pass
+    except ValueError as e:
+        if e.args == ("'alpha' must be between 0 and 1, inclusive",):
+            raise
+    if isinstance(c, str):
+        raise ValueError("%r is not a valid color value." % (c,))
+    if len(c) == 0:
+        return np.zeros((0, 4), float)
+    seq = isinstance(c, (list, tuple))
+    lens = {len(cc) if isinstance(cc, (list, tuple)) else -1 for cc in c} if seq else None
+    if lens == {3}:  # (rows of numbers, as they are)
+        rgba = np.column_stack([c, np.ones(len(c))])
+    elif lens == {4}:
+        rgba = np.array(c)
+    else:
+        rgba = np.array([to_rgba(cc) for cc in c])
+    if alpha is not None:
+        rgba[:, 3] = alpha
+        if seq:  # (an explicit alpha does not make 'none' visible)
+            for i, cc in enumerate(c):
+                if isinstance(cc, str) and cc == "none":
+                    rgba[i, 3] = 0
+    return rgba
+
+
+class ColorConverter:
+    """matplotlib's, kept for old code: colors is the map of names (get_named_colors_mapping's), and its
+    conversions are the module's functions"""
+    colors = _colors_full_map
+    to_rgb = staticmethod(to_rgb)
+    to_rgba = staticmethod(to_rgba)
+    to_rgba_array = staticmethod(to_rgba_array)
+
+
+colorConverter = ColorConverter()
 
 
 try:
