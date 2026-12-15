@@ -252,8 +252,10 @@ export class CocalcProjectStore {
       // (never written; but in the refused state it is this tab's newest document, the refusal shown with any edit made
       //  on it, so it is kept as the refused one: a reconnect reads the file over it only if it holds no edit (#6279).
       //  Its stamp is the snapshot's first, as any save's (I1); it is never the newest own document a re-attach or a
-      //  resumed write takes (newestOwn): a placeholder is never written, nor kept as a draft)
-      if (this.state === "refused" && !(Number.isSafeInteger(opts?.stamp) && this.documentStamp(doc, opts.stamp) < this.newestStamp)) { this.refusedDoc = doc; this.refusedStamp = null; }
+      //  resumed write takes (newestOwn): a placeholder is never written, nor kept as a draft. Nor does it replace a
+      //  refused real edit while a write is pending (an ARCHIVED one, which the reconnect resumes with newestOwn): that
+      //  edit stays the one kept and written)
+      if (this.state === "refused" && !(this.pending && this.refusedDoc && !this.isPlaceholder(this.refusedDoc)) && !(Number.isSafeInteger(opts?.stamp) && this.documentStamp(doc, opts.stamp) < this.newestStamp)) { this.refusedDoc = doc; this.refusedStamp = null; }
       return Promise.reject(placeholderRefused());
     }
     // (I1: use the first stamp of this snapshot, even on a retry)
