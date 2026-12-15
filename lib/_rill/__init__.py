@@ -30,18 +30,34 @@ ERROR_LINE = 73
 WARNING_LINE = 75
 
 
-def _error_text(message, call, frames=None):
+def _error_text(message, call, frames=None, scipen=None):
     """R's wording of an error, without the final newline.  frames: the R functions on the stack, outermost
     first; R lists them on a "Calls:" line unless the only one is the call the header names."""
     from . import fmt
     if call is None:
         return "Error: " + message
-    head = "Error in %s : " % fmt.deparse_call_line(call)
+    head = "Error in %s : " % fmt.deparse_call_line(call, scipen=scipen)
     first = message.split("\n", 1)[0]
     text = head + "\n  " + message if len(head) + len(first) > ERROR_LINE else head + message
     if frames and not (len(frames) == 1 and getattr(call.fn, "name", None) == frames[0]):
-        text += "\nCalls: " + " -> ".join(frames)
+        text += "\nCalls: " + _calls_line(frames)
     return text
+
+
+# R's "Calls:" line is elided past this many bytes (options("showNCalls"), 50 by default)
+SHOW_N_CALLS = 50
+
+
+def _calls_line(frames):
+    """The frames as R's "Calls:" line lists them (R 4.5.3, observed): taken from the innermost outward while the
+    line so far is at most SHOW_N_CALLS bytes; past it, the outermost and " ... " (a -> b -> g -> h -> j -> [<- ->
+    [<-.Date -> .Date -> NextMethod is "a ... g -> h -> j -> [<- -> [<-.Date -> .Date -> NextMethod")."""
+    line = ""
+    for f in reversed(frames):
+        if len(line.encode("utf-8")) > SHOW_N_CALLS:
+            return frames[0] + " ... " + line
+        line = f + " -> " + line if line else f
+    return line
 
 
 def _warning_lines(warnings, scipen=None):
@@ -294,7 +310,7 @@ def _run(sess, src, write_err, error=None):
         try:
             expr = parser.statement()
         except ParseError as e:
-            return fail(e.message, _error_text(e.message, e.call) + "\n")
+            return fail(e.message, _error_text(e.message, e.call, scipen=sess.options["scipen"]) + "\n")
         except NotSupported as e:
             return fail(_not_supported(e.what)[len("Error: "):], _not_supported(e.what) + "\n")
         if expr is None:
@@ -307,7 +323,8 @@ def _run(sess, src, write_err, error=None):
                 print_value(sess, value)
         except RError as e:
             # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
-            text = (e.top_level() if hasattr(e, "top_level") else _error_text(e.message, e.call, e.frames)) + "\n"
+            text = (e.top_level() if hasattr(e, "top_level") else
+                    _error_text(e.message, e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
             message = e.message
             if sess.warnings:
                 # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning

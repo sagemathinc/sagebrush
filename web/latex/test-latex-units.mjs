@@ -1649,7 +1649,8 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   for (const [k, b] of [["relax", "\\noindent A\\textwidth=10pt\\relax B"], ["space", "\\noindent A\\textwidth=10pt B"], ["glue", "\\noindent A\\parskip 4pt plus 1pt B"],
     ["register", "\\noindent A\\textwidth=\\linewidth B"], ["true", "\\noindent A\\hsize=3truecm B"],
     ["dimexpr", "\\noindent A\\textwidth=\\dimexpr.5\\linewidth-2pt\\relax B"], ["glueexpr", "\\noindent A\\parskip=\\glueexpr(1pt+2\\parskip)*3/2\\relax B"]]) {
-    const r = run(b), said = k === "dimexpr" ? ["lengthexpr:textwidth"] : k === "glueexpr" ? ["lengthexpr:parskip"] : [];
+    // (an expression ended by its \relax is read exactly now (the expander passes the \relax on): nothing said)
+    const r = run(b), said = [];
     check("length-registers-assignment-" + k, txt(r) === "AB" && JSON.stringify(names(r)) === JSON.stringify(said), [txt(r), names(r)]);
   }
   // (an expression's end: the machine drops its \\relax, so \\dimexpr 10pt\\relax + 2pt B (LaTeX: A+ 2pt B) reads the same as
@@ -1657,8 +1658,10 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const amb = run("\\noindent A\\textwidth=\\dimexpr 10pt\\relax + 2pt B"), ambg = run("\\noindent A\\parskip=\\glueexpr 10pt\\relax plus 2pt B");
   // (and in a glue's plus and minus parts: \\parskip=1pt plus \\dimexpr 2pt\\relax + 3pt B, LaTeX: A+ 3pt B)
   const tailP = run("\\noindent A\\parskip=1pt plus \\dimexpr 2pt\\relax + 3pt B"), tailM = run("\\noindent A\\parskip=1pt minus \\dimexpr 2pt\\relax + 3pt B");
-  check("length-registers-expr-end-said", names(amb).includes("lengthexpr:textwidth") && names(ambg).includes("lengthexpr:parskip")
-    && names(tailP).includes("lengthexpr:parskip") && names(tailM).includes("lengthexpr:parskip"), [names(amb), names(ambg), names(tailP), names(tailM)]);
+  // (with the \relax passed on, each ends where TeX ends it, and prints what TeX prints; nothing said. A \glueexpr is a
+  //  whole glue: the plus after it is text)
+  check("length-registers-expr-end-said", txt(amb) === "A+ 2pt B" && txt(ambg) === "Aplus 2pt B" && txt(tailP) === "A+ 3pt B" && txt(tailM) === "A+ 3pt B"
+    && ![amb, ambg, tailP, tailM].some((r) => names(r).some((n) => /lengthexpr/.test(n))), [txt(amb), txt(ambg), txt(tailP), txt(tailM), names(amb)]);
   // (the nesting, parentheses and nested expressions together, at most EXPR_DEPTH: past it the assignment isn't read and
   //  that is said; a nested \\dimexpr doesn't start the count again)
   const { EXPR_DEPTH } = await import("./engine/render.mjs");

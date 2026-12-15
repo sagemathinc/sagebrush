@@ -34,9 +34,11 @@ def dimnames(v):
     return (None if r is NULL else r), (None if c is NULL else c)
 
 
-def _make(type, data, nr, nc, rn=None, cn=None):
+def _make(type, data, nr, nc, rn=None, cn=None, keep=False):
     attrs = {"dim": RVector("integer", [nr, nc])}
-    if rn is not None or cn is not None:
+    # (keep: a dimnames attribute even when both parts are NULL, as matrix(dimnames = list(NULL, NULL)) has one in
+    # R 4.5.3, so that its operand's dimnames take precedence in arithmetic)
+    if keep or rn is not None or cn is not None:
         attrs["dimnames"] = RList([NULL if rn is None else rn, NULL if cn is None else cn])
     return RVector(type, data, attrs)
 
@@ -71,8 +73,10 @@ def _extent(sess, v, which, call, fn="matrix"):
 
 
 def _dimnames_arg(v, nr, nc, call):
+    """The row and column names of matrix(dimnames =), and whether the matrix has a dimnames attribute: a list of
+    one or two parts gives one even when they are all NULL or empty (R 4.5.3), an empty list() does not."""
     if v is NULL:
-        return None, None
+        return None, None, False
     if not isinstance(v, RList):
         raise RError("'dimnames' must be a list", call)
     if v.attrs:
@@ -81,7 +85,8 @@ def _dimnames_arg(v, nr, nc, call):
         raise RError("length of 'dimnames' [%d] must match that of 'dims' [2]" % len(v.data), call)
     out = []
     for k, (part, n) in enumerate(zip(list(v.data) + [NULL] * (2 - len(v.data)), (nr, nc))):
-        if part is NULL or (isinstance(part, RVector) and not part.data):
+        # (an empty part, list() included, is NULL, R 4.5.3)
+        if part is NULL or (isinstance(part, (RVector, RList)) and not part.data):
             out.append(None)
             continue
         if not isinstance(part, RVector) or part.type != "character":
@@ -89,7 +94,7 @@ def _dimnames_arg(v, nr, nc, call):
         if len(part.data) != n:
             raise RError("length of 'dimnames' [%d] not equal to array extent" % (k + 1), call)
         out.append(RVector("character", part.data))
-    return out[0], out[1]
+    return out[0], out[1], bool(v.data)
 
 
 def matrix(sess, call, args):
@@ -130,7 +135,7 @@ def matrix(sess, call, args):
             sess.warn("data length differs from size of matrix: [%d != %d x %d]" % (n, nr, nc), call)
     elif n > 1 and size == 0:
         sess.warn("non-empty data for zero-extent matrix", call)
-    rn, cn = _dimnames_arg(a.get("dimnames", NULL), nr, nc, call)
+    rn, cn, keep = _dimnames_arg(a.get("dimnames", NULL), nr, nc, call)
     with mem.reserve(size, data.type):
         if n == 0:
             out = [None] * size
@@ -138,7 +143,7 @@ def matrix(sess, call, args):
             out = [vals[(i * nc + j) % n] for j in range(nc) for i in range(nr)]
         else:
             out = [vals[k % n] for k in range(size)]
-        return _make(data.type, out, nr, nc, rn, cn)
+        return _make(data.type, out, nr, nc, rn, cn, keep)
 
 
 # ---------------------------------------------------------------- t()
@@ -254,9 +259,12 @@ def _transposed(v):
     if d is None:
         d = (len(v.data), 1)
     nr, nc = d
-    rn, cn = dimnames(v) if dims(v) else (None, None)
+    shaped = dims(v) is not None
+    rn, cn = dimnames(v) if shaped else (None, None)
     data = v.data
-    return _make(v.type, [data[j * nr + i] for i in range(nr) for j in range(nc)], nc, nr, cn, rn)
+    # (a matrix's dimnames are kept even when both parts are NULL, R 4.5.3: t(matrix(1:4, 2, dimnames = list(NULL))))
+    keep = shaped and "dimnames" in v.attrs
+    return _make(v.type, [data[j * nr + i] for i in range(nr) for j in range(nc)], nc, nr, cn, rn, keep)
 
 
 def cross(sess, call, args, left):
@@ -405,6 +413,14 @@ def _finite(v, method):
     if any(e is None or e != e or e in (float("inf"), float("-inf")) for e in v.data):
         # (R's answer then depends on its LAPACK's handling of NaN pivots: refused, not guessed)
         raise NotSupported("%s of a matrix with NA, NaN or Inf" % method.split(".")[0])
+
+
+def _finite_upper(data, nr, k, method):
+    """_finite of the upper triangle (diagonal included) of the leading k x k block of a column-major matrix with
+    nr rows: chol() reads only it (as chol2inv() does), so R 4.5.3 ignores an NA, NaN or Inf below the diagonal."""
+    if any(e is None or e != e or e in (float("inf"), float("-inf"))
+           for e in (data[j * nr + i] for j in range(k) for i in range(j + 1))):
+        raise NotSupported("%s of a matrix with NA, NaN or Inf" % method)
 
 
 def _no_linpack(a, call, method=True):
@@ -1023,7 +1039,7 @@ def chol(sess, call, args):
             raise _method_error("invalid 'pivot' value", call)
         if e:
             raise NotSupported("chol(pivot = TRUE)")
-    _finite(x, "chol.default")
+    _finite_upper(data, n, n, "chol")
     # (the result; the mirrored copy, its array and the factor)
     with mem.reserve(n * n, "double", (n * n, "double"), (n * n, "double"), (n * n, "double")):
         # (the upper triangle, mirrored: R reads only it)
