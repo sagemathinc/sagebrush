@@ -61,7 +61,7 @@ try {
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
-  const r = await ev("window.run()", 120000);
+  const r = await ev("window.run()", 150000); // (includes two 5 s write intervals for the unchanged file)
   for (const choice of ["copy", "overwrite"]) {
     const q = r?.queued?.[choice];
     check(q?.asked === true, `queued edits (${choice}): back to A, the question is asked`, q);
@@ -77,6 +77,8 @@ try {
     if (choice === "copy") check(q?.copy === "x = 5" && q?.file === "x = 333", "two queued edits: Save as copy writes x = 5 to the copy, and the file keeps x = 333", q);
     else check(q?.file === "x = 5", "two queued edits: Overwrite writes x = 5 to the file", q);
   }
+  const u = r?.twoQueued?.unchanged;
+  check(u?.landed && u.back === "x = 5" && u.clean && u.editor === "x = 5" && u.file === "x = 5", "two queued edits, no outside change: back after x = 3 lands, x = 5 is shown and stays in the clean editor and file", u);
   const ri = r?.reloadInflight;
   check(ri?.back === "x = 333" && ri?.file === "x = 333 + 1" && ri?.editor === "x = 333 + 1", "Reload while the write is on the wire, then A -> B -> A: the editor keeps x = 333, and the file becomes x = 333 + 1", ri);
   const sd = r?.staleAsk?.deleted, sc = r?.staleAsk?.changed;

@@ -684,6 +684,22 @@ try {
     })()`);
     ok(J(io) === J([[0, true, true, true, true], [32, true, true, true, true], [1000, true, true, true, true]]), "I-1: @hpke/core (tests only) and our HPKE agree both ways: theirs seals and ours opens, ours seals and theirs opens, for 0, 32 and 1000 bytes; each side's exported secret (32, 64 and 48 bytes) is the other's; theirs refuses ours under another info", io);
   }
+
+  // ---- DP-1: the document payloads in the browser (their bytes are checked under bun, test-e2e-doc-payload.mjs;
+  //      this is the browser smoke: a patch and a presence message seal and open in the page, so a Node-only
+  //      dependency in either path, a Buffer say, fails here)
+  {
+    const r = await P.ev(`(async () => {
+      const k = await e2e.importCek(new Uint8Array(32).fill(0x5a)), pay = big(300);
+      const place = { account: "acct-1", document: "6f1c2a9e-0d3b-4c1e-9a7f-2b8d4e6f0a11", documentEpoch: 2, cekId: "k-3", keyEpoch: 5, client: "c7xq", cseq: 41, patchId: "0000001732466400000_c7xq", parents: [] };
+      const pres = { account: "acct-1", document: place.document, cekId: "k-3", keyEpoch: 5, device: "d-laptop" };
+      const out = {};
+      out.patch = await msg(async () => { if (hx(await e2e.openPatch(k, place, await e2e.sealPatch(k, place, pay))) !== hx(pay)) throw new Error("patch round trip differs"); });
+      out.presence = await msg(async () => { if (hx(await e2e.openPresence(k, pres, await e2e.sealPresence(k, pres, pay))) !== hx(pay)) throw new Error("presence round trip differs"); });
+      return out;
+    })()`);
+    ok(r.patch === "ok" && r.presence === "ok", "DP-1: in the browser, a document patch and a presence message each seal and open back to their bytes", r);
+  }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
 } finally {

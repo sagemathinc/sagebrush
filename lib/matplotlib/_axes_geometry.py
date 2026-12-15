@@ -578,7 +578,13 @@ def autoscale(ax, enable, axis, tight=None):
     if tight is not None and enable is not False:
         ax._opts["_tight"] = bool(tight)
     auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
-    views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
+    # (reads matplotlib's autoscale doesn't make: a sibling's limits set apart left as they are, Axes._settle)
+    from matplotlib.pyplot import _SETTLE_OFF
+    _SETTLE_OFF[0] += 1
+    try:
+        views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
+    finally:
+        _SETTLE_OFF[0] -= 1
     for a in ("x", "y"):
         # (enable None: both axes, whatever axis says, as matplotlib's)
         if axis not in ("both", a) and enable is not None:
@@ -630,7 +636,11 @@ def autoscale(ax, enable, axis, tight=None):
         elif enable is False:
             # (the view as it is, its direction in the limits: no invert flag
             # left to turn them again)
-            lo, hi = ax._xlim() if a == "x" else ax._ylim()
+            _SETTLE_OFF[0] += 1
+            try:
+                lo, hi = ax._xlim() if a == "x" else ax._ylim()
+            finally:
+                _SETTLE_OFF[0] -= 1
             ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
             ax._opts["_" + a + "fixed"] = True
             ax._opts.pop(a + "invert", None)
