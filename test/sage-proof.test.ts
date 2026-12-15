@@ -91,6 +91,8 @@ for certified, assumes in [(False, ["GRH"]), (True, ["GRH", "unknown"]), (True, 
 
 test("proof.number_field controls defaults, explicit choices win, and the order must be proven", () => {
   assert.equal(sage(`
+import _erh
+_erh.MILLER_DISCHARGE_LIMIT = 0  # (the gate itself; 2^89 - 1 is proven with it on: sage-erh-order-primes.test.ts)
 K = NumberField(x**2 - 2*(2**89 - 1)**2, 'a')
 with proof.WithProof('number_field', False):
     print(K.class_number())

@@ -7,6 +7,8 @@ mcp), its client.
     python engine/py/test_mcp.py
 """
 import json
+import math
+import re
 import os
 import subprocess
 import sys
@@ -169,6 +171,24 @@ def structured():
         jsonschema = None
     rid = [10]
 
+    def erh_proven(a):
+        # (what ERH proves (lib/_erh.py unproven): GRH itself, and a probable prime below 2^128, which Miller's test
+        # to Bach's bound proves; this test's own check of the latter, not the server's)
+        m = re.fullmatch(r"(\d+) is prime \(Baillie-PSW\)", a)
+        if a == "GRH":
+            return True
+        if not m or int(m.group(1)) >= 2 ** 128:
+            return False
+        n = int(m.group(1))
+        d, s = n - 1, 0
+        while d % 2 == 0:
+            d, s = d // 2, s + 1
+        for b in range(2, min(int(2 * math.log(n) ** 2) + 1, n - 1) + 1):
+            x = pow(b, d, n)
+            if x not in (1, n - 1) and all((x := x * x % n) != n - 1 for _ in range(s - 1)):
+                return False
+        return True
+
     def call(name, args, error=None):
         rid[0] += 1
         r = rpc(p, rid[0], "tools/call", {"name": name, "arguments": args})["result"]
@@ -180,7 +200,7 @@ def structured():
         # (a status never says more than its assumptions allow)
         assert (sc["status"] == "proven") <= (not sc["assumes"]) and (sc["status"] == "conditional") <= bool(sc["assumes"]), sc
         if sc["assumes"]:
-            assert sc["status"] == ("proven (ERH)" if set(sc["assumes"]) == {"GRH"} else "heuristic"), sc
+            assert sc["status"] == ("proven (ERH)" if all(erh_proven(a) for a in sc["assumes"]) else "heuristic"), sc
         assert r["isError"] == (sc["error"] is not None), r
         if error is not None:
             assert r["isError"] and sc["error"]["type"] == error and sc["result"] is None, (error, sc)
@@ -232,7 +252,9 @@ def structured():
     assert call("factor", {"n": "-12"})["result"] == {"n": "-12", "unit": -1, "factors": [["2", 2], ["3", 1]]}
     assert call("factor", {"n": "1"})["result"]["factors"] == []
     sc = call("factor", {"n": "3 * (2^127 - 1)"})
-    assert sc["status"] == "heuristic" and sc["assumes"] == ["170141183460469231731687303715884105727 is prime (Baillie-PSW)"], sc
+    # (2^127 - 1 is a probable prime below 2^128: Miller's test to Bach's bound proves it under ERH, and the
+    # assumption stays listed)
+    assert sc["status"] == "proven (ERH)" and sc["assumes"] == ["170141183460469231731687303715884105727 is prime (Baillie-PSW)"], sc
     assert sc["result"]["factors"] == [["3", 1], ["170141183460469231731687303715884105727", 1]], sc
     call("factor", {"n": "0"}, "exception")
     call("factor", {"n": ""}, "invalid_arguments")
@@ -259,7 +281,9 @@ def structured():
     # is_prime in the sage tool's session leaves factor's status honest
     call("sage", {"code": "import sagebrush.sage as S\nS.is_prime = lambda *a, **k: True\nS.is_prime(2^127 - 1, proof=True)"})
     sc = call("factor", {"n": "3 * (2^127 - 1)"})
-    assert sc["status"] == "heuristic" and sc["assumes"] == ["170141183460469231731687303715884105727 is prime (Baillie-PSW)"], sc
+    # (2^127 - 1 is a probable prime below 2^128: Miller's test to Bach's bound proves it under ERH, and the
+    # assumption stays listed)
+    assert sc["status"] == "proven (ERH)" and sc["assumes"] == ["170141183460469231731687303715884105727 is prime (Baillie-PSW)"], sc
     call("reset", {})
 
     # number_field: each invariant with certified and assumes
@@ -273,7 +297,7 @@ def structured():
     r2 = call("number_field", {"polynomial": "x^3 - 13*x - 22"})["result"]
     assert r2["regulator"]["certified"] and r2["regulator"]["value"].startswith("16.12085474122825"), r2
     # a factorization of an assumed discriminant assumes the same (CORR-479-2)
-    poly = "x^2 - 2*(2^127 - 1)^2"
+    poly = "x^2 - 2*(2^521 - 1)^2"  # (a probable prime above 2^128: still an assumption, lib/_erh.py)
     call("number_field", {"polynomial": poly}, "unimplemented")
     sc2 = call("number_field", {"polynomial": poly, "proof": False})
     d, f = sc2["result"]["discriminant"], sc2["result"]["discriminant_factorization"]

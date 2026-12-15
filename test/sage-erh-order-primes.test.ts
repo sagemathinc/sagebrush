@@ -29,3 +29,11 @@ test("_erh.unproven drops a Baillie-PSW assumption that Miller's test to Bach's 
     "print(c.is_prime(proof=False))\n"),
     "[]\nTrue\nFalse\n");
 });
+
+test("an order's probable prime below 2^128 is proven (2^89 - 1), one above it stays an assumption (2^521 - 1)", () => {
+  assert.equal(sage(
+    "x = polygen(QQ, 'x')\n" +
+    "print(NumberField(x^2 - 2*(2^89 - 1)^2, 'a').class_number(proof=True))\n" +
+    "try:\n    NumberField(x^2 - 2*(2^521 - 1)^2, 'a').class_number(proof=True)\nexcept NotImplementedError as e:\n    print('NotImplementedError', '(2^521 - 1 is prime' in str(e).replace(str(2^521 - 1), '(2^521 - 1'))\n"),
+    "1\nNotImplementedError True\n");
+});
