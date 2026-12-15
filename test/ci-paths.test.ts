@@ -1617,3 +1617,16 @@ test("shadow plan: ci.yml logs it in the changes job, for pull requests, through
   const covered = new Set([...plan.would_run, ...plan.would_skip]);
   for (const j of jobs) if (!notOnPr.has(j)) assert.ok(covered.has(j), `${j} is in neither would_run nor would_skip`);
 });
+
+test("the browser cloud core's job runs on its own paths, light or fast, and on the full tier (sagebrush#14525)", () => {
+  for (const f of ["cloud-core/src/tree.rs", "cloud-core/Cargo.lock", "scripts/build-cloud-core.mjs", "web/workspace/cloud-core-wasm.ts",
+    "web/workspace/cloud-core.ts", "web/workspace/cloud-core-mock.ts", "web/workspace/test-cloud-core-mock.mjs"]) {
+    assert.equal(classify([f]).cloud_core, "true", f);
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).cloud_core, "true", `${f}, light`);
+  }
+  for (const f of ["web/workspace/cloud-volume.ts", "engine/nd/src/lib.rs", "README.md"]) assert.equal(classify([f]).cloud_core, "false", f);
+  // (a full-tier pull request runs it too)
+  const fullTier = classify(["web/cloud/sync/test-cloud.mjs"]);
+  assert.deepEqual([fullTier.full, fullTier.cloud_core], ["true", "true"]);
+  assert.equal(classify(["README.md"], "", { GITHUB_EVENT_NAME: "schedule", GITHUB_REF: "refs/heads/master" }).cloud_core, "true", "the schedule's full tier");
+});
