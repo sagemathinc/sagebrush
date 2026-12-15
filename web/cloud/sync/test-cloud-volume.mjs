@@ -398,6 +398,59 @@ try {
     }
   }
 
+  // ---- localStorage that refuses one save (a full quota) and is later cleared under a running sync: the refused save
+  // is an error and the next one lands, so a reopened instance starts from the newest base; and the running instance
+  // keeps its own base when storage forgets it
+  {
+    const saved = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    const m = new Map();
+    let full = false;
+    const ls = {
+      getItem: (k) => m.get(k) ?? null,
+      setItem: (k, v) => { if (full) throw new Error("QuotaExceededError"); m.set(k, v); },
+      clear: () => m.clear(),
+    };
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, get: () => ls });
+    try {
+      const v = await VolumeSync.create(client1, mockCore, pass);
+      const a = memFiles(), b = memFiles();
+      const opts = { vid: v, client: client1, repo: await VolumeSync.open(client1, mockCore, v, pass), device: "dev-a" };
+      const sa = new VolumeSync(a, opts);
+      const sb = new VolumeSync(b, { vid: v, client: client2, repo: await VolumeSync.open(client2, mockCore, v, pass), device: "dev-b", store: memStore() });
+      a.put("x", "one");
+      a.put("y", "one");
+      await sa.sync();
+      await sb.sync();
+      b.put("x", "two");
+      await sb.sync();
+      full = true;
+      const refused = await sa.sync();
+      full = false;
+      b.files.delete("y");
+      await sb.sync();
+      const landed = await sa.sync();
+      const reopened = new VolumeSync(a, opts);
+      a.put("x", "one");
+      const after = await reopened.sync();
+      const check = memFiles();
+      await new VolumeSync(check, { ...opts, client: client2, repo: await VolumeSync.open(client2, mockCore, v, pass), device: "dev-c", store: memStore() }).sync();
+      ok(refused.state === "error" && landed.state === "idle" && landed.generation === 3 && after.generation === 4 && check.text("x") === "one" && !check.files.has("y"),
+        "a save storage refuses is an error, the next one lands, and a reopened instance pushes its edit: " + JSON.stringify({ refused, landed, after }));
+
+      // (storage cleared under the running instance: a remote deletion is still trashed, never republished)
+      await sb.sync();
+      b.files.delete("x");
+      await sb.sync();
+      ls.clear();
+      const s = await reopened.sync();
+      ok(s.generation === 5 && (await client1.head(v)).generation === 5 && !a.files.has("x"),
+        "storage cleared under a running sync: its own base is kept, a remote deletion stays deleted: " + JSON.stringify(s));
+    } finally {
+      if (saved) Object.defineProperty(globalThis, "localStorage", saved);
+      else delete globalThis.localStorage;
+    }
+  }
+
   // ---- the mounted folder: a missing root isn't an empty listing, and a different folder gets a fresh base
   {
     const v = await VolumeSync.create(client1, mockCore, pass);

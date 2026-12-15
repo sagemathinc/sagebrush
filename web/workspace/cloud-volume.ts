@@ -45,20 +45,24 @@ export interface BaseStore {
   set(key: string, value: string): void;
 }
 
-// (the page may deny even reading localStorage, or a later getItem or setItem may fail: keep this instance's
-// last agreed base in memory so a deletion on either side is still a deletion)
+// (the page's localStorage when it can be had, and this instance's last agreed base in memory beside it: a page that
+// denies storage, or storage cleared under a running sync, still keeps a deletion a deletion while the instance lives.
+// A save that storage refuses (a full quota) is an error, as it always was: the sync reports it, the next save
+// tries storage again, and a reopened page never meets a base older than the one it last reported as synced)
 function defaultBaseStore(): BaseStore {
-  const memory = new Map<string, string | null>();
+  const memory = new Map<string, string>();
   let storage: Storage | undefined;
-  try { storage = globalThis.localStorage; } catch {}
+  try { storage = globalThis.localStorage ?? undefined; } catch {}
   return {
     get(key) {
-      try { if (storage) memory.set(key, storage.getItem(key)); } catch { storage = undefined; }
-      return memory.get(key) ?? null;
+      let t: string | null = null;
+      try { t = storage ? storage.getItem(key) : null; } catch {}
+      if (t !== null) memory.set(key, t);
+      return t ?? memory.get(key) ?? null;
     },
     set(key, value) {
       memory.set(key, value);
-      try { storage?.setItem(key, value); } catch { storage = undefined; }
+      storage?.setItem(key, value);
     },
   };
 }
