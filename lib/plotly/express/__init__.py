@@ -124,6 +124,7 @@ _TRACE_VALIDATORS = {
     "connectgaps": _v.Boolean("connectgaps", "scatter3d"),
     "legendgroup": _v.String("legendgroup", "scatter3d"),
     "hovertemplate": _v.String("hovertemplate", "scatter3d", array_ok=True),
+    "uid": _v.String("uid", "scatter3d"),
     "x": _v.DataArray("x", "scatter3d"), "y": _v.DataArray("y", "scatter3d"), "z": _v.DataArray("z", "scatter3d")}
 
 
@@ -348,7 +349,7 @@ def _update(obj, values, before=None):
 
 
 # (the properties plotly express doesn't set when it makes a trace: set later, they follow its "type" in to_dict)
-_LATE = ("opacity", "visible", "connectgaps")
+_LATE = ("opacity", "visible", "connectgaps", "uid")
 
 
 class _Trace:
@@ -367,6 +368,8 @@ class _Trace:
         order = self.__dict__.get("_order")
         if order is not None and name in _LATE and value is not None and name not in order:
             order.append(name)
+        elif order is not None and name in _LATE and value is None and name in order:
+            order.remove(name)
         object.__setattr__(self, name, value)
 
     def __init__(self, x, y, z, name, color, json_coords=None):
@@ -378,7 +381,7 @@ class _Trace:
         self.showlegend = bool(name)
         self.legendgroup = name
         # (Figure fills in plotly express's hover template)
-        self.hovertemplate = self.opacity = self.visible = self.connectgaps = None
+        self.hovertemplate = self.opacity = self.visible = self.connectgaps = self.uid = None
         self._json_coords = list(json_coords) if json_coords is not None else [None, None, None]
         self._json_snapshot = tuple(repr(v) for v in (x, y, z))
         self._order = []
@@ -388,11 +391,20 @@ class _Trace:
         overwrite, as plotly's batch applies them, a whole line or marker (line=...) is replaced first, from
         either, and the paths into it (line_width) are set after, in whatever order they were given.  A value
         refused stops the batch there: the ones given before it are set, and none after."""
-        # (a property first set by this call takes its place after the others in name order, as plotly's)
+        # (a property first set by this call takes its place after the others in name order, as plotly's; a value
+        # refused gives the places back to those the batch didn't set)
+        kept = list(self._order)
         for k in sorted(k for k in set(dict1 or ()) | set(kwargs) if isinstance(k, str)):
             v = (kwargs if k in kwargs else dict1)[k]
             if k in _LATE and v is not None and k not in self._order:
                 self._order.append(k)
+        try:
+            return self._update_values(dict1, overwrite, kwargs)
+        except Exception:
+            self._order[:] = [k for k in self._order if k in kept or getattr(self, k, None) is not None]
+            raise
+
+    def _update_values(self, dict1, overwrite, kwargs):
         if not overwrite:
             before = _snapshot(self)
             _update(self, dict1, before)
@@ -539,8 +551,8 @@ class Figure:
                          line={k: _json_value(v) for k, v in t.line.to_plotly_json().items()},
                          marker={k: _json_value(v) for k, v in t.marker.to_plotly_json().items()})
             for key in ("mode", "name", "showlegend", "legendgroup", "hovertemplate", "opacity", "visible",
-                        "connectgaps"):
-                if getattr(t, key) is not None:
+                        "connectgaps", "uid"):
+                if getattr(t, key, None) is not None:
                     trace[key] = _json_value(getattr(t, key))
             data.append(trace)
         scene = {key: dict(title=dict(text=text)) for key, text in
@@ -1027,8 +1039,11 @@ def _list_dtype(values):
         return ""
     if not any(isinstance(v, float) for v in nums) and len(nums) == len(values):
         return ""  # (integers only: narrowed by range, group by group)
-    if any(isinstance(v, int) and not -2 ** 63 <= v < 2 ** 64 for v in nums):
-        return "object"  # (an integer past 64 bits: pandas keeps an object column, each value exact, a plain list)
+    ints = [v for v in nums if isinstance(v, int)]
+    if ints and not (all(-2 ** 63 <= v < 2 ** 63 for v in ints) or all(0 <= v < 2 ** 64 for v in ints)):
+        # (integers that fit neither int64 nor uint64 together, -1 with 2**63 + 1 say: pandas keeps an object column,
+        # each value exact, a plain list)
+        return "object"
     return "float64"  # (a missing value is NaN in it)
 
 

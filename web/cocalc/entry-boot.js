@@ -105,7 +105,7 @@ export function startCocalcEntry({ doc = globalThis.document, win = globalThis.w
  * o.historyAfter the TimeTravel menu item, o.hostLog the optional source of history records
  * @returns {{files, session, store, bar} | {handedOff: true} | {failed: Error}}
  */
-export async function finishCocalcEntry(entry, { open, root, doc = globalThis.document, status = () => {}, onDownload = null, flushEdits = null, lockEdits = undefined, onSignedOut = () => {}, shown = () => true, flushWait = RECONNECT_FLUSH_MS, createStore = (o) => new CocalcProjectStore(o), writes = ENTRY_WRITES, notebook = null, historyAfter = null, hostLog = undefined, dialogRoot = root, kv = undefined, confirm = undefined }) {
+export async function finishCocalcEntry(entry, { open, shown = () => true, root, doc = globalThis.document, status = () => {}, onDownload = null, flushEdits = null, lockEdits = undefined, onSignedOut = () => {}, flushWait = RECONNECT_FLUSH_MS, createStore = (o) => new CocalcProjectStore(o), writes = ENTRY_WRITES, notebook = null, historyAfter = null, hostLog = undefined, dialogRoot = root, kv = undefined, confirm = undefined }) {
   let r;
   try {
     r = await entry.ready;
