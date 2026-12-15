@@ -144,6 +144,9 @@ jobs:
         run: python3 -I ci/train/test_train.py
       - name: the native packages (the launcher's choice of the native engine, and their staging)
         run: node scripts/test-native-packages.mjs
+      # (on every run, so the pull request that adds a module crate's edge to engine/py, or a read of it, fails here)
+      - name: no wasm module is built from what the wasm source leaves out (scripts/test-wasm-source-excluded.mjs)
+        run: node scripts/test-wasm-source-excluded.mjs
       # (the suites name their jobs in "// ci:" headers, not the workflows: a suite without one, or a target no
       # workflow runs, fails here, in the job every run has)
       - name: test discovery (scripts/web-tests.mjs check)
@@ -253,9 +256,6 @@ jobs:
       - name: the records' comparison and acceptance, on planted cases first
         run: node scripts/web-tests.mjs run records
       # (the base: a pull request's merge commit's first parent; a queue group's base_sha; a push's before)
-      # (--stack-size=4000: the js-arraybuffer census type-checks the whole tree in this process, and a tree's
-      # deepest expression overflowed V8's default stack (about 984 KB) on master; 4000 KB stays inside the
-      # runner's 8 MB main-thread stack)
       - name: the records of this tree against its base's; a sign-off class needs its acceptance (scripts/records.mjs)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -271,18 +271,18 @@ jobs:
             pull_request)
               base=$(git rev-parse HEAD^1)
               node scripts/accepted.mjs records --repo "$REPO" --pr "$PR" --head "$PR_HEAD" > accepted.json
-              node --stack-size=4000 scripts/records.mjs diff --base "$base" --accepted accepted.json ;;
+              node scripts/records.mjs diff --base "$base" --accepted accepted.json ;;
             merge_group)
               # (an acceptance is read for the one pull request the group's branch names: a group of more than one
               # would carry the others' changes unaccepted, so it fails closed until acceptances are read per PR)
               [ "$(git rev-parse HEAD^1)" = "$QUEUE_BASE" ] || { echo "records: this merge-queue group holds more than one pull request"; exit 1; }
               git fetch --no-tags --depth=1 origin "$QUEUE_BASE"
               node scripts/accepted.mjs records --repo "$REPO" --queue-ref "$QUEUE_REF" > accepted.json
-              node --stack-size=4000 scripts/records.mjs diff --base "$QUEUE_BASE" --accepted accepted.json ;;
+              node scripts/records.mjs diff --base "$QUEUE_BASE" --accepted accepted.json ;;
             *)
               base=HEAD^1
               if [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] && git fetch --no-tags --depth=1 origin "$BEFORE"; then base=$BEFORE; fi
-              node --stack-size=4000 scripts/records.mjs diff --base "$base" --report-only ;;
+              node scripts/records.mjs diff --base "$base" --report-only ;;
           esac
 
   node-tests:
@@ -480,9 +480,10 @@ jobs:
   checks:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true')) }}
-    # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
-    #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (GitHub's runners, except a train's pull request (this repository's, head branch batch/*) under SB_CI_Q7_SPOT ==
+    #  'on': the PR pool, whose hook admits this job only for a batch/ head (scripts/ci-runner-jobs.json pr_head_prefix).
+    #  It failed its Q7 canary on r18.9, run 46456216150; the variable is the canary's switch, William, Dec 14 2026)
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (25: it ran 661-908 s on GitHub's runners on Dec 3 2026, and at 15 a run whose suites had all passed was cancelled,
     #  failing the size gate closed)
     timeout-minutes: 25
@@ -1562,9 +1563,10 @@ jobs:
         # few jobs, ci-paths WEB_BUCKETS, since the CI capacity ruling, Nov 22 2026: board, board-b, notebook,
         # remote-preview, terminal (with space) and latex, since Dec 1 2026)
         include: ${{ fromJSON(needs.changes.outputs.web_matrix) }}
-    # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
-    #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (GitHub's runners, except a train's pull request (this repository's, head branch batch/*) under SB_CI_Q7_SPOT ==
+    #  'on': the PR pool, whose hook admits this job only for a batch/ head (scripts/ci-runner-jobs.json pr_head_prefix).
+    #  It failed its Q7 canary on r18.9, run 46456216150; the variable is the canary's switch, William, Dec 14 2026)
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (each job's groups about 10 min or less since Dec 1 2026: notebook about 10, remote compute's preview about 9,
     # board about 8, board-b about 9, latex about 7.5, space and the terminal about 6)
     timeout-minutes: 30
@@ -1913,6 +1915,10 @@ jobs:
         env:
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
+          # (no report left from an earlier run on a reused checkout, and this job's mark that its test run started: the
+          #  job's last step reads a report only after it, never one an earlier job left when this one failed before here)
+          rm -f target/nextest/default/junit.xml
+          : > "$RUNNER_TEMP/nextest-started"
           # (the flake quarantine, test/quarantine.json: its rust tests filtered out here, run in the long tier)
           node ../scripts/quarantine.mjs nextest > "$RUNNER_TEMP/quarantine"
           # (a read loop, not mapfile: macOS's bash 3.2 has none, and make test runs this there too)
@@ -1979,6 +1985,28 @@ jobs:
               echo '```'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+      # (the job's last output: the tests nextest failed, named again from its JUnit report (engine/.config/nextest.toml),
+      #  timeouts and signal kills included. A pretest worker keeps only the end of a job's output, and the steps above,
+      #  which run after a failed test run too, push nextest's own FAIL lines and summary out of it (#9191's image-10
+      #  reds: exit 100, no test named). Report-only)
+      - name: nextest's failing tests, again
+        if: always()
+        continue-on-error: true
+        working-directory: engine
+        run: |
+          [ -f "$RUNNER_TEMP/nextest-started" ] || { echo "nextest: the test run didn't start in this job"; exit 0; }
+          python3 - target/nextest/default/junit.xml <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          try:
+              root = ET.parse(sys.argv[1]).getroot()
+          except (OSError, ET.ParseError):
+              print("nextest: no JUnit report (the test run didn't finish)"); sys.exit(0)
+          bad = [(c.get("classname", ""), c.get("name", ""), k.tag, " ".join(x for x in (k.get("type"), k.get("message")) if x)[:120])
+                 for c in root.iter("testcase") for k in c if k.tag in ("failure", "error")]
+          print(f"nextest: {root.get('tests')} tests, {len(bad)} failed")
+          for cls, name, tag, why in bad[:40]:
+              print(f"  {tag.upper()} {cls} {name} ({why})")
+          PY
 
   # (numerics-core P2a, r4.2 §12: no microkernel ships that no CI host has executed. engine/nd's NEON kernel
   # runs only on aarch64; this job executes its oracle, thread-determinism and bit-family tests on Apple
@@ -2654,6 +2682,9 @@ jobs:
           python3 engine/py/test_series_ops.py
           python3 engine/py/test_partitions.py
           python3 engine/py/test_poly_mul.py
+          # (QQ of NumPy integers in the native wheel, audit B1404: NumPy only for this check)
+          python3 -m pip install numpy==2.5.1
+          python3 engine/py/test_qq_numpy.py
           python3 engine/py/test_modular_forms.py
           python3 engine/py/test_cusp_hecke.py
           python3 engine/py/test_zz_gcd.py

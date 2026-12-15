@@ -220,3 +220,18 @@ descriptor '__bound__' for 'typing.TypeVar' objects doesn't apply to a 'typing.P
 descriptor 'x' for 'SlotsForCopy' objects doesn't apply to a 'typing.ParamSpec' object
 descriptor 'real' for 'int' objects doesn't apply to a 'typing.ParamSpec' object
 descriptor '__name__' for 'typing.TypeVar' objects doesn't apply to a 'SlotsForCopy' object
+(~T,) (~T,) A[int]
+A[int] ()
+TypeError non-default type parameter '~T' follows default type parameter
+(~T,) dict[int, ('G', (<class 'int'>,))]
+list[U] dict[str, int] tuple[U, ...]
+A[int] ()
+TypeError non-default type parameter '~T' follows default type parameter
+(~T,) dict[int, ('G', (<class 'int'>,))]
+list[U] dict[str, int] tuple[U, ...]
+dict[int, ('G', (<class 'int'>,))]
+dict[int, G] int | G list[U]
+list[U] True list[float] list[U]
+TypeError type_params must be a tuple
+TypeError type_params must be a tuple
+list[int] dict[int, str]

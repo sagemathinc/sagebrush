@@ -385,12 +385,37 @@ export function builtinName(b: any, k: string, G?: any): any {
       if (w !== undefined) return w;
     }
     // (annotationlib's fake-globals run of a function not compiled as an __annotate__ (a hand-written one), whose
-    // globals these are: its stringifier_dict's __missing__; a compiled one's own code asks for it itself, R.fwdMiss)
+    // globals these are, in its own code: its stringifier_dict's __missing__; a compiled one's own code asks for it
+    // itself, R.fwdMiss. A function it calls that shares its globals (a helper, a sibling lambda) misses with its own
+    // NameError, as CPython runs only the function's code with the fake globals (annotateState.own). In the run that
+    // evaluates no name, where CPython's would call no function of its globals (each name a stringifier) but ours
+    // finds them, any of these globals' misses is one
     const fake = Ty.annotateState.fake;
-    if (fake !== null && !fake.compiled && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G) return callObj(getattr(fake.dict, "__missing__"), [k]);
+    if (fake !== null && !fake.compiled && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G && (!fake.evaluate || Ty.annotateState.own(fake) !== false)) return callObj(getattr(fake.dict, "__missing__"), [k]);
     raiseNameError(k, `name '${k}' is not defined`);
   }
   return v;
+}
+// A class body's read past its namespace, LOAD_NAME's (src/emit.ts $M): the globals' storage G, then the builtins b.
+// In annotationlib's fake-globals run of a hand-written function with these globals it never calls the stringifier
+// dict's __missing__ (a LOAD_NAME reads the globals as a dict): the first run's (evaluate) namespace is the
+// function's builtins and globals, and a name they don't have a NameError; the second run's (and STRING's) is empty,
+// the class body's builtins then the interpreter's, those of annotationlib's frame. (The globals are still read
+// first there: what the function stores with `global` is in CPython's fake namespace, and a function it calls, a
+// class factory, reads its own globals, which the runtime can't tell apart from the function's)
+export function nameLoad(G: any, b: any, k: string): any {
+  const fake = Ty.annotateState.fake;
+  if (fake !== null && !fake.compiled && fake.G !== null && Ty.globalsOf(G) === fake.G) {
+    const v = G[k];
+    if (v !== undefined) return v;
+    if (fake.evaluate) {
+      const w = b === builtins ? (Object.prototype.hasOwnProperty.call(b, k) ? b[k] : undefined) : b[k];
+      if (w !== undefined) return w;
+    } else if (Object.prototype.hasOwnProperty.call(builtins, k)) return builtins[k];
+    raiseNameError(k, `name '${k}' is not defined`);
+  }
+  const v = G[k];
+  return v !== undefined ? v : builtinName(b, k, G);
 }
 // A lazy namespace's name k, loaded and bound there, or undefined when it has none (a KeyError from _miss); any other
 // error, a domain that fails to import, is the load's own
@@ -591,10 +616,10 @@ newBuiltinModule("sys", (m) => {
   // stringifiers too (R.fwdName). Returns (result, the compiled one's dict of closure cells or None, whether it was one))
   m._sagebrush_fake_annotate = builtin((f: any, dict: any, evaluate: any, fmt: any) => {
     const was = Ty.annotateState.fake;
-    const run: Ty.FakeRun = { fn: f, G: typeof f === "function" && f.$globals !== undefined ? Ty.globalsOf(f.$globals) : null, dict, evaluate: O.truth(evaluate), compiled: false, cells: null };
+    const run: Ty.FakeRun = { fn: f, G: typeof f === "function" && f.$globals !== undefined ? Ty.globalsOf(f.$globals) : null, dict, evaluate: O.truth(evaluate), compiled: false, cells: null, outer: was, scripts: null };
     Ty.annotateState.fake = run;
     try {
-      const r = callObj(f, [fmt]);
+      const r = Ty.fakeRunCall(f, [fmt]);
       return tuple([r, run.cells, run.compiled]);
     } finally {
       Ty.annotateState.fake = was;
