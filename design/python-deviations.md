@@ -202,3 +202,22 @@ or written.
 | `b = bytearray(b'ab'); m = memoryview(b); b[0] = 120; m[0]` | `BufferError` at a re-size only; here `120` | `120` |
 
 Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
+
+## Drawing an infinite hist bar adds no "invalid value encountered in dot" warning
+
+When `plt.hist(..., density=True)` makes an infinite density (an `overflow` or `divide by zero` in NumPy's
+`count / width / total`) and draws it as bars (the default `histtype='bar'`), Matplotlib 3.11.1 transforms the bar's
+infinite extent with `np.dot` (its `transforms.py`, line 2496), and NumPy adds its own `RuntimeWarning: invalid value
+encountered in dot` after np.histogram's warnings.  Sagebrush's drawing doesn't go through NumPy, so it gives only
+np.histogram's warnings.  Drawn as steps (`histtype='step'`), Matplotlib gives no such warning, and Sagebrush's warnings
+are Matplotlib's exactly.
+
+| Input | Matplotlib 3.11.1 (NumPy 2.5.1) | Sagebrush |
+|---|---|---|
+| `plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True)` | `overflow encountered in divide`, then `invalid value encountered in dot` | `overflow encountered in divide` |
+| `plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True, cumulative=True)` | `overflow encountered in divide`, then `invalid value encountered in dot` twice | `overflow encountered in divide` |
+| `plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True, histtype='step')` | `overflow encountered in divide` | `overflow encountered in divide` |
+
+Ruling: December 14, 2026 (review of #7017, issue #4025): the bar rows stay bars and pin Sagebrush's output, with
+Matplotlib's quoted beside them, rather than being redrawn as steps.  Pinned by `test/python-deviations.test.ts`, and
+row by row in `test/pyplot-hist-numpy-rules.test.ts` (listed in `test/pyplot-hist-numpy-rules.deviations.md`).
