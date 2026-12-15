@@ -1224,3 +1224,22 @@ for f, x0 in [(1/x, 0), (x - Rational(1, 10**330), 1), (x - 2, 10**309), (x*x + 
     "NotImplementedError",
   ].join("\n") + "\n");
 });
+
+// Building polynomials and solving them loads no Sage layer: neither
+// sage_all nor _sage_poly, which a rational coefficient's complexity check
+// and solve's factorization loaded, costing a fresh kernel about 0.75 s on
+// its first polynomial (the course labs' speed lane, #8522). A count, not a
+// timing: both modules are absent after two solve() calls, and the roots are
+// SymPy's.
+test("sympy: polynomials and solve load no Sage layer (sage_all, _sage_poly), and the roots are unchanged", () => {
+  const out = py(`
+import sys
+from sympy import symbols, solve, Rational
+x = symbols('x')
+before = [m for m in ('_sage_poly', 'sage_all') if m in sys.modules]
+print(solve(x**2 - 5*x + 6, x), solve(x**3 - x, x), solve(4*x**2 - 1, x))
+print(solve(x**2 - Rational(1, 4), x), solve(6*x**3 - 11*x**2 + 6*x - 1, x))
+print(before, [m for m in ('_sage_poly', 'sage_all') if m in sys.modules])
+`);
+  assert.equal(out, "[2, 3] [-1, 0, 1] [-1/2, 1/2]\n[-1/2, 1/2] [1/3, 1/2, 1]\n[] []\n");
+});
