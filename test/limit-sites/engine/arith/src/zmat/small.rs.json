@@ -1,0 +1,12 @@
+{
+ "engine/arith/src/zmat/small.rs :: fits :: shape(a) && a.max_bits() <= 12 #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "Entry sizes select checked Bareiss or bound the Cramer minors. Larger inputs take the general algorithms."
+ },
+ "engine/arith/src/zmat/small.rs :: solve :: let bits = a.max_bits().max(b.max_bits()); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "Entry sizes select checked Bareiss or bound the Cramer minors. Larger inputs take the general algorithms."
+ }
+}
