@@ -704,17 +704,21 @@ fn primitive_sign(a: ZPoly) -> ZPoly {
 /// of a nonzero constant c and a polynomial of degree n is c^n; with a
 /// zero polynomial it is 0.
 pub fn resultant(a: &[BigInt], b: &[BigInt]) -> BigInt {
-    let (a, b) = (trim(a.to_vec()), trim(b.to_vec()));
-    if a.is_empty() || b.is_empty() {
+    // (the trimmed lengths first: a constant operand's power copies neither
+    // input, whose other operand may be a long run of zeros)
+    let len = |v: &[BigInt]| v.iter().rposition(|c| !c.is_zero()).map_or(0, |i| i + 1);
+    let (la, lb) = (len(a), len(b));
+    if la == 0 || lb == 0 {
         return BigInt::zero();
     }
-    let (m, n) = (a.len() - 1, b.len() - 1);
+    let (m, n) = (la - 1, lb - 1);
     if m == 0 {
-        return pow_usize(&a[0], n);
+        return const_pow(&a[0], n);
     }
     if n == 0 {
-        return pow_usize(&b[0], m);
+        return const_pow(&b[0], m);
     }
+    let (a, b) = (a[..la].to_vec(), b[..lb].to_vec());
     let bound = n as f64 * norm_log2(&a) + m as f64 * norm_log2(&b) + 2.0;
     let mut crt = Crt::new();
     // (Primes::new: no process-wide cache of every prime used, unlike ntt())
@@ -732,8 +736,46 @@ pub fn resultant(a: &[BigInt], b: &[BigInt]) -> BigInt {
     unreachable!()
 }
 
-fn pow_usize(c: &BigInt, e: usize) -> BigInt {
-    num_traits::pow::pow(c.clone(), e)
+/// c^e, the resultant of the constant c and a polynomial of degree e, by
+/// left-to-right binary powering on the k 64-bit words of |c|: each square,
+/// and each product by |c|, is zmul's schoolbook when a factor has at most
+/// SCHOOLBOOK_WORDS words, otherwise mul_words_local (its own transform
+/// tables, dropped with the product: the shared NTT cache never grows), so
+/// its live bytes have a closed form, which the library admits before the
+/// call (lib/_sage_poly.py, _resultant_pow_peak): at a product of la- and
+/// lb-word factors into m = la + lb words, |c|, the power so far (the
+/// previous product's m words, or k) and the product, 8 (k + previous m +
+/// m), plus 64 N for a transform product (mul_words_local_peak, the product
+/// included); at the end |c|, the last product and the result made from it
+/// (dashu's buffer: m + m/8 + 2 words).  tests/resultant_const_alloc.rs
+/// holds the two to a counting allocator.
+fn const_pow(c: &BigInt, e: usize) -> BigInt {
+    if e == 0 {
+        return BigInt::one();
+    }
+    // (k words exactly: no spare capacity outside the closed form)
+    let mut x = Vec::with_capacity(c.bits().div_ceil(64) as usize);
+    for_each_u64_limb(c, |w| x.push(w));
+    let mul = |p: &[u64], q: &[u64]| {
+        let mut z = if p.len().min(q.len()) as u64 <= zmul::SCHOOLBOOK_WORDS {
+            zmul::mul_words_schoolbook(p, q)
+        } else {
+            mul_words_local(p, q)
+        };
+        while z.last() == Some(&0) {
+            z.pop();
+        }
+        z
+    };
+    let mut acc = x.clone();
+    for i in (0..usize::BITS - 1 - e.leading_zeros()).rev() {
+        acc = mul(&acc, &acc);
+        if e >> i & 1 == 1 {
+            acc = mul(&acc, &x);
+        }
+        sagebrush_interrupt::check_coarse();
+    }
+    from_limbs(c.is_negative() && e & 1 == 1, &acc)
 }
 
 /// An upper bound on log2 of the Euclidean norm: the largest coefficient's
@@ -784,6 +826,23 @@ mod tests {
         assert_eq!(resultant(&b(&[5]), &b(&[1, 2, 3])), BigInt::from(25));
         assert_eq!(resultant(&b(&[]), &b(&[1, 2])), BigInt::from(0));
         assert_eq!(resultant(&b(&[7]), &b(&[3])), BigInt::from(1));
+        // (trailing zeros are trimmed before the constant case)
+        assert_eq!(resultant(&b(&[-3, 0, 0]), &b(&[1, 2, 3, 0])), BigInt::from(9));
+        assert_eq!(resultant(&b(&[1, 0, 0, 1]), &b(&[-2, 0])), BigInt::from(-8));
+        assert_eq!(resultant(&b(&[0, 0]), &b(&[1, 2])), BigInt::from(0));
+        // a constant's power, c^e, against num_traits' on both of its products
+        // (schoolbook and the transform, past 128 words) and both signs
+        for (bits, e) in [(1, 1), (1, 1000), (2, 63), (63, 2), (64, 3), (65, 129), (1000, 9), (4000, 5), (8191, 2), (100, 1000), (3, 70001)] {
+            for neg in [false, true] {
+                let c: BigInt = (BigInt::one() << bits as usize) - BigInt::from(1 + (bits > 1) as i64);
+                let c = if neg { -c } else { c };
+                let mut x = vec![BigInt::zero(); e + 1];
+                x[e] = BigInt::one();
+                let want = num_traits::pow::pow(c.clone(), e);
+                assert_eq!(resultant(&[c.clone()], &x), want, "{bits} {e} {neg}");
+                assert_eq!(resultant(&x, &[c.clone()]), want, "{bits} {e} {neg}");
+            }
+        }
         // (the dispatch replies in hex; a negative is a leading '-', as Python's int(s, 16) reads)
         assert_eq!(BigInt::from(-255).to_str_radix(16), "-ff");
         // against the Sylvester determinant on pseudo-random inputs
