@@ -1194,7 +1194,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
     write contains a newline character.
     """
 
-    _CHUNK_SIZE = 2048
+    _CHUNK_SIZE = 8192  # (Sagebrush: C's; _pyio's is 2048)
 
     def _checkReadable(self):  # (Sagebrush: C's message)
         if not self.readable():
@@ -1495,7 +1495,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
             raise AssertionError("rewind decoded_chars out of bounds")
         self._decoded_chars_used -= n
 
-    def _read_chunk(self):
+    def _read_chunk(self, size_hint=0):
         """
         Read and decode the next chunk of data from the BufferedReader.
         """
@@ -1518,10 +1518,17 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
             # len(dec_buffer) bytes ago with decoder state (b'', dec_flags).
 
         # Read a chunk, decode it, and put the result in self._decoded_chars.
+        # (Sagebrush: C's size, the chunk size or, when more characters are wanted, their bytes at the last chunk's
+        # ratio, never below one byte a character: read(10240) of a fresh stream reads 10240 bytes, not two chunks of
+        # 8192, so a write after it is at 10240 and a byte past it isn't decoded; and a chunk that split a CRLF, giving
+        # more characters than bytes, doesn't make the next one smaller than the characters wanted)
+        size = self._CHUNK_SIZE
+        if size_hint > 0:
+            size = max(size, int(max(self._b2cratio, 1.0) * size_hint))
         if self._has_read1:
-            input_chunk = self.buffer.read1(self._CHUNK_SIZE)
+            input_chunk = self.buffer.read1(size)
         else:
-            input_chunk = self.buffer.read(self._CHUNK_SIZE)
+            input_chunk = self.buffer.read(size)
         eof = not input_chunk
         decoded_chars = self._decoder.decode(input_chunk, eof)
         self._set_decoded_chars(decoded_chars)
@@ -1774,7 +1781,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
             eof = False
             result = self._get_decoded_chars(size)
             while len(result) < size and not eof:
-                eof = not self._read_chunk()
+                eof = not self._read_chunk(size - len(result))
                 result += self._get_decoded_chars(size - len(result))
             return result
 
