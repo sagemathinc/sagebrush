@@ -889,6 +889,16 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   const lb = (o) => new Engine().update("\\documentclass{article}\n\\begin{document}\n$x\\cite{tr}$\n\\begin{thebibliography}{9}\n\\bibitem[" + o + "]{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join("");
   const la = lb("A\\&B"), lt = lb("\\textbf{A}");
   check("cite-in-math-label-as-text", shown(la).startsWith("x[A&B]") && shown(lt).startsWith("x[A]"), [shown(la).slice(0, 80), shown(lt).slice(0, 80)]);
+  // (round 2: a label with math in it, as alpha's [ABC$^{+}$23]; a list with a missing key; a \ref key with a comma; a
+  //  declared operator in the title)
+  const lm = lb("ABC$^{+}$23");
+  check("cite-in-math-label-with-math", shown(lm).startsWith("x[ABC+23]") && (shown(lm).match(/\+/g) || []).length === 2, shown(lm).slice(0, 80));
+  const pl = shown(new Engine().update("\\documentclass{article}\n\\begin{document}\n$x\\cite{tr,missing}$ and \\cite{tr,missing}.\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join(""));
+  check("cite-in-math-list-with-a-missing-key", /^x\[1,\s?\?\] and \[1,\s?\?\]/.test(pl), pl.slice(0, 80));
+  const ck = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nSee $\\eqref{eq:x,y}$ and \\eqref{eq:x,y}.\n\\begin{equation}x=y\\label{eq:x,y}\\end{equation}\n\\end{document}\n").chunks.join(""));
+  check("ref-in-math-key-with-a-comma", ck.startsWith("See (1) and (1)."), ck.slice(0, 80));
+  const tt = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\DeclareMathOperator{\\foo}{A\\cite{tr}}\n\\title{On $\\foo$}\\author{A}\\date{}\n\\begin{document}\n\\maketitle\n$\\foo$\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join(""));
+  check("cite-in-declared-operator-in-title", tt.includes("On A[1]") && !tt.includes("[?]"), tt.slice(0, 120));
   // (a title that names itself through math: rendered, ?? as LaTeX's first run)
   let cy = null; try { cy = new Engine().update("\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\section{Loop $\\nameref{c}$}\\label{c}X \\nameref{c} Y\n\\end{document}\n").chunks.join(""); } catch (e) { cy = "THREW " + e.message; }
   check("nameref-cycle-in-math-title", !cy.startsWith("THREW") && cy.includes("Loop") && cy.includes("X "), cy.slice(0, 300));

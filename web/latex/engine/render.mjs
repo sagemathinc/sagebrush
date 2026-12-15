@@ -24,7 +24,25 @@ const UNESC = Object.fromEntries(Object.entries(ESC).map(([c, e]) => [e, c]));
 const unesc = (s) => s.replace(/&(?:amp|lt|gt|quot|#39|#x27|apos);/g, (e) => UNESC[e] ?? e);
 // (a reference's text as text in math: its markup dropped, its characters as TeX writes them in \text)
 const TEX_TEXT = { "\\": "\\textbackslash{}", "{": "\\{", "}": "\\}", $: "\\$", "&": "\\&", "#": "\\#", _: "\\_", "%": "\\%", "^": "\\textasciicircum{}", "~": "\\textasciitilde{}" };
-const texText = (h) => unesc(String(h).replace(/<[^>]*>/g, "")).replace(/[\\{}$&#^_%~]/g, (c) => TEX_TEXT[c]);
+// (a typeset formula in it, KaTeX's span, goes back in as its TeX between $...$, which \text takes: a label like
+//  alpha's [ABC$^{+}$23] shows as the bibliography shows it)
+const texText = (h) => {
+  h = String(h);
+  let out = "", i = 0;
+  const plain = (t) => unesc(t.replace(/<[^>]*>/g, "")).replace(/[\\{}$&#^_%~]/g, (c) => TEX_TEXT[c]);
+  for (let k; (k = h.indexOf('<span class="katex', i)) >= 0;) {
+    out += plain(h.slice(i, k));
+    // (the span's end: spans counted, as KaTeX's nest)
+    let depth = 0, j = k;
+    const re = /<span\b|<\/span>/g; re.lastIndex = k;
+    for (let m; (m = re.exec(h));) { depth += m[0] === "</span>" ? -1 : 1; if (depth === 0) { j = re.lastIndex; break; } }
+    if (j === k) j = h.length;
+    const tex = /<annotation encoding="application\/x-tex">([\s\S]*?)<\/annotation>/.exec(h.slice(k, j));
+    out += tex ? "$" + unesc(tex[1]) + "$" : plain(h.slice(k, j));
+    i = j;
+  }
+  return out + plain(h.slice(i));
+};
 const safeUrl = (u) => { const s = String(u).trim(); return /^(https?:\/\/|mailto:)[^\s"'<>\\]*$/i.test(s) && s.length < 2048 ? s : null; };
 // (\roman of 0 or less: nothing, as TeX's \romannumeral; past 4999, the number in digits, a bound on the text)
 const roman = (n) => { if (n <= 0) return ""; if (n > 4999) return String(n); const v = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]; let s = ""; for (const [k, r] of v) while (n >= k) { s += r; n -= k; } return s; };
@@ -645,7 +663,9 @@ class Renderer {
       else { let first = true; src = src.replace(re, () => (first ? ((first = false), "\\tag*{$\\blacksquare$}") : "")); this.qed.here = true; }
     }
     if (after) return this.math(src, display) + after;
-    const h = texMath(src, display, this.macros, this.macroSig, this.stats);
+    // (in the preamble the macros are still being made: the key from them as they are now, not the body's signature)
+    const sig = this.inPreamble ? macroHash(Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";")) : this.macroSig;
+    const h = texMath(src, display, this.macros, sig, this.stats);
     if (h.includes("katex-error")) this.problem("math", String(src).slice(0, 120));
     // (a region holding a stale \sage value: the whole of it marked stale, as one value can't be marked inside KaTeX)
     const marked = this.mathStale ? '<span class="sagestale" title="' + esc(this.mathStale) + '">' + h + "</span>" : h;
@@ -1384,10 +1404,13 @@ class Renderer {
     }
     return this.resolveRef(n, true);
   }
-  refKnown(n) {
+  // (its keys: a citation's and \cref's a list, a \ref's one key, commas and all (\eqref{eq:x,y}))
+  refKeys(n) {
     const cite = n.cmd === "cite" || n.cmd === "citep" || n.cmd === "citet";
-    return String(n.key).split(",").map((k) => k.trim()).filter(Boolean).every((k) => (cite ? this.bib.has(k) : this.labels.has(k)));
+    const ks = cite || n.cmd === "cref" || n.cmd === "Cref" ? String(n.key).split(",").map((k) => k.trim()).filter(Boolean) : [String(n.key)];
+    return ks.map((k) => (cite ? this.bib.has(k) : this.labels.has(k)));
   }
+  refKnown(n) { return this.refKeys(n).every(Boolean); }
   resolveRef(r, plain) {
     // (a starred reference, \ref*{key}: the same text, without its link)
     if (r.star && !plain) return this.resolveRef(Object.assign({}, r, { star: false }), false).replace(/<a\b[^>]*>|<\/a>/g, "");
@@ -2071,9 +2094,9 @@ export function render(events, intern, opts) {
   let R = new Renderer(opts);
   let chunks = R.run(events, intern);
   // (a \cite or \ref in math ahead of its entry or label: a second run, as LaTeX's, with the first's labels and
-  //  bibliography for those (mathRef): only when one of them is known by the end; once, so a document costs at most two
+  //  bibliography for those (mathRef): only when one of their keys is known by the end; once, so a document costs at most two
   //  runs)
-  if (R.mathAhead?.some((n) => R.refKnown(n))) { const R2 = new Renderer(opts); R2.prior = { labels: R.labels, bib: R.bib }; chunks = R2.run(events, intern); R = R2; }
+  if (R.mathAhead?.some((n) => R.refKeys(n).some(Boolean))) { const R2 = new Renderer(opts); R2.prior = { labels: R.labels, bib: R.bib }; chunks = R2.run(events, intern); R = R2; }
   const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys.values()], over: R.cites.over, ...(R.cites.allAt !== undefined ? { allAt: R.cites.allAt } : {}) } : { all: false, keys: [], over: false };
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
   return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
