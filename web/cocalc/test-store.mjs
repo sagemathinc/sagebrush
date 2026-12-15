@@ -1862,5 +1862,21 @@ for (const how of ["gone", "unreadable"]) {
   t.store.close();
 }
 
+// the "Can't open" placeholder is never kept as a draft (noteQueued, or a save of it), so no later page load can offer it
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.p.missing = true;
+  const ph = await t.store.load(); // (the file gone: the placeholder, with this page's marker)
+  const before = [...kv.m.keys()].filter((k) => !k.includes("session")).length;
+  t.store.noteQueued(ph);
+  await t.store.save(ph).catch(() => {});
+  await t.c.settle();
+  const after = [...kv.m.keys()].filter((k) => !k.includes("session")).length;
+  const kept = [...kv.m.values()].some((v) => JSON.stringify(v ?? "").includes("Can't open"));
+  ok(/Can't open/.test(ph.cells[0].code) && after === before && !kept && t.store.lastDoc?.cells?.[0]?.code !== ph.cells[0].code, "the placeholder is never kept as a draft, nor as the store's own document: " + JSON.stringify({ before, after, kept }));
+  t.store.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
