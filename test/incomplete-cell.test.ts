@@ -76,6 +76,34 @@ test("notebook: more incomplete shapes, and code wrong before or inside an unfin
   assert.deepEqual(emoji, ["    x = ('😃',", " ".repeat(4 + 9) + "^", "_IncompleteInputError: incomplete input"], JSON.stringify(emoji));
 });
 
+test("notebook: a line of only whitespace, a non-breaking space or U+3000 too, is a blank line, as IPython 9.19 makes it (#6454)", async () => {
+  const run = await session();
+  // (incomplete input at the blank line, not "invalid non-printable character U+00A0"; the line ending the cell
+  //  counts, as IPython adds its line break before it blanks it)
+  for (const [code, line] of [["def f():\n\u00a0", 2], ["def f():\n\u00a0\n", 2], ["def f():\n\u00a0\n\u00a0", 3], ["def f():\n\u00a0\n\n", 3],
+    ["def f():\n\u3000", 2], ["def f():\n\t\u00a0\t", 2], ["def f():\n\u2028", 2], ["def f():\n\u0085", 2], ["def f():\n\t", 2], ["def f():\n ", 2],
+    ["x = (\n\u00a0", 2], ["@dec\n\u00a0", 2], ["s = '''a\n\u00a0", 1]] as const) {
+    const r = await run(code);
+    assert.deepEqual([r.ename, r.evalue], ["_IncompleteInputError", `incomplete input (<cell>, line ${line})`], JSON.stringify(code));
+    if (line > 1) assert.deepEqual(r.text.trimEnd().split("\n").slice(-3), ["    ", "    ^", "_IncompleteInputError: incomplete input"], JSON.stringify(code));
+  }
+  // (a complete cell with such lines runs; inside a string the line is empty too, as IPython's)
+  for (const code of ["x = 1\n\u00a0", "\u00a0", "x = 1\n\u00a0\ny = 2", "print(\n\u00a0\n1)", "x = 1 \\\n\u00a0", "def f():\n    pass\n\u00a0",
+    "s = '''\n\u00a0\n  \n\u3000\t\n'''\nassert s == '\\n\\n\\n\\n', repr(s)", "s = '''a\n\u00a0b\n'''\nassert s == 'a\\n\\u00a0b\\n', repr(s)"]) {
+    assert.deepEqual([(await run(code)).ename], [null], JSON.stringify(code));
+  }
+  // (code wrong in itself keeps its error: a block with no body before the next line, a line with code after its
+  //  non-breaking space, and U+200B, which isn't whitespace)
+  for (const [code, ename, evalue] of [["def f():\n\u00a0\nx = 1", "IndentationError", "expected an indented block after function definition on line 1 (<cell>, line 3)"],
+    ["def f():\n\u00a0# c", "SyntaxError", "invalid non-printable character U+00A0 (<cell>, line 2)"],
+    ["print(1)\u00a0", "SyntaxError", "invalid non-printable character U+00A0 (<cell>, line 1)"],
+    ["def f():\n\u200b", "SyntaxError", "invalid non-printable character U+200B (<cell>, line 2)"],
+    ["x = 1 +\n\u00a0", "SyntaxError", "invalid syntax (<cell>, line 1)"]] as const) {
+    const r = await run(code);
+    assert.deepEqual([r.ename, r.evalue], [ename, evalue], JSON.stringify(code));
+  }
+});
+
 test("notebook: code wrong in itself keeps its error; a complete cell runs; the type is CPython's builtin", async () => {
   const run = await session();
   assert.deepEqual((await run("def f():\nreturn 1")).ename, "IndentationError");
@@ -119,5 +147,43 @@ test("Jupyter kernel: the error reply and its IOPub error are _IncompleteInputEr
   } finally {
     k.close();
     await k.stop();
+  }
+});
+
+test("Jupyter kernel: a line of only whitespace is blank in a cell and in is_complete, as IPython 9.19 (#6454)", async () => {
+  const k = await startKernel([], {}, undefined, { kernel: (conn) => [join(__dirname, "..", "src", "cli.js"), "--jupyter-kernel", conn] });
+  try {
+    assert.ok(k.started, k.out.stderr);
+    const reply = await k.exec("def f():\n\u00a0");
+    assert.deepEqual([reply.status, reply.ename, reply.evalue], ["error", "_IncompleteInputError", "incomplete input (<cell>, line 2)"]);
+    // (IPython's check_complete: a block ended by a whitespace line is complete, U+0085 too; an open one isn't)
+    for (const code of ["def f():\n    pass\n\u0085", "def f():\n    pass\n\u00a0", "x = 1\n\u3000", "def f():\n    pass\n"]) {
+      assert.deepEqual(await k.isComplete(code), { status: "complete" }, JSON.stringify(code));
+    }
+    // (a bracket or string left open goes on past a whitespace or empty line)
+    for (const code of ["def f():\n    pass", "x = (\n\u00a0", "def f():\n    return (\n\u0085", "def f():\n    return (\n", "def f():\n    return \'\'\'a\n\u0085"]) {
+      assert.equal((await k.isComplete(code)).status, "incomplete", JSON.stringify(code));
+    }
+  } finally {
+    k.close();
+    await k.stop();
+  }
+});
+
+test("the Python prompt keeps a whitespace line as CPython 3.14's does: in a string, and ending a block (#6454)", () => {
+  const cli = join(__dirname, "..", "src", "cli.js");
+  // (a line of one space inside a string stays, unlike a notebook cell's)
+  const r = spawnSync(process.execPath, [cli, "-q", "-i"], { input: "s = '''a\n \nb'''\nprint(repr(s))\n", encoding: "utf8" });
+  assert.match(r.stdout, /'a\\n \\nb'/, r.stdout + r.stderr);
+  // (a line of U+0085 ends the block, the prompt not waiting on: CPython's non-printable character error, then the
+  //  next line runs)
+  const u = spawnSync(process.execPath, [cli, "-q", "-i"], { input: "def f():\n    pass\n\u0085\nprint('after')\n", encoding: "utf8", timeout: 20000 });
+  assert.match(u.stderr, /SyntaxError: invalid non-printable character U\+0085/, u.stderr);
+  assert.match(u.stdout, /after/, u.stdout + u.stderr);
+  // (but not inside a string or bracket a block leaves open: CPython 3.14's prompt reads on to its end)
+  for (const [input, out] of [["def f():\n    return \'\'\'a\n\u0085\nb\'\'\'\n\nprint(repr(f()))\n", "'a\\n\\x85\\nb'"],
+    ["def f():\n    x = [1,\n \n 2]\n    return x\n\nprint(f())\n", "[1, 2]"]]) {
+    const o = spawnSync(process.execPath, [cli, "-q", "-i"], { input, encoding: "utf8", timeout: 20000 });
+    assert.ok(o.stdout.includes(out), JSON.stringify(input) + ": " + o.stdout + o.stderr);
   }
 });

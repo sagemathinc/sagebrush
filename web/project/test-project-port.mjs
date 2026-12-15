@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { projectPort, PROJECT_BOUNDS } from "./project-port.ts";
 import { fileHandler, HELD_FILES, HELD_BYTES } from "../shell/file-channel.ts";
 import { attachProjectFiles } from "./notebook-files.ts";
-import { relayChannel, writeAnswer, RELAY_HEADER, RELAY_STATUS } from "../file-relay.ts";
+import { relayChannel, writeAnswer, relayRoom, RELAY_JSON, RELAY_LIST, RELAY_LIST_ENTRIES, RELAY_HEADER, RELAY_STATUS } from "../file-relay.ts";
 
 let failures = 0;
 const ok = (c, msg) => {
@@ -301,6 +301,16 @@ function session(opts = {}) {
   s.fs.put("/course/hw1/c.txt", "c");
   const l = await s.req("list", { path: "/course/hw1" });
   ok(l.error === "E2BIG", `a folder of more entries than the bound: E2BIG, not a partial listing (${JSON.stringify(l).slice(0, 80)})`);
+  // (files Python made and not yet pushed count too (PR #10444 review): the bound is on what Python is shown)
+  const t = session({ bounds: { entries: 3 }, listMs: 0 });
+  t.fs.put("/course/hw1/a.txt", "a");
+  t.fs.put("/course/hw1/b.txt", "b");
+  await t.writeAll("/course/hw1/c.txt", "c");
+  const l3 = await t.req("list", { path: "/course/hw1" });
+  ok(Array.isArray(l3) && l3.length === 3, `two entries and one pending write: 3 names, at the bound (${JSON.stringify(l3)})`);
+  await t.writeAll("/course/hw1/d.txt", "d");
+  const l4 = await t.req("list", { path: "/course/hw1" });
+  ok(l4.error === "E2BIG" && /more than 3 entries/.test(l4.message), `…a second pending write past the bound: E2BIG, not 4 names (${JSON.stringify(l4).slice(0, 80)})`);
   ok(PROJECT_BOUNDS.fileBytes === 64 * 2 ** 20 && PROJECT_BOUNDS.sessionBytes === 256 * 2 ** 20 && PROJECT_BOUNDS.entries === 10000, "the plan's bounds: 64 MB a file, 256 MB a session, 10,000 entries");
 }
 
@@ -1087,6 +1097,109 @@ function session(opts = {}) {
   ok(t.fs.get("/course/hw1/result.txt") && dec(t.fs.get("/course/hw1/result.txt")) === "saved" && !t.failed.length && t.port.pendingCount() === 0 && counts.at(-1) === 0, "…saved once the pause ends, nothing reported lost, the pending count back to 0");
 }
 
+// The session's end while an upload is held: a write asked after it began is refused (EBADF), not accepted and left to
+// upload after the end; a write that was looking its file up as it began is refused too; every write accepted before is
+// saved by the time it returns
+{
+  const c = session({ pushMs: 50 });
+  c.fs.addFolder("/course/hw1");
+  const create = c.fs.create.bind(c.fs);
+  let release, held = 0;
+  const gate = new Promise((r) => (release = r));
+  c.fs.create = async (p, b) => { if (p.endsWith("/a.txt")) { held++; await gate; } return create(p, b); };
+  ok((await c.writeAll("/course/hw1/a.txt", "A")).rev !== undefined, "the session's end: a write before it");
+  for (let i = 0; i < 100 && !held; i++) await new Promise((res) => setTimeout(res, 5));
+  // (a new file's write looking up its folder as the end begins)
+  const list = c.fs.list.bind(c.fs);
+  let releaseList;
+  const listGate = new Promise((r) => (releaseList = r));
+  c.fs.list = async (d) => { await listGate; return list(d); };
+  const looking = c.writeAll("/course/hw1/c.txt", "C");
+  await new Promise((res) => setTimeout(res, 10));
+  const closed = c.port.close();
+  await new Promise((res) => setTimeout(res, 10));
+  c.fs.list = list;
+  // (in turn after it: the operations are answered one at a time)
+  const asked = c.writeAll("/course/hw1/b.txt", "B");
+  releaseList();
+  const lookedUp = await looking;
+  const during = await asked;
+  release();
+  await closed;
+  ok(held === 1 && during.error === "EBADF", `…a write asked while it waits on a held upload: EBADF (${JSON.stringify(during)})`);
+  ok(lookedUp.error === "EBADF", `…a write looking its file up as it began: EBADF (${JSON.stringify(lookedUp)})`);
+  ok(c.port.pendingCount() === 0 && dec(c.fs.get("/course/hw1/a.txt")) === "A" && !c.fs.get("/course/hw1/b.txt") && !c.fs.get("/course/hw1/c.txt"),
+    `…once it returns nothing is pending (${c.port.pendingCount()}), the earlier write saved, the refused ones not`);
+  await new Promise((res) => setTimeout(res, 150));
+  ok(c.port.pendingCount() === 0 && !c.fs.get("/course/hw1/b.txt") && !c.fs.get("/course/hw1/c.txt"), "…and nothing uploads after it");
+}
+
+// (a removal waiting for its file's upload as the end begins: refused, the file not moved to the Trash after the end)
+{
+  const c = session({ pushMs: 60_000 });
+  c.fs.addFolder("/course/hw1");
+  const create = c.fs.create.bind(c.fs);
+  let release, held = 0;
+  const gate = new Promise((r) => (release = r));
+  c.fs.create = async (p, b) => { held++; await gate; return create(p, b); };
+  await c.writeAll("/course/hw1/a.txt", "A");
+  const rm = c.req("remove", { path: "/course/hw1/a.txt", folder: false, recursive: false });
+  for (let i = 0; i < 100 && !held; i++) await new Promise((res) => setTimeout(res, 5));
+  const closed = c.port.close();
+  release();
+  await closed;
+  const r = await rm;
+  await new Promise((res) => setTimeout(res, 20));
+  ok(r.error === "EBADF" && !c.fs.calls.trash && dec(c.fs.get("/course/hw1/a.txt")) === "A", `…a removal waiting on its upload as it began: EBADF, the file saved and kept (${JSON.stringify(r)}, ${c.fs.calls.trash ?? 0} trash calls)`);
+}
+
+// (a new file's open inside its commit, looking up its folder, as the end begins: refused, nothing pending after it)
+{
+  const c = session({ pushMs: 50 });
+  c.fs.addFolder("/course/hw1");
+  const create = c.fs.create.bind(c.fs);
+  let release, held = 0;
+  const gate = new Promise((r) => (release = r));
+  c.fs.create = async (p, b) => { if (p.endsWith("/a.txt")) { held++; await gate; } return create(p, b); };
+  await c.writeAll("/course/hw1/a.txt", "A");
+  for (let i = 0; i < 100 && !held; i++) await new Promise((res) => setTimeout(res, 5));
+  // (the handler's own lookup lists the file's folder; the commit's lists the folder's parent, fresh: that one is held)
+  const list = c.fs.list.bind(c.fs);
+  let releaseList, looked = 0;
+  const listGate = new Promise((r) => (releaseList = r));
+  c.fs.list = async (d) => { if (/^\/?course\/?$/.test(d)) { looked++; await listGate; } return list(d); };
+  const opening = c.req("openw", { path: "/course/hw1/c.txt", create: true, trunc: true, excl: false });
+  for (let i = 0; i < 100 && !looked; i++) await new Promise((res) => setTimeout(res, 5));
+  const closed = c.port.close();
+  await new Promise((res) => setTimeout(res, 10));
+  releaseList();
+  const o = await opening;
+  release();
+  await closed;
+  ok(looked === 1 && o.error === "EBADF" && c.port.pendingCount() === 0 && !c.fs.get("/course/hw1/c.txt"),
+    `…a new file's open whose commit was looking up its folder as it began: EBADF, nothing pending after it (${JSON.stringify(o)}, ${c.port.pendingCount()} pending)`);
+}
+
+// (a rename waiting for its file's upload as the end begins: refused, the file not moved after the end)
+{
+  const c = session({ pushMs: 60_000 });
+  c.fs.addFolder("/course/hw1");
+  const create = c.fs.create.bind(c.fs);
+  let release, held = 0;
+  const gate = new Promise((r) => (release = r));
+  c.fs.create = async (p, b) => { held++; await gate; return create(p, b); };
+  await c.writeAll("/course/hw1/a.txt", "A");
+  const mv = c.req("rename", { from: "/course/hw1/a.txt", to: "/course/hw1/b.txt" });
+  for (let i = 0; i < 100 && !held; i++) await new Promise((res) => setTimeout(res, 5));
+  const closed = c.port.close();
+  release();
+  await closed;
+  const r = await mv;
+  await new Promise((res) => setTimeout(res, 20));
+  ok(r.error === "EBADF" && !c.fs.calls.rename && dec(c.fs.get("/course/hw1/a.txt")) === "A" && !c.fs.get("/course/hw1/b.txt"),
+    `…a rename waiting on its upload as it began: EBADF, the file saved and not moved (${JSON.stringify(r)}, ${c.fs.calls.rename ?? 0} rename calls)`);
+}
+
 // A Stop: a request that came before it changes nothing in the project (the worker gave it up with KeyboardInterrupt)
 {
   const fs = fakeFs();
@@ -1141,6 +1254,210 @@ function session(opts = {}) {
   a.take({ fileReq: { op: "openw", args: { path: "/course/hw1/x.txt", create: true, trunc: true, excl: false } }, body: null, fileId: 1 });
   for (let i = 0; i < 50 && !counts.length; i++) await drain();
   ok(counts.at(-1) === 1, `a write pending: the page told (${counts})`);
+}
+
+// ---- #5439: a change File > Permissions refuses names itself to `allowed` (the page's prompt for it) only where a grant
+// could let it happen: not for a folder's move or removal (never from Python here), a folder that is there already (as
+// CPython's: FileExistsError, or nothing for makedirs, before any permission), or a new folder the service can't make
+{
+  const asked = [];
+  const deny = (p, what) => (what !== undefined && asked.push([p, what]), "not allowed");
+  const s = session({ allowed: deny });
+  s.fs.withMkdir();
+  s.fs.put("/course/hw1/f.txt", "f");
+  s.fs.put("/course/hw1/data/x.txt", "x");
+  s.fs.addFolder("/course/hw1/empty");
+  const refused = async (label, r, want, what) => {
+    const n = asked.length, res = await r;
+    const got = asked.slice(n).map(([, w]) => w);
+    ok(res?.error === want && JSON.stringify(got) === JSON.stringify(what), `${label}: ${want}, asking ${JSON.stringify(what)} (${res?.error ?? JSON.stringify(res)}, ${JSON.stringify(got)})`);
+  };
+  await refused("open(f, 'w') refused", s.req("openw", { path: "/course/hw1/new.txt", create: true, trunc: true, excl: false }), "EACCES", ["open"]);
+  await refused("os.remove(file) refused", s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false }), "EACCES", ["unlink"]);
+  await refused("os.rename(file) refused", s.req("rename", { from: "/course/hw1/f.txt", to: "/course/hw1/g.txt" }), "EACCES", ["rename"]);
+  await refused("os.mkdir(new) refused", s.req("mkdir", { path: "/course/hw1/new", recursive: false }), "EACCES", ["mkdir"]);
+  await refused("os.rmdir(empty folder)", s.req("remove", { path: "/course/hw1/empty", folder: true, recursive: false }), "EACCES", []);
+  await refused("os.rename(folder)", s.req("rename", { from: "/course/hw1/data", to: "/course/hw1/renamed" }), "EACCES", []);
+  await refused("shutil.rmtree(folder)", s.req("remove", { path: "/course/hw1/data", folder: null, recursive: true }), "EACCES", []);
+  await refused("os.mkdir(a folder that is there)", s.req("mkdir", { path: "/course/hw1/data", recursive: false }), "EEXIST", []);
+  await refused("os.mkdir('/')", s.req("mkdir", { path: "/", recursive: false }), "EEXIST", []);
+  const n = asked.length;
+  ok((await s.req("mkdir", { path: "/course/hw1/data", recursive: true })) === true && asked.length === n, "os.makedirs(a folder that is there, exist_ok=True): fine, nothing asked");
+  ok(s.fs.get("/course/hw1/f.txt") && s.fs.get("/course/hw1/data/x.txt") && !s.fs.calls.mkdir, "…nothing changed in the project");
+  // (a service without mkdir: a new folder is refused as unsupported, nothing asked)
+  const asked2 = [];
+  const t = session({ allowed: (p, what) => (what !== undefined && asked2.push(what), "not allowed") });
+  t.fs.addFolder("/course/hw1");
+  const r = await t.req("mkdir", { path: "/course/hw1/new", recursive: false });
+  ok(r.error === "EACCES" && asked2.length === 0, `os.mkdir(new) where the service can't make folders: EACCES, nothing asked (${r.error}, ${JSON.stringify(asked2)})`);
+}
+
+// ---- #5439 review round 2: the lookups that decide the prompt cost no refusal and no allowed change anything
+{
+  // (a refused mkdir whose parent's listing fails (OFFLINE): PermissionError, as before, not the lookup's OSError)
+  const u = session({ allowed: () => "not allowed" });
+  u.fs.withMkdir();
+  u.fs.addFolder("/course/hw1/offline");
+  u.fs.list = async () => { throw { code: "OFFLINE", message: "x" }; };
+  const r = await u.req("mkdir", { path: "/course/hw1/offline/new", recursive: false });
+  ok(r.error === "EACCES", `a refused mkdir, its parent's listing offline: EACCES (${r.error})`);
+  // (an allowed rename, cold: one listing, as before; a second one rate-limited doesn't fail it)
+  const v = session({ allowed: () => true });
+  v.fs.put("/course/hw1/quota/a.txt", "a");
+  const list = v.fs.list.bind(v.fs);
+  let lists = 0;
+  v.fs.list = async (d) => { if (++lists > 1) throw { code: "RATE_LIMITED", retryMs: 50 }; return list(d); };
+  const m = await v.req("rename", { from: "/course/hw1/quota/a.txt", to: "/course/hw1/quota/b.txt" });
+  ok(m === true && v.fs.get("/course/hw1/quota/b.txt") && !v.fs.get("/course/hw1/quota/a.txt") && lists === 1, `an allowed rename lists its folder once: moved (${JSON.stringify(m)}, ${lists} listings)`);
+}
+// A folder of 10,000 entries lists through the relay however its names escape in JSON (#5460: 10,000 names of 249 '"'
+// and five digits, 5 MB as JSON, were E2BIG in 4 MiB); a listing still too large is refused in words
+{
+  const fs = new FakeFileSync();
+  fs.addFolder("/course/hw1/d");
+  let names = [], dir = "/course/hw1/d";
+  const real = fs.list.bind(fs);
+  fs.list = async (d) => (d === dir.slice(1) ? names.map((name) => ({ name, isDir: false, size: 0, version: "v1" })) : real(d));
+  const answers = [];
+  const a = attachProjectFiles({ postMessage: (m) => answers.push(m) }, { files: fs, gen: 1, folder: "/course/hw1" });
+  let id = 0;
+  // the page's answer to a list, then the worker's request answered with it on its own buffer, as a plain worker's is
+  const list = async (ns, folder = "/course/hw1/d") => {
+    [names, dir] = [ns, folder];
+    a.fresh();
+    const n = ++id;
+    a.take({ fileReq: { op: "list", args: { path: dir } }, body: null, fileId: n });
+    for (let i = 0; i < 500 && !answers.some((m) => m.fileAns === n); i++) await new Promise((r) => setTimeout(r, 10));
+    const m = answers.find((m) => m.fileAns === n);
+    const ch = relayChannel((q) => writeAnswer(q.buffer, m.status, m.bytes), new Int32Array(new SharedArrayBuffer(4)));
+    try {
+      return ch.request({ op: "list", args: { path: dir } }).json;
+    } catch (e) {
+      return { code: e.code, message: e.message };
+    }
+  };
+  ok(RELAY_LIST_ENTRIES === PROJECT_BOUNDS.entries && relayRoom("list") === RELAY_LIST && relayRoom("stat") === RELAY_JSON, `a listing's room is for ${PROJECT_BOUNDS.entries} entries (${RELAY_LIST} bytes); a stat's stays ${RELAY_JSON}`);
+  const quotes = Array.from({ length: 10_000 }, (_, i) => '"'.repeat(249) + String(i).padStart(5, "0"));
+  const r1 = await list(quotes);
+  ok(Array.isArray(r1) && r1.length === 10_000 && r1.every((x, i) => x === quotes[i]), `10,000 names of 249 '"' and five digits (${JSON.stringify(quotes).length} bytes as JSON): all listed (${JSON.stringify(r1).slice(0, 80)})`);
+  // (the worst: 255 bytes, each a control character, 6 bytes as \u00XX)
+  const ctl = (len) => Array.from({ length: 10_000 }, (_, i) => "\x01".repeat(len - 5) + [...String(i).padStart(5, "0")].map((d) => String.fromCharCode(14 + +d)).join(""));
+  const worst = ctl(255);
+  const r2 = await list(worst);
+  ok(Array.isArray(r2) && r2.length === 10_000 && r2.every((x, i) => x === worst[i]), `10,000 names of 255 control characters (${JSON.stringify(worst).length} bytes as JSON): all listed`);
+  // (refused in words that reach Python whole (PR #10444 review): no path, which the relay would cut at 1,000
+  // characters and Python's error carries anyway, and no ", ", where os's strerror ends (src/runtime/modules.ts oserr))
+  const words = `the folder's listing is 15390001 bytes: more than the ${RELAY_LIST} a file request carries`;
+  const strerror = (m) => m.replace(/^[A-Z]+: /, "").replace(/, .*$/, "");
+  const long = "/course/hw1/" + Array.from({ length: 11 }, (_, i) => String(i).repeat(90)).join("/");
+  for (const folder of ["/course/hw1/d", "/course/hw1/a, b", long]) {
+    fs.addFolder(folder);
+    const r3 = await list(ctl(256), folder);
+    ok(r3?.code === "E2BIG" && r3.message === words && strerror(r3.message) === words, `names longer than 255 bytes, past the room, in a folder of ${folder.length} characters: E2BIG in words Python keeps whole (${JSON.stringify(r3).slice(0, 160)})`);
+  }
+  await a.close();
+}
+
+// A folder's mtime moves when its names change elsewhere (#5381): the import search keeps a folder's listing while its
+// mtime stays (src/compile.ts), so a module added after an import missed it is found by the next import, as CPython's
+// FileFinder does; strictly later, so two changes in one millisecond differ too; unchanged while the names are
+{
+  let t = 1_000_000;
+  const s = session({ now: () => t, listMs: 2000 });
+  s.fs.put("/course/hw1/a.py", "x=1\n");
+  s.fs.put("/course/hw1/c", "a file\n");
+  const mtime = async (path) => (await s.req("stat", { path })).mtime;
+  const m0 = await mtime("/course/hw1");
+  ok(m0 > 0, `a folder has a time (${m0})`);
+  ok((await s.req("stat", { path: "/course/hw1/mymod.py" })).error === "ENOENT", "the import's miss");
+  s.fs.put("/course/hw1/mymod.py", "y=2\n");
+  ok((await mtime("/course/hw1")) === m0, "within the listing's time: the folder's mtime as it was");
+  t += 5000;
+  const m1 = await mtime("/course/hw1");
+  ok(m1 > m0, `past the listing's time, a module added elsewhere: the folder's mtime moves, without a listing asked (${m0} -> ${m1})`);
+  ok(JSON.stringify(await s.req("list", { path: "/course/hw1" })) === JSON.stringify(["a.py", "c", "mymod.py"]), "…and its listing has the module");
+  ok((await mtime("/course/hw1")) === m1, "…and the listing moves it no further");
+  t += 5000;
+  ok((await mtime("/course/hw1")) === m1, "relisted with the same names: the folder's mtime stays (the import search's listing kept)");
+  s.fs.put("/course/hw1/a.py", "x=2\n");
+  t += 5000;
+  ok((await mtime("/course/hw1")) === m1, "a file in it changed elsewhere, its names the same: the folder's mtime stays, as POSIX's");
+  await s.fs.trash("course/hw1/a.py");
+  t += 5000;
+  const m2 = await mtime("/course/hw1");
+  ok(m2 > m1, `a file removed elsewhere: the folder's mtime moves (${m1} -> ${m2})`);
+  await s.fs.trash("course/hw1/c");
+  s.fs.addFolder("/course/hw1/c");
+  t += 5000;
+  const m3 = await mtime("/course/hw1");
+  ok(m3 > m2, `a file that is a folder now, by the same name: the folder's mtime moves (${m2} -> ${m3})`);
+  // (in one millisecond: strictly later each time)
+  const z = session({ now: () => t, listMs: 0 });
+  z.fs.addFolder("/course/hw1");
+  const zt = async () => (await z.req("stat", { path: "/course/hw1" })).mtime;
+  const z0 = await zt();
+  z.fs.put("/course/hw1/m1.py", "");
+  const z1 = await zt();
+  z.fs.put("/course/hw1/m2.py", "");
+  const z2 = await zt();
+  ok(z0 < z1 && z1 < z2, `two changes in one millisecond: the folder's mtime strictly later each time (${z0}, ${z1}, ${z2})`);
+  // (Python's "/": the folder of a notebook at the project's top, its working folder and sys.path[0])
+  const r = session({ now: () => t, writable: "/" });
+  r.fs.put("/top.py", "");
+  const r0 = (await r.req("stat", { path: "/" })).mtime;
+  ok((await r.req("stat", { path: "/mymod.py" })).error === "ENOENT", "an import's miss in Python's \"/\"");
+  r.fs.put("/mymod.py", "");
+  t += 5000;
+  const r1 = (await r.req("stat", { path: "/" })).mtime;
+  ok(r0 > 0 && r1 > r0, `Python's "/": its mtime moves too when a module is added elsewhere (${r0} -> ${r1})`);
+  // (a folder over the bound of entries is still one, its stat asked of the service once while its listing is kept)
+  const b = session({ now: () => t, bounds: { entries: 2 } });
+  for (const n of ["p", "q", "r"]) b.fs.put(`/course/hw1/big/${n}`, "");
+  const lists = b.fs.calls.list ?? 0;
+  const st1 = await b.req("stat", { path: "/course/hw1/big" });
+  const st2 = await b.req("stat", { path: "/course/hw1/big" });
+  ok(st1.kind === "folder" && st2.mtime === st1.mtime && st1.mtime > 0, `a folder of more entries than the bound: its stat answered (${JSON.stringify(st1)})`);
+  ok(b.fs.calls.list - lists === 2, `…its listing and its parent's asked once each for both stats (${b.fs.calls.list - lists})`);
+  ok((await b.req("list", { path: "/course/hw1/big" })).error === "E2BIG", "…and its listing still refused: E2BIG");
+  // (its listing not kept: past the listing's time, its stat asks again, its entries not kept after)
+  t += 5000;
+  const before = b.fs.calls.list;
+  const st3 = await b.req("stat", { path: "/course/hw1/big" });
+  ok(st3.kind === "folder" && st3.mtime === st1.mtime && b.fs.calls.list - before === 2, `…past the listing's time, a stat lists it again, its names the same: its mtime stays (${b.fs.calls.list - before} listings)`);
+  // (smaller again, below the bound, removed elsewhere: its stat sees it past the listing's time, before any listing by
+  // Python (the Codex review of #10434, round 2)), and after a cell's start too
+  await b.fs.trash("course/hw1/big/r");
+  t += 5000;
+  const st4 = await b.req("stat", { path: "/course/hw1/big" });
+  ok(st4.mtime > st1.mtime, `…a name removed elsewhere, under the bound again: its stat's mtime moves before any listing (${st1.mtime} -> ${st4.mtime})`);
+  ok(JSON.stringify(await b.req("list", { path: "/course/hw1/big" })) === JSON.stringify(["p", "q"]), "…under the bound again: listed");
+  b.fs.put("/course/hw1/big/r", "");
+  b.port.invalidate();
+  await b.req("list", { path: "/course/hw1" });
+  ok((await b.req("list", { path: "/course/hw1/big" })).error === "E2BIG", "…over it again: E2BIG");
+  const over = (await b.req("stat", { path: "/course/hw1/big" })).mtime;
+  b.port.invalidate();
+  await b.fs.trash("course/hw1/big/r");
+  const st5 = await b.req("stat", { path: "/course/hw1/big" });
+  ok(st5.mtime > over, `…shrunk again, a cell's start: its stat's mtime moves within the listing's time (${over} -> ${st5.mtime})`);
+}
+
+// A folder that can't be listed just now (the service asks for a pause) is still a folder, its time as it was: a POSIX
+// folder's stat needs no listing of it (the Codex review of #10434)
+for (const [label, writable, dir, child] of [["a subfolder", "/course/hw1", "/course/hw1/sub", "course/hw1/sub"], ["Python's \"/\"", "/", "/", ""]]) {
+  let t = 1_000_000;
+  const s = session({ now: () => t, writable });
+  s.fs.put(child ? `/${child}/m.py` : "/m.py", "");
+  const m0 = (await s.req("stat", { path: dir })).mtime;
+  const list = s.fs.list.bind(s.fs);
+  s.fs.list = async (d) => (d === child ? Promise.reject({ code: "RATE_LIMITED", retryMs: 50 }) : list(d));
+  t += 5000;
+  const st = await s.req("stat", { path: dir });
+  ok(st.kind === "folder" && st.mtime === m0, `${label} whose own listing is paused: still a folder, its mtime as it was (${JSON.stringify(st)})`);
+  s.fs.list = list;
+  s.fs.put(child ? `/${child}/late.py` : "/late.py", "");
+  t += 5000;
+  ok((await s.req("stat", { path: dir })).mtime > m0, `…listed again once the pause ends: its mtime moves for a module added meanwhile`);
 }
 
 // Audit B2035, Codex round 2 item 3: a read counts as Python reading the file only once the worker has its bytes.  The
