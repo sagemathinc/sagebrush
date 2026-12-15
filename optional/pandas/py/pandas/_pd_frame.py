@@ -747,7 +747,9 @@ class DataFrame(object):
         d = _common_dtype(self._pd_cols)
         cols = [_column_of(_row_values(self._pd_cols, i, d), d) for i in range(len(self))]
         out = DataFrame._pd_new(cols, self._pd_index.copy(), self._pd_columns.copy())
-        out._pd_rowblk = tuple(cols)
+        # (pandas transposes one block as a view, so a block with contiguous rows becomes one with contiguous
+        # columns; several blocks are interleaved into a new array, whose transpose has contiguous rows)
+        out._pd_rowblk = None if self._pd_rows_contiguous() else tuple(cols)
         return out
 
     # --- reductions --------------------------------------------------------
@@ -849,12 +851,17 @@ class DataFrame(object):
         total = np.zeros(n, dtype=d)
         cnt = np.zeros(n, dtype=d)
         for key, vals in groups.items():
+            pairwise = key[2]
             for v in vals:
                 miss = v != v
-                if skipna:
+                if skipna and bool(miss.any()):
+                    # (pandas fills a C-ordered copy of a block holding a missing value: summed pairwise when it is
+                    # the only block and there are fewer than 6 rows, which pandas reduces transposed, else left
+                    # to right)
                     v[miss] = 0.0
+                    pairwise = len(groups) == 1 and n < 6
                 cnt = cnt + (~miss).astype(d)
-            if n == 1 or key[2]:
+            if n == 1 or pairwise:
                 part = np.stack(vals, axis=1).sum(axis=1)
             else:
                 part = vals[0]
@@ -930,6 +937,14 @@ class DataFrame(object):
             kept = tuple(c for j, c in zip(positions, out._pd_cols) if id(self._pd_cols[j]) in rows)
             out._pd_rowblk = kept or None
         return out
+
+    def _pd_rows_contiguous(self):
+        """Whether pandas holds this frame as one block whose rows are contiguous: _pd_rowblk holds every column
+        (a transposed frame, a cast 2-D array; kept by copy, row takes and column selection).  Its values array
+        (DataFrame.values) is then row-major; any other frame's is column-major (one block of contiguous
+        columns, or several interleaved into a new array)."""
+        rb = self._pd_rowblk
+        return bool(rb) and len(rb) == len(self._pd_cols) and {id(c) for c in rb} == {id(c) for c in self._pd_cols}
 
     def _pd_same_blocks(self, out, consolidated=False):
         # (out, derived block by block from self: one block where self is (or where pandas consolidates it))
@@ -1255,6 +1270,10 @@ class DataFrame(object):
         if columns is not None:
             keep = CB.keep_positions(out._pd_columns, columns, errors)
             out = DataFrame._pd_new([out._pd_cols[j].copy() for j in keep], CB.kept_index(out._pd_columns, keep), out._pd_index.copy())
+            if len(keep) < 2 or all(b - a == keep[1] - keep[0] for a, b in zip(keep, keep[1:])):
+                # (pandas' drop keeps a slice of a block as a view, its rows still contiguous; other columns it
+                # splits out one by one)
+                self._pd_carry_rowblk(out, keep)
         if index is not None:
             keep = CB.keep_positions(out._pd_index, index, errors)
             out = DataFrame._pd_new([c.take(keep) for c in out._pd_cols], out._pd_columns.copy(), CB.kept_index(out._pd_index, keep))
@@ -1728,6 +1747,9 @@ class DataFrame(object):
         elif isinstance(p, list):
             raise _unsupported("setting a duplicated column label")
         else:
+            if self._pd_rowblk and any(c is self._pd_cols[p] for c in self._pd_rowblk):
+                # (pandas splits the block of contiguous rows around the column it replaces: no longer one block)
+                self._pd_rowblk = None
             self._pd_cols[p] = col
 
     def _pd_set(self, rows, cols, value):

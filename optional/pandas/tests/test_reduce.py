@@ -138,3 +138,75 @@ case("df.mean-axis1-set-columns-copy", lambda: _set_columns().copy().mean(axis=1
 case("df.mean-axis1-negative-zero", lambda: [bool(np.signbit(x)) for x in pd.DataFrame({"a": [-0.0, -0.0]}).mean(axis=1)])
 case("df.mean-axis1-negative-zero-noskip", lambda: [bool(np.signbit(x)) for x in
                                                     pd.DataFrame({"a": [-0.0], "b": [-0.0]}).mean(axis=1, skipna=False)])
+
+
+# (review of #6833: a column replaced in a transposed frame splits its block, so a deep copy, head and tail
+# consolidate it into one whose columns are contiguous; a column added keeps the block; drop keeps a slice of it;
+# transposing twice gives contiguous columns; with skipna a block holding a NaN is summed from a filled C-ordered
+# copy; the means printed exactly, as the repr rounds 79.99999999999999 to 80.0)
+def _exact(s):
+    # (the row means exactly: the repr rounds 79.99999999999999 to 80.0)
+    return s.tolist()
+
+
+def _witness():
+    d = pd.DataFrame([[70.1, 85.0], [0.0, 0.0], [89.8, 85.0]]).T
+    d[1] = [80.1, 85.0]
+    return d
+
+
+def _inserted():
+    d = pd.DataFrame([[70.1, 85.0], [0.0, 0.0], [89.8, 85.0]]).T
+    d[3] = [80.1, 85.0]
+    return d
+
+
+case("df.mean-axis1-replaced-transposed-copy", lambda: (_exact(_witness().copy().mean(axis=1)), (_witness().copy().mean(axis=1) >= 80).tolist()))
+case("df.mean-axis1-replaced-transposed-head", lambda: _exact(_witness().head().mean(axis=1)))
+case("df.mean-axis1-replaced-transposed-tail", lambda: _exact(_witness().tail(2).mean(axis=1)))
+case("df.mean-axis1-replaced-transposed-columns", lambda: _exact(_witness()[[0, 1, 2]].mean(axis=1)))
+case("df.mean-axis1-replaced-transposed-columns-reversed", lambda: _exact(_witness()[[2, 1, 0]].mean(axis=1)))
+case("df.mean-axis1-replaced-transposed-iloc-columns", lambda: _exact(_witness().iloc[:, [0, 1, 2]].mean(axis=1)))
+case("df.mean-axis1-inserted-transposed", lambda: _exact(_inserted().mean(axis=1)))
+case("df.mean-axis1-inserted-transposed-copy", lambda: _exact(_inserted().copy().mean(axis=1)))
+case("df.mean-axis1-inserted-transposed-head", lambda: _exact(_inserted().head().mean(axis=1)))
+case("df.mean-axis1-inserted-transposed-columns", lambda: _exact(_inserted()[[0, 1, 2, 3]].mean(axis=1)))
+_w = [79.9] * 9 + [80.9]
+case("df.mean-axis1-transposed-drop", lambda: _exact(pd.DataFrame([[x, 85.0] for x in _w + [0.0]]).T.drop(columns=[10]).mean(axis=1)))
+case("df.mean-axis1-transposed-twice", lambda: _exact(pd.DataFrame([_w, [85.0] * 10]).T.T.mean(axis=1)))
+
+
+
+
+
+
+def _replaced_middle():
+    f = pd.DataFrame({"a": [1e16, 1e16], "b": [2.0, 2.0], "c": [-1e16, -1e16]})
+    f["b"] = [1.0, 1.0]
+    return f
+
+
+case("df.mean-axis1-replaced-middle-of-block", lambda: _exact(_replaced_middle().mean(axis=1)))
+case("df.mean-axis1-consolidated-copy-order", lambda: _exact(pd.DataFrame({"i": [2 ** 53, 2 ** 53], "f": [1.0, 1.0], "b": [True, True]}).copy().mean(axis=1)))
+_v12 = [1e16] + [1.0] * 10 + [-1e16]
+case("df.mean-axis1-nan-few-rows", lambda: _exact(pd.DataFrame([_v12 + [np.nan]] * 2).mean(axis=1)))
+case("df.mean-axis1-nan-transposed", lambda: _exact(pd.DataFrame([[x, x] for x in _v12 + [np.nan]]).T.mean(axis=1)))
+case("df.mean-axis1-nan-transposed-noskip", lambda: _exact(pd.DataFrame([[x, x] for x in _v12 + [np.nan]]).T.mean(axis=1, skipna=False)))
+
+
+def _cell_written():
+    d = pd.DataFrame([[x, x] for x in _v12]).T.copy()
+    d.iloc[0, 3] = 1.0
+    return d
+
+
+case("df.mean-axis1-transposed-cell-written", lambda: _exact(_cell_written().mean(axis=1)))
+
+
+def _view_cell_written():
+    d = pd.DataFrame([[x, x] for x in _v12]).T
+    d.iloc[0, 3] = 1.0
+    return d
+
+
+case("df.mean-axis1-transposed-view-cell-written", lambda: _exact(_view_cell_written().mean(axis=1)))
