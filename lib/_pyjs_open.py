@@ -121,6 +121,7 @@ class _Mixin:
         self._srcb = None
         self._crlf = None
         self._ahead = None
+        self._lazy = None
         self._nlnone = True
         self._nlempty = False
         self._src_disk = False
@@ -408,11 +409,37 @@ class TextFile(_Mixin, io.StringIO):
             return self._chars(src, n)
         return len(bytes(src[:n]).decode(self.encoding, "ignore"))
 
-    def _read_ahead(self, got, chunk=None, want=None):
+    def _lazy_log(self, op):
+        # (the reads since the last seek or write, kept until a truncate needs where CPython's read-ahead stands: the
+        # first read after a seek would need the file's offset of its position, which costs a decode of the file;
+        # reads alone never need it)
+        if self._ahead is None:
+            if getattr(self, "_lazy", None) is None:
+                self._lazy = []
+            self._lazy.append(op)
+            return True
+        return False
+
+    def _resolve(self):
+        # (the read-ahead as the reads since the last seek left it: those reads replayed in order)
+        ops, self._lazy = getattr(self, "_lazy", None), None
+        if not ops:
+            return
+        for op in ops:
+            if op[0] == "ra":
+                self._read_ahead(op[2], op[3], op[4], op[1])
+            else:
+                src = self._src()
+                b = self._pos_b(src, op[1])
+                self._ahead = [max(len(src) if op[0] == "all" else (self._ahead[0] if self._ahead else 0), b), 0]
+
+    def _read_ahead(self, got, chunk=None, want=None, at=None):
         # (got characters were returned: CPython's chunked reads to deliver them, counted as CPython reads them, newlines
         # translated)
+        if at is None and self._lazy_log(("ra", super().tell(), got, chunk, want)):
+            return
         src = self._src()
-        p = super().tell()
+        p = super().tell() if at is None else at
         st = self._ahead or [self._pos_b(src, p - got), 0]
         need = got
         if not self._src_disk and self._nlnone:
@@ -446,25 +473,34 @@ class TextFile(_Mixin, io.StringIO):
     def read(self, size=-1):
         self._readcheck()
         r = super().read(size)
+        if not self._w():
+            # (a handle that cannot write never truncates: no read-ahead to keep)
+            return r
         if size is None or size < 0:
             # (to the end: everything consumed, or the position if a seek put it past the end)
-            src = self._src()
-            self._ahead = [max(len(src), self._pos_b(src, super().tell())), 0]
+            if not self._lazy_log(("all", super().tell())):
+                src = self._src()
+                self._ahead = [max(len(src), self._pos_b(src, super().tell())), 0]
         elif size:
             self._read_ahead(len(r), None, size)
             if not r:
                 # (at or past the end: the read consumed nothing; the position is where the seek put it)
-                src = self._src()
-                self._ahead = [max(self._ahead[0], self._pos_b(src, super().tell())), 0]
+                self._eof_ahead()
         return r
+
+    def _eof_ahead(self):
+        if not self._lazy_log(("eof", super().tell())):
+            src = self._src()
+            self._ahead = [max(self._ahead[0], self._pos_b(src, super().tell())), 0]
 
     def readline(self, size=-1):
         self._readcheck()
         r = super().readline(size)
+        if not self._w():
+            return r
         self._read_ahead(len(r), 8192)
         if not r:
-            src = self._src()
-            self._ahead = [max(self._ahead[0], self._pos_b(src, super().tell())), 0]
+            self._eof_ahead()
         return r
 
     def __next__(self):
@@ -481,6 +517,7 @@ class TextFile(_Mixin, io.StringIO):
         if not self._w():
             raise io.UnsupportedOperation("not writable")
         self._ahead = None
+        self._lazy = None
         # (an empty write moves nothing, an appender's neither)
         self._wcut = True
         if s:
@@ -490,6 +527,7 @@ class TextFile(_Mixin, io.StringIO):
     def seek(self, pos, whence=0):
         self._closed_check()
         self._ahead = None
+        self._lazy = None
         self._wrote = False
         return super().seek(pos, whence)
 
@@ -499,6 +537,7 @@ class TextFile(_Mixin, io.StringIO):
 
     def truncate(self, size=None):
         self._closed_check()
+        self._resolve()
         # (CPython's truncate cuts the file itself to size, or to the position: an older unclosed writer's data, written
         # when it was dropped, is cut to it. Recorded once the truncate is done, so a refused size cuts nothing; and
         # with no size, only when the position is the file's bytes: past a "\r\n" read as "\n" the text holds fewer
@@ -513,6 +552,7 @@ class TextFile(_Mixin, io.StringIO):
             # (after a write since its last seek it is then at the end of what it holds, as CPython's appender is
             # after a write, O_APPEND: a later read reads nothing; with none, where it read to)
             self._ahead = None
+            self._lazy = None
             if self._wrote:
                 super().seek(len(self.getvalue()))
             return len(_enc(self, self.getvalue()))
@@ -556,6 +596,7 @@ class TextFile(_Mixin, io.StringIO):
                 super().seek(p)
             if cpos is not None:
                 self._ahead = None
+                self._lazy = None
             # (with no size the read-ahead stays: CPython's truncate leaves the file position and what it has decoded,
             # so a second truncate() cuts at the same place, not at the text's position)
             self._cut_src(n)
@@ -568,6 +609,7 @@ class TextFile(_Mixin, io.StringIO):
             n = len(_enc(self, self.getvalue()[:pos]))
         r = super().truncate(size)
         self._ahead = None
+        self._lazy = None
         self._cut_src(n)
         if _unwritten and self._ino is not None and n is not None:
             _cut(self._ino, n)

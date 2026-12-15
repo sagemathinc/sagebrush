@@ -82,7 +82,8 @@ test("a read never writes over newer data, nor makes a renamed file's name again
 // file's bytes from offset 0 for every 8 KiB chunk, and encoded a written buffer whole for every readline(): reading a
 // file line by line was quadratic, 200,000 lines over two minutes where master takes 0.25 s. Pinned as work, not time:
 // the bytes _chars, _piece (the counter's decoding) and _enc go over in a 1 MiB file read line by line (from disk:
-// twice, with a seek(0) between, as counting the lines first does) stay within a few times its size)
+// twice, with a seek(0) between, as counting the lines first does; and 50 seeks each with a readline, read-only and
+// r+) stay within a few times its size)
 test("a text handle read line by line goes over its bytes a bounded number of times", () => {
   const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "dropped-work-"));
@@ -114,10 +115,16 @@ test("a text handle read line by line goes over its bytes a bounded number of ti
     "W[0] = 0",
     "h = open('q', 'a+'); h.write('\\r' * N); h.seek(0); h.readline(); h.close()",
     "res.append(('a+ readline', W[0] <= 4 * N))",
+    "for m in ('r', 'r+'):",
+    "    W[0] = 0",
+    "    f = open('d', m, encoding='utf-8')",
+    "    for i in range(50): f.seek((i * 7919) % (N // 2)); f.readline()",
+    "    f.close()",
+    "    res.append(('seek+readline ' + m, W[0] <= 4 * N))",
     "print(res)",
   ].join("\n");
   const rows = ["utf-8", "utf-16", "utf-8-sig"].flatMap((e) => [`('buffer', '${e}', 87381, True)`, `('disk', '${e}', 174762, True)`]);
-  assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), `[${rows.join(", ")}, ('a+ readline', True)]`);
+  assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), `[${rows.join(", ")}, ('a+ readline', True), ('seek+readline r', True), ('seek+readline r+', True)]`);
 });
 
 // (not oracle rows: design/python-deviations.md, "Text-file positions are characters". A text truncate(size) takes a
