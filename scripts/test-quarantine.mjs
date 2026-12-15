@@ -532,4 +532,41 @@ n += 3;
     rmSync(dir, { recursive: true, force: true });
   }
 }
+// ---- engine-rust's last step names nextest's failing tests from this job's own JUnit report only: the main step removes
+// any earlier report and marks its start in RUNNER_TEMP (a job's own), and the reader prints nothing of a report without
+// that mark, as when the job failed before its test run on a reused checkout (#15103's Codex review)
+{
+  const ci = JSON.parse(execFileSync("bun", ["-e", "console.log(JSON.stringify(Bun.YAML.parse(await Bun.file(process.argv[1]).text())))", join(root, ".github/workflows/ci.yml")], { encoding: "utf8" }));
+  const steps = ci.jobs["engine-rust"].steps;
+  const main = steps.find((st) => /nextest run/.test(st.run ?? ""));
+  const reader = steps[steps.length - 1];
+  assert.equal(reader.name, "nextest's failing tests, again", "the reader is the job's last step");
+  const lines = main.run.split("\n").map((l) => l.trim());
+  const rm = lines.indexOf("rm -f target/nextest/default/junit.xml"), mark = lines.indexOf(': > "$RUNNER_TEMP/nextest-started"');
+  const runs = lines.findIndex((l) => /nextest run/.test(l));
+  assert.ok(rm >= 0 && mark > rm && runs > mark, "the old report removed, then the mark, then the test run");
+  const junit = (cases) => `<?xml version="1.0" encoding="UTF-8"?><testsuites tests="${cases.length}">${cases.map(([n, k]) => `<testcase classname="sagebrush-x" name="${n}">${k ? `<${k} type="t" message="m"/>` : ""}</testcase>`).join("")}</testsuites>`;
+  const run = (setup) => {
+    const dir = mkdtempSync(join(tmpdir(), "nextest-report-")), temp = join(dir, "temp"), eng = join(dir, "engine");
+    mkdirSync(temp); mkdirSync(join(eng, "target/nextest/default"), { recursive: true });
+    setup({ temp, report: join(eng, "target/nextest/default/junit.xml") });
+    const r = spawnSync("bash", ["-e", "-c", reader.run], { cwd: eng, env: { ...process.env, RUNNER_TEMP: temp }, encoding: "utf8" });
+    rmSync(dir, { recursive: true, force: true });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  // (a reused checkout's report from an earlier run, and this job failed before its test run: none of it named)
+  const stale = run(({ report }) => writeFileSync(report, junit([["old::a", "failure"], ["old::b", "error"]])));
+  assert.match(stale, /didn't start in this job/);
+  assert.doesNotMatch(stale, /old::/);
+  // (this job's own run: its failures and errors named, passes not)
+  const own = run(({ temp, report }) => { writeFileSync(join(temp, "nextest-started"), ""); writeFileSync(report, junit([["new::ok"], ["new::bad", "failure"], ["new::sig", "error"]])); });
+  assert.match(own, /3 tests, 2 failed/);
+  assert.match(own, /FAILURE sagebrush-x new::bad \(t m\)/);
+  assert.match(own, /ERROR sagebrush-x new::sig \(t m\)/);
+  assert.doesNotMatch(own, /new::ok/);
+  // (started, but no report: a note, never a failure)
+  assert.match(run(({ temp }) => writeFileSync(join(temp, "nextest-started"), "")), /no JUnit report/);
+  n += 7;
+}
 console.log(`quarantine: ${n} checks pass`);

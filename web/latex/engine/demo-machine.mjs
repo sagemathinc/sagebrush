@@ -365,6 +365,11 @@ export class Machine extends CoreMachine {
       this.pushArg(env);
       coreEnd.call(this, t);
     });
+    // \begingroup and \endgroup go on to the renderer too, so what is set between them there (a font switch, beamer's
+    // colours) ends with the group, as in TeX
+    const coreBG = core("begingroup"), coreEG = core("endgroup");
+    P.prim("begingroup", function (t) { coreBG.call(this, t); this.emit(t); });
+    P.prim("endgroup", function (t) { this.emit(t); coreEG.call(this, t); });
     // \relax goes on to the renderer (which shows nothing for it), so a length assignment ends where TeX ends it:
     // "\parskip=2pt\relax plus 1pt" keeps "plus 1pt" as text, which TeX prints
     // (as \relax itself, whatever name it was reached by: \let\nothing\relax is \relax, not an unknown \nothing)
