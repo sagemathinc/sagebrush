@@ -421,6 +421,11 @@
   "owner": "Magma compatibility",
   "reason": "_ext's docstring: the word budget describes GF's existing bound, not a new limit"
  },
+ "lib/_magma.py :: _ff_into :: def _ff_into(U, x, budget=None, where=\"'!'\"): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the optional error location identifies the caller of the existing budgeted coercion"
+ },
  "lib/_magma.py :: _ff_refuse :: bounds: fields of more than EMBED_MAX elements (ff.embed_max), or the work.\"\"\" #0": {
   "class": "none",
   "owner": "finite fields + configuration"
@@ -433,6 +438,16 @@
   "class": "none",
   "owner": "Magma compatibility/finite fields",
   "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffm_matrix :: budget = [_ffsub.WORK] #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "one existing ff.work budget shared by all finite-field entries of a matrix"
+ },
+ "lib/_magma.py :: _ffm_matrix :: y = _ff_into(F, c, budget, \"'Matrix'\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "passes the shared ff.work budget to each finite-field entry's coercion"
  },
  "lib/_magma.py :: _ffp_engine :: def _ffp_engine(f, cap, *lens): #0": {
   "class": "none",

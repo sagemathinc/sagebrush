@@ -14,3 +14,10 @@ Runtime error in 'Derivative': Bad argument types
 Argument types given: RngIntElt
 
 1
+
+>> F := GF(5); A := Matrix(F,2,2,[1,2,3,4]); Matrix(F,[A[1],A[2]]) eq A;
+                                                   ^
+Runtime error in 'Matrix': Bad argument types
+Argument types given: FldFin, SeqEnum[ModTupFldElt[FldFin]]
+
+true
