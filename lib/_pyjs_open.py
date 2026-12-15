@@ -23,6 +23,18 @@ _truncs = {}
 _IDX_STEP = 2048
 
 
+def _point(pts, b):
+    # (the index's last point at or before offset b)
+    lo, hi = 0, len(pts) - 1
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if pts[mid][0] <= b:
+            lo = mid
+        else:
+            hi = mid - 1
+    return pts[lo]
+
+
 def _cut(k, size=0):
     # (a file truncated to size bytes, by open(F, "w") or a write statement (0) or a truncate() call: a writer opened
     # before shows only its first size bytes, as CPython's dropped writer, written before, is cut to them)
@@ -288,19 +300,20 @@ class TextFile(_Mixin, io.StringIO):
         if not final:
             # (a multibyte character cut by the chunk's end is decoded with the next chunk. utf-8-sig with its mark:
             # the bytes after it as utf-8, so an error's offset is the data's, not counted from after the mark)
-            enc = self.encoding
+            enc, body = self.encoding, data
             if str(enc).lower().replace("_", "-") in ("utf-8-sig", "utf8-sig") and data[:3] == b"\xef\xbb\xbf":
-                enc, data = "utf-8", data[3:]
+                enc, body = "utf-8", data[3:]
             for k in range(4):
                 try:
-                    t = data[:len(data) - k].decode(enc)
+                    t = body[:len(body) - k].decode(enc)
                     break
                 except UnicodeDecodeError as e:
-                    if e.end < len(data) - k:
+                    if e.end < len(body) - k:
                         break
                 except LookupError:
                     break
         if t is None:
+            # (all the bytes, with "replace": a mark is stripped once, as the decoder does)
             t = data.decode(self.encoding, "replace")
         # (newline=None and newline="" read universal newlines: a final "\r" waits for the next chunk; only None
         # translates "\r\n" to one character)
@@ -325,77 +338,156 @@ class TextFile(_Mixin, io.StringIO):
                     raise
         raise ValueError("undecodable")
 
-    def _counter(self, src):
-        # (_chars(src, b) for rising b, each byte decoded once: a chunked read-ahead over a large file stays linear)
-        f = self
-        # (after the first bytes, pieces decode without a byte-order mark: the stateless form of the encoding; an
-        # encoding not listed is counted by _chars)
+    def _stateless(self, src):
+        # (the encoding's stateless form after its mark, and how a byte offset is a clean point (a character starts
+        # there) for "replace" decoding, as _chars decodes past an undecodable byte; None for an encoding not listed)
         e = str(self.encoding).lower().replace("_", "-")
         if e in ("utf-8", "utf8", "utf-8-sig", "utf8-sig"):
-            rest = "utf-8"
-        elif e in ("latin-1", "latin1", "iso-8859-1", "iso8859-1", "ascii", "us-ascii", "cp1252", "windows-1252",
-                   "utf-16-le", "utf-16le", "utf-16-be", "utf-16be"):
-            rest = self.encoding
-        elif e in ("utf-16", "utf16"):
-            rest = "utf-16-be" if bytes(src[:2]) == b"\xfe\xff" else "utf-16-le"
-        elif e in ("utf-32-le", "utf-32le", "utf-32-be", "utf-32be"):
-            rest = self.encoding
-        elif e in ("utf-32", "utf32"):
-            rest = "utf-32-be" if bytes(src[:4]) == b"\x00\x00\xfe\xff" else "utf-32-le"
-        else:
+            return "utf-8", "utf8"
+        if e in ("utf-16-le", "utf-16le", "utf-16-be", "utf-16be"):
+            return self.encoding, "u16" + ("be" if e.endswith("be") else "le")
+        if e in ("utf-16", "utf16"):
+            return ("utf-16-be", "u16be") if bytes(src[:2]) == b"\xfe\xff" else ("utf-16-le", "u16le")
+        if e in ("utf-32-le", "utf-32le", "utf-32-be", "utf-32be"):
+            return self.encoding, "u32"
+        if e in ("utf-32", "utf32"):
+            return ("utf-32-be" if bytes(src[:4]) == b"\x00\x00\xfe\xff" else "utf-32-le"), "u32"
+        try:
+            # (a single-byte encoding: every byte one character, any offset a clean point)
+            if len(bytes(range(256)).decode(self.encoding, "replace")) == 256 and len("a".encode(self.encoding)) == 1:
+                return self.encoding, "byte"
+        except (LookupError, UnicodeError, TypeError):
+            pass
+        return None
+
+    def _clean(self, src, kind, bom, y):
+        # (a character starts at offset y, for "replace" decoding of src[:y] and src[y:] to join as of src)
+        if y <= bom or y >= len(src):
+            return True
+        if kind == "utf8":
+            return not 0x80 <= src[y] <= 0xBF
+        if kind == "byte":
+            return True
+        unit = 4 if kind == "u32" else 2
+        if (y - bom) % unit:
+            return False
+        if kind.startswith("u16"):
+            hi = src[y + 1] if kind == "u16le" and y + 1 < len(src) else src[y]
+            return not 0xDC <= hi <= 0xDF
+        return True
+
+    def _counter(self, src):
+        # (_chars(src, b) for rising b, each byte decoded once: a chunked read-ahead over a large file stays linear.
+        # Up to the first undecodable byte (g), pieces decode strictly as _chars does; past it _chars decodes the
+        # prefix with "replace", which joins at clean points, so pieces decode with "replace" from one; a few bytes
+        # around it go to _chars itself)
+        f = self
+        sl = self._stateless(src)
+        if sl is None:
             return lambda b: f._chars(src, b)
-
+        rest, kind = sl
+        e = str(self.encoding).lower().replace("_", "-")
+        head = bytes(src[:4])
+        bom = 3 if e in ("utf-8-sig", "utf8-sig") and head[:3] == b"\xef\xbb\xbf" else \
+            2 if e in ("utf-16", "utf16") and head[:2] in (b"\xff\xfe", b"\xfe\xff") else \
+            4 if e in ("utf-32", "utf32") and head in (b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff") else 0
         piece = self._piece
-
-        st = {"slow": False}
-        # (utf-8-sig with its mark: counted from after it, as utf-8)
-        sig = e in ("utf-8-sig", "utf8-sig") and bytes(src[:3]) == b"\xef\xbb\xbf"
+        st = {"slow": False, "g": None, "r": None}
+        sig = e in ("utf-8-sig", "utf8-sig") and bom == 3
 
         def start():
             st.update(b=3 if sig else 0, carry=b"", first=not sig, n=0, crlf=0, last="")
         start()
 
+        def result(n, crlf, last, final):
+            held = 1 if (f._nlnone or f._nlempty) and not final and last == "\r" else 0
+            return n - held - (crlf if f._nlnone else 0)
+
+        def rat(b):
+            # (past the undecodable byte: "replace" pieces from a clean point, st["r"] = (offset, n, crlf, last))
+            gs, ge = st["g"]
+            s0 = ge + 4
+            while s0 < len(src) and not f._clean(src, kind, bom, s0):
+                s0 += 1
+            if b <= s0:
+                return f._chars(src, b)
+            r = st["r"]
+            if r is None or b < r[0]:
+                t = bytes(src[:s0]).decode(f.encoding, "replace")
+                r = (s0, len(t), t.count("\r\n"), t[-1:])
+            cb = b
+            while cb > r[0] and not f._clean(src, kind, bom, cb):
+                cb -= 1
+            if cb > r[0]:
+                t = bytes(src[r[0]:cb]).decode(rest, "replace")
+                if t:
+                    r = (cb, r[1] + len(t), r[2] + t.count("\r\n") + (1 if r[3] == "\r" and t[0] == "\n" else 0), t[-1])
+                else:
+                    r = (cb, r[1], r[2], r[3])
+            st["r"] = r
+            t = bytes(src[r[0]:b]).decode(rest, "replace")
+            n = r[1] + len(t)
+            crlf = r[2] + t.count("\r\n") + (1 if r[3] == "\r" and t[:1] == "\n" else 0)
+            return result(n, crlf, t[-1:] or r[3], b >= len(src))
+
         def at(b):
             if st["slow"] or (sig and b <= 3):
                 return f._chars(src, b)
-            # (after a seek, from the index's nearest point at or before b, back or forward, not from the start)
             m = getattr(f, "_idx_memo", None)
-            if m is not None and m[0] is src and m[1] == (f.encoding, f._nlnone, f._nlempty, _IDX_STEP) and m[2]:
-                pts = m[2][1]
-                lo, hi = 0, len(pts) - 1
-                while lo < hi:
-                    mid = (lo + hi + 1) // 2
-                    if pts[mid][0] <= b:
-                        lo = mid
-                    else:
-                        hi = mid - 1
-                b0, c0 = pts[lo]
-                if b0 > 0 and b0 <= b and (b < st["b"] or b0 > st["b"]):
+            ix = m[2] if m is not None and m[0] is src and m[1] == (f.encoding, f._nlnone, f._nlempty, _IDX_STEP) else None
+            if ix and st["g"] is None and ix[3] is not None:
+                st["g"] = ix[3]
+            if st["g"] is not None:
+                gs, ge = st["g"]
+                if b > gs:
+                    if b <= ge + 4:
+                        return f._chars(src, b)
+                    if ix:
+                        b0, c0 = _point(ix[1], b)
+                        if b0 > ge + 4 and (st["r"] is None or b < st["r"][0] or b0 > st["r"][0]):
+                            st["r"] = (b0, c0, 0, "")
+                    return rat(b)
+            # (after a seek, from the index's nearest point at or before b, back or forward, not from the start)
+            if ix:
+                b0, c0 = _point(ix[1], b)
+                if b0 > 0 and (st["g"] is None or b0 <= st["g"][0]) and (b < st["b"] or b0 > st["b"]):
                     st.update(b=b0, carry=b"", first=False, n=c0, crlf=0, last="")
             if b < st["b"]:
-                # (a position before the last one, with no point to resume from: counted again from the start)
                 start()
             final = b >= len(src)
             try:
                 if st["first"]:
-                    # (the first bytes, with any byte-order mark, decode from offset 0 each time, as _chars does)
                     t, carry = piece(bytes(src[:b]), f.encoding, final)
                     st["n"], st["crlf"], st["last"] = 0, 0, ""
                     st["first"] = b - len(carry) < 4 and not final
                 else:
                     t, carry = piece(st["carry"] + bytes(src[st["b"]:b]), rest, final)
-            except Exception:
-                # (an undecodable byte: _chars's own fallback decides)
+            except LookupError:
                 st["slow"] = True
                 return f._chars(src, b)
+            except (UnicodeError, ValueError):
+                # (the first undecodable byte: found by a strict decode from the last piece's start)
+                base = st["b"] - len(st["carry"])
+                try:
+                    bytes(src[base:]).decode(rest if base >= bom and not st["first"] else f.encoding)
+                    st["slow"] = True
+                    return f._chars(src, b)
+                except UnicodeDecodeError as x:
+                    off = 0 if (base < bom or st["first"]) else base
+                    if off == 0 and base > 0:
+                        off = 0
+                    st["g"] = (off + x.start, off + x.end)
+                except Exception:
+                    st["slow"] = True
+                    return f._chars(src, b)
+                return at(b)
             if t:
                 st["crlf"] += t.count("\r\n") + (1 if st["last"] == "\r" and t[0] == "\n" else 0)
                 st["n"] += len(t)
                 st["last"] = t[-1]
             st["b"], st["carry"] = b, carry
-            held = 1 if (f._nlnone or f._nlempty) and not final and st["last"] == "\r" else 0
-            return st["n"] - held - (st["crlf"] if f._nlnone else 0)
-        at.st, at.rest = st, rest
+            return result(st["n"], st["crlf"], st["last"], final)
+        at.st, at.rest, at.kind, at.bom = st, rest, kind, bom
         return at
 
     def _index(self, src):
@@ -422,13 +514,22 @@ class TextFile(_Mixin, io.StringIO):
                 st = at.st
                 if st["slow"]:
                     break
-                if not st["carry"] and st["last"] != "\r":
+                g = st["g"]
+                if g is None or b <= g[0]:
+                    clean = not st["carry"] and st["last"] != "\r"
+                elif b > g[1] + 4:
+                    # (past the undecodable byte: a point the "replace" pieces stopped at, no "\r" held back)
+                    r = st["r"]
+                    clean = r is not None and r[0] == b and r[3] != "\r"
+                else:
+                    clean = False
+                if clean:
                     pts.append((b, n))
                 b += _IDX_STEP
             else:
                 total = at(len(src))
                 if not at.st["slow"]:
-                    ix = (total, pts, at.rest)
+                    ix = (total, pts, at.rest, at.st["g"])
         self._idx_memo = (src, key, ix)
         return ix
 
@@ -439,7 +540,7 @@ class TextFile(_Mixin, io.StringIO):
             return 0
         ix = self._index(src)
         if ix is not None:
-            total, pts, rest = ix
+            total, pts, rest, g = ix
             if c >= total:
                 return len(src) + (c - total)
             lo, hi = 0, len(pts) - 1
@@ -456,6 +557,14 @@ class TextFile(_Mixin, io.StringIO):
                 if b <= b0:
                     return self._chars(src, b)
                 final = b >= len(src)
+                if g is not None and b > g[0]:
+                    # (past the undecodable byte: "replace" from a point past it, as _chars decodes there; a step
+                    # that holds it goes to _chars)
+                    if b0 <= g[1] + 4:
+                        return self._chars(src, b)
+                    t = bytes(src[b0:b]).decode(rest, "replace")
+                    held = 1 if (self._nlnone or self._nlempty) and not final and t.endswith("\r") else 0
+                    return c0 + len(t) - held - (t.count("\r\n") if self._nlnone else 0)
                 try:
                     t, carry = self._piece(bytes(src[b0:b]), rest, final)
                 except Exception:
