@@ -90,9 +90,32 @@ assert abs(float(QuadraticField(10, "a").regulator(proof=True)) - 1.818446459232
 assert "beyond the limits" in raises(ValueError, nf.bnf_certify, [10**13 + 3, 0, 1], norm_max=10**6)
 assert QuadraticField(-5, "a").class_number() == 2
 assert ZZ(2**61 - 1).is_prime(proof=True) and not ZZ(2**127 - 3).is_prime(proof=True)
-assert "BPSW" in raises(NotImplementedError, ZZ(2**127 - 1).is_prime, proof=True)
-assert ZZ(2**127 - 1).is_prime() and ZZ(2**127 - 1).is_prime(proof=False)
-raises(NotImplementedError, factor, (2**127 - 1) * 3, proof=True)
+# (audit F6, since #6665: 2^127 - 1 is proved prime by Pocklington's criterion,
+# and the certificate is checked here on its own: N - 1 factors in full by
+# trial division, F = N - 1 > sqrt(N), and each prime q of it has a witness a
+# with a^(N-1) = 1 and gcd(a^((N-1)/q) - 1, N) = 1 mod N)
+N = 2**127 - 1
+assert ZZ(N).is_prime(proof=True) is True
+assert ZZ(N).is_prime() and ZZ(N).is_prime(proof=False)
+assert str(factor(N * 3, proof=True)) == "3 * %d" % N
+qs, r, p = {}, N - 1, 2
+while p * p <= r:
+    while r % p == 0:
+        qs[p], r = qs.get(p, 0) + 1, r // p
+    p += 1
+if r > 1:
+    qs[r] = qs.get(r, 0) + 1
+assert qs == {2: 1, 3: 3, 7: 2, 19: 1, 43: 1, 73: 1, 127: 1, 337: 1, 5419: 1, 92737: 1, 649657: 1, 77158673929: 1}
+from math import gcd
+assert (N - 1) ** 2 > N
+for q in qs:
+    assert any(pow(a, N - 1, N) == 1 and gcd(pow(a, (N - 1) // q, N) - 1, N) == 1 for a in (2, 3, 5, 7, 11, 13)), q
+# (a prime that passes BPSW and that #6665 still can't prove: n - 1 = 174 p q,
+# p and q primes of 101 and 102 bits, too large a cofactor to factor here)
+n = 559214439402128615888602808274787300496943708407782643850777127
+assert ZZ(n).is_prime(proof=False)
+assert "BPSW" in raises(NotImplementedError, ZZ(n).is_prime, proof=True)
+raises(NotImplementedError, factor, n * 3, proof=True)
 assert nf.bnf([5, 0, 1])["assumes"] == ["GRH"]
 # second review R3: a translated model of Q(i), certified roots and signature
 zz = polygen(QQ, "z")
