@@ -464,11 +464,17 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       const exc = R.toPyExc(e);
       flush();
       target = null;
-      // exit() can't leave a notebook: it just ends the cell.  An exit with
-      // a failure's status is the cell failing: sys.exit(1), and Magma's
-      // errors in a cell (lib/_magma.py raises SystemExit(1) once it has
-      // said them); a message for a status is written, as Python does.
       if (R.typeOf(exc).$mro.includes(R.T.SystemExit)) {
+        // Python and Sage cells: ipykernel reports even a zero or absent status as
+        // an error. Use the exception's bounded text, with no stack frames.
+        if (mode === "cell") {
+          const ename = typeName(exc), evalue = exitText(exc);
+          const line = evalue ? `${ename}: ${evalue}` : ename;
+          tagged({ exception: { ename, evalue } }, () => R.stderr.write(line + "\n"));
+          return false;
+        }
+        // Keep process status semantics for the Console and translated code.
+        // Magma (exec) has already printed its own error before SystemExit(1).
         const s = exitStatus(exc.code);
         exitSeen = s.ok;
         if (s.ok) return true;

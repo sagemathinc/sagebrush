@@ -685,7 +685,8 @@ newBuiltinModule("sys", (m) => {
   fn(m, "getrecursionlimit", () => limit);
   fn(m, "setrecursionlimit", (n: any) => ((limit = Number(n)), null));
   fn(m, "exit", (code: any = undefined) => {
-    throw markRaised(code === undefined ? T.SystemExit() : T.SystemExit(code));
+    // sys.exit(None) has empty args, unlike an explicit raise SystemExit(None).
+    throw markRaised(code == null ? T.SystemExit() : T.SystemExit(code));
   });
   // (sys._getframe and _getframemodulename: index.ts)
   Object.assign(m, sysExtras);
