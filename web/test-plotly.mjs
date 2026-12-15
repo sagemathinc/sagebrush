@@ -237,6 +237,7 @@ campaign: try {
   check(await b.eval('sagebrush.notebook.imagesReady().then(()=>false,()=>true)',120_000),"editing an offline figure cannot reuse an image of the previous figure");
 
 } catch (e) {
+  console.error("Plotly campaign failed after", checks.at(-1)?.name ?? "startup", e);
   check(false, "browser campaign completed", e?.stack ?? String(e));
 } finally {
   try {
@@ -246,6 +247,11 @@ campaign: try {
     save("plotly-browser-results.json", { evidence_kind: "canonical-local-recipe", local_environment_assumptions:["anonymous share capability is null", "sync capability is unavailable", "cloud release version is null"], checks, failures, browser: b?.version, node: process.version, zlib: process.versions.zlib, compression_policy: "gzip-9 / Z_DEFAULT_STRATEGY for every accepted response", requests: server?.requests ?? [], cdp_events: events, groups: b?.groups });
     save("plotly-chunk-bytes.json", { path: "sagebrush-plotly.js", sha256: sha(entry), raw_bytes: entry.length, gzip9_bytes: gzipSync(entry, { level: 9 }).length, metric: "local built artifact; gzip length is a model until matched to actual server response" });
   } finally {
+    // A leaked handle must not keep CI alive after all the steps have finished.
+    setTimeout(() => {
+      console.error("FAIL Plotly process exit timed out after cleanup", process.getActiveResourcesInfo());
+      process.exit(1);
+    }, 5000).unref();
     if (arg < 0) rmSync(out, { recursive: true, force: true });
   }
 }
