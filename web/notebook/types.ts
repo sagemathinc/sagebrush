@@ -112,6 +112,8 @@ export interface Notebook {
   /** change: the document changed here (a snapshot); remote: a change from elsewhere was applied; saved: the store's status; dirty: an edit, not yet saved; mode: the language changed; conflict: a cell changed here and elsewhere ({id, copy}: this side's text is in the new cell copy). */
   on(event: "change" | "remote" | "saved" | "dirty" | "mode" | "conflict", f: (...args: any[]) => void): () => void;
   setReadOnly(readOnly: boolean): void;
+  /** Hold the editor read-only (true) or let one hold go (false): read-only while any is held, then as setReadOnly asked. */
+  lockEdits(on: boolean): void;
   /** Measure every editor again (after the notebook was hidden). */
   resize(): void;
   destroy(): void;

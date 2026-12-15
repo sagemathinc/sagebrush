@@ -9,7 +9,7 @@ import { splitChunk, PIECE_MAX, CHUNK_MAX, SPLIT_DEPTH, bytes, weight, tooLargeP
 import { watchdog, WATCHDOG_MS, LATE_MS } from "./watchdog.ts";
 import { autoClose } from "./envclose.ts";
 import { tokenizeLine } from "./highlight.ts";
-import { latexOn, latexHereFor, desktopApp, APP_NO_RUN } from "./boot.ts";
+import { latexOn, latexHereFor, desktopApp, APP_NO_RUN, texSandboxFor } from "./boot.ts";
 import { latexChecks, LATEX_CHECKS } from "../notebook/selftest-latex.js";
 import { readFileSync } from "node:fs";
 import { RenderGate } from "./gate.ts";
@@ -1011,6 +1011,20 @@ check("on-in-desktop-app", latexHereFor("127.0.0.1", true, SITE), null);
 check("off-cli-and-phone", !latexHereFor("127.0.0.1", false, SITE) && !latexHereFor("localhost", false, SITE) && !latexHereFor("tauri.localhost", false, SITE), null);
 check("site-unchanged", latexHereFor("sagebrush.space", false, SITE) && latexHereFor("dev.sagebrush.space", false, SITE) && !latexHereFor("sagebrush.space.evil", false, SITE), null);
 check("app-run-why", /desktop app/.test(APP_NO_RUN) && /sagebrush\.space/.test(APP_NO_RUN), APP_NO_RUN);
+// (Run's sandbox, index.html texSandbox (#4317): the runner's worker with the runner; in the desktop app without it, the
+// app's engine, never the browser runner's worker; neither: none. The runner wins, and the kernel is the page's in both)
+{
+  const WK = class WK {}, RW = class RW {}, AW = class AW {}, W = { WorkerKernel: WK, RunnerWorker: RW, AppTexWorker: AW };
+  const runner = texSandboxFor({ runner: true, desktop: false }, W), both = texSandboxFor({ runner: true, desktop: true }, W);
+  const app = texSandboxFor({ runner: false, desktop: true }, W), none = texSandboxFor({ runner: false, desktop: false }, W);
+  check("tex-sandbox-runner", runner?.WorkerKernel === WK && runner?.RunnerWorker === RW && Object.keys(runner).length === 2, runner && Object.keys(runner));
+  check("tex-sandbox-runner-wins", both?.WorkerKernel === WK && both?.RunnerWorker === RW, both && Object.keys(both));
+  check("tex-sandbox-desktop-app-engine", app?.WorkerKernel === WK && app?.RunnerWorker === AW && app?.RunnerWorker !== RW && Object.keys(app).length === 2, app && String(app.RunnerWorker?.name));
+  check("tex-sandbox-none", none === null, none);
+  // (the page chooses with it, not a copy of its own: the mutation of #4317 then fails here)
+  const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  check("tex-sandbox-page-uses-it", /const texSandbox = \(\) => texSandboxFor\(\{ runner: !!RUNNER, desktop: desktopApp\(\) \}, \{ WorkerKernel, RunnerWorker, AppTexWorker \}\);/.test(page), null);
+}
 // (the app self-test's LaTeX checks, web/notebook/selftest-latex.js: none outside the desktop app, so a phone's report has
 // none; in it, its four rows, named as the desktop report's judge requires them, app/selftest/android-report.py DESKTOP)
 const judgeNames = [...(/DESKTOP = \[([\s\S]*?)\]/.exec(readFileSync(new URL("../../app/selftest/android-report.py", import.meta.url), "utf8"))?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
@@ -1245,7 +1259,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
 // type plain knows). A child with an unlisted parent inherits the parent's available fields. Plain omits the
 // DOI, eprint and URL fields.
 {
-  const { engineInputs } = await import("./inputs.ts");
+  const { engineInputs, admitInput } = await import("./inputs.ts");
   const B = await import("./bib.ts");
   const FIX = "@string{ams = \"American Mathematical Society\"}\n@string{jams = \"J. Amer. Math. Soc.\"}\n@comment{this is ignored}\nSome stray text outside entries.\n@article{knuth84,\n  author = {Donald E. Knuth},\n  title = {Literate Programming},\n  journal = {The Computer Journal},\n  volume = 27, number = {2}, pages = {97-111},\n  year = 1984, month = may\n}\n@book{lamport94,\n  author = \"Leslie Lamport\",\n  title = \"{\\LaTeX}: A Document Preparation System\",\n  publisher = {Addison-Wesley}, address = {Reading, Massachusetts},\n  edition = {Second}, year = {1994}\n}\n@inproceedings{vonneumann,\n  author = {John von Neumann and Oskar Morgenstern and others},\n  title = {On the {Theory} of Games: the {Zero-Sum} case},\n  booktitle = {Proceedings of the {ICM}},\n  editor = {A. Editor and B. Editor},\n  pages = {1--10}, year = {1950}, publisher = ams, address = {Providence}\n}\n@phdthesis{thesis, author={Ann Student}, title={Primes in Progressions}, school={Acme Institute}, year={2010}}\n@techreport{tr, author={Bob Writer}, title={A Report}, institution={MIT}, number={42}, year={1999}}\n@misc{web, author={Carol Author}, title={A Web Page}, howpublished={\\url{https://example.org}}, year={2020}, note={Accessed 2021}}\n@article{jamsart, author={Zed Zeta}, title={On Zeta Functions}, journal=jams, volume={1}, pages={1--2}, year={1988}, month=jan # \"~1\"}\n@unpublished{unp, author={Dan Draft}, title={A Draft}, note={Preprint}, year={2023}}\n@STRING(pub = \"Spring\" # \"er\")\n@Article(paren,\n  Author = \"M{\\\"u}ller, Hans and {\\'E}mile Zola\",\n  Title = \"A {G}ood {Title} with $x^2$ Math\",\n  Journal = \"Ann. \" # \"Math.\",\n  Year = \"2005\", Volume = \"161\", Pages = \"1--3\")\n@book{org, author = {{World Health Organization}}, title = {Report}, publisher = pub, year = 2019}\n@book{ed, editor = {Pat Editor and Quinn Editor}, title = {Edited Volume}, publisher = {Wiley}, year = 2000, series = {Lecture Notes}, volume = {7}}\n@article{lower, author = {Ludwig van Beethoven and Charles de la Vall{\\'e}e Poussin}, title = {On Primes}, journal = {J}, year = {1896}, pages = {5}}\n@manual{man, title = {User Guide}, organization = {Acme}, edition = {third}, year = 2020}\n";
   const BIBTEX = ["{man} Acme. \\newblock {\\em User Guide}, third edition, 2020.", "{web} Carol Author. \\newblock A web page. \\newblock \\url{https://example.org}, 2020. \\newblock Accessed 2021.", "{unp} Dan Draft. \\newblock A draft. \\newblock Preprint, 2023.", "{ed} Pat Editor and Quinn Editor, editors. \\newblock {\\em Edited Volume}, volume 7 of {\\em Lecture Notes}. \\newblock Wiley, 2000.", "{knuth84} Donald E. Knuth. \\newblock Literate programming. \\newblock {\\em The Computer Journal}, 27(2):97--111, May 1984.", "{lamport94} Leslie Lamport. \\newblock {\\em {\\LaTeX}: A Document Preparation System}. \\newblock Addison-Wesley, Reading, Massachusetts, second edition, 1994.", "{paren} Hans M{\\\"u}ller and {\\'E}mile Zola. \\newblock A {G}ood {Title} with $x^2$ math. \\newblock {\\em Ann. Math.}, 161:1--3, 2005.", "{thesis} Ann Student. \\newblock {\\em Primes in Progressions}. \\newblock PhD thesis, Acme Institute, 2010.", "{lower} Ludwig van Beethoven and Charles de la Vall{\\'e}e Poussin. \\newblock On primes. \\newblock {\\em J}, page 5, 1896.", "{vonneumann} John von Neumann, Oskar Morgenstern, et al. \\newblock On the {Theory} of games: the {Zero-Sum} case. \\newblock In A. Editor and B. Editor, editors, {\\em Proceedings of the {ICM}}, pages 1--10, Providence, 1950. American Mathematical Society.", "{org} {World Health Organization}. \\newblock {\\em Report}. \\newblock Springer, 2019.", "{tr} Bob Writer. \\newblock A report. \\newblock Technical Report 42, MIT, 1999.", "{jamsart} Zed Zeta. \\newblock On zeta functions. \\newblock {\\em J. Amer. Math. Soc.}, 1:1--2, January 1 1988."];
@@ -1282,17 +1296,48 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const bad = B.parseBib("@article{x, title = {Unclosed\n@article{y, title={Y}}\n@article{y, title={Second}}\n@string{s={Shared}}");
   const two = B.parseBib("@misc{z, title = s}", bad);
   check("bib-recover-first-wins", two.entries.get("y")?.fields.get("title") === "Y" && two.entries.get("z")?.fields.get("title") === "Shared", [...two.entries.keys()]);
+  // (#5734: BibTeX stops once it has read a .bib's last line, so nothing after the command that ends there is read; the
+  //  keys each .bib gives as BibTeX 0.99d (TeX Live) lists them with plain and \nocite{*}. A "\r" ends a line as "\n" does,
+  //  and a line end that is the last character starts no line; an empty line after, or a "\r\n", is a line of its own)
+  const ln = (t) => [...B.parseBib(t).entries.keys()].sort().join(), S = '@misc{y,title="T"} @misc{x,title="U"}', W = '@misc{w,title="W"}\n';
+  const LAST = [['@string{label="Prefix"} @misc{x,title=label}\n', ""], ['@string{label="Prefix"}\n@misc{x,title=label}\n', "x"],
+    [S + "\n", "y"], [S, "y"], [S + "\r", "y"], [S + "\n\n", "x,y"], [S + "\r\n", "x,y"], [S + "\n  \n", "x,y"], [S + "\n@misc{z,title=\"V\"}\n", "x,y,z"],
+    [W + S + "\n", "w,y"], ['@misc{w,\ntitle="W"} ' + S + "\n", "w"], ['@misc{y,title="T"} @misc{x,\ntitle="U"}\n', "x,y"], ['@misc{y,title="T"}\r@misc{x,title="U"}\n', "x,y"],
+    ['@misc(y,title="T") @misc(x,title="U")\n', "y"], ['@string(s="S") @misc(x,title=s)\n', ""], ['@preamble{"p"} @misc{x,title="U"}\n', ""],
+    ['@comment{c} @misc{x,title="U"}\n', ""], ['@comment @misc{x,title="U"}\n', ""], [W + '@misc x @misc{y,title="T"}\n', "w"], [W + '@misc{w,title="dup"} @misc{y,title="T"}\n', "w"],
+    ['@misc{y, title="T" junk} @misc{x,title="U"}\n', "y"], ['@misc{y,title="T" @misc{x,title="U"}\n', "y"], ["", ""], ["\n", ""],
+    // (a command that goes wrong on the last line, though it began on the line before: BibTeX stops there too; only an
+    //  unclosed value's recovery, sagebrush's own, ends its entry on the line before)
+    ['@string{\n=} @misc{x,title="X"}\n', ""], ['@string{\n=} @misc{x,title="X"}\n\n', "x"], ['@string{s\n"x"} @misc{y,title="T"}\n', ""], ["@misc\nx " + S + "\n", ""],
+    ['@misc{v,title="V"\n @misc{y,title="T"}\n', "v"], ['@misc{v,\n,} @misc{y,title="T"}\n', "v"], ['@misc{v,\ntitle="V" junk} @misc{y,title="T"}\n', "v"],
+    ['@misc{v,title={Unclosed\n@misc{y,title="T"}\n', "v,y"], ['@misc{v,title="Unclosed\n@misc{y,title="T"}\n', "v,y"]];
+  const lastOff = LAST.filter(([t, want]) => ln(t) !== want).map(([t, want]) => [t, want, ln(t)]);
+  const twoFiles = B.bibToBbl([S, '@misc{z,title="V"} @misc{v,title="W"}\n'], { all: true, keys: [], allAt: 0 });
+  check("bib-last-line", lastOff.length === 0 && JSON.stringify([...twoFiles.matchAll(/\\bibitem\{(\w+)\}/g)].map((m) => m[1])) === '["y","z"]'
+    && !/\\bibitem/.test(B.bibToBbl(['@string{label="Prefix"} @misc{x,title=label}'], { all: true, keys: [], allAt: 0 })), { lastOff, twoFiles });
+  // (the same through the host's reading of the file's bytes (admitInput), whose text has LF line ends only: a .bib whose
+  //  bytes end with CRLF has an empty line after its last CR, as BibTeX reads it, so its last entries are read and cited)
+  const crlfBbl = (bytes) => engineInputs("/ex/paper.tex", new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", admitInput(new TextEncoder().encode(bytes), 0, 0)]]), false,
+    "\\cite{x}\\nocite{*}\\bibliography{refs}", B.bblFor).bbl ?? "";
+  const crlfKeys = (bytes) => [...crlfBbl(bytes).matchAll(/\\bibitem\{(\w+)\}/g)].map((m) => m[1]).join();
+  const CRLF = [[S + "\r\n", "y,x"], [S + "\n", "y"], [S, "y"], [W.replace("\n", "\r\n") + S + "\r\n", "y,x,w"], [W + S + "\r\n", "y,x,w"], [W.replace("\n", "\r\n") + S, "y,w"]];
+  const crlfOff = CRLF.filter(([t, want]) => crlfKeys(t) !== want).map(([t, want]) => [t, want, crlfKeys(t)]);
+  check("bib-last-line-crlf-file", crlfOff.length === 0 && admitInput(new TextEncoder().encode(S + "\r\n"), 0, 0).crlfEnd === true && admitInput(new TextEncoder().encode(S + "\n"), 0, 0).crlfEnd === false, crlfOff);
+  // (a worker from before #5734, still open when the new .bib chunk is fetched after a deploy, gives bblFor each .bib's
+  //  text alone: still read)
+  const oldRead = B.bblFor(["\\cite{x}\\bibliography{refs}"], (nm) => nm === "refs.bib" ? '@misc{x,title="X"}\n' : undefined);
+  check("bib-bblfor-text-read", oldRead !== null && /\\bibitem\{x\}\s*X\./.test(oldRead.bbl), oldRead);
   // (#5735: a field given twice in an entry, whatever its case, keeps its first value, as BibTeX does ("I'm ignoring x's
   //  extra "title" field"), and the fields after the repeat are still read; an @string given twice is the later one)
-  const dup = B.parseBib('@string{s = "One"}@string{s = "Two"}@article{x,author={Jane Doe},title={First},Title={Second},journal=s,year={2020},year=1999,note={N}}');
+  const dup = B.parseBib('@string{s = "One"}\n@string{s = "Two"}\n@article{x,author={Jane Doe},title={First},Title={Second},journal=s,year={2020},year=1999,note={N}}\n');
   const df = dup.entries.get("x")?.fields;
   check("bib-repeated-field-first-wins", df?.get("title") === "First" && df?.get("year") === "2020" && df?.get("journal") === "Two" && df?.get("note") === "N", df && [...df]);
-  const dupBbl = B.bibToBbl(["@article{x,author={Jane Doe},title={First},title={Second},journal={Journal},year={2020}}"], { all: false, keys: ["x"] });
+  const dupBbl = B.bibToBbl(["@article{x,author={Jane Doe},title={First},title={Second},journal={Journal},year={2020}}\n"], { all: false, keys: ["x"] });
   check("bib-repeated-field-bbl", /\\newblock First\./.test(dupBbl) && !/Second/.test(dupBbl), dupBbl);
   // (#10123 review: only A-Z is folded, as BibTeX does; a field named with the Kelvin sign K (U+212A) is another field,
   //  before or after booktitle, so booktitle's value is used: "In {\em Proceedings}")
-  const kelvin = B.bibToBbl(["@inproceedings{x,author={Jane Doe},title={Title},boo\u212Atitle={Extra},booktitle={Proceedings},year=2020}"
-    + "@inproceedings{y,author={Jane Roe},title={Title},booktitle={Proceedings},boo\u212Atitle={Extra},year=2021}"], { all: false, keys: ["x", "y"] });
+  const kelvin = B.bibToBbl(["@inproceedings{x,author={Jane Doe},title={Title},boo\u212Atitle={Extra},booktitle={Proceedings},year=2020}\n"
+    + "@inproceedings{y,author={Jane Roe},title={Title},booktitle={Proceedings},boo\u212Atitle={Extra},year=2021}\n"], { all: false, keys: ["x", "y"] });
   check("bib-field-name-ascii-fold", (kelvin.match(/In \{\\em Proceedings\}/g) ?? []).length === 2 && !/Extra/.test(kelvin), kelvin);
   // (names, as BibTeX splits them)
   const np = (n) => { const p = B.nameParts(n); return [p.first, p.von, p.last, p.jr].join("|"); };
@@ -1635,7 +1680,8 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   for (const [k, b] of [["relax", "\\noindent A\\textwidth=10pt\\relax B"], ["space", "\\noindent A\\textwidth=10pt B"], ["glue", "\\noindent A\\parskip 4pt plus 1pt B"],
     ["register", "\\noindent A\\textwidth=\\linewidth B"], ["true", "\\noindent A\\hsize=3truecm B"],
     ["dimexpr", "\\noindent A\\textwidth=\\dimexpr.5\\linewidth-2pt\\relax B"], ["glueexpr", "\\noindent A\\parskip=\\glueexpr(1pt+2\\parskip)*3/2\\relax B"]]) {
-    const r = run(b), said = k === "dimexpr" ? ["lengthexpr:textwidth"] : k === "glueexpr" ? ["lengthexpr:parskip"] : [];
+    // (an expression ended by its \relax is read exactly now (the expander passes the \relax on): nothing said)
+    const r = run(b), said = [];
     check("length-registers-assignment-" + k, txt(r) === "AB" && JSON.stringify(names(r)) === JSON.stringify(said), [txt(r), names(r)]);
   }
   // (an expression's end: the machine drops its \\relax, so \\dimexpr 10pt\\relax + 2pt B (LaTeX: A+ 2pt B) reads the same as
@@ -1643,8 +1689,10 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const amb = run("\\noindent A\\textwidth=\\dimexpr 10pt\\relax + 2pt B"), ambg = run("\\noindent A\\parskip=\\glueexpr 10pt\\relax plus 2pt B");
   // (and in a glue's plus and minus parts: \\parskip=1pt plus \\dimexpr 2pt\\relax + 3pt B, LaTeX: A+ 3pt B)
   const tailP = run("\\noindent A\\parskip=1pt plus \\dimexpr 2pt\\relax + 3pt B"), tailM = run("\\noindent A\\parskip=1pt minus \\dimexpr 2pt\\relax + 3pt B");
-  check("length-registers-expr-end-said", names(amb).includes("lengthexpr:textwidth") && names(ambg).includes("lengthexpr:parskip")
-    && names(tailP).includes("lengthexpr:parskip") && names(tailM).includes("lengthexpr:parskip"), [names(amb), names(ambg), names(tailP), names(tailM)]);
+  // (with the \relax passed on, each ends where TeX ends it, and prints what TeX prints; nothing said. A \glueexpr is a
+  //  whole glue: the plus after it is text)
+  check("length-registers-expr-end-said", txt(amb) === "A+ 2pt B" && txt(ambg) === "Aplus 2pt B" && txt(tailP) === "A+ 3pt B" && txt(tailM) === "A+ 3pt B"
+    && ![amb, ambg, tailP, tailM].some((r) => names(r).some((n) => /lengthexpr/.test(n))), [txt(amb), txt(ambg), txt(tailP), txt(tailM), names(amb)]);
   // (the nesting, parentheses and nested expressions together, at most EXPR_DEPTH: past it the assignment isn't read and
   //  that is said; a nested \\dimexpr doesn't start the count again)
   const { EXPR_DEPTH } = await import("./engine/render.mjs");
