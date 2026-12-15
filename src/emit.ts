@@ -2,7 +2,7 @@
 // the shapes of generated code.
 
 import * as A from "./ast";
-import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, annotationOnly } from "./scope";
+import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, annotationOnly, closureNames, sortedNames } from "./scope";
 
 const BIN: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "truediv", "//": "floordiv", "%": "mod", "**": "pow", "<<": "lshift", ">>": "rshift", "&": "and", "|": "or", "^": "xor", "@": "matmul", "sage/": "sagediv", "sage**": "sagepow" };
 const CMP: Record<string, string> = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "!=": "ne" };
@@ -107,6 +107,8 @@ export class Emitter {
   indent = 0;
   line = 1;
   hoisted: string[] = [];
+  // (whether a class body reads a global through $M)
+  private usesM = false;
   private counter = 0;
   private cells = 0;
 
@@ -252,6 +254,12 @@ export class Emitter {
         const all = (load: string) => (this.fwdMode ? `(R.fwdAll() ? R.fwdName(${q(id)}, null) : ${load})` : load);
         // (a miss: $N, builtinName with $G, whose lazy names, Sage mode's session's, it may still find)
         const miss = (m: string) => (this.fwdMode ? `R.fwdMiss(() => ${m}, ${q(id)})` : m);
+        // (a class body's own read, LOAD_NAME's: $M, R.nameLoad, the globals' storage and then the builtins, read
+        // once each; never an annotation scope's, whose reads are LOAD_GLOBAL's)
+        if (nameLoad && ns === "$G" && !this.fwdMode && this.fn.scope.kind === "class") {
+          this.usesM = true;
+          return `$M(${q(id)})`;
+        }
         // (a builtin's name missed in both: unbound, the builtins read once, as CPython's LOAD_GLOBAL)
         if (!this.moduleBinds(id) && this.builtinNames.has(id)) return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : (${t} = $B${prop(id)}) !== undefined ? ${t} : ${this.fwdMode ? miss(`$N(${q(id)})`) : `R.unboundName(${q(id)})`})`);
         return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : ${miss(`$N(${q(id)})`)})`);
@@ -840,7 +848,15 @@ export class Emitter {
         });
         return `R.localsDict(${JSON.stringify(names)}, [${vals.join(", ")}])`;
       }
-      const ls = [...scope.bound].filter((x) => !scope.globals.has(x));
+      // (in CPython's frame locals' order: the parameters, the other local variables, then the cells sorted by name,
+      // then the free variables, those it reads and those a scope inside it reads, sorted by name; a free name it
+      // binds (nonlocal), a free variable)
+      // (a name an inlined comprehension's own cell shares: where that comprehension begins)
+      const { cells, frees, moved } = closureNames(scope);
+      const own = [...scope.bound].filter((x) => !scope.globals.has(x) && !frees.has(x));
+      const at = (x: string, i: number) => (!scope.params.has(x) && moved.has(x) ? moved.get(x)! - 0.5 : i);
+      const plain = own.map((x, i) => [x, at(x, i)] as const).filter(([x]) => scope.params.has(x) || moved.has(x) || !cells.has(x));
+      const ls = [...plain.sort((a, b) => a[1] - b[1]).map(([x]) => x), ...sortedNames(own.filter((x) => !scope.params.has(x) && !moved.has(x) && cells.has(x)))];
       const vs = ls.map((x) => (resolve(scope, x).kind === "global" ? "undefined" : js(x)));
       // (an annotation scope's: its format parameter, and in a class the
       // class's namespace, __classdict__, as CPython's)
@@ -849,9 +865,8 @@ export class Emitter {
         ls.unshift(...(cd ? ["format", "__classdict__"] : ["format"]));
         vs.unshift(...(cd ? [ANNOT_FORMAT, js("__classdict__")] : [ANNOT_FORMAT]));
       }
-      // (then the free variables it reads, as CPython's frame locals; a name it has already, its own)
-      for (const x of scope.before.keys())
-        if (!ls.includes(x) && x !== "__class__" && resolve(scope, x).kind === "free") {
+      for (const x of sortedNames(frees))
+        if (!ls.includes(x)) {
           ls.push(x);
           vs.push(js(x));
         }
@@ -1684,6 +1699,7 @@ export class Emitter {
       "const $B = R.builtinsOf($G);",
       // (one function, so each global name's miss is a short call: the pre-compiled library's size)
       "const $N = (k) => R.builtinName($B, k, $G);",
+      ...(this.usesM ? ["const $M = (k) => R.nameLoad($G, $B, k);"] : []),
       ...this.hoisted,
     ];
     if (this.fn.temps.length) head.push(`let ${this.fn.temps.join(", ")};`);
