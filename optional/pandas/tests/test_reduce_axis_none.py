@@ -108,6 +108,25 @@ for name, f in [("T", lambda: cancel.T), ("T3", lambda: cancel3.T), ("T-float32"
     case("order.%s.sum" % name, lambda f=f: typed(f().sum(axis=None)))
     case("order.%s.mean" % name, lambda f=f: typed(f().mean(axis=None)))
 
+# .iloc and .loc keep a block with contiguous rows (and a transpose of the selection ends it)
+sliced_t = pd.DataFrame({"z": [0.0, 0.0], "x": [1e16, 1.0], "y": [-1e16, 1.0]}).T
+strs3_t = pd.DataFrame({"x": ["a", "b"], "y": ["c", "d"], "z": ["e", "f"]}, dtype=object).T
+for name, f in [("T-iloc-1:", lambda: sliced_t.iloc[1:]), ("T-loc", lambda: sliced_t.loc[["x", "y"]]),
+                ("T-iloc-both", lambda: sliced_t.iloc[1:, [1, 0]]), ("T-iloc-1:-T", lambda: sliced_t.iloc[1:].T)]:
+    case("order.%s.sum" % name, lambda f=f: typed(f().sum(axis=None)))
+    case("order.%s.mean" % name, lambda f=f: typed(f().mean(axis=None)))
+for name, f in [("object-T-iloc", lambda: strs3_t.iloc[:2]), ("object-T-iloc-T", lambda: strs3_t.iloc[:2].T),
+                ("object-T-loc-T", lambda: strs3_t.loc[:, [1, 0]].T)]:
+    case("order.%s.sum" % name, lambda f=f: typed(f().sum(axis=None)))
+# a replaced column splits the block: column after column
+for pos in (0, 1, 2):
+    def replaced_at(pos=pos):
+        d = pd.DataFrame([list("abc"), list("def"), list("ghi")], dtype=object).T
+        d[pos] = pd.Series(list("XYZ"), dtype=object)
+        return d
+    case("order.object-T-replaced-%d.sum" % pos, lambda f=replaced_at: typed(f().sum(axis=None)))
+    case("order.object-T-replaced-%d-iloc.sum" % pos, lambda f=replaced_at: typed(f().iloc[:2].sum(axis=None)))
+
 # the long transposed sum, bit for bit (NumPy's pairwise sum of the rows' values)
 long_t = pd.DataFrame([spread(1000, 0, 1), spread(1000, 1, 2), spread(1000, 2, 3)]).T
 case("order.long-T.sum", lambda: typed(long_t.sum(axis=None)))
