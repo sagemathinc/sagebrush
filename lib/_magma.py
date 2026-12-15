@@ -10520,30 +10520,39 @@ def Log(x, b=None):
     while f < _Fraction(1, 2):
         f *= 2
         k -= 1
-    z = (f - 1) / (f + 1)
-    z2 = z * z
-    eps = _Fraction(1, 10 ** (p + 10))
-    term, total, n = z, z, 1
-    while abs(term) > eps:
-        term = _Fraction(_iround(term * z2 * 10 ** (p + 15)), 10 ** (p + 15))
-        n += 2
-        total += term / n
-    total *= 2
-    if k:
-        total += k * _log2(p)
-    return MReal._frac(total, p)
+    if f == 1:
+        return MReal(0, 0, p)
+    # The reduced log and k*log(2) have the same sign. Near 1 the
+    # result is about 2*z, so keep the field's bits *after* z's leading
+    # zeros. Refine if the bounds straddle a rounding midpoint.
+    z = abs(f - 1) / (f + 1)
+    work = _bits(p) + 16 + z.denominator.bit_length() - z.numerator.bit_length()
+    while True:
+        scale = 1 << work
+        lo, hi = _atanh_bounds(z, scale)
+        if k:
+            a, b = _atanh_bounds(_Fraction(1, 3), scale)
+            lo += abs(k) * a
+            hi += abs(k) * b
+        r = MReal._frac(_Fraction(2 * lo, scale), p)
+        if r == MReal._frac(_Fraction(2 * hi, scale), p):
+            return -r if f < 1 else r
+        work *= 2
 
 
-def _log2(p):
-    z = _Fraction(1, 3)
-    z2 = z * z
-    eps = _Fraction(1, 10 ** (p + 10))
-    term, total, n = z, z, 1
-    while abs(term) > eps:
-        term = term * z2
+def _atanh_bounds(z, scale):
+    """Bound scale * atanh(z) for 0 < z <= 1/3 by its odd power series."""
+    a, b = z.numerator, z.denominator
+    term = scale * a // b
+    a, b = a * a, b * b
+    total, n = 0, 1
+    while term:
+        total += term // n
+        term = term * a // b
         n += 2
-        total += term / n
-    return 2 * total
+    # Each power is low by < 1 + 1/9 + ... = 9/8 units. Including
+    # division, each summand loses < 3 units and the tail < (9/8)^2.
+    return total, total + 3 * (n // 2) + 2
 
 
 def Pi(R=None):
