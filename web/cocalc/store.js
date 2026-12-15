@@ -95,8 +95,11 @@ export class CocalcProjectStore {
     //  copies kept by an earlier opening, and after a confirming read, the next one of several; kept until a scan
     //  completes, so one interrupted (a lapse, reconnect or storage error) is tried again: #5651)
     this.dueScan = false; this.scanning = false;
-    // (the page's answers so far (Overwrite, Reload): a write whose outcome arrives after one decides nothing)
+    // (the page's answers so far: a write whose outcome arrives after one decides nothing)
     this.answers = 0;
+    // Exact bytes of a write whose reply was lost. Stamping the next
+    // snapshot must not replace this evidence before verification.
+    this.lostWrite = null;
     // (writes of ours landed so far: a read during which one landed is older than what we know, even if the text is
     //  the same again)
     this.landedSeq = 0;
@@ -264,13 +267,19 @@ export class CocalcProjectStore {
     if (st < this.newestStamp) return this.older(st);
     this.newestStamp = st;
     // (a session that can't write refuses every save, whatever the state: paused by a lapse or offline too, never "saved")
-    const readOnly = this.state === "readOnly" || this.session?.caps?.write === false;
+    const readOnly = this.runOnly;
     // (the edit refused is still unsaved: kept here, so sign-out never drops it unasked (discardUnsaved does, when chosen))
     if (this.state === "refused" || readOnly) {
       this.refusedDoc = doc; this.refusedStamp = st;
-      if ((this.pending || this.inflight) && (readOnly || this.lastError?.code === "ARCHIVED")) this.keepDraft(doc);
+      if ((this.pending || this.inflight) && (readOnly || this.lastError?.code === "ARCHIVED")) {
+        this.keepDraft(doc);
+        // The previous call may already have been refused, with only its reply still out.
+        if (readOnly) this.pump();
+      }
       return Promise.reject(readOnly ? readOnlyRefused() : Object.assign(new Error(this.problem ?? "not saved"), { refused: true }));
     }
+    // This snapshot supersedes the refusal, including an explicit Overwrite.
+    this.refusedDoc = null;
     // (the queued document's save is here, or a newer one's: it isn't held apart any more)
     if (this.queuedDoc != null && this.queuedStamp <= st) this.queuedDoc = null;
     const text = toIpynb(doc);
@@ -279,13 +288,13 @@ export class CocalcProjectStore {
     //  saves one after another, so edits made while a write was out are counted before their document is asked for)
     if (this.editGen <= this.savedGen && !this.pending && !this.inflight && (!this.wrote || this.matchesDisk(text))) return Promise.resolve("saved");
     this.keepDraft(doc);
-    this.pending = { doc, text, gen: this.editGen };
+    this.pending = { doc, text, gen: this.lastDocGen };
     // (already asking or held: the edit is kept, and the answer is at once the same question; the file gone: kept, and
     //  said at once, never a save left waiting)
     if (this.asking) return Promise.resolve(this.askResult());
     if (this.state === "missing") return Promise.reject(notFound());
     return new Promise((resolve, reject) => {
-      this.waiters.push({ resolve, reject, gen: this.editGen });
+      this.waiters.push({ resolve, reject, gen: this.lastDocGen });
       this.pump();
     });
   }
@@ -316,14 +325,17 @@ export class CocalcProjectStore {
   // (a draft of `doc` as asked to be saved; kept in IndexedDB; a failure to keep it is said, never silent: a plan review finding)
   keepDraft(doc) {
     if (this.isPlaceholder(doc)) return;
-    this.lastDoc = doc; this.lastDocGen = this.editGen;
+    // A retry of the same snapshot still represents its first generation, even
+    // if another change event arrived before the editor supplied its next snapshot.
+    if (doc !== this.lastDoc || this.lastDocGen == null) this.lastDocGen = this.editGen;
+    this.lastDoc = doc;
     if (!this.drafts) return;
     // (kept again after a failure: no longer said, at once, as a draft event only: no state is re-reported, so the
     //  dialog's own detail (a failed choice's reason) stays and a dialog closed by Save as copy stays closed: a Codex review)
     // (only the latest write decides: one overtaken by a newer write, or by edits discarded (Reload, discardUnsaved),
     //  says nothing when it settles, so a late failure never warns about changes no longer here: a Codex review)
     const seq = ++this.draftSeq;
-    this.drafts.writeDraft(doc, this.diskSha, this.editGen).then(() => { if (seq === this.draftSeq) this.setDraftProblem(null); }, () => {
+    this.drafts.writeDraft(doc, this.diskSha, this.lastDocGen).then(() => { if (seq === this.draftSeq) this.setDraftProblem(null); }, () => {
       if (seq !== this.draftSeq) return;
       this.setDraftProblem("Your unsaved changes can't be kept in this browser: download a copy.");
       this.setState(this.state, this.baseProblem);
@@ -369,9 +381,14 @@ export class CocalcProjectStore {
     if (this.state === "missing" && this.unsynced()) throw notFound();
     // A refused write cannot start again before reconnect. Don't enqueue an unreachable waiter.
     if (this.pending && this.lastError?.code === "ARCHIVED" && (this.paused || this.state === "refused")) throw this.lastError;
-    if ((this.pending || this.inflight) && this.state === "readOnly") throw this.lastError ?? readOnlyRefused();
+    if ((this.pending || this.inflight) && this.runOnly) {
+      this.pump();
+      const error = readOnlyRefused();
+      if (this.lastError?.code === "ARCHIVED") error.code = "ARCHIVED";
+      throw error;
+    }
     if (this.pending) { this.env.clearTimeout(this.writeTimer); this.writeTimer = null; this.lastWrite = -Infinity; }
-    const p = this.pending || this.inflight ? new Promise((resolve, reject) => this.waiters.push({ resolve, reject, gen: this.editGen })) : null;
+    const p = this.pending || (this.inflight && !this.inflight.dropped) ? new Promise((resolve, reject) => this.waiters.push({ resolve, reject, gen: this.editGen })) : null;
     if (p) { this.pump(true); const r = await p; if (r && typeof r === "object" && r.policy === "ask") throw conflict(); }
     if (this.unsynced()) throw this.lastError ?? Object.assign(new Error("not saved yet"), { code: "UNSYNCED" });
   }
@@ -397,14 +414,23 @@ export class CocalcProjectStore {
 
   // (sends the pending document when it may: one write on the wire, at most one per MIN_WRITE_GAP_MS)
   pump(now = false) {
-    // A read-only reconnect ends the wait, even if the old write hasn't answered yet.
-    // A requeued write may hold only stamped bytes. keepDraft kept the newest editor snapshot.
-    if (this.runOnly && (this.pending || this.waiters.length)) {
-      if (this.pending) {
-        this.pending.readOnly = true;
+    // Permission may change without a reconnect. Keep the newest snapshot in
+    // the queue even when its predecessor is still on the wire.
+    if (this.runOnly && (this.pending || this.inflight || this.waiters.length)) {
+      this.verifyBeforeRetry = true;
+      if (this.pending || this.queuedDoc || this.refusedDoc) {
+        this.pending ??= { doc: this.lastDoc, gen: this.lastDocGen };
+        this.pending.resume = true;
         this.refusedDoc = this.lastDoc; this.refusedStamp = this.newestStamp;
       }
+      if (!this.asking && this.state !== "readOnly") this.restoreState();
       return this.rejectWaiters(readOnlyRefused());
+    }
+    if (!this.runOnly && this.state === "readOnly") this.restoreState();
+    if (this.pending?.resume && !this.asking) {
+      const doc = this.newestOwn();
+      this.pending = { doc, text: toIpynb(doc), gen: this.lastDocGen };
+      this.refusedDoc = null; this.queuedDoc = null;
     }
     if (!this.pending || this.inflight || this.closed || this.paused) return;
     if (this.asking || this.state === "missing" || this.state === "refused" || this.state === "readOnly") return; // (the page decides first: S3, F16; a file that can't be opened is never written)
@@ -415,9 +441,10 @@ export class CocalcProjectStore {
       if (!this.writeTimer) this.writeTimer = this.env.setTimeout(() => { this.writeTimer = null; this.pump(); }, wait);
       return;
     }
+    this.env.clearTimeout(this.writeTimer); this.writeTimer = null;
     const { doc, text, gen } = this.pending;
     this.pending = null;
-    if (this.matchesDisk(text)) { this.landed(gen, "saved"); return; }
+    if (!this.verifyBeforeRetry && !this.hostChanged && this.matchesDisk(text)) { this.landed(gen, "saved"); return; }
     // A requeued write has its final text already. Only a fresh snapshot gets a stamp.
     if (doc && this.writes) {
       // A second autosave can replace the retry while its lost reply is still unverified.
@@ -436,20 +463,29 @@ export class CocalcProjectStore {
       // (after a transport error or a host change, re-read first: annex §1.8, D3)
       const at = this.placement(), moves = this.moves;
       let r;
-      try { r = await this.files.read(this.path); } catch (e) { this.inflight = null; return this.writeFailed(e, text, gen, answers); }
+      try { r = await this.files.read(this.path); } catch (e) { this.inflight = null; return this.writeFailed(e, text, gen, answers, epoch); }
       if (this.closed) return;
+      if (answers !== this.answers) { this.inflight = null; return this.pump(); }
+      // A poll may have asked while we verified. Don't send this CAS under a
+      // question, or use a previous session's verification in the new one.
+      if (this.asking || this.runOnly || this.pending || epoch !== this.epoch) {
+        this.inflight = null; this.requeue(text, gen); return this.pump(true);
+      }
       this.observed(r.sha256, false, at, this.epoch, moves);
       if (this.movedSince(at, moves)) { this.inflight = null; return this.notVerified(text, gen); }
       const disk = decode(r.bytes);
       this.verifyBeforeRetry = false;
+      // The previous write may have landed even when the pending snapshot
+      // has changed (including an undo back to the old disk text).
+      const echo = disk === this.lostWrite;
+      this.lostWrite = null;
       if (disk === text) { this.inflight = null; this.diskText = text; this.diskSha = r.sha256; this.diskKey = versionKey(r.version); this.hostChanged = false; this.lastError = null; this.wrote = true; return this.landed(gen, "saved"); }
-      if (disk !== this.diskText) { this.inflight = null; return this.writeFailed(Object.assign(new Error("changed"), { code: "CONFLICT" }), text, gen, answers); }
+      if (!echo && disk !== this.diskText) { this.inflight = null; return this.writeFailed(Object.assign(new Error("changed"), { code: "CONFLICT" }), text, gen, answers); }
       // (never a compare-and-swap against no checksum: fail closed, keep the edit, and try again later)
       if (!r.sha256) { this.inflight = null; return this.writeFailed(Object.assign(new Error("the project didn't give the file's checksum"), { code: "OFFLINE" }), text, gen, answers); }
-      this.diskSha = r.sha256;
+      this.diskText = disk; this.diskKey = versionKey(r.version); this.diskSha = r.sha256;
       this.hostChanged = false;
     }
-    // A reconnect can change permissions during the verification read.
     if (this.runOnly) { this.inflight = null; this.requeue(text, gen); return this.pump(); }
     const at = this.placement(), moves = this.moves;
     let reply;
@@ -457,12 +493,12 @@ export class CocalcProjectStore {
       reply = await this.files.writeIfUnchanged(this.path, new TextEncoder().encode(text), this.diskSha);
     } catch (e) {
       this.inflight = null;
-      // (a lapse error from before a reconnect doesn't pause the store again; the edit is retried, re-reading first)
-      if (e?.code === "AUTH_LAPSED" && epoch !== this.epoch && !this.paused) { this.requeue(text, gen); this.verifyBeforeRetry = true; return this.pump(true); }
-      return this.writeFailed(e, text, gen, answers);
+      if (answers === this.answers && e?.code === "OFFLINE") this.lostWrite = text;
+      return this.writeFailed(e, text, gen, answers, epoch);
     }
     this.inflight = null;
     if (this.closed) return;
+    if (answers !== this.answers) return this.pump();
     this.writeBackoff = 0; this.serverWait = false; this.lastError = null;
     // (the project moved while the write was out: it landed on the old placement, which may not be the one serving the
     //  file now (an older backup).  Not taken as saved: the edit stays unsynced, its draft kept, the file is re-read,
@@ -504,14 +540,19 @@ export class CocalcProjectStore {
   // (a write that didn't land: annex §1.5's table)
   // (`answers`: the page's answers when the write began; one given since (Reload discarded this edit, or Overwrite sent
   //  a newer one) means this outcome decides nothing: a Codex review)
-  async writeFailed(e, text, gen, answers = this.answers) {
+  async writeFailed(e, text, gen, answers, epoch = this.epoch) {
     if (this.closed) return;
-    if (this.answers !== answers) { this.inflight = null; return this.pump(); }
-    if (this.runOnly) { this.requeue(text, gen); return this.pump(); }
     const code = e?.code;
-    this.lastError = e;
-    this.lastFail = this.env.now();
+    // A service deadline survives a change of permissions, even when no
+    // caller is waiting any more. A previous session's lapse does not.
     this.serverWait = code === "RATE_LIMITED" || code === "PROJECT_MOVING";
+    this.lastFail = this.env.now();
+    if (this.serverWait) this.writeBackoff = e.retryMs > 0 ? e.retryMs : 5000;
+    if (this.answers !== answers) return this.pump();
+    if (this.runOnly || (epoch !== this.epoch && !this.paused && (code === "AUTH_LAPSED" || code === "ARCHIVED"))) {
+      this.requeue(text, gen); this.verifyBeforeRetry = true; return this.pump(true);
+    }
+    this.lastError = e;
     if (code === "CONFLICT" || code === "NOT_FOUND") {
       // (re-read: an earlier attempt may have landed with its reply lost; else the file changed or is gone.  The write
       //  counts as on the wire until this read is answered, so a newer save waits for it and an older conflict is never
@@ -562,8 +603,8 @@ export class CocalcProjectStore {
     }
     this.requeue(text, gen);
     if (code === "AUTH_LAPSED") { this.paused = true; this.setState("paused"); return; }
-    if (code === "RATE_LIMITED" || code === "PROJECT_MOVING") this.writeBackoff = e.retryMs > 0 ? e.retryMs : 5000;
-    else if (code === "DISK_FULL") { this.setState("dirty", "The project's disk is full: free space in CoCalc. Your changes are kept here."); return this.rejectWaiters(e); }
+    if (this.serverWait) return this.pump();
+    if (code === "DISK_FULL") { this.setState("dirty", "The project's disk is full: free space in CoCalc. Your changes are kept here."); return this.rejectWaiters(e); }
     else if (code === "ARCHIVED") { this.setState("refused", "This project is archived. Open it in CoCalc to restore it; your changes are kept here."); return this.rejectWaiters(e); }
     else {
       // (offline, a timeout, not resident: back off, and re-read before writing again)
@@ -578,16 +619,19 @@ export class CocalcProjectStore {
   // ---- the page's answers to "diskChanged" (S3's dialog; annex §1.7)
 
   /** Overwrite: write `doc` over the disk version just read (a CAS against it, so a third change asks again).  The
-   *  kept document is a new unsaved generation, so it's written even from a clean tab (a plan review finding). */
+   *  kept document gets an unsaved generation even from a clean tab (a plan review finding). */
   overwrite(doc) {
     if (this.isPlaceholder(doc)) return Promise.reject(placeholderRefused());
+    if (this.runOnly) return Promise.reject(readOnlyRefused());
     const d = this.diskSeen();
     if (!d) return Promise.reject(new Error("nothing to overwrite"));
     if (d.missing) return Promise.reject(notFound()); // (the file is gone: nothing to write over; Save as copy remains)
     // (I2: never over a version not read since this file was shown again)
     if (d.unknown) return Promise.reject(Object.assign(new Error("the file is being checked again: try in a moment"), { code: "CHECKING" }));
     this.adopt(d);
-    this.editGen++;
+    // Only a clean tab needs a synthetic edit. An older snapshot can't
+    // represent a newer change for which the editor hasn't sent a document.
+    if (this.editGen <= this.savedGen) { this.editGen++; this.lastDocGen = null; }
     this.setState("dirty");
     const p = this.save(doc);
     this.pump(true);
@@ -606,6 +650,7 @@ export class CocalcProjectStore {
     if (!d || d.doc === null || d.unknown) return null; // (never "reload" a file that isn't a notebook, or a version not read since it was shown again (I2): nothing changes)
     this.adopt(d);
     this.pending = null; this.savedGen = this.editGen; this.refusedDoc = null;
+    this.newestStamp = this.stamp();
     // (nothing unsaved is left, so no draft is missing: the warning goes, a Codex review)
     this.draftSeq++; this.setDraftProblem(null);
     // (and never brought back by a later re-attach: a Codex review)
@@ -629,6 +674,7 @@ export class CocalcProjectStore {
     const stamp = `${date.getFullYear()}-${p2(date.getMonth() + 1)}-${p2(date.getDate())} ${p2(date.getHours())}${p2(date.getMinutes())}`;
     const text = toIpynb(doc);
     for (let i = 1; i <= 20; i++) {
+      if (this.runOnly) throw readOnlyRefused();
       const path = `${dir}${base} (my copy ${stamp}${i > 1 ? ` ${i}` : ""}).ipynb`;
       const bytes = new TextEncoder().encode(this.stampHistory(text, path));
       try { await this.files.create(path, bytes); return path; } catch (e) { if (e?.code !== "EEXIST") throw e; }
@@ -636,9 +682,9 @@ export class CocalcProjectStore {
     throw Object.assign(new Error("no free name for the copy"), { code: "EEXIST" });
   }
   /** Cancel: keep editing, with saving held for this file until Overwrite, Reload or Save as copy. */
-  hold() { this.asking = "held"; this.askProblem = HELD; this.setState("held", HELD); }
+  hold() { this.answers++; this.asking = "held"; this.askProblem = HELD; this.setState("held", HELD); }
   diskSeen() { return this.lastDisk ?? null; }
-  adopt(d) { this.answers++; this.diskText = d.text; this.diskSha = d.sha256 ?? null; this.diskKey = d.key; this.readPlacement = this.placement(); this.hostChanged = false; this.lastDisk = null; this.asking = null; this.wrote = false; }
+  adopt(d) { this.answers++; this.lostWrite = null; this.diskText = d.text; this.diskSha = d.sha256 ?? null; this.diskKey = d.key; this.readPlacement = this.placement(); this.hostChanged = false; this.lastDisk = null; this.asking = null; this.wrote = false; }
 
   // (the page is asked about the disk version `disk`: the state says so, and every save waiting is answered so)
   ask(kind, problem, disk) {
@@ -658,13 +704,15 @@ export class CocalcProjectStore {
     this.landedSeq++;
     this.savedGen = Math.max(this.savedGen, gen);
     // (everything asked for is in the project: the draft becomes a recovery copy, kept until confirmed: F3)
-    if (this.drafts && this.savedGen >= this.editGen && this.lastDoc && this.queuedDoc == null) {
+    if (this.drafts && this.savedGen >= this.editGen && this.lastDoc && !this.pending && this.queuedDoc == null) {
       // (its time is the save's, as the store knows it, so the 24 h a confirming read waits are the copy's own)
       this.drafts.saved(this.lastDoc, this.diskSha, this.placement(), gen, this.env.now()).catch(() => {});
       this.confirmAt = this.env.now() + RECOVERY_KEEP_MS + 1;
     }
-    const done = this.waiters.filter((w) => w.gen <= gen);
-    this.waiters = this.waiters.filter((w) => w.gen > gen);
+    // A push can include an edit with no snapshot yet. Once work runs
+    // out, let it report UNSYNCED instead of waiting for a future save.
+    const done = this.pending ? this.waiters.filter((w) => w.gen <= gen) : this.waiters;
+    this.waiters = this.pending ? this.waiters.filter((w) => w.gen > gen) : [];
     for (const w of done) w.resolve(result);
     this.restoreState();
     if (this.pending) this.pump();
@@ -720,10 +768,10 @@ export class CocalcProjectStore {
   //  queued is sent now in its place; else its answer is the newer one's: the question, the write under way, or saved)
   older(st) {
     if (this.queuedDoc != null && this.queuedStamp >= this.newestStamp) return this.save(this.queuedDoc, { stamp: this.queuedStamp });
-    if (this.state === "refused" || this.state === "readOnly") return Promise.reject(Object.assign(new Error(this.problem ?? "not saved"), { refused: true }));
+    if (this.state === "refused" || this.runOnly) return Promise.reject(Object.assign(new Error(this.problem ?? "not saved"), { refused: true }));
     if (this.asking) return Promise.resolve(this.askResult());
     if (this.state === "missing") return Promise.reject(notFound());
-    if (!this.pending && !this.inflight) return Promise.resolve("saved");
+    if (!this.pending && (!this.inflight || this.inflight.dropped)) return Promise.resolve("saved");
     return new Promise((resolve, reject) => { this.waiters.push({ resolve, reject, gen: this.editGen }); this.pump(); });
   }
   // (I2: the file shown again with the question open: its disk version is unknown until a read made now succeeds;
@@ -796,7 +844,13 @@ export class CocalcProjectStore {
   /** The edits chosen to be discarded (sign-out and discard): none counts as unsaved any more. */
   //  (the queued and last-asked documents too: a later re-attach never brings back what was chosen to be discarded: a SEC
   //  review)
-  discardUnsaved() { this.refusedDoc = null; this.pending = null; this.queuedDoc = null; this.lastDoc = null; if (this.inflight) this.inflight.dropped = true; this.savedGen = this.editGen; this.running = 0; this.draftSeq++; this.setDraftProblem(null); }
+  discardUnsaved() {
+    this.refusedDoc = null; this.pending = null; this.queuedDoc = null; this.lastDoc = null;
+    if (this.inflight) { this.answers++; this.inflight.dropped = true; }
+    if (this.writes) this.newestStamp = this.stamp();
+    this.savedGen = this.editGen; this.running = 0; this.draftSeq++; this.setDraftProblem(null);
+    this.resolveWaiters("saved");
+  }
 
   close() {
     if (this.closed) return;
@@ -829,17 +883,10 @@ export class CocalcProjectStore {
       this.offs.push(s.on("authLapse", () => { this.epoch++; this.paused = true; this.env.clearTimeout(this.timer); this.setState("paused"); }));
       this.offs.push(s.on("reconnected", () => {
         this.epoch++; this.paused = false; this.verifyBeforeRetry = true;
-        // After ARCHIVED or a read-only reconnect, resume the newest edit, verifying the original
-        // disk version before retrying, so an outside change still asks.
-        if (this.pending && (this.lastError?.code === "ARCHIVED" || this.pending.readOnly) && !this.asking) {
-          if (s.caps?.write !== false && (this.refusedDoc || this.queuedDoc)) {
-            const doc = this.newestOwn();
-            // Edits counted since this snapshot still need their own save.
-            const gen = this.pending.readOnly ? this.lastDocGen : this.editGen;
-            this.pending = { doc, text: toIpynb(doc), gen };
-            this.refusedDoc = null; this.queuedDoc = null;
-          }
-          this.setState(s.caps?.write === false ? "readOnly" : "dirty");
+        // ARCHIVED also resumes the newest snapshot, but only on reconnect.
+        if (this.pending && this.lastError?.code === "ARCHIVED" && !this.asking) {
+          if (this.refusedDoc || this.queuedDoc) this.pending.resume = true;
+          this.setState(this.runOnly ? "readOnly" : "dirty");
         } else this.restoreState();
         this.checkSoon(0); this.pump(true);
       }));
@@ -862,6 +909,7 @@ export class CocalcProjectStore {
 
   /** One check of the open file's version, and what follows from it.  One at a time. */
   check() {
+    if (this.writes && !this.closed && (this.runOnly || this.state === "readOnly")) this.pump(true);
     // (one at a time, within an epoch: a check left over from before a lapse or reconnect doesn't stand in for a new one)
     if (this.checking && this.checkingEpoch === this.epoch) return this.checking;
     const epoch = this.epoch;
@@ -973,8 +1021,7 @@ export class CocalcProjectStore {
     if (text === this.diskText) { this.diskKey = key; this.readPlacement = this.placement(); this.hostChanged = false; return; }
     if (this.inflight && text === this.inflight.text) return; // (our write, seen before its reply: annex §1.5 echo rule)
     // A poll can see that same echo during the retry backoff, before verification.
-    if (this.verifyBeforeRetry && this.pending && text === this.stamped?.text &&
-        (this.pending.text === text || this.pending.text === this.stamped.source)) return;
+    if (this.verifyBeforeRetry && (this.pending || this.inflight) && text === this.lostWrite) return;
     let doc;
     try { doc = fromFile(this.name, text); } catch (e) {
       // (never a silent reload of a file that isn't a notebook any more; M2's dialog offers Overwrite or a copy)
