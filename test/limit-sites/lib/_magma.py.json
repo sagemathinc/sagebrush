@@ -416,6 +416,11 @@
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
  },
+ "lib/_magma.py :: _ext :: shared Conway budget). ext<F | > is the polynomial ring over F, as #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "_ext's docstring: the word budget describes GF's existing bound, not a new limit"
+ },
  "lib/_magma.py :: _ff_refuse :: bounds: fields of more than EMBED_MAX elements (ff.embed_max), or the work.\"\"\" #0": {
   "class": "none",
   "owner": "finite fields + configuration"
@@ -588,6 +593,11 @@
   "class": "2+3",
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
+ },
+ "lib/_magma.py :: _gen :: raise MagmaError(\"Argument 2 (%d) is too large\" % i, \"'.'\", True, pos) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's own error for a finite field's generator index of 2^30 or more (checked against Magma 2.18), not a Sagebrush limit"
  },
  "lib/_magma.py :: _guarded.intrinsic :: \"limit for this run; this call is not supported\" % name, \"'%s'\" % name) #0": {
   "class": "3",

@@ -50,6 +50,7 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
     const waiting = [];
     let closed = null;
     let revoked = false;
+    const onClose = [];
     ws.addEventListener("message", (e) => {
       const m = JSON.parse(e.data);
       if (m.t === "revoked") revoked = true;
@@ -57,7 +58,10 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
       if (w >= 0) waiting.splice(w, 1)[0].resolve(m);
       else queue.push(m);
     });
-    ws.addEventListener("close", (e) => (closed = e.code));
+    ws.addEventListener("close", (e) => {
+      closed = e.code;
+      for (const f of onClose.splice(0)) f(closed);
+    });
     let req = 0;
     const s = {
       status: 101,
@@ -66,6 +70,15 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
       /** Every automatic claim sent, in send order: { doc, client, req, answer } (answer undefined until it comes; test-sync.mjs's #5986 case). */
       claims: [],
       get closed() { return closed; },
+      /** The close code once the socket is closed, or null if it is still open after `ms` (a bound for a failure, never
+       *  a wait for success: a close that comes sooner returns at once, so no test depends on how fast the box is). */
+      whenClosed(ms = 15000) {
+        if (closed !== null) return Promise.resolve(closed);
+        return new Promise((resolve) => {
+          const t = setTimeout(() => resolve(null), ms);
+          onClose.push((code) => (clearTimeout(t), resolve(code)));
+        });
+      },
       send: (m) => ws.send(JSON.stringify(m)),
       /** The next message `match` accepts, or null after 3 seconds. */
       next(match = () => true) {
@@ -144,11 +157,28 @@ addEventListener("unhandledrejection", () => unhandled++);
 export class SyncVolume extends Volume {
   async testUnhandled() { return unhandled; }
   async testFailCopy() { this.failCopy = true; }
+  // (the next put whose key ends with \`suffix\` throws, as a transient bucket failure; or its bytes are altered in
+  // transit, its options (a checksum) kept)
+  async testFailPut(a) { this.failPut = a.suffix; }
+  async testCorruptPut(a) { this.corruptPut = a.suffix; }
   bucket() {
     const b = super.bucket();
     return {
-      head: (...a) => b.head(...a), get: (...a) => b.get(...a), list: (...a) => b.list(...a),
+      head: async (...a) => {
+        // (a create held at its HEAD check, its first await, when a test holds "create-check")
+        if (String(a[0]).endsWith("/HEAD") && this.gates.has("create-check") && !this.waitingAt.has("create-check")) await this.gate("create-check");
+        return b.head(...a);
+      },
+      get: (...a) => b.get(...a), list: (...a) => b.list(...a), delete: (...a) => b.delete(...a),
       put: async (key, value, options) => {
+        if (this.failPut && key.endsWith(this.failPut)) {
+          this.failPut = null;
+          throw new Error("put failed");
+        }
+        if (this.corruptPut && key.endsWith(this.corruptPut) && value instanceof Uint8Array) {
+          this.corruptPut = null;
+          value = Uint8Array.from(value, (x, i) => (i === 0 ? x ^ 1 : x));
+        }
         if (this.failCopy && value instanceof ReadableStream) {
           this.failCopy = false;
           await value.cancel(new Error("copy cancelled"));

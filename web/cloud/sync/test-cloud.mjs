@@ -68,17 +68,45 @@ try {
     request.then(() => { throw new Error("request finished before its gate"); }),
   ]);
 
-  // ---- hold a creator after its read of HEAD, let another create, then release the late put
+  // ---- hold a creator after its config write, just before its HEAD write; another create of the same id (another
+  // config) meanwhile is refused and writes nothing; HEAD and config are then both the first creator's
   {
     const id = "a".repeat(26), v = volume(id);
-    const create = (sealed_meta) => v.create({ vid: id, owner: sha(A), device: "one", sealed_meta, config: b64("config"), key_commitment: "kc" });
+    const create = (sealed_meta) => v.create({ vid: id, owner: sha(A), device: "one", sealed_meta, config: b64("config " + sealed_meta), key_commitment: "kc" });
+    const config = async () => (await bucket.get(`v/${id}/config`))?.text();
     await v.testHold({ name: "create" });
-    const held = create("late");
+    const held = create("first");
     await beforeResult(v.testReached(), held);
-    const first = await create("first"), before = await stored(id);
+    const racing = await create("racing");
+    ok(racing.error?.status === 409 && (await config()) === "config first" && (await bucket.head(`v/${id}/HEAD`)) === null, "a racing create while one is in progress: 409, nothing of it written");
     await v.testOpen({ name: "create" });
-    ok(first.ok?.generation === 0 && (await held).error?.status === 409 && (await stored(id)) === before, "a racing create: 409, HEAD unchanged");
-    ok((await create("again")).error?.status === 409 && (await stored(id)) === before, "a repeated create: 409, HEAD unchanged");
+    const won = await held, before = await stored(id);
+    ok(won.ok?.generation === 0 && JSON.parse(before).sealed_meta === "first" && (await config()) === "config first", "…the first create completes: its HEAD and its config");
+    ok((await create("again")).error?.status === 409 && (await stored(id)) === before && (await config()) === "config first", "a repeated create: 409, HEAD and config unchanged");
+  }
+  // ---- a create held at its first await (its HEAD check): another create of the same id meanwhile is refused and writes
+  // nothing, so the lock is taken before that await
+  {
+    const id = "e".repeat(26), v = volume(id);
+    await v.testHold({ name: "create-check" });
+    const held = v.create({ vid: id, owner: sha(A), device: "one", sealed_meta: "held", config: b64("config held"), key_commitment: "kc" });
+    await beforeResult(v.testReached(), held);
+    const other = await v.create({ vid: id, owner: sha(A), device: "one", sealed_meta: "other", config: b64("config other"), key_commitment: "kc" });
+    const objects = (await bucket.list({ prefix: `v/${id}/` })).objects.length;
+    ok(other.error?.status === 409 && objects === 0, "a create held at its HEAD check: another create of the id meanwhile is 409, nothing written: " + JSON.stringify({ other: other.error?.status ?? "ok", objects }));
+    await v.testOpen({ name: "create-check" });
+    const won = await held;
+    ok(won.ok?.generation === 0 && JSON.parse(await stored(id)).sealed_meta === "held" && (await (await bucket.get(`v/${id}/config`)).text()) === "config held", "…the held create then completes: its HEAD and config");
+  }
+  // ---- creates of one id all at once, none held: before any of them reaches its HEAD check. One wins, and HEAD and
+  // config are both its own (the lock is taken before the first await, so no other create writes anything)
+  {
+    const id = "b".repeat(26), v = volume(id);
+    const results = await Promise.all(Array.from({ length: 16 }, (_, i) => v.create({ vid: id, owner: sha(A), device: "one", sealed_meta: "m" + i, config: b64("config " + i), key_commitment: "kc" })));
+    const won = results.map((r, i) => (r.ok ? i : -1)).filter((i) => i >= 0);
+    const head = JSON.parse(await stored(id)), cfg = await (await bucket.get(`v/${id}/config`)).text();
+    ok(won.length === 1 && results.every((r) => r.ok || r.error?.status === 409) && head.sealed_meta === "m" + won[0] && cfg === "config " + won[0],
+      "16 creates of one id at once: one wins; HEAD and config are both its own: " + JSON.stringify({ won, head: head.sealed_meta, cfg }));
   }
 
   // ---- a volume: created with its config; HEAD at generation 0
@@ -117,6 +145,30 @@ try {
     for (const [what, key] of [["empty", ""], ["not base64", "%%%"], ["over 16 KiB", Buffer.alloc(16 * 1024 + 1, 1).toString("base64")], ["not a string", 7]]) {
       rk = await A1("POST", "volumes", { json: { sealed_meta: "sealed", config: b64("cfg"), key_commitment: "kc", key } });
       ok(rk.status === 400, `a key file ${what}: 400: ` + rk.status);
+    }
+    // (a create whose key or HEAD write fails: nothing of it left behind, and the same id created again works)
+    const objectsOf = async (id) => (await bucket.list({ prefix: `v/${id}/` })).objects.map((o) => o.key).sort();
+    for (const [what, suffix] of [["key", "/keys/" + sha(keyFile)], ["HEAD", "/HEAD"]]) {
+      const id = (what === "key" ? "k" : "h").repeat(26), v = volume(id);
+      const args = { vid: id, owner: sha(A), device: "one", sealed_meta: "s", config: b64("cfg " + what), key_commitment: "kc", key: keyFile.toString("base64") };
+      await v.testFailPut({ suffix });
+      const failed = await v.create(args).then(() => "created", (e) => "threw: " + e.message);
+      ok(/^threw/.test(failed) && JSON.stringify(await objectsOf(id)) === "[]", `a create whose ${what} write fails: it fails, and nothing of it is left: ` + JSON.stringify({ failed, left: await objectsOf(id) }));
+      const again = await v.create(args);
+      ok(again.ok?.key === sha(keyFile) && JSON.stringify((await v.keyIds({ owner: sha(A) })).ok?.keys) === JSON.stringify([sha(keyFile)]) && (await v.head({ owner: sha(A) })).ok?.generation === 0, `…the same id created again: its HEAD, config and key`);
+    }
+    // (the key's checksum: bytes altered on the way to the bucket are refused by it, and the create leaves nothing)
+    {
+      const id = "c".repeat(26), v = volume(id);
+      await v.testCorruptPut({ suffix: "/keys/" + sha(keyFile) });
+      const bad = await v.create({ vid: id, owner: sha(A), device: "one", sealed_meta: "s", config: b64("cfg"), key_commitment: "kc", key: keyFile.toString("base64") }).then(() => "created", (e) => "threw");
+      ok(bad === "threw" && JSON.stringify(await objectsOf(id)) === "[]", "a key file altered on its way to the bucket: refused by its SHA-256, nothing left: " + JSON.stringify({ bad, left: await objectsOf(id) }));
+    }
+    // (the key list: at most 100 ids, however many key files the prefix holds)
+    {
+      for (let i = 0; i < 105; i++) await bucket.put(`v/${made.vid}/keys/${sha("extra key " + i)}`, "k");
+      const listed = (await (await A1("GET", `volumes/${made.vid}/keys`)).json()).keys;
+      ok(listed.length === 100 && listed.every((x) => /^[0-9a-f]{64}$/.test(x)), "106 key files: 100 ids listed: " + listed.length);
     }
   }
   ok((await Bc("POST", `volumes/${vid}/pushes`, { json: { base_generation: 0 } })).status === 403, "another account's push: 403");
