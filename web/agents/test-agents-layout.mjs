@@ -398,21 +398,23 @@ try {
     await until(`getComputedStyle(document.querySelector('.composer .hint')).visibility === 'hidden'`, 3000).catch(() => {});
     ok("K1-sent", (await keysOf()).hint === "hidden", "after a send clears the prompt, the keys row goes again (#1806)", await keysOf());
     const run0 = await state();
-    ok("Q2-running", run0.primary === "Queue" && run0.keys === "queue" && run0.now === "Send now", "while a turn runs: the primary button is Queue, Shift+Enter queues, Send now beside it", run0);
+    // (William, Dec 15: "make 'send now' the default, not 'queue'": with an agent that can't be steered, the primary
+    //  action during a turn is Send now (it stops the turn and sends); Queue is the menu's other row)
+    ok("Q2-running", run0.primary === "Send now" && run0.keys === "send now" && /^Queue/.test(run0.now || ""), "while a turn runs: the primary button is Send now, Shift+Enter sends now, Queue beside it", run0);
     await type("and a square wave too");
-    await shiftEnter();
+    await ev(`document.querySelector('#send-now').click()`);
     await sleep(300);
     const run1 = await state();
-    ok("Q3-shift-enter", run1.running && run1.interrupted === 0 && run1.queued === "1 queued" && /queued/.test(run1.users.at(-1) ?? ""), "Shift+Enter during a turn queues the message: the turn goes on, 1 queued", run1);
+    ok("Q3-queue", run1.running && run1.interrupted === 0 && run1.queued === "1 queued" && /queued/.test(run1.users.at(-1) ?? ""), "the menu's Queue during a turn queues the message: the turn goes on, 1 queued", run1);
     await type("label the axes");
-    await ev(`document.querySelector('#send').click()`);
+    await ev(`document.querySelector('#send-now').click()`);
     await sleep(300);
     const run2 = await state();
-    ok("Q4-primary", run2.running && run2.interrupted === 0 && run2.queued === "2 queued", "the primary button during a turn queues too: the turn goes on, 2 queued", run2);
+    ok("Q4-queue-again", run2.running && run2.interrupted === 0 && run2.queued === "2 queued", "Queue again: the turn goes on, 2 queued", run2);
     await type("stop and do this instead");
-    await ev(`document.querySelector('#send-now').click()`);
+    await shiftEnter();
     const stopped = await until(`[...document.querySelectorAll('.status')].some((x) => x.textContent === 'Interrupted')`, 10000).then(() => true, () => false);
-    ok("Q5-send-now", stopped, "Send now interrupts the turn and sends", await state());
+    ok("Q5-send-now", stopped, "Shift+Enter (the primary, Send now) interrupts the turn and sends", await state());
   }
   // ---- Files <-> Agents (#1808): nothing moves. The same edge, header row, top bar height and wordmark in both modes,
   //      switched by the switch itself, there and back; no banner above the Agents page
