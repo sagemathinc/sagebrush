@@ -93,9 +93,9 @@ export function deviceName(store: Pick<Storage, "getItem" | "setItem"> = localSt
 /** How often the drive looks for others' changes while the page is open (DEV: no push notice from the server yet). */
 export const PULL_MS = 2000;
 
-/** The folder a volume is mounted on: its own, under /Cloud, named by the start of its id. */
+/** The folder a volume is mounted on: its own, under /Cloud, named by its whole id (two volumes never share one). */
 export function cloudFolder(vid: string): string {
-  return "/Cloud/" + vid.slice(0, 8);
+  return "/Cloud/" + vid;
 }
 
 /** A folder made again at the same path gets a fresh base too. */
@@ -104,8 +104,23 @@ export async function cloudFiles(ws: Workspace, vid: string) {
   return workspaceFiles(ws, dir.path, dir.fid);
 }
 
-const confirmFirstSync: NonNullable<MountHost["confirmFirstSync"]> = async ({ vid, files }) =>
-  confirm(`${files} file${files === 1 ? "" : "s"} already in ${cloudFolder(vid)} would be uploaded to this drive. Continue?`);
+/** The page's mount host: each volume on its own folder, and a first sync of a folder that holds files asks first
+ *  (files the drive already has, or that are too large, aren't sent, so the question says "may"). */
+export function cloudHost(ws: Workspace, o: { device: string; onState?: (s: SyncState) => void; ask?: (q: string) => boolean }): MountHost {
+  const ask = o.ask ?? ((q: string) => confirm(q));
+  return {
+    core: CORE, device: o.device, askPassphrase, ...(o.onState ? { onState: o.onState } : {}),
+    async confirmFirstSync({ vid, files }) {
+      return ask(`${cloudFolder(vid)} already holds ${files} file${files === 1 ? "" : "s"}; any this drive doesn't have may be uploaded to it. Continue?`);
+    },
+    files: (vid) => cloudFiles(ws, vid),
+    setVolumeInUrl(vid) {
+      const url = new URL(location.href);
+      url.searchParams.set("cloud", vid);
+      history.replaceState(history.state, "", url);
+    },
+  };
+}
 
 export async function bootCloud(ws: Workspace, o: { search: string; device?: string; mount?: HTMLElement }) {
   const param = cloudParam(o.search);
@@ -114,16 +129,7 @@ export async function bootCloud(ws: Workspace, o: { search: string; device?: str
   const onState = (s: SyncState) => { (line ??= statusLine()).textContent = words(s); };
   try {
     await ws.mkdir("/Cloud"); // keeps an existing folder, refuses a file of that name
-    const mounted = await mountCloud(param, {
-      core: CORE, device: o.device ?? deviceName(), askPassphrase, onState, confirmFirstSync,
-      // (each volume its own folder under /Cloud)
-      files: (vid) => cloudFiles(ws, vid),
-      setVolumeInUrl(vid) {
-        const url = new URL(location.href);
-        url.searchParams.set("cloud", vid);
-        history.replaceState(history.state, "", url);
-      },
-    });
+    const mounted = await mountCloud(param, cloudHost(ws, { device: o.device ?? deviceName(), onState }));
     // (others' changes, every PULL_MS while the page is visible; syncs never overlap)
     if (mounted) setInterval(() => { if (document.visibilityState === "visible") void mounted.sync.sync(); }, PULL_MS);
     return mounted;

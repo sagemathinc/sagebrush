@@ -28,14 +28,38 @@ for (const search of ["?cloud=new", "?cloud=" + "a".repeat(26)]) {
   const c = deviceName({ getItem: (k) => m2.get(k) ?? null, setItem: (k, v) => m2.set(k, v) });
   assert.match(c, /^browser-[0-9a-f]{6}$/);
 }
-assert.equal(M.cloudFolder("abcdefghijklmnopqrstuvwxyz"), "/Cloud/abcdefgh");
+assert.equal(M.cloudFolder("abcdefghijklmnopqrstuvwxyz"), "/Cloud/abcdefghijklmnopqrstuvwxyz");
+// The page's host: two volumes whose ids share a long start get different folders, and a first sync asks (and a no
+// mounts nothing).
+{
+  const made = [];
+  const ws = {
+    identity: { workspace: "one", generation: 1 },
+    mkdir: async (p) => { made.push(p); return { path: p, kind: "folder", fid: "f:" + p }; },
+  };
+  const asked = [];
+  let answer = false;
+  const host = M.cloudHost(ws, { device, ask: (q) => (asked.push(q), answer) });
+  const a = "abcdefghijklmnopqrstuvwxy0", b = "abcdefghijklmnopqrstuvwxy1";
+  const fa = await host.files(a), fb = await host.files(b);
+  assert.deepEqual(made, ["/Cloud/" + a, "/Cloud/" + b]);
+  assert.notEqual(fa.scope, fb.scope);
+  assert.equal(typeof host.confirmFirstSync, "function");
+  assert.equal(await host.confirmFirstSync({ vid: a, files: 3 }), false);
+  answer = true;
+  assert.equal(await host.confirmFirstSync({ vid: a, files: 1 }), true);
+  assert.deepEqual(asked, [
+    `/Cloud/${a} already holds 3 files; any this drive doesn't have may be uploaded to it. Continue?`,
+    `/Cloud/${a} already holds 1 file; any this drive doesn't have may be uploaded to it. Continue?`,
+  ]);
+}
 // Reopening makes a missing folder again. Its old base mustn't turn that into a deletion of every file.
 {
   const vid = "abcdefghijklmnopqrstuvwxyz";
   let fid = "first";
   const ws = {
     identity: { workspace: "one", generation: 1 },
-    async mkdir(path) { return { path, kind: "folder", fid }; },
+    mkdir: async (p) => ({ path: p, kind: "folder", fid }),
     async stat(path) { return { path, kind: "folder", fid }; },
     async list() { return []; },
   };
@@ -47,4 +71,4 @@ assert.equal(M.cloudFolder("abcdefghijklmnopqrstuvwxyz"), "/Cloud/abcdefgh");
   assert.notEqual(fresh.scope, files.scope);
   assert.equal((await fresh.list()).size, 0);
 }
-console.log("cloud boot: each volume's folder is /Cloud/<first 8 of its id>; absent and invalid addresses do nothing; both mount paths report a blocked folder; a browser's name is made once and kept");
+console.log("cloud boot: each volume's folder is /Cloud/<its id>, the page's host asks before a first sync; absent and invalid addresses do nothing; both mount paths report a blocked folder; a browser's name is made once and kept");

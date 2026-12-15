@@ -391,6 +391,26 @@ try {
     }
   }
 
+  // ---- an upgrade: a base kept before folders were per volume (by volume and device only) never applies to the new
+  // folder, so its being empty isn't a deletion of every file
+  {
+    const v = await VolumeSync.create(client1, mockCore, pass);
+    const store = memStore();
+    const opts = { vid: v, client: client1, repo: await VolumeSync.open(client1, mockCore, v, pass), device: "dev-u", store };
+    const old = memFiles();
+    old.put("a", "one");
+    old.put("b", "two");
+    await new VolumeSync(old, opts).sync();
+    ok(store.get(`sagebrush-cloud-volume:${v}:dev-u`), "the old page kept its base by volume and device");
+    const ws = memWorkspace();
+    ws.entries.set("/Cloud/" + v, { path: "/Cloud/" + v, kind: "folder" });
+    const files = workspaceFiles(ws, "/Cloud/" + v);
+    const sync = new VolumeSync(files, opts);
+    const s = await sync.sync();
+    ok(s.generation === 1 && (await client1.head(v)).generation === 1 && [...(await files.list()).keys()].sort().join() === "a,b",
+      "the new empty folder pulls both files and pushes no deletion: " + JSON.stringify(s));
+  }
+
   // ---- files known to the workspace but still to be fetched: never a local removal
   {
     const v = await VolumeSync.create(client1, mockCore, pass);
