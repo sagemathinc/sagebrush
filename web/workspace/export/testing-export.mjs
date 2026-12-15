@@ -15,11 +15,13 @@ const zip = await import("./zip.ts");
 
 /**
  * Exports `ws`. Options: `quota` (the OPFS stand-in's), `noOpfs` (the Blob path), `hooks` (more __SB_EXPORT_TEST__
- * hooks: caps and the rest). Resolves to { stopped, plan, result, name, sink, bytes, scratchLeft, root } with `stopped`
+ * hooks: caps and the rest), `onRoot` (told the stand-in's directory: a row can see it removed). Resolves to { stopped, plan, result, name, sink, bytes, scratchLeft, root } with `stopped`
  * the ExportStopped's words when the export stopped, else null, and `sink` "opfs" or "blob" (the sink that handed it).
  */
-export async function exportNow(ws, { quota = 2 ** 34, noOpfs = false, hooks = {}, maxFileBytes = 200 * 2 ** 20 } = {}) {
+export async function exportNow(ws, { quota = 2 ** 34, noOpfs = false, hooks = {}, maxFileBytes = 200 * 2 ** 20, onRoot } = {}) {
   const root = mkdtempSync(join(tmpdir(), "sb-export-opfs-"));
+  // (an observer that throws still leaves no directory behind)
+  try { onRoot?.(root); } catch (e) { rmSync(root, { recursive: true, force: true }); throw e; }
   installOpfs(root, { quota });
   process.env.SB_TEST_OPFS_ROOT = root;
   process.env.SB_TEST_OPFS_QUOTA = String(quota);
