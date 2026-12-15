@@ -99,6 +99,7 @@ const AGENT_URL = `https://github.com/sagemathinc/sagebrush-agent/releases/downl
 const TRANSIENT = (status) => status === 403 || status === 408 || status === 429 || status >= 500;
 async function fetchPinned(url, tries = 5) {
   let failSim = Number(process.env.E2E2_FAIL_DOWNLOADS ?? 0);
+  const seen = [];
   for (let i = 1; ; i++) {
     let why;
     try {
@@ -110,7 +111,8 @@ async function fetchPinned(url, tries = 5) {
       if (/^https:\/\/\S+: \d+$/.test(e.message)) throw e;
       why = e.message;
     }
-    if (i >= tries) throw new Error(`${url}: ${why}, ${tries} times (GitHub's release download; a CI rerun gets it, then the cache keeps it)`);
+    seen.push(why);
+    if (i >= tries) throw new Error(`${url}: failed ${tries} times (${seen.join(", ")}; GitHub's release download: a CI rerun gets it, then the cache keeps it)`);
     console.log(`note the agent's tarball: ${why} from GitHub (try ${i} of ${tries}); trying again in ${2 ** i} s`);
     await new Promise((r) => setTimeout(r, 2 ** i * 1000));
   }
