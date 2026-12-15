@@ -29,6 +29,11 @@
   "owner": "MATLAB graphics (axis limits)",
   "reason": "docstrings and properties about plot axis limits (XLim/YLim, XLimitMethod 'tight'/'tickaligned', axis tight/image/equal/square): no resource limit or refusal"
  },
+ "lib/_matlab_plot.py :: Axes.set_prop :: self.props[k[:4]] = self.auto_limits(k[0]) #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "plot axis limits (XLim/YLim) frozen at their shown value when a limit mode turns manual: no resource limit or refusal"
+ },
  "lib/_matlab_plot.py :: Axes.tight_method :: return _m._text(self.props.get(axis.upper() + \"LimitMethod\", _m.Char(\"tickaligned\"))) == \"tight\" #0": {
   "class": "none",
   "owner": "MATLAB graphics (axis limits)",
