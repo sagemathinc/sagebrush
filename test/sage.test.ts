@@ -253,6 +253,57 @@ test("an algebraic number's conversion checks its digit cap before asking the ro
   assert.ok(Date.now() - t < WALL(30000));
 });
 
+test("SR() of a rational or Gaussian rational algebraic number is that number; any other is refused clearly (#5391)", () => {
+  // (SR(AA(1/5)) and SR(QQbar(1/5)) were TypeErrors; Sage 10.10 gives 1/5, and
+  // x + AA(1/5) is x + 1/5. Sage keeps an irrational one in SR as a numeric
+  // constant printed as its interval, which sagebrush has no form for yet: SR()
+  // refuses it, and arithmetic with an expression still falls to QQbar's own)
+  const src = "for v in (AA(1/5), QQbar(1/5), AA(-7/3), QQbar(0), QQbar(1 + 2*I), QQbar(-4).sqrt(), 3 - QQbar(-1/4).sqrt(), QQbar(I)^2, AA(2).sqrt()^2):\n" +
+    " s = SR(v)\n print(s, s.parent(), bool(s == v))\n" +
+    "print(x + AA(1/5), AA(1/5)*x, x*QQbar(I), sin(AA(1/5)))\n" +
+    "for v in (QQbar(2).sqrt(), AA(2).sqrt(), QQbar(2).sqrt()*QQbar(I), QQbar(2).nth_root(3)):\n" +
+    " try:\n  SR(v)\n except NotImplementedError as e:\n  print(type(e).__name__, e)\n" +
+    "print(sqrt(3) + QQbar(2).sqrt(), SR(2) < AA(2).sqrt())\n";
+  const refused = (v: string) => `NotImplementedError ${v}, an algebraic number that is not rational or a Gaussian rational, has no symbolic form in sagebrush yet\n`;
+  assert.equal(cli("--sage", "-c", src),
+    "1/5 Symbolic Ring True\n1/5 Symbolic Ring True\n-7/3 Symbolic Ring True\n0 Symbolic Ring True\n" +
+    "2*I + 1 Symbolic Ring True\n2*I Symbolic Ring True\n-1/2*I + 3 Symbolic Ring True\n-1 Symbolic Ring True\n2 Symbolic Ring True\n" +
+    "x + 1/5 1/5*x I*x sin(1/5)\n" +
+    refused("1.414213562373095?") + refused("1.414213562373095?") + refused("1.414213562373095?*I") + refused("1.259921049894873?") +
+    "3.146264369941973? False\n");
+});
+
+test("algebraic numbers in SR keep orders, floor, ceil and sgn as Sage's; any Gaussian rational converts (#5391 review)", () => {
+  // (values as Sage 10.10's: an order with a non-real element of QQbar stays
+  // QQbar's own; floor of an irrational one falls to its own floor, never the
+  // SR() refusal; sgn and floor of a non-real number stay symbolic, sgn(I) was 1
+  // and floor(4*I + 3) a NotImplementedError; 1 + I from a generator other
+  // than x^2 + c, and I from x^4 + 1, convert; a user's class named
+  // AlgebraicNumber is SR's TypeError)
+  const src = "print(bool(SR(2) > QQbar(I)), bool(SR(0) < QQbar(I)), floor(AA(2).sqrt()), ceil(-AA(2).sqrt()))\n" +
+    "print(sgn(QQbar(I)), sgn(I), sgn(SR(-2/3)), floor(QQbar(3 + 4*I)), ceil(QQbar(3 + 4*I)), floor(QQbar(7/2)))\n" +
+    "for v in (QQbar(2*I).sqrt(), QQbar(-1).sqrt().sqrt()^2, 1/3 - QQbar(-2*I).sqrt()):\n s = SR(v)\n print(s, bool(s == v))\n" +
+    "class AlgebraicNumber: pass\ntry:\n SR(AlgebraicNumber())\nexcept TypeError as e:\n print(type(e).__name__)\n";
+  assert.equal(cli("--sage", "-c", src),
+    "True True 1 -1\n" +
+    "sgn(I) sgn(I) -1 floor(4*I + 3) ceil(4*I + 3) 3\n" +
+    "I + 1 True\nI True\nI - 2/3 True\n" +
+    "TypeError\n");
+});
+
+test("an order of a non-real expression with QQbar is QQbar's; a Gaussian rational with a tiny imaginary part converts (#5391 review 2)", () => {
+  // (values as Sage 10.10's: bool(SR(I) < QQbar(2)) and bool(SR(I) > QQbar(0))
+  // were False; SR(2) + v for v = 1 + I/10^200 written in a degree-4
+  // generator raised ArithmeticError from imag(), now the sign of the
+  // imaginary part comes from a certified ball)
+  const src = "print(bool(SR(I) < QQbar(2)), bool(SR(I) > QQbar(0)), SR(1/5) < AA(1/2), x < AA(1/2))\n" +
+    "for v in (1 + QQbar(I).nth_root(3)^3/10^200, 1 - QQbar(I).nth_root(3)^3/10^200):\n" +
+    " print(bool((SR(2) + v) == (3 + (v - 1))), bool(SR(v) == v), bool(SR(v) == 1 + (v - 1)))\n" +
+    "print(bool((SR(2) + (1 + QQbar(I).nth_root(3)^3/10^200)) == (3 + I/10^200)))\n";
+  assert.equal(cli("--sage", "-c", src),
+    "True True 1/5 < 1/2 x < 1/2\nTrue True True\nTrue True True\nTrue\n");
+});
+
 test("a quotient ring keeps at most a few sum quotients for reuse (HARD-ACE-1)", () => {
   // (the cache was unbounded and kept on both parents: 2,000 temporary
   // quotients mixed with one stayed reachable from it)
@@ -298,4 +349,91 @@ test("matrix(QQ, r, c, f) converts each value strictly before the next call (COR
   const src = "from fractions import Fraction\nclass V(Fraction):\n @property\n def numerator(self):\n  if self.n == 0: raise TypeError('not rational yet')\n  return self.n\n @property\n def denominator(self): return 1\n" +
     "v = V(1)\nv.n = 0\ncalls = []\ndef f(i, j):\n calls.append((int(i), int(j)))\n v.n = int(i + j)\n return v\ntry:\n print(matrix(QQ, 2, 2, f).list())\nexcept TypeError as e:\n print('TypeError', e, calls)\n";
   assert.equal(cli("--sage", "-c", src), "TypeError not rational yet [(0, 0)]\n");
+});
+
+test("block_matrix: ragged block rows without subdivisions, refused with them; blocks of unequal heights refused (#5115)", () => {
+  // (both raised IndexError; values and the first refusal as Sage 10.10's:
+  // without subdivisions each block row is built by itself, a scalar as a
+  // square block of the row's height, and the rows must have one total width)
+  const src = "A = matrix(ZZ, [[1]]); B = matrix(ZZ, [[2, 3]]); C = matrix(ZZ, 2, 2, [1, 2, 3, 4])\n" +
+    "def show(f):\n try:\n  m = f(); print(m.dimensions(), m.list(), m.subdivisions())\n except ValueError as e:\n  print('ValueError', e)\n" +
+    "show(lambda: block_matrix([[B], [A, A]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[B], [A, 5]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[C, 7], [A, A, B]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[A, 0], [A]], subdivide=True))\n" +
+    "show(lambda: block_matrix([[A, 0], [A]]))\n" +
+    "show(lambda: block_matrix([[B], [A, A, A]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[C, B]]))\n" +
+    "show(lambda: block_matrix([[B, C]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[C, B], [A, A]], subdivide=False))\n";
+  assert.equal(cli("--sage", "-c", src), [
+    "(2, 2) [2, 3, 1, 1] ([], [])",
+    "(2, 2) [2, 3, 1, 5] ([], [])",
+    "(3, 4) [1, 2, 7, 0, 3, 4, 0, 7, 1, 1, 2, 3] ([], [])",
+    "ValueError list of rows is not valid (rows are wrong types or lengths)",
+    "ValueError list of rows is not valid (rows are wrong types or lengths)",
+    "ValueError incompatible submatrix widths",
+    "ValueError incompatible submatrix heights",
+    "ValueError incompatible submatrix heights",
+    "ValueError incompatible submatrix heights",
+    "",
+  ].join("\n"));
+});
+
+test("block_matrix of ragged block rows infers a scalar's width from its column or its row, and its height (PR #10429 review)", () => {
+  // (values and refusals as Sage 10.10's, from the review: a zero takes its
+  // column's width or the rest of its row, a row of scalars alone is as high
+  // as they are wide, two unknown widths in a row are refused, an empty row
+  // is 0 high, heights are checked before widths, a string is not a block;
+  // and the widths of 8000 block rows are summed once each, not 8000 times)
+  const src = "A = matrix(ZZ, [[1]]); B = matrix(ZZ, [[2, 3]]); C = matrix(ZZ, [[1, 2], [3, 4]]); D = matrix(ZZ, [[4, 5, 6, 7]])\n" +
+    "Z = matrix(ZZ, 1, 0); E = matrix(ZZ, 0, 0)\n" +
+    "def f(g):\n try:\n  m = block_matrix(g, subdivide=False); print(m.dimensions(), m.list())\n except ValueError as e:\n  print('ValueError', e)\n" +
+    "f([[B, A, Z], [0, A]]); f([[D], [A, 0]]); f([[B, B, Z], [3, 4]]); f([[A, 0, A, 0], [D]]); f([[], [E]]); f([[A, C], [D]]); f([[B], [A, '3']])\n" +
+    "f([[E] * 8000] + [[E]] * 8000)\n";
+  assert.equal(cli("--sage", "-c", src), [
+    "(2, 3) [2, 3, 1, 0, 0, 1]",
+    "(2, 4) [4, 5, 6, 7, 1, 0, 0, 0]",
+    "(3, 4) [2, 3, 2, 3, 3, 0, 4, 0, 0, 3, 0, 4]",
+    "ValueError insufficient information to determine submatrix widths",
+    "(0, 0) []",
+    "ValueError incompatible submatrix heights",
+    "ValueError a block must be a matrix or a ring element, not '3'",
+    "(0, 0) []",
+    "",
+  ].join("\n"));
+});
+
+test("block_matrix of ragged block rows: scalars alone are square blocks of one size; an explicit ring converts strings (PR #10429 review 2)", () => {
+  // (values and refusals as Sage 10.10's, from the review: a row of scalars
+  // alone is split into equal square blocks, not sized by other rows'
+  // columns, which lost a block or the whole row; a zero beside a matrix is
+  // the rest of its row; a string block is converted into a ring given)
+  const src = "A = matrix(ZZ, [[1]]); B = matrix(ZZ, [[2, 3]]); D = matrix(ZZ, [[4, 5, 6, 7]]); Z = matrix(ZZ, 1, 0)\n" +
+    "def f(g, *R):\n try:\n  m = block_matrix(*(R + (g,)), subdivide=False); print(m.dimensions(), m.list())\n except ValueError as e:\n  print('ValueError', e)\n" +
+    "f([[3, 4], [D]]); f([[Z, B, Z], [3, 4]]); f([[B, A, Z], [3, 4]]); f([[matrix(ZZ, [[11, 12]])], [0, matrix(ZZ, [[21]])]])\n" +
+    "f([[A, '3']], ZZ); f([[B], [A, '3']], ZZ)\n";
+  assert.equal(cli("--sage", "-c", src), [
+    "(3, 4) [3, 0, 4, 0, 0, 3, 0, 4, 4, 5, 6, 7]",
+    "(2, 2) [2, 3, 3, 4]",
+    "ValueError incompatible submatrix widths",
+    "(2, 2) [11, 12, 0, 21]",
+    "(1, 2) [1, 3]",
+    "(2, 2) [2, 3, 1, 3]",
+    "",
+  ].join("\n"));
+});
+
+test("block_matrix of ragged block rows: a zero in a row of scalars alone leaves its height unknown (PR #10429 review 3)", () => {
+  // (values and refusals as Sage 10.10's: a row of scalars alone is as high as
+  // its nonzero scalars' square blocks; with a zero in it Sage refuses, where
+  // a block of zero rows had been invented)
+  const src = "A = matrix(ZZ, [[1]]); B = matrix(ZZ, [[2, 3]]); D = matrix(ZZ, [[4, 5, 6, 7]])\n" +
+    "def f(g):\n try:\n  m = block_matrix(g, subdivide=False); print(m.dimensions(), m.list())\n except ValueError as e:\n  print('ValueError', e)\n" +
+    "f([[A, A], [0]]); f([[0], [A, A]]); f([[D], [5, 0]]); f([[D], [0, 1/2]]); f([[A, A], [1, 0, 2]]); f([[B], [0, 0, 0]]); f([[D], [5, 6]])\n";
+  assert.equal(cli("--sage", "-c", src), [
+    ...Array(6).fill("ValueError insufficient information to determine submatrix heights"),
+    "(3, 4) [4, 5, 6, 7, 5, 0, 6, 0, 0, 5, 0, 6]",
+    "",
+  ].join("\n"));
 });

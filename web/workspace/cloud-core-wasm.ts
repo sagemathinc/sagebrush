@@ -18,10 +18,23 @@ let modulePromise: Promise<WebAssembly.Module> | undefined;
 // (a failed load isn't kept: the next call fetches the module again)
 const compileOnce = () => (modulePromise ??= load().catch((e) => { modulePromise = undefined; throw e; }));
 
+// The site's build (web/build.ts CLOUD_CORE_DEFINE) defines the module's sha256: the page then fetches the pinned
+// module the build copied beside its bundle, named by its hash (a deploy's new bytes are never an old cache entry), and
+// compiles it only if its bytes are those.  Without the define (Bun running this file from the checkout: the tests)
+// it reads the checkout's wasm/, as built or fetched there.
+declare const __SB_CLOUD_CORE_HASH__: string | undefined;
+const PINNED: string | null = typeof __SB_CLOUD_CORE_HASH__ === "string" ? __SB_CLOUD_CORE_HASH__ : null;
+
 async function load() {
-  const res = await fetch(new URL("../../wasm/sagebrush-cloud-core.wasm", import.meta.url));
+  const url = PINNED ? new URL(`sagebrush-cloud-core.wasm?h=${PINNED.slice(0, 16)}`, import.meta.url) : new URL("../../wasm/sagebrush-cloud-core.wasm", import.meta.url);
+  const res = await fetch(url);
   if (!res.ok) throw new Error(`cloud-core wasm: HTTP ${res.status}`);
-  return WebAssembly.compile(await res.arrayBuffer());
+  const bytes = await res.arrayBuffer();
+  if (PINNED) {
+    const got = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    if (got !== PINNED) throw new Error(`cloud-core wasm: sha256 ${got}, not the build's ${PINNED}`);
+  }
+  return WebAssembly.compile(bytes);
 }
 
 async function instance() {
