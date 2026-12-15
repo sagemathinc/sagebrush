@@ -1,0 +1,220 @@
+== context.fail-second
+('ValueError: Value must be a nonnegative integer or None', 2, 7, '0    1.23\ndtype: float64')
+== context.fail-other
+("ValueError: Value must be an instance of <class 'NoneType'>|<class 'int'>", 2, 7, '0    1.23\ndtype: float64')
+== context.fail-key
+('OptionError: "No such keys(s): \'display.nosuch\'"', 2, 7, '0    1.23\ndtype: float64')
+== context.after
+(6, 60)
+== context.body-raises
+6
+== context.decorator
+((1, 1, 2), (2, 3, 2), 'f', 3)
+== context.decorator-after
+6
+== context.decorator-bad
+('Value must be a nonnegative integer or None', 6)
+== validate.precision.0
+('ValueError: Value must be a nonnegative integer or None', 6, '0    1.234\ndtype: float64')
+== validate.precision.1
+('ValueError: Value must be a nonnegative integer or None', 6, '0    1.234\ndtype: float64')
+== validate.precision.2
+('ValueError: Value must be a nonnegative integer or None', 6, '0    1.234\ndtype: float64')
+== validate.precision.3
+('ValueError: Value must be a nonnegative integer or None', 6, '0    1.234\ndtype: float64')
+== validate.precision.4
+('True', '0    1.2\ndtype: float64')
+== validate.precision.5
+('ValueError: Value must be a nonnegative integer or None', 6, '0    1.234\ndtype: float64')
+== validate.precision.6
+('ValueError: Value must be a nonnegative integer or None', 6, '0    1.234\ndtype: float64')
+== validate.display.max_rows
+!! ValueError: Value must be a nonnegative integer or None
+== validate.display.width
+!! ValueError: Value must be an instance of <class 'NoneType'>|<class 'int'>
+== validate.display.min_rows
+!! ValueError: Value must be an instance of <class 'NoneType'>|<class 'int'>
+== validate.display.max_colwidth
+!! ValueError: Value must be a nonnegative integer or None
+== validate.after
+[60, 80, 10, 50, 6]
+== pattern.list
+!! TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+== pattern.set-list
+!! TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+== pattern.reset-list
+!! TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+== pattern.context-list
+!! TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+== pattern.dict
+!! TypeError: cannot use 'dict' as a dict key (unhashable type: 'dict')
+== precision-none.nested
+!! ValueError: Format specifier missing precision
+== precision-none.object
+!! TypeError: unsupported format string passed to NoneType.__format__
+== precision-none.float
+!! TypeError: unsupported format string passed to NoneType.__format__
+== precision-none.int
+'\n0    1\ndtype: int64'
+== precision-none.frame-html
+!! TypeError: unsupported format string passed to NoneType.__format__
+== category.qcut-labels-0
+'\n0     10\n1   -100\ndtype: category\nCategories (2, float64): [10 < -100]'
+== category.qcut-labels-0-html
+'\n<div>\n<style scoped>\n    .dataframe tbody tr th:only-of-type {\n        vertical-align: middle;\n    }\n\n    .dataframe tbody tr th {\n        vertical-align: top;\n    }\n\n    .dataframe thead th {\n        text-align: right;\n    }\n</style>\n<table border="1" class="dataframe">\n  <thead>\n    <tr style="text-align: right;">\n      <th></th>\n      <th>c</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n      <th>0</th>\n      <td>10</td>\n    </tr>\n    <tr>\n      <th>1</th>\n      <td>-100</td>\n    </tr>\n  </tbody>\n</table>\n</div>'
+== category.qcut-labels-3
+'\n       c\n0   10.1\n1 -100.2'
+== category.small-2
+'\n0    1.00e-03\ndtype: category\nCategories (1, float64): [1.00e-03]'
+== category.small-missing
+'\n0    1.00e-03\n1         NaN\n2    2.50e+00\ndtype: category\nCategories (2, float64): [1.00e-03, 2.50e+00]'
+== category.float-6
+'0    1.50\n1    2.25\n2    1.50\ndtype: category\nCategories (2, float64): [1.50, 2.25]'
+== category.large
+'0    10000000.0\n1           1.5\ndtype: category\nCategories (2, float64): [1.5, 10000000.0]'
+== category.int
+'0     3\n1    10\n2     3\ndtype: category\nCategories (2, int64): [3, 10]'
+== category.int-missing
+'0      3\n1     10\n2    NaN\ndtype: category\nCategories (2, int64): [3, 10]'
+== category.int-frame
+'    c    d\n0   3  1.5\n1 -10  2.0\n2   3  3.0'
+== category.int-missing-categories
+'0      1\n1    NaN\ndtype: category\nCategories (2, int64): [1, 2]'
+== category.str
+"0      b\n1      a\n2    NaN\ndtype: category\nCategories (2, str): ['a', 'b']"
+== category.bool
+'0     True\n1    False\ndtype: category\nCategories (2, bool): [False, True]'
+== category.intervals
+'\n0    (0.122, 1.456]\n1    (0.122, 1.456]\n2    (1.456, 2.789]\ndtype: category\nCategories (2, interval[float64, right]): [(0.122, 1.456] < (1.456, 2.789]]'
+== float32.cutoff-6
+'\n0    0.000001\ndtype: float32'
+== float32.cutoff-0
+'\n0    1\ndtype: float32'
+== float32.cutoff-3
+'\n0    0.001\ndtype: float32'
+== float32.cutoff-10
+'\n0    0.0000000001\ndtype: float32'
+== float32.mixed
+'0    0.000001\n1    0.500000\ndtype: float32'
+== float32.large
+'0    1.000000e+06\n1    5.000000e-01\n2    1.000000e+06\ndtype: float32'
+== float32.frame
+'          a         b\n0  0.000001  0.000001\n1  2.000000  2.000000'
+== float64.cutoff
+'0    0.000001\ndtype: float64'
+== to_numeric.neg-zero
+('0   -0.0\n1    0.5\ndtype: float64', True, 'float64')
+== to_numeric.neg-zero-0
+'\n0   -0e+00\n1    5e-01\ndtype: float64'
+== to_numeric.neg-zero-forms
+[True, True, False, False, True, True, False]
+== to_numeric.neg-zero-bytes
+[True, False]
+== to_numeric.neg-zero-int
+([0, 1], 'int64')
+== to_numeric.neg-zero-scalar
+('np.int64(0)', 'int64')
+== to_numeric.neg-zero-missing
+[True, False]
+== to_numeric.neg-zero-downcast
+([-0.0, 0.5], 'float32')
+== float_format.validate
+!! ValueError: Value must be a callable
+== float_format.validate-int
+!! ValueError: Value must be a callable
+== float_format.default
+None
+== float_format.x
+'\n0   x\ndtype: float64'
+== float_format.series
+'\n0            1.2\n1            NaN\n2            0.0\n3   1000000000.0\nName: 0.1, dtype: float64'
+== float_format.types
+'\n        a       b     c\n0 float64 float32 float'
+== float_format.object
+'\n0     1.2\n1       a\n2    None\n3       2\ndtype: object'
+== float_format.frame
+'\n      a  b\n0.5 1.2  1\n1.8 2.0  2'
+== float_format.html
+'\n<div>\n<style scoped>\n    .dataframe tbody tr th:only-of-type {\n        vertical-align: middle;\n    }\n\n    .dataframe tbody tr th {\n        vertical-align: top;\n    }\n\n    .dataframe thead th {\n        text-align: right;\n    }\n</style>\n<table border="1" class="dataframe">\n  <thead>\n    <tr style="text-align: right;">\n      <th></th>\n      <th>a</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n      <th>0</th>\n      <td>1.2</td>\n    </tr>\n    <tr>\n      <th>1</th>\n      <td>NaN</td>\n    </tr>\n  </tbody>\n</table>\n</div>'
+== float_format.category
+'\n0   0.2\n1   1.5\n2   0.2\ndtype: category\nCategories (2, float64): [0.2, 1.5]'
+== float_format.categorical
+'\n[0.2, 1.5]\nCategories (2, float64): [0.2, 1.5]'
+== float_format.index
+"\nIndex([0.25, 1.5], dtype='float64')"
+== float_format.nested
+'\n0    [1.25]\ndtype: object'
+== float_format.width
+'\n0       <#>\n1     <###>\n2   <#####>\ndtype: float64'
+== float_format.raises
+!! ZeroDivisionError: division by zero
+== float_format.int-column
+'\n0    1\n1    2\ndtype: int64'
+== float_format.after
+(None, '0    1.25\ndtype: float64')
+== context.reenter-nested
+[2, "AttributeError: '_GeneratorContextManager' object has no attribute 'args'", 6]
+== context.reenter-after
+[2, 6, "AttributeError: '_GeneratorContextManager' object has no attribute 'args'", 6]
+== context.reenter-failed
+(['ValueError: Value must be a nonnegative integer or None', "AttributeError: '_GeneratorContextManager' object has no attribute 'args'"], 6)
+== context.decorator-recursive
+(3, 3, 6)
+== category.float32-2
+'\n0    9.77e-04\n1    2.50e+00\n2         NaN\ndtype: category\nCategories (2, float32): [9.77e-04, 2.50e+00]\n[9.77e-04, 2.50e+00, NaN]\nCategories (2, float32): [9.77e-04, 2.50e+00]'
+== category.float32-6
+'\n0    0.000977\n1    2.500000\n2         NaN\ndtype: category\nCategories (2, float32): [0.000977, 2.500000]\n[0.000977, 2.500000, NaN]\nCategories (2, float32): [0.000977, 2.500000]'
+== category.float32-html
+'\n<div>\n<style scoped>\n    .dataframe tbody tr th:only-of-type {\n        vertical-align: middle;\n    }\n\n    .dataframe tbody tr th {\n        vertical-align: top;\n    }\n\n    .dataframe thead th {\n        text-align: right;\n    }\n</style>\n<table border="1" class="dataframe">\n  <thead>\n    <tr style="text-align: right;">\n      <th></th>\n      <th>a</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n      <th>0</th>\n      <td>9.77e-04</td>\n    </tr>\n    <tr>\n      <th>1</th>\n      <td>2.50e+00</td>\n    </tr>\n    <tr>\n      <th>2</th>\n      <td>NaN</td>\n    </tr>\n  </tbody>\n</table>\n</div>'
+== category.float32-types
+'\n0   float32\n1   float32\n2       NaN\ndtype: category\nCategories (2, float32): [float32, float32]\n[float32, float32, NaN]\nCategories (2, float32): [float32, float32]'
+== category.float32-small
+'\n[7.81e-03]\nCategories (1, float32): [7.81e-03]'
+== category.object-callback
+"\n[F, 'x', NaN]\nCategories (2, object): [F, 'x']\n0      F\n1      x\n2    NaN\ndtype: category\nCategories (2, object): [F, 'x']"
+== category.object-types
+"\n[float, 'x', NaN]\nCategories (2, object): [float, 'x']"
+== category.object-precision
+"\n0    0.0\n1    hey\ndtype: category\nCategories (2, object): [0.0, 'hey']"
+== float_format.name-float32
+'\n0    1\nName: float32, dtype: int64\n0    1\nName: float64, dtype: int64\n0    1\nName: float64, dtype: int64\n         a\nfloat32   \n0        1'
+== float_format.name-float32-html
+'\n<div>\n<style scoped>\n    .dataframe tbody tr th:only-of-type {\n        vertical-align: middle;\n    }\n\n    .dataframe tbody tr th {\n        vertical-align: top;\n    }\n\n    .dataframe thead th {\n        text-align: right;\n    }\n</style>\n<table border="1" class="dataframe">\n  <thead>\n    <tr style="text-align: right;">\n      <th></th>\n      <th>a</th>\n    </tr>\n    <tr>\n      <th>float32</th>\n      <th></th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n      <th>0</th>\n      <td>1</td>\n    </tr>\n  </tbody>\n</table>\n</div>'
+== name.float32-cutoff
+'\n0    1\nName: 9.77e-04, dtype: int64'
+== categorical.max_colwidth-5
+"\n[1..., NaN]\nCategories (1, float64): [1...]\n[1...]\nCategories (1, int64): [1...]\n[1..., NaN]\nCategories (1, int64): [1...]\n['..., NaN, 'x']\nCategories (2, str): ['a..., 'x']\n[True, F..., NaN]\nCategories (2, bool): [F..., True]\n[1.5, '..., 3, NaN]\nCategories (3, object): [1.5, 3, '...]\n0     1.5\n1    a...\n2       3\n3     NaN\ndtype: category\nCategories (3, object): [1.5, 3, '...]\n[0..., 1..., 2..., 3..., 4..., ..., 1..., 1..., 1..., 1..., 1...]\nLength: 14\nCategories (14, float64): [0..., 1..., 2..., 3..., ..., 1..., 1..., 1..., 1...]\n['..., '..., '..., '..., '..., ..., '..., '..., '..., '..., '...]\nLength: 14\nCategories (14, str): ['w... < 'w... < 'w... < 'w... ... 'w... < 'w... <\n                       'w... < 'w...]"
+== categorical.max_colwidth-8
+"\n[1.12..., NaN]\nCategories (1, float64): [1.12...]\n[1234...]\nCategories (1, int64): [1234...]\n[1234..., NaN]\nCategories (1, int64): [1234...]\n['abc..., NaN, 'x']\nCategories (2, str): ['abcd..., 'x']\n[True, False, NaN]\nCategories (2, bool): [False, True]\n[1.5, 'abc..., 3, NaN]\nCategories (3, object): [1.5, 3, 'abc...]\n0        1.5\n1    abcd...\n2          3\n3        NaN\ndtype: category\nCategories (3, object): [1.5, 3, 'abc...]\n[0.00..., 1.12..., 2.24..., 3.37..., 4.49..., ..., 10.1..., 11.2..., 12.3...,\n 13.4..., 14.6...]\nLength: 14\nCategories (14, float64): [0.00..., 1.12..., 2.24..., 3.37..., ..., 11.2...,\n                           12.3..., 13.4..., 14.6...]\n['wor..., 'wor..., 'wor..., 'wor..., 'wor..., ..., 'wor..., 'wor..., 'wor...,\n 'wor..., 'wor...]\nLength: 14\nCategories (14, str): ['word... < 'word... < 'word... < 'word... ... 'word... <\n                       'word... < 'word... < 'word...]"
+== categorical.max_colwidth-callback
+"\n[ab...]\nCategories (1, float64): [ab...]\n[ab..., NaN]\nCategories (1, float64): [ab...]\n0   ab...\ndtype: category\nCategories (1, float64): [ab...]\n[ab..., 'x']\nCategories (2, object): [ab..., 'x']"
+== categorical.max_colwidth-qcut
+'\n0    (1.4...\n1    (1.4...\n2    (4.8...\n3    (4.8...\ndtype: category\nCategories (2, interval[float64, right]): [(1.4... < (4.8...]'
+== precision-none.all-missing
+!! TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'
+== precision-none.all-missing-float32
+!! TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'
+== precision-none.all-missing-html
+!! TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'
+== precision-none.empty-categories
+!! TypeError: bad operand type for unary -: 'NoneType'
+== precision-none.empty-categories-missing
+!! TypeError: bad operand type for unary -: 'NoneType'
+== precision-none.missing-value-category
+!! TypeError: unsupported format string passed to NoneType.__format__
+== precision-none.name
+!! TypeError: unsupported format string passed to NoneType.__format__
+== precision-none.int-category-missing
+'\n[1, NaN]\nCategories (1, int64): [1]'
+== precision-none.after
+(6, '0    1.25\ndtype: float64')
+== categorical.datetime-max_colwidth-None
+'\n[2026-02-03 01:30:00]\nCategories (1, datetime64[us]): [2026-02-03 01:30:00]\n[2026-02-03 01:30:00, 2027-02-03 01:30:00]\nCategories (2, datetime64[us]): [2026-02-03 01:30:00 < 2027-02-03 01:30:00]\n[2026-02-03, NaT]\nCategories (1, datetime64[us]): [2026-02-03]\n0   2026-02-03 01:30:00\n1                   NaT\ndtype: category\nCategories (1, datetime64[us]): [2026-02-03 01:30:00]\n                    a\n0 2026-02-03 01:30:00\n<div>\n<style scoped>\n    .dataframe tbody tr th:only-of-type {\n        vertical-align: middle;\n    }\n\n    .dataframe tbody tr th {\n        vertical-align: top;\n    }\n\n    .dataframe thead th {\n        text-align: right;\n    }\n</style>\n<table border="1" class="dataframe">\n  <thead>\n    <tr style="text-align: right;">\n      <th></th>\n      <th>a</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n      <th>0</th>\n      <td>2026-02-03</td>\n    </tr>\n  </tbody>\n</table>\n</div>'
+== categorical.datetime-max_colwidth-19
+'\n[2026-02-03 01:30:00]\nCategories (1, datetime64[us]): [2026-02-03 01:30:00]\n[2026-02-03 01:30:00, 2027-02-03 01:30:00]\nCategories (2, datetime64[us]): [2026-02-03 01:30:00 < 2027-02-03 01:30:00]\n[2026-02-03, NaT]\nCategories (1, datetime64[us]): [2026-02-03]\n0   2026-02-03 01:30:00\n1                   NaT\ndtype: category\nCategories (1, datetime64[us]): [2026-02-03 01:30:00]\n                    a\n0 2026-02-03 01:30:00\n<div>\n<style scoped>\n    .dataframe tbody tr th:only-of-type {\n        vertical-align: middle;\n    }\n\n    .dataframe tbody tr th {\n        vertical-align: top;\n    }\n\n    .dataframe thead th {\n        text-align: right;\n    }\n</style>\n<table border="1" class="dataframe">\n  <thead>\n    <tr style="text-align: right;">\n      <th></th>\n      <th>a</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n      <th>0</th>\n      <td>2026-02-03</td>\n    </tr>\n  </tbody>\n</table>\n</div>'
+== categorical.datetime-max_colwidth-18
+'\n[2026-02-03 01:3...]\nCategories (1, datetime64[us]): [2026-02-03 01:3...]\n[2026-02-03 01:3..., 2027-02-03 01:3...]\nCategories (2, datetime64[us]): [2026-02-03 01:3... < 2027-02-03 01:3...]\n[2026-02-03, NaT]\nCategories (1, datetime64[us]): [2026-02-03]\n0   2026-02-03 01:3...\n1                  NaT\ndtype: category\nCategories (1, datetime64[us]): [2026-02-03 01:3...]\n                   a\n0 2026-02-03 01:3...\n<div>\n<style scoped>\n    .dataframe tbody tr th:only-of-type {\n        vertical-align: middle;\n    }\n\n    .dataframe tbody tr th {\n        vertical-align: top;\n    }\n\n    .dataframe thead th {\n        text-align: right;\n    }\n</style>\n<table border="1" class="dataframe">\n  <thead>\n    <tr style="text-align: right;">\n      <th></th>\n      <th>a</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n      <th>0</th>\n      <td>2026-02-03</td>\n    </tr>\n  </tbody>\n</table>\n</div>'
+== categorical.datetime-max_colwidth-10
+'\n[2026-02...]\nCategories (1, datetime64[us]): [2026-02...]\n[2026-02..., 2027-02...]\nCategories (2, datetime64[us]): [2026-02... < 2027-02...]\n[2026-02-03, NaT]\nCategories (1, datetime64[us]): [2026-02-03]\n0   2026-02...\n1          NaT\ndtype: category\nCategories (1, datetime64[us]): [2026-02...]\n           a\n0 2026-02...\n<div>\n<style scoped>\n    .dataframe tbody tr th:only-of-type {\n        vertical-align: middle;\n    }\n\n    .dataframe tbody tr th {\n        vertical-align: top;\n    }\n\n    .dataframe thead th {\n        text-align: right;\n    }\n</style>\n<table border="1" class="dataframe">\n  <thead>\n    <tr style="text-align: right;">\n      <th></th>\n      <th>a</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n      <th>0</th>\n      <td>2026-02-03</td>\n    </tr>\n  </tbody>\n</table>\n</div>'
+== categorical.datetime-max_colwidth-nat
+'\n[2026-02-03 01:30:00.00..., 2026-02-03 00:00:00.00..., NaT]\nCategories (2, datetime64[us]): [2026-02-03 00:00:00.00...,\n                                 2026-02-03 01:30:00.00...]\n0                         NaT\n1   2026-02-03 01:30:00.00...\ndtype: category\nCategories (1, datetime64[us]): [2026-02-03 01:30:00.00...]'
