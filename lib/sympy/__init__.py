@@ -159,6 +159,183 @@ def _eval_sum(terms, work):
     return mp.from_man_exp(total, scale)
 
 
+def _perfect_power(n):
+    """(b, e) with n == b**e and e > 1 as large as it can be, or None."""
+    for e in range(n.bit_length(), 1, -1):
+        r = _iroot(n, e)
+        if r ** e == n:
+            return r, e
+    return None
+
+
+def _iroot(n, e):
+    """The integer part of the e-th root of n >= 0."""
+    if n < 2:
+        return n
+    r = 1 << -(-n.bit_length() // e)
+    while True:
+        s = ((e - 1) * r + n // r ** (e - 1)) // e
+        if s >= r:
+            return r
+        r = s
+
+
+def _small_factors(n, limit=2 ** 15):
+    """n's prime factors up to limit by trial division, what is left over
+    counted as one more factor (SymPy's Integer.factors(limit=2**15))."""
+    out, p = {}, 2
+    while p <= limit and p * p <= n:
+        while n % p == 0:
+            out[p] = out.get(p, 0) + 1
+            n //= p
+        p += 1 if p == 2 else 2
+    if n > 1:
+        out[n] = out.get(n, 0) + 1
+    return out
+
+
+def _int_power(n, x):
+    """SymPy's canonical form of the integer n >= 1 to the rational power x
+    (a Fraction, not an integer): (a Fraction coefficient, {integer base > 1:
+    a Fraction exponent between 0 and 1}), as Integer._eval_power gives it
+    (4**(1/3) is 2**(2/3), 3**(-1/3) is 3**(2/3)/3, 3**(4/3) is 3*3**(1/3))."""
+    from fractions import Fraction
+    from math import gcd
+    if n == 1:
+        return Fraction(1), {}
+    if x < 0:
+        y = -x
+        c, rads = _int_power(n, Fraction(y.numerator * (y.denominator - 1), y.denominator))
+        return c / Fraction(n) ** y.numerator, rads
+    r = _iroot(n, x.denominator)
+    if r ** x.denominator == n:
+        return Fraction(r ** x.numerator), {}
+    pp = _perfect_power(n)
+    factors = {pp[0]: pp[1]} if pp else _small_factors(n)
+    out_int, out_rad, rest = 1, [], {}
+    for p, k in factors.items():
+        whole, part = divmod(k * x.numerator, x.denominator)
+        out_int *= p ** whole
+        if part:
+            g = gcd(part, x.denominator)
+            if g != 1:
+                out_rad.append((p, Fraction(part // g, x.denominator // g)))
+            else:
+                rest[p] = part
+    g = 0
+    for k in rest.values():
+        g = gcd(g, k)
+    base = 1
+    for p, k in rest.items():
+        base *= p ** (k // g)
+    if base == n and out_int == 1 and not out_rad:
+        return Fraction(1), {n: x}
+    terms = [_int_power(p, e) for p, e in out_rad]
+    if g:
+        terms.append(_int_power(base, Fraction(g, x.denominator)))
+    return _mul_powers(Fraction(out_int), terms)
+
+
+def _mul_powers(c, terms):
+    """The product of c and the (coefficient, radicals) terms as SymPy's Mul
+    leaves it: powers of one base add their exponents, and bases with the
+    same exponent multiply into one power, each evaluated again."""
+    rads = {}
+    for tc, tr in terms:
+        c *= tc
+        for b, e in tr.items():
+            rads[b] = rads.get(b, 0) + e
+    while True:
+        by_exp = {}
+        for b, e in rads.items():
+            by_exp.setdefault(e, []).append(b)
+        if all(len(bs) == 1 and 0 < e < 1 for e, bs in by_exp.items()):
+            return c, rads
+        rads, again = {}, []
+        for e, bs in by_exp.items():
+            b = 1
+            for v in bs:
+                b *= v
+            if e.denominator == 1:
+                c *= b ** int(e)
+            else:
+                again.append(_int_power(b, e))
+        for tc, tr in again:
+            c *= tc
+            for b, e in tr.items():
+                rads[b] = rads.get(b, 0) + e
+
+
+def _rational_power(a, x):
+    """SymPy's canonical form of the positive Fraction a to the rational
+    power x, not an integer (Rational._eval_power): (2/3)**(1/3) is
+    2**(1/3)*3**(2/3)/3."""
+    from fractions import Fraction
+    if x < 0:
+        a, x = 1 / a, -x
+    if a.denominator == 1:
+        return _int_power(a.numerator, x)
+    if a.numerator != 1:
+        return _mul_powers(Fraction(1), [_int_power(a.numerator, x), _int_power(a.denominator, -x)])
+    c, rads = _int_power(a.denominator, Fraction(x.numerator * (x.denominator - 1), x.denominator))
+    return c / Fraction(a.denominator) ** x.numerator, rads
+
+
+def _power_parts(e):
+    """The engine expression e as a factor of SymPy's canonical form, or None:
+    a rational is (it, {}), a positive rational to a rational power that is
+    not an integer is _rational_power's (coefficient, radicals)."""
+    from fractions import Fraction
+    k = _kind(e)
+    if k == "num":
+        f = _frac(e)
+        return None if f is None else (f, {})
+    if k == "pow":
+        b, x = e.operands()
+        a, q = _frac(b), _frac(x)
+        if a is not None and q is not None and a > 0 and q.denominator != 1:
+            return _rational_power(a, q)
+    return None
+
+
+class _Radical:
+    """A factor of SymPy's canonical form inside N: the integer n to the
+    rational power e (a Fraction between 0 and 1), or, with e None, the
+    rational coefficient n."""
+    __slots__ = ("n", "e")
+
+    def __init__(self, n, e):
+        self.n, self.e = n, e
+
+    def mpf(self, bits):
+        """Evaluated as evalf does: a coefficient rounded to bits, a square
+        root as evalf_pow's, another power with the exponent at bits + 10 and
+        the base at bits + 15."""
+        from fractions import Fraction
+        from mpmath import libmp as mp
+        n, e = self.n, self.e
+        if e is None:
+            return mp.from_rational(n.numerator, n.denominator, bits)
+        if e == Fraction(1, 2):
+            return mp.mpf_sqrt(mp.from_int(n, bits + 5), bits)
+        work = bits + 10
+        return mp.mpf_pow(mp.from_int(n, work + 5), mp.from_rational(e.numerator, e.denominator, work), bits)
+
+
+def _canonical_mpf(c, rads, prec):
+    """N of c times the product of the radicals n**e, as SymPy evaluates that
+    canonical form: a lone factor as it is, a product as evalf_mul does."""
+    from mpmath import libmp as mp
+    factors = ([_Radical(c, None)] if c != 1 else []) + [_Radical(n, e) for n, e in sorted(rads.items())]
+    if len(factors) < 2:
+        return (factors[0] if factors else _Radical(c, None)).mpf(prec)
+    work = prec + len(factors) + 5
+    product = mp.fone
+    for f in factors:
+        product = mp.mpf_mul(product, f.mpf(work), 3 * work)
+    return mp.mpf_pos(product, prec, mp.round_nearest)
+
+
 class _SingularPower(Exception):
     pass
 
@@ -171,6 +348,8 @@ def _eval_mpf(x, prec, subs, maxprec):
     from mpmath import libmp as mp
     if isinstance(x, _EvalFloat):
         return x._mpf, prec if x else None
+    if isinstance(x, _Radical):
+        return x.mpf(prec), prec
     if isinstance(x, _Float53):
         f = x._exact
         return mp.from_rational(f.numerator, f.denominator, f.numerator.bit_length()), prec
@@ -234,6 +413,16 @@ def _eval_mpf(x, prec, subs, maxprec):
             work += max(10 + step, prec - accuracy)
             step *= 2
     if k == "mul":
+        # (a rational times rational powers of rationals is SymPy's Mul of
+        # their canonical forms: 2*2**(-2/3) is 2**(1/3))
+        parts = [_power_parts(a) for a in args]
+        if any(t is not None and t[1] for t in parts):
+            from fractions import Fraction
+            c, rads = _mul_powers(Fraction(1), [t for t in parts if t is not None])
+            others = [a for a, t in zip(args, parts) if t is None]
+            if not others:
+                return _canonical_mpf(c, rads, prec), prec
+            args = others + ([_Radical(c, None)] if c != 1 else []) + [_Radical(n, r) for n, r in sorted(rads.items())]
         work = prec + len(args) + 5
         product, accuracy = mp.fone, prec
         singular = exact_zero = False
@@ -264,6 +453,9 @@ def _eval_mpf(x, prec, subs, maxprec):
                 if base == mp.fzero and q < 0 and acc is not None:
                     raise _SingularPower
                 return mp.mpf_pow_int(base, int(q), prec), prec
+            parts = _power_parts(e)
+            if parts is not None:
+                return _canonical_mpf(*parts, prec), prec
             if q == 0.5:
                 return mp.mpf_sqrt(at(b, prec + 5), prec), prec
             work = prec + 10
