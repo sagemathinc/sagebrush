@@ -2448,7 +2448,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
         with:
           toolchain: "1.99.1"
-          targets: wasm32-unknown-unknown
+          targets: wasm32-unknown-unknown,wasm32-wasip1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: engine
@@ -2477,6 +2477,11 @@ jobs:
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
       - run: pnpm install --frozen-lockfile
+      - name: check web tests with their own global allocators
+        working-directory: engine
+        run: |
+          cargo check --target wasm32-wasip1 -p sagebrush-web --tests
+          cargo check --target wasm32-unknown-unknown -p sagebrush-web --tests
       - name: build and smoke-test a fresh WebAssembly engine
         env:
           PRODUCED: ${{ needs.wasm-modules.result == 'success' }}
