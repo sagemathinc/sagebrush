@@ -13,10 +13,15 @@ import { parse } from "../pyparse/src/index";
 import { preparse } from "./sagepre";
 import { magmaToPython } from "./magma";
 import { matlabToPython } from "./matlab";
-import { ipythonSyntax } from "./help-syntax";
+import { ipythonSyntax, ipythonCleanup } from "./help-syntax";
 import { analyzeR } from "./r-names";
 
-/** Whether R cells get the names analysis (src/r-names.ts) when analyzeCell isn't told: off, every R cell is opaque. */
+/**
+ * Whether R cells get the names analysis (src/r-names.ts) when analyzeCell isn't told.  Off: every R cell is opaque
+ * (#12615's rule).  The analysis fails safe and its tests set rNames: true; it stays off by default until a conditional
+ * reassignment above a literal initializer and dynamic lookup and removal (exists(nm), rm(list = nm)) are handled and
+ * the GNU R probes run clean (#14516's review).
+ */
 export const R_NAMES_DEFAULT = false;
 import { expandMagics, codeParser } from "./magic-syntax";
 import { isTranslated, type DocumentMode } from "./modes";
@@ -209,12 +214,14 @@ export interface CellAnalysis {
    * (src/notebook-graph.ts).  fnRefs: the names read inside its function bodies (read when one is called, by the
    * calling cell).  Absent when the cell is opaque.
    */
-  ordered?: { defs: Set<string>; refs: Set<string>; deleted: Set<string>; fnRefs: Set<string> };
+  ordered?: { defs: Set<string>; refs: Set<string>; deleted: Set<string>; fnRefs: Set<string>; mutates: Set<string> };
   /**
    * an opaque R cell's kind (src/r-names.ts): "session" binds no name a later cell would read; "dispatch" defines a
    * method later cells may dispatch to; absent: it may bind any name
    */
-  opaqueKind?: "session" | "dispatch";
+  opaqueKind?: "session" | "dispatch" | "unknown";
+  /** a precise R cell that calls nothing: each statement binds a name to a literal (src/r-names.ts) */
+  rLiteral?: boolean;
 }
 
 const clone = (x: any): any =>
@@ -651,19 +658,20 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   // (R, lib/_rill: never parsed as Python)
   if (opts.mode === "r") {
     const none = { defs: new Set<string>(), refs: new Set<string>(), deleted: new Set<string>(), mutations: new Set<string>(), imports: new Map<string, string>(), unbinds: new Set<string>(), outputs: new Set<string>() };
-    // (the R names analysis is OFF by default (R_NAMES_DEFAULT): every R cell is opaque, as #12615 made them, so running
-    // one reruns or stales every cell below it.  On (opts.rNames), its names are page-ordered, opaque only where the
-    // text can't tell; turning it on by default waits on the GNU R probe running clean over the review's findings)
+    // (the R names analysis, off by default (R_NAMES_DEFAULT), on with opts.rNames: page-ordered names, a cell precise only
+    // when its text shows all it does.  Off, every R cell is opaque, as #12615 made them: running one reruns or stales
+    // every cell below it)
     if (!(opts.rNames ?? R_NAMES_DEFAULT)) return { ...none, opaque: true };
     const r = analyzeR(source);
-    return r.opaque ? { ...none, opaque: true, ...(r.kind ? { opaqueKind: r.kind } : {}) } : { ...none, ordered: r.names };
+    // (an opaque cell keeps the names its text shows, for the graph's read-modify-write rule)
+    return r.opaque ? { ...none, opaque: true, ...(r.kind ? { opaqueKind: r.kind } : {}), ...(r.names ? { ordered: r.names } : {}) } : { ...none, ordered: r.names, ...(r.literal ? { rLiteral: true } : {}) };
   }
   // (marimo: some frontends send non-breaking spaces)
   source = source.replaceAll(" ", " ");
   // (IPython's obj? help lines and magics, as the notebook runs them: the
   // code %time and %timeit run is in the tree, %timeit's in its own function)
   const ipython = !isTranslated(opts.mode);
-  if (ipython) source = ipythonSyntax(source, opts.mode === "sage");
+  if (ipython) source = ipythonSyntax(ipythonCleanup(source), opts.mode === "sage");
   if (opts.mode === "sage") source = preparse(source);
   // (the translation's `from _magma import *` brings Magma's functions, not the notebook's names)
   else if (opts.mode === "magma") source = magmaToPython(source, "<cell>").replace(/^from _magma import \*\n/, "");

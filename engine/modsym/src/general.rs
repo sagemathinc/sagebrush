@@ -42,7 +42,12 @@ pub struct Character {
 
 impl Character {
     pub fn trivial(n: u64) -> Self {
-        let exps = (0..n).map(|m| if gcd(m, n) == 1 || n == 1 { 0 } else { u32::MAX }).collect();
+        let exps = (0..n).map(|m| {
+            if m & 0xfff == 0 {
+                sagebrush_interrupt::check();
+            }
+            if gcd(m, n) == 1 || n == 1 { 0 } else { u32::MAX }
+        }).collect();
         Character { n, order: 1, exps }
     }
 
@@ -53,12 +58,17 @@ impl Character {
             return Err("need one exponent per residue mod N".into());
         }
         for a in 0..n {
+            if a & 0xfff == 0 {
+                sagebrush_interrupt::check();
+            }
             let unit = gcd(a, n) == 1 || n == 1;
             if unit != (exps[a as usize] != u32::MAX) {
                 return Err(format!("eps({}) must be defined exactly on units", a));
             }
         }
+        // (n^2 steps: a check every row, n steps)
         for a in 0..n {
+            sagebrush_interrupt::check();
             for b in 0..n {
                 let (ea, eb) = (exps[a as usize], exps[b as usize]);
                 if ea != u32::MAX && eb != u32::MAX {
@@ -99,8 +109,16 @@ impl Character {
     /// x = 1 mod M.
     pub fn conductor(&self) -> u64 {
         let n = self.n;
-        (1..=n).filter(|m| n % m == 0).find(|&m| {
+        (1..=n).filter(|m| {
+            if m & 0xfff == 0 {
+                sagebrush_interrupt::check();
+            }
+            n % m == 0
+        }).find(|&m| {
             (0..n / m).all(|t| {
+                if t & 0xfff == 0 {
+                    sagebrush_interrupt::check();
+                }
                 let x = (1 + t * m) % n;
                 self.exponent(x as i64).map_or(true, |e| e as u64 % self.order == 0)
             })
