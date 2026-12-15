@@ -13,6 +13,7 @@ import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { devtoolsPort } from "../test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname, web = join(here, "..");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -43,9 +44,8 @@ window.ready = true;
   server = spawn("python3", [join(web, "serve.py"), "0"], { env: { ...process.env, SB_DIST: site }, stdio: ["ignore", "pipe", "ignore"] });
   const port = await new Promise((ok, no) => { server.stdout.once("data", (d) => ok(String(d).trim())); setTimeout(() => no(new Error("no server")), 10000); });
   chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", detached: true });
-  let dport;
-  for (let i = 0; i < 200 && !dport; i++) { try { dport = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch { await sleep(50); } }
-  if (!dport) throw new Error("no DevTools port");
+  // (Chrome's port through devtoolsPort, which waits while the file is missing or empty, #13262)
+  const dport = await devtoolsPort(profile, undefined, { child: chrome });
   const targets = await (await fetch(`http://127.0.0.1:${dport}/json`, { signal: AbortSignal.timeout(5000) })).json();
   ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });

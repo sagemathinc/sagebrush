@@ -4,7 +4,7 @@
 
 import * as SP from "./strpos";
 import {
-  T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
+  T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
   dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { glibcPow } from "./libm";
@@ -25,7 +25,7 @@ export const plainArr = (o: any): boolean => o.$cls === undefined;
 const plainSubclassUnpackArr = (c: any, tupleLayout: boolean): boolean => {
   if (c.$unpackIterVer !== c.$ver) {
     c.$unpackIterVer = c.$ver;
-    c.$unpackIterPlain = lookupType(c, "__iter__") === lookupType(tupleLayout ? T.tuple : T.list, "__iter__");
+    c.$unpackIterPlain = isOwnSlot(lookupType(c, "__iter__"), lookupType(tupleLayout ? T.tuple : T.list, "__iter__"));
   }
   return c.$unpackIterPlain;
 };
@@ -443,7 +443,13 @@ function seqRepeat(seq: any, n: any): any {
   return repeatBytes(seq, c);
 }
 export function binaryDunder(a: any, b: any, op: string): any {
-  const [name, rname, sym] = OPS[op];
+  const [name, rname, bsym] = OPS[op];
+  // (an in-place operator's fallback names its own symbol, "+=" or "**=", as
+  // CPython's binary_iop: taken here, for these operands, before any method
+  // runs, so that an operator a method runs names its own, #3473)
+  // (Object.is: a NaN operand is the same operand, #8790)
+  const sym = iopOp === op && Object.is(iopA, a) && Object.is(iopB, b) ? (op === "pow" ? "**" : bsym) + "=" : bsym;
+  iopOp = iopA = iopB = undefined;
   const ta = typeOf(a), tb = typeOf(b);
   const r = binaryNumeric(a, b, op);
   if (r !== NotImplemented) return r;
@@ -522,14 +528,25 @@ function numPrim(x: any): boolean {
   const t = typeof x;
   return t === "number" || t === "bigint" || t === "boolean";
 }
+// The in-place operator whose binary fallback is running, and its operands,
+// for binaryDunder's message (#3473)
+let iopOp: string | undefined, iopA: any, iopB: any;
 function inplace(a: any, b: any, op: string, iname: string): any {
-  if (numPrim(a) && numPrim(b)) return BIN[op](a, b);
-  const f = special(a, iname);
-  if (f !== undefined) {
-    const r = f(a, b);
-    if (r !== NotImplemented) return r;
+  if (!(numPrim(a) && numPrim(b))) {
+    const f = special(a, iname);
+    if (f !== undefined) {
+      const r = f(a, b);
+      if (r !== NotImplemented) return r;
+    }
   }
-  return BIN[op](a, b);
+  iopOp = op;
+  iopA = a;
+  iopB = b;
+  try {
+    return BIN[op](a, b);
+  } finally {
+    iopOp = iopA = iopB = undefined;
+  }
 }
 
 // ------------------------------------------------------------------ arithmetic
@@ -930,7 +947,8 @@ function powSlow(a: any, b: any): any {
   }
   if (isPyInt(a) && isPyInt(b)) {
     if (big(b) >= 0n) return normBig(big(a) ** big(b));
-    if (big(a) === 0n) raise(T.ZeroDivisionError, "0.0 cannot be raised to a negative power");
+    // (both converted to float first, as CPython's int power: an operand past
+    // float's range is its OverflowError, before zero's ZeroDivisionError)
     return floatPow(fv(a)!, fv(b)!);
   }
   const [x, y] = fv2(a, b);
@@ -1122,10 +1140,7 @@ export function iadd(a: any, b: any): any {
   if (typeof a === "string" && typeof b === "string") return SP.glue(a, b);
   // (a Python subclass of list with its own __iadd__ goes through it)
   if (Array.isArray(a) && (a as any).$t !== true && !overrides(a, "__iadd__")) {
-    if (Array.isArray(b)) {
-      const n = b.length;
-      for (let i = 0; i < n; i++) a.push(b[i]);
-    } else forEach(b, (v) => void a.push(v));
+    listExtend(a, b);
     return a;
   }
   return inplace(a, b, "add", "__iadd__");
@@ -1790,28 +1805,47 @@ const hashLane = (v: any): bigint => BigInt.asUintN(64, BigInt(hashExact(v)));
 const M64 = (1n << 64n) - 1n;
 // CPython's tuplehash (xxHash-based) on 64-bit lanes.
 function hashTupleExact(a: any[]): bigint {
+  return mixLanes(a.map(hashLane), true);
+}
+// The tuplehash mix of the items' lanes (withLen false: without the length term, as slice_hash)
+function mixLanes(lanes: bigint[], withLen: boolean): bigint {
   const P1 = 11400714785074694791n, P2 = 14029467366897019727n, P5 = 2870177450012600261n;
   let acc = P5;
-  for (const v of a) {
-    acc = (acc + hashLane(v) * P2) & M64;
+  for (const l of lanes) {
+    acc = (acc + l * P2) & M64;
     acc = ((acc << 31n) | (acc >> 33n)) & M64;
     acc = (acc * P1) & M64;
   }
-  acc = (acc + (BigInt(a.length) ^ (P5 ^ 3527539n))) & M64;
+  if (withLen) acc = (acc + (BigInt(lanes.length) ^ (P5 ^ 3527539n))) & M64;
   if (acc === M64) return 1546275796n;
   return BigInt.asIntN(64, acc);
 }
-// CPython's slice_hash (3.12+): tuplehash's lanes over (start, stop, step), without its length term
+// CPython's slice_hash (3.12+): tuplehash's lanes over (start, stop, step), without its length term. A slice nested
+// in a slice is hashed on an explicit stack, not by recursion, so a deep chain (slice(1, s, 3) thousands deep) still
+// hashes, as in CPython
 export function hashSliceOf(a: any[]): any {
   const P1 = 11400714785074694791n, P2 = 14029467366897019727n, P5 = 2870177450012600261n;
-  let acc = P5;
-  for (const v of a) {
-    acc = (acc + hashLane(v) * P2) & M64;
+  const mix = (acc: bigint, lane: bigint): bigint => {
+    acc = (acc + lane * P2) & M64;
     acc = ((acc << 31n) | (acc >> 33n)) & M64;
-    acc = (acc * P1) & M64;
+    return (acc * P1) & M64;
+  };
+  const stack: { items: any[]; acc: bigint; i: number }[] = [{ items: a, acc: P5, i: 0 }];
+  for (;;) {
+    const f = stack[stack.length - 1];
+    if (f.i < f.items.length) {
+      const v = f.items[f.i];
+      if (v instanceof PySlice) stack.push({ items: [v.start, v.stop, v.step], acc: P5, i: 0 });
+      else { f.acc = mix(f.acc, hashLane(v)); f.i++; }
+      continue;
+    }
+    const h = f.acc === M64 ? 1546275796 : normBig(BigInt.asIntN(64, f.acc));
+    stack.pop();
+    if (stack.length === 0) return h;
+    const p = stack[stack.length - 1];
+    p.acc = mix(p.acc, BigInt.asUintN(64, BigInt(h)));
+    p.i++;
   }
-  if (acc === M64) return 1546275796;
-  return normBig(BigInt.asIntN(64, acc));
 }
 // CPython's frozenset_hash on 64-bit lanes: each element's hash shuffled and xored (order-free), then the size
 // factored in and the bits dispersed
@@ -1876,6 +1910,8 @@ export class ListIter {
     return DONE;
   }
 }
+// (a tuple's iterator: a list's, typed tuple_iterator as CPython's)
+export class TupleIter extends ListIter {}
 export class RangeIter {
   constructor(public cur: number, public stop: number, public step: number) {}
   $next(): any {
@@ -2364,7 +2400,7 @@ export function iter(x: any): any {
 // (x's iterator, or null where x has neither __iter__ nor __getitem__: unpacking words that case as CPython's
 // unpack_iterable does, "cannot unpack non-iterable X object"; an __iter__ that raises is its own error)
 export function iterOrNull(x: any): any {
-  if (Array.isArray(x) && ((x as any).$cls === undefined || layoutPlain((x as any).$cls))) return new ListIter(x);
+  if (Array.isArray(x) && ((x as any).$cls === undefined || layoutPlain((x as any).$cls))) return (x as any).$t === true ? new TupleIter(x) : new ListIter(x);
   if (typeof x === "string") return new StrIter(x);
   const isObj = x !== null && typeof x === "object";
   if (isObj) {
@@ -2427,8 +2463,11 @@ export function stopIteration(value: any): any {
 
 // (Stop is polled every 1024 items: a builtin consuming a long iterable,
 // math.fsum(range(10**12)) say, can be interrupted)
+// (an array: by its items when it is an exact list or tuple, or a subclass keeping the base __iter__; a subclass with
+// its own __iter__ through the iteration protocol, as CPython's PySequence_Fast and PySequence_Tuple iterate it)
+const arrayByItems = (x: any): boolean => Array.isArray(x) && ((x as any).$cls === undefined || plainSubclassUnpackArr((x as any).$cls, (x as any).$t === true));
 export function forEach(x: any, f: (v: any) => void) {
-  if (Array.isArray(x)) {
+  if (arrayByItems(x)) {
     for (let i = 0; i < x.length; i++) {
       if ((i & 1023) === 1023) pollInterrupt();
       f(x[i]);
@@ -2451,12 +2490,46 @@ export function pollInterrupt() {
 }
 
 export function toArray(x: any): any[] {
-  if (Array.isArray(x)) return x.slice();
+  if (arrayByItems(x)) return x.slice();
   const it = iter(x);
   if (it instanceof DictIter) return it.rest();
   const out: any[] = [];
-  for (let v = it.$next(); v !== DONE; v = it.$next()) out.push(v);
+  // (Stop polled as the items come, as the loops over a long iterable poll)
+  for (let v = it.$next(), n = 1; v !== DONE; v = it.$next(), n++) {
+    if ((n & 65535) === 0) pollInterrupt();
+    out.push(v);
+  }
   return out;
+}
+// (a.extend(b), a += b and list.__iadd__, as CPython's list_extend: an exact list or tuple, or a subclass keeping the
+// base __iter__, by its items; anything else item by item, so the items before an error stay appended)
+export function listExtend(a: any[], b: any): void {
+  // (the list extended by itself: list_extend's fast path by its items, whatever its class, its own __iter__ and
+  // length hint never asked)
+  if (b === a) {
+    const n = a.length;
+    for (let i = 0; i < n; i++) a.push(a[i]);
+    return;
+  }
+  if (arrayByItems(b)) {
+    // (a subclass keeping the base __iter__ is asked its length hint too: only an exact list or tuple is list_extend's
+    // fast path)
+    if ((b as any).$cls !== undefined) lengthHint(b);
+    const n = b.length;
+    for (let i = 0; i < n; i++) a.push(b[i]);
+    return;
+  }
+  // (its iterator taken first, then its length hint asked, as list_extend's order; no other consumer asks one)
+  const it = iter(b);
+  lengthHint(b);
+  forEach(it, (v) => void a.push(v));
+}
+// (a list or tuple display's starred item, [*x] or (*x,): CPython's LIST_EXTEND, so list_extend's iterator and
+// length hint)
+export function listItems(x: any): any[] {
+  const a: any[] = [];
+  listExtend(a, x);
+  return a;
 }
 
 // `a, b = x`. Too many values: CPython 3.14 says how many only for an
@@ -2669,15 +2742,32 @@ export function dictCopy(d: PyDict): PyDict {
   for (const [k, v] of d.$m) dictSet(r, dictKeyOf(d, k), v);
   return r;
 }
-export function dictUpdate(d: PyDict, other: any) {
-  if (other instanceof PyDict) {
+const NO_KEYS = {};
+export function dictUpdate(d: PyDict, other: any, merge = false) {
+  // (by its table only when its type keeps dict's __iter__, as CPython's dict_merge; a subclass with its own goes
+  // through keys() and [])
+  if (other instanceof PyDict && (typeOf(other) === T.dict || isOwnSlot(lookupType(typeOf(other), "__iter__"), lookupType(T.dict, "__iter__")))) {
     for (const [k, v] of other.$m) dictSet(d, dictKeyOf(other, k), v);
     return;
   }
-  const keys = special(other, "keys");
-  if (keys !== undefined) {
-    forEach(keys(other), (k) => dictSet(d, k, getitem(other, k)));
-    return;
+  // (a dict subclass with its own __iter__: its keys() found as any attribute, an instance's own too, as CPython's
+  // PyMapping_Keys calls it, every key taken first, then each looked up)
+  // (one with no keys attribute at all, an AttributeError from looking it up included, is an iterable of pairs, as
+  // dict_update_arg's PyObject_GetOptionalAttr and fallback; merging, as PyDict_Copy's dict_merge, keys() is required,
+  // its lookup's error raised, as PyMapping_Keys)
+  if (other instanceof PyDict) {
+    const keysFn = merge ? getattr(other, "keys") : optionalAttr(other, "keys");
+    if (keysFn !== NO_KEYS) {
+      for (const k of toArray(callObj(keysFn, []))) dictSet(d, k, getitem(other, k));
+      return;
+    }
+  } else {
+    const keys = special(other, "keys");
+    if (keys !== undefined) {
+      // (every key taken first, as CPython's PyMapping_Keys, then each looked up)
+      for (const k of toArray(keys(other))) dictSet(d, k, getitem(other, k));
+      return;
+    }
   }
   let i = 0;
   forEach(other, (item) => {
@@ -3156,6 +3246,17 @@ export function arrDel(o: any[], k: any): void {
 
 // `str % args`, filled in by format.ts.
 export const strFormatOpHook: { f: (s: string, args: any) => string } = { f: () => "" };
+
+// (an attribute or NO_KEYS where looking it up raises AttributeError, as PyObject_GetOptionalAttr: a property's or
+// __getattribute__'s AttributeError too)
+function optionalAttr(o: any, name: string): any {
+  try {
+    return getattr(o, name);
+  } catch (e) {
+    if (e !== null && typeof e === "object" && isinstance(e, T.AttributeError)) return NO_KEYS;
+    throw e;
+  }
+}
 
 // (r's members the very objects of a's, as many: a set op that changed nothing)
 function sameMembers(a: PySet, r: PySet): boolean {
