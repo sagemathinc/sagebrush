@@ -48,12 +48,12 @@ P dup getpixel: NotImplementedError: PIL.Image.Image.getpixel for this P image i
 P dup asarray: NotImplementedError: PIL.Image.Image.__array__ for this P image is not in Sagebrush yet: its palette repeats a color the image uses, so Sagebrush can't tell which index a pixel has (convert('RGB') or convert('RGBA') first)
 P dup save: NotImplementedError: PIL.Image.Image.save for this P image is not in Sagebrush yet: its palette repeats a color the image uses, so Sagebrush can't tell which index a pixel has (convert('RGB') or convert('RGBA') first)
 P dup convert [[[10, 20, 30], [10, 20, 30], [200, 100, 50]], [[200, 100, 50], [10, 20, 30], [10, 20, 30]]]
-PIL.ImageDraw: NotImplementedError: PIL.ImageDraw is not in Sagebrush yet (Sagebrush's PIL has PIL.Image and PIL.ImageColor)
-PIL.ImageOps: NotImplementedError: PIL.ImageOps is not in Sagebrush yet (Sagebrush's PIL has PIL.Image and PIL.ImageColor)
-PIL.ImageFilter: NotImplementedError: PIL.ImageFilter is not in Sagebrush yet (Sagebrush's PIL has PIL.Image and PIL.ImageColor)
-PIL.ImageFont: NotImplementedError: PIL.ImageFont is not in Sagebrush yet (Sagebrush's PIL has PIL.Image and PIL.ImageColor)
-PIL.ImageEnhance: NotImplementedError: PIL.ImageEnhance is not in Sagebrush yet (Sagebrush's PIL has PIL.Image and PIL.ImageColor)
-from PIL import ImageDraw: NotImplementedError: PIL.ImageDraw is not in Sagebrush yet (Sagebrush's PIL has PIL.Image and PIL.ImageColor)
+PIL.ImageOps: NotImplementedError: PIL.ImageOps is not in Sagebrush yet (Sagebrush's PIL has PIL.Image, PIL.ImageColor, PIL.ImageDraw and PIL.ImageFont)
+PIL.ImageFilter: NotImplementedError: PIL.ImageFilter is not in Sagebrush yet (Sagebrush's PIL has PIL.Image, PIL.ImageColor, PIL.ImageDraw and PIL.ImageFont)
+PIL.ImageEnhance: NotImplementedError: PIL.ImageEnhance is not in Sagebrush yet (Sagebrush's PIL has PIL.Image, PIL.ImageColor, PIL.ImageDraw and PIL.ImageFont)
+PIL.ImageChops: NotImplementedError: PIL.ImageChops is not in Sagebrush yet (Sagebrush's PIL has PIL.Image, PIL.ImageColor, PIL.ImageDraw and PIL.ImageFont)
+PIL.ImageDraw2: NotImplementedError: PIL.ImageDraw2 is not in Sagebrush yet (Sagebrush's PIL has PIL.Image, PIL.ImageColor, PIL.ImageDraw and PIL.ImageFont)
+from PIL import ImageOps: NotImplementedError: PIL.ImageOps is not in Sagebrush yet (Sagebrush's PIL has PIL.Image, PIL.ImageColor, PIL.ImageDraw and PIL.ImageFont)
 Image.blend: NotImplementedError: PIL.Image.blend is not in Sagebrush yet
 Image.composite: NotImplementedError: PIL.Image.composite is not in Sagebrush yet
 Image.alpha_composite: NotImplementedError: PIL.Image.alpha_composite is not in Sagebrush yet
@@ -76,3 +76,31 @@ open PCX: NotImplementedError: PIL.Image.open for PCX files is not in Sagebrush 
 open TGA: NotImplementedError: PIL.Image.open for TGA files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
 open WEBP: NotImplementedError: PIL.Image.open for WEBP files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
 p_dup thumbnail eq: NotImplementedError: PIL.Image.Image.__eq__ for this P image is not in Sagebrush yet: its palette repeats a color the image uses, so Sagebrush can't tell which index a pixel has (convert('RGB') or convert('RGBA') first)
+default font text ImageFont False (2, 2, 32, 13) 30 [255, 255, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255]
+ImageDraw.arc: NotImplementedError: PIL.ImageDraw.ImageDraw.arc is not in Sagebrush yet
+ImageDraw.chord: NotImplementedError: PIL.ImageDraw.ImageDraw.chord is not in Sagebrush yet
+ImageDraw.pieslice: NotImplementedError: PIL.ImageDraw.ImageDraw.pieslice is not in Sagebrush yet
+ImageDraw.rounded_rectangle: NotImplementedError: PIL.ImageDraw.ImageDraw.rounded_rectangle is not in Sagebrush yet
+ImageDraw.regular_polygon: NotImplementedError: PIL.ImageDraw.ImageDraw.regular_polygon is not in Sagebrush yet
+ImageDraw.shape: NotImplementedError: PIL.ImageDraw.ImageDraw.shape is not in Sagebrush yet
+line joint curve: NotImplementedError: PIL.ImageDraw.ImageDraw.line with joint='curve' (wider than 4) is not in Sagebrush yet (its joints are pie slices)
+text font_size: NotImplementedError: PIL.ImageFont.load_default(size) (a TrueType font) is not in Sagebrush yet (Sagebrush's PIL has the bitmap default font, ImageFont.load_default())
+text embedded_color: NotImplementedError: PIL.ImageDraw.ImageDraw.text with embedded_color=True is not in Sagebrush yet
+draw P: NotImplementedError: PIL.ImageDraw for mode 'P' is not in Sagebrush yet (Sagebrush's ImageDraw has it for modes 1, L, LA, RGB, RGBA and I;16)
+coordinates ndarray: !! no error
+bitmap L: NotImplementedError: PIL.ImageDraw.ImageDraw.bitmap of a mode 'L' image (blended) is not in Sagebrush yet (Sagebrush's ImageDraw draws mode 1 bitmaps)
+line 2**30 sloped, past its first minor step: NotImplementedError: PIL.ImageDraw lines whose integer arithmetic overflows is not in Sagebrush yet (Pillow's Draw.c wraps its ints there)
+line joint curve, blended: NotImplementedError: PIL.ImageDraw.ImageDraw.line with joint='curve' (wider than 4) is not in Sagebrush yet (its joints are pie slices)
+after the refusal (255, 255, 255) 255
+after the retry (255, 127, 127)
+polygon whose outline overflows, filled: NotImplementedError: PIL.ImageDraw lines whose integer arithmetic overflows is not in Sagebrush yet (Pillow's Draw.c wraps its ints there)
+line whose third segment overflows: NotImplementedError: PIL.ImageDraw lines whose integer arithmetic overflows is not in Sagebrush yet (Pillow's Draw.c wraps its ints there)
+untouched 000000000000000000000000
+floodfill: NotImplementedError: PIL.ImageDraw.floodfill is not in Sagebrush yet
+load_default size: NotImplementedError: PIL.ImageFont.load_default(size) (a TrueType font) is not in Sagebrush yet (Sagebrush's PIL has the bitmap default font, ImageFont.load_default())
+truetype: NotImplementedError: PIL.ImageFont.truetype (TrueType and OpenType fonts) is not in Sagebrush yet (Sagebrush's PIL has the bitmap default font, ImageFont.load_default())
+ImageFont.load: NotImplementedError: PIL.ImageFont.load (PIL font files) is not in Sagebrush yet (Sagebrush's PIL has the bitmap default font, ImageFont.load_default())
+FreeTypeFont: NotImplementedError: PIL.ImageFont.FreeTypeFont is not in Sagebrush yet
+getmask: NotImplementedError: PIL.ImageFont.ImageFont.getmask (Pillow's internal image core) is not in Sagebrush yet; ImageDraw.Draw(im).text draws with the font
+ImageFont.nosuch: !! AttributeError: module 'PIL.ImageFont' has no attribute 'nosuch'
+draw.nosuch: !! AttributeError: 'ImageDraw' object has no attribute 'nosuch'
