@@ -504,7 +504,7 @@ async function deleteThread(t: Thread) {
   state.threads = state.threads.filter((x) => x.id !== t.id);
   try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
   if (!state.threads.length) { $("#new").click(); return; }
-  if (state.current === t.id) { state.current = state.threads.at(-1)!.id; openArtifact = current().artifacts.at(-1)?.id ?? null; }
+  if (state.current === t.id) { state.current = state.threads.at(-1)!.id; openArtifact = lastOpen(current()); }
   save();
   renderAll();
 }
@@ -530,7 +530,8 @@ function renderSidebar() {
       if (!mirrorOpen && !(await mayLeaveThread())) return;
       closeMirror();
       state.current = t.id;
-      openArtifact = t.artifacts.at(-1)?.id ?? null;
+      // (the chat's latest artifact the person hasn't closed: a closed tab stays closed when the chat is shown again)
+      openArtifact = lastOpen(t);
       save();
       renderAll();
       scrollToEnd(true);
@@ -596,10 +597,15 @@ function renderThread() {
   const nearEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   const seen = new Set<string>();
   let prev: HTMLElement | null = null;
+  // (a steer shown inside the turn it went into isn't shown again on its own; that turn redraws when its tag changes)
+  const inline = new Map<string, UserEntry>();
+  for (const e of thread.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") { const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id); if (u) inline.set(u.id, u); }
   for (const entry of thread.entries) {
+    if (entry.kind === "user" && inline.has(entry.id)) continue;
     const eid = entry.kind === "user" ? entry.id : entry.turn_id;
     seen.add(eid);
-    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away]);
+    const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
+    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers]);
     let r = rendered.get(eid);
     if (!r || r.key !== key) {
       const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
@@ -825,6 +831,8 @@ async function mayStopRunning(busy: [string, Host][]): Promise<boolean> {
 // #1792: an artifact's tab closed (its ×, or a middle click), its host saved or kept first as when the pane closes: the
 // next tab is shown, or the pane closes with the last. The artifact stays in the chat: its card there, the pane's All
 // artifacts, or the agent's writing it again bring the tab back.
+/** The thread's latest artifact whose tab the person hasn't closed (null: none). */
+const lastOpen = (t: Thread): string | null => { const c = closedOf(t); return [...t.artifacts].reverse().find((x) => !c.has(x.id))?.id ?? null; };
 const closedOf = (t: Thread) => new Set((Array.isArray(t.closed) ? t.closed : []).filter((x): x is string => typeof x === "string"));
 function reopenTab(t: Thread, id: string) {
   const c = closedOf(t);
@@ -1074,6 +1082,33 @@ function mountHost(threadId: string, a: Artifact, h: Host) {
     h.download = nb.download;
     nb.hidden(shownHost() !== h);
     void nb.ready.then(() => hosts.get(h.key) === h && keepFocus());
+    return;
+  }
+  // (a board the person opened from the sidebar: the board page itself in a frame of this site, as a .tex is the LaTeX
+  //  editor's page (William, Dec 15: a .board.json "should work the same as .tex or .ipynb"). Only on the person's own
+  //  click (an artifact of no turn): a board the agent made stays the card below, opened by the person, as reviewed.
+  //  A board it can't find in the workspace says so. Copy: the board's JSON, read at open)
+  if (a.kind === "board" && a.path && workspace && !a.turn_id) {
+    const ws = workspace, path = a.path, name = path.split("/").pop()!;
+    const head = document.createElement("div"), body = document.createElement("div");
+    head.className = "file-path";
+    head.append(path);
+    body.className = "file-body";
+    h.el.replaceChildren(head, body);
+    void ws.stat(path).catch(() => undefined).then((e) => {
+      if (hosts.get(h.key) !== h) return;
+      if (e?.kind !== "board" || !e.ref) return void (body.textContent = "Couldn't find this board in your files.");
+      const frame = document.createElement("iframe");
+      frame.className = "board-frame";
+      frame.title = name;
+      frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
+      frame.src = "/board/?doc=local:" + encodeURIComponent(e.ref);
+      body.append(frame);
+    });
+    let json: string | null = null;
+    void ws.read(path).then((r) => { json = JSON.stringify(r.content, null, 2); }, () => {});
+    h.copy = () => json ?? "";
+    keepFocus();
     return;
   }
   // (a board the agent made: said as what the agent did, with Open, a link to the board page in a tab of its own, so
@@ -1873,7 +1908,7 @@ function mountSideFiles() {
   });
 }
 const TEXT_KINDS: Record<string, string> = { md: "markdown", markdown: "markdown" };
-const sideOpens = (e: Entry) => { const ext = (/\.([A-Za-z0-9]+)$/.exec(e.path)?.[1] ?? "").toLowerCase(); return e.kind === "notebook" || (e.kind === "file" && (!!TEXT_KINDS[ext] || !!entryUrl(e))); };
+const sideOpens = (e: Entry) => { const ext = (/\.([A-Za-z0-9]+)$/.exec(e.path)?.[1] ?? "").toLowerCase(); return e.kind === "notebook" || e.kind === "board" || (e.kind === "file" && (!!TEXT_KINDS[ext] || !!entryUrl(e))); };
 /** A file opened from the sidebar: a notebook, Markdown or code file in the pane beside the chat (the chat and its agent
  *  stay as they are); anything else on its own page, in a new tab. */
 async function openFromSide(e: Entry, how: "here" | "tab") {
@@ -1883,7 +1918,7 @@ async function openFromSide(e: Entry, how: "here" | "tab") {
   //  wrote (mountTexFrame); elsewhere its own page, as before)
   const texHere = __SB_LATEX__ && __SB_LATEX_HOSTS__.includes(location.hostname);
   const code = e.kind === "file" && !!url && !TEXT_KINDS[ext] && (texHere || !/\.tex$/i.test(e.path));
-  const inPane = how === "here" && workspace && (e.kind === "notebook" || (e.kind === "file" && (TEXT_KINDS[ext] || code)));
+  const inPane = how === "here" && workspace && (e.kind === "notebook" || e.kind === "board" || (e.kind === "file" && (TEXT_KINDS[ext] || code)));
   if (!inPane) { if (url) window.open(url, "_blank", "noopener"); return; }
   const thread = current();
   if (!thread.artifacts.some((a) => a.id === e.path)) {
@@ -1894,7 +1929,7 @@ async function openFromSide(e: Entry, how: "here" | "tab") {
       body = typeof c === "string" ? c : c instanceof Uint8Array ? new TextDecoder().decode(c) : "";
     }
     const title = e.path.split("/").pop()!;
-    thread.artifacts.push(e.kind === "notebook" ? { id: e.path, kind: "notebook", title, path: e.path, body, turn_id: "" } : TEXT_KINDS[ext] ? { id: e.path, kind: "markdown", title, path: e.path, body, turn_id: "" } : { id: e.path, kind: "code", title, path: e.path, body, turn_id: "", lang: ext });
+    thread.artifacts.push(e.kind === "notebook" ? { id: e.path, kind: "notebook", title, path: e.path, body, turn_id: "" } : e.kind === "board" ? { id: e.path, kind: "board", title, path: e.path, body: "board", turn_id: "" } : TEXT_KINDS[ext] ? { id: e.path, kind: "markdown", title, path: e.path, body, turn_id: "" } : { id: e.path, kind: "code", title, path: e.path, body, turn_id: "", lang: ext });
     save();
   }
   openArtifact = e.path;
@@ -2520,14 +2555,14 @@ renderHeader();
   const q = new URLSearchParams(location.search), want = q.get("chat");
   if (want && state.threads.some((t) => t.id === want) && want !== state.current) {
     state.current = want;
-    openArtifact = current().artifacts.at(-1)?.id ?? null;
+    openArtifact = lastOpen(current());
     save();
     renderAll();
   }
   if (q.has("new")) $("#new").click();
   if (want !== null || q.has("new")) history.replaceState(history.state, "", location.pathname);
 }
-openArtifact = current().artifacts.at(-1)?.id ?? null;
+openArtifact = lastOpen(current());
 mountLayout();
 renderAll();
 scrollToEnd(true);

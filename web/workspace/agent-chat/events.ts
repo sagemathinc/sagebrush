@@ -110,7 +110,10 @@ export type Part =
   | { kind: "message"; id: string; revision: number; text: string; truncated: boolean }
   | { kind: "tool"; call: string }
   | { kind: "attention"; id: string }
-  | { kind: "artifact"; id: string };
+  | { kind: "artifact"; id: string }
+  // (the person's message steered into this turn, where it went in: the turn shows it there (William, Dec 15: "The
+  //  steer message needs to be shown inline in the right spot in the conversation"); the UserEntry of that id)
+  | { kind: "steer"; id: string };
 
 export interface Turn {
   kind: "turn";

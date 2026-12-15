@@ -30,6 +30,7 @@ export function mountComposer(h: ComposerHooks): BlockEditor {
     render: h.render,
     typeset: h.typeset,
     placeholder: "Message Claude…",
+    keepEmpty: true,
     onChange: (v) => { keysShown(v); h.changed?.(v); },
     onKey(e) {
       if (e.key !== "Enter") return false;

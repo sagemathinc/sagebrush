@@ -174,6 +174,12 @@ export class ChatSession {
     this.save();
   }
 
+  /** A steer delivered: marked in the running turn's parts, where it went in, so the turn shows it in its place. */
+  private steeredInto(thread: Thread, entry: UserEntry) {
+    const turn = [...thread.entries].reverse().find((e): e is Turn => e.kind === "turn");
+    if (turn && !turn.outcome && !turn.parts.some((p) => p.kind === "steer" && p.id === entry.id)) turn.parts.push({ kind: "steer", id: entry.id });
+  }
+
   /** Whether a message to this thread now can steer its running turn: the turn is the paired agent's, running, and
    *  that agent said it takes steers (chat.steer). */
   canSteer(thread: Thread): boolean {
@@ -207,7 +213,7 @@ export class ChatSession {
     const localSteer = mode === "steer" ? this.local.get(thread.id)?.turn.steer : undefined;
     if (localSteer) {
       // (into the local agent's running turn, never interrupting it; if it can't take it now, it runs next)
-      if (localSteer(entry.text)) entry.receipt = "delivered";
+      if (localSteer(entry.text)) { entry.receipt = "delivered"; this.steeredInto(thread, entry); }
       else { entry.mode = "queued"; this.queues.set(thread.id, [...(this.queues.get(thread.id) ?? []), entry]); }
     } else if (mode === "steer") {
       // (into the running turn, never interrupting it: the agent's receipts say what became of it)
@@ -361,6 +367,7 @@ export class ChatSession {
     if (entry && entry.receipt !== "delivered" && entry.receipt !== "rejected") {
       entry.receipt = p.state;
       if (typeof p.reason === "string") entry.receipt_reason = p.reason.slice(0, 16);
+      if (p.state === "delivered") this.steeredInto(thread, entry);
     }
     this.save();
     if (!replayed) this.host.changed(true);

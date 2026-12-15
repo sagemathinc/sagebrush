@@ -56,6 +56,10 @@ export function turnMarkdown(thread: Thread, turn: Turn, o: TranscriptOptions): 
     } else if (p.kind === "artifact") {
       const a = thread.artifacts.find((x) => x.id === p.id);
       if (a) push(fileLine(a, o));
+    } else if (p.kind === "steer") {
+      // (the person's steer, in its place in the turn)
+      const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id);
+      if (u) blocks.push(userMarkdown(u).replace(/^\*\*You:\*\*/, "**You (steering):**"));
     } else if (p.kind === "attention") {
       const a = own(turn.attention, p.id);
       if (a) push(`- asked: ${oneLine(a.title)} (${a.state === "approved" ? "allowed" : a.state === "denied" ? "denied" : "no answer"})`);
@@ -67,6 +71,8 @@ export function turnMarkdown(thread: Thread, turn: Turn, o: TranscriptOptions): 
 
 /** The whole chat, as Markdown: its title, then each entry in order. */
 export function threadMarkdown(thread: Thread, o: TranscriptOptions): string {
-  const entries = thread.entries.map((e) => (e.kind === "user" ? userMarkdown(e) : turnMarkdown(thread, e, o)));
+  // (a steer shown inside its turn isn't said again on its own)
+  const inline = new Set(thread.entries.flatMap((e) => (e.kind === "turn" ? e.parts.filter((p) => p.kind === "steer").map((p) => (p as { id: string }).id) : [])));
+  const entries = thread.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => (e.kind === "user" ? userMarkdown(e) : turnMarkdown(thread, e, o)));
   return [`# ${oneLine(thread.title) || "Chat"}`, ...entries].join("\n\n") + "\n";
 }
