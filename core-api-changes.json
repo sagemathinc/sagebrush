@@ -190,6 +190,14 @@
    "new": "(name, *, nargs=, latex_name=, **kwds=)",
    "reason": "Sage's own function(): its options (nargs, latex_name, ...) are keyword-only, so function('f', 2) is refused there; positional options were accepted only here.",
    "pr": 10009
+  },
+  {
+   "name": "sympy.Integer.n",
+   "old": "(n, prec=, digits=)",
+   "new": "(self, n=, subs=, maxn=, chop=, strict=, quad=, verbose=)",
+   "upstream": "SymPy 1.14.0",
+   "reason": "SymPy Integer.n is an alias of evalf and takes decimal digits. The inherited integer method took a bit count as its first argument. The change is confined to the sympy facade (#16006).",
+   "pr": 0
   }
  ]
 }
