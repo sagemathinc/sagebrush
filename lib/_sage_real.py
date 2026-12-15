@@ -52,6 +52,13 @@ def _round_q(n, d, prec, rnd="RNDN", shift=0):
     """(m, e): the rational n/d * 2^shift (d > 0) rounded to prec bits."""
     if n == 0:
         return 0, 0
+    # (plain ints: an int subclass with fixed-width arithmetic of its own, a
+    # NumPy integer scalar, wraps the shifts below and never leaves the
+    # loop, #15491: np.int64(1) + RealField(80)(0) hung)
+    if type(n) is not int and isinstance(n, int):
+        n = int.__index__(n)
+    if type(d) is not int and isinstance(d, int):
+        d = int.__index__(d)
     neg = n < 0
     a = abs(n)
     e = a.bit_length() - d.bit_length() - prec
