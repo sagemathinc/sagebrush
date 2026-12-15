@@ -120,6 +120,11 @@ test("the reactive notebook's analysis: %time's code is the cell's, %timeit's is
   // assigned from %time or %timeit: the target is the cell's (#6457)
   assert.deepEqual([...analyzeCell("t = %timeit -o -n 1 -r 1 1").defs], ["t"]);
   assert.deepEqual([...analyzeCell("v = %time f(x)").defs].sort(), ["v"]);
+  // (the merge with IPython's cell cleanup: the assigned magics' lines are read from the cleaned cell, whitespace-only
+  // lines of any str.isspace() character made empty, so a cell with such lines finds the same target, as the parser does)
+  for (const src of ["\u3000\nv = %time f(x)", "\x1c\nv = %time f(x)\n\u00a0", "  \t\nw = %timeit -o pass\n\x1f"]) {
+    assert.deepEqual([...analyzeCell(src).defs].sort(), [src.includes("w =") ? "w" : "v"]);
+  }
 });
 
 test("notebook session: %time and %timeit run in the cell: renamed names, a function's locals, Sage", async () => {
