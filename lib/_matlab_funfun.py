@@ -245,10 +245,6 @@ class _ZeroFun:
 
     def __init__(self, f, single, check):
         self.f, self.single, self.check, self.count = f, single, check, 0
-        # (whether the steps making x are in single: fixed when the search or the
-        # zero-finder starts, so a single value met later, such as at the zero
-        # itself, makes fval single but leaves the double x it was found at)
-        self.arith_single = single
 
     def __call__(self, x):
         arg = _m._canon(np.array([[x]], dtype=np.float32)) if self.single else x
@@ -298,7 +294,6 @@ def _fzero_search(F, x0, show, outs):
     if type(fx0) is complex or not _math.isfinite(fx0):
         raise _err("Initial function value must be finite and real.", "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite")
     R = _single_round if F.single else _same_round
-    F.arith_single = F.single
     if show:
         _m._write("Search for an interval around %g containing a sign change:\n" % x0)
         _m._write(" Func-count    a          f(a)             b          f(b)                    Procedure\n")
@@ -364,7 +359,6 @@ def _fzero_brent(F, a, fa, b, fb, tol, show, outs, it0):
     or f(b) = 0.  Each step rounds in the working precision.  Returns
     (b, fb, iterations, stopped by an output function)"""
     R = _single_round if F.single else _same_round
-    F.arith_single = F.single
     u = 2.0 ** -24 if F.single else 2.0 ** -53
     tol = R(tol)
     c, fc = a, fa
@@ -528,12 +522,9 @@ def fzero_(nargout, *args):
     if disp == "iter" or disp == "final" or (disp == "notify" and flag != 1):
         _m._write(("\n" if show else "") + msg + "\n")
 
-    def num(v, single=None):
-        return _m._canon(np.array([[v]], dtype=np.float32)) if (F.single if single is None else single) else float(v)
-    # (x in the precision of the steps that made it: a two-element x0's ends are x0's
-    # class until the zero-finder starts; fval in the class of the values)
-    xs_single = F.arith_single if flag in (1, -1) else F.single
-    out = [num(x, xs_single), num(fx), num(float(flag)),
+    def num(v):
+        return _m._canon(np.array([[v]], dtype=np.float32)) if F.single else float(v)
+    out = [num(x), num(fx), num(float(flag)),
            _m._struct1({"intervaliterations": float(intervals), "iterations": float(iters), "funcCount": float(F.count),
                         "algorithm": _m.Char("bisection, interpolation"), "message": _m.Char(msg)})]
     return out[0] if nargout <= 1 else out[:nargout]
