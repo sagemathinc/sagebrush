@@ -402,8 +402,10 @@ class DataFrame(object):
 
     def _pd_from_dict(self, data, index, columns, want):
         keys = list(data.keys())
+        labels = None
         if columns is not None:
-            keys = ensure_index(columns).tolist()
+            labels = ensure_index(columns)
+            keys = labels.tolist()
         vals = dict(data)
         series = [v for k, v in vals.items() if k in keys and isinstance(v, Series)]
         dicts = [v for k, v in vals.items() if k in keys and isinstance(v, dict)]
@@ -454,7 +456,7 @@ class DataFrame(object):
                 cols.append(col)
         for values in pending:
             refuse_complex(values)
-        self._pd_init(cols, Index(keys) if keys else _empty_columns(), idx)
+        self._pd_init(cols, labels if labels is not None and keys else Index(keys) if keys else _empty_columns(), idx)
 
     def _pd_from_list(self, rows, index, columns, want):
         if not rows:
@@ -467,8 +469,8 @@ class DataFrame(object):
             for r in rows:
                 for k in r:
                     keys[k] = True
-            labels = list(keys) if columns is None else ensure_index(columns).tolist()
-            cols = [column_from([r.get(k, float("nan")) for r in rows], want) for k in labels]
+            labels = list(keys) if columns is None else ensure_index(columns)
+            cols = [column_from([r.get(k, float("nan")) for r in rows], want) for k in (labels if columns is None else labels.tolist())]
             self._pd_init_checked(cols, labels, index, len(rows))
             _refuse_complex_columns(cols, want)
             return
