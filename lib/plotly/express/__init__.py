@@ -706,8 +706,10 @@ class _LayoutView:
         return props if isinstance(props, dict) else {}
 
     def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)  # (before reading _node: copy and pickle ask for __setstate__ on a bare one)
         node = self._node
-        if name.startswith("_") or name not in node or name in ("*", "/", "="):
+        if name not in node or name in ("*", "/", "="):
             raise AttributeError(name)
         if isinstance(node[name], dict):
             if self._frozen is not None:
@@ -718,6 +720,31 @@ class _LayoutView:
 
     def __getitem__(self, name):
         return self.__getattr__(name)
+
+    def __setattr__(self, name, value):
+        """plotly's fig.layout.width = 300: the property set as update_layout sets it (a compound replaced, None
+        removing a value); on a view update_layout has replaced (an orphaned object), in what it holds"""
+        if name.startswith("_"):
+            object.__setattr__(self, name, value)
+            return
+        names, _ = _layout_path(self._node, name)
+        if self._frozen is not None:
+            root, below = self._frozen
+            holder = root
+            for n in below:
+                holder = holder.setdefault(n, {})
+            _layout_set(self._node, _Lazy(holder, None), names, value)
+            return
+        fig = self._fig
+        if fig._lay is None:
+            fig._lay = fig._px_layout()
+        batch = _LayoutBatch(fig)
+        try:
+            batch.set(self._node, self._names, names, value)
+        finally:
+            batch.apply()
+
+    __setitem__ = __setattr__
 
 
 class Figure:

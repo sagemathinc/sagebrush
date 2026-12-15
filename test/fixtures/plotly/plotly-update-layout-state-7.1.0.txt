@@ -33,3 +33,9 @@ b2 {'eye': {'x': 1}}
 b3 {'up': {'z': 1}}
 b4 500
 b5 2
+attr (640, 2, 640, {'eye': {'x': 2}})
+attr2 ({'scene': {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'A'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}, 'camera': {'up': {'z': 1}}}, 'legend': {'tracegroupgap': 0}, 'margin': {'t': 60}, 'title': {'text': 'T'}, 'height': 400}, 'T', 400)
+attr_bad ValueError: Invalid value of type 'builtins.int' received for the 'width' property of layout
+attr_bad2 ValueError: Invalid property specified for object of type plotly.graph_objs.layout.scene.camera.Eye: 'w'
+deep (None, 700, None, 3)
+deep2 (300, 300, 400)
