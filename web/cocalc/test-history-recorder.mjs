@@ -720,6 +720,339 @@ for (const code of ["ENOSPC", "EDQUOT"]) {
   });
 }
 
+// Recovery must leave one copy across all writers, with the digest of the
+// actual preceding gzip file at every step, even after a retry.
+function recovered(t, groups, count) {
+  const mine = t.sealed().filter(({ data }) => data.writer === t.r.writer);
+  assert.deepEqual(mine.map(({ data }) => data.envs.map((e) => e.time)), groups);
+  const heads = new Map();
+  for (const { data, bytes, p } of t.sealed()) {
+    const last = heads.get(data.writer);
+    assert.equal(data.seq, last ? last.seq + 1 : 0);
+    assert.equal(data.prev, last?.digest ?? null);
+    assert.ok(Number.isSafeInteger(data.from));
+    assert.equal(p, dir + `seg-${data.from}-${data.writer}-${data.seq}.json.gz`);
+    heads.set(data.writer, { seq: data.seq, digest: sha(bytes) });
+  }
+  assert.deepEqual(t.open().data.envs, []);
+  checkIds(t, count);
+}
+
+async function sleepWriter(t) {
+  t.env.jobs.clear();
+  await t.env.advance(11 * minute);
+  t.r.reset();
+}
+
+await row("H-34 1: two failed cleanups leave an open older than the tip", async () => {
+  const t = setup({ initial: [envelope(0)] });
+  await t.r.flush();
+  t.fail("EDQUOT", { verbs: ["writeIfUnchanged"], times: 2 });
+  await t.r.seal();
+  t.history.add(envelope(1));
+  await t.r.seal();
+  assert.match(t.r.notice, /disk full/);
+  t.r.close();
+  await sleepWriter(t);
+  const b = reopen(t, historyOf(envelope(2)));
+  await b.seal();
+  assert.equal(b.notice, null);
+  recovered(t, [["id0"], ["id1"]], 3);
+});
+
+// A version from NotebookHistory with the optional wall time omitted.
+const imported = { time: "000mxp1clhe_FECbkxcyRdmqounc", patch: [1, [{ type: "settings", kernel: "python3" }]],
+  parents: [], userId: 0, version: 1, hash: "d1:1:8fea2b01f0634120" };
+for (const [label, first, shared] of [
+  ["2: shared client", envelope(0), true], ["3: imported version without wall", imported, false],
+]) {
+  await row("H-34 " + label + " after lost first open reply", async () => {
+    const t = setup({ initial: [first] }), create = t.files.create;
+    t.files.create = async (...args) => {
+      await create(...args);
+      t.files.create = create;
+      throw { code: "OFFLINE" };
+    };
+    await t.r.flush();
+    assert.ok(t.r.notice);
+    const original = t.open().data.envs;
+    await sleepWriter(t);
+    const b = reopen(t, historyOf(envelope(2)), shared ? t.files : { ...t.files });
+    await b.flush();
+    t.history.add(envelope(1));
+    await t.r.seal();
+    assert.equal(t.r.notice, null);
+    assert.deepEqual(t.sealed()[0].data.envs, original);
+    assert.equal(t.sealed()[1].data.writer, t.r.writer);
+    assert.equal(t.sealed()[1].data.prev, sha(t.sealed()[0].bytes));
+    assert.equal(t.sealed()[1].data.seq, 1);
+    assert.deepEqual(t.sealed()[1].data.envs.map((e) => e.time), ["id1"]);
+    assert.deepEqual(t.open().data.envs, []);
+    assert.equal(t.r.hasUnsealed(), false);
+    assert.equal(t.sealed().length, 2);
+    assert.deepEqual([...t.disk.values()].flatMap(({ bytes }) =>
+      JSON.parse(gunzipSync(bytes)).envs.map((e) => e.time)).sort(), [first.time, "id1", "id2"].sort());
+  });
+}
+
+for (const alone of [false, true]) {
+  await row("H-34 4: undated journal " + (alone ? "sealed first" : "between versions"), async () => {
+    const journal = { ...envelope(alone ? 0 : 1), meta: { journal: true } };
+    delete journal.wall;
+    const t = setup({ initial: alone ? [journal] : [envelope(0), journal] });
+    if (alone) await t.r.seal();
+    t.history.add(envelope(alone ? 1 : 2));
+    await t.r.flush();
+    const before = t.open().data.envs;
+    assert.ok(!("wall" in journal));
+    t.r.close();
+    await sleepWriter(t);
+    const b = reopen(t, historyOf(envelope(alone ? 2 : 3)));
+    await b.seal();
+    assert.equal(b.notice, null);
+    assert.deepEqual(t.sealed().at(-1).data.envs, before);
+    assert.equal(t.sealed().at(-1).data.seq, alone ? 1 : 0);
+    recovered(t, alone ? [["id0"], ["id1"]] : [["id0", "id1", "id2"]], alone ? 3 : 4);
+  });
+}
+
+// The earlier recorder wrote null range endpoints for an undated journal.
+for (const sealed of [false, true]) {
+  await row("H-34 4: legacy undated " + (sealed ? "segment" : "open"), async () => {
+    const t = setup(), writer = t.r.writer, journal = { ...envelope(0), meta: { journal: true } };
+    delete journal.wall;
+    const data = { format: "sagebrush-history-segment", v: 1, path, writer, project_id: t.session.projectId };
+    const put = (name, e, fields = {}) => t.touch(dir + name + ".json.gz", gzipSync(JSON.stringify({
+      ...data, from: e.wall ?? null, to: e.wall ?? null, envs: [e], ...fields,
+    })));
+    if (sealed) put("seg-null-" + writer + "-0", journal, { seq: 0, prev: null });
+    put("open-" + writer, sealed ? envelope(1) : journal);
+    await sleepWriter(t);
+    const b = reopen(t, historyOf(envelope(sealed ? 2 : 1)));
+    await b.flush();
+    assert.equal(b.notice, null);
+    const last = t.sealed().at(-1);
+    assert.equal(last.data.seq, sealed ? 1 : 0);
+    assert.equal(last.data.prev, sealed ? sha(t.sealed()[0].bytes) : null);
+    assert.equal(last.data.from, sealed ? envelope(1).wall : 1700000000000);
+    assert.deepEqual(last.data.envs, [sealed ? envelope(1) : journal]);
+    assert.deepEqual(t.open().data.envs, []);
+    checkIds(t, sealed ? 3 : 2);
+  });
+}
+
+// Suspend the append before dispatch. Let it land after validation and
+// before the exclusive create. B can also stop just before its cleanup.
+async function appendDuringSeal({ lost, hold, full } = {}) {
+  const t = setup({ initial: [envelope(0)] });
+  await t.r.flush();
+  await sleepWriter(t);
+  const ready = Promise.withResolvers(), send = Promise.withResolvers();
+  const created = Promise.withResolvers(), release = Promise.withResolvers();
+  const write = t.files.writeIfUnchanged;
+  t.files.writeIfUnchanged = async (...args) => {
+    t.files.writeIfUnchanged = write;
+    ready.resolve();
+    await send.promise;
+    const result = await write(...args);
+    if (lost) throw { code: "OFFLINE" };
+    return result;
+  };
+  t.history.add(envelope(1));
+  const append = t.r.flush();
+  await Promise.race([ready.promise, append]);
+  const b = reopen(t, historyOf(envelope(3)), { ...t.files, async create(p, bytes) {
+    if (!p.startsWith(dir + "seg-")) return t.files.create(p, bytes);
+    send.resolve();
+    await append;
+    const result = await t.files.create(p, bytes);
+    created.resolve();
+    if (hold) await release.promise;
+    if (full) t.fail("EDQUOT", { verbs: ["writeIfUnchanged"] });
+    return result;
+  } });
+  const sealing = b.flush();
+  await (hold ? Promise.race([created.promise, sealing]) : sealing);
+  assert.equal(t.sealed().length, 1);
+  assert.equal(!!t.r.notice, !!lost);
+  return { t, b, release, sealing };
+}
+
+await row("H-34 5: lost concurrent append reply retains the unsealed suffix", async () => {
+  const { t } = await appendDuringSeal({ lost: true });
+  assert.deepEqual(t.open().data.envs.map((e) => e.time), ["id1"]);
+  t.history.add(envelope(2));
+  await t.r.seal();
+  assert.equal(t.r.notice, null);
+  recovered(t, [["id0"], ["id1", "id2"]], 4);
+});
+for (const full of [false, true]) {
+  await row(full ? "H-34 8: recover the suffix on the first open after failed trim" :
+    "H-34 6: wake after two late seals", async () => {
+    const { t, b } = await appendDuringSeal({ full });
+    if (full) { assert.match(b.notice, /disk full/); t.r.close(); }
+    b.close();
+    await sleepWriter(t);
+    const c = reopen(t, historyOf(envelope(2)));
+    await c.flush();
+    assert.equal(c.notice, null);
+    recovered(t, [["id0"], ["id1"]], 4);
+    const next = full ? c : t.r;
+    next.history.add(envelope(4));
+    await next.seal();
+    assert.equal(next.notice, null);
+    recovered(t, full ? [["id0"], ["id1"]] : [["id0"], ["id1"], ["id4"]], 5);
+  });
+}
+await row("H-34 7: late trim wins the race with writer cleanup", async () => {
+  const { t, b, release, sealing } = await appendDuringSeal({ hold: true });
+  const write = t.files.writeIfUnchanged;
+  t.files.writeIfUnchanged = async (...args) => {
+    release.resolve();
+    await sealing;
+    return write(...args);
+  };
+  await t.r.seal();
+  release.resolve();
+  await sealing;
+  assert.equal(b.notice, null);
+  t.history.add(envelope(2));
+  await t.r.seal();
+  assert.equal(t.r.notice, null);
+  recovered(t, [["id0"], ["id1"], ["id2"]], 4);
+});
+
+for (const step of ["versions", "validation", "create"]) {
+  await row("H-34 9: notebook save interrupts orphan " + step, async () => {
+    const t = await abandoned(), listeners = new Set();
+    const store = { onState(f) { listeners.add(f); return () => listeners.delete(f); } };
+    const b = reopen(t, historyOf(envelope(4)));
+    b.store = store;
+    const verb = step === "validation" ? "writeIfUnchanged" : step;
+    b.files[verb] = async (...args) => {
+      const result = await t.files[verb](...args);
+      if (b.wrote && !store.pending) store.pending = {};
+      return result;
+    };
+    await b.flush();
+    assert.ok(store.pending);
+    assert.equal(t.sealed().length, step === "create" ? 3 : 2);
+    assert.equal(t.open().data.envs.length, 2);
+    b.files[verb] = t.files[verb];
+    store.pending = null;
+    for (const f of listeners) f();
+    b.history.add(envelope(5));
+    await t.env.advance(6 * minute);
+    assert.equal(b.notice, null);
+    recovered(t, [["id0"], ["id1"], ["id2", "id3"]], 6);
+  });
+}
+
+await row("H-34 10: refuse a changed late prefix even with the same id", async () => {
+  const t = await abandoned({ asleep: true });
+  await reopen(t, historyOf(envelope(4))).flush();
+  const late = t.sealed()[2];
+  late.data.envs[0].patch = "different";
+  t.touch(late.p, gzipSync(JSON.stringify(late.data)));
+  t.history.add(envelope(5));
+  await t.r.seal();
+  assert.match(t.r.notice, /history/i);
+  assert.equal(t.r.hasUnsealed(), true);
+  assert.equal(t.r.seq, 2);
+  assert.equal(t.sealed().length, 3);
+});
+
+for (const late of [true, false]) {
+  await row("H-34 11: reload reads the open after a concurrent " + (late ? "late" : "ordinary") + " seal", async () => {
+    const t = setup({ initial: [envelope(0)] });
+    await t.r.flush();
+    await sleepWriter(t);
+    const a = t.open().p, b = reopen(t, historyOf(envelope(1)));
+    const c = reopen(t, historyOf(envelope(0), envelope(late ? 2 : 1)), { ...t.files, async read(p) {
+      if (p === a) {
+        if (late) await b.flush();
+        else await t.r.seal();
+      }
+      return t.files.read(p);
+    } });
+    await c.seal();
+    assert.equal(c.notice, null);
+    recovered(t, [["id0"]], late ? 3 : 2);
+  });
+}
+
+await row("H-34 1: one failed cleanup after a size split", async () => {
+  const t = setup({ initial: [envelope(0)] });
+  await t.r.flush();
+  t.history.add(envelope(1, noise(2200000)), envelope(2, noise(2200000)));
+  t.fail("EDQUOT", { verbs: ["writeIfUnchanged"] });
+  await t.r.seal();
+  assert.match(t.r.notice, /disk full/);
+  t.r.close();
+  await sleepWriter(t);
+  await reopen(t, historyOf(envelope(3))).flush();
+  recovered(t, [["id0"], ["id1"], ["id2"]], 4);
+});
+
+await row("H-34 5: offline before dispatch leaves the append fresh", async () => {
+  const t = setup({ initial: [envelope(0)] });
+  await t.r.flush();
+  t.history.add(envelope(1));
+  t.fail("OFFLINE", { verbs: ["writeIfUnchanged"] });
+  await t.r.flush();
+  assert.ok(t.r.notice);
+  await sleepWriter(t);
+  await reopen(t, historyOf(envelope(2))).flush();
+  await t.r.seal();
+  assert.equal(t.r.notice, null);
+  recovered(t, [["id0"], ["id1"]], 3);
+});
+
+await row("H-34 9: an append during a paused cleanup survives the resumed trim", async () => {
+  const t = setup({ initial: [envelope(0)] });
+  await t.r.flush();
+  await sleepWriter(t);
+  const b = reopen(t, historyOf(envelope(2)));
+  b.store = {};
+  b.files.create = async (p, bytes) => {
+    const result = await t.files.create(p, bytes);
+    if (p.startsWith(dir + "seg-")) b.store.pending = {};
+    return result;
+  };
+  await b.flush();
+  assert.ok(b.store.pending);
+  t.history.add(envelope(1));
+  await t.r.flush();
+  b.store.pending = null;
+  await b.flush();
+  assert.deepEqual(t.open().data.envs.map((e) => e.time), ["id1"]);
+  await t.r.seal();
+  recovered(t, [["id0"], ["id1"]], 3);
+});
+
+await row("H-34 10: refuse a changed open suffix with the same id", async () => {
+  const { t } = await appendDuringSeal();
+  const a = t.open();
+  a.data.envs[0].patch = "different";
+  t.touch(a.p, gzipSync(JSON.stringify(a.data)));
+  await t.r.seal();
+  assert.match(t.r.notice, /history/i);
+  assert.equal(t.r.seq, 0);
+  assert.deepEqual(t.open().data, a.data);
+  assert.equal(t.sealed().length, 1);
+});
+
+await row("H-34: broken previous digest leaves the orphan untouched", async () => {
+  const t = await abandoned(), a = t.open(), first = t.sealed()[0];
+  t.touch(first.p, gzipSync(JSON.stringify({ ...first.data, prev: "broken" })));
+  const b = reopen(t, historyOf(envelope(4)));
+  await b.flush();
+  assert.match(b.notice, /history/i);
+  assert.equal(sha(t.open().bytes), sha(a.bytes));
+  assert.equal(t.sealed().length, 2);
+  checkIds(t, 5);
+});
+
 await row("fresh client skips both sealed and open ids and preserves authorship", async () => {
   const t = setup({ initial: [envelope(0)] });
   await t.r.seal();
