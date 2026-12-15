@@ -32,3 +32,17 @@ export function helpSyntax(src: string): string {
 export function ipythonSyntax(src: string, sage = false): string {
   return helpSyntax(magicSyntax(src, sage));
 }
+
+// A line of only whitespace, any str.isspace() character (a non-breaking space, U+3000, U+0085, a tab).
+export const BLANK_LINE = /^[\t\v\f\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/;
+
+// IPython 9's cleanup of a notebook cell (or a Jupyter kernel's input) on CPython 3.14: a line of only whitespace
+// is made empty (textwrap.dedent), inside a string too, so `def f():` and a line of U+00A0 is incomplete input, not
+// an invalid non-printable character.  A cell only: the Python prompt keeps the line, as CPython's does.
+export function ipythonCleanup(src: string): string {
+  const lines = src.split("\n");
+  // (IPython ends the cell with a line break before it blanks the last line: `def f():` and a line of spaces is
+  //  incomplete input at line 2, as a cell ending in an empty line is, not at line 1)
+  if (BLANK_LINE.test(lines[lines.length - 1])) lines.push("");
+  return lines.map((l) => (BLANK_LINE.test(l) ? "" : l)).join("\n");
+}

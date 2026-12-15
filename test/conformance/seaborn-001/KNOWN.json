@@ -9,6 +9,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-000",
+        "legend": null,
         "warnings": []
       }
     },
@@ -21,6 +22,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-001",
+        "legend": null,
         "warnings": []
       }
     },
@@ -33,6 +35,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-002",
+        "legend": null,
         "warnings": []
       }
     },
@@ -45,6 +48,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-003",
+        "legend": null,
         "warnings": []
       }
     },
@@ -57,6 +61,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-004",
+        "legend": null,
         "warnings": []
       }
     },
@@ -69,6 +74,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-005",
+        "legend": null,
         "warnings": []
       }
     },
@@ -81,6 +87,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-006",
+        "legend": null,
         "warnings": []
       }
     },
@@ -93,6 +100,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-007",
+        "legend": null,
         "warnings": []
       }
     },
@@ -105,6 +113,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-008",
+        "legend": null,
         "warnings": []
       }
     },
@@ -117,6 +126,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-009",
+        "legend": null,
         "warnings": []
       }
     },
@@ -129,6 +139,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-010",
+        "legend": null,
         "warnings": []
       }
     },
@@ -141,6 +152,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-011",
+        "legend": null,
         "warnings": []
       }
     },
@@ -153,6 +165,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-012",
+        "legend": null,
         "warnings": []
       }
     },
@@ -165,6 +178,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-013",
+        "legend": null,
         "warnings": []
       }
     },
@@ -177,6 +191,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-014",
+        "legend": null,
         "warnings": []
       }
     },
@@ -189,6 +204,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-015",
+        "legend": null,
         "warnings": []
       }
     },
@@ -201,6 +217,7 @@
           "phase": "observation"
         },
         "id": "SNS-box-000",
+        "legend": null,
         "warnings": []
       }
     },
@@ -213,6 +230,7 @@
           "phase": "observation"
         },
         "id": "SNS-box-001",
+        "legend": null,
         "warnings": []
       }
     },
@@ -225,6 +243,7 @@
           "phase": "observation"
         },
         "id": "SNS-box-002",
+        "legend": null,
         "warnings": []
       }
     },
@@ -237,6 +256,7 @@
           "phase": "observation"
         },
         "id": "SNS-box-003",
+        "legend": null,
         "warnings": []
       }
     },
@@ -249,6 +269,7 @@
           "phase": "observation"
         },
         "id": "SNS-box-004",
+        "legend": null,
         "warnings": []
       }
     },
@@ -261,6 +282,7 @@
           "phase": "observation"
         },
         "id": "SNS-box-005",
+        "legend": null,
         "warnings": []
       }
     },
@@ -273,6 +295,7 @@
           "phase": "observation"
         },
         "id": "SNS-box-006",
+        "legend": null,
         "warnings": []
       }
     },
@@ -285,6 +308,7 @@
           "phase": "observation"
         },
         "id": "SNS-box-007",
+        "legend": null,
         "warnings": []
       }
     },
@@ -441,18 +465,20 @@
           "phase": "observation"
         },
         "id": "SNS-hist-000",
+        "legend": null,
         "warnings": []
       }
     },
     "SNS-hist-001": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-001",
+        "legend": null,
         "warnings": []
       }
     },
@@ -465,18 +491,20 @@
           "phase": "observation"
         },
         "id": "SNS-hist-002",
+        "legend": null,
         "warnings": []
       }
     },
     "SNS-hist-003": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-003",
+        "legend": null,
         "warnings": []
       }
     },
@@ -489,18 +517,20 @@
           "phase": "observation"
         },
         "id": "SNS-hist-004",
+        "legend": null,
         "warnings": []
       }
     },
     "SNS-hist-005": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-005",
+        "legend": null,
         "warnings": []
       }
     },
@@ -513,18 +543,20 @@
           "phase": "observation"
         },
         "id": "SNS-hist-006",
+        "legend": null,
         "warnings": []
       }
     },
     "SNS-hist-007": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-007",
+        "legend": null,
         "warnings": []
       }
     },
@@ -537,18 +569,20 @@
           "phase": "observation"
         },
         "id": "SNS-hist-008",
+        "legend": null,
         "warnings": []
       }
     },
     "SNS-hist-009": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-009",
+        "legend": null,
         "warnings": []
       }
     },
@@ -561,18 +595,20 @@
           "phase": "observation"
         },
         "id": "SNS-hist-010",
+        "legend": null,
         "warnings": []
       }
     },
     "SNS-hist-011": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-011",
+        "legend": null,
         "warnings": []
       }
     },
@@ -585,18 +621,20 @@
           "phase": "observation"
         },
         "id": "SNS-hist-012",
+        "legend": null,
         "warnings": []
       }
     },
     "SNS-hist-013": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-013",
+        "legend": null,
         "warnings": []
       }
     },
@@ -609,18 +647,20 @@
           "phase": "observation"
         },
         "id": "SNS-hist-014",
+        "legend": null,
         "warnings": []
       }
     },
     "SNS-hist-015": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-015",
+        "legend": null,
         "warnings": []
       }
     },
@@ -633,18 +673,20 @@
           "phase": "observation"
         },
         "id": "SNS-hist-016",
+        "legend": null,
         "warnings": []
       }
     },
     "SNS-hist-017": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-017",
+        "legend": null,
         "warnings": []
       }
     },
@@ -657,18 +699,20 @@
           "phase": "observation"
         },
         "id": "SNS-hist-018",
+        "legend": null,
         "warnings": []
       }
     },
     "SNS-hist-019": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-019",
+        "legend": null,
         "warnings": []
       }
     },
@@ -933,6 +977,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-000",
+        "legend": null,
         "warnings": []
       }
     },
@@ -945,6 +990,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-001",
+        "legend": null,
         "warnings": []
       }
     },
@@ -957,6 +1003,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-002",
+        "legend": null,
         "warnings": []
       }
     },
@@ -969,6 +1016,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-003",
+        "legend": null,
         "warnings": []
       }
     },
@@ -981,6 +1029,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-004",
+        "legend": null,
         "warnings": []
       }
     },
@@ -993,6 +1042,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-005",
+        "legend": null,
         "warnings": []
       }
     },
@@ -1005,6 +1055,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-006",
+        "legend": null,
         "warnings": []
       }
     },
@@ -1017,6 +1068,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-007",
+        "legend": null,
         "warnings": []
       }
     },
@@ -1029,6 +1081,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-008",
+        "legend": null,
         "warnings": []
       }
     },
@@ -1041,6 +1094,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-009",
+        "legend": null,
         "warnings": []
       }
     },
@@ -1053,6 +1107,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-010",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     },
@@ -1065,6 +1127,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-011",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     },
@@ -1077,6 +1147,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-012",
+        "legend": null,
         "warnings": []
       }
     },
@@ -1089,6 +1160,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-013",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     },
@@ -1101,6 +1180,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-014",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     },
@@ -1113,6 +1200,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-015",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     },
@@ -1125,6 +1220,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-016",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     },
@@ -1137,6 +1240,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-017",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     },
@@ -1149,6 +1260,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-018",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     },
@@ -1161,6 +1280,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-019",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     }

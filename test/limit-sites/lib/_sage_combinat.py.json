@@ -1,22 +1,22 @@
 {
  "lib/_sage_combinat.py :: Partitions :: \"\"\"The partitions of n (keywords length, max_part, min_part). #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
  "lib/_sage_combinat.py :: Partitions.__contains__ :: and all(self._min <= v <= self._max for v in p._p)) #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
  "lib/_sage_combinat.py :: Partitions.__init__ :: def __init__(self, n, length=None, max_part=None, min_part=None): #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
  "lib/_sage_combinat.py :: Partitions.__init__ :: self._max = self._n if max_part is None else _nonneg(max_part, \"max_part\") #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
  "lib/_sage_combinat.py :: Partitions.__init__ :: self._part_bounds = max_part is not None or min_part != 1 #0": {
@@ -26,22 +26,22 @@
  },
  "lib/_sage_combinat.py :: Partitions.__iter__ :: for p in _partitions(self._n, self._max, self._length, self._min): #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
  "lib/_sage_combinat.py :: Partitions.__repr__ :: conds.append(\"whose parts are at most %d\" % self._max) #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
  "lib/_sage_combinat.py :: Partitions.__repr__ :: if self._max != self._n: #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
  "lib/_sage_combinat.py :: Partitions.cardinality :: return _Z(sum(1 for _ in _partitions(self._n, self._max, self._length, self._min))) #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
  "lib/_sage_combinat.py :: Partitions.first :: (self._n > 0 and self._min > min(self._n, self._max)) #0": {
@@ -66,12 +66,12 @@
  },
  "lib/_sage_combinat.py :: Subsets.__init__ :: raise NotImplementedError(\"Subsets(..., submultiset=True) is not implemented in sagebrush yet\") #0": {
   "class": "coverage",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "Subsets(..., submultiset=True) is not implemented yet: an unsupported feature, not a cap"
  },
  "lib/_sage_combinat.py :: _partitions :: def _partitions(n, maxp, length=None, minp=1): #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
  "lib/_sage_combinat.py :: _partitions :: stack = [(n, length, options(n, maxp, length))] #0": {

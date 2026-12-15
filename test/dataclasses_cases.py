@@ -507,3 +507,194 @@ def scope5():
     T = int
     return (r == s, len({r, s}), r.evaluate()), (u == v, len({u, v}), u.evaluate())
 print("r5", scope5())
+# ---- a class body in a hand-written annotate function's fake-globals run reads names as LOAD_NAME: never a
+# stringifier, the interpreter's builtins past its globals, else a NameError; the function's own miss still one (#6292)
+import builtins as _bi
+_g6292 = {"__builtins__": {k: v for k, v in vars(_bi).items() if k != "len"}}
+exec("""
+def h1(format):
+    if format > 2: raise NotImplementedError
+    class C:
+        v = len
+    return {"x": C.v, "z": Missing}
+def h2(format):
+    if format > 2: raise NotImplementedError
+    class D:
+        v = missing_name
+    return {"x": D.v}
+def h3(format):
+    if format > 2: raise NotImplementedError
+    class G:
+        class H:
+            v = len
+        w = H.v
+    return {"x": G.w}
+def h4(format):
+    if format > 2: raise NotImplementedError
+    class G:
+        try:
+            m = nope
+        except NameError as e:
+            m = str(e)
+    return {"m": G.m}
+""", _g6292)
+for _n in ("h1", "h2", "h3", "h4"):
+    show("c6292 " + _n, lambda: call_annotate_function(_g6292[_n], Format.FORWARDREF))
+for _n in ("h2", "h4"):
+    show("c6292 STRING " + _n, lambda: call_annotate_function(_g6292[_n], Format.STRING))
+# ---- the run's class bodies as CPython's two runs give them: the first run's namespace the function's globals and
+# builtins (a miss a NameError, which the class body may catch), the second's empty (the interpreter's builtins
+# only); a class annotation's reads are LOAD_GLOBAL's (stringifiers); a missing builtin is read once (PR #10643)
+class _LogB6292:
+    def __init__(self): self.log = []
+    def __getitem__(self, k):
+        self.log.append(k)
+        if k == "len": raise KeyError(k)
+        return vars(_bi)[k]
+    def keys(self): return vars(_bi).keys()
+_lb = _LogB6292()
+show("d6292 once", lambda: exec("class C: v = len", {"__builtins__": _lb}))
+print("d6292 once", _lb.log.count("len"))
+_g6292b = {"__builtins__": {k: v for k, v in vars(_bi).items() if k != "len"}, "marker": 9}
+exec("""
+def k1(format):
+    if format > 2: raise NotImplementedError
+    class C:
+        try:
+            v = (len, marker)
+        except NameError:
+            v = 'caught'
+    return {'x': C.v}
+def make():
+    class K:
+        try:
+            v = len
+        except NameError as e:
+            v = e.name
+    return K
+def k2(format):
+    if format > 2: raise NotImplementedError
+    return {'x': make().v}
+def k3(format):
+    if format > 2: raise NotImplementedError
+    class C:
+        value: Missing
+    return {'x': C.__annotations__['value']}
+def k5(format):
+    if format > 2: raise NotImplementedError
+    class C:
+        v = marker
+    return {'x': C.v}
+""", _g6292b)
+# (no __name__ in the globals or the builtins: the class's __module__ from the second run's, the interpreter's)
+_g6292b["k4"] = (lambda g: (exec("""
+def k4(format):
+    if format > 2: raise NotImplementedError
+    class C: pass
+    return {'x': C.__module__}
+""", g), g["k4"])[1])({"__builtins__": {k: v for k, v in vars(_bi).items() if k != "__name__"}})
+for _n in ("k1", "k2", "k3", "k4", "k5"):
+    show("d6292 " + _n, lambda: call_annotate_function(_g6292b[_n], Format.FORWARDREF))
+for _n in ("k3", "k4"):
+    show("d6292 STRING " + _n, lambda: call_annotate_function(_g6292b[_n], Format.STRING))
+# ---- the second run (and STRING's) still reads what the function stored with `global`, and a class factory it calls
+# its own globals (PR #10643 review round 2)
+_g6292c = {"ordinary_value": 9}
+exec("""
+def make():
+    class K:
+        value = ordinary_value
+    return K
+def m1(format, make=make):
+    if format > 2: raise NotImplementedError
+    return {'x': make().value}
+def m2(format, make=make, n=[0]):
+    if format > 2: raise NotImplementedError
+    n[0] += 1
+    if n[0] == 1: raise ValueError('first run')
+    return {'x': make().value}
+def m3(format):
+    if format > 2: raise NotImplementedError
+    global marker
+    marker = 7
+    class C:
+        try:
+            value = marker == 7
+        except NameError:
+            value = False
+    return {'x': C.value}
+""", _g6292c)
+show("e6292 STRING m1", lambda: call_annotate_function(_g6292c["m1"], Format.STRING))
+show("e6292 m2", lambda: call_annotate_function(_g6292c["m2"], Format.FORWARDREF))
+show("e6292 STRING m3", lambda: call_annotate_function(_g6292c["m3"], Format.STRING))
+show("e6292 m3", lambda: call_annotate_function(_g6292c["m3"], Format.FORWARDREF))
+# ---- a hand-written __annotate__'s fake-globals run reaches only its own code (and code it makes): a function it calls
+# that shares its globals, from another exec, a sibling lambda on its line, or itself called again, misses with its
+# own NameError (#6291)
+FW = "def helper():\n    try:\n        return undefined_name\n    except NameError:\n        return 42\n"
+HK = "def hook(format):\n    if format > 2: raise NotImplementedError\n    return {'x': helper()}\n"
+ns = {}
+exec(FW, ns)
+exec(HK, ns)
+print("h1", call_annotate_function(ns["hook"], Format.FORWARDREF))
+ns = {}
+exec(FW + HK, ns)
+print("h2", call_annotate_function(ns["hook"], Format.FORWARDREF))
+ns = {}
+exec(FW, ns)
+exec("hook, sib = (lambda format: {'x': sib()} if format <= 2 else (_ for _ in ()).throw(NotImplementedError)), (lambda: helper())\n", ns)
+print("h3", call_annotate_function(ns["hook"], Format.FORWARDREF))
+ns = {}
+exec(FW, ns)
+exec("def hook(format, *rest):\n    if format > 2: raise NotImplementedError\n    return {'x': helper()}\n", ns)
+print("h4", call_annotate_function(ns["hook"], Format.FORWARDREF))
+def h_apply(g): return g()
+def h_helper():
+    try:
+        return undefined_name
+    except NameError:
+        return 42
+def h_hook(format):
+    if format > 2: raise NotImplementedError
+    def inner(): return u2
+    def calls(): return h_helper()
+    return {'b': inner(), 'c': calls(), 'd': eval("u4"), 'e': eval("h_helper()"), 'f': [u5 for _ in (1,)], 'h': h_apply(h_helper)}
+print("h5", call_annotate_function(h_hook, Format.FORWARDREF))
+def h_rec(format):
+    if format > 2: raise NotImplementedError
+    if format == 1:
+        try:
+            return {'r': u7}
+        except NameError:
+            return {'r': 42}
+    return {'x': h_rec(1)['r'], 'y': u8}
+print("h6", call_annotate_function(h_rec, Format.FORWARDREF))
+# ---- code the fake globals reach beyond the hook's own text (#6291 review): exec/eval code run with them (here
+# through a helper given the hook's globals()), functions that code makes, and a nested hook's call of a function an
+# outer hook's run made
+def h_eval_in(ns):
+    try:
+        return eval('M_eval_ns', ns)
+    except NameError:
+        return 42
+def h_try(f):
+    try:
+        return f()
+    except NameError:
+        return 42
+def h_hook7(format):
+    if format > 2: raise NotImplementedError
+    loc = {}
+    exec('def f(): return M_exec_def', globals(), loc)
+    return {'a': h_eval_in(globals()), 'b': h_try(lambda: eval('(lambda: M_inline)()')), 'c': h_try(eval('lambda: M_returned')), 'd': h_try(loc['f'])}
+print("h7", call_annotate_function(h_hook7, Format.FORWARDREF))
+def h_make_inner(cb):
+    def inner(format):
+        if format > 2: raise NotImplementedError
+        return {'x': h_try(cb)}
+    return inner
+def h_outer(format):
+    if format > 2: raise NotImplementedError
+    def cb(): return M_outer_callback
+    return {'r': call_annotate_function(h_make_inner(cb), Format.FORWARDREF)}
+print("h8", call_annotate_function(h_outer, Format.FORWARDREF))

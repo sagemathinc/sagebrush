@@ -1,7 +1,7 @@
 // memoryview: a one-dimensional view of the bytes of a buffer exporter
 // (bytes, bytearray, array.array), sharing memory with it.
 
-import { T, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, tuple, isinstance, table } from "./object";
+import { T, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, typeOf, tuple, isinstance, table } from "./object";
 import * as O from "./ops";
 import * as Ty from "./types";
 import { PyArray, SIZES } from "./array";
@@ -24,8 +24,13 @@ export class PyMemoryView {
   raw(): Uint8Array {
     if (this.released) raise(T.ValueError, "operation forbidden on released memoryview object");
     const o = this.obj;
-    if (o instanceof PyBytes) return o.a.subarray(0, o.n);
-    return (o as PyArray).bytes();
+    const b = o instanceof PyBytes ? o.a.subarray(0, o.n) : (o as PyArray).bytes();
+    // (a view whose items no longer all lie in its exporter, a bytearray or array shrunk under it, which CPython
+    // refuses at the re-size and Sagebrush allows (design/python-deviations.md): refused at every use, never read
+    // past the end)
+    if (this.n > 0 && Math.max(this.start, this.offset(this.n - 1)) + this.itemsize > b.length)
+      raise(T.BufferError, "memoryview: its exporter was re-sized under it and no longer holds every item of the view (a re-size CPython refuses while a view exists)");
+    return b;
   }
   offset(i: number): number {
     return this.start + i * this.step * this.itemsize;
@@ -135,6 +140,11 @@ M("__getitem__", (m: PyMemoryView, k: any) => {
   if (i < 0 || i >= m.n) raise(T.IndexError, "index out of bounds on dimension 1");
   return m.get(i);
 });
+// (deletion never re-sizes a view: refused, a released view's ValueError first, as CPython's memory_ass_sub)
+M("__delitem__", (m: PyMemoryView, _k: any) => {
+  if (m.released) raise(T.ValueError, "operation forbidden on released memoryview object");
+  raise(T.TypeError, "cannot delete memory");
+});
 M("__setitem__", (m: PyMemoryView, k: any, v: any) => {
   if (m.readonly) raise(T.TypeError, "cannot modify read-only memory");
   if (k instanceof O.PySlice) {
@@ -166,10 +176,18 @@ M("__ne__", (m: PyMemoryView, o: any) => {
   return r === NotImplemented ? r : !r;
 });
 M("__hash__", (m: PyMemoryView) => {
+  if (m.released) raise(T.ValueError, "operation forbidden on released memoryview object");
   if (!m.readonly) raise(T.ValueError, "cannot hash writable memoryview object");
+  // (the exporter hashed first, as CPython's memory_hash: a read-only view of a bytearray is unhashable as it is;
+  // an exact bytes always hashes, so a view of one skips it: rehashing a large exporter for each small view was quadratic)
+  const o = m.obj;
+  if (o !== null && o !== undefined && !(o instanceof PyBytes && typeOf(o) === T.bytes)) O.hashAny(o);
   return O.hashAny(new PyBytes(m.bytes()));
 });
 M("__repr__", (m: PyMemoryView) => `<${m.released ? "released " : ""}memory at 0x${O.id(m).toString(16)}>`);
+// (a view never counts as an export of a bytearray's buffer: a view merely dropped is never released here (no
+// reference counting, no deterministic finalization of an abandoned generator's with block), so counting one would
+// lock the bytearray for good: design/python-deviations.md)
 M("__enter__", (m: PyMemoryView) => m);
 M("__exit__", (m: PyMemoryView, ..._a: any[]) => ((m.released = true), null));
 M("release", (m: PyMemoryView) => ((m.released = true), null));
