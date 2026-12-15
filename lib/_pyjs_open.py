@@ -32,7 +32,7 @@ class _Mixin:
 
     def flush(self):
         if self._dirty:
-            data = self.getvalue() if self._pend is None else b"".join(self._pend)
+            data = self.getvalue() if self._pend is None else self._pending_bytes()
             if self._pend is None and self._append:
                 # (a text appender: only what it has not written yet, _text_pending)
                 data = data[self._tw:]
@@ -384,11 +384,14 @@ class BinaryFile(_Mixin, io.BytesIO):
             raise io.UnsupportedOperation("write")
         b = io._bytes_like(b)  # (then closed, as CPython's BufferedWriter)
         self._closed_check("write to closed file")
+        st = io.BytesIO.tell(self)
         r = self._write(b)
         if self._pend is not None and len(b):
-            # (the end of the writes held, as CPython's write buffer's end)
+            # (the writes held are one span of the buffer, as CPython's write buffer: from the first byte written to
+            # the last, _wstart to _wend; a later write inside it overwrites, and what is written is the span's bytes)
             e = io.BytesIO.tell(self)
             self._wend = e if self._wend is None else max(self._wend, e)
+            self._wstart = st if self._wstart is None else min(self._wstart, st)
         return r
 
     def seek(self, pos, whence=0):
@@ -526,19 +529,26 @@ class BinaryFile(_Mixin, io.BytesIO):
             return True
         return fid is not None and fid == self._fid
 
+    def _pending_bytes(self):
+        # (what the held writes put in the file: the buffer's bytes over their span, while the buffer is the file's;
+        # else each write in turn, as O_APPEND puts them)
+        if self._whole and self._wstart is not None and self._wend is not None:
+            return bytes(self.getvalue()[self._wstart:self._wend])
+        return b"".join(self._pend)
+
     def _write_pending(self):
         # (a binary appender's pending writes, written at the file's end as CPython's buffer is before a read, seek or
         # truncate; _at: the end they leave. True when there were any)
         if not self._pend or not self._same():
             return False
-        _fs.write(self.name, b"".join(self._pend), True)
+        _fs.write(self.name, self._pending_bytes(), True)
         if self._fid is None:
             self._fid = _fileid(self.name)
         self._at = _size(self.name)
         # (CPython's flush leaves the file position at O_APPEND's end less how far the buffer's position is from the
         # end of the writes it held, _wend: the buffer's position plus _wskew)
         self._wskew = self._at - (self._wend if self._wend is not None else io.BytesIO.tell(self))
-        self._wend = None
+        self._wend = self._wstart = None
         self._pend = []
         self._dirty = False
         _unwritten.pop(id(self), None)
@@ -573,6 +583,15 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def flush(self):
         self._closed_check("flush of closed file" if self._w() else None)
+        if self._pend is not None and self._whole and self._same():
+            # (holding the file, a flush writes what is held and keeps the position, as CPython's: the read buffer is
+            # emptied, and the file position is the buffer's moved on by _wskew)
+            if self._write_pending():
+                self._skew = self._wskew
+            self._rbuf = False
+            self._dirty = False
+            _unwritten.pop(id(self), None)
+            return
         _Mixin.flush(self)
 
     def __init__(self, name, mode, initial, append):
@@ -593,6 +612,7 @@ class BinaryFile(_Mixin, io.BytesIO):
         self._rend = 0
         self._rq = self._ra = 0
         self._wend = None
+        self._wstart = None
         self._wskew = 0
         if not hasattr(self, "_fid"):
             self._fid = None

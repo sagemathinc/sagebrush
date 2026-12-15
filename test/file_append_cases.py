@@ -608,3 +608,26 @@ def read1_all_defers():
             g = open(p, other); g.write(b"P" if other == "ab" else b"new"); g.close(); h.close(); out.append(got(p))
     return out
 show("append ab+: read(2), write, read1() or read1(-1), another handle writes, close", read1_all_defers)
+def codex_16_17_18():
+    # (Codex at eb47991d: read1(1) then a write and lines; a flush between a buffered read and a relative seek keeps
+    # the position; the held writes are one span of the buffer, a later write inside it overwriting)
+    out = []
+    p = seeded("c16", b"abcd")
+    with open(p, "ab+") as h:
+        h.seek(0); h.read1(1); h.write(b"X"); out.append(([len(l) for l in h], h.truncate()))
+    out.append(got(p))
+    for rd in ("read", "readline"):
+        p = seeded("c17" + rd, b"abcd")
+        with open(p, "ab+") as h:
+            h.seek(0); h.read(1); h.write(b"Q"); (h.read(1) if rd == "read" else h.readline()); h.flush()
+            out.append((h.seek(-1, 1), h.truncate()))
+        out.append(got(p))
+    p = seeded("c18", b"abcd")
+    with open(p, "ab+") as h:
+        h.seek(0); h.read(1); h.write(b"Q"); h.seek(0); h.write(b"X"); out.append(h.truncate())
+    out.append(got(p))
+    p = seeded("c18b", b"abcd")
+    h = open(p, "ab+"); h.seek(0); h.read(1); h.write(b"Q"); h.seek(-1, 1); h.write(b"X")
+    g = open(p, "wb"); g.write(b"new"); g.close(); h.close(); out.append(got(p))
+    return out
+show("append ab+: Codex 16 (read1 then write), 17 (flush then seek(-1, 1)), 18 (a write over a held one)", codex_16_17_18)

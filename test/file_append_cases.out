@@ -79,3 +79,4 @@ append ab+: read(2), write, a read or seek the buffer serves, another handle wri
 append ab+: seek(0), read1, write, lines, truncate(); read1(100), read1(200000), read(10) [([], 10), b'ab\ncd\nef\nX', ([], 10), b'ab\ncd\nef\nX', (100, 200000, 10, 200110)]
 append ab+: seek(0), read(1), another appender, a read past the buffer, truncate() [('read', b'bcdefOTHER', 11), b'abcdefOTHER', ('read(50)', b'bcdefOTHER', 11), b'abcdefOTHER', ('readline', b'bcdefOTHER', 11), b'abcdefOTHER', ('readinto', b'bcdefOTHER', 11), b'abcdefOTHER']
 append ab+: read(2), write, read1() or read1(-1), another handle writes, close [b'newQ', b'abcdefPQ', b'newQ', b'abcdefPQ']
+append ab+: Codex 16 (read1 then write), 17 (flush then seek(-1, 1)), 18 (a write over a held one) [([], 5), b'abcdX', (5, 5), b'abcdQ', (6, 6), b'abcdQ\x00', 5, b'abcdX', b'newX']
