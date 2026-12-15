@@ -664,3 +664,58 @@ before = svg(fig).count('#22aa55'); ax.legend(); print("C", svg(fig).count('#22a
     "C True",
   ]);
 });
+
+test("an errorbar legend handle keeps an RGBA color exactly: set_color((0, 0, 1, .5)), color= and ecolor= RGBA read back as Matplotlib 3.11.1's, and the setter aliases (#4045)", () => {
+  // (expected: CPython 3.14.10 + Matplotlib 3.11.1 + NumPy 2.5.1, Agg)
+  const out = run(`
+import io
+import matplotlib.pyplot as plt
+def r(a): return [[round(float(v), 6) for v in row] for row in a]
+for c in ((0, 0, 1, 0.5), (0.1, 0.2, 0.3, 0.5), "red", "#12345680", (0.5, 0.5, 0.5)):
+    fig, ax = plt.subplots(); ax.errorbar([1, 2], [3, 4], yerr=.2, label='e')
+    h = ax.legend().legend_handles[0]; h.set_color(c)
+    print("R", c, r(h.get_color()), h.get_alpha()); plt.close("all")
+for kw in (dict(color=(.1, .2, .3, .5)), dict(ecolor=(.1, .2, .3, .5)), dict(ecolor=(.1, .2, .3)), dict(color='g', ecolor=(1, 0, 0, .25))):
+    fig, ax = plt.subplots(); ax.errorbar([1, 2], [3, 4], yerr=.2, label='e', **kw)
+    h = ax.legend().legend_handles[0]
+    print("E", sorted(kw), r(h.get_color())); b = io.StringIO(); fig.savefig(b, format="svg"); plt.close("all")
+fig, ax = plt.subplots(); ax.errorbar([1, 2], [3, 4], yerr=.2, label='e'); h = ax.legend().legend_handles[0]
+h.set_colors('m'); h.set_lw(2.5); h.set_linewidths(3.5); h.set_ec('c')
+print("A", r(h.get_colors()), r(h.get_edgecolor()), [float(v) for v in h.get_linewidths()]); plt.close("all")
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "R (0, 0, 1, 0.5) [[0.0, 0.0, 1.0, 0.5]] None",
+    "R (0.1, 0.2, 0.3, 0.5) [[0.1, 0.2, 0.3, 0.5]] None",
+    "R red [[1.0, 0.0, 0.0, 1.0]] None",
+    "R #12345680 [[0.070588, 0.203922, 0.337255, 0.501961]] None",
+    "R (0.5, 0.5, 0.5) [[0.5, 0.5, 0.5, 1.0]] None",
+    "E ['color'] [[0.1, 0.2, 0.3, 0.5]]",
+    "E ['ecolor'] [[0.1, 0.2, 0.3, 0.5]]",
+    "E ['ecolor'] [[0.1, 0.2, 0.3, 1.0]]",
+    "E ['color', 'ecolor'] [[1.0, 0.0, 0.0, 0.25]]",
+    "A [[0.0, 0.75, 0.75, 1.0]] [[0.0, 0.75, 0.75, 1.0]] [3.5]",
+  ]);
+});
+
+test("an errorbar's drawn SVG: the data line at lw points, the legend swatch's opacity from set_alpha or an RGBA color, and fmt='none' drawing the bar alone, as Matplotlib draws them (#4045)", () => {
+  // (Matplotlib 3.11.1 draws the data line at lw=4 points, the handle's alpha on its swatch, an RGBA color's alpha too, and
+  // for fmt='none' only the bar (no data line) in the legend; this pins Sagebrush's SVG doing the same)
+  const out = run(`
+import io, re
+import matplotlib.pyplot as plt
+def svg(fig):
+    b = io.StringIO(); fig.savefig(b, format="svg"); return b.getvalue()
+def legend(s): return s[s.index('class="sb-legend"'):]
+fig, ax = plt.subplots(); ax.errorbar([1, 2], [3, 4], yerr=.2, lw=4, color='#ed1234', ecolor='black')
+s = svg(fig); body = s[:s.index('class="sb-legend"')] if 'sb-legend' in s else s
+w = sorted(set(float(m) for m in re.findall(r'stroke="#ed1234"[^>]*stroke-width="([0-9.]+)"', body)))
+print("lw", [round(v / (100 / 72), 1) for v in w]); plt.close("all")
+fig, ax = plt.subplots(); ax.errorbar([1, 2], [3, 4], yerr=.2, label='e', ecolor='#22aa55'); h = ax.legend().legend_handles[0]; h.set_alpha(.5)
+leg = legend(svg(fig)); print("alpha", [p for p in re.findall(r'<path [^>]*#22aa55[^>]*>', leg) if 'stroke-opacity="0.5"' in p] != []); plt.close("all")
+fig, ax = plt.subplots(); ax.errorbar([1, 2], [3, 4], yerr=.2, label='e', fmt='none', ecolor='#22aa55'); ax.legend()
+leg = legend(svg(fig)); paths = re.findall(r'<path d="M[0-9.]+ [0-9.]+([hv])', leg); print("none", sorted(paths)); plt.close("all")
+fig, ax = plt.subplots(); ax.errorbar([1, 2], [3, 4], yerr=.2, label='e', color=(.1, .2, .3, .5)); ax.legend()
+leg = legend(svg(fig)); print("rgba", 'stroke-opacity="0.5"' in leg); plt.close("all")
+`);
+  assert.deepEqual(out.trim().split("\n"), ["lw [4.0]", "alpha True", "none ['v']", "rgba True"]);
+});

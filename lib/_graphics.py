@@ -3674,8 +3674,12 @@ class Panel:
                 # line's swatch, as matplotlib's HandlerErrorbar draws them)
                 bc, bw, bx, by = bars
                 stroke = 'stroke="%s" stroke-width="%s"' % (_esc(to_color(bc, "#1f77b4")), _fmt(bw))
-                if p.options.get("legend_bars_alpha") is not None:
-                    stroke += ' stroke-opacity="%s"' % _fmt(p.options["legend_bars_alpha"])
+                # (the artist's alpha, else an RGBA color's own, as matplotlib's)
+                ba = p.options.get("legend_bars_alpha")
+                if ba is None and isinstance(bc, tuple) and len(bc) == 4 and float(bc[3]) != 1.0:
+                    ba = float(bc[3])
+                if ba is not None:
+                    stroke += ' stroke-opacity="%s"' % _fmt(ba)
                 if bx:
                     out.append('<path d="M%s %sh%s" %s/>' % (_fmt(lx + 11 * k), _fmt(cy), _fmt(14 * k), stroke))
                 if by:

@@ -2054,6 +2054,16 @@ def _errorevery_mask(n, errorevery):
     return [bool(v) for v in mask.tolist()]
 
 
+def _rgba_kept(c):
+    """one color as an exact RGBA tuple (matplotlib.colors.to_rgba), for a legend swatch that reads it back; another
+    color spec (a list of colors) as given"""
+    from matplotlib.colors import to_rgba as _to_rgba
+    try:
+        return tuple(float(v) for v in _to_rgba(c))
+    except (ValueError, TypeError):
+        return c
+
+
 class _EbLegendBars(_Artist):
     """an errorbar's legend handle when it has bars: matplotlib's LineCollection of them, the first artist its
     HandlerErrorbar draws; its color, width and alpha read and set as a LineCollection's (its own, the legend's copy)"""
@@ -2073,7 +2083,8 @@ class _EbLegendBars(_Artist):
     def set_color(self, c):
         _rgba_array(c)
         b = self._bars()
-        self._prim.options["legend_bars"] = (to_color(c),) + tuple(b[1:])
+        # (the color as given, an RGBA tuple kept exactly: drawn through its CSS form, read back as matplotlib's)
+        self._prim.options["legend_bars"] = (_rgba_kept(c),) + tuple(b[1:])
 
     set_colors = set_edgecolor = set_edgecolors = set_ec = set_color
 
@@ -4138,7 +4149,11 @@ class Axes:
             # drawn: the bars alone, as matplotlib's HandlerErrorbar draws them)
             if barlines:
                 bo = barlines[0]._prim.options
-                handle._prim._eb_bar_swatch = (bo.get("color"), bo.get("thickness", 1.5), xerr is not None,
+                # (the bars' color as given (ecolor, else the line's), not its CSS form: an RGBA tuple kept exactly, as
+                # matplotlib's get_color reads it back)
+                bar_spec = ecolor if ecolor is not None else (color if color is not None else
+                                                              (fcolor if fcolor is not None else col))
+                handle._prim._eb_bar_swatch = (_rgba_kept(bar_spec), bo.get("thickness", 1.5), xerr is not None,
                                                yerr is not None)
                 # (errorbar's alpha, the bars' too, as matplotlib's: its handle's)
                 handle._prim._eb_bar_alpha = kw.get("alpha")
