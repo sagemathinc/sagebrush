@@ -197,6 +197,9 @@ export class Machine extends CoreMachine {
     }
   }
   readArgShortRaw() { return this.nextLong() ? this.readArgRaw() : this.shortArg(); }
+  // (a number being read, \ifnum's or \number's: \z@ there is 0 alone, its unit marker only where a dimension is
+  //  read, the renderer's)
+  scanInt() { this.inNum = (this.inNum ?? 0) + 1; try { return super.scanInt(); } finally { this.inNum--; } }
   readArgString() { return this.nextLong() ? super.readArgString() : this.toks2str(this.shortArg()).trim(); }
   csArg() {                 // \x or {\x}: the braces read short for a short argument (\newcommand{\x then a blank line)
     if (this.nextLong()) return super.csArg();
@@ -365,6 +368,15 @@ export class Machine extends CoreMachine {
       this.pushArg(env);
       coreEnd.call(this, t);
     });
+    // \begingroup and \endgroup go on to the renderer too, so what is set between them there (a font switch, beamer's
+    // colours) ends with the group, as in TeX
+    const coreBG = core("begingroup"), coreEG = core("endgroup");
+    P.prim("begingroup", function (t) { coreBG.call(this, t); this.emit(t); });
+    P.prim("endgroup", function (t) { this.emit(t); coreEG.call(this, t); });
+    // \relax goes on to the renderer (which shows nothing for it), so a length assignment ends where TeX ends it:
+    // "\parskip=2pt\relax plus 1pt" keeps "plus 1pt" as text, which TeX prints
+    // (as \relax itself, whatever name it was reached by: \let\nothing\relax is \relax, not an unknown \nothing)
+    P.prim("relax", function () { this.emit(this.csTok("relax")); });
     // beamer's short form \column (beamer's class only: defined at \documentclass{beamer}) in a columns environment: each
     // column a group of its own, as the column environment is (a \renewcommand in one not the next one's), to the next
     // \column or \end{columns}; the command goes on to the renderer. (\begin{column} runs it too, as LaTeX runs an
@@ -388,6 +400,20 @@ export class Machine extends CoreMachine {
       { const d = depthOf(cls); for (const c of ["secnumdepth", "tocdepth"]) { const r = this.counterReg(c); if (r >= 0) this.regSet(r, d, true); } }
       this.pushArg(cls);
       coreClass.call(this, t);
+      // (LaTeX's numbering of headings: each level's \the<counter> its parent's and its own, a book's sections within
+      //  chapters, and each counter reset by its parent's step, so \the<counter> reads as the class prints it)
+      const def = (c, body) => this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString(body), long: false, prot: false }), true);
+      const book = depthOf(cls) < 3, lv = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
+      for (let k = book ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
+      for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: [lv[k + 1]] }), true);
+    });
+    // \appendix as LaTeX's: a book's chapters, else the sections, counted again from 0 and lettered (\Alph), whatever
+    // the document's \the was; then on to the renderer
+    P.prim("appendix", function (t) {
+      const c = depthOf(this.getS("sb:cls") ?? "") < 3 ? "chapter" : "section", r = this.counterReg(c);
+      if (r >= 0) this.regSet(r, 0, true);
+      this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString("\\Alph{" + c + "}"), long: false, prot: false }), true);
+      this.emit(t);
     });
     // \penalty<number>: a line-breaking hint, nothing to see in the preview (BibTeX's plainnat writes "156:\penalty0 2399");
     // the number read as TeX reads it, and dropped
@@ -476,6 +502,126 @@ export class Machine extends CoreMachine {
       });
     }
     P.prim("sb@eot", function () { this.mark({ k: "eot" }); });
+    // \@startsection{name}{level}{indent}{beforeskip}{afterskip}{style}, as a class or a preamble defines a heading with
+    // it (\renewcommand{\paragraph}{\@startsection{paragraph}{4}\z@{..}{-.5em}{\bfseries}}): a heading at its level, a
+    // standard name's the renderer's own (its numbering), another's numbered by its own counter (\newcounter{hsec}), its
+    // arabic value; numbered only to secnumdepth, and only then its counter stepped, as LaTeX's \@sect; the style set
+    // on the title as LaTeX does, before it as a group (\textit takes all of it); its afterskip, expanded, not above
+    // zero (-.5em, \z@, a macro for one) a run-in heading, else one of its own
+    P.prim("@startsection", function () {
+      const name = this.toks2str(this.readArgRaw()).trim(), level = parseInt(this.toks2str(this.readArgRaw()), 10);
+      this.readArgRaw(); this.readArgRaw();
+      const afterToks = this.readArgRaw(), style = this.readArgRaw();
+      this.pushList([mkChar(CAT.BGROUP, 123)].concat(afterToks, [mkChar(CAT.EGROUP, 125)]));
+      const after = this.toks2str(this.readGroupExpanded()).replace(/\s+/g, "");
+      const LEVELS = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
+      const own = LEVELS.includes(name), nm = own ? name : LEVELS[level] ?? "paragraph";
+      const lead = /^[+]*(\d*[.,]?\d*)/.exec(after)[1];
+      const runin = after.startsWith("-") || (after.startsWith("\\") ? false : !/[1-9]/.test(lead));
+      const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
+      const o = this.readOptRaw(), arg = this.readArgShortRaw();
+      const dr = this.counterReg("secnumdepth"), depth = dr >= 0 ? this.regGet(dr) : 3, cr = this.counterReg(name);
+      const numbered = !star && Number.isFinite(level) && level <= depth && cr >= 0;
+      if (numbered) this.stepCounterRef(name);
+      // (a counter of its own printed as LaTeX prints it, \the<counter>: \thesection.\arabic{exercise} is 1.1)
+      let num = "";
+      if (!own && numbered) {
+        // (\the<c> read through: other \the's in it, \arabic, \alph, \Alph, \roman, \Roman of counters; anything else:
+        //  its arabic value)
+        const val = (c) => { const r = this.counterReg(c); return r >= 0 ? this.regGet(r) : 0; };
+        let t = "\\the" + name + " ";
+        for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
+        // (each format of a counter as a mark, its value, the renderer's formats print it: labelFill)
+        t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + val(c.trim()) + "\u0002").trim();
+        num = /[\\{}]/.test(t) ? String(val(name)) : t;
+      }
+      this.mark(Object.assign({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, runin }, own ? (Number.isFinite(level) ? { lvl: level } : {}) : { num }));
+      const B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125);
+      this.pushList([B].concat(style, [B], arg, [E, E, this.csTok("sb@eot")]));
+    });
+    // \@plus and \@minus, the kernel's words for glue (0pt \@plus 1pt), and \z@, its zero register: 0 and a marker,
+    // \sb@zpt, that ends a number there (\ifnum\z@>1 is 0 > 1, \number\z@ 0) and that the renderer reads as pt after
+    // a number (\kern\z@, \z@\@plus 1pt) and shows as nothing
+    P.xprim("@plus", function () { this.pushList(this.str2toks("plus")); });
+    P.xprim("@minus", function () { this.pushList(this.str2toks("minus")); });
+    P.xprim("z@", function () { this.pushList(this.inNum ? [mkChar(CAT.OTHER, 48)] : [mkChar(CAT.OTHER, 48), this.csTok("sb@zpt")]); });
+    // (hyperref's \hyperlink{name}, \hypertarget{name}, the kernel's \MakeLinkTarget*[prefix]{name}, needspace's and
+    //  NFSS's \Needspace{len} and \fontencoding{enc}: their name or argument read as LaTeX reads it, before expansion
+    //  (\hyperlink\key{Go}: \key is the name), the name then passed on in braces (\sb@hyperlink {abc}), the others gone)
+    for (const nm of ["hyperlink", "hypertarget"]) P.prim(nm, function () {
+      const a = this.readArgRaw(); this.pushList([this.csTok("sb@" + nm), mkChar(CAT.BGROUP, 123)].concat(a, [mkChar(CAT.EGROUP, 125)]));
+    });
+    P.prim("MakeLinkTarget", function () {
+      const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
+      this.readOptRaw(); const a = this.readArgRaw();
+      if (star) this.pushList([this.csTok("sb@hypertarget"), mkChar(CAT.BGROUP, 123)].concat(a, [mkChar(CAT.EGROUP, 125), mkChar(CAT.BGROUP, 123), mkChar(CAT.EGROUP, 125)]));
+    });
+    for (const nm of ["Needspace", "needspace", "fontencoding"]) P.prim(nm, function () {
+      const s = this.skipSpacesRaw(); if (s !== mkChar(CAT.OTHER, 42) && s !== null) this.back(s);
+      this.readArgRaw();
+    });
+    // \g@addto@macro\cs{tokens} (or {\cs}{tokens}): the tokens added to the end of a macro without parameters, globally
+    // (the kernel's); an undefined one starts empty; anything else (a primitive, a macro with parameters) left as it
+    // was. Bounded as \AtBeginDocument's hook is.
+    P.prim("g@addto@macro", function () {
+      const c = this.readArgRaw(), a = this.readArgRaw(); const cs = c.length === 1 ? c[0] : null;
+      if (cs === null || !isCs(cs)) return;
+      const nm = this.intern.name(cs), m = this.getS("m:" + nm);
+      const plain = m === undefined || (m.type === "macro" && !m.pre.length && !m.delims.length) || (m.type === "lmacro" && m.n === 0);
+      if (!plain) return;
+      const old = m ? m.body : [], n = old.length + a.length;
+      if (n > this.limits.tokenList) throw new BoundError("E-BOUND-TOKENS");
+      if (this.memBytes + n * 4 + 128 > this.limits.memBytes) throw new BoundError("E-BOUND-MEMORY");
+      this.charge(n); this.reserve(n * 4 + 64);
+      const { type, vh, ...rest } = m ?? { type: "macro", pre: [], delims: [], long: true, prot: false }; void vh;
+      this.defineMacro(nm, meaning(type, Object.assign({}, rest, { body: old.concat(a) })), true);
+    });
+    // \@for\x:=list\do{body}, as the kernel's: the list one group: its braces off; its first token expanded once (a
+    // macro holding the list, with its arguments: \lst,c is \lst's items and c); the body run for each comma-separated
+    // item, \x defined as the item (one group: its braces off; spaces kept), and \x then \@nil, as the kernel leaves it;
+    // an empty list, no run. The body kept once, as a macro of the loop's own, each run one call of it: a large body
+    // costs its size once
+    P.prim("@for", function () {
+      const cs = this.nextRaw(); if (cs === null || !isCs(cs)) return;
+      const isB = (t) => !isCs(t) && catOf(t) === CAT.BGROUP, isE = (t) => !isCs(t) && catOf(t) === CAT.EGROUP;
+      // (one group alone: its inside)
+      const strip = (l) => { if (l.length < 2 || !isB(l[0]) || !isE(l[l.length - 1])) return l; for (let k = 1, d = 1; k < l.length - 1; k++) { if (isB(l[k])) d++; else if (isE(l[k]) && --d === 0) return l; } return l.slice(1, -1); };
+      let l = [];
+      for (let t = this.nextRaw(), d = 0; ; t = this.nextRaw()) {
+        if (t === null) throw new BoundError("E-RUNAWAY-DEF");
+        if (d === 0 && isCs(t) && this.intern.name(t) === "do") break;
+        if (isB(t)) d++; else if (isE(t)) d--;
+        l.push(t); this.charge(1);
+      }
+      const body = this.readArgRaw();
+      if (l[0] === mkChar(CAT.OTHER, 58) && l[1] === mkChar(CAT.OTHER, 61)) l = l.slice(2);
+      l = strip(l);
+      if (l.length && isCs(l[0])) {
+        const end = this.csTok("sb@forend");
+        this.pushList(l.concat([end])); this.nextXOnce();
+        l = [];
+        for (let t = this.nextRaw(); t !== end; t = this.nextRaw()) { if (t === null) throw new BoundError("E-RUNAWAY-DEF"); l.push(t); this.charge(1); }
+      }
+      if (!l.length) return;
+      const items = [[]];
+      for (let k = 0, d = 0; k < l.length; k++) {
+        const t = l[k];
+        if (isB(t)) d++; else if (isE(t)) d--;
+        if (d === 0 && t === mkChar(CAT.OTHER, 44)) { items.push([]); continue; }
+        items[items.length - 1].push(t);
+      }
+      const n = this.getS("sb:forn") ?? 0; this.setS("sb:forn", n + 1, true);
+      const bodyCs = this.csTok("sb@for@" + n);
+      this.defineMacro("sb@for@" + n, meaning("macro", { pre: [], delims: [], body, long: true, prot: false }), false);
+      const B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125), def = this.csTok("def");
+      let size = 6; for (const it of items) size += it.length + 5;
+      if (size > this.limits.tokenList) throw new BoundError("E-BOUND-TOKENS");
+      this.charge(size); this.reserve(size * 4);
+      const out = [];
+      for (const it of items) { out.push(def, cs, B); for (const t of strip(it)) out.push(t); out.push(E, bodyCs); }
+      out.push(def, cs, B, this.csTok("@nil"), E);
+      this.pushList(out);
+    });
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
     // (sections, figures, tables, equations, footnotes, enumerate's items) follows it (astra4's fidelity digest, gap 1)
     for (const nm of ["setcounter", "addtocounter"]) {
