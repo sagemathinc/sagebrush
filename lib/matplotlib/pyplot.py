@@ -2749,12 +2749,14 @@ class Axes:
         # (each Axes already sharing, with nothing pending: the view it shows now, which the join leaves it, as
         # matplotlib's sharex sets the joiner's limits alone; one set with emit=False may differ from other's)
         shown = {}
+        # (the joiner's scale before the join: matplotlib's sharex sets the limits before it takes other's scale)
+        was_log = self._opts.get(a + "scale") == "log"
         if not (other._pending(a) or self._pending(a)):
             for g in other._group(a) + [g for g in self._group(a) if g not in other._group(a)]:
-                if g is not self:
-                    # (seen without a read: an autoscale pending on its other axis stays pending)
-                    r = g._panel().ranges(500, 400)
-                    shown[id(g)] = (r[0], r[1]) if a == "x" else (r[2], r[3])
+                # (seen without a read: an autoscale pending on its other axis stays pending; the joiner's own too,
+                # for a log axis's limit that can't be taken)
+                r = g._panel().ranges(500, 400)
+                shown[id(g)] = (r[0], r[1]) if a == "x" else (r[2], r[3])
         group = other._group(a)
         for ax in self._group(a):
             if ax not in group:
@@ -2808,6 +2810,8 @@ class Axes:
                     # sets other's limits on it; the view read after the join would count the joiner's own held one)
                     base = settled if pending else shown.get(id(other), settled)
                     v = base if g is self else (settled if pending else shown.get(id(g), base))
+                    if g is self and not pending:
+                        v = self._joined_view(a, v, shown.get(id(self)), was_log)
                     g._opts["_" + a + "view"] = (min(v), max(v))
                     g._opts["_" + a + "view_settled"] = (min(v), max(v))
                     g._opts.pop("_" + a + "view_auto", None)
@@ -2821,6 +2825,22 @@ class Axes:
                     g._opts["_" + a + "view"] = (min(v), max(v))
                     g._opts["_" + a + "view_settled"] = (min(v), max(v))
                     g._opts.pop("_" + a + "view_auto", None)
+
+    def _joined_view(self, a, v, own, was_log):
+        """the view other showed, as the joiner takes it (matplotlib's sharex: set_xlim(other's limits, emit=False)):
+        in other's direction; on a log axis, a nonpositive limit ignored with matplotlib's warning, the joiner's own
+        limit kept there"""
+        lo, hi = v
+        if was_log and own is not None and (lo <= 0 or hi <= 0):
+            import warnings
+            if lo <= 0:
+                warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a, UserWarning, stacklevel=4)
+                lo = own[0]
+            if hi <= 0:
+                warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a, UserWarning, stacklevel=4)
+                hi = own[1]
+        self._opts[a + "invert"] = bool(hi < lo)
+        return lo, hi
 
     def _shared_from_lims(self, a, other):
         """other's limits on its a axis, as matplotlib's get_xlim gives them (a 3-D Axes' in its own form)"""
