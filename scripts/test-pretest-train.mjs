@@ -87,13 +87,31 @@ const git = (cwd, ...args) => {
     try { await T.lsRemote("https://example.invalid/x.git", { timeoutMs: 200 }); } catch (e) { err = e; }
     ok(err?.message === "ls-remote failed: no answer in 200 ms" && performance.now() - t1 < 5000, "an ls-remote that never answers is killed at its timeout and rejects");
     // (Codex on #11102: the timeout kills git's whole process group, its transport helpers too)
+    // (the helper's pid as the fake git wrote it: read once the file holds a whole number, not merely once it exists,
+    //  since the shell creates it before it writes it; and its end waited for by its state, up to a deadline, never a
+    //  fixed delay: a loaded runner can take longer than a second to reap it.  The ls-remote signal rows failed on a
+    //  spot runner, run 49456098694, with nothing wrong in the teardown)
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const kidPid = async (deadline) => {
+      while (performance.now() < deadline) {
+        const n = Number(existsSync(kid) ? readFileSync(kid, "utf8").trim() : "");
+        if (Number.isInteger(n) && n > 0) return n;
+        await sleep(20);
+      }
+      return 0;
+    };
+    const aliveOf = (p) => { try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${p}/stat`, "utf8")); } catch { return false; } };
+    const ended = async (p, deadline) => {
+      while (aliveOf(p) && performance.now() < deadline) await sleep(20);
+      return !aliveOf(p);
+    };
     process.env.FAKE_LS = "tree";
     err = null;
+    rmSync(kid, { force: true });
     try { await T.lsRemote("https://example.invalid/x.git", { timeoutMs: 300 }); } catch (e) { err = e; }
-    const pid = Number(readFileSync(kid, "utf8"));
-    const alive = () => { try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return false; } };
-    for (let k = 0; k < 50 && alive(); k++) await new Promise((r) => setTimeout(r, 20));
-    ok(err?.message === "ls-remote failed: no answer in 300 ms" && pid > 0 && !alive(), "at the timeout, git's descendants are killed with it");
+    const pid = await kidPid(performance.now() + 5000);
+    const gone = pid > 0 && (await ended(pid, performance.now() + 10_000));
+    ok(err?.message === "ls-remote failed: no answer in 300 ms" && gone, `at the timeout, git's descendants are killed with it (pid ${pid})`);
     // (an output past the bound is said so, whatever stderr holds)
     process.env.FAKE_LS = "bigout";
     err = null;
@@ -120,20 +138,20 @@ const git = (cwd, ...args) => {
       [null, `setTimeout(() => process.exit(3), 300);`, (c) => c === 3, "process.exit()"],
     ];
     process.env.FAKE_LS = "tree";
-    for (const [sig, extra, ended, what] of ending) {
+    for (const [sig, extra, ended_, what] of ending) {
       rmSync(kid, { force: true });
       const node = spawn(process.execPath, ["--input-type=module", "-e", `import * as T from ${JSON.stringify(train)}; ${extra} T.lsRemote("https://example.invalid/x.git").catch(() => {}); setInterval(() => {}, 1000);`], { stdio: ["ignore", "pipe", "inherit"] });
       let out = "";
       node.stdout.on("data", (b) => { out += b; });
       const exited = new Promise((r) => node.on("exit", (c, s) => r([c, s])));
-      for (let k = 0; k < 250 && !existsSync(kid); k++) await new Promise((r) => setTimeout(r, 20));
-      const pid = Number(existsSync(kid) ? readFileSync(kid, "utf8") : 0);
-      if (sig) node.kill(sig);
-      const [c, s] = await Promise.race([exited, new Promise((r) => setTimeout(() => (node.kill("SIGKILL"), r([null, "timeout"])), 5000))]);
-      const alive = () => { try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return false; } };
-      for (let k = 0; k < 50 && alive(); k++) await new Promise((r) => setTimeout(r, 20));
-      if (alive()) try { process.kill(pid, "SIGKILL"); } catch { /* (gone) */ }
-      ok(pid > 0 && ended(c, s, out) && !alive(), `${what}, and a live look's git and its helpers end with it (exit ${c}, ${s})`);
+      // (the signal only once the helper is there: its pid written whole, so the look is live with its helper spawned)
+      const pid = await kidPid(performance.now() + 10_000);
+      if (sig && pid > 0) node.kill(sig);
+      const [c, s] = await Promise.race([exited, new Promise((r) => setTimeout(() => (node.kill("SIGKILL"), r([null, "timeout"])), 10_000))]);
+      // (the helper's end, waited for up to a deadline; one still there after it is a real leak, killed and failed)
+      const gone = pid > 0 && (await ended(pid, performance.now() + 10_000));
+      if (pid > 0 && !gone) try { process.kill(pid, "SIGKILL"); } catch { /* (gone) */ }
+      ok(pid > 0 && ended_(c, s, out) && gone, `${what}, and a live look's git and its helpers end with it (exit ${c}, ${s}, pid ${pid})`);
     }
   } finally {
     process.env.PATH = path;
