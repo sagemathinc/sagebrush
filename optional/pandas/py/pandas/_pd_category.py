@@ -53,10 +53,11 @@ class CategoricalDtype(object):
         from ._pd_index import Index
         if categories is not None:
             categories = categories if isinstance(categories, Index) else Index(list(categories))
-            if not categories.is_unique:
-                raise ValueError("Categorical categories must be unique")
+            # (null before unique, as pandas checks them)
             if any(is_missing(v) for v in categories.tolist()):
                 raise ValueError("Categorical categories cannot be null")
+            if not categories.is_unique:
+                raise ValueError("Categorical categories must be unique")
         self._pd_categories = categories
         self._pd_ordered = bool(ordered) if ordered is not None else False
 

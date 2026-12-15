@@ -1,9 +1,4 @@
 {
- "lib/_magma_classes.py :: _MEllFF._magma_card :: except NotImplementedError: #0": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "the point count over GF(p) for p >= 2^64 is not available (Sage mode's counting, which needs SEA there): turned into Magma mode's refusal in words; an unsupported case, not a cap"
- },
  "lib/_magma_classes.py :: _classes_refusal :: fixed=_m._COLLECT_MAX == 10 ** 6)) #0": {
   "class": "2",
   "disposition": {
