@@ -120,6 +120,16 @@ const originDrafts = (kv) => new Drafts({ kv, project: "p", path: "", tab: "", n
   ok(!f.signedOut && kv.entries() === 1 && /isn't confirmed in CoCalc yet\. Copies not yet confirmed in CoCalc were kept/.test(st), "no notebook open, another notebook's unsaved draft left in this origin: refused, the draft and the session kept, the reason said");
 }
 {
+  const f = fakeSession(), kv = memKv(), doc = fakeDoc(), root = doc.createElement("div");
+  const ph = { cells: [{ id: "cocalc-refused-" + "ab".repeat(16), type: "markdown", code: "**Can't open a.ipynb: missing.**" }] };
+  await kv.put(draftKey("p", "a.ipynb", "old"), { kind: "draft", doc: ph, editGen: 1, time: NOW });
+  const off = new Drafts({ kv, project: "p", path: "", tab: "", now: () => NOW, clearPlaceholders: false });
+  ok(await off.unconfirmed("rev1") && await off.clearAll("rev1") === 1, "with placeholder cleanup off the original sign-out check protects the entry");
+  trustBar({ session: f.session, drafts: originDrafts(kv), root, doc });
+  await byText(root, "Sign out of Sagebrush").onclick();
+  ok(f.signedOut && !kv.entries(), "a previous page's placeholder draft clears without blocking sign-out");
+}
+{
   // (only an expired draft left: cleared, then signed out; with the contract's fake, a later files call is AUTH_LAPSED)
   const f = fakeSession({ files: { "a.ipynb": "{}" } });
   const kv = memKv();
@@ -184,6 +194,18 @@ const originDrafts = (kv) => new Drafts({ kv, project: "p", path: "", tab: "", n
   ok(all(bar.el).find((e) => e.className === "sb-trust-lapse").hidden, "\"reconnected\" also clears a lapse");
   bar.destroy();
   ok(h.listeners.authLapse.size === 0 && h.listeners.reconnected.size === 0 && root.children.length === 0, "destroy: its listeners off, the bar removed");
+}
+{
+  // (#6276: a file that can't be written here has its edits locked, so an ended sign-in says only running goes on)
+  const texts = [];
+  for (const store of [{ runOnly: true }, { runOnly: false }]) {
+    const doc = fakeDoc(), root = doc.createElement("div"), h = session();
+    const bar = trustBar({ session: h.s, store, root, doc });
+    h.emit("authLapse", { reason: "SID_DEAD" });
+    texts.push(all(bar.el).find((e) => e.className === "sb-trust-lapse").textContent);
+    bar.destroy();
+  }
+  ok(/Running goes on here\.$/.test(texts[0]) && !/Editing/.test(texts[0]) && /Editing and running go on here\.$/.test(texts[1]), `an ended sign-in: run-only says running goes on, never editing; writable says both (${JSON.stringify(texts)})`);
 }
 
 // SEC C2 (#5926's review): the entry's origin, where the page token lives in sessionStorage, runs nothing a user wrote
@@ -779,6 +801,101 @@ for (const hung of ["seal", "save"]) {
   ok(downloads === 1 && out === 0, "…Download gives the page's copy; one click on discard changes nothing");
   await discard.onclick();
   ok(out === 1 && /^Signed out of Sagebrush on this computer/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "…the confirmed discard: the page told, signed out");
+}
+
+// #6711, #6737: a confirmed discard refused says how far it got: nothing discarded, some drafts may have been, or every
+// stored draft discarded with the history still to go (a timeout, a deletion still held open and its late end)
+{
+  const BUSY = "this computer's history isn't deleted yet (another Sagebrush tab of this project may still have it open)";
+  const run = async ({ clearLocal = async () => {}, drafts: wrap = (d) => d, signOutFails = false } = {}) => {
+    const h = session({ lapsed: true, lapseReason: "PROJECT_ARCHIVED" });
+    if (signOutFails) h.s.signOut = async () => { throw new Error("hub down"); };
+    const doc = fakeDoc(), root = doc.createElement("div");
+    const kv = memKv();
+    await kv.put(draftKey("p", "hw/a.ipynb", "t1"), { kind: "draft", doc: { cells: [] }, baseSha: "x", editGen: 1, time: NOW });
+    const bar = trustBar({ session: h.s, drafts: wrap(originDrafts(kv)), clearLocal, root, doc });
+    const discard = byText(bar.el, "Sign out and discard what isn't saved");
+    await discard.onclick(); await discard.onclick();
+    return { kv, h, discard, st: () => all(bar.el).find((e) => e.className === "sb-trust-status").textContent };
+  };
+  {
+    const r = await run({ clearLocal: async () => { throw new Error("deleting this computer's history timed out"); } });
+    ok(r.kv.entries() === 0 && !r.h.calls.includes("signOut") && r.st() === "Not signed out: deleting this computer's history timed out. This computer's drafts were discarded; try again to finish." && !r.discard.hidden && !r.discard.disabled, `a discard whose history deletion times out: the drafts said discarded, not "may have been"; still signed in (${r.st()})`);
+  }
+  {
+    const r = await run({ signOutFails: true });
+    ok(r.kv.entries() === 0 && /^Not signed out: hub down\. This computer's drafts were discarded; try again to finish\.$/.test(r.st()), `…the session's sign-out failing after the history went: the drafts said discarded (${r.st()})`);
+  }
+  for (const [outcome, expect] of [["failed", /^Not signed out: this computer's Sagebrush history couldn't be deleted\. This computer's drafts were discarded; try again to finish\.$/], ["deleted", /^Not signed out: this computer's history isn't deleted yet \(another Sagebrush tab of this project may still have it open\)\. This computer's drafts were discarded\. Its history will finish deleting once no other tab has it open \(keep this tab open, or try again to finish\)\.$/]]) {
+    let end; const late = new Promise((res) => (end = res));
+    const r = await run({ clearLocal: async () => { throw Object.assign(new Error(BUSY), { code: "LOCAL_HISTORY_BUSY", late }); } });
+    const before = r.st();
+    end(outcome); await new Promise((res) => setTimeout(res, 0));
+    ok(r.kv.entries() === 0 && /This computer's drafts were discarded\. Its history will finish deleting/.test(before) && expect.test(r.st()), `a discard with the history held open (#6737): the drafts said discarded, the history pending; after a late "${outcome}" ${outcome === "failed" ? "corrected" : "left as it was"} (${r.st()})`);
+  }
+  {
+    const r = await run({ drafts: (d) => { d.endSession = async () => { throw new Error("storage full"); }; return d; } });
+    ok(r.kv.entries() === 1 && /^Not signed out: storage full\. Nothing was discarded; try again\.$/.test(r.st()), `…the session marker refused: nothing discarded, the draft kept (${r.st()})`);
+  }
+  {
+    const r = await run({ drafts: (d) => { d.discardAll = async () => { throw new Error("disk error"); }; return d; } });
+    ok(/^Not signed out: disk error\. Some of this computer's drafts may have been discarded; try again\.$/.test(r.st()), `…the scan failing part way: some drafts may have been discarded (${r.st()})`);
+  }
+  {
+    // (#11116's review: two tabs' discards overlap; the other tab's, refused, puts the marker back and autosaves a draft
+    //  after this one's scan read the keys: that draft is left, so the drafts are not said discarded, at the refusal
+    //  or after the history's late failure)
+    let end; const late = new Promise((res) => (end = res));
+    const r = await run({
+      drafts: (d) => {
+        const scan = d.discardAll.bind(d);
+        d.discardAll = async () => {
+          const n = await scan();
+          const a = new Drafts({ kv: d.kv, project: "p", path: "hw/b.ipynb", tab: "tA", now: () => NOW });
+          await a.startSession(); await a.writeDraft({ cells: [] }, "y", 1);
+          return n;
+        };
+        return d;
+      },
+      clearLocal: async () => { throw Object.assign(new Error(BUSY), { code: "LOCAL_HISTORY_BUSY", late }); },
+    });
+    const before = r.st();
+    end("failed"); await new Promise((res) => setTimeout(res, 0));
+    ok(r.kv.entries() === 1 && /Some of this computer's drafts may have been discarded; try again\.$/.test(before) && r.st() === before, `…another tab's draft kept while the scan ran: not said discarded, at the refusal or after a late failure (${r.st()})`);
+  }
+  {
+    const r = await run({ drafts: (d) => { d.remaining = async () => { throw new Error("read failed"); }; return d; }, clearLocal: async () => { throw new Error("timed out"); } });
+    ok(/^Not signed out: timed out\. Some of this computer's drafts may have been discarded; try again\.$/.test(r.st()), `…what is left can't be read: not said discarded (${r.st()})`);
+  }
+  for (const unsaved of [true, false]) {
+    // (#11116's round-2 review: tab A signs out while this tab's refused discard counts what is left: A's sign-out
+    //  stands, never undone by putting the marker back; the editor stays locked, the status is A's)
+    const h = session({ lapsed: true, lapseReason: "PROJECT_ARCHIVED" });
+    const doc = fakeDoc(), root = doc.createElement("div"), locks = [];
+    const kv = memKv(), d = originDrafts(kv);
+    d.remaining = async () => {
+      await new Drafts({ kv, project: "p", path: "", tab: "tA", now: () => NOW + 1 }).endSession();
+      h.emit("signedOut", { elsewhere: true });
+      return 0;
+    };
+    let out = 0;
+    const st0 = { dirty: unsaved, unsynced() { return this.dirty; }, discardUnsaved() {}, drafts: d };
+    const bar = trustBar({ session: h.s, store: st0, drafts: d, clearLocal: async () => { throw new Error("timed out"); }, root, doc, lockEdits: (on) => locks.push(on), onSignedOut: () => out++ });
+    const discard = byText(bar.el, "Sign out and discard what isn't saved");
+    await discard.onclick(); await discard.onclick(); await settle();
+    const later = await new Drafts({ kv, project: "p", path: "hw/c.ipynb", tab: "t3", now: () => NOW }).writeDraft({ cells: [] }, "c", 1).then(() => "kept", (e) => e.code);
+    const st = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+    ok(later === "SIGNED_OUT" && kv.m.get(SESSION_MARKER)?.outBy?.unknown === NOW + 1 && !locks.includes(false) && st.startsWith("Signed out of Sagebrush in another tab of this project.") && (unsaved ? out === 0 && !discard.hidden && !discard.disabled : out === 1), `another tab's sign-out while a refused discard counts what is left${unsaved ? " (edits not saved here)" : ""}: it stands, the marker not put back, the editor locked, its status kept (${later}, ${locks}, ${st.slice(0, 60)})`);
+  }
+  {
+    // (a discard's late failure after a retry: the retry's status left as it was)
+    const lates = [];
+    const r = await run({ clearLocal: async () => { let end; const late = new Promise((res) => (end = res)); lates.push(end); throw Object.assign(new Error(BUSY), { code: "LOCAL_HISTORY_BUSY", late }); } });
+    await r.discard.onclick(); await r.discard.onclick();
+    lates[0]("failed"); lates[1]("deleted");
+    await new Promise((res) => setTimeout(res, 0));
+    ok(lates.length === 2 && /Its history will finish deleting/.test(r.st()), `…an earlier discard's late failure leaves a retry's status as it was (${r.st()})`);
+  }
 }
 
 await settle();

@@ -104,6 +104,9 @@ async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => tru
   t.nb.emit("change");
   try { await t.store.save(docOf("x = 2")); } catch (err) { refused = !!err.refused; }
   ok(refused && !t.w.project.calls?.writeIfUnchanged && /x = 1/.test(await t.disk()), "writes off: a save is refused (read-only), nothing written");
+  const ph = { cells: [{ id: "cocalc-refused", type: "markdown", code: "**Can't open lab1.ipynb: missing.**" }] };
+  const message = await t.store.save(ph).catch((e) => e.message);
+  ok(message === "not saved: read-only here" && t.store.refusedDoc === ph, "writes off: an earlier marker gets the unchanged read-only refusal");
   t.store.close();
 }
 
@@ -506,6 +509,21 @@ function timeTravel(id) {
   ok(dialogButtons(t.dialogRoot).length === 4, "this file shown again: the dialog is back with its four choices");
   t.store.close();
 }
+// (#12690) the same switch with no cell active: the notebook says "attached" (no "active" event), and the dialog goes,
+//  then comes back when this file is attached again
+{
+  const t = await openEntry({});
+  t.w.project.touch(PATH, nbText("theirs"));
+  t.nb.emit("change");
+  await t.store.save(docOf("mine")); await settle();
+  ok(dialogButtons(t.dialogRoot).length === 4 && t.store.state === "diskChanged", "a conflict: the dialog is shown");
+  const other = { other: true };
+  t.nb.store = other; t.nb.emit("attached", other);
+  ok(dialogButtons(t.dialogRoot).length === 0 && t.store.state === "diskChanged", "another document attached with no cell active (only \"attached\"): the dialog is put away, the question stays");
+  t.nb.store = t.store; t.nb.emit("attached", t.store);
+  ok(dialogButtons(t.dialogRoot).length === 4, "this file attached again: the dialog is back with its four choices");
+  t.store.close();
+}
 
 // Codex round 2: a poll while typing (before the notebook's save): the dialog asks; nothing is merged or written
 {
@@ -703,6 +721,19 @@ const offerRows = (root) => all(root).filter((x) => x.className === "sb-offer");
   ok(b.copies.join() === "second" && (await kv.get(w.recoveryKey)).handled?.how === "copy", "…and Save as copy copies the replacement, marked saved as a copy");
   b.off();
 }
+// A second scan found real work, but the row's refresh reads a placeholder left meanwhile.
+{
+  const kv = memKv(), b = barWith(kv);
+  const w = await offerWith(kv, (w) => w.writeDraft(docOf("first"), "s", 1));
+  b.emit({ drafts: await b.drafts.offers() }); await settle();
+  const before = offerRows(b.root).length;
+  await w.writeDraft(docOf("second"), "s", 2);
+  const drafts = await b.drafts.offers();
+  await w.writeDraft({ cells: [{ id: "cocalc-refused", type: "markdown", code: "**Can't open lab1.ipynb: missing.**" }] }, "s", 3);
+  b.emit({ drafts }); await settle();
+  ok(before === 1 && drafts.length === 1 && !offerRows(b.root).length && !buttons(b.root).length, "a refresh that finds a placeholder removes the row and its Save as copy");
+  b.off();
+}
 // 7: a kept copy confirmed and dropped by a later read: the next read's offers leave it off the list; a Discard on a
 //    list opened before it says it's gone, and its row goes
 {
@@ -801,6 +832,196 @@ const offerRows = (root) => all(root).filter((x) => x.className === "sb-offer");
   await Promise.all([p1, p2]); await settle();
   ok(buttons(b.root).filter((x) => x.textContent === "Discard").length === 1, "Kept copies clicked twice: the one copy listed once");
   b.off();
+}
+
+// A -> B -> A, as attach() loads each store and then announces it.
+async function reattach(t) {
+  const other = { other: true };
+  t.nb.store = other; t.nb.doc = docOf("notebook B"); t.nb.emit("attached", other);
+  t.nb.doc = await t.store.load(); t.nb.store = t.store; t.nb.emit("attached", t.store); await settle();
+  return t.nb.doc.cells[0].code;
+}
+
+// #13254: on the wire, and requeued after a failed write, only the serialized snapshot is held by the write.
+// Reuse the caller's mutable document so returning lastDoc instead would show a different value.
+for (const where of ["inflight", "pending"]) {
+  const t = await openEntry();
+  const g = gated();
+  t.w.project.files.writeIfUnchanged = async () => { await g.gate; throw Object.assign(new Error("full"), { code: "DISK_FULL" }); };
+  t.nb.doc = docOf("x = 2"); t.nb.emit("change");
+  const save = t.store.save(t.nb.doc).catch((e) => e.code);
+  await settle();
+  t.nb.doc.cells[0].code = "x = 99";
+  if (where === "pending") { g.release(); await save; }
+  const write = t.store[where];
+  const back = await reattach(t);
+  g.release();
+  ok(await save === "DISK_FULL" && !write?.doc && write?.text.includes("x = 2") && back === "x = 2", `reattach with only ${where}.text: the editor gets the write's snapshot`, back);
+  t.store.close();
+}
+// (typing alone still reads the disk. Once a change is recorded, keep the last snapshot until save supplies one.)
+{
+  const t = await openEntry();
+  t.store.markTyping(true);
+  t.w.project.touch(PATH, nbText("x = 2"));
+  const typing = await reattach(t);
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("x = 333"));
+  const back = await reattach(t);
+  ok(typing === "x = 2" && t.store.editGen > t.store.savedGen && back === "x = 2" && t.store.state === "dirty", "reattach before the first save: read over typing alone, keep a recorded edit's base", { typing, back });
+  t.store.close();
+}
+// (only a queued document, even the edit count caught up)
+{
+  const t = await openEntry();
+  t.store.noteQueued(docOf("x = 5"));
+  const back = await reattach(t);
+  ok(!t.store.unsynced() && back === "x = 5", "reattach with only a queued document: the editor gets x = 5", back);
+  t.store.close();
+}
+// (a change seen while typing, then typing undone: only the question remains. Recheck the disk for Reload.)
+{
+  const t = await openEntry();
+  t.store.markTyping(true);
+  t.w.project.touch(PATH, nbText("x = 333")); await t.store.check();
+  t.store.markTyping(false);
+  const asked = !!t.store.asking && !t.store.unsynced();
+  t.w.project.touch(PATH, nbText("x = 444"));
+  const back = await reattach(t);
+  ok(asked && back === "x = 1" && dialogButtons(t.dialogRoot).length === 4 && t.store.diskSeen()?.doc?.cells[0].code === "x = 444", "reattach with only the question: keep the editor and ask about the latest disk version", back);
+  t.store.close();
+}
+
+// #13314: an archived project's failed write is pending as text, then autosave is refused a newer edit.
+{
+  const t = await openEntry();
+  t.w.project.fail("ARCHIVED", { verbs: ["writeIfUnchanged"] });
+  t.nb.doc = docOf("x = 2"); t.nb.emit("change");
+  const first = await t.store.save(t.nb.doc).catch((e) => e.code);
+  t.nb.doc = docOf("x = 3"); t.nb.emit("change");
+  const refused = await t.store.save(t.nb.doc).catch((e) => e.refused);
+  await t.store.drafts.queue;
+  const reader = new Drafts({ kv: t.kv, project: PROJECT, path: PATH, tab: "next", account: "a1" });
+  const offered = (await reader.offers())[0]?.entry.doc.cells[0].code;
+  ok(offered === "x = 3", "after ARCHIVED a later page is offered the newest refused edit", offered);
+  const back = await reattach(t);
+  ok(first === "ARCHIVED" && refused === true && t.store.pending?.text.includes("x = 2") && back === "x = 3" && t.store.state === "refused", "reattach after ARCHIVED: the newer refused edit x = 3 is shown", { first, refused, back, state: t.store.state });
+  t.store.noteQueued(docOf("x = 4"));
+  ok(await reattach(t) === "x = 4", "a still newer queued edit supersedes the refused edit");
+  t.store.close();
+}
+
+// saved() retries the snapshot from the previous visit with a fresh stamp, sometimes behind another save.
+for (const queued of [false, true]) {
+  const t = await openEntry();
+  const autosave = async (code) => {
+    t.nb.doc = docOf(code); t.nb.emit("change");
+    return t.store.save(t.nb.doc, { stamp: t.store.stamp() }).catch((e) => e.code ?? e.refused);
+  };
+  t.w.project.fail("ARCHIVED", { verbs: ["writeIfUnchanged"] });
+  const first = await autosave("x = 2"), second = await autosave("x = 3"), retry = t.nb.doc;
+  const back = await reattach(t);
+  await autosave("x = 4");
+  const stamp = t.store.stamp();
+  if (queued) t.store.noteQueued(retry, stamp);
+  await t.store.save(retry, { stamp }).catch(() => {});
+  const again = await reattach(t);
+  ok(first === "ARCHIVED" && second === true && back === "x = 3" && again === "x = 4", `retry of the earlier visit's refused save (queued: ${queued}): second return shows x = 4`, { first, second, back, again });
+  t.store.close();
+}
+
+// The session announces the lapse before the archived write rejects. Reauth should retry against the original base.
+for (const changed of [false, true]) {
+  const t = await openEntry();
+  t.w.project.fail("ARCHIVED", { verbs: ["writeIfUnchanged"] });
+  t.nb.emit("change");
+  const first = await t.store.save(docOf("x = 2")).catch((e) => e.code);
+  const outcome = (p) => Promise.race([p.then(() => "ok", (e) => e.code ?? e.message), tick(500).then(() => "pending")]);
+  const lapsed = t.e.session.lapsed, paused = await outcome(t.store.push());
+  ok(first === "ARCHIVED" && lapsed && paused === "ARCHIVED", "push while lapsed reports ARCHIVED", { first, lapsed, paused });
+  if (changed) t.w.project.touch(PATH, nbText("outside"));
+  t.w.open = () => ({ closed: false });
+  const auth = t.e.session.reauth();
+  const ch = new t.w.BroadcastChannel(`sb-cocalc:${PROJECT}`);
+  ch.postMessage({ kind: "reauth-code", code: "again", project: PROJECT });
+  await auth; ch.close();
+  const back = await reattach(t);
+  const pushed = await outcome(t.store.push());
+  if (changed) {
+    ok(pushed === "CONFLICT" && t.store.asking && back === "x = 2" && (await t.disk()).includes("outside"), "reauth after ARCHIVED preserves an outside edit and asks", { pushed, back });
+  } else {
+    const state = t.store.state;
+    t.nb.emit("change");
+    const save = t.store.save(docOf("x = 4"));
+    const [saved, flushed] = await Promise.all([outcome(save), outcome(t.store.push())]);
+    ok(back === "x = 2" && pushed === "ok" && state === "clean" && saved === "ok" && flushed === "ok" && !t.store.unsynced() && (await t.disk()).includes("x = 4"),
+      "reauth after ARCHIVED: clean on return, x = 4 saves and push resolves", { pushed, state, saved, flushed });
+  }
+  t.store.close();
+}
+
+// (a Codex review of #13225, data loss) edit A to x = 2, the file changed outside to x = 333 (the question asked), then
+// A -> B -> A: re-attaching A (the notebook calls store.load()) gives back the user's x = 2, the question stays, and
+// Save as copy / Overwrite write x = 2: nothing of the user's is lost
+for (const choice of ["Save as copy", "Overwrite"]) {
+  const t = await openEntry({});
+  t.w.project.touch(PATH, nbText("x = 333"));
+  t.nb.doc = docOf("x = 2"); t.nb.emit("change");
+  await t.store.save(t.nb.doc); await settle();
+  const asked = t.store.state === "diskChanged" && dialogButtons(t.dialogRoot).length === 4;
+  await reattach(t);
+  const back = t.nb.doc?.cells?.[0]?.code === "x = 2" && t.store.state === "diskChanged" && dialogButtons(t.dialogRoot).length === 4;
+  await click(t.dialogRoot, choice); await tick(20); await settle();
+  let files;
+  if (choice === "Save as copy") {
+    const copies = (await t.w.project.files.list("hw")).map((x) => x.name).filter((n) => n.includes("my copy"));
+    const copy = copies.length === 1 ? new TextDecoder().decode((await t.w.project.files.read(`hw/${copies[0]}`)).bytes) : "";
+    files = /x = 2/.test(copy) && /x = 333/.test(await t.disk());
+  } else files = /x = 2/.test(await t.disk()) && !/x = 333/.test(await t.disk());
+  ok(asked && back && files, `A -> B -> A with the question open: A comes back with the user's x = 2, the question stays, and ${choice} writes x = 2 (${choice === "Save as copy" ? "the copy has x = 2, the file keeps x = 333" : "the file has x = 2"})`, { asked, back, files });
+  t.store.close();
+}
+
+// (the same with no question, a write still pending (the 5 s spacing): re-attaching gives back the newest edit, not the
+//  disk's older version)
+{
+  const t = await openEntry({});
+  t.nb.doc = docOf("x = 2"); t.nb.emit("change");
+  await t.store.save(t.nb.doc); await settle();
+  t.nb.doc = docOf("x = 3"); t.nb.emit("change");
+  void t.store.save(t.nb.doc); await settle();
+  const pending = t.store.unsynced() && /x = 2/.test(await t.disk());
+  const d = await t.store.load();
+  ok(pending && d?.cells?.[0]?.code === "x = 3", "re-attached with a write still pending: the newest edit (x = 3) comes back, not the disk's x = 2", { pending, got: d?.cells?.[0]?.code });
+  t.store.close();
+}
+
+// (a SEC review) a queued edit, then "discard what isn't saved" (store.discardUnsaved, the trust bar's sign-out and
+// discard), then a re-attach: the disk's version comes back, never the discarded edit
+{
+  const t = await openEntry({});
+  t.nb.doc = docOf("x = 2"); t.nb.emit("change");
+  await t.store.save(t.nb.doc); await settle();
+  void t.store.save(docOf("x = 6")).catch(() => {}); await settle();   // (pending: the 5 s spacing)
+  t.store.noteQueued(docOf("x = 7"));                                     // (queued behind it)
+  t.store.discardUnsaved();
+  const d = await t.store.load();
+  ok(d?.cells?.[0]?.code === "x = 2", `queued and pending edits discarded, then re-attached: the disk's version (x = 2) comes back, not a discarded edit (${d?.cells?.[0]?.code})`);
+  t.store.close();
+}
+
+// (the same with the question open: the edit asked about, then discarded; a re-attach reads the disk's version, never
+//  the discarded edit kept as the last asked to save)
+{
+  const t = await openEntry({});
+  t.w.project.touch(PATH, nbText("x = 333"));
+  t.nb.doc = docOf("x = 2"); t.nb.emit("change");
+  await t.store.save(t.nb.doc); await settle();
+  const asked = t.store.state === "diskChanged";
+  t.store.discardUnsaved();
+  const d = await t.store.load();
+  ok(asked && d?.cells?.[0]?.code === "x = 333", `the question open, the edit discarded, then re-attached: the disk's x = 333 comes back, not the discarded x = 2 (${d?.cells?.[0]?.code})`);
+  t.store.close();
 }
 
 console.log(`${checks - fails.length}/${checks} passed`);
