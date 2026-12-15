@@ -100,6 +100,22 @@ fn fglm_stops_in_its_setup_and_walk_and_recovers() {
     // instance of the same family after Stop (the walk stores dense vectors).
     let short = [gfp(2, "2,0:1", 32003), gfp(2, "0,16:1", 32003)];
     assert_eq!(lex(&short).unwrap().unwrap(), ["2,0:1", "0,16:1"]);
+
+    // At the default budget FGLM declines in the staircase. The next
+    // check is in target-order F4, which has no phase name.
+    hooks::reset();
+    hooks::trace();
+    assert_eq!(lex(&big).unwrap().unwrap(), ["1000000:1"]);
+    let last = *hooks::traced("fglm.staircase").last().unwrap();
+    hooks::reset();
+    hooks::trace();
+    hooks::arm_at(last + 1);
+    assert!(lex(&big).is_err());
+    assert_eq!(hooks::stopped_in(), "");
+    assert_eq!(hooks::traced("fglm.staircase").last(), Some(&last));
+    sagebrush_interrupt::clear();
+    hooks::reset();
+    assert_eq!(lex(&big).unwrap().unwrap(), ["1000000:1"]);
     assert_eq!(lex(&small).unwrap().unwrap(), small_basis);
     assert_eq!(small_basis.len(), 2);
 }
