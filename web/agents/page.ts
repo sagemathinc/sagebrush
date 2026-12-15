@@ -1872,6 +1872,8 @@ $("#new").onclick = async () => {
     set(!hidden());
   });
 }
+// (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
+if (LINUX_PROTO) { document.querySelector("#empty .tries")?.remove(); const sub = document.querySelector("#empty > div"); if (sub) sub.textContent = "Ask anything."; }
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {
   b.onclick = () => {
     editor.value = b.dataset.try!;

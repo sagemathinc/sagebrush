@@ -34,7 +34,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
     }
   | { type: "attention"; id: string; kind: string; state: "open" | "approved" | "denied"; title: string; summary?: string; detail?: string; instance?: string }
   | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string }
-  | { type: "turn_usage"; usage: { input_tokens: number; output_tokens: number } }
+  | { type: "turn_usage"; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number } }
   // (W3: the model and thinking level the turn runs with, as the agent's backend reported them; either may be absent)
   | { type: "turn_info"; model?: string; effort?: string }
   | { type: "turn_error"; code: string; message: string }
@@ -118,7 +118,7 @@ export interface Turn {
   attention: Record<string, Attention>;
   outcome?: TurnOutcome;
   error?: { code: string; message: string };
-  usage?: { input_tokens: number; output_tokens: number };
+  usage?: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number };
   // (W3: the model and thinking level of this turn, from its turn_info events: each field as the last one that carried
   //  it said; absent until one comes, and never carried from another turn)
   info?: { model?: string; effort?: string };
@@ -284,7 +284,11 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
     }
     case "turn_usage":
       // (a fresh object of the two counts, each finite and not negative; without an output count, none)
-      if (count(e.usage?.output_tokens) !== undefined) turn.usage = { input_tokens: count(e.usage.input_tokens) ?? 0, output_tokens: count(e.usage.output_tokens)! };
+      if (count(e.usage?.output_tokens) !== undefined) {
+        // (the cache counts only when the agent reports them (C12: the breakdown behind the token count))
+        const cr = count(e.usage.cache_read_tokens), cw = count(e.usage.cache_write_tokens);
+        turn.usage = { input_tokens: count(e.usage.input_tokens) ?? 0, output_tokens: count(e.usage.output_tokens)!, ...(cr !== undefined ? { cache_read_tokens: cr } : {}), ...(cw !== undefined ? { cache_write_tokens: cw } : {}) };
+      }
       break;
     case "turn_info": {
       if (turn.outcome) break; // (a finished turn's info is what it ran with: nothing said after its end)

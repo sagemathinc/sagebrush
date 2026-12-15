@@ -84,15 +84,18 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       : !turn.outcome
         ? `<div class="status working"><span class="spinner"></span>Working…</div>`
         : turn.usage
-          ? `<div class="status done">${((turn.finished ?? 0) - turn.started) / 1000 > 0 ? (((turn.finished ?? 0) - turn.started) / 1000).toFixed(1) + " s · " : ""}${count(turn.usage.output_tokens) ?? 0} tokens</div>`
+          ? turnMeta(turn)
           : "";
-  const tag = / in browser$/.test(turn.agent ?? "") ? `<span class="demo live">in your browser</span>` : turn.agent ? `<span class="demo live">on your computer</span>` : `<span class="demo">demo</span>`;
+  // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
+  const inTab = / in browser$/.test(turn.agent ?? "");
+  const tag = inTab ? "" : turn.agent ? `<span class="demo live">on your computer</span>` : `<span class="demo">demo</span>`;
+  const name = inTab ? turn.agent!.replace(/ in browser$/, "") : turn.agent ?? "Claude";
   // (W3: the model and thinking level this turn runs with, quietly under the name, only as the agent reported them)
   //  (checked again here, as a thread kept from before may hold anything)
   const model = typeof turn.info?.model === "string" && /^[A-Za-z0-9._:\/@[\]-]{1,128}$/.test(turn.info.model) ? turn.info.model : undefined;
   const effort = typeof turn.info?.effort === "string" && /^[a-z0-9]{1,16}$/.test(turn.info.effort) ? turn.info.effort : undefined;
   const info = [model, effort ? `thinking: ${effort}` : undefined].filter(Boolean).join(" · ");
-  div.innerHTML = `<div class="who"><span class="avatar">✳</span>${esc(turn.agent ?? "Claude")} ${tag}</div>${info ? `<div class="who-info">${esc(info)}</div>` : ""}${parts.join("")}${status}`;
+  div.innerHTML = `<div class="who"><span class="avatar" data-agent="${/^Codex/.test(name) ? "codex" : /^Claude/.test(name) ? "claude" : ""}">✳</span>${esc(name)}${tag ? " " + tag : ""}</div>${info ? `<div class="who-info">${esc(info)}</div>` : ""}${parts.join("")}${status}`;
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-approve]")) {
     b.onclick = () => {
       const card = b.closest<HTMLElement>("[data-attention]")!;
@@ -235,4 +238,18 @@ export function mirrorSectionNode(sec: Section, agent = "Agent"): HTMLElement {
     box.append(inertBlock(b, agent));
   }
   return box;
+}
+
+// (C12: the turn's time and tokens, each a click away from more: when it ran (absolute, and how long ago), and the
+//  tokens by kind: new input, read from the cache, written to the cache, output)
+function turnMeta(turn: Turn): string {
+  const u = turn.usage!;
+  const secs = ((turn.finished ?? 0) - turn.started) / 1000;
+  const fmt = (n: number) => n.toLocaleString();
+  const total = u.input_tokens + u.output_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0);
+  const when = new Date(turn.started);
+  const ago = (() => { const s = Math.max(0, (Date.now() - turn.started) / 1000); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; })();
+  const rows = [["New input", u.input_tokens], ...(u.cache_read_tokens !== undefined ? [["Read from cache", u.cache_read_tokens]] : []), ...(u.cache_write_tokens !== undefined ? [["Written to cache", u.cache_write_tokens]] : []), ["Output", u.output_tokens]] as [string, number][];
+  const time = secs > 0 ? `<details class="meta"><summary>${secs.toFixed(1)} s</summary><span>Started ${esc(when.toLocaleString())} (${ago})${turn.finished ? `, ended ${esc(new Date(turn.finished).toLocaleTimeString())}` : ""}</span></details> · ` : "";
+  return `<div class="status done">${time}<details class="meta"><summary>${fmt(total)} tokens</summary><span>${rows.map(([k, v]) => `${k}: ${fmt(v)}`).join(" · ")}</span></details></div>`;
 }

@@ -250,6 +250,11 @@
   .artifact-card small { display: block; color: var(--muted); font-size: 12px; }
 
   .status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 7px; margin-top: 6px; }
+  .status details.meta { display: inline; }
+  .status details.meta > summary { display: inline; cursor: pointer; list-style: none; text-decoration: underline dotted; text-underline-offset: 3px; }
+  .status details.meta > summary::-webkit-details-marker { display: none; }
+  .status details.meta[open] > span { display: block; margin-top: 4px; }
+  .status.done { flex-wrap: wrap; }
   .turn-error { color: var(--bad); font-size: 14px; }
   .spinner { width: 12px; height: 12px; border: 2px solid #d8d4c8; border-top-color: var(--accent); border-radius: 50%; display: inline-block; animation: spin .8s linear infinite; flex: none; }
   @keyframes spin { to { transform: rotate(360deg); } }
