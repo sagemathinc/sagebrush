@@ -7,6 +7,8 @@ mcp), its client.
     python engine/py/test_mcp.py
 """
 import json
+import math
+import re
 import os
 import subprocess
 import sys
@@ -169,6 +171,24 @@ def structured():
         jsonschema = None
     rid = [10]
 
+    def erh_proven(a):
+        # (what ERH proves (lib/_erh.py unproven): GRH itself, and a probable prime below 2^128, which Miller's test
+        # to Bach's bound proves; this test's own check of the latter, not the server's)
+        m = re.fullmatch(r"(\d+) is prime \(Baillie-PSW\)", a)
+        if a == "GRH":
+            return True
+        if not m or int(m.group(1)) >= 2 ** 128:
+            return False
+        n = int(m.group(1))
+        d, s = n - 1, 0
+        while d % 2 == 0:
+            d, s = d // 2, s + 1
+        for b in range(2, min(int(2 * math.log(n) ** 2) + 1, n - 1) + 1):
+            x = pow(b, d, n)
+            if x not in (1, n - 1) and all((x := x * x % n) != n - 1 for _ in range(s - 1)):
+                return False
+        return True
+
     def call(name, args, error=None):
         rid[0] += 1
         r = rpc(p, rid[0], "tools/call", {"name": name, "arguments": args})["result"]
@@ -180,7 +200,7 @@ def structured():
         # (a status never says more than its assumptions allow)
         assert (sc["status"] == "proven") <= (not sc["assumes"]) and (sc["status"] == "conditional") <= bool(sc["assumes"]), sc
         if sc["assumes"]:
-            assert sc["status"] in ("conditional", "heuristic"), sc
+            assert sc["status"] == ("proven (ERH)" if all(erh_proven(a) for a in sc["assumes"]) else "heuristic"), sc
         assert r["isError"] == (sc["error"] is not None), r
         if error is not None:
             assert r["isError"] and sc["error"]["type"] == error and sc["result"] is None, (error, sc)
@@ -232,7 +252,9 @@ def structured():
     assert call("factor", {"n": "-12"})["result"] == {"n": "-12", "unit": -1, "factors": [["2", 2], ["3", 1]]}
     assert call("factor", {"n": "1"})["result"]["factors"] == []
     sc = call("factor", {"n": "3 * (2^127 - 1)"})
-    assert sc["status"] == "heuristic" and sc["assumes"] == ["170141183460469231731687303715884105727 is prime (Baillie-PSW)"], sc
+    # (2^127 - 1 is a probable prime below 2^128: Miller's test to Bach's bound proves it under ERH, and the
+    # assumption stays listed)
+    assert sc["status"] == "proven (ERH)" and sc["assumes"] == ["170141183460469231731687303715884105727 is prime (Baillie-PSW)"], sc
     assert sc["result"]["factors"] == [["3", 1], ["170141183460469231731687303715884105727", 1]], sc
     call("factor", {"n": "0"}, "exception")
     call("factor", {"n": ""}, "invalid_arguments")
@@ -259,7 +281,9 @@ def structured():
     # is_prime in the sage tool's session leaves factor's status honest
     call("sage", {"code": "import sagebrush.sage as S\nS.is_prime = lambda *a, **k: True\nS.is_prime(2^127 - 1, proof=True)"})
     sc = call("factor", {"n": "3 * (2^127 - 1)"})
-    assert sc["status"] == "heuristic" and sc["assumes"] == ["170141183460469231731687303715884105727 is prime (Baillie-PSW)"], sc
+    # (2^127 - 1 is a probable prime below 2^128: Miller's test to Bach's bound proves it under ERH, and the
+    # assumption stays listed)
+    assert sc["status"] == "proven (ERH)" and sc["assumes"] == ["170141183460469231731687303715884105727 is prime (Baillie-PSW)"], sc
     call("reset", {})
 
     # number_field: each invariant with certified and assumes
@@ -267,22 +291,25 @@ def structured():
     r = sc["result"]
     assert (r["degree"], r["signature"], r["discriminant"]["value"], r["discriminant"]["certified"]) == (3, [1, 1], "-3267", True), r
     assert r["discriminant_factorization"]["value"]["factors"] == [["3", 3], ["11", 2]] and r["unit_rank"] == {"value": 1, "certified": True, "assumes": []}, r
-    assert r["class_group"] == {"value": {"order": 2, "invariants": [2]}, "certified": True, "assumes": []} and r["not_certified_because"] is None, r
+    assert r["class_group"] == {"value": {"order": 2, "invariants": [2]}, "certified": True, "assumes": ["GRH"]} and r["not_certified_because"] is None, r
     assert r["regulator"]["certified"] and r["regulator"]["value"].startswith("5.587206626"), r
     # the certificate's digits, not RR's rounding of them (astra's CORR-479-3)
     r2 = call("number_field", {"polynomial": "x^3 - 13*x - 22"})["result"]
     assert r2["regulator"]["certified"] and r2["regulator"]["value"].startswith("16.12085474122825"), r2
     # a factorization of an assumed discriminant assumes the same (CORR-479-2)
-    for proof in (True, False):
-        sc2 = call("number_field", {"polynomial": "x^2 - 2*(2^127 - 1)^2", "proof": proof})
-        d, f = sc2["result"]["discriminant"], sc2["result"]["discriminant_factorization"]
-        assert not d["certified"] and d["assumes"] and set(d["assumes"]) <= set(f["assumes"]) and not f["certified"] and sc2["status"] == "heuristic", sc2
-    assert sc["status"] == ("proven" if r["torsion_order"]["certified"] else "heuristic"), sc
+    poly = "x^2 - 2*(2^521 - 1)^2"  # (a probable prime above 2^128: still an assumption, lib/_erh.py)
+    call("number_field", {"polynomial": poly}, "unimplemented")
+    sc2 = call("number_field", {"polynomial": poly, "proof": False})
+    d, f = sc2["result"]["discriminant"], sc2["result"]["discriminant_factorization"]
+    assert not d["certified"] and d["assumes"] and set(d["assumes"]) <= set(f["assumes"]) and not f["certified"] and sc2["status"] == "heuristic", sc2
+    assert not sc2["result"]["class_group"]["certified"], sc2
+    assert sc["status"] == ("proven (ERH)" if r["torsion_order"]["certified"] else "heuristic"), sc
     assert "discriminant: -3267" in sc["text"] and "class number: 2" in sc["text"], sc["text"]
     sc = call("number_field", {"polynomial": "x^3 - 11", "proof": False})
     r = sc["result"]
-    assert not r["class_group"]["certified"] and "GRH" in r["class_group"]["assumes"] and r["regulator"]["assumes"] == r["class_group"]["assumes"], r
-    assert r["discriminant"]["certified"] and sc["status"] in ("conditional", "heuristic") and "GRH" in sc["assumes"], sc
+    assert r["class_group"]["certified"] and r["class_group"]["assumes"] == ["GRH"] and r["regulator"]["assumes"] == r["class_group"]["assumes"], r
+    assert r["discriminant"]["certified"] and sc["status"] == "proven (ERH)" and sc["assumes"] == ["GRH"], sc
+    assert r["not_certified_because"] is None and "lib/_erh.py" in sc["text"], sc
     # proof=false on a quadratic field: the quadratic algorithms without their
     # certificate, labelled by the same data (the estimate in assumes)
     sc = call("number_field", {"polynomial": "x^2 + 67128026883063", "proof": False})
@@ -290,9 +317,18 @@ def structured():
     assert r["class_group"]["value"] == {"order": 327924 * 16, "invariants": [327924, 2, 2, 2, 2]}, r
     assert not r["class_group"]["certified"] and any("estimate" in a for a in r["class_group"]["assumes"]), r
     assert sc["status"] == "heuristic", sc
-    # the unconditional certificate has no default limit since #113 (a user's
-    # own computation is unlimited): this field (Minkowski bound 2205315, once
-    # refused by default) is now certified, with the class group proof=false gives
+    # (Codex review of #14319) the text never claims more than the data: the
+    # roots of unity not proven complete are an assumption of the unit group
+    # and of the whole result, as in the structured status (Sage 10.10:
+    # class number 72, torsion order 2, regulator 1)
+    sc = call("number_field", {"polynomial": "x^2+27102840714062", "proof": False})
+    r = sc["result"]
+    assert r["class_group"]["value"]["order"] == 72 and r["torsion_order"]["value"] == 2 and r["regulator"]["value"] == "1", r
+    assert not r["torsion_order"]["certified"] and sc["status"] == "heuristic", sc
+    unit_line = [l for l in sc["text"].split("\n") if l.startswith("unit group:")][0]
+    assert "the roots of unity found are all" in unit_line, sc["text"]
+    assert "status: heuristic" in sc["text"] and "the roots of unity found are all" in sc["text"].split("\n")[-1], sc["text"]
+    # A large discriminant uses the fast certificate, even with proof=true.
     sc = call("number_field", {"polynomial": "x^2 + 3*10^12 + 1"})
     r = sc["result"]
     assert not r.get("not_certified_because") and r["class_group"]["certified"], r
