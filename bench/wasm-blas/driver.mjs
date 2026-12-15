@@ -53,13 +53,18 @@ function killNamingProfile(dir, skip = []) {
     } catch {}
   }
 }
-// (killNamingProfile every SCAN_MS for SETTLE_MS, synchronously, so signal handlers can use it too)
+// (killNamingProfile every SCAN_MS until a scan that began SETTLE_MS or more after the first one, synchronously, so
+// signal handlers can use it too. The last scan begins at or after the deadline, never just before it: a handler
+// whose exec lands while a scan straddles the deadline is caught by the next one (Codex review of #15850). Test
+// hook: SBWR_TEST_SCAN_MS makes each scan that long, as a slow /proc walk on a loaded machine would)
 const SETTLE_MS = 400, SCAN_MS = 40;
 function killNamingProfileSettled(dir, skip = []) {
-  const t0 = Date.now(), cell = new Int32Array(new SharedArrayBuffer(4));
+  const t0 = Date.now(), cell = new Int32Array(new SharedArrayBuffer(4)), slow = Number(process.env.SBWR_TEST_SCAN_MS ?? 0);
   for (;;) {
+    const began = Date.now();
     killNamingProfile(dir, skip);
-    if (Date.now() - t0 >= SETTLE_MS) return;
+    if (slow > 0) Atomics.wait(cell, 0, 0, slow);
+    if (began - t0 >= SETTLE_MS) return;
     Atomics.wait(cell, 0, 0, SCAN_MS);
   }
 }
