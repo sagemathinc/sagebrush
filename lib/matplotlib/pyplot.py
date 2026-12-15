@@ -3697,6 +3697,8 @@ class Axes:
         art = self.text(a._x, a._y, a.get_text(), fontsize=a._size, color=a._color, ha=a._ha, va=a._va, rotation=a._rotation,
                         transform=t if t is not self.transData else None, **kw)
         a._prim, a.axes = art._prim, self
+        a._prim.options["alpha"] = None if a._alpha is None else float(a._alpha)
+        a._prim.options["hidden"] = not a._visible
         self.__dict__.setdefault("_live_artists", []).append(a)
         return a
 
@@ -5407,6 +5409,8 @@ class Axes:
                              if ax is not self and ax._opts.get(a + "scale") == "log"}
         # (the adjustable and the aspect kept, as matplotlib's)
         self._prims, self._ci, self._pi, self._lcx = [], 0, 0, 0
+        for a in self.__dict__.pop("_live_artists", ()):
+            a._prim, a.axes = None, None  # (cleared: no longer drawn, as matplotlib's cla removes its artists)
         self._opts = {k: v for k, v in self._opts.items() if k in ("_adjustable", "aspect_ratio", "fit_aspect")}
         _rc_margins(self._opts)
         self.__dict__.pop("_legend_obj", None)
@@ -6172,36 +6176,43 @@ class Figure:
         """This figure as one animation frame: (SVG body, description)."""
         return _drawn(False, lambda: render_frame(self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None)))
 
-    def _predraw(self):
+    def _predraw(self, live=True, dpi=None):
         """What matplotlib does as it draws, before the figure is: each FancyArrowPatch's points-to-pixels factor
-        set, then each text added with add_artist drawn (its draw(), which may place it now, the limits final)."""
+        set for the renderer drawing it (dpi / 72: 1 for an SVG, the PNG's dpi over 72, the figure's on screen),
+        then each text added with add_artist drawn (its draw(), which may place it now, the limits final) unless
+        live is False."""
+        k = (self.dpi if dpi is None else dpi) / 72.0
         for ax in self.axes:
             for p in ax._prims:
                 patch = p.__dict__.get("_patch")
                 if patch is not None and hasattr(patch, "_dpi_cor"):
-                    patch._dpi_cor = self.dpi / 72.0
-        for ax in self.axes:
-            for a in ax.__dict__.get("_live_artists", ()):
-                a.draw(None)
+                    patch._dpi_cor = k
+        if live:
+            for ax in self.axes:
+                for a in ax.__dict__.get("_live_artists", ()):
+                    a.draw(None)
 
-    def _svg(self, background=True, grow=True, raster=False):
+    def _svg(self, background=True, grow=True, raster=False, dpi=None):
         # (grow: a legend outside the figure widens it, as a notebook's inline figure; savefig's doesn't; raster:
         # drawn for a PNG, _drawn's)
-        self._predraw()
+        live = any(ax.__dict__.get("_live_artists") for ax in self.axes)
+        # (with texts placed as they are drawn, the first drawing only finds the Axes' boxes: their draw() runs once,
+        # in the second, as matplotlib draws each artist once a save)
+        self._predraw(live=not live, dpi=dpi)
         self._recache_lines()
         for ax in self.axes:
             ax.__dict__.pop("_stale_view", None)  # (drawn: every view made, as matplotlib's draw)
         render = lambda: _drawn(raster, lambda: render_svg(
             self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None), grow))
         svg = render()
-        if any(ax.__dict__.get("_live_artists") for ax in self.axes):
+        if live:
             # (texts placed as they are drawn (add_artist): placed again in the boxes the Axes were drawn in, and
             # the figure drawn again with them there)
             boxes = _re.findall(r'<g class="sb-panel"[^>]*data-box="([^"]*)"', svg)
             for ax, b in zip(self.axes, boxes):
                 ax.__dict__["_drawn_box"] = tuple(float(v) for v in b.split())
             try:
-                self._predraw()
+                self._predraw(dpi=dpi)
                 svg = render()
             finally:
                 for ax in self.axes:
@@ -6357,7 +6368,7 @@ class Figure:
             if metadata is not None:
                 raise NotImplementedError("savefig: metadata for SVG is not implemented in Sagebrush")
             # (savefig's own background: the one asked for, or none)
-            svg = self._svg(background=False, grow=tight)
+            svg = self._svg(background=False, grow=tight, dpi=72.0)  # (the SVG renderer's 72 dpi, as matplotlib's)
             w, h, x0, y0 = self._size[0] * 100, self._size[1] * 100, 0, 0
             if tight:
                 svg, (w, h), (x0, y0) = self._tight_svg(svg, self.dpi, pad_inches)
@@ -6374,7 +6385,7 @@ class Figure:
         # (the pixel marker ',' is one pixel of this PNG: 100 / dpi SVG units)
         old = _pixel_size(100.0 / dpi) if dpi > 0 and math.isfinite(dpi) else None
         try:
-            svg = self._svg(background=False, grow=tight, raster=True)
+            svg = self._svg(background=False, grow=tight, raster=True, dpi=dpi if dpi > 0 and math.isfinite(dpi) else None)
         finally:
             if old is not None:
                 _pixel_size(old)

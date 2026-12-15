@@ -1556,6 +1556,8 @@ class Text(Primitive):
                 return ""
         if o.get("error") is not None:
             raise o["error"][0](*o["error"][1:])
+        if o.get("hidden"):
+            return ""  # (an artist set not visible: nothing drawn, as matplotlib's)
         if o.get("only_inside") is not None and not _inside(P, _anchor(P, *o["only_inside"])):
             return ""  # (an annotation of a point outside the axes, as matplotlib's annotation_clip)
         if o.get("later") is not None:
@@ -1622,7 +1624,8 @@ class Text(Primitive):
                 ' transform="rotate(%s %s %s)"' % (_fmt(-float(rot)), _fmt(p[0]), _fmt(p[1])) if rot else "")
         return box + "".join('<text x="%s" y="%s" font-size="%s" text-anchor="%s" dominant-baseline="%s"%s%s>%s</text>' % (
             _fmt(p[0]), _fmt(y), _fmt(fs), anchor, base,
-            ' fill="%s"' % _esc(color) if color else "",
+            (' fill="%s"' % _esc(color) if color else "") + (
+                ' opacity="%s"' % _fmt(float(o["alpha"])) if o.get("alpha") is not None else ""),
             ' transform="rotate(%s %s %s)"' % (_fmt(-float(rot)), _fmt(p[0]), _fmt(p[1])) if rot else "", body)
             for y, body, base in texts)
 

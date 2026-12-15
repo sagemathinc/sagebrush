@@ -571,9 +571,20 @@ class _Style:
         if name.lower() not in names:
             raise ValueError("Unknown style: %r" % stylename)
         params = _style(spec, self._what, tuple(names))[1]  # (its parameters checked as matplotlib's)
-        self._spec = spec
+        self._base, self._given = name.lower(), tuple(params)
         for k, v in dict(self._defaults, **params).items():
             setattr(self, k, v)
+
+    @property
+    def _spec(self):
+        """The style as the string an arrow reads, its parameters as they are now: one set after it was made
+        (cs.rad = 0.3) is drawn, as matplotlib's style objects are called with their attributes when drawn."""
+        from matplotlib._annotations import _STYLES
+        keys = list(self._given)
+        for k in _STYLES[self._what][1].get(self._base, (None, ()))[1]:
+            if k not in keys and k in self.__dict__ and self.__dict__[k] != self._defaults.get(k):
+                keys.append(k)
+        return self._base + "".join(",%s=%s" % (k, float(getattr(self, k))) for k in keys)
 
     def __repr__(self):
         return "<%s %r>" % (type(self).__name__, self._spec)

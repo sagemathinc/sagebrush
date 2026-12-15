@@ -27,6 +27,11 @@
   "owner": "matplotlib",
   "reason": "the line cap style (butt or round) of a drawn line, not a cap"
  },
+ "lib/_graphics.py :: Panel._data_prims :: return [p for p in list(self.primitives) + list(self.options.get(\"undrawn_prims\") or ()) if not p.options.get(\"nolimits\")] #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "which primitives count for the data limits (nolimits: add_collection(autolim=False)); not a size limit"
+ },
  "lib/_graphics.py :: Panel.ranges :: if mx and xlo is not None and xhi is not None and o.get(\"xmin\") is None and o.get(\"xmax\") is None: #0": {
   "class": "none",
   "owner": "matplotlib graphics",

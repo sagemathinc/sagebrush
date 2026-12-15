@@ -30,6 +30,9 @@ def _rotation(r):
         raise ValueError("rotation must be 'vertical', 'horizontal' or a number, not %s" % (r,)) from None
 
 
+_PT = 100 / 72  # (pixels per point at 100 dpi, as pyplot's PT)
+
+
 def _font_size(size):
     """A font size as matplotlib's FontProperties.set_size reads it: points, a
     name of _SCALINGS times rcParams["font.size"], at least 1.  Ported from
@@ -199,9 +202,24 @@ class Text:
         """As matplotlib's, when its Axes is drawn (Figure._predraw): what it draws, its string, position and
         rotation as they are now; a subclass may place it first."""
         if self._prim is not None:
+            from _graphics import to_color
+            o = self._prim.options
             self._prim.x, self._prim.y = float(self._x), float(self._y)
             self._prim.string = self.get_text()
-            self._prim.options["rotation"] = self._rotation
+            o["rotation"] = self._rotation
+            # (its color, alpha, visibility, size and alignment as they are now: set_color, set_visible, set_alpha
+            # after it was added are drawn, as matplotlib's)
+            o["color"] = to_color(self._color)
+            o["alpha"] = None if self._alpha is None else float(self._alpha)
+            o["hidden"] = not self._visible
+            o["fontsize"] = float(self._size) * _PT
+            o["horizontal_alignment"], o["vertical_alignment"] = self._ha, self._va
+
+    def get_alpha(self):
+        return self._alpha
+
+    def set_alpha(self, alpha):
+        self._alpha = None if alpha is None else float(alpha)
 
     def __repr__(self):
         return "Text(%r, %r, %r)" % (self._x, self._y, self.get_text())

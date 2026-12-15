@@ -93,8 +93,9 @@ class CompositeGenericTransform:
     figure's dpi), as matplotlib's for linear axes: the Axes' box (get_position) and its limits as they are now;
     transData - transData is the IdentityTransform."""
 
-    def __init__(self, ax=None, inverse=False):
-        self._ax, self._inverse = ax, inverse
+    def __init__(self, ax=None, inverse=False, frozen=None):
+        # (frozen: the affine (sx, tx, sy, ty) fixed when it was made, an inverted transData's)
+        self._ax, self._inverse, self._frozen = ax, inverse, frozen
 
     def __sub__(self, other):
         if other is self:
@@ -131,7 +132,7 @@ class CompositeGenericTransform:
         import numpy as np
         a = np.asarray(values, dtype=float)
         pts = a.reshape(-1, 2)
-        sx, tx, sy, ty = self._affine()
+        sx, tx, sy, ty = self._frozen if self._frozen is not None else self._affine()
         if self._inverse:
             out = np.column_stack(((pts[:, 0] - tx) / sx, (pts[:, 1] - ty) / sy))
         else:
@@ -146,8 +147,10 @@ class CompositeGenericTransform:
         return Path(self.transform(path.vertices), path.codes)
 
     def inverted(self):
-        """Display coordinates back to data coordinates."""
-        return CompositeGenericTransform(self._ax, not self._inverse)
+        """Display coordinates back to data coordinates, with the Axes' limits and box as they are now: matplotlib's
+        inverse of an affine transform is a copy made when it is asked for, so limits set later don't move it."""
+        return CompositeGenericTransform(self._ax, not self._inverse,
+                                         self._frozen if self._frozen is not None else self._affine())
 
 
 try:
