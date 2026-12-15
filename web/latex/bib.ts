@@ -9,6 +9,9 @@ import { PLAIN_MACROS, nameParts, plainBbl, titleCase } from "./bib-plain";
 type Entry = import("./bib-plain").Entry;
 export type Bib = { entries: Map<string, Entry>; strings: Map<string, string> };
 
+/** A macro name as BibTeX compares it: only A-Z folded, so "CAFÉ" and "cafÉ" are one macro and "café" another. */
+const macroName = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
 export const newBib = (): Bib => ({ entries: new Map(), strings: new Map(PLAIN_MACROS) });
 
 /** One .bib's @string's and entries added to `bib` (its @string's are seen by the files after it, as BibTeX reads them in
@@ -31,7 +34,8 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
     const re = /\n[ \t]*@[A-Za-z]/g; re.lastIndex = at; const m = re.exec(text);
     return m ? m.index : n;
   };
-  const value = (): string => {
+  // (`self`: the @string being defined; BibTeX reads its own name in its definition as empty, with a warning)
+  const value = (self?: string): string => {
     let out = "";
     for (;;) {
       ws();
@@ -39,12 +43,15 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       if (c === "{") { const e = balanced(i); out += text.slice(i + 1, e); i = e + 1; }
       else if (c === '"') { let d = 0, j = i + 1; for (; j < n; j++) { if (text[j] === "{") d++; else if (text[j] === "}") d--; else if (text[j] === '"' && d <= 0) break; else if (nextEntry(j)) break; } out += text.slice(i + 1, j); i = j + 1; }
       else if (c !== undefined && /[0-9]/.test(c)) { const re = /[0-9]+/y; re.lastIndex = i; out += re.exec(text)![0]; i = re.lastIndex; }
-      else { const id = ident(); if (id === null) break; out += bib.strings.get(id.toLowerCase()) ?? ""; }
+      else { const id = ident(); if (id === null) break; const lid = macroName(id); out += lid === self ? "" : bib.strings.get(lid) ?? ""; }
       ws();
       if (text[i] === "#") { i++; continue; }
       break;
     }
-    return out.replace(/\s+/g, " ").trim();
+    // (white space collapsed but not trimmed: an @string keeps the spaces at its ends, as BibTeX does, so
+    //  label # "Suffix" with label = "Prefix " reads "Prefix Suffix"; a field is trimmed once it is whole. BibTeX's
+    //  white space is space, tab, CR and LF only: a no-break or thin space is text, kept as it is)
+    return out.replace(/[ \t\r\n]+/g, " ");
   };
   while (i < n) {
     const at = text.indexOf("@", i);
@@ -63,7 +70,7 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       ws(); const name = ident(); ws();
       if (!name || text[i] !== "=") continue;
       i++;
-      bib.strings.set(name.toLowerCase(), value());
+      bib.strings.set(macroName(name), value(macroName(name)));
       ws(); if (text[i] === close) i++;
       continue;
     }
@@ -85,7 +92,7 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       // (a field given twice keeps its first value, as BibTeX does ("I'm ignoring x's extra "title" field"); the repeat
       //  is still read past)
       //  (a name's case folded as BibTeX folds it, A-Z only: toLowerCase would make "booKtitle", its K U+212A, booktitle)
-      const v = value(), fk = name.replace(/[A-Z]+/g, (c) => c.toLowerCase());
+      const v = value().replace(/^ | $/g, ""), fk = name.replace(/[A-Z]+/g, (c) => c.toLowerCase());
       if (!fields.has(fk)) fields.set(fk, v);
     }
     const lk = km[0].toLowerCase();

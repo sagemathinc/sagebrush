@@ -62,7 +62,7 @@ const git = (cwd, ...args) => {
 {
   const bin = mkdtempSync(join(tmpdir(), "pretest-lsremote-"));
   const args = join(bin, "args"), kid = join(bin, "kid");
-  writeFileSync(join(bin, "git"), `#!/bin/sh\nprintf '%s\\n' "$@" > '${args}'\ncase "$FAKE_LS" in\n  slow) sleep 0.3; printf '%s\\trefs/heads/train/12\\n' ${sha("a")} ;;\n  fail) echo 'fatal: repository not found' >&2; exit 128 ;;\n  hang) exec sleep 30 ;;\n  tree) sleep 30 & echo $! > '${kid}'; wait ;;\n  early) sleep 30 & echo $! > '${kid}'; kill -TERM $PPID; wait ;;\n  bigout) echo 'warning: a transport warning' >&2; head -c 5000 /dev/zero ;;\n  bigerr) head -c 5000 /dev/zero >&2; sleep 30 ;;\n  quiet) exit 1 ;;\n  killed) kill -9 $$ ;;\nesac\n`, { mode: 0o755 });
+  writeFileSync(join(bin, "git"), `#!/bin/sh\nprintf '%s\\n' "$@" > '${args}'\ncase "$FAKE_LS" in\n  slow) sleep 0.3; printf '%s\\trefs/heads/train/12\\n' ${sha("a")} ;;\n  fail) echo 'fatal: repository not found' >&2; exit 128 ;;\n  hang) exec sleep 30 ;;\n  tree) sleep 30 & echo $! > '${kid}.tmp' && mv '${kid}.tmp' '${kid}'; wait ;;\n  early) sleep 30 & echo $! > '${kid}.tmp' && mv '${kid}.tmp' '${kid}'; kill -TERM $PPID; wait ;;\n  bigout) echo 'warning: a transport warning' >&2; head -c 5000 /dev/zero ;;\n  bigerr) head -c 5000 /dev/zero >&2; sleep 30 ;;\n  quiet) exit 1 ;;\n  killed) kill -9 $$ ;;\nesac\n`, { mode: 0o755 });
   const path = process.env.PATH;
   process.env.PATH = `${bin}:${path}`;
   try {

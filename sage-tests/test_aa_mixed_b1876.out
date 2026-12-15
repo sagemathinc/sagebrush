@@ -1,0 +1,28 @@
+1 reciprocal times an equal value is 1 | True | bool
+1b same operand | True | bool
+1c its minimal polynomial | x - 1 | Univariate Polynomial Ring in x over Rational Field
+1d quotient of equal values | True | bool
+2 ZZ of AA 3/2 | ERR ValueError
+2b ZZ of AA 3 | 3 | Integer Ring
+3 RNDU 1/AA(0) | -infinity | Real Field with 2 bits of precision and rounding RNDU
+3b RNDD 1/AA(0) | +infinity | Real Field with 2 bits of precision and rounding RNDD
+4 AA^RDF | 7.999999999999998 | Real Double Field
+4b AA^RR | 8.00000000000000 | Real Field with 53 bits of precision
+5 pow mod | ERR TypeError
+6 AA in RIF | True | bool
+6b RIF of AA | 2 | Real Interval Field with 53 bits of precision
+6c RIF of AA sqrt2 | 1.414213562373095? | Real Interval Field with 53 bits of precision
+C1 AA(-2)^float(0.5) | (8.659560562354934e-17+1.4142135623730951j) | complex
+C1 AA(2)^float(3) | 8.0 | float
+C1 AA(2)^float(0.5) | 1.4142135623730951 | float
+C2 QQbar.gen()^RDF(3) | -1.8369701987210297e-16 - 1.0*I | Complex Double Field
+C2 QQbar(2)^RDF(3) | 7.999999999999998 | Complex Double Field
+C2 QQbar(2)^RR(3) | 8.00000000000000 | Complex Field with 53 bits of precision
+C2 QQbar(2)^float(3) | 7.999999999999998 | Complex Double Field
+C3 AA(2)^RealNumber 110 bits | 1.4142135623730950488016887242097 | Real Field with 110 bits of precision
+C3 AA(2)^RealField(100)(3) | 8.0000000000000000000000000000 | Real Field with 100 bits of precision
+C4 cancelled value in RIF(0,1) | True | bool
+C4 its enclosure is tight | True | bool
+C6 RIF of an int subclass | 2 | Real Interval Field with 53 bits of precision
+C6 int subclass in RIF | True | bool
+C6 AA^int subclass | 8 | Algebraic Real Field

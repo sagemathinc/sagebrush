@@ -32,7 +32,23 @@ test("_io_text loads only when a program first uses one of its classes", () => {
     "print('_io_text' in sys.modules, hasattr(io, 'StringIO'))",
     "T = io.TextIOWrapper",
     "print('_io_text' in sys.modules, T is io.TextIOWrapper, io.BufferedWriter.__module__, T.__module__)",
+    // (#6378: BufferedReader's too, which its repr shows)
+    "print(io.BufferedReader.__module__, io.IncrementalNewlineDecoder.__module__, repr(io.BufferedReader(io.BytesIO(b'x'))))",
   ].join("\n");
   const got = execFileSync(process.execPath, [CLI, "-c", program], { encoding: "utf8" });
-  assert.equal(got, "False True\nTrue True _io _io\n");
+  assert.equal(got, "False True\nTrue True _io _io\n_io _io <_io.BufferedReader>\n");
+});
+
+// (#10790 review: the classes whose __module__ is "_io" pickle, and import, by it; lib/_io.py. The expected lines
+// are CPython 3.14.10's for the same program)
+test("io's _io classes pickle and import by their __module__, as CPython's", () => {
+  const program = [
+    "import io, pickle",
+    "for T in (io.BufferedReader, io.BufferedWriter, io.TextIOWrapper, io.IncrementalNewlineDecoder, io.BytesIO, io.StringIO):",
+    "    print(T.__name__, all(pickle.loads(pickle.dumps(T, p)) is T for p in range(6)), getattr(__import__(T.__module__), T.__name__) is T)",
+    "print(pickle.loads(b'c_io\\nBufferedReader\\np0\\n.') is io.BufferedReader, pickle.loads(pickle.dumps(io.BytesIO(b'abc'))).getvalue())",
+  ].join("\n");
+  const got = execFileSync(process.execPath, [CLI, "-c", program], { encoding: "utf8" });
+  const want = ["BufferedReader", "BufferedWriter", "TextIOWrapper", "IncrementalNewlineDecoder", "BytesIO", "StringIO"].map((n) => `${n} True True\n`).join("") + "True b'abc'\n";
+  assert.equal(got, want);
 });
