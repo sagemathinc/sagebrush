@@ -1031,12 +1031,14 @@ class ComplexDoubleElement:
             if w == 0:
                 return ComplexDoubleElement(1.0, 0.0)
             if isinstance(e, int) and not isinstance(e, bool) and e < 0:
-                # (Sage's integer powers: 0^-1 is NaN, its inverse; 0^-2 and below are +infinity
-                # (Codex's final round on #9255); a rational or real exponent gives 0.0 below)
+                # (Sage's integer powers: 0^-1 is NaN, its inverse; 0^-2 and below are infinite
+                # (Codex's final round on #9255), an even power +infinity and an odd one an infinity
+                # of the real part's sign: CDF(-0.0)^-3 is -infinity, CDF(0, -0.0)^-3 +infinity
+                # (#14213); a rational or real exponent gives 0.0 below)
                 if e == -1:
                     nan = float("nan")
                     return ComplexDoubleElement(nan, nan)
-                return ComplexDoubleElement(float("inf"), 0.0)
+                return ComplexDoubleElement(math.copysign(math.inf, z.real) if e % 2 else math.inf, 0.0)
             return ComplexDoubleElement(0.0, 0.0)
         # as Sage (GSL's gsl_complex_pow, with its log |z|)
         lr = _logabs(z.real, z.imag)
