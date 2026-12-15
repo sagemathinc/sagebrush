@@ -654,7 +654,7 @@
     {
       "case": "csv.implicit-index-usecols",
       "message": "pandas.read_csv(usecols with an implicit index column (a first row with more fields than the header)) is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas' result here depends on its parser's internals (leading columns, usecols positions, dtype lookups); refused rather than guessed"
+      "reason": "by position, pandas pairs each kept label with the field before its own (usecols=[0] is its zip() ValueError); refused rather than guessed. By label, the first field is the index and each label its own field, as without usecols, which is read"
     },
     {
       "case": "csv.implicit-index-label-dtype",

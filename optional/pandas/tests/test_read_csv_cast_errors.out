@@ -1,0 +1,157 @@
+== int64-negative-zero-marker
+!! builtins.ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+warning: RuntimeWarning: invalid value encountered in cast
+== int64-negative-zero-marker-per-column
+!! builtins.ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+warning: RuntimeWarning: invalid value encountered in cast
+== int64-fraction-then-marker
+!! builtins.ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+warning: RuntimeWarning: invalid value encountered in cast
+== int64-inf
+!! builtins.ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+warning: RuntimeWarning: invalid value encountered in cast
+== int64-minus-inf-after-float
+!! builtins.ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+warning: RuntimeWarning: invalid value encountered in cast
+== int64-fraction-then-nan
+!! builtins.ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+warning: RuntimeWarning: invalid value encountered in cast
+== int64-float-then-nan
+!! builtins.ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+warning: RuntimeWarning: invalid value encountered in cast
+== int64-too-big
+!! builtins.ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+warning: RuntimeWarning: invalid value encountered in cast
+== int64-past-int64
+!! builtins.ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+warning: RuntimeWarning: invalid value encountered in cast
+== int64-below-int64
+!! builtins.ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+warning: RuntimeWarning: invalid value encountered in cast
+== int64-fraction-only
+!! builtins.ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== int64-in-range
+                     x
+0  9200000000000000000
+index: RangeIndex(start=0, stop=1, step=1)
+dtypes: ['int64']
+== int64-integer-text-nan
+!! builtins.ValueError: Integer column has NA values in column 0
+== int64-integer-marker
+!! builtins.ValueError: Integer column has NA values in column 0
+== int64-index-by-label-inf
+!! builtins.ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+warning: RuntimeWarning: invalid value encountered in cast
+== index-int64-inf
+!! pandas.errors.IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== index-int64-inf-object-column
+!! pandas.errors.IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== index-int64--inf
+!! pandas.errors.IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== index-int64--inf-object-column
+!! pandas.errors.IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== index-int64-inf-0
+!! pandas.errors.IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== index-int64-inf-0-object-column
+!! pandas.errors.IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== index-int64-inf-0.0
+!! pandas.errors.IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== index-int64-inf-0.0-object-column
+!! pandas.errors.IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== index-int64-inf-1.5
+!! pandas.errors.IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== index-int64-inf-1.5-object-column
+!! pandas.errors.IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== index-col-missing-header-only
+!! builtins.TypeError: unsupported operand type(s) for -: 'str' and 'int'
+== index-col-missing-nrows-0
+!! builtins.TypeError: unsupported operand type(s) for -: 'str' and 'int'
+== index-col-missing-skiprows
+!! builtins.TypeError: unsupported operand type(s) for -: 'str' and 'int'
+== index-col-missing-usecols
+!! builtins.TypeError: unsupported operand type(s) for -: 'str' and 'int'
+== index-col-missing-usecols-empty
+!! builtins.TypeError: unsupported operand type(s) for -: 'str' and 'int'
+== index-col-missing-dtype
+!! builtins.TypeError: unsupported operand type(s) for -: 'str' and 'int'
+== index-col-missing-unnamed
+!! builtins.TypeError: unsupported operand type(s) for -: 'str' and 'int'
+== index-col-missing-rows
+!! builtins.ValueError: Index c invalid
+== usecols-implicit-a
+   a
+2  3
+5  6
+index: RangeIndex(start=2, stop=8, step=3)
+dtypes: ['int64']
+== usecols-implicit-b
+   b
+2  4
+5  7
+index: RangeIndex(start=2, stop=8, step=3)
+dtypes: ['int64']
+== usecols-implicit-a-index-col-0
+   a
+2  3
+5  6
+index: RangeIndex(start=2, stop=8, step=3)
+dtypes: ['int64']
+== usecols-implicit-dtype-str
+   a
+2  3
+5  6
+index: Index(['2', '5'], dtype='str')
+dtypes: ['str']
+== usecols-implicit-dtype-label
+     a
+2  3.0
+5  6.0
+index: RangeIndex(start=2, stop=8, step=3)
+dtypes: ['float64']
+== usecols-implicit-dtype-position
+   a
+2  3
+5  6
+index: Index(['2', '5'], dtype='str')
+dtypes: ['int64']
+== usecols-implicit-short-row
+     b
+2  4.0
+5  NaN
+index: RangeIndex(start=2, stop=8, step=3)
+dtypes: ['float64']
+== usecols-implicit-long-row
+   b
+2  4
+5  7
+index: RangeIndex(start=2, stop=8, step=3)
+dtypes: ['int64']
+== usecols-implicit-two-of-three
+   a  c
+2  3  5
+index: Index([2], dtype='int64')
+dtypes: ['int64', 'int64']
+== usecols-implicit-three-rows
+   a  c
+2  3  5
+5  6  8
+9  1  1
+index: Index([2, 5, 9], dtype='int64')
+dtypes: ['int64', 'int64']
+== usecols-implicit-strings
+   b
+x  z
+index: Index(['x'], dtype='str')
+dtypes: ['str']
+== usecols-implicit-float-index
+     a
+1.5  3
+index: Index([1.5], dtype='float64')
+dtypes: ['int64']
+== usecols-implicit-nrows-1
+   a
+2  3
+index: Index([2], dtype='int64')
+dtypes: ['int64']
+== usecols-implicit-missing-label
+!! builtins.ValueError: Usecols do not match columns, columns expected but not found: ['c']
