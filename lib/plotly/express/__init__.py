@@ -298,6 +298,15 @@ def _snapshot(trace):
 
 
 def _set(obj, name, value, overwrite, path, node=None, before=None):
+    if isinstance(obj, _Trace) and name == "uid":
+        # (plotly's uid: any value as its str, None clearing it and its place among the properties set later)
+        if value is None:
+            if "uid" in obj._order:
+                obj._order.remove("uid")
+            object.__setattr__(obj, "uid", None)
+        else:
+            obj.uid = str(value)
+        return
     if obj is None or (isinstance(obj, _Props) and name not in obj._validators) or \
             (isinstance(obj, _Trace) and name not in _TRACE_VALIDATORS and name not in _COMPOUNDS and name != "type"):
         if value is None and not (isinstance(obj, _Trace) and name == "scene"):
@@ -367,6 +376,8 @@ class _Trace:
         order = self.__dict__.get("_order")
         if order is not None and name in _LATE and value is not None and name not in order:
             order.append(name)
+        elif order is not None and name == "uid" and value is None and name in order:
+            order.remove(name)
         object.__setattr__(self, name, value)
 
     def __init__(self, x, y, z, name, color, json_coords=None):
