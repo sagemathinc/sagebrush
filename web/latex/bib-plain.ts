@@ -221,7 +221,8 @@ function changeCase(s: string, mode: "preview" | "sentence" | "lower"): string {
       } else if (c === "$" && !depth && mode === "preview") math = !math;
     }
     if (mode !== "lower" && !depth && !math && c === ":") colon = true;
-    else if (!depth && !math && /\s/.test(c) && colon) keep = true;
+    // (BibTeX's white space only: a no-break or thin space after ":" is text, and the next word is lowered)
+    else if (!depth && !math && /[ \t\r\n]/.test(c) && colon) keep = true;
     else { colon = false; keep = false; }
   }
   return result.join("");
