@@ -3,6 +3,7 @@
 // access (S10), the entry (S5) and the harness (S6) code against one shape and test against one fake.
 //
 //   files = {
+//     projectId (the session project id)
 //     read(path) -> {bytes: Uint8Array, version, sha256}
 //     versions(paths[<= 64]) -> [{path, size, mtime_ns, ino, version} | {path, missing: true}]
 //     writeIfUnchanged(path, bytes, baseSha) -> {version, sha256} | throws {code: "CONFLICT", version}
@@ -115,6 +116,7 @@ export function fakeSession(o = {}) {
   const answer = async (f) => ({ version: versionOf(f), sha256: await sha256Hex(f.bytes) });
 
   const files = {
+    projectId: o.projectId ?? "00000000-0000-4000-8000-000000000000",
     async read(path) {
       gate("read"); segmentsOf(path); noLink(path);
       const f = disk.get(path);
@@ -205,8 +207,8 @@ export function fakeSession(o = {}) {
   }
 
   const session = {
-    projectId: o.projectId ?? "00000000-0000-4000-8000-000000000000",
-    project: { id: o.projectId ?? "00000000-0000-4000-8000-000000000000", title: o.title ?? "Test project" },
+    projectId: files.projectId,
+    project: { id: files.projectId, title: o.title ?? "Test project" },
     account: o.account ?? { account_id: "11111111-1111-4111-8111-111111111111", name: "Test Student" },
     caps: { write: o.write !== false },
     placementRevision: () => placement,

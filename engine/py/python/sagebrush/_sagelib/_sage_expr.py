@@ -311,6 +311,23 @@ def _expr(v):
     return Expression(s)
 
 
+def _algebraic(v):
+    """Whether v is an element of QQbar or AA (none exists before
+    _sage_qqbar is loaded)."""
+    m = _sys.modules.get("_sage_qqbar")
+    return m is not None and isinstance(v, m.AlgebraicNumber)
+
+
+def _nonreal_algebraic(e):
+    """Whether the expression e is a constant algebraic number that is not
+    real (I, 3 + I/2), as QQbar reads it."""
+    import _sage_qqbar
+    try:
+        return not _sage_qqbar._convert(e)._is_real()
+    except (TypeError, ValueError, NotImplementedError, ArithmeticError):
+        return False
+
+
 SR = _expr
 
 
@@ -570,6 +587,11 @@ class Expression:
 
     # --- relations: x == 2 is an equation; bool() decides it
     def _rel(self, op, other):
+        if op not in ("==", "!=") and _algebraic(other) and (not other._is_real() or _nonreal_algebraic(self)):
+            # (an order with a non-real element of QQbar, on either side, is
+            # QQbar's own, as before it converted: SR(2) > QQbar(I) and
+            # SR(I) < QQbar(2) are True, as in Sage)
+            return NotImplemented
         if op in ("==", "!=") and isinstance(other, complex) and type(other).__name__ == "ComplexNumber":
             # (I == CC(0, 1) is True, as CC(0, 1) == I: _cc_of_nonreal_number)
             from _sage_matrix import _cc_of_nonreal_number
@@ -852,6 +874,22 @@ class Expression:
         v = _py_number(self._s)
         return isinstance(v, int) and not isinstance(v, float)
 
+    def is_real(self):
+        """Whether the expression is known to be real: real constants,
+        symbols declared or assumed real (or integer, positive, ...), and
+        sums, products, integer powers and real functions of such.
+
+        EXAMPLES::
+
+            sage: u = var('u', domain='real')
+            sage: u.is_real(), x.is_real(), SR(2).is_real(), sqrt(-1).is_real()
+            (True, False, True, False)
+            sage: (u^2 + 1).is_real(), (x^2).is_real(), sqrt(u).is_real(), sin(u).is_real()
+            (True, False, False, True)
+            sage: forget()
+        """
+        return _is_real(self, sage=True)
+
     def is_rational_expression(self):
         """Whether the expression is a rational function: a quotient of
         polynomials in its variables.
@@ -961,6 +999,14 @@ class Expression:
             # any precision: _sage_real evaluates the expression tree
             import _sage_real
             return _sage_real.N(self, prec, digits)
+        if _arc_hyp_shape(self):
+            # (arctanh or arccosh of an exact rational or an infinity, maybe times a rational, by the MP
+            # evaluator, as Sage's values: exactly near the pole, arctanh(1 + 2^-53) is finite, and past
+            # the doubles, arccosh(-2^1024); the doubles gave +infinity and -infinity (audit B1901). Any
+            # other expression keeps the double evaluator: routing every expression that names them
+            # broke complex and nested arguments and sums (Codex's review of #9978))
+            import _sage_real
+            return _sage_real.N(self, 53)
         re, im = _call("n", _lower_special(self._s))
         re, im = float(re), float(im)
         if re != re or im != im:
@@ -1913,8 +1959,48 @@ def _real_imag(e, k):
     if r[0] == "f" and r[3:4] in (["RDF"], ["CDF"]):
         # (a part of an element of RDF or CDF is one of RDF: SR(CDF(1, 2)).real_part() is 1.0)
         return Expression("d%s;" % _bits(float(r[1 + k])))
+    parts = _arc_hyp_parts(e)
+    if parts is not None:
+        return parts[k]
     c = complex(e)
     return _expr(c.imag if k else c.real)
+
+
+def _arc_hyp_shape(e):
+    """Whether e is arctanh(a) or arccosh(a), a an exact rational or an infinity, or a rational multiple
+    of one."""
+    op = e._op()
+    if op[0] == "mul" and len(op) == 3 and op[1].startswith("n"):
+        return _arc_hyp_shape(Expression(op[2]))
+    return len(op) == 2 and op[0] in ("fun:arctanh", "fun:arccosh") and (op[1].startswith("n") or op[1] in ("c+", "c-"))
+
+
+def _arc_hyp_parts(e):
+    """The exact real and imaginary parts of arctanh(q) or arccosh(q), q an exact rational off the real
+    domain, as Sage's: arctanh(2) is 1/2*log(3) + 1/2*pi*I, arccosh(-2) is -arccosh(2) + pi*I; a double
+    lost the parts' precision (audit B1901). None for anything else."""
+    op = e._op()
+    if op[0] == "mul" and len(op) == 3 and op[1].startswith("n"):
+        # (a rational multiple, as arctanh(-3) is -arctanh(3))
+        parts = _arc_hyp_parts(Expression(op[2]))
+        if parts is None:
+            return None
+        c = Expression(op[1])
+        return (c * parts[0], c * parts[1])
+    if len(op) != 2 or op[0] not in ("fun:arctanh", "fun:arccosh") or not op[1].startswith("n"):
+        return None
+    import sage_all as S
+    num, den = op[1][1:].rstrip(";").split("/")
+    q = S.QQ(int(num)) / S.QQ(int(den))
+    if op[0] == "fun:arctanh":
+        if abs(q) <= 1:
+            return None
+        return (S.log((q + 1) / (q - 1)) / 2, (S.pi / 2) if q > 0 else (-S.pi / 2))
+    if q >= 1:
+        return None
+    if q > -1:
+        return (Expression("n0/1;"), S.arccos(q))
+    return (-S.arccosh(-q), S.pi)
 
 
 class Typeset:
@@ -2321,7 +2407,16 @@ class _SymbolicRing:
             sage: SR(3/4), SR(pi)
             (3/4, pi)
         """
-        return _expr(v)
+        try:
+            return _expr(v)
+        except TypeError:
+            # (only rational and Gaussian rational ones convert:
+            # AlgebraicNumber._symbolic_; _expr itself keeps the TypeError,
+            # so floor(AA(2).sqrt()) still falls to the number's own floor)
+            if not _algebraic(v):
+                raise
+        raise NotImplementedError("%r, an algebraic number that is not rational or a Gaussian rational, "
+                                  "has no symbolic form in sagebrush yet" % (v,))
 
     def var(self, *names, **kw):
         """Symbolic variables: SR.var('t') (not injected into the globals).
@@ -3733,16 +3828,215 @@ def _const_sign(e):
     return int(r) if r else None
 
 
-def _is_real(e):
-    """Whether e is certainly real: a real constant, or a symbol assumed
-    real (or integer, positive, ..., or bounded by a relation)."""
+# functions real at a real argument (where they are defined), as Sage's
+# is_real() decides them (Sage, as a black box: arcsin(u), floor(u) and erf(u)
+# are not known real there).  Only names Sagebrush evaluates as built-ins: an
+# undefined function('real_part') or function('max_symbolic') is not real.
+_REAL_AT_REAL = frozenset("sin cos tan cot sec csc sinh cosh tanh coth sech csch arctan arccot arcsinh zeta factorial".split())
+
+
+def _is_integer_expr(e):
+    """Whether e is certainly an integer: an integer, a symbol assumed
+    integer (or even, odd), or sums, products, abs, factorial and
+    nonnegative integer powers of such (n^2, abs(n); not 2^n)."""
     if e.is_numeric():
+        v = _py_number(e._s)
+        return isinstance(v, int) and not isinstance(v, bool)
+    t = e._op()[0]
+    if t == "symbol":
+        return bool(_features(str(e)) & {"integer", "even", "odd"})
+    if t in ("add", "mul"):
+        return all(_is_integer_expr(a) for a in e.operands())
+    if t == "pow":
+        b, x = e.operands()
+        k = _py_number(x._s) if x.is_numeric() else None
+        return isinstance(k, int) and not isinstance(k, bool) and k >= 0 and _is_integer_expr(b)
+    if t in ("fun:abs", "fun:factorial"):
+        return _is_integer_expr(e.operands()[0])
+    return False
+
+
+def _is_even_expr(e):
+    """Whether e is certainly an even integer (2, 2*n, a symbol assumed
+    even)."""
+    if e.is_numeric():
+        v = _py_number(e._s)
+        return isinstance(v, int) and not isinstance(v, bool) and v % 2 == 0
+    t = e._op()[0]
+    if t == "symbol":
+        return "even" in _features(str(e))
+    if t == "mul":
+        ops = e.operands()
+        return all(_is_integer_expr(a) for a in ops) and any(_is_even_expr(a) for a in ops)
+    return False
+
+
+def _sym_bound(name, strict_zero):
+    """+1 / -1 when an assumption bounds the symbol name above 0 / below 0
+    (strictly), else None.  With strict_zero, only x > 0 and x < 0 count, as
+    in Sage's is_real() (assume(x >= 0) or assume(x > pi) leaves x not known
+    real there); otherwise any constant bound of the right sign does."""
+    for r in _ASSUMPTIONS:
+        if not isinstance(r, Expression):
+            continue
+        k = r._op()[0][4:]
+        if k not in ("Lt", "Le", "Gt", "Ge"):
+            continue
+        a, b = r.lhs(), r.rhs()
+        if str(b) == name:
+            a, b, k = b, a, {"Lt": "Gt", "Le": "Ge", "Gt": "Lt", "Ge": "Le"}[k]
+        if str(a) != name or b.variables():
+            continue
+        if strict_zero:
+            # (0 or 0.0: Sage's assume(x > 0.0) makes x real too)
+            if k in ("Gt", "Lt") and b.is_numeric() and _py_number(b._s) == 0:
+                return 1 if k == "Gt" else -1
+            continue
+        try:
+            c = _const_sign(b)
+        except (TypeError, ValueError):
+            continue
+        if (k == "Gt" and c in (0, 1)) or (k == "Ge" and c == 1):
+            return 1
+        if (k == "Lt" and c in (0, -1)) or (k == "Le" and c == -1):
+            return -1
+    return None
+
+
+_REAL_MEMO = None
+
+
+def _memo_real(f):
+    """f(e, sage) remembered for each subexpression during one outer call:
+    _is_real, _is_positive and _is_nonneg ask each other about the same
+    operands, which without it is exponential in the nesting ((b + u^2)^u
+    18 deep took a minute in abs(p^b))."""
+    def g(e, sage=False):
+        global _REAL_MEMO
+        top = _REAL_MEMO is None
+        if top:
+            _REAL_MEMO = {}
+        try:
+            k = (f.__name__, e._s, sage)
+            if k not in _REAL_MEMO:
+                _REAL_MEMO[k] = f(e, sage)
+            return _REAL_MEMO[k]
+        finally:
+            if top:
+                _REAL_MEMO = None
+    g.__name__ = f.__name__
+    g.__doc__ = f.__doc__
+    return g
+
+
+@_memo_real
+def _is_positive(e, sage=False):
+    """Whether e is certainly real and > 0: a positive constant, a symbol
+    assumed positive, and sums of nonnegatives with a positive term, products
+    of positives, real powers of positives (p^u, e^u, u^2 + 1, cosh(u))."""
+    t = e._op()[0]
+    if not e._names():
+        if e._s == "c+":
+            return True
+        return _const_sign(e) == 1
+    if t == "symbol":
+        return "positive" in _features(str(e)) or _sym_bound(str(e), sage) == 1
+    if t == "add":
+        ops = e.operands()
+        return all(_is_nonneg(a, sage) for a in ops) and any(_is_positive(a, sage) for a in ops)
+    if t == "mul":
+        return all(_is_positive(a, sage) for a in e.operands())
+    if t == "pow":
+        b, x = e.operands()
+        return _is_positive(b, sage) and _is_real(x, sage)
+    if t == "fun:cosh":
+        return _is_real(e.operands()[0], sage)
+    return False
+
+
+@_memo_real
+def _is_nonneg(e, sage=False):
+    """Whether e is certainly real and >= 0: a positive, an even power of a
+    real, abs, and sums and products of such."""
+    if _is_positive(e, sage):
+        return True
+    t = e._op()[0]
+    if t in ("add", "mul"):
+        return all(_is_nonneg(a, sage) for a in e.operands())
+    if t == "pow":
+        b, x = e.operands()
+        # (and an even root of such: 1 + sqrt(u^2) is positive)
+        return (_is_even_expr(x) and _is_real(b, sage)) or _even_root_real(b, x, sage)
+    return t == "fun:abs"
+
+
+def _even_root_real(b, x, sage):
+    """b^x real for a rational x by its factors: each positive, or c^k with c
+    real, k even and k*x an integer (sqrt(u^2) = abs(u), sqrt(p*u^2); not
+    (u^2)^(1/3) or sqrt(u^(2*n)))."""
+    q = _py_number(x._s) if x.is_numeric() else None
+    if q is None or _inexact(q) or isinstance(q, complex):
+        return False
+    for f in (b.operands() if b._op()[0] == "mul" else [b]):
+        if _is_positive(f, sage):
+            continue
+        if f._op()[0] != "pow":
+            return False
+        c, k = f.operands()
+        if not (_is_even_expr(k) and k.is_numeric() and _is_real(c, sage)):
+            return False
+        if getattr(_py_number(k._s) * q, "denominator", 1) != 1:
+            return False
+    return True
+
+
+@_memo_real
+def _is_real(e, sage=False):
+    """Whether e is certainly real: a real constant, a symbol assumed real
+    (or integer, positive, ..., or bounded by a relation), or built from such
+    by sums, products, powers with an integer exponent or a positive base,
+    and functions real on the reals (sin(u), log of a positive).  Sound, not
+    complete: x*conjugate(x) is real, and not known so (nor in Sage).  With
+    sage, a symbol is real as in Sage's is_real(): declared or assumed real,
+    integer or even, or assumed > 0 or < 0."""
+    if e.is_numeric():
+        q = _py_number(e._s)
+        if q is not None and q != q:
+            return False  # NaN
         try:
             return _call("is_zero", e.imag()._s)[0] == "1"
         except Exception:
             return False
-    if e._op()[0] == "symbol":
+    t = e._op()[0]
+    if t == "constant":
+        # pi, e, euler_gamma and +-oo; not unsigned infinity or undefined
+        return e._s in ("cp", "ce", "cg", "c+", "c-")
+    if t in ("add", "mul"):
+        return all(_is_real(a, sage) for a in e.operands())
+    if t == "pow":
+        b, x = e.operands()
+        return (_is_real(b, sage) and _is_integer_expr(x)) or (_is_real(x, sage) and _is_positive(b, sage)) or _even_root_real(b, x, sage)
+    if t.startswith("fun:"):
+        f, args = t[4:], e.operands()
+        if f == "abs":
+            return True
+        if f in _REAL_AT_REAL:
+            return all(_is_real(a, sage) for a in args)
+        if f == "arctan2":
+            # arctan2(y, x) is real for x > 0, or x < 0 and y != 0 (Sage
+            # evaluates arctan2(p, -p) to 3/4*pi; arctan2(0, u) and
+            # arctan2(0, 0) are not known real)
+            if len(args) != 2:
+                return False
+            y, x = args
+            return (_is_real(y, sage) and _is_positive(x, sage)) or (_is_positive(-x, sage) and (_is_positive(y, sage) or _is_positive(-y, sage)))
+        if f in ("log", "gamma"):
+            return len(args) == 1 and _is_positive(args[0], sage)
+        return False
+    if t == "symbol":
         name = str(e)
+        if sage:
+            return bool(_features(name) & {"real", "integer", "even", "positive", "negative"}) or _sym_bound(name, True) is not None
         if _features(name) & {"real", "integer", "rational", "even", "odd", "positive", "negative"}:
             return True
         # a relation makes real its two sides, not each symbol in them (a + b
@@ -4309,7 +4603,19 @@ _FUNCTION_DOCS = {
         sage: arccosh(1)
         0
         sage: arccosh(x).diff(x)
-        1/(sqrt(x + 1)*sqrt(x - 1))""",
+        1/(sqrt(x + 1)*sqrt(x - 1))
+
+    Below 1 its value is Sage's: -arccosh(-x) + pi*I for x <= -1, and
+    arccos(x)*I between -1 and 1. Known differences from Sage, under the
+    correctness rule (audit B1901): Sage's arccosh(1/2).n() is NaN (and
+    arccosh(-1/2).n() is NaN + pi*I), though its arccosh(0).n() is pi/2*I;
+    and its 53-bit arccosh(1 + 2^-53).n() is 0, the argument rounded to 1,
+    where its .n(100) is 1.49e-8::
+
+        sage: arccosh(-2).n(100), arccosh(1/2).n()
+        (-1.3169578969248167086250463473 + 3.1415926535897932384626433833*I, 1.04719755119660*I)
+        sage: arccosh(1 + 2^-53).n()
+        1.49011611938477e-8""",
     'arctanh': """The inverse hyperbolic tangent (also atanh).
 
     EXAMPLES::
@@ -4317,7 +4623,18 @@ _FUNCTION_DOCS = {
         sage: arctanh(0)
         0
         sage: arctanh(x).diff(x)
-        -1/(x^2 - 1)""",
+        -1/(x^2 - 1)
+
+    Off (-1, 1) its value is log((x + 1)/(x - 1))/2 + sign(x)*pi/2*I, as
+    Sage's, an exact argument taken exactly (Sage's arctanh(1 + 2^-53) is
+    finite too). Known difference from Sage, under the correctness rule
+    (audit B1901): Sage's arctanh(2^1024) is purely imaginary, dropping the
+    real part, about 1/x; it is kept here::
+
+        sage: arctanh(2).n(100), arctanh(1 + 2^-53).n()
+        (0.54930614433405484569762261846 + 1.5707963267948966192313216916*I, 18.7149738751185 + 1.57079632679490*I)
+        sage: arctanh(2^1024).n()
+        5.56268464626800e-309 + 1.57079632679490*I""",
     'exp': """The exponential function.
 
     EXAMPLES::
@@ -4649,7 +4966,9 @@ def _integer_if_constant(r, which):
     for bits in (64, 256, 1024, 4096, 16384):
         try:
             iv = RealIntervalField(bits)(c)
-        except (TypeError, ValueError, ArithmeticError):
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            # (a non-real constant has no real enclosure: floor(4*I + 3)
+            # stays symbolic, as in Sage)
             return r
         lo, hi = iv.lower(), iv.upper()
         a, b = (lo.floor(), hi.floor()) if which == "floor" else (lo.ceil(), hi.ceil())
@@ -5056,7 +5375,7 @@ def _zero_base(b):
 ln = log
 
 
-def function(name, nargs=None, latex_name=None, **kwds):
+def function(name, *, nargs=None, latex_name=None, **kwds):
     """function('f'): an undefined symbolic function f(x), also defined in __main__, as var() defines its
     variables; function('f g') gives a tuple of them.
 
@@ -5068,6 +5387,13 @@ def function(name, nargs=None, latex_name=None, **kwds):
         diff(f(x), x)
         sage: a, b = function('foo bar'); foo(2), bar(1)
         (foo(2), bar(1))
+
+    Its options (nargs, latex_name, ...) are keywords only, as in Sage::
+
+        sage: function('foo', 1, 'bar')
+        Traceback (most recent call last):
+        ...
+        TypeError: ...
     """
     names = name.replace(",", " ").split() if isinstance(name, str) else [name]
     out = []
