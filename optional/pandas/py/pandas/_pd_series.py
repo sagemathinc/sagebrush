@@ -4,12 +4,14 @@ A Series is one column (_pd_column), an Index and a name.  Everything
 derived from a Series is an eager copy (Copy-on-Write, r7 §C3).
 """
 
+from datetime import date
+
 import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
 from ._pd_column import Column, column_from, set_values, astype_column, refuse_complex_column, enlarge_column, enlarge_empty, enlarge_warn
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed
-from ._pd_datetime import DT, NaT, FIELDS
+from ._pd_datetime import DT, NaT, FIELDS, Timestamp
 from .errors import _INPLACE, inplace_given
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from . import _pd_indexing as X
@@ -73,6 +75,73 @@ def _compare_values(values, n, broadcast):
 
 _HINT = hint("pandas.Series")
 
+# (a target label that finds nothing, whatever the index holds)
+_NOWHERE = object()
+
+
+def _is_times_index(index):
+    return not isinstance(index, RangeIndex) and index._pd_column().dtype is DT
+
+
+def _midnight_us(d):
+    from datetime import datetime
+    from ._pd_datetime import as_us
+    return as_us(datetime(d.year, d.month, d.day))
+
+
+def _aligned_positions(src, target, plain=False):
+    """The position in src of each of target's labels (-1 where it has none),
+    as a constructor aligns data on index= (Series(Series or dict, index=),
+    DataFrame({k: Series}, index=)) across date-like kinds, as the oracle
+    (pandas 3.1) does (#15948): on a DatetimeIndex, a target of strings that
+    all read as times (missing ones aside), or of dates and times, is read as
+    times, and any other target finds only its times; an index of dates
+    (datetime.date) is found by a target of times as midnights; otherwise
+    each label is looked up as itself.  plain: by equality only, a string
+    never read as a time (a nested dict's keys, DataFrame({k: dict},
+    index=))."""
+    from ._pd_index import _label_us, from_key
+    from ._pd_datetime import is_time
+    labels = target.tolist()
+    look = src._pd_positions
+    if plain:
+        if not isinstance(src, RangeIndex):
+            look = lambda lab: Index._pd_positions(src, lab)
+    elif _is_times_index(src) and not _is_times_index(target):
+        present = [v for v in labels if not is_missing(v)]
+        if present and all(isinstance(v, str) for v in present):
+            try:
+                labels = [NaT if is_missing(v) else from_key(_label_us(v)) for v in labels]
+            except (TypeError, ValueError):
+                # (one string that isn't a time: none of them is read as one)
+                labels = [NaT if is_missing(v) else _NOWHERE for v in labels]
+        elif present and all(is_time(v) or isinstance(v, date) for v in present):
+            labels = [v if is_missing(v) or is_time(v) else from_key(_midnight_us(v)) for v in labels]
+        else:
+            labels = [v if is_missing(v) or is_time(v) else _NOWHERE for v in labels]
+    elif _is_times_index(target) and not isinstance(src, RangeIndex) and len(src) \
+            and all(type(v) is date for v in src.tolist()):
+        m = {}
+        for i, v in enumerate(src.tolist()):
+            us = _midnight_us(v)
+            old = m.get(us)
+            m[us] = i if old is None else (old + [i] if isinstance(old, list) else [old, i])
+
+        def look(lab):
+            if not is_time(lab):
+                raise KeyError(lab)
+            return m[_label_us(lab)]
+    positions = []
+    for lab in labels:
+        try:
+            p = -1 if lab is _NOWHERE else look(lab)
+        except KeyError:
+            p = -1
+        if isinstance(p, list):
+            raise ValueError("cannot reindex on an axis with duplicate labels")
+        positions.append(p)
+    return positions
+
 
 def _missing_kinds(labels):
     # (the kinds of missing label among labels: None, NaN (any float) and NaT)
@@ -94,7 +163,7 @@ class Series(object):
         data = listed(data)
         if isinstance(data, Series):
             if index is not None:
-                col = data._pd_reindex(ensure_index(index))._pd_col
+                col = data._pd_reindex(ensure_index(index), "ctor")._pd_col
                 idx = ensure_index(index)
             else:
                 col, idx = data._pd_col.copy(), data._pd_index.copy()
@@ -114,7 +183,12 @@ class Series(object):
                 col = Series._pd_new(column_from(list(data.values()), dtype), Index(keys))._pd_reindexed_column(idx)
             else:
                 idx = ensure_index(index)
-                vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
+                if keys and (_is_times_index(idx) or any(isinstance(k, (date, Timestamp)) for k in keys)):
+                    # (date-like keys, or an index of times: aligned as Series(Series(data), index=), #15948)
+                    values = list(data.values())
+                    vals = [float("nan") if p < 0 else values[p] for p in _aligned_positions(Index(keys), idx)]
+                else:
+                    vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
                 col = column_from(vals, dtype)
             if dtype is None:
                 # (pandas infers the dtype from all of the dict's values, then selects the index's labels)
@@ -763,18 +837,22 @@ class Series(object):
     def _pd_take_rows(self, positions):
         return self._pd_take(positions)
 
-    def _pd_reindex(self, index):
+    def _pd_reindex(self, index, align=None):
+        # (align: a constructor's alignment on index=, _aligned_positions's, "plain" for a nested dict's)
         from . import _pd_category as CT
-        positions = []
-        for lab in index.tolist():
-            try:
-                p = self._pd_index._pd_positions(lab)
-            except KeyError:
-                positions.append(-1)
-                continue
-            if isinstance(p, list):
-                raise ValueError("cannot reindex on an axis with duplicate labels")
-            positions.append(p)
+        if align is not None:
+            positions = _aligned_positions(self._pd_index, index, align == "plain")
+        else:
+            positions = []
+            for lab in index.tolist():
+                try:
+                    p = self._pd_index._pd_positions(lab)
+                except KeyError:
+                    positions.append(-1)
+                    continue
+                if isinstance(p, list):
+                    raise ValueError("cannot reindex on an axis with duplicate labels")
+                positions.append(p)
         col = self._pd_col
         if isinstance(col, CT.CatColumn):
             # (a category stays one: its codes taken, -1 for a missing label)
@@ -797,16 +875,8 @@ class Series(object):
         col = self._pd_col
         d = col.dtype
         if isinstance(col, CT.CatColumn) or not (d == "object" or d == "bool" or d in INTS or d in FLOATS or d is STR or d is DT):
-            return self._pd_reindex(index)._pd_col
-        positions = []
-        for lab in index.tolist():
-            try:
-                p = self._pd_index._pd_positions(lab)
-            except KeyError:
-                p = -1
-            if isinstance(p, list):
-                raise ValueError("cannot reindex on an axis with duplicate labels")
-            positions.append(p)
+            return self._pd_reindex(index, "ctor")._pd_col
+        positions = _aligned_positions(self._pd_index, index)
         if all(p >= 0 for p in positions):
             return col.take(positions)
         nan = float("nan")

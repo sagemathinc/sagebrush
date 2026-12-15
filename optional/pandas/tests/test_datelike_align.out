@@ -1,0 +1,620 @@
+== series-dict/ts-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict-float/ts-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict/ts-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict-float/ts-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict/ts-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict-float/ts-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict/ts-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict-float/ts-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict/ts-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict-float/ts-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict/ts-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict-float/ts-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict/ts-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-dict-float/ts-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-dict/ts-on-date
+([nan, nan, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-dict-float/ts-on-date
+([nan, nan, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-dict/ts-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-dict-float/ts-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-dict/ts-on-str
+([nan, nan, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-dict-float/ts-on-str
+([nan, nan, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-dict/datetime-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict-float/datetime-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict/datetime-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict-float/datetime-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict/datetime-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict-float/datetime-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict/datetime-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict-float/datetime-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict/datetime-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict-float/datetime-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict/datetime-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict-float/datetime-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict/datetime-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-dict-float/datetime-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-dict/datetime-on-date
+([nan, nan, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-dict-float/datetime-on-date
+([nan, nan, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-dict/datetime-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-dict-float/datetime-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-dict/datetime-on-str
+([nan, nan, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-dict-float/datetime-on-str
+([nan, nan, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-dict/date-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict-float/date-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict/date-on-ts
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict-float/date-on-ts
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict/date-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict-float/date-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict/date-on-dtindex
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict-float/date-on-dtindex
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict/date-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict-float/date-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict/date-on-datetime
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict-float/date-on-datetime
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict/date-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-dict-float/date-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-dict/date-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-dict-float/date-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-dict/date-on-str
+([nan, nan, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-dict-float/date-on-str
+([nan, nan, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-dict/date-on-str
+([nan, nan, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-dict-float/date-on-str
+([nan, nan, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-dict/str-on-ts
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict-float/str-on-ts
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict/str-on-ts
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict-float/str-on-ts
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict/str-on-dtindex
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict-float/str-on-dtindex
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict/str-on-dtindex
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict-float/str-on-dtindex
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict/str-on-datetime
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict-float/str-on-datetime
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict/str-on-datetime
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-dict-float/str-on-datetime
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-dict/str-on-date
+([nan, nan, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-dict-float/str-on-date
+([nan, nan, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-dict/str-on-date
+([nan, nan, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-dict-float/str-on-date
+([nan, nan, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-dict/str-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-dict-float/str-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-dict/str-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-dict-float/str-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-series/ts-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series-float/ts-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series/ts-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series-float/ts-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series/ts-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series-float/ts-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series/ts-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series-float/ts-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series/ts-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series-float/ts-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series/ts-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series-float/ts-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series/ts-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-series-float/ts-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-series/ts-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-series-float/ts-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-series/ts-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-series-float/ts-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-series/ts-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-series-float/ts-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-series/datetime-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series-float/datetime-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series/datetime-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series-float/datetime-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series/datetime-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series-float/datetime-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series/datetime-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series-float/datetime-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series/datetime-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series-float/datetime-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series/datetime-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series-float/datetime-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series/datetime-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-series-float/datetime-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-series/datetime-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-series-float/datetime-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-series/datetime-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-series-float/datetime-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-series/datetime-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-series-float/datetime-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-series/date-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series-float/date-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series/date-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series-float/date-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series/date-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series-float/date-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series/date-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series-float/date-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series/date-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series-float/date-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series/date-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series-float/date-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series/date-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-series-float/date-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-series/date-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-series-float/date-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-series/date-on-str
+([nan, nan, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-series-float/date-on-str
+([nan, nan, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-series/date-on-str
+([nan, nan, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-series-float/date-on-str
+([nan, nan, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-series/str-on-ts
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series-float/str-on-ts
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series/str-on-ts
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series-float/str-on-ts
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series/str-on-dtindex
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series-float/str-on-dtindex
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series/str-on-dtindex
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series-float/str-on-dtindex
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series/str-on-datetime
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series-float/str-on-datetime
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series/str-on-datetime
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series-float/str-on-datetime
+([nan, nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series/str-on-date
+([nan, nan, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-series-float/str-on-date
+([nan, nan, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-series/str-on-date
+([nan, nan, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-series-float/str-on-date
+([nan, nan, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-series/str-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-series-float/str-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-series/str-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-series-float/str-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-series/dtindex-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series-float/dtindex-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series/dtindex-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series-float/dtindex-on-ts
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series/dtindex-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series-float/dtindex-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series/dtindex-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series-float/dtindex-on-dtindex
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series/dtindex-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series-float/dtindex-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series/dtindex-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== frame-series-float/dtindex-on-datetime
+([2.0, 1.0, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== series-series/dtindex-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-series-float/dtindex-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-series/dtindex-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== frame-series-float/dtindex-on-date
+([2.0, 1.0, nan], 'float64', 'object', ['datetime.date(2024, 1, 2)', 'datetime.date(2024, 1, 1)', 'datetime.date(2024, 1, 3)'])
+== series-series/dtindex-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== series-series-float/dtindex-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-series/dtindex-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== frame-series-float/dtindex-on-str
+([2.0, 1.0, nan], 'float64', 'str', ["'2024-01-02'", "'2024-01-01'", "'2024-01-03'"])
+== issue-series-dict
+[1.0, nan]
+== issue-frame-series
+[2.0, 1.0]
+== edge/str-and-junk-on-dtindex
+[nan, nan]
+== edge-frame-float/str-and-junk-on-dtindex
+[nan, nan]
+== edge/ts-and-junk-on-dtindex
+[2.0, nan]
+== edge-frame-float/ts-and-junk-on-dtindex
+[2.0, nan]
+== edge/str-and-int-on-dtindex
+[nan, nan]
+== edge-frame-float/str-and-int-on-dtindex
+[nan, nan]
+== edge/date-and-junk-on-dtindex
+[nan, nan]
+== edge-frame-float/date-and-junk-on-dtindex
+[nan, nan]
+== edge/date-and-ts-on-dtindex
+[2, 1]
+== edge-frame-float/date-and-ts-on-dtindex
+[2.0, 1.0]
+== edge/date-and-str-on-dtindex
+[nan, nan]
+== edge-frame-float/date-and-str-on-dtindex
+[nan, nan]
+== edge/str-formats-on-dtindex
+[2, 1]
+== edge-frame-float/str-formats-on-dtindex
+[2.0, 1.0]
+== edge/str-and-none-on-dtindex
+[2.0, nan]
+== edge-frame-float/str-and-none-on-dtindex
+[2.0, nan]
+== edge/str-and-nan-on-dtindex
+[2.0, nan]
+== edge-frame-float/str-and-nan-on-dtindex
+[2.0, nan]
+== edge/ts-and-none-on-dtindex
+[2.0, nan]
+== edge-frame-float/ts-and-none-on-dtindex
+[2.0, nan]
+== edge/datetime-off-on-dtindex
+[nan, 1.0]
+== edge-frame-float/datetime-off-on-dtindex
+[nan, 1.0]
+== edge/dtindex-on-dtindex
+[2, 1]
+== edge-frame-float/dtindex-on-dtindex
+[2.0, 1.0]
+== edge/dates-on-dtindex
+[2, 1]
+== edge-frame-float/dates-on-dtindex
+[2.0, 1.0]
+== edge/ts-on-dtindex
+[2, 1]
+== edge-frame-float/ts-on-dtindex
+[2.0, 1.0]
+== edge/str-on-dtindex
+[2, 1]
+== edge-frame-float/str-on-dtindex
+[2.0, 1.0]
+== edge/foo-and-date-on-dtindex
+[nan, nan]
+== edge-frame-float/foo-and-date-on-dtindex
+[nan, nan]
+== edge/str-and-junk-on-dates
+[nan, nan]
+== edge-frame-float/str-and-junk-on-dates
+[nan, nan]
+== edge/ts-and-junk-on-dates
+[nan, nan]
+== edge-frame-float/ts-and-junk-on-dates
+[nan, nan]
+== edge/str-and-int-on-dates
+[nan, nan]
+== edge-frame-float/str-and-int-on-dates
+[nan, nan]
+== edge/date-and-junk-on-dates
+[2.0, nan]
+== edge-frame-float/date-and-junk-on-dates
+[2.0, nan]
+== edge/date-and-ts-on-dates
+[2.0, nan]
+== edge-frame-float/date-and-ts-on-dates
+[2.0, nan]
+== edge/date-and-str-on-dates
+[2.0, nan]
+== edge-frame-float/date-and-str-on-dates
+[2.0, nan]
+== edge/str-formats-on-dates
+[nan, nan]
+== edge-frame-float/str-formats-on-dates
+[nan, nan]
+== edge/str-and-none-on-dates
+[nan, nan]
+== edge-frame-float/str-and-none-on-dates
+[nan, nan]
+== edge/str-and-nan-on-dates
+[nan, nan]
+== edge-frame-float/str-and-nan-on-dates
+[nan, nan]
+== edge/ts-and-none-on-dates
+[2.0, nan]
+== edge-frame-float/ts-and-none-on-dates
+[2.0, nan]
+== edge/datetime-off-on-dates
+[nan, 1.0]
+== edge-frame-float/datetime-off-on-dates
+[nan, 1.0]
+== edge/dtindex-on-dates
+[2, 1]
+== edge-frame-float/dtindex-on-dates
+[2.0, 1.0]
+== edge/dates-on-dates
+[2, 1]
+== edge-frame-float/dates-on-dates
+[2.0, 1.0]
+== edge/ts-on-dates
+[2, 1]
+== edge-frame-float/ts-on-dates
+[2.0, 1.0]
+== edge/str-on-dates
+[nan, nan]
+== edge-frame-float/str-on-dates
+[nan, nan]
+== edge/foo-and-date-on-dates
+[nan, 1.0]
+== edge-frame-float/foo-and-date-on-dates
+[nan, 1.0]
+== edge/str-and-junk-on-mixed
+[nan, nan]
+== edge-frame-float/str-and-junk-on-mixed
+[nan, nan]
+== edge/ts-and-junk-on-mixed
+[3.0, nan]
+== edge-frame-float/ts-and-junk-on-mixed
+[3.0, nan]
+== edge/str-and-int-on-mixed
+[nan, nan]
+== edge-frame-float/str-and-int-on-mixed
+[nan, nan]
+== edge/date-and-junk-on-mixed
+[nan, nan]
+== edge-frame-float/date-and-junk-on-mixed
+[nan, nan]
+== edge/date-and-ts-on-mixed
+[nan, nan]
+== edge-frame-float/date-and-ts-on-mixed
+[nan, nan]
+== edge/date-and-str-on-mixed
+[nan, nan]
+== edge-frame-float/date-and-str-on-mixed
+[nan, nan]
+== edge/str-formats-on-mixed
+[nan, nan]
+== edge-frame-float/str-formats-on-mixed
+[nan, nan]
+== edge/str-and-none-on-mixed
+[nan, nan]
+== edge-frame-float/str-and-none-on-mixed
+[nan, nan]
+== edge/str-and-nan-on-mixed
+[nan, nan]
+== edge-frame-float/str-and-nan-on-mixed
+[nan, nan]
+== edge/ts-and-none-on-mixed
+[3.0, nan]
+== edge-frame-float/ts-and-none-on-mixed
+[3.0, nan]
+== edge/datetime-off-on-mixed
+[nan, nan]
+== edge-frame-float/datetime-off-on-mixed
+[nan, nan]
+== edge/dtindex-on-mixed
+[3.0, nan]
+== edge-frame-float/dtindex-on-mixed
+[3.0, nan]
+== edge/dates-on-mixed
+[nan, 1.0]
+== edge-frame-float/dates-on-mixed
+[nan, 1.0]
+== edge/ts-on-mixed
+[3.0, nan]
+== edge-frame-float/ts-on-mixed
+[3.0, nan]
+== edge/str-on-mixed
+[nan, nan]
+== edge-frame-float/str-on-mixed
+[nan, nan]
+== edge/foo-and-date-on-mixed
+[2, 1]
+== edge-frame-float/foo-and-date-on-mixed
+[2.0, 1.0]
+== edge/str-and-junk-on-ts-object
+[nan, nan]
+== edge-frame-float/str-and-junk-on-ts-object
+[nan, nan]
+== edge/ts-and-junk-on-ts-object
+[2.0, nan]
+== edge-frame-float/ts-and-junk-on-ts-object
+[2.0, nan]
+== edge/str-and-int-on-ts-object
+[nan, nan]
+== edge-frame-float/str-and-int-on-ts-object
+[nan, nan]
+== edge/date-and-junk-on-ts-object
+[nan, nan]
+== edge-frame-float/date-and-junk-on-ts-object
+[nan, nan]
+== edge/date-and-ts-on-ts-object
+[nan, 1.0]
+== edge-frame-float/date-and-ts-on-ts-object
+[nan, 1.0]
+== edge/date-and-str-on-ts-object
+[nan, nan]
+== edge-frame-float/date-and-str-on-ts-object
+[nan, nan]
+== edge/str-formats-on-ts-object
+[nan, nan]
+== edge-frame-float/str-formats-on-ts-object
+[nan, nan]
+== edge/str-and-none-on-ts-object
+[nan, nan]
+== edge-frame-float/str-and-none-on-ts-object
+[nan, nan]
+== edge/str-and-nan-on-ts-object
+[nan, nan]
+== edge-frame-float/str-and-nan-on-ts-object
+[nan, nan]
+== edge/ts-and-none-on-ts-object
+[2.0, nan]
+== edge-frame-float/ts-and-none-on-ts-object
+[2.0, nan]
+== edge/datetime-off-on-ts-object
+[nan, 1.0]
+== edge-frame-float/datetime-off-on-ts-object
+[nan, 1.0]
+== edge/dtindex-on-ts-object
+[2, 1]
+== edge-frame-float/dtindex-on-ts-object
+[2.0, 1.0]
+== edge/dates-on-ts-object
+[nan, nan]
+== edge-frame-float/dates-on-ts-object
+[nan, nan]
+== edge/ts-on-ts-object
+[2, 1]
+== edge-frame-float/ts-on-ts-object
+[2.0, 1.0]
+== edge/str-on-ts-object
+[nan, nan]
+== edge-frame-float/str-on-ts-object
+[nan, nan]
+== edge/foo-and-date-on-ts-object
+[nan, nan]
+== edge-frame-float/foo-and-date-on-ts-object
+[nan, nan]

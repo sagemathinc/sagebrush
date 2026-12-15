@@ -497,7 +497,7 @@ class DataFrame(object):
                 v = Series._pd_new(_astype(v._pd_col, want), v._pd_index, v._pd_name)
                 cols.append(v._pd_col if v.index.equals(idx) else v._pd_reindexed_column(idx))
             elif isinstance(v, Series):
-                s = v if v.index.equals(idx) else v._pd_reindex(idx)
+                s = v if v.index.equals(idx) else v._pd_reindex(idx, "ctor" if k in given else "plain")
                 col = s._pd_col.copy()
                 if not want and isinstance(data.get(k), dict) and col.dtype == "object":
                     # (a nested dict's values as selected by the index, as pandas infers them)

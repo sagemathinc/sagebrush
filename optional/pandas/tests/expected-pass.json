@@ -31,6 +31,7 @@
   "test_corr_divergences.py",
   "test_corr_methods.py",
   "test_cow.py",
+  "test_datelike_align.py",
   "test_datetime.py",
   "test_describe.py",
   "test_diff_ints.py",
