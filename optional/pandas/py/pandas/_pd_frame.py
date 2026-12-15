@@ -1044,7 +1044,9 @@ class DataFrame(object):
         b = self._pd_parts
         if b is None and self._pd_block and not self._pd_one_block():
             b = self._pd_block
-        if b is not None and out._pd_block is None:
+        here = {id(c) for c in self._pd_cols}
+        # (a column of that block replaced since, its block split in pieces pandas orders apart: not followed)
+        if b is not None and out._pd_block is None and all(id(c) in here for c in b):
             if positions is None:
                 out._pd_parts = tuple(out._pd_cols)
             else:
