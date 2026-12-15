@@ -627,6 +627,10 @@ Categories (2, interval[float64, right]): [(-0.001, 1.5] < (1.5, 3.0]]
 Index([0.0, 1.5, 3.0], dtype='object')
 == object-ints-retbins
 Index([1.0, 2.0, 3.0], dtype='object')
+== object-ints-retbins-list-labels
+Index([1.0, 2.0, 3.0], dtype='object')
+== list-retbins-array-labels
+array([1., 2., 3.])
 == object-bools
 (0       (0.5, 1.0]
 1    (-0.001, 0.5]
