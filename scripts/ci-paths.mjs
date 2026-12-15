@@ -9,7 +9,7 @@ import { headers } from "./web-tests.mjs";
 import { BUILD_INPUT_PATHS } from "./build-inputs.mjs";
 import { listExamples, select as selectExamples, shardCount } from "./examples-lib.mjs";
 import { onTrack, runRefs } from "./pin-policy.mjs";
-import { ROOT, sourceOf } from "./wasm-modules.mjs";
+import { MODULES, ROOT, pinsTextState, sourceOf } from "./wasm-modules.mjs";
 
 const event = process.env.GITHUB_EVENT_NAME ?? "local";
 const ref = process.env.GITHUB_REF ?? "";
@@ -71,13 +71,12 @@ function changedFiles() {
 }
 
 // (tests replay a file list through the classifier: one path a line)
-// The pins' state at `rev` in this checkout ("pending" when anything can't be read: then the run builds)
+// The pins' state at `rev` in this checkout ("pending" when anything can't be read: then the run builds).  Pins that
+// omit a module of MODULES are pending, always (design/wasm-artifacts.md section 13 "Adding a module", readPins)
 function pinsStateOf(rev) {
   try {
     const at = execFileSync("git", ["-C", ROOT, "show", `${rev}:wasm/pins.json`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-    const recorded = JSON.parse(at).source ?? null;
-    const source = sourceOf(ROOT, rev);
-    return recorded !== null && source !== null && recorded === source ? "current" : "pending";
+    return pinsTextState(at, sourceOf(ROOT, rev), MODULES);
   } catch {
     return "pending";
   }

@@ -160,6 +160,14 @@ export function loadPinsSource(root = ROOT, modules = MODULES) {
 // one: pins are current only when they record this very source AND pin every module, so pins omitting one read
 // pending even when their source is this one (master's pin commit then writes them all).  `source` stands in for
 // sourceOf(root).
+// The state of pins.json's text for `source` (ci-paths reads it at a revision): pending when it omits a module of
+// `modules`, or records another source or none; else current.  (Only the state: readPins also checks the pins.)
+export function pinsTextState(text, source, modules = MODULES) {
+  const doc = JSON.parse(text);
+  if (modules.some((n) => !(n in (doc?.modules ?? {})))) return "pending";
+  const recorded = doc.source ?? null;
+  return recorded !== null && source !== null && recorded === source ? "current" : "pending";
+}
 export function readPins(root = ROOT, { source = sourceOf(root), modules = MODULES } = {}) {
   const text = readFileSync(pinsPath(root), "utf8");
   const pins = parsePins(text, modules, { partial: true });
@@ -179,6 +187,24 @@ export function pinsState(root = ROOT, { source = sourceOf(root), modules = MODU
 // checkout, which may pin fewer modules: one added since has no pin there): its names in MODULES' order.  Fail
 // closed: each name must be one of MODULES, named once, the engine's among them, and nothing else; parsePins then checks the
 // pins themselves against exactly that set.
+// Another checkout's OWN module set: the MODULES literal of its scripts/wasm-modules.mjs, read as data (never run),
+// in this checkout's order; null when it has none to read (then its pins.json's names stand, baseModules).  Fail
+// closed on a name this checkout's scripts don't know.  A base checkout whose pins omit one of these is pending
+// (readPins): size-base builds it, never fetches the five it has pins for (design/wasm-artifacts.md section 13).
+export function ownModules(root) {
+  let text;
+  try {
+    text = readFileSync(join(root, "scripts", "wasm-modules.mjs"), "utf8");
+  } catch {
+    return null;
+  }
+  const m = /^export const MODULES = \[([^\]]*)\];$/m.exec(text);
+  if (!m) return null;
+  const names = [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+  const unknown = names.filter((n) => !MODULES.includes(n));
+  if (unknown.length) throw new Error(`${join(root, "scripts", "wasm-modules.mjs")} names ${unknown.join(", ")}, which this checkout's scripts don't know`);
+  return MODULES.filter((n) => names.includes(n));
+}
 export function baseModules(root) {
   let doc, text;
   try {

@@ -227,15 +227,23 @@ export function requireCurrent({ root = ROOT, state = pinsState(root) } = {}) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const unknown = args.filter((a) => !["--offline", "--force", "--release"].includes(a));
+  const unknown = args.filter((a) => !["--offline", "--force", "--release", "--available"].includes(a));
   if (unknown.length) {
-    console.error(`wasm-fetch: unknown argument ${unknown[0]} (usage: node scripts/wasm-fetch.mjs [--offline] [--force] [--release])`);
+    console.error(`wasm-fetch: unknown argument ${unknown[0]} (usage: node scripts/wasm-fetch.mjs [--offline] [--force] [--release] [--available])`);
     process.exit(2);
   }
   try {
     const state = pinsState();
     if (args.includes("--release")) requireCurrent({ state });
-    await fetchModules({ offline: args.includes("--offline"), force: args.includes("--force") });
+    // (--available: fetch every module that has a pin, and name each one pending pins omit, which the caller builds:
+    //  make test's lanes, whose own build of the tree replaces them all.  A release never: it needs every pin)
+    let modules = MODULES;
+    if (args.includes("--available") && !args.includes("--release")) {
+      const { unpinned } = readPins(ROOT, { modules: MODULES });
+      modules = MODULES.filter((n) => !unpinned.includes(n));
+      for (const n of unpinned) console.log(`::warning::wasm/${n} has no pin yet (a module new in MODULES; pending pins omit it): not fetched, build it (node scripts/build-engine.mjs)`);
+    }
+    await fetchModules({ offline: args.includes("--offline"), force: args.includes("--force"), modules });
     if (state !== "current") console.log("::warning::wasm/pins.json records another source's build (this source's pin is pending: master's CI commits it after the merge): these modules are not this tree's engine. Build it for this source with node scripts/build-engine.mjs (or node scripts/engine-cache.mjs).");
   } catch (e) {
     console.error(e.message);
