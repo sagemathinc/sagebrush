@@ -284,7 +284,9 @@ def _leaves(x):
         _only_names(lst, "unlist()")
         v = lst.data[i]
         names = names_of(lst)
-        tag = names.data[i] if names is not None else None
+        tag = names.data[i] if names is not None else ""
+        # (an NA name is a tag, written "NA": _unlist_names)
+        tag = "NA" if tag is None else tag
         tag_chars = depth_chars + (len(tag) + 1 if tag else 0)
         if tag:
             any_name = True
@@ -311,6 +313,9 @@ def _leaves(x):
     return leaves, total, top, any_name, chars
 
 
+_NA_TAG = object()  # (an element named NA: _unlist_names)
+
+
 def _unlist_names(x):
     """The names unlist gives x's leaves (R 4.5.3, rill-tests/list/; fitted to the oracle).  An element with a tag
     names its leaves as c() names its arguments' elements (base._c_names); a leaf from an untagged vector keeps
@@ -328,14 +333,20 @@ def _unlist_names(x):
             frame[1] = i + 1
             v = lst.data[i]
             names = names_of(lst)
-            t = names.data[i] if names is not None else None
-            t = t if t else None
+            t = names.data[i] if names is not None else ""
+            # (an NA name is a tag: written "NA" in the names it builds, NA itself where it alone names a leaf, R 4.5.3:
+            # unlist(setNames(list("x"), NA)) is named NA, setNames(list(1:2), NA) gives NA1 and NA2)
+            t = _NA_TAG if t is None else (t or None)
             if v is NULL:
                 continue
             if isinstance(v, RList):
                 stack.append([v, 0, [], t])
                 continue
-            if t is not None:
+            if t is _NA_TAG:
+                inner = names_of(v)
+                alone = len(v.data) == 1 and (inner is None or inner.data[0] == "")
+                acc.extend([(None, False)] if alone else [(nm, False) for nm in _c_names("NA", v)])
+            elif t is not None:
                 acc.extend((nm, False) for nm in _c_names(t, v))
             else:
                 inner = names_of(v)
@@ -352,11 +363,12 @@ def _unlist_names(x):
             continue
         free_leaves = sum(1 for _, free in acc if free)
         out = []
+        written = "NA" if tag is _NA_TAG else tag
         for k, (nm, free) in enumerate(acc):
-            if nm:
-                out.append(("%s.%s" % (tag, nm), False))
+            if nm or nm is None:
+                out.append(("%s.%s" % (written, "NA" if nm is None else nm), False))
             elif free and free_leaves == 1:
-                out.append((tag, False))
+                out.append((None if tag is _NA_TAG else tag, False))
             else:
-                out.append(("%s%d" % (tag, k + 1), False))
+                out.append(("%s%d" % (written, k + 1), False))
         stack[-1][2].extend(out)
