@@ -38,6 +38,9 @@ for (const [mode, item] of [["cpython", "gnur"], ["gnur", "cpython"]]) {
   check(saved.mode === mode && saved.nodes[0].mode === item, `a ${mode} board keeps its ${item} item`);
 }
 
+const python = JSON.parse(canonical({ mode: "python", nodes: [{ id: "a", mode: "python", code: "1" }] }));
+check(!("mode" in python) && python.nodes[0].mode === "python", "only the board omits its default Python mode");
+
 // the keys' order is the file's, not the document's
 const d = {
   images: { "a-picture": { h: 20, w: 30 } },
