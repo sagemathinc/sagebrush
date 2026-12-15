@@ -81,8 +81,8 @@ def _digits(s, i):
 
 
 def _parse(s):
-    """A string as pandas reads it: ('int', n), ('float', x), or None when it
-    can't be parsed."""
+    """A string as pandas reads it: ('int', n, x) (x its float64 value),
+    ('float', x), or None when it can't be parsed."""
     if s.lower() in _INF:
         return ("float", _INF[s.lower()] * float("inf"))
     t = s.strip(_SPACE)
@@ -116,7 +116,9 @@ def _parse(s):
     n = int(t)
     if not _I64_MIN <= n <= _I64_MAX:
         raise _unsupported("an integer outside int64 (pandas gives uint64, or keeps the values)")
-    return ("int", n)
+    # (and its value as a float, should the result be float64: pandas parses
+    # the string as a double too, so "-0" is -0.0 there)
+    return ("int", n, -0.0 if n == 0 and t[:1] == "-" else float(n))
 
 
 def _max_str_digits():
@@ -230,6 +232,7 @@ def _convert(values, coerce):
                     seen_float = True
                 elif p[0] == "int":
                     n = p[1]
+                    f = p[2]
                     seen_int = True
                 else:
                     f = p[1]

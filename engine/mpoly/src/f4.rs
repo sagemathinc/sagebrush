@@ -196,9 +196,22 @@ impl<'a> F4<'a> {
         if std::env::var("SB_F4_DEBUG").is_ok() {
             eprintln!("f4: preprocessed {} monomials {} reducers t {:.3}", monos.len(), pivots.len(), T0.with(|t| t.elapsed().as_secs_f64()));
         }
-        // columns: the monomials, decreasing
-        let mut cols: Vec<(u128, u64)> = monos.iter().map(|&w| (self.key(w), w)).collect();
-        cols.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+        // Columns: the monomials, decreasing. A large FGLM border can
+        // keep the sort busy long after the last queue check.
+        let mut cols: Vec<(u128, u64)> = monos.iter().enumerate().map(|(i, &w)| {
+            if i & 4095 == 4095 {
+                sagebrush_interrupt::check_coarse();
+            }
+            (self.key(w), w)
+        }).collect();
+        let mut comparisons = 0u32;
+        cols.sort_unstable_by(|a, b| {
+            comparisons = comparisons.wrapping_add(1);
+            if comparisons & 16383 == 0 {
+                sagebrush_interrupt::check_coarse();
+            }
+            b.0.cmp(&a.0)
+        });
         Ok(cols)
     }
 
