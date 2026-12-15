@@ -491,8 +491,10 @@ test("web-tests run: a malformed list fails the nightly run too, before any suit
 const hangs = (header: string) =>
   `${header}\nimport { spawn } from "node:child_process";\nimport { appendFileSync, writeFileSync } from "node:fs";\n` +
   `appendFileSync("log.txt", import.meta.url.split("/").pop() + "\\n");\n` +
-  // (its child in a session of its own, as web/plotly/browser.mjs starts Chrome, and holding the suite's output open)
-  `const c = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "inherit", detached: true });\n` +
+  // (its child holding the suite's output open; on Linux, where the marker sweep finds it, in a session of its own as
+  //  web/plotly/browser.mjs starts Chrome, elsewhere in the suite's group, which is all the runner ends there.  Bounded:
+  //  it exits by itself after 30 s, so a runner that fails to end it fails a row rather than hanging the test run)
+  `const c = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "inherit", detached: process.platform === "linux" });\n` +
   `writeFileSync("grandchild.pid", String(c.pid));\nsetInterval(() => {}, 1000);\n`;
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const reportRepo = (target: string) => {
@@ -592,15 +594,17 @@ test("web-tests run: an expired web entry skips nothing and reports nothing; its
 // ended, the marked and the unmarked; no report-only suite starts beside an ordinary one; its warning starts a line;
 // and a job's cancellation doesn't wait for its timeout)
 const script2 = (header: string, body: string) => `${header}\nimport { spawn } from "node:child_process";\nimport { appendFileSync, writeFileSync } from "node:fs";\n${body}\n`;
+// (helpers in sessions of their own: the marker sweep that ends them reads /proc, so Linux only; each exits by itself
+// after 30 s)
 for (const target of ["web", "web-runner"]) {
-  test(`web-tests run (${target}): a report-only suite's exit is its result, though helpers hold its output`, () => {
+  test(`web-tests run (${target}): a report-only suite's exit is its result, though helpers hold its output`, { skip: process.platform !== "linux" && "the marker sweep is Linux's" }, () => {
     const dir = repo({
       // (a helper in a session of its own holding stdout, with the marker; and one that drops the marker)
       "web/test-1.mjs": script2(`// ci: ${target} order=10`,
-        `const a = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "inherit", detached: true });\n` +
+        `const a = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "inherit", detached: true });\n` +
         // (one run at a time hands the suite the job's own output, which an unmarked helper holding it would keep
         //  open past the runner itself: there it holds nothing; the parallel runner's pipes are its own)
-        `const b = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: ${target === "web" ? '"ignore"' : '"inherit"'}, detached: true, env: { PATH: process.env.PATH } });\n` +
+        `const b = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: ${target === "web" ? '"ignore"' : '"inherit"'}, detached: true, env: { PATH: process.env.PATH } });\n` +
         `writeFileSync("helpers.pid", a.pid + " " + b.pid);\nprocess.stdout.write("progress...");\nprocess.exit(3);`),
       ".github/workflows/ci.yml": workflow(target),
       "q.json": JSON.stringify([{ suite: "web", name: "web/test-1.mjs", issue: 7, since: "2026-12-03", expires: "2026-12-10", evidence: [1] }]),
