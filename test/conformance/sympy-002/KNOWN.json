@@ -200,11 +200,11 @@
       "observed": {
         "id": "SP114B-rational-000",
         "value": {
-          "text": "0",
           "type": {
             "module": "sympy",
             "name": "Integer"
-          }
+          },
+          "value": 0
         }
       }
     },
@@ -215,11 +215,11 @@
       "observed": {
         "id": "SP114B-rational-001",
         "value": {
-          "text": "2",
           "type": {
             "module": "sympy",
             "name": "Integer"
-          }
+          },
+          "value": 2
         }
       }
     },
@@ -305,11 +305,11 @@
       "observed": {
         "id": "SP114B-sympify-001",
         "value": {
-          "text": "14",
           "type": {
             "module": "sympy",
             "name": "Integer"
-          }
+          },
+          "value": 14
         }
       }
     },
@@ -365,11 +365,11 @@
         "value": {
           "items": [
             {
-              "text": "2",
               "type": {
                 "module": "sympy",
                 "name": "Integer"
-              }
+              },
+              "value": 2
             }
           ],
           "type": {
@@ -414,25 +414,25 @@
         "value": {
           "items": [
             {
-              "text": "-3",
               "type": {
                 "module": "sympy",
                 "name": "Integer"
-              }
+              },
+              "value": -3
             },
             {
-              "text": "0",
               "type": {
                 "module": "sympy",
                 "name": "Integer"
-              }
+              },
+              "value": 0
             },
             {
-              "text": "1",
               "type": {
                 "module": "sympy",
                 "name": "Integer"
-              }
+              },
+              "value": 1
             }
           ],
           "type": {
@@ -544,11 +544,11 @@
                 "value": "value"
               },
               {
-                "text": "1",
                 "type": {
                   "module": "sympy",
                   "name": "Integer"
-                }
+                },
+                "value": 1
               }
             ]
           ],
@@ -568,11 +568,11 @@
         "value": {
           "items": [
             {
-              "text": "-2",
               "type": {
                 "module": "sympy",
                 "name": "Integer"
-              }
+              },
+              "value": -2
             },
             {
               "type": {
@@ -635,11 +635,11 @@
         "value": {
           "items": [
             {
-              "text": "0",
               "type": {
                 "module": "sympy",
                 "name": "Integer"
-              }
+              },
+              "value": 0
             },
             {
               "type": {
@@ -672,11 +672,11 @@
         "value": {
           "items": [
             {
-              "text": "5",
               "type": {
                 "module": "sympy",
                 "name": "Integer"
-              }
+              },
+              "value": 5
             },
             {
               "type": {

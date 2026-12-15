@@ -174,7 +174,7 @@ def _eval_mpf(x, prec, subs, maxprec):
     if isinstance(x, _Float53):
         f = x._exact
         return mp.from_rational(f.numerator, f.denominator, f.numerator.bit_length()), prec
-    if isinstance(x, (int, Integer)):
+    if isinstance(x, int):
         return mp.from_int(int(x), prec), prec
     if isinstance(x, float):
         if not _finite(float(x)):
@@ -350,7 +350,7 @@ class Float(float):
         if cls is Float and text is None:
             if isinstance(x, _EvalFloat) and digits is None:
                 return x
-            if isinstance(x, (int, Integer, str)):
+            if isinstance(x, (int, str)):
                 import decimal
                 x = str(x).strip()
                 if digits in (None, ""):
@@ -404,15 +404,6 @@ class Float(float):
     def expand(self, **hints):
         # (a number expands to itself, as SymPy's Float(0.5).expand())
         return expand(self, **hints)
-
-    def __eq__(self, other):
-        # SymPy Float equality includes the precision and excludes integers.
-        return False if isinstance(other, int) else float.__eq__(self, other)
-
-    def __ne__(self, other):
-        return not self == other
-
-    __hash__ = float.__hash__
 
     def __lt__(self, other):
         if isinstance(other, Expr):
@@ -551,13 +542,29 @@ class _EvalFloat(object):
         return bool(self._mpf[1])
 
     def __eq__(self, other):
-        return isinstance(other, _EvalFloat) and self._prec == other._prec and self._mpf == other._mpf
+        # Integral values share one key with Integer at every precision.
+        # A normalized nonzero mpf has an odd mantissa, so a negative
+        # exponent means a fractional value. Never round through float().
+        from mpmath import libmp as mp
+        if isinstance(other, _EvalFloat):
+            return self._mpf == other._mpf and (self._prec == other._prec or self._mpf[2] >= 0)
+        if self._mpf[2] >= 0:
+            if isinstance(other, int):
+                return self._mpf == mp.from_int(int(other))
+            if isinstance(other, float) and not isinstance(other, _Float53):
+                return self._mpf == mp.from_float(float(other))
+            from decimal import Decimal
+            from fractions import Fraction
+            if isinstance(other, (Fraction, Decimal)):
+                return self._exact == other
+        return False
 
     def __ne__(self, other):
         return not self == other
 
     def __hash__(self):
-        return hash(float(self))
+        from mpmath import libmp as mp
+        return mp.mpf_hash(self._mpf)
 
     @property
     def _exact(self):
@@ -600,8 +607,8 @@ def _float53_value(x):
         return Fraction(int(x))
     if isinstance(x, float):
         return Fraction(x) if x == x and abs(x) != float("inf") else None
-    if isinstance(x, (int, Integer)):
-        return _round53(Fraction(int(x)))
+    if isinstance(x, int):
+        return _round53(Fraction(x))
     if isinstance(x, Expr) and not x._e.variables() and x._e.is_numeric():
         q = _frac(x._e)
         return None if q is None else _round53(q)
@@ -707,7 +714,7 @@ def _float53_operand(other):
         return "float", other._exact
     if isinstance(other, float) and not isinstance(other, bool):
         return ("float", Fraction(other)) if _finite(other) else None
-    if isinstance(other, (int, Integer)):
+    if isinstance(other, int):
         return "rational", Fraction(int(other))
     if isinstance(other, Expr) and not other._e.variables() and other._e.is_numeric():
         q = _frac(other._e)
@@ -926,8 +933,6 @@ def _float_op(name):
     f = getattr(float, name)
 
     def op(self, other):
-        if isinstance(other, Integer):
-            other = int(other)
         if hasattr(other, "dtype") and getattr(other, "shape", None) == ():
             # (a NumPy number: a float32 refused, as by _number, though Sagebrush's is a float subclass)
             other = _number(other)
@@ -986,40 +991,14 @@ for _n in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", 
 del _n
 
 
-# An int subclass cannot decline 0.0 == Integer(0): float.__eq__ sees
-# the underlying int first. Keep an int as the value and delegate its
-# public methods, so both operand orders reach Integer's comparison.
-class _IntMember:
-    def __init__(self, name):
-        self.name = name
-        self.__func__ = getattr(int, name)
-
-    def __get__(self, obj, owner):
-        return self.__func__ if obj is None else getattr(int(obj), self.name)
-
-
-class Integer:
+class Integer(int):
     """An integer, as SymPy's Integer: an exact quotient of two is a rational."""
 
-    __slots__ = ("_value",)
+    __slots__ = ()
     evalf = n = _evalf
 
-    def __init__(self, value=0):
-        self._value = int(value)
-
-    def __int__(self):
-        return self._value
-
-    __index__ = __int__
-
-    def __float__(self):
-        return float(self._value)
-
-    def __bool__(self):
-        return bool(self._value)
-
     def __repr__(self):
-        return repr(self._value)
+        return int.__repr__(self)
 
     __str__ = __repr__
 
@@ -1032,9 +1011,6 @@ class Integer:
 
     def expand(self, **hints):
         return expand(self, **hints)
-
-    def __invert__(self):
-        return Integer(~int(self))
 
     def __neg__(self):
         return Integer(-int(self))
@@ -1049,41 +1025,15 @@ class Integer:
         # (an Integer rounds to an Integer, as SymPy's: round(Integer(17), -1) is 20)
         return Integer(round(int(self), _ndigits(n) or 0))
 
-    def __eq__(self, other):
-        return isinstance(other, (int, Integer)) and self._value == int(other)
-
-    def __ne__(self, other):
-        return not self == other
-
-    def __hash__(self):
-        return hash(self._value)
-
-    def __lt__(self, other):
-        return self._value < (int(other) if isinstance(other, Integer) else other)
-
-    def __le__(self, other):
-        return self._value <= (int(other) if isinstance(other, Integer) else other)
-
-    def __gt__(self, other):
-        return self._value > (int(other) if isinstance(other, Integer) else other)
-
-    def __ge__(self, other):
-        return self._value >= (int(other) if isinstance(other, Integer) else other)
-
     def __truediv__(self, other):
-        if isinstance(other, (int, Integer)):
+        if isinstance(other, int):
             return _wrap(_E.SR(int(self)) / int(other))
         return NotImplemented if isinstance(other, Expr) else _sympify(int(self) / other)
 
     def __rtruediv__(self, other):
-        if isinstance(other, (int, Integer)):
+        if isinstance(other, int):
             return _wrap(_E.SR(int(other)) / int(self))
         return _sympify(other / int(self))
-
-
-for _n in dir(int):
-    if not _n.startswith("_") and not hasattr(Integer, _n):
-        setattr(Integer, _n, _IntMember(_n))
 
 
 def _int_op(name):
@@ -1094,13 +1044,11 @@ def _int_op(name):
             return NotImplemented  # (its reflected operation: SymPy's 53-bit arithmetic)
         if hasattr(other, "dtype") and getattr(other, "shape", None) == ():
             other = _number(other)
-        if isinstance(other, (bool, Integer)):
-            other = int(other)
-        if not isinstance(other, (int, float)):
-            return NotImplemented
-        if name in ("__divmod__", "__rdivmod__"):
-            a, b = (int(self), other) if name == "__divmod__" else (other, int(self))
-            return tuple(sympify(v) for v in divmod(a, b))
+        if isinstance(other, bool) or not isinstance(other, (int, float)):
+            if isinstance(other, bool):
+                other = int(other)
+            else:
+                return NotImplemented
         if isinstance(other, float):
             if name in ("__mod__", "__floordiv__") and abs(int(self)) > 1 << 1023 and _finite(other) and other != 0:
                 # (an integer past a double with a Float, as SymPy: % by Rational.__mod__, the exact remainder rounded;
@@ -1117,8 +1065,6 @@ def _int_op(name):
                     return Integer(w)
                 r = _round53(a - math.floor(a / b) * b)
                 return Float(0.0) if r == 0 else _float53_from(r)
-            if not hasattr(float, name):
-                return NotImplemented
             try:
                 r = getattr(float, name)(float(self), other)
             except OverflowError:
@@ -1128,7 +1074,7 @@ def _int_op(name):
                 raise _complex_refused(r)
             if (name in _EXACT53 and _finite(other)
                     and (name == "__truediv__" or not 4.450147717014403e-308 <= abs(r) <= 1.7976931348623157e308)
-                    and not (float(other) == 0 and name == "__truediv__") and not (int(self) == 0 and name == "__rtruediv__")):
+                    and not (other == 0 and name == "__truediv__") and not (int(self) == 0 and name == "__rtruediv__")):
                 # (past or near the edge of a double's normal range, SymPy's 53-bit result: Integer(2) *
                 # Float(1.7e308) is past a float's range, refused, not oo)
                 from fractions import Fraction
@@ -1146,9 +1092,7 @@ def _int_op(name):
 
 
 for _n in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__pow__", "__rpow__",
-           "__mod__", "__rmod__", "__floordiv__", "__rfloordiv__", "__divmod__", "__rdivmod__",
-           "__and__", "__rand__", "__or__", "__ror__", "__xor__", "__rxor__",
-           "__lshift__", "__rlshift__", "__rshift__", "__rrshift__"):
+           "__mod__", "__rmod__", "__floordiv__", "__rfloordiv__"):
     setattr(Integer, _n, _int_op(_n))
 del _n
 
@@ -1157,7 +1101,7 @@ def _number(x):
     """A Python number for an argument of an operation, or None."""
     if isinstance(x, _Float53):
         _float53_refused(x)
-    if isinstance(x, (bool, Integer)):
+    if isinstance(x, bool):
         return int(x)
     k = getattr(getattr(x, "dtype", None), "kind", None)
     if k is None and isinstance(x, (int, float)):
@@ -1198,7 +1142,7 @@ def _mag10(a):
 
 def _ndigits(n):
     """round's digits as SymPy checks them: None or an integer, not a bool."""
-    if n is not None and (isinstance(n, bool) or not isinstance(n, (int, Integer))):
+    if n is not None and (isinstance(n, bool) or not isinstance(n, int)):
         raise ValueError("%s is not an integer" % (n,))
     return None if n is None else int(n)
 
@@ -1479,7 +1423,7 @@ def _sympify_str(text, rational):
         if peek()[2] == "**":
             take()
             x = unary()
-            if isinstance(base, (int, Integer)) and isinstance(x, (int, Integer)) and x < 0:
+            if isinstance(base, int) and isinstance(x, int) and x < 0:
                 # (an integer to a negative integer power is the exact rational, 3**-1 is 1/3, as SymPy's)
                 if base == 0:
                     raise NotImplementedError("sympify of 0 to a negative power (SymPy's zoo) is not part of "
@@ -2714,7 +2658,7 @@ def _order(n):
     if isinstance(n, (float, Expr)):
         raise NotImplementedError("a derivative of order %s (SymPy's unevaluated Derivative) is not part of "
                                   "Sagebrush's sympy, which covers %s" % (n, _COVERED))
-    if not isinstance(n, (int, Integer)):
+    if not isinstance(n, int):
         raise TypeError("diff: the order %r is not an integer" % (n,))
     if n < 0:
         raise ValueError("order of differentiation must be nonnegative")
@@ -2729,7 +2673,7 @@ def diff(f, *symbols):
     if isinstance(f, _Float53):
         # (a constant: its derivative is 0, and order 0 leaves it, as SymPy's; the symbols checked as for any)
         r = diff(Integer(1), *symbols)
-        return f if isinstance(r, Integer) and r == 1 else r
+        return f if isinstance(r, int) and r == 1 else r
     e = _engine(f)
     if e is None:
         raise TypeError("diff: %r is not an expression" % (f,))
@@ -2755,7 +2699,7 @@ def diff(f, *symbols):
         elif isinstance(s, Expr):
             spec.append([s, 1])
             last = s
-        elif isinstance(s, (int, Integer)) and not isinstance(s, bool):
+        elif isinstance(s, int) and not isinstance(s, bool):
             if last is None:
                 raise ValueError("First variable cannot be a number: %s" % s)
             if isinstance(last, tuple):
