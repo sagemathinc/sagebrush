@@ -1,0 +1,53 @@
+QQbar(0)^RDF(0) 1.0 Complex Double Field
+QQbar(0)^float(0) 1.0 Complex Double Field
+QQbar(0)^RR(0) NaN + NaN*I Complex Field with 53 bits of precision
+QQbar(0)^RDF(2) 0.0 Complex Double Field
+QQbar(0)^RDF(0.5) 0.0 Complex Double Field
+QQbar(0)^RDF(-1) 0.0 Complex Double Field
+QQbar(2)^RDF(0) 1.0 Complex Double Field
+AA(0)^RDF(0) 1.0 Real Double Field
+AA(0)^float(0) 1.0 <class 'float'>
+CDF(0)^RDF(0) 1.0 Complex Double Field
+CDF(0)^CDF(0) 1.0 Complex Double Field
+CDF(0)^0 1.0 Complex Double Field
+CDF(0)^2 0.0 Complex Double Field
+CDF(0)^-1 NaN + NaN*I Complex Double Field
+CDF(0)^-2 +infinity Complex Double Field
+CDF(0)^-3 +infinity Complex Double Field
+CDF(0)^Integer(-6) +infinity Complex Double Field
+CDF(0)^QQ(-2) 0.0 Complex Double Field
+CDF(0)^RDF(-2) 0.0 Complex Double Field
+abs filter [0.0] <class 'list'>
+int 1 0.0 Complex Double Field
+int 2 0.0 Complex Double Field
+int 3 0.0 Complex Double Field
+int -1 NaN + NaN*I Complex Double Field
+int -2 +infinity Complex Double Field
+int -3 +infinity Complex Double Field
+int -4 +infinity Complex Double Field
+int 5 0.0 Complex Double Field
+int -4 +infinity Complex Double Field
+QQ 1/2 0.0 Complex Double Field
+QQ -1/2 0.0 Complex Double Field
+QQ -2 0.0 Complex Double Field
+QQ 3 0.0 Complex Double Field
+QQ 0 1.0 Complex Double Field
+RDF 0.5 0.0 Complex Double Field
+RDF -1.5 0.0 Complex Double Field
+RDF 2.0 0.0 Complex Double Field
+RDF -2.0 0.0 Complex Double Field
+RDF 0.0 1.0 Complex Double Field
+RDF -0.0 1.0 Complex Double Field
+float 0.500000000000000 0.0 Complex Double Field
+float -2.00000000000000 0.0 Complex Double Field
+float 0.000000000000000 1.0 Complex Double Field
+float -0.000000000000000 1.0 Complex Double Field
+complex 1.0 + 1.0*I 0.0 Complex Double Field
+complex -1.0 + 1.0*I 0.0 Complex Double Field
+complex 1.0*I 0.0 Complex Double Field
+complex -1.0 0.0 Complex Double Field
+complex 0.0 1.0 Complex Double Field
+complex (1+1j) 0.0 Complex Double Field
+complex 0j 1.0 Complex Double Field
+CDF(-0.0)^-2 +infinity Complex Double Field
+CDF(0,-0.0)^-3 +infinity Complex Double Field
