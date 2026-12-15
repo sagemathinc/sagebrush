@@ -37,3 +37,14 @@ print(tryCatch(cor(matrix("x")), error = function(e) 42L)); print(tryCatch(cor(m
 print(tryCatch(cor(matrix("x")), error = conditionMessage)); print(tryCatch(cov(matrix(c("a", "b"), 2)), error = conditionMessage))
 print(tryCatch(cov(matrix(c(1, NA), 2), use = "all.obs"), error = conditionMessage))
 print(tryCatch(cor(matrix(c(1, NA), 2), use = "all.obs", method = "spearman"), error = conditionMessage))
+#-- complex-nan-part-median-var-sd
+z <- complex(real = c(1, 2, 3), imaginary = c(NaN, 0, 1)); print(median(z)); print(median(z, na.rm = TRUE))
+print(var(z)); print(var(z, na.rm = TRUE)); print(sd(z, na.rm = TRUE)); print(median(complex(real = NaN, imaginary = 0)))
+#-- mad-infinite-and-nan
+print(mad(c(Inf, -Inf))); print(is.nan(mad(c(Inf, -Inf)))); print(mad(c(1, NaN))); print(median(c(NaN, 1)))
+#-- fivenum-empty-and-kept-na-logical
+print(typeof(fivenum(numeric(0)))); print(typeof(fivenum(NA_real_, na.rm = TRUE))); print(typeof(fivenum(c(1, NA), na.rm = FALSE))); print(fivenum(c(1, NA), na.rm = FALSE))
+#-- mad-low-and-high-odd-length
+print(mad(1:3, low = TRUE, high = TRUE)); print(mad(c(1, 5, 9, 20, 3), low = TRUE, high = TRUE))
+#-- mad-low-and-high-even-length
+mad(1:4, low = TRUE, high = TRUE)
