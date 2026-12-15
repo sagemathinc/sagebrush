@@ -5275,7 +5275,7 @@ class Axes:
         # axis (Axes._unstale), only from the automatic locator: fixed ones (set_xticks) read nothing; the minor ones
         # always, as get_minorticklocs reads the major locations and the view)
         if minor or fixed is None:
-            self._unstale(ticks=a)
+            self._unstale(ticks=self._ticks_lead(a))
         if not labels:
             fmt = ("null",)
         elif fixed is not None:
@@ -5316,10 +5316,20 @@ class Axes:
             self._opts.pop(a + "ticklabels", None)
             self._opts[a + "ticklabels_pos"] = list(fmt[1]) if fmt[0] == "pos" else []
 
+    def _ticks_lead(self, a, labels=False):
+        """the ticks argument of Axes._unstale for a tick query of the a axis: a, the view read through the first
+        Axes sharing it, both dimensions, only when the shared locator (or, for labels, formatter) reading it is the
+        automatic one, as matplotlib's AutoLocator and ScalarFormatter read their axis's view; fixed ones
+        (set_xticks, labels=, FixedLocator, FixedFormatter) read nothing, and the view read is this Axes' own (the
+        tick filter's get_view_interval): None"""
+        if self._opts.get(a + "ticks") is None:
+            return a
+        return a if labels and self._opts.get("_" + a + "fmt") is None else None
+
     def _minor_ticks(self, a):
         """the minor ticks set, without those at a major tick (within 1e-5 of the view, on the scale), as
         matplotlib's get_minorticklocs, with their labels (by default none, on a log axis its LogFormatter's)"""
-        self._unstale(ticks=a)  # (the view read, by the locator's axis, even when there are no minor ticks)
+        self._unstale(ticks=self._ticks_lead(a))  # (the view read, even when there are no minor ticks)
         minor = self._opts.get("_" + a + "minor")
         if not minor:
             return [], []
@@ -5360,7 +5370,8 @@ class Axes:
         return self._which_ticklabels("y", minor, which)
 
     def _which_ticklabels(self, a, minor, which):
-        self._unstale(ticks=a)
+        # (labels: matplotlib's get_ticklabels updates the major ticks' labels too, minor or not)
+        self._unstale(ticks=self._ticks_lead(a, labels=True))
         # (which, when given, 'major', 'minor' or 'both', over minor, as matplotlib's get_ticklabels)
         if which is not None:
             if which not in ("major", "minor", "both"):

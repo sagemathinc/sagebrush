@@ -376,3 +376,27 @@ def no_data_kept(invert, share="sharey"):
 for share in ("sharey", "sharex"):
     for invert in (True, False):
         print("no data kept", share, invert, no_data_kept(invert, share))
+
+
+# (#7082 review 6: the first Axes' view is read for a tick query only through an automatic locator or formatter;
+# fixed ticks with fixed labels (set_yticks(..., labels=...)) read this Axes' own view, which autoscales)
+def fixed_ticks_read(ticks, read, ax="y"):
+    o = "x" if ax == "y" else "y"
+    fig, (a, b) = plt.subplots(2, sharex=True, sharey=True)
+    a.plot(*(([1, 5], [0, 1]) if ax == "y" else ([0, 1], [1, 5])))
+    if ticks:
+        exec(ticks.replace("A", ax))
+    a.autoscale(False, axis=o)
+    b.plot(*(([6, 10], [1, 0]) if ax == "y" else ([1, 0], [6, 10])))
+    exec(read.replace("A", ax))
+    fig.canvas.draw()
+    g = (lambda q: q.get_xlim()) if o == "x" else (lambda q: q.get_ylim())
+    out = (r(g(a)), r(g(b)))
+    plt.close(fig)
+    return out
+
+
+for ax in ("y", "x"):
+    for ticks in ("b.set_Aticks([0, 1], labels=['off', 'on'])", "b.set_Aticks([0, 1])", None):
+        for read in ("b.get_Aticklabels()", "b.get_Aticks(minor=True)", "b.get_Aticklabels(minor=True)"):
+            print("fixed ticks read", ax, ticks, read, fixed_ticks_read(ticks, read, ax))
