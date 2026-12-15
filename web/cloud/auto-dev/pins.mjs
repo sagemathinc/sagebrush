@@ -16,10 +16,21 @@ import { createHash } from "node:crypto";
 
 const V1 = "wasm-source v1", V2 = "wasm-source v2";
 
-// SOURCE_PATHS at rev, from core's wasm-modules.mjs text: the one `export const SOURCE_PATHS = [ ... ];` of plain
+// Core's rule text as live code: block comments and whole-line // comments taken out (Codex #16034: a commented-out
+// declaration isn't the rule).  A string holding comment marks would only lose code here, so the rule then reads as
+// unreadable (pending), never as another rule.
+export function liveCode(text) {
+  return String(text).replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
+}
+// (exactly one live `export const NAME = ` at a line's start, else none: two declarations are no rule this can read)
+const oneDeclaration = (live, name) => (live.match(new RegExp(`^export const ${name} = `, "gm")) ?? []).length === 1;
+
+// SOURCE_PATHS at rev, from core's wasm-modules.mjs text: its one live `export const SOURCE_PATHS = [ ... ];` of plain
 // string literals, or null
 export function sourcePathsOf(text) {
-  const m = /export const SOURCE_PATHS = \[([^\]]*)\];/.exec(String(text));
+  const live = liveCode(text);
+  if (!oneDeclaration(live, "SOURCE_PATHS")) return null;
+  const m = /^export const SOURCE_PATHS = \[([^\]]*)\];/m.exec(live);
   if (!m) return null;
   const body = m[1].replace(/\/\/[^\n]*/g, "");
   const items = body.split(",").map((s) => s.trim()).filter(Boolean);
@@ -36,7 +47,9 @@ export function sourcePathsOf(text) {
 // `{ path: "...", keep: ["...", ...] }` objects with string literals only, each path one level below one of `paths` and
 // each kept name a plain file name; or null (an empty list is [])
 export function sourceExcludedOf(text, paths) {
-  const m = /export const SOURCE_EXCLUDED = (\[[^\n]*\]);/.exec(String(text));
+  const live = liveCode(text);
+  if (!oneDeclaration(live, "SOURCE_EXCLUDED")) return null;
+  const m = /^export const SOURCE_EXCLUDED = (\[[^\n]*\]);/m.exec(live);
   if (!m) return null;
   let list;
   try {
@@ -78,10 +91,12 @@ export function sourceAt(git, rev) {
     return { reason: "no scripts/wasm-modules.mjs: core's pin rule can't be read" };
   }
   const paths = sourcePathsOf(rule);
-  // (exactly one tag; v2 also needs its exclusions and core's listing form, else this can't say what core computes)
-  const v1 = rule.includes(`"${V1}\\n"`), v2 = rule.includes(`"${V2}\\n"`);
+  // (exactly one tag, in live code; v2 also needs its exclusions and core's listing form, else this can't say what core
+  //  computes)
+  const live = liveCode(rule);
+  const v1 = live.includes(`"${V1}\\n"`), v2 = live.includes(`"${V2}\\n"`);
   const excluded = v2 && !v1 ? sourceExcludedOf(rule, paths ?? []) : v1 && !v2 ? [] : null;
-  if (!paths || !excluded || (v2 && !rule.includes('"less-excluded:"'))) return { reason: `core's wasm source rule isn't one this cloud reads (SOURCE_PATHS with "${V1}", or with "${V2}" and SOURCE_EXCLUDED)` };
+  if (!paths || !excluded || (v2 && !live.includes('"less-excluded:"'))) return { reason: `core's wasm source rule isn't one this cloud reads (SOURCE_PATHS with "${V1}", or with "${V2}" and SOURCE_EXCLUDED)` };
   const h = createHash("sha256").update(`${v2 ? V2 : V1}\n`);
   for (const p of paths) h.update(`${p} ${sourceId(git, rev, p, excluded)}\n`);
   return { source: h.digest("hex") };

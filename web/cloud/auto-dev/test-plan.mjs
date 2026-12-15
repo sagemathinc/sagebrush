@@ -635,3 +635,21 @@ test("pins (#16029): this reader and core's own sourceOf agree on this checkout'
   const ops = gitOps(root), parent = ops.revParse("HEAD^1^{commit}");
   if (/^[0-9a-f]{40}$/.test(parent) && ops.show("HEAD", "scripts/wasm-modules.mjs") === ops.show(parent, "scripts/wasm-modules.mjs")) assert.equal(sourceAt(ops, parent).source, core.sourceOf(root, parent));
 });
+
+test("pins (Codex #16034): only live code is the rule: a commented-out SOURCE_EXCLUDED isn't read; two live ones, or one only in a comment, are unreadable", () => {
+  const unread = /isn't one this cloud reads/;
+  const base = v2Git();
+  // (core edited to exclude nothing, its old line left as a comment above: core now hashes engine by its plain id, so
+  //  pins recorded with the exclusion are pending, and pins of the new rule are current)
+  const edited = V2_RULE.replace(/export const SOURCE_EXCLUDED = [^\n]*\n/, (l) => `// ${l}export const SOURCE_EXCLUDED = [];\n`);
+  assert.equal(pinsStateAt(v2Git({ rule: edited, recorded: base.own }).git, M).state, "pending");
+  const plain = createHash("sha256").update("wasm-source v2\n").update(`engine ${"e".repeat(40)}\n`).update(`Cargo.lock ${"f".repeat(40)}\n`).digest("hex");
+  assert.deepEqual(pinsStateAt(v2Git({ rule: edited, recorded: plain }).git, M), { state: "current" });
+  for (const rule of [
+    V2_RULE.replace(/(export const SOURCE_EXCLUDED = [^\n]*\n)/, "$1$1"),
+    V2_RULE.replace(/(export const SOURCE_EXCLUDED = [^\n]*)\n/, "/*\n$1\n*/\n"),
+    V2_RULE.replace(/(export const SOURCE_EXCLUDED = [^\n]*)\n/, "// $1\n"),
+    V2_RULE.replace('h.update("wasm-source v2\\n");', '// h.update("wasm-source v2\\n");'),
+    V2_RULE.replace(/(export const SOURCE_PATHS = \[)/, "// export const SOURCE_PATHS = [\"other\"];\n$1").replace(/(export const SOURCE_PATHS = \[[^\]]*\];\n)/, "$1$1"),
+  ]) assert.match(pinsStateAt(v2Git({ rule }).git, M).reason, unread, rule);
+});
