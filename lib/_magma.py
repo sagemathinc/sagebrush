@@ -5414,6 +5414,12 @@ def _empty_identity(op, s, pos):
     raise unsupported()
 
 
+def _gen_word(R, word, pos=None):
+    """S.[i, j, ...]: the word (monomial) in S's generators, as Magma's free
+    algebras and Lie algebras have it: not modelled."""
+    raise MagmaError("a word in the generators, S.[i, j, ...], is not supported yet", "'.'", True, pos)
+
+
 def _gen_name(R, k, pos):
     """The k-th name of R<x, ...> := value bound: Name(R, k) where Magma names that structure one generator at
     a time (_NAMED_ONE_BY_ONE), its refusal at the k-th name (pos), the earlier names bound; else R.k."""
@@ -5432,6 +5438,17 @@ def _gen_name(R, k, pos):
 
 
 def _gen(R, i, pos=None):
+    if isinstance(R, (_MFinField, _snf.NumberField_absolute, _MFFPolyRing, _MFunRat)):
+        # (one generator: an index that isn't an integer is Bad argument types, another integer Magma's own
+        # words for the structure, checked against Magma 2.18)
+        if isinstance(i, bool) or not isinstance(i, int):
+            raise _bad_types(".", (R, i), pos)
+        if abs(i) >= 1 << 30 and isinstance(R, _MFinField):
+            raise MagmaError("Argument 2 (%d) is too large" % i, "'.'", True, pos)
+        if i != 1 and isinstance(R, _MFinField):
+            raise MagmaError("Argument 2 (%d) should be in the range [1 .. 1]" % i, "'.'", True, pos)
+        if i != 1 and isinstance(R, _snf.NumberField_absolute):
+            raise MagmaError("Value for name index (%d) should be in the range [1..1]" % i, "'.'", True, pos)
     if hasattr(R, "_magma_gen"):
         try:
             return R._magma_gen(i)
@@ -5442,6 +5459,11 @@ def _gen(R, i, pos=None):
     if not callable(getattr(R, "gen", None)):
         # (not a Python AttributeError)
         raise MagmaError("generators of this structure (its .i) are not supported yet")
+    if isinstance(i, bool) or not isinstance(i, int):
+        raise _bad_types(".", (R, i), pos)  # (R.m of a string m: Magma's)
+    n = R.ngens() if callable(getattr(R, "ngens", None)) else 1
+    if not 1 <= i <= n:
+        raise MagmaError("Value for name index (%d) should be in the range [1..%d]" % (i, n), "'.'", True, pos)
     return R.gen(i - 1)
 
 
@@ -6103,6 +6125,8 @@ def _str1(v, indent, col, tail):
         raise MagmaError("printing a tuple or record holding a matrix over a finite field is not supported yet")
     if isinstance(v, _MOrder):
         return v._str(col, indent, tail), True
+    if type(v) is _MNumberField and _SPRINT[0] is None:
+        return _defining_poly_str(v, col, indent, tail), True
     if isinstance(v, MTuple) and not _making_string() and not _IN_REC[0] and _SPRINT[0] is None and _order_tuple(v):
         return _order_tuple_str(v, col, indent, tail), True
     if getattr(v, "_magma_nowrap", False):
@@ -6236,7 +6260,7 @@ def _order_tuple(v, depth=0):
             if sub is None:
                 return None
             found = found or sub
-        elif isinstance(p, _MOrder):
+        elif isinstance(p, _MOrder) and not p.K._quadratic:
             found = True
         elif _multiline(p) or _extra(p) or "\n" in _inline(p, True):
             return None
@@ -6254,7 +6278,7 @@ def _order_tuple_tokens(v, out):
     for k, p in enumerate([v] if alone else v):
         if isinstance(p, MTuple) and _order_tuple(p):
             _order_tuple_tokens(p, out)
-        elif isinstance(p, _MOrder):
+        elif isinstance(p, _MOrder) and not p.K._quadratic:
             head, f, rest = p._parts()
             out.extend([w, "w"] for w in head.split(" "))
             if p._is_equation_order():
@@ -6353,8 +6377,7 @@ def _flow(chunks, first_col, cont, indent=None):
     indent = cont if indent is None else indent
     out, c = [], first_col
     for chunk in chunks:
-        # (a chunk may carry its own continuation column, a third element: a maximal order's polynomial,
-        # _MOrder._pieces)
+        # (a chunk may carry its own continuation column, a third element: see _defining_poly_str)
         text, space = chunk[0], chunk[1]
         cc = chunk[2] if len(chunk) > 2 else cont
         # (the first chunk of a value printf writes after its own text is
@@ -7090,7 +7113,9 @@ def _ext_type(x):
     if isinstance(x, _MFFPolyRing):
         return "RngUPol[FldFin]"
     if isinstance(x, _MFunRat):
-        return "FldFunRat"
+        # (with its ground, as Magma lists it: FldFunRat[FldRat])
+        g = x._ground
+        return "FldFunRat[%s]" % ("FldRat" if g is _QQ else "RngInt" if g is _ZZ else "FldFin")
     if isinstance(x, _MFunRatElt):
         return "FldFunRatUElt[%s]" % ("RngInt" if x.F._ground is _ZZ else "FldRat" if x.F._ground is _QQ else "FldFin")
     if isinstance(x, (_MFFMat, _MFFVec)):
@@ -10267,7 +10292,17 @@ def DefiningPolynomial(F, sub=None):
     """The defining polynomial of F over GF(p): its Conway polynomial, and
     X - 1 for GF(p) itself ($.1 + (p - 1), as Magma's, whose generator
     there is 1); with sub, a subfield of F (Magma's error otherwise), the
-    minimal polynomial of F.1 over sub."""
+    minimal polynomial of F.1 over sub.  A number field's is its defining
+    polynomial in the ring it was given in (a quadratic field's in the
+    session's ring over the integers).  NumberField of a linear polynomial
+    gives the rational field, with defining polynomial X - 1 (Magma 2.18-5)."""
+    if isinstance(F, _MNumberField) and sub is None:
+        if F.degree() == 1 and not isinstance(F, _MCycField):
+            return _zq_ring(_sp.QQ)([-1, 1])
+        # (the ring: the session's one ring over the integers for a quadratic field (_fring "ZZ", named as it prints
+        # now), else the ring the polynomial was given in; the polynomial as the field holds it, _uf)
+        R = _zz_poly_ring_named() if isinstance(F._fring, str) else (F._fring if F._fring is not None else PolynomialRing(_ZZ))
+        return R(list(F._uf))
     if not isinstance(F, _MFinField) or (sub is not None and not isinstance(sub, _MFinField)):
         raise _fferr("DefiningPolynomial of this argument is not supported yet", "DefiningPolynomial")
     P = _sff.GF(F.p)
@@ -10377,11 +10412,17 @@ class _MExtMap(MMap):
         return "Mapping from: %s to %s" % (name(self.dom), name(self.cod))
 
 
-def _ext(F, args, pos):
+def _ext(F, args, pos, params=()):
     """ext<F | k>: GF(p^(m k)) (its Conway field, as Magma's), and the
     embedding of F; the construction bounded as GF's (its bit size, then the
-    shared Conway budget).  ext<F | f> by a polynomial is refused."""
+    shared Conway budget).  ext<F | > is the polynomial ring over F, as
+    Magma's (PolynomialRing(F) itself).  ext<F | f> by a polynomial, and
+    any parameter (: Check := false), are refused."""
     where = "ext< ... >"
+    if params:
+        raise MagmaError("ext< ... > with the parameter %s is not supported yet" % params[0], where, True, pos)
+    if not args:
+        return PolynomialRing(F)
     if len(args) != 1:
         raise MagmaError("Rhs arity (%d) should be 1" % len(args), where, True, pos)
     k = args[0]
@@ -12203,7 +12244,8 @@ class _MNFElt(_snf.NumberFieldElement):
 
 class _MNumberField(_snf.NumberField_absolute):
     _element_class = _MNFElt
-    _magma_block = True
+    # (not a block: after other values it prints on their line, print 1, K; is "1 Quadratic Field with ...", as
+    # Magma 2.18-5 prints it; a value after it starts a new line, as after any structure)
 
     def __init__(self, f, quadratic=False, irreducible=False):
         super().__init__(f, "$.1", irreducible=irreducible)
@@ -12280,9 +12322,12 @@ class _MNumberField(_snf.NumberField_absolute):
                 raise MagmaError("Arguments are not compatible\nLHS: %s\nRHS: %s" % (_type_of(self), _type_of(x)), "'!'", False)
             raise MagmaError("coercion of a %s into this number field is not supported yet" % _type_of(x), "'!'", False)
 
-    def __repr__(self):
+    def _parts(self):
         kind = "Quadratic Field" if self._quadratic else "Number Field"
-        return "%s with defining polynomial %s over the Rational Field" % (kind, _snf._repr_poly(self._uf, self._fvar()))
+        return kind + " with defining polynomial", _snf._repr_poly(self._uf, self._fvar()), "over the Rational Field"
+
+    def __repr__(self):
+        return "%s %s %s" % self._parts()
 
     def _maximal_order(self):
         if self._order is None:
@@ -12290,9 +12335,22 @@ class _MNumberField(_snf.NumberField_absolute):
         return self._order
 
 
-class _MOrder:
-    _magma_block = True
+def _defining_poly_str(v, col, indent, tail):
+    """A polynomial continues four spaces deeper, even on its first term.
+    On an already full line it starts afresh at the base indentation.
+    Under printf's %o all terms keep the base indentation."""
+    head, f, rest = v._parts()
+    prefix = _flow([(w, True) for w in head.split(" ")], col, indent)
+    col = len(prefix) - prefix.rfind("\n") - 1 if "\n" in prefix else col + len(prefix)
+    if col >= WIDTH:
+        prefix += "\n" + " " * indent
+        col = indent
+    plus = 0 if _SPRINT[0] is not None else 4
+    pieces = [(f, indent + plus), (" " + rest + tail, indent)]
+    return prefix + _flow(_cont_words(pieces), col, indent, indent)
 
+
+class _MOrder:
     def __init__(self, K):
         self.K = K
 
@@ -12310,27 +12368,26 @@ class _MOrder:
         return head + " with defining polynomial", f, "over its ground order"
 
     def __repr__(self):
+        K = self.K
+        if K._quadratic:
+            # (a quadratic field's: by the global variable holding the field now, else the field in full, as Magma
+            # 2.18-5 prints it; "Maximal Equation Order of" where it is Z[sqrt(d)], index 1)
+            head = "Maximal Equation Order of " if self._is_equation_order() else "Maximal Order of "
+            return head + (_global_name(K) or repr(K))
         return "%s %s %s" % self._parts()
-
-    def _pieces(self, indent, plus):
-        """The order's text in pieces with the column a line broken in each
-        continues at (_cont_words): the polynomial's terms after its first
-        `plus` more in, as a polynomial is; the description, the first term
-        and what follows at the indentation (Magma 2.18-5)."""
-        head, f, rest = self._parts()
-        first = f.split(" ")[0]
-        return [(head + " " + first, indent), (f[len(first):], indent + plus), (" " + rest, indent)]
 
     def _str(self, col, indent, tail):
         """Laid out as Magma prints a maximal equation order past WIDTH
-        columns (_pieces); under printf's %o without the polynomial's 4."""
+        columns (_defining_poly_str); under printf's %o without the polynomial's 4."""
+        if self.K._quadratic:
+            # (a quadratic field's order wraps as text, as Magma's)
+            return repr(self) + tail if _making_string() or _IN_REC[0] else _wrap(repr(self) + tail, col, indent, indent)
         if _making_string() or _IN_REC[0] or (not self._is_equation_order() and _SPRINT[0] is not None):
             return repr(self) + tail
         if not self._is_equation_order() and _SPRINT[0] is None:
             # (an order of index > 1: its polynomial written where it falls, _order_tuple_str)
             return _order_tuple_str(self, col, indent, tail)
-        plus = 0 if _SPRINT[0] is not None else 4
-        return _flow(_cont_words(self._pieces(indent, plus) + [(tail, indent)]), col, indent, indent)
+        return _defining_poly_str(self, col, indent, tail)
 
     def _magma_degree(self):
         return self.K.degree()
@@ -12399,6 +12456,10 @@ def _squarefree_part(d):
     raise MagmaError("QuadraticField: the squarefree part of %d was not found within the limit (its prime factors above %d are not known); this is not supported yet" % (d, _SQUAREFREE_TRIAL), "'QuadraticField'")
 
 
+# QuadraticField(d) for the session, by d's squarefree part (s -> field)
+_QUADRATIC_FIELDS = {}
+
+
 def QuadraticField(d):
     # (an integer only: int() would take 25/7 as 3)
     if isinstance(d, bool) or not isinstance(d, int):
@@ -12407,7 +12468,11 @@ def QuadraticField(d):
     s = _squarefree_part(d)
     if s in (0, 1):
         raise MagmaError("QuadraticField of a square (Magma's rational field) is not supported yet")
-    K = _MNumberField([-s, 0, 1], quadratic=True)
+    # (one field for each squarefree part, as Magma's: QuadraticField(12) is QuadraticField(3))
+    K = _QUADRATIC_FIELDS.get(s)
+    if K is not None:
+        return K
+    K = _QUADRATIC_FIELDS[s] = _MNumberField([-s, 0, 1], quadratic=True)
     # (its defining polynomial is in the session's polynomial ring over the integers, as Magma 2.18-5 has it: it
     # prints as $.1^2 - 5, P.1^2 - 5 for an unnamed ring a global P holds, w^2 - 5 once the ring is named w, even
     # later: the ring is found when it prints, _zz_poly_ring_named, and never remembered here; a function
