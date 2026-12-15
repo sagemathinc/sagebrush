@@ -1530,6 +1530,27 @@ def _collect_max():
     return min(10 ** 6, limit // 2048, max(0, limit - used) // _COLLECT_COST), (None if raw is None else int(raw))
 
 
+_HEAP_CHECK_BYTES = 1 << 20
+
+
+def _heap_admit(need, what):
+    """need bytes admitted against the heap free now (_capacity's figure less what is in use; where the host can't
+    say what is in use, the collection allowance alone decides): a refusal in words rather than the host's abort."""
+    import _capacity
+    f = getattr(_sys, "_sagebrush_heap_used", None)
+    try:
+        used = f() if callable(f) else None
+    except Exception:
+        used = None
+    if used is None:
+        return
+    free = max(0, _capacity.heap_figure() - int(used))
+    if need > free:
+        e = _memory_error(_memguard.memory_guard(what, need, free, "one collection"))
+        e.capacity = _capacity.capacity()
+        raise e
+
+
 def _collect_refusal():
     """The bound's refusal (item D): the memory guards' message, the
     allowance _COLLECT_COST bytes for each of _COLLECT_MAX elements.  At
@@ -5124,6 +5145,25 @@ def _card(s, pos=None):
     return len(s)
 
 
+# A finite-field cat keeps the field's own elements, but still copies
+# references. Allow for the operand lists, their concatenation and the
+# result (8 bytes a slot on Node), with room for list growth and GC.
+_CAT_SLOT_BYTES = 48
+
+
+def _admit_field_cat(n):
+    need = n * _CAT_SLOT_BYTES
+    allow = _COLLECT_MAX * _COLLECT_COST
+    what = "A concatenation of %d finite field entries" % n
+    if need > allow:
+        import _capacity
+        e = _memory_error(_memguard.memory_guard(what, need, allow, "one collection", fixed=_COLLECT_MAX == 10 ** 6))
+        e.capacity = _capacity.capacity()
+        raise e
+    if need >= _HEAP_CHECK_BYTES:
+        _heap_admit(need, what)
+
+
 def _cat(a, b, pos=None):
     if isinstance(a, str) and isinstance(b, str):
         return a + b
@@ -5138,6 +5178,7 @@ def _cat(a, b, pos=None):
                    sum(1 for x in s if x is not _UNDEF and not (_is_ff(x) and x.parent() is U.K))
                    for s in (a, b)) > _COLLECT_MAX:
                 raise _collect_refusal()
+            _admit_field_cat(len(a) + len(b))
             # (only the entries made here go through the coercion, put back
             # in place: a cat of U's own elements copies no more than before)
             items = list(a) + list(b)
@@ -5218,6 +5259,8 @@ def _cat_field(a, b, pos):
         except MagmaError as e:
             raise MagmaError(str(e), "'cat'", True, pos)
     elif not declared and all(F.q == U.q for F in fields) and all(x is _UNDEF or _is_ff(x) for s in (a, b) for x in s):
+        # (an inferred field takes the ordinary sequence path, with the same copies)
+        _admit_field_cat(len(a) + len(b))
         return None
     return U
 
