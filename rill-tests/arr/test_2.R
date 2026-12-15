@@ -30,3 +30,7 @@ x <- 1:2; dim(x) <- c(-2, NA)
 x <- 1:2; dim(x) <- c(NA, -2)
 #-- is-array-table
 is.array(table(c("a", "b"))); is.array(table(c("a", "b"), c("x", "y"))); is.array(1:3)
+#-- array-overflow-then-zero-is-negative-length
+r <- tryCatch(length(array(0, c(rep(1e9, 35), 0))), error = function(e) conditionMessage(e)); print(r); r <- tryCatch(length(array(0, c(rep(1e9, 35), 0, NA))), error = function(e) conditionMessage(e)); print(r)
+#-- dim-hex-extent-long-exponent
+d <- paste0("0x2p", paste(rep("0", 4301), collapse = "")); print(dim(array(1, d))); x <- 1:2; r <- tryCatch({dim(x) <- d; dim(x)}, error = function(e) conditionMessage(e)); print(r)

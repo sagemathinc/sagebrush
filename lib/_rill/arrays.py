@@ -127,7 +127,8 @@ def _length_of(sess, call, v):
         sess.warn("NAs introduced by coercion", call)
     if not count:
         raise RError("'dims' cannot be of length 0", call)
-    if p < 0 or p >= 2.0 ** 63:
+    if not p >= 0 or p >= 2.0 ** 63:
+        # (NaN, an overflowing product times 0, counts as negative too: R 4.5.3)
         raise RError("negative length vectors are not allowed", call)
     if p > _XLEN_MAX:
         raise RError("vector is too large", call)
@@ -139,6 +140,9 @@ def _length_of(sess, call, v):
 def array(sess, call, args):
     """array(data = NA, dim = length(data), dimnames = NULL); an empty argument is its default."""
     from .values import MISSING
+    if any(v is MISSING and any(t and k.startswith(t) for t, _ in call.args) for k, v in args):
+        # (a named empty argument, array(data =, 3): R then binds the other arguments by position afresh, not modelled)
+        raise NotSupported("array() with an empty named argument")
     a = {k: v for k, v in args if v is not MISSING}
     if a.get("data") is NULL:
         raise RError("'data' must be of a vector type, was 'NULL'", call)

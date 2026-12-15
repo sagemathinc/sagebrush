@@ -95,6 +95,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] TRUE\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "array-overflow-then-zero-is-negative-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"negative length vectors are not allowed\"\n[1] \"negative length vectors are not allowed\"\n"
+  },
+  {
+   "id": "dim-hex-extent-long-exponent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n"
   }
  ],
  "file": "rill-tests/arr/test_2.R",
