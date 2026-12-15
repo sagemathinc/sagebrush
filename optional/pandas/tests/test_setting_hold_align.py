@@ -495,17 +495,17 @@ def dreplaced():
     return f
 
 
-# (a frame derived block by block keeps its source's blocks: one where the source is, several where it has them;
-# a deep copy, head and a copying constructor consolidate)
+# (the layout Sagebrush can prove: the constructor's frame, then columns set by df[label] = value. A frame derived
+# from another whose answer would depend on pandas' block layout (a deep copy, head, a copying or casting
+# constructor, an operation, a column selection, ...) refuses instead: test_unsupported's setting.layout-* cases)
 BLOCKS = [("ctor", lambda: D({"x": [1, 2], "y": [3, 4]})), ("added", dadded), ("replaced", dreplaced),
           ("assigned", lambda: D({"x": [1, 2]}).assign(y=[3, 4])),
-          ("added-deep-copy", lambda: dadded().copy()), ("frame-of-added", lambda: D(dadded())),
-          ("frame-of-added-copied", lambda: D(dadded(), copy=True)),
-          ("ctor-plus-0", lambda: D({"x": [1, 2], "y": [3, 4]}) + 0), ("added-plus-0", lambda: dadded() + 0),
+          ("frame-of-added", lambda: D(dadded())),
+          ("added-plus-0", lambda: dadded() + 0),
           ("added-astype", lambda: dadded().astype("int64")), ("added-columns", lambda: dadded()[["x", "y"]]),
           ("added-iloc-rows", lambda: dadded().iloc[:2]), ("added-fillna", lambda: dadded().fillna(0)),
           ("added-abs", lambda: dadded().abs()), ("added-rename", lambda: dadded().rename(columns=str.upper)),
-          ("added-shallow-copy", lambda: dadded().copy(deep=False)), ("added-head", lambda: dadded().head(2)),
+          ("added-shallow-copy", lambda: dadded().copy(deep=False)),
           ("concat-columns", lambda: pd.concat([D({"x": [1, 2]}), D({"y": [3, 4]})], axis=1)),
           ("mixed-astype", lambda: D({"x": [1, 2], "y": [3.5, 4.5]}).astype("float64"))]
 # (a list, an array or .iloc's Series set along the rows of a square frame: pandas broadcasts it across the columns,
@@ -524,14 +524,11 @@ def dadded3():
     return f
 
 
-DERIVED = [("select-xy", lambda: dadded3()[["x", "y"]]), ("select-xy-loc", lambda: dadded3().loc[:, ["x", "y"]]),
-           ("select-xy-iloc", lambda: dadded3().iloc[:, [0, 1]]), ("select-xz", lambda: dadded3()[["x", "z"]]),
-           ("select-zx", lambda: dadded3()[["z", "x"]]), ("drop-z", lambda: dadded3().drop(columns="z")),
+DERIVED = [("select-xz", lambda: dadded3()[["x", "z"]]),
+           ("select-zx", lambda: dadded3()[["z", "x"]]),
            ("drop-y", lambda: dadded3().drop(columns="y")), ("select-x", lambda: dadded3()[["x"]]),
            ("select-x-astype-dict", lambda: dadded3()[["x"]].astype({"x": "int64"})),
            ("select-x-astype", lambda: dadded3()[["x"]].astype("int64")),
-           ("frame-of-added-float", lambda: D(dadded(), dtype="float64")),
-           ("frame-of-added-int", lambda: D(dadded(), dtype="int64")),
            ("ctor-astype-dict", lambda: D({"x": [1, 2], "y": [3, 4]}).astype({"x": "float64", "y": "float64"})),
            ("mixed-plus-half", lambda: D({"x": [1, 2], "y": [3.5, 4.5]}) + 0.5),
            ("concat-series", lambda: pd.concat([S([1, 2], name="x"), S([3, 4], name="y")], axis=1)),
@@ -559,3 +556,27 @@ for name, make, key, value in [
         ("a-f-some-rows", dmixadded, ([0, 1], ["a", "f"]), S([5.], index=[1])),
         ("ints-part", lambda: D({"a": [1, 2, 3, 4], "c": [5, 6, 7, 8]}), (slice(None), ["a", "c"]), S([5., 6.], index=[1, 2]))]:
     case("r5.whole-columns.%s" % name, after(make, "loc", key, value))
+
+
+# (a Series with missing values set into the int64 column of a one-column frame: by a list of columns, pandas' one
+# block refuses it with a TypeError; by one column label, a frame as the constructor built it becomes float64;
+# all the rows by ":" refuse it. Round 5: numeric-review's row-subset witnesses)
+def dsub():
+    f = D({"a": [1, 2, 3, 4], "b": [1.5, 2.5, 3.5, 4.5]}, index=list("wxyz"))
+    f["e"] = [7, 8, 9, 10]
+    return f
+
+
+for name, make, key in [
+        ("sub-list-mask", lambda: dsub()[["a"]], ([True, False, True, True], ["a"])),
+        ("sub-list-labels", lambda: dsub()[["a"]], (["w", "y"], ["a"])),
+        ("sub-iloc-list-mask", lambda: dsub().iloc[:, [0]], ([True, False, True, True], ["a"])),
+        ("ctor-list-mask", lambda: D({"a": [1, 2, 3, 4]}, index=list("wxyz")), ([True, False, True, True], ["a"])),
+        ("ctor-label-mask", lambda: D({"a": [1, 2, 3, 4]}, index=list("wxyz")), ([True, False, True, True], "a")),
+        ("ctor-label-slice", lambda: D({"a": [1, 2, 3, 4]}, index=list("wxyz")), (slice("w", "y"), "a")),
+        ("sub-label-all", lambda: dsub()[["a"]], (slice(None), "a"))]:
+    for vname, value in [("part", S([5.0, 6.0], index=["x", "y"])), ("foreign", S([5.0, 6.0], index=["x1", "x2"]))]:
+        case("r6.one-column.%s.%s" % (name, vname), after(make, "loc", key, value))
+# (by one label, rows that get no missing value: set as int64)
+case("r6.one-column.sub-label-no-missing.part", after(lambda: dsub()[["a"]], "loc", (["x", "y"], "a"),
+                                                       S([5.0, 6.0], index=["x", "y"])))

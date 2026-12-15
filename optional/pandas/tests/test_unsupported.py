@@ -540,3 +540,84 @@ case("interval.timestamp-ends", lambda: pd.Interval(pd.Timestamp("2020-01-01"), 
 case("interval.dtype-new", lambda: pd.IntervalDtype("float64", "right"))
 case("interval.index-new", lambda: pd.IntervalIndex([pd.Interval(0, 1)]))
 case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])
+
+
+# (a Series set through .loc across the columns of a frame derived from another: pandas' answer depends on its
+# internal block layout (one block takes the Series as one row per position, several align it in each column),
+# which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value;
+# elsewhere it refuses, nothing written. Round 5 of the setting fix: the derived frames of rounds 3 and 4)
+def _layout_set(make):
+    def run():
+        g = make()
+        g.loc[:] = pd.Series([8, 9])
+        return g
+    return run
+
+
+def _added():
+    f = pd.DataFrame({"x": [1, 2]})
+    f["y"] = [3, 4]
+    return f
+
+
+def _added3():
+    f = pd.DataFrame({"x": [1, 2], "y": [3, 4]})
+    f["z"] = [5, 6]
+    return f
+
+
+def _replaced_middle():
+    f = pd.DataFrame({"x": [1, 2], "y": [3, 4], "z": [5, 6]})
+    f["y"] = [7, 8]
+    return f[["x", "z"]]
+
+
+def _block_bounds():
+    a = pd.DataFrame({"x": [1, 2], "y": [3, 4]})
+    a["z"] = [5, 6]
+    b = pd.DataFrame({"x": [1, 2], "y": [3, 4], "z": [5, 6]})
+    b["x"] = [7, 8]
+    return (a + b)[["x", "y"]]
+
+
+def _reordered():
+    f = pd.DataFrame({"y": [3, 4]})
+    f["x"] = [1, 2]
+    return f + pd.DataFrame({"x": [1, 2], "y": [3, 4]})
+
+
+def _cast_mixed():
+    f = pd.DataFrame({"x": [1, 2]})
+    f["y"] = [3., 4.]
+    return pd.DataFrame(f, dtype="float64")
+
+
+def _aggregated():
+    f = pd.DataFrame({"k": [0, 0, 1], "x": [1, 2, 3], "y": [4, 5, 6]}).groupby("k").agg({"x": "sum", "y": "sum"})
+    return f.assign(z=[5, 6])[["x", "y"]]
+
+
+for _name, _make in [("deep-copy", lambda: _added().copy()), ("head", lambda: _added().head(2)),
+                     ("frame-copy", lambda: pd.DataFrame(_added(), copy=True)),
+                     ("frame-dtype-float", lambda: pd.DataFrame(_added(), dtype="float64")),
+                     ("frame-dtype-int", lambda: pd.DataFrame(_added(), dtype="int64")),
+                     ("ctor-plus-0", lambda: pd.DataFrame({"x": [1, 2], "y": [3, 4]}) + 0),
+                     ("select", lambda: _added3()[["x", "y"]]), ("select-loc", lambda: _added3().loc[:, ["x", "y"]]),
+                     ("select-iloc", lambda: _added3().iloc[:, [0, 1]]), ("drop", lambda: _added3().drop(columns="z")),
+                     ("replaced-middle", _replaced_middle), ("cast-mixed", _cast_mixed), ("reordered-sum", _reordered),
+                     ("block-bounds-sum", _block_bounds), ("aggregated-assign", _aggregated)]:
+    case("setting.layout-%s" % _name, _layout_set(_make))
+
+
+# (a Series with missing values set by one column label into some rows of the int64 column of a one-column frame
+# derived from another: pandas copies the column out to upcast it, and loses the write while the frame it shares
+# its data with is alive (the column unchanged), or upcasts once it isn't; Sagebrush can't tell which)
+def _shared_one_column():
+    f = pd.DataFrame({"a": [1, 2, 3, 4], "b": [1.5, 2.5, 3.5, 4.5]}, index=list("wxyz"))
+    f["e"] = [7, 8, 9, 10]
+    g = f[["a"]]
+    g.loc[[True, False, True, True], "a"] = pd.Series([5.0, 6.0], index=["x", "y"])
+    return g
+
+
+case("setting.shared-one-column-missing", _shared_one_column)

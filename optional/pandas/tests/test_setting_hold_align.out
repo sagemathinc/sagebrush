@@ -1207,30 +1207,12 @@ dtype: object
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.assigned.loc-mask.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-deep-copy.loc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-deep-copy.loc-rows.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-deep-copy.loc-mask.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.frame-of-added.loc-all.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.frame-of-added.loc-rows.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.frame-of-added.loc-mask.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added-copied.loc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added-copied.loc-rows.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added-copied.loc-mask.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor-plus-0.loc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor-plus-0.loc-rows.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor-plus-0.loc-mask.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-plus-0.loc-all.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-plus-0.loc-rows.series
@@ -1279,12 +1261,6 @@ dtype: object
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-shallow-copy.loc-mask.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-head.loc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-head.loc-rows.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-head.loc-mask.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.concat-columns.loc-all.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.concat-columns.loc-rows.series
@@ -1297,18 +1273,6 @@ dtype: object
 "{'x': [8.0, 9.0] float64, 'y': [8.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.mixed-astype.loc-mask.series
 "{'x': [8.0, 9.0] float64, 'y': [8.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r5.blocks.select-xy.loc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r5.blocks.select-xy.loc-rows.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r5.blocks.select-xy-loc.loc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r5.blocks.select-xy-loc.loc-rows.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r5.blocks.select-xy-iloc.loc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r5.blocks.select-xy-iloc.loc-rows.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r5.blocks.select-xz.loc-all.series
 "{'x': [8, 9] int64, 'z': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'z'], dtype='str')"
 == r5.blocks.select-xz.loc-rows.series
@@ -1317,10 +1281,6 @@ dtype: object
 "{'z': [8, 9] int64, 'x': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['z', 'x'], dtype='str')"
 == r5.blocks.select-zx.loc-rows.series
 "{'z': [8, 9] int64, 'x': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['z', 'x'], dtype='str')"
-== r5.blocks.drop-z.loc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r5.blocks.drop-z.loc-rows.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r5.blocks.drop-y.loc-all.series
 "{'x': [8, 9] int64, 'z': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'z'], dtype='str')"
 == r5.blocks.drop-y.loc-rows.series
@@ -1337,14 +1297,6 @@ dtype: object
 "ValueError: setting an array element with a sequence. | {'x': [1, 2] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x'], dtype='str')"
 == r5.blocks.select-x-astype.loc-rows.series
 "ValueError: setting an array element with a sequence. | {'x': [1, 2] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x'], dtype='str')"
-== r5.blocks.frame-of-added-float.loc-all.series
-"{'x': [8.0, 8.0] float64, 'y': [9.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r5.blocks.frame-of-added-float.loc-rows.series
-"{'x': [8.0, 8.0] float64, 'y': [9.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r5.blocks.frame-of-added-int.loc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r5.blocks.frame-of-added-int.loc-rows.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r5.blocks.ctor-astype-dict.loc-all.series
 "{'x': [8.0, 9.0] float64, 'y': [8.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r5.blocks.ctor-astype-dict.loc-rows.series
@@ -1377,3 +1329,33 @@ dtype: object
 "{'a': [nan, 5.0, 3.0, 4.0] float64, 'b': [1.5, 2.5, 3.5, 4.5] float64, 'f': [nan, 5.0, 0.75, 1.0] float64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'b', 'f'], dtype='str')"
 == r5.whole-columns.ints-part
 "TypeError: Invalid value '[nan  5.  6. nan]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64, 'c': [5, 6, 7, 8] int64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'c'], dtype='str')"
+== r6.one-column.sub-list-mask.part
+"TypeError: Invalid value '[[nan]\n [ 6.]\n [nan]]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"
+== r6.one-column.sub-list-mask.foreign
+"TypeError: Invalid value '[[nan]\n [nan]\n [nan]]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"
+== r6.one-column.sub-list-labels.part
+"TypeError: Invalid value '[[nan]\n [ 6.]]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"
+== r6.one-column.sub-list-labels.foreign
+"TypeError: Invalid value '[[nan]\n [nan]]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"
+== r6.one-column.sub-iloc-list-mask.part
+"TypeError: Invalid value '[[nan]\n [ 6.]\n [nan]]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"
+== r6.one-column.sub-iloc-list-mask.foreign
+"TypeError: Invalid value '[[nan]\n [nan]\n [nan]]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"
+== r6.one-column.ctor-list-mask.part
+"TypeError: Invalid value '[[nan]\n [ 6.]\n [nan]]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"
+== r6.one-column.ctor-list-mask.foreign
+"TypeError: Invalid value '[[nan]\n [nan]\n [nan]]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"
+== r6.one-column.ctor-label-mask.part
+"{'a': [nan, 2.0, 6.0, nan] float64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"
+== r6.one-column.ctor-label-mask.foreign
+"{'a': [nan, 2.0, nan, nan] float64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"
+== r6.one-column.ctor-label-slice.part
+"{'a': [nan, 5.0, 6.0, 4.0] float64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"
+== r6.one-column.ctor-label-slice.foreign
+"{'a': [nan, nan, nan, 4.0] float64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"
+== r6.one-column.sub-label-all.part
+"TypeError: Invalid value '[nan  5.  6. nan]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"
+== r6.one-column.sub-label-all.foreign
+"TypeError: Invalid value '[nan nan nan nan]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"
+== r6.one-column.sub-label-no-missing.part
+"{'a': [1, 5, 6, 4] int64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"

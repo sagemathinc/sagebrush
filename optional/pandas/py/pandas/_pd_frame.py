@@ -365,8 +365,12 @@ class DataFrame(object):
     # the selected columns' (so it is one block again when they all come from one); there .loc aligns a Series in
     # each column, where one block takes its values in order.  False: consolidated, one block per dtype, which is
     # also what a frame whose layout isn't known is taken to be)
+    # (_pd_layout: the columns (their ids) whose block layout is provably known: the frame as the constructor
+    # built it, and that frame after df[label] = value or cells written, nothing else in between; None: not known.
+    # Only there .loc sets a Series across columns by the layout (_pd_split); elsewhere, where pandas' answer
+    # depends on it, it refuses)
     __slots__ = ("_pd_cols", "_pd_columns", "_pd_index", "_pd_block", "_pd_shared", "_pd_rowblk", "_pd_parts",
-                 "_pd_split")
+                 "_pd_split", "_pd_layout")
 
     def __init__(self, data=None, index=None, columns=None, dtype=None, copy=None):
         self._pd_build(data, index, columns, dtype, copy)
@@ -386,6 +390,10 @@ class DataFrame(object):
                 data._pd_keep_split(self)
         else:
             one = not (isinstance(data, dict) and copy is False)
+            if one:
+                # (built in one go and consolidated: one block per dtype, provably)
+                self._pd_split = False
+                self._pd_mark_layout()
         if one:
             self._pd_block = tuple(self._pd_cols)
         elif isinstance(data, dict) and copy is False:
@@ -471,6 +479,19 @@ class DataFrame(object):
         self._pd_rowblk = None
         self._pd_parts = None
         self._pd_split = False
+        self._pd_layout = None
+
+    def _pd_mark_layout(self):
+        """Record the current columns as those whose block layout is known."""
+        self._pd_layout = tuple(id(c) for c in self._pd_cols)
+
+    def _pd_layout_known(self):
+        """Whether pandas' block layout of this frame is provably known: one column (one block), or the frame as
+        the constructor built it and then only df[label] = value or cells written (_pd_layout)."""
+        if len(self._pd_cols) <= 1:
+            return True
+        lay = self._pd_layout
+        return lay is not None and len(lay) == len(self._pd_cols) and all(x == id(c) for x, c in zip(lay, self._pd_cols))
 
     def _pd_init_checked(self, cols, columns, index, n):
         m = len(cols)
@@ -1983,6 +2004,7 @@ class DataFrame(object):
         except KeyError:
             p = None
         # (the new column is a block of its own beside the others)
+        known = self._pd_layout_known()
         groups = list(self._pd_groups())
         fresh = max(groups) + 1 if groups else 0
         if p is None:
@@ -2002,6 +2024,10 @@ class DataFrame(object):
                 self._pd_rowblk = None
             self._pd_cols[p] = col
         self._pd_set_groups(groups)
+        if known:
+            self._pd_mark_layout()
+        else:
+            self._pd_layout = None
 
     def _pd_single_block(self, value):
         """Whether pandas sets value into this frame in one go, as one block
@@ -2030,6 +2056,19 @@ class DataFrame(object):
         return True
 
     def _pd_set(self, rows, cols, value, rs=False, cs=False, whole=False):
+        # (cells written in place keep a known layout, except one column of a frame that shares its blocks, which
+        # pandas copies out into a block of its own)
+        known = self._pd_layout is not None and self._pd_layout_known()
+        split = len(cols) == 1 and len(self._pd_cols) > 1 and bool(self._pd_shared)
+        try:
+            return self._pd_set_cells(rows, cols, value, rs, cs, whole)
+        finally:
+            if known and not split:
+                self._pd_mark_layout()
+            elif split:
+                self._pd_layout = None
+
+    def _pd_set_cells(self, rows, cols, value, rs=False, cs=False, whole=False):
         """Set the cells rows x cols: value a scalar, a list per row (one
         column), a row (one row), or a list of rows. rs: the row key was
         one label (a list-like is then the row pandas splits over the
@@ -2352,6 +2391,12 @@ class _FrameLoc(object):
         f._pd_set(rows, cols, value, rs=rs, cs=cs, whole=_is_all(rk))
 
 
+def _layout_unknown():
+    return _unsupported("DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' "
+                        "result depends on its internal block layout, which Sagebrush knows only for a frame as the "
+                        "constructor built it, then columns set by df[label] = value)")
+
+
 def _loc_series(f, key, rows, rs, cols, cs, value):
     """The Series value of f.loc[key] = value, as pandas 3.1 aligns it: at
     one cell refused; for one row on the columns set (a frame set in one go
@@ -2365,17 +2410,38 @@ def _loc_series(f, key, rows, rs, cols, cs, value):
         raise ValueError("Incompatible indexer with Series")
     # (a frame pandas holds in several blocks sets column by column, each column aligning the Series itself)
     single = f._pd_single_block(value) and not f._pd_held_split()
+    # (pandas' answer depends on its block layout only where the frame would be one block that holds the value:
+    # there Sagebrush answers only for a layout it can prove, and refuses for frames other methods derived)
+    unproved = single and not f._pd_layout_known()
     if rs:
         value = aligned(value, f._pd_columns._pd_take(cols))
         v = _hold_value(value)
         if single and f._pd_cols[0].dtype == "int64" and v.dtype.kind == "f" and bool(np.isnan(v).any()):
+            if unproved:
+                raise _layout_unknown()
             f._pd_cols = [Column("float64", c._pd_values.astype(np.float64)) for c in f._pd_cols]
         return value
     value = aligned(value, f._pd_index._pd_take(rows))
-    if cs:
-        return value
     v = _hold_value(value)
+    missing = len(rows) and f._pd_cols and len(f._pd_cols) == 1 and f._pd_cols[0].dtype == "int64" and \
+        v.dtype.kind == "f" and bool(np.isnan(v).any())
+    if cs:
+        if missing and not _is_all(key[0] if isinstance(key, tuple) else key) and (f._pd_shared or f._pd_layout is None):
+            # (a one-column frame whose block another frame may share (one derived from another, a view): pandas
+            # copies the column out to upcast it for the missing values, and while that other frame is alive the
+            # write is lost (the frame unchanged), once it isn't the column becomes float64: which one, Sagebrush
+            # can't tell. A frame as the constructor built it upcasts)
+            raise _unsupported("DataFrame.loc[rows, column] = a Series with missing values into the int64 column of a "
+                               "one-column frame that shares its data with another (pandas' result depends on whether "
+                               "that frame is still alive)")
+        return value
     nr, nc = len(rows), len(cols)
+    if missing:
+        # (a one-column frame is one block, which holds the values as a whole or refuses them: int64 never takes a
+        # missing value set by a list of columns)
+        raise TypeError("Invalid value '%s' for dtype 'int64'" % (np.reshape(v, (nr, 1)),))
+    if unproved and nc:
+        raise _layout_unknown()
     if not isinstance(key, tuple) and single:
         # (numpy broadcasts the values into the block's rows: one per column, or one for all)
         if len(v) != nc and len(v) != 1:
