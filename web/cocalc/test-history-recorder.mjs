@@ -2,7 +2,7 @@
 // bun web/cocalc/test-history-recorder.mjs
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { fakeSession } from "./fake-session.js";
 import { HistoryRecorder } from "./history-recorder.js";
 import { CocalcProjectStore } from "./store.js";
@@ -304,6 +304,139 @@ for (const files of [true, false]) {
     assert.deepEqual(t.io, []);
   });
 }
+await row("OFFLINE before create: resend the exact segment before batching the next edit", async () => {
+  const t = setup({ initial: [envelope(0)] });
+  await t.r.seal();
+  const attempts = [], create = t.files.create;
+  t.files.create = (p, bytes) => { attempts.push({ p, bytes }); return create(p, bytes); };
+  t.history.add(envelope(1));
+  t.fail("OFFLINE", { verbs: ["create"] });
+  await t.r.seal();
+  assert.equal(t.sealed().length, 1);
+  assert.equal(t.r.seq, 1);
+  assert.equal(t.r.prev, sha(t.sealed()[0].bytes));
+  assert.deepEqual(t.r.fresh().map((e) => e.time), ["id1"]);
+  t.history.add(envelope(2));
+  await t.r.flush();
+  assert.deepEqual(attempts[1], attempts[0]);
+  assert.deepEqual(t.sealed().map((f) => f.data.envs.map((e) => e.time)), [["id0"], ["id1"], ["id2"]]);
+  chain(t.sealed(), t.r.writer, t.session.projectId);
+});
+
+await row("history readiness has a deadline and unwritable sessions never wait", async () => {
+  for (const mode of ["deadline", "lapsed", "read-only", "off"]) {
+    const f = fakeSession(), env = clock();
+    env.historyReadyMs = 17;
+    const store = new CocalcProjectStore({ ...f, env, path, writes: mode !== "off" });
+    store.attachHistory(new Promise(() => {}));
+    if (mode === "lapsed") f.lapse("EXAM_MODE");
+    if (mode === "read-only") f.session.caps.write = false;
+    let result = null;
+    store.sealHistory({ strict: true }).then(() => result = "done", (e) => result = e.code);
+    await env.advance(0); await Promise.resolve();
+    if (mode === "deadline") {
+      assert.equal(result, null);
+      await env.advance(17); await Promise.resolve();
+      assert.equal(result, "HISTORY_UNSAVED");
+    } else assert.equal(result, "done");
+    assert.equal(env.jobs.size, 0);
+    store.close();
+  }
+});
+
+await row("retire gives up a stuck pending save and releases its listener", async () => {
+  const listeners = new Set();
+  const store = { pending: {}, onState(f) { listeners.add(f); return () => listeners.delete(f); } };
+  const t = setup({ store, initial: [envelope(0)] });
+  t.env.retireWaitMs = 25;
+  const done = t.r.retire();
+  await t.env.advance(24);
+  assert.equal(t.r.closed, false);
+  await t.env.advance(1);
+  await done;
+  assert.ok(t.r.closed);
+  assert.equal(listeners.size + t.env.jobs.size + t.io.length, 0);
+});
+
+// Same project, separate file client and folder queue, as on reload or in another tab.
+function reopen(t, history, files = { ...t.files }) {
+  return new HistoryRecorder({ files, env: t.env, path, history,
+    session: { ...t.session, account: { account_id: "b", name: "B" } } });
+}
+await row("fresh client skips both sealed and open ids and preserves authorship", async () => {
+  const t = setup({ initial: [envelope(0)] });
+  await t.r.seal();
+  t.history.add(envelope(1)); await t.r.flush();
+  const original = [...t.disk].map(([p, f]) => [p, sha(f.bytes)]);
+  const b = reopen(t, historyOf(envelope(0), envelope(1), envelope(2)));
+  await b.seal();
+  assert.deepEqual([...t.disk].slice(0, 2).map(([p, f]) => [p, sha(f.bytes)]), original);
+  assert.deepEqual([...t.sealed(), t.open()].flatMap((f) => f.data.envs.map((e) => [e.time, e.author.name])),
+    [["id0", "A"], ["id2", "B"], ["id1", "A"]]);
+  await reopen(t, historyOf(envelope(0), envelope(1), envelope(2))).seal();
+  assert.equal(t.disk.size, 3);
+});
+await row("seed newest first, skipping corrupt, oversized and unrelated files", async () => {
+  const t = setup({ initial: [envelope(0)] });
+  await t.r.seal();
+  const first = t.sealed()[0], data = first.data;
+  const put = (i, fields) => t.touch(dir + "seg-" + i + "-other-0.json.gz",
+    gzipSync(JSON.stringify({ ...data, envs: [envelope(i)], ...fields })));
+  put(1, { path: "other.ipynb" });
+  put(2, { project_id: "elsewhere" });
+  put(3, { padding: "x".repeat(32 * MiB) });
+  t.touch(dir + "open-bad.json.gz", "bad");
+  t.touch(dir + "open-large.json.gz", new Uint8Array(4 * MiB + 1));
+  const reads = [];
+  const b = reopen(t, historyOf(...[0, 1, 2, 3].map((i) => envelope(i))),
+    { ...t.files, read(p) { reads.push(p); return t.files.read(p); } });
+  await b.seal();
+  assert.equal(reads.length, 5);
+  assert.equal(reads[0], dir + "open-bad.json.gz");
+  assert.equal(reads.at(-1), first.p);
+  assert.deepEqual(t.sealed().at(-1).data.envs.map((e) => e.time), ["id1", "id2", "id3"]);
+});
+for (const [limit, count] of [["256 files", 256], ["20 MiB compressed", 5], ["64 MiB unpacked", 2]]) {
+  await row("seed reads at most " + limit + " even with invalid files", async () => {
+    const t = setup();
+    const bytes = count === 256 ? gzipSync("{}") : count === 5 ? new Uint8Array(4 * MiB) :
+      gzipSync(" ".repeat(32 * MiB - 2) + "{}");
+    for (let i = 0; i <= count; i++) t.touch(dir + "open-" + i + ".json.gz", bytes);
+    const b = reopen(t, historyOf(envelope(0)));
+    await b.seal();
+    assert.equal(t.calls.read, count);
+    if (count !== 2) assert.match(b.notice, /folder limit/);
+    else assert.equal(b.seq, 1);
+  });
+}
+for (const count of [true, false]) {
+  await row("concurrent creates recheck " + (count ? "256 files" : "20 MiB") + " and stop without deleting", async () => {
+    const t = setup({ initial: [envelope(0)] });
+    // Let both preflights pass. Both creates then land before either writer lists again.
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const create = t.files.create;
+    let n = 0;
+    t.files.create = async (...args) => {
+      if (++n === 2) release();
+      await gate;
+      return create(...args);
+    };
+    if (count) for (let i = 0; i < 255; i++) t.touch(dir + i, "");
+    else {
+      const size = (await t.r.pack(t.r.fresh(), true)).length;
+      t.touch(dir + "other", new Uint8Array(20 * MiB - size - 32));
+    }
+    const b = reopen(t, historyOf(envelope(1)));
+    await Promise.all([t.r.seal(), b.seal()]);
+    assert.equal(t.disk.size, count ? 257 : 3);
+    for (const r of [t.r, b]) assert.match(r.notice, /folder limit/);
+    t.history.add(envelope(2));
+    await t.r.seal();
+    assert.equal(t.sealed().length, 2);
+    assert.equal(t.io.length, 2);
+  });
+}
 await row("retire (a switch): the open segment is sealed into the chain before the writer closes", async () => {
   const t = setup({ initial: [envelope(1)] });
   await t.env.advance(120000);
@@ -314,7 +447,7 @@ await row("retire (a switch): the open segment is sealed into the chain before t
   assert.deepEqual(sealed[0].data.envs.map((e) => e.time), ["id1"]);
   assert.equal(sealed[0].data.seq, 0);
 });
-await row("retire when the seal can't land: the open envelopes are let go, and the next writer seals them", async () => {
+await row("retire when the seal can't land: the next writer preserves the existing open ids", async () => {
   const t = setup({ initial: [envelope(1)] });
   await t.env.advance(120000);
   t.fail("OFFLINE", { verbs: ["create", "versions", "read"], times: 50 });
@@ -324,7 +457,8 @@ await row("retire when the seal can't land: the open envelopes are let go, and t
   const r2 = t.make(t.history);
   await r2.seal();
   const ids = t.sealed().flatMap((f) => f.data.envs.map((e) => e.time));
-  assert.deepEqual(ids, ["id1"], "the next writer's chain holds the envelope the first couldn't seal");
+  assert.deepEqual(ids, []);
+  assert.deepEqual(t.open().data.envs.map((e) => e.time), ["id1"]);
   r2.close();
 });
 console.log((checks - failed) + "/" + checks + " passed");

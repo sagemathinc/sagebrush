@@ -157,6 +157,10 @@ addEventListener("unhandledrejection", () => unhandled++);
 export class SyncVolume extends Volume {
   async testUnhandled() { return unhandled; }
   async testFailCopy() { this.failCopy = true; }
+  // (the next put whose key ends with \`suffix\` throws, as a transient bucket failure; or its bytes are altered in
+  // transit, its options (a checksum) kept)
+  async testFailPut(a) { this.failPut = a.suffix; }
+  async testCorruptPut(a) { this.corruptPut = a.suffix; }
   bucket() {
     const b = super.bucket();
     return {
@@ -165,8 +169,16 @@ export class SyncVolume extends Volume {
         if (String(a[0]).endsWith("/HEAD") && this.gates.has("create-check") && !this.waitingAt.has("create-check")) await this.gate("create-check");
         return b.head(...a);
       },
-      get: (...a) => b.get(...a), list: (...a) => b.list(...a),
+      get: (...a) => b.get(...a), list: (...a) => b.list(...a), delete: (...a) => b.delete(...a),
       put: async (key, value, options) => {
+        if (this.failPut && key.endsWith(this.failPut)) {
+          this.failPut = null;
+          throw new Error("put failed");
+        }
+        if (this.corruptPut && key.endsWith(this.corruptPut) && value instanceof Uint8Array) {
+          this.corruptPut = null;
+          value = Uint8Array.from(value, (x, i) => (i === 0 ? x ^ 1 : x));
+        }
         if (this.failCopy && value instanceof ReadableStream) {
           this.failCopy = false;
           await value.cancel(new Error("copy cancelled"));

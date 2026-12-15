@@ -175,6 +175,255 @@ for opt in ("tight", "image"):
     print("shared", opt, "read first", shared_first(opt))
 
 
+# the same, read from the other Axes first, before any draw: it autoscales the shared limits to all the data, as
+# Matplotlib's lazy shared limits (the issue's Matplotlib 3.11.1 run, #4198)
+def shared_other_first(opt):
+    fig, (a, b) = plt.subplots(2, sharex=True)
+    a.plot([0, 2], [0, 4])
+    b.plot([1, 5], [1, 5])
+    a.axis(opt)
+    b.plot([1, 10], [1, 5])
+    bx = r(b.get_xlim())
+    out = (bx, r(a.get_xlim()))
+    plt.close(fig)
+    return out
+
+
+for opt in ("tight", "image", "scaled"):
+    print("shared", opt, "other read first", shared_other_first(opt))
+
+
+# the review of #4198 (Matplotlib 3.11.1's values, read in the order given): the first Axes to read a shared view
+# that more data made stale autoscales it once, with its own flag, margins and sticky edges, and the view itself is
+# shared, whichever Axes inverts it, joins it or sets its scale
+def lazy(setup, after, read, sharey=False):
+    res = []
+    for opt in ("tight", "image", "scaled"):
+        fig = plt.figure()
+        a = fig.add_subplot(3, 1, 1)
+        b = fig.add_subplot(3, 1, 2, sharey=a) if sharey else fig.add_subplot(3, 1, 2, sharex=a)
+        setup(a, b)
+        a.axis(opt)
+        c = after(fig, a, b)
+        res.append(tuple(r(f()) for f in read(a, b, c)))
+        plt.close(fig)
+    return res[0] if res[1:] == res[:-1] else res
+
+
+def pts(a, b, ax=None):
+    a.plot([0, 2], [0, 4]) if ax is None else a.plot([1, 2], [0, 4])
+    b.plot([1, 5], [1, 5])
+
+
+def more(ax, **kw):
+    ax.plot([1, 10], [1, 10], **kw)
+
+
+print("lazy scalex False other read first", lazy(pts, lambda f, a, b: more(b, scalex=False),
+                                                 lambda a, b, c: (b.get_xlim, a.get_xlim)))
+print("lazy scalex False read first", lazy(pts, lambda f, a, b: more(b, scalex=False),
+                                           lambda a, b, c: (a.get_xlim, b.get_xlim)))
+print("lazy both off", lazy(lambda a, b: (pts(a, b), b.set_xlim(-2, 3)), lambda f, a, b: more(b),
+                            lambda a, b, c: (b.get_xlim, a.get_xlim, lambda: "%s %s" % (a.get_autoscalex_on(), b.get_autoscalex_on()))))
+print("lazy reader's margins", lazy(lambda a, b: (pts(a, b), b.autoscale(True, tight=True)), lambda f, a, b: more(a),
+                                    lambda a, b, c: (b.get_xlim, a.get_xlim)))
+print("lazy reader's sticky edges", lazy(lambda a, b: (a.bar([0, 2], [2, 4]), b.bar([1, 5], [1, 5])),
+                                         lambda f, a, b: (setattr(a, "use_sticky_edges", False), b.bar([1, 10], [1, 10])),
+                                         lambda a, b, c: (b.get_ylim, a.get_ylim), sharey=True))
+pts1 = lambda a, b: pts(a, b, 1)
+print("lazy other inverted read first", lazy(pts1, lambda f, a, b: (b.invert_xaxis(), more(b)),
+                                             lambda a, b, c: (a.get_xlim, b.get_xlim)))
+print("lazy other inverted other read first", lazy(pts1, lambda f, a, b: (b.invert_xaxis(), more(b)),
+                                                   lambda a, b, c: (b.get_xlim, a.get_xlim)))
+print("lazy joining other", lazy(pts1, lambda f, a, b: (f.add_subplot(3, 1, 3, sharex=b), more(b))[0],
+                                 lambda a, b, c: (a.get_xlim, b.get_xlim, c.get_xlim)))
+print("lazy inverted", lazy(pts1, lambda f, a, b: (a.invert_xaxis(), more(b)), lambda a, b, c: (b.get_xlim, a.get_xlim)))
+print("lazy log", lazy(pts1, lambda f, a, b: (a.set_xscale("log"), more(b)), lambda a, b, c: (b.get_xlim, a.get_xlim)))
+print("lazy joining", lazy(pts1, lambda f, a, b: (f.add_subplot(3, 1, 3, sharex=a), more(b))[0],
+                           lambda a, b, c: (b.get_xlim, a.get_xlim, c.get_xlim)))
+print("lazy other log", lazy(pts1, lambda f, a, b: (b.set_xscale("log"), more(b)), lambda a, b, c: (a.get_xlim, b.get_xlim)))
+
+
+# the final review of #4198 (Matplotlib 3.11.1's values): both Axes' autoscaling off keeps the limits shared; setting
+# the scale an axis has reads nothing; an Axes joining with data not yet read autoscales the view again; set_xlim(auto=
+# True) autoscales the Axes sharing it again; clearing an Axes takes the flag of the one it joined
+def pts2(a, b):
+    a.plot([1, 2], [1, 2])
+    b.plot([1, 5], [1, 5])
+
+
+both = lambda a, b: (pts2(a, b), b.set_xlim(1, 4))
+ba = lambda a, b, c: (b.get_xlim, a.get_xlim)
+print("lazy both off inverted", lazy(both, lambda f, a, b: a.invert_xaxis(), ba))
+print("lazy both off ticks", lazy(both, lambda f, a, b: a.set_xticks([1, 8]), ba))
+print("lazy both off log", lazy(both, lambda f, a, b: a.set_xscale("log"), ba))
+print("lazy both off joining", lazy(both, lambda f, a, b: (f.add_subplot(3, 1, 3, sharex=a), b.plot([1, 20], [1, 20]))[0],
+                                    lambda a, b, c: (b.get_xlim, a.get_xlim, c.get_xlim)))
+print("lazy same scale", lazy(pts2, lambda f, a, b: (more(b), b.set_xscale("linear"), b.plot([1, 20], [1, 20])),
+                              lambda a, b, c: (a.get_xlim, b.get_xlim)))
+
+
+def join(f, a, b, off=False):
+    c = f.add_subplot(3, 1, 3)
+    c.plot([1, 25], [1, 25])
+    if off:
+        c.autoscale(False, axis="x")
+    c.sharex(b)
+    if off:
+        b.plot([1, 20], [1, 20])
+    return c
+
+
+bac = lambda a, b, c: (b.get_xlim, a.get_xlim, c.get_xlim)
+print("lazy joined with data", lazy(pts2, join, bac))
+print("lazy joined with data off", lazy(pts2, lambda f, a, b: join(f, a, b, True), bac))
+print("lazy set_xlim auto", lazy(pts2, lambda f, a, b: (b.set_xlim(1, 8, auto=True), b.plot([1, 20], [1, 20])),
+                                 lambda a, b, c: (a.get_xlim, b.get_xlim)))
+print("lazy other cleared", lazy(pts2, lambda f, a, b: (b.clear(), b.plot([1, 20], [1, 20])),
+                                 lambda a, b, c: (b.get_xlim, a.get_xlim)))
+
+
+def drawn_inverted(off, axis="x"):
+    # (Codex on #7085's master merge: the Axes still autoscaling a shared view another holds (axis('tight') or
+    # autoscale off) inverts it after its own data came: Matplotlib's set_inverted reads the view first, so it is
+    # autoscaled with that data and then turned, for both)
+    f, (a, b) = plt.subplots(2, sharex=axis == "x", sharey=axis == "y")
+    a.plot([1, 5], [1, 5])
+    a.axis("tight") if off == "tight" else a.autoscale(False)
+    b.plot([1, 10], [1, 10])
+    b.invert_xaxis() if axis == "x" else b.invert_yaxis()
+    f.canvas.draw()
+    lim = (lambda ax: ax.get_xlim()) if axis == "x" else (lambda ax: ax.get_ylim())
+    return tuple(tuple(round(float(v), 6) for v in lim(ax)) for ax in (a, b))
+
+
+print("lazy tight other inverted drawn", drawn_inverted("tight"))
+print("lazy tight other inverted drawn y", drawn_inverted("tight", "y"))
+print("lazy off other inverted drawn", drawn_inverted("off"))
+
+
+def tight_after(opt, axis, then, more=""):
+    # (Codex on #7085 at its master merge: a held by axis(opt), b then tightened after inverting (both keep one
+    # direction), or tightened and autoscaling again (new data, by b, a third Axes, after fixed ticks or a log scale,
+    # autoscales the view again); Matplotlib 3.11.1's values)
+    fig = plt.figure()
+    a = fig.add_subplot(3, 1, 1)
+    kw = {"share" + axis: a}
+    b = fig.add_subplot(3, 1, 2, **kw)
+    lim = (lambda ax: ax.get_xlim()) if axis == "x" else (lambda ax: ax.get_ylim())
+    a.plot([1, 5], [1, 5])
+    a.axis(opt)
+    b.plot([1, 10], [1, 10])
+    if then == "inverted":
+        b.invert_xaxis() if axis == "x" else b.invert_yaxis()
+        b.axis("tight")
+        fig.canvas.draw()
+        out = (r(lim(a)), r(lim(b)))
+    else:
+        b.axis("tight")
+        b.autoscale(True)
+        fig.canvas.draw()
+        if more == "sibling":
+            fig.add_subplot(3, 1, 3, **kw).plot([1, 20], [1, 20])
+        else:
+            if more == "ticks":
+                (b.set_xticks if axis == "x" else b.set_yticks)([1, 8])
+            elif more == "log":
+                (b.set_xscale if axis == "x" else b.set_yscale)("log")
+            b.plot([1, 20], [1, 20])
+        out = (r(lim(b)), r(lim(a)))
+    plt.close(fig)
+    return out
+
+
+for then, more in (("inverted", ""), ("autoscaled", ""), ("autoscaled", "sibling"), ("autoscaled", "ticks"),
+                   ("autoscaled", "log")):
+    for axis in ("x", "y"):
+        res = [tight_after(opt, axis, then, more) for opt in ("tight", "image", "scaled")]
+        print("tight after", then, more or "-", "share" + axis, res[0] if res[1:] == res[:-1] else res)
+
+
+def set_then_autoscale(axis, how, order, emit=True):
+    # (Codex on #7085: limits set on a (set_xlim, with or without emit, or axis('square')), then b autoscaling again
+    # and plotted through 20: the view stays until an Axes autoscaling reads it, as Matplotlib's; drawn or read by a
+    # first, the set limits stay, read by b first, both autoscale; Matplotlib 3.11.1's values and flags)
+    fig = plt.figure()
+    a = fig.add_subplot(3, 1, 1)
+    b = fig.add_subplot(3, 1, 2, **{"share" + axis: a})
+    lim = (lambda ax: ax.get_xlim()) if axis == "x" else (lambda ax: ax.get_ylim())
+    a.plot([1, 5], [1, 5])
+    if how == "set":
+        (a.set_xlim if axis == "x" else a.set_ylim)(0, 12, emit=emit)
+    else:
+        a.axis("square")
+    b.autoscale(True)
+    b.plot([1, 20], [1, 20])
+    if order == "drawn":
+        fig.canvas.draw()
+    first, second = (b, a) if order == "b first" else (a, b)
+    out = (r(lim(first)), r(lim(second)))
+    flags = tuple(ax.get_autoscalex_on() if axis == "x" else ax.get_autoscaley_on() for ax in (a, b))
+    plt.close(fig)
+    return out, flags
+
+
+for how in ("set", "square"):
+    for order in ("drawn", "a first", "b first"):
+        for axis in ("x", "y"):
+            print("autoscale after", how, order, "share" + axis, *set_then_autoscale(axis, how, order))
+for order in ("drawn", "a first", "b first"):
+    print("autoscale after set emit False", order, *set_then_autoscale("x", "set", order, False))
+
+
+def one_bound(bound, axis, mode=None, order="drawn", auto=False):
+    # (Codex on #7085: one bound set (left=/right=, bottom=/top=) takes the other from the view autoscaled first with
+    # the data plotted since, as Matplotlib's _set_lim reads viewLim; data plotted after it doesn't move either bound.
+    # Unshared, and shared with a held by axis('tight'/'image'/'scaled') or set limits, drawn or read in either order;
+    # and set_xlim(auto=True/None) passing on, or not, its flag to an Axes sharing the axis whose limits were set;
+    # Matplotlib 3.11.1's values)
+    setlim = (lambda ax: ax.set_xlim) if axis == "x" else (lambda ax: ax.set_ylim)
+    lim = (lambda ax: ax.get_xlim()) if axis == "x" else (lambda ax: ax.get_ylim())
+    kw = {("left" if axis == "x" else "bottom") if bound == "low" else ("right" if axis == "x" else "top"):
+          0 if bound == "low" else 25}
+    fig = plt.figure()
+    a = fig.add_subplot(2, 1, 1)
+    if mode is None:
+        a.plot([1, 5], [1, 5])
+        a.plot([1, 10], [1, 10])
+        setlim(a)(**kw)
+        a.plot([1, 20], [1, 20])
+        out = r(lim(a))
+    else:
+        b = fig.add_subplot(2, 1, 2, **{"share" + axis: a})
+        a.plot([1, 5], [1, 5])
+        a.axis(mode) if mode != "set" else setlim(a)(0, 12)
+        if order != "plot after":
+            b.plot([1, 20], [1, 20])
+        if auto is not False:
+            setlim(b)(**kw, auto=auto)
+            b.plot([1, 30], [1, 30])
+        else:
+            setlim(b)(**kw)
+        if order == "plot after":
+            b.plot([1, 20], [1, 20])
+        if order in ("drawn", "plot after"):
+            fig.canvas.draw()
+        first, second = (b, a) if order == "b first" else (a, b)
+        out = (r(lim(first)), r(lim(second)))
+    plt.close(fig)
+    return out
+
+
+for axis in ("x", "y"):
+    for bound in ("low", "high"):
+        print("one bound", bound, "unshared", axis, one_bound(bound, axis))
+        for mode in ("tight", "image", "scaled", "set"):
+            for order in ("drawn", "a first", "b first", "plot after"):
+                print("one bound", bound, mode, order, "share" + axis, one_bound(bound, axis, mode, order))
+    for mode in ("tight", "set"):
+        for auto in (True, None):
+            print("one bound auto", auto, mode, "share" + axis, one_bound("low", axis, mode, "a first", auto))
+
 # ticks set on a pie are drawn (its frame still off), whether or not 'off' and 'on' come before or after (#4176)
 def custom_labels(*calls):
     import io
