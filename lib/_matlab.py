@@ -8563,10 +8563,10 @@ def null_(x):
 def expm_(x):
     """exp(A) by scaling and squaring: the Taylor series of A / 2^s (norm at most 1/2), squared s times;
     a triangular A (upper, or lower through its reversal J A J) with the diagonal and first superdiagonal of
-    each square recomputed exactly (lib/_matlab_numeric._expm_tri)"""
+    each square recomputed exactly (lib/_matlab_matfun._expm_tri)"""
     M = _mat(x)
     n = M.shape[0]
-    mn = _matlab_numeric
+    import _matlab_matfun as mn
     if n and M.shape[1] == n and np.all(np.isfinite(M)):
         kind = mn._triangular(M)
         if kind == "upper":

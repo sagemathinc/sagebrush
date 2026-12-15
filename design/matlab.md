@@ -23,6 +23,10 @@ and runs on a runtime library with MATLAB's semantics:
   - **lib/_matlab_numeric_more.py**: rref, nextpow2, cumtrapz, unwrap, deg2rad,
     rad2deg, cart2pol and pol2cart, loaded lazily (stubs in lib/_matlab.py import it
     on the first call, so it is in the matlab-more chunk, not MATLAB mode's start);
+  - **lib/_matlab_matfun.py**: sqrtm, logm and funm's work and expm's triangular
+    case (the complex Schur form, the Bjorck-Hammarling square root, inverse scaling
+    and squaring, Schur-Parlett), imported inside those built-ins' bodies on the first
+    call, so it is in the matlab-more chunk, not MATLAB mode's start;
   - **lib/_matlab_data.py**: data analysis and signals (filter, conv2,
     gradient, del2, detrend, cov, corrcoef, prctile, quantile and the
     moving statistics). The moving statistics' `'Endpoints'` value or
