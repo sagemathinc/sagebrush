@@ -60,8 +60,17 @@ import { inApp } from "../tauri-ipc";
 
 // (the /linux/ prototype's state, declared before anything renders: localhost only, see offerLinuxClaude below)
 const LINUX_PROTO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
-let linuxClaude: { name: string; short: string; turn(prompt: string, emit: (d: import("../workspace/agent-chat/events").Draft) => void): import("../workspace/agent-chat/session").LocalTurn } | null = null;
-let linuxProtoOpen = false, linuxProtoStarted = false, linuxProtoName = "Claude";
+// (the in-browser agents (client.mjs): each chat's own agent, chosen per chat; nothing starts until a turn needs it)
+type LinuxAgents = {
+  agentOf(chat: string): { name: string; short: string } | null;
+  turn(prompt: string, emit: (d: import("../workspace/agent-chat/events").Draft) => void, chat: string): import("../workspace/agent-chat/session").LocalTurn;
+  choose(chat: string): Promise<string | null>;
+  showChat(chat: string): void;
+};
+let linuxClaude: LinuxAgents | null = null;
+/** The chat's in-browser agent, if it has one. */
+const linuxOf = (chat: string) => linuxClaude?.agentOf(chat) ?? null;
+let linuxProtoOpen = false;
 // (the message typed before Claude in browser was running: sent once it is signed in and ready)
 let pendingFirst: string | null = null;
 // (the composer's placeholder, once the composer is mounted: renderHeader names the agent in it, for later renders too)
@@ -177,7 +186,7 @@ let stopReviewButton: (() => void) | null = null; // (the "Review changes" butto
 let workspace: Workspace | null = null; // this browser's workspace: where the paired agent's files are
 // The paired agent's name, as it says (Claude, Codex, ...): the demo is Claude.
 // (the /linux/ prototype's agent in browser names itself: "Message Codex…", "Stop Codex")
-const agentName = () => (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxClaude ? (linuxClaude.short === "Codex" ? "Codex" : "Claude") : linuxProtoName) : "Claude");
+const agentName = () => (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxOf(current().id)?.short === "Codex" ? "Codex" : "Claude") : "Claude");
 let openArtifact: string | null = null;
 let fullscreen = false;
 
@@ -201,10 +210,10 @@ const session = new ChatSession({
   },
   pairing: () => pairing,
   // (the /linux/ prototype on localhost:41959: a chat goes to Claude Code running in this tab's own Linux, linux-proto)
-  demo: (prompt, emit) => (linuxClaude ? linuxClaude.turn(prompt, emit) : startFakeTurn(prompt, emit, speed())),
+  demo: (prompt, emit, chat) => (linuxClaude && chat ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
   // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
-  mayDemo: (t) => (LINUX_PROTO ? !!linuxClaude : mayDemo(t)),
-  localAgent: () => (linuxClaude ? linuxClaude.name : null),
+  mayDemo: (t) => (LINUX_PROTO ? !!linuxOf(t.id) : mayDemo(t)),
+  localAgent: () => linuxOf(current().id)?.name ?? null,
   emitted(thread, d, replayed) {
     if (d.type === "artifact") {
       // (one replayed from the agent's log after a reconnect is recorded, but never moves the pane)
@@ -307,8 +316,8 @@ function closeMirror() {
 // The /linux/ prototype (localhost:41959 only, served by the prototype's own server): with no agent connected, the
 // first message offers "Claude in browser", Claude Code in Linux in this tab (/linux-proto/client.mjs, not part of the
 // site's build). Once it is running, chats go to it (the session's local turn, `demo` above).
-async function offerLinuxClaude(auto = false): Promise<void> {
-  if (linuxProtoOpen) return;
+async function offerLinuxClaude(): Promise<void> {
+  if (linuxProtoOpen || linuxClaude) return;
   linuxProtoOpen = true;
   try {
     const m = await import(/* @vite-ignore */ new URL("/linux-proto/client.mjs", location.href).href);
@@ -317,9 +326,6 @@ async function offerLinuxClaude(auto = false): Promise<void> {
         linuxClaude = c;
         renderComposer();
         renderHeader(); // (after the composer: its placeholder names the agent, "Message Codex…")
-        // (the message that opened the choice, still in the composer: sent now, to Claude)
-        if (pendingFirst && editor.value.trim() === pendingFirst) submit("sent");
-        pendingFirst = null;
       },
       // (Sagebrush's tools for the agent in browser: the workspace as that agent sees it (forAgent: its changes credited to
       //  its own actor, agent:claude-in-browser or agent:codex-in-browser), served to the guest as an MCP server; null
@@ -330,11 +336,7 @@ async function offerLinuxClaude(auto = false): Promise<void> {
       //  bound to the chat shown and its running turn, as a pairing's run.context binds it. The prototype has no grant
       //  dialog yet (#15053 c): the grant here is the whole workspace with "May run code", for this page only)
       run: (actor: string, method: string, params: unknown) => linuxRun(actor, method, params),
-      // (chose nothing: the composer keeps the message; a later Send offers the choice again)
-      closed: () => { linuxProtoOpen = false; renderHeader(); },
-      // (Claude in browser chosen: starting; the header says so until it is ready)
-      started: (short: string) => { linuxProtoStarted = true; linuxProtoName = short === "Codex" ? "Codex" : "Claude"; renderHeader(); },
-    }, { auto });
+    });
   } catch (e) {
     linuxProtoOpen = false;
     toast(`Couldn't load the agent in browser: ${String((e as Error)?.message ?? e)}`, 8000);
@@ -354,7 +356,8 @@ function linuxRun(actor: string, method: string, params: unknown): Promise<unkno
     const verbs = linuxRunVerbs.verbs;
     const thread = current(), turn = runningTurn(thread);
     const now = Date.now();
-    const grant: Grant = { id: "linux-proto", agent: linuxClaude?.name ?? "agent in browser", client: linuxClaude?.short === "Codex" ? "codex" : "claude-code", folders: ["/"], write: true, run: true, expires: null, created: now, lastUsed: now };
+    const mine = linuxOf(thread.id);
+    const grant: Grant = { id: "linux-proto", agent: mine?.name ?? "agent in browser", client: mine?.short === "Codex" ? "codex" : "claude-code", folders: ["/"], write: true, run: true, expires: null, created: now, lastUsed: now };
     let done = false;
     const end = (v: unknown) => { if (!done) { done = true; resolve(v); } };
     const side: RunSide = {
@@ -370,13 +373,25 @@ function linuxRun(actor: string, method: string, params: unknown): Promise<unkno
   });
 }
 
+/** The prototype's agent chooser for the chat shown (the header's status opens it; a first message with no agent too):
+ *  its agent set, the header and the composer drawn for it, and the message that opened it sent. */
+async function chooseLinuxAgent(sendAfter = false) {
+  if (!linuxClaude) await offerLinuxClaude();
+  if (!linuxClaude) return;
+  const chat = current().id;
+  const got = await linuxClaude.choose(chat);
+  renderComposer();
+  renderHeader();
+  if (got && sendAfter && current().id === chat && pendingFirst && editor.value.trim() === pendingFirst) submit("sent");
+  pendingFirst = null;
+}
+
 function submit(mode: UserEntry["mode"]) {
   // (a mirrored conversation is read-only: nothing is sent from it)
   if (mirrorOpen) return;
-  if (LINUX_PROTO && !linuxClaude && !live() && mode !== "note") {
+  if (LINUX_PROTO && !live() && mode !== "note" && !linuxOf(current().id)) {
     pendingFirst = editor.value.trim() || null;
-    if (linuxProtoStarted) { toast(`${linuxProtoName} is still starting: sign in in the terminal; your message is sent once it's ready.`, 4000); return; }
-    void offerLinuxClaude();
+    void chooseLinuxAgent(true);
     return;
   }
   // (not connected, in a chat the demo may not answer: Send is inert and the draft stays, A14 C1; a note still posts)
@@ -429,6 +444,8 @@ function renderAll() {
   renderThread();
   renderArtifacts();
   renderComposer();
+  // (the prototype: each chat its own agent, so the header says the shown chat's)
+  if (LINUX_PROTO) renderHeader();
 }
 
 function renderSidebar() {
@@ -1848,8 +1865,8 @@ async function openWorkspace(again = false): Promise<boolean> {
   try {
     workspace = await Workspace.open();
     mountSideFiles();
-    // (B2: the agent in browser chosen before starts again at once, with no dialog: a reload, or back from Files)
-    if (LINUX_PROTO && !linuxClaude && !linuxProtoStarted) void offerLinuxClaude(true);
+    // (the in-browser agents: ready at once, nothing started until a chat's turn needs its agent (B2))
+    if (LINUX_PROTO) void offerLinuxClaude().then(() => { renderComposer(); renderHeader(); });
   } catch (e) {
     workspace = null;
     why = String((e as Error)?.message ?? e).slice(0, 300);
@@ -2319,6 +2336,12 @@ function keptWhere() {
 
 function renderHeader() {
   const who = $("#who");
+  // (the prototype: the header's status is where this chat's agent is chosen; the other ways to connect are in its
+  //  chooser, so the page's own Connect, "Use your own Claude" and the composer's not-connected row aren't shown (B4))
+  if (LINUX_PROTO) {
+    $("#howto").hidden = true; $("#connect").hidden = true; $("#send-hint").hidden = true;
+    linuxClaude?.showChat(current().id);
+  }
   if (live() && pairing?.link) {
     whoText(who, "on", agentName(), `on ${pairing.computer}`);
   } else if (live()) {
@@ -2331,10 +2354,10 @@ function renderHeader() {
     whoText(who, "", "Claude", "in another tab");
   } else if (inert(current())) {
     who.innerHTML = `<span class="conn"></span>Claude <small>not connected</small>`;
-  } else if (linuxClaude) {
-    who.innerHTML = `<span class="conn on"></span>${linuxClaude.short === "Codex" ? "Codex" : "Claude"} <small>in your browser</small>`;
+  } else if (LINUX_PROTO && linuxOf(current().id)) {
+    who.innerHTML = `<span class="conn on"></span>${linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude"} <small>in your browser</small>`;
   } else if (LINUX_PROTO) {
-    who.innerHTML = `<span class="conn"></span>${linuxProtoName} <small>${linuxProtoStarted ? "starting in your browser" : "not connected"}</small>`;
+    who.innerHTML = `<span class="conn"></span>Choose an agent`;
   } else {
     who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;
   }
@@ -2371,13 +2394,26 @@ function renderHeader() {
     who.setAttribute("aria-expanded", String(on));
     if (on) place();
   };
-  who.addEventListener("click", () => show(info.hidden));
+  // (the prototype: the status is the chat's agent chooser, the one place an agent is chosen or connected (B4))
+  who.addEventListener("click", () => { if (LINUX_PROTO) { show(false); void chooseLinuxAgent(); return; } show(info.hidden); });
   addEventListener("resize", () => { if (!info.hidden) place(); });
   addEventListener("pointerdown", (e) => { if (!info.hidden && !who.contains(e.target as Node) && !info.contains(e.target as Node)) show(false); }, true);
   // (first, and taken: Escape that closes it doesn't also stop a running turn or leave full screen)
   addEventListener("keydown", (e) => { if (e.key === "Escape" && !info.hidden) { e.preventDefault(); show(false); who.focus(); } }, true);
 }
 renderHeader();
+// (from the Files page's Agents section: ?chat=<id> shows that chat, ?new a new one; the address then made plain)
+{
+  const q = new URLSearchParams(location.search), want = q.get("chat");
+  if (want && state.threads.some((t) => t.id === want) && want !== state.current) {
+    state.current = want;
+    openArtifact = current().artifacts.at(-1)?.id ?? null;
+    save();
+    renderAll();
+  }
+  if (q.has("new")) $("#new").click();
+  if (want !== null || q.has("new")) history.replaceState(history.state, "", location.pathname);
+}
 openArtifact = current().artifacts.at(-1)?.id ?? null;
 mountLayout();
 renderAll();

@@ -29,7 +29,7 @@ export interface SessionHost {
   /** the page's pairing with an agent, if any */
   pairing(): AgentPairing | null;
   /** a scripted turn for a prompt, where the page has one */
-  demo?(prompt: string, emit: (d: Draft) => void): LocalTurn;
+  demo?(prompt: string, emit: (d: Draft) => void, chat?: string): LocalTurn;
   /** the name of a real agent that answers the local turns (the /linux/ prototype's Claude in browser), else the demo */
   localAgent?(): string | null;
   /** whether a thread may still be answered by the scripted turn (never once a real agent was in it) */
@@ -237,7 +237,7 @@ export class ChatSession {
       this.emit(thread, turn_id, d);
       // (a real agent's local turn is marked as its own, as a paired one is)
       if (local) { const t = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turn_id); if (t && !t.agent) t.agent = local; }
-    });
+    }, thread.id);
     this.local.set(thread.id, { turn, turn_id });
     this.host.changed(false);
     turn.done.then(() => {
