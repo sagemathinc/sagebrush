@@ -4286,7 +4286,7 @@ def block_matrix(*args, **kwds):
         widths = [total]
     else:
         row_widths = None
-        widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]))]
+        widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]) if grid else 0)]
         for i, h in enumerate(heights):
             if h is None:
                 heights[i] = widths[i] if i < len(widths) and widths[i] is not None else 1
@@ -4304,7 +4304,7 @@ def block_matrix(*args, **kwds):
         # row only needs its matrices to fit in the others' total.
         row_w = [sum(b.ncols() if is_m(b) else widths[j] for j, b in enumerate(r)) for r in grid]
         flex = [heights[i] == 0 and not all(is_m(b) for b in r) for i, r in enumerate(grid)]
-        total = next((w for w, f in zip(row_w, flex) if not f), row_w[0] if grid else None)
+        total = next((w for w, f in zip(row_w, flex) if not f), row_w[0] if grid else 0)
         for i, r in enumerate(grid):
             for j, b in enumerate(r):
                 if is_m(b):

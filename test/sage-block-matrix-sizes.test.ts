@@ -61,6 +61,13 @@ test("block_matrix: blocks that agree still build, empty ones and scalars includ
   ]);
 });
 
+test("block_matrix of no blocks is 0 x 0, with or without subdivide", () => {
+  assert.deepEqual(sage([
+    "block_matrix([], subdivide=False).dimensions()",
+    "block_matrix([]).dimensions()",
+  ]), ["(0, 0)", "(0, 0)"]);
+});
+
 test("block_matrix without subdivide: columns need not line up, only the block rows' total widths (#10428 review)", () => {
   assert.deepEqual(sage([
     "block_matrix([[matrix(ZZ, 1, 1, [1]), matrix(ZZ, 1, 2, [2, 3])], [matrix(ZZ, 1, 2, [2, 3]), matrix(ZZ, 1, 1, [1])]], subdivide=False).list()",
