@@ -609,7 +609,7 @@ def _number_field_data(coeffs, proof=True):
     from sagebrush.sage import QQ, NumberField, PolynomialRing
 
     R = PolynomialRing(QQ, "x")
-    K = NumberField(R([QQ(int(a), int(b)) for a, b in coeffs]), "a")
+    K = NumberField(R([QQ((int(a), int(b))) for a, b in coeffs]), "a")
     order = list(K._nfdata().get("assumes", []))  # (probable primes)
 
     def inv(value, assumes):
