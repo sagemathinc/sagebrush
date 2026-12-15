@@ -612,8 +612,10 @@ export class CocalcProjectStore {
   /** Save as copy: `doc` goes into a new file beside this one, `<name> (my copy <yyyy-mm-dd hhmm>).ipynb`, by an
    *  exclusive create (an existing file is never replaced; a taken name gets " 2", " 3" ...).  Resolves the new path;
    *  the page then opens it (the original file is left as it is on disk). */
-  async saveAsCopy(doc, date = new Date(this.env.now())) {
-    if (this.isPlaceholder(doc)) throw placeholderRefused();
+  async saveAsCopy(doc, date = new Date(this.env.now()), { userEntry = false } = {}) {
+    // (an offered entry marked as the user's (placeholder: false) is theirs even if its text quotes a refusal; this
+    //  page's own placeholder, by its marker, never is)
+    if (userEntry ? doc?.cells?.some?.((c) => c?.id === placeholderId) : this.isPlaceholder(doc)) throw placeholderRefused();
     const dir = this.path.includes("/") ? this.path.slice(0, this.path.lastIndexOf("/") + 1) : "";
     const base = this.name.replace(/\.ipynb$/i, "");
     const p2 = (n) => String(n).padStart(2, "0");

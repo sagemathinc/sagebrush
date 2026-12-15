@@ -131,7 +131,7 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
   const earlier = (item) => !item.legacy || confirm("This was kept by an earlier version of Sagebrush, and who wrote it isn't recorded. Use it anyway?");
   const saveCopy = (item) => async (say) => {
     if (!earlier(item)) return false;
-    const p = await store.saveAsCopy(item.entry.doc);
+    const p = await store.saveAsCopy(item.entry.doc, undefined, { userEntry: item.entry.placeholder === false });
     onCopy(p);
     if (!(await drafts().markHandled(item.key, stampOf(item.entry), "copy"))) { say(`Saved as a copy (${p}); this entry changed since it was offered, so it's still offered.`); return false; }
     return true;

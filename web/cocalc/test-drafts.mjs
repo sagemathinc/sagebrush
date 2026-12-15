@@ -517,6 +517,17 @@ for (const id of ["cocalc-refused", "cocalc-refused-" + "ab".repeat(16)]) {
   await other.saved(ph, "s1", "rev1");
   ok((await d.observedRead("other", "rev1"))[0]?.entry.placeholder === false && await d.clearAll("rev1") === 1, `${id}: an explicit user recovery wins over an exact text match`);
 }
+// #16606 review: refuse() always writes the name and mode, so an exact cell without them is a user document
+{
+  const { kv, d } = setup();
+  const other = new Drafts({ kv, project: d.project, path: d.path, tab: "dead", now: d.now });
+  const cell = { id: "cocalc-refused", type: "markdown", code: "**Can't open hw/lab1.ipynb: it couldn't be read from the project.**\n\nThe file is left as it is: nothing here is saved to it." };
+  for (const [what, doc] of [["no name", { mode: "python", cells: [cell] }], ["no mode", { name: "lab1", cells: [cell] }], ["neither", { cells: [cell] }]]) {
+    await kv.put(other.key, { kind: "draft", time: 0, editGen: 1, doc });
+    ok((await d.offers()).length === 1 && await d.unconfirmed("rev1") && await d.clearAll("rev1") === 1, `an exact refusal cell with ${what}: kept as the user's, offered and protected at sign-out`);
+    await d.discardAll();
+  }
+}
 // #16606 review: the size refusal only as the store formats it: (size / 2 ** 20).toFixed(0) for a file over 50 MiB,
 // so whole numbers from 50 to 2 ** 33 (the largest safe file size), no leading zeros, no exponent
 {

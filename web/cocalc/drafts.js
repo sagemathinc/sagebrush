@@ -63,8 +63,9 @@ export function placeholderShape(doc, path) {
   // An attachment, metadata, a renamed notebook or a different language can be work too.
   if (Object.keys(c).some((k) => !["id", "type", "code"].includes(k))
     || Object.keys(doc).some((k) => !["name", "mode", "cells"].includes(k))
-    || (doc.mode !== undefined && doc.mode !== "python")
-    || (doc.name !== undefined && doc.name !== path.split("/").pop().replace(/\.ipynb$/i, ""))) return false;
+    // (refuse() always writes the name and mode: a document without them isn't one it made)
+    || doc.mode !== "python"
+    || doc.name !== path.split("/").pop().replace(/\.ipynb$/i, "")) return false;
   const prefix = `**Can't open ${path.replace(/[*_`\\[\]<>]/g, "\\$&")}: `;
   const suffix = ".**\n\nThe file is left as it is: nothing here is saved to it.";
   if (!c.code.startsWith(prefix) || !c.code.endsWith(suffix)) return false;
