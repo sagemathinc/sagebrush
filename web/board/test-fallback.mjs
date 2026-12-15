@@ -156,6 +156,8 @@ try {
   assert.deepEqual(await move.ev("calls.filter(Array.isArray).map(x => x.slice(0, 2)).sort()"),
     [["pyodide", "print(6)"], ["webr", "print(7)"]], "the new language runs the item and the old one replays only its survivor");
   await move.until('document.querySelector("[data-code=a]:not(.code-stale) .board-code-out")?.textContent.trim() === "pyodide print(6)"');
+  // (the old GNU R frame goes after approval settles: wait for it, bounded, rather than checking once)
+  await move.until("openedFrames === 3 && frames() === 2");
   check(await move.ev("openedFrames === 3 && frames() === 2"), "approval starts CPython and replaces the old GNU R runtime");
   await move.close();
 
