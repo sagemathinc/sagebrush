@@ -5,11 +5,12 @@ counts of one column's values."""
 import numpy as np
 
 from ._pd_column import Column
-from ._pd_dtypes import INTS, FLOATS
+from ._pd_dtypes import STR, INTS, FLOATS, is_missing
 from ._pd_datetime import DT, NAT_INT
 from . import _pd_indexing as X
 
-__all__ = ["join_dtype", "join_columns", "join_indexes", "join_labels", "keep_positions", "kept_index", "count_values"]
+__all__ = ["join_dtype", "join_columns", "join_indexes", "join_labels", "outer_join", "join_outer", "safe_sorted",
+           "keep_positions", "kept_index", "count_values"]
 
 
 def join_dtype(dtypes, gap):
@@ -147,6 +148,319 @@ def join_labels(indexes, how, sort):
 
 def _keys(index):
     return index.tolist()
+
+
+def _increasing(labels):
+    # (pandas' is_monotonic_increasing: never with a NaN or NaT, nor with labels that don't compare)
+    if any(is_missing(v) and v is not None for v in labels):
+        return False
+    try:
+        return all(not labels[i + 1] < labels[i] for i in range(len(labels) - 1))
+    except TypeError:
+        return False
+
+
+def safe_sorted(labels):
+    """pandas' safe_sort of labels: sorted with the missing ones last; where
+    they don't compare, the numbers (and other non-strings) sorted, then the
+    strings sorted, then the missing ones as they came; as they came when
+    even those don't sort."""
+    miss = [v for v in labels if is_missing(v)]
+    rest = [v for v in labels if not is_missing(v)]
+    try:
+        return sorted(rest) + miss
+    except TypeError:
+        pass
+    try:
+        return sorted(v for v in rest if not isinstance(v, str)) + sorted(v for v in rest if isinstance(v, str)) + miss
+    except TypeError:
+        return labels
+
+
+def outer_join(a, b):
+    """The labels arithmetic aligns two indexes on (pandas 3.1's
+    Index.join(how='outer')): None when they are equal (a is kept); else
+    join_outer's index."""
+    if a.equals(b):
+        return None
+    return join_outer(a, b)[0]
+
+
+def _monotonic(labels):
+    # (pandas' is_monotonic_increasing: a lone NaN or NaT isn't, a lone None is; a NaN or NaT among others breaks
+    # it, as do labels that don't compare)
+    if len(labels) == 1:
+        return not (is_missing(labels[0]) and labels[0] is not None)
+    return _increasing(labels)
+
+
+def _unique(labels):
+    return len(set(("NaN",) if is_missing(v) else v for v in labels)) == len(labels)
+
+
+def _argsort(labels, dtype):
+    """The positions that sort labels as numpy's argsort does (missing labels
+    last; an object array by < alone, as its insertion sort compares them);
+    None when they are already increasing; TypeError where they don't
+    compare."""
+    if _monotonic(labels):
+        return None
+    n = len(labels)
+    if dtype == "object":
+        if n > 16:
+            return sorted(range(n), key=lambda p: labels[p])
+        idx = list(range(n))
+        for i in range(1, n):
+            j = i
+            while j > 0 and labels[idx[j]] < labels[idx[j - 1]]:
+                idx[j], idx[j - 1] = idx[j - 1], idx[j]
+                j -= 1
+        return idx
+    return sorted(range(n), key=lambda p: (True, 0) if is_missing(labels[p]) else (False, labels[p]))
+
+
+def _merge_outer(left, right):
+    """pandas' libjoin.outer_join_indexer of two increasing label lists:
+    (labels, lidx, ridx), a match taking left's label. TypeError where they
+    don't compare."""
+    nl, nr = len(left), len(right)
+    i = j = 0
+    out, li, ri = [], [], []
+    while i < nl and j < nr:
+        lv, rv = left[i], right[j]
+        if lv == rv:
+            out.append(lv)
+            li.append(i)
+            ri.append(j)
+            if i < nl - 1:
+                if j < nr - 1 and right[j + 1] == rv:
+                    j += 1
+                else:
+                    i += 1
+                    if left[i] != lv:
+                        j += 1
+            elif j < nr - 1:
+                j += 1
+                if lv != right[j]:
+                    i += 1
+            else:
+                i, j = nl, nr
+        elif lv < rv:
+            out.append(lv)
+            li.append(i)
+            ri.append(-1)
+            i += 1
+        else:
+            out.append(rv)
+            li.append(-1)
+            ri.append(j)
+            j += 1
+    for k in range(i, nl):
+        out.append(left[k])
+        li.append(k)
+        ri.append(-1)
+    for k in range(j, nr):
+        out.append(right[k])
+        li.append(-1)
+        ri.append(k)
+    return out, li, ri
+
+
+def _non_unique_outer(left, right):
+    """pandas' _join_non_unique(how='outer', sort=True): (lidx, ridx). The
+    labels are factorized together (equal ones, 0 and False too, sharing a
+    code; the missing ones one group, last), the codes in safe_sort's order;
+    each label's rows are the product of both sides' (left's first), or one
+    side's rows with -1 for the other."""
+    codes = {}
+    firsts = []
+    lc, rc = [], []
+    for side, labels in ((lc, left), (rc, right)):
+        for v in labels:
+            if is_missing(v):
+                side.append(None)
+                continue
+            k = codes.get(v)
+            if k is None:
+                k = codes[v] = len(firsts)
+                firsts.append(v)
+            side.append(k)
+    try:
+        order = sorted(firsts)
+    except TypeError:
+        order = sorted(v for v in firsts if not isinstance(v, str)) + sorted(v for v in firsts if isinstance(v, str))
+    na = len(order)
+    rank = dict((codes[v], r) for r, v in enumerate(order))
+    lpos = [[] for _ in range(na + 1)]
+    rpos = [[] for _ in range(na + 1)]
+    for p, c in enumerate(lc):
+        lpos[na if c is None else rank[c]].append(p)
+    for p, c in enumerate(rc):
+        rpos[na if c is None else rank[c]].append(p)
+    li, ri = [], []
+    for g in range(na + 1):
+        a, b = lpos[g], rpos[g]
+        if not b:
+            li.extend(a)
+            ri.extend([-1] * len(a))
+        elif not a:
+            li.extend([-1] * len(b))
+            ri.extend(b)
+        else:
+            for p in a:
+                for q in b:
+                    li.append(p)
+                    ri.append(q)
+    return li, ri
+
+
+def _union_sorted(la, lb, dtype):
+    # (pandas' union(sort=True) of unique labels: both sides' labels, a's first where equal, merged in order
+    # where both are increasing (as they came where they don't compare), else in safe_sort's order: of object
+    # labels numpy's argsort by < (a NaN where it falls) unless integers come with labels that aren't numbers)
+    seen = {}
+    for lab in la + lb:
+        if lab not in seen:
+            seen[lab] = True
+    labels = list(seen)
+    if _increasing(la) and _increasing(lb):
+        try:
+            return sorted(labels)
+        except TypeError:
+            return labels
+    if dtype == "object":
+        ints = any(isinstance(v, (int, np.integer)) and not isinstance(v, (bool, np.bool_)) for v in labels)
+        if not (ints and any(not isinstance(v, (int, float, np.integer, np.floating)) for v in labels)):
+            try:
+                return [labels[p] for p in (_argsort(labels, "object") or range(len(labels)))]
+            except TypeError:
+                pass
+    return safe_sorted(labels)
+
+
+def _common_dtype(da, db):
+    # (pandas' _find_common_type_compat for the labels' dtypes: numbers promoted as numpy promotes them (bool
+    # isn't one), anything else object; None where a datetime is involved (the labels then inferred)
+    if da == db:
+        return da
+    if da is DT or db is DT:
+        return None
+    nums = INTS + FLOATS
+    if da in nums and db in nums:
+        return str(np.result_type(da, db))
+    return "object"
+
+
+def _inferred(labels):
+    # (lib.maybe_convert_objects' numeric dtypes: bools alone bool, integers alone int64, with floats float64; else
+    # object)
+    if all(isinstance(v, (bool, np.bool_)) for v in labels):
+        return "bool"
+    if any(isinstance(v, (bool, np.bool_)) for v in labels):
+        return "object"
+    if all(isinstance(v, (int, np.integer)) for v in labels):
+        return "int64" if all(-2 ** 63 <= v < 2 ** 63 for v in labels) else "object"
+    if all(isinstance(v, (int, float, np.integer, np.floating)) for v in labels):
+        return "float64"
+    return "object"
+
+
+def _cast(labels, d):
+    if d in FLOATS:
+        return [float(v) for v in labels]
+    return labels
+
+
+def join_outer(a, b):
+    """pandas 3.1's Index.join(other, how='outer', return_indexers=True) for
+    two unequal indexes: (index, lidx, ridx), lidx and ridx lists of
+    positions (-1 where that side has no row) or None where the index is
+    that side's own rows.
+
+    - an empty side: the other's labels, sorted (with their name) unless
+      they don't compare; refused where repeated labels would come in
+      numpy's argsort order (numbers, more than 16 object or str labels);
+    - labels of different dtypes are joined as their common dtype (object
+      for bools with numbers, strings with others);
+    - both increasing and one side unique: libjoin's merge, a matched label
+      left's; the result is a side's own index where it takes each of its
+      rows once in order (an int index joined with a bool one stays int);
+    - repeated labels otherwise: pandas' _join_non_unique (each label's rows
+      the product of both sides', in safe_sort's order, missing labels last;
+      a str label from the right side makes its missing ones NaN, as pandas'
+      putmask infers them);
+    - unique labels otherwise: the sorted union.
+    The index has a's name except where it is b's own (an empty a)."""
+    from ._pd_index import Index
+    la, lb = a.tolist(), b.tolist()
+    da, db = a._pd_column().dtype, b._pd_column().dtype
+    if not la or not lb:
+        src = lb if lb else la
+        try:
+            order = _argsort(src, (db if lb else da))
+        except TypeError:
+            pass
+        else:
+            sd = db if lb else da
+            if order is not None and not _unique(src) and not ((sd is STR or sd == "object") and len(src) <= 16):
+                # (their rows come in argsort's order: numpy's SIMD sort for numbers, not stable and machine-dependent;
+                # for object and str labels numpy's introsort, whose insertion sort of up to 16 labels is stable)
+                raise NotImplementedError("pandas: aligning with an empty index labels that repeat out of order "
+                                          "(numpy's unstable argsort orders their rows) is not in Sagebrush's pandas "
+                                          "0.x subset")
+            side = b if lb else a
+            index = side.copy() if order is None else side._pd_take(order)
+            none = [-1] * len(src)
+            return (index, none, order) if lb else (index, order, none)
+    d = _common_dtype(da, db)
+    if d is not None and d != da:
+        la = _cast(la, d)
+    if d is not None and d != db:
+        lb = _cast(lb, d)
+    keep = d if d in ("object", "bool") + INTS + FLOATS else None
+
+    def made(labels):
+        return Index(labels, dtype=keep, name=a.name)
+
+    ua, ub = _unique(la), _unique(lb)
+    if _monotonic(la) and _monotonic(lb) and (ua or ub):
+        try:
+            out, li, ri = _merge_outer(la, lb)
+        except TypeError:
+            pass
+        else:
+            if li == list(range(len(la))):
+                return (a.copy() if d == da else made(la)), None, ri
+            if ri == list(range(len(lb))):
+                if d != db:
+                    return made(lb), li, None
+                index = b.copy()
+                index.name = a.name
+                return index, li, None
+            if keep == "object":
+                # (pandas' _with_infer of the merged labels: numbers or bools alone get their numpy dtype)
+                return Index(out, dtype=_inferred(out), name=a.name), li, ri
+            return made(out), li, ri
+    if ua and ub:
+        labels = _union_sorted(la, lb, d)
+        lpos = dict((("NaN",) if is_missing(v) else v, p) for p, v in enumerate(la))
+        rpos = dict((("NaN",) if is_missing(v) else v, p) for p, v in enumerate(lb))
+        keys = [("NaN",) if is_missing(v) else v for v in labels]
+        return made(labels), [lpos.get(k, -1) for k in keys], [rpos.get(k, -1) for k in keys]
+    li, ri = _non_unique_outer(la, lb)
+    if not la and -1 in li:
+        # (pandas takes a's labels at li first: nothing to take from)
+        raise IndexError("cannot do a non-empty take from an empty axes.")
+    labels = [la[p] if p >= 0 else None for p in li]
+    if -1 in li:
+        # (pandas' putmask of b's labels at ri, b's last label where ri is -1: inferred as str when all of those
+        # that aren't missing are strings, its missing ones then NaN)
+        taken = [lb[q] for q in ri]
+        strs = any(isinstance(v, str) for v in taken) and all(isinstance(v, str) or is_missing(v) for v in taken)
+        for k, (p, q) in enumerate(zip(li, ri)):
+            if p < 0:
+                labels[k] = float("nan") if strs and is_missing(lb[q]) else lb[q]
+    return made(labels), li, ri
 
 
 def keep_positions(index, labels, errors):

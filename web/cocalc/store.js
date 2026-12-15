@@ -136,17 +136,21 @@ export class CocalcProjectStore {
       if (this.recorder?.hasUnsealed()) unsaved();
       return;
     }
-    let timer;
+    let timer, recorder;
+    const deadline = (ms) => new Promise((_, reject) => { timer = this.env.setTimeout(reject, ms); });
     try {
-      const deadline = new Promise((_, reject) => {
-        timer = this.env.setTimeout(reject, this.env.historyReadyMs ?? 3000);
-      });
-      await Promise.race([this.historyReady, deadline]);
+      // Discard spends one short allowance on both opening and sealing history.
+      let timeout = deadline((strict ? this.env.historyReadyMs : this.env.historyDiscardMs) ?? 3000);
+      await Promise.race([this.historyReady, timeout]);
+      recorder = this.recorder;
+      if (!recorder) return;
+      if (strict) {
+        this.env.clearTimeout(timer);
+        timeout = deadline(this.env.historySealMs ?? 10_000);
+      }
+      await Promise.race([recorder.seal(), timeout]);
     } catch { return unsaved(); }
     finally { this.env.clearTimeout(timer); }
-    const recorder = this.recorder;
-    if (!recorder) return;
-    await recorder.seal();
     if (strict && recorder.hasUnsealed()) unsaved();
   }
 
