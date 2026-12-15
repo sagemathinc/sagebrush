@@ -963,7 +963,11 @@ class Series(object):
                 # (.loc aligns a Series on the labels set: a label it lacks is missing, as pandas' reindex)
                 value = aligned(value, self._pd_index._pd_take(positions))
             elif col.dtype != "object":
-                # (at one label, pandas aligns it on all the labels and takes the value at that one)
+                # (at one label, pandas aligns it on all the labels and takes the value at that one; a Series on
+                # exactly the Series' own labels is taken whole: a sequence, unless one value into a numpy dtype)
+                if value._pd_index.equals(self._pd_index) and (len(value) != 1 or isinstance(col, CT.CatColumn) or
+                                                               col.dtype is STR):
+                    raise ValueError("setting an array element with a sequence.")
                 value = aligned(value, self._pd_index)._pd_col.value(positions[0])
         if isinstance(col, CT.CatColumn) or col.dtype is DT or not _is_listlike(value):
             values = _broadcast(value, len(positions))

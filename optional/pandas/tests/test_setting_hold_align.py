@@ -440,3 +440,42 @@ for fname, fmake in FRAMES:
             # (pandas' messages for these differ by its block layout: not modelled)
             continue
         case("r2.array2d-all-rows.%s.%s" % (fname, vname), after(fmake, "loc", (slice(None), "x"), v))
+
+# (one value for several rows of a str column in a frame of more columns: column by column, pandas' ValueError at
+# a column label, one per row at a list of columns; a frame of one str column broadcasts it for all its rows only)
+def dstrmix():
+    return D({"a": str4(), "b": range(4)})
+
+
+MS = lambda: S([False, True, True, False])
+case("r3.str-mixed-loc-mask-series", after(dstrmix, "loc", (MS(), "a"), ["q"]))
+case("r3.str-mixed-loc-labels", after(dstrmix, "loc", ([1, 2], "a"), ["q"]))
+case("r3.str-mixed-loc-all", after(dstrmix, "loc", (slice(None), "a"), ["q"]))
+case("r3.str-mixed-iloc-slice", after(dstrmix, "iloc", (slice(1, 3), 0), ["q"]))
+case("r3.str-mixed-iloc-mask", after(dstrmix, "iloc", ([True, False, True, False], 0), ["q"]))
+case("r3.str-mixed-iloc-positions", after(dstrmix, "iloc", ([0, 3], 0), ["q"]))
+case("r3.str-mixed-loc-list-of-columns", after(dstrmix, "loc", ([1, 2], ["a"]), ["q"]))
+case("r3.str-mixed-iloc-list-of-columns", after(dstrmix, "iloc", (slice(1, 3), [0]), ["q"]))
+case("r3.str-two-loc-all", after(lambda: D({"a": str4(), "b": str4()}), "loc", (slice(None), "a"), ["q"]))
+case("r3.str-one-loc-all", after(lambda: D({"a": str4()}), "loc", (slice(None), "a"), ["q"]))
+
+# (a Series at one label: aligned on all the labels and the value there taken, but a Series on exactly the
+# Series' own labels is taken whole, numpy's sequence error unless it has one value for a numpy dtype; an object
+# Series stores it)
+for dt, vals in [("float64", [1.5, 2.5, 3.5, 4.5]), ("bool", [True, False, True, False]), ("str", ["a", "b", "c", "d"]),
+                 ("category", ["a", "b", "a", "b"]), ("int64", [1, 2, 3, 4])]:
+    for iname, idx in [("labels", ["w", "x", "y", "z"]), ("ints", [10, 20, 30, 40])]:
+        case("r3.series-at-label.%s.%s.same" % (dt, iname),
+             after(lambda dt=dt, vals=vals, idx=idx: S(vals, index=idx, dtype=dt), "loc", idx[1],
+                   S([vals[0]] * 4, index=idx)))
+    case("r3.series-at-label.%s.one" % dt,
+         after(lambda dt=dt, vals=vals: S(vals[:1], index=["w"], dtype=dt), "loc", "w", S(vals[:1], index=["w"], dtype=dt)))
+    if dt == "category":
+        # (a category Series as the value: refused, a Sagebrush subset limit)
+        continue
+    case("r3.series-at-label.%s.reversed" % dt,
+         after(lambda dt=dt, vals=vals: S(vals, index=["w", "x", "y", "z"], dtype=dt), "loc", "x",
+               S(vals[::-1], index=["z", "y", "x", "w"], dtype=dt)))
+case("r3.series-at-label.object.same",
+     after(lambda: S([1, "a", 2.5, None], index=["w", "x", "y", "z"], dtype=object), "loc", "x",
+           S([7] * 4, index=["w", "x", "y", "z"])))

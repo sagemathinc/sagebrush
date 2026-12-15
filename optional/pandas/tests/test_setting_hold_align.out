@@ -1123,3 +1123,63 @@ dtype: object
 "{'x': [8, 7, 6] object} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x'], dtype='str')"
 == r2.array2d-all-rows.object.11
 "{'x': [8, 8, 8] object} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x'], dtype='str')"
+== r3.str-mixed-loc-mask-series
+"ValueError: Must have equal len keys and value when setting with an iterable | {'a': ['a', 'b', 'c', 'd'] str, 'b': [0, 1, 2, 3] int64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'b'], dtype='str')"
+== r3.str-mixed-loc-labels
+"ValueError: Must have equal len keys and value when setting with an iterable | {'a': ['a', 'b', 'c', 'd'] str, 'b': [0, 1, 2, 3] int64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'b'], dtype='str')"
+== r3.str-mixed-loc-all
+"ValueError: Must have equal len keys and value when setting with an iterable | {'a': ['a', 'b', 'c', 'd'] str, 'b': [0, 1, 2, 3] int64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'b'], dtype='str')"
+== r3.str-mixed-iloc-slice
+"ValueError: Must have equal len keys and value when setting with an iterable | {'a': ['a', 'b', 'c', 'd'] str, 'b': [0, 1, 2, 3] int64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'b'], dtype='str')"
+== r3.str-mixed-iloc-mask
+"ValueError: Must have equal len keys and value when setting with an iterable | {'a': ['a', 'b', 'c', 'd'] str, 'b': [0, 1, 2, 3] int64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'b'], dtype='str')"
+== r3.str-mixed-iloc-positions
+"ValueError: Must have equal len keys and value when setting with an iterable | {'a': ['a', 'b', 'c', 'd'] str, 'b': [0, 1, 2, 3] int64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'b'], dtype='str')"
+== r3.str-mixed-loc-list-of-columns
+"{'a': ['a', 'q', 'q', 'd'] str, 'b': [0, 1, 2, 3] int64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'b'], dtype='str')"
+== r3.str-mixed-iloc-list-of-columns
+"{'a': ['a', 'q', 'q', 'd'] str, 'b': [0, 1, 2, 3] int64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'b'], dtype='str')"
+== r3.str-two-loc-all
+"ValueError: Must have equal len keys and value when setting with an iterable | {'a': ['a', 'b', 'c', 'd'] str, 'b': ['a', 'b', 'c', 'd'] str} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'b'], dtype='str')"
+== r3.str-one-loc-all
+"{'a': ['q', 'q', 'q', 'q'] str} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a'], dtype='str')"
+== r3.series-at-label.float64.labels.same
+"ValueError: setting an array element with a sequence. | [1.5, 2.5, 3.5, 4.5] float64 index=Index(['w', 'x', 'y', 'z'], dtype='str')"
+== r3.series-at-label.float64.ints.same
+"ValueError: setting an array element with a sequence. | [1.5, 2.5, 3.5, 4.5] float64 index=Index([10, 20, 30, 40], dtype='int64')"
+== r3.series-at-label.float64.one
+"[1.5] float64 index=Index(['w'], dtype='str')"
+== r3.series-at-label.float64.reversed
+"[1.5, 2.5, 3.5, 4.5] float64 index=Index(['w', 'x', 'y', 'z'], dtype='str')"
+== r3.series-at-label.bool.labels.same
+"ValueError: setting an array element with a sequence. | [True, False, True, False] bool index=Index(['w', 'x', 'y', 'z'], dtype='str')"
+== r3.series-at-label.bool.ints.same
+"ValueError: setting an array element with a sequence. | [True, False, True, False] bool index=Index([10, 20, 30, 40], dtype='int64')"
+== r3.series-at-label.bool.one
+"[True] bool index=Index(['w'], dtype='str')"
+== r3.series-at-label.bool.reversed
+"[True, False, True, False] bool index=Index(['w', 'x', 'y', 'z'], dtype='str')"
+== r3.series-at-label.str.labels.same
+"ValueError: setting an array element with a sequence. | ['a', 'b', 'c', 'd'] str index=Index(['w', 'x', 'y', 'z'], dtype='str')"
+== r3.series-at-label.str.ints.same
+"ValueError: setting an array element with a sequence. | ['a', 'b', 'c', 'd'] str index=Index([10, 20, 30, 40], dtype='int64')"
+== r3.series-at-label.str.one
+"ValueError: setting an array element with a sequence. | ['a'] str index=Index(['w'], dtype='str')"
+== r3.series-at-label.str.reversed
+"['a', 'b', 'c', 'd'] str index=Index(['w', 'x', 'y', 'z'], dtype='str')"
+== r3.series-at-label.category.labels.same
+"ValueError: setting an array element with a sequence. | ['a', 'b', 'a', 'b'] category index=Index(['w', 'x', 'y', 'z'], dtype='str')"
+== r3.series-at-label.category.ints.same
+"ValueError: setting an array element with a sequence. | ['a', 'b', 'a', 'b'] category index=Index([10, 20, 30, 40], dtype='int64')"
+== r3.series-at-label.category.one
+"ValueError: setting an array element with a sequence. | ['a'] category index=Index(['w'], dtype='str')"
+== r3.series-at-label.int64.labels.same
+"ValueError: setting an array element with a sequence. | [1, 2, 3, 4] int64 index=Index(['w', 'x', 'y', 'z'], dtype='str')"
+== r3.series-at-label.int64.ints.same
+"ValueError: setting an array element with a sequence. | [1, 2, 3, 4] int64 index=Index([10, 20, 30, 40], dtype='int64')"
+== r3.series-at-label.int64.one
+"[1] int64 index=Index(['w'], dtype='str')"
+== r3.series-at-label.int64.reversed
+"[1, 2, 3, 4] int64 index=Index(['w', 'x', 'y', 'z'], dtype='str')"
+== r3.series-at-label.object.same
+"[1, w    7\nx    7\ny    7\nz    7\ndtype: int64, 2.5, None] object index=Index(['w', 'x', 'y', 'z'], dtype='str')"

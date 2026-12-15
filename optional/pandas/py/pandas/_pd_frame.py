@@ -1829,9 +1829,10 @@ class DataFrame(object):
             col = self._pd_cols[cols[0]]
             n = 1
             if len(vals) != nr:
-                # (one value for all the rows: numpy broadcasts it where the frame's one block holds it, as a str
-                # column does; column by column, only at a list of columns)
-                if len(vals) == 1 and nr and (one or not cs or col.dtype is STR or self._pd_single_block(value)):
+                # (one value for all the rows: numpy broadcasts it where the frame's one block holds it, and a
+                # frame of one str column for all its rows (":"); column by column, only at a list of columns)
+                if len(vals) == 1 and nr and (one or not cs or col.dtype is STR and whole and len(self._pd_cols) == 1
+                                              or self._pd_single_block(value)):
                     n = nr
                 else:
                     raise ValueError("Must have equal len keys and value when setting with an iterable")
