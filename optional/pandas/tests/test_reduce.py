@@ -285,3 +285,38 @@ case("df.mean-axis1-transposed-iloc-columns-slice", lambda: _exact(_cancel3().il
 case("df.mean-axis1-transposed-iloc-both-slices", lambda: _exact(_cancel3().iloc[1:, :12].mean(axis=1)))
 case("df.mean-axis1-transposed-loc-columns", lambda: _exact(_cancel3().loc[:, list(range(12))].mean(axis=1)))
 case("df.mean-axis1-transposed-loc-both", lambda: _exact(_cancel3().loc[1:, 0:11].mean(axis=1)))
+
+
+# (review 5 of #6833: rows by a list or a mask out of a slice of a transposed block's columns: pandas copies that
+# view in C order, so it is no longer summed pairwise; a slice of rows, or all the columns, keep the block)
+def _scores16(added=True):
+    d = pd.DataFrame({"a": [80.1] * 16, "b": [80.1] * 16, "c": [80.1] * 16}).T
+    if added:
+        d["final"] = 80.1
+    return d
+
+
+_m3 = [True, False, True]
+_m17 = [True] * 3 + [False] + [True] * 13
+case("df.mean-axis1-iloc-rows-list-columns-slice", lambda: _thresholds(_scores16().iloc[[0, 2], 1:], 80.1))
+case("df.mean-axis1-loc-rows-list-columns-slice", lambda: _thresholds(_scores16().loc[["a", "c"], 1:], 80.1))
+case("df.mean-axis1-iloc-rows-mask-columns-slice", lambda: _thresholds(_scores16().iloc[_m3, 1:], 80.1))
+case("df.mean-axis1-loc-rows-mask-columns-slice", lambda: _thresholds(_scores16().loc[_m3, 1:], 80.1))
+case("df.mean-axis1-iloc-rows-slice-columns-slice", lambda: _exact(_scores16().iloc[1:, 1:].mean(axis=1)))
+case("df.mean-axis1-loc-rows-slice-columns-slice", lambda: _exact(_scores16().loc["b":, 1:].mean(axis=1)))
+case("df.mean-axis1-iloc-rows-list-columns-list", lambda: _exact(_scores16().iloc[[0, 2], list(range(1, 17))].mean(axis=1)))
+case("df.mean-axis1-iloc-rows-list-columns-mask", lambda: _exact(_scores16().iloc[[0, 2], _m17].mean(axis=1)))
+case("df.mean-axis1-iloc-rows-mask-columns-mask", lambda: _exact(_scores16().iloc[_m3, _m17].mean(axis=1)))
+case("df.mean-axis1-iloc-rows-slice-columns-mask", lambda: _exact(_scores16().iloc[1:, _m17].mean(axis=1)))
+case("df.mean-axis1-iloc-rows-list-columns-all", lambda: _exact(_scores16().iloc[[0, 2], :].mean(axis=1)))
+case("df.mean-axis1-iloc-rows-list-columns-slice-no-added", lambda: _exact(_scores16(False).iloc[[0, 2], 1:].mean(axis=1)))
+case("df.mean-axis1-loc-rows-list-columns-list", lambda: _exact(_scores16().loc[["a", "c"], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, "final"]].mean(axis=1)))
+
+
+def _mixed16():
+    d = pd.DataFrame({"a": _mixed + [0.9], "b": _mixed + [0.9], "c": _mixed + [0.9]}).T
+    d["final"] = 0.95
+    return d
+
+
+case("df.mean-axis1-iloc-rows-list-columns-slice-mixed", lambda: _thresholds(_mixed16().iloc[[0, 2], 1:], 0.9))
