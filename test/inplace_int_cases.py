@@ -15,8 +15,8 @@ ops = [
 def show(sym, a, b):
     if sym == "**=" and (abs(b) > 70 or (isinstance(a, float) and abs(b) > 4)):
         return
-    # (int 0 to a negative power: its ZeroDivisionError's words are not
-    # pinned here, they are not this test's)
+    # (int 0 to a negative power: its ZeroDivisionError's words are
+    # inplace_errors_cases.py's)
     if sym == "**=" and a == 0 and not isinstance(a, float) and b < 0:
         return
     if sym in ("<<=",) and (not isinstance(b, (int, float)) or isinstance(b, int) and b > 200):
@@ -27,8 +27,7 @@ def show(sym, a, b):
     except (ZeroDivisionError, ValueError, OverflowError) as e:
         print(sym, repr(a), repr(b), "!", type(e).__name__, e)
     except TypeError as e:
-        # (the in-place operators other than *= name the binary operator
-        # in their TypeError here: only that one is raised)
+        # (only that one is raised: its words are inplace_errors_cases.py's)
         print(sym, repr(a), repr(b), "! TypeError")
 
 for sym, _ in ops:

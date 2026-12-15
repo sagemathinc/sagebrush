@@ -16,7 +16,10 @@
 //                                 as written}, page-order scoping's names in
 //                                 its code, shown as written in errors; `seed`: 64 hex digits,
 //                                 the run's entropy (RunHooks), and Python's
-//                                 random and numpy.random are reseeded from it)
+//                                 random and numpy.random are reseeded from it;
+//                                 `stopGroup`: a string naming the page's Run
+//                                 all it is part of: once a run of that group
+//                                 fails, the group's later runs are skipped)
 //      {id, interact, values}     an @interact control changed: rerun it
 //      {id, evaluate: {code, answer}, sage?, magma?, matlab?, seed?}  a board
 //                                 question's check, or a computed hint
@@ -60,9 +63,10 @@
 // whose function is running, whose output area should receive it.
 import { initParser, R, libDir, packageModuleNames, optionalModuleNames } from "./compile";
 import { typeName } from "./runtime/object";
-import { needsMore, completeIn, ipythonSyntax } from "./interactive";
+import { needsMore, completeIn, ipythonSyntax, ipythonCleanup } from "./interactive";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory } from "./magic-syntax";
-import { magmaToPython, MagmaSyntaxError } from "./magma";
+import { magmaToPython, MagmaSyntaxError, MagmaSession } from "./magma";
+import { magmaSessionRan } from "./magma-session";
 import { installMagmaCompile } from "./magma-builtin";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete, pyName } from "./matlab";
 import { mangleLocals, localPrefix } from "./dataflow";
@@ -163,6 +167,8 @@ export type StdinAnswer = string | null | { interrupted: true };
 export class LimitsError extends Error {}
 export function notebookSession(post: (m: any) => void, opts: { captureStreams?: boolean; init?: (R: any) => void; runs?: RunHooks; limit?: { item: number; run: number; displays: number }; limits?: LimitsText | Promise<LimitsText>; hooks?: SessionHooks; stdin?: (req: StdinRequest) => StdinAnswer; liveData?: (req: LiveRequest) => LiveAnswer | null } = {}): Session {
   let current: number | null = null;
+  // (the Run all groups (`stopGroup`) one of whose runs failed: the last few, a group's runs being queued together)
+  let failedGroups: string[] = [];
   let target: number | null = null;
   // (what the text being written is, when it is a run's error or its value: said with each of its stream messages, so
   //  a page can keep it as Jupyter's error or execute_result, and one that doesn't still shows the text: tagged)
@@ -364,6 +370,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   let scopedNames: [string, string][] = [];
   let renameHelper = false;
 
+  // (Magma: the names the session's cells have bound, for the next cell's translation, #3496)
+  const magmaSession = new MagmaSession();
   const ready = (async () => {
     await initParser();
     const sys = R.importModule("sys");
@@ -580,6 +588,12 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       post({ id, skipped: true });
       return;
     }
+    // (a Run all's later run, after one of its runs failed: skipped, as Jupyter's Run all stops at an error)
+    const stopGroup = typeof m.stopGroup === "string" ? m.stopGroup : null;
+    if (m.code !== undefined && stopGroup !== null && failedGroups.includes(stopGroup)) {
+      post({ id, skipped: true });
+      return;
+    }
     if (m.code === undefined && m.interact === undefined) Atomics.and(R.INTR, 0, ~1); // (anything else: as before)
     current = id;
     // (a new run: the import search lists its folders again, as the page may have changed them meanwhile)
@@ -644,14 +658,19 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // Magma: translated to Python (src/magma.ts); Magma prints its own values
         let py: string | null = null;
         try {
-          py = magmaToPython(m.code, m.repl ? "<stdin>" : "<cell>");
+          py = magmaToPython(m.code, m.repl ? "<stdin>" : "<cell>", { session: magmaSession });
         } catch (e) {
           if (!(e instanceof MagmaSyntaxError)) throw e;
           const line = m.code.split("\n")[e.line - 1] ?? "";
           R.stderr.write(`\n>> ${line}\n${" ".repeat(e.col + 2)}^\nUser error: bad syntax: ${e.message} (line ${e.line})\n`);
         }
-        if (py !== null) ok = run(py, main, "exec", "<cell>");
-        else ok = false;
+        if (py !== null) {
+          try {
+            ok = run(py, main, "exec", "<cell>");
+          } finally {
+            magmaSessionRan(magmaSession, main);
+          }
+        } else ok = false;
       } else if (m.r && m.repl && rillQuit(m.code) !== null) {
         // (R's q() at the Console: the session ends, below)
         exitSeen = true;
@@ -721,7 +740,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // (a reactive notebook's cell: _, __ and ___ are the values shown by the nearest cells above it that showed
         // one, `above` the keys of the cells above, nearest first; and what this cell shows is kept by its key)
         if (mangle) run(`try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, host, "exec", "<outputs>");
-        ok = run(ipythonSyntax(code, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform });
+        ok = run(ipythonSyntax(m.repl ? code : ipythonCleanup(code), !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform });
         if (mangle) shown = ranShown(mangle);
       }
       if (modeReady) run(FLUSH_FIGURES, host, "exec", "<figures>");
@@ -732,6 +751,9 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     // (the Console's session ends: any exit at a Python or Sage prompt, as CPython's; Magma's quit; and MATLAB's exit,
     // not Magma's errors, which end their cell with a failing status)
     const exited = !!m.repl && exitSeen !== null && (exitSeen || !(m.magma || m.matlab));
+    if (!ok && stopGroup !== null) {
+      if (!failedGroups.includes(stopGroup)) failedGroups = [...failedGroups.slice(-15), stopGroup];
+    }
     post({ id, done: true, ms: performance.now() - t0, ...(ok ? {} : { error: true }), ...(exited ? { exited: true } : {}), ...(changedNames.size ? { names: [...changedNames] } : {}), ...(evaluated !== null ? { evaluated } : {}), ...(modeReady !== null ? { mode: modeOf(m), modeReady } : {}), ...(shown !== null ? { shown } : {}), ...more });
     current = null;
   }
