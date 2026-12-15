@@ -37,6 +37,45 @@ try {
     console.log("ok   " + mode + " draws " + expected + " twice");
     await close();
   }
+  // An external write (edit, not personEditForTests) must wait for Run.
+  // Distinct seeds keep one row's approvals from authorizing another's.
+  const changes = [
+    ["delete", "gnur", "y <- 6", "d.nodes.shift()"],
+    ["switch", "gnur", "y <- 6", 'd.nodes[0].mode = "cpython"; d.nodes[0].code = "y = 6"'],
+    ["rename", "gnur", "y <- 6", 'd.nodes[0].code = "z <- 1"'],
+    ["indirect R", "gnur", 'assign("y", 6)', "d.nodes.shift()"],
+    ["indirect Python", "cpython", 'globals()["y"] = 6', 'd.nodes[0].code = "z = 1"'],
+  ];
+  for (const [i, [name, mode, code, change]] of changes.entries()) {
+    const { go, ev, until, close } = await br.tab(name);
+    await go(base + "/board/?new=python&fallback-runtimes");
+    await until("window.sagebrush?.board?.opened()");
+    const doc = { mode, seed: String(i + 1).repeat(64), nodes: [{ id: "a", code }, { id: "b", code: "print(y * 7)" }] };
+    await ev(`window.B = sagebrush.board; window.approve = document.querySelector("[data-sbb=runpaused]"); B.load(${JSON.stringify(doc)})`);
+    const reader = async () => (await ev("B.outputs()", 300000)).find(x => x.id === "b");
+    const run = async () => {
+      assert.equal(await ev("approve.hidden"), false, name + " needs approval");
+      await ev("approve.click()");
+      await until("approve.hidden");
+      return reader();
+    };
+    assert.equal((await reader()).output, "");
+    const first = await run();
+    assert.equal(first.output.trim(), mode === "gnur" ? "[1] 42" : "42");
+    await ev(`B.edit(d => { ${change}; })`);
+    assert.deepEqual(await reader(), first, name + " keeps b while held");
+    const after = await run();
+    await ev('B.edit(d => { d.nodes.at(-1).code = "print(y * 8)"; })');
+    assert.equal((await reader()).output, after.output);
+    const edited = await run();
+    const expected = mode === "gnur" ? "Error: object 'y' not found" : "NameError: name 'y' is not defined";
+    for (const item of [edited, after]) {
+      assert.equal(item.output.trim().split("\n").at(-1), expected, name + " " + item.code);
+      assert.equal(item.state, "failed");
+    }
+    console.log("ok   " + name + " both before and after editing b: " + expected);
+    await close();
+  }
   assert.deepEqual(br.errors, []);
   console.log("PASS board Pyodide 314.0.8 and webR 0.6.1");
 } finally { await br?.close(); server.child.kill(); }

@@ -107,6 +107,34 @@ try {
   await until("!frames()", 5000).catch(() => {});
   check(count > 0 && await ev(`!frames() && calls.filter(x => x === "close").length === ${count}`), "close stops each runtime and removes every fallback frame");
 
+  // Observe the actual dispatches across approval and through a slow restart.
+  const replay = await open("&fallback-runtimes");
+  await replay.ev('B.load({ mode: "gnur", nodes: [{ id: "a", code: "y <- 6" }, { id: "b", code: "print(y * 7)" }] })');
+  await replay.ev('B.outputs().then(() => click("runpaused"))');
+  await replay.until('B.outputs().then(() => calls.length === 2)');
+  await replay.ev('calls.length = 0; B.edit(d => { d.nodes.shift(); })');
+  check(await replay.ev('B.outputs().then(o => o[0].output.trim() === "webr print(y * 7)" && !calls.length && openedFrames === 1)'),
+    "deleting a definition keeps the reader's output and runtime untouched until approval");
+  await replay.ev('window.holdNext = true; click("runpaused")');
+  await replay.until('!!window.finish');
+  check(await replay.ev('openedFrames === 2 && document.querySelector("[data-code=b] .board-code-out")?.textContent.trim() === "webr print(y * 7)"'),
+    "the reader keeps its previous result while the new runtime starts");
+  await replay.ev("finish()");
+  check(await replay.ev('B.outputs().then(o => !o[0].output)'), "a silent replay replaces the previous output");
+  await replay.until('calls.includes("close")');
+  assert.deepEqual(await replay.ev('calls.filter(Array.isArray).map(x => x[1])'), ["print(y * 7)"], "only the surviving reader replays, once");
+  await replay.ev(`calls.length = 0; B.personEditForTests(d => {
+    const preview = { at: "2026-10-15T10:00:00Z", ms: 12000, total: 12000, outputs: [{ output_type: "stream", name: "stdout", text: "saved" }] };
+    d.nodes.push({ id: "c", code: "print(1)" }, { id: "slow", code: "print(2)", preview });
+  })`);
+  await replay.ev("B.outputs()");
+  check(await replay.ev('openedFrames === 2 && calls.length === 1 && calls[0][1] === "print(1)"'), "an append keeps the runtime and runs only the added item");
+  await replay.ev('calls.length = 0; B.personEditForTests(d => { d.nodes[0].code = "print(0)"; })');
+  check(await replay.ev('B.outputs().then(o => o.find(x => x.id === "slow").output.trim() === "saved" && openedFrames === 3)'),
+    "a source edit restarts the runtime but keeps a manual preview held");
+  assert.deepEqual(await replay.ev('calls.filter(Array.isArray).map(x => x[1])'), ["print(0)", "print(1)"], "replay follows board order exactly once");
+  await replay.close();
+
   const reactive = await open("&fallback-runtimes");
   await reactive.ev('window.holdNext = true; B.load({ mode: "cpython", nodes: [{ id: "a", code: "x = 6" }, { id: "b", code: "print(x * 7)" }] })');
   await reactive.ev('B.outputs().then(() => click("runpaused"))');

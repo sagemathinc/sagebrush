@@ -208,7 +208,7 @@ export class BoardCode {
     root.setAttribute("aria-hidden", "true");
     root.style.cssText = "position:absolute;left:-100000px;top:0;width:640px;";
     document.body.append(root);
-    this.nb = mod.createNotebook(root, { kernel: this.kernel, reactive: true, analyzer, ...this.parts.assets() });
+    this.nb = mod.createNotebook(root, { kernel: this.kernel, reactive: true, keepFallbackOutput: true, analyzer, ...this.parts.assets() });
     this.nb.load({ mode: "python", cells: [], autorun: "always" });
     if (this.pictures) this.nb.usePictures?.(this.pictures);
     this.highlight = (src) => (this.mode === "gnur" ? mod.highlightR(src) : this.mode === "matlab" ? mod.highlightMatlab(src) : this.mode === "magma" ? mod.highlightMagma(src) : mod.highlight(src, this.mode === "sage"));
@@ -329,7 +329,7 @@ export class BoardCode {
     this.token = digest;
     this.mode = mode;
     this.seed = seed;
-    const changed = items.filter((it) => relang || before.get(it.id) !== it.code).map((it) => it.id);
+    let changed = items.filter((it) => relang || before.get(it.id) !== it.code).map((it) => it.id);
     const same = now.length === items.length && items.every((it, i) => now[i].id === it.id);
     // items new here with a preview (a slow item's output, kept in the file:
     // preview.ts): shown, as stale, and not run, nor what reads them, until
@@ -340,6 +340,18 @@ export class BoardCode {
     for (const it of held) this.held.add(it.id);
     // (an item held whose code changed: run, as any edit, and what it holds with it)
     this.release(changed.filter((id) => before.has(id) && this.held.has(id)));
+    // A fallback item can define names indirectly (assign, globals, ...).
+    // Only an unchanged prefix is safe to keep. A deletion, language move,
+    // edit or reorder needs a fresh runtime and one replay in board order.
+    const replay = isFallbackMode(mode) && this.started && (relang ||
+      now.some((c: any, i: number) => items[i]?.id !== c.id || items[i].code !== c.ta.value));
+    if (replay) {
+      restartFallbacks(this.kernel);
+      // Let applyRemote load a new graph, not schedule the old graph's
+      // deletion effects in the empty runtime ahead of the replay.
+      this.kernel.reactive = null;
+      changed = items.map((it) => it.id);
+    }
     // (another document: its outputs drawn in its pictures' pixels, not the last one's, CORR-A48-2)
     if (this.recount && this.pictures) nb.usePictures?.(this.pictures);
     if (changed.length || !same) {
@@ -368,7 +380,9 @@ export class BoardCode {
     if (!changed.length) return changed;
     let report: any;
     const fresh = items.filter((it) => !before.has(it.id)), ns = this.cacheDoc();
-    if (nb.reactive && (held.length || (this.cache && ns && fresh.length))) {
+    // On replay, previously held previews and cache hits are still manual.
+    const waiting = replay ? items.filter((it) => this.held.has(it.id)) : held;
+    if (nb.reactive && (waiting.length || (this.cache && ns && fresh.length))) {
       // (every item registered, those not changed kept as they are)
       await nb.reactive.load({ stale: true, fresh: new Set(items.filter((it) => !changed.includes(it.id)).map((it) => it.id)) });
       // items new here whose outputs the board's cache has, under their keys
@@ -404,7 +418,7 @@ export class BoardCode {
         }
       }
       // (then the others run, but not what reads a held one, which would run it)
-      const blocked: Set<string> = nb.reactive.graph.closure([...held.map((it) => it.id), ...hits.keys()]);
+      const blocked: Set<string> = nb.reactive.graph.closure([...waiting.map((it) => it.id), ...hits.keys()]);
       this.started = true;
       report = await nb.runCells(changed.filter((id) => !blocked.has(id))).finally(() => this.changed());
     } else {
