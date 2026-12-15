@@ -833,9 +833,8 @@ class DataFrame(object):
         return self
 
     def _pd_held_split(self):
-        """Whether pandas is known to hold this frame in several blocks (_pd_split; a frame built another way: not
-        known, False)."""
-        return getattr(self, "_pd_split", False)
+        """Whether pandas is known to hold this frame in several blocks (_pd_split)."""
+        return self._pd_split
 
     def _pd_keep_split(self, out, split=None):
         """out, made block by block from this frame (an operation, fillna, rename): held in the blocks this frame's
