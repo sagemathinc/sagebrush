@@ -95,3 +95,93 @@ Recall <- function(...) 'mine'; f <- function(n) Recall(n - 1); f(3)
 on.exit <- function(...) cat('mine\n'); f <- function() { on.exit(cat('exit\n')); 1 }; f()
 #-- invisible-user
 invisible <- function(x) 'mine'; invisible(1)
+#-- own-quote
+f <- function(quote) quote(a); f(quote)
+#-- own-return
+f <- function(return) { return(1); 2 }; f(return)
+#-- own-switch
+f <- function(switch) switch('b', a = 1, b = 2); f(switch)
+#-- own-if
+f <- function(`if`) if (TRUE) 1 else 2; f(`if`)
+#-- own-brace
+f <- function(`{`) { 1; 2 }; f(`{`)
+#-- own-paren
+f <- function(`(`) (1 + 2); f(`(`)
+#-- own-for
+f <- function(`for`) { s <- 0; for (i in 1:3) s <- s + i; s }; f(`for`)
+#-- own-while
+f <- function(`while`) { i <- 0; while (i < 3) i <- i + 1; i }; f(`while`)
+#-- own-repeat
+f <- function(`repeat`) { i <- 0; repeat { i <- i + 1; if (i > 2) break }; i }; f(`repeat`)
+#-- own-break
+f <- function(`break`) { for (i in 1:3) { if (i == 2) break; cat(i, '\n') } }; f(`break`)
+#-- own-next
+f <- function(`next`) { for (i in 1:3) { if (i == 2) next; cat(i, '\n') } }; f(`next`)
+#-- own-function
+f <- function(`function`) { g <- function(x) x + 1; g(1) }; f(`function`)
+#-- own-assign-arrow
+f <- function(`<-`) { x <- 5; x }; f(`<-`)
+#-- own-assign-equals
+f <- function(`=`) { x = 5; x }; f(`=`)
+#-- own-superassign
+f <- function(`<<-`) { x <<- 9; x }; f(`<<-`)
+#-- own-andand
+f <- function(`&&`) TRUE && FALSE; f(`&&`)
+#-- own-oror
+f <- function(`||`) TRUE || FALSE; f(`||`)
+#-- own-tilde
+f <- function(`~`) class(y ~ x); f(`~`)
+#-- own-quote-through-promise
+g <- function(q) f(q); f <- function(quote) quote(a); g(quote)
+#-- own-quote-named
+f <- function(quote) quote(a); f(quote = quote)
+#-- own-quote-default-recursive
+f <- function(quote = quote) quote(a); f()
+#-- own-quote-global-function
+quote <- function(x) 'mine'; f <- function(quote) quote(a); f(quote)
+#-- own-quote-global-nonfunction
+quote <- 1; f <- function(quote) quote(a); f(quote)
+#-- own-return-in-loop
+f <- function(return) { for (i in 1:3) if (i == 2) return(i); 0 }; f(return)
+#-- missing-sum-direct
+f <- function(sum) sum(1); f()
+#-- missing-sum-for
+f <- function(sum) for(i in 1:2) sum(i); f()
+#-- missing-sum-while
+f <- function(sum) while(TRUE) sum(1); f()
+#-- missing-sum-repeat
+f <- function(sum) repeat sum(1); f()
+#-- missing-sum-if
+f <- function(sum) if (TRUE) sum(1); f()
+#-- missing-sum-brace
+f <- function(sum) { sum(1) }; f()
+#-- missing-length-for
+f <- function(length) for(i in 1:2) length(i); f()
+#-- missing-plus-for
+f <- function(`+`) for(i in 1:2) i + 1; f()
+#-- missing-c-while
+f <- function(c) while(TRUE) c(1); f()
+#-- missing-do-call
+f <- function(g) do.call("g", list(1)); f()
+#-- function-three-formals
+`function` <- function(a,b,c) missing(c); function(x) x
+#-- function-two-formals
+`function` <- function(a,b) 42; function(x) x
+#-- function-four-formals
+`function` <- function(a,b,c,d) c(missing(a), missing(b), missing(c), missing(d)); function(x) x
+#-- function-one-formal
+`function` <- function(a) 42; function(x) x
+#-- function-no-formals
+`function` <- function() 42; function(x, y = 2) x
+#-- function-third-is-null
+`function` <- function(a,b,c) is.null(c); function(x) x
+#-- function-empty-formals-null
+`function` <- function(a,b,c) is.null(a); function() 1
+#-- function-body-promise
+`function` <- function(a,b,c) b; function(x) 7
+#-- function-lambda
+`function` <- function(a,b,c) missing(c); \(x) x
+#-- function-local-two-formals
+f <- function() { `function` <- function(a, b) 'mine'; function(x) x }; f()
+#-- function-formals-length
+`function` <- function(a,b,c) length(a); function(x,y) x

@@ -446,6 +446,18 @@ def _expand(e, scipen=None, closure_block=False):
     if isinstance(e, RVector) or e is NULL:
         c = deparse_constant(e, scipen)
         return c if c is not None else "<vector>"
+    if isinstance(e, Formals):
+        # (the pairlist of formals a user's `function` gets, as R 4.5.3 deparses it: pairlist(x = 1) when each has a
+        # default, else as.pairlist(alist(x = , y = 2)); none is NULL)
+        if not e.items:
+            return "NULL"
+        complete = all(d is not MISSING for _, d in e.items)
+        parts = ["pairlist(" if complete else "as.pairlist(alist("]
+        for i, (nm, d) in enumerate(e.items):
+            if i:
+                parts += [", ", BREAK]
+            parts += [deparse_symbol(nm), " = "] + ([] if d is MISSING else [d])
+        return parts + [")" if complete else "))"]
     if not isinstance(e, Lang):
         return "<object>"
     fn, args = e.fn, e.args

@@ -407,12 +407,18 @@ class Session:
                             self.scopes, self.data_columns = [], None
                             self.frame, expr = e.frame, e.expr
                         elif isinstance(e, Lang):
-                            mode, expr, val = self._enter(e, konts)
+                            mode, expr, val = self._enter(e, konts, False)
                         elif e is MISSING:
                             # (an empty index, as in x[]: `[` reads it as all of x)
                             val, self.visible, mode = e, True, "return"
                         elif e is EMPTY_DOT:
                             raise RError("argument is missing, with no default")
+                        elif isinstance(e, Formals):
+                            # (a user's `function` forcing its first argument, _function_call: R's pairlist, NULL
+                            # when there are no formals)
+                            if e.items:
+                                raise NotSupported("a function's formal arguments as a value (a pairlist)")
+                            val, self.visible, mode = NULL, True, "return"
                         else:
                             raise NotSupported("evaluating this kind of value")
                         continue
@@ -596,31 +602,39 @@ class Session:
     def _find_function(self, call, frame, konts, candidate=None, syntax=False):
         """Call call's function as R finds it: the innermost binding of its name that is a function, an attached
         package's, then base's.  syntax: its name is one of SYNTAX_CALLS, base's being the syntax _enter runs."""
-        if isinstance(candidate, (RClosure, RBuiltin)):
-            return self._invoke(candidate, call, konts)
         name = call.fn.name
+        # (a user's `function` gets R's three arguments: function(a, b, c) missing(c) is FALSE, _function_call)
+        called = _function_call(call) if syntax and name == "function" else call
+        if isinstance(candidate, (RClosure, RBuiltin)):
+            return self._invoke(candidate, called, konts)
         scoped = self._data_function(name)
         if scoped is not None:
-            return self._invoke(scoped, call, konts)
+            return self._invoke(scoped, called, konts)
         while True:
             candidate, owner = self._binding(name, frame)
             if isinstance(candidate, (RClosure, RBuiltin)):
-                return self._invoke(candidate, call, konts)
+                return self._invoke(candidate, called, konts)
             if owner is None:
                 break
             frame = owner.parent
             if isinstance(candidate, _Promise):
+                if syntax and self._base_syntax(candidate, name):
+                    # (a formal whose argument is base's own function of the name, R 4.5.3: f <- function(quote)
+                    # quote(a); f(quote) is a: calling it is the syntax, whose value Rill doesn't represent)
+                    if name in ("break", "next"):
+                        # (R 4.5.3 runs a loop as compiled code, which a called break or next doesn't see:
+                        # f <- function(`break`) for (i in 1) break; f(`break`) is "Error in f(`break`) :")
+                        raise RError("no loop for break/next, jumping to top level")
+                    self.depth -= 1
+                    return self._enter(call, konts, True)
                 konts.append(("find_function", call, frame, syntax))
                 return "eval", candidate, None
             if candidate is MISSING:
-                # (in the call that looked it up, R 4.5.3: f <- function(g) g(1); f() is "Error in g(1) :")
-                err = _missing_error(name)
-                err.call = call
-                raise err
+                raise _missing_error(name)
         # (an attached package's function comes before base's, and before base's special forms: packages.py)
         target = self.attached_function(name)
         if target is not None:
-            return self._invoke(target, call, konts)
+            return self._invoke(target, called, konts)
         if name in ("missing", "on.exit", "Recall", "ifelse", "tryCatch"):
             return self._closure_special(name, call, konts)
         if syntax:
@@ -628,6 +642,22 @@ class Session:
             self.depth -= 1
             return self._enter(call, konts, True)
         return self._enter_builtin(name, call, konts)
+
+    def _base_syntax(self, promise, name):
+        """Whether unforced promise is a symbol, through promises of symbols, that ends at name bound nowhere but base:
+        its value is base's function of that name (a SYNTAX_CALLS one), as in f(quote) for f <- function(quote)."""
+        if self.scopes or self.data_columns is not None or self.attached_function(name) is not None:
+            return False
+        seen = set()
+        while True:
+            if (promise.value is not UNFORCED or id(promise) in seen or not isinstance(promise.expr, Sym)
+                    or _dot_index(promise.expr.name) is not None):
+                return False
+            seen.add(id(promise))
+            symbol = promise.expr.name
+            promise, _ = self._binding(symbol, promise.env)
+            if not isinstance(promise, _Promise):
+                return promise is None and symbol == name
 
     def _invoke(self, target, call, konts):
         if isinstance(target, RClosure) and (self.scopes or self.data_columns is not None):
@@ -1052,7 +1082,7 @@ class Session:
         st["at"] = None
         return None
 
-    def _enter(self, e, konts, resolved=False):
+    def _enter(self, e, konts, resolved):
         """Start evaluating call e: (mode, expr, val) for the loop.  resolved: e's function is known to be base's
         (_find_function found no user function of a SYNTAX_CALLS name)."""
         self.depth += 1
@@ -1164,7 +1194,7 @@ class Session:
         if name in ("&&", "||"):
             konts.append(("andand", e, 1, None))
             return "eval", args[0][1], None
-        return self._find_function(e, self.frame, konts)
+        return self._find_function(e, self.frame, konts, None, False)
 
     def _enter_builtin(self, name, e, konts):
         # Check the resolved builtin, not the source spelling: aliases and
@@ -1413,6 +1443,16 @@ def _control_arg(call, index):
     if arg is MISSING:
         raise RError("argument is missing, with no default")
     return arg
+
+
+def _function_call(call):
+    """call, function(formals) body, with the arguments R gives a user's function bound to `function`: the formals
+    (R's pairlist, NULL if there are none: the evaluator's Formals case), the body, and its srcref, which Rscript leaves
+    NULL (R 4.5.3: with `function` <- function(a, b) 42, function(x) x is "Error in function(x) x : unused argument
+    (NULL)").  It deparses as call does (fmt)."""
+    if len(call.args) != 2 or not isinstance(call.args[0][1], Formals):
+        return call
+    return Lang(call.fn, call.args + [(None, NULL)])
 
 
 def _missing_error(name):
