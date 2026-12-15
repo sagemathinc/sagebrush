@@ -11,6 +11,7 @@
 // kernel (one per notebook's interpreter: notebooks never share a runtime's variables), everything else to
 // Sagebrush's own, unchanged.
 
+import { lex, octaveName } from "../../src/matlab.ts";
 import { version, files } from "../vendor/octave/manifest.json";
 
 export const OCTAVE_BASE = "/vendor/octave/" + version + "/";
@@ -27,6 +28,29 @@ async function octaveFiles(signal) {
     return [name, bytes];
   }));
   return Object.fromEntries(entries);
+}
+
+// The renamer has reserved each ASCII spelling against all notebook
+// identifiers. Only replace lexer spans, never a matching string or comment.
+function octaveCode(code) {
+  const scoped = Object.create(null);
+  if (!code.includes("ʹ")) return { code, scoped };
+  const parts = [];
+  let tokens;
+  try { tokens = lex(code, true); }
+  catch { return { code, scoped }; } // let Octave diagnose the original input
+  let row = 1, start = 0, copied = 0;
+  for (const { t, v, line, col } of tokens) {
+    if (t !== "id" || !v.includes("ʹ")) continue;
+    const key = octaveName(v);
+    scoped[key] = v.slice(0, v.indexOf("ʹ"));
+    while (row < line) { start = code.indexOf("\n", start) + 1; row++; }
+    const at = start + col - 1;
+    parts.push(code.slice(copied, at), key);
+    copied = at + v.length;
+  }
+  parts.push(code.slice(copied));
+  return { code: parts.join(""), scoped };
 }
 
 export const FALLBACK_MODES = Object.freeze({
@@ -155,13 +179,17 @@ export class FallbackKernel {
     // (the reactive notebook's forget: names a rerun no longer defines, removed from the runtime's globals first. Every
     //  run carries the list, often empty; a forget alone comes as a run with no code)
     const forget = Array.isArray(opts.forget) ? opts.forget.filter((x) => typeof x === "string") : [];
-    if (forget.length) f.port.postMessage({ op: "forget", id: ++this.n, names: forget });
+    if (forget.length) f.port.postMessage({ op: "forget", id: ++this.n, names: mode.runtime === "octave" ? forget.map(octaveName) : forget });
     const id = ++this.n;
     f.runs.set(id, sink);
     if (!code.trim()) { f.port.postMessage({ op: "forget", id, names: [] }); return; }
     // (and what Sagebrush's own kernel is given to run a reactive cell: its key, private names, the cells above for
     //  _, __ and ___, page-order scoping's names)
     const key = String(opts.cell ?? "").replace(/[^A-Za-z0-9]/g, "");
+    if (mode.runtime === "octave") {
+      f.port.postMessage({ op: "run", id, ...octaveCode(code) });
+      return;
+    }
     const scoped = opts.scoped && typeof opts.scoped === "object" ? Object.fromEntries(Object.entries(opts.scoped).map(([k, v]) => [String(k), String(v)])) : null;
     f.port.postMessage({ op: "run", id, code, key, mangle: !!opts.mangle && !!key, above: Array.isArray(opts.above) ? opts.above.map(String) : null, scoped });
   }

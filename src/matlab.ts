@@ -34,6 +34,7 @@ interface Tok {
   line: number;
   col: number;
   sp: boolean; // whitespace (or a continuation) right before it
+  update?: boolean; // Octave read-modify-write target (analysis only)
   args?: string[]; // a command's words (format long)
   cont?: boolean; // (the end of input) the input ended in a continuation, `...`
 }
@@ -52,7 +53,36 @@ const OPS = ["==", "~=", "!=", "<=", ">=", "&&", "||", ".*", "./", ".\\", ".^", 
 // (save f -ascii); for any other name `x -1` is an expression.
 const DASH_COMMANDS = new Set(["save", "load", "format", "warning", "pkg", "close", "clear", "clearvars", "hold", "print", "graphics_toolkit", "addpath"]);
 
-export function lex(src: string): Tok[] {
+// The runtime spelling of a page-order identifier. The renamer checks
+// this same spelling against names taken anywhere in the notebook.
+export const octaveName = (name: string) => name.replace(/ʹ(\d+)$/, "__sb$1__");
+
+const OCTAVE_UPDATES = ["++", "--", "+=", "-=", "*=", "/=", "\\=", "^=", ".*=", "./=", ".\\=", ".^=", "&=", "|="];
+const OCTAVE_OPS = [...OCTAVE_UPDATES, ...OPS];
+
+// Mark the variable, including the base of a(i) or s.field, for both the
+// dependency analysis and the page-order renamer. Keep the source positions.
+function markUpdates(tokens: Tok[]) {
+  const stack: number[] = [], open = new Map<number, number>();
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.t !== "op") continue;
+    if ("([{".includes(t.v)) stack.push(i);
+    else if (")]}".includes(t.v) && stack.length) open.set(i, stack.pop()!);
+    if (!OCTAVE_UPDATES.includes(t.v)) continue;
+    let j = i - 1;
+    while (j >= 0) {
+      if (open.has(j)) j = open.get(j)! - 1;
+      else if (tokens[j].t === "id" && tokens[j - 1]?.t === "op" && tokens[j - 1].v === ".") j -= 2;
+      else break;
+    }
+    if (tokens[j]?.t === "id") tokens[j].update = true;
+    else if ((t.v === "++" || t.v === "--") && tokens[i + 1]?.t === "id") tokens[i + 1].update = true;
+  }
+}
+
+export function lex(src: string, octave = false): Tok[] {
+  const ops = octave ? OCTAVE_OPS : OPS;
   const out: Tok[] = [];
   const n = src.length;
   let i = 0, line = 1, lineStart = 0;
@@ -148,6 +178,11 @@ export function lex(src: string): Tok[] {
       let j = i + 1, s = "";
       while (true) {
         if (j >= n || src[j] === "\n") throw new MatlabSyntaxError("unterminated string", L, C);
+        if (octave && src[j] === "\\" && j + 1 < n) {
+          if (src[j + 1] === "\n") { line++; lineStart = j + 2; }
+          s += src[j++] + src[j++];
+          continue;
+        }
         if (src[j] === '"') {
           if (src[j + 1] === '"') { s += '"'; j += 2; continue; }
           break;
@@ -192,7 +227,7 @@ export function lex(src: string): Tok[] {
       i = j;
       continue;
     }
-    if (/[A-Za-z]/.test(c)) {
+    if (/[A-Za-z]/.test(c) || (octave && c === "_")) {
       let j = i;
       while (j < n && /[A-Za-z0-9_]/.test(src[j])) j++;
       // (a reactive notebook's page-order scoping names a later definition of x xʹ2, U+02B9 and digits, a suffix no
@@ -220,22 +255,27 @@ export function lex(src: string): Tok[] {
         while (src[k] === " " || src[k] === "\t") k++;
         const d = src[k] ?? "";
         // (`x abc`, `x 1` and `x 'abc'` cannot be expressions)
-        const isCmd = /[A-Za-z0-9']/.test(d) || (d === "-" && /[A-Za-z]/.test(src[k + 1] ?? "") && DASH_COMMANDS.has(w));
+        const isCmd = /[A-Za-z0-9']/.test(d) || (octave && d === '"') || (d === "-" && /[A-Za-z]/.test(src[k + 1] ?? "") && DASH_COMMANDS.has(w));
         if (isCmd) {
           const args: string[] = [];
           let a = k;
           let depth = 0; // (unquoted brackets open in the words)
-          while (a < n && src[a] !== "\n" && src[a] !== ";" && src[a] !== "," && src[a] !== "%") {
+          while (a < n && src[a] !== "\n" && src[a] !== ";" && src[a] !== "," && src[a] !== "%" && !(octave && src[a] === "#")) {
             if (src[a] === " " || src[a] === "\t" || src[a] === "\r") { a++; continue; }
             let word = "";
-            while (a < n && !/[\s;,%]/.test(src[a])) {
+            while (a < n && !/[\s;,%]/.test(src[a]) && !(octave && src[a] === "#")) {
               if ("([{".includes(src[a])) depth++;
               else if (")]}".includes(src[a]) && depth > 0) depth--;
-              if (src[a] === "'") {
-                a++;
+              if (src[a] === "'" || (octave && src[a] === '"')) {
+                const quote = src[a++];
                 while (a < n && src[a] !== "\n") {
-                  if (src[a] === "'") {
-                    if (src[a + 1] === "'") { word += "'"; a += 2; continue; }
+                  if (quote === '"' && src[a] === "\\" && a + 1 < n) {
+                    if (src[a + 1] === "\n") { line++; lineStart = a + 2; }
+                    word += src[a++] + src[a++];
+                    continue;
+                  }
+                  if (src[a] === quote) {
+                    if (src[a + 1] === quote) { word += quote; a += 2; continue; }
                     break;
                   }
                   word += src[a++];
@@ -258,7 +298,7 @@ export function lex(src: string): Tok[] {
       i = j;
       continue;
     }
-    let op = OPS.find((o) => src.startsWith(o, i));
+    let op = ops.find((o) => src.startsWith(o, i));
     if (!op) throw new MatlabSyntaxError(`invalid character '${c}'`, L, C);
     if (op === "!=") op = "~=";
     else if (op === "!") op = "~";
@@ -270,6 +310,7 @@ export function lex(src: string): Tok[] {
     i += op === "~=" && src[i] === "!" ? 2 : op === "~" && src[i] === "!" ? 1 : op.length;
   }
   out.push({ t: "eof", v: "", line, col: col(), sp, ...(cont ? { cont: true } : {}) });
+  if (octave) markUpdates(out);
   return out;
 }
 
@@ -356,7 +397,7 @@ class Parser {
   functions: FuncDef[] = [];
   private sawFunction = false;
 
-  constructor(private toks: Tok[]) {}
+  constructor(private toks: Tok[], private octaveUpdates?: Set<string>) {}
 
   peek(k = 0) { return this.toks[Math.min(this.i + k, this.toks.length - 1)]; }
   at(v: string, k = 0) { const t = this.peek(k); return (t.t === "op" || t.t === "kw") && t.v === v; }
@@ -385,7 +426,12 @@ class Parser {
       const t = this.peek();
       if (t.t === "eof") return stmts;
       if (this.at("function")) { this.sawFunction = true; this.functions.push(this.funcDef(ended)); continue; }
+      const start = this.i;
       stmts.push(...this.statementAndSep());
+      // A function's own updates stay in its workspace.
+      if (this.octaveUpdates) for (let j = start; j < this.i; j++) {
+        if (this.toks[j].update) this.octaveUpdates.add(this.toks[j].v);
+      }
     }
   }
 
@@ -2316,8 +2362,20 @@ export function unparse(e: Expr, prec = 0): string {
  * cells, and an error is reported (MATLAB's message on stderr) without ending
  * the session; `_matlab.cell_failed()` then says the cell failed.
  */
-export function matlabToPython(src: string, filename = "<matlab>", opts: { cell?: boolean; file?: boolean } = {}): string {
-  const p = new Parser(lex(src));
+export function matlabToPython(src: string, filename = "<matlab>", opts: { cell?: boolean; file?: boolean; octaveUpdates?: Set<string> } = {}): string {
+  let tokens = lex(src, !!opts.octaveUpdates);
+  if (opts.octaveUpdates) {
+    // Only for analysis. Keep the reads in x++ and x += y as x and x + y,
+    // and record the writes separately. Octave executes the original operators.
+    for (const t of tokens) {
+      // Leading underscores are legal in Octave. Use the same analysis
+      // escape as Python keywords to keep them distinct from emitter locals.
+      if (t.t === "id" && t.v.startsWith("_")) t.v = "_k_" + t.v;
+      if (t.t === "op" && OCTAVE_UPDATES.includes(t.v) && t.v.endsWith("=")) t.v = t.v.slice(0, -1);
+    }
+    tokens = tokens.filter(t => t.t !== "op" || (t.v !== "++" && t.v !== "--"));
+  }
+  const p = new Parser(tokens, opts.octaveUpdates);
   let stmts = p.program();
   // (`file`: a file run as the program, as `matlab -batch name` and `run name.m` run it.  A function file, one with
   // functions and no statement outside them, runs its first function with no arguments; without this the file only

@@ -778,20 +778,9 @@ def forget(names):
   // sends it an execute_request and turns what it publishes (stream, display_data, execute_result, error) and its
   // execute_reply into this page's messages. Octave runs synchronously in the worker, so Stop restarts it.
   function xeusWorker() {
-    // (the reactive notebook's cell-private names, x\u02b92 (src/notebook-reactive.ts SCOPE_SEP), aren't Octave
-    //  identifiers: Octave runs them as x__sb2__, and what it prints shows them as written, x)
-    const privateNames = new Map();
-    const toOctave = (s) => String(s).replace(/\b([A-Za-z]\w*)\u02b9(\d+)\b/g, (_, name, n) => {
-      const key = name + "__sb" + n + "__";
-      privateNames.set(key, name);
-      return key;
-    });
-    const fromOctave = (s) => String(s).replace(/\b[A-Za-z]\w*?__sb\d+__\b/g, (key) => privateNames.get(key) ?? key);
-    const unbundle = (b) => Object.fromEntries(Object.entries(b).map(([k, v]) =>
-      [k, k.startsWith("text/") && typeof v === "string" ? fromOctave(v) : v]));
-    // (the worker's own postMessage: the global one is the kernel's, below)
-    const post0 = postMessage.bind(self);
-    const post = (m) => post0(m?.t === "out" ? { ...m, text: fromOctave(m.text) } : m?.t === "display" ? { ...m, bundle: unbundle(m.bundle) } : m);
+    const privateNames = new Set();
+    // The worker's own postMessage: the global one is the kernel's, below.
+    const post = postMessage.bind(self);
     const say = (text) => post({ t: "loading", text: String(text) });
     let begin, sink = null, asked = null;
     let chain = new Promise((r) => (begin = r));
@@ -825,7 +814,19 @@ def forget(names):
       return n;
     }
     // (a display's data as it is: text/plain, text/html, image/png, application/vnd.plotly.v1+json, ...)
-    const bundleOf = (c) => c.data ?? {};
+    function bundleOf(c) {
+      const data = c.data ?? {};
+      // xeus labels a displayed variable in text/plain and in the first
+      // heading of a matrix. Never substitute in its value or a stream.
+      const key = /^([A-Za-z_]\w*) =/.exec(data["text/plain"])?.[1];
+      if (!key || !Object.hasOwn(sink.scoped, key)) return data;
+      const label = sink.scoped[key];
+      const out = { ...data, "text/plain": label + data["text/plain"].slice(key.length) };
+      const header = "<table><tr><th><i>";
+      if (data["text/html"]?.startsWith(header + key + "<"))
+        out["text/html"] = header + label + data["text/html"].slice(header.length + key.length);
+      return out;
+    }
     const plain = (s) => String(s).replace(/\x1b\[[0-9;]*m/g, "");
     // (what the kernel publishes: on its iopub channel, for the request going, and its reply on shell)
     function heard(m) {
@@ -833,8 +834,7 @@ def forget(names):
       if (!sink || m?.parent_header?.msg_id !== sink.msgId) return;
       const c = m.content ?? {};
       if (sink.completing) {
-        if (type === "stream" && c.name === "stdout") sink.text += c.text;
-        if (type === "execute_reply") sink.ok = c.status === "ok";
+        if (type === "complete_reply" && c.status === "ok") sink.matches = c.matches;
         return;
       }
       if (type === "stream") post({ t: "out", id: sink.id, text: String(c.text ?? ""), err: c.name === "stderr" });
@@ -905,31 +905,29 @@ def forget(names):
       post({ t: "ready", ms: Math.round(performance.now() - t0) });
       return { Module, xkernel, xserver };
     }
-    // Ask only about an identifier. Never run the expression to its left.
-    // Capture just this request's stream. No history, cell output or assignment.
+    // A native completion request includes workspace names and functions.
+    // Send only the prefix. No execution, diary output or execution count.
     function complete(rt, o) {
       const reply = { t: "complete", id: o.id };
       const prefix = /(?:^|[^.\w])([A-Za-z_]\w*)$/.exec(o.line)?.[1];
       if (!prefix) return post(reply);
-      // In this build completion_matches finds functions but omits workspace
-      // variables. Include who(prefix*) from the same top-level workspace.
-      const code = `builtin("disp", builtin("char", builtin("completion_matches", "${prefix}")));
-builtin("disp", builtin("char", builtin("who", "${prefix}*")));`;
-      const msg = message("execute_request", { code, silent: false, store_history: false, user_expressions: {}, allow_stdin: false, stop_on_error: false });
-      sink = { completing: true, msgId: msg.header.msg_id, text: "" };
+      const msg = message("complete_request", { code: prefix, cursor_pos: prefix.length });
+      sink = { completing: true, msgId: msg.header.msg_id };
       try {
         rt.xserver.notify_listener(msg);
-        if (sink.ok) {
+        if (Array.isArray(sink.matches)) {
           reply.prefix = prefix;
-          reply.matches = [...new Set(sink.text.split(/\s+/).filter((s) => s.startsWith(prefix) && !privateNames.has(s)))].slice(0, 500);
+          reply.matches = [...new Set(sink.matches.filter(s => s.startsWith(prefix) && !privateNames.has(s)))].slice(0, 500);
         }
       } catch { /* unavailable */ }
       finally { sink = null; }
       post(reply);
     }
     function run(rt, o) {
-      const msg = message("execute_request", { code: toOctave(o.code), silent: false, store_history: true, user_expressions: {}, allow_stdin: !!asked, stop_on_error: true });
-      sink = { id: o.id, msgId: msg.header.msg_id, error: false, shown: false, replied: false, held: new Map() };
+      const scoped = o.scoped ?? {};
+      for (const name of Object.keys(scoped)) privateNames.add(name);
+      const msg = message("execute_request", { code: o.code, silent: false, store_history: true, user_expressions: {}, allow_stdin: !!asked, stop_on_error: true });
+      sink = { id: o.id, scoped, msgId: msg.header.msg_id, error: false, shown: false, replied: false, held: new Map() };
       try {
         rt.xserver.notify_listener(msg);
       } catch (e) {
@@ -959,7 +957,8 @@ builtin("disp", builtin("char", builtin("who", "${prefix}*")));`;
         if (msg.op === "complete") { complete(rt, msg); return rt; }
         if (msg.op === "forget") {
           // (Octave's clear, of the names a rerun no longer defines)
-          const names = msg.names.map(toOctave).filter((x) => /^[A-Za-z]\w*$/.test(x));
+          const names = msg.names.filter((x) => /^[A-Za-z_]\w*$/.test(x));
+          for (const name of names) privateNames.delete(name);
           if (names.length) run(rt, { id: msg.id, code: `clear ${names.join(" ")}` });
           post({ t: "done", id: msg.id, ms: 0 });
           return rt;

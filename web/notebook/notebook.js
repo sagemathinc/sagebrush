@@ -1559,7 +1559,7 @@ export function createNotebook(root, opts = {}) {
           const key = mode + "\0" + code;
           if (!analyses.has(key)) {
             if (analyses.size > 2000) analyses.clear();
-            analyses.set(key, opts.analyzer.analyze(code, lang()).then((a) => {
+            analyses.set(key, opts.analyzer.analyze(code, lang(), mode === "octave").then((a) => {
               // (the analyzer failed, not the code: not kept, so that the next run asks again)
               if (a.error?.kind === "analyzer") analyses.delete(key);
               return a.error ? a : analysisFromWire(a);
@@ -1608,7 +1608,7 @@ export function createNotebook(root, opts = {}) {
           },
         } : {}),
         // page-order scoping (src/rename.ts in the analyzer's worker)
-        ...(opts.analyzer?.rename ? { rename: (q) => opts.analyzer.rename({ ...q, mode: lang(), sep: SCOPE_SEP }) } : {}),
+        ...(opts.analyzer?.rename ? { rename: (q) => opts.analyzer.rename({ ...q, mode: lang(), octave: mode === "octave", sep: SCOPE_SEP }) } : {}),
         status(id, st) {
           if (!shown()) return;
           // (out of the reactive notebook: nothing is shown for its runs, and a cell it had queued is runnable again)

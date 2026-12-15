@@ -374,3 +374,18 @@ test("Sage var(): an annotated private var() keeps its annotation (Codex #5436 f
   assert.ok(tree.body.some((st: any) => st._type === "AnnAssign" && st.target.id === "a" && st.annotation.id === "str"), JSON.stringify(tree.body.map((s: any) => s._type)));
   assert.ok(tree.body.some((st: any) => st._type === "Assign" && st.targets.some((t: any) => t.id === "_cell_abc_u")));
 });
+
+test("Octave updates read and define their target without enabling them in MATLAB", () => {
+  const analyze = (code: string) => analyzeCell(code, "c", { mode: "matlab", octave: true });
+  for (const op of ["+=", "-=", "*=", "/=", ".*=", "./=", "^="]) {
+    const a = analyze(`x ${op} y;`);
+    assert.deepEqual([sorted(a.defs), sorted(a.refs)], [["x"], ["x", "y"]], op);
+  }
+  for (const code of ["++x;", "x++;", "--x;", "x--;", "x(1)++;", "x.f += 1;"]) {
+    const a = analyze(code);
+    assert.deepEqual([sorted(a.defs), sorted(a.refs)], [["x"], ["x"]], code);
+  }
+  const local = analyze("x+1; function y=f(x); x++; y=x; endfunction");
+  assert.deepEqual(sorted(local.defs), ["f"]);
+  assert.throws(() => analyzeCell("x+=1;", "c", { mode: "matlab" }));
+});

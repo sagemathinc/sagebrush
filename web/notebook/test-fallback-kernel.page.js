@@ -149,6 +149,14 @@ window.prepareTabs = () => {
 window.run = async () => {
   const r = {};
 
+  {
+    const nb = notebook(routeFallback(innerKernel(), maker()), "octave", [
+      "kʹ2 = [1 2]'; # kʹ2\n%{\nkʹ2\n%}\ndisp('kʹ2'); disp(kʹ2)",
+    ]);
+    await runCell(nb, 0);
+    r.octave = pages.at(-1).got.find(m => m.op === "run")?.code;
+  }
+
   // 1. separate notebooks: each interpreter's router its own fallback kernel, and so its own runtime
   {
     const A = innerKernel(), B = innerKernel();

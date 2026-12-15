@@ -18,14 +18,14 @@ self.onmessage = (ev: MessageEvent) => {
   if (rename) {
     let sources: [string, string][] | null = null;
     try {
-      const r = renameRedefinitions(rename.cells, rename.name, new Set(rename.taken), rename.mode, rename.sep ?? "_");
+      const r = renameRedefinitions(rename.cells, rename.name, new Set(rename.taken), rename.mode, rename.sep ?? "_", rename.octave);
       sources = r ? [...r] : null;
     } catch {}
     postMessage({ id, sources });
     return;
   }
   try {
-    const a = analyzeCell(code, "c", { mode });
+    const a = analyzeCell(code, "c", { mode, octave: ev.data.octave });
     postMessage({ id, ...analysisToWire(a) });
   } catch (e: any) {
     postMessage({ id, error: { kind: e instanceof ImportStarError ? "import-star" : "syntax", message: String(e?.message ?? e) } });

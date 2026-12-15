@@ -35,6 +35,15 @@ export async function octaveChecks({ site, send, ev, ask, tab, check, transferre
   check(/^k = 3\s*$/.test(sc.text.trim()) && !sc.info?.error, "Octave: a cell-private name (k\u02b92) runs, and prints as k", sc);
   check((await oct("k = 8; disp(kʹ2)")).out === "3\n", "Octave: ordinary k and private k are independent");
   check((await oct("disp('plain__sb3__')")).out === "plain__sb3__\n", "Octave: unrelated text stays as written");
+  const literal = await oct("disp('kʹ2'); disp(length('kʹ2'))");
+  check(literal.out === "kʹ2\n4\n", "Octave: literal private spelling and UTF-8 length", literal);
+  const text = await oct(`disp("a\\"kʹ2"); # kʹ2
+disp('it''s kʹ2'); disp('k__sb2__ = text'); disp(kʹ2)`);
+  check(text.out === 'a"kʹ2\nit\'s kʹ2\nk__sb2__ = text\n3\n', "Octave: escaped quotes, comments and matching stream text", text);
+  const value = await oct("msgʹ2 = 'msg__sb2__ = text'");
+  check(value.text.trim() === "msg = msg__sb2__ = text", "Octave: only the displayed name changes", value);
+  const matrix = await oct("vecʹ2 = [1 2]");
+  check(/^vec =/.test(matrix.text) && matrix.disp[0]?.["text/html"]?.includes("<i>vec<"), "Octave: matrix labels in both display formats", matrix);
   const er = await oct("disp('before')\nerror('my:id', 'boom %d', 3)\ndisp('after')");
   check(er.info?.error === true && /^before\n\[err\].*boom 3/s.test(er.out) && !/after/.test(er.out), "Octave: error fails the cell after prior output", er);
   const plt = await oct("t = linspace(0, 2*pi, 50); plot(t, sin(t)); title('sine')");
@@ -46,6 +55,14 @@ export async function octaveChecks({ site, send, ev, ask, tab, check, transferre
   await ev("window.answer = 'a'.repeat(65535) + 'é'");
   check((await oct("disp(length(input('text?', 's')))")).out === "65537\n", "Octave: UTF-8 input across chunks");
   check((await oct("disp(version())")).out === "10.3.0\n", "Octave: pinned version");
+  const cellNumber = r => Number(/cell\[(\d+)\]/.exec(r.out)?.[1]);
+  const prior = await oct("error('prior')");
+  await oct("diary review.txt");
+  await tab("octave", "linsp", "linspace");
+  const diary = await oct("diary off; disp(length(fileread('review.txt')))");
+  const next = await oct("error('next')");
+  check(diary.out === "0\n", "Octave: Tab leaves the diary empty", diary);
+  check(cellNumber(next) === cellNumber(prior) + 3, "Octave: Tab consumes no cell number", [prior, next]);
   await oct("my_long_name = 123; ans = 91;");
   await tab("octave", "answer = linsp", "answer = linspace");
   await tab("octave", "my_lo", "my_long_name");
@@ -75,10 +92,16 @@ export async function octaveChecks({ site, send, ev, ask, tab, check, transferre
     const kernel = new FallbackKernel(), worker = new Worker("/sagebrush-analyze.js");
     const modes = [], waiting = new Map();
     worker.onmessage = ({data}) => waiting.get(data.id)(data);
-    const analyzer = { analyze(code, mode) {
-      const id = modes.push(mode);
-      return new Promise(resolve => { waiting.set(id, resolve); worker.postMessage({id, code, mode}); });
-    } };
+    let seq = 0;
+    const request = msg => new Promise(resolve => {
+      const id = ++seq;
+      waiting.set(id, resolve);
+      worker.postMessage({id, ...msg});
+    });
+    const analyzer = {
+      analyze(code, mode, octave) { modes.push(mode); return request({code, mode, octave}); },
+      rename: rename => request({rename}).then(r => r.sources),
+    };
     const nb = createNotebook(document.body.appendChild(document.createElement("div")), { kernel, reactive: true, analyzer });
     nb.load({ mode: "octave", cells: [{ id:"a", code:"vec = [3 4];" }, { id:"b", code:"disp(sum(vec))" }] });
     const [a, b] = nb.cells();
@@ -88,11 +111,38 @@ export async function octaveChecks({ site, send, ev, ask, tab, check, transferre
     nb.setInput(a, "vec = [6 7];");
     await nb.run(a);
     const after = b.out.textContent.trim();
+    async function run(codes, edit) {
+      nb.load({ mode: "octave", cells: codes.map((code, i) => ({ id: "c" + i, code })) });
+      await nb.runAll();
+      const outputs = () => nb.cells().map(c => c.out.textContent.trim());
+      const initial = outputs();
+      if (!edit) return initial;
+      const first = nb.cells()[0];
+      nb.setInput(first, edit);
+      await nb.run(first);
+      return [initial, outputs()];
+    }
+    const collision = await run(["x=1;", "x__sb2__=99;", "x=2;", "disp([x x__sb2__])"]);
+    const later = await run(["a=1;", "a=2;", "a__sb2__=8;", "a__sb3__=9;", "disp([a a__sb2__ a__sb3__])"]);
+    const separate = await run(["x=10;", "x+=1;", "disp(x)"], "x=20;");
+    const together = await run(["x=10; x+=1;", "disp(x)"], "x=20; x+=1;");
+    const chain = await run(["x=10;", "x-=2;", "x*=3;", "x/=2;", "++x;", "x++;", "--x;", "x--;", "disp(x)"], "x=20;");
+    const indexed = await run(["_v=[1 2];", "_v(2)+=3;", "disp(_v)"], "_v=[3 4];");
+    const nested = await run(["v=10;", "y=v++; z=++v;", "disp([v y z])"], "v=20;");
+    const syntax = await run(["x=10;", "if !0 && x != 0, x+=1; endif; # comment", "while x<12, x++; endwhile;", ${JSON.stringify(String.raw`printf("x=\"%d\"\n",x)`)}], "x=20;");
     worker.terminate();
     kernel.restart();
-    return { modes, before, after };
+    return { modes, before, after, collision, later, separate, together, chain, indexed, nested, syntax };
   })()`, 30000);
   check(reactive.modes.length && reactive.modes.every(m => m === "matlab") && reactive.before === "7" && reactive.after === "13", "Octave: MATLAB analysis, reactive reader reruns", reactive);
+  const result = rows => rows.every((v, i) => !v || i === rows.length - 1) && rows.at(-1).replace(/\s+/g, " ");
+  check(result(reactive.collision) === "2 99", "Octave: a generated name cannot overwrite an ordinary variable", reactive.collision);
+  check(result(reactive.later) === "2 8 9", "Octave: later identifiers also reserve their spellings", reactive.later);
+  for (const [name, before, after] of [["separate", "11", "21"], ["together", "11", "21"], ["chain", "12", "27"],
+    ["indexed", "1 5", "3 7"], ["nested", "12 10 12", "22 20 22"], ["syntax", 'x="12"', 'x="21"']]) {
+    const pair = reactive[name];
+    check(result(pair[0]) === before && result(pair[1]) === after, "Octave: reactive Run All and edit, " + name, pair);
+  }
   check(await bytes("new notebook") === 0, "Octave: new notebook transfers zero runtime bytes");
 
   check(await ev(`fetch("${paths[0]}", {credentials:"omit"}).then(r => /immutable/.test(r.headers.get("cache-control")))`), "Octave: immutable HTTP caching");
@@ -109,7 +159,10 @@ export async function octaveChecks({ site, send, ev, ask, tab, check, transferre
   check(pages[base + "LICENSES"]?.includes("GNU GENERAL PUBLIC LICENSE") && pages[base + "LICENSES"].includes(sources), "Octave: About reaches licenses with the source location");
   check(Object.keys(pin.files).every(name => md.includes("| " + name + " |")), "Octave: About reaches the source inventory for every artifact");
   const { archives, markdown } = sourceManifest();
-  check(md === markdown, "Octave: published recipe and package evidence matches the pinned inventory");
+  const matches = text => text === markdown;
+  const recipe = archives.find(a => a.packageSha256);
+  check(!matches(markdown.replace(`(${base}source/${recipe.file})`, "")), "Octave: removing a recipe link fails the inventory comparison");
+  check(matches(md), "Octave: published recipe and package evidence matches the pinned inventory");
   for (const { file, sha256 } of archives) {
     const path = base + "source/" + file;
     const hash = await ev(`fetch("${path}").then(async r => r.ok && Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await r.arrayBuffer())), b => b.toString(16).padStart(2, "0")).join(""))`);

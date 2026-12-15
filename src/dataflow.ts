@@ -647,7 +647,7 @@ class Visitor {
  * Magma cells after translation to Python, as they run.  In Sage, a top-level
  * `var('x y')` (or `function('f')`) defines its names, as running it does.
  */
-export function analyzeCell(source: string, cellId = "c", opts: { mode?: DocumentMode; strict?: boolean; rNames?: boolean } = {}): CellAnalysis {
+export function analyzeCell(source: string, cellId = "c", opts: { mode?: DocumentMode; strict?: boolean; rNames?: boolean; octave?: boolean } = {}): CellAnalysis {
   // (R, lib/_rill: never parsed as Python)
   if (opts.mode === "r") {
     const none = { defs: new Set<string>(), refs: new Set<string>(), deleted: new Set<string>(), mutations: new Set<string>(), imports: new Map<string, string>(), unbinds: new Set<string>(), outputs: new Set<string>() };
@@ -664,12 +664,13 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   // code %time and %timeit run is in the tree, %timeit's in its own function)
   const ipython = !isTranslated(opts.mode);
   if (ipython) source = ipythonSyntax(source, opts.mode === "sage");
+  const octaveUpdates = opts.octave ? new Set<string>() : undefined;
   if (opts.mode === "sage") source = preparse(source);
   // (the translation's `from _magma import *` brings Magma's functions, not the notebook's names)
   else if (opts.mode === "magma") source = magmaToPython(source, "<cell>").replace(/^from _magma import \*\n/, "");
   // (MATLAB's translation, in cell mode: its two first lines are the runtime's,
   // and its own names (_m, _L, temporaries) start with _, the cell's own)
-  else if (opts.mode === "matlab") source = matlabToPython(source, "<cell>", { cell: true }).replace(/^import _matlab as _m\n_m\.begin\([^\n]*\)\n/, "");
+  else if (opts.mode === "matlab") source = matlabToPython(source, "<cell>", { cell: true, octaveUpdates }).replace(/^import _matlab as _m\n_m\.begin\([^\n]*\)\n/, "");
   const tree = parse(source, "exec") as Node;
   // (the visit below reshapes the tree: MATLAB's names passed as text are read first)
   const mnames = opts.mode === "matlab" ? matlabNames(tree) : null;
@@ -723,6 +724,7 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     for (const n of mn.keywordDefs) defs.add(n);
     // (and read: the translation looks it up by its text, "_k_lambda" in globals())
     for (const n of mn.lookups) if (n.startsWith(KW)) refs.add(n.slice(KW.length));
+    if (octaveUpdates) for (const n of octaveUpdates) defs.add(n.startsWith(KW) ? n.slice(KW.length) : n);
   }
   return {
     defs,

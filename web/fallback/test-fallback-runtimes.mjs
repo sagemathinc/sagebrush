@@ -34,9 +34,12 @@ try {
   if (octave) {
     const { missing } = sourceManifest();
     check(!missing.length, "Octave: verified corresponding source for every artifact", missing);
-    if (!existsSync(join(dist, "vendor/octave"))) throw new Error("No staged Octave runtime");
+    // Local black-box tests may use the pinned files outside all build and
+    // distribution directories. Keep every source and hash check active.
+    const vendor = join(process.env.SAGEBRUSH_OCTAVE_TEST === "1" ? join(web, "../dist-test") : dist, "vendor/octave");
+    if (!existsSync(vendor)) throw new Error("No Octave runtime");
     cpSync(join(dist, "index.html"), join(site, "notebook.html"));
-    cpSync(join(dist, "vendor/octave"), join(site, "vendor/octave"), { recursive: true });
+    cpSync(vendor, join(site, "vendor/octave"), { recursive: true });
     cpSync(join(dist, "sagebrush-analyze.js"), join(site, "sagebrush-analyze.js"));
   }
   cpSync(join(dist, "_headers"), join(site, "_headers"));
