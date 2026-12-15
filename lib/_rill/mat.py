@@ -1578,11 +1578,15 @@ def print_matrix(x, write, opts, quote=True):
     cols = _column_strings(x, nr, nc, opts, quote)
     # (an empty complex column needs space for the "+" and "i": R 4.5.3, outer(complex(), c(a = 1), "+"))
     empty = 2 if x.type == "complex" and nr == 0 else 0
-    return print_columns(nr, rn, heads, cols, write, opts.width, left=x.type == "character", empty=empty)
+    # (a matrix's line is always narrower than the width: a block of exactly opts.width wraps its last column, with
+    # rows or without, R 4.5.3: print(matrix(1:15, 1), width = 85) puts [,15] on a second line, width 86 doesn't)
+    return print_columns(nr, rn, heads, cols, write, opts.width, left=x.type == "character", empty=empty, strict=True)
 
 
-def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None):
-    """Print preformatted matrix columns, repeating row labels when they wrap."""
+def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None,
+                  strict=False):
+    """Print preformatted matrix columns, repeating row labels when they wrap. strict: a line must be narrower than
+    width (a matrix's rule); otherwise a line of exactly width fits when there are rows."""
     nc = len(heads)
     if rn is not None:
         rlab = ["<NA>" if s is None else s for s in rn.data]
@@ -1600,7 +1604,7 @@ def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0,
     spacer = " " * gap
     # (a matrix of no rows wraps its headings one column earlier: a line of exactly width doesn't fit, R 4.5.3,
     # print(matrix(integer(), 0, 15), width = 85) puts [,15] on a second line, widths 84 and 86 as below)
-    room = width - 1 if nr == 0 else width
+    room = width - 1 if strict or nr == 0 else width
     j0 = 0
     while j0 < nc:
         j1, w = j0, rw
