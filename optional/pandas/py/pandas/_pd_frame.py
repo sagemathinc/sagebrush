@@ -372,6 +372,8 @@ class DataFrame(object):
             if copy is not True:
                 shared = _SHARED_LAYOUT_UNKNOWN if data._pd_unicode_one_block() is None else True
                 data._pd_shared = self._pd_shared = shared
+            if dtype is None:
+                data._pd_carry_rowblk(self, range(len(data._pd_cols)))
         else:
             one = not (isinstance(data, dict) and copy is False)
         if one:
@@ -436,6 +438,10 @@ class DataFrame(object):
             n, m = data.shape
             cols = [column_from(data[:, j].copy(), want) for j in range(m)]
             self._pd_init_checked(cols, columns, index, n)
+            if want is not None and want is not STR and want != str(data.dtype):
+                # (pandas casts the array as it is, row-major, and takes its transpose as the block: one block whose
+                # rows are contiguous; an array it doesn't cast it copies into a block of contiguous columns)
+                self._pd_rowblk = tuple(self._pd_cols)
             return
         # (a set is values in its own order, as pandas takes it for a frame; a Series refuses one)
         data = list(data) if isinstance(data, (set, frozenset)) else listed(data)
@@ -857,6 +863,8 @@ class DataFrame(object):
                 if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
         if axis in (1, "columns"):
             return self._pd_reduce_rows(op, skipna, [self._pd_cols[j] for j in keep])
+        if axis is None:
+            return self._pd_reduce_all(op, skipna, [self._pd_cols[j] for j in keep])
         vals = [R.reduce_column(self._pd_cols[j], op, skipna) for j in keep]
         labels = self._pd_columns._pd_take(keep)
         if op == "count":
@@ -970,19 +978,84 @@ class DataFrame(object):
         out[none] = float("nan")
         return out
 
-    def sum(self, axis=None, skipna=True, numeric_only=False, min_count=0, **kwargs):
+    def _pd_reduce_all(self, op, skipna, sel):
+        """A reduction over both axes (axis=None) of the columns sel: one
+        scalar, as pandas 3.1.0 gives it (measured on the oracle).  pandas
+        reduces the frame's values, a 2-D array of the columns' common
+        dtype, so:
+
+        - numbers of one kind, or only bools: NumPy's result_type of the
+          columns (int8 with uint8 int16, int32 with float32 float64),
+          reduced as a Series of that dtype is.  The values are summed in
+          the order the frame's values hold them (_pd_values_in_block_order:
+          column after column, or row after row for one block with
+          contiguous rows, a transposed frame's); but with skipna=True and a
+          missing value, pandas fills a row-ordered copy of them, so then
+          the float sum and mean add them row by row;
+        - only str columns: as a str Series of all the values, column after
+          column (pandas concatenates their arrays);
+        - anything else (str or bools with other columns, object columns)
+          is an object array, reduced one value at a time in that same
+          block order: the sum adds them (8 for True, False, 3, 4), min and
+          max compare with <= and >= (a tie keeps the first, True before
+          1), and the mean takes the values as float64, the first value
+          that isn't a number, in row order, raising TypeError;
+        - no columns: pandas' ValueError.
+
+        Datetime and category columns, and missing values in an object
+        array (pandas fills or propagates them differently per operation),
+        are refused."""
+        if not sel:
+            raise ValueError("no types given")
+        from . import _pd_category as CT
+        if any(c.dtype is DT or isinstance(c, CT.CatColumn) for c in sel):
+            raise _unsupported("DataFrame.%s(axis=None) of a frame with a datetime or category column" % op)
+        ds = [c.dtype for c in sel]
+        if all(d in INTS or d in FLOATS for d in ds) or all(d == "bool" for d in ds):
+            d = "bool" if ds[0] == "bool" else str(np.result_type(*ds))
+            filled = d in FLOATS and skipna and any(bool(c.isna().any()) for c in sel)
+            flat = self._pd_values_in_block_order(sel, d, True if filled else None)
+            return R.reduce_column(Column(d, flat), op, skipna)
+        if all(d is STR for d in ds):
+            return R.reduce_column(Column(STR, [v for c in sel for v in c._pd_values]), op, skipna)
+        if any(bool(c.isna().any()) for c in sel):
+            raise _unsupported("DataFrame.%s(axis=None) of a frame of mixed dtypes with missing values" % op)
+        vals = self._pd_values_in_block_order(sel)
+        if op == "mean":
+            for v in self._pd_values_in_block_order(sel, row_major=True):
+                if isinstance(v, str):
+                    raise TypeError("Could not convert %r to numeric" % (v,))
+                if not isinstance(v, (bool, int, float, np.bool_, np.integer, np.floating)):
+                    raise _unsupported("DataFrame.mean(axis=None) of a frame holding %s values" % type(v).__name__)
+            return R.reduce_column(Column("float64", np.array([float(v) for v in vals], dtype=np.float64)), op, skipna)
+        if not vals:
+            return 0 if op == "sum" else float("nan")
+        r = vals[0]
+        for v in vals[1:]:
+            if op == "sum":
+                r = r + v
+            elif op == "min":
+                r = r if r <= v else v
+            else:
+                r = r if r >= v else v
+        return r
+
+    def sum(self, axis=0, skipna=True, numeric_only=False, min_count=0, **kwargs):
         return self._pd_reduce("sum", axis, skipna, numeric_only, kwargs, min_count)
 
-    def mean(self, axis=None, skipna=True, numeric_only=False, **kwargs):
+    def mean(self, axis=0, skipna=True, numeric_only=False, **kwargs):
         return self._pd_reduce("mean", axis, skipna, numeric_only, kwargs)
 
-    def min(self, axis=None, skipna=True, numeric_only=False, **kwargs):
+    def min(self, axis=0, skipna=True, numeric_only=False, **kwargs):
         return self._pd_reduce("min", axis, skipna, numeric_only, kwargs)
 
-    def max(self, axis=None, skipna=True, numeric_only=False, **kwargs):
+    def max(self, axis=0, skipna=True, numeric_only=False, **kwargs):
         return self._pd_reduce("max", axis, skipna, numeric_only, kwargs)
 
-    def count(self, axis=None, numeric_only=False):
+    def count(self, axis=0, numeric_only=False):
+        if axis is None:
+            # (pandas 3: count has no reduction over both axes)
+            raise ValueError("No axis named None for object type DataFrame")
         return self._pd_reduce("count", axis, True, numeric_only, {})
 
     def _pd_truth(self, op, axis, bool_only, skipna, kwargs):
@@ -1070,6 +1143,29 @@ class DataFrame(object):
         columns, or several interleaved into a new array)."""
         rb = self._pd_rowblk
         return bool(rb) and len(rb) == len(self._pd_cols) and {id(c) for c in rb} == {id(c) for c in self._pd_cols}
+
+    def _pd_values_in_block_order(self, sel, d=None, row_major=None):
+        """The values of the columns sel, flat, in the order pandas' frame values (DataFrame.values) hold them in
+        memory, the order the reductions over both axes walk them: column after column, or row after row.
+        row_major=None: the frame's own layout, row after row only when the columns are all of the frame's and
+        it is one block with contiguous rows (_pd_rows_contiguous); True: row after row (a C-ordered copy, as
+        nanops' fill of missing values makes).  d: a numpy array of that dtype; None: a list of the values as
+        Column.tolist gives them."""
+        if row_major is None:
+            row_major = len(sel) == len(self._pd_cols) and self._pd_rows_contiguous()
+        m = len(sel)
+        if d is not None:
+            arrs = [c._pd_values.astype(d) for c in sel]
+            if not row_major or m < 2:
+                return np.concatenate(arrs) if arrs else np.array([], dtype=d)
+            flat = np.empty(len(self) * m, dtype=d)
+            for j, a in enumerate(arrs):
+                flat[j::m] = a
+            return flat
+        lists = [c.tolist() for c in sel]
+        if not row_major:
+            return [v for vals in lists for v in vals]
+        return [vals[i] for i in range(len(self)) for vals in lists]
 
     def _pd_same_blocks(self, out, consolidated=False):
         # (out, derived block by block from self: one block where self is (or where pandas consolidates it))
@@ -1356,6 +1452,9 @@ class DataFrame(object):
         out = DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy())
         # (pandas casts block by block: one block stays one where all the columns had one dtype)
         one = not isinstance(dtype, dict) and all(c.dtype == self._pd_cols[0].dtype for c in self._pd_cols)
+        if not isinstance(dtype, dict):
+            # (each block cast as it is: one with contiguous rows keeps them)
+            self._pd_carry_rowblk(out, range(len(self._pd_cols)))
         return self._pd_same_blocks(out) if one else out
 
     def sort_values(self, by, *, axis=0, ascending=True, inplace=_INPLACE, kind="quicksort", na_position="last",
