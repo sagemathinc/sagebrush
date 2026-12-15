@@ -1237,6 +1237,44 @@ mod tests {
         assert_eq!(lll(&b, m, cap_bits(3, 26).unwrap()).err().unwrap().what, "work");
     }
 
+    /// A work refusal needs more than it reports remaining (#5993): [I_8 | a],
+    /// a = (0, ..., 0, 2^256), under 3,570,000 is refused at L^2's proof
+    /// check admission, with most of the work still left; that refusal
+    /// reported need 1212 against 3,569,778 remaining. And so for every limit
+    /// on the way, whichever stop refuses.
+    #[test]
+    fn work_refusal_needs_more_than_remains() {
+        let rows = || -> Vec<Vec<BigInt>> {
+            (0..8).map(|i| (0..9).map(|j| if j == i { BigInt::from(1) } else if i == 7 && j == 8 { BigInt::from(1) << 256usize } else { BigInt::zero() }).collect()).collect()
+        };
+        let b = Budget::new(Limits { work: 3_570_000, ..Limits::UNLIMITED });
+        let e = reduce(&b, rows()).err().unwrap();
+        assert_eq!(e.what, "l2 work", "{e}");
+        assert!(e.need > e.remaining, "{e}");
+        // and the need is the admission's boundary: with that much at L^2's
+        // entry the proof check is admitted, with one unit less it is
+        // refused again, needing the same
+        let short = e.need - e.remaining;
+        let b = Budget::new(Limits { work: 3_570_000 + short - 1, ..Limits::UNLIMITED });
+        let e1 = reduce(&b, rows()).err().unwrap();
+        assert_eq!((e1.what, e1.need, e1.remaining), ("l2 work", e.need, e.need - 1), "{e1}");
+        let b = Budget::new(Limits { work: 3_570_000 + short, ..Limits::UNLIMITED });
+        if let Err(e2) = reduce(&b, rows()) {
+            assert_ne!(e2.what, "l2 work", "admitted with its need: {e2}");
+        }
+        let mut refused = 0;
+        let mut work = 1000u64;
+        while work < 8_000_000 {
+            let b = Budget::new(Limits { work, ..Limits::UNLIMITED });
+            if let Err(e) = reduce(&b, rows()) {
+                assert!(e.need > e.remaining, "work {work}: {e}");
+                refused += 1;
+            }
+            work += work / 8;
+        }
+        assert!(refused > 0);
+    }
+
     /// The leading principal minors of the Gram matrix, by fraction-free
     /// elimination: d_1, ..., d_n.
     fn gram_dets(m: &[Vec<BigInt>]) -> Vec<BigInt> {

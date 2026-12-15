@@ -15,9 +15,11 @@ export interface AnalysisWire {
   outputs?: string[];
   mayShow?: boolean;
   injects?: string[];
+  injectedBy?: [string, string][];
+  lateReads?: string[];
   opaque?: boolean;
-  ordered?: { defs: string[]; refs: string[]; deleted: string[]; fnRefs: string[] };
-  opaqueKind?: "session" | "dispatch";
+  ordered?: { defs: string[]; refs: string[]; deleted: string[]; fnRefs: string[]; mutates: string[] };
+  opaqueKind?: "session" | "dispatch" | "unknown";
 }
 
 export function analysisToWire(a: CellAnalysis): AnalysisWire {
@@ -31,8 +33,10 @@ export function analysisToWire(a: CellAnalysis): AnalysisWire {
     ...(a.outputs ? { outputs: [...a.outputs] } : {}),
     ...(a.mayShow !== undefined ? { mayShow: a.mayShow } : {}),
     ...(a.injects ? { injects: [...a.injects] } : {}),
+    ...(a.injectedBy ? { injectedBy: [...a.injectedBy] } : {}),
+    ...(a.lateReads ? { lateReads: [...a.lateReads] } : {}),
     ...(a.opaque ? { opaque: true } : {}),
-    ...(a.ordered ? { ordered: { defs: [...a.ordered.defs], refs: [...a.ordered.refs], deleted: [...a.ordered.deleted], fnRefs: [...a.ordered.fnRefs] } } : {}),
+    ...(a.ordered ? { ordered: { defs: [...a.ordered.defs], refs: [...a.ordered.refs], deleted: [...a.ordered.deleted], fnRefs: [...a.ordered.fnRefs], mutates: [...a.ordered.mutates] } } : {}),
     ...(a.opaqueKind ? { opaqueKind: a.opaqueKind } : {}),
   };
 }
@@ -48,8 +52,10 @@ export function analysisFromWire(w: AnalysisWire): CellAnalysis {
     ...(w.outputs ? { outputs: new Set(w.outputs) } : {}),
     ...(w.mayShow !== undefined ? { mayShow: w.mayShow } : {}),
     ...(w.injects ? { injects: new Set(w.injects) } : {}),
+    ...(w.injectedBy ? { injectedBy: new Map(w.injectedBy) } : {}),
+    ...(w.lateReads ? { lateReads: new Set(w.lateReads) } : {}),
     ...(w.opaque ? { opaque: true } : {}),
-    ...(w.ordered ? { ordered: { defs: new Set(w.ordered.defs), refs: new Set(w.ordered.refs), deleted: new Set(w.ordered.deleted), fnRefs: new Set(w.ordered.fnRefs) } } : {}),
+    ...(w.ordered ? { ordered: { defs: new Set(w.ordered.defs), refs: new Set(w.ordered.refs), deleted: new Set(w.ordered.deleted), fnRefs: new Set(w.ordered.fnRefs), mutates: new Set(w.ordered.mutates ?? []) } } : {}),
     ...(w.opaqueKind ? { opaqueKind: w.opaqueKind } : {}),
   };
 }

@@ -1416,14 +1416,17 @@ async function forgetProducerComplete() {
   // it does nothing and its marker survives; after a reload, every id replayed, the marker retired only then)
   const { t, P } = await forgetPair();
   W.configureD11({ ...SMALL, fails: 100 });
-  let pages = 0;
-  W.setConfirmedCut(() => { if (++pages >= 2) throw new Error("producer paused (test)"); });
+  // (the producer's real pause awaited, its second page refused, never a time window: each page commits in its own
+  //  transaction, so the first page's ledger rows are committed by then; 30 s without it fails the row, not a hang)
+  let pages = 0, onPause;
+  const paused = new Promise((r) => (onPause = r));
+  W.setConfirmedCut(() => { if (++pages >= 2) { onPause(true); throw new Error("producer paused (test)"); } });
   const run = t.a.apply([t.both({ op: "forget", path: "/p", kind: "folder", fid: P.id })[0]]).catch((e) => e);
-  await sleep(300);
+  const didPause = await Promise.race([paused, sleep(30000).then(() => false)]);
   await W.runReplay(t.a.w, t.a.ns);
   const m = await W.replayOf(t.a.w, t.a.ns);
   const ledger = (await raw(t.a.w.ws, "syncIndex")).filter((r) => String(r.ns).includes("~forget")).length;
-  check(m?.kind === "forget" && ledger >= 1 && (await t.a.w.stat("/p/s/f0.txt")), `the producer paused mid-rewrite: the replay driven directly does nothing, its marker kept (${J({ marker: m?.phase, ledger })})`);
+  check(didPause && m?.kind === "forget" && ledger >= 1 && (await t.a.w.stat("/p/s/f0.txt")), `the producer paused mid-rewrite: the replay driven directly does nothing, its marker kept (${J({ paused: didPause, marker: m?.phase, ledger })})`);
   W.setConfirmedCut(null);
   W.configureD11(SMALL);
   await run;

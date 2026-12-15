@@ -256,9 +256,15 @@ try {
       s.close();
     }
     {
-      const s = await serve(() => [[{ type: "service_worker", webSocketDebuggerUrl: "ws://x" }], 0]);
-      const r = await timed(devtoolsTargets(s.port, 800));
-      check(/didn't list a page within 0\.8 s/.test(r.err ?? "") && /no page target yet/.test(r.err ?? "") && r.ms < 1000, "a target list with no page is not taken", r);
+      // (a 5 s bound, not 0.8 s: this row is about what an answer with no page does, so at least one answer must come
+      //  inside the bound. On a busy hosted runner a first request to this server took over 0.8 s, so the bound ran
+      //  out on an aborted request, and the reason named the abort instead (train #15748). How long the bound holds
+      //  is the next row's and the two rows above's to say. Each answer takes 105 ms, so the bound usually cuts a
+      //  request short at the end, as a busy runner's can; the reason is still the no-page answer, a Codex review.)
+      let asked = 0;
+      const s = await serve(() => (asked++, [[{ type: "service_worker", webSocketDebuggerUrl: "ws://x" }], 105]));
+      const r = await timed(devtoolsTargets(s.port, 5000));
+      check(r.ok === undefined && /didn't list a page within 5 s/.test(r.err ?? "") && /no page target yet/.test(r.err ?? "") && asked >= 1 && r.ms < 6000, "a target list with no page is not taken", { ...r, asked });
       s.close();
     }
     {
