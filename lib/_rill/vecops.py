@@ -558,12 +558,7 @@ def _incomparable_keys(inc, t):
     is refused."""
     from .base import coerce
     if inc.type == t or ORDER.index(inc.type) < ORDER.index(t):
-        keys = set(_key(e, t) for e in (inc.data if inc.type == t else coerce(inc, t)))
-        # (with two NA or NaN keys, R's exclusion depends on their order and on the table, R 4.5.3:
-        # match(NaN, c(NA, NaN), incomparables = c(NA, NaN)) is 2 but with c(NaN, NA) is NA; one alone is exact)
-        if sum(1 for k in keys if k == ("NA",) or k == ("NaN",) or (type(k) is tuple and "NaN" in k)) > 1:
-            raise NotSupported("incomparables with more than one NA or NaN value")
-        return keys
+        return set(_key(e, t) for e in (inc.data if inc.type == t else coerce(inc, t)))
     if inc.type == "double" and t in ("logical", "integer"):
         keys = set()
         for e in inc.data:
@@ -611,6 +606,13 @@ def _match(sess, call, args, x, table):
             bad = _incomparable_keys(inc, t)
             from .base import coerce
             xs = x.data if x.type == t else coerce(x, t)
+            # (with two or more incomparables, match()'s exclusion of an x element that is one of them depends on their
+            # order and on the table, R 4.5.3: match(2, c(3, 2), incomparables = c(3, 2)) is 2, and
+            # match(NaN, c(NA, NaN), incomparables = c(NA, NaN)) is 2 but with c(NaN, NA) is NA; refused there only.
+            # An element that isn't one of them matches as usual, and a single incomparable is exact, in a sweep of
+            # 8,000 cases. duplicated() and unique() exclude every one of them, in any order, as here)
+            if len(bad) > 1 and any(_key(e, t) in bad for e in xs):
+                raise NotSupported("match() of a value among two or more incomparables")
             return RVector("integer", [nm if _key(e, t) in bad or p is None else p
                                        for e, p in zip(xs, _match_positions(x, table))])
     with _match_reserve(x, table, "integer"):
