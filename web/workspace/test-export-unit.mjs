@@ -248,6 +248,8 @@ try {
       }
       err = await fails(() => laterPart.arrayBuffer());
       check(err?.name === "NotFoundError" && laterPart.size === 3, "…and a slice taken before the removal, read after it: NotFoundError: " + err?.name);
+      err = await fails(() => laterPart.slice(1, 2).arrayBuffer());
+      check(err?.name === "NotFoundError" && laterPart.slice(1, 2).size === 1, "…as is a slice of that slice: NotFoundError: " + err?.name);
 
       // (one handle per file across threads: two workers asking at once, exactly one gets it, every time)
       // (a worker that fails to load, or doesn't answer in 10 s, fails the row rather than hanging the run)
@@ -295,6 +297,13 @@ try {
       err = await fails(() => d.getFileHandle("gone")); check(err?.name === "NotFoundError", "a missing name: NotFoundError: " + err?.name);
       const sub = await d.getDirectoryHandle("s", { create: true }); await sub.getFileHandle("x", { create: true });
       err = await fails(() => d.getFileHandle("s")); check(err?.name === "TypeMismatchError", "the wrong kind: TypeMismatchError: " + err?.name);
+      {
+        // (a recursive remove refused while a file inside it is open, as Chromium refuses it; allowed once it is closed)
+        const inner = await (await sub.getFileHandle("x")).createSyncAccessHandle();
+        err = await fails(() => d.removeEntry("s", { recursive: true }));
+        check(err?.name === "NoModificationAllowedError", "removeEntry of a directory, recursive, while a file inside is open: NoModificationAllowedError: " + err?.name);
+        inner.close();
+      }
       err = await fails(() => d.removeEntry("s")); check(err?.name === "InvalidModificationError", "removeEntry of a directory that isn't empty, not recursive: InvalidModificationError: " + err?.name);
       await d.removeEntry("s", { recursive: true });
       err = await fails(() => d.getDirectoryHandle("s")); check(err?.name === "NotFoundError", "…and with { recursive: true } it is removed");
