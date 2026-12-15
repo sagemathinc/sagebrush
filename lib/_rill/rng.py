@@ -19,7 +19,7 @@ reads outside the state (negative or NA).
 import math
 
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector
+from .values import MISSING, NULL, PartNA, RList, RVector
 from . import mem
 
 N = 624
@@ -379,17 +379,59 @@ def _whole(v):
 
 
 def _replace_flag(v, call, via):
-    if isinstance(v, RVector) and v.data and v.type in ("logical", "integer", "double"):
+    # (exactly one element: c(FALSE, TRUE) is invalid; a complex one reads as a number, 0i FALSE, R 4.5.3)
+    if not isinstance(v, RVector) or len(v.data) != 1:
+        raise _sample_error("invalid 'replace' argument", call, via)
+    if v.type in ("logical", "integer", "double", "complex"):
         e = v.data[0]
-        if e is not None and e == e:
+        if e is not None and e == e and not isinstance(e, PartNA):
             return bool(e)
-    elif isinstance(v, RVector) and v.data and v.type == "character":
+    elif v.type == "character":
         e = v.data[0]
         if e in ("TRUE", "true", "T", "True"):
             return True
         if e in ("FALSE", "false", "F", "False"):
             return False
     raise _sample_error("invalid 'replace' argument", call, via)
+
+
+_DECIMAL = None
+
+
+def _size_of(sess, call, size, via):
+    """sample.int's size as its .Internal reads it (R 4.5.3): exactly one element, not logical, complex or a list; a
+    string read as a number (with R's coercion warning when it isn't one); NA, NaN and infinities each with R's
+    error; above -1 truncated toward zero, so -0.5 draws nothing."""
+    global _DECIMAL
+    if not isinstance(size, RVector) or len(size.data) != 1 or size.type in ("logical", "complex"):
+        raise _sample_error("invalid 'size' argument", call, via)
+    if size.attrs and size.attrs.get("class") is not None:
+        raise NotSupported("sample() and sample.int() with this kind of size")
+    e = size.data[0]
+    if size.type == "character":
+        import re
+        if _DECIMAL is None:
+            _DECIMAL = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+        text = None if e is None else e.strip()
+        if text is not None and _DECIMAL.fullmatch(text):
+            e = float(text)
+        elif text is not None and text.lower().lstrip("+-") in ("inf", "infinity", "nan") or \
+                text is not None and text[:2].lower() in ("0x", "+0", "-0") and "x" in text.lower():
+            raise NotSupported("sample() and sample.int() with this kind of size")
+        else:
+            if e is not None:
+                sess.warn("NAs introduced by coercion", call if via is None else _sample_error("", call, via).call)
+            e = math.nan
+    if size.type == "integer" and e is None:
+        raise _sample_error("vector size cannot be NA", call, via)
+    k = math.nan if e is None else float(e)
+    if k != k:
+        raise _sample_error("vector size cannot be NA/NaN", call, via)
+    if math.isinf(k):
+        raise _sample_error("vector size cannot be infinite", call, via)
+    if k <= -1:
+        raise _sample_error("invalid 'size' argument", call, via)
+    return int(k) if k > 0 else 0
 
 
 def _sample_int(sess, call, n, size, replace, prob, via=None):
@@ -418,14 +460,7 @@ def _sample_int(sess, call, n, size, replace, prob, via=None):
     if size is MISSING:
         k = int(dn)
     else:
-        if isinstance(size, RVector) and size.type == "logical":
-            raise _sample_error("invalid 'size' argument", call, via)
-        k = _whole(size)
-        if k is None:
-            raise NotSupported("sample() and sample.int() with this kind of size")
-        if k != k or k < 0 or math.isinf(k):
-            raise _sample_error("invalid 'size' argument", call, via)
-        k = int(k)
+        k = _size_of(sess, call, size, via)
     if dn == 0 and k > 0:
         raise _sample_error("invalid first argument", call, via)
     if not rep and k > dn:
@@ -472,7 +507,7 @@ _USE_HASH_IF = ("if (useHash) {\n    stopifnot(is.null(prob), !replace)\n    .In
                 ".Internal(sample(n, size, replace, prob))")
 
 
-def _forced(sess, call, a, n):
+def _forced(sess, call, a, n, via=None):
     """Force size, replace and prob in the order R's sample.int does: its default useHash is
     n > 1e7 && !replace && is.null(prob) && !is.null(size) && size <= n/2, so a population over 1e7 (or NA) forces
     replace first, then prob unless replace is TRUE, then size; otherwise size, replace and prob, in the call's
@@ -487,23 +522,45 @@ def _forced(sess, call, a, n):
     na_hash = False
     if n is None or n != n or n > 10000000:
         rep = yield from force("replace")
-        # (!replace is FALSE for any nonzero number, TRUE for 0 or a missing replace, NA for NA, R 4.5.3)
-        first = rep.data[0] if isinstance(rep, RVector) and rep.type in ("logical", "integer", "double") \
-            and rep.data else 0
-        missing = first is None or first != first
+        # (!replace as R's && reads it: FALSE for any nonzero number or complex, TRUE for 0 or a missing replace, NA
+        # for NA; a string is !'s "invalid argument type", and more than one element &&'s length error, R 4.5.3)
+        first = 0
+        if isinstance(rep, RVector) and rep.data:
+            if rep.type == "character":
+                raise _hash_error("invalid argument type", "!replace", via)
+            if len(rep.data) > 1:
+                raise _hash_error("'length = %d' in coercion to 'logical(1)'" % len(rep.data), "n > 1e+07 && !replace",
+                                  via)
+            if rep.type in ("logical", "integer", "double", "complex"):
+                first = rep.data[0]
+        missing = first is None or first != first or isinstance(first, PartNA)
         order = ("size", "prob") if not missing and first != 0 else ("prob", "size")
         for name in order:
             yield from force(name)
         size, prob = out.get("size", MISSING), out.get("prob", MISSING)
-        if missing and prob in (MISSING, NULL) and size not in (MISSING, NULL):
-            # (NA && is.null(prob) && !is.null(size) && size <= n/2: NA unless size <= n/2 is FALSE, and if() refuses
-            # NA, before the .Internal reads replace)
+        if (missing or first == 0) and prob in (MISSING, NULL) and size not in (MISSING, NULL):
+            # (!replace && is.null(prob) && size <= n/2: size's comparison decides, NA when it is NA (or replace is
+            # NA and it isn't FALSE), and if() refuses NA before the .Internal reads anything)
+            if isinstance(size, RVector) and len(size.data) > 1:
+                raise _hash_error("'length = %d' in coercion to 'logical(1)'" % len(size.data),
+                                  "n > 1e+07 && !replace && is.null(prob) && size <= n/2", via)
+            if isinstance(size, RVector) and size.type == "character":
+                raise NotSupported("sample() and sample.int() with a character size over 1e7")
             k = _whole(size)
-            na_hash = k is not None and (k != k or n is None or n != n or k <= n / 2)
+            na_hash = k is not None and (k != k or n is None or n != n or (missing and k <= n / 2))
     else:
         for name in ("size", "replace", "prob"):
             yield from force(name)
     return out.get("size", MISSING), out.get("replace", MISSING), out.get("prob", MISSING), na_hash
+
+
+def _hash_error(message, where, via):
+    """An error from sample.int's default useHash (n > 1e7 && !replace && is.null(prob) && size <= n/2), its call
+    the part of that chain that failed, inside sample.int (and sample)."""
+    from .parse import parse
+    err = RError(message, parse(where)[0])
+    err.frames = ("sample", "sample.int") if via is not None else ("sample.int",)
+    return err
 
 
 def _use_hash_na(via):
@@ -549,7 +606,7 @@ def _sample_steps(sess, call, a):
             n = float(len(x.data))
         else:
             raise NotSupported("sample() of this kind of value")
-    size, replace, prob, na_hash = yield from _forced(sess, call, a, n)
+    size, replace, prob, na_hash = yield from _forced(sess, call, a, n, "x" if whole else "length(x)")
     if na_hash:
         raise _use_hash_na("x" if whole else "length(x)")
     if whole:
