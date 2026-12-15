@@ -648,6 +648,10 @@ def forget(names):
 
   // Give utils only a simple name, namespace or $ chain, plus the enclosing
   // function name for argument suggestions. Never pass an argument expression.
+  // (Completing a $ chain is R's own: as in R and RStudio, completing x$ may run
+  //  the session's own $ and .DollarNames methods, and the root name's active
+  //  binding or delayed assignment. It runs in this tab's own runtime, under a
+  //  1 s time limit, so a method that loops can't keep R busy.)
   async function completeR(R, line) {
     const token = line.split(/[^\p{ID_Continue}.$:]/u).at(-1);
     const name = /^(?:[\p{ID_Continue}.]+::)?[\p{ID_Continue}.]*$/u;
@@ -675,14 +679,17 @@ def forget(names):
           }
         }
         input <- if (base::nzchar(fn)) base::paste0(fn, "(", token) else token
-        if (!base::nzchar(input)) "" else {
+        if (!base::nzchar(input)) "" else base::tryCatch({
+          # (bounded: a looping $ or .DollarNames method is stopped after 1 s)
+          base::setTimeLimit(elapsed = 1, transient = TRUE)
+          base::on.exit(base::setTimeLimit(elapsed = Inf), add = TRUE)
           utils:::.assignLinebuffer(input)
           utils:::.assignEnd(base::nchar(input))
           prefix <- utils:::.guessTokenFromLine()
           utils:::.completeToken()
           words <- utils:::.retrieveCompletions()
           base::c(prefix, utils::head(words, 500L))
-        }
+        }, error = function(e) "")
       })`, { env: { token, fn: name.test(fn) ? fn : "" } });
       const [prefix, ...matches] = await result.toArray();
       return [prefix, matches];

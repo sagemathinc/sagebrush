@@ -185,6 +185,11 @@ path_before <- search()`);
   await R("calls <- 0");
   const unsafe = await ask("gnur", "side()$fi");
   check(unsafe.matches?.length === 0 && (await R("calls")).out === "[1] 0\n", "R: a call before $ is not run", unsafe);
+  // (a $ method that loops: completion stops it within R's 1 s limit, answers nothing, and R stays usable)
+  await R('slow <- structure(list(a = 1), class = "slowc")\n.DollarNames.slowc <- function(x, pattern) { repeat {} }');
+  const t0 = Date.now(), loopy = await ask("gnur", "slow$");
+  const after = await R("1 + 1");
+  check((loopy.matches ?? []).length === 0 && Date.now() - t0 < 2500 && after.out === "[1] 2\n" && !after.info?.error, "R: a looping .DollarNames method is stopped by the 1 s limit and R stays usable", { loopy, ms: Date.now() - t0, after });
   await R('for (i in 1:501) assign(paste0("many_", i), i)');
   check((await ask("gnur", "many_")).matches?.length === 500, "R: at most 500 names");
   const r2 = await R('f <- function(v) stop("bad v")\nf(1)');
