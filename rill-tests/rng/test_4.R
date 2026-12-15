@@ -53,3 +53,30 @@ sample.int(1e8, 2, replace = c(TRUE, FALSE))
 sample(1e8, c(2, 3))
 #-- error-size-coercion
 sample.int(5, "x")
+#-- size-strings
+g <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+set.seed(7)
+sample.int(5, "0x2"); sample.int(5, "0X1p1"); sample.int(5, "\t2\n")
+g(sample.int(5, "NaN")); g(sample.int(5, "nan")); g(sample.int(5, "-Inf")); g(sample.int(5, "inf")); g(sample.int(5, "INF"))
+g(sample.int(5, "")); g(sample.int(5, " "))
+#-- size-strings-coercion-warnings
+g <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+g(sample.int(5, "2 ")); g(sample.int(5, "1d1")); g(sample.int(5, "1e3x"))
+#-- size-precedence-and-bounds
+g <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+g(sample.int(5, c(NA, 2), c(FALSE, TRUE))); g(sample.int(5, numeric(0), NA))
+g(sample.int(5, 2^52 + 1)); g(sample.int(5, "1e308", TRUE))
+#-- large-population-hash-chain
+g <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+set.seed(7); sample.int(1e8, TRUE); sample.int(1e8, FALSE); sample(1e8, "2.9"); sample.int(1e8, -0.5); sample.int(1e8, "-0.5")
+g(sample.int(1e8, "9", NA)); g(sample.int(NA, "2")); g(sample.int(1e8, 2i)); g(sample.int(1e8, c(1i, 2i)))
+g(sample.int(1e8, list(1, 2))); g(sample.int(1e8, integer(0))); g(sample.int(1e8, NULL))
+g(sample.int(1e8, 2, logical(0))); g(sample.int(1e8, NA_character_)); g(sample.int(1e8, 2, list(TRUE)))
+g(sample.int(1e8, 3e9)); g(sample.int(1e8, Inf))
+set.seed(7); g(sample.int(1e8, runif(1), NULL)); runif(1)
+#-- error-large-population-negative-infinite
+sample.int(1e8, -Inf)
+#-- error-large-population-size-string-range
+sample.int(1e8, "1e10")
+#-- error-large-population-complex-size
+sample(1e8, 2i)
