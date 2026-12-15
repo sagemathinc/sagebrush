@@ -32,3 +32,8 @@ test("Codex review of the re-land: integers fitting neither int64 nor uint64 tog
     "import plotly.io as pio\nprint(pio._check_renderer(''), pio._check_renderer(None))\ntry:\n    pio._check_renderer('bogus')\nexcept ValueError as e:\n    print('ValueError', str(e).strip())"], { encoding: "utf8" });
   assert.equal(r, "None None\nValueError Invalid named renderer(s) received: ['bogus']\n");
 });
+
+test("write_json of an invalid figure dict (opacity 1.5, an unknown property): plotly's ValueError, raised before the file is opened, so an existing file is unchanged; a valid one written, as plotly 7.1.0's", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-io-write.py")], { encoding: "utf8" });
+  assert.equal(out, readFileSync(join(fixtures, "plotly-io-write-7.1.0.txt"), "utf8"));
+});
