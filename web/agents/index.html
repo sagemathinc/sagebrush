@@ -57,6 +57,18 @@
   .thread { border: 0; background: none; text-align: left; padding: 7px 9px; border-radius: 7px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
   .thread:hover { background: #e8e5db; }
   .thread.on { background: #e2ded2; font-weight: 550; }
+  #threads .trow { display: flex; align-items: center; border-radius: 7px; }
+  #threads .trow .thread { flex: 1; min-width: 0; }
+  #threads .trow .thread-more { visibility: hidden; border: 0; background: none; cursor: pointer; padding: 4px 8px; border-radius: 6px; color: var(--muted); font-size: 15px; }
+  #threads .trow:hover .thread-more, #threads .trow .thread.on ~ .thread-more, #threads .trow .thread-more:focus-visible { visibility: visible; }
+  #threads .trow .thread-more:hover { background: #e2ded2; color: var(--ink); }
+  #threads .tpin { font-size: 11px; opacity: .6; }
+  #threads .tgroup { font-size: 12px; color: var(--muted); padding: 8px 9px 2px; }
+  #threads .trename { flex: 1; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; }
+  .tmenu { position: fixed; z-index: 60; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #0000002a; padding: 4px; display: flex; flex-direction: column; min-width: 140px; }
+  .tmenu button { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 7px; font: inherit; cursor: pointer; }
+  .tmenu button:hover { background: var(--side); }
+  .tmenu button.danger { color: #b3261e; }
   .thread .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: auto; flex: none; animation: pulse 1.2s infinite; }
   nav.side .foot { font-size: 12px; color: var(--muted); padding: 6px; }
   nav.side .sbver { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding-top: 0; user-select: all; }

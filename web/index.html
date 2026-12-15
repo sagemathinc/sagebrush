@@ -161,6 +161,7 @@
   #wssidebar .ws-threads { display: flex; flex-direction: column; gap: 2px; }
   #wssidebar .ws-threads .thread { all: unset; cursor: pointer; padding: 6px 10px; border-radius: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #wssidebar .ws-threads .thread:hover { background: rgba(0,0,0,.05); }
+  #wssidebar .ws-threads .tgroup { font-size: 12px; color: var(--muted, #6b6b6b); padding: 8px 10px 2px; }
   /* (the file browser's header row, with the page's name and the Files | Agents switch, is the sidebar's top row, as the
      Agents page's brand row is: lifted out of the Files section to the top, the sections below it) */
   #wssidebar { padding-top: 46px; }
@@ -6267,7 +6268,11 @@ function wsSections() {
   let threads = [];
   try { threads = JSON.parse(localStorage.getItem("sagebrush-agents-preview-v1") ?? "{}").threads ?? []; } catch {}
   const list = el("div", { className: "ws-threads" });
-  for (const t of [...threads].reverse().slice(0, 40)) if (t && typeof t.id === "string") list.append(el("button", { className: "thread", type: "button", textContent: String(t.title ?? "Chat").slice(0, 80), onclick: () => go(`?chat=${encodeURIComponent(t.id)}`) }));
+  // (Pinned, then Recent, as the Agents page lists them)
+  const ok = threads.filter((t) => t && typeof t.id === "string").reverse(), pins = ok.filter((t) => t.pinned === true), rest = ok.filter((t) => t.pinned !== true);
+  const rowOf = (t) => el("button", { className: "thread", type: "button", textContent: String(t.title ?? "Chat").slice(0, 80), onclick: () => go(`?chat=${encodeURIComponent(t.id)}`) });
+  if (pins.length) { list.append(el("div", { className: "tgroup", textContent: "Pinned" }), ...pins.map(rowOf), el("div", { className: "tgroup", textContent: "Recent" })); }
+  list.append(...rest.slice(0, 40).map(rowOf));
   ab.append(list);
   // (appended: the sidebar keeps what it has (its resize grip))
   wsSidebar.append(agents, files);

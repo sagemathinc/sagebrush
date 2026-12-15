@@ -186,7 +186,7 @@ let stopReviewButton: (() => void) | null = null; // (the "Review changes" butto
 let workspace: Workspace | null = null; // this browser's workspace: where the paired agent's files are
 // The paired agent's name, as it says (Claude, Codex, ...): the demo is Claude.
 // (the /linux/ prototype's agent in browser names itself: "Message Codex…", "Stop Codex")
-const agentName = () => (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxOf(current().id)?.short === "Codex" ? "Codex" : "Claude") : "Claude");
+const agentName = () => (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxOf(current().id) ? (linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude") : "Claude or Codex") : "Claude");
 let openArtifact: string | null = null;
 let fullscreen = false;
 
@@ -448,10 +448,53 @@ function renderAll() {
   if (LINUX_PROTO) renderHeader();
 }
 
+/** A chat's ⋯ menu: Rename (in place), Pin or Unpin, Delete (asked first; not while it runs). */
+function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement) {
+  document.querySelector(".tmenu")?.remove();
+  const menu = Object.assign(document.createElement("div"), { className: "tmenu" });
+  menu.setAttribute("role", "menu");
+  const item = (label: string, fn: () => void, danger = false) => { const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, className: danger ? "danger" : "" }); b.setAttribute("role", "menuitem"); b.onclick = () => { menu.remove(); fn(); }; menu.append(b); };
+  item("Rename", () => renameThread(t, rowBtn));
+  item(t.pinned ? "Unpin" : "Pin", () => { t.pinned = !t.pinned; save(); renderSidebar(); });
+  item("Delete", () => void deleteThread(t), true);
+  const r = at.getBoundingClientRect();
+  Object.assign(menu.style, { left: `${Math.round(r.left)}px`, top: `${Math.round(r.bottom + 4)}px` });
+  document.body.append(menu);
+  const off = (e: Event) => { if (!menu.contains(e.target as Node)) { menu.remove(); removeEventListener("pointerdown", off, true); } };
+  addEventListener("pointerdown", off, true);
+}
+function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
+  const input = Object.assign(document.createElement("input"), { className: "trename", value: t.title });
+  input.setAttribute("aria-label", "Chat name");
+  rowBtn.replaceWith(input);
+  input.focus(); input.select();
+  let done = false;
+  const finish = (keep: boolean) => { if (done) return; done = true; const v = input.value.trim().slice(0, 120); if (keep && v) { t.title = v; save(); } renderSidebar(); };
+  input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); finish(false); } };
+  input.onblur = () => finish(true);
+}
+async function deleteThread(t: Thread) {
+  if (isRunning(t)) { toast("Stop this chat's agent before deleting the chat.", 5000); return; }
+  if (!confirm(`Delete the chat "${t.title}"? Its messages are removed from this browser; files it made stay.`)) return;
+  if (t.id === state.current && !(await mayLeaveThread())) return;
+  state.threads = state.threads.filter((x) => x.id !== t.id);
+  try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
+  if (!state.threads.length) { $("#new").click(); return; }
+  if (state.current === t.id) { state.current = state.threads.at(-1)!.id; openArtifact = current().artifacts.at(-1)?.id ?? null; }
+  save();
+  renderAll();
+}
+
 function renderSidebar() {
   const list = $("#threads");
   list.innerHTML = "";
-  for (const t of [...state.threads].reverse()) {
+  // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
+  const all = [...state.threads].reverse(), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
+  const group = (name: string) => list.append(Object.assign(document.createElement("div"), { className: "tgroup", textContent: name }));
+  if (pinned.length) { group("Pinned"); pinned.forEach(row); group("Recent"); }
+  rest.forEach(row);
+  function row(t: Thread) {
+    const wrap = Object.assign(document.createElement("div"), { className: "trow" });
     const a = document.createElement("button");
     a.className = "thread" + (t.id === state.current && !mirrorOpen ? " on" : "");
     a.textContent = t.title;
@@ -469,7 +512,13 @@ function renderSidebar() {
       scrollToEnd(true);
       document.body.classList.remove("nav-open");
     };
-    list.append(a);
+    const more = Object.assign(document.createElement("button"), { className: "thread-more", type: "button", textContent: "⋯", title: "Rename, pin or delete this chat" });
+    more.setAttribute("aria-label", `More for ${t.title}`);
+    more.onclick = (e) => { e.stopPropagation(); threadMenu(t, more, a); };
+    if (t.pinned) wrap.append(Object.assign(document.createElement("span"), { className: "tpin", textContent: "📌", title: "Pinned" }));
+    wrap.prepend(a);
+    wrap.append(more);
+    list.append(wrap);
   }
   // (a chat of this browser's that the account also holds: its mirrored copy stays readable, apart, never merged)
   const copy = mirror.cached().find((c) => c.conversation === current().id && c.streams.some((x) => x.next_n > 1));

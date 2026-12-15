@@ -134,6 +134,8 @@ export interface Turn {
 export interface Thread {
   id: string;
   title: string;
+  /** pinned by the person: listed under Pinned, above the recent chats */
+  pinned?: boolean;
   entries: (UserEntry | Turn)[];
   artifacts: Artifact[];
   applied_seq: number;
