@@ -6,7 +6,7 @@ refused: design/rill.md section 5.9."""
 
 from . import mem
 from .collate import key
-from .eval import (DATASETS, FRAME_DATASETS, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame, _Promise,
+from .eval import (DATASETS, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame, _Promise,
                    _missing_error, force_arg)
 from .r_names import NAMES
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector,
@@ -204,10 +204,13 @@ def _beyond(sess, name, mode, what, probe=False):
     elif name in sess.builtins or name == "ifelse":
         v = RBuiltin(name)
     elif name in DATASETS:
-        if name not in FRAME_DATASETS or "data.frame" not in sess.builtins:
+        # (a dataset as a bare name finds it, eval.py: get("trees") and exists("rivers", mode = "numeric") too)
+        v = None
+        if "data.frame" in sess.builtins:
+            from . import datasets
+            v = datasets.value(name)
+        if v is None:
             raise NotSupported("dataset '%s'" % name)
-        from . import datasets, frames
-        v = datasets.make_dataset(name, frames.make_df, frames._auto_rows)
     elif name in NAMES:
         raise NotSupported("%s() of '%s'" % (what, name))
     else:

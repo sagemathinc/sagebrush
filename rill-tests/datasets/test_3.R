@@ -103,3 +103,6 @@ cars <- 0
 tryCatch(data(list = c("nosuchset", "cars", NA_character_, "rivers")), error = function(e) cat(conditionMessage(e), "\n"))
 length(cars)
 exists("rivers")
+#-- datasets-through-get-and-exists
+print(head(get("trees"), 2)); print(exists("rivers", mode = "numeric")); print(exists("rivers", mode = "list")); print(exists("trees", mode = "list"))
+print(get("rivers", mode = "numeric")[1:3]); print(exists("trees")); print(exists("nosuchdataset"))
