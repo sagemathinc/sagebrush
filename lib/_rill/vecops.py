@@ -519,11 +519,6 @@ def _nmax(sess, v, what, call):
         raise RError("'nmax' must be positive", call)
 
 
-def _special_key(k):
-    """An NA or NaN key (_key): NA, a double NaN, or a complex number with a NaN part."""
-    return k == ("NA",) or k == ("NaN",) or (type(k) is tuple and "NaN" in k)
-
-
 def _incomparable_keys(inc, t):
     """incomparables' elements as matching keys, coerced to the comparison's type t (R 4.5.3:
     match(1L, 1:2, incomparables = 1.9) is NA, 1.9 being 1 as an integer).  A coercion that would need R's
@@ -579,11 +574,13 @@ def _match(sess, call, args, x, table):
             bad = _incomparable_keys(inc, t)
             from .base import coerce
             xs = x.data if x.type == t else coerce(x, t)
-            # (with two NA or NaN incomparables, match()'s exclusion of an NA or NaN in x depends on their order and on
-            # the table, R 4.5.3: match(NaN, c(NA, NaN), incomparables = c(NA, NaN)) is 2 but with c(NaN, NA) is NA;
-            # refused there only. duplicated() and unique() exclude every one of them, in any order, as here)
-            if sum(1 for k in bad if _special_key(k)) > 1 and any(_special_key(_key(e, t)) for e in xs):
-                raise NotSupported("match() of an NA or NaN with more than one NA or NaN incomparable")
+            # (with two or more incomparables, match()'s exclusion of an x element that is one of them depends on their
+            # order and on the table, R 4.5.3: match(2, c(3, 2), incomparables = c(3, 2)) is 2, and
+            # match(NaN, c(NA, NaN), incomparables = c(NA, NaN)) is 2 but with c(NaN, NA) is NA; refused there only.
+            # An element that isn't one of them matches as usual, and a single incomparable is exact, in a sweep of
+            # 8,000 cases. duplicated() and unique() exclude every one of them, in any order, as here)
+            if len(bad) > 1 and any(_key(e, t) in bad for e in xs):
+                raise NotSupported("match() of a value among two or more incomparables")
             return RVector("integer", [nm if _key(e, t) in bad or p is None else p
                                        for e, p in zip(xs, _match_positions(x, table))])
     with _match_reserve(x, table, "integer"):

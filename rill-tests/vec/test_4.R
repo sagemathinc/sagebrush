@@ -169,5 +169,5 @@ incs <- list(c(NA, NaN), c(NaN, NA), c(NaN, NA, NaN), c(NA, 1, NaN))
 for (x in xs) for (inc in incs) { print(duplicated(x, incomparables = inc)); print(duplicated(x, fromLast = TRUE, incomparables = inc)); print(unique(x, incomparables = inc)) }
 cx <- c(NA_complex_, N, P, M, NA_complex_, N, P, M, 1i, 1i)
 for (inc in list(c(NA, NaN), c(NaN, NA), c(N, M), c(M, N), c(NA_complex_, M))) print(duplicated(cx, incomparables = inc))
-print(match(c(1, 2), c(2, 1), incomparables = c(NA, NaN))); print(match(c(1, 2, 3), c(3, NaN, NA, 1), incomparables = c(NaN, NA, 2)))
+print(match(c(1, 2), c(2, 1), incomparables = c(NA, NaN))); print(match(c(1, 3, 4), c(3, NaN, NA, 1, 2), incomparables = c(NaN, NA, 2)))
 print(match(1i, 1i, incomparables = c(N, M))); print(c(1, 2) %in% c(NA, NaN, 2))
