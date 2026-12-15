@@ -1808,10 +1808,16 @@ class Polynomial:
             sage: (2*y + 2).lcm(3*y - 3), (-2*y).lcm(S(3))
             (6*y^2 - 6, -6*y)
         """
-        p = self * other
+        # (only a polynomial in the same variable or a number: a power
+        # series, a fraction or a multivariate polynomial is refused, a zero
+        # included, as Sage's)
+        o = self._coerce(other)
+        if o is None:
+            raise TypeError("unsupported operand for lcm")
+        p = self * o
         if not p:
             return p
-        q = p.quo_rem(self.gcd(other))[0]
+        q = p.quo_rem(self.gcd(o))[0]
         return q.monic() if q._ring._base is QQ else q
 
     def resultant(self, other):
