@@ -67,3 +67,8 @@ x <- c(1, 2); names(x) <- c("a", NA); sum(factor("a"), x)
 v <- integer(0); names(v) <- character(0); sum(factor("a"), list(v))
 #-- summary-factor-call-large-run
 sum(factor("a"), matrix(100000:100001))
+#-- integer-colon-written-by-a-user-keeps-l
+# (#16668: only an error call's runs drop L; a user's 1L:3L keeps it, in quote() and in data.frame()'s names)
+names(data.frame(1L:3L)); d <- data.frame(1L:3L); sum(d$X1L.3L)
+nrow(merge(data.frame(1L:3L), data.frame(1:3)))
+quote(f(1L:3L, 2:5))

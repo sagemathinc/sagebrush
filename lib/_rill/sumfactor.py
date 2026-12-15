@@ -137,7 +137,8 @@ def _codes_dput(codes):
     step = codes[1] - codes[0] if codes[0] is not None and codes[1] is not None else 0
     if step in (1, -1) and all(codes[i] is not None and codes[i + 1] is not None and codes[i + 1] - codes[i] == step
                                for i in range(n - 1)):
-        return Lang(sym(":"), [(None, RVector("integer", [codes[0]])), (None, RVector("integer", [codes[-1]]))])
+        from .fmt import RunEnd
+        return Lang(sym(":"), [(None, RunEnd("integer", [codes[0]])), (None, RunEnd("integer", [codes[-1]]))])
     return Lang(sym("c"), [(None, RVector("integer", [e]) if e is not None else RVector("logical", [None]))
                            for e in codes[:_CALL_CODES]])
 
@@ -187,7 +188,8 @@ def _vector_expr(t, data, budget, names=None):
         return Lang(sym(EMPTY_CALLS[t]), [(None, RVector("double", [0.0]))])
     if _is_run(t, data):
         budget[0] -= 1
-        return Lang(sym(":"), [(None, RVector("integer", [data[0]])), (None, RVector("integer", [data[-1]]))])
+        from .fmt import RunEnd
+        return Lang(sym(":"), [(None, RunEnd("integer", [data[0]])), (None, RunEnd("integer", [data[-1]]))])
     if n == 1 and names is None:
         budget[0] -= 1
         return RVector(t, [data[0]])

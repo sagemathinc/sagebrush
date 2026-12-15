@@ -137,6 +137,12 @@
    "status": 1,
    "stderr": "Error in Summary.factor(1L, 100000:100001, na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "integer-colon-written-by-a-user-keeps-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"X1L.3L\"\n[1] 6\n[1] 9\nf(1L:3L, 2:5)\n"
   }
  ],
  "file": "rill-tests/fac/test_10.R",
