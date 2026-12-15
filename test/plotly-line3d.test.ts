@@ -77,7 +77,7 @@ for dt in ("int8", "int16", "int32", "uint8", "uint16", "uint32", "int64", "uint
   ]);
 });
 
-test("a 2-D integer update serializes as nested lists, and a figure over 8 MB narrows its integer arrays (#7268)", () => {
+test("a 2-D integer update serializes as plotly's typed array with its shape, and a figure over 8 MB narrows its integer arrays (#7268)", () => {
   const out = py(`
 import json
 import numpy as np
@@ -90,7 +90,9 @@ t = px.line_3d(x=a, y=a, z=a)._repr_mimebundle_()["application/vnd.plotly.v1+jso
 d = json.loads(t)["data"][0]
 print(len(t) <= 8_000_000, [d[k]["dtype"] for k in "xyz"], d["x"]["bdata"][:8])
 `).trim().split("\n");
-  assert.deepEqual(JSON.parse(out[0]), [[1], [2], [3]]);
+  // (plotly 7.1.0 writes an N-d array of a dtype plotly.js has a typed array for in C order with its shape,
+  // the int16 kept as i2, as the N-d marker_color rows of plotly-update-traces.test.ts)
+  assert.deepEqual(JSON.parse(out[0]), { dtype: "i2", bdata: "AQACAAMA", shape: "3, 1" });
   // i1 for 0, 1, 2, 3, 4, 5: the same values; the i4 arrays would exceed the notebook's 8 MB limit
   assert.equal(out[1], "True ['i1', 'i1', 'i1'] AAECAwQF");
 });
