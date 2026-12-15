@@ -51,7 +51,7 @@ jobs:
           version: 11
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: pnpm
       # (the four WebAssembly modules wasm/pins.json names, published: design/wasm-artifacts.md section 6.  On a
       # track a pin can be unpublished until the track's pull into master: then every later step is skipped and

@@ -115,7 +115,7 @@ old-toolchain migration builds. No allowance is carried forward or refilled.
 ## Measurement and CI
 
 CI builds the event's base and tested merge with pinned Bun 1.4.4 and Node
-24.21.0. Both records use the current run's measurement script. It preserves
+24.22.3. Both records use the current run's measurement script. It preserves
 the existing bundle census and normalization: checkout paths and the known
 VERSION/BUILD_ID assignments only. Each expected assignment count is checked.
 Records bind the repository, commit, tree, recipe hash, toolchain, event, run,

@@ -108,7 +108,7 @@ for (const [row, over] of cases) {
 const refuses = (f, re) => { try { f(); return false; } catch (e) { return re.test(String(e)); } };
 const c = readCeilings(), here = { node: process.version, zlib: process.versions.zlib };
 ok(!refuses(() => assertRuntime(c), /./) && c.method === METHOD, `the committed ceilings name this runtime: ${c.method}; node ${c.node}; zlib ${c.zlib}`);
-ok(refuses(() => assertRuntime(c, { ...here, node: "v24.99.0" }), /node v24\.21\.0, this is v24\.99\.0/), "another Node fails closed");
+ok(refuses(() => assertRuntime(c, { ...here, node: "v24.99.0" }), /node v24\.22\.3, this is v24\.99\.0/), "another Node fails closed");
 ok(refuses(() => assertRuntime(c, { ...here, zlib: "1.3.1" }), /zlib .*this is 1\.3\.1/), "another zlib fails closed");
 ok(refuses(() => assertRuntime({ ...c, method: "gzip -9c" }), /measured with "gzip -9c"/), "ceilings measured with another method are refused");
 const sample = Buffer.from(noise(50000, 3));

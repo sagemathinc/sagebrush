@@ -388,7 +388,7 @@ try {
 // ---- the pins agree with ci.yml, engine/rust-toolchain.toml and the bake
 const pins = Object.fromEntries(readFileSync(join(ROOT, "ci/toolchain.env"), "utf8").split("\n").filter((l) => /^[A-Z_]+=/.test(l)).map((l) => l.split("=")));
 const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
-ok(ci.includes(`node-version: "${pins.NODE_VERSION}"`), `node ${pins.NODE_VERSION} is ci.yml's`);
+ok(readFileSync(join(ROOT, ".node-version"), "utf8") === `${pins.NODE_VERSION}\n` && ci.includes("node-version-file: .node-version") && !ci.includes("node-version:"), `node ${pins.NODE_VERSION} is ci.yml's (the repository's .node-version)`);
 ok(ci.includes(`bun-version: "${pins.BUN_VERSION}"`), `bun ${pins.BUN_VERSION} is ci.yml's`);
 ok(ci.includes(`python-version: "${pins.PYTHON_VERSION}"`), `python ${pins.PYTHON_VERSION} is ci.yml's`);
 ok(ci.includes(`PLAYWRIGHT_VERSION: "${pins.PLAYWRIGHT_VERSION}"`), `playwright ${pins.PLAYWRIGHT_VERSION} is ci.yml's`);
