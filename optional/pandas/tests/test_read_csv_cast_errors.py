@@ -3,6 +3,7 @@
 # class, module and message, and the warnings raised before it.
 import io
 import warnings
+import numpy as np
 import pandas as pd
 
 
@@ -72,3 +73,45 @@ run("usecols-implicit-strings", "a,b\nx,y,z\n", usecols=["b"])
 run("usecols-implicit-float-index", "a,b,c\n1.5,3,4,5\n", usecols=["a"])
 run("usecols-implicit-nrows-1", T, usecols=["a"], nrows=1)
 run("usecols-implicit-missing-label", T, usecols=["c"])
+
+# the cast's invalid value as numpy's error state has it: ignored, or its FloatingPointError
+for mode in ("ignore", "raise"):
+    with np.errstate(invalid=mode):
+        run("errstate-%s-inf" % mode, "x\ninf\n", dtype="int64")
+        run("errstate-%s-past-int64" % mode, "x\n9223372036854775808\ninf\n", dtype="int64")
+        run("errstate-%s-fraction" % mode, "x\n1.5\n", dtype="int64")
+
+# integers outside int64 and a float's text: the float64 column's cast warns for a value outside int64 or missing
+run("int64-big-then-inf", "x\n9223372036854775808\ninf\n", dtype="int64")
+run("int64-big-then-fraction", "x\n9223372036854775808\n1.5\n", dtype="int64")
+run("int64-big-missing-fraction", "x\n9223372036854775808\nNA\n1.5\n", dtype="int64")
+run("int64-below-rounds-in-range", "x\n-9223372036854775809\n1.5\n", dtype="int64")
+
+# the columns converted in their fields' order: an implicit index's error first
+run("usecols-implicit-index-error-first", "a,b\ninf,1.5,2\n", usecols=["a"], dtype="int64")
+run("implicit-index-error-first", "a,b\ninf,1.5,2\n", dtype="int64")
+run("usecols-implicit-index-fraction-first", "a,b\n1.5,inf,2\n", usecols=["a"], dtype="int64")
+run("usecols-implicit-column-after-index", "a,b\n1.5,2.5,inf\n", usecols=["b"], dtype="int64")
+
+# an implicit index forced to object is str; an object entry carried to a renamed column is str
+run("usecols-implicit-object-position", T, usecols=["a"], dtype={0: object})
+run("implicit-object-position", T, dtype={0: object})
+run("usecols-implicit-object-scalar", T, usecols=["a"], dtype=object)
+run("usecols-implicit-object-missing", "a,b\nx,2,3\nNA,4,5\n", usecols=["a"], dtype={0: object})
+run("usecols-implicit-object-label", T, usecols=["a"], dtype={"a": object})
+D = "a,a\n01,02,03\n"
+run("usecols-implicit-renamed-carried", D, usecols=["a.1"], dtype={"a": object})
+run("implicit-renamed-carried", D, dtype={"a": object})
+run("usecols-implicit-renamed-own", D, usecols=["a.1"], dtype={"a.1": object})
+run("renamed-carried", "a,a\n01,02\n", usecols=["a.1"], dtype={"a": object})
+run("renamed-carried-three", "a,a,b\n01,02,03\n", dtype={"a": object})
+
+# a missing index_col label with no rows: a dict dtype's integer key out of range of the columns first, IndexError
+run("index-col-missing-usecols-empty-key-2", "a,b\n", index_col="c", usecols=[], dtype={2: "int64"})
+run("index-col-missing-usecols-empty-key-1", "a,b\n", index_col="c", usecols=[], dtype={1: "int64"})
+run("index-col-missing-usecols-empty-key-minus-3", "a,b\n", index_col="c", usecols=[], dtype={-3: "int64"})
+run("index-col-missing-key-2", "a,b\n", index_col="c", dtype={2: "int64"})
+run("index-col-missing-key-minus-2", "a,b\n", index_col="c", dtype={-2: "int64"})
+run("index-col-missing-usecols-key-1", "a,b\n", index_col="c", usecols=["a"], dtype={1: "int64"})
+run("index-col-missing-usecols-key-minus-1", "a,b\n", index_col="c", usecols=["a"], dtype={-1: "int64"})
+run("index-col-missing-label-and-key", "a,b\n", index_col="c", dtype={2: "int64", "a": "float64"})
