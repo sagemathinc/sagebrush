@@ -467,21 +467,30 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
   }
 }
 
-// a draft holding a "Can't open" placeholder (this version's per-page marker, or the earlier constant one) is never
-// offered: accepting it would write the placeholder over the notebook (a SEC review of the per-page marker)
-{
-  const { clock, kv } = setup("other");
-  const other = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "dead", now: () => clock.now });
-  const me = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "me", now: () => clock.now });
-  const ph = (id) => ({ name: "lab1", cells: [{ id, type: "markdown", code: "**Can't open hw/lab1.ipynb: …**" }] });
-  await other.writeDraft(ph("cocalc-refused-" + "ab".repeat(16)), "s0", 1);
-  clock.now = 2 * H;
-  const offeredNew = (await me.offers()).length;
-  await other.writeDraft(ph("cocalc-refused"), "s0", 2);
-  const offeredOld = (await me.offers()).length;
-  await other.writeDraft(doc("real"), "s0", 3);
-  const offeredReal = (await me.offers()).length;
-  ok(offeredNew === 0 && offeredOld === 0 && offeredReal === 1, "a placeholder draft (per-page or constant marker) is never offered; a real draft still is: " + JSON.stringify([offeredNew, offeredOld, offeredReal]));
+// Both marker formats, in both key formats. Only the whole refusal message is disposable.
+for (const id of ["cocalc-refused", "cocalc-refused-" + "ab".repeat(16)]) {
+  const { kv, d } = setup();
+  const other = new Drafts({ kv, project: d.project, path: d.path, tab: "dead", now: d.now });
+  const legacy = legacyDraftKey(d.project, d.path, "old");
+  const cell = { id, type: "markdown", code: "**Can't open hw/lab1.ipynb: …**" };
+  const ph = { cells: [cell] };
+  await other.writeDraft(ph, "s0", 1);
+  await kv.put(legacy, await kv.get(other.key));
+  ok(!(await d.offers()).length, `${id}: neither current nor legacy placeholder draft offered`);
+  for (const cells of [[...doc("real").cells, cell], [cell, ...doc("real").cells], [{ ...cell, type: "code" }], [{ ...cell, code: "my notes" }]]) {
+    await other.writeDraft({ cells }, "s0", 2);
+    await kv.put(legacy, await kv.get(other.key));
+    const offers = await d.offers();
+    ok(offers.some((o) => o.key === other.key) && offers.some((o) => o.legacy && o.key === legacy) && await d.unconfirmed("rev1"),
+      `${id}: real notebook offered in both formats and protected at sign-out: ${JSON.stringify(cells)}`);
+  }
+  await other.writeDraft({ cells: [{ ...cell, id: id + "0" }] }, "s0", 3);
+  ok((await d.offers()).some((o) => o.key === other.key), `${id}: a longer id is never a placeholder`);
+  await other.saved(ph, "s1", "rev1");
+  await kv.put(legacy, await kv.get(other.recoveryKey));
+  ok(!(await d.observedRead("other", "rev1")).length && !(await d.offers()).length, `${id}: neither current nor legacy placeholder recovery offered`);
+  await d.markHandled(other.recoveryKey, await kv.get(other.recoveryKey), "hide");
+  ok(!(await d.kept()).length && !(await d.unconfirmed("rev1")) && await d.clearAll("rev1") === 0 && !kv.entries(), `${id}: placeholder copies neither listed nor retained at sign-out`);
 }
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);

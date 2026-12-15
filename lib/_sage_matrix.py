@@ -584,6 +584,37 @@ def _ffmat():
     return _sage_ffmat
 
 
+# (engine-bypass audit #1: the multiply-adds from which a QQ product takes the
+# engine's integer product, the report's crossovers)
+_QQ_MATMUL_MIN, _QQ_MATVEC_MIN = 512, 64
+
+
+def _qq_engine_product(M, rows, work, threshold, other_base):
+    """M's rows times `rows` by sagebrush.linalg.matmul_qq, when M is over QQ
+    or ZZ, the other operand's ring (other_base: None for a vector whose
+    ring its entries decide) is QQ, ZZ or None, every entry is an int or a
+    rational, some entry is not an integer (ZZ by ZZ keeps its own route),
+    the product has at least `threshold` multiply-adds and its text fits a
+    quarter of the heap figure; else None, and the caller multiplies entry by
+    entry."""
+    sa = _sa()
+    if work < threshold or M._base not in (sa.QQ, sa.ZZ) or other_base not in (sa.QQ, sa.ZZ, None):
+        return None
+    from _sagebrush_lib import linalg
+    kind, frac = linalg._kind, False
+    for r in (M._rows, rows):
+        for row in r:
+            for x in row:
+                k = kind(type(x))
+                if k == 2:
+                    return None
+                frac = frac or k == 1
+    if not frac:
+        return None
+    import _capacity
+    return linalg.matmul_qq(M._rows, rows, _capacity.heap_figure() // 4)
+
+
 def _over_qq(r, *operands):
     """The vector r, with QQ as its ring when an operand is a vector over
     QQ or a rational number and r's entries are rational (Sage keeps QQ:
@@ -1827,6 +1858,12 @@ class Matrix:
             if self._base is _sa().ZZ and other._base is _sa().ZZ and self.nrows() * self.ncols() * other.ncols() > 4096:
                 from _sagebrush_lib import linalg
                 return Matrix(_sa().ZZ, linalg.matmul(self._rows, other._rows))
+            # (over QQ, from 512 multiply-adds: the engine's integer product
+            # of the rows and columns with their denominators cleared, 7.7x at
+            # 8 x 8 and 110x at 96 x 96, engine-bypass audit #1)
+            c = _qq_engine_product(self, other._rows, self.nrows() * self.ncols() * other.ncols(), _QQ_MATMUL_MIN, other._base)
+            if c is not None:
+                return Matrix(self._same(other), c, other.ncols())
             cols = other._raw_columns()
             return Matrix(self._same(other), [[sum((a * b for a, b in zip(r, c)), 0) for c in cols] for r in self._rows], other.ncols())
         if isinstance(other, SeriesVector):
@@ -1844,7 +1881,13 @@ class Matrix:
                 # (the product was taken over the shorter of the two: Sage's TypeError)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), other.parent()))
             ov = _raw_entries(other)
-            v = Vector(_norm(sum((a * b for a, b in zip(r, ov)), 0)) for r in self._rows)
+            # (over QQ, from 64 multiply-adds: the vector as a column, as the
+            # matrix product above)
+            c = _qq_engine_product(self, [[x] for x in ov], self.nrows() * self.ncols(), _QQ_MATVEC_MIN, other._ring)
+            if c is not None:
+                v = Vector(_norm(r[0]) for r in c)
+            else:
+                v = Vector(_norm(sum((a * b for a, b in zip(r, ov)), 0)) for r in self._rows)
             return _over_qq(v, other) if self._base is not _sa().QQ else self._vector(v)
         if isinstance(other, (list, tuple)):
             # (Sage multiplies no sequence by a matrix; this was a list

@@ -1,11 +1,18 @@
 // ci: web-runner order=607 runner=bun
+// ci: inline (ci.yml's cloud-core job runs it on both cores with the .wasm it builds)
 // The stand-in and optional Wasm core against their interface (cloud-core.ts): round trips through a fake
 // bucket, diffs, dedup, and the errors the sync adapter and the fault rows rely on.
-//   bun web/workspace/test-cloud-core-mock.mjs [--both]  (build-cloud-core.mjs first for --both)
+//   bun web/workspace/test-cloud-core-mock.mjs [--both | --mock]  (build-cloud-core.mjs first for --both)
+// With neither flag, both cores run when wasm/sagebrush-cloud-core.wasm is built (ci.yml's cloud-core job builds it),
+// else the stand-in alone; the first line says which ran.
+import { existsSync } from "node:fs";
 import { wasmCore } from "./cloud-core-wasm.ts";
 import { mockCore, sha256 } from "./cloud-core-mock.ts";
 import { CoreError, MIN_KDF, MAX_FILE_BYTES, MAX_STAGED_PACKS, MAX_INDEX_FILES } from "./cloud-core.ts";
 
+const BOTH = process.argv.includes("--both") ||
+  (!process.argv.includes("--mock") && existsSync(new URL("../../wasm/sagebrush-cloud-core.wasm", import.meta.url)));
+console.log(`cores: ${BOTH ? "mockCore and wasmCore" : process.argv.includes("--mock") ? "mockCore only (--mock)" : "mockCore only (no wasm/sagebrush-cloud-core.wasm)"}`);
 let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
 const enc = new TextEncoder();
@@ -31,7 +38,7 @@ function entries(staged, i) {
   return (new DataView(b.buffer, b.byteOffset).getUint32(b.length - 4, true) - 32) / 37;
 }
 
-for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [mockCore]) {
+for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
   const wasm = core === wasmCore;
   console.log(wasm ? "wasmCore" : "mockCore");
   const config = await core.createConfig();
@@ -164,7 +171,7 @@ for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [moc
 }
 
 // (Codex rounds on #13525 at 4f2e8e4 and #13552 at ccbdaf4) The same rows on each core.
-for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [mockCore]) {
+for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
   const name = core === wasmCore ? "wasmCore" : "mockCore";
   const config = await core.createConfig();
   // KDF parameters that aren't valid scrypt costs are WeakKey on both; a valid one over the memory budget is TooLarge
@@ -214,7 +221,7 @@ for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [moc
 }
 
 // A failed load of the Wasm module isn't kept: the next call loads it again.
-if (process.argv.includes("--both")) {
+if (BOTH) {
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("offline"); };
   const { wasmCore: again } = await import("./cloud-core-wasm.ts?retry");
@@ -335,10 +342,24 @@ if (process.argv.includes("--both")) {
   // 5. malformed objects are CorruptBlob or BadKey, never a raw exception
   for (const [label, body] of [["not JSON", "{"], ["null", "null"], ["tree: null", JSON.stringify({ v: 1, time_ms: 1, tree: null })],
     ["version only, no tree", JSON.stringify({ v: 1, time_ms: 1 })], ["tree, wrong version", JSON.stringify({ v: 2, time_ms: 1, tree: {} })],
-    ["a bad entry", JSON.stringify({ v: 1, time_ms: 1, tree: { f: { size: "1", mtime_ms: 1, mode: 420, blobs: [] } } })]]) {
+    ["a bad entry", JSON.stringify({ v: 1, time_ms: 1, tree: { f: { size: "1", mtime_ms: 1, mode: 420, blobs: [] } } })],
+    // (#13580: a path that is both a file and a directory, at the root and deeper; the file's entry first or last)
+    ["a file f and a file f/g under it", JSON.stringify({ v: 1, time_ms: 1, tree: { f: { size: 0, mtime_ms: 1, mode: 420, blobs: [] }, "f/g": { size: 0, mtime_ms: 1, mode: 420, blobs: [] } } })],
+    ["a file a/b and a file a/b/c/d under it, listed first", JSON.stringify({ v: 1, time_ms: 1, tree: { "a/b/c/d": { size: 0, mtime_ms: 1, mode: 420, blobs: [] }, "a/b": { size: 0, mtime_ms: 1, mode: 420, blobs: [] } } })]]) {
     const id = await putHashed("snapshots", enc.encode(body));
     const rr = await mockCore.open(config, keyFile, "pw");
     ok((await kindOf(rr.snapshot(id, bk.fetch))) === "CorruptBlob", `codex 5: a snapshot that is ${label} is CorruptBlob`);
+  }
+  // (#13580's check stays linear in a path's depth: a snapshot naming one file 65536 segments deep loads in
+  //  milliseconds, never one rebuilt ancestor at a time)
+  {
+    const deep = Array.from({ length: 65536 }, () => "a").join("/");
+    const deepId = await putHashed("snapshots", enc.encode(JSON.stringify({ v: 1, time_ms: 1, tree: { [deep]: { size: 0, mtime_ms: 1, mode: 420, blobs: [] }, x: { size: 0, mtime_ms: 1, mode: 420, blobs: [] } } })));
+    const rd = await mockCore.open(config, keyFile, "pw");
+    const t0 = performance.now();
+    const loaded = await kindOf(rd.snapshot(deepId, bk.fetch));
+    const ms = performance.now() - t0;
+    ok(loaded === null && ms < 1000, `#13580: a snapshot with a file 65536 segments deep loads in ${ms.toFixed(1)} ms (under 1 s)`);
   }
   const badIdx = await putHashed("index", enc.encode("{"));
   ok((await kindOf((await mockCore.open(config, keyFile, "pw")).loadIndex([badIdx], bk.fetch))) === "CorruptBlob", "codex 5: an index that isn't JSON is CorruptBlob");
@@ -424,7 +445,7 @@ if (process.argv.includes("--both")) {
 
 // The TESTS review of #13552, folded in, on each core: special mode bits, nested deletes and adds in either order,
 // an emptied nested ancestor replaced by a file (sagebrush#13615, fixed), and the index-file cap at its edge.
-for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [mockCore]) {
+for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
   const name = core === wasmCore ? "wasmCore" : "mockCore";
   const PW = "public-review-fixture-password";
   const config = await core.createConfig(), keyFile = await core.createKey(PW);
