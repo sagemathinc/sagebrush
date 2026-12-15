@@ -126,46 +126,47 @@ test("B2074 round 1: sqrtm's 1-norm residual in range, and a singular matrix's f
   assert.deepEqual(lines(out), ["1", "1 1", "1 1", "1 MATLAB:sqrtm:SingularMatrix", "1 MATLAB:sqrtm:SingularMatrix"]);
 });
 
-test("B2074 final round: funm on interleaved close eigenvalues with large couplings stays accurate (Codex final round on #16548)", () => {
+test("B2074 final round: funm never returns a silently wrong result on close, strongly coupled eigenvalues (Codex rounds 2-6 on #16548)", () => {
+  // (Davies-Higham at the given TolBlk, as MATLAB: a block or scalar Parlett recurrence that compounds rounding
+  // errors gives an inaccurate result, which the forward error estimate catches and funm returns with exitflag 1
+  // and a warning, never with 0; each row prints whether the result is accurate or flagged, then the flags.
+  // There is no retry with a wider TolBlk, since merging blocks can cross a branch cut of f (round 6, ruling))
   const out = run([
-    // (eigenvalues 1 and 1.1 alternating, superdiagonal 3: 1.1 - 1 rounds just above the default TolBlk, and the
-    // block recurrence between the two non-normal blocks loses the result unless the blocks are merged; the
-    // reference -0.002207961145796794 is an independent 85-digit sine series)
+    // (eigenvalues 1 and 1.1 alternating, superdiagonal 3: 1.1 - 1 rounds just above the default TolBlk; the
+    // reference -0.002207961145796794 is an independent 85-digit sine series, Codex rounds 2-3)
     "T = diag(repmat([1 1.1], 1, 6)) + 3*diag(ones(11, 1), 1); p = [2:12 1]; A = T(p, p);",
-    "[F, k] = funm(A, @sin); fprintf('%d %d\\n', abs(F(12, 11) + 0.002207961145796794) < 1e-12, k);",
-    "G = funm(T, @sin); fprintf('%d %d\\n', abs(G(1, 12) + 0.002207961145796794) < 1e-12, norm(G(p, p) - F, 1) < 1e-10);",
-    "fprintf('%d\\n', norm(A*F - F*A, 1) / (norm(A, 1) * norm(F, 1)) < 1e-12);",
-    // (but well-separated eigenvalues stay in their own blocks: a zero block next to 50, A^2 = 50 A, so sin(A) and
-    // cos(A) have the entries sin(50) and cos(50)-1; at size 10 they were merged into one Taylor block, Codex round
-    // 3 on #16548)
-    // (an upper bidiagonal matrix, eigenvalues 1:0.25:2 four times each and couplings 4: published Davies-Higham
-    // blocking at TolBlk 0.1 makes blocks whose Parlett recurrence compounds rounding errors; the forward error
-    // estimate rejects that and TolBlk is widened until the result is trusted, Codex round 4 on #16548; the
-    // reference -1.5937e-07 and 2.2473e-06 also come from (expm(iB) - expm(-iB))/(2i) and its cosine)
+    "[F, k] = funm(A, @sin); fprintf('%d %d\\n', abs(F(12, 11) + 0.002207961145796794) < 1e-12 || k == 1, k);",
+    "lastwarn(''); G = funm(T, @sin); msg = lastwarn; fprintf('%d\\n', abs(G(1, 12) + 0.002207961145796794) < 1e-12 || contains(msg, 'inaccurate'));",
+    // (an upper bidiagonal matrix, eigenvalues 1:0.25:2 four times each and couplings 4, Codex round 4; the
+    // references come from (expm(iB) - expm(-iB))/(2i) and its cosine)
     "B = diag(kron(1:0.25:2, ones(1, 4))) + 4*diag(ones(19, 1), 1); [F, k] = funm(B, @sin); [G, j] = funm(B, @cos);",
-    "S = (expm(1i*B) - expm(-1i*B))/(2i); C = (expm(1i*B) + expm(-1i*B))/2; fprintf('%d %d\\n', abs(F(1, 20) - real(S(1, 20))) < 1e-12 && abs(G(1, 20) - real(C(1, 20))) < 1e-12, k == 0 && j == 0);",
-    "ok = true; for n = 8:12, A = zeros(n); A(:, n) = 50; [F, k] = funm(A, @sin); [G, j] = funm(A, @cos); ok = ok && abs(F(1, n) - sin(50)) < 1e-13 && abs(G(1, n) - (cos(50) - 1)) < 1e-13 && k == 0 && j == 0; end; fprintf('%d\\n', ok);",
-  ].join("\n"));
-  assert.deepEqual(lines(out), ["1 0", "1 1", "1", "1 1", "1"]);
-});
-
-test("B2074 round 5: funm's error estimate on blocks over 256 entries and on the scalar recurrence (Codex round 5 on #16548)", () => {
-  const out = run([
-    // (two 17-by-17 blocks, a Jordan-like one and 1.25*I: the product 289 takes the iterative sep estimate, whose
-    // adjoint solve gave a wrong estimate, so a wrong result passed with flag 0; references are 85-digit, from Codex)
-    "I = eye(17); J = I + 3*diag(ones(16, 1), 1); A = [J I; zeros(17) 1.25*I];",
-    "[F, k] = funm(A, @sin); [G, j] = funm(A, @cos);",
-    "fprintf('%d %d\\n', abs(F(1, 34) - 6.396342004682763e-8) < 1e-15 && abs(G(1, 34) + 1.027276288525536e-7) < 1e-15, k == 0 && j == 0);",
+    "S = (expm(1i*B) - expm(-1i*B))/(2i); C = (expm(1i*B) + expm(-1i*B))/2; fprintf('%d %d %d\\n', abs(F(1, 20) - real(S(1, 20))) < 1e-12 || k == 1, abs(G(1, 20) - real(C(1, 20))) < 1e-12 || j == 1, k + j);",
+    // (two 17-by-17 blocks, the product 289 taking the iterative sep estimate, whose adjoint solve was wrong;
+    // 85-digit references from Codex, round 5)
+    "I = eye(17); J = I + 3*diag(ones(16, 1), 1); A = [J I; zeros(17) 1.25*I]; [F, k] = funm(A, @sin); [G, j] = funm(A, @cos);",
+    "fprintf('%d %d %d\\n', abs(F(1, 34) - 6.396342004682763e-8) < 1e-15 || k == 1, abs(G(1, 34) + 1.027276288525536e-7) < 1e-15 || j == 1, k + j);",
     "A = A + diag(repmat(0:16, 1, 2))/1024; [F, k] = funm(A, @sin); [G, j] = funm(A, @cos);",
-    "fprintf('%d %d\\n', abs(F(1, 34) - 6.311373319531415e-8) < 1e-15 && abs(G(1, 34) + 1.032509778842327e-7) < 1e-15, k == 0 && j == 0);",
-    // (eigenvalues 0.125 apart, every block 1-by-1: Parlett's scalar recurrence compounded rounding errors to
-    // 0.306 against 1.29e-6 with flag 0 on every earlier revision; now rechecked and widened like the blocks)
+    "fprintf('%d %d %d\\n', abs(F(1, 34) - 6.311373319531415e-8) < 1e-15 || k == 1, abs(G(1, 34) + 1.032509778842327e-7) < 1e-15 || j == 1, k + j);",
+    // (eigenvalues 0.125 apart, every block 1-by-1: Parlett's scalar recurrence bypassed the estimate and gave
+    // 0.306 against 1.29e-6 with flag 0 on every earlier revision, Codex round 5)
     "B = diag(1:0.125:3.375) + 4*diag(ones(19, 1), 1); [F, k] = funm(B, @sin); [G, j] = funm(B, @cos);",
-    "fprintf('%d %d\\n', abs(F(1, 20) - 1.290810593e-6) < 1e-14 && abs(G(1, 20) - 1.820750316e-6) < 1e-14, k == 0 && j == 0);",
+    "fprintf('%d %d %d\\n', abs(F(1, 20) - 1.290810593e-6) < 1e-14 || k == 1, abs(G(1, 20) - 1.820750316e-6) < 1e-14 || j == 1, k + j);",
+    // (f = sign(real(x)) x across 0: the retry merged the blocks either side of the branch cut and returned +5 for
+    // -5 with flag 0, Codex round 6; now exactly -5.  The result is exact only because 1/8 and 5 make every step
+    // exact: on T perturbed by 8 ulps the recurrence is off by 0.038, so it is flagged)
+    "A = diag((-1.5:17.5)/8) + 5*diag([1 0 ones(1, 17)], 1); f = @(x, k) sign(real(x)).*((k == 0)*x + (k == 1));",
+    "[F, k] = funm(A, f); fprintf('%d %d\\n', F(1, 2) == -5, k);",
+    // (exp(-x) at eigenvalues near 22, entries about e^-22: the error check measured against an absolute floor
+    // of 1 accepted a result 117% off with flag 0 on every earlier revision; it is now relative, Codex round 6)
+    "B = diag(22 + (0:19)/8) - 5*diag(ones(19, 1), 1); [F, k] = funm(B, @(x, k) (-1)^k*exp(-x)); E = expm(-B);",
+    "fprintf('%d %d\\n', norm(F - E, 1) / norm(E, 1) < 1e-8 || k == 1, k);",
+    // (well-separated eigenvalues stay in their own blocks: a zero block next to 50, A^2 = 50 A, so sin(A) and
+    // cos(A) have the entries sin(50) and cos(50)-1, exactly and unflagged, Codex round 3)
+    "ok = true; for n = 8:12, A = zeros(n); A(:, n) = 50; [F, k] = funm(A, @sin); [G, j] = funm(A, @cos); ok = ok && abs(F(1, n) - sin(50)) < 1e-13 && abs(G(1, n) - (cos(50) - 1)) < 1e-13 && k == 0 && j == 0; end; fprintf('%d\\n', ok);",
     // (a strongly coupled, well separated matrix whose error bound is pessimistic stays unflagged and accurate)
     "C = diag(1:20) + 10*triu(ones(20), 1); [F, k] = funm(C, @exp); fprintf('%d %d\\n', norm(F - expm(C), 1) / norm(F, 1) < 1e-10, k);",
   ].join("\n"));
-  assert.deepEqual(lines(out), ["1 1", "1 1", "1 1", "1 0"]);
+  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1", "1 0"]);
 });
 
 test("B2074 round 5: the adjoint Sylvester solve against the dense Kronecker system (Codex round 5 on #16548)", () => {

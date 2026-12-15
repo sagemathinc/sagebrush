@@ -378,6 +378,11 @@ def _sylvester_inv_sep(A, B, sylv):
     return _math.sqrt(g)
 
 
+# (the floor of the relative error scale: an absolute floor of 1 hid an exp(-x) result of size e^-22 that was
+# 117% off with flag 0, Codex round 6 on #16548)
+_TINY = _math.ldexp(1.0, -1000)
+
+
 def _scalar_parlett(T, fd):
     """f(T) for an upper triangular T of distinct eigenvalues, f(t_ii) = fd, by Parlett's recurrence, a
     superdiagonal at a time, F_ij = (T_ij (F_jj - F_ii) + sum_k (T_ik F_kj - F_ik T_kj)) / (T_jj - T_ii); and the
@@ -416,7 +421,9 @@ def _parlett(T, deriv, close, tol, maxterms, Q=None):
     eigenvalues grouped into atomic blocks, contiguous along the diagonal (by swaps, accumulated in Q),
     f of each block by its Taylor series, the diagonal f(t_ii) by f itself, then the blocks above the
     diagonal by the block Parlett recurrence, a Sylvester equation each.  T is reordered in place;
-    returns (F, Q, whether every Taylor series converged), Q None when no swap was needed"""
+    returns (F, Q, whether every Taylor series converged, whether the recurrence's first-order forward error
+    bound is within sqrt(eps)), Q None when no swap was needed.  The bound is pessimistic (strongly coupled
+    matrices exceed it with every digit right), so a result over it is only a suspect for _parlett_checked"""
     n = T.shape[0]
     blocks, Q = _blocks(T, Q, close)
     F = np.zeros((n, n), dtype=np.complex128)
@@ -435,22 +442,10 @@ def _parlett(T, deriv, close, tol, maxterms, Q=None):
     with np.errstate(all="ignore"):
         if nb == n:
             # (every block 1-by-1: Parlett's scalar recurrence, which bypassed the error estimate before: wrong
-            # with flag 0 on diag(1:0.125:3.375)+4*diag(ones(19,1),1), Codex round 5 on #16548.  The entrywise
-            # bound is far too pessimistic to flag on alone (strongly coupled, well separated matrices exceed it
-            # with every digit right), so when it trips the recurrence is rerun on T perturbed by a fixed
-            # pattern of 8 ulps: a result that moves by more than 8 sqrt(eps) relative amplifies rounding errors
-            # by over 1/sqrt(eps), half the digits lost)
+            # with flag 0 on diag(1:0.125:3.375)+4*diag(ones(19,1),1), Codex round 5 on #16548)
             F, worst = _scalar_parlett(T, F[idx, idx])
             top = float(np.max(np.abs(F))) if n else 0.0
-            tol8 = _math.sqrt(_EPS) * max(1.0, top)
-            if n > 1 and _math.isfinite(top) and not (worst <= tol8):
-                pat = (np.arange(n * n).reshape((n, n)) * 0.6180339887498949) % 1.0 - 0.5
-                Tp = np.array(T) * (1 + 8 * _EPS * pat)
-                Fd = np.asarray(deriv(np.array(Tp[idx, idx]), 0), dtype=np.complex128).reshape(-1)
-                Fp, _w = _scalar_parlett(Tp, Fd)
-                if not (float(np.max(np.abs(Fp - F))) <= 8 * tol8):
-                    ok = False
-            return F, Q, ok
+            return F, Q, ok, not (n > 1 and _math.isfinite(top) and not (worst <= _math.sqrt(_EPS) * max(top, _TINY)))
         err = {}
         for b in range(nb):
             (i0, i1) = blocks[b]
@@ -487,36 +482,37 @@ def _parlett(T, deriv, close, tol, maxterms, Q=None):
                     prop += err[(b, c)] * nrm(T[k0:k1, j0:j1]) + nrm(T[i0:i1, k0:k1]) * err[(c, b + d)]
                 inv_sep = _sylvester_inv_sep(A, B, sylv)
                 err[(b, b + d)] = inv_sep * (_EPS * terms + prop) + _EPS * nrm(X)
+    trusted = True
     if nb < n and len(blocks) > 1:
         diag = max(float(np.linalg.norm(F[i0:i1, i0:i1])) for (i0, i1) in blocks)
         worst = max(err[key] for key in err if key[0] != key[1])
-        if not (worst <= _math.sqrt(_EPS) * max(1.0, diag)):
-            ok = False
-    return F, Q, ok
+        trusted = worst <= _math.sqrt(_EPS) * max(float(np.max(np.abs(F))), _TINY)
+    return F, Q, ok, trusted
 
 
 def _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms):
     """f(A)'s triangular-form pieces (Q, F, Z, ok) by the Davies-Higham Schur-Parlett method as published, the
     blocking tolerance TolBlk (MATLAB's default 0.1) as given; ok is False when a Taylor series did not converge
     or a block Parlett step was too ill-conditioned to trust (_parlett), so funm reports exitflag 1 and warns
-    rather than returning an inaccurate result as a success (Codex rounds 2-4 on #16548; ruling: no custom
-    re-blocking)"""
+    rather than returning an inaccurate result as a success (Codex rounds 2-5 on #16548).  No retry with a
+    wider TolBlk: merging blocks can cross a branch cut of f (sign(real(x)) on eigenvalues either side of 0, Codex
+    round 6), so a result the estimates don't trust is returned flagged, as with MATLAB's fixed TolBlk (ruling).
+    The forward error bound is pessimistic, so a result over it is recomputed from T perturbed by a fixed pattern
+    of 8 ulps (same blocking): one that moves by more than 8 sqrt(eps) relative amplifies rounding errors by over
+    1/sqrt(eps), half its digits lost, and is flagged; one that doesn't is kept (on 1,245 scalar-path cases
+    this flagged every result off by 1e-6 and none accurate to 1e-8)"""
     Q, T = _triangular_form(A)
-    lam = np.array(np.diag(T))
-    spread = float(np.max(np.abs(lam[:, None] - lam[None, :]))) if lam.size else 0.0
-    F, Z, ok = _parlett(np.array(T), deriv, lambda a, b, t=tol_blk: abs(a - b) <= t, tol_tay, maxterms)
-    # (a result the error estimates don't trust is retried with TolBlk doubled, up to four times, as a user
-    # would with funm's TolBlk option: merged blocks are evaluated by Taylor, whose own cancellation check
-    # (_taylor) rejects a merge of far-apart eigenvalues; the first trusted result is kept, else the first,
-    # flagged)
-    tol = tol_blk
-    for _ in range(4):
-        if ok or tol >= spread:
-            break
-        tol = 2 * tol
-        F2, Z2, ok2 = _parlett(np.array(T), deriv, lambda a, b, t=tol: abs(a - b) <= t, tol_tay, maxterms)
-        if ok2:
-            F, Z, ok = F2, Z2, True
+    close = lambda a, b, t=tol_blk: abs(a - b) <= t
+    F, Z, ok, trusted = _parlett(np.array(T), deriv, close, tol_tay, maxterms)
+    if ok and not trusted:
+        n = T.shape[0]
+        full = lambda F, Z: F if Z is None else Z @ F @ np.conj(Z.T)
+        G = full(F, Z)
+        top = float(np.max(np.abs(G)))
+        pat = (np.arange(n * n).reshape((n, n)) * 0.6180339887498949) % 1.0 - 0.5
+        with np.errstate(all="ignore"):
+            Fp, Zp, _c, _t = _parlett(np.array(T) * (1 + 8 * _EPS * pat), deriv, close, tol_tay, maxterms)
+            ok = _math.isfinite(top) and float(np.max(np.abs(full(Fp, Zp) - G))) <= 8 * _math.sqrt(_EPS) * max(top, _TINY)
     return Q, F, Z, ok
 
 
@@ -845,7 +841,7 @@ def _logm(A):
     Q, T = _triangular_form(A)
     lam = np.array(np.diag(T))
     if np.any(lam == 0):
-        F, Z, ok = _parlett(T, _deriv_log, _close_log, _EPS, 250)
+        F, Z, ok, _t = _parlett(T, _deriv_log, _close_log, _EPS, 250)
         F = _back(Q, F, Z)
     else:
         F, ok = _logm_tri(T)
