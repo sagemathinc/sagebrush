@@ -2151,6 +2151,8 @@ def _rgba_kept(c):
     """one color as an exact RGBA tuple (matplotlib.colors.to_rgba), for a legend swatch that reads it back; another
     color spec (a list of colors) as given"""
     from matplotlib.colors import to_rgba as _to_rgba
+    if isinstance(c, str) and c.lower() == "none":
+        return c  # ('none' no colors, read back as an empty (0, 4) array, as matplotlib's; not to_rgba's (0, 0, 0, 0))
     try:
         return tuple(float(v) for v in _to_rgba(c))
     except (ValueError, TypeError):
@@ -2162,9 +2164,12 @@ class _EbLegendBars(_Artist):
     HandlerErrorbar draws; its color, width and alpha read and set as a LineCollection's (its own, the legend's copy)"""
 
     def _bars(self):
+        # (color, width in points as given (drawn at PT pixels each), x bars, y bars)
         o = self._prim.options
         if o.get("legend_bars") is None:
-            o["legend_bars"] = (o.get("color"), o.get("thickness", 1.5), False, True)
+            # (the errorbar's bar width: elinewidth, else its lw/linewidth, else the rcParams default, as matplotlib's)
+            w = getattr(self._prim, "_eb_bar_lw", None)
+            o["legend_bars"] = (o.get("color"), rcParams["lines.linewidth"] if w is None else w, False, True)
         return o["legend_bars"]
 
     def get_colors(self):
@@ -2189,13 +2194,16 @@ class _EbLegendBars(_Artist):
 
     def get_linewidth(self):
         import numpy as np
-        return np.atleast_1d(float(self._bars()[1]) / PT)
+        return np.atleast_1d(self._bars()[1])
 
     get_linewidths = get_linewidth
 
     def set_linewidth(self, w):
+        from numbers import Real
         b = self._bars()
-        self._prim.options["legend_bars"] = (b[0], float(w) * PT) + tuple(b[2:])
+        # (in points, kept as given (an int an int), None the rcParams default, as matplotlib's Collection.set_linewidth)
+        w = rcParams["lines.linewidth"] if w is None else w if isinstance(w, Real) else float(w)
+        self._prim.options["legend_bars"] = (b[0], w) + tuple(b[2:])
 
     set_linewidths = set_lw = set_linewidth
 
@@ -4309,8 +4317,10 @@ class Axes:
                 # matplotlib's get_color reads it back)
                 bar_spec = ecolor if ecolor is not None else (color if color is not None else
                                                               (fcolor if fcolor is not None else col))
-                handle._prim._eb_bar_swatch = (_rgba_kept(bar_spec), bo.get("thickness", 1.5), xerr is not None,
-                                               yerr is not None)
+                # (the bars' width in points as given: elinewidth, else lw/linewidth, else the rcParams default)
+                bar_lw = elinewidth if elinewidth is not None else lw_kw if lw_kw is not None else rcParams["lines.linewidth"]
+                handle._prim._eb_bar_lw = bar_lw
+                handle._prim._eb_bar_swatch = (_rgba_kept(bar_spec), bar_lw, xerr is not None, yerr is not None)
                 # (errorbar's alpha, the bars' too, as matplotlib's: its handle's)
                 handle._prim._eb_bar_alpha = kw.get("alpha")
                 # (no data line (fmt='none'): the legend draws the bars only)

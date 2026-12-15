@@ -3676,7 +3676,8 @@ class Panel:
                 # the like change them), a vertical one for y errors and a horizontal one for x errors, under its data
                 # line's swatch, as matplotlib's HandlerErrorbar draws them)
                 bc, bw, bx, by = bars
-                stroke = 'stroke="%s" stroke-width="%s"' % (_esc(to_color(bc, "#1f77b4")), _fmt(bw))
+                # (bw in points, as the handle's get_linewidth reads it; drawn in pixels, 100/72 a point)
+                stroke = 'stroke="%s" stroke-width="%s"' % (_esc(to_color(bc, "#1f77b4")), _fmt(float(bw) * (100 / 72)))
                 # (the artist's alpha, else an RGBA color's own, as matplotlib's)
                 ba = p.options.get("legend_bars_alpha")
                 if ba is None and isinstance(bc, tuple) and len(bc) == 4 and float(bc[3]) != 1.0:

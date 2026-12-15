@@ -719,3 +719,61 @@ leg = legend(svg(fig)); print("rgba", 'stroke-opacity="0.5"' in leg); plt.close(
 `);
   assert.deepEqual(out.trim().split("\n"), ["lw [4.0]", "alpha True", "none ['v']", "rgba True"]);
 });
+
+test("an errorbar legend handle's width reads back in points exactly as given (default, elinewidth=, lw=/linewidth=, set_linewidth, rcParams) and 'none' as no colors, an empty (0, 4) array, as Matplotlib 3.11.1's (#15931, #15932)", () => {
+  // (expected: CPython 3.14.10 + Matplotlib 3.11.1 + NumPy 2.5.1, Agg, the same program)
+  const out = run(`
+import matplotlib.pyplot as plt
+def h(**kw):
+    plt.close("all"); ax = plt.gca(); ax.errorbar([1, 2], [3, 4], yerr=.2, label='e', **kw)
+    return ax.legend().legend_handles[0]
+def c(a): return (a.shape, a.tolist())
+print("W0", h().get_linewidth().tolist())
+print("W1", h(elinewidth=2.5).get_linewidth().tolist())
+print("W2", h(lw=3).get_linewidth().tolist())
+print("W3", h(linewidth=0.7).get_linewidth().tolist())
+print("W4", h(lw=4, elinewidth=1.1).get_linewidth().tolist())
+print("W5", h(fmt='none', elinewidth=0.3).get_linewidth().tolist())
+for w in (1.5, 3, 0.1, 2.2):
+    x = h(); x.set_linewidth(w); print("S", w, x.get_linewidth().tolist(), x.get_linewidths().tolist())
+x = h(elinewidth=2); x.set_lw(0.7); print("S lw", x.get_linewidth().tolist())
+with plt.rc_context({"lines.linewidth": 2.75}):
+    print("R", h().get_linewidth().tolist())
+for setter in ("set_color", "set_edgecolor", "set_colors", "set_ec", "set_edgecolors"):
+    for v in ("none", "None"):
+        x = h(); getattr(x, setter)(v)
+        print("N", setter, v, c(x.get_color()), c(x.get_edgecolor()), c(x.get_colors()))
+x = h(); x.set_color('none'); x.set_alpha(.5); print("Na", c(x.get_color()), x.get_alpha())
+print("Ne", c(h(ecolor='none').get_color()))
+print("Nf", c(h(fmt='none', ecolor='none').get_color()))
+x = h(); x.set_color('none'); x.set_color('r'); print("Nr", c(x.get_color()))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "W0 [1.5]",
+    "W1 [2.5]",
+    "W2 [3]",
+    "W3 [0.7]",
+    "W4 [1.1]",
+    "W5 [0.3]",
+    "S 1.5 [1.5] [1.5]",
+    "S 3 [3] [3]",
+    "S 0.1 [0.1] [0.1]",
+    "S 2.2 [2.2] [2.2]",
+    "S lw [0.7]",
+    "R [2.75]",
+    "N set_color none ((0, 4), []) ((0, 4), []) ((0, 4), [])",
+    "N set_color None ((0, 4), []) ((0, 4), []) ((0, 4), [])",
+    "N set_edgecolor none ((0, 4), []) ((0, 4), []) ((0, 4), [])",
+    "N set_edgecolor None ((0, 4), []) ((0, 4), []) ((0, 4), [])",
+    "N set_colors none ((0, 4), []) ((0, 4), []) ((0, 4), [])",
+    "N set_colors None ((0, 4), []) ((0, 4), []) ((0, 4), [])",
+    "N set_ec none ((0, 4), []) ((0, 4), []) ((0, 4), [])",
+    "N set_ec None ((0, 4), []) ((0, 4), []) ((0, 4), [])",
+    "N set_edgecolors none ((0, 4), []) ((0, 4), []) ((0, 4), [])",
+    "N set_edgecolors None ((0, 4), []) ((0, 4), []) ((0, 4), [])",
+    "Na ((0, 4), []) 0.5",
+    "Ne ((0, 4), [])",
+    "Nf ((0, 4), [])",
+    "Nr ((1, 4), [[1.0, 0.0, 0.0, 1.0]])",
+  ]);
+});
