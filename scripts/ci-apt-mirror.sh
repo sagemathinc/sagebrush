@@ -6,6 +6,15 @@
 # the list behind it. apt still checks every index against Ubuntu's signing keys.
 # Where that file doesn't exist (a self-hosted runner, another image), this does nothing.
 set -euo pipefail
+# Hosted images also carry Microsoft's package source (packages.microsoft.com). Its 403s fail `apt-get update`
+# before any job's own step runs (the webkit job, Dec 15 14:11Z and 14:43Z). No CI step installs from it, so
+# it's disabled here, by a rename the runner's image restores on the next job.
+for ms in /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources; do
+  if [ -f "$ms" ]; then
+    sudo mv "$ms" "$ms.disabled"
+    echo "disabled $ms (packages.microsoft.com: no CI step installs from it)"
+  fi
+done
 f=/etc/apt/apt-mirrors.txt
 if [ ! -f "$f" ]; then
   echo "no $f: apt mirrors left as they are"
