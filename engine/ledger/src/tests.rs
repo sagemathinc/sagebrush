@@ -59,6 +59,22 @@ fn the_union_counts_pending_and_measured_bytes() {
 }
 
 #[test]
+fn plain_parse_charge_covers_the_measured_peak() {
+    // The "one long string" row in web/tests/json_parse_alloc.rs:
+    // the request stays live alongside the native parser's peak.
+    let (input, plain, peak, bound) = (1_600_037u64, 1_600_000, 1_600_650, 1_601_266);
+    // Apply reserve_parse's measured wasm growth ratio and 1.5 margin.
+    let required = ((input + peak) * 3 * 81_330_176).div_ceil(2 * 81_269_699);
+    let refuses = |allowance| row_refuses(allowance * SHARE_DEN, input, 0, None, 0, bound, plain).is_some();
+    assert!(refuses(required - 1), "the charge must cover {required} bytes");
+
+    // Both plain spans cost 25/16, the remaining bytes 21/8.
+    let charge = (25 * 2 * plain + 42 * (input + bound - 2 * plain)).div_ceil(16);
+    assert!(refuses(charge - 1));
+    assert!(!refuses(charge));
+}
+
+#[test]
 fn retained_growth_after_a_release_is_seen_by_the_next_check() {
     // astra2's C r12 case: usage 100; reserve 100; a covered allocation
     // grows the domain to 200; free it and release O, no resident; the next
