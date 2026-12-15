@@ -1061,7 +1061,7 @@ class BufferedReader(_BufferedIOMixin):
             view = memoryview(buf)
         except TypeError:
             raise TypeError("%s() argument must be read-write bytes-like object, not %s" % (name, type(buf).__name__)) from None
-        if view.readonly:
+        if view.readonly or not view.c_contiguous:  # (C's: a writable, C-contiguous buffer, else this message)
             raise TypeError("%s() argument must be read-write bytes-like object, not %s" % (name, type(buf).__name__))
         self._checkClosed("readinto of closed file")
         view = view.cast("B")
@@ -1969,6 +1969,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
 
 
 # (Sagebrush: the C classes' module, as their repr shows it)
+BufferedReader.__module__ = "_io"
 BufferedWriter.__module__ = "_io"
 IncrementalNewlineDecoder.__module__ = "_io"
 TextIOWrapper.__module__ = "_io"

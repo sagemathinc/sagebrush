@@ -89,6 +89,7 @@ jobs:
       wasm_build: ${{ steps.paths.outputs.wasm_build }}
       engine_cpython: ${{ steps.paths.outputs.engine_cpython }}
       engine_clippy: ${{ steps.paths.outputs.engine_clippy }}
+      cloud_core: ${{ steps.paths.outputs.cloud_core }}
       webkit: ${{ steps.paths.outputs.webkit }}
       web_groups: ${{ steps.paths.outputs.web_groups }}
       web_matrix: ${{ steps.paths.outputs.web_matrix }}
@@ -480,9 +481,10 @@ jobs:
   checks:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true')) }}
-    # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
-    #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (GitHub's runners, except a train's pull request (this repository's, head branch batch/*) under SB_CI_Q7_SPOT ==
+    #  'on': the PR pool, whose hook admits this job only for a batch/ head (scripts/ci-runner-jobs.json pr_head_prefix).
+    #  It failed its Q7 canary on r18.9, run 46456216150; the variable is the canary's switch, William, Dec 14 2026)
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (25: it ran 661-908 s on GitHub's runners on Dec 3 2026, and at 15 a run whose suites had all passed was cancelled,
     #  failing the size gate closed)
     timeout-minutes: 25
@@ -1562,9 +1564,10 @@ jobs:
         # few jobs, ci-paths WEB_BUCKETS, since the CI capacity ruling, Nov 22 2026: board, board-b, notebook,
         # remote-preview, terminal (with space) and latex, since Dec 1 2026)
         include: ${{ fromJSON(needs.changes.outputs.web_matrix) }}
-    # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
-    #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (GitHub's runners, except a train's pull request (this repository's, head branch batch/*) under SB_CI_Q7_SPOT ==
+    #  'on': the PR pool, whose hook admits this job only for a batch/ head (scripts/ci-runner-jobs.json pr_head_prefix).
+    #  It failed its Q7 canary on r18.9, run 46456216150; the variable is the canary's switch, William, Dec 14 2026)
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (each job's groups about 10 min or less since Dec 1 2026: notebook about 10, remote compute's preview about 9,
     # board about 8, board-b about 9, latex about 7.5, space and the terminal about 6)
     timeout-minutes: 30
@@ -2009,6 +2012,55 @@ jobs:
   # (numerics-core P2a, r4.2 §12: no microkernel ships that no CI host has executed. engine/nd's NEON kernel
   # runs only on aarch64; this job executes its oracle, thread-determinism and bit-family tests on Apple
   # silicon. engine/nd/src/micro.rs NEON_ENABLED may be turned on only once this job is green on master.)
+  # (the browser cloud core, cloud-core/: its native tests, which round-trip repositories with rustic_core both ways,
+  #  then its .wasm, built from this commit's source, and the interface checks on the stand-in and the real core.  Not a
+  #  pinned module: nothing ships it yet, and a build here is a few minutes (sagebrush#14525).  The built .wasm is kept as
+  #  an artifact for suites that drive the real core)
+  cloud-core:
+    needs: changes
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',cloud-core,') && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.cloud_core == 'true') }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
+        with:
+          toolchain: "1.99.1"
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: cloud-core
+          cache-bin: false
+          save-if: ${{ github.event_name != 'merge_group' }}
+          shared-key: cloud-core
+      - name: "cloud-core: native tests (unit, and rustic_core reading and writing the core's repositories)"
+        working-directory: cloud-core
+        run: cargo test --locked
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: "cloud-core: the .wasm (scripts/build-cloud-core.mjs)"
+        run: node scripts/build-cloud-core.mjs
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - name: "cloud-core: the interface checks on the stand-in and the real core"
+        run: bun web/workspace/test-cloud-core-mock.mjs --both
+      # (the built .wasm against rustic_core both ways, through one directory: the .wasm writes, rustic checks and
+      #  restores it and writes its own repositories, compression on and off, which the .wasm then reads)
+      - name: "cloud-core: the .wasm and rustic_core read each other's repositories"
+        run: |
+          dir="$RUNNER_TEMP/cloud-core-interop"
+          mkdir -p "$dir"
+          bun web/workspace/test-cloud-core-interop.mjs write "$dir"
+          (cd cloud-core && CLOUD_CORE_INTEROP="$dir" cargo test --locked --test review)
+          bun web/workspace/test-cloud-core-interop.mjs read "$dir"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cloud-core-wasm
+          path: wasm/sagebrush-cloud-core.wasm
+          retention-days: 7
+
   engine-nd-neon:
     needs: changes
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',engine-nd-neon,') && (github.repository == 'sagemathinc/sagebrush' && needs.changes.outputs.engine_smoke == 'true') }}
@@ -2683,6 +2735,7 @@ jobs:
           # (QQ of NumPy integers in the native wheel, audit B1404: NumPy only for this check)
           python3 -m pip install numpy==2.5.1
           python3 engine/py/test_qq_numpy.py
+          python3 engine/py/test_multiset_counts.py
           python3 engine/py/test_modular_forms.py
           python3 engine/py/test_cusp_hecke.py
           python3 engine/py/test_zz_gcd.py
@@ -2957,6 +3010,7 @@ jobs:
       - engine-rust
       - engine-native
       - engine-nd-neon
+      - cloud-core
       - wasm-modules
       - wasm-publish
       - engine-wasm
@@ -2988,7 +3042,7 @@ jobs:
             ${{ needs.web-browser.result }}
             ${{ needs.interrupt-matrix.result }}
             ${{ needs.conformance.result }} ${{ needs.modes.result }} ${{ needs.mpmath-suite.result }}
-            ${{ needs.engine-rust.result }} ${{ needs.engine-nd-neon.result }} ${{ needs.wasm-modules.result }} ${{ needs.wasm-publish.result }} ${{ needs.engine-wasm.result }}
+            ${{ needs.engine-rust.result }} ${{ needs.engine-nd-neon.result }} ${{ needs.cloud-core.result }} ${{ needs.wasm-modules.result }} ${{ needs.wasm-publish.result }} ${{ needs.engine-wasm.result }}
             ${{ needs.engine-modes.result }}
             ${{ needs.engine-native.result }}
             ${{ needs.engine-cpython.result }}
