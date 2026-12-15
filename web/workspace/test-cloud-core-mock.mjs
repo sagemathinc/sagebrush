@@ -205,6 +205,22 @@ for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [moc
   ok(order === null, `${name}: write d before deleting d/a (distinct paths, either order) is accepted (got ${order})`);
   const over = await kindOf(r.edit(z5, [{ path: "f", bytes: new Uint8Array(MAX_FILE_BYTES + 1), mtime_ms: 1 }, { path: "f", bytes: enc.encode("1"), mtime_ms: 1 }], bk.fetch, o));
   ok(over === null, `${name}: an oversized write superseded by a small one is accepted (got ${over})`);
+  // (#13581) a directory into a file and back in one batch: delete d/a, write d, delete d, write d/a. Coalesced, that is
+  // "delete d" and "write d/a"; the delete only undoes the batch's own file d, so the directory stays, with the new d/a
+  const back = await r.edit(z5, [{ path: "d/a", bytes: null, mtime_ms: 1 }, { path: "d", bytes: enc.encode("x"), mtime_ms: 1 }, { path: "d", bytes: null, mtime_ms: 1 }, { path: "d/a", bytes: enc.encode("new"), mtime_ms: 2 }], bk.fetch, o).catch((e) => e);
+  const zb = back instanceof Error ? null : await commit(back);
+  ok(zb !== null && dec.decode(await r.read(zb, "d/a", bk.fetch)) === "new", `${name}: d/a -> file d -> d/a in one batch is accepted, d/a has its new bytes (#13581; got ${back instanceof Error ? back.kind ?? back : "ok"})`);
+  // ...and a file into a directory and back: delete e, write e/f, delete e/f, write e
+  const ze = await commit(await r.edit(z5, [{ path: "e", bytes: enc.encode("1"), mtime_ms: 1 }], bk.fetch, o));
+  const fileBack = await r.edit(ze, [{ path: "e", bytes: null, mtime_ms: 1 }, { path: "e/f", bytes: enc.encode("x"), mtime_ms: 1 }, { path: "e/f", bytes: null, mtime_ms: 1 }, { path: "e", bytes: enc.encode("2"), mtime_ms: 2 }], bk.fetch, o).catch((e) => e);
+  const zf = fileBack instanceof Error ? null : await commit(fileBack);
+  ok(zf !== null && dec.decode(await r.read(zf, "e", bk.fetch)) === "2", `${name}: e -> e/f -> e in one batch is accepted, e has its new bytes (got ${fileBack instanceof Error ? fileBack.kind ?? fileBack : "ok"})`);
+  // ...and a batch that writes d then deletes it, d a directory: the directory and its file stay as they were
+  const undo = await r.edit(z5, [{ path: "d", bytes: enc.encode("x"), mtime_ms: 1 }, { path: "d", bytes: null, mtime_ms: 1 }], bk.fetch, o).catch((e) => e);
+  const zu = undo instanceof Error ? null : await commit(undo);
+  ok(zu !== null && dec.decode(await r.read(zu, "d/a", bk.fetch)) === "1", `${name}: write d then delete d over a directory leaves the directory and d/a (got ${undo instanceof Error ? undo.kind ?? undo : "ok"})`);
+  // (deleting a directory's path the batch didn't write first is still refused)
+  ok((await kindOf(r.edit(z5, [{ path: "d", bytes: null, mtime_ms: 1 }], bk.fetch, o))) === "Unsupported", `${name}: deleting a directory's path, not written in the batch, is still Unsupported`);
   // the index-file limit, reached by pushes on one repo (each adds one index file)
   const rl = await open();
   await rl.loadIndex([], bk.fetch);

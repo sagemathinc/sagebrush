@@ -98,14 +98,21 @@ function repository(call: Awaited<ReturnType<typeof instance>>): Repo {
     },
     async edit(base, changes, fetch, opts) {
       const args: Bytes[] = [];
-      // (the last change per path wins: superseded ones are never sent, so they can't refuse the batch)
+      // (the last change per path wins: superseded ones are never sent, so they can't refuse the batch.  A final delete
+      //  of a path this batch wrote first goes with an empty write of that path just before it: the core then knows the
+      //  delete only undoes the batch's own file, and over a directory leaves the directory, as the stand-in does, #13581.
+      //  That write is superseded there, never applied, so it can't refuse the batch either)
       const last = new Map(changes.map((c, i) => [c.path, i]));
-      const rows = changes.filter((c, i) => last.get(c.path) === i).map(({ bytes, ...c }) => {
+      const wroteBefore = new Set(changes.filter((c, i) => c.bytes !== null && last.get(c.path) !== i).map((c) => c.path));
+      const rows = changes.filter((c, i) => last.get(c.path) === i).flatMap(({ bytes, ...c }) => {
         if (bytes !== null) {
           if (bytes.length > MAX_FILE_BYTES) throw new CoreError("TooLarge", c.path);
           args.push(bytes);
+          return [{ ...c, write: true }];
         }
-        return { ...c, write: bytes !== null };
+        if (!wroteBefore.has(c.path)) return [{ ...c, write: false }];
+        args.push(new Uint8Array(0));
+        return [{ ...c, mode: undefined, write: true }, { ...c, write: false }];
       });
       const { meta, bytes } = await call<Staged>({ op: "edit", base: base?.id, changes: rows, ...opts }, fetch, args);
       meta.objects.forEach((o, i) => { o.bytes = bytes[i]; });

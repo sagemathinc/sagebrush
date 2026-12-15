@@ -178,11 +178,15 @@ class MockRepo implements Repo {
     const tree: Tree = base ? new Map([...(await this.load(base.id, fetch)).tree].map(([p, e]) => [p, { ...e, blobs: [...e.blobs] }])) : new Map();
     // (one final change per path: a write followed by a delete in the same batch stages nothing for it)
     const last = new Map<string, Change>();
+    // (paths this batch wrote before its final change to them: a final delete of one undoes the batch's own file, #13581)
+    const wroteBefore = new Set<string>();
     for (const c of changes) {
       if (!validPath(c.path)) throw new CoreError("Unsupported", `bad path ${JSON.stringify(c.path)}`);
       // (checked before anything is staged: a value the snapshot can't hold would make the committed snapshot unreadable)
       if (!isTime(c.mtime_ms)) throw new CoreError("Unsupported", `${c.path}: mtime_ms ${c.mtime_ms} isn't an integer time`);
       if (c.mode !== undefined && !isMode(c.mode)) throw new CoreError("Unsupported", `${c.path}: mode ${c.mode} isn't permission bits`);
+      const prev = last.get(c.path);
+      if (prev && prev.bytes !== null) wroteBefore.add(c.path);
       last.delete(c.path);
       last.set(c.path, c);
     }
@@ -193,8 +197,12 @@ class MockRepo implements Repo {
     // (every delete before every write, so distinct paths never depend on their order)
     for (const c of [...last.values()].sort((x, y) => Number(x.bytes !== null) - Number(y.bytes !== null))) {
       if (c.bytes === null) {
-        // (a directory is deleted file by file: deleting its path is refused, never a silent no-op)
-        if (isDir(c.path)) throw new CoreError("Unsupported", `${c.path} is a directory: delete its files`);
+        // (a directory is deleted file by file: deleting its path is refused, never a silent no-op.  Unless this batch
+        //  wrote a file there first: then the delete only undoes that file, and the directory stays, #13581)
+        if (isDir(c.path)) {
+          if (wroteBefore.has(c.path)) continue;
+          throw new CoreError("Unsupported", `${c.path} is a directory: delete its files`);
+        }
         tree.delete(c.path);
         continue;
       }
