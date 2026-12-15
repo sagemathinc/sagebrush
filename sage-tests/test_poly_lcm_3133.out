@@ -24,3 +24,7 @@ TypeError
 0 Univariate Polynomial Ring in x over Rational Field
 0 Univariate Polynomial Ring in x over Rational Field
 0 Univariate Polynomial Ring in x over Rational Field
+True True Univariate Polynomial Ring in x over Rational Field
+True True Univariate Polynomial Ring in x over Rational Field
+False True Univariate Polynomial Ring in x over Rational Field
+True True Univariate Polynomial Ring in y over Integer Ring

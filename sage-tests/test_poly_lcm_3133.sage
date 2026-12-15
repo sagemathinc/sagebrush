@@ -31,3 +31,8 @@ for f in [lambda: lcm([2*x]), lambda: lcm((-x + 2,)), lambda: lcm([-2*y]), lambd
         print(k, k.parent())
     except Exception as e:
         print(type(e).__name__)
+# one listed polynomial is normalized directly, without a product: huge
+# coefficients pass (Codex review of #16259, round 2)
+for f in [x^4096 + 1/2^65536, x^4096 + 2^65536, 3*x^4096 + 1/2^65536, S(-3)*y^4096 + 2^65536]:
+    g = lcm([f])
+    print(g == f, g == f.monic() if g.parent().base_ring() is QQ else g == f, g.parent())
