@@ -4405,7 +4405,9 @@ print(json.dumps(r))
     assert.deepEqual(got[src], [["a", "b"], [["order", true]]], src);
   }
   assert.deepEqual(got["names(u)"], [["y", "x"], [["order", true]]]);
-  assert.deepEqual(got["ls(e, pattern = 'a')"], [["a"], [["translate", true]]]);
+  // (ls(pattern =) checks its pattern against the names it lists, its snapshot, built inside its reservation and
+  // returned: no further copy, #16133)
+  assert.deepEqual(got["ls(e, pattern = 'a')"], [["a"], [["translate", false]]]);
   assert.equal(got.inf, "NotSupported");
 });
 
