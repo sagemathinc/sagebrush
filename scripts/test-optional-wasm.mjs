@@ -1,18 +1,19 @@
 // ci: checks.6 order=37
 import { strict as assert } from "node:assert";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fetchModules } from "./wasm-fetch.mjs";
-import { SKIPPED_PENDING, optionalModules, pinPending } from "./optional-wasm.mjs";
+import { SKIPPED_PENDING, basePinnedNames, optionalModules, pinPending } from "./optional-wasm.mjs";
 import { MODULES } from "./wasm-modules.mjs";
 
 // (the header wasm-fetch.mjs writes: N of every pinned module, MODULES)
 const failure = (...lines) => new Error(`wasm-fetch: ${lines.length} of ${MODULES.length} modules failed:\n${lines.join("\n")}`);
 const unpublished = (name) => `${name}: https://get.sagebrush.space/wasm/sha256/${"a".repeat(64)}.wasm: 404 (not published): this pin isn't published yet`;
 const throws = (error) => async () => { throw error; };
-const run = (fetch, env) => optionalModules({ fetch, env, log: () => {} });
+// (the base branch's pins: by default only the engine's, so any other module's pending pin is new there)
+const run = (fetch, env, baseNames = () => ["sagebrush-engine.wasm"]) => optionalModules({ fetch, env, log: () => {}, baseNames });
 
 const intoTrack = { GITHUB_EVENT_NAME: "pull_request", GITHUB_BASE_REF: "track/math", GITHUB_HEAD_REF: "x" };
 const pushTrack = { GITHUB_EVENT_NAME: "push", GITHUB_REF_NAME: "track/math" };
@@ -101,12 +102,55 @@ for (const error of [trailing, afterCr, crInside]) await assert.rejects(run(thro
     for (const f of ["optional-wasm.mjs", "wasm-fetch.mjs", "wasm-fetch-or-build.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) copyFileSync(new URL(f, import.meta.url), join(dir, "scripts", f));
     const pin = { sha256: "a".repeat(64), bytes: 1 };
     writeFileSync(join(dir, "wasm", "pins.json"), JSON.stringify({ v: 1, modules: Object.fromEntries(MODULES.slice(0, -1).map((n) => [n, pin])) }));
+    // (a checkout whose origin's master, the base, omits the newest module's pin too)
+    const g = (...a) => execFileSync("git", ["-C", dir, ...a], { stdio: "ignore", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+    execFileSync("git", ["init", "-q", "--bare", "-b", "master", join(dir, "origin.git")]);
+    g("init", "-q", "-b", "master");
+    g("add", "wasm/pins.json");
+    g("commit", "-qm", "pins");
+    g("remote", "add", "origin", `file://${join(dir, "origin.git")}`);
+    g("push", "-q", "origin", "HEAD:refs/heads/master");
     const out = join(dir, "out"), summary = join(dir, "summary");
     const r = spawnSync(process.execPath, [join(dir, "scripts", "optional-wasm.mjs")], { cwd: dir, encoding: "utf8",
       env: { ...process.env, GITHUB_OUTPUT: out, GITHUB_STEP_SUMMARY: summary, GITHUB_EVENT_NAME: "pull_request", GITHUB_BASE_REF: "master", GITHUB_HEAD_REF: "x", SAGEBRUSH_WASM_BASE: "http://127.0.0.1:9/", SAGEBRUSH_WASM_CACHE: join(dir, "cache") } });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(readFileSync(out, "utf8"), "skip=true\n", "the CLI writes skip=true");
     assert.ok(readFileSync(summary, "utf8").includes(SKIPPED_PENDING), "the CLI writes the pending line to the summary");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// #16691: only a module the BASE branch doesn't pin either is new.  One the base pins was dropped here: that fails; and
+// a base whose pins can't be read fails too, never a skip
+const cloud = noPin(["sagebrush-cloud-core.wasm"]);
+await assert.rejects(run(throws(cloud), intoMaster, () => ["sagebrush-engine.wasm", "sagebrush-cloud-core.wasm"]), (e) => e === cloud);
+await assert.rejects(run(throws(cloud), intoMaster, () => { throw new Error("fetch failed"); }), (e) => e === cloud);
+assert.equal(await run(throws(cloud), intoMaster, () => MODULES.slice(0, -1)), "skipped-pending");
+// ...read from the base branch itself, at depth 1: a bare origin whose master pins (or doesn't pin) the module
+{
+  const dir = mkdtempSync(join(tmpdir(), "optional-wasm-base-"));
+  const gitIn = (cwd, ...a) => execFileSync("git", ["-C", cwd, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+  try {
+    const origin = join(dir, "origin.git"), work = join(dir, "work"), head = join(dir, "head");
+    execFileSync("git", ["init", "-q", "--bare", "-b", "master", origin]);
+    mkdirSync(join(work, "wasm"), { recursive: true });
+    gitIn(work, "init", "-q", "-b", "master");
+    const pin = { sha256: "a".repeat(64), bytes: 1 };
+    const pinsOf = (names) => JSON.stringify({ v: 1, modules: Object.fromEntries(names.map((n) => [n, pin])) });
+    writeFileSync(join(work, "wasm", "pins.json"), pinsOf(MODULES.slice(0, -1)));
+    gitIn(work, "add", "-A");
+    gitIn(work, "commit", "-qm", "base without the new module's pin");
+    gitIn(work, "push", "-q", origin, "HEAD:refs/heads/master");
+    execFileSync("git", ["clone", "-q", "--depth=1", `file://${origin}`, head]);
+    const env = { GITHUB_BASE_REF: "master" };
+    assert.deepEqual(basePinnedNames({ root: head, env }), MODULES.slice(0, -1), "the base's pins, fetched at depth 1");
+    writeFileSync(join(work, "wasm", "pins.json"), pinsOf(MODULES));
+    gitIn(work, "commit", "-qam", "base pins every module");
+    gitIn(work, "push", "-q", origin, "HEAD:refs/heads/master");
+    assert.deepEqual(basePinnedNames({ root: head, env }), MODULES, "...fetched afresh: now every module");
+    assert.throws(() => basePinnedNames({ root: head, env: { GITHUB_BASE_REF: "no-such-branch" } }), /./, "a base that can't be fetched throws");
+    assert.throws(() => basePinnedNames({ root: head, env: {} }), /no base branch/, "no base named: throws");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

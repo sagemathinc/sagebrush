@@ -12,6 +12,8 @@
 //                                                   pull request; CI then checks them against its build)
 //   node scripts/wasm-pins.mjs --mark-local [name]  record a module built here (wasm/<name>.local.json), for SAGEBRUSH_WASM_LOCAL=1
 //   node scripts/wasm-pins.mjs --verify-published [--base URL]   every pin is in the bucket with matching length and sha256
+//   node scripts/wasm-pins.mjs --pending-age [--max-hours N]   how long the pins have been pending (#16692); exits 1 past N
+//                                                   hours (default 24): master's pin commit never landed
 //   node scripts/wasm-pins.mjs --self-test          the planted controls: each must fail with its own message
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -24,6 +26,21 @@ import { DEFAULT_BASE, LIMITS, fetchModules, requireCurrent } from "./wasm-fetch
 import { MANIFEST, install, pack, policy, readArtifact } from "./wasm-artifact.mjs";
 import { BUCKET, awsPut, keyOf, publish } from "./wasm-publish.mjs";
 import { masterSync } from "./core-api-stamp.mjs";
+
+// How long this checkout's pins have been pending (#16692): since the first commit after wasm/pins.json last changed (a
+// pins commit is current when it lands, so pending starts with the next source change), or since that change itself
+// when nothing follows it.  Current pins: 0.  A history that doesn't reach the pins' last change (a shallow fetch, say
+// --shallow-since=3.days) means at least that long: Infinity, past any limit.  `state` stands in for readPins (a test's).
+export function pendingAge({ root = ROOT, now = Date.now(), state = () => readPins(root),
+  git = (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) } = {}) {
+  const { state: s, unpinned } = state();
+  if (s === "current") return { state: s, unpinned: [], hours: 0, since: null };
+  const last = git(["log", "-1", "--format=%H", "--", "wasm/pins.json"]).trim();
+  if (!last) return { state: s, unpinned, hours: Infinity, since: null };
+  const next = git(["log", "--reverse", "--format=%ct", `${last}..HEAD`]).trim().split("\n")[0];
+  const since = Number(next || git(["log", "-1", "--format=%ct", last]).trim()) * 1000;
+  return { state: s, unpinned, hours: (now - since) / 3_600_000, since };
+}
 
 // Every pin, fetched from `base` (bounded as wasm-fetch's downloads are) and checked
 // (pending pins may omit a module new in MODULES, readPins: it has no pin to be served yet, and is reported so)
@@ -683,6 +700,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const bad = committedMismatches({ rev: arg("--rev") ?? "HEAD" });
       if (bad.length) throw new Error(`wasm/pins.json doesn't match the committed modules (run node scripts/wasm-pins.mjs --from-committed):\n${bad.join("\n")}`);
       console.log("wasm/pins.json matches the committed modules");
+    } else if (cmd === "--pending-age") {
+      const max = Number(arg("--max-hours") ?? 24);
+      if (!(max > 0)) throw new Error("--max-hours needs a positive number");
+      const a = pendingAge();
+      const what = a.state === "current" ? "current" : `pending for ${Number.isFinite(a.hours) ? `${a.hours.toFixed(1)} h` : `longer than this history reaches`}${a.unpinned.length ? `, omitting ${a.unpinned.join(", ")}` : ""}`;
+      if (a.hours > max) throw new Error(`wasm/pins.json has been ${what}: over ${max} h, so master's pin commit hasn't landed (the wasm-pins job and the pins/auto pull request; design/wasm-artifacts.md section 13)`);
+      console.log(`wasm/pins.json: ${what} (limit ${max} h)`);
     } else if (cmd === "--state") {
       console.log(pinsState());
     } else if (cmd === "--pr-check") {

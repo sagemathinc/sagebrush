@@ -19,7 +19,7 @@ import { touchesEngine } from "./test.mjs";
 import { policy } from "./wasm-artifact.mjs";
 import { fetchModules, requireCurrent } from "./wasm-fetch.mjs";
 import { checkFreshWasm } from "./check-fresh-wasm.mjs";
-import { prPinsVerdict } from "./wasm-pins.mjs";
+import { pendingAge, prPinsVerdict } from "./wasm-pins.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 let failures = 0;
@@ -189,6 +189,33 @@ print(json.dumps({"pins": pins, "unpinned": ns["unpinned"](start, pins), "unread
   writeFileSync(join(repo, "README"), "z\n");
   git("commit", "-qam", "docs only");
   ok(touchesEngine(repo, git("rev-parse", "HEAD")) === false, "...and a docs-only change doesn't");
+
+  // #16692: how long master's pins have been pending, from the first commit after wasm/pins.json last changed
+  {
+    const ages = join(dir, "ages");
+    mkdirSync(join(ages, "wasm"), { recursive: true });
+    const T0 = 1_800_000_000; // (seconds)
+    const at = (s) => ({ ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_AUTHOR_DATE: `@${s} +0000`, GIT_COMMITTER_DATE: `@${s} +0000` });
+    const g = (s, ...a) => execFileSync("git", ["-C", ages, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: at(s) });
+    const pending = () => ({ state: "pending", unpinned: [NEW] }), current = () => ({ state: "current", unpinned: [] });
+    const hours = (h) => (T0 + h * 3600) * 1000;
+    ok(pendingAge({ root: ages, state: current, now: hours(100) }).hours === 0, "pending age: current pins are 0 h");
+    g(T0, "init", "-q", "-b", "master");
+    writeFileSync(join(ages, "README"), "x\n");
+    g(T0, "add", "-A");
+    g(T0, "commit", "-qm", "no pins in this history yet");
+    ok(pendingAge({ root: ages, state: pending, now: hours(1) }).hours === Infinity, "pending age: a history without the pins' last change is past any limit (Infinity)");
+    writeFileSync(join(ages, "wasm", "pins.json"), "{}\n");
+    g(T0, "add", "-A");
+    g(T0, "commit", "-qm", "the pins commit");
+    ok(Math.abs(pendingAge({ root: ages, state: pending, now: hours(5) }).hours - 5) < 1e-9, "pending age: nothing after the pins' change -> since that change (5 h)");
+    writeFileSync(join(ages, "README"), "y\n");
+    g(T0 + 2 * 3600, "commit", "-qam", "a source change 2 h later");
+    writeFileSync(join(ages, "README"), "z\n");
+    g(T0 + 10 * 3600, "commit", "-qam", "another, 10 h later");
+    const a23 = pendingAge({ root: ages, state: pending, now: hours(25) }), a27 = pendingAge({ root: ages, state: pending, now: hours(27) });
+    ok(Math.abs(a23.hours - 23) < 1e-9 && Math.abs(a27.hours - 25) < 1e-9 && a27.unpinned[0] === NEW, "pending age: from the FIRST commit after the pins' change (23 h, then 25 h: past 24), naming the omitted module");
+  }
 
   // the core builds with the modules' pinned toolchain
   const table = (path) => {
