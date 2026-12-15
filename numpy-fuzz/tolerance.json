@@ -1,0 +1,5 @@
+[
+  {"ops": ["exp", "expm1", "log", "log1p", "sin", "cos", "tan", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "arcsinh", "arccosh", "arctanh", "cbrt", "power", "arctan2", "hypot"], "dtype": "float64", "bound": 1, "reason": "Dispatch-dependent transcendental results, provisional ulps per real component."},
+  {"ops": ["exp", "expm1", "log", "log1p", "sin", "cos", "tan", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "arcsinh", "arccosh", "arctanh", "cbrt", "power", "arctan2", "hypot"], "dtype": "float32", "bound": 2, "reason": "Dispatch-dependent transcendental results, provisional ulps per real component."},
+  {"ops": ["exp", "expm1", "log", "log1p", "sin", "cos", "tan", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "arcsinh", "arccosh", "arctanh", "cbrt", "power", "arctan2", "hypot"], "dtype": ["complex64", "complex128"], "bound": 2, "reason": "Dispatch-dependent transcendental results, provisional ulps per real component."}
+]
