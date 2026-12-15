@@ -545,6 +545,44 @@ def _given_values(v):
     return list(v)
 
 
+def _flat(vs):
+    """a line's values flattened, as matplotlib's recache ravels them: a column or row array's (2-D) values in order"""
+    out = []
+    for v in vs:
+        if isinstance(v, (list, tuple)):
+            out += _flat(v)
+        else:
+            out.append(v)
+    return out
+
+
+def _nested(vs):
+    return any(isinstance(v, (list, tuple)) for v in vs)
+
+
+def _homogeneous(vs):
+    """NumPy's error for values given as nested sequences that aren't an array's (rows of different lengths, a value
+    beside a row), as matplotlib's recache converts them"""
+    shape, level = [], [vs]
+    while level and all(isinstance(v, (list, tuple)) for v in level):
+        if len({len(v) for v in level}) > 1:
+            break
+        shape.append(len(level[0]))
+        level = [t for v in level for t in v]
+    else:
+        if not any(isinstance(v, (list, tuple)) for v in level):
+            return
+    raise ValueError("setting an array element with a sequence. The requested array has an inhomogeneous shape after "
+                     "%d dimensions. The detected shape was %r + inhomogeneous part." % (len(shape), tuple(shape)))
+
+
+def _broadcast(nx, ny):
+    """NumPy's error for x and y of lengths that don't broadcast, as matplotlib's recache"""
+    if nx != ny and nx != 1 and ny != 1:
+        raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
+                         "arg 0 with shape (%d,) and arg 1 with shape (%d,)." % (nx, ny))
+
+
 def _given_data(given, drawn):
     """a line's coordinates as given, as floats (a NaN or an infinity kept); the drawn ones where any is not a
     number (a column of lists), as before"""
@@ -683,18 +721,29 @@ class Line2D:
     def _processed(self):
         # (matplotlib's recache: x and y as floats, broadcast against each other (one value repeated), or NumPy's
         # broadcast error)
+        xg, yg = self.get_xdata(True), self.get_ydata(True)
+        _homogeneous(xg)
+        _homogeneous(yg)
         # (a date refused, as _coord refuses one: never processed as its own float())
-        x = [math.nan if v is None else _coord(v) for v in self.get_xdata(True)]
-        y = [math.nan if v is None else _coord(v) for v in self.get_ydata(True)]
-        if len(x) != len(y):
-            if len(x) == 1:
-                x = x * len(y)
-            elif len(y) == 1:
-                y = y * len(x)
-            else:
-                raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
-                                 "arg 0 with shape (%d,) and arg 1 with shape (%d,)." % (len(x), len(y)))
+        x = [math.nan if v is None else _coord(v) for v in _flat(xg)]
+        y = [math.nan if v is None else _coord(v) for v in _flat(yg)]
+        _broadcast(len(x), len(y))
+        if len(x) == 1:
+            x = x * len(y)
+        elif len(y) == 1:
+            y = y * len(x)
         return x, y
+
+    def _check_drawable(self):
+        # (a line given rows or columns draws only data matplotlib's recache can convert: rows of different lengths,
+        # or x and y that don't broadcast, are its error when drawn, not a line of part of the data)
+        p = self._prim
+        if not (_nested(getattr(p, "_xgiven", ())) or _nested(getattr(p, "_ygiven", ()))):
+            return
+        xg, yg = self.get_xdata(True), self.get_ydata(True)
+        _homogeneous(xg)
+        _homogeneous(yg)
+        _broadcast(len(_flat(xg)), len(_flat(yg)))
 
     def set_data(self, *args):
         x, y = args if len(args) == 2 else args[0]
@@ -721,7 +770,7 @@ class Line2D:
         had, before = "_xgiven" in p.__dict__, p.__dict__.get("_xgiven")
         p._xgiven = _given_values(x)
         try:
-            p.xs = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._xgiven]
+            p.xs = [None if v is None or not math.isfinite(float(v)) else float(v) for v in _flat(p._xgiven)]
         except BaseException:
             if had:
                 p._xgiven = before
@@ -740,7 +789,7 @@ class Line2D:
         had, before = "_ygiven" in p.__dict__, p.__dict__.get("_ygiven")
         p._ygiven = _given_values(y)
         try:
-            p.ys = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._ygiven]
+            p.ys = [None if v is None or not math.isfinite(float(v)) else float(v) for v in _flat(p._ygiven)]
         except BaseException:
             if had:
                 p._ygiven = before
@@ -755,12 +804,12 @@ class Line2D:
         where = getattr(p, "_step_where", None)
         if where is not None and hasattr(p, "_xgiven") and hasattr(p, "_ygiven"):
             # (the steps of the values as drawn: numbers as floats (a Decimal's midpoint too), others as given)
-            sx, sy = _step_expand([_step_vertex(v) for v in p._xgiven], [_step_vertex(v) for v in p._ygiven], where)
+            sx, sy = _step_expand([_step_vertex(v) for v in _flat(p._xgiven)], [_step_vertex(v) for v in _flat(p._ygiven)], where)
             # (as plot draws them: floats, a non-finite value (a Decimal's too) a gap, out of the limits; a value that
             # isn't a number (a date) as given; its markers at the data points)
             p.xs, p.ys = ([_step_vertex(v) for v in s] for s in (sx, sy))
-            p.marker_xs, p.marker_ys = _markevery_pick(p, [_step_vertex(v) for v in p._xgiven],
-                                                       [_step_vertex(v) for v in p._ygiven])
+            p.marker_xs, p.marker_ys = _markevery_pick(p, [_step_vertex(v) for v in _flat(p._xgiven)],
+                                                       [_step_vertex(v) for v in _flat(p._ygiven)])
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
@@ -4284,7 +4333,7 @@ class Axes:
                 # (each line drawn through its own columns' steps)
                 l._restep()
             # (its markers at the data points, not the steps' corners, as matplotlib's drawstyle draws only the line)
-            p.marker_xs, p.marker_ys = _markevery_pick(p, [number(v) for v in p._xgiven], [number(v) for v in p._ygiven])
+            p.marker_xs, p.marker_ys = _markevery_pick(p, [number(v) for v in _flat(p._xgiven)], [number(v) for v in _flat(p._ygiven)])
         return lines
 
     def stem(self, x, y=None, **kw):
@@ -6679,6 +6728,7 @@ class Figure:
             for p in getattr(ax, "_prims", ()):
                 if getattr(p, "_stale", None):
                     p._proc, p._stale = None, set()
+                Line2D(p)._check_drawable()
                 # (a scatter's buffer alpha read again, as matplotlib's drawing reads its alpha array; a hidden one
                 # isn't drawn, so not read)
                 if getattr(p, "_on_draw", None) is not None and not p.options.get("hidden"):
