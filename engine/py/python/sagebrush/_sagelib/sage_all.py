@@ -1933,6 +1933,11 @@ def _int_value(x=0, base=0):
         if x.denominator != 1:
             raise TypeError("no conversion of this rational to integer")
         return int(x.numerator)
+    if __import__("_sage_real")._is_algebraic(x):
+        # (an algebraic integer that is rational, or Sage's ValueError: int() truncated AA(3/2) to 1, audit B1876)
+        if x._is_rational() and x._q().denominator == 1:
+            return int(x._q().numerator)
+        raise ValueError("Cannot coerce algebraic number with non-zero fractional part to Integer")
     if isinstance(x, complex):
         # (Sage's own names for the classes it refuses)
         cls = "<class 'complex'>" if type(x) is complex else "<class 'sage.rings.complex_mpfr.ComplexNumber'>"
@@ -3625,9 +3630,36 @@ def binomial(n, k):
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
     if isinstance(n, int) and type(n) not in (int, _Integer):
-        # (a Python int subclass, bool: an int with a Python k, else an
-        # Integer, as Sage's binomial(True, -1) and binomial(True, Integer(-1)))
-        n = int(n) if isinstance(k, (int, float)) and type(k) is not _Integer else Integer(n)
+        # (a Python int subclass, bool: an int with a Python k, an int, float
+        # or text, else an Integer, as Sage's binomial(True, -1),
+        # binomial(True, '2') and binomial(True, Integer(-1)), binomial(True,
+        # RR(2)); RR and RDF elements are float subclasses, told from a
+        # Python one, whatever its name or methods, by their classes)
+        from _sage_rdf import RealDoubleElement
+        from _sage_real import RealNumberMP
+        sage_real = isinstance(k, (RealNumber, RealDoubleElement, RealNumberMP))
+        python_k = (isinstance(k, int) and type(k) is not _Integer) or isinstance(k, str) or (isinstance(k, float) and not sage_real)
+        kind = type(n)
+        n = int(n) if python_k else Integer(n)
+        if sage_real:
+            # (a fractional real k whose complement n - k rounds to an
+            # integer: the result in n's own type, as Sage's binomial(True,
+            # RR(2^-54)) is True and binomial(True, RR(-1 - 2^-52)) False)
+            # (0 < |k| < 1 is fractional without its exact rational, which
+            # is refused past an exponent limit: binomial(True, RR(2)^-2097152)
+            # is True; a |k| >= 1 past that limit is an integer)
+            fractional = False
+            if k == k and abs(k) != float("inf"):
+                if abs(k) < 1:
+                    fractional = k != 0
+                else:
+                    try:
+                        kq = _Fraction(k.exact_rational()) if callable(getattr(k, "exact_rational", None)) else _Fraction(k)
+                        fractional = kq.denominator != 1
+                    except (TypeError, ValueError, OverflowError, NotImplementedError):
+                        pass
+            if fractional:
+                return kind(_binom_general(n, k))
     # (integer text for k reaches _binom_general's int(k), as Sage's
     # binomial(3, '2') is 3; a real n refuses text there)
     if isinstance(n, int) and isinstance(k, int) and n >= 0 and k >= 0:
