@@ -337,7 +337,9 @@ def syntactic(name):
 
 
 def deparse_symbol(name):
-    return name if syntactic(name) else "`" + name.replace("\\", "\\\\").replace("`", "\\`") + "`"
+    """name as R deparses a symbol: as it is when syntactic, else in backticks with print()'s escapes (a backslash,
+    a backtick, \\n, \\t, \\r, \\a and the other controls, R 4.5.3: $`a\\nb`, `a\\nb` + 1)."""
+    return name if syntactic(name) else "`" + escape_string(name, "`") + "`"
 
 
 def deparse_number(x, integer=False, scipen=None):
