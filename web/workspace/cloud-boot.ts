@@ -101,7 +101,7 @@ export function cloudFolder(vid: string): string {
 /** A folder made again at the same path gets a fresh base too. */
 export async function cloudFiles(ws: Workspace, vid: string) {
   const dir = await ws.mkdir(cloudFolder(vid));
-  return workspaceFiles(ws, dir.path, dir.fid);
+  return workspaceFiles(ws, dir);
 }
 
 /** The page's mount host: each volume on its own folder, and a first sync of a folder that holds files asks first

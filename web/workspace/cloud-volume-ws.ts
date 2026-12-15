@@ -7,8 +7,12 @@ import { sha256 } from "./cloud-volume.ts";
 
 const join = (folder: string, rel: string) => (folder === "/" ? "/" : folder + "/") + rel;
 
-export function workspaceFiles(ws: Workspace, folder: string, fid?: string): Files {
-  const root = folder.replace(/\/+$/, "") || "/";
+/** `folder` is the folder's entry as the workspace gives it (stat or mkdir): the base belongs to that folder, so a
+ *  folder made again at the same path starts fresh, and one moved or replaced while syncing stops the sync. */
+export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid">): Files {
+  const root = folder.path.replace(/\/+$/, "") || "/";
+  const fid = folder.fid;
+  if (root !== "/" && !fid) throw new Error(`${root} has no folder id: its sync base couldn't be told from another's`);
   const { workspace, generation } = ws.identity;
   const prefix = root === "/" ? "/" : root + "/";
   const relOf = (p: string) => (p.startsWith(prefix) ? p.slice(prefix.length) : null);
@@ -30,19 +34,21 @@ export function workspaceFiles(ws: Workspace, folder: string, fid?: string): Fil
       else if (e.kind !== "folder") throw new Error(`${p} is a ${e.kind}, not a folder`);
     }
   };
+  // (before every read and write: a missing folder reads as "no files", which a sync would push as deletions, and a
+  // write would make it again; only the workspace root is always there)
+  const here = async () => {
+    if (ws.identity.workspace !== workspace || ws.identity.generation !== generation)
+      throw new Error("the drive's workspace has changed");
+    if (root === "/") return;
+    const dir = await ws.stat(root);
+    if (!dir || dir.kind !== "folder" || dir.fid !== fid) throw new Error(`the drive's folder is missing or has been replaced: ${root}`);
+  };
   return {
     scope: JSON.stringify([workspace, generation, root, fid]),
     async list(skipped) {
       const out = new Map<string, string>();
       const entries = await ws.list(root, { recursive: true });
-      // (list gives an empty subtree for a missing folder too; only the workspace root is always there)
-      if (root !== "/") {
-        const dir = await ws.stat(root);
-        if (!dir || dir.kind !== "folder" || (fid !== undefined && dir.fid !== fid))
-          throw new Error(`the drive's folder is missing or has been replaced: ${root}`);
-      }
-      if (ws.identity.workspace !== workspace || ws.identity.generation !== generation)
-        throw new Error("the drive's workspace has changed");
+      await here();
       for (const e of entries) {
         const rel = relOf(e.path);
         if (rel === null || e.kind !== "file") continue;
@@ -56,22 +62,27 @@ export function workspaceFiles(ws: Workspace, folder: string, fid?: string): Fil
     },
     async sha(rel) {
       const e = await ws.stat(join(root, rel));
+      await here();
       return e && e.kind === "file" ? shaOf(e) : null;
     },
     async read(rel) {
       const e = await ws.stat(join(root, rel));
+      await here();
       if (!e || e.kind !== "file") throw new Error(`${rel}: no such file`);
       return bytesOf(e);
     },
     async write(rel, bytes) {
+      await here();
       await parents(rel);
       await ws.putFile(join(root, rel), bytes);
     },
     async remove(rel) {
+      await here();
       const p = join(root, rel), e = await ws.stat(p);
       if (e) await ws.remove(p, { kind: e.kind, ref: e.ref, fid: e.fid, created: e.created });
     },
     async rename(from, to) {
+      await here();
       await parents(to);
       await ws.rename(join(root, from), join(root, to));
     },
