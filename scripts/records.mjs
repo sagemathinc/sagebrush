@@ -5,6 +5,7 @@
 // generator's policy alike.
 //
 //   node scripts/records.mjs build [--root DIR] [--out DIR] [--only NAME,...]   the records, into DIR (build/records)
+//   node scripts/records.mjs sync-base [--master REF]   a master sync's base tree (syncBase), or nothing
 //   node scripts/records.mjs diff --base REV [--accepted FILE] [--report-only]
 //        the records of REV (its own generators, from git archive) and of this tree, compared: a summary of every
 //        change, and the changes that need a reviewer's sign-off.  Exit 1 if a sign-off class is not accepted:
@@ -204,6 +205,45 @@ export function report({ signoff, mechanical }, missing, accepted) {
   return lines.join("\n") + "\n";
 }
 
+// ---- a master sync's base (rlead's #6198, Dec 8 2026): a pull request into a track that merges new master history
+// carries master's records, which the first parent (the track as it was) doesn't have, so every one of master's own
+// changes would need a sign-off.  For such a sync the base is the first parent merged with the master commit it brings
+// in: what the track would be with master and without the pull request's own changes, so only those show; or, when HEAD's
+// tree is exactly that master commit's, master's own tree.  Null when it isn't a sync (no new master history, HEAD
+// already on master, no master ref) or that merge conflicts (and HEAD isn't master's tree): the gate then
+// diffs against the first parent, as before (fail closed: more to sign off, never less).
+export function syncBase(git, masterRef = "origin/master") {
+  const mb = (r) => {
+    try {
+      return git(["merge-base", r, masterRef]);
+    } catch {
+      return null;
+    }
+  };
+  const head = mb("HEAD"), base = mb("HEAD^1");
+  if (!head || !base || head === base) return null;
+  try {
+    if (git(["rev-parse", "HEAD"]) === head) return null;
+    git(["merge-base", "--is-ancestor", base, head]);
+  } catch {
+    return null;
+  }
+  // (HEAD's tree is exactly the master commit it brings in, a track landed on master: master's records, so master's tree
+  //  is the base.  #6198's track and master conflict, so the merge below can't make its base)
+  try {
+    if (git(["rev-parse", "HEAD^{tree}"]) === git(["rev-parse", `${head}^{tree}`])) return git(["rev-parse", `${head}^{tree}`]);
+  } catch {
+    return null;
+  }
+  try {
+    const tree = git(["merge-tree", "--write-tree", "HEAD^1", head]).split("\n")[0];
+    return /^[0-9a-f]{40,64}$/.test(tree) ? tree : null;
+  } catch {
+    // (a conflict: the pull request's own resolution could hide its changes, so no sync base; HEAD^1, fail closed)
+    return null;
+  }
+}
+
 // ---- the base tree: the record generators' inputs, from git archive
 
 function extract(rev, dir) {
@@ -222,6 +262,13 @@ async function main(argv) {
     const root = resolve(opt("--root", ROOT)), out = resolve(opt("--out", join(ROOT, "build", "records")));
     const got = await buildAll(root, out, opt("--only")?.split(","));
     console.log(`records: ${Object.keys(got).join(", ")} in ${out}`);
+    return 0;
+  }
+  if (cmd === "sync-base") {
+    // (prints the base tree for a master sync, or nothing: ci.yml's records step uses it for pull requests into a track)
+    const git = (args) => execFileSync("git", ["-C", ROOT, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    const t = syncBase(git, opt("--master") ?? "origin/master");
+    if (t) console.log(t);
     return 0;
   }
   if (cmd === "diff") {
@@ -248,7 +295,7 @@ async function main(argv) {
       rmSync(work, { recursive: true, force: true });
     }
   }
-  console.error("usage: node scripts/records.mjs build [--root DIR] [--out DIR] [--only NAME,...] | diff --base REV [--accepted FILE] [--report-only]");
+  console.error("usage: node scripts/records.mjs build [--root DIR] [--out DIR] [--only NAME,...] | diff --base REV [--accepted FILE] [--report-only] | sync-base [--master REF]");
   return 2;
 }
 
