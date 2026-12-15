@@ -222,3 +222,47 @@ def _nan_added():
 case("df.mean-axis1-nan-transposed-added-copy", lambda: (_exact(_nan_added().copy().mean(axis=1)), (_nan_added().copy().mean(axis=1) >= 0.8).tolist()))
 case("df.mean-axis1-nan-transposed-added-head", lambda: _exact(_nan_added().head().mean(axis=1)))
 case("df.mean-axis1-nan-transposed-added-tail", lambda: _exact(_nan_added().tail().mean(axis=1)))
+
+
+def _nan_wide(scores, final, added=None, replace=None):
+    # (review 3 of #6833: a NaN in a wide transposed block, columns added (or one replaced), then mean(axis=1))
+    d = pd.DataFrame({"a": scores, "b": [np.nan] + scores[1:]}).T
+    d["final"] = final
+    for k, v in (added or {}).items():
+        d[k] = v
+    if replace is not None:
+        d[replace] = scores[replace]
+    return d
+
+
+_s15 = [80.1] * 15
+_mixed = [0.9] * 12 + [0.85, 0.85, 0.95]
+
+
+def _thresholds(f, t):
+    r = f.mean(axis=1)
+    return (_exact(r), (r >= t).tolist())
+
+
+case("df.mean-axis1-nan-wide-added-copy", lambda: _thresholds(_nan_wide(_s15, 80.1).copy(), 80.1))
+case("df.mean-axis1-nan-wide-added-head", lambda: _thresholds(_nan_wide(_s15, 80.1).head(), 80.1))
+case("df.mean-axis1-nan-wide-added-tail", lambda: _thresholds(_nan_wide(_s15, 80.1).tail(), 80.1))
+case("df.mean-axis1-nan-wide-added", lambda: _thresholds(_nan_wide(_s15, 80.1), 80.1))
+case("df.mean-axis1-nan-mixed-added-copy", lambda: _thresholds(_nan_wide(_mixed, 0.95).copy(), 0.9))
+case("df.mean-axis1-nan-mixed-added-head", lambda: _thresholds(_nan_wide(_mixed, 0.95).head(), 0.9))
+case("df.mean-axis1-nan-mixed-added-tail", lambda: _thresholds(_nan_wide(_mixed, 0.95).tail(), 0.9))
+case("df.mean-axis1-nan-mixed-added", lambda: _thresholds(_nan_wide(_mixed, 0.95), 0.9))
+case("df.mean-axis1-nan-transposed-added", lambda: _exact(_nan_added().mean(axis=1)))
+case("df.mean-axis1-nan-transposed-two-added-copy", lambda: _exact(_nan_wide([0.8] * 10, 0.8, {"final2": 0.8}).copy().mean(axis=1)))
+case("df.mean-axis1-nan-wide-added-int-copy", lambda: _exact(_nan_wide(_s15, 80.1, {"n": 80}).copy().mean(axis=1)))
+case("df.mean-axis1-nan-wide-replaced-copy", lambda: _exact(_nan_wide(_s15, 80.1, replace=3).copy().mean(axis=1)))
+
+
+def _wide_added():
+    # (no NaN: 15 columns of a transposed block and one added; a copy merges them into one block)
+    d = pd.DataFrame([[x, x] for x in [80.1] * 9 + [0.1] * 6]).T
+    d["final"] = 80.1
+    return d
+
+
+case("df.mean-axis1-wide-added-copy", lambda: (_exact(_wide_added().copy().mean(axis=1)), _exact(_wide_added().mean(axis=1))))

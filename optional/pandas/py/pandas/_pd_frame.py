@@ -709,7 +709,8 @@ class DataFrame(object):
         out = self._pd_same_blocks(out, bool(deep))
         if not deep and self._pd_unicode_one_block() is False:
             out._pd_block = ()
-        return self._pd_carry_rowblk(out, range(len(self._pd_cols)))
+        out = self._pd_carry_rowblk(out, range(len(self._pd_cols)))
+        return out._pd_merge_rowblk() if deep else out
 
     def assign(self, **kwargs):
         """A new frame with each keyword set as a column, in order, a callable
@@ -721,10 +722,11 @@ class DataFrame(object):
         return data
 
     def head(self, n=5):
-        return self._pd_take_rows(_head_positions(len(self), n))
+        # (pandas' head and tail are copies, consolidated as a deep copy is)
+        return self._pd_take_rows(_head_positions(len(self), n))._pd_merge_rowblk()
 
     def tail(self, n=5):
-        return self._pd_take_rows(_tail_positions(len(self), n))
+        return self._pd_take_rows(_tail_positions(len(self), n))._pd_merge_rowblk()
 
     def sample(self, n=None, frac=None, replace=False, weights=None, random_state=None, axis=None, ignore_index=False):
         return self._pd_take_rows(_sample_positions(len(self), n, frac, replace, weights, random_state, axis, ignore_index, "DataFrame"))
@@ -841,11 +843,14 @@ class DataFrame(object):
         n = len(self)
         rows = {id(c) for c in self._pd_rowblk or ()}
         own = None if self._pd_block is None else {id(c) for c in self._pd_block}
+        one = self._pd_one_block()
         groups = {}
         for c in sel:
             if id(c) in rows:
                 key = (1, None, True)
-            elif own is not None and id(c) not in own:
+            elif (own is not None and id(c) not in own) or (rows and not one):
+                # (a column added or replaced since: a block of its own; with a transposed block, every column
+                # outside it was set since, unless a deep copy consolidated them)
                 key = (2, id(c), False)
             else:
                 key = (0, c.dtype, False)
@@ -859,10 +864,9 @@ class DataFrame(object):
                 if skipna and bool(miss.any()):
                     # (pandas fills a C-ordered copy of a block holding a missing value: summed pairwise when it
                     # is the only block and there are fewer than 6 rows, which pandas reduces transposed, else left
-                    # to right. With fewer rows a transposed block stays pairwise: Sagebrush can't tell whether a
-                    # copy merged it with columns added since, which makes it pandas' only block)
+                    # to right)
                     v[miss] = 0.0
-                    pairwise = n < 6 and (len(groups) == 1 or key[2])
+                    pairwise = len(groups) == 1 and n < 6
                 cnt = cnt + (~miss).astype(d)
             if n == 1 or pairwise:
                 part = np.stack(vals, axis=1).sum(axis=1)
@@ -940,6 +944,17 @@ class DataFrame(object):
             kept = tuple(c for j, c in zip(positions, out._pd_cols) if id(self._pd_cols[j]) in rows)
             out._pd_rowblk = kept or None
         return out
+
+    def _pd_merge_rowblk(self):
+        """This frame as pandas' consolidation (a deep copy, head, tail) leaves it: when _pd_rowblk holds its first
+        columns, every other column of their dtype a block of its own added after them, pandas merges them in
+        column order into one block whose rows are still contiguous (NumPy's concatenate keeps the order of the
+        row-contiguous block), so _pd_rowblk then holds all of them.  Returns the frame."""
+        rb = self._pd_rowblk
+        if rb and all(a is b for a, b in zip(rb, self._pd_cols)):
+            d = rb[0].dtype
+            self._pd_rowblk = tuple(c for c in self._pd_cols if c.dtype == d)
+        return self
 
     def _pd_rows_contiguous(self):
         """Whether pandas holds this frame as one block whose rows are contiguous: _pd_rowblk holds every column
