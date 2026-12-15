@@ -1971,6 +1971,57 @@ def _image_aspect(aspect):
     return a
 
 
+def _text_rotation(r):
+    """a text's rotation in degrees, as matplotlib's Text.set_rotation reads it: a number (mod 360; an infinite one
+    NaN), None or 'horizontal' 0, 'vertical' 90; anything else (a numeric string, a NumPy bool) its ValueError"""
+    import numbers
+    import numpy as np
+    if isinstance(r, numbers.Real) and not isinstance(r, np.bool_):
+        return float(r) % 360
+    if r is None or (isinstance(r, str) and r == "horizontal"):
+        return 0.0
+    if isinstance(r, str) and r == "vertical":
+        return 90.0
+    raise ValueError("rotation must be 'vertical', 'horizontal' or a number, not %s" % (r,))
+
+
+_ALIGNS = ("center", "right", "left")
+
+
+def _known_align(v):
+    try:
+        return bool(v in _ALIGNS)
+    except Exception:
+        return False
+
+
+def _text_multialignment(kw):
+    """(multialignment, error drawing it) as matplotlib's Text takes it: ma= is checked when it is given
+    (set_multialignment: one of 'center', 'right', 'left', compared with ==, None refused, its ValueError); the
+    multialignment= argument is kept unchecked, and one not among them fails when the text is drawn, with matplotlib's
+    UnboundLocalError (its layout has no offset for it). ma wins when both are given."""
+    if "ma" in kw:
+        v = kw["ma"]
+        if not _known_align(v):
+            raise ValueError("%r is not a valid value for align. Supported values are 'center', 'right', 'left'" % (v,))
+        return str(v), None
+    v = kw.get("multialignment")
+    if v is None:
+        return None, None
+    if _known_align(v):
+        return str(v), None
+    return None, (UnboundLocalError, "cannot access local variable 'offset_layout' where it is not associated with a value")
+
+
+def _text_draw_errors(prim, rotation, ma_error):
+    """what matplotlib raises drawing the text: an unknown multialignment (any format), a NaN rotation (a PNG)"""
+    if ma_error is not None and prim.options.get("later") is None:
+        prim.options["later"] = ma_error
+    if rotation != rotation:
+        prim.options["raster_error"] = (ValueError, "cannot convert float NaN to integer")
+    return prim
+
+
 class _Annotation(_Artist):
     """What ax.annotate returns: xy, the point annotated, read when drawn (set it to move the annotation)."""
 
@@ -4752,14 +4803,16 @@ class Axes:
                 box = text_box(kw["bbox"], size)
             except _Later as e:  # (matplotlib's error when it is drawn)
                 later = e.args
-        return _Artist(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
+        rot = _text_rotation(rotation)
+        ma, ma_error = _text_multialignment(kw)
+        return _Artist(_text_draw_errors(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
                        horizontal_alignment=kw.get("horizontalalignment", ha),
-                       vertical_alignment=kw.get("verticalalignment", va), rotation=rotation, no_bbox=True,
-                       multialignment=kw.get("ma", kw.get("multialignment")),  # (ma wins, as matplotlib's)
+                       vertical_alignment=kw.get("verticalalignment", va), rotation=rot, no_bbox=True,
+                       multialignment=ma,
                        rotation_mode=kw.get("rotation_mode") or "default",
                        coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later,
                        zorder=None if kw.get("zorder") is None else float(kw["zorder"]),
-                       no_layout=not kw.get("in_layout", True))), "text.Text")
+                       no_layout=not kw.get("in_layout", True))), rot, ma_error), "text.Text")
 
     @property
     def transAxes(self):
@@ -4772,13 +4825,15 @@ class Axes:
         from matplotlib._annotations import annotation
         size = kw.get("size", kw.get("fontsize", 10))
         size_pt = _size_px(size, 10) / PT
-        return _Annotation(self._add(annotation(
+        rot = _text_rotation(kw.get("rotation", 0))
+        ma, ma_error = _text_multialignment(kw)
+        return _Annotation(_text_draw_errors(self._add(annotation(
             text, xy, xytext, xycoords, textcoords, arrowprops, annotation_clip, kw, size_pt, fontsize=size_pt * PT,
-            color=to_color(kw.get("color")), rotation=kw.get("rotation", 0),
+            color=to_color(kw.get("color")), rotation=rot,
             horizontal_alignment=kw.get("horizontalalignment", kw.get("ha", "left")),
             vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")),
-            multialignment=kw.get("ma", kw.get("multialignment")),  # (ma wins, as matplotlib's)
-            rotation_mode=kw.get("rotation_mode") or "default")), "text.Text")
+            multialignment=ma,
+            rotation_mode=kw.get("rotation_mode") or "default")), rot, ma_error), "text.Text")
 
     def pie(self, x, labels=None, colors=None, autopct=None, startangle=0, **kw):
         """A pie of the wedge sizes x, as matplotlib 3.11 draws it: each wedge's fraction of their sum (normalize),
