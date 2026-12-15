@@ -61,9 +61,9 @@ refuse("P dup getpixel", lambda: d.getpixel((0, 0)))
 refuse("P dup asarray", lambda: np.asarray(d))
 refuse("P dup save", lambda: d.save(io.BytesIO(), "PNG"))
 print("P dup convert", np.asarray(d.convert("RGB")).tolist())
-for name in ["ImageDraw", "ImageOps", "ImageFilter", "ImageFont", "ImageEnhance"]:
+for name in ["ImageOps", "ImageFilter", "ImageEnhance", "ImageChops", "ImageDraw2"]:
     refuse("PIL." + name, lambda: getattr(PIL, name))
-refuse("from PIL import ImageDraw", lambda: exec_import("ImageDraw"))
+refuse("from PIL import ImageOps", lambda: exec_import("ImageOps"))
 for name in ["blend", "composite", "alpha_composite", "frombuffer", "linear_gradient", "Exif"]:
     refuse("Image." + name, lambda: getattr(Image, name))
 case("PIL.nosuch", lambda: getattr(PIL, "nosuch"))
@@ -98,3 +98,28 @@ t1.thumbnail((1, 1), Image.Resampling.NEAREST)
 t2.thumbnail((2, 1), Image.Resampling.NEAREST)
 t2.thumbnail((1, 1), Image.Resampling.NEAREST)
 refuse("p_dup thumbnail eq", lambda: t1 == t2)
+
+# ImageDraw and ImageFont: the default font is Pillow's bitmap font (Pillow's, with FreeType, is TrueType), and
+# what needs FreeType or Pillow's clipped ellipses is refused
+from PIL import ImageDraw, ImageFont
+canvas = Image.new("RGB", (40, 20), "white")
+dr = ImageDraw.Draw(canvas)
+dr.text((2, 2), "label", fill="black")
+print("default font text", type(ImageFont.load_default()).__name__, ImageFont.load_default() is ImageFont.load_default_imagefont(),
+      dr.textbbox((2, 2), "label"), dr.textlength("label"), np.asarray(canvas)[2:13, 2:32].min(axis=2).tolist()[3][:12])
+for name in ["arc", "chord", "pieslice", "rounded_rectangle", "regular_polygon", "shape"]:
+    refuse("ImageDraw." + name, lambda: getattr(dr, name))
+refuse("line joint curve", lambda: dr.line([(1, 1), (20, 15), (38, 2)], fill="red", width=6, joint="curve"))
+refuse("text font_size", lambda: dr.text((1, 1), "x", font_size=20))
+refuse("text embedded_color", lambda: dr.text((1, 1), "x", embedded_color=True))
+refuse("draw P", lambda: ImageDraw.Draw(Image.open("data/p4.png")))
+refuse("coordinates ndarray", lambda: dr.point(np.array([[1.0, 2.0]], dtype=np.float32)))
+refuse("bitmap L", lambda: dr.bitmap((0, 0), Image.new("L", (2, 2), 9)))
+refuse("floodfill", lambda: ImageDraw.floodfill(canvas, (1, 1), (0, 0, 0)))
+refuse("load_default size", lambda: ImageFont.load_default(12))
+refuse("truetype", lambda: ImageFont.truetype("DejaVuSans.ttf", 12))
+refuse("ImageFont.load", lambda: ImageFont.load("font.pil"))
+refuse("FreeTypeFont", lambda: ImageFont.FreeTypeFont)
+refuse("getmask", lambda: ImageFont.load_default().getmask("x"))
+case("ImageFont.nosuch", lambda: ImageFont.nosuch)
+case("draw.nosuch", lambda: dr.nosuch)
