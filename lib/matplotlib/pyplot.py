@@ -1150,10 +1150,10 @@ def _cmap_object(cmap):
     return cmap if isinstance(cmap, _Colormap) else _colormaps[cmap]
 
 
-def _scatter_c(c, n):
+def _scatter_c(c, n, mappable=True):
     """(mapped, values) for scatter's c, as matplotlib's _parse_scatter_color_args: numbers as many as the points
     (any shape) are mapped values; else colors, RGBA tuples or names, as many as the points, one, or none (its
-    errors otherwise)"""
+    errors otherwise). Not mappable (c taken from facecolors, as matplotlib's when c is None): colors only"""
     import numpy as np
     if getattr(c, "dtype", None) is not None and c.dtype.kind in "US":
         # (an array of strings is colors, "0.5" a gray level, never numbers to map, as matplotlib's; a 0-d one is
@@ -1163,7 +1163,7 @@ def _scatter_c(c, n):
         c = c.tolist()
     strings = isinstance(c, str) or (isinstance(c, (list, tuple)) and c and isinstance(c[0], str))
     valid, csize = True, None
-    if not strings:
+    if not strings and mappable:
         try:
             arr = np.asarray(c, dtype=float)
         except (ValueError, TypeError):
@@ -1211,6 +1211,9 @@ def _rgba_list(c):
     if arr is not None:
         if arr.ndim == 1 and arr.size in (3, 4):
             rows = [tuple(arr.tolist())]
+            if any(not 0 <= v <= 1 for v in rows[0]):
+                # (not one color: matplotlib's to_rgba_array then takes each number as a color, and refuses the first)
+                raise ValueError("Invalid RGBA argument: %r" % (c[0],))
         elif arr.ndim == 2 and arr.shape[1] in (3, 4):
             rows = [tuple(r) for r in arr.tolist()]
         elif arr.size == 0:
@@ -3374,9 +3377,35 @@ class Axes:
             return a
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
         given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None
+        # (facecolors, or its alias facecolor, as matplotlib 3.11.1's _parse_scatter_color_args takes them (ported,
+        # matplotlib License): with c, c wins, with matplotlib's warning; without, they are the points' colors (never
+        # values to map), a color given then the edges' unless edgecolors are)
+        if "facecolor" in kw and "facecolors" in kw:
+            raise TypeError("Got both 'facecolors' and 'facecolor', which are aliases of one another")
+        facecolors = kw.pop("facecolor", kw.pop("facecolors", None))
+        c_mappable, given_edgecolors = True, edgecolors
+        if facecolors is not None:
+            if c is not None:
+                import warnings
+                warnings.warn("You passed both c and facecolor/facecolors for the markers. c has precedence over "
+                              "facecolor/facecolors. This behavior may change in the future.", UserWarning, stacklevel=2)
+            else:
+                if color is not None:
+                    try:
+                        _rgba_list(color)
+                    except ValueError as err:
+                        raise ValueError("'color' kwarg must be a color or sequence of color specs.  For a sequence of "
+                                         "values to be color-mapped, use the 'c' argument instead.") from err
+                    if edgecolors is None:
+                        edgecolors = color
+                    color = None
+                c, c_mappable = facecolors, False
         if marker is None:
             marker = rcParams["scatter.marker"]
-        if edgecolors is not None and _unfilled(marker):
+        if edgecolors is not None and _unfilled(marker) and given_edgecolors is None:
+            # (edges only from color: no warning, as matplotlib's warns of the edgecolors given)
+            edgecolors = "face"
+        elif edgecolors is not None and _unfilled(marker):
             # (as matplotlib's: a marker of lines only takes the face color as its edge; the rule and the warning's text
             # ported from Matplotlib 3.11.1's Axes.scatter, matplotlib License)
             import warnings
@@ -3396,7 +3425,7 @@ class Axes:
             # through the norm and colormap, anything else is colors; a point whose x, y, size or mapped value isn't
             # finite is left out, of the drawing, the data limits and the norm's autoscaling)
             import numpy as np
-            mapped, carr = _scatter_c(c, n)
+            mapped, carr = _scatter_c(c, n, c_mappable)
             if mapped:
                 keep = [math.isfinite(float(a)) and math.isfinite(float(b)) and math.isfinite(v)
                         for a, b, v in zip(xs, ys, carr.tolist())]
