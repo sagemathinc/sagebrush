@@ -224,9 +224,11 @@ export const LATEX_LAZY = {
 //  13f932ee, + 64 (the cap before: 337,705 / 115,961))
 // (345,220 raw / 118,816 gzip: Dec 14 2026, a tabular's preamble and \\multicolumn as LaTeX2e's (#13122) on master: 345,156 / 118,752 measured on the shipped build of
 //  its merge with master, + 64)
-// (351,681 raw / 120,851 gzip: Dec 14 2026, a preamble's kernel internals and the counter model (#13718) on master: 351,617 / 120,787 measured on the shipped build of
+// (348,416 raw / 119,633 gzip: Dec 14 2026, beamer's metropolis theme (#9143) on master: 348,352 / 119,569 measured on the shipped build of
 //  its merge with master, + 64)
-export const LATEX_CAPS = { raw: 351681, gzip: 120851 };
+// (354,891 raw / 121,651 gzip: Dec 14 2026, a preamble's kernel internals and the counter model (#13718) on master after #9143: 354,827 / 121,587 measured on the shipped build of
+//  its merge with master, + 64)
+export const LATEX_CAPS = { raw: 354891, gzip: 121651 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -367,7 +369,9 @@ export const LATEX_LAZY_CAPS = {
   //  8 KiB / 3.5 KiB: Nov 4, beamer's furniture (6,107 / 2,681) plus
   //  the fixes its review required (7,566 / 3,312), about 7.6% room
   //  on each; lazy: no growth for other documents)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 8 * 1024, gzip: 3.5 * 1024 },
+  //  12,371 / 5,125: Dec 9, the metropolis theme, \setbeamercolor, the title frame and standout frames (12,307 / 5,061
+  //  measured, + 64; lazy: a document without slides never pays for it)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 12371, gzip: 5125 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

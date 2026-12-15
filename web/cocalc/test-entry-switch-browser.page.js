@@ -102,9 +102,9 @@ window.run = async () => {
     t.done();
   }
   // (two queued edits: x = 2 written; x = 3, x = 4 and x = 5 typed 700 ms apart; A -> B; once x = 3 lands, the file
-  //  changed outside; back to A: the newest, x = 5, is what's shown and what either choice writes)
+  //  changed outside or left alone; back to A: x = 5 is shown and saved, with or without a question)
   out.twoQueued = {};
-  for (const choice of ["copy", "overwrite"]) {
+  for (const choice of ["unchanged", "copy", "overwrite"]) {
     const t = await setup();
     t.type("x = 2");
     await waitFor(async () => (await t.file()) === "x = 2");
@@ -113,6 +113,14 @@ window.run = async () => {
     t.type("x = 5"); await sleep(700);
     await t.nb.attach(otherStore());
     const landed = await waitFor(async () => (await t.file()) === "x = 3", 12000);
+    if (choice === "unchanged") {
+      await t.nb.attach(t.store);
+      const back = t.editor();
+      const clean = await waitFor(() => t.store.state === "clean" && !t.store.ownUnsaved());
+      out.twoQueued.unchanged = { landed, back, clean, editor: t.editor(), file: await t.file() };
+      t.done();
+      continue;
+    }
     t.project.touch(PATH, nbText("x = 333"));
     await t.nb.attach(t.store);
     const asked = await waitFor(() => !!t.button("Overwrite"), 15000);
