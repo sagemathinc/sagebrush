@@ -226,6 +226,17 @@ case("category.key", lambda: pd.Series([1, 2], index=["u", "v"])[pd.Categorical(
 case("category.set-values", lambda: (lambda x: x.__setitem__(slice(None), pd.Categorical([7, 8])))(pd.Series([1, 2])))
 case("category.index", lambda: pd.Series([1, 2], index=pd.Categorical(["u", "v"])))
 case("category.compare-categorical", lambda: pd.Series(["u", "x"]) == pd.Categorical(["u", "v"]))
+# (a new row into a category column, and a smaller numpy integer or NaT into an empty column: pandas keeps those
+# dtypes by rules of its own, or makes datetime64[s])
+case("category.enlarge", lambda: (lambda f: f.loc.__setitem__(1, ["a"]))(pd.DataFrame({"c": pd.Categorical(["a"])})))
+case("cast.enlarge-empty-numpy-uint64", lambda: (lambda s: s.loc.__setitem__(1, np.uint64(2)))(pd.Series([], dtype="float64")))
+case("cast.enlarge-empty-nat", lambda: (lambda s: s.loc.__setitem__(1, pd.NaT))(pd.Series([], dtype="float64")))
+# (a list-like value at a new row label and one column key: pandas stores it in one cell, as one object, of an
+# object column; refused before the frame changes, which keeps no new row)
+_cell_list = pd.DataFrame(columns=["tags"])
+case("enlarge.cell-list-empty", lambda: _cell_list.loc.__setitem__((0, "tags"), ["blue"]))
+case("enlarge.cell-list-unchanged", lambda: (_cell_list.shape, _cell_list.index.tolist(), _cell_list["tags"].tolist()))
+case("enlarge.cell-tuple-object", lambda: pd.DataFrame({"o": [1, "a"]}).loc.__setitem__(("z", "o"), ("blue", "red")))
 case("get_dummies.sparse", lambda: pd.get_dummies(pd.Series(["a"]), sparse=True))
 case("get_dummies.series-list-prefix", lambda: pd.get_dummies(pd.Series(["a"]), prefix=["p"]))
 case("get_dummies.series-dict-prefix", lambda: pd.get_dummies(pd.Series(["a"]), prefix={"a": "p"}))
@@ -247,7 +258,8 @@ case("frame-arith.object-row", lambda: pd.DataFrame({"a": [1], "b": [2]}) + [1, 
 # parameters outside the subset
 case("param.Series.sum-min_count", lambda: s.sum(min_count=1))
 case("param.Series.sum-axis", lambda: s.sum(axis=1))
-case("param.DataFrame.sum-axis1", lambda: df.sum(axis=1))
+case("param.DataFrame.sum-axis1-str", lambda: dfs.sum(axis=1))
+case("param.DataFrame.sum-axis1-unsigned", lambda: pd.DataFrame({"a": np.array([255], dtype="uint8"), "b": np.array([2], dtype="uint8")}).sum(axis=1))
 case("param.sample-frac", lambda: s.sample(frac=0.5))
 case("param.sample-unseeded-random_state", lambda: s.sample(1, random_state=np.random.RandomState(0)))
 case("param.to_string", lambda: df.to_string(index=False))
@@ -270,9 +282,15 @@ case("csv.implicit-index-label-dtype", lambda: rc("a\n1,false\n", index_col=1, d
 case("csv.usecols-negative", lambda: rc("a\n1\n", usecols=[-1]))
 case("csv.usecols-past-labels", lambda: rc("a\n1,2\n", usecols=[1]))
 case("csv.usecols-past-labels-no-rows", lambda: rc("a\n", usecols=[1]))
-case("csv.usecols-callable", lambda: rc("a,b\n1,2\n", usecols=lambda c: c == "b"))
+# (a callable usecols is read, except where pandas calls it with labels of its own: without a header or names, and
+# with an implicit index)
+case("csv.usecols-callable-no-header", lambda: rc("1,2\n", header=None, usecols=lambda c: c == 1))
+case("csv.usecols-callable-implicit-index", lambda: rc("a\n1,2\n", usecols=lambda c: True))
 case("csv.uint64", lambda: rc("a\n9223372036854775808\n"))
 case("csv.below-int64", lambda: rc("a\n-9223372036854775809\n"))
+# (a missing value before an integer outside int64 and then only negative floats' texts: pandas keeps the column's
+# texts, the missing value's too, whose text is gone here)
+case("csv.missing-then-uint64-negative-float", lambda: rc("a\nNA\n9223372036854775808\n-1.5\n"))
 # (after an integer and a missing value too: pandas' str or object, so refused, not a float column)
 for text in ("1\nNA\n18446744073709551615", "1\nNA\n-9223372036854775809", "NA\n1\n18446744073709551615"):
     case("csv.wide-after-na %r" % text, lambda: pd.read_csv(io.StringIO("a\n%s\n" % text)))
@@ -503,7 +521,7 @@ case("qcut.object-mixed-bools", lambda: pd.qcut(np.array([np.bool_(False), True]
 case("qcut.float32", lambda: pd.qcut(np.array([1, 2, 3], dtype="float32"), 2))
 case("qcut.int32-column", lambda: pd.qcut(pd.Series([1, 2, 3]).astype("int32"), 2))
 case("qcut.list-none", lambda: pd.qcut([1.0, None, 3.0], 2))
-case("interval.str-ends", lambda: pd.Interval("a", "b"))
+case("interval.timestamp-ends", lambda: pd.Interval(pd.Timestamp("2020-01-01"), pd.Timestamp("2020-01-02")))
 case("interval.dtype-new", lambda: pd.IntervalDtype("float64", "right"))
 case("interval.index-new", lambda: pd.IntervalIndex([pd.Interval(0, 1)]))
 case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])
