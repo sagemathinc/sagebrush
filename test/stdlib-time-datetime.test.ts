@@ -27,8 +27,9 @@ for (const file of ["time_cases.py", "datetime_cases.py", "datetime_c_cases.py",
 // (strftime_cases.py against its recorded output, not the host's python3: CPython's strftime is the host C
 //  library's, so the host's glibc version changed the reference (a pretest worker's differed from GitHub's runner
 //  while Sagebrush's output was the same). test/strftime_cases.golden holds each date's line with the crc32 of all
-//  its 5,472 formats' results, as CPython 3.14 writes them on glibc 2.39 and 2.43 in the C locale (identical); every
-//  result line is covered by its date's crc. Regenerate with: TZ=UTC LC_ALL=C python3 test/strftime_cases.py | grep '^('
+//  its 6,840 formats' results, as CPython 3.14 writes them on glibc 2.39 and 2.43 in the C locale (identical; the + rows,
+//  copied as written, checked on 2.39 only); every result line is covered by its date's crc.
+//  Regenerate with: TZ=UTC LC_ALL=C python3 test/strftime_cases.py | grep '^('
 //  on CPython 3.14 with glibc 2.39 or later, and check the change by hand)
 test("strftime_cases.py: CPython's recorded output under TZ=UTC", () => {
   const want = readFileSync(TEST + "strftime_cases.golden", "utf8").split(/\r?\n/).filter((l) => l !== "");
