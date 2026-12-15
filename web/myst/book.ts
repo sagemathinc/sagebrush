@@ -39,7 +39,9 @@ export type BookChapter = {
   counts?: [string, number][];
 };
 export type BookLabel = { chapter: number; kind: string; display: string; number?: string };
-export type Book = { parts: { caption: string; numbered: boolean }[]; chapters: BookChapter[]; labels: Map<string, BookLabel>; dups: Set<string>; own: number };
+export type Book = { parts: { caption: string; numbered: boolean }[]; chapters: BookChapter[]; labels: Map<string, BookLabel>; dups: Set<string>;
+  // (a label's definitions in later chapters, in the TOC's order)
+  more: Map<string, BookLabel[]>; own: number };
 export type BookResult = { book: Book } | { refused: "unsupported" | "large"; why: string } | null;
 
 // ------------------------------------------------------------------ the TOC's closed grammar
@@ -72,7 +74,6 @@ export function parseToc(text: string): { toc: Toc } | { refused: string } {
   }
   let i = 0;
   const why = (l: Line | undefined, w: string) => (l ? `line ${l.n}: ${w}` : w);
-  // (jupyter-book refuses a jb-book without its root; read here, as nothing a valid book shows changes by it)
   const toc: Toc = { root: null, parts: [] };
   // a chapters list under a key at indent `key`: "- file: <name>" items, at one indent, at least the key's (YAML lets a
   // list sit at its key's own indent, as jupyter-book's TOCs do); each item that one key only
@@ -141,6 +142,8 @@ export function parseToc(text: string): { toc: Toc } | { refused: string } {
     const bad = badChapterName(name);
     if (bad) return { refused: `a chapter name (${bad})` };
   }
+  // (jupyter-book refuses a jb-book without its root (MalformedError), with or without chapters or parts: so here)
+  if (toc.root === null) return { refused: 'no "root"' };
   if (toc.parts.reduce((n, p) => n + p.chapters.length, 0) + (toc.root ? 1 : 0) > BOUNDS.chapters) return { refused: "large" };
   // (a name listed twice, the root's included, as written: jupyter-book refuses the TOC, "document file used multiple
   // times"; "a" and "a.md" it takes as two)
@@ -208,7 +211,7 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
   if ("refused" in parsed) return parsed.refused === "large" ? { refused: "large", why: `over ${BOUNDS.chapters} chapters` } : { refused: "unsupported", why: parsed.refused };
   const toc = parsed.toc;
   if (cache?.book !== cap.book) cache = { book: cap.book, files: new Map() };
-  const book: Book = { parts: toc.parts.map((p) => ({ caption: p.caption, numbered: p.numbered })), chapters: [], labels: new Map(), dups: new Set(), own: -1 };
+  const book: Book = { parts: toc.parts.map((p) => ({ caption: p.caption, numbered: p.numbered })), chapters: [], labels: new Map(), dups: new Set(), more: new Map(), own: -1 };
   const entries: { entry: string; part: number; root: boolean }[] = [];
   if (toc.root) entries.push({ entry: toc.root, part: -1, root: true });
   toc.parts.forEach((p, k) => { for (const c of p.chapters) entries.push({ entry: c, part: k, root: false }); });
@@ -277,8 +280,9 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
     for (const [l, kind, display, num] of got.labels) {
       if (++labels > BOUNDS.labels) return { refused: "large", why: `over ${BOUNDS.labels} labels` };
       // (a label two chapters define: the first in the TOC's order, the reference saying so)
-      if (book.labels.has(l)) book.dups.add(l);
-      else book.labels.set(l, { chapter: book.chapters.length - 1, kind, display, ...(num ? { number: num } : {}) });
+      const x = { chapter: book.chapters.length - 1, kind, display, ...(num ? { number: num } : {}) };
+      if (book.labels.has(l)) { book.dups.add(l); const m = book.more.get(l); if (m) m.push(x); else book.more.set(l, [x]); }
+      else book.labels.set(l, x);
     }
   }
   return live() ? { book } : null;

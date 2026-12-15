@@ -56,11 +56,13 @@ _pos = [0, 0]
 
 
 def _here(line, col):
+    global _cat_credit
     _pos[0], _pos[1] = line, col
     # (each top-level statement starts outside any permutation group's context: one an interrupt (Ctrl-C, not an
     # Exception, so not _report's) left during the last statement doesn't make a later bare (1, 2) a cycle)
     del _CYCLE_CTX[:]
     del _UNIVS[:]
+    _cat_credit = None
 
 
 _src = ["<magma>", [], None]  # name, lines, mode
@@ -1530,6 +1532,31 @@ def _collect_max():
     return min(10 ** 6, limit // 2048, max(0, limit - used) // _COLLECT_COST), (None if raw is None else int(raw))
 
 
+_HEAP_CHECK_BYTES = 1 << 20
+
+
+def _heap_admit(need, what):
+    """Admit need against the heap free now and return the measured free
+    bytes. Where the host can't say, return None: the collection allowance
+    alone decides. A refusal in words rather than the host's abort."""
+    global _cat_credit
+    _cat_credit = None  # a new reading, including one for cyclic classes, supersedes the old one
+    import _capacity
+    f = getattr(_sys, "_sagebrush_heap_used", None)
+    try:
+        used = f() if callable(f) else None
+    except Exception:
+        used = None
+    if used is None:
+        return
+    free = max(0, _capacity.heap_figure() - int(used))
+    if need > free:
+        e = _memory_error(_memguard.memory_guard(what, need, free, "one collection"))
+        e.capacity = _capacity.capacity()
+        raise e
+    return free
+
+
 def _collect_refusal():
     """The bound's refusal (item D): the memory guards' message, the
     allowance _COLLECT_COST bytes for each of _COLLECT_MAX elements.  At
@@ -1731,15 +1758,24 @@ def _own_size(v, memo, depth=0):
     return n
 
 
-def _own(v, name=None, depth=0):
+def _own(v, name=None, depth=0, cat=False):
     """Value semantics: an assigned (or passed) container is a copy.  The
     name of the variable assigned lets some structures print it (2*C.1 = 0)."""
+    global _cat_credit
     if v is _UNDECLARED:
         v._fail()
     if name is not None and hasattr(v, "_magma_assigned"):
         v._magma_assigned(name)
     if _is_copied(v) and depth >= _NEST_MAX:
         raise MagmaError("a value nested more than %d deep is not supported yet" % _NEST_MAX)
+    if type(v) is MSeq and isinstance(v.universe, _MFinField):
+        # A name's cat:= already has fresh slots from _cat, and the
+        # declared field's elements and holes are immutable.
+        if cat:
+            return v
+        # A separate copy (history[i] := S) can outlive the next append.
+        # Its slots were not reserved by the growth charge.
+        _cat_credit = None
     if depth == 0 and _is_copied(v) and any(_is_copied(x) for x in _copied_parts(v)):
         # (a value with containers in it: the size of its copy first)
         if _own_size(v, {}) > _OWN_CONTAINERS_MAX:
@@ -5124,11 +5160,58 @@ def _card(s, pos=None):
     return len(s)
 
 
-def _cat(a, b, pos=None):
+# A finite-field cat keeps the field's own elements, but still copies
+# references. Allow for the operand lists, their concatenation and the
+# result (8 bytes a slot on Node), with room for list growth and GC.
+_CAT_SLOT_BYTES = 48
+_cat_credit = None
+
+
+def _admit_field_cat(n, replacing=0):
+    global _cat_credit
+    need = n * _CAT_SLOT_BYTES
+    allow = _COLLECT_MAX * _COLLECT_COST
+    what = "A concatenation of %d finite field entries" % n
+    if need > allow:
+        import _capacity
+        e = _memory_error(_memguard.memory_guard(what, need, allow, "one collection", fixed=_COLLECT_MAX == 10 ** 6))
+        e.capacity = _capacity.capacity()
+        raise e
+    if need < _HEAP_CHECK_BYTES:
+        return
+    # A heap reading forces two full collections. Within one top-level
+    # statement, charge each copy against the last reading, refreshing
+    # when the need more than doubles or the remaining space runs out.
+    # In a growing cat:= the previous result is replaced: keep its peak
+    # reserved and charge the new elements, not all the old slots again.
+    if _cat_credit is not None:
+        twice, left, last = _cat_credit
+        growth = replacing and replacing == last and n > last
+        extra = (n - last) * _COLLECT_COST if growth else 0
+        if need <= twice and need + extra <= left:
+            _cat_credit = twice, left - (extra if growth else need), n if replacing else 0
+            return
+    free = _heap_admit(need, what)
+    if free is not None:
+        _cat_credit = 2 * need, free - need, n if replacing else 0
+
+
+def _cat(a, b, pos=None, replacing=False):
     if isinstance(a, str) and isinstance(b, str):
         return a + b
     if isinstance(a, (MSeq, MRange)) and isinstance(b, (MSeq, MRange)):
-        U = _cat_field(a, b, pos)
+        old = len(a) if replacing and isinstance(a, MSeq) else 0
+        # S cat:= [F!i] needs no coercions or scan of S: its declared
+        # universe is enforced on every write. Keep the operands intact.
+        if isinstance(a, MSeq) and isinstance(a.universe, _MFinField) and isinstance(b, MSeq):
+            if b.universe is a.universe or (b.universe is None and len(b) == 1 and _is_ff(b[0])
+                                            and b[0].parent() is a.universe.K):
+                _admit_field_cat(len(a) + len(b), old)
+                t = MSeq((), a.universe, a[0] if a else b[0] if b else None)
+                t.extend(a)
+                t.extend(b)
+                return _carry(t, a, b)
+        U = _cat_field(a, b, pos, old)
         if U is not None:
             # (the entries made here, integers and other fields' elements
             # going into U, refused as a comprehension's are, before any is
@@ -5138,6 +5221,7 @@ def _cat(a, b, pos=None):
                    sum(1 for x in s if x is not _UNDEF and not (_is_ff(x) and x.parent() is U.K))
                    for s in (a, b)) > _COLLECT_MAX:
                 raise _collect_refusal()
+            _admit_field_cat(len(a) + len(b))
             # (only the entries made here go through the coercion, put back
             # in place: a cat of U's own elements copies no more than before)
             items = list(a) + list(b)
@@ -5167,7 +5251,7 @@ def _cat(a, b, pos=None):
     raise _bad_types("cat", (a, b), pos)
 
 
-def _cat_field(a, b, pos):
+def _cat_field(a, b, pos, old=0):
     """The finite field a cat b is over, as Magma 2.18-5's: the smallest
     field containing both sides' fields (a side's universe, or its
     elements'), the integers going in ([GF(4) | ] cat [1, 2] is [ 1, 0 ],
@@ -5218,6 +5302,8 @@ def _cat_field(a, b, pos):
         except MagmaError as e:
             raise MagmaError(str(e), "'cat'", True, pos)
     elif not declared and all(F.q == U.q for F in fields) and all(x is _UNDEF or _is_ff(x) for s in (a, b) for x in s):
+        # (an inferred field takes the ordinary sequence path, with the same copies)
+        _admit_field_cat(len(a) + len(b), old)
         return None
     return U
 
@@ -5298,6 +5384,8 @@ def _opassign(f, a, b, pos, name):
     says it: "Runtime error in 'div:=': Division by zero"; a bad argument
     with no types listed, as for x +:= y (_bad_types)."""
     try:
+        if f is _cat:
+            return _cat(a, b, pos, replacing=True)
         return f(a, b, pos)
     except MagmaError as e:
         if e.where == "'%s'" % name[:-2]:
@@ -5414,6 +5502,12 @@ def _empty_identity(op, s, pos):
     raise unsupported()
 
 
+def _gen_word(R, word, pos=None):
+    """S.[i, j, ...]: the word (monomial) in S's generators, as Magma's free
+    algebras and Lie algebras have it: not modelled."""
+    raise MagmaError("a word in the generators, S.[i, j, ...], is not supported yet", "'.'", True, pos)
+
+
 def _gen_name(R, k, pos):
     """The k-th name of R<x, ...> := value bound: Name(R, k) where Magma names that structure one generator at
     a time (_NAMED_ONE_BY_ONE), its refusal at the k-th name (pos), the earlier names bound; else R.k."""
@@ -5432,6 +5526,17 @@ def _gen_name(R, k, pos):
 
 
 def _gen(R, i, pos=None):
+    if isinstance(R, (_MFinField, _snf.NumberField_absolute, _MFFPolyRing, _MFunRat)):
+        # (one generator: an index that isn't an integer is Bad argument types, another integer Magma's own
+        # words for the structure, checked against Magma 2.18)
+        if isinstance(i, bool) or not isinstance(i, int):
+            raise _bad_types(".", (R, i), pos)
+        if abs(i) >= 1 << 30 and isinstance(R, _MFinField):
+            raise MagmaError("Argument 2 (%d) is too large" % i, "'.'", True, pos)
+        if i != 1 and isinstance(R, _MFinField):
+            raise MagmaError("Argument 2 (%d) should be in the range [1 .. 1]" % i, "'.'", True, pos)
+        if i != 1 and isinstance(R, _snf.NumberField_absolute):
+            raise MagmaError("Value for name index (%d) should be in the range [1..1]" % i, "'.'", True, pos)
     if hasattr(R, "_magma_gen"):
         try:
             return R._magma_gen(i)
@@ -5442,6 +5547,11 @@ def _gen(R, i, pos=None):
     if not callable(getattr(R, "gen", None)):
         # (not a Python AttributeError)
         raise MagmaError("generators of this structure (its .i) are not supported yet")
+    if isinstance(i, bool) or not isinstance(i, int):
+        raise _bad_types(".", (R, i), pos)  # (R.m of a string m: Magma's)
+    n = R.ngens() if callable(getattr(R, "ngens", None)) else 1
+    if not 1 <= i <= n:
+        raise MagmaError("Value for name index (%d) should be in the range [1..%d]" % (i, n), "'.'", True, pos)
     return R.gen(i - 1)
 
 
@@ -6103,6 +6213,8 @@ def _str1(v, indent, col, tail):
         raise MagmaError("printing a tuple or record holding a matrix over a finite field is not supported yet")
     if isinstance(v, _MOrder):
         return v._str(col, indent, tail), True
+    if type(v) is _MNumberField and _SPRINT[0] is None:
+        return _defining_poly_str(v, col, indent, tail), True
     if isinstance(v, MTuple) and not _making_string() and not _IN_REC[0] and _SPRINT[0] is None and _order_tuple(v):
         return _order_tuple_str(v, col, indent, tail), True
     if getattr(v, "_magma_nowrap", False):
@@ -6353,8 +6465,7 @@ def _flow(chunks, first_col, cont, indent=None):
     indent = cont if indent is None else indent
     out, c = [], first_col
     for chunk in chunks:
-        # (a chunk may carry its own continuation column, a third element: a maximal order's polynomial,
-        # _MOrder._pieces)
+        # (a chunk may carry its own continuation column, a third element: see _defining_poly_str)
         text, space = chunk[0], chunk[1]
         cc = chunk[2] if len(chunk) > 2 else cont
         # (the first chunk of a value printf writes after its own text is
@@ -7090,7 +7201,9 @@ def _ext_type(x):
     if isinstance(x, _MFFPolyRing):
         return "RngUPol[FldFin]"
     if isinstance(x, _MFunRat):
-        return "FldFunRat"
+        # (with its ground, as Magma lists it: FldFunRat[FldRat])
+        g = x._ground
+        return "FldFunRat[%s]" % ("FldRat" if g is _QQ else "RngInt" if g is _ZZ else "FldFin")
     if isinstance(x, _MFunRatElt):
         return "FldFunRatUElt[%s]" % ("RngInt" if x.F._ground is _ZZ else "FldRat" if x.F._ground is _QQ else "FldFin")
     if isinstance(x, (_MFFMat, _MFFVec)):
@@ -10387,11 +10500,17 @@ class _MExtMap(MMap):
         return "Mapping from: %s to %s" % (name(self.dom), name(self.cod))
 
 
-def _ext(F, args, pos):
+def _ext(F, args, pos, params=()):
     """ext<F | k>: GF(p^(m k)) (its Conway field, as Magma's), and the
     embedding of F; the construction bounded as GF's (its bit size, then the
-    shared Conway budget).  ext<F | f> by a polynomial is refused."""
+    shared Conway budget).  ext<F | > is the polynomial ring over F, as
+    Magma's (PolynomialRing(F) itself).  ext<F | f> by a polynomial, and
+    any parameter (: Check := false), are refused."""
     where = "ext< ... >"
+    if params:
+        raise MagmaError("ext< ... > with the parameter %s is not supported yet" % params[0], where, True, pos)
+    if not args:
+        return PolynomialRing(F)
     if len(args) != 1:
         raise MagmaError("Rhs arity (%d) should be 1" % len(args), where, True, pos)
     k = args[0]
@@ -12213,7 +12332,8 @@ class _MNFElt(_snf.NumberFieldElement):
 
 class _MNumberField(_snf.NumberField_absolute):
     _element_class = _MNFElt
-    _magma_block = True
+    # (not a block: after other values it prints on their line, print 1, K; is "1 Quadratic Field with ...", as
+    # Magma 2.18-5 prints it; a value after it starts a new line, as after any structure)
 
     def __init__(self, f, quadratic=False, irreducible=False):
         super().__init__(f, "$.1", irreducible=irreducible)
@@ -12290,9 +12410,12 @@ class _MNumberField(_snf.NumberField_absolute):
                 raise MagmaError("Arguments are not compatible\nLHS: %s\nRHS: %s" % (_type_of(self), _type_of(x)), "'!'", False)
             raise MagmaError("coercion of a %s into this number field is not supported yet" % _type_of(x), "'!'", False)
 
-    def __repr__(self):
+    def _parts(self):
         kind = "Quadratic Field" if self._quadratic else "Number Field"
-        return "%s with defining polynomial %s over the Rational Field" % (kind, _snf._repr_poly(self._uf, self._fvar()))
+        return kind + " with defining polynomial", _snf._repr_poly(self._uf, self._fvar()), "over the Rational Field"
+
+    def __repr__(self):
+        return "%s %s %s" % self._parts()
 
     def _maximal_order(self):
         if self._order is None:
@@ -12300,15 +12423,24 @@ class _MNumberField(_snf.NumberField_absolute):
         return self._order
 
 
+def _defining_poly_str(v, col, indent, tail):
+    """A polynomial continues four spaces deeper, even on its first term.
+    On an already full line it starts afresh at the base indentation.
+    Under printf's %o all terms keep the base indentation."""
+    head, f, rest = v._parts()
+    prefix = _flow([(w, True) for w in head.split(" ")], col, indent)
+    col = len(prefix) - prefix.rfind("\n") - 1 if "\n" in prefix else col + len(prefix)
+    if col >= WIDTH:
+        prefix += "\n" + " " * indent
+        col = indent
+    plus = 0 if _SPRINT[0] is not None else 4
+    pieces = [(f, indent + plus), (" " + rest + tail, indent)]
+    return prefix + _flow(_cont_words(pieces), col, indent, indent)
+
+
 class _MOrder:
     def __init__(self, K):
         self.K = K
-
-    @property
-    def _magma_block(self):
-        # (printed on lines of its own, except a quadratic field's order, which Magma 2.18-5 prints inline, named or
-        # not: print L.1, MaximalOrder(L); is "w Maximal Order of K")
-        return not self.K._quadratic
 
     def _is_equation_order(self):
         # (a non-monic polynomial's equation order isn't the maximal order, as Magma has it)
@@ -12332,18 +12464,9 @@ class _MOrder:
             return head + (_global_name(K) or repr(K))
         return "%s %s %s" % self._parts()
 
-    def _pieces(self, indent, plus):
-        """The order's text in pieces with the column a line broken in each
-        continues at (_cont_words): the polynomial's terms after its first
-        `plus` more in, as a polynomial is; the description, the first term
-        and what follows at the indentation (Magma 2.18-5)."""
-        head, f, rest = self._parts()
-        first = f.split(" ")[0]
-        return [(head + " " + first, indent), (f[len(first):], indent + plus), (" " + rest, indent)]
-
     def _str(self, col, indent, tail):
         """Laid out as Magma prints a maximal equation order past WIDTH
-        columns (_pieces); under printf's %o without the polynomial's 4."""
+        columns (_defining_poly_str); under printf's %o without the polynomial's 4."""
         if self.K._quadratic:
             # (a quadratic field's order wraps as text, as Magma's)
             return repr(self) + tail if _making_string() or _IN_REC[0] else _wrap(repr(self) + tail, col, indent, indent)
@@ -12352,8 +12475,7 @@ class _MOrder:
         if not self._is_equation_order() and _SPRINT[0] is None:
             # (an order of index > 1: its polynomial written where it falls, _order_tuple_str)
             return _order_tuple_str(self, col, indent, tail)
-        plus = 0 if _SPRINT[0] is not None else 4
-        return _flow(_cont_words(self._pieces(indent, plus) + [(tail, indent)]), col, indent, indent)
+        return _defining_poly_str(self, col, indent, tail)
 
     def _magma_degree(self):
         return self.K.degree()

@@ -730,7 +730,8 @@ test("examples: a change selects its examples; the engines select notebooks, boa
 test("examples: ci-paths finds the corpus beside it in a checkout whose path has a space", () => {
   const top = mkdtempSync(join(tmpdir(), "ci paths "));
   mkdirSync(join(top, "scripts"));
-  for (const f of ["ci-paths.mjs", "examples-lib.mjs", "size-measure.mjs", "build-inputs.mjs", "web-tests.mjs", "quarantine.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) cpSync(join(__dirname, "..", "..", "scripts", f), join(top, "scripts", f));
+  // (ci-paths.mjs's imports and theirs: size-measure.mjs imports latex-group.mjs)
+  for (const f of ["ci-paths.mjs", "examples-lib.mjs", "size-measure.mjs", "latex-group.mjs", "build-inputs.mjs", "web-tests.mjs", "quarantine.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) cpSync(join(__dirname, "..", "..", "scripts", f), join(top, "scripts", f));
   cpSync(join(__dirname, "..", "..", "test", "fixtures", "examples"), join(top, "examples"), { recursive: true });
   const list = join(top, "files.txt");
   writeFileSync(list, "examples/latex/article/main.tex\n");
@@ -1343,6 +1344,16 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build, on.node_tests, on.census, on.node_tests_shards], ["true", off.wasm_build, "true", "true", "[1]"]);
   assert.equal(off.node_tests_shards, "[1,2,3,4,5]");
+  // (a change touching R runs every shard: R's tests, the conf-r-001 module-hash test among them, are spread over all
+  // five, and a shard-1 run let a Rill module change pass alone and fail in each train: #10798, #8234)
+  for (const f of ["lib/_rill/frames.py", "lib/_rill/sub/x.py", "rill-tests/access/test_1.R", "test/conformance/r/conf-r-001/runtime-profile.json", "test/rill-conformance-001.test.ts", "test/rill.test.ts", "test/rill-corpus-run.ts", "test/precompile-rill-docstrings.test.ts", "src/rill.ts", "scripts/rill-gates.mjs", "scripts/rill-gates.json", "catalog/rill/base.json"]) {
+    for (const set of [[f], ["src/compile.ts", f]]) {
+      const o = classify(set, "", FAST);
+      assert.deepEqual([o.pr_fast, o.node_tests, o.node_tests_shards], ["true", "true", "[1,2,3,4,5]"], set.join());
+    }
+  }
+  for (const f of ["lib/_rillx.py", "lib/_matlab.py", "test/conformance/python/x.json", "test/rill/x.ts", "web/rill-tests/x.ts", "src/rillx.ts", "src/rill.tsx", "scripts/rillgates.mjs", "catalog/rillx/a.json"])
+    assert.equal(classify([f], "", FAST).node_tests_shards, "[1]", f);
   // (full-tier paths, engine-cpython's, the LaTeX caps' and the examples' selections all wait for the train)
   assert.equal(off.full, "true");
   for (const k of ["engine_cpython", "engine_clippy", "latex_budget"]) assert.equal(on[k], "false", k);
@@ -1525,7 +1536,7 @@ test("live plan: plan_skip only under the switch, for a mapped pull request; nev
   const { plan_skip: b, ...restOff } = off;
   assert.deepEqual(restOn, restOff);
   for (const v of ["false", "1", "TRUE", " true", ""]) assert.equal(classify(files, "", { CI_PATH_AWARE: v }).plan_skip, "", String(v));
-  assert.equal(classify(files, "full-ci", { CI_PATH_AWARE: "true" }).plan_skip, "", "full-ci");
+  assert.equal(classify(files, "full-ci", { CI_PATH_AWARE: "true" }).plan_skip, ",engine-native,", "full-ci: no plan; only the native rule skips engine-native (ruling (d), test/ci-paths-native.test.ts)");
   assert.equal(classify([...files, "README.md"], "", { CI_PATH_AWARE: "true" }).plan_skip, "", "an unmapped path");
   assert.equal(classify([...files, ".github/pr-ci-path-aware"], "", { CI_PATH_AWARE: "true" }).plan_skip, "", "the switch itself is unmapped");
   assert.equal(classify(files, "", { CI_PATH_AWARE: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).plan_skip, "", "a push");
@@ -1605,4 +1616,39 @@ test("shadow plan: ci.yml logs it in the changes job, for pull requests, through
   const plan = JSON.parse(classify(["lib/numpy/core.py"]).shadow_plan);
   const covered = new Set([...plan.would_run, ...plan.would_skip]);
   for (const j of jobs) if (!notOnPr.has(j)) assert.ok(covered.has(j), `${j} is in neither would_run nor would_skip`);
+});
+
+test("the browser cloud core's job runs on its own paths, light or fast, and on the full tier (sagebrush#14525)", () => {
+  for (const f of ["cloud-core/src/tree.rs", "cloud-core/Cargo.lock", "scripts/build-cloud-core.mjs", "web/workspace/cloud-core-wasm.ts",
+    "web/workspace/cloud-core.ts", "web/workspace/cloud-core-mock.ts", "web/workspace/test-cloud-core-mock.mjs"]) {
+    assert.equal(classify([f]).cloud_core, "true", f);
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).cloud_core, "true", `${f}, light`);
+  }
+  for (const f of ["web/workspace/cloud-volume.ts", "engine/nd/src/lib.rs", "README.md"]) assert.equal(classify([f]).cloud_core, "false", f);
+  // (a full-tier pull request runs it too)
+  const fullTier = classify(["web/cloud/sync/test-cloud.mjs"]);
+  assert.deepEqual([fullTier.full, fullTier.cloud_core], ["true", "true"]);
+  assert.equal(classify(["README.md"], "", { GITHUB_EVENT_NAME: "schedule", GITHUB_REF: "refs/heads/master" }).cloud_core, "true", "the schedule's full tier");
+  // (the build's shared helper: build-cloud-core.mjs imports it, so a change to it alone runs the job, fast and in a train too)
+  assert.equal(classify(["scripts/install-engine-wasm.mjs"]).cloud_core, "true", "install-engine-wasm.mjs");
+  assert.equal(classify(["scripts/install-engine-wasm.mjs"], "", { GITHUB_EVENT_NAME: "merge_group" }).cloud_core, "true", "install-engine-wasm.mjs, merge group");
+  // (PR CI fast: the switch on and a pull request to master; pr_fast really is on, and the job still runs, its suites included)
+  const fastSwitch = join(dir, "pr-ci-fast-cloud-core");
+  writeFileSync(fastSwitch, "true\n");
+  const FAST = { CI_PR_FAST_FILE: fastSwitch, GITHUB_BASE_REF: "master" };
+  for (const f of ["cloud-core/src/tree.rs", "scripts/build-cloud-core.mjs", "scripts/install-engine-wasm.mjs", "web/workspace/cloud-core-wasm.ts",
+    "web/workspace/test-cloud-core-mock.mjs", "web/workspace/test-cloud-core-interop.mjs"]) {
+    const o = classify([f], "", FAST);
+    assert.deepEqual([o.pr_fast, o.cloud_core], ["true", "true"], `${f}, fast`);
+  }
+  assert.deepEqual([classify(["README.md"], "", FAST).pr_fast, classify(["README.md"], "", FAST).cloud_core], ["true", "false"], "README.md, fast");
+  // (never a queue-tested master push, a pin commit's push or a pin group, though each is otherwise the full tier)
+  const push = { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" };
+  assert.equal(classify(["cloud-core/src/tree.rs"], "", push).cloud_core, "true", "a master push runs it");
+  const queued = classify(["cloud-core/src/tree.rs"], "", { ...push, CI_QUEUE_TESTED: "true" });
+  assert.deepEqual([queued.queue_tested, queued.cloud_core], ["true", "false"], "a queue-tested head");
+  const pinPush = classify(["wasm/pins.json"], "", push);
+  assert.deepEqual([pinPush.pin_commit, pinPush.cloud_core], ["true", "false"], "a pin commit's push");
+  const pinGroup = classify(["wasm/pins.json"], "", { GITHUB_EVENT_NAME: "merge_group" });
+  assert.deepEqual([pinGroup.pin_group, pinGroup.cloud_core], ["true", "false"], "a pin group");
 });

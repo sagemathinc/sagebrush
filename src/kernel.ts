@@ -25,7 +25,7 @@ import { initParser, R, libDir, packageModuleNames, installPackageSet, coreBuild
 import { prepareSet } from "./pkgcache";
 import { admitIndex } from "./pkgset";
 import { oneLine } from "./terminal-text";
-import { needsMore, completeIn, ipythonSyntax } from "./interactive";
+import { needsMore, completeIn, ipythonSyntax, ipythonCleanup } from "./interactive";
 import { magmaToPython, MagmaSyntaxError, MagmaSession } from "./magma";
 import { magmaSessionRan } from "./magma-session";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete } from "./matlab";
@@ -646,7 +646,7 @@ export function kernelWorker(mode: Mode) {
   port.on("message", async (m: any) => {
     const { main, host } = await ready;
     if (m.check !== undefined) {
-      port.postMessage({ id: m.id, more: mode === "r" ? rillIsIncomplete(m.check) : needsMore(m.check, { sage: mode === "sage" }) });
+      port.postMessage({ id: m.id, more: mode === "r" ? rillIsIncomplete(m.check) : needsMore(ipythonCleanup(m.check), { sage: mode === "sage" }) });
       return;
     }
     if (m.complete !== undefined) {
@@ -723,7 +723,7 @@ export function kernelWorker(mode: Mode) {
       }
     } else {
       run(MAGIC_PRE, host, "exec", "<autoreload>");
-      run(ipythonSyntax(m.code, mode === "sage") + "\n", main, "cell", "<cell>", { sage: mode === "sage", transform: magicTransform(mode === "sage") });
+      run(ipythonSyntax(ipythonCleanup(m.code), mode === "sage") + "\n", main, "cell", "<cell>", { sage: mode === "sage", transform: magicTransform(mode === "sage") });
     }
     run(FLUSH, host, "exec", "<figures>");
     flush();
