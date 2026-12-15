@@ -137,17 +137,27 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
   const workers = (obj, runner) => id(propOf(obj, "WorkerKernel")?.value, "WorkerKernel") && id(propOf(obj, "RunnerWorker")?.value, runner);
   // (texSandbox and AppTexWorker are declared at the script's top level, a const and a class, and never written; the
   // selector is a plain arrow (not async: a Promise is truthy, where null turns Run off), and every use calls it and
-  // hands its value straight to a call (latexBoot, mountTex), never gated again)
+  // hands its value straight to a call (latexBoot, mountTex), never gated again. The choice itself is texSandboxFor
+  // (web/latex/boot.ts, run case by case in web/latex/test-latex-units.mjs): the page's part is to call it, imported
+  // from there and never shadowed, with RUNNER alone as `runner`, desktopApp() as `desktop`, and its own classes, each
+  // under its own name, in two objects of exactly those keys)
+  const exactly = (obj, keys) => obj?.type === "ObjectExpression" && obj.properties.length === keys.length && keys.every((k) => propOf(obj, k));
+  const truthOf = (n, name) => id(n, name) || not(n, (a) => not(a, (b) => id(b, name)));
+  const CLASSES = ["WorkerKernel", "RunnerWorker", "AppTexWorker"];
   page.tex = (all) => {
     if (!all) return false;
     const parent = new Map(all.map(({ n, parent }) => [n, parent]));
     const top = (n) => parent.get(n)?.type === "Program";
     const decl = onlyDecl(all, "texSandbox"), f = decl?.init, stmt = decl && parent.get(decl);
-    const c = f?.type === "ArrowFunctionExpression" && !f.async && f.params.length === 0 && f.body?.type === "ConditionalExpression" ? f.body : null, d = c?.alternate;
+    const c = f?.type === "ArrowFunctionExpression" && !f.async && f.params.length === 0 && f.body?.type === "CallExpression" && id(f.body.callee, "texSandboxFor") && f.body.arguments.length === 2 ? f.body : null;
+    const [o, w] = c ? c.arguments : [];
     const cls = all.filter(({ n }) => (n.type === "ClassDeclaration" || n.type === "ClassExpression") && id(n.id, "AppTexWorker")).map(({ n }) => n);
     const uses = all.filter(({ n }) => id(n, "texSandbox") && n !== decl?.id).map(({ n }) => n);
-    return !!c && stmt.kind === "const" && top(stmt) && id(c.test, "RUNNER") && workers(c.consequent, "RunnerWorker") &&
-      d?.type === "ConditionalExpression" && call0(d.test, "desktopApp") && workers(d.consequent, "AppTexWorker") && d.alternate?.type === "NullLiteral" &&
+    const shadowed = all.some(({ n }) => ((n.type === "VariableDeclarator" || n.type === "FunctionDeclaration" || n.type === "ClassDeclaration") && id(n.id, "texSandboxFor")) || (n.type === "AssignmentExpression" && binds(n.left, "texSandboxFor")));
+    return !!c && stmt.kind === "const" && top(stmt) &&
+      exactly(o, ["runner", "desktop"]) && truthOf(propOf(o, "runner").value, "RUNNER") && call0(propOf(o, "desktop").value, "desktopApp") &&
+      exactly(w, CLASSES) && CLASSES.every((k) => id(propOf(w, k).value, k)) &&
+      imports(all, "texSandboxFor", /^\.\/latex\/boot\.ts$/) && !shadowed &&
       imports(all, "desktopApp", /^\.\/desktop-app\.ts$/) &&
       cls.length === 1 && cls[0].type === "ClassDeclaration" && top(cls[0]) &&
       !all.some(({ n }) => (n.type === "AssignmentExpression" && binds(n.left, "AppTexWorker")) || (n.type === "UpdateExpression" && id(n.argument, "AppTexWorker"))) &&
@@ -189,16 +199,17 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
   // (texSandbox's nodes)
   // (found by key, an identifier or a string, so a quoted key in the page doesn't break the setup)
   const texNodes = (src) => {
-    const decl = at(src, false, (n) => n.type === "VariableDeclarator" && id(n.id, "texSandbox"), "texSandbox"), tex = decl.init.body, app = tex.alternate;
-    return { decl, tex, app, appProp: propOf(app.consequent, "RunnerWorker"), runnerProp: propOf(tex.consequent, "RunnerWorker") };
+    const decl = at(src, false, (n) => n.type === "VariableDeclarator" && id(n.id, "texSandbox"), "texSandbox"), call = decl.init.body, [o, w] = call.arguments;
+    return { decl, call, o, w, runner: propOf(o, "runner"), desktop: propOf(o, "desktop"), rw: propOf(w, "RunnerWorker"), aw: propOf(w, "AppTexWorker") };
   };
-  const { decl: pTexDecl, tex: pTex, app: pTexApp, appProp: pTexAppProp, runnerProp: pTexRunnerWorker } = texNodes(pageSrc), pTexAppWorker = pTexAppProp.value;
+  const { decl: pTexDecl, call: pTexCall, o: pTexO, w: pTexW, runner: pTexRunner, desktop: pTexDesktop, rw: pTexRW, aw: pTexAW } = texNodes(pageSrc);
   const pTexStmt = at(pageSrc, false, (n) => n.type === "VariableDeclaration" && n.declarations.some((d) => id(d.id, "texSandbox")), "texSandbox's statement");
   const pTexClass = at(pageSrc, false, (n) => n.type === "ClassDeclaration" && id(n.id, "AppTexWorker"), "class AppTexWorker");
+  const pTexImport = at(pageSrc, false, (n) => n.type === "ImportDeclaration" && n.specifiers.some((s) => id(s.local, "texSandboxFor")), "texSandboxFor's import");
   // (a texSandbox() handed to a call, found by the selector, so the callee's own name (an import alias) never matters)
   const pTexBoot = at(pageSrc, false, (n) => n.type === "CallExpression" && n.arguments.some((a) => a.type === "CallExpression" && id(a.callee, "texSandbox")), "a call given texSandbox()").arguments.find((a) => a.type === "CallExpression" && id(a.callee, "texSandbox"));
-  // (both keys quoted in the page: the check still holds, and the desktop branch's plain RunnerWorker is still refused)
-  const quotedSrc = ((src) => { const q = texNodes(src); return splice(splice(src, q.appProp, '"RunnerWorker": AppTexWorker'), q.runnerProp, '"RunnerWorker": RunnerWorker'); })(pageSrc);
+  // (the classes' keys quoted in the page: the check still holds, and the desktop class swapped is still refused; the later edit first)
+  const quotedSrc = ((src) => { const q = texNodes(src); return splice(splice(src, q.aw, '"AppTexWorker": AppTexWorker'), q.rw, '"RunnerWorker": RunnerWorker'); })(pageSrc);
   const qTex = texNodes(quotedSrc);
   // the board's nodes
   const bStmt = (name) => at(boardSrc, true, (n) => n.type === "VariableDeclaration" && n.declarations.some((d) => id(d.id, name)), name);
@@ -238,26 +249,30 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
     ["the board's gate requiring Object.hasOwn(navigator, \"userAgentData\")", board.gate, B(after(boardSrc, bHereInit, ' && Object.hasOwn(navigator, "userAgentData")')), false],
     ["the notebook page's RUNNER reading runnerSearch, destructured after it (const { search: runnerSearch } = location)", page.gate, P(laterBelow("const { search: runnerSearch } = location;")), false],
     ["the notebook page's RUNNER reading runnerSearch, array-destructured after it", page.gate, P(laterBelow("const [runnerSearch] = [location.search];")), false],
-    ["the LaTeX editor's desktop branch taking the browser's RunnerWorker ({ WorkerKernel, RunnerWorker })", page.tex, P(splice(pageSrc, pTexApp.consequent, "{ WorkerKernel, RunnerWorker }")), false],
-    ["the LaTeX editor's desktop branch also spreading the browser's classes in after AppTexWorker", page.tex, P(splice(pageSrc, pTexApp.consequent, "{ WorkerKernel, RunnerWorker: AppTexWorker, ...{ RunnerWorker } }")), false],
-    ["the LaTeX editor's desktop branch naming RunnerWorker twice (the later key wins)", page.tex, P(after(pageSrc, pTexAppWorker, ", RunnerWorker")), false],
-    ["the LaTeX editor's runner gate widened (desktopApp() || RUNNER)", page.tex, P(splice(pageSrc, pTex.test, "desktopApp() || RUNNER")), false],
-    ["the LaTeX editor's runner gate reversed (!RUNNER)", page.tex, P(splice(pageSrc, pTex.test, "!RUNNER")), false],
-    ["the LaTeX editor's runner branch taking AppTexWorker", page.tex, P(splice(pageSrc, pTexRunnerWorker, "RunnerWorker: AppTexWorker")), false],
-    ["the LaTeX editor's AppTexWorker outside the desktop app (no desktopApp() test)", page.tex, P(splice(pageSrc, pTexApp, text(pageSrc, pTexApp.consequent))), false],
-    ["the LaTeX editor's desktop gate inverted (!desktopApp())", page.tex, P(splice(pageSrc, pTexApp.test, "!desktopApp()")), false],
-    ["the LaTeX editor given the browser's runner where neither holds", page.tex, P(splice(pageSrc, pTexApp.alternate, "{ WorkerKernel, RunnerWorker }")), false],
+    ["the LaTeX editor's runner widened (runner: desktopApp() || RUNNER)", page.tex, P(splice(pageSrc, pTexRunner.value, "desktopApp() || RUNNER")), false],
+    ["the LaTeX editor's runner reversed (runner: !RUNNER)", page.tex, P(splice(pageSrc, pTexRunner.value, "!RUNNER")), false],
+    ["the LaTeX editor's runner always on (runner: true)", page.tex, P(splice(pageSrc, pTexRunner.value, "true")), false],
+    ["the LaTeX editor's runner written as RUNNER itself (no !!)", page.tex, P(splice(pageSrc, pTexRunner.value, "RUNNER")), true],
+    ["the LaTeX editor's AppTexWorker outside the desktop app (desktop: true)", page.tex, P(splice(pageSrc, pTexDesktop.value, "true")), false],
+    ["the LaTeX editor's desktop gate inverted (desktop: !desktopApp())", page.tex, P(splice(pageSrc, pTexDesktop.value, "!desktopApp()")), false],
+    ["the LaTeX editor's flags given a third key", page.tex, P(after(pageSrc, pTexDesktop, ", app: true")), false],
+    ["the LaTeX editor's desktop class the browser's RunnerWorker (AppTexWorker: RunnerWorker)", page.tex, P(splice(pageSrc, pTexAW.value, "RunnerWorker")), false],
+    ["the LaTeX editor's runner class AppTexWorker (RunnerWorker: AppTexWorker)", page.tex, P(splice(pageSrc, pTexRW.value, "AppTexWorker")), false],
+    ["the LaTeX editor's classes also spreading the browser's in after AppTexWorker", page.tex, P(after(pageSrc, pTexAW, ", ...{ AppTexWorker: RunnerWorker }")), false],
+    ["the LaTeX editor's classes naming AppTexWorker twice (the later key wins)", page.tex, P(after(pageSrc, pTexAW, ", AppTexWorker: RunnerWorker")), false],
+    ["the LaTeX editor's two objects swapped", page.tex, P(splice(pageSrc, pTexCall, `texSandboxFor(${text(pageSrc, pTexW)}, ${text(pageSrc, pTexO)})`)), false],
+    ["the LaTeX editor's selector handing its classes on without texSandboxFor", page.tex, P(splice(pageSrc, pTexCall, text(pageSrc, pTexW))), false],
+    ["the LaTeX editor's texSandboxFor imported from another module", page.tex, P(splice(pageSrc, pTexImport.source, '"./latex/other.ts"')), false],
+    ["the LaTeX editor's texSandboxFor reassigned later", page.tex, P(after(pageSrc, pRunnerStmt, "\ntexSandboxFor = (o, w) => w;")), false],
     ["the LaTeX editor's AppTexWorker reassigned later", page.tex, P(after(pageSrc, pRunnerStmt, "\nAppTexWorker = RunnerWorker;")), false],
-    ["the LaTeX editor's desktop RunnerWorker spelled as a string key (\"RunnerWorker\": AppTexWorker)", page.tex, P(splice(pageSrc, pTexAppProp, '"RunnerWorker": AppTexWorker')), true],
-    ["the LaTeX editor's runner branch written long-hand (RunnerWorker: RunnerWorker)", page.tex, P(splice(pageSrc, pTexRunnerWorker, "RunnerWorker: RunnerWorker")), true],
     ["the LaTeX editor's selector made async (a Promise, truthy where null would turn Run off)", page.tex, P(splice(pageSrc, pTexDecl.init, "async " + text(pageSrc, pTexDecl.init))), false],
     ["the LaTeX editor's AppTexWorker declared only inside if (desktopApp()) { ... }", page.tex, P(splice(pageSrc, pTexClass, "if (desktopApp()) {\n" + text(pageSrc, pTexClass) + "\n}")), false],
     ["the LaTeX editor's AppTexWorker updated (AppTexWorker++)", page.tex, P(after(pageSrc, pTexClass, "\nAppTexWorker++;")), false],
     ["the LaTeX editor's selector declared with let", page.tex, P(splice(pageSrc, pTexStmt, text(pageSrc, pTexStmt).replace(/^const\b/, "let"))), false],
     ["the LaTeX editor given the selector, not its classes (texSandbox uncalled)", page.tex, P(splice(pageSrc, pTexBoot, "texSandbox")), false],
     ["the LaTeX editor given its classes only by RUNNER (RUNNER ? texSandbox() : null), never AppTexWorker", page.tex, P(splice(pageSrc, pTexBoot, "RUNNER ? texSandbox() : null")), false],
-    ["the LaTeX editor's keys both quoted (\"RunnerWorker\": ...)", page.tex, P(quotedSrc), true],
-    ["the LaTeX editor's keys both quoted, the desktop branch taking the browser's RunnerWorker", page.tex, P(splice(quotedSrc, qTex.app.consequent, '{ WorkerKernel, "RunnerWorker": RunnerWorker }')), false],
+    ["the LaTeX editor's class keys both quoted (\"RunnerWorker\": ...)", page.tex, P(quotedSrc), true],
+    ["the LaTeX editor's class keys both quoted, the desktop class the browser's RunnerWorker", page.tex, P(splice(quotedSrc, qTex.aw, '"AppTexWorker": RunnerWorker')), false],
     ["the board's runnerHere in a declaration list after another name", board.gate, B(before(boardSrc, bHereDecl, "runnerFlag = 1, ")), true],
     ["the board writing runnerHere to a DOM dataset", board.gate, B(after(boardSrc, bHereStmt, "\ndocument.documentElement.dataset.runnerHere = String(runnerHere);")), true],
     ["the board logging a message naming userAgentData", board.gate, B(after(boardSrc, bHereStmt, '\nconsole.debug("The runner does not require userAgentData");')), true],
