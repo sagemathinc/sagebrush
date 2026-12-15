@@ -792,6 +792,47 @@ async function openWithDrafts(kv, tab = "t1", text = nb("x = 1"), { noSha = fals
 const H = 3600 * 1000;
 const gated = () => { let release; const gate = new Promise((r) => (release = r)); return { gate, release }; };
 const pending = async (c, p) => Promise.race([p, c.settle().then(() => "pending")]);
+// A separate lapse after ARCHIVED: even a later refusal or queue notification must survive recovery.
+for (const latest of ["refused", "queued", "readOnly"]) {
+  const t = await openWithDrafts(memKv());
+  t.p.fail.write = [{ err: Object.assign(new Error("archived"), { code: "ARCHIVED" }) }];
+  t.store.markEdited();
+  await t.store.save(docOf("x = 2")).catch(() => {});
+  t.store.markEdited();
+  await t.store.save(docOf("x = 3")).catch(() => {});
+  if (latest === "queued") { t.store.markEdited(); t.store.noteQueued(docOf("x = 4")); }
+  t.s.emit("authLapse");
+  t.s.caps.write = latest !== "readOnly";
+  t.s.emit("reconnected"); await t.c.settle();
+  const back = await t.store.load();
+  if (latest === "readOnly") {
+    const result = await pending(t.c, t.store.push()).catch((e) => e.code);
+    ok(result === "ARCHIVED" && !t.p.writes.length && back.cells[0].code === "x = 3", "read-only reconnect keeps the refused edit without writing");
+  } else {
+    const code = latest === "queued" ? "x = 4" : "x = 3";
+    ok(!t.store.unsynced() && t.p.writes.length === 1 && t.p.text.includes(code) && back.cells[0].code === code, `reconnect writes only the latest ${latest} edit`);
+  }
+  t.store.close();
+}
+// (#6279 with #13994) a "Can't open" placeholder saved in the refused state after a refused real edit, with an ARCHIVED
+// write pending: kept as the refused document, but never the newest own one, so the reconnect's resumed write is the
+// real edit and the placeholder is never written over the file
+for (const stamped of [false, true]) {
+  const t = await openWithDrafts(memKv());
+  const bad = await open("{bad"), ph = bad.doc; // (this page's placeholder)
+  t.p.fail.write = [{ err: Object.assign(new Error("archived"), { code: "ARCHIVED" }) }];
+  t.store.markEdited();
+  await t.store.save(docOf("x = 2")).catch(() => {});
+  t.store.markEdited();
+  await t.store.save(docOf("x = 3")).catch(() => {});
+  const phRefused = await t.store.save(ph, stamped ? { stamp: t.store.stamp() } : null).then(() => false, (e) => !!e);
+  t.s.emit("authLapse");
+  t.s.emit("reconnected"); await t.c.settle();
+  const back = await t.store.load();
+  ok(phRefused && t.p.writes.length === 1 && t.p.text.includes("x = 3") && !/Can't open/.test(t.p.text) && back.cells[0].code === "x = 3", `a placeholder kept while refused (${stamped ? "stamped" : "unstamped"}) is never the reconnect's resumed write: ` + JSON.stringify({ phRefused, writes: t.p.writes.length, back: back.cells[0].code }));
+  t.store.close(); bad.store.close();
+}
+
 // 1: edits made while a write is out, saved one after another as the notebook does: the newest reaches the file
 {
   const kv = memKv();
@@ -1920,6 +1961,9 @@ for (const outside of [true, false]) {
   const { CocalcProjectStore: OtherPage } = await import("./store.js?otherPage");
   const other = new OtherPage({ files: t.p.files, session: t.s, path: t.store.path, env: t.c.env });
   const id = t.doc.cells[0].id;
+  t.doc.cells[0].code = "edited";
+  t.doc.cells.unshift(docOf("another cell").cells[0]);
+  ok(await t.store.saveAsCopy(t.doc).then(() => false, (e) => e.refused) && !t.p.count("create"), "this page's exact marker still blocks an edited placeholder in a later cell");
   ok((await t.store.load()).cells[0].id === id && (await other.load()).cells[0].id !== id, "the placeholder id is stable on one page and different on another");
   t.store.close(); other.close();
 }
@@ -1929,6 +1973,19 @@ for (const id of ["cocalc-refused", "cocalc-refused-deadbeef"]) {
   t.doc.cells[0].code = "x = 2"; t.store.markEdited();
   const saved = await t.store.save(t.doc).catch(() => false);
   ok(saved === "saved" && JSON.parse(t.p.text).cells[0].id === id && t.p.text.includes("x = 2"), `real cell ${id} saves normally`);
+  t.store.close();
+}
+
+for (const id of ["cocalc-refused", "cocalc-refused-" + "ab".repeat(16)]) {
+  const t = await open();
+  const cell = { id, type: "markdown", code: "**Can't open lab1.ipynb: missing.**" };
+  const ph = { ...t.doc, cells: [cell] };
+  t.store.markEdited();
+  const refused = (p) => p.then(() => false, (e) => e.refused);
+  ok(await refused(t.store.save(ph)) && await refused(t.store.saveAsCopy(ph)) && !t.p.count("write") && !t.p.count("create"), `${id}: an earlier page's placeholder can't be saved or copied`);
+  t.doc.cells.push(cell);
+  t.store.markEdited(); await t.c.advance(MIN_GAP);
+  ok(await t.store.save(t.doc) === "saved" && JSON.parse(t.p.text).cells[1]?.id === id, `${id}: a real notebook with that second cell saves`);
   t.store.close();
 }
 
@@ -2004,18 +2061,22 @@ for (const how of ["gone", "unreadable"]) {
 }
 
 // the "Can't open" placeholder is never kept as a draft (noteQueued, or a save of it), so no later page load can offer it
-{
+for (const changed of [false, true]) {
   const kv = memKv();
   const t = await openWithDrafts(kv);
   t.p.missing = true;
   const ph = await t.store.load(); // (the file gone: the placeholder, with this page's marker)
   const before = [...kv.m.keys()].filter((k) => !k.includes("session")).length;
+  if (changed) t.store.markEdited();
   t.store.noteQueued(ph);
   await t.store.save(ph).catch(() => {});
   await t.c.settle();
   const after = [...kv.m.keys()].filter((k) => !k.includes("session")).length;
   const kept = [...kv.m.values()].some((v) => JSON.stringify(v ?? "").includes("Can't open"));
   ok(/Can't open/.test(ph.cells[0].code) && after === before && !kept && t.store.lastDoc?.cells?.[0]?.code !== ph.cells[0].code, "the placeholder is never kept as a draft, nor as the store's own document: " + JSON.stringify({ before, after, kept }));
+  t.p.missing = false;
+  t.p.edit(nb("x = 42"));
+  ok((await t.store.load()).cells[0].code === "x = 42" && t.store.state === "clean", `queued placeholder: reattach reads the restored file (change event: ${changed})`);
   t.store.close();
 }
 
