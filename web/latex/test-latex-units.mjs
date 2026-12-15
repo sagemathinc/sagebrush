@@ -867,6 +867,14 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   const hw = new Engine().update("\\documentclass{article}\n\\begin{document}\n\\cite{a}\n\\begin{thebibliography}{abcd999}\n\\bibitem{a} A.\n\\end{thebibliography}\n\\end{document}\n").chunks.join("");
   const pw = /<ol class="bib" style="padding-left:(\d+\.\d+)em">/.exec(hw);
   check("bib-label-column-widest-argument", pw && +pw[1] >= 4.5, /<ol class="bib"[^>]*>/.exec(hw)?.[0]);
+  // (a \cite in math before the bibliography, and a \ref in math before its \label: their numbers, as in text (#3607))
+  const cm = new Engine().update("\\documentclass{article}\n\\begin{document}\nSee $x\\cite{tr}$ and \\cite{tr}.\n\\begin{thebibliography}{9}\n\\bibitem{tr} T. R.\n\\end{thebibliography}\n\\end{document}\n").chunks.join("");
+  check("cite-in-math-before-bibliography", cm.includes("x\\text{[1]}") && !/SBmr|\[\?\]/.test(cm), cm.slice(0, 400));
+  const rm = new Engine().update("\\documentclass{article}\n\\begin{document}\nBy $\\ref{s}+\\eqref{e}$.\n\\section{Two}\\label{s}\n\\begin{equation}a\\label{e}\\end{equation}\n\\end{document}\n").chunks.join("");
+  check("ref-in-math-before-label", rm.includes("\\text{1}+\\text{(1)}") && !/SBmr|\?\?/.test(rm), rm.slice(0, 400));
+  // (one in a section title: its number in \nameref's copy too)
+  const nm = new Engine().update("\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\section{On $x\\cite{tr}$}\\label{s}\nSee \\nameref{s}.\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join("");
+  check("cite-in-math-in-a-nameref-title", (nm.match(/x\\text\{\[1\]\}/g) || []).length === 2 && !/SBmr|\[\?\]/.test(nm), nm.slice(0, 600));
 }
 
 // ---- source position markers: each main-file line is marked at most once (a resume inside an \input that a main

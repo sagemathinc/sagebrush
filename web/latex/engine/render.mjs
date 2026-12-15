@@ -21,6 +21,10 @@ const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39
 export const esc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/[&<>"']/g, (c) => ESC[c]);
 // (esc's inverse, for HTML made here turned back into text)
 const UNESC = Object.fromEntries(Object.entries(ESC).map(([c, e]) => [e, c]));
+// (a \cite or \ref in math is a mark KaTeX keeps as text, filled in once the bibliography and labels are known: letters a
+//  document's own text can't be expected to hold, new for each worker, the same across its renders so KaTeX's cache holds)
+const MATH_REF = "SBmr" + Array.from({ length: 10 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join("");
+const MATH_REF_RE = new RegExp(MATH_REF + "(\\d+)Q", "g");
 const unesc = (s) => s.replace(/&(?:amp|lt|gt|quot|#39|#x27|apos);/g, (e) => UNESC[e] ?? e);
 const safeUrl = (u) => { const s = String(u).trim(); return /^(https?:\/\/|mailto:)[^\s"'<>\\]*$/i.test(s) && s.length < 2048 ? s : null; };
 // (\roman of 0 or less: nothing, as TeX's \romannumeral; past 4999, the number in digits, a bound on the text)
@@ -608,7 +612,9 @@ class Renderer {
         case "s": s += this.mathStr(n.kids, row); break;
         case "v": s += "\\texttt{" + n.text.replace(/[\\{}$&#^_%~]/g, (c) => "\\" + (c === "\\" ? "backslash " : c === "~" ? "textasciitilde " : c === "^" ? "textasciicircum " : c)) + "}"; break;
         case "L": this.label(n.key); break;
-        case "R": { this.cited(n); const ref = this.resolveRef(n, true); s += "\\text{" + ref.replace(/[\\{}$&#^_%~]/g, "") + "}"; break; }
+        // (a \cite or \ref in math: a mark KaTeX keeps as text, its number filled in with the text's once the bibliography
+        //  and every label are known (a \cite before the .bbl, a \ref before its \label), as refPh does in text)
+        case "R": { this.cited(n); this.refs.push(n); s += "\\text{" + MATH_REF + (this.refs.length - 1) + "Q}"; break; }
         case "S": {
           const st = stateOf(this.sageStates, n.n, n.it, this.opts.run);
           this.sageSeen(n.n); this.magmaUsed(n.it);
@@ -1452,6 +1458,8 @@ class Renderer {
         if (text.length + t.length > NAME_MAX) { text += t.slice(0, NAME_MAX - text.length) + "\u2026"; cut = true; break; }
         text += t;
       }
+      // (math's references in the title: their text, as in the page)
+      text = text.replace(MATH_REF_RE, (_, k) => this.resolveRef(this.refs[+k], true));
       seen.delete(key);
       if (cut) this.nameSaid("a title past " + NAME_MAX + " characters, cut");
       m = cycle ? null : text;
@@ -1575,6 +1583,7 @@ class Renderer {
     const toc = this.tocHtml(), title = this.titleHtml();
     // eslint-disable-next-line no-control-regex
     chunks = chunks.map((c) => c.replace(/\u0001A(\d+)\u0002/g, (_, k) => (titled ? "" : this.abstracts[+k])).replace(/\u0001TOC\u0002/g, () => toc).replace(/\u0001TITLE\u0002/g, () => title).replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false))
+      .replace(MATH_REF_RE, (_, k) => esc(this.resolveRef(this.refs[+k], true)))
       // (beamer's headline (h), footline (f) or sidebar (s) of frame k: engine/beamer.mjs, once every section is known)
       .replace(/\u0001B([hfsp])(\d+)\u0002/g, (_, w, k) => this.furnish(w, +k)).replace(/\u0001RC\u0002/g, () => (this.ruleCol ? this.ruleCol() : "")));
     return chunks;
