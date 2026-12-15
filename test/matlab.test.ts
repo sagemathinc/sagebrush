@@ -2996,6 +2996,96 @@ test("imagesc(x,y,C); axis equal: the whole image drawn, its automatic limits wi
   }
 });
 
+// (MathWorks: axis tight and axis image leave the limits automatic with the
+// limit method 'tight' (XLimitMethod), so they follow data changed or added
+// later; axis auto restores the default 'tickaligned' method; axis square is a
+// square plot box with the data units free; with the limits and DataAspectRatio
+// both given (axis equal after xlim/ylim, or axis image's tight limits) the plot
+// box adjusts and the limits are kept. imagesc's XData/YData are the first and
+// last pixel centres, descending ones turning the image, a scalar the first
+// centre with the pixels 1 apart; under axis xy row 1 is at the bottom. #15800)
+test("axis image and axis tight: automatic tight limits that follow the data; axis square; image edges and orientation (#15800)", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "sb-axtight-"));
+  try {
+    const code = [
+      "h=imagesc([0 1],[0 1],[1 2;3 4]); axis image; set(h,'YData',[10 11]); disp(mat2str(ylim)); disp([get(gca,'XLimMode') ' ' get(gca,'YLimMode') ' ' get(gca,'YLimitMethod')]); saveas(gcf,'ydata.svg');",
+      "figure; imagesc(1:10,1:5,rand(5,10)); axis image; hold on; plot([0 20],[0 10]); disp(mat2str(axis)); disp([get(gca,'XLimMode') ' ' get(gca,'YLimMode')]); saveas(gcf,'hold.svg');",
+      "figure; plot([0 4],[0 1]); axis tight; hold on; plot([4 8],[1 2]); disp(mat2str(axis));",
+      "figure; plot([0 4.3],[0 1.1]); axis tight; disp(mat2str(axis)); axis auto; disp(mat2str(axis)); disp(get(gca,'XLimitMethod'));",
+      "figure; plot([0 4.3],[0 1.1]); axis image; axis auto; disp(mat2str(axis)); disp(get(gca,'YLimitMethod'));",
+      "figure; plot(1:10,(1:10)/10); xlim([0 10]); ylim([0 1]); axis square; disp(mat2str(axis)); disp(get(gca,'DataAspectRatioMode')); saveas(gcf,'square.svg');",
+      "figure; plot(1:10,(1:10)/10); xlim([0 10]); ylim([0 1]); axis equal; disp(mat2str(axis)); saveas(gcf,'eqset.svg');",
+      "figure; plot([0 1],[0 1]); saveas(gcf,'plain.svg'); axis equal; saveas(gcf,'eqauto.svg');",
+      "C=[1 2 3;4 5 6;7 8 9]; figure; imagesc([14 10],[26 20],C); axis image; disp(mat2str(axis)); saveas(gcf,'desc.svg');",
+      "figure; imagesc(10,20,C); axis image; disp(mat2str(axis)); saveas(gcf,'scalar.svg');",
+      "figure; imagesc([0 1],[0 1],[0 0;1 1]); colormap(gray(2)); axis image; saveas(gcf,'ij.svg'); axis xy; saveas(gcf,'xy.svg');",
+    ].join("\n");
+    writeFileSync(join(dir, "t.m"), code + "\n");
+    const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", "t.m"], { cwd: dir, encoding: "utf8" });
+    const out = r.stdout.split("\n").map((s: string) => s.trim()).filter((s: string) => s && !/^(Saved|\(figures|Figure|Plot)/.test(s));
+    assert.deepEqual(out, [
+      "[9.5 11.5]", "auto auto tight",
+      "[0 20 0 10]", "auto auto",
+      "[0 8 0 2]",
+      "[0 4.3 0 1.1]", "[0 5 0 1.2]", "tickaligned",
+      "[0 5 0 1.2]", "tickaligned",
+      "[0 10 0 1]", "auto",
+      "[0 10 0 1]",
+      "[9 15 18.5 27.5]",
+      "[9.5 12.5 19.5 22.5]",
+    ], r.stdout + r.stderr);
+    const svg = (name: string) => {
+      const t = readFileSync(join(dir, name), "utf8");
+      const m = /data-xr="([^ ]+) ([^"]+)" data-yr="([^ ]+) ([^"]+)" data-box="([^"]+)"/.exec(t);
+      assert.ok(m, name);
+      const im = /<image [^>]*?x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"[^>]*?(?:transform="matrix\(([-0-9]+) 0 0 ([-0-9]+)[^"]*")?\/>/.exec(t);
+      return { x: [Number(m![1]), Number(m![2])], y: [Number(m![3]), Number(m![4])], box: m![5].split(" ").map(Number),
+        image: im ? { rect: im.slice(1, 5).map(Number), flip: [Number(im[5] ?? 1), Number(im[6] ?? 1)] } : null };
+    };
+    const near = (a: number[], b: number[], tol: number, what: string) =>
+      assert.ok(a.length === b.length && a.every((v, k) => Math.abs(v - b[k]) <= tol), `${what}: ${a} vs ${b}`);
+    // (the updated image drawn, over the whole panel: its limits followed the YData)
+    const yd = svg("ydata.svg");
+    near(yd.y, [-11.5, -9.5], 1e-9, "YData updated: drawn y (ij)");
+    near(yd.image!.rect, yd.box, 0.02, "YData updated: image covers the panel");
+    // (the line added after axis image inside the drawn limits, the image a part of the panel)
+    const hd = svg("hold.svg");
+    near(hd.x, [0, 20], 1e-9, "hold on: drawn x");
+    assert.ok(hd.image!.rect[2] < hd.box[2], "hold on: the image narrower than the panel");
+    // (axis square: a square box, the limits as set; axis equal with both limits set: the limits kept, the box their
+    // shape; axis equal with automatic limits: the box kept, x widened)
+    const sq = svg("square.svg");
+    near(sq.x, [0, 10], 1e-9, "square x");
+    near(sq.y, [0, 1], 1e-9, "square y");
+    assert.ok(Math.abs(sq.box[2] - sq.box[3]) < 0.02, `square box: ${sq.box}`);
+    const es = svg("eqset.svg");
+    near(es.x, [0, 10], 1e-9, "equal, limits set: x");
+    near(es.y, [0, 1], 1e-9, "equal, limits set: y");
+    assert.ok(Math.abs(es.box[2] / es.box[3] - 10) < 0.01, `equal, limits set: box ${es.box}`);
+    const pl = svg("plain.svg"), ea = svg("eqauto.svg");
+    near(ea.box, pl.box, 1e-9, "equal, automatic limits: box kept");
+    assert.ok(ea.x[0] < 0 && ea.x[1] > 1, `equal, automatic limits: x widened ${ea.x}`);
+    near(ea.y, [0, 1], 1e-9, "equal, automatic limits: y");
+    // (descending XData and YData: the image over the whole panel, turned both ways (C(1,1) at x 14, y 26, the
+    // bottom right under ij); a scalar: three pixels from 10 and from 20, drawn)
+    const de = svg("desc.svg");
+    near(de.image!.rect, de.box, 0.02, "descending: image covers the panel");
+    assert.deepEqual(de.image!.flip, [-1, -1]);
+    const sc = svg("scalar.svg");
+    near(sc.image!.rect, sc.box, 0.02, "scalar: image covers the panel");
+    assert.ok(sc.image!.rect[2] > 0 && sc.image!.rect[3] > 0);
+    // (axis ij: row 1 at the top, the picture as it is; axis xy: row 1 at the bottom, the picture turned)
+    assert.deepEqual(svg("ij.svg").image!.flip, [1, 1]);
+    assert.deepEqual(svg("xy.svg").image!.flip, [1, -1]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("x = save, x = clear and x = clearvars refuse before they run: no matlab.mat is written and no variable is cleared", () => {
   const { execFileSync } = require("node:child_process");
   const { mkdtempSync, readdirSync, rmSync } = require("node:fs");
