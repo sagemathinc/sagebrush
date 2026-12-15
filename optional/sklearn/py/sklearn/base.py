@@ -9,6 +9,7 @@ from collections import defaultdict
 
 from ._sk_config import config_context, get_config
 from ._sk_tags import Tags, TargetTags, ClassifierTags, RegressorTags, TransformerTags, get_tags
+from .utils._sk_available_if import available_if
 
 
 def _sk_has(obj, name_getter):
@@ -65,6 +66,14 @@ def _clone_parametrized(estimator, *, safe=True):
                 "Cannot clone object %s, as the constructor "
                 "either does not set or modifies parameter %s" % (estimator, name)
             )
+
+    # (the output container set_output configured, as scikit-learn's clone keeps it)
+    try:
+        output_config = estimator._sk_output_config
+    except AttributeError:
+        pass
+    else:
+        new_object._sk_output_config = copy.deepcopy(output_config)
     return new_object
 
 
@@ -184,20 +193,99 @@ class RegressorMixin:
         return r2_score(y, y_pred, sample_weight=sample_weight)
 
 
-class TransformerMixin:
+_SK_OUTPUTS = {"default", "pandas", "polars"}
+
+
+def _sk_auto_wrap_is_configured(estimator):
+    # (scikit-learn's _auto_wrap_is_configured: set_output exists, and the output is wrapped, only for an estimator
+    # with get_feature_names_out whose class wraps transform or fit_transform)
+    try:
+        keys = estimator._sk_auto_wrap_output_keys
+    except AttributeError:
+        keys = set()
+    return _sk_has(estimator, lambda e: e.get_feature_names_out) and bool(keys)
+
+
+def _sk_wrap_output(data, estimator):
+    # (scikit-learn's _wrap_data_with_container for transform: the container set_output or the global
+    # transform_output names, checked once the transform has run; only the default one is in the subset)
+    try:
+        config = estimator._sk_output_config
+    except AttributeError:
+        config = {}
+    dense = config["transform"] if "transform" in config else get_config()["transform_output"]
+    if dense not in _SK_OUTPUTS:
+        raise ValueError(f"output config must be in {sorted(_SK_OUTPUTS)}, got {dense}")
+    if dense == "default" or not _sk_auto_wrap_is_configured(estimator):
+        return data
+    raise NotImplementedError(
+        f"sklearn's {dense} output (set_output(transform={dense!r}) or transform_output={dense!r}) is not in "
+        "Sagebrush's sklearn 0.x subset")
+
+
+def _sk_wrap_method_output(f):
+    @functools.wraps(f)
+    def wrapped(self, X, *args, **kwargs):
+        return _sk_wrap_output(f(self, X, *args, **kwargs), self)
+
+    return wrapped
+
+
+def _sk_defines(cls, read):
+    # (whether cls itself defines the method read gets, rather than inheriting it: scikit-learn's
+    # `method in cls.__dict__`)
+    try:
+        inherited = read(super(cls, cls))
+    except AttributeError:
+        return True
+    return read(cls) is not inherited
+
+
+class _SetOutputMixin:
+    """scikit-learn 1.9.1's _SetOutputMixin: wraps transform and fit_transform to check the configured output
+    container, and gives set_output to an estimator with get_feature_names_out."""
+
+    def __init_subclass__(cls, auto_wrap_output_keys=("transform",), **kwargs):
+        super().__init_subclass__(**kwargs)
+        if not (isinstance(auto_wrap_output_keys, tuple) or auto_wrap_output_keys is None):
+            raise ValueError("auto_wrap_output_keys must be None or a tuple of keys.")
+        cls._sk_auto_wrap_output_keys = set()
+        if auto_wrap_output_keys is None or "transform" not in auto_wrap_output_keys:
+            return
+        # (only the methods cls itself defines are wrapped, as scikit-learn's; inherited ones already are)
+        if _sk_has(cls, lambda c: c.transform):
+            cls._sk_auto_wrap_output_keys.add("transform")
+            if _sk_defines(cls, lambda c: c.transform):
+                cls.transform = _sk_wrap_method_output(cls.transform)
+        if _sk_has(cls, lambda c: c.fit_transform):
+            cls._sk_auto_wrap_output_keys.add("transform")
+            if _sk_defines(cls, lambda c: c.fit_transform):
+                cls.fit_transform = _sk_wrap_method_output(cls.fit_transform)
+
+    @available_if(_sk_auto_wrap_is_configured)
+    def set_output(self, *, transform=None):
+        """Set output container: the default (NumPy arrays) is in Sagebrush's sklearn 0.x subset, pandas and
+        polars are not. Another value is kept, and refused when transform runs, as scikit-learn's."""
+        if transform is None:
+            return self
+        if isinstance(transform, str) and transform in ("pandas", "polars"):
+            raise NotImplementedError(
+                f"sklearn's set_output(transform={transform!r}) is not in Sagebrush's sklearn 0.x subset")
+        try:
+            self._sk_output_config
+        except AttributeError:
+            self._sk_output_config = {}
+        self._sk_output_config["transform"] = transform
+        return self
+
+
+class TransformerMixin(_SetOutputMixin):
     """Mixin class for all transformers in scikit-learn."""
 
     def __sklearn_tags__(self):
         tags = super().__sklearn_tags__()
         tags.transformer_tags = TransformerTags()
         return tags
-
-    def set_output(self, *, transform=None):
-        """Set output container: only the default (NumPy arrays) is in Sagebrush's sklearn 0.x subset."""
-        if transform is None or transform == "default":
-            return self
-        raise NotImplementedError(
-            f"sklearn's set_output(transform={transform!r}) is not in Sagebrush's sklearn 0.x subset")
 
     def fit_transform(self, X, y=None, **fit_params):
         """Fit to data, then transform it."""

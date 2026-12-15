@@ -1,0 +1,7 @@
+{
+ "lib/_io.py ::  :: from io import (BytesIO, StringIO, DEFAULT_BUFFER_SIZE, UnsupportedOperation, #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "an import of io's names, UnsupportedOperation among them (CPython's io exception, as CPython 3.14.10's); refuses nothing itself"
+ }
+}
