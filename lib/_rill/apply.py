@@ -198,13 +198,37 @@ def vapply(sess, call, args):
     return Callback(_iterate(sess, call, args, "vapply"))
 
 
-def _tagged(v):
-    """A list's elements as call arguments: an empty name is none; an NA name is the argument name "NA" (R 4.5.3:
-    do.call(c, setNames(list("x"), NA)) is named "NA")."""
+# (the builtins that use their arguments' names as R does, so an NA name passed as "NA" reaches them as in R)
+_NA_TAG_BUILTINS = frozenset(("c", "list"))
+
+
+def _keeps_na_tag(sess, target):
+    """Whether an NA name in a list of arguments is passed as the argument name "NA": to a closure, c() or list(), as R
+    4.5.3 names it (do.call(c, setNames(list("x"), NA)) is named "NA"); to any other builtin it is no name, as before,
+    since R's own ignore it there (do.call("cumsum", setNames(list(1:3), NA)) is 1 3 6) and Rill's check their names."""
+    if isinstance(target, RBuiltin):
+        return target.name in _NA_TAG_BUILTINS
+    if isinstance(target, Sym):
+        frame = sess.frame
+        while True:
+            bound, owner = sess._binding(target.name, frame)
+            if isinstance(bound, RClosure):
+                return True
+            if owner is None:
+                break
+            frame = owner.parent
+        return target.name in _NA_TAG_BUILTINS
+    return True
+
+
+def _tagged(v, keep_na=False):
+    """A list's elements as call arguments: an empty name is none; an NA name is the argument name "NA" where the
+    target keeps it (_keeps_na_tag), else none."""
     names = names_of(v)
     if names is None:
         return [(None, val) for val in v.data]
-    return [("NA" if names.data[i] is None else names.data[i] or None, val) for i, val in enumerate(v.data)]
+    return [(("NA" if keep_na else None) if names.data[i] is None else names.data[i] or None, val)
+            for i, val in enumerate(v.data)]
 
 
 def _multi(sess, call, args, map_only):
@@ -240,7 +264,7 @@ def _multi(sess, call, args, map_only):
     first = vectors[0][1]
     names = None
     with mem.reserve(n, "list"):
-        extra = _tagged(more)
+        extra = _tagged(more, _keeps_na_tag(sess, target))
         data = []
         for i in range(n):
             arguments = [(tag, _element(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
@@ -298,7 +322,7 @@ def _do_call(sess, call, vals):
         # (a break or next forced in envir must not reach a loop outside do.call; Rill can't scope that yet)
         raise NotSupported("break or next in do.call()'s arguments with an envir")
     with mem.reserve(len(arguments), "list"):
-        tagged = _tagged(arguments)
+        tagged = _tagged(arguments, _keeps_na_tag(sess, target))
         invocation = Callback.call(target, tagged)
         if not quote:
             for i, (tag, v) in enumerate(tagged):
