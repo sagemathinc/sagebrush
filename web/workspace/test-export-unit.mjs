@@ -207,6 +207,14 @@ try {
       await d.removeEntry("g");
       err = await fails(() => later.arrayBuffer());
       check(err?.name === "NotFoundError" && later.size === 4, "…read after its entry is removed: NotFoundError, its size kept: " + err?.name + ", " + later.size);
+      {
+        // (a slice put into a new Blob gives its bytes and keeps its content type)
+        const p = await d.getFileHandle("p", { create: true });
+        { const w = await p.createSyncAccessHandle(); w.write(new Uint8Array([1, 2, 3, 4, 5]), { at: 0 }); w.close(); }
+        const sl = (await p.getFile()).slice(1, 4, "text/plain"), got = [...new Uint8Array(await new Blob([sl]).arrayBuffer())];
+        check(JSON.stringify(got) === "[2,3,4]" && sl.type === "text/plain", "a slice put into a new Blob: its bytes and content type: " + JSON.stringify(got) + " " + JSON.stringify(sl.type));
+        await d.removeEntry("p");
+      }
       err = await fails(() => laterPart.arrayBuffer());
       check(err?.name === "NotFoundError" && laterPart.size === 3, "…and a slice taken before the removal, read after it: NotFoundError: " + err?.name);
 
@@ -230,6 +238,19 @@ try {
         w1.terminate(); w2.terminate();
       }
       check(exactlyOne === TRIALS, "two workers asking for one file's handle at once: exactly one gets it, the other NoModificationAllowedError, " + exactlyOne + " of " + TRIALS);
+      // (a worker busy with its own handle keeps it: 650 ms of synchronous writes, another handle asked for at 310 ms)
+      {
+        const busy = await spawn();
+        const opened = await ask(busy, { op: "open", name: "race" });
+        const done = new Promise((ok) => { busy.onmessage = (ev) => ok(ev.data); });
+        busy.postMessage({ op: "busy", ms: 650 });
+        await new Promise((r) => setTimeout(r, 310));
+        err = await fails(async () => (await (await d.getFileHandle("race")).createSyncAccessHandle()).close());
+        const r = await done;
+        check(opened.ok && r.ok && r.writes > 0 && err?.name === "NoModificationAllowedError", "a worker writing synchronously on its handle for 650 ms keeps it: another asked at 310 ms gets NoModificationAllowedError: " + (err?.name ?? "granted") + " (" + r.writes + " writes)");
+        await ask(busy, { op: "close" });
+        busy.terminate();
+      }
       // (a worker terminated while holding a handle: released, so the file can be opened and removed again)
       const holder = await spawn();
       const held = await ask(holder, { op: "open", name: "race" });
