@@ -1,8 +1,8 @@
 // ci: web-export order=10 chrome
 // "Export all current files (.zip)" (export plan E1 r2d, web/workspace/export) in headless Chromium against the
-// built site.  The archive is checked outside the browser by Python's zipfile and by unzip -t: every member's bytes,
-// the manifest's sizes and SHA-256 (and the data files' bytes against the workspace's own), the manifest the last
-// member and its central record the last one, folders as directory members without a hash.  Then: the documents'
+// built site.  The archive is checked outside the browser by Python's zipfile and by unzip -t (export/testing-zip.mjs).
+// What a plain export's archive holds, member by member (its names, methods, manifest, folders, the data files' bytes),
+// is the unit rows' (test-export-unit.mjs, without a browser); here, the page's own export is whole.  Then: the documents'
 // bytes equal to what Download writes; saves before and after a member's capture (data file, notebook, board); every
 // structural change during an export stops it; files not on this device are refused; the sinks' cleanup; the caps,
 // in preflight and on growth after it; the spool; Cancel within its bound; near-cap documents written in bounded
@@ -17,6 +17,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "../test-port.mjs";
+// (the archive checked outside the browser: Python's zipfile and unzip -t; shared with the unit rows)
+import { inspect, member, SYNC } from "./export/testing-zip.mjs";
 
 const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
 const ONLY = new Set((process.env.ONLY ?? "").split(",").filter(Boolean));
@@ -62,8 +64,8 @@ ws.onmessage = (ev) => {
 // (every call bounded: answered, or rejected after CALL_MS or as soon as the socket to the browser closes, so a stuck
 //  page or a browser gone never leaves this run waiting for ever; the nightly export-controls hang, run 42794177694)
 const CALL_MS = 300_000;
-// (and its own synchronous helpers (python3, unzip on an archive): bounded too, killed past it, their check failing)
-const SYNC = { timeout: 300_000, killSignal: "SIGKILL" };
+// (its own synchronous helpers (python3, unzip on an archive) are bounded too, by SYNC from export/testing-zip.mjs: killed
+// past it, their check failing)
 const send = (method, params = {}, sessionId, ms = CALL_MS) => new Promise((ok, no) => {
   if (ws.readyState !== WebSocket.OPEN) return no(new Error(`CDP ${method}: the connection to the browser is closed`));
   const id = ++n, t = setTimeout(() => { waiting.delete(id); no(new Error(`CDP ${method}: no answer in ${ms / 1000} s`)); }, ms);
@@ -140,7 +142,14 @@ const renew = async (paths) => {
   if (!(await until(`!!${W}`, 90000))) throw new Error("the page's workspace never came back after the reload before measuring again");
   return ev(`(async () => { ${BUMP} for (const p of ${JSON.stringify(paths)}) { const r = await ${W}.read(p); await ${W}.remove(p); await ${W}.create(p, { content: bump(r.content) }); } return 1; })()`);
 };
-const stoppedAgain = (x) => ["(the export measured again stopped: " + String(x.stopped).slice(0, 200) + ")"];
+// (the stop's whole text, already bounded by exportOnce: its reason is at the end, after the panel's own lines, so a
+// cut from the start lost it (#6521))
+const stoppedAgain = (x) => ["(the export measured again stopped: " + String(x.stopped) + ")"];
+{
+  const panel = "Storage in this browser✕37.9 MB used of 10.04 GB · KeepNotebooks and boards6Data files6 · 104.8 KBOld versions0 · 0 BTrash6 itemsShow Empty…Export all current files (.zip)Last export prepared on this device: never. Checking 412 files… ";
+  const got = stoppedAgain({ stopped: (panel + "The export stopped: /Wide.board.json is larger than 1 bytes. Nothing was saved.Export again CloseSyncCan't check sync right nowLearn more about storage").slice(-600) })[0];
+  check(/is larger than 1 bytes\. Nothing was saved\./.test(got), "an export measured again that stops is named with its reason, not the panel's first lines (#6521): " + got);
+}
 async function measuredTwice(label, first, again) {
   if (first.outside.length === 0 && first.inside.every((d) => d <= readBound(first.plain))) return first;
   console.log("(" + label + ": over a timing bound once, " + JSON.stringify(first.inside) + " inside the reads against " + readBound(first.plain) + " ms, " + JSON.stringify(first.outside) + " elsewhere: measured again)");
@@ -197,53 +206,7 @@ async function exportOnce(file, { refuseAtReady = false, picked = false, keep = 
   return { name: await ev(`window.__exp.name`), summary, stats: await ev(`window.__SB_EXPORT_TEST__?.stats ?? null`) };
 }
 
-/** The archive, checked outside the browser: Python's zipfile and unzip -t; `want`: data files' bytes (base64) as
- * the workspace has them, by path, compared with their members. */
-function inspect(file, want = {}) {
-  const py = String.raw`
-import base64, json, sys, zipfile, hashlib, struct
-f = sys.argv[1]
-want = json.load(open(sys.argv[2]))
-z = zipfile.ZipFile(f)
-bad = z.testzip()
-infos = z.infolist()
-names = [i.filename for i in infos]
-m = json.loads(z.read("manifest.json"))
-data = open(f, "rb").read()
-locs = []
-at = 0
-while True:
-    at = data.find(b"PK\x03\x04", at)
-    if at < 0: break
-    nl, xl = struct.unpack("<HH", data[at+26:at+30])
-    locs.append(data[at+30:at+30+nl].decode("utf-8", "replace"))
-    at += 30
-mismatch = []
-folders_hashless = True
-for e in m["entries"]:
-    n = "files/" + e["path"][1:] + ("/" if e["kind"] == "folder" else "")
-    if n not in names: mismatch.append("missing member " + n); continue
-    if e["kind"] == "folder":
-        if "sha256" in e or "size" in e: folders_hashless = False
-        continue
-    b = z.read(n)
-    if hashlib.sha256(b).hexdigest() != e["sha256"] or len(b) != e["size"]: mismatch.append("hash/size " + n)
-workspace = {p: z.read("files/" + p[1:]) == base64.b64decode(b) for p, b in want.items()}
-print(json.dumps({"bad": bad, "names": names, "last_local": locs[-1] if locs else None, "last_central": names[-1], "count": len(names),
-  "manifest": {k: m[k] for k in m if k != "entries"}, "entries": m["entries"], "mismatch": mismatch, "folders_hashless": folders_hashless,
-  "workspace": workspace, "methods": {i.filename: i.compress_type for i in infos}}))
-`;
-  // (the workspace's bytes through a file: one argument is at most 128 KiB)
-  const wantFile = file + ".want.json";
-  writeFileSync(wantFile, JSON.stringify(want));
-  const r = spawnSync("python3", ["-I", "-c", py, file, wantFile], { encoding: "utf8", maxBuffer: 1 << 28, ...SYNC });
-  if (r.status !== 0) return { error: String(r.stderr ?? r.error).slice(0, 600) };
-  const u = spawnSync("unzip", ["-tq", file], { encoding: "utf8", ...SYNC });
-  return { ...JSON.parse(r.stdout), unzip: u.status, unzipOut: (u.stdout + u.stderr).slice(0, 300) };
-}
-/** A member's bytes, from the archive. */
-const member = (file, name) => spawnSync("python3", ["-I", "-c", "import sys, zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))", file, name], { maxBuffer: 1 << 28, ...SYNC }).stdout;
-/** The workspace's bytes of a data file, base64. */
+/** The workspace's bytes of a data file, base64 (the real Workspace's read, in the page). */
 const wsBytes = (p) => ev(`${W}.read(${JSON.stringify(p)}).then((r) => { const b = new Uint8Array(r.content); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); })`);
 /** Each document's member size in a plain export now (the caps' tests set their caps from these). */
 async function docSizes() {
@@ -361,22 +324,17 @@ try {
     const a = await exportOnce(join(out, "a.zip"));
     check(!a.stopped, "an export ends with an archive: " + (a.stopped ?? a.name));
     if (!a.stopped) {
+      // (what the exporter writes, row by row, is test-export-unit.mjs's (rows 1-3, 9). Kept here: the page's own export
+      // whole, through Chromium's CompressionStream and OPFS; what crosses the real Workspace (its readLocked's bytes, its
+      // normPath's names), which the unit rows' workspace in memory doesn't; and the manifest last, control C4's check)
       const want = {};
-      for (const p of ["/data/primes.csv", "/data/pic.png", "/data/blob.xyz", "/Ünïcode/naïve résumé.txt", "/names/café.txt", "/names2/café.txt"]) want[p] = await wsBytes(p);
+      for (const p of ["/data/primes.csv", "/data/pic.png", "/data/blob.xyz", "/Ünïcode/naïve résumé.txt", "/names/caf\u00e9.txt", "/names2/cafe\u0301.txt"]) want[p] = await wsBytes(p);
       const z = inspect(join(out, "a.zip"), want);
-      check(!z.error && z.bad === null, "Python's zipfile reads every member, CRCs right: " + (z.error ?? z.bad));
-      check(z.unzip === 0, "unzip -t accepts it: " + z.unzipOut);
-      check(/^sagebrush-\d{4}-\d\d-\d\d\.zip$/.test(a.name), "named sagebrush-YYYY-MM-DD.zip: " + a.name);
-      check(z.mismatch?.length === 0, "every manifest entry's member is there, with its size and SHA-256: " + JSON.stringify(z.mismatch));
+      check(!z.error && z.bad === null && z.unzip === 0 && z.mismatch?.length === 0, "the page's archive: Python's zipfile and unzip -t read it, every manifest entry's member there with its size and SHA-256: " + (z.error ?? z.bad ?? z.unzipOut?.trim()) + " " + JSON.stringify(z.mismatch));
       check(Object.keys(want).every((p) => z.workspace?.[p] === true), "every data file's member is byte for byte the workspace's bytes (not only the manifest's): " + JSON.stringify(z.workspace));
       check(z.last_local === "manifest.json" && z.last_central === "manifest.json", "manifest.json is the last local member and its central record the last one: " + z.last_local + " / " + z.last_central);
-      check(z.names.includes("files/empty/inner/") && z.names.includes("files/empty/") && z.entries.some((e) => e.path === "/empty/inner" && e.kind === "folder"), "empty folders are directory members, and folder entries in the manifest");
-      check(z.folders_hashless === true, "folder entries carry no hash and no size (T3)");
-      check(z.names.includes("files/Ünïcode/naïve résumé.txt"), "a non-ASCII name keeps its exact characters");
-      check(z.names.includes("files/names/café.txt") && z.names.includes("files/names2/café.txt") && z.entries.some((e) => e.path === "/names/café.txt") && z.entries.some((e) => e.path === "/names2/café.txt"), "NFC and NFD forms of one name keep their exact characters, in zip names and manifest (T9; in two folders: the workspace refuses lookalike siblings)");
-      check(z.methods["files/data/pic.png"] === 0 && z.methods["files/data/primes.csv"] === 8 && z.methods["files/Algebra.ipynb"] === 8, "png STOREd, csv and ipynb DEFLATEd: " + JSON.stringify(z.methods));
-      check(z.manifest.format === "sagebrush-workspace-bundle" && z.manifest.version === 1 && z.manifest.mode === "files" && z.manifest.omitted.length === 0, "the manifest's head: " + JSON.stringify(z.manifest).slice(0, 200));
-      check(z.entries.every((e) => typeof e.captured === "number"), "every entry records when it was captured");
+      check(z.names?.includes("files/Ünïcode/naïve résumé.txt"), "a non-ASCII name keeps its exact characters");
+      check(z.names?.includes("files/names/caf\u00e9.txt") && z.names.includes("files/names2/cafe\u0301.txt") && z.entries.some((e) => e.path === "/names/caf\u00e9.txt") && z.entries.some((e) => e.path === "/names2/cafe\u0301.txt"), "NFC and NFD forms of one name keep their exact characters, in zip names and manifest (T9; in two folders: the workspace refuses lookalike siblings)");
       check(/Each file is in the export as it was saved when it was read/.test(a.summary), "the summary says what the export holds, and nothing more");
       check(/Last export prepared on this device: just now/.test(await panelText()), "the status line, after the export: " + (await panelText()).match(/Last export[^.]*|No export[^.]*/)?.[0]);
       const board = JSON.parse(member(join(out, "a.zip"), "files/Plan.board.json").toString("utf8"));
@@ -1515,6 +1473,41 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     await stops("the log trimmed while the check runs", `duringTreeScan: async () => { ${trim} }`, /change log was trimmed/);
     await idb("sagebrush-workspace", "meta", `(s) => s.put(0, "opsFloor")`);
     check((await lastAt()) === before, "…the status line unchanged by every stopped export");
+    // (the trim probe's floor, 1e12, was the workspace's counter while it stood: a save then (and the OPFS witness's
+    // 10 s writer) recorded it in the loss witnesses, which never go down, so with opsFloor back to 0 the next page
+    // load found "changes missing (it has up to change N; it had 1e12)" and quarantined the workspace. That load
+    // came only from the near-cap timing retry (measuredTwice's renew), so the later scenarios failed or not by
+    // timing (#7491). The fixture's own state is put back: both witnesses lowered to the real counter, under the
+    // workspace's lock, the one the page writes them under (api.ts flushOpfs, publish), so an OPFS write already
+    // sampled at 1e12 finishes before the lowering, and any later one samples the counter as it is now.)
+    const witnesses = await ev(`navigator.locks.request("sagebrush-workspace", async () => {
+      const d = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-workspace"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      const last = await new Promise((ok, no) => { const c = d.transaction("ops").objectStore("ops").openKeyCursor(null, "prev"); c.onsuccess = () => ok(c.result?.key ?? 0); c.onerror = () => no(c.error); });
+      d.close();
+      const lower = (text) => { const w = JSON.parse(text); const was = w.seq; if (w.seq > last) w.seq = last; return [JSON.stringify(w), was]; };
+      const key = "sagebrush-workspace-marker", out = { last };
+      if (localStorage.getItem(key) !== null) { const [t, was] = lower(localStorage.getItem(key)); localStorage.setItem(key, t); out.local = was; }
+      try {
+        const fh = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("sagebrush")).getFileHandle("marker.json");
+        const [t, was] = lower(await (await fh.getFile()).text());
+        const w = await fh.createWritable(); await w.write(t); await w.close(); out.opfs = was;
+      } catch (e) { if (e.name !== "NotFoundError") throw e; }
+      return out;
+    })`);
+    console.log("(the loss witnesses after the trim probe: " + JSON.stringify(witnesses) + ", lowered to the counter)");
+    // (a page loaded now, as the timing retry's renew does, opens the workspace unquarantined; read, nothing written)
+    await reload();
+    // (the page's loss notice, #sagebrush-loss-notice, says a quarantine: "...was lost..." or "...are missing from this
+    // browser..."; and both witnesses are still at the counter or below, the open having raised neither)
+    const reopened = await ev(`(async () => {
+      // (the workspace there and answering a read: a page that never opened one fails here, not passes)
+      const listed = ${W} ? await ${W}.list("/").then((l) => Array.isArray(l), (e) => "read refused: " + String(e?.message ?? e)) : "no workspace on the page";
+      const n = document.getElementById("sagebrush-loss-notice")?.textContent ?? "";
+      const local = JSON.parse(localStorage.getItem("sagebrush-workspace-marker") ?? "null")?.seq ?? null;
+      return { listed, notice: n.slice(0, 160), local };
+    })()`);
+    check(reopened.listed === true && !/was lost|are missing from this browser/.test(reopened.notice) && (reopened.local === null || reopened.local <= witnesses.last + 1000),
+      "a page loaded after the trim cases isn't quarantined (the witnesses put back): " + JSON.stringify(reopened));
   });
 
   // ---- 10. the caps, in preflight: refused before Save…, nothing written
@@ -1621,7 +1614,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
       console.log("(the near-cap export again: inside a record read " + JSON.stringify(a2.inside) + ", elsewhere " + JSON.stringify(a2.outside) + ")");
       return { inside: a2.inside, outside: a2.outside, plain, wn: wn2 };
     });
-    check(nb.outside.length === 0, "…with no main-thread task over 50 ms of the export's own: every one is a near-cap record's read from IndexedDB (" + JSON.stringify(nb.inside) + " ms; the longest task " + nb.wn.long + " ms, heartbeat " + nb.wn.heartbeat + " ms)");
+    check(nb.outside.length === 0, "…with no main-thread task over 50 ms of the export's own: every one is a near-cap record's read from IndexedDB (" + JSON.stringify(nb.inside) + " ms" + (nb.outside.length ? ", elsewhere " + JSON.stringify(nb.outside) : "") + "; the longest task " + nb.wn.long + " ms, heartbeat " + nb.wn.heartbeat + " ms)");
     // (the bound is this machine's own plain read of the same records, measured just above, with a margin: the task is
     // IndexedDB handing back one value in one piece, whose time is the host's, not the export's (CI: 203 to 210 ms on
     // busy 4-vCPU runners, the plain read there 244 ms); an export that added work to a read would still show)

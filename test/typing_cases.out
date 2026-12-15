@@ -119,3 +119,29 @@ True 28 [('X7', 'X4'), ('X10', 'X4'), ('X8', 'X4'), ('X11', 'X4')]
 True 28
 True [('B', 'A')]
 False []
+False False True
+True True
+True []
+False []
+4 []
+5 [('P', 'R'), ('P', 'R'), ('P', 'R'), ('P', 'R'), ('P', 'R'), ('P', 'R'), ('P', 'T'), ('R', 'T'), ('P', 'T'), ('R', 'T')]
+True [('T', 'R'), ('T', 'R'), ('T', 'R'), ('T', 'R'), ('T', 'R'), ('T', 'R'), ('T', 'P'), ('R', 'P'), ('T', 'P'), ('R', 'P'), ('P', 'T'), ('R', 'T'), ('P', 'R')]
+10 10 True 5
+False []
+True [('D', 'A'), ('D', 'A'), ('D', 'A'), ('D', 'A'), ('D', 'A'), ('D', 'A'), ('D', 'A')]
+True [('B', 'A'), ('E', 'G')]
+(~T,) (~T,) A[int]
+A[int] ()
+TypeError non-default type parameter '~T' follows default type parameter
+(~T,) dict[int, ('G', (<class 'int'>,))]
+list[U] dict[str, int] tuple[U, ...]
+A[int] ()
+TypeError non-default type parameter '~T' follows default type parameter
+(~T,) dict[int, ('G', (<class 'int'>,))]
+list[U] dict[str, int] tuple[U, ...]
+dict[int, ('G', (<class 'int'>,))]
+dict[int, G] int | G list[U]
+list[U] True list[float] list[U]
+TypeError type_params must be a tuple
+TypeError type_params must be a tuple
+list[int] dict[int, str]

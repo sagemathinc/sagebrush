@@ -1388,13 +1388,25 @@ impl<F: Flt> L2<F> {
         }
         #[cfg(test)]
         EXACT_CHECKS.with(|c| c.set(c.get() + 1));
-        let rows: Vec<Vec<BigInt>> = self.basis.iter().map(|r| r.to_big()).collect();
+        #[cfg(test)]
+        EXACT_CHECK_AT.with(|c| c.set(crate::alloc_spy::allocated()));
         // (its own Gram matrix and integral Gram-Schmidt data, bounded by the
         // rows as they are now, reduced, not by the entry cap, less the
-        // admitted stage that the Gram matrix and this clone reuse)
+        // admitted stage that the Gram matrix and the rows' clone below
+        // reuse; reserved before that clone, which a refusal doesn't need)
         let _held = match m.budget {
             Some(b) => {
-                let bits = rows.iter().flatten().map(|x| x.bits()).max().unwrap_or(0);
+                // (exact: `row_bits` may count one more for a negative entry)
+                let bits = self
+                    .basis
+                    .iter()
+                    .enumerate()
+                    .map(|(k, r)| match r {
+                        Row::W(w) => w.max_abs_bits(),
+                        _ => self.row_bits(k),
+                    })
+                    .max()
+                    .unwrap_or(0);
                 match b.reserve(exact_check_bytes(d, self.row_len() as usize, m.bits_cap, bits)) {
                     Ok(r) => Some(r),
                     Err(e) => {
@@ -1405,6 +1417,7 @@ impl<F: Flt> L2<F> {
             }
             None => None,
         };
+        let rows: Vec<Vec<BigInt>> = self.basis.iter().map(|r| r.to_big()).collect();
         Ok(crate::lll_cert::reduced(&rows, (51, 100), (99, 100)).is_ok().then(|| "exact".into()))
     }
 
@@ -1614,7 +1627,8 @@ struct Meter<'a> {
     /// the call's budget, from which the exact check reserves its memory
     /// when it runs (None: the unbudgeted reducer)
     budget: Option<&'a crate::budget::Budget>,
-    /// that reservation's refusal (`Stop::Memory`)
+    /// that reservation's refusal (`Stop::Memory`), or the proof check's
+    /// work admission's (`Stop::Work`: its estimate against the work left)
     refused: Option<crate::budget::FactorLimit>,
     /// whether gradual feeding may run: only with no work limit set. A limit
     /// is set against the direct reduction's cost, and feeding can cost a
@@ -1726,7 +1740,9 @@ fn l2_budgeted_with(b: &crate::budget::Budget, basis: Vec<Vec<BigInt>>, cap: u64
             debited.map_err(L2Err::Refused)?;
             Ok(v)
         }
-        Err(Stop::Work) => Err(L2Err::Refused(b.refuse("l2 work", used.saturating_add(1), left))),
+        // (the proof check's admission leaves work unspent and says what it
+        // needed; every other work stop has spent all that was left)
+        Err(Stop::Work) => Err(L2Err::Refused(m.refused.take().unwrap_or_else(|| b.refuse("l2 work", used.saturating_add(1), left)))),
         Err(Stop::Dependent) => Err(L2Err::Refused(b.internal("l2: dependent rows"))),
         Err(Stop::Memory) => Err(L2Err::Refused(m.refused.take().unwrap_or_else(|| b.internal("l2: a memory stop without its refusal")))),
         Err(stop @ (Stop::Bits { .. } | Stop::Precision { .. })) => {
@@ -2091,6 +2107,7 @@ fn feed_with(basis: Vec<Vec<BigInt>>, k: u64, rep: &mut Report, m: &mut Meter<'_
 enum Step {
     Proved(Vec<Vec<BigInt>>),
     Next(Vec<Vec<BigInt>>),
+    /// a stop, with the rows reached (none in a budgeted call: `stopped`)
     Stopped(Stop, Vec<Vec<BigInt>>),
 }
 
@@ -2135,8 +2152,15 @@ fn rung_step<F: Flt>(mut s: L2<F>, rung: u8, wide: bool, rep: &mut Report, m: &m
             // to the check that proved the rows (or the whole chain)
             let stages = s.check_stages(wide);
             let all = stages.iter().fold(0u64, |a, (_, c)| a.saturating_add(*c));
-            if all > m.left {
-                return Step::Stopped(Stop::Work, s.into_basis());
+            if (all == u64::MAX && m.budget.is_some()) || all > m.left {
+                // (refused before it runs, with m.left still unspent: the
+                // refusal is the check's estimate against that; an estimate
+                // that saturated, its need past u64, is an overflow, as the
+                // budget's other overflow refusals are)
+                if let Some(b) = m.budget {
+                    m.refused = Some(if all == u64::MAX { b.refuse("l2 work (overflow)", u64::MAX, m.left) } else { b.refuse("l2 work", all, m.left) });
+                }
+                return stopped(Stop::Work, s, m);
             }
             let t1 = clock::start();
             let by = match s.proved_by_with(wide, m) {
@@ -2146,7 +2170,7 @@ fn rung_step<F: Flt>(mut s: L2<F>, rung: u8, wide: bool, rep: &mut Report, m: &m
                     // it ran, the Gram matrix's included, and is debited)
                     let ran = stages.iter().filter(|(st, _)| *st != "exact").fold(0u64, |a, (_, c)| a.saturating_add(*c));
                     m.left = m.left.saturating_sub(ran);
-                    return Step::Stopped(e, s.into_basis());
+                    return stopped(e, s, m);
                 }
             };
             rep.check_secs += clock::secs(&t1);
@@ -2175,8 +2199,14 @@ fn rung_step<F: Flt>(mut s: L2<F>, rung: u8, wide: bool, rep: &mut Report, m: &m
             Step::Next(s.into_basis())
         }
         Err(Stop::Precision { .. }) => Step::Next(s.into_basis()),
-        Err(e) => Step::Stopped(e, s.into_basis()),
+        Err(e) => stopped(e, s, m),
     }
+}
+
+/// A rung's stop, with the rows it reached; none in a budgeted call, which
+/// drops them (#4716: a refusal converts no rows only to discard them).
+fn stopped<F: Flt>(e: Stop, s: L2<F>, m: &Meter<'_>) -> Step {
+    Step::Stopped(e, if m.budget.is_some() { Vec::new() } else { s.into_basis() })
 }
 
 #[cfg(test)]
@@ -2189,6 +2219,8 @@ thread_local! {
     pub static WIDE_EXACT_DOTS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// Results the interval check could not prove (test counters).
     static EXACT_CHECKS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// this thread's allocated bytes when the last exact check began
+    static EXACT_CHECK_AT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// Rung results refused by both checks.
     static UNPROVED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
@@ -2536,6 +2568,21 @@ mod tests {
         assert!(mid.work_left() < before, "the refused row operation's work was not debited");
     }
 
+    /// A proof check whose estimated work doesn't fit in u64 is refused as
+    /// an overflow, not as a need equal to what remains (#5993): the 128 x 128
+    /// identity with its last entry 2^(2^20), unlimited.
+    #[test]
+    fn admission_past_u64_is_an_overflow() {
+        use crate::budget::Budget;
+        let d = 128;
+        let big = BigInt::from(1) << (1usize << 20);
+        let m: Vec<Vec<BigInt>> = (0..d).map(|i| (0..d).map(|j| if i != j { BigInt::zero() } else if i == d - 1 { big.clone() } else { BigInt::from(1) }).collect()).collect();
+        let b = Budget::unlimited();
+        let e = l2_budgeted(&b, m, (1 << 20) + 1).unwrap_err();
+        // (refused at the admission, as the estimate refusal is: what was left then remains)
+        assert_eq!((e.what, e.need), ("l2 work (overflow)", u64::MAX), "{e}");
+    }
+
     /// l2_bytes fails closed: a shape whose bound doesn't fit in u64 is None
     /// (usize::MAX rows, and huge but smaller shapes), never a panic or a
     /// wrapped figure; and the bound grows with each argument.
@@ -2738,6 +2785,81 @@ mod tests {
                     other => panic!("limit {limit}: expected a memory refusal, got {:?}", other.map(|v| v.len())),
                 }
             }
+        }
+    }
+
+    /// The exact check's memory refused, the call returns at once: no rows
+    /// are converted to big integers for a stopped attempt that is dropped,
+    /// and the rows aren't cloned before the reservation is decided (#4716).
+    #[test]
+    fn exact_check_refusal_allocates_nothing_after_it() {
+        use crate::budget::Budget;
+        let mut seed = 0x6578_6163_7472_6573u64;
+        let m = knapsack(16, 120, &mut seed);
+        let (d, n) = (m.len(), m[0].len());
+        let cap = m.iter().flatten().map(|x| x.bits()).max().unwrap() + 64;
+        let admitted = l2_bytes(d, n, cap).unwrap();
+        let b = Budget::unlimited();
+        b.set_memory_limit(admitted);
+        let held = b.reserve(Some(admitted)).unwrap();
+        let before = crate::alloc_spy::refused_at();
+        let r = l2_budgeted_with(&b, m, cap, ProofPath::Exact, &mut Report::default());
+        let after = crate::alloc_spy::allocated();
+        let at = crate::alloc_spy::refused_at();
+        drop(held);
+        match &r {
+            Err(L2Err::Refused(e)) => assert_eq!(e.what, "memory", "{e}"),
+            other => panic!("expected a memory refusal, got {:?}", other.as_ref().map(|v| v.len())),
+        }
+        assert_ne!(at, before, "the refusal was not noted");
+        assert_eq!(after - at, 0, "bytes allocated after the refusal");
+        // nor before it, from the exact check's start (no row clone first)
+        assert_eq!(at, EXACT_CHECK_AT.with(|c| c.get()), "bytes allocated by the exact check before its refusal");
+    }
+
+    /// The exact check's reservation reads the rows' exact size: on a
+    /// reduced basis whose negative entries are -(2^124 + 1) (125 bits; the
+    /// limbs' upper bound counts 126), a memory limit of the admission plus
+    /// `exact_check_bytes` at 125 bits proves it, one byte less refuses with
+    /// nothing allocated by the check first.
+    #[test]
+    fn exact_check_reserves_for_negative_entries_exactly() {
+        use crate::budget::Budget;
+        let x = (BigInt::from(1u8) << 124usize) + 1u8;
+        let m: Vec<Vec<BigInt>> = (0..16u32).map(|i| (0..16u32).map(|j| if (i & j).count_ones() % 2 == 1 { -x.clone() } else { x.clone() }).collect()).collect();
+        let cap = 125;
+        assert_eq!(m.iter().flatten().map(|x| x.bits()).max(), Some(cap));
+        let admitted = l2_bytes(16, 16, cap).unwrap();
+        let need = admitted + exact_check_bytes(16, 16, cap, cap).unwrap();
+        for (limit, admits) in [(need, true), (need - 1, false)] {
+            let b = Budget::unlimited();
+            b.set_memory_limit(limit);
+            let held = b.reserve(Some(admitted)).unwrap();
+            let r = l2_budgeted_with(&b, m.clone(), cap, ProofPath::Exact, &mut Report::default());
+            drop(held);
+            if admits {
+                assert_eq!(r.map_err(|_| ()), Ok(m.clone()), "limit {limit}");
+            } else {
+                match r {
+                    Err(L2Err::Refused(e)) => assert_eq!(e.what, "memory", "{e}"),
+                    other => panic!("limit {limit}: expected a memory refusal, got {:?}", other.map(|v| v.len())),
+                }
+                assert_eq!(crate::alloc_spy::refused_at(), EXACT_CHECK_AT.with(|c| c.get()), "bytes allocated by the exact check before its refusal");
+            }
+        }
+    }
+
+    /// An unbudgeted stop keeps the rows it reached (only a budgeted call,
+    /// which drops them, gets none): a work stop on a diagonal basis whose
+    /// proof estimate saturates returns the 128 rows unchanged.
+    #[test]
+    fn unbudgeted_work_stop_keeps_its_rows() {
+        let d = 128;
+        let m: Vec<Vec<BigInt>> = (0..d).map(|i| (0..d).map(|j| if i != j { BigInt::from(0u8) } else if i < d - 1 { BigInt::from(1u8) } else { BigInt::from(1u8) << 1048576usize }).collect()).collect();
+        let (r, _) = l2_report(m.clone(), false);
+        match r {
+            Err((Stop::Work, rows)) => assert!(rows == m, "the rows reached were not kept ({} rows)", rows.len()),
+            other => panic!("expected a work stop, got {:?}", other.map(|v| v.len()).map_err(|e| (e.0, e.1.len()))),
         }
     }
 
@@ -2969,6 +3091,47 @@ mod tests {
             } else {
                 assert!(ran > 0, "{why}, left {left}, cap {cap}: no stage ran");
             }
+        }
+    }
+
+    /// A work refusal's inequality is true (need > remaining). The proof
+    /// check is refused before it runs, with work still left: the refusal
+    /// is its estimate against that work, which the budget still has after
+    /// (on [I_3 | (0, 0, 2^295)], cap 363, 10,000 units, it said "82 >
+    /// 10000": the reduction's work against the starting budget). Every
+    /// other work stop spends all that was left.
+    #[test]
+    fn a_work_refusal_states_a_true_inequality() {
+        use crate::budget::{Budget, Limits};
+        let col = |v: BigInt| -> Vec<Vec<BigInt>> { (0..3).map(|i| (0..3).map(|j| BigInt::from((i == j) as u8)).chain(std::iter::once(if i == 2 { v.clone() } else { BigInt::zero() })).collect()).collect() };
+        let m = col(BigInt::from(1u8) << 295usize);
+        let cap = 363;
+        let b = Budget::new(Limits { work: 10_000, ..Limits::UNLIMITED });
+        let _state = b.reserve(l2_bytes(3, 4, cap)).unwrap();
+        let e = l2_budgeted(&b, m.clone(), cap).unwrap_err();
+        assert_eq!(e.what, "l2 work");
+        assert!(e.need > e.remaining, "{e}");
+        assert_eq!(e.remaining, b.work_left(), "the work left when the check was refused: {e}");
+        assert!(e.remaining < 10_000, "the reduction's work is spent first: {e}");
+        // every limit below the admitted one, on this basis and a knapsack's:
+        // a work refusal's need exceeds its remaining
+        let mut seed = 0x4715u64;
+        for m in [m, col(BigInt::from(3u8) << 120usize), knapsack(8, 60, &mut seed)] {
+            let bits = m.iter().flatten().map(|x| x.bits()).max().unwrap() + 64;
+            let mut refused = 0;
+            for limit in (0..60_000u64).step_by(97) {
+                let b = Budget::new(Limits { work: limit, ..Limits::UNLIMITED });
+                match l2_budgeted(&b, m.clone(), bits) {
+                    Ok(_) => {}
+                    Err(e) => {
+                        assert_eq!(e.what, "l2 work", "limit {limit}: {e}");
+                        assert!(e.need > e.remaining, "limit {limit}: {e}");
+                        assert!(e.remaining <= limit, "limit {limit}: {e}");
+                        refused += 1;
+                    }
+                }
+            }
+            assert!(refused > 0);
         }
     }
 
