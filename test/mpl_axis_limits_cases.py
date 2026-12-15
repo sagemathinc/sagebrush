@@ -254,3 +254,40 @@ for pie in (True, False):
     fig.tight_layout()
     print("tight_layout minor", "pie" if pie else "plot", round(ax.get_position(original=True).x0, 4))
     plt.close(fig)
+# pies on shared subplots: each pie's limits 1.25 either side of its center, set on every Axes sharing the axis, as
+# matplotlib's (a later pie's ticks emptied without dropping an earlier pie's limits)
+lims = lambda axs: " ".join("%s%s" % (tuple(round(float(v), 3) for v in ax.get_xlim()),
+                                       tuple(round(float(v), 3) for v in ax.get_ylim())) for axs_ in [axs] for ax in axs_)
+for share in ({"sharex": True}, {"sharey": True}, {"sharex": True, "sharey": True}):
+    for shape in ((1, 2), (2, 2)):
+        for center in ((0, 0), (2, -1)):
+            fig, axs = plt.subplots(*shape, **share)
+            axs = list(getattr(axs, "flat", axs))
+            for ax in axs:
+                ax.pie([1, 1], center=center)
+            print("shared pies", ",".join(sorted(share)), "%dx%d" % shape, center, lims(axs))
+            plt.close(fig)
+for share in ({"sharex": True}, {"sharey": True}):
+    # a pie on only one subplot, the other plotted on, before or after
+    for first in (True, False):
+        fig, (a, b) = plt.subplots(1, 2, **share)
+        if first:
+            a.pie([1, 2])
+            b.plot([0, 3], [0, 3])
+        else:
+            b.plot([0, 3], [0, 3])
+            a.pie([1, 2])
+        print("shared one pie", ",".join(sorted(share)), "pie first" if first else "plot first", lims([a, b]))
+        plt.close(fig)
+    # frame=True on shared pies: the limits autoscaled over both
+    fig, (a, b) = plt.subplots(1, 2, **share)
+    a.pie([1, 1], frame=True)
+    b.pie([1, 1], frame=True, center=(2, 2))
+    print("shared pies frame=True", ",".join(sorted(share)), lims([a, b]))
+    plt.close(fig)
+# a pie's limits stop autoscaling, frame=True's don't
+for frame in (False, True):
+    fig, ax = plt.subplots()
+    ax.pie([1, 2], frame=frame)
+    print("pie autoscale on", "frame=True" if frame else "frame=False", ax.get_autoscalex_on(), ax.get_autoscaley_on())
+    plt.close(fig)

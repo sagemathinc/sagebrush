@@ -4456,8 +4456,11 @@ class Axes:
             # matplotlib's. frame=True: the ticks and the frame kept, the limits autoscaled to the wedges)
             self._set_ticks("x", [], None, {})
             self._set_ticks("y", [], None, {})
-            self._opts.update({"axes": False, "_frame_off": True, "xmin": -1.25 + x_c, "xmax": 1.25 + x_c,
-                               "ymin": -1.25 + y_c, "ymax": 1.25 + y_c})
+            self._opts.update({"axes": False, "_frame_off": True})
+            # (the limits set as matplotlib's set(xlim=, ylim=): autoscaling stopped, and the Axes sharing an axis
+            # given them too)
+            self._set_lim("x", -1.25 + x_c, 1.25 + x_c)
+            self._set_lim("y", -1.25 + y_c, 1.25 + y_c)
         from matplotlib.container import PieContainer
         values = X
         if big is not None:
