@@ -1,0 +1,48 @@
+{
+  "version": "10.3.0-20260311",
+  "components": {
+    "octave": "10.3.0",
+    "xeus-octave": "0.7.0",
+    "xeus": "6.0.2",
+    "xeus-lite": "5.0.0",
+    "emscripten": "4.0.9",
+    "zlib": "1.3.2",
+    "fuzzy-logic-toolkit": "0.6.2",
+    "splines": "1.3.5"
+  },
+  "base": "https://jupyter-xeus.github.io/xeus-octave/xeus/xeus-octave-wasm-host/",
+  "files": {
+    "bin/xoctave.js": {
+      "sha256": "c4fbc0bee979f270213967a2f5eac348705608900e289aeca3fec0bf7b6e03eb",
+      "wire": "4befd734659a9ff1453f92fa5e90cccc51bf5b1732f250a9625c9d8b2fb4b02c"
+    },
+    "bin/xoctave.wasm": {
+      "sha256": "6696f9ec682e2cda21a05106fdcfc211bee5afefa86bcafb22d7a3329009e7ec",
+      "wire": "d21e0ab76b45746535391f8bd822250822698b7b052ce241172521c7007dfedd"
+    },
+    "libxeus.so": {
+      "sha256": "8bb3b0acda20d412e96dd03cae7d6dd206f8430adf67f727a5864340dc913d73",
+      "wire": "a8fee63dd6fd756283bb10327376480a35991e97445caeae24fd74813e0d8faf"
+    },
+    "xoctave/liboctinterp.so": {
+      "sha256": "cbc0772d301c3f017a5fbf07b848a013686fc72ea075bf7a768b60da5e59928d",
+      "wire": "b59f2bfedc543142bc47c7c43ac688455cf40862da35924f78a984935c70fcfc"
+    },
+    "xoctave/liboctave.so": {
+      "sha256": "d9f9500e88549618b47f858f6f7fb6a0c452618e30b7d656b6bfa05b0b0e8f7a",
+      "wire": "32b7fe564b52315fe92f44774d4da5c2b13b2f703b86db4524c34ebc4159a307"
+    },
+    "xoctave/libz.so": {
+      "sha256": "cbb4b0162cd1df20705773ab39e09d86ee7a2e913fa066d4dc9f47c5e534b954",
+      "wire": "89b94258707a242fc652fd113c05d48f90657770997edc5480a4867f2f9ca26e"
+    },
+    "kernel_packages/mount_0.tar.gz": {
+      "sha256": "66966dd8b665c6ae933c989489b834699d6751dd7d2ab2064b311357e322df5e",
+      "wire": "66966dd8b665c6ae933c989489b834699d6751dd7d2ab2064b311357e322df5e"
+    },
+    "kernel_packages/mount_1.tar.gz": {
+      "sha256": "af0cafea0cdcb1d45a62dd35f1589d96ca6f319fb33ae2c07e90cd03d3152c73",
+      "wire": "af0cafea0cdcb1d45a62dd35f1589d96ca6f319fb33ae2c07e90cd03d3152c73"
+    }
+  }
+}

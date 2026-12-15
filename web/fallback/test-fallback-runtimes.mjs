@@ -9,6 +9,8 @@
 //  - R (GNU R): output before an error kept, the error failing the run; a message isn't an error; a warning as R says
 //    it; a base plot as PNG; Stop restarts R (webR 0.6.1 can't evaluate again after its interrupt).
 // Needs a built site (bun web/build.ts).  CHROME=google-chrome bun web/fallback/test-fallback-runtimes.mjs
+// Add --octave to run only the self-hosted GNU Octave suite (stage with node scripts/vendor-octave.mjs before building).
+import { octaveChecks } from "./octave-checks.mjs";
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,6 +29,11 @@ const check = (ok, what, detail) => { checks++; console.log((ok ? "ok   " : "FAI
 try {
   // (the built page and its headers, as the site serves them, and a harness page beside it)
   cpSync(join(dist, "fallback"), join(site, "fallback"), { recursive: true });
+  const octave = process.argv.includes("--octave");
+  if (octave) {
+    cpSync(join(dist, "vendor/octave"), join(site, "vendor/octave"), { recursive: true });
+    cpSync(join(dist, "sagebrush-analyze.js"), join(site, "sagebrush-analyze.js"));
+  }
   cpSync(join(dist, "_headers"), join(site, "_headers"));
   writeFileSync(join(site, "entry.js"), `
 export { FallbackKernel } from ${J(join(web, "notebook", "fallback-kernel.js"))};
@@ -39,7 +46,7 @@ import { createNotebook, FallbackKernel } from "/kernel.js";
 window.K = new FallbackKernel({ src: "/fallback/" });
 window.exec = (mode, code, o = {}) => new Promise((res) => {
   const r = { out: "", disp: [] };
-  K.execute(code, { mode, ...o }, { start() {}, out(t, e) { r.out += (e ? "[err]" : "") + t; }, display(b) { r.disp.push(b["text/plain"] ?? (b["image/png"] ? "PNG" : "?")); }, done(ms, info) { r.info = info; res(r); }, stopped(m) { r.stopped = m; res(r); } });
+  K.execute(code, { mode, ...o }, { start() {}, input(prompt, reply) { r.prompt = prompt; reply(window.answer ?? null); }, out(t, e) { r.out += (e ? "[err]" : "") + t; }, display(b) { r.disp.push(mode === "octave" ? b : b["text/plain"] ?? (b["image/png"] ? "PNG" : "?")); }, done(ms, info) { r.info = info; res(r); }, stopped(m) { r.stopped = m; res(r); } });
 });
 const nb = createNotebook(document.body.appendChild(document.createElement("div")), { kernel: K, reactive: false });
 const ask = K.ask.bind(K);
@@ -65,7 +72,14 @@ window.ready = true;
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
   let n = 0;
   const pending = new Map();
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) pending.get(m.id)?.(m); };
+  const requests = new Set();
+  let transferred = 0;
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id) pending.get(m.id)?.(m);
+    if (m.method === "Network.requestWillBeSent" && m.params.request.url.includes("/vendor/octave/")) requests.add(m.params.requestId);
+    if (m.method === "Network.loadingFinished" && requests.delete(m.params.requestId)) transferred += m.params.encodedDataLength;
+  };
   const send = (method, params = {}, ms = 15000) => new Promise((ok, no) => {
     const id = ++n, t = setTimeout(() => { pending.delete(id); no(new Error("CDP timeout " + method)); }, ms);
     pending.set(id, (m) => { clearTimeout(t); pending.delete(id); ok(m.result ?? m.error); });
@@ -73,6 +87,7 @@ window.ready = true;
   });
   const ev = async (expression, ms = 300000) => { const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, ms); if (r.exceptionDetails) throw new Error(J(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
   // (localhost: a secure context, as the site is)
+  if (octave) await send("Network.enable");
   await send("Page.navigate", { url: `http://localhost:${port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true", 5000).catch(() => false)); i++) await sleep(50);
   const py = (code, o) => ev(`exec("cpython", ${J(code)}, ${J(o ?? {})})`);
@@ -88,6 +103,8 @@ window.ready = true;
     check(actual === expected, `${mode}: ${text} + Tab gives ${expected}`, actual);
   };
 
+  if (octave) await octaveChecks({ site, send, ev, ask, tab, check, transferred: () => transferred });
+  else {
   // ---- Python (CPython)
   const a = await py('print("prefix", end="")'), b = await py('print("suffix")');
   check(a.out === "prefix" && b.out === "suffix\n", "Python: a partial line stays in its own run", [a, b]);
@@ -203,6 +220,7 @@ path_before <- search()`);
   const ri = await ev('(async () => { const a = exec("gnur", "repeat { }"); await new Promise((r) => setTimeout(r, 1500)); K.interrupt(); return await a; })()');
   const ry = await R("y * 2");
   check(typeof ri.stopped === "string" && /object 'y' not found/.test(ry.out), "R: Stop restarts R (webR 0.6.1 can't evaluate again after an interrupt), the runtime fresh", [ri, ry]);
+  }
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
 } finally {

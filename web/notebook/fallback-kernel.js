@@ -1,20 +1,38 @@
-// The fallback runtimes' kernel (prototype, Dec 11 2026, behind ?fallback-runtimes): standard CPython (Pyodide) and
-// GNU R (webR), each a notebook language the person chooses explicitly, "Python (CPython)" and "R (GNU R)". Nothing
+// The fallback runtimes' kernel (prototype, Dec 11 2026, behind ?fallback-runtimes): CPython (Pyodide), GNU R (webR)
+// and GNU Octave (xeus-octave), each a notebook language the person chooses explicitly. Nothing
 // ever switches to one by itself.
 //
 // Each runtime runs in its own sandboxed frame (web/fallback/index.html: an opaque origin, its own CSP, the runtime's
 // pinned files checked by hash), started on the first cell that needs it. The notebook keeps its reactive scheduling:
-// its own static analysis (the base language's, python or r) decides what runs, and this kernel only executes what it
-// is given. What a runtime can't do here (input(), interact, keeping variables across Stop) isn't faked:
-// Stop restarts the runtime, so every output is stale and reruns.
+// its own static analysis (the base language's, python, r or matlab) decides what runs, and this kernel only executes what it
+// is given. When a runtime cannot interrupt a run, Stop restarts it and marks its outputs stale.
 //
 // routeFallback(kernel, makeFallback) gives the notebook one kernel: cells of a fallback mode go to its own fallback
 // kernel (one per notebook's interpreter: notebooks never share a runtime's variables), everything else to
 // Sagebrush's own, unchanged.
 
+import { version, files } from "../vendor/octave/manifest.json";
+
+export const OCTAVE_BASE = "/vendor/octave/" + version + "/";
+// The opaque frame has no persistent storage or stable HTTP cache partition.
+// Only the notebook fetches these fixed paths. Check even a cache hit, before
+// handing bytes (never a URL to fetch) to the sandbox.
+async function octaveFiles(signal) {
+  const entries = await Promise.all(Object.entries(files).map(async ([name, { wire }]) => {
+    const r = await fetch(OCTAVE_BASE + wire + ".bin", { signal, cache: "force-cache", credentials: "omit", redirect: "error" });
+    if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+    const bytes = await r.arrayBuffer();
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    if (Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("") !== wire) throw new Error(`Octave SHA-256 mismatch: ${name}`);
+    return [name, bytes];
+  }));
+  return Object.fromEntries(entries);
+}
+
 export const FALLBACK_MODES = Object.freeze({
   cpython: Object.freeze({ runtime: "pyodide", base: "python", label: "Python (CPython)" }),
   gnur: Object.freeze({ runtime: "webr", base: "r", label: "R (GNU R)" }),
+  octave: Object.freeze({ runtime: "octave", base: "matlab", label: "MATLAB (GNU Octave)" }),
 });
 export const isFallbackMode = (m) => Object.prototype.hasOwnProperty.call(FALLBACK_MODES, m);
 
@@ -30,9 +48,17 @@ export const frameConnect = (src) => (runtime, opened) => {
   iframe.title = `${runtime} runtime`;
   iframe.src = src;
   const ch = new MessageChannel();
-  iframe.addEventListener("load", () => { iframe.contentWindow?.postMessage({ sagebrushFallback: 1, runtime }, "*", [ch.port2]); opened(); }, { once: true });
+  const loading = new AbortController();
+  iframe.addEventListener("load", () => {
+    iframe.contentWindow?.postMessage({ sagebrushFallback: 1, runtime }, "*", [ch.port2]);
+    opened();
+    if (runtime === "octave") octaveFiles(loading.signal).then(
+      (files) => ch.port1.postMessage({ op: "files", files }, Object.values(files)),
+      (err) => ch.port1.postMessage({ op: "files", error: String(err.message ?? err) }),
+    );
+  }, { once: true });
   document.body.append(iframe);
-  return { port: ch.port1, close() { ch.port1.close(); iframe.remove(); } };
+  return { port: ch.port1, close() { loading.abort(); ch.port1.close(); iframe.remove(); } };
 };
 
 export class FallbackKernel {
@@ -84,7 +110,7 @@ export class FallbackKernel {
     }
     const sink = d.id !== undefined ? f.runs.get(d.id) : undefined;
     if (d.t === "loading") { f.loading = String(d.text ?? ""); this.emit("status", `loading ${runtime}: ${f.loading}`); return; }
-    // (Stop reached a run its runtime can't interrupt (webR): restarted now, not after the wait)
+    // (Stop reached a run its runtime can't interrupt (webR and Octave): restarted now, not after the wait)
     if (d.t === "uninterruptible") {
       if (this.frames.get(runtime) === f && f.runs.size) { this.drop(runtime, f.stopMessage ?? "Stopped: the runtime restarted"); this.emit("restart"); }
       return;
@@ -101,6 +127,13 @@ export class FallbackKernel {
     if (!sink) return;
     // (how the run ended, as Sagebrush's own kernel says it: an error fails the cell and cancels what depends on it)
     if (d.t === "done") { f.runs.delete(d.id); f.sizes?.delete(d.id); sink.done(Number(d.ms) || 0, { error: d.error === true && d.interrupted !== true, shown: d.shown === true, ...(d.interrupted === true ? { interrupted: true } : {}) }); return; }
+    // (input(): the cell's own field, as Sagebrush's kernel asks; a sink that can't ask is answered with nothing)
+    if (runtime === "octave" && d.t === "input") {
+      const answer = (value) => { try { f.port.postMessage({ op: "answer", value: typeof value === "string" ? value : null }); } catch { /* (closed) */ } };
+      if (typeof sink.input === "function") sink.input(String(d.prompt ?? ""), answer);
+      else answer(null);
+      return;
+    }
     // (at most OUTPUT_CAP of a run's output shown; past it, one note and nothing more of that run)
     const size = d.t === "out" ? String(d.text ?? "").length : d.t === "display" && d.bundle && typeof d.bundle === "object" ? JSON.stringify(d.bundle).length : 0;
     f.sizes ??= new Map();
@@ -200,7 +233,7 @@ export class FallbackKernel {
   }
 }
 const OUTPUT_CAP = 16 * 2 ** 20;
-const FALLBACK_LABEL = { pyodide: FALLBACK_MODES.cpython.label, webr: FALLBACK_MODES.gnur.label };
+const FALLBACK_LABEL = { pyodide: FALLBACK_MODES.cpython.label, webr: FALLBACK_MODES.gnur.label, octave: FALLBACK_MODES.octave.label };
 
 /** One kernel for the notebook: a fallback mode's cells (and questions, and warming up) go to its own fallback kernel,
  *  made by `makeFallback` the first time one is needed; everything else to `inner`, as it is. Stop and Restart reach

@@ -696,6 +696,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 <!-- (the run target's About…: where a notebook's code can run, and what running on your own computer means) -->
 <dialog id="runsdlg" class="pick" aria-labelledby="runstitle">
   <form method="dialog" style="display:flex;justify-content:space-between;align-items:center"><b id="runstitle">Where code runs</b><button aria-label="Close">✕</button></form>
+  <p id="octave-info" hidden>GNU Octave runs in this browser. Stop restarts it and clears its variables. <a target="_blank" rel="noopener">Licenses and corresponding source</a></p>
   <p id="runsdlghere"><b>Browser</b>: this notebook's code runs in this browser tab, with your workspace's files.</p>
   <p><b>Remote: NAME</b>: this notebook's cells run in Python on that computer, through <code>sagebrush remote</code>.</p>
   <ul>
@@ -844,7 +845,7 @@ import "./active.ts";
 import { mountVersionStamp } from "./version.ts";
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1)))(() => void mountVersionStamp(document.getElementById("sbversion")));
 import { WorkerKernel } from "./notebook/worker-kernel.js";
-import { FallbackKernel, FALLBACK_MODES, isFallbackMode, routeFallback, restartFallbacks } from "./notebook/fallback-kernel.js";
+import { OCTAVE_BASE, FallbackKernel, FALLBACK_MODES, isFallbackMode, routeFallback, restartFallbacks } from "./notebook/fallback-kernel.js";
 import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
@@ -941,22 +942,29 @@ const MODE_TITLE = {
   r: "R mode: R's language, x <- c(1, 2, 3) and x * 2; a subset so far, and what isn't implemented yet says so",
   cpython: "Python (CPython): standard Python, run by Pyodide in this browser (a temporary option; it loads when chosen)",
   gnur: "R (GNU R): standard R, run by webR in this browser (a temporary option; it loads when chosen)",
+  octave: "MATLAB (GNU Octave): GNU Octave, run by xeus-octave in this browser (about 20 MB on first use; Stop restarts it; licenses and source in Run target → About)",
 };
-// (the fallback runtimes, prototype (Dec 11 2026): standard CPython (Pyodide) and GNU R (webR), offered in the language
+// (the fallback runtimes, prototype (Dec 11 2026): CPython, GNU R and GNU Octave, offered in the language
 //  menu with ?fallback-runtimes, once in this browser (kept), or when a notebook already uses one. Only ever chosen
 //  explicitly, never switched to by themselves: web/notebook/fallback-kernel.js)
 const FALLBACK_ON = (() => { try { const q = new URLSearchParams(location.search); if (q.has("fallback-runtimes")) localStorage.setItem("sagebrush-fallback-runtimes", q.get("fallback-runtimes") === "0" ? "0" : "1"); return localStorage.getItem("sagebrush-fallback-runtimes") === "1"; } catch { return false; } })();
 // (each interpreter's own fallback kernel, made when it first needs one: routeFallback)
 const makeFallback = () => new FallbackKernel({ src: "/fallback/" });
-const offerFallbacks = () => {
-  for (const [m, f] of Object.entries(FALLBACK_MODES)) if (!modeEl.querySelector(`option[value="${m}"]`)) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label }));
+const offerFallbacks = (selected) => {
+  for (const [m, f] of Object.entries(FALLBACK_MODES)) {
+    const option = modeEl.querySelector(`option[value="${m}"]`);
+    if (m === "octave" && !__SB_OCTAVE__ && selected !== m) option?.remove();
+    else if (!option) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label, title: MODE_TITLE[m] }));
+  }
 };
 if (FALLBACK_ON) offerFallbacks();
 // (offered while the flag is on, and in a notebook that uses one (it can be switched away from); with the flag off,
 //  gone again from any other notebook's menu)
 function showMode(m) {
-  if (isFallbackMode(m) || FALLBACK_ON) offerFallbacks();
+  if (isFallbackMode(m) || FALLBACK_ON) offerFallbacks(m);
   else for (const o of [...modeEl.options]) if (isFallbackMode(o.value)) o.remove();
+  $("#octave-info").hidden = m !== "octave";
+  $("#octave-info a").href = OCTAVE_BASE + "LICENSES";
   modeEl.value = m;
   modeEl.title = MODE_TITLE[modeEl.value] ?? "";
 }
@@ -2570,7 +2578,7 @@ $("#restart").onclick = () => nb.restart();
 // one with code only once they confirm it: its code is written in the old
 // language and won't run in the new one until rewritten.  Nothing else
 // changes it (search, an agent): only opening or receiving a document.
-const LANG_NAME = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R", cpython: "Python (CPython)", gnur: "R (GNU R)" };
+const LANG_NAME = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R", cpython: "Python (CPython)", gnur: "R (GNU R)", octave: "MATLAB (GNU Octave)" };
 // (the same language on another runtime: Python and Python (CPython), R and R (GNU R); its code still runs as it is)
 const baseLang = (m) => FALLBACK_MODES[m]?.base ?? m;
 const hasCode = () => cells().some((c) => c.type === "code" && c.ta.value.trim());

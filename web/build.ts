@@ -393,6 +393,8 @@ for (const r of [result, consoleResult, mathResult, mystResult, plotlyResult, pd
 // inline script, about 908 KB of the 957 KB page, made every visit download the whole page again).
 // scripts/notebook-page.mjs puts it back inline for the measures that read the
 // page as one file.
+const octaveCache = join(here, "../build/octave");
+const hasOctave = existsSync(octaveCache);
 let appHash = "";
 {
   const html = readFileSync(join(here, "index.html"), "utf8");
@@ -404,7 +406,7 @@ let appHash = "";
   writeFileSync(tmp, (LATEX ? m[1] : m[1].replace(LATEX_IMPORT, "")) + "\nexport {};\n"); // an ES module: Bun would wrap a script in an uncalled CommonJS shim
   // (SAGEBRUSH_MEASURE_IDS=keep: the size gate's identifier-stable measuring variant, never shipped: identifiers kept,
   //  so the DEV page's script is PROD's with the DEV-only code inserted; scripts/line3-measure.mjs)
-  const app = await Bun.build(<any>{ metafile: true, entrypoints: [tmp], target: "browser", format: "iife", minify: process.env.SAGEBRUSH_MEASURE_IDS === "keep" ? { whitespace: true, syntax: true, identifiers: false } : true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE, __SB_PRELOAD__: JSON.stringify(PRELOAD) } });
+  const app = await Bun.build(<any>{ metafile: true, entrypoints: [tmp], target: "browser", format: "iife", minify: process.env.SAGEBRUSH_MEASURE_IDS === "keep" ? { whitespace: true, syntax: true, identifiers: false } : true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE, __SB_OCTAVE__: String(hasOctave), __SB_PRELOAD__: JSON.stringify(PRELOAD) } });
   builds.push(["the notebook page", app]);
   if (!app.success) {
     for (const l of app.logs) console.error(l);
@@ -548,9 +550,26 @@ copyFileSync(join(here, "viewer3d.js"), join(here, "dist", "sagebrush-viewer3d.j
 // the runner: the interpreter in an opaque-origin frame (web/runner; design/runner.md)
 mkdirSync(join(here, "dist", "runner"), { recursive: true });
 copyFileSync(join(here, "runner", "index.html"), join(here, "dist", "runner", "index.html"));
-// (the fallback runtimes' page, prototype: web/fallback/index.html, the notebook's "Python (CPython)" and "R (GNU R)")
+// (the fallback runtimes' page, prototype: web/fallback/index.html, the notebook's CPython, GNU R and GNU Octave)
 mkdirSync(join(here, "dist", "fallback"), { recursive: true });
 copyFileSync(join(here, "fallback", "index.html"), join(here, "dist", "fallback", "index.html"));
+// The optional Octave distribution is prepared separately (scripts/vendor-octave.mjs).
+// Ordinary builds stay offline.
+{
+  const pin = JSON.parse(readFileSync(join(here, "vendor/octave/manifest.json"), "utf8"));
+  const roots = [join(here, "dist"), ...(hasSite ? [join(siteDir, "public")] : [])];
+  for (const root of roots) rmSync(join(root, "vendor/octave"), { recursive: true, force: true });
+  if (hasOctave) {
+    const dir = join("vendor/octave", pin.version);
+    for (const root of roots) mkdirSync(join(root, dir), { recursive: true });
+    for (const { wire } of Object.values(pin.files) as { wire: string }[]) {
+      const name = wire + ".bin", bytes = readFileSync(join(octaveCache, name));
+      if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== wire) throw new Error(`Octave SHA-256 mismatch: ${name}`);
+      for (const root of roots) writeFileSync(join(root, dir, name), bytes);
+    }
+    for (const root of roots) copyFileSync(join(here, "vendor/octave/LICENSES"), join(root, dir, "LICENSES"));
+  }
+}
 const { scriptHashes } = await import("./csp.ts");
 const MIME: Record<string, string> = { tzif: "application/octet-stream", bin: "application/octet-stream", html: "text/html; charset=utf-8", js: "text/javascript", json: "application/json", wasm: "application/wasm", css: "text/css", woff2: "font/woff2", png: "image/png", svg: "image/svg+xml", webmanifest: "application/manifest+json" };
 // The engine, by its content (design/engines.md): what runs code, published
