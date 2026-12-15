@@ -855,3 +855,11 @@ dtype: float64
 ([0.7999999999999999, 0.7999999999999999], [False, False])
 == df.mean-axis1-selected-nan-head
 ([0.8, 0.8], [True, True])
+== df.mean-axis1-replaced-take
+([80.0, 80.0], [True, True])
+== df.mean-axis1-replaced-iloc-rows
+([80.0, 80.0], [True, True])
+== df.mean-axis1-replaced-loc-rows
+([80.0, 80.0], [True, True])
+== df.mean-axis1-selected-assigned-then-filtered
+([79.99999999999999, 79.99999999999999], [False, False])

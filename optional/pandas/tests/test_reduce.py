@@ -371,3 +371,24 @@ case("df.mean-axis1-selected-tail", lambda: _thresholds(_scores4().tail(2), 80))
 case("df.mean-axis1-selected-nan-iloc-rows", lambda: _thresholds(_nan_four().iloc[:2], 0.8))
 case("df.mean-axis1-selected-nan-filtered", lambda: (lambda f: _thresholds(f[[True, True, False]], 0.8))(_nan_four()))
 case("df.mean-axis1-selected-nan-head", lambda: _thresholds(_nan_four().head(2), 0.8))
+
+
+# (review 8 of #6833: a column replaced splits pandas' block into pieces; a later take isn't summed as one block)
+def _replaced_one():
+    d = pd.DataFrame([[79.8, 0.0, 80.1, 80.1, 80.1, 80.1]] * 3)
+    d[1] = [79.8] * 3
+    return d
+
+
+case("df.mean-axis1-replaced-take", lambda: _thresholds(_replaced_one().take([0, 2]), 80))
+case("df.mean-axis1-replaced-iloc-rows", lambda: _thresholds(_replaced_one().iloc[[0, 2]], 80))
+case("df.mean-axis1-replaced-loc-rows", lambda: _thresholds(_replaced_one().loc[[0, 2]], 80))
+
+
+def _selected_assigned():
+    f = _scores4()
+    f["mid"] = [80, 80, 70]
+    return f
+
+
+case("df.mean-axis1-selected-assigned-then-filtered", lambda: (lambda f: _thresholds(f[f["mid"] >= 80], 80))(_selected_assigned()))
