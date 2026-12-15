@@ -592,9 +592,12 @@ async function v2Repo() {
   put("engine/py/Cargo.toml", "[package]\n"); put("engine/py/x.py", "x = 1\n");
   put("Cargo.lock", "# lock\n");
   commit("source");
-  const { sourceOf } = await import(RULE_FILE);
-  put("wasm/pins.json", JSON.stringify({ v: 1, source: sourceOf(d, "HEAD"), modules: {} }));
-  return { d, put, commit };
+  const { sourceOf, MODULES } = await import(RULE_FILE);
+  const source = sourceOf(d, "HEAD");
+  // (every module of core's MODULES pinned, as master's pin commit writes them; `omit` leaves some out)
+  const pins = (omit = []) => JSON.stringify({ v: 1, source, modules: Object.fromEntries(MODULES.filter((n) => !omit.includes(n)).map((n) => [n, { sha256: "0".repeat(64), bytes: 1 }])) });
+  put("wasm/pins.json", pins());
+  return { d, put, commit, pins, MODULES };
 }
 
 test("pins (#16029): a real v2 commit with its own source's pins is current; a change only inside engine/py stays current; one elsewhere in engine is pending", async () => {
@@ -619,7 +622,7 @@ test("pins (SEC #16034): a commit whose rule isn't the checkout's own blob is pe
   assert.equal(ran, 0, "core's code never runs for a rule that isn't the checkout's");
 });
 
-test("pins (SEC #16034): the child's output is exactly 64 hex digits and a newline, else pending: other output, a hang, a non-zero exit", async () => {
+test("pins (SEC #16034): the child's answer is exactly core's state and the source on one line, else pending: other output, a hang, a non-zero exit", async () => {
   const r = await v2Repo();
   const c1 = r.commit("pins");
   assert.deepEqual(pinsStateAt(gitOps(r.d), c1), { state: "current" });
@@ -633,7 +636,7 @@ test("pins (SEC #16034): the child's output is exactly 64 hex digits and a newli
     ["a signal", 'process.kill(process.pid, "SIGKILL");'],
   ]) {
     const t0 = Date.now();
-    assert.match(pinsStateAt(gitOps(r.d, { coreScript: stub(body), coreTimeoutMs: 1500 }), c1).reason ?? "", /gave no source/, what);
+    assert.match(pinsStateAt(gitOps(r.d, { coreScript: stub(body), coreTimeoutMs: 1500 }), c1).reason ?? "", /gave no answer/, what);
     assert.ok(Date.now() - t0 < 10_000, `${what}: ended in time`);
   }
   // (and its environment has none of the parent's: only PATH and HOME)
@@ -646,7 +649,33 @@ test("pins (SEC #16034): the child's output is exactly 64 hex digits and a newli
 
 test("pins (#16029): this reader and core's own sourceOf agree on this checkout's real commit (so the two can't drift apart silently)", async () => {
   const core = await import(RULE_FILE);
-  const got = sourceAt(gitOps(CHECKOUT), gitOps(CHECKOUT).revParse("HEAD"));
+  const ops = gitOps(CHECKOUT), head = ops.revParse("HEAD");
+  const got = sourceAt(ops, head, ops.show(head, "wasm/pins.json"));
   assert.ok(got.source, got.reason);
   assert.equal(got.source, core.sourceOf(CHECKOUT, "HEAD"));
+});
+
+test("pins (#16163's rule): pins of the commit's own source that omit a module of core's MODULES are pending, as core's readPins has them", async () => {
+  const r = await v2Repo();
+  const ops = gitOps(r.d);
+  assert.deepEqual(pinsStateAt(ops, r.commit("pins")), { state: "current" });
+  r.put("wasm/pins.json", r.pins([r.MODULES.at(-1)]));
+  const st = pinsStateAt(ops, r.commit("a module left out"));
+  assert.equal(st.state, "pending");
+  // (core's parser says so: a core with partial pins names the module; a stricter one refuses the set)
+  assert.match(st.reason, new RegExp(`omits ${r.MODULES.at(-1).replace(/\./g, "\\.")}|pins refused by core's parser`));
+});
+
+test("pins (#16163's rule): core's own pending verdict is pending, naming the modules it omits; a malformed answer is pending too", async () => {
+  const r = await v2Repo();
+  const c1 = r.commit("pins");
+  const stub = (body) => { const f = join(mkdtempSync(join(tmpdir(), "pins-stub-")), "stub.mjs"); writeFileSync(f, body); return f; };
+  const src = JSON.parse(r.pins()).source;
+  assert.match(pinsStateAt(gitOps(r.d, { coreScript: stub(`process.stdout.write("pending ${src} sagebrush-new.wasm,other.wasm\\n");`) }), c1).reason, /omits sagebrush-new\.wasm, other\.wasm/);
+  assert.match(pinsStateAt(gitOps(r.d, { coreScript: stub(`process.stdout.write("pending ${src}\\n");`) }), c1).reason, /core's own pinsState says pending/, "core's own verdict wins even when the source matches");
+  for (const out of ["unpinned x.wasm\\n", `current ${src}`, `pending ${src} a b\\n`, `current ${src.slice(1)}\\n`]) assert.match(pinsStateAt(gitOps(r.d, { coreScript: stub(`process.stdout.write(${JSON.stringify(out)});`) }), c1).reason, /gave no answer/, out);
+  // (the child reads the commit's pins on its stdin: data, as the commit has it)
+  const seen = join(mkdtempSync(join(tmpdir(), "pins-in-")), "in.txt");
+  pinsStateAt(gitOps(r.d, { coreScript: stub(`import { readFileSync, writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(seen)}, readFileSync(0, "utf8"));`) }), c1);
+  assert.equal(readFileSync(seen, "utf8"), r.pins());
 });
