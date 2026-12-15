@@ -29,8 +29,8 @@
 //! rank. A factor base is a list of prime ideals; its generating prefix
 //! supplies relation-matrix columns. Relation elements use integral-order
 //! coordinates. Logarithms and regulators use integers scaled by 2^prec.
-//! A certified result still assumes GRH and any recorded maximal-order
-//! primality assumptions. Roots-of-unity completeness is a separate flag.
+//! See lib/_erh.py for the GRH policy. Certification leaves any recorded
+//! maximal-order primality assumptions. Roots-of-unity completeness is separate.
 
 mod config;
 mod setup;
