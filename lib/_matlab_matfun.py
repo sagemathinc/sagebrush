@@ -334,6 +334,21 @@ def _diag_idx(n, d):
     return i, j, K
 
 
+def _sylvester_adj(A, B, C):
+    """Y with A^H Y - Y B^H = C, the adjoint of X -> A X - X B, for upper triangular A and B: A^H and B^H are
+    lower triangular, so the columns go from the last, and L y = r for a lower triangular L is
+    L[::-1, ::-1] y[::-1] = r[::-1], an upper triangular solve (Codex round 5 on #16548: a lower triangular
+    matrix was passed to the upper triangular solve)"""
+    m, k = A.shape[0], B.shape[0]
+    Ah, Bh = np.conj(A.T), np.conj(B.T)
+    I = np.eye(m, dtype=np.complex128)
+    Y = np.zeros(C.shape, dtype=np.complex128)
+    for c in range(k - 1, -1, -1):
+        rhs = C[:, c] + Y[:, c + 1:] @ Bh[c + 1:, c]
+        Y[:, c] = _trisolve((Ah - Bh[c, c] * I)[::-1, ::-1], rhs[::-1])[::-1]
+    return Y
+
+
 def _sylvester_inv_sep(A, B, sylv):
     """1/sep(T_ii, T_jj), sep the smallest singular value of K: X -> T_ii X - X T_jj. Exactly, from the
     Kronecker matrix of K, when the blocks are small (m k <= 256); otherwise by alternating iteration with K^-1
@@ -349,21 +364,11 @@ def _sylvester_inv_sep(A, B, sylv):
         s = np.linalg.svd(E, compute_uv=False)
         smin = float(s[-1]) if s.size else 0.0
         return _math.inf if smin == 0 else 1.0 / smin
-    Ah, Bh = np.conj(A.T), np.conj(B.T)
-    I = np.eye(m, dtype=np.complex128)
-
-    def sylv_adj(C):
-        # (A^H lower triangular, B^H lower triangular: columns from the last)
-        Y = np.zeros(C.shape, dtype=np.complex128)
-        for c in range(k - 1, -1, -1):
-            rhs = C[:, c] + Y[:, c + 1:] @ Bh[c + 1:, c]
-            Y[:, c] = _trisolve(np.conj((Ah - Bh[c, c] * I).T[::-1, ::-1]), rhs[::-1])[::-1]
-        return Y
     C = np.ones((m, k), dtype=np.complex128) + 1j * np.arange(m * k).reshape((m, k)) / (m * k)
     C = C / np.linalg.norm(C)
     g = 0.0
     for _ in range(6):
-        Z = sylv_adj(sylv(C))
+        Z = _sylvester_adj(A, B, sylv(C))
         g = float(np.linalg.norm(Z))
         if not np.isfinite(g):
             return _math.inf
@@ -371,6 +376,39 @@ def _sylvester_inv_sep(A, B, sylv):
             return 0.0
         C = Z / g
     return _math.sqrt(g)
+
+
+def _scalar_parlett(T, fd):
+    """f(T) for an upper triangular T of distinct eigenvalues, f(t_ii) = fd, by Parlett's recurrence, a
+    superdiagonal at a time, F_ij = (T_ij (F_jj - F_ii) + sum_k (T_ik F_kj - F_ik T_kj)) / (T_jj - T_ii); and the
+    largest entry of a first-order forward error bound carried through it entrywise, as the block recurrence's"""
+    n = T.shape[0]
+    idx = np.arange(n)
+    F = np.zeros((n, n), dtype=np.complex128)
+    F[idx, idx] = fd
+    aT = np.abs(T)
+    aF = np.zeros((n, n))
+    aF[idx, idx] = np.abs(fd)
+    E = np.zeros((n, n))
+    E[idx, idx] = _EPS * aF[idx, idx]
+    for d in range(1, n):
+        i, j, K = _diag_idx(n, d)
+        # (a zero T entry contributing exactly 0, also against an infinite f value: log(0))
+        t = T[i, j]
+        num = np.where(t == 0, 0j, t * (F[j, j] - F[i, i]))
+        terms = aT[i, j] * (aF[i, i] + aF[j, j])
+        prop = aT[i, j] * (E[i, i] + E[j, j])
+        if K is not None:
+            ii, jj = i.reshape((-1, 1)), j.reshape((-1, 1))
+            a, b = T[ii, K], T[K, jj]
+            num = num + np.sum(np.where(a == 0, 0j, a * F[K, jj]) - np.where(b == 0, 0j, F[ii, K] * b), axis=1)
+            terms = terms + np.sum(aT[ii, K] * aF[K, jj] + aF[ii, K] * aT[K, jj], axis=1)
+            prop = prop + np.sum(aT[ii, K] * E[K, jj] + E[ii, K] * aT[K, jj], axis=1)
+        gap = T[j, j] - T[i, i]
+        F[i, j] = num / gap
+        aF[i, j] = np.abs(F[i, j])
+        E[i, j] = (prop + _EPS * terms) / np.abs(gap) + _EPS * aF[i, j]
+    return F, (float(np.max(np.triu(E, 1))) if n > 1 else 0.0)
 
 
 def _parlett(T, deriv, close, tol, maxterms, Q=None):
@@ -396,18 +434,22 @@ def _parlett(T, deriv, close, tol, maxterms, Q=None):
     nb = len(blocks)
     with np.errstate(all="ignore"):
         if nb == n:
-            # (every block 1-by-1: Parlett's scalar recurrence, a superdiagonal at a time,
-            # F_ij = (T_ij (F_jj - F_ii) + sum_k (T_ik F_kj - F_ik T_kj)) / (T_jj - T_ii))
-            for d in range(1, n):
-                i, j, K = _diag_idx(n, d)
-                # (a zero T entry contributing exactly 0, also against an infinite f value: log(0))
-                t = T[i, j]
-                num = np.where(t == 0, 0j, t * (F[j, j] - F[i, i]))
-                if K is not None:
-                    ii, jj = i.reshape((-1, 1)), j.reshape((-1, 1))
-                    a, b = T[ii, K], T[K, jj]
-                    num = num + np.sum(np.where(a == 0, 0j, a * F[K, jj]) - np.where(b == 0, 0j, F[ii, K] * b), axis=1)
-                F[i, j] = num / (T[j, j] - T[i, i])
+            # (every block 1-by-1: Parlett's scalar recurrence, which bypassed the error estimate before: wrong
+            # with flag 0 on diag(1:0.125:3.375)+4*diag(ones(19,1),1), Codex round 5 on #16548.  The entrywise
+            # bound is far too pessimistic to flag on alone (strongly coupled, well separated matrices exceed it
+            # with every digit right), so when it trips the recurrence is rerun on T perturbed by a fixed
+            # pattern of 8 ulps: a result that moves by more than 8 sqrt(eps) relative amplifies rounding errors
+            # by over 1/sqrt(eps), half the digits lost)
+            F, worst = _scalar_parlett(T, F[idx, idx])
+            top = float(np.max(np.abs(F))) if n else 0.0
+            tol8 = _math.sqrt(_EPS) * max(1.0, top)
+            if n > 1 and _math.isfinite(top) and not (worst <= tol8):
+                pat = (np.arange(n * n).reshape((n, n)) * 0.6180339887498949) % 1.0 - 0.5
+                Tp = np.array(T) * (1 + 8 * _EPS * pat)
+                Fd = np.asarray(deriv(np.array(Tp[idx, idx]), 0), dtype=np.complex128).reshape(-1)
+                Fp, _w = _scalar_parlett(Tp, Fd)
+                if not (float(np.max(np.abs(Fp - F))) <= 8 * tol8):
+                    ok = False
             return F, Q, ok
         err = {}
         for b in range(nb):

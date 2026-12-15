@@ -148,3 +148,37 @@ test("B2074 final round: funm on interleaved close eigenvalues with large coupli
   ].join("\n"));
   assert.deepEqual(lines(out), ["1 0", "1 1", "1", "1 1", "1"]);
 });
+
+test("B2074 round 5: funm's error estimate on blocks over 256 entries and on the scalar recurrence (Codex round 5 on #16548)", () => {
+  const out = run([
+    // (two 17-by-17 blocks, a Jordan-like one and 1.25*I: the product 289 takes the iterative sep estimate, whose
+    // adjoint solve gave a wrong estimate, so a wrong result passed with flag 0; references are 85-digit, from Codex)
+    "I = eye(17); J = I + 3*diag(ones(16, 1), 1); A = [J I; zeros(17) 1.25*I];",
+    "[F, k] = funm(A, @sin); [G, j] = funm(A, @cos);",
+    "fprintf('%d %d\\n', abs(F(1, 34) - 6.396342004682763e-8) < 1e-15 && abs(G(1, 34) + 1.027276288525536e-7) < 1e-15, k == 0 && j == 0);",
+    "A = A + diag(repmat(0:16, 1, 2))/1024; [F, k] = funm(A, @sin); [G, j] = funm(A, @cos);",
+    "fprintf('%d %d\\n', abs(F(1, 34) - 6.311373319531415e-8) < 1e-15 && abs(G(1, 34) + 1.032509778842327e-7) < 1e-15, k == 0 && j == 0);",
+    // (eigenvalues 0.125 apart, every block 1-by-1: Parlett's scalar recurrence compounded rounding errors to
+    // 0.306 against 1.29e-6 with flag 0 on every earlier revision; now rechecked and widened like the blocks)
+    "B = diag(1:0.125:3.375) + 4*diag(ones(19, 1), 1); [F, k] = funm(B, @sin); [G, j] = funm(B, @cos);",
+    "fprintf('%d %d\\n', abs(F(1, 20) - 1.290810593e-6) < 1e-14 && abs(G(1, 20) - 1.820750316e-6) < 1e-14, k == 0 && j == 0);",
+    // (a strongly coupled, well separated matrix whose error bound is pessimistic stays unflagged and accurate)
+    "C = diag(1:20) + 10*triu(ones(20), 1); [F, k] = funm(C, @exp); fprintf('%d %d\\n', norm(F - expm(C), 1) / norm(F, 1) < 1e-10, k);",
+  ].join("\n"));
+  assert.deepEqual(lines(out), ["1 1", "1 1", "1 1", "1 0"]);
+});
+
+test("B2074 round 5: the adjoint Sylvester solve against the dense Kronecker system (Codex round 5 on #16548)", () => {
+  const r = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", [
+    "import numpy as np, _matlab_matfun as mf",
+    "m, k = 6, 5",
+    "A = np.triu(np.arange(1, m * m + 1).reshape((m, m)) % 7 - 3.0) + 1j * np.triu(np.arange(m * m).reshape((m, m)) % 5 - 2.0) + 4 * np.eye(m)",
+    "B = np.triu(np.arange(k * k).reshape((k, k)) % 3 - 1.0) + 0.5 * np.eye(k)",
+    "C = (np.arange(m * k).reshape((m, k)) % 11 - 5.0) + 1j * (np.arange(m * k).reshape((m, k)) % 4)",
+    "Y = mf._sylvester_adj(A, B, C)",
+    "K = np.kron(np.eye(k), A) - np.kron(B.T, np.eye(m))",
+    "r = np.conj(K.T) @ Y.T.reshape(-1) - C.T.reshape(-1)",
+    "print(float(np.linalg.norm(r)) < 1e-12 * float(np.linalg.norm(C)), float(np.linalg.norm(Y)) > 0)",
+  ].join("\n")], { encoding: "utf8" });
+  assert.equal(r.trim(), "True True");
+});
