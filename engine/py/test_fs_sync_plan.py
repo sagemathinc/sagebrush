@@ -397,6 +397,29 @@ def test_file_under_case_clashing_folders_train():
     assert [(s.kind, s.path) for s in pl.steps] == [(P.DELETE_HERE, "FOO"), (P.DOWNLOAD, "foo/b")], pl.steps
 
 
+def test_case_clash_alias_13546():
+    # #13546 (pre-existing on master): on a case-insensitive filesystem a local or base path that names a clashing
+    # name in another case is that name here
+    # (1) an unchanged local FOO (base row FOO) against workspace FILES Foo and foo: the local file is listed with the
+    # clash and stays; it was a delete-here of FOO in both-way and download modes
+    rem = {"Foo": Remote("file", F1, A), "foo": Remote("file", F2, B_)}
+    for mode in (P.BOTH, P.DOWN, P.UP):
+        pl = P.plan({"FOO": Local(C)}, rem, {"FOO": Base(C, F1)}, mode, "lap", case_insensitive=True)
+        assert [(s.kind, s.path) for s in pl.steps] == [
+            (P.CASE_CLASH, "FOO"), (P.CASE_CLASH, "Foo"), (P.CASE_CLASH, "foo")], (mode, pl.steps)
+        assert not pl.of(P.DELETE_HERE), (mode, pl.steps)
+    # (2) a base row in another case than a type clash's local file: kept while the clash stands (it was a forget)
+    pl = P.plan({"FOO": Local(C)}, {"foo/b": Remote("file", F2, B_)}, {"Foo": Base(C, F1)}, P.BOTH, "lap",
+                case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.TYPE_CLASH, "FOO")], pl.steps
+    # ... and a base row in another case than clashing workspace files, nothing here: kept too
+    pl = P.plan({}, rem, {"FOO": Base(C, F1)}, P.BOTH, "lap", case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.CASE_CLASH, "Foo"), (P.CASE_CLASH, "foo")], pl.steps
+    # a case-sensitive filesystem: FOO is its own name, deleted in the workspace, so deleted here
+    pl = P.plan({"FOO": Local(C)}, rem, {"FOO": Base(C, F1)}, P.BOTH, "lap")
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.DELETE_HERE, "FOO"), (P.DOWNLOAD, "Foo"), (P.DOWNLOAD, "foo")], pl.steps
+
+
 def test_delete_guard():
     def guard(n_here, n_there, base_files):
         loc, rem, base = {}, {}, {}

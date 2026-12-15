@@ -1,61 +1,81 @@
 #!/usr/bin/env node
-// The automatic flake quarantine's detector (the merge queue's retries, scripts/flake-classify.mjs): a test whose
-// first attempt failed in a merge group and whose retry passed, with the group not touching it, is a flake.  Hourly, from
-// the merge-group runs' retry records, each such test gets:
+// The automatic flake quarantine's detector: a test that failed in a CI run and passed on the same code, in a change
+// that doesn't touch it, is a flake.  Hourly, from ci.yml's runs (the trains and stress runs, pull requests whose head
+// branch is batch/*, and the pushes to master and track/* branches: the merge queue is no longer used, and its retry
+// records, which this read until Dec 13 2026, stopped coming, so it saw nothing for days), each such test gets:
 //   - one issue (labels flake-quarantine and tech-debt), naming it, every run it failed in, and its 2-day deadline;
 //     an issue open past the deadline is escalated (label flake-escalated, and a comment saying so), once;
 //   - an entry in test/quarantine.json (scripts/quarantine.mjs: skipped in the gate, run in the long tier), expiring 7
 //     days after its issue opened, through one pull request from QUARANTINE_BRANCH that changes only that file, opened
-//     by the pins App so CI runs on it; it is queued by a person after its review, never by this script.  A test it
-//     can't skip (a file CI runs outside the wrapper, a failure of a whole file) or must not skip (a web suite, a
-//     security, unsafe-Rust or records test) gets its issue only, which says why;
+//     by the pins App so CI runs on it; it is queued by a person after its review, never by this script.  A security,
+//     unsafe-Rust or records test, and a web suite, get an entry like any other (no flaky test stays on the gate:
+//     William, Dec 13 2026; they still run nightly), and their issue says what they are and that their owner fixes
+//     them; a web entry is its whole suite (scripts/web-tests.mjs skips a listed suite, never one test in it).  A test
+//     it can't skip (a file CI runs outside the wrapper, a failure of a whole file) gets its issue only, which says why;
 //   - when an entry expires with its issue still open, the issue is escalated, and the entry left as it is: the test
 //     isn't put back on the gate, and the entry isn't renewed, without a person deciding; an entry whose issue was
 //     closed leaves the list in the same pull request, the test back on the gate; closed other than as fixed (not
 //     planned, a duplicate, no reason), the issue says so, once.
 // More than MAX_NEW new flaky tests in one run is not flakiness: one "many tests flaky at once" issue instead.
 //
+// "Passed on the same code" is one of (the same job, its name with its matrix values, in both):
+//   - another attempt of the same run (a rerun: GitHub's run attempts), the job failing in one and passing in another;
+//   - another run of the same event at the same tree (the stress sweep: ten batch/stress-* pull requests whose heads
+//     differ only by empty commits or workflow-only edits, so their head commits' trees are compared, not their shas;
+//     a push's run and a pull request's never compare, since the gate skips the quarantined tests a push runs).
+// The failing tests are parsed from the failed job's own log (scripts/flake-classify.mjs's failingTests), and the
+// passing job's log must show each of them run and passed (a job passes with a quarantined test skipped).  A run whose
+// change touches the test (a train's pull request at the revision the run tested, every commit of a push) doesn't
+// count: a new flaky test is its change's bug.  A stress run's failures are checked against no change (it has none of
+// its own).  Whatever isn't known (a log naming only some failures, a change GitHub can't list whole, or without a
+// file's patch) counts for nothing: a test is quarantined only when shown flaky.
+//
 //   node scripts/flake-quarantine.mjs [--hours N] [--dry-run]
-//            the merge-group runs created in the last N hours (default 4); --dry-run prints what it would do.
+//            the runs created in the last N hours (default 4); --dry-run prints what it would do.
 //            Environment: GITHUB_TOKEN (actions read, issues write), GH_TOKEN (the pins App's: contents and pull
 //            requests write, for QUARANTINE_BRANCH and its pull request only), GITHUB_REPOSITORY.
 //
-// The retry records are artifacts of merge-group runs, which run pull requests' code, so a record is read as a pointer
-// and nothing more: its first and retried jobs are read back from GitHub (in this run, the first failed, the retry
-// passed), and the failing tests are parsed from the first job's own log here.
+// The runs run pull requests' code, so nothing a run uploaded is read: its jobs, their conclusions and their logs come
+// from GitHub's own records, and a log is parsed as text here.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { crateDirs, failingTests } from "./flake-classify.mjs";
+import { crateDirs, failingTests, lines, repoAt, resolveSources, touches } from "./flake-classify.mjs";
 import { LIST, MAX_DAYS, UNWIRED, problems } from "./quarantine.mjs";
 
 export const LABEL = "flake-quarantine", ESCALATED = "flake-escalated", DEBT = "tech-debt";
 export const QUARANTINE_BRANCH = "pins/quarantine";
 export const DEADLINE_DAYS = 2, MAX_NEW = 5;
 export const HEALTH_TITLE = "Merge queue: many tests flaky at once";
-// (never skipped by a bot: a security, unsafe-Rust or records test goes to a person)
+// (a security, unsafe-Rust or records test: quarantined like any other since Dec 13 2026, its issue naming its owner)
 const PROTECTED = /security|unsafe|records/i;
 // (the body's first line only: a test name quoted further down can't pose as the marker)
 const MARK = /^<!-- flake-quarantine (\{.*?\}) -->/;
 
+const SHA = /^[0-9a-f]{40}$/;
 const day = (iso) => iso.slice(0, 10);
 const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 export const keyOf = (t) => JSON.stringify([t.suite, t.name, t.file ?? null, t.binary ?? null]);
 // (a name in an issue: one line, bounded, in a code span that can't be closed early)
 const code = (s) => "`" + String(s).replace(/[`\r\n]/g, "'").slice(0, 300) + "`";
 
-// Why a test can't, or mustn't, be skipped automatically; null when it can.
+// Why a test can't be skipped automatically; null when it can.  (A security, unsafe-Rust or records test, and a web
+// suite, were never skipped by the bot until Dec 13 2026; now they are, and ownerNote says so in their issue.)
 export function noSkip(t) {
-  if (PROTECTED.test(`${t.name} ${t.file ?? ""} ${t.binary ?? ""}`)) return "a security, unsafe-Rust or records test: a person decides";
-  // (a web suite's name doesn't say whether it is a security or records suite: test-frame-ancestors.mjs and
-  // test-signer-gate-census.mjs are, and PROTECTED misses them; scripts/web-tests.mjs skips a listed one, but only a
-  // person lists it)
-  if (t.suite === "web") return "a web suite: its name doesn't say whether it guards security or records, so a person decides";
   if (t.wholeFile) return "the whole file failed, not one test";
   if (t.suite === "node" && Object.hasOwn(UNWIRED, t.file)) return `${t.file} is also run by ${UNWIRED[t.file]}, which doesn't read the list`;
-  if (t.suite !== "node" && t.suite !== "rust") return `a ${t.suite} test`;
+  if (t.suite !== "node" && t.suite !== "rust" && t.suite !== "web") return `a ${t.suite} test`;
+  return null;
+}
+
+export const isProtected = (t) => PROTECTED.test(`${t.name} ${t.file ?? ""} ${t.binary ?? ""}`);
+
+// What a test's issue says of a test whose owner must look at it, quarantined or not; null for any other.
+export function ownerNote(t) {
+  if (isProtected(t)) return "a security, unsafe-Rust or records test: its owner fixes it (quarantined like any other since Dec 13 2026; it still runs nightly)";
+  // (a web suite's name doesn't say whether it is a security or records suite: test-frame-ancestors.mjs and
+  // test-signer-gate-census.mjs are, and PROTECTED misses them)
+  if (t.suite === "web") return "a web suite, quarantined whole: it may guard security or records (its name doesn't say), so its owner fixes it";
   return null;
 }
 
@@ -89,13 +109,14 @@ export function issueBody(test, runs, opened, repoUrl, why) {
   const { sources, touched, ...plain } = test;
   const lines = [
     `<!-- flake-quarantine ${JSON.stringify({ test: plain, runs }).replace(/-->/g, "--\\u003e")} -->`,
-    `A merge-queue run failed on this test, and the same job passed when run again on the same commit, in a group that didn't change the test: a flake (the CI flake rule).`,
+    `A CI run failed on this test, and the same job passed on the same code (another attempt of the run, or another run at the same tree), in a change that doesn't touch the test: a flake (the CI flake rule).`,
     "",
     `- suite: ${test.suite}`,
     `- test: ${code(test.name)}`,
     ...(test.file ? [`- file: ${code(test.file)}`] : []),
     ...(test.binary ? [`- nextest binary: ${code(test.binary)}`] : []),
     `- due: ${addDays(opened, DEADLINE_DAYS)} (fixed, or escalated)`,
+    ...(ownerNote(test) ? [`- owner: ${ownerNote(test)}`] : []),
     why ? `- not quarantined automatically: ${why}` : `- quarantined in test/quarantine.json until ${addDays(opened, MAX_DAYS)}: skipped in the gate, still run in the long tier`,
     "",
     "Failed in:",
@@ -180,50 +201,194 @@ export function nextList(list, p) {
 }
 
 // ---- GitHub
-// (gh with exactly this token: the workflow's for reading runs, artifacts and logs and for issues, the App's only for
+// (gh with exactly this token: the workflow's for reading runs, jobs, commits and logs and for issues, the App's only for
 // the list's branch and pull request; raw: the answer's bytes)
 export const ghWith = (token, raw = false) => (args, input) =>
   execFileSync("gh", args, { encoding: raw ? "buffer" : "utf8", maxBuffer: raw ? 1 << 24 : 1 << 28, input, env: { ...process.env, GH_TOKEN: token }, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
 const json = (s) => (s.trim() ? JSON.parse(s) : null);
 
-// The flakes in the merge-group runs created since `since` (ISO): [{test, run}], each read back from GitHub.
-export function collect(gh, ghRaw, repo, since, crates) {
-  const runs = gh(["api", "--paginate", `repos/${repo}/actions/workflows/ci.yml/runs?event=merge_group&created=>=${since}&per_page=100`, "--jq", ".workflow_runs[] | select(.status == \"completed\") | .id"])
-    .split("\n").filter(Boolean).map(Number);
+// What a ci.yml run is to the detector: "train" or "stress" (a pull request from this repository whose head branch is
+// batch/*, batch/stress-* the stress sweep's), "push" (to master or a track/* branch), or null (not read: any other
+// pull request, a fork's batch/* branch included, a merge group, the schedule, a dispatch).
+export function sourceOf(run, repo) {
+  const branch = String(run.head_branch ?? "");
+  if (run.event === "pull_request") {
+    if (run.head_repository?.full_name !== repo || !branch.startsWith("batch/")) return null;
+    return branch.startsWith("batch/stress-") ? "stress" : "train";
+  }
+  if (run.event === "push" && (branch === "master" || branch.startsWith("track/"))) return "push";
+  return null;
+}
+
+// A change's diff as flake-classify's touches reads it, from GitHub's file list ({filename, previous_filename, patch,
+// changes}): {files, text}; undefined when a changed file comes without its patch (GitHub leaves out a large one's), so
+// its changed lines, which may name the test, aren't known (a binary file, or a rename alone, changes no line).
+export function diffOf(files) {
+  const names = new Set(), text = [];
+  for (const f of files) {
+    names.add(f.filename);
+    if (f.previous_filename) names.add(f.previous_filename);
+    if (typeof f.patch !== "string" && !(f.changes === 0)) return undefined;
+    for (const l of String(f.patch ?? "").split("\n")) if (/^[+-]/.test(l)) text.push(l.slice(1));
+  }
+  return { files: names, text: text.join("\n") };
+}
+
+// Whether a job's log shows the test run and passed: a job passes with a test it didn't run (a quarantined test or web
+// suite, skipped in the gate; a suite that skips itself), so its success alone proves nothing (the review of #14267).
+//   rust: nextest's PASS line for its binary and name; node: node:test's "✔ NAME" (the spec reporter doesn't say the
+//   file: a test of the same name in another file of the job counts); web: web-tests' START line naming its script,
+//   and no FAILED line naming it.  A whole file's failure names no test, so it is never shown passed.
+export function passedIn(log, t) {
+  const ls = lines(log);
+  if (t.suite === "rust")
+    return ls.some((l) => {
+      const m = /^\s*PASS\s+\[\s*[\d.]+s\]\s+(?:\(\s*\d+\/\d+\)\s+)?(\S+)\s+(\S+)\s*$/.exec(l);
+      return !!m && m[1] === t.binary && m[2] === t.name;
+    });
+  if (t.suite === "node") return !t.wholeFile && ls.some((l) => /^\s*✔ (.+?)(?: \([\d.]+m?s\))?$/.exec(l)?.[1] === t.name);
+  if (t.suite === "web") {
+    const names = (l, re) => re.test(l) && l.split(/\s+/).includes(t.name);
+    return ls.some((l) => names(l, /^START \S+: /)) && !ls.some((l) => names(l, /^FAILED /));
+  }
+  return false;
+}
+
+// The flakes among runs: [{test, run}].  runs: [{id, event, tree, jobs: [{id, name, conclusion}] (every attempt's),
+// diff()}]: diff() is the run's change ({files, text}), null for a stress run (no change of its own), undefined when
+// it isn't known (a run whose failures then don't count).  The runs of one event at one tree are one group (a run
+// without a tree, its own); within a group, a job that failed (in an attempt of a run) and passed (in another attempt
+// of it, or in another run) under the same name: each test its failed attempt's log names, all of them, that a passed
+// one's log shows passing (passedIn) is a flake, except one the failed run's change touches.  log(job id) is a job's
+// log.
+export function flakesIn(runs, logOf, crates = {}, at = repoAt()) {
+  const logs = new Map();
+  const log = (id) => (logs.has(id) ? logs.get(id) : (logs.set(id, logOf(id)), logs.get(id)));
+  const groups = new Map();
+  for (const r of runs) {
+    const k = r.tree ? `${r.event}\0${r.tree}` : `run\0${r.id}`;
+    groups.set(k, [...(groups.get(k) ?? []), r]);
+  }
   const out = [];
-  const dir = mkdtempSync(join(tmpdir(), "sb-flake-quarantine-"));
-  try {
-    for (const run of runs) {
-      const arts = gh(["api", "--paginate", `repos/${repo}/actions/runs/${run}/artifacts?per_page=100`, "--jq", ".artifacts[] | select(.name | startswith(\"retry-record-\")) | select(.expired | not) | .id"])
-        .split("\n").filter(Boolean).map(Number);
-      for (const art of arts) {
-        let rec;
-        try {
-          writeFileSync(join(dir, "a.zip"), ghRaw(["api", `repos/${repo}/actions/artifacts/${art}/zip`]));
-          rec = JSON.parse(execFileSync("unzip", ["-p", join(dir, "a.zip"), "retry-record.json"], { encoding: "utf8", maxBuffer: 1 << 24 }));
-        } catch (e) {
-          console.error(`flake-quarantine: run ${run}'s artifact ${art} unreadable: ${String(e.message).split("\n")[0]}`);
+  for (const group of groups.values()) {
+    const byName = new Map();
+    for (const r of group)
+      for (const j of r.jobs) {
+        const e = byName.get(j.name) ?? { failed: [], passed: [] };
+        if (j.conclusion === "failure") e.failed.push({ job: j, run: r });
+        else if (j.conclusion === "success") e.passed.push(j);
+        byName.set(j.name, e);
+      }
+    for (const [name, e] of byName) {
+      if (!e.passed.length) continue;
+      for (const { job, run } of e.failed) {
+        const { tests, complete } = failingTests(log(job.id), crates);
+        if (!complete) {
+          console.error(`flake-quarantine: run ${run.id}'s ${name} (job ${job.id}): its log doesn't name every failure: skipped`);
           continue;
         }
-        if (rec?.decision?.decision !== "flaky") continue;
-        const job = (u) => Number(/\/actions\/runs\/(\d+)\/job\/(\d+)$/.exec(u ?? "")?.[2] ?? /^(\d+)$/.exec(String(u))?.[1] ?? NaN);
-        const [first, retry] = [job(rec.attempt1?.log_url), job(rec.attempt2?.log_url)];
-        if (!Number.isInteger(first) || !Number.isInteger(retry)) continue;
-        const j1 = json(gh(["api", `repos/${repo}/actions/jobs/${first}`])), j2 = json(gh(["api", `repos/${repo}/actions/jobs/${retry}`]));
-        // (both jobs this run's, the first failed and the retry passed, as GitHub says, not as the record says)
-        if (j1?.run_id !== run || j2?.run_id !== run || j1.conclusion !== "failure" || j2.conclusion !== "success") {
-          console.error(`flake-quarantine: run ${run}: the record's jobs ${first}/${retry} don't read back as a failure and a passing retry: skipped`);
+        const diff = run.diff();
+        if (diff === undefined) {
+          console.error(`flake-quarantine: run ${run.id}: its change isn't known, so whether it touches ${tests.map((t) => t.name).join(", ")} isn't: skipped`);
           continue;
         }
-        const { tests, complete } = failingTests(gh(["api", `repos/${repo}/actions/jobs/${first}/logs`]), crates);
-        if (!complete) continue;
-        for (const test of tests) out.push({ test: { ...test, sources: undefined, touched: undefined }, run });
+        for (const test of tests) {
+          if (diff && touches(diff, resolveSources({ ...test, sources: [...(test.sources ?? [])] }, at, crates))) {
+            console.error(`flake-quarantine: run ${run.id}: ${test.name} failed and passed, but its change touches it: its own bug, not a flake`);
+            continue;
+          }
+          if (!e.passed.some((j) => passedIn(log(j.id), test))) {
+            console.error(`flake-quarantine: run ${run.id}: ${test.name} failed, and no passing ${name} shows it passed (skipped there, or not run): not a flake`);
+            continue;
+          }
+          out.push({ test: { ...test, sources: undefined, touched: undefined }, run: run.id });
+        }
       }
     }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
   return out;
+}
+
+// The flakes in ci.yml's trains, stress runs and pushes created since `since` (ISO): [{test, run}], each read from
+// GitHub.  (A change GitHub lists 300 files of, its comparison's limit, isn't known whole, so its run's failures don't
+// count.)
+export function collect(gh, repo, since, crates, at = repoAt()) {
+  const pages = (path) => json(gh(["api", "--paginate", "--slurp", path])) ?? [];
+  const runs = [];
+  for (const event of ["pull_request", "push"])
+    for (const p of pages(`repos/${repo}/actions/workflows/ci.yml/runs?event=${event}&created=>=${since}&per_page=100`))
+      for (const r of p.workflow_runs ?? []) if (r.status === "completed" && sourceOf(r, repo)) runs.push(r);
+  // every attempt's jobs (a job a rerun didn't rerun is listed once, by its id)
+  const jobsOf = (r) => {
+    const seen = new Map();
+    for (let n = 1; n <= (r.run_attempt ?? 1); n++)
+      for (const p of pages(`repos/${repo}/actions/runs/${r.id}/attempts/${n}/jobs?per_page=100`))
+        for (const j of p.jobs ?? []) seen.set(j.id, { id: j.id, name: j.name, conclusion: j.conclusion });
+    return [...seen.values()];
+  };
+  const withJobs = runs.map((r) => ({ r, jobs: jobsOf(r) }));
+  if (!withJobs.some(({ jobs }) => jobs.some((j) => j.conclusion === "failure"))) return [];
+  const commits = new Map();
+  const commit = (sha) => {
+    if (!commits.has(sha)) {
+      try {
+        commits.set(sha, json(gh(["api", `repos/${repo}/commits/${sha}`])));
+      } catch (e) {
+        console.error(`flake-quarantine: commit ${sha} unreadable: ${String(e.message).split("\n")[0]}`);
+        commits.set(sha, null);
+      }
+    }
+    return commits.get(sha);
+  };
+  // (a change between two commits, base...head as GitHub compares them, from their merge base: undefined when it can't
+  // be read, or lists 300 files, GitHub's limit, so it may not be whole)
+  const compare = (base, head) => {
+    if (!SHA.test(base ?? "") || !SHA.test(head ?? "")) return undefined;
+    try {
+      const files = json(gh(["api", `repos/${repo}/compare/${base}...${head}`]))?.files;
+      return Array.isArray(files) && files.length < 300 ? diffOf(files) : undefined;
+    } catch (e) {
+      console.error(`flake-quarantine: ${base}...${head} unreadable: ${String(e.message).split("\n")[0]}`);
+      return undefined;
+    }
+  };
+  // (a branch's pushes, {after: before}, from the repository's activity: a run records only the push's last commit)
+  const pushes = new Map();
+  const pushedBefore = (branch, after) => {
+    if (!pushes.has(branch)) {
+      const m = new Map();
+      try {
+        for (const a of json(gh(["api", `repos/${repo}/activity?ref=${encodeURIComponent(`refs/heads/${branch}`)}&activity_type=push&per_page=100`])) ?? []) m.set(a.after, a.before);
+      } catch (e) {
+        console.error(`flake-quarantine: ${branch}'s pushes unreadable: ${String(e.message).split("\n")[0]}`);
+      }
+      pushes.set(branch, m);
+    }
+    return pushes.get(branch).get(after);
+  };
+  // the run's change: a stress run's, none; a train's, its pull request at the revision the run tested (its base then
+  // to its head then, not the pull request as it is now); a push's, every commit it pushed (before...after, not only
+  // the last; a new branch's push, whose before is zeros, isn't known)
+  const diff = (r) => () => {
+    const kind = sourceOf(r, repo);
+    if (kind === "stress") return null;
+    if (kind === "push") {
+      const before = pushedBefore(r.head_branch, r.head_sha);
+      return before && !/^0+$/.test(before) ? compare(before, r.head_sha) : undefined;
+    }
+    // (from the merge base of its base and the head the run tested: what the pull request changes at that revision,
+    // whatever it has been pushed since)
+    return compare(r.pull_requests?.[0]?.base?.sha, r.head_sha);
+  };
+  const log = (id) => {
+    try {
+      return gh(["api", `repos/${repo}/actions/jobs/${id}/logs`]);
+    } catch (e) {
+      console.error(`flake-quarantine: job ${id}'s log unreadable: ${String(e.message).split("\n")[0]}`);
+      return "";
+    }
+  };
+  return flakesIn(withJobs.map(({ r, jobs }) => ({ id: r.id, event: r.event, tree: commit(r.head_sha)?.commit?.tree?.sha ?? null, jobs, diff: diff(r) })), log, crates, at);
 }
 
 function main(argv) {
@@ -238,7 +403,7 @@ function main(argv) {
   const repoUrl = `https://github.com/${repo}`;
   const now = new Date(), today = day(now.toISOString());
   const since = new Date(now - hours * 3600000).toISOString().slice(0, 19) + "Z";
-  const flakes = collect(gh, ghWith(process.env.GITHUB_TOKEN, true), repo, since, crateDirs());
+  const flakes = collect(gh, repo, since, crateDirs());
   const issues = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/issues?labels=${LABEL}&state=all&since=${addDays(today, -60)}T00:00:00Z&per_page=100`]))
     .flat().filter((i) => !i.pull_request).map((i) => ({ ...i, labels: i.labels.map((l) => l.name) }));
   const list = JSON.parse(readFileSync(LIST, "utf8"));
@@ -248,17 +413,17 @@ function main(argv) {
   const say = (n, body) => gh(["api", `repos/${repo}/issues/${n}/comments`, "-F", "body=@-"], body);
   if (p.health) {
     const open = issues.find((i) => i.state === "open" && i.title === HEALTH_TITLE);
-    const body = `${p.health.count} tests failed and then passed on a retry within ${hours} hours: more likely master or the machines are broken than ${p.health.count} tests flaky. Nothing was quarantined.\n\n${p.health.tests.slice(0, 30).map((t) => `- ${code(t)}`).join("\n")}\n\nRuns: ${p.health.runs.slice(0, 30).map((r) => `${repoUrl}/actions/runs/${r}`).join(" ")}`;
+    const body = `${p.health.count} tests failed and passed on the same code within ${hours} hours: more likely master or the machines are broken than ${p.health.count} tests flaky. Nothing was quarantined.\n\n${p.health.tests.slice(0, 30).map((t) => `- ${code(t)}`).join("\n")}\n\nRuns: ${p.health.runs.slice(0, 30).map((r) => `${repoUrl}/actions/runs/${r}`).join(" ")}`;
     if (open) say(open.number, body);
     else gh(["api", `repos/${repo}/issues`, "-f", `title=${HEALTH_TITLE}`, "-f", `labels[]=${LABEL}`, "-f", `labels[]=${ESCALATED}`, "-F", "body=@-"], body);
   }
   for (const o of p.open) {
-    const n = json(gh(["api", `repos/${repo}/issues`, "-f", `title=Flaky test: ${o.test.name.replace(/[\r\n]/g, " ").slice(0, 200)}`, "-f", `labels[]=${LABEL}`, "-f", `labels[]=${DEBT}`, ...(o.why?.startsWith("a security") ? ["-f", `labels[]=${ESCALATED}`] : []), "-F", "body=@-"], issueBody(o.test, o.runs, today, repoUrl, o.why))).number;
+    const n = json(gh(["api", `repos/${repo}/issues`, "-f", `title=Flaky test: ${o.test.name.replace(/[\r\n]/g, " ").slice(0, 200)}`, "-f", `labels[]=${LABEL}`, "-f", `labels[]=${DEBT}`, ...(isProtected(o.test) ?["-f", `labels[]=${ESCALATED}`] : []), "-F", "body=@-"], issueBody(o.test, o.runs, today, repoUrl, o.why))).number;
     console.log(`flake-quarantine: opened #${n} for ${o.test.name}`);
   }
   for (const u of p.update) {
     gh(["api", "-X", "PATCH", `repos/${repo}/issues/${u.number}`, "-F", "body=@-"], issueBody(u.test, u.runs, u.created, repoUrl, skipReason(u.test)));
-    say(u.number, `Failed again, then passed on its retry: ${u.runs.slice(-3).map((r) => `${repoUrl}/actions/runs/${r}`).join(" ")}`);
+    say(u.number, `Failed again, and passed on the same code:${u.runs.slice(-3).map((r) => `${repoUrl}/actions/runs/${r}`).join(" ")}`);
   }
   for (const e of p.escalate) {
     gh(["api", `repos/${repo}/issues/${e.number}/labels`, "-f", `labels[]=${ESCALATED}`]);
