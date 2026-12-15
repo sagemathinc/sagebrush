@@ -159,7 +159,9 @@ export const LATEX_LAZY_CAPS = {
   //  master 20fa7425, + 64)
   // (18,359 / 7,685: Dec 10 2026, latex_check's message for a control sequence KaTeX doesn't know in math ("mathcommand",
   //  #5907): 18,295 / 7,621 measured over master 40059c08's 18,171 / 7,582, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18359, gzip: 7685 },
+  // (18,365 / 7,690: Dec 15 2026, that change merged with master after #5734: 18,301 / 7,626 measured on the shipped
+  //  build, + 64)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18365, gzip: 7690 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';

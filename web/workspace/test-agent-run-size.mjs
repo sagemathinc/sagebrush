@@ -131,7 +131,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // (176,689 / 64,323: Dec 15 2026, a control sequence KaTeX doesn't know in math said at its line merged with master (after
 //  the parser change and notebook HTML's integer attributes above): 176,625 / 64,303 measured on the shipped build, + 64 raw;
 //  the gzip fits master's cap)
-const AGG_RAW = 176689, AGG_GZIP = 64323;
+// (176,734 / 64,395: Dec 15 2026, a control sequence KaTeX doesn't know in math said at its line merged with master after
+//  the .bib stop after its last line (#5734): 176,670 / 64,331 measured on the shipped build, + 64)
+const AGG_RAW = 176734, AGG_GZIP = 64395;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
