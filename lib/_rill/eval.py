@@ -50,8 +50,7 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require"} | _T_F_DISTRIBU
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
 # (sample and sample.int force their arguments in R's order, which depends on the population: rng.py)
-CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int",
-                 "list2env"}
+CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int"}
 LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate", "plot"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
@@ -646,7 +645,9 @@ class Session:
                 return self._invoke(candidate, call, konts)
             # (a promise is forced and its value tried, the global environment's too: delayedAssign("f",
             # function(x) x * 2); f(3) is 6, R 4.5.3; a value that isn't a function goes on past its frame)
-            if isinstance(candidate, _Promise):
+            # (a global promise isn't forced inside with()'s data, whose names would leak into it: it is forced
+            # later in its own environment, R 4.5.3's value, #16133)
+            if isinstance(candidate, _Promise) and (owner is not None or not self.scopes and self.data_columns is None):
                 konts.append(("find_function", call, _PAST_GLOBAL if owner is None else owner.parent))
                 return "eval", candidate, None
             if owner is None:
@@ -1582,6 +1583,10 @@ def _argument_order(name, sig, plan, count):
         if name in FORMAL_ORDER:
             fs = sig.formals
             order.sort(key=lambda j: fs.index(plan[j]))
+        if name == "list2env" and "envir" in plan:
+            # (R 4.5.3's list2env forces parent, hash and size only for new.env() when envir is NULL: given an
+            # envir, they reach the builtin unevaluated, which forces them if envir turns out NULL, #16133)
+            order = [j for j in order if plan[j] not in ("parent", "hash", "size")]
         if name == "rm" and "envir" in plan:
             # (R 4.5.3's rm forces pos only through envir's default: rm(z, pos = {x <- 1; 1}, envir = e) leaves x
             # alone, #16133)

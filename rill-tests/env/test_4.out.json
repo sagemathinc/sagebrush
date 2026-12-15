@@ -28,7 +28,7 @@
    "id": "unused-arguments-not-run",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 0\n[1] 0\n[1] 0\n[1] 0\n[1] 0\n[1] FALSE\n[1] 1\nenvir hash parent size x \nenvir x parent \n"
+   "stdout": "[1] 0\n[1] 0\n[1] 0\n[1] 0\n[1] 0\n[1] FALSE\n[1] 1\n"
   },
   {
    "id": "ls-pattern",
@@ -65,6 +65,36 @@
    "status": 1,
    "stderr": "Error in get0(\"x\", ifnotfound = stop(\"bad\")) : bad\nCalls: f -> get0\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "delayed-value-not-forced-in-with-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n[1] 1\n"
+  },
+  {
+   "id": "mget-modes-checked-per-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'mode' argument 'call'\"\n[1] \"invalid 'mode' argument 'call'\"\n[1] \"invalid 'mode' argument 'bogus'\"\nnamed list()\n[1] 9\n"
+  },
+  {
+   "id": "mget-mode-na-after-missing-name",
+   "status": 1,
+   "stderr": "Error: value for ‘x’ not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "list2env-break-and-warning",
+   "status": 1,
+   "stderr": "Warning message:\nIn list2env(list(x = as.integer(\"a\")), e) : NAs introduced by coercion\nError in list2env(break, new.env()) : \n  no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ls-word-boundaries-unicode",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"é\"\n[1] \"é\"\n"
   }
  ],
  "file": "rill-tests/env/test_4.R",

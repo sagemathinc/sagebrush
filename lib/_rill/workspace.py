@@ -139,7 +139,8 @@ def _ls(sess, call, args):
         raise NotSupported("ls(pattern =) other than one string")
     from .rregex import translate
     try:
-        rx = re.compile(translate(pattern.data[0], env, "ls(pattern =)"), re.DOTALL)
+        # (checked against the names listed, the snapshot taken before pattern ran, #16133)
+        rx = re.compile(translate(pattern.data[0], names, "ls(pattern =)"), re.DOTALL)
     except re.error:
         raise NotSupported("ls(pattern =) with a pattern Rill can't compile as a regular expression")
     return RVector("character", [k for k in names if rx.search(k)])

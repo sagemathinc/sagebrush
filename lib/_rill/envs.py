@@ -194,6 +194,8 @@ def _matches(sess, v, mode):
         return True
     if mode in ("integer", "double"):
         mode = "numeric"
+    if mode == "closure":
+        return isinstance(_value(sess, v), RClosure)
     return _mode_of(_value(sess, v)) == mode
 
 
@@ -360,19 +362,12 @@ def _named_list(x, call):
 
 
 def list2env(sess, call, args):
-    return Callback(framed(_list2env(sess, call, args), call, "list2env"))
-
-
-def _list2env(sess, call, args):
-    """list2env(x, envir = NULL, parent, hash, size): as promises (eval.CALLBACK_DOTS), forced as R 4.5.3's body
-    does: envir first; only when it is NULL new.env(hash, parent, size), hash's default reading x; x last.  An
-    envir given leaves parent, hash and size unevaluated (#16133)."""
-    args = yield from force_in(args, ["envir"])
-    envir = _arg(args, "envir")
-    if envir is None or envir is NULL:
-        args = yield from force_in(args, (["hash"] if _arg(args, "hash") is not None else ["x"]) + ["parent", "size"])
-    args = yield from force_in(args, ["x"])
-    return _list2env_forced(sess, call, args)
+    """list2env(x, envir = NULL, parent, hash, size).  With envir given, eval's argument order (list2env, like rm's
+    pos) leaves parent, hash and size unevaluated, as LazyArg: R 4.5.3 forces them only to make a new environment,
+    when envir is NULL, so they are forced here then (#16133)."""
+    nul = _arg(args, "envir") in (None, NULL)
+    return _list2env_forced(sess, call, [(f, force_arg(sess, v) if nul and f in ("parent", "hash", "size")
+                                          and isinstance(v, LazyArg) else v) for f, v in args])
 
 
 def _list2env_forced(sess, call, args):
@@ -562,14 +557,8 @@ def mget(sess, call, args):
         raise RError("invalid first argument", call)
     if any(n is None for n in x.data):
         raise NotSupported("mget() of NA as a name")
-    # (one mode for every name, or one per name: R 4.5.3, #16133)
-    m = _arg(args, "mode")
-    if isinstance(m, RVector) and m.type == "character" and len(m.data) > 1:
-        if len(m.data) != len(x.data):
-            raise RError("wrong length for '%s' argument" % "mode", call)
-        modes = [_mode(RVector("character", [e]), call) for e in m.data]
-    else:
-        modes = [_mode(m, call)] * len(x.data)
+    # (one mode for every name, or one per name, each checked as its name is looked up: R 4.5.3, #16133)
+    modes = _mget_modes(_arg(args, "mode"), len(x.data), call)
     inherits = _arg(args, "inherits")
     inherits = False if inherits is None else _flag(inherits, "inherits")
     frame = _where(sess, args, call, "mget()")
@@ -588,7 +577,7 @@ def mget(sess, call, args):
         for i, name in enumerate(x.data):
             if name == "":
                 raise RError("invalid name in position %d" % (i + 1), call)
-            v = find(sess, frame, name, inherits, modes[i], "mget")
+            v = find(sess, frame, name, inherits, _mget_mode(modes, i, call), "mget")
             if v is _NOT_FOUND:
                 if missing is MISSING:
                     # (R names no call, even inside a function: "Error: value for 'a' not found", in curly quotes)
@@ -599,6 +588,31 @@ def mget(sess, call, args):
                 v = missing.data[j] if isinstance(missing, RList) else RVector(missing.type, [missing.data[j]])
             out.append(_forced_value(sess, v, call))
         return RList(out, {"names": RVector("character", list(x.data))})
+
+
+# (the modes mget() takes, R 4.5.3: a type's name or "any", "numeric", "function", "closure", "name"; "call" isn't
+# one, and an invalid one is an error only when its name is looked up)
+_MGET_MODES = {"any", "numeric", "function", "closure", "name", "symbol", "logical", "integer", "double", "complex",
+               "character", "list", "environment"}
+
+
+def _mget_modes(m, n, call):
+    """mget(mode =): a character vector of one mode or n (none for no names), else R's errors."""
+    if m is None:
+        return ["any"]
+    if not (isinstance(m, RVector) and m.type == "character"):
+        raise RError("invalid '%s' argument" % "mode", call)
+    if len(m.data) != 1 and len(m.data) != n:
+        raise RError("wrong length for '%s' argument" % "mode", call)
+    return list(m.data)
+
+
+def _mget_mode(modes, i, call):
+    """Name i's mode, checked now: "invalid 'mode' argument 'call'" for one mget() doesn't take."""
+    m = modes[i if len(modes) > 1 else 0]
+    if m not in _MGET_MODES:
+        raise RError("invalid 'mode' argument '%s'" % ("NA" if m is None else m), call)
+    return {"symbol": "name"}.get(m, m)
 
 
 def delayed_assign(sess, call, args):

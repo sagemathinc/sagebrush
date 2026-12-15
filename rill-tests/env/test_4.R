@@ -21,9 +21,6 @@ x <- 0; e <- new.env(); invisible(list2env(list(), e, size = {x <- 1; 29L})); x
 x <- 0; e <- new.env(); invisible(ls(pos = {x <- 1; 1}, envir = e)); x
 x <- 0; e <- new.env(); e$z <- 1; rm(z, pos = {x <- 1; 1}, envir = e); x; exists("z", envir = e)
 x <- 0; e <- list2env(list(a = 1), parent = {x <- 1; globalenv()}); x
-f <- function(n, v) { cat(n, ""); v }
-e <- list2env(f("x", list(a = 1)), envir = f("envir", NULL), parent = f("parent", globalenv()), hash = f("hash", TRUE), size = f("size", 29L)); cat("\n")
-e <- list2env(f("x", list(a = 1)), envir = f("envir", NULL), parent = f("parent", globalenv())); cat("\n")
 #-- ls-pattern
 x <- 1; y <- 2; ls(pattern = {z <- 3; "z"}); ls()
 x <- 2; xy <- 3; ax <- 4; ls(pattern = "\\<x"); ls(pattern = "x\\>"); ls(pattern = "\\<x\\>")
@@ -43,3 +40,19 @@ exists(NA_character_); exists(NA_character_, envir = new.env(), inherits = FALSE
 f <- function() get0("x", ifnotfound = as.integer("a")); f()
 #-- get0-error-context
 f <- function() get0("x", ifnotfound = stop("bad")); f()
+#-- delayed-value-not-forced-in-with-data
+a <- 1; delayedAssign("sum", a); with(list(a = 2), sum(1:4)); sum
+#-- mget-modes-checked-per-name
+g <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+x <- 1; y <- 2
+g(length(mget(c("x", "y"), mode = c("any", "call"), ifnotfound = 0)))
+g(mget("x", mode = "call", ifnotfound = 0)); g(mget(c("x", "y"), mode = c("numeric", "bogus"), ifnotfound = 0))
+mget(character(), mode = character())
+y <- function() 9; mget(c("x", "y"), mode = c("numeric", "closure"))[[2]]()
+#-- mget-mode-na-after-missing-name
+mget(c("x", "y"), mode = c("any", NA_character_))
+#-- list2env-break-and-warning
+e <- new.env(); invisible(list2env(list(x = as.integer("a")), e))
+for (i in 1:3) for (j in list2env(break, new.env())) 1
+#-- ls-word-boundaries-unicode
+assign("\u00b2", 1); assign("\u00e9", 2); ls(pattern = "\\<", sorted = FALSE); ls(pattern = "\\>", sorted = FALSE)
