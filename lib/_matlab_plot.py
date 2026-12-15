@@ -2954,12 +2954,13 @@ def axis_(nargout, args):
                 for k in ("XLimMode", "YLimMode") + (("ZLimMode",) if ax.is3d() else ()):
                     ax.set_prop(k, _m.Char("manual"))
             elif t in ("auto", "normal", "fill"):
-                for k in ("XLim", "YLim"):
+                # (all three axes: MathWorks' axis auto makes every limit automatic and tick-aligned, z too after
+                # axis tight manual on a 3-D plot)
+                for k in ("XLim", "YLim", "ZLim"):
                     ax.props[k[0] + "LimitMethod"] = _m.Char("tickaligned")
                     for b in _linked(ax, k):
                         b.props[k[0] + "LimitMethod"] = _m.Char("tickaligned")
-                ax.set_prop("XLimMode", _m.Char("auto"))
-                ax.set_prop("YLimMode", _m.Char("auto"))
+                    ax.set_prop(k + "Mode", _m.Char("auto"))
                 ax.props["DataAspectRatioMode"] = _m.Char("auto")
                 if t != "auto":
                     ax.props["PlotBoxAspectRatioMode"] = _m.Char("auto")

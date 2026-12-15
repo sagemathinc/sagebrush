@@ -3113,6 +3113,11 @@ test("axis tight manual, xlim/ylim manual after axis tight or image freeze the s
       "figure; plot([2 6],[3 5]); axis tight; xlim manual; disp(mat2str(axis)); saveas(gcf,'line.svg');",
       "figure('Position',[50 50 600 400]); axes('Position',[.1 .1 .8 .8]); plot(1:4); saveas(gcf,'pos0.svg'); axis square; plot(1:4); disp(get(gca,'PlotBoxAspectRatioMode')); saveas(gcf,'pos.svg');",
       "figure; plot([0 4],[0 1]); axis tight; disp(get(gca,'ZLimitMethod')); axis image; disp(get(gca,'ZLimitMethod'));",
+      // (axis auto: all three axes automatic and tick-aligned again, z included)
+      "figure; plot3([1 2],[1 2],[1 2]); axis tight manual; hold on; plot3([2 3],[2 3],[2 8]); axis auto; disp(mat2str(zlim));",
+      "figure; plot3([0 1],[0 1],[0 1]); axis tight manual; axis auto; disp([get(gca,'ZLimMode') ' ' get(gca,'ZLimitMethod')]);",
+      "figure; plot3([0 1],[0 1],[0 1]); axis manual; axis auto; disp([get(gca,'XLimMode') ' ' get(gca,'YLimMode') ' ' get(gca,'ZLimMode')]);",
+      "figure; plot([0 4],[0 1]); axis tight; axis auto; disp(get(gca,'ZLimitMethod'));",
     ].join("\n");
     writeFileSync(join(dir, "t.m"), code + "\n");
     const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", "t.m"], { cwd: dir, encoding: "utf8" });
@@ -3129,6 +3134,10 @@ test("axis tight manual, xlim/ylim manual after axis tight or image freeze the s
       "[2 6 3 5]",
       "auto",
       "tight", "tight",
+      "[0 8]",
+      "auto tickaligned",
+      "auto auto auto",
+      "tickaligned",
     ], r.stdout + r.stderr);
     const svg = (name: string) => {
       const t = readFileSync(join(dir, name), "utf8");
