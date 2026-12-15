@@ -810,6 +810,64 @@ print(json.dumps(out))
   }
 });
 
+// (#4087's review) as.vector(<factor>, mode)'s measured peak, the labels a logical result is read from included,
+// stays within its reservation (on the host's CPython, whose tracemalloc counts every allocation)
+test("§8.5: as.vector() of a factor to an atomic mode stays within its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('f <- factor(rep(c("TRUE", "x"), 80000L))')[0])
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['x <- as.vector(f, "logical")', 'x <- as.vector(f, "double")', 'x <- as.vector(f, "integer")']:
+    reserved[0] = 0
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+  }
+});
+
+// (#4087's review) what as.vector(x, mode) refuses rather than answer differently from R 4.5.3: a factor's mode
+// that isn't one value (its S3 method's own condition errors), and a number to character under a scipen Rill's
+// character coercion doesn't read ("100000000" for 1e8 at scipen = 99)
+test("as.vector() refuses a factor's NA, NULL or several modes, and numbers to character under scipen", () => {
+  for (const [src, what] of [
+    ['as.vector(factor("x"), NA_character_)', "as.vector\\(\\) of a factor with this mode"],
+    ['as.vector(factor("x"), c("double", "integer"))', "as.vector\\(\\) of a factor with this mode"],
+    ['as.vector(factor("x"), character(0))', "as.vector\\(\\) of a factor with this mode"],
+    ['as.vector(factor("x"), NULL)', "as.vector\\(\\) of a factor with this mode"],
+    ['options(scipen = 99L); as.vector(1e8, "character")', "as.vector\\(\\) of a number to character with options\\(scipen =\\) set"],
+    ['options(scipen = -5L); as.vector(1+2i, "character")', "as.vector\\(\\) of a number to character with options\\(scipen =\\) set"],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\n$`), src);
+  }
+  // (an integer is written the same at any scipen, R 4.5.3: "1" "100000" at scipen = -5)
+  const r = rill('options(scipen = -5L); as.vector(c(1L, 100000L), "character")', ROOT);
+  assert.equal(r.stdout, '[1] "1"      "100000"\n');
+});
+
 // (review of which(arr.ind = TRUE)) its measured peak, the coordinate columns and their names included, stays within
 // its reservation (on the host's CPython, whose tracemalloc counts every allocation)
 test("§8.5: which(arr.ind = TRUE) stays within its reservation (measured)", () => {
@@ -4172,6 +4230,33 @@ for src in ('seq(x, length.out = 1000000, by = "month")', 'format(x, "%999999999
 print(json.dumps([cold, warm, built, list(out.values())]))
 `);
   assert.deepEqual(got, [true, true, [], [0, 0]]);
+});
+
+// (#3543) a Date predictor in a model frame stays a Date column: kept through na.action's row subsetting, printed as
+// dates, "other" in dataClasses, and still Dates when the frame's rows are picked (outputs of R 4.5.3)
+test("model.frame() keeps a Date variable as a Date column", () => {
+  const ok = (src: string, out: string) => {
+    const r = rill(src, ROOT);
+    assert.equal(r.stderr, "", src);
+    assert.equal(r.stdout, out, src);
+  };
+  ok("x <- as.Date(0:2); model.frame(y ~ x, data.frame(y = 1:3))[[2]]",
+     '[1] "1970-01-01" "1970-01-02" "1970-01-03"\n');
+  ok("x <- as.Date(c(0, NA, 2)); y <- c(1, 2, 5); m <- model.frame(y ~ x); m; attr(m, \"na.action\"); " +
+     "attr(attr(m, \"terms\"), \"dataClasses\")",
+     "  y          x\n1 1 1970-01-01\n3 5 1970-01-03\n2 \n2 \nattr(,\"class\")\n[1] \"omit\"\n" +
+     "        y         x \n\"numeric\"   \"other\" \n");
+  ok("x <- as.Date(c(0, NA, 2)); y <- c(1, 2, 5); m <- model.frame(y ~ x, na.action = NULL); m; m[3, 2]; " +
+     "head(m, 1); data.frame(m, z = 1:3)",
+     "  y          x\n1 1 1970-01-01\n2 2       <NA>\n3 5 1970-01-03\n[1] \"1970-01-03\"\n" +
+     "  y          x\n1 1 1970-01-01\n" +
+     "  y          x z\n1 1 1970-01-01 1\n2 2       <NA> 2\n3 5 1970-01-03 3\n");
+  // (a named Date column keeps its names and class through row selection and data.frame(), R 4.5.3)
+  ok("x <- as.Date(c(a = 0L, b = 1L, c = 2L)); y <- 1:3; m <- model.frame(y ~ x); names(m$x); names(m[2, 2]); " +
+     "names(m[2, ]$x); names(head(m, 2)$x); names(tail(m, 2)$x); names(data.frame(m)$x); class(m[2, 2]); " +
+     "class(head(m, 2)$x); class(data.frame(m)$x)",
+     '[1] "a" "b" "c"\n[1] "b"\n[1] "b"\n[1] "a" "b"\n[1] "b" "c"\n[1] "a" "b" "c"\n' +
+     '[1] "Date"\n[1] "Date"\n[1] "Date"\n');
 });
 
 test("the dplyr family loads at the first library() of one of its packages, never at Rill's start", () => {
