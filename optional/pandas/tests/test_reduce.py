@@ -266,3 +266,22 @@ def _wide_added():
 
 
 case("df.mean-axis1-wide-added-copy", lambda: (_exact(_wide_added().copy().mean(axis=1)), _exact(_wide_added().mean(axis=1))))
+
+
+# (review 4 of #6833: .iloc and .loc keep a transposed frame's block of contiguous rows)
+def _scores():
+    return pd.DataFrame({"a": [0.8] * 10, "b": [0.8] * 10, "c": [0.8] * 10}).T
+
+
+def _cancel3():
+    return pd.DataFrame([[x, x, x] for x in _v]).T
+
+
+case("df.mean-axis1-transposed-iloc-rows-slice", lambda: _thresholds(_scores().iloc[:2], 0.8))
+case("df.mean-axis1-transposed-iloc-rows-from", lambda: _exact(_cancel3().iloc[1:].mean(axis=1)))
+case("df.mean-axis1-transposed-iloc-rows-list", lambda: _exact(_cancel3().iloc[[2, 0]].mean(axis=1)))
+case("df.mean-axis1-transposed-loc-rows-slice", lambda: _exact(_cancel3().loc[:1].mean(axis=1)))
+case("df.mean-axis1-transposed-iloc-columns-slice", lambda: _exact(_cancel3().iloc[:, 0:12].mean(axis=1)))
+case("df.mean-axis1-transposed-iloc-both-slices", lambda: _exact(_cancel3().iloc[1:, :12].mean(axis=1)))
+case("df.mean-axis1-transposed-loc-columns", lambda: _exact(_cancel3().loc[:, list(range(12))].mean(axis=1)))
+case("df.mean-axis1-transposed-loc-both", lambda: _exact(_cancel3().loc[1:, 0:11].mean(axis=1)))

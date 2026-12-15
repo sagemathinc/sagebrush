@@ -987,7 +987,9 @@ class DataFrame(object):
             return s._pd_take(rows)
         if rscalar:
             return self._pd_row_series(rows[0], cols)
-        return DataFrame._pd_new([self._pd_cols[j].take(rows) for j in cols], self._pd_columns._pd_take(cols), self._pd_index._pd_take(rows))
+        out = DataFrame._pd_new([self._pd_cols[j].take(rows) for j in cols], self._pd_columns._pd_take(cols), self._pd_index._pd_take(rows))
+        # (.iloc/.loc take rows and columns out of each block: a block with contiguous rows keeps them)
+        return self._pd_carry_rowblk(out, cols)
 
     def _pd_col_positions(self, key):
         """Columns for df[key] with a label or a list of labels."""

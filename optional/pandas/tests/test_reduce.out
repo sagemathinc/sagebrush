@@ -777,3 +777,19 @@ dtype: float64
 [80.1, 80.1]
 == df.mean-axis1-wide-added-copy
 ([50.099999999999994, 50.099999999999994], [50.10000000000001, 50.10000000000001])
+== df.mean-axis1-transposed-iloc-rows-slice
+([0.8, 0.8], [True, True])
+== df.mean-axis1-transposed-iloc-rows-from
+[0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-transposed-iloc-rows-list
+[0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-transposed-loc-rows-slice
+[0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-transposed-iloc-columns-slice
+[0.6666666666666666, 0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-transposed-iloc-both-slices
+[0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-transposed-loc-columns
+[0.6666666666666666, 0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-transposed-loc-both
+[0.6666666666666666, 0.6666666666666666]
