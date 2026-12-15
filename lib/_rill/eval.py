@@ -12,7 +12,7 @@ Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
 name (design §8.1).
 """
 
-from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, Sym, RVector, chr_, has_class, lgl, sym
+from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, ShownCall, Sym, RVector, chr_, has_class, lgl, sym
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
@@ -124,9 +124,11 @@ class Callback:
         self.frame_names = frame_names
 
     @staticmethod
-    def call(target, args):
-        return Lang(target, [(tag, value if isinstance(value, _Promise) or value is MISSING else _Literal(value))
-                             for tag, value in args])
+    def call(target, args, shown=None):
+        """target applied to args; shown, the call R's own code makes instead, which names it (ShownCall)."""
+        args = [(tag, value if isinstance(value, _Promise) or value is MISSING else _Literal(value))
+                for tag, value in args]
+        return Lang(target, args) if shown is None else ShownCall(target, args, shown)
 
     @staticmethod
     def in_environment(expr, env):
@@ -613,6 +615,9 @@ class Session:
                 return self._closure_special(target.name, Lang(sym(target.name), call.args), konts)
             if isinstance(call.fn, Sym) and call.fn.name != target.name:
                 return self._enter_builtin(target.name, _AliasCall(target.name, call.args, call.fn.name), konts)
+            if isinstance(call, ShownCall):
+                # (still named as R's code calls it: lapply(1, "log", "a") is "Error in FUN(X[[i]], ...)")
+                return self._enter_builtin(target.name, ShownCall(sym(target.name), call.args, call.shown), konts)
             return self._enter_builtin(target.name, Lang(sym(target.name), call.args), konts)
         raise RError("attempt to apply non-function")
 
@@ -845,7 +850,7 @@ class Session:
                 frame = k[1]
                 if frame.via_recall:
                     frames.append("Recall")
-                frames.append(getattr(frame.call.fn, "name", "<Anonymous>"))
+                frames.append(getattr(getattr(frame.call, "shown", frame.call).fn, "name", "<Anonymous>"))
             elif k[0] == "callback" and k[1].frame_call is not None:
                 frames.extend(_aliased(k[1].frame_call, k[1].frame_names
                                        or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),)))

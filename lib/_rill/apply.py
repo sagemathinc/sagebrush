@@ -8,6 +8,14 @@ from .eval import Callback, NotSupported, RError, _Promise, _condition
 from .lists import RANK, _element, names_of
 from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, sym
 
+# (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
+# R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
+FUN_CALL = Lang(sym("FUN"), [(None, Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])), (None, sym("..."))])
+# (the frames each of these closures of R's adds on the "Calls:" line, outermost first, R 4.5.3: "sapply -> lapply
+# -> FUN", "vapply -> FUN", "Map -> mapply -> <Anonymous>", "do.call -> f")
+FRAMES = {"lapply": ("lapply",), "sapply": ("sapply", "lapply"), "vapply": ("vapply",), "Map": ("Map", "mapply"),
+          "mapply": ("mapply",), "do.call": ("do.call",)}
+
 
 def _data(value, caller):
     if value is NULL:
@@ -35,8 +43,24 @@ def _flag(args, name, default, call):
     return _condition(args[name], call) if name in args else default
 
 
-def _invoke(target, args, extra=()):
-    return Callback.call(target, [*args, *extra])
+def _invoke(target, args, extra=(), shown=None):
+    return Callback.call(target, [*args, *extra], shown)
+
+
+def _framed(call, name, steps):
+    """name's Callback: what its steps evaluate runs under call's frame and its frames (FRAMES), as R's closure."""
+    return Callback(steps, preserve_visibility=name == "do.call", frame_call=call, frame_names=FRAMES[name])
+
+
+def _own_errors(call, name, steps):
+    """steps, an error they raise in call itself under name's own frame on the "Calls:" line (R 4.5.3: f <-
+    function() vapply(1, function(i) 1:2, 0); f() is under "Calls: f -> vapply")."""
+    try:
+        return (yield from steps)
+    except RError as err:
+        if err.call is call and not err.frames:
+            err.frames = [getattr(call, "alias", None) or name]
+        raise
 
 
 def _force(value, call):
@@ -142,7 +166,7 @@ def _iterate(sess, call, args, name):
     with mem.reserve(n, "list"):
         data = []
         for i in range(n):
-            data.append((yield _invoke(target, [(None, _element(x, i))], extra)))
+            data.append((yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL)))
         if name == "sapply":
             use_names = _condition((yield from _force(vals["USE.NAMES"], call)), call) if "USE.NAMES" in vals else True
             if use_names and names is None and isinstance(x, RVector) and x.type == "character":
@@ -170,7 +194,7 @@ def _typed(sess, call, template, target, x, names, extra, use_names):
     with mem.reserve(n * width, kind):
         out = []
         for i in range(n):
-            v = yield _invoke(target, [(None, _element(x, i))], extra)
+            v = yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL)
             if not isinstance(v, RVector):
                 raise NotSupported("vapply with a non-atomic callback result")
             if len(v) != width:
@@ -187,15 +211,15 @@ def _typed(sess, call, template, target, x, names, extra, use_names):
 
 
 def lapply(sess, call, args):
-    return Callback(_iterate(sess, call, args, "lapply"))
+    return _framed(call, "lapply", _iterate(sess, call, args, "lapply"))
 
 
 def sapply(sess, call, args):
-    return Callback(_iterate(sess, call, args, "sapply"))
+    return _framed(call, "sapply", _iterate(sess, call, args, "sapply"))
 
 
 def vapply(sess, call, args):
-    return Callback(_iterate(sess, call, args, "vapply"))
+    return _framed(call, "vapply", _own_errors(call, "vapply", _iterate(sess, call, args, "vapply")))
 
 
 def _tagged(v):
@@ -246,11 +270,11 @@ def _multi(sess, call, args, map_only):
 
 
 def mapply(sess, call, args):
-    return Callback(_multi(sess, call, args, False))
+    return _framed(call, "mapply", _multi(sess, call, args, False))
 
 
 def Map(sess, call, args):
-    return Callback(_multi(sess, call, args, True))
+    return _framed(call, "Map", _multi(sess, call, args, True))
 
 
 def _has_jump(v):
@@ -294,7 +318,7 @@ def _do_call(sess, call, vals):
 
 
 def do_call(sess, call, args):
-    return Callback(_do_call(sess, call, dict(args)), preserve_visibility=True)
+    return _framed(call, "do.call", _own_errors(call, "do.call", _do_call(sess, call, dict(args))))
 
 
 def _reduce(sess, call, vals):
