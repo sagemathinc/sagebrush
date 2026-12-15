@@ -978,9 +978,38 @@ jobs:
         run: |
           node scripts/web-tests.mjs run web-sync.1
           python3 -I web/sync-protocol/gen-doc-vectors.py | diff - web/sync-protocol/doc-vectors.json
+      # (#16090: E2E-2's agent tarball, a GitHub release download, kept between runs by its pinned SHA-256: the test
+      # uses a cached copy only if its hash is the pin's, so a download is needed only when the pin moves)
+      - name: E2E-2's agent tarball, its key (the pinned SHA-256)
+        id: e2e2-agent
+        if: ${{ matrix.shard == 'client' && vars.CI_RUNNER == '' }}
+        run: |
+          sha=$(sed -n 's/^const AGENT = { version: "[^"]*", sha256: "\([0-9a-f]\{64\}\)" };$/\1/p' web/cloud/fleet/test-web-path-e2e.mjs)
+          [ ${#sha} -eq 64 ] && echo "key=e2e2-agent-$sha" >> "$GITHUB_OUTPUT"
+      - name: E2E-2's agent tarball, restored
+        id: e2e2-agent-cache
+        if: ${{ steps.e2e2-agent.outputs.key != '' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: /tmp/sagebrush-test-cache
+          key: ${{ steps.e2e2-agent.outputs.key }}
       - name: the sync client against the reference server (web-sync.5, about 4 min)
         if: matrix.shard == 'client'
         run: node scripts/web-tests.mjs run web-sync.5
+      - name: E2E-2's agent tarball, there to save (the test caches only a copy whose hash is the pin's)
+        id: e2e2-agent-new
+        if: ${{ !cancelled() && steps.e2e2-agent.outputs.key != '' && steps.e2e2-agent-cache.outputs.cache-hit != 'true' && github.event_name != 'merge_group' }}
+        run: |
+          sha=${KEY#e2e2-agent-}
+          if [ -f "/tmp/sagebrush-test-cache/sagebrush-agent-$sha.tgz" ]; then echo save=true >> "$GITHUB_OUTPUT"; fi
+        env:
+          KEY: ${{ steps.e2e2-agent.outputs.key }}
+      - name: E2E-2's agent tarball, saved
+        if: ${{ !cancelled() && steps.e2e2-agent-new.outputs.save == 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: /tmp/sagebrush-test-cache
+          key: ${{ steps.e2e2-agent.outputs.key }}
       # (the view, and D11's large moves in chunks: their 100,000-entry moves take minutes)
       # (in the core shard from the CI capacity ruling, Nov 22 2026, after web-sync.1; a shard of its own, core-b, since
       # Dec 5 2026: core took 14.5 min, web-sync.1 8 of them, and make test runs each shard as a unit of its own)
