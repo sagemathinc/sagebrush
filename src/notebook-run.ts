@@ -29,7 +29,7 @@ import { readFileSync, realpathSync } from "fs";
 import { basename, dirname, resolve } from "path";
 import { createHash, randomBytes } from "crypto";
 import { startInterpreter, runCells, type Mode } from "./reactive-session";
-import { collect, interactError, outputLine } from "./board-run";
+import { collect, interactError, reportText, summary } from "./board-run";
 import { oneLine, textLines } from "./terminal-text";
 import { writeReplacing } from "./fs-write";
 import { confinedPath, setConfine } from "./runtime/modules";
@@ -230,7 +230,7 @@ async function notebookRunInner(argv: string[], life: { held: boolean }): Promis
     if (!list.length) w.write(`${oneLine(file)}: no code cells\n`);
     for (const r of list) {
       w.write(`${String(r.n).padStart(3)}  ${r.status.toUpperCase().padEnd(8)} (${oneLine(JSON.stringify(r.id))})${r.ms !== undefined ? `  ${r.ms} ms` : ""}\n`);
-      const body = r.status === "ok" ? [r.stdout, ...r.outputs.map(outputLine)].filter(Boolean).join("\n") : r.error ?? "";
+      const body = r.status === "ok" ? reportText(run.outputs.get(r.id) ?? [], r.outputs) : r.error ?? "";
       if (body.trim()) w.write(indent(cutLines(textLines(body.replace(/\n+$/, "")), 40)) + "\n");
     }
     const count = (s: Status) => list.filter((r) => r.status === s).length;
@@ -261,7 +261,7 @@ export async function runNotebook(cells: { key: string; code: string }[], o: { m
     const late = r.reactive.graph.closure([...r.timedOut]);
     for (const { key } of cells) {
       const rep = reports.get(key)!, list = outputs.get(key) ?? [];
-      Object.assign(rep, summary(list));
+      Object.assign(rep, summary(list, false));
       const ms = r.reactive.times.get(key);
       if (ms !== undefined && r.reactive.outcome.has(key)) rep.ms = Math.round(ms);
       if (r.errors.has(key)) { rep.status = "error"; rep.error = r.errors.get(key); rep.stdout = rep.stderr = ""; rep.outputs = []; outputs.set(key, []); }
@@ -282,22 +282,6 @@ export async function runNotebook(cells: { key: string; code: string }[], o: { m
   } finally {
     await interp.close();
   }
-}
-
-// stdout, stderr, and each display's text (or its kind and size)
-function summary(list: any[]): Pick<CellReport, "stdout" | "stderr" | "outputs"> {
-  let stdout = "", stderr = "";
-  const outputs: CellReport["outputs"] = [];
-  for (const o of list) {
-    if (o.output_type === "stream") (o.name === "stderr" ? (stderr += o.text) : (stdout += o.text));
-    else {
-      const d = o.data ?? {}, text = d["text/plain"] ?? d["text/markdown"] ?? d["text/latex"];
-      const other = Object.keys(d).find((t) => !t.startsWith("text/"));
-      if (other) outputs.push({ type: other, bytes: String(d[other]).length, ...(typeof text === "string" ? { text } : {}) });
-      else if (typeof text === "string") outputs.push({ type: d["text/plain"] !== undefined ? "text/plain" : Object.keys(d)[0], text });
-    }
-  }
-  return { stdout, stderr, outputs };
 }
 
 /**

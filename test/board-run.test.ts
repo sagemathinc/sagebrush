@@ -1,4 +1,5 @@
 import test from "node:test";
+import { displayOrder, displayReport } from "./display-order";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,6 +17,12 @@ const run = (args: string[], input?: string) => spawnSync(process.execPath, [__d
 const board = (nodes: any[], more: any = {}) => JSON.stringify({ format: "sagebrush-board", version: 1, title: "T", ...more, nodes: nodes.map((n, i) => ({ x: (i % 3) * 400, y: Math.floor(i / 3) * 300, w: 300, ...n })) });
 const json = (args: string[], input?: string) => { const r = run([...args, "--json"], input); return { status: r.status, stderr: r.stderr, report: JSON.parse(r.stdout) }; };
 const item = (rep: any, id: string) => rep.items.find((i: any) => i.id === id);
+
+test("board run: terminal report keeps print and display in order (#2818)", () => {
+  const r = run(["-"], board(displayOrder.map(({ id, code }) => ({ id, code }))));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.replace(/  \d+ ms\n/g, "\n"), displayReport + "-: 3 ok (of 3 code items, python)\n");
+});
 
 test("board run: an example board, every item as the board shows it", () => {
   const r = run([boardExample("live.board.json")]);

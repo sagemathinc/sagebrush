@@ -1,4 +1,5 @@
 import test from "node:test";
+import { displayOrder, displayReport } from "./display-order";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -21,6 +22,18 @@ const folder = () => realpathSync(mkdtempSync(join(tmpdir(), "sb-nbrun-")));
 const run = (dir: string, args: string[]) => spawnSync(process.execPath, [CLI, "notebook", "run", ...args], { cwd: dir, encoding: "utf8", timeout: 180_000 });
 const json = (r: { stdout: string }) => JSON.parse(r.stdout);
 const cell = (rep: any, id: string) => rep.cells.find((c: any) => c.id === id);
+
+for (const language of ["python", "sage"]) {
+  test(`notebook run: ${language} terminal report keeps print and display in order (#2818)`, () => {
+    const d = folder();
+    try {
+      writeFileSync(join(d, "display.ipynb"), nb(displayOrder.map(({ id, code }) => ({ id, src: code })), { metadata: { kernelspec: { name: language, language } } }));
+      const r = run(d, ["display.ipynb"]);
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stdout.replace(/  \d+ ms\n/g, "\n"), displayReport + `display.ipynb: 3 ok (of 3 code cells, ${language})\n`);
+    } finally { rmSync(d, { recursive: true, force: true }); }
+  });
+}
 
 test("cells run in the order of what they read, a file beside the notebook imports, and the exit says all ok", () => {
   const d = folder();

@@ -405,6 +405,12 @@ try {
   r = await result();
   const st3 = await evaluate(`window.__ws.read("/Branches/w1/rv/st3.ipynb").then((x) => (x.content.cells[0].outputs ?? []).length)`);
   check(r?.ended === "timeout" && st3 > 0, `the deadline after the save's admission: the save kept once, the end is the timeout's: ${JSON.stringify({ r, st3 })}`);
+  // IPython 9.19.1 (#2818): the text reply and the saved outputs agree on a partial write around display().
+  await evaluate(`window.__ws.create("/Branches/w1/rv/order.ipynb", { content: { mode: "python", cells: [{ id: "c1", code: "print('left', end='')\\ndisplay(3)\\nprint('right')" }] } }).then(() => true)`);
+  r = await evaluate(`window.__run("workspace.run_notebook", { path: "/Branches/w1/rv/order.ipynb" })`);
+  const order = await evaluate(`window.__ws.read("/Branches/w1/rv/order.ipynb").then((x) => x.content.cells[0].outputs.map(o => [o.output_type, o.text ?? o.data?.["text/plain"]]))`);
+  check(r?.cells?.[0]?.out === "left3\nright\n" && JSON.stringify(order) === JSON.stringify([["stream", "left"], ["display_data", "3"], ["stream", "right\n"]]),
+    `display between writes in the reply and saved notebook: ${JSON.stringify({ r, order })}`);
   // (RUN-BOUND-3 / SIZE-OUTPUT-6: displays charged as they come against the save's 8 MiB, measured while held at the save)
   check(await evaluate(`window.__ws.create("/Branches/w1/rv/big1.ipynb", { content: { mode: "python", cells: [{ id: "c1", code: "from IPython.display import display, HTML\\ndisplay(HTML('x' * 9000000))" }] } }).then(() => true)`) === true, "(a notebook with one display over 8 MiB)");
   await evaluate(`(window.__holdOn = { save: true }, 1)`);

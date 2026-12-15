@@ -210,11 +210,12 @@ export async function boardRun(argv: string[]): Promise<number> {
   } else {
     const w = process.stdout;
     if (!list.length) w.write(`${oneLine(file)}: no code items\n`);
-    for (const r of list) {
+    for (const { key } of items) {
+      const r = reports.get(key)!;
       const head = `${String(r.n).padStart(3)}  ${r.status.toUpperCase().padEnd(8)} ${r.title ? oneLine(JSON.stringify(r.title)) + " " : ""}(${oneLine(JSON.stringify(r.id))}${r.page ? `, page ${r.page}` : ""})${r.ms !== undefined ? `  ${r.ms} ms` : ""}`;
       w.write(head + "\n");
       // (a picture as what it is and its size, not its text: a figure's text says little)
-      const body = r.status === "ok" ? [r.stdout, ...r.outputs.map(outputLine)].filter(Boolean).join("\n") : r.error ?? "";
+      const body = r.status === "ok" ? reportText(outputs.get(key) ?? [], r.outputs) : r.error ?? "";
       if (body.trim()) w.write(indent(cutLines(textLines(body.replace(/\n+$/, "")), 40)) + "\n");
     }
     const parts = (["ok", "failed", "error", "timeout", "not run"] as Status[]).filter((s) => count(s)).map((s) => `${count(s)} ${s}`);
@@ -678,21 +679,41 @@ function saveEach(run: BoardRun, dir: string) {
   }
 }
 
-// stdout, stderr, and each display's text (or its kind and size)
-function summary(list: any[]): Pick<ItemReport, "stdout" | "stderr" | "outputs"> {
+// Skip bundles with no reportable format in both views so a saved figure stays paired with its path.
+function displaySummary(d: any, figures: boolean): ItemReport["outputs"][number] | undefined {
+  const text = d["text/plain"] ?? d["text/markdown"] ?? d["text/latex"];
+  const other = Object.keys(d).find((t) => !t.startsWith("text/"));
+  if (other) {
+    const data = String(d[other]), figure = figures && figureOf(other, data);
+    return { type: other, bytes: data.length, ...(typeof text === "string" ? { text } : {}), ...(figure ? { figure } : {}) };
+  }
+  if (typeof text === "string") return { type: d["text/plain"] !== undefined ? "text/plain" : Object.keys(d)[0], text };
+}
+
+// JSON keeps streams and displays separate. Only the board describes figures.
+export function summary(list: any[], figures = true): Pick<ItemReport, "stdout" | "stderr" | "outputs"> {
   let stdout = "", stderr = "";
   const outputs: ItemReport["outputs"] = [];
   for (const o of list) {
     if (o.output_type === "stream") (o.name === "stderr" ? (stderr += o.text) : (stdout += o.text));
     else {
-      const d = o.data ?? {}, text = d["text/plain"] ?? d["text/markdown"] ?? d["text/latex"];
-      const other = Object.keys(d).find((t) => !t.startsWith("text/"));
-      const figure = other ? figureOf(other, String(d[other])) : null;
-      if (other && !/^text\/plain$/.test(other)) outputs.push({ type: other, bytes: String(d[other]).length, ...(typeof text === "string" ? { text } : {}), ...(figure ? { figure } : {}) });
-      else if (typeof text === "string") outputs.push({ type: d["text/plain"] !== undefined ? "text/plain" : Object.keys(d)[0], text });
+      const display = displaySummary(o.data ?? {}, figures);
+      if (display) outputs.push(display);
     }
   }
   return { stdout, stderr, outputs };
+}
+
+// Use the original order with the descriptions from the report (including --figures paths).
+// A display ends its own line. Leave a preceding partial write open (#2818).
+export function reportText(list: any[], displays: ItemReport["outputs"]): string {
+  let text = "", i = 0;
+  for (const o of list) {
+    if (o.output_type === "stream") {
+      if (o.name !== "stderr") text += o.text;
+    } else if (displaySummary(o.data ?? {}, false)) text += outputLine(displays[i++]) + "\n";
+  }
+  return text;
 }
 
 // (as the notebook says them, web/notebook/notebook.js errorText; items for cells)
