@@ -128,10 +128,13 @@ export async function devtoolsTargets(port, ms = 30_000) {
   //  bound is the caller's, never overrun by a slow last request)
   const end = Date.now() + ms;
   const late = (why) => new Error(`devtoolsTargets: Chrome's DevTools on port ${port} didn't list a page within ${ms / 1000} s: ${why?.message ?? why}`);
-  let last = new Error("not asked yet");
+  let last = new Error("not asked yet"), answered = false;
   for (;;) {
     const left = end - Date.now();
     if (left <= 0) throw late(last);
+    // (a request the bound itself cuts short says nothing new: once the listener has answered, the reason stays that
+    //  answer's ("no page target yet"), not the cut request's abort; a Codex review of #15757)
+    const cutByBound = left <= 5000;
     try {
       const r = await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(Math.min(5000, left)) });
       if (r.ok) {
@@ -140,9 +143,10 @@ export async function devtoolsTargets(port, ms = 30_000) {
         if (Array.isArray(targets) && targets.some((x) => x?.type === "page" && x.webSocketDebuggerUrl)) return targets;
         last = new Error(`no page target yet (${Array.isArray(targets) ? targets.length : "?"} targets)`);
       } else last = new Error(`HTTP ${r.status}`);
+      answered = true;
     } catch (e) {
       if (/didn't list a page within/.test(e?.message ?? "")) throw e;
-      last = e;
+      if (!(answered && cutByBound && e?.name === "TimeoutError")) last = e;
     }
     const rest = end - Date.now();
     if (rest <= 0) throw late(last);
