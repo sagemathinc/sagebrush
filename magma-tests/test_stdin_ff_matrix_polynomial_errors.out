@@ -1,0 +1,16 @@
+[1]
+[1]
+1
+
+>> Evaluate(x, []);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngUPolElt[RngInt], SeqEnum[Any]
+
+
+>> Derivative(0);
+             ^
+Runtime error in 'Derivative': Bad argument types
+Argument types given: RngIntElt
+
+1
