@@ -882,32 +882,32 @@
   },
   "rill-tests/syntax-shadow/test_1.R#quote-formal-missing": {
    "class": "not-implemented",
-   "reason": "R names the lookup call (quote(a)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f() (A1.1's evaluator)",
+   "reason": "R names the lookup call (quote(a)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f(), as master does (#16813) (A1.1's evaluator)",
    "sha256": "fc7156a464410377edfe5869d9a17b1b0571e6f5d4e0b14d45b00133b06b2027"
   },
   "rill-tests/syntax-shadow/test_1.R#missing-sum-direct": {
    "class": "not-implemented",
-   "reason": "R names the lookup call (sum(1)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f() (A1.1's evaluator)",
+   "reason": "R names the lookup call (sum(1)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f(), as master does (#16813) (A1.1's evaluator)",
    "sha256": "2027524a1fb9f5656ba112e2220bfbd4912bbdc4d4ab013e8c64fe9cee708e3a"
   },
   "rill-tests/syntax-shadow/test_1.R#missing-sum-if": {
    "class": "not-implemented",
-   "reason": "R names the lookup call (sum(1)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f() (A1.1's evaluator)",
+   "reason": "R names the lookup call (sum(1)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f(), as master does (#16813) (A1.1's evaluator)",
    "sha256": "2027524a1fb9f5656ba112e2220bfbd4912bbdc4d4ab013e8c64fe9cee708e3a"
   },
   "rill-tests/syntax-shadow/test_1.R#missing-sum-brace": {
    "class": "not-implemented",
-   "reason": "R names the lookup call (sum(1)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f() (A1.1's evaluator)",
+   "reason": "R names the lookup call (sum(1)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f(), as master does (#16813) (A1.1's evaluator)",
    "sha256": "2027524a1fb9f5656ba112e2220bfbd4912bbdc4d4ab013e8c64fe9cee708e3a"
   },
   "rill-tests/syntax-shadow/test_1.R#missing-do-call": {
    "class": "not-implemented",
-   "reason": "R names do.call's call g(1) and shows do.call in Calls:; Rill names the closure call f(), as before (A1.1's evaluator)",
+   "reason": "R names do.call's call g(1) and shows do.call in Calls:; Rill names the closure call f(), as master does (#16813) (A1.1's evaluator)",
    "sha256": "3b39f38b9d0f87d893157763017368261fe438c69833078335a72d26673d1154"
   },
   "rill-tests/syntax-shadow/test_1.R#function-formals-length": {
    "class": "not-implemented",
-   "reason": "a user's `function` forcing its formals, R's pairlist (length 2): Rill has no pairlist value and refuses (A1.1's evaluator)",
+   "reason": "a user's `function` forcing its formals, R's pairlist (length 2): Rill has no pairlist value and refuses (#16812) (A1.1's evaluator)",
    "sha256": "ec76ab21f75a4dbfb61c86b91b3e68e3b962993c8e7204690a12d760714cd491"
   }
  },
