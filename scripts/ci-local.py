@@ -745,7 +745,7 @@ def set_subreaper():
 
 
 # (the five modules engine-wasm's build-engine.mjs writes; wasm/pins.json pins each)
-MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm"]
+MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm"]
 
 
 def module_shas():

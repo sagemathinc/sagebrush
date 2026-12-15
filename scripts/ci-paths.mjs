@@ -283,10 +283,12 @@ const enginePaths = [
   /^scripts\/build-engine\.mjs$/, /^scripts\/build-nd\.mjs$/, /^scripts\/build-raster\.mjs$/, /^scripts\/build-mp\.mjs$/, /^scripts\/build-skltree\.mjs$/,
 ];
 // What the modules' bytes, their pins and their handling depend on (design/wasm-artifacts.md section 4): a change
-// here builds the five modules once (the wasm-modules job), and every job that reads wasm/ installs that run's
+// here builds the six modules once (the wasm-modules job), and every job that reads wasm/ installs that run's
 // artifact instead of fetching the published modules, whose pins this change may not have published yet.
 const wasmBuildPaths = [
   ...enginePaths,
+  // (the browser cloud core's module: it is built and pinned with the others, but only its own job tests it, cloud_core)
+  /^cloud-core\//, /^scripts\/build-cloud-core\.mjs$/,
   /^scripts\/wasm-(?:modules|fetch|pins|artifact|publish)\.mjs$/, /^scripts\/install-engine-wasm\.mjs$/,
   /^\.github\/actions\/wasm-modules\//, /^\.github\/workflows\/ci\.yml$/,
 ];

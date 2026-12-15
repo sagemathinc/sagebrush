@@ -1,4 +1,4 @@
-// The five WebAssembly modules in wasm/ and their pins (design/wasm-artifacts.md).
+// The six WebAssembly modules in wasm/ and their pins (design/wasm-artifacts.md).
 // wasm/pins.json holds each module's sha256 and exact length; bytes match a pin
 // when both are equal.  This module reads the pins, says what state each file
 // in wasm/ is in, and checks a run's modules against its mode:
@@ -16,13 +16,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm"];
+export const MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm"];
 export const BUILDERS = {
   "sagebrush-engine.wasm": "node scripts/build-engine.mjs",
   "sagebrush-raster.wasm": "node scripts/build-engine.mjs (or scripts/build-raster.mjs)",
   "sagebrush-mp.wasm": "node scripts/build-mp.mjs",
   "sagebrush-nd.wasm": "node scripts/build-engine.mjs (or scripts/build-nd.mjs)",
   "sagebrush-skltree.wasm": "node scripts/build-engine.mjs (or scripts/build-skltree.mjs)",
+  "sagebrush-cloud-core.wasm": "node scripts/build-engine.mjs (or scripts/build-cloud-core.mjs)",
 };
 const MAX_BYTES = 64 << 20; // no module comes near this; a pin above it is a mistake
 
@@ -48,6 +49,8 @@ export const SOURCE_PATHS = [
   "scripts/build-mp.mjs",
   "scripts/build-skltree.mjs",
   "scripts/install-engine-wasm.mjs",
+  "cloud-core", // the browser cloud core (sagebrush-cloud-core.wasm), with its rust-toolchain.toml
+  "scripts/build-cloud-core.mjs",
 ];
 // What's under SOURCE_PATHS but goes into no module: engine/py is sagebrush-py (a PyO3 cdylib, the native Python
 // module), the pure-Python package beside it and its tests, and no module's crate depends on it, so a change there
@@ -114,7 +117,9 @@ function duplicated(text) {
   for (const m of String(text).matchAll(/"(sagebrush-[A-Za-z0-9_.-]+\.wasm)"\s*:/g)) (seen.has(m[1]) ? twice : seen).add(m[1]);
   return [...twice];
 }
-export function parsePins(text, modules = MODULES) {
+// `partial`: the set may omit modules of `modules` (never the engine's, never a name outside it).  Only readPins passes
+// it, and only for pins that turn out pending (below)
+export function parsePins(text, modules = MODULES, { partial = false } = {}) {
   const twice = duplicated(text);
   if (twice.length) throw new Error(`wasm/pins.json names ${twice.join(", ")} more than once`);
   let doc;
@@ -128,8 +133,11 @@ export function parsePins(text, modules = MODULES) {
   if (extra.length) throw new Error(`wasm/pins.json: unknown keys ${extra.join(", ")}`);
   if ("source" in doc && (typeof doc.source !== "string" || !/^[0-9a-f]{64}$/.test(doc.source))) throw new Error("wasm/pins.json: source needs 64 lowercase hex digits");
   const names = Object.keys(doc.modules).sort();
-  if (JSON.stringify(names) !== JSON.stringify([...modules].sort())) throw new Error(`wasm/pins.json must pin exactly ${modules.join(", ")}; it has ${names.join(", ") || "none"}`);
-  for (const name of modules) {
+  if (partial) {
+    const unknown = names.filter((n) => !modules.includes(n));
+    if (unknown.length || !names.includes(modules[0])) throw new Error(`wasm/pins.json must pin ${modules[0]} and only modules of ${modules.join(", ")}; it has ${names.join(", ") || "none"}`);
+  } else if (JSON.stringify(names) !== JSON.stringify([...modules].sort())) throw new Error(`wasm/pins.json must pin exactly ${modules.join(", ")}; it has ${names.join(", ") || "none"}`);
+  for (const name of modules.filter((n) => n in doc.modules)) {
     const p = doc.modules[name];
     if (typeof p?.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(p.sha256)) throw new Error(`wasm/pins.json: ${name} needs a sha256 of 64 lowercase hex digits`);
     if (!Number.isSafeInteger(p.bytes) || p.bytes <= 0 || p.bytes > MAX_BYTES) throw new Error(`wasm/pins.json: ${name} needs a byte count between 1 and ${MAX_BYTES}`);
@@ -138,18 +146,33 @@ export function parsePins(text, modules = MODULES) {
   return doc.modules;
 }
 export const loadPins = (root = ROOT, modules = MODULES) => parsePins(readFileSync(pinsPath(root), "utf8"), modules);
-// The source pins.json records (after parsePins accepted the file), or null
+// The source pins.json records (after parsePins accepted the file, a pending one's omissions allowed: readPins decides
+// whether they are), or null
 export function loadPinsSource(root = ROOT, modules = MODULES) {
   const text = readFileSync(pinsPath(root), "utf8");
-  parsePins(text, modules);
+  parsePins(text, modules, { partial: true });
   return JSON.parse(text).source ?? null;
+}
+// The pins with their state (design/wasm-artifacts.md section 13, "Adding a module").  A module newly added to MODULES
+// has no pin until master's pin commit after its merge: a pull request never writes wasm/pins.json, so until then the
+// pins record another source (pending), and every reader uses its run's own build.  So pending pins may OMIT modules
+// (`unpinned`: each reader builds those, or fails naming them; none falls back to nothing).  Current pins never omit
+// one: pins are current only when they record this very source AND pin every module, so pins omitting one read
+// pending even when their source is this one (master's pin commit then writes them all).  `source` stands in for
+// sourceOf(root).
+export function readPins(root = ROOT, { source = sourceOf(root), modules = MODULES } = {}) {
+  const text = readFileSync(pinsPath(root), "utf8");
+  const pins = parsePins(text, modules, { partial: true });
+  const recorded = JSON.parse(text).source ?? null;
+  const unpinned = modules.filter((n) => !(n in pins));
+  const state = recorded !== null && source !== null && recorded === source && unpinned.length === 0 ? "current" : "pending";
+  return { pins, state, recorded, unpinned };
 }
 // Whether this tree's pins are its own source's build: "current" when pins.json records this tree's committed source
 // (sourceOf), else "pending" (they are another source's build: master's CI commits this source's pin after the merge,
 // scripts/wasm-pin-commit.mjs).  `source` stands in for sourceOf(root) (a self-test's fixture without git).
 export function pinsState(root = ROOT, { source = sourceOf(root), modules = MODULES } = {}) {
-  const recorded = loadPinsSource(root, modules);
-  return recorded !== null && source !== null && recorded === source ? "current" : "pending";
+  return readPins(root, { source, modules }).state;
 }
 // Another checkout's module set, from its own pins.json (the rule for size-base, which runs this checkout's
 // helper with --root at the base) (size-base runs this checkout's scripts on the base commit's
@@ -221,6 +244,12 @@ export function writeSidecar(name, root = ROOT) {
 export function moduleState(name, pin, root = ROOT) {
   const path = modulePath(name, root);
   if (!existsSync(path)) return { name, state: "missing" };
+  if (pin === undefined) {
+    // (no pin yet: pending pins of a module new in MODULES.  Only a local build, its sidecar matching, is identified)
+    const bytes = readFileSync(path), got = { sha256: sha256(bytes), bytes: bytes.length };
+    const sidecar = readJson(sidecarPath(name, root));
+    return sidecar && sidecar.sha256 === got.sha256 && sidecar.bytes === got.bytes ? { name, state: "local", ...got, sidecar } : { name, state: "unpinned", ...got };
+  }
   if (statSync(path).size > MAX_BYTES) return { name, state: "unidentified", bytes: statSync(path).size };
   const bytes = readFileSync(path);
   const got = { sha256: sha256(bytes), bytes: bytes.length };
@@ -243,15 +272,18 @@ export function runMode(env = process.env) {
   return "pinned";
 }
 
-// Check all five modules for a run in `mode`, immediately before reading them.  Returns
+// Check all six modules for a run in `mode`, immediately before reading them.  Returns
 // one line per module for the run's log; throws, naming every module that fails.
-export function checkModules({ root = ROOT, mode = runMode(), modules = MODULES, pins = loadPins(root, modules) } = {}) {
+// (pending pins may omit a module new in MODULES, readPins: it never passes as pinned; only a local build in local
+// mode uses it, labelled, and otherwise the error names it and says how to build it)
+export function checkModules({ root = ROOT, mode = runMode(), modules = MODULES, pins = readPins(root, { modules }).pins } = {}) {
   const lines = [], errors = [];
   for (const name of modules) {
     const s = moduleState(name, pins[name], root);
     if (s.state === "pinned") lines.push(`${name}: pinned`);
     else if (s.state === "missing") errors.push(missingMessage(name));
-    else if (s.state === "local" && mode === "local") lines.push(`${name}: using a local build (sha256 ${s.sha256}, ${s.bytes} bytes), not the pinned one (${pins[name].sha256})`);
+    else if (s.state === "local" && mode === "local") lines.push(`${name}: using a local build (sha256 ${s.sha256}, ${s.bytes} bytes), not the pinned one (${pins[name]?.sha256 ?? "no pin yet"})`);
+    else if (pins[name] === undefined) errors.push(`wasm/${name} has no pin yet (a module new in MODULES; master's pin commit pins it after the merge): use this run's own build (scripts/wasm-artifact.mjs install), or build it (${BUILDERS[name]}) and set SAGEBRUSH_WASM_LOCAL=1`);
     else if (s.state === "local") errors.push(`wasm/${name} is a local build (sha256 ${s.sha256}), not its pin: set SAGEBRUSH_WASM_LOCAL=1 to use it, or run node scripts/wasm-fetch.mjs --force`);
     else if (s.state === "installed") errors.push(`wasm/${name} is the module of an earlier pin (sha256 ${s.sha256}): run node scripts/wasm-fetch.mjs`);
     else errors.push(`wasm/${name} matches neither its pin (sha256 ${pins[name].sha256}, ${pins[name].bytes} bytes) nor a local build's sidecar: run node scripts/wasm-fetch.mjs --force, or rebuild it (${BUILDERS[name]})`);
@@ -261,10 +293,10 @@ export function checkModules({ root = ROOT, mode = runMode(), modules = MODULES,
 }
 
 // pins.json against the modules committed at a git revision (the blobs, not the working tree).
-// The set rule: all five committed -> each is compared with its pin; none committed -> nothing to
+// The set rule: all six committed -> each is compared with its pin; none committed -> nothing to
 // compare (after the modules stop being committed); one to three committed -> a failure naming the
 // missing ones.  Any git failure (not a repository, an unknown revision, a read error) throws.
-export function committedMismatches({ root = ROOT, rev = "HEAD", pins = loadPins(root) } = {}) {
+export function committedMismatches({ root = ROOT, rev = "HEAD", pins = readPins(root).pins } = {}) {
   const git = (args, opts = {}) => execFileSync("git", ["-C", root, ...args], { stdio: ["ignore", "pipe", "pipe"], ...opts });
   let commit;
   try {
@@ -287,7 +319,8 @@ export function committedMismatches({ root = ROOT, rev = "HEAD", pins = loadPins
       continue;
     }
     const bytes = git(["cat-file", "blob", `${commit}:wasm/${name}`], { maxBuffer: MAX_BYTES * 2 });
-    if (!matches(bytes, pins[name])) out.push(`${name}: committed ${bytes.length} bytes, sha256 ${sha256(bytes)}; pinned ${pins[name].bytes} bytes, sha256 ${pins[name].sha256}`);
+    if (pins[name] === undefined) out.push(`${name}: committed at ${rev}, but it has no pin yet`);
+    else if (!matches(bytes, pins[name])) out.push(`${name}: committed ${bytes.length} bytes, sha256 ${sha256(bytes)}; pinned ${pins[name].bytes} bytes, sha256 ${pins[name].sha256}`);
   }
   return out;
 }
