@@ -1043,10 +1043,7 @@ is ported from its `_plotly_utils/basevalidators.py` (the number, boolean, strin
 color, data array and compound validators, their messages and the named colors) and
 `_plotly_utils/utils.py` (`levenshtein`, `find_closest_string`). The changes made: only the properties
 of a scatter3d trace that Sagebrush's plotly draws have validators, and per-point arrays are refused.
-The property names listed are plotly 7.1.0's. `lib/plotly/_template_plotly.py` is plotly.py 7.1.0's default template
-(`plotly/package_data/templates/plotly.json`) as a Python literal, and `lib/plotly/io/__init__.py`'s `to_json` and
-`write_json` are ported from its `plotly/io/_json.py` (`to_json`, `to_json_plotly`, `write_json`, `_safe`): the json
-engine's output, compact or indented by 2, with `<`, `>` and `/` escaped.
+The property names listed are plotly 7.1.0's.
 
 ```
 MIT License
