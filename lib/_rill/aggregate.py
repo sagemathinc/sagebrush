@@ -31,7 +31,7 @@ grouping variables (the `~ 1` form) or without response columns.
 """
 
 from . import mem
-from .eval import LazyArg, NotSupported, RError, force_arg
+from .eval import LazyArg, NotSupported, RError, Shortened, force_arg
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 
 # unlist()'s order of types: a column's results take the highest
@@ -91,7 +91,7 @@ class _Path:
             return ["aggregate", "aggregate.data.frame"] + list(tail)
         if not tail:
             return ["aggregate", self.method, "aggregate.data.frame"]
-        return ["aggregate ... " + self.method, "aggregate.data.frame"] + list(tail)
+        return [Shortened("aggregate ... " + self.method), "aggregate.data.frame"] + list(tail)
 
 
 def _error(message, call, frames):
@@ -448,7 +448,7 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
                     err.call = fun_call
                 if err.frames:
                     # (a closure in R, called as FUN: Rscript shortens the line after aggregate)
-                    err.frames = (["aggregate ... aggregate.data.frame", "lapply", "FUN", "lapply", "FUN"]
+                    err.frames = ([Shortened("aggregate ... aggregate.data.frame"), "lapply", "FUN", "lapply", "FUN"]
                                   + list(err.frames[1:]))
                 else:
                     err.frames = path.frames("lapply", "FUN", "lapply")
@@ -619,7 +619,7 @@ def _formula_method(sess, call, x, rest):
         try:
             v = _eval_variable(sess, e, columns)
         except RError as err:
-            err.frames = ["aggregate ... eval", "<Anonymous>", "model.frame.default", "eval", "eval"]
+            err.frames = [Shortened("aggregate ... eval"), "<Anonymous>", "model.frame.default", "eval", "eval"]
             raise
         _check_column(v, "a variable")
         if first is None:
@@ -627,7 +627,7 @@ def _formula_method(sess, call, x, rest):
         elif len(v.data) != first:
             mf = [("formula", call.args[0][1])] + ([("data", data_arg.expr)] if isinstance(data_arg, LazyArg) else [])
             raise _error("variable lengths differ (found for '%s')" % label(e), Lang(sym("model.frame.default"), mf),
-                         ["aggregate ... aggregate.formula", "eval", "eval", "<Anonymous>", "model.frame.default"])
+                         [Shortened("aggregate ... aggregate.formula"), "eval", "eval", "<Anonymous>", "model.frame.default"])
         values.append(v)
     n = first
     m = len(left)

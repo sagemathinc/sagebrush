@@ -571,3 +571,35 @@ test("master's own push run carries every required job: ci-paths' DEV deploy gat
   assert.equal(out.deploy_gate, "true");
   assert.deepEqual(JSON.parse(out.web_sync_shards).map((s) => `web-sync (${s})`).sort(), [...REQUIRED_JOBS].sort());
 });
+
+// (#5701: the dev-site records past readRecords' two pages: the newest read back to a baseline the workflow wrote decide,
+//  as the whole list would; without one among them, or with only a seed at the cut, it waits)
+const BOT = "github-actions[bot]";
+const baseRec = (id) => ({ id, creator: BOT, payload: { cloud: OLD, core: OLD, n: 70, migrations_applied: MIG, run_id: "7" }, state: "success" });
+const failRec = (id) => ({ id, creator: BOT, payload: { cloud: DEP, core: DEP, run_id: String(1000 + id), reason: "a stop" }, state: "failure" });
+test("plan (#5701): 200 records, two full pages, the workflow's baseline newest: decided, not 'weren't all read'", async () => {
+  const records = [baseRec(5000), ...Array.from({ length: 199 }, (_, i) => failRec(4999 - i))];
+  const d = await plan(world({ records }));
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.equal(d.deploy.baseline.cloud, OLD);
+});
+test("plan (#5701): 250 records, the workflow's baseline among the newest 200: decided over it", async () => {
+  const records = [...Array.from({ length: 10 }, (_, i) => failRec(6000 - i)), baseRec(5000), ...Array.from({ length: 239 }, (_, i) => failRec(4999 - i))];
+  const d = await plan(world({ records }));
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.equal(d.deploy.baseline.cloud, OLD);
+});
+test("plan (#5701): no baseline the workflow wrote among the newest 200, or only a seed at the cut: waits", async () => {
+  const deep = [...Array.from({ length: 220 }, (_, i) => failRec(6000 - i)), baseRec(5000), SEEDREC];
+  assert.match((await plan(world({ records: deep }))).deploy.reason, /weren't all read, and no baseline the workflow wrote/);
+  // (a seed qualifies only as the oldest record of all: at the cut of a list that goes on, it can't be told)
+  const seedAtCut = [...Array.from({ length: 199 }, (_, i) => failRec(6000 - i)), { ...SEEDREC, id: 3 }, baseRec(2)];
+  assert.match((await plan(world({ records: seedAtCut }))).deploy.reason, /weren't all read/);
+});
+test("plan (#5701): a halt newer than the baseline still halts a list cut short", async () => {
+  const halted = { ...failRec(7000), payload: { ...failRec(7000).payload, halt: true, outcome: "rollback failed" } };
+  const records = [halted, baseRec(5000), ...Array.from({ length: 220 }, (_, i) => failRec(4999 - i))];
+  const d = await plan(world({ records }));
+  assert.equal(d.deploy.action, "skip");
+  assert.match(d.deploy.reason, /halted since run/);
+});
