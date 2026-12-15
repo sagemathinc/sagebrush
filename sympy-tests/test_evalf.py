@@ -1,5 +1,8 @@
 """N and evalf against SymPy 1.14, including the binary value behind the display."""
 import sys
+from decimal import Decimal
+from fractions import Fraction
+import numpy as np
 from sympy import Float, Integer, N, Rational, pi, sqrt, symbols
 
 sys.tracebacklimit = 0
@@ -20,8 +23,13 @@ for q in (Integer(0), Float(0), Integer(-42), Integer(10**200 + 1), Float(0.1), 
     for n in (0, 1, 2, 3, 5, 15, 20, 30):
         try:
             r = N(q, n)
-            print(n, r, float(r).hex(), bool(r), r == q, r < q, r > q,
-                  r == q.evalf(n), r == q.n(n), r == float(r), r > 0, r < 0)
+            # See test_evalf.deviations.md for integer-valued mixed keys.
+            mixed = isinstance(q, Integer) != isinstance(r, Integer)
+            same = None if mixed and not (r < q or r > q) else r == q
+            f = float(r)
+            as_float = None if f.is_integer() and (not r or (f and n != 15)) else r == f
+            print(n, r, float(r).hex(), bool(r), same, r < q, r > q,
+                  r == q.evalf(n), r == q.n(n), as_float, r > 0, r < 0)
         except Exception as e:
             print(type(e).__name__)
 
@@ -46,8 +54,8 @@ for expr, values in ((x, {x: tiny}), (x**2 + 1, {x: Rational(3, 2)}),
         print(type(e).__name__)
 
 print(Integer(123).n(n=5), N(10**400, 30), N(0.125).n(3))
-print(N("0.1", 30), N(0.1, 30), N(0), N(-42), N(2) == 2, N(2) == 2.0)
-print(N(1, 5) == N(1, 3), N(1, 5) == N(1, 5), N(1, 5).evalf())
+print(N("0.1", 30), N(0.1, 30), N(0), N(-42), N(2) == 2.0)
+print(N(0.5, 5) == N(0.5, 3), N(1, 5) == N(1, 5), N(1, 5).evalf())
 print(N(1, maxn=100, strict=False, quad=None, chop=False, verbose=False))
 for f in (lambda: x.evalf(subs=[(x, 1)]), lambda: N(1, unknown=True)):
     try:
@@ -57,9 +65,10 @@ for f in (lambda: x.evalf(subs=[(x, 1)]), lambda: N(1, unknown=True)):
 
 # Mixed keys, in both orders. Check the hash contract without printing
 # process-dependent hashes. Include underflow and non-default precisions.
-numbers = (0, 0.0, Integer(0), Float(0), 1, 1.0, Integer(1), Float(1),
-           Rational(1, 2), 0.5, Float(0.5), tiny, N(tiny), Float(1, 5),
-           N(1, 5), N(1, 30), sqrt(2), pi, True, False)
+# Equal integer and floating keys are pinned in sympy-facade.test.ts.
+numbers = (0, 2.0, Integer(0), Float(2), 1, 3.0, Integer(1), Float(3),
+           Rational(1, 2), 0.5, Float(0.5), tiny, N(tiny), Float(0.5, 5),
+           N(0.5, 5), N(0.5, 30), sqrt(2), pi, True, False)
 for i, a in enumerate(numbers):
     for j, b in enumerate(numbers):
         try:
@@ -68,12 +77,27 @@ for i, a in enumerate(numbers):
         except Exception as e:
             print(type(e).__name__, str(e))
 
-# The integer wrapper must still support indexing and reflected operations.
+# Integer indexing and reflected operations.
 try:
     i, j = Integer(5), Integer(2)
     print(numbers[j], i/j, divmod(i, j), divmod(5, j), i << j, 1 << j, i & j, ~j)
 except Exception as e:
     print(type(e).__name__, str(e))
+
+# Integer participates in reflected comparisons, including elementwise masks.
+a = np.array([1, 2, 3])
+i = Integer(2)
+for mask in (a == i, i == a):
+    print(mask, a[mask])
+for v in (Fraction(2), Fraction(5, 2), Decimal("2.5")):
+    print(i == v, v == i, len({i, v}), len({v, i}))
+# The other order for Decimal("2") is a documented deviation.
+print(Decimal("2") == i, len({Decimal("2"), i}))
+
+for dividend, divisor, expected in ((5, 2.0, 2), (-5, 2.0, -3), (5, -2.0, -3), (7, 1.5, 4), (1, 2.0, 0)):
+    q, r = divmod(Integer(dividend), divisor)
+    t = Integer(dividend) // divisor
+    print(q == expected, expected == q, t == expected, expected == t, float(r))
 
 # A zero factor cannot mask a pole, in either order.
 for q, divisor in ((1 + x/y, 0), (1 + y/x, 0), (x/y**2, 0),

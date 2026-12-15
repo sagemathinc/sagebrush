@@ -1152,3 +1152,36 @@ for f in (lambda: N(1/x, subs={x: 0}), lambda: N(x, subs={"x": sqrt(2)}),
     "",
   ].join("\n"));
 });
+
+test("sympy: symmetric numeric keys (sympy-tests/test_evalf.deviations.md)", () => {
+  const out = py(`
+from decimal import Decimal
+from fractions import Fraction
+from sympy import Float, Integer, N, Rational
+
+def check(a, b, equal):
+    for x, y in ((a, b), (b, a)):
+        assert (x == y) == equal and (x != y) != equal, (x, y)
+        assert not equal or hash(x) == hash(y), (x, y)
+        assert len({x, y}) == (1 if equal else 2), (x, y)
+        d = {x: 1, y: 2}
+        assert len(d) == len({x, y}) and d[x] == (2 if equal else 1), (x, y)
+
+assert issubclass(Integer, int)
+for n in (0, 1, -1, -42):
+    keys = (Integer(n), n, float(n), Float(n), Float(n, 5), N(n, 3), N(n, 30), Fraction(n), Decimal(n))
+    for a in keys:
+        for b in keys:
+            check(a, b, True)
+    assert len(set(keys)) == len(set(reversed(keys))) == 1
+check(Integer(2), Fraction(2), True)
+check(Integer(2), Decimal("2"), True)
+check(Integer(2**53 + 1), Float(2**53 + 1, 30), True)
+check(Integer(2**53 + 1), Float(2**53 + 1, 15), False)
+check(Integer(1), Float("1.00000000000000000001", 30), False)
+check(Integer(0), Rational(1, 2)**1075.0, False)
+check(Integer(0), Float("1e-400", 30), False)
+print("ok")
+`);
+  assert.equal(out, "ok\n");
+});
