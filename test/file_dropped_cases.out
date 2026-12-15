@@ -176,3 +176,6 @@ r+ latin-1 'café': rewrite, truncate(12) (12, b'caf\xe9\x00\x00\x00\x00\x00\x00
 r+ utf-8 'abc': rewrite, truncate(len(encoded)) (3, b'abc')
 r+ utf-8 'abc': rewrite, truncate(12) (12, b'abc\x00\x00\x00\x00\x00\x00\x00\x00\x00')
 r+ utf-8: a JSON file rewritten, truncate(len(encoded)), json.load {'city': 'Montréal'}
+w+ utf-8: write, seek(0), readline, seek(0), read(10000), truncate() (20400, 20400)
+r+ utf-8: write, seek(0), readline, seek(0), read(10000), truncate() (20400, 20400)
+a+ utf-8: write, seek(0), readline, seek(0), read(10000), truncate() (20400, 20400)

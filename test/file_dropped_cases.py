@@ -579,3 +579,14 @@ def json_rewrite():
         d = json.dumps({"city": "Montréal"}, ensure_ascii=False); t.write(d); t.truncate(len(d.encode("utf-8")))
     return json.load(open(p, encoding="utf-8"))
 show("r+ utf-8: a JSON file rewritten, truncate(len(encoded)), json.load", json_rewrite)
+# (a read after a rewind sizes its chunks from the bytes per character the earlier reads saw, as CPython's: the
+# truncate() after them cuts where CPython's does, its result and the bytes left; Codex at 8e923c42)
+def rewind_then_read(mode):
+    p = P("rr")
+    if mode != "w+":
+        open(p, "w").close()
+    with open(p, mode, encoding="utf-8") as f:
+        f.write("世界\n" * 1200 + "hello\n" * 2000); f.seek(0); f.readline(); f.seek(0); f.read(10000); r = f.truncate()
+    return r, len(open(p, "rb").read())
+for mode in ("w+", "r+", "a+"):
+    show("%s utf-8: write, seek(0), readline, seek(0), read(10000), truncate()" % mode, lambda: rewind_then_read(mode))
