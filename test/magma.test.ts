@@ -3223,3 +3223,43 @@ test("after a generator index chain refused at the parser's depth bound, the nex
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /\n3\n3\n$/, r.stdout);
 });
+
+test("#2961: a collection with no valid universe is Magma's User error; LCM with a rational over Q[x]; f ^:= -1", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  // [statement, what it prints]: a string, a boolean or a sequence beside
+  // an element of another kind has no universe (the sequence's words checked
+  // against Magma 2.18; the sets' are the same with the collection named)
+  const errs = [
+    ['[3, "4"];', "User error: Could not find a valid universe for the sequence"],
+    ["[3, true];", "User error: Could not find a valid universe for the sequence"],
+    ["[3, [4]];", "User error: Could not find a valid universe for the sequence"],
+    ['["a", true];', "User error: Could not find a valid universe for the sequence"],
+    ['[x : x in [* 1, "a" *]];', "User error: Could not find a valid universe for the sequence"],
+    ['{3, "4"};', "User error: Could not find a valid universe for the set"],
+    ['{@ 3, "4" @};', "User error: Could not find a valid universe for the indexed set"],
+    ['{* 3, "4" *};', "User error: Could not find a valid universe for the multiset"],
+    ["f := x; f ^:= -1;", "Runtime error in '^:=': Argument 1 is not invertible"],
+    ["x^-1;", "Runtime error in '^': Argument 2 (-1) should be >= 0"],
+    ["LCM(z, 1/2);", "Runtime error in 'LCM': Bad argument types"],
+  ];
+  // [statement, its value]: what still has a universe, or a list's none
+  const vals = [
+    ['[* 3, "4" *];', "[* 3, 4 *]"],
+    ['["a", "b"];', "[ a, b ]"],
+    ["[[1], [1/2]];", "[\n    [ 1 ],\n    [ 1/2 ]\n]"],
+    ["[1/2, 3];", "[ 1/2, 3 ]"],
+    ["LCM(q, 1/2);", "q"],
+    ["LCM(1/2, q);", "q"],
+    ["LCM(2*q, 1/3);", "q"],
+  ];
+  const src = "R<x> := PolynomialRing(GF(7)); Q<q> := PolynomialRing(Rationals()); Z<z> := PolynomialRing(Integers());\n" +
+    [...errs, ...vals].map((c) => `${c[0]}\n"--";`).join("\n") + '\n"end";\n';
+  const out = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8" }).stdout as string;
+  const parts = out.split(/\n--\n/);
+  assert.equal(parts.length, errs.length + vals.length + 1, out);
+  errs.forEach(([stmt, said], i) => assert.ok(parts[i].replace(/\s+/g, " ").includes(said), `${stmt}\n${parts[i]}`));
+  vals.forEach(([stmt, v], i) => assert.equal(parts[errs.length + i].trim(), v, `${stmt}\n${parts[errs.length + i]}`));
+  assert.doesNotMatch(out, /TypeError|Traceback|AttributeError/);
+  assert.match(out, /\nend\n$/);
+});
