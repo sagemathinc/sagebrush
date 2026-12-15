@@ -1,0 +1,51 @@
+# Figure.update_layout's state (#4160, Codex round 1 on the update_layout PR): nested merges in order, overwrite, None clearing a value or emptying a compound, an empty dict leaving nothing, aspect-ratio bounds, reads of fig.layout, a Decimal and non-finite numbers, what a refused value leaves set, errors' property paths, positional arguments, a compound's own key order, and repeated updates. The output recorded from plotly 7.1.0 is plotly-update-layout-state-7.1.0.txt
+import json, sys
+from decimal import Decimal
+import plotly.express as px
+def F(): return px.line_3d(x=[0], y=[1], z=[2])
+def lay(f): return {k: v for k, v in f.to_dict()["layout"].items() if k != "template"}
+def err(fn):
+    try: r = fn(); return "ok"
+    except Exception as e: return "%s: %s" % (type(e).__name__, str(e).strip().split("\n")[0])
+def show(label, fn):
+    try: print(label, fn())
+    except Exception as e: print(label, "%s: %s" % (type(e).__name__, str(e).strip().split("\n")[0]))
+show("1a", lambda: lay(F().update_layout(scene_camera=dict(eye_x=1, eye=dict(y=2))))["scene"])
+show("1b", lambda: lay(F().update_layout(scene_camera=dict(eye_x=1, eye=dict(x=2, y=2)), overwrite=True))["scene"])
+show("2a", lambda: lay(F().update_layout(width=100).update_layout(width=None)))
+show("2b", lambda: lay(F().update_layout(scene_camera_eye_x=1).update_layout(scene_camera=None))["scene"])
+show("2c", lambda: lay(F().update_layout(scene_camera={}))["scene"])
+show("2d", lambda: lay(F().update_layout(scene_camera={}, overwrite=True))["scene"])
+show("2e", lambda: lay(F().update_layout(margin=None, legend=None)))
+for a in "xyz":
+    show("3" + a, lambda: err(lambda: F().update_layout(**{"scene_aspectratio_" + a: -1})))
+show("3z0", lambda: lay(F().update_layout(scene_aspectratio=dict(x=0, y=0, z=0)))["scene"])
+def reads():
+    f = F().update_layout(title="T", legend_title_text="K", scene_xaxis_title="A", scene_camera_eye_x=3)
+    l = f.layout
+    return (l.title.text, l.legend.title.text, l.scene.xaxis.title.text, l.scene.yaxis.title.text, l.scene.camera.eye.x, l.scene.camera.eye.y, l.width)
+show("4", reads)
+show("4b", lambda: (F().layout.title.text, F().layout.scene.xaxis.title.text, F().layout.legend.title.text))
+def mime(v):
+    f = F().update_layout(scene_camera_eye_x=v)
+    d = json.loads(f.to_json())
+    return d["layout"]["scene"]["camera"], lay(f)["scene"]["camera"]
+for v in (Decimal("0.25"), float("nan"), float("inf")):
+    show("5 %r" % v, lambda: mime(v))
+def partial(*a, **k):
+    f = F()
+    e = err(lambda: f.update_layout(*a, **k))
+    l = lay(f)
+    return e, l.get("width"), l.get("height")
+show("6a", lambda: partial(width=300, height=4))
+show("6b", lambda: partial({"width": 300}, height=4))
+show("8a", lambda: err(lambda: F().update_layout(scene_camera=dict(eye=[1, 2, 3]))))
+show("8b", lambda: err(lambda: F().update_layout(title=[])))
+show("8c", lambda: err(lambda: F().update_layout(scene_camera_eye=[1, 2, 3])))
+show("9a", lambda: err(lambda: F().update_layout(0, width=100)))
+show("9b", lambda: err(lambda: F().update_layout(1)))
+show("bk", lambda: lay(F().update_layout(scene_camera_eye=dict(z=1, y=2, x=3), overwrite=True))["scene"]["camera"])
+show("t1", lambda: lay(F().update_layout(title=dict(text="A")).update_layout(title="B")))
+show("t2", lambda: lay(F().update_layout(title="A").update_layout(title=None)))
+show("m1", lambda: lay(F().update_layout(margin_l=1)))
+show("seq", lambda: lay(F().update_layout(width=200).update_layout(width=None).update_layout(width=300)))

@@ -15,6 +15,11 @@ test("update_layout: scene_camera, magic-underscore paths, dict1 with keywords, 
   assert.equal(out, readFileSync(join(fixtures, "plotly-update-layout-7.1.0.txt"), "utf8"));
 });
 
+test("update_layout's state: nested merges, overwrite, None, aspect-ratio bounds, fig.layout reads, what a refused value leaves, errors' paths: plotly 7.1.0's output, line for line", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-update-layout-state.py")], { encoding: "utf8" });
+  assert.equal(out, readFileSync(join(fixtures, "plotly-update-layout-state-7.1.0.txt"), "utf8"));
+});
+
 test("update_layout's camera reaches the notebook's Plotly JSON; a layout property not kept yet says so", () => {
   assert.equal(py([
     "import json, plotly.express as px",
@@ -25,4 +30,19 @@ test("update_layout's camera reaches the notebook's Plotly JSON; a layout proper
     "except NotImplementedError as e:",
     "    print(e)",
   ].join("\n")), "{'eye': {'x': -1.5, 'y': 1.25, 'z': 0.8}}\nupdate_layout: layout.paper_bgcolor is not in Sagebrush's plotly yet\n");
+});
+
+test("update_layout: a Decimal and non-finite numbers in the MIME JSON as plotly's JSON writes them; a property not kept yet refused before anything is set", () => {
+  assert.equal(py([
+    "import json, plotly.express as px",
+    "from decimal import Decimal",
+    "for v in (Decimal('0.25'), float('nan'), float('inf')):",
+    "    f = px.line_3d(x=[0], y=[1], z=[2]).update_layout(scene_camera_eye_x=v)",
+    "    print(json.loads(f._repr_mimebundle_()['application/vnd.plotly.v1+json'])['layout']['scene']['camera'])",
+    "f = px.line_3d(x=[0], y=[1], z=[2])",
+    "try:",
+    "    f.update_layout({'width': 300, 'scene_xaxis_range': [0, 1]})",
+    "except NotImplementedError as e:",
+    "    print(e, f.layout.width)",
+  ].join("\n")), "{'eye': {'x': 0.25}}\n{'eye': {'x': None}}\n{'eye': {'x': None}}\nupdate_layout: layout.scene.xaxis.range is not in Sagebrush's plotly yet None\n");
 });
