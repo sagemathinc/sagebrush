@@ -897,6 +897,9 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
         n = _operator.index(num)
     except TypeError:
         n = num
+    # (NumPy moves the axis before it casts to dtype, so an out-of-bounds axis is its AxisError whatever the dtype)
+    if axis != 0:
+        _normalize_axis_tuple(axis, 1 + _builtins.max(ndim(start), ndim(stop)), "destination")
     a = _np.linspace(start, stop, n, endpoint, dtype)
     # (as NumPy's: its samples are a view of the buffer it computes in, result_type(start, stop, float(num)), when
     # there is a step (num - 1 with the endpoint, else num, above 0) or the axis is moved; a dtype other than that one

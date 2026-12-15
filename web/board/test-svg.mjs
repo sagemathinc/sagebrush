@@ -201,6 +201,44 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
     { id: "c106", shape: "circle", w: 106, h: 106, text: "```\n日日日日日\n```" }, { id: "s150", shape: "stadium", w: 150, h: 90, text: "```\n日日日日日日日\n```" }, { id: "emoji", shape: "circle", w: 120, h: 120, text: fenced(4, "👍🏽👍🏽👍🏽") },
   ] });
   check(JSON.stringify(other.overflow) === JSON.stringify(["flags", "arabic"]), "code lines of other characters past a circle's round ends said to be cut (flags, Arabic); ones that fit not (CJK, emoji): " + other.overflow.join(", "));
+  // (#6233, as Chrome draws the SVG: monospace CJK, now measured and wrapped a full em each (#6262), drawn whole: one
+  //  line of seven in a 110 circle, a square's twelve, inline code of seven in a circle's text, seven in a square, four
+  //  inline in a circle and joined emoji (a zero-width joiner's), none said to be cut; fullwidth yen signs (U+FFE5),
+  //  measured at the monospace advance but drawn a full em by the fallback font: seven on a 110 circle's code line and
+  //  six of inline code in its text, past its round ends, said to be cut, by the export and by board check)
+  const ink = [
+    { id: "j7", shape: "circle", w: 110, h: 110, text: "```text\n日日日日日日日\n```" }, { id: "sq12", w: 110, h: 110, text: "```text\n" + "日".repeat(12) + "\n```" },
+    { id: "span7", shape: "circle", w: 110, h: 110, text: "`日日日日日日日`" }, { id: "sq7", w: 110, h: 110, text: "```text\n日日日日日日日\n```" },
+    { id: "span4", shape: "circle", w: 110, h: 110, text: "`日日日日`" }, { id: "zwj", shape: "circle", w: 120, h: 120, text: "```\n" + "👩‍💻".repeat(3) + "\n```" },
+    { id: "yenC7", shape: "circle", w: 110, h: 110, text: "```\n" + "￥".repeat(7) + "\n```" }, { id: "yenS6", shape: "circle", w: 110, h: 110, text: "`" + "￥".repeat(6) + "`" },
+  ];
+  const wideInk = boardSvg({ nodes: ink }), wideCut = cutNotes(cleanDoc({ nodes: ink }), 0).map((n) => n.id);
+  check(JSON.stringify(wideInk.overflow) === JSON.stringify(["yenC7", "yenS6"]) && JSON.stringify(wideCut) === JSON.stringify(["yenC7", "yenS6"]), "monospace CJK drawn whole not said to be cut; fullwidth yen signs past a circle's ends said (#6233): " + JSON.stringify({ overflow: wideInk.overflow, check: wideCut }));
+  // (the fullwidth signs' range at both its ends, as Chrome draws them: eight cent signs (U+FFE0) and eight won signs
+  //  (U+FFE6) on a 110 circle's code line, past its round ends; and seven yen signs of inline code on the first or the
+  //  last of four lines in a 140 circle, their line's box inside the round end but their glyphs past it, all said to be
+  //  cut, by the export and by board check)
+  const ends = [
+    { id: "centC8", shape: "circle", w: 110, h: 110, text: "```\n" + "￠".repeat(8) + "\n```" }, { id: "wonC8", shape: "circle", w: 110, h: 110, text: "```\n" + "￦".repeat(8) + "\n```" },
+    { id: "yenTop7", shape: "circle", w: 140, h: 140, text: "`" + "￥".repeat(7) + "`\n\nx\n\nx\n\nx" }, { id: "yenLow7", shape: "circle", w: 140, h: 140, text: "x\n\nx\n\nx\n\n`" + "￥".repeat(7) + "`" },
+  ];
+  const endsInk = boardSvg({ nodes: ends }), endsCut = cutNotes(cleanDoc({ nodes: ends }), 0).map((n) => n.id), endsIds = ["centC8", "wonC8", "yenTop7", "yenLow7"];
+  check(JSON.stringify(endsInk.overflow) === JSON.stringify(endsIds) && JSON.stringify(endsCut) === JSON.stringify(endsIds), "fullwidth cent and won signs past a circle's round ends, and inline yen signs past one high or low in a circle, said to be cut (#6233): " + JSON.stringify({ overflow: endsInk.overflow, check: endsCut }));
+  // (the PR's review, as Chrome draws them: nine fullwidth yen signs in a square's code, and six of inline code in a
+  //  110 circle's table cell, cut and said to be; seven CJK of inline code in that cell, wrapped a full em each (#6262),
+  //  text after a formula drawn from where the measure puts it, a dakuten (a combining mark), trailing blanks, and six
+  //  CJK whose glyphs' ink stays inside a 100 circle's round ends, not)
+  const review = [
+    { id: "table", shape: "circle", w: 110, h: 110, text: "| `" + "日".repeat(7) + "` |\n|---|\n| a |" }, { id: "yen", w: 110, h: 110, text: "```\n" + "￥".repeat(9) + "\n```" },
+    { id: "math", shape: "circle", w: 168, h: 168, text: "`" + "日".repeat(8) + "` $x$ WWW" }, { id: "kana", shape: "circle", w: 140, h: 140, text: "```\n" + "か\u3099".repeat(6) + "\n```" },
+    { id: "blank", shape: "circle", w: 145, h: 145, text: "```\n" + "日".repeat(6) + "       \n```" }, { id: "six", shape: "circle", w: 100, h: 100, text: "```\n" + "日".repeat(6) + "\n```" },
+  ];
+  // (round 2: eight fullwidth W or low lines in a 112 square, now measured and wrapped a full em each (#6262), drawn
+  //  whole, not; five CJK of inline code in a 108 circle's table header, its glyphs inside the round end though the
+  //  row's top corner isn't, not)
+  review.push({ id: "yenT6", shape: "circle", w: 110, h: 110, text: "| `" + "￥".repeat(6) + "` |\n|---|\n| a |" }, { id: "W8", w: 112, h: 110, text: "```\n" + "Ｗ".repeat(8) + "\n```" }, { id: "low8", w: 112, h: 110, text: "```\n" + "＿".repeat(8) + "\n```" }, { id: "table5", shape: "circle", w: 108, h: 108, text: "| `" + "日".repeat(5) + "` |\n|---|\n| a |" });
+  const reviewInk = boardSvg({ nodes: review }, { math: texSvg }), reviewCut = cutNotes(cleanDoc({ nodes: review }), 0, { math: texSvg }).map((n) => n.id);
+  check(JSON.stringify(reviewInk.overflow) === JSON.stringify(["yen", "yenT6"]) && JSON.stringify(reviewCut) === JSON.stringify(["yen", "yenT6"]), "fullwidth yen signs in a square's code and a table cell said to be cut; wrapped CJK and fullwidth letters, text after a formula, a dakuten, trailing blanks and glyphs inside a round end (in a table's cell too) not (#6233): " + JSON.stringify({ overflow: reviewInk.overflow, check: reviewCut }));
   // (#6262, as Chrome draws the SVG: a code line of ASCII and CJK wrapped where its CJK, a full em each in the
   //  monospace font's fallback, fills the line, so x and seven 日 in a 110 circle drawn whole on two lines, not said
   //  to be cut; such a line low in a circle, past its round end, said to be cut; and a stadium's or circle's content
