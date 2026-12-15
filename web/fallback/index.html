@@ -769,7 +769,10 @@ def forget(names):
   // change later results), whether it is the root of a $ chain or the function whose arguments are completed.
   // Bounded by R's interrupt, never by setTimeLimit (it would replace the person's own limit, and a method can catch
   // its error with try() and keep going): an interrupt 1 s on, again every 250 ms while it runs, caught by the
-  // completion alone. A completion that errors or is interrupted answers "unavailable" (Tab indents).
+  // completion alone. The bound is approximate: R takes an interrupt only where it checks for one (a 1.3 s method may
+  // end on its own at about 1.3 s). A completion that errors or is interrupted answers "unavailable" (Tab indents).
+  // Every piece of it, the clearing of a late interrupt too, runs in an environment of its own: nothing is assigned
+  // in the person's global environment, and .Random.seed, options() and the search path are left as they were.
   function enclosingCall(before) {
     const open = [];
     let quote = null;
@@ -867,7 +870,8 @@ def forget(names):
     } finally {
       // (an interrupt sent as the completion ended is still pending in webR: taken here, inside a handler, never by
       //  the next run)
-      if (interrupted) await R.evalRVoid("base::tryCatch({ for (i in 1:20000) NULL; NULL }, interrupt = function(e) NULL)").catch(() => {});
+      //  (in an environment of its own, its parent base's: nothing assigned in the person's session, not even a loop counter)
+      if (interrupted) await R.evalRVoid("base::local(base::tryCatch({ for (k in 1:20000) NULL; NULL }, interrupt = function(e) NULL), envir = base::new.env(parent = base::baseenv()))").catch(() => {});
       await shelter.purge();
     }
   }

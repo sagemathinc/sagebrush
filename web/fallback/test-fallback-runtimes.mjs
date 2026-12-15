@@ -167,6 +167,21 @@ t.s = "str"`);
   const tz = Date.now(), huge = await ask("cpython", "deep" + ".s".repeat(1500) + ".x"), hugeMs = Date.now() - tz;
   const afterHuge = await within("cpython", "1 + 1", 30000), allMs = Date.now() - tz;
   await py("del B, deep");
+  // (completing changes nothing in the session, whatever its path (a match, a refused receiver, nothing past a hook,
+  //  interrupted by the bound): every global, the same object, _ and sys.modules' names as they were)
+  await py(`import sys as sys_snap
+def __snap():
+    g = globals()
+    return ({k: g[k] for k in g if k != "__snapped"}, set(sys_snap.modules), g.get("_"), g.get("__"))
+B = type('B0', (), {})
+for k in range(3000): B = type('B', (B,), {})
+deep = B()
+deep.s = deep
+__snapped = __snap()`);
+  for (const line of ["math.sq", "my_l", "c.child.upp", "pobj.name.fg", "_.up", "deep" + ".s".repeat(1500) + ".x"]) await ask("cpython", line);
+  const pySame = await py("(lambda s: (s[0].keys() == __snapped[0].keys() and all(s[0][k] is __snapped[0][k] for k in s[0]), s[1] == __snapped[1], s[2] is __snapped[2], s[3] is __snapped[3]))(__snap())");
+  check(J(pySame.disp) === J(["(True, True, True, True)"]), "Python: completing (a match, a refused receiver, one interrupted by the bound) leaves every global, _ and sys.modules as they were", pySame);
+  await py("del B, deep");
   // (interrupted from 1 s on, as Pyodide next checks its interrupt buffer: within the kernel's 2 s deadline; unbounded,
   //  this lookup takes over 30 s)
   check(huge.matches === undefined && hugeMs < 2100 && allMs < 3000 && J(afterHuge.disp) === J(["2"]), "Python: completion is bounded (KeyboardInterrupt from 1 s on): unavailable, and the next run isn't held up", { huge, hugeMs, allMs, afterHuge });
@@ -273,6 +288,27 @@ path_before <- search()`);
     return { b, bMs, r, ms: Date.now() - t0 };
   })()`);
   check(J(qr.b) === "{}" && qr.bMs < 300 && qr.r.out === "[1] 1\n" && qr.ms < 2500, "R: a second question while one runs is declined at once: one lookup, and the next run isn't held up", qr);
+  // (completing changes nothing in the session, whatever its path: a match, an error, a timeout in Sys.sleep, one in
+  //  repeat {}, one that try() catches: every global (i, .Random.seed), options() and the search path as they were)
+  await R(`i <- c(2, 4); set.seed(7); sess_mode <- "ok"
+sess <- structure(list(field = 1), class = "sess")
+.DollarNames.sess <- function(x, pattern = "") switch(sess_mode, ok = "field", err = stop("e"), sleep = { Sys.sleep(3); "field" }, loop = repeat {}, tried = { try(Sys.sleep(1.5), silent = TRUE); repeat {} })
+sess_state <- function() {
+  e <- globalenv()
+  n <- sort(ls(e, all.names = TRUE))
+  n <- n[!vapply(n, bindingIsActive, NA, e) & n != ".sess_snap"]
+  list(n, mget(n, envir = e), options(), search())
+}
+invisible(sess_state())`);
+  const sessKept = [];
+  for (const path of ["ok", "err", "sleep", "loop", "tried"]) {
+    await R(`sess_mode <- "${path}"; .sess_snap <- sess_state()`);
+    await ask("gnur", "sess$f");
+    const same = await within("gnur", "c(identical(sess_state(), .sess_snap), identical(i, c(2, 4)), identical((11:15)[i], c(12L, 14L)))", 8000);
+    sessKept.push([path, same.out ?? same]);
+    if (same.late) await ev("K.interrupt()");
+  }
+  check(sessKept.every(([, out]) => out === "[1] TRUE TRUE TRUE\n"), "R: completing (a match, an error, a timeout in Sys.sleep or repeat {}, one try() catches) leaves the session as it was: i, .Random.seed, every global, options(), search()", sessKept);
   await R('for (i in 1:501) assign(paste0("many_", i), i)');
   check((await ask("gnur", "many_")).matches?.length === 500, "R: at most 500 names");
   const r2 = await R('f <- function(v) stop("bad v")\nf(1)');
