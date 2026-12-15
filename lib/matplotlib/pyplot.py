@@ -8630,10 +8630,6 @@ def __getattr__(name):
     raise _missing(msg, name, __name__)
 
 
-# (matplotlib.text reachable as an attribute of the package once pyplot is imported, as matplotlib's pyplot imports
-# it: networkx subclasses mpl.text.Text)
-import matplotlib.text  # noqa: E402,F401
-
 
 try:
     __import__("_not_yet").install(__name__)
