@@ -76,12 +76,17 @@ class _Frame:
 
 class _AliasCall(Lang):
     """A builtin's call through another name (g <- mean; g(x)): the builtin's own call for its lookup, and written,
-    the call as written, which R names in a warning (R 4.5.3: g(as.integer("a")) warns in g(as.integer("a")))."""
-    __slots__ = ("written",)
+    the call as written, which R names in a warning (R 4.5.3: g(as.integer("a")) warns in g(as.integer("a"))).
+    alias is the name it was called by when that differs from the builtin's, which R writes for the builtin's frame
+    on the "Calls:" line (R 4.5.3, a black box: r <- read.csv; r(text = "") gives "Calls: r -> read.table"), else
+    None (_aliased)."""
+    __slots__ = ("written", "alias")
 
     def __init__(self, fn, args, written):
         Lang.__init__(self, fn, args)
         self.written = written
+        wfn = getattr(written, "fn", None)
+        self.alias = wfn.name if isinstance(wfn, Sym) and wfn.name != fn.name else None
 
 
 class EnvFrame:
@@ -908,7 +913,8 @@ class Session:
                     frames.append("Recall")
                 frames.append(getattr(frame.call.fn, "name", "<Anonymous>"))
             elif k[0] == "callback" and k[1].frame_call is not None:
-                frames.extend(k[1].frame_names or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),))
+                frames.extend(_aliased(k[1].frame_call, k[1].frame_names
+                                       or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),)))
         if frames:
             err.frames = frames + list(err.frames or ())
 
@@ -1257,6 +1263,7 @@ class Session:
                 check_required(e, sig, plan)
         except RError as err:
             _as_method(e, err)
+            _alias_frames(e, err)
             raise
         if not args:
             return self._apply_now(f, e, [], konts)
@@ -1446,6 +1453,7 @@ class Session:
             return f(self, e, args)
         except RError as err:
             _as_method(e, err)
+            _alias_frames(e, err)
             raise
         finally:
             if body:
@@ -1554,6 +1562,26 @@ def _method_of(e):
     fn = getattr(e, "fn", None)
     frames = METHODS.get(getattr(fn, "name", None))
     return frames[-1] if frames else None
+
+
+class Shortened(str):
+    """A frame of a "Calls:" line that the code raising the error has already shortened as R does,
+    "outermost ... inner", standing for the frames between them, which it knew (_calls_line).  A function's own
+    name may hold " ... " too (`a ... b`), and is a single frame."""
+    __slots__ = ()
+
+
+def _aliased(e, names):
+    """names, a builtin's frames, with the builtin's own first one named as its call was (_AliasCall)."""
+    alias = getattr(e, "alias", None)
+    if alias is None or not names or names[0] != e.fn.name:
+        return names
+    return type(names)([alias, *names[1:]]) if isinstance(names, (list, tuple)) else names
+
+
+def _alias_frames(e, err):
+    if err.frames:
+        err.frames = _aliased(e, err.frames)
 
 
 def _method_call(e, method):
