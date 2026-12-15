@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 
 // match(), duplicated() and unique() with incomparables (lib/_rill/vecops.py _incomparable_keys).
 // One NA or NaN value among the incomparables is exact (rill-tests/fuzz/test_2.R#fuzz-14678-match-complex-na-one-incomparable).
-// With two of them R 4.5.3's exclusion depends on their order and on the table: match(NaN, c(NA, NaN),
+// With two of them, match()'s exclusion of an NA or NaN in x depends on their order and on the table in R 4.5.3: match(NaN, c(NA, NaN),
 // incomparables = c(NA, NaN)) is 2 but with c(NaN, NA) is NA, and complex(real = NA, imaginary = 1) against
 // c(NaN, NA) is 2 one way and NA the other. Rill refuses those rather than give either answer.
 
@@ -17,7 +17,7 @@ const run = (progs: string[]) => {
   return JSON.parse(r.stdout) as [string, string, number][];
 };
 
-test("incomparables holding more than one NA or NaN value are refused, in either order", { timeout: 300000 }, () => {
+test("match() of an NA or NaN with more than one NA or NaN incomparable is refused, in either order", { timeout: 300000 }, () => {
   const forms = [
     "match(NA_complex_, c(NaN, NA_complex_), incomparables = c(NaN, NA))",
     "match(NA_complex_, c(NaN, NA_complex_), incomparables = c(NA, NaN))",
@@ -26,15 +26,26 @@ test("incomparables holding more than one NA or NaN value are refused, in either
     "match(complex(real = NA, imaginary = 1), c(NaN, complex(real = NA, imaginary = 1)), incomparables = c(NA, NaN))",
     "match(NaN, c(NA, NaN), incomparables = c(NA, NaN))",
     "match(NaN, c(NA, NaN), incomparables = c(NaN, NA))",
-    "match(1i, 1i, incomparables = c(complex(real = NaN, imaginary = 0), complex(real = 0, imaginary = NaN)))",
-    "duplicated(c(NA, NaN, NA, NaN), incomparables = c(NA, NaN))",
-    "unique(c(NA_complex_, NaN), incomparables = c(NaN, NA))",
+    "match(c(1, NA), c(NA, 1), incomparables = c(NaN, NA))",
   ];
   for (const [i, [out, err, status]] of run(forms.map((f) => "print(" + f + ")\n")).entries()) {
     assert.equal(out, "", forms[i]);
     assert.equal(status, 1, forms[i]);
-    assert.match(err, /incomparables with more than one NA or NaN value/, forms[i]);
+    assert.match(err, /match\(\) of an NA or NaN with more than one NA or NaN incomparable/, forms[i]);
   }
+});
+
+// (match() of values with no NA or NaN, and duplicated() and unique() whatever their values, run: there R excludes
+// every NA and NaN incomparable, in any order; the recorded rows are rill-tests/vec/test_4.R#incomparables-na-and-nan)
+test("several NA or NaN incomparables run elsewhere: duplicated(), unique(), match() of other values", { timeout: 300000 }, () => {
+  const res = run([
+    "print(duplicated(c(1, 1, NA, NA, NaN, NaN), incomparables = c(NA, NaN)))\n",
+    "print(match(c(1, 2), c(2, 1), incomparables = c(NA, NaN)))\n",
+    "print(match(1i, 1i, incomparables = c(complex(real = NaN, imaginary = 0), complex(real = 0, imaginary = NaN))))\n",
+  ]);
+  // (R 4.5.3)
+  assert.deepEqual(res.map((r) => r[0]), ["[1] FALSE  TRUE FALSE FALSE FALSE FALSE\n", "[1] 2 1\n", "[1] 1\n"]);
+  for (const r of res) assert.equal(r[2], 0);
 });
 
 test("one NA or NaN incomparable, or none, still runs", { timeout: 300000 }, () => {
