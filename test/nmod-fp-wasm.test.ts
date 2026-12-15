@@ -111,17 +111,19 @@ const COUNT_FILL = divexactFill(Array.from({ length: 1400 }, () => BigInt("1" + 
 function fillCount(e: any) {
   const n = call(e, COUNT_FILL).length;
   assert.ok(n > LONGEST_NMOD_REPLY, `the prior reply has ${n} bytes`);
-  assert.equal(stats(e)[1], 64, "the shared cache at its 64-table policy");
 }
 
-// the byte policy (2^28 bytes): a check product of length 2^19 + 32 (2^20
-// points, 32 MiB tables) needing 9 primes leaves 8 tables; a reply of about
-// 80 MB
-const BYTE_FILL = divexactFill(Array.from({ length: 1 << 19 }, () => BigInt("1" + digits(8))));
+// The check product still has length 2^19 + 32 (2^20 points, 32 MiB
+// tables). Only the leading coefficient needs 153 digits to require nine
+// primes. Shorter remaining coefficients keep the JSON parse small and
+// still give a 22 MB reply. Sage 10.10: (b*q).quo_rem(b) == (q, 0).
+const BYTE_Q = Array<bigint>(1 << 19).fill(10n ** 40n);
+BYTE_Q[BYTE_Q.length - 1] = 10n ** 152n;
+const BYTE_FILL = divexactFill(BYTE_Q);
 function fillBytes(e: any) {
-  const n = call(e, BYTE_FILL).length;
-  assert.ok(n > LONGEST_NMOD_REPLY, `the prior reply has ${n} bytes`);
-  assert.deepEqual(stats(e).slice(1), [8, 1 << 28], "the shared cache at its 2^28-byte policy");
+  const reply = call(e, BYTE_FILL);
+  assert.ok(reply.length > LONGEST_NMOD_REPLY, `the prior reply has ${reply.length} bytes: ${reply.slice(0, 256)}`);
+  assert.ok(reply === `{"ok":"${BYTE_Q.join(",")}"}`, "the exact quotient in CSV");
 }
 
 // (175 s on master: a slow test, test/slow-tests.ts)
@@ -153,7 +155,9 @@ test("the nmod ops' largest requests stay within their peaks in wasm, after a la
   for (const [label, peak, req] of cases) {
     const e = instance();
     fillCount(e);
-    const cache = stats(e);
+    // stats itself replaces the prior reply. Check all three counters
+    // after the op: 133 lookups, 64 retained 2048-point tables.
+    const cache = [133, 64, 64 * 2048 * 32];
     const before = e.memory.buffer.byteLength;
     assert.ok(call(e, req) === replies[label], `${label}: a different reply with the cache at its count policy`);
     assert.ok(e.memory.buffer.byteLength - before < peak * 1.25, label);
@@ -162,12 +166,17 @@ test("the nmod ops' largest requests stay within their peaks in wasm, after a la
   // and with the cache at its byte policy (one long-lived instance, every
   // op right after the fill): the same replies, the cache unchanged
   const f = instance();
+  // JSON parsing now reserves against committed wasm pages. Even the
+  // cache alone exceeds the nominal 1 GiB total's share after allocator
+  // overhead, so model a 16 GiB host here as in bin_echelon_alloc.rs.
+  f.sb_set_memory_total(2 ** 34, 0, 0);
+  let lookups = 0;
   for (const [label, , req] of cases) {
     fillBytes(f);
-    const cache = stats(f);
+    lookups += 9;
     // (compared without printing megabytes on a failure)
     assert.ok(call(f, req) === replies[label], `${label}: a different reply with the cache at its byte policy`);
-    assert.deepEqual(stats(f), cache, `${label}: the shared cache at its byte policy`);
+    assert.deepEqual(stats(f), [lookups, 8, 1 << 28], `${label}: the shared cache at its byte policy`);
   }
 });
 
@@ -223,6 +232,7 @@ test("100 NTT primes in a row: no memory growth, the shared cache untouched", (t
   const e = instance();
   if (call(e, preq("gcd", 7n, "1,1", "1")).includes("unknown fn")) return t.skip("this engine build predates the nmod ops");
   fillCount(e);
+  assert.equal(stats(e)[1], 64, "the shared cache at its 64-table policy");
   const primes: bigint[] = [];
   for (let c = 1n << 21n; primes.length < 100; c++) if (isPrime((c << 20n) + 1n)) primes.push((c << 20n) + 1n);
   const run = (p: bigint) => {

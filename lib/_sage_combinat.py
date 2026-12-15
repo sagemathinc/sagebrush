@@ -137,6 +137,106 @@ def _arrangements(counts, k):
             left[seq.pop()] += 1
 
 
+# Combinations(..., k) and Permutations(..., k) of a multiset count from the
+# engine from these k on: one series_pow per distinct multiplicity (m
+# elements of multiplicity c give (1 + x + ... + x^c)^m, or
+# (sum_{j <= c} x^j / j!)^m for arrangements) and a series_mul joining them,
+# all mod x^(k+1), exact (raw numerators over one denominator).  Each op
+# admits its own memory and refuses past its fixed caps.  Measured through
+# the engine's JSON calls against the quadratic loops below (TIMING in the PR).
+_ENGINE_CHOICES_MIN = 100
+_ENGINE_ARRANGEMENTS_MIN = 28
+# the series ops' fixed limits (engine/web/src/series_ops.rs SERIES_MAX_REQUEST
+# bytes of request; engine/arith/src/zseries.rs SERIES_N_MAX terms, B_MAX bits
+# of an input coefficient or denominator): a request past them is not built;
+# that input goes to the loop, decided from the input alone
+_SERIES_REQUEST_MAX = 1 << 24
+_SERIES_N_MAX = 1 << 17
+_SERIES_COEFF_BITS = 1 << 12
+_SERIES_REQUEST_SLACK = 256
+
+
+def _hex_chars(xs):
+    # an upper bound on len(",".join(format(x, "x") for x in xs))
+    return sum(abs(x).bit_length() // 4 + 2 for x in xs)
+
+
+def _series_raw(fn, **args):
+    """The engine's series op fn in raw form: (numerators, denominator)."""
+    from _sagebrush_lib._engine import call
+    r = call(fn, raw=True, **args)
+    c = r["c"]
+    return ([int(t, 16) for t in c.split(",")] if c else []), int(r["d"], 16)
+
+
+def _counts_engine(counts, k, arrangements):
+    """The coefficient of x^k in prod_c (1 + x + ... + x^c), or k! times that of
+    prod_c (sum_{j <= c} x^j / j!) (arrangements), by the engine's series ops
+    over the distinct multiplicities; None when a request would pass the ops'
+    fixed limits (checked from bounds before it is built) or an op refuses
+    past its caps (a ValueError): the loop answers instead.  A memory refusal
+    (SagebrushMemoryError) is raised, not retried."""
+    from math import factorial
+    room = _SERIES_REQUEST_MAX - _SERIES_REQUEST_SLACK
+    if k + 1 > _SERIES_N_MAX:
+        return None
+    groups = {}
+    for c in counts:
+        if c:
+            groups[c] = groups.get(c, 0) + 1
+    hexl = lambda xs: ",".join(format(x, "x") for x in xs)
+    if arrangements and groups:
+        # every group's denominator top! (its largest value) within B_MAX bits,
+        # checked before any request is built: the largest top decides, the
+        # product stopping at the first factor past the limit
+        f = 1
+        for i in range(2, min(max(groups), k) + 1):
+            f *= i
+            if f.bit_length() > _SERIES_COEFF_BITS:
+                return None
+    n, acc = k + 1, None
+    try:
+        for c in sorted(groups):
+            top = min(c, k)
+            if arrangements:
+                f = factorial(top)
+                a, da = [f // factorial(j) for j in range(top + 1)], f
+            else:
+                a, da = [1] * (top + 1), 1
+            args = dict(a=hexl(a), k=groups[c], n=n)
+            if da != 1:
+                args["da"] = format(da, "x")
+            p = _series_raw("series_pow", **args)
+            if acc is None:
+                acc = p
+            else:
+                vals = acc[0] + p[0] + [acc[1], p[1]]
+                if max(abs(x).bit_length() for x in vals) > _SERIES_COEFF_BITS:
+                    return None
+                if _hex_chars(vals) > room:
+                    return None
+                args = dict(a=hexl(acc[0]), b=hexl(p[0]), n=n)
+                if acc[1] != 1:
+                    args["da"] = format(acc[1], "x")
+                if p[1] != 1:
+                    args["db"] = format(p[1], "x")
+                acc = _series_raw("series_mul", **args)
+    except MemoryError:
+        raise
+    except ValueError:
+        return None
+    if acc is None:
+        return 1 if k == 0 else 0
+    nums, den = acc
+    v = nums[k] if k < len(nums) else 0
+    if arrangements:
+        v *= factorial(k)
+    q, r = divmod(v, den)
+    if r:
+        raise RuntimeError("multiset count: the engine's series gave a non-integer count")
+    return q
+
+
 def _count_choices(counts, k):
     # the coefficient of x^k in prod (1 + x + ... + x^c); an impossible k
     # is 0 before any storage or work
@@ -147,6 +247,10 @@ def _count_choices(counts, k):
         return r
     if not 0 <= k <= sum(counts):
         return 0
+    if k >= _ENGINE_CHOICES_MIN:
+        v = _counts_engine(counts, k, False)
+        if v is not None:
+            return v
     return _choice_poly(counts, k)
 
 
@@ -175,6 +279,10 @@ def _count_arrangements(counts, k):
         for c in counts:
             r //= factorial(c)
         return r
+    if k >= _ENGINE_ARRANGEMENTS_MIN:
+        v = _counts_engine(counts, k, True)
+        if v is not None:
+            return v
     return _arrangement_poly(counts, k)
 
 

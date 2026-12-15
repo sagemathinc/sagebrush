@@ -2103,19 +2103,58 @@ def _struct1(d):
 
 class MException:
     """A caught error (try ... catch err)."""
-    __slots__ = ("identifier", "message", "stack", "cause")
+    __slots__ = ("identifier", "message", "stack", "cause", "thrown", "site")
 
     def __init__(self, identifier, message):
         self.identifier = identifier
         self.message = message
         self.stack = Struct([], (0, 1), ["file", "name", "line"])
         self.cause = Cell([], (0, 1))
+        # (an exception caught from a throw; one made by MException(...) has no stack)
+        self.thrown = False
+        # (where it was thrown, the stack isequal compares, innermost frame first, _throw_site; None until a catch
+        # names it. The stack property itself stays empty in Sagebrush)
+        self.site = None
 
 
-def caught(e):
+def _throw_site(e, at, outer):
+    """where an exception was thrown, the stack isequal compares: the functions it left on the way, each (its name, the
+    line it left at) (trace()), then the catch's frame, (its file and function, the line its try body was at), then,
+    when outer, the frames that called it, each (its file, its function, the line of the compiled code it is at); a
+    frame of the program is code compiled from MATLAB (src/matlab.ts), whose file is not a library's .py"""
+    out = list(getattr(e, "_mstack", None) or ())
+    out.append(at)
+    if outer:
+        try:
+            f = _sys._getframe(3)
+        except Exception:
+            f = None
+        while f is not None:
+            c = f.f_code
+            if not c.co_filename.endswith(".py"):
+                out.append((c.co_filename, c.co_name, f.f_lineno))
+            f = f.f_back
+    return tuple(out)
+
+
+def caught(e, at=None, outer=False):
+    """the MException a catch gets; at and outer, where it is caught (src/matlab.ts), for its stack, _throw_site"""
     if isinstance(e, MatlabError) and getattr(e, "_mexc", None) is not None:
-        return e._mexc
-    return MException(_identifier(e), _message(e))
+        m = e._mexc
+        if m.site is None and at is not None:
+            m.site = _throw_site(e, at, outer)
+        return m
+    m = MException(_identifier(e), _message(e))
+    m.thrown = True
+    if at is not None:
+        m.site = _throw_site(e, at, outer)
+    if isinstance(e, MatlabError):
+        # (caught again, as the same exception: rethrow and a second catch compare equal to it)
+        try:
+            e._mexc = m
+        except Exception:
+            pass
+    return m
 
 
 def cp(v):
@@ -6454,7 +6493,8 @@ def _collapse(A, dims):
     axes = [nd - k for k in dims]
     others = [ax for ax in range(nd) if ax not in axes]
     B = np.transpose(A, others + axes)
-    B = np.array(B).reshape(tuple(A.shape[ax] for ax in others) + (-1,))
+    # (the merged length given, not -1: an empty kept axis leaves -1 undetermined)
+    B = np.array(B).reshape(tuple(A.shape[ax] for ax in others) + (_prod([A.shape[ax] for ax in axes]),))
     shape = tuple(1 if ax in axes else A.shape[ax] for ax in range(nd))
     return B, shape
 
@@ -6896,15 +6936,23 @@ def _logical_val(x):
 
 @_bs("any")
 def any_(x, *args):
+    if len(args) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     if type(x) is bool and not args:
         return x
     if not args and _dims(x) == (0, 0):
         return False
-    return _reduce(_logical_val(x), args, lambda A, ax: np.any((A != 0) & ~np.isnan(A), axis=ax), "any", 0.0, out_cls="logical")
+    A = _arr(x) if _isnumlike(x) else None
+    if A is not None and A.dtype.kind == "c":
+        # (any ignores NaN, and a complex value is NaN when either part is: any(complex(NaN, 1)) is false)
+        x = _box((A != 0) & ~(np.isnan(A.real) | np.isnan(A.imag)))
+    return _reduce(x, args, lambda A, ax: np.any((A != 0) & ~np.isnan(A), axis=ax), "any", 0.0, out_cls="logical")
 
 
 @_bs("all")
 def all_(x, *args):
+    if len(args) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     if type(x) is bool and not args:
         return x
     if not args and _dims(x) == (0, 0):
@@ -7330,6 +7378,11 @@ def _minmax(nargout, args, which):
     if A2.shape[ax] == 0:
         shp = list(A2.shape)
         shp[ax] = 0
+        if type(dim) is list:
+            # (over a dimension vector whose merged length is 0: the empty input's own size, as one dimension of
+            # size 0 keeps it; the dimensions not reduced keep their sizes, max(zeros(0,2,0,4),[],[2 3]) has 4
+            # pages, Codex round 1 on #11587)
+            shp = list(A.shape)
         e = np.zeros(tuple(shp))
         return _finish(e, oc) if nargout <= 1 else [_finish(e, oc), e.copy()]
     key = np.abs(A2) if A2.dtype.kind == "c" else A2
@@ -10983,6 +11036,36 @@ def deal_(nargout, *args):
     return cp(args[0]) if n == 1 else [cp(a) for a in args]
 
 
+def _same_handle(a, b):
+    """whether two handles to named functions are equal, MATLAB's "Compare Function Handles" page:
+    handles made from the same named function are equal (@sin, str2func('sin')); handles to a nested
+    function only when made on the same call of the function it is nested in (its function object,
+    made on each call, is the same one)"""
+    if a is b:
+        return True
+    # (the class whose method made a handle is not compared: @sin made in a method of a class with no sin method
+    # calls the same built-in as @sin made outside it, train review on #12256; what each reaches is compared below)
+    if a.name != b.name:
+        return False
+    # (the same name is not enough: equal only when both reach the same function, which a handle resolved
+    # when first called keeps; one not resolved yet is resolved now. Two audit_target.m files on the path
+    # give unequal handles, Codex round 1 on #11587)
+    def target(h):
+        if h.target is not None:
+            return h.target
+        try:
+            return fn(h.name, cls=h.cls)
+        except Exception:
+            return None
+    ta, tb = target(a), target(b)
+    if isinstance(ta, Function) or isinstance(tb, Function):
+        # (a program's own function, a file on the path or a local one: equal only to a handle to that same one)
+        return ta is tb
+    # (both the named built-in, called directly or through a class's dispatcher: the same named function, @sin made
+    # before and after a class with a sin method loads, Codex final round on #11587)
+    return ta is not None and tb is not None
+
+
 def _isequal2(a, b, nan_equal):
     ta, tb = type(a), type(b)
     if ta is Obj or tb is Obj or ta is ObjArr or tb is ObjArr:
@@ -11006,9 +11089,27 @@ def _isequal2(a, b, nan_equal):
             sb = _strings_of(b) if tb is not Cell else None
         except MatlabError:
             return False
+        # (a <missing> string is like NaN: unequal to everything under isequal, equal to a
+        # <missing> in the same place under isequaln)
+        if not nan_equal and (None in sa or None in sb):
+            return False
         return _dims(a) == _dims(b) and sa == sb
+    if ta is Handle and tb is Handle:
+        return _same_handle(a, b)
     if _iscallable(a) or _iscallable(b) or isinstance(a, HandleObj) or isinstance(b, HandleObj):
         return a is b
+    if ta is MException or tb is MException:
+        # (MException is a value object: equal when its properties are, isequal's rule for objects)
+        if ta is not tb:
+            return False
+        if a is b:
+            return True
+        if a.thrown != b.thrown or a.site != b.site:
+            # (the stack is a property too: exceptions thrown from different places differ, and two thrown at the
+            # same line of the same frames are equal, Codex round 1 on #11587 and train review on #12256)
+            return False
+        return (a.identifier == b.identifier and a.message == b.message
+                and _isequal2(a.stack, b.stack, nan_equal) and _isequal2(a.cause, b.cause, nan_equal))
     if not (_isnumlike(a) and _isnumlike(b)):
         return False
     if _dims(a) != _dims(b):
@@ -11039,6 +11140,16 @@ def properties_b(nargout, x):
 @_bi("methods")
 def methods_b(nargout, x):
     return _cd().methods_(nargout, x)
+
+
+@_bs("isvalid")
+def isvalid_(x):
+    """isvalid(h): for each handle, whether it still refers to an object (false once closed or deleted)"""
+    if type(x) is HandleArr:
+        return _box(np.array([bool(getattr(o, "valid", True)) for o in x.a], dtype=bool).reshape(_stored(x.shape)))
+    if isinstance(x, HandleObj):
+        return bool(getattr(x, "valid", True))
+    raise _err("Undefined function 'isvalid' for input arguments of type '%s'." % class_(x), "MATLAB:UndefinedFunction")
 
 
 @_bs("isobject")
@@ -11203,10 +11314,18 @@ def mexception_(ident, fmt, *args):
     return MException(_text(ident), _sprintf(_text(fmt), args))
 
 
-def _throw(err):
+def _throw(err, keep=False):
     if type(err) is MException:
         e = MatlabError(err.message, err.identifier)
-        e._mexc = err
+        # (what a catch gets is a thrown copy, its stack where it was thrown (caught() records it), err itself
+        # unchanged: throw sets the stack at the throw site, Codex final round on #11587)
+        if keep and err.thrown:
+            # (rethrow keeps a caught exception's original stack: the same exception, MathWorks' rethrow page)
+            t = err
+        else:
+            t = MException(err.identifier, err.message)
+            t.stack, t.cause, t.thrown = err.stack, err.cause, True
+        e._mexc = t
         raise e
     if type(err) is Struct:
         ident, msg = _error_args([err])
@@ -11214,8 +11333,13 @@ def _throw(err):
     raise _err("Input must be an MException object.")
 
 
-@_bi("rethrow", "throw", "throwAsCaller")
+@_bi("rethrow")
 def rethrow_(nargout, err):
+    _throw(err, True)
+
+
+@_bi("throw", "throwAsCaller")
+def throw_(nargout, err):
     _throw(err)
 
 
@@ -14603,9 +14727,16 @@ def _handle_blocks(v):
     if type(v) is MapObj:
         return ["  Map with properties:"], ["        Count: %d\n      KeyType: %s\n    ValueType: %s" % (len(v.d), v.keytype, v.valuetype)]
     name = v._mclass.split(".")[-1]
+    if not getattr(v, "valid", True):
+        # (closed or deleted: what close(f1); f1 shows)
+        return ["  handle to deleted %s" % name], []
     if name == "Figure":
         name = "Figure (%d)" % int(_scalar(v.props.get("Number", 1.0)))
     keys = list(v.props)[:12]
+    if name == "Line":
+        # (a Line's short display in the order its page shows: the style first, then the data)
+        first = ["Color", "LineStyle", "LineWidth", "Marker", "MarkerSize", "MarkerFaceColor", "XData", "YData", "ZData"]
+        keys = [k for k in first if k in v.props]
     w = max([len(k) for k in keys] + [0])
     lines = ["    %s: %s" % (k.rjust(w), _brief(v.props[k], False) if v.props[k] is not None else "[]") for k in keys]
     return ["  %s with properties:" % name], ["\n".join(lines)] if lines else []

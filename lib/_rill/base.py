@@ -28,7 +28,7 @@ from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
-from .eval import NotSupported, RError, condition_message, stop
+from .eval import NotSupported, RError, Shortened, condition_message, stop
 from .values import NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
 
 INT_MAX = 2147483647
@@ -1066,12 +1066,12 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
     if isinstance(v, RClosure):
         if v.enclosing is not None:
             raise NotSupported("printing a closure with a local enclosing environment")
-        fmt.print_value(v, sess.write_out)
+        fmt.print_value(v, sess.write_out, fmt.Options(scipen=sess.options["scipen"]))
         return
     if isinstance(v, RBuiltin):
         raise NotSupported("printing an installed function")
     if is_language(v):
-        sess.write_out(fmt.deparse(v) + "\n")
+        sess.write_out(fmt.deparse(v, sess.options["scipen"]) + "\n")
         return
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
                        sess.options["width"] if width is None else width)
@@ -1236,7 +1236,7 @@ def _print_factor(sess, v, opts):
         labels = factors.labels_of(v)
     except RError as err:
         # (R's print reaches it through print.factor, its stack shortened on Rscript's "Calls:" line)
-        err.frames = ["<Anonymous> ... print.factor", "as.character", "as.character.factor"]
+        err.frames = [Shortened("<Anonymous> ... print.factor"), "as.character", "as.character.factor"]
         raise
     if "dim" in v.attrs:
         # (a factor with a dim, outer(1, 1:2, "factor"): its labels as an unquoted character matrix, then its
