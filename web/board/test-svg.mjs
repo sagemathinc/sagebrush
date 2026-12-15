@@ -275,6 +275,17 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   // (the skin tones centered: their line starts where four emoji, 59.9 px, centered in the stadium's 104 start)
   const tx = boardSvg({ nodes: [{ id: "tones", shape: "stadium", w: 104, h: 38, text: "```\n" + "\u{1F3FF}".repeat(4) + "\n```" }] }).svg.match(/<text x="([\d.]+)"/)[1];
   check(Math.abs(Number(tx) - (52 - 59.9 / 2)) < 0.2, "four lone skin tones centered at their drawn width: " + tx);
+  // (#13963: mixed Hangul, as Chrome draws it: a precomposed syllable puts the run in the Korean fallback font,
+  //  which composes the conjoining jamo after it into syllables of 0.92 em, so "한글: " and three of them fit one
+  //  line of a 147 × 62 stadium, in code and in text alike; at a cell a jamo both wrapped early. Jamo on their
+  //  own, above, stay a cell each)
+  const mixedHangul = "한글: " + "\u1112\u1161\u11AB".repeat(3);
+  const mh = boardSvg({ nodes: [
+    { id: "code", shape: "stadium", w: 147, h: 62, text: "```\n" + mixedHangul + "\n```" },
+    { id: "text", shape: "stadium", w: 147, h: 62, text: mixedHangul },
+  ] });
+  const mhd = [...mh.svg.matchAll(/<text[^>]*>(.*?)<\/text>/g)].map((m) => m[1].replace(/<[^>]+>/g, ""));
+  check(JSON.stringify(mhd) === JSON.stringify([mixedHangul, mixedHangul]) && !mh.overflow.length, "mixed precomposed and conjoining-jamo Hangul on one line, not said to be cut: " + JSON.stringify({ mhd, overflow: mh.overflow }));
 }
 
 // ---- test-xss's hostile boards ------------------------------------------------
