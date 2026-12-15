@@ -2789,7 +2789,8 @@ class Axes:
         # margins), and set on this Axes, as matplotlib's sharex does: a view held, new data still autoscaling it)
         # (an Axes of the group joined with an autoscale not yet read (its data never read): the view autoscales again
         # over them all, as matplotlib's get_xlim of a stale shared view; the views earlier joins settled go)
-        if other._pending(a):
+        if other._pending(a) and any(g._has_data(a) for g in other._group(a)):
+            # (with no data on the axis in the group, matplotlib's autoscale_view keeps the view: nothing to drop)
             # (the group's held views (autoscaling ones: a join's settled view, an image's or one set with auto=True or
             # None) go, as matplotlib's autoscale_view of the stale group sets them all again; limits set and fixed
             # stay. Not pending (an image or a limit set since the last data), the view is kept)
@@ -5287,6 +5288,10 @@ class Axes:
                 and any(g._opts.get("_xoff") for g in self._group("x")):
             # (matplotlib's set_xscale autoscales the shared view now, with an Axes whose autoscaling alone is off)
             self._xlim()
+        if _scale_lims_kind(s) != _scale_lims_kind(old):
+            # (and that autoscale reads the view (viewLim), which takes every autoscale pending on both axes of the
+            # Axes sharing them, as matplotlib's _unstale_viewLim: nothing is left pending for a later join)
+            self._mark_read()
         self._sync("x")
 
     def set_yscale(self, s, **kw):
@@ -5308,6 +5313,10 @@ class Axes:
                 and any(g._opts.get("_yoff") for g in self._group("y")):
             # (matplotlib's set_yscale autoscales the shared view now, with an Axes whose autoscaling alone is off)
             self._ylim()
+        if _scale_lims_kind(s) != _scale_lims_kind(old):
+            # (and that autoscale reads the view (viewLim), which takes every autoscale pending on both axes of the
+            # Axes sharing them, as matplotlib's _unstale_viewLim: nothing is left pending for a later join)
+            self._mark_read()
         self._sync("y")
 
     def get_xscale(self):
