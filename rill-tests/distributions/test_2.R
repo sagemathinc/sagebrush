@@ -185,3 +185,12 @@ dnorm(0.25, log = complex(real = 0, imaginary = NaN))
 pnorm(0.25, lower.tail = complex(real = NaN, imaginary = 1))
 #-- dist2-50
 qexp(c(0.1, 0.5), rate = factor(c("a", "b", "a")))
+#-- qnorm-tail-last-bit
+p <- c(0.9588178752688691, 0.9644829951052089, 0.9568452882347629, 0.9809557017579209)
+cat(sprintf("%a", qnorm(p)), sep = "\n")
+cat(sprintf("%a", qnorm(1 - p)), sep = "\n")
+cat(sprintf("%a", qnorm(p, lower.tail = FALSE)), sep = "\n")
+cat(sprintf("%a", qnorm(p, mean = 3, sd = 2)), sep = "\n")
+set.seed(1)
+x <- rnorm(200)
+cat(sprintf("%a", x[c(7, 46, 54, 61, 104, 127, 178)]), sep = "\n")
