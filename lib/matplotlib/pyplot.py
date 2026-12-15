@@ -545,6 +545,44 @@ def _given_values(v):
     return list(v)
 
 
+def _flat(vs):
+    """a line's values flattened, as matplotlib's recache ravels them: a column or row array's (2-D) values in order"""
+    out = []
+    for v in vs:
+        if isinstance(v, (list, tuple)):
+            out += _flat(v)
+        else:
+            out.append(v)
+    return out
+
+
+def _nested(vs):
+    return any(isinstance(v, (list, tuple)) for v in vs)
+
+
+def _homogeneous(vs):
+    """NumPy's error for values given as nested sequences that aren't an array's (rows of different lengths, a value
+    beside a row), as matplotlib's recache converts them"""
+    shape, level = [], [vs]
+    while level and all(isinstance(v, (list, tuple)) for v in level):
+        if len({len(v) for v in level}) > 1:
+            break
+        shape.append(len(level[0]))
+        level = [t for v in level for t in v]
+    else:
+        if not any(isinstance(v, (list, tuple)) for v in level):
+            return
+    raise ValueError("setting an array element with a sequence. The requested array has an inhomogeneous shape after "
+                     "%d dimensions. The detected shape was %r + inhomogeneous part." % (len(shape), tuple(shape)))
+
+
+def _broadcast(nx, ny):
+    """NumPy's error for x and y of lengths that don't broadcast, as matplotlib's recache"""
+    if nx != ny and nx != 1 and ny != 1:
+        raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
+                         "arg 0 with shape (%d,) and arg 1 with shape (%d,)." % (nx, ny))
+
+
 def _given_data(given, drawn):
     """a line's coordinates as given, as floats (a NaN or an infinity kept); the drawn ones where any is not a
     number (a column of lists), as before"""
@@ -683,18 +721,29 @@ class Line2D:
     def _processed(self):
         # (matplotlib's recache: x and y as floats, broadcast against each other (one value repeated), or NumPy's
         # broadcast error)
+        xg, yg = self.get_xdata(True), self.get_ydata(True)
+        _homogeneous(xg)
+        _homogeneous(yg)
         # (a date refused, as _coord refuses one: never processed as its own float())
-        x = [math.nan if v is None else _coord(v) for v in self.get_xdata(True)]
-        y = [math.nan if v is None else _coord(v) for v in self.get_ydata(True)]
-        if len(x) != len(y):
-            if len(x) == 1:
-                x = x * len(y)
-            elif len(y) == 1:
-                y = y * len(x)
-            else:
-                raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
-                                 "arg 0 with shape (%d,) and arg 1 with shape (%d,)." % (len(x), len(y)))
+        x = [math.nan if v is None else _coord(v) for v in _flat(xg)]
+        y = [math.nan if v is None else _coord(v) for v in _flat(yg)]
+        _broadcast(len(x), len(y))
+        if len(x) == 1:
+            x = x * len(y)
+        elif len(y) == 1:
+            y = y * len(x)
         return x, y
+
+    def _check_drawable(self):
+        # (a line given rows or columns draws only data matplotlib's recache can convert: rows of different lengths,
+        # or x and y that don't broadcast, are its error when drawn, not a line of part of the data)
+        p = self._prim
+        if not (_nested(getattr(p, "_xgiven", ())) or _nested(getattr(p, "_ygiven", ()))):
+            return
+        xg, yg = self.get_xdata(True), self.get_ydata(True)
+        _homogeneous(xg)
+        _homogeneous(yg)
+        _broadcast(len(_flat(xg)), len(_flat(yg)))
 
     def set_data(self, *args):
         x, y = args if len(args) == 2 else args[0]
@@ -721,7 +770,7 @@ class Line2D:
         had, before = "_xgiven" in p.__dict__, p.__dict__.get("_xgiven")
         p._xgiven = _given_values(x)
         try:
-            p.xs = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._xgiven]
+            p.xs = [None if v is None or not math.isfinite(float(v)) else float(v) for v in _flat(p._xgiven)]
         except BaseException:
             if had:
                 p._xgiven = before
@@ -740,7 +789,7 @@ class Line2D:
         had, before = "_ygiven" in p.__dict__, p.__dict__.get("_ygiven")
         p._ygiven = _given_values(y)
         try:
-            p.ys = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._ygiven]
+            p.ys = [None if v is None or not math.isfinite(float(v)) else float(v) for v in _flat(p._ygiven)]
         except BaseException:
             if had:
                 p._ygiven = before
@@ -755,12 +804,12 @@ class Line2D:
         where = getattr(p, "_step_where", None)
         if where is not None and hasattr(p, "_xgiven") and hasattr(p, "_ygiven"):
             # (the steps of the values as drawn: numbers as floats (a Decimal's midpoint too), others as given)
-            sx, sy = _step_expand([_step_vertex(v) for v in p._xgiven], [_step_vertex(v) for v in p._ygiven], where)
+            sx, sy = _step_expand([_step_vertex(v) for v in _flat(p._xgiven)], [_step_vertex(v) for v in _flat(p._ygiven)], where)
             # (as plot draws them: floats, a non-finite value (a Decimal's too) a gap, out of the limits; a value that
             # isn't a number (a date) as given; its markers at the data points)
             p.xs, p.ys = ([_step_vertex(v) for v in s] for s in (sx, sy))
-            p.marker_xs, p.marker_ys = _markevery_pick(p, [_step_vertex(v) for v in p._xgiven],
-                                                       [_step_vertex(v) for v in p._ygiven])
+            p.marker_xs, p.marker_ys = _markevery_pick(p, [_step_vertex(v) for v in _flat(p._xgiven)],
+                                                       [_step_vertex(v) for v in _flat(p._ygiven)])
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
@@ -1358,8 +1407,12 @@ def _snapshot(p):
     # (a legend's own handle has its own label only, '' for a 3-D collection's, as matplotlib's: legend(handles=
     # L.legend_handles) shows that, not the artist's)
     q.options.pop("entry_label", None)
-    if getattr(p, "_handle_linestyle", None) is not None:
-        q._style_spec = dict(getattr(p, "_style_spec", {}), linestyle=p._handle_linestyle)
+    if hasattr(p, "_style_spec") or getattr(p, "_handle_linestyle", None) is not None:
+        # (the style its getters read back (get_color...), its own too: the original's later changes aren't the copy's;
+        # a LineCollection's handle's linestyle as its handler gives it)
+        q._style_spec = dict(getattr(p, "_style_spec", {}))
+        if getattr(p, "_handle_linestyle", None) is not None:
+            q._style_spec["linestyle"] = p._handle_linestyle
     if p.kind == "quiver":
         # (a quiver's swatch: its color as of now, the first arrow's once drawn, as matplotlib's legend copies it)
         q.options["color"] = p.swatch
@@ -1381,6 +1434,21 @@ def _snapshot(p):
     return q
 
 
+def _legend_loc(loc):
+    """a legend's loc as matplotlib checks it: a name, a code 0-10 (as its name) or a pair; "best" placed where it
+    covers the least data"""
+    if isinstance(loc, str):
+        if loc not in _LEGEND_LOCS:
+            raise ValueError("%r is not a valid value for loc." % loc)
+    elif isinstance(loc, (tuple, list)) and len(loc) == 2:
+        loc = (float(loc[0]), float(loc[1]))
+    elif isinstance(loc, int) and not isinstance(loc, bool) and 0 <= loc < len(_LEGEND_LOCS):
+        loc = _LEGEND_LOCS[loc]
+    else:
+        raise ValueError("loc must be string, coordinate tuple, or an integer 0-10, not %r" % (loc,))
+    return loc
+
+
 def _handle_artist(p):
     """the artist for a primitive a legend shows, as its legend_handles lists it: a Line2D for a line (markers
     alone too, plot's or a Line2D's), a Rectangle with the shape's face, edge, fill and alpha for a patch, as
@@ -1394,7 +1462,8 @@ def _handle_artist(p):
         # back as RGBA)
         face = o.get("face_given") if o.get("face_given") is not None else _css_rgba(o.get("color"))
         edge = o.get("edge_given") if o.get("edge_given") is not None else _css_rgba(o.get("edgecolor"))
-        r = _PRect((0, 0), 1, 1, fill=o.get("fill", True),
+        # (made with a face when it has one, so patch.facecolor isn't read for it)
+        r = _PRect((0, 0), 1, 1, facecolor=None if face is None else "none", fill=o.get("fill", True),
                    alpha=o.get("alpha"), linewidth=o.get("linewidth", o.get("thickness")),
                    label=o.get("label_given", o.get("label")))
         # (the colors set as the patch had them, not checked again: one past 1 under its alpha stays as given)
@@ -1465,12 +1534,12 @@ def _patch_prim(p, face_default, proxy=False):
                 if hasattr(c, "__len__") and len(c) == 4:
                     c = tuple(c[i] for i in range(3))
         return to_color(c)
-    face = css(p._face) if p._face is not None else face_default
+    face = css(p._face if p._face is not None else face_default)
     edge = css(p._edge) if p._edge is not None else (to_color("black") if not p._fill else None)
     lab = p._label
     # (a patch's label is '' when not set, so a legend of explicit handles shows it with no text, as matplotlib's)
     opts = {"color": face, "fill": p._fill, "alpha": p._alpha, "label_given": "" if lab is None else lab,
-            "linewidth": p._lw, "face_given": _given_rgba(p._face), "edge_given": _given_rgba(p._edge),
+            "linewidth": p._lw, "face_given": _given_rgba(p._face) if p._face is not None else face_default, "edge_given": _given_rgba(p._edge),
             "label": None if lab is None or str(lab).startswith("_") else str(lab),
             # (a rectangle counts as its box for loc='best', another shape as its outline, as matplotlib's)
             "box_patch": isinstance(p, _PRect)}
@@ -1549,11 +1618,21 @@ def _handle_prim(h):
     if p is None and hasattr(h, "get_verts") and hasattr(h, "_face"):
         # (a plain Patch, a legend proxy with no shape of its own: its swatch alone, as matplotlib's legend draws it)
         proxy = type(h).get_verts is _patches_mod().Patch.get_verts
-        # (a plain Patch's defaults rcParams' patch.facecolor, and patch.edgecolor when patch.force_edgecolor, and
-        # patch.linewidth, as they were when it was made)
+        # (a plain Patch's defaults patch.edgecolor when patch.force_edgecolor, and patch.linewidth, as they were
+        # when it was made; any patch's face its default from rcParams' patch.facecolor, read as RGBA when it was made
+        # and again when its face, alpha or fill was set, as matplotlib's)
         rc = getattr(h, "_rc_made", None) or (rcParams["patch.facecolor"], rcParams["patch.edgecolor"],
                                               rcParams["patch.force_edgecolor"], rcParams["patch.linewidth"])
-        p = _patch_prim(h, _resolved_color(rc[0]) if proxy else "#1f77b4", proxy=proxy)
+        fd = getattr(h, "_face_default", None) or "#1f77b4"
+        p = _patch_prim(h, fd, proxy=proxy)
+        if proxy and h._face is None and isinstance(rc[0], str) and rc[0].lower() != "none" \
+                and not _re.fullmatch(r"C\d+", rc[0]):
+            # (a color name as given while the default is still the one read when the patch was made)
+            try:
+                if _to_rgba(rc[0]) == fd:
+                    p.options["color"] = to_color(rc[0])
+            except (ValueError, NotImplementedError):
+                pass
         if proxy:
             lw = float(h._lw) if h._lw is not None else float(rc[3])
             p.options["linewidth"] = lw
@@ -3861,7 +3940,6 @@ class Axes:
             sage: print(ax.add_patch(Circle((1, 1), 0.5, fill=False)))
             Circle(xy=(1, 1), radius=0.5)
         """
-        p._face_default = self._cycle()[0]
         p._prim = self._add(_patch_prim(p, p._face_default), request=False)
         p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
         p.axes = self
@@ -4265,7 +4343,7 @@ class Axes:
                 # (each line drawn through its own columns' steps)
                 l._restep()
             # (its markers at the data points, not the steps' corners, as matplotlib's drawstyle draws only the line)
-            p.marker_xs, p.marker_ys = _markevery_pick(p, [number(v) for v in p._xgiven], [number(v) for v in p._ygiven])
+            p.marker_xs, p.marker_ys = _markevery_pick(p, [number(v) for v in _flat(p._xgiven)], [number(v) for v in _flat(p._ygiven)])
         return lines
 
     def stem(self, x, y=None, **kw):
@@ -5491,16 +5569,7 @@ class Axes:
             if self.__dict__.get("_legend_figure") is not None and loc in ("best", 0):
                 loc = "upper right"
         if loc is not None:
-            # (as matplotlib checks it; "best" placed where it covers the least data)
-            if isinstance(loc, str):
-                if loc not in _LEGEND_LOCS:
-                    raise ValueError("%r is not a valid value for loc." % loc)
-            elif isinstance(loc, (tuple, list)) and len(loc) == 2:
-                loc = (float(loc[0]), float(loc[1]))
-            elif isinstance(loc, int) and not isinstance(loc, bool) and 0 <= loc < len(_LEGEND_LOCS):
-                loc = _LEGEND_LOCS[loc]
-            else:
-                raise ValueError("loc must be string, coordinate tuple, or an integer 0-10, not %r" % (loc,))
+            loc = _legend_loc(loc)
         # (every value made before the Axes changes: a title whose str() fails leaves the legend there was)
         title = None if title is None else str(title)
         # (the entries' size as matplotlib's Legend takes it: prop's size over fontsize; a prop without one, and no
@@ -5525,8 +5594,8 @@ class Axes:
                 raise type(e)(*e.args)
         # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
         from matplotlib.legend import Legend
-        leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,
-                     None if anchor is None else tuple(anchor), pad, size, tsize)
+        leg = Legend._make(self, [(_snapshot(p), s) for p, s in entries], title, loc,
+                           None if anchor is None else tuple(anchor), pad, size, tsize)
         self.__dict__["_legend_obj"] = leg
         return leg
 
@@ -6669,6 +6738,7 @@ class Figure:
             for p in getattr(ax, "_prims", ()):
                 if getattr(p, "_stale", None):
                     p._proc, p._stale = None, set()
+                Line2D(p)._check_drawable()
                 # (a scatter's buffer alpha read again, as matplotlib's drawing reads its alpha array; a hidden one
                 # isn't drawn, so not read)
                 if getattr(p, "_on_draw", None) is not None and not p.options.get("hidden"):
