@@ -310,8 +310,6 @@
 !! NotImplementedError: pandas.Series.all(axis=, bool_only=, **kwargs) is not in Sagebrush's pandas 0.x subset
 == reach.take-kwargs
 !! NotImplementedError: pandas.Series.take(**kwargs) is not in Sagebrush's pandas 0.x subset
-== arith.repeated-labels
-!! NotImplementedError: pandas.Series.add of Series with other, repeated labels is not in Sagebrush's pandas 0.x subset
 == arith.with-frame
 !! NotImplementedError: pandas.DataFrame.radd with a Series whose labels aren't the frame's columns (pandas' added all-missing columns) is not in Sagebrush's pandas 0.x subset
 == arith.datetime
@@ -332,6 +330,20 @@
 !! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
 == arith.object-neg
 !! NotImplementedError: pandas.Series.__neg__ of an object column is not in Sagebrush's pandas 0.x subset
+== arith.empty-repeated-unsorted
+!! NotImplementedError: pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset
+== arith.empty-repeated-str
+!! NotImplementedError: pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset
+== arith.repeated-str-empty
+!! NotImplementedError: pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset
+== arith.empty-repeated-str-frames
+!! NotImplementedError: pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset
+== arith.empty-repeated-str-frame-series
+!! NotImplementedError: pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset
+== arith.repeated-str-frame-empty-series
+!! NotImplementedError: pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset
+== arith.empty-repeated-str-zero-columns
+!! NotImplementedError: pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset
 == compare.repeated-columns
 !! NotImplementedError: pandas.DataFrame.eq of a frame with repeated column labels is not in Sagebrush's pandas 0.x subset
 == category.sort_values
@@ -368,6 +380,18 @@
 !! NotImplementedError: pandas: an Index of category dtype (CategoricalIndex) is not in Sagebrush's pandas 0.x subset
 == category.compare-categorical
 !! NotImplementedError: pandas.Series comparison with a Categorical is not in Sagebrush's pandas 0.x subset
+== category.enlarge
+!! NotImplementedError: pandas: setting with enlargement into a category column is not in Sagebrush's pandas 0.x subset
+== cast.enlarge-empty-numpy-uint64
+!! NotImplementedError: pandas: setting a numpy uint64 scalar with enlargement into an empty float64 column is not in Sagebrush's pandas 0.x subset
+== cast.enlarge-empty-nat
+!! NotImplementedError: pandas: setting NaT with enlargement into an empty column is not in Sagebrush's pandas 0.x subset
+== enlarge.cell-list-empty
+!! NotImplementedError: pandas.DataFrame.loc[new_label, column] = a list-like value (pandas stores it in one cell) is not in Sagebrush's pandas 0.x subset
+== enlarge.cell-list-unchanged
+((0, 1), [], [])
+== enlarge.cell-tuple-object
+!! NotImplementedError: pandas.DataFrame.loc[new_label, column] = a list-like value (pandas stores it in one cell) is not in Sagebrush's pandas 0.x subset
 == get_dummies.sparse
 !! NotImplementedError: pandas.get_dummies(sparse=True) is not in Sagebrush's pandas 0.x subset
 == get_dummies.series-list-prefix
@@ -406,8 +430,18 @@
 !! NotImplementedError: pandas.Series.sum(min_count=) is not in Sagebrush's pandas 0.x subset
 == param.Series.sum-axis
 !! NotImplementedError: pandas.Series.sum(axis=1) is not in Sagebrush's pandas 0.x subset
-== param.DataFrame.sum-axis1
-!! NotImplementedError: pandas.DataFrame.sum(axis=1) is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.sum-axis1-str
+!! NotImplementedError: pandas.DataFrame.sum(axis=1) of a frame with non-numeric columns is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.sum-axis1-unsigned
+!! NotImplementedError: pandas.DataFrame.sum(axis=1) of unsigned integer columns (pandas gives uint64) is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.sum-axis-none-datetime
+!! NotImplementedError: pandas.DataFrame.sum(axis=None) of a frame with a datetime or category column is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.min-axis-none-category
+!! NotImplementedError: pandas.DataFrame.min(axis=None) of a frame with a datetime or category column is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.sum-axis-none-mixed-missing
+!! NotImplementedError: pandas.DataFrame.sum(axis=None) of a frame of mixed dtypes with missing values is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.mean-axis-none-object
+!! NotImplementedError: pandas.DataFrame.mean(axis=None) of a frame holding Decimal values is not in Sagebrush's pandas 0.x subset
 == param.sample-frac
 !! NotImplementedError: pandas.Series.sample(frac=, replace=, weights=, axis=, ignore_index=) is not in Sagebrush's pandas 0.x subset
 == param.sample-unseeded-random_state
@@ -436,12 +470,16 @@
 !! NotImplementedError: pandas.read_csv(usecols positions past the labels, within the data's fields) is not in Sagebrush's pandas 0.x subset
 == csv.usecols-past-labels-no-rows
 !! NotImplementedError: pandas.read_csv(usecols positions past the labels, with no rows) is not in Sagebrush's pandas 0.x subset
-== csv.usecols-callable
-!! NotImplementedError: pandas.read_csv(usecols=<a callable>) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-callable-no-header
+!! NotImplementedError: pandas.read_csv(usecols=<a callable> with header=None and no names (pandas calls it with other labels)) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-callable-implicit-index
+!! NotImplementedError: pandas.read_csv(usecols=<a callable> with an implicit index column (a first row with more fields than the header)) is not in Sagebrush's pandas 0.x subset
 == csv.uint64
 !! NotImplementedError: pandas.read_csv: the integer 9223372036854775808 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.below-int64
 !! NotImplementedError: pandas.read_csv: the integer -9223372036854775809 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.missing-then-uint64-negative-float
+!! NotImplementedError: pandas.read_csv: the integer 9223372036854775808 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.wide-after-na '1\nNA\n18446744073709551615'
 !! NotImplementedError: pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.wide-after-na '1\nNA\n-9223372036854775809'

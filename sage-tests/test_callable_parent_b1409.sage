@@ -1,0 +1,6 @@
+# the parent of a callable with no arguments (audit B1409 #17)
+x, y = var('x y')
+print(x.function().parent())
+print(x.function().gradient([x]).parent())
+print(x.function(x).parent(), (x*y).function(x, y).parent())
+print(vector([x, y]).function(x).parent())
