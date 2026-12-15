@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchModules } from "./wasm-fetch.mjs";
 import { existsSync } from "node:fs";
-import { baseModules, checkModules, MODULES, ROOT, modulePath, pinsState, writeSidecar } from "./wasm-modules.mjs";
+import { baseModules, checkModules, MODULES, ROOT, modulePath, pinsState, writeSidecar, ownModules } from "./wasm-modules.mjs";
 import { onTrack, runRefs } from "./pin-policy.mjs";
 
 const notFound = (modules) => new RegExp(`^(${modules.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")}): \\S+: 404(?:\\s|$)`);
@@ -46,12 +46,16 @@ export async function fetchOrBuild({
   check = checkModules,
   mark = (root, modules) => { for (const name of modules) if (existsSync(modulePath(name, root))) writeSidecar(name, root); },
   modulesOf = baseModules,
+  ownOf = ownModules,
   log = (line) => console.log(line),
   env = process.env,
   state = (root, modules) => pinsState(root, { modules }),
 } = {}) {
-  // (the base checkout's own set: its pins.json, fail closed)
-  const modules = modulesOf(root);
+  // (the base checkout's own set: its pins.json, fail closed; and the set its own scripts build, ownModules, when they
+  // name one: pins omitting one of those are pending, so the base is built, never fetched short of a module)
+  const pinned = modulesOf(root);
+  const own = ownOf(root);
+  const modules = own ?? pinned;
   const track = onTrack(runRefs(env));
   if (track || state(root, modules) === "pending") {
     log(track ? "a track's base: building it from its own source (its pin may lag its engine)" : "the base's pin is pending (its pins record another source): building it from its own source");

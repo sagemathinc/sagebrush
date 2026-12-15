@@ -76,9 +76,19 @@ export async function loadProjectHistory({ files, path, hostLog = async () => nu
   signal?.throwIfAborted();
   const result = await readExport(snapshot);
   result.notices.unshift(...notices);
-  // (without host records nothing checks a segment's own notebook: say so when it names another one)
+  // (without host records nothing checks a segment's own notebook: one naming another is said, and none of its
+  //  versions or input is shown or counted for this notebook)
+  const foreign = new Set();
   for (const seg of result.segments)
-    if (seg.path !== path || seg.project_id !== files.projectId) result.notices.push(seg.name + ": written for another notebook");
+    if (seg.path !== path || seg.project_id !== files.projectId) {
+      foreign.add(seg.name);
+      result.notices.push(seg.name + ": written for another notebook, not shown");
+    }
+  if (foreign.size) {
+    result.segments = result.segments.filter((x) => !foreign.has(x.name));
+    result.versions = result.versions.filter((v) => !foreign.has(v.segment));
+    result.journal = result.journal.filter((r) => !foreign.has(r.segment));
+  }
   result.incomplete = incomplete;
   if (result.manifest && !incomplete) snapshots.set(result, snapshot);
   return result;
