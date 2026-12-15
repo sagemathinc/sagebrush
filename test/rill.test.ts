@@ -119,6 +119,61 @@ test("resolved callable data bindings and local functions named with are honored
   }
 });
 
+test("a long Calls: line is shortened as R shortens it, inside with() too (#3531, #3561)", () => {
+  // (R's lines, as a black box: the frames from the innermost out while they take up at most 50 bytes, then
+  // "outermost ... tail")
+  for (const [source, calls] of [
+    ['with(list(x = ""), read.csv(text = x))', "with ... with.default -> eval -> eval -> read.csv -> read.table"],
+    ['with(list(), outer(1:2, 1, "rank"))', "with ... with.default -> eval -> eval -> outer -> FUN -> stopifnot"],
+    ['with(list(), as.Date(1, origin = "bad"))', "with ... as.Date.numeric -> as.Date -> as.Date.character -> charToDate"],
+    ['with(list(), aggregate(data.frame(x=1), list(g=1), FUN = "nosuch"))',
+      "with ... aggregate -> aggregate.data.frame -> match.fun -> get"],
+    ["with(list(x=1:3), seq(1, 2, by = -1))", "with -> with.default -> eval -> eval -> seq -> seq.default"],
+    // (a builtin called through another name is that name's frame, which counts towards the 50 bytes)
+    ['r <- read.csv; with(list(), r(text=""))', "with -> with.default -> eval -> eval -> r -> read.table"],
+    ['r <- read.csv; f <- function() r(text=""); f()', "f -> r -> read.table"],
+    ["s <- seq; s(1, 2, by = -1)", "s -> seq.default"],
+    ["p <- prop.table; p(table(1:4), 2)", "p -> sweep -> aperm -> array -> marginSums -> apply"],
+    ['o <- outer; o(1:2, 1, "rank")', "o -> FUN -> stopifnot"],
+    ['w <- with; w(list(), outer(1:2, 1, "rank"))', "w ... with.default -> eval -> eval -> outer -> FUN -> stopifnot"],
+    ["w <- with; w(list(x=1:3), seq(1, 2, by = -1))", "w -> with.default -> eval -> eval -> seq -> seq.default"],
+    ["w <- with; w(list())", "w -> with.default -> eval -> eval"],
+    // (" ... " in a function's own name is no shortening)
+    ["`a ... b` <- function() prop.table(table(1:4), 2); `a ... b`()",
+      "a ... b ... prop.table -> sweep -> aperm -> array -> marginSums -> apply"],
+    ['a <- function(i) if(i) a(i-1) else stop("x"); `x ... y` <- function() a(8); z <- function() `x ... y`(); z()',
+      "z ... x ... y -> a -> a -> a -> a -> a -> a -> a -> a -> a"],
+  ]) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 1, source);
+    assert.match(result.stderr, new RegExp(`\nCalls: ${calls.replace(/[.()]/g, "\\$&")}\n`), source);
+  }
+  const lines = py(`
+import json
+from _rill import _calls_line
+from _rill.eval import Shortened as S
+names = lambda n, k: [chr(97 + i) * k for i in range(n)]
+print(json.dumps([_calls_line(f) for f in [
+    ["zz", "b" * 45, "c"], ["zz", "b" * 46, "c"], ["zz", "\\u00e9" * 22, "c"], ["zz", "\\u00e9" * 23, "c"],
+    ["zz", "b" * 60], ["b" * 60, "zz"], ["f"], names(8, 1), names(9, 3), names(10, 3), names(4, 20),
+    [S("aggregate ... aggregate.default"), "aggregate.data.frame", "match.fun"],
+    [S("aggregate ... aggregate.data.frame"), "lapply", "FUN", "lapply", "FUN", "quantile.default", "stopifnot"],
+    ["with", "with.default", "eval", "eval", S("a ... b"), "c"], ["with", "with.default", "eval", "eval", "a ... b", "c"],
+    ["a ... b", "c" * 51]]]))
+`);
+  assert.deepEqual(lines, [
+    "zz -> " + "b".repeat(45) + " -> c", "zz ... " + "b".repeat(46) + " -> c",
+    "zz -> " + "é".repeat(22) + " -> c", "zz ... " + "é".repeat(23) + " -> c",
+    "zz ... " + "b".repeat(60), "b".repeat(60) + " -> zz", "f", "a -> b -> c -> d -> e -> f -> g -> h",
+    "aaa ... bbb -> ccc -> ddd -> eee -> fff -> ggg -> hhh -> iii",
+    "aaa ... ccc -> ddd -> eee -> fff -> ggg -> hhh -> iii -> jjj",
+    "a".repeat(20) + " ... " + "b".repeat(20) + " -> " + "c".repeat(20) + " -> " + "d".repeat(20),
+    "aggregate ... aggregate.default -> aggregate.data.frame -> match.fun",
+    "aggregate ... FUN -> lapply -> FUN -> quantile.default -> stopifnot",
+    null, "with -> with.default -> eval -> eval -> a ... b -> c", "a ... b ... " + "c".repeat(51),
+  ]);
+});
+
 test("deferred callback arguments retain the table refusal policy", () => {
   const rows = py(`
 import json, _rill
@@ -336,6 +391,40 @@ test("all.equal() refuses a NaN or NA tolerance or scale", () => {
   }
 });
 
+// (#6716) LAPACK's LU scales the column below a pivot by its reciprocal: 3 * (1 / 5) = 0.6000000000000001 cancels
+// exactly, so R refuses this system as exactly singular at U[2,2] whatever tol, at every size; the engine's LU,
+// dividing, meets another zero or none.  Where only the engine's LU meets a zero, R's own estimate, and with tol = 0
+// (which R solves) a refusal.  R 4.5.3 for the issue's rows, R 4.3.3 on reference LAPACK 3.12 for the others.
+test("solve() of a system LAPACK's LU finds exactly singular gives R's U[k,k], at every size and tol", () => {
+  const src = `for (n in c(2, 64, 65, 256)) { u <- as.vector(diag(n)); u[c(1, 2, n+1, n+2)] <- c(5, 3, 1, 0.6000000000000001)
+  for (t in c(0, 1e-300)) print(tryCatch(solve(matrix(u, n), rep(1, n), tol = t), error = function(e) conditionMessage(e))) }
+print(tryCatch(solve(matrix(u, 256)), error = function(e) conditionMessage(e)))
+print(tryCatch(solve(matrix(c(5, 7, 3, 4.2), 2)), error = function(e) conditionMessage(e)))
+print(tryCatch(solve(matrix(c(5, 7, 3, 4.2), 2), c(1, 1)), error = function(e) conditionMessage(e)))
+u <- as.vector(diag(65)); u[c(1, 2, 66, 67)] <- c(5, 3, 1, 0.6000000000000001); A <- matrix(u, 65)
+f <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+print(f(solve(A, rep(0, 65), tol = 0))); print(f(solve(A, u[1:65], tol = 0)))
+print(f(solve(A * 2^40, c(2e300, 1.20000001e300, rep(0, 63)), tol = 0)))
+print(f(solve(A, cbind(rep(0, 65), u[1:65]), tol = 0)))
+u <- rep(1e-312, 512^2); u[seq(1, 512^2, by = 513)] <- 2e-308; print(as.vector(solve(matrix(u, 512), tol = 0))[1:2])
+u <- as.vector(diag(300)); k <- 200 * 300 + 201; u[c(k, k + 1, k + 300, k + 301)] <- c(5, 3, 1, 0.6000000000000001)
+print(f(solve(matrix(u, 300), rep(0, 300), tol = 0)))`;
+  const r = rill(src, ROOT);
+  assert.equal(r.stderr, "");
+  // (#11119's review: past 64 the zero pivot whatever b, a zero b or one a solves exactly, and where |a| |x| or
+  // |b| overflows; a well-conditioned a whose 1-norm is subnormal solves, as R 4.5.3)
+  assert.equal(r.stdout, '[1] "Lapack routine dgesv: system is exactly singular: U[2,2] = 0"\n'.repeat(9) +
+    '[1] "system is computationally singular: reciprocal condition number = 2.31296e-17"\n'.repeat(2) +
+    '[1] "Lapack routine dgesv: system is exactly singular: U[2,2] = 0"\n'.repeat(4) +
+    "[1]  5.000006e+307 -2.437838e+303\n" +
+    // (round 2: from LU_ND_MIN rows engine/nd's blocked LU screens first; a zero pivot deep inside still found)
+    '[1] "Lapack routine dgesv: system is exactly singular: U[202,202] = 0"\n');
+  const z = rill("solve(matrix(c(5, 7, 3, 4.2), 2), tol = 0)", ROOT);
+  assert.equal(z.status, 1);
+  assert.equal(z.stdout, "");
+  assert.match(z.stderr, /doesn't support solve\(\) of a nearly singular matrix whose zero pivot LAPACK's LU doesn't meet/);
+});
+
 // (the automatic Codex review of #3580) R cuts an array of three and more extents past max.print by rows and
 // slices; Rill refuses it rather than print every value
 test("an array of three and more extents past max.print is refused, not printed whole", () => {
@@ -346,6 +435,62 @@ test("an array of three and more extents past max.print is refused, not printed 
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
     assert.match(r.stderr, /doesn't support printing an array longer than max\.print yet/, src);
+  }
+});
+
+// (the Codex review of #8657) an array with a zero extent past its second reserves its printout for the width it
+// wraps at: the row labels once per block of headings, not once per column; and one too large to print is refused
+// before any heading or label is counted one by one
+test("an array with a zero extent past its second reserves only the printout it makes", () => {
+  const r = rill("options(width = 10000L); array(integer(), c(100000L, 1000L, 0L))", ROOT);
+  assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.split("\n");
+  assert.equal(lines.length, 100004);
+  assert.equal(lines[0], "<100000 x 1000 x 0 array of integer>");
+  assert.ok(lines[1].startsWith("          [,1] [,2] ") && lines[1].endsWith(" [,1000]"), lines[1].slice(-40));
+  assert.equal(lines[100001], "[100000,]");
+  const big = rill("array(integer(), c(0L, 2000000000L, 0L))", ROOT);
+  assert.equal(big.status, 1);
+  assert.equal(big.stdout, "");
+  assert.match(big.stderr, /^Error: cannot allocate vector of size [\d.]+ Gb\n/);
+  assert.doesNotMatch(big.stderr, /Traceback/);
+});
+
+// (the Codex review of #10799 at d3d5d1fb) names<- gave a data frame an NA column name or no names, which printing,
+// summary(), [[, $'s partial match and [ read as strings: host errors or a wrong "None.1" name; refused
+test("names<- giving a data frame an NA column name or no names is refused, not a host error", () => {
+  const df = "d <- data.frame(a = 1, b = 2); ";
+  for (const [src, what] of [[df + 'names(d) <- "x"; d', "giving a data frame an NA column name"],
+                             [df + 'names(d) <- c("x", NA); summary(d)', "giving a data frame an NA column name"],
+                             [df + "names(d) <- character(0); d", "giving a data frame an NA column name"],
+                             [df + 'names(d) <- "hello"; d$he', "giving a data frame an NA column name"],
+                             [df + 'names(d)[2] <- NA; names(d[c(2, 2)])', "giving a data frame an NA column name"],
+                             [df + 'names(d) <- "x"; ncol(d[NA_character_])', "giving a data frame an NA column name"],
+                             [df + "names(d) <- NULL; d[[2]]", "removing a data frame's names"]]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.equal(r.stderr, `Error: Sagebrush's R doesn't support names<- ${what} yet\n`, src);
+  }
+});
+
+// (the Codex review of #10799 at f2e5b01c) names<- of a grouped data frame left its grouping variables under the
+// old names: renaming the grouping column was a host KeyError, and swapping two columns' names silently grouped by
+// the wrong one. The grouping variables are renamed with their columns (R 4.5.3, dplyr 1.2.1: "x" and 2 1, "b" and
+// 2 1); a name that would make the grouping ambiguous is refused
+test("names<- of a grouped data frame renames its grouping variables with their columns", () => {
+  const d = "library(dplyr); d <- group_by(data.frame(a = c(1, 1, 2), b = 1:3), a); ";
+  for (const [names, want] of [['c("x", "y")', "x 2 1 \n"], ['c("b", "a")', "b 2 1 \n"]]) {
+    const src = d + `names(d) <- ${names}; cat(group_vars(d), summarise(d, n = n())$n, "\\n")`;
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 0, src + r.stderr);
+    assert.equal(r.stdout, want, src);
+  }
+  for (const names of ['c("x", "x")', 'c("", "y")', 'c(".rows", "y")']) {
+    const r = rill(d + `names(d) <- ${names}; d`, ROOT);
+    assert.equal(r.status, 1, names);
+    assert.equal(r.stdout, "", names);
+    assert.match(r.stderr, /doesn't support names<- giving a grouping column an empty, \.rows or repeated name yet\n$/, names);
   }
 });
 
@@ -4318,6 +4463,32 @@ for src in ('seq(x, length.out = 1000000, by = "month")', 'format(x, "%999999999
 print(json.dumps([cold, warm, built, list(out.values())]))
 `);
   assert.deepEqual(got, [true, true, [], [0, 0]]);
+});
+
+test("sprintf's errors quote a conversion without its position and with its asterisk's value (#3852)", () => {
+  // (R 4.5.3, black box: the quoted text drops "n$", writes "*" or "*n$" as its argument's value and keeps the rest)
+  const cases: [string, string][] = [
+    ['sprintf("%1$s %1$d", as.Date(0:1))', "'%d'; use format %s for character objects"],
+    ['sprintf("%1$5d", 1.5)', "'%5d'; use format %f, %e, %g or %a for numeric objects"],
+    ['sprintf("%1$*2$d", 1.5, 3L)', "'%3d'; use format %f, %e, %g or %a for numeric objects"],
+    ['sprintf("%*d", 3L, 1.5)', "'%3d'; use format %f, %e, %g or %a for numeric objects"],
+    ['sprintf("%*d", -3L, 1.5)', "'%-3d'; use format %f, %e, %g or %a for numeric objects"],
+    ['sprintf("%-*d", -3L, 1.5)', "'%--3d'; use format %f, %e, %g or %a for numeric objects"],
+    ['sprintf("%5.*d", 2L, 1.5)', "'%5.2d'; use format %f, %e, %g or %a for numeric objects"],
+    ['sprintf("%*d", 3.7, 1.5)', "'%3d'; use format %f, %e, %g or %a for numeric objects"],
+    ['sprintf("%1$005d", 1.5)', "'%005d'; use format %f, %e, %g or %a for numeric objects"],
+    ['sprintf("%2$-+05.3f", 3L, "a")', "'%-+05.3f'; use format %s for character objects"],
+    ['sprintf("%1$x", TRUE)', "'%x'; use format %d or %i for logical objects"],
+    ['sprintf("%1$.*2$f", "x", -1L)', "'%.-1f'; use format %s for character objects"],
+    ['sprintf(c("%2$s", "%2$*1$d"), c(3L, 4L), "a")', "'%4d'; use format %s for character objects"],
+    ['sprintf(c("%2$s", "%2$.*1$d"), c(3L, -4L), "a")', "'%.-4d'; use format %s for character objects"],
+  ];
+  const src = cases
+    .map(([c]) => `cat(tryCatch(${c}, error = function(e) conditionMessage(e)), "\\n", sep = "")`)
+    .join("\n");
+  const result = rill(src, ROOT);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.split("\n").slice(0, -1), cases.map(([, m]) => "invalid format " + m));
 });
 
 // (#3543) a Date predictor in a model frame stays a Date column: kept through na.action's row subsetting, printed as
