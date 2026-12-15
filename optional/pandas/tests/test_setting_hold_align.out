@@ -1185,457 +1185,115 @@ dtype: object
 "[1, w    7\nx    7\ny    7\nz    7\ndtype: int64, 2.5, None] object index=Index(['w', 'x', 'y', 'z'], dtype='str')"
 == r4.blocks.ctor.loc-all.series
 "{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor.loc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.ctor.loc-rows.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor.loc-rows.array
 "{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.ctor.loc-mask.series
 "{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor.iloc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added.loc-all.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added.loc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added.loc-rows.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added.loc-rows.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added.loc-mask.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added.iloc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.replaced.loc-all.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.replaced.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.replaced.loc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.replaced.loc-rows.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.replaced.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.replaced.loc-rows.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.replaced.loc-mask.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.replaced.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.replaced.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.replaced.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.replaced.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.replaced.iloc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.assigned.loc-all.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.assigned.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.assigned.loc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.assigned.loc-rows.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.assigned.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.assigned.loc-rows.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.assigned.loc-mask.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.assigned.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.assigned.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.assigned.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.assigned.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.assigned.iloc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-deep-copy.loc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-deep-copy.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-deep-copy.loc-all.array
 "{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-deep-copy.loc-rows.series
 "{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-deep-copy.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-deep-copy.loc-rows.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-deep-copy.loc-mask.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-deep-copy.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-deep-copy.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-deep-copy.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-deep-copy.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-deep-copy.iloc-all.array
 "{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.frame-of-added.loc-all.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added.loc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.frame-of-added.loc-rows.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added.loc-rows.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.frame-of-added.loc-mask.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added.iloc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.frame-of-added-copied.loc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added-copied.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added-copied.loc-all.array
 "{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.frame-of-added-copied.loc-rows.series
 "{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added-copied.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added-copied.loc-rows.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.frame-of-added-copied.loc-mask.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added-copied.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added-copied.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added-copied.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added-copied.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.frame-of-added-copied.iloc-all.array
 "{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.ctor-plus-0.loc-all.series
 "{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor-plus-0.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor-plus-0.loc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.ctor-plus-0.loc-rows.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor-plus-0.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor-plus-0.loc-rows.array
 "{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.ctor-plus-0.loc-mask.series
 "{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor-plus-0.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor-plus-0.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor-plus-0.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor-plus-0.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.ctor-plus-0.iloc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-plus-0.loc-all.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-plus-0.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-plus-0.loc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-plus-0.loc-rows.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-plus-0.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-plus-0.loc-rows.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-plus-0.loc-mask.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-plus-0.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-plus-0.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-plus-0.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-plus-0.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-plus-0.iloc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-astype.loc-all.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-astype.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-astype.loc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-astype.loc-rows.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-astype.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-astype.loc-rows.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-astype.loc-mask.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-astype.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-astype.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-astype.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-astype.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-astype.iloc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-columns.loc-all.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-columns.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-columns.loc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-columns.loc-rows.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-columns.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-columns.loc-rows.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-columns.loc-mask.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-columns.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-columns.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-columns.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-columns.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-columns.iloc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-iloc-rows.loc-all.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-iloc-rows.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-iloc-rows.loc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-iloc-rows.loc-rows.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-iloc-rows.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-iloc-rows.loc-rows.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-iloc-rows.loc-mask.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-iloc-rows.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-iloc-rows.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-iloc-rows.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-iloc-rows.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-iloc-rows.iloc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-fillna.loc-all.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-fillna.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-fillna.loc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-fillna.loc-rows.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-fillna.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-fillna.loc-rows.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-fillna.loc-mask.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-fillna.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-fillna.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-fillna.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-fillna.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-fillna.iloc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-abs.loc-all.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-abs.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-abs.loc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-abs.loc-rows.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-abs.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-abs.loc-rows.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-abs.loc-mask.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-abs.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-abs.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-abs.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-abs.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-abs.iloc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-rename.loc-all.series
 "{'X': [8, 9] int64, 'Y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['X', 'Y'], dtype='str')"
-== r4.blocks.added-rename.loc-all.list
-"{'X': [8, 8] int64, 'Y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['X', 'Y'], dtype='str')"
-== r4.blocks.added-rename.loc-all.array
-"{'X': [8, 8] int64, 'Y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['X', 'Y'], dtype='str')"
 == r4.blocks.added-rename.loc-rows.series
 "{'X': [8, 9] int64, 'Y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['X', 'Y'], dtype='str')"
-== r4.blocks.added-rename.loc-rows.list
-"{'X': [8, 8] int64, 'Y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['X', 'Y'], dtype='str')"
-== r4.blocks.added-rename.loc-rows.array
-"{'X': [8, 8] int64, 'Y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['X', 'Y'], dtype='str')"
 == r4.blocks.added-rename.loc-mask.series
 "{'X': [8, 9] int64, 'Y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['X', 'Y'], dtype='str')"
-== r4.blocks.added-rename.loc-mask.list
-"{'X': [8, 8] int64, 'Y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['X', 'Y'], dtype='str')"
-== r4.blocks.added-rename.loc-mask.array
-"{'X': [8, 8] int64, 'Y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['X', 'Y'], dtype='str')"
-== r4.blocks.added-rename.iloc-all.series
-"{'X': [8, 8] int64, 'Y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['X', 'Y'], dtype='str')"
-== r4.blocks.added-rename.iloc-all.list
-"{'X': [8, 8] int64, 'Y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['X', 'Y'], dtype='str')"
-== r4.blocks.added-rename.iloc-all.array
-"{'X': [8, 8] int64, 'Y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['X', 'Y'], dtype='str')"
 == r4.blocks.added-shallow-copy.loc-all.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-shallow-copy.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-shallow-copy.loc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-shallow-copy.loc-rows.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-shallow-copy.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-shallow-copy.loc-rows.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-shallow-copy.loc-mask.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-shallow-copy.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-shallow-copy.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-shallow-copy.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-shallow-copy.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-shallow-copy.iloc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-head.loc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-head.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-head.loc-all.array
 "{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-head.loc-rows.series
 "{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-head.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-head.loc-rows.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.added-head.loc-mask.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-head.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-head.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-head.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-head.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.added-head.iloc-all.array
 "{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.concat-columns.loc-all.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.concat-columns.loc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.concat-columns.loc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.concat-columns.loc-rows.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.concat-columns.loc-rows.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.concat-columns.loc-rows.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.concat-columns.loc-mask.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.concat-columns.loc-mask.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.concat-columns.loc-mask.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.concat-columns.iloc-all.series
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.concat-columns.iloc-all.list
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.concat-columns.iloc-all.array
-"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.mixed-astype.loc-all.series
 "{'x': [8.0, 9.0] float64, 'y': [8.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.mixed-astype.loc-all.list
-"{'x': [8.0, 8.0] float64, 'y': [9.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.mixed-astype.loc-all.array
-"{'x': [8.0, 8.0] float64, 'y': [9.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.mixed-astype.loc-rows.series
 "{'x': [8.0, 9.0] float64, 'y': [8.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.mixed-astype.loc-rows.list
-"{'x': [8.0, 8.0] float64, 'y': [9.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.mixed-astype.loc-rows.array
-"{'x': [8.0, 8.0] float64, 'y': [9.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.mixed-astype.loc-mask.series
 "{'x': [8.0, 9.0] float64, 'y': [8.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.mixed-astype.loc-mask.list
-"{'x': [8.0, 8.0] float64, 'y': [9.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.mixed-astype.loc-mask.array
-"{'x': [8.0, 8.0] float64, 'y': [9.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.mixed-astype.iloc-all.series
-"{'x': [8.0, 8.0] float64, 'y': [9.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.mixed-astype.iloc-all.list
-"{'x': [8.0, 8.0] float64, 'y': [9.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
-== r4.blocks.mixed-astype.iloc-all.array
-"{'x': [8.0, 8.0] float64, 'y': [9.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"

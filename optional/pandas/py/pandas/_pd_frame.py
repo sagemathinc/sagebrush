@@ -1152,6 +1152,8 @@ class DataFrame(object):
         if rscalar:
             return self._pd_row_series(rows[0], cols)
         out = DataFrame._pd_new([self._pd_cols[j].take(rows) for j in cols], self._pd_columns._pd_take(cols), self._pd_index._pd_take(rows))
+        # (taken block by block: several blocks where this frame is known to hold several)
+        out._pd_split = self._pd_held_split()
         # (.iloc/.loc take rows and columns out of each block: a block with contiguous rows keeps them, except
         # rows taken by a list or a mask (rows_slice False) out of a slice of the block's columns short of all
         # of them: a view, not contiguous, which pandas' take copies in C order (all the rows in order it doesn't
