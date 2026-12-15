@@ -307,3 +307,72 @@ for first_plot in (True, False):
                           (None, "b.set_xticklabels([])"),
                           ("b.set_yticks([0.5], minor=True)", "b.set_yticklabels(['m'], minor=True)")):
         print("labels after", first_plot, ticks, labels, labels_after(first_plot, ticks, labels))
+
+
+# (#7082 review 5: with sharex and sharey both set, a tick query reads the view through the tick axis's first Axes,
+# both its dimensions: the other axis's limits set apart with emit=False stay, an Axes whose autoscaling is off on
+# the other axis takes the first one's autoscaled view)
+def both_shared_apart(read, y_apart=False):
+    fig, (a, b) = plt.subplots(2, sharex=True, sharey=True)
+    a.plot([1, 5], [1, 5])
+    fig.canvas.draw()
+    if y_apart:
+        a.set_ylim(1, 2, emit=False)
+    else:
+        a.set_xlim(1, 2, emit=False)
+    b.plot([1, 5], [5, 1])
+    exec(read)
+    fig.canvas.draw()
+    g = (lambda q: q.get_ylim()) if y_apart else (lambda q: q.get_xlim())
+    out = (r(g(a)), r(g(b)))
+    plt.close(fig)
+    return out
+
+
+for read in ("b.get_yticks()", "b.get_yticks(minor=True)", "b.get_yticklabels()", "b.get_yticklabels(minor=True)",
+             "None"):
+    print("both shared apart x", read, both_shared_apart(read))
+for read in ("b.get_xticks()", "b.get_xticks(minor=True)", "b.get_xticklabels()", "b.get_xticklabels(minor=True)"):
+    print("both shared apart y", read, both_shared_apart(read, True))
+
+
+def both_shared_off(read, ax="x"):
+    fig, (a, b) = plt.subplots(2, sharex=True, sharey=True)
+    a.plot([2, 10], [2, 10])
+    b.autoscale(False, axis=ax)
+    exec(read)
+    fig.canvas.draw()
+    g = (lambda q: q.get_xlim()) if ax == "x" else (lambda q: q.get_ylim())
+    out = (r(g(a)), r(g(b)))
+    plt.close(fig)
+    return out
+
+
+for read in ("b.get_yticks()", "b.get_yticklabels()", "b.get_yticks(minor=True)"):
+    print("both shared off x", read, both_shared_off(read))
+print("both shared off y b.get_xticks()", both_shared_off("b.get_xticks()", "y"))
+
+
+# (#7082 tests4 s0173: a stale shared axis read with no finite data in the group keeps its view, as matplotlib's
+# autoscale_view returning early; autoscale(False) after then keeps it, on both Axes)
+def no_data_kept(invert, share="sharey"):
+    fig, (a, b) = plt.subplots(1, 2, **{share: True})
+    y = share == "sharey"
+    (b.set_xlim if y else b.set_ylim)(-3, 11)
+    a.autoscale(True, axis="y" if y else "x")
+    if invert:
+        (a.invert_yaxis if y else a.invert_xaxis)()
+    (b.set_ylim if y else b.set_xlim)(4, 12, emit=True)
+    _ = (a.get_yticklabels if y else a.get_xticklabels)()
+    a.autoscale(True, axis="both")
+    (a.axhline if y else a.axvline)(7)
+    a.autoscale(False, axis="y" if y else "x")
+    g = (lambda q: q.get_ylim()) if y else (lambda q: q.get_xlim())
+    out = (r(g(a)), r(g(b)))
+    plt.close(fig)
+    return out
+
+
+for share in ("sharey", "sharex"):
+    for invert in (True, False):
+        print("no data kept", share, invert, no_data_kept(invert, share))

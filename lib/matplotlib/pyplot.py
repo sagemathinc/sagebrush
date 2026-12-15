@@ -2626,6 +2626,10 @@ class Axes:
         (a tick query of the ticks axis by the group's first Axes, whose axis the shared locator reads), the request
         used up; one whose autoscaling is off leaves the view as it is, for all of them; else they all take the view
         autoscaled."""
+        if ticks is not None and self._group(ticks)[0] is not self:
+            # (a tick query: the shared locator reads the view of its axis's Axes, the group's first, both its
+            # dimensions, as matplotlib's viewLim: the other one through that Axes too, not this one)
+            self._group(ticks)[0]._unstale()
         for a in ("x", "y"):
             group = self._group(a)
             if len(group) < 2 or not self._pending(a):
