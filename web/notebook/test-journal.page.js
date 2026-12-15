@@ -1483,6 +1483,30 @@ async function syncDebt() {
   hdb.close();
 }
 
+async function syncPausedRemote() {
+  // a paused history also resumes when another device's change arrives (store.js remoteArrived: the history read
+  // again before the merge), with this device's refused-for-room version still left out and its l row still waiting
+  const { w, hdb } = await active();
+  await synced(async () => {
+    const { id, st, d } = await loadNew(w, hdb, [["a", "A"]]);
+    const keep = { ...N.SYNC_DEBT }, onremote = st.onremote;
+    N.SYNC_DEBT.docCount = 1;
+    try {
+      const rec = await rawGet(w.main, "notebooks", id);
+      await st.save({ ...d, cells: [{ id: "a", code: "B" }], baseRev: rec.rev });
+      check(st.history.paused, "the debt at its bound: the history paused");
+      let at = null;
+      st.onremote = () => { at = st.history.paused; };
+      await st.remoteArrived();
+      const js = await jState(hdb, id);
+      check(at === false && !st.history.paused && js.lrows === 1, "a remote arrival: the history resumed before the merge, with no ack (the l row still waiting): " + J({ at, lrows: js.lrows }));
+    } finally { Object.assign(N.SYNC_DEBT, keep); st.onremote = onremote; }
+    await close(st);
+  });
+  await close(w);
+  hdb.close();
+}
+
 async function syncRotation() {
   // astra's pin 2: a rotation keeps the old client's rows addressable by its generation and id; marks and acks of one
   // client never touch another's, and acks are idempotent
@@ -2236,7 +2260,7 @@ async function idlessWithHistoryLeft() {
   await close(w);
   hdb.close();
 }
-const CASES = [idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, unackedCount, workspaceMade, inactive, saves, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
+const CASES = [idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, unackedCount, workspaceMade, inactive, saves, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
   // (last: its pull's page writes a cursor row, which the early cases' recount of every row doesn't measure)
   arrivingStarted, startTooLarge, bundleSynced];
 export async function run() {

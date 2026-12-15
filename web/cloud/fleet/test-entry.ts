@@ -41,7 +41,11 @@ export default {
         // (x-test-identity: "<issuer> <subject>", the session's own sign-in, as share's identities row would give it)
         const idh = r.headers.get("x-test-identity"), sp = idh?.indexOf(" ") ?? -1;
         const identity = async () => (idh && sp > 0 ? { issuer: idh.slice(0, sp), subject: idh.slice(sp + 1) } : null);
-        return kind === "none" || !account ? { kind: "none" as const } : { kind: "ok" as const, account, reauthMs, identity };
+        // (x-test-fresh-until: the session's grant end (sessions.fresh_until); absent, the default grant, 15 minutes from
+        //  reauth_ms, as every session before fresh-auth 1a had; "null", none)
+        const fu = r.headers.get("x-test-fresh-until");
+        const freshUntil = fu === "null" ? null : fu !== null ? Number(fu) : reauthMs === null ? null : reauthMs + 15 * 60_000;
+        return kind === "none" || !account ? { kind: "none" as const } : { kind: "ok" as const, account, reauthMs, freshUntil, identity };
       },
     };
     // (the pairing routes' seams: x-test-now moves the Worker's clock; x-test-pairing-total lowers the live total;

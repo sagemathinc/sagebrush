@@ -94,11 +94,12 @@ function quoted(s) {
   }
   return out + s.slice(last);
 }
+// (terminal escapes and controls out, a control as a space)
+const plain = (s) => s.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "").replace(/\x1b[@-_]/g, "").replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ");
 export function redactLine(text) {
   // (the input clipped first: the key: value rule recurses once per key, and the output is at most 2 KB anyway, so a
   //  long line of keys can't overflow the stack: sec2 on #6379)
-  let s = typeof text === "string" ? text.trim().slice(0, 4096) : "";
-  s = s.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "").replace(/\x1b[@-_]/g, "").replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ");
+  const s = plain(typeof text === "string" ? text.trim().slice(0, 4096) : "");
   // (an Authorization header's whole value, whatever its scheme (Basic, Bearer, Digest's comma-separated fields), and
   //  quoted keys as in JSON ("api_key": "...", "authorization": "..."), as well as key=value: Codex on #6334)
   return quoted(s.replace(/:\/\/[^\/\s@]*@/g, "://[redacted]@"))
@@ -112,6 +113,34 @@ export function redactLine(text) {
     .replace(/[A-Za-z0-9+\/=_-]{40,}/g, "[redacted]").trim();
 }
 const clip = (s, max) => { const b = Buffer.from(s, "utf8"); return b.length > max ? b.subarray(0, max).toString("utf8").replace(/\uFFFD+$/, "") : s; };
+// (every line of a text redacted, empty ones dropped: a failed step's message as the worker logs it (#5655).  A line past
+//  redactLine's 4 KB isn't cut short there (its ending is often what says what went wrong: Codex on #10209) but redacted
+//  in pieces of at most LOG_PIECE cut at whitespace, so no URL, key=value or opaque run is split.  A piece is redacted
+//  once alone and once with the next words after it (up to PROBE characters): if they differ, a rule reaches across the cut (a key: value's or an
+//  Authorization header's value runs to the line's end, PRIVATE KEY is two words), so the rest of the line isn't logged,
+//  only its length; likewise a piece with no whitespace to cut at.  (Not any keyword: KeyError: ... is no key, and its
+//  message is what the log is for: Codex's final round on #10209)
+const PROBE = 256;
+export const LOG_PIECE = 4096 - PROBE - 1;
+function redactLogLine(line) {
+  const s = plain(line).trim(), out = [];
+  let at = 0;
+  while (s.length - at > LOG_PIECE) {
+    const ws = s.slice(at, at + LOG_PIECE + 1).search(/\s\S*$/);
+    const piece = s.slice(at, at + (ws > 0 ? ws : LOG_PIECE));
+    const alone = redactLine(piece);
+    out.push(alone);
+    at += piece.length;
+    // (the next words, up to PROBE characters cut at whitespace, not only the next one: password | : LEAK1, a spaced
+    //  colon, reaches two words across the cut: Codex's narrow check on #10209)
+    const rest = s.slice(at).trimStart(), cut = rest.length > PROBE ? rest.slice(0, PROBE + 1).search(/\s\S*$/) : -1;
+    const next = rest.length <= PROBE ? rest : rest.slice(0, cut > 0 ? cut : PROBE);
+    if (ws <= 0 || redactLine(`${piece} ${next}`) !== [alone, redactLine(next)].filter(Boolean).join(" ")) return [...out, `[${s.slice(at).trim().length} more characters not logged]`].filter(Boolean).join(" ");
+  }
+  out.push(redactLine(s.slice(at)));
+  return out.filter(Boolean).join(" ");
+}
+export const redactLines = (text) => (typeof text === "string" ? text : "").split("\n").map(redactLogLine).filter(Boolean).join("\n");
 export function redact(text, max = DETAIL_MAX) {
   const last = (typeof text === "string" ? text : "").split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
   return clip(redactLine(last), max);
@@ -583,10 +612,14 @@ export function layModules(from, to) {
 }
 
 let ENV = process.env;
-const git = (dir, args, opts = {}) =>
-  spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", ...args], {
+// (git that couldn't be started, none on PATH (ENOENT), has no output, only an error: its message is the last line of
+//  the step's stderr, so the step stops with its own error and that detail, never a TypeError and no result (#5656))
+const git = (dir, args, opts = {}) => {
+  const r = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", ...args], {
     cwd: dir, encoding: "utf8", env: { ...ENV, ...GIT_ENV }, maxBuffer: 64 << 20, ...opts,
   });
+  return { ...r, stdout: r.stdout ?? "", stderr: [r.stderr, r.error?.message].filter(Boolean).join("\n") };
+};
 
 export function writeResult(out, result) {
   let text = JSON.stringify(result);
@@ -602,8 +635,9 @@ export function writeResult(out, result) {
 export function run(a, log = (s) => process.stderr.write(s + "\n")) {
   const result = { v: 1, tree: null, commit: null, failed: true, interrupted: null, unresolved: null, error: null, detail: null, jobs: [], started_ms: Date.now(), finished_ms: null };
   const done = (error) => ((result.error = error), (result.finished_ms = Date.now()), result);
-  // (a step that failed: its message logged, and its last line, redacted, kept as the result's detail)
-  const fail = (error, message) => (log(message), (result.detail = redact(message) || null), done(error));
+  // (a step that failed: its message logged, every line redacted (it's PR-controlled text, as the detail is: #5655), and
+  //  its last line, redacted, kept as the result's detail)
+  const fail = (error, message) => (log(redactLines(message)), (result.detail = redact(message) || null), done(error));
   try {
     ENV = { ...process.env, ...imageEnv(a.env), ...(a.tmp ? { TMPDIR: a.tmp } : {}) };
   } catch (e) {
@@ -674,7 +708,7 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
   }
   const pl = spawnSync("python3", ["scripts/ci-local.py", "--list-json", ...(a.long ? ["--long"] : [])], { cwd: a.dir, env: ENV, encoding: "utf8" });
   let have;
-  try { have = new Map(JSON.parse(pl.stdout).jobs.map((j) => [j.name, Number(j.runs)])); } catch { return fail("no_plan", `ci-local.py --list-json failed: ${String(pl.stderr).trim().split("\n").pop()}`); }
+  try { have = new Map(JSON.parse(pl.stdout).jobs.map((j) => [j.name, Number(j.runs)])); } catch { return fail("no_plan", `ci-local.py --list-json failed: ${[pl.stderr, pl.error?.message].filter(Boolean).join("\n").trim().split("\n").pop()}`); }
   // (a unit past M's own combinations, name.i or name.i+ with i at least M's count, of a job M still has: the PR shrank
   //  the matrix, so there's nothing of it to run (beyond); the job's other units ran its combinations)
   const past = (u) => u.includes(".") && have.get(unitJob(u)) >= 1 && Number(u.split(".")[1].replace("+", "")) >= have.get(unitJob(u));

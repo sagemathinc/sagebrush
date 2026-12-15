@@ -14,6 +14,7 @@ import { newWaveState, waveDecide, waveRecord, waveRunResult, waveInvalid, waveE
 import { setTestHooks as setGateHooks } from "./remote-gate.js";
 import { payloadOf } from "./remote-kernel.js";
 import { PreviewGateway } from "./remote-ui.js";
+import { requestRemoteRun } from "./stop-guard.js";
 import { page } from "./test-remote-gate.mjs";
 import { Reactive } from "../../src/notebook-reactive.ts";
 import { analyzeCell } from "../../src/dataflow.ts";
@@ -88,6 +89,87 @@ export async function runWaveTests(check) {
   });
 
   // ---------------------------------------------------------------- the page
+  const submitAndEvents = (calls, label) => {
+    const [post, get] = calls;
+    check(calls.length === 2 && post.method === "POST" && /\/bindings\/[^/]+\/runs$/.test(post.path) &&
+      get.method === "GET" && get.path === `${post.path}/${JSON.parse(post.body).request}/events`,
+      `${label}: submit and its events only (${calls.length} requests)`);
+  };
+  // Preview 9 and 13. Count code in the actual POST (including wave entries).
+  // A syntax error may still have to forget the previous definition of time.
+  await control("repeat Run, syntax errors and repair", async () => {
+    const code = "import time; [print(i) or time.sleep(0.1) for i in range(8)]";
+    const p = await page([["w", code]], { waves: true });
+    const cell = { ta: { value: code } };
+    const run = () => requestRemoteRun(cell, () => p.gesture(["w"]));
+    const edit = (text) => { cell.ta.value = text; p.edit("w", text); };
+    const output = "0\n1\n2\n3\n4\n5\n6\n7\n";
+    p.fake.kernel = () => ({ events: [{ type: "stream", name: "stdout", text: output }] });
+    const once = async (label, count) => {
+      p.outputs.clear();
+      const before = p.runPosts().length, ran = p.fake.executions.length;
+      await Promise.all(Array.from({ length: count }, run));
+      const posts = p.payloads().slice(before);
+      const entries = posts[0]?.entries;
+      check(posts.length === 1 && entries?.length === 1 && entries[0].code === code &&
+        p.fake.executions.length === ran + 1 && p.fake.executions[ran].code === code &&
+        p.states.get("w")?.ok && p.outputs.get("w") === output,
+        `${label}: one approved run, all eight lines (${posts.length} submits, ${p.fake.executions.length - ran} executions)`);
+    };
+    for (let i = 1; i <= 10; i++) await once(`waited Run ${i}`, 1);
+    await once("double click", 2);
+    await once("ten quick Runs", 10);
+    await once("after the burst", 1);
+    for (const bad of [code + "|", code.slice(0, -1)]) {
+      edit(bad);
+      const before = p.runPosts().length, ran = p.fake.executions.length;
+      await run();
+      const st = p.states.get("w"), posts = p.payloads().slice(before);
+      check(st?.state === "error" && st.submitted && st.errors[0]?.kind === "syntax" &&
+        /^SyntaxError: (?!SyntaxError)/.test(st.errors[0].message) && posts.length === 1 &&
+        posts[0].entries?.length === 0 && posts[0].forget.join() === "time" && p.fake.executions.length === ran,
+        `syntax ending ${bad.slice(-3)}: SyntaxError, forget time, no code executed`);
+      edit(code);
+      await once("fixed text", 1);
+    }
+  });
+  // Preview 10. Hold A at the gateway instead of sleeping for a fraction
+  // of a round trip. Repeating B while it waits must not enqueue it twice.
+  await control("queued edits during a Run", async () => {
+    for (const edits of [["B", "B"], ["B", "C"]]) {
+      const code = (x) => `print('${x}')`;
+      const p = await page([["a", code("A")]], { waves: true });
+      const cell = { ta: { value: code("A") } };
+      const run = () => requestRemoteRun(cell, () => p.gesture(["a"]));
+      const hold = p.fake.pause("before-prep");
+      const pending = [run()];
+      await hold.reached;
+      for (const x of edits) {
+        if (cell.ta.value !== code(x)) {
+          cell.ta.value = code(x);
+          p.edit("a", cell.ta.value);
+        }
+        pending.push(run());
+      }
+      hold.release();
+      await Promise.all(pending);
+      const ran = p.fake.executions.map((x) => x.code);
+      const last = code(edits.at(-1));
+      check(ran[0] === code("A") && ran.at(-1) === last && new Set(ran).size === ran.length &&
+        ran.every((x) => [code("A"), code("B"), last].includes(x)) &&
+        p.outputs.get("a")?.endsWith(`ran: ${last}\n`) && p.states.get("a")?.ok,
+        `A held, ${edits.join(", ")}: each at most once, newest output last (${ran.join(", ")})`);
+    }
+  });
+  // Preview 11. Each action gets just its own submit and events stream.
+  await control("simple run requests", async () => {
+    const p = await page([["a", "2+2"]], { waves: true });
+    for (let i = 0; i < 5; i++) {
+      const start = p.fetches.length;
+      await p.gesture(["a"]);
+      submitAndEvents(p.fetches.slice(start), `simple run ${i + 1}`);
+    }
+  });
   // William's cells: a, b, a+b, a*b; then a changed: one wave of a and its two dependents, with a's old name forgotten first
   const william = async (opts = {}) => {
     const p = await page([["a", "a = 10"], ["b", "b = 20"], ["s", "s = a + b"], ["m", "m = a * b"]], { waves: true, ...opts });
@@ -97,10 +179,12 @@ export async function runWaveTests(check) {
   };
   await control("a wave: William's cells, one request", async () => {
     const p = await william();
+    const start = p.fetches.length;
     const before = p.runPosts().length, execs = p.fake.executions.length;
     await p.gesture(["a"]);
     const posts = p.runPosts().slice(before).map((f) => JSON.parse(f.body));
     check(posts.length === 1 && posts[0].kind === "wave", `one POST for the action, a wave (${posts.length}: ${posts.map((x) => x.kind ?? "run").join()})`);
+    submitAndEvents(p.fetches.slice(start), "three cells");
     const w = posts[0]?.payload;
     check(w && w.entries.map((e) => e.cell).join() === "a,s,m" && w.entries.every((e) => typeof e.code === "string") && w.forget.join() === "a", `its entries a, s, m in run order, a's old name forgotten first (${w?.entries.map((e) => e.cell).join()}; forget ${w?.forget})`);
     check(p.fake.executions.slice(execs).map((x) => x.code).join("|") === "a = 11|s = a + b|m = a * b" && p.fake.executions.slice(execs).every((x, i) => x.entry === i), "the gateway ran each entry once, in order");
@@ -115,11 +199,14 @@ export async function runWaveTests(check) {
     const p = await page([["a", "a = 1"], ["f", "f = a / 0"], ["g", "g = f + 1"], ["h", "h = a + 1"]], { waves: true });
     await p.gestureAll();
     p.fake.kernel = async (code) => (/a \/ 0/.test(code) ? { events: [{ type: "stream", name: "stderr", text: "ZeroDivisionError\n" }], outcome: { status: "error", ms: 1 } } : { events: [], outcome: { status: "ok", ms: 1 } });
+    const before = p.runPosts().length;
     p.edit("a", "a = 2");
     const execs = p.fake.executions.length;
     await p.gesture(["a"]);
     const ran = p.fake.executions.slice(execs).map((x) => x.code);
     check(ran.join("|") === "a = 2|f = a / 0|h = a + 1", `a, then f fails, g isn't run, h is (${ran.join("|")})`);
+    check(p.runPosts().length === before + 1 && JSON.parse(p.runPosts().at(-1).body).kind === "wave",
+      "failure in the middle: one wave submit");
     const gs = p.states.get("g");
     check(gs?.state === "cancelled" && gs.by === "f" && gs.why === "exception", `g cancelled by f's exception, as the loop says it (${JSON.stringify(gs)})`);
     check(p.states.get("h")?.state === "done" && p.states.get("f")?.state === "done" && p.states.get("f")?.ok === false, "f done with an error; h done");
@@ -169,13 +256,66 @@ export async function runWaveTests(check) {
     check(p.states.get("s")?.state === "done" && p.fake.executions.slice(execs).some((x) => x.code === "s = a - 2 * b"), "and the next Run runs s's current text");
   });
   await control("a forget-only wave: a cell removed, nothing to run", async () => {
-    const p = await page([["a", "a = 1"], ["z", "z = 5"]], { waves: true });
+    const names = new Set();
+    const gateway = new PreviewGateway({
+      execute(code, opts, sink) {
+        for (const name of opts.forget ?? []) names.delete(name);
+        if (code === "z = 5") names.add("z");
+        sink.done(1, {});
+      },
+    });
+    const p = await page([["a", "a = 1"], ["z", "z = 5"]], { waves: true, gateway });
     await p.gestureAll();
     const before = p.runPosts().length;
+    check(names.has("z"), "z defined on the preview interpreter");
     p.del("z");
     await p.r().run([], { remove: ["z"] });
+    check(!names.has("z"), "forget-only wave: z removed from the preview interpreter");
     const posts = p.runPosts().slice(before).map((f) => JSON.parse(f.body));
     check(posts.length === 1 && posts[0].kind === "wave" && posts[0].payload.entries.length === 0 && posts[0].payload.forget.join() === "z", `one wave, no entries, z's name forgotten (${JSON.stringify(posts.map((x) => x.payload ?? x))})`);
+  });
+  // Preview 15d. The gateway has the checked entries, but has not run
+  // the reader yet. Only the next gesture can send its edited text.
+  await control("edit a reader mid-wave", async () => {
+    const old = "print('u', u)", edited = "print('v', u)";
+    const p = await page([["u", "u = 1"], ["r", old]], { waves: true });
+    await p.gestureAll();
+    const hold = p.fake.pause("between-entries"), start = p.fake.executions.length;
+    const run = p.gesture(["u"]);
+    await hold.reached;
+    p.edit("r", edited);
+    hold.release();
+    await run;
+    const ran = () => p.fake.executions.slice(start).map((x) => x.code);
+    check(ran().join("|") === `u = 1|${old}`, "mid-wave edit: checked text only, once");
+    p.outputs.clear();
+    await p.gesture(["r"]);
+    check(ran().join("|") === `u = 1|${old}|${edited}` && p.outputs.get("r") === `ran: ${edited}\n`,
+      "mid-wave edit: next Run executes and shows the edit");
+  });
+  // Preview 15f. Pin the actual boundary, independently of WAVE_CAPS.
+  await control("256 entries and the 257th", async () => {
+    const deps = Array.from({ length: 255 }, (_, i) => [`x${i}`, `x${i} = r + ${i}`]);
+    const p = await page([["r", "r = 1"], ...deps], { waves: true });
+    await p.gestureAll();
+    const update = async (code) => {
+      const before = p.runPosts().length, ran = p.fake.executions.length;
+      p.edit("r", code);
+      await p.gesture(["r"]);
+      const posts = p.runPosts().slice(before).map((f) => JSON.parse(f.body));
+      const executed = p.fake.executions.slice(ran).map((x) => x.code).filter(Boolean);
+      check(executed.join("|") === [...p.shown.values()].join("|"), `${code}: all readers ran once in order (${executed.length})`);
+      return posts;
+    };
+    const at = await update("r = 2"), group = p.gate.audit().at(-1);
+    check(at.length === 1 && at[0].kind === "wave" && at[0].payload.entries.length === 256 &&
+      group?.admitted && group.entries === 256, `256 entries: one admitted wave (${at.length} submits)`);
+    p.edit("x255", "x255 = r + 255");
+    await p.gesture(["x255"]);
+    const over = await update("r = 3");
+    check(over.length === 258 && over.every((b) => b.kind === "run") && over[0].payload.code === "" &&
+      over[0].payload.forget.join() === "r" && over.slice(1).every((b) => b.payload.code),
+      `257 entries: individual runs, no wave (${over.length} submits)`);
   });
   await control("the eligibility (no effect): not approved, over the cap, kernel not ready", async () => {
     const p = await william();
@@ -419,14 +559,45 @@ export async function runWaveTests(check) {
     p.fake.kernel = (code, run) => (code === "a = 2" ? (entered(), new Promise(() => {})) : { events: [], outcome: { status: "ok", ms: 1 } });
     p.edit("a", "a = 2");
     const execs = p.fake.executions.length;
+    p.outputs.clear();
     const run = p.gesture(["a"]);
     await inA;
     const b = [...p.fake.bindings.values()][0];
     p.fake.post_interrupt(b, { epoch: b.epoch });
     await run;
     check(JSON.stringify(p.fake.executions.slice(execs).map((x) => x.code)) === JSON.stringify(["a = 2"]) && p.states.get("b")?.why === "interrupted", `a interrupted, b not run (${JSON.stringify(p.states.get("a"))})`);
+    check(p.outputs.get("a") === "KeyboardInterrupt\n" && p.states.get("b")?.state === "stale",
+      "wave Stop: KeyboardInterrupt shown, reader stale");
+    p.fake.kernel = (code) => ({ events: [{ type: "stream", name: "stdout", text: code + "\n" }] });
+    await p.gesture(["b"]);
+    check(p.states.get("b")?.state === "cancelled" && p.states.get("b")?.why === "interrupted" && !p.outputs.has("b"), "reader alone waits for the interrupted producer");
+    await p.gesture(["a"]);
+    check(p.states.get("b")?.ok && p.outputs.get("b") === "b = a + 1\n", "wave Stop: rerunning the producer also runs its reader");
     const off = await stopAt("between-entries", { latch: false });
     check(JSON.stringify(off.ran) === JSON.stringify(["a = 2", "b = a + 1"]), `without the latch (the control): the Stop is acknowledged and b still runs (${JSON.stringify(off.ran)})`);
+  });
+
+  // Preview 14c. These are three separate gestures, not three entries
+  // in one wave. Stop interrupts the first action only.
+  await control("Stop with two later Runs", async () => {
+    let started, interrupts = 0;
+    const running = new Promise((resolve) => { started = resolve; });
+    const gateway = new PreviewGateway({
+      execute(code, opts, sink) {
+        if (code === "print('first')") return started();
+        sink.out(opts.cell + "\n");
+        sink.done(1, {});
+      },
+      interrupt() { interrupts++; },
+    });
+    const p = await page(["first", "second", "third"].map((id) => [id, `print('${id}')`]), { waves: true, gateway });
+    const runs = [...p.shown.keys()].map((id) => p.gesture([id]));
+    await running;
+    p.kernel.interrupt();
+    await Promise.all(runs);
+    check(interrupts === 1 && p.outputs.get("first") === "KeyboardInterrupt\n" && p.outputs.get("second") === "second\n" &&
+      p.outputs.get("third") === "third\n" && gateway.executions.map((x) => x.code).join() === [...p.shown.values()].join(),
+      "Stop: first interrupted, second and third printed once in order");
   });
 
   // ---------------------------------------------------------------- admitWave, per attempt (WAVE-R2-A1)

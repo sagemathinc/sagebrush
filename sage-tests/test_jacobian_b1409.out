@@ -1,0 +1,60 @@
+callable [(y, x) |--> x]
+callable at (2, 3) [3]
+callable, both [(y, x) |--> x (y, x) |--> y]
+callables [(y, x) |--> x]
+[(y, x) |--> 1]
+callable and expression [(y, x) |--> y]
+[(y, x) |--> 1]
+vector callable [(x, y) |--> y]
+[(x, y) |--> 1]
+one variable [x]
+callable, one variable [(y, x) |--> y]
+tuple of variables [1 0]
+string [1]
+number [0]
+vector [y]
+[1]
+polynomial [1]
+polynomials [  1]
+[2*x]
+not a generator ValueError cannot differentiate with respect to x^2
+multivariate [1 0]
+[0 1]
+no functions ((0, 0), Integer Ring)
+no variables ((1, 0), Integer Ring)
+neither (0, 0)
+two, no variables (2, 0)
+callable vector, no variables ((2, 0), Integer Ring)
+empty callable vector ((0, 0), Integer Ring)
+callable vector, one variable [(y, x) |--> y]
+[(y, x) |--> 1]
+values past the arguments [1]
+value past the argument (2, 3)
+string variable TypeError no canonical coercion from <class 'str'> to Symbolic Ring
+callable, string variable TypeError no canonical coercion from <class 'str'> to Callable function ring with argument x
+polynomial, string variable ValueError cannot differentiate with respect to x
+callable vector in a list TypeError base_ring (=Vector space of dimension 2 over Callable function ring with arguments (y, x)) must be a ring or a semiring
+vector in a list TypeError base_ring (=Vector space of dimension 2 over Symbolic Ring) must be a ring or a semiring
+polynomial, symbolic variable ValueError cannot differentiate with respect to z
+mixed signatures [(y, x) |--> 0]
+[(y, x) |--> x]
+mixed signatures at (2, 3) [0]
+[3]
+keywords (6, 3*y, 15, 5*x*y)
+vector keywords ((8, 4), (6, 3))
+rational function, second derivative [2/(q^3 + 3*q^2 + 3*q + 1)]
+rational function (2/(q^3 + 3*q^2 + 3*q + 1), 1/q, 2/q^3)
+polynomial and callable 2*x
+polynomial and callable, matrix [          2*x]
+[(y, x) |--> y]
+expression and callable [(y, x) |--> 2*x]
+[  (y, x) |--> y]
+callable vector gradient AttributeError 'FreeModule_ambient_field_with_category.element_class' object has no attribute 'gradient'
+row matrix [2*x   0]
+[  y   x]
+column matrix [2*x   0]
+[  y   x]
+a constant rational function, a millionth derivative 0
+counts that add up 2/(q^3 + 3*q^2 + 3*q + 1)
+a 0 x 0 matrix TypeError
+GF(5)[x] beside an expression TypeError

@@ -247,7 +247,7 @@ export async function openIn3D(ws: Workspace, folder: string): Promise<void> {
 }
 
 /** What the Agents chat keeps of a shown space: its text to copy, and how to let it go. */
-export type SpaceHost = { copy: () => string; dispose: () => Promise<void> };
+export type SpaceHost = { dirty: () => boolean; copy: () => string; dispose: () => Promise<void> };
 
 // A .space.json in the Agents chat: the viewer in a frame, sent the file now and again each time it is written (by the
 // agent, or in another tab). What the person selects there is written to the file as "selected" (an object's id, or
@@ -268,13 +268,16 @@ export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceH
   el.replaceChildren(head, frame);
   el.classList.add("space-host");
   let alive = true, ready = false, rev = -1, fid: string | undefined, text = "", space: Record<string, unknown> | null = null, shown = "";
+  // A generation identifies the body the frame saw. Selection writes alone advance the
+  // workspace revision without invalidating an edit of that body.
+  let generation = 0, writing = false;
   const say = (s: string) => { if (alive) saved.textContent = s; };
   // (the space without its selection: what the viewer is sent again only when it changes)
   const body = (s: Record<string, unknown>) => JSON.stringify({ ...s, selected: undefined });
   const send = () => {
     if (!alive || !ready || !space || body(space) === shown) return;
     shown = body(space);
-    frame.contentWindow?.postMessage({ sagebrush: "space-load", version: 1, name: path, space, selected: space.selected ?? null }, location.origin);
+    frame.contentWindow?.postMessage({ sagebrush: "space-load", version: 1, revision: ++generation, name: path, space, selected: space.selected ?? null }, location.origin);
   };
   // (the file as it is now, its bytes capped at what a space may be: a larger one isn't read whole, nor parsed)
   const reread = async () => {
@@ -285,7 +288,8 @@ export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceH
       return say(`Too large to show (over ${LIMITS.bytes / 2 ** 20} MiB)`);
     }
     const now = r.entry.rev ?? -1;
-    if (!alive || now === rev) return;
+    if (!alive || writing || (now === rev && fid === r.entry.fid)) return;
+    if (fid !== r.entry.fid) shown = "";
     rev = now;
     fid = r.entry.fid;
     text = decode(r.content);
@@ -310,10 +314,12 @@ export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceH
   // (the selection, written a moment after the last click, on the revision read: a conflict rereads and tries again)
   let timer = 0, want: string | null = null;
   const writeSelection = async (tries = 2): Promise<void> => {
-    if (!alive || !space || (space.selected ?? null) === want || !selectable(want)) return;
+    if (!alive || writing || !space || (space.selected ?? null) === want || !selectable(want)) return;
     // (the text and its revision taken together: the write is on that revision, whatever was read since)
     const next = { ...space, selected: want }, base = rev, baseFid = fid;
-    const value = JSON.stringify(next, null, 1);
+    // Even a selection alone can put a space past the reader's limits.
+    try { checkSpace(next); } catch (err) { return say(`Selection not saved: ${(err as Error).message}`); }
+    const value = JSON.stringify(next);
     await SPACE3D_TESTING.beforeSelectionWrite?.();
     if (!alive) return;
     try {
@@ -339,6 +345,33 @@ export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceH
     } else if (m.sagebrush === "space-read" && Number.isSafeInteger(m.id)) {
       // (this page reads no files for a space: said at once, rather than left to the viewer's wait)
       frame.contentWindow?.postMessage({ sagebrush: "space-file", version: 1, id: m.id, error: "only Open in 3D reads your files" }, location.origin);
+    } else if (m.sagebrush === "space-save" && Number.isSafeInteger(m.id)) {
+      const reply = (error?: string) => frame.contentWindow?.postMessage({ sagebrush: "space-saved", version: 1, id: m.id, error }, location.origin);
+      if (writing || !space || m.revision !== generation) return reply("The file changed. Save a copy to keep your edits.");
+      clearTimeout(timer);
+      writing = true;
+      void (async () => {
+        try {
+          const next = checkSpace(m.space);
+          if (!Array.isArray(next.nodes)) throw new Error("Missing objects");
+          const sel = space?.selected;
+          next.selected = sel && next.nodes.some((n) => n.id === sel) ? sel : null;
+          const value = JSON.stringify(checkSpace(next));
+          const r = await ws.write(path, value, { base: rev, fid });
+          rev = r.rev;
+          fid = r.entry.fid;
+          text = value;
+          space = next;
+          shown = body(next);
+          say("Saved");
+          reply();
+        } catch (err) {
+          reply((err as Error).message);
+        } finally {
+          writing = false;
+          if (alive) void reread().catch(() => {});
+        }
+      })();
     } else if (m.sagebrush === "space-select") {
       const id = m.selection === null || m.selection === undefined ? null : m.selection?.id;
       if (!selectable(id)) return;
@@ -349,6 +382,7 @@ export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceH
   };
   addEventListener("message", onMessage);
   return {
+    dirty: () => writing || !!(frame.contentWindow as any)?.space3d?.unsaved,
     copy: () => text,
     dispose: async () => {
       alive = false;
