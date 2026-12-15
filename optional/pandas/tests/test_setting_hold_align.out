@@ -1297,3 +1297,67 @@ dtype: object
 "{'x': [8.0, 9.0] float64, 'y': [8.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r4.blocks.mixed-astype.loc-mask.series
 "{'x': [8.0, 9.0] float64, 'y': [8.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.select-xy.loc-all.series
+"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.select-xy.loc-rows.series
+"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.select-xy-loc.loc-all.series
+"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.select-xy-loc.loc-rows.series
+"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.select-xy-iloc.loc-all.series
+"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.select-xy-iloc.loc-rows.series
+"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.select-xz.loc-all.series
+"{'x': [8, 9] int64, 'z': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'z'], dtype='str')"
+== r5.blocks.select-xz.loc-rows.series
+"{'x': [8, 9] int64, 'z': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'z'], dtype='str')"
+== r5.blocks.select-zx.loc-all.series
+"{'z': [8, 9] int64, 'x': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['z', 'x'], dtype='str')"
+== r5.blocks.select-zx.loc-rows.series
+"{'z': [8, 9] int64, 'x': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['z', 'x'], dtype='str')"
+== r5.blocks.drop-z.loc-all.series
+"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.drop-z.loc-rows.series
+"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.drop-y.loc-all.series
+"{'x': [8, 9] int64, 'z': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'z'], dtype='str')"
+== r5.blocks.drop-y.loc-rows.series
+"{'x': [8, 9] int64, 'z': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'z'], dtype='str')"
+== r5.blocks.select-x.loc-all.series
+"ValueError: setting an array element with a sequence. | {'x': [1, 2] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x'], dtype='str')"
+== r5.blocks.select-x.loc-rows.series
+"ValueError: setting an array element with a sequence. | {'x': [1, 2] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x'], dtype='str')"
+== r5.blocks.select-x-astype-dict.loc-all.series
+"ValueError: setting an array element with a sequence. | {'x': [1, 2] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x'], dtype='str')"
+== r5.blocks.select-x-astype-dict.loc-rows.series
+"ValueError: setting an array element with a sequence. | {'x': [1, 2] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x'], dtype='str')"
+== r5.blocks.select-x-astype.loc-all.series
+"ValueError: setting an array element with a sequence. | {'x': [1, 2] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x'], dtype='str')"
+== r5.blocks.select-x-astype.loc-rows.series
+"ValueError: setting an array element with a sequence. | {'x': [1, 2] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x'], dtype='str')"
+== r5.blocks.frame-of-added-float.loc-all.series
+"{'x': [8.0, 8.0] float64, 'y': [9.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.frame-of-added-float.loc-rows.series
+"{'x': [8.0, 8.0] float64, 'y': [9.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.frame-of-added-int.loc-all.series
+"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.frame-of-added-int.loc-rows.series
+"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.ctor-astype-dict.loc-all.series
+"{'x': [8.0, 9.0] float64, 'y': [8.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.ctor-astype-dict.loc-rows.series
+"{'x': [8.0, 9.0] float64, 'y': [8.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.mixed-plus-half.loc-all.series
+"{'x': [8.0, 9.0] float64, 'y': [8.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.mixed-plus-half.loc-rows.series
+"{'x': [8.0, 9.0] float64, 'y': [8.0, 9.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.concat-series.loc-all.series
+"{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.concat-series.loc-rows.series
+"{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.ctor-plus-added.loc-all.series
+"{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.blocks.ctor-plus-added.loc-rows.series
+"{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"

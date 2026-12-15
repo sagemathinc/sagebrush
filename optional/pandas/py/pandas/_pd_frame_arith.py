@@ -130,7 +130,13 @@ def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level
     from ._pd_frame import DataFrame
     out = _binary(f, other, op, reflected, fill_value, axis, level, method)
     if isinstance(out, DataFrame) and out is not f:
-        out._pd_split = f._pd_held_split() or (isinstance(other, DataFrame) and other._pd_held_split())
+        # (each result column in the block of the column it came from, where the columns are f's in f's order, or
+        # the other frame's in its; otherwise taken as consolidated)
+        src = f if f._pd_held_split() else other if isinstance(other, DataFrame) and other._pd_held_split() else None
+        if src is not None and len(out._pd_cols) == len(src._pd_cols) and out._pd_columns.equals(src._pd_columns):
+            src._pd_keep_split(out)
+        else:
+            out._pd_split = False
     return out
 
 

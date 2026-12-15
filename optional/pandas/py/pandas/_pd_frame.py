@@ -359,9 +359,12 @@ class DataFrame(object):
     # and column selection), which mean(axis=1) sums pairwise; None: no such block.  _pd_parts: where _pd_block
     # can't tell (a frame derived from one whose blocks it knows in part), the columns pandas holds in one block,
     # the others each a block of their own, for mean(axis=1)'s order; None: not known)
-    # (_pd_split: pandas is known to hold the columns in more than one block: a column added or replaced since a
-    # constructor consolidated them, kept by the methods that work block by block; there .loc aligns a Series in each
-    # column, where one block takes its values in order (False: one block, or not known))
+    # (_pd_split: the block pandas holds each column in, a tuple of block numbers, one per column, where it is
+    # known to hold them in more than one: a column added or replaced since a constructor consolidated them is a
+    # block of its own, the methods that work block by block keep each column's block, and a column selection keeps
+    # the selected columns' (so it is one block again when they all come from one); there .loc aligns a Series in
+    # each column, where one block takes its values in order.  False: consolidated, one block per dtype, which is
+    # also what a frame whose layout isn't known is taken to be)
     __slots__ = ("_pd_cols", "_pd_columns", "_pd_index", "_pd_block", "_pd_shared", "_pd_rowblk", "_pd_parts",
                  "_pd_split")
 
@@ -378,8 +381,9 @@ class DataFrame(object):
                 data._pd_shared = self._pd_shared = shared
             if dtype is None:
                 data._pd_carry_rowblk(self, range(len(data._pd_cols)))
-            # (a frame not copied keeps the source's blocks)
-            self._pd_split = copy is not True and data._pd_held_split()
+            # (a frame neither copied nor cast keeps the source's blocks; a dtype consolidates, as pandas does)
+            if copy is not True and dtype is None:
+                data._pd_keep_split(self)
         else:
             one = not (isinstance(data, dict) and copy is False)
         if one:
@@ -832,16 +836,40 @@ class DataFrame(object):
         self._pd_split = False
         return self
 
-    def _pd_held_split(self):
-        """Whether pandas is known to hold this frame in several blocks (_pd_split)."""
-        return self._pd_split
+    def _pd_groups(self):
+        """The block number of each column: those of _pd_split where it is known split, else one block per dtype
+        (a consolidated frame's)."""
+        g = self._pd_split
+        if g is not False and len(g) == len(self._pd_cols):
+            return g
+        out, seen = [], []
+        for c in self._pd_cols:
+            for k, d in enumerate(seen):
+                if d == c.dtype:
+                    out.append(k)
+                    break
+            else:
+                out.append(len(seen))
+                seen.append(c.dtype)
+        return tuple(out)
 
-    def _pd_keep_split(self, out, split=None):
-        """out, made block by block from this frame (an operation, fillna, rename): held in the blocks this frame's
-        are, so known split when this frame's are (split: whether it is, where the operation decides).  Returns
-        out."""
-        out._pd_split = self._pd_held_split() if split is None else split
-        return out
+    def _pd_set_groups(self, groups):
+        """Hold this frame's columns in the blocks groups numbers, one per column: split where they are more than
+        one block of one dtype, else consolidated. Returns the frame."""
+        groups = tuple(groups)
+        self._pd_split = groups if len(groups) == len(self._pd_cols) and len(set(groups)) > 1 else False
+        return self
+
+    def _pd_held_split(self):
+        """Whether pandas holds this frame's columns in more than one block (_pd_groups)."""
+        return len(set(self._pd_groups())) > 1
+
+    def _pd_keep_split(self, out, positions=None):
+        """out, made block by block from this frame (an operation, fillna, rename, a column selection: positions,
+        the columns of this frame out's are, in order; all of them by default): each column in the block its source
+        is.  Returns out."""
+        g = self._pd_groups()
+        return out._pd_set_groups(g if positions is None else [g[j] for j in positions])
 
     def sample(self, n=None, frac=None, replace=False, weights=None, random_state=None, axis=None, ignore_index=False):
         return self._pd_take_rows(_sample_positions(len(self), n, frac, replace, weights, random_state, axis, ignore_index, "DataFrame"))
@@ -1056,7 +1084,9 @@ class DataFrame(object):
 
     def _pd_take_cols(self, positions):
         out = DataFrame._pd_new([self._pd_cols[j].copy() for j in positions], self._pd_columns._pd_take(positions), self._pd_index.copy())
-        return self._pd_carry_rowblk(self._pd_carry_block(self._pd_same_blocks(out), positions), positions)
+        out = self._pd_carry_rowblk(self._pd_carry_block(self._pd_same_blocks(out), positions), positions)
+        # (each selected column in the block its source is: one block again where they all come from one)
+        return self._pd_keep_split(out, positions)
 
     def _pd_carry_block(self, out, positions):
         """out's columns are this frame's at positions (copies), taken block by block (positions None: all of them,
@@ -1132,7 +1162,10 @@ class DataFrame(object):
         unknown = self._pd_unicode_one_block() is None
         if consolidated or self._pd_one_block():
             out._pd_block = tuple(out._pd_cols)
-        out._pd_split = self._pd_held_split() and not consolidated
+        if consolidated:
+            out._pd_split = False
+        else:
+            self._pd_keep_split(out)
         if not consolidated:
             self._pd_shared = out._pd_shared = _SHARED_LAYOUT_UNKNOWN if unknown else True
         return out
@@ -1152,8 +1185,8 @@ class DataFrame(object):
         if rscalar:
             return self._pd_row_series(rows[0], cols)
         out = DataFrame._pd_new([self._pd_cols[j].take(rows) for j in cols], self._pd_columns._pd_take(cols), self._pd_index._pd_take(rows))
-        # (taken block by block: several blocks where this frame is known to hold several)
-        out._pd_split = self._pd_held_split()
+        # (taken block by block: each selected column in its block, one block again where they all come from one)
+        self._pd_keep_split(out, cols)
         # (.iloc/.loc take rows and columns out of each block: a block with contiguous rows keeps them, except
         # rows taken by a list or a mask (rows_slice False) out of a slice of the block's columns short of all
         # of them: a view, not contiguous, which pandas' take copies in C order (all the rows in order it doesn't
@@ -1421,8 +1454,11 @@ class DataFrame(object):
             self._pd_carry_rowblk(out, range(len(self._pd_cols)))
         if one:
             return self._pd_same_blocks(out)
-        # (several blocks cast one by one, or a dict's columns cast one by one: still several)
-        return self._pd_keep_split(out, True)
+        if isinstance(dtype, dict):
+            # (a dict's columns cast one by one and put side by side: a block for each)
+            return out._pd_set_groups(range(len(cols)))
+        # (several blocks cast one by one: each column in the block its source is)
+        return out._pd_set_groups(self._pd_groups())
 
     def sort_values(self, by, *, axis=0, ascending=True, inplace=_INPLACE, kind="quicksort", na_position="last",
                     ignore_index=False, key=None):
@@ -1474,10 +1510,10 @@ class DataFrame(object):
         out = self
         if columns is not None:
             keep = CB.keep_positions(out._pd_columns, columns, errors)
-            out = DataFrame._pd_new([out._pd_cols[j].copy() for j in keep], CB.kept_index(out._pd_columns, keep), out._pd_index.copy())
+            out = self._pd_keep_split(DataFrame._pd_new([out._pd_cols[j].copy() for j in keep], CB.kept_index(out._pd_columns, keep), out._pd_index.copy()), keep)
         if index is not None:
             keep = CB.keep_positions(out._pd_index, index, errors)
-            out = DataFrame._pd_new([c.take(keep) for c in out._pd_cols], out._pd_columns.copy(), CB.kept_index(out._pd_index, keep))
+            out = out._pd_keep_split(DataFrame._pd_new([c.take(keep) for c in out._pd_cols], out._pd_columns.copy(), CB.kept_index(out._pd_index, keep)))
         if out is self:
             out = self.copy()
         if inplace:
@@ -1946,9 +1982,13 @@ class DataFrame(object):
             p = self._pd_columns._pd_positions(label)
         except KeyError:
             p = None
-        if len(self._pd_cols) - (p is not None) >= 1:
-            # (the new column is a block of its own beside the others)
-            self._pd_split = True
+        # (the new column is a block of its own beside the others)
+        groups = list(self._pd_groups())
+        fresh = max(groups) + 1 if groups else 0
+        if p is None:
+            groups.append(fresh)
+        elif not isinstance(p, list):
+            groups[p] = fresh
         if p is None:
             self._pd_cols.append(col)
             # (pandas' columns.insert: the name kept, an object Index stays object, a RangeIndex one while the label
@@ -1961,6 +2001,7 @@ class DataFrame(object):
                 # (pandas splits the block of contiguous rows around the column it replaces: no longer one block)
                 self._pd_rowblk = None
             self._pd_cols[p] = col
+        self._pd_set_groups(groups)
 
     def _pd_single_block(self, value):
         """Whether pandas sets value into this frame in one go, as one block

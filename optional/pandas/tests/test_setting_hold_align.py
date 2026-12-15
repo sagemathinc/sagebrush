@@ -514,3 +514,28 @@ for bname, bmake in BLOCKS:
     for kname, how, key in [("loc-all", "loc", slice(None)), ("loc-rows", "loc", [0, 1]),
                             ("loc-mask", "loc", [True, True])]:
         case("r4.blocks.%s.%s.series" % (bname, kname), after(bmake, how, key, S([8, 9])))
+
+# (a column selection keeps each selected column's block, so the columns of one block are one again, and a frame of
+# one column is always one block, which refuses a Series of two values; a constructor that casts (dtype=) and
+# astype of a dict consolidate, or split, as pandas does: Codex round 3's three witnesses and their variants)
+def dadded3():
+    f = D({"x": [1, 2], "y": [3, 4]})
+    f["z"] = [5, 6]
+    return f
+
+
+DERIVED = [("select-xy", lambda: dadded3()[["x", "y"]]), ("select-xy-loc", lambda: dadded3().loc[:, ["x", "y"]]),
+           ("select-xy-iloc", lambda: dadded3().iloc[:, [0, 1]]), ("select-xz", lambda: dadded3()[["x", "z"]]),
+           ("select-zx", lambda: dadded3()[["z", "x"]]), ("drop-z", lambda: dadded3().drop(columns="z")),
+           ("drop-y", lambda: dadded3().drop(columns="y")), ("select-x", lambda: dadded3()[["x"]]),
+           ("select-x-astype-dict", lambda: dadded3()[["x"]].astype({"x": "int64"})),
+           ("select-x-astype", lambda: dadded3()[["x"]].astype("int64")),
+           ("frame-of-added-float", lambda: D(dadded(), dtype="float64")),
+           ("frame-of-added-int", lambda: D(dadded(), dtype="int64")),
+           ("ctor-astype-dict", lambda: D({"x": [1, 2], "y": [3, 4]}).astype({"x": "float64", "y": "float64"})),
+           ("mixed-plus-half", lambda: D({"x": [1, 2], "y": [3.5, 4.5]}) + 0.5),
+           ("concat-series", lambda: pd.concat([S([1, 2], name="x"), S([3, 4], name="y")], axis=1)),
+           ("ctor-plus-added", lambda: D({"x": [1, 2], "y": [3, 4]}) + dadded())]
+for bname, bmake in DERIVED:
+    for kname, key in [("loc-all", slice(None)), ("loc-rows", [0, 1])]:
+        case("r5.blocks.%s.%s.series" % (bname, kname), after(bmake, "loc", key, S([8, 9])))
