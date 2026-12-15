@@ -23,5 +23,15 @@
   },
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma_classes.py :: conjugacy_classes :: allow = _m._COLLECT_MAX * _m._COLLECT_COST #1": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
  }
 }

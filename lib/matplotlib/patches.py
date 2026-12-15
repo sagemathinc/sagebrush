@@ -59,6 +59,11 @@ def _frozen(c):
     return c
 
 
+def _default_lw():
+    from matplotlib.pyplot import _patch_lw
+    return _patch_lw()
+
+
 class Patch:
     """A shape on an Axes (the common options of matplotlib's patches)."""
 
@@ -76,9 +81,15 @@ class Patch:
         _check_color(edge)
         _check_alpha(alpha)
         self._face, self._edge, self._fill = _frozen(face), _frozen(edge), bool(fill)
-        self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
+        self._alpha, self._label = alpha, label
+        # (no width given: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
+        self._lw = _default_lw() if linewidth is None and lw is None else linewidth if linewidth is not None else lw
         self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)
         self.axes = None
+        # (rcParams' patch defaults as the patch is made, matplotlib's: a plain Patch's legend swatch takes them)
+        from matplotlib import rcParams as _rc
+        self._rc_made = (_rc["patch.facecolor"], _rc["patch.edgecolor"], _rc["patch.force_edgecolor"],
+                         _rc["patch.linewidth"])
 
     def __repr__(self):
         # (matplotlib's: str() is the readable form, repr() the object's)
@@ -158,8 +169,8 @@ class Patch:
         return self._fill
 
     def set_linewidth(self, w):
-        # (None: matplotlib's default width, 1)
-        self._lw = None if w is None else float(w)
+        # (None: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
+        self._lw = _default_lw() if w is None else float(w)
         self._restyle()
 
     def get_linewidth(self):
@@ -438,6 +449,10 @@ class FancyArrow(Polygon):
         # (add_patch's: the shape drawn read again from the vertices each time it is drawn, so an edit of get_xy()'s
         # array in place is drawn, as matplotlib draws the path it holds; its data limits stay the arrow's when it
         # was added, as matplotlib's dataLim)
+        if self.__dict__.get("_transform") is None:
+            # (the Axes' transData set as the artist's transform when first added, kept once the arrow leaves it, as
+            # matplotlib's _set_artist_props)
+            self._transform = self.axes.transData
         pr = self._drawn()
         b = pr.bbox()
         pr.bbox = lambda: b
@@ -468,9 +483,18 @@ class FancyArrow(Polygon):
         return self._path
 
     def get_transform(self):
-        if self.axes is None:
-            raise NotImplementedError("the transform of a FancyArrow not on an Axes is not in Sagebrush yet")
-        return self.axes.transData
+        # (matplotlib's: the patch's own transform (a Polygon's, the identity) then the artist's: the transData of the
+        # Axes it was added to, kept after it is detached; never added, one IdentityTransform, the same each time)
+        t = self.__dict__.get("_transform")
+        if t is not None:
+            return t
+        if self.axes is not None:
+            return self.axes.transData
+        t = self.__dict__.get("_identity")
+        if t is None:
+            from matplotlib.transforms import IdentityTransform
+            t = self._identity = IdentityTransform()
+        return t
 
     def set_data(self, *, x=None, y=None, dx=None, dy=None, width=None, head_width=None, head_length=None):
         """Change x, y, dx, dy, width, head_width or head_length (None: kept)."""
@@ -496,3 +520,12 @@ try:
     __import__("_not_yet").install(__name__)
 except ImportError:  # (this file under CPython, loaded by path: no hook to install)
     pass
+
+
+class Wedge:
+    """matplotlib.patches.Wedge: what Axes.pie draws, each with its center, r, theta1 and theta2 (degrees) and its
+    label. Axes.pie makes them; made directly, not supported by Sagebrush's matplotlib yet."""
+
+    def __init__(self, center, r, theta1, theta2, *, width=None, **kwargs):
+        raise NotImplementedError("matplotlib.patches.Wedge(...) is not implemented in Sagebrush yet (Axes.pie makes "
+                                  "its wedges)")

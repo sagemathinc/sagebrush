@@ -1,1 +1,51 @@
-[]
+[
+  {
+    "suite": "node",
+    "name": "sys.stdout.write's count keeps no payload alive: two large astral writes run in a 64 MiB heap",
+    "file": "dist/test/stdlib-logging.test.js",
+    "issue": 12203,
+    "since": "2026-12-11",
+    "expires": "2026-12-18",
+    "evidence": [
+      48805982918
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/test-plotly.mjs",
+    "issue": 14396,
+    "since": "2026-12-14",
+    "expires": "2026-12-21",
+    "evidence": [
+      49128647215,
+      49133559549,
+      49053840293,
+      49021416725,
+      48917204270,
+      48006599351,
+      47989389058
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/cloud/sync/test-workspace-sync-client.mjs",
+    "issue": 14847,
+    "since": "2026-12-14",
+    "expires": "2026-12-21",
+    "evidence": [
+      49209198350
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-workspace-upload.mjs",
+    "issue": 14392,
+    "since": "2026-12-14",
+    "expires": "2026-12-21",
+    "evidence": [
+      49214832568,
+      48810438703,
+      48518863372
+    ]
+  }
+]
