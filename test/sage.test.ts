@@ -253,6 +253,57 @@ test("an algebraic number's conversion checks its digit cap before asking the ro
   assert.ok(Date.now() - t < WALL(30000));
 });
 
+test("SR() of a rational or Gaussian rational algebraic number is that number; any other is refused clearly (#5391)", () => {
+  // (SR(AA(1/5)) and SR(QQbar(1/5)) were TypeErrors; Sage 10.10 gives 1/5, and
+  // x + AA(1/5) is x + 1/5. Sage keeps an irrational one in SR as a numeric
+  // constant printed as its interval, which sagebrush has no form for yet: SR()
+  // refuses it, and arithmetic with an expression still falls to QQbar's own)
+  const src = "for v in (AA(1/5), QQbar(1/5), AA(-7/3), QQbar(0), QQbar(1 + 2*I), QQbar(-4).sqrt(), 3 - QQbar(-1/4).sqrt(), QQbar(I)^2, AA(2).sqrt()^2):\n" +
+    " s = SR(v)\n print(s, s.parent(), bool(s == v))\n" +
+    "print(x + AA(1/5), AA(1/5)*x, x*QQbar(I), sin(AA(1/5)))\n" +
+    "for v in (QQbar(2).sqrt(), AA(2).sqrt(), QQbar(2).sqrt()*QQbar(I), QQbar(2).nth_root(3)):\n" +
+    " try:\n  SR(v)\n except NotImplementedError as e:\n  print(type(e).__name__, e)\n" +
+    "print(sqrt(3) + QQbar(2).sqrt(), SR(2) < AA(2).sqrt())\n";
+  const refused = (v: string) => `NotImplementedError ${v}, an algebraic number that is not rational or a Gaussian rational, has no symbolic form in sagebrush yet\n`;
+  assert.equal(cli("--sage", "-c", src),
+    "1/5 Symbolic Ring True\n1/5 Symbolic Ring True\n-7/3 Symbolic Ring True\n0 Symbolic Ring True\n" +
+    "2*I + 1 Symbolic Ring True\n2*I Symbolic Ring True\n-1/2*I + 3 Symbolic Ring True\n-1 Symbolic Ring True\n2 Symbolic Ring True\n" +
+    "x + 1/5 1/5*x I*x sin(1/5)\n" +
+    refused("1.414213562373095?") + refused("1.414213562373095?") + refused("1.414213562373095?*I") + refused("1.259921049894873?") +
+    "3.146264369941973? False\n");
+});
+
+test("algebraic numbers in SR keep orders, floor, ceil and sgn as Sage's; any Gaussian rational converts (#5391 review)", () => {
+  // (values as Sage 10.10's: an order with a non-real element of QQbar stays
+  // QQbar's own; floor of an irrational one falls to its own floor, never the
+  // SR() refusal; sgn and floor of a non-real number stay symbolic, sgn(I) was 1
+  // and floor(4*I + 3) a NotImplementedError; 1 + I from a generator other
+  // than x^2 + c, and I from x^4 + 1, convert; a user's class named
+  // AlgebraicNumber is SR's TypeError)
+  const src = "print(bool(SR(2) > QQbar(I)), bool(SR(0) < QQbar(I)), floor(AA(2).sqrt()), ceil(-AA(2).sqrt()))\n" +
+    "print(sgn(QQbar(I)), sgn(I), sgn(SR(-2/3)), floor(QQbar(3 + 4*I)), ceil(QQbar(3 + 4*I)), floor(QQbar(7/2)))\n" +
+    "for v in (QQbar(2*I).sqrt(), QQbar(-1).sqrt().sqrt()^2, 1/3 - QQbar(-2*I).sqrt()):\n s = SR(v)\n print(s, bool(s == v))\n" +
+    "class AlgebraicNumber: pass\ntry:\n SR(AlgebraicNumber())\nexcept TypeError as e:\n print(type(e).__name__)\n";
+  assert.equal(cli("--sage", "-c", src),
+    "True True 1 -1\n" +
+    "sgn(I) sgn(I) -1 floor(4*I + 3) ceil(4*I + 3) 3\n" +
+    "I + 1 True\nI True\nI - 2/3 True\n" +
+    "TypeError\n");
+});
+
+test("an order of a non-real expression with QQbar is QQbar's; a Gaussian rational with a tiny imaginary part converts (#5391 review 2)", () => {
+  // (values as Sage 10.10's: bool(SR(I) < QQbar(2)) and bool(SR(I) > QQbar(0))
+  // were False; SR(2) + v for v = 1 + I/10^200 written in a degree-4
+  // generator raised ArithmeticError from imag(), now the sign of the
+  // imaginary part comes from a certified ball)
+  const src = "print(bool(SR(I) < QQbar(2)), bool(SR(I) > QQbar(0)), SR(1/5) < AA(1/2), x < AA(1/2))\n" +
+    "for v in (1 + QQbar(I).nth_root(3)^3/10^200, 1 - QQbar(I).nth_root(3)^3/10^200):\n" +
+    " print(bool((SR(2) + v) == (3 + (v - 1))), bool(SR(v) == v), bool(SR(v) == 1 + (v - 1)))\n" +
+    "print(bool((SR(2) + (1 + QQbar(I).nth_root(3)^3/10^200)) == (3 + I/10^200)))\n";
+  assert.equal(cli("--sage", "-c", src),
+    "True True 1/5 < 1/2 x < 1/2\nTrue True True\nTrue True True\nTrue\n");
+});
+
 test("a quotient ring keeps at most a few sum quotients for reuse (HARD-ACE-1)", () => {
   // (the cache was unbounded and kept on both parents: 2,000 temporary
   // quotients mixed with one stayed reachable from it)
