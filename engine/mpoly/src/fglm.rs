@@ -323,6 +323,9 @@ fn fglm_from(g: &[crate::QPoly], n: usize, o: Order, md: &Modulus) -> Result<Opt
         let pk = Packing { n, bits };
         match fglm_p(pk, Order::DegRevLex, &words_p(g, pk, Order::DegRevLex), o, md) {
             Ok(r) => return Ok(r),
+            // Return to the ordinary target-order F4 path after the walk
+            // drops its reservation. Propagate internal ledger errors.
+            Err(FglmError::Ledger(sagebrush_ledger::EngineError::Memory(_))) => return Ok(None),
             Err(FglmError::Ledger(e)) => return Err(e.to_string()),
             Err(FglmError::Overflow) => {
                 if bits >= maxb {
@@ -335,9 +338,9 @@ fn fglm_from(g: &[crate::QPoly], n: usize, o: Order, md: &Modulus) -> Result<Opt
 }
 
 /// The reduced Groebner basis in order o (lex or invlex) of the ideal of fs
-/// by FGLM from its degrevlex basis, if the ideal is zero-dimensional (else
-/// None): over GF(p) for p > 0 (p < 2^31), else over Q from the images
-/// modulo primes of the (checked) degrevlex basis, by CRT and rational
+/// by FGLM from its degrevlex basis if the ideal is zero-dimensional and
+/// the walk fits (else None). Over GF(p) for p > 0 (p < 2^31), else over Q
+/// from images of the checked degrevlex basis modulo primes, by CRT and rational
 /// reconstruction.  Monic, by decreasing leading monomial.
 pub fn groebner_fglm(fs: &[crate::QPoly], o: Order, p: u64, proof: bool) -> Result<Option<Vec<QEP>>, String> {
     use num_traits::One;

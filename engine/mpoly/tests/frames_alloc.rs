@@ -168,3 +168,25 @@ fn another_thread_allocating_does_not_reach_a_measurement() {
     stop.store(true, Ordering::Relaxed);
     noise.join().unwrap();
 }
+
+#[test]
+fn divisible_generator_reduces_before_the_f4_matrix() {
+    use sagebrush_mpoly::{call, QPoly};
+    // The degrevlex phase before FGLM. Sage 10.10 gives three
+    // (d + 1)-term polynomials and the cubic at both degrees.
+    let measure = |d: usize| {
+        let poly = |s: &[u8]| call("newp", &[b"2", b"32003", s]).unwrap().remove(0);
+        let f = poly(format!("{d},0:1;0,0:2;1,0:5;2,0:-7").as_bytes());
+        let g = poly(b"0,1:1;3,0:-1;2,0:4;1,0:1");
+        let base = live();
+        set_peak(base);
+        let out = call("groebner", &[b"degrevlex", &f, &g]).unwrap();
+        let bytes = peak() - base;
+        let terms: Vec<_> = out.iter().map(|b| QPoly::from_bytes(b).unwrap().num.len()).collect();
+        assert_eq!(terms, [d + 1, d + 1, d + 1, 4]);
+        bytes
+    };
+    // Doubling the degree used to quadruple the matrix storage.
+    let (a, b) = (measure(400), measure(800));
+    assert!(b < 3 * a, "peak bytes: {a} -> {b}");
+}

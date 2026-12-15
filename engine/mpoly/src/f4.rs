@@ -644,6 +644,23 @@ fn f4_direct(pk: Packing, o: Order, md: &Modulus, fs: &[Vec<(u64, u64)>], prob: 
     }
     // by increasing leading monomial, so the echelon keeps small leads
     rows.sort_by_key(|r| st.key(r[0].0));
+    // In degrevlex a single divisible generator can give the first F4
+    // matrix millions of pivot rows (e.g. x^n reduced by a cubic in x).
+    // Reduce it sparsely first, retaining only the uncancelled terms.
+    if o == Order::DegRevLex {
+        let fl = crate::sparse::Fp { p: md.n };
+        for i in 1..rows.len() {
+            let (prev, rest) = rows.split_at_mut(i);
+            let f = &mut rest[0];
+            if let Some(g) = prev.iter().find(|g| !g.is_empty() && pk.divides(g[0].0, f[0].0)) {
+                let divisor = Poly::from_terms(&fl, pk, o, g.clone());
+                let dividend = Poly::from_terms(&fl, pk, o, std::mem::take(f));
+                let r = dividend.divrem(&fl, &[&divisor], false, true)?.1;
+                *f = r.t.into_iter().map(|x| (x.w, x.c)).collect();
+            }
+        }
+        rows.retain(|f| !f.is_empty());
+    }
     for f in st.reduce_rows(HashMap::new(), rows, true)? {
         st.add(f, 0);
     }
