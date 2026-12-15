@@ -26,3 +26,10 @@ t1 {'scene': {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {
 t2 {'scene': {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'x'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}}, 'legend': {'tracegroupgap': 0}, 'margin': {'t': 60}, 'title': {}}
 m1 {'scene': {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'x'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}}, 'legend': {'tracegroupgap': 0}, 'margin': {'t': 60, 'l': 1}}
 seq {'scene': {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'x'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}}, 'legend': {'tracegroupgap': 0}, 'margin': {'t': 60}, 'width': 300}
+saved ((640, 'Track', 2, 2, 'x'), (None, 2, None))
+num ('2026', '1.5', '3')
+bool True
+b2 {'eye': {'x': 1}}
+b3 {'up': {'z': 1}}
+b4 500
+b5 2

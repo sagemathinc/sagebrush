@@ -555,9 +555,10 @@ class _Lazy:
 
 
 def _layout_set(node, obj, names, value):
-    """plotly's obj[path] = value (BasePlotlyType.__setitem__): down the path's compounds, then the last name
-    set: None removes a value (a compound becomes empty), a compound takes a new one made from value as its
-    constructor makes it, a value is checked by its validator."""
+    """plotly's obj[path] = value (BasePlotlyType.__setitem__) on a compound being made (not a figure's, so not in
+    a batch): down the path's compounds, then the last name set: None removes a value, a compound takes a new one
+    made from value as its constructor makes it (an empty one is no property), a value is checked by its
+    validator."""
     for n in names[:-1]:
         node, obj = node[n], obj.child(n)
     name, child = names[-1], node[names[-1]]
@@ -569,17 +570,23 @@ def _layout_set(node, obj, names, value):
         obj.init()[name] = child.validate_coerce(value)
         return
     made = _layout_make(child, value, _child_where(node), name)
-    obj.init()[name] = made
+    if made:
+        obj.init()[name] = made
+    elif obj.props is not None:
+        obj.props.pop(name, None)
 
 
 def _layout_make(node, value, where, name):
-    """a compound made from value as plotly's constructor makes it: None an empty one, a title's string its text,
-    a dict's properties of its own in its (alphabetical) order, a None skipped, then its other keys (paths) set in
-    turn; anything else plotly's ValueError for name of where"""
+    """a compound's properties made from value as plotly's constructor makes them: None none, a title's string or
+    number its text, another layout's compound (fig.layout.scene.camera) its properties, a dict's properties of
+    its own in its (alphabetical) order, a None skipped, then its other keys (paths) set in turn; anything else
+    plotly's ValueError for name of where"""
     if value is None:
         return {}
-    if "=" in node and isinstance(value, str):
-        value = {node["="]: value}
+    if "=" in node and isinstance(value, (str, int, float)):
+        value = {node["="]: value}  # (plotly's TitleValidator: a string or a number is the title's text)
+    if isinstance(value, _LayoutView) and value._node is node:
+        return copy.deepcopy(value._props())
     if not isinstance(value, dict):
         _v.Compound(name, where, node["/"].rsplit(".", 1)[-1]).raise_invalid_val(value)
     holder = {}
@@ -596,24 +603,77 @@ def _layout_make(node, value, where, name):
     return holder
 
 
-def _layout_update(node, obj, update, overwrite):
-    """plotly's BaseFigure._perform_update (plotly.py 7.1.0, MIT) of a compound: every key's path checked first,
-    then each key in turn: a dict for a compound merged into it (unless overwrite), anything else set; what was
-    set before a refused value stays set, as plotly's."""
-    if update is None:
-        return
-    for key in update:
-        _layout_path(node, key)
-    for key in update:
-        val = update[key]
-        names, child = _layout_path(node, key)
-        if not overwrite and isinstance(child, dict) and isinstance(val, dict):
-            sub = obj
-            for n in names:
-                sub = sub.child(n)
-            _layout_update(child, sub, val, False)
-        else:
-            _layout_set(node, obj, names, val)
+_MISSING = object()
+
+
+class _LayoutBatch:
+    """One update_layout, as plotly's Figure.batch_update runs it (plotly.py 7.1.0, MIT): each property set is
+    compared with the layout as it was before the call and recorded as an edit at its path (a later edit of a path
+    replacing an earlier one in its place), and the edits are applied when the call ends, even when a value is
+    refused (what was set before it stays set).  So a None removes only a value the layout had before the call,
+    and a value equal to the one there changes nothing (500.0 leaves 500)."""
+
+    def __init__(self, fig):
+        self.fig, self.edits = fig, {}
+
+    def committed(self, path):
+        d = self.fig._lay
+        for n in path:
+            if not isinstance(d, dict) or n not in d:
+                return _MISSING
+            d = d[n]
+        return d
+
+    def update(self, node, path, update, overwrite):
+        """plotly's BaseFigure._perform_update of the compound at path: every key's path checked first, then each
+        key in turn: a dict for a compound merged into it (unless overwrite), anything else set"""
+        if update is None:
+            return
+        for key in update:
+            _layout_path(node, key)
+        for key in update:
+            val = update[key]
+            names, child = _layout_path(node, key)
+            if not overwrite and isinstance(child, dict) and isinstance(val, dict):
+                self.update(child, path + tuple(names), val, False)
+            else:
+                self.set(node, path, names, val)
+
+    def set(self, node, path, names, value):
+        for n in names[:-1]:
+            node = node[n]
+        name, child = names[-1], node[names[-1]]
+        full = path + tuple(names)
+        cur = self.committed(full)
+        if not isinstance(child, dict):
+            if value is None:
+                if cur is not _MISSING:
+                    self.edits[full] = None
+                return
+            v = child.validate_coerce(value)
+            if cur is _MISSING or not _vals_equal(cur, v):
+                self.edits[full] = v
+            return
+        made = _layout_make(child, value, _child_where(node), name)
+        # (the compound replaced: a view of the old one keeps what it had, as plotly's orphaned object)
+        self.fig._detach(full, None if cur is _MISSING else cur)
+        if not _vals_equal(None if cur is _MISSING else cur, made):
+            self.edits[full] = made
+
+    def apply(self):
+        """plotly's _perform_plotly_relayout of the edits, in order: each path's compounds made as needed, then its
+        value set, or removed for None"""
+        for path, val in self.edits.items():
+            d = self.fig._lay
+            for n in path[:-1]:
+                if not isinstance(d.get(n), dict):
+                    d[n] = {}
+                d = d[n]
+            if val is None:
+                d.pop(path[-1], None)
+            else:
+                d[path[-1]] = val
+        self.edits = {}
 
 
 def _layout_json(props):
@@ -625,19 +685,36 @@ def _layout_json(props):
 
 class _LayoutView:
     """A read of the figure's layout as plotly's (fig.layout.scene.camera.eye.x): a compound's properties by name,
-    None for a value not set."""
+    None for a value not set.  Like plotly's objects it is the figure's own: the same view each time, reading the
+    layout when asked (so a view kept from before an update reads what it set), until update_layout replaces its
+    compound, which leaves it with what it had (plotly's orphaned object)."""
 
-    def __init__(self, node, props):
+    def __init__(self, fig, node, names=(), frozen=None):
+        object.__setattr__(self, "_fig", fig)
         object.__setattr__(self, "_node", node)
-        object.__setattr__(self, "_props", props if isinstance(props, dict) else {})
+        object.__setattr__(self, "_names", tuple(names))
+        object.__setattr__(self, "_frozen", frozen)  # ((root, names below it) once detached)
+
+    def _props(self):
+        if self._frozen is not None:
+            props, names = self._frozen
+        else:
+            fig = self._fig
+            props, names = (fig._lay if fig._lay is not None else fig._px_layout()), self._names
+        for n in names:
+            props = props.get(n) if isinstance(props, dict) else None
+        return props if isinstance(props, dict) else {}
 
     def __getattr__(self, name):
         node = self._node
         if name.startswith("_") or name not in node or name in ("*", "/", "="):
             raise AttributeError(name)
         if isinstance(node[name], dict):
-            return _LayoutView(node[name], self._props.get(name))
-        return self._props.get(name)
+            if self._frozen is not None:
+                root, names = self._frozen
+                return _LayoutView(self._fig, node[name], frozen=(root, names + (name,)))
+            return self._fig._view(node[name], self._names + (name,))
+        return self._props().get(name)
 
     def __getitem__(self, name):
         return self.__getattr__(name)
@@ -653,6 +730,7 @@ class Figure:
         self._title = title
         self._legend_title = legend_title
         self._lay = None  # (the layout once update_layout has changed it: plotly express's, then each update made)
+        self._views = {}  # (fig.layout's views by path, as plotly keeps one object per compound)
         for t in self.data:
             if t.hovertemplate is None:
                 # One field per label, as plotly's: an axis with the color's label takes over its (first) place.
@@ -669,9 +747,12 @@ class Figure:
         ratio and axis titles; others are not in Sagebrush's plotly yet."""
         if self._lay is None:
             self._lay = self._px_layout()
-        root = _Lazy(self._lay, None)
-        _layout_update(_LAYOUT, root, dict1, overwrite)
-        _layout_update(_LAYOUT, root, kwargs, overwrite)
+        batch = _LayoutBatch(self)
+        try:
+            batch.update(_LAYOUT, (), dict1, overwrite)
+            batch.update(_LAYOUT, (), kwargs, overwrite)
+        finally:
+            batch.apply()
         return self
 
     def update_traces(self, patch=None, selector=None, row=None, col=None, secondary_y=None, overwrite=False,
@@ -708,7 +789,22 @@ class Figure:
 
     @property
     def layout(self):
-        return _LayoutView(_LAYOUT, self._lay if self._lay is not None else self._px_layout())
+        return self._view(_LAYOUT, ())
+
+    def _view(self, node, names):
+        """the figure's view of its layout's compound at names (one each, as plotly's objects)"""
+        v = self._views.get(names)
+        if v is None:
+            v = self._views[names] = _LayoutView(self, node, names)
+        return v
+
+    def _detach(self, names, old):
+        """the views of the compound at names and inside it, left with what it had (old, as it was before the
+        update) as update_layout replaces it"""
+        snap = copy.deepcopy(old) if isinstance(old, dict) else {}
+        for p in [p for p in self._views if p[:len(names)] == names]:
+            v = self._views.pop(p)
+            object.__setattr__(v, "_frozen", (snap, p[len(names):]))
 
     def _figure(self):
         """The documented Plotly.js data/layout contract; no plotting package is shipped in Python."""

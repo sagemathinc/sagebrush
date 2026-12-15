@@ -1,4 +1,4 @@
-# Figure.update_layout's state (#4160, Codex round 1 on the update_layout PR): nested merges in order, overwrite, None clearing a value or emptying a compound, an empty dict leaving nothing, aspect-ratio bounds, reads of fig.layout, a Decimal and non-finite numbers, what a refused value leaves set, errors' property paths, positional arguments, a compound's own key order, and repeated updates. The output recorded from plotly 7.1.0 is plotly-update-layout-state-7.1.0.txt
+# Figure.update_layout's state (#4160, Codex round 1 on the update_layout PR): nested merges in order, overwrite, None clearing a value or emptying a compound, an empty dict leaving nothing, aspect-ratio bounds, reads of fig.layout, a Decimal and non-finite numbers, what a refused value leaves set, errors' property paths, positional arguments, a compound's own key order, and repeated updates; Codex round 2: a fig.layout view kept from before an update (a view of a compound update_layout replaces keeping what it had), a number as a title, None on a path set in the same call, an empty compound inside an overwritten one, an equal number, and another figure's compound. The output recorded from plotly 7.1.0 is plotly-update-layout-state-7.1.0.txt
 import json, sys
 from decimal import Decimal
 import plotly.express as px
@@ -49,3 +49,18 @@ show("t1", lambda: lay(F().update_layout(title=dict(text="A")).update_layout(tit
 show("t2", lambda: lay(F().update_layout(title="A").update_layout(title=None)))
 show("m1", lambda: lay(F().update_layout(margin_l=1)))
 show("seq", lambda: lay(F().update_layout(width=200).update_layout(width=None).update_layout(width=300)))
+def saved():
+    f = F(); l = f.layout; eye = f.layout.scene.camera.eye; xt = f.layout.scene.xaxis.title
+    f.update_layout(width=640, title="Track", scene_camera_eye_x=2, scene_xaxis_title="A")
+    r = (l.width, l.title.text, l.scene.camera.eye.x, eye.x, xt.text)
+    f.update_layout(width=None, scene_camera=None)
+    return r, (l.width, eye.x, l.scene.camera.eye.y)
+show("saved", saved)
+show("num", lambda: (lambda f: (f.layout.title.text, f.layout.scene.xaxis.title.text, f.layout.legend.title.text))(F().update_layout(title=2026, scene_xaxis_title=1.5, legend_title=3)))
+show("bool", lambda: F().update_layout(title=True).layout.title.text)
+show("b2", lambda: lay(F().update_layout(scene_camera_eye=dict(x=1), scene_camera_eye_x=None))["scene"].get("camera"))
+show("b3", lambda: lay(F().update_layout(scene_camera=dict(eye={}, up=dict(z=1)), overwrite=True))["scene"].get("camera"))
+show("b4", lambda: repr(F().update_layout(width=500).update_layout(width=500.0).layout.width))
+def reuse():
+    a, b = F(), F(); a.update_layout(scene_camera_eye_x=2); b.update_layout(scene_camera=a.layout.scene.camera); return b.layout.scene.camera.eye.x
+show("b5", reuse)
