@@ -36,6 +36,7 @@ other half) are CPython's.
 | `chr(0xd800) + chr(0xdc00)` | a str of two code points | `NotImplementedError` |
 | `(chr(0xd800) + chr(0xdc00)) == chr(0x10000)` | `False` | `NotImplementedError` (from the `+`) |
 | `len(chr(0xd800))`, `repr(chr(0xdc00))` | `1`, `'\udc00'` | the same |
+| `re.sub('.', '\\g<0>\udc00', '\ud800')` (a group and a literal in one replacement) | a str of two code points | `NotImplementedError` |
 
 Ruling: November 29, 2026.  Pinned by `test/python-deviations.test.ts`.
 
@@ -162,6 +163,25 @@ the leap seconds since 1972 (27 by 2024).  Sagebrush's stay POSIX.
 Ruling: December 10, 2026 (a property of the host's libc set-up, not of datetime's semantics).  Pinned by
 `test/python-deviations.test.ts`.
 
+## A str subclass's `re` template with its own `__getitem__` is refused
+
+CPython's template parser reads a replacement template with a backslash by indexing it, one item at a time and lazily,
+so a str subclass's own `__getitem__` decides what the template says; and it caches compiled templates by equality, so
+an equal plain str compiled first decides it instead.  Sagebrush doesn't emulate either: such a template is refused
+with `NotImplementedError` rather than read from its str value, which would be a silently different result; one
+whose `__getitem__` merely forwards to `str.__getitem__` is refused too, as Sagebrush can't tell the two apart.  The
+class's own `__getitem__` is found along its MRO, as type lookup finds it (a metaclass's attribute access and a
+descriptor's `__get__` unused).  A template without a backslash is a literal, as in CPython, and `str(template)` reads
+the value.
+
+| Input, with `class T(str): def __getitem__(self, i): ...` | CPython | Sagebrush |
+|---|---|---|
+| `re.sub('a', T(r'\g<0>'), 'a')` | what `T.__getitem__` returns, item by item (or a cached template's result) | `NotImplementedError` |
+| `re.sub('a', T('lit'), 'a')` | `'lit'` | the same |
+
+Ruling: December 11, 2026 (refuse with a clear error and a documented difference, never a silent one; audit B2037).
+Pinned by `test/python-deviations.test.ts`.
+
 ## A memoryview never pins a bytearray's size
 
 CPython counts each memoryview of a bytearray (or array) as an export of its buffer until the view is released or
@@ -231,3 +251,22 @@ CPython keeps `'café\n'`. A size from `tell()` or `seek()` is in the same units
 This was so on master already. `test/file_dropped_cases.py` pins the round trip in four encodings, and a position from
 `seek(0, 2)` or one saved before a reopen; `test/file-dropped.test.ts` pins the byte-counted results above. Making
 positions CPython's byte cookies, `tell()`, `seek()` and `truncate()` together, is its own change (#15565).
+
+## Drawing an infinite hist bar adds no "invalid value encountered in dot" warning
+
+When `plt.hist(..., density=True)` makes an infinite density (an `overflow` or `divide by zero` in NumPy's
+`count / width / total`) and draws it as bars (the default `histtype='bar'`), Matplotlib 3.11.1 transforms the bar's
+infinite extent with `np.dot` (its `transforms.py`, line 2496), and NumPy adds its own `RuntimeWarning: invalid value
+encountered in dot` after np.histogram's warnings.  Sagebrush's drawing doesn't go through NumPy, so it gives only
+np.histogram's warnings.  Drawn as steps (`histtype='step'`), Matplotlib gives no such warning, and Sagebrush's warnings
+are Matplotlib's exactly.
+
+| Input | Matplotlib 3.11.1 (NumPy 2.5.1) | Sagebrush |
+|---|---|---|
+| `plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True)` | `overflow encountered in divide`, then `invalid value encountered in dot` | `overflow encountered in divide` |
+| `plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True, cumulative=True)` | `overflow encountered in divide`, then `invalid value encountered in dot` twice | `overflow encountered in divide` |
+| `plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True, histtype='step')` | `overflow encountered in divide` | `overflow encountered in divide` |
+
+Ruling: December 14, 2026 (review of #7017, issue #4025): the bar rows stay bars and pin Sagebrush's output, with
+Matplotlib's quoted beside them, rather than being redrawn as steps.  Pinned by `test/python-deviations.test.ts`, and
+row by row in `test/pyplot-hist-numpy-rules.test.ts` (listed in `test/pyplot-hist-numpy-rules.deviations.md`).

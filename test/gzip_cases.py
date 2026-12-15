@@ -252,6 +252,9 @@ def round1_zlib():
     c = zlib.compressobj(0); c.compress(b'abc'); print("13d", c.flush(2).hex(), c.flush(2).hex(), c.flush(3).hex(), c.compress(b'd').hex(), c.flush(2).hex(), c.flush().hex())
     c = zlib.compressobj(0); print("13e", c.flush(2).hex(), c.flush(2).hex(), c.flush().hex())
     c = zlib.compressobj(0); print("13f", c.flush(0).hex(), c.compress(b'').hex(), c.flush(2).hex())
+    # (a weaker flush that writes nothing still lowers the last flush's rank: a stronger one after it writes again)
+    c = zlib.compressobj(0); c.compress(b'abc'); print("13g", c.flush(3).hex(), c.flush(2).hex(), c.flush(3).hex(), c.flush(1).hex(), c.flush(2).hex(), c.flush().hex())
+    c = zlib.compressobj(0, 8, 31); c.compress(b'abc'); print("13h", c.flush(2).hex(), c.flush(1).hex(), c.flush(2).hex(), c.flush(0).hex(), c.flush(2).hex())
     for n in (16000, 16379, 16380, 16384, 30000, 32768, 65000, 65530, 65531, 65532, 65535):
         a = zlib.compress(b'x' * n, 0); g = gzip.compress(b'x' * n, 0)
         print("14", n, len(a) - n, len(g) - n)
@@ -284,6 +287,11 @@ def round1_io():
         r = io.BufferedReader(io.BytesIO(b'abcdef')); show("9s " + m, lambda: getattr(r, m)("x"))
     r = io.BufferedReader(io.BytesIO(b'abcdef')); show("9 readinto b''", lambda: r.readinto(b''))
     r = io.BufferedReader(io.BytesIO(b'abcdef')); show("9 readinto1 bytes", lambda: r.readinto1(b'xx'))
+    for m in ("readinto", "readinto1"):  # (a writable buffer that isn't C-contiguous: C's read-write message, nothing read)
+        for k, v in (("[::2]", memoryview(bytearray(6))[::2]), ("[::-1]", memoryview(bytearray(3))[::-1]),
+                     ("empty [::2]", memoryview(bytearray(0))[::2]), ("int [::2]", memoryview(bytearray(16)).cast("i")[::2]),
+                     ("readonly [::2]", memoryview(b'abcdef')[::2]), ("1 of [::2]", memoryview(bytearray(2))[::2])):
+            r = io.BufferedReader(io.BytesIO(b'abcdef')); show("9c %s %s" % (m, k), lambda: getattr(r, m)(v)); print("9c", r.tell(), v.tolist())
     r = io.BufferedReader(io.BytesIO(b'abcdef')); show("9 read -2", lambda: r.read(-2)); show("9 read1 -1", lambda: r.read1(-1)); show("9 peek -5", lambda: r.peek(-5))
     raw = Raw(b'abcdefgh', none_at=(1,)); r = io.BufferedReader(raw); show("7a", lambda: r.readinto(bytearray(1)))
     raw = Raw(b'abcdefgh', none_at=(1,)); r = io.BufferedReader(raw); show("7b", lambda: r.readinto1(bytearray(1)))
@@ -356,3 +364,136 @@ def round2_zlib():
 
 
 round2_zlib()
+
+
+# ---- Compress.copy(), __copy__ and __deepcopy__ (#6375): an independent compressor in the same state (its header,
+# pending data, check, size and last flush); after the stream's end, ValueError
+def round3_copy():
+    import copy
+    Compress = type(zlib.compressobj())
+    c = zlib.compressobj(0); h = c.compress(b'abc'); d = c.copy()
+    print("c1", type(d) is Compress, d is c, (h + c.flush()).hex(), (h + d.compress(b'def') + d.flush()).hex())
+    c = zlib.compressobj(); h = c.compress(b'abc'); d = c.copy()
+    print("c2", zlib.decompress(h + c.flush()), zlib.decompress(h + d.compress(b'def') + d.flush()))
+    for w in (15, -15, 31):
+        c = zlib.compressobj(0, 8, w); d = c.copy()
+        print("c3 %d" % w, c.flush().hex(), d.compress(b'xy').hex(), d.flush().hex())
+    c = zlib.compressobj(6, 8, 31); h = c.compress(data) + c.flush(zlib.Z_SYNC_FLUSH); d = copy.copy(c); e = copy.deepcopy(c)
+    print("c4", type(d) is Compress, type(e) is Compress, d.flush(zlib.Z_SYNC_FLUSH), e.flush(zlib.Z_FULL_FLUSH).hex())
+    print("c4", gzip.decompress(h + c.compress(b'1') + c.flush()) == data + b'1', gzip.decompress(h + d.compress(b'2') + d.flush())
+          == data + b'2', gzip.decompress(h + e.compress(b'3') + e.flush())[-14:])
+    c = zlib.compressobj(0, 8, -15); h = c.compress(b'q' * 70000); d = c.copy().copy()
+    print("c5", len(h), c.flush() == d.flush())
+    c = zlib.compressobj(); c.compress(b'x'); show("c6a", lambda: c.copy(1)); show("c6b", lambda: c.__copy__(1))
+    show("c6c", lambda: c.__deepcopy__()); show("c6d", lambda: c.copy(x=1)); show("c6e", lambda: type(c.__deepcopy__({})))
+    c.flush(zlib.Z_FULL_FLUSH); show("c7a", lambda: type(c.copy()))
+    c.flush(); show("c7b", lambda: c.copy()); show("c7c", lambda: copy.copy(c)); show("c7d", lambda: copy.deepcopy(c))
+    print("c8", Compress.copy.__doc__, Compress.__name__, Compress.__module__)
+    # (each copy has its own pending data: the original finished first, the copy then goes on)
+    for tag, f in (("c9a", lambda c: c.copy()), ("c9b", copy.copy), ("c9c", copy.deepcopy)):
+        c = zlib.compressobj(0, 8, 31); h = c.compress(b'prefix'); d = f(c); t = c.flush()
+        print(tag, (h + t).hex(), gzip.decompress(h + d.compress(b'-copy') + d.flush()))
+    c = zlib.compressobj()
+    show("c10a", lambda: c.__deepcopy__(1, 2)); show("c10b", lambda: c.__deepcopy__(1, x=2)); show("c10c", lambda: c.__deepcopy__(memo={}))
+    show("c10d", lambda: c.copy(self=c)); show("c10e", lambda: c.__copy__(self=c))
+    import inspect
+    print("c11", inspect.signature(c.copy), inspect.signature(c.__copy__), inspect.signature(c.__deepcopy__))
+    # (a direct __deepcopy__ call leaves no memo entry for the compressor: a later copy.deepcopy with that memo copies the
+    # state then, and records it)
+    c = zlib.compressobj(0); h = c.compress(b'prefix'); memo = {}; early = c.__deepcopy__(memo); more = c.compress(b'-later')
+    late = copy.deepcopy(c, memo)
+    print("c12", early is late, zlib.decompress(h + more + late.flush()), zlib.decompress(h + early.flush()), copy.deepcopy(c, memo) is late)
+
+
+round3_copy()
+
+
+# ---- #6396: a write takes a C-contiguous bytes-like object only; a strided or reversed memoryview is CPython's
+# BufferError (from GzipFile, BufferedWriter, BytesIO and a file's write, and BytesIO's initial bytes), not its bytes
+def round3_contiguous():
+    views = [("[::2]", memoryview(b"abc")[::2]), ("[::-1]", memoryview(b"abcd")[::-1]), ("empty [::2]", memoryview(b"")[::2]),
+             ("one [::2]", memoryview(b"a")[::2]), ("[1:3]", memoryview(b"abcd")[1:3]), ("bytearray [::3]", memoryview(bytearray(b"abcdef"))[::3])]
+    for name, v in views:
+        b = io.BytesIO(); g = gzip.GzipFile(fileobj=b, mode="wb")
+        show("c1 gzip %s" % name, lambda: g.write(v)); g.close(); print("c1 gzip %s" % name, gzip.decompress(b.getvalue()))
+        w = io.BytesIO(); show("c2 BufferedWriter %s" % name, lambda: io.BufferedWriter(w).write(v))
+        r = io.BytesIO(b"xy"); show("c3 BytesIO %s" % name, lambda: r.write(v)); print("c3 BytesIO %s" % name, r.getvalue())
+        show("c4 BytesIO() %s" % name, lambda: io.BytesIO(v).getvalue())
+        show("c5 writelines %s" % name, lambda: io.BytesIO().writelines([b"a", v]))
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "f")
+            with open(p, "wb") as f:
+                show("c6 file %s" % name, lambda: f.write(v))
+            with open(p, "ab", buffering=0) as f:
+                show("c6 raw file %s" % name, lambda: f.write(v))
+            with open(p, "rb") as f:
+                print("c6 %s" % name, f.read())
+    for x in (None, "x", 5, [1], bytearray(b"q")):
+        show("c7 BytesIO(%r)" % (x,), lambda: io.BytesIO(x).getvalue())
+
+
+round3_contiguous()
+
+
+# ---- #6396 review: open(F, M).write(S) as a statement (the compiler's open-once site) refuses a strided view too, the
+# file left as the open made it; a PEP 688 exporter (__buffer__, and __release_buffer__ after) is a bytes-like object
+# for BytesIO and a write, its view C-contiguous; a BytesIO re-init is emptied before its argument is checked
+def round4_review():
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "f")
+        for mode in ("ab", "wb", "a", "w"):
+            with open(p, "wb") as f:
+                f.write(b"seed")
+            try:
+                n = open(p, mode).write(memoryview(b"abcdef")[::2])
+                print("r1", mode, n)
+            except Exception as e:
+                print("r1", mode, type(e).__name__, e)
+            with open(p, "rb") as f:
+                print("r1", mode, f.read())
+            n = open(p, "ab").write(memoryview(b"abcdef")[1:3])
+            with open(p, "rb") as f:
+                print("r1", mode, n, f.read())
+
+    class E:
+        def __init__(s, r): s.r = r
+        def __buffer__(s, flags): print("r2 __buffer__", flags); return s.r
+        def __iter__(s): return iter(b"it")
+
+    class R(E):
+        def __release_buffer__(s, v): print("r2 __release_buffer__", v.tobytes())
+
+    for tag, r in (("ok", memoryview(b"ok")), ("[::2]", memoryview(b"abcd")[::2]), ("bytes", b"xy"), ("rw", memoryview(bytearray(b"rw")))):
+        for cls in (E, R):
+            show("r2 BytesIO %s %s" % (cls.__name__, tag), lambda: io.BytesIO(cls(r)).getvalue())
+            show("r2 write %s %s" % (cls.__name__, tag), lambda: io.BytesIO().write(cls(r)))
+            show("r2 BufferedWriter %s %s" % (cls.__name__, tag), lambda: io.BufferedWriter(io.BytesIO()).write(cls(r)))
+
+    class K:
+        def __buffer__(s, flags): raise KeyError("k")
+    show("r2 raises", lambda: io.BytesIO().write(K()))
+
+    for arg in (memoryview(b"abcd")[::2], 5, "x", None, b"new"):
+        b = io.BytesIO(b"old"); b.seek(2)
+        show("r3 %s" % ("view" if isinstance(arg, memoryview) else repr(arg)), lambda: b.__init__(arg))
+        print("r3", b.tell(), b.getvalue())
+    b = io.BytesIO(b"old"); b.close(); show("r3 closed", lambda: b.__init__(5)); show("r3 closed", lambda: b.getvalue())
+    show("r3 closed", lambda: b.__init__(b"x")); print("r3 closed", b.closed, b.getvalue())
+
+
+round4_review()
+
+
+# ---- final review of #6396: a subclass of list, tuple, int, str, float, complex, dict or set with __buffer__ is a
+# buffer exporter (BytesIO's init, re-init and write, BufferedWriter's write); the plain types stay refused
+def round5_review():
+    def mk(base, *a): return type("X" + base.__name__, (base,), {"__buffer__": lambda self, flags: memoryview(b"ok")})(*a)
+    for base, a in ((list, (b"ok",)), (tuple, ((1,),)), (int, (5,)), (str, ("s",)), (float, (1.5,)), (complex, (1j,)), (dict, ()), (set, ())):
+        show("x1 BytesIO %s" % base.__name__, lambda: io.BytesIO(mk(base, *a)).getvalue())
+        s = io.BytesIO(b"old"); s.seek(2); show("x2 reinit %s" % base.__name__, lambda: (s.__init__(mk(base, *a)), s.tell(), s.getvalue()))
+        s = io.BytesIO(); show("x3 write %s" % base.__name__, lambda: (s.write(mk(base, *a)), s.getvalue()))
+        w = io.BytesIO(); show("x4 BufferedWriter %s" % base.__name__, lambda: (io.BufferedWriter(w).write(mk(base, *a))))
+        show("x5 plain %s" % base.__name__, lambda: io.BytesIO(base(*a)).getvalue())
+
+
+round5_review()

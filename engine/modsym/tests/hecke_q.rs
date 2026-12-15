@@ -108,10 +108,15 @@ fn the_units_are_pinned() {
         // (each includes its CRT's setup: one prime for 11.2 and 37.2,
         // [1, 0, 0, 0, 0, 3, 4, ..], four for 60.4, [23, 0, 0, 0, 0, 16, 95,
         // ..]; sagebrush_arith::crt::MultiCrt::setup_units)
+        // Both small bases use checked Bareiss for rref(W), charging
+        // limb products, exact divisions, content gcds and copies in
+        // place of modular elimination and CRT reconstruction.
+        // Only 11.2 has one right-hand side, so its solve uses CRT
+        // Cramer numerators. The two columns at 37.2 still use Dixon.
         // (11.2's Div includes the binomial factoring route's two
         // divisor-enumeration units, counted in the tally since issue 1811)
-        (11u64, 2usize, 2u64, [97u64, 0, 49, 0, 12, 149, 1198, 0, 0, 0]),
-        (37, 2, 3, [599, 0, 82, 0, 114, 764, 3926, 0, 0, 0]),
+        (11u64, 2usize, 2u64, [60u64, 0, 19, 0, 12, 156, 1165, 0, 0, 0]),
+        (37, 2, 3, [547, 0, 125, 0, 154, 801, 3797, 0, 0, 0]),
         // (60.4's include the binomial factoring route's units in every
         // family it debits, since issue 1811)
         (60, 4, 5, [935042, 0, 11839, 0, 17745, 104416, 446007, 297, 0, 3]),
