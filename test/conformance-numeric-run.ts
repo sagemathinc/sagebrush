@@ -7,7 +7,7 @@ import { X86_64 } from "./x86-golden";
 // Shared by test/conformance-numeric.test.ts and test/conformance-numpy-{1,2}.test.ts (test/conformance-numeric.md)
 export const root = join(__dirname, "../..");
 export const numeric = join(root, "scripts/numeric-corpus.mjs");
-export const { expectedPass, numpyParts, partOf } = require(numeric);
+export const { addGains, expectedPass, gainsFile, numpyParts, partOf } = require(numeric);
 
 export function node(args: string[]): string {
   const run = spawnSync(process.execPath, args, { cwd: root, encoding: "utf8" });
