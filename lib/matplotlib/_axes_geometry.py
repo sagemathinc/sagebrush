@@ -691,6 +691,11 @@ def _autoscale_now(ax, a):
         view = ax._opts.get("_" + a + "view")
         if view is not None and not ax._opts.get("_" + a + "view_auto") and tuple(view) != (0.0, 1.0):
             return
+        from matplotlib.pyplot import _scale_lims_kind
+        if ax._opts.get(a + "invert") or _scale_lims_kind(ax._opts.get(a + "scale") or "linear") != _scale_lims_kind("linear"):
+            # (an inverted view, or one a scale with its own default limits set (log, logit, as matplotlib's
+            # set_xscale autoscales then; symlog and asinh share linear's), was set: kept too)
+            return
         # (never set (the initial 0 to 1, as autoscale's own test): autoscaled from nothing finite, -0.05 to 0.05 and the margins, set with emit=True on every
         # Axes sharing the axis, as matplotlib's)
         from _graphics import _mpl_autoscale

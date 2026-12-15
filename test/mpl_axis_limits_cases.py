@@ -424,3 +424,42 @@ def no_data_never_set(share, reads):
 for share in ("sharex", "sharey"):
     for reads in (True, False):
         print("no data never set", share, reads, no_data_never_set(share, reads))
+
+
+# (#7082 review 7: an empty shared axis inverted, or given a scale with its own default limits (log, logit), has a
+# view set: an autoscale with no data keeps it (its direction, the scale's default limits), as matplotlib's
+# autoscale_view returning early; symlog shares linear's, so it autoscales from nothing as a linear axis does)
+def empty_configured(share, ops, draw_plot):
+    import io
+    fig, (a, b) = plt.subplots(1, 2, **{share: True})
+    y = share == "sharey"
+    for op in ops:
+        exec(op.replace("A", "y" if y else "x"))
+    b.autoscale(False)
+    a.autoscale()
+    g = (lambda q: q.get_ylim()) if y else (lambda q: q.get_xlim())
+    if draw_plot:
+        fig.canvas.draw()
+        a.plot(*(([1, 2], [2, 10]) if y else ([2, 10], [1, 2])))
+        fig.canvas.draw()
+    # (inverted, then log: matplotlib keeps (1, 0), which its savefig refuses with an OverflowError (Sagebrush's
+    # error there is a ValueError): the limits only)
+    saved = None
+    if ops[:2] != ("a.invert_Aaxis()", "a.set_Ascale('log')"):
+        try:
+            fig.savefig(io.StringIO(), format="svg")
+            saved = "saved"
+        except Exception as e:
+            saved = type(e).__name__
+    out = (r(g(a)), r(g(b)), saved)
+    plt.close(fig)
+    return out
+
+
+for share in ("sharey", "sharex"):
+    for ops, plots in ((("a.invert_Aaxis()",), (True, False)), (("a.set_Ascale('log')",), (True, False)),
+                       (("a.set_Ascale('symlog')",), (False,)), (("a.set_Ascale('logit')",), (False,)),
+                       (("a.invert_Aaxis()", "a.set_Ascale('log')"), (False,)),
+                       (("a.set_Ascale('log')", "a.invert_Aaxis()"), (False,))):
+        for draw_plot in plots:
+            print("empty configured", share, ops, draw_plot, empty_configured(share, ops, draw_plot))
