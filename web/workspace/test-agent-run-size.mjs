@@ -119,14 +119,19 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  plus that CSS (+11,360 / +4,372 over master's 162,537 / 59,257), + 64)
 // (174,337 / 63,774: Dec 9 2026, beamer's columns as a talk writes them (a column's own alignment's CSS in the page's
 //  styles): 174,273 / 63,710 measured on the shipped build at 2026-12-10's head (+376 / +81 over 173,897 / 63,629), + 64)
+// (174,660 / 63,932: Dec 13 2026, #10125's LaTeX parser change on its merge with master 1c6d53d6: 174,596 / 63,868
+//  measured on the shipped build (bun 1.4.5, node 24.21.0; +323 / +158 over 174,273 / 63,710), + 64)
+// (176,236 / 64,164: Dec 9 2026, beamer's metropolis theme (its slides' styles in the page's): 176,172 / 64,100 measured
+//  on the shipped build of its merge with master 7052dae8 (after #7878) + 64 (the cap before: 173,961 / 63,693))
+// (176,559 / 64,323: Dec 14 2026, notebook HTML's integer attributes in safe-markup.ts merged with master (beamer's metropolis theme above): 176,495 / 64,259
+//  measured on the shipped build, + 64)
 // (174,467 / 63,818: Dec 13 2026, a control sequence KaTeX doesn't know in math said at its line (#5907, render.mjs and
 //  latex_check's message): 174,403 / 63,754 measured on the shipped build of its merge with master (+130 / +44 over
 //  174,273 / 63,710), + 64)
-// (176,236 / 64,164: Dec 9 2026, beamer's metropolis theme (its slides' styles in the page's): 176,172 / 64,100 measured
-//  on the shipped build of its merge with master 7052dae8 (after #7878) + 64 (the cap before: 173,961 / 63,693))
-// (176,424 / 64,261: Dec 14 2026, a control sequence KaTeX doesn't know in math said at its line merged with master (beamer's metropolis theme above): 176,360 / 64,197
-//  measured on the shipped build, + 64)
-const AGG_RAW = 176424, AGG_GZIP = 64261;
+// (176,689 / 64,323: Dec 15 2026, a control sequence KaTeX doesn't know in math said at its line merged with master (after
+//  the parser change and notebook HTML's integer attributes above): 176,625 / 64,303 measured on the shipped build, + 64 raw;
+//  the gzip fits master's cap)
+const AGG_RAW = 176689, AGG_GZIP = 64323;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
