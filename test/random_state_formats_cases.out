@@ -48,4 +48,5 @@ has_gauss None TypeError: an integer is required
 has_gauss str TypeError: an integer is required
 pos str TypeError: an integer is required
 gauss str TypeError: must be real number, not str
+gauss bytes TypeError: must be real number, not bytes
 unchanged by refusals ('MT19937', [0, 1], 3, 0, 0.0, 'float')

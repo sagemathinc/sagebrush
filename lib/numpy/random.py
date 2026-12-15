@@ -181,7 +181,7 @@ class RandomState:
             raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
         if len(key) < 624:
             raise IndexError(f"index {len(key)} is out of bounds for axis 0 with size {len(key)}")
-        if gauss is None or isinstance(gauss, (str, bytes, bytearray)):
+        if gauss is None or isinstance(gauss, (str, _builtins.bytes, bytearray)):
             raise TypeError(f"must be real number, not {type(gauss).__name__}")
         _r.set_state(self._g, key[:624].tolist(), _c_int(pos), _c_int(has_gauss), float(gauss))
 
