@@ -99,3 +99,9 @@ for a in (None, 1, 0.5):
     show("edges ['none'] * 3, alpha %s" % a, lambda ax: ax.scatter(x, y, facecolors="red", edgecolors=["none"] * 3, alpha=a))
     show("edges ['#00000000'], alpha %s" % a, lambda ax: ax.scatter(x, y, facecolors="red", edgecolors=["#00000000"], alpha=a))
     show("color ['none'] as edges, alpha %s" % a, lambda ax: ax.scatter(x, y, facecolors="red", color=["none"], alpha=a))
+# (round 4: the one-item 'none' edge keeps its transparency only when the points are not one, so the list isn't one per
+# point; exactly 'none', not 'None', as matplotlib 3.11.1's)
+for a in (None, 1, 0.5):
+    show("one point, edges ['none'], alpha %s" % a, lambda ax: ax.scatter([1], [1], facecolors="red", edgecolors=["none"], alpha=a))
+    show("two points, edges ['none'], alpha %s" % a, lambda ax: ax.scatter([1, 2], [1, 2], facecolors="red", edgecolors=["none"], alpha=a))
+    show("edges ['None'], alpha %s" % a, lambda ax: ax.scatter(x, y, facecolors="red", edgecolors=["None"], alpha=a))
