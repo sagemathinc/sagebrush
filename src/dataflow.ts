@@ -13,7 +13,7 @@ import { parse } from "../pyparse/src/index";
 import { preparse } from "./sagepre";
 import { magmaToPython } from "./magma";
 import { matlabToPython } from "./matlab";
-import { ipythonSyntax, analysisSource } from "./help-syntax";
+import { ipythonSyntax, analysisSource, ipythonCleanup } from "./help-syntax";
 import { analyzeR } from "./r-names";
 
 /** Whether R cells get the names analysis (src/r-names.ts) when analyzeCell isn't told: off, every R cell is opaque. */
@@ -660,7 +660,9 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   }
   // (marimo: some frontends send non-breaking spaces; a Python or Sage cell's: src/help-syntax.ts analysisSource)
   const ipython = !isTranslated(opts.mode);
-  source = ipython ? analysisSource(source) : source.replaceAll(" ", " ");
+  // (IPython's cleanup first, as the run does (kernel.ts, notebook-session.ts): a line of only whitespace is made
+  //  empty before the common indent is found and removed)
+  source = ipython ? analysisSource(ipythonCleanup(source)) : source.replaceAll(" ", " ");
   // (IPython's obj? help lines and magics, as the notebook runs them: the
   // code %time and %timeit run is in the tree, %timeit's in its own function)
   if (ipython) source = ipythonSyntax(source, opts.mode === "sage", false);

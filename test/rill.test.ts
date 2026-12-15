@@ -810,6 +810,64 @@ print(json.dumps(out))
   }
 });
 
+// (#4087's review) as.vector(<factor>, mode)'s measured peak, the labels a logical result is read from included,
+// stays within its reservation (on the host's CPython, whose tracemalloc counts every allocation)
+test("§8.5: as.vector() of a factor to an atomic mode stays within its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('f <- factor(rep(c("TRUE", "x"), 80000L))')[0])
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['x <- as.vector(f, "logical")', 'x <- as.vector(f, "double")', 'x <- as.vector(f, "integer")']:
+    reserved[0] = 0
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+  }
+});
+
+// (#4087's review) what as.vector(x, mode) refuses rather than answer differently from R 4.5.3: a factor's mode
+// that isn't one value (its S3 method's own condition errors), and a number to character under a scipen Rill's
+// character coercion doesn't read ("100000000" for 1e8 at scipen = 99)
+test("as.vector() refuses a factor's NA, NULL or several modes, and numbers to character under scipen", () => {
+  for (const [src, what] of [
+    ['as.vector(factor("x"), NA_character_)', "as.vector\\(\\) of a factor with this mode"],
+    ['as.vector(factor("x"), c("double", "integer"))', "as.vector\\(\\) of a factor with this mode"],
+    ['as.vector(factor("x"), character(0))', "as.vector\\(\\) of a factor with this mode"],
+    ['as.vector(factor("x"), NULL)', "as.vector\\(\\) of a factor with this mode"],
+    ['options(scipen = 99L); as.vector(1e8, "character")', "as.vector\\(\\) of a number to character with options\\(scipen =\\) set"],
+    ['options(scipen = -5L); as.vector(1+2i, "character")', "as.vector\\(\\) of a number to character with options\\(scipen =\\) set"],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\n$`), src);
+  }
+  // (an integer is written the same at any scipen, R 4.5.3: "1" "100000" at scipen = -5)
+  const r = rill('options(scipen = -5L); as.vector(c(1L, 100000L), "character")', ROOT);
+  assert.equal(r.stdout, '[1] "1"      "100000"\n');
+});
+
 // (review of which(arr.ind = TRUE)) its measured peak, the coordinate columns and their names included, stays within
 // its reservation (on the host's CPython, whose tracemalloc counts every allocation)
 test("§8.5: which(arr.ind = TRUE) stays within its reservation (measured)", () => {
@@ -3639,6 +3697,94 @@ print(json.dumps({"n": len(shown), "purple": "#A020F0" in svg, "css_purple": "#8
   assert.ok(got.text.startsWith('Plot: "$test$"; line through 2 points, line through 2 points, 3 points'), got.text);
 });
 
+// #6207: with y missing, a matrix of two or more columns gives its first column as x and its second as y (?xy.coords),
+// labelled by its column names, or as m[,1] and m[,2] without them (R, a black box: plot(cbind(1:3, 4:6)) has
+// par("usr") 0.92 3.08 3.92 6.08); a one-column matrix is still against its index, and with y given the matrix is a
+// vector
+test("A5: plot(), points() and lines() of a matrix draw its first column against its second", () => {
+  const src = `
+import builtins, json, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj), True)[1]
+_rill.host_shows_figures(console=True)
+out = {}
+for key, code in (("two", "plot(cbind(1:3, 4:6))"), ("named", "m <- cbind(a = 1:3, b = c(4, NA, 6)); plot(m)"),
+                  ("three", "plot(cbind(1:3, 4:6, 7:9), xlab = 'u')"), ("one", "plot(matrix(1:3, 3))"),
+                  ("with_y", "plot(cbind(1:3, 4:6), 1:6)"), ("short_y", "plot(cbind(1:3, 4:6), 1:3)"),
+                  ("na_name", "plot(matrix(1:6, 3, dimnames = list(NULL, c(NA, 'b'))))"),
+                  ("na_xlab", "plot(matrix(1:6, 3, dimnames = list(NULL, c(NA, 'b'))), xlab = 'u')"),
+                  ("low", "plot(1:9); points(cbind(1:3, 4:6)); lines(matrix(c(1, 2, 7, 8), 2))")):
+    n = len(shown)
+    st = _rill.run_cell(code)
+    out[key] = [st, shown[-1].text if len(shown) > n else _rill.cell_error()[0]]
+    if st == 0:
+        out[key].append([it[1] for it in _rill.graphics._page(_rill.session()).items])
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got.two, [0, "Plot: 3 points; x (cbind(1:3, 4:6)[,1]) from 0.92 to 3.08, y (cbind(1:3, 4:6)[,2]) from 3.92 to 6.08",
+    [[[1, 4], [2, 5], [3, 6]]]]);
+  assert.deepEqual(got.named, [0, "Plot: 2 points; x (a) from 0.92 to 3.08, y (b) from 3.92 to 6.08", [[[1, 4], [2, null], [3, 6]]]]);
+  assert.deepEqual(got.three, [0, "Plot: 3 points; x (u) from 0.92 to 3.08, y (cbind(1:3, 4:6, 7:9)[,2]) from 3.92 to 6.08",
+    [[[1, 4], [2, 5], [3, 6]]]]);
+  assert.deepEqual(got.one, [0, "Plot: 3 points; x (Index) from 0.92 to 3.08, y (matrix(1:3, 3)) from 0.92 to 3.08",
+    [[[1, 1], [2, 2], [3, 3]]]]);
+  assert.deepEqual(got.with_y.slice(0, 2), [0, "Plot: 6 points; x (cbind(1:3, 4:6)) from 0.8 to 6.2, y (1:6) from 0.8 to 6.2"]);
+  assert.deepEqual(got.short_y, [1, "'x' and 'y' lengths differ"]);
+  assert.deepEqual(got.na_name, [1, "Sagebrush's R doesn't support plot() of a matrix with an NA column name yet"]);
+  assert.deepEqual(got.na_xlab.slice(0, 2), [0, "Plot: 3 points; x (u) from 0.92 to 3.08, y (b) from 3.92 to 6.08"]);
+  assert.equal(got.low[0], 0);
+  assert.deepEqual(got.low[2].slice(1), [[[1, 4], [2, 5], [3, 6]], [[1, 7], [2, 8]]]);
+});
+
+// (#10621 review) a single distinct value along an axis: R widens the window by 40% of the value each way, or to
+// -1..1 around 0, before its 4% (R's par("usr"), a black box: plot(cbind(2, 4:6)) 1.136 2.864 3.92 6.08, axTicks(1)
+// 1.5 2 2.5; plot(0) 0.568 1.432 -1.08 1.08; ylim = c(4, 4) 2.272 5.728); the axis labels are deparse1(substitute(x)):
+// a name without backticks, and a deparse of several lines joined by spaces (`wide data`[,1] is wide data[,1], {m} is
+// "{     m }")
+test("A5: plot() of a single distinct value widens the window as R's; labels are deparse1's", () => {
+  const src = `
+import builtins, json, re, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj), True)[1]
+_rill.host_shows_figures()
+out = {}
+for key, code in (("col", "plot(cbind(2, 4:6))"), ("vec", "plot(c(-3, -3, -3), 4:6)"), ("zero", "plot(0)"),
+                  ("ylim", "plot(1:3, ylim = c(4, 4))"), ("tiny", "plot(c(1e-300, 1e-300), 1:2)"),
+                  ("name", "\`wide data\` <- cbind(1:3, 4:6); plot(\`wide data\`)"), ("brace", "m <- cbind(1:3, 4:6); plot({m})"),
+                  ("vec_labels", "\`a b\` <- 1:3; plot(\`a b\` + 1, {\`a b\`})"),
+                  ("small", "plot(cbind(3e-12, 4:6))"), ("small_neg", "plot(cbind(-3e-12, 4:6))")):
+    n = len(shown)
+    st = _rill.run_cell(code)
+    out[key] = [st, shown[-1].text if len(shown) > n else _rill.cell_error()[0]]
+    if key in ("col", "small", "small_neg"):
+        out[key].append(sorted(set(re.findall(r">([-0-9.e]+)<", shown[-1]._repr_mimebundle_()["image/svg+xml"]))))
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got.col, [0, "Plot: 3 points; x (cbind(2, 4:6)[,1]) from 1.136 to 2.864, y (cbind(2, 4:6)[,2]) from 3.92 to 6.08",
+    ["1.5", "2.0", "2.5", "4.0", "4.5", "5.0", "5.5", "6.0"]]);
+  assert.deepEqual(got.vec, [0, "Plot: 3 points; x (c(-3, -3, -3)) from -4.296 to -1.704, y (4:6) from 3.92 to 6.08"]);
+  assert.deepEqual(got.zero, [0, "Plot: 1 point; x (Index) from 0.568 to 1.432, y (0) from -1.08 to 1.08"]);
+  assert.deepEqual(got.ylim, [0, "Plot: 3 points; x (Index) from 0.92 to 3.08, y (1:3) from 2.272 to 5.728"]);
+  assert.deepEqual(got.tiny, [1, "Sagebrush's R doesn't support plot() of a x range this narrow yet"]);
+  assert.deepEqual(got.name, [0, "Plot: 3 points; x (wide data[,1]) from 0.92 to 3.08, y (wide data[,2]) from 3.92 to 6.08"]);
+  assert.deepEqual(got.brace, [0, "Plot: 3 points; x ({     m }[,1]) from 0.92 to 3.08, y ({     m }[,2]) from 3.92 to 6.08"]);
+  // (the ticks of a step below 1e-11 were rounded to 12 decimals, two of them at 2e-12 and two at 4e-12: R's axTicks(1)
+  // 2.0e-12 2.5e-12 3.0e-12 3.5e-12 4.0e-12)
+  assert.deepEqual(got.small[2].filter((t: string) => t.endsWith("e-12")), ["2.0e-12", "2.5e-12", "3.0e-12", "3.5e-12", "4.0e-12"]);
+  assert.deepEqual(got.small_neg[2].filter((t: string) => t.endsWith("e-12")), ["-2.0e-12", "-2.5e-12", "-3.0e-12", "-3.5e-12", "-4.0e-12"]);
+  assert.deepEqual(got.vec_labels, [0, "Plot: 3 points; x (`a b` + 1) from 1.92 to 4.08, y ({     `a b` }) from 0.92 to 3.08"]);
+});
+
 // #5330: colour 0 is the background colour (?par, ?col2rgb), transparent on R's devices: plot(1:3, col = 0) is R
 // 4.5.3's page of plot(1:3, type = "n"), axes and no points, and points(), lines() and abline() in it draw nothing
 test("#5330: col = 0 draws in the background colour, nothing visible", () => {
@@ -4172,6 +4318,33 @@ for src in ('seq(x, length.out = 1000000, by = "month")', 'format(x, "%999999999
 print(json.dumps([cold, warm, built, list(out.values())]))
 `);
   assert.deepEqual(got, [true, true, [], [0, 0]]);
+});
+
+// (#3543) a Date predictor in a model frame stays a Date column: kept through na.action's row subsetting, printed as
+// dates, "other" in dataClasses, and still Dates when the frame's rows are picked (outputs of R 4.5.3)
+test("model.frame() keeps a Date variable as a Date column", () => {
+  const ok = (src: string, out: string) => {
+    const r = rill(src, ROOT);
+    assert.equal(r.stderr, "", src);
+    assert.equal(r.stdout, out, src);
+  };
+  ok("x <- as.Date(0:2); model.frame(y ~ x, data.frame(y = 1:3))[[2]]",
+     '[1] "1970-01-01" "1970-01-02" "1970-01-03"\n');
+  ok("x <- as.Date(c(0, NA, 2)); y <- c(1, 2, 5); m <- model.frame(y ~ x); m; attr(m, \"na.action\"); " +
+     "attr(attr(m, \"terms\"), \"dataClasses\")",
+     "  y          x\n1 1 1970-01-01\n3 5 1970-01-03\n2 \n2 \nattr(,\"class\")\n[1] \"omit\"\n" +
+     "        y         x \n\"numeric\"   \"other\" \n");
+  ok("x <- as.Date(c(0, NA, 2)); y <- c(1, 2, 5); m <- model.frame(y ~ x, na.action = NULL); m; m[3, 2]; " +
+     "head(m, 1); data.frame(m, z = 1:3)",
+     "  y          x\n1 1 1970-01-01\n2 2       <NA>\n3 5 1970-01-03\n[1] \"1970-01-03\"\n" +
+     "  y          x\n1 1 1970-01-01\n" +
+     "  y          x z\n1 1 1970-01-01 1\n2 2       <NA> 2\n3 5 1970-01-03 3\n");
+  // (a named Date column keeps its names and class through row selection and data.frame(), R 4.5.3)
+  ok("x <- as.Date(c(a = 0L, b = 1L, c = 2L)); y <- 1:3; m <- model.frame(y ~ x); names(m$x); names(m[2, 2]); " +
+     "names(m[2, ]$x); names(head(m, 2)$x); names(tail(m, 2)$x); names(data.frame(m)$x); class(m[2, 2]); " +
+     "class(head(m, 2)$x); class(data.frame(m)$x)",
+     '[1] "a" "b" "c"\n[1] "b"\n[1] "b"\n[1] "a" "b"\n[1] "b" "c"\n[1] "a" "b" "c"\n' +
+     '[1] "Date"\n[1] "Date"\n[1] "Date"\n');
 });
 
 test("the dplyr family loads at the first library() of one of its packages, never at Rill's start", () => {

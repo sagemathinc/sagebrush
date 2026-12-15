@@ -72,6 +72,8 @@
 .sbnb .addend { display: flex; justify-content: center; gap: 8px; margin: 26px 0 0; }
 .sbnb .addend button { font-size: 13px; padding: 3px 14px; border-radius: 14px; color: var(--muted); }
 .sbnb.readonly .addend, .sbnb.readonly .cell .adder, .sbnb.readonly .cell .head, .sbnb.readonly .cell .runb, .sbnb.readonly .cell .n { display: none; }
+/* (run-only: nothing to edit, but each cell's Run and its count stay, #6276) */
+.sbnb.runonly .addend, .sbnb.runonly .cell .adder, .sbnb.runonly .cell .head { display: none; }
 
 /* the editor: a transparent textarea over its syntax-highlighted copy */
 .sbnb .ed { position: relative; background: var(--edbg); border: 1px solid var(--line); border-radius: 4px; }
