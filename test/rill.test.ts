@@ -1470,7 +1470,8 @@ cases = {
   # (the incomparables' keys, held with the rest)
   "unique(x, incomparables = y)": 50 * 32 * 3 + 50 * 8,
   "duplicated(x, incomparables = y)": 50 * 8 + 50 * 32 * 2,
-  "match(x, y, incomparables = j)": 50 * 32 * 6,
+  # (incomparables disjoint from x: a value among two or more of them is refused before any reservation, vecops.py)
+  "match(x, y, incomparables = y)": 50 * 32 * 6,
   # read.csv(text =): its fields' strings and its columns, bounded by the text's separators and newlines, plus one
   # (4 here), and its staging: four bytes per character (7) four times, 72 per field, and 32 per cell (2 records
   # by 2 columns)

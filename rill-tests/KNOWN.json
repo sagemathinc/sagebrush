@@ -360,6 +360,16 @@
    "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",
    "sha256": "c864a38cd33c57ccc013461225136855a2c624cb6070cdc7effa922ebd093d15"
   },
+  "rill-tests/fuzz/test_2.R#fuzz-14678-match-complex-na-one-incomparable": {
+   "class": "r-inexact",
+   "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",
+   "sha256": "354002fee075484bc8874189647a89061a87a81430ecf5fc48d0ef916814674e"
+  },
+  "rill-tests/vec/test_4.R#match-incomparables": {
+   "class": "r-inexact",
+   "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",
+   "sha256": "b3615ecd7affe33a0b5a408ffa2b5cf669837844d2cefb950e640e44359ab58b"
+  },
   "rill-tests/vec/test_7.R#mean-trim-null": {
    "class": "not-implemented",
    "reason": "mean(trim =) of a value other than one number: R's \"'trim' must be numeric of length one\" in mean.default, refused until its frames are fitted (A1.6)",
