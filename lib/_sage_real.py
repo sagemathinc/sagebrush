@@ -1474,7 +1474,8 @@ def _to_real(R, x, base=10):
         x = big
     if isinstance(x, RealNumberMP):
         if x._special:
-            return RealNumberMP(R, 0, 0, x._special)
+            # (a NaN keeps its sign bit, as MPFR's mpfr_set)
+            return RealNumberMP(R, 0, 0, x._special, x._neg)
         m, e = _round_int(x._m, x._e, prec, rnd) if x._m else (0, 0)
         return RealNumberMP(R, m, e, None, x._neg)
     if isinstance(x, bool):
@@ -1612,12 +1613,43 @@ class RealNumberMP:
             # (a zero's exponent is 0; _underflow's -0 is marked by its)
             neg, e = neg or e is _NEGZ_E, 0
         self._R, self._m, self._e, self._special = R, m, e, special
-        # the sign of a zero (-0 is MPFR's, as Sage prints it); False for
-        # every nonzero or special number
-        self._neg = bool(neg) and not m and not special
+        # the sign of a zero (-0 is MPFR's, as Sage prints it) or of a NaN
+        # (MPFR's sign bit, which -x and abs(x) set: #4628); False for every
+        # nonzero number and the infinities
+        self._neg = bool(neg) and not m and special in (None, "nan")
+
+    def __getstate__(self):
+        # (a pickle keeps a zero's sign but not a NaN's, as Sage's: #4628;
+        # a subclass's own attributes are kept, as object's state)
+        d, s = object.__getstate__(self)
+        if self._special and s.get("_neg"):
+            s = dict(s, _neg=False)
+        return d, s
+
+    # (a copy of a RealNumberMP is the number itself, -NaN's sign included:
+    # numbers are immutable; an instance of a subclass, which may have
+    # attributes of its own, is copied as any object, its sign kept)
+    def __copy__(self):
+        return self if type(self) is RealNumberMP else self._copied(None)
+
+    def __deepcopy__(self, memo):
+        return self if type(self) is RealNumberMP else self._copied(memo)
+
+    def _copied(self, memo):
+        import copy
+        cls = type(self)
+        r = cls.__new__(cls)
+        if memo is not None:
+            memo[id(self)] = r
+        d, s = object.__getstate__(self)
+        for k, v in s.items():
+            object.__setattr__(r, k, v)
+        if d:
+            r.__dict__.update(d if memo is None else copy.deepcopy(d, memo))
+        return r
 
     def _signbit(self):
-        """Whether the sign is negative, a zero's included (-0)."""
+        """Whether the sign is negative, a zero's (-0) and a NaN's included."""
         return self._m < 0 or self._neg or self._special == "-inf"
 
     # ---- data
@@ -1739,8 +1771,9 @@ class RealNumberMP:
         """
         Z = _sa().Integer
         if self._special:
-            # (an infinity or NaN: mantissa 0 at the least exponent, as Sage's)
-            return Z(-1 if self._special == "-inf" else 1), Z(0), Z(_EMIN)
+            # (an infinity or NaN: mantissa 0 at the least exponent, as Sage's;
+            # -NaN's sign is -1, #4628)
+            return Z(-1 if self._signbit() else 1), Z(0), Z(_EMIN)
         return Z(-1 if self._signbit() else 1), Z(abs(self._m)), Z(self._e)
 
     # ---- printing
@@ -2018,7 +2051,8 @@ class RealNumberMP:
 
     def __neg__(self):
         if self._special:
-            return RealNumberMP(self._R, 0, 0, {"+inf": "-inf", "-inf": "+inf"}.get(self._special, "nan"))
+            # (a NaN's sign bit flips, as MPFR's mpfr_neg: #4628)
+            return RealNumberMP(self._R, 0, 0, {"+inf": "-inf", "-inf": "+inf"}.get(self._special, "nan"), not self._neg)
         return RealNumberMP(self._R, -self._m, self._e, None, not self._m and not self._neg)
 
     def __pos__(self):
@@ -2306,7 +2340,8 @@ class RealNumberMP:
             0.75000
         """
         if self._special == "nan":
-            return self
+            # (a new NaN, without -NaN's sign, as Sage's: #4628)
+            return self._nan()
         if self._special in ("+inf", "-inf"):
             # (an infinity's: a zero with its sign, as MPFR's)
             return RealNumberMP(self._R, 0, 0, None, self._special == "-inf")
@@ -2427,6 +2462,10 @@ class RealNumberMP:
             (1.00000000000000e-400, 1.00000000000000e400)
         """
         R = self._R
+        if self._special == "nan":
+            # (a new NaN, without -NaN's sign, and with all=True its negation, as Sage's: #4628)
+            r = self._nan()
+            return [r, -r] if all else r
         if self._special == "-inf" or self._m < 0:
             if not extend:
                 raise ValueError("negative number has no real square root")
@@ -2830,8 +2869,11 @@ class RealNumberMP:
         t = self._small("sinh")
         if t is not None:
             return t
+        if self._special == "nan":
+            # (a new NaN, without -NaN's sign, as Sage's: #4628)
+            return self._nan()
         if self._special or self._m == 0:
-            return self  # (sinh of +-oo and nan is itself)
+            return self  # (sinh of +-oo is itself)
         big = self._big_hyp()
         if big is not None:
             return big
@@ -2916,6 +2958,9 @@ class RealNumberMP:
         t = self._small("arcsinh")
         if t is not None:
             return t
+        if self._special == "nan":
+            # (a new NaN, without -NaN's sign, as Sage's: #4628)
+            return self._nan()
         if self._special or self._m == 0:
             return self
         if self._m < 0:
@@ -3093,7 +3138,10 @@ class RealNumberMP:
             (+infinity, +infinity, NaN)
         """
         R = self._R
-        if self._special == "+inf" or self._special == "nan":
+        if self._special == "nan":
+            # (a new NaN, without -NaN's sign, as Sage's: #4628)
+            return self._nan()
+        if self._special == "+inf":
             return self
         if self._special == "-inf":
             raise NotImplementedError("log_gamma(-infinity) is not available in sagebrush yet (Sage raises an error too)")
