@@ -16,7 +16,7 @@ from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, re
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
     with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
-from ._pd_datetime import DT, Timestamp, to_us
+from ._pd_datetime import DT, Timestamp, NaT, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
 from . import _pd_reduce as R
@@ -28,6 +28,9 @@ from . import _pd_info as INF
 from . import _pd_stats as ST
 
 __all__ = ["DataFrame"]
+
+# Unknown Unicode layout can retain either truth value of the base sharing flag.
+_SHARED_LAYOUT_UNKNOWN = 2
 
 
 def _unsupported(what):
@@ -52,6 +55,19 @@ def _union(indexes):
     except TypeError:
         pass
     return Index(labels)
+
+
+def _promoted(ds, floats_first=False):
+    """numpy's promotion of the dtypes ds, one after another; floats_first:
+    the float dtypes first, as NumPy's result_type of them all (int16,
+    uint16 and float32 give float32, not int32 then float64).  int64 with
+    uint64 is float64."""
+    if floats_first:
+        ds = [d for d in ds if d in FLOATS] + [d for d in ds if d not in FLOATS]
+    r = ds[0]
+    for d in ds[1:]:
+        r = "float64" if {r, d} == {"int64", "uint64"} else r if d == r else str(np.result_type(r, d))
+    return r
 
 
 def _common_dtype(cols):
@@ -224,6 +240,11 @@ def _scalar_array_text(value):
     return str(value)
 
 
+def _nat_text(value):
+    """A NaT or Timestamp fill as its text (as the branch's tracked-layout path wrote it); any other fill as given."""
+    return str(value) if value is NaT or isinstance(value, Timestamp) else value
+
+
 def _interleaved_unicode(cols, na_value, n):
     """Fill separate numeric blocks in column order before transposing and casting to Unicode."""
     parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
@@ -273,11 +294,24 @@ class DataFrame(object):
             one = (copy is True or data._pd_one_block()) and \
                 (dtype is None or all(c.dtype == data._pd_cols[0].dtype for c in data._pd_cols))
             if copy is not True:
-                data._pd_shared = self._pd_shared = True
+                shared = _SHARED_LAYOUT_UNKNOWN if data._pd_unicode_one_block() is None else True
+                data._pd_shared = self._pd_shared = shared
         else:
             one = not (isinstance(data, dict) and copy is False)
         if one:
             self._pd_block = tuple(self._pd_cols)
+        elif isinstance(data, dict) and copy is False:
+            self._pd_block = ()  # Known separate blocks; None remains an unknown derived layout.
+
+    def _pd_unicode_one_block(self):
+        """True/False only for a proved layout, None for an unknown derived frame."""
+        b = self._pd_block
+        if b is None:
+            return None
+        old = {id(c) for c in b}
+        one = all(id(c) in old for c in self._pd_cols)
+        uncertain = self._pd_shared is None or self._pd_shared == _SHARED_LAYOUT_UNKNOWN
+        return None if one and uncertain else one
 
     def _pd_one_block(self):
         """Whether the columns are those the constructor consolidated, none
@@ -359,8 +393,10 @@ class DataFrame(object):
 
     def _pd_from_dict(self, data, index, columns, want):
         keys = list(data.keys())
+        labels = None
         if columns is not None:
-            keys = ensure_index(columns).tolist()
+            labels = ensure_index(columns)
+            keys = labels.tolist()
         vals = dict(data)
         series = [v for k, v in vals.items() if k in keys and isinstance(v, Series)]
         dicts = [v for k, v in vals.items() if k in keys and isinstance(v, dict)]
@@ -411,7 +447,7 @@ class DataFrame(object):
                 cols.append(col)
         for values in pending:
             refuse_complex(values)
-        self._pd_init(cols, Index(keys) if keys else _empty_columns(), idx)
+        self._pd_init(cols, labels if labels is not None and keys else Index(keys) if keys else _empty_columns(), idx)
 
     def _pd_from_list(self, rows, index, columns, want):
         if not rows:
@@ -424,8 +460,8 @@ class DataFrame(object):
             for r in rows:
                 for k in r:
                     keys[k] = True
-            labels = list(keys) if columns is None else ensure_index(columns).tolist()
-            cols = [column_from([r.get(k, float("nan")) for r in rows], want) for k in labels]
+            labels = list(keys) if columns is None else ensure_index(columns)
+            cols = [column_from([r.get(k, float("nan")) for r in rows], want) for k in (labels if columns is None else labels.tolist())]
             self._pd_init_checked(cols, labels, index, len(rows))
             _refuse_complex_columns(cols, want)
             return
@@ -509,6 +545,36 @@ class DataFrame(object):
             # (an na_value gives a writable copy, but NaN with only float columns: see na_kept)
             return self._pd_export("DataFrame.to_numpy()", copy or not na_kept(na_value, self._pd_cols))
         cols = self._pd_cols
+        string_target = dtype is str or (isinstance(dtype, str) and dtype in ("str", "U", "<U"))
+        numeric_cols = bool(cols) and all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in cols)
+        if string_target and not cols:
+            return np.empty((len(self), 0), dtype="float64").astype(str)
+        if string_target and numeric_cols:
+            # Unknown derived layouts keep the base path; only positive separation permits per-cell export.
+            uniform = all(c.dtype == cols[0].dtype for c in cols)
+            one = (True if len(cols) == 1 else self._pd_unicode_one_block()) if uniform else False
+            if one is not False:
+                supplied = na_value is not RS.NO_VALUE
+                values = [with_na_value(c, na_value) for c in cols] if one is None and supplied and filling else cols
+                if one is None and all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in values):
+                    # The base combines numeric columns before Unicode casting, including Boolean-filled columns.
+                    target = np.result_type(*[c._pd_values.dtype for c in values])
+                    a = export_as(values, target, "DataFrame.to_numpy(dtype=)", len(self)).astype(str)
+                else:
+                    a = export_as(values, dtype, "DataFrame.to_numpy(dtype=)", len(self))
+                if not copy and na_kept(na_value, cols):
+                    a.flags.writeable = False
+                return a
+            # (separate blocks fill in column order before the Unicode cast: _interleaved_unicode, master's #12762, with
+            # its sequence fills and its width for all-empty rows; no na_value: each column's own text)
+            if na_value is not RS.NO_VALUE:
+                # (a dict fill: refused, as before; a sequence or array fill as master's #12762 fills separate blocks)
+                if isinstance(na_value, dict) and any(c.isna().any() for c in cols):
+                    raise _unsupported("DataFrame.to_numpy(dtype=str) with a non-scalar na_value")
+                return _interleaved_unicode(cols, _nat_text(na_value), len(self))
+            rows = [[str(v) for v in c._pd_values.tolist()] for c in cols]
+            rows = [[part[i] for part in rows] for i in range(len(self))]
+            return np.array(rows, dtype=str) if len(self) else np.empty((0, len(cols)), dtype="<U1")
         from ._pd_category import CategoricalDtype
         if dtype is None and filling and len(cols) > 1 and any(isinstance(c.dtype, CategoricalDtype) for c in cols):
             dtype = common_dtype(cols)
@@ -529,20 +595,12 @@ class DataFrame(object):
         if na_value is not RS.NO_VALUE and not numeric_kind(dtype):
             # (a str or object target: master's, the missing values filled, then the export)
             string_target = dtype is str or (isinstance(dtype, str) and dtype in ("str", "U", "<U"))
-            numeric_cols = bool(cols) and all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in cols)
-            mixed_numeric = numeric_cols and any(c.dtype != cols[0].dtype for c in cols)
-            # Without block tracking, retain the base branch's fill for multiple same-dtype columns.
-            # Consolidated blocks need the pending block-layout tracking to distinguish them.
-            interleaved = mixed_numeric or (numeric_cols and len(cols) > 1 and any(c.isna().any() for c in cols))
-            if string_target and numeric_cols and not mixed_numeric and len(cols) > 1:
-                # Preserve the complete base path until consolidated and separate blocks can be distinguished.
-                a = export_as([with_na_value(c, na_value) for c in cols] if filling else cols, dtype, what, len(self))
-            elif string_target and filling and interleaved:
-                # Interleaved numeric blocks fill with the original scalar before converting to strings.
-                a = _interleaved_unicode(cols, na_value, len(self))
+            filled = [with_na_value(c, na_value) for c in cols] if filling else cols
+            if string_target and filled and all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in filled):
+                # Extension neighbors retain the base's common-dtype conversion before Unicode casting.
+                target = np.result_type(*[c._pd_values.dtype for c in filled])
+                a = export_as(filled, target, what, len(self)).astype(str)
             else:
-                # A homogeneous numeric block casts first: Unicode "nan" is no longer missing.
-                filled = [c if string_target and (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool") else with_na_value(c, na_value) for c in cols] if filling else cols
                 a = export_as(filled, dtype, what, len(self))
         elif na_value is not RS.NO_VALUE and any(ext):
             a = np.empty((len(self), len(cols)), dtype=numeric_target(dtype, what))
@@ -645,7 +703,10 @@ class DataFrame(object):
     def copy(self, deep=True):
         # (a deep copy is consolidated, a shallow one keeps the blocks)
         out = DataFrame._pd_new([c.copy() for c in self._pd_cols], self._pd_columns.copy(), self._pd_index.copy())
-        return self._pd_same_blocks(out, bool(deep))
+        out = self._pd_same_blocks(out, bool(deep))
+        if not deep and self._pd_unicode_one_block() is False:
+            out._pd_block = ()
+        return out
 
     def assign(self, **kwargs):
         """A new frame with each keyword set as a column, in order, a callable
@@ -689,9 +750,11 @@ class DataFrame(object):
     # --- reductions --------------------------------------------------------
 
     def _pd_reduce(self, op, axis, skipna, numeric_only, kwargs, min_count=0):
-        R.check_args("DataFrame.%s" % op, axis, kwargs, min_count)
+        R.check_args("DataFrame.%s" % op, axis, kwargs, min_count, (None, 0, "index", 1, "columns"))
         keep = [j for j, c in enumerate(self._pd_cols)
                 if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
+        if axis in (1, "columns"):
+            return self._pd_reduce_rows(op, skipna, [self._pd_cols[j] for j in keep])
         vals = [R.reduce_column(self._pd_cols[j], op, skipna) for j in keep]
         labels = self._pd_columns._pd_take(keep)
         if op == "count":
@@ -704,6 +767,50 @@ class DataFrame(object):
         else:
             col = column_from(vals) if vals else Column("float64" if op != "count" else "int64", np.array([], dtype=np.float64))
         return Series._pd_new(col, labels)
+
+    def _pd_reduce_rows(self, op, skipna, sel):
+        """A reduction of each row (axis=1) of the columns sel, on the frame's
+        index, as pandas 3.1.0 gives it (measured on the oracle): each row in
+        a common dtype of its columns, reduced as a Series of it is, so sum is
+        int64 or the float dtype, mean float64 (float32 stays float32),
+        min/max the common dtype, count int64; no columns float64.  The common
+        dtype is NumPy's result_type of all the columns for sum and mean
+        (int16, uint16 and float32: float32), but numpy's promotion of each
+        column in turn for min and max (int16 with uint16 int32, then with
+        float32 float64).  With no rows: sum the promotion of each column's
+        sum dtype (int8 with uint8: int64 with uint64, float64), the others
+        float64.  An unsigned sum is uint64 in pandas, a dtype not in the
+        subset: refused."""
+        n = len(self)
+        if op == "count":
+            counts = np.zeros(n, dtype=np.int64)
+            for c in sel:
+                counts = counts + (~c.isna()).astype("int64")
+            return Series._pd_new(Column("int64", counts), self._pd_index.copy())
+        ds = [c.dtype for c in sel]
+        if not all(d in INTS or d in FLOATS or d == "bool" for d in ds):
+            raise _unsupported("DataFrame.%s(axis=1) of a frame with non-numeric columns" % op)
+        if not ds:
+            d = "float64"
+        elif not n:
+            d = _promoted([d if d in FLOATS else "uint64" if d.startswith("uint") else "int64" for d in ds]) \
+                if op == "sum" else "float64"
+        elif op in ("sum", "mean"):
+            d = _promoted(ds, True)
+        else:
+            d = _promoted(ds)
+        if op == "sum" and d.startswith("uint"):
+            raise _unsupported("DataFrame.sum(axis=1) of unsigned integer columns (pandas gives uint64)")
+        vals = [R.reduce_column(Column(d, np.array([c._pd_values[i] for c in sel], dtype=d)), op, skipna) for i in range(n)]
+        if d in FLOATS:
+            rd = d if d == "float32" or op != "mean" else "float64"
+        elif op == "mean":
+            rd = "float64"
+        elif op == "sum":
+            rd = "int64"
+        else:
+            rd = d
+        return Series._pd_new(Column(rd, np.array([float(v) if rd in FLOATS else v for v in vals], dtype=rd)), self._pd_index.copy())
 
     def sum(self, axis=None, skipna=True, numeric_only=False, min_count=0, **kwargs):
         return self._pd_reduce("sum", axis, skipna, numeric_only, kwargs, min_count)
@@ -761,10 +868,11 @@ class DataFrame(object):
 
     def _pd_same_blocks(self, out, consolidated=False):
         # (out, derived block by block from self: one block where self is (or where pandas consolidates it))
+        unknown = self._pd_unicode_one_block() is None
         if consolidated or self._pd_one_block():
             out._pd_block = tuple(out._pd_cols)
         if not consolidated:
-            self._pd_shared = out._pd_shared = True
+            self._pd_shared = out._pd_shared = _SHARED_LAYOUT_UNKNOWN if unknown else True
         return out
 
     def _pd_row_series(self, i, cols=None):
@@ -1664,7 +1772,11 @@ class _FrameILoc(object):
         # (a column out of bounds says numpy's message only after a scalar row, as pandas: df.iloc[0, 5];
         # after a slice or a list it is pandas' own: df.iloc[:, 5])
         cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1 if rs else 0)
-        return f._pd_select(rows, rs, cols, cs)
+        out = f._pd_select(rows, rs, cols, cs)
+        if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
+            # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
+            f._pd_shared = None
+        return out
 
     def __setitem__(self, key, value):
         f = self._pd_obj
@@ -1685,7 +1797,11 @@ class _FrameLoc(object):
         rk, ck = _split(key)
         rows, rs = X.loc_positions(f._pd_index, rk)
         cols, cs = X.loc_positions(f._pd_columns, ck)
-        return f._pd_select(rows, rs, cols, cs)
+        out = f._pd_select(rows, rs, cols, cs)
+        if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
+            # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
+            f._pd_shared = None
+        return out
 
     def __setitem__(self, key, value):
         f = self._pd_obj
