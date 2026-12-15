@@ -129,7 +129,7 @@ def write_json(fig, file, validate=True, pretty=False, remove_uids=True, engine=
 
 
 def _check_renderer(renderer):
-    if renderer is not None:
+    if renderer:  # (None or "" is the default renderer, as plotly's)
         bad = [r for r in str(renderer).split("+") if r not in _RENDERERS]
         if bad:
             raise ValueError("\nInvalid named renderer(s) received: %s" % (bad,))

@@ -24,3 +24,11 @@ test("Codex final round: a validated dict's meta array stays a list (a hover tem
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-io-meta.py")], { encoding: "utf8" });
   assert.equal(out, readFileSync(join(fixtures, "plotly-io-meta-7.1.0.txt"), "utf8"));
 });
+
+test("Codex review of the re-land: integers fitting neither int64 nor uint64 together stay exact, a trace's uid kept, as plotly 7.1.0's; an empty renderer name is the default one", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-io-reland.py")], { encoding: "utf8" });
+  assert.equal(out, readFileSync(join(fixtures, "plotly-io-reland-7.1.0.txt"), "utf8"));
+  const r = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c",
+    "import plotly.io as pio\nprint(pio._check_renderer(''), pio._check_renderer(None))\ntry:\n    pio._check_renderer('bogus')\nexcept ValueError as e:\n    print('ValueError', str(e).strip())"], { encoding: "utf8" });
+  assert.equal(r, "None None\nValueError Invalid named renderer(s) received: ['bogus']\n");
+});
