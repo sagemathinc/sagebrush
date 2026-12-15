@@ -2789,8 +2789,17 @@ async function fileNameWins(id, still = () => current.kind === "browser" && curr
     if (pageMay().rename) nb.setMeta({ name: base, file_rename: null });
   } catch {}
 }
+// (the CoCalc entry's reopen on reconnect (its file read again, the only "cocalc" open with an intent) holds the editor
+//  read-only from the detach until the read has attached or failed: detached, nothing typed could be kept, and a notebook
+//  opened or a sign-out meanwhile would lose it (#15451). Another navigation lets the hold go before its own detach, so
+//  the notebook it opens is editable at once)
+let reopenHold = null;
 async function open(store, id, kind = "browser", guard = null, intent = null) {
   const endSwitch = await navLease();
+  try {
+  // (the reopen's edit hold this open made, let go in the inner finally, before the lease is given back in the
+  // outermost one (C-NAV))
+  let myHold = null;
   try {
   for (const f of beforeSwitch) await f();
   await shareTest.beforeLeave?.();
@@ -2812,6 +2821,12 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   const viewKey = notebookViewKey(id, kind);
   const restoreView = viewKey ? viewToRestore(viewKey, document) : null;
   if (ENTRY_WRITES && current.kind === "cocalc") nb.store?.detachHistory?.();
+  reopenHold?.();
+  if (intent && kind === "cocalc") {
+    let on = true;
+    nb.lockEdits(true);
+    myHold = reopenHold = () => { if (!on) return; on = false; nb.lockEdits(false); if (reopenHold === myHold) reopenHold = null; };
+  }
   nb.detach();
   docGen++;
   pageRunGone?.();
@@ -2873,6 +2888,9 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   if (ENTRY_WRITES && kind === "cocalc") store.attachHistory(ready.then(() => nbHistory));
   presence.open(id);
   return doc;
+  } finally {
+    myHold?.();
+  }
   } finally {
     endSwitch();
   }
@@ -6489,9 +6507,9 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     // (signed out: the project's notebook goes from this tab at once, its store closed and its view removed, whether or
     //  not the reload that follows is let go on (a leave prompt cancelled keeps this page); the page loaded again has
     //  no session, opens nothing and says so)
-    let e = null, editsWereReadOnly = false;
+    let e = null;
     // (the entry's file still the document shown: a reconnect reads it again only then, never over a notebook opened
-    //  meanwhile, File → New's included, #6278)
+    //  meanwhile, File → New's included, #6278, nor flushes or speaks for one, #6279)
     const entryShown = (path) => current.kind === "cocalc" && current.id === "cocalc:" + path;
     const signedOut = () => {
       entryGone = true;
@@ -6530,7 +6548,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       //  rejection is something not saved, and sign-out offers Download and discard)
       flushEdits: () => nb.saved(),
       // (the editor locked while sign-out runs; refused, it is as it was)
-      lockEdits: (on) => { if (on) { editsWereReadOnly = $("#cells").classList.contains("readonly"); nb.setReadOnly(true); } else if (!entryGone) nb.setReadOnly(editsWereReadOnly); },
+      lockEdits: (on) => { if (on) nb.lockEdits(true); else if (!entryGone) nb.lockEdits(false); },
       // (the trust bar's Download: the notebook as shown, edits not saved to CoCalc included, as an .ipynb file)
       onDownload: () => { void nb.imagesReady().then(() => download(fileBase() + ".ipynb", notebookFileText(notebookForExport()))); } });
     if (e.handedOff) window.close();
