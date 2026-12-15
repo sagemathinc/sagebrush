@@ -165,6 +165,11 @@ export class VolumeSync {
     return s;
   }
 
+  /** Whether this device has synced this volume before (a base is kept for it). */
+  hasBase(): boolean {
+    return this.loadBase() !== null;
+  }
+
   private baseKey() {
     return `sagebrush-cloud-volume:${this.vid}:${this.o.device}`;
   }

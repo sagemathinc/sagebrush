@@ -309,6 +309,37 @@ try {
     st = await opened.sync.sync();
     ok(asked.length === 2 && /doesn't open/.test(asked[1].again ?? "") && mf2.text("first.txt") === "mounted", "opening it elsewhere: a wrong passphrase asked again, then its files arrive");
     ok((await mountCloud(made.vid, { core: mockCore, client: client2, files: memFiles(), device: "dev-n", askPassphrase: ask([]) })) === null, "cancelled: null, nothing mounted");
+
+    // (a volume opened here for the first time, its folder already holding files: asked how many would go up; no answer
+    // or no, and nothing is mounted or sent; yes, and they sync; once synced, never asked again)
+    const genOf = async () => (await client1.head(made.vid)).generation;
+    const g0 = await genOf();
+    const held = memFiles();
+    held.put("other-a.txt", "not this drive's");
+    held.put("other-b.txt", "nor this");
+    const storeP = memStore(), confirms = [];
+    const confirmWith = (answer) => async (o) => (confirms.push(o), answer);
+    const openP = (confirmFirstSync) => mountCloud(made.vid, { core: mockCore, client: client2, files: held, device: "dev-p", store: storeP, askPassphrase: ask([pass]), ...(confirmFirstSync ? { confirmFirstSync } : {}) });
+    ok((await openP(confirmWith(false))) === null && confirms.length === 1 && confirms[0].vid === made.vid && confirms[0].files === 2 && (await genOf()) === g0,
+      "first open with 2 files already in its folder: asked (2 files), declined: nothing mounted, nothing sent: " + JSON.stringify(confirms));
+    ok((await openP(null)) === null && (await genOf()) === g0, "…no one to ask: refused the same way, nothing sent");
+    const yes = await openP(confirmWith(true));
+    st = await yes.sync.sync();
+    ok(yes && st.state === "idle" && st.generation === g0 + 1 && confirms.length === 2, "…accepted: mounted, the folder's files synced: " + JSON.stringify(st));
+    confirms.length = 0;
+    const again = await openP(confirmWith(false));
+    ok(again && confirms.length === 0, "a volume this device has synced before: opened without asking");
+
+    // (one folder per volume: the host's folder for each volume id, asked for by that id)
+    const folders = new Map(), wanted = [];
+    const folderFor = async (v) => (wanted.push(v), folders.get(v) ?? (folders.set(v, memFiles()), folders.get(v)));
+    const madeB = await mountCloud("new", { core: mockCore, client: client1, files: folderFor, device: "dev-q", store: memStore(), askPassphrase: ask([pass]), setVolumeInUrl() {} });
+    folders.get(madeB.vid)?.put("b-only.txt", "volume B");
+    await madeB.sync.sync();
+    const openA = await mountCloud(made.vid, { core: mockCore, client: client1, files: folderFor, device: "dev-q", store: memStore(), askPassphrase: ask([pass]) });
+    await openA.sync.sync();
+    ok(JSON.stringify(wanted) === JSON.stringify([madeB.vid, made.vid]) && folders.get(made.vid)?.text("b-only.txt") === undefined && folders.get(made.vid)?.text("first.txt") === "mounted" && (await client1.head(madeB.vid)).generation === 1,
+      "each volume its own folder: B's file stays in B's, A's folder gets only A's files: " + JSON.stringify(wanted));
   }
 
   // ---- a pull that fails partway (one pack corrupted): no removal applied, every local file kept, the base not moved

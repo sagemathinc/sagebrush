@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { buildEntry } from "./test-harness.mjs";
 
-const { bootCloud, deviceName } = await import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/cloud-boot.ts")));
+const M = await import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/cloud-boot.ts")));
+const { bootCloud, deviceName } = M;
 const device = "this browser";
 for (const search of ["", "?other=new", "?cloud=", "?cloud=bad"]) {
   assert.equal(await bootCloud(null, { search, device }), null);
@@ -27,4 +28,5 @@ for (const search of ["?cloud=new", "?cloud=" + "a".repeat(26)]) {
   const c = deviceName({ getItem: (k) => m2.get(k) ?? null, setItem: (k, v) => m2.set(k, v) });
   assert.match(c, /^browser-[0-9a-f]{6}$/);
 }
-console.log("cloud boot: absent and invalid addresses do nothing; both mount paths report a blocked folder; a browser's name is made once and kept");
+assert.equal(M.cloudFolder("abcdefghijklmnopqrstuvwxyz"), "/Cloud/abcdefgh");
+console.log("cloud boot: each volume's folder is /Cloud/<first 8 of its id>; absent and invalid addresses do nothing; both mount paths report a blocked folder; a browser's name is made once and kept");

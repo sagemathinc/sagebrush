@@ -93,6 +93,14 @@ export function deviceName(store: Pick<Storage, "getItem" | "setItem"> = localSt
 /** How often the drive looks for others' changes while the page is open (DEV: no push notice from the server yet). */
 export const PULL_MS = 2000;
 
+/** The folder a volume is mounted on: its own, under /Cloud, named by the start of its id. */
+export function cloudFolder(vid: string): string {
+  return "/Cloud/" + vid.slice(0, 8);
+}
+
+const confirmFirstSync: NonNullable<MountHost["confirmFirstSync"]> = async ({ vid, files }) =>
+  confirm(`${files} file${files === 1 ? "" : "s"} already in ${cloudFolder(vid)} would be uploaded to this drive. Continue?`);
+
 export async function bootCloud(ws: Workspace, o: { search: string; device?: string; mount?: HTMLElement }) {
   const param = cloudParam(o.search);
   if (param === null) return null;
@@ -101,7 +109,13 @@ export async function bootCloud(ws: Workspace, o: { search: string; device?: str
   try {
     await ws.mkdir("/Cloud"); // keeps an existing folder, refuses a file of that name
     const mounted = await mountCloud(param, {
-      core: CORE, files: workspaceFiles(ws, "/Cloud"), device: o.device ?? deviceName(), askPassphrase, onState,
+      core: CORE, device: o.device ?? deviceName(), askPassphrase, onState, confirmFirstSync,
+      // (each volume its own folder under /Cloud)
+      async files(vid) {
+        const dir = cloudFolder(vid);
+        await ws.mkdir(dir);
+        return workspaceFiles(ws, dir);
+      },
       setVolumeInUrl(vid) {
         const url = new URL(location.href);
         url.searchParams.set("cloud", vid);

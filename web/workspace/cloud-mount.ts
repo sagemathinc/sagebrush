@@ -4,7 +4,7 @@
 // protects, and refuses a weak one when it makes a volume (the core refuses a weak KDF on its own).
 import { CloudClient } from "./cloud-client.ts";
 import type { Core } from "./cloud-core.ts";
-import { VolumeSync, type Files, type SyncState } from "./cloud-volume.ts";
+import { VolumeSync, type BaseStore, type Files, type SyncState } from "./cloud-volume.ts";
 
 /** What the page tells the person before they choose or type a passphrase. */
 export const PASSPHRASE_COPY =
@@ -27,8 +27,12 @@ export function passphraseProblem(p: string): string | null {
 export type MountHost = {
   core: Core;
   client?: CloudClient;
-  /** the folder the volume is mounted on (made if missing), as Files */
-  files: Files;
+  /** the folder the volume is mounted on (made if missing), as Files; or, per volume, the folder for a volume id (each
+   *  volume its own, so one volume's files never reach another) */
+  files: Files | ((vid: string) => Promise<Files>);
+  /** asked before the first sync of a volume this device didn't just make and hasn't synced before, when its folder
+   *  already holds files: they would all go up to it. False (or no answer) and nothing is mounted. */
+  confirmFirstSync?(o: { vid: string; files: number }): Promise<boolean>;
   /** this device's name in conflict copies */
   device: string;
   /** asks for the passphrase, showing PASSPHRASE_COPY; null if the person cancels. `again` names the last problem */
@@ -36,6 +40,8 @@ export type MountHost = {
   /** puts the new volume's id in the address (?cloud=<vid>), without a reload */
   setVolumeInUrl?(vid: string): void;
   onState?(s: SyncState): void;
+  /** where each volume's sync base is kept (the page's localStorage by default; tests give their own) */
+  store?: BaseStore;
 };
 
 /** The volume `?cloud=` names: "new", a volume id, or null when absent or not one. */
@@ -64,7 +70,14 @@ export async function mountCloud(param: "new" | string, host: MountHost): Promis
       const vid = creating ? await VolumeSync.create(client, host.core, pass) : param;
       if (creating) host.setVolumeInUrl?.(vid);
       const repo = await VolumeSync.open(client, host.core, vid, pass);
-      const sync = new VolumeSync(host.files, { vid, client, repo, device: host.device });
+      const files = typeof host.files === "function" ? await host.files(vid) : host.files;
+      const sync = new VolumeSync(files, { vid, client, repo, device: host.device, ...(host.store ? { store: host.store } : {}) });
+      // (a volume opened here for the first time: whatever its folder already holds would be uploaded to it, so say how
+      // much and ask first; a volume this device just made starts from its own folder)
+      if (!creating && !sync.hasBase()) {
+        const n = (await files.list()).size;
+        if (n > 0 && !(await host.confirmFirstSync?.({ vid, files: n }))) return null;
+      }
       if (host.onState) sync.onState(host.onState);
       void sync.start();
       return { vid, sync };
