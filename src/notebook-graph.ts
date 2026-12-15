@@ -150,6 +150,8 @@ export interface AnalysisView {
   readonly outputs?: SetView<string>;
   readonly mayShow?: boolean;
   readonly injects?: SetView<string>;
+  readonly injectedBy?: MapView<string, string>;
+  readonly lateReads?: SetView<string>;
   readonly opaque?: boolean;
   readonly ordered?: { readonly defs: SetView<string>; readonly refs: SetView<string>; readonly deleted: SetView<string>; readonly fnRefs: SetView<string>; readonly mutates: SetView<string> };
   readonly opaqueKind?: "session" | "dispatch" | "unknown";
@@ -169,6 +171,8 @@ export function analysisView(a: CellAnalysis | AnalysisView): AnalysisView {
     ...(a.outputs ? { outputs: new SetView(a.outputs) } : {}),
     ...(a.mayShow !== undefined ? { mayShow: a.mayShow } : {}),
     ...(a.injects ? { injects: new SetView(a.injects) } : {}),
+    ...(a.injectedBy ? { injectedBy: new MapView<string, string>(a.injectedBy) } : {}),
+    ...(a.lateReads ? { lateReads: new SetView(a.lateReads) } : {}),
     ...(a.opaque ? { opaque: true } : {}),
     ...(a.ordered ? { ordered: Object.freeze({ defs: new SetView(a.ordered.defs), refs: new SetView(a.ordered.refs), deleted: new SetView(a.ordered.deleted), fnRefs: new SetView(a.ordered.fnRefs), mutates: new SetView(a.ordered.mutates) }) } : {}),
     ...(a.opaqueKind ? { opaqueKind: a.opaqueKind } : {}),
@@ -321,11 +325,23 @@ export class NotebookGraph {
       if (l) l.push(v);
       else m.set(k, [v]);
     };
+    // (ours: a cell reading a var or function a cell above it defines calls that one: the names its call would bind
+    // are no definitions, and its reads of them after the call are reads, #7564)
+    const ownFns = new Map<string, number>();
+    if (!this.strict) ids.forEach((id, i) => {
+      for (const f of ["var", "function"]) if (!ownFns.has(f) && this.nodes.get(id)!.analysis?.defs.has(f) && !this.nodes.get(id)!.analysis!.injects?.has(f)) ownFns.set(f, i);
+    });
+    const pageOf = new Map(ids.map((id, i) => [id, i]));
     for (const [id, node] of this.nodes) {
       if (node.error) errorsOf.set(id, [node.error]);
       const a = node.analysis;
       if (!a) continue;
-      for (const n of a.defs) push(definers, n, id);
+      const unbound = (n: string) => {
+        const f = a.injects?.has(n) ? a.injectedBy?.get(n) : undefined;
+        return f !== undefined && a.refs.has(f) && ownFns.has(f) && ownFns.get(f)! < pageOf.get(id)!;
+      };
+      for (const n of a.defs) if (!unbound(n)) push(definers, n, id);
+      for (const n of a.lateReads ?? []) if (unbound(n)) push(readers, n, id);
       // (ours: `except E as x` binds x, then deletes it: a definition, after
       // which x is gone, as in plain Python)
       if (!this.strict) for (const n of a.unbinds ?? []) if (!a.defs.has(n)) push(definers, n, id);

@@ -303,6 +303,8 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
     else:
         clash_roots = {p for p in local if p in remote_dirs} | {p for p in remote if p in local_dirs}
     clash_keys = {p.casefold() for p in clash_roots} if case_insensitive else clash_roots
+    # (every clashed name without case: another spelling of one here is that name on this filesystem, #13546)
+    alias_keys = {p.casefold() for p in case_clash | case_dirs | clash_roots} if case_insensitive else set()
 
     # (a clashing folder by its name in any case: a third spelling here is the same folder on this filesystem)
     case_dir_keys = {d.casefold() for d in case_dirs}
@@ -328,6 +330,13 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
             continue
         if p in clash_roots:
             out.steps.append(Step(TYPE_CLASH, p, local=loc.sha256 if loc else None, fid=rem.fid if rem else None))
+            continue
+        # (#13546: a local file or base row naming a clashed name in another case is that name here: a local file is
+        # listed with the clash and stays (it was a delete-here), a base row is kept while the clash stands (it was a
+        # forget))
+        if p.casefold() in alias_keys:
+            if loc is not None:
+                out.steps.append(Step(CASE_CLASH, p, local=loc.sha256))
             continue
         # (a snapshot row keeps a path under the snapshot rules even if its name or kind changed since: it never uploads)
         if is_snapshot_name(p) or (rem is not None and rem.kind != "file") or (row is not None and row.snapshot):
