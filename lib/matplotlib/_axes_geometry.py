@@ -606,6 +606,14 @@ def autoscale(ax, enable, axis, tight=None):
             # when first read, by the Axes read, as matplotlib's lazy autoscale_view)
             for k in ("_" + a + "fixed", "_" + a + "off", "_" + a + "auto_kept"):
                 ax._opts.pop(k, None)
+            # (the view it shows now held, not limits set, as matplotlib's viewLim with autoscaling on: autoscaled
+            # again by the first Axes to read it after new data if that one autoscales, else kept)
+            lo, hi = ax._opts.pop(a + "min", None), ax._opts.pop(a + "max", None)
+            if lo is not None or hi is not None or ax._opts.get("_" + a + "view") is None:
+                lo, hi = views[a]
+                ax._opts[a + "invert"] = bool(hi < lo)
+                ax._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
+                ax._opts.pop("_" + a + "view_auto", None)
             for g in group:
                 g._opts["_" + a + "stale"] = True
             continue

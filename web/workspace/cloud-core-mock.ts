@@ -81,6 +81,14 @@ function parseSnapshot(bytes: Bytes, id: string): Loaded {
       throw corrupt(`snapshots/${id}: a bad entry for ${JSON.stringify(path)}`);
     tree.set(path, { size: x.size, mtime_ms: x.mtime_ms, mode: x.mode, blobs: x.blobs });
   }
+  // (a path is a file or a directory, never both: an entry under another entry's path would list "f" as a file at the
+  // root and as a directory holding "g" when listed; the real core's trees can't say both, #13580.  Each path with a
+  // "/" appended, sorted: if p holds q then "p/" is a prefix of "q/", and everything sorted between them shares that
+  // prefix, so comparing neighbours finds it.  O(n log n), whatever the depth: never one ancestor at a time)
+  const ends = [...tree.keys()].map((p) => p + "/").sort();
+  for (let i = 1; i < ends.length; i++) {
+    if (ends[i].startsWith(ends[i - 1])) throw corrupt(`snapshots/${id}: ${JSON.stringify(ends[i - 1].slice(0, -1))} is a file and also holds ${JSON.stringify(ends[i].slice(0, -1))}`);
+  }
   return { time_ms: s.time_ms, ...(typeof s.parent === "string" ? { parent: s.parent } : {}), tree };
 }
 
