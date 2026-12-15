@@ -100,23 +100,61 @@ export class Machine extends CoreMachine {
     this.mark(o);
     PY?.call(this, o, ap);
   }
-  // (\^^M, \^^I and the like: TeX reads ^^ notation in a control sequence's name too, so \^^M is the control symbol
-  //  \<return>, as a backslash ending a line is; the core reads the backslash and ^^ apart. A name whose ^^ is a letter
-  //  stays the core's)
+  // (TeX's ^^ notation, as TeX reads it: wherever the tokenizer reads a character, a superscript character twice and
+  //  then a character (or two lowercase hex digits) is that one character, written back into the line, so it is read
+  //  again (^^5e^M is ^^M is a return) and can be a backslash, a letter of a name or the symbol after a backslash
+  //  (\^^M is the control symbol \<return>, as a backslash ending a line is). The core reads it only where a token
+  //  starts and not in names; this is the core's readTok with it everywhere. Only what the tokenizer reads is decoded:
+  //  a verbatim's raw text keeps ^^ as written, as TeX's does)
+  caret(f, i) {
+    let L = f.line;
+    for (;;) {
+      const s = L.codePointAt(i);
+      if (s === undefined || this.cat(s) !== CAT.SUP || L.codePointAt(i + 1) !== s || i + 2 >= L.length) return;
+      const h = L.slice(i + 2, i + 4), hex = /^[0-9a-f]{2}$/.test(h), x = L.charCodeAt(i + 2);
+      if (!hex && x >= 128) return;
+      const c = hex ? parseInt(h, 16) : x < 64 ? x + 64 : x - 64;
+      L = f.line = L.slice(0, i) + String.fromCharCode(c) + L.slice(i + (hex ? 4 : 3));
+    }
+  }
   readTok(f) {
-    const L = f.line, i = f.li;
-    if (L !== null && i < L.length && this.cat(L.codePointAt(i)) === CAT.ESC && i + 3 < L.length) {
-      const sup = L.codePointAt(i + 1);
-      if (this.cat(sup) === CAT.SUP && L.codePointAt(i + 2) === sup) {
-        const h = L.slice(i + 3, i + 5), hex = /^[0-9a-f]{2}$/.test(h);
-        const x = L.charCodeAt(i + 3), c = hex ? parseInt(h, 16) : x < 64 ? x + 64 : x - 64;
-        if (x < 128 && this.cat(c) !== CAT.LETTER) {
-          f.li = i + (hex ? 5 : 4); f.st = this.cat(c) === CAT.SPACE ? 2 : 1;
-          this.charge(1); this.countSrc(f, i); return this.csTok(String.fromCodePoint(c));
+    for (;;) {
+      if (f.line === null || f.li >= f.line.length) { if (!this.loadLine(f)) return null; }
+      this.caret(f, f.li);
+      const L = f.line;
+      const tstart = f.li;
+      const c = L.codePointAt(f.li), clen = c > 0xffff ? 2 : 1;
+      const cat = this.cat(c);
+      switch (cat) {
+        case CAT.ESC: {
+          const j = f.li + clen;
+          if (j >= L.length) { f.li = j; this.charge(1); this.countSrc(f, tstart); return this.intern.tok(""); }
+          this.caret(f, j);
+          const M = f.line, c2 = M.codePointAt(j);
+          if (this.cat(c2) === CAT.LETTER) {
+            let k = j;
+            while (k < f.line.length) { this.caret(f, k); const ck = f.line.codePointAt(k); if (ck === undefined || this.cat(ck) !== CAT.LETTER) break; k += ck > 0xffff ? 2 : 1; }
+            const name = f.line.slice(j, k); f.li = k; f.st = 2;    // state S
+            this.charge(1); this.countSrc(f, tstart); return this.csTok(name);
+          }
+          const w = c2 > 0xffff ? 2 : 1;
+          f.li = j + w; f.st = this.cat(c2) === CAT.SPACE ? 2 : 1;
+          this.charge(1); this.countSrc(f, tstart); return this.csTok(String.fromCodePoint(c2));
         }
+        case CAT.EOL: {
+          const st = f.st; f.li = L.length;
+          if (st === 0) { this.charge(1); this.countSrc(f, tstart); return this.csTok("par"); }
+          if (st === 1) { this.charge(1); this.countSrc(f, tstart); return SPACE_TOK; }
+          continue;
+        }
+        case CAT.IGN: f.li += clen; continue;
+        case CAT.SPACE: f.li += clen; if (f.st === 1) { f.st = 2; this.charge(1); this.countSrc(f, tstart); return SPACE_TOK; } continue;
+        case CAT.COMMENT: f.li = L.length; f.st = 2; f.line = null; continue;  // the endline char is discarded too
+        case CAT.INVALID: f.li += clen; this.d("E-INVALID-CHAR"); continue;
+        case CAT.ACTIVE: f.li += clen; f.st = 1; this.charge(1); this.countSrc(f, tstart); return this.csTok("\u0001" + String.fromCodePoint(c));
+        default: f.li += clen; f.st = 1; this.charge(1); this.countSrc(f, tstart); return mkChar(cat, c);
       }
     }
-    return super.readTok(f);
   }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }

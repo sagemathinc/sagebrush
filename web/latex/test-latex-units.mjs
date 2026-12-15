@@ -1754,6 +1754,17 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("return-control-space-ifdefined", ifd.includes("[yes]"), ifd);
   const lt = D("[\\let\\x=\\\n\\x Z]");
   check("return-control-space-let", lt.includes("[ Z]") && !lt.includes("\\x"), lt);
+  // (the review's cases: ^^ read wherever the tokenizer reads, after skipped spaces, a comment's line end and a new
+  //  line, in a definition's name as in its use, an encoded backslash, a decoded caret starting another ^^, an encoded
+  //  letter in a control word; a verbatim's text keeps ^^ as written)
+  const R = [
+    ["\\def \\^^M{X}A\\^^MB", "AXB"], ["A%\n\\^^MB", "A B"], ["[\\ifdefined \\^^Myes\\else no\\fi]", "[yes]"], ["[\\let\\x \\^^I\\x Z]", "[ Z]"],
+    ["\\def\\^^M{X}A^^5c^^MB", "AXB"], ["A\\^^5e^MB", "A B"], ["[\\def\\abc{X}\\^^61bc]", "[X]"], ["\\verb|a^^Mb|", "a^^Mb"],
+  ];
+  const bad = R.map(([d, want]) => [d, D(d)]).filter(([d, out], k) => !out.includes(R[k][1]));
+  check("caret-notation-where-tex-reads-it", bad.length === 0, bad);
+  const nl = D("$a\n\\^^Ib$");
+  check("caret-control-space-math-after-newline", /a ?\\ b/.test(nl) && !nl.includes("^^"), nl);
 }
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
