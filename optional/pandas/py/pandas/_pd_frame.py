@@ -1742,16 +1742,47 @@ class DataFrame(object):
             p = None
         if p is None:
             self._pd_cols.append(col)
-            # (the columns' name kept, an object Index stays object, a RangeIndex one while the label is its next)
-            self._pd_columns = appended(self._pd_columns, label, "start")
+            # (pandas' columns.insert: the name kept, an object Index stays object, a RangeIndex one while the label
+            # is its next)
+            self._pd_columns = appended(self._pd_columns, label, "insert")
         elif isinstance(p, list):
             raise _unsupported("setting a duplicated column label")
         else:
             self._pd_cols[p] = col
 
-    def _pd_set(self, rows, cols, value):
+    def _pd_single_block(self, value):
+        """Whether pandas sets value into this frame in one go, as one block
+        of all its columns that holds the value as a whole (its
+        np_can_hold_element), rather than column by column (its split
+        path). Sagebrush doesn't track pandas' blocks: a frame whose columns
+        all have one dtype (int64, a float, bool or object) is taken as one
+        block, as a frame made in one go is."""
+        from . import _pd_category as CT
+        cols = self._pd_cols
+        if not cols or any(isinstance(c, CT.CatColumn) for c in cols):
+            return False
+        d = cols[0].dtype
+        if not isinstance(d, str) or any(c.dtype != d for c in cols) or not (d == "int64" or d in FLOATS or d == "bool" or
+                                                                           d == "object"):
+            return False
+        if d == "object" or _is_scalar(value):
+            return True
+        if d == "int64" and isinstance(value, (Series, Index)) and _hold_value(value).dtype.kind == "f":
+            # (pandas checks a float Series or Index itself, not its values: never held by int64)
+            return False
+        try:
+            check_hold(d, _hold_value(value), upcast=False)
+        except (TypeError, ValueError):
+            return False
+        return True
+
+    def _pd_set(self, rows, cols, value, rs=False, cs=False, whole=False):
         """Set the cells rows x cols: value a scalar, a list per row (one
-        column), a row (one row), or a list of rows."""
+        column), a row (one row), or a list of rows. rs: the row key was
+        one label (a list-like is then the row pandas splits over the
+        columns, each value checked alone); cs: the column key was one
+        label; whole: the rows were all, by ":" (pandas then never upcasts
+        int64 to float64 for missing values)."""
         from . import _pd_category as CT
         nr, nc = len(rows), len(cols)
         if isinstance(value, DataFrame):
@@ -1766,33 +1797,48 @@ class DataFrame(object):
             for j in cols:
                 self._pd_cols[j] = set_values(self._pd_cols[j], rows, [value] * nr)
             return
+        one = False
         if nc == 1 and isinstance(value, np.ndarray) and value.ndim == 2:
-            # (a 2-D array at one column, as numpy broadcasts it into the cells: (n, 1) one value per row, (1, 1)
-            # one value for all, (1, n) one per row in a frame of one column; nothing set for no rows)
+            # (a 2-D array at one column. Set in one go (one block that holds it), numpy broadcasts it into the
+            # cells: (1, 1) one value for all; at one column label (1, n) one per row, (n, 1) refused (pandas'
+            # TypeError for all the rows of a numeric column); at a list (n, 1) one per row. Column by column,
+            # only (n, 1) or (1, 1), an object array's values as a list)
             if not nr:
                 return
             r, c = value.shape
+            col = self._pd_cols[cols[0]]
             if (r, c) == (1, 1):
-                value = value[0]
-                if nr != 1:
-                    check_hold(self._pd_cols[cols[0]].dtype, value)
-                    self._pd_cols[cols[0]] = set_values(self._pd_cols[cols[0]], rows, value.tolist() * nr)
-                    return
-            elif c == 1 and r == nr:
-                value = value[:, 0]
-            elif r == 1 and c == nr and len(self._pd_cols) == 1:
-                value = value[0]
-            elif r == 1 and c == nr:
+                value, one = value[0], True
+            elif self._pd_single_block(value):
+                if cs and r == 1 and c == nr:
+                    value = value[0]
+                elif not cs and c == 1 and r == nr:
+                    value = value[:, 0]
+                elif whole and cs and c == 1 and col.dtype != "object":
+                    raise TypeError("Invalid value '%s' for dtype '%s'" % (value, col.dtype))
+                else:
+                    raise ValueError("setting an array element with a sequence.")
+            elif c != 1:
                 raise ValueError("Must have equal len keys and value when setting with an ndarray")
+            else:
+                value, one = value[:, 0], True
+                if value.dtype.kind == "O":
+                    value = value.tolist()
         vals = value.tolist() if isinstance(value, (Series, Index, np.ndarray)) else list(value)
         if nc == 1:
-            if len(vals) != nr:
-                raise ValueError("Must have equal len keys and value when setting with an iterable")
             col = self._pd_cols[cols[0]]
-            # (one cell's list is the row pandas splits over the columns: its value checked alone, by set_values)
-            if (nr > 1 or nr and not isinstance(value, (list, tuple))) and not isinstance(col, CT.CatColumn) and col.dtype is not DT:
-                vals = check_hold(col.dtype, _hold_value(value)) or vals
-            self._pd_cols[cols[0]] = set_values(col, rows, vals)
+            n = 1
+            if len(vals) != nr:
+                # (one value for all the rows: numpy broadcasts it where the frame's one block holds it, as a str
+                # column does; column by column, only at a list of columns)
+                if len(vals) == 1 and nr and (one or not cs or col.dtype is STR or self._pd_single_block(value)):
+                    n = nr
+                else:
+                    raise ValueError("Must have equal len keys and value when setting with an iterable")
+            if nr and not (rs and isinstance(value, (list, tuple))) and not isinstance(col, CT.CatColumn) and \
+                    col.dtype is not DT:
+                vals = check_hold(col.dtype, _hold_value(value), upcast=not whole) or vals
+            self._pd_cols[cols[0]] = set_values(col, rows, vals * n)
             return
         if nr == 1 and len(vals) == nc and not any(isinstance(v, (list, tuple)) for v in vals):
             for j, v in zip(cols, vals):
@@ -1803,8 +1849,10 @@ class DataFrame(object):
                 col = self._pd_cols[j]
                 part = [r[k] for r in vals]
                 if nr and not isinstance(col, CT.CatColumn) and col.dtype is not DT:
-                    # (each column's values as pandas splits the rows: a list's a list, an array's an array)
-                    part = check_hold(col.dtype, value[:, k] if isinstance(value, np.ndarray) else part) or part
+                    # (each column's values as pandas splits the rows: a list's a list, an array's an array, an
+                    # object array's values a list)
+                    held = value[:, k] if isinstance(value, np.ndarray) and value.dtype.kind != "O" else part
+                    part = check_hold(col.dtype, held) or part
                 self._pd_cols[j] = set_values(col, rows, part)
             return
         raise ValueError("Must have equal len keys and value when setting with an iterable")
@@ -1815,7 +1863,7 @@ class DataFrame(object):
         nc = len(self._pd_cols)
         if not nc:
             # (no columns: only the index grows, whatever the value)
-            self._pd_index = appended(self._pd_index, label)
+            self._pd_index = appended(self._pd_index, label, "insert")
             return
         # (pandas makes the row a Series over the columns: a dict's missing labels and a Series' are NaN; a
         # list-like must have one value per column; a scalar None is NaN)
@@ -1849,7 +1897,7 @@ class DataFrame(object):
         grow = enlarge_column if len(self) else enlarge_empty
         done = [grow(c, v, True) for c, v in zip(self._pd_cols, vals)]
         self._pd_cols = [col for col, _ in done]
-        self._pd_index = appended(self._pd_index, label)
+        self._pd_index = appended(self._pd_index, label, "concat" if len(self) else "new")
         for d, (_, warn) in zip(old, done):
             if warn:
                 enlarge_warn(str(dtype_object(d)), warn)
@@ -1888,7 +1936,7 @@ class DataFrame(object):
             else:
                 raise _unsupported("DataFrame.loc[new_label, columns] = value with a %s column" % d)
         self._pd_cols = grown
-        self._pd_index = appended(self._pd_index, label)
+        self._pd_index = appended(self._pd_index, label, "insert")
         labels = self._pd_columns.tolist()
         if isinstance(value, dict):
             vals = [value.get(labels[j], nan) for j in cols]
@@ -1993,11 +2041,16 @@ class _FrameILoc(object):
         f = self._pd_obj
         rk, ck = _split(key)
         rows, rs = X.iloc_set_positions(rk, len(f))
-        cols, cs = X.iloc_set_positions(ck, len(f._pd_cols), axis=1)
-        if cs and len(f._pd_cols) == 1 and isinstance(value, Series) and len(value) == 1:
-            # (.iloc never aligns: a one-value Series at the one column of a frame is one value, broadcast)
-            value = value.tolist()[0]
-        f._pd_set(rows, cols, value)
+        try:
+            cols, cs = X.iloc_set_positions(ck, len(f._pd_cols), axis=1)
+        except IndexError:
+            # (a list of columns out of bounds: numpy's message where the frame is set in one go, else pandas')
+            if X.is_list_like(ck) and not isinstance(ck, slice) and not X.is_bool_key(ck) and \
+                    not f._pd_single_block(value):
+                raise IndexError("single positional indexer is out-of-bounds") from None
+            raise
+        # (.iloc never aligns a Series: its values in order)
+        f._pd_set(rows, cols, value, rs=rs, cs=cs, whole=_is_all(rk))
 
 
 class _FrameLoc(object):
@@ -2040,16 +2093,42 @@ class _FrameLoc(object):
             return
         rows, rs = X.loc_positions(f._pd_index, rk)
         cols, cs = X.loc_positions(f._pd_columns, ck)
-        if isinstance(value, Series) and not (rs and cs):
-            # (.loc aligns a Series, as pandas 3.1: on the columns set for one row, else on the rows set, one
-            # column of values for each column)
-            if rs:
-                value = aligned(value, f._pd_columns._pd_take(cols))
-            else:
-                value = aligned(value, f._pd_index._pd_take(rows))
-                if len(cols) != 1:
-                    v = _hold_value(value)
-                    value = np.empty((len(rows), len(cols)), dtype=v.dtype)
-                    for k in range(len(cols)):
-                        value[:, k] = v
-        f._pd_set(rows, cols, value)
+        if isinstance(value, Series):
+            value = _loc_series(f, key, rows, rs, cols, cs, value)
+        f._pd_set(rows, cols, value, rs=rs, cs=cs, whole=_is_all(rk))
+
+
+def _loc_series(f, key, rows, rs, cols, cs, value):
+    """The Series value of f.loc[key] = value, as pandas 3.1 aligns it: at
+    one cell refused; for one row on the columns set (a frame set in one go
+    whose int64 block it holds all becoming float64 where a column's value
+    is missing, as numpy upcasts that block); else on the rows set: one
+    column of values for one column, a row across the columns for rows
+    alone (key no tuple) in a frame set in one go, else those values in
+    each column (refused where they no longer fit the block that held the
+    Series)."""
+    if rs and cs:
+        raise ValueError("Incompatible indexer with Series")
+    single = f._pd_single_block(value)
+    if rs:
+        value = aligned(value, f._pd_columns._pd_take(cols))
+        v = _hold_value(value)
+        if single and f._pd_cols[0].dtype == "int64" and v.dtype.kind == "f" and bool(np.isnan(v).any()):
+            f._pd_cols = [Column("float64", c._pd_values.astype(np.float64)) for c in f._pd_cols]
+        return value
+    value = aligned(value, f._pd_index._pd_take(rows))
+    if cs:
+        return value
+    v = _hold_value(value)
+    nr, nc = len(rows), len(cols)
+    if not isinstance(key, tuple) and single:
+        # (numpy broadcasts the values into the block's rows: one per column, or one for all)
+        if len(v) != nc and len(v) != 1:
+            raise ValueError("setting an array element with a sequence.")
+        return np.tile(v if len(v) == nc else np.repeat(v, nc), (nr, 1))
+    out = np.empty((nr, nc), dtype=v.dtype)
+    for k in range(nc):
+        out[:, k] = v
+    if single and nr and not f._pd_single_block(out):
+        raise TypeError("Invalid value '%s' for dtype '%s'" % (out, f._pd_cols[0].dtype))
+    return out

@@ -210,3 +210,233 @@ case("oob.frame-row-list", frm({"x": [1, 2, 3]}, "iloc", ([99], 0), 5))
 case("oob.series", ser([1, 2, 3], "iloc", 99, 5))
 case("oob.series-list", ser([1, 2, 3], "iloc", [99], 5))
 case("oob.series-negative", ser([1, 2, 3], "iloc", -5, 5))
+
+# --- second round. Each case prints the object's values, dtypes and axes after the setting, and after an
+# exception the object as it is then (a refused setting writes nothing).
+A = np.array
+I = pd.Index
+M = [True, False, True]
+
+
+def state(x):
+    if isinstance(x, D):
+        cols = ", ".join("%r: %r %s" % (c, x[c].tolist(), x[c].dtype) for c in x.columns)
+        return "{%s} index=%r columns=%r" % (cols, x.index, x.columns)
+    return "%r %s index=%r" % (x.tolist(), x.dtype, x.index)
+
+
+def after(make, how, key, value):
+    def run():
+        obj = make()
+        try:
+            put(obj, how, key, value)
+        except Exception as e:
+            return "%s: %s | %s" % (type(e).__name__, e, state(obj))
+        return state(obj)
+    return run
+
+
+def s3(dtype=None):
+    return lambda: S([1, 2, 3], dtype=dtype)
+
+
+def o3():
+    return S([1, 2, 3], dtype=object)
+
+
+def d1(dtype=None):
+    return lambda: D({"x": [1, 2, 3]}, dtype=dtype)
+
+
+def d2():
+    return D({"x": [1, 2, 3], "y": [4, 5, 6]})
+
+
+def dmix():
+    return D({"x": [1, 2, 3], "y": [4., 5., 6.]})
+
+
+def str4():
+    return S(["a", "b", "c", "d"], dtype="str")
+
+
+# (.iloc's one value for a whole column: broadcast where the frame's block holds it, else pandas' ValueError)
+case("r2.iloc-one-none-series", after(d1(), "iloc", (slice(None), 0), S([None])))
+case("r2.iloc-one-object-series", after(d1(), "iloc", (slice(None), 0), S([7], dtype=object)))
+case("r2.iloc-one-float-series", after(d1(), "iloc", (slice(None), 0), S([8.5])))
+case("r2.iloc-one-nan-series", after(d1(), "iloc", (slice(None), 0), S([np.nan])))
+case("r2.iloc-one-bool-series", after(d1(), "iloc", (slice(None), 0), S([True])))
+case("r2.iloc-one-str-series-int", after(d1(), "iloc", (slice(None), 0), S(["p"])))
+case("r2.iloc-one-int-series", after(d1(), "iloc", (slice(None), 0), S([8])))
+case("r2.iloc-one-str-series-str", after(lambda: D({"x": ["a", "b", "c"]}), "iloc", (slice(None), 0), S(["p"])))
+case("r2.iloc-one-list", after(d1(), "iloc", (slice(None), 0), [8]))
+case("r2.iloc-one-tuple", after(d1(), "iloc", (slice(None), 0), (8,)))
+case("r2.iloc-one-array", after(d1(), "iloc", (slice(None), 0), A([8])))
+case("r2.iloc-one-object-array", after(d1(), "iloc", (slice(None), 0), A([8], dtype=object)))
+case("r2.iloc-one-index", after(d1(), "iloc", (slice(None), 0), I([8])))
+case("r2.iloc-one-two-columns", after(d2, "iloc", (slice(None), 0), S([8])))
+case("r2.iloc-one-list-of-columns", after(d1(), "iloc", (slice(None), [0]), S([8])))
+case("r2.iloc-one-rows", after(d1(), "iloc", ([0, 1], 0), S([8])))
+case("r2.iloc-one-mixed-frame", after(dmix, "iloc", (slice(None), 0), [8]))
+case("r2.iloc-one-mixed-frame-list", after(dmix, "iloc", (slice(None), [0]), [8]))
+
+# (s[mask] = a value of the Series' length: pandas' where, which checks the whole value, then the values set)
+case("r2.mask-floats-whole", after(s3(), "[]", [True] * 3, [7., 8., 9.]))
+case("r2.mask-floats-nan-whole", after(s3(), "[]", [True] * 3, [7, np.nan, 9]))
+case("r2.mask-floats-nan-set", after(s3(), "[]", M, [7., np.nan, 9.]))
+case("r2.mask-floats-nan-fraction-set", after(s3(), "[]", M, [7., np.nan, 9.5]))
+case("r2.mask-fraction-unset", after(s3(), "[]", M, [7.5, np.nan, 9]))
+case("r2.mask-none-unset", after(s3(), "[]", M, [8, None, 7]))
+case("r2.mask-object-index", after(s3(), "[]", M, I([8, 9, 7], dtype=object)))
+case("r2.mask-object-array", after(s3(), "[]", M, A([7, 8, 9], dtype=object)))
+case("r2.mask-str-unset", after(s3(), "[]", M, [7, "a", 9]))
+case("r2.mask-bools", after(s3(), "[]", M, [True, False, True]))
+case("r2.mask-nones", after(s3(), "[]", M, [None, None, None]))
+case("r2.mask-nans", after(s3(), "[]", M, [np.nan] * 3))
+case("r2.mask-tuple", after(s3(), "[]", M, (7, 8, 9)))
+case("r2.mask-float-series-nan-unset", after(s3(), "[]", M, S([7., np.nan, 9.])))
+case("r2.mask-float-series-fraction", after(s3(), "[]", M, S([7., 8., 9.5])))
+case("r2.mask-series-aligned", after(s3(), "[]", M, S([7, 8], index=[2, 0])))
+case("r2.mask-none-set", after(s3(), "[]", [False] * 3, [7, 8, 9]))
+case("r2.mask-2d-column", after(s3(), "[]", M, A([[8], [9], [7]])))
+case("r2.mask-object-2d-column", after(o3, "[]", M, A([[8], [9], [7]])))
+case("r2.mask-object-series-aligned", after(o3, "[]", M, S([7, 8], index=[2, 0])))
+case("r2.mask-object-one", after(o3, "[]", M, [7]))
+case("r2.mask-object-as-set", after(o3, "[]", M, [7, 8]))
+case("r2.mask-object-longer", after(o3, "[]", M, [7, 8, 9, 10]))
+case("r2.mask-object-tuple", after(o3, "[]", M, (7, 8, 9)))
+
+# (.iloc with a mask: a value of the mask's length set at fewer positions is numpy's error, another length pandas')
+case("r2.iloc-mask-one", after(s3(), "iloc", M, [7]))
+case("r2.iloc-mask-longer", after(s3(), "iloc", M, [7, 8, 9, 10]))
+case("r2.iloc-mask-array-one", after(s3(), "iloc", M, A([7])))
+case("r2.iloc-mask-object-one", after(o3, "iloc", M, [7]))
+case("r2.iloc-mask-all-two", after(s3(), "iloc", [True] * 3, [7, 8]))
+case("r2.iloc-mask-empty", after(s3(), "iloc", M, []))
+
+# (a list-like at one label of an object Series: stored as the one object it is)
+case("r2.object-label-index", after(o3, "loc", 0, I([8])))
+case("r2.object-label-index-two", after(o3, "loc", 0, I([8, 7])))
+case("r2.object-label-series", after(o3, "loc", 0, S([8, 7])))
+case("r2.object-label-array", after(o3, "loc", 0, A([8, 7])))
+case("r2.object-iloc-index", after(o3, "iloc", 0, I([8, 7])))
+case("r2.object-str-label-index", after(lambda: S([1, 2, 3], dtype=object, index=["x", "y", "z"]), "loc", "y",
+                                        I(["q", "q"])))
+case("r2.object-new-label-index", after(lambda: S([1, 2, 3], dtype=object, index=["x", "y", "z"]), "[]", 2,
+                                        I(["q", "q"])))
+case("r2.int-new-label-list", after(s3(), "loc", "z", [8]))
+case("r2.object-new-label-tuple", after(o3, "loc", 5, (1, 2)))
+case("r2.int-label-object-index", after(s3(), "loc", 0, I([8], dtype=object)))
+case("r2.int-label-none-index", after(s3(), "loc", 0, I([None])))
+case("r2.int-label-index", after(s3(), "loc", 0, I([8])))
+case("r2.int-label-fraction-array", after(s3(), "loc", 0, A([8.5])))
+case("r2.int-label-series-aligned", after(s3(), "loc", 0, S([8], index=["q"])))
+case("r2.int-label-series-two", after(s3(), "loc", 0, S([8, 7])))
+
+# (a 2-D object array at frame rows: pandas sets it column by column, each column's values as a list)
+case("r2.frame-iloc-2d-object", after(d2, "iloc", (slice(None, 2), slice(None)), A([[8, 9], [7, 6]], dtype=object)))
+case("r2.frame-iloc-2d-floats", after(d2, "iloc", (slice(None, 2), slice(None)), A([[8., np.nan], [7., 6.]])))
+
+# (a frame's new row: the index and the label concatenated, a RangeIndex kept where the ints stay evenly spaced;
+# a Series' new label and a frame's new column: pandas' Index.insert)
+case("r2.frame-row-float-label", after(d1(), "loc", 3.0, 4))
+case("r2.frame-row-object-index-int", after(lambda: D({"x": [1, 2]}, index=I([0, 1], dtype=object)), "loc", 2, 3))
+case("r2.frame-row-object-index-str", after(lambda: D({"x": [1., 2.]}, index=I(["a", "b"], dtype=object)), "loc", "c",
+                                            2.))
+case("r2.frame-row-step", after(lambda: D({"x": [1.]}), "loc", 3, 2.))
+case("r2.frame-row-gap", after(lambda: D({"x": [1., 2., 3.]}), "loc", 5, 2.))
+case("r2.frame-row-range-step", after(lambda: D({"x": [1., 2.]}, index=pd.RangeIndex(0, 3, 2)), "loc", 4, 2.))
+case("r2.frame-row-integral-float-next", after(lambda: D({"x": [1.]}), "loc", 1.0, 2.))
+case("r2.frame-cell-new-row", after(lambda: D({"x": [1., 2.]}), "loc", (2.0, "x"), 5.))
+case("r2.frame-no-rows-new-row", after(lambda: D({"x": []}, dtype=float), "loc", 5, 2.))
+case("r2.series-range-step", after(lambda: S([1., 2.], index=pd.RangeIndex(0, 3, 2)), "loc", 4, 5.))
+case("r2.series-range-off-step", after(lambda: S([1., 2.], index=pd.RangeIndex(0, 3, 2)), "loc", 3, 5.))
+case("r2.series-integral-float-gap", after(lambda: S([1., 2.]), "loc", 4.0, 2.))
+case("r2.series-integral-float-next", after(lambda: S([1., 2.]), "loc", 2.0, 2.))
+case("r2.series-empty-float-label", after(lambda: S([], dtype=float), "loc", 5.0, 2.))
+case("r2.series-empty-int-label", after(lambda: S([], dtype=float), "loc", 5, 2.))
+case("r2.series-object-index-int", after(lambda: S([1., 2.], index=I([0, 1], dtype=object)), "loc", 2, 2.))
+case("r2.frame-new-column-empty", after(lambda: D(), "[]", 5, [2]))
+case("r2.frame-new-column-next", after(lambda: D({0: [1]}), "[]", 1, [2]))
+
+# (a str column refuses a numeric array, a Series' too, and a list of other than strings and missing values)
+case("r2.str-loc-unaligned-numbers", after(str4, "loc", [1, 2], S([5, 6], index=["n1", "n2"])))
+case("r2.str-frame-loc-unaligned-numbers", after(lambda: D({"a": str4()}), "loc", ([1, 2], "a"),
+                                                 S([5, 6], index=["n1", "n2"])))
+case("r2.str-mask-unaligned-numbers", after(str4, "[]", [False, True, True, False], S([5, 6], index=["n1", "n2"])))
+case("r2.str-nan-array", after(str4, "loc", [1, 2], A([np.nan, np.nan])))
+case("r2.str-nan-list", after(str4, "loc", [1, 2], [np.nan, np.nan]))
+case("r2.str-int-list", after(str4, "loc", [1, 2], [5, 6]))
+case("r2.str-int-series", after(str4, "loc", [1, 2], S([5, 6], index=[1, 2])))
+case("r2.str-iloc-int-series", after(str4, "iloc", [1, 2], S([5, 6], index=["n1", "n2"])))
+case("r2.str-aligned", after(str4, "loc", [1, 2], S(["x", "y"], index=[2, 5])))
+case("r2.str-mask-nan-series", after(str4, "[]", [False, True, True, False], S([np.nan] * 4)))
+case("r2.str-object-none", after(str4, "loc", [1, 2], A(["x", None], dtype=object)))
+
+# (.loc aligns a Series: duplicate labels refused, a bool label never an int, a label it lacks missing in the
+# Series' own way (bool and str ones are then refused by an int64 Series))
+case("r2.align-duplicates", after(s3(), "loc", [2], S([8, 9, 7], index=[0, 0, 2])))
+case("r2.align-bool-labels", after(s3(), "loc", [0, 1], S([7, 8], index=[True, False])))
+case("r2.align-bools-missing", after(s3(), "loc", [2], S([True, False])))
+case("r2.float32-overflow", after(lambda: S([1., 2., 3.], dtype="float32"), "loc", [0, 1], A([8., 1e100])))
+case("r2.float32-inexact-int", after(lambda: S([1., 2., 3.], dtype="float32"), "loc", [0, 1], A([8, 16777217])))
+case("r2.float32-exact", after(lambda: S([1., 2., 3.], dtype="float32"), "loc", [0, 1], A([8., 0.5])))
+
+# (a frame's .loc with a Series value)
+case("r2.frame-cell-series", after(lambda: D({"x": [1, 2], "y": [3, 4]}), "loc", (0, "x"), S([8], index=["x"])))
+case("r2.frame-cell-series-object", after(lambda: D({"x": [1, 2], "y": [3, 4]}, dtype=object), "loc", (0, "x"),
+                                          S([8], index=["x"])))
+case("r2.frame-cell-series-iloc", after(lambda: D({"x": [1, 2], "y": [3, 4]}), "iloc", (0, 0), S([8], index=["x"])))
+case("r2.frame-rows-series-one-block", after(d2, "loc", [0, 1], S([8, 9], index=[1, 0])))
+case("r2.frame-rows-series-slice", after(d2, "loc", slice(0, 1), S([8, 9], index=[1, 0])))
+case("r2.frame-rows-series-three-columns", after(lambda: D({"x": [1, 2, 3], "y": [4, 5, 6], "z": [7, 8, 9]}), "loc",
+                                                 [0, 1], S([8, 9], index=[1, 0])))
+case("r2.frame-rows-series-mixed", after(dmix, "loc", [0, 1], S([8, 9], index=[1, 0])))
+case("r2.frame-rows-series-one-column", after(d1(), "loc", [0, 1], S([8, 9], index=[1, 0])))
+case("r2.frame-rows-columns-series", after(d2, "loc", ([0, 1], ["x", "y"]), S([8, 9], index=[1, 0])))
+case("r2.frame-rows-all-columns-series", after(d2, "loc", ([0, 1], slice(None)), S([8, 9], index=[0, 1])))
+case("r2.frame-rows-columns-series-missing", after(d2, "loc", ([0, 1], slice(None)), S([8], index=[0])))
+case("r2.frame-rows-columns-object-series", after(d2, "loc", ([0, 1], ["x", "y"]),
+                                                  S([8, 9], index=[1, 0], dtype=object)))
+case("r2.frame-row-series-missing", after(d2, "loc", 0, S([8], index=["x"])))
+case("r2.frame-row-series-missing-mixed", after(dmix, "loc", 0, S([8], index=["x"])))
+case("r2.frame-all-rows-series-missing", after(d1(), "loc", (slice(None), "x"), S([8, 9], index=[1, 0])))
+case("r2.frame-all-rows-series-missing-mixed", after(lambda: D({"x": [1, 2, 3], "y": ["a", "b", "c"]}), "loc",
+                                                     (slice(None), "x"), S([8, 9], index=[1, 0])))
+case("r2.frame-all-rows-nan-array", after(d1(), "loc", (slice(None), "x"), A([7., np.nan, 9.])))
+case("r2.frame-all-rows-floats", after(d1(), "loc", (slice(None), "x"), S([7., 8., 9.])))
+case("r2.frame-rows-nan-array", after(d1(), "loc", ([0, 1], "x"), A([7., np.nan])))
+case("r2.frame-rows-series-missing-one-column", after(d1(), "loc", ([0, 1], "x"), S([7, 8], index=[0, 5])))
+case("r2.frame-rows-list-columns-series-missing", after(d1(), "loc", ([0, 1], ["x"]), S([8, 9], index=[1, 5])))
+
+# (one row's list: split over the columns, each value alone, only for a row given as one label)
+case("r2.frame-one-row-label-none", after(d1(), "loc", 0, [None]))
+case("r2.frame-one-row-label-list-none", after(d1(), "loc", (0, ["x"]), [None]))
+case("r2.frame-one-row-list-none", after(d1(), "loc", ([0], "x"), [None]))
+case("r2.frame-one-row-list-none-tuple", after(d1(), "loc", ([0], "x"), (None,)))
+case("r2.frame-one-row-list-all", after(d1(), "loc", [0], [None]))
+case("r2.frame-one-row-iloc-list", after(d1(), "iloc", ([0], 0), [None]))
+case("r2.frame-one-row-list-fraction", after(d1(), "loc", ([0], "x"), [8.5]))
+case("r2.frame-one-row-mixed-list-none", after(dmix, "loc", ([0], "x"), [None]))
+
+# (.iloc's list of columns out of bounds: numpy's message where the frame is one block, else pandas')
+case("r2.oob-column-list-mixed", after(dmix, "iloc", (0, [99]), 1))
+case("r2.oob-column-list-one-block", after(d2, "iloc", (0, [99]), 1))
+case("r2.oob-column-list-rows-mixed", after(dmix, "iloc", ([0], [99]), 1))
+
+# (a 2-D array at one column: the frame's one block (one int column, two, or one object column) or column by
+# column (int and float columns); at a column label or a list of one, by label or by position)
+FRAMES = [("int", d1()), ("two", d2), ("mixed", dmix), ("object", d1(object))]
+VALUES = [("n1", A([[8], [7]])), ("1n", A([[8, 7]])), ("11", A([[8]])), ("n1-object", A([[8], [7]], dtype=object)),
+          ("1n-object", A([[8, 7]], dtype=object)), ("n1-float", A([[8.], [7.]]))]
+KEYS = [("loc-label", "loc", ([0, 1], "x")), ("loc-list", "loc", ([0, 1], ["x"])), ("iloc-position", "iloc", ([0, 1], 0)),
+        ("iloc-list", "iloc", ([0, 1], [0]))]
+for fname, fmake in FRAMES:
+    for vname, v in VALUES:
+        for kname, how, key in KEYS:
+            case("r2.array2d.%s.%s.%s" % (fname, vname, kname), after(fmake, how, key, v))
+    for vname, v in [("n1", A([[8], [7], [6]])), ("1n", A([[8, 7, 6]])), ("11", A([[8]])), ("short", A([[8], [7]]))]:
+        if fname == "object" and vname == "n1" or vname == "short" and fname in ("mixed", "object"):
+            # (pandas' messages for these differ by its block layout: not modelled)
+            continue
+        case("r2.array2d-all-rows.%s.%s" % (fname, vname), after(fmake, "loc", (slice(None), "x"), v))

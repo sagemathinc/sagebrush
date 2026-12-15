@@ -171,18 +171,31 @@ def set_values(col, positions, values):
     return col
 
 
-def check_hold(dtype, value):
-    """Raise pandas 3.1's TypeError when a column of dtype (int64, a float
-    or bool) can't hold the list-like value set into it as a whole (its
+_STR_ARRAY = "Invalid value for dtype 'str'. Value should be a string or missing value (or array of those)."
+
+
+def check_hold(dtype, value, upcast=True):
+    """Raise pandas 3.1's TypeError when a column of dtype (int64, a float,
+    bool or str) can't hold the list-like value set into it as a whole (its
     np_can_hold_element, before any value is written): value a list or
     tuple (taken as numpy makes it an array), or a numpy array (a Series' or
     an Index's values). An int64 column holds integers, and a float array
-    whose values are integers (or integers and NaN: the column becomes
-    float64, as set_values makes it); a float column integers and floats; a
-    bool one bools. An object array, a list with None or a str in it, or a
-    list of floats into int64 is refused, whatever its values. Returns a
-    list or tuple's values as numpy makes them (a bool among ints is an
-    int), else None."""
+    whose values are integers (or, with upcast, integers and NaN: the column
+    becomes float64, as set_values makes it; pandas refuses that upcast for
+    a 2-D value and for a whole column); a float column integers and floats
+    (a float32 one an array only where its values cast exactly); a bool one
+    bools; a str one strings and missing values, not a numeric array. An
+    object array, a list with None or a str in it, or a list of floats into
+    int64 is refused, whatever its values. Returns a list or tuple's values
+    as numpy makes them (a bool among ints is an int), else None."""
+    if dtype is STR:
+        if isinstance(value, np.ndarray) and value.dtype.kind in "iufcb":
+            raise TypeError(_STR_ARRAY)
+        if not isinstance(value, np.ndarray) or value.dtype.kind == "O":
+            for v in (value.tolist() if isinstance(value, np.ndarray) else value):
+                if not isinstance(v, str) and not is_missing(v):
+                    raise TypeError(_STR_ARRAY)
+        return None
     if dtype != "int64" and dtype not in FLOATS and dtype != "bool":
         return None
     nd = isinstance(value, np.ndarray)
@@ -201,10 +214,16 @@ def check_hold(dtype, value):
             return held
         if k == "f" and nd:
             finite = ~np.isnan(arr)
-            if bool(np.all(np.floor(arr[finite]) == arr[finite])) and bool(np.all(np.abs(arr[finite]) < 2.0 ** 63)):
+            if (upcast or bool(np.all(finite))) and bool(np.all(np.floor(arr[finite]) == arr[finite])) and \
+                    bool(np.all(np.abs(arr[finite]) < 2.0 ** 63)):
                 return None
     elif dtype in FLOATS:
         if k in "iuf":
+            if nd and dtype != "float64" and (arr.dtype.itemsize > np.dtype(dtype).itemsize or k != "f"):
+                with np.errstate(over="ignore", invalid="ignore"):
+                    casted = arr.astype(dtype)
+                if not np.array_equal(casted, arr, equal_nan=k == "f"):
+                    raise TypeError("Invalid value '%s' for dtype '%s'" % (value, dtype))
             return held
     elif k == "b" or k == "O" and nd and all(isinstance(v, (bool, np.bool_)) for v in arr.tolist()):
         return None
