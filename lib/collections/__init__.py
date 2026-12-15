@@ -668,7 +668,11 @@ class defaultdict(dict):
         return new
 
 
-_factory = _sys._sagebrush_member_none(defaultdict.__dict__["default_factory"])
+_factory = defaultdict.__dict__["default_factory"]
+# (only Sagebrush's sys has the hook; CPython, which imports this module when lib/ is on its path, as the
+# kedlaya and capacity tests' python3 runs do, keeps the plain member: __init__ always sets the slot)
+if hasattr(_sys, "_sagebrush_member_none"):
+    _factory = _sys._sagebrush_member_none(_factory)
 
 
 # Counter: CPython 3.14's (Lib/collections/__init__.py, with its pure-Python

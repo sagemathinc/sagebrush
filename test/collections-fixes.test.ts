@@ -48,3 +48,25 @@ for b in (b'ccopy_reg\\n_reconstructor\\np0\\n(c__main__\\nD\\np1\\nc__builtin__
   const line = "int 0 {'a': 1, 'new': 0} D(<class 'int'>, {'a': 1, 'new': 0})";
   assert.equal(got, [line, line, line, ""].join("\n"));
 });
+
+// (#6103: CPython imports lib/collections too, whenever a test puts lib/ first on python3's path, as
+// kedlaya_cases.py does through fractions and functools; the import must not need Sagebrush's sys hook, and the
+// defaultdict it gives works as under Sagebrush)
+test("lib/collections imports under CPython (lib/ on python3's path), and its defaultdict works as under Sagebrush", () => {
+  const body = `d = collections.defaultdict(list)
+d['a'].append(1)
+e = collections.defaultdict(None, {'b': 2})
+print(dict(d), d.default_factory.__name__, e.default_factory, dict(e.copy()))
+`;
+  const lib = __dirname + "/../../lib";
+  const py = `import sys
+sys.path.insert(0, ${JSON.stringify(lib)})
+for m in [m for m in sys.modules if m == "collections" or m.startswith("collections.") or m == "functools"]:
+    del sys.modules[m]
+import collections
+print(collections.__file__.startswith(${JSON.stringify(lib)}))
+` + body;
+  assert.equal(execFileSync("python3", ["-I", "-c", py], { encoding: "utf8" }), "True\n{'a': [1]} list None {'b': 2}\n");
+  assert.equal(execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", "import collections\n" + body], { encoding: "utf8" }),
+    "{'a': [1]} list None {'b': 2}\n");
+});
