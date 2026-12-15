@@ -148,7 +148,9 @@ def _numbers(code):
         if re.match(r"0[xXoObB]", lit):
             return "Integer(%s)" % lit
         if re.search(r"[.eE]", lit):
-            return "RealNumber('%s')" % lit.replace("_", "")
+            # (a real keeps its underscores, as Sage writes it: f"{1_000.5=}" shows RealNumber('1_000.5'); one whose
+            # underscores Python refuses, 1__0.5, stays, for its SyntaxError)
+            return "RealNumber('%s')" % lit if _underscores_ok(lit) else m.group(0)
         return "Integer(%s)" % lit
 
     return _NUM.sub(num, code)
