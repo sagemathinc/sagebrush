@@ -134,6 +134,10 @@ const cloud = noPin(["sagebrush-cloud-core.wasm"]);
 await assert.rejects(run(throws(cloud), intoMaster, () => ["sagebrush-engine.wasm", "sagebrush-cloud-core.wasm"]), (e) => e === cloud);
 await assert.rejects(run(throws(cloud), intoMaster, () => { throw new Error("fetch failed"); }), (e) => e === cloud);
 assert.equal(await run(throws(cloud), intoMaster, () => MODULES.slice(0, -1)), "skipped-pending");
+// (several pending, the base pinning only ONE of them: that one was dropped, and it fails; the Codex review of #16728)
+const partlyDropped = noPin(["sagebrush-mp.wasm", "sagebrush-cloud-core.wasm"]);
+await assert.rejects(run(throws(partlyDropped), intoMaster, () => ["sagebrush-mp.wasm"]), (e) => e === partlyDropped);
+assert.equal(await run(throws(partlyDropped), intoMaster, () => ["sagebrush-engine.wasm"]), "skipped-pending");
 // ...read from the base branch itself, at depth 1: a bare origin whose master pins (or doesn't pin) the module
 {
   const dir = mkdtempSync(join(tmpdir(), "optional-wasm-base-"));
@@ -158,6 +162,12 @@ assert.equal(await run(throws(cloud), intoMaster, () => MODULES.slice(0, -1)), "
     assert.deepEqual(basePinnedNames({ root: head, env }), MODULES, "...fetched afresh: now every module");
     assert.throws(() => basePinnedNames({ root: head, env: { GITHUB_BASE_REF: "no-such-branch" } }), /./, "a base that can't be fetched throws");
     assert.throws(() => basePinnedNames({ root: head, env: {} }), /no base branch/, "no base named: throws");
+    // any branch name git takes, "release+fix" too (the Codex review of #16728: a character list refused it); a name
+    // git refuses (or one an option could hide in) throws before the fetch
+    gitIn(work, "push", "-q", origin, "HEAD:refs/heads/release+fix");
+    assert.deepEqual(basePinnedNames({ root: head, env: { GITHUB_BASE_REF: "release+fix" } }), MODULES, "a release+fix base is read");
+    for (const bad of ["-x", "--upload-pack=x", "a..b", "a b", "a~1", "a:b", "x.lock", ""])
+      assert.throws(() => basePinnedNames({ root: head, env: { GITHUB_BASE_REF: bad, GITHUB_REF_NAME: bad } }), /no base branch/, `the base ${JSON.stringify(bad)} is refused`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

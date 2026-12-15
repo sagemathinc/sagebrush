@@ -39,7 +39,10 @@ export const pinPending = (error) => pendingNames(error) !== null;
 export function basePinnedNames({ root = ROOT, env = process.env,
   git = (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) } = {}) {
   const ref = env.GITHUB_BASE_REF || env.GITHUB_REF_NAME;
-  if (!ref || !/^[A-Za-z0-9._/-]+$/.test(ref)) throw new Error(`no base branch to read the pins from (${JSON.stringify(ref ?? null)})`);
+  // (any branch name git takes, "release+fix" too, the Codex review of #16728; none starting "-", and git checks the rest)
+  let valid = typeof ref === "string" && ref !== "" && !ref.startsWith("-");
+  if (valid) try { git(["check-ref-format", `refs/heads/${ref}`]); } catch { valid = false; }
+  if (!valid) throw new Error(`no base branch to read the pins from (${JSON.stringify(ref ?? null)})`);
   git(["fetch", "--quiet", "--depth=1", "origin", `refs/heads/${ref}`]);
   return Object.keys(parsePins(git(["show", "FETCH_HEAD:wasm/pins.json"]), MODULES, { partial: true }));
 }

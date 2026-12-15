@@ -19,7 +19,7 @@ import { touchesEngine } from "./test.mjs";
 import { policy } from "./wasm-artifact.mjs";
 import { fetchModules, requireCurrent } from "./wasm-fetch.mjs";
 import { checkFreshWasm } from "./check-fresh-wasm.mjs";
-import { pendingAge, prPinsVerdict } from "./wasm-pins.mjs";
+import { pendingAge, pendingAgeVerdict, prPinsVerdict } from "./wasm-pins.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 let failures = 0;
@@ -239,6 +239,65 @@ print(json.dumps({"pins": pins, "unpinned": ns["unpinned"](start, pins), "unread
     g(T0 + 10 * 3600, "commit", "-qam", "another, 10 h later");
     const a23 = pendingAge({ root: ages, state: pending, now: hours(25) }), a27 = pendingAge({ root: ages, state: pending, now: hours(27) });
     ok(Math.abs(a23.hours - 23) < 1e-9 && Math.abs(a27.hours - 25) < 1e-9 && a27.unpinned[0] === NEW, "pending age: from the FIRST commit after the pins' change (23 h, then 25 h: past 24), naming the omitted module");
+  }
+
+  // the Codex review of #16728: a shallow history's boundary commit shows every file added, wasm/pins.json too, so it
+  // read as the pins' last change ("pending for 1.0 h", exit 0: a false green); and a merged side branch's commits,
+  // older than the pins' change, counted as after it.  Real dates here: --shallow-since compares with the clock.
+  {
+    const now = Math.floor(Date.now() / 1000), H = 3600;
+    const env = (s) => ({ ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_AUTHOR_DATE: `@${s} +0000`, GIT_COMMITTER_DATE: `@${s} +0000` });
+    const gi = (repo, s, ...a) => execFileSync("git", ["-C", repo, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: env(s) });
+    const pending = () => ({ state: "pending", unpinned: [NEW] });
+    const age = (repo) => pendingAge({ root: repo, state: pending, now: now * 1000 }).hours;
+    const near = (a, b) => Math.abs(a - b) < 1e-6;
+    // pins 96 h ago, an engine change 49 h ago, a README change 1 h ago: 49 h in full; a shallow clone can't see it
+    const full = join(dir, "age-full");
+    mkdirSync(join(full, "wasm"), { recursive: true });
+    gi(full, now, "init", "-q", "-b", "master");
+    writeFileSync(join(full, "wasm", "pins.json"), "{}\n");
+    gi(full, now - 96 * H, "add", "-A");
+    gi(full, now - 96 * H, "commit", "-qm", "pins");
+    writeFileSync(join(full, "engine"), "1\n");
+    gi(full, now - 49 * H, "add", "-A");
+    gi(full, now - 49 * H, "commit", "-qm", "engine");
+    writeFileSync(join(full, "README"), "1\n");
+    gi(full, now - 1 * H, "add", "-A");
+    gi(full, now - 1 * H, "commit", "-qm", "readme");
+    ok(near(age(full), 49), "pending age: the full history of pins 96 h, engine 49 h, README 1 h is 49 h");
+    for (const how of [["--shallow-since=3.days"], ["--depth=1"], ["--depth=2"]]) {
+      const shallow = join(dir, `age-shallow${how[0].replace(/\W/g, "")}`);
+      execFileSync("git", ["clone", "-q", ...how, `file://${full}`, shallow], { stdio: "ignore" });
+      ok(age(shallow) === Infinity, `pending age: a ${how[0]} clone that doesn't reach the pins' change is Infinity, not the boundary's age (${age(shallow)} h)`);
+    }
+    // a side branch's commit 29 h ago, the pins 20 h ago, an engine change 10 h ago, the side branch merged 9 h ago: 10 h
+    const side = join(dir, "age-side");
+    mkdirSync(join(side, "wasm"), { recursive: true });
+    gi(side, now, "init", "-q", "-b", "master");
+    writeFileSync(join(side, "README"), "0\n");
+    gi(side, now - 40 * H, "add", "-A");
+    gi(side, now - 40 * H, "commit", "-qm", "root");
+    gi(side, now - 29 * H, "checkout", "-qb", "side");
+    writeFileSync(join(side, "side"), "1\n");
+    gi(side, now - 29 * H, "add", "-A");
+    gi(side, now - 29 * H, "commit", "-qm", "side branch");
+    gi(side, now - 20 * H, "checkout", "-q", "master");
+    writeFileSync(join(side, "wasm", "pins.json"), "{}\n");
+    gi(side, now - 20 * H, "add", "-A");
+    gi(side, now - 20 * H, "commit", "-qm", "pins");
+    writeFileSync(join(side, "engine"), "1\n");
+    gi(side, now - 10 * H, "add", "-A");
+    gi(side, now - 10 * H, "commit", "-qm", "engine");
+    gi(side, now - 9 * H, "merge", "-q", "--no-ff", "-m", "merge side", "side");
+    ok(near(age(side), 10), `pending age: a merged side branch's older commit doesn't count (10 h, not 29; got ${age(side)})`);
+    // the alarm itself: the default limit is 24 h and past it throws (the CLI exits 1); --max-hours must be finite and positive
+    const verdict = (repo, argv) => { try { return pendingAgeVerdict({ argv, age: () => pendingAge({ root: repo, state: pending, now: now * 1000 }) }); } catch (e) { return `THROWS ${e.message}`; } };
+    ok(/^THROWS .*49\.0 h.*over 24 h/.test(verdict(full, [])), "pending age CLI: 49 h is past the default 24 h and throws");
+    ok(/^THROWS .*over 24 h/.test(verdict(join(dir, "age-shallowdepth1"), [])), "pending age CLI: a shallow history short of the pins' change throws");
+    ok(!verdict(side, []).startsWith("THROWS") && /10\.0 h/.test(verdict(side, [])), "pending age CLI: 10 h is within 24 h");
+    ok(!verdict(full, ["--max-hours", "50"]).startsWith("THROWS"), "pending age CLI: --max-hours 50 lets 49 h through");
+    for (const bad of [["--max-hours", "Infinity"], ["--max-hours"], ["--max-hours", "0"], ["--max-hours", "-3"], ["--max-hours", "x"], ["--max-hours", "--max-hours"]])
+      ok(/^THROWS --max-hours needs/.test(verdict(full, bad)), `pending age CLI: ${bad.join(" ") || "(none)"} is refused`);
   }
 
   // the core builds with the modules' pinned toolchain

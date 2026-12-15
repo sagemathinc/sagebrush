@@ -19,7 +19,7 @@ import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, pinsPath, pinsState, readStamp, runMode, sha256, sourceOf, writeSidecar, readPins } from "./wasm-modules.mjs";
 import { DEFAULT_BASE, LIMITS, fetchModules, requireCurrent } from "./wasm-fetch.mjs";
@@ -29,17 +29,37 @@ import { masterSync } from "./core-api-stamp.mjs";
 
 // How long this checkout's pins have been pending (#16692): since the first commit after wasm/pins.json last changed (a
 // pins commit is current when it lands, so pending starts with the next source change), or since that change itself
-// when nothing follows it.  Current pins: 0.  A history that doesn't reach the pins' last change (a shallow fetch, say
-// --shallow-since=3.days) means at least that long: Infinity, past any limit.  `state` stands in for readPins (a test's).
+// when nothing follows it.  Current pins: 0.  Only the first-parent line counts (master's own history: a merged side
+// branch's commits can predate the pins' change).  A history that can't show the pins' last change is at least as old
+// as it reaches: Infinity, past any limit.  That is a history without one, and a shallow one whose boundary commit is
+// the change found (a boundary shows every file added, so it proves nothing; --shallow-since or --depth alike).
+// `state` stands in for readPins (a test's).
 export function pendingAge({ root = ROOT, now = Date.now(), state = () => readPins(root),
   git = (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) } = {}) {
   const { state: s, unpinned } = state();
   if (s === "current") return { state: s, unpinned: [], hours: 0, since: null };
-  const last = git(["log", "-1", "--format=%H", "--", "wasm/pins.json"]).trim();
-  if (!last) return { state: s, unpinned, hours: Infinity, since: null };
-  const next = git(["log", "--reverse", "--format=%ct", `${last}..HEAD`]).trim().split("\n")[0];
+  const unknown = { state: s, unpinned, hours: Infinity, since: null };
+  const last = git(["log", "--first-parent", "-1", "--format=%H", "--", "wasm/pins.json"]).trim();
+  if (!last) return unknown;
+  if (git(["rev-parse", "--is-shallow-repository"]).trim() === "true") {
+    const file = resolve(root, git(["rev-parse", "--git-path", "shallow"]).trim());
+    const boundary = existsSync(file) ? readFileSync(file, "utf8").split("\n").map((l) => l.trim()) : [];
+    if (boundary.includes(last)) return unknown;
+  }
+  const next = git(["log", "--first-parent", "--reverse", "--format=%ct", `${last}..HEAD`]).trim().split("\n")[0];
   const since = Number(next || git(["log", "-1", "--format=%ct", last]).trim()) * 1000;
   return { state: s, unpinned, hours: (now - since) / 3_600_000, since };
+}
+
+// --pending-age's verdict: the line it prints, or throws past the limit (the CLI exits 1)
+export function pendingAgeVerdict({ argv = [], age = () => pendingAge() } = {}) {
+  const i = argv.indexOf("--max-hours");
+  const max = i >= 0 ? Number(argv[i + 1]) : 24;
+  if (!(Number.isFinite(max) && max > 0)) throw new Error("--max-hours needs a finite positive number of hours");
+  const a = age();
+  const what = a.state === "current" ? "current" : `pending for ${Number.isFinite(a.hours) ? `${a.hours.toFixed(1)} h` : `longer than this history reaches`}${a.unpinned.length ? `, omitting ${a.unpinned.join(", ")}` : ""}`;
+  if (a.hours > max) throw new Error(`wasm/pins.json has been ${what}: over ${max} h, so master's pin commit hasn't landed (the wasm-pins job and the pins/auto pull request; design/wasm-artifacts.md section 13)`);
+  return `wasm/pins.json: ${what} (limit ${max} h)`;
 }
 
 // Every pin, fetched from `base` (bounded as wasm-fetch's downloads are) and checked
@@ -701,12 +721,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (bad.length) throw new Error(`wasm/pins.json doesn't match the committed modules (run node scripts/wasm-pins.mjs --from-committed):\n${bad.join("\n")}`);
       console.log("wasm/pins.json matches the committed modules");
     } else if (cmd === "--pending-age") {
-      const max = Number(arg("--max-hours") ?? 24);
-      if (!(max > 0)) throw new Error("--max-hours needs a positive number");
-      const a = pendingAge();
-      const what = a.state === "current" ? "current" : `pending for ${Number.isFinite(a.hours) ? `${a.hours.toFixed(1)} h` : `longer than this history reaches`}${a.unpinned.length ? `, omitting ${a.unpinned.join(", ")}` : ""}`;
-      if (a.hours > max) throw new Error(`wasm/pins.json has been ${what}: over ${max} h, so master's pin commit hasn't landed (the wasm-pins job and the pins/auto pull request; design/wasm-artifacts.md section 13)`);
-      console.log(`wasm/pins.json: ${what} (limit ${max} h)`);
+      console.log(pendingAgeVerdict({ argv: rest }));
     } else if (cmd === "--state") {
       console.log(pinsState());
     } else if (cmd === "--pr-check") {
