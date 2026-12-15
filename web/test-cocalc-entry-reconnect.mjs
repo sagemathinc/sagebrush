@@ -9,7 +9,7 @@
 //       changes made here);
 //   (C) the note typed and autosaved, then Sign out clicked before the read is let go: sign-out keeps it (refused,
 //       Download offered), or typing it was blocked;
-//   (D) the control: the read let go with nothing else done: the file shown, the editor editable again.
+//   (D) the control: the read let go with nothing else done: the file shown, the reconnect's hold let go.
 // The project's files and the hub are the loopback test seam's (__SAGEBRUSH_TEST_COCALC__).
 // Build web/dist first (bun web/build.ts), then
 //   node web/test-cocalc-entry-reconnect.mjs
@@ -110,7 +110,9 @@ try {
     await send("Input.insertText", { text: " " + NOTE });
     await sleep(1500);
     const took = await ev(`JSON.stringify(sagebrush.notebook.snapshot()).includes(${JSON.stringify(NOTE)})`);
-    return { took, locked: lockedAtType.ta && lockedAtType.cls, lockedAtType };
+    // (blocked: nothing reached the notebook, its cell read-only as it was typed: the reconnect's hold (the "readonly"
+    //  class), or the entry's run-only mode while it can't write (#8579))
+    return { took, locked: lockedAtType.ta, lockedAtType };
   };
   const ctrlAltN = async () => {
     for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, modifiers: 3, key: "n", code: "KeyN", windowsVirtualKeyCode: 78, nativeVirtualKeyCode: 78 });
@@ -142,14 +144,16 @@ try {
     ok(!v.unsynced && !/changes made here/.test(v.status), `(B) File → New during the reconnect's held read, nothing typed: the entry's store holds nothing unsaved, and nothing is said about changes (${JSON.stringify(v)})`);
   }
   {
-    // (D) the control: the read let go with nothing else done: the file shown, and the editor editable again
+    // (D) the control: the read let go with nothing else done: the file shown, and the reconnect's hold let go
     await boot("RD");
     at = "(D) the read let go";
     await ev("(__T.release(), true)");
     await until(`sagebrush.notebook.store === __entryStore && JSON.stringify(sagebrush.notebook.snapshot()).includes("x = 1")`, 30000, pageState);
     await sleep(300);
-    const v = await ev(`({ state: __entryStore.state, editable: !sagebrush.notebook.cells()[0].ta.readOnly && !document.querySelector('#cells').classList.contains('readonly') })`);
-    ok(v.editable && v.state !== "refused", `(D) the reconnect's read let go: the file shown, the editor editable again (${JSON.stringify(v)})`);
+    // (the hold let go: the notebook no longer read-only; its cells as the entry's mode sets them (run-only while it
+    //  can't write, #8579))
+    const v = await ev(`({ state: __entryStore.state, held: document.querySelector('#cells').classList.contains('readonly'), runOnly: sagebrush.notebook.runOnly ?? null })`);
+    ok(!v.held && v.state !== "refused", `(D) the reconnect's read let go: the file shown, the reconnect's hold let go (${JSON.stringify(v)})`);
   }
   {
     // (C) typed, then Sign out before the read is let go (last: a sign-out ends the project's sessions in this browser)
