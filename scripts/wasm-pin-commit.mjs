@@ -81,8 +81,8 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
   const same = MODULES.every((n) => pins[n] !== undefined && pins[n].sha256 === manifest.modules[n].sha256 && pins[n].bytes === manifest.modules[n].bytes);
   const complete = MODULES.every((n) => pins[n] !== undefined);
   if (recorded === source && same) return { action: "current", lines: ["wasm/pins.json already records this source's build: nothing to commit"] };
-  // (pins of this source that omit a module just added: the ones they have are still held to this build, sec2 on
-  // #16163; only the omitted ones are new)
+  // (pins of this source that omit a module just added: the ones they have are still held to this build (a
+  // review of #16163); only the omitted ones are new)
   const differ = MODULES.filter((n) => pins[n] !== undefined && (pins[n].sha256 !== manifest.modules[n].sha256 || pins[n].bytes !== manifest.modules[n].bytes));
   if (recorded === source && !complete && differ.length) throw new Error(`wasm-pin-commit: wasm/pins.json records this source with other bytes than this run's build for ${differ.join(", ")} (it omits ${MODULES.filter((n) => pins[n] === undefined).join(", ")}): the build isn't reproducible, or the pins were edited by hand (not committed over; look)`);
   if (recorded === source && complete) throw new Error("wasm-pin-commit: wasm/pins.json records this source with other bytes than this run's build: the build isn't reproducible, or the pins were edited by hand (not committed over; look)");
