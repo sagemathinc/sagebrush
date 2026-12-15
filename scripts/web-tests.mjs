@@ -263,12 +263,12 @@ function runParallel(runs, workers, target) {
   const plain = runs.filter((r) => !r.quarantine);
   runs = [...plain.filter((r) => r.solo), ...plain.filter((r) => !r.solo), ...runs.filter((r) => r.quarantine)];
   return new Promise((resolve) => {
-    let next = 0, ran = 0, running = 0, failed = null, stopped = null, solo = false;
+    let next = 0, ran = 0, running = 0, plainRunning = 0, failed = null, stopped = null, solo = false;
     const children = new Map();
     const stop = (sig, code) => {
       if (stopped !== null) return;
       stopped = code;
-      for (const [c, r] of children) (r.quarantine ? killGroup(c, sig) : c.kill(sig));
+      for (const kill of children.values()) kill(sig);
       if (running === 0) resolve(code);
     };
     process.once("SIGTERM", () => stop("SIGTERM", 143));
@@ -281,12 +281,18 @@ function runParallel(runs, workers, target) {
     };
     const start = () => {
       while (running < workers && next < runs.length && failed === null && stopped === null && !solo) {
+        // (no report-only suite starts beside an ordinary one: the ordinary ones are drained first, so nothing a
+        //  report-only suite does (a build, a temporary file) can change an ordinary one's result; and a solo suite,
+        //  report-only too, starts only with nothing running)
+        if (runs[next].quarantine && plainRunning > 0) break;
+        if (runs[next].solo && running > 0) break;
         const r = runs[next++];
         solo = r.solo;
+        if (!r.quarantine) plainRunning++;
         const t0 = Date.now(), out = [];
-        const { child, done: ended } = spawnRun(r, ["ignore", "pipe", "pipe"]);
+        const { child, done: ended, kill } = spawnRun(r, ["ignore", "pipe", "pipe"]);
         running++;
-        children.set(child, r);
+        children.set(child, kill);
         child.stdout.on("data", (d) => out.push(d));
         child.stderr.on("data", (d) => out.push(d));
         let done = false;
@@ -294,10 +300,13 @@ function runParallel(runs, workers, target) {
           if (done) return;
           done = true;
           running--;
+          if (!r.quarantine) plainRunning--;
           if (r.solo) solo = false;
           children.delete(child);
           const s = ((Date.now() - t0) / 1000).toFixed(1);
-          process.stdout.write(`START ${r.target}: ${command(r)}\n${Buffer.concat(out).toString()}`);
+          const text = Buffer.concat(out).toString();
+          // (its output ends its line, so what follows, a ::warning:: above all, starts one of its own)
+          process.stdout.write(`START ${r.target}: ${command(r)}\n${text}${text && !text.endsWith("\n") ? "\n" : ""}`);
           if (r.quarantine) {
             report(r, status, signal, error, timedOut, s);
             ran++;
@@ -322,31 +331,81 @@ function runParallel(runs, workers, target) {
   });
 }
 
-// A suite's process, and a promise of how it ended: {status, signal, error, timedOut}.  A report-only suite's process
-// leads a process group of its own, so its timeout (and its end) also ends what it started, a browser included; past
-// SB_QUARANTINE_TIMEOUT_S (QUARANTINE_TIMEOUT_S) seconds the group is killed and the run counts as timed out.
+// A suite's process, a promise of how it ended ({status, signal, error, timedOut}), and kill(sig), which ends it and,
+// for a report-only suite, everything it started.  A report-only suite's process leads a process group of its own and
+// carries a marker in its environment (QUARANTINE_MARK), which whatever it starts inherits, even a process in a session
+// of its own: web/plotly/browser.mjs starts Chrome detached, out of the group.  It ends when its process exits: then
+// its group and every process with the marker are killed, and its output gets PIPE_GRACE_MS to close, after which the
+// run stops waiting for it (a helper of its that dropped the marker may hold it open).  Past SB_QUARANTINE_TIMEOUT_S
+// (QUARANTINE_TIMEOUT_S) seconds it counts as timed out and is killed the same way; kill(sig) (the job's SIGTERM or
+// SIGINT) sends sig, then SIGKILL after CANCEL_GRACE_MS if it is still there.
 export const QUARANTINE_TIMEOUT_S = 600;
+export const QUARANTINE_MARK = "SB_QUARANTINE_RUN";
+const PIPE_GRACE_MS = 2000, CANCEL_GRACE_MS = 5000;
+let marks = 0;
 function spawnRun(r, stdio) {
-  const child = spawn(r.runner, [...(r.test ? ["--test"] : []), r.file, ...r.args], { stdio, env: runEnv(r), detached: !!r.quarantine });
-  let timer = null, timedOut = false;
-  if (r.quarantine) {
-    const limit = Number(process.env.SB_QUARANTINE_TIMEOUT_S) > 0 ? Number(process.env.SB_QUARANTINE_TIMEOUT_S) : QUARANTINE_TIMEOUT_S;
-    timer = setTimeout(() => { timedOut = true; killGroup(child, "SIGKILL"); }, limit * 1000);
-  }
+  const token = r.quarantine ? `${process.pid}.${++marks}.${Date.now()}` : null;
+  const child = spawn(r.runner, [...(r.test ? ["--test"] : []), r.file, ...r.args], {
+    stdio,
+    env: token ? { ...runEnv(r), [QUARANTINE_MARK]: token } : runEnv(r),
+    detached: !!token,
+  });
+  let exited = false;
+  const killAll = (sig) => {
+    killGroup(child, sig);
+    sweep(token, sig);
+  };
+  const kill = (sig) => {
+    if (!token) return void child.kill(sig);
+    killAll(sig);
+    if (sig !== "SIGKILL") setTimeout(() => { if (!exited) killAll("SIGKILL"); }, CANCEL_GRACE_MS).unref();
+  };
   const done = new Promise((resolve) => {
-    let settled = false;
-    const settle = (status, signal, error) => {
+    if (!token) {
+      let settled = false;
+      const settle = (v) => { if (!settled) { settled = true; resolve(v); } };
+      child.on("error", (error) => settle({ status: null, signal: null, error, timedOut: false }));
+      child.on("close", (status, signal) => settle({ status, signal, error: null, timedOut: false }));
+      return;
+    }
+    let settled = false, timedOut = false;
+    const settle = (v) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      // (what a report-only suite left behind, its group, ends with it)
-      if (r.quarantine) killGroup(child, "SIGKILL");
-      resolve({ status, signal, error, timedOut });
+      resolve({ ...v, timedOut });
     };
-    child.on("error", (e) => settle(null, null, e));
-    child.on("close", (status, signal) => settle(status, signal, null));
+    const limit = Number(process.env.SB_QUARANTINE_TIMEOUT_S) > 0 ? Number(process.env.SB_QUARANTINE_TIMEOUT_S) : QUARANTINE_TIMEOUT_S;
+    const timer = setTimeout(() => { timedOut = true; killAll("SIGKILL"); }, limit * 1000);
+    child.on("error", (error) => settle({ status: null, signal: null, error }));
+    // (its own exit is its result, whatever still holds its output: what it left behind is ended, and its output
+    //  waited for a little, never more)
+    child.on("exit", (status, signal) => {
+      exited = true;
+      clearTimeout(timer);
+      killAll("SIGKILL");
+      const result = { status, signal, error: null };
+      const grace = setTimeout(() => {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        settle(result);
+      }, PIPE_GRACE_MS);
+      child.on("close", () => { clearTimeout(grace); settle(result); });
+    });
   });
-  return { child, done };
+  return { child, done, kill };
+}
+// (every process of ours carrying the marker: sent sig.  Linux's /proc; elsewhere the group alone)
+function sweep(token, sig = "SIGKILL") {
+  if (process.platform !== "linux") return;
+  const want = `${QUARANTINE_MARK}=${token}`;
+  let pids;
+  try { pids = readdirSync("/proc").filter((d) => /^[0-9]+$/.test(d) && Number(d) !== process.pid); } catch { return; }
+  for (const d of pids) {
+    let env;
+    try { env = readFileSync(`/proc/${d}/environ`, "latin1"); } catch { continue; }
+    if (env.split("\0").includes(want)) try { process.kill(Number(d), sig); } catch { /* (gone already) */ }
+  }
 }
 function killGroup(child, sig) {
   try {
@@ -398,10 +457,10 @@ export async function runSuites(runs, label, workers = 1) {
   for (const r of runs) {
     console.log(`START ${r.target}: ${command(r)}`);
     if (r.quarantine) {
-      const t0 = Date.now(), { child, done } = spawnRun(r, "inherit");
+      const t0 = Date.now(), { done, kill } = spawnRun(r, "inherit");
       // (its own process group doesn't get the job's signals: they go to it here, and end the run)
       let stopped = null;
-      const on = (sig, code) => () => { stopped = code; killGroup(child, sig); };
+      const on = (sig, code) => () => { stopped = code; kill(sig); };
       const term = on("SIGTERM", 143), int = on("SIGINT", 130);
       process.once("SIGTERM", term);
       process.once("SIGINT", int);
@@ -409,6 +468,8 @@ export async function runSuites(runs, label, workers = 1) {
       process.off("SIGTERM", term);
       process.off("SIGINT", int);
       if (stopped !== null) return stopped;
+      // (its output went straight to ours and may not have ended its line: the warning starts one of its own)
+      process.stdout.write("\n");
       report(r, status, signal, error, timedOut, ((Date.now() - t0) / 1000).toFixed(1));
       ran++;
       continue;
