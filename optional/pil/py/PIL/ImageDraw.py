@@ -482,7 +482,7 @@ class _PilCanvas:
             self.point(x0, y0)
             return
         big = math.hypot(dx, dy)
-        small = (width - 1) / 2.0
+        small = W(width - 1) / 2.0
         ratio_max = _pil_round_up_d(small) / big
         ratio_min = _pil_round_down_d(small) / big
         dxmin = _pil_round_down_d(ratio_min * dy)
