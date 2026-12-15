@@ -613,12 +613,7 @@ class Session:
         if isinstance(target, RBuiltin):
             if target.name == "ifelse":
                 return self._closure_special(target.name, Lang(sym(target.name), call.args), konts)
-            if isinstance(call.fn, Sym) and call.fn.name != target.name:
-                return self._enter_builtin(target.name, _AliasCall(target.name, call.args, call.fn.name), konts)
-            if isinstance(call, ShownCall):
-                # (still named as R's code calls it: lapply(1, "log", "a") is "Error in FUN(X[[i]], ...)")
-                return self._enter_builtin(target.name, ShownCall(sym(target.name), call.args, call.shown), konts)
-            return self._enter_builtin(target.name, Lang(sym(target.name), call.args), konts)
+            return self._enter_builtin(target.name, _named_call(target.name, call), konts)
         raise RError("attempt to apply non-function")
 
     def _enter_closure(self, closure, call, konts, recall=None):
@@ -850,7 +845,7 @@ class Session:
                 frame = k[1]
                 if frame.via_recall:
                     frames.append("Recall")
-                frames.append(getattr(getattr(frame.call, "shown", frame.call).fn, "name", "<Anonymous>"))
+                frames.append(getattr((getattr(frame.call, "shown", None) or frame.call).fn, "name", "<Anonymous>"))
             elif k[0] == "callback" and k[1].frame_call is not None:
                 frames.extend(_aliased(k[1].frame_call, k[1].frame_names
                                        or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),)))
@@ -1146,7 +1141,8 @@ class Session:
         written = e
         args = self._expand_dots(e.args, builtin=True)
         if args != e.args:
-            e = Lang(e.fn, args)
+            # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN")
+            e = _AliasCall(name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
         f = self.function(name, e)
         if name == "$":
             if len(args) != 2:
@@ -1472,15 +1468,32 @@ class Shortened(str):
     __slots__ = ()
 
 
-class _AliasCall(Lang):
-    """A builtin's call made through another name (r <- read.csv; r(text = "")): the builtin's own call, and the
-    name it was called by, which R writes for the builtin's frame on the "Calls:" line (R 4.5.3, a black box:
-    "Calls: r -> read.table", "Calls: s -> seq.default")."""
+class _AliasCall(ShownCall):
+    """A builtin's call whose caller named it otherwise, as R's sys.call() names it: through another name (r <-
+    read.csv; r(text = "")), as an apply's FUN (lapply(1, lapply, f)), or by a function value rather than a name
+    (do.call(lapply, ...), Map's and mapply's f).  The builtin's own call, with alias, the name R writes for the
+    builtin's frame on the "Calls:" line ("r", "FUN", "<Anonymous>"), and shown, the call its caller made, which
+    an error's header names (r(text = ""), FUN(X[[i]], ...)), or None for the builtin's own call (R 4.5.3, a
+    black box: "Calls: r -> read.table", "Calls: lapply -> FUN -> FUN", "Calls: do.call -> <Anonymous> -> FUN",
+    d <- do.call; d("g", 1) is "Error in d("g", 1) : second argument must be a list")."""
     __slots__ = ("alias",)
 
-    def __init__(self, name, args, alias):
-        Lang.__init__(self, sym(name), args)
+    def __init__(self, name, args, alias, shown=None):
+        ShownCall.__init__(self, sym(name), args, shown)
         self.alias = alias
+
+
+def _named_call(name, call):
+    """call, which reached builtin `name`, as the builtin's own call named as its caller named it (_AliasCall)."""
+    if isinstance(call, ShownCall):
+        alias, shown = call.shown.fn.name, call.shown
+    elif isinstance(call.fn, Sym):
+        alias, shown = call.fn.name, call
+    else:
+        alias, shown = "<Anonymous>", None
+    if alias == name and shown is call:
+        return Lang(sym(name), call.args)
+    return _AliasCall(name, call.args, alias, shown)
 
 
 def _aliased(e, names):

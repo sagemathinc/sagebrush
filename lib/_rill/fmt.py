@@ -427,8 +427,8 @@ def _pieces(e, scipen=None):
 
 def _expand(e, scipen=None, closure_block=False):
     """One node: its text, or its parts (text, BREAK and child nodes) in order."""
-    if isinstance(e, ShownCall):
-        # (a builtin's call of a function, as R's own code makes it: FUN(X[[i]], ...))
+    if isinstance(e, ShownCall) and e.shown is not None:
+        # (a call named as its caller made it: R's own code's FUN(X[[i]], ...), or an alias's d("g", 1))
         return [e.shown]
     from .eval import _Literal
     if isinstance(e, _Literal) and (isinstance(e.value, RVector) or e.value is NULL):

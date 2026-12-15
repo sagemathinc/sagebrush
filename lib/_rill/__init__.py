@@ -39,7 +39,7 @@ def _error_text(message, call, frames=None, scipen=None):
     head = "Error in %s : " % fmt.deparse_call_line(call, scipen=scipen)
     first = message.split("\n", 1)[0]
     text = head + "\n  " + message if len(head) + len(first) > ERROR_LINE else head + message
-    if frames and not (len(frames) == 1 and getattr(call.fn, "name", None) == frames[0]):
+    if frames and not (len(frames) == 1 and getattr((getattr(call, "shown", None) or call).fn, "name", None) == frames[0]):
         text += "\nCalls: " + (_calls_line(frames) or " -> ".join(frames))
     return text
 

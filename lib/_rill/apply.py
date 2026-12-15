@@ -4,7 +4,7 @@ import math
 
 from . import mem
 from .args import Closure, match
-from .eval import Callback, NotSupported, RError, _Promise, _condition
+from .eval import Callback, NotSupported, RError, _Promise, _aliased, _condition
 from .lists import RANK, _element, names_of
 from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, sym
 
@@ -48,8 +48,24 @@ def _invoke(target, args, extra=(), shown=None):
 
 
 def _framed(call, name, steps):
-    """name's Callback: what its steps evaluate runs under call's frame and its frames (FRAMES), as R's closure."""
-    return Callback(steps, preserve_visibility=name == "do.call", frame_call=call, frame_names=FRAMES[name])
+    """name's Callback: what its steps evaluate runs under call's frame and its frames (FRAMES), as R's closure.
+    steps: a function of the Callback, giving its steps, which may change its frames as R's closure goes on."""
+    callback = Callback(None, preserve_visibility=name == "do.call", frame_call=call, frame_names=FRAMES[name])
+    callback.steps = steps(callback)
+    return callback
+
+
+def _in_isfalse(callback, value, arg):
+    """value, forced as R's closure forces it in !isFALSE(arg), after its own call of lapply or the function has
+    returned: under its own frame and isFALSE's (R 4.5.3: sapply(1, function(i) i, simplify = stop("x")) is
+    "Error in isFALSE(simplify) : x", "Calls: sapply -> isFALSE"; s <- sapply is "Calls: s -> isFALSE")."""
+    call, names = callback.frame_call, callback.frame_names
+    callback.frame_call = Lang(sym("isFALSE"), [(None, sym(arg))])
+    callback.frame_names = (*_aliased(call, names), "isFALSE")
+    try:
+        return (yield from _force(value, call))
+    finally:
+        callback.frame_call, callback.frame_names = call, names
 
 
 def _own_errors(call, name, steps):
@@ -148,7 +164,7 @@ def _simplify(result, scalar_names=True):
         return _make(out_type, data, width, n, names_of(first), names)
 
 
-def _iterate(sess, call, args, name):
+def _iterate(sess, call, args, name, callback=None):
     options = {"lapply": (), "sapply": ("simplify", "USE.NAMES"), "vapply": ("FUN.VALUE", "USE.NAMES")}
     vals, extra = _args(args, ("X", "FUN", *options[name]))
     target = yield from _target(sess, vals["FUN"], call)
@@ -168,11 +184,14 @@ def _iterate(sess, call, args, name):
         for i in range(n):
             data.append((yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL)))
         if name == "sapply":
+            # (lapply has returned: what sapply forces now is under its own frame alone, R 4.5.3: sapply(1, function(i)
+            # i, USE.NAMES = stop("x")) has no "Calls:" line)
+            callback.frame_names = ("sapply",)
             use_names = _condition((yield from _force(vals["USE.NAMES"], call)), call) if "USE.NAMES" in vals else True
             if use_names and names is None and isinstance(x, RVector) and x.type == "character":
                 names = x
             if "simplify" in vals:
-                vals["simplify"] = yield from _force(vals["simplify"], call)
+                vals["simplify"] = yield from _in_isfalse(callback, vals["simplify"], "simplify")
         result = RList(data, _names(names))
         if name == "sapply" and _simplify_flag(vals, "simplify", call):
             return _simplify(result)
@@ -211,15 +230,15 @@ def _typed(sess, call, template, target, x, names, extra, use_names):
 
 
 def lapply(sess, call, args):
-    return _framed(call, "lapply", _iterate(sess, call, args, "lapply"))
+    return _framed(call, "lapply", lambda callback: _iterate(sess, call, args, "lapply"))
 
 
 def sapply(sess, call, args):
-    return _framed(call, "sapply", _iterate(sess, call, args, "sapply"))
+    return _framed(call, "sapply", lambda callback: _iterate(sess, call, args, "sapply", callback))
 
 
 def vapply(sess, call, args):
-    return _framed(call, "vapply", _own_errors(call, "vapply", _iterate(sess, call, args, "vapply")))
+    return _framed(call, "vapply", lambda callback: _own_errors(call, "vapply", _iterate(sess, call, args, "vapply")))
 
 
 def _tagged(v):
@@ -227,7 +246,7 @@ def _tagged(v):
     return [(names.data[i] or None if names is not None else None, val) for i, val in enumerate(v.data)]
 
 
-def _multi(sess, call, args, map_only):
+def _multi(sess, call, args, map_only, callback=None):
     vals, rest = _args(args, ("f",) if map_only else ("FUN", "MoreArgs", "SIMPLIFY", "USE.NAMES"))
     name = "Map" if map_only else "mapply"
     target = yield from _target(sess, vals["f" if map_only else "FUN"], call)
@@ -242,7 +261,7 @@ def _multi(sess, call, args, map_only):
         if "USE.NAMES" in vals:
             _condition((yield from _force(vals["USE.NAMES"], call)), call)
         if "SIMPLIFY" in vals:
-            yield from _force(vals["SIMPLIFY"], call)
+            yield from _in_isfalse(callback, vals["SIMPLIFY"], "SIMPLIFY")
         return RList([])
     n = max(sizes)
     if any(n % k for k in sizes):
@@ -261,7 +280,7 @@ def _multi(sess, call, args, map_only):
             if names is None and isinstance(first, RVector) and first.type == "character":
                 names = first
         if "SIMPLIFY" in vals:
-            vals["SIMPLIFY"] = yield from _force(vals["SIMPLIFY"], call)
+            vals["SIMPLIFY"] = yield from _in_isfalse(callback, vals["SIMPLIFY"], "SIMPLIFY")
         if names is not None and len(names) != n:
             with mem.reserve(n, "character"):
                 names = chr_(names.data + [None] * (n - len(names)))
@@ -270,11 +289,11 @@ def _multi(sess, call, args, map_only):
 
 
 def mapply(sess, call, args):
-    return _framed(call, "mapply", _multi(sess, call, args, False))
+    return _framed(call, "mapply", lambda callback: _multi(sess, call, args, False, callback))
 
 
 def Map(sess, call, args):
-    return _framed(call, "Map", _multi(sess, call, args, True))
+    return _framed(call, "Map", lambda callback: _multi(sess, call, args, True, callback))
 
 
 def _has_jump(v):
@@ -296,13 +315,18 @@ def _do_call(sess, call, vals):
     if env is not None and env.frame is None and env is not GLOBAL_ENV:
         raise NotSupported("do.call() in a formula's non-global environment")
     what = vals["what"]
-    if isinstance(what, RVector) and what.type == "character" and len(what) == 1 and what.data[0] is not None:
-        target = sym(what.data[0])
-    else:
-        target = yield from _target(sess, what, call)
     arguments = vals["args"]
     if not isinstance(arguments, RList):
         raise RError("second argument must be a list", call)
+    if isinstance(what, RVector) and what.type == "character" and len(what) == 1 and what.data[0] is not None:
+        target = sym(what.data[0])
+    elif not isinstance(what, (RClosure, RBuiltin)) and not (isinstance(what, RVector) and what.type == "character"
+                                                             and len(what) == 1):
+        # (R 4.5.3: lapply(list(1), do.call, list(1)) is "Error in FUN(X[[i]], ...) : 'what' must be a function or
+        # character string", once args is a list)
+        raise RError("'what' must be a function or character string", call)
+    else:
+        target = yield from _target(sess, what, call)
     quote = _flag(vals, "quote", False, call)
     if env is not None and not quote and any(_has_jump(v) for v in arguments.data):
         # (a break or next forced in envir must not reach a loop outside do.call; Rill can't scope that yet)
@@ -318,7 +342,7 @@ def _do_call(sess, call, vals):
 
 
 def do_call(sess, call, args):
-    return _framed(call, "do.call", _own_errors(call, "do.call", _do_call(sess, call, dict(args))))
+    return _framed(call, "do.call", lambda callback: _own_errors(call, "do.call", _do_call(sess, call, dict(args))))
 
 
 def _reduce(sess, call, vals):

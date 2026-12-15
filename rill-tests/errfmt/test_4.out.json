@@ -275,6 +275,150 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 3\n"
+  },
+  {
+   "id": "lapply-as-lapply-fun",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : x\nCalls: lapply -> FUN -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lapply-as-sapply-fun",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : x\nCalls: sapply -> lapply -> FUN -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sapply-as-lapply-fun",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : x\nCalls: lapply -> FUN -> lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "vapply-as-lapply-fun",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : x\nCalls: lapply -> FUN -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "do-call-as-lapply-fun",
+   "status": 1,
+   "stderr": "Error in g(1) : x\nCalls: lapply -> FUN -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "do-call-as-lapply-fun-own-error",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : 'what' must be a function or character string\nCalls: lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "do-call-lapply-value",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : x\nCalls: do.call -> <Anonymous> -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "do-call-sapply-value",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : x\nCalls: do.call -> <Anonymous> -> lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "do-call-vapply-value",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : x\nCalls: do.call -> <Anonymous> -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "map-lapply-value",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : x\nCalls: Map -> mapply -> <Anonymous> -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mapply-lapply-value",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : x\nCalls: mapply -> <Anonymous> -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lapply-parenthesized",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : x\nCalls: <Anonymous> -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "do-call-alias-own-error",
+   "status": 1,
+   "stderr": "Error in d(\"g\", 1) : second argument must be a list\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "do-call-alias-own-error-in-closure",
+   "status": 1,
+   "stderr": "Error in d(\"g\", 1) : second argument must be a list\nCalls: f -> d\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "vapply-alias-own-error",
+   "status": 1,
+   "stderr": "Error in v(1, function(i) 1:2, 0) : values must be length 1,\n but FUN(X[[1]]) result is length 2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "vapply-alias-own-error-in-closure",
+   "status": 1,
+   "stderr": "Error in v(1, function(i) 1:2, 0) : values must be length 1,\n but FUN(X[[1]]) result is length 2\nCalls: f -> v\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lapply-alias-forwarded",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : x\nCalls: f -> l -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sapply-use-names-error",
+   "status": 1,
+   "stderr": "Error in sapply(1, function(i) i, USE.NAMES = stop(\"x\")) : x\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sapply-use-names-error-in-closure",
+   "status": 1,
+   "stderr": "Error in sapply(1, function(i) i, USE.NAMES = stop(\"x\")) : x\nCalls: f -> sapply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sapply-simplify-error",
+   "status": 1,
+   "stderr": "Error in isFALSE(simplify) : x\nCalls: sapply -> isFALSE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sapply-alias-simplify-error",
+   "status": 1,
+   "stderr": "Error in isFALSE(simplify) : x\nCalls: s -> isFALSE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mapply-simplify-error",
+   "status": 1,
+   "stderr": "Error in isFALSE(SIMPLIFY) : x\nCalls: mapply -> isFALSE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mapply-simplify-error-empty",
+   "status": 1,
+   "stderr": "Error in isFALSE(SIMPLIFY) : x\nCalls: mapply -> isFALSE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mapply-use-names-error",
+   "status": 1,
+   "stderr": "Error in mapply(function(i) i, 1, USE.NAMES = stop(\"x\")) : x\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/errfmt/test_4.R",

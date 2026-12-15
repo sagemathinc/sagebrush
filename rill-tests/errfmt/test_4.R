@@ -91,3 +91,51 @@ fé <- function(i) stop("x"); ééééééééééééééééééééé <- func
 lapply(1:2, function(i) return(i * 2))
 #-- do-call-value
 f <- function(a, b) a + b; do.call("f", list(1, b = 2))
+#-- lapply-as-lapply-fun
+lapply(list(1), lapply, function(i) stop("x"))
+#-- lapply-as-sapply-fun
+sapply(list(1), lapply, function(i) stop("x"))
+#-- sapply-as-lapply-fun
+lapply(list(1), sapply, function(i) stop("x"))
+#-- vapply-as-lapply-fun
+lapply(list(1), vapply, function(i) stop("x"), 0)
+#-- do-call-as-lapply-fun
+g <- function(i) stop("x"); lapply(list("g"), do.call, list(1))
+#-- do-call-as-lapply-fun-own-error
+lapply(list(1), do.call, list(1))
+#-- do-call-lapply-value
+do.call(lapply, list(1, function(i) stop("x")))
+#-- do-call-sapply-value
+do.call(sapply, list(1, function(i) stop("x")))
+#-- do-call-vapply-value
+do.call(vapply, list(1, function(i) stop("x"), 0))
+#-- map-lapply-value
+Map(lapply, list(1), list(function(i) stop("x")))
+#-- mapply-lapply-value
+mapply(lapply, list(1), list(function(i) stop("x")))
+#-- lapply-parenthesized
+(lapply)(1, function(i) stop("x"))
+#-- do-call-alias-own-error
+d <- do.call; d("g", 1)
+#-- do-call-alias-own-error-in-closure
+d <- do.call; f <- function() d("g", 1); f()
+#-- vapply-alias-own-error
+v <- vapply; v(1, function(i) 1:2, 0)
+#-- vapply-alias-own-error-in-closure
+f <- function() { v <- vapply; v(1, function(i) 1:2, 0) }; f()
+#-- lapply-alias-forwarded
+l <- lapply; f <- function(...) l(...); f(1, function(i) stop("x"))
+#-- sapply-use-names-error
+sapply(1, function(i)i, USE.NAMES=stop("x"))
+#-- sapply-use-names-error-in-closure
+f <- function() sapply(1, function(i)i, USE.NAMES=stop("x")); f()
+#-- sapply-simplify-error
+sapply(1, function(i)i, simplify=stop("x"))
+#-- sapply-alias-simplify-error
+s <- sapply; s(1, function(i)i, simplify=stop("x"))
+#-- mapply-simplify-error
+mapply(function(i)i, 1, SIMPLIFY=stop("x"))
+#-- mapply-simplify-error-empty
+mapply(function(i)i, NULL, SIMPLIFY=stop("x"))
+#-- mapply-use-names-error
+mapply(function(i)i, 1, USE.NAMES=stop("x"))
