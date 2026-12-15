@@ -60,6 +60,43 @@ const OV_STEPS_MAX = 100;   // (a frame's steps, at most)
 const BEAMER_CMDS = new Set(["only", "uncover", "visible", "invisible", "pause", "onslide", "alt"]);
 let beamer = false;
 export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV_STEPS_MAX }); beamer = true; }
+// (a preamble as LaTeX reads it: the spaces between its entries dropped (inside braces they are the entries' own),
+//  then each *{n}{cols} at brace depth 0 repeated, nested ones too, n at most 50, in at most 4,000 characters)
+function expandStars(s) {
+  let t = "";
+  for (let d = 0, k = 0; k < s.length; k++) { const c = s[k]; if (c === "{") d++; else if (c === "}") d--; if (d > 0 || !/\s/.test(c)) t += c; }
+  for (let guard = 0; guard < 400; guard++) {
+    let i = -1;
+    for (let d = 0, k = 0; k < t.length - 1; k++) { if (t[k] === "{") d++; else if (t[k] === "}") d--; else if (d === 0 && t[k] === "*" && t[k + 1] === "{") { i = k; break; } }
+    if (i < 0) break;
+    const e1 = braceEnd(t, i + 1);
+    if (e1 < 0 || t[e1 + 1] !== "{") break;
+    const e2 = braceEnd(t, e1 + 1);
+    if (e2 < 0) break;
+    const rep = t.slice(e1 + 2, e2).repeat(Math.max(0, Math.min(50, texCount(t.slice(i + 2, e1)) || 0)));
+    if (t.length - (e2 + 1 - i) + rep.length > 4000) break;
+    t = t.slice(0, i) + rep + t.slice(e2 + 1);
+    // (a repeated part's own spaces are the preamble's too)
+    let u = ""; for (let d = 0, k = 0; k < t.length; k++) { const c = t[k]; if (c === "{") d++; else if (c === "}") d--; if (d > 0 || !/\s/.test(c)) u += c; } t = u;
+  }
+  return t;
+}
+// (the index of the brace closing the one at i, or -1)
+function braceEnd(s, i) { for (let d = 0, q = i; q < s.length; q++) { if (s[q] === "{") d++; else if (s[q] === "}" && --d === 0) return q; } return -1; }
+// (a TeX <number> as written: decimal, 'octal, "hex, or a \numexpr (nested ones too: each opens a parenthesis, its
+//  \relax closes it) of such numbers with + - * / and parentheses; TeX rounds a division half away from zero); else NaN
+function texCount(t) {
+  t = String(t).trim();
+  const num = (x) => (x[0] === "'" ? parseInt(x.slice(1), 8) : x[0] === '"' ? parseInt(x.slice(1), 16) : parseInt(x, 10));
+  if (!/^\\numexpr/.test(t)) { const m = /^([-+]?)\s*('[0-7]+|"[0-9A-F]+|\d+)/.exec(t); return m ? (m[1] === "-" ? -1 : 1) * num(m[2]) : NaN; }
+  const src = t.replace(/\\numexpr/g, "(").replace(/\\relax/g, ")");
+  if (/[^-+*/()0-9A-F'"\s]/.test(src)) return NaN;
+  const tok = src.match(/'[0-7]+|"[0-9A-F]+|\d+|[-+*/()]/g) ?? []; let k = 0;
+  const atom = () => { const x = tok[k++]; if (x === undefined) return NaN; if (x === "(") { const v = sum(); if (tok[k] === ")") k++; return v; } if (x === "-") return -atom(); if (x === "+") return atom(); return num(x); };
+  const prod = () => { let v = atom(); while (tok[k] === "*" || tok[k] === "/") { const o = tok[k++], r = atom(); if (o === "*") v *= r; else { const q = v / r; v = Math.sign(q) * Math.round(Math.abs(q)); } } return v; };
+  const sum = () => { let v = prod(); while (tok[k] === "+" || tok[k] === "-") { const o = tok[k++], r = prod(); v = o === "+" ? v + r : v - r; } return v; };
+  const v = sum(); return Number.isFinite(v) ? v : NaN;
+}
 function cssDim(s) {
   const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(pt|mm|cm|in|em|ex|bp|pc|px|sp|\\textwidth|\\linewidth|\\columnwidth|\\hsize|\\textheight)?/.exec(String(s));
   if (!m) return null;
@@ -464,7 +501,7 @@ class Renderer {
     this.refs = []; this.toc = []; this.fnotes = []; this.bib = new Map(); this.bibN = 0;
     this.meta = { title: null, author: null, date: null, thanks: [] };
     // (the SageTeX items in each title field, shown where \\maketitle or \\titlepage prints it: run, sageField)
-    this.metaSage = { title: [], author: [], date: [], institute: [], thanks: [] }; this.sageField = null;
+    this.metaSage = { title: [], subtitle: [], author: [], date: [], institute: [], thanks: [] }; this.sageField = null;
     this.macros = { "\\varheartsuit": "\\heartsuit", "\\vardiamondsuit": "\\diamondsuit" }; this.macroSig = ""; this.colors = {};
     this.boxes = new Map(); this.boxUsed = 0;   // (saved boxes: \sbox, \savebox, lrbox; shown by \usebox, BOX_MAX for the copies)
     this.unknown = new Map(); this.stats = { katexErrors: 0, katexErrorSamples: [], katexWarnings: 0, unknownCommands: 0 };
@@ -1057,7 +1094,7 @@ class Renderer {
         const pre = d === 1 ? "" : d === 2 ? t[0] : t[0] + "(" + t[1] + ")" + (d >= 4 ? t[2] : "");
         // (an item of a list with its own label= or ref= is that alone, as enumitem gives it: Sa), not T1)Sa))
         this.setTarget(L.refTpl != null ? t[t.length - 1] : pre + t[t.length - 1], "", "item");
-      } else if (kind === "item") lbl = tpl !== null ? this.labelHtml(tpl, false) : ["•", "–", "∗", "·"][Math.min(depth, 4) - 1];
+      } else if (kind === "item") lbl = tpl !== null ? this.labelHtml(tpl, false) : (this.itemLbls ?? ["•", "–", "∗", "·"])[Math.min(depth, 4) - 1];
       else lbl = "";
       const id = this.nid("it"); if (kind === "enum" && !o) this.target.id = id;
       L.li = flow.open("li", ' id="' + id + '"' + (spec ? ' class="ov" data-ov="' + esc(spec) + '" data-ovm="uncover"' : ""), kind === "desc" ? (lbl ? '<span class="dlabel">' + lbl + "</span> " : "") : '<span class="lbl">' + lbl + "</span>");
@@ -1104,14 +1141,37 @@ class Renderer {
     const [specN, j2] = this.arg(kids, j);
     kids = kids.slice(j2 + 1);
     // column spec
-    const spec = this.str(specN); const cols = []; let borderL = false;
-    for (let s = spec.replace(/\*\{(\d+)\}\{([^{}]*)\}/g, (_, k, x) => x.repeat(Math.min(50, +k))), p = 0; p < s.length; p++) {
-      const ch = s[p];
-      if (ch === "|") { if (cols.length) cols[cols.length - 1].br = true; else borderL = true; continue; }
-      if ("lcrX".includes(ch)) { cols.push({ al: ch === "X" ? "l" : ch, x: ch === "X" }); continue; }
-      if ("pmb".includes(ch) && s[p + 1] === "{") { let d = 0, q = p + 1; for (; q < s.length; q++) { if (s[q] === "{") d++; else if (s[q] === "}" && --d === 0) break; } cols.push({ al: "l", w: cssDim(s.slice(p + 2, q)) }); p = q; continue; }
-      if ((ch === "@" || ch === ">" || ch === "<" || ch === "!") && s[p + 1] === "{") { let d = 0, q = p + 1; for (; q < s.length; q++) { if (s[q] === "{") d++; else if (s[q] === "}" && --d === 0) break; } p = q; continue; }
+    // (the preamble as LaTeX reads it (expandStars): its columns and, between them, @{...} material, each a slot of
+    //  its own (a cell of its own in every row, so it lines up down the table, as LaTeX's does), | rules counted on the
+    //  slot before them (|| a double rule), a p/m/b width with its sign; a column next to @ material has no padding on
+    //  that side)
+    const spec = this.str(specN), slots = [], cols = [];
+    let borderL = 0;
+    for (let s = expandStars(spec), p = 0; p < s.length; p++) {
+      const ch = s[p], q = s[p + 1] === "{" ? braceEnd(s, p + 1) : -1;
+      if (ch === "|") { if (slots.length) slots[slots.length - 1].br = (slots[slots.length - 1].br || 0) + 1; else borderL++; continue; }
+      if ("lcrX".includes(ch)) { const c = { col: true, al: ch === "X" ? "l" : ch, x: ch === "X" }; slots.push(c); cols.push(c); continue; }
+      if ("pmb".includes(ch) && q > 0) { const c = { col: true, al: "l", w: cssDim(s.slice(p + 2, q).trim().replace(/^\+\s*/, "")) }; slots.push(c); cols.push(c); p = q; continue; }
+      if (ch === "@" && q > 0) { slots.push({ sep: s.slice(p + 2, q) }); p = q; continue; }
+      if ((ch === ">" || ch === "<" || ch === "!") && q > 0) { p = q; continue; }
     }
+    slots.forEach((sl, k) => { if (!sl.col) return; if (slots[k - 1]?.sep !== undefined) sl.padL = true; if (slots[k + 1]?.sep !== undefined) sl.padR = true; });
+    // (@ material's text: plain text, a braced group's, $math$, \textbf / \textit / \emph of text; anything else, its
+    //  room only)
+    const atText = (t) => {
+      if (/^\s+$/.test(t)) return "&nbsp;";   // (@{ }: a space between the columns)
+      // (spaces around the material are its own: @{ to } is " to ")
+      const lead = /^\s/.test(t) ? "&nbsp;" : "", trail = /\s$/.test(t) && t.trim() ? "&nbsp;" : "";
+      const inner = (() => {
+      t = String(t).trim();
+      let m;
+      if ((m = /^\{([^{}]*)\}$/.exec(t))) t = m[1];
+      if ((m = /^\$([^$]*)\$$/.exec(t))) return this.math(m[1], false);
+      if ((m = /^\\(textbf|textit|emph)\s*\{([^{}\\$]*)\}$/.exec(t))) return "<span class=\"" + (m[1] === "textbf" ? "b" : "it") + "\">" + esc(m[2]) + "</span>";
+      return /[\\{}$]/.test(t) ? "" : esc(t);
+      })();
+      return inner ? lead + inner + trail : "";
+    };
     if (n.env === "array") return this.arrayEnv(n, ctx, flow);
     const rows = [{ cells: [[]], top: false }];
     for (let k = 0; k < kids.length; k++) {
@@ -1133,27 +1193,62 @@ class Renderer {
     // (without an X column the width only for l, c and r columns spread by \extracolsep{\fill}: p columns keep their
     //  widths, the extra space between them, which a table can't draw, so not taken)
     const spread = tw && (nX || (/\\extracolsep\s*\{\s*\\fill/.test(spec) && !cols.some((c) => c.w)));
-    let h = '<table class="tabular' + (borderL ? " bl" : "") + '"' + (spread ? ' style="width:' + tw + '"' : "") + "><tbody>";
+    let h = '<table class="tabular' + (borderL === 1 ? " bl" : "") + '"' + (spread ? ' style="width:' + tw + '"' : "") + "><tbody>";
+    const rule = (k) => (k > 1 ? "3px double currentColor" : "1px solid currentColor");
+    // (an @ slot's cell; blank (its room only) where a \multicolumn replaced the template it belongs to)
+    const sepTd = (sl, blank) => '<td class="tsep" style="padding:0;' + (sl.br && !blank ? "border-right:" + rule(sl.br) + ";" : "") + '">' + (blank ? "" : atText(sl.sep)) + "</td>";
+    // (the @ material between column k's slot and the next column's (or the end): column k's own, as LaTeX's
+    //  template has it; the leading material, before the first column, the first column's)
+    const sepsAfter = (k, blank) => { let o = ""; for (let q = colAt[k] + 1; q < slots.length && !slots[q].col; q++) if (slots[q].sep !== undefined) o += sepTd(slots[q], blank); return o; };
+    const sepsLead = (blank) => { let o = ""; for (let q = 0; q < slots.length && !slots[q].col; q++) if (slots[q].sep !== undefined) o += sepTd(slots[q], blank); return o; };
+    const colAt = cols.map((c) => slots.indexOf(c));
     for (const r of rows) {
       h += "<tr" + (r.top ? ' class="ht"' : "") + (r.bottom ? ' style="border-bottom:1px solid currentColor"' : "") + ">";
-      let ci = 0;
+      let ci = 0, at = 0;   // (the next column, and the next slot to draw)
       for (const cell of r.cells) {
-        let span = 1, al = (cols[ci] || {}).al || "l", content = cell;
-        // \multicolumn{n}{spec}{text}
-        const first = cell.findIndex((y) => !this.isSp(y));
+        let span = 1, al = (cols[ci] || {}).al || "l", content = cell, mc = null;
+        const mcLead = [], mcTrail = [];
+        // \multicolumn{n}{spec}{text}, then what follows it in the cell (its text a group: the span's \bfseries not the
+        // rest's); n a TeX number (texCount); a blank line before it skipped, as TeX skips it there; its spec's rules
+        // (its @ material dropped first) and width in place of the columns'
+        const first = cell.findIndex((y) => !this.isSp(y) && this.csName(y) !== "par");
         if (first >= 0 && this.csName(cell[first]) === "multicolumn") {
-          const [a1, q1] = this.arg(cell, first); const [a2, q2] = this.arg(cell, q1); const [a3] = this.arg(cell, q2);
-          span = Math.max(1, Math.min(50, parseInt(this.str(a1), 10) || 1)); const sp = this.str(a2); al = /c/.test(sp) ? "c" : /r/.test(sp) ? "r" : "l"; content = a3;
+          const [a1, q1] = this.arg(cell, first); const [a2, q2] = this.arg(cell, q1); const [a3, q3] = this.arg(cell, q2);
+          span = Math.max(1, Math.min(50, texCount(this.str(a1)) || 1));
+          // (its own @ material kept: before its column's letter, drawn before the text; after it, after the text, with no
+          //  padding on that side (an r@{\%} span's 100 is 100%); its > < ! material dropped)
+          const raw = expandStars(this.str(a2)); let sp = "", seen = false;
+          for (let p = 0; p < raw.length; p++) {
+            const ch = raw[p], q = "@><!".includes(ch) && raw[p + 1] === "{" ? braceEnd(raw, p + 1) : -1;
+            if (q > 0) { if (ch === "@") (seen ? mcTrail : mcLead).push(raw.slice(p + 2, q)); p = q; continue; }
+            if ("lcrpmbX".includes(ch)) seen = true;
+            sp += ch;
+          }
+          al = /c/.test(sp) ? "c" : /r/.test(sp) ? "r" : "l";
+          content = [{ t: "g", kids: a3 }].concat(cell.slice(q3 + 1));
+          const pm = /[pmb]\{([^{}]*)\}/.exec(sp);
+          mc = { l: (/^\|+/.exec(sp) ?? [""])[0].length, r: (/\|+$/.exec(sp) ?? [""])[0].length, w: pm ? cssDim(pm[1].trim().replace(/^\+\s*/, "")) : null };
         }
-        const col = cols[ci] || {};
-        // (in a tabularx: an X column its share, its content not widening it (max-width 0: the browser's auto layout then
-        //  gives each X column the same width); a p column its width, kept (min-width); l, c and r their text's width)
+        // (the row's leading @ material, before its first cell: blank under a \multicolumn there, whose own template
+        //  replaces the first column's)
+        const s0 = ci < cols.length ? colAt[ci] : slots.length;
+        if (ci === 0) h += sepsLead(!!mc);
+        const lastCol = Math.min(cols.length, ci + span) - 1, s1 = lastCol >= ci ? colAt[lastCol] : s0;
+        const col = mc ? {} : cols[ci] || {}, last = slots[s1] || {};
+        const w = mc ? mc.w : col.w, br = mc ? mc.r : last.br, bl = mc ? mc.l : ci === 0 && borderL > 1 ? borderL : 0;
         // (an X column: its share of the width; never narrower than what it holds can't break into (a word, an \mbox, a
         //  spanning heading), so no entry is drawn over the next one: when the shares can't all be kept, the browser
         //  widens the column that needs it, as TeX widens an overfull one)
-        const style = (tw && nX && span === 1 ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;" : col.w ? "width:" + col.w + ";min-width:" + col.w + ";" : "width:0;white-space:nowrap;") : col.w ? "width:" + col.w + ";" : "") + (col.br ? "border-right:1px solid currentColor;" : "");
-        h += "<td" + (span > 1 ? ' colspan="' + span + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + this.inline(content, cctx) + "</td>";
-        ci += span;
+        const style = (tw && nX && span === 1 && !mc ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;" : w ? "width:" + w + ";min-width:" + w + ";" : "width:0;white-space:nowrap;") : w ? "width:" + w + ";" : "")
+          + (bl ? "border-left:" + rule(bl) + ";" : mc && ci === 0 && borderL === 1 ? "border-left:none;" : "") + (br ? "border-right:" + rule(br) + ";" : "")
+          + (mc ? (mcLead.length ? "padding-left:0;" : "") + (mcTrail.length ? "padding-right:0;" : "") : (col.padL ? "padding-left:0;" : "") + ((span === 1 ? col.padR : last.padR) ? "padding-right:0;" : ""));
+        // (a span takes every slot it covers: its columns and the material between them)
+        const cs = Math.max(1, s1 - s0 + 1);
+        h += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + mcLead.map(atText).join("") + this.inline(content, cctx) + mcTrail.map(atText).join("") + "</td>";
+        // (the @ material after the cell's last column, its template's: blank under a \multicolumn, whose own spec
+        //  replaces it (an r@{\%} column's \multicolumn{1}{r}{250} is 250, not 250%); there even when the row stops here)
+        if (lastCol >= ci && lastCol < cols.length) h += sepsAfter(lastCol, !!mc);
+        ci += span; at = s1 + 1;
       }
       h += "</tr>";
     }
@@ -1428,10 +1523,10 @@ class Renderer {
   noDate() { return /^(acmart|IEEEtran)$/.test(this.cls || ""); }
   titleHtml() {
     const m = this.meta;
-    if (!m.title && !m.author) return "";
+    if (!m.title && !m.author && !m.subtitle) return "";
     const date = this.noDate() ? "" : m.date !== null ? m.date : this.ams() ? "" : esc(new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }));
     const notes = (m.subjclass ? "<div><i>" + m.subjclass.year + " Mathematics Subject Classification.</i> " + m.subjclass.h + "</div>" : "") + (m.keywords ? "<div><i>Key words and phrases.</i> " + m.keywords + "</div>" : "");
-    return '<div class="titleblock">' + (m.title ? '<div class="title">' + m.title + "</div>" : "") + (m.author ? '<div class="author">' + m.author + "</div>" : "") + (m.institute ? '<div class="institute">' + m.institute + "</div>" : "") + (date ? '<div class="date">' + date + "</div>" : "") +
+    return '<div class="titleblock">' + (m.title ? '<div class="title">' + m.title + "</div>" : "") + (m.subtitle ? '<div class="subtitle">' + m.subtitle + "</div>" : "") + (this.titleRule?.() ?? "") + (m.author ? '<div class="author">' + m.author + "</div>" : "") + (m.institute ? '<div class="institute">' + m.institute + "</div>" : "") + (date ? '<div class="date">' + date + "</div>" : "") +
       (m.thanks.length || notes ? '<div class="thanks">' + m.thanks.map((t) => "<div>* " + t + "</div>").join("") + notes + "</div>" : "") + "</div>" + (this.absInTitle || "");
   }
 
@@ -1451,7 +1546,8 @@ class Renderer {
     this.inPreamble = true; this.walk(pre, ctx, new Flow(false)); this.inPreamble = false;
     this.macroSig = String(Object.keys(this.macros).length) + ":" + Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";").length;
     const flow = new Flow(false);
-    this.walk(body, { st: { al: "" } }, flow);
+    // (the body's context: a fresh style, and what the preamble set that lasts (beamer's colours, engine/beamer.mjs))
+    this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl }, flow);
     this.flushFootnotes(flow);
     let chunks = flow.finish();
     this.chunkPos = chunks.map((_, k) => flow.rootPos[k] ?? -1);
@@ -1460,8 +1556,8 @@ class Renderer {
     // (a title field's items are shown if the title block is printed (a \maketitle or \titlepage chunk) and has that
     //  field, as titleHtml writes it)
     // eslint-disable-next-line no-control-regex
-    if (chunks.some((c) => c.includes("\u0001TITLE\u0002")) && (this.meta.title || this.meta.author)) {
-      const m = this.meta, printed = { title: !!m.title, author: !!m.author, institute: !!m.institute, date: m.date === null || !!m.date, thanks: m.thanks.length > 0 };
+    if (chunks.some((c) => c.includes("\u0001TITLE\u0002")) && (this.meta.title || this.meta.author || this.meta.subtitle)) {
+      const m = this.meta, printed = { title: !!m.title, subtitle: !!m.subtitle, author: !!m.author, institute: !!m.institute, date: m.date === null || !!m.date, thanks: m.thanks.length > 0 };
       for (const f of Object.keys(printed)) if (printed[f]) for (const k of this.metaSage[f]) this.sageShown.add(k);
     }
     // (and those beamer's furniture shows: engine/beamer.mjs)
@@ -1473,14 +1569,14 @@ class Renderer {
     // resolve references, the table of contents and the title block
     // (the AMS classes' abstracts written before \maketitle: in the title block when it is printed, else where written;
     //  the authors' addresses at the end)
-    const titled = chunks.some((c) => c.includes("\u0001TITLE\u0002")) && (this.meta.title || this.meta.author);
+    const titled = chunks.some((c) => c.includes("\u0001TITLE\u0002")) && (this.meta.title || this.meta.author || this.meta.subtitle);
     this.absInTitle = titled ? (this.abstracts || []).join("") : "";
     if (this.ams() && this.meta.info?.length) { chunks.push(this.authorInfoHtml()); this.chunkPos.push(-1); }
     const toc = this.tocHtml(), title = this.titleHtml();
     // eslint-disable-next-line no-control-regex
     chunks = chunks.map((c) => c.replace(/\u0001A(\d+)\u0002/g, (_, k) => (titled ? "" : this.abstracts[+k])).replace(/\u0001TOC\u0002/g, () => toc).replace(/\u0001TITLE\u0002/g, () => title).replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false))
       // (beamer's headline (h), footline (f) or sidebar (s) of frame k: engine/beamer.mjs, once every section is known)
-      .replace(/\u0001B([hfs])(\d+)\u0002/g, (_, w, k) => this.furnish(w, +k)));
+      .replace(/\u0001B([hfsp])(\d+)\u0002/g, (_, w, k) => this.furnish(w, +k)).replace(/\u0001RC\u0002/g, () => (this.ruleCol ? this.ruleCol() : "")));
     return chunks;
   }
 }
@@ -1547,6 +1643,14 @@ const CMDS = {
   note: function (nodes, i) { const j0 = this.spec(nodes, i); const [, j1] = this.opt(nodes, j0); const [, j] = this.arg(nodes, j1); return j; },
   institute: function (nodes, i, ctx) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); [this.meta.institute, this.metaSage.institute] = this.captured(() => this.inline(a, ctx)); return j; },
   tableofcontents: function (nodes, i, ctx, flow) { flow.block("\u0001TOC\u0002"); return i; },
+  // (\begingroup ... \endgroup: a group as braces are: what is set in it (the style, beamer's colours and templates) is
+  //  restored at its end)
+  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl }); return i; },
+  endgroup: function (nodes, i, ctx) {
+    const g = this.semi?.pop();
+    if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; }
+    return i;
+  },
   appendix: function (nodes, i) { this.appendix = true; if (this.book) this.ctr.chapter = 0; else this.ctr.section = 0; return i; },
   url: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const u = this.str(a).replace(/\\([#%&_~$])/g, "$1"); const s = safeUrl(u); flow.html(s ? '<a class="url" href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + esc(u) + "</a>" : '<span class="url">' + esc(u) + "</span>", ctx.st); return j; },
   nolinkurl: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="url">' + esc(this.str(a)) + "</span>", ctx.st); return j; },
@@ -1709,13 +1813,15 @@ Renderer.prototype.lengthAssign = function (nodes, i) {
   // (one amount from k: [index after it, or -1]; \dimexpr and \glueexpr read by their grammar, as the machine drops the
   //  \relax that ends one)
   const cs = (k, re) => { const n = nodes[k]; return !!n && n.t === "x" && isCs(n.v) && re.test(this.I.name(n.v)); };
-  let deep = false, expr0 = false;
+  let deep = false, expr0 = false, open = false, glue0 = false;
   const amount = (k, d = 0) => {
     k = sp(k); while (ch(k) === "-" || ch(k) === "+") k = sp(k + 1);
     let digits = 0; while (/[0-9.,]/.test(ch(k) || "")) { k++; digits++; }
     k = sp(k);
     if (reg(k)) return k + 1;
-    if (cs(k, /^(dimexpr|glueexpr)$/)) { expr0 = true; return expr(k + 1, d + 1); }
+    // (an expression's own \relax, which the expander now passes on, is its end: read with it, so the assignment goes
+    //  on after it (\parskip=\dimexpr 2pt\relax plus 1pt), and an inner one's ends only that one)
+    if (cs(k, /^(dimexpr|glueexpr)$/)) { expr0 = true; if (d === 0 && !digits && cs(k, /^glueexpr$/)) glue0 = true; const e = expr(k + 1, d + 1); if (e < 0) return e; const r = sp(e); if (cs(r, /^relax$/)) return r + 1; open = true; return e; }
     if (!digits) return -1;
     for (const u of ["filll", "fill", "fil", "true", "pt", "mm", "cm", "in", "em", "ex", "bp", "pc", "sp", "px", "dd", "cc", "mu"]) {
       const e = word(k, u); if (e < 0) continue;
@@ -1733,6 +1839,8 @@ Renderer.prototype.lengthAssign = function (nodes, i) {
       let e;
       if (ch(k) === "(") { e = expr(k + 1, depth + 1); if (e < 0) return -1; e = sp(e); if (ch(e) !== ")") return -1; e++; }
       else { e = amount(k, depth); if (e < 0) return -1; }
+      // (a \glueexpr's terms are glue: their plus and minus parts read with them)
+      for (const kw of ["plus", "minus"]) { const w = word(sp(e), kw); if (w < 0) continue; const e2 = amount(w, depth); if (e2 < 0) break; e = e2; }
       for (let q = sp(e); ch(q) === "*" || ch(q) === "/"; q = sp(e)) { e = num(q + 1); if (e < 0) return -1; }
       const q = sp(e); if (ch(q) === "+" || ch(q) === "-") { k = q + 1; continue; }
       return e;
@@ -1741,11 +1849,11 @@ Renderer.prototype.lengthAssign = function (nodes, i) {
   let j = sp(i + 1);
   const eq = ch(j) === "="; if (eq) j++;
   let e = amount(j);
-  if (e >= 0 && SKIPS.has(this.I.name(nodes[i].v))) for (const kw of ["plus", "minus"]) { const k = word(sp(e), kw); if (k < 0) continue; const e2 = amount(k); if (e2 < 0) break; e = e2; }
-  // (the machine drops the \relax that ends an expression, so where it ended isn't known: \dimexpr 10pt\relax + 2pt B
-  //  and \dimexpr 10pt + 2pt\relax B read the same here; read by the grammar, and said. Said once every amount is read,
-  //  the plus and minus parts too)
-  if (expr0 && !deep) this.problem("lengthexpr", this.I.name(nodes[i].v));
+  // (plus and minus parts after a dimen; a \glueexpr is a whole glue, its stretch its own, so none after it)
+  if (e >= 0 && !glue0 && SKIPS.has(this.I.name(nodes[i].v))) for (const kw of ["plus", "minus"]) { const k = word(sp(e), kw); if (k < 0) continue; const e2 = amount(k); if (e2 < 0) break; e = e2; }
+  // (an expression ended by its \relax is read exactly (the expander passes it on); one with no \relax after it, read
+  //  by the grammar to where it stops, is said, as where TeX ends it may differ. Said once every amount is read)
+  if (expr0 && open && !deep) this.problem("lengthexpr", this.I.name(nodes[i].v));
   if (deep) this.problem("expansion", "\\" + this.I.name(nodes[i].v) + ": a \\dimexpr or \\glueexpr nested more than " + EXPR_DEPTH + " deep, not read");
   if (e < 0) return eq ? j - 1 : i;
   return e - 1;
@@ -1804,9 +1912,29 @@ Renderer.prototype.colorOf = function (name, model) {
   if (model) return this.parseColor(model.trim(), name);
   if (Object.hasOwn(this.colors, name)) return this.colors[name];
   if (Object.hasOwn(COLORS, name)) return COLORS[name];
-  const m = /^([a-z]+)!(\d{1,3})$/.exec(name); if (m && Object.hasOwn(COLORS, m[1])) return COLORS[m[1]];
+  // (xcolor's mixes, by its manual: c!p is p% of c and the rest white; c1!p!c2 is p% of c1 and the rest c2; each further
+  //  !q!c3 mixes the result so far with c3 the same way; a trailing !q mixes it with white)
+  const parts = name.split("!");
+  if (parts.length > 1) {
+    let cur = rgbOf(this.colorOf(parts[0].trim(), null));
+    for (let k = 1; cur && k < parts.length; k += 2) {
+      const p = parseFloat(parts[k]), next = k + 1 < parts.length ? rgbOf(this.colorOf(parts[k + 1].trim(), null)) : [255, 255, 255];
+      if (!(p >= 0 && p <= 100) || !next) return null;
+      cur = cur.map((x, q) => (x * p + next[q] * (100 - p)) / 100);
+    }
+    return cur ? "rgb(" + cur.map((x) => Math.round(x)).join(",") + ")" : null;
+  }
   return null;
 };
+// (a CSS colour of the forms colorOf gives, #rgb, #rrggbb or rgb(r,g,b), as [r, g, b]; else null)
+function rgbOf(c) {
+  let m;
+  if (!c) return null;
+  if ((m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(c))) return m.slice(1).map((h) => parseInt(h + h, 16));
+  if ((m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c))) return m.slice(1).map((h) => parseInt(h, 16));
+  if ((m = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(c))) return m.slice(1).map(Number);
+  return null;
+}
 Renderer.prototype.parseColor = function (model, spec) {
   const nums = String(spec).split(",").map((x) => parseFloat(x));
   const ok = (a, n, max) => a.length === n && a.every((x) => Number.isFinite(x) && x >= 0 && x <= max);

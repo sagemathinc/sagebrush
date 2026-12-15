@@ -144,6 +144,11 @@ def _slice_bound(index, label, side):
         return p[0] if side == "left" else p[-1] + 1
     if p is not None:
         return p if side == "left" else p + 1
+    if (str(index.dtype) in ("object", "str") and not isinstance(label, (bool, np.bool_))
+            and isinstance(label, (int, float, np.integer, np.floating))):
+        # (a number absent from an object or str index, NaN too: pandas' slice bound refuses it, monotonic or not)
+        raise TypeError("cannot do slice indexing on %s with these indexers [%s] of type %s"
+                        % (type(index).__name__, label, type(label).__name__))
     # (a missing label: by sorted position on a monotonic index, increasing
     # or decreasing, else KeyError)
     vals = index.tolist()
@@ -156,6 +161,12 @@ def _slice_bound(index, label, side):
         raise KeyError("Cannot get %s slice bound for non-monotonic index with a missing label %r. "
                        "Either sort the index or specify an existing label." % (side, label))
     try:
+        if isinstance(label, (float, np.floating)) and label != label:
+            # (a NaN bound absent from the index: pandas' searchsorted puts NaN after every number, so it is the
+            # end of an increasing index and the start of a decreasing one; a str label compared with it raises)
+            for v in vals:
+                v < label
+            return len(vals) if increasing else 0
         if increasing:
             return bisect.bisect_left(vals, label) if side == "left" else bisect.bisect_right(vals, label)
         # (decreasing: the start is the first label below `label`, the end
@@ -201,6 +212,12 @@ def getitem_slice_positions(index, key):
     parts = [x for x in (key.start, key.stop, key.step) if x is not None]
     if all(_is_int(x) for x in parts):
         return list(range(*key.indices(len(index))))
+    if str(index.dtype) in ("int64", "int32", "int16", "int8", "uint8", "uint16", "uint32"):
+        # (an integer index slices by position: any other bound, a float or NaN too, is pandas' TypeError)
+        for x in parts:
+            if not _is_int(x):
+                raise TypeError("cannot do slice indexing on %s with these indexers [%s] of type %s"
+                                % (type(index).__name__, x, type(x).__name__))
     return label_slice_positions(index, key)
 
 

@@ -1,0 +1,58 @@
+true Quadratic Field with defining polynomial $.1^2 - 5 over the Rational Field
+1 Quadratic Field with defining polynomial $.1^2 - 5 over the Rational Field
+Quadratic Field with defining polynomial $.1^2 - 5 over the Rational Field
+1
+123456789012345678901234567890 Quadratic Field with defining polynomial $.1^2 - 
+    5 over the Rational Field
+2
+123456789012345678901234567890123456 Quadratic Field with defining polynomial 
+    $.1^2 - 5 over the Rational Field
+1234567890123456789012345678901234567 Quadratic Field with defining polynomial 
+    $.1^2 - 5 over the Rational Field
+12345678901234567890123456789012345678 Quadratic Field with defining polynomial 
+$.1^2 - 5 over the Rational Field
+[*
+    Quadratic Field with defining polynomial $.1^2 - 101 over the Rational 
+    Field,
+    1
+*]
+1 Quadratic Field with defining polynomial $.1^2 - 5 over the Rational Field
+Quadratic Field with defining polynomial $.1^2 - 5 over the Rational Field
+1 Number Field with defining polynomial x^3 - 2 over the Rational Field
+Number Field with defining polynomial x^3 - 2 over the Rational Field
+2
+1 2 Number Field with defining polynomial x^3 - 2 over the Rational Field
+123456789012345678901234567890123456 Number Field with defining polynomial x^3 -
+    2 over the Rational Field
+3
+123456789012345678901234567890123456789 Number Field with defining polynomial 
+    x^3 - 2 over the Rational Field
+1234567890123456789012345678901234567890 Number Field with defining polynomial 
+    x^3 - 2 over the Rational Field
+123456789012345678901234567890123456789 Number Field with defining polynomial 
+    x^3 - 2 over the Rational Field
+2
+1234567890123456789012345678901234567890 Number Field with defining polynomial 
+    x^3 - 2 over the Rational Field
+2
+12345678901234567890123456789012345678901 Number Field with defining polynomial 
+x^3 - 2 over the Rational Field
+1234567890123456789012345678 Maximal Equation Order with defining polynomial x^3
+    - 2 over its ground order
+12345678901234567890123456789 Maximal Equation Order with defining polynomial 
+    x^3 - 2 over its ground order
+123456789012345678901234567890 Maximal Equation Order with defining polynomial 
+    x^3 - 2 over its ground order
+1234567890123456789012345678901 Maximal Equation Order with defining polynomial 
+x^3 - 2 over its ground order
+12345678901234567890123456789 Maximal Equation Order with defining polynomial 
+x^3 - 2 over its ground order
+x^2 - 5
+Univariate Polynomial Ring in x over Rational Field
+x^2 - 2*x - 4
+x - 2
+x^2 + 3
+y^2 + 3
+y^3 - 2
+y^3 - 3*y^2 + 3*y - 5
+end
