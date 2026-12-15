@@ -37,8 +37,10 @@ PROVEN_HYPOTHESES = frozenset({"GRH"})
 # (the engine's wording for a maximal order's probable prime above 2^64, engine/web/src/lib.rs assumes_with)
 _PROBABLE_PRIME = re.compile(r"(\d+) is prime \(Baillie-PSW\)")
 _MILLER_PROVEN = {}
-# (unproven() runs Miller's test on probable primes below this: about 16000 bases at the limit, a fraction of a second;
-# a larger one stays an assumption, the engine's own primality proofs being the way past it)
+# (unproven() runs Miller's test on probable primes below this: about 16000 bases at the limit, a fraction of a second.
+# Not a cap on a computation but the reach of this proof: the bases grow as 2 ln^2 n and each test with n's size, so
+# 2^521 - 1 takes 150 s under CPython; a larger probable prime stays an assumption until a faster primality proof,
+# the engine's, covers it)
 MILLER_DISCHARGE_LIMIT = 2 ** 128
 
 
