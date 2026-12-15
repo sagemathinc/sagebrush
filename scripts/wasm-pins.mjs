@@ -1,4 +1,4 @@
-// The pins of the five WebAssembly modules (wasm/pins.json; design/wasm-artifacts.md).
+// The pins of the six WebAssembly modules (wasm/pins.json; design/wasm-artifacts.md).
 //   node scripts/wasm-pins.mjs --check              each module's state: pinned, local build, an earlier pin, unidentified, missing
 //   node scripts/wasm-pins.mjs --verify-committed   pins.json matches the modules committed at HEAD (while they are committed)
 //   node scripts/wasm-pins.mjs --from-committed     write pins.json from the modules committed at HEAD
@@ -19,15 +19,28 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, pinsPath, pinsState, readStamp, runMode, sha256, sourceOf, writeSidecar } from "./wasm-modules.mjs";
+import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, pinsPath, pinsState, readStamp, runMode, sha256, sourceOf, writeSidecar, readPins } from "./wasm-modules.mjs";
 import { DEFAULT_BASE, LIMITS, fetchModules, requireCurrent } from "./wasm-fetch.mjs";
 import { MANIFEST, install, pack, policy, readArtifact } from "./wasm-artifact.mjs";
 import { BUCKET, awsPut, keyOf, publish } from "./wasm-publish.mjs";
 import { masterSync } from "./core-api-stamp.mjs";
 
 // Every pin, fetched from `base` (bounded as wasm-fetch's downloads are) and checked
+// (pending pins may omit a module new in MODULES, readPins: it has no pin to be served yet, and is reported so)
 export async function verifyPublished({ root = ROOT, base = DEFAULT_BASE, limits = LIMITS } = {}) {
-  const pins = loadPins(root);
+  const { pins, unpinned } = readPins(root);
+  if (unpinned.length) {
+    const pinned = MODULES.filter((n) => !unpinned.includes(n));
+    const scratch = mkdtempSync(join(tmpdir(), "wasm-verify-"));
+    try {
+      mkdirSync(join(scratch, "wasm"));
+      writeFileSync(pinsPath(scratch), JSON.stringify({ v: 1, modules: Object.fromEntries(pinned.map((n) => [n, pins[n]])) }));
+      await fetchModules({ root: scratch, base, cacheDir: join(scratch, "cache"), limits, log: () => {}, modules: pinned });
+      return [...pinned.map((n) => `${n}: published, ${pins[n].bytes} bytes, sha256 ${pins[n].sha256}`), ...unpinned.map((n) => `${n}: no pin yet (a module new in MODULES; master's pin commit pins it)`)];
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }
   const scratch = mkdtempSync(join(tmpdir(), "wasm-verify-"));
   try {
     // a fresh root and an empty cache, so only the network can satisfy it
@@ -103,6 +116,8 @@ async function selfTest() {
     const key = req.url.split("?")[0].split("/").pop();
     if (mode === "500") return res.writeHead(500).end();
     if (mode === "slow") return; // never answers: the headers limit must fire
+    // answers, with the right bytes, only after the header limit and before the download limit of the control below
+    if (mode === "late") return void setTimeout(() => res.destroyed || res.writeHead(200, { "content-type": "application/wasm" }).end(served.get(key)), 650);
     if (mode === "stall") return res.writeHead(200, { "content-type": "application/wasm" }).write("\0asm"); // headers, then a body that never ends
     if (mode === "stream500") return res.writeHead(500).write("error page that never ends");
     if (mode === "biglen") return res.writeHead(200, { "content-length": String(1 << 30) }).write("\0asm");
@@ -115,7 +130,9 @@ async function selfTest() {
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${server.address().port}/wasm/sha256/`;
-  const fast = { ...LIMITS, headersMs: 300, downloadMs: 1_000, backoffMs: [10, 20], deadlineMs: 5_000 };
+  // Short enough that a control's failure comes fast, and loose enough for a local server on a loaded machine
+  // (a 300 ms header limit failed clean fetches there).  The controls that test a limit set it themselves.
+  const fast = { ...LIMITS, headersMs: 1_000, downloadMs: 5_000, backoffMs: [10, 20], deadlineMs: 30_000 };
   const root = (name) => {
     const r = join(dir, name);
     mkdirSync(join(r, "wasm"), { recursive: true });
@@ -163,10 +180,18 @@ async function selfTest() {
       await pass(`...and leaves no module and no partial file (${m})`, async () => MODULES.every((n) => !existsSync(modulePath(n, r))) && !execFileSync("find", [r, "-name", "*.part"], { encoding: "utf8" }).trim());
     }
     mode = "slow";
-    await expect("an origin that never answers fails within the limits", () => fetchModules(opts(root("r-slow"))), /no response headers/);
+    await expect("an origin that never answers fails within the limits", () => fetchModules(opts(root("r-slow"), { limits: { ...fast, headersMs: 300, downloadMs: 1_000, deadlineMs: 5_000 } })), /no response headers within 0\.3 s/);
+    // the header limit is its own timer: an answer that comes after it, though well within the download limit, is
+    // refused (the server's 650 ms timer starts after the fetch's 300 ms one, so this holds however loaded the machine)
+    mode = "late";
+    await expect("an origin that answers only after the header limit fails on it", () => fetchModules(opts(root("r-late"), { limits: { ...fast, headersMs: 300, downloadMs: 1_000 } })), /no response headers within 0\.3 s/);
     mode = "ok";
     // stopping: the whole-run deadline, a stalled body, and responses that are rejected mid-stream
-    const settle = () => new Promise((r) => setTimeout(r, 300));
+    // the server sees a rejected response close a little after the fetch aborts it (later on a loaded machine):
+    // wait until none is live, for at most 5 s
+    const settle = async () => {
+      for (const t0 = Date.now(); live > 0 && Date.now() - t0 < 5_000; ) await new Promise((r) => setTimeout(r, 20));
+    };
     mode = "stall";
     {
       // (in event order, not by the clock: a busy machine fires the deadline's timer late, and a request started
@@ -649,7 +674,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   };
   try {
     if (cmd === "--check") {
-      const pins = loadPins();
+      const { pins } = readPins();
       for (const n of MODULES) {
         const s = moduleState(n, pins[n]);
         console.log(`${n}: ${s.state}${s.sha256 && s.state !== "pinned" ? ` (sha256 ${s.sha256}, ${s.bytes} bytes)` : ""}`);
