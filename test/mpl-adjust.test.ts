@@ -113,3 +113,77 @@ for spec, shape, vert in (({"left": .8, "right": .9, "wspace": -3}, (1, 2), Fals
   // from (328, 12) to (328, 24); the text's anchor at (496, 150) and (204, 36))
   assert.deepEqual(out.trim().split("\n"), ["496 242.4 480 | 496 150", "328 12 24 | 204 36"]);
 });
+
+test("negative spacing: a legend is placed from the box's own first corner, as matplotlib's (loc tuples, bbox_to_anchor, named locs; wspace=-3, hspace=-3)", () => {
+  const out = run(["-c", `
+import re, matplotlib.pyplot as plt
+W = ({"left": .5, "right": .75, "bottom": .25, "top": .75, "wspace": -3}, (1, 2))
+H = ({"left": .25, "right": .75, "bottom": .5, "top": .75, "hspace": -3}, (2, 1))
+for (spec, shape), kw, edge in ((W, {"loc": (.1, .1)}, "lower left"), (W, {"loc": (.1, .1), "bbox_to_anchor": (.2, .2, .5, .5)}, "lower left"),
+                                (W, {"loc": "upper right", "bbox_to_anchor": (.1, .9)}, "upper right"), (W, {"loc": "center"}, "center"),
+                                (W, {"loc": "upper right"}, "upper right"), (H, {"loc": (.1, .1)}, "lower left")):
+    fig, axs = plt.subplots(*shape, figsize=(6.4, 4.8))
+    ax = axs[0]
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.plot([0, 1], [0, 1], label="lab")
+    fig.subplots_adjust(**spec)
+    ax.legend(**kw)
+    s = fig._svg(background=False)
+    x, y, w, h = map(float, re.search(r'sb-legend"><rect x="([-0-9.]+)" y="([-0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"', s).groups())
+    print("%.1f %.1f" % {"lower left": (x, y + h), "upper right": (x + w, y), "center": (x + w / 2, y + h / 2)}[edge])
+    plt.close(fig)
+`]);
+  // (matplotlib 3.11.2, legend.get_window_extent() in the 640 x 480 figure, y from the top: the corner its loc names,
+  // as the legend's own size differs. A loc tuple's lower left corner at x 320 + 0.1 * -160 = 304 (not 176, from the
+  // box's left side); bbox_to_anchor's box made positive again, as matplotlib's TransformedBbox (216, 300); the
+  // point (0.1, 0.9)'s upper right corner inside borderaxespad (297.1, 150.9); "center" at the middle; "upper right"
+  // beyond the box's visual left side, as matplotlib's padded box of negative width puts it (its right side at 153.1
+  // there, borderaxespad's 6.94 from 160; Sagebrush's own pad without bbox_to_anchor is 8); with hspace (192, 12))
+  assert.deepEqual(out.trim().split("\n"), ["304.0 336.0", "216.0 300.0", "297.1 150.9", "240.0 240.0", "152.0 128.0", "192.0 12.0"]);
+});
+
+test("negative spacing: a quiver's shaft widths are the box's signed width, as matplotlib's: an xy arrow is a dot, a uv one is mirrored through its point (wspace=-3)", () => {
+  const out = run(["-c", `
+import re, matplotlib.pyplot as plt
+for kw in ({"angles": "xy", "scale_units": "xy", "scale": 1}, {"scale": 2}):
+    fig, axs = plt.subplots(1, 2, figsize=(6.4, 4.8))
+    ax = axs[0]
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.quiver([.5], [.5], [.25], [.1], width=.02, **kw)
+    fig.subplots_adjust(left=.5, right=.75, bottom=.25, top=.75, wspace=-3)
+    s = fig._svg(background=False)
+    pts = [(float(a), float(b)) for a, b in re.findall(r'([-0-9.]+) ([-0-9.]+)', re.search(r'<g><path d="([^"]*)" fill="#000000"', s).group(1))]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    tip = "%.1f %.1f" % pts[3] if len(pts) == 7 else "dot"  # (an arrow's 4th vertex is its tip)
+    print(len(pts), "%.1f %.1f %.1f %.1f" % (min(xs), max(xs), min(ys), max(ys)), tip)
+    plt.close(fig)
+`]);
+  // (matplotlib 3.11.2, the PolyCollection's vertices in the 640 x 480 figure, y from the top: a hexagonal dot 3.2
+  // wide (minlength 1 shaft width, 0.02 * 160) about (240, 240); the "uv" arrow 6.73 shaft widths long, its tip at
+  // (220, 248), opposite the vector (0.25, 0.1) (Sagebrush drew a 40-unit arrow and one pointing along the vector))
+  assert.deepEqual(out.trim().split("\n"), ["6 238.6 241.4 238.4 241.6 dot", "7 220.0 240.6 237.6 248.0 220.0 248.0"]);
+});
+
+test("quiver with scale=0 or -0.0 and scale_units='xy': a length divided by a signed zero, as matplotlib's (an infinite arrow, or a dot where the length or the zero is negative)", () => {
+  const out = run(["-c", `
+import re, matplotlib.pyplot as plt
+for wspace in (-3, .2):
+    for scale in (0, -0.0):
+        fig, axs = plt.subplots(1, 2, figsize=(6.4, 4.8))
+        ax = axs[0]
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        ax.quiver([.5], [.5], [.25], [.1], angles="xy", scale_units="xy", width=.02, scale=scale)
+        fig.subplots_adjust(left=.5, right=.75, bottom=.25, top=.75, wspace=wspace)
+        m = re.search(r'<g><path d="([^"]*)" fill="#000000"', fig._svg(background=False))
+        pts = [(float(a), float(b)) for a, b in re.findall(r'([-0-9.]+) ([-0-9.]+)', m.group(1))] if m else []
+        print(wspace, scale, len(pts), "dot" if len(pts) == 6 else "%.0f %.0f" % (max(p[0] for p in pts), min(p[1] for p in pts)) if pts else "none")
+        plt.close(fig)
+`]);
+  // (matplotlib 3.11.2's PolyCollection, y from the top: in the mirrored box scale=0 makes the negative "xy" length
+  // -inf, a dot at (240, 240), and scale=-0.0 makes it +inf, an arrow capped far off to the lower right; in a positive
+  // box the other way round, the arrow capped far off to the upper right. Sagebrush drew nothing in the mirrored box)
+  assert.deepEqual(out.trim().split("\n"), ["-3 0 6 dot", "-3 -0.0 7 180069 239", "0.2 0 7 57919 -75743", "0.2 -0.0 6 dot"]);
+});
