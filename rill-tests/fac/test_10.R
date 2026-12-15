@@ -40,9 +40,30 @@ f <- function(e) tryCatch(print(e), error = function(c) cat("ERR:", conditionMes
 d <- data.frame(a = 1:2, b = 3:4)
 f(sum(d)); f(prod(d)); f(max(d)); f(min(d)); f(range(d))
 f(sum(data.frame(a = c(1.5, NA), b = 3:4))); f(sum(data.frame(a = c(1.5, NA), b = 3:4), na.rm = TRUE))
-f(sum(data.frame(a = factor("u")))); f(sum(data.frame(a = c(TRUE, FALSE)))); f(sum(data.frame()))
+f(sum(data.frame(a = factor("u")))); f(sum(data.frame(a = c(TRUE, FALSE))))
 f(sum(d, 1)); f(sum(d, d)); f(max(data.frame(a = c(1L, NA)))); f(max(data.frame(a = c(1L, NA)), na.rm = TRUE))
 f(sum(data.frame(a = 1:2, row.names = c("r", "s")))); f(max(data.frame(a = c("b", "a"))))
 f(range(data.frame(a = c(2, NA, 5), b = c(1L, 7L, 3L)), na.rm = TRUE)); f(min(data.frame(a = c(TRUE, FALSE), b = 2:3)))
 f(prod(data.frame(a = c(1.5, 2), b = c(TRUE, TRUE)))); f(sum(data.frame(a = 2147483647L, b = 1L)))
 sum(data.frame(a = 1:2, b = c("x", "y")))
+#-- math-cumulative-date-and-difftime-errors
+# (#16668: Math.Date's and Math.difftime's errors, the argument as written whatever its name)
+f <- function(e) tryCatch(e, error = function(c) cat(conditionMessage(c), "\n"))
+f(cumsum(as.Date("2024-01-01"))); f(cummax(x = as.Date("2024-01-01"))); f(cumprod(as.Date("2024-01-05") - as.Date("2024-01-01")))
+cummin(q = as.Date("2024-01-05") - as.Date("2024-01-01"))
+#-- summary-factor-call-named-run-single
+sum(factor(c(a = "a", b = "b")))
+#-- summary-factor-call-named-integer-run-in-list
+sum(factor("a"), list(c(p = 2L, q = 1L)))
+#-- summary-factor-call-typed-na
+sum(factor(c(x = NA)))
+#-- summary-factor-call-na-before-a-value
+sum(factor("a"), matrix(c(rep(NA_real_, 100), 1)))
+#-- summary-factor-call-runs-share-the-line
+sum(factor("a"), data.frame(a = 1:100, b = 1:100))
+#-- summary-factor-call-na-name
+x <- c(1, 2); names(x) <- c("a", NA); sum(factor("a"), x)
+#-- summary-factor-call-named-empty
+v <- integer(0); names(v) <- character(0); sum(factor("a"), list(v))
+#-- summary-factor-call-large-run
+sum(factor("a"), matrix(100000:100001))

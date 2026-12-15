@@ -51,7 +51,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RVector, cplx_of, cplx_parts
+from .values import NULL, RList, RVector, cplx_of, cplx_parts
 
 INT_MAX = 2147483647
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -306,41 +306,55 @@ def factor_summaries(sess, call, args, fn, others=("na.rm",)):
 def frame_summaries(call, args, fn, others=("na.rm",)):
     """Summary.data.frame (R 4.5.3, #3149): with a data frame first, each argument as as.matrix makes it, a frame
     of number-like columns as all its values (sum(data.frame(a = 1:2, b = 3:4)) is 10); a frame with any other
-    column is R's error from FUN. The arguments, rewritten; args itself when no frame comes first. Complex or
-    classed columns, other arguments beside a frame that aren't plain numbers, and an empty frame's extremes
-    (R warns) are refused."""
-    from .values import RList
+    column is R's error from FUN. The arguments, rewritten; args itself when no frame comes first.
+    Refused (R does something else that Rill doesn't follow yet, #16668): complex or classed columns; other
+    arguments beside a frame that aren't plain numbers; frames with no rows or no columns; an argument named
+    before the frame or named other than na.rm or finite; an na.rm that isn't a plain TRUE or FALSE (R passes it on
+    through do.call, where names, lists and longer vectors change the result)."""
     dots = [v for name, v in args if name not in others]
-    if not dots or not _is_frame(dots[0]):
+    if not dots or not any(_is_frame(v) for v in dots):
         return args
+    if not _is_frame(dots[0]):
+        return args
+    first = next(i for i, (name, v) in enumerate(args) if name not in others)
+    if first != 0 or any(name is not None and name not in others for name, _ in args):
+        raise NotSupported("%s() of a data frame with an argument named before it or other than %s"
+                           % (fn, " or ".join(others)))
+    for name, v in args:
+        if name in others and not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1
+                                   and v.data[0] is not None and not v.attrs):
+            raise NotSupported("%s() of a data frame with %s other than TRUE or FALSE" % (fn, name))
     rank = {"logical": 0, "integer": 1, "double": 2}
-    out = []
+    total = 0
     for name, v in args:
         if name in others:
-            out.append((name, v))
             continue
         if not _is_frame(v):
             if isinstance(v, RVector) and v.type in rank and not (v.attrs and set(v.attrs) - {"names"}):
-                out.append((name, v))
                 continue
             raise NotSupported("%s() of a data frame beside this kind of value" % fn)
         cols = v.data
+        if not cols or any(not isinstance(c, (RVector, RList)) or len(c.data) == 0 for c in cols):
+            raise NotSupported("%s() of a data frame with no rows or no columns" % fn)
         for c in cols:
-            if not isinstance(c, RVector) or c.type == "character" or is_factor_value(c):
-                if isinstance(c, RVector) and (c.type == "character" or is_factor_value(c)):
-                    from .parse import parse
-                    err = RError("only defined on a data frame with all numeric-alike variables",
-                                 parse("FUN(X[[i]], ...)")[0])
-                    err.frames = ["Summary.data.frame", "lapply", "FUN"]
-                    raise err
+            if isinstance(c, RVector) and (c.type == "character" or is_factor_value(c)):
+                from .parse import parse
+                err = RError("only defined on a data frame with all numeric-alike variables",
+                             parse("FUN(X[[i]], ...)")[0])
+                err.frames = ["Summary.data.frame", "lapply", "FUN"]
+                raise err
+            if not isinstance(c, RVector) or c.type not in rank or (c.attrs and set(c.attrs) - {"names"}):
                 raise NotSupported("%s() of a data frame with this kind of column" % fn)
-            if c.type not in rank or (c.attrs and set(c.attrs) - {"names"}):
-                raise NotSupported("%s() of a data frame with this kind of column" % fn)
-        n = sum(len(c.data) for c in cols)
-        if fn in ("max", "min", "range") and n == 0:
-            raise NotSupported("%s() of an empty data frame" % fn)
-        t = max((c.type for c in cols), key=rank.get, default="logical")
-        with mem.reserve(n, t):
+        total += sum(len(c.data) for c in cols)
+    out = []
+    # (every frame's values held at once, as the summary holds them: one reservation for them all)
+    with mem.reserve(total, "double"):
+        for name, v in args:
+            if name in others or not _is_frame(v):
+                out.append((name, v))
+                continue
+            cols = v.data
+            t = max((c.type for c in cols), key=rank.get)
             data = []
             for c in cols:
                 if t == "double" and c.type != "double":
@@ -349,7 +363,13 @@ def frame_summaries(call, args, fn, others=("na.rm",)):
                     data.extend(None if e is None else int(e) for e in c.data)
                 else:
                     data.extend(c.data)
-        out.append((name, RVector(t, data)))
+            out.append((name, RVector(t, data)))
+    if fn in ("max", "min", "range"):
+        # (with nothing left to compare, R warns from the flattened call, min(NA, na.rm = TRUE): refused rather
+        # than warned with the frame's call; #16668)
+        na_rm = any(name == "na.rm" and v.data[0] for name, v in args)
+        if na_rm and not any(e is not None and e == e for name, v in out if name not in others for e in v.data):
+            raise NotSupported("%s() of a data frame with no values left to compare" % fn)
     return out
 
 

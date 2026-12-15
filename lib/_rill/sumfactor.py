@@ -15,22 +15,10 @@ def _shown(n):
 
 
 def _int_header(data, names=None):
-    """Integer data as R deparses it in a call: 1L, 2:1, c(1L, NA), integer(0), c(n = 1L)."""
-    from .values import Lang, sym
-    n = len(data)
-    if names is not None:
-        if any(e is None for e in data):
-            raise NotSupported("this factor in an error's call")
-        return Lang(sym("c"), [(names[i], RVector("integer", [data[i]])) for i in range(_shown(n))])
-    if n == 0:
-        return Lang(sym("integer"), [(None, RVector("double", [0.0]))])
-    if n == 1:
-        return RVector("integer", [data[0]])
-    if None not in data and abs(data[1] - data[0]) == 1 and all(data[i + 1] - data[i] == data[1] - data[0] for i in range(n - 1)):
-        return Lang(sym(":"), [(None, RVector("double", [float(data[0])])), (None, RVector("double", [float(data[-1])]))])
-    every_na = all(e is None for e in data)
-    return Lang(sym("c"), [(None, RVector("integer", [e]) if (e is not None or every_na) else RVector("logical", [None]))
-                           for e in (data[i] for i in range(_shown(n)))])
+    """Integer data as R deparses it in a call: 1L, 2:1 (a run, its names dropped), c(1L, NA), integer(0),
+    c(n = 1L), c(a = 1L, b = NA) (#16668: _vector_expr)."""
+    return _vector_expr("integer", data, [_shown(len(data)) or 1],
+                        RVector("character", list(names)) if names is not None else None)
 
 
 _EMPTY_CALL = {"logical": "logical", "double": "numeric", "character": "character"}
@@ -149,8 +137,7 @@ def _codes_dput(codes):
     step = codes[1] - codes[0] if codes[0] is not None and codes[1] is not None else 0
     if step in (1, -1) and all(codes[i] is not None and codes[i + 1] is not None and codes[i + 1] - codes[i] == step
                                for i in range(n - 1)):
-        return Lang(sym(":"), [(None, RVector("double", [float(codes[0])])),
-                               (None, RVector("double", [float(codes[-1])]))])
+        return Lang(sym(":"), [(None, RVector("integer", [codes[0]])), (None, RVector("integer", [codes[-1]]))])
     return Lang(sym("c"), [(None, RVector("integer", [e]) if e is not None else RVector("logical", [None]))
                            for e in codes[:_CALL_CODES]])
 
@@ -168,12 +155,6 @@ def _summary_call(method, vals, na_rm):
         return Lang(sym(method), args + [("na.rm", RVector("logical", [na_rm]))])
 
 
-def _named(names, items):
-    """c(a = 1L, b = NA) from the names and each element's expression."""
-    from .values import Lang, sym
-    return Lang(sym("c"), [(nm if nm else None, e) for nm, e in zip(names, items)])
-
-
 def _element(t, e, all_na):
     """One element of a named vector as R's dput writes it beside its names: NA as plain NA unless all are NA."""
     if e is None and not all_na:
@@ -185,52 +166,58 @@ EMPTY_CALLS = {"logical": "logical", "integer": "integer", "double": "numeric", 
                "character": "character"}
 
 
-def _vector_expr(t, data, k):
-    """An unnamed vector as dput writes it: one value as itself, an integer run as from:to (checked over the whole
-    vector, streamed), an empty one as integer(0), else c(...) of its first k values, NA plain among others."""
+def _is_run(t, data):
+    """An integer vector of two or more that steps by 1 or -1 throughout (checked over the whole vector, streamed):
+    dput writes it as from:to, names or not (R 4.5.3, #16668)."""
+    n = len(data)
+    if t != "integer" or n < 2 or data[0] is None or data[1] is None or data[1] - data[0] not in (1, -1):
+        return False
+    step = data[1] - data[0]
+    return all(data[i] is not None and data[i + 1] is not None and data[i + 1] - data[i] == step for i in range(n - 1))
+
+
+def _vector_expr(t, data, budget, names=None):
+    """A vector as dput writes it in an error's call (R 4.5.3): an empty one as integer(0) (names or not); an
+    integer run as from:to (names dropped); one unnamed value as itself; else c(...) of its first values, with its
+    names (an NA name as `NA`), NA plain among others and typed (NA_integer_) only when every value is NA (#16668).
+    budget: elements the error's line can still show, a run counting as one."""
     n = len(data)
     if n == 0:
+        budget[0] -= 1
         return Lang(sym(EMPTY_CALLS[t]), [(None, RVector("double", [0.0]))])
-    if n == 1:
+    if _is_run(t, data):
+        budget[0] -= 1
+        return Lang(sym(":"), [(None, RVector("integer", [data[0]])), (None, RVector("integer", [data[-1]]))])
+    if n == 1 and names is None:
+        budget[0] -= 1
         return RVector(t, [data[0]])
-    if t == "integer" and data[0] is not None and data[1] is not None and data[1] - data[0] in (1, -1):
-        step = data[1] - data[0]
-        if all(data[i] is not None and data[i + 1] is not None and data[i + 1] - data[i] == step for i in range(n - 1)):
-            return Lang(sym(":"), [(None, RVector("double", [float(data[0])])),
-                                   (None, RVector("double", [float(data[-1])]))])
-    head = data[:k]
-    all_na = all(e is None for e in head)
-    return Lang(sym("c"), [(None, _element(t, e, all_na)) for e in head])
+    k = min(n, max(budget[0], 1))
+    budget[0] -= k
+    all_na = not any(e is not None for e in data)
+    items = [_element(t, e, all_na) for e in data[:k]]
+    if names is None:
+        return Lang(sym("c"), [(None, e) for e in items])
+    tags = ["NA" if nm is None else (nm or None) for nm in names.data[:k]]
+    return Lang(sym("c"), list(zip(tags, items)))
 
 
 def _call_value(v, budget, top=False):
-    """An argument of Summary.factor's error call as R writes it (#3149, R 4.5.3): a factor as its codes, named ones
-    as c(a = 1L, b = NA) unless they run (1:2); a vector with its names, a matrix or array as its bare data (no
-    dim, no dimnames); a list or data frame as list(x = ...). Only as much as the error's line can show is built
+    """An argument of Summary.factor's error call as R writes it (#3149, #16668, R 4.5.3): a factor as its codes
+    (with its names), a vector with its names, a matrix or array as its bare data (no dim, no dimnames), a list or
+    data frame as list(x = ...), each as _vector_expr writes it. Only as much as the error's line can show is built
     (budget: elements left); anything else is refused."""
     from .values import RList
     if v is NULL:
+        budget[0] -= 1
         return NULL
     if _is_factor(v):
-        names = v.attrs.get("names")
-        out = _codes_dput(v.data)
-        if names is not None and not (isinstance(out, Lang) and out.fn == sym(":")):
-            k = min(len(v.data), budget[0])
-            budget[0] -= k
-            return _named(names.data[:k], [_element("integer", c, False) for c in v.data[:k]])
-        budget[0] -= min(len(v.data), _CALL_CODES)
-        return out
+        return _vector_expr("integer", v.data, budget, v.attrs.get("names"))
     if isinstance(v, RVector):
         extra = set(v.attrs) - {"names", "dim", "dimnames"} if v.attrs else set()
         if extra or v.type not in ("logical", "integer", "double", "complex", "character"):
             raise NotSupported("Summary.factor's error with an argument of this kind")
-        k = min(len(v.data), max(budget[0], 1))
-        budget[0] -= k
         names = v.attrs.get("names") if v.attrs and "dim" not in v.attrs else None
-        if names is None:
-            return _vector_expr(v.type, v.data, k)
-        all_na = all(e is None for e in v.data[:k])
-        return _named(names.data[:k], [_element(v.type, e, all_na) for e in v.data[:k]])
+        return _vector_expr(v.type, v.data, budget, names)
     if isinstance(v, RList):
         extra = set(v.attrs) - {"names", "class", "row.names"} if v.attrs else set()
         cls = v.attrs.get("class") if v.attrs else None
@@ -241,8 +228,9 @@ def _call_value(v, budget, top=False):
         for i, e in enumerate(v.data):
             if budget[0] <= 0:
                 break
-            budget[0] -= 1
-            items.append((names.data[i] if names is not None and names.data[i] else None, _call_value(e, budget)))
+            nm = names.data[i] if names is not None else None
+            tag = None if names is None else ("NA" if nm is None else (nm or None))
+            items.append((tag, _call_value(e, budget)))
         return Lang(sym("list"), items)
     raise NotSupported("Summary.factor's error with an argument of this kind")
 
@@ -296,7 +284,12 @@ def summary(sess, call, args, name, vals):
 def math_error(op, call):
     """R's Math.factor: an error whose call is the argument as written ("'cumsum' not meaningful for factors"),
     raised from Math.factor's frame, R 4.5.3."""
-    from .values import Lang, sym
+    from .values import Lang, Sym, sym
+    if any(not isinstance(v, (Lang, Sym)) and not (isinstance(v, RVector) and not v.attrs and len(v.data) == 1)
+           for _, v in call.args):
+        # (an argument passed on through ..., which R writes as the caller wrote it, Math.factor(...): refused
+        # rather than written as a value; #16668)
+        raise NotSupported("Math.factor's error for an argument passed through ...")
     err = RError("\u2018%s\u2019 not meaningful for factors" % op, Lang(sym("Math.factor"), call.args))
     err.frames = ["Math.factor"]
     return err

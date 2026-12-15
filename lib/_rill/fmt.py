@@ -455,6 +455,10 @@ def _expand(e, scipen=None, closure_block=False):
                 return [_operand(a), f, _operand(b)]
             if f in BINARY_SPACED or (f.startswith("%") and f.endswith("%") and len(f) > 1):
                 return [_operand(a), " %s " % f, BREAK, _operand(b)]
+            if f == ":" and all(isinstance(x, RVector) and x.type == "integer" and len(x.data) == 1 and not x.attrs
+                                and x.data[0] is not None for x in (a, b)):
+                # (an integer run as dput writes it, its ends without L: R 4.5.3, 100000:100001; #16668)
+                return ["%d" % a.data[0], f, "%d" % b.data[0]]
             if f in BINARY_TIGHT:
                 return [_operand(a, True), f, _operand(b, True)]
         if n == 1 and args[0][0] is None and f in UNARY:
