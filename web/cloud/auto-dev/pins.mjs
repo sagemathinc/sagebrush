@@ -2,53 +2,28 @@
 // commit): "current" when wasm/pins.json records the commit's own wasm source, "pending" when it records another's.
 // A pending core's engine would be its JavaScript with another source's WebAssembly (the pins name the modules
 // cloud's build fetches), an engine core never publishes; so a bump never selects one, and a release build refuses
-// one (scripts/core-wasm.mjs --release).  Core's rule is read as DATA at that commit, never run here (the plan holds
-// the bump App's token): its SOURCE_PATHS literal, its tag, and for "wasm-source v2" (#13115) its SOURCE_EXCLUDED
-// literal (paths one level below a SOURCE_PATHS entry, each with the files directly in it that stay in the source).
-// A rule this can't read is pending, with the reason, so a change of core's rule stops the bump rather than passing
-// it.  So is a commit with no wasm/pins.json, as core's own pinsState has it (it reads the file): every commit since
-// the pins has one.  test-pins-core.mjs holds this reader to core's own sourceOf on real commits (#16029: v2 had made
-// every master commit pending here).
+// one (scripts/core-wasm.mjs --release).  Which source a commit has is core's rule at that commit:
+// - when the commit's scripts/wasm-modules.mjs is this checkout's own (the same blob), core's own sourceOf computes it,
+//   exactly: this checkout's code (the code already deciding), in a child process without the job's secrets
+//   (git.coreSource, core-source.mjs).  Since #13115 core's rule is "wasm-source v2", which only core's code can say
+//   (#16029: v1 alone had made every master commit since pending here, and DEV stuck).
+// - else, a "wasm-source v1" rule is read as DATA at that commit (its SOURCE_PATHS literal and tag), never run: every
+//   commit before #13115.
+// - else the commit is pending, with the reason: another v2 rule is one this checkout can't compute, so a change of
+//   core's rule stops the bump rather than passing it.
+// So is a commit with no wasm/pins.json, as core's own pinsState has it (it reads the file): every commit since the
+// pins has one.
 //   pinsStateAt(git, rev) -> { state: "current" | "pending", reason? }
 //   git: { show(rev, path) (throws when absent), revParse(spec) ("-" when absent),
-//          lsTree(rev, path) (v2 only: `git ls-tree -z --full-name <rev> <path>/`, its raw output) }
+//          ruleBlob() (this checkout's scripts/wasm-modules.mjs blob id, or null), coreSource(rev) (64 hex, or null) }
 import { createHash } from "node:crypto";
 
-const V1 = "wasm-source v1", V2 = "wasm-source v2";
-// (Codex #16034: the tag and the listing's prefix don't show that core still hashes as this reader does, so for v2 the
-//  live code of core's hashing (gitOut, objectId, sourceIds, sourceOf) must be one this reader was written against,
-//  by its sha256; any other is unreadable, so pending.  A change there fails test-plan.mjs's cross-check in that same
-//  pull request: add its fingerprint here once this reader computes what it computes.)
-const V2_HASHING = new Set([
-  "bd6263b51dfde9f6b921b2dfa033993c230e932983fb9a58178348aba48b2d87", // (#13115, f11b0abc)
-]);
-const HASHING_PARTS = [/^const gitOut = [^\n]*$/m, /^const objectId = [\s\S]*?^};$/m, /^export function sourceIds\([\s\S]*?^}$/m, /^export function sourceOf\([\s\S]*?^}$/m];
-/** The sha256 of core's hashing code, from its live code, or null when a part isn't there exactly once. */
-export function hashingOf(live) {
-  const parts = [];
-  for (const r of HASHING_PARTS) {
-    const all = live.match(new RegExp(r.source, "gm")) ?? [];
-    if (all.length !== 1) return null;
-    parts.push(all[0]);
-  }
-  return createHash("sha256").update(parts.join("\n")).digest("hex");
-}
+const TAG = "wasm-source v1";
 
-// Core's rule text as live code: block comments and whole-line // comments taken out (Codex #16034: a commented-out
-// declaration isn't the rule).  A string holding comment marks would only lose code here, so the rule then reads as
-// unreadable (pending), never as another rule.
-export function liveCode(text) {
-  return String(text).replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
-}
-// (exactly one live `export const NAME = ` at a line's start, else none: two declarations are no rule this can read)
-const oneDeclaration = (live, name) => (live.match(new RegExp(`^export const ${name} = `, "gm")) ?? []).length === 1;
-
-// SOURCE_PATHS at rev, from core's wasm-modules.mjs text: its one live `export const SOURCE_PATHS = [ ... ];` of plain
+// SOURCE_PATHS at rev, from core's wasm-modules.mjs text: the one `export const SOURCE_PATHS = [ ... ];` of plain
 // string literals, or null
 export function sourcePathsOf(text) {
-  const live = liveCode(text);
-  if (!oneDeclaration(live, "SOURCE_PATHS")) return null;
-  const m = /^export const SOURCE_PATHS = \[([^\]]*)\];/m.exec(live);
+  const m = /export const SOURCE_PATHS = \[([^\]]*)\];/.exec(String(text));
   if (!m) return null;
   const body = m[1].replace(/\/\/[^\n]*/g, "");
   const items = body.split(",").map((s) => s.trim()).filter(Boolean);
@@ -61,47 +36,15 @@ export function sourcePathsOf(text) {
   return paths.length ? paths : null;
 }
 
-// SOURCE_EXCLUDED at rev (v2), from core's wasm-modules.mjs text: the one `export const SOURCE_EXCLUDED = [ ... ];` of
-// `{ path: "...", keep: ["...", ...] }` objects with string literals only, each path one level below one of `paths` and
-// each kept name a plain file name; or null (an empty list is [])
-export function sourceExcludedOf(text, paths) {
-  const live = liveCode(text);
-  if (!oneDeclaration(live, "SOURCE_EXCLUDED")) return null;
-  const m = /^export const SOURCE_EXCLUDED = (\[[^\n]*\]);/m.exec(live);
-  if (!m) return null;
-  let list;
-  try {
-    // (the literal as JSON: its two keys quoted, nothing else changed; anything but strings, arrays and those objects
-    //  fails to parse or the checks below)
-    list = JSON.parse(m[1].replace(/([{,]\s*)(path|keep)\s*:/g, '$1"$2":'));
-  } catch {
-    return null;
-  }
-  if (!Array.isArray(list)) return null;
-  const plain = (v) => typeof v === "string" && /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/.test(v);
-  for (const x of list) {
-    if (!x || typeof x !== "object" || Array.isArray(x) || Object.keys(x).sort().join() !== "keep,path") return null;
-    if (!plain(x.path) || !Array.isArray(x.keep) || !x.keep.every((k) => plain(k) && !k.includes("/"))) return null;
-    const parent = x.path.slice(0, x.path.lastIndexOf("/"));
-    if (!x.path.includes("/") || !paths.includes(parent)) return null;
-  }
-  return list;
-}
-
-// One source path's id at rev, as core's sourceIds has it: its object id ("-" absent); for a path with exclusions
-// directly under it (v2), "less-excluded:" and the sha256 of its listing without them, plus a line per kept file.
-function sourceId(git, rev, p, excluded) {
-  const mine = excluded.filter((x) => x.path.slice(0, x.path.lastIndexOf("/")) === p);
-  const id = git.revParse(`${rev}:${p}`);
-  if (!mine.length || id === "-") return id;
-  const drop = new Set(mine.map((x) => x.path));
-  const lines = String(git.lsTree(rev, p)).split("\0").filter((l) => l && !drop.has(l.slice(l.indexOf("\t") + 1)));
-  for (const x of mine) for (const k of x.keep) lines.push(`kept ${x.path}/${k} ${git.revParse(`${rev}:${x.path}/${k}`)}`);
-  return "less-excluded:" + createHash("sha256").update(lines.join("\n")).digest("hex");
-}
-
-// The source at rev as core's sourceOf computes it there (its rule at rev, read as data): { source } or { reason }.
+// The source at rev as core's rule there has it: { source } or { reason }.
 export function sourceAt(git, rev) {
+  // (core's own code, when the commit's rule is this checkout's: exact by construction)
+  const mine = git.ruleBlob?.() ?? null;
+  const theirs = git.revParse(`${rev}:scripts/wasm-modules.mjs`);
+  if (mine && theirs === mine) {
+    const s = git.coreSource?.(rev) ?? null;
+    return typeof s === "string" && /^[0-9a-f]{64}$/.test(s) ? { source: s } : { reason: "core's own sourceOf gave no source for it" };
+  }
   let rule;
   try {
     rule = git.show(rev, "scripts/wasm-modules.mjs");
@@ -109,14 +52,10 @@ export function sourceAt(git, rev) {
     return { reason: "no scripts/wasm-modules.mjs: core's pin rule can't be read" };
   }
   const paths = sourcePathsOf(rule);
-  // (exactly one tag, in live code; v2 also needs its exclusions and core's listing form, else this can't say what core
-  //  computes)
-  const live = liveCode(rule);
-  const v1 = live.includes(`"${V1}\\n"`), v2 = live.includes(`"${V2}\\n"`);
-  const excluded = v2 && !v1 ? sourceExcludedOf(rule, paths ?? []) : v1 && !v2 ? [] : null;
-  if (!paths || !excluded || (v2 && !V2_HASHING.has(hashingOf(live) ?? ""))) return { reason: `core's wasm source rule isn't one this cloud reads (SOURCE_PATHS with "${V1}", or with "${V2}", SOURCE_EXCLUDED and core's known hashing code)` };
-  const h = createHash("sha256").update(`${v2 ? V2 : V1}\n`);
-  for (const p of paths) h.update(`${p} ${sourceId(git, rev, p, excluded)}\n`);
+  // (a rule naming any other "wasm-source" version is never read as v1, even with v1's line in it: #13115 itself)
+  if (!paths || !rule.includes(`"${TAG}\\n"`) || /wasm-source v(?!1\b)\d/.test(rule)) return { reason: "its wasm source rule isn't this checkout's, nor a \"wasm-source v1\" rule this cloud reads as data" };
+  const h = createHash("sha256").update(`${TAG}\n`);
+  for (const p of paths) h.update(`${p} ${git.revParse(`${rev}:${p}`)}\n`);
   return { source: h.digest("hex") };
 }
 
