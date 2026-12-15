@@ -5,7 +5,7 @@
     fig.update_traces(line_width=4, mode="lines+markers", selector=dict(name="a"))
 """
 
-import copy as _copy
+import copy
 import sys
 
 from plotly.colors import qualitative as _qualitative
@@ -46,8 +46,22 @@ class _Props:
     _path = _names = _validators = None
 
     def __init__(self, values=None):
+        """plotly's constructor: its own properties first, in its (alphabetical) order, a None skipped, then each
+        other key (a path, or a name plotly hasn't) checked and set in turn, so line=dict(width=-8, bogus=7) is
+        the width's ValueError.  A property Sagebrush's plotly doesn't draw is refused after the rest are set, so
+        a value plotly refuses (line=dict(width=-8, cmin=0)) is its ValueError first."""
         object.__setattr__(self, "_set", {})
-        _update(self, values)
+        rest = dict(values or {})
+        refused = []
+        for key in [n for n in sorted(self._names) if rest.get(n) is not None] + [k for k in rest if k not in self._names]:
+            if key not in self._names:
+                _resolve(self, key, "check")
+            try:
+                _put(self, key, rest[key], False)
+            except NotImplementedError as e:
+                refused.append(e)
+        if refused:
+            raise refused[0]
 
     def __getattr__(self, name):
         if not name.startswith("_") and name in self._names:
@@ -113,26 +127,85 @@ _TRACE_VALIDATORS = {
     "x": _v.DataArray("x", "scatter3d"), "y": _v.DataArray("y", "scatter3d"), "z": _v.DataArray("z", "scatter3d")}
 
 
-def _key_path(key):
-    """plotly's key path: a tuple's own parts (("line", "width")), or a string's parts separated by '.', '[' or
-    ']' (line.width, line[width]; an empty part dropped), each split at its underscores (line_width is
-    line.width) unless it is a name that holds one.  A string with no '.', '[' or '_' is one name, as plotly's
-    (line]width is no path)."""
-    if isinstance(key, tuple):
-        return list(key) or [key]
-    if not isinstance(key, str) or not any(c in key for c in ".[_"):
-        return [key]
+def _chomp(strings):
+    """plotly's chomp_empty_strings(strings, "_", reverse=True): each empty string (an extra '_') joins the next
+    name as a leading '_' (line__width is line, _width), or a name of its own at the end (line_ is line, _)"""
+    if not any(strings):
+        return ["_" * (len(strings) - 1)]
+    out, extra = [], ""
+    for x in strings:
+        if x:
+            out.append(extra + x)
+            extra = ""
+        else:
+            extra += "_"
+    return out + [extra] if extra else out
+
+
+def _full_path(key):
+    """plotly's _str_to_dict_path_full: parts separated by '.', '[' or ']' (line.width, line[width]; an empty part,
+    as in line..width, dropped), each split at its underscores (line_width is line.width) unless it is a name that
+    holds one, then each '-' read as '_', and a number read as one"""
     parts = []
     for piece in key.replace("[", ".").replace("]", ".").split("."):
-        if not piece:
-            continue
-        if "_" in piece[1:]:
-            for name in _UNDERSCORE_NAMES:
-                piece = piece.replace(name, name.replace("_", "-"))
-            parts.extend(p.replace("-", "_") for p in piece.split("_"))
-        else:
-            parts.append(piece)
-    return parts or [key]
+        if piece:
+            if "_" in piece[1:]:
+                for name in _UNDERSCORE_NAMES:
+                    piece = piece.replace(name, name.replace("_", "-"))
+            parts.extend(p.replace("-", "_") for p in _chomp(piece.split("_")))
+    return [_int_part(p) for p in parts]
+
+
+def _int_part(part):
+    """a part read as a number where it is one, as plotly's (line[0] is line, 0: an index, not a name)"""
+    try:
+        return int(part)
+    except ValueError:
+        return part
+
+
+def _str_path(key):
+    """plotly's _str_to_dict_path: a tuple its own parts (("line", "width")), a key with no '.', '[' or '_' whole
+    (its fast path: line-width and line]width are no property), any other its full path"""
+    if isinstance(key, tuple):
+        return list(key) or [key]
+    if not isinstance(key, str):
+        return [key]
+    return _full_path(key) if any(c in key for c in ".[_") else [key]
+
+
+def _tuple_str(key):
+    """plotly's _remake_path_from_tuple, as its check reads a tuple key: the parts joined by '.', a number as
+    [n]"""
+    parts = ["[%d]" % p if isinstance(p, int) and not isinstance(p, bool) else str(p) for p in key]
+    return "".join(parts[:1] + [p if p.startswith("[") else "." + p for p in parts[1:]])
+
+
+def _expand(part):
+    """a part read again as plotly's own lookup of it reads it (line_width, from line-width, is line.width)"""
+    if not isinstance(part, str) or "_" not in part:
+        return [part]
+    sub = _full_path(part)
+    return [part] if sub == [part] else [x for p in sub for x in _expand(p)]
+
+
+def _key_path(key, how="set"):
+    """key's names from the object, as plotly reads key for each use (how):
+    check  its check of every key before any is set (_check_path_in_prop_tree): the full path, each part read
+           again (line-width passes as line.width);
+    set    a set or a lookup (obj[key] = v, obj[key]): one name whole, several each read again (line-width is
+           then no property);
+    in     key in obj: each name as it is;
+    merge  the set in a merge (_perform_update without overwrite): the parts before the last read again, the
+           last as it is."""
+    parts = _str_path(key)
+    if how == "check":
+        parts = _full_path(_tuple_str(key) if isinstance(key, tuple) else key) if isinstance(key, (str, tuple)) else parts
+        return [x for p in parts for x in _expand(p)]
+    if how == "in" or (how == "set" and len(parts) == 1):
+        return parts
+    return [x for p in parts[:-1] for x in _expand(p)] + parts[-1:] if how == "merge" else \
+        [x for p in parts for x in _expand(p)]
 
 
 def _class_path(parts):
@@ -143,17 +216,26 @@ def _class_path(parts):
     return ".".join(["scatter3d"] + parts[:-1] + ["".join(w[:1].upper() + w[1:] for w in parts[-1].split("_"))])
 
 
-def _resolve(obj, key):
+def _resolve(obj, key, how="set"):
     """(the object holding key's last property or None where Sagebrush's plotly has none, that property's
     name, its node in _TREE, the path's names), checking each name against plotly's tree as plotly does: a name
-    plotly hasn't raises its ValueError.  obj is the trace, its line or its marker."""
-    parts = _key_path(key)
+    plotly hasn't raises its ValueError.  obj is the trace, its line or its marker; how: _key_path's.  A key of no
+    names ('.') is None: plotly's check passes it, its lookup is the object itself, and setting it is the
+    KeyError (IndexError in a merge) plotly raises."""
+    parts = _key_path(key, how)
+    if not parts:
+        if how == "merge":
+            raise IndexError("tuple index out of range")
+        return None
     if isinstance(obj, _Trace):
         node, prefix = _TREE, []
     else:
         node, prefix = _TREE[obj._parent.split(".")[1]], [obj._parent.split(".")[1]]
     for i, name in enumerate(parts):
         if not isinstance(name, str) or name not in node:
+            if how == "merge" and i == len(parts) - 1:
+                # (plotly's merge finds no validator for a name its check took apart, as line-width)
+                raise TypeError("'NoneType' object is not subscriptable")
             raise _bad_property(_class_path(prefix + parts[:i]), list(node), name)
         child = node[name]
         if i == len(parts) - 1:
@@ -166,29 +248,66 @@ def _resolve(obj, key):
         node = child
 
 
+def _walk(node, parts, path):
+    """the node in _TREE at parts from node (path from the trace), a name plotly hasn't its ValueError"""
+    for i, part in enumerate(parts):
+        if not isinstance(node, dict) or not isinstance(part, str) or part not in node:
+            raise _bad_property(_class_path(path + parts[:i]), list(node) if isinstance(node, dict) else [], part)
+        node = node[part]
+    return node
+
+
 def _check_names(value, node, path):
-    """A dict for a compound Sagebrush's plotly doesn't draw: its names checked against plotly's, nested, so an
-    invalid one is plotly's ValueError before the refusal."""
+    """A dict for a compound Sagebrush's plotly doesn't draw: its keys checked as plotly's constructor checks them
+    (its own names, then each other key's path checked and then set), nested, so an invalid one is plotly's
+    ValueError (a key of no names, '.', its KeyError) before the refusal."""
     if isinstance(value, dict) and isinstance(node, dict):
-        for k, v in value.items():
-            for part_path in [_key_path(k)]:
-                n = node
-                for i, part in enumerate(part_path):
-                    if not isinstance(n, dict) or not isinstance(part, str) or part not in n:
-                        raise _bad_property(_class_path(path + part_path[:i]), list(n) if isinstance(n, dict) else [], part)
-                    n = n[part]
-                _check_names(v, n, path + part_path)
+        own = sorted(k for k in value if isinstance(k, str) and k in node)
+        for k in own + [k for k in value if k not in own]:
+            if k not in own:
+                _walk(node, _key_path(k, "check"), path)
+            parts = _key_path(k)
+            if not parts:
+                raise KeyError(k)
+            _check_names(value[k], _walk(node, parts, path), path + parts)
 
 
-def _set(obj, name, value, overwrite, path, node=None):
+def _put(obj, key, value, merge, before=None):
+    """obj[key] = value as plotly's set (merge: as its merge sets it) of a key already checked"""
+    found = _resolve(obj, key, "merge" if merge else "set")
+    if found is None:
+        raise KeyError(key)
+    holder, name, node, path = found
+    _set(holder, name, value, not merge, path, node, before)
+
+
+def _same(v1, v2):
+    try:
+        return bool(_vals_equal(v1, v2))
+    except Exception:
+        return False  # (a value == can't compare: the set validates it and raises plotly's error)
+
+
+def _snapshot(trace):
+    """the trace's values when an update starts, by path: plotly's batch records a value set only where it differs
+    from these (None: unset), so line=dict(width=3, **{"width.": None}) keeps the width"""
+    out = {(n,): getattr(trace, n) for n in _TRACE_VALIDATORS}
+    for c in _COMPOUNDS:
+        out.update(((c, k), v) for k, v in getattr(trace, c)._set.items())
+    return out
+
+
+def _set(obj, name, value, overwrite, path, node=None, before=None):
     if obj is None or (isinstance(obj, _Props) and name not in obj._validators) or \
             (isinstance(obj, _Trace) and name not in _TRACE_VALIDATORS and name not in _COMPOUNDS and name != "type"):
+        if value is None and not (isinstance(obj, _Trace) and name == "scene"):
+            return  # (unset, as Sagebrush's plotly always has it; its scene it always has, so clearing it is refused)
         _check_names(value, node, path)
         raise NotImplementedError("update_traces: scatter3d.%s is not in Sagebrush's plotly" % ".".join(path))
     if isinstance(obj, _Trace) and name in _COMPOUNDS:
         cls, validator = _COMPOUNDS[name]
         if isinstance(value, dict) and not overwrite:
-            _update(getattr(obj, name), value)
+            _update(getattr(obj, name), value, before=before)
         elif isinstance(value, dict) and not all(isinstance(k, str) for k in value):
             raise TypeError("keywords must be strings")  # (plotly's Line(**value): a path key only merges in)
         elif value is None or isinstance(value, (dict, cls)):
@@ -205,22 +324,27 @@ def _set(obj, name, value, overwrite, path, node=None):
             # (the trace's own copy: the caller's array changed later doesn't move its points; None removes the
             # coordinate, as plotly's)
             value = value.copy() if hasattr(value, "dtype") and hasattr(value, "copy") else tuple(value)
-        setattr(obj, name, value)
+            # (always set: plotly compares with the arrays plotly express stored, which a list Sagebrush compares
+            # equal, as [1, None] or an int past 2**53, need not equal)
+            setattr(obj, name, value)
+        elif before is None or not _same(before.get(tuple(path)), value):
+            setattr(obj, name, value)
     else:
-        setattr(obj, name, value)
+        value = obj._validators[name].validate_coerce(value)
+        if before is None or not _same(before.get(tuple(path)), value):
+            setattr(obj, name, value)
 
 
-def _update(obj, values, overwrite=False):
-    """plotly's BaseFigure._perform_update: every key checked first, then each set in order, found again as it is
-    set (a line replaced by an earlier key takes a later line_width), a dict merged into a line or marker unless
-    overwrite."""
+def _update(obj, values, before=None):
+    """plotly's BaseFigure._perform_update without overwrite: every key checked first, then each set in order,
+    found again as it is set (a line replaced by an earlier key takes a later line_width), a dict merged into a
+    line or marker.  before: the trace's _snapshot when its update began."""
     if values is None:
         return
     for key in values:
-        _resolve(obj, key)
+        _resolve(obj, key, "check")
     for key in values:
-        holder, name, node, path = _resolve(obj, key)
-        _set(holder, name, values[key], overwrite, path, node)
+        _put(obj, key, values[key], True, before)
 
 
 class _Trace:
@@ -255,39 +379,42 @@ class _Trace:
         either, and the paths into it (line_width) are set after, in whatever order they were given.  A value
         refused stops the batch there: the ones given before it are set, and none after."""
         if not overwrite:
-            _update(self, dict1, False)
-            _update(self, kwargs, False)
+            before = _snapshot(self)
+            _update(self, dict1, before)
+            _update(self, kwargs, before)
             return self
         items = [(k, v) for part in (dict1, kwargs) if part is not None for k, v in part.items()]
         for part in (dict1, kwargs):
             for key in part or ():
-                _resolve(self, key)
+                _resolve(self, key, "check")
         # (plotly's batch records the values in the order given and stops at the first it refuses: found by
         # setting them in that order on a copy of the trace, so a refused value changes nothing after it)
-        trial, failed = _copy.copy(self), None
-        object.__setattr__(trial, "_json_coords", list(self._json_coords))
-        for name, (cls, _) in _COMPOUNDS.items():
-            if isinstance(getattr(self, name), cls):
-                object.__setattr__(trial, name, cls(getattr(self, name)._set))
+        error, trial = None, self._copy()
         for i, (key, value) in enumerate(items):
             try:
-                holder, name, node, path = _resolve(trial, key)
-                _set(holder, name, value, True, path, node)
+                _put(trial, key, value, False)
             except Exception as e:
-                failed = i, e
+                error, items = e, items[:i]
                 break
-        items = items[:failed[0]] if failed else items
-        first = [i for i, (k, _) in enumerate(items) if len(_key_path(k)) == 1 and _key_path(k)[0] in _COMPOUNDS]
+        first = [i for i, (k, _) in enumerate(items) if len(_str_path(k)) == 1 and _str_path(k)[0] in _COMPOUNDS]
         # (a path, or a whole line or marker, set to the value it already has records nothing in plotly's batch,
         # so another key's value for it stands)
         same = [i for i in range(len(items)) if _unchanged(self, *items[i])]
         for i in [i for i in first if i not in same] + [i for i in range(len(items)) if i not in first and i not in same]:
-            key, value = items[i]
-            holder, name, node, path = _resolve(self, key)
-            _set(holder, name, value, True, path, node)
-        if failed:
-            raise failed[1]
+            _put(self, items[i][0], items[i][1], False)
+        if error is not None:
+            raise error
         return self
+
+    def _copy(self):
+        """a copy to set keys on: its own line, marker and coordinate cache"""
+        t = copy.copy(self)
+        object.__setattr__(t, "_json_coords", list(self._json_coords))
+        for name in _COMPOUNDS:
+            c = copy.copy(getattr(self, name))
+            object.__setattr__(c, "_set", dict(c._set))
+            object.__setattr__(t, name, c)
+        return t
 
     @property
     def scene(self):
@@ -295,13 +422,16 @@ class _Trace:
 
     def __contains__(self, key):
         try:
-            _resolve(self, key)
+            _resolve(self, key, "in")
         except ValueError:
             return False
         return True
 
     def __getitem__(self, key):
-        holder, name, node, _ = _resolve(self, key)
+        found = _resolve(self, key)
+        if found is None:
+            return self  # (a key of no names, '.': plotly's lookup is the trace itself)
+        holder, name, node, _ = found
         if holder is None or (isinstance(holder, _Trace) and name not in _TRACE_VALIDATORS and name not in _COMPOUNDS
                               and name not in ("type", "scene")) or (isinstance(holder, _Props) and name not in holder._validators):
             # (a valid property Sagebrush's plotly never sets: an empty compound, or None, as plotly's unset ones)
