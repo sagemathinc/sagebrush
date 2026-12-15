@@ -7,3 +7,20 @@ x^5 - 2/3*x^4 + 11/12*x^3 - 7/12*x^2 - 1/12*x + 1/12 Univariate Polynomial Ring 
 0 12*y^2 - 12 -12*y^2
 TypeError
 TypeError
+x Univariate Polynomial Ring in x over Rational Field
+x - 2 Univariate Polynomial Ring in x over Rational Field
+-2*y Univariate Polynomial Ring in y over Integer Ring
+-4 Univariate Polynomial Ring in y over Integer Ring
+0 Univariate Polynomial Ring in x over Rational Field
+x Univariate Polynomial Ring in x over Rational Field
+x Univariate Polynomial Ring in x over Rational Field
+0 Univariate Polynomial Ring in x over Rational Field
+0 Univariate Polynomial Ring in x over Rational Field
+0 Univariate Polynomial Ring in y over Integer Ring
+TypeError
+TypeError
+TypeError
+TypeError
+0 Univariate Polynomial Ring in x over Rational Field
+0 Univariate Polynomial Ring in x over Rational Field
+0 Univariate Polynomial Ring in x over Rational Field

@@ -17,3 +17,17 @@ for a, b in [(2*y, 3*x), (3*x, 2*y)]:
         print(k, k.parent())
     except Exception as e:
         print(type(e).__name__)
+# one polynomial in a list is 1's lcm with it (monic over QQ); an operand
+# that is not a compatible polynomial or number is refused, a zero included;
+# ZZ and QQ polynomials in the same variable coerce (Codex review of #16259)
+T.<w> = QQ[]
+z = PolynomialRing(ZZ, 'x').gen()
+for f in [lambda: lcm([2*x]), lambda: lcm((-x + 2,)), lambda: lcm([-2*y]), lambda: lcm([S(-4)]), lambda: lcm([R(0)]),
+          lambda: (2*z).lcm(3*x), lambda: (3*x).lcm(2*z), lambda: R(0).lcm(z), lambda: R(0).lcm(R(0)), lambda: S(0).lcm(S(0)),
+          lambda: R(0).lcm(PowerSeriesRing(QQ, 't').gen()), lambda: x.lcm(PowerSeriesRing(QQ, 't')(0)), lambda: R(0).lcm(1/w),
+          lambda: R(0).lcm(PolynomialRing(QQ, 'a,b').gen(1)), lambda: R(0).lcm(3), lambda: R(0).lcm(1/2), lambda: (2*x).lcm(QQ(0))]:
+    try:
+        k = f()
+        print(k, k.parent())
+    except Exception as e:
+        print(type(e).__name__)
