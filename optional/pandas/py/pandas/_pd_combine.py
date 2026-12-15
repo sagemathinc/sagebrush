@@ -154,17 +154,33 @@ def keep_positions(index, labels, errors):
     of them; every position of a repeated one). A label the index hasn't
     raises pandas' KeyError unless errors='ignore'."""
     from ._pd_index import DatetimeIndex
+    from ._pd_datetime import NaT
     labs = list(labels) if X.is_list_like(labels) else [labels]
     # (a repeated DatetimeIndex drops by pandas' isin, which never matches a string to a time, while
-    # its missing-label check parses the string: such a label is found, yet drops no row. Strings mixed with other
-    # labels are compared as objects there, so they are missing)
+    # its missing-label check parses the string: such a label is found, yet drops no row. Strings
+    # with None or a float NaN stay strings there: those are found when the index has a NaT, and
+    # drop nothing either. Strings mixed with any other label are compared as objects, so they are
+    # missing, and only pd.NaT itself matches the NaT labels)
     by_isin = isinstance(index, DatetimeIndex) and not index.is_unique
-    mixed = by_isin and any(isinstance(lab, str) for lab in labs) and not all(isinstance(lab, str) for lab in labs)
+    stringy = lambda lab: isinstance(lab, str) or lab is None or (isinstance(lab, float) and lab != lab)
+    has_str = by_isin and any(isinstance(lab, str) for lab in labs)
+    mixed = has_str and not all(stringy(lab) for lab in labs)
     gone = set()
     missing = []
     for lab in labs:
         if mixed and isinstance(lab, str):
             missing.append(lab)
+            continue
+        if mixed and lab is NaT:
+            nat = [int(i) for i in np.flatnonzero(index.isna())]
+            if nat:
+                gone.update(nat)
+            else:
+                missing.append(lab)
+            continue
+        if has_str and not mixed and not isinstance(lab, str):
+            if not index.isna().any():
+                missing.append(lab)
             continue
         try:
             p = index._pd_positions(lab)

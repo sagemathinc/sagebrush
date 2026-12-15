@@ -1195,9 +1195,11 @@ class DataFrame(object):
             if name in labels:
                 raise ValueError("cannot insert %s, already exists" % (name,))
             cols = [self._pd_index._pd_column().copy()] + cols
-            # (pandas inserts the label into the columns' index: its name kept, and an object index stays object)
+            # (pandas inserts the label into the columns' index: its name kept, and an object index with labels
+            # stays object; an empty one infers the label's dtype)
             old = self._pd_columns
-            columns = Index([name] + labels, dtype="object" if old._pd_column().dtype == "object" else None, name=old.name)
+            keep = labels and old._pd_column().dtype == "object"
+            columns = Index([name] + labels, dtype="object" if keep else None, name=old.name)
         else:
             columns = self._pd_columns.copy()
         out = DataFrame._pd_new(cols, columns, default_index(len(self)))
