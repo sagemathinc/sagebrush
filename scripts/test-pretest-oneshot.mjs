@@ -155,6 +155,15 @@ try {
   const accentHead = git(origin, "rev-parse", "HEAD");
   git(origin, "checkout", "-q", "master");
   ok(O.touchesEngine(origin, accentBase, accentHead) === true, "a non-ASCII name moved out of engine/ counts too (paths unquoted)");
+  // (the browser cloud core's crate is a pinned module's source too: a change only there rebuilds, never tests the pinned bytes)
+  git(origin, "checkout", "-q", "-b", "cloudonly", "master");
+  mkdirSync(join(origin, "cloud-core", "src"), { recursive: true });
+  writeFileSync(join(origin, "cloud-core", "src", "lib.rs"), "compile_error!(\"x\");\n");
+  git(origin, "add", ".");
+  git(origin, "commit", "-q", "-m", "a cloud-core-only change");
+  const cloudOnly = git(origin, "rev-parse", "HEAD");
+  git(origin, "checkout", "-q", "master");
+  ok(O.touchesEngine(origin, master2, cloudOnly) === true, "a PR that changes only cloud-core/ changes the engine (its module is rebuilt, never the stale pinned one)");
   const nj = await O.run(at("nojobs", 15, nojobs, { budgetMin: -1 }));
   ok(nj.outcome === "infra" && /no job ran/.test(nj.why ?? "") && nj.missing.length > 0 && nj.fail.length === 0, `a run in which no planned job ran is infra, never a fail (${nj.outcome}, ${nj.why})`);
 
