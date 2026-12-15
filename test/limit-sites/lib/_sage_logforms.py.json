@@ -32,7 +32,7 @@
   "owner": "Sage symbolic ring",
   "reason": "The memory guard charges number field matrices, powers and root enclosures against a quarter of the heap."
  },
- "lib/_sage_logforms.py :: _embedding :: _budget(64 * digits * len(f) ** 2) #0": {
+ "lib/_sage_logforms.py :: _embedding.ball :: _budget(64 * digits * len(f) ** 2) #0": {
   "class": "2",
   "disposition": {
    "2": {

@@ -57,30 +57,21 @@ def _power_budget(a, n):
 
 
 def _embedding(a, f, other=None):
-    """Identify a known root of f by excluding all other roots with balls."""
-    digits = 40
-    while True:
+    """Match known roots in the same set of disjoint QQbar disks."""
+    def ball(digits):
         _budget(64 * digits * len(f) ** 2)
-        x, y, err = a._ball(digits)
-        if other is not None:
-            ox, oy, oe = other._ball(digits)
-        possible = []
-        matches = []
-        for u, v in qb._roots(f, digits):
-            r = err + max(1, abs(u) + abs(v)) / Q(10) ** digits
-            if abs(x - u) <= r and abs(y - v) <= r:
-                possible.append((u, v))
-            if other is not None:
-                r += oe - err
-                if abs(ox - u) <= r and abs(oy - v) <= r:
-                    matches.append((u, v))
-        if other is not None and len(possible) == len(matches) == 1:
-            return possible == matches
-        if other is None and len(possible) == 1:
-            return possible[0]
-        if not possible or (other is not None and not matches):
-            raise ArithmeticError("could not enclose an algebraic root")
+        return a._ball(digits)
+
+    if other is not None:
+        return qb._same_root(f, ball, other._ball)
+    (root,), digits = qb._identify(f, ball)
+    x, y, err = root
+    # Separation certifies reality when y == 0. For a tiny nonzero
+    # real root its isolating disk can still straddle zero.
+    while not y and abs(x) <= err:
         digits *= 2
+        x, _, err = ball(digits)
+    return x, y
 
 
 def _side(a):
@@ -148,8 +139,7 @@ def _extend(theta, a, n):
     per pair of distinct embeddings can identify them. Exact linear solves
     recover theta and T. Enumerate the factors and embeddings, retaining
     the one extending the chosen theta with n Arg(t) in (-pi,pi].
-    In particular no approximate factor selection in QQbar._combine is
-    needed. All subsequent QQbar operations share a generator.
+    All subsequent QQbar operations share a generator.
     """
     from _sagebrush_lib import linalg
     d = _degree(theta)
