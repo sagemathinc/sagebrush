@@ -41,7 +41,9 @@ f <- function() get0("x", ifnotfound = as.integer("a")); f()
 #-- get0-error-context
 f <- function() get0("x", ifnotfound = stop("bad")); f()
 #-- delayed-value-not-forced-in-with-data
-a <- 1; delayedAssign("sum", a); with(list(a = 2), sum(1:4)); sum
+a <- 1; delayedAssign("sum", a); with(list(a = 2), sum(1:4)); a <- 3; sum
+#-- delayed-function-forced-in-with-data
+delayedAssign("sum", prod); with(list(x = 1:4), sum(x)); sum(1:4)
 #-- mget-modes-checked-per-name
 g <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
 x <- 1; y <- 2
@@ -54,5 +56,12 @@ mget(c("x", "y"), mode = c("any", NA_character_))
 #-- list2env-break-and-warning
 e <- new.env(); invisible(list2env(list(x = as.integer("a")), e))
 for (i in 1:3) for (j in list2env(break, new.env())) 1
+f <- function() invisible(list2env(list(x = as.integer("a")), new.env())); f()
+#-- list2env-forcing-order
+x <- 1; e <- list2env(list(v = x), envir = {x <- 3; new.env()}); e$v
+p <- function(s, v) {cat(s, ""); v}
+e <- list2env(p("x", list(a = 1)), envir = p("e", NULL), parent = p("p", globalenv()), hash = p("h", TRUE), size = p("s", 29L)); cat("\n")
+e <- list2env(p("x", list(a = 1)), parent = p("p", globalenv()), hash = p("h", TRUE), size = p("s", 29L)); cat("\n")
+e <- list2env(p("x", list(a = 1)), envir = p("e", new.env()), parent = p("p", 1), hash = p("h", 2)); cat("\n"); e$a
 #-- ls-word-boundaries-unicode
 assign("\u00b2", 1); assign("\u00e9", 2); ls(pattern = "\\<", sorted = FALSE); ls(pattern = "\\>", sorted = FALSE)

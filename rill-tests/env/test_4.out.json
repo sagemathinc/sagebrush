@@ -73,6 +73,12 @@
    "stdout": "[1] 10\n[1] 1\n"
   },
   {
+   "id": "delayed-function-forced-in-with-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 24\n[1] 24\n"
+  },
+  {
    "id": "mget-modes-checked-per-name",
    "status": 0,
    "stderr": "",
@@ -89,6 +95,12 @@
    "status": 1,
    "stderr": "Warning message:\nIn list2env(list(x = as.integer(\"a\")), e) : NAs introduced by coercion\nError in list2env(break, new.env()) : \n  no loop for break/next, jumping to top level\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "list2env-forcing-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\ne h p s x \nh p s x \ne x \n[1] 1\n"
   },
   {
    "id": "ls-word-boundaries-unicode",

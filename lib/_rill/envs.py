@@ -362,12 +362,22 @@ def _named_list(x, call):
 
 
 def list2env(sess, call, args):
-    """list2env(x, envir = NULL, parent, hash, size).  With envir given, eval's argument order (list2env, like rm's
-    pos) leaves parent, hash and size unevaluated, as LazyArg: R 4.5.3 forces them only to make a new environment,
-    when envir is NULL, so they are forced here then (#16133)."""
+    """list2env(x, envir = NULL, parent, hash, size).  Eval's argument order (list2env) forces only envir; the
+    others arrive as LazyArg and are forced here in R 4.5.3's order: hash, parent and size only to make a new
+    environment, when envir is NULL, then x (#16133, #16642)."""
     nul = _arg(args, "envir") in (None, NULL)
-    return _list2env_forced(sess, call, [(f, force_arg(sess, v) if nul and f in ("parent", "hash", "size")
-                                          and isinstance(v, LazyArg) else v) for f, v in args])
+    given = dict(args)
+    forced = {"envir": given.get("envir")}
+    # (they run in list2env's frame, as a callback's do: a call-less warning names its call, R 4.5.3, #16133)
+    konts = sess.stacks[-1]
+    konts.append(("callback", Callback(iter(()), frame_call=call)))
+    try:
+        for f in ("hash", "parent", "size", "x") if nul else ("x",):
+            v = given.get(f)
+            forced[f] = force_arg(sess, v) if isinstance(v, LazyArg) else v
+    finally:
+        konts.pop()
+    return _list2env_forced(sess, call, [(f, forced.get(f, v)) for f, v in args])
 
 
 def _list2env_forced(sess, call, args):

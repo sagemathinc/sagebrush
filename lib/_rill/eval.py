@@ -645,10 +645,14 @@ class Session:
                 return self._invoke(candidate, call, konts)
             # (a promise is forced and its value tried, the global environment's too: delayedAssign("f",
             # function(x) x * 2); f(3) is 6, R 4.5.3; a value that isn't a function goes on past its frame)
-            # (a global promise isn't forced inside with()'s data, whose names would leak into it: it is forced
-            # later in its own environment, R 4.5.3's value, #16133)
-            if isinstance(candidate, _Promise) and (owner is not None or not self.scopes and self.data_columns is None):
+            # (inside with()'s data the promise is forced in its own environment, without the data's names, which
+            # come back for the call's arguments: delayedAssign("sum", prod); with(list(x = 1:4), sum(x)) is 24,
+            # R 4.5.3, #16133)
+            if isinstance(candidate, _Promise):
                 konts.append(("find_function", call, _PAST_GLOBAL if owner is None else owner.parent))
+                if self.scopes or self.data_columns is not None:
+                    konts.append(("environment", self.frame, self.scopes, self.data_columns, UNFORCED))
+                    self.scopes, self.data_columns = [], None
                 return "eval", candidate, None
             if owner is None:
                 break
@@ -1273,8 +1277,8 @@ class Session:
         order = _argument_order(name, sig, plan, len(args))
         if name == "%o%" and ("X" not in plan or args[order[0]][1] is MISSING):
             return self._apply_now(f, e, [], konts)
-        if name in LAZY_DOTS and plan is not None:
-            order = [j for j in order if plan[j] is not None]
+        if name in LAZY_DOTS and plan is not None or not order:
+            order = order if plan is None else [j for j in order if plan[j] is not None]
             if not order:
                 return self._apply_now(f, e, self._call_values(name, _in_call_order(e, [], []), plan), konts)
         konts.append(("args", e, f, [], 1, plan, order))
@@ -1583,10 +1587,10 @@ def _argument_order(name, sig, plan, count):
         if name in FORMAL_ORDER:
             fs = sig.formals
             order.sort(key=lambda j: fs.index(plan[j]))
-        if name == "list2env" and "envir" in plan:
-            # (R 4.5.3's list2env forces parent, hash and size only for new.env() when envir is NULL: given an
-            # envir, they reach the builtin unevaluated, which forces them if envir turns out NULL, #16133)
-            order = [j for j in order if plan[j] not in ("parent", "hash", "size")]
+        if name == "list2env":
+            # (R 4.5.3's list2env forces envir first, then hash, parent and size only for new.env() when envir is
+            # NULL, then x: the evaluator forces envir, and the builtin the others, #16133, #16642)
+            order = [j for j in order if plan[j] == "envir"]
         if name == "rm" and "envir" in plan:
             # (R 4.5.3's rm forces pos only through envir's default: rm(z, pos = {x <- 1; 1}, envir = e) leaves x
             # alone, #16133)
