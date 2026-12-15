@@ -727,13 +727,82 @@ function fromBytes(a: NDArray, buffer: any): NDArray {
 function writable(a: NDArray) {
   if (a.ro) raise(T.ValueError, "assignment destination is read-only");
 }
+// a @= b: NumPy's matmul(a, b, out=a), a itself the result (its identity, dtype and memory, so every alias sees
+// it), the product cast into a under same_kind casting. NumPy's checks in its order and words: a writable, the cast,
+// each operand's dimensions (b at least 2-D: NumPy's in-place message), the core dimensions of the inputs, then of
+// the output, then the batch dimensions broadcast (the inputs together, then a against them: a missing dimension
+// NumPy's iterator calls a reduction, a 1 a non-broadcastable output)
+// (an object array: its product, as before, a new array; a string array: no loop, as NumPy's)
+// The one a @= b: lib/numpy's ndarray.__imatmul__ is a wrapper that checks the slot's arguments and calls this, with
+// check its errstate check of the product (None, or a callable of a, b and the product, called before a is written)
+function imatmul(a: any, o: any, check: any): any {
+  if (isO(a)) return matmul(a, o);
+  // (NumPy's in-place deferral: only to an operand with no __array_ufunc__ and an __array_priority__ above the
+  // array's; then Python's a @ b, which defers too. __array_ufunc__ = None is the ufunc's TypeError)
+  const d = matmulDefers(o, true);
+  if (d === "defer") return NotImplemented;
+  if (d === "none") raise(T.TypeError, `operand '${Obj.typeName(o)}' does not support ufuncs (__array_ufunc__=None)`);
+  // (b converted as np.asarray converts it, whatever it is: a range, a list, a generator, a memoryview, an
+  // __array__ object, a scalar; first, so a ragged b's error comes before a read-only a's)
+  // (b converted once: matmulOperand, then fromPy for the rest; an array b's own method gave, as it is)
+  const matmulB = (o: any): any => {
+    const y = matmulOperand(o, true);
+    return y !== o && (y instanceof NDArray || y instanceof ObjArray || y instanceof StrArray) ? y : fromPy(y, null, undefined, true);
+  };
+  const bc: any = o instanceof NDArray || pyScalar(o) !== null ? operand(o).arr : o instanceof ObjArray ? o : mvArray(o) ?? matmulB(o);
+  outWritable(a);
+  // (an object b (None, a generator, any other object): NumPy's object loop, whose result an array of numbers
+  // refuses under same_kind; a string b: no loop)
+  // (a string a: no loop, whatever b is)
+  if (isS(a)) ufuncTypeError(`ufunc 'matmul' did not contain a loop with signature matching types (dtype('<U${a.dt.n}'), ${isS(bc) ? `dtype('<U${bc.dt.n}')` : isO(bc) ? "dtype('O')" : `dtype('${bc.dt.name}')`}) -> None`);
+  if (isO(bc)) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('O') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+  if (isS(bc)) ufuncTypeError(`ufunc 'matmul' did not contain a loop with signature matching types (dtype('${a.dt.name}'), dtype('<U${bc.dt.n}')) -> None`);
+  const b: NDArray = bc;
+  const rt = promote(a.dt, b.dt), ct = rt.kind === "b" ? D.bool : rt;
+  if (ct !== a.dt && !sameKind(ct, a.dt)) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('${ct.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+  const sig = "with gufunc signature (n?,k),(k,m?)->(n?,m?)";
+  for (const [i, x] of [[0, a], [1, b]] as [number, NDArray][])
+    if (x.ndim === 0) raise(T.ValueError, `matmul: Input operand ${i} does not have enough dimensions (has 0, gufunc core with signature (n?,k),(k,m?)->(n?,m?) requires 1)`);
+  if (b.ndim < 2) raise(T.ValueError, "inplace matrix multiplication requires the first operand to have at least one and the second at least two dimensions.");
+  const m = a.shape[a.ndim - 1], m2 = b.shape[b.ndim - 2], p = b.shape[b.ndim - 1];
+  if (m !== m2) raise(T.ValueError, `matmul: Input operand 1 has a mismatch in its core dimension 0, ${sig} (size ${m2} is different from ${m})`);
+  if (p !== m) raise(T.ValueError, `matmul: Output operand 0 has a mismatch in its core dimension ${a.ndim === 1 ? 0 : 1}, ${sig} (size ${m} is different from ${p})`);
+  const aB = a.ndim === 1 ? [] : a.shape.slice(0, -2), bB = b.shape.slice(0, -2), core = a.shape.slice(aB.length);
+  const nd = Math.max(aB.length, bB.length), at = (s: number[], d: number) => (d < nd - s.length ? -1 : s[d - nd + s.length]);
+  // (the batch: -1 where an operand lacks the dimension; a 1 broadcasts, a 0 is a length like any other)
+  const S: number[] = [];
+  for (let d = 0; d < nd; d++) {
+    const x = at(aB, d), y = at(bB, d);
+    if (x !== -1 && y !== -1 && x !== 1 && y !== 1 && x !== y) {
+      const remap = (s: number[], bt: number[]) => `${shapeStr(s)}->(${[...bt.map(String), "newaxis", "newaxis"].join(",")})`;
+      raise(T.ValueError, `operands could not be broadcast together with remapped shapes [original->remapped]: ${remap(a.shape, aB)} ${remap(b.shape, bB)} ${shapeStr(a.shape)}->${shapeStr(a.shape)}  and requested shape ${shapeStr([a.shape[a.ndim - 2], p])}`);
+    }
+    S.push(x === -1 || x === 1 ? (y === -1 ? 1 : y) : x);
+  }
+  // (a's 1 against a longer batch first, NumPy's iterator's non-broadcastable output (its remapped shape a's axes
+  // reversed, newaxis for the batch axes it lacks); then a lacking an axis the batch has at other than 1)
+  for (let d = 0; d < nd; d++)
+    if (at(aB, d) === 1 && S[d] !== 1) {
+      const remapped = [...Array(nd - aB.length).fill("newaxis"), ...a.shape.map(String)].reverse();
+      raise(T.ValueError, `non-broadcastable output operand with shape ${shapeStr(a.shape)} [remapped to (${remapped.join(",")})] doesn't match the broadcast shape ${shapeStr([...S, ...core])}`);
+    }
+  for (let d = 0; d < nd; d++)
+    if (at(aB, d) === -1 && S[d] !== 1) raise(T.ValueError, "output operand requires a reduction along dimension -1, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.");
+  const r = matmul(a, b);
+  // (lib/numpy's check of the loop's floating-point errors under np.errstate, which it keeps: called with a, b and
+  // the product before a is written, so an error it raises leaves a and its views as they were)
+  if (check !== null && check !== undefined) Obj.callObj(check, [a, b, r]);
+  assign(a, reshape(r as NDArray, a.shape));
+  return a;
+}
 // Whether a matmul with an ndarray on the left gives way to the other operand, as NumPy's binop_should_defer: an
 // operand with __array_ufunc__ on its type decides by it (None: a binary operator defers, an in-place one calls the
 // ufunc, whose TypeError it is: "none"); else one whose __array_priority__ (arrayPriority) is above an array's 0
 // ("defer")
 function matmulDefers(o: any, inplace: boolean): "no" | "defer" | "none" {
-  if (o instanceof NDArray || o instanceof StrArray || o instanceof ObjArray || pyScalar(o) !== null || Array.isArray(o)) return "no";
   const t = Obj.typeOf(o);
+  // (for @=, as NumPy's in-place deferral: a list or tuple itself never defers, a subclass of one as any other object)
+  if (o instanceof NDArray || o instanceof StrArray || o instanceof ObjArray || pyScalar(o) !== null || (Array.isArray(o) && (!inplace || t === T.list || t === T.tuple))) return "no";
   if (t === undefined || t === null) return "no";
   const uf = Obj.lookupType(t, "__array_ufunc__");
   if (uf !== undefined) return uf === null ? (inplace ? "none" : "defer") : "no";
@@ -7340,67 +7409,6 @@ newBuiltinModule("_numpy", (m) => {
   // above the array's)
   M("__matmul__", (a: NDArray, o: any) => (matmulDefers(o, false) !== "no" ? NotImplemented : matmul(a, matmulOperand(o, false))));
   M("__rmatmul__", (a: NDArray, o: any) => matmul(matmulOperand(o, false), a));
-  // a @= b: NumPy's matmul(a, b, out=a), a itself the result (its identity, dtype and memory, so every alias sees
-  // it), the product cast into a under same_kind casting. NumPy's checks in its order and words: a writable, the cast,
-  // each operand's dimensions (b at least 2-D: NumPy's in-place message), the core dimensions of the inputs, then of
-  // the output, then the batch dimensions broadcast (the inputs together, then a against them: a missing dimension
-  // NumPy's iterator calls a reduction, a 1 a non-broadcastable output)
-  // (string and object arrays: their product, as before, a new array)
-  M("__imatmul__", (a: NDArray, o: any) => {
-    if (isO(a) || isS(a)) return matmul(a, o);
-    // (NumPy's in-place deferral: only to an operand with no __array_ufunc__ and an __array_priority__ above the
-    // array's; then Python's a @ b, which defers too. __array_ufunc__ = None is the ufunc's TypeError)
-    const d = matmulDefers(o, true);
-    if (d === "defer") return NotImplemented;
-    if (d === "none") raise(T.TypeError, `operand '${Obj.typeName(o)}' does not support ufuncs (__array_ufunc__=None)`);
-    // (b converted as np.asarray converts it, whatever it is: a range, a list, a generator, a memoryview, an
-    // __array__ object, a scalar; first, so a ragged b's error comes before a read-only a's)
-    // (b converted once: matmulOperand, then fromPy for the rest; an array b's own method gave, as it is)
-    const matmulB = (o: any): any => {
-      const y = matmulOperand(o, true);
-      return y !== o && (y instanceof NDArray || y instanceof ObjArray || y instanceof StrArray) ? y : fromPy(y, null, undefined, true);
-    };
-    const bc: any = o instanceof NDArray || pyScalar(o) !== null ? operand(o).arr : mvArray(o) ?? matmulB(o);
-    outWritable(a);
-    // (an object b (None, a generator, any other object): NumPy's object loop, whose result an array of numbers
-    // refuses under same_kind; a string b: no loop)
-    if (isO(bc)) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('O') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
-    if (isS(bc)) ufuncTypeError(`ufunc 'matmul' did not contain a loop with signature matching types (dtype('${a.dt.name}'), dtype('<U${bc.dt.n}')) -> None`);
-    const b: NDArray = bc;
-    const rt = promote(a.dt, b.dt), ct = rt.kind === "b" ? D.bool : rt;
-    if (ct !== a.dt && !sameKind(ct, a.dt)) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('${ct.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
-    const sig = "with gufunc signature (n?,k),(k,m?)->(n?,m?)";
-    for (const [i, x] of [[0, a], [1, b]] as [number, NDArray][])
-      if (x.ndim === 0) raise(T.ValueError, `matmul: Input operand ${i} does not have enough dimensions (has 0, gufunc core with signature (n?,k),(k,m?)->(n?,m?) requires 1)`);
-    if (b.ndim < 2) raise(T.ValueError, "inplace matrix multiplication requires the first operand to have at least one and the second at least two dimensions.");
-    const m = a.shape[a.ndim - 1], m2 = b.shape[b.ndim - 2], p = b.shape[b.ndim - 1];
-    if (m !== m2) raise(T.ValueError, `matmul: Input operand 1 has a mismatch in its core dimension 0, ${sig} (size ${m2} is different from ${m})`);
-    if (p !== m) raise(T.ValueError, `matmul: Output operand 0 has a mismatch in its core dimension ${a.ndim === 1 ? 0 : 1}, ${sig} (size ${m} is different from ${p})`);
-    const aB = a.ndim === 1 ? [] : a.shape.slice(0, -2), bB = b.shape.slice(0, -2), core = a.shape.slice(aB.length);
-    const nd = Math.max(aB.length, bB.length), at = (s: number[], d: number) => (d < nd - s.length ? -1 : s[d - nd + s.length]);
-    // (the batch: -1 where an operand lacks the dimension; a 1 broadcasts, a 0 is a length like any other)
-    const S: number[] = [];
-    for (let d = 0; d < nd; d++) {
-      const x = at(aB, d), y = at(bB, d);
-      if (x !== -1 && y !== -1 && x !== 1 && y !== 1 && x !== y) {
-        const remap = (s: number[], bt: number[]) => `${shapeStr(s)}->(${[...bt.map(String), "newaxis", "newaxis"].join(",")})`;
-        raise(T.ValueError, `operands could not be broadcast together with remapped shapes [original->remapped]: ${remap(a.shape, aB)} ${remap(b.shape, bB)} ${shapeStr(a.shape)}->${shapeStr(a.shape)}  and requested shape ${shapeStr([a.shape[a.ndim - 2], p])}`);
-      }
-      S.push(x === -1 || x === 1 ? (y === -1 ? 1 : y) : x);
-    }
-    // (a's 1 against a longer batch first, NumPy's iterator's non-broadcastable output (its remapped shape a's axes
-    // reversed, newaxis for the batch axes it lacks); then a lacking an axis the batch has at other than 1)
-    for (let d = 0; d < nd; d++)
-      if (at(aB, d) === 1 && S[d] !== 1) {
-        const remapped = [...Array(nd - aB.length).fill("newaxis"), ...a.shape.map(String)].reverse();
-        raise(T.ValueError, `non-broadcastable output operand with shape ${shapeStr(a.shape)} [remapped to (${remapped.join(",")})] doesn't match the broadcast shape ${shapeStr([...S, ...core])}`);
-      }
-    for (let d = 0; d < nd; d++)
-      if (at(aB, d) === -1 && S[d] !== 1) raise(T.ValueError, "output operand requires a reduction along dimension -1, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.");
-    const r = matmul(a, b);
-    assign(a, reshape(r as NDArray, a.shape));
-    return a;
-  });
   M("__divmod__", (a: NDArray, o: any) => tuple([binary("floor_divide", a, o), binary("remainder", a, o)]));
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
   for (const [py, op] of CMPS) M(`__${py}__`, (a: NDArray, o: any) => (isO(a) ? objCompareOut(op, a, o) : isO(o) ? objCompareOut(op, o, a, true) : isS(a) ? strCompareOut(op, a, o) : isOperand(o) ? binary(op, a, o) : py === "eq" ? false : py === "ne" ? true : NotImplemented));
@@ -8001,6 +8009,7 @@ newBuiltinModule("_numpy", (m) => {
   fn("nonzero", (a: any) => tuple(nonzero(asarray(a))));
   // (c: the result C-contiguous, as NumPy's dot of more than two dimensions allocates it, its sums not gemv's; d:
   // "dot", the 1-D and 2-D products of NumPy's dot; "plain", each sum in order, not gemv's (MATLAB's mtimes))
+  fn("imatmul", (a: any, o: any, check: any = null) => imatmul(a, o, check));
   fn("matmul", (a: any, b: any, c: any = false, d: any = null) => {
     const k = d === null ? "" : String(d);
     return matmul(a, b, !c, k === "dot" ? "dot" : c || k === "plain" ? "none" : "matmul");

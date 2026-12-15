@@ -298,3 +298,46 @@ show("a.__imatmul__(a, x=1)", lambda: a.__imatmul__(a, x=1))
 show("a.__imatmul__()", lambda: a.__imatmul__())
 show("a.__imatmul__(a, a)", lambda: a.__imatmul__(a, a))
 print("     a after:", a.tolist())
+
+print("== one a @= b path: rows on which the runtime's __imatmul__ and a lib-level override (#14735's) disagree")
+
+
+class Counted:
+    # (an __array__ object counting its conversions: NumPy converts @='s operand once)
+    def __init__(self, v):
+        self.v, self.calls = v, 0
+
+    def __array__(self, dtype=None, copy=None):
+        self.calls += 1
+        return np.array(self.v)
+
+
+c = Counted([[1, 2], [3, 4]])
+show("Counted @=: converted once", lambda: (imatmul(seq((2, 2)), c), c.calls))
+c = Counted([[3]])
+show("Counted 1x1 @=: converted once", lambda: (imatmul(np.array([[2]]), c), c.calls))
+
+
+class StrPriority(list):
+    # (__array_priority__ a string: not a number, so no deference: written in place)
+    __array_priority__ = "9"
+
+    def __rmatmul__(self, left):
+        return "rmatmul"
+
+
+show("priority '9' (a str), __rmatmul__", lambda: rebound(StrPriority([[3]])))
+
+
+class PriorityNoArray:
+    # (priority 100 and __rmatmul__, not a sequence and no __array__: NumPy defers to __rmatmul__)
+    __array_priority__ = 100
+
+    def __rmatmul__(self, left):
+        return np.array([[7]])
+
+
+show("priority 100, not convertible, __rmatmul__", lambda: rebound(PriorityNoArray()))
+show("memoryview of bytes (1-D uint8)", lambda: imatmul(seq((2, 2)), memoryview(b"\x01\x02")))
+show("memoryview of bytes, bool a: uint8 not same_kind", lambda: imatmul(np.ones((2, 2), bool), memoryview(b"\x01\x02")))
+show("str a @= str: no loop", lambda: imatmul(np.array([["a"]]), np.array([["b"]])))
