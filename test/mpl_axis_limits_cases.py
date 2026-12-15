@@ -260,7 +260,7 @@ lims = lambda axs: " ".join("%s%s" % (tuple(round(float(v), 3) for v in ax.get_x
                                        tuple(round(float(v), 3) for v in ax.get_ylim())) for axs_ in [axs] for ax in axs_)
 for share in ({"sharex": True}, {"sharey": True}, {"sharex": True, "sharey": True}):
     for shape in ((1, 2), (2, 2)):
-        for center in ((0, 0), (2, -1)):
+        for center in ((0, 0), (2, -1), (3, 0)):
             fig, axs = plt.subplots(*shape, **share)
             axs = list(getattr(axs, "flat", axs))
             for ax in axs:
@@ -291,3 +291,6 @@ for frame in (False, True):
     ax.pie([1, 2], frame=frame)
     print("pie autoscale on", "frame=True" if frame else "frame=False", ax.get_autoscalex_on(), ax.get_autoscaley_on())
     plt.close(fig)
+# frame=True leaves the axes on: its automatic tick labels drawn, and a tick set after it
+print("pie frame=True axes on", tick_labels(lambda ax: ax.pie([1, 2], frame=True)) > 0,
+      custom_after([], xt0, frame=True), tick_labels(lambda ax: ax.pie([1, 2])))
