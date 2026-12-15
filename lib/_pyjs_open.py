@@ -1083,7 +1083,10 @@ class TextFile(_Mixin, _Tracked):
             # (the file then holds nothing, or only what this appender wrote early, _text_pending)
             if self._wrote or self.getvalue() == "" or self._ino is None or _ident(self.name) != self._ino:
                 return False
-            return _fs.read(self.name) == self.getvalue()[:self._tw].encode(self.encoding, self.errors)
+            # (nothing written early is no bytes, not an encoded empty text: a utf-16, utf-32 or utf-8-sig encoder
+            # gives a byte-order mark for "", and _text_pending never writes for those encodings)
+            w = self.getvalue()[:self._tw]
+            return _fs.read(self.name) == (w.encode(self.encoding, self.errors) if w else b"")
         except Exception:
             return False
 

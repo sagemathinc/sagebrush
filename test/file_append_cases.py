@@ -645,3 +645,20 @@ def text_negative_seek():
     h.close()
     return r, got(p)
 show("append a: write, seek(-1), a 'wb' writer, close", text_negative_seek)
+def bom_twice(enc):
+    # (an a+ appender of a missing file, in an encoding with a byte-order mark: nothing written early, so it holds its
+    # whole file; two truncate() calls after a read both cut at the read-ahead, keeping everything)
+    p = P("bt" + enc)
+    with open(p, "a+", encoding=enc) as f:
+        f.write("abcdef"); f.seek(0); f.read(1); r = (f.truncate(), f.truncate())
+    return r, got(p)
+def bom_readline(enc):
+    # (the same, a truncate() after a readline(): cut where CPython's read-ahead stopped, its first 8192 bytes)
+    p = P("br" + enc)
+    with open(p, "a+", encoding=enc) as f:
+        f.write("item\n" * 2000); f.seek(0); f.readline(); r = f.truncate()
+    b = got(p)
+    return r, len(b), b[-12:]
+for enc in ("utf-16", "utf-8-sig", "utf-32"):
+    show("append a+ %s, a missing file: write, seek(0), read(1), truncate() twice" % enc, lambda: bom_twice(enc))
+    show("append a+ %s, a missing file: write 2000 lines, seek(0), readline(), truncate()" % enc, lambda: bom_readline(enc))
