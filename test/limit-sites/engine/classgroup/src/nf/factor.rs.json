@@ -13,5 +13,15 @@
   "class": "coverage",
   "owner": "class group/number fields",
   "reason": "the Montgomery arithmetic's range (16 limbs, 1024 bits): beyond it rho and ECM don't apply (TooLarge); made pub for the estimator (nf/cost.rs), unchanged"
+ },
+ "engine/classgroup/src/nf/factor.rs :: the_curves_before_the_sieve_are_prefixes_that_only_grow :: assert!(bits > last.0 && (siqs::MIN_BITS..=siqs::MAX_BITS).contains(&bits), \"{}\", bits); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "a test of the ECM curves run before the quadratic sieve (ECM_BEFORE_SIQS): the sieve's range (siqs::MIN_BITS to MAX_BITS) and a lookup at the largest size; routing only, nothing is refused"
+ },
+ "engine/classgroup/src/nf/factor.rs :: the_curves_before_the_sieve_are_prefixes_that_only_grow :: assert_eq!(ecm_before_siqs(u64::MAX), last.1); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "a test of the ECM curves run before the quadratic sieve (ECM_BEFORE_SIQS): the sieve's range (siqs::MIN_BITS to MAX_BITS) and a lookup at the largest size; routing only, nothing is refused"
  }
 }

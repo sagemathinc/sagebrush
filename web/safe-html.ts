@@ -18,7 +18,7 @@ import { decodeHTMLAttribute } from "entities/decode";
 import { PixelBudget, dataUrl, imageSize, pictureKey } from "./image-size";
 import { filePathOf, isFileEntry } from "./workspace/image-store";
 import type { Shown } from "./workspace/image-urls";
-import { esc, TAGS, GLOBAL, VOID, DROP, VALUE, decodeEntities, SAFE_LINK, safeLink, attributeValue, TAG, ATTR } from "./safe-markup";
+import { esc, TAGS, GLOBAL, VOID, DROP, VALUE, decodeEntities, SAFE_LINK, safeLink, attributeValue, INTEGER_ATTRS, TAG, ATTR } from "./safe-markup";
 export { decodeEntities, safeLink } from "./safe-markup";
 
 
@@ -211,7 +211,7 @@ export function safeHtml(html: string, o: SafeOptions = {}): string {
       if (an === "src") rawSrc = cocalcBlobSrc(raw);
       // (a CoCalc pasted picture: written below, from its own checked form)
       if (an === "src" && name === "img" && isCocalcBlob(rawSrc)) continue;
-      const v = attribute(name, an, decodeEntities(raw), o);
+      const v = attribute(name, an, INTEGER_ATTRS.has(an) ? decodeHTMLAttribute(raw) : decodeEntities(raw), o);
       if (v === null) continue;
       if (an === "src") src = v;
       if (an === "alt") alt = v;
