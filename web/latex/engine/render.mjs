@@ -21,11 +21,10 @@ const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39
 export const esc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/[&<>"']/g, (c) => ESC[c]);
 // (esc's inverse, for HTML made here turned back into text)
 const UNESC = Object.fromEntries(Object.entries(ESC).map(([c, e]) => [e, c]));
-// (a \cite or \ref in math is a mark KaTeX keeps as text, filled in once the bibliography and labels are known: letters a
-//  document's own text can't be expected to hold, new for each worker, the same across its renders so KaTeX's cache holds)
-const MATH_REF = "SBmr" + Array.from({ length: 10 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join("");
-const MATH_REF_RE = new RegExp(MATH_REF + "(\\d+)Q", "g");
 const unesc = (s) => s.replace(/&(?:amp|lt|gt|quot|#39|#x27|apos);/g, (e) => UNESC[e] ?? e);
+// (a reference's text as text in math: its markup dropped, its characters as TeX writes them in \text)
+const TEX_TEXT = { "\\": "\\textbackslash{}", "{": "\\{", "}": "\\}", $: "\\$", "&": "\\&", "#": "\\#", _: "\\_", "%": "\\%", "^": "\\textasciicircum{}", "~": "\\textasciitilde{}" };
+const texText = (h) => unesc(String(h).replace(/<[^>]*>/g, "")).replace(/[\\{}$&#^_%~]/g, (c) => TEX_TEXT[c]);
 const safeUrl = (u) => { const s = String(u).trim(); return /^(https?:\/\/|mailto:)[^\s"'<>\\]*$/i.test(s) && s.length < 2048 ? s : null; };
 // (\roman of 0 or less: nothing, as TeX's \romannumeral; past 4999, the number in digits, a bound on the text)
 const roman = (n) => { if (n <= 0) return ""; if (n > 4999) return String(n); const v = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]; let s = ""; for (const [k, r] of v) while (n >= k) { s += r; n -= k; } return s; };
@@ -411,6 +410,11 @@ export function braceAccentFonts(src, depth = 0) {
   }
   return at ? out + src.slice(at) : src;
 }
+const macroHash = (t) => {
+  let a = 0x811c9dc5, b = 5381;
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = (Math.imul(b, 33) + c) | 0; }
+  return t.length + ":" + (a >>> 0).toString(36) + ":" + (b >>> 0).toString(36);
+};
 function texMath(src, display, macros, macroSig, stats) {
   src = braceAccentFonts(src);
   const key = (display ? "D" : "I") + macroSig + "\u0000" + src;
@@ -612,9 +616,7 @@ class Renderer {
         case "s": s += this.mathStr(n.kids, row); break;
         case "v": s += "\\texttt{" + n.text.replace(/[\\{}$&#^_%~]/g, (c) => "\\" + (c === "\\" ? "backslash " : c === "~" ? "textasciitilde " : c === "^" ? "textasciicircum " : c)) + "}"; break;
         case "L": this.label(n.key); break;
-        // (a \cite or \ref in math: a mark KaTeX keeps as text, its number filled in with the text's once the bibliography
-        //  and every label are known (a \cite before the .bbl, a \ref before its \label), as refPh does in text)
-        case "R": { this.cited(n); this.refs.push(n); s += "\\text{" + MATH_REF + (this.refs.length - 1) + "Q}"; break; }
+        case "R": { this.cited(n); s += "\\text{" + texText(this.mathRef(n)) + "}"; break; }
         case "S": {
           const st = stateOf(this.sageStates, n.n, n.it, this.opts.run);
           this.sageSeen(n.n); this.magmaUsed(n.it);
@@ -1367,6 +1369,25 @@ class Renderer {
     }
     return out;
   }
+  // (a \cite or \ref in math is typeset where it stands, so its number must be known there: one before the bibliography or
+  //  its \label isn't yet, as in LaTeX's first run. The render then runs a second time, as LaTeX does, taking such a
+  //  reference from the first run's labels and bibliography (render, below). \nameref is left as it was: its titles are
+  //  copies of this run's own)
+  mathRef(n) {
+    if (n.cmd !== "nameref" && !this.refKnown(n)) {
+      if (this.prior) {
+        const now = [this.labels, this.bib];
+        [this.labels, this.bib] = [this.prior.labels, this.prior.bib];
+        try { return this.resolveRef(n, true); } finally { [this.labels, this.bib] = now; }
+      }
+      (this.mathAhead ??= []).push(n);
+    }
+    return this.resolveRef(n, true);
+  }
+  refKnown(n) {
+    const cite = n.cmd === "cite" || n.cmd === "citep" || n.cmd === "citet";
+    return String(n.key).split(",").map((k) => k.trim()).filter(Boolean).every((k) => (cite ? this.bib.has(k) : this.labels.has(k)));
+  }
   resolveRef(r, plain) {
     // (a starred reference, \ref*{key}: the same text, without its link)
     if (r.star && !plain) return this.resolveRef(Object.assign({}, r, { star: false }), false).replace(/<a\b[^>]*>|<\/a>/g, "");
@@ -1458,8 +1479,6 @@ class Renderer {
         if (text.length + t.length > NAME_MAX) { text += t.slice(0, NAME_MAX - text.length) + "\u2026"; cut = true; break; }
         text += t;
       }
-      // (math's references in the title: their text, as in the page)
-      text = text.replace(MATH_REF_RE, (_, k) => this.resolveRef(this.refs[+k], true));
       seen.delete(key);
       if (cut) this.nameSaid("a title past " + NAME_MAX + " characters, cut");
       m = cycle ? null : text;
@@ -1552,7 +1571,9 @@ class Renderer {
     const body = di >= 0 ? nodes.slice(di + 1) : nodes;
     const ctx = { st: { al: "" } };
     this.inPreamble = true; this.walk(pre, ctx, new Flow(false)); this.inPreamble = false;
-    this.macroSig = String(Object.keys(this.macros).length) + ":" + Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";").length;
+    // (KaTeX's cache is keyed by the macros' text, hashed: two 32-bit hashes and the length, so a macro whose body
+    //  changes and keeps its length (a math \cite's [?] becoming [1]) isn't taken for the old one)
+    this.macroSig = macroHash(Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";"));
     const flow = new Flow(false);
     // (the body's context: a fresh style, and what the preamble set that lasts (beamer's colours, engine/beamer.mjs))
     this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl }, flow);
@@ -1583,7 +1604,6 @@ class Renderer {
     const toc = this.tocHtml(), title = this.titleHtml();
     // eslint-disable-next-line no-control-regex
     chunks = chunks.map((c) => c.replace(/\u0001A(\d+)\u0002/g, (_, k) => (titled ? "" : this.abstracts[+k])).replace(/\u0001TOC\u0002/g, () => toc).replace(/\u0001TITLE\u0002/g, () => title).replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false))
-      .replace(MATH_REF_RE, (_, k) => esc(this.resolveRef(this.refs[+k], true)))
       // (beamer's headline (h), footline (f) or sidebar (s) of frame k: engine/beamer.mjs, once every section is known)
       .replace(/\u0001B([hfsp])(\d+)\u0002/g, (_, w, k) => this.furnish(w, +k)).replace(/\u0001RC\u0002/g, () => (this.ruleCol ? this.ruleCol() : "")));
     return chunks;
@@ -2048,8 +2068,12 @@ class PicParser {
 
 // ------------------------------------------------------------------ entry
 export function render(events, intern, opts) {
-  const R = new Renderer(opts);
-  const chunks = R.run(events, intern);
+  let R = new Renderer(opts);
+  let chunks = R.run(events, intern);
+  // (a \cite or \ref in math ahead of its entry or label: a second run, as LaTeX's, with the first's labels and
+  //  bibliography for those (mathRef): only when one of them is known by the end; once, so a document costs at most two
+  //  runs)
+  if (R.mathAhead?.some((n) => R.refKnown(n))) { const R2 = new Renderer(opts); R2.prior = { labels: R.labels, bib: R.bib }; chunks = R2.run(events, intern); R = R2; }
   const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys.values()], over: R.cites.over, ...(R.cites.allAt !== undefined ? { allAt: R.cites.allAt } : {}) } : { all: false, keys: [], over: false };
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
   return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };

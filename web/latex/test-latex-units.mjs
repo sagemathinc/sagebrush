@@ -869,12 +869,29 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   check("bib-label-column-widest-argument", pw && +pw[1] >= 4.5, /<ol class="bib"[^>]*>/.exec(hw)?.[0]);
   // (a \cite in math before the bibliography, and a \ref in math before its \label: their numbers, as in text (#3607))
   const cm = new Engine().update("\\documentclass{article}\n\\begin{document}\nSee $x\\cite{tr}$ and \\cite{tr}.\n\\begin{thebibliography}{9}\n\\bibitem{tr} T. R.\n\\end{thebibliography}\n\\end{document}\n").chunks.join("");
-  check("cite-in-math-before-bibliography", cm.includes("x\\text{[1]}") && !/SBmr|\[\?\]/.test(cm), cm.slice(0, 400));
+  check("cite-in-math-before-bibliography", cm.includes("x\\text{[1]}") && !/\[\?\]/.test(cm), cm.slice(0, 400));
   const rm = new Engine().update("\\documentclass{article}\n\\begin{document}\nBy $\\ref{s}+\\eqref{e}$.\n\\section{Two}\\label{s}\n\\begin{equation}a\\label{e}\\end{equation}\n\\end{document}\n").chunks.join("");
-  check("ref-in-math-before-label", rm.includes("\\text{1}+\\text{(1)}") && !/SBmr|\?\?/.test(rm), rm.slice(0, 400));
+  check("ref-in-math-before-label", rm.includes("\\text{1}+\\text{(1)}") && !/\?\?/.test(rm), rm.slice(0, 400));
   // (one in a section title: its number in \nameref's copy too)
   const nm = new Engine().update("\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\section{On $x\\cite{tr}$}\\label{s}\nSee \\nameref{s}.\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join("");
-  check("cite-in-math-in-a-nameref-title", (nm.match(/x\\text\{\[1\]\}/g) || []).length === 2 && !/SBmr|\[\?\]/.test(nm), nm.slice(0, 600));
+  check("cite-in-math-in-a-nameref-title", (nm.match(/x\\text\{\[1\]\}/g) || []).length === 2 && !/\[\?\]/.test(nm), nm.slice(0, 600));
+  // (real KaTeX from here: its macros and its text as shown)
+  const katexReal = (await import("katex")).default;
+  setKatex(katexReal.renderToString, katexReal.__renderToHTMLTree);
+  const shown = (h) => h.replace(/<span class="katex-mathml">[\s\S]*?<\/span>(?=<span class="katex-html")/g, "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&");
+  // (an edit that reorders them: the numbers stay the bibliography's, the same engine reused)
+  const ed = new Engine(), bibAB = "\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\bibitem{b} B.\n\\end{thebibliography}\n\\end{document}\n";
+  const opDoc = (one, two) => "\\documentclass{article}\n\\usepackage{amsmath}\n" + one + "\n" + two + "\n\\begin{document}\n$\\foo+\\barq$\n" + bibAB;
+  const opA = "\\DeclareMathOperator{\\foo}{A\\cite{tr}}", opB = "\\DeclareMathOperator{\\barq}{B\\cite{b}}";
+  const e1 = ed.update(opDoc(opA, opB)).chunks.join(""), e2 = ed.update(opDoc(opB, opA)).chunks.join("");
+  check("cite-in-math-after-an-edit", [e1, e2].every((h) => shown(h).includes("A[1]+B[2]")), [shown(e1).slice(0, 120), shown(e2).slice(0, 120)]);
+  // (a label's text as text in math: & and markup as the label shows them)
+  const lb = (o) => new Engine().update("\\documentclass{article}\n\\begin{document}\n$x\\cite{tr}$\n\\begin{thebibliography}{9}\n\\bibitem[" + o + "]{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join("");
+  const la = lb("A\\&B"), lt = lb("\\textbf{A}");
+  check("cite-in-math-label-as-text", shown(la).startsWith("x[A&B]") && shown(lt).startsWith("x[A]"), [shown(la).slice(0, 80), shown(lt).slice(0, 80)]);
+  // (a title that names itself through math: rendered, ?? as LaTeX's first run)
+  let cy = null; try { cy = new Engine().update("\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\section{Loop $\\nameref{c}$}\\label{c}X \\nameref{c} Y\n\\end{document}\n").chunks.join(""); } catch (e) { cy = "THREW " + e.message; }
+  check("nameref-cycle-in-math-title", !cy.startsWith("THREW") && cy.includes("Loop") && cy.includes("X "), cy.slice(0, 300));
 }
 
 // ---- source position markers: each main-file line is marked at most once (a resume inside an \input that a main
