@@ -477,6 +477,10 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
         }
         Fun::Sign => {
             let n = x.as_num()?;
+            if matches!(n, Num::Exact(..)) && !n.is_real() {
+                // (an exact non-real number stays sgn(I), as in Sage)
+                return None;
+            }
             Some(int(if n.is_zero() { 0 } else if n.is_negative() { -1 } else { 1 }))
         }
         Fun::Floor | Fun::Ceil => {

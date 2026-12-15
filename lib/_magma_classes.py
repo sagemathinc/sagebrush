@@ -60,11 +60,7 @@ class _MEllFF:
         # alpha*beta = p, t = p + 1 - #E(GF(p)))
         import _sage_ec_ff as _ecff
         p, k = self.F.p, self.F.n
-        try:
-            N = _ecff._count(_ecff._Curve(self.a, p))
-        except NotImplementedError:
-            raise MagmaError("the number of points of an elliptic curve over GF(p) with p >= 2^64 is not supported yet, "
-                             "except for j-invariant 0 or 1728", "'#'")
+        N = _ecff._count(_ecff._Curve(self.a, p))
         t = p + 1 - N
         s0, s1 = 2, t
         for _ in range(k - 1):
