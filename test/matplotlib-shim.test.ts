@@ -629,3 +629,38 @@ for kw in (dict(yerr=.2), dict(xerr=.2), dict(xerr=.2, yerr=.2)):
 `);
   assert.deepEqual(out.trim().split("\n"), ["['yerr'] ['v']", "['xerr'] ['h']", "['xerr', 'yerr'] ['h', 'v']"]);
 });
+
+test("an errorbar legend draws its bars under the data line's swatch, and its handle's set_color/set_linewidth/set_alpha change the drawn swatch (SVG); the handle's and the bars' width is elinewidth, else the errorbar's lw/linewidth, as Matplotlib 3.11.1's (#4045)", () => {
+  // (expected: CPython 3.14.10 + Matplotlib 3.11.1 + NumPy 2.5.1, Agg)
+  const out = run(`
+import io
+import matplotlib.pyplot as plt
+def svg(fig):
+    b = io.StringIO(); fig.savefig(b, format='svg'); return b.getvalue()
+for kw in ({}, {"fmt": "none"}, {"ls": "none"}, {"fmt": "o"}, {"xerr": .2}):
+    fig, ax = plt.subplots()
+    ax.errorbar([1, 2], [3, 4], **({"yerr": .2} if "xerr" not in kw else {}), label='e', **kw)
+    h = ax.legend().legend_handles[0]
+    h.set_color('#cc1234'); h.set_linewidth(4); h.set_alpha(.5)
+    print("S", sorted(kw), '#cc1234' in svg(fig)); plt.close("all")
+for kw in ({"lw": 4}, {"linewidth": 3}, {"elinewidth": 2}, {"lw": 4, "elinewidth": 1}, {"lw": None}, {"fmt": "none", "lw": 2.5}):
+    fig, ax = plt.subplots(); eb = ax.errorbar([1, 2], [3, 4], yerr=.2, label='e', **kw)
+    print("W", sorted(kw.items()), [round(float(v), 6) for v in ax.legend().legend_handles[0].get_linewidth()]); plt.close("all")
+fig, ax = plt.subplots(); ax.errorbar([1, 2], [3, 4], yerr=.2, label='e', ecolor='#22aa55')
+before = svg(fig).count('#22aa55'); ax.legend(); print("C", svg(fig).count('#22aa55') > before); plt.close("all")
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "S [] True",
+    "S ['fmt'] True",
+    "S ['ls'] True",
+    "S ['fmt'] True",
+    "S ['xerr'] True",
+    "W [('lw', 4)] [4.0]",
+    "W [('linewidth', 3)] [3.0]",
+    "W [('elinewidth', 2)] [2.0]",
+    "W [('elinewidth', 1), ('lw', 4)] [1.0]",
+    "W [('lw', None)] [1.5]",
+    "W [('fmt', 'none'), ('lw', 2.5)] [2.5]",
+    "C True",
+  ]);
+});

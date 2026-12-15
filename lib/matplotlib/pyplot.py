@@ -1379,6 +1379,8 @@ def _eb_entry(p):
         q.options["legend_bars"] = p._eb_bar_swatch
         if getattr(p, "_eb_bar_alpha", None) is not None:
             q.options["legend_bars_alpha"] = p._eb_bar_alpha
+        if getattr(p, "_eb_no_data", False):
+            q.options["hidden"] = True
     q._eb_entry = True
     return q
 
@@ -4072,6 +4074,9 @@ class Axes:
         # (the data line made first and kept even when an error is refused, as matplotlib adds it before it checks
         # the errors; drawn above the bars, as its zorder puts it)
         data_prim = None
+        # (the bars' width: elinewidth, else the line width given (linewidth/lw), as matplotlib's errorbar passes it
+        # to them; a keyword given as None not given)
+        lw_kw = next((kw[k] for k in ("linewidth", "lw") if kw.get(k) is not None), None)
         if not none:
             # (the data line's own style keywords, as matplotlib's errorbar passes them to it: line style, width,
             # marker, marker size and alpha, over fmt's; the style as given kept for Line2D's getters)
@@ -4114,7 +4119,7 @@ class Axes:
         try:
             self._eb_given = (x, y)
             caps, barlines = self._errorbar_bars(xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims,
-                                                 every, ecol, elinewidth, capsize)
+                                                 every, ecol, elinewidth if elinewidth is not None else lw_kw, capsize)
         finally:
             if data_prim is not None:
                 data = Line2D(self._add(data_prim))
@@ -4137,6 +4142,8 @@ class Axes:
                                                yerr is not None)
                 # (errorbar's alpha, the bars' too, as matplotlib's: its handle's)
                 handle._prim._eb_bar_alpha = kw.get("alpha")
+                # (no data line (fmt='none'): the legend draws the bars only)
+                handle._prim._eb_no_data = data is None
         return ErrorbarContainer((data, tuple(caps), tuple(barlines)), has_xerr=xerr is not None,
                                  has_yerr=yerr is not None)
 
