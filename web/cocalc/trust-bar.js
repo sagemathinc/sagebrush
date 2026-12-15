@@ -21,6 +21,7 @@
 // lapses the bar offers Download (the page's own, o.onDownload) and "Sign out and discard what isn't saved", which
 // asks once more, then deletes every draft and copy in this origin, unconfirmed ones included, the local history, and
 // the session (#5969). Notebooks kept only in this browser's own workspace are never touched, and the bar says so.
+import { ENTRY_WRITES } from "./entry-boot.js";
 import { Drafts, idbKv } from "./drafts.js";
 
 /** Whether this page is the per-project CoCalc entry. */
@@ -41,7 +42,7 @@ export const trustText = (title, name, { historyInProject = false } = {}) =>
 //  none, is taken as an ended sign-in. An archived project comes as ARCHIVED, or as the service's PROJECT_ARCHIVED)
 const ARCHIVED = { text: "Not saved to CoCalc: this project is archived. Restore the project in CoCalc, then reload this page.", reconnect: false };
 const LAPSES = Object.freeze({
-  SID_DEAD: { text: "Not saved to CoCalc: your CoCalc sign-in ended. Editing and running go on here.", reconnect: true },
+  SID_DEAD: { text: "Not saved to CoCalc: your CoCalc sign-in ended. Editing and running go on here.", runOnlyText: "Not saved to CoCalc: your CoCalc sign-in ended. Running goes on here.", reconnect: true },
   NOT_COLLABORATOR: { text: "Not saved to CoCalc: you are no longer a collaborator on this project.", reconnect: false },
   EXAM_MODE: { text: "Not saved to CoCalc: this project is in exam mode, so Sagebrush can't reach its files.", reconnect: false },
   ARCHIVED,
@@ -151,7 +152,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     const l = lapseFor(reason);
     lapsed = true;
     lapseGen++;
-    lapse.textContent = l.text;
+    // (a file that can't be written here has its edits locked (store.runOnly, #6276): only running is said to go on)
+    lapse.textContent = (store?.runOnly && l.runOnlyText) || l.text;
     lapse.hidden = false;
     reconnect.hidden = !l.reconnect;
     // (whether or not it can come back: Download and discard are offered beside Reconnect, never Reconnect alone, so
@@ -241,7 +243,6 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       // (the session marker first (web/cocalc/drafts.js): from then on no tab of this project keeps a draft, not even
       //  an autosave already queued, so the one scan after it finds every draft there is; nothing after the session
       //  goes touches this computer's storage, so a done sign-out is never reported as not done)
-      if (store?.historyReady) await store.sealHistory();
       await d.endSession();
       ended = true;
       stage = "discard";
@@ -343,12 +344,12 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       if (await step(editsPending())) { pendingEdits = true; throw fault("UNSYNCED", "not everything is saved to CoCalc yet"); }
       if (store) {
         await step(store.push());
-        if (store.historyReady) await step(store.sealHistory());
+        if (store.historyReady) await step(store.sealHistory({ strict: true }));
         stage = "clear";
         await step(store.clearOrigin());
       } else {
         // (nothing open: the same clearing as store.clearOrigin, over the whole origin's drafts)
-        d = drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "", account: session.account?.account_id });
+        d = drafts ?? new Drafts({ clearPlaceholders: ENTRY_WRITES, kv: idbKv(), project: session.projectId, path: "", tab: "", account: session.account?.account_id });
         stage = "check";
         if (await step(d.unconfirmed(placement()))) throw unconfirmed();
         stage = "clear";
@@ -388,6 +389,11 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
           e.late.then((r) => { if (r === "failed" && attempt === attempts && status.textContent === said) status.textContent = historyFailedLate("cleared"); }, () => {});
         }
         signOut.disabled = false;
+        if (e?.code === "HISTORY_UNSAVED") {
+          status.textContent += " Try again, or sign out and discard unsaved history.";
+          discard.hidden = false;
+          disarm();
+        }
         // (the open notebook has edits that aren't saved (read-only here, they can't be): the way out is to download
         //  them, or to sign out and discard them, confirmed; else nothing changes and the edits stay)
         if (stage === "save" && e?.code !== "AUTH_LAPSED" && (pendingEdits || ((e?.code === "UNSYNCED" || store?.refusedDoc != null) && store?.unsynced?.()))) offerDiscard();

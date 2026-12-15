@@ -45,3 +45,23 @@ to. If a pinned program now fails, times out (pandas) or is missing, the command
 writes nothing, names those programs (`Pass -> fail (pin kept): ...`) and exits
 with status 1. After reviewing them, add `--allow-drop` to the same command to
 remove those pins. It then reports them as `dropped: ...`.
+
+### Gains on merged trees (`NUMERIC_CORPUS_GAINS=report`)
+
+A program can start passing only once two changes are combined, for example in a
+merge train. With `NUMERIC_CORPUS_GAINS=report` set, the NumPy, SciPy and
+long-SciPy ratchets don't fail on a gain (a passing program that isn't on the
+expected-pass list):
+
+- **Reporting:** they print `Unlisted pass (not failing): <names>`.
+- **Recording:** they add the names to `$NUMERIC_CORPUS_GAINS_DIR/<corpus>.json`.
+  The directory defaults to `build/numeric-gains`, and `<corpus>` is `numpy`,
+  `scipy` or `scipy-long`.
+- **Gains file format:** a sorted, de-duplicated JSON list of program names.
+  Each run and each `--part K/N` adds to it, so the parts of one corpus share
+  one file. A lock directory guards the read and write.
+
+`Pass -> fail` and `Missing expected-pass programs` fail exactly as before. Left
+unset or empty, the variable changes nothing, so PR CI stays strict. Any other
+value is refused before the corpus runs. A follow-up `--write-expected` run pins
+the recorded gains.
