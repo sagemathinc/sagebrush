@@ -173,7 +173,7 @@ def data_frame(sess, call, args):
             lengths.append(nrow_of(v))
             rn = v.attrs["row.names"]
             if first_names is None and not _is_auto_rows(rn):
-                # (kept as they are: made strings inside the reservation, below)
+                # (kept as they are, integer or character, and shared, R 4.5.3)
                 first_names = rn
             continue
         if not _column_ok(v):
@@ -201,11 +201,8 @@ def data_frame(sess, call, args):
     # (every column at n elements, a copy of each factor's levels, and the factors made from strings: the whole
     # peak, first)
     levels = sum(len(f.levels_of(c)) for c in cols if f.is_factor(c))
-    # (and the row names made strings, when they come from another frame's integer row names)
-    converted = n if row_names is None and first_names is not None and len(first_names.data) == n \
-        and first_names.type != "character" else 0
     # (and the result's column list and names, whatever its rows: 128 columns of no rows are 128 columns)
-    with mem.reserve(n * len(cols), "character", (n, "integer"), (levels, "list"), (converted, "character"),
+    with mem.reserve(n * len(cols), "character", (n, "integer"), (levels, "list"),
                      (len(cols), "list"), (len(cols), "character")):
         out = []
         for c, from_frame in zip(cols, framed):
@@ -224,7 +221,9 @@ def data_frame(sess, call, args):
         elif row_names is not None:
             rn = _row_names_arg(row_names, n, call)
         elif first_names is not None and len(first_names.data) == n:
-            rn = RVector("character", [str(r) for r in first_names.data])
+            # (shared, and of their own type: a frame's integer row names stay integer, so a later filter() renumbers
+            # them, #14728; a vector's names are strings, R 4.5.3)
+            rn = first_names
         else:
             rn = _auto_rows(n)
         return make_df(out, names, rn)
