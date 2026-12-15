@@ -124,6 +124,31 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
+ "lib/sage_all.py :: _QQ_call :: NotImplementedError: QQ(x, base) for a real number x and a base other than 0 is not implemented: Sage reads x's digits in that base #0": {
+  "class": "coverage",
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base) for a non-string x outside the cases implemented: Sage itself refuses an integer with a base; a real number read in a base and other types are not implemented (audit B1910): unsupported features, not caps"
+ },
+ "lib/sage_all.py :: _QQ_call :: NotImplementedError: QQ(x, base) for an integer x is not implemented, as in Sage: QQ((x, d)) is x/d #0": {
+  "class": "coverage",
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base) for a non-string x outside the cases implemented: Sage itself refuses an integer with a base; a real number read in a base and other types are not implemented (audit B1910): unsupported features, not caps"
+ },
+ "lib/sage_all.py :: _QQ_call :: raise NotImplementedError(\"QQ(x, base) for %s is not implemented\" % type(x).__name__) #0": {
+  "class": "coverage",
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base) for a non-string x outside the cases implemented: Sage itself refuses an integer with a base; a real number read in a base and other types are not implemented (audit B1910): unsupported features, not caps"
+ },
+ "lib/sage_all.py :: _QQ_call :: raise NotImplementedError(\"QQ(x, base) for a real number x and a base other than 0 is not implemented: Sage reads x's digits in that base\") #0": {
+  "class": "coverage",
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base) for a non-string x outside the cases implemented: Sage itself refuses an integer with a base; a real number read in a base and other types are not implemented (audit B1910): unsupported features, not caps"
+ },
+ "lib/sage_all.py :: _QQ_call :: raise NotImplementedError(\"QQ(x, base) for an integer x is not implemented, as in Sage: QQ((x, d)) is x/d\") #0": {
+  "class": "coverage",
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base) for a non-string x outside the cases implemented: Sage itself refuses an integer with a base; a real number read in a base and other types are not implemented (audit B1910): unsupported features, not caps"
+ },
  "lib/sage_all.py :: _admit_prime_sieve :: \"of the end, fit its heap\" % (name, start, stop, cap)) #0": {
   "class": "2",
   "owner": "python"
@@ -288,6 +313,22 @@
   "class": "none",
   "owner": "p-adics",
   "reason": "the sys module's local name, _sys_limit: finds the loaded p-adic module, no limit"
+ },
+ "lib/sage_all.py :: _qq_base :: raise OverflowError(\"Python int too large to convert to C unsigned long\") #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base): a base beyond a C unsigned int is Sage's OverflowError, also where the base is then unused (a type check, not a user work limit)"
+ },
+ "lib/sage_all.py :: _qq_base :: raise OverflowError(\"value too large to convert to unsigned int\") #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base): a base beyond a C unsigned int is Sage's OverflowError, also where the base is then unused (a type check, not a user work limit)"
  },
  "lib/sage_all.py :: _rational_from_str :: raise OverflowError(\"Python int too large to convert to C unsigned long\") #0": {
   "class": "1",
