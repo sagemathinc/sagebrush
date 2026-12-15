@@ -1,6 +1,6 @@
 // ci: checks.6 order=37
 import { strict as assert } from "node:assert";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -81,11 +81,14 @@ for (const error of [trailing, afterCr, crInside]) await assert.rejects(run(thro
     // module's, so no module name repeats; JSON.parse keeps the second, and the existing module would read as pending)
     const tampered = JSON.stringify({ "sagebrush-mp.wasm": { sha256: "b".repeat(64), bytes: 2 } });
     const others = JSON.stringify(Object.fromEntries(MODULES.filter((n) => n !== "sagebrush-mp.wasm").map((n) => [n, pin])));
-    writeFileSync(join(dir, "wasm", "pins.json"), `{"v": 1, "modules": ${tampered}, "modules": ${others}}`);
-    let twice = null;
-    await fetchAt().catch((e) => { twice = e; });
-    assert.ok(twice && !pinPending(twice) && /more than once/.test(twice.message), `a pins.json naming "modules" twice is refused as malformed: ${twice?.message}`);
-    await assert.rejects(run(throws(twice), intoMaster), (e) => e === twice);
+    // (literally, and with the first key escaped, "\\u006dodules": every key is compared decoded)
+    for (const key of ['"modules"', '"\\u006dodules"']) {
+      writeFileSync(join(dir, "wasm", "pins.json"), `{"v": 1, ${key}: ${tampered}, "modules": ${others}}`);
+      let twice = null;
+      await fetchAt().catch((e) => { twice = e; });
+      assert.ok(twice && !pinPending(twice) && /more than once/.test(twice.message), `a pins.json naming "modules" twice (${key}) is refused as malformed: ${twice?.message}`);
+      await assert.rejects(run(throws(twice), intoMaster), (e) => e === twice);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -95,11 +98,15 @@ for (const error of [trailing, afterCr, crInside]) await assert.rejects(run(thro
 // GITHUB_OUTPUT and the pending line in the step summary (the Codex review of #16689: the wrapper's rows alone passed
 // with the output written as skip=false)
 {
-  const dir = mkdtempSync(join(tmpdir(), "optional-wasm-cli-"));
+  // (made under a SYMLINK to the temporary directory, then resolved: the CLI's own entry check compares its resolved
+  // module path with argv[1], so an unresolved path through a symlinked TMPDIR never runs it; the Codex review of #16719)
+  const linked = join(mkdtempSync(join(tmpdir(), "optional-wasm-link-")), "tmp");
+  symlinkSync(tmpdir(), linked);
+  const dir = realpathSync(mkdtempSync(join(linked, "optional-wasm-cli-")));
   try {
     mkdirSync(join(dir, "wasm"));
     mkdirSync(join(dir, "scripts"));
-    for (const f of ["optional-wasm.mjs", "wasm-fetch.mjs", "wasm-fetch-or-build.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) copyFileSync(new URL(f, import.meta.url), join(dir, "scripts", f));
+    for (const f of ["optional-wasm.mjs", "wasm-fetch.mjs", "wasm-fetch-or-build.mjs", "pin-policy.mjs", "wasm-modules.mjs", "size-measure.mjs", "latex-group.mjs"]) copyFileSync(new URL(f, import.meta.url), join(dir, "scripts", f));
     const pin = { sha256: "a".repeat(64), bytes: 1 };
     writeFileSync(join(dir, "wasm", "pins.json"), JSON.stringify({ v: 1, modules: Object.fromEntries(MODULES.slice(0, -1).map((n) => [n, pin])) }));
     // (a checkout whose origin's master, the base, omits the newest module's pin too)
