@@ -1945,6 +1945,27 @@ def _image_aspect(aspect):
     return a
 
 
+def _text_rotation(r):
+    """a text's rotation in degrees, as matplotlib's Text.set_rotation reads it: a number (mod 360), None or
+    'horizontal' 0, 'vertical' 90; anything else (a numeric string too) its ValueError"""
+    import numbers
+    if isinstance(r, numbers.Real):
+        return float(r) % 360
+    if r is None or (isinstance(r, str) and r == "horizontal"):
+        return 0.0
+    if isinstance(r, str) and r == "vertical":
+        return 90.0
+    raise ValueError("rotation must be 'vertical', 'horizontal' or a number, not %s" % (r,))
+
+
+def _text_multialignment(ma):
+    """a text's multialignment, as matplotlib's Text.set_multialignment checks it: None, or 'center', 'right' or
+    'left'; anything else its ValueError"""
+    if ma is None or (isinstance(ma, str) and ma in ("center", "right", "left")):
+        return ma
+    raise ValueError("%r is not a valid value for align. Supported values are 'center', 'right', 'left'" % (ma,))
+
+
 class _Annotation(_Artist):
     """What ax.annotate returns: xy, the point annotated, read when drawn (set it to move the annotation)."""
 
@@ -4487,8 +4508,8 @@ class Axes:
                 later = e.args
         return _Artist(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
                        horizontal_alignment=kw.get("horizontalalignment", ha),
-                       vertical_alignment=kw.get("verticalalignment", va), rotation=rotation, no_bbox=True,
-                       multialignment=kw.get("ma", kw.get("multialignment")),  # (ma wins, as matplotlib's)
+                       vertical_alignment=kw.get("verticalalignment", va), rotation=_text_rotation(rotation), no_bbox=True,
+                       multialignment=_text_multialignment(kw.get("ma", kw.get("multialignment"))),  # (ma wins)
                        rotation_mode=kw.get("rotation_mode") or "default",
                        coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later,
                        zorder=None if kw.get("zorder") is None else float(kw["zorder"]),
@@ -4507,10 +4528,10 @@ class Axes:
         size_pt = _size_px(size, 10) / PT
         return _Annotation(self._add(annotation(
             text, xy, xytext, xycoords, textcoords, arrowprops, annotation_clip, kw, size_pt, fontsize=size_pt * PT,
-            color=to_color(kw.get("color")), rotation=kw.get("rotation", 0),
+            color=to_color(kw.get("color")), rotation=_text_rotation(kw.get("rotation", 0)),
             horizontal_alignment=kw.get("horizontalalignment", kw.get("ha", "left")),
             vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")),
-            multialignment=kw.get("ma", kw.get("multialignment")),  # (ma wins, as matplotlib's)
+            multialignment=_text_multialignment(kw.get("ma", kw.get("multialignment"))),  # (ma wins, as matplotlib's)
             rotation_mode=kw.get("rotation_mode") or "default")), "text.Text")
 
     def pie(self, x, labels=None, colors=None, autopct=None, startangle=0, **kw):
