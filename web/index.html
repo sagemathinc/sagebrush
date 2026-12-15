@@ -2785,6 +2785,9 @@ async function fileNameWins(id, still = () => current.kind === "browser" && curr
 let reopenHold = null;
 async function open(store, id, kind = "browser", guard = null, intent = null) {
   const endSwitch = await navLease();
+  try {
+  // (the reopen's edit hold this open made, let go in the inner finally, before the lease is given back in the
+  // outermost one (C-NAV))
   let myHold = null;
   try {
   for (const f of beforeSwitch) await f();
@@ -2876,6 +2879,8 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   return doc;
   } finally {
     myHold?.();
+  }
+  } finally {
     endSwitch();
   }
 }
