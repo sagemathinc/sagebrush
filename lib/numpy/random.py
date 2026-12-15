@@ -372,6 +372,8 @@ random_integers = _global.random_integers
 shuffle = _global.shuffle
 permutation = _global.permutation
 choice = _global.choice
+# (numpy.random.bytes: from here on, this module's bytes is that function, not the builtin type; code in this file
+# that means the type writes _builtins.bytes, as test/random-shadowed-builtins.test.ts checks)
 bytes = _global.bytes
 
 
