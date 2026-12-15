@@ -1519,12 +1519,16 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
       "a page loaded after the trim cases isn't quarantined (the witnesses put back): " + JSON.stringify(reopened));
   });
 
-  // ---- 10. the caps, in preflight: refused before Save…, nothing written
+  // ---- 10. the caps, in preflight: refused before Save…, nothing written. The total's and the manifest's refusals are
+  // test-export-unit.mjs's; here, through the panel, a notebook's, and a board over the cap only with its pictures
+  // inlined (they are this browser's store's). "In preflight": no plan was reached (onPlan never ran)
   await scenario("capspre", async () => {
     const refusedPre = async (label, extra, re) => {
-      await hooks(extra);
+      await hooks(extra + ", onPlan: () => { window.__planned = 1; }");
+      await ev(`(() => { window.__planned = 0; return 1; })()`);
       const r = await exportOnce(join(out, "cp.zip"));
-      check(!!r.stopped && re.test(r.stopped) && !(await ev(`!!window.__exp`)), label + ": " + (r.stopped ?? "not stopped").slice(-160));
+      const planned = await ev(`!!window.__planned`);
+      check(!!r.stopped && re.test(r.stopped) && !planned && !(await ev(`!!window.__exp`)), label + ": " + (r.stopped ?? "not stopped").slice(-160) + (planned ? " (a plan was reached: not refused in preflight)" : ""));
     };
     const sz = await docSizes();
     await refusedPre("a notebook over the document cap is refused in preflight", `caps: { doc: ${sz["/Algebra.ipynb"] - 1} }`, /Algebra\.ipynb is larger than/);
@@ -1534,11 +1538,10 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     const cut = Math.max(others, bdStored) + 1000;
     check(sz["/Plan.board.json"] > cut, "(the board's member, " + sz["/Plan.board.json"] + " bytes, is over a cap of " + cut + " only with its picture)");
     await refusedPre("a board over the cap only with its pictures inlined is refused in preflight", `caps: { doc: ${cut} }`, /Plan\.board\.json is larger than/);
-    await refusedPre("a total over the cap is refused in preflight", `caps: { total: 50000 }`, /more than/);
-    await refusedPre("a manifest over its cap is refused in preflight (no growth hook)", `caps: { manifest: 1200 }`, /manifest/);
   });
 
-  // ---- 11. the caps on the actual output, after preflight: no partial output, status unchanged
+  // ---- 11. the caps on the actual output, after preflight: no partial output, status unchanged. The total grown and a
+  // manifest cap lowered are test-export-unit.mjs's; here, through the panel and the real OPFS, a document grown
   await scenario("capsgrow", async () => {
     const grows = async (label, extra, re) => {
       await hooks(extra);
@@ -1548,10 +1551,6 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     const sz = await docSizes(), docCap = Math.max(...Object.values(sz)) + 1000;
     const before = await lastAt();
     await grows("a document grown past its cap after preflight stops the export", `caps: { doc: ${docCap} }, beforeCapture: async (p) => { if (p === "/Small.ipynb") { const r = await window.sagebrush.workspace.read(p); await window.sagebrush.workspace.write(p, { ...r.content, cells: [...r.content.cells, { id: "big", code: "x".repeat(${docCap}) }] }, { base: r.rev }); } }`, /larger than/);
-    // (grown by far more than the room the plan keeps for the manifest, so the file's own member stops it: a board's
-    // pictures copied as files add manifest lines, and so that room)
-    await grows("the total grown past its cap after preflight stops the export", `onPlan: (plan) => { window.__SB_EXPORT_TEST__.caps = { total: plan.bytes + 100 }; }, beforeCapture: async (p) => { if (p === "/data/primes.csv") await window.sagebrush.workspace.write(p, "y".repeat(50000)); }`, /passed .* GiB while it was written/);
-    await grows("a manifest past a cap lowered after preflight (test-only) stops at its actual size", `onPlan: (plan) => { window.__SB_EXPORT_TEST__.caps = { manifest: 600 }; }`, /manifest/);
     await ev(`${W}.write("/data/primes.csv", "n,p\\n1,2\\n").then(() => 1)`);
   });
 

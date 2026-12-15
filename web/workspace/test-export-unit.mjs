@@ -86,6 +86,37 @@ try {
     } finally { cleanup(a); }
   }
 
+  // ---- 10, 11: the caps. In preflight: refused before anything is written. On the actual output, after preflight (a
+  // document or the total grown, a cap lowered): stopped, nothing handed over, no scratch file left, and no "last
+  // export" recorded (the status line unchanged). A board over its cap only with its pictures inlined stays in Chromium
+  // (its pictures are the browser's store's), as do one refusal and one growth row through the panel.
+  {
+    const sizes = {};
+    {
+      const w = await seeded(), a = await exportNow(w);
+      try {
+        if (a.bytes) { const file = join(out, "sizes.zip"); writeFileSync(file, a.bytes); for (const e of inspect(file).entries ?? []) if (e.kind === "notebook" || e.kind === "board") sizes[e.path] = e.size; }
+      } finally { cleanup(a); }
+    }
+    check(sizes["/Algebra.ipynb"] > 0 && sizes["/Small.ipynb"] > 0, "(the documents' member sizes in a plain export: " + JSON.stringify(sizes) + ")");
+    // (`inPreflight`: refused by preflight itself, so no plan came back; otherwise stopped while writing, after a plan)
+    const stops = async (label, hooks, re, inPreflight) => {
+      const w = await seeded();
+      const r = await exportNow(w, { hooks: typeof hooks === "function" ? hooks(w) : hooks });
+      try {
+        const when = inPreflight ? r.plan === null : r.plan !== null;
+        check(!!r.stopped && re.test(r.stopped) && when && !r.handed && r.scratchLeft?.length === 0 && w.lastExport === null, label + ", nothing handed over, no scratch left, no last export recorded: " + (r.stopped ?? "not stopped").slice(-160) + (when ? "" : inPreflight ? " (stopped after a plan, not in preflight)" : " (no plan)") + (r.handed ? " (handed)" : "") + " " + JSON.stringify(r.scratchLeft) + (w.lastExport ? " (stamped)" : ""));
+      } finally { cleanup(r); }
+    };
+    await stops("a notebook over the document cap is refused in preflight", { caps: { doc: sizes["/Algebra.ipynb"] - 1 } }, /Algebra\.ipynb is larger than/, true);
+    await stops("a total over the cap is refused in preflight", { caps: { total: 50000 } }, /more than/, true);
+    await stops("a manifest over its cap is refused in preflight (no growth hook)", { caps: { manifest: 1200 } }, /manifest/, true);
+    const docCap = Math.max(...Object.values(sizes)) + 1000;
+    await stops("a document grown past its cap after preflight stops the export", (w) => ({ caps: { doc: docCap }, beforeCapture: async (p) => { if (p === "/Small.ipynb") { const r = await w.read(p); await w.write(p, { ...r.content, cells: [...r.content.cells, { id: "big", code: "x".repeat(docCap) }] }, { base: r.rev }); } } }), /larger than/);
+    await stops("the total grown past its cap after preflight stops the export", (w) => ({ onPlan: (plan) => { globalThis.__SB_EXPORT_TEST__.caps = { total: plan.bytes + 100 }; }, beforeCapture: async (p) => { if (p === "/data/primes.csv") await w.write(p, "y".repeat(50000)); } }), /passed .* GiB while it was written/);
+    await stops("a manifest past a cap lowered after preflight (test-only) stops at its actual size", { onPlan: () => { globalThis.__SB_EXPORT_TEST__.caps = { manifest: 600 }; } }, /manifest/);
+  }
+
   // ---- the workspace in memory made as the real one, where the export reads it (the review backlog of Dec 14 2026)
   {
     // (a data file never written is at rev 0, as the real one's, and its manifest entry says so; a save while the
