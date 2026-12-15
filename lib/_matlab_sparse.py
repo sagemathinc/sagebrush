@@ -1369,7 +1369,7 @@ def _legacy_band_solve(S, B):
                 AB[kl + ku + rs.reshape((-1, 1)) - c2.reshape((1, -1)), c2.reshape((1, -1))] -= l.reshape((-1, 1)) * urow.reshape((1, -1))
             X[k + 1:last + 1] -= l.reshape((-1, 1)) * X[k].reshape((1, -1))
     if singular:
-        _m.warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
+        _m.warning_("Matrix is singular to working precision.")
     with np.errstate(divide="ignore", invalid="ignore"):
         for k in range(n - 1, -1, -1):
             hi = min(n - 1, k + kl + ku)
@@ -1918,7 +1918,7 @@ def _legacy_mldivide(a, b):
         dvals = np.zeros(A.n, dtype=np.complex128 if A.pr.dtype.kind == "c" else np.float64)
         dvals[A.ir] = _fvals(A)
         if np.any(dvals == 0):
-            _m.warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
+            _m.warning_("Matrix is singular to working precision.")
         Bm = _m._mat(full(b) if type(b) is Sparse else b)
         with np.errstate(divide="ignore", invalid="ignore"):
             X = Bm / dvals.reshape((-1, 1))
@@ -1932,7 +1932,7 @@ def _legacy_mldivide(a, b):
         else:
             F = _sparse_lu(A)
             if F.singular:
-                _m.warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
+                _m.warning_("Matrix is singular to working precision.")
             X = F.solve(Bm)
         r = _m._unmat(X)
         return from_full(r) if type(b) is Sparse else r
