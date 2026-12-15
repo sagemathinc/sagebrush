@@ -60,9 +60,10 @@
 // whose function is running, whose output area should receive it.
 import { initParser, R, libDir, packageModuleNames, optionalModuleNames } from "./compile";
 import { typeName } from "./runtime/object";
-import { needsMore, completeIn, ipythonSyntax } from "./interactive";
+import { needsMore, completeIn, ipythonSyntax, ipythonCleanup } from "./interactive";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory } from "./magic-syntax";
-import { magmaToPython, MagmaSyntaxError } from "./magma";
+import { magmaToPython, MagmaSyntaxError, MagmaSession } from "./magma";
+import { magmaSessionRan } from "./magma-session";
 import { installMagmaCompile } from "./magma-builtin";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete, pyName } from "./matlab";
 import { mangleLocals, localPrefix } from "./dataflow";
@@ -364,6 +365,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   let scopedNames: [string, string][] = [];
   let renameHelper = false;
 
+  // (Magma: the names the session's cells have bound, for the next cell's translation, #3496)
+  const magmaSession = new MagmaSession();
   const ready = (async () => {
     await initParser();
     const sys = R.importModule("sys");
@@ -644,14 +647,19 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // Magma: translated to Python (src/magma.ts); Magma prints its own values
         let py: string | null = null;
         try {
-          py = magmaToPython(m.code, m.repl ? "<stdin>" : "<cell>");
+          py = magmaToPython(m.code, m.repl ? "<stdin>" : "<cell>", { session: magmaSession });
         } catch (e) {
           if (!(e instanceof MagmaSyntaxError)) throw e;
           const line = m.code.split("\n")[e.line - 1] ?? "";
           R.stderr.write(`\n>> ${line}\n${" ".repeat(e.col + 2)}^\nUser error: bad syntax: ${e.message} (line ${e.line})\n`);
         }
-        if (py !== null) ok = run(py, main, "exec", "<cell>");
-        else ok = false;
+        if (py !== null) {
+          try {
+            ok = run(py, main, "exec", "<cell>");
+          } finally {
+            magmaSessionRan(magmaSession, main);
+          }
+        } else ok = false;
       } else if (m.r && m.repl && rillQuit(m.code) !== null) {
         // (R's q() at the Console: the session ends, below)
         exitSeen = true;
@@ -721,7 +729,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // (a reactive notebook's cell: _, __ and ___ are the values shown by the nearest cells above it that showed
         // one, `above` the keys of the cells above, nearest first; and what this cell shows is kept by its key)
         if (mangle) run(`try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, host, "exec", "<outputs>");
-        ok = run(ipythonSyntax(code, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform });
+        ok = run(ipythonSyntax(m.repl ? code : ipythonCleanup(code), !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform });
         if (mangle) shown = ranShown(mangle);
       }
       if (modeReady) run(FLUSH_FIGURES, host, "exec", "<figures>");
