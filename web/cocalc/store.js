@@ -80,7 +80,8 @@ export class CocalcProjectStore {
     // (placement changes seen so far: a read or a write reply that began before one confirms nothing.  pendingMoves:
     //  move events whose new revision isn't seen yet (an event can come first, and a second move can follow before the
     //  first's revision is read on): each new revision seen settles one; until all are, nothing is confirmed, and the
-    //  drafts are told of the moves only with the last revision; lastRev, the revision last seen)
+    //  drafts are told of the moves only with the last revision; lastRev, the revision the last settled move (or the
+    //  open) was on)
     this.moves = 0; this.pendingMoves = 0; this.lastRev = null;
     // (when this tab's recovery copy can first be confirmed by a read: 24 h after its save, and with no move pending;
     //  a file left unchanged is then read once, so the copy is confirmed without an outside change)
@@ -107,24 +108,42 @@ export class CocalcProjectStore {
     ready.then((history) => {
       if (!history || this.historyReady !== ready || this.session.caps?.write === false ||
           ["readOnly", "refused", "missing"].includes(this.state)) return;
-      this.recorder = new HistoryRecorder({
+      const recorder = new HistoryRecorder({
         files: this.files, session: this.session, path: this.path, history, store: this, env: this.env,
-        onNotice: (notice) => this.historyStatus?.(true, notice),
+        onNotice: (notice) => { if (this.recorder === recorder) this.historyStatus?.(true, notice); },
       });
+      this.recorder = recorder;
       this.historyStatus?.(true);
     }).catch(() => {});
   }
   detachHistory() {
     this.historyReady = null;
-    // (sealed on the way out, in the background: a switch never waits for it, and an unsealed remainder is written again
-    //  by the next writer of this notebook)
+    // A switch never waits for the background seal.
     this.recorder?.retire();
     this.recorder = null;
     this.historyStatus?.(false);
   }
-  async sealHistory() {
-    await this.historyReady?.catch(() => {});
-    await this.recorder?.seal();
+  async sealHistory({ strict = false } = {}) {
+    if (!this.historyReady) return;
+    const unsaved = () => {
+      if (strict) throw Object.assign(new Error("edit history hasn't been saved to the project yet"), { code: "HISTORY_UNSAVED" });
+    };
+    if (this.session.lapsed || this.session.caps?.write === false) {
+      if (this.recorder?.hasUnsealed()) unsaved();
+      return;
+    }
+    let timer;
+    try {
+      const deadline = new Promise((_, reject) => {
+        timer = this.env.setTimeout(reject, this.env.historyReadyMs ?? 3000);
+      });
+      await Promise.race([this.historyReady, deadline]);
+    } catch { return unsaved(); }
+    finally { this.env.clearTimeout(timer); }
+    const recorder = this.recorder;
+    if (!recorder) return;
+    await recorder.seal();
+    if (strict && recorder.hasUnsealed()) unsaved();
   }
 
   // ---- the notebook's store interface (as TextFileStore's, web/index.html)
@@ -307,13 +326,15 @@ export class CocalcProjectStore {
   //  offered); nor does one when, as each copy is decided (drafts.js), a move is unsettled or the revision isn't the
   //  read's any more: a Codex review)
   // (`epoch`: the one its read began in; a lapse, reconnect or close since means it confirms nothing and offers nothing)
-  async observed(sha, opening = false, at = this.placement(), epoch = this.epoch) {
+  // (`moves`: the move events seen when its read began; one since, even if settled at once, means it confirms nothing,
+  //  and so does a revision no settled move announced yet (its event still to come): a Codex review of #5559)
+  async observed(sha, opening = false, at = this.placement(), epoch = this.epoch, moves = this.moves) {
     // (a write of ours pending or on the wire: the file may be ours already, or about to be; a read now confirms nothing
     //  and offers no copy this tab is replacing: a tests review)
     if (!this.drafts || (!opening && (this.inflight || this.pending))) return;
     try {
       this.settleMove();
-      const current = () => (this.pendingMoves === 0 && !this.stale(epoch) ? this.placement() : null);
+      const current = () => (this.settled() && this.moves === moves && !this.stale(epoch) ? this.placement() : null);
       const recovery = await this.drafts.observedRead(sha ?? null, at, current);
       const drafts = opening ? await this.drafts.offers(this.isLive) : [];
       if (this.stale(epoch)) return;
@@ -349,7 +370,8 @@ export class CocalcProjectStore {
       by: { name: accountOf(this.session).name },
       history: { project_id: this.session.projectId, path },
     };
-    return JSON.stringify(file, null, 1);
+    const stamped = JSON.stringify(file, null, 1);
+    return new TextEncoder().encode(stamped).length > MAX_NOTEBOOK_BYTES ? source : stamped;
   }
 
   // (sends the pending document when it may: one write on the wire, at most one per MIN_WRITE_GAP_MS)
@@ -368,7 +390,9 @@ export class CocalcProjectStore {
     if (this.matchesDisk(text)) { this.landed(gen, "saved"); return; }
     // A requeued write has its final text already. Only a fresh snapshot gets a stamp.
     if (doc && this.writes) {
-      this.stamped = { source: text, text: this.stampHistory(text, this.path) };
+      // A second autosave can replace the retry while its lost reply is still unverified.
+      if (!this.verifyBeforeRetry || this.stamped?.source !== text)
+        this.stamped = { source: text, text: this.stampHistory(text, this.path) };
       this.write(this.stamped.text, gen);
     } else this.write(text, gen);
   }
@@ -384,7 +408,7 @@ export class CocalcProjectStore {
       let r;
       try { r = await this.files.read(this.path); } catch (e) { this.inflight = null; return this.writeFailed(e, text, gen, answers); }
       if (this.closed) return;
-      this.observed(r.sha256, false, at);
+      this.observed(r.sha256, false, at, this.epoch, moves);
       if (this.movedSince(at, moves)) { this.inflight = null; return this.notVerified(text, gen); }
       const disk = decode(r.bytes);
       this.verifyBeforeRetry = false;
@@ -419,16 +443,19 @@ export class CocalcProjectStore {
   }
 
   // (a new revision seen settles one pending move; the last one settled tells the drafts, with that revision)
-  //  (`seen` false: from a version check with no read, which settles a pending move but doesn't take the revision as
-  //  seen otherwise, so a move event arriving just after it still settles: a Codex review)
-  settleMove(seen = true) {
+  //  (a new revision seen, by a read or a version check, with no move pending isn't taken as settled: its move's event
+  //  is still to come (the session emits one for every change of host), and settles at once when it arrives, so a
+  //  later matching read confirms: a Codex review, #5559)
+  settleMove() {
     const rev = this.placement();
     if (this.pendingMoves > 0 && rev !== this.lastRev) {
       this.pendingMoves--; this.lastRev = rev;
       if (this.pendingMoves === 0) this.drafts?.placementChanged(rev).catch(() => {});
-    } else if (seen && this.pendingMoves === 0) this.lastRev = rev;
+    }
   }
 
+  // (no move pending, and the revision the one the last settled move (or the start of checking) was on)
+  settled() { return this.pendingMoves === 0 && this.placement() === this.lastRev; }
   // (whether the project's placement changed since `at` / `moves` were taken)
   movedSince(at, moves) { return this.moves !== moves || this.placement() !== at; }
   // (a write, or a read verifying one, that the project answered from before a move: nothing it says is taken as saved;
@@ -474,7 +501,7 @@ export class CocalcProjectStore {
       this.inflight = null;
       if (this.closed) return;
       if (this.answers !== answers) return this.pump();
-      this.observed(r.sha256, false, at);
+      this.observed(r.sha256, false, at, this.epoch, moves);
       if (this.movedSince(at, moves)) return this.notVerified(text, gen);
       const disk = decode(r.bytes);
       if (disk === text) {
@@ -741,6 +768,9 @@ export class CocalcProjectStore {
     this.offs.push(this.env.onVisibility(() => { if (!this.env.hidden()) this.checkSoon(0); else this.schedule(); }));
     const s = this.session;
     if (s?.on) {
+      // (a host change before this, as the opening read's retry after PLACEMENT_STALE, was never announced to this store:
+      //  the revision now is the one its moves count from, a Codex review of #5559)
+      this.lastRev = this.placement();
       this.offs.push(s.on("authLapse", () => { this.epoch++; this.paused = true; this.env.clearTimeout(this.timer); this.setState("paused"); }));
       this.offs.push(s.on("reconnected", () => { this.epoch++; this.paused = false; this.verifyBeforeRetry = true; this.restoreState(); this.checkSoon(0); this.pump(true); }));
       this.offs.push(s.on("placementChanged", () => { this.moves++; this.hostChanged = true; this.pendingMoves++; this.lastRev ??= this.placement(); this.settleMove(); this.checkSoon(0); }));
@@ -798,13 +828,13 @@ export class CocalcProjectStore {
       // (the file back after a deletion: the kept edit is sent again, a compare-and-swap against the version it was
       //  made on, so a different file there asks first)
       if (this.state === "missing") { this.restoreState(); this.pump(); }
-      this.settleMove(false); // (a pending move's new revision is seen here too, with no read)
+      this.settleMove(); // (a pending move's new revision is seen here too, with no read)
       if (this.dueScan && this.drafts && !this.scanning) this.scanDue(epoch);
-      if (this.confirmAt !== null && this.env.now() >= this.confirmAt && this.pendingMoves === 0 && !this.asking && !this.inflight && !this.pending) return this.confirmRead(epoch);
+      if (this.confirmAt !== null && this.env.now() >= this.confirmAt && this.settled() && !this.asking && !this.inflight && !this.pending) return this.confirmRead(epoch);
       this.backoff = 0; // (the error streak ends only when a whole check succeeds: Codex review)
       return;
     }
-    const at = this.placement(), seq = this.landedSeq, ticket = ++this.readSeq;
+    const at = this.placement(), moves = this.moves, seq = this.landedSeq, ticket = ++this.readSeq;
     let r;
     try { r = await this.files.read(this.path); } catch (e) { if (this.stale(epoch)) return; if (this.asking) this.markUnknown(); return this.failed(e); }
     if (this.stale(epoch)) return;
@@ -812,7 +842,7 @@ export class CocalcProjectStore {
     // (a write of ours landed while this read was out: what it read is older than what we know; the next check reads
     //  again: a Codex review)
     if (this.landedSeq !== seq) return;
-    this.observed(r.sha256, false, at, epoch);
+    this.observed(r.sha256, false, at, epoch, moves);
     this.changed(decode(r.bytes), versionKey(r.version), r.sha256, ticket);
     // (I2: read before this file was shown again: what it asks about isn't known to be the disk now; read again at once)
     if (this.asking && visit !== this.visit) { this.markUnknown(); this.checkSoon(0); }
@@ -828,16 +858,16 @@ export class CocalcProjectStore {
     try { r = await this.files.read(this.path); } catch (e) { return this.stale(epoch) ? undefined : this.failed(e); }
     if (this.stale(epoch)) return;
     this.backoff = 0;
-    if (this.landedSeq !== seq || this.movedSince(at, moves) || this.pendingMoves > 0) return;
+    if (this.landedSeq !== seq || this.movedSince(at, moves) || !this.settled()) return;
     const text = decode(r.bytes);
     // (a file changed between the version check and this read is handled as any change, at once (no wait between))
-    if (text !== this.diskText) { this.observed(r.sha256, false, at, epoch); return this.changed(text, versionKey(r.version), r.sha256, ticket); }
+    if (text !== this.diskText) { this.observed(r.sha256, false, at, epoch, moves); return this.changed(text, versionKey(r.version), r.sha256, ticket); }
     const due = this.confirmAt;
     this.confirmAt = null;
-    await this.observed(r.sha256, false, at, epoch);
-    // (a lapse or reconnect while it was decided: it decided nothing, so the confirmation stays due; else a later copy
-    //  of the same text, from another tab, is looked for by the next check)
-    if (this.stale(epoch) && this.confirmAt === null) this.confirmAt = due;
+    await this.observed(r.sha256, false, at, epoch, moves);
+    // (a lapse, reconnect or move event while it was decided: it decided nothing, so the confirmation stays due; else a
+    //  later copy of the same text, from another tab, is looked for by the next check)
+    if ((this.stale(epoch) || this.moves !== moves) && this.confirmAt === null) this.confirmAt = due;
     else this.dueScan = true;
   }
 
@@ -872,6 +902,9 @@ export class CocalcProjectStore {
     // (a touch, or our own echo; the file as we last knew it, on this placement, also ends a host change: review note P3)
     if (text === this.diskText) { this.diskKey = key; this.readPlacement = this.placement(); this.hostChanged = false; return; }
     if (this.inflight && text === this.inflight.text) return; // (our write, seen before its reply: annex §1.5 echo rule)
+    // A poll can see that same echo during the retry backoff, before verification.
+    if (this.verifyBeforeRetry && this.pending && text === this.stamped?.text &&
+        (this.pending.text === text || this.pending.text === this.stamped.source)) return;
     let doc;
     try { doc = fromFile(this.name, text); } catch (e) {
       // (never a silent reload of a file that isn't a notebook any more; M2's dialog offers Overwrite or a copy)
