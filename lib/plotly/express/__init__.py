@@ -471,6 +471,88 @@ class _Trace:
         return "Scatter3d(name=%r, %d points)" % (self.name, n)
 
 
+# (the layout properties Sagebrush's plotly keeps from update_layout: a validator, or a compound (a dict of its own),
+# "*" naming whether every property of that compound is here (then an unknown name is plotly's ValueError, else it is
+# not in Sagebrush yet), "/" the plotly class path for its errors, "=" a title's string shorthand (its text))
+def _xyz(path, cls):
+    return {"*": True, "/": path + "." + cls, **{a: _v.Number(a, path + "." + cls.lower()) for a in "xyz"}}
+
+
+def _title(parent):
+    return {"*": False, "/": parent + ".Title", "=": "text", "text": _v.String("text", parent + ".title")}
+
+
+def _axis(name):
+    return {"*": False, "/": "layout.scene." + name.capitalize(), "title": _title("layout.scene." + name),
+            "visible": _v.Boolean("visible", "layout.scene." + name)}
+
+
+_LAYOUT = {
+    "*": False, "/": "Layout",
+    "title": _title("layout"),
+    "width": _v.Number("width", "layout", min=10), "height": _v.Number("height", "layout", min=10),
+    "showlegend": _v.Boolean("showlegend", "layout"),
+    "margin": {"*": True, "/": "layout.Margin", "autoexpand": _v.Boolean("autoexpand", "layout.margin"),
+               **{k: _v.Number(k, "layout.margin", min=0) for k in ("b", "l", "pad", "r", "t")}},
+    "legend": {"*": False, "/": "layout.Legend", "title": _title("layout.legend"),
+               "x": _v.Number("x", "layout.legend"), "y": _v.Number("y", "layout.legend")},
+    "scene": {"*": False, "/": "layout.Scene",
+              "camera": {"*": False, "/": "layout.scene.Camera",
+                         "eye": _xyz("layout.scene.camera", "Eye"), "center": _xyz("layout.scene.camera", "Center"),
+                         "up": _xyz("layout.scene.camera", "Up")},
+              "aspectratio": _xyz("layout.scene", "Aspectratio"),
+              "xaxis": _axis("xaxis"), "yaxis": _axis("yaxis"), "zaxis": _axis("zaxis")},
+}
+
+
+def _layout_path(node, key, where):
+    """plotly's magic-underscore path of key from node: the names it walks, each a child of the one before (a name
+    may hold an underscore itself)."""
+    parts, names = key.split("_"), []
+    while parts:
+        for n in range(len(parts), 0, -1):
+            name = "_".join(parts[:n])
+            if isinstance(node, dict) and name in node and name not in ("*", "/", "="):
+                names.append(name)
+                node, parts = node[name], parts[n:]
+                break
+        else:
+            if isinstance(node, dict) and node["*"]:
+                raise _bad_property(node["/"], [k for k in node if k not in ("*", "/", "=")], parts[0])
+            raise NotImplementedError("update_layout: %s is not in Sagebrush's plotly yet" % ".".join(["layout"] + names + ["_".join(parts)]))
+    return names, node
+
+
+def _layout_value(node, value, where, name):
+    """value checked as plotly checks it for node: a compound's dict a name at a time (a title's string its text),
+    a validator's value coerced."""
+    if not isinstance(node, dict):
+        return node.validate_coerce(value)
+    if "=" in node and not isinstance(value, dict):
+        value = {node["="]: value}
+    if not isinstance(value, dict):
+        _v.Compound(name, where, node["/"].rsplit(".", 1)[-1]).raise_invalid_val(value)
+    out = {}
+    for k, v in value.items():
+        names, child = _layout_path(node, k, where)
+        target = out
+        for n in names[:-1]:
+            target = target.setdefault(n, {})
+        target[names[-1]] = _layout_value(child, v, where + "." + ".".join(names[:-1]) if names[:-1] else where, names[-1])
+    return out
+
+
+def _merge(base, extra, overwrite=False):
+    """extra merged into base, as plotly's update: a compound's dict into the one there (replaced with overwrite), a
+    value set; a name already there keeps its place, a new one comes last."""
+    for k, v in extra.items():
+        if isinstance(v, dict) and isinstance(base.get(k), dict) and not overwrite:
+            _merge(base[k], v)
+        else:
+            base[k] = v
+    return base
+
+
 class Figure:
     """A plotly figure of 3D lines: .data (its traces), titles for the axes and the legend, update_traces(),
     and show(), which draws it with Plotly.js in the notebook."""
@@ -480,6 +562,7 @@ class Figure:
         self._axis_titles = list(axis_titles)
         self._title = title
         self._legend_title = legend_title
+        self._layout_set = []  # (update_layout's settings in the order made: (path, value, overwrite))
         for t in self.data:
             if t.hovertemplate is None:
                 # One field per label, as plotly's: an axis with the color's label takes over its (first) place.
@@ -487,6 +570,37 @@ class Figure:
                 for name, key in zip(self._axis_titles, ("x", "y", "z")):
                     hover[name] = "%%{%s}" % key
                 t.hovertemplate = "<br>".join("%s=%s" % field for field in hover.items()) + "<extra></extra>"
+
+    def update_layout(self, dict1=None, overwrite=False, **kwargs):
+        """plotly's Figure.update_layout: dict1's properties, then the keywords' (scene_camera_eye_x is
+        scene.camera.eye.x), each checked as plotly checks it before any is applied, then merged into the layout (the
+        value at the path given replaced with overwrite); returns the figure. The layout properties kept are the
+        title, width, height, showlegend, margin, the legend's title and position, and the scene's camera, aspect
+        ratio and axis titles; others are not in Sagebrush's plotly yet."""
+        ops = []
+        for part in (dict1, kwargs):
+            for k, v in (part or {}).items():
+                names, node = _layout_path(_LAYOUT, k, "layout")
+                where = "layout" + "".join("." + n for n in names[:-1])
+                ops.append((names, _layout_value(node, v, where, names[-1]), overwrite))
+        self._layout_set.extend(ops)
+        return self
+
+    def _apply_layout(self, layout):
+        """layout with update_layout's settings applied, in the order made: each at its path, a dict merged into the
+        one there unless it was set with overwrite."""
+        for names, value, overwrite in self._layout_set:
+            target = layout
+            for n in names[:-1]:
+                if not isinstance(target.get(n), dict):
+                    target[n] = {}
+                target = target[n]
+            last = names[-1]
+            if isinstance(value, dict) and isinstance(target.get(last), dict) and not overwrite:
+                _merge(target[last], copy.deepcopy(value))
+            else:
+                target[last] = copy.deepcopy(value)
+        return layout
 
     def update_traces(self, patch=None, selector=None, row=None, col=None, secondary_y=None, overwrite=False,
                       **kwargs):
@@ -524,7 +638,7 @@ class Figure:
     def layout(self):
         return _Layout(self._axis_titles, self._title, self._legend_title)
 
-    def _figure(self):
+    def _figure(self, apply=True):
         """The documented Plotly.js data/layout contract; no plotting package is shipped in Python."""
         import math
         def coords(values):
@@ -562,7 +676,8 @@ class Figure:
             layout["title"] = dict(text=self._title)
         if self._legend_title is not None:
             layout["legend"] = dict(title=dict(text=self._legend_title))
-        return dict(data=data, layout=layout, config=dict(responsive=True))
+        # (update_layout's settings too, so the notebook's Plotly.js draws with them: the camera, the size, ...)
+        return dict(data=data, layout=self._apply_layout(layout) if apply else layout, config=dict(responsive=True))
 
     def to_dict(self):
         """The figure as plotly's dict: {"data": [...], "layout": {...}}, each trace's properties in plotly's order
@@ -570,7 +685,7 @@ class Figure:
         plotly 7.1.0's Figure.to_dict() gives for this figure; a copy, so changing it doesn't change the figure."""
         import copy
         from plotly._template_plotly import PLOTLY
-        f = self._figure()
+        f = self._figure(apply=False)  # (px's own layout: update_layout's applied last)
         data = []
         for t, trace in zip(f["data"], self.data):
             data.append({k: t[k] for k in sorted(t) if k != "type" and k not in _LATE})
@@ -587,6 +702,7 @@ class Figure:
             layout["title"] = lay["title"]
         else:
             layout["margin"] = {"t": 60}  # (plotly express's room at the top for an untitled figure)
+        self._apply_layout(layout)
         return copy.deepcopy({"data": data, "layout": layout})
 
     def to_plotly_json(self):
