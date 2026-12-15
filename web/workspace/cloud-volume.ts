@@ -45,6 +45,24 @@ export interface BaseStore {
   set(key: string, value: string): void;
 }
 
+// (the page may deny even reading localStorage, or a later getItem or setItem may fail: keep this instance's
+// last agreed base in memory so a deletion on either side is still a deletion)
+function defaultBaseStore(): BaseStore {
+  const memory = new Map<string, string | null>();
+  let storage: Storage | undefined;
+  try { storage = globalThis.localStorage; } catch {}
+  return {
+    get(key) {
+      try { if (storage) memory.set(key, storage.getItem(key)); } catch { storage = undefined; }
+      return memory.get(key) ?? null;
+    },
+    set(key, value) {
+      memory.set(key, value);
+      try { storage?.setItem(key, value); } catch { storage = undefined; }
+    },
+  };
+}
+
 export type SyncState =
   /** too_large: files over the core's per-file limit, kept here and not pushed */
   | { state: "idle"; generation: number; snapshot: string | null; conflicts: string[]; too_large?: string[] }
@@ -117,7 +135,7 @@ export class VolumeSync {
   readonly vid: string;
   private readonly o: VolumeOptions;
   private readonly fetch: Fetch;
-  private readonly store: BaseStore | null;
+  private readonly store: BaseStore;
   private readonly now: () => number;
   private subs = new Set<(s: SyncState) => void>();
   private last: SyncState = { state: "pulling" };
@@ -129,8 +147,7 @@ export class VolumeSync {
     this.o = o;
     this.vid = o.vid;
     this.fetch = volumeFetch(o.client, o.vid);
-    // (the page's localStorage by default: its own get and set are getItem and setItem)
-    this.store = o.store ?? (typeof localStorage === "undefined" ? null : { get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) });
+    this.store = o.store ?? defaultBaseStore();
     this.now = o.now ?? Date.now;
   }
 
@@ -184,7 +201,7 @@ export class VolumeSync {
     return this.files.scope === undefined ? key : `sagebrush-cloud-folder:${JSON.stringify([this.vid, this.o.device, this.files.scope])}`;
   }
   private loadBase(): Base | null {
-    const t = this.store?.get(this.baseKey());
+    const t = this.store.get(this.baseKey());
     if (!t) return null;
     try {
       const b = JSON.parse(t) as Base;
@@ -197,7 +214,7 @@ export class VolumeSync {
     }
   }
   private saveBase(b: Base) {
-    this.store?.set(this.baseKey(), JSON.stringify(b));
+    this.store.set(this.baseKey(), JSON.stringify(b));
   }
 
   /** Sync now, and again after every local change (Files.watch). The page also calls sync() on the account
