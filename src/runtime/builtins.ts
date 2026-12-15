@@ -532,12 +532,10 @@ function issubclassImpl(c: any, spec: any): boolean {
 hooks.isinstance = isinstanceImpl;
 hooks.issubclass = issubclassImpl;
 
-function hasattrImpl(o: any, name: string): boolean {
-  if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
+function hasattrImpl(o: any, name: any): boolean {
   return getattrOpt(o, name) !== NO_ATTR;
 }
 function getattrImpl(o: any, name: any, dflt: any = undefined): any {
-  if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
   if (dflt === undefined) return getattr(o, name);
   const v = getattrOpt(o, name);
   return v === NO_ATTR ? dflt : v;
@@ -711,12 +709,8 @@ define("isinstance", isinstanceImpl);
 define("issubclass", issubclassImpl);
 define("hasattr", hasattrImpl);
 define("getattr", getattrImpl, [2, 3]);
-const attrName = (n: any) => {
-  if (typeof n !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(n)}'`);
-  return n;
-};
-define("setattr", (o: any, n: string, v: any) => (setattr(o, attrName(n), v), null));
-define("delattr", (o: any, n: string) => (delattr(o, attrName(n)), null));
+define("setattr", (o: any, n: any, v: any) => (setattr(o, n, v), null));
+define("delattr", (o: any, n: any) => (delattr(o, n), null));
 define("iter", iterImpl, [1, 2]);
 // async for / async with (see frontend.ts), and the aiter/anext builtins.
 const aiterImpl = (x: any) => {
