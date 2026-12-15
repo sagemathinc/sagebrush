@@ -16,7 +16,7 @@ import * as readline from "readline";
 import { PassThrough } from "stream";
 import { oneLine } from "./terminal-text";
 import { nameTaken } from "./fs-write";
-import { initParser, compile, execModule, R, libDir, findModuleSource, packageModuleNames, installPackageSet, coreBuildId, reservedNames } from "./compile";
+import { initParser, compile, execModule, R, libDir, findModuleSource, packageModuleNames, installPackageSet, coreBuildId, reservedNames, optionalPackageHint } from "./compile";
 import { prepareSet } from "./pkgcache";
 import { magmaToPython, magmaIsIncomplete, MagmaSyntaxError, magmaSyntaxMessage, type Recover } from "./magma";
 import { installMagmaCompile } from "./magma-builtin";
@@ -199,6 +199,11 @@ function guarded(fn: () => void, brief = false): number | null {
     if (R.typeOf(exc).$mro.includes(R.T.SystemExit)) return exitCode(exc.code);
     R.stdout.flush();
     R.stderr.write(brief && R.typeOf(exc).$mro.includes(R.T.KeyboardInterrupt) ? "KeyboardInterrupt\n" : R.formatException(exc));
+    // (a module of an optional package no set here provides: which one, and how to load it, after the traceback)
+    if (R.typeOf(exc).$mro.includes(R.T.ModuleNotFoundError)) {
+      const hint = optionalPackageHint(exc.name, "run with a package set that includes it (--pkgset ID|FILE, or SAGEBRUSH_PKGSET)");
+      if (hint !== null) R.stderr.write(hint);
+    }
     if (R.typeOf(exc).$mro.includes(R.T.KeyboardInterrupt)) {
       keyboardInterrupt = true;
       return 130;
