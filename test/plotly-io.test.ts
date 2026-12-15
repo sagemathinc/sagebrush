@@ -24,3 +24,21 @@ test("Codex final round: a validated dict's meta array stays a list (a hover tem
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-io-meta.py")], { encoding: "utf8" });
   assert.equal(out, readFileSync(join(fixtures, "plotly-io-meta-7.1.0.txt"), "utf8"));
 });
+
+test("Codex review of the re-land: integers fitting neither int64 nor uint64 together stay exact, a trace's uid kept, as plotly 7.1.0's; an empty renderer name is the default one", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-io-reland.py")], { encoding: "utf8" });
+  assert.equal(out, readFileSync(join(fixtures, "plotly-io-reland-7.1.0.txt"), "utf8"));
+  const r = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c",
+    "import plotly.io as pio\nprint(pio._check_renderer(''), pio._check_renderer(None))\ntry:\n    pio._check_renderer('bogus')\nexcept ValueError as e:\n    print('ValueError', str(e).strip())"], { encoding: "utf8" });
+  assert.equal(r, "None None\nValueError Invalid named renderer(s) received: ['bogus']\n");
+});
+
+test("write_json of an invalid figure dict (opacity 1.5, an unknown property): plotly's ValueError, raised before the file is opened, so an existing file is unchanged; a valid one written, as plotly 7.1.0's", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-io-write.py")], { encoding: "utf8" });
+  assert.equal(out, readFileSync(join(fixtures, "plotly-io-write-7.1.0.txt"), "utf8"));
+});
+
+test("update_traces and uid as plotly 7.1.0's: uid=None clears it, a value its str, an invalid one refused; selectors, batches and overwrite; a refused value reserves no place in the key order; a property cleared and set again comes last", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-uid.py")], { encoding: "utf8" });
+  assert.equal(out, readFileSync(join(fixtures, "plotly-uid-7.1.0.txt"), "utf8"));
+});
