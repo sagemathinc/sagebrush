@@ -178,6 +178,16 @@ async function startOnce(args: string[], env: Record<string, string>, cwd: strin
       if (h.msg_type === "complete_reply") return c;
     }
   };
+  // (an is_complete_request's reply: {status, indent})
+  const isComplete = async (code: string): Promise<any> => {
+    request(shell!, "is_complete_request", { code });
+    for (;;) {
+      const m = await shell!.next();
+      const i = m.findIndex((f) => f.toString() === "<IDS|MSG>");
+      const [h, , , c] = m.slice(i + 2, i + 6).map((f) => JSON.parse(f.toString()));
+      if (h.msg_type === "is_complete_reply") return c;
+    }
+  };
   // (the iopub socket, subscribed on first use (the kernel's PUB sends every message to every peer): outputs(code)
   //  runs code as exec does and gives the iopub messages of its request, {msg_type, content}, up to its idle status)
   let iopub: Dealer | null = null;
@@ -207,5 +217,5 @@ async function startOnce(args: string[], env: Record<string, string>, cwd: strin
     while (!idle() && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
     return published.filter((x) => x.parent === id && x.type !== "status").map((x) => ({ msg_type: x.type, content: x.content }));
   };
-  return { started: shell !== null, exec, outputs, complete, interrupt, exited, stop, out, close: () => (shell?.close(), control?.close(), iopub?.close()) };
+  return { started: shell !== null, exec, outputs, complete, isComplete, interrupt, exited, stop, out, close: () => (shell?.close(), control?.close(), iopub?.close()) };
 }
