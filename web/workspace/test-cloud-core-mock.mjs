@@ -335,7 +335,10 @@ if (process.argv.includes("--both")) {
   // 5. malformed objects are CorruptBlob or BadKey, never a raw exception
   for (const [label, body] of [["not JSON", "{"], ["null", "null"], ["tree: null", JSON.stringify({ v: 1, time_ms: 1, tree: null })],
     ["version only, no tree", JSON.stringify({ v: 1, time_ms: 1 })], ["tree, wrong version", JSON.stringify({ v: 2, time_ms: 1, tree: {} })],
-    ["a bad entry", JSON.stringify({ v: 1, time_ms: 1, tree: { f: { size: "1", mtime_ms: 1, mode: 420, blobs: [] } } })]]) {
+    ["a bad entry", JSON.stringify({ v: 1, time_ms: 1, tree: { f: { size: "1", mtime_ms: 1, mode: 420, blobs: [] } } })],
+    // (#13580: a path that is both a file and a directory, at the root and deeper; the file's entry first or last)
+    ["a file f and a file f/g under it", JSON.stringify({ v: 1, time_ms: 1, tree: { f: { size: 0, mtime_ms: 1, mode: 420, blobs: [] }, "f/g": { size: 0, mtime_ms: 1, mode: 420, blobs: [] } } })],
+    ["a file a/b and a file a/b/c/d under it, listed first", JSON.stringify({ v: 1, time_ms: 1, tree: { "a/b/c/d": { size: 0, mtime_ms: 1, mode: 420, blobs: [] }, "a/b": { size: 0, mtime_ms: 1, mode: 420, blobs: [] } } })]]) {
     const id = await putHashed("snapshots", enc.encode(body));
     const rr = await mockCore.open(config, keyFile, "pw");
     ok((await kindOf(rr.snapshot(id, bk.fetch))) === "CorruptBlob", `codex 5: a snapshot that is ${label} is CorruptBlob`);

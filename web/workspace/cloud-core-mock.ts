@@ -81,6 +81,15 @@ function parseSnapshot(bytes: Bytes, id: string): Loaded {
       throw corrupt(`snapshots/${id}: a bad entry for ${JSON.stringify(path)}`);
     tree.set(path, { size: x.size, mtime_ms: x.mtime_ms, mode: x.mode, blobs: x.blobs });
   }
+  // (a path is a file or a directory, never both: an entry under another entry's path would list "f" as a file at the
+  // root and as a directory holding "g" when listed; the real core's trees can't say both, #13580)
+  for (const path of tree.keys()) {
+    const segs = path.split("/");
+    for (let i = 1; i < segs.length; i++) {
+      const up = segs.slice(0, i).join("/");
+      if (tree.has(up)) throw corrupt(`snapshots/${id}: ${JSON.stringify(up)} is a file and also holds ${JSON.stringify(path)}`);
+    }
+  }
   return { time_ms: s.time_ms, ...(typeof s.parent === "string" ? { parent: s.parent } : {}), tree };
 }
 
