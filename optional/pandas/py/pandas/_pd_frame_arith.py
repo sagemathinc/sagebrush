@@ -125,6 +125,16 @@ def _unique_columns(f, owner):
 
 
 def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level=None, method=False):
+    """f op other as pandas 3.1 computes it, block by block: the result keeps f's blocks (and, with another
+    frame, its too), so it is split where they are."""
+    from ._pd_frame import DataFrame
+    out = _binary(f, other, op, reflected, fill_value, axis, level, method)
+    if isinstance(out, DataFrame) and out is not f:
+        out._pd_split = f._pd_held_split() or (isinstance(other, DataFrame) and other._pd_held_split())
+    return out
+
+
+def _binary(f, other, op, reflected=False, fill_value=None, axis="columns", level=None, method=False):
     from . import _pd_arith as A
     from ._pd_frame import DataFrame
     from ._pd_series import Series
@@ -258,7 +268,7 @@ def _with_frame(f, g, op, reflected, fill_value, owner):
 
 def unary(f, op):
     from . import _pd_arith as A
-    return _frame([A.unary(c, op) for c in f._pd_cols], f._pd_columns.copy(), f._pd_index.copy())
+    return f._pd_keep_split(_frame([A.unary(c, op) for c in f._pd_cols], f._pd_columns.copy(), f._pd_index.copy()))
 
 
 # --- comparisons ---------------------------------------------------------------

@@ -90,6 +90,9 @@ def concat(objs, *, axis=0, join="outer", ignore_index=False, keys=None, levels=
             _verify(out.index)
         return out
     out = _concat_columns(objs, join, ignore_index, sort)
+    if isinstance(out, DataFrame) and len(objs) > 1:
+        # (pandas puts the pieces side by side without consolidating them: a block for each)
+        out._pd_split = True
     if verify_integrity:
         _verify(out.columns)
     return out

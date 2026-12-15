@@ -479,3 +479,37 @@ for dt, vals in [("float64", [1.5, 2.5, 3.5, 4.5]), ("bool", [True, False, True,
 case("r3.series-at-label.object.same",
      after(lambda: S([1, "a", 2.5, None], index=["w", "x", "y", "z"], dtype=object), "loc", "x",
            S([7] * 4, index=["w", "x", "y", "z"])))
+
+# (a column added or replaced after the constructor is a block of its own in pandas, so a Series set through .loc or
+# a mask is aligned column by column there; the constructor's frame, and a deep copy, are one block, which take the
+# Series as one row per position)
+def dadded():
+    f = D({"x": [1, 2]})
+    f["y"] = [3, 4]
+    return f
+
+
+def dreplaced():
+    f = D({"x": [1, 2], "y": [3, 4]})
+    f["y"] = [5, 6]
+    return f
+
+
+# (a frame derived block by block keeps its source's blocks: one where the source is, several where it has them;
+# a deep copy, head and a copying constructor consolidate)
+BLOCKS = [("ctor", lambda: D({"x": [1, 2], "y": [3, 4]})), ("added", dadded), ("replaced", dreplaced),
+          ("assigned", lambda: D({"x": [1, 2]}).assign(y=[3, 4])),
+          ("added-deep-copy", lambda: dadded().copy()), ("frame-of-added", lambda: D(dadded())),
+          ("frame-of-added-copied", lambda: D(dadded(), copy=True)),
+          ("ctor-plus-0", lambda: D({"x": [1, 2], "y": [3, 4]}) + 0), ("added-plus-0", lambda: dadded() + 0),
+          ("added-astype", lambda: dadded().astype("int64")), ("added-columns", lambda: dadded()[["x", "y"]]),
+          ("added-iloc-rows", lambda: dadded().iloc[:2]), ("added-fillna", lambda: dadded().fillna(0)),
+          ("added-abs", lambda: dadded().abs()), ("added-rename", lambda: dadded().rename(columns=str.upper)),
+          ("added-shallow-copy", lambda: dadded().copy(deep=False)), ("added-head", lambda: dadded().head(2)),
+          ("concat-columns", lambda: pd.concat([D({"x": [1, 2]}), D({"y": [3, 4]})], axis=1)),
+          ("mixed-astype", lambda: D({"x": [1, 2], "y": [3.5, 4.5]}).astype("float64"))]
+for bname, bmake in BLOCKS:
+    for kname, how, key in [("loc-all", "loc", slice(None)), ("loc-rows", "loc", [0, 1]),
+                            ("loc-mask", "loc", [True, True]), ("iloc-all", "iloc", slice(None))]:
+        for vname, value in [("series", S([8, 9])), ("list", [8, 9]), ("array", A([8, 9]))]:
+            case("r4.blocks.%s.%s.%s" % (bname, kname, vname), after(bmake, how, key, value))
