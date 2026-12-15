@@ -84,9 +84,22 @@ def _common_dtype(cols):
     return "object"
 
 
-def _row_values(cols, i, dtype):
+def _row_values(cols, i, dtype, python=False):
     if dtype in FLOATS:
         return [float(c._pd_values[i]) for c in cols]
+    if dtype == "object" and python:
+        # (python: an object row as DataFrame.T makes it, through astype(object) of each column: Python scalars
+        # (int, float, bool), not NumPy's; a row read by iloc keeps NumPy's, as pandas' fast_xs does)
+        # (only the values of numeric and bool columns, a categorical's by its categories' dtype: an object column's
+        # items, and an object categorical's labels, stay as they are, NumPy scalars too)
+        from . import _pd_category as CT
+        out = []
+        for c in cols:
+            v = c.value(i)
+            d = c._pd_dtype.categories._pd_column().dtype if isinstance(c, CT.CatColumn) else c.dtype
+            numeric = d in INTS or d in FLOATS or d == "bool"
+            out.append(v.item() if numeric and isinstance(v, (np.integer, np.floating, np.bool_, np.complexfloating)) else v)
+        return out
     return [c.value(i) for c in cols]
 
 
@@ -814,7 +827,7 @@ class DataFrame(object):
         if args:
             raise _unsupported("DataFrame.transpose(*args)")
         d = _common_dtype(self._pd_cols)
-        cols = [_column_of(_row_values(self._pd_cols, i, d), d) for i in range(len(self))]
+        cols = [_column_of(_row_values(self._pd_cols, i, d, python=True), d) for i in range(len(self))]
         return DataFrame._pd_new(cols, self._pd_index.copy(), self._pd_columns.copy())
 
     # --- reductions --------------------------------------------------------
@@ -1478,12 +1491,16 @@ class DataFrame(object):
         raise _unsupported("DataFrame.__rmatmul__ (a matrix product)")
 
     def __divmod__(self, other):
+        # (pandas' own: self // other, and self - (self // other) * other, so divmod(1.0, inf) leaves NaN)
         from . import _pd_frame_arith as FA
-        return FA.binary(self, other, "floordiv"), FA.binary(self, other, "mod")
+        div = FA.binary(self, other, "floordiv")
+        return div, FA.binary(self, FA.binary(div, other, "mul"), "sub")
 
     def __rdivmod__(self, other):
+        # (pandas' own: other // self, and other - (other // self) * self)
         from . import _pd_frame_arith as FA
-        return FA.binary(self, other, "floordiv", True), FA.binary(self, other, "mod", True)
+        div = FA.binary(self, other, "floordiv", True)
+        return div, FA.binary(FA.binary(div, self, "mul"), other, "sub", True)
 
     def __neg__(self):
         from . import _pd_frame_arith as FA

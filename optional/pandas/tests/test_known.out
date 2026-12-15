@@ -9,11 +9,11 @@
 == unique
 True
 == count
-(343, 343)
+(349, 347)
 == missing
 []
 == extra
-[]
+['arith.empty-repeated-str-zero-columns', 'arith.repeated-str-frame-empty-series']
 == message
 []
 == value-entry-fields
