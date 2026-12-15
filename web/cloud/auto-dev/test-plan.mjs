@@ -576,7 +576,12 @@ test("master's own push run carries every required job: ci-paths' DEV deploy gat
 
 // (#16029: core's "wasm-source v2" (#13115): a path with exclusions under it is its listing without them, plus a line
 //  per kept file; v1 alone had made every master commit since pending here, and DEV stuck)
-const V2_RULE = 'export const SOURCE_PATHS = [\n  "engine",\n  "Cargo.lock",\n];\nexport const SOURCE_EXCLUDED = [{ path: "engine/py", keep: ["Cargo.toml"] }];\nreturn "less-excluded:" + x;\nh.update("wasm-source v2\\n");\n';
+// (core's own hashing code, from this checkout's wasm-modules.mjs, so the fake rule is one the reader knows)
+const CORE_HASHING = (() => {
+  const live = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "scripts", "wasm-modules.mjs"), "utf8");
+  return [/^const gitOut = [^\n]*$/m, /^const objectId = [\s\S]*?^};$/m, /^export function sourceIds\([\s\S]*?^}$/m, /^export function sourceOf\([\s\S]*?^}$/m].map((r) => r.exec(live)[0]).join("\n");
+})();
+const V2_RULE = 'export const SOURCE_PATHS = [\n  "engine",\n  "Cargo.lock",\n];\nexport const SOURCE_EXCLUDED = [{ path: "engine/py", keep: ["Cargo.toml"] }];\n' + CORE_HASHING + '\n';
 const v2Git = ({ rule = V2_RULE, listing, pyToml = "c".repeat(40), recorded } = {}) => {
   const list = listing ?? `040000 tree ${"a".repeat(40)}\tengine/py\x00100644 blob ${"b".repeat(40)}\tengine/Cargo.toml\x00040000 tree ${"d".repeat(40)}\tengine/src\x00`;
   const ids = { "engine": "e".repeat(40), "Cargo.lock": "f".repeat(40), "engine/py/Cargo.toml": pyToml };
@@ -621,7 +626,8 @@ test("pins (#16029): a v2 rule this can't read exactly is pending, with the reas
     V2_RULE.replace('{ path: "engine/py", keep: ["Cargo.toml"] }', '{ path: "engine/py", keep: ["Cargo.toml"], more: 1 }'),
     V2_RULE + 'h.update("wasm-source v1\\n");\n',
     V2_RULE.replace('"less-excluded:"', '"other:"'),
-  ]) assert.match(pinsStateAt(v2Git({ rule }).git, M).reason, unread, rule);
+    V2_RULE.replace('lines.join("\\n")', 'lines.join("\\r\\n")'),
+  ]) { assert.notEqual(rule, V2_RULE, "each case is an edit"); assert.match(pinsStateAt(v2Git({ rule }).git, M).reason, unread, rule); }
   assert.deepEqual(sourceExcludedOf('export const SOURCE_EXCLUDED = [];', ["engine"]), []);
 });
 
@@ -645,11 +651,15 @@ test("pins (Codex #16034): only live code is the rule: a commented-out SOURCE_EX
   assert.equal(pinsStateAt(v2Git({ rule: edited, recorded: base.own }).git, M).state, "pending");
   const plain = createHash("sha256").update("wasm-source v2\n").update(`engine ${"e".repeat(40)}\n`).update(`Cargo.lock ${"f".repeat(40)}\n`).digest("hex");
   assert.deepEqual(pinsStateAt(v2Git({ rule: edited, recorded: plain }).git, M), { state: "current" });
+  // (Codex's case: the old line commented out, an active one keeping README.md too: pins of the old rule are pending)
+  const more = V2_RULE.replace(/export const SOURCE_EXCLUDED = [^\n]*\n/, (l) => `// ${l}export const SOURCE_EXCLUDED = [{ path: "engine/py", keep: ["Cargo.toml", "README.md"] }];\n`);
+  assert.notEqual(more, V2_RULE);
+  assert.equal(pinsStateAt(v2Git({ rule: more, recorded: base.own }).git, M).state, "pending");
   for (const rule of [
     V2_RULE.replace(/(export const SOURCE_EXCLUDED = [^\n]*\n)/, "$1$1"),
     V2_RULE.replace(/(export const SOURCE_EXCLUDED = [^\n]*)\n/, "/*\n$1\n*/\n"),
     V2_RULE.replace(/(export const SOURCE_EXCLUDED = [^\n]*)\n/, "// $1\n"),
-    V2_RULE.replace('h.update("wasm-source v2\\n");', '// h.update("wasm-source v2\\n");'),
+    V2_RULE.replace(/^(\s*const h = createHash\("sha256"\)\.update\("wasm-source v2\\n"\);)$/m, "  // $1"),
     V2_RULE.replace(/(export const SOURCE_PATHS = \[)/, "// export const SOURCE_PATHS = [\"other\"];\n$1").replace(/(export const SOURCE_PATHS = \[[^\]]*\];\n)/, "$1$1"),
-  ]) assert.match(pinsStateAt(v2Git({ rule }).git, M).reason, unread, rule);
+  ]) { assert.notEqual(rule, V2_RULE, "each case is an edit"); assert.match(pinsStateAt(v2Git({ rule }).git, M).reason, unread, rule); }
 });

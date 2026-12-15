@@ -15,6 +15,24 @@
 import { createHash } from "node:crypto";
 
 const V1 = "wasm-source v1", V2 = "wasm-source v2";
+// (Codex #16034: the tag and the listing's prefix don't show that core still hashes as this reader does, so for v2 the
+//  live code of core's hashing (gitOut, objectId, sourceIds, sourceOf) must be one this reader was written against,
+//  by its sha256; any other is unreadable, so pending.  A change there fails test-plan.mjs's cross-check in that same
+//  pull request: add its fingerprint here once this reader computes what it computes.)
+const V2_HASHING = new Set([
+  "bd6263b51dfde9f6b921b2dfa033993c230e932983fb9a58178348aba48b2d87", // (#13115, f11b0abc)
+]);
+const HASHING_PARTS = [/^const gitOut = [^\n]*$/m, /^const objectId = [\s\S]*?^};$/m, /^export function sourceIds\([\s\S]*?^}$/m, /^export function sourceOf\([\s\S]*?^}$/m];
+/** The sha256 of core's hashing code, from its live code, or null when a part isn't there exactly once. */
+export function hashingOf(live) {
+  const parts = [];
+  for (const r of HASHING_PARTS) {
+    const all = live.match(new RegExp(r.source, "gm")) ?? [];
+    if (all.length !== 1) return null;
+    parts.push(all[0]);
+  }
+  return createHash("sha256").update(parts.join("\n")).digest("hex");
+}
 
 // Core's rule text as live code: block comments and whole-line // comments taken out (Codex #16034: a commented-out
 // declaration isn't the rule).  A string holding comment marks would only lose code here, so the rule then reads as
@@ -96,7 +114,7 @@ export function sourceAt(git, rev) {
   const live = liveCode(rule);
   const v1 = live.includes(`"${V1}\\n"`), v2 = live.includes(`"${V2}\\n"`);
   const excluded = v2 && !v1 ? sourceExcludedOf(rule, paths ?? []) : v1 && !v2 ? [] : null;
-  if (!paths || !excluded || (v2 && !live.includes('"less-excluded:"'))) return { reason: `core's wasm source rule isn't one this cloud reads (SOURCE_PATHS with "${V1}", or with "${V2}" and SOURCE_EXCLUDED)` };
+  if (!paths || !excluded || (v2 && !V2_HASHING.has(hashingOf(live) ?? ""))) return { reason: `core's wasm source rule isn't one this cloud reads (SOURCE_PATHS with "${V1}", or with "${V2}", SOURCE_EXCLUDED and core's known hashing code)` };
   const h = createHash("sha256").update(`${v2 ? V2 : V1}\n`);
   for (const p of paths) h.update(`${p} ${sourceId(git, rev, p, excluded)}\n`);
   return { source: h.digest("hex") };
