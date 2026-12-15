@@ -160,13 +160,20 @@ test("B2074 final round: funm never returns a silently wrong result on close, st
     // of 1 accepted a result 117% off with flag 0 on every earlier revision; it is now relative, Codex round 6)
     "B = diag(22 + (0:19)/8) - 5*diag(ones(19, 1), 1); [F, k] = funm(B, @(x, k) (-1)^k*exp(-x)); E = expm(-B);",
     "fprintf('%d %d\\n', norm(F - E, 1) / norm(E, 1) < 1e-8 || k == 1, k);",
+    // (a nilpotent block of 13 next to 0.125, with a callback scaled by h = 1e-4: cos(h A) and cosh(h A) are about
+    // 1e-60, but the block Parlett step's rounding gives 1809 and 2286, and a recomputation on a perturbed T moves by
+    // only 8e-10, so it accepted them with flag 0; master refuses this input.  The forward error bound alone flags
+    // them now, Codex round 7; the 85-digit references -9.622359e-61 and 9.622359e-61 are Codex's)
+    "A = 4*diag(ones(13, 1), 1); A(14, 14) = 0.125; h = 1e-4; f = @(x, k) h^k*cos(h*x + k*pi/2);",
+    "g = @(x, k) h^k*((mod(k, 2) == 0)*cosh(h*x) + (mod(k, 2) == 1)*sinh(h*x)); [F, k] = funm(A, f); [G, j] = funm(A, g);",
+    "fprintf('%d %d %d\\n', abs(F(1, 14) + 9.622359e-61) < 1e-66 || k == 1, abs(G(1, 14) - 9.622359e-61) < 1e-66 || j == 1, k + j);",
     // (well-separated eigenvalues stay in their own blocks: a zero block next to 50, A^2 = 50 A, so sin(A) and
     // cos(A) have the entries sin(50) and cos(50)-1, exactly and unflagged, Codex round 3)
     "ok = true; for n = 8:12, A = zeros(n); A(:, n) = 50; [F, k] = funm(A, @sin); [G, j] = funm(A, @cos); ok = ok && abs(F(1, n) - sin(50)) < 1e-13 && abs(G(1, n) - (cos(50) - 1)) < 1e-13 && k == 0 && j == 0; end; fprintf('%d\\n', ok);",
     // (a strongly coupled, well separated matrix whose error bound is pessimistic stays unflagged and accurate)
     "C = diag(1:20) + 10*triu(ones(20), 1); [F, k] = funm(C, @exp); fprintf('%d %d\\n', norm(F - expm(C), 1) / norm(F, 1) < 1e-10, k);",
   ].join("\n"));
-  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1", "1 0"]);
+  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1 1 2", "1", "1 0"]);
 });
 
 test("B2074 round 5: the adjoint Sylvester solve against the dense Kronecker system (Codex round 5 on #16548)", () => {
