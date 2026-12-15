@@ -9,7 +9,7 @@ import { headers } from "./web-tests.mjs";
 import { BUILD_INPUT_PATHS } from "./build-inputs.mjs";
 import { listExamples, select as selectExamples, shardCount } from "./examples-lib.mjs";
 import { onTrack, runRefs } from "./pin-policy.mjs";
-import { ROOT, sourceOf } from "./wasm-modules.mjs";
+import { MODULES, ROOT, pinsTextState, sourceOf } from "./wasm-modules.mjs";
 
 const event = process.env.GITHUB_EVENT_NAME ?? "local";
 const ref = process.env.GITHUB_REF ?? "";
@@ -71,13 +71,12 @@ function changedFiles() {
 }
 
 // (tests replay a file list through the classifier: one path a line)
-// The pins' state at `rev` in this checkout ("pending" when anything can't be read: then the run builds)
+// The pins' state at `rev` in this checkout ("pending" when anything can't be read: then the run builds).  Pins that
+// omit a module of MODULES are pending, always (design/wasm-artifacts.md section 13 "Adding a module", readPins)
 function pinsStateOf(rev) {
   try {
     const at = execFileSync("git", ["-C", ROOT, "show", `${rev}:wasm/pins.json`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-    const recorded = JSON.parse(at).source ?? null;
-    const source = sourceOf(ROOT, rev);
-    return recorded !== null && source !== null && recorded === source ? "current" : "pending";
+    return pinsTextState(at, sourceOf(ROOT, rev), MODULES);
   } catch {
     return "pending";
   }
@@ -283,10 +282,12 @@ const enginePaths = [
   /^scripts\/build-engine\.mjs$/, /^scripts\/build-nd\.mjs$/, /^scripts\/build-raster\.mjs$/, /^scripts\/build-mp\.mjs$/, /^scripts\/build-skltree\.mjs$/,
 ];
 // What the modules' bytes, their pins and their handling depend on (design/wasm-artifacts.md section 4): a change
-// here builds the five modules once (the wasm-modules job), and every job that reads wasm/ installs that run's
+// here builds the six modules once (the wasm-modules job), and every job that reads wasm/ installs that run's
 // artifact instead of fetching the published modules, whose pins this change may not have published yet.
 const wasmBuildPaths = [
   ...enginePaths,
+  // (the browser cloud core's module: it is built and pinned with the others, but only its own job tests it, cloud_core)
+  /^cloud-core\//, /^scripts\/build-cloud-core\.mjs$/,
   /^scripts\/wasm-(?:modules|fetch|pins|artifact|publish)\.mjs$/, /^scripts\/install-engine-wasm\.mjs$/,
   /^\.github\/actions\/wasm-modules\//, /^\.github\/workflows\/ci\.yml$/,
 ];

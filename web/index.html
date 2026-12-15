@@ -1659,8 +1659,8 @@ function leaveRemote() {
 // the button and the status line saying so.  Never a silent fallback.
 let pendingGen = 1_000_000;
 /** A kernel for a chosen machine that isn't connected: every Run is told so and sent nowhere (never This browser). */
-function notConnectedKernel(where) {
-  const note = `\nNot run: ${where} isn't connected. Retry, or choose This browser.\n`;
+function notConnectedKernel(where, why = null) {
+  const note = why ? `\nNot run: ${why}\n` : `\nNot run: ${where} isn't connected. Retry, or choose This browser.\n`;
   return {
     generation: ++pendingGen,
     pending: where,
@@ -1696,12 +1696,29 @@ async function useRemote() {
     remoteActions([]);
     return useKernel(current.id);
   }
+  // (another choice's actions (a machine's Retry, Allow… or Turn reactive on) go with it now, before anything loads:
+  //  a load that fails can't leave them acting for the choice that was left (Codex #16275 r1, 3))
+  if (kind !== "host") remoteActions([]);
   // (nothing runs in the interpreter being replaced from this moment: see pendingKernel)
   nb.setKernel(pendingKernel(kind === "relayed" ? kernelPick.selectedOptions[0]?.dataset.name ?? "your computer" : kind === "paired" ? "your computer" : "remote compute"));
   const gen = ++remoteGen, id = current.id, relayValue = kernelPick.value;
   // (a machine of the fleet: the status says it's connecting from now on, so a "ready" this browser's interpreter said
   //  while the notebook was shown again never stands for the machine (Codex #7872 r1, 2))
   if (kind === "host") { remoteActions([]); statusEl.textContent = `${kernelPick.selectedOptions[0]?.dataset.name || hostName || "your machine"}: connecting…`; }
+  // (#7932: a machine of the fleet runs code only in the reactive notebook.  With it off in this browser (?reactive=0)
+  //  the machine stays the choice, never a silent switch to This browser: every Run is refused, saying why, and the
+  //  status offers turning reactive on (the same address with ?reactive=1); This browser is the person's own choice)
+  if (kind === "host" && !REACTIVE) {
+    const where = kernelPick.selectedOptions[0]?.dataset.name || hostName || "your machine";
+    const why = `${where} runs code only in the reactive notebook, which is off in this browser (?reactive=0). Turn it on, or choose This browser.`;
+    nb.setKernel(notConnectedKernel(where, why));
+    statusEl.textContent = `${where}: ${why}`;
+    // (the address names the machine again: the page took ?host out of it once it was chosen, and a reload without it
+    //  would open on This browser (Codex #16275 r1, 2))
+    const hostId = kernelPick.value.slice(5);
+    remoteActions([{ label: "Turn reactive on", run() { const u = new URL(location.href); u.searchParams.set("reactive", "1"); u.searchParams.set("host", hostId); location.replace(u.href); } }]);
+    return;
+  }
   remoteSw?.leave(); // (an attempt begun before this one ends now, even while this one loads)
   pairedSw?.leave();
   relayedSw?.leave(); // (another computer too: its attempt ends now, so a late bind can't install over this choice)
