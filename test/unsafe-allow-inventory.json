@@ -148,6 +148,12 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the local NTT product's peak). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
   },
   {
+   "file": "engine/classgroup/tests/ecm_peak.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue, in the classgroup crate's ecm_peak test binary only: a System-forwarding counting allocator (each pre-sieve ECM stage's peak against its charged bound), the same code as siqs_peak.rs. alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
+  },
+  {
    "file": "engine/classgroup/tests/siqs_peak.rs",
    "item": "impl GlobalAlloc for Counting",
    "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
