@@ -4,12 +4,12 @@
   "owner": "remote compute",
   "reason": "The existing automatic-run budget is one reason for staleness. The added reason records a module change and sets no limit."
  },
- "src/notebook-reactive.ts :: families :: private async execute(required: Set<string>, optional: string[], budget: number, all: boolean, followAgain = false, initialForget: { names: string[]; cells: string[] } | null = null): Promise<RunReport> { #0": {
+ "src/notebook-reactive.ts :: upstreamOf :: private async execute(required: Set<string>, optional: string[], budget: number, all: boolean, followAgain = false, initialForget: { names: string[]; cells: string[] } | null = null): Promise<RunReport> { #0": {
   "class": "none",
   "owner": "remote compute",
   "reason": "The scheduler's existing automatic-run time budget, passed through the wave plan's signatures and policy (the waves design r3); it refuses nothing."
  },
- "src/notebook-reactive.ts :: families :: return this.execute(required, optional, budget, all, false, this.host.executeWave ? initialForget : null); #0": {
+ "src/notebook-reactive.ts :: upstreamOf :: const report = await this.execute(required, optional, budget, all, false, this.host.executeWave ? initialForget : null); #0": {
   "class": "none",
   "owner": "remote compute",
   "reason": "The scheduler's existing automatic-run time budget, passed through the wave plan's signatures and policy (the waves design r3); it refuses nothing."
