@@ -1559,6 +1559,9 @@ def sc(v):
         return v != 0.0
     if _isnumlike(v) and _numel(v) == 1:
         return bool(_logical_arr(v, "sc").reshape(-1)[0])
+    if isinstance(v, Undef):
+        # (a cleared variable in a function: MATLAB's undefined-name error)
+        raise _undefined(v.name)
     raise _err("Operands to the logical AND (&&) and OR (||) operators must be convertible to logical scalar values. Use the ANY or ALL functions to reduce operands to logical scalar values.", "MATLAB:nonLogicalConditional")
 
 
@@ -3133,6 +3136,27 @@ def field(obj, name):
 
 def cs_list(*vals):
     return list(vals)
+
+
+def cs_one(vals, kind):
+    """the one value of c{...} or s.f where only one is allowed (an operand of && or ||);
+    a list of several values is MATLAB's error, as its comma-separated-lists page words
+    it for a brace list, not the list's first value"""
+    if len(vals) == 1:
+        return vals[0]
+    if not vals:
+        raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
+    raise _err("A %s indexing expression produced a comma-separated list with %d values where only a single "
+               "value is allowed." % ("brace '{}'" if kind == "brace" else "dot '.'", len(vals)))
+
+
+def field_one(obj, name, ctx=None):
+    """obj.name where only one value is allowed (an operand of && or ||): a property of an
+    object or struct array is a comma-separated list, one value an element (cs_one), but a
+    method of an object array is called once, with the whole array, as obj.name is anywhere"""
+    if type(obj) is ObjArr and name not in obj.cls.props and name not in obj.cls.consts:
+        return _cd().get_array(obj, name, ctx, True)
+    return cs_one(field_cs(obj, name, ctx), "dot")
 
 # ------------------------------------------------------------------ assignment
 
@@ -4782,6 +4806,9 @@ _lastwarn = ["", ""]
 
 # the warnings' states, as warning's page describes them: "all", then the identifiers set since
 _warn_all = ["on"]
+# (the identifier of the last warning displayed, which warning(state, 'last') names;
+# None before any is)
+_warn_last_shown = [None]
 _warn_ids = {}
 # (and the display modes, their defaults as warning's page gives them)
 _warn_modes = {"backtrace": "on", "verbose": "off"}
@@ -4816,6 +4843,7 @@ def warning_(msg, ident="", note=False):
     _lastwarn[0], _lastwarn[1] = msg, ident
     if not _warn_enabled(ident):
         return
+    _warn_last_shown[0] = ident
     # (on stderr, as MATLAB's -batch mode writes them; in the documentation's layout
     # in line with the output, as the Command Window and the documentation show them)
     (_write if _doc_layout() else _write_err)("Warning: %s\n" % msg)
@@ -5943,7 +5971,10 @@ def round_(nargout, x, n=None, kind=None):
         # (round(x, 'TieBreaker', ...) and other name-value options: not supported)
         raise _err("round: the option '%s' is not supported in Sagebrush." % _text(n))
     d = _int_arg(n)
-    t = _text(kind).lower() if kind is not None and _istext(kind) else ("decimals" if kind is None else None)
+    # (the rounding type is one text: a character row or a string scalar, not a
+    # character matrix such as ['deci'; 'mals'])
+    one_text = kind is not None and _istext(kind) and (_dims(kind)[0] <= 1 if type(kind) is Char else _numel(kind) == 1)
+    t = _text(kind).lower() if one_text else ("decimals" if kind is None else None)
     if t not in ("decimals", "significant"):
         raise _err("round: the rounding type must be 'decimals' or 'significant'.")
     cls = class_(x)
@@ -5951,19 +5982,126 @@ def round_(nargout, x, n=None, kind=None):
         # (round's page: with N, X is single or double)
         raise _err("round: with a number of digits, X must be single or double, not %s." % cls)
     A = _farr(x)
-    if t == "significant":
-        with np.errstate(divide="ignore"):
-            e = np.floor(np.log10(np.abs(np.where(A == 0, 1, A)))) + 1
-        s = 10.0 ** (d - e)
-        r = _round_c(A * s) / s
-    elif d >= 0:
-        s = 10.0 ** d
-        r = _round_c(A * s) / s
+    sig = t == "significant"
+    if A.dtype.kind == "c":
+        # (each part rounded on its own, as the real path rounds it, its own decade for
+        # 'significant', as round's page says complex parts are rounded independently)
+        r = _cplx(_round_digits(_contig(A.real), d, sig), _round_digits(_contig(A.imag), d, sig))
     else:
-        s = 10.0 ** (-d)
-        r = _round_c(A / s) * s
+        r = _round_digits(A, d, sig)
     # (the input's class, as round's page says: single stays single)
     return _finish(r, cls)
+
+
+def _round_shortest(x, k, significant):
+    """round(x, k) (round(x, k, 'significant')) of one finite nonzero double x, the slow path of
+    _round_digits: x's shortest decimal representation (repr, the shortest that reads back as x)
+    rounded at 10^-k, half away from zero, in exact integer arithmetic, then read back as the
+    nearest double (float of the decimal string: Inf beyond the largest double)"""
+    from decimal import Decimal
+    sign, digits, e = Decimal(repr(x)).as_tuple()
+    if significant:
+        # (the decade of the decimal MATLAB displays: 10^(k-1) <= |x| < 10^k)
+        k = k - (len(digits) + e)
+    if e >= -k:
+        return x  # (all its digits are kept: round(0.375, 27), round(2^50 - 0.5, 1))
+    c = int("".join(map(str, digits)))
+    shift = -k - e
+    if shift > len(digits) + 1:
+        return 0.0 * x  # (|x| below a tenth of 10^-k)
+    m = (c + 5 * 10 ** (shift - 1)) // 10 ** shift
+    if abs(k) <= 22:
+        # (round's page: a tie is x*10^k "within roundoff error" of a half-integer; its
+        # 1.015:5.015 has 2.0149999999999997, whose x*100 is one unit in the last place below
+        # 201.5, rounded to 2.02; 2.05 - eps(2.05), two units below 20.5, rounds to 2)
+        a = abs(x) * 10.0 ** k if k >= 0 else abs(x) / 10.0 ** -k
+        h = _math.floor(a) + 0.5
+        if a < 2.0 ** 52 and abs(a - h) <= _math.ulp(h):
+            m = max(m, int(h + 0.5))
+    if m == 0:
+        return 0.0 * x
+    return float(("-" if sign else "") + "%de%d" % (m, -k))
+
+
+def _round_digits(A, d, significant):
+    """round(A, d) or round(A, d, 'significant') of a real double array: x rounded to a multiple of
+    10^-k (k = d, or d - e with e x's decade, 10^(e-1) <= |x| < 10^e), half away from zero.
+
+    The x rounded is x's shortest decimal representation, not its exact binary value, and a
+    tie is "within roundoff error": round's page rounds round(1.015:5.015, 2) to [1.02 2.02
+    3.02 4.02 5.02], although every element is a double below its tie (1.015 is
+    1.01499999999999990230..., the colon's second element 2.0149999999999997), says a tie is
+    a fractional part of 0.5 "within roundoff error" in decimal, and rounds 2.05 (the double
+    below 2.05) to 2.1; so 1.015, 4.015 and 5.015 are ties as written, and 2.0149999999999997
+    one whose x*100 is one unit in the last place from 201.5.  Likewise round(1.5e-35, 35) is
+    2e-35 though 1.5e-35 is not exactly 1.5*10^-35.  The page's 2.05 - eps(2.05) (x*10 two
+    units below 20.5) and 112.05 - 110 = 2.049999999999997 round to 2: no ties.
+
+    Three paths, the decimal rule on each (vectorized where it can be):
+    - all of x's digits fit (k >= 17 - floor(log10|x|): repr has at most 17 significant
+      digits): x is kept;
+    - 10^|k| exact (|k| <= 22), s = x*10^k (x/10^-k) below 2^26 and |s| not within 1e-6 of a
+      tie: s's one rounding moves it less than that, so floor(|s| + 0.5) is the decimal rule's
+      multiple, and dividing it by (multiplying it by) the exact power is correctly rounded;
+    - the rest (ties, large or tiny scales, and, for 'significant', |x| within 1e-12 of a power
+      of ten, where log10's decade may be off): one at a time, _round_shortest."""
+    A = np.asarray(A, dtype=np.float64)
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        if not significant:
+            # (one k for all: the scaling and the kept-digits test without log10)
+            r, rest = _round_scaled(A, d)
+            # (floor(log10|x|) >= 17 - k, all of x's digits fit, for every |x| >= 10^(18-k))
+            slow = rest & (np.abs(A) < (10.0 ** (18 - d) if 18 - d <= 308 else _math.inf))
+            for j in np.flatnonzero(slow):
+                r.flat[j] = _round_shortest(float(A.flat[j]), d, False)
+            return r
+        r = A.copy()
+        fin = np.isfinite(A) & (A != 0)
+        if not np.any(fin):
+            return r
+        X = A[fin]
+        L = np.log10(np.abs(X))
+        F = np.floor(L)
+        K = d - (F.astype(np.int64) + 1)
+        # (near a power of ten, the decade from the decimal representation)
+        slow = np.abs(L - np.round(L)) < 1e-12
+        # (x kept where its digits fit, else scaled by the exact 10^|k| where |k| <= 22)
+        keep = slow | (K >= 17 - F)
+        aK = np.abs(K)
+        P = _P10[np.minimum(aK, 22)]
+        up = K >= 0
+        S = np.where(up, X * P, X / P)
+        aS = np.abs(S)
+        t = np.floor(aS + 0.5)
+        fast = ~keep & (aK <= 22) & (aS < 2.0 ** 26) & (np.abs(aS - t) < 0.5 - 1e-6)
+        t = np.copysign(t, S)
+        out = np.where(fast, np.where(up, t / P, t * P), X)
+        slow |= ~keep & ~fast
+        for j in np.flatnonzero(slow):
+            out[j] = _round_shortest(float(X[j]), d, True)
+        r[fin] = out
+        return r
+
+
+# (10^0, ..., 10^22: the powers of ten that are doubles, exactly)
+_P10 = np.array([float(10 ** i) for i in range(23)])
+
+
+def _round_scaled(X, k):
+    """(r, rest) for the doubles X rounded at 10^-k, the fast path of _round_digits: where 10^|k|
+    is exact (|k| <= 22), s = x*10^k (x/10^-k) is below 2^26 and not within 1e-6 of a tie,
+    floor(|s| + 0.5) scaled back (a correctly rounded division or product); there, and at 0, Inf
+    and NaN, r is the result; rest marks the other elements, r there being x"""
+    if abs(k) > 22:
+        return X.copy(), np.isfinite(X) & (X != 0)
+    P = 10.0 ** abs(k)
+    S = X * P if k >= 0 else X / P
+    aS = np.abs(S)
+    t = np.floor(aS + 0.5)
+    fast = (aS < 2.0 ** 26) & (np.abs(aS - t) < 0.5 - 1e-6)
+    t = np.copysign(t, S)
+    r = np.where(fast, t / P if k >= 0 else t * P, X)
+    return r, ~fast & np.isfinite(X) & (X != 0)
 
 
 @_bi("abs")
@@ -11234,6 +11372,11 @@ def _warn_mode(mode, st):
 
 
 def _warn_set(st):
+    # (warning's page: the structure's state field is "on" or "off"; checked before any is set)
+    for e in st.a:
+        v = e.get("state", Char("on"))
+        if not _istext(v) or _text(v).lower() not in ("on", "off"):
+            raise _err("warning: the state field of a warning structure must be 'on' or 'off'.")
     for e in st.a:
         i, v = _text(e.get("identifier", Char(""))), _text(e.get("state", Char("on"))).lower()
         if i == "all":
@@ -11263,6 +11406,15 @@ def warning_b(nargout, *args):
     if _istext(args[0]) and _text(args[0]).lower() in ("on", "off", "query"):
         st = _text(args[0]).lower()
         ident = _text(args[1]) if len(args) > 1 else "all"
+        if ident.lower() == "last":
+            # (warning's page: "last" is the last warning issued; the suppress-warnings page's
+            # example takes it from the warning just displayed, not one a disabled state hid)
+            ident = _warn_last_shown[0] or ""
+            if not ident:
+                prev = _warn_struct([("", _warn_all[0])])
+                if st == "query" and nargout < 1:
+                    _write('The state of warning \'\' is \'%s\'.\n' % _warn_all[0])
+                return prev if nargout >= 1 else NOVAL
         if ident.lower() in _warn_modes:
             mode = ident.lower()
             prev = Struct([{"identifier": Char(mode), "state": Char(_warn_modes[mode])}], (1, 1), ["identifier", "state"])
@@ -11296,6 +11448,9 @@ def warning_b(nargout, *args):
     ident, msg = _error_args(args)
     if msg:
         warning_(msg, ident)
+    elif len(args) == 1:
+        # (warning's page: warning("") resets lastwarn without displaying any text)
+        _lastwarn[0], _lastwarn[1] = "", ""
     return NOVAL
 
 
@@ -14602,6 +14757,7 @@ def fresh_session():
     if "_rng_seed" in globals():
         globals()["_rng_seed"][0] = 0.0
     _lastwarn[:] = ["", ""]
+    _warn_last_shown[0] = None
     _warn_all[0] = "on"
     _warn_ids.clear()
     _warn_once.clear()
