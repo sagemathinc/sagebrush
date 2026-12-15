@@ -21,6 +21,9 @@ What R does, observed with the corpus oracle (R 4.5.3 on x86-64 glibc 2.43) as a
 
 Refused: a list or factor data, named dimnames (their headers), an extent of 0 past the second (R prints a summary
 line), and printing past the second dimension of more than 100000 values.
+
+array()'s length is the product of its extents as a double, an NA counting as -2^31 (_length_of); its dim strings
+are read as as.integer reads them (access._parse_number: hex too).
 """
 
 import itertools
@@ -43,10 +46,11 @@ def _extent_values(v, what):
             yield None, False
             continue
         if v.type == "character":
-            try:
-                e = float(e.strip())
-            except ValueError:
-                yield None, True
+            # (as as.integer reads a string: decimal or hex, "0x2" is 2; "1_0" isn't a number, NA with R's warning)
+            from .access import _parse_number
+            e = _parse_number(e)
+            if e is None or e is False:
+                yield None, e is False
                 continue
         if e != e:
             yield None, False
@@ -54,22 +58,6 @@ def _extent_values(v, what):
         if not abs(e) < 2147483648:
             raise NotSupported("%s of an extent past the integer range" % what)
         yield int(e), False
-
-
-def _scan(v, what):
-    """(count, product of the extents or None with an NA among them, a negative one seen, a coercion seen):
-    one pass, nothing built."""
-    count, product, negative, coerced = 0, 1, False, False
-    for d, c in _extent_values(v, what):
-        count += 1
-        coerced = coerced or c
-        if d is None:
-            product = None
-        elif d < 0:
-            negative = True
-        elif product is not None:
-            product *= d
-    return count, product, negative, coerced
 
 
 def _extents(sess, call, v, what):
@@ -120,21 +108,43 @@ def _dimnames(dn, dims, call):
     return RList(entries)
 
 
+_XLEN_MAX = 2.0 ** 52  # (R's longest vector)
+
+
+def _length_of(sess, call, v):
+    """array()'s length from its extents, as R 4.5.3 decides it: the product of the extents as a double, an NA
+    counting as the integer it is stored as (-2^31). Negative or past 2^63 is "negative length vectors are not
+    allowed"; past 2^52, "vector is too large"; otherwise the first NA or negative extent, in order, is `dim<-`'s
+    error (array(1, c(NA, NA)) is "vector is too large", array(1, c(NA, -1)) "the dims contain missing values")."""
+    count, coerced, p, bad = 0, False, 1.0, None
+    for d, c in _extent_values(v, "array(dim =)"):
+        count += 1
+        coerced = coerced or c
+        p *= -2147483648.0 if d is None else float(d)
+        if bad is None and (d is None or d < 0):
+            bad = "the dims contain missing values" if d is None else "the dims contain negative values"
+    if coerced:
+        sess.warn("NAs introduced by coercion", call)
+    if not count:
+        raise RError("'dims' cannot be of length 0", call)
+    if p < 0 or p >= 2.0 ** 63:
+        raise RError("negative length vectors are not allowed", call)
+    if p > _XLEN_MAX:
+        raise RError("vector is too large", call)
+    if bad is not None:
+        raise RError(bad, call)
+    return count, int(p)
+
+
 def array(sess, call, args):
-    """array(data = NA, dim = length(data), dimnames = NULL)."""
-    a = dict(args)
+    """array(data = NA, dim = length(data), dimnames = NULL); an empty argument is its default."""
+    from .values import MISSING
+    a = {k: v for k, v in args if v is not MISSING}
+    if a.get("data") is NULL:
+        raise RError("'data' must be of a vector type, was 'NULL'", call)
     t, data = _atomic_data(a.get("data", RVector("logical", [None])), "array()")
     if "dim" in a:
-        count, n, negative, coerced = _scan(a["dim"], "array(dim =)")
-        if coerced:
-            sess.warn("NAs introduced by coercion", call)
-        if not count:
-            raise RError("'dims' cannot be of length 0", call)
-        if count > 1 and n is None and all(d is None for d, _ in _extent_values(a["dim"], "array(dim =)")):
-            # (R 4.5.3: array(1:4, c("bad", "worse")) is "vector is too large", by a rule not modelled here)
-            raise NotSupported("array(dim =) of only missing extents")
-        if n is None or negative:
-            raise RError("negative length vectors are not allowed", call)
+        count, n = _length_of(sess, call, a["dim"])
     else:
         count, n = 1, len(data)
     dn_arg = a.get("dimnames")
@@ -154,6 +164,9 @@ def array(sess, call, args):
 
 def dim_assign(sess, call, args):
     """`dim<-`(x, value)."""
+    if len(args) != 2:
+        raise RError("%d argument%s passed to 'dim<-' which requires 2" % (len(args), "" if len(args) == 1 else "s"),
+                     call)
     x, value = args[0][1], args[1][1]
     if not isinstance(x, RVector) or (x.attrs and set(x.attrs) - {"names", "dim", "dimnames"}):
         raise NotSupported("dim<- of this kind of value")
@@ -171,10 +184,12 @@ def _dim_assign(sess, call, x, value):
     dims = _extents(sess, call, value, "dim<-")
     if not dims:
         raise RError("length-0 dimension vector is invalid", call)
-    if any(d is None for d in dims):
-        raise RError("the dims contain missing values", call)
-    if any(d < 0 for d in dims):
-        raise RError("the dims contain negative values", call)
+    for d in dims:
+        # (the first bad extent, in order: dim(x) <- c(-2, NA) is "negative values", c(NA, -2) "missing values")
+        if d is None:
+            raise RError("the dims contain missing values", call)
+        if d < 0:
+            raise RError("the dims contain negative values", call)
     p = 1
     for d in dims:
         p *= d
@@ -225,8 +240,12 @@ def print_array(v, write, opts, quote=True):
         if rows_cols is not None:
             attrs["dimnames"] = rows_cols
         # (each slice is a copy of its values, held while it prints)
-        with mem.reserve(size, v.type):
-            print_matrix(RVector(v.type, v.data[s * size:(s + 1) * size], attrs), write, opts, quote)
+        if nr == 0 and nc == 0 and rows_cols is None:
+            # (a 0 x 0 slice is a line of four spaces, not "<0 x 0 matrix>": R 4.5.3, array(integer(), c(0, 0, 2)))
+            write("    \n")
+        else:
+            with mem.reserve(size, v.type):
+                print_matrix(RVector(v.type, v.data[s * size:(s + 1) * size], attrs), write, opts, quote)
         write("\n")
         for k in range(len(later)):
             index[k] += 1
