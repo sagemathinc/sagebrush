@@ -1483,6 +1483,76 @@ async function syncDebt() {
   hdb.close();
 }
 
+async function syncSharedDebt() {
+  // (first, with no other debt in the history database: one patch for the whole namespace)
+  const { w, hdb } = await active();
+  await synced(async () => {
+    const make = (code) => loadNew(w, hdb, [["a", code]]);
+    const a = await make("A"), b = await make("B"), c = await make("C"), d = await make("D");
+    const ack = async ({ id, st }, upTo) => {
+      const { gen, client } = (await jState(hdb, id)).slot;
+      return st.ackedUpTo({ gen, client, upTo });
+    };
+    const edit = async ({ id, st, d }, code) => {
+      const rec = await rawGet(w.main, "notebooks", id);
+      await st.save({ ...d, cells: [{ id: "a", code }], baseRev: rec.rev });
+      return rawGet(w.main, "notebooks", id);
+    };
+    const keep = { ...N.SYNC_DEBT };
+    try {
+      await ack(b, 1); await ack(c, 1); await ack(d, 1);
+      N.SYNC_DEBT.nsCount = 1;
+      const first = await edit(b, "B1"), paused = b.st.history.paused;
+      const r = await ack(a, 1), resumed = !b.st.history.paused;
+      const next = await edit(b, "B2"), rows = await N.unsent(hdb, b.id);
+      check(first.unjournaled === true && paused && r.n === 1 && resumed && next.unjournaled === undefined && rows.length === 1 && rows[0].cseq === 2 && codes(b.st.history.docAt(rows[0].time)) === J([["a", "B2"]]), "shared debt: A's ack resumes B, its next save a version again: " + J({ paused, resumed, mark: next.unjournaled, rows: rows.length }));
+
+      // (A and D fill the namespace's byte budget. B and C wait for it; D hit its own bound)
+      await ack(b, 2);
+      await edit(a, "A1");
+      N.SYNC_DEBT.nsCount = keep.nsCount;
+      await edit(d, "D1");
+      N.SYNC_DEBT.docCount = 1;
+      await edit(d, "D2");
+      N.SYNC_DEBT.docCount = keep.docCount;
+      N.SYNC_DEBT.nsBytes = (await N.readDebt(hdb)).bytes;
+      await edit(b, "B3"); await edit(c, "C1");
+      const stale = await ack(a, 1);
+      const waiting = b.st.history.paused && c.st.history.paused;
+      const limited = d.st.history.paused;
+      const freed = await ack(a, 2);
+      check(stale.n === 0 && waiting && freed.n === 1 && !b.st.history.paused && !c.st.history.paused, "shared debt: no release on a repeated ack, then A's ack resumes both B and C");
+      check(limited && freed.n === 1 && d.st.history.paused, "shared debt: A's ack leaves D paused at its own bound");
+      const own = await ack(d, 2);
+      check(own.n === 1 && !d.st.history.paused, "shared debt: D's own ack resumes it at its own bound");
+
+      // (one place still: B takes it, C waits again until B is dropped)
+      N.SYNC_DEBT.nsBytes = keep.nsBytes;
+      N.SYNC_DEBT.nsCount = 1;
+      await edit(b, "B4");
+      const last = await edit(c, "C2"), full = await N.readDebt(hdb);
+      const blocked = c.st.history.paused;
+      await b.st.patches.drop();
+      const after = await N.readDebt(hdb);
+      check(full.count === 1 && last.unjournaled === true && blocked && !c.st.history.paused && after.count === 0, "shared debt: still bounded after resuming, a drop releases the place too: " + J({ full, mark: last.unjournaled, paused: c.st.history.paused, after }));
+
+      // (a quota refusal pauses A without a debt limit; only A's own ack resumes it)
+      N.SYNC_DEBT.nsCount = keep.nsCount;
+      await edit(a, "A2"); await edit(d, "D3");
+      const quota = await noRoom("history", () => edit(a, "A3"));
+      const stopped = a.st.history.paused, other = await ack(d, 3);
+      check(quota.unjournaled === true && stopped && other.n === 1 && a.st.history.paused, "shared debt: D's ack leaves A paused after a quota refusal");
+      const released = await ack(a, 3), awake = !a.st.history.paused;
+      const saved = await edit(a, "A4"), patches = await N.unsent(hdb, a.id);
+      check(released.n === 1 && awake && saved.unjournaled === undefined && patches.length === 1 && patches[0].cseq === 4 && codes(a.st.history.docAt(patches[0].time)) === J([["a", "A4"]]), "shared debt: A's own ack resumes it after a quota refusal, its next save a version: " + J({ awake, mark: saved.unjournaled, rows: patches.length }));
+    } finally {
+      Object.assign(N.SYNC_DEBT, keep);
+      await close(a.st, b.st, c.st, d.st);
+    }
+  });
+  await close(w, hdb);
+}
+
 async function syncPausedRemote() {
   // a paused history also resumes when another device's change arrives (store.js remoteArrived: the history read
   // again before the merge), with this device's refused-for-room version still left out and its l row still waiting
@@ -2260,7 +2330,7 @@ async function idlessWithHistoryLeft() {
   await close(w);
   hdb.close();
 }
-const CASES = [idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, unackedCount, workspaceMade, inactive, saves, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
+const CASES = [syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, unackedCount, workspaceMade, inactive, saves, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
   // (last: its pull's page writes a cursor row, which the early cases' recount of every row doesn't measure)
   arrivingStarted, startTooLarge, bundleSynced];
 export async function run() {

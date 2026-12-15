@@ -9,6 +9,7 @@
 // A document's rows: its registry row (its handle h), its j row (jseq), and its saves' intents ("p" + j, each
 // {srev, value}); each charged (F8): the registry and j rows to the metadata budget (at most 4 KiB a document, 4 MiB in
 // all), the intents to the 32 MiB pending budget, in the same transaction as the row.  What doesn't fit is refused, said, and nothing of it written.
+import { tellAcked } from "../notebook/stores.js";
 import { SYNC_NB, SYNC_KEY_BOUNDS, handleOf, registryKey, rowCharge, rowKey, seqKey } from "../notebook/sync-rows.js";
 
 /** The namespace of a device's local journal (the account's namespaces are the sender's, 2c-2). */
@@ -134,7 +135,9 @@ export async function t1Write(st, id, { row, intent, start, local = true, noun =
     lv.bytes = rowCharge([row.nb, row.time], { env: row.env, j }) + rowCharge(lkey, { ...lv, bytes: Number.MAX_SAFE_INTEGER });
     const debt = { count: slot.debt.count + 1, bytes: slot.debt.bytes + lv.bytes };
     const ns = (await rq(st.get(DEBT)))?.v ?? { count: 0, bytes: 0 };
-    if (debt.count > SYNC_DEBT.docCount || debt.bytes > SYNC_DEBT.docBytes || ns.count + 1 > SYNC_DEBT.nsCount || ns.bytes + lv.bytes > SYNC_DEBT.nsBytes) throw refusedWith(NO_ROOM_DEBT);
+    // (at both bounds, only this document's own ack can make room)
+    if (debt.count > SYNC_DEBT.docCount || debt.bytes > SYNC_DEBT.docBytes) throw Object.assign(refusedWith(NO_ROOM_DEBT), { debt: "doc" });
+    if (ns.count + 1 > SYNC_DEBT.nsCount || ns.bytes + lv.bytes > SYNC_DEBT.nsBytes) throw Object.assign(refusedWith(NO_ROOM_DEBT), { debt: "namespace" });
     st.put(rowOf(DEBT, { count: ns.count + 1, bytes: ns.bytes + lv.bytes }));
     st.put(rowOf(lkey, lv));
     changes.s = { ...slot, cseq: slot.cseq + 1, last: row.time, debt };
@@ -306,6 +309,8 @@ export async function dropRows(st, id) {
   if (slot?.debt?.count) {
     const ns = (await rq(st.get(DEBT)))?.v ?? { count: 0, bytes: 0 };
     st.put(rowOf(DEBT, { count: Math.max(0, ns.count - slot.debt.count), bytes: Math.max(0, ns.bytes - slot.debt.bytes) }));
+    // (a drop frees the same shared room as an ack, only once the deletion commits)
+    st.transaction.addEventListener("complete", () => tellAcked(null, st.transaction.db.name));
   }
   await charge(st, META, -reg.meta, Infinity, "");
   st.delete(IDBKeyRange.bound([SYNC_NB + reg.h, ""], [SYNC_NB + reg.h, "\uffff"]));

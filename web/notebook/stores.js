@@ -615,12 +615,13 @@ export function tellHistory(id, env) {
   getHistoryChannel()?.postMessage(m);
   for (const f of historySubs) try { f(m); } catch (e) { console.warn("history:", e); }
 }
-/** Sync's acknowledgement released history `id`'s debt (2c-3, doc-sync.ts): told to its writer, in whatever tab it is
- * (onAcked), so a history paused for want of room resumes.  No `env`: never a patch to the history's subscribers. */
-export function tellAcked(id) {
-  const m = { from: tabId, id, acked: true };
+/** Debt released by an ack of history `id` (a drop: null): told to every writer sharing the budget, in every
+ * tab.  No `env`: never a patch to the history's subscribers.  Wait for this tab's writers. */
+export function tellAcked(id, db = "sagebrush-history") {
+  const m = { from: tabId, id, db, acked: true }, waiting = [];
   getHistoryChannel()?.postMessage(m);
-  for (const f of historySubs) try { f(m); } catch (e) { console.warn("history:", e); }
+  for (const f of historySubs) try { const p = f(m); if (p) waiting.push(p); } catch (e) { console.warn("history:", e); }
+  return Promise.all(waiting);
 }
 export class IdbPatchStore {
   /** `opts.journal`: the journal's hooks (web/notebook/journal.js): `t1(st, row, intent)`, run in each append's own transaction
@@ -792,7 +793,7 @@ export class IdbPatchStore {
           if (this.fence === undefined) this.bindFence(f.result?.fence);
           const refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
           if (refused) { out = { refused }; stop(); return; }
-          fn(st).then((r) => { out = r; if (r?.j === undefined) stop(); }, (e) => { out = { refused: e?.refusal ?? `not kept: ${e?.message ?? e}`, ...(e?.name === "QuotaExceededError" ? { quota: true } : {}) }; stop(); });
+          fn(st).then((r) => { out = r; if (r?.j === undefined) stop(); }, (e) => { out = { refused: e?.refusal ?? `not kept: ${e?.message ?? e}`, ...(e?.debt ? { debt: e.debt } : {}), ...(e?.name === "QuotaExceededError" ? { quota: true } : {}) }; stop(); });
         };
         tx.oncomplete = () => ok(undefined);
         // (stopped, or failed: nothing of it written, whatever `fn` had said)
@@ -809,9 +810,9 @@ export class IdbPatchStore {
     historySubs.add(g);
     return () => historySubs.delete(g);
   }
-  /** Called when sync's acknowledgement released this history's debt (tellAcked), in any tab. */
+  /** Called on a release in this database (tellAcked), with whether it was this history's own ack. */
   onAcked(f) {
-    const g = (m) => { if (m.id === this.id && m.acked) f(); };
+    const g = (m) => { if (m.acked && (m.db ?? "sagebrush-history") === this.db?.name) return f(m.id === this.id); };
     getHistoryChannel();
     historySubs.add(g);
     return () => historySubs.delete(g);

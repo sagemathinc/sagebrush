@@ -12,7 +12,7 @@
 //   versionedOf(doc)   what its history keeps of a document: what the record's hash is of (hashOf)
 //   history(store)     its history over a journal's patch store: a PatchHistory (web/notebook/patch-history.js) or a
 //                      subclass, with record(doc, base) and mergedWith(doc, base).  The store uses its record,
-//                      mergedWith, refused, init, close, session (value), codec (toString, fromString), paused,
+//                      mergedWith, refused, resumeAfterAck, init, close, session (value), codec (toString, fromString), paused,
 //                      rebuilding, clientId, lastMs, sessionOptions, and its patch store's subscribe and onAcked
 //   toRecords(doc), fromRecords(records)   a document as the history's records and back (its versioned part only)
 //   withValue(rec, records)  the record with its versioned part replaced by `records`, its other parts kept.  The law,
@@ -26,7 +26,7 @@
 // `Base`, the kind's record store (T2): constructor(db, id, initial, {journal: true}) with `id` and `initial`;
 // loadRecord(), the record or null; save(doc, {journal: {j, hash, unjournaled, keep?, markOnly?}}), a compare and swap
 // on doc.baseRev, resolving {saved, rev}, {conflict}, or a refusal's text (web/notebook/stores.js IdbStore's).
-import { bytesHash } from "../notebook/stores.js";
+import { bytesHash, tellAcked } from "../notebook/stores.js";
 import { t1Write, dropRows, readJournal, roomRefused, syncedKey, acked, markSent, rotate } from "./rows.js";
 import { writeIntent, prune, neverFits, replay, journalTexts } from "./core.js";
 import { makeClientId, decodePatchId } from "patchflow";
@@ -253,13 +253,12 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
       // another device's patch and the page doesn't (test-doc-sync.mjs, the lagging device's case))
       this.remoteTimer = setTimeout(() => { void Promise.resolve(this.remoteHold).then(() => this.remoteArrived()).catch((e) => console.warn("sync: a remote change not merged:", e)); }, 50);
     });
-    // (an acknowledgement over the wire (doc-sync.ts) released the debt: a history paused for want of room resumes, as
-    // ackedUpTo's does (astra's CORR-2C3-3))
-    const offAcked = this.patches.onAcked(() => { void this.resumeAfterAck().catch((e) => console.warn("sync: a paused history not resumed:", e)); });
+    // (an ack frees room for this document and for every writer waiting on the namespace's debt)
+    const offAcked = this.patches.onAcked((own) => {
+      if (this.history.paused && this.writer && this.ready && !this.released)
+        return this.history.resumeAfterAck(own).catch((e) => console.warn("sync: a paused history not resumed:", e));
+    });
     this.unwatchRemote = () => { off(); offAcked(); };
-  }
-  async resumeAfterAck() {
-    if (this.history.paused && this.writer && this.ready && !this.released) await this.history.init();
   }
   async remoteArrived() {
     if (!this.writer || !this.ready || this.released) return;
@@ -365,7 +364,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
    * released, in the history's queue; a history paused for want of room then resumes (astra's pin 3 on 2c-2). */
   async ackedUpTo(which) {
     const r = await this.patches.queue(() => this.patches.journalTx(async (st) => ({ j: 0, n: await acked(st, this.id, which) })));
-    if (r?.n) await this.resumeAfterAck();
+    if (r?.n) await tellAcked(this.patches.id, this.hdb.name);
     return r;
   }
   /** This document's client's l rows up to cseq `upTo`, marked sent with fence generation `fgen` (2c-3, before a send). */
@@ -490,7 +489,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     }
     // (a version the journal didn't keep: the history paused, the session rebuilt without it, and the save's intent
     // written alone instead, once)
-    this.history.refused(env.time);
+    this.history.refused(env.time, r.debt);
     return again ? this.t1(doc, base, false, merging, { heads, under }) : { ...r, merged, under, from: heads };
   }
   // (`f`, a clear or a drop, alone: after the ones asked for before it, once no save is between its proof and its T2,
@@ -813,7 +812,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
           if (this.recoverHold) await this.recoverHold(this);
         }
         else {
-          if (env && !env.pending) this.history.refused(env.time);
+          if (env && !env.pending) this.history.refused(env.time, r.debt);
           proof = heads0.length ? (env ? { from: heads0 } : { at: heads0 }) : {};
         }
       } else {
