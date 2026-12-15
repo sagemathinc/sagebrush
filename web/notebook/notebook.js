@@ -2701,7 +2701,7 @@ export function createNotebook(root, opts = {}) {
   // ---------------------------------------------------------- the document
   // A document is {mode, cells: [{id, type?, code, outputs?, n?, attachments?, metadata?}], ...meta}.
   // A cell's metadata (nbformat's: tags, ...) is kept as it is.
-  let loading = false, timer = null, lastJson = null, store = null, unsubscribe = null, saveChain = Promise.resolve(), savesPending = 0, guarded = false, typed = false, attachSeq = 0;
+  let loading = false, timer = null, lastJson = null, store = null, unsubscribe = null, saveChain = Promise.resolve(), savesPending = 0, guarded = false, typed = false, attachSeq = 0, attaching = null;
   // The document shown, from when it is loaded until another is (or it is
   // detached): what is known of it, which its saves keep to, even one still
   // waiting its turn when another document is shown (CORR-989-1).
@@ -3588,11 +3588,20 @@ export function createNotebook(root, opts = {}) {
     async attach(s) {
       // (I3: an attach that a later one overtakes while it loads shows nothing: the later one decides what's shown)
       const my = ++attachSeq;
+      attaching = s;
       if (timer) flush();
       // (while the next document loads, the one shown stays shown, editable, and attached to its own store: an edit typed
       //  meanwhile is saved to it, never dropped (a Codex review: a keystroke in B lost mid-switch))
       const doc = await s.load();
-      if (my !== attachSeq) return doc;
+      // (an attach whose read is overtaken by a later attach or detach shows nothing and rejects: a slow read (a
+      //  project file read again on reconnect) never replaces the notebook opened meanwhile, #6278)
+      //  A journal's store overtaken so is let go (its writer lock, its history), as the page lets go a store it leaves
+      //  (switchJournal): never shown, nothing else would; not when it is the store shown or attaching now
+      if (my !== attachSeq) {
+        if (s.journaled && s !== store && s !== attaching) try { await s.release(); } catch {}
+        throw Object.assign(new Error("another notebook was opened here meanwhile"), { navWon: true });
+      }
+      attaching = null;
       if (timer) flush();
       unsubscribe?.();
       unsubscribe = null;
@@ -3655,7 +3664,7 @@ export function createNotebook(root, opts = {}) {
       return unkept.get(key)?.error ?? null;
     },
     onDetachedConflict(f) { const was = detachedConflict; detachedConflict = f; return was; },
-    detach() { if (timer) flush(); unsubscribe?.(); unsubscribe = null; if (store?.journaled) store.onremote = null; store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard(); },
+    detach() { attachSeq++; attaching = null; if (timer) flush(); unsubscribe?.(); unsubscribe = null; if (store?.journaled) store.onremote = null; store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard(); },
     get store() { return store; },
     /** Forget every unsaved document, shown or left, and what its failed saves sent (a confirmed discard: signing out
      *  of a CoCalc project): nothing of it is kept, sent again or asked about before leaving. */
