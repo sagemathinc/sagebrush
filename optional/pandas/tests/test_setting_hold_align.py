@@ -539,3 +539,23 @@ DERIVED = [("select-xy", lambda: dadded3()[["x", "y"]]), ("select-xy-loc", lambd
 for bname, bmake in DERIVED:
     for kname, key in [("loc-all", slice(None)), ("loc-rows", [0, 1])]:
         case("r5.blocks.%s.%s.series" % (bname, kname), after(bmake, "loc", key, S([8, 9])))
+
+# (a Series set column by column into whole columns (a slice of all the rows): a column that can't hold its aligned
+# values, an int64 one with a missing value or a fraction, refuses them with pandas' TypeError, the columns before it
+# set; a part of the rows instead upcasts the int64 column)
+def dmixadded(order=("a", "b")):
+    f = D({c: {"a": [1, 2, 3, 4], "b": [1.5, 2.5, 3.5, 4.5]}[c] for c in order})
+    f["f"] = [0.25, 0.5, 0.75, 1.0]
+    return f
+
+
+for name, make, key, value in [
+        ("b-a-part", lambda: dmixadded(("b", "a")), (slice(None), ["b", "a"]), S([5., 6.], index=[1, 2])),
+        ("a-b-part", dmixadded, (slice(None), ["a", "b"]), S([5., 6.], index=[1, 2])),
+        ("a-f-part", dmixadded, (slice(None), ["a", "f"]), S([5., 6.], index=[1, 2])),
+        ("a-f-foreign", dmixadded, (slice(None), ["a", "f"]), S([5., 6.], index=["x1", "x2"])),
+        ("a-f-whole", dmixadded, (slice(None), ["a", "f"]), S([5., 6., 7., 8.])),
+        ("a-f-fraction", dmixadded, (slice(None), ["a", "f"]), S([5.5, 6., 7., 8.])),
+        ("a-f-some-rows", dmixadded, ([0, 1], ["a", "f"]), S([5.], index=[1])),
+        ("ints-part", lambda: D({"a": [1, 2, 3, 4], "c": [5, 6, 7, 8]}), (slice(None), ["a", "c"]), S([5., 6.], index=[1, 2]))]:
+    case("r5.whole-columns.%s" % name, after(make, "loc", key, value))

@@ -1361,3 +1361,19 @@ dtype: object
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r5.blocks.ctor-plus-added.loc-rows.series
 "{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r5.whole-columns.b-a-part
+"TypeError: Invalid value '[nan  5.  6. nan]' for dtype 'int64' | {'b': [nan, 5.0, 6.0, nan] float64, 'a': [1, 2, 3, 4] int64, 'f': [0.25, 0.5, 0.75, 1.0] float64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['b', 'a', 'f'], dtype='str')"
+== r5.whole-columns.a-b-part
+"TypeError: Invalid value '[nan  5.  6. nan]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64, 'b': [1.5, 2.5, 3.5, 4.5] float64, 'f': [0.25, 0.5, 0.75, 1.0] float64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'b', 'f'], dtype='str')"
+== r5.whole-columns.a-f-part
+"TypeError: Invalid value '[nan  5.  6. nan]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64, 'b': [1.5, 2.5, 3.5, 4.5] float64, 'f': [0.25, 0.5, 0.75, 1.0] float64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'b', 'f'], dtype='str')"
+== r5.whole-columns.a-f-foreign
+"TypeError: Invalid value '[nan nan nan nan]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64, 'b': [1.5, 2.5, 3.5, 4.5] float64, 'f': [0.25, 0.5, 0.75, 1.0] float64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'b', 'f'], dtype='str')"
+== r5.whole-columns.a-f-whole
+"{'a': [5, 6, 7, 8] int64, 'b': [1.5, 2.5, 3.5, 4.5] float64, 'f': [5.0, 6.0, 7.0, 8.0] float64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'b', 'f'], dtype='str')"
+== r5.whole-columns.a-f-fraction
+"TypeError: Invalid value '[5.5 6.  7.  8. ]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64, 'b': [1.5, 2.5, 3.5, 4.5] float64, 'f': [0.25, 0.5, 0.75, 1.0] float64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'b', 'f'], dtype='str')"
+== r5.whole-columns.a-f-some-rows
+"{'a': [nan, 5.0, 3.0, 4.0] float64, 'b': [1.5, 2.5, 3.5, 4.5] float64, 'f': [nan, 5.0, 0.75, 1.0] float64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'b', 'f'], dtype='str')"
+== r5.whole-columns.ints-part
+"TypeError: Invalid value '[nan  5.  6. nan]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64, 'c': [5, 6, 7, 8] int64} index=RangeIndex(start=0, stop=4, step=1) columns=Index(['a', 'c'], dtype='str')"

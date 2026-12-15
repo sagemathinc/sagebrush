@@ -2386,4 +2386,17 @@ def _loc_series(f, key, rows, rs, cols, cs, value):
         out[:, k] = v
     if single and nr and not f._pd_single_block(out):
         raise TypeError("Invalid value '%s' for dtype '%s'" % (out, f._pd_cols[0].dtype))
+    rk = key[0] if isinstance(key, tuple) else key
+    if not single and nr and nr == len(f) and isinstance(rk, slice) and list(rows) == list(range(nr)):
+        # (column by column, a whole column (a slice of all the rows) that can't hold its values as they are, a
+        # missing value in an int64 one included, refuses them, as pandas' full setter does: the columns before it
+        # set, nothing after)
+        for k, j in enumerate(cols):
+            d = f._pd_cols[j].dtype
+            try:
+                check_hold(d, out[:, k], upcast=False)
+            except (TypeError, ValueError):
+                if k:
+                    f._pd_set(rows, cols[:k], out[:, :k])
+                raise TypeError("Invalid value '%s' for dtype '%s'" % (out[:, k], d))
     return out
