@@ -33,13 +33,27 @@ export function exitCode(c: any): number {
   return 1;
 }
 
-// A SystemExit's code as CPython reads it (Python/pythonrun.c): looked up as an attribute, so a subclass's property or
-// __getattribute__ is asked (#12672); if the lookup raises, the exception itself (its text written, status 1)
+// A SystemExit's code as CPython reads it (Python/pythonrun.c, #12672): when a class before SystemExit in the
+// exception's MRO defines code or __getattribute__, that is asked (a property, a class attribute, an override);
+// otherwise SystemExit's own member, which is never missing (deleted or never set, it is None: a __getattr__ isn't
+// asked), the status this runtime keeps (exc.code).  If the lookup raises, that kept status, as before: the runtime's
+// lookup doesn't yet model every case CPython's does (super().code, a descriptor-bound __getattribute__, #16428's
+// review), so a raise isn't taken as the program's own.  src/cli.ts, src/exit-status.ts and
+// src/notebook-session.ts (the cell's and the kernel's) each have this rule.
 function systemExitCode(exc: any): any {
+  let asked = false;
+  for (const c of R.typeOf(exc).$mro) {
+    if (c === R.T.SystemExit) break;
+    if (c.$dict.get("code") !== undefined || c.$dict.get("__getattribute__") !== undefined) {
+      asked = true;
+      break;
+    }
+  }
+  if (!asked) return exc.code;
   try {
     return R.getattr(exc, "code");
   } catch {
-    return exc;
+    return exc.code;
   }
 }
 
