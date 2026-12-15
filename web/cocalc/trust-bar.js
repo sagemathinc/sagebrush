@@ -41,7 +41,7 @@ export const trustText = (title, name, { historyInProject = false } = {}) =>
 //  none, is taken as an ended sign-in. An archived project comes as ARCHIVED, or as the service's PROJECT_ARCHIVED)
 const ARCHIVED = { text: "Not saved to CoCalc: this project is archived. Restore the project in CoCalc, then reload this page.", reconnect: false };
 const LAPSES = Object.freeze({
-  SID_DEAD: { text: "Not saved to CoCalc: your CoCalc sign-in ended. Editing and running go on here.", reconnect: true },
+  SID_DEAD: { text: "Not saved to CoCalc: your CoCalc sign-in ended. Editing and running go on here.", runOnlyText: "Not saved to CoCalc: your CoCalc sign-in ended. Running goes on here.", reconnect: true },
   NOT_COLLABORATOR: { text: "Not saved to CoCalc: you are no longer a collaborator on this project.", reconnect: false },
   EXAM_MODE: { text: "Not saved to CoCalc: this project is in exam mode, so Sagebrush can't reach its files.", reconnect: false },
   ARCHIVED,
@@ -114,7 +114,11 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   el.setAttribute?.("role", "region");
   el.setAttribute?.("aria-label", "Sagebrush in CoCalc");
   const text = doc.createElement("span");
-  text.textContent = trustText(String(session.project?.title ?? ""), String(session.account?.name ?? ""), { historyInProject });
+  const setHistory = (inProject, notice) => {
+    text.textContent = trustText(String(session.project?.title ?? ""), String(session.account?.name ?? ""), { historyInProject: inProject })
+      + (notice ? " " + notice : "");
+  };
+  setHistory(historyInProject);
   const open = doc.createElement("a");
   open.textContent = "Open in CoCalc";
   open.href = session.cocalcUrl(path);
@@ -147,7 +151,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     const l = lapseFor(reason);
     lapsed = true;
     lapseGen++;
-    lapse.textContent = l.text;
+    // (a file that can't be written here has its edits locked (store.runOnly, #6276): only running is said to go on)
+    lapse.textContent = (store?.runOnly && l.runOnlyText) || l.text;
     lapse.hidden = false;
     reconnect.hidden = !l.reconnect;
     // (whether or not it can come back: Download and discard are offered beside Reconnect, never Reconnect alone, so
@@ -199,6 +204,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   async function signedOutElsewhere() {
     if (gone || signedOut) return;
     lock(true);
+    if (store?.historyReady) store.detachHistory();
     const unsaved = (await editsPending()) || !!store?.unsynced?.();
     if (gone || signedOut) return;
     signOut.hidden = true; reconnect.hidden = true; lapse.hidden = true;
@@ -236,6 +242,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       // (the session marker first (web/cocalc/drafts.js): from then on no tab of this project keeps a draft, not even
       //  an autosave already queued, so the one scan after it finds every draft there is; nothing after the session
       //  goes touches this computer's storage, so a done sign-out is never reported as not done)
+      if (store?.historyReady) await store.sealHistory();
       await d.endSession();
       ended = true;
       stage = "discard";
@@ -337,6 +344,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       if (await step(editsPending())) { pendingEdits = true; throw fault("UNSYNCED", "not everything is saved to CoCalc yet"); }
       if (store) {
         await step(store.push());
+        if (store.historyReady) await step(store.sealHistory());
         stage = "clear";
         await step(store.clearOrigin());
       } else {
@@ -399,7 +407,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   };
 
   return {
-    el,
+    el, setHistory,
     /** The page's current document: its project path (Open in CoCalc goes to that file), or "" for a document not
      *  from the project (Open in CoCalc goes to the project). */
     setPath(p) { open.href = session.cocalcUrl(typeof p === "string" ? p : ""); },
