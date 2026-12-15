@@ -115,6 +115,9 @@ try {
   await replay.ev('calls.length = 0; B.edit(d => { d.nodes.shift(); })');
   check(await replay.ev('B.outputs().then(o => o[0].output.trim() === "webr print(y * 7)" && !calls.length && openedFrames === 1)'),
     "deleting a definition keeps the reader's output and runtime untouched until approval");
+  // The held edit remounts the items on the next paint. Start the slow replay
+  // only once the reader is visible, then check it immediately at dispatch.
+  await replay.until('document.querySelector("[data-code=b] .board-code-out")?.textContent.trim() === "webr print(y * 7)"');
   await replay.ev('window.holdNext = true; click("runpaused")');
   await replay.until('!!window.finish');
   check(await replay.ev('openedFrames === 2 && document.querySelector("[data-code=b] .board-code-out")?.textContent.trim() === "webr print(y * 7)"'),
@@ -134,6 +137,27 @@ try {
     "a source edit restarts the runtime but keeps a manual preview held");
   assert.deepEqual(await replay.ev('calls.filter(Array.isArray).map(x => x[1])'), ["print(0)", "print(1)"], "replay follows board order exactly once");
   await replay.close();
+
+  // Same source in both languages. The second item keeps the old interpreter alive while held.
+  const move = await open("&fallback-runtimes");
+  await move.ev('B.load({ mode: "gnur", nodes: [{ id: "a", code: "print(6)" }, { id: "b", code: "print(7)" }] })');
+  await move.ev('B.outputs().then(() => click("runpaused"))');
+  await move.until('B.outputs().then(o => o[1]?.output.trim() === "webr print(7)")');
+  const beforeMove = await move.ev("B.outputs()");
+  await move.ev('calls.length = 0; B.edit(d => { d.nodes[0].mode = "cpython"; })');
+  assert.deepEqual(await move.ev("B.outputs()"), [{ ...beforeMove[0], state: "stale" }, beforeMove[1]], "only the moved item's output is stale");
+  await move.until('document.querySelector("[data-code=a].code-stale .board-code-out")?.textContent.trim() === "webr print(6)"');
+  check(await move.ev('!calls.length && openedFrames === 1 && !document.querySelector("[data-sbb=runpaused]").hidden'),
+    "a held language change keeps both results without dispatch or restart");
+  await move.ev('click("runpaused")');
+  await move.until('document.querySelector("[data-sbb=runpaused]").hidden');
+  const moved = await move.ev("B.outputs()");
+  assert.deepEqual(moved, [{ ...beforeMove[0], output: "pyodide print(6)" }, beforeMove[1]], "the moved item runs in its new language");
+  assert.deepEqual(await move.ev("calls.filter(Array.isArray).map(x => x.slice(0, 2)).sort()"),
+    [["pyodide", "print(6)"], ["webr", "print(7)"]], "the new language runs the item and the old one replays only its survivor");
+  await move.until('document.querySelector("[data-code=a]:not(.code-stale) .board-code-out")?.textContent.trim() === "pyodide print(6)"');
+  check(await move.ev("openedFrames === 3 && frames() === 2"), "approval starts CPython and replaces the old GNU R runtime");
+  await move.close();
 
   const reactive = await open("&fallback-runtimes");
   await reactive.ev('window.holdNext = true; B.load({ mode: "cpython", nodes: [{ id: "a", code: "x = 6" }, { id: "b", code: "print(x * 7)" }] })');

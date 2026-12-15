@@ -572,9 +572,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         // diff against on approval. Never sync held code. Retire a language
         // when its last item goes, even if there's no Run button left.
         if (code) {
-          const keep = new Set<BoardMode>();
-          if (sameBoard && !stoppedHere) for (const c of order) if (code.modeFor(c.id) === c.mode) keep.add(c.mode);
-          code.retain(keep);
+          code.hold(sameBoard && !stoppedHere ? order : []);
           board.setCode(board.code);
         }
         return holdCode(stoppedHere ? "stopped" : "unconfined", any);

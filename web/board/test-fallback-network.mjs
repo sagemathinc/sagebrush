@@ -45,6 +45,7 @@ try {
     ["rename", "gnur", "y <- 6", 'd.nodes[0].code = "z <- 1"'],
     ["indirect R", "gnur", 'assign("y", 6)', "d.nodes.shift()"],
     ["indirect Python", "cpython", 'globals()["y"] = 6', 'd.nodes[0].code = "z = 1"'],
+    ["mode only", "gnur", "y = 6\nprint(y)", 'd.nodes[0].mode = "cpython"'],
   ];
   for (const [i, [name, mode, code, change]] of changes.entries()) {
     const { go, ev, until, close } = await br.tab(name);
@@ -64,7 +65,17 @@ try {
     assert.equal(first.output.trim(), mode === "gnur" ? "[1] 42" : "42");
     await ev(`B.edit(d => { ${change}; })`);
     assert.deepEqual(await reader(), first, name + " keeps b while held");
+    if (name === "mode only") {
+      const [held] = await ev("B.outputs()");
+      assert.equal(held.output.trim(), "[1] 6");
+      assert.equal(held.state, "stale");
+    }
     const after = await run();
+    if (name === "mode only") {
+      const [moved] = await ev("B.outputs()");
+      assert.equal(moved.output.trim(), "6");
+      assert.equal(moved.state, "");
+    }
     await ev('B.edit(d => { d.nodes.at(-1).code = "print(y * 8)"; })');
     assert.equal((await reader()).output, after.output);
     const edited = await run();

@@ -41,6 +41,7 @@ export class BoardCodes {
   set cacheId(id: string | null) { this.cacheIdSet = id; for (const e of this.engines.values()) e.cacheId = id; }
   private engines = new Map<BoardMode, BoardCode>();
   private modeOf = new Map<string, BoardMode>();
+  private switched = new Set<string>();
   // (the document the last sync was of: its cache id)
   private syncedDoc: string | null | undefined = undefined;
   private pictures: unknown = null;
@@ -68,9 +69,17 @@ export class BoardCodes {
     const es = [...this.engines.values()];
     return Promise.all(es.map((e) => e.ready)).then((oks) => oks.every(Boolean));
   }
-  /** the language of an item (as last given to run) */
-  modeFor(id: string): BoardMode | undefined {
-    return this.modeOf.get(id);
+  /** Keep approved outputs while a write waits. Compare each edit with the last
+   * sync, so switching back before approval also restores the original state. */
+  hold(items: { id: string; mode: BoardMode }[]) {
+    const keep = new Set<BoardMode>();
+    this.switched.clear();
+    for (const { id, mode } of items) {
+      const before = this.modeOf.get(id);
+      if (before === mode) keep.add(mode);
+      else if (before !== undefined) this.switched.add(id);
+    }
+    this.retain(keep);
   }
   private engine(mode: BoardMode, make = true): BoardCode | null {
     let e = this.engines.get(mode);
@@ -142,6 +151,7 @@ export class BoardCodes {
       (parts.get(m) ?? parts.set(m, []).get(m)!).push(item);
     }
     this.modeOf.clear();
+    this.switched.clear();
     // Checks also use the board language, even on a board of questions
     // alone. Reserve its slot, leaving creation to the first Check.
     if (!parts.has(mode) && !isFallbackMode(mode) && this.hasChecks()) parts.set(mode, []);
@@ -171,7 +181,9 @@ export class BoardCodes {
     return this.of(id)?.output(id, copy) ?? null;
   }
   state(id: string): CodeState {
-    return this.refused.has(id) ? "error" : this.of(id)?.state(id) ?? "";
+    if (this.refused.has(id)) return "error";
+    const engine = this.of(id);
+    return engine && this.switched.has(id) ? "stale" : engine?.state(id) ?? "";
   }
   text(id: string): string {
     return this.refused.get(id) ?? this.of(id)?.text(id) ?? "";
@@ -212,7 +224,7 @@ export class BoardCodes {
     return e ? e.exclusive(f) : Promise.resolve(null);
   }
   /** Retire languages no longer in use without giving any engine new code. */
-  retain(allowed: Set<BoardMode>) {
+  private retain(allowed: Set<BoardMode>) {
     for (const [m, e] of this.engines) if (!allowed.has(m)) {
       this.engines.delete(m);
       e.close();
