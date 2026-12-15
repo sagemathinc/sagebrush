@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -678,4 +678,25 @@ test("pins (#16163's rule): core's own pending verdict is pending, naming the mo
   const seen = join(mkdtempSync(join(tmpdir(), "pins-in-")), "in.txt");
   pinsStateAt(gitOps(r.d, { coreScript: stub(`import { readFileSync, writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(seen)}, readFileSync(0, "utf8"));`) }), c1);
   assert.equal(readFileSync(seen, "utf8"), r.pins());
+});
+
+test("pins (Codex #16164): a \"current\" reply naming modules contradicts itself: pending; the child leaves no temporary folder, refused or not; pins past 1 MiB are read as core reads them", async () => {
+  const r = await v2Repo();
+  const c1 = r.commit("pins");
+  const src = JSON.parse(r.pins()).source;
+  const stub = (body) => { const f = join(mkdtempSync(join(tmpdir(), "pins-stub-")), "stub.mjs"); writeFileSync(f, body); return f; };
+  assert.match(pinsStateAt(gitOps(r.d, { coreScript: stub(`process.stdout.write("current ${src} ${r.MODULES.at(-1)}\\n");`) }), c1).reason, /gave no answer/);
+  // (the child's temporary folders are /tmp/pins-at-*: its environment has no TMPDIR)
+  const ours = () => readdirSync("/tmp").filter((n) => n.startsWith("pins-at-")).length;
+  const before = ours();
+  const ops = gitOps(r.d);
+  r.put("wasm/pins.json", r.pins([r.MODULES.at(-1)]));
+  const refused = r.commit("a module left out");
+  r.put("wasm/pins.json", JSON.stringify({ ...JSON.parse(r.pins()), extra: 1 }));
+  const unknownKey = r.commit("an unknown key");
+  for (const c of [refused, refused, unknownKey, c1]) pinsStateAt(ops, c);
+  assert.equal(ours(), before, "no pins-at-* folder left behind");
+  // (valid pins padded past 1 MiB: JSON whitespace; core reads them, so does this)
+  r.put("wasm/pins.json", r.pins().padEnd((1 << 20) + 1));
+  assert.deepEqual(pinsStateAt(ops, r.commit("big")), { state: "current" });
 });

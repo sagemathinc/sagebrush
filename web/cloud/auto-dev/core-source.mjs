@@ -19,17 +19,21 @@ const text = readFileSync(0, "utf8");
 const core = await import(pathToFileURL(join(root, "scripts", "wasm-modules.mjs")).href);
 const source = core.sourceOf(root, rev);
 if (typeof source !== "string" || !/^[0-9a-f]{64}$/.test(source)) process.exit(1);
+// (process.exitCode, never process.exit, inside: the temporary folder holding the pins is removed on every path)
 const at = mkdtempSync(join(tmpdir(), "pins-at-"));
 try {
   mkdirSync(join(at, "wasm"));
   writeFileSync(join(at, "wasm", "pins.json"), text);
   const state = core.pinsState(at, { source });
-  if (state !== "current" && state !== "pending") process.exit(1);
-  // (the modules the pins omit, where core says so: readPins, since #16163)
-  const unpinned = state === "pending" && typeof core.readPins === "function" ? core.readPins(at, { source }).unpinned ?? [] : [];
-  process.stdout.write(`${state} ${source}${unpinned.length ? " " + unpinned.join(",") : ""}\n`);
+  if (state !== "current" && state !== "pending") {
+    process.exitCode = 1;
+  } else {
+    // (the modules the pins omit, where core says so: readPins, since #16163)
+    const unpinned = state === "pending" && typeof core.readPins === "function" ? core.readPins(at, { source }).unpinned ?? [] : [];
+    process.stdout.write(`${state} ${source}${unpinned.length ? " " + unpinned.join(",") : ""}\n`);
+  }
 } catch {
-  process.exit(1);
+  process.exitCode = 1;
 } finally {
   rmSync(at, { recursive: true, force: true });
 }

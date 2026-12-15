@@ -45,11 +45,15 @@ export function gitOps(dirIn, { coreScript = CORE_SOURCE, coreTimeoutMs = 60_000
     //  source, so core's every rule holds here too (#16163: pins omitting a module are pending): { state, source,
     //  unpinned }, else null.)
     coreSource: (rev, pinsText) => {
-      if (!SHA.test(rev ?? "") || typeof pinsText !== "string" || pinsText.length > 1 << 20) return null;
+      // (the pins text is bounded where it is read, show's buffer, as the base planner reads it: no other cutoff)
+      if (!SHA.test(rev ?? "") || typeof pinsText !== "string") return null;
       try {
         const out = execFileSync(process.execPath, [coreScript, dir, rev], { encoding: "utf8", shell: false, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: tmpdir() }, timeout: coreTimeoutMs, killSignal: "SIGKILL", maxBuffer: 4096, input: pinsText, stdio: ["pipe", "pipe", "ignore"] });
-        const m = /^(current|pending) ([0-9a-f]{64})(?: ([A-Za-z0-9._-]{1,128}(?:,[A-Za-z0-9._-]{1,128}){0,31}))?\n$/.exec(out);
-        return m ? { state: m[1], source: m[2], unpinned: m[3] ? m[3].split(",") : [] } : null;
+        // (omitted modules only after "pending": a "current" with any suffix contradicts itself, so it's no answer)
+        const c = /^current ([0-9a-f]{64})\n$/.exec(out);
+        if (c) return { state: "current", source: c[1], unpinned: [] };
+        const p = /^pending ([0-9a-f]{64})(?: ([A-Za-z0-9._-]{1,128}(?:,[A-Za-z0-9._-]{1,128}){0,31}))?\n$/.exec(out);
+        return p ? { state: "pending", source: p[1], unpinned: p[2] ? p[2].split(",") : [] } : null;
       } catch {
         return null;
       }
