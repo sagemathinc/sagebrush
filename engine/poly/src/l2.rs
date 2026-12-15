@@ -2152,11 +2152,13 @@ fn rung_step<F: Flt>(mut s: L2<F>, rung: u8, wide: bool, rep: &mut Report, m: &m
             // to the check that proved the rows (or the whole chain)
             let stages = s.check_stages(wide);
             let all = stages.iter().fold(0u64, |a, (_, c)| a.saturating_add(*c));
-            if all > m.left {
+            if (all == u64::MAX && m.budget.is_some()) || all > m.left {
                 // (refused before it runs, with m.left still unspent: the
-                // refusal is the check's estimate against that)
+                // refusal is the check's estimate against that; an estimate
+                // that saturated, its need past u64, is an overflow, as the
+                // budget's other overflow refusals are)
                 if let Some(b) = m.budget {
-                    m.refused = Some(b.refuse("l2 work", all, m.left));
+                    m.refused = Some(if all == u64::MAX { b.refuse("l2 work (overflow)", u64::MAX, m.left) } else { b.refuse("l2 work", all, m.left) });
                 }
                 return stopped(Stop::Work, s, m);
             }
@@ -2564,6 +2566,21 @@ mod tests {
         let e = l2_budgeted(&mid, w, 3).unwrap_err();
         assert_eq!((e.what, e.need, e.remaining), ("l2 bits", 4, 3));
         assert!(mid.work_left() < before, "the refused row operation's work was not debited");
+    }
+
+    /// A proof check whose estimated work doesn't fit in u64 is refused as
+    /// an overflow, not as a need equal to what remains (#5993): the 128 x 128
+    /// identity with its last entry 2^(2^20), unlimited.
+    #[test]
+    fn admission_past_u64_is_an_overflow() {
+        use crate::budget::Budget;
+        let d = 128;
+        let big = BigInt::from(1) << (1usize << 20);
+        let m: Vec<Vec<BigInt>> = (0..d).map(|i| (0..d).map(|j| if i != j { BigInt::zero() } else if i == d - 1 { big.clone() } else { BigInt::from(1) }).collect()).collect();
+        let b = Budget::unlimited();
+        let e = l2_budgeted(&b, m, (1 << 20) + 1).unwrap_err();
+        // (refused at the admission, as the estimate refusal is: what was left then remains)
+        assert_eq!((e.what, e.need), ("l2 work (overflow)", u64::MAX), "{e}");
     }
 
     /// l2_bytes fails closed: a shape whose bound doesn't fit in u64 is None

@@ -154,6 +154,26 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: exercises the budget and its refusals (a work refusal states a true inequality); refuses nothing itself"
  },
+ "engine/poly/src/l2.rs :: admission_past_u64_is_an_overflow :: assert_eq!((e.what, e.need), (\"l2 work (overflow)\", u64::MAX), \"{e}\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: admission_past_u64_is_an_overflow :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: admission_past_u64_is_an_overflow :: let e = l2_budgeted(&b, m, (1 << 20) + 1).unwrap_err(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: admission_past_u64_is_an_overflow :: use crate::budget::Budget; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals; refuses nothing itself"
+ },
  "engine/poly/src/l2.rs :: approx_row_ :: let mb = w.max_bits(); #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
@@ -904,7 +924,27 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "a byte count or the call's budget carried to the exact check (l2_parts, l2_peak_bytes, exact_check_bytes, exact_stage_bytes, the routes' figure, the census's allowed names); refuses nothing"
  },
+ "engine/poly/src/l2.rs :: rung_step :: if (all == u64::MAX && m.budget.is_some()) || all > m.left { #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "the work limit of l2_budgeted's run, refused before a rung runs: the caller's Budget's work left (unlimited by default; finite only by an explicit Limits); the refusal records what the rung needed against what was left"
+ },
  "engine/poly/src/l2.rs :: rung_step :: if let Some(b) = m.budget { #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "the work limit of l2_budgeted's run, refused before a rung runs: the caller's Budget's work left (unlimited by default; finite only by an explicit Limits); the refusal records what the rung needed against what was left"
+ },
+ "engine/poly/src/l2.rs :: rung_step :: m.refused = Some(if all == u64::MAX { b.refuse(\"l2 work (overflow)\", u64::MAX, m.left) } else { b.refuse(\"l2 work\", all, m.left) }); #0": {
   "class": "3",
   "disposition": {
    "3": {
