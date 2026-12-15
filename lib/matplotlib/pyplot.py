@@ -3536,9 +3536,15 @@ class Axes:
         if given_alpha is not None and not isinstance(given_alpha, (int, float)):
             # (an alpha per point: each face color given and each edge color its own alpha replaced, as matplotlib's;
             # mapped colors have theirs already, the alphas of points left out dropped with them)
+            import array
             import numpy as np
-            a = np.asarray(given_alpha.tolist() if isinstance(given_alpha, memoryview) else given_alpha,
-                           dtype=float).ravel()
+            # (a buffer, array.array or memoryview, read through its values as the getters read it: as they are now,
+            # for the drawing; the getters read it again when the figure is drawn)
+            src = given_alpha.tolist() if isinstance(given_alpha, (memoryview, array.array)) else given_alpha
+            try:
+                a = np.asarray(src, dtype=float).ravel()
+            except (TypeError, ValueError):
+                a = np.array([float(v) for v in src], dtype=float)
             if keep is not None and a.size == len(keep):
                 a = a[np.array(keep, dtype=bool)]
             if a.size != 1 and a.size != len(xs):

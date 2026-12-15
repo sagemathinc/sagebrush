@@ -110,3 +110,12 @@ with matplotlib.rc_context({"scatter.edgecolors": "none"}):
     print("rc edges none with a width", strokes(c="r", linewidths=4))
 print("alpha per point none edge", strokes(c=[0, 1], cmap="gray", edgecolors=["none", "r"], alpha=[.25, .75]))
 print("alpha per point none face", strokes(color=["none", "r"], edgecolors=["g", "b"], alpha=[.25, .75]))
+# an alpha per point given as a buffer (array.array, memoryview) drawn as the same alphas in a list: master's buffer
+# alpha (#6836) meets the per-point colors here
+import array
+for name, wrap in (("array", lambda b: b), ("memoryview", memoryview)):
+    print("alpha per point buffer", name,
+          strokes(color=["r", "b"], alpha=wrap(array.array("d", [.25, .75])))
+          == strokes(color=["r", "b"], alpha=[.25, .75]),
+          strokes(color="w", edgecolors=["r", "b"], alpha=wrap(array.array("d", [.25, .75])))
+          == strokes(color="w", edgecolors=["r", "b"], alpha=[.25, .75]))
