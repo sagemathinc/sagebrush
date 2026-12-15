@@ -71,7 +71,18 @@ for (const b of ["latex/sagebrush-latex-bib", "latex/groupx"]) assert.equal(limi
   const half = compare(both, { "latex/group": 348352 });
   assert.equal(half.ok, false);
   assert(half.problems.some((p) => /^merge: the LaTeX group is measured incompletely \(latex\/group without latex\/group\.gzip\)/.test(p)), half.problems.join("; "));
-  assert(half.problems.some((p) => /^latex\/group\.gzip: measured on the base but not on the merge/.test(p)));
+  // (whatever the mode, and on the master side too: Codex HOLD on 49b9e131 and its backlog)
+  for (const only of [{ "latex/group": 300000 }, { "latex/group.gzip": 100000 }]) {
+    const abs = evaluate({ mode: "absolute", merge: { record: record(only) } });
+    assert.equal(abs.ok, false, "an absolute run with an incomplete pair: " + JSON.stringify(only));
+    assert.match(abs.problems.join("; "), /^merge: the LaTeX group is measured incompletely/);
+  }
+  assert.equal(evaluate({ mode: "absolute", merge: { record: record(both) } }).ok, true);
+  const sided = evaluate({ merge: { record: record({ "latex/group": 306000, "latex/group.gzip": 100000 }) },
+    base: { commit: "base", record: record({ "latex/group": 300000, "latex/group.gzip": 100000 }, "base") },
+    side: { commit: "side", record: record({ "latex/group": 306000 }, "side") } });
+  assert.equal(sided.ok, false, "an incomplete master-side record can't excuse the track's growth");
+  assert.match(sided.problems.join("; "), /^master side: the LaTeX group is measured incompletely/);
   const halfBase = compare({ "latex/group.gzip": 119569 }, both);
   assert.equal(halfBase.ok, false);
   assert(halfBase.problems.some((p) => /^base: the LaTeX group is measured incompletely/.test(p)), halfBase.problems.join("; "));
@@ -145,6 +156,17 @@ for (const b of ["latex/sagebrush-latex-bib", "latex/groupx"]) assert.equal(limi
     assert.equal(tracksLatexRecipe(dir), true);
     rmSync(join(dir, "scripts", "latex-group.mjs"));
     await assert.rejects(loadLatexRecipe(dir), /is in this tree's commit but not in its checkout/, "tracked but missing fails closed");
+    // (its blob gone too, as in a blobless or sparse checkout: the commit's tree entry still says tracked; Codex HOLD on
+    //  49b9e131)
+    const blob = g("rev-parse", "HEAD:scripts/latex-group.mjs").trim();
+    rmSync(join(dir, ".git", "objects", blob.slice(0, 2), blob.slice(2)));
+    assert.notEqual(spawnSync("git", ["-C", dir, "cat-file", "-e", blob]).status, 0, "the blob is really gone");
+    assert.equal(tracksLatexRecipe(dir), true, "tracked by the tree entry, without the blob");
+    await assert.rejects(loadLatexRecipe(dir), /is in this tree's commit but not in its checkout/);
+    // (a lookup that fails in a checkout fails closed: here, no HEAD commit at all)
+    const empty = join(dir, "empty");
+    mkdirSync(empty); execFileSync("git", ["init", "-q"], { cwd: empty });
+    assert.throws(() => tracksLatexRecipe(empty), /can't read its commit's tree/);
     assert.equal(tracksLatexRecipe(join(dir, "scripts")), false, "a subdirectory of a checkout is not that checkout");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }

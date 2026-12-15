@@ -257,10 +257,14 @@ export function buildFiles(rootDir, latexRecipe = ownLatexRecipe) {
 // base's eager group and hide the change's real growth.
 // A tree whose commit tracks scripts/latex-group.mjs but whose checkout lacks it fails closed rather than falling back to
 // this script's own list (#15685); only a tree with no such file in its commit (before #14607, or not a checkout) does.
+// The commit's tree entry decides, not the blob: a blobless or sparse checkout can lack the file's content while its
+// commit still tracks it. A failed lookup in a checkout fails closed.
 export function tracksLatexRecipe(rootDir) {
   const top = spawnSync("git", ["-C", rootDir, "rev-parse", "--show-toplevel"], { encoding: "utf8" });
   if (top.status !== 0 || realpathSync(top.stdout.trim()) !== realpathSync(rootDir)) return false;
-  return spawnSync("git", ["-C", rootDir, "cat-file", "-e", "HEAD:scripts/latex-group.mjs"]).status === 0;
+  const entry = spawnSync("git", ["-C", rootDir, "ls-tree", "HEAD", "--", "scripts/latex-group.mjs"], { encoding: "utf8" });
+  if (entry.status !== 0) throw new Error(rootDir + ": can't read its commit's tree to tell whether it tracks scripts/latex-group.mjs: " + (entry.stderr || "").trim());
+  return entry.stdout.trim() !== "";
 }
 export async function loadLatexRecipe(rootDir) {
   const f = join(rootDir, "scripts", "latex-group.mjs");
@@ -363,6 +367,12 @@ export function evaluate({ mode = "transition", merge, base, side }) {
   const M = merge?.record, N = base?.record, S = side?.record;
   if (mode !== "absolute") problems.push(...recordProblems(N, base?.commit).map((p) => "base: " + p));
   if (side) problems.push(...recordProblems(S, side.commit).map((p) => "master side: " + p));
+  // The LaTeX group's two rows come as a pair in every record the gate reads, whatever the mode (#15685).
+  for (const [who, R] of [["merge", M], ["base", mode !== "absolute" ? N : null], ["master side", S]]) {
+    if (!R) continue;
+    const has = LATEX_BUNDLES.filter((b) => Object.hasOwn(R.sizes, b));
+    if (has.length && has.length !== LATEX_BUNDLES.length) problems.push(who + ": the LaTeX group is measured incompletely (" + has.join(", ") + " without " + LATEX_BUNDLES.filter((b) => !has.includes(b)).join(", ") + ")");
+  }
   if (problems.length) return { ok: false, problems, notes, rows };
   if (M.key.bun !== TOOLCHAIN.bun || M.key.node !== TOOLCHAIN.node)
     problems.push("measurement must use pinned bun " + TOOLCHAIN.bun + " and node " + TOOLCHAIN.node);
@@ -374,12 +384,8 @@ export function evaluate({ mode = "transition", merge, base, side }) {
     for (const bundle of M.bundles.filter((s) => s !== "registry/packages")) rows.push({ bundle, merge: M.sizes[bundle] });
     notes.push("No base for this event: sizes reported without a growth comparison.");
   } else {
-    // The LaTeX group's two rows come as a pair, and a merge that stops measuring a group its base measured fails
-    // closed (#15685): a vanished row most likely means the build or its measurement broke, not that the editor went.
-    for (const [who, R] of [["base", N], ["merge", M]]) {
-      const has = LATEX_BUNDLES.filter((b) => Object.hasOwn(R.sizes, b));
-      if (has.length && has.length !== LATEX_BUNDLES.length) problems.push(who + ": the LaTeX group is measured incompletely (" + has.join(", ") + " without " + LATEX_BUNDLES.filter((b) => !has.includes(b)).join(", ") + ")");
-    }
+    // A merge that stops measuring a group its base measured fails closed (#15685): a vanished row most likely means the
+    // build or its measurement broke, not that the editor went.
     for (const b of LATEX_BUNDLES) if (Object.hasOwn(N.sizes, b) && !Object.hasOwn(M.sizes, b))
       problems.push(b + ": measured on the base but not on the merge (the LaTeX group is no longer measured: fix the build or the measurement; removing the editor also removes the row from LATEX_BUNDLES)");
     // Old records can contain a package count; it is not a byte measurement.
