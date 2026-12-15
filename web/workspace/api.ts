@@ -2606,14 +2606,9 @@ export class Workspace {
   /** The contents and histories of entries removed for good (emptying Trash; a forget from the server, C3), after
    * their entries' transaction: a failure part way leaves contents without entries, never the reverse. */
   async dropContents(gone: Entry[]) {
-    const dropHistory = async (db: IDBDatabase, id: string, range: IDBKeyRange) => {
-      const released = await inTx(db, "history", "readwrite", async (tx) => {
-        const st = tx.objectStore("history");
-        st.delete(range);
-        return dropRows(st, id);
-      });
-      if (released) await tellAcked(null, db.name);
-    };
+    // (debt a removal frees is told to the writers waiting on it, not awaited: the caller may hold the workspace lock
+    // that a resuming writer's queued ack needs, and waiting here would close that circle)
+    const released = (db: IDBDatabase, freed: boolean) => { if (freed) void tellAcked(null, db.name).catch((e) => console.warn("history:", e)); };
     const hdb = gone.some((e) => e.kind === "notebook") ? await openHistoryDb() : null;
     const bdb = gone.some((e) => e.kind === "board") ? await openBoardHistoryDb() : null;
     const fids = new Set(gone.filter((e) => e.kind === "file" && e.fid).map((e) => e.fid!));
@@ -2626,13 +2621,13 @@ export class Workspace {
           // Its versions' keys are [id, patch id], a string: [id, -Infinity] up to [id, []] takes every key of its whose
           // second part is a number, a date, a string or binary (they sort in that order, below every array); no
           // array is ever written there)
-          if (hdb) await dropHistory(hdb, e.ref!, IDBKeyRange.bound([e.ref, -Infinity], [e.ref, []]));
+          if (hdb) released(hdb, await inTx(hdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([e.ref, -Infinity], [e.ref, []])); return await dropRows(st, e.ref!); }));
         } else if (e.kind === "board") {
           await inTx(this.ws, withBoard(), "readwrite", async (tx) => { await boardRowWrite(tx, e.ref!, null, 0); });
           // (its TimeTravel: by the board's source, "board:local:<id>", with its name in this browser after it)
           const pre = "board:local:" + e.ref;
           // (and its journal's rows, keyed by the same name, the board journal's store's id)
-          if (bdb) await dropHistory(bdb, pre, IDBKeyRange.bound([pre, -Infinity], [pre + ":\uffff", Infinity]));
+          if (bdb) released(bdb, await inTx(bdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([pre, -Infinity], [pre + ":\uffff", Infinity])); return await dropRows(st, pre); }));
           // (and what the board page keeps of it in localStorage: the copy
           // from before the workspace, its mark as written here, a closed
           // page's changes; none of them bring it back, or vouch for a
