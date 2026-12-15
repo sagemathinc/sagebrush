@@ -288,11 +288,12 @@ def rc(text, **kw):
 
 case("csv.sep-regex", lambda: rc("a  b\n1  2\n", sep=r"\s+"))
 case("csv.sep-none", lambda: rc("a,b\n1,2\n", sep=None))
-# (an implicit index of more than one column is pandas' MultiIndex; with usecols, a label as index_col or a position
-# past the labels, pandas' results depend on its internals)
+# (an implicit index of more than one column is pandas' MultiIndex; with usecols by position, a label as index_col or
+# a position past the labels, pandas' results depend on its internals)
 case("csv.implicit-multiindex", lambda: rc("a\n1,2,3\n"))
 case("csv.implicit-index-label", lambda: rc("a\n1,2\n", index_col="a"))
-case("csv.implicit-index-usecols", lambda: rc("a,b\n1,2,3\n", usecols=["a"]))
+case("csv.implicit-index-usecols", lambda: rc("a,b\n1,2,3\n", usecols=[1]))
+case("csv.implicit-index-usecols-empty", lambda: rc("a,b\n1,2,3\n", usecols=[]))
 case("csv.implicit-index-label-dtype", lambda: rc("a\n1,false\n", index_col=1, dtype={"a": "object"}))
 case("csv.usecols-negative", lambda: rc("a\n1\n", usecols=[-1]))
 case("csv.usecols-past-labels", lambda: rc("a\n1,2\n", usecols=[1]))

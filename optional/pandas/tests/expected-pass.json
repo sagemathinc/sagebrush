@@ -59,6 +59,7 @@
   "test_qcut.py",
   "test_qcut_shared.py",
   "test_read_csv.py",
+  "test_read_csv_cast_errors.py",
   "test_read_csv_edges.py",
   "test_read_csv_errors.py",
   "test_read_csv_inference.py",
