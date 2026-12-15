@@ -2888,6 +2888,16 @@ _FUNCS["grid"] = _onoff("grid")
 _FUNCS["box"] = _onoff("box")
 
 
+def _axis_tight(ax):
+    """axis tight: the x and y limits the data's extent (an image's: to its pixels' outer edges)"""
+    for k in ("XLim", "YLim"):
+        r = ax.data_range(k[0].lower())
+        if r is not None and r[0] < r[1]:
+            ax.props[k] = np.array([[r[0]], [r[1]]])
+            ax.props[k + "Mode"] = _m.Char("manual")
+            _sync_links(ax, k)
+
+
 @_fn("axis")
 def axis_(nargout, args):
     if args and type(args[0]) is _m.HandleArr:
@@ -2902,15 +2912,17 @@ def axis_(nargout, args):
             t = _m._text(a).lower()
             if t in ("equal", "image", "square"):
                 ax.props["DataAspectRatioMode"] = _m.Char("manual")
+                if t in ("equal", "image"):
+                    # (MathWorks: "the same length for the data units along each axis", DataAspectRatio [1 1 1])
+                    ax.props["DataAspectRatio"] = np.array([[1.0], [1.0], [1.0]])
                 if t == "image":
-                    ax.props["XLimMode"] = _m.Char("tight")
+                    # (MathWorks: axis image also "fit[s] the axes box tightly around the data": the limits are the
+                    # data's, as axis tight sets them, the image's half pixel past its first and last centre included;
+                    # the plot box, not the limits, then takes the image's shape, _equal.  The limits were left at
+                    # their stored [0 1] before, the image drawn on the wrong x range, #15800)
+                    _axis_tight(ax)
             elif t == "tight":
-                for k in ("XLim", "YLim"):
-                    r = ax.data_range(k[0].lower())
-                    if r is not None and r[0] < r[1]:
-                        ax.props[k] = np.array([[r[0]], [r[1]]])
-                        ax.props[k + "Mode"] = _m.Char("manual")
-                        _sync_links(ax, k)
+                _axis_tight(ax)
             elif t in ("auto", "normal", "fill"):
                 ax.set_prop("XLimMode", _m.Char("auto"))
                 ax.set_prop("YLimMode", _m.Char("auto"))
@@ -3609,9 +3621,16 @@ def render(fig):
     return mfig
 
 
-def _equal(mx):
-    """An equal aspect as MATLAB's axes keep it: the box stays, the ranges
-    widen to its shape (matplotlib's adjustable='box' would shrink the box)."""
+def _equal(mx, ax=None):
+    """An equal aspect as MATLAB's axes keep it: with a limit automatic, the box
+    stays and the ranges widen to its shape (matplotlib's adjustable='box' would
+    shrink the box); a 2-D axes ax with both limits set (axis image, axis tight,
+    xlim and ylim) keeps them and its plot box shrinks to their shape, centred
+    where it was (MathWorks: axis image "fit[s] the axes box tightly around the
+    data", #15800)."""
+    if ax is not None and all(_m._text(ax.props[k + "LimMode"]) == "manual" for k in "XY"):
+        mx.set_aspect("equal", adjustable="box")
+        return
     mx.set_aspect("equal")
     mx._opts["_adjustable"] = "_widen"
 
@@ -3763,7 +3782,7 @@ def _draw_axes(ax, mx, mfig):
     if _m._text(ax.props["XGrid"]) == "on" or _m._text(ax.props["YGrid"]) == "on":
         mx.grid(True)
     if _m._text(ax.props["DataAspectRatioMode"]) == "manual":
-        _equal(mx)
+        _equal(mx, ax)
     if _m._text(ax.props["Visible"]) == "off":
         mx.axis("off")
     if ax.legend is not None and _m._text(ax.legend.props["Visible"]) == "on":

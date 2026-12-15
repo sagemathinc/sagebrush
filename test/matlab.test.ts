@@ -2902,6 +2902,100 @@ test("axis equal in 2-D keeps the axes box and widens the limits to its shape (M
   }
 });
 
+// (MathWorks: imagesc(x,y,C) places C's pixel centres at x(1)..x(end) and
+// y(1)..y(end), so the image reaches half a pixel past them; axis image "use[s]
+// the same length for the data units along each axis and fit[s] the axes box
+// tightly around the data": XLim [x(1)-dx/2 x(end)+dx/2], YLim alike, and the
+// plot box, not the limits, takes the image's shape. #15800: the limits were
+// left at [0 1] and widened to the box, the image drawn from -0.85 to 1.85)
+test("imagesc(x,y,C); axis image: the limits are the image's pixel edges, for a wide and a tall grid, axis xy and ij (#15800)", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "sb-axim-"));
+  // (the issue's grid, 429 by 600, and a tall one, 121 by 50)
+  const grids = [{ x: [-2.5, 1.0, 600], y: [-1.25, 1.25, 429] }, { x: [0, 1, 50], y: [-3, 3, 121] }];
+  try {
+    const lines: string[] = [];
+    grids.forEach((g, i) => {
+      lines.push(`x = linspace(${g.x[0]}, ${g.x[1]}, ${g.x[2]}); y = linspace(${g.y[0]}, ${g.y[1]}, ${g.y[2]});`,
+        "imagesc(x, y, x + y'); axis image",
+        "fprintf('%.15g %.15g %.15g %.15g %s %s\\n', xlim, ylim, get(gca, 'YDir'), get(gca, 'DataAspectRatioMode'));",
+        `saveas(gcf, 'ij${i}.svg');`,
+        "axis xy",
+        "fprintf('%.15g %.15g %.15g %.15g %s\\n', xlim, ylim, get(gca, 'YDir'));",
+        `saveas(gcf, 'xy${i}.svg');`,
+        "axis ij",
+        "fprintf('%.15g %.15g %.15g %.15g %s\\n', xlim, ylim, get(gca, 'YDir'));");
+    });
+    writeFileSync(join(dir, "im.m"), lines.join("\n") + "\n");
+    const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", "im.m"], { cwd: dir, encoding: "utf8" });
+    const out = r.stdout.trim().split("\n").filter((s: string) => /^-?[0-9]/.test(s));
+    assert.equal(out.length, 6, r.stdout + r.stderr);
+    const panel = (name: string) => {
+      const m = /data-xr="([^ ]+) ([^"]+)" data-yr="([^ ]+) ([^"]+)" data-box="([^"]+)"/.exec(readFileSync(join(dir, name), "utf8"));
+      assert.ok(m, name);
+      return { x: [Number(m![1]), Number(m![2])], y: [Number(m![3]), Number(m![4])], box: m![5].split(" ").map(Number) };
+    };
+    const close = (a: number[], b: number[], what: string) =>
+      assert.ok(a.length === b.length && a.every((v, k) => Math.abs(v - b[k]) < 1e-12), `${what}: ${a} vs ${b}`);
+    grids.forEach((g, i) => {
+      const dx = (g.x[1] - g.x[0]) / (g.x[2] - 1), dy = (g.y[1] - g.y[0]) / (g.y[2] - 1);
+      const xl = [g.x[0] - dx / 2, g.x[1] + dx / 2], yl = [g.y[0] - dy / 2, g.y[1] + dy / 2];
+      const rows = out.slice(3 * i, 3 * i + 3).map((s: string) => s.split(" "));
+      // (imagesc's axes are ij; axis image keeps the direction, axis xy and ij turn only it)
+      assert.deepEqual(rows.map((t: string[]) => t[4]), ["reverse", "normal", "reverse"]);
+      assert.equal(rows[0][5], "manual");
+      for (const t of rows) close(t.slice(0, 4).map(Number), [...xl, ...yl], `grid ${i} limits`);
+      // (drawn on exactly those limits, the y axis flipped for ij, with equal data units: the box takes the shape)
+      const ij = panel(`ij${i}.svg`), xy = panel(`xy${i}.svg`);
+      close(xy.x, xl, `grid ${i} xy drawn x`);
+      close(xy.y, yl, `grid ${i} xy drawn y`);
+      close(ij.x, xl, `grid ${i} ij drawn x`);
+      close(ij.y, [-yl[1], -yl[0]], `grid ${i} ij drawn y`);
+      for (const p of [ij, xy]) {
+        const ux = (p.x[1] - p.x[0]) / p.box[2], uy = (p.y[1] - p.y[0]) / p.box[3];
+        assert.ok(Math.abs(ux / uy - 1) < 1e-2, `grid ${i} units per pixel: ${ux} ${uy}`);
+      }
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (axis equal without tight, on the issue's image: the limits stay automatic, the
+// image's own extent, and the box keeps its place; the drawing widens one pair of
+// limits to the box's shape, the image whole inside it, as for any axis equal)
+test("imagesc(x,y,C); axis equal: the whole image drawn, its automatic limits widened to the box (#15800)", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "sb-axeqim-"));
+  try {
+    writeFileSync(join(dir, "eq.m"), "x = linspace(-2.5, 1, 600); y = linspace(-1.25, 1.25, 429);\nimagesc(x, y, x + y'); axis xy\n" +
+      "saveas(gcf, 'plain.svg');\naxis equal\nfprintf('%s %s\\n', get(gca, 'XLimMode'), get(gca, 'YLimMode'));\nsaveas(gcf, 'equal.svg');\n");
+    const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", "eq.m"], { cwd: dir, encoding: "utf8" });
+    assert.ok(r.stdout.includes("auto auto"), r.stdout + r.stderr);
+    const panel = (name: string) => {
+      const m = /data-xr="([^ ]+) ([^"]+)" data-yr="([^ ]+) ([^"]+)" data-box="([^"]+)"/.exec(readFileSync(join(dir, name), "utf8"));
+      assert.ok(m, name);
+      return { x: [Number(m![1]), Number(m![2])], y: [Number(m![3]), Number(m![4])], box: m![5].split(" ").map(Number) };
+    };
+    const plain = panel("plain.svg"), equal = panel("equal.svg");
+    assert.deepEqual(equal.box, plain.box);
+    const dx = 3.5 / 599, dy = 2.5 / 428;
+    // (the image's extent inside the drawn limits, on both axes)
+    assert.ok(equal.x[0] <= -2.5 - dx / 2 + 1e-12 && equal.x[1] >= 1 + dx / 2 - 1e-12, `x: ${equal.x}`);
+    assert.ok(equal.y[0] <= -1.25 - dy / 2 + 1e-12 && equal.y[1] >= 1.25 + dy / 2 - 1e-12, `y: ${equal.y}`);
+    const ux = (equal.x[1] - equal.x[0]) / equal.box[2], uy = (equal.y[1] - equal.y[0]) / equal.box[3];
+    assert.ok(Math.abs(ux / uy - 1) < 1e-3, `units per pixel: ${ux} ${uy}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("x = save, x = clear and x = clearvars refuse before they run: no matlab.mat is written and no variable is cleared", () => {
   const { execFileSync } = require("node:child_process");
   const { mkdtempSync, readdirSync, rmSync } = require("node:fs");
