@@ -1593,7 +1593,8 @@ def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0,
         rw = max([fmt.width(s) for s in rlab] + [0])
         rlab = [fmt._pad(s, rw, True) for s in rlab]
     else:
-        rw = len("[%d,]" % nr) if row_width is None else row_width
+        # (R sizes the row labels as for nr + 1 rows: 9 rows get [10,]'s width, so a leading space; R 4.5.3)
+        rw = len("[%d,]" % (nr + 1)) if row_width is None else row_width
         rlab = [("[%d,]" % (i + 1)).rjust(rw) for i in range(nr)]
     widths = [max([fmt.width(heads[j]), empty] + [fmt.width(s) for s in cols[j]]) for j in range(nc)]
     if nc == 0:
