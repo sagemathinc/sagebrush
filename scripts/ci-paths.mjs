@@ -680,9 +680,10 @@ outputs.engine_clippy = outputs.engine_cpython === true && !prLight && !prFast;
 // cloud-core job runs its native tests (round trips against rustic_core), builds its .wasm and runs the interface
 // checks on both cores.  A pull request changing the core, its wrapper, its interface or their tests runs it, light
 // or fast too (a few minutes, and nothing else tests the real core); the full tier always; never a queue-tested head
-// or a pin (sagebrush#14525)
-const cloudCorePaths = [/^cloud-core\//, /^scripts\/build-cloud-core\.mjs$/, /^web\/workspace\/cloud-core[^/]*$/,
-  /^web\/workspace\/test-cloud-core[^/]*$/];
+// or a pin (sagebrush#14525).  scripts/install-engine-wasm.mjs is the build's shared helper (build-cloud-core.mjs imports
+// installWasm and remappedRustflags from it), so a change to it rebuilds the core too
+const cloudCorePaths = [/^cloud-core\//, /^scripts\/build-cloud-core\.mjs$/, /^scripts\/install-engine-wasm\.mjs$/,
+  /^web\/workspace\/cloud-core[^/]*$/, /^web\/workspace\/test-cloud-core[^/]*$/];
 outputs.cloud_core = !queueTested && !pinCommitPush && !pinGroup && (outputs.full === true || matches(cloudCorePaths));
 // The desktop app's build in app.yml (its page, then Linux, macOS and Windows: about 27 job-minutes) under PR CI light:
 // a light pull request builds it only when it changes the app itself (app/, the pins it bundles, app.yml); its merge
