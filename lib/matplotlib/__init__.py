@@ -585,6 +585,7 @@ _VALIDATE = {
 _DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation", "date.converter", "date.epoch"}) | {
     "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi",
     "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi", "savefig.pad_inches",
+    "patch.facecolor",
 }
 
 _DEFAULTS = []
