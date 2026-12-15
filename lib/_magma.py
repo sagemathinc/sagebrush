@@ -12802,7 +12802,7 @@ def IntegralBasis(K):
 
 
 def ClassNumber(K):
-    return _field(K).class_number()
+    return _field(K).class_number(proof=True)
 
 
 class _ClassGroupMap:
@@ -12823,23 +12823,26 @@ def ClassGroup(K, *, Bound=None, Proof=None):
         # Magma's bound for the generators isn't modelled
         raise MagmaError("ClassGroup with the parameter Bound is not supported yet")
     F = _field(K)
-    # Proof (true or "Full") is forwarded: proven or an error ("GRH",
-    # "Subgroup" or none: the GRH result)
-    proof = True if Proof is True or (isinstance(Proof, str) and Proof.lower() in ("full", "bound")) else None
-    G = _AbGroup(list(F.class_group(proof=proof).invariants()))
+    # The default, true, Full and Bound all use the analytic proof
+    # (see lib/_erh.py). No unconditional switch in Magma mode.
+    G = _AbGroup(list(F.class_group(proof=True).invariants()))
     return _multi([G, _ClassGroupMap(G, F._maximal_order())])
 
 
 def UnitGroup(K):
     F = _field(K)
-    G = _AbGroup([F.number_of_roots_of_unity()] + [0] * F.unit_rank())
+    U = F.unit_group(proof=True)
+    G = _AbGroup([U.torsion_generator_order()] + [0] * U.rank())
     return _multi([G, _ClassGroupMap(G, F._maximal_order(), ideals=False)])
 
 
 def Regulator(K):
     # the regulator as a decimal string; printed to the digits it has, less
     # two kept back for its rounding
-    s = str(_field(K)._bnfdata()["regulator"])
+    F = _field(K)
+    # (rank zero: 1 exactly, without the class group, as Sage mode's
+    # regulator; the order's assumptions still refuse a proof)
+    s = (F.regulator(proof=True) and "1") if F.unit_rank() == 0 else str(F._bnf_checked(True, "regulator")["regulator"])
     digits = len(_re.sub(r"[^0-9]", "", s).lstrip("0"))
     return MReal.of(_Fraction(s), max(digits - 2, 10))
 
@@ -15186,7 +15189,7 @@ def _param_real(v):
 _PARAMS = {
     "IsPrime": {"Proof": _param_bool}, "NextPrime": {"Proof": _param_bool}, "PreviousPrime": {"Proof": _param_bool},
     "IsProbablePrime": {"Bases": _param_int}, "NumberField": {"Check": _param_bool},
-    "ClassGroup": {"Proof": lambda v: isinstance(v, str), "Bound": _param_int}, "LLL": {"Delta": _param_real},
+    "ClassGroup": {"Proof": lambda v: v is True or isinstance(v, str), "Bound": _param_int}, "LLL": {"Delta": _param_real},
     "Roots": {"Max": _param_int}, "Determinant": {"Divisor": _param_int, "Proof": _param_bool},
     "Rank": {"Proof": _param_bool},
     "Factorization": {"Al": lambda v: isinstance(v, str), "Proof": _param_bool},
