@@ -985,12 +985,19 @@ def sum_(S, d):
     return _cast(r, "single" if class_(S) == "single" else "double")
 
 
+def _not_nan(v):
+    """the stored values that are not NaN: a complex value is NaN when either part is"""
+    if v.dtype.kind == "c":
+        return ~(np.isnan(v.real) | np.isnan(v.imag))
+    return ~np.isnan(v) if v.dtype.kind == "f" else np.ones(v.size, dtype=bool)
+
+
 def anyall(S, d, is_all):
-    v = S.pr.real if S.pr.dtype.kind == "c" else S.pr
+    v = S.pr
     if is_all:
         nz = np.ones(v.size, dtype=bool)
     else:
-        nz = ~np.isnan(v) if v.dtype.kind == "f" else np.ones(v.size, dtype=bool)
+        nz = _not_nan(v)
     if d == "all":
         g, size, full_n = np.zeros(v.size, dtype=_I), 1, S.m * S.n
     elif d == 1:
@@ -1083,6 +1090,10 @@ def _reshape_b(nargout, S, *args):
 def _sum_b(nargout, x, *args):
     if type(x) is Sparse:
         d = _dim_arg(x, args)
+        if not args and x.m == 0 and x.n == 0:
+            # (sum of a 0-by-0 matrix is the 1-by-1 0, as dense sum([]) is; down the first
+            # dimension it would be 1-by-0)
+            d = "all"
         if d is not None:
             return x if d not in (1, 2, "all") else sum_(x, d)
     return _SPARSE_OUT_FN["sum"](nargout, x, *args)
@@ -1092,11 +1103,16 @@ def _anyall_b(is_all):
     name = "all" if is_all else "any"
 
     def g(nargout, x, *args):
+        if len(args) > 1:
+            raise _m._err("Too many input arguments.", "MATLAB:TooManyInputs")
         if type(x) is Sparse:
             d = _dim_arg(x, args)
             if d is not None:
                 if d not in (1, 2, "all"):
-                    return _with(x, x.pr != 0, "logical") if not islogical(x) else x
+                    # (each element alone: any ignores a NaN, all counts it as nonzero)
+                    if islogical(x):
+                        return x
+                    return _with(x, x.pr != 0 if is_all else (x.pr != 0) & _not_nan(x.pr), "logical")
                 return anyall(x, d, is_all)
         return _SPARSE_OUT_FN[name](nargout, x, *args)
     return g
@@ -1157,6 +1173,17 @@ def _flip_b(lr):
             return flip(x, lr)
         return _FULL[name](nargout, x)
     return g
+
+
+def _flipdim_b(nargout, x, dim=None):
+    """flip(S, dim): a sparse matrix stays sparse, flipped along its rows or columns (its first non-singleton dimension
+    by default), unchanged along a higher dimension (audit B1363)"""
+    if type(x) is Sparse:
+        d = _m._int_arg(dim) if dim is not None else (2 if x.m == 1 else 1)
+        if d < 1:
+            raise _err("Dimension argument must be a positive integer scalar within indexing range.")
+        return x if d > 2 else flip(x, d == 2)
+    return _FULL["flip"](nargout, x) if dim is None else _FULL["flip"](nargout, x, dim)
 
 
 # built-ins MATLAB keeps sparse, computed on the full matrix: which of their
@@ -1238,7 +1265,7 @@ def _fft_sizes_first(name):
 _SPECIAL = {
     "sum": _sum_b, "any": _anyall_b(False), "all": _anyall_b(True), "mean": _mean_b, "diag": _diag_b,
     "tril": _tri_b(True), "triu": _tri_b(False), "kron": _kron_b, "repmat": _repmat_b, "reshape": _reshape_b,
-    "fliplr": _flip_b(True), "flipud": _flip_b(False),
+    "fliplr": _flip_b(True), "flipud": _flip_b(False), "flip": _flipdim_b,
 }
 
 

@@ -66,11 +66,46 @@ case("value.int-beyond-int64-complex", lambda: pd.Series([2 ** 63 + 1, 1 + 2j]))
 case("value.int64-beyond-2-53", lambda: pd.Series([2 ** 53 + 1]))
 case("value.sum-beyond-2-53", lambda: pd.Series([2 ** 52, 2 ** 52, 1]).sum())
 case("frame.ragged-rows", lambda: pd.DataFrame([[1, 2], [3]]))
+# (complex values with only numbers and missing values: pandas infers complex128, or complex64 from numpy's
+# complex64 with float32; with a str, bool, time or other value it gives object, as Sagebrush does)
+def _enlarged(v):
+    t = pd.Series([1, 2])
+    t.loc[5] = v
+    return t
+case("value.complex-assign", lambda: df.assign(b=1 + 2j))
+case("value.complex-assign-list", lambda: df.assign(b=[1 + 2j, 3 + 4j]))
+case("value.complex-assign-array", lambda: df.assign(b=np.array([1 + 2j, 3 + 4j])))
+case("value.complex-with-missing", lambda: pd.Series([1j, None, float("nan"), 2]))
+case("value.complex64", lambda: pd.Series([np.complex64(1j), np.float32(2)]))
+case("value.complex-rows", lambda: pd.DataFrame([[1j, 2]]))
+case("value.complex-enlarge", lambda: _enlarged(1j))
+def _row_enlarged(v):
+    t = pd.DataFrame({"a": [1], "s": ["x"]})
+    t.loc[5] = v
+    return t
+case("value.complex-enlarge-row", lambda: _row_enlarged(1j))
+def _empty_enlarged(v):
+    t = pd.Series([], dtype=bool)
+    t.loc[0] = v
+    return t
+def _empty_row_enlarged(v):
+    t = pd.DataFrame({"a": pd.Series([], dtype=bool)})
+    t.loc[0] = v
+    return t
+case("value.complex-enlarge-empty", lambda: _empty_enlarged(1j))
+case("value.complex-enlarge-empty-row", lambda: _empty_row_enlarged(1j))
+case("value.complex-nested-dict", lambda: pd.DataFrame({"a": {0: 1j, 1: 2}}))
+case("value.complex-empty-assign", lambda: pd.DataFrame().assign(b=1j))
+case("value.complex-empty-series", lambda: pd.Series(1j, index=[]))
+case("value.complex-empty-frame-dict", lambda: pd.DataFrame({"a": 1j}, index=[]))
+case("value.complex-dict", lambda: pd.Series({"x": 1j, "y": 2}))
+case("value.complex-apply", lambda: s.apply(lambda x: x * 1j))
+case("value.complex-frame-apply", lambda: df.apply(lambda c: c.sum() * 1j))
 
 # names outside the subset
 for name in ["NA", "merge", "crosstab", "Timedelta", "MultiIndex", "read_parquet"]:
     case("name.pd." + name, lambda name=name: getattr(pd, name))
-for name in ["pivot", "merge", "cov", "rank", "query", "pivot_table", "nlargest", "plot", "nsmallest", "value_counts", "to_csv", "where"]:
+for name in ["pivot", "merge", "rank", "query", "pivot_table", "nlargest", "plot", "nsmallest", "value_counts", "to_csv", "where"]:
     case("name.DataFrame." + name, lambda name=name: getattr(df, name))
 for name in ["str", "rolling", "cumsum", "mode", "rank", "map", "nlargest", "plot", "nunique", "quantile"]:
     case("name.Series." + name, lambda name=name: getattr(s, name))
@@ -118,16 +153,16 @@ case("reshape.info-deep-str", lambda: dfs.info(memory_usage="deep"))
 case("reshape.to_numpy-datetime-to-int", lambda: sdt.to_numpy(dtype="int64"))
 case("reshape.to_numpy-kwargs", lambda: s.to_numpy(foo=1))
 
-# describe and corr's refusals: datetime columns, rank correlations, and the forms outside the subset
+# describe and corr's refusals: datetime columns, a Series' rank correlations, and the forms outside the subset
 case("stats.describe-datetime", lambda: pd.DataFrame({"t": sdt, "a": [1, 2]}).describe())
 case("stats.series-describe-datetime", lambda: sdt.describe())
 case("stats.describe-include-unknown", lambda: df.describe(include=["timedelta"]))
-case("stats.corr-spearman", lambda: df.corr(method="spearman"))
-case("stats.corr-kendall", lambda: df.corr(method="kendall"))
 case("stats.series-corr-spearman", lambda: s.corr(s, method="spearman"))
+case("stats.series-corr-kendall", lambda: s.corr(s, method="kendall"))
 case("stats.corr-datetime", lambda: pd.DataFrame({"t": sdt, "a": [1.0, 2.0]}).corr())
 case("stats.series-corr-frame", lambda: s.corr(df))
-case("stats.series-corr-repeated-labels", lambda: pd.Series([1.0, 2.0], index=[0, 0]).corr(pd.Series([1.0, 2.0])))
+case("stats.series-cov-missing-labels", lambda: pd.Series([1., 3., 5.], index=pd.Index([None, np.nan, "x"], dtype="object"))
+     .cov(pd.Series([2., 5.], index=pd.Index([None, "x"], dtype="object"))))
 
 # groupby's refusals: several keys and lists of functions need a MultiIndex; the methods outside the subset
 gdf = pd.DataFrame({"k": ["a", "a", "b"], "j": [1, 2, 1], "n": [1, 2, 3]})
@@ -158,7 +193,6 @@ case("reach.series-all-bool-only", lambda: s.all(bool_only=True))
 case("reach.take-kwargs", lambda: s.take([0], is_copy=False))
 
 # Series arithmetic outside the subset
-case("arith.repeated-labels", lambda: pd.Series([1, 2], index=["a", "a"]) + pd.Series([10], index=["a"]))
 case("arith.with-frame", lambda: s + df)
 case("arith.datetime", lambda: sdt - sdt)
 case("arith.level", lambda: s.add(s, level=0))
@@ -169,6 +203,16 @@ case("arith.object-str", lambda: pd.Series(["a", "b"], dtype=object) + "x")
 case("arith.object-nan", lambda: pd.Series([1, np.nan], dtype=object) + 1)
 case("arith.with-object-series", lambda: s + pd.Series([1, None], dtype=object))
 case("arith.object-neg", lambda: -pd.Series([1, None], dtype=object))
+# (more than 16 repeated str labels out of order against an empty index: numpy's introsort orders their rows)
+sl = pd.Series(np.arange(18.0), index=pd.Index(list("bdxdbcdbdddccxxdac"), dtype="str"))
+se = pd.Series([], dtype=float, index=pd.Index([], dtype="str"))
+case("arith.empty-repeated-unsorted", lambda: pd.Series([], dtype="float64") + pd.Series([1, 2, 3], index=[1, 0, 1]))
+case("arith.empty-repeated-str", lambda: se.add(sl, fill_value=0))
+case("arith.repeated-str-empty", lambda: sl.add(se, fill_value=0))
+case("arith.empty-repeated-str-frames", lambda: pd.DataFrame({"a": se}).add(pd.DataFrame({"a": sl}), fill_value=0))
+case("arith.empty-repeated-str-frame-series", lambda: pd.DataFrame({"a": se}).add(sl, axis=0))
+case("arith.repeated-str-frame-empty-series", lambda: pd.DataFrame({"a": sl}).add(se, axis=0))
+case("arith.empty-repeated-str-zero-columns", lambda: pd.DataFrame(index=se.index) + pd.DataFrame(index=sl.index))
 
 # the frame arithmetic whose added all-missing columns take pandas' block-dependent dtype, and comparisons outside
 # the subset
@@ -191,6 +235,17 @@ case("category.key", lambda: pd.Series([1, 2], index=["u", "v"])[pd.Categorical(
 case("category.set-values", lambda: (lambda x: x.__setitem__(slice(None), pd.Categorical([7, 8])))(pd.Series([1, 2])))
 case("category.index", lambda: pd.Series([1, 2], index=pd.Categorical(["u", "v"])))
 case("category.compare-categorical", lambda: pd.Series(["u", "x"]) == pd.Categorical(["u", "v"]))
+# (a new row into a category column, and a smaller numpy integer or NaT into an empty column: pandas keeps those
+# dtypes by rules of its own, or makes datetime64[s])
+case("category.enlarge", lambda: (lambda f: f.loc.__setitem__(1, ["a"]))(pd.DataFrame({"c": pd.Categorical(["a"])})))
+case("cast.enlarge-empty-numpy-uint64", lambda: (lambda s: s.loc.__setitem__(1, np.uint64(2)))(pd.Series([], dtype="float64")))
+case("cast.enlarge-empty-nat", lambda: (lambda s: s.loc.__setitem__(1, pd.NaT))(pd.Series([], dtype="float64")))
+# (a list-like value at a new row label and one column key: pandas stores it in one cell, as one object, of an
+# object column; refused before the frame changes, which keeps no new row)
+_cell_list = pd.DataFrame(columns=["tags"])
+case("enlarge.cell-list-empty", lambda: _cell_list.loc.__setitem__((0, "tags"), ["blue"]))
+case("enlarge.cell-list-unchanged", lambda: (_cell_list.shape, _cell_list.index.tolist(), _cell_list["tags"].tolist()))
+case("enlarge.cell-tuple-object", lambda: pd.DataFrame({"o": [1, "a"]}).loc.__setitem__(("z", "o"), ("blue", "red")))
 case("get_dummies.sparse", lambda: pd.get_dummies(pd.Series(["a"]), sparse=True))
 case("get_dummies.series-list-prefix", lambda: pd.get_dummies(pd.Series(["a"]), prefix=["p"]))
 case("get_dummies.series-dict-prefix", lambda: pd.get_dummies(pd.Series(["a"]), prefix={"a": "p"}))
@@ -212,7 +267,14 @@ case("frame-arith.object-row", lambda: pd.DataFrame({"a": [1], "b": [2]}) + [1, 
 # parameters outside the subset
 case("param.Series.sum-min_count", lambda: s.sum(min_count=1))
 case("param.Series.sum-axis", lambda: s.sum(axis=1))
-case("param.DataFrame.sum-axis1", lambda: df.sum(axis=1))
+case("param.DataFrame.sum-axis1-str", lambda: dfs.sum(axis=1))
+case("param.DataFrame.sum-axis1-unsigned", lambda: pd.DataFrame({"a": np.array([255], dtype="uint8"), "b": np.array([2], dtype="uint8")}).sum(axis=1))
+# (axis=None, over both axes: datetime and category columns, missing values among mixed dtypes, and the mean of
+# object values that are neither numbers nor str)
+case("param.DataFrame.sum-axis-none-datetime", lambda: pd.DataFrame({"a": [1, 2], "d": sdt}).sum(axis=None))
+case("param.DataFrame.min-axis-none-category", lambda: pd.DataFrame({"c": pd.Categorical(["a", "b"])}).min(axis=None))
+case("param.DataFrame.sum-axis-none-mixed-missing", lambda: pd.DataFrame({"a": [1, 2], "s": ["x", None]}).sum(axis=None))
+case("param.DataFrame.mean-axis-none-object", lambda: pd.DataFrame({"a": [1, 2], "o": pd.Series([__import__("decimal").Decimal(1), __import__("decimal").Decimal(2)], dtype=object)}).mean(axis=None))
 case("param.sample-frac", lambda: s.sample(frac=0.5))
 case("param.sample-unseeded-random_state", lambda: s.sample(1, random_state=np.random.RandomState(0)))
 case("param.to_string", lambda: df.to_string(index=False))
@@ -235,9 +297,15 @@ case("csv.implicit-index-label-dtype", lambda: rc("a\n1,false\n", index_col=1, d
 case("csv.usecols-negative", lambda: rc("a\n1\n", usecols=[-1]))
 case("csv.usecols-past-labels", lambda: rc("a\n1,2\n", usecols=[1]))
 case("csv.usecols-past-labels-no-rows", lambda: rc("a\n", usecols=[1]))
-case("csv.usecols-callable", lambda: rc("a,b\n1,2\n", usecols=lambda c: c == "b"))
+# (a callable usecols is read, except where pandas calls it with labels of its own: without a header or names, and
+# with an implicit index)
+case("csv.usecols-callable-no-header", lambda: rc("1,2\n", header=None, usecols=lambda c: c == 1))
+case("csv.usecols-callable-implicit-index", lambda: rc("a\n1,2\n", usecols=lambda c: True))
 case("csv.uint64", lambda: rc("a\n9223372036854775808\n"))
 case("csv.below-int64", lambda: rc("a\n-9223372036854775809\n"))
+# (a missing value before an integer outside int64 and then only negative floats' texts: pandas keeps the column's
+# texts, the missing value's too, whose text is gone here)
+case("csv.missing-then-uint64-negative-float", lambda: rc("a\nNA\n9223372036854775808\n-1.5\n"))
 # (after an integer and a missing value too: pandas' str or object, so refused, not a float column)
 for text in ("1\nNA\n18446744073709551615", "1\nNA\n-9223372036854775809", "NA\n1\n18446744073709551615"):
     case("csv.wide-after-na %r" % text, lambda: pd.read_csv(io.StringIO("a\n%s\n" % text)))
@@ -461,11 +529,14 @@ case("apply.changing-frame-partial-write-axis1", _partial_write)
 # constructors beyond qcut's
 case("qcut.category", lambda: pd.qcut(pd.Series([1, 2, 3]).astype("category"), 2))
 case("qcut.datetime", lambda: pd.qcut(pd.to_datetime(pd.Series(["2020-01-01", "2020-02-01"])), 2))
-case("qcut.object", lambda: pd.qcut(pd.Series([1, 2.5, True], dtype=object), 2))
+case("qcut.object", lambda: pd.qcut(pd.Series([1, None, True], dtype=object), 2))
+case("qcut.object-float32", lambda: pd.qcut(np.array([False, np.float32(1), np.float32(2)], dtype=object), 2))
+case("qcut.object-uint8", lambda: pd.qcut(np.array([False, np.uint8(254), 256], dtype=object), 2))
+case("qcut.object-mixed-bools", lambda: pd.qcut(np.array([np.bool_(False), True], dtype=object), 2))
 case("qcut.float32", lambda: pd.qcut(np.array([1, 2, 3], dtype="float32"), 2))
 case("qcut.int32-column", lambda: pd.qcut(pd.Series([1, 2, 3]).astype("int32"), 2))
 case("qcut.list-none", lambda: pd.qcut([1.0, None, 3.0], 2))
-case("interval.str-ends", lambda: pd.Interval("a", "b"))
+case("interval.timestamp-ends", lambda: pd.Interval(pd.Timestamp("2020-01-01"), pd.Timestamp("2020-01-02")))
 case("interval.dtype-new", lambda: pd.IntervalDtype("float64", "right"))
 case("interval.index-new", lambda: pd.IntervalIndex([pd.Interval(0, 1)]))
 case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])

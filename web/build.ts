@@ -61,6 +61,11 @@ const ndSha256 = new Bun.CryptoHasher("sha256").update(readFileSync(join(here, "
 const mpSha256 = new Bun.CryptoHasher("sha256").update(readFileSync(join(here, "..", "wasm", "sagebrush-mp.wasm"))).digest("hex");
 // and the decision-tree kernel's (src/runtime/skltree.ts), fetched at the first sagebrush.skltree.dataset
 const skltreeSha256 = new Bun.CryptoHasher("sha256").update(readFileSync(join(here, "..", "wasm", "sagebrush-skltree.wasm"))).digest("hex");
+// and the browser cloud core's (web/workspace/cloud-core-wasm.ts: the drive's volume format), fetched by the cloud
+// bundle, beside it at the site's root, the first time a page syncs; it checks these bytes before compiling them
+const cloudCoreSha256 = new Bun.CryptoHasher("sha256").update(readFileSync(join(here, "..", "wasm", "sagebrush-cloud-core.wasm"))).digest("hex");
+// (the define a bundle that imports cloud-core-wasm.ts passes: the module's name with ?h=, and its sha256)
+const CLOUD_CORE_DEFINE = { __SB_CLOUD_CORE_HASH__: JSON.stringify(cloudCoreSha256) };
 // The bundled compiler and library (build/cli, scripts/build-cli.mjs) must be
 // the current sources': the library's chunks below hold that library, and
 // its modules compiled ahead by that bundle.
@@ -254,13 +259,16 @@ const mystResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(her
 const plotlyResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "plotly", "view.js")], outdir: join(here, "dist"), naming: "sagebrush-plotly.js", target: "browser", format: "esm", minify: true });
 // The Files panel's PDF preview (web/pdf/view.ts, with the vendored PDF.js: web/vendor/pdfjs), loaded by the preview
 // when a PDF is first opened; its worker is the vendored one, copied beside it unchanged (and checked against its
-// provenance), which the chunk resolves from its own URL
+// provenance) after web/pdf/polyfill.ts (what PDF.js calls that an older browser lacks), which the chunk resolves
+// from its own URL
 const pdfResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "pdf", "view.ts")], outdir: join(here, "dist"), naming: "sagebrush-pdf.js", target: "browser", format: "esm", minify: true });
 // (and PDF.js's data, which the chunk asks for by these names (web/pdf/view.ts PDF_DATA): the predefined CMaps packed
 // into one file, a 4-byte little-endian length, the JSON index { name: [offset, length] }, then the files; and the
 // JPEG 2000 and JBIG2 decoders, copied.  Every vendored file read is checked against its provenance first)
+// (the polyfill in front of the worker: a function of its own, so that none of its names meets the worker's)
+const pdfPolyfill = await Bun.build(<any>{ entrypoints: [join(here, "pdf", "polyfill.ts")], target: "browser", format: "iife", minify: true });
 const PDF_FILES = ["sagebrush-pdf.js", "sagebrush-pdf-worker.js", "sagebrush-pdf-cmaps.bin", "sagebrush-pdf-openjpeg.wasm", "sagebrush-pdf-jbig2.wasm"];
-const pdfWorkerResult = (() => {
+const pdfWorkerResult = await (async () => {
   const vdir = join(here, "vendor", "pdfjs"), prov = JSON.parse(readFileSync(join(vdir, "provenance.json"), "utf8")).files;
   const logs: string[] = [], inputs: Record<string, object> = {};
   const vendored = (f: string) => {
@@ -269,7 +277,10 @@ const pdfWorkerResult = (() => {
     if (!want || bytes.length !== want.bytes || new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== want.sha256) logs.push(`web/vendor/pdfjs/${f}: not the file provenance.json records`);
     return bytes;
   };
-  writeFileSync(join(here, "dist", "sagebrush-pdf-worker.js"), vendored("pdf.worker.min.mjs"));
+  if (!pdfPolyfill.success) logs.push(...pdfPolyfill.logs.map(String));
+  const polyfill = pdfPolyfill.success ? (await pdfPolyfill.outputs[0].text()).trimEnd() + "\n" : "";
+  writeFileSync(join(here, "dist", "sagebrush-pdf-worker.js"), Buffer.concat([Buffer.from(polyfill), vendored("pdf.worker.min.mjs")]));
+  inputs[relative(process.cwd(), join(here, "pdf", "polyfill.ts"))] = {};
   writeFileSync(join(here, "dist", "sagebrush-pdf-openjpeg.wasm"), vendored("wasm/openjpeg.wasm"));
   writeFileSync(join(here, "dist", "sagebrush-pdf-jbig2.wasm"), vendored("wasm/jbig2.wasm"));
   const names = readdirSync(join(vdir, "cmaps")).filter((f) => f.endsWith(".bcmap")).sort();
@@ -393,7 +404,7 @@ let appHash = "";
   const m = /<script id="app">([\s\S]*?)<\/script>/.exec(html)!;
   const tmp = join(here, "app.tmp.js"); // beside index.html: its imports are relative to web/
   // (without the LaTeX editor, its entry's import line is taken out first: its one use is in a branch the build drops)
-  const LATEX_IMPORT = 'import { latexBoot, latexHereFor, mountTex, texNew } from "./latex/boot.ts";\n';
+  const LATEX_IMPORT = 'import { latexBoot, latexHereFor, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";\n';
   if (m[1].split(LATEX_IMPORT).length !== 2) throw new Error("index.html must import the LaTeX editor's entry exactly once");
   writeFileSync(tmp, (LATEX ? m[1] : m[1].replace(LATEX_IMPORT, "")) + "\nexport {};\n"); // an ES module: Bun would wrap a script in an uncalled CommonJS shim
   // (SAGEBRUSH_MEASURE_IDS=keep: the size gate's identifier-stable measuring variant, never shipped: identifiers kept,
@@ -471,6 +482,8 @@ copyFileSync(join(here, "..", "wasm", "sagebrush-nd.wasm"), join(here, "dist", "
 copyFileSync(join(here, "..", "wasm", "sagebrush-mp.wasm"), join(here, "dist", "sagebrush-mp.wasm"));
 // the decision-tree kernel (sagebrush.skltree), fetched by the worker on first use; likewise not in the shell
 copyFileSync(join(here, "..", "wasm", "sagebrush-skltree.wasm"), join(here, "dist", "sagebrush-skltree.wasm"));
+// the browser cloud core (the drive's volume format), fetched by the cloud bundle on first use; likewise not in the shell
+copyFileSync(join(here, "..", "wasm", "sagebrush-cloud-core.wasm"), join(here, "dist", "sagebrush-cloud-core.wasm"));
 // The documentation indexes for the page's search box, one per language that
 // has one: Sage's library (lib/_pyjs_docsearch.py), Python's numpy, scipy and
 // standard library (lib/_python_docsearch.py), MATLAB's built-ins
@@ -542,6 +555,9 @@ copyFileSync(join(here, "viewer3d.js"), join(here, "dist", "sagebrush-viewer3d.j
 // the runner: the interpreter in an opaque-origin frame (web/runner; design/runner.md)
 mkdirSync(join(here, "dist", "runner"), { recursive: true });
 copyFileSync(join(here, "runner", "index.html"), join(here, "dist", "runner", "index.html"));
+// (the fallback runtimes' page, prototype: web/fallback/index.html, the notebook's "Python (CPython)" and "R (GNU R)")
+mkdirSync(join(here, "dist", "fallback"), { recursive: true });
+copyFileSync(join(here, "fallback", "index.html"), join(here, "dist", "fallback", "index.html"));
 const { scriptHashes } = await import("./csp.ts");
 const MIME: Record<string, string> = { tzif: "application/octet-stream", bin: "application/octet-stream", html: "text/html; charset=utf-8", js: "text/javascript", json: "application/json", wasm: "application/wasm", css: "text/css", woff2: "font/woff2", png: "image/png", svg: "image/svg+xml", webmanifest: "application/manifest+json" };
 // The engine, by its content (design/engines.md): what runs code, published
@@ -969,6 +985,7 @@ if (process.env.SAGEBRUSH_PREVIEW_HOST || process.env.SAGEBRUSH_THREADS === "1")
 }
 if (hasSite) mkdirSync(join(siteDir, "public", "embed"), { recursive: true });
 if (hasSite) mkdirSync(join(siteDir, "public", "runner"), { recursive: true });
+if (hasSite) mkdirSync(join(siteDir, "public", "fallback"), { recursive: true });
 // the shared collection page, served for /s/<id> by the site's Worker
 mkdirSync(join(here, "dist", "s"), { recursive: true });
 copyFileSync(join(here, "share-client", "view.html"), join(here, "dist", "s", "index.html"));
@@ -998,7 +1015,7 @@ if (hasSite) mkdirSync(join(siteDir, "public", "s"), { recursive: true });
 // The site's files from web/dist (the cloud overlay deploys web/site/public). Every top-level bundle is one of them,
 // or named as not for the site: a lazy chunk left off this list is a 404 on sagebrush.space (the zip export and
 // the GitHub push were, until Nov 2).
-const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", "sagebrush-space3d.js", "sagebrush-viewer3d-xr.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
+const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", "sagebrush-space3d.js", "sagebrush-viewer3d-xr.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "fallback/index.html", "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
 /** web/dist's top-level bundles the site doesn't serve: the desktop app's self-test (app/build-frontend.mjs). */
 const NOT_ON_SITE = ["sagebrush-selftest.js", "sagebrush-desktop.js", "sagebrush-ipc-probe.js", "sagebrush-terminal-probe.js"]; // (and the LaTeX editor's, sagebrush-latex*, copied below in a LaTeX build)
 {

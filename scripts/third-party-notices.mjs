@@ -46,6 +46,7 @@ const PARTS = {
   cpython: () => section("CPython"),
   expat: () => section("libexpat"),
   numpy: () => section("NumPy"),
+  pocketfft: () => section("pocketfft"),
   scipy: () => section("SciPy"),
   odepack: () => section("ODEPACK"),
   sklearn: () => section("scikit-learn"),
@@ -76,13 +77,15 @@ const PYPI = pypiBlock.split(/\n(?=### )/).map((x) => x.trim()).filter((x) => x.
 PYPI.forEach((text, i) => (PARTS["pypi-" + i] = () => text));
 const PYPI_PARTS = PYPI.map((_, i) => "pypi-" + i);
 
+// (`also`: crates of another manifest a package links too: the notebook page loads the browser cloud core's module, a
+// pinned one built from cloud-core/, its own crate outside engine/'s workspace)
 const PACKAGES = [
   { file: "engine/py/THIRD-PARTY-NOTICES.txt", what: "the Python package (wheel and sdist of `sagebrush`)", crates: ["sagebrush-py"], parts: ["matplotlib", "smalljac", "psage", "cremona", "dejavu"], artistic: "engine/py" },
   { file: "cdn/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush-web`", crates: ["sagebrush-web"], parts: ["smalljac", "psage", "cpython", "expat"] },
   // the desktop app's native code (app/src-tauri: Tauri, Wry, Tao, its
   // plugins, the platforms' bindings); its page carries the notebook's notices
   { file: "app/THIRD-PARTY-NOTICES-native.txt", what: "the desktop app's native code (app/src-tauri)", manifest: "app/src-tauri", crates: ["sagebrush-app"], parts: [], mpl: true, native: true },
-  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagebrush/native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"], parts: ["cpython", "expat", "numpy", "dragon4", "scipy", "odepack", "sklearn", "matplotlib", "seaborn", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "dejavu", "plotly", "pdfjs", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
+  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagebrush/native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"], also: [{ manifest: "cloud-core", crates: ["sagebrush-cloud-core"] }], parts: ["cpython", "expat", "numpy", "pocketfft", "dragon4", "scipy", "odepack", "sklearn", "matplotlib", "seaborn", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "dejavu", "plotly", "pdfjs", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
 ];
 
 const metas = new Map();
@@ -149,7 +152,14 @@ function gate(pkg, all) {
 
 function render(pkg) {
   ({ meta, byId, nodes } = metadata(pkg.manifest ?? "engine"));
-  const all = closure(pkg.crates);
+  let all = closure(pkg.crates);
+  // (crates of other manifests the package also links, `also`: their closures, each crate once)
+  for (const x of pkg.also ?? []) {
+    ({ meta, byId, nodes } = metadata(x.manifest));
+    const key = (p) => `${p.name} ${p.version} ${p.source ?? "own"}`;
+    const have = new Set(all.map(key));
+    all = [...all, ...closure(x.crates).filter((p) => !have.has(key(p)))];
+  }
   gate(pkg, all);
   const own = all.filter((p) => !p.source);
   const ext = all.filter((p) => p.source).sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));

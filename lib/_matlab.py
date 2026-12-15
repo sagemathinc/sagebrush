@@ -30,8 +30,15 @@ import sys as _sys
 _sys.set_int_max_str_digits(0)
 
 import numpy as np
+import _numpy as _rt
 
 __all__ = []
+
+
+def _matmul(a, b):
+    """a @ b with mtimes's arithmetic: each element's sum in order. Not NumPy's matmul, whose matrix-vector
+    products follow OpenBLAS's gemv kernels' lanes"""
+    return _rt.matmul(a, b, False, "plain")
 
 # ------------------------------------------------------------------ sentinels
 
@@ -212,17 +219,35 @@ def _program_file():
 _mfilename_fns = {}
 
 
-def mfilename_in(path, cls=None):
+def mfilename_in(path, cls=None, top=True):
     """mfilename for the code of the file at path ("" for code in no file), in class cls's file (or, for a method file
-    of an @-folder, its class): the built-in each call of it there makes, one per file"""
-    f = _mfilename_fns.get((path, cls))
+    of an @-folder, its class): the built-in each call of it there makes, one per file. top: named at the top level,
+    not in a function"""
+    key = (path, cls, top)
+    f = _mfilename_fns.get(key)
     if f is None:
         if cls is None:
             folder = _os.path.basename(_os.path.dirname(path)) if path else ""
             cls = folder[1:] if folder.startswith("@") else ""
-        f = _mfilename_fns[(path, cls)] = Builtin(lambda nargout, *args: _mfilename(path, args, cls), "mfilename",
-                                                  (0, None))
+        f = _mfilename_fns[key] = Builtin(lambda nargout, *args: _mfilename_or_own(nargout, path, args, cls, top),
+                                          "mfilename", (0, None))
     return f
+
+
+def _mfilename_or_own(nargout, path, args, cls, top=True):
+    """mfilename, or a program's own mfilename.m on the search path, which comes before the built-in (the translator
+    names this built-in directly, so the file is looked for here, Codex round 1 on #9949); a script mfilename.m named
+    in a function is refused there, as any script is, never run in the base workspace (Codex train review on #12160)"""
+    own = _path_cache.get("mfilename", _MISS)
+    if own is _MISS:
+        own = _from_path("mfilename")
+    if own is not None:
+        if not top:
+            host = _sys.modules.get("_matlab_files")
+            if host is not None and own in host.scripts:
+                return host.script_in_function("mfilename").call(nargout, list(args))
+        return own.call(nargout, list(args))
+    return _mfilename(path, args, cls)
 
 
 def _mfilename(path, args, cls=""):
@@ -927,7 +952,7 @@ def mtimes(a, b):
         raise _err("Incorrect dimensions for matrix multiplication. Check that the number of columns in the first matrix matches the number of rows in the second matrix. To operate on each element of the matrix individually, use TIMES (.*) for elementwise multiplication.", "MATLAB:innerdim")
     _matprod_finite(A, B)
     # (stored transposed: (A B)^T = B^T A^T)
-    return _finish(np.matmul(B, A), cls)
+    return _finish(_matmul(B, A), cls)
 
 
 def _lu_factors(A):
@@ -978,6 +1003,12 @@ def _rcond_estimate(A):
     anorm = float(np.max(np.sum(np.abs(A), axis=0)))
     if anorm == 0:
         return 0.0
+    ex = 0
+    if np.isinf(anorm):
+        # (a column sum past realmax from finite entries: ||A||_1 as anorm * 2^ex, the entries scaled by a
+        # power of two, exactly, so the sum doesn't overflow)
+        ex = _math.frexp(float(np.max(np.abs(A))))[1]
+        anorm = float(np.max(np.sum(np.abs(A) * _math.ldexp(1.0, -ex), axis=0)))
     e = _lu_engine(A, np.float64 if A.dtype.kind == "f" else None, divide=True, stop=True)
     if e is not None:
         # (the engine's factors and triangular solves, each as _lu_factors and _tri_solve compute them: the same
@@ -1043,7 +1074,21 @@ def _rcond_estimate(A):
             est = max(est, t)
     if not np.isfinite(est) or est == 0:
         return 0.0
-    return (1.0 / est) / anorm
+    with np.errstate(all="ignore"):
+        if ex:
+            # (1/(est * anorm * 2^ex) through frexp: est * 2^ex itself can overflow, as can 1/(est * anorm))
+            p = est * anorm
+            if np.isinf(p):
+                rc = 0.0
+            else:
+                m, k = _math.frexp(p)
+                rc = _math.ldexp(1.0 / m, -(k + ex))
+        else:
+            rc = 1.0 / est
+            # (for ||A||_1 near realmax, est is near 1/realmax and 1/est overflows: est*anorm doesn't then)
+            rc = 1.0 / (est * anorm) if np.isinf(rc) else rc / anorm
+    # (an estimate of ||A^-1||_1 never exceeds it, so rounding alone can take 1/(||A||_1 est) past 1)
+    return min(float(rc), 1.0)
 
 
 def _rcond_warn(rc):
@@ -2058,19 +2103,58 @@ def _struct1(d):
 
 class MException:
     """A caught error (try ... catch err)."""
-    __slots__ = ("identifier", "message", "stack", "cause")
+    __slots__ = ("identifier", "message", "stack", "cause", "thrown", "site")
 
     def __init__(self, identifier, message):
         self.identifier = identifier
         self.message = message
         self.stack = Struct([], (0, 1), ["file", "name", "line"])
         self.cause = Cell([], (0, 1))
+        # (an exception caught from a throw; one made by MException(...) has no stack)
+        self.thrown = False
+        # (where it was thrown, the stack isequal compares, innermost frame first, _throw_site; None until a catch
+        # names it. The stack property itself stays empty in Sagebrush)
+        self.site = None
 
 
-def caught(e):
+def _throw_site(e, at, outer):
+    """where an exception was thrown, the stack isequal compares: the functions it left on the way, each (its name, the
+    line it left at) (trace()), then the catch's frame, (its file and function, the line its try body was at), then,
+    when outer, the frames that called it, each (its file, its function, the line of the compiled code it is at); a
+    frame of the program is code compiled from MATLAB (src/matlab.ts), whose file is not a library's .py"""
+    out = list(getattr(e, "_mstack", None) or ())
+    out.append(at)
+    if outer:
+        try:
+            f = _sys._getframe(3)
+        except Exception:
+            f = None
+        while f is not None:
+            c = f.f_code
+            if not c.co_filename.endswith(".py"):
+                out.append((c.co_filename, c.co_name, f.f_lineno))
+            f = f.f_back
+    return tuple(out)
+
+
+def caught(e, at=None, outer=False):
+    """the MException a catch gets; at and outer, where it is caught (src/matlab.ts), for its stack, _throw_site"""
     if isinstance(e, MatlabError) and getattr(e, "_mexc", None) is not None:
-        return e._mexc
-    return MException(_identifier(e), _message(e))
+        m = e._mexc
+        if m.site is None and at is not None:
+            m.site = _throw_site(e, at, outer)
+        return m
+    m = MException(_identifier(e), _message(e))
+    m.thrown = True
+    if at is not None:
+        m.site = _throw_site(e, at, outer)
+    if isinstance(e, MatlabError):
+        # (caught again, as the same exception: rethrow and a second catch compare equal to it)
+        try:
+            e._mexc = m
+        except Exception:
+            pass
+    return m
 
 
 def cp(v):
@@ -2176,26 +2260,60 @@ class Anon:
 
 
 class Handle:
-    """A handle to a named function (@sin): resolved when first called."""
-    __slots__ = ("target", "name", "gen", "cls")
+    """A handle to a named function (@sin): the function the name was when the handle was made (or, for a name that
+    wasn't one then, when first called), kept as MATLAB's handle keeps what it found; called with an object whose class
+    has a method of the name, that method."""
+    __slots__ = ("target", "name", "cls", "own")
 
     def __init__(self, target, name, cls=None):
         self.target = target
         self.name = name
-        self.gen = -1
+        # (made with its function already bound: the compiler binds a local or nested function of the file the
+        # handle is in, which comes before a class's method; handle() binds the rest after construction)
+        self.own = type(target) is Function
         # (the class whose method made the handle: it resolves with that class's access)
         self.cls = cls
 
     def call(self, nargout, args):
-        # (resolved again when a class has loaded since: its methods may now take the name, _CD_GEN)
-        if self.target is None or (self.gen != _CD_GEN[0] and self.gen >= 0):
-            self.target = fn(self.name, cls=self.cls)
-            self.gen = _CD_GEN[0]
+        # (a loaded class's method of the name, for an object of the class: looked for at each call, so a class loaded
+        # after the handle was made is seen; otherwise the function bound, never looked up again when a class loads
+        # or the path changes: a built-in, a path file or a program's own function alike, TESTS on #11587, Codex final
+        # round on #9949 and Codex train review on #12160)
+        # (a handle bound to the program's own function, a local or nested one, keeps it even for an object: it comes
+        # before a class's method in MATLAB's precedence, as a direct call does, Codex train review on #12256)
+        own = self.own or (type(self.target) is Function and _workspace().get(self.name) is self.target)
+        if self.name in _CDM and not own:
+            for a in args:
+                if type(a) is Obj or type(a) is ObjArr:
+                    m = a.cls.methods.get(self.name)
+                    if m is not None and not m[2]:
+                        _cd()._check_method(a.cls, self.name, m[1], self.cls)
+                        return m[0].call(nargout, list(args))
+                    break
+        if self.target is None:
+            self.target = _handle_target(self.name)
         return self.target.call(nargout, args)
 
 
+def _handle_target(name):
+    """what a handle @name binds, apart from the classes' methods (which Handle.call dispatches to itself): the
+    workspace's function of the name, else the path file or built-in"""
+    v = _workspace().get(name)
+    if type(v) is Function:
+        return v
+    return _fn_tail(name)
+
+
 def handle(name, cls=None):
-    return Handle(None, name, cls)
+    """@name: resolved when it is made, if the name is a function then, so the handle keeps that function even if the
+    search path changes before its first call (MATLAB's handle stores the file it found, Codex round 1 on #9949); a
+    name that isn't one yet (a class's method only, say) is resolved at the first call, as before"""
+    h = Handle(None, name, cls)
+    try:
+        h.target = _handle_target(name)
+    except Exception:
+        pass
+    return h
 
 
 _CALLABLE = (Builtin, Function, Anon, Handle)
@@ -2238,7 +2356,9 @@ def _bi(*names):
 
 # (mfilename named as a value, @mfilename or feval('mfilename'), in no file: ''; a call in a file is that file's own,
 # src/matlab.ts)
-_B["mfilename"] = mfilename_in("")
+# (the built-in a handle @mfilename or feval binds: mfilename itself; the translator's direct calls look for a
+# program's own mfilename.m, Codex final round on #9949)
+_B["mfilename"] = Builtin(lambda nargout, *args: _mfilename("", args, ""), "mfilename", (0, None))
 
 
 def _bs(*names):
@@ -2284,37 +2404,34 @@ def fn(name, top=False, imports=None, cls=None):
     return _fn_tail(name, top, imports)
 
 
-# (built-ins Sagebrush added that a program's own file of the same name keeps its precedence over)
-_PATH_FIRST = frozenset(["rehash"])
-
-
 def _fn_tail(name, top=False, imports=None):
-    """the built-in, path function or script, or namespace a name is, after the workspace's functions, its imports
-    and the classes' methods"""
-    if name in _PATH_FIRST:
-        # (a built-in a file on the path may define instead: the file first, as MATLAB's precedence puts it; a script
-        # named in a function refused as any other is)
+    """the path function or script, built-in, or namespace a name is, after the workspace's functions, its imports
+    and the classes' methods. A file on the search path comes before the built-in of its name, as MATLAB's function
+    precedence order puts files in the current folder and on the path: a clock.m or magic.m there is the function
+    clock or magic. The lookup is cached per name (_path_cache) until the folders searched or their files change:
+    cd, addpath and rmpath clear it; rehash, and this program's own file changes (fclose of a .m file written,
+    delete of one, rmdir), refresh it as rehash does. The cache is read here, inline: a built-in's call costs one
+    dictionary lookup more than before, where a call to _from_path for each cost about 1.7 microseconds."""
+    f = _path_cache.get(name, _MISS)
+    if f is _MISS:
         f = _from_path(name)
-        if f is not None:
-            if not top:
-                host = _sys.modules.get("_matlab_files")
-                if host is not None and f in host.scripts:
-                    return host.script_in_function(name)
-            return f
-    b = _B.get(name)
-    if b is not None:
-        return b
-    f = _from_path(name)
     if f is not None:
         if not top:
             host = _sys.modules.get("_matlab_files")
             if host is not None and f in host.scripts:
+                # (a script named in a function: refused as any other is)
                 return host.script_in_function(name)
         return f
+    b = _B.get(name)
+    if b is not None:
+        return b
     if _namespace(name) or any(k.startswith(name + ".") for k in _B if "." in k):
         return Namespace(name)
     raise _undefined(name)
 
+
+# (a name not looked up yet in _path_cache)
+_MISS = object()
 
 # the folders addpath put on the search path, in order (absolute: lib/_matlab_files.py)
 _search_path = []
@@ -2982,6 +3099,9 @@ def field_cs(obj, name, ctx=None):
         if name in ("identifier", "message", "stack", "cause"):
             v = getattr(obj, name)
             return [Char(v) if type(v) is str else v]
+        if name == "Correction":
+            # (listed by properties; no error here suggests a fix, so it is empty)
+            return [np.zeros((0, 0))]
         raise _err("Unrecognized property \"%s\" for class \"MException\"." % name)
     if isinstance(obj, Undef):
         raise _undefined(obj.name)
@@ -4093,19 +4213,37 @@ def _numeric_blocks(v):
     return head, body
 
 
-def _hex_double(x, single=False):
-    """a value's bits in hex (MATLAB's NaN, as its own constant, has the sign bit set)"""
+def _nan_payload(x, single=False):
+    """whether a NaN carries a payload (fraction bits beyond the quiet bit): one read from a file or made by typecast,
+    whose bits are kept and shown as they are; a NaN without one is the NaN constant, whatever its sign bit here"""
     import struct as _struct
-    if x != x:
+    if single:
+        return bool(_struct.unpack(">I", _struct.pack(">f", x))[0] & 0x003FFFFF)
+    return bool(_struct.unpack(">Q", _struct.pack(">d", x))[0] & 0x0007FFFFFFFFFFFF)
+
+
+def _hex_double(x, single=False):
+    """a value's bits in hex (MATLAB's NaN, as its own constant, has the sign bit set); x may be the stored element
+    itself (a numpy float32 or float64), whose bits are read as they are: a single's signaling NaN read from a file
+    keeps its quiet bit clear, which a Python float would set (Codex train review on #12160)"""
+    import struct as _struct
+    if x != x and not _nan_payload(float(x), single):
         return "fff80000"[:8] if single else "fff8000000000000"
     if single:
+        if isinstance(x, np.float32):
+            return "%08x" % int.from_bytes(x.tobytes(), "little")
         return _struct.pack(">f", x).hex()
     return _struct.pack(">d", x).hex()
 
 
 def _round_away(v):
-    """MATLAB's round: half away from zero, as an exact integer"""
-    return int(_math.floor(v + 0.5)) if v >= 0 else -int(_math.floor(-v + 0.5))
+    """MATLAB's round: half away from zero, as an exact integer. The fraction is taken
+    exactly (|v| - floor(|v|)), not as floor(|v| + 0.5), whose addition rounds
+    0.5 - 2^-54 up to 1"""
+    a = abs(v)
+    f = _math.floor(a)
+    r = int(f) + (1 if a - f >= 0.5 else 0)
+    return r if v >= 0 else -r
 
 
 def _rat1(x, tol=None):
@@ -4168,7 +4306,9 @@ def _alt_blocks(M, a, cls, scalar, rows, cols):
         if cplx:
             texts = [["   %s   %si" % (_hex_double(float(R[i, j]), single), _hex_double(float(I[i, j]), single)) for i in range(rows)] for j in range(cols)]
             return _matrix_rows(texts, len(texts[0][0]) if rows and cols else 0, rows, cols)
-        texts = [[_hex_double(float(R[i, j]), single) for i in range(rows)] for j in range(cols)]
+        # (a single's elements as stored, float32, not R's doubles, which quiet a signaling NaN)
+        S = M if single and M.dtype == np.float32 else R
+        texts = [[_hex_double(S[i, j] if S is M else float(R[i, j]), single) for i in range(rows)] for j in range(cols)]
         return _matrix_rows(texts, (8 if single else 16) + 3, rows, cols)
     if mode == "bank":
         # (two decimals, a complex number's real part alone; 0 itself as 0)
@@ -6353,7 +6493,8 @@ def _collapse(A, dims):
     axes = [nd - k for k in dims]
     others = [ax for ax in range(nd) if ax not in axes]
     B = np.transpose(A, others + axes)
-    B = np.array(B).reshape(tuple(A.shape[ax] for ax in others) + (-1,))
+    # (the merged length given, not -1: an empty kept axis leaves -1 undetermined)
+    B = np.array(B).reshape(tuple(A.shape[ax] for ax in others) + (_prod([A.shape[ax] for ax in axes]),))
     shape = tuple(1 if ax in axes else A.shape[ax] for ax in range(nd))
     return B, shape
 
@@ -6477,9 +6618,12 @@ def _prod_axis(A, ax):
     return np.array(out, dtype=np.complex128).reshape(B.shape[:-1])
 
 
-def _cumprod_axis(A, ax):
+def _cumprod_axis(A, ax, skipnan=False):
     """the running products along axis ax: complex values multiplied one at a time by _cmul (in
-    single for complex64 values), each running product starting from the first value itself"""
+    single for complex64 values), each running product starting from the first value itself.
+    skipnan (cumprod's 'omitnan' on complex values): a value with a NaN in either part leaves the
+    running product as it is (1 before the first number), not multiplied by 1+0i, which would turn
+    an infinite part's partner into NaN (Inf*0)"""
     if A.dtype.kind != "c":
         return np.cumprod(A, axis=ax)
     one = A.dtype == np.complex64
@@ -6490,6 +6634,9 @@ def _cumprod_axis(A, ax):
         z = None
         for k in range(flat.shape[1]):
             v = complex(flat[r, k])
+            if skipnan and (v.real != v.real or v.imag != v.imag):
+                out[r, k] = 1.0 if z is None else z
+                continue
             z = v if z is None else _cmul(z, v, one)
             out[r, k] = z
     return np.moveaxis(out.reshape(B.shape), -1, ax)
@@ -6789,15 +6936,23 @@ def _logical_val(x):
 
 @_bs("any")
 def any_(x, *args):
+    if len(args) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     if type(x) is bool and not args:
         return x
     if not args and _dims(x) == (0, 0):
         return False
-    return _reduce(_logical_val(x), args, lambda A, ax: np.any((A != 0) & ~np.isnan(A), axis=ax), "any", 0.0, out_cls="logical")
+    A = _arr(x) if _isnumlike(x) else None
+    if A is not None and A.dtype.kind == "c":
+        # (any ignores NaN, and a complex value is NaN when either part is: any(complex(NaN, 1)) is false)
+        x = _box((A != 0) & ~(np.isnan(A.real) | np.isnan(A.imag)))
+    return _reduce(x, args, lambda A, ax: np.any((A != 0) & ~np.isnan(A), axis=ax), "any", 0.0, out_cls="logical")
 
 
 @_bs("all")
 def all_(x, *args):
+    if len(args) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     if type(x) is bool and not args:
         return x
     if not args and _dims(x) == (0, 0):
@@ -6823,6 +6978,9 @@ def _cum(x, args, f, name):
         # observed MATLAB R2026b, cummax([1 3 NaN 2]) is [1 3 3 3]. numpy's fmax and fmin are that accumulation)
         if "includenan" not in flags:
             f = (lambda A, ax: np.fmax.accumulate(A, axis=ax)) if name == "cummax" else (lambda A, ax: np.fmin.accumulate(A, axis=ax))
+    elif "omitnan" in flags and name == "cumprod" and A.dtype.kind == "c" and dim <= A.ndim:
+        # (an omitted NaN leaves the running product unchanged: skipped, not multiplied by 1+0i)
+        f = lambda A, ax: _cumprod_axis(A, ax, skipnan=True)
     elif "omitnan" in flags:
         A = np.where(np.isnan(A), 1.0 if name == "cumprod" else 0.0, A)
     if dim > A.ndim:
@@ -7220,6 +7378,11 @@ def _minmax(nargout, args, which):
     if A2.shape[ax] == 0:
         shp = list(A2.shape)
         shp[ax] = 0
+        if type(dim) is list:
+            # (over a dimension vector whose merged length is 0: the empty input's own size, as one dimension of
+            # size 0 keeps it; the dimensions not reduced keep their sizes, max(zeros(0,2,0,4),[],[2 3]) has 4
+            # pages, Codex round 1 on #11587)
+            shp = list(A.shape)
         e = np.zeros(tuple(shp))
         return _finish(e, oc) if nargout <= 1 else [_finish(e, oc), e.copy()]
     key = np.abs(A2) if A2.dtype.kind == "c" else A2
@@ -7749,6 +7912,18 @@ def flip_(x, dim=None):
 @_bs("rot90")
 def rot90_(x, k=1.0):
     k = _int_arg(k) % 4
+    if len(_dims(x)) > 2 and type(x) in (Cell, Struct, StrArr, ObjArr):
+        # (an N-D container: its elements in the order its indices take, rotated as numbers)
+        idx = _box(np.arange(len(x.a), dtype=float).reshape(_stored(x.shape)))
+        f = rot90_(idx, float(k))
+        return x._like([cp(x.a[int(v)]) for v in _arr(f).reshape(-1)], tuple(_dims(f)))
+    if len(_dims(x)) > 2:
+        # (an N-D array: each page rotated, as rot90's page gives, rot90(A) is permute(A, [2 1 3:n]) flipped up-down)
+        n = len(_dims(x))
+        r = cp(x)
+        for _ in range(k):
+            r = flipud_(permute_(r, _box(np.array([2.0, 1.0] + [float(d) for d in range(3, n + 1)]).reshape(-1, 1))))
+        return r
     r = cp(x)
     for _ in range(k):
         r = flipud_(transpose(r))
@@ -9025,7 +9200,7 @@ def _escapes(s):
     return "".join(out)
 
 
-_SPEC = _re.compile(r"%(?:(?P<pos>[1-9]\d*)\$)?(?P<flags>[-+ 0#]*)(?P<width>\*|\d+)?(?:\.(?P<prec>\*|\d+))?(?P<conv>[diouxXfFeEgGcsbt]|l[diouxX]|h[diouxX])")
+_SPEC = _re.compile(r"%(?:(?P<pos>[1-9]\d*)\$)?(?P<flags>[-+ 0#]*)(?P<width>\*(?:(?P<wpos>[1-9]\d*)\$)?|\d+)?(?:\.(?P<prec>\*(?:(?P<ppos>[1-9]\d*)\$)?|\d+))?(?P<conv>[diouxXfFeEgGcsbt]|l[diouxX]|h[diouxX])")
 
 
 def _parse_format(f):
@@ -9041,6 +9216,8 @@ def _parse_format(f):
                 i += 2
                 continue
             m = _SPEC.match(f, i)
+            if m and (m.group("wpos") or m.group("ppos")) and not m.group("pos"):
+                raise _err("Invalid format: a width or precision with an identifier (*m$) needs an identifier on its operator (n$).")
             if m:
                 if lit:
                     segs.append("".join(lit))
@@ -9104,8 +9281,9 @@ def _pyspec(m, conv, width=None, prec=None):
 def _nonfinite(x, m, width):
     s = "NaN" if x != x else ("Inf" if x > 0 else "-Inf")
     flags = m.group("flags") or ""
-    if "+" in flags and x == _math.inf:
-        s = "+Inf"
+    if "+" in flags and x != -_math.inf:
+        # (the + flag signs every numeric value: '+Inf' and '+NaN')
+        s = "+" + s
     w = width if width is not None else (m.group("width") or "")
     if w:
         s = s.ljust(int(w)) if "-" in flags else s.rjust(int(w))
@@ -9192,27 +9370,60 @@ def _sprintf(fmt, args):
         return "".join(segs)
     out = []
     k = 0
-    if any(s.group("pos") for s in specs):
+    if any(s.group("pos") for s in specs) and not all(s.group("pos") for s in specs):
+        # (identifiers mixed with operators without one: the output stops at the first operator unlike the first,
+        # as the formatting page's sprintf('%d %3$d %d %d',1,2,3,4) gives '1 ')
+        first = bool(specs[0].group("pos"))
+        cut = next(i for i, x in enumerate(segs) if type(x) is not str and bool(x.group("pos")) != first)
+        return _sprintf_segs(segs[:cut], args, items, owner, once=True)
+    return _sprintf_segs(segs, args, items, owner)
+
+
+def _star_int(v, what):
+    """a * width or precision's value: an integer (sprintf('%*d',2.5,7) is refused, audit B1852)"""
+    x = float(v) if type(v) is not str else _math.nan
+    if not (_math.isfinite(x) and x == _math.floor(x)):
+        raise _err("Invalid format: a * %s must be an integer." % what)
+    return int(x)
+
+
+def _pos_number(args, n, what):
+    """the value of input argument n (an identifier's n$) used as a width or precision"""
+    if n > len(args) or _numel(args[n - 1]) != 1 or _istext(args[n - 1]):
+        return None
+    return _star_int(_fmt_items([args[n - 1]])[0], what)
+
+
+def _sprintf_segs(segs, args, items, owner, once=False):
+    specs = [s for s in segs if type(s) is not str]
+    out = []
+    k = 0
+    if specs and specs[0].group("pos"):
         # (identifiers, n$: each operator formats input argument n, a scalar or a text, once through
         # the format, as the formatting operators' description gives: ('%3$s %2$s %1$s %2$s','A','B','C')
-        # is 'C B A B')
+        # is 'C B A B'; *m$ takes a width or precision from argument m; an array argument gives nothing)
+        used = [int(x.group(g)) for x in specs for g in ("pos", "wpos", "ppos") if x.group(g)]
+        if any(j <= len(args) and _numel(args[j - 1]) > 1 and not _istext(args[j - 1]) for j in used):
+            return ""
         for s in segs:
             if type(s) is str:
                 out.append(s)
                 continue
-            if not s.group("pos"):
-                raise _err("Invalid format: an operator with an identifier (n$) cannot be mixed with one without.")
+            if s.group("width") == "*" or s.group("prec") == "*":
+                raise _err("Invalid format: with an identifier (n$), a * width or precision needs its own identifier (*m$).")
             j = int(s.group("pos")) - 1
             if j >= len(args):
                 continue
-            if _numel(args[j]) > 1 and not _istext(args[j]):
-                raise _err("Invalid format: with an identifier (n$), the input argument must be a scalar or a text, not an array.")
+            width = _pos_number(args, int(s.group("wpos")), "width") if s.group("wpos") else None
+            prec = _pos_number(args, int(s.group("ppos")), "precision") if s.group("ppos") else None
+            if (s.group("wpos") and width is None) or (s.group("ppos") and prec is None):
+                continue
             item = _fmt_items([args[j]])
             if not item:
                 continue
-            r = _conv(s, item[0], None, None)
+            r = _conv(s, item[0], width, prec)
             if r is None:
-                r = "".join(_conv(s, float(ord(c)), None, None) for c in item[0])
+                r = "".join(_conv(s, float(ord(c)), width, prec) for c in item[0])
             out.append(r)
         return "".join(out)
     if not items:
@@ -9233,12 +9444,12 @@ def _sprintf(fmt, args):
             if s.group("width") == "*":
                 if k >= len(items):
                     return "".join(out)
-                width = int(items[k])
+                width = _star_int(items[k], "width")
                 k += 1
             if s.group("prec") == "*":
                 if k >= len(items):
                     return "".join(out)
-                prec = int(items[k])
+                prec = _star_int(items[k], "precision")
                 k += 1
             if k >= len(items):
                 return "".join(out)
@@ -9265,7 +9476,7 @@ def _sprintf(fmt, args):
             out.append(r)
             k += 1
             consumed = True
-        if k >= len(items) or not consumed:
+        if once or k >= len(items) or not consumed:
             break
     return "".join(out)
 
@@ -10077,10 +10288,60 @@ def _group_names(p, freespacing=False):
     return out
 
 
-def _regex(p):
-    """MATLAB's regular expression syntax as Python's"""
-    p = p.replace("(?<", "(?P<").replace("(?P<=", "(?<=").replace("(?P<!", "(?<!")
-    return p
+def _regex(p, freespacing=False):
+    """MATLAB's regular expression syntax as Python's: a named group (?<name>...) as (?P<name>...), outside a
+    character class, a comment (?#...) and an escape only ([(?<] is the class of the three characters, audit B1852;
+    [a[] is the class of a and [, and (?# [) a comment, Codex round 1 on #9253)"""
+    if "(?<" not in p:
+        return p
+    out, i, n = [], 0, len(p)
+    # (free-spacing mode, from a (?x) or (?x:...) flag group outside a character class on: # starts a comment to the
+    # end of the line, Codex final round on #9253; a [(?x] class is three characters, TESTS on #9253; or from the start
+    # with regexp's 'freespacing' option, Codex train review on #12160)
+    xmode = freespacing
+    while i < n:
+        c = p[i]
+        if c == "\\" and i + 1 < n:
+            out.append(p[i:i + 2])
+            i += 2
+            continue
+        if xmode and c == "#":
+            j = p.find("\n", i)
+            j = n if j < 0 else j
+            out.append(p[i:j])
+            i = j
+            continue
+        if c == "(" and p.startswith("(?", i):
+            fm = _re.match(r"\(\?([a-zA-Z]*)(?:-[a-zA-Z]*)?[):]", p[i:])
+            if fm and "x" in fm.group(1):
+                xmode = True
+        if p.startswith("(?#", i):
+            # (a comment: to its closing parenthesis, as it is)
+            j = p.find(")", i)
+            j = n if j < 0 else j + 1
+            out.append(p[i:j])
+            i = j
+            continue
+        if c == "[":
+            # (a class: to its closing ], which a ] first in it (after a ^) does not close; a [ in it is a character)
+            j = i + 1
+            if j < n and p[j] == "^":
+                j += 1
+            if j < n and p[j] == "]":
+                j += 1
+            while j < n and p[j] != "]":
+                j += 2 if p[j] == "\\" else 1
+            j = min(n, j + 1)
+            out.append(p[i:j])
+            i = j
+            continue
+        if p.startswith("(?<", i) and not p.startswith("(?<=", i) and not p.startswith("(?<!", i):
+            out.append("(?P<")
+            i += 3
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
 
 
 def _regex_words(p):
@@ -10119,7 +10380,23 @@ def _regex_rep(r):
             continue
         if c == "\\" and i + 1 < len(r):
             d = r[i + 1]
-            out.append({"n": "\n", "t": "\t", "\\": "\\\\", "$": "$"}.get(d, "\\" + d))
+            # (an escape the page lists is its character; any other escaped character is that character itself,
+            # '\.' a dot (audit B1852))
+            if d in "xo":
+                # (\xN and \oN: the character of that hexadecimal or octal code; \x or \o alone, the letter)
+                digits = "0123456789abcdefABCDEF" if d == "x" else "01234567"
+                j = i + 2
+                while j < len(r) and r[j] in digits:
+                    j += 1
+                if j > i + 2:
+                    ch = chr(int(r[i + 2:j], 16 if d == "x" else 8))
+                    out.append("\\\\" if ch == "\\" else ch)
+                    i = j
+                    continue
+                out.append(d)
+                i += 2
+                continue
+            out.append({"n": "\n", "t": "\t", "a": "\a", "b": "\b", "f": "\f", "r": "\r", "v": "\v", "\\": "\\\\", "$": "$"}.get(d, d))
             i += 2
             continue
         out.append(c)
@@ -10141,7 +10418,7 @@ def regexprep_(s, pat, rep, *opts):
             # ('preservecase', 'emptymatch', a match number and the rest change the result:
             # refused rather than ignored)
             raise _err("regexprep: the option '%s' is not supported in Sagebrush." % _text(o))
-    if "${" in _text(rep) or "(??@" in _text(pat) or "(?@" in _text(pat):
+    if _re.search(r"(?<!\\)(?:\\\\)*\$\{", _text(rep)) or "(??@" in _text(pat) or "(?@" in _text(pat):
         # (dynamic expressions run MATLAB code on each match: not supported, and not left as text)
         raise _err("regexprep: dynamic expressions ($" + "{...}, (??@...), (?@...)) are not supported in Sagebrush.")
     if type(s) is Cell:
@@ -10254,7 +10531,7 @@ def _regexp(nargout, s, pat, opts, flags):
             raise _err("regexp: the option '%s' is not supported in Sagebrush." % _text(o))
     if not wanted:
         wanted = ["start", "end", "tokenextents", "match", "tokens", "names", "split"]
-    rx = _re.compile(_regex(_text(pat)), flags)
+    rx = _re.compile(_regex(_text(pat), bool(flags & _re.VERBOSE)), flags)
     # (the matches kept, and per match the outputs asked for, admitted as they are found:
     # each match holds its groups, start and end a number each, match and split a char
     # array, tokens, tokenExtents and names one entry per group; past _MATCH_SLOTS the call
@@ -10759,6 +11036,36 @@ def deal_(nargout, *args):
     return cp(args[0]) if n == 1 else [cp(a) for a in args]
 
 
+def _same_handle(a, b):
+    """whether two handles to named functions are equal, MATLAB's "Compare Function Handles" page:
+    handles made from the same named function are equal (@sin, str2func('sin')); handles to a nested
+    function only when made on the same call of the function it is nested in (its function object,
+    made on each call, is the same one)"""
+    if a is b:
+        return True
+    # (the class whose method made a handle is not compared: @sin made in a method of a class with no sin method
+    # calls the same built-in as @sin made outside it, train review on #12256; what each reaches is compared below)
+    if a.name != b.name:
+        return False
+    # (the same name is not enough: equal only when both reach the same function, which a handle resolved
+    # when first called keeps; one not resolved yet is resolved now. Two audit_target.m files on the path
+    # give unequal handles, Codex round 1 on #11587)
+    def target(h):
+        if h.target is not None:
+            return h.target
+        try:
+            return fn(h.name, cls=h.cls)
+        except Exception:
+            return None
+    ta, tb = target(a), target(b)
+    if isinstance(ta, Function) or isinstance(tb, Function):
+        # (a program's own function, a file on the path or a local one: equal only to a handle to that same one)
+        return ta is tb
+    # (both the named built-in, called directly or through a class's dispatcher: the same named function, @sin made
+    # before and after a class with a sin method loads, Codex final round on #11587)
+    return ta is not None and tb is not None
+
+
 def _isequal2(a, b, nan_equal):
     ta, tb = type(a), type(b)
     if ta is Obj or tb is Obj or ta is ObjArr or tb is ObjArr:
@@ -10782,9 +11089,27 @@ def _isequal2(a, b, nan_equal):
             sb = _strings_of(b) if tb is not Cell else None
         except MatlabError:
             return False
+        # (a <missing> string is like NaN: unequal to everything under isequal, equal to a
+        # <missing> in the same place under isequaln)
+        if not nan_equal and (None in sa or None in sb):
+            return False
         return _dims(a) == _dims(b) and sa == sb
+    if ta is Handle and tb is Handle:
+        return _same_handle(a, b)
     if _iscallable(a) or _iscallable(b) or isinstance(a, HandleObj) or isinstance(b, HandleObj):
         return a is b
+    if ta is MException or tb is MException:
+        # (MException is a value object: equal when its properties are, isequal's rule for objects)
+        if ta is not tb:
+            return False
+        if a is b:
+            return True
+        if a.thrown != b.thrown or a.site != b.site:
+            # (the stack is a property too: exceptions thrown from different places differ, and two thrown at the
+            # same line of the same frames are equal, Codex round 1 on #11587 and train review on #12256)
+            return False
+        return (a.identifier == b.identifier and a.message == b.message
+                and _isequal2(a.stack, b.stack, nan_equal) and _isequal2(a.cause, b.cause, nan_equal))
     if not (_isnumlike(a) and _isnumlike(b)):
         return False
     if _dims(a) != _dims(b):
@@ -10815,6 +11140,16 @@ def properties_b(nargout, x):
 @_bi("methods")
 def methods_b(nargout, x):
     return _cd().methods_(nargout, x)
+
+
+@_bs("isvalid")
+def isvalid_(x):
+    """isvalid(h): for each handle, whether it still refers to an object (false once closed or deleted)"""
+    if type(x) is HandleArr:
+        return _box(np.array([bool(getattr(o, "valid", True)) for o in x.a], dtype=bool).reshape(_stored(x.shape)))
+    if isinstance(x, HandleObj):
+        return bool(getattr(x, "valid", True))
+    raise _err("Undefined function 'isvalid' for input arguments of type '%s'." % class_(x), "MATLAB:UndefinedFunction")
 
 
 @_bs("isobject")
@@ -10979,10 +11314,18 @@ def mexception_(ident, fmt, *args):
     return MException(_text(ident), _sprintf(_text(fmt), args))
 
 
-def _throw(err):
+def _throw(err, keep=False):
     if type(err) is MException:
         e = MatlabError(err.message, err.identifier)
-        e._mexc = err
+        # (what a catch gets is a thrown copy, its stack where it was thrown (caught() records it), err itself
+        # unchanged: throw sets the stack at the throw site, Codex final round on #11587)
+        if keep and err.thrown:
+            # (rethrow keeps a caught exception's original stack: the same exception, MathWorks' rethrow page)
+            t = err
+        else:
+            t = MException(err.identifier, err.message)
+            t.stack, t.cause, t.thrown = err.stack, err.cause, True
+        e._mexc = t
         raise e
     if type(err) is Struct:
         ident, msg = _error_args([err])
@@ -10990,8 +11333,13 @@ def _throw(err):
     raise _err("Input must be an MException object.")
 
 
-@_bi("rethrow", "throw", "throwAsCaller")
+@_bi("rethrow")
 def rethrow_(nargout, err):
+    _throw(err, True)
+
+
+@_bi("throw", "throwAsCaller")
+def throw_(nargout, err):
     _throw(err)
 
 
@@ -11083,6 +11431,13 @@ def rehash_(nargout, *args):
         if opt not in ("path", "pathreset"):
             raise _err("rehash: the option must be path, pathreset, toolbox, toolboxreset or toolboxcache.",
                        "Sagebrush:rehash:UnknownOption")
+    _rehash_path()
+    return NOVAL
+
+
+def _rehash_path():
+    """rehash path's work: names not found are looked up again; a function whose file changed, or that another file
+    now shadows, is read again, its main function's persistent variables cleared; a loaded class is kept"""
     host = _path_files()
     for k in list(_path_cache):
         v = _path_cache[k]
@@ -11101,8 +11456,13 @@ def rehash_(nargout, *args):
             if now != p:
                 newer = True
             else:
-                with open(p) as fh:
-                    text = fh.read()
+                with open(p, "rb") as fh:
+                    # (bytes decoded leniently: a file with bytes that aren't UTF-8 is compared, never an error,
+                    # Codex round 1 on #9949)
+                    text = fh.read().decode("utf-8", "replace")
+                # (with the line endings normalized as the translator's text read normalizes them: a CRLF file that is
+                # unchanged is unchanged, Codex final round on #9949)
+                text = text.replace("\r\n", "\n").replace("\r", "\n")
                 newer = hash("\n".join(text.split("\n"))) != mt[1] and _os.stat(p).st_mtime_ns >= mt[0]
         except OSError:
             newer = True
@@ -11112,7 +11472,6 @@ def rehash_(nargout, *args):
             # function shares it; a local or nested function's, which another file's may share, are kept)
             if fns:
                 _persistents.pop(fns[0], None)
-    return NOVAL
 
 
 @_bi("diary")
@@ -11257,16 +11616,37 @@ def _ws_vars(ns):
 def ws_call(name, ns, args, nargout, decl=None):
     """functions that see the caller's variables; one that gives no value where one is
     asked for (x = save) is MATLAB's error, raised before the call for those with no
-    outputs at all, as MATLAB's, so nothing is written or cleared"""
-    if nargout >= 1 and name in ("save", "clear", "clearvars"):
-        raise _err("Too many output arguments.", "MATLAB:TooManyOutputs" if name == "clearvars" else "MATLAB:maxlhs")
+    outputs at all, as MATLAB's, so nothing is written or cleared (_ws_call, after a program's own file of the
+    name, which may give one)"""
     r = _ws_call(name, ns, args, nargout, decl)
     if nargout == 1 and r is NOVAL:
         raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
     return r
 
 
+def ws_own(name):
+    """a program's own file of a workspace function's name (clear.m, save.m, ...) on the search path, else None"""
+    f = _path_cache.get(name, _MISS)
+    if f is _MISS:
+        f = _from_path(name)
+    return f
+
+
 def _ws_call(name, ns, args, nargout, decl=None):
+    f = ws_own(name)
+    if f is not None:
+        # (a program's own exist.m, which.m, ... on the search path comes before the built-in, as for any name: the
+        # translator routes these names here, so the file is looked for here too, Codex round 1 on #9949; a script
+        # of the name named in a function is refused there, as any script is, never run in the base workspace,
+        # Codex final round on #9949)
+        host = _sys.modules.get("_matlab_files")
+        if "__name__" not in ns and host is not None and f in host.scripts:
+            return host.script_in_function(name).call(nargout, list(args))
+        return f.call(nargout, list(args))
+    # (the built-in's output check, after a program's own save.m or clear.m, which may give a value: Codex train
+    # review on #12160)
+    if nargout >= 1 and name in ("save", "clear", "clearvars"):
+        raise _err("Too many output arguments.", "MATLAB:TooManyOutputs" if name == "clearvars" else "MATLAB:maxlhs")
     if name in ("clear", "clearvars"):
         tokens = [_text(a) for a in args]
         if "__name__" not in ns:
@@ -11305,10 +11685,15 @@ def _ws_call(name, ns, args, nargout, decl=None):
             return 1.0
         if kind == "var":
             return 0.0
+        host = _path_files()
+        # (a file on the path is 2 by its name, not loaded: a file with a syntax error is still a file, Codex final
+        # round on #9949)
+        if kind in (None, "file") and (type(ns.get(key)) is Function or (host is not None and host.find(n) is not None)):
+            # (a file on the search path before the built-in of its name, as the function that runs: 2, Codex round
+            # 1 on #9949)
+            return 2.0
         if kind in (None, "builtin") and n in _B:
             return 5.0
-        if kind in (None, "file") and (type(ns.get(key)) is Function or _from_path(n) is not None):
-            return 2.0
         if kind == "dir" or kind == "file" or kind is None:
             import os
             try:
@@ -12453,8 +12838,11 @@ def _civil(t):
 
 
 @_bs("clock")
-def clock_n():
+def clock_n(*args):
     import time
+    if args:
+        # (clock takes no inputs: MATLAB's own error for one, as its compatibility fixture expects)
+        raise _err("Too many input arguments.", "MATLAB:maxrhs")
     return _box(np.array([float(v) for v in _civil(time.time())]).reshape((6, 1)))
 
 
@@ -12594,7 +12982,13 @@ def _is_nan_key(k):
 
 def _sort_keys(keys):
     if keys and type(keys[0]) is complex:
-        return sorted(keys, key=lambda z: (abs(z), _math.atan2(z.imag, z.real)))
+        # (sort's order of complex numbers (_ckeys): magnitude, then phase angle in (-pi, pi], so a
+        # negative real with a -0 imaginary part, atan2's -pi, is at pi: unique(complex([-1 0], [-0 1]))
+        # is [1i -1], as sort orders them)
+        def phase(z):
+            a = _math.atan2(z.imag, z.real)
+            return _math.pi if a == -_math.pi else a
+        return sorted(keys, key=lambda z: (abs(z), phase(z)))
     return sorted(keys)
 
 
@@ -13437,7 +13831,15 @@ def _exact_int(v):
 
 def declit(text, cls):
     """int64 or uint64 of a decimal integer literal: its exact value (saturated), not the
-    nearest double's"""
+    nearest double's. A program's own int64.m or uint64.m (the workspace's function, or a file on the search path)
+    comes before the built-in, as for any name: called with the literal's double (Codex train review on #12160)"""
+    own = _workspace().get(cls)
+    if type(own) is not Function:
+        own = _path_cache.get(cls, _MISS)
+        if own is _MISS:
+            own = _from_path(cls)
+    if own is not None:
+        return _call(own, [float(text)])
     lo, hi = (-(1 << 63), (1 << 63) - 1) if cls == "int64" else (0, (1 << 64) - 1)
     return np.array([[_exact_int(min(max(int(text), lo), hi))]], dtype=_INTS[cls][0])
 
@@ -13743,6 +14145,8 @@ def rmdir_(nargout, d, *opts):
         else:
             _os.rmdir(t)
         ok = True
+        # (the function files it held, if any, are gone: names are looked up again)
+        _refresh_path()
     except OSError:
         ok = False
         if nargout == 0:
@@ -13769,6 +14173,10 @@ def delete_(nargout, *files):
             _os.remove(t)
         except OSError:
             warning_("File '%s' not found." % t)
+    if any(_istext(f) for f in files):
+        # (a deleted function file, named or matched by a pattern (*.*): the name is the built-in, or another
+        # file's, again)
+        _refresh_path()
     return NOVAL
 
 
@@ -13879,16 +14287,37 @@ def fopen_(nargout, f, mode=None, *rest):
 @_bi("fclose")
 def fclose_(nargout, fid):
     if _istext(fid) and _text(fid) == "all":
+        closed = []
         for k in list(_files):
             _files[k].fh.close()
-            del _files[k]
+            closed.append(_files.pop(k))
+        for h in closed:
+            _code_file_changed(h)
         return 0.0 if nargout else NOVAL
     k = int(_scalar(fid))
     h = _files.pop(k, None)
     if h is None:
         raise _err("Invalid file identifier.  Use fopen to generate a valid file identifier.", "MATLAB:FileIO:InvalidFid")
     h.fh.close()
+    _code_file_changed(h)
     return 0.0 if nargout else NOVAL
+
+
+def _code_file_changed(h):
+    """a .m file this program wrote and closed may now be a function another file or a built-in was: names are looked
+    up again (_fn_tail's cache)"""
+    if not str(h.mode).startswith("r") or "+" in str(h.mode):
+        if str(h.name).endswith(".m"):
+            _refresh_path()
+
+
+def _refresh_path():
+    """after this program changed files on the search path: rehash's refresh, which never makes the file operation
+    that ran it fail (a lookup that fails now is refused at the name's next use instead, Codex round 1 on #9949)"""
+    try:
+        _rehash_path()
+    except Exception:
+        _path_cache.clear()
 
 
 def _fh(fid):
@@ -14298,9 +14727,16 @@ def _handle_blocks(v):
     if type(v) is MapObj:
         return ["  Map with properties:"], ["        Count: %d\n      KeyType: %s\n    ValueType: %s" % (len(v.d), v.keytype, v.valuetype)]
     name = v._mclass.split(".")[-1]
+    if not getattr(v, "valid", True):
+        # (closed or deleted: what close(f1); f1 shows)
+        return ["  handle to deleted %s" % name], []
     if name == "Figure":
         name = "Figure (%d)" % int(_scalar(v.props.get("Number", 1.0)))
     keys = list(v.props)[:12]
+    if name == "Line":
+        # (a Line's short display in the order its page shows: the style first, then the data)
+        first = ["Color", "LineStyle", "LineWidth", "Marker", "MarkerSize", "MarkerFaceColor", "XData", "YData", "ZData"]
+        keys = [k for k in first if k in v.props]
     w = max([len(k) for k in keys] + [0])
     lines = ["    %s: %s" % (k.rjust(w), _brief(v.props[k], False) if v.props[k] is not None else "[]") for k in keys]
     return ["  %s with properties:" % name], ["\n".join(lines)] if lines else []

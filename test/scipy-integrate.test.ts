@@ -108,6 +108,25 @@ for times,h0,critical,expected in [([0.,1.],1.,[.5,1.],.02),([1.,0.],-1.,[.5,0.]
 `), "(2, 1) float64 True True True Integration successful.\n(2, 1) float64 True True True Integration successful.\n");
 });
 
+// #4324: a tcrit that is not an output time still clips the first output's
+// steps (tcur just below 1.5), then the solve continues past it to t[-1].
+// The bits are SciPy 1.18.1's (also checked live in scipy-tests/_odeint_checks.py).
+test("odeint: a critical time between outputs clips the first stop, then the solve continues", () => {
+  assert.equal(py(`
+from scipy.integrate import odeint
+calls=[]
+def ramp(y,t):
+    calls.append(t)
+    return [1.]
+sol,info=odeint(ramp,[0.],[0.,1.2,1.6],tcrit=[1.5],full_output=True)
+print([[float(v).hex() for v in row] for row in sol])
+print([float(v).hex() for v in info['tcur']],info['nst'].tolist(),info['nfe'].tolist(),info['nje'].tolist())
+print(max(calls[:info['nfe'][0]])<=1.5,float(max(calls)).hex(),len(calls),info['message'])
+`), "[['0x0.0p+0'], ['0x1.3333333333333p+0'], ['0x1.999999999999ap+0']]\n" +
+    "['0x1.7fffffffffffep+0', '0x1.07f0f688d34a2p+1'] [4, 5] [5, 6] [0, 0]\n" +
+    "True 0x1.07f0f688d34a2p+1 6 Integration successful.\n");
+});
+
 test("scipy.integrate: unimplemented options raise NotImplementedError", () => {
   const out = py(`
 import numpy as np
@@ -324,6 +343,64 @@ except ValueError as e:
   assert.equal(out, [
     "-1 False",
     "ValueError solve_ivp: the function returned an array of shape (1, 1); it must have the shape of y0, (1,)",
+    "",
+  ].join("\n"));
+});
+
+test("solve_ivp: RK45/RK23 dense output of a finite solution near the float range does not overflow (#4993)", () => {
+  assert.equal(py(`
+from scipy.integrate import solve_ivp
+M = float.fromhex("0x1.fffffffffffffp+1023")
+for m in ("RK45", "RK23"):
+    s = solve_ivp(lambda t, y: [M/4], (1, 2), [M/4], method=m, first_step=.25, atol=M/2, rtol=.125, dense_output=True)
+    print(m, s.status, [float(s.sol(x)[0]).hex() for x in (1.5, 2.0)], float(s.y[0][-1]).hex())
+`), [
+    "RK45 0 ['0x1.7ffffffffffffp+1022', '0x1.ffffffffffffep+1022'] 0x1.ffffffffffffep+1022",
+    "RK23 0 ['0x1.7ffffffffffffp+1022', '0x1.fffffffffffffp+1022'] 0x1.ffffffffffffep+1022",
+    "",
+  ].join("\n"));
+});
+
+test("solve_ivp: RK dense output near the float range: complex states, an overflowing magnitude product, no OverflowError (#4993)", () => {
+  assert.equal(py(`
+from scipy.integrate import solve_ivp
+M = float.fromhex("0x1.fffffffffffffp+1023")
+kw = dict(rtol=.125, atol=M/2)
+for m in ("RK45", "RK23"):
+    s = solve_ivp(lambda t, y: [0j], (0, 1), [complex(2.**1001, 1.)], method=m, first_step=1, dense_output=True, **kw)
+    v = s.sol(.5)[0]
+    s = solve_ivp(lambda t, y: [0j], (0, 1), [complex(2.**1001, 1.)], method=m, first_step=1, t_eval=[.5], **kw)
+    print(m, v == complex(2.**1001, 1.), s.y[0][0] == complex(2.**1001, 1.))
+s = solve_ivp(lambda t, y: [2.**1023 * (1-t)], (0, 2), [0.], method="RK23", first_step=2, dense_output=True, **kw)
+print(s.status, float(s.sol(1)[0]).hex())
+d = 11 * 2.**1017
+s = solve_ivp(lambda t, y: [d], (0, 1), [M-d], method="RK45", first_step=1, dense_output=True, **kw)
+print(float(s.y[0][-1]).hex(), float(s.sol(1)[0]) in (M, float("inf")))
+s = solve_ivp(lambda t, y: [2.**1022], (0, 1), [0.], method="RK23", first_step=1, dense_output=True, **kw)
+print(float(s.sol(8)[0]))
+`), [
+    "RK45 True True",
+    "RK23 True True",
+    "0 0x1.0000000000000p+1022",
+    "0x1.fffffffffffffp+1023 True",
+    "inf",
+    "",
+  ].join("\n"));
+});
+
+test("solve_ivp: RK45 dense output near the float range keeps a tiny finite imaginary part (#4993)", () => {
+  assert.equal(py(`
+from scipy.integrate import solve_ivp
+M = float.fromhex("0x1.fffffffffffffp+1023"); u = 2.**-1074
+for d in (2.**1021, 12 * 2.**1017):
+    kw = dict(method="RK45", first_step=1, rtol=.125, atol=M/2)
+    s = solve_ivp(lambda t, y: [complex(d, 0)], (0, 1), [complex(M-d, u)], dense_output=True, **kw)
+    v = complex(s.sol(1)[0])
+    w = complex(solve_ivp(lambda t, y: [complex(d, 0)], (0, 1), [complex(M-d, u)], t_eval=[1.], **kw).y[0][0])
+    print(v.real.hex(), v.imag.hex(), w == v)
+`), [
+    "0x1.fffffffffffffp+1023 0x0.0000000000001p-1022 True",
+    "inf 0x0.0000000000001p-1022 True",
     "",
   ].join("\n"));
 });

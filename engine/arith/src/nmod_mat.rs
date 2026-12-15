@@ -877,6 +877,18 @@ impl Mat {
                         }
                         self.d[i * cols + col] = sub_reduce32(self.d[i * cols + col], s, m.n, pinv);
                     }
+                } else if blk.len() < batch {
+                    // The whole pending column update fits in one sum:
+                    // batch_len bounds batch * (p - 1)^2 by u128::MAX.
+                    // For the 62-bit CRT primes, batch >= 16 and the
+                    // block flushes at 16, so no inner batch tests.
+                    for i in r..rows {
+                        let mut s = 0u128;
+                        for (t, &ct) in blk.iter().enumerate() {
+                            s += self.d[i * cols + ct] as u128 * self.d[(block_start + t) * cols + col] as u128;
+                        }
+                        self.d[i * cols + col] = m.sub(self.d[i * cols + col], m.reduce_u128(s));
+                    }
                 } else {
                 for i in r..rows {
                     let mut s = 0u128;
@@ -1416,6 +1428,24 @@ mod tests {
             let sq = (p as u128 - 1) * (p as u128 - 1);
             assert!(b >= 1 && b.checked_mul(sq).is_some(), "p {}", p);
             assert!(b == 1 << 30 || (b + 1).checked_mul(sq).is_none(), "p {}", p);
+        }
+    }
+
+    #[test]
+    fn pending_column_at_the_batch_boundary() {
+        // [ I  -1 ] with last row [-1 ... -1  0] has determinant
+        // -(n - 1). The last column sums n - 1 maximal products.
+        for p in [(1u64 << 62) - 57, (1u64 << 63) - 25] {
+            let m = Modulus::new(p);
+            for n in [4, 5, 6, 16, 17] {
+                let mut a = Mat::identity(n, m);
+                for i in 0..n - 1 {
+                    a.set(i, n - 1, p - 1);
+                    a.set(n - 1, i, p - 1);
+                }
+                a.set(n - 1, n - 1, 0);
+                assert_eq!(a.det(), p - (n - 1) as u64);
+            }
         }
     }
 
