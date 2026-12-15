@@ -120,6 +120,16 @@ const originDrafts = (kv) => new Drafts({ kv, project: "p", path: "", tab: "", n
   ok(!f.signedOut && kv.entries() === 1 && /isn't confirmed in CoCalc yet\. Copies not yet confirmed in CoCalc were kept/.test(st), "no notebook open, another notebook's unsaved draft left in this origin: refused, the draft and the session kept, the reason said");
 }
 {
+  const f = fakeSession(), kv = memKv(), doc = fakeDoc(), root = doc.createElement("div");
+  const ph = { cells: [{ id: "cocalc-refused-" + "ab".repeat(16), type: "markdown", code: "**Can't open a.ipynb: missing.**" }] };
+  await kv.put(draftKey("p", "a.ipynb", "old"), { kind: "draft", doc: ph, editGen: 1, time: NOW });
+  const off = new Drafts({ kv, project: "p", path: "", tab: "", now: () => NOW, clearPlaceholders: false });
+  ok(await off.unconfirmed("rev1") && await off.clearAll("rev1") === 1, "with placeholder cleanup off the original sign-out check protects the entry");
+  trustBar({ session: f.session, drafts: originDrafts(kv), root, doc });
+  await byText(root, "Sign out of Sagebrush").onclick();
+  ok(f.signedOut && !kv.entries(), "a previous page's placeholder draft clears without blocking sign-out");
+}
+{
   // (only an expired draft left: cleared, then signed out; with the contract's fake, a later files call is AUTH_LAPSED)
   const f = fakeSession({ files: { "a.ipynb": "{}" } });
   const kv = memKv();

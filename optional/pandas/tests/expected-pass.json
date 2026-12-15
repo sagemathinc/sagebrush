@@ -3,6 +3,7 @@
   "test_apply_empty.py",
   "test_apply_unique.py",
   "test_arith.py",
+  "test_arith_align.py",
   "test_array_audit.py",
   "test_array_block_layout.py",
   "test_array_bytes_fill.py",
@@ -77,6 +78,7 @@
   "test_take_any_index.py",
   "test_to_numeric.py",
   "test_to_numpy_dtype.py",
+  "test_transpose_scalars.py",
   "test_unsupported.py",
   "test_value_counts.py",
   "test_zz_grader_probe.py"
