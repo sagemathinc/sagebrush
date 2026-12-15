@@ -8,5 +8,10 @@
   "class": "none",
   "owner": "python",
   "reason": "the word resource: importlib.resources' reader of the files Sagebrush carries (a file's text, a directory's names), not a limit"
+ },
+ "src/compile.ts :: withNewline :: return astValue(rawTree(src, filename, mode, intDigits.max)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own SyntaxError for a decimal literal past sys.get_int_max_str_digits(), as its parser raises it in ast.parse (passed to pyparse, which applies it as it reads the literal): the user's setting (0 for none), CPython's check of its input, not a Sagebrush limit"
  }
 }
