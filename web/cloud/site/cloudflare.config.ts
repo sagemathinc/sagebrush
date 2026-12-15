@@ -163,9 +163,10 @@ export default defineConfig({
               // Production binds neither (web/cloud/site/test-relay-token.mjs)
               RELAY_HMAC: bindings.secret(),
               RELAY_EMAIL_DOMAIN: bindings.text("sagemath.com"),
-              // (Linux in a tab, /linux/ (src/linux.ts), for the same people as the relay: its kernel, SDK, terminal and
-              // Debian image, read by an allow list from this private bucket, which has no public URL)
-              LINUX_ASSETS: bindings.r2({ name: "sagebrush-linux-dev" }),
+              // (the Linux Worker alone has the bucket; both know the asset key, set by hand)
+              LINUX_ORIGIN: bindings.text("https://linux-dev.sagebrush.space"),
+              LINUX_ASSET_HMAC: bindings.secret(),
+              LINUX_OLD_CLEANUP: bindings.text("1"),
             }
           : {
               // (sign-in with WorkOS, sharing, and sync for SYNC_ACCOUNTS only; no dev sign-in, no test accounts, no

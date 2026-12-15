@@ -1,25 +1,45 @@
-// The /linux/ page's script (./linux.ts serves it at /linux/app.js, from ./linux-client.gen.ts: after editing this file, run
-// `node web/cloud/site/gen-linux-client.mjs`). "Start Linux": check the browser (JSPI), get a relay
-// token (POST /api/relay/token), boot Debian (unkernel, in a worker) with the relay as its network, and connect its
+// The /linux/ page's script (./dev.ts serves it at /linux/app.js, from ./linux-client.gen.ts: after editing this file, run
+// `node web/cloud/linux/gen-linux-client.mjs`). "Start Linux": get a relay token and asset cookie,
+// check the browser (JSPI), boot Debian (unkernel, in a worker) with the relay as its network, and connect its
 // console to a terminal (xterm). Its disk is the SDK's persistent data disk (in IndexedDB: the home and every change to the
 // root file system, /data/distros/debian/), for one tab at a time. "Erase my Linux disk": forget it. "Check the relay": the token, and that the relay accepts it and refuses it changed.
 // Neither ever shows the token.
 const A = "/linux/assets/";
 const SDK = A + "unkernel-0.2.0-261123-8f039c5/web.mjs";
+const XTERM_CSS = A + "xterm-6.0.0/xterm.css";
 const XTERM = A + "xterm-6.0.0/xterm.mjs";
 const DEBIAN = new URL(A + "debian-13.7-08e8344aae97.erofs", location.href).href;
 const $ = (id) => document.getElementById(id);
-// (claude and codex: the image's claude installs itself from downloads.claude.ai, which the relay doesn't reach, and it has
-// no codex. Until Claude in the tab comes, both say so plainly: /usr/local/bin is before the image's installers on PATH)
+// The relay cannot reach the image's CLI installer. Put the notices first on PATH.
 const NOTICES = `for t in claude codex; do printf '#!/bin/sh\\n# Sagebrush /linux/ (DEV): Claude and Codex in this tab come later.\\necho "%s is not available in this tab yet (Claude and Codex in the tab are coming). For now, use it on your own computer." >&2\\nexit 127\\n' "$t" > /usr/local/bin/$t && chmod 755 /usr/local/bin/$t; done`;
 const say = (s) => { $("status").textContent = s; };
 
+let refreshing = false;
 async function relayToken() {
-  const r = await fetch("/api/relay/token", { method: "POST" });
-  if (r.status === 401) throw new Error("Sign in on the home page first, then reload this page.");
-  if (r.status === 403) throw new Error("This account may not use the relay (a verified @sagemath.com sign-in only).");
+  const r = await fetch("https://dev.sagebrush.space/api/relay/token", { method: "POST", credentials: "include" });
+  if (r.status === 401) throw new Error("Sign in on https://dev.sagebrush.space in another tab, then try again.");
+  if (r.status === 403) throw new Error("This account may not use the relay. Sign in on https://dev.sagebrush.space in another tab with a verified, eligible address.");
   if (!r.ok) throw new Error(`The relay token: HTTP ${r.status}.`);
-  return r.json();
+  const { pass, ...token } = await r.json();
+  const session = await fetch("/linux/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pass }) });
+  if (!session.ok) throw new Error(`Linux session: HTTP ${session.status}.`);
+  // Range reads continue after boot. Leave the open relay connection alone.
+  if (!refreshing) {
+    refreshing = true;
+    setInterval(() => relayToken().catch((err) => say(err.message)), 5 * 60 * 1000);
+  }
+  return token;
+}
+
+function terminalStyles() {
+  return new Promise((resolve, reject) => {
+    const css = document.createElement("link");
+    css.rel = "stylesheet";
+    css.href = XTERM_CSS;
+    css.onload = resolve;
+    css.onerror = () => reject(new Error("Couldn’t load the terminal stylesheet."));
+    document.head.append(css);
+  });
 }
 // (the disk: one tab at a time holds it, by a Web Lock kept for the page's life, asked for once (locks aren't reentrant);
 //  another tab gets a copy in memory)
@@ -88,12 +108,13 @@ $("start").addEventListener("click", async () => {
   if (busy || started) return;
   setBusy(true);
   try {
+    say("Getting a relay token…");
+    const t = await relayToken();
     say("Checking this browser…");
     const uk = await import(SDK);
     const support = await uk.checkSupport();
     if (!support.ok) throw new Error(`This browser can't run Linux in a tab: ${support.problems.join("; ")}. It needs JSPI: Chrome or Edge 137 or later, Firefox 153 or later, Safari 27 or later.`);
-    say("Getting a relay token…");
-    const t = await relayToken();
+    await terminalStyles();
     const { Terminal } = await import(XTERM);
     const term = new Terminal({ cursorBlink: true, fontSize: 14, fontFamily: "monospace", scrollback: 5000 });
     term.open($("term"));
@@ -161,6 +182,7 @@ $("erase").addEventListener("click", async () => {
   try {
     if (!(await holdDisk())) return say("Another tab has your Linux disk open: close it first.");
     if (started) return say("Reload this page first (without starting Linux), then erase the disk.");
+    await relayToken();
     const uk = await import(SDK);
     await uk.resetDataDisk();
     say("Your Linux disk is erased. The next start begins with an empty one.");
