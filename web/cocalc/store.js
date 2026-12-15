@@ -39,6 +39,7 @@ const notFound = () => Object.assign(new Error("the file was deleted or renamed 
 // (one marker per page, so a real notebook's cell named "cocalc-refused" saves normally)
 const placeholderId = "cocalc-refused-" + Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 const placeholderRefused = () => Object.assign(new Error("not saved: this file couldn't be opened here"), { refused: true });
+const readOnlyRefused = () => Object.assign(new Error("not saved: read-only here"), { refused: true });
 const versionKey = (v) => (v && !v.missing ? `${v.size}:${v.mtime_ns}:${v.ino}` : null);
 const decode = (bytes) => (typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes));
 
@@ -267,8 +268,8 @@ export class CocalcProjectStore {
     // (the edit refused is still unsaved: kept here, so sign-out never drops it unasked (discardUnsaved does, when chosen))
     if (this.state === "refused" || readOnly) {
       this.refusedDoc = doc; this.refusedStamp = st;
-      if (!readOnly && this.pending && this.lastError?.code === "ARCHIVED") this.keepDraft(doc);
-      return Promise.reject(Object.assign(new Error(readOnly ? "not saved: read-only here" : this.problem ?? "not saved"), { refused: true }));
+      if ((this.pending || this.inflight) && (readOnly || this.lastError?.code === "ARCHIVED")) this.keepDraft(doc);
+      return Promise.reject(readOnly ? readOnlyRefused() : Object.assign(new Error(this.problem ?? "not saved"), { refused: true }));
     }
     // (the queued document's save is here, or a newer one's: it isn't held apart any more)
     if (this.queuedDoc != null && this.queuedStamp <= st) this.queuedDoc = null;
@@ -315,7 +316,7 @@ export class CocalcProjectStore {
   // (a draft of `doc` as asked to be saved; kept in IndexedDB; a failure to keep it is said, never silent: a plan review finding)
   keepDraft(doc) {
     if (this.isPlaceholder(doc)) return;
-    this.lastDoc = doc;
+    this.lastDoc = doc; this.lastDocGen = this.editGen;
     if (!this.drafts) return;
     // (kept again after a failure: no longer said, at once, as a draft event only: no state is re-reported, so the
     //  dialog's own detail (a failed choice's reason) stays and a dialog closed by Save as copy stays closed: a Codex review)
@@ -368,7 +369,7 @@ export class CocalcProjectStore {
     if (this.state === "missing" && this.unsynced()) throw notFound();
     // A refused write cannot start again before reconnect. Don't enqueue an unreachable waiter.
     if (this.pending && this.lastError?.code === "ARCHIVED" && (this.paused || this.state === "refused")) throw this.lastError;
-    if (this.pending && this.state === "readOnly") throw this.lastError ?? Object.assign(new Error("not saved: read-only here"), { refused: true });
+    if ((this.pending || this.inflight) && this.state === "readOnly") throw this.lastError ?? readOnlyRefused();
     if (this.pending) { this.env.clearTimeout(this.writeTimer); this.writeTimer = null; this.lastWrite = -Infinity; }
     const p = this.pending || this.inflight ? new Promise((resolve, reject) => this.waiters.push({ resolve, reject, gen: this.editGen })) : null;
     if (p) { this.pump(true); const r = await p; if (r && typeof r === "object" && r.policy === "ask") throw conflict(); }
@@ -396,6 +397,15 @@ export class CocalcProjectStore {
 
   // (sends the pending document when it may: one write on the wire, at most one per MIN_WRITE_GAP_MS)
   pump(now = false) {
+    // A read-only reconnect ends the wait, even if the old write hasn't answered yet.
+    // A requeued write may hold only stamped bytes. keepDraft kept the newest editor snapshot.
+    if (this.runOnly && (this.pending || this.waiters.length)) {
+      if (this.pending) {
+        this.pending.readOnly = true;
+        this.refusedDoc = this.lastDoc; this.refusedStamp = this.newestStamp;
+      }
+      return this.rejectWaiters(readOnlyRefused());
+    }
     if (!this.pending || this.inflight || this.closed || this.paused) return;
     if (this.asking || this.state === "missing" || this.state === "refused" || this.state === "readOnly") return; // (the page decides first: S3, F16; a file that can't be opened is never written)
     // (a retry after an error waits its backoff, and push() too when the service named the delay; an ordinary save,
@@ -439,6 +449,8 @@ export class CocalcProjectStore {
       this.diskSha = r.sha256;
       this.hostChanged = false;
     }
+    // A reconnect can change permissions during the verification read.
+    if (this.runOnly) { this.inflight = null; this.requeue(text, gen); return this.pump(); }
     const at = this.placement(), moves = this.moves;
     let reply;
     try {
@@ -495,6 +507,7 @@ export class CocalcProjectStore {
   async writeFailed(e, text, gen, answers = this.answers) {
     if (this.closed) return;
     if (this.answers !== answers) { this.inflight = null; return this.pump(); }
+    if (this.runOnly) { this.requeue(text, gen); return this.pump(); }
     const code = e?.code;
     this.lastError = e;
     this.lastFail = this.env.now();
@@ -816,12 +829,14 @@ export class CocalcProjectStore {
       this.offs.push(s.on("authLapse", () => { this.epoch++; this.paused = true; this.env.clearTimeout(this.timer); this.setState("paused"); }));
       this.offs.push(s.on("reconnected", () => {
         this.epoch++; this.paused = false; this.verifyBeforeRetry = true;
-        // ARCHIVED can arrive after the lapse. Resume the newest edit, verifying the original
+        // After ARCHIVED or a read-only reconnect, resume the newest edit, verifying the original
         // disk version before retrying, so an outside change still asks.
-        if (this.pending && this.lastError?.code === "ARCHIVED" && !this.asking) {
+        if (this.pending && (this.lastError?.code === "ARCHIVED" || this.pending.readOnly) && !this.asking) {
           if (s.caps?.write !== false && (this.refusedDoc || this.queuedDoc)) {
             const doc = this.newestOwn();
-            this.pending = { doc, text: toIpynb(doc), gen: this.editGen };
+            // Edits counted since this snapshot still need their own save.
+            const gen = this.pending.readOnly ? this.lastDocGen : this.editGen;
+            this.pending = { doc, text: toIpynb(doc), gen };
             this.refusedDoc = null; this.queuedDoc = null;
           }
           this.setState(s.caps?.write === false ? "readOnly" : "dirty");

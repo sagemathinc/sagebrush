@@ -546,15 +546,16 @@ for (const poll of [false, true]) {
 }
 // AUTH_LAPSED during a write: paused, the edit kept; on reconnect it's written
 {
-  const t = await open();
+  const t = await open(undefined, { writes: true });
   t.p.fail.write = [{ err: Object.assign(new Error("auth"), { code: "AUTH_LAPSED" }) }];
   t.store.markEdited();
-  const p = t.store.save(docOf("later"));
+  const p = Promise.allSettled([t.store.save(docOf("later")), t.store.push()]);
   await t.c.settle();
   ok(t.last().state === "paused" && t.store.unsynced(), "auth lapse mid-write: paused, still unsynced");
   t.s.emit("reconnected");
   await t.c.advance(0);
-  ok((await p) === "saved" && /later/.test(t.p.text), "reconnected: the kept edit is written");
+  const [save, push] = await p;
+  ok(save.value === "saved" && push.status === "fulfilled" && /later/.test(t.p.text), "writable reconnect: save and push resolve");
   t.store.close();
 }
 // S-27: RATE_LIMITED on a write waits retryMs
@@ -615,6 +616,8 @@ for (const poll of [false, true]) {
   const after = await t.store.save(docOf("101+9")).then(() => "saved", (e) => e.message);
   await t.c.advance(60_000);
   ok(during === "not saved: read-only here" && after === during && t.p.count("write") === 0, `read-only through a lapse and reconnect: refused, never saved, nothing written (${during}; ${after})`);
+  ok(!t.store.writesEnabled && !t.store.drafts && !t.store.pending && !t.store.waiters.length &&
+    t.store.refusedDoc?.cells[0].code === "101+9", "M1: read-only reconnect keeps the refused edit without a draft or write queue");
   t.store.close();
 }
 
@@ -628,14 +631,14 @@ function memKv(failPut = false) {
     update: async (k, f) => { if (kv.beforeUpdate) await kv.beforeUpdate(k); const r = f(structuredClone(m.get(k))); if (r === null) m.delete(k); else if (r !== undefined) m.set(k, structuredClone(r)); return r; } };
   return kv;
 }
-async function openWithDrafts(kv, tab = "t1", text = nb("x = 1"), { noSha = false, moveOnOpen = null } = {}) {
+async function openWithDrafts(kv, tab = "t1", text = nb("x = 1"), { noSha = false, moveOnOpen = null, writes = false } = {}) {
   const p = project(text), c = clock(), s = session();
   if (noSha) { const r = p.files.read; p.files.read = async (path) => { const x = await r(path); delete x.sha256; return x; }; }
   // (the opening read retried on another host after PLACEMENT_STALE: the revision changes while it's out, its event
   //  emitted before the store listens)
   if (moveOnOpen) { const r = p.files.read; p.files.read = async (path) => { p.files.read = r; s.rev = moveOnOpen; s.emit("placementChanged"); return r(path); }; }
   const drafts = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab, now: () => c.now });
-  const store = new CocalcProjectStore({ files: p.files, session: s, path: "hw/lab1.ipynb", env: c.env, drafts });
+  const store = new CocalcProjectStore({ files: p.files, session: s, path: "hw/lab1.ipynb", env: c.env, drafts, writes });
   const offers = [], states = [], docs = [];
   store.onOffer((o) => offers.push(o)); store.onState((x) => states.push(x)); store.subscribe((d) => docs.push(d));
   await store.load(); await c.settle();
@@ -792,6 +795,72 @@ async function openWithDrafts(kv, tab = "t1", text = nb("x = 1"), { noSha = fals
 const H = 3600 * 1000;
 const gated = () => { let release; const gate = new Promise((r) => (release = r)); return { gate, release }; };
 const pending = async (c, p) => Promise.race([p, c.settle().then(() => "pending")]);
+// #15981: a read-only reconnect must answer every outstanding caller before any timer runs.
+const readOnlyRefusal = (r) => r.status === "rejected" && r.reason?.refused === true && r.reason.message === "not saved: read-only here";
+for (const code of ["AUTH_LAPSED", "ARCHIVED"]) {
+  const { store, p, s, c, drafts, kv } = await openWithDrafts(memKv(), "t1", nb("x = 1"), { writes: true });
+  p.fail.write = [{ err: Object.assign(new Error(code), { code }) }];
+  store.markEdited();
+  let calls = Promise.allSettled([store.save(docOf(code === "ARCHIVED" ? "original" : "x = 2")), store.push()]);
+  await c.settle();
+  if (code === "ARCHIVED") {
+    // ARCHIVED already answered the first pair. A separate lapse allows saves to queue again.
+    ok((await calls).every((r) => r.reason?.code === code), "ARCHIVED immediately rejects save and push");
+    s.emit("authLapse");
+    store.markEdited();
+    calls = Promise.allSettled([store.save(docOf("earlier")), store.save(docOf("x = 2"))]);
+  }
+  ok(store.waiters.length === 2 && p.count("write") === 1, code + ": two callers still waiting before reconnect");
+  s.caps.write = false; s.emit("reconnected");
+  const result = await pending(c, calls);
+  ok(Array.isArray(result) && result.every(readOnlyRefusal) && store.waiters.length === 0 && store.state === "readOnly" &&
+    p.count("write") === 1 && !p.writes.length, code + ": read-only reconnect refuses both callers in the same tick without writing");
+  await drafts.queue;
+  ok(store.refusedDoc?.cells[0].code === "x = 2" && (await kv.get(drafts.key))?.doc.cells[0].code === "x = 2" &&
+    await store.clearOrigin().catch((e) => e.code) === "UNSYNCED", code + ": the edit and draft survive and block sign-out");
+  if (code === "AUTH_LAPSED") {
+    store.markEdited();
+    const [later] = await Promise.allSettled([store.save(docOf("x = 3"))]);
+    await drafts.queue;
+    ok(readOnlyRefusal(later) && (await kv.get(drafts.key))?.doc.cells[0].code === "x = 3", "read-only save updates the pending draft");
+  }
+  await c.advance(60_000);
+  ok(p.count("write") === 1 && !p.writes.length, code + ": no retry while read-only");
+  s.caps.write = true; s.emit("reconnected"); await c.advance(60_000);
+  const latest = code === "AUTH_LAPSED" ? "x = 3" : "x = 2";
+  ok(p.count("write") === 2 && p.writes.length === 1 && p.text.includes(latest) && !store.unsynced(),
+    code + ": writable again saves only the newest edit once");
+  store.close();
+}
+// The reconnect can also beat a write reply or the verification read before a write.
+for (const during of ["ARCHIVED", "verification"]) {
+  const { store, p, s, c } = await open(undefined, { writes: true });
+  if (during === "ARCHIVED") p.fail.write = [{ err: { code: "ARCHIVED" } }];
+  else s.emit("reconnected"); // the next write must verify the disk first
+  store.markEdited();
+  const calls = Promise.allSettled([store.save(docOf("waiting")), store.push()]);
+  s.emit("authLapse"); s.caps.write = false; s.emit("reconnected");
+  const result = await pending(c, calls);
+  ok(Array.isArray(result) && result.every(readOnlyRefusal) && !store.waiters.length && p.count("write") === (during === "ARCHIVED" ? 1 : 0) &&
+    store.state === "readOnly" && store.unsynced(), "late " + during + ": read-only reconnect refuses save and push before the reply");
+  store.close();
+}
+// The retry can confirm only the snapshot it holds. The next edit hasn't reached save() yet.
+{
+  const { store, p, s, c } = await open(undefined, { writes: true });
+  p.fail.write = [{ err: { code: "AUTH_LAPSED" } }];
+  store.markEdited();
+  const refused = store.save(docOf("first")).catch((e) => e.refused);
+  await c.settle();
+  store.markEdited();
+  s.caps.write = false; s.emit("reconnected"); await c.settle();
+  s.caps.write = true; s.emit("reconnected"); await c.settle();
+  ok(await refused === true && p.writes.length === 1 && store.unsynced(), "retry leaves a later edit unsaved until its snapshot arrives");
+  const latest = store.save(docOf("second"));
+  await c.advance(MIN_GAP);
+  ok(await latest === "saved" && p.writes.length === 2 && p.text.includes("second") && !store.unsynced(), "the later snapshot saves normally");
+  store.close();
+}
 // A separate lapse after ARCHIVED: even a later refusal or queue notification must survive recovery.
 for (const latest of ["refused", "queued", "readOnly"]) {
   const t = await openWithDrafts(memKv());
