@@ -978,15 +978,17 @@ jobs:
         run: |
           node scripts/web-tests.mjs run web-sync.1
           python3 -I web/sync-protocol/gen-doc-vectors.py | diff - web/sync-protocol/doc-vectors.json
-      # (#16090: E2E-2's agent tarball, a GitHub release download, kept between runs by its pinned SHA-256: the test
+      # (#16090: E2E-2's agent tarball, a GitHub release download, kept between runs by its pinned SHA-256 (in
+      # web/cloud/fleet/e2e2-agent-pin.json): the test
       # uses a cached copy only if its hash is the pin's, so a download is needed only when the pin moves)
       - name: E2E-2's agent tarball, its key (the pinned SHA-256)
         id: e2e2-agent
         # (GitHub's hosted runners only, whichever route chose the runner: a self-hosted one keeps its own /tmp)
         if: ${{ matrix.shard == 'client' && runner.environment == 'github-hosted' }}
         run: |
-          # (a pin this can't read: no key, so no cache, and the test downloads as before; never this step's failure)
-          sha=$(sed -n 's/^const AGENT *= *{ *version: *"[^"]*", *sha256: *"\([0-9a-f]\{64\}\)" *};$/\1/p' web/cloud/fleet/test-web-path-e2e.mjs || true)
+          # (the pin's own data file (the test reads it too); a pin this can't read: no key, so no cache, and the test
+          # downloads as before; never this step's failure)
+          sha=$(node -e 'try { const p = JSON.parse(require("fs").readFileSync("web/cloud/fleet/e2e2-agent-pin.json", "utf8")); if (/^[0-9a-f]{64}$/.test(p.sha256)) process.stdout.write(p.sha256); } catch {}' || true)
           if [ ${#sha} -eq 64 ]; then echo "key=e2e2-agent-$sha" >> "$GITHUB_OUTPUT"; else echo "E2E-2's agent pin unread: no cache this run"; fi
       - name: E2E-2's agent tarball, restored
         id: e2e2-agent-cache
