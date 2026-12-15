@@ -347,10 +347,6 @@ def _update(obj, values, before=None):
         _put(obj, key, values[key], True, before)
 
 
-# (the properties plotly express doesn't set when it makes a trace: set later, they follow its "type" in to_dict)
-_LATE = ("opacity", "visible", "connectgaps")
-
-
 class _Trace:
     """One line of a figure: its points, name and color (plotly's scatter3d trace, in brief)."""
     type = "scatter3d"
@@ -362,11 +358,6 @@ class _Trace:
             cached = getattr(self, "_json_coords", None)
             if cached is not None:
                 cached[("x", "y", "z").index(name)] = None
-        # (a property set after the trace was made comes after its "type" in to_dict, in the order first set, as
-        # plotly's trace keeps its properties in the order they were set)
-        order = self.__dict__.get("_order")
-        if order is not None and name in _LATE and value is not None and name not in order:
-            order.append(name)
         object.__setattr__(self, name, value)
 
     def __init__(self, x, y, z, name, color, json_coords=None):
@@ -381,18 +372,12 @@ class _Trace:
         self.hovertemplate = self.opacity = self.visible = self.connectgaps = None
         self._json_coords = list(json_coords) if json_coords is not None else [None, None, None]
         self._json_snapshot = tuple(repr(v) for v in (x, y, z))
-        self._order = []
 
     def update(self, dict1=None, overwrite=False, **kwargs):
         """plotly's trace update: dict1's properties, then the keywords' (line_width is line.width).  With
         overwrite, as plotly's batch applies them, a whole line or marker (line=...) is replaced first, from
         either, and the paths into it (line_width) are set after, in whatever order they were given.  A value
         refused stops the batch there: the ones given before it are set, and none after."""
-        # (a property first set by this call takes its place after the others in name order, as plotly's)
-        for k in sorted(k for k in set(dict1 or ()) | set(kwargs) if isinstance(k, str)):
-            v = (kwargs if k in kwargs else dict1)[k]
-            if k in _LATE and v is not None and k not in self._order:
-                self._order.append(k)
         if not overwrite:
             before = _snapshot(self)
             _update(self, dict1, before)
@@ -552,51 +537,9 @@ class Figure:
             layout["legend"] = dict(title=dict(text=self._legend_title))
         return dict(data=data, layout=layout, config=dict(responsive=True))
 
-    def to_dict(self):
-        """The figure as plotly's dict: {"data": [...], "layout": {...}}, each trace's properties in plotly's order
-        (by name, its "type" last), the layout with plotly express's defaults and plotly's default template, as
-        plotly 7.1.0's Figure.to_dict() gives for this figure; a copy, so changing it doesn't change the figure."""
-        import copy
-        from plotly._template_plotly import PLOTLY
-        f = self._figure()
-        data = []
-        for t, trace in zip(f["data"], self.data):
-            data.append({k: t[k] for k in sorted(t) if k != "type" and k not in _LATE})
-            data[-1]["type"] = t["type"]
-            data[-1].update((k, t[k]) for k in trace._order if k in t)
-        lay = f["layout"]
-        scene = {"domain": {"x": [0.0, 1.0], "y": [0.0, 1.0]}}
-        scene.update(lay["scene"])
-        layout = {"template": copy.deepcopy(PLOTLY), "scene": scene}
-        legend = dict(lay.get("legend", {}))
-        legend["tracegroupgap"] = 0
-        layout["legend"] = legend
-        if lay.get("title", {}).get("text"):  # (an empty title is none, as plotly express's: the top margin then)
-            layout["title"] = lay["title"]
-        else:
-            layout["margin"] = {"t": 60}  # (plotly express's room at the top for an untitled figure)
-        return copy.deepcopy({"data": data, "layout": layout})
-
-    def to_plotly_json(self):
-        """As to_dict(), plotly's name for it."""
-        return self.to_dict()
-
-    def to_json(self, *args, **kwargs):
-        """plotly.io.to_json of this figure."""
-        from plotly.io import to_json
-        return to_json(self, *args, **kwargs)
-
-    def write_json(self, *args, **kwargs):
-        """plotly.io.write_json of this figure."""
-        from plotly.io import write_json
-        return write_json(self, *args, **kwargs)
-
     def show(self, renderer=None, **kwargs):
-        """Display the figure through the notebook's Plotly JSON renderer (whichever renderer is named; one plotly
-        doesn't name is plotly's ValueError)."""
+        """Display the figure through the notebook's Plotly JSON renderer."""
         import builtins
-        from plotly.io import _check_renderer
-        _check_renderer(renderer)
         display = getattr(builtins, "__pyjs_display__", None)
         if display is not None:
             if display(self) is False:
@@ -1018,20 +961,6 @@ def _axis_conversion(cols, visible):
 _TYPED_INT = {"int8": "i1", "int16": "i2", "int32": "i4", "uint8": "u1", "uint16": "u2", "uint32": "u4"}
 
 
-def _list_dtype(values):
-    """The dtype plotly express's DataFrame gives a list of numbers, as pandas: float64 when any is a float or missing
-    (None, then NaN), so every group split from it keeps f8; none for integers only (narrowed by range, group by
-    group) or with an integer past 64 bits (an object column, its values exact)."""
-    nums = [v for v in values if v is not None]
-    if not nums or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in nums):
-        return ""
-    if not any(isinstance(v, float) for v in nums) and len(nums) == len(values):
-        return ""  # (integers only: narrowed by range, group by group)
-    if any(isinstance(v, int) and not -2 ** 63 <= v < 2 ** 64 for v in nums):
-        return "object"  # (an integer past 64 bits: pandas keeps an object column, each value exact, a plain list)
-    return "float64"  # (a missing value is NaN in it)
-
-
 def _json_column(values, dtype=None):
     """Plotly's public typed-array JSON representation, observed through to_dict().
 
@@ -1046,14 +975,6 @@ def _json_column(values, dtype=None):
         return _json_ndarray(values)
     dtype = str(dtype if dtype is not None else getattr(values, "dtype", ""))
     values = values.tolist() if hasattr(values, "tolist") else list(values)
-    if dtype == "object":
-        return [_json_value(v) for v in values]  # (an object column: its values as they are, a plain array)
-    if dtype == "float64" and values and all(v is None or (isinstance(v, (int, float)) and not isinstance(v, bool))
-                                             for v in values):
-        # (a float64 column made from a list, as pandas makes it: a missing value NaN, kept with any infinity in the
-        # typed array, as plotly writes a float64 array)
-        floats = [float("nan") if v is None else float(v) for v in values]
-        return dict(dtype="f8", bdata=base64.b64encode(struct.pack("<%dd" % len(floats), *floats)).decode("ascii"))
     # JSON has no NaN or infinity literals. Missing values remain explicit gaps,
     # including a column that mixes None with a non-finite floating-point value.
     values = [None if isinstance(v, float) and not math.isfinite(v) else v for v in values]
@@ -1162,14 +1083,14 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
             # Series integer keys are labels; groups below contain positions.
             # tolist also converts NumPy scalars to JSON-serializable Python values.
             values = original.tolist() if hasattr(original, "tolist") else original
-            originals.append((values, dtype or _list_dtype(values)))
+            originals.append((values, dtype))
             cols.append(_values(values))
         else:
             names.append(labels.get(key, key))
             v = v if hasattr(v, "tolist") else list(v)
             dtype = str(getattr(v, "dtype", ""))
             values = v.tolist() if hasattr(v, "tolist") else v
-            originals.append((values, dtype or _list_dtype(values)))
+            originals.append((values, dtype))
             cols.append(_values(values))
     n = len(cols[0])
     for k, (key, before) in enumerate((("y", "['x']"), ("z", "['x', 'y']")), 1):
