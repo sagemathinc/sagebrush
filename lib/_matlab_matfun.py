@@ -266,7 +266,9 @@ def _taylor(Tb, deriv, tol, maxterms):
     last term at most tol |F| and mu max_{0<=r<m} omega_{k+1+r} / r! |(Tb - s)^(k+1)/(k+1)!| <= tol |F|
     too, omega_j = max |f^(j)| over the block's eigenvalues, mu = |(I - |N|)^-1 e| (N the strictly
     upper triangular part of Tb): a bound on the series' remainder, so zero derivatives (a polynomial f)
-    do not end it early; (F, whether the series converged)"""
+    do not end it early; (F, whether the series converged). A series whose terms grew far beyond the sum
+    (cancellation: eps times the largest term above sqrt(eps) times the sum, as for a block whose eigenvalues
+    are far apart) does not count as converged: its sum has lost its digits"""
     m = Tb.shape[0]
     lam = np.array(np.diag(Tb))
     s = complex(np.sum(lam)) / m
@@ -286,27 +288,32 @@ def _taylor(Tb, deriv, tol, maxterms):
             omega[j] = float(np.max(np.abs(np.asarray(deriv(lam, j), dtype=np.complex128))))
         return omega[j]
     P = I
+    big = [_norm1(F)]
+
+    def done(F, conv):
+        return F, conv and _EPS * big[0] <= _math.sqrt(_EPS) * max(_norm1(F), _math.ldexp(1.0, -1000))
     for k in range(1, maxterms + 1):
         P = P @ M / k
         if not np.any(P):
-            return F, True
+            return done(F, True)
         term = complex(deriv(s, k)) * P
+        big[0] = max(big[0], _norm1(term))
         F = F + term
         if not np.all(np.isfinite(F)):
-            return F, True
+            return done(F, True)
         nF = _norm1(F)
         if k >= m - 1 and _norm1(term) <= tol * nF:
             Pn = P @ M / (k + 1)
             if not np.any(Pn):
-                return F, True
+                return done(F, True)
             d, fact = 0.0, 1.0
             for r in range(m):
                 if r:
                     fact *= r
                 d = max(d, om(k + 1 + r) / fact)
             if d == 0 or mu * d * _norm1(Pn) <= tol * nF:
-                return F, True
-    return F, False
+                return done(F, True)
+    return done(F, False)
 
 
 def _trisolve(U, b):
@@ -325,6 +332,45 @@ def _diag_idx(n, d):
     j = i + d
     K = i.reshape((-1, 1)) + np.arange(1, d).reshape((1, -1)) if d > 1 else None
     return i, j, K
+
+
+def _sylvester_inv_sep(A, B, sylv):
+    """1/sep(T_ii, T_jj), sep the smallest singular value of K: X -> T_ii X - X T_jj. Exactly, from the
+    Kronecker matrix of K, when the blocks are small (m k <= 256); otherwise by alternating iteration with K^-1
+    (sylv) and its adjoint (A^H Y - Y B^H = C), which finds the largest singular value of a non-normal K^-1
+    where plain power iteration does not; inf when a solve overflows"""
+    m, k = A.shape[0], B.shape[0]
+    if m * k <= 256:
+        K = np.kron(np.eye(k), A) - np.kron(B.T, np.eye(m))
+        # (by the real embedding [Re -Im; Im Re], whose singular values are K's, each twice: the engine's numpy
+        # has no complex SVD)
+        Kr, Ki = np.real(K), np.imag(K)
+        E = np.concatenate([np.concatenate([Kr, -Ki], axis=1), np.concatenate([Ki, Kr], axis=1)], axis=0)
+        s = np.linalg.svd(E, compute_uv=False)
+        smin = float(s[-1]) if s.size else 0.0
+        return _math.inf if smin == 0 else 1.0 / smin
+    Ah, Bh = np.conj(A.T), np.conj(B.T)
+    I = np.eye(m, dtype=np.complex128)
+
+    def sylv_adj(C):
+        # (A^H lower triangular, B^H lower triangular: columns from the last)
+        Y = np.zeros(C.shape, dtype=np.complex128)
+        for c in range(k - 1, -1, -1):
+            rhs = C[:, c] + Y[:, c + 1:] @ Bh[c + 1:, c]
+            Y[:, c] = _trisolve(np.conj((Ah - Bh[c, c] * I).T[::-1, ::-1]), rhs[::-1])[::-1]
+        return Y
+    C = np.ones((m, k), dtype=np.complex128) + 1j * np.arange(m * k).reshape((m, k)) / (m * k)
+    C = C / np.linalg.norm(C)
+    g = 0.0
+    for _ in range(6):
+        Z = sylv_adj(sylv(C))
+        g = float(np.linalg.norm(Z))
+        if not np.isfinite(g):
+            return _math.inf
+        if g == 0:
+            return 0.0
+        C = Z / g
+    return _math.sqrt(g)
 
 
 def _parlett(T, deriv, close, tol, maxterms, Q=None):
@@ -363,6 +409,10 @@ def _parlett(T, deriv, close, tol, maxterms, Q=None):
                     num = num + np.sum(np.where(a == 0, 0j, a * F[K, jj]) - np.where(b == 0, 0j, F[ii, K] * b), axis=1)
                 F[i, j] = num / (T[j, j] - T[i, i])
             return F, Q, ok
+        err = {}
+        for b in range(nb):
+            (i0, i1) = blocks[b]
+            err[(b, b)] = _EPS * (i1 - i0) * float(np.linalg.norm(F[i0:i1, i0:i1]))
         for d in range(1, nb):
             for b in range(nb - d):
                 (i0, i1), (j0, j1) = blocks[b], blocks[b + d]
@@ -372,56 +422,59 @@ def _parlett(T, deriv, close, tol, maxterms, Q=None):
                 # (T_ii X - X T_jj = rhs, a column of X at a time)
                 A = np.array(T[i0:i1, i0:i1])
                 B = np.array(T[j0:j1, j0:j1])
-                X = np.zeros(rhs.shape, dtype=np.complex128)
                 I = np.eye(i1 - i0, dtype=np.complex128)
-                for c in range(j1 - j0):
-                    X[:, c] = _trisolve(A - B[c, c] * I, rhs[:, c] + X[:, :c] @ B[:c, c])
+
+                def sylv(C):
+                    X = np.zeros(C.shape, dtype=np.complex128)
+                    for c in range(j1 - j0):
+                        X[:, c] = _trisolve(A - B[c, c] * I, C[:, c] + X[:, :c] @ B[:c, c])
+                    return X
+                X = sylv(rhs)
                 F[i0:i1, j0:j1] = X
+                # (a first-order forward error estimate carried through the recurrence: each block's error is
+                # its own rounding (the terms of rhs) plus the errors of the blocks rhs is made of, divided by
+                # sep; close, non-normal blocks make errors compound along the chain, so that each step looks
+                # well conditioned while the result is lost: Codex rounds 2-4 on #16548)
+                nrm = lambda M: float(np.linalg.norm(M))
+                Tij = nrm(T[i0:i1, j0:j1])
+                terms = nrm(F[i0:i1, i0:i1]) * Tij + Tij * nrm(F[j0:j1, j0:j1])
+                prop = Tij * (err[(b, b)] + err[(b + d, b + d)])
+                for c in range(b + 1, b + d):
+                    (k0, k1) = blocks[c]
+                    terms += nrm(F[i0:i1, k0:k1]) * nrm(T[k0:k1, j0:j1]) + nrm(T[i0:i1, k0:k1]) * nrm(F[k0:k1, j0:j1])
+                    prop += err[(b, c)] * nrm(T[k0:k1, j0:j1]) + nrm(T[i0:i1, k0:k1]) * err[(c, b + d)]
+                inv_sep = _sylvester_inv_sep(A, B, sylv)
+                err[(b, b + d)] = inv_sep * (_EPS * terms + prop) + _EPS * nrm(X)
+    if nb < n and len(blocks) > 1:
+        diag = max(float(np.linalg.norm(F[i0:i1, i0:i1])) for (i0, i1) in blocks)
+        worst = max(err[key] for key in err if key[0] != key[1])
+        if not (worst <= _math.sqrt(_EPS) * max(1.0, diag)):
+            ok = False
     return F, Q, ok
 
 
-def _risky_gap(T, tol):
-    """the largest eigenvalue gap between two of the blocks the tolerance tol makes (after the reordering that
-    makes them contiguous) whose block Parlett recurrence is ill-conditioned, or None. The Sylvester equation
-    between blocks i and j, a gap g apart, has sensitivity about (1 + nu_i/g)^(m_i-1) (1 + nu_j/g)^(m_j-1), nu the
-    size of a block's own strictly upper part and m its size; a pair is risky when that passes 1/sqrt(eps). A
-    block with no internal coupling (a zero block next to an eigenvalue 50) is never risky, whatever its size"""
-    Tr = np.array(T, dtype=np.complex128)
-    blocks, _ = _blocks(Tr, None, lambda a, b: abs(a - b) <= tol)
-    lam = np.diag(Tr)
-    info = []
-    for (i0, i1) in blocks:
-        nu = _norm1(np.triu(Tr[i0:i1, i0:i1], 1))
-        info.append((lam[i0:i1], i1 - i0, nu))
-    worst = None
-    limit = _math.log(1 / _math.sqrt(_EPS))
-    for x in range(len(info)):
-        for y in range(x + 1, len(info)):
-            lx, mx, nx = info[x]
-            ly, my, ny = info[y]
-            g = float(np.min(np.abs(lx[:, None] - ly[None, :])))
-            if g == 0:
-                continue
-            growth = (mx - 1) * _math.log1p(nx / g) + (my - 1) * _math.log1p(ny / g)
-            if growth > limit:
-                worst = g if worst is None else max(worst, g)
-    return worst
-
-
 def _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms):
-    """f(A)'s triangular-form pieces (Q, F, Z, ok) by _parlett, with blocks merged where the block Parlett
-    recurrence between them would be ill-conditioned (_risky_gap): interleaved eigenvalues 1 and 1.1 with
-    couplings of 3 and TolBlk 0.1 made two non-normal blocks whose recurrence lost the result entirely (Codex
-    final round on #16548); merged, the block is evaluated by its Taylor series. The tolerance only grows past
-    TolBlk when a pair is risky"""
+    """f(A)'s triangular-form pieces (Q, F, Z, ok) by the Davies-Higham Schur-Parlett method as published, the
+    blocking tolerance TolBlk (MATLAB's default 0.1) as given; ok is False when a Taylor series did not converge
+    or a block Parlett step was too ill-conditioned to trust (_parlett), so funm reports exitflag 1 and warns
+    rather than returning an inaccurate result as a success (Codex rounds 2-4 on #16548; ruling: no custom
+    re-blocking)"""
     Q, T = _triangular_form(A)
+    lam = np.array(np.diag(T))
+    spread = float(np.max(np.abs(lam[:, None] - lam[None, :]))) if lam.size else 0.0
+    F, Z, ok = _parlett(np.array(T), deriv, lambda a, b, t=tol_blk: abs(a - b) <= t, tol_tay, maxterms)
+    # (a result the error estimates don't trust is retried with TolBlk doubled, up to four times, as a user
+    # would with funm's TolBlk option: merged blocks are evaluated by Taylor, whose own cancellation check
+    # (_taylor) rejects a merge of far-apart eigenvalues; the first trusted result is kept, else the first,
+    # flagged)
     tol = tol_blk
-    for _ in range(64):
-        g = _risky_gap(T, tol)
-        if g is None:
+    for _ in range(4):
+        if ok or tol >= spread:
             break
-        tol = g * (1 + 1e-12)
-    F, Z, ok = _parlett(T, deriv, lambda a, b, t=tol: abs(a - b) <= t, tol_tay, maxterms)
+        tol = 2 * tol
+        F2, Z2, ok2 = _parlett(np.array(T), deriv, lambda a, b, t=tol: abs(a - b) <= t, tol_tay, maxterms)
+        if ok2:
+            F, Z, ok = F2, Z2, True
     return Q, F, Z, ok
 
 
@@ -902,5 +955,6 @@ def funm(nargout, x, f, options=None):
             Fm = _real_if(Fm, A.dtype.kind == "c", n)
         F = _box(np.array(np.asarray(Fm).T))
     if not ok and nargout < 2:
-        _m.warning_("funm: a Taylor series did not converge in %d terms; the result may be inaccurate." % maxterms)
+        _m.warning_("funm: the result may be inaccurate: a Taylor series did not converge in %d terms, or eigenvalues "
+                    "just over TolBlk apart made a block Parlett step ill-conditioned (a larger TolBlk may help)." % maxterms)
     return F if nargout < 2 else [F, 0.0 if ok else 1.0]

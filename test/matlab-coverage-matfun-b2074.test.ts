@@ -138,7 +138,13 @@ test("B2074 final round: funm on interleaved close eigenvalues with large coupli
     // (but well-separated eigenvalues stay in their own blocks: a zero block next to 50, A^2 = 50 A, so sin(A) and
     // cos(A) have the entries sin(50) and cos(50)-1; at size 10 they were merged into one Taylor block, Codex round
     // 3 on #16548)
+    // (an upper bidiagonal matrix, eigenvalues 1:0.25:2 four times each and couplings 4: published Davies-Higham
+    // blocking at TolBlk 0.1 makes blocks whose Parlett recurrence compounds rounding errors; the forward error
+    // estimate rejects that and TolBlk is widened until the result is trusted, Codex round 4 on #16548; the
+    // reference -1.5937e-07 and 2.2473e-06 also come from (expm(iB) - expm(-iB))/(2i) and its cosine)
+    "B = diag(kron(1:0.25:2, ones(1, 4))) + 4*diag(ones(19, 1), 1); [F, k] = funm(B, @sin); [G, j] = funm(B, @cos);",
+    "S = (expm(1i*B) - expm(-1i*B))/(2i); C = (expm(1i*B) + expm(-1i*B))/2; fprintf('%d %d\\n', abs(F(1, 20) - real(S(1, 20))) < 1e-12 && abs(G(1, 20) - real(C(1, 20))) < 1e-12, k == 0 && j == 0);",
     "ok = true; for n = 8:12, A = zeros(n); A(:, n) = 50; [F, k] = funm(A, @sin); [G, j] = funm(A, @cos); ok = ok && abs(F(1, n) - sin(50)) < 1e-13 && abs(G(1, n) - (cos(50) - 1)) < 1e-13 && k == 0 && j == 0; end; fprintf('%d\\n', ok);",
   ].join("\n"));
-  assert.deepEqual(lines(out), ["1 0", "1 1", "1", "1"]);
+  assert.deepEqual(lines(out), ["1 0", "1 1", "1", "1 1", "1"]);
 });

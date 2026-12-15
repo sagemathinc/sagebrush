@@ -34,22 +34,17 @@
   "owner": "MATLAB front end",
   "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
  },
- "lib/_matlab_matfun.py :: _parlett_checked :: F, Z, ok = _parlett(T, deriv, lambda a, b, t=tol: abs(a - b) <= t, tol_tay, maxterms) #0": {
+ "lib/_matlab_matfun.py :: _parlett_checked :: F, Z, ok = _parlett(np.array(T), deriv, lambda a, b, t=tol_blk: abs(a - b) <= t, tol_tay, maxterms) #0": {
   "class": "none",
   "owner": "MATLAB front end",
-  "reason": "refuses nothing: the census matches 'limit'/'tol' in funm's Schur-Parlett blocking (block tolerance and the ill-conditioning limit that merges blocks); no computation is capped"
+  "reason": "refuses nothing: the census matches 'tol' in funm's Davies-Higham blocking tolerance (TolBlk, widened when the forward error estimate rejects a result); no computation is capped"
+ },
+ "lib/_matlab_matfun.py :: _parlett_checked :: F2, Z2, ok2 = _parlett(np.array(T), deriv, lambda a, b, t=tol: abs(a - b) <= t, tol_tay, maxterms) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'tol' in funm's Davies-Higham blocking tolerance (TolBlk, widened when the forward error estimate rejects a result); no computation is capped"
  },
  "lib/_matlab_matfun.py :: _parlett_checked :: def _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms): #0": {
-  "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "refuses nothing: the census matches 'limit'/'tol' in funm's Schur-Parlett blocking (block tolerance and the ill-conditioning limit that merges blocks); no computation is capped"
- },
- "lib/_matlab_matfun.py :: _risky_gap :: if growth > limit: #0": {
-  "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "refuses nothing: the census matches 'limit'/'tol' in funm's Schur-Parlett blocking (block tolerance and the ill-conditioning limit that merges blocks); no computation is capped"
- },
- "lib/_matlab_matfun.py :: _risky_gap :: limit = _math.log(1 / _math.sqrt(_EPS)) #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "refuses nothing: the census matches 'limit'/'tol' in funm's Schur-Parlett blocking (block tolerance and the ill-conditioning limit that merges blocks); no computation is capped"
@@ -74,15 +69,15 @@
   "owner": "MATLAB front end",
   "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
  },
+ "lib/_matlab_matfun.py :: funm :: \"just over TolBlk apart made a block Parlett step ill-conditioned (a larger TolBlk may help).\" % maxterms) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
  "lib/_matlab_matfun.py :: funm :: Q, Fm, Z, ok = _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms) #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "refuses nothing: the census matches 'limit'/'tol' in funm's Schur-Parlett blocking (block tolerance and the ill-conditioning limit that merges blocks); no computation is capped"
- },
- "lib/_matlab_matfun.py :: funm :: _m.warning_(\"funm: a Taylor series did not converge in %d terms; the result may be inaccurate.\" % maxterms) #0": {
-  "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
  },
  "lib/_matlab_matfun.py :: funm :: if \"MaxTerms\" in d and _m._numel(d[\"MaxTerms\"]): #0": {
   "class": "none",
