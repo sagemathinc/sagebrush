@@ -12,7 +12,7 @@ import { makeGitHub } from "./github.mjs";
 import { gitOps, SHA, SYNC_PATHS } from "./git.mjs";
 import { enabledAt } from "./flag.mjs";
 import { pinsStateAt } from "./pins.mjs";
-import { decideDeploy, baselineOf, adoptionOf } from "../deploy/gates.mjs";
+import { decideDeploy, baselineOf, adoptionOf, WORKFLOW_CREATOR } from "../deploy/gates.mjs";
 import { readRecords } from "../deploy/records.mjs";
 import { derive } from "../deploy/release-id.mjs";
 import { reportedVersion } from "../deploy/dev-state.mjs";
@@ -231,8 +231,14 @@ export async function planCycle({ gh, git, repo, checkoutHead, nOf, inputs = { e
   const out = { repo, head, main: head, lock: head, enabled };
 
   const { records, complete } = await readRecords(gh, repo);
-  if (!complete) { out.deploy = { action: "skip", reason: "the dev-site records weren't all read" }; return out; }
   const base = baselineOf(records);
+  // (#5701: records only accumulate, so a list cut short at readRecords' pages is the normal case once there are more
+  //  than 200.  Every decision here reads the records from the newest back to the baseline (haltOf stops at the newest
+  //  success; adoption and decideDeploy read the baseline and what is newer), and baselineOf takes the newest record
+  //  that qualifies, so a newest-first prefix holding a baseline the workflow wrote decides exactly as the whole list
+  //  would.  Not a seed: the seed qualifies only as the oldest record of all, which a cut-short list can't show.  With
+  //  no such baseline in what was read, it waits, as before.)
+  if (!complete && !(base && base.creator === WORKFLOW_CREATOR && base.seed !== true)) { out.deploy = { action: "skip", reason: "the dev-site records weren't all read, and no baseline the workflow wrote is among the newest read" }; return out; }
   // (adopt_run: the adopted run's live deploy, for the prior-state check only; every gate stays the real baseline's)
   const adoption = inputs.adoptRun ? await adoptionFor(gh, git, repo, records, inputs.adoptRun, nOf, head) : null;
   // (from here, `main` is C: the commit checked, built, deployed and recorded)

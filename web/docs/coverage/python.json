@@ -253,7 +253,9 @@
       "id": "statistics",
       "title": "Statistics (scipy.stats)",
       "catalog": {
-        "files": [],
+        "files": [
+          "scipy-stats.json"
+        ],
         "tags": []
       },
       "suites": [
@@ -261,6 +263,20 @@
         "scipy-tests/test_stats_funcs.py"
       ],
       "search": "scipy.stats"
+    },
+    {
+      "id": "signal-processing",
+      "title": "Signal processing (scipy.signal)",
+      "catalog": {
+        "files": [
+          "scipy-signal.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "scipy-tests/test_signal.py"
+      ],
+      "search": "scipy.signal"
     },
     {
       "id": "machine-learning",

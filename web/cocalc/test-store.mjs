@@ -102,6 +102,10 @@ async function open(text = nb("x = 1"), o = {}) {
 {
   const t = await open(nb("y"), { write: false });
   ok(t.last().state === "readOnly", "read-only caps: state readOnly");
+  // (#6276: run-only, so the page locks its edits and keeps its runs; a writable session's store isn't)
+  const w = await open(nb("y"));
+  ok(t.store.runOnly === true && w.store.runOnly === false, `read-only caps: runOnly, writable caps: not (${t.store.runOnly}, ${w.store.runOnly})`);
+  w.store.close();
   t.store.close();
 }
 // S-33 / F17: too large, invalid JSON, missing: a placeholder, nothing read beyond what's needed, nothing written
@@ -334,6 +338,57 @@ for (const outcome of ["ok", "AUTH_LAPSED"]) {
 }
 // ---- the save path (M2; annex §1.5, §1.7)
 const docOf = (src) => ({ name: "lab1", mode: "python", cells: [{ id: "c1", type: "code", code: src }] });
+for (const poll of [false, true]) {
+  const t = await open(undefined, { writes: true });
+  t.p.fail.write = [{ land: true, err: { code: "OFFLINE" } }];
+  const doc = docOf("reply lost");
+  t.store.markEdited();
+  const first = t.store.save(doc);
+  await t.c.settle(); await t.c.advance(500);
+  const second = t.store.save(structuredClone(doc));
+  if (poll) await t.store.check();
+  await t.c.advance(500);
+  ok(await first === "saved" && await second === "saved" && t.p.count("write") === 1 && t.store.state === "clean",
+    "lost reply: identical snapshot resubmitted at 500 ms, both saved with one write" + (poll ? " despite a poll" : ""));
+  t.store.close();
+}
+{
+  const t = await open(undefined, { writes: true });
+  t.p.fail.write = [{ land: true, err: { code: "OFFLINE" } }];
+  t.store.markEdited();
+  const first = t.store.save(docOf("reply lost"));
+  await t.c.settle(); await t.c.advance(500);
+  const second = t.store.save(docOf("reply lost"));
+  t.p.edit(nb("changed outside"));
+  await t.c.advance(500);
+  ok((await first).policy === "ask" && (await second).policy === "ask" && t.p.count("write") === 1 && t.store.state === "diskChanged",
+    "lost reply: a different file still asks on verification");
+  t.store.close();
+}
+{
+  const t = await open(undefined, { writes: true });
+  const doc = { ...docOf("near limit"), metadata: { padding: "α".repeat(512) } };
+  const size = MAX_NOTEBOOK_BYTES - 64;
+  doc.metadata.padding += "x".repeat(size - Buffer.byteLength(toIpynb(doc)));
+  t.store.markEdited(); await t.store.save(doc);
+  t.p.size = Buffer.byteLength(t.p.text);
+  const reopened = await t.store.load();
+  ok(t.p.size === size && t.p.text === toIpynb(doc) && reopened.cells[0].code === "near limit",
+    "last_saved: 64 bytes below the UTF-8 limit, omit the stamp and reopen");
+  t.store.close();
+}
+{
+  const t = await open(undefined, { writes: true });
+  const stamp = (text) => t.store.stampHistory(text, t.store.path);
+  const source = (n) => JSON.stringify({ metadata: { padding: "α" + "x".repeat(n) } });
+  const room = MAX_NOTEBOOK_BYTES - Buffer.byteLength(stamp(source(0)));
+  const exact = stamp(source(room));
+  ok(Buffer.byteLength(exact) === MAX_NOTEBOOK_BYTES && exact.includes('"last_saved"'),
+    "last_saved: keep the stamp at exactly the byte limit");
+  const over = source(room + 1);
+  ok(stamp(over) === over, "last_saved: skip the stamp one byte beyond the limit");
+  t.store.close();
+}
 // The stamp is part of a real save only. A clock change alone never makes another write.
 {
   const t = await open(undefined, { writes: true });
@@ -585,9 +640,12 @@ function memKv(failPut = false) {
     update: async (k, f) => { if (kv.beforeUpdate) await kv.beforeUpdate(k); const r = f(structuredClone(m.get(k))); if (r === null) m.delete(k); else if (r !== undefined) m.set(k, structuredClone(r)); return r; } };
   return kv;
 }
-async function openWithDrafts(kv, tab = "t1", text = nb("x = 1"), { noSha = false } = {}) {
+async function openWithDrafts(kv, tab = "t1", text = nb("x = 1"), { noSha = false, moveOnOpen = null } = {}) {
   const p = project(text), c = clock(), s = session();
   if (noSha) { const r = p.files.read; p.files.read = async (path) => { const x = await r(path); delete x.sha256; return x; }; }
+  // (the opening read retried on another host after PLACEMENT_STALE: the revision changes while it's out, its event
+  //  emitted before the store listens)
+  if (moveOnOpen) { const r = p.files.read; p.files.read = async (path) => { p.files.read = r; s.rev = moveOnOpen; s.emit("placementChanged"); return r(path); }; }
   const drafts = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab, now: () => c.now });
   const store = new CocalcProjectStore({ files: p.files, session: s, path: "hw/lab1.ipynb", env: c.env, drafts });
   const offers = [], states = [], docs = [];
@@ -746,6 +804,47 @@ async function openWithDrafts(kv, tab = "t1", text = nb("x = 1"), { noSha = fals
 const H = 3600 * 1000;
 const gated = () => { let release; const gate = new Promise((r) => (release = r)); return { gate, release }; };
 const pending = async (c, p) => Promise.race([p, c.settle().then(() => "pending")]);
+// A separate lapse after ARCHIVED: even a later refusal or queue notification must survive recovery.
+for (const latest of ["refused", "queued", "readOnly"]) {
+  const t = await openWithDrafts(memKv());
+  t.p.fail.write = [{ err: Object.assign(new Error("archived"), { code: "ARCHIVED" }) }];
+  t.store.markEdited();
+  await t.store.save(docOf("x = 2")).catch(() => {});
+  t.store.markEdited();
+  await t.store.save(docOf("x = 3")).catch(() => {});
+  if (latest === "queued") { t.store.markEdited(); t.store.noteQueued(docOf("x = 4")); }
+  t.s.emit("authLapse");
+  t.s.caps.write = latest !== "readOnly";
+  t.s.emit("reconnected"); await t.c.settle();
+  const back = await t.store.load();
+  if (latest === "readOnly") {
+    const result = await pending(t.c, t.store.push()).catch((e) => e.code);
+    ok(result === "ARCHIVED" && !t.p.writes.length && back.cells[0].code === "x = 3", "read-only reconnect keeps the refused edit without writing");
+  } else {
+    const code = latest === "queued" ? "x = 4" : "x = 3";
+    ok(!t.store.unsynced() && t.p.writes.length === 1 && t.p.text.includes(code) && back.cells[0].code === code, `reconnect writes only the latest ${latest} edit`);
+  }
+  t.store.close();
+}
+// (#6279 with #13994) a "Can't open" placeholder saved in the refused state after a refused real edit, with an ARCHIVED
+// write pending: kept as the refused document, but never the newest own one, so the reconnect's resumed write is the
+// real edit and the placeholder is never written over the file
+for (const stamped of [false, true]) {
+  const t = await openWithDrafts(memKv());
+  const bad = await open("{bad"), ph = bad.doc; // (this page's placeholder)
+  t.p.fail.write = [{ err: Object.assign(new Error("archived"), { code: "ARCHIVED" }) }];
+  t.store.markEdited();
+  await t.store.save(docOf("x = 2")).catch(() => {});
+  t.store.markEdited();
+  await t.store.save(docOf("x = 3")).catch(() => {});
+  const phRefused = await t.store.save(ph, stamped ? { stamp: t.store.stamp() } : null).then(() => false, (e) => !!e);
+  t.s.emit("authLapse");
+  t.s.emit("reconnected"); await t.c.settle();
+  const back = await t.store.load();
+  ok(phRefused && t.p.writes.length === 1 && t.p.text.includes("x = 3") && !/Can't open/.test(t.p.text) && back.cells[0].code === "x = 3", `a placeholder kept while refused (${stamped ? "stamped" : "unstamped"}) is never the reconnect's resumed write: ` + JSON.stringify({ phRefused, writes: t.p.writes.length, back: back.cells[0].code }));
+  t.store.close(); bad.store.close();
+}
+
 // 1: edits made while a write is out, saved one after another as the notebook does: the newest reaches the file
 {
   const kv = memKv();
@@ -1106,17 +1205,116 @@ for (const [code, sameRev] of [["OFFLINE", false], ["CONFLICT", false], ["OFFLIN
   ok(!!(await kv.get(t.drafts.recoveryKey)) && t.offers.at(-1)?.recovery.length === 1, "then on the new revision, the backup lacks it: offered");
   t.store.close();
 }
-// a settled move still confirms: both orders, a matching read on the new revision after 24 h deletes the copy
-for (const eventFirst of [false, true]) {
+// a settled move still confirms: every order, a matching read on the new revision after 24 h deletes the copy
+// (#5559: the event arriving after a poll already read, or version-checked, on the new revision settles it at once)
+for (const order of ["revision first", "event first", "read, then event", "version check, then event"]) {
   const kv = memKv();
   const t = await openWithDrafts(kv);
   t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
-  if (eventFirst) { t.s.emit("placementChanged"); t.s.rev = "r2"; } else { t.s.rev = "r2"; t.s.emit("placementChanged"); }
+  if (order === "event first") { t.s.emit("placementChanged"); t.s.rev = "r2"; }
+  else if (order === "revision first") { t.s.rev = "r2"; t.s.emit("placementChanged"); }
+  else {
+    t.s.rev = "r2";
+    if (order === "read, then event") t.p.touch();
+    await t.store.check(); await t.c.settle();       // (a poll on r2: a read of the matching file, or a version check)
+    t.s.emit("placementChanged");                    // (the move's event arrives late)
+  }
   t.p.touch(); await t.store.check(); await t.c.settle();
-  ok(!!(await kv.get(t.drafts.recoveryKey)), `${eventFirst ? "event first" : "revision first"}: kept before 24 h`);
+  ok(!!(await kv.get(t.drafts.recoveryKey)) && t.store.pendingMoves === 0, `${order}: the move settled; kept before 24 h`);
   t.c.now += 25 * H;
   t.p.touch(); await t.store.check(); await t.c.settle();
-  ok(!(await kv.get(t.drafts.recoveryKey)), `${eventFirst ? "event first" : "revision first"}: a match on the new revision after 24 h confirms it`);
+  ok(!(await kv.get(t.drafts.recoveryKey)), `${order}: a match on the new revision after 24 h confirms it`);
+  t.store.close();
+}
+// ... but a late event settles only the move whose revision was seen: a second move's event, its revision not seen
+// yet, still confirms nothing on that revision
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.s.rev = "r2"; t.p.touch(); await t.store.check(); await t.c.settle();
+  t.s.emit("placementChanged"); t.s.emit("placementChanged");     // (the first move's late event, then the second's)
+  t.c.now += 25 * H;
+  t.p.touch(); await t.store.check(); await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)) && t.store.pendingMoves === 1, "read on r2, then two events: a match on r2, the second move pending, keeps the copy");
+  t.s.rev = "r3"; t.p.touch(); await t.store.check(); await t.c.settle();
+  ok(t.store.pendingMoves === 0 && !(await kv.get(t.drafts.recoveryKey)), "then a match on r3: both moves settled, it confirms the copy");
+  t.store.close();
+}
+// (Codex review of #10113, 1) the opening read retried on r2 after PLACEMENT_STALE: a move back to r1 settles, and a
+// matching read after 24 h confirms the copy, so sign-out can clear
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv, "t1", nb("x = 1"), { moveOnOpen: "r2" });
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.s.rev = "r1"; t.s.emit("placementChanged"); await t.c.settle();
+  t.c.now += 25 * H;
+  t.p.touch(); await t.store.check(); await t.c.settle();
+  ok(t.store.pendingMoves === 0 && !(await kv.get(t.drafts.recoveryKey)), "open retried on r2, then a move back to r1: settled, a match after 24 h confirms the copy");
+  let err = null;
+  try { await t.store.clearOrigin(); } catch (e) { err = e; }
+  ok(err === null, "and sign-out clears the origin");
+  t.store.close();
+}
+// (2) a matching read on r2 that finished before its late event, its recovery update paused across the event: it
+// confirms nothing; a fresh match after the event does
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.c.now += 25 * H;
+  const g = gated();
+  kv.beforeUpdate = async (k) => { if (k === t.drafts.recoveryKey) { kv.beforeUpdate = null; await g.gate; } };
+  t.s.rev = "r2"; t.p.touch();
+  const chk = t.store.check(); await t.c.settle();
+  t.s.emit("placementChanged");
+  g.release(); await chk; await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)), "a read finished before the late event, its update paused across it: the copy kept");
+  t.p.touch(); await t.store.check(); await t.c.settle();
+  ok(!(await kv.get(t.drafts.recoveryKey)), "a fresh match after the event confirms it");
+  t.store.close();
+}
+// (3) a matching read on r2 before its event, its update not paused: it confirms nothing either (the revision no settled
+// move announced yet); the copy goes on the first match after the event
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.c.now += 25 * H;
+  t.s.rev = "r2"; t.p.touch(); await t.store.check(); await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)), "a match on r2 before its event, after 24 h: the copy kept");
+  t.s.emit("placementChanged"); await t.c.settle();
+  t.p.touch(); await t.store.check(); await t.c.settle();
+  ok(!(await kv.get(t.drafts.recoveryKey)), "the first match after the event confirms it");
+  t.store.close();
+}
+// (backlog) the confirming read of an unchanged file on r3 before its event decides nothing, and stays due: after the
+// event, an unchanged poll reads again and confirms
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.s.rev = "r2"; t.s.emit("placementChanged"); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  t.s.rev = "r3"; await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)), "unchanged file on r3 before its event: nothing confirmed");
+  t.s.emit("placementChanged"); await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle();
+  ok(!(await kv.get(t.drafts.recoveryKey)), "after the event, an unchanged poll reads again and confirms the copy");
+  t.store.close();
+}
+// (backlog) a round trip r1 -> r2 -> r1 while a matching read on r1's recovery update is paused: it confirms nothing
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.c.now += 25 * H;
+  const g = gated();
+  kv.beforeUpdate = async (k) => { if (k === t.drafts.recoveryKey) { kv.beforeUpdate = null; await g.gate; } };
+  t.p.touch();
+  const chk = t.store.check(); await t.c.settle();
+  t.s.rev = "r2"; t.s.emit("placementChanged"); t.s.rev = "r1"; t.s.emit("placementChanged");
+  g.release(); await chk; await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)), "a round trip during a paused update: the read before it confirms nothing");
   t.store.close();
 }
 
@@ -1165,6 +1363,112 @@ for (const eventFirst of [false, true]) {
   let err = null;
   try { await t.store.clearOrigin(); } catch (e) { err = e; }
   ok(t.p.count("read") === reads + 1 && err === null, "and no more reads; sign-out clears");
+  t.store.close();
+}
+// #5651: reopened before the copy is 24 h old, the file left unchanged: one read once it is confirms the copy
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.store.close();
+  t.c.now += H;
+  const drafts = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t1", now: () => t.c.now });
+  const store = new CocalcProjectStore({ files: t.p.files, session: t.s, path: "hw/lab1.ipynb", env: t.c.env, drafts });
+  await store.load(); await t.c.settle();
+  const reads = t.p.count("read");
+  await t.c.advance(CHECK_VISIBLE_MS * 3);
+  ok(t.p.count("read") === reads && !!(await kv.get(drafts.recoveryKey)), "reopened: no reads before the copy is 24 h old");
+  t.c.now += 24 * H; await t.c.advance(CHECK_VISIBLE_MS * 5); await t.c.settle();
+  let err = null;
+  try { await store.clearOrigin(); } catch (e) { err = e; }
+  ok(t.p.count("read") === reads + 1 && !(await kv.get(drafts.recoveryKey)) && err === null, "reopened: one read after 24 h confirms the copy; sign-out clears");
+  store.close();
+}
+// (a store opening the same project's file, on the same kv, clock and session: a reopen in tab `tab`)
+async function reopen(t, tab = "t1", path = "hw/lab1.ipynb") {
+  const drafts = new Drafts({ kv: t.kv, project: "p1", path, tab, now: () => t.c.now });
+  const store = new CocalcProjectStore({ files: t.p.files, session: t.s, path, env: t.c.env, drafts });
+  await store.load(); await t.c.settle();
+  return { drafts, store };
+}
+const clears = async (store) => { try { await store.clearOrigin(); return null; } catch (e) { return e.code; } };
+// a Codex review: another notebook whose path begins with this one's and ":" keeps its copy, even when its text matches
+{
+  const kv = memKv();
+  const sha = (await project(nb("x = 1")).files.read()).sha256;
+  const other = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb:b.ipynb", tab: "t9", now: () => 0 });
+  await other.saved(docOf("x = 1"), sha, "r1", Infinity, 0);
+  const t = await openWithDrafts(kv);
+  const reads = t.p.count("read");
+  t.c.now += 25 * H; await t.c.advance(CHECK_VISIBLE_MS * 5); await t.c.settle();
+  ok(t.p.count("read") === reads && !!(await kv.get(other.recoveryKey)) && (await clears(t.store)) === "UNCONFIRMED_RECOVERY", "a.ipynb's unchanged file never confirms a.ipynb:b.ipynb's copy");
+  t.store.close();
+}
+// a Codex review: two tabs' copies of the same text, saved an hour apart: each is confirmed by a read after its own 24 h
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.store.close();
+  t.c.now += H;
+  const b = await reopen(t, "t2");
+  b.store.markEdited(); await b.store.save(docOf("mine")); await t.c.settle();
+  b.store.close();
+  t.c.now += H;
+  const r = await reopen(t, "t3");
+  const reads = t.p.count("read");
+  t.c.now += 22 * H; await t.c.advance(CHECK_VISIBLE_MS * 3);
+  ok(t.p.count("read") === reads + 1 && !(await kv.get(t.drafts.recoveryKey)) && !!(await kv.get(b.drafts.recoveryKey)), "two copies: the first's 24 h, one read confirms it; the second kept");
+  t.c.now += H; await t.c.advance(CHECK_VISIBLE_MS * 3);
+  ok(t.p.count("read") === reads + 2 && !(await kv.get(b.drafts.recoveryKey)) && (await clears(r.store)) === null, "two copies: the second's 24 h, one more read confirms it; sign-out clears");
+  r.store.close();
+}
+// a Codex review: the opening's scan for the copy's time interrupted (a storage error, a lapse and reconnect): tried again
+for (const how of ["storage", "reconnect"]) {
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.store.close();
+  t.c.now += H;
+  const r = await reopen(t);
+  let armed = true;
+  kv.onKeys = async () => {
+    if (!armed) return;
+    armed = false;
+    if (how === "storage") throw Object.assign(new Error("aborted"), { name: "AbortError" });
+    t.s.emit("authLapse"); t.s.emit("reconnected");
+  };
+  await t.c.advance(CHECK_VISIBLE_MS * 3);
+  const reads = t.p.count("read");
+  t.c.now += 24 * H; await t.c.advance(CHECK_VISIBLE_MS * 3);
+  ok(!armed && t.p.count("read") === reads + 1 && !(await kv.get(r.drafts.recoveryKey)) && (await clears(r.store)) === null, `scan interrupted (${how}): tried again, one read after 24 h confirms the copy`);
+  r.store.close();
+}
+// a Codex review: a slow scan for the copy's time never holds up the polling: an outside edit is still loaded at once
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.store.close();
+  t.c.now += H;
+  const r = await reopen(t);
+  const g = gated();
+  let held = false;
+  kv.onKeys = async () => { if (!held) { held = true; await g.gate; } };
+  await t.c.advance(CHECK_VISIBLE_MS);                      // (the scan starts, and waits)
+  const versions = t.p.count("versions");
+  t.p.edit(nb("theirs")); await t.c.advance(CHECK_VISIBLE_MS * 2);
+  ok(held && t.p.count("versions") > versions && r.store.diskText === nb("theirs"), "scan held: polling goes on, the outside edit loaded");
+  g.release(); await t.c.settle();
+  r.store.close();
+}
+// a Codex review: a draft kept under a tab id with ":" is still this path's, offered on reopen
+{
+  const kv = memKv();
+  const dead = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "tab:previous", now: () => 0 });
+  await dead.writeDraft(docOf("unsaved"), "x", 2);
+  const t = await openWithDrafts(kv, "me");
+  ok(t.offers.length === 1 && t.offers[0].drafts.length === 1 && t.offers[0].drafts[0].entry.doc.cells[0].code === "unsaved", "a tab id with \":\": its draft offered on reopen");
   t.store.close();
 }
 // a move after 24 h: the confirming read waits for it to settle, then confirms on the new revision
@@ -1575,6 +1879,48 @@ for (const outside of [true, false]) {
   t.store.close();
 }
 
+// #13293: both snapshots have the same counted generation. The older landing can't speak for the queued one.
+{
+  const t = await openWithDrafts(memKv());
+  t.store.markEdited();
+  const save = t.store.save(docOf("x = 2"));
+  t.store.noteQueued(docOf("x = 3"));
+  await save; await t.drafts.queue;
+  const draft = await t.kv.get(t.drafts.key);
+  ok(t.p.text.includes("x = 2") && draft?.doc.cells[0].code === "x = 3" && !(await t.kv.get(t.drafts.recoveryKey)), "landing with a newer document queued: keep its draft, no recovery copy");
+  t.store.close();
+}
+// (an older queue notification, then an older save: inspect the actual draft before a landing can remove it)
+{
+  const t = await openWithDrafts(memKv());
+  t.s.emit("authLapse");
+  t.store.markEdited();
+  const old = t.store.stamp(), latest = t.store.stamp();
+  t.store.noteQueued(docOf("x = 5"), latest);
+  t.store.noteQueued(docOf("x = 4"), old);
+  await t.drafts.queue;
+  const queued = await t.kv.get(t.drafts.key);
+  const save = t.store.save(docOf("x = 4"), { stamp: old });
+  await t.drafts.queue;
+  const pending = await t.kv.get(t.drafts.key);
+  ok(queued?.doc.cells[0].code === "x = 5" && pending?.doc.cells[0].code === "x = 5" && t.store.pending?.text.includes("x = 5"), "older noteQueued and save: the newer queued draft survives both and is sent instead");
+  t.s.emit("reconnected"); await save;
+  t.store.close();
+}
+// (sign out and discard while a write is on the wire: come back before its reply)
+{
+  const t = await open();
+  const g = gated(), write = t.p.files.writeIfUnchanged;
+  t.p.files.writeIfUnchanged = async (...args) => { await g.gate; return write(...args); };
+  t.store.markEdited();
+  const save = t.store.save(docOf("x = 2"));
+  t.store.discardUnsaved();
+  const back = await t.store.load();
+  ok(t.store.inflight?.text.includes("x = 2") && back.cells[0].code === "x = 1", "discard while writing: reattach never restores the discarded text");
+  g.release(); await save;
+  t.store.close();
+}
+
 // I1 (#13225): one order per store, by stamp: an older document's save never replaces a newer one, nor is written after it
 {
   const t = await open();
@@ -1621,6 +1967,40 @@ for (const outside of [true, false]) {
   t.store.close();
 }
 
+// A fresh module load (another page) has its own marker. Each refusal here gets the same one.
+{
+  const t = await open("{bad");
+  const { CocalcProjectStore: OtherPage } = await import("./store.js?otherPage");
+  const other = new OtherPage({ files: t.p.files, session: t.s, path: t.store.path, env: t.c.env });
+  const id = t.doc.cells[0].id;
+  t.doc.cells[0].code = "edited";
+  t.doc.cells.unshift(docOf("another cell").cells[0]);
+  ok(await t.store.saveAsCopy(t.doc).then(() => false, (e) => e.refused) && !t.p.count("create"), "this page's exact marker still blocks an edited placeholder in a later cell");
+  ok((await t.store.load()).cells[0].id === id && (await other.load()).cells[0].id !== id, "the placeholder id is stable on one page and different on another");
+  t.store.close(); other.close();
+}
+// A real cell can have the old placeholder id, or another id with the same prefix.
+for (const id of ["cocalc-refused", "cocalc-refused-deadbeef"]) {
+  const t = await open(nb("x = 1").replace('"c1"', JSON.stringify(id)));
+  t.doc.cells[0].code = "x = 2"; t.store.markEdited();
+  const saved = await t.store.save(t.doc).catch(() => false);
+  ok(saved === "saved" && JSON.parse(t.p.text).cells[0].id === id && t.p.text.includes("x = 2"), `real cell ${id} saves normally`);
+  t.store.close();
+}
+
+for (const id of ["cocalc-refused", "cocalc-refused-" + "ab".repeat(16)]) {
+  const t = await open();
+  const cell = { id, type: "markdown", code: "**Can't open lab1.ipynb: missing.**" };
+  const ph = { ...t.doc, cells: [cell] };
+  t.store.markEdited();
+  const refused = (p) => p.then(() => false, (e) => e.refused);
+  ok(await refused(t.store.save(ph)) && await refused(t.store.saveAsCopy(ph)) && !t.p.count("write") && !t.p.count("create"), `${id}: an earlier page's placeholder can't be saved or copied`);
+  t.doc.cells.push(cell);
+  t.store.markEdited(); await t.c.advance(MIN_GAP);
+  ok(await t.store.save(t.doc) === "saved" && JSON.parse(t.p.text).cells[1]?.id === id, `${id}: a real notebook with that second cell saves`);
+  t.store.close();
+}
+
 // R6-1 (#13225, Codex round 6; the harness's seeds 10 and 6): a re-open that can't read the file shows the placeholder.
 // Whatever follows, the placeholder is never written: Overwrite, save and Save as copy of it are refused.
 //  - gone (seed 10): when the file comes back changed, the question may be asked (Reload then shows the file);
@@ -1629,7 +2009,7 @@ for (const how of ["gone", "unreadable"]) {
   const t = await open();
   if (how === "gone") t.p.missing = true; else t.p.fail.versions = [Object.assign(new Error("offline"), { code: "OFFLINE" })];
   const ph = await t.store.load();
-  const shownPh = /Can't open/.test(ph.cells[0].code) && ["missing", "refused"].includes(t.last().state);
+  const shownPh = /^cocalc-refused-[0-9a-f]+$/.test(ph.cells[0].id) && /Can't open/.test(ph.cells[0].code) && ["missing", "refused"].includes(t.last().state);
   t.p.missing = false; t.p.edit(nb("x = 3"));
   t.store.markEdited();
   await t.c.advance(CHECK_VISIBLE_MS + 1);
@@ -1689,6 +2069,26 @@ for (const how of ["gone", "unreadable"]) {
   const reads = t.p.count("read");
   const [a, b] = await Promise.all([t.store.load(), t.store.load()]);
   ok(t.p.count("read") === reads + 1 && a !== b && a.cells[0].code === b.cells[0].code, "a load while one is out shares it: one read, a copy each");
+  t.store.close();
+}
+
+// the "Can't open" placeholder is never kept as a draft (noteQueued, or a save of it), so no later page load can offer it
+for (const changed of [false, true]) {
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.p.missing = true;
+  const ph = await t.store.load(); // (the file gone: the placeholder, with this page's marker)
+  const before = [...kv.m.keys()].filter((k) => !k.includes("session")).length;
+  if (changed) t.store.markEdited();
+  t.store.noteQueued(ph);
+  await t.store.save(ph).catch(() => {});
+  await t.c.settle();
+  const after = [...kv.m.keys()].filter((k) => !k.includes("session")).length;
+  const kept = [...kv.m.values()].some((v) => JSON.stringify(v ?? "").includes("Can't open"));
+  ok(/Can't open/.test(ph.cells[0].code) && after === before && !kept && t.store.lastDoc?.cells?.[0]?.code !== ph.cells[0].code, "the placeholder is never kept as a draft, nor as the store's own document: " + JSON.stringify({ before, after, kept }));
+  t.p.missing = false;
+  t.p.edit(nb("x = 42"));
+  ok((await t.store.load()).cells[0].code === "x = 42" && t.store.state === "clean", `queued placeholder: reattach reads the restored file (change event: ${changed})`);
   t.store.close();
 }
 
