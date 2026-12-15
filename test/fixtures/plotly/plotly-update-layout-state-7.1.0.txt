@@ -39,3 +39,5 @@ attr_bad ValueError: Invalid value of type 'builtins.int' received for the 'widt
 attr_bad2 ValueError: Invalid property specified for object of type plotly.graph_objs.layout.scene.camera.Eye: 'w'
 deep (None, 700, None, 3)
 deep2 (300, 300, 400)
+shallow (None, None, None, None, '', 640, 300, 2, False)
+shallow2 (500, 300)

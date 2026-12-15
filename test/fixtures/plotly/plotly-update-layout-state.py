@@ -1,4 +1,4 @@
-# Figure.update_layout's state (#4160, Codex round 1 on the update_layout PR): nested merges in order, overwrite, None clearing a value or emptying a compound, an empty dict leaving nothing, aspect-ratio bounds, reads of fig.layout, a Decimal and non-finite numbers, what a refused value leaves set, errors' property paths, positional arguments, a compound's own key order, and repeated updates; Codex round 2: a fig.layout view kept from before an update (a view of a compound update_layout replaces keeping what it had), a number as a title, None on a path set in the same call, an empty compound inside an overwritten one, an equal number, and another figure's compound; Codex round 3: a property set on a view (fig.layout.width = 300) as update_layout sets it, and copy.deepcopy of a figure whose layout was read. The output recorded from plotly 7.1.0 is plotly-update-layout-state-7.1.0.txt
+# Figure.update_layout's state (#4160, Codex round 1 on the update_layout PR): nested merges in order, overwrite, None clearing a value or emptying a compound, an empty dict leaving nothing, aspect-ratio bounds, reads of fig.layout, a Decimal and non-finite numbers, what a refused value leaves set, errors' property paths, positional arguments, a compound's own key order, and repeated updates; Codex round 2: a fig.layout view kept from before an update (a view of a compound update_layout replaces keeping what it had), a number as a title, None on a path set in the same call, an empty compound inside an overwritten one, an equal number, and another figure's compound; Codex round 3: a property set on a view (fig.layout.width = 300) as update_layout sets it, and copy.deepcopy of a figure whose layout was read; Codex round 4: copy.copy of a figure as independent as a deep copy (plotly copies a figure whole). The output recorded from plotly 7.1.0 is plotly-update-layout-state-7.1.0.txt
 import json, sys
 from decimal import Decimal
 import plotly.express as px
@@ -88,3 +88,12 @@ def deep2():
     g = copy.deepcopy(f); g.layout.width = 400
     return l.width, f.layout.width, g.layout.width
 show("deep2", deep2)
+def shallow():
+    f = F(); l = f.layout
+    g = copy.copy(f); g.layout.width = 640; g.update_layout(height=300, scene_camera_eye_x=2); g.data[0].name = "Z"
+    return f.layout.width, f.layout.height, l.width, f.layout.scene.camera.eye.x, f.data[0].name, g.layout.width, g.layout.height, g.layout.scene.camera.eye.x, g.data[0] is f.data[0]
+show("shallow", shallow)
+def shallow2():
+    f = F().update_layout(width=300); g = copy.copy(f); f.layout.width = 500
+    return f.layout.width, g.layout.width
+show("shallow2", shallow2)

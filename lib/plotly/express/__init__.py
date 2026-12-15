@@ -818,6 +818,11 @@ class Figure:
     def layout(self):
         return self._view(_LAYOUT, ())
 
+    def __copy__(self):
+        """plotly's: a figure copied whole (its __reduce__ makes a new one from to_dict), so copy.copy(fig) is as
+        independent as copy.deepcopy(fig): its layout and traces are its own"""
+        return copy.deepcopy(self)
+
     def _view(self, node, names):
         """the figure's view of its layout's compound at names (one each, as plotly's objects)"""
         v = self._views.get(names)
