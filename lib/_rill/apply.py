@@ -199,8 +199,12 @@ def vapply(sess, call, args):
 
 
 def _tagged(v):
+    """A list's elements as call arguments: an empty name is none; an NA name is the argument name "NA" (R 4.5.3:
+    do.call(c, setNames(list("x"), NA)) is named "NA")."""
     names = names_of(v)
-    return [(names.data[i] or None if names is not None else None, val) for i, val in enumerate(v.data)]
+    if names is None:
+        return [(None, val) for val in v.data]
+    return [("NA" if names.data[i] is None else names.data[i] or None, val) for i, val in enumerate(v.data)]
 
 
 def _multi(sess, call, args, map_only):
