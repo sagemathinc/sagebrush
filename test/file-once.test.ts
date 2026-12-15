@@ -433,7 +433,7 @@ print(called)
 test("file-once.ts depends on what its inventory lists, and nothing reached through Python", () => {
   const src = readFileSync(__dirname + "/../../src/runtime/file-once.ts", "utf8");
   const imports = [...src.matchAll(/^import \{([^}]*)\} from "([^"]+)";$/gm)].map((m) => `${m[2]}: ${m[1].split(",").map((s) => s.trim()).sort().join(" ")}`);
-  assert.deepEqual(imports, ["./object: PyBytes T callObj isinstance markRaised typeName unbox", "./ops: bufferOf", "./modules: hostPath"]);
+  assert.deepEqual(imports, ["./object: PyBytes T callObj isinstance markRaised typeName unbox", "./ops: bufferOf bufferViewOf", "./modules: hostPath"]);
   assert.equal([...src.matchAll(/^import /gm)].length, 3);
   assert.deepEqual([...src.matchAll(/require\("([^"]+)"\)/g)].map((m) => m[1]), ["fs"]);
   for (const name of ["getattr", "importModule", "sysModules", "callKw", "lookupType", "special(", "globalThis"]) assert.ok(!src.includes(name), name);

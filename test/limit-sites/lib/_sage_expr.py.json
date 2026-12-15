@@ -44,6 +44,11 @@
   "owner": "visualization/display",
   "reason": "records the display depth of a _latex_ being run, so its own latex() calls are not charged twice (the limit is _display_budget's, class 1)"
  },
+ "lib/_sage_expr.py :: _SymbolicRing.__call__ :: raise NotImplementedError(\"%r, an algebraic number that is not rational or a Gaussian rational, \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "SR() of an irrational algebraic number (QQbar, AA): Sage keeps it as a numeric constant printed as its interval, which sagebrush's symbolic numbers can't represent yet; refused as not available, never a wrong value; not a resource cap"
+ },
  "lib/_sage_expr.py :: _assume_simplify :: \"\"\"The assumptions' simplifications, applied through e (Maxima's simplify #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -98,6 +103,11 @@
   "class": "none",
   "owner": "Sage-mode assumptions (implied relations)",
   "reason": "_implied_offset skips an assumption it cannot compare (an operation refused or undefined): it refuses nothing, not a limit"
+ },
+ "lib/_sage_expr.py :: _integer_if_constant :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a constant with no real interval (a non-real one: floor(4*I + 3)) keeps the symbolic floor or ceil, as Sage; it refuses nothing"
  },
  "lib/_sage_expr.py :: _inverse_laplace :: except (NotImplementedError, ValueError, TypeError): #0": {
   "class": "none",
@@ -197,6 +207,11 @@
  "lib/_sage_expr.py :: _negative_field_log :: raise NotImplementedError(\"symbolic logarithms of negative RealField elements at this precision are not available\") #0": {
   "class": "coverage",
   "owner": "sage"
+ },
+ "lib/_sage_expr.py :: _nonreal_algebraic :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "an expression QQbar can't read (a variable, a transcendental constant, a failed identification) is not a non-real algebraic constant: the order stays SR's, it refuses nothing"
  },
  "lib/_sage_expr.py :: _sum_signed_rational :: if sum(n for _, _, n, _ in shifts) > _SUM_SHIFT_LIMIT: # past the work limit: unevaluated #0": {
   "class": "coverage",
