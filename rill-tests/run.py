@@ -38,9 +38,36 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PROV = os.path.join(HERE, "PROVENANCE.json")
 HOST = os.environ.get("RILL_ORACLE_HOST")
-# (phase D's case files attach dplyr, tidyr and tibble: recorded only with an oracle that has them)
+# (phase D's case files attach dplyr, tidyr and tibble: recorded only with an oracle that has them; so is a fuzzer's
+# kept row that attaches one, by library() or require(), the name quoted or not, while a base-R row records with any
+# oracle; a comment attaches nothing)
 PACKAGE_AREA = "rill-tests/dplyr/"
+PACKAGE_ATTACH = re.compile(r"""\b(?:library|require|requireNamespace|loadNamespace)\(\s*(?:package\s*=\s*)?["']?(?:dplyr|tidyr|tibble|tidyverse)\b""")
 PACKAGE_NEEDS = ("dplyr", "tidyr", "tibble", "pillar", "tidyverse")
+
+
+def _code_of(text):
+    """R source without its comments: a # outside a string starts one."""
+    out = []
+    for line in text.split("\n"):
+        quote, kept = None, []
+        for i, ch in enumerate(line):
+            if quote:
+                if ch == quote and line[i - 1] != "\\":
+                    quote = None
+            elif ch in "\"'`":
+                quote = ch
+            elif ch == "#":
+                break
+            kept.append(ch)
+        out.append("".join(kept))
+    return "\n".join(out)
+
+
+def uses_packages(f, path):
+    return f.startswith(PACKAGE_AREA) or (f.startswith("rill-tests/fuzz/") and bool(PACKAGE_ATTACH.search(_code_of(open(path).read()))))
+
+
 # (a local oracle: an Rscript on this machine, run without ssh)
 LOCAL = os.environ.get("RILL_ORACLE_RSCRIPT")
 RSCRIPT = LOCAL or "~/sbm-r/env/bin/Rscript"
@@ -190,7 +217,7 @@ def record_results(prov, paths, cases, results, everything):
         f = rel(p)
         write_json(out_path(p), {"format": "rill-out", "v": 1, "file": f, "cases": by_file[f]})
         prov["files"][f] = {"r_sha256": sha256(p), "out_sha256": sha256(out_path(p)), "cases": len(by_file[f])}
-        if f.startswith(PACKAGE_AREA):
+        if uses_packages(f, p):
             # (a case file that attaches packages: their versions, the C library and the locale it was recorded
             # with, oracle.py's extra record)
             more = results[0].get("extra") or {}
