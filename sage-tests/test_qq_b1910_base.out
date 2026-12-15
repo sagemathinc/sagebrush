@@ -1,0 +1,19 @@
+QQ(5000000000000000.9) 40000000000000007/8 Rational Field
+QQ(-5000000000000000.1) -40000000000000001/8 Rational Field
+QQ(9007199254740992.8) 36028797018963971/4 Rational Field
+Rational(5000000000000000.9) 40000000000000007/8 Rational Field
+QQ(QQ('1/2'), '2') TypeError
+QQ(None, 'x') TypeError
+QQ(0.5, '0') TypeError
+QQ('10', base=None) TypeError
+QQ((2,3), base='2') TypeError
+QQ(QQ('1/2'), -2) OverflowError
+QQ(QQ('1/2'), 2**32) OverflowError
+QQ(J(0), 2) 0 Rational Field
+QQ(J(2), 2) 2 Rational Field
+QQ(complex(2), 2) TypeError
+QQ(2, 3) NotImplementedError
+QQ(Integer(2), 2) NotImplementedError
+QQ('10', 2) 2 Rational Field
+QQ(1/2, 7) 1/2 Rational Field
+QQ(0.5, 0) 1/2 Rational Field
