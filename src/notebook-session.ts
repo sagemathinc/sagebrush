@@ -126,6 +126,17 @@ export function exitText(code: unknown): string {
   return t.length > STATUS_MAX ? `${t.slice(0, STATUS_MAX)}… (${t.length - STATUS_MAX} more characters)` : t;
 }
 
+/** A SystemExit's code as CPython reads it (Python/pythonrun.c): looked up as
+ * an attribute, so a subclass's property or __getattribute__ is asked (#12672);
+ * if the lookup raises, the exception itself (a failure, its text written). */
+export function systemExitCode(exc: any): any {
+  try {
+    return R.getattr(exc, "code");
+  } catch {
+    return exc;
+  }
+}
+
 /** How a SystemExit's status ends a cell, by Python's rule (its type, not
  * how this runtime holds it, CORR-588-1): None, or an integer (bool and int
  * subclasses too, their integer as stored) that is 0, ends it well; another integer fails it, saying
@@ -469,7 +480,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       // errors in a cell (lib/_magma.py raises SystemExit(1) once it has
       // said them); a message for a status is written, as Python does.
       if (R.typeOf(exc).$mro.includes(R.T.SystemExit)) {
-        const s = exitStatus(exc.code);
+        const s = exitStatus(systemExitCode(exc));
         exitSeen = s.ok;
         if (s.ok) return true;
         if (s.text !== null) R.stderr.write(s.text + "\n");

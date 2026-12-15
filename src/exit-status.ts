@@ -33,6 +33,16 @@ export function exitCode(c: any): number {
   return 1;
 }
 
+// A SystemExit's code as CPython reads it (Python/pythonrun.c): looked up as an attribute, so a subclass's property or
+// __getattribute__ is asked (#12672); if the lookup raises, the exception itself (its text written, status 1)
+function systemExitCode(exc: any): any {
+  try {
+    return R.getattr(exc, "code");
+  } catch {
+    return exc;
+  }
+}
+
 // Run fn, reporting an uncaught exception as CPython does; returns the exit code.
 // (an uncaught KeyboardInterrupt: after its traceback the process ends by
 // SIGINT, as CPython's does, so a shell sees 130: endByInterrupt)
@@ -42,7 +52,7 @@ export function guarded(fn: () => void, onInterrupt?: () => void): number | null
     return null;
   } catch (e: any) {
     const exc = R.toPyExc(e);
-    if (R.typeOf(exc).$mro.includes(R.T.SystemExit)) return exitCode(exc.code);
+    if (R.typeOf(exc).$mro.includes(R.T.SystemExit)) return exitCode(systemExitCode(exc));
     R.stdout.flush();
     R.stderr.write(R.formatException(exc));
     if (R.typeOf(exc).$mro.includes(R.T.KeyboardInterrupt)) {
