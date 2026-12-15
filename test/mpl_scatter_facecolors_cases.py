@@ -92,3 +92,10 @@ show("color one-item tuple as edges", lambda ax: ax.scatter(x, y, facecolors="no
 show("color string array as edges", lambda ax: ax.scatter(x, y, facecolors="none", color=np.array(["red"])))
 show("color repeated as edges", lambda ax: ax.scatter(x, y, facecolors="none", color=["red"] * 3))
 show("edgecolors one-item list", lambda ax: ax.scatter(x, y, facecolors="none", edgecolors=["red"]))
+# (TESTS review at 1bd984d9: a one-item ['none'] edge stays no edge, which an alpha leaves transparent; ['none'] * 3 and
+# '#00000000' take the alpha, as matplotlib's)
+for a in (None, 1, 0.5):
+    show("edges ['none'], alpha %s" % a, lambda ax: ax.scatter(x, y, facecolors="red", edgecolors=["none"], alpha=a))
+    show("edges ['none'] * 3, alpha %s" % a, lambda ax: ax.scatter(x, y, facecolors="red", edgecolors=["none"] * 3, alpha=a))
+    show("edges ['#00000000'], alpha %s" % a, lambda ax: ax.scatter(x, y, facecolors="red", edgecolors=["#00000000"], alpha=a))
+    show("color ['none'] as edges, alpha %s" % a, lambda ax: ax.scatter(x, y, facecolors="red", color=["none"], alpha=a))
