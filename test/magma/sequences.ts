@@ -28,6 +28,7 @@ test("cat of two sequences already over one finite field is not counted against 
     "S := [GF(4).1] cat [GF(4).1]; print Universe(S), S;",
     // A copy has its own slots, including the holes. Both operands can be the same sequence.
     "A := [F|1]; A[3] := F!1; B := A; C := B cat B; B[1] := F!0; print A, B, C;",
+    "A cat:= A; D := A; A[1] := F!0; print D eq C, A[4];",
     "S := [F | 1 : i in [1..600000]]; T := S cat S; print #T, Universe(T) eq F;",
     '"continued";',
   ].join("\n") + "\n";
@@ -35,7 +36,7 @@ test("cat of two sequences already over one finite field is not counted against 
   const out = r.stdout.replace(/\s+/g, " ");
   assert.equal(r.signal, null, out.slice(-400) + r.stderr.slice(-400));
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(out.trim(), "Finite field of size 2^2 [ F.1, F.1 ] [ 1, undef, 1 ] [ 0, undef, 1 ] [ 1, undef, 1, 1, undef, 1 ] 1200000 true continued");
+  assert.equal(out.trim(), "Finite field of size 2^2 [ F.1, F.1 ] [ 1, undef, 1 ] [ 0, undef, 1 ] [ 1, undef, 1, 1, undef, 1 ] true 1 1200000 true continued");
   // Start below the load-heap budget's 20000-element floor. The first four
   // doublings fit comfortably. The last two must fit or refuse in words.
   const dbl = [
@@ -53,6 +54,42 @@ test("cat of two sequences already over one finite field is not counted against 
     assert.match(dout, /^240000 >> .* Runtime error: Not enough memory for this computation\. A concatenation of (480000|960000) finite field entries needs about .* continued$/);
   }
 });
+
+function savedCopies(doublings: number, rounds: number, heap: number) {
+  const { spawnSync } = require("node:child_process");
+  const src = [
+    "F := GF(4);",
+    "S := [F | F.1 : j in [1..15000]];",
+    "S := S cat S;\n".repeat(doublings),
+    "history := [* *];",
+    `for i in [1..${rounds}] do`,
+    "    S cat:= [F!i];",
+    "    history[i] := S;",
+    "end for;",
+    "print #S, #history;",
+    '"continued";',
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [`--max-old-space-size=${heap}`, CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  const out = r.stdout.trim().replace(/\s+/g, " ");
+  const size = 15000 * 2 ** doublings;
+  if (out === `${size + rounds} ${rounds} continued`) return;
+  // At 96 MiB the fifth doubling may itself refuse. An append that
+  // refuses must leave S and history at the last completed iteration.
+  const refusal = /^>> .*? Runtime error: Not enough memory for this computation\. A concatenation of (\d+) finite field entries needs about /;
+  assert.match(out, refusal);
+  const start = doublings === 5 && Number(out.match(refusal)![1]) === size ? size / 2 : size;
+  const end = out.match(/ (\d+) (\d+) continued$/);
+  assert.ok(end, out);
+  const saved = Number(end[2]);
+  assert.ok(saved <= rounds, out);
+  assert.equal(Number(end[1]), start + saved, out);
+  if (saved < rounds) assert.ok(out.includes(`A concatenation of ${start + saved + 1} finite field entries`), out);
+}
+
+test("finite field cat:= with 7 saved copies at 96 MiB completes or refuses in words", () => savedCopies(4, 7, 96));
+test("finite field cat:= with 24 saved copies at 96 MiB completes or refuses in words", () => savedCopies(5, 24, 96));
+test("finite field cat:= with 24 saved copies at 128 MiB completes or refuses in words", () => savedCopies(5, 24, 128));
 
 test("finite field cat checks both the collection allowance and the free heap before copying slots", () => {
   const { spawnSync } = require("node:child_process");
@@ -141,4 +178,28 @@ test("finite field cat spends measured space and refreshes before refusing a cop
   const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(r.stdout, "ok\n1572864 1571840\nok\nok\n1572864 1572863\nok\nok\n1572912 1572911\n");
+});
+
+test("saving a finite field cat:= result forces the next append to check the heap", () => {
+  const { spawnSync } = require("node:child_process");
+  const py = [
+    "import sys, _capacity, _magma as m",
+    "F = m.GF(4)",
+    "n = 32768",
+    "S = m.MSeq([F.K.gen()] * n, F)",
+    "need = n * 48",
+    "free = 3 * need",
+    "sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - free",
+    "m._admit_field_cat(n, n - 1)",
+    "saved = m._own(S)",
+    // Growth alone would fit the old reading, but saved retains all n slots.
+    "free = need - 1",
+    "try:",
+    "    m._admit_field_cat(n + 1, n)",
+    "except m.MagmaError as e:",
+    "    print(e.what, e.need_bytes, e.limit_bytes)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, "A concatenation of 32769 finite field entries 1572912 1572863\n");
 });

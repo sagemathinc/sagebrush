@@ -1758,9 +1758,10 @@ def _own_size(v, memo, depth=0):
     return n
 
 
-def _own(v, name=None, depth=0):
+def _own(v, name=None, depth=0, cat=False):
     """Value semantics: an assigned (or passed) container is a copy.  The
     name of the variable assigned lets some structures print it (2*C.1 = 0)."""
+    global _cat_credit
     if v is _UNDECLARED:
         v._fail()
     if name is not None and hasattr(v, "_magma_assigned"):
@@ -1768,12 +1769,13 @@ def _own(v, name=None, depth=0):
     if _is_copied(v) and depth >= _NEST_MAX:
         raise MagmaError("a value nested more than %d deep is not supported yet" % _NEST_MAX)
     if type(v) is MSeq and isinstance(v.universe, _MFinField):
-        # A declared field's elements and holes are immutable. Only the
-        # slots need copying, in particular on each assignment of a cat.
-        t = MSeq((), v.universe, v.sample)
-        t.extend(v)
-        _keep_inf(t, v, v[0] if len(v) else _UNDEF)
-        return t
+        # A name's cat:= already has fresh slots from _cat, and the
+        # declared field's elements and holes are immutable.
+        if cat:
+            return v
+        # A separate copy (history[i] := S) can outlive the next append.
+        # Its slots were not reserved by the growth charge.
+        _cat_credit = None
     if depth == 0 and _is_copied(v) and any(_is_copied(x) for x in _copied_parts(v)):
         # (a value with containers in it: the size of its copy first)
         if _own_size(v, {}) > _OWN_CONTAINERS_MAX:
