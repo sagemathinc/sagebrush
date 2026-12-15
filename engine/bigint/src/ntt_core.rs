@@ -757,6 +757,8 @@ pub(crate) fn table_cached<W: NttWord>(
     log: u32,
     max_tables: usize,
 ) -> Arc<Table<W>> {
+    // Nothing under this lock (including Table::new) may reserve through
+    // the ledger. Its reclaimer takes this same lock to evict the tables.
     let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(i) = cache.iter().position(|t| t.p == p && t.log >= log) {
         let t = cache.remove(i);
