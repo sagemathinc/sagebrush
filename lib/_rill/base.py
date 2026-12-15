@@ -1322,8 +1322,8 @@ def _list_tag_width(nm, i):
         return len("[[]]") + len(str(i + 1))
     if fmt.syntactic(nm):
         return 1 + len(nm)
-    # ($`name`, a backslash or backtick inside escaped by a backslash: fmt.deparse_symbol)
-    return 3 + len(nm) + nm.count("\\") + nm.count("`")
+    # ($`name` with print()'s escapes inside: fmt.deparse_symbol, counted by fmt.escaped_length)
+    return 3 + fmt.escaped_length(nm, "`")
 
 
 def _list_tag(nm, i):

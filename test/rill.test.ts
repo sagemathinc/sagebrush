@@ -1893,6 +1893,38 @@ print(json.dumps({"leaf": leaf, "whole": whole, "printed": printed, "short": sho
   });
 }
 
+// (the automatic Codex review of #16268 at e6b6a409) a tag with control characters prints them escaped (\\033 is 4
+// characters for 1), so the sizing walk counts the escaped tag, not the name: two copies of a 4,096-control tag line
+// are reserved before the first is written, and the reservation covers what is printed
+test("§8.5: a list's print reserves its escaped tags at their printed width", () => {
+  const got = py(`
+import json
+from _rill import base, fmt, mem
+from _rill.eval import Session
+from _rill.parse import parse
+out = []
+s = Session(out.append, out.append)
+s.evaluate(parse('x <- Map(function(x) NULL, paste(rep("\\\\033", 4096), collapse = ""))')[0])
+mem.SMALL_BYTES = 0
+peak = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+mem._allowance = lambda: (10 ** 9, None)
+s.evaluate(parse("print(x)")[0])
+text = "".join(out)
+tag = text.split(chr(10))[0]
+print(json.dumps({"tag": len(tag), "escapes": tag.count("\\\\033"), "peak": peak[0], "open": mem.open_bytes()}))
+`);
+  assert.equal(got.escapes, 4096, "each control prints as \\033");
+  assert.equal(got.tag, 3 + 4 * 4096, "$`...` around 4,096 four-character escapes");
+  assert.ok(got.peak >= 2 * got.tag, `reservation ${got.peak} covers two copies of the ${got.tag}-character tag line`);
+  assert.equal(got.open, 0, "nothing left reserved");
+});
+
 // (grader's M4) R's size wording past 1 Gb, from a refusal under a small allowance: 402653184 integers are R's
 // 1.5 Gb (1:2e8 is its 762.9 Mb, rill-tests/mem/)
 test("§8.5: a refusal states R's size in Mb or Gb", () => {
