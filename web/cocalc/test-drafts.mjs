@@ -501,7 +501,10 @@ for (const id of ["cocalc-refused", "cocalc-refused-" + "ab".repeat(16)]) {
   }
   for (const cells of [[...doc("real").cells, cell], [cell, ...doc("real").cells], [{ ...cell, type: "code" }], [{ ...cell, code: "my notes" }],
     [{ ...cell, id: id + "0" }], [{ ...cell, attachments: { image: {} } }], [{ ...cell, code: "**Can't open hw/lab1.ipynb: …**" }],
-    [{ ...cell, code: code.replace("lab1", "lab2") }], [{ ...cell, code: code.replace("project", "project today") }]]) {
+    [{ ...cell, code: code.replace("lab1", "lab2") }], [{ ...cell, code: code.replace("project", "project today") }],
+    // (ids the generator never makes: it writes 32 lowercase hex digits)
+    [{ ...cell, id: "cocalc-refused-" + "AB".repeat(16) }], [{ ...cell, id: "cocalc-refused-" + "Ab".repeat(16) }],
+    [{ ...cell, id: "cocalc-refused-" + "ab".repeat(15) }], [{ ...cell, id: "cocalc-refused-" + "ab".repeat(17) }]]) {
     await kv.put(other.key, { ...draft, doc: { cells } });
     await kv.put(legacy, await kv.get(other.key));
     const offers = await d.offers();
@@ -513,6 +516,23 @@ for (const id of ["cocalc-refused", "cocalc-refused-" + "ab".repeat(16)]) {
   ok((await d.offers())[0]?.entry.placeholder === false && await d.clearAll("rev1") === 1, `${id}: an explicit user draft wins over an exact text match`);
   await other.saved(ph, "s1", "rev1");
   ok((await d.observedRead("other", "rev1"))[0]?.entry.placeholder === false && await d.clearAll("rev1") === 1, `${id}: an explicit user recovery wins over an exact text match`);
+}
+// #16606 review: the size refusal only as the store formats it: (size / 2 ** 20).toFixed(0) for a file over 50 MiB,
+// so whole numbers from 50 to 2 ** 33 (the largest safe file size), no leading zeros, no exponent
+{
+  const { kv, d } = setup();
+  const other = new Drafts({ kv, project: d.project, path: d.path, tab: "dead", now: d.now });
+  const sized = (mb) => ({ kind: "draft", time: 0, editGen: 1, doc: { name: "lab1", mode: "python", cells: [{ id: "cocalc-refused-" + "0f".repeat(16), type: "markdown",
+    code: `**Can't open hw/lab1.ipynb: this notebook is ${mb} MB, too large for Sagebrush: open it in CoCalc.**\n\nThe file is left as it is: nothing here is saved to it.` }] } });
+  for (const mb of ["50", "51", "1024", String(2 ** 33)]) {
+    await kv.put(other.key, sized(mb));
+    ok(!(await d.offers()).length && !(await d.unconfirmed("rev1")) && await d.clearAll("rev1") === 0 && !kv.entries(), `a ${mb} MB size refusal the store can generate: hidden and cleared at sign-out`);
+  }
+  for (const mb of ["49", "050", "0", String(2 ** 33 + 1), "1000000000000000000000", "1e+21", "50.5", "-50"]) {
+    await kv.put(other.key, sized(mb));
+    ok((await d.offers()).length === 1 && await d.unconfirmed("rev1") && await d.clearAll("rev1") === 1, `a "${mb} MB" size text the store never generates: kept as the user's, offered and protected at sign-out`);
+    await d.discardAll();
+  }
 }
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);

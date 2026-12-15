@@ -58,7 +58,7 @@ export const tabOfKey = (key) => key.slice(key.lastIndexOf(":") + 1).replace(/~r
 export function placeholderShape(doc, path) {
   if (!Array.isArray(doc?.cells) || doc.cells.length !== 1 || typeof path !== "string") return false;
   const c = doc.cells[0];
-  if (c?.type !== "markdown" || typeof c.id !== "string" || !/^cocalc-refused(-[0-9a-fA-F]{32})?$/.test(c.id)
+  if (c?.type !== "markdown" || typeof c.id !== "string" || !/^cocalc-refused(-[0-9a-f]{32})?$/.test(c.id)
     || typeof c.code !== "string") return false;
   // An attachment, metadata, a renamed notebook or a different language can be work too.
   if (Object.keys(c).some((k) => !["id", "type", "code"].includes(k))
@@ -72,8 +72,14 @@ export function placeholderShape(doc, path) {
   return why === "this file isn't in the project (deleted or renamed?)"
     || why === "it can't be read as a notebook: open it in CoCalc"
     || why === "it couldn't be read from the project"
-    // The size refusal starts at 50 MiB, rounded to whole MiB.
-    || /^this notebook is (?:[5-9]\d|[1-9]\d{2,}) MB, too large for Sagebrush: open it in CoCalc$/.test(why);
+    || refusedSize(why);
+}
+
+// The size refusal, exactly as the store formats it: whole MiB of a file larger than 50 MiB, so from 50 up to
+// the largest safe file size (2 ** 53 bytes is 2 ** 33 MiB), written without leading zeros or an exponent.
+function refusedSize(why) {
+  const m = /^this notebook is ([1-9]\d{1,9}) MB, too large for Sagebrush: open it in CoCalc$/.exec(why);
+  return !!m && Number(m[1]) >= 50 && Number(m[1]) <= 2 ** 33;
 }
 
 // (an entry that stops sign-out: a draft not expired, or a recovery copy not confirmed and not saved as a copy)
