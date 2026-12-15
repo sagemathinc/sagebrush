@@ -121,6 +121,10 @@ def reload(module):
     if src is None:
         raise NotImplementedError(f"importlib.reload({name}): the module has no source file Sagebrush can read "
                                   "again (a builtin or library module, or one made in memory)")
+    # (the notebook's import rule, as for an import: a run the person didn't start may not run this source unless
+    # one they did start loaded these very bytes; web/worker.ts)
+    import _fs
+    _fs.admit_module(name, path, src)
     # (CPython's: the code runs in the existing namespace; an exception leaves the module in sys.modules, as
     # far as it got)
     exec(compile(src, path, "exec"), module.__dict__)

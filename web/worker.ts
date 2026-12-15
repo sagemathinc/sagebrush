@@ -86,6 +86,7 @@ import { R, onOptionalUse } from "../src/compile";
 import { setStreamClock } from "../src/runtime/builtins";
 import { notebookSession } from "../src/notebook-session";
 import { affectedRoots, type CachedModule } from "../src/notebook-modules";
+import { sha256Hex } from "../src/runtime/sha256";
 import { waitForLine } from "../src/stdin-wait";
 import { LIVE_DEADLINE_MS, LIVE_MAX_BYTES, waitForAnswer, type LiveAnswer } from "../src/live-data";
 import type { LiveRequest } from "../src/notebook-session";
@@ -106,6 +107,61 @@ const moduleDeps = new WeakMap<object, CachedModule>();
 const loading = new Set<string>();
 let cacheChanged = false;
 let imports = new Set<string>(), roots = new Set<string>(), namespaceDirs: string[] = [];
+
+// THE IMPORT RULE (sec2's ruling on PR #15107). A file appearing or changing in
+// the workspace must never make workspace code run by itself: only a run the
+// person started (Run, Run stale, Run all, an agent's explicit run) may.
+// - An AUTOMATIC run (any other trigger: a data or file change, an upstream
+//   rerun, a follow-up) may run a WORKSPACE module file (an import, a package
+//   __init__.py, a submodule, importlib.import_module, __import__, a lazy
+//   import inside library code, importlib.reload) only if an EXPLICIT run in
+//   this session loaded that same (module name, resolved path, content
+//   sha256). Otherwise the import raises ImportError before any of the file
+//   runs, and the refusal is recorded here (so the cell is marked stale, kind
+//   "module", even if its own try/except swallows the error).
+// - An automatic run also refuses a cached workspace module built from a source
+//   changed since the last explicit run (it would show the old module's results
+//   as current).
+// - Cached modules are evicted only before explicit runs. An automatic run keeps
+//   the module cache of the last explicit run, so a workspace file named like an
+//   already-imported library module never replaces it there.
+// - Keyed on what explicit runs actually loaded, by hash, never on file age:
+//   a shadow planted before an explicit run that didn't import it is refused.
+// - Library modules (under /$pyjs) are not affected; in an explicit run
+//   Python's normal path order applies unchanged.
+// Enforced here, in the loader (R.loader.admit, src/compile.ts), not in the
+// graph's recorded imports, so imports no earlier run recorded are covered too.
+let explicitRun = true;
+const loadedExplicitly = new Set<string>(), everLoaded = new Set<string>();
+// The workspace source files each cached module was built from, with their hashes (its own and its imports').
+const moduleSources = new WeakMap<object, Set<string>>();
+let found = new Set<string>();
+let refused = new Map<string, string>();
+const utf8 = new TextEncoder();
+function refuse(name: string, path: string, changed: boolean): never {
+  refused.set(path, name);
+  const why = changed ? "changed since the last run you started" : "has not been loaded by a run you started";
+  return raise(T.ImportError, `${path} ${why}; run this cell to use it`);
+}
+R.loader.admit = (name: string, path: string, source: string) => {
+  if (!mine(path)) return;
+  found.add(path);
+  const key = `${name}\0${path}\0${sha256Hex(utf8.encode(source))}`;
+  if (explicitRun) {
+    loadedExplicitly.add(key);
+    everLoaded.add(path);
+    return;
+  }
+  if (!loadedExplicitly.has(key)) refuse(name, path, everLoaded.has(path));
+};
+function admitCached(m: any, name: string) {
+  const srcs = moduleSources.get(m);
+  if (!srcs) return;
+  for (const p of srcs) {
+    found.add(p);
+    if (!explicitRun && changedModules.has(p)) refuse(name || String(m?.__name__ ?? ""), p, true);
+  }
+}
 R.loader.search = (base: string, isPackage: boolean) => {
   if (!mine(base)) return;
   if (!isPackage) imports.add(base + ".py");
@@ -125,20 +181,25 @@ R.loader.cached = (m: any, name = "") => {
   if (loading.has(name)) roots.add(name.split(".")[0]);
   // A cached dotted import skips loading its parents too.
   for (let dot = name.indexOf("."); dot >= 0; dot = name.indexOf(".", dot + 1)) {
-    includeModule(R.sysModules.$m.get(name.slice(0, dot)));
+    const parent = R.sysModules.$m.get(name.slice(0, dot));
+    includeModule(parent);
+    admitCached(parent, name.slice(0, dot));
   }
+  admitCached(m, name);
 };
 // Remember a module's own search and the imports its initialization used.
 // Pass them to the enclosing import (or cell), even on an ImportError.
 const loadModule = R.loader.load;
 R.loader.load = (name: string) => {
-  const outer = imports, outerRoots = roots, dirs = namespaceDirs;
+  const outer = imports, outerRoots = roots, dirs = namespaceDirs, outerFound = found;
   imports = new Set();
   roots = new Set();
   namespaceDirs = [];
+  found = new Set();
   loading.add(name);
   try {
     const m = loadModule(name);
+    if (m && found.size) moduleSources.set(m, new Set(found));
     // Only without a regular module can a directory alone supply a
     // namespace package, including a missing parent of a dotted import.
     if (m === null || m.$ns) for (const dir of namespaceDirs) imports.add(dir);
@@ -156,6 +217,8 @@ R.loader.load = (name: string) => {
     imports = outer;
     roots = outerRoots;
     namespaceDirs = dirs;
+    for (const p of found) outerFound.add(p);
+    found = outerFound;
   }
 };
 
@@ -238,8 +301,13 @@ const session = notebookSession((m) => postMessage(m), {
       adopt();
       running = true;
       askRun = Number.isInteger(m.id) ? m.id : null;
-      if (m.mangle) forgetChangedModules();
-      else if (m.cell) changedModules.clear();
+      // (a reactive run is explicit only when the scheduler says so: the person's; a plain run, a non-reactive
+      // notebook's or the Console's, is always the person's)
+      explicitRun = !m.mangle || m.explicit === true;
+      if (m.mangle && explicitRun) forgetChangedModules();
+      else if (!m.mangle && m.cell) changedModules.clear();
+      refused = new Map();
+      found = new Set();
       imports = new Set();
       roots = new Set();
       reads = new Set();
@@ -260,9 +328,10 @@ const session = notebookSession((m) => postMessage(m), {
         ...(cacheChanged ? { moduleCache: cachedModules() } : {}),
         ...(missing.size ? { found: [...reads].filter((p) => !missing.has(p)) } : {}),
         ...(sources.size ? { sources: [...sources] } : {}),
+        ...(refused.size ? { refused: [...refused.keys()] } : {}),
       };
       cacheChanged = false;
-      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache ? { files } : {}) };
+      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache || refused.size ? { files } : {}) };
     },
   },
 });

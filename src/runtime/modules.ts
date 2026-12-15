@@ -30,6 +30,8 @@ export const loader: {
   // Notebook import dependencies, including negative searches and sys.modules hits.
   search?: (base: string, isPackage: boolean) => void;
   cached?: (module: any, name?: string) => void;
+  // A module file found on sys.path, about to run (raises to refuse it: web/worker.ts, the notebook's import rule).
+  admit?: (name: string, file: string, source: string) => void;
   exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean }) => any;
   graded: (name: string, m: any) => void;
   astTree: (src: string, filename: string, mode: "exec" | "eval") => any;
@@ -2462,6 +2464,11 @@ newBuiltinModule("_fs", (m) => {
     } catch (e: any) {
       return oserr(e, path);
     }
+    return null;
+  });
+  // (importlib.reload's source, about to run in a module's namespace: as an import's, loader.admit may refuse it)
+  fn(m, "admit_module", (name: any, path: any, source: any) => {
+    loader.admit?.(String(name), require("path").resolve(String(at(path))), String(source));
     return null;
   });
   // Denied by a sandbox counts as absent, as os.path.exists does for EACCES.

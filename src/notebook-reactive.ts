@@ -81,9 +81,12 @@ export interface ReactiveHost {
   /**
    * Run a cell's code after deleting the global names `forget`; `ok` false
    * if it raised, `stopped` if it was interrupted or the interpreter
-   * restarted.
+   * restarted.  `run.explicit`: the person (or an agent) asked for this run (a
+   * root of their action, a stale cell it needs, Run all); without it the run is
+   * automatic, and the kernel refuses to run a workspace module that no explicit
+   * run loaded (web/worker.ts's import rule).
    */
-  execute(id: string, code: string, forget: string[], scoped?: Record<string, string>): Promise<ExecResult>;
+  execute(id: string, code: string, forget: string[], scoped?: Record<string, string>, run?: { explicit: true }): Promise<ExecResult>;
   /** delete global names now (a cell deleted or broken); `cells`: the cells that defined them */
   forget(names: string[], cells?: string[]): Promise<void>;
   /** a cell's state changed */
@@ -191,7 +194,8 @@ export interface ExecResult {
   ms: number;
   stopped?: boolean;
   interrupted?: boolean;
-  files?: { reads: string[]; writes: string[]; imports?: string[]; roots?: string[]; moduleCache?: CachedModule[] };
+  // (refused: the workspace module files an automatic run was refused, web/worker.ts's import rule)
+  files?: { reads: string[]; writes: string[]; imports?: string[]; roots?: string[]; moduleCache?: CachedModule[]; refused?: string[] };
   /** whether it showed a value (its last expression's): undefined when the kernel doesn't say (a remote one) */
   shown?: boolean;
   notRun?: "skip" | "wait";
@@ -1109,7 +1113,7 @@ export class Reactive {
       }
       this.host.status(id, { state: "running" });
       const spec = this.runSpec(id)!;
-      const r = await this.host.execute(id, spec.code, spec.forget, spec.scoped);
+      const r = await this.host.execute(id, spec.code, spec.forget, spec.scoped, ...(isAuto && !all ? [] : [{ explicit: true } as const]));
       // not sent at all (remote approval): stale, not run, not an error; what reads it waits too
       if (r.notRun) {
         stale.add(id);
@@ -1137,6 +1141,7 @@ export class Reactive {
       }
       this.outcome.set(id, r.ok ? "ok" : "exception");
       this.host.status(id, { state: "done", ok: r.ok, ms: r.ms });
+      if (this.refusedModules(id, r, stale)) continue;
       if (!r.ok) {
         failed.push(id);
         this.cancelDescendants(id, { by: id, why: "exception" }, blockedBy, order);
@@ -1260,6 +1265,7 @@ export class Reactive {
       }
       this.outcome.set(id, r.ok ? "ok" : "exception");
       this.host.status(id, { state: "done", ok: r.ok, ms: r.ms });
+      if (this.refusedModules(id, r, stale)) continue;
       if (!r.ok) failed.push(id);
     }
     // (the names of the entries it cancelled were deleted by the gateway at the wave's end: nothing to send)
@@ -1270,6 +1276,18 @@ export class Reactive {
       return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
     }
     return this.report(ran, [...stale], failed, cancelled);
+  }
+
+  // An automatic run the kernel refused a workspace module (web/worker.ts's import rule): the cell is stale, kind
+  // "module", until the person runs it, even if it caught the ImportError; what depends on it doesn't run on its
+  // partial state (stale too, as below a stale cell), and no automatic run takes it up again.
+  private refusedModules(id: string, r: ExecResult, stale: Set<string>): boolean {
+    const paths = r.files?.refused;
+    if (!paths?.length) return false;
+    this.moduleStale.set(id, new Set(this.moduleStale.get(id)));
+    stale.add(id);
+    this.markStale(id, "module", `run it yourself to load ${paths.join(", ")}`);
+    return true;
   }
 
   // Import searches stay out of the graph's writer-to-reader edges.

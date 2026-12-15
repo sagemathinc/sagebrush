@@ -567,6 +567,200 @@ try {
   await set(["import goods\nfrom facade import Item as Product\nproduct = Product()", "from goods.factory import Item, revision", "print(revision, isinstance(product, Item))"]);
   await editFactory("/goods/factory.py", "from . import Item\nrevision = 2", "1 True", "2 True");
 
+  // ---- the import rule (sec2's ruling, round 6b; web/worker.ts): a file appearing or changing in the workspace never
+  // runs workspace code by itself. An automatic run (a data change's) may run a workspace module file only if a run the
+  // person started loaded that very (name, path, sha256); else ImportError before any of it runs, and the cell stale.
+  // Every payload prints PAYLOAD and writes a marker file: both must stay absent.
+  const payload = (tag, extra = "") => `open('/marker-${tag}.txt', 'w').write('ran')\nprint('PAYLOAD ${tag}')\nSHADOW = True\nvalue = 99${extra}`;
+  const put = async (path, content) => {
+    await ev(`sagebrush.workspace.write(${JSON.stringify(path)}, ${JSON.stringify(content)}).then(() => true)`);
+    return delivered(path);
+  };
+  const removed6 = async (...paths) => {
+    for (const p of paths) {
+      if (!(await ev(`sagebrush.workspace.stat(${JSON.stringify(p)}).then(e => !!e)`))) continue;
+      await ev(`sagebrush.workspace.remove(${JSON.stringify(p)}).then(() => true)`);
+      await delivered(p);
+    }
+  };
+  const markerAbsent = async (tag) => {
+    await until("!sagebrush.files.queue().draining && !sagebrush.files.queue().paths");
+    return ev(`sagebrush.workspace.stat('/marker-${tag}.txt').then(e => !e)`);
+  };
+  const refusedRow = async (label, i, path, tag, { caught = false, changed = false } = {}) => {
+    const text = await out(i), absent = await markerAbsent(tag), stale = await has(i, "stale");
+    const why = `${path} ${changed ? "changed since the last run you started" : "has not been loaded by a run you started"}; run this cell to use it`;
+    ok(!text.includes(`PAYLOAD ${tag}`) && absent && text.includes(caught ? `caught ImportError ${why}` : `ImportError: ${why}`) && stale,
+      `${label}: refused before any of ${path} runs, the cell stale (${JSON.stringify({ text: text.slice(-240), absent, stale })})`);
+  };
+  const fresh6 = async () => {
+    await fileNew();
+    await widen();
+    await ev("sagebrush.notebook.setBudget(10000); true");
+  };
+  const gated = (body, d = "d") => `${d} = open('gate.txt').read()\nif ${d}.startswith('go'):\n${body.split("\n").map((l) => "    " + l).join("\n")}\nelse:\n    print('idle')`;
+  await create("/gate.txt", "no");
+
+  // 1. TESTS's repro: json.py dropped in the sidebar, then a data change takes the cell into `import json`; its dependent waits.
+  for (const via of ["sidebar", "upload"]) {
+    await fresh6();
+    await set([gated("import json\nprint(json.__name__, getattr(json, 'SHADOW', 'library'))"), "print('dep', d)"]);
+    await run([0, 1]);
+    ok((await out(0)) === "idle" && (await out(1)) === "dep no", `${via}: before the drop`);
+    const drop = via === "sidebar" ? await create("/json.py", payload("json"))
+      : (await ev(`sagebrush.files.add([new File([${JSON.stringify(payload("json"))}], 'json.py')]).then(() => true)`), await delivered("/json.py"));
+    ok(!drop.some(e => e.ran.length), `${via}: dropping json.py runs no cell`);
+    const go = await put("/gate.txt", "go");
+    ok(go.some(e => e.ran.length), `${via}: the data change reruns the reader automatically`);
+    await refusedRow(`${via} json.py, imported behind a data branch`, 0, "/json.py", "json");
+    ok((await out(1)) === "dep no" && (await has(1, "stale")), `${via}: the dependent does not run on the refused cell's partial state (${await out(1)})`);
+    await staleCells([0, 1], `${via}: the refused cell and its dependent are stale`);
+    await removed6("/json.py");
+    await put("/gate.txt", "no");
+  }
+
+  // 2. a planted package, json/__init__.py.  3. importlib.import_module and __import__ behind the data branch.
+  await fresh6();
+  await set([gated("import json\nprint(json.__name__)"), gated("import importlib\nm1 = importlib.import_module('json')\nprint(m1.__name__)", "d1"), gated("m2 = __import__('json')\nprint(m2.__name__)", "d2")]);
+  await run([0, 1, 2]);
+  await create("/json/__init__.py", payload("jsonpkg"));
+  await put("/gate.txt", "go");
+  await refusedRow("a planted json/__init__.py package", 0, "/json/__init__.py", "jsonpkg");
+  await refusedRow("importlib.import_module('json')", 1, "/json/__init__.py", "jsonpkg");
+  await refusedRow("__import__('json')", 2, "/json/__init__.py", "jsonpkg");
+  await removed6("/json/__init__.py", "/json");
+  await put("/gate.txt", "no");
+
+  // 4. A shadow planted before an explicit run that did not import it: by hash, never by age.
+  await fresh6();
+  await create("/json.py", payload("early"));
+  await set([gated("import json\nprint(json.__name__)")]);
+  await run(0);
+  ok((await out(0)) === "idle", "the explicit run did not import the shadow");
+  await put("/gate.txt", "go");
+  await refusedRow("a shadow older than the last explicit run", 0, "/json.py", "early");
+  await removed6("/json.py");
+  await put("/gate.txt", "no");
+
+  // 5a. A two-level re-export (depot -> shelf -> crate.items) of a package whose factory changes: every user is stale,
+  // and Run stale matches a fresh Run all (CPython 3.14.10: 2 True).
+  await fresh6();
+  await create("/crate/__init__.py", "");
+  await create("/crate/items.py", "class Item:\n    pass");
+  await create("/crate/factory.py", "from .items import Item\nrevision = 1");
+  await create("/shelf.py", "from crate.items import Item");
+  await create("/depot.py", "from shelf import Item");
+  await set(["from depot import Item as Product\nproduct = Product()", "from crate.factory import Item, revision", "print(revision, isinstance(product, Item))"]);
+  await editFactory("/crate/factory.py", "from .items import Item\nrevision = 2", "1 True", "2 True");
+  // 5b. a.py imports b.py, which imports c.py; b.py changes. A data-dependent importer's automatic run is refused (the
+  // cached a was built from the old b); Run stale gives the fresh Run all results.
+  await fresh6();
+  await create("/lvl_c.py", "class Item:\n    pass");
+  await create("/lvl_b.py", "from lvl_c import Item\nrevision = 1");
+  await create("/lvl_a.py", "from lvl_b import Item, revision");
+  await put("/gate.txt", "go");
+  await set([gated("from lvl_a import revision as seen\nprint('seen', seen)"), "from lvl_c import Item as Product\nproduct = Product()", "from lvl_a import Item, revision", "print(revision, isinstance(product, Item))"]);
+  await run([0, 1, 2, 3]);
+  ok((await out(0)) === "seen 1" && (await out(3)) === "1 True", `the chain before the edit (${await out(0)}, ${await out(3)})`);
+  await put("/gate.txt", "no");
+  ok((await out(0)) === "idle", "the data branch away from the import");
+  ok(!(await put("/lvl_b.py", payload("lvl_b", "\nfrom lvl_c import Item\nrevision = 2"))).some(e => e.ran.length), "editing the middle module runs no cell");
+  await put("/gate.txt", "go");
+  await refusedRow("a cached module two imports above a changed one", 0, "/lvl_b.py", "lvl_b", { changed: true });
+  await staleCells([0, 2, 3], "the refused reader and the chain's importers are stale");
+  await ev("document.querySelector('#runstale').click(); true");
+  await until("document.querySelector('#runstale').hidden", 5000);
+  ok((await out(0)).endsWith("seen 2") && (await out(3)) === "2 True", `Run stale matches a fresh Run all (${await out(0)}, ${await out(3)})`);
+  await removed6("/marker-lvl_b.txt");
+  await put("/gate.txt", "no");
+
+  // 6. Positive control: a module the person's run loaded, the same bytes, may load again in an automatic run.
+  await fresh6();
+  await create("/helper6.py", "value = 6");
+  await set(["d = open('gate.txt').read()\nimport sys\nsys.modules.pop('helper6', None)\nimport helper6\nprint(d, helper6.value)"]);
+  await run(0);
+  ok((await out(0)) === "no 6", "the explicit run loads helper6");
+  const again = await put("/gate.txt", "go");
+  ok(again.some(e => e.ran.length) && (await out(0)) === "go 6" && !(await has(0, "stale")), `an automatic run reloads the same-hash module (${await out(0)})`);
+  await put("/gate.txt", "no");
+
+  // 7. A module loaded explicitly, then changed: refused in the automatic run, loaded by the person's, then same-hash ok.
+  await fresh6();
+  await create("/helper7.py", "value = 1");
+  await put("/gate.txt", "go");
+  await set([gated("import helper7\nprint('v', helper7.value)")]);
+  await run(0);
+  ok((await out(0)) === "v 1", "helper7 loaded explicitly");
+  await put("/gate.txt", "no");
+  await put("/helper7.py", payload("helper7"));
+  await put("/gate.txt", "go");
+  await refusedRow("an explicitly loaded module, changed", 0, "/helper7.py", "helper7", { changed: true });
+  await run(0);
+  ok((await out(0)).endsWith("v 99") && !(await has(0, "stale")) && !(await markerAbsent("helper7")), `the person's run loads the changed module (${await out(0)})`);
+  await put("/gate.txt", "go again");
+  ok((await out(0)).endsWith("v 99") && !(await has(0, "stale")), `then automatic runs may use it (${await out(0)})`);
+  await removed6("/marker-helper7.txt");
+  await put("/gate.txt", "no");
+
+  // 8. A new helperq.py imported data-dependently: refused; json cached by another cell stays the library module;
+  // a lazy import inside library code (calendar's __getattr__ imports warnings) still works.
+  await fresh6();
+  await set(["import json\nprint(getattr(json, 'SHADOW', 'library'))", gated("import json, sys, calendar\nprint('json', getattr(json, 'SHADOW', 'library'))\nsys.modules.pop('warnings', None)\nprint('lazy', calendar.January)\nimport helperq")]);
+  await run([0, 1]);
+  await create("/json.py", payload("json8"));
+  await create("/helperq.py", payload("helperq"));
+  await put("/gate.txt", "go");
+  const text8 = await out(1);
+  ok(text8.includes("json library") && text8.includes("lazy 1"), `json stays the library module, a library's lazy import works (${text8.slice(0, 200)})`);
+  await refusedRow("a new helperq.py", 1, "/helperq.py", "helperq");
+  ok(await markerAbsent("json8"), "the json shadow never ran");
+  await removed6("/json.py", "/helperq.py");
+  await put("/gate.txt", "no");
+
+  // 9. The cell swallows the ImportError: still stale (the worker records the refusal).
+  await fresh6();
+  await set([gated("try:\n    import helper9\nexcept ImportError as e:\n    print('caught', type(e).__name__, e)")]);
+  await run(0);
+  await create("/helper9.py", payload("helper9"));
+  await put("/gate.txt", "go");
+  await refusedRow("a refusal the cell catches", 0, "/helper9.py", "helper9", { caught: true });
+  await removed6("/helper9.py");
+  await put("/gate.txt", "no");
+
+  // (importlib.reload reads the module as data: a change reruns the reloader automatically, which is refused too)
+  await fresh6();
+  await create("/helper_r.py", "value = 1");
+  await set(["import helper_r\nprint(helper_r.value)", "import sys, importlib\nm = importlib.reload(sys.modules['helper_r'])\nprint('reloaded', m.value)"]);
+  await run([0, 1]);
+  ok((await out(1)) === "reloaded 1", "an explicit reload");
+  await put("/helper_r.py", payload("reload"));
+  await refusedRow("importlib.reload of a changed module", 1, "/helper_r.py", "reload", { changed: true });
+  await removed6("/helper_r.py");
+
+  // 10. M13: a parked notebook goes stale after another notebook's Python writes the file it reads (tellOthers).
+  await fresh6();
+  await create("/m13.txt", "before");
+  await set(["print(open('m13.txt').read())"]);
+  await run(0);
+  await ev("sagebrush.notebook.saved().then(() => true)");
+  const parked13 = await ev("localStorage.getItem('sagebrush-current')");
+  await fresh6();
+  await set(["with open('m13.txt', 'w') as f:\n    f.write('after')"]);
+  await run(0);
+  await until("!sagebrush.files.queue().draining && !sagebrush.files.queue().paths");
+  ok(await readText("/m13.txt") === "after", "the other notebook's write is kept");
+  await ev(`sagebrush.open(${JSON.stringify(parked13)}).then(() => true)`);
+  await until("sagebrush.kernel.ready && sagebrush.notebook.cells().length >= 1");
+  ok((await out(0)) === "before" && (await has(0, "stale")), `a parked reader is stale after another notebook's Python write (${await out(0)})`);
+
+  // 11. M15: an empty folder made before the interpreter starts is there for os.path.exists.
+  await ev("sagebrush.workspace.mkdir('/empty15').then(() => true)");
+  await fresh6();
+  await set(["import os\nprint(os.path.exists('empty15'), os.path.isdir('empty15'))"]);
+  await run(0);
+  ok((await out(0)) === "True True", `an empty folder made before the worker started exists (${await out(0)})`);
+  await removed6("/empty15", "/gate.txt");
+
   // Apply a real confirmed page and install the bytes separately, as sync does. Bundle just the
   // test driver's imports for CDP, without exposing sync internals in the application.
   await fileNew();
