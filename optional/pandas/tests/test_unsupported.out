@@ -670,3 +670,9 @@
 !! NotImplementedError: pandas.IntervalIndex(...) is not in Sagebrush's pandas 0.x subset
 == categorical.getitem-list
 !! NotImplementedError: pandas: Categorical[list] is not in Sagebrush's pandas 0.x subset
+== align.str-target-month-name
+!! NotImplementedError: pandas: reading the time 'Jan 1 2024' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-year-month
+!! NotImplementedError: pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-junk
+!! NotImplementedError: pandas: reading the time 'junk1' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset

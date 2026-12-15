@@ -126,7 +126,7 @@ SRC = {
     "str-none": {A: 1, None: 2},
 }
 MISS = {"none": None, "nan": NAN, "nat": N, "sNaT": "NaT", "sNaN": "NaN", "snan": "nan", "empty": ""}
-TGT = {"str": [A, B], "str-junk-none": [A, "x", None], "str-junk1-nan": [A, "junk1", NAN], "str-blank-none": [A, " ", None]}
+TGT = {"str": [A, B], "str-junk-none": [A, "x", None], "str-junk-nan": [A, "x", NAN], "str-blank-none": [A, " ", None]}
 for mn, m in MISS.items():
     TGT["str-" + mn] = [A, m]
     TGT["ts-" + mn] = [TA, m]
@@ -145,9 +145,10 @@ for sn, d in SRC.items():
                 case("missing/%s%s/%s-on-%s" % (cn, "-float" if f else "", sn, tn),
                      lambda c=c, d=d, t=t, f=f: out(c(d, t, f)))
 
-# strings a DatetimeIndex's target holds beside a date string: pandas' NaT strings, blanks, junk, a day first
+# strings a DatetimeIndex's target holds beside a date string: pandas' NaT strings, blanks, junk, a day first (a
+# format Sagebrush can't read yet, "Jan 1 2024", "2024-01" or "junk1", is refused: test_unsupported.py)
 NATTED = pd.Series([1, 2], index=pd.DatetimeIndex([A, None]))
-for st in ["NaT", "nat", "NAT", "NaN", "nan", "NAN", "Nan", "", " ", "junk1", "x", "None", "null", "NA", "31/01/2024",
+for st in ["NaT", "nat", "NAT", "NaN", "nan", "NAN", "Nan", "", " ", "x", "None", "null", "NA", "31/01/2024",
            "13/01/2024", "01/02/2024", "20240101"]:
     case("strings/%r" % st, lambda st=st: pd.Series(NATTED, index=[A, st]).tolist())
 
@@ -164,7 +165,7 @@ WITNESS = {
     "codex3-dict": lambda: pd.Series({D: 1, None: 2}, index=[N]),
     "codex3-none-nan": lambda: pd.Series({D: 1, None: 2, NAN: 3}, index=[None]),
     "codex4": lambda: pd.Series({TA: 1}, index=[A, N]),
-    "codex5": lambda: pd.Series({TA: 1}, index=[A, "junk1"]),
+    "codex5-x": lambda: pd.Series({TA: 1}, index=[A, "x"]),
     "codex6-NaN": lambda: pd.Series(pd.Series([1], index=[TA]), index=[A, "NaN"]),
     "codex6-dayfirst": lambda: pd.Series(pd.Series([1], index=[TA]), index=[A, "31/01/2024"]),
     "codex6-blank": lambda: pd.Series({TA: 1}, index=[A, " "]),

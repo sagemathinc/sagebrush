@@ -107,8 +107,10 @@ def _time_key(v):
 def _string_us(v):
     """A target's string read as a time, as pandas reads a list of them:
     its microseconds, NAT_INT for one of pandas' NaT strings, or None
-    when it isn't a time (blank, or a string Sagebrush doesn't read; a
-    D/M/YYYY whose day can't be a month is read day first)."""
+    when it isn't a time (blank, or one the parser rejects; a D/M/YYYY
+    whose day can't be a month is read day first).  A format Sagebrush
+    doesn't read yet ("Jan 1 2024", "2024-01", and so "junk1", which it
+    can't tell from one) is its NotImplementedError: pandas may read it."""
     import re
     from ._pd_index import _label_us
     from ._pd_datetime import NAT_INT
@@ -121,7 +123,9 @@ def _string_us(v):
         v = "%s/%s/%s" % (m.group(2), m.group(1), m.group(3))
     try:
         return _label_us(v)
-    except (TypeError, ValueError, NotImplementedError):
+    except NotImplementedError:
+        raise
+    except (TypeError, ValueError):
         return None
 
 

@@ -668,21 +668,21 @@ option display.max_colwidth 50
 ([nan, nan, nan], 'float64')
 == missing/frame-dict-float/ts-on-str-junk-none
 ([nan, nan, nan], 'float64')
-== missing/series-dict/ts-on-str-junk1-nan
+== missing/series-dict/ts-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-dict-float/ts-on-str-junk1-nan
+== missing/series-dict-float/ts-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-series/ts-on-str-junk1-nan
+== missing/series-series/ts-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-series-float/ts-on-str-junk1-nan
+== missing/series-series-float/ts-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-series/ts-on-str-junk1-nan
+== missing/frame-series/ts-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-series-float/ts-on-str-junk1-nan
+== missing/frame-series-float/ts-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-dict/ts-on-str-junk1-nan
+== missing/frame-dict/ts-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-dict-float/ts-on-str-junk1-nan
+== missing/frame-dict-float/ts-on-str-junk-nan
 ([nan, nan, nan], 'float64')
 == missing/series-dict/ts-on-str-blank-none
 ([nan, nan, nan], 'float64')
@@ -1180,21 +1180,21 @@ option display.max_colwidth 50
 ([nan, nan, nan], 'float64')
 == missing/frame-dict-float/ts-nat-on-str-junk-none
 ([nan, nan, nan], 'float64')
-== missing/series-dict/ts-nat-on-str-junk1-nan
+== missing/series-dict/ts-nat-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-dict-float/ts-nat-on-str-junk1-nan
+== missing/series-dict-float/ts-nat-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-series/ts-nat-on-str-junk1-nan
+== missing/series-series/ts-nat-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-series-float/ts-nat-on-str-junk1-nan
+== missing/series-series-float/ts-nat-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-series/ts-nat-on-str-junk1-nan
+== missing/frame-series/ts-nat-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-series-float/ts-nat-on-str-junk1-nan
+== missing/frame-series-float/ts-nat-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-dict/ts-nat-on-str-junk1-nan
+== missing/frame-dict/ts-nat-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-dict-float/ts-nat-on-str-junk1-nan
+== missing/frame-dict-float/ts-nat-on-str-junk-nan
 ([nan, nan, nan], 'float64')
 == missing/series-dict/ts-nat-on-str-blank-none
 ([nan, nan, nan], 'float64')
@@ -1692,21 +1692,21 @@ option display.max_colwidth 50
 ([nan, nan, nan], 'float64')
 == missing/frame-dict-float/ts-none-on-str-junk-none
 ([nan, nan, nan], 'float64')
-== missing/series-dict/ts-none-on-str-junk1-nan
+== missing/series-dict/ts-none-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-dict-float/ts-none-on-str-junk1-nan
+== missing/series-dict-float/ts-none-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-series/ts-none-on-str-junk1-nan
+== missing/series-series/ts-none-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-series-float/ts-none-on-str-junk1-nan
+== missing/series-series-float/ts-none-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-series/ts-none-on-str-junk1-nan
+== missing/frame-series/ts-none-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-series-float/ts-none-on-str-junk1-nan
+== missing/frame-series-float/ts-none-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-dict/ts-none-on-str-junk1-nan
+== missing/frame-dict/ts-none-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-dict-float/ts-none-on-str-junk1-nan
+== missing/frame-dict-float/ts-none-on-str-junk-nan
 ([nan, nan, nan], 'float64')
 == missing/series-dict/ts-none-on-str-blank-none
 ([nan, nan, nan], 'float64')
@@ -2204,21 +2204,21 @@ option display.max_colwidth 50
 ([nan, nan, nan], 'float64')
 == missing/frame-dict-float/ts-nan-on-str-junk-none
 ([nan, nan, nan], 'float64')
-== missing/series-dict/ts-nan-on-str-junk1-nan
+== missing/series-dict/ts-nan-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-dict-float/ts-nan-on-str-junk1-nan
+== missing/series-dict-float/ts-nan-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-series/ts-nan-on-str-junk1-nan
+== missing/series-series/ts-nan-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-series-float/ts-nan-on-str-junk1-nan
+== missing/series-series-float/ts-nan-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-series/ts-nan-on-str-junk1-nan
+== missing/frame-series/ts-nan-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-series-float/ts-nan-on-str-junk1-nan
+== missing/frame-series-float/ts-nan-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-dict/ts-nan-on-str-junk1-nan
+== missing/frame-dict/ts-nan-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-dict-float/ts-nan-on-str-junk1-nan
+== missing/frame-dict-float/ts-nan-on-str-junk-nan
 ([nan, nan, nan], 'float64')
 == missing/series-dict/ts-nan-on-str-blank-none
 ([nan, nan, nan], 'float64')
@@ -2716,21 +2716,21 @@ option display.max_colwidth 50
 ([nan, nan, nan], 'float64')
 == missing/frame-dict-float/date-on-str-junk-none
 ([nan, nan, nan], 'float64')
-== missing/series-dict/date-on-str-junk1-nan
+== missing/series-dict/date-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-dict-float/date-on-str-junk1-nan
+== missing/series-dict-float/date-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-series/date-on-str-junk1-nan
+== missing/series-series/date-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-series-float/date-on-str-junk1-nan
+== missing/series-series-float/date-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-series/date-on-str-junk1-nan
+== missing/frame-series/date-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-series-float/date-on-str-junk1-nan
+== missing/frame-series-float/date-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-dict/date-on-str-junk1-nan
+== missing/frame-dict/date-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-dict-float/date-on-str-junk1-nan
+== missing/frame-dict-float/date-on-str-junk-nan
 ([nan, nan, nan], 'float64')
 == missing/series-dict/date-on-str-blank-none
 ([nan, nan, nan], 'float64')
@@ -3228,21 +3228,21 @@ option display.max_colwidth 50
 ([nan, nan, nan], 'float64')
 == missing/frame-dict-float/date-none-on-str-junk-none
 ([nan, nan, nan], 'float64')
-== missing/series-dict/date-none-on-str-junk1-nan
+== missing/series-dict/date-none-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-dict-float/date-none-on-str-junk1-nan
+== missing/series-dict-float/date-none-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-series/date-none-on-str-junk1-nan
+== missing/series-series/date-none-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-series-float/date-none-on-str-junk1-nan
+== missing/series-series-float/date-none-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-series/date-none-on-str-junk1-nan
+== missing/frame-series/date-none-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-series-float/date-none-on-str-junk1-nan
+== missing/frame-series-float/date-none-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-dict/date-none-on-str-junk1-nan
+== missing/frame-dict/date-none-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-dict-float/date-none-on-str-junk1-nan
+== missing/frame-dict-float/date-none-on-str-junk-nan
 ([nan, nan, nan], 'float64')
 == missing/series-dict/date-none-on-str-blank-none
 ([nan, nan, nan], 'float64')
@@ -3740,21 +3740,21 @@ option display.max_colwidth 50
 ([nan, nan, nan], 'float64')
 == missing/frame-dict-float/date-nat-on-str-junk-none
 ([nan, nan, nan], 'float64')
-== missing/series-dict/date-nat-on-str-junk1-nan
+== missing/series-dict/date-nat-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-dict-float/date-nat-on-str-junk1-nan
+== missing/series-dict-float/date-nat-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-series/date-nat-on-str-junk1-nan
+== missing/series-series/date-nat-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/series-series-float/date-nat-on-str-junk1-nan
+== missing/series-series-float/date-nat-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-series/date-nat-on-str-junk1-nan
+== missing/frame-series/date-nat-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-series-float/date-nat-on-str-junk1-nan
+== missing/frame-series-float/date-nat-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-dict/date-nat-on-str-junk1-nan
+== missing/frame-dict/date-nat-on-str-junk-nan
 ([nan, nan, nan], 'float64')
-== missing/frame-dict-float/date-nat-on-str-junk1-nan
+== missing/frame-dict-float/date-nat-on-str-junk-nan
 ([nan, nan, nan], 'float64')
 == missing/series-dict/date-nat-on-str-blank-none
 ([nan, nan, nan], 'float64')
@@ -4252,21 +4252,21 @@ option display.max_colwidth 50
 ([1.0, nan, nan], 'float64')
 == missing/frame-dict-float/str-on-str-junk-none
 ([1.0, nan, nan], 'float64')
-== missing/series-dict/str-on-str-junk1-nan
+== missing/series-dict/str-on-str-junk-nan
 ([1.0, nan, nan], 'float64')
-== missing/series-dict-float/str-on-str-junk1-nan
+== missing/series-dict-float/str-on-str-junk-nan
 ([1.0, nan, nan], 'float64')
-== missing/series-series/str-on-str-junk1-nan
+== missing/series-series/str-on-str-junk-nan
 ([1.0, nan, nan], 'float64')
-== missing/series-series-float/str-on-str-junk1-nan
+== missing/series-series-float/str-on-str-junk-nan
 ([1.0, nan, nan], 'float64')
-== missing/frame-series/str-on-str-junk1-nan
+== missing/frame-series/str-on-str-junk-nan
 ([1.0, nan, nan], 'float64')
-== missing/frame-series-float/str-on-str-junk1-nan
+== missing/frame-series-float/str-on-str-junk-nan
 ([1.0, nan, nan], 'float64')
-== missing/frame-dict/str-on-str-junk1-nan
+== missing/frame-dict/str-on-str-junk-nan
 ([1.0, nan, nan], 'float64')
-== missing/frame-dict-float/str-on-str-junk1-nan
+== missing/frame-dict-float/str-on-str-junk-nan
 ([1.0, nan, nan], 'float64')
 == missing/series-dict/str-on-str-blank-none
 ([1.0, nan, nan], 'float64')
@@ -4764,21 +4764,21 @@ option display.max_colwidth 50
 ([1.0, nan, 2.0], 'float64')
 == missing/frame-dict-float/str-none-on-str-junk-none
 ([1.0, nan, 2.0], 'float64')
-== missing/series-dict/str-none-on-str-junk1-nan
+== missing/series-dict/str-none-on-str-junk-nan
 ([1.0, nan, 2.0], 'float64')
-== missing/series-dict-float/str-none-on-str-junk1-nan
+== missing/series-dict-float/str-none-on-str-junk-nan
 ([1.0, nan, 2.0], 'float64')
-== missing/series-series/str-none-on-str-junk1-nan
+== missing/series-series/str-none-on-str-junk-nan
 ([1.0, nan, 2.0], 'float64')
-== missing/series-series-float/str-none-on-str-junk1-nan
+== missing/series-series-float/str-none-on-str-junk-nan
 ([1.0, nan, 2.0], 'float64')
-== missing/frame-series/str-none-on-str-junk1-nan
+== missing/frame-series/str-none-on-str-junk-nan
 ([1.0, nan, 2.0], 'float64')
-== missing/frame-series-float/str-none-on-str-junk1-nan
+== missing/frame-series-float/str-none-on-str-junk-nan
 ([1.0, nan, 2.0], 'float64')
-== missing/frame-dict/str-none-on-str-junk1-nan
+== missing/frame-dict/str-none-on-str-junk-nan
 ([1.0, nan, 2.0], 'float64')
-== missing/frame-dict-float/str-none-on-str-junk1-nan
+== missing/frame-dict-float/str-none-on-str-junk-nan
 ([1.0, nan, 2.0], 'float64')
 == missing/series-dict/str-none-on-str-blank-none
 ([1.0, nan, 2.0], 'float64')
@@ -5262,8 +5262,6 @@ option display.max_colwidth 50
 [1, 2]
 == strings/' '
 [nan, nan]
-== strings/'junk1'
-[nan, nan]
 == strings/'x'
 [nan, nan]
 == strings/'None'
@@ -5296,7 +5294,7 @@ option display.max_colwidth 50
 ([2], 'int64')
 == witness/codex4
 ([nan, nan], 'float64')
-== witness/codex5
+== witness/codex5-x
 ([nan, nan], 'float64')
 == witness/codex6-NaN
 ([1.0, nan], 'float64')

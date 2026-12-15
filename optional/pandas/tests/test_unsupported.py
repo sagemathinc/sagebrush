@@ -525,3 +525,10 @@ case("interval.timestamp-ends", lambda: pd.Interval(pd.Timestamp("2020-01-01"), 
 case("interval.dtype-new", lambda: pd.IntervalDtype("float64", "right"))
 case("interval.index-new", lambda: pd.IntervalIndex([pd.Interval(0, 1)]))
 case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])
+# a DatetimeIndex's target of strings with one in a format Sagebrush doesn't read yet (#15967): pandas reads them all
+# as times (1, 1 below) or, for "junk1", none of them (nan, nan); Sagebrush can't tell which, so it refuses rather
+# than match nothing
+_on_time = pd.Series([1], index=[pd.Timestamp("2024-01-01")])
+case("align.str-target-month-name", lambda: pd.Series(_on_time, index=["2024-01-01", "Jan 1 2024"]))
+case("align.str-target-year-month", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01"]))
+case("align.str-target-junk", lambda: pd.Series({pd.Timestamp("2024-01-01"): 1}, index=["2024-01-01", "junk1"]))

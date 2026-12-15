@@ -78,7 +78,7 @@
     "py/pandas/_pd_reduce.py": "0ce2a2287fc58002141d05d022d11a79115ba51006121f9788076f2973c95e34",
     "py/pandas/_pd_repr.py": "814938b61245b65a03ae53000e9f7c4e1473e83b45e3c498766885df0bd6a1bb",
     "py/pandas/_pd_reshape.py": "7b95921daed3a3ad231f95b6246f0cc6630d2e36a0a0ca00ae0b2e1f090330e7",
-    "py/pandas/_pd_series.py": "80eb9b862d484c3626fb3553494189ef4001e6b0bfe1f438d142cb4fb2b20244",
+    "py/pandas/_pd_series.py": "a7b7dd4b8bc2d6f5aed221e16d5ce57ddc29317820f71f51bbb0acec33d2cfcb",
     "py/pandas/_pd_sort.py": "e4af67ea572518ee65357edf146cd8c9dc0824437e722f0f49bb8271bee37808",
     "py/pandas/_pd_stats.py": "c49c34d83c69d4080058af20508935fa6029550968f0139ef75005074e06e231",
     "py/pandas/_pd_tile.py": "56a5a9417e8e98ace661f677b778d8b2d89bf65a790a9027424ef83e0cf1382e",
