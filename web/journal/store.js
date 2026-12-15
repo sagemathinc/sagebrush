@@ -260,7 +260,8 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
   async resumeAfterAck(own) {
     if (!this.writer || this.released) return;
     if (!this.ready) {
-      if (this.recovering) this.releaseDuringRecovery = true;
+      // null until a release, then false for shared debt or true for any own ack.
+      if (this.recovering) this.releaseDuringRecovery ||= own;
       return;
     }
     if (this.history.paused) await this.history.resumeAfterAck(own).catch((e) => console.warn("sync: a paused history not resumed:", e));
@@ -666,7 +667,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // again, as the writer left it; not ready again until this load's recovery is done, even if an earlier load was:
     // a load or recovery that fails writes nothing more, no save, no version, until a load succeeds (astra's
     // CORR-215-5); the page then lets the lock go)
-    this.recovering = true; this.ready = false; this.releaseDuringRecovery = false;
+    this.recovering = true; this.ready = false; this.releaseDuringRecovery = null;
     this.loading = (async () => {
       // (not while a clear or a drop runs (astra's CORR-229-2): recovery's T2 would unmark the record it marked before
       // deleting; not ready now, so its turn refuses it if it hasn't deleted yet, and the mark stays until the proof
@@ -705,7 +706,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
       const doc = this.seen(this.recovered.doc);
       this.ready = true;
       // (room freed while a catch-up was being refused: finish its rebuild before the first edit)
-      if (this.releaseDuringRecovery) await this.resumeAfterAck(false);
+      if (this.releaseDuringRecovery !== null) await this.resumeAfterAck(this.releaseDuringRecovery);
       return doc;
     })();
     try {

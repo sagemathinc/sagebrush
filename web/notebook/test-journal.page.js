@@ -1492,7 +1492,7 @@ async function syncReleaseOrder() {
   if (page.IdbPatchStore === W.IdbPatchStore) throw new Error("expected separately bundled page stores");
   const split = H.journalClasses({ IdbStore: page.IdbStore, IdbPatchStore: page.IdbPatchStore });
   await synced(async () => {
-    for (const mode of ["handover-own", "handover-shared", "split-own", "split-shared", "recovery", "drop"]) {
+    for (const mode of ["handover-own", "handover-shared", "split-own", "split-shared", "recovery", "recovery-own", "drop"]) {
       const K = mode.startsWith("split") ? split : KIT;
       const make = async (code) => {
         const id = newId(), st = new K.JournalStore(w.main, hdb, id, doc([["a", code]]), H);
@@ -1515,19 +1515,22 @@ async function syncReleaseOrder() {
         const release = async () => { n = (await held.st.ackedUpTo(held.root)).n; };
         if (mode.startsWith("handover")) {
           yielded = await b.st.yieldLock(release, () => false);
-        } else if (mode === "recovery") {
+        } else if (mode.startsWith("recovery")) {
           await close(b.st);
           b.st = store(w, hdb, b.id);
-          // Queue A's ack immediately behind B's refused catch-up.
+          // Queue the ack immediately behind B's refused catch-up. B's own ack shares its queue
+          // and resumes it directly. Mutant: replaying every release as shared once ready.
           const gate = Promise.withResolvers();
+          const recovering = () => b.st.writer && b.st.recovering && !b.st.ready && b.st.history.paused;
           let sent;
           W.JOURNAL_TX_HOOK.beforeTx = (p) => {
-            if (p === b.st.patches) { sent = release(); return gate.promise; }
-            if (p === a.st.patches) { W.JOURNAL_TX_HOOK.beforeTx = undefined; gate.resolve(); }
+            if (p === b.st.patches && own) {
+              W.JOURNAL_TX_HOOK.beforeTx = undefined;
+              sent = release().then(() => { during = recovering(); });
+            } else if (p === b.st.patches) { sent = release(); return gate.promise; }
+            else if (p === a.st.patches) { W.JOURNAL_TX_HOOK.beforeTx = undefined; gate.resolve(); }
           };
-          off = b.st.patches.onAcked((own) => {
-            during = !own && b.st.writer && b.st.recovering && !b.st.ready && b.st.history.paused;
-          });
+          if (!own) off = b.st.patches.onAcked((self) => { during = !self && recovering(); });
           b.d = await b.st.load();
           await sent;
         } else if (mode === "drop") await a.st.patches.drop();
@@ -1536,7 +1539,7 @@ async function syncReleaseOrder() {
         const next = await edit("B2"), rows = await N.unsent(hdb, b.id);
         const rec = await rawGet(w.main, "notebooks", b.id), head = codes(b.st.history.docAt(b.st.history.head()));
         check(first.saved && first.unjournaled && paused && (mode === "drop" || n === 1) &&
-          (!mode.startsWith("handover") || yielded === false) && (mode !== "recovery" || during) &&
+          (!mode.startsWith("handover") || yielded === false) && (!mode.startsWith("recovery") || during) &&
           resumed && next.saved && !next.unjournaled && !rec.unjournaled && codes(rec) === J([["a", "B2"]]) &&
           head === codes(rec) && rows.length === 1 && rows[0].cseq === 2 && rows[0].time === b.st.history.head(),
           "shared debt: " + mode + ", B2 versioned immediately: " + J({ paused, n, yielded, during, resumed, mark: rec.unjournaled, head, pending: rows.map((r) => r.cseq) }));
