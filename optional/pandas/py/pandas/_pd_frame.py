@@ -57,7 +57,7 @@ def _union(indexes):
     return Index(labels)
 
 
-def _missing_column(col, m):
+def _missing_like(col, m):
     """m missing values in col's dtype as pandas 3.1 fills a reindexed one:
     a float, datetime, str or category column keeps its dtype, an integer
     one is float64, any other object."""
@@ -1724,7 +1724,7 @@ class DataFrame(object):
         them."""
         if self._pd_index.name is not None:
             index.name = self._pd_index.name
-        self._pd_cols = [_missing_column(c, len(index)) for c in self._pd_cols]
+        self._pd_cols = [_missing_like(c, len(index)) for c in self._pd_cols]
         self._pd_index = index
 
     def _pd_set_column(self, label, value):
