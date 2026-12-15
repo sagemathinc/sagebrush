@@ -79,9 +79,25 @@
   },
   "owner": "python"
  },
- "src/runtime/heap.ts :: oldSpaceFlag :: const m = /^--max[-_]old[-_]space[-_]size(?:=(\\d+))?$/.exec(String(args[i])); #0": {
+ "src/runtime/heap.ts :: oldSpaceFlag :: \"--heap-prof-name --heapsnapshot-near-heap-limit --heapsnapshot-signal --icu-data-dir --import --input-type \" + #0": {
   "class": "none",
-  "owner": "python"
+  "owner": "python",
+  "reason": "option-name matching in the --max-old-space-size flag reader; it refuses nothing"
+ },
+ "src/runtime/heap.ts :: oldSpaceFlag :: \"--inspect-publish-uid --localstorage-file --max-http-header-size --max-old-space-size-percentage \" + #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "option-name matching in the --max-old-space-size flag reader; it refuses nothing"
+ },
+ "src/runtime/heap.ts :: oldSpaceFlag :: if (name === \"--max-old-space-size\" && value !== null) { #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "option-name matching in the --max-old-space-size flag reader; it refuses nothing"
+ },
+ "src/runtime/heap.ts :: oldSpaceFlag :: } else if (name === \"--max-old-space-size-percentage\" && value !== null) { #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "option-name matching in the --max-old-space-size flag reader; it refuses nothing"
  },
  "src/runtime/heap.ts :: readHeapLimit :: function readHeapLimit(): number { #0": {
   "class": "2",
