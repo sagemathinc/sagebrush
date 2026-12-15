@@ -1,30 +1,56 @@
 # GNU Octave fallback
 
 **Distribution is blocked while corresponding source is incomplete.**
-See `sources.json` for the unresolved inputs and the measured archive hashes.
-For a standalone local test with Node 24.21.0, after the usual CLI build, run
+The eight binary pins identify the March 11, 2026 xeus-octave JupyterLite
+deployment. Each original URL is `base` followed by the file key. The
+original SHA-256 and the published `wire` digest are separate. Node's gzip
+at level 9 leaves both compressed mounts alone. The notebook fetches only
+`/vendor/octave/<version>/<wire>.bin` and verifies even cached responses.
+
+## Source mirror
+
+Use Node 24.21.0, Python 3.11+ with PyYAML, curl and Git. After the usual
+CLI and web builds, run
+
+```sh
+node scripts/vendor-octave.mjs --sources-only
+node scripts/test-octave-sources.mjs --mirror
+```
+
+This writes the verified subset and generated `SOURCES.md` in
+`build/octave-mirror/source/` without enabling runtime staging. Preserve the
+cache for repeat builds. The mirror contains unmodified release archives,
+metadata tars from the emscripten-forge-4x packages, and full Git snapshots
+of the matching recipe revisions. Each metadata tar preserves the package’s
+`info/recipe/` files, including patches, plus the index, about and paths
+records. Only conda metadata is read. Release archives stay closed.
+
+For a pin update, compare the deployment hashes with `info/paths.json`.
+Record the package hash from repodata, resolved host packages from the
+rendered recipe, and the URL and SHA-256 from its finalized sources.
+Compare the recipe tree (excluding generated rendered and variant metadata)
+with Git. A matching tree identifies the recipe contents. The actual build
+checkout is unrecorded. The staging and offline publication checks compare
+the pins with the metadata again, including for cached downloads.
+
+## Remaining gaps
+
+Only liboctave, libxeus and libz match package hashes. The kernel JS, Wasm
+and interpreter library differ. Prefix markers on the latter two leave
+relocation to verify. Neither mount has a package digest or packing recipe.
+Neither channel lists fuzzy-logic-toolkit or splines. The toolchain and
+linked library questions are listed in the generated inventory. Keep the
+release blocked until the deployment and every input can be verified.
+
+For standalone development only, after building the CLI, run
 
 ```sh
 SAGEBRUSH_OCTAVE_TEST=1 node scripts/vendor-octave.mjs
 SAGEBRUSH_OCTAVE_TEST=1 SAGEBRUSH_NO_SITE=1 bun web/build.ts
-node scripts/test-octave-sources.mjs
 CHROME=google-chrome bun web/fallback/test-fallback-runtimes.mjs --octave
 ```
 
-The binary manifest identifies the March 11, 2026 xeus-octave JupyterLite
-deployment. Each upstream URL is `base` followed by the file key. Preserve
-the ignored staging directory for repeat builds. Each `sha256` covers the
-original artifact and each `wire` covers the published bytes. Node's gzip at
-level 9 leaves the two already compressed mounts alone. The notebook fetches
-only `/vendor/octave/<version>/<wire>.bin` and verifies even cached responses.
-
-The separate source inventory maps those artifacts to components. Staging
-downloads archives unchanged. The offline build rechecks staged files and
-writes the archives and generated `SOURCES.md` under the version's `source/`
-directory. The notebook links to that inventory and LICENSES in Run target →
-About. Source downloads are independent of the runtime and its cache.
-
-Before distribution, match the deployment to the conda package records,
-including static libraries. Verify the release hashes against published
-checksums and add the exact recipe archives including patches and build
-scripts. Update the pins, outstanding items and license notice together.
+The browser suite reports incomplete coverage as a failure even in a test
+build. The offline build serves the inventory and archives beside the
+binaries under the version's `source/` directory. Run target → About links
+to the inventory and LICENSES. The runtime never fetches source downloads.

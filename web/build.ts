@@ -564,7 +564,7 @@ copyFileSync(join(here, "fallback", "index.html"), join(here, "dist", "fallback"
   for (const root of roots) rmSync(join(root, "vendor/octave"), { recursive: true, force: true });
   if (octaveSources) {
     const dir = join("vendor/octave", octavePin.version);
-    publishSources(octaveCache, roots.map(root => join(root, dir)), octaveSources);
+    publishSources(join(here, "../build/octave-mirror"), roots.map(root => join(root, dir)), octaveSources);
     for (const { wire } of Object.values(octavePin.files) as { wire: string }[]) {
       const name = wire + ".bin", bytes = readFileSync(join(octaveCache, name));
       if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== wire) throw new Error(`Octave SHA-256 mismatch: ${name}`);
@@ -715,7 +715,7 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   };
   for (const [what, r] of builds) {
     for (const input of Object.keys(r.metafile?.inputs ?? {})) {
-      if (/(^|\/)(build\/octave\/|vendor\/octave\/(sources\.json|[^/]+\/source\/))/.test(input.replaceAll("\\", "/")))
+      if (/(^|\/)(build\/octave(-mirror)?\/|vendor\/octave\/(sources\.json|[^/]+\/source\/))/.test(input.replaceAll("\\", "/")))
         throw new Error(`${what} bundles Octave source material: ${input}`);
       const dir = bundledPackageDir(input, process.cwd());
       if (dir !== null) add(dir, what);

@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
-import inventory from "../vendor/octave/sources.json" with { type: "json" };
+import { sourceManifest } from "../../scripts/octave-sources.mjs";
 import pin from "../vendor/octave/manifest.json" with { type: "json" };
 
 export async function octaveChecks({ site, send, ev, ask, tab, check, transferred }) {
@@ -108,8 +108,9 @@ export async function octaveChecks({ site, send, ev, ask, tab, check, transferre
   const sources = base + "source/SOURCES.md", md = pages[sources] ?? "";
   check(pages[base + "LICENSES"]?.includes("GNU GENERAL PUBLIC LICENSE") && pages[base + "LICENSES"].includes(sources), "Octave: About reaches licenses with the source location");
   check(Object.keys(pin.files).every(name => md.includes("| " + name + " |")), "Octave: About reaches the source inventory for every artifact");
-  for (const { file, sha256 } of Object.values(inventory.sources)) {
-    if (!file) continue;
+  const { archives, markdown } = sourceManifest();
+  check(md === markdown, "Octave: published recipe and package evidence matches the pinned inventory");
+  for (const { file, sha256 } of archives) {
     const path = base + "source/" + file;
     const hash = await ev(`fetch("${path}").then(async r => r.ok && Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await r.arrayBuffer())), b => b.toString(16).padStart(2, "0")).join(""))`);
     check(hash === sha256 && md.includes(`(${path}) | ${hash} |`), "Octave: published SHA-256 for " + file);

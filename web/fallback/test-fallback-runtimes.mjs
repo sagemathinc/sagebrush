@@ -10,6 +10,7 @@
 //    it; a base plot as PNG; Stop restarts R (webR 0.6.1 can't evaluate again after its interrupt).
 // Needs a built site (bun web/build.ts).  CHROME=google-chrome bun web/fallback/test-fallback-runtimes.mjs
 // Add --octave to run only the self-hosted GNU Octave suite (see web/vendor/octave/README.md).
+import { sourceManifest } from "../../scripts/octave-sources.mjs";
 import { octaveChecks } from "./octave-checks.mjs";
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -31,6 +32,9 @@ try {
   cpSync(join(dist, "fallback"), join(site, "fallback"), { recursive: true });
   const octave = process.argv.includes("--octave");
   if (octave) {
+    const { missing } = sourceManifest();
+    check(!missing.length, "Octave: verified corresponding source for every artifact", missing);
+    if (!existsSync(join(dist, "vendor/octave"))) throw new Error("No staged Octave runtime");
     cpSync(join(dist, "index.html"), join(site, "notebook.html"));
     cpSync(join(dist, "vendor/octave"), join(site, "vendor/octave"), { recursive: true });
     cpSync(join(dist, "sagebrush-analyze.js"), join(site, "sagebrush-analyze.js"));
