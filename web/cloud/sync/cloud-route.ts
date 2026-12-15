@@ -11,13 +11,15 @@
 // Object keys are built here from validated parts, never taken from the request.  There is no delete route.
 //
 //   GET  /api/cloud/v1/token                                   {token, expires_ms}
-//   POST /api/cloud/v1/volumes                                 {sealed_meta, config (base64), key_commitment} -> {vid}
+//   POST /api/cloud/v1/volumes                                 {sealed_meta, config (base64), key_commitment, key? (base64)}
+//                                                              -> {vid, generation, key?: the key file's id}
 //   GET  /api/cloud/v1/volumes/<vid>/head                      {snapshot, generation, etag, index, locator, sealed_meta}
+//   GET  /api/cloud/v1/volumes/<vid>/keys                      {keys: [key file ids]}
 //   POST /api/cloud/v1/volumes/<vid>/pushes                    {base_generation} -> {push_id, lease_ms}
 //   POST /api/cloud/v1/volumes/<vid>/pushes/<push>/renew       {lease_ms}
 //   PUT  /api/cloud/v1/volumes/<vid>/pushes/<push>/objects/<sha256>   the object's bytes (at most 64 MiB)
-//   GET  /api/cloud/v1/volumes/<vid>/objects/<data|index|snapshots>/<sha256>, .../objects/config   (one Range at most)
-//   POST /api/cloud/v1/volumes/<vid>/commit                    {push_id, base_generation, snapshot, index, locator,
+//   GET  /api/cloud/v1/volumes/<vid>/objects/<data|index|snapshots|keys>/<sha256>, .../objects/config   (one Range at most)
+//   POST /api/cloud/v1/volumes/<vid>/commit                    {push_id, base_generation, snapshot, index, packs, locator,
 //                                                               declared_bytes, on_conflict} -> {generation}; 409 {head}
 import { sessionOf, type ShareEnv } from "../share/server.ts";
 import { accountHash, hmacHex, same } from "../../sync-protocol/protocol.ts";
@@ -193,12 +195,13 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     const b = await body(req);
     if (b instanceof Response) return b;
     const vid = randomId();
-    return fromVol(await vol(vid).create({ owner, vid, device: member.device, sealed_meta: b.sealed_meta as string, config: b.config as string, key_commitment: b.key_commitment as string }), (v) => json(201, v));
+    return fromVol(await vol(vid).create({ owner, vid, device: member.device, sealed_meta: b.sealed_meta as string, config: b.config as string, key_commitment: b.key_commitment as string, key: b.key === undefined ? undefined : (b.key as string) }), (v) => json(201, v));
   }
   const vid = path[1];
   if (!VID.test(vid)) return no(404, "missing", "not found");
   const rest = path.slice(2).join("/");
   if (req.method === "GET" && rest === "head") return fromVol(await vol(vid).head({ owner }), (v) => json(200, v));
+  if (req.method === "GET" && rest === "keys") return fromVol(await vol(vid).keyIds({ owner }), (v) => json(200, v));
   if (req.method === "POST" && rest === "pushes") {
     const b = await body(req);
     if (b instanceof Response) return b;
@@ -222,7 +225,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     const [kind, id] = [path[3], path[4]];
     if (path.length === 4 && kind === "config") return getObject(env.CLOUD_BUCKET, keys.config(vid), req);
     if (path.length !== 5 || !HEX64.test(id ?? "")) return no(404, "missing", "not found");
-    const key = kind === "data" ? keys.data(vid, id) : kind === "index" ? keys.index(vid, id) : kind === "snapshots" ? keys.snapshot(vid, id) : null;
+    const key = kind === "data" ? keys.data(vid, id) : kind === "index" ? keys.index(vid, id) : kind === "snapshots" ? keys.snapshot(vid, id) : kind === "keys" ? keys.key(vid, id) : null;
     if (!key) return no(404, "missing", "not found");
     return getObject(env.CLOUD_BUCKET, key, req);
   }

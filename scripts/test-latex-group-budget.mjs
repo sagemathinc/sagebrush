@@ -74,7 +74,9 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (agent 71,735 / 24,521 B: Nov 28 2026, #1962 merged with master: CI's 71,671 / 24,457 on 1e35108e, + 64)
 // (tools 18,359 / 7,685 B: Dec 10 2026, latex_check's message for an undefined control sequence in math (#5907): 18,295 /
 //  7,621 measured + 64; was 18,228 / 7,640)
-const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [41864, 16405], AGENT: [71819, 24544], TOOLS: [18359, 7685], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [12371, 5125], PYTHONTEX: [5120, 2304], BIB: [13818, 5601], RUN: [20122, 7934], INTERACT: [9687, 3931], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
+// (bib 13,959 / 5,662 B: Dec 13 2026, an @string's boundary spaces kept across # (#5733): 13,895 / 5,598 measured + 64;
+//  was 13,818 / 5,601)
+const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [41864, 16405], AGENT: [71819, 24544], TOOLS: [18359, 7685], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [12371, 5125], PYTHONTEX: [5120, 2304], BIB: [13959, 5662], RUN: [20122, 7934], INTERACT: [9687, 3931], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
 check(JSON.stringify(Object.fromEntries(Object.entries(LATEX_LAZY_CAPS).map(([k, c]) => [k, [c.raw, c.gzip]]))) === JSON.stringify(lazyPinned), "each lazy chunk's cap as ruled", LATEX_LAZY_CAPS);
 
 // ---- which build is measured: only the shipped LaTeX build (version.json's latexMode "shipped"); anything else is a

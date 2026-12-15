@@ -336,6 +336,40 @@ test("all.equal() refuses a NaN or NA tolerance or scale", () => {
   }
 });
 
+// (#6716) LAPACK's LU scales the column below a pivot by its reciprocal: 3 * (1 / 5) = 0.6000000000000001 cancels
+// exactly, so R refuses this system as exactly singular at U[2,2] whatever tol, at every size; the engine's LU,
+// dividing, meets another zero or none.  Where only the engine's LU meets a zero, R's own estimate, and with tol = 0
+// (which R solves) a refusal.  R 4.5.3 for the issue's rows, R 4.3.3 on reference LAPACK 3.12 for the others.
+test("solve() of a system LAPACK's LU finds exactly singular gives R's U[k,k], at every size and tol", () => {
+  const src = `for (n in c(2, 64, 65, 256)) { u <- as.vector(diag(n)); u[c(1, 2, n+1, n+2)] <- c(5, 3, 1, 0.6000000000000001)
+  for (t in c(0, 1e-300)) print(tryCatch(solve(matrix(u, n), rep(1, n), tol = t), error = function(e) conditionMessage(e))) }
+print(tryCatch(solve(matrix(u, 256)), error = function(e) conditionMessage(e)))
+print(tryCatch(solve(matrix(c(5, 7, 3, 4.2), 2)), error = function(e) conditionMessage(e)))
+print(tryCatch(solve(matrix(c(5, 7, 3, 4.2), 2), c(1, 1)), error = function(e) conditionMessage(e)))
+u <- as.vector(diag(65)); u[c(1, 2, 66, 67)] <- c(5, 3, 1, 0.6000000000000001); A <- matrix(u, 65)
+f <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+print(f(solve(A, rep(0, 65), tol = 0))); print(f(solve(A, u[1:65], tol = 0)))
+print(f(solve(A * 2^40, c(2e300, 1.20000001e300, rep(0, 63)), tol = 0)))
+print(f(solve(A, cbind(rep(0, 65), u[1:65]), tol = 0)))
+u <- rep(1e-312, 512^2); u[seq(1, 512^2, by = 513)] <- 2e-308; print(as.vector(solve(matrix(u, 512), tol = 0))[1:2])
+u <- as.vector(diag(300)); k <- 200 * 300 + 201; u[c(k, k + 1, k + 300, k + 301)] <- c(5, 3, 1, 0.6000000000000001)
+print(f(solve(matrix(u, 300), rep(0, 300), tol = 0)))`;
+  const r = rill(src, ROOT);
+  assert.equal(r.stderr, "");
+  // (#11119's review: past 64 the zero pivot whatever b, a zero b or one a solves exactly, and where |a| |x| or
+  // |b| overflows; a well-conditioned a whose 1-norm is subnormal solves, as R 4.5.3)
+  assert.equal(r.stdout, '[1] "Lapack routine dgesv: system is exactly singular: U[2,2] = 0"\n'.repeat(9) +
+    '[1] "system is computationally singular: reciprocal condition number = 2.31296e-17"\n'.repeat(2) +
+    '[1] "Lapack routine dgesv: system is exactly singular: U[2,2] = 0"\n'.repeat(4) +
+    "[1]  5.000006e+307 -2.437838e+303\n" +
+    // (round 2: from LU_ND_MIN rows engine/nd's blocked LU screens first; a zero pivot deep inside still found)
+    '[1] "Lapack routine dgesv: system is exactly singular: U[202,202] = 0"\n');
+  const z = rill("solve(matrix(c(5, 7, 3, 4.2), 2), tol = 0)", ROOT);
+  assert.equal(z.status, 1);
+  assert.equal(z.stdout, "");
+  assert.match(z.stderr, /doesn't support solve\(\) of a nearly singular matrix whose zero pivot LAPACK's LU doesn't meet/);
+});
+
 // (the automatic Codex review of #3580) R cuts an array of three and more extents past max.print by rows and
 // slices; Rill refuses it rather than print every value
 test("an array of three and more extents past max.print is refused, not printed whole", () => {
@@ -346,6 +380,44 @@ test("an array of three and more extents past max.print is refused, not printed 
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
     assert.match(r.stderr, /doesn't support printing an array longer than max\.print yet/, src);
+  }
+});
+
+// (the Codex review of #10799 at d3d5d1fb) names<- gave a data frame an NA column name or no names, which printing,
+// summary(), [[, $'s partial match and [ read as strings: host errors or a wrong "None.1" name; refused
+test("names<- giving a data frame an NA column name or no names is refused, not a host error", () => {
+  const df = "d <- data.frame(a = 1, b = 2); ";
+  for (const [src, what] of [[df + 'names(d) <- "x"; d', "giving a data frame an NA column name"],
+                             [df + 'names(d) <- c("x", NA); summary(d)', "giving a data frame an NA column name"],
+                             [df + "names(d) <- character(0); d", "giving a data frame an NA column name"],
+                             [df + 'names(d) <- "hello"; d$he', "giving a data frame an NA column name"],
+                             [df + 'names(d)[2] <- NA; names(d[c(2, 2)])', "giving a data frame an NA column name"],
+                             [df + 'names(d) <- "x"; ncol(d[NA_character_])', "giving a data frame an NA column name"],
+                             [df + "names(d) <- NULL; d[[2]]", "removing a data frame's names"]]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.equal(r.stderr, `Error: Sagebrush's R doesn't support names<- ${what} yet\n`, src);
+  }
+});
+
+// (the Codex review of #10799 at f2e5b01c) names<- of a grouped data frame left its grouping variables under the
+// old names: renaming the grouping column was a host KeyError, and swapping two columns' names silently grouped by
+// the wrong one. The grouping variables are renamed with their columns (R 4.5.3, dplyr 1.2.1: "x" and 2 1, "b" and
+// 2 1); a name that would make the grouping ambiguous is refused
+test("names<- of a grouped data frame renames its grouping variables with their columns", () => {
+  const d = "library(dplyr); d <- group_by(data.frame(a = c(1, 1, 2), b = 1:3), a); ";
+  for (const [names, want] of [['c("x", "y")', "x 2 1 \n"], ['c("b", "a")', "b 2 1 \n"]]) {
+    const src = d + `names(d) <- ${names}; cat(group_vars(d), summarise(d, n = n())$n, "\\n")`;
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 0, src + r.stderr);
+    assert.equal(r.stdout, want, src);
+  }
+  for (const names of ['c("x", "x")', 'c("", "y")', 'c(".rows", "y")']) {
+    const r = rill(d + `names(d) <- ${names}; d`, ROOT);
+    assert.equal(r.status, 1, names);
+    assert.equal(r.stdout, "", names);
+    assert.match(r.stderr, /doesn't support names<- giving a grouping column an empty, \.rows or repeated name yet\n$/, names);
   }
 });
 
