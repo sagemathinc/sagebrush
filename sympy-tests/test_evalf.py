@@ -174,3 +174,14 @@ for e in (Rational(1, 3), Rational(2, 3), Rational(-1, 3), Rational(4, 3), Ratio
                 print(e, a, b, n, r, float(r).hex())
             except Exception as ex:
                 print(type(ex).__name__, str(ex))
+
+# The same canonical form inside a product with other factors, and the
+# engine's own forms of a power, 2*2**(-2/3) for (1/2)**(-1/3).
+for q in (x*Rational(2, 3)**Rational(1, 3), (x + 1)*Rational(132, 5)**Rational(-2, 3), pi*Rational(4, 9)**Rational(1, 3),
+          Rational(7, 12)**Rational(1, 3)*Rational(3, 7)**Rational(1, 3), Rational(1, 2)**Rational(-1, 3), Rational(1, 9)**Rational(-1, 3)):
+    for n in (2, 5, 15):
+        try:
+            r = N(q, n, subs={x: Rational(5, 3)})
+            print(n, r, float(r).hex())
+        except Exception as ex:
+            print(type(ex).__name__, str(ex))
