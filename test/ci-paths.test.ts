@@ -1629,4 +1629,26 @@ test("the browser cloud core's job runs on its own paths, light or fast, and on 
   const fullTier = classify(["web/cloud/sync/test-cloud.mjs"]);
   assert.deepEqual([fullTier.full, fullTier.cloud_core], ["true", "true"]);
   assert.equal(classify(["README.md"], "", { GITHUB_EVENT_NAME: "schedule", GITHUB_REF: "refs/heads/master" }).cloud_core, "true", "the schedule's full tier");
+  // (the build's shared helper: build-cloud-core.mjs imports it, so a change to it alone runs the job, fast and in a train too)
+  assert.equal(classify(["scripts/install-engine-wasm.mjs"]).cloud_core, "true", "install-engine-wasm.mjs");
+  assert.equal(classify(["scripts/install-engine-wasm.mjs"], "", { GITHUB_EVENT_NAME: "merge_group" }).cloud_core, "true", "install-engine-wasm.mjs, merge group");
+  // (PR CI fast: the switch on and a pull request to master; pr_fast really is on, and the job still runs, its suites included)
+  const fastSwitch = join(dir, "pr-ci-fast-cloud-core");
+  writeFileSync(fastSwitch, "true\n");
+  const FAST = { CI_PR_FAST_FILE: fastSwitch, GITHUB_BASE_REF: "master" };
+  for (const f of ["cloud-core/src/tree.rs", "scripts/build-cloud-core.mjs", "scripts/install-engine-wasm.mjs", "web/workspace/cloud-core-wasm.ts",
+    "web/workspace/test-cloud-core-mock.mjs", "web/workspace/test-cloud-core-interop.mjs"]) {
+    const o = classify([f], "", FAST);
+    assert.deepEqual([o.pr_fast, o.cloud_core], ["true", "true"], `${f}, fast`);
+  }
+  assert.deepEqual([classify(["README.md"], "", FAST).pr_fast, classify(["README.md"], "", FAST).cloud_core], ["true", "false"], "README.md, fast");
+  // (never a queue-tested master push, a pin commit's push or a pin group, though each is otherwise the full tier)
+  const push = { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" };
+  assert.equal(classify(["cloud-core/src/tree.rs"], "", push).cloud_core, "true", "a master push runs it");
+  const queued = classify(["cloud-core/src/tree.rs"], "", { ...push, CI_QUEUE_TESTED: "true" });
+  assert.deepEqual([queued.queue_tested, queued.cloud_core], ["true", "false"], "a queue-tested head");
+  const pinPush = classify(["wasm/pins.json"], "", push);
+  assert.deepEqual([pinPush.pin_commit, pinPush.cloud_core], ["true", "false"], "a pin commit's push");
+  const pinGroup = classify(["wasm/pins.json"], "", { GITHUB_EVENT_NAME: "merge_group" });
+  assert.deepEqual([pinGroup.pin_group, pinGroup.cloud_core], ["true", "false"], "a pin group");
 });

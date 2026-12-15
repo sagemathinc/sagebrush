@@ -12,7 +12,7 @@ import { CoreError, MIN_KDF, MAX_FILE_BYTES, MAX_STAGED_PACKS, MAX_INDEX_FILES }
 
 const BOTH = process.argv.includes("--both") ||
   (!process.argv.includes("--mock") && existsSync(new URL("../../wasm/sagebrush-cloud-core.wasm", import.meta.url)));
-console.log(`cores: ${BOTH ? "mockCore and wasmCore" : "mockCore only (no wasm/sagebrush-cloud-core.wasm)"}`);
+console.log(`cores: ${BOTH ? "mockCore and wasmCore" : process.argv.includes("--mock") ? "mockCore only (--mock)" : "mockCore only (no wasm/sagebrush-cloud-core.wasm)"}`);
 let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
 const enc = new TextEncoder();
