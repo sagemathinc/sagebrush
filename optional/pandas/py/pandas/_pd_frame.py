@@ -355,7 +355,11 @@ def _interleaved_unicode(cols, na_value, n):
 class DataFrame(object):
     """A two-dimensional table of labelled columns."""
 
-    __slots__ = ("_pd_cols", "_pd_columns", "_pd_index", "_pd_block", "_pd_shared")
+    # (_pd_rowblk: the columns of a pandas block whose rows are contiguous (a transposed frame's, kept by copy, head
+    # and column selection), which mean(axis=1) sums pairwise; None: no such block.  _pd_parts: where _pd_block
+    # can't tell (a frame derived from one whose blocks it knows in part), the columns pandas holds in one block,
+    # the others each a block of their own, for mean(axis=1)'s order; None: not known)
+    __slots__ = ("_pd_cols", "_pd_columns", "_pd_index", "_pd_block", "_pd_shared", "_pd_rowblk", "_pd_parts")
 
     def __init__(self, data=None, index=None, columns=None, dtype=None, copy=None):
         self._pd_build(data, index, columns, dtype, copy)
@@ -368,6 +372,8 @@ class DataFrame(object):
             if copy is not True:
                 shared = _SHARED_LAYOUT_UNKNOWN if data._pd_unicode_one_block() is None else True
                 data._pd_shared = self._pd_shared = shared
+            if dtype is None:
+                data._pd_carry_rowblk(self, range(len(data._pd_cols)))
         else:
             one = not (isinstance(data, dict) and copy is False)
         if one:
@@ -432,6 +438,10 @@ class DataFrame(object):
             n, m = data.shape
             cols = [column_from(data[:, j].copy(), want) for j in range(m)]
             self._pd_init_checked(cols, columns, index, n)
+            if want is not None and want is not STR and want != str(data.dtype):
+                # (pandas casts the array as it is, row-major, and takes its transpose as the block: one block whose
+                # rows are contiguous; an array it doesn't cast it copies into a block of contiguous columns)
+                self._pd_rowblk = tuple(self._pd_cols)
             return
         # (a set is values in its own order, as pandas takes it for a frame; a Series refuses one)
         data = list(data) if isinstance(data, (set, frozenset)) else listed(data)
@@ -448,6 +458,8 @@ class DataFrame(object):
         # (whether pandas' blocks may be shared with another frame (a shallow copy, a frame passed to the
         # constructor, one derived block by block): a cell written there splits its column into a block of its own)
         self._pd_shared = False
+        self._pd_rowblk = None
+        self._pd_parts = None
 
     def _pd_init_checked(self, cols, columns, index, n):
         m = len(cols)
@@ -789,7 +801,8 @@ class DataFrame(object):
         out = self._pd_same_blocks(out, bool(deep))
         if not deep and self._pd_unicode_one_block() is False:
             out._pd_block = ()
-        return out
+        out = self._pd_carry_rowblk(out, range(len(self._pd_cols)))
+        return out._pd_merge_rowblk() if deep else out
 
     def assign(self, **kwargs):
         """A new frame with each keyword set as a column, in order, a callable
@@ -801,10 +814,11 @@ class DataFrame(object):
         return data
 
     def head(self, n=5):
-        return self._pd_take_rows(_head_positions(len(self), n))
+        # (pandas' head and tail are copies, consolidated as a deep copy is)
+        return self._pd_carry_block(self._pd_take_rows(_head_positions(len(self), n)), None)._pd_merge_rowblk()
 
     def tail(self, n=5):
-        return self._pd_take_rows(_tail_positions(len(self), n))
+        return self._pd_carry_block(self._pd_take_rows(_tail_positions(len(self), n)), None)._pd_merge_rowblk()
 
     def sample(self, n=None, frac=None, replace=False, weights=None, random_state=None, axis=None, ignore_index=False):
         return self._pd_take_rows(_sample_positions(len(self), n, frac, replace, weights, random_state, axis, ignore_index, "DataFrame"))
@@ -828,7 +842,11 @@ class DataFrame(object):
             raise _unsupported("DataFrame.transpose(*args)")
         d = _common_dtype(self._pd_cols)
         cols = [_column_of(_row_values(self._pd_cols, i, d, python=True), d) for i in range(len(self))]
-        return DataFrame._pd_new(cols, self._pd_index.copy(), self._pd_columns.copy())
+        out = DataFrame._pd_new(cols, self._pd_index.copy(), self._pd_columns.copy())
+        # (pandas transposes one block as a view, so a block with contiguous rows becomes one with contiguous
+        # columns; several blocks are interleaved into a new array, whose transpose has contiguous rows)
+        out._pd_rowblk = None if self._pd_rows_contiguous() else tuple(cols)
+        return out
 
     # --- reductions --------------------------------------------------------
 
@@ -838,6 +856,8 @@ class DataFrame(object):
                 if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
         if axis in (1, "columns"):
             return self._pd_reduce_rows(op, skipna, [self._pd_cols[j] for j in keep])
+        if axis is None:
+            return self._pd_reduce_all(op, skipna, [self._pd_cols[j] for j in keep])
         vals = [R.reduce_column(self._pd_cols[j], op, skipna) for j in keep]
         labels = self._pd_columns._pd_take(keep)
         if op == "count":
@@ -895,19 +915,84 @@ class DataFrame(object):
             rd = d
         return Series._pd_new(Column(rd, np.array([float(v) if rd in FLOATS else v for v in vals], dtype=rd)), self._pd_index.copy())
 
-    def sum(self, axis=None, skipna=True, numeric_only=False, min_count=0, **kwargs):
+    def _pd_reduce_all(self, op, skipna, sel):
+        """A reduction over both axes (axis=None) of the columns sel: one
+        scalar, as pandas 3.1.0 gives it (measured on the oracle).  pandas
+        reduces the frame's values, a 2-D array of the columns' common
+        dtype, so:
+
+        - numbers of one kind, or only bools: NumPy's result_type of the
+          columns (int8 with uint8 int16, int32 with float32 float64),
+          reduced as a Series of that dtype is.  The values are summed in
+          the order the frame's values hold them (_pd_values_in_block_order:
+          column after column, or row after row for one block with
+          contiguous rows, a transposed frame's); but with skipna=True and a
+          missing value, pandas fills a row-ordered copy of them, so then
+          the float sum and mean add them row by row;
+        - only str columns: as a str Series of all the values, column after
+          column (pandas concatenates their arrays);
+        - anything else (str or bools with other columns, object columns)
+          is an object array, reduced one value at a time in that same
+          block order: the sum adds them (8 for True, False, 3, 4), min and
+          max compare with <= and >= (a tie keeps the first, True before
+          1), and the mean takes the values as float64, the first value
+          that isn't a number, in row order, raising TypeError;
+        - no columns: pandas' ValueError.
+
+        Datetime and category columns, and missing values in an object
+        array (pandas fills or propagates them differently per operation),
+        are refused."""
+        if not sel:
+            raise ValueError("no types given")
+        from . import _pd_category as CT
+        if any(c.dtype is DT or isinstance(c, CT.CatColumn) for c in sel):
+            raise _unsupported("DataFrame.%s(axis=None) of a frame with a datetime or category column" % op)
+        ds = [c.dtype for c in sel]
+        if all(d in INTS or d in FLOATS for d in ds) or all(d == "bool" for d in ds):
+            d = "bool" if ds[0] == "bool" else str(np.result_type(*ds))
+            filled = d in FLOATS and skipna and any(bool(c.isna().any()) for c in sel)
+            flat = self._pd_values_in_block_order(sel, d, True if filled else None)
+            return R.reduce_column(Column(d, flat), op, skipna)
+        if all(d is STR for d in ds):
+            return R.reduce_column(Column(STR, [v for c in sel for v in c._pd_values]), op, skipna)
+        if any(bool(c.isna().any()) for c in sel):
+            raise _unsupported("DataFrame.%s(axis=None) of a frame of mixed dtypes with missing values" % op)
+        vals = self._pd_values_in_block_order(sel)
+        if op == "mean":
+            for v in self._pd_values_in_block_order(sel, row_major=True):
+                if isinstance(v, str):
+                    raise TypeError("Could not convert %r to numeric" % (v,))
+                if not isinstance(v, (bool, int, float, np.bool_, np.integer, np.floating)):
+                    raise _unsupported("DataFrame.mean(axis=None) of a frame holding %s values" % type(v).__name__)
+            return R.reduce_column(Column("float64", np.array([float(v) for v in vals], dtype=np.float64)), op, skipna)
+        if not vals:
+            return 0 if op == "sum" else float("nan")
+        r = vals[0]
+        for v in vals[1:]:
+            if op == "sum":
+                r = r + v
+            elif op == "min":
+                r = r if r <= v else v
+            else:
+                r = r if r >= v else v
+        return r
+
+    def sum(self, axis=0, skipna=True, numeric_only=False, min_count=0, **kwargs):
         return self._pd_reduce("sum", axis, skipna, numeric_only, kwargs, min_count)
 
-    def mean(self, axis=None, skipna=True, numeric_only=False, **kwargs):
+    def mean(self, axis=0, skipna=True, numeric_only=False, **kwargs):
         return self._pd_reduce("mean", axis, skipna, numeric_only, kwargs)
 
-    def min(self, axis=None, skipna=True, numeric_only=False, **kwargs):
+    def min(self, axis=0, skipna=True, numeric_only=False, **kwargs):
         return self._pd_reduce("min", axis, skipna, numeric_only, kwargs)
 
-    def max(self, axis=None, skipna=True, numeric_only=False, **kwargs):
+    def max(self, axis=0, skipna=True, numeric_only=False, **kwargs):
         return self._pd_reduce("max", axis, skipna, numeric_only, kwargs)
 
-    def count(self, axis=None, numeric_only=False):
+    def count(self, axis=0, numeric_only=False):
+        if axis is None:
+            # (pandas 3: count has no reduction over both axes)
+            raise ValueError("No axis named None for object type DataFrame")
         return self._pd_reduce("count", axis, True, numeric_only, {})
 
     def _pd_truth(self, op, axis, bool_only, skipna, kwargs):
@@ -943,11 +1028,81 @@ class DataFrame(object):
 
     def _pd_take_rows(self, positions):
         out = DataFrame._pd_new([c.take(positions) for c in self._pd_cols], self._pd_columns.copy(), self._pd_index._pd_take(positions))
-        return self._pd_same_blocks(out)
+        out = self._pd_carry_block(self._pd_same_blocks(out), range(len(self._pd_cols)))
+        return self._pd_carry_rowblk(out, range(len(self._pd_cols)))
 
     def _pd_take_cols(self, positions):
         out = DataFrame._pd_new([self._pd_cols[j].copy() for j in positions], self._pd_columns._pd_take(positions), self._pd_index.copy())
-        return self._pd_same_blocks(out)
+        return self._pd_carry_rowblk(self._pd_carry_block(self._pd_same_blocks(out), positions), positions)
+
+    def _pd_carry_block(self, out, positions):
+        """out's columns are this frame's at positions (copies), taken block by block (positions None: all of them,
+        consolidated, as pandas' head and tail): when this frame's blocks are known only in part (_pd_parts, or
+        _pd_block holding the columns of one block, the others set since, each its own), out._pd_parts keeps that
+        grouping, as pandas' takes keep the blocks; consolidated, out is one block per dtype.  (_pd_block, which
+        the Unicode export and corr read, stays as _pd_same_blocks sets it.)"""
+        b = self._pd_parts
+        if b is None and self._pd_block and not self._pd_one_block():
+            b = self._pd_block
+        here = {id(c) for c in self._pd_cols}
+        # (a column of that block replaced since, its block split in pieces pandas orders apart: not followed)
+        if b is not None and out._pd_block is None and all(id(c) in here for c in b):
+            if positions is None:
+                out._pd_parts = tuple(out._pd_cols)
+            else:
+                ids = {id(c) for c in b}
+                out._pd_parts = tuple(c for j, c in zip(positions, out._pd_cols) if id(self._pd_cols[j]) in ids)
+        return out
+
+    def _pd_carry_rowblk(self, out, positions):
+        """out's columns are this frame's at positions (copies): out keeps the block of _pd_rowblk."""
+        if self._pd_rowblk:
+            rows = {id(c) for c in self._pd_rowblk}
+            kept = tuple(c for j, c in zip(positions, out._pd_cols) if id(self._pd_cols[j]) in rows)
+            out._pd_rowblk = kept or None
+        return out
+
+    def _pd_merge_rowblk(self):
+        """This frame as pandas' consolidation (a deep copy, head, tail) leaves it: when _pd_rowblk holds its first
+        columns, every other column of their dtype a block of its own added after them, pandas merges them in
+        column order into one block whose rows are still contiguous (NumPy's concatenate keeps the order of the
+        row-contiguous block), so _pd_rowblk then holds all of them.  Returns the frame."""
+        rb = self._pd_rowblk
+        if rb and all(a is b for a, b in zip(rb, self._pd_cols)):
+            d = rb[0].dtype
+            self._pd_rowblk = tuple(c for c in self._pd_cols if c.dtype == d)
+        return self
+
+    def _pd_rows_contiguous(self):
+        """Whether pandas holds this frame as one block whose rows are contiguous: _pd_rowblk holds every column
+        (a transposed frame, a cast 2-D array; kept by copy, row takes and column selection).  Its values array
+        (DataFrame.values) is then row-major; any other frame's is column-major (one block of contiguous
+        columns, or several interleaved into a new array)."""
+        rb = self._pd_rowblk
+        return bool(rb) and len(rb) == len(self._pd_cols) and {id(c) for c in rb} == {id(c) for c in self._pd_cols}
+
+    def _pd_values_in_block_order(self, sel, d=None, row_major=None):
+        """The values of the columns sel, flat, in the order pandas' frame values (DataFrame.values) hold them in
+        memory, the order the reductions over both axes walk them: column after column, or row after row.
+        row_major=None: the frame's own layout, row after row only when the columns are all of the frame's and
+        it is one block with contiguous rows (_pd_rows_contiguous); True: row after row (a C-ordered copy, as
+        nanops' fill of missing values makes).  d: a numpy array of that dtype; None: a list of the values as
+        Column.tolist gives them."""
+        if row_major is None:
+            row_major = len(sel) == len(self._pd_cols) and self._pd_rows_contiguous()
+        m = len(sel)
+        if d is not None:
+            arrs = [c._pd_values.astype(d) for c in sel]
+            if not row_major or m < 2:
+                return np.concatenate(arrs) if arrs else np.array([], dtype=d)
+            flat = np.empty(len(self) * m, dtype=d)
+            for j, a in enumerate(arrs):
+                flat[j::m] = a
+            return flat
+        lists = [c.tolist() for c in sel]
+        if not row_major:
+            return [v for vals in lists for v in vals]
+        return [vals[i] for i in range(len(self)) for vals in lists]
 
     def _pd_same_blocks(self, out, consolidated=False):
         # (out, derived block by block from self: one block where self is (or where pandas consolidates it))
@@ -964,7 +1119,7 @@ class DataFrame(object):
         d = _common_dtype(sel)
         return Series._pd_new(_column_of(_row_values(sel, i, d), d), self._pd_columns._pd_take(js), self._pd_index[i])
 
-    def _pd_select(self, rows, rscalar, cols, cscalar):
+    def _pd_select(self, rows, rscalar, cols, cscalar, rows_slice=False):
         if rscalar and cscalar:
             return self._pd_cols[cols[0]].value(rows[0])
         if cscalar:
@@ -972,7 +1127,21 @@ class DataFrame(object):
             return s._pd_take(rows)
         if rscalar:
             return self._pd_row_series(rows[0], cols)
-        return DataFrame._pd_new([self._pd_cols[j].take(rows) for j in cols], self._pd_columns._pd_take(cols), self._pd_index._pd_take(rows))
+        out = DataFrame._pd_new([self._pd_cols[j].take(rows) for j in cols], self._pd_columns._pd_take(cols), self._pd_index._pd_take(rows))
+        # (.iloc/.loc take rows and columns out of each block: a block with contiguous rows keeps them, except
+        # rows taken by a list or a mask (rows_slice False) out of a slice of the block's columns short of all
+        # of them: a view, not contiguous, which pandas' take copies in C order (all the rows in order it doesn't
+        # take: the view stays)
+        rb = self._pd_rowblk
+        if rb and not rows_slice and rows != list(range(len(self))):
+            at = {id(c): k for k, c in enumerate(rb)}
+            idx = [at[id(self._pd_cols[j])] for j in cols if id(self._pd_cols[j]) in at]
+            step = idx[1] - idx[0] if len(idx) > 1 else 0
+            if step and idx != list(range(len(rb))) and all(b - a == step for a, b in zip(idx, idx[1:])):
+                # (that copy is one block of the block's columns, the columns set since blocks of their own after it)
+                out._pd_parts = tuple(c for j, c in zip(cols, out._pd_cols) if id(self._pd_cols[j]) in at)
+                return out
+        return self._pd_carry_rowblk(self._pd_carry_block(out, cols), cols)
 
     def _pd_col_positions(self, key):
         """Columns for df[key] with a label or a list of labels."""
@@ -1224,6 +1393,9 @@ class DataFrame(object):
         out = DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy())
         # (pandas casts block by block: one block stays one where all the columns had one dtype)
         one = not isinstance(dtype, dict) and all(c.dtype == self._pd_cols[0].dtype for c in self._pd_cols)
+        if not isinstance(dtype, dict):
+            # (each block cast as it is: one with contiguous rows keeps them)
+            self._pd_carry_rowblk(out, range(len(self._pd_cols)))
         return self._pd_same_blocks(out) if one else out
 
     def sort_values(self, by, *, axis=0, ascending=True, inplace=_INPLACE, kind="quicksort", na_position="last",
@@ -1487,12 +1659,16 @@ class DataFrame(object):
         raise _unsupported("DataFrame.__rmatmul__ (a matrix product)")
 
     def __divmod__(self, other):
+        # (pandas' own: self // other, and self - (self // other) * other, so divmod(1.0, inf) leaves NaN)
         from . import _pd_frame_arith as FA
-        return FA.binary(self, other, "floordiv"), FA.binary(self, other, "mod")
+        div = FA.binary(self, other, "floordiv")
+        return div, FA.binary(self, FA.binary(div, other, "mul"), "sub")
 
     def __rdivmod__(self, other):
+        # (pandas' own: other // self, and other - (other // self) * self)
         from . import _pd_frame_arith as FA
-        return FA.binary(self, other, "floordiv", True), FA.binary(self, other, "mod", True)
+        div = FA.binary(self, other, "floordiv", True)
+        return div, FA.binary(FA.binary(div, self, "mul"), other, "sub", True)
 
     def __neg__(self):
         from . import _pd_frame_arith as FA
@@ -1750,6 +1926,9 @@ class DataFrame(object):
         elif isinstance(p, list):
             raise _unsupported("setting a duplicated column label")
         else:
+            if self._pd_rowblk and any(c is self._pd_cols[p] for c in self._pd_rowblk):
+                # (pandas splits the block of contiguous rows around the column it replaces: no longer one block)
+                self._pd_rowblk = None
             self._pd_cols[p] = col
 
     def _pd_set(self, rows, cols, value):
@@ -1958,7 +2137,7 @@ class _FrameILoc(object):
         # (a column out of bounds says numpy's message only after a scalar row, as pandas: df.iloc[0, 5];
         # after a slice or a list it is pandas' own: df.iloc[:, 5])
         cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1 if rs else 0)
-        out = f._pd_select(rows, rs, cols, cs)
+        out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice))
         if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
             # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
             f._pd_shared = None
@@ -1983,7 +2162,7 @@ class _FrameLoc(object):
         rk, ck = _split(key)
         rows, rs = X.loc_positions(f._pd_index, rk)
         cols, cs = X.loc_positions(f._pd_columns, ck)
-        out = f._pd_select(rows, rs, cols, cs)
+        out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice))
         if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
             # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
             f._pd_shared = None
