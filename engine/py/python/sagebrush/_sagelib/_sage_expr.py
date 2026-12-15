@@ -548,7 +548,7 @@ def _rational_pi(e):
     return False
 
 
-def _algebraic(c):
+def _algebraic_constant(c):
     """Whether the constant c is provably an algebraic number: a rational or Gaussian rational, a sum or
     product of algebraic numbers, an algebraic number to a rational power, or sin, cos or tan of a
     rational multiple of pi.  Anything else (log(2), sin(1), e, pi, a float) is not taken as algebraic,
@@ -560,9 +560,9 @@ def _algebraic(c):
         return True
     op, a = c.operator(), c.operands()
     if op is o.add or op is o.mul:
-        return all(_algebraic(x) for x in a)
+        return all(_algebraic_constant(x) for x in a)
     if op is o.pow:
-        return _algebraic(a[0]) and a[1]._s.startswith("n")
+        return _algebraic_constant(a[0]) and a[1]._s.startswith("n")
     if getattr(op, "__name__", None) in _ALGEBRAIC_TRIG and len(a) == 1:
         return _rational_pi(a[0])
     return False
@@ -582,7 +582,7 @@ def _ring_roots(f, x, ring):
             # symbolic root (Codex round-2 review of #13442); a coefficient that is provably algebraic
             # but isn't convertible here, cos(pi/7), keeps the symbolic solve (Codex round-3 review),
             # anything else is refused (log(2), sin(1): Codex round-4 review))
-            if not all(_algebraic(c) for c in coeffs):
+            if not all(_algebraic_constant(c) for c in coeffs):
                 raise
             return None
         q = None
