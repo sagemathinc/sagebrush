@@ -20,6 +20,22 @@ def _is_figure(fig):
     return isinstance(fig, Figure)
 
 
+def _check_scatter3d(trace):
+    """A scatter3d trace's properties checked as plotly's Figure(d) checks them (its validators, as update_traces
+    uses them): an invalid value or an unknown property is plotly's ValueError, before anything is written. Other
+    trace types, and properties Sagebrush's plotly doesn't model, are not checked yet (#15239)."""
+    from plotly.express import _Trace
+    typed = lambda v: isinstance(v, dict) and "bdata" in v  # (plotly's own typed array, as to_dict writes it)
+    props = {k: v for k, v in trace.items()
+             if k not in ("type", "uid") and not (k == "scene" and v == "scene") and not (k in ("x", "y", "z") and typed(v))}
+    scratch = _Trace([], [], [], "", "#000000")
+    for k, v in props.items():
+        try:
+            scratch.update({k: v})
+        except NotImplementedError:
+            pass  # (a property plotly has that Sagebrush's plotly doesn't model, meta say: written as given)
+
+
 def _validated(d):
     """A figure dict as plotly's Figure(d).to_plotly_json() gives it back for the dicts Sagebrush's figures make: a
     copy, the layout's keys in name order, an ndarray in one of its data arrays (x, y, z, customdata, ids) as
@@ -29,6 +45,8 @@ def _validated(d):
     from plotly.express import _json_column
     out = copy.deepcopy(d)
     for trace in out.get("data", ()) or ():
+        if isinstance(trace, dict) and trace.get("type") == "scatter3d":
+            _check_scatter3d(trace)
         if isinstance(trace, dict):
             for k in ("x", "y", "z", "customdata", "ids"):
                 v = trace.get(k)
@@ -129,7 +147,7 @@ def write_json(fig, file, validate=True, pretty=False, remove_uids=True, engine=
 
 
 def _check_renderer(renderer):
-    if renderer is not None:
+    if renderer:  # (None or "" is the default renderer, as plotly's)
         bad = [r for r in str(renderer).split("+") if r not in _RENDERERS]
         if bad:
             raise ValueError("\nInvalid named renderer(s) received: %s" % (bad,))

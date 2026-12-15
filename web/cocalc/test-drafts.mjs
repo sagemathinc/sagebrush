@@ -467,5 +467,21 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
   }
 }
 
+// a draft holding a "Can't open" placeholder (this version's per-page marker, or the earlier constant one) is never
+// offered: accepting it would write the placeholder over the notebook (a SEC review of the per-page marker)
+{
+  const { clock, kv } = setup("other");
+  const other = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "dead", now: () => clock.now });
+  const me = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "me", now: () => clock.now });
+  const ph = (id) => ({ name: "lab1", cells: [{ id, type: "markdown", code: "**Can't open hw/lab1.ipynb: …**" }] });
+  await other.writeDraft(ph("cocalc-refused-" + "ab".repeat(16)), "s0", 1);
+  clock.now = 2 * H;
+  const offeredNew = (await me.offers()).length;
+  await other.writeDraft(ph("cocalc-refused"), "s0", 2);
+  const offeredOld = (await me.offers()).length;
+  await other.writeDraft(doc("real"), "s0", 3);
+  const offeredReal = (await me.offers()).length;
+  ok(offeredNew === 0 && offeredOld === 0 && offeredReal === 1, "a placeholder draft (per-page or constant marker) is never offered; a real draft still is: " + JSON.stringify([offeredNew, offeredOld, offeredReal]));
+}
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
