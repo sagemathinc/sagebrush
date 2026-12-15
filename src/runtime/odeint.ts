@@ -37,6 +37,10 @@ const CONVERGED = 0, NO_CONV = 1, RETRY = 3;
 // C fmax/fmin, as the port's _fmax/_fmin: a NaN first operand is ignored
 const fmax = (a: number, b: number): number => (a !== a || b > a ? b : a);
 const fmin = (a: number, b: number): number => (a !== a || b < a ? b : a);
+// the port's _sgn: a's sign (+-1.0), or a itself when zero or NaN. Products of these signs keep ODEPACK's direction
+// tests from underflowing to zero on spans near 1e-170 (#10930); intdy's range guard and itask 4's tout tests keep
+// SciPy's product, as the port does
+const sgn = (a: number): number => (a > 0.0 ? 1.0 : a < 0.0 ? -1.0 : a);
 const bitsF = new Float64Array(1), bitsU = new Uint32Array(bitsF.buffer);
 // math.copysign on doubles: x's magnitude with y's sign bit
 function copysign(x: number, y: number): number {
@@ -129,6 +133,8 @@ class Common {
   // (the exit block's snapshot: hu, tn, tsw, nst, nfe, nje, nqu, mused)
   sHu = 0.0; sTn = 0.0; sTsw = 0.0; sNst = 0; sNfe = 0; sNje = 0; sNqu = 0; sMused = 0;
   ixpr = 0; mxhnil = 0; mxstep = 0; mxordn = 0; mxords = 0; meth = 0; maxord = 0;
+  // (the step count at the driver's output-interval start: a continuation counts mxstep from it; mirrors _State.nsout)
+  nsout: number | null = null;
   jstart = 0; nhnil = 0; nslast = 0; miter = 0; ccmax = 0.0; maxcor = 0; msbp = 0; mxncf = 0;
   nq = 0; h = 0.0; lmax = 0; l = 0; ialth = 0; rmax = 0.0; rc = 0.0; el0 = 0.0; crate = 0.0; hold = 0.0;
   nslp = 0; ipup = 0; icount = 0; irflag = 0; pdest = 0.0; pdlast = 0.0; ratio = 0.0; pdnorm = 0.0;
@@ -865,7 +871,7 @@ function lsoda(S: Common, tb: Tables, t: number, tout: number, itask: number, is
     S.mxstep = opt.mxstep || 500;
     S.mxordn = Math.min(opt.mxordn || 100, 12);
     S.mxords = Math.min(opt.mxords || 100, 5);
-    if ((tout - t) * h0 < 0.0) return markError(S);
+    if (sgn(tout - t) * sgn(h0) < 0.0) return markError(S);
     if (opt.hmax < 0.0 || opt.hmin < 0.0) return markError(S);
     S.hmxi = opt.hmax > 0.0 ? 1.0 / opt.hmax : 0.0;
     // SciPy 1.18.1 validates a local hmin, leaving the common block zero.
@@ -891,7 +897,7 @@ function lsoda(S: Common, tb: Tables, t: number, tout: number, itask: number, is
     S.maxord = S.mxordn;
     S.h0Short = false;
     if (itask === 4) {
-      if ((tcrit - tout) * (tout - t) < 0.0) return markError(S);
+      if (sgn(tcrit - tout) * sgn(tout - t) < 0.0) return markError(S);
       if (h0 !== 0.0 && crosses(t + h0 - tcrit, h0)) {
         h0 = tcrit - t;
         // t + (tcrit - t) can round past tcrit; then shrink as the in-step clamps do, and take the first step's
@@ -955,16 +961,17 @@ function lsoda(S: Common, tb: Tables, t: number, tout: number, itask: number, is
     initialJump = 0;
   } else {
     initialJump = 1;
-    S.nslast = S.nst;
+    S.nslast = S.nsout === null ? S.nst : S.nsout;
     if (itask === 1) {
-      if (!((S.tn - tout) * S.h < 0.0)) {
+      if (!(sgn(S.tn - tout) * sgn(S.h) < 0.0)) {
         if (intdy(S, tout, y) !== 0) return markError(S);
         ret.t = tout;
         return finish(S, 2);
       }
     } else {
-      if ((S.tn - tcrit) * S.h > 0.0) return markError(S);
-      if ((tcrit - tout) * S.h < 0.0) return markError(S);
+      if (sgn(S.tn - tcrit) * sgn(S.h) > 0.0) return markError(S);
+      if (sgn(tcrit - tout) * sgn(S.h) < 0.0) return markError(S);
+      // itask 4's tout tests keep SciPy's product (see sgn)
       if ((S.tn - tout) * S.h < 0.0) {
         const hmx = Math.abs(S.tn) + Math.abs(S.h);
         if (Math.abs(S.tn - tcrit) <= 100.0 * EPS * hmx) {
@@ -978,7 +985,7 @@ function lsoda(S: Common, tb: Tables, t: number, tout: number, itask: number, is
           return finish(S, 2);
         }
         const tnext = S.tn + S.h * (1.0 + 4.0 * EPS);
-        if (!((tnext - tcrit) * S.h <= 0.0)) {
+        if (!(sgn(tnext - tcrit) * sgn(S.h) <= 0.0)) {
           S.h = (tcrit - S.tn) * (1.0 - 4.0 * EPS);
           if (istate === 2 && S.jstart >= 0) S.jstart = -2;
         }
@@ -1056,7 +1063,7 @@ function lsoda(S: Common, tb: Tables, t: number, tout: number, itask: number, is
       S.jstart = -1;
     }
     if (itask === 1) {
-      if ((S.tn - tout) * S.h < 0.0) continue;
+      if (sgn(S.tn - tout) * sgn(S.h) < 0.0) continue;
       if (intdy(S, tout, y) !== 0) return markError(S);
       ret.t = tout;
       return finish(S, 2);
@@ -1080,7 +1087,7 @@ function lsoda(S: Common, tb: Tables, t: number, tout: number, itask: number, is
       return finish(S, 2);
     }
     const tnext = S.tn + S.h * (1.0 + 4.0 * EPS);
-    if ((tnext - tcrit) * S.h <= 0.0) continue;
+    if (sgn(tnext - tcrit) * sgn(S.h) <= 0.0) continue;
     S.h = (tcrit - S.tn) * (1.0 - 4.0 * EPS);
     if (S.jstart >= 0) S.jstart = -2;
   }
@@ -1162,12 +1169,20 @@ export function odeintDrive(func: any, args: any, tfirst: any, jac: any, y0: any
   while (k < m && istate > 0) {
     O.pollInterrupt();
     const tout = tt[k];
+    // SciPy makes one LSODA call per output time, so mxstep bounds the
+    // steps to tout across the critical-time calls below too (#5052).
+    S.nsout = S.nst;
     // Unlike SciPy's direction-independent wrapper comparison, preserve
     // the critical boundary for decreasing grids too. No RHS call may
     // cross that boundary (the master-parity contract).
     while (itask === 4 && (tout - crit[ci]) * direction > 0.0) {
       const boundary = crit[ci];
-      if ((boundary - cur) * direction > 0.0) {
+      // A boundary within LSODA's roundoff threshold of the start is the
+      // start: a first call toward it cannot size its initial step (with
+      // h0=0 it is illegal input), and a continuation treats a tcrit
+      // within its threshold of tn as reached likewise (#5052).
+      const ab = Math.abs(boundary - cur), ac = Math.abs(cur), abd = Math.abs(boundary);
+      if ((boundary - cur) * direction > 0.0 && !(istate === 1 && ab < 2.0 * EPS * (abd > ac ? abd : ac))) {
         istate = lsoda(S, tb, cur, boundary, 4, istate, opt, boundary, ret);
         cur = ret.t;
         if (istate < 0) break;
@@ -1194,7 +1209,7 @@ export function odeintDrive(func: any, args: any, tfirst: any, jac: any, y0: any
         }
         end = lo;
       } else {
-        while (end < m && (S.tn - tt[end]) * S.h >= 0.0) end += 1;
+        while (end < m && sgn(S.tn - tt[end]) * sgn(S.h) >= 0.0) end += 1;
       }
       if (end > k + 1 && intdyBatch(S, tt, k + 1, end, res) !== 0) {
         // This is the scalar driver's illegal-input return. Avoid

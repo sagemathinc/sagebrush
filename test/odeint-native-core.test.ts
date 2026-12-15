@@ -18,8 +18,10 @@ test("odeint: the native core and the Python port agree bit for bit on every cas
   assert.match(last, /^ok \d+$/);
   assert.equal(lines.length, Number(last.split(" ")[1]));
   for (const line of lines) assert.match(line, /^same /, line);
-  // (the cases reach the paths that matter: a BDF switch, Dfun, tcrit, failures, conversions)
-  for (const name of ["vdp mu=1000 switches", "robertson Dfun", "tcrit several, descending", "excess work mxstep=20", "raises at call 7", "wrong size return", "n=10 stiff mxords=0 (workspace insufficient at the switch)", "delay dt=0.1"]) {
+  // (the cases reach the paths that matter: a BDF switch, Dfun, tcrit, failures, conversions, #10930's edges)
+  for (const name of ["vdp mu=1000 switches", "robertson Dfun", "tcrit several, descending", "excess work mxstep=20", "raises at call 7", "wrong size return", "n=10 stiff mxords=0 (workspace insufficient at the switch)", "delay dt=0.1",
+    // (#10930's LSODA edge cases, scipy-odeint-lsoda-edges.test.ts)
+    "edge mxstep across tcrit 3", "edge tcrit at t0 3", "edge 1e-170 span hmax 2", "edge tcrit = tout a=1.0 k=8 tcrit=True", "edge subnormal hmax", "edge mxstep=1099511627776"]) {
     assert.ok(lines.some((l) => l.startsWith("same " + name)), name);
   }
 });

@@ -174,6 +174,26 @@ CASES = {
     "subnormal state": lambda: ((lambda y, t: [-y[0]]), [5e-320], L(0, 1, 5), dict(full_output=True)),
 }
 
+# #10930's LSODA edge cases (test/scipy-odeint-lsoda-edges.test.ts): mxstep counted across an output time's critical
+# times, a critical time within roundoff of the initial time, spans near 1e-170 whose direction products underflow,
+# a critical time equal to tout at every scale, a subnormal hmax, and integer options past a C int
+_one = lambda y, t: [1.]
+for _i, (_t, _tc, _mx) in enumerate([([0., 1.], [.5, 1.], 1), ([0., 1.], [.5], 1), ([0., 1.], [.5, 1.], 2), ([0., .5, 1.], [.5, 1.], 1)]):
+    CASES["edge mxstep across tcrit %d" % _i] = lambda _t=_t, _tc=_tc, _mx=_mx: (_one, [0.], _t, dict(tcrit=_tc, h0=.5, hmax=.5, mxstep=_mx, full_output=True))
+for _i, (_y0, _t, _tc, _kw) in enumerate([([1.], [1., 2.], [math.nextafter(1., 2.)], {}), ([1.], [1., 2.], [1. + 4.4e-16], {}),
+                                           ([1.], [1., 2.], [math.nextafter(1., 2.)], dict(h0=1e-3)), ([1.], [2., 1.], [math.nextafter(2., 1.)], {})]):
+    CASES["edge tcrit at t0 %d" % _i] = lambda _y0=_y0, _t=_t, _tc=_tc, _kw=_kw: (_one, _y0, _t, dict(tcrit=_tc, full_output=True, **_kw))
+for _i, _t in enumerate(([0., 1e-170], [0., 1e-170, 2e-170], [0., -1e-170])):
+    CASES["edge 1e-170 span hmax %d" % _i] = lambda _t=_t: ((lambda y, t: [y[0]]), [1.], _t, dict(hmax=1e-171, full_output=True))
+for _a, _h in ((2.0**-515, 2.0**-567), (1.0, 2.0**-52), (2.0**40, 2.0**-12)):
+    for _k in (8, 3):
+        for _tc in ([_a + _k*_h], None):
+            CASES["edge tcrit = tout a=%r k=%d tcrit=%s" % (_a, _k, _tc is not None)] = (
+                lambda _a=_a, _h=_h, _k=_k, _tc=_tc: ((lambda y, t: [1/_h]), [0.], [_a, _a + _k*_h], dict(h0=_h, hmax=_h, tcrit=_tc, full_output=True)))
+CASES["edge subnormal hmax"] = lambda: ((lambda y, t: [0.]), [1.], [0., 1e-308], dict(hmax=1e-309, full_output=True))
+for _v in (2**31, 2**40, -2**31 - 1, 2**63 - 1):
+    CASES["edge mxstep=%d" % _v] = lambda _v=_v: (_one, [0.], [0., 1.], dict(mxstep=_v, full_output=True))
+
 
 def main():
     names = sys.argv[1:] or list(CASES)
