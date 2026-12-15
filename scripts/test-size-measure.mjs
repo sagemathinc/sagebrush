@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { evaluate, growthLimit, producerProblems, recordProblems, strictParse, measureFiles,
   examplesFiles, testedTransition, gateInputs, TOOLCHAIN, MAX_DEPTH, overCap, sha256,
-  CONTENT_BUNDLES, CONTENT_ALLOWANCE, limitOf, welcomeDirs, targetBranch, LATEX_BUNDLES, latexLimit, latexFiles, loadLatexRecipe } from "./size-measure.mjs";
+  CONTENT_BUNDLES, CONTENT_ALLOWANCE, limitOf, welcomeDirs, targetBranch, LATEX_BUNDLES, latexLimit, latexFiles, loadLatexRecipe, tracksLatexRecipe, recipeSha256, measure, makeRecord } from "./size-measure.mjs";
 
 // (the runner's own event never reaches these cases: on a push to track/*, GITHUB_REF made an event without a ref, like
 // the push case below, a change into a track, which then needed origin/master in the case's scratch repository)
@@ -51,13 +51,33 @@ assert.deepEqual(LATEX_BUNDLES, ["latex/group", "latex/group.gzip"]);
 assert.equal(latexLimit(348352), 3483);
 assert.equal(latexLimit(119569), 1195);
 assert.equal(latexLimit(0), 0);
+// (the other row of the pair, unchanged: the two always come together, #15685)
+const latexPair = (b, n) => ({ "latex/group": 300000, "latex/group.gzip": 100000, [b]: n });
 for (const b of LATEX_BUNDLES) for (const [base, delta, ok] of [[348352, 3483, true], [348352, 3484, false], [119569, 1195, true], [119569, 1196, false], [100, 1, true], [100, 2, false], [348352, -5000, true]]) {
-  const r = compare({ [b]: base }, { [b]: base + delta });
+  const r = compare(latexPair(b, base), latexPair(b, base + delta));
   assert.equal(r.ok, ok, b + " " + base + "/" + delta);
   if (!ok) assert.match(r.problems[0], /the LaTeX group's limit, 1% of its base/);
 }
 assert.equal(compare({}, { "latex/group": 348352, "latex/group.gzip": 119569 }).ok, true, "a first LaTeX row is new, not a failure");
 for (const b of ["latex/sagebrush-latex-bib", "latex/groupx"]) assert.equal(limitOf(b, 1000), 50000, b);
+// (#15685: a merge that no longer measures the group its base measured fails closed, and the two rows come as a pair on
+//  either side; a lazy chunk's row may still go, as the examples chunk did)
+{
+  const both = { "latex/group": 348352, "latex/group.gzip": 119569 };
+  const gone = compare(both, {});
+  assert.equal(gone.ok, false, "a vanished LaTeX group fails");
+  assert.equal(gone.problems.filter((p) => /measured on the base but not on the merge/.test(p)).length, 2, gone.problems.join("; "));
+  assert(!gone.problems.some((p) => /: growth \+\d+ exceeds \d+ bytes/.test(p)), "never a growth problem, so a size-accepted track pull can't excuse it");
+  const half = compare(both, { "latex/group": 348352 });
+  assert.equal(half.ok, false);
+  assert(half.problems.some((p) => /^merge: the LaTeX group is measured incompletely \(latex\/group without latex\/group\.gzip\)/.test(p)), half.problems.join("; "));
+  assert(half.problems.some((p) => /^latex\/group\.gzip: measured on the base but not on the merge/.test(p)));
+  const halfBase = compare({ "latex/group.gzip": 119569 }, both);
+  assert.equal(halfBase.ok, false);
+  assert(halfBase.problems.some((p) => /^base: the LaTeX group is measured incompletely/.test(p)), halfBase.problems.join("; "));
+  assert.equal(compare({ ...both, "latex/sagebrush-latex-examples": 12158 }, both).ok, true, "a lazy chunk's row may go (reported as removed)");
+  assert.equal(compare({}, {}).ok, true, "no LaTeX editor on either side: nothing to measure");
+}
 {
   const dir = mkdtempSync(join(tmpdir(), "size-latex-"));
   try {
@@ -98,7 +118,7 @@ for (const b of ["latex/sagebrush-latex-bib", "latex/groupx"]) assert.equal(limi
     const mm = measureFiles(nw.files, dir, { VERSION: "0.0.0", BUILD_ID: "id" }, nw.extra, {});
     assert.equal(mb.sizes["latex/group"], 500);
     assert.equal(mm.sizes["latex/group"], 1400);
-    const g = compare({ "latex/group": mb.sizes["latex/group"] }, { "latex/group": mm.sizes["latex/group"] });
+    const g = compare({ "latex/group": mb.sizes["latex/group"], "latex/group.gzip": mb.sizes["latex/group.gzip"] }, { "latex/group": mm.sizes["latex/group"], "latex/group.gzip": mm.sizes["latex/group.gzip"] });
     assert.equal(g.ok, false, "a lazy chunk folded into the group is the group's growth");
     // (its own tree: a module is imported once per path)
     const bad = mkdtempSync(join(tmpdir(), "size-latex-bad-"));
@@ -108,6 +128,69 @@ for (const b of ["latex/sagebrush-latex-bib", "latex/groupx"]) assert.equal(limi
     rmSync(bad, { recursive: true, force: true });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
+// (#15685, Codex backlog on #15684: a checkout whose commit tracks scripts/latex-group.mjs but lacks it fails closed;
+//  a directory that is not a checkout, or a commit without the file, still uses this script's own list)
+{
+  const dir = mkdtempSync(join(tmpdir(), "size-latex-tracked-"));
+  try {
+    const g = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir, encoding: "utf8" });
+    g("init", "-q");
+    writeFileSync(join(dir, "README"), "x\n");
+    g("add", "README"); g("commit", "-qm", "one");
+    assert.equal(tracksLatexRecipe(dir), false, "a commit without the file");
+    assert.equal(await loadLatexRecipe(dir) !== undefined, true);
+    mkdirSync(join(dir, "scripts"));
+    writeFileSync(join(dir, "scripts", "latex-group.mjs"), readFileSync(new URL("./latex-group.mjs", import.meta.url)));
+    g("add", "scripts/latex-group.mjs"); g("commit", "-qm", "two");
+    assert.equal(tracksLatexRecipe(dir), true);
+    rmSync(join(dir, "scripts", "latex-group.mjs"));
+    await assert.rejects(loadLatexRecipe(dir), /is in this tree's commit but not in its checkout/, "tracked but missing fails closed");
+    assert.equal(tracksLatexRecipe(join(dir, "scripts")), false, "a subdirectory of a checkout is not that checkout");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+// (#15685, Codex backlog on #15684: the same replay end to end through measure(), records and evaluate: base and
+//  merge are built trees, each with its own scripts/latex-group.mjs; the base lists the examples chunk as lazy, the
+//  merge folds it into the editor's bundle and drops it from its list)
+{
+  const tree = (latexJs, examplesJs, lazyExamples) => {
+    const d = mkdtempSync(join(tmpdir(), "size-latex-e2e-"));
+    mkdirSync(join(d, "web", "dist", "engine", "e"), { recursive: true });
+    writeFileSync(join(d, "web", "dist", "engine", "latest.json"), JSON.stringify({ id: "e" }));
+    writeFileSync(join(d, "web", "dist", "engine", "e", "manifest.json"), JSON.stringify({ files: {} }));
+    mkdirSync(join(d, "build", "cli"), { recursive: true });
+    for (const f of ["pyjs.cjs", "lib.gen.js", "packages.gen.js"]) writeFileSync(join(d, "build", "cli", f), "");
+    mkdirSync(join(d, "packages", "sagebrush"), { recursive: true });
+    writeFileSync(join(d, "packages", "sagebrush", "package.json"), JSON.stringify({ version: "0.0.0" }));
+    mkdirSync(join(d, "scripts"));
+    writeFileSync(join(d, "scripts", "build-id.mjs"), "export const libFiles = () => [];\nexport const buildId = () => \"id\";\n");
+    const own = readFileSync(new URL("./latex-group.mjs", import.meta.url), "utf8");
+    const list = lazyExamples ? own.replace('  HL: "dist/sagebrush-latex-hl.js",\n', '  HL: "dist/sagebrush-latex-hl.js",\n  EXAMPLES: "dist/sagebrush-latex-examples.js",\n') : own;
+    assert.notEqual(list === own, lazyExamples, "the test's edit of the lazy list applies");
+    writeFileSync(join(d, "scripts", "latex-group.mjs"), list);
+    writeFileSync(join(d, "web", "dist", "sagebrush-latex.js"), latexJs);
+    if (examplesJs) writeFileSync(join(d, "web", "dist", "sagebrush-latex-examples.js"), examplesJs);
+    return d;
+  };
+  const examples = "e".repeat(900), editor = "a".repeat(50000);
+  const baseDir = tree(editor, examples, true), mergeDir = tree(editor + examples, "", false);
+  try {
+    const k = { ...key, measure_sha256: recipeSha256("s", "l") };
+    const rec = async (d, commit) => makeRecord({ commit, tree: "tree", event: "pull_request", run: { id: "7", attempt: "2", job: "checks" }, key: k, m: await measure(d) });
+    const N = await rec(baseDir, "base"), M = await rec(mergeDir, "merge");
+    assert.equal(N.sizes["latex/group"], 50000);
+    assert.equal(N.sizes["latex/sagebrush-latex-examples"], 900);
+    assert.equal(M.sizes["latex/group"], 50900);
+    assert.ok(Object.hasOwn(N.sizes, "latex/group.gzip") && Object.hasOwn(M.sizes, "latex/group.gzip"));
+    const r = evaluate({ merge: { record: M }, base: { commit: "base", record: N } });
+    assert.equal(r.ok, false, "the folded chunk is the group's growth end to end: " + JSON.stringify(r.rows));
+    assert.match(r.problems.join("; "), /latex\/group: growth \+900 exceeds 500 bytes/);
+    assert.deepEqual(r.rows.find((x) => x.bundle === "latex/sagebrush-latex-examples"), { bundle: "latex/sagebrush-latex-examples", base: 900, merge: 0, delta: -900, limit: 50000, note: "removed" });
+  } finally { for (const d of [baseDir, mergeDir]) rmSync(d, { recursive: true, force: true }); }
+}
+// (the measurement recipe is this script and the LaTeX group definition it imports: either changing is another recipe)
+assert.notEqual(recipeSha256("s", "l"), recipeSha256("s", "l2"));
+assert.notEqual(recipeSha256("s", "l"), recipeSha256("s2", "l"));
+assert.equal(gateInputs(["scripts/latex-group.mjs"]).length, 1, "the LaTeX group definition is a gate input");
 // (a gallery change and a code change in one PR: the code bundle still fails at its own limit)
 assert.equal(compare({ "examples/corpus": 100, "cli/pyjs.cjs": 1000 }, { "examples/corpus": 200100, "cli/pyjs.cjs": 52000 }).ok, false);
 assert.equal(compare({ "examples/corpus": 100, "cli/pyjs.cjs": 1000 }, { "examples/corpus": 200100, "cli/pyjs.cjs": 51000 }).ok, true);
@@ -338,7 +421,7 @@ try {
   writeFileSync(join(dir, "scripts", "latex-group.mjs"), latexSource);
   const eventPath = join(dir, "event.json"), summary = join(dir, "summary.md");
   writeFileSync(eventPath, JSON.stringify({ pull_request: { head: { sha: head } } }));
-  const make = (sizes, commit, job) => ({ ...record(sizes, commit, { ...key, measure_sha256: sha256(source) }),
+  const make = (sizes, commit, job) => ({ ...record(sizes, commit, { ...key, measure_sha256: recipeSha256(source, latexSource) }),
     tree: git("rev-parse", commit + "^{tree}"), event: "pull_request", run: { id: "123", attempt: "1", job } });
   writeFileSync(join(dir, "base-record.json"), JSON.stringify(make({ x: 1_000_000 }, base, "size-base")));
   const put = n => writeFileSync(join(dir, "merge-record.json"), JSON.stringify(make({ x: n }, merge, "checks")));
