@@ -380,6 +380,39 @@ test("plan, adopt_run: the adopted run's live deploy, for the prior-state check 
     assert.equal(x.deploy.adoption, null);
   }
   assert.match((await plan(w({ records: withV(V2) }), { inputs: person })).deploy.reason, /deployed_version 2222.* isn't 0800eb97-4bd2-4b00-9217-b35d9181a857/);
+  // (an unknown outcome that names its version (recover: the prior version was live, but this run's version existed; run
+  // 48350159035, Dec 9): its one after line may say deployed unknown; cf's version and the record's must both be it)
+  {
+    const unk = (v, extra = {}) => [{ ...fail, payload: { ...fail.payload, outcome: "unknown", step: "post-deploy-checks", ...(v ? { deployed_version: v } : {}), ...extra } }, at, SEEDREC];
+    const lateLog = jobLog({ afters: [`after: ours ${V1}, live ${V2}, deployed unknown (the live version was still ${V2}, not this run's ${V1}, after 20 s of re-reads)`] });
+    const u = await plan(w({ records: unk(V1), log: lateLog }), { inputs: person });
+    assert.equal(u.deploy.action, "deploy", u.deploy.reason);
+    assert.deepEqual([u.deploy.adoption.outcome, u.deploy.adoption.version, u.deploy.adoption.version_from], ["unknown", V1, "record and log"]);
+    assert.match(u.deploy.reason, new RegExp(`adopting run ${RUN}'s live deploy \\(${V1}, its outcome unknown when it ran\\)`));
+    // (its after line deployed true, ours live: the same)
+    assert.equal((await plan(w({ records: unk(V1) }), { inputs: person })).deploy.action, "deploy");
+    for (const [o, re] of [
+      // (no version in the record: never adoptable, whatever the log says)
+      [{ records: unk(null), log: lateLog }, /no failure record of the run after its attempt .*\(unknown without version\)/],
+      // (the record's version isn't the log's)
+      [{ records: unk(V2), log: lateLog }, /its failure record's deployed_version 2222.* isn't 0800eb97/],
+      // (cf deploy reported another version, or none; the after line names no version of ours; two after lines)
+      [{ records: unk(V1), log: jobLog({ afters: [`after: ours ${V1}, live ${V2}, deployed unknown`], cf: V2 }) }, /cf deploy reported 2222.*, not 0800/],
+      [{ records: unk(V1), log: jobLog({ afters: [`after: ours none identified, live ${V2}, deployed unknown`] }) }, /after line doesn't name this run's version/],
+      [{ records: unk(V1), log: jobLog({ afters: [`after: ours ${V1}, live ${V2}, deployed unknown`, `after: ours ${V1}, live ${V1}, deployed true`] }) }, /2 "after:" lines, not one/],
+      [{ records: unk(V1), log: jobLog({ afters: [`after: ours ${V1}, live ${V2}, deployed true`] }) }, /names two versions/],
+      // (the record's deployed unknown: not adoptable)
+      [{ records: unk(V1, { deployed: "unknown" }), log: lateLog }, /no failure record/],
+    ]) {
+      const x = await plan(w(o), { inputs: person });
+      assert.equal(x.deploy.action, "stop", JSON.stringify(o));
+      assert.match(x.deploy.reason, /^adopt_run "47541768323": /);
+      assert.match(x.deploy.reason, re);
+      assert.equal(x.deploy.adoption, null);
+    }
+    // (a rollback-failed record still needs the deployed true after line: the unknown form is only for an unknown outcome)
+    assert.match((await plan(w({ records: withV(V1), log: lateLog }), { inputs: person })).deploy.reason, /can't be identified: the deploy job's log has 0 "after: \.\.\. deployed true" lines/);
+  }
   // (final review, finding 1: the operator applied 0002 and acknowledged it on the adopted run's dispatch (the files at
   // its commit), and the newer candidate removed it: DEV's D1 still has it, so it is gone and the cycle stops)
   const M2 = { name: "web/share/migrations/0002.sql", sha256: "2".repeat(64) };
@@ -537,4 +570,36 @@ test("master's own push run carries every required job: ci-paths' DEV deploy gat
   const out = Object.fromEntries(r.stdout.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
   assert.equal(out.deploy_gate, "true");
   assert.deepEqual(JSON.parse(out.web_sync_shards).map((s) => `web-sync (${s})`).sort(), [...REQUIRED_JOBS].sort());
+});
+
+// (#5701: the dev-site records past readRecords' two pages: the newest read back to a baseline the workflow wrote decide,
+//  as the whole list would; without one among them, or with only a seed at the cut, it waits)
+const BOT = "github-actions[bot]";
+const baseRec = (id) => ({ id, creator: BOT, payload: { cloud: OLD, core: OLD, n: 70, migrations_applied: MIG, run_id: "7" }, state: "success" });
+const failRec = (id) => ({ id, creator: BOT, payload: { cloud: DEP, core: DEP, run_id: String(1000 + id), reason: "a stop" }, state: "failure" });
+test("plan (#5701): 200 records, two full pages, the workflow's baseline newest: decided, not 'weren't all read'", async () => {
+  const records = [baseRec(5000), ...Array.from({ length: 199 }, (_, i) => failRec(4999 - i))];
+  const d = await plan(world({ records }));
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.equal(d.deploy.baseline.cloud, OLD);
+});
+test("plan (#5701): 250 records, the workflow's baseline among the newest 200: decided over it", async () => {
+  const records = [...Array.from({ length: 10 }, (_, i) => failRec(6000 - i)), baseRec(5000), ...Array.from({ length: 239 }, (_, i) => failRec(4999 - i))];
+  const d = await plan(world({ records }));
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.equal(d.deploy.baseline.cloud, OLD);
+});
+test("plan (#5701): no baseline the workflow wrote among the newest 200, or only a seed at the cut: waits", async () => {
+  const deep = [...Array.from({ length: 220 }, (_, i) => failRec(6000 - i)), baseRec(5000), SEEDREC];
+  assert.match((await plan(world({ records: deep }))).deploy.reason, /weren't all read, and no baseline the workflow wrote/);
+  // (a seed qualifies only as the oldest record of all: at the cut of a list that goes on, it can't be told)
+  const seedAtCut = [...Array.from({ length: 199 }, (_, i) => failRec(6000 - i)), { ...SEEDREC, id: 3 }, baseRec(2)];
+  assert.match((await plan(world({ records: seedAtCut }))).deploy.reason, /weren't all read/);
+});
+test("plan (#5701): a halt newer than the baseline still halts a list cut short", async () => {
+  const halted = { ...failRec(7000), payload: { ...failRec(7000).payload, halt: true, outcome: "rollback failed" } };
+  const records = [halted, baseRec(5000), ...Array.from({ length: 220 }, (_, i) => failRec(4999 - i))];
+  const d = await plan(world({ records }));
+  assert.equal(d.deploy.action, "skip");
+  assert.match(d.deploy.reason, /halted since run/);
 });
