@@ -1555,6 +1555,11 @@ class Text(Primitive):
             return ""  # (an annotation of a point outside the axes, as matplotlib's annotation_clip)
         if o.get("later") is not None:
             raise o["later"][0](*o["later"][1:])
+        if o.get("raster_error") is not None:
+            # (pyplot's: what matplotlib's Agg raises drawing this text, a PNG only; an SVG draws it)
+            from matplotlib.pyplot import _raster
+            if _raster[0]:
+                raise o["raster_error"][0](*o["raster_error"][1:])
         p = _anchor(P, self.x, self.y, o)
         if p is None:
             return ""
