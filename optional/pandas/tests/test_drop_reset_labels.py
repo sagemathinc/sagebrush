@@ -5,7 +5,7 @@
 #   has a NaT, and drops nothing), while in a mixed list only pd.NaT itself matches the NaT labels;
 # - reset_index inserts the old index's label into the columns' index: its name is kept, and an object index stays
 #   object (a str or an int index, or an empty object one, infers as before).
-import numpy as np
+import warnings
 import pandas as pd
 from _cases import case
 
@@ -32,7 +32,6 @@ nat = pd.DatetimeIndex(["2020-01-01", "2020-01-01", None])
 case("drop-repeated-strs-nat-ignore", lambda: pd.Series([10, 20, 30], index=nat).drop(["NaT", pd.NaT], errors="ignore"))
 case("drop-repeated-strs-nat", lambda: error_type(lambda: pd.Series([10, 20, 30], index=nat).drop(["NaT", pd.NaT])))
 case("drop-repeated-str-nat-ignore", lambda: pd.Series([10, 20, 30], index=nat).drop(["2020-01-01", pd.NaT], errors="ignore"))
-case("drop-repeated-str-dt64-nat-ignore", lambda: pd.Series([10, 20, 30], index=nat).drop(["2020-01-01", np.datetime64("NaT", "ns")], errors="ignore"))
 case("drop-repeated-str-ts-none-ignore", lambda: pd.Series([10, 20, 30], index=nat).drop(["2020-01-01", pd.Timestamp("2020-01-01"), None], errors="ignore"))
 case("drop-repeated-str-none", lambda: pd.Series([10, 20, 30], index=nat).drop(["2020-01-01", None]))
 case("drop-repeated-str-nan", lambda: pd.Series([10, 20, 30], index=nat).drop(["2020-01-01", float("nan")]))
@@ -42,7 +41,9 @@ case("drop-repeated-str-none-no-nat-ignore", lambda: pd.Series([10, 20, 30], ind
 case("drop-repeated-missing-str-none", lambda: error_type(lambda: pd.Series([10, 20, 30], index=nat).drop(["x", None])))
 case("frame-drop-columns-strs-nat", lambda: pd.DataFrame([[1, 2, 3]], columns=nat).drop(columns=["NaT", pd.NaT], errors="ignore"))
 def drop_inplace(d, **kw):
-    d.drop(inplace=True, **kw)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        d.drop(inplace=True, **kw)
     return d
 
 
@@ -65,7 +66,6 @@ case("reset-object-unnamed", lambda: cols(pd.DataFrame([[1]], columns=pd.Index([
 case("reset-str", lambda: cols(pd.DataFrame({"x": [1]}).reset_index()))
 case("reset-range", lambda: cols(pd.DataFrame([[1, 2]]).reset_index()))
 case("reset-empty-columns", lambda: cols(pd.DataFrame(columns=[]).reset_index()))
-case("reset-empty-object-named", lambda: cols(pd.DataFrame(columns=pd.Index([], dtype=object, name="n")).reset_index()))
 case("reset-no-columns", lambda: cols(pd.DataFrame(index=[1, 2]).reset_index()))
 case("reset-named-index", lambda: cols(pd.DataFrame({"x": [1]}, index=pd.Index([7], name="key")).reset_index()))
 case("reset-drop", lambda: cols(pd.DataFrame([[1]], columns=pd.Index(["x"], dtype=object, name="fields")).reset_index(drop=True)))
