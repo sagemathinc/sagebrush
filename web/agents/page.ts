@@ -1867,6 +1867,9 @@ function mountSideFiles() {
     open: (e, how) => void openFromSide(e, how),
     // (a file: Markdown and code files in the pane (the rest: the browser's own preview))
     openFile: (e, tab) => { if (!sideOpens(e)) return false; void openFromSide(e, tab ? "tab" : "here"); return true; },
+    // (a click opens the file beside the chat, the .tex too (William, Dec 15: "SHOULD open the tex file as an artifact
+    //  next to the chat"), before the LaTeX editor's own hook would take it to its page)
+    openFileFirst: true,
   });
 }
 const TEXT_KINDS: Record<string, string> = { md: "markdown", markdown: "markdown" };
@@ -1876,7 +1879,10 @@ const sideOpens = (e: Entry) => { const ext = (/\.([A-Za-z0-9]+)$/.exec(e.path)?
 async function openFromSide(e: Entry, how: "here" | "tab") {
   const url = entryUrl(e);
   const ext = (/\.([A-Za-z0-9]+)$/.exec(e.path)?.[1] ?? "").toLowerCase();
-  const code = e.kind === "file" && !!url && !TEXT_KINDS[ext] && !/\.tex$/i.test(e.path);
+  // (a .tex: in the pane too, where this site has the LaTeX editor: the pane's tab is that editor, as for a .tex the agent
+  //  wrote (mountTexFrame); elsewhere its own page, as before)
+  const texHere = __SB_LATEX__ && __SB_LATEX_HOSTS__.includes(location.hostname);
+  const code = e.kind === "file" && !!url && !TEXT_KINDS[ext] && (texHere || !/\.tex$/i.test(e.path));
   const inPane = how === "here" && workspace && (e.kind === "notebook" || (e.kind === "file" && (TEXT_KINDS[ext] || code)));
   if (!inPane) { if (url) window.open(url, "_blank", "noopener"); return; }
   const thread = current();

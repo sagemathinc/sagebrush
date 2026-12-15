@@ -38,7 +38,9 @@ export function userMarkdown(e: UserEntry): string {
 
 /** One turn of the agent's, as Markdown: its messages, a line per tool call and per file, a line per prompt. */
 export function turnMarkdown(thread: Thread, turn: Turn, o: TranscriptOptions): string {
-  const blocks: string[] = [`**${o.agent}:**`];
+  // (each turn under the agent that answered it: a chat can switch agents part way)
+  //  (an agent in the browser's Linux is named as the chat view names it: "Claude", not "Claude in browser")
+  const blocks: string[] = [`**${(turn.agent ?? o.agent).replace(/ in browser$/, "")}:**`];
   // (list lines next to each other are one list)
   const push = (s: string) => {
     const last = blocks[blocks.length - 1];
