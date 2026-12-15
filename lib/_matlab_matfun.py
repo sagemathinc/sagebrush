@@ -416,6 +416,55 @@ def _scalar_parlett(T, fd):
     return F, (float(np.max(np.triu(E, 1))) if n > 1 else 0.0)
 
 
+def _jet_agree(lam, deriv, maxterms, K=2):
+    """whether f's Taylor series at the mean s of a block's eigenvalues lam has f's own derivatives of orders
+    0..K at each of them, each order to sqrt(eps) of its largest value over the block: the series' k-th
+    derivative at l is the sum of f^(j)(s) (l - s)^(j-k) / (j-k)!, summed until its terms are below eps of it.
+    A callback analytic only on each side of a point inside the block (sign(real(x)) across 0) fails it even
+    where the eigenvalues are too close for divided differences of f's values to tell (exp(x) for x > 0, 1
+    otherwise, at -1e-16 and 1e-14: f' is 0 at the first, the series' about 1, numeric review on #16548)"""
+    m = lam.shape[0]
+    s = complex(np.sum(lam)) / m
+    h = lam - s
+    with np.errstate(all="ignore"):
+        for k in range(K + 1):
+            fk = np.asarray(deriv(np.array(lam), k), dtype=np.complex128).reshape(-1)
+            pk = np.zeros(m, dtype=np.complex128)
+            pw = np.ones(m, dtype=np.complex128)
+            for j in range(k, k + maxterms):
+                if j > k:
+                    pw = pw * h / (j - k)
+                t = complex(deriv(s, j)) * pw
+                pk = pk + t
+                if j >= k + m and not np.any(np.abs(t) > _EPS * np.abs(pk)):
+                    break
+            if not (np.all(np.isfinite(fk)) and np.all(np.isfinite(pk))):
+                continue
+            sc = max(float(np.max(np.abs(fk))), float(np.max(np.abs(pk))), _TINY)
+            if not (float(np.max(np.abs(pk - fk))) <= _math.sqrt(_EPS) * sc):
+                return False
+    return True
+
+
+def _dd_agree(lam, p, f):
+    """whether a Taylor block's values p at its eigenvalues lam give f's first divided differences: for each
+    pair of distinct eigenvalues, |dp - df| <= sqrt(eps) |df| + 8 eps (|p_i| + |p_j| + |f_i| + |f_j|) / |l_i - l_j|
+    (the second term the rounding of the two quotients, so that analytic f on very close eigenvalues passes)"""
+    m = lam.shape[0]
+    with np.errstate(all="ignore"):
+        for i in range(m):
+            for j in range(i + 1, m):
+                h = lam[j] - lam[i]
+                if h == 0:
+                    continue
+                df = (f[j] - f[i]) / h
+                dp = (p[j] - p[i]) / h
+                slack = _math.sqrt(_EPS) * abs(df) + 8 * _EPS * (abs(p[i]) + abs(p[j]) + abs(f[i]) + abs(f[j])) / abs(h)
+                if not (abs(dp - df) <= slack):
+                    return False
+    return True
+
+
 def _parlett(T, deriv, close, tol, maxterms, Q=None):
     """f(T) for an upper triangular T by the Schur-Parlett method (Davies and Higham, 2003): close
     eigenvalues grouped into atomic blocks, contiguous along the diagonal (by swaps, accumulated in Q),
@@ -438,14 +487,18 @@ def _parlett(T, deriv, close, tol, maxterms, Q=None):
             Fb, conv = _taylor(np.array(T[i0:i1, i0:i1]), deriv, tol, maxterms)
             F[i0:i1, i0:i1] = Fb
             ok = ok and conv
-            # (the series about the block's mean assumes f analytic across the block: one that doesn't give
-            # f(t_ii) on its own diagonal, as a callback of sign(real(x)) across 0 doesn't, is not f there, and
-            # the result is flagged; A = [-0.01 1; 0 0.02] gave F(1,2) = 1 for 1/3 with flag 0, master's
-            # divided difference being right, Codex round 8 on #16548)
-            with np.errstate(all="ignore"):
-                gap = float(np.max(np.abs(np.diag(Fb) - fd[i0:i1])))
-                top = float(np.max(np.abs(Fb)))
-            if _math.isfinite(top) and np.all(np.isfinite(fd[i0:i1])) and not (gap <= _math.sqrt(_EPS) * max(top, _TINY)):
+            # (the series about the block's mean assumes f analytic across the block; one that isn't, as a
+            # callback of sign(real(x)) across 0 isn't, makes a wrong result: A = [-0.01 1; 0 0.02] gave
+            # F(1,2) = 1 for 1/3 with flag 0, master's divided difference being right, Codex round 8 on #16548.
+            # So for each pair of distinct eigenvalues in the block, the series' first divided difference
+            # (p(l_i) - p(l_j))/(l_i - l_j), p(l_i) the series' own diagonal, is compared with f's, from the
+            # callback's values: a mismatch over sqrt(eps) of the latter, plus the rounding of both quotients,
+            # is flagged.  Scale-invariant in the coupling and the spread, unlike comparing the diagonal alone,
+            # which let 1000 for 500 through on [-1e-6 1000; 0 3e-6] (ruling).  And the series' derivatives of
+            # orders 0..2 at each eigenvalue must be the callback's (_jet_agree), which decides where the
+            # eigenvalues are too close for the divided differences to)
+            lb = np.array(np.diag(T[i0:i1, i0:i1]))
+            if np.all(np.isfinite(fd[i0:i1])) and not (_dd_agree(lb, np.diag(Fb), fd[i0:i1]) and _jet_agree(lb, deriv, maxterms)):
                 ok = False
     F[idx, idx] = fd
     nb = len(blocks)

@@ -175,13 +175,24 @@ test("B2074 final round: funm never returns a silently wrong result on close, st
     "P = [-0.01 0.02; -0.04 0.05; 0.03 -0.02; -0.2 0.3; 0.01 0.05; -0.05 -0.01; 1 1.05; -1 1; 0.5 0.52]; good = true; nf = 0; nx = 0;",
     "for r = 1:9, a = P(r, 1); b = P(r, 2); for c = {fa, fs}, f = c{1}; [F, k] = funm([a 1; 0 b], f); e = (f(b, 0) - f(a, 0))/(b - a); ok = abs(F(1, 2) - e) <= 1e-12*max(1, abs(e)); good = good && (ok || k == 1); nf = nf + k; nx = nx + (ok && k == 0); end, end",
     "fprintf('%d %d %d\\n', good, nf, nx);",
+    // (numeric review's family on #16548: callbacks analytic on each side of 0, abs, sign, max(x,0), x|x| and
+    // exp(x) for x > 0 (1 otherwise), eigenvalues straddling 0 inside one block at scales 1e-14 to 3e-2, couplings
+    // 1e-3 to 1e3, 2-by-2 and 3-by-3: each result is the divided difference or flagged.  Comparing the series'
+    // diagonal alone let funm([-1e-6 1000; 0 3e-6], abs) give 1000 for 500 with flag 0; the pairwise divided
+    // differences and the series' derivatives at the eigenvalues now decide it)
+    "fr = @(x, k) (real(x) > 0).*((k == 0)*x + (k == 1)); fq = @(x, k) sign(real(x)).*((k == 0)*x.^2 + (k == 1)*2*x + (k == 2)*2);",
+    "fe = @(x, k) (real(x) > 0).*exp(x) + (real(x) <= 0).*(k == 0); C = {fa, fs, fr, fq, fe}; nw = 0;",
+    "for s = [1e-14 1e-10 1e-6 1e-3 3e-2], for ab = [1 1; 1 3; 3 1; 1 1e-2; 1e-6 1]', for j = 1:5, f = C{j}; for c = [1 1e-3 1e3], a = -s*ab(1); b = s*ab(2); [F, k] = funm([a c; 0 b], f); e = c*(f(b, 0) - f(a, 0))/(b - a); nw = nw + (k == 0 && abs(F(1, 2) - e) > 1e-8*max(abs(e), max(abs([f(a, 0) f(b, 0)])))); end, end, end, end",
+    "for s = [1e-10 1e-3 1e-2], for tr = [-1 2 3; -2 1 -3; 1 -1 2]', for j = 1:5, f = C{j}; v = s*tr'; [F, k] = funm([v(1) 1 0; 0 v(2) 1; 0 0 v(3)], f); d1 = @(p, q) (f(q, 0) - f(p, 0))/(q - p); e = (d1(v(2), v(3)) - d1(v(1), v(2)))/(v(3) - v(1)); sc = max(abs([e d1(v(1), v(2)) d1(v(2), v(3)) f(v, 0)])); nw = nw + (k == 0 && (abs(F(1, 3) - e) > 1e-8*sc || abs(F(1, 2) - d1(v(1), v(2))) > 1e-8*sc)); end, end, end",
+    "[F, k] = funm([-1e-6 1000; 0 3e-6], fa); [G, j] = funm([-1e-9 1; 0 3e-9], fa); [H, i] = funm([-1e-16 1; 0 1e-14], fe);",
+    "fprintf('%d %d %d %d %d %d %d\\n', nw, abs(F(1, 2) - 500) < 1e-9 || k == 1, abs(G(1, 2) - 0.5) < 1e-12 || j == 1, k, j, i, abs(H(1, 2) - 1) > 1e-3 || i == 1);",
     // (well-separated eigenvalues stay in their own blocks: a zero block next to 50, A^2 = 50 A, so sin(A) and
     // cos(A) have the entries sin(50) and cos(50)-1, exactly and unflagged, Codex round 3)
     "ok = true; for n = 8:12, A = zeros(n); A(:, n) = 50; [F, k] = funm(A, @sin); [G, j] = funm(A, @cos); ok = ok && abs(F(1, n) - sin(50)) < 1e-13 && abs(G(1, n) - (cos(50) - 1)) < 1e-13 && k == 0 && j == 0; end; fprintf('%d\\n', ok);",
     // (a strongly coupled, well separated matrix whose error bound is pessimistic stays unflagged and accurate)
     "C = diag(1:20) + 10*triu(ones(20), 1); [F, k] = funm(C, @exp); fprintf('%d %d\\n', norm(F - expm(C), 1) / norm(F, 1) < 1e-10, k);",
   ].join("\n"));
-  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1 1 2", "1 6 12", "1", "1 0"]);
+  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1 1 2", "1 6 12", "0 1 1 1 1 1 1", "1", "1 0"]);
 });
 
 test("B2074 round 5: the adjoint Sylvester solve against the dense Kronecker system (Codex round 5 on #16548)", () => {
