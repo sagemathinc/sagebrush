@@ -40,6 +40,42 @@ test("null and orth: the explicit tolerance of the pages' hilb(7) examples", () 
   assert.deepEqual(lines(out), ["7 3 7 4 7 0 7 7", "2 2 1 0"]);
 });
 
+test("null(A, 'rational'): the page's rational basis from rref(A), not the characters as a tolerance", () => {
+  const out = run([
+    "A = ones(3); Z = null(A, 'r'); fprintf('%g ', size(Z), norm(A*Z, 'fro'), Z); fprintf('\\n');",
+    "Z = null(A, 'rational'); fprintf('%g ', size(Z), norm(A*Z, 'fro')); fprintf('\\n');",
+    "fprintf('%g ', null([1 2 3;4 5 6;7 8 9], 'r')); fprintf('\\n');",
+    "fprintf('%g ', size(null(eye(3), 'r')), size(null(zeros(0, 3), 'r'))); fprintf('%s\\n', class(null(single(ones(2)), 'r')));",
+    "try, null(eye(2), 'x'), catch e, disp(e.message), end",
+  ].join("\n"));
+  assert.deepEqual(lines(out), [
+    "3 2 0 -1 1 0 -1 0 1",
+    "3 2 0",
+    "1 -2 1",
+    "3 0 3 3 single",
+    "null: the option must be 'rational' (or 'r') or a numeric tolerance, not 'x'.",
+  ]);
+});
+
+test("null and orth: a tolerance that is not a real numeric scalar is refused", () => {
+  const out = run([
+    "try, null(eye(2), [0 2]), catch e, disp(e.message), end",
+    "try, orth(eye(2), 1i), catch e, disp(e.message), end",
+    "try, orth(eye(2), [0 2]), catch e, disp(e.message), end",
+    "try, null(eye(2), 1i), catch e, disp(e.message), end",
+    "try, null(eye(2), true), catch e, disp(e.message), end",
+    "fprintf('%d ', size(null(eye(2), 0.5)), size(orth(eye(2), single(0.5)))); fprintf('\\n');",
+  ].join("\n"));
+  assert.deepEqual(lines(out), [
+    "null: the tolerance must be a real numeric scalar, not a 1x2 array.",
+    "orth: the tolerance must be a real numeric scalar, not a complex one.",
+    "orth: the tolerance must be a real numeric scalar, not a 1x2 array.",
+    "null: the tolerance must be a real numeric scalar, not a complex one.",
+    "null: the tolerance must be a real numeric scalar, not logical.",
+    "2 0 2 2",
+  ]);
+});
+
 test("cond: Frobenius at extreme scales, singular, empty, nonfinite and sparse inputs", () => {
   const out = run([
     "fprintf('%.17g ', cond(2^540, 'fro'), cond(2^-540, 'fro'), norm(2^540, 'fro'), cond(2^-1030*[1 2;3 4], 1)/cond([1 2;3 4], 1), cond([1e308 1e308;-1e308 1e308], 1)); fprintf('\\n');",

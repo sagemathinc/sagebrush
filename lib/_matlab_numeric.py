@@ -372,6 +372,7 @@ def orth_(x, tol=None):
     """an orthonormal basis of the range: the left singular vectors of the singular values above tol (by default
     max(size(A))*eps(norm(A)))"""
     A = _m._svd_finite(_mat(x), "orth")
+    tol = _m._basis_tol(tol, "orth")
     cls = _m._float_class(x)
     if A.size == 0:
         return _m._finish(np.zeros((0, A.shape[0])), cls)

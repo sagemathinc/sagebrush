@@ -8566,9 +8566,47 @@ def chol_(nargout, x, *args):
     return [_unmat(L if lower else np.conj(L.T)), float(flag)]
 
 
+def _basis_tol(tol, name):
+    """null's or orth's tol argument, which their pages require to be a real numeric scalar: anything else (a
+    vector, a complex, logical or text value) is refused rather than reduced to its first element or real part"""
+    if tol is None:
+        return None
+    if not _isnumlike(tol) or type(tol) is Char or class_(tol) == "logical":
+        raise _err("%s: the tolerance must be a real numeric scalar, not %s." % (name, class_(tol)))
+    a = _arr(tol)
+    if a.size != 1:
+        raise _err("%s: the tolerance must be a real numeric scalar, not a %s array." % (name, "x".join(str(d) for d in _dims(tol))))
+    if a.dtype.kind == "c":
+        raise _err("%s: the tolerance must be a real numeric scalar, not a complex one." % name)
+    return tol
+
+
+def _null_rational(x, M):
+    """null(A, 'rational'): the page's rational basis from R = rref(A), one column per free (non-pivot) column j
+    of R, with 1 in position j, 0 in the other free positions and -R(k, j) in the k-th pivot position; A*Z is
+    then exactly zero for a small-integer A (null(ones(3),'r') is [-1 -1;1 0;0 1])"""
+    cls = _float_class(x)
+    m, n = M.shape
+    R, p = _B["rref"].call(2, [x]) if M.size else (None, None)
+    piv = [int(v) - 1 for v in _arr(p).reshape(-1)] if M.size else []
+    R = _mat(R) if M.size else np.zeros((m, n))
+    free = [j for j in range(n) if j not in piv]
+    Z = np.zeros((n, len(free)), dtype=R.dtype)
+    for c, j in enumerate(free):
+        Z[j, c] = 1
+        for k, pj in enumerate(piv):
+            Z[pj, c] = -R[k, j]
+    return _finish(np.ascontiguousarray(Z.T), cls)
+
+
 @_bs("null")
 def null_(x, tol=None):
     M = _svd_finite(_mat(x), "null")
+    if tol is not None and _istext(tol):
+        if _text(tol) not in ("r", "rational"):
+            raise _err("null: the option must be 'rational' (or 'r') or a numeric tolerance, not '%s'." % _text(tol))
+        return _null_rational(x, M)
+    tol = _basis_tol(tol, "null")
     U, s, Vh = np.linalg.svd(M)
     cls = _float_class(x)
     # (the page's tol: singular values at or below it count as zero)
