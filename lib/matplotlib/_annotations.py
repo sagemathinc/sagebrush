@@ -217,7 +217,17 @@ def _paint(props, what):
     if extra:
         raise NotImplementedError("%s: not implemented in Sagebrush: %s" % (what, ", ".join(extra)))
     none = lambda c: c is None or (isinstance(c, str) and c.lower() == "none")
-    return {"fc": None if none(fc) else to_color(fc), "ec": None if none(ec) or not lw or no_line else to_color(ec),
+
+    def own_alpha(c):
+        # (an RGBA color's own alpha, as matplotlib draws it: overridden by the patch's alpha when that is set;
+        # 'none' and an alpha of 0 draw nothing)
+        if isinstance(c, (tuple, list)) and len(c) == 4:
+            return 1.0 if alpha is not None else float(c[3])
+        return 1.0
+    fa, ea = (None if none(c) else own_alpha(c) for c in (fc, ec))
+    return {"fc": None if none(fc) or fa == 0 else to_color(fc),
+            "ec": None if none(ec) or not lw or no_line or ea == 0 else to_color(ec),
+            "fa": fa, "ea": ea,
             "lw": float(lw or 0) * PT, "dash": dash if dash is not None else DASHES.get(ls), "alpha": alpha}
 
 
@@ -488,8 +498,12 @@ def _turned_box(t, p, w, rot):
 
 def _paint_svg(a, fill):
     s = ' fill="%s"' % _esc(a["fc"]) if fill and a["fc"] else ' fill="none"'
+    if fill and a["fc"] and a.get("fa") is not None and a["fa"] < 1:
+        s += ' fill-opacity="%s"' % _fmt(a["fa"])  # (an RGBA face color's own alpha)
     if a["ec"]:
         s += ' stroke="%s" stroke-width="%s"' % (_esc(a["ec"]), _fmt(a["lw"]))
+        if a.get("ea") is not None and a["ea"] < 1:
+            s += ' stroke-opacity="%s"' % _fmt(a["ea"])  # (an RGBA edge color's own alpha)
         if a["dash"]:
             s += ' stroke-dasharray="%s"' % a["dash"]
     if a["alpha"] is not None:

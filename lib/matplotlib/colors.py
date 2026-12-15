@@ -932,6 +932,10 @@ def to_rgba_array(c, alpha=None):
     else:
         rgba = np.array([to_rgba(cc) for cc in c])
     if alpha is not None:
+        al = np.asarray(alpha, dtype=float)
+        if al.ndim == 1 and al.size not in (1, len(rgba)):
+            # (NumPy's own message for this assignment, as matplotlib's to_rgba_array raises it)
+            raise ValueError("could not broadcast input array from shape (%d,) into shape (%d,)" % (al.size, len(rgba)))
         rgba[:, 3] = alpha
         if seq:  # (an explicit alpha does not make 'none' visible)
             for i, cc in enumerate(c):
