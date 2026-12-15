@@ -59,7 +59,13 @@ fn total(bytes: u64) {
 
 /// Whether p(n) answered, the reply's head (for messages), and the call's
 /// (peak growth, live bytes it left behind once its reply is dropped).
+/// The bigint transform-table caches are emptied before and after the call:
+/// their tables are reclaimable scratch, not the call's kept pi, and a
+/// product routed through the NTT leaves them allocated (#16004: 405,264
+/// bytes of tables counted as left by p(3e9) once medium products went
+/// through the NTT).
 fn p(n: u64) -> (bool, String, isize, isize) {
+    sagebrush_bigint::clear_transform_caches();
     let base = LIVE.with(Cell::get);
     PEAK.with(|p| p.set(base));
     let r = sagebrush_web::call(&format!(r#"{{"fn": "partitions_p", "n": {n}}}"#));
@@ -69,6 +75,7 @@ fn p(n: u64) -> (bool, String, isize, isize) {
     let len = r.len().min(head.len());
     head[..len].copy_from_slice(&r.as_bytes()[..len]);
     drop(r);
+    sagebrush_bigint::clear_transform_caches();
     let live = LIVE.with(Cell::get);
     (ok, String::from_utf8_lossy(&head[..len]).into_owned(), peak - base, live - base)
 }
