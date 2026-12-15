@@ -117,6 +117,10 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  shares with the site's sanitizer, its caches bounded and holding copies of their own) and its paint contained, the
 //  page scrolling across inside its clip, in the page module: 173,897 / 63,629 measured on the shipped build at 4548a0ba
 //  plus that CSS (+11,360 / +4,372 over master's 162,537 / 59,257), + 64)
+// (174,337 / 63,774: Dec 9 2026, beamer's columns as a talk writes them (a column's own alignment's CSS in the page's
+//  styles): 174,273 / 63,710 measured on the shipped build at 2026-12-10's head (+376 / +81 over 173,897 / 63,629), + 64)
+// (176,236 / 64,164: Dec 9 2026, beamer's metropolis theme (its slides' styles in the page's): 176,172 / 64,100 measured
+//  on the shipped build of its merge with master 7052dae8 (after #7878) + 64 (the cap before: 173,961 / 63,693))
 // (178,291 / 65,276: Dec 7 2026, how unsupported things fail (William): the source's own marks and gutter for a missing
 //  or unsupported package and an undefined control sequence in the page module (diags.ts, the editor), their messages
 //  in the tools chunk: 178,227 / 65,212 measured on the shipped build of its merge with master 99e5fdfd (after R0; +4,330 /
@@ -126,7 +130,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // (178,785 / 65,567: Dec 14 2026, #5837's source-mark code moved from the page module to the tools chunk (#15468): both
 //  are in this first use, so it pays the split's own +68 / +134 (178,721 / 65,503 measured, + 64); every .tex open
 //  fetches 2,215 / 820 less)
-const AGG_RAW = 178785, AGG_GZIP = 65567;
+// (180,684 / 65,961: Dec 15 2026, #5837 on master after #9143: 180,620 / 65,897 measured on the shipped build of its
+//  merge with master (+4,448 / +1,797 over master's 176,172 / 64,100), + 64)
+const AGG_RAW = 180684, AGG_GZIP = 65961;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

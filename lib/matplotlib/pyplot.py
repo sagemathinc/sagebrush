@@ -27,7 +27,8 @@ from _graphics import Primitive as _Primitive, _fmt as _svg_num
 from _graphics import (InlineFigure as _InlineFigure, Panel, Line, Points, Polygon, Rects, Text, Arrow, AxLine, Image, Quiver, render_svg, render_frame,
                        show as _show, save_svg, TAB10, to_color as _css, colormap, describe_svg, mpl_ticks, DASHES,
                        LEGEND_LOCS as _LEGEND_LOCS, pixel_size as _pixel_size)
-from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, Colormap as _Colormap
+from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, Colormap as _Colormap, \
+    _named_changed
 # (one rcParams: matplotlib's, with its defaults and its key checks)
 from matplotlib import rcParams, rcParamsDefault, rcParamsOrig, rc, rcdefaults, rc_context
 from matplotlib import style
@@ -59,7 +60,7 @@ def to_color(c, default=None):
     if isinstance(c, str) and c.lower() == "none":
         return "none"
     rgba = _to_rgba(c)
-    if isinstance(c, str):
+    if isinstance(c, str) and not _named_changed(c):  # (a name given another color in the map: its numbers)
         css = _css(c, default)
         if isinstance(css, str) and (css.startswith("#") or css.lower() in _CSS4_COLORS):
             return css
@@ -359,6 +360,10 @@ def _step_vertex(v):
     """a step line's vertex as plot draws it: a float, None for a missing or non-finite value, else as given"""
     if v is None:
         return None
+    import datetime as _dt
+    if isinstance(v, _dt.date):
+        # (a date kept as given, as a plain date is (no float()): a subclass is never placed at its own float())
+        return v
     try:
         f = float(v)
     except (TypeError, ValueError):
@@ -514,7 +519,18 @@ def _list(v, keep_none=False):
         if not isinstance(v, list):
             # (a 0-d array: its one value)
             v = [v]
-    return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else float(t) for t in v]
+    return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else _coord(t) for t in v]
+
+
+def _coord(t):
+    """a plotted coordinate as a float; a date or a datetime refused: matplotlib converts it on a date axis (days
+    since rcParams['date.epoch'], with date ticks and labels), which Sagebrush doesn't have yet, so a date's own
+    float() (a subclass's __float__) is never taken for its place"""
+    import datetime as _dt
+    if isinstance(t, _dt.date):
+        raise NotImplementedError("dates as coordinates (matplotlib's date axes, matplotlib.dates) are not supported by "
+                                  "Sagebrush's matplotlib yet")
+    return float(t)
 
 
 def _given_values(v):
@@ -659,7 +675,7 @@ class Line2D:
         if getattr(p, "_proc", None) is None:
             try:
                 p._proc = self._processed()
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, NotImplementedError):
                 # (none yet: data that can't be processed (shapes that don't broadcast, dates) is processed when read)
                 p._proc = None
         p._stale = getattr(p, "_stale", set()) | {axis}
@@ -667,8 +683,9 @@ class Line2D:
     def _processed(self):
         # (matplotlib's recache: x and y as floats, broadcast against each other (one value repeated), or NumPy's
         # broadcast error)
-        x = [math.nan if v is None else float(v) for v in self.get_xdata(True)]
-        y = [math.nan if v is None else float(v) for v in self.get_ydata(True)]
+        # (a date refused, as _coord refuses one: never processed as its own float())
+        x = [math.nan if v is None else _coord(v) for v in self.get_xdata(True)]
+        y = [math.nan if v is None else _coord(v) for v in self.get_ydata(True)]
         if len(x) != len(y):
             if len(x) == 1:
                 x = x * len(y)
@@ -1251,6 +1268,10 @@ class _GroupWarned:
         self._set(k).add(k)
 
 
+# (nonzero: reads of the view that matplotlib doesn't make (autoscale's own) leave a sibling's limits set apart as they are)
+_SETTLE_OFF = [0]
+
+
 def _unwarn(ax, axes):
     """the log warnings of those axes (of the Axes sharing them too) to be given again: data or a scale changed, or
     autoscaling asked for"""
@@ -1728,6 +1749,12 @@ class _Artist:
 
     def set_text(self, s):
         self._prim.string = str(s)
+        # (a blank text hidden for being blank (a pie's) drawn once it has some, as matplotlib's)
+        if self._prim.string and self._prim.options.pop("_hidden_blank", False):
+            self._prim.options["hidden"] = False
+
+    def get_text(self):
+        return self._prim.string
 
     def set_position(self, xy):
         self._prim.x, self._prim.y = float(xy[0]), float(xy[1])
@@ -1743,9 +1770,62 @@ class _Artist:
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
+        self._prim.options.pop("_hidden_blank", None)  # (its visibility set: kept, whatever text it gets)
 
     def __repr__(self):
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
+
+
+def _pie_wedge_class():
+    """the class of Axes.pie's wedges, _PieWedge: matplotlib.patches.Wedge's center, r, theta1 and theta2, and its
+    label; made the first time it is needed (a pie drawn, or the name read, as pickle reads it), so that
+    matplotlib.patches is loaded then, as add_patch loads it, not with pyplot"""
+    cls = globals().get("_PieWedge")
+    if cls is None:
+        from matplotlib.patches import Wedge
+
+        class _PieWedge(_Artist, Wedge):
+            """a wedge of Axes.pie: matplotlib.patches.Wedge's center, r, theta1 and theta2, and its label"""
+
+            def get_label(self):
+                return self._label
+
+            def set_label(self, s):
+                # (the legend's entry too, as matplotlib's; an empty label none)
+                self._label = s
+                self._prim.options["label"] = str(s) if s is not None and str(s) != "" else None
+        _PieWedge.__qualname__ = "_PieWedge"
+        _PieWedge.__module__ = __name__
+        cls = globals()["_PieWedge"] = _PieWedge
+    return cls
+
+
+def _arc_points(eta1, eta2, per=8):
+    """the unit arc matplotlib 3.11's Path.arc makes from eta1 to eta2 (radians, as it gets them): its n cubic
+    Bezier segments, 2**ceil(sweep / (pi/2)), their control points from the tangents, as it computes them (a huge
+    angle's rounding too), each sampled at per points"""
+    import numpy as np
+    halfpi = np.pi * 0.5
+    d = eta2 - eta1
+    if not math.isfinite(d):
+        return [(math.cos(eta1), math.sin(eta1))] if math.isfinite(eta1) else []
+    n = int(2 ** np.ceil(d / halfpi))
+    n = max(n, 1)
+    deta = d / n
+    t = np.tan(0.5 * deta)
+    alpha = np.sin(deta) * (np.sqrt(4.0 + 3.0 * t * t) - 1) / 3.0
+    steps = np.linspace(eta1, eta2, n + 1, True)
+    c, s_ = np.cos(steps), np.sin(steps)
+    out = [(float(c[0]), float(s_[0]))]
+    for k in builtin_range(n):
+        x0, y0, x3, y3 = c[k], s_[k], c[k + 1], s_[k + 1]
+        x1, y1 = x0 - alpha * s_[k], y0 + alpha * c[k]
+        x2, y2 = x3 + alpha * s_[k + 1], y3 - alpha * c[k + 1]
+        for j in builtin_range(1, per + 1):
+            u = j / per
+            a, b, cc, dd = (1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3
+            out.append((float(a * x0 + b * x1 + cc * x2 + dd * x3), float(a * y0 + b * y1 + cc * y2 + dd * y3)))
+    return out
 
 
 def _rc_margins(opts):
@@ -2440,14 +2520,16 @@ class Axes:
         for a in axes:
             self.__dict__["_areq_" + a] = self.__dict__.get("_areq_" + a, 0) + 1
 
-    def _add(self, p, scalex=True, scaley=True):
+    def _add(self, p, scalex=True, scaley=True, request=True):
         self._prims.append(p)
-        if p.kind == "axline":
+        # (request False, add_patch's: no autoscaling asked for, as matplotlib's; the limits take the shape at the next
+        # request)
+        if request and p.kind == "axline":
             # (matplotlib's axvline/axhline request autoscaling of their own axis only, and only for a value outside
             # its bounds: one inside asks nothing, its bounds read just before, as matplotlib's get_xbound)
             if p.options.get("autoscale_request", True):
                 self._request("x" if p.vertical else "y")
-        elif p.kind not in ("text", "arrow"):
+        elif request and p.kind not in ("text", "arrow"):
             self._request(*[a for a, on in (("x", scalex), ("y", scaley)) if on])
         if p.kind in ("text", "arrow"):
             # (text and annotations aren't data: no autoscaling asked for, as matplotlib's)
@@ -2491,6 +2573,41 @@ class Axes:
         if self._has_data(a) or initial or self._opts.get("_" + a + "view_auto"):
             self._opts.pop("_" + a + "view", None)
             self._opts.pop("_" + a + "view_auto", None)
+
+    def _settle(self, a=None):
+        """a read of the view (the limits, ticks, a draw), of both axes when a is None, as matplotlib's
+        _unstale_viewLim: when an Axes sharing the a axis has asked for an autoscale not yet read (_pending), the
+        request is used up by this read; if this Axes autoscales, its new limits are set with emit=True, so an Axes
+        whose limits set_xlim(emit=False) set apart, or whose direction differs, takes them too (its own autoscale
+        flag kept); if it doesn't, nothing changes"""
+        if _SETTLE_OFF[0]:
+            return
+        for a in (("x", "y") if a is None else (a,)):
+            if not self._pending(a):
+                continue
+            group = self._group(a)
+            # (a view this one holds (set, and no finite data to autoscale to) stays, set again nowhere, as
+            # matplotlib's autoscale_view returning early)
+            act = len(group) > 1 and self._autoscale_on(a) and self._opts.get(a + "min") is None \
+                and self._opts.get(a + "max") is None and self._opts.get("_" + a + "view") is None
+            inv = bool(self._opts.get(a + "invert"))
+            apart = [ax for ax in group if ax is not self and (ax._opts.get(a + "min") is not None
+                     or ax._opts.get(a + "max") is not None or bool(ax._opts.get(a + "invert")) != inv)] if act else []
+            if apart:
+                r = self._panel().ranges(500, 400)
+                lo, hi = (r[0], r[1]) if a == "x" else (r[2], r[3])
+                for ax in apart:
+                    for k in (a + "invert", "_" + a + "view", "_" + a + "view_auto"):
+                        ax._opts.pop(k, None)
+                    if ax._opts.get(a + "min") is None and ax._opts.get(a + "max") is None:
+                        # (one that autoscales, only its direction apart: autoscaled with this one, its direction now)
+                        if inv:
+                            ax._opts[a + "invert"] = True
+                    else:
+                        # (limits of its own: this one's now, the view set, so it doesn't move with later data)
+                        ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
+            # (the request used up, by every Axes sharing the axis, as matplotlib's _unstale_viewLim)
+            self._mark_read_axis(a)
 
     def _has_data(self, a):
         """whether any artist of the Axes sharing the a axis has a finite value on it"""
@@ -2768,6 +2885,11 @@ class Axes:
                                              scaley=scaley, **kw))
                 continue
             xs = _list(x, keep_none=True) if x is not None else list(range(len(ys)))
+            for v in xs + ys:
+                if isinstance(v, int):
+                    # (an int too large for a float refused now, before any line is made, as matplotlib's plot; an
+                    # int subclass by its value, as NumPy converts it, not its own __float__)
+                    int.__float__(v)
             fc, fm, fl = _parse_fmt(fmt)
             ci = self._ci
             color = given = self._color(kw.get("color", kw.get("c", fc)))
@@ -3658,7 +3780,7 @@ class Axes:
             Circle(xy=(1, 1), radius=0.5)
         """
         p._face_default = self._cycle()[0]
-        p._prim = self._add(_patch_prim(p, p._face_default))
+        p._prim = self._add(_patch_prim(p, p._face_default), request=False)
         p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
         p.axes = self
         if hasattr(p, "_live"):
@@ -3985,11 +4107,12 @@ class Axes:
                     pts = [ends[i] for i in plain]
                     ind = [indep[i] for i in plain]
                     cap(axis, *((ind, pts) if axis == "y" else (pts, ind)), m)
-            inverted = (self.yaxis_inverted() if axis == "y" else self.xaxis_inverted())
             for k, (lims, ends) in enumerate(((lo, high), (up, low))):
                 sel = [i for i in idx if lims[i]]
                 if not any(lims):
                     continue
+                # (the axis's direction read only for limits given, as matplotlib's: a read of the view, Axes._settle)
+                inverted = (self.yaxis_inverted() if axis == "y" else self.xaxis_inverted())
                 mk = him if inverted ^ bool(k) else lom
                 ind = [indep[i] for i in sel]
                 pts = [ends[i] for i in sel]
@@ -4205,6 +4328,8 @@ class Axes:
         return _Artist(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
                        horizontal_alignment=kw.get("horizontalalignment", ha),
                        vertical_alignment=kw.get("verticalalignment", va), rotation=rotation, no_bbox=True,
+                       multialignment=kw.get("ma", kw.get("multialignment")),  # (ma wins, as matplotlib's)
+                       rotation_mode=kw.get("rotation_mode") or "default",
                        coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later,
                        zorder=None if kw.get("zorder") is None else float(kw["zorder"]),
                        no_layout=not kw.get("in_layout", True))), "text.Text")
@@ -4224,28 +4349,117 @@ class Axes:
             text, xy, xytext, xycoords, textcoords, arrowprops, annotation_clip, kw, size_pt, fontsize=size_pt * PT,
             color=to_color(kw.get("color")), rotation=kw.get("rotation", 0),
             horizontal_alignment=kw.get("horizontalalignment", kw.get("ha", "left")),
-            vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")))), "text.Text")
+            vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")),
+            multialignment=kw.get("ma", kw.get("multialignment")),  # (ma wins, as matplotlib's)
+            rotation_mode=kw.get("rotation_mode") or "default")), "text.Text")
 
     def pie(self, x, labels=None, colors=None, autopct=None, startangle=0, **kw):
-        vals = [float(v) for v in _list(x)]
-        total = sum(vals)
-        a = math.radians(startangle)
-        for i, v in enumerate(vals):
-            b = a + 2 * math.pi * v / total
-            n = max(2, int(60 * (b - a) / math.pi))
-            pts = [(0.0, 0.0)] + [(math.cos(a + (b - a) * k / n), math.sin(a + (b - a) * k / n)) for k in builtin_range(n + 1)]
-            c = to_color(colors[i]) if colors else self._color(None, True)
-            self._add(Polygon([q[0] for q in pts], [q[1] for q in pts], color=c,
-                              label=labels[i] if labels else None, edgecolor="#ffffff", wedge=True))
-            mid = (a + b) / 2
-            if labels:
-                self._add(Text(labels[i], 1.15 * math.cos(mid), 1.15 * math.sin(mid), fontsize=11, no_bbox=True))
-            if autopct:
-                s = autopct % (100 * v / total) if isinstance(autopct, str) else autopct(100 * v / total)
-                self._add(Text(s, 0.6 * math.cos(mid), 0.6 * math.sin(mid), fontsize=10, color="#ffffff", no_bbox=True))
-            a = b
+        """A pie of the wedge sizes x, as matplotlib 3.11 draws it: each wedge's fraction of their sum (normalize),
+        or the sizes themselves (normalize=False, their sum at most 1: a partial pie), laid from startangle
+        counterclockwise (or clockwise), a wedge moved out by its explode along its middle, its label at
+        labeldistance and its autopct text at pctdistance (in radii) from its own center; a PieContainer back."""
+        import numpy as np
+        # (matplotlib's keyword-only options, read from the keywords)
+        explode, pctdistance = kw.get("explode"), kw.get("pctdistance", 0.6)
+        labeldistance, radius = kw.get("labeldistance", 1.1), kw.get("radius", 1)
+        counterclock, center, normalize = kw.get("counterclock", True), kw.get("center", (0, 0)), kw.get("normalize", True)
+        # (as matplotlib 3.11's, its arithmetic in the array's own type: float32 sizes summed and divided as float32,
+        # integers kept; checked for sign, finiteness and a zero sum, normalized or not)
+        big = None
+        try:
+            X = np.asarray(x)
+        except NotImplementedError:
+            # (integers past 2**53, which this numpy can't hold in int64: kept as Python's (an object array), their
+            # fractions as NumPy's int64 x / x.sum(): each and the exact sum as floats, divided)
+            big = [int(v) for v in (x.tolist() if hasattr(x, "tolist") else x)]
+            X = np.array([float(v) for v in big])
+        if X.dtype.kind not in "biuf":
+            X = np.asarray(_list(x) if not hasattr(x, "shape") else x, dtype=float)
+        if X.ndim > 1:
+            raise ValueError("x must be 1D")
+        if np.any(X < 0):
+            raise ValueError("Wedge sizes 'x' must be non negative values")
+        if not np.all(np.isfinite(X)):
+            raise ValueError("Wedge sizes must be finite numbers")
+        sx = X.sum() if big is None else sum(big)
+        if sx == 0:
+            raise ValueError("All wedge sizes are zero")
+        if normalize:
+            with np.errstate(all="ignore"):
+                fracs = X / sx if big is None else np.array([float(v) / float(sx) for v in big])
+        elif sx > 1:
+            raise ValueError("Cannot plot an unnormalized pie with sum(x) > 1")
+        else:
+            fracs = X
+        n = len(X)
+        labels = list(labels) if labels is not None else [""] * n
+        explode = list(explode) if explode is not None else [0] * n
+        if len(labels) != n:
+            raise ValueError("'labels' must be of length 'x', not %d" % len(labels))
+        if len(explode) != n:
+            raise ValueError("'explode' must be of length 'x', not %d" % len(explode))
+        import numbers
+        for name, v in (("radius", radius), ("startangle", startangle)):
+            if not isinstance(v, numbers.Real):
+                raise TypeError("%r must be an instance of numbers.Real, not a %s" % (name, type(v).__name__))
+        if radius <= 0:
+            raise ValueError("'radius' must be a positive number, not %s" % (radius,))
+        x_c, y_c = float(center[0]), float(center[1])
+        wedges, label_texts, pct_texts = [], [], []
+        radius = float(radius)
+        # (in turns, as matplotlib's: theta1 = startangle / 360, each wedge from theta1 to theta1 +- its fraction, in
+        # the fractions' own type)
+        theta1 = startangle / 360
+        for i, (frac, label, expl) in enumerate(zip(fracs, labels, explode)):
+            theta2 = (theta1 + frac) if counterclock else (theta1 - frac)
+            thetam = 2 * np.pi * 0.5 * (theta1 + theta2)
+            cx, cy = x_c + float(expl) * math.cos(thetam), y_c + float(expl) * math.sin(thetam)
+            d1, d2 = float(360. * min(theta1, theta2)), float(360. * max(theta1, theta2))
+            # (the arc as matplotlib 3.11's Wedge and Path.arc draw it: a whole turn (to 1e-12) the full circle; else
+            # from d1 to d2 less its whole turns (a whole number of them, to 1e-12, one turn); its angles in radians
+            # as they are, so a huge angle's arc collapses to a point as matplotlib's does)
+            t1, t2 = (0.0, 360.0) if abs((d2 - d1) - 360) <= 1e-12 else (d1, d2)
+            n_turns = (t2 - t1) / 360
+            nearest = float(np.rint(n_turns))
+            e2 = t1 + 360 if (nearest != 0 and abs(n_turns - nearest) <= 1e-12) else t2 - 360 * math.floor(n_turns)
+            r1, r2 = (float(v) for v in np.deg2rad([t1, e2]))
+            pts = [(cx, cy)] + [(cx + radius * u, cy + radius * v) for u, v in _arc_points(r1, r2)]
+            c = to_color(colors[i % len(colors)]) if colors else self._color(None, True)
+            prim = self._add(Polygon([q[0] for q in pts], [q[1] for q in pts], color=c,
+                                     label=label if label != "" else None, edgecolor="#ffffff", wedge=True))
+            w = _pie_wedge_class()(prim, "patches.Wedge")
+            w.theta1, w.theta2, w.center, w.r, w._label = d1, d2, (cx, cy), radius, label
+            thetam = 2 * math.pi * 0.5 * (d1 + d2) / 360  # (where the texts go, from the wedge's angles, as pie_label)
+            wedges.append(w)
+            if labeldistance is not None:
+                xt = cx + labeldistance * radius * math.cos(thetam)
+                yt = cy + labeldistance * radius * math.sin(thetam)
+                label_texts.append(_pie_text(self.text(xt, yt, str(label), ha="left" if xt > 0 else "right", va="center",
+                                                       size=_size_px(rcParams.get("xtick.labelsize", "medium"), 10) / PT)))
+            if autopct is not None:
+                xt = cx + pctdistance * radius * math.cos(thetam)
+                yt = cy + pctdistance * radius * math.sin(thetam)
+                if isinstance(autopct, str):
+                    # (a format string with no conversion is its own text, as matplotlib shows it)
+                    txt = autopct % (100. * frac) if "%" in autopct else autopct
+                elif callable(autopct):
+                    txt = autopct(100. * frac)
+                else:
+                    raise TypeError("autopct must be callable or a format string")
+                pct_texts.append(_pie_text(self.text(xt, yt, "" if txt is None else str(txt), color="#ffffff",
+                                                     ha="center", va="center")))
+            theta1 = theta2
         self._opts.pop("_axis_off", None)
-        self._opts.update({"aspect_ratio": 1, "axes": False, "xmin": -1.3, "xmax": 1.3, "ymin": -1.3, "ymax": 1.3, "xinvert": False, "yinvert": False})
+        # (the limits 1.25 either side of the center, as matplotlib's)
+        self._opts.update({"aspect_ratio": 1, "axes": False, "xmin": -1.25 + x_c, "xmax": 1.25 + x_c, "ymin": -1.25 + y_c,
+                           "ymax": 1.25 + y_c, "xinvert": False, "yinvert": False})
+        from matplotlib.container import PieContainer
+        values = X
+        if big is not None:
+            values = np.empty(len(big), dtype=object)
+            for k, v in enumerate(big):
+                values[k] = v
+        return PieContainer(wedges, label_texts, pct_texts, values, normalize, autopct is not None)
 
     def imshow(self, X, cmap=None, norm=None, aspect=None, interpolation=None, alpha=None, vmin=None, vmax=None,
                origin=None, extent=None, **kw):
@@ -4771,6 +4985,7 @@ class Axes:
         # (its limits read first, as matplotlib's get_xlim in invert_xaxis: the pending autoscale of both axes)
         self._stale("x")
         self._stale("y")
+        self._settle()
         # (as matplotlib's Axis.set_inverted: limits that were set are
         # swapped; an autoscaled axis stays autoscaled, the other way round)
         lo, hi = self._opts.get(a + "min"), self._opts.get(a + "max")
@@ -4829,6 +5044,7 @@ class Axes:
         # (any limit read takes the pending autoscale of both axes, as matplotlib's _unstale_viewLim)
         self._stale("x")
         self._stale("y")
+        self._settle()
         self._mark_read()
         # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
         self._opts.pop("_xview_auto", None)
@@ -4841,6 +5057,7 @@ class Axes:
         # (any limit read takes the pending autoscale of both axes, as matplotlib's _unstale_viewLim)
         self._stale("x")
         self._stale("y")
+        self._settle()
         self._mark_read()
         # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
         self._opts.pop("_xview_auto", None)
@@ -5009,6 +5226,9 @@ class Axes:
     def _minor_ticks(self, a):
         """the minor ticks set, without those at a major tick (within 1e-5 of the view, on the scale), as
         matplotlib's get_minorticklocs, with their labels (by default none, on a log axis its LogFormatter's)"""
+        # (the major locator, shared by the Axes sharing the axis, reads the view of the first of them first, as
+        # matplotlib's get_minorticklocs, even with no minor ticks: Axes._settle)
+        self._group(a)[0]._settle()
         minor = self._opts.get("_" + a + "minor")
         if not minor:
             return [], []
@@ -5049,6 +5269,10 @@ class Axes:
         return self._which_ticklabels("y", minor, which)
 
     def _which_ticklabels(self, a, minor, which):
+        # (the ticks updated first, as matplotlib's get_ticklabels: the shared locator reads the view of the first
+        # Axes sharing the axis, then this one's view is read: Axes._settle)
+        self._group(a)[0]._settle()
+        self._settle()
         # (which, when given, 'major', 'minor' or 'both', over minor, as matplotlib's get_ticklabels)
         if which is not None:
             if which not in ("major", "minor", "both"):
@@ -5418,6 +5642,8 @@ class Axes:
         import numpy as np
         if self._opts.get(axis + "ticks") is not None:
             return np.array(self._opts[axis + "ticks"], dtype=float)
+        # (the locator, shared by the Axes sharing the axis, reads the view of the first of them, as matplotlib's)
+        self._group(axis)[0]._settle()
         p = self._panel()
         if p.options.get(axis + "scale") == "log":
             # (matplotlib's LogLocator, base 10, major ticks: its tick_values, ported from matplotlib (NOTICE.md), with
@@ -5606,96 +5832,221 @@ class _AxesFraction:
     _axes_fraction = True
 
 
+def _axes_bool(k):
+    # (Python's bool or numpy's, by identity: a class of the user's is an index as any other; numpy not imported, no
+    # key can be its bool)
+    import sys
+    np_bool = getattr(sys.modules.get("numpy"), "bool_", None)
+    return type(k) is bool or (np_bool is not None and type(k) is np_bool)
+
+
+def _axes_key(k):
+    # (one entry of an index into a subplots array, read once, as numpy reads it: ('i', n) an integer (an int subclass by
+    # its value), ('s', slice), ('b', flag) a bool (Python's or numpy's: a 0-d mask, never the row 0 or 1), ('n',) None,
+    # numpy.newaxis, and ('e',) '...'. A list, tuple or array inside the index is numpy's fancy indexing, refused here)
+    if k is Ellipsis:
+        return ("e",)
+    if k is None:
+        return ("n",)
+    if isinstance(k, slice):
+        return ("s", k)
+    if _axes_bool(k):
+        return ("b", bool(k))
+    if isinstance(k, int):
+        return ("i", int.__index__(k))
+    if isinstance(k, (list, tuple)) or getattr(k, "ndim", 0):
+        raise TypeError("sagebrush: a subplots array is indexed only by integers, slices, booleans, '...' and None "
+                        "here, not by %r (numpy's fancy indexing isn't supported)" % (k,))
+    if hasattr(type(k), "__index__"):
+        return ("i", operator.index(k))
+    raise IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean "
+                     "arrays are valid indices")
+
+
+def _axes_value(v, depth):
+    # (the shape and items, in order, of what is assigned to depth axes of a subplots array, as numpy reads it into an
+    # object array: an axes array or numpy array as it is, a list or tuple of equal-shaped ones an axis more, down to
+    # depth axes; anything else, a list deeper down too, one item)
+    import sys
+    if isinstance(v, _AxesArray):
+        return v.shape, v._flat()
+    nd = getattr(sys.modules.get("numpy"), "ndarray", None)
+    if nd is not None and isinstance(v, nd):
+        return tuple(v.shape), list(v.flat)
+    if not depth or not isinstance(v, (list, tuple)):
+        return (), [v]
+    parts = [_axes_value(x, depth - 1) for x in v]
+    if parts and all(p[0] == parts[0][0] for p in parts):
+        return (len(v),) + parts[0][0], [x for p in parts for x in p[1]]
+    return (len(v),), list(v)
+
+
+def _shape_str(shape):
+    # (a shape as numpy's messages write it: (3,), (2,3))
+    return "(%s)" % (",".join(str(d) for d in shape) + ("," if len(shape) == 1 else ""))
+
+
 class _AxesArray:
     """What subplots() returns for several axes: indexable like a numpy array."""
 
-    _0d = False
-
     def __init__(self, rows, squeeze_1d, ncols=None):
-        self._rows = rows
-        self._1d = squeeze_1d
-        # (kept apart from the rows: a grid sliced down to no rows still has its columns, a[:0].shape == (0, ncols))
-        self._ncols = len(rows[0]) if ncols is None and rows else (ncols or 0)
+        # (a grid of rows, or with squeeze_1d one axis of the rows' Axes in order; ncols kept apart from the rows: a
+        # grid with no rows still has its columns)
+        ncols = len(rows[0]) if ncols is None and rows else (ncols or 0)
+        shape = (sum(len(r) for r in rows),) if squeeze_1d else (len(rows), ncols)
+        self._init(shape, [(r, c) for r in rows for c in range(len(r))])
 
-    def _flat(self):
-        return [a for r in self._rows for a in r]
+    def _init(self, shape, cells):
+        # (each item a place (list, position) in the lists it shares, in numpy's C order: indexed by integers, slices,
+        # '...' and None the array is a view as numpy's, s = a[:, 0]; s[1] = x sets a[1, 0])
+        self._shape = shape
+        self._cells = cells
 
-    def __getitem__(self, i):
-        if i is Ellipsis or isinstance(i, tuple) or self._0d:
-            return self._getitem_tuple(i if isinstance(i, tuple) else (i,))
-        if self._1d:
-            return self._flat()[i]
-        # (a 2-D grid's row is always a row, one Axes long too, as numpy's: subplots(1, 1, squeeze=False)[0]
-        # has shape (1,); a slice of rows is a grid)
-        if isinstance(i, slice):
-            return _AxesArray(self._rows[i], False, self._ncols)
-        return _AxesArray([self._rows[i]], True)
-
-    def _getitem_tuple(self, key):
-        # (a tuple of ints and slices, one '...' standing for the axes not given, as numpy's: an int drops its axis, a
-        # slice keeps it, so a[:, 0] is a column and a[0, ...] a row; a bare Axes only when every axis has an int and
-        # there is no '...', a 0-d grid with one, a[..., 0, 0].shape == ())
-        shape = self.shape
-        ndim = len(shape)
-        ell = [j for j, k in enumerate(key) if k is Ellipsis]
-        if len(ell) > 1:
-            raise IndexError("an index can only have a single ellipsis ('...')")
-        n = len(key) - len(ell)
-        if n > ndim:
-            raise IndexError("too many indices for array: array is %d-dimensional, but %d were indexed" % (ndim, n))
-        if ell:
-            key = key[:ell[0]] + (slice(None),) * (ndim - n) + key[ell[0] + 1:]
-        key = key + (slice(None),) * (ndim - len(key))
-        # (each index read once, against its axis's size: an int out of bounds is numpy's IndexError even when
-        # another axis is empty, a[:0, 2]; a slice becomes the range of positions it picks)
-        picks = []
-        for axis, (k, size) in enumerate(zip(key, shape)):
-            if isinstance(k, slice):
-                picks.append(range(*k.indices(size)))
-                continue
-            j = operator.index(k)
-            if not -size <= j < size:
-                raise IndexError("index %d is out of bounds for axis %d with size %d" % (j, axis, size))
-            picks.append(j % size)
-        if self._0d:
-            return self if ell else self._rows[0][0]
-        if self._1d:
-            k = picks[0]
-            flat = self._flat()
-            if isinstance(k, range):
-                return _AxesArray([[flat[j] for j in k]], True)
-            return _AxesArray._scalar(flat[k]) if ell else flat[k]
-        r, c = picks
-        if not isinstance(r, range):
-            if not isinstance(c, range):
-                return _AxesArray._scalar(self._rows[r][c]) if ell else self._rows[r][c]
-            return _AxesArray([[self._rows[r][j] for j in c]], True)
-        if not isinstance(c, range):
-            return _AxesArray([[self._rows[i][c] for i in r]], True)
-        return _AxesArray([[self._rows[i][j] for j in c] for i in r], False, len(c))
-
-    @staticmethod
-    def _scalar(ax):
-        # (a 0-d grid holding one Axes: what numpy gives when '...' stands for no axes, a[..., -1, 0])
-        a = _AxesArray([[ax]], True)
-        a._0d = True
+    @classmethod
+    def _of(cls, shape, cells):
+        a = cls.__new__(cls)
+        a._init(shape, cells)
         return a
 
+    def _flat(self):
+        return [r[c] for r, c in self._cells]
+
+    def _select(self, key):
+        # (numpy's indexing of this array by key: the shape of the result and its places in this array's lists, whether
+        # it is a single item (integers on every axis, no '...') and whether numpy's result is a copy (a bool in the
+        # key, numpy's advanced indexing; ints, slices, '...' and None give a view))
+        ks = [_axes_key(k) for k in (key if isinstance(key, tuple) else (key,))]
+        shape = self._shape
+        ndim = len(shape)
+        ell = [j for j, k in enumerate(ks) if k[0] == "e"]
+        if len(ell) > 1:
+            raise IndexError("an index can only have a single ellipsis ('...')")
+        n = sum(k[0] in "is" for k in ks)
+        if n > ndim:
+            raise IndexError("too many indices for array: array is %d-dimensional, but %d were indexed" % (ndim, n))
+        fill = [("s", slice(None))] * (ndim - n)
+        ks = ks[:ell[0]] + fill + ks[ell[0] + 1:] if ell else ks + fill
+        # (each entry against its axis: an int out of bounds is numpy's IndexError even when another axis is empty,
+        # a[:0, 2]; a slice becomes the range of positions it picks)
+        picks, axis = [], 0
+        for k in ks:
+            if k[0] in "is":
+                size = shape[axis]
+                if k[0] == "s":
+                    picks.append(range(*k[1].indices(size)))
+                else:
+                    j = k[1]
+                    if not -size <= j < size:
+                        raise IndexError("index %d is out of bounds for axis %d with size %d" % (j, axis, size))
+                    picks.append(j % size)
+                axis += 1
+            else:
+                picks.append(None)
+        bools = [k[1] for k in ks if k[0] == "b"]
+        # (the result's axes: a slice's, one for each None; with a bool, the ints and bools are numpy's advanced
+        # indices, one axis as long as all the bools are True (1) or not (0), where the first of them is when they are
+        # side by side, else first)
+        adv = [j for j, k in enumerate(ks) if bools and k[0] in "ib"]
+        together = adv and adv == list(range(adv[0], adv[-1] + 1))
+        axes = [] if not adv or together else [("a", None)]
+        for j, k in enumerate(ks):
+            if k[0] == "s":
+                axes.append(("s", j))
+            elif k[0] == "n":
+                axes.append(("n", None))
+            elif together and j == adv[0]:
+                axes.append(("a", None))
+        dims = [len(picks[j]) if t == "s" else (int(all(bools)) if t == "a" else 1) for t, j in axes]
+        # (the result's places: from the item the ints pick, a slice's axis stepping by its stride in this array)
+        strides, s = [], 1
+        for size in reversed(shape):
+            strides.insert(0, s)
+            s *= size
+        stride_of, base, a = {}, 0, 0
+        for j, k in enumerate(ks):
+            if k[0] in "is":
+                stride_of[j] = strides[a]
+                if k[0] == "i":
+                    base += picks[j] * strides[a]
+                a += 1
+        cells = []
+
+        def walk(d, pos):
+            if d == len(axes):
+                cells.append(self._cells[pos])
+                return
+            t, j = axes[d]
+            if t == "s":
+                for p in picks[j]:
+                    walk(d + 1, pos + p * stride_of[j])
+            else:
+                for _ in range(dims[d]):
+                    walk(d + 1, pos)
+
+        walk(0, base)
+        single = not dims and not ell and not bools and all(k[0] == "i" for k in ks)
+        return tuple(dims), cells, single, bool(bools)
+
+    def __getitem__(self, i):
+        shape, cells, single, copy = self._select(i)
+        if single:
+            r, c = cells[0]
+            return r[c]
+        if copy:
+            vals = [r[c] for r, c in cells]
+            cells = [(vals, k) for k in range(len(vals))]
+        return _AxesArray._of(shape, cells)
+
+    def __setitem__(self, i, v):
+        # (as numpy's: one item, a 0-d one too, takes v as it is; several take v broadcast to their shape, an Axes to all
+        # of them, a list or tuple of Axes along the last axis)
+        shape, cells, _, _ = self._select(i)
+        if not shape:
+            r, c = cells[0]
+            r[c] = v
+            return
+        keys = i if isinstance(i, tuple) else (i,)
+        # (a 0-d array's bool is a mask of the whole array, numpy's boolean assignment: v read as numpy.asarray reads it)
+        mask = not self._shape and len(keys) == 1 and _axes_bool(keys[0])
+        given, vals = _axes_value(v, 32 if mask else len(shape))
+        if mask and len(given) > 1:
+            raise TypeError("NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has %d "
+                            "dimensions" % len(given))
+        if mask and len(vals) not in (1, len(cells)):
+            raise ValueError("NumPy boolean array indexing assignment cannot assign %d input values to the %d output "
+                             "values where the mask is true" % (len(vals), len(cells)))
+        extra = max(0, len(given) - len(shape))
+        vshape, lead = given[extra:], max(0, len(shape) - len(given))
+        if any(d != 1 for d in given[:extra]) or any(d not in (1, shape[lead + j]) for j, d in enumerate(vshape)):
+            raise ValueError("could not broadcast input array from shape %s into shape %s"
+                             % (_shape_str(given), _shape_str(shape)))
+        vstrides, s = [], 1
+        for d in reversed(vshape):
+            vstrides.insert(0, 0 if d == 1 else s)
+            s *= d
+        # (all of v read before any of it is set: s[:] = s[::-1] reverses, as numpy's)
+        for k, (r, c) in enumerate(cells):
+            pos, rest = 0, k
+            for j in range(len(shape) - 1, lead - 1, -1):
+                rest, q = divmod(rest, shape[j])
+                pos += q * vstrides[j - lead]
+            r[c] = vals[pos]
+
     def __iter__(self):
-        if self._0d:
+        if not self._shape:
             raise TypeError("iteration over a 0-d array")
-        if self._1d:
+        if len(self._shape) == 1:
             return iter(self._flat())
-        return iter(_AxesArray([r], True) for r in self._rows)
+        return iter([self[k] for k in range(self._shape[0])])
 
     def __bool__(self):
         # (a 0-d grid is as true as its Axes, as numpy's; otherwise by its length, as before)
-        return bool(self._rows[0][0]) if self._0d else len(self) > 0
+        return bool(self._cells[0][0][self._cells[0][1]]) if not self._shape else len(self) > 0
 
     def __len__(self):
-        if self._0d:
+        if not self._shape:
             raise TypeError("len() of unsized object")
-        return len(self._flat()) if self._1d else len(self._rows)
+        return self._shape[0]
 
     @property
     def flat(self):
@@ -5708,9 +6059,7 @@ class _AxesArray:
 
     @property
     def shape(self):
-        if self._0d:
-            return ()
-        return (len(self._flat()),) if self._1d else (len(self._rows), self._ncols)
+        return self._shape
 
 
 class Figure:
@@ -5827,10 +6176,14 @@ class Figure:
         # (an Axes of its own over the whole figure, never in fig.axes: its legend() gathers every Axes' artists)
         over = Axes(self, (0, 0, 1, 1))
         over.__dict__["_legend_handles"] = lambda: [h for ax in self.axes for h in ax._legend_handles()]
-        over.__dict__["_legend_figure"] = self  # (Legend.remove takes it out of fig.legends)
+        over.__dict__["_legend_figure"] = self
         if kw.get("borderaxespad") is None:
             kw["borderaxespad"] = 0.5  # (matplotlib's legend.borderaxespad, from the figure's edges)
         leg = over.legend(*args, **kw)
+        # (Legend.remove takes it out of this list, the one it is appended to: fig.legends once the legend is made
+        # (a labels iterator that clears the figure has run), as matplotlib's remove method; a fig.clear() since
+        # keeps it)
+        over.__dict__["_figure_legends"] = self.legends
         self.legends.append(leg)
         return leg
 
@@ -5946,6 +6299,9 @@ class Figure:
         self.set_size_inches(self.get_figwidth(), val, forward=forward)
 
     def _panels(self):
+        # (a draw reads each Axes' view in figure order, as matplotlib's: Axes._settle)
+        for ax in self.axes:
+            ax._settle()
         for ax in self.axes:
             ax._apply_aspect()
         panels = [self._placed(ax) for ax in self.axes]
@@ -7468,6 +7824,16 @@ class _ExtendTips(_Primitive):
         return "colorbar extensions"
 
 
+def _pie_text(t):
+    """a pie's text artist: an empty one not drawn, as matplotlib draws no text for '' (drawn once set_text gives it
+    some)"""
+    if t._prim.string == "":
+        t._prim.options["hidden"] = True
+        t._prim.options["_hidden_blank"] = True
+    return t
+
+
+
 class Colorbar:
     """A colorbar in its own axes (cax), ticks and a label on the right: a contour
     set's bands, or a continuous mappable's colormap from vmin to vmax (an image,
@@ -7782,6 +8148,9 @@ def __getattr__(name):
     if name == "colormaps":
         from matplotlib.cm import _colormaps
         return _colormaps
+    # (Axes.pie's wedge class, made when first read (by pickle too): matplotlib.patches loaded then)
+    if name == "_PieWedge":
+        return _pie_wedge_class()
     msg = "module 'matplotlib.pyplot' has no attribute %r" % (name,)
     raise _missing(msg, name, __name__)
 

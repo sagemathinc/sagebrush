@@ -225,11 +225,11 @@ export const LATEX_LAZY = {
 //  13f932ee, + 64 (the cap before: 337,705 / 115,961))
 // (345,220 raw / 118,816 gzip: Dec 14 2026, a tabular's preamble and \\multicolumn as LaTeX2e's (#13122) on master: 345,156 / 118,752 measured on the shipped build of
 //  its merge with master, + 64)
-// (352,953 raw / 121,816 gzip: Dec 14 2026, how unsupported things fail (#5837) on master: 352,889 / 121,752 measured on the shipped build of
+// (348,416 raw / 119,633 gzip: Dec 14 2026, beamer's metropolis theme (#9143) on master: 348,352 / 119,569 measured on the shipped build of
 //  its merge with master, + 64)
-// (350,738 raw / 120,996 gzip: Dec 14 2026, how unsupported things fail (#5837), its source-mark code (diags.ts's place, decorate and markers) moved to the tools chunk, fetched when a check has a mark (#15468): 350,674 / 120,932 measured on the shipped build of
+// (353,934 raw / 121,825 gzip: Dec 14 2026, how unsupported things fail (#5837, its source marks in the tools chunk) on master after #9143: 353,870 / 121,761 measured on the shipped build of
 //  its merge with master, + 64)
-export const LATEX_CAPS = { raw: 350738, gzip: 120996 };
+export const LATEX_CAPS = { raw: 353934, gzip: 121825 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -374,7 +374,9 @@ export const LATEX_LAZY_CAPS = {
   //  8 KiB / 3.5 KiB: Nov 4, beamer's furniture (6,107 / 2,681) plus
   //  the fixes its review required (7,566 / 3,312), about 7.6% room
   //  on each; lazy: no growth for other documents)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 8 * 1024, gzip: 3.5 * 1024 },
+  //  12,371 / 5,125: Dec 9, the metropolis theme, \setbeamercolor, the title frame and standout frames (12,307 / 5,061
+  //  measured, + 64; lazy: a document without slides never pays for it)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 12371, gzip: 5125 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
