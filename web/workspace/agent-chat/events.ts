@@ -59,6 +59,9 @@ export interface UserEntry {
   receipt_reason?: string;
   // (a steer still without a receipt when a turn ended: no longer said to be on its way)
   settled?: boolean;
+  // (a line across the chat, never sent: the agent's context was cleared here (C8), or the chat switched agents (C7)
+  //  with or without the conversation so far; a note entry, so nothing that sends or exports messages takes it)
+  marker?: "context-cleared" | "agent-switched";
 }
 
 export interface ToolCall {

@@ -31,6 +31,12 @@ export function steerTag(e: UserEntry): string {
 
 export function userNode(e: UserEntry, md: (src: string) => string): HTMLElement {
   const div = document.createElement("div");
+  if (e.marker) {
+    div.className = "marker";
+    div.setAttribute("role", "separator");
+    div.textContent = e.text;
+    return div;
+  }
   div.className = `user ${cls(e.mode, ["sent", "queued", "note", "steer"])}`;
   div.innerHTML =
     `<div class="bubble board-text">${md(e.text)}</div>` +

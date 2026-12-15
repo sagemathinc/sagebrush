@@ -48,7 +48,14 @@
   nav.side .side-sec:not(.open) .sec-h::before { transform: rotate(-90deg); }
   nav.side .side-sec:not(.open) .sec-b { display: none; }
   nav.side .side-sec .sec-b { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
-  nav.side #side-agents.open { flex: 0 1 auto; max-height: 45%; }
+  /* (C1: the Agents section's height is the person's: a handle between the two sections drags it, kept in this browser;
+     with Files folded, Agents takes the rest) */
+  nav.side #side-agents.open { flex: 0 0 var(--agents-h, 45%); max-height: calc(100% - 140px); min-height: 90px; }
+  nav.side #side-agents.open:has(~ #side-files:not(.open)) { flex: 1 1 auto; max-height: none; }
+  nav.side .side-split { flex: 0 0 9px; margin: -2px 0; cursor: row-resize; display: flex; align-items: center; justify-content: center; touch-action: none; }
+  nav.side .side-split::before { content: ""; width: 36px; height: 4px; border-radius: 2px; background: var(--line); }
+  nav.side .side-split:hover::before, nav.side .side-split:focus-visible::before, nav.side .side-split.drag::before { background: var(--muted); }
+  nav.side #side-agents:not(.open) + .side-split, nav.side .side-split:has(+ #side-files:not(.open)) { display: none; }
   nav.side #side-agents .sec-b { overflow: auto; }
   nav.side #side-files.open { flex: 1 1 auto; }
   nav.side #side-files .sec-b { flex: 1; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
@@ -249,6 +256,8 @@
   .artifact-card .ai { font-size: 22px; width: 34px; height: 34px; display: grid; place-items: center; background: var(--side); border-radius: 8px; flex: none; }
   .artifact-card small { display: block; color: var(--muted); font-size: 12px; }
 
+  #log .marker { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; margin: 14px 0; }
+  #log .marker::before, #log .marker::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
   .status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 7px; margin-top: 6px; }
   .status details.meta { display: inline; }
   .status details.meta > summary { display: inline; cursor: pointer; list-style: none; text-decoration: underline dotted; text-underline-offset: 3px; }
@@ -279,7 +288,11 @@
   .composer .row #send::after { content: "↑"; font-size: 18px; font-weight: 700; }
   #send-menu { position: absolute; right: 8px; bottom: 52px; z-index: 30; min-width: 240px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px #0000002a; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
   #send-menu[hidden] { display: none; }
-  #send-menu button { text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 8px; font: inherit; cursor: pointer; }
+  #send-menu button { text-align: left; border: 0; background: transparent; padding: 8px 12px; border-radius: 8px; font: inherit; cursor: pointer; max-width: 320px; }
+  #send-menu button b { font-weight: 650; }
+  #send-menu button kbd { font: 12px ui-monospace, monospace; color: var(--muted); margin-left: 6px; }
+  #send-menu button .d { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+  #send-menu button.cur { background: var(--side); }
   #send-menu button:hover { background: var(--side); }
   #send-menu .hint { font-size: 12px; color: var(--muted); padding: 6px 10px 4px; border-top: 1px solid var(--line); margin-top: 4px; }
   #agent-opts { max-width: 760px; margin: 4px auto 0; display: flex; gap: 14px; justify-content: flex-end; font-size: 13px; color: var(--muted); }
@@ -494,6 +507,7 @@
       <button class="sec-h" type="button" aria-expanded="true">Agents</button>
       <div class="sec-b"><button id="new">＋ New chat</button><div id="threads"></div></div>
     </section>
+    <div class="side-split" id="side-split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize the chat list against the files" aria-controls="side-agents"></div>
     <section class="side-sec open" id="side-files">
       <button class="sec-h" type="button" aria-expanded="true">Files</button>
       <div class="sec-b" id="side-files-body"></div>
@@ -560,9 +574,11 @@
           <button id="send-mode" type="button" aria-haspopup="menu" aria-expanded="false" title="More ways to send">Send</button>
           <button id="send" title="Send (Shift+Enter)">Send</button>
           <div id="send-menu" role="menu" hidden>
-            <button id="send-now" role="menuitem" title="Interrupt the agent and send this now" hidden>Send now</button>
-            <button id="note" role="menuitem" title="Post a note, not sent to the agent (Ctrl+Enter)">Note</button>
-            <div class="hint"><kbd>Shift</kbd>+<kbd>Enter</kbd> <span id="keys">send</span> · <kbd>Alt</kbd>+<kbd>Enter</kbd> queue · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> note</div>
+            <!-- (C1, as CoCalc's: each way to send with its key and what it does; the one the arrow button does first, marked) -->
+            <button id="send-primary" role="menuitem" class="cur"><b id="send-primary-t">Send</b> <kbd>Shift+Enter</kbd><span class="d" id="send-primary-d">Ask the agent.</span></button>
+            <button id="send-now" role="menuitem" hidden><b id="send-now-t">Send now</b> <kbd>Alt+Enter</kbd><span class="d" id="send-now-d">Stop the running turn and send this now.</span></button>
+            <button id="note" role="menuitem"><b>Note</b> <kbd>Ctrl+Enter</kbd><span class="d">Not sent now: a note in the chat, which you can send to the agent later.</span></button>
+            <span id="keys" hidden>send</span>
           </div>
         </div>
       </div>

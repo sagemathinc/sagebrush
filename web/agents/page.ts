@@ -64,8 +64,10 @@ const LINUX_PROTO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (loc
 type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
   turn(prompt: string, emit: (d: import("../workspace/agent-chat/events").Draft) => void, chat: string): import("../workspace/agent-chat/session").LocalTurn;
-  choose(chat: string): Promise<string | null>;
+  choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
   showChat(chat: string): void;
+  clear?(chat: string): void;
+  setPreamble?(chat: string, log: string): void;
 };
 let linuxClaude: LinuxAgents | null = null;
 /** The chat's in-browser agent, if it has one. */
@@ -378,8 +380,18 @@ function linuxRun(actor: string, method: string, params: unknown): Promise<unkno
 async function chooseLinuxAgent(sendAfter = false) {
   if (!linuxClaude) await offerLinuxClaude();
   if (!linuxClaude) return;
-  const chat = current().id;
-  const got = await linuxClaude.choose(chat);
+  const thread = current(), chat = thread.id;
+  const before = linuxOf(chat)?.short ?? null;
+  // (C7: a chat that has turns, switched to the other agent: a line says so, and (ticked by default) the new agent is
+  //  given the conversation so far, as the transcript Copy chat makes, at its next turn)
+  const history = thread.entries.some((e) => e.kind === "turn");
+  let carry: boolean | null = null;
+  const got = await linuxClaude.choose(chat, { history, carry: (on) => { carry = on; } });
+  const after = linuxOf(chat)?.short ?? null;
+  if (got && carry !== null && before && after && before !== after) {
+    if (carry) linuxClaude.setPreamble?.(chat, threadMarkdown(thread, { agent: before }));
+    addMarker(thread, "agent-switched", carry ? `Switched to ${after}, which was given the conversation so far` : `Switched to ${after}, starting fresh`);
+  }
   renderComposer();
   renderHeader();
   if (got && sendAfter && current().id === chat && pendingFirst && editor.value.trim() === pendingFirst) submit("sent");
@@ -449,6 +461,12 @@ function renderAll() {
 }
 
 /** A chat's ⋯ menu: Rename (in place), Pin or Unpin, Delete (asked first; not while it runs). */
+/** A line across the chat (C7, C8): a note entry, never sent, never in what's sent to an agent. */
+function addMarker(t: Thread, marker: NonNullable<UserEntry["marker"]>, text: string) {
+  t.entries.push({ kind: "user", id: crypto.randomUUID(), text, mode: "note", time: Date.now(), marker });
+  save();
+  if (t.id === current().id) renderAll();
+}
 function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement) {
   document.querySelector(".tmenu")?.remove();
   const menu = Object.assign(document.createElement("div"), { className: "tmenu" });
@@ -456,6 +474,12 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement) {
   const item = (label: string, fn: () => void, danger = false) => { const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, className: danger ? "danger" : "" }); b.setAttribute("role", "menuitem"); b.onclick = () => { menu.remove(); fn(); }; menu.append(b); };
   item("Rename", () => renameThread(t, rowBtn));
   item(t.pinned ? "Unpin" : "Pin", () => { t.pinned = !t.pinned; save(); renderSidebar(); });
+  // (C8: the agent starts over at the next message; what was said stays visible, above a "Context cleared" line)
+  if (LINUX_PROTO && linuxOf(t.id) && t.entries.some((e) => e.kind === "turn")) item("Clear", () => {
+    if (isRunning(t)) { toast("Stop this chat's agent before clearing its context.", 5000); return; }
+    linuxClaude?.clear?.(t.id);
+    addMarker(t, "context-cleared", "Context cleared");
+  });
   item("Delete", () => void deleteThread(t), true);
   const r = at.getBoundingClientRect();
   Object.assign(menu.style, { left: `${Math.round(r.left)}px`, top: `${Math.round(r.bottom + 4)}px` });
@@ -598,7 +622,7 @@ function scrollToEnd(force: boolean) {
 }
 
 function userNode(e: UserEntry): HTMLElement {
-  return withCopy(viewUserNode(e, md), () => userMarkdown(e));
+  return e.marker ? viewUserNode(e, md) : withCopy(viewUserNode(e, md), () => userMarkdown(e));
 }
 
 function turnNode(thread: Thread, turn: Turn): HTMLElement {
@@ -1802,6 +1826,38 @@ for (const sec of document.querySelectorAll<HTMLElement>("nav.side .side-sec")) 
   const set = (open: boolean) => { sec.classList.toggle("open", open); h.setAttribute("aria-expanded", String(open)); try { localStorage.setItem(key, open ? "1" : "0"); } catch {} };
   try { if (localStorage.getItem(key) === "0") set(false); } catch {}
   h.onclick = () => set(!sec.classList.contains("open"));
+}
+// (C1: the handle between Agents and Files: drag, or the arrow keys, set the Agents section's height in pixels, kept
+//  in this browser and clamped to what the sidebar can hold)
+{
+  const nav = document.querySelector<HTMLElement>("nav.side")!, split = document.querySelector<HTMLElement>("#side-split"), agentsSec = document.querySelector<HTMLElement>("#side-agents");
+  const KEY = "sb-side-agents-h";
+  const setH = (px: number, keep = true) => {
+    const max = Math.max(120, nav.clientHeight - 200);
+    const h = Math.round(Math.min(max, Math.max(90, px)));
+    nav.style.setProperty("--agents-h", `${h}px`);
+    if (keep) try { localStorage.setItem(KEY, String(h)); } catch {}
+  };
+  try { const v = Number(localStorage.getItem(KEY)); if (v > 0) setH(v, false); } catch {}
+  if (split && agentsSec) {
+    split.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      split.setPointerCapture(e.pointerId);
+      split.classList.add("drag");
+      const top = agentsSec.getBoundingClientRect().top;
+      const move = (ev: PointerEvent) => setH(ev.clientY - top);
+      const up = () => { split.classList.remove("drag"); split.removeEventListener("pointermove", move); split.removeEventListener("pointerup", up); split.removeEventListener("pointercancel", up); };
+      split.addEventListener("pointermove", move);
+      split.addEventListener("pointerup", up);
+      split.addEventListener("pointercancel", up);
+    });
+    split.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault();
+      setH(agentsSec.getBoundingClientRect().height + (e.key === "ArrowDown" ? 24 : -24));
+    });
+    split.addEventListener("dblclick", () => { nav.style.removeProperty("--agents-h"); try { localStorage.removeItem(KEY); } catch {} });
+  }
 }
 let sideFiles: ReturnType<typeof mountBrowser> | null = null;
 function mountSideFiles() {

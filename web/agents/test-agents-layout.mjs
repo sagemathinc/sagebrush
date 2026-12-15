@@ -391,7 +391,7 @@ try {
     ok("K1-typed", k1.hint === "hidden" && !k1.menu, "with text typed the composer stays uncluttered: the keys aren't under the prompt", k1);
     await ev(`document.querySelector('#send-mode').click(), true`);
     const km = await keysOf();
-    ok("K1-menu", km.hint === "visible" && km.menu && /Shift\+Enter/.test(await ev(`document.querySelector('#send-menu').innerText`)), "the send mode's menu shows Note and the keys", km);
+    ok("K1-menu", km.menu && /Shift\+Enter[\s\S]*Ctrl\+Enter/.test(await ev(`document.querySelector('#send-menu').innerText`)), "the send mode's menu: each way to send with its key and what it does (C1)", km);
     await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), true`);
     await shiftEnter();
     await until(`!document.querySelector('#stop').hidden`, 10000);

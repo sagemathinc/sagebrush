@@ -52,6 +52,7 @@ export function mountComposer(h: ComposerHooks): BlockEditor {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) showMenu(false); });
   $("#send-now").onclick = () => { showMenu(false); h.submit(steer ? "queued" : "sent"); };
   $("#note").onclick = () => { showMenu(false); h.submit("note"); };
+  $("#send-primary").onclick = () => { showMenu(false); primary(); };
   $("#stop").onclick = () => h.stop();
   return editor;
 }
@@ -67,8 +68,11 @@ export function renderComposerState(busy: boolean, queued: number, away = false,
   $("#send-mode").textContent = $("#send").textContent!;
   $("#send").title = steer ? "Send to the running turn: the agent reads it at its next step (Shift+Enter)" : busy ? "Send after the current turn (Shift+Enter)" : away ? "Send once the agent says how its last turn went (Shift+Enter)" : "Send (Shift+Enter)";
   $("#send-now").hidden = !busy;
-  $("#send-now").textContent = steer ? "Queue" : "Send now";
-  $("#send-now").title = steer ? "Send after the current turn (Alt+Enter)" : "Interrupt the agent and send this now";
+  // (the menu's rows: the arrow button's action first, then the other way to send while a turn runs, then Note)
+  $("#send-primary-t").textContent = $("#send").textContent!;
+  $("#send-primary-d").textContent = steer ? "Send into the running turn: the agent reads it at its next step." : busy ? "Send after the current turn." : away ? "Send once the agent says how its last turn went." : "Ask the agent.";
+  $("#send-now-t").textContent = steer ? "Queue" : "Send now";
+  $("#send-now-d").textContent = steer ? "Send after the current turn." : "Stop the running turn and send this now.";
   $("#stop").hidden = !busy;
   $("#keys").textContent = steer ? "steer" : busy || away ? "queue" : "send";
   $("#queued").textContent = queued ? `${queued} queued` : "";
