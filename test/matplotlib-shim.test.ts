@@ -532,3 +532,33 @@ for kw in ({"ls": "none"}, {"linestyle": "None"}, {"fmt": "none"}, {"ls": "none"
     "D [] True (np.float64(2.73), np.float64(4.2700000000000005))",
   ]);
 });
+
+test("an errorbar with no line and no marker keeps a legend swatch: its bars in their color (y, x or both; ecolor), from the Axes' entries, handles= and a figure legend, as Matplotlib 3.11.1's (#4045)", () => {
+  // (expected: CPython 3.14.10 + Matplotlib 3.11.1 + NumPy 2.5.1, Agg)
+  const out = run(`
+import io
+import matplotlib.pyplot as plt
+def svg():
+    b = io.StringIO(); plt.savefig(b, format='svg'); return b.getvalue()
+colors = ['#ed1234', '#4398cb']
+for case, kw in (("y", dict(yerr=.2)), ("x", dict(xerr=.2)), ("xy", dict(xerr=.2, yerr=.2)), ("ecolor", dict(yerr=.2, ecolor='#22aa55'))):
+    for name, color, ys in zip(['A', 'B'], colors, [[3, 4], [4, 3]]):
+        plt.errorbar([1, 2], ys, ls='none', color=color, label=name, **kw)
+    before = svg(); plt.legend(); after = svg()
+    print("L", case, [after.count(c) > before.count(c) for c in colors + ['#22aa55']]); plt.close("all")
+eb = plt.errorbar([1, 2], [3, 4], yerr=.2, ls='none', color='#ed1234')
+before = svg(); plt.legend(handles=[eb], labels=['e']); after = svg()
+print("H", after.count('#ed1234') > before.count('#ed1234')); plt.close("all")
+fig = plt.figure(); fig.gca().errorbar([1, 2], [3, 4], yerr=.2, ls='none', color='#ed1234', label='f')
+before = svg(); fig.legend(); after = svg()
+print("F", after.count('#ed1234') > before.count('#ed1234')); plt.close("all")
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "L y [True, True, False]",
+    "L x [True, True, False]",
+    "L xy [True, True, False]",
+    "L ecolor [False, False, True]",
+    "H True",
+    "F True",
+  ]);
+});

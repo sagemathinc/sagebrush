@@ -1375,6 +1375,8 @@ def _eb_entry(p):
     q.options = type(p.options)(p.options)
     q.options["label"] = p.options.get("container_label")
     q.options["label_given"] = p.options.get("container_label_given")
+    if getattr(p, "_eb_bar_swatch", None) is not None:
+        q.options["legend_bars"] = p._eb_bar_swatch
     q._eb_entry = True
     return q
 
@@ -4086,6 +4088,12 @@ class Axes:
             # (its legend handle: the first of the artists matplotlib's HandlerErrorbar draws, a LineCollection of
             # the bars when there are any, else the data line, a Line2D)
             handle._prim._eb_has_bars = bool(barlines)
+            # (the bars' color and width and their directions, for the legend's swatch when no line or marker is
+            # drawn: the bars alone, as matplotlib's HandlerErrorbar draws them)
+            if barlines:
+                bo = barlines[0]._prim.options
+                handle._prim._eb_bar_swatch = (bo.get("color"), bo.get("thickness", 1.5), xerr is not None,
+                                               yerr is not None)
         return ErrorbarContainer((data, tuple(caps), tuple(barlines)), has_xerr=xerr is not None,
                                  has_yerr=yerr is not None)
 
