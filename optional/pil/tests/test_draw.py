@@ -246,6 +246,23 @@ f1.info.append(b"first")
 f2 = ImageFont.load_default_imagefont()
 print("font objects", f2.info, f1 is f2, f1.getbbox("ab") == f2.getbbox("ab"))
 
+# coordinates from buffers (read as C floats), the ink checks' order, an LA tuple's long long gray
+from array import array
+import struct as _struct
+for buf in [array("f", [1, 2]), array("f", [1, 2, 3, 1.5]), array("i", [1, 2]), array("d", [1.0, 2.0]),
+            array("B", [0, 0, 128, 63, 0, 0, 0, 64]), _struct.pack("<2f", 2, 1), bytearray(_struct.pack("<2f", 3, 2)),
+            memoryview(_struct.pack("<4f", 1, 1, 2, 2)), np.array([[1, 2], [3, 0]], dtype=np.float32),
+            np.array([[1, 2], [3, 0]], dtype=np.float64), np.array([[1.0, 2.0], [3.0, 0.0]], dtype=np.float32).T,
+            np.array([1, 2, 3, 4], dtype=np.int32)[::2], array("f", [1, 2, 3])]:
+    draw("points from %s %r" % (type(buf).__name__, getattr(buf, "typecode", getattr(buf, "dtype", ""))), "L", (4, 3),
+         lambda d: d.point(buf, 42))
+for mode, ink in [("L", (1, 2**31, 3)), ("RGB", (1, 2**31, 3)), ("RGB", (2**80, 2, 3)), ("L", (2**80,)),
+                  ("LA", (2**32 + 7, 4)), ("LA", (300, 2**31)), ("RGB", (1, 2, 3, 2**31)), ("RGB", [1, 2, 3])]:
+    def ink_case(d, ink=ink):
+        d.point((0, 0), ink)
+        return d._getink(ink)
+    draw("ink %s %r" % (mode, ink), mode, (4, 3), lambda d: print("  getink", ink_case(d)))
+
 # a seeded mix: random shapes in every mode
 COLORS = ["red", "black", "white", "lightblue", "#123456", "green", (10, 200, 30), (5, 6, 7, 128), 77, 0, 255]
 for s in range(150):

@@ -8,6 +8,7 @@ flood fills are not in Sagebrush yet.
 Ported from Pillow 12.3.0 (HPND / MIT-CMU licence): see PIL._pil_license and NOTICE.md.
 """
 
+import array
 import math
 import operator
 import struct
@@ -15,7 +16,7 @@ import struct
 import numpy as np
 
 from . import Image, ImageColor
-from .Image import _pil_absent, _pil_ink
+from .Image import _pil_absent, _pil_clip8, _pil_ink
 
 _pil_modes = ("1", "L", "LA", "RGB", "RGBA", "I;16")
 
@@ -110,12 +111,31 @@ def _pil_is_number(v):
     return True
 
 
+def _pil_buffer_bytes(data):
+    # (the bytes of an object with the buffer protocol that a simple, contiguous view can take: bytes, bytearray,
+    # memoryview, array.array, a C-contiguous NumPy array; None for anything else, which is read as a sequence)
+    if isinstance(data, (bytes, bytearray)):
+        return bytes(data)
+    if isinstance(data, np.ndarray):
+        # (a non-contiguous array's simple view is NumPy's ValueError, which Pillow passes on)
+        if not data.flags["C_CONTIGUOUS"]:
+            raise ValueError("ndarray is not C-contiguous")
+        return data.tobytes()
+    if isinstance(data, array.array):
+        return data.tobytes()
+    if isinstance(data, memoryview):
+        return bytes(data.cast("B")) if data.c_contiguous else None
+    return None
+
+
 def _pil_flatten(data):
     """PyPath_Flatten: a flat sequence of numbers, or of (x, y) pairs, as a list of (x, y) doubles."""
-    if isinstance(data, np.ndarray):
-        raise _pil_absent("ImageDraw coordinates as a NumPy array", " (give a list of (x, y) pairs)")
-    if isinstance(data, (memoryview, bytes, bytearray)):
-        raise _pil_absent("ImageDraw coordinates as a buffer of floats", " (give a list of (x, y) pairs)")
+    raw = _pil_buffer_bytes(data)
+    if raw is not None:
+        # (a buffer is read as C floats, two to a coordinate, whatever it holds: path.c's PyImaging_GetBuffer)
+        n = len(raw) // 8
+        vals = struct.unpack("<%df" % (2 * n), raw[:8 * n])
+        return [(vals[2 * i], vals[2 * i + 1]) for i in range(n)]
     out = []
     if isinstance(data, (list, tuple)):
         for op in data:
@@ -227,8 +247,9 @@ class _PilCanvas:
                 else:
                     self.a[y0, x0:x1 + 1][sel] = self.val
 
-    def line(self, x0, y0, x1, y1):
-        # (line8 / line32: Bresenham, the last point not drawn, in C's int arithmetic)
+    def line(self, x0, y0, x1, y1, check=False):
+        # (line8 / line32: Bresenham, the last point not drawn, in C's int arithmetic. check: only whether it would
+        # be refused, raising as drawing it would, so that a refusal comes before anything is drawn)
         W = _pil_wrap32
         dx, dy = W(x1 - x0), W(y1 - y0)
         clean = dx == x1 - x0 and dy == y1 - y0
@@ -240,7 +261,8 @@ class _PilCanvas:
         if dx < 0 or dy < 0 or (dx and dy and 2 * max(dx, dy) > 2147483647):
             clean = False
         if clean:
-            self._pil_line_closed(x0, y0, dx, dy, xs, ys)
+            if not check:
+                self._pil_line_closed(x0, y0, dx, dy, xs, ys)
             return
         # (C's variables wrapped somewhere: its own loop where that is short, else the cases that stay exact)
         if dx == 0:
@@ -252,8 +274,11 @@ class _PilCanvas:
         if n <= 0:
             return
         if n <= 4000000:
-            self._pil_line_loop(x0, y0, dx, dy, xs, ys)
+            if not check:
+                self._pil_line_loop(x0, y0, dx, dy, xs, ys)
         elif dx == 0 or dy == 0:
+            if check:
+                return
             # (one coordinate moves: step i is at c0 + s i mod 2**32, so each pixel's step is known)
             horiz = dx != 0
             c0, sgn, size = (x0, xs, self.w) if horiz else (y0, ys, self.h)
@@ -282,6 +307,8 @@ class _PilCanvas:
             if hi > k1:
                 raise _pil_absent("ImageDraw lines whose integer arithmetic overflows",
                                   " (Pillow's Draw.c wraps its ints there)")
+            if check:
+                return
             for k in range(lo, hi + 1):
                 self.point(x0 + xs * k, y0) if x_major else self.point(x0, y0 + ys * k)
 
@@ -727,17 +754,24 @@ class ImageDraw:
         # (draw_ink: getink in the image's own mode, its four bytes as one int, as Pillow's; an RGB image's
         # ink keeps its alpha, for blending)
         mode = self._pil_imode
-        _pil_ink_range(color)
+        c = color[0] if isinstance(color, tuple) and len(color) == 1 else color
+        if isinstance(c, int):
+            # (an int: PyLong_AsLongLong first)
+            _pil_ink_range(c)
         ink = _pil_ink(color, "RGBA" if mode == "RGB" else mode)
+        if not isinstance(c, int):
+            # (a tuple: its shape first, then PyArg_ParseTuple's ranges)
+            _pil_ink_range(color)
         if mode in ("RGB", "RGBA"):
             b = bytes(ink)
         elif mode == "LA":
-            c = color[0] if isinstance(color, tuple) and len(color) == 1 else color
             if isinstance(c, int):
-                # (an int is getink's ABGR bytes as they are; a tuple's gray goes to the first three)
+                # (an int is getink's ABGR bytes as they are)
                 b = bytes(((c >> k) & 255) for k in (0, 8, 16, 24))
             else:
-                b = bytes((ink[0], ink[0], ink[0], ink[1]))
+                # (a tuple: its gray a long long, copied into the C ints g and b, which keep its low 32 bits)
+                g = _pil_wrap32(operator.index(color[0]))
+                b = bytes((ink[0], _pil_clip8(g), _pil_clip8(g), ink[1]))
         elif mode == "I;16":
             b = bytes((ink[0] & 0xFF, ink[0] >> 8, 0, 0))
         else:
@@ -834,6 +868,16 @@ class ImageDraw:
             w = _pil_int_arg(width)
             pts = [(_pil_cint(x), _pil_cint(y)) for x, y in _pil_flatten(xy)]
             c = self._pil_canvas(ink)
+            # (what is refused is refused before anything is drawn, so that a retry draws on the image as it was)
+            if joint == "curve" and width > 4:
+                # (Pillow's joints come after its lines and begin with xy[0]: no points is its IndexError)
+                xy[0]
+                if len(pts) > 2:
+                    raise _pil_absent("ImageDraw.ImageDraw.line with joint='curve' (wider than 4)",
+                                      " (its joints are pie slices)")
+            if w == 1:
+                for i in range(len(pts) - 1):
+                    c.line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], check=True)
             if w == 1:
                 for i in range(len(pts) - 1):
                     c.line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1])
@@ -842,12 +886,6 @@ class ImageDraw:
             else:
                 for i in range(len(pts) - 1):
                     c.wide_line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], w)
-            if joint == "curve" and width > 4:
-                # (Pillow's joints, after the lines: xy[0] first, so no points is its IndexError)
-                xy[0]
-                if len(pts) > 2:
-                    raise _pil_absent("ImageDraw.ImageDraw.line with joint='curve' (wider than 4)",
-                                      " (its joints are pie slices)")
 
     def point(self, xy, fill=None):
         """Draw one or more individual pixels."""
@@ -860,6 +898,13 @@ class ImageDraw:
     def polygon(self, xy, fill=None, outline=None, width=1):
         """Draw a polygon."""
         ink, fill_ink = self._getink(outline, fill)
+        if ink is not None and ink != fill_ink and width == 1:
+            # (an outline that would be refused is refused before the fill is drawn)
+            verts = self._pil_vertices(xy)
+            c = self._pil_canvas(ink)
+            for k in range(len(verts)):
+                a, b = verts[k], verts[(k + 1) % len(verts)]
+                c.line(a[0], a[1], b[0], b[1], check=True)
         if fill_ink is not None:
             self._pil_canvas(fill_ink).polygon(self._pil_vertices(xy), True, 0)
         if ink is not None and ink != fill_ink and width != 0:

@@ -117,6 +117,20 @@ refuse("coordinates ndarray", lambda: dr.point(np.array([[1.0, 2.0]], dtype=np.f
 refuse("bitmap L", lambda: dr.bitmap((0, 0), Image.new("L", (2, 2), 9)))
 refuse("line 2**30 sloped, past its first minor step", lambda: ImageDraw.Draw(Image.new("L", (4, 3))).line(
     (0, 0, 1073741824, 536870912), fill=255))
+# (a refusal comes before anything is drawn: a retry without what was refused draws on the image as it was)
+retry = Image.new("RGB", (32, 24), "white")
+rd = ImageDraw.Draw(retry, "RGBA")
+pts, c = [(3, 17), (16, 4), (29, 17)], (255, 0, 0, 128)
+refuse("line joint curve, blended", lambda: rd.line(pts, fill=c, width=6, joint="curve"))
+print("after the refusal", retry.getpixel((8, 12)), np.asarray(retry).min())
+rd.line(pts, fill=c, width=6)
+print("after the retry", retry.getpixel((8, 12)))
+poly = Image.new("L", (4, 3))
+refuse("polygon whose outline overflows, filled", lambda: ImageDraw.Draw(poly).polygon(
+    [(0, 0), (1073741824, 536870912), (0, 2)], fill=50, outline=255))
+refuse("line whose third segment overflows", lambda: ImageDraw.Draw(poly).line(
+    [(0, 2), (3, 2), (0, 1), (1073741824, 536870912)], fill=255))
+print("untouched", poly.tobytes().hex())
 refuse("floodfill", lambda: ImageDraw.floodfill(canvas, (1, 1), (0, 0, 0)))
 refuse("load_default size", lambda: ImageFont.load_default(12))
 refuse("truetype", lambda: ImageFont.truetype("DejaVuSans.ttf", 12))
