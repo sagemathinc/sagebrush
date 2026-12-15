@@ -3674,8 +3674,26 @@ class Panel:
             if p.options.get("color_resolver") is not None:
                 p.options.update(p.options["color_resolver"]())  # (colors resolved as the legend is drawn)
             c = _esc(to_color(p.options.get("color"), "#1f77b4"))
+            bars = p.options.get("legend_bars")
+            if bars is not None:
+                # (an errorbar's entry: its bars, in their color, width and alpha (the legend handle's, set_color and
+                # the like change them), a vertical one for y errors and a horizontal one for x errors, under its data
+                # line's swatch, as matplotlib's HandlerErrorbar draws them)
+                bc, bw, bx, by = bars
+                # (bw in points, as the handle's get_linewidth reads it; drawn in pixels, 100/72 a point)
+                stroke = 'stroke="%s" stroke-width="%s"' % (_esc(to_color(bc, "#1f77b4")), _fmt(float(bw) * (100 / 72)))
+                # (the artist's alpha, else an RGBA color's own, as matplotlib's)
+                ba = p.options.get("legend_bars_alpha")
+                if ba is None and isinstance(bc, tuple) and len(bc) == 4 and float(bc[3]) != 1.0:
+                    ba = float(bc[3])
+                if ba is not None:
+                    stroke += ' stroke-opacity="%s"' % _fmt(ba)
+                if bx:
+                    out.append('<path d="M%s %sh%s" %s/>' % (_fmt(lx + 11 * k), _fmt(cy), _fmt(14 * k), stroke))
+                if by:
+                    out.append('<path d="M%s %sv%s" %s/>' % (_fmt(lx + 18 * k), _fmt(cy - 5 * k), _fmt(10 * k), stroke))
             if p.options.get("hidden"):
-                pass  # (an artist not drawn: its text, no swatch)
+                pass  # (an artist not drawn: its text, and an errorbar's bars, no other swatch)
             elif p.kind in ("line", "axline"):
                 dash = p.options.get("dash") or DASHES.get(p.options.get("linestyle", "-"))
                 out.append('<path d="M%s %sh%s" stroke="%s" stroke-width="%s"%s%s/>' % (
