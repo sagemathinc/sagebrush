@@ -10,14 +10,20 @@ import { join } from "node:path";
 // Nov 4, a Chrome tree outlived its killed driver on VM1). A stand-in Chrome records its own pid, a child's (the
 // "renderer") and that of a crash-handler stand-in that, like chrome_crashpad_handler, daemonizes into a session
 // of its own with the profile dir in its arguments; then it waits. With FAKE_PORT=1 it announces a DevTools port
-// that refuses connections, so the driver takes its error path at once.
+// that refuses connections, so the driver takes its error path at once. With FAKE_LATE=1 the crash handler gets
+// those arguments only 250 ms after it starts, by an exec, as a real one forked just before the kill does when
+// its exec lands after the driver's first scan.
 const ROOT = join(__dirname, "..", "..");
 const DRIVER = join(ROOT, "bench/wasm-blas/driver.mjs");
 const FAKE = `#!/bin/sh
 for a in "$@"; do case "$a" in --user-data-dir=*) U="\${a#--user-data-dir=}";; esac; done
 sleep 1000 &
 echo $! > "$FAKE_DIR/renderer.pid"
-setsid sh -c 'while :; do sleep 0.2; done' crashpad "--database=$U/Crash Reports" < /dev/null > /dev/null 2>&1 &
+if [ "$FAKE_LATE" = 1 ]; then
+  CRASHDB="$U/Crash Reports" setsid sh -c 'sleep 0.25; exec sh -c "while :; do sleep 0.2; done" crashpad "--database=$CRASHDB"' < /dev/null > /dev/null 2>&1 &
+else
+  setsid sh -c 'while :; do sleep 0.2; done' crashpad "--database=$U/Crash Reports" < /dev/null > /dev/null 2>&1 &
+fi
 echo $! > "$FAKE_DIR/crashpad.pid"
 printf '%s' "$U" > "$FAKE_DIR/profile.path"
 echo $$ > "$FAKE_DIR/chrome.pid"
@@ -69,6 +75,14 @@ async function run(ending: Ending, extraEnv: Record<string, string> = {}): Promi
     assert.ok(await until(() => !existsSync(profile)), `${ending}: the profile dir ${profile} is removed`);
     return { exit, out: existsSync(join(dir, "out.json")) ? readFileSync(join(dir, "out.json"), "utf8") : "" };
   } finally {
+    // (a failed run leaves no stand-in behind on the machine either: each recorded pid still running its
+    // stand-in's command, the chrome script, "sleep 1000" or the crashpad loop, is killed)
+    for (const [f, mark] of [["chrome.pid", dir], ["renderer.pid", "1000"], ["crashpad.pid", "crashpad"]]) {
+      try {
+        const pid = Number(readFileSync(join(dir, f), "utf8"));
+        if (alive(pid) && readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(mark)) process.kill(pid, "SIGKILL");
+      } catch {}
+    }
     rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -84,6 +98,13 @@ for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]] a
     assert.equal((await run(sig)).exit, code);
   });
 }
+
+// (a crash handler that names the profile only once its exec lands, after the driver's first scan: one scan missed
+// it for good, as on Dec 14's master CI, where SIGTERM's cleanup left the stand-in running; the driver scans
+// again until SETTLE_MS after G is killed)
+test("wasm-blas driver: SIGTERM catches a crash handler whose exec lands after the first scan", { skip: !supported }, async () => {
+  assert.equal((await run("SIGTERM", { FAKE_LATE: "1" })).exit, 143);
+});
 
 // (the driver held just after it spawns Chrome: the signal lands where the handlers, if they came after the spawn,
 // would not be in place yet, and the default action would kill the driver unhandled, exit "SIGTERM"; Nov 5,
