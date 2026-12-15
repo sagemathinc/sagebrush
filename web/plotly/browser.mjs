@@ -18,7 +18,9 @@ export async function browser() {
   const launch = () => startChrome(() => {
     const dir = mkdtempSync(join(tmpdir(), "sb-plotly-")); profiles.push(dir); return dir;
   }, (profile) => {
-    const p = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", detached: true });
+    const p = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+      // (Chrome's own component extensions (Google Docs Offline) call home; the campaign counts every origin)
+      "--disable-extensions", "--disable-component-extensions-with-background-pages", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", detached: true });
     if (!p.pid) return p;
     p.unref(); // The explicit startup and exit deadlines own the wait.
     groups.push(p.pid);
