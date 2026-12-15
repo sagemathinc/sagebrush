@@ -1,7 +1,11 @@
 // ci: checks.6 order=37
 import { strict as assert } from "node:assert";
-import { readFileSync } from "node:fs";
-import { optionalModules } from "./optional-wasm.mjs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fetchModules } from "./wasm-fetch.mjs";
+import { SKIPPED_PENDING, optionalModules, pinPending } from "./optional-wasm.mjs";
 import { MODULES } from "./wasm-modules.mjs";
 
 // (the header wasm-fetch.mjs writes: N of every pinned module, MODULES)
@@ -51,6 +55,62 @@ const stranger = noPin(["sagebrush-other.wasm"]);
 const withMore = new Error(`${noPin(["sagebrush-cloud-core.wasm"]).message}\nsagebrush-mp.wasm: https://x/y.wasm: 503`);
 const other = new Error("wasm-fetch --release: this commit's pin is pending (wasm/pins.json records another source's build, or none)");
 for (const error of [network, corrupt, stranger, withMore, other]) await assert.rejects(run(throws(error), intoMaster), (e) => e === error);
+// (and only the whole refusal: anything after it on its line, or after a carriage return, fails; the Codex review of #16689)
+const trailing = new Error(`${noPin(["sagebrush-cloud-core.wasm"]).message} sagebrush-mp.wasm: sha256 mismatch`);
+const afterCr = new Error(`${noPin(["sagebrush-cloud-core.wasm"]).message}\rsagebrush-mp.wasm: https://x/y.wasm: sha256 mismatch`);
+const crInside = new Error(noPin(["sagebrush-cloud-core.wasm"]).message.replace(" has no pin yet", "\r has no pin yet"));
+for (const error of [trailing, afterCr, crInside]) await assert.rejects(run(throws(error), intoMaster), (e) => e === error);
+
+// the real refusal (wasm-fetch on pins that omit the newest module, before any request) is the one pinPending accepts:
+// if wasm-fetch's wording drifts, this fails rather than the skip silently stopping; and a pins.json naming "modules"
+// twice (JSON.parse keeps the last: a tampered first set hidden behind a second that omits a pin) is refused as
+// malformed, never read as pending and skipped (the Codex review of #16689)
+{
+  const dir = mkdtempSync(join(tmpdir(), "optional-wasm-"));
+  try {
+    mkdirSync(join(dir, "wasm"));
+    const pin = { sha256: "a".repeat(64), bytes: 1 };
+    const partial = Object.fromEntries(MODULES.slice(0, -1).map((n) => [n, pin]));
+    const fetchAt = () => fetchModules({ root: dir, base: "http://127.0.0.1:9/", cacheDir: join(dir, "cache"), offline: true, log: () => {} });
+    writeFileSync(join(dir, "wasm", "pins.json"), JSON.stringify({ v: 1, modules: partial }));
+    let real = null;
+    await fetchAt().catch((e) => { real = e; });
+    assert.ok(real && pinPending(real), `the real refusal is pending: ${real?.message}`);
+    // (the review's case: the first "modules" holds only a tampered pin of an existing module, the second every other
+    // module's, so no module name repeats; JSON.parse keeps the second, and the existing module would read as pending)
+    const tampered = JSON.stringify({ "sagebrush-mp.wasm": { sha256: "b".repeat(64), bytes: 2 } });
+    const others = JSON.stringify(Object.fromEntries(MODULES.filter((n) => n !== "sagebrush-mp.wasm").map((n) => [n, pin])));
+    writeFileSync(join(dir, "wasm", "pins.json"), `{"v": 1, "modules": ${tampered}, "modules": ${others}}`);
+    let twice = null;
+    await fetchAt().catch((e) => { twice = e; });
+    assert.ok(twice && !pinPending(twice) && /more than once/.test(twice.message), `a pins.json naming "modules" twice is refused as malformed: ${twice?.message}`);
+    await assert.rejects(run(throws(twice), intoMaster), (e) => e === twice);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// the command line the workflow runs, on a scratch root whose pins omit the newest module: exit 0, skip=true in
+// GITHUB_OUTPUT and the pending line in the step summary (the Codex review of #16689: the wrapper's rows alone passed
+// with the output written as skip=false)
+{
+  const dir = mkdtempSync(join(tmpdir(), "optional-wasm-cli-"));
+  try {
+    mkdirSync(join(dir, "wasm"));
+    mkdirSync(join(dir, "scripts"));
+    for (const f of ["optional-wasm.mjs", "wasm-fetch.mjs", "wasm-fetch-or-build.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) copyFileSync(new URL(f, import.meta.url), join(dir, "scripts", f));
+    const pin = { sha256: "a".repeat(64), bytes: 1 };
+    writeFileSync(join(dir, "wasm", "pins.json"), JSON.stringify({ v: 1, modules: Object.fromEntries(MODULES.slice(0, -1).map((n) => [n, pin])) }));
+    const out = join(dir, "out"), summary = join(dir, "summary");
+    const r = spawnSync(process.execPath, [join(dir, "scripts", "optional-wasm.mjs")], { cwd: dir, encoding: "utf8",
+      env: { ...process.env, GITHUB_OUTPUT: out, GITHUB_STEP_SUMMARY: summary, GITHUB_EVENT_NAME: "pull_request", GITHUB_BASE_REF: "master", GITHUB_HEAD_REF: "x", SAGEBRUSH_WASM_BASE: "http://127.0.0.1:9/", SAGEBRUSH_WASM_CACHE: join(dir, "cache") } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readFileSync(out, "utf8"), "skip=true\n", "the CLI writes skip=true");
+    assert.ok(readFileSync(summary, "utf8").includes(SKIPPED_PENDING), "the CLI writes the pending line to the summary");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 // the workflow: every step after the fetch is skipped when it says skip, and nothing else fetches the modules
 const yml = readFileSync(new URL("../.github/workflows/optional.yml", import.meta.url), "utf8");

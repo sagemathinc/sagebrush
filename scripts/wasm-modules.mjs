@@ -112,9 +112,12 @@ export function sourceOf(root = ROOT, rev = "HEAD") {
 // names (or exactly `modules`: another checkout's set, read by baseModules).  "source" (sourceOf) names the source
 // the modules are the build of; without it, or when it isn't this tree's, the pins are pending (pinsState).
 // (a module named twice in pins.json's text: JSON.parse would keep the last silently)
+// (and a top-level key named twice: a second "modules" would hide the first, a tampered pin behind a set that omits it,
+// read as pending; the Codex review of #16689.  Module names never collide with these keys)
 function duplicated(text) {
   const seen = new Set(), twice = new Set();
   for (const m of String(text).matchAll(/"(sagebrush-[A-Za-z0-9_.-]+\.wasm)"\s*:/g)) (seen.has(m[1]) ? twice : seen).add(m[1]);
+  for (const key of ["v", "source", "modules"]) if ((String(text).match(new RegExp(`"${key}"\\s*:`, "g")) ?? []).length > 1) twice.add(key);
   return [...twice];
 }
 // `partial`: the set may omit modules of `modules` (never the engine's, never a name outside it).  Only readPins passes
