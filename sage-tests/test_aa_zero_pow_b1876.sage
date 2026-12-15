@@ -38,3 +38,10 @@ for e in [CDF(1, 1), CDF(-1, 1), CDF(0, 1), CDF(-1), CDF(0), complex(1, 1), comp
     show("complex %s" % e, lambda: z**e)
 show("CDF(-0.0)^-2", lambda: CDF(-0.0)**-2)
 show("CDF(0,-0.0)^-3", lambda: CDF(0, -0.0)**-3)
+# A zero base to an odd integer power at or below -3 is an infinity of its real part's sign, as Sage 10.10:
+# CDF(-0.0)^-3 is -infinity, CDF(0, -0.0)^-3 +infinity; even powers stay +infinity (#14213)
+for b in [CDF(-0.0), CDF(-0.0, -0.0), CDF(0.0, -0.0), CDF(0)]:
+    for e in [-3, -4, -5, Integer(-7), -9]:
+        show("%s^%s parts" % (tuple(float(t) for t in (b.real(), b.imag())), e),
+             lambda: tuple(float(t) for t in ((b**e).real(), (b**e).imag())))
+show("CDF(-0.0)^-3", lambda: CDF(-0.0)**-3)
