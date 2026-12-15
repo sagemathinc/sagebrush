@@ -823,7 +823,7 @@ def _wrap(e):
         if isinstance(k, float):
             return Integer(0) if k == 0 else Float(k)
         if k is not None:
-            return Expr(e)  # (a rational, never complex)
+            return _rational(e)  # (a rational, never complex: a Rational, as SymPy's, with p and q)
         try:
             v = e.pyobject()
         except TypeError:
