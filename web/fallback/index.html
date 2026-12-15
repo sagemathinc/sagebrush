@@ -828,6 +828,8 @@ def forget(names):
       return out;
     }
     const plain = (s) => String(s).replace(/\x1b\[[0-9;]*m/g, "");
+    // Only diagnostics, and only whole identifiers scoped for this request.
+    const diagnostic = text => text.replace(/\b[A-Za-z_]\w*\b/g, name => Object.hasOwn(sink.scoped, name) ? sink.scoped[name] : name);
     // (what the kernel publishes: on its iopub channel, for the request going, and its reply on shell)
     function heard(m) {
       const type = m?.header?.msg_type;
@@ -843,7 +845,7 @@ def forget(names):
       else if (type === "display_data" && c.transient?.display_id) sink.held.set(c.transient.display_id, bundleOf(c));
       else if (type === "update_display_data") { if (sink.held.has(c.transient?.display_id)) sink.held.set(c.transient.display_id, bundleOf(c)); }
       else if (type === "display_data" || type === "execute_result") { post({ t: "display", id: sink.id, bundle: bundleOf(c) }); if (type === "execute_result") sink.shown = true; }
-      else if (type === "error") { sink.error = true; const tb = (c.traceback ?? []).map(plain).join("\n"); post({ t: "out", id: sink.id, text: (tb || `${c.ename}: ${c.evalue}`) + "\n", err: true }); }
+      else if (type === "error") { sink.error = true; const tb = (c.traceback ?? []).map(plain).join("\n"); post({ t: "out", id: sink.id, text: diagnostic(tb || `${c.ename}: ${c.evalue}`) + "\n", err: true }); }
       else if (type === "execute_reply") { sink.replied = true; if (c.status === "error") sink.error = true; }
       else if (type === "clear_output") { /* (not kept: the notebook's own outputs are a run's) */ }
     }
@@ -933,7 +935,7 @@ def forget(names):
       } catch (e) {
         sink.error = true;
         const text = typeof e === "number" && rt.Module.get_exception_message ? rt.Module.get_exception_message(e) : e?.message ?? e;
-        post({ t: "out", id: o.id, text: `${text}\n`, err: true });
+        post({ t: "out", id: o.id, text: diagnostic(`${text}\n`), err: true });
       }
       const end = sink;
       sink = null;

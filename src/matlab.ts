@@ -60,27 +60,6 @@ export const octaveName = (name: string) => name.replace(/ʹ(\d+)$/, "__sb$1__")
 const OCTAVE_UPDATES = ["++", "--", "+=", "-=", "*=", "/=", "\\=", "^=", ".*=", "./=", ".\\=", ".^=", "&=", "|="];
 const OCTAVE_OPS = [...OCTAVE_UPDATES, ...OPS];
 
-// Mark the variable, including the base of a(i) or s.field, for both the
-// dependency analysis and the page-order renamer. Keep the source positions.
-function markUpdates(tokens: Tok[]) {
-  const stack: number[] = [], open = new Map<number, number>();
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
-    if (t.t !== "op") continue;
-    if ("([{".includes(t.v)) stack.push(i);
-    else if (")]}".includes(t.v) && stack.length) open.set(i, stack.pop()!);
-    if (!OCTAVE_UPDATES.includes(t.v)) continue;
-    let j = i - 1;
-    while (j >= 0) {
-      if (open.has(j)) j = open.get(j)! - 1;
-      else if (tokens[j].t === "id" && tokens[j - 1]?.t === "op" && tokens[j - 1].v === ".") j -= 2;
-      else break;
-    }
-    if (tokens[j]?.t === "id") tokens[j].update = true;
-    else if ((t.v === "++" || t.v === "--") && tokens[i + 1]?.t === "id") tokens[i + 1].update = true;
-  }
-}
-
 export function lex(src: string, octave = false): Tok[] {
   const ops = octave ? OCTAVE_OPS : OPS;
   const out: Tok[] = [];
@@ -103,7 +82,7 @@ export function lex(src: string, octave = false): Tok[] {
     if (!p) return false;
     if (p.t === "num" || p.t === "str" || p.t === "dqstr" || p.t === "id") return true;
     if (p.t === "kw") return p.v === "end";
-    if (p.t === "op") return p.v === ")" || p.v === "]" || p.v === "}" || p.v === "'" || p.v === ".'";
+    if (p.t === "op") return p.v === ")" || p.v === "]" || p.v === "}" || (octave && (p.v === "++" || p.v === "--")) || p.v === "'" || p.v === ".'";
     return false;
   };
   const top = () => stack[stack.length - 1];
@@ -237,7 +216,7 @@ export function lex(src: string, octave = false): Tok[] {
         while (j < n && /[0-9]/.test(src[j])) j++;
       }
       const w = src.slice(i, j);
-      if (KEYWORDS.has(w)) {
+      if (KEYWORDS.has(w) || (octave && (w === "do" || w === "until"))) {
         if (w === "end" && argBlock && stmtStart) argBlock = false;
         push("kw", OCTAVE_ENDS.has(w) ? "end" : w, L, C);
         i = j;
@@ -310,7 +289,6 @@ export function lex(src: string, octave = false): Tok[] {
     i += op === "~=" && src[i] === "!" ? 2 : op === "~" && src[i] === "!" ? 1 : op.length;
   }
   out.push({ t: "eof", v: "", line, col: col(), sp, ...(cont ? { cont: true } : {}) });
-  if (octave) markUpdates(out);
   return out;
 }
 
@@ -329,7 +307,7 @@ const CHAIN_FLAT = 32;
 type Expr =
   | { k: "num"; v: string }
   | { k: "str"; v: string; dq: boolean }
-  | { k: "id"; name: string; line: number; col: number }
+  | { k: "id"; name: string; line: number; col: number; token?: Tok }
   // (outer: the enclosing indexes, innermost first, each with the argument end is in: an
   // end inside a function call's arguments is the enclosing indexed variable's, as in MATLAB)
   | { k: "end"; frame: Frame; pos: number; outer: { frame: Frame; pos: number }[] }
@@ -514,6 +492,13 @@ class Parser {
       switch (t.v) {
         case "if": return { ...pos, ...this.ifStmt() };
         case "for": case "parfor": return { ...pos, ...this.forStmt() };
+        case "do": {
+          // Analysis only. Visit the body and the terminating condition.
+          this.next();
+          const body = this.block(["until"]);
+          this.expect("until");
+          return { ...pos, k: "while", cond: this.expr(), body };
+        }
         case "while": {
           this.next();
           const cond = this.expr();
@@ -561,7 +546,7 @@ class Parser {
       }
       this.i = save;
     }
-    const e = this.expr();
+    const e = this.expr(false);
     if (this.at("=")) {
       this.next();
       const lv = this.lvalue(e);
@@ -601,7 +586,7 @@ class Parser {
     return out;
   }
 
-  lvalue(e: Expr): LValue {
+  lvalue(e: Expr, update = false): LValue {
     const path: Expr[] = [];
     let cur = e;
     while (cur.k === "index" || cur.k === "field" || cur.k === "dynfield") {
@@ -609,6 +594,9 @@ class Parser {
       cur = cur.e;
     }
     if (cur.k !== "id") this.fail("invalid assignment target");
+    // Octave updates read the entire expression, but only write its base.
+    // Leave updates in anonymous functions to Octave to diagnose.
+    if (update && !this.anonymous && cur.token) cur.token.update = true;
     return { name: cur.name, path, line: cur.line, col: cur.col };
   }
 
@@ -941,7 +929,25 @@ class Parser {
   }
 
   // -------- expressions
-  expr(): Expr { return this.deeper(() => this.oror()); }
+  private anonymous = false;
+
+  expr(nestedAssignment = true): Expr {
+    return this.deeper<Expr>(() => {
+      const l = this.oror();
+      if (!this.octaveUpdates) return l;
+      const t = this.peek();
+      if (t.t !== "op") return l;
+      // Inside an expression Octave also permits plain assignment.
+      // Conservatively count its target as a read as well as a write.
+      const assign = nestedAssignment && t.v === "=";
+      if (!assign && !(t.v.endsWith("=") && OCTAVE_UPDATES.includes(t.v))) return l;
+      // Right associative, including x += y += n. Only the reads go
+      // through the MATLAB emitter. Octave executes the original code.
+      this.next();
+      this.lvalue(l, true);
+      return { k: "bin", op: assign ? "+" : t.v.slice(0, -1), l, r: this.expr() };
+    });
+  }
 
   oror(): Expr {
     let l = this.andand();
@@ -1073,6 +1079,7 @@ class Parser {
   }
 
   postfixExpr(): Expr {
+    const prefix = this.octaveUpdates && (this.eat("++") || this.eat("--"));
     let e = this.primary();
     // (indexes and fields after an operand are a loop, each one a level of the result, charged to the nesting budget)
     let n = 0;
@@ -1098,7 +1105,18 @@ class Parser {
         this.mat.pop();
         this.expect(")");
         e = { k: "dynfield", e, name };
-      } else return e;
+      } else {
+        // In [a ++b] the space starts the next element. Outside
+        // literals a space before a postfix operator is insignificant.
+        const postfix = this.octaveUpdates && !(this.inMatrix() && this.peek().sp) && (this.eat("++") || this.eat("--"));
+        if (postfix) {
+          this.charge();
+          this.lvalue(e, true);
+          continue; // The result may itself be indexed: x++(i).
+        }
+        if (prefix) this.lvalue(e, true);
+        return e;
+      }
     }
     } finally {
       this.release(n);
@@ -1116,7 +1134,7 @@ class Parser {
           while (this.peek().t === "nl") this.next();
           frame.cur = args.length;
           if (this.at(":") && this.colonEnds(1)) { this.next(); args.push({ k: "colon" }); }
-          else if (close === ")" && this.peek().t === "id" && this.at("=", 1)) {
+          else if (!this.octaveUpdates && close === ")" && this.peek().t === "id" && this.at("=", 1)) {
             // name=value (R2021a): the same as "name", value
             args.push({ k: "str", v: this.next().v, dq: true });
             this.next();
@@ -1140,7 +1158,7 @@ class Parser {
     if (t.t === "num") { this.next(); return { k: "num", v: t.v }; }
     if (t.t === "str") { this.next(); return { k: "str", v: t.v, dq: false }; }
     if (t.t === "dqstr") { this.next(); return { k: "str", v: t.v, dq: true }; }
-    if (t.t === "id") { this.next(); return { k: "id", name: t.v, line: t.line, col: t.col }; }
+    if (t.t === "id") { this.next(); return { k: "id", name: t.v, line: t.line, col: t.col, token: t }; }
     if (t.t === "kw" && t.v === "end" && this.frames.length) {
       this.next();
       const frame = this.frames[this.frames.length - 1];
@@ -1178,10 +1196,13 @@ class Parser {
         this.mat.push(false);
         const saved = this.frames;
         this.frames = [];
+        const outer = this.anonymous;
+        this.anonymous = true;
         try {
           const body = this.expr();
           return { k: "anon", params, body };
         } finally {
+          this.anonymous = outer;
           this.frames = saved;
           this.mat.pop();
         }
@@ -1224,6 +1245,13 @@ class Parser {
     if (row.length) rows.push(row);
     return { k: "matrix", rows, cell };
   }
+}
+
+// Annotate the renamer's original tokens with the same parsed targets
+// as analysis. Plain lexing (including runtime spelling changes) stays cheap.
+export function markOctaveUpdates(tokens: Tok[]) {
+  if (tokens.some(t => t.t === "op" && (t.v === "=" || OCTAVE_UPDATES.includes(t.v))))
+    new Parser(tokens, new Set()).program();
 }
 
 const desc = (t: Tok) => (t.t === "eof" ? "end of input" : t.t === "nl" ? "end of line" : t.t === "str" ? `'${t.v}'` : `'${t.v}'`);
@@ -2363,17 +2391,11 @@ export function unparse(e: Expr, prec = 0): string {
  * the session; `_matlab.cell_failed()` then says the cell failed.
  */
 export function matlabToPython(src: string, filename = "<matlab>", opts: { cell?: boolean; file?: boolean; octaveUpdates?: Set<string> } = {}): string {
-  let tokens = lex(src, !!opts.octaveUpdates);
-  if (opts.octaveUpdates) {
-    // Only for analysis. Keep the reads in x++ and x += y as x and x + y,
-    // and record the writes separately. Octave executes the original operators.
-    for (const t of tokens) {
-      // Leading underscores are legal in Octave. Use the same analysis
-      // escape as Python keywords to keep them distinct from emitter locals.
-      if (t.t === "id" && t.v.startsWith("_")) t.v = "_k_" + t.v;
-      if (t.t === "op" && OCTAVE_UPDATES.includes(t.v) && t.v.endsWith("=")) t.v = t.v.slice(0, -1);
-    }
-    tokens = tokens.filter(t => t.t !== "op" || (t.v !== "++" && t.v !== "--"));
+  const tokens = lex(src, !!opts.octaveUpdates);
+  // Leading underscores are legal in Octave. Use the same analysis
+  // escape as Python keywords to keep them distinct from emitter locals.
+  if (opts.octaveUpdates) for (const t of tokens) {
+    if (t.t === "id" && t.v.startsWith("_")) t.v = "_k_" + t.v;
   }
   const p = new Parser(tokens, opts.octaveUpdates);
   let stmts = p.program();

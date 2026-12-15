@@ -87,6 +87,67 @@ disp('it''s kʹ2'); disp('k__sb2__ = text'); disp(kʹ2)`);
 
   // A different notebook gets its own frame and variables but the same cache.
   // Exercise the real MATLAB analysis worker and reactive scheduling too.
+  // GNU Octave 10.3.0, each program in page order, then again with the first cell replaced.
+  const updates = [
+    ["dynamic field", ["d=1;", "st=struct('a',10);", "f='a';", "st.(f)+=d;", "disp([d st.a])"], "d=5;", "1 11", "5 15"],
+    ["field-only reader", ["d=1;", "st=struct('a',10);", "f='a';", "st.(f)+=d;", "disp(st.a)"], "d=5;", "11", "15"],
+    ["grouped prefix", ["n=1;", "k=10;", "y=++(k)+n;", "disp([k y])"], "n=2;", "11 12", "11 13"],
+    ["same-target prefix", ["x=10;", "x=2*++x;", "disp(x)"], "x=20;", "22", "42"],
+    ["matrix prefix", ["g=3;", "ar=[1 ++g];", "disp([ar g])"], "g=8;", "1 4 4", "1 9 9"],
+    ["shadowed exist", ["ex=11;", "exist=0;", "ex+=1;", "disp(ex)"], "ex=21;", "12", "22"],
+    ["same-target postfix", ["n=2;", "x=10;", "x=n*x++;", "disp(x)"], "n=3;", "20", "30"],
+    ["same-target compound", ["n=2;", "x=10;", "x=n*(x+=1);", "disp(x)"], "n=3;", "22", "33"],
+    ["field", ["n=1;", "s=struct('a',10);", "s.a+=n;", "disp(s.a)"], "n=2;", "11", "12"],
+    ["field prefix", ["n=1;", "s=struct('a',10);", "y=--s.a+n;", "disp([s.a y])"], "n=2;", "9 10", "9 11"],
+    ["dynamic postfix", ["n=1;", "s=struct('a',10);", "f='a';", "y=s.(f)+++n;", "disp([s.a y])"], "n=2;", "11 11", "11 12"],
+    ["indexed field", ["n=1;", "s=struct('a',[3 4]);", "f='a';", "s.(f)(2)+=n;", "disp(s.a)"], "n=2;", "3 5", "3 6"],
+    ["array", ["a=[3 4];", "a(2)+=1;", "disp(a)"], "a=[5 6];", "3 5", "5 7"],
+    ["cell", ["a={3 4};", "a{2}+=1;", "disp([a{:}])"], "a={5 6};", "3 5", "5 7"],
+    ["array prefix", ["n=1;", "a=[3 4];", "y=++a(2)+n;", "disp([a y])"], "n=2;", "3 5 6", "3 5 7"],
+    ["cell postfix", ["n=1;", "a={3 4};", "y=a{2}--+n;", "disp([a{:} y])"], "n=2;", "3 3 5", "3 3 6"],
+    ["nested postfix", ["n=1;", "k=10;", "y=(((k)))--+n;", "disp([k y])"], "n=2;", "9 11", "9 12"],
+    ["nested compound", ["n=1;", "k=10;", "y=(((k))+=n);", "disp([k y])"], "n=2;", "11 11", "12 12"],
+    ["cell prefix", ["n=1;", "g=3;", "ar={n ++g};", "disp([ar{:} g])"], "n=2;", "1 4 4", "2 4 4"],
+    ["matrix postfix", ["n=1;", "g=3;", "ar=[n g++];", "disp([ar g])"], "n=2;", "1 3 4", "2 3 4"],
+    ["call prefix", ["n=1;", "g=3;", "y=max(n,++g);", "disp([y g])"], "n=6;", "4 4", "6 4"],
+    ["call compound", ["n=1;", "g=3;", "y=max(n,(g+=n));", "disp([y g])"], "n=2;", "4 4", "5 5"],
+    ["index prefix", ["n=1;", "a=[3 4];", "i=1;", "y=a(++i)+n;", "disp([i y])"], "n=2;", "2 5", "2 6"],
+    ["index postfix", ["n=1;", "a=[3 4];", "i=1;", "a(i++)+=n;", "disp([a i])"], "n=2;", "4 4 2", "5 4 2"],
+    ["if", ["n=1;", "x=10;", "if n, x++; endif;", "disp(x)"], "n=0;", "11", "10"],
+    ["while", ["n=1;", "x=10;", "j=0; while j<n, x--; ++j; endwhile;", "disp(x)"], "n=2;", "9", "8"],
+    ["for", ["n=1;", "x=10;", "for j=1:n, x+=j; endfor;", "disp(x)"], "n=2;", "11", "13"],
+    ["statement", ["n=1;", "x=10;", "x++; y=n;", "disp([x y])"], "n=2;", "11 1", "11 2"],
+    ["expression", ["n=1;", "x=10;", "y=x+++n;", "disp([x y])"], "n=2;", "11 11", "11 12"],
+    ["chained compound", ["n=1;", "x=10;", "y=5;", "x+=y+=n;", "disp([x y])"], "n=2;", "16 6", "17 7"],
+    ["compound matrix", ["n=1;", "x=3;", "ar=[1 x+=n];", "disp([ar x])"], "n=2;", "1 4 4", "1 5 5"],
+    ["compound index", ["n=1;", "i=1;", "a=[3 4 5];", "y=a(i+=n);", "disp([i y])"], "n=2;", "2 4", "3 5"],
+    ["postfix call", ["n=1;", "g=3;", "y=max(n,g--);", "disp([g y])"], "n=4;", "2 3", "2 4"],
+    ["postfix transpose", ["n=1;", "x=3;", "y=x++'+n;", "disp([x y])"], "n=2;", "4 4", "4 5"],
+    ["if test", ["n=1;", "x=3;", "if ++x>n, y=1; else y=0; endif;", "disp([x y])"], "n=4;", "4 1", "4 0"],
+    ["while test", ["n=1;", "x=0;", "while x++<n, endwhile;", "disp(x)"], "n=2;", "2", "3"],
+    ["for range", ["n=1;", "x=3;", "for j=n:++x, y=j; endfor;", "disp([x y])"], "n=2;", "4 4", "4 4"],
+    ["mixed", ["n=1;", "x=3;", "y=x++ + ++x + n;", "disp([x y])"], "n=2;", "5 9", "5 10"],
+    ["nested dynamic", ["n=1;", "s=struct('a',struct('b',10));", "f='b';", "y=++((s.a.(f)))+n;", "disp([s.a.b y])"], "n=2;", "11 12", "11 13"],
+    ["shadowed both", ["ex=11;", "exist=0; builtin=0;", "ex+=1;", "disp(ex)"], "ex=21;", "12", "22"],
+    ["assigned index", ["n=1;", "i=1;", "a=[3 4];", "a(i++)=n;", "disp([a i])"], "n=2;", "1 4 2", "2 4 2"],
+    ["spaced postfix", ["n=1;", "x=10;", "y=x ++ + n;", "disp([x y])"], "n=2;", "11 11", "11 12"],
+    ["short circuit", ["n=1;", "x=10;", "y=n && x++;", "disp([x y])"], "n=0;", "11 1", "10 0"],
+    ["do until", ["n=1;", "x=10;", "do; x++; until x>=10+n;", "disp(x)"], "n=2;", "11", "12"],
+    ["update assignment", ["n=1;", "x=10;", "z=1;", "y=(z=++x)+n;", "disp([x y z])"], "n=2;", "11 12 11", "11 13 11"],
+    ["index result", ["n=1;", "x=[3 4];", "y=x++(n);", "disp([x y])"], "n=2;", "4 5 3", "4 5 4"],
+    ["mixed cell field", ["d=1;", "a={struct('b',10)};", "i=1;", "f='b';", "a{i++}.(f)+=d;", "disp([a{1}.b i])"], "d=5;", "11 2", "15 2"],
+    ["edited field key", ["f='a';", "st=struct('a',10,'b',20);", "st.(f)+=5;", "disp([st.a st.b])"], "f='b';", "15 20", "10 25"],
+    ["braced compound", ["n=1;", "g=3;", "ar={n g+=n};", "disp([ar{:} g])"], "n=2;", "1 4 4", "2 5 5"],
+    ["compound array", ["n=1;", "a=[3 4];", "a(2)+=n;", "disp(a)"], "n=2;", "3 5", "3 6"],
+    ["compound cell", ["n=1;", "a={3 4};", "a{2}+=n;", "disp([a{:}])"], "n=2;", "3 5", "3 6"],
+    ["compound variants", ["n=2;", "x=4;", "y=[(x+=n) (x-=n) (x*=n) (x/=n) (x\\=8) (x^=2) (x.*=n) (x./=n) (x.\\=8) (x.^=2) (x&=n) (x|=n)];", "disp(y)"], "n=3;", "6 4 8 4 2 4 8 4 2 4 1 1", "7 4 12 4 2 4 12 4 2 4 1 1"],
+  ];
+  const errors = [
+    [["x=1;", "x=2;", "disp(x(2))"], "x(2): out of bound 1"],
+    [["x=10;", "h=@(x) ++x;"], "invalid use of operator ++ in anonymous function"],
+    [["x=10;", "x=2*x;", "h=@(n) x+++n;"], "invalid use of operator ++ in anonymous function"],
+    [["x=10;", "h=@(x) (x+=2);"], "invalid use of operator += in anonymous function"],
+  ];
   const reactive = await ev(`(async () => {
     const { createNotebook, FallbackKernel } = await import("/kernel.js");
     const kernel = new FallbackKernel(), worker = new Worker("/sagebrush-analyze.js");
@@ -130,10 +191,17 @@ disp('it''s kʹ2'); disp('k__sb2__ = text'); disp(kʹ2)`);
     const indexed = await run(["_v=[1 2];", "_v(2)+=3;", "disp(_v)"], "_v=[3 4];");
     const nested = await run(["v=10;", "y=v++; z=++v;", "disp([v y z])"], "v=20;");
     const syntax = await run(["x=10;", "if !0 && x != 0, x+=1; endif; # comment", "while x<12, x++; endwhile;", ${JSON.stringify(String.raw`printf("x=\"%d\"\n",x)`)}], "x=20;");
+    const updated = [], failed = [];
+    for (const [, codes, edit] of ${JSON.stringify(updates)}) updated.push(await run(codes, edit));
+    for (const [codes] of ${JSON.stringify(errors)}) {
+      const { defs } = await analyzer.analyze(codes.at(-1), "matlab", true);
+      failed.push({ defs, outputs: await run(codes) });
+    }
+    const stream = await run(["x=1;", "x=2;", "disp(['x__sb' '2__']); disp(x(2))"]);
     worker.terminate();
     kernel.restart();
-    return { modes, before, after, collision, later, separate, together, chain, indexed, nested, syntax };
-  })()`, 30000);
+    return { updated, failed, stream, modes, before, after, collision, later, separate, together, chain, indexed, nested, syntax };
+  })()`);
   check(reactive.modes.length && reactive.modes.every(m => m === "matlab") && reactive.before === "7" && reactive.after === "13", "Octave: MATLAB analysis, reactive reader reruns", reactive);
   const result = rows => rows.every((v, i) => !v || i === rows.length - 1) && rows.at(-1).replace(/\s+/g, " ");
   check(result(reactive.collision) === "2 99", "Octave: a generated name cannot overwrite an ordinary variable", reactive.collision);
@@ -143,6 +211,17 @@ disp('it''s kʹ2'); disp('k__sb2__ = text'); disp(kʹ2)`);
     const pair = reactive[name];
     check(result(pair[0]) === before && result(pair[1]) === after, "Octave: reactive Run All and edit, " + name, pair);
   }
+  updates.forEach(([name, , , before, after], i) => {
+    const pair = reactive.updated[i];
+    check(result(pair[0]) === before && result(pair[1]) === after, "Octave: update " + name, pair);
+  });
+  errors.forEach(([codes, message], i) => {
+    const { defs, outputs } = reactive.failed[i];
+    check(defs && !defs.includes("x") && outputs.slice(0, -1).every(v => !v) && outputs.at(-1).includes(message) && !outputs.at(-1).includes("__sb"),
+      "Octave: error for " + codes.at(-1), reactive.failed[i]);
+  });
+  check(reactive.stream.at(-1).startsWith("x__sb2__\n") && reactive.stream.at(-1).includes("x(2): out of bound 1"),
+    "Octave: preserve stream text before a diagnostic", reactive.stream);
   check(await bytes("new notebook") === 0, "Octave: new notebook transfers zero runtime bytes");
 
   check(await ev(`fetch("${paths[0]}", {credentials:"omit"}).then(r => /immutable/.test(r.headers.get("cache-control")))`), "Octave: immutable HTTP caching");
