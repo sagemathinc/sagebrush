@@ -106,3 +106,11 @@ exists("rivers")
 #-- datasets-through-get-and-exists
 print(head(get("trees"), 2)); print(exists("rivers", mode = "numeric")); print(exists("rivers", mode = "list")); print(exists("trees", mode = "list"))
 print(get("rivers", mode = "numeric")[1:3]); print(exists("trees")); print(exists("nosuchdataset"))
+#-- exists-mode-call-invalid
+exists("rivers", mode = "call")
+#-- get-exists-mode-language-and-symbol
+f <- quote(a + b); print(exists("f", mode = "language")); print(get("f", mode = "language")); s <- quote(z); print(exists("s", mode = "name")); print(exists("s", mode = "symbol")); print(exists("f", mode = "name"))
+#-- exists-mode-data-frame-invalid
+exists("trees", mode = "data.frame")
+#-- get-mode-symbol-not-found
+get("nope", mode = "symbol")

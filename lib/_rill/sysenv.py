@@ -69,13 +69,17 @@ def Sys_getenv(sess, call, args):
             return RVector("character", [env[k] for k in keys], {"names": chr_(keys), "class": chr_(["Dlist"])})
     keys = _strings(x, "x", call)
     unset = a.get("unset", chr_([""]))
-    if not keys:
-        # (no names: every variable as "NAME=value", unnamed, R 4.5.3, as from Sys.getenv(character(0)))
-        with mem.reserve(len(env), "character"):
-            return chr_(["%s=%s" % (k, env[k]) for k in sorted(env)])
     if not (isinstance(unset, RVector) and len(unset.data) == 1
             and unset.type in ("character", "logical", "integer", "double") and not unset.attrs):
         raise NotSupported("Sys.getenv(unset =) of this kind")
+    if not keys:
+        # (no names: every variable as "NAME=value", in the order they were set (an update keeps its place), R 4.5.3;
+        # named NA only with names = TRUE. The strings are charged to the allowance with the result)
+        names = _flag(a.get("names"), None)
+        pairs = list(env.items())
+        with mem.reserve(len(pairs), "character", extra_bytes=sum(len(k) + len(v) + 1 for k, v in pairs)):
+            out = ["%s=%s" % kv for kv in pairs]
+            return RVector("character", out, {"names": RVector("character", [None] * len(out))} if names else None)
     # (as character, R 4.5.3: unset = TRUE gives "TRUE"; unset = NA stays NA, R's missing string)
     miss = unset.data[0] if unset.type == "character" else coerce(unset, "character")[0]
     names = _flag(a.get("names"), None)
@@ -169,7 +173,12 @@ def Sys_getlocale(sess, call, args):
     category = dict(args).get("category", chr_(["LC_ALL"]))
     if not (isinstance(category, RVector) and len(category.data) == 1):
         raise NotSupported("Sys.getlocale(category =) of this kind")
-    c = category.data[0] if category.type == "character" else None
+    # (matched by its label, a factor's too, R 4.5.3: Sys.getlocale(factor("LC_NUMERIC")) is "C")
+    from .factors import is_factor, labels_of
+    if is_factor(category):
+        c = labels_of(category)[0]
+    else:
+        c = category.data[0] if category.type == "character" else None
     if c == "LC_ALL":
         return chr_([";".join("%s=%s" % kv for kv in LOCALE)])
     # (only R's own categories: LC_NAME, LC_ADDRESS, LC_TELEPHONE and LC_IDENTIFICATION are in LC_ALL's string but

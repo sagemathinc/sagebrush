@@ -107,6 +107,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "  Girth Height Volume\n1   8.3     70   10.3\n2   8.6     65   10.3\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] 735 320 325\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "exists-mode-call-invalid",
+   "status": 1,
+   "stderr": "Error in exists(\"rivers\", mode = \"call\") : invalid 'mode' argument 'call'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "get-exists-mode-language-and-symbol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\na + b\n[1] TRUE\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "exists-mode-data-frame-invalid",
+   "status": 1,
+   "stderr": "Error in exists(\"trees\", mode = \"data.frame\") : \n  invalid 'mode' argument 'data.frame'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "get-mode-symbol-not-found",
+   "status": 1,
+   "stderr": "Error in get(\"nope\", mode = \"symbol\") : \n  object 'nope' of mode 'symbol' was not found\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/datasets/test_3.R",

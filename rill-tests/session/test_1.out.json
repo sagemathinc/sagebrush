@@ -155,6 +155,36 @@
    "status": 1,
    "stderr": "Error in Sys.getlocale(1) : invalid 'category' argument\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "session-getenv-no-names-names-true",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] TRUE\n"
+  },
+  {
+   "id": "session-getenv-no-names-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"RILL_Z=z\" \"RILL_A=a\"\n"
+  },
+  {
+   "id": "session-getenv-no-names-update-keeps-place",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"RILL_Z=zz\" \"RILL_A=a\" \n"
+  },
+  {
+   "id": "session-getenv-no-names-unset-reappends",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"RILL_A=a\"  \"RILL_Z=z2\"\n"
+  },
+  {
+   "id": "session-getlocale-factor-category",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"C\"\n[1] \"C.UTF-8\"\n"
   }
  ],
  "file": "rill-tests/session/test_1.R",

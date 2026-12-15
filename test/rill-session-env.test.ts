@@ -91,3 +91,19 @@ test("a large Sys.getenv() query is admitted against the memory allowance", { ti
   assert.match(r.stderr, /cannot allocate vector of size/);
   assert.deepEqual(lines, ["[1] 150000"]);
 });
+
+// (and Sys.getenv(character(0)), which builds every variable's "NAME=value": its strings are charged too, so two long
+// values under a 64 KiB allowance refuse the query as R's allocation error, and run under an adequate one)
+test("Sys.getenv(character(0)) charges its strings to the memory allowance", { timeout: 300000 }, () => {
+  const src = "import json, _rill\nfrom _rill import mem\nout = []\nfor allow in (64 << 10, 1 << 30):\n" +
+    "    _rill.reset()\n    mem._allowance = lambda: ((1 << 30) - mem.open_bytes(), None)\n" +
+    "    _rill.run_cell('v <- paste(rep(\"x\", 600000), collapse = \"\"); Sys.setenv(RILL_Z = v, RILL_A = v)')\n" +
+    "    mem._allowance = lambda a=allow: (a - mem.open_bytes(), None)\n" +
+    "    s1 = _rill.run_cell('x <- Sys.getenv(character(0))')\n" +
+    "    out.append([s1, mem.open_bytes()])\n" +
+    "print(json.dumps(out))\n";
+  const r = spawnSync(process.execPath, [CLI, "-c", src], { encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout.trim().split("\n").pop()!), [[1, 0], [0, 0]]);
+  assert.match(r.stderr, /cannot allocate vector of size/);
+});

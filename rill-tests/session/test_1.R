@@ -65,3 +65,13 @@ Sys.getlocale("LC_IDENTIFICATION")
 Sys.getlocale("bogus")
 #-- session-getlocale-number
 Sys.getlocale(1)
+#-- session-getenv-no-names-names-true
+print(is.null(names(Sys.getenv(character(0), names = TRUE)))); print(all(is.na(names(Sys.getenv(character(0), names = TRUE)))))
+#-- session-getenv-no-names-order
+Sys.setenv(RILL_Z = "z", RILL_A = "a"); x <- Sys.getenv(character(0)); print(x[x %in% c("RILL_Z=z", "RILL_A=a")])
+#-- session-getenv-no-names-update-keeps-place
+Sys.setenv(RILL_Z = "z", RILL_A = "a"); Sys.setenv(RILL_Z = "zz"); x <- Sys.getenv(character(0)); print(x[x %in% c("RILL_Z=zz", "RILL_A=a")])
+#-- session-getenv-no-names-unset-reappends
+Sys.setenv(RILL_Z = "z", RILL_A = "a"); Sys.unsetenv("RILL_Z"); Sys.setenv(RILL_Z = "z2"); x <- Sys.getenv(character(0)); print(x[x %in% c("RILL_Z=z2", "RILL_A=a")])
+#-- session-getlocale-factor-category
+print(Sys.getlocale(factor("LC_NUMERIC"))); print(Sys.getlocale(ordered("LC_CTYPE")))

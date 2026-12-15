@@ -148,8 +148,13 @@ def _bindings(sess, frame, what):
 # ---------------------------------------------------------------- lookup
 
 # a value's mode, as get(mode =) and exists(mode =) compare it (R 4.5.3: "numeric" is integer or double)
-_MODES = {"any", "function", "numeric", "logical", "character", "complex", "list", "environment", "name", "call",
-          "integer", "double", "NULL"}
+_MODES = {"any", "function", "numeric", "logical", "character", "complex", "list", "environment", "name", "symbol",
+          "language", "integer", "double", "NULL"}
+# (R's type names, which get() and exists() take as a mode; any other string is "invalid 'mode' argument", R 4.5.3:
+# exists("x", mode = "call") is that error, a call's mode being "language")
+_R_TYPES = {"NULL", "symbol", "pairlist", "closure", "environment", "promise", "language", "special", "builtin", "char",
+            "logical", "integer", "double", "complex", "character", "...", "any", "expression", "list", "externalptr",
+            "bytecode", "weakref", "raw", "S4", "object", "numeric", "name", "function"}
 
 
 def _mode_of(v):
@@ -164,7 +169,7 @@ def _mode_of(v):
     if isinstance(v, Sym):
         return "name"
     if isinstance(v, Lang):
-        return "call"
+        return "language"
     return None
 
 
@@ -173,6 +178,8 @@ def _mode(v, call):
         return "any"
     if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
         raise RError("invalid '%s' argument" % "mode", call)
+    if v.data[0] not in _R_TYPES:
+        raise RError("invalid 'mode' argument '%s'" % v.data[0], call)
     if v.data[0] not in _MODES:
         raise NotSupported("mode = \"%s\"" % v.data[0])
     return v.data[0]
@@ -188,6 +195,8 @@ def _matches(sess, v, mode):
         return True
     if mode in ("integer", "double"):
         mode = "numeric"
+    elif mode == "symbol":
+        mode = "name"
     return _mode_of(_value(sess, v)) == mode
 
 
