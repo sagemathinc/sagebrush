@@ -304,7 +304,8 @@ def _print_named(strs, names, write, opts, complex_values=False, gap=1, value_wi
         write("".join(_pad(s, w, False) + " " * gap for s in shown[i:i + per]) + "\n")
         if complex_values:
             na = missing[i:i + per] if missing else [False] * len(strs[i:i + per])
-            write(" ".join(_pad(s, w if m else value_w, False) for s, m in zip(strs[i:i + per], na)) + "\n")
+            # (the NA's field is capped at 999 columns, R 4.5.3: under a name of 1000 characters it takes 999)
+            write(" ".join(_pad(s, min(w, 999) if m else value_w, False) for s, m in zip(strs[i:i + per], na)) + "\n")
         else:
             write("".join(_pad(s, w, False) + " " * gap for s in strs[i:i + per]) + "\n")
 

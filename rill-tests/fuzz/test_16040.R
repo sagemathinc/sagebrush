@@ -18,3 +18,7 @@ z <- c(0i, NA_complex_); names(z) <- c("", ""); z
 z <- c(0i, NA_complex_); z
 #-- fuzz-16040-complex-na-named-wrapped
 z <- complex(real = 1:30, imaginary = 1); z[c(3, 17)] <- NA; names(z) <- paste0("nm", 1:30); z
+#-- fuzz-16040-complex-na-named-cap
+z <- c(0i, NA); names(z) <- c("a", paste(rep("n", 998), collapse = "")); z
+z <- c(0i, NA); names(z) <- c("a", paste(rep("n", 1000), collapse = "")); z
+z <- c(NA_complex_, 1+1i); names(z) <- c(paste(rep("m", 1500), collapse = ""), "b"); z
