@@ -19,7 +19,7 @@ fn local_table_poll_gap() {
     hooks::reset();
     assert_eq!(lt.bytes(), 32 << 18);
     // the upper-half fill (2^17 / 2^12), the lower levels (more than 2^16 /
-    // 2^12) and the two Shoup maps (2 x 2^18 / 2^12): at least 176
+    // 2^12) and the two Shoup maps (2 x 2^17 / 2^11): at least 176
     assert!(polls >= 176, "{} polls building a table of 2^18 points", polls);
     eprintln!("table of 2^18 points: {} polls, longest gap {:.3} ms", polls, gap as f64 / 1e6);
     // at most 2^12 entries of one pass between two polls: far below the
