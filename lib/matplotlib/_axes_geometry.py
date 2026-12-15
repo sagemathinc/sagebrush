@@ -581,7 +581,15 @@ def autoscale(ax, enable, axis, tight=None):
     # (turning autoscaling off reads no view: a shared view asked to autoscale since its last read is kept as it was,
     # not autoscaled, as matplotlib's lazy one)
     settled = {a: ax._settled_view(a) for a in ("x", "y")}
-    views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")} if enable is not False else None
+    # (reads matplotlib's autoscale doesn't make: a sibling's limits set apart left as they are, Axes._settle)
+    from matplotlib.pyplot import _SETTLE_OFF
+    views = None
+    if enable is not False:
+        _SETTLE_OFF[0] += 1
+        try:
+            views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
+        finally:
+            _SETTLE_OFF[0] -= 1
     for a in ("x", "y"):
         # (enable None: both axes, whatever axis says, as matplotlib's)
         if axis not in ("both", a) and enable is not None:
