@@ -24,6 +24,11 @@ test("sparse (audit B2063): a single solve that rounds to zero stores no entry; 
     "Y = sparse([], [], false(0, 1), 1, 1); fprintf('%s %d %d\\n', class(Y), islogical(Y), nnz(Y));",
     "warning('off', 'MATLAB:singularMatrix'); lastwarn('', ''); X = sparse([1 0; 0 0])\\[1; 1]; [msg, id] = lastwarn; fprintf('[%s]\\n', id);",
     "try, spdiags(1, 0, -1, 2); disp('accepted'), catch e, disp(e.message), end",
+    "try, spdiags(1, 0, -0.5, 2); disp('accepted'), catch e, disp(e.message), end",
+    "try, spdiags(1, 0, 2, -0.5); disp('accepted'), catch e, disp(e.message), end",
+    "try, spdiags(1, 0, 1.5, 2); disp('accepted'), catch e, disp(e.message), end",
+    "try, spdiags(1, 0, 2, 1.5); disp('accepted'), catch e, disp(e.message), end",
+    "fprintf('%d ', size(spdiags(1, 0, 0, 2)), size(spdiags(1, 0, 2, 0))); fprintf('\\n');",
     "try, spdiags(1, 0, 1, 1, 2); disp('accepted'), catch e, disp(e.message), end",
     "S = spdiags([1 2 3]', 0, 3, 3); fprintf('%g ', full(diag(S))); fprintf('\\n');",
   ].join("\n"));
@@ -32,6 +37,11 @@ test("sparse (audit B2063): a single solve that rounds to zero stores no entry; 
     "logical 1 0",
     "[MATLAB:singularMatrix]",
     "Size inputs must be nonnegative integers.",
+    "Size inputs must be nonnegative integers.",
+    "Size inputs must be nonnegative integers.",
+    "Size inputs must be nonnegative integers.",
+    "Size inputs must be nonnegative integers.",
+    "0 2 2 0",
     "Too many input arguments.",
     "1 2 3",
   ]);

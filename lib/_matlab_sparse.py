@@ -2135,9 +2135,11 @@ def _spdiags_b(nargout, *args):
         drop = np.isin(_cols(A) - A.ir, np.array(ds, dtype=_I))
         rows, cols, vals = [A.ir[~drop]], [_cols(A)[~drop]], [_fvals(A)[~drop]]
     else:
-        m, n = int(_m._scalar(args[2])), int(_m._scalar(args[3]))
-        if m < 0 or n < 0:
+        # (checked as given, before int(): int(-0.5) is 0, which would pass a check made after it)
+        m, n = _m._scalar(args[2]), _m._scalar(args[3])
+        if not all(0 <= v < _math.inf and v == _math.floor(v) for v in (m, n)):
             raise _err("Size inputs must be nonnegative integers.", "MATLAB:spdiags:InvalidSize")
+        m, n = int(m), int(n)
         rows, cols, vals = [], [], []
     if B.ndim == 1:
         B = B.reshape((-1, len(ds)))
