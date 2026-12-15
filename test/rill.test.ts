@@ -336,6 +336,40 @@ test("all.equal() refuses a NaN or NA tolerance or scale", () => {
   }
 });
 
+// (#6716) LAPACK's LU scales the column below a pivot by its reciprocal: 3 * (1 / 5) = 0.6000000000000001 cancels
+// exactly, so R refuses this system as exactly singular at U[2,2] whatever tol, at every size; the engine's LU,
+// dividing, meets another zero or none.  Where only the engine's LU meets a zero, R's own estimate, and with tol = 0
+// (which R solves) a refusal.  R 4.5.3 for the issue's rows, R 4.3.3 on reference LAPACK 3.12 for the others.
+test("solve() of a system LAPACK's LU finds exactly singular gives R's U[k,k], at every size and tol", () => {
+  const src = `for (n in c(2, 64, 65, 256)) { u <- as.vector(diag(n)); u[c(1, 2, n+1, n+2)] <- c(5, 3, 1, 0.6000000000000001)
+  for (t in c(0, 1e-300)) print(tryCatch(solve(matrix(u, n), rep(1, n), tol = t), error = function(e) conditionMessage(e))) }
+print(tryCatch(solve(matrix(u, 256)), error = function(e) conditionMessage(e)))
+print(tryCatch(solve(matrix(c(5, 7, 3, 4.2), 2)), error = function(e) conditionMessage(e)))
+print(tryCatch(solve(matrix(c(5, 7, 3, 4.2), 2), c(1, 1)), error = function(e) conditionMessage(e)))
+u <- as.vector(diag(65)); u[c(1, 2, 66, 67)] <- c(5, 3, 1, 0.6000000000000001); A <- matrix(u, 65)
+f <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+print(f(solve(A, rep(0, 65), tol = 0))); print(f(solve(A, u[1:65], tol = 0)))
+print(f(solve(A * 2^40, c(2e300, 1.20000001e300, rep(0, 63)), tol = 0)))
+print(f(solve(A, cbind(rep(0, 65), u[1:65]), tol = 0)))
+u <- rep(1e-312, 512^2); u[seq(1, 512^2, by = 513)] <- 2e-308; print(as.vector(solve(matrix(u, 512), tol = 0))[1:2])
+u <- as.vector(diag(300)); k <- 200 * 300 + 201; u[c(k, k + 1, k + 300, k + 301)] <- c(5, 3, 1, 0.6000000000000001)
+print(f(solve(matrix(u, 300), rep(0, 300), tol = 0)))`;
+  const r = rill(src, ROOT);
+  assert.equal(r.stderr, "");
+  // (#11119's review: past 64 the zero pivot whatever b, a zero b or one a solves exactly, and where |a| |x| or
+  // |b| overflows; a well-conditioned a whose 1-norm is subnormal solves, as R 4.5.3)
+  assert.equal(r.stdout, '[1] "Lapack routine dgesv: system is exactly singular: U[2,2] = 0"\n'.repeat(9) +
+    '[1] "system is computationally singular: reciprocal condition number = 2.31296e-17"\n'.repeat(2) +
+    '[1] "Lapack routine dgesv: system is exactly singular: U[2,2] = 0"\n'.repeat(4) +
+    "[1]  5.000006e+307 -2.437838e+303\n" +
+    // (round 2: from LU_ND_MIN rows engine/nd's blocked LU screens first; a zero pivot deep inside still found)
+    '[1] "Lapack routine dgesv: system is exactly singular: U[202,202] = 0"\n');
+  const z = rill("solve(matrix(c(5, 7, 3, 4.2), 2), tol = 0)", ROOT);
+  assert.equal(z.status, 1);
+  assert.equal(z.stdout, "");
+  assert.match(z.stderr, /doesn't support solve\(\) of a nearly singular matrix whose zero pivot LAPACK's LU doesn't meet/);
+});
+
 // (the automatic Codex review of #3580) R cuts an array of three and more extents past max.print by rows and
 // slices; Rill refuses it rather than print every value
 test("an array of three and more extents past max.print is refused, not printed whole", () => {
@@ -365,6 +399,44 @@ test("an array with a zero extent past its second reserves only the printout it 
   assert.equal(big.stdout, "");
   assert.match(big.stderr, /^Error: cannot allocate vector of size [\d.]+ Gb\n/);
   assert.doesNotMatch(big.stderr, /Traceback/);
+});
+
+// (the Codex review of #10799 at d3d5d1fb) names<- gave a data frame an NA column name or no names, which printing,
+// summary(), [[, $'s partial match and [ read as strings: host errors or a wrong "None.1" name; refused
+test("names<- giving a data frame an NA column name or no names is refused, not a host error", () => {
+  const df = "d <- data.frame(a = 1, b = 2); ";
+  for (const [src, what] of [[df + 'names(d) <- "x"; d', "giving a data frame an NA column name"],
+                             [df + 'names(d) <- c("x", NA); summary(d)', "giving a data frame an NA column name"],
+                             [df + "names(d) <- character(0); d", "giving a data frame an NA column name"],
+                             [df + 'names(d) <- "hello"; d$he', "giving a data frame an NA column name"],
+                             [df + 'names(d)[2] <- NA; names(d[c(2, 2)])', "giving a data frame an NA column name"],
+                             [df + 'names(d) <- "x"; ncol(d[NA_character_])', "giving a data frame an NA column name"],
+                             [df + "names(d) <- NULL; d[[2]]", "removing a data frame's names"]]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.equal(r.stderr, `Error: Sagebrush's R doesn't support names<- ${what} yet\n`, src);
+  }
+});
+
+// (the Codex review of #10799 at f2e5b01c) names<- of a grouped data frame left its grouping variables under the
+// old names: renaming the grouping column was a host KeyError, and swapping two columns' names silently grouped by
+// the wrong one. The grouping variables are renamed with their columns (R 4.5.3, dplyr 1.2.1: "x" and 2 1, "b" and
+// 2 1); a name that would make the grouping ambiguous is refused
+test("names<- of a grouped data frame renames its grouping variables with their columns", () => {
+  const d = "library(dplyr); d <- group_by(data.frame(a = c(1, 1, 2), b = 1:3), a); ";
+  for (const [names, want] of [['c("x", "y")', "x 2 1 \n"], ['c("b", "a")', "b 2 1 \n"]]) {
+    const src = d + `names(d) <- ${names}; cat(group_vars(d), summarise(d, n = n())$n, "\\n")`;
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 0, src + r.stderr);
+    assert.equal(r.stdout, want, src);
+  }
+  for (const names of ['c("x", "x")', 'c("", "y")', 'c(".rows", "y")']) {
+    const r = rill(d + `names(d) <- ${names}; d`, ROOT);
+    assert.equal(r.status, 1, names);
+    assert.equal(r.stdout, "", names);
+    assert.match(r.stderr, /doesn't support names<- giving a grouping column an empty, \.rows or repeated name yet\n$/, names);
+  }
 });
 
 // (the automatic Codex review of #3580 at 211f8b52) a complex Date, from arithmetic with a complex value, was a host
@@ -3713,6 +3785,94 @@ print(json.dumps({"n": len(shown), "purple": "#A020F0" in svg, "css_purple": "#8
   assert.deepEqual([got.purple, got.css_purple, got.gray8, got.gray50, got.title, got.xlab], [true, false, true, true, true, true]);
   assert.deepEqual(got.radii, [3.5, 7]);
   assert.ok(got.text.startsWith('Plot: "$test$"; line through 2 points, line through 2 points, 3 points'), got.text);
+});
+
+// #6207: with y missing, a matrix of two or more columns gives its first column as x and its second as y (?xy.coords),
+// labelled by its column names, or as m[,1] and m[,2] without them (R, a black box: plot(cbind(1:3, 4:6)) has
+// par("usr") 0.92 3.08 3.92 6.08); a one-column matrix is still against its index, and with y given the matrix is a
+// vector
+test("A5: plot(), points() and lines() of a matrix draw its first column against its second", () => {
+  const src = `
+import builtins, json, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj), True)[1]
+_rill.host_shows_figures(console=True)
+out = {}
+for key, code in (("two", "plot(cbind(1:3, 4:6))"), ("named", "m <- cbind(a = 1:3, b = c(4, NA, 6)); plot(m)"),
+                  ("three", "plot(cbind(1:3, 4:6, 7:9), xlab = 'u')"), ("one", "plot(matrix(1:3, 3))"),
+                  ("with_y", "plot(cbind(1:3, 4:6), 1:6)"), ("short_y", "plot(cbind(1:3, 4:6), 1:3)"),
+                  ("na_name", "plot(matrix(1:6, 3, dimnames = list(NULL, c(NA, 'b'))))"),
+                  ("na_xlab", "plot(matrix(1:6, 3, dimnames = list(NULL, c(NA, 'b'))), xlab = 'u')"),
+                  ("low", "plot(1:9); points(cbind(1:3, 4:6)); lines(matrix(c(1, 2, 7, 8), 2))")):
+    n = len(shown)
+    st = _rill.run_cell(code)
+    out[key] = [st, shown[-1].text if len(shown) > n else _rill.cell_error()[0]]
+    if st == 0:
+        out[key].append([it[1] for it in _rill.graphics._page(_rill.session()).items])
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got.two, [0, "Plot: 3 points; x (cbind(1:3, 4:6)[,1]) from 0.92 to 3.08, y (cbind(1:3, 4:6)[,2]) from 3.92 to 6.08",
+    [[[1, 4], [2, 5], [3, 6]]]]);
+  assert.deepEqual(got.named, [0, "Plot: 2 points; x (a) from 0.92 to 3.08, y (b) from 3.92 to 6.08", [[[1, 4], [2, null], [3, 6]]]]);
+  assert.deepEqual(got.three, [0, "Plot: 3 points; x (u) from 0.92 to 3.08, y (cbind(1:3, 4:6, 7:9)[,2]) from 3.92 to 6.08",
+    [[[1, 4], [2, 5], [3, 6]]]]);
+  assert.deepEqual(got.one, [0, "Plot: 3 points; x (Index) from 0.92 to 3.08, y (matrix(1:3, 3)) from 0.92 to 3.08",
+    [[[1, 1], [2, 2], [3, 3]]]]);
+  assert.deepEqual(got.with_y.slice(0, 2), [0, "Plot: 6 points; x (cbind(1:3, 4:6)) from 0.8 to 6.2, y (1:6) from 0.8 to 6.2"]);
+  assert.deepEqual(got.short_y, [1, "'x' and 'y' lengths differ"]);
+  assert.deepEqual(got.na_name, [1, "Sagebrush's R doesn't support plot() of a matrix with an NA column name yet"]);
+  assert.deepEqual(got.na_xlab.slice(0, 2), [0, "Plot: 3 points; x (u) from 0.92 to 3.08, y (b) from 3.92 to 6.08"]);
+  assert.equal(got.low[0], 0);
+  assert.deepEqual(got.low[2].slice(1), [[[1, 4], [2, 5], [3, 6]], [[1, 7], [2, 8]]]);
+});
+
+// (#10621 review) a single distinct value along an axis: R widens the window by 40% of the value each way, or to
+// -1..1 around 0, before its 4% (R's par("usr"), a black box: plot(cbind(2, 4:6)) 1.136 2.864 3.92 6.08, axTicks(1)
+// 1.5 2 2.5; plot(0) 0.568 1.432 -1.08 1.08; ylim = c(4, 4) 2.272 5.728); the axis labels are deparse1(substitute(x)):
+// a name without backticks, and a deparse of several lines joined by spaces (`wide data`[,1] is wide data[,1], {m} is
+// "{     m }")
+test("A5: plot() of a single distinct value widens the window as R's; labels are deparse1's", () => {
+  const src = `
+import builtins, json, re, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj), True)[1]
+_rill.host_shows_figures()
+out = {}
+for key, code in (("col", "plot(cbind(2, 4:6))"), ("vec", "plot(c(-3, -3, -3), 4:6)"), ("zero", "plot(0)"),
+                  ("ylim", "plot(1:3, ylim = c(4, 4))"), ("tiny", "plot(c(1e-300, 1e-300), 1:2)"),
+                  ("name", "\`wide data\` <- cbind(1:3, 4:6); plot(\`wide data\`)"), ("brace", "m <- cbind(1:3, 4:6); plot({m})"),
+                  ("vec_labels", "\`a b\` <- 1:3; plot(\`a b\` + 1, {\`a b\`})"),
+                  ("small", "plot(cbind(3e-12, 4:6))"), ("small_neg", "plot(cbind(-3e-12, 4:6))")):
+    n = len(shown)
+    st = _rill.run_cell(code)
+    out[key] = [st, shown[-1].text if len(shown) > n else _rill.cell_error()[0]]
+    if key in ("col", "small", "small_neg"):
+        out[key].append(sorted(set(re.findall(r">([-0-9.e]+)<", shown[-1]._repr_mimebundle_()["image/svg+xml"]))))
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got.col, [0, "Plot: 3 points; x (cbind(2, 4:6)[,1]) from 1.136 to 2.864, y (cbind(2, 4:6)[,2]) from 3.92 to 6.08",
+    ["1.5", "2.0", "2.5", "4.0", "4.5", "5.0", "5.5", "6.0"]]);
+  assert.deepEqual(got.vec, [0, "Plot: 3 points; x (c(-3, -3, -3)) from -4.296 to -1.704, y (4:6) from 3.92 to 6.08"]);
+  assert.deepEqual(got.zero, [0, "Plot: 1 point; x (Index) from 0.568 to 1.432, y (0) from -1.08 to 1.08"]);
+  assert.deepEqual(got.ylim, [0, "Plot: 3 points; x (Index) from 0.92 to 3.08, y (1:3) from 2.272 to 5.728"]);
+  assert.deepEqual(got.tiny, [1, "Sagebrush's R doesn't support plot() of a x range this narrow yet"]);
+  assert.deepEqual(got.name, [0, "Plot: 3 points; x (wide data[,1]) from 0.92 to 3.08, y (wide data[,2]) from 3.92 to 6.08"]);
+  assert.deepEqual(got.brace, [0, "Plot: 3 points; x ({     m }[,1]) from 0.92 to 3.08, y ({     m }[,2]) from 3.92 to 6.08"]);
+  // (the ticks of a step below 1e-11 were rounded to 12 decimals, two of them at 2e-12 and two at 4e-12: R's axTicks(1)
+  // 2.0e-12 2.5e-12 3.0e-12 3.5e-12 4.0e-12)
+  assert.deepEqual(got.small[2].filter((t: string) => t.endsWith("e-12")), ["2.0e-12", "2.5e-12", "3.0e-12", "3.5e-12", "4.0e-12"]);
+  assert.deepEqual(got.small_neg[2].filter((t: string) => t.endsWith("e-12")), ["-2.0e-12", "-2.5e-12", "-3.0e-12", "-3.5e-12", "-4.0e-12"]);
+  assert.deepEqual(got.vec_labels, [0, "Plot: 3 points; x (`a b` + 1) from 1.92 to 4.08, y ({     `a b` }) from 0.92 to 3.08"]);
 });
 
 // #5330: colour 0 is the background colour (?par, ?col2rgb), transparent on R's devices: plot(1:3, col = 0) is R

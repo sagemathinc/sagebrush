@@ -19,8 +19,9 @@ import { join } from "node:path";
 // slot kept through a failed read, room made before a fetch) 24 059 / 8 712 (+115 / +36), and its second review's
 // (the file read last tracked, a failed fresh stat falling back to the cached one, room made for a fresh size)
 // 24 304 / 8 820 (+245 / +108); on its merge with master (Dec 13 2026; master's #12231 and #12235, 23 931 / 8 655)
-// 24 422 / 8 885 (bun 1.4.5, Node's zlib at level 9); the ceilings at that measurement + 64)
-const LIMIT_RAW = 24486, LIMIT_GZIP = 8949;
+// 24 422 / 8 885 (bun 1.4.5, Node's zlib at level 9); a denied project write opening the permission prompt (the file
+// channel's denial passed to the host): measured by CI 24 491 / 8 915 (+69 / +30); the ceilings at that measurement + 64)
+const LIMIT_RAW = 24555, LIMIT_GZIP = 8979;
 // (the reviewed inputs: the bridge, its file channel's handler (file-channel.ts, shared with a notebook's project
 // port), the command line's reader, the file channel and a prompt's two requests' wire format; loader.ts and host.ts
 // by type only)

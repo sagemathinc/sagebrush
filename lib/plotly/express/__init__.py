@@ -348,7 +348,7 @@ def _update(obj, values, before=None):
 
 
 # (the properties plotly express doesn't set when it makes a trace: set later, they follow its "type" in to_dict)
-_LATE = ("opacity", "visible", "connectgaps")
+_LATE = ("opacity", "visible", "connectgaps", "uid")
 
 
 class _Trace:
@@ -378,7 +378,7 @@ class _Trace:
         self.showlegend = bool(name)
         self.legendgroup = name
         # (Figure fills in plotly express's hover template)
-        self.hovertemplate = self.opacity = self.visible = self.connectgaps = None
+        self.hovertemplate = self.opacity = self.visible = self.connectgaps = self.uid = None
         self._json_coords = list(json_coords) if json_coords is not None else [None, None, None]
         self._json_snapshot = tuple(repr(v) for v in (x, y, z))
         self._order = []
@@ -539,8 +539,8 @@ class Figure:
                          line={k: _json_value(v) for k, v in t.line.to_plotly_json().items()},
                          marker={k: _json_value(v) for k, v in t.marker.to_plotly_json().items()})
             for key in ("mode", "name", "showlegend", "legendgroup", "hovertemplate", "opacity", "visible",
-                        "connectgaps"):
-                if getattr(t, key) is not None:
+                        "connectgaps", "uid"):
+                if getattr(t, key, None) is not None:
                     trace[key] = _json_value(getattr(t, key))
             data.append(trace)
         scene = {key: dict(title=dict(text=text)) for key, text in
@@ -1027,8 +1027,11 @@ def _list_dtype(values):
         return ""
     if not any(isinstance(v, float) for v in nums) and len(nums) == len(values):
         return ""  # (integers only: narrowed by range, group by group)
-    if any(isinstance(v, int) and not -2 ** 63 <= v < 2 ** 64 for v in nums):
-        return "object"  # (an integer past 64 bits: pandas keeps an object column, each value exact, a plain list)
+    ints = [v for v in nums if isinstance(v, int)]
+    if ints and not (all(-2 ** 63 <= v < 2 ** 63 for v in ints) or all(0 <= v < 2 ** 64 for v in ints)):
+        # (integers that fit neither int64 nor uint64 together, -1 with 2**63 + 1 say: pandas keeps an object column,
+        # each value exact, a plain list)
+        return "object"
     return "float64"  # (a missing value is NaN in it)
 
 
