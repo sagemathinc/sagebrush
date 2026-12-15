@@ -222,3 +222,36 @@ r+ latin-1 newline='': short CRLF lines, starts near the index's points, a fresh
 r+ latin-1 newline='': 'é'*8190 then CRLF lines, the same (38, 'df3acba25af0d0d8')
 w+ utf-8-sig 'é\n'*12000 + 'tail': read(L-3), readline(3), seek(0), read(10000), truncate() ('ail', 23188)
 r+ utf-8-sig 'é\n'*12000 + 'tail': read(L-3), readline(3), seek(0), read(10000), truncate() ('ail', 23188)
+r+ utf-8 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 30 ([8192, 8192, 16384, 16392, 29616], 37, 'ec992c05a247081d')
+r+ utf-8 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 2047 ([8192, 8192, 16384, 16392, 29614], 35, '349a6779a6a7e39a')
+r+ utf-8 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 2048 ([8192, 8192, 16384, 16392, 29616], 35, '374403f4ce6de4ce')
+r+ utf-8 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 12000 ([8192, 8192, 16384, 16392, 29616], 35, 'bfeb5010ef47fef9')
+r+ utf-8 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 30 IndexError list index out of range
+r+ utf-8 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 2047 IndexError list index out of range
+r+ utf-8 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 2048 IndexError list index out of range
+r+ utf-8 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 8190 IndexError list index out of range
+r+ utf-8 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 12000 IndexError list index out of range
+r+ utf-8 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 30 ([8192, 8192, 16384, 16392, 28192], 37, 'ac2ee2fd5b69047d')
+r+ utf-8 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 2047 ([8192, 8192, 16384, 16392, 28192], 35, 'cf6c31f14c0b9c30')
+r+ utf-8 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 2048 ([8192, 8192, 16384, 16392, 28192], 35, '02d613f0acf09569')
+r+ utf-8 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 12000 ([8192, 8192, 16384, 16392, 28192], 35, 'd3132aabb18252b0')
+r+ utf-16 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 30 IndexError list index out of range
+r+ utf-16 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 2047 IndexError list index out of range
+r+ utf-16 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 2048 IndexError list index out of range
+r+ utf-16 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 8190 IndexError list index out of range
+r+ utf-16 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 12000 IndexError list index out of range
+r+ cp1252 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 30 ([8192, 8192, 16384, 16392, 23890], 41, '23cbe1fd216e8dab')
+r+ cp1252 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 2047 ([8192, 8192, 16384, 16392, 23890], 38, '5e6f78aadc91d3b3')
+r+ cp1252 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 2048 ([8192, 8192, 16384, 16392, 23890], 38, '5e6f78aadc91d3b3')
+r+ cp1252 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 8190 ([8192, 8192, 16384, 16392, 23890], 37, '06fc1a5243c030f1')
+r+ cp1252 errors='replace' newline=None lines ending '\r\n', an undecodable byte at 12000 ([8192, 8192, 16384, 16392, 23890], 38, 'f62385d23577e172')
+r+ cp1252 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 30 IndexError list index out of range
+r+ cp1252 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 2047 IndexError list index out of range
+r+ cp1252 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 2048 IndexError list index out of range
+r+ cp1252 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 8190 IndexError list index out of range
+r+ cp1252 errors='replace' newline='\n' lines ending '\r', an undecodable byte at 12000 IndexError list index out of range
+r+ cp1252 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 30 ([8192, 8192, 8192, 16392, 23890], 41, '30e3c263a8e59466')
+r+ cp1252 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 2047 ([8192, 8192, 8192, 16392, 23890], 38, '135ebbeec5d867b8')
+r+ cp1252 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 2048 ([8192, 8192, 8192, 16392, 23890], 38, '135ebbeec5d867b8')
+r+ cp1252 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 8190 ([8192, 8192, 8192, 16392, 23890], 37, 'd4d6db1241e7be99')
+r+ cp1252 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 12000 ([8192, 8192, 8192, 16392, 23890], 38, '9c5e9e580e1b9a09')

@@ -690,3 +690,51 @@ def sig_line_cut(mode):
         return a, f.truncate()
 for mode in ("w+", "r+"):
     show("%s utf-8-sig 'é\\n'*12000 + 'tail': read(L-3), readline(3), seek(0), read(10000), truncate()" % mode, lambda: sig_line_cut(mode))
+# (a file with an undecodable byte, errors="replace": the counter strict up to it, "replace" pieces past it.
+# read(n) around the 2 KiB and 8 KiB steps then a line, and fresh handles at every line that starts near a step
+# or near the byte, a readline, then truncate()'s result. TESTS at a7dcc7ff)
+def bad_byte(enc, nl, end, at):
+    bad = {"utf-8": b"\xff", "utf-16": b"\x00\xd8", "cp1252": b"\x81"}[enc]
+    text = "".join("l%d é%s%s" % (i, "中" * (i % 3) if enc != "cp1252" else "ü" * (i % 3), end) for i in range(2500))
+    raw = text.encode(enc)
+    cut = at + (at % 2 if enc == "utf-16" else 0)
+    raw = raw[:cut] + bad + raw[cut:]
+    p = P("bb")
+    def fresh():
+        with open(p, "wb") as w:
+            w.write(raw)
+        return open(p, "r+", encoding=enc, errors="replace", newline=nl)
+    out = []
+    for n in (2040, 2050, 8180, 8200, 20000):
+        with fresh() as f:
+            f.read(n); f.readline(); out.append(f.truncate())
+    fresh().close()
+    tells, starts = [], []
+    with open(p, encoding=enc, errors="replace", newline=nl) as r:
+        while True:
+            t = r.tell()
+            if not r.readline():
+                break
+            tells.append(t)
+    # (line starts in bytes, as written, the bad byte counted after its offset)
+    b = len("".encode(enc)) if enc == "utf-16" else 0
+    lines = text.split(end)
+    for s in lines[:-1]:
+        starts.append(b + (len(bad) if b > cut else 0))
+        b += len((s + end).encode(enc)) - (2 if enc == "utf-16" else 0)
+    pick = [i for i, s in enumerate(starts) if abs(s - round(s / 2048) * 2048) <= 12 or abs(s - cut) <= 40]
+    res = []
+    for i in pick:
+        with fresh() as f:
+            f.seek(tells[i]); res.append((len(f.readline()), f.truncate()))
+    return out, len(pick), hashlib.sha256(repr(res).encode()).hexdigest()[:16]
+for enc in ("utf-8", "utf-16", "cp1252"):
+    for nl, end in ((None, "\r\n"), ("\n", "\r"), ("", "\r\n")):
+        if enc == "utf-16" and nl != "\n":
+            continue
+        for at in (30, 2047, 2048, 8190, 12000):
+            if at == 8190 and enc == "utf-8" and nl != "\n":
+                # (the line after the byte, at 8192: CPython's cookie there restarts its read-ahead a byte early, from
+                # its decoder's state; a position here is characters, design/python-deviations.md)
+                continue
+            show("r+ %s errors='replace' newline=%r lines ending %r, an undecodable byte at %d" % (enc, nl, end, at), lambda: bad_byte(enc, nl, end, at))

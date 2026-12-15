@@ -84,7 +84,9 @@ test("a read never writes over newer data, nor makes a renamed file's name again
 // the bytes _chars, _piece (the counter's decoding) and _enc go over in a 1 MiB file read line by line (from disk:
 // twice, with a seek(0) between, as counting the lines first does; 50 seeks each with a readline, read-only and r+;
 // and seeks back to 400 saved tell()s across the file, falling and in random order, each step searched from the
-// index's nearest point) stay within a few times its size, plus a constant per seek)
+// index's nearest point; and 200 rounds of a seek, a read, a write and a seek and readline, in r+ and w+, where a
+// written buffer's steps are counted at 4 bytes a character as _BufIndex re-encodes them) stay within a few times its
+// size, plus a constant per seek)
 test("a text handle read line by line goes over its bytes a bounded number of times", () => {
   const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "dropped-work-"));
@@ -134,10 +136,32 @@ test("a text handle read line by line goes over its bytes a bounded number of ti
     "    for x in tells: f.seek(x); f.readline()",
     "    f.close()",
     "    res.append(('seek+readline ' + order, W[0] <= 4 * N + 32768 * len(tells)))",
+    "_r = M._BufIndex.refresh",
+    "def refresh(self, f, text):",
+    "    if self.text is not text:",
+    "        W[0] += 4 * M._IDX_STEP * (len(self.dirty) + max(0, -(-len(text) // M._IDX_STEP) - len(self.B)))",
+    "    return _r(self, f, text)",
+    "M._BufIndex.refresh = refresh",
+    "for m in ('r+', 'w+'):",
+    "    if m == 'w+':",
+    "        f = open('b', 'w+', encoding='utf-8'); f.write(body); f.seek(0)",
+    "    else:",
+    "        f = open('d', 'r+', encoding='utf-8')",
+    "    tells = []",
+    "    for i in range(N // 12):",
+    "        if i % 218 == 0: tells.append(f.tell())",
+    "        f.readline()",
+    "    rr = random.Random(7)",
+    "    f.seek(tells[3]); f.write('xy')",
+    "    W[0] = 0",
+    "    for i in range(200):",
+    "        f.seek(rr.choice(tells)); f.read(40); f.write('xy'); f.seek(rr.choice(tells)); f.readline()",
+    "    f.close()",
+    "    res.append(('write between reads ' + m, W[0] <= 4 * N + 32768 * 200))",
     "print(res)",
   ].join("\n");
   const rows = ["utf-8", "utf-16", "utf-8-sig"].flatMap((e) => [`('buffer', '${e}', 87381, True)`, `('disk', '${e}', 174762, True)`]);
-  assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), `[${rows.join(", ")}, ('a+ readline', True), ('seek+readline r', True), ('seek+readline r+', True), ('seek+readline falling', True), ('seek+readline random', True)]`);
+  assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), `[${rows.join(", ")}, ('a+ readline', True), ('seek+readline r', True), ('seek+readline r+', True), ('seek+readline falling', True), ('seek+readline random', True), ('write between reads r+', True), ('write between reads w+', True)]`);
 });
 
 // (not oracle rows: design/python-deviations.md, "Text-file positions are characters". A text truncate(size) takes a

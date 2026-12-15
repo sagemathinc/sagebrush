@@ -260,7 +260,129 @@ _DOT = "I/O operation on closed file."
 _PLAIN = "I/O operation on closed file"
 
 
-class TextFile(_Mixin, io.StringIO):
+_BUF_ENCODINGS = ("utf-8", "utf8", "utf-8-sig", "utf8-sig", "latin-1", "latin1", "iso-8859-1", "iso8859-1", "ascii",
+                  "us-ascii", "cp1252", "windows-1252", "utf-16", "utf16", "utf-16-le", "utf-16le", "utf-16-be",
+                  "utf-16be", "utf-32", "utf32", "utf-32-le", "utf-32le", "utf-32-be", "utf-32be")
+
+
+class _BufIndex:
+    # (a written buffer's text as its file holds it, kept up to date across writes: per _IDX_STEP characters, their
+    # encoded length and the "\r\n" pairs ending in them, counted in the text itself: a slice of a large string that
+    # is then counted or measured keeps the whole string alive in the runtime's position cache. A write or truncate marks only the steps it touched
+    # (_Tracked), so a write between reads re-encodes one or two steps, not the buffer. Strict errors and the
+    # encodings listed only: there each character encodes on its own and the file's bytes decode back to the text)
+    def __init__(self, f):
+        e = str(f.encoding).lower().replace("_", "-")
+        self.key = (f.encoding, f.errors)
+        self.rest = {"utf-8-sig": "utf-8", "utf8-sig": "utf-8", "utf-16": "utf-16-le", "utf16": "utf-16-le",
+                     "utf-32": "utf-32-le", "utf32": "utf-32-le"}.get(e, f.encoding)
+        self.mark = len("".encode(f.encoding))
+        self.B, self.R = [], []
+        self.dirty = set()
+        self.text = None
+
+    def note(self, lo, hi, cut):
+        # (characters lo to hi changed; cut: the length changed, so every step from lo's is rebuilt)
+        k = lo // _IDX_STEP
+        if cut:
+            del self.B[k:], self.R[k:]
+        for j in range(k, min(len(self.B), hi // _IDX_STEP + 1)):
+            self.dirty.add(j)
+        self.text = None
+
+    def refresh(self, f, text):
+        # (the steps for text, the handle's value; False where the encoding can't hold it)
+        if self.text is text:
+            self.total = self.mark + self.cb[-1] if text or getattr(f, "_wcut", False) else 0
+            return True
+        S, rest = _IDX_STEP, self.rest
+        try:
+            for k in sorted(self.dirty):
+                if k < len(self.B):
+                    self.B[k] = len(text[k * S:(k + 1) * S].encode(rest))
+                    self.R[k] = text.count("\r\n", max(0, k * S - 1), (k + 1) * S)
+            self.dirty = set()
+            k = len(self.B)
+            while k * S < len(text):
+                self.B.append(len(text[k * S:(k + 1) * S].encode(rest)))
+                self.R.append(text.count("\r\n", max(0, k * S - 1), (k + 1) * S))
+                k += 1
+        except UnicodeError:
+            return False
+        cb, cr, a, r = [0], [0], 0, 0
+        for x, y in zip(self.B, self.R):
+            a += x
+            r += y
+            cb.append(a)
+            cr.append(r)
+        self.cb, self.cr = cb, cr
+        self.total = self.mark + a if text or getattr(f, "_wcut", False) else 0
+        self.text = text
+        return True
+
+    def pos_b(self, p):
+        # (the file offset of buffer position p)
+        text = self.text
+        if p <= 0:
+            return 0
+        if p >= len(text):
+            return self.total + (p - len(text))
+        k = p // _IDX_STEP
+        return self.mark + self.cb[k] + len(text[k * _IDX_STEP:p].encode(self.rest))
+
+    def chars(self, f, b):
+        # (as _chars(_enc(text), b): the characters decoded from the first b bytes, newlines translated, a final "\r"
+        # held back)
+        text = self.text
+        if b >= self.total:
+            return len(text) - (self.cr[-1] if f._nlnone else 0)
+        x = b - self.mark
+        if x <= 0:
+            return 0
+        cb = self.cb
+        lo, hi = 0, len(cb) - 1
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if cb[mid] <= x:
+                lo = mid
+            else:
+                hi = mid - 1
+        s = lo * _IDX_STEP
+        # (the whole characters in the step's first bytes: "ignore" drops only a character the cut leaves unfinished)
+        p = s + len(text[s:s + _IDX_STEP].encode(self.rest)[:x - cb[lo]].decode(self.rest, "ignore"))
+        n = p
+        if (f._nlnone or f._nlempty) and p and text[p - 1] == "\r":
+            n -= 1
+        if f._nlnone:
+            n -= self.cr[lo] + text.count("\r\n", max(0, s - 1), p)
+        return n
+
+
+class _Tracked(io.StringIO):
+    # (a text buffer whose changes its _BufIndex hears of)
+    _bix = None
+
+    def __init__(self, *a, **k):
+        io.StringIO.__init__(self, *a, **k)
+        self._bix = None
+
+    def write(self, s):
+        pos, old = self._pos, self._len
+        r = io.StringIO.write(self, s)
+        if self._bix is not None:
+            lo = min(pos, old)
+            self._bix.note(lo, max(self._pos, lo + 1), self._len != old or pos > old)
+        return r
+
+    def truncate(self, size=None):
+        old = self._len
+        r = io.StringIO.truncate(self, size)
+        if self._bix is not None and self._len != old:
+            self._bix.note(min(old, self._len), old, True)
+        return r
+
+
+class TextFile(_Mixin, _Tracked):
     # (a text file: closed first, then what the mode allows)
     def _readcheck(self):
         self._closed_check()
@@ -468,14 +590,15 @@ class TextFile(_Mixin, io.StringIO):
             except (UnicodeError, ValueError):
                 # (the first undecodable byte: found by a strict decode from the last piece's start)
                 base = st["b"] - len(st["carry"])
+                # (from the piece's start after the mark, else the whole file with its encoding, mark and all: the
+                # error's offsets are then the file's)
+                past = base >= bom and not st["first"]
+                off = base if past else 0
                 try:
-                    bytes(src[base:]).decode(rest if base >= bom and not st["first"] else f.encoding)
+                    bytes(src[off:]).decode(rest if past else f.encoding)
                     st["slow"] = True
                     return f._chars(src, b)
                 except UnicodeDecodeError as x:
-                    off = 0 if (base < bom or st["first"]) else base
-                    if off == 0 and base > 0:
-                        off = 0
                     st["g"] = (off + x.start, off + x.end)
                 except Exception:
                     st["slow"] = True
@@ -653,26 +776,64 @@ class TextFile(_Mixin, io.StringIO):
             return True
         return False
 
+    def _bufix(self):
+        # (a written buffer's _BufIndex, up to date; None where it doesn't apply)
+        if self.errors != "strict" or str(self.encoding).lower().replace("_", "-") not in _BUF_ENCODINGS:
+            return None
+        bx = self._bix
+        if bx is None or bx.key != (self.encoding, self.errors):
+            bx = self._bix = _BufIndex(self)
+        if not bx.refresh(self, self.getvalue()):
+            self._bix = None
+            return None
+        return bx
+
+    def _end(self):
+        # (the source's length, a buffer position's file offset, and its count of characters at a file offset (None:
+        # the counter over the source's bytes); None for a file without read-ahead, _ahead_off. A written buffer's
+        # come from its _BufIndex, without encoding it)
+        if self._dirty or self._srcb is None:
+            bx = self._bufix()
+            if bx is not None:
+                self._src_disk = False
+                return bx.total, bx.pos_b, lambda b: bx.chars(self, b)
+        src = self._src()
+        if self._ahead_off(src):
+            return None
+        return len(src), lambda p: self._pos_b(src, p), None
+
+    def _at_pos(self):
+        # (a read at or past the end consumed nothing: the read-ahead reaches at least the position the seek gave)
+        end = self._end()
+        if end is None:
+            self._ahead = None
+        else:
+            self._ahead = [max(self._ahead[0], end[1](super().tell())), 0]
+
     def _read_ahead(self, got, chunk=None, want=None):
         # (got characters were returned: CPython's chunked reads to deliver them, counted as CPython reads them, newlines
         # translated)
-        src = self._src()
-        if self._ahead_off(src):
+        end = self._end()
+        if end is None:
             return
+        n_src, pos_b, chars = end
         p = super().tell()
-        st = self._ahead or [self._pos_b(src, p - got), 0]
+        st = self._ahead or [pos_b(p - got), 0]
         need = got
         if not self._src_disk and self._nlnone:
             # (written text reads back here as written, where CPython's read translates it: read(size) asks for size
             # characters as CPython reads them; a line, for its own)
-            t = self.getvalue()[p - got:p]
-            need = want if want is not None and "\r" in t else len(t) - t.count("\r\n")
+            # (counted in the text, not a slice of it: _BufIndex)
+            text = self.getvalue()
+            a = max(0, min(p - got, len(text)))
+            b = max(a, min(p, len(text)))
+            need = want if want is not None and text.find("\r", a, b) >= 0 else (b - a) - text.count("\r\n", a, b)
         take = min(st[1], need)
         need -= take
         st[1] -= take
-        chars = None
-        if need > 0 and st[0] < len(src):
-            # (the index the counter resumes from after a seek, for a written buffer's bytes too)
+        if chars is None and need > 0 and st[0] < n_src:
+            src = self._src()
+            # (the index the counter resumes from after a seek)
             self._index(src)
             # (one counter per source, kept: reading on continues from where the last read-ahead stopped)
             c = getattr(self, "_chars_memo", None)
@@ -680,10 +841,10 @@ class TextFile(_Mixin, io.StringIO):
                 c = (src, (self.encoding, self._nlnone, self._nlempty), self._counter(src))
                 self._chars_memo = c
             chars = c[2]
-        while need > 0 and st[0] < len(src):
+        while need > 0 and st[0] < n_src:
             prev = st[0]
             # (CPython's chunk: max(8192, the characters still needed scaled by the last chunk's bytes per character))
-            st[0] = min(len(src), prev + (chunk or max(8192, int(max(1.0, self._b2c) * need))))
+            st[0] = min(n_src, prev + (chunk or max(8192, int(max(1.0, self._b2c) * need))))
             before = chars(prev)
             new = chars(st[0]) - before
             self._b2c = (st[0] - prev) / new if new > 0 else 0.0
@@ -700,9 +861,9 @@ class TextFile(_Mixin, io.StringIO):
             return r
         if size is None or size < 0:
             # (to the end: everything consumed, or the position if a seek put it past the end)
-            src = self._src()
-            if not self._ahead_off(src):
-                self._ahead = [max(len(src), self._pos_b(src, super().tell())), 0]
+            end = self._end()
+            if end is not None:
+                self._ahead = [max(end[0], end[1](super().tell())), 0]
         elif size:
             self._read_ahead(len(r), None, size)
             if len(r) < size:
@@ -711,8 +872,7 @@ class TextFile(_Mixin, io.StringIO):
                 self._b2c = 0.0
             if not r and self._ahead is not None:
                 # (at or past the end: the read consumed nothing; the position is where the seek put it)
-                src = self._src()
-                self._ahead = [max(self._ahead[0], self._pos_b(src, super().tell())), 0]
+                self._at_pos()
         return r
 
     def readline(self, size=-1):
@@ -725,8 +885,7 @@ class TextFile(_Mixin, io.StringIO):
             # (a line without its end, not cut by size, reached the end of the file: as a short read)
             self._b2c = 0.0
         if not r and self._ahead is not None:
-            src = self._src()
-            self._ahead = [max(self._ahead[0], self._pos_b(src, super().tell())), 0]
+            self._at_pos()
         return r
 
     def __next__(self):
@@ -858,7 +1017,7 @@ class TextFile(_Mixin, io.StringIO):
         _Mixin.flush(self)
 
     def __init__(self, name, mode, initial, append, encoding, errors):
-        io.StringIO.__init__(self, initial)
+        _Tracked.__init__(self, initial)
         self.encoding = encoding or "utf-8"
         # (written with the error handler given, as CPython's TextIOWrapper: ElementTree's write(path) is us-ascii
         # with "xmlcharrefreplace")
@@ -870,7 +1029,7 @@ class TextFile(_Mixin, io.StringIO):
             self.seek(0)
 
     def _reset(self):
-        io.StringIO.__init__(self, "")
+        _Tracked.__init__(self, "")
 
 
 class BinaryFile(_Mixin, io.BytesIO):
