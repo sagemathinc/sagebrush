@@ -171,6 +171,46 @@ def set_values(col, positions, values):
     return col
 
 
+def check_hold(dtype, value):
+    """Raise pandas 3.1's TypeError when a column of dtype (int64, a float
+    or bool) can't hold the list-like value set into it as a whole (its
+    np_can_hold_element, before any value is written): value a list or
+    tuple (taken as numpy makes it an array), or a numpy array (a Series' or
+    an Index's values). An int64 column holds integers, and a float array
+    whose values are integers (or integers and NaN: the column becomes
+    float64, as set_values makes it); a float column integers and floats; a
+    bool one bools. An object array, a list with None or a str in it, or a
+    list of floats into int64 is refused, whatever its values. Returns a
+    list or tuple's values as numpy makes them (a bool among ints is an
+    int), else None."""
+    if dtype != "int64" and dtype not in FLOATS and dtype != "bool":
+        return None
+    nd = isinstance(value, np.ndarray)
+    if nd:
+        arr = value
+    else:
+        try:
+            arr = np.asarray(value)
+        except ValueError:
+            # (a ragged list: numpy's object array, which no numeric column holds)
+            arr = None
+    k = arr.dtype.kind if arr is not None else "O"
+    held = None if nd or arr is None or arr.ndim != 1 else arr.tolist()
+    if dtype == "int64":
+        if k in "iu":
+            return held
+        if k == "f" and nd:
+            finite = ~np.isnan(arr)
+            if bool(np.all(np.floor(arr[finite]) == arr[finite])) and bool(np.all(np.abs(arr[finite]) < 2.0 ** 63)):
+                return None
+    elif dtype in FLOATS:
+        if k in "iuf":
+            return held
+    elif k == "b" or k == "O" and nd and all(isinstance(v, (bool, np.bool_)) for v in arr.tolist()):
+        return None
+    raise TypeError("Invalid value '%s' for dtype '%s'" % (value, dtype))
+
+
 _ENLARGE_WARNING = ("Setting an item of incompatible dtype is deprecated and will raise an error in a future version "
                     "of pandas. The existing dtype %s cannot hold the value being set, so the result has dtype %s. "
                     "Cast the object to %s before this operation to retain the current behavior.")

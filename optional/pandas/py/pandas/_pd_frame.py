@@ -11,10 +11,10 @@ import operator
 import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
-from ._pd_column import Column, column_from, refuse_complex_column, set_values, enlarge_column, enlarge_empty, enlarge_warn
+from ._pd_column import Column, column_from, refuse_complex_column, set_values, check_hold, enlarge_column, enlarge_empty, enlarge_warn
 from ._pd_dtypes import STR, INTS, SMALL_INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed
-from ._pd_index import Index, RangeIndex, default_index, ensure_index
-from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
+from ._pd_index import Index, RangeIndex, default_index, ensure_index, appended
+from ._pd_series import Series, aligned, _hold_value, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
     with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
 from ._pd_datetime import DT, Timestamp, NaT, to_us
 from .errors import _INPLACE, inplace_given
@@ -1742,7 +1742,8 @@ class DataFrame(object):
             p = None
         if p is None:
             self._pd_cols.append(col)
-            self._pd_columns = Index(self._pd_columns.tolist() + [label]) if len(self._pd_columns) or not isinstance(self._pd_columns, RangeIndex) else Index([label])
+            # (the columns' name kept, an object Index stays object, a RangeIndex one while the label is its next)
+            self._pd_columns = appended(self._pd_columns, label, "start")
         elif isinstance(p, list):
             raise _unsupported("setting a duplicated column label")
         else:
@@ -1751,6 +1752,7 @@ class DataFrame(object):
     def _pd_set(self, rows, cols, value):
         """Set the cells rows x cols: value a scalar, a list per row (one
         column), a row (one row), or a list of rows."""
+        from . import _pd_category as CT
         nr, nc = len(rows), len(cols)
         if isinstance(value, DataFrame):
             raise _unsupported("setting cells from a DataFrame")
@@ -1764,11 +1766,33 @@ class DataFrame(object):
             for j in cols:
                 self._pd_cols[j] = set_values(self._pd_cols[j], rows, [value] * nr)
             return
-        vals = value.tolist() if isinstance(value, (Series, np.ndarray)) else list(value)
+        if nc == 1 and isinstance(value, np.ndarray) and value.ndim == 2:
+            # (a 2-D array at one column, as numpy broadcasts it into the cells: (n, 1) one value per row, (1, 1)
+            # one value for all, (1, n) one per row in a frame of one column; nothing set for no rows)
+            if not nr:
+                return
+            r, c = value.shape
+            if (r, c) == (1, 1):
+                value = value[0]
+                if nr != 1:
+                    check_hold(self._pd_cols[cols[0]].dtype, value)
+                    self._pd_cols[cols[0]] = set_values(self._pd_cols[cols[0]], rows, value.tolist() * nr)
+                    return
+            elif c == 1 and r == nr:
+                value = value[:, 0]
+            elif r == 1 and c == nr and len(self._pd_cols) == 1:
+                value = value[0]
+            elif r == 1 and c == nr:
+                raise ValueError("Must have equal len keys and value when setting with an ndarray")
+        vals = value.tolist() if isinstance(value, (Series, Index, np.ndarray)) else list(value)
         if nc == 1:
             if len(vals) != nr:
                 raise ValueError("Must have equal len keys and value when setting with an iterable")
-            self._pd_cols[cols[0]] = set_values(self._pd_cols[cols[0]], rows, vals)
+            col = self._pd_cols[cols[0]]
+            # (one cell's list is the row pandas splits over the columns: its value checked alone, by set_values)
+            if (nr > 1 or nr and not isinstance(value, (list, tuple))) and not isinstance(col, CT.CatColumn) and col.dtype is not DT:
+                vals = check_hold(col.dtype, _hold_value(value)) or vals
+            self._pd_cols[cols[0]] = set_values(col, rows, vals)
             return
         if nr == 1 and len(vals) == nc and not any(isinstance(v, (list, tuple)) for v in vals):
             for j, v in zip(cols, vals):
@@ -1776,7 +1800,12 @@ class DataFrame(object):
             return
         if len(vals) == nr and all(isinstance(v, (list, tuple)) and len(v) == nc for v in vals):
             for k, j in enumerate(cols):
-                self._pd_cols[j] = set_values(self._pd_cols[j], rows, [r[k] for r in vals])
+                col = self._pd_cols[j]
+                part = [r[k] for r in vals]
+                if nr and not isinstance(col, CT.CatColumn) and col.dtype is not DT:
+                    # (each column's values as pandas splits the rows: a list's a list, an array's an array)
+                    part = check_hold(col.dtype, value[:, k] if isinstance(value, np.ndarray) else part) or part
+                self._pd_cols[j] = set_values(col, rows, part)
             return
         raise ValueError("Must have equal len keys and value when setting with an iterable")
 
@@ -1786,7 +1815,7 @@ class DataFrame(object):
         nc = len(self._pd_cols)
         if not nc:
             # (no columns: only the index grows, whatever the value)
-            self._pd_index = Index(self._pd_index.tolist() + [label], name=self._pd_index.name)
+            self._pd_index = appended(self._pd_index, label)
             return
         # (pandas makes the row a Series over the columns: a dict's missing labels and a Series' are NaN; a
         # list-like must have one value per column; a scalar None is NaN)
@@ -1820,7 +1849,7 @@ class DataFrame(object):
         grow = enlarge_column if len(self) else enlarge_empty
         done = [grow(c, v, True) for c, v in zip(self._pd_cols, vals)]
         self._pd_cols = [col for col, _ in done]
-        self._pd_index = Index(self._pd_index.tolist() + [label], name=self._pd_index.name)
+        self._pd_index = appended(self._pd_index, label)
         for d, (_, warn) in zip(old, done):
             if warn:
                 enlarge_warn(str(dtype_object(d)), warn)
@@ -1859,7 +1888,7 @@ class DataFrame(object):
             else:
                 raise _unsupported("DataFrame.loc[new_label, columns] = value with a %s column" % d)
         self._pd_cols = grown
-        self._pd_index = Index(self._pd_index.tolist() + [label], name=self._pd_index.name)
+        self._pd_index = appended(self._pd_index, label)
         labels = self._pd_columns.tolist()
         if isinstance(value, dict):
             vals = [value.get(labels[j], nan) for j in cols]
@@ -1963,8 +1992,11 @@ class _FrameILoc(object):
     def __setitem__(self, key, value):
         f = self._pd_obj
         rk, ck = _split(key)
-        rows, rs = X.iloc_positions(rk, len(f))
-        cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1)
+        rows, rs = X.iloc_set_positions(rk, len(f))
+        cols, cs = X.iloc_set_positions(ck, len(f._pd_cols), axis=1)
+        if cs and len(f._pd_cols) == 1 and isinstance(value, Series) and len(value) == 1:
+            # (.iloc never aligns: a one-value Series at the one column of a frame is one value, broadcast)
+            value = value.tolist()[0]
         f._pd_set(rows, cols, value)
 
 
@@ -2008,4 +2040,16 @@ class _FrameLoc(object):
             return
         rows, rs = X.loc_positions(f._pd_index, rk)
         cols, cs = X.loc_positions(f._pd_columns, ck)
+        if isinstance(value, Series) and not (rs and cs):
+            # (.loc aligns a Series, as pandas 3.1: on the columns set for one row, else on the rows set, one
+            # column of values for each column)
+            if rs:
+                value = aligned(value, f._pd_columns._pd_take(cols))
+            else:
+                value = aligned(value, f._pd_index._pd_take(rows))
+                if len(cols) != 1:
+                    v = _hold_value(value)
+                    value = np.empty((len(rows), len(cols)), dtype=v.dtype)
+                    for k in range(len(cols)):
+                        value[:, k] = v
         f._pd_set(rows, cols, value)

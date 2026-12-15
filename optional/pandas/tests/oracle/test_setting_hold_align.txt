@@ -1,0 +1,661 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== hold.float-object-series-missing
+!! TypeError: Invalid value '[8 None]' for dtype 'float64'
+== hold.int-object-array-missing
+!! TypeError: Invalid value '[8 None]' for dtype 'int64'
+== hold.int-object-array
+!! TypeError: Invalid value '[8 9]' for dtype 'int64'
+== hold.int-object-series-iloc
+!! TypeError: Invalid value '[8 9]' for dtype 'int64'
+== hold.float-object-array-iloc
+!! TypeError: Invalid value '[8 None]' for dtype 'float64'
+== hold.float-object-array-empty
+!! TypeError: Invalid value '[]' for dtype 'float64'
+== hold.bool-object-array
+!! TypeError: Invalid value '[8 None]' for dtype 'bool'
+== hold.bool-object-bools
+
+0     True
+1    False
+2     True
+dtype: bool
+== hold.int-object-index
+!! TypeError: Invalid value '[8 None]' for dtype 'int64'
+== hold.int-object-index-str
+!! TypeError: Invalid value '[8 'y']' for dtype 'int64'
+== hold.int-mask-object-array
+!! TypeError: Invalid value '[8 9]' for dtype 'int64'
+== hold.int-slice-object-array
+!! TypeError: Invalid value '[8 9]' for dtype 'int64'
+== hold.int-list-missing
+!! TypeError: Invalid value '[8, None]' for dtype 'int64'
+== hold.int-list-nan
+!! TypeError: Invalid value '[8, nan]' for dtype 'int64'
+== hold.int-list-floats
+!! TypeError: Invalid value '[8.0, 9.0]' for dtype 'int64'
+== hold.int-list-ints
+
+0    8
+1    9
+2    3
+dtype: int64
+== hold.int-list-int-and-bool
+
+0    8
+1    1
+2    3
+dtype: int64
+== hold.int-list-bools
+!! TypeError: Invalid value '[True, False]' for dtype 'int64'
+== hold.int-list-str
+!! TypeError: Invalid value '[8, 'a']' for dtype 'int64'
+== hold.int-tuple-missing
+!! TypeError: Invalid value '(8, None)' for dtype 'int64'
+== hold.int-float-array
+
+0    8
+1    9
+2    3
+dtype: int64
+== hold.int-float-array-fraction
+!! TypeError: Invalid value '[8.  9.5]' for dtype 'int64'
+== hold.int-float-array-nan
+
+0    8.0
+1    NaN
+2    3.0
+dtype: float64
+== hold.int-float-series-nan
+
+0    8.0
+1    NaN
+2    3.0
+dtype: float64
+== hold.int-bool-array
+!! TypeError: Invalid value '[ True False]' for dtype 'int64'
+== hold.float-list-missing
+!! TypeError: Invalid value '[8, None]' for dtype 'float64'
+== hold.float-list-nan
+
+0    8.0
+1    NaN
+2    3.0
+dtype: float64
+== hold.float-list-int-and-bool
+
+0    8.0
+1    1.0
+2    3.0
+dtype: float64
+== hold.float-object-series
+!! TypeError: Invalid value '[8 9]' for dtype 'float64'
+== hold.bool-list-ints
+!! TypeError: Invalid value '[8, 9]' for dtype 'bool'
+== hold.str-object-array
+
+0    p
+1    q
+2    c
+dtype: str
+== hold.scalar-none-into-int
+
+0    NaN
+1    2.0
+2    3.0
+dtype: float64
+== hold.scalar-none-list-key
+
+0    NaN
+1    NaN
+2    3.0
+dtype: float64
+== hold.frame-loc-object-index
+!! TypeError: Invalid value '[8 None]' for dtype 'int64'
+== hold.frame-iloc-object-index
+!! TypeError: Invalid value '[8 None]' for dtype 'int64'
+== hold.frame-loc-list-col-object-index
+!! TypeError: Invalid value '[8 None]' for dtype 'int64'
+== hold.frame-loc-object-series
+!! TypeError: Invalid value '[8 None]' for dtype 'int64'
+== hold.frame-loc-object-array
+!! TypeError: Invalid value '[8 9]' for dtype 'int64'
+== hold.frame-loc-all-object-array
+!! TypeError: Invalid value '[8 9 7]' for dtype 'int64'
+== hold.frame-loc-list-missing
+!! TypeError: Invalid value '[8, None]' for dtype 'int64'
+== hold.frame-loc-list-floats
+!! TypeError: Invalid value '[8.0, 9.0]' for dtype 'int64'
+== hold.frame-loc-float-array-nan
+
+     x
+0  8.0
+1  NaN
+2  3.0
+== hold.frame-loc-rows-of-two
+!! TypeError: Invalid value '[None, 2]' for dtype 'float64'
+== hold.frame-mask-object-array
+!! TypeError: Invalid value '[8 9]' for dtype 'int64'
+== hold.frame-row-list-missing
+
+   x    y
+0  8  NaN
+1  2  2.0
+2  3  3.0
+== align.loc-list-reordered
+
+0    8
+1    9
+2    3
+dtype: int64
+== align.loc-slice-reordered
+
+0    8.0
+1    9.0
+2    NaN
+dtype: float64
+== align.loc-mask-reordered
+
+0    8
+1    9
+2    3
+dtype: int64
+== align.loc-extra-label
+
+0    8
+1    9
+2    3
+dtype: int64
+== align.loc-missing-label
+
+0    NaN
+1    9.0
+2    3.0
+dtype: float64
+== align.iloc-list-reordered
+
+0    9
+1    8
+2    3
+dtype: int64
+== align.iloc-slice-reordered
+
+0    9
+1    8
+2    3
+dtype: int64
+== align.iloc-mask-reordered
+
+0    9
+1    8
+2    3
+dtype: int64
+== align.iloc-extra-label
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== align.iloc-missing-label
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== align.[]-list-reordered
+
+0    9
+1    8
+2    3
+dtype: int64
+== align.[]-slice-reordered
+
+0    9
+1    8
+2    3
+dtype: int64
+== align.[]-mask-reordered
+
+0    8
+1    9
+2    3
+dtype: int64
+== align.[]-extra-label
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== align.[]-missing-label
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== align.loc-mask-whole-series
+
+0    9
+1    2
+2    7
+dtype: int64
+== align.mask-whole-series
+
+0    9
+1    2
+2    7
+dtype: int64
+== align.mask-all
+
+0    9
+1    8
+2    7
+dtype: int64
+== align.no-overlap
+
+0    NaN
+1    NaN
+2    3.0
+dtype: float64
+== align.repeated-target
+
+a    9
+a    9
+b    3
+dtype: int64
+== align.repeated-value-labels
+!! ValueError: cannot reindex on an axis with duplicate labels
+== align.object-missing-label
+!! TypeError: Invalid value '[nan 9]' for dtype 'int64'
+== align.object-into-object
+
+0    7
+1    q
+2    3
+dtype: object
+== align.frame-loc-column
+
+   x
+0  8
+1  9
+2  3
+== align.frame-loc-column-two-dtypes
+
+   x    y
+0  8  1.0
+1  9  2.0
+2  3  3.0
+== align.frame-iloc-column
+
+   x
+0  9
+1  8
+2  3
+== align.frame-loc-mask-column
+
+   x
+0  8
+1  9
+2  3
+== align.frame-loc-column-missing-label
+
+     x
+0  NaN
+1  9.0
+2  3.0
+== align.frame-loc-list-column
+
+   x
+0  8
+1  9
+2  3
+== align.frame-loc-all-rows
+
+   x
+0  9
+1  8
+2  7
+== align.frame-loc-row-over-columns
+
+   x  y
+0  8  9
+1  2  5
+2  3  6
+== align.frame-loc-row
+
+   x  y
+0  8  9
+1  2  5
+2  3  6
+== align.frame-loc-rows-and-columns
+
+   x  y
+0  8  8
+1  9  9
+2  3  6
+== enlarge.series-float32
+
+0    1.0
+1    5.0
+dtype: float32
+== enlarge.series-next
+
+0    1.0
+1    2.0
+2    5.0
+dtype: float64
+== enlarge.series-next-getitem
+
+0    1.0
+1    2.0
+2    5.0
+dtype: float64
+== enlarge.series-gap
+
+0    1.0
+1    2.0
+5    5.0
+dtype: float64
+== enlarge.series-before
+
+ 0    1.0
+ 1    2.0
+-1    5.0
+dtype: float64
+== enlarge.series-integral-float
+
+0    1.0
+1    2.0
+2    5.0
+dtype: float64
+== enlarge.series-numpy-int
+
+0    1.0
+1    2.0
+2    5.0
+dtype: float64
+== enlarge.series-str-label
+
+0    1.0
+1    2.0
+a    5.0
+dtype: float64
+== enlarge.series-empty
+
+1    5.0
+dtype: float64
+== enlarge.series-start-2
+
+2    1.0
+3    2.0
+4    5.0
+dtype: float64
+== enlarge.series-step-2
+
+0    1.0
+2    2.0
+4    5.0
+dtype: float64
+== enlarge.series-named-range
+
+r
+0    1.0
+1    2.0
+2    5.0
+dtype: float64
+== enlarge.series-named-index
+
+n
+0    1.0
+1    2.0
+2    5.0
+dtype: float64
+== enlarge.frame-column-name
+(Index(['x', 'y'], dtype='str', name='cols'), RangeIndex(start=0, stop=1, step=1))
+== enlarge.frame-loc-column-name
+Index(['x', 'y'], dtype='str', name='cols')
+== enlarge.frame-int-columns-name
+(Index([0, 1], dtype='int64', name='c'), RangeIndex(start=0, stop=1, step=1))
+== enlarge.frame-object-columns
+(Index(['x', 'y'], dtype='object', name='c'), RangeIndex(start=0, stop=1, step=1))
+== enlarge.frame-range-columns-next
+(RangeIndex(start=0, stop=2, step=1), RangeIndex(start=0, stop=1, step=1))
+== enlarge.frame-range-columns-gap
+(Index([0, 3], dtype='int64'), RangeIndex(start=0, stop=1, step=1))
+== enlarge.frame-range-columns-str
+(Index([0, 'a'], dtype='object'), RangeIndex(start=0, stop=1, step=1))
+== enlarge.frame-empty-column
+(Index(['a'], dtype='str'), RangeIndex(start=0, stop=0, step=1))
+== enlarge.frame-empty-column-0
+(RangeIndex(start=0, stop=1, step=1), RangeIndex(start=0, stop=0, step=1))
+== enlarge.frame-row-next
+(Index(['x'], dtype='str'), RangeIndex(start=0, stop=3, step=1))
+== enlarge.frame-row-gap
+(Index(['x'], dtype='str'), Index([0, 1, 3], dtype='int64'))
+== enlarge.frame-row-named-range
+(Index(['x'], dtype='str'), RangeIndex(start=0, stop=3, step=1, name='i'))
+== enlarge.frame-row-keeps-columns-name
+(Index(['x'], dtype='str', name='cols'), RangeIndex(start=0, stop=2, step=1))
+== enlarge.frame-cell-next-row
+
+   x
+0  1
+1  2
+2  5
+== array2d.one-column-1-by-n
+
+   x
+0  8
+1  7
+2  3
+== array2d.1-by-1
+
+   x    y
+0  8  4.0
+1  8  5.0
+2  3  6.0
+== array2d.n-by-1
+
+   x    y
+0  8  4.0
+1  7  5.0
+2  3  6.0
+== array2d.no-rows
+
+   x    y
+0  1  4.0
+1  2  5.0
+2  3  6.0
+== array2d.1-by-n-two-columns
+!! ValueError: Must have equal len keys and value when setting with an ndarray
+== array2d.iloc-n-by-1
+
+   x    y
+0  8  4.0
+1  7  5.0
+2  3  6.0
+== iloc.one-value-series
+
+   x
+0  8
+1  8
+2  8
+== iloc.one-value-series-str
+
+   x
+0  p
+1  p
+2  p
+== one.list-of-two
+!! ValueError: setting an array element with a sequence.
+== one.list-of-one
+!! ValueError: setting an array element with a sequence.
+== one.array-of-one
+
+0    8.0
+1    2.0
+2    3.0
+dtype: float64
+== one.index-of-one
+
+0    8.0
+1    2.0
+2    3.0
+dtype: float64
+== one.index-of-two
+!! ValueError: setting an array element with a sequence.
+== one.iloc-list-of-two
+!! ValueError: setting an array element with a sequence.
+== one.getitem-list-of-two
+!! ValueError: setting an array element with a sequence.
+== one.str-list-of-two
+!! ValueError: setting an array element with a sequence.
+== one.object-list
+
+0    [8, 7]
+1         a
+2         3
+dtype: object
+== one.object-list-of-one
+
+0    [8]
+1      a
+2      3
+dtype: object
+== one.object-tuple
+
+0    (8, 7)
+1         a
+2         3
+dtype: object
+== one.object-iloc-list
+
+0    [8, 7]
+1         a
+2         3
+dtype: object
+== one.object-getitem-list
+
+0    [8, 7]
+1         a
+2         3
+dtype: object
+== one.empty-list
+!! TypeError: Invalid value '[]' for dtype 'int64'
+== mask.whole-list
+
+0    7
+1    2
+2    9
+dtype: int64
+== mask.whole-array
+
+0    7
+1    2
+2    9
+dtype: int64
+== mask.series-key-whole-list
+
+0    7
+1    2
+2    9
+dtype: int64
+== mask.whole-list-float
+
+0    7.0
+1    2.0
+2    9.0
+dtype: float64
+== mask.whole-list-str
+
+0    x
+1    b
+2    z
+dtype: str
+== mask.longer-list
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== mask.loc-whole-list
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== mask.iloc-whole-list
+!! ValueError: setting an array element with a sequence.
+== mask.object-rows-as-tuples
+
+0    (x,)
+1    (y,)
+2    (7,)
+dtype: object
+== mask.object-wide-rows-as-tuples
+
+0    (x, 1)
+1    (y, 2)
+2    (7, 3)
+dtype: object
+== mask.object-rows-partial
+
+0    (x,)
+1       2
+2    (7,)
+dtype: object
+== mask.object-rows-whole-partial
+
+0    (x,)
+1       2
+2    (7,)
+dtype: object
+== mask.object-ragged-lists
+
+0    [1, 2]
+1       [3]
+2       [4]
+dtype: object
+== mask.object-nested-one-each
+
+0    True
+1       b
+2       7
+dtype: object
+== mask.object-nested-one-each-tuple
+
+0    True
+1       b
+2       7
+dtype: object
+== mask.object-nested-whole-partial
+
+0    x
+1    2
+2    7
+dtype: object
+== mask.int-nested-one-each
+
+0    1
+1    2
+2    7
+dtype: int64
+== mask.int-rows-as-tuples
+!! TypeError: Invalid value '[(1,) (2,) (7,)]' for dtype 'int64'
+== mask.loc-nested-kept
+
+0    [[x]]
+1    [[y]]
+2    [[7]]
+dtype: object
+== oob.frame-column
+!! IndexError: iloc cannot enlarge its target object
+== oob.frame-column-list-row
+!! IndexError: iloc cannot enlarge its target object
+== oob.frame-column-all-rows
+!! IndexError: iloc cannot enlarge its target object
+== oob.frame-column-list
+!! IndexError: index 99 is out of bounds for axis 1 with size 1
+== oob.frame-column-negative
+!! IndexError: index -5 is out of bounds for axis 1 with size 1
+== oob.frame-row
+!! IndexError: iloc cannot enlarge its target object
+== oob.frame-row-list
+!! IndexError: index 99 is out of bounds for axis 0 with size 3
+== oob.series
+!! IndexError: iloc cannot enlarge its target object
+== oob.series-list
+!! IndexError: index 99 is out of bounds for axis 0 with size 3
+== oob.series-negative
+!! IndexError: index -5 is out of bounds for axis 0 with size 3

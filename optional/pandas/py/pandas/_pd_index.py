@@ -427,6 +427,35 @@ def default_index(n):
     return RangeIndex(0, n)
 
 
+def _range_label(label):
+    # (label as the int a RangeIndex holds, or None: an int, a numpy one or an integral float, never a bool)
+    if isinstance(label, (bool, np.bool_)):
+        return None
+    if isinstance(label, (int, np.integer)):
+        return int(label)
+    if isinstance(label, (float, np.floating)) and math.isfinite(label) and float(label).is_integer():
+        return int(label)
+    return None
+
+
+def appended(index, label, empty_range=None):
+    """index with label appended, as pandas 3.1 enlarges an axis: a
+    RangeIndex stays one when label is its next value; an empty one, when
+    empty_range is "any", for any int label (a Series' setting), when it is
+    "start" for its start (a frame's new column); the name is kept, and an
+    object index stays object."""
+    if isinstance(index, RangeIndex):
+        k = _range_label(label)
+        if k is not None:
+            n = len(index)
+            if n and k == index._pd_start + n * index._pd_step:
+                return RangeIndex(index._pd_start, k + index._pd_step, index._pd_step, name=index.name)
+            if not n and (empty_range == "any" or empty_range == "start" and k == index._pd_start):
+                return RangeIndex(k, k + index._pd_step, index._pd_step, name=index.name)
+    obj = not isinstance(index, RangeIndex) and len(index) and index._pd_column().dtype == "object"
+    return Index(index.tolist() + [label], dtype="object" if obj else None, name=index.name)
+
+
 def ensure_index(data, n=None):
     if data is None:
         return default_index(n or 0)

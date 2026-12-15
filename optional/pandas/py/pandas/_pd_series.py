@@ -7,11 +7,11 @@ derived from a Series is an eager copy (Copy-on-Write, r7 §C3).
 import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
-from ._pd_column import Column, column_from, set_values, astype_column, refuse_complex_column, enlarge_column, enlarge_empty, enlarge_warn
+from ._pd_column import Column, column_from, set_values, check_hold, astype_column, refuse_complex_column, enlarge_column, enlarge_empty, enlarge_warn
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed
 from ._pd_datetime import DT, NaT, FIELDS
 from .errors import _INPLACE, inplace_given
-from ._pd_index import Index, RangeIndex, default_index, ensure_index
+from ._pd_index import Index, RangeIndex, default_index, ensure_index, appended
 from . import _pd_indexing as X
 from . import _pd_reduce as R
 from . import _pd_repr
@@ -844,15 +844,37 @@ class Series(object):
         if X.is_scalar_key(key):
             self._pd_set_labels(key, value)
             return
+        if not isinstance(key, slice) and X.is_bool_key(key):
+            self._pd_set_mask(X.mask_positions(key, len(self), self._pd_index, what="Series"), value)
+            return
         positions, scalar = self._pd_getitem_positions(key)
         self._pd_set_positions(positions, value)
 
-    def _pd_set_labels(self, key, value):
+    def _pd_set_labels(self, key, value, align=False):
         try:
             positions, scalar = X.loc_positions(self._pd_index, key)
         except KeyError:
             self._pd_enlarge(key, value)
             return
+        self._pd_set_positions(positions, value, align=align and not scalar, scalar=scalar)
+
+    def _pd_set_mask(self, positions, value):
+        """s[mask] = value, as pandas 3.1: a Series aligned on the labels; a
+        list-like of another length than the Series (not into an object one)
+        one value per position set; any other (the Series' length, or into
+        an object Series) taken as pandas' where does: the value at each
+        position set, a list of equal-length lists its rows as tuples, a
+        nesting of one value each its innermost values."""
+        n = len(self)
+        if isinstance(value, Series) or not _is_listlike(value) or \
+                len(value) != n and self._pd_col.dtype != "object":
+            self._pd_set_positions(positions, value, align=True)
+            return
+        if isinstance(value, (list, tuple)) and self._pd_col.dtype is not STR:
+            value = _where_nested(value, self._pd_col.dtype, len(value) == n)
+        if len(value) == n and len(positions) != n:
+            value = value[np.asarray(positions, dtype=np.int64)] if isinstance(value, np.ndarray) else \
+                [value[p] for p in positions]
         self._pd_set_positions(positions, value)
 
     def _pd_enlarge(self, label, value):
@@ -871,13 +893,33 @@ class Series(object):
         # (an empty Series takes the value's own dtype where its dtype can't hold it: enlarge_empty)
         col, warn = (enlarge_column if len(self) else enlarge_empty)(self._pd_col, value, False)
         self._pd_col = col
-        self._pd_index = Index(self._pd_index.tolist() + [label], name=self._pd_index.name)
+        self._pd_index = appended(self._pd_index, label, "any")
         if warn:
             enlarge_warn(str(dtype_object(old)), warn)
 
-    def _pd_set_positions(self, positions, value):
-        values = _broadcast(value, len(positions))
-        self._pd_col = set_values(self._pd_col, positions, values)
+    def _pd_set_positions(self, positions, value, align=False, scalar=False):
+        from . import _pd_category as CT
+        if align and isinstance(value, Series):
+            # (.loc and a mask align a Series on the labels set: a label it lacks is missing, as pandas' reindex)
+            value = aligned(value, self._pd_index._pd_take(positions))
+        col = self._pd_col
+        if isinstance(col, CT.CatColumn) or col.dtype is DT or not _is_listlike(value):
+            values = _broadcast(value, len(positions))
+        elif scalar:
+            # (a list-like at one label or position: one object into an object Series; elsewhere a list or tuple is
+            # numpy's sequence error, and an array, Index or Series must hold one value)
+            if col.dtype == "object" and isinstance(value, (list, tuple)):
+                values = [value]
+            elif isinstance(value, (list, tuple)) or len(value) != 1:
+                if isinstance(value, (list, tuple)) and not len(value):
+                    check_hold(col.dtype, value)
+                raise ValueError("setting an array element with a sequence.")
+            else:
+                values = _broadcast(value, 1)
+        else:
+            values = _broadcast(value, len(positions))
+            values = check_hold(col.dtype, _hold_value(value)) or values
+        self._pd_col = set_values(col, positions, values)
 
     @property
     def loc(self):
@@ -1585,12 +1627,78 @@ def _stacked(cols, dtype, n=0):
     return a
 
 
+def _is_listlike(value):
+    return isinstance(value, (list, tuple, range, Series, Index)) or isinstance(value, np.ndarray) and value.ndim
+
+
+def _hold_value(value):
+    # (a list-like value as check_hold takes it: a Series' or an Index's values as a numpy array, pandas'
+    # extract_array; an object or str one's as an object array)
+    if isinstance(value, (Series, Index)):
+        col = value._pd_col if isinstance(value, Series) else value._pd_column()
+        d = col.dtype
+        if isinstance(d, str) and (d in INTS or d in FLOATS or d == "bool"):
+            return np.asarray(col._pd_values)
+        vals = col.tolist()
+        a = np.empty(len(vals), dtype=object)
+        for i, v in enumerate(vals):
+            a[i] = v
+        return a
+    if isinstance(value, range):
+        return list(value)
+    return value
+
+
+def aligned(value, labels):
+    """The Series value on labels (an Index), as pandas' setting aligns one:
+    a label it lacks is missing; an object Series stays object."""
+    if value._pd_index.equals(labels):
+        return value
+    if value._pd_col.dtype != "object":
+        return value._pd_reindex(labels)
+    vals = []
+    for lab in labels.tolist():
+        try:
+            p = value._pd_index._pd_positions(lab)
+        except KeyError:
+            vals.append(float("nan"))
+            continue
+        if isinstance(p, list):
+            raise ValueError("cannot reindex on an axis with duplicate labels")
+        vals.append(value._pd_col.value(p))
+    return Series._pd_new(Column("object", vals), labels, value._pd_name)
+
+
+def _where_nested(value, dtype, whole):
+    """A list or tuple of nested lists as pandas' where takes it into a
+    Series of dtype (whole: one per row of the Series): rows of equal length
+    as tuples (refused by a numeric or bool Series, as pandas'), a nesting of
+    one value each its innermost value (only for the whole Series: pandas'
+    answer otherwise depends on numpy's broadcasting); else as given."""
+    if not any(isinstance(v, (list, tuple)) for v in value):
+        return value
+    try:
+        a = np.asarray(value, dtype=object)
+    except ValueError:
+        return value
+    if a.ndim == 2:
+        rows = [tuple(r) for r in a.tolist()]
+        if dtype == "object":
+            return rows
+        raise TypeError("Invalid value '[%s]' for dtype '%s'" % (" ".join(repr(r) for r in rows), dtype))
+    if a.ndim >= 3 and all(d == 1 for d in a.shape[1:]):
+        if not whole:
+            raise _unsupported("Series[mask] = a nested list-like of other than the Series' length")
+        return a.reshape(len(a)).tolist()
+    return value
+
+
 def _broadcast(value, n):
     from ._pd_frame import DataFrame
     from . import _pd_category as CT
     if isinstance(value, DataFrame):
         raise _unsupported("setting a Series from a DataFrame")
-    if isinstance(value, Series):
+    if isinstance(value, (Series, Index)):
         vals = value.tolist()
     elif isinstance(value, CT.Categorical):
         raise CT.refuse("setting values from a Categorical")
@@ -1644,8 +1752,11 @@ class _SeriesILoc(object):
 
     def __setitem__(self, key, value):
         s = self._pd_obj
-        positions, scalar = X.iloc_positions(key, len(s))
-        s._pd_set_positions(positions, value)
+        positions, scalar = X.iloc_set_positions(key, len(s))
+        if X.is_bool_key(key) and _is_listlike(value) and len(value) != len(positions):
+            # (a mask's positions take numpy's boolean assignment, whose message this is)
+            raise ValueError("setting an array element with a sequence.")
+        s._pd_set_positions(positions, value, scalar=scalar)
 
 
 class _SeriesLoc(object):
@@ -1661,10 +1772,10 @@ class _SeriesLoc(object):
     def __setitem__(self, key, value):
         s = self._pd_obj
         if X.is_scalar_key(key):
-            s._pd_set_labels(key, value)
+            s._pd_set_labels(key, value, align=True)
             return
         positions, scalar = X.loc_positions(s._pd_index, key)
-        s._pd_set_positions(positions, value)
+        s._pd_set_positions(positions, value, align=not scalar, scalar=scalar)
 
 
 def diff_column(col, periods):

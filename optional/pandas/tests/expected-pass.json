@@ -72,6 +72,7 @@
   "test_repr_html.py",
   "test_repr_text.py",
   "test_setitem.py",
+  "test_setting_hold_align.py",
   "test_sort_values.py",
   "test_str_export.py",
   "test_take_any_index.py",
