@@ -802,6 +802,15 @@ mod table_work_tests {
             let counted = WORK.with(|c| c.get());
             let bound = table_work(log).unwrap();
             assert_eq!(t.bytes(), 32 * (1usize << log).max(2));
+            // Root allowance, then two tables with two words zeroed and
+            // one Shoup division (weight 4) per slot. Only the allocation
+            // and Shoup maps round a one-point transform up to two slots.
+            let n = 1u64 << log;
+            let slots = n.max(2);
+            let upper = n / 2; // two writes and two products per pair
+            let lower = upper.saturating_sub(1); // n/4 + n/8 + ... + 1 pairs copied
+            let expected = 256 + 2 * slots * (2 + 4) + 4 * upper + 2 * lower;
+            assert_eq!(counted, expected, "log {log}");
             assert!(counted <= bound, "log {}: counted {} > bound {}", log, counted, bound);
             drop(t);
         }
