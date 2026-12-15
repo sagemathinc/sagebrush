@@ -36,6 +36,30 @@ def group_vars_of(df):
     return [k for k in g.attrs["names"].data if k != ".rows"] if g is not None else []
 
 
+def renamed_groups(df, old, new):
+    """The "groups" attribute of a grouped_df whose columns are renamed from `old` to `new` (names<-), or None when
+    df isn't grouped: each grouping variable takes the new name of its column, by position, the keys and rows
+    unchanged, as dplyr 1.2.1 on R 4.5.3 (names(d) <- c("b", "a") on d grouped by a gives group_vars "b", its groups
+    the same rows).  A grouping variable whose column keeps its name is left as it was.  A new name that would make
+    the grouping ambiguous (empty, .rows, or two columns' name) is refused rather than half-made."""
+    g = (df.attrs or {}).get("groups") if classed(df, "grouped_df") else None
+    if g is None:
+        return None
+    renamed = []
+    for k in g.attrs["names"].data:
+        at = [i for i, o in enumerate(old) if o == k]
+        if k == ".rows" or all(new[i] == k for i in at):
+            renamed.append(k)
+            continue
+        v = new[at[0]] if len(at) == 1 else None
+        if v in (None, "", ".rows") or new.count(v) != 1:
+            raise NotSupported("names<- giving a grouping column an empty, .rows or repeated name")
+        renamed.append(v)
+    attrs = dict(g.attrs)
+    attrs["names"] = RVector("character", renamed)
+    return RList(g.data, attrs)
+
+
 def _sort_key(col):
     """Each row's key for grouping and sorting: (rank, value), rank 0 for a value, 1 for NaN and 2 for NA (NaN and
     NA are distinct keys, NaN first, as dplyr groups and counts them); strings by their bytes (the C locale)."""

@@ -151,6 +151,26 @@ def _is_symbolic(x):
         return False
     return issubclass(type(x), Expression)
 
+
+# Sagebrush's own polynomials, vectors and series, which GF(p^n) reads by their coefficients (module, class); a
+# class's module is loaded once it has an instance, so none is imported here
+_COEFFICIENT_TYPES = (("_sage_poly", "Polynomial"), ("_sage_rpoly", "PolynomialInexact"), ("_sage_nfpoly", "Polynomial_nf"),
+                      ("_sage_padic_ext", "Polynomial_padic"), ("_sage_modular", "Polynomial"), ("_sage_ffmat", "FFVector"),
+                      ("_sage_series", "Series"))
+
+
+def _has_coefficients(x):
+    """Whether x is one of Sagebrush's polynomials, vectors or series, never any other object that merely has list()
+    and degree(), which Sage refuses (a parent such as Integers(9) too).  By isinstance(), as Sage's conversion
+    checks it: a proxy whose __class__ is a polynomial's converts as that polynomial (Codex, #10592)."""
+    if isinstance(x, Polynomial_ff):
+        return True
+    for mod, name in _COEFFICIENT_TYPES:
+        cls = getattr(_sys.modules.get(mod), name, None)
+        if cls is not None and isinstance(x, cls):
+            return True
+    return False
+
 class IntegerModRing_:
     """The ring Z/nZ: Integers(n), IntegerModRing(n), Zmod(n); GF(p) is the
     prime field (printed as a finite field).
@@ -448,9 +468,23 @@ class IntegerModRing_:
             # (a real converts only when it is an integer, as in Sage:
             # GF(7)(1.25) was 1, and matrix(GF(7), [[1.25]]) [1], astra's
             # CORR-A1D-1)
+            # (int()'s own ValueError for a float or RDF element, a NaN's
+            # included, as Sage's Integer conversion gives it:
+            # GF(7)(SR(RDF('NaN'))) is a ValueError in Sage 10.10, issue
+            # #5390; an RR or RealField element, by its class and not a
+            # user class's name, stays a TypeError, as ZZ(RR('NaN')) is,
+            # and so does a NumPy scalar other than float64, which in Sage
+            # is no float: GF(7)(np.float32('nan')), a subclass's too, by
+            # its first NumPy class)
             try:
                 i = int(x)
-            except (ValueError, OverflowError):
+            except ValueError:
+                rr = tuple(getattr(_sys.modules.get(m), c, None) for m, c in (("_sage_lang", "RealNumber"), ("_sage_real", "RealNumberMP"), ("_sage_real", "_RealLiteralMP")))
+                npc = next((c for c in type(x).__mro__ if c.__module__ == "numpy"), None)
+                if isinstance(x, tuple(c for c in rr if isinstance(c, type))) or (npc is not None and npc.__name__ != "float64"):
+                    raise TypeError("unable to convert %r to an element of %r" % (x, self))
+                raise
+            except OverflowError:
                 raise TypeError("unable to convert %r to an element of %r" % (x, self))
             # (compared on the real's side: int == RR is not symmetric past
             # the doubles, and RR("1e400") was taken as non-integral, astra's
@@ -2308,6 +2342,34 @@ class FiniteField_ext:
 
             sage: k('1/2')  # sagebrush only
             2
+
+        A polynomial converts by its coefficients, but no other object with
+        list() and degree(), nor a parent::
+
+            sage: k(ZZ['x']([1, 2]))
+            2*a + 1
+            sage: class Coefficients:
+            ....:     def degree(self): return 1
+            ....:     def list(self): return [1, 2]
+            sage: for v in (Coefficients(), Integers(9), GF(27, 'b')):
+            ....:     try:
+            ....:         k(v)
+            ....:     except TypeError:
+            ....:         print("TypeError")
+            TypeError
+            TypeError
+            TypeError
+
+        A proxy whose ``__class__`` is a polynomial's converts as that
+        polynomial::
+
+            sage: class Proxy:
+            ....:     def __init__(self, f): self.f = f
+            ....:     @property
+            ....:     def __class__(self): return type(self.f)
+            ....:     def __getattr__(self, name): return getattr(self.f, name)
+            sage: k(Proxy(ZZ['x']([1, 2]))), k(Proxy(GF(3)['x']([1, 2])))
+            (2*a + 1, 2*a + 1)
         """
         if isinstance(x, FiniteFieldElement):
             if x._parent is self:
@@ -2326,13 +2388,30 @@ class FiniteField_ext:
             return self._make([int(x)])
         if isinstance(x, _F):
             return self._make([int(self._prime_field(x))])
+        if type(x).__name__ in ("Vector", "FFVector") and hasattr(x, "base_ring"):
+            # (a vector is its coordinates over the prime field: Sage's
+            # conversion takes one of GF(p)^n only, not a vector over ZZ or
+            # of another length; audit B1903 #10)
+            if x.base_ring() is not self._prime_field or len(x) != self._n:
+                raise TypeError("unable to convert %r to %r" % (x, self))
+            return self._reduce([int(c) for c in x])
         if isinstance(x, (list, tuple)):
-            return self._reduce([int(GF(self._p)(c)) for c in x])
+            # (as Sage 10.10: a tuple holding a symbolic value is a TypeError in odd characteristic, (SR(1/5), 1)
+            # too; a list converts it by value, as GF(p) does, and so does a tuple in characteristic 2, where an
+            # ntl field, by default GF(2^n) for 2^n >= 2^16 or any with impl='ntl', accepts it.  One pass, in
+            # order: x's iterator may not restart, and the first bad coefficient's error is the one raised)
+            refuse = isinstance(x, tuple) and self._p != 2
+            cs = []
+            for c in x:
+                if refuse and _is_symbolic(c):
+                    raise TypeError("unable to convert %r to %r" % (x, self))
+                cs.append(int(GF(self._p)(c)))
+            return self._reduce(cs)
         if type(x).__name__ == "Expression" and _is_symbolic(x):
             # (Sage refuses every symbolic value here, SR(2) too; an Expression's list() and degree() made it
             # look like a polynomial, and SR(1/2) became 2)
             raise TypeError("unable to convert %r to %r" % (x, self))
-        if isinstance(x, Polynomial_ff) or (hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, str)):
+        if _has_coefficients(x):
             return self._reduce([int(GF(self._p)(c)) for c in x.list()])
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: self._make([n]))
@@ -2451,12 +2530,21 @@ class FiniteField_ext:
         return self._small_gen
 
     def __iter__(self):
-        """0, then the powers of the generator (Sage's order), or all
-        polynomials when the modulus is not primitive."""
+        """0, then the powers of the generator (Sage's order below 2^16
+        elements, its givaro fields), or all polynomials in the order of
+        to_integer (Sage's generic order, its fields of 2^16 elements or more,
+        and here a modulus that is not primitive).
+
+        EXAMPLES::
+
+            sage: from itertools import islice
+            sage: [x.to_integer() for x in islice(GF(2^16, 'b'), 4)]
+            [0, 1, 2, 3]
+        """
         yield self.zero()
-        if self._primitive is None:
+        if self._primitive is None and self._q < 2 ** 16:
             self.multiplicative_generator()
-        if self._primitive:
+        if self._primitive and self._q < 2 ** 16:
             g = self.gen()
             x = g
             for _ in range(self._q - 1):
@@ -2782,8 +2870,6 @@ class FiniteFieldElement:
         p = self._parent._p
         return _Integer(sum(c * p ** i for i, c in enumerate(self._c)))
 
-    integer_representation = to_integer
-
     def frobenius(self, k=1):
         """self^(p^k).
 
@@ -3041,6 +3127,14 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         sage: F.<z> = GF(3^4); z^80
         1
 
+    A list of integers is the coefficients, each reduced mod p. Known
+    difference from Sage, by ruling (audit B1903): Sage's NTL fields
+    GF(2^n), n >= 16, pack the entries as bits, so there GF(2^16)([2]) is
+    the generator; here it is 0, as in Sage's smaller fields::
+
+        sage: N = GF(2^16, 'b'); N([2]), N([2, 1]), GF(4, 'a')([2])  # sagebrush only
+        (0, b, 0)
+
     A given modulus must be irreducible of the right degree (it is made
     monic)::
 
@@ -3228,12 +3322,38 @@ def _ff_over(self, base=None, names=None, **kwds):
         (z2 + 2) + (3*z2 + 1)*z4
         sage: z.trace(), z.norm(), (z^10).minpoly()
         (z2 + 2, z2, x^2 + 3*z2*x + 4*z2 + 4)
+
+    A generator other than the field's own is refused (its coordinates were
+    silently those over the field's generator)::
+
+        sage: A.<z> = GF(4); A.over(GF(2), gen=z + 1, names='v')  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: a generator of Finite Field in z of size 2^2 over Finite Field of size 2 other than z is not supported yet
+        sage: A.over(GF(2), gen=z, names='v')(z + 1).vector()
+        (1, 1)
     """
     S = _ffsub()
     p = S.pnq(self)[0]
     F = GF(p) if base is None else base
     if not (F is self or (_is_finite_field(F) and _ff_embeds(F, self))):
         raise ValueError("No coercion map from %r to %r" % (F, self))
+    # (the extension is computed in the basis of the powers of self.gen():
+    # another generator, Sage's gen= or gens=, is refused, not ignored;
+    # audit B1903 #2)
+    for key, given in (("gen", kwds.get("gen")), ("gens", kwds.get("gens"))):
+        if given is None:
+            continue
+        if key == "gens":
+            given = list(given) if isinstance(given, (list, tuple)) else [given]
+            ok = len(given) == 1
+            given = given[0] if ok else None
+        try:
+            ok = given is not None and self(given) == self.gen()
+        except (TypeError, ValueError, ZeroDivisionError):
+            ok = False
+        if not ok:
+            raise NotImplementedError("a generator of %r over %r other than %r is not supported yet" % (self, F, self.gen()))
     name = _gf_name(0, names) or _gf_name(0, kwds.get("name"))
     if name is not None:
         name = _ff_var_name(name)
@@ -3994,6 +4114,56 @@ class PolynomialRing_ff_:
 
             sage: R.<x> = GF(7)[]; R([1, 2, 3]), R(9)
             (3*x^2 + 2*x + 1, 2)
+
+        Another object with list() and degree() is not a polynomial::
+
+            sage: class Coefficients:
+            ....:     def degree(self): return 1
+            ....:     def list(self): return [1, 2]
+            sage: for v in (Coefficients(), Integers(9)):
+            ....:     try:
+            ....:         R(v)
+            ....:     except TypeError:
+            ....:         print("TypeError")
+            TypeError
+            TypeError
+
+        ... unless it converts as an integer by its ``_integer_``; never by
+        ``int()`` or ``lift()``::
+
+            sage: class Four:
+            ....:     def degree(self): return 0
+            ....:     def list(self): return [4]
+            ....:     def _integer_(self, ring): return ring(4)
+            sage: R(Four())
+            4
+            sage: class Int(Coefficients):
+            ....:     def __int__(self): return 4
+            sage: class Lift(Coefficients):
+            ....:     def lift(self): return self
+            sage: for v in (Int(), Lift()):
+            ....:     try:
+            ....:         R(v)
+            ....:     except TypeError:
+            ....:         print("TypeError")
+            TypeError
+            TypeError
+
+        An integer by ``__index__``, or an int or float subclass, is its
+        number::
+
+            sage: class Indexed:
+            ....:     def degree(self): return 0
+            ....:     def list(self): return [4]
+            ....:     def __index__(self): return 4
+            sage: class TaggedInt(int):
+            ....:     def degree(self): return 0
+            ....:     def list(self): return [int(self)]
+            sage: class TaggedFloat(float):
+            ....:     def degree(self): return 0
+            ....:     def list(self): return [float(self)]
+            sage: R(Indexed()), R(TaggedInt(4)), R(TaggedFloat(4.0))
+            (4, 4, 4)
         """
         B = self._base
         if isinstance(x, Polynomial_ff):
@@ -4005,8 +4175,17 @@ class PolynomialRing_ff_:
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]))
             return r if isinstance(r, Polynomial_ff) and r._ring is self else self(r)
-        if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, (FiniteFieldElement, IntegerMod)):
+        if _has_coefficients(x) or _is_symbolic(x):
             return Polynomial_ff(self, [B(c) for c in x.list()])
+        if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, (FiniteFieldElement, IntegerMod, int, float)):
+            # (another object that only looks like a polynomial converts as an integer by its __index__ or _integer_,
+            # as in Sage, and is refused otherwise: never by its list(), int() or lift(); an int or float subclass is
+            # its number (Codex, #10592))
+            if hasattr(x, "__index__"):
+                return Polynomial_ff(self, [B(x.__index__())])
+            if not hasattr(x, "_integer_"):
+                raise TypeError("unable to convert %r to %r" % (x, self))
+            return Polynomial_ff(self, [B(x._integer_(_sa().ZZ))])
         return Polynomial_ff(self, [B(x)])
 
     def __eq__(self, other):

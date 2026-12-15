@@ -166,7 +166,7 @@ function pinPackages() {
 // Int32 [0] the state, [1] the length, then UTF-8 JSON), once, in a buffer of
 // exactly the size the worker makes; the answers come checked
 // (web/notebook/live-data.js), and the worker checks them again.
-const LIVE_BUFFER = 8 + (8 << 20);
+const LIVE_BUFFER = 8 + 2 * (4 << 20) + 64; // src/live-data.ts's 8 + LIVE_MAX_BYTES
 function writeLive(buffer, a) {
   if (!(typeof SharedArrayBuffer === "function" && buffer instanceof SharedArrayBuffer) || buffer.byteLength !== LIVE_BUFFER) return;
   const ctl = new Int32Array(buffer, 0, 2);
@@ -462,7 +462,8 @@ export class WorkerKernel {
    * for the journal), clock (TimeTravel replay: the clock values to replay),
    * forget (global names to delete first: the reactive notebook), mangle
    * (the cell's `_` names are its own: the reactive notebook), seed (64 hex
-   * digits: the run's entropy, the reactive notebook's per-cell seeds)}
+   * digits: the run's entropy, the reactive notebook's per-cell seeds), stopGroup (the Run all it is part of: the
+   * interpreter skips the group's runs after one of them fails, src/notebook-session.ts)}
    * The sink's done(ms, {error, interrupted, exited, files}) says whether the code
    * raised (interrupted: KeyboardInterrupt from interrupt()), whether a repl
    * run left its prompt (exited: exit() or quit(), the Console's), and
@@ -473,7 +474,7 @@ export class WorkerKernel {
     this.retryStart();
     const id = this.nextId++;
     this.pending.set(id, sink);
-    const forget = { ...(opts.forget?.length ? { forget: [...opts.forget] } : {}), ...(opts.mangle && opts.cell ? { mangle: String(opts.cell).replace(/[^A-Za-z0-9]/g, "") } : {}), ...(opts.seed ? { seed: opts.seed } : {}), ...(opts.scoped && Object.keys(opts.scoped).length ? { scoped: { ...opts.scoped } } : {}), ...(Array.isArray(opts.above) ? { above: [...opts.above] } : {}) };
+    const forget = { ...(opts.forget?.length ? { forget: [...opts.forget] } : {}), ...(opts.mangle && opts.cell ? { mangle: String(opts.cell).replace(/[^A-Za-z0-9]/g, "") } : {}), ...(opts.seed ? { seed: opts.seed } : {}), ...(opts.scoped && Object.keys(opts.scoped).length ? { scoped: { ...opts.scoped } } : {}), ...(Array.isArray(opts.above) ? { above: [...opts.above] } : {}), ...(typeof opts.stopGroup === "string" ? { stopGroup: opts.stopGroup } : {}) };
     const run = { kind: "code", code, mode: opts.mode, ...(opts.repl ? { repl: true } : {}), ...(opts.cell ? { cell: opts.cell } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...forget };
     // (what the run is, and the document version its code is from, are taken
     // now ("execute"); it goes to the worker once the start is done, and into

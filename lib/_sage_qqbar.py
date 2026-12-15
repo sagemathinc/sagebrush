@@ -46,6 +46,16 @@ def _rnd(q, up, bits=PREC):
     return v if q > 0 else -v
 
 
+def _sa_RDF():
+    import sage_all
+    return sage_all.RDF
+
+
+def _sa_mod():
+    import sage_all
+    return sage_all
+
+
 class _Iv:
     """A real interval [lo, hi] with endpoints of PREC bits."""
     __slots__ = ("lo", "hi")
@@ -1025,6 +1035,12 @@ class AlgebraicNumber:
         return self._new(None, [_F(1)], _civ_rational(_F(1))) / self
 
     def __pow__(self, e, mod=None):
+        if mod is not None:
+            # (Sage's TypeError: the modulus was dropped, pow(AA(2), 3, 5) was 8; audit B1876)
+            raise TypeError("pow() with a modulus is not supported for algebraic numbers")
+        r = self._inexact_pow(e)
+        if r is not NotImplemented:
+            return r
         e = _F(e) if not isinstance(e, AlgebraicNumber) else e
         if isinstance(e, AlgebraicNumber):
             if not e._is_rational():
@@ -1046,6 +1062,26 @@ class AlgebraicNumber:
                 b = b * b
         return r
 
+    def _inexact_pow(self, e):
+        """self^e for an inexact real exponent, as Sage's (audit B1876, Codex review of #9255), else
+        NotImplemented: a Python float gives Python's own power of float(self) for an algebraic real
+        (8.0; a complex number for a negative base) and CDF's for any other; an RDF or RealField(p)
+        exponent computes in that field for an algebraic real and in CDF or ComplexField(p) otherwise.
+        An int, rational or algebraic exponent (an int subclass included, whatever its name) is exact."""
+        if isinstance(e, (int, _F, AlgebraicNumber)):
+            return NotImplemented
+        sa = _sa_mod()
+        real = isinstance(self, AlgebraicReal)
+        if type(e) is float:
+            return float(self) ** e if real else sa.CDF(self) ** sa.RDF(e)
+        P = e.parent() if hasattr(e, "parent") else None
+        if P is None or getattr(P, "is_exact", lambda: True)() or not str(P).startswith("Real"):
+            return NotImplemented
+        if real:
+            return P(self) ** e
+        CP = sa.CDF if P is sa.RDF else sa.ComplexField(P.precision())
+        return CP(self) ** e
+
     def __abs__(self):
         return self.abs()
 
@@ -1056,6 +1092,20 @@ class AlgebraicNumber:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
+        x = _exact_of_inexact(o)
+        if x is not None:
+            # (a float or a real number of a fixed precision is compared by its exact binary value, which is what
+            # its hash follows: AA(1)/2 == 0.5 True, AA(1)/10 == 0.1 False, B1931)
+            if x is False:
+                return False
+            # (only where the other side hashes as that exact value, so == always agrees with hash: RR(2)^1024 hashes
+            # as a float's overflow, not as 2^1024, so it is compared as before, B1931)
+            try:
+                same_hash = hash(o) == hash(x)
+            except TypeError:
+                same_hash = False
+            if same_hash:
+                o = x
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -1161,6 +1211,60 @@ class AlgebraicNumber:
     def _sym(self):
         re = self._approx(60)[0]
         return _sa().Rational._from_coprime_ints(re.numerator, re.denominator) if re.denominator != 1 else _sa().Integer(re.numerator)
+
+    def _symbolic_(self, R=None):
+        """SR(self): a rational number or a Gaussian rational a + b*I exactly,
+        as Sage prints them; None for any other algebraic number (Sage keeps
+        it in SR as a numeric constant printed as its interval, which
+        sagebrush's symbolic numbers don't have), so an operation with an
+        expression falls to the algebraic number's own and SR() refuses it.
+
+        EXAMPLES::
+
+            sage: SR(AA(1/5)), SR(QQbar(1 + 2*I))
+            (1/5, 2*I + 1)
+        """
+        import _sage_expr
+        if self._gen is None:
+            return self._q()
+        gc = self._gaussian_coords()
+        if gc is None:
+            gc = self._gaussian_value()
+            if gc is None:
+                return None
+        return _sage_expr._expr(gc[0]) + _sage_expr._expr(gc[1]) * _sage_expr.I
+
+    def _gaussian_value(self):
+        """[a, b] with this number a + b*I for rationals a, b, from its
+        minimal polynomial, whatever its generator (QQbar(2*I).sqrt() is
+        1 + I); else None.  A Gaussian rational with b != 0 has minimal
+        polynomial m2 x^2 + m1 x + m0 with -disc a rational square, and is
+        the one of a +- s I whose imaginary part has its sign."""
+        g = self._gen
+        if g is None or g.real:
+            # (its value is rational, or real and irrational)
+            return None
+        try:
+            m = self._minpoly_coeffs()
+            if len(m) == 2:
+                return [_F(-m[0], m[1]), _F(0)]
+            if len(m) != 3:
+                return None
+            m0, m1, m2 = m
+            s = _rational_sqrt(_F(4 * m0 * m2 - m1 * m1, 4 * m2 * m2))
+            if s is None or s == 0:
+                return None
+            # (the sign of the imaginary part: this number minus its real part
+            # is +-s I, in its own generator, and its certified enclosure
+            # away from 0 has the sign; imag() combines this number with its
+            # conjugate, which could not identify the minimal polynomial of
+            # 1 + I/10^200 written in a degree-4 generator)
+            a = _F(-m1, 2 * m2)
+            return [a, s if (self - a)._civ_nonzero().im.lo > 0 else -s]
+        except ArithmeticError:
+            # (not identified: no exact form, so an operation with an
+            # expression falls to the number's own arithmetic)
+            return None
 
     # ---- algebra
     def _minpoly_coeffs(self):
@@ -1656,9 +1760,25 @@ def _combine(a, b, op, T, civ):
     fs = _factor(cp)
     res = {"+": lambda x, y: x + y, "-": lambda x, y: x - y, "*": lambda x, y: x * y, "/": lambda x, y: x / y}[op]
 
+    def significant(z, digits):
+        # (z, nonzero, to `digits` significant digits, not absolute ones: a product or quotient's
+        # value is only as good as its operands' relative precision. A factor near 0, sqrt(2)
+        # less a 188-digit rational, read to 40 absolute digits, is 0, and (~x)*x selected the
+        # factor whose root is near 0: audit B1876)
+        d = digits + 10
+        for _ in range(16):
+            v = z._approx(d)
+            if abs(v[0]) + abs(v[1]) > _F(1, 10 ** max(1, d - digits - 5)):
+                return v
+            d *= 2
+        return v
+
     class _Probe:
         def _approx(self, digits):
-            x, y = a._approx(digits + 10), b._approx(digits + 10)
+            if op in "*/":
+                x, y = significant(a, digits), significant(b, digits)
+            else:
+                x, y = a._approx(digits + 10), b._approx(digits + 10)
             u, v = complex(0), complex(0)
             xr, xi, yr, yi = x[0], x[1], y[0], y[1]
             if op == "+":
@@ -1699,6 +1819,48 @@ def _same_gen_elements(rows):
 
 
 # ------------------------------------------------------------------ conversion
+
+_INEXACT_REAL = ("RealNumberMP", "RealNumber", "_RealLiteral", "_RealLiteralMP", "RealDoubleElement")
+_INEXACT_COMPLEX = ("ComplexNumberMP", "ComplexNumber")
+
+
+def _exact_of_inexact(o):
+    """For a float, or a Sage real or real-valued complex number of a fixed precision: the algebraic number it is
+    exactly (a decimal literal too: its binary value, which its hash follows), or False when it is not finite; None
+    for anything else, a nonreal complex included (compared as before, so == always agrees with hash)."""
+    from math import isfinite
+    t = type(o).__name__
+    if isinstance(o, bool) or isinstance(o, int):
+        return None
+    if isinstance(o, float) and t not in _INEXACT_REAL or t == "RealDoubleElement":
+        f = float(o)
+        return AlgebraicNumber(None, [_F(f)], None) if isfinite(f) else False
+    if isinstance(o, complex):
+        if not (isfinite(o.real) and isfinite(o.imag)):
+            return False
+        # (a complex with an imaginary part hashes as Python's complex, which no algebraic number's hash matches: kept
+        # unequal, as before, so equal values always hash alike)
+        return None if o.imag else AlgebraicNumber(None, [_F(o.real)], None)
+    if t in _INEXACT_REAL:
+        try:
+            if o.is_infinity() or o.is_NaN():
+                return False
+            return AlgebraicNumber(None, [_F(o.exact_rational())], None)
+        except Exception:
+            return None
+    if t in _INEXACT_COMPLEX:
+        re, im = _exact_of_inexact(o.real()), _exact_of_inexact(o.imag())
+        if re is False or im is False:
+            return False
+        if re is None or im is None:
+            return None
+        # (a real-valued complex is its real part only where it hashes as that part, so == agrees with hash)
+        try:
+            return re if not im and hash(o) == hash(re) else None
+        except TypeError:
+            return None
+    return None
+
 
 def _convert(x):
     """An AlgebraicNumber from x (int, rational, algebraic number, exact

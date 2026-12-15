@@ -1,0 +1,105 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+int-bool ['object', 'object']
+  col 0 ['int', 'bool'] ['1', 'True']
+  col 1 ['int', 'bool'] ['0', 'False']
+  iloc[0, 0] int 1
+  rows [['int', 'int'], ['bool', 'bool']]
+int-bool transpose() ['object', 'object']
+  col 0 ['int', 'bool'] ['1', 'True']
+  col 1 ['int', 'bool'] ['0', 'False']
+  iloc[0, 0] int 1
+  rows [['int', 'int'], ['bool', 'bool']]
+float-bool ['object', 'object']
+  col 0 ['float', 'bool'] ['1.5', 'True']
+  col 1 ['float', 'bool'] ['2.0', 'False']
+  iloc[0, 0] float 1.5
+  rows [['float', 'float'], ['bool', 'bool']]
+int-float ['float64', 'float64']
+  col 0 ['float', 'float'] ['1.0', '0.5']
+  col 1 ['float', 'float'] ['2.0', '1.5']
+  iloc[0, 0] float64 np.float64(1.0)
+  rows [['float', 'float'], ['float', 'float']]
+int-str ['object', 'object']
+  col 0 ['int', 'str'] ['1', "'x'"]
+  col 1 ['int', 'str'] ['2', "'y'"]
+  iloc[0, 0] int 1
+  rows [['int', 'int'], ['str', 'str']]
+int32-bool ['object', 'object']
+  col 0 ['int', 'bool'] ['7', 'True']
+  col 1 ['int', 'bool'] ['8', 'False']
+  iloc[0, 0] int 7
+  rows [['int', 'int'], ['bool', 'bool']]
+uint8-bool ['object', 'object']
+  col 0 ['int', 'bool'] ['200', 'False']
+  col 1 ['int', 'bool'] ['1', 'True']
+  iloc[0, 0] int 200
+  rows [['int', 'int'], ['bool', 'bool']]
+int-int ['int64', 'int64']
+  col 0 ['int', 'int'] ['1', '3']
+  col 1 ['int', 'int'] ['2', '4']
+  iloc[0, 0] int64 np.int64(1)
+  rows [['int', 'int'], ['int', 'int']]
+bool-bool ['bool', 'bool']
+  col 0 ['bool', 'bool'] ['True', 'False']
+  col 1 ['bool', 'bool'] ['False', 'False']
+  iloc[0, 0] bool np.True_
+  rows [['bool', 'bool'], ['bool', 'bool']]
+int-bool T.T ['object', 'object']
+  col 0 ['int', 'int'] ['1', '0']
+  col 1 ['bool', 'bool'] ['True', 'False']
+  iloc[0, 0] int 1
+  rows [['int', 'bool'], ['int', 'bool']]
+object of NumPy scalars-int ['object', 'object']
+  col 0 ['int64', 'int'] ['np.int64(5)', '1']
+  col 1 ['str', 'int'] ["'x'", '2']
+  iloc[0, 0] int64 np.int64(5)
+  rows [['int64', 'str'], ['int', 'int']]
+object of NumPy scalars-bool ['object', 'object']
+  col 0 ['float32', 'bool'] ['np.float32(1.5)', 'True']
+  col 1 ['bool', 'bool'] ['np.True_', 'False']
+  iloc[0, 0] float32 np.float32(1.5)
+  rows [['float32', 'bool'], ['bool', 'bool']]
+stored float32 True 16777216.0
+stored float32 True 16777216.0
+bool categories-int ['object', 'object', 'object']
+  col 0 ['bool', 'int'] ['True', '1']
+  col 1 ['bool', 'int'] ['True', '2']
+  col 2 ['bool', 'int'] ['False', '3']
+  iloc[0, 0] bool True
+  rows [['bool', 'bool', 'bool'], ['int', 'int', 'int']]
+paid sum 2
+int categories-bool ['object', 'object', 'object']
+  col 0 ['int', 'bool'] ['1', 'True']
+  col 1 ['int', 'bool'] ['2', 'False']
+  col 2 ['int', 'bool'] ['1', 'True']
+  iloc[0, 0] int 1
+  rows [['int', 'int', 'int'], ['bool', 'bool', 'bool']]
+int8 categories-str ['object', 'object', 'object']
+  col 0 ['int', 'str'] ['1', "'a'"]
+  col 1 ['int', 'str'] ['2', "'b'"]
+  col 2 ['int', 'str'] ['1', "'c'"]
+  iloc[0, 0] int 1
+  rows [['int', 'int', 'int'], ['str', 'str', 'str']]
+str categories-int ['object', 'object', 'object']
+  col 0 ['str', 'int'] ["'x'", '1']
+  col 1 ['str', 'int'] ["'y'", '2']
+  col 2 ['str', 'int'] ["'x'", '3']
+  iloc[0, 0] str 'x'
+  rows [['str', 'str', 'str'], ['int', 'int', 'int']]

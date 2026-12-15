@@ -50,12 +50,17 @@ test("each widening operation is refused one byte under the typed buffers it all
       "OUT65 = np.zeros((3, 65), complex)",
       "C2 = rng.standard_normal((50, 40)) + 1j * rng.standard_normal((50, 40))",
       "S = rng.standard_normal((40, 40)); SPD = S @ S.T + 40 * np.eye(40); V = rng.standard_normal(40); BM = rng.standard_normal((40, 5))",
+      "CEYE = np.eye(2, dtype=complex)",
       "TALL = rng.standard_normal((90, 12)); WIDE = TALL.T.copy(); ROT = np.array([[0.0, -1.0], [1.0, 0.0]])",
       // (cholesky's engine/nd module is loaded once, at the session's first call that uses it (src/runtime/nd.ts;
       // from n = 48), as the PNG module is: that load is not the operation's work)
       "S6 = rng.standard_normal((60, 60)); L.cholesky(S6 @ S6.T + 60 * np.eye(60))",
       "SPDI = 2 * np.eye(1024, dtype=np.int64)",
       "SPDT = (2.0 * np.eye(900))[::-1, ::-1].T",
+      // (einsum's sums of products and batched matmul in NumPy's layout: the output their only typed buffer, admitted
+      // before it is made; Codex review of #9311)
+      "E16 = np.ones(16); E2 = rng.standard_normal((40, 30)).T[:, ::-1]; E32 = rng.standard_normal(500).astype(np.float32)",
+      "BT = np.ones((5, 6, 1, 1)).swapaxes(0, 1); ONE = np.ones((1, 1)); CBT = (np.ones((5, 6, 2, 2)) + 1j).swapaxes(0, 1); CTWO = np.ones((2, 2), complex)",
       // (upper_inverse, Rill's chol2inv: a contiguous U and a transposed view of one, which view() copies)
       "UT = rng.standard_normal((70, 70)) + 70 * np.eye(70); UTV = UT.T.copy().T",
     ].join("\n"),
@@ -74,6 +79,11 @@ test("each widening operation is refused one byte under the typed buffers it all
     ["sum complex over axis 1", () => call("N", "sum", [g("C2"), 1])],
     ["matmul", () => call("N", "matmul", [g("A"), g("B")])],
     ["matmul complex", () => call("N", "matmul", [g("CA"), g("CB")])],
+    ["einsum i,i->i", () => call("N", "einsum_sop", [Obj.tuple([g("E16"), g("E16")]), "i,i->i", "float64"])],
+    ["einsum of a reversed view", () => call("N", "einsum_sop", [Obj.tuple([g("E2")]), "ij->j", "float64"])],
+    ["einsum cast, three operands", () => call("N", "einsum_sop", [Obj.tuple([g("E32"), g("E32"), g("E32")]), "i,i,i->i", "float64"])],
+    ["batched matmul, transposed batch", () => call("N", "matmul", [g("BT"), g("ONE")])],
+    ["batched matmul complex, transposed batch", () => call("N", "matmul", [g("CBT"), g("CTWO")])],
     ["nonzero", () => call("N", "nonzero", [g("MASK")])],
     ["fancy index", () => Obj.callObj(Obj.getattr(g("F2"), "__getitem__"), [g("IDX")])],
     ["tobytes int64", () => call("N", "_tobytes", [g("I64")])],
@@ -98,6 +108,8 @@ test("each widening operation is refused one byte under the typed buffers it all
     ["eigh", () => call("L", "eigh", [g("SPD"), false])],
     ["eig", () => call("L", "eig", [g("S"), false])],
     ["eig complex", () => call("L", "eig", [g("ROT"), false])],
+    // (numpy.linalg.eig of a complex matrix: Python over the runtime's arrays, admitted at its start)
+    ["eig of a complex matrix", () => Obj.callObj(Obj.getattr(Obj.getattr(g("np"), "linalg"), "eig"), [g("CEYE")])],
     ["svd tall", () => call("L", "svd", [g("TALL"), false, true])],
     ["svd tall full", () => call("L", "svd", [g("TALL"), true, true])],
     ["svd wide full", () => call("L", "svd", [g("WIDE"), true, true])],

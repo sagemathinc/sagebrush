@@ -1,91 +1,37 @@
-# Rill corpus: the call of a builtin's warning that has none of its own (#10214): R names the innermost function call
-# running, never the builtin.  Each case runs in a fresh R session; its recorded output is test_3.out.json
-# (run.py --regen).
-#-- warncall-in-function
-f <- function() as.integer("b")
-f()
-#-- warncall-nested
-f <- function() as.integer("b")
-g <- function() f()
-g()
-#-- warncall-argument
-h <- function(x) as.numeric(x)
-h("z")
-#-- warncall-cumsum
-k <- function() cumsum(c(.Machine$integer.max, 1L))
-k()
-#-- warncall-modulus
-m <- function() 1e300 %% 3
-m()
-#-- warncall-two
-r <- function() { x <- as.integer("a"); y <- as.integer("b"); 1 }
-r()
-#-- warncall-promise
-f <- function(x) x
-f(as.integer("a"))
-#-- warncall-top-level
-as.integer("top")
-#-- warncall-log-base
-f <- function() log(-1, 2)
-f()
-#-- warncall-switch-factor
-q <- function() switch(factor("a"), a = 1)
-q()
-#-- warncall-switch-factor-top
-switch(factor("b"), a = 1, b = 2)
-#-- warncall-recall
-f <- function(n) if (n > 0) Recall(n - 1) else as.integer("z")
-f(1)
-#-- warncall-closure-builtin-argument
-f <- function() mean(as.integer("a"))
-f()
-g <- function() paste(as.integer("a"))
-g()
-h <- function() rev(as.integer("a"))
-h()
-#-- warncall-closure-builtin-print-format
-f <- function() format(as.integer("a"))
-f()
-g <- function() print(as.integer("a"))
-g()
-#-- warncall-do-call-argument
-f2 <- function(x) x
-f <- function() do.call("f2", list(as.integer("g")))
-f()
-#-- warncall-primitive-argument
-f <- function() sum(as.integer("a"))
-f()
-g <- function() c(as.integer("a"))
-g()
-h <- function() { y <- as.integer("a") + 1; y }
-h()
-#-- warncall-closure-builtin-top-level
-mean(as.integer("a"))
-#-- warncall-function-expression
-(function() as.integer("a"))()
-#-- warncall-list-field
-fs <- list(f = function() as.integer("a"))
-fs$f()
-fs[["f"]]()
-#-- warncall-parenthesized-and-returned
-h <- function() as.integer("a")
-(h)()
-mk <- function() function() as.integer("b")
-mk()()
-#-- warncall-alias
-g <- mean
-g(as.integer("a"))
-k <- function() { g <- mean; g(as.integer("b")) }
-k()
-#-- warncall-ifelse
-f <- function() ifelse(TRUE, as.integer("a"), 0)
-f()
-ifelse(c(TRUE, FALSE), 1, as.integer("z"))
-#-- warncall-ifelse-error
-f <- function() ifelse(TRUE, stop("y"), 0)
-f()
-#-- warncall-outer-under-print
-print(outer(1e300, 3, "%%"))
-x <- outer(1e300, 3, "%%")
-f <- function() print(outer(1e300, 3, "%%"))
-f()
+# Rill corpus: numbers in a deparsed call follow options(scipen) (15 significant digits; digits doesn't apply): the error header, printed calls, formulas and closures (#3553, #3707).
+#-- scipen-error-header
+options(scipen = -5); log(-1, "a")
+#-- scipen-warning-header
+options(scipen = -5); sqrt(-1)
+#-- scipen-digits-not-applied
+options(digits = 3); sqrt(-1.23456)
+#-- scipen-quote
+options(scipen = -5); quote(f(10))
+#-- scipen-print-quote
+options(scipen = -5); print(quote(f(10)))
+#-- scipen-quote-numbers
+options(scipen = -5); quote(f(1.5, 100000, 1e-20, 0.1, 10L, NA_real_, Inf, -Inf, NaN))
+#-- scipen-quote-complex
+options(scipen = -5); quote(f(1 + 2i, -2i, 2 * 3i, 3i:2))
+#-- scipen-quote-complex-na
+options(scipen = -5); quote(f(complex(real = NaN, imaginary = 10)))
+#-- scipen-positive
+options(scipen = 5); quote(f(1e10, 1e-10, 123456789012, 0.0001))
+#-- scipen-default-quote
+quote(f(1e5, 1e15, 1e-5, 123456.7))
+#-- scipen-formula
+options(scipen = -5); y ~ x + 10
+#-- scipen-closure
+options(scipen = -5); f <- function(x = 10) x + 2.5; f
+#-- scipen-clamped-call
+options(scipen = -99)
+#-- scipen-on-exit-after-error
+f <- function(x) { on.exit(options(scipen = -5)); stop("oops") }; f(10)
+#-- scipen-on-exit-restores-after-error
+options(scipen = -5); f <- function(x) { on.exit(options(scipen = 0)); stop("oops") }; f(10)
+#-- scipen-on-exit-inner-call
+options(scipen = -5); g <- function(x, z) stop("e"); h <- function(y) { on.exit(options(scipen = 0)); g(y, 10) }; h(1)
+#-- scipen-fixed-field-padding
+options(scipen = 20); quote(f(1e23, -1e23, 1e23i, 1e22, 1e300))
+#-- scipen-fixed-field-padding-error
+options(scipen = 20); f <- function(x) stop("e"); f(1e23)

@@ -52,6 +52,13 @@ def _round_q(n, d, prec, rnd="RNDN", shift=0):
     """(m, e): the rational n/d * 2^shift (d > 0) rounded to prec bits."""
     if n == 0:
         return 0, 0
+    # (plain ints: an int subclass with fixed-width arithmetic of its own, a
+    # NumPy integer scalar, wraps the shifts below and never leaves the
+    # loop, #15491: np.int64(1) + RealField(80)(0) hung)
+    if type(n) is not int and isinstance(n, int):
+        n = int.__index__(n)
+    if type(d) is not int and isinstance(d, int):
+        d = int.__index__(d)
     neg = n < 0
     a = abs(n)
     e = a.bit_length() - d.bit_length() - prec
@@ -1511,11 +1518,14 @@ def _to_real(R, x, base=10):
                 raise TypeError("unable to convert %r to a real number" % (x,))
             v = v._re
         return _to_real(R, v)
-    if type(x).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+    if _is_algebraic(x):
         # correctly rounded from certified balls (a fixed prec + 10 digits
         # gave wrong digits, 0 or the wrong sign after cancellation)
         if not x._is_real():
             raise TypeError("unable to convert %r to a real number" % (x,))
+        if x._is_rational() and x._q() == 0 and getattr(R, "_rnd", "RNDN") == "RNDU":
+            # (Sage's AA(0) rounded up is -0, so 1/it is -infinity: audit B1876; QQ(0) stays +0)
+            return -_to_real(R, 0)
         return _to_real(R, x._rounded(lambda v: _to_real(R, v), prec)[0])
     try:
         return _to_real(R, _F(x))
@@ -4402,7 +4412,7 @@ class ComplexField_:
             if isinstance(v, ComplexNumberMP):
                 return ComplexNumberMP(self, R(v._re), R(v._im))
             return ComplexNumberMP(self, R(v), R(0))
-        if type(x).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+        if _is_algebraic(x):
             # each part correctly rounded, from certified balls
             re, im = x._rounded(R, self._prec)
             return ComplexNumberMP(self, R(re), R(im))
@@ -4655,6 +4665,11 @@ class ComplexNumberMP:
         return complex(float(self._re), float(self._im))
 
     def __hash__(self):
+        # (a complex number with no imaginary part hashes as its real part, which equals it, so hash follows ==:
+        # a set of ComplexField(54)(1/2) is the set of 1/2. Sage's sets keep them apart only because its hashes
+        # differ across parents; a known difference, B1320)
+        if self._im == 0:
+            return hash(self._re)
         return hash((self._re, self._im))
 
     def _c(self, o):
@@ -4846,6 +4861,10 @@ class ComplexNumberMP:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
+        if isinstance(o, (str, bytes)):
+            # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
+            # ComplexField(54)("1") reads it, B1931)
+            return False
         o = self._c(o)
         return o is not None and self._re == o._re and self._im == o._im
 
@@ -5466,6 +5485,10 @@ def _ev(s, R, prec):
             raise NotImplementedError("log_gamma of a negative real at more than 53 bits is not available in sagebrush yet")
         if name in ("abs",):
             return a._x_abs() if isinstance(a, ComplexNumberMP) else abs(a)
+        if name in ("arctanh", "arccosh") and len(args) == 1 and not isinstance(a, ComplexNumberMP):
+            v = _ev_arc_hyp(name, a, op[1], R, prec)
+            if v is not None:
+                return v
         if isinstance(a, ComplexNumberMP):
             # (the evaluator's own versions, at 20 more bits: Sage's
             # step-by-step ones are the operators' and methods')
@@ -5488,6 +5511,52 @@ def _ev(s, R, prec):
     raise TypeError("cannot evaluate %r numerically" % (e,))
 
 
+def _ev_arc_hyp(name, a, arg_s, R, prec):
+    """arctanh or arccosh of the real a (its expression arg_s) as Sage's, also off the real domain (audit
+    B1901): arctanh(x) for |x| > 1 is log((x + 1)/(x - 1))/2 + sign(x) pi/2 i, arccosh(x) for x <= -1 is
+    -arccosh(-x) + pi i, and for |x| < 1 it is arccos(x) i (Sage's NaN for x = +-1/2 is a known
+    difference). An exact rational is taken exactly, at the precision its size needs, so 1 + 2^-53 is not
+    the pole 1 and -2^1024 not an infinity. At the infinities Sage's values: arctanh(+-oo) is -+pi/2 i,
+    arccosh(+-oo) is +infinity. None where the real method is right as it is."""
+    q = None
+    if arg_s.startswith("n"):
+        num, den = arg_s[1:].rstrip(";").split("/")
+        q = _F(int(num), int(den))
+    special = getattr(a, "_special", None)
+    if q is None and special in ("+inf", "-inf"):
+        if name == "arccosh":
+            return RealNumberMP(R, 0, 0, "+inf")
+        C = ComplexField_(prec)
+        half_pi = R(0).arccos()
+        return ComplexNumberMP(C, R(0), -half_pi if special == "+inf" else half_pi)
+    if q is None:
+        # (only an exact rational is taken exactly: another argument, exp(-50000) or sqrt(2), keeps the
+        # real method, as before (Codex's review of #9978: a capped exact reading lost exp(-50000)))
+        return None
+    extra = q.numerator.bit_length() + q.denominator.bit_length()
+    if extra > 1 << 16:
+        # (past 65536 bits the real method, as before, rather than a capped and so inexact reading)
+        return None
+    W = RealField(prec + 20 + extra)
+    one = _F(1)
+    if name == "arctanh":
+        if abs(q) == 1:
+            return None
+        re = W((one + q) / (one - q) if abs(q) < 1 else (q + one) / (q - one)).log() / 2
+        if abs(q) < 1:
+            return R(re)
+        half_pi = W(0).arccos()
+        return ComplexNumberMP(ComplexField_(prec), R(re), R(half_pi if q > 0 else -half_pi))
+    # arccosh
+    if abs(q) < 1:
+        return ComplexNumberMP(ComplexField_(prec), R(0), R(W(q).arccos()))
+    m = abs(q)
+    re = (W(m) + W(m * m - one).sqrt()).log() if m != 1 else W(0)
+    if q > 0:
+        return R(re)
+    return ComplexNumberMP(ComplexField_(prec), R(-re), R(W(-1).arccos()))
+
+
 def _bits_to_float(h):
     """The double with the IEEE bits h (hexadecimal), as a Fraction."""
     b = int(h, 16)
@@ -5506,6 +5575,15 @@ def _simplify(v):
     if isinstance(v, ComplexNumberMP) and v._im.is_zero():
         return v._re
     return v
+
+
+def _is_algebraic(x):
+    """Whether x is an element of AA or QQbar (by its class, not its class's name: an int subclass named
+    AlgebraicReal is an int; Codex review of #9255)."""
+    if type(x).__name__ not in ("AlgebraicNumber", "AlgebraicReal"):
+        return False
+    from _sage_qqbar import AlgebraicNumber
+    return isinstance(x, AlgebraicNumber)
 
 
 def N(x, prec=None, digits=None):
@@ -5706,6 +5784,23 @@ class RealIntervalField_:
             return self._mk(min(_exact_lo(x, p), _exact_lo(y, p)), max(_exact_hi(x, p), _exact_hi(y, p)))
         if isinstance(x, RealIntervalElement):
             return self._mk(x._lo, x._hi)
+        if _is_algebraic(x):
+            # (an algebraic real: a rational one is a point, another its certified ball rounded
+            # outward, as Sage's RIF(AA(2).sqrt()); it was a TypeError, audit B1876. The ball is refined
+            # until it is narrower than the field's precision at its value, so a value left by cancellation,
+            # 10^40 sqrt(2) less a close integer, gets an enclosure of its own size; Codex review of #9255)
+            if not x._is_real():
+                raise TypeError("unable to convert %r to a real interval" % (x,))
+            if x._is_rational():
+                return self._mk(x._q(), x._q())
+            d = int(self._prec * 0.30103) + 20
+            for _ in range(12):
+                re, im, err = x._ball(d)
+                re, err = _F(re), _F(err)
+                if err == 0 or (re != 0 and err * (2 ** (self._prec + 2)) <= abs(re)):
+                    break
+                d *= 2
+            return self._mk(re - err, re + err)
         if isinstance(x, (int, _F)) or type(x).__name__ in ("Integer", "Rational"):
             q = _F(x)
             return self._mk(q, q)
@@ -5799,6 +5894,16 @@ class RealIntervalElement:
 
         sage: I = RIF(1/3); I, I.lower(), I.upper(), I.endpoints()
         (0.3333333333333334?, 0.333333333333333, 0.333333333333334, (0.333333333333333, 0.333333333333334))
+
+    Membership of an algebraic real is decided from its exact value, refined
+    as far as needed. Known difference from Sage, by ruling (correctness over
+    bug-compatibility, #9255): Sage decides from whatever interval the number
+    holds at that moment, so a fresh ``AA(2).sqrt()^2 in RIF(2)`` is False
+    there and becomes True once the value has been compared with 2. The
+    value is exactly 2, so here it is True from the start:
+
+        sage: AA(1) in RIF(0, 2), AA(3) in RIF(0, 2), AA(2).sqrt()^2 in RIF(2)
+        (True, False, True)
 
     Powers are tight (an even power of an interval containing 0 starts at 0),
     and the printing follows sage.rings.real_mpfi.printing_style:
@@ -5968,6 +6073,14 @@ class RealIntervalElement:
         return self._lo <= 0 <= self._hi
 
     def __contains__(self, x):
+        # (whether x lies in the interval; an algebraic real by its exact value:
+        # see the class's examples for the known difference from Sage)
+        if _is_algebraic(x):
+            # (an algebraic real by its enclosure: AA(1) in RIF(0, 2) was False, audit B1876)
+            try:
+                x = self._F_(x)
+            except TypeError:
+                return False
         if isinstance(x, RealIntervalElement):
             # (an interval is in another when it is enclosed by it)
             return self._lo <= x._lo and x._hi <= self._hi
