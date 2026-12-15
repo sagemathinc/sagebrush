@@ -97,3 +97,87 @@ for on, s in ON.items():
         case("edge/%s-on-%s" % (name, on), lambda s=s, target=target: pd.Series(s, index=target).tolist())
         case("edge-frame-float/%s-on-%s" % (name, on),
              lambda s=s, target=target: pd.DataFrame({"x": s}, index=target, dtype=float)["x"].tolist())
+
+# missing labels (#15967): the target's (None, NaN, NaT, and the strings pandas reads as NaT) and the source's
+# (a NaT, None or NaN key) across the four constructors, with and without dtype=. None, NaN and NaT are told apart:
+# NaT finds a DatetimeIndex's NaT, a str index's NaN is found by NaN (and None among strings), an index of objects
+# finds None and NaN by each other; a target of strings with a None or NaN is read as times on a DatetimeIndex, with
+# a NaT it is not; a nested dict on a target holding a missing label aligns as the other constructors do
+A, B = "2024-01-01", "2024-01-02"
+TA, TB = pd.Timestamp(A), pd.Timestamp(B)
+DA, DB = dt.date(2024, 1, 1), dt.date(2024, 1, 2)
+N = pd.NaT
+NAN = float("nan")
+
+
+def out(obj):
+    return (obj.tolist(), str(obj.dtype))
+
+
+SRC = {
+    "ts": {TA: 1, TB: 2},
+    "ts-nat": {TA: 1, N: 2},
+    "ts-none": {TA: 1, None: 2},
+    "ts-nan": {TA: 1, NAN: 2},
+    "date": {DA: 1, DB: 2},
+    "date-none": {DA: 1, None: 2},
+    "date-nat": {DA: 1, N: 2},
+    "str": {A: 1, B: 2},
+    "str-none": {A: 1, None: 2},
+}
+MISS = {"none": None, "nan": NAN, "nat": N, "sNaT": "NaT", "sNaN": "NaN", "snan": "nan", "empty": ""}
+TGT = {"str": [A, B], "str-junk-none": [A, "x", None], "str-junk1-nan": [A, "junk1", NAN], "str-blank-none": [A, " ", None]}
+for mn, m in MISS.items():
+    TGT["str-" + mn] = [A, m]
+    TGT["ts-" + mn] = [TA, m]
+    TGT["date-" + mn] = [DA, m]
+    TGT[mn] = [m]
+CTORS = {
+    "series-dict": lambda d, t, f: pd.Series(d, index=t, dtype=f),
+    "series-series": lambda d, t, f: pd.Series(pd.Series(d), index=t, dtype=f),
+    "frame-series": lambda d, t, f: pd.DataFrame({"x": pd.Series(d)}, index=t, dtype=f)["x"],
+    "frame-dict": lambda d, t, f: pd.DataFrame({"x": d}, index=t, dtype=f)["x"],
+}
+for sn, d in SRC.items():
+    for tn, t in TGT.items():
+        for cn, c in CTORS.items():
+            for f in [None, float]:
+                case("missing/%s%s/%s-on-%s" % (cn, "-float" if f else "", sn, tn),
+                     lambda c=c, d=d, t=t, f=f: out(c(d, t, f)))
+
+# strings a DatetimeIndex's target holds beside a date string: pandas' NaT strings, blanks, junk, a day first
+NATTED = pd.Series([1, 2], index=pd.DatetimeIndex([A, None]))
+for st in ["NaT", "nat", "NAT", "NaN", "nan", "NAN", "Nan", "", " ", "junk1", "x", "None", "null", "NA", "31/01/2024",
+           "13/01/2024", "01/02/2024", "20240101"]:
+    case("strings/%r" % st, lambda st=st: pd.Series(NATTED, index=[A, st]).tolist())
+
+# the reviews' witnesses (#15967)
+D = DA
+s = pd.Series([1, 2], index=[TA, N])
+dup = pd.Series([1, 2], index=[TA, TA])
+WITNESS = {
+    "codex1-dict": lambda: pd.Series({TA: 1, N: 2}, index=[TA, N]),
+    "codex1-series": lambda: pd.Series(s, index=[A, "NaT"]),
+    "codex2": lambda: pd.DataFrame({"x": {TA: 1}}, index=[A, None])["x"],
+    "codex2-float": lambda: pd.DataFrame({"x": {TA: 1}}, index=[A, None], dtype=float)["x"],
+    "codex3-frame": lambda: pd.DataFrame({"x": {TA: 1, N: 2}}, index=[None])["x"],
+    "codex3-dict": lambda: pd.Series({D: 1, None: 2}, index=[N]),
+    "codex3-none-nan": lambda: pd.Series({D: 1, None: 2, NAN: 3}, index=[None]),
+    "codex4": lambda: pd.Series({TA: 1}, index=[A, N]),
+    "codex5": lambda: pd.Series({TA: 1}, index=[A, "junk1"]),
+    "codex6-NaN": lambda: pd.Series(pd.Series([1], index=[TA]), index=[A, "NaN"]),
+    "codex6-dayfirst": lambda: pd.Series(pd.Series([1], index=[TA]), index=[A, "31/01/2024"]),
+    "codex6-blank": lambda: pd.Series({TA: 1}, index=[A, " "]),
+    "codex7": lambda: pd.Series(dup, index=[A, "x"]),
+    "codex8": lambda: pd.Series(dup, index=[D, D]),
+    "codex9-ts": lambda: pd.Series({D: 1, TB: 2}, index=[TA, TB]),
+    "codex9-nat": lambda: pd.Series({D: 1, N: 2}, index=[TA, N]),
+    "codex10": lambda: pd.Series({TA: 1, TB: None}, index=[B]),
+    "codex11": lambda: pd.Series(pd.Series([TA], index=[TA]), index=[A, "x"]),
+    "tests4-none": lambda: pd.DataFrame({"a": {TB: 20, pd.Timestamp(2024, 1, 3): 30}},
+                                        index=["2024-01-02", None, "2024-01-03"])["a"],
+    "tests4-nan": lambda: pd.DataFrame({"a": {TB: 20, pd.Timestamp(2024, 1, 3): 30}}, index=["2024-01-02", NAN])["a"],
+    "date-midnight-nat": lambda: pd.DataFrame({"a": {DB: 20}}, index=[N, TB])["a"],
+}
+for wn, fn in WITNESS.items():
+    case("witness/" + wn, lambda fn=fn: out(fn()))
