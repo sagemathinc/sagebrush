@@ -4,6 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { collect, ITEM_OUTPUT_MAX } from "../src/board-run";
 import { readNotebook } from "../src/notebook-run";
 import { hostOpenFlags } from "../src/runtime/modules";
 
@@ -75,11 +76,50 @@ test("--write: each cell's outputs, run time and the order cells finished in; a 
   assert.deepEqual(by("p").outputs, [{ output_type: "stream", name: "stdout", text: "5\n" }]);
   assert.ok(by("q").execution_count < by("p").execution_count, "q finished before p, which reads it");
   assert.equal(typeof by("p").metadata.sagebrush.ms, "number");
-  assert.equal(by("bad").outputs[0].name, "stderr");
+  assert.equal(by("bad").outputs[0].output_type, "error");
+  assert.equal(by("bad").outputs[0].ename, "ZeroDivisionError");
   assert.deepEqual(by("after").outputs, []);
   assert.equal(by("after").execution_count, null);
   assert.deepEqual(saved.metadata.custom, { keep: 1 });
   rmSync(d, { recursive: true, force: true });
+});
+
+for (const mode of ["python", "sage"]) test(`--write: ${mode} SystemExit errors survive a second save, stderr still reported`, () => {
+  const exits = require("../../test/notebook-exits.cjs");
+  const d = folder(), file = join(d, "x.ipynb");
+  try {
+    const cells = [{ src: "import sys" }, ...exits.map(({ code }) => ({ src: code })), { src: "print('before', file=sys.stderr); sys.exit(1)" }];
+    writeFileSync(file, nb(cells, { metadata: { kernelspec: { name: mode, language: mode, display_name: mode } } }));
+    for (let pass = 0; pass < 2; pass++) {
+      const r = run(d, ["x.ipynb", "--write", "--json"]);
+      assert.equal(r.status, 1, r.stderr);
+      const saved = JSON.parse(readFileSync(file, "utf8")), report = json(r);
+      for (const [i, { code, error }] of exits.entries()) {
+        assert.deepEqual(saved.cells[i + 1].outputs, [error], code);
+        assert.equal(report.cells[i + 1].stderr, error.traceback.join("\n") + "\n", code);
+      }
+      assert.deepEqual(saved.cells.at(-1).outputs, [
+        { output_type: "stream", name: "stderr", text: "before\n" },
+        { output_type: "error", ename: "SystemExit", evalue: "1", traceback: ["SystemExit: 1"] },
+      ]);
+    }
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("the error label does not move the terminal cut or keep an oversized value", () => {
+  const text = "SystemExit: 1\n", exception = { ename: "SystemExit", evalue: "1" };
+  const kept = { run: 0, errors: true }, out: any[] = [];
+  collect(out, { stream: "stdout", text: "x".repeat(ITEM_OUTPUT_MAX - text.length) }, kept);
+  collect(out, { stream: "stderr", text, exception, mark: 1 }, kept);
+  assert.equal(kept.run, ITEM_OUTPUT_MAX);
+  assert.equal(out[1].text, text);
+  assert.deepEqual(out[1].exception, exception);
+  const cut: any[] = [];
+  collect(cut, { stream: "stderr", text: "S", exception, mark: 2 }, kept);
+  assert.equal(cut[0].text, "S");
+  assert.equal(cut[0].exception, undefined);
 });
 
 test("--write leaves a notebook changed while its cells ran alone, and says so", () => {

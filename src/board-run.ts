@@ -544,7 +544,7 @@ const sayCut = (list: any[], why: keyof typeof CUT_WHY) => { if (cutSaid.has(lis
 
 // a run's messages, as the notebook keeps them (Jupyter's outputs): streams
 // joined, displays as display_data, clear_output() as it says
-export function collect(list: any[], m: any, kept: { run: number }) {
+export function collect(list: any[], m: any, kept: { run: number; errors?: boolean }) {
   const size = sizes.get(list) ?? { used: 0, cut: false, displays: 0 };
   sizes.set(list, size);
   // (an @interact's own output area: its run at its defaults, kept with the item, after its controls, under the item's
@@ -594,10 +594,16 @@ export function collect(list: any[], m: any, kept: { run: number }) {
   kept.run += bytes;
   const keep = (o: object) => { list.push(o); if (mine) { interactTarget.set(o, m.target); interactBytes.set(o, bytes); } };
   if (m.stream) {
+    // A notebook keeps the error tag separately from ordinary stderr. Bound
+    // its duplicate text by the traceback already charged, so a truncated
+    // write cannot retain a huge value or move the terminal's cut point.
+    const error = kept.errors && !mine && m.stream === "stderr" && m.exception;
+    const exception = error && error.ename.length + error.evalue.length <= bytes ? error : undefined;
+    const mark = exception ? m.mark : undefined;
     const last = list[list.length - 1];
     // (joined only with the same area's: the cell's own, or the same interact's)
-    if (last?.output_type === "stream" && last.name === m.stream && interactTarget.has(last) === mine && (!mine || interactTarget.get(last) === m.target)) { last.text += m.text; if (mine) interactBytes.set(last, (interactBytes.get(last) ?? 0) + bytes); }
-    else keep({ output_type: "stream", name: m.stream, text: m.text });
+    if (last?.output_type === "stream" && last.name === m.stream && last.mark === mark && interactTarget.has(last) === mine && (!mine || interactTarget.get(last) === m.target)) { last.text += m.text; if (mine) interactBytes.set(last, (interactBytes.get(last) ?? 0) + bytes); }
+    else keep({ output_type: "stream", name: m.stream, text: m.text, ...(exception ? { exception, mark } : {}) });
   // (its metadata kept as charged above, a plain object only: a PNG's size to show it at, saved and exported with it)
   } else if (m.display) { const md = m.metadata && typeof m.metadata === "object" && !Array.isArray(m.metadata) ? m.metadata : {}; const o = { output_type: "display_data", data: m.display, metadata: md }; keep(o); if (mine) interactDisplays.add(o); }
   else if (m.interact) list.push({ output_type: "display_data", data: { "text/plain": "[interactive controls]" }, metadata: {} });
