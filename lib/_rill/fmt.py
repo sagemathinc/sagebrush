@@ -342,8 +342,8 @@ def deparse_symbol(name):
     return name if syntactic(name) else "`" + name.replace("\\", "\\\\").replace("`", "\\`") + "`"
 
 
-# (the running session's options, which eval.Session and _rill._run register: scipen reaches every number turned into
-# text, as.character, paste, deparse, names and factor levels alike, R 4.5.3; without a session it is 0)
+# (the options of the session running now, which _rill._run sets and restores: scipen reaches every number turned into
+# text, as.character, paste, deparse, names and factor levels alike, R 4.5.3; outside a run it is 0)
 SESSION_OPTIONS = [None]
 
 

@@ -730,6 +730,79 @@ test("a repeated drop = of `[` is refused before any argument runs unless every 
   assert.equal(r.stdout, '[1] "formal argument \\"drop\\" matched by multiple actual arguments"\n');
 });
 
+// (#16278's review) scipen belongs to the session that runs: B's options(scipen = 20) doesn't reach A's
+// as.character, a nested run from an output callback restores the outer session's, and nothing stays registered.
+test("scipen reaches number-to-text conversion only in the session that runs", () => {
+  const src = `
+import json, sys
+sys.path.insert(0, "lib")
+import _rill
+from _rill import fmt
+from _rill.eval import Session
+outs = {"a": [], "b": [], "nested": []}
+a = Session(outs["a"].append, outs["a"].append)
+b = Session(outs["b"].append, outs["b"].append)
+_rill._run(b, "options(scipen = 20)", outs["b"].append)
+_rill._run(a, "as.character(1e5)", outs["a"].append)
+_rill._run(b, "as.character(1e5)", outs["b"].append)
+def cb(t):
+    outs["nested"].append(t)
+    if t.startswith("[1] \\"x"):
+        _rill._run(b, "invisible(1)", outs["nested"].append)
+c = Session(cb, cb)
+_rill._run(c, 'cat("x\\\\n"); print("x"); as.character(1e5)', cb)
+print(json.dumps([outs["a"], outs["b"], outs["nested"], fmt.SESSION_OPTIONS[0] is None]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [a, b, nested, cleared] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(a.join(""), '[1] "1e+05"\n');
+  assert.equal(b.join(""), '[1] "100000"\n');
+  assert.ok(nested.join("").endsWith('[1] "1e+05"\n'), nested.join(""));
+  assert.equal(cleared, true);
+});
+
+// (#16278's review) as.character of doubles under a large scipen admits the long strings before it builds them: at
+// options(scipen = 350) each of 1e300 is 301 characters, R 4.5.3. Measured on the host's CPython.
+test("§8.5: as.character of numbers under a large scipen admits its whole peak (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+import _rill
+from _rill import mem
+from _rill.eval import Session
+out = []
+s = Session(out.append, out.append)
+_rill._run(s, "options(scipen = 350); x <- rep(1e300, 10000); z <- rep(1e300 + 1e299i, 5000)", out.append)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+res = {}
+for code in ["y <- as.character(x)", "w <- as.character(z)"]:
+    reserved[0] = 0
+    tracemalloc.start()
+    st = _rill._run(s, code, out.append)
+    res[code] = [st, tracemalloc.get_traced_memory()[1], reserved[0], mem.open_bytes()]
+    tracemalloc.stop()
+_rill._run(s, "nchar(y[1])", out.append)
+print(json.dumps([res, "".join(out)]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [res, text] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const [code, [st, peak, reserved, open]] of Object.entries<any>(res)) {
+    assert.equal(st, 0, `${code}: ran`);
+    assert.ok(peak > 1000000, `${code}: the measure saw the strings (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.equal(open, 0, `${code}: nothing left open`);
+  }
+  assert.ok(text.endsWith("[1] 301\n"), text);
+});
+
 test("§8.5: a factor's [(drop = TRUE) admits its whole peak before building (measured)", () => {
   const src = `
 import json, sys, tracemalloc

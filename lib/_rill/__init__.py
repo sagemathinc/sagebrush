@@ -300,9 +300,19 @@ def run(src, write_out=None, write_err=None):
 
 
 def _run(sess, src, write_err, error=None):
-    """error: a one-item list the error is put in, [message, R's text of it], before its text is written."""
+    """error: a one-item list the error is put in, [message, R's text of it], before its text is written.  The
+    formatter reads this session's options (scipen) while it runs, and the outer run's again after it, a nested run
+    from an output callback included."""
     from . import fmt
+    outer = fmt.SESSION_OPTIONS[0]
     fmt.SESSION_OPTIONS[0] = sess.options
+    try:
+        return _run_statements(sess, src, write_err, error)
+    finally:
+        fmt.SESSION_OPTIONS[0] = outer
+
+
+def _run_statements(sess, src, write_err, error):
     def fail(message, text):
         if error is not None:
             error[0] = [message, text]
