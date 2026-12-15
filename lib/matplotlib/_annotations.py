@@ -266,7 +266,8 @@ def annotation_svg(t, P, p):
             _fmt(rect[0]), _fmt(rect[1]), _fmt(rect[2] - rect[0]), _fmt(rect[3] - rect[1]),
             ' rx="%s"' % _fmt(b["rounding"]) if b["style"] == "round" else "", _paint_svg(b, True),
             ' transform="rotate(%s %s %s)"' % (_fmt(-rot), _fmt(centre[0]), _fmt(centre[1])) if rot else ""))
-    if rot % 360:
+    if rot % 360 and o.get("rotation_mode") != "anchor":
+        # (rotation_mode="anchor": aligned, then turned about the anchor, drawn as before)
         # (a turned label drawn with its own alignment (each line placed by ha, as matplotlib's multialignment), the
         # whole block moved so that its center is the turned text's center, where its box is: matplotlib turns the
         # text, then aligns the turned box by ha and va. Drawn at q and turned about q, the block's center is q plus
@@ -337,29 +338,121 @@ def _box_clip(rect, rot, p):
     return (rect, rot, p)
 
 
+def line_widths(t):
+    """each line's width in pixels, as matplotlib's SVG output measures it (DejaVu Sans's unhinted advances and
+    kerning; mathtext as _math_units measures it): where multialignment places each line within the block"""
+    from matplotlib._svg_advances import ADVANCES, UPM
+    from matplotlib._text_metrics import KERN
+
+    def units(line):
+        n = line.count("$") - line.count("\\$")
+        if n > 0 and n % 2 == 0:
+            parts = re.split(r"(?<!\\)\$", line)
+            return sum(_math_units(seg) if i % 2 else _plain_units(seg.replace("\\$", "$")) for i, seg in enumerate(parts))
+        return _plain_units(line.replace("\\$", "$"))
+    return [units(line) * t._px() / UPM for line in t.string.split("\n")]
+
+
+def _plain_units(s):
+    """a run of plain text's width in font units: its advances and kerning"""
+    from matplotlib._svg_advances import ADVANCES
+    from matplotlib._text_metrics import KERN
+    return sum(ADVANCES.get(c, ADVANCES["0"]) for c in s) + sum(KERN.get(a + b, 0) for a, b in zip(s, s[1:]))
+
+
+_MATH_BIN = "+-*\u00b1\u2213\u00d7\u00f7\u22c5\u2218\u222a\u2229\u2212"
+_MATH_REL = "=<>\u2264\u2265\u2260\u2248\u223c\u2261\u2192\u2190\u221d\u2208"
+_MATH_FORMAT = ("mathdefault", "mathrm", "mathit", "mathbf", "mathsf", "mathtt", "mathcal", "rm", "it", "bf")
+
+
+def _math_units(seg):
+    """a mathtext run's width in font units, near enough as matplotlib's mathtext lays it out: each \\name its symbol,
+    formatting commands, braces and spaces taking no room; a script (after ^ or _) at 0.7 of its base's size; a minus
+    the minus sign (U+2212); a medium space (4/18 em) each side of a binary operator and a thick one (5/18 em) each
+    side of a relation, unless it opens its group or follows another operator (a sign)"""
+    from matplotlib._svg_advances import ADVANCES, UPM
+    from _graphics import _TEX_SYMBOLS
+
+    def group(i, scale):
+        total, prev = 0.0, None  # (prev: "atom", "op" or None at the group's start)
+        while i < len(seg):
+            ch = seg[i]
+            if ch == "}":
+                return total, i + 1
+            if ch.isspace():
+                i += 1
+                continue
+            if ch == "{":
+                w, i = group(i + 1, scale)
+                total, prev = total + w, "atom"
+                continue
+            if ch in "^_":
+                i += 1
+                while i < len(seg) and seg[i].isspace():
+                    i += 1
+                if i < len(seg) and seg[i] == "{":
+                    w, i = group(i + 1, scale * 0.7)
+                else:
+                    w, i = atom(i, scale * 0.7)
+                total += w
+                continue
+            if ch == "\\":
+                m = re.match(r"\\([A-Za-z]+)", seg[i:])
+                if m and m.group(1) in _MATH_FORMAT:
+                    i += len(m.group(0))
+                    continue
+            c, j = symbol(i)
+            if c in _MATH_BIN or c in _MATH_REL:
+                space = (5 if c in _MATH_REL else 4) / 18 * UPM * scale
+                binary = prev == "atom"
+                total += ADVANCES.get(c, ADVANCES["0"]) * scale + (2 * space if binary else 0)
+                prev = "op"
+            else:
+                total += ADVANCES.get(c, ADVANCES["0"]) * scale
+                prev = "atom"
+            i = j
+        return total, i
+
+    def symbol(i):
+        if seg[i] == "\\":
+            m = re.match(r"\\([A-Za-z]+)", seg[i:])
+            if m:
+                return _TEX_SYMBOLS.get(m.group(1), "0"), i + len(m.group(0))
+            return (seg[i + 1] if i + 1 < len(seg) else ""), i + 2
+        c = seg[i]
+        return ("\u2212" if c == "-" else c), i + 1
+
+    def atom(i, scale):
+        if i >= len(seg):
+            return 0.0, i
+        c, j = symbol(i)
+        return ADVANCES.get(c, ADVANCES["0"]) * scale, j
+
+    return group(0, 1.0)[0]
+
+
 def _measured_extent(t, p, upright=False):
     """The text's box at the anchor p, its width as matplotlib's SVG output measures it (DejaVu Sans's unhinted
     advances and kerning), not the 0.6 em a character estimate: where the arrow leaves the text, and its box."""
     x0, y0, x1, y1 = t._extent(p)
     if t.string:
-        from matplotlib._svg_advances import ADVANCES, UPM
-        from matplotlib._text_metrics import KERN
-
-        def units(line):
-            n = line.count("$") - line.count("\\$")
-            if n > 0 and n % 2 == 0:  # (mathtext: near enough as its letters)
-                line = re.sub(r"\\mathdefault|\\mathrm|[{}^_$\\]", "", line)
-            else:  # (escaped dollars plain dollars, as matplotlib draws them)
-                line = line.replace("\\$", "$")
-            u = sum(ADVANCES.get(c, ADVANCES["0"]) for c in line)
-            return u + sum(KERN.get(a + b, 0) for a, b in zip(line, line[1:]))
-        w = max(units(line) for line in t.string.split("\n")) * t._px() / UPM
+        w = max(line_widths(t))
         o = t.options
         rot = float(o.get("rotation", 0) or 0)
-        if rot % 360 and not upright:
+        if rot % 360 and not upright and o.get("rotation_mode") != "anchor":
             return _turned_box(t, p, w, rot)
         x0 = {"left": p[0], "right": p[0] - w}.get(o.get("horizontal_alignment", "center"), p[0] - w / 2)
         x1 = x0 + w
+        if rot % 360 and not upright:
+            # (rotation_mode="anchor": the upright text, aligned at the anchor, turned about it: its corners' box)
+            th = math.radians(-rot)
+            c, sn = math.cos(th), math.sin(th)
+            xs, ys = [], []
+            for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+                dx, dy = x - p[0], y - p[1]
+                xs.append(p[0] + c * dx - sn * dy)
+                ys.append(p[1] + sn * dx + c * dy)
+            return min(xs), min(ys), max(xs), max(ys)
     return x0, y0, x1, y1
 
 

@@ -24,13 +24,13 @@
 // (openSync, writeSync, closeSync) or the web build's shim (onceOpen,
 // onceWrite: a handle on the file, not its path); TextEncoder; the exception types,
 // callObj/markRaised/isinstance/typeName/unbox, to raise and to read a str
-// subclass's text; memoryview and bufferOf, for a bytes-like S; hostPath,
-// the path as _fs reads it.  Nothing here is reached through a Python module
+// subclass's text; memoryview, bufferOf and bufferViewOf (is it C-contiguous),
+// for a bytes-like S; hostPath, the path as _fs reads it.  Nothing here is reached through a Python module
 // attribute, a class attribute or a global: patching builtins.open declines
 // the site, and patching _pyjs_open, its classes, _unwritten, _fs or io
 // changes nothing here (deliberately: a patched private method is bypassed).
 import { T, PyBytes, callObj, markRaised, isinstance, typeName, unbox } from "./object";
-import { bufferOf } from "./ops";
+import { bufferOf, bufferViewOf } from "./ops";
 import { hostPath } from "./modules";
 
 // (the builtin open object, index.ts's, set once at start-up)
@@ -229,6 +229,8 @@ function bytesOf(s: any): [Uint8Array, number] {
   }
   const b = bufferOf(view);
   if (b === undefined) throw notBuffer(s);
+  // (a view that isn't C-contiguous, memoryview(b)[::2]: CPython's BufferError, nothing written)
+  if (bufferViewOf(view) === undefined) throw markRaised(callObj(T.BufferError, ["memoryview: underlying buffer is not C-contiguous"]));
   return [b, b.length];
 }
 

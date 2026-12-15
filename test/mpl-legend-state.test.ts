@@ -14,6 +14,47 @@ test("legends as matplotlib's: refused calls, the Legend object and its texts, p
   assert.equal(run([TEST + "mpl_legend_state_cases.py"]), oracle["mpl_legend_state_cases.py"]);
 });
 
+test("Legend(parent, handles, labels) made directly, as matplotlib's (#3969)", () => {
+  // (matplotlib 3.11.2: its own entries and title, and not the Axes' legend until added)
+  const out = run(["-c", `import matplotlib.pyplot as plt, matplotlib.legend
+fig, ax = plt.subplots()
+line, = ax.plot([0, 1], label="a")
+leg = matplotlib.legend.Legend(ax, [line], ["custom"], title="T", fontsize=8)
+print(leg.get_texts()[0].get_text(), leg.get_title().get_text(), leg.get_texts()[0].get_fontsize(), ax.get_legend())
+print(type(leg.legend_handles[0]).__name__, [t.get_text() for t in ax.legend().get_texts()])`]);
+  assert.equal(out, "custom T 8.0 None\nLine2D ['a']\n");
+});
+
+test("Legend(...) made directly, as matplotlib's: remove() refused, handles copied, None labels, loc, parent; a bar handle's set_visible (Codex on #6964)", () => {
+  // (matplotlib 3.11.2, as the review's black-box runs of it printed)
+  const out = run(["-c", `import matplotlib.pyplot as plt
+from matplotlib.legend import Legend
+def r(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+fig, ax = plt.subplots()
+line, = ax.plot([0, 1], color="blue", label="a")
+cur = ax.legend()
+r(lambda: Legend(ax, [line], ["second"]).remove())
+print(ax.get_legend() is cur)
+leg = Legend(ax, [line], ["L"]); line.set_color("red"); print(leg.legend_handles[0].get_color())
+print([t.get_text() for t in Legend(ax, [line], [None]).get_texts()])
+for loc in (11, 1.5, (0,)): r(lambda: Legend(ax, [line], ["L"], loc=loc))
+r(lambda: Legend(fig, [line], ["L"], loc="best"))
+print(Legend(fig, [line], ["L"], loc="outside upper right").get_texts()[0].get_text())
+r(lambda: Legend(None, [line], ["L"]))
+fig, ax = plt.subplots(); ax.bar([0], [2], label="B")
+print(ax.legend().legend_handles[0].set_visible(False))`]);
+  assert.equal(out, [
+    "NotImplementedError cannot remove artist", "True", "blue", "['']",
+    "ValueError loc must be string, coordinate tuple, or an integer 0-10, not 11",
+    "ValueError loc must be string, coordinate tuple, or an integer 0-10, not 1.5",
+    "ValueError loc must be string, coordinate tuple, or an integer 0-10, not (0,)",
+    "ValueError Automatic legend placement (loc='best') not implemented for figure legend",
+    "L", "TypeError Legend needs either Axes or FigureBase as parent",
+    "None", ""].join("\n"));
+});
+
 test("a legend's swatch keeps the color its artist had when the legend was made, as matplotlib's", () => {
   const out = run(["-c", `import re
 import matplotlib.pyplot as plt
@@ -155,4 +196,33 @@ for a in (None, .5):
     print(re.findall(r'<path [^>]*stroke="red"[^>]*/>', fig._svg())[0].split("stroke-width")[1])`]);
   assert.equal(out, "[('#ff0000', '0.5'), ('#ff0000', '0.5')]\nFalse\n" +
     '="1"/>\n="1" stroke-opacity="0.5"/>\n');
+});
+
+test("a patch's default linewidth is rcParams['patch.linewidth'] when made or reset with set_linewidth(None), drawn at it (#3967)", () => {
+  // (matplotlib 3.11.1: 3.5, 3.5, the width kept after the rc_context, the edge drawn at 3.5; 1.0 by default)
+  const out = run(["-c", `import re
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+with mpl.rc_context({"patch.linewidth": 3.5}):
+    r = Rectangle((0, 0), 1, 1, linewidth=2); r.set_linewidth(None); q = Rectangle((0, 0), 1, 1)
+    fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, edgecolor="red"))
+print(r.get_linewidth(), q.get_linewidth(), Rectangle((0, 0), 1, 1).get_linewidth())
+print(re.findall(r'<path [^>]*stroke="red" stroke-width="([^"]+)"', fig._svg()))`]);
+  assert.equal(out, "3.5 3.5 1.0\n['3.5']\n");
+});
+
+test("a patch's edge thinner than two decimals is drawn at its width, not as no edge (#3967 review)", () => {
+  // (matplotlib 3.11.1: get_linewidth() 0.004 and the SVG stroke width 0.004, made under the rc setting or reset there)
+  const out = run(["-c", `import re
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+with mpl.rc_context({"patch.linewidth": 0.004}):
+    fig, ax = plt.subplots(); r = ax.add_patch(Rectangle((0, 0), 1, 1, edgecolor="red"))
+    fig2, ax2 = plt.subplots(); q = ax2.add_patch(Rectangle((0, 0), 1, 1, edgecolor="red", linewidth=2)); q.set_linewidth(None)
+print(r.get_linewidth(), q.get_linewidth())
+for f in (fig, fig2):
+    print(re.findall(r'<path [^>]*stroke="red" stroke-width="([^"]+)"', f._svg()))`]);
+  assert.equal(out, "0.004 0.004\n['0.004']\n['0.004']\n");
 });
