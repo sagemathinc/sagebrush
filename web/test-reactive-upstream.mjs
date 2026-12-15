@@ -59,7 +59,7 @@ const fileNew = async () => {
 // that puts something into the interpreter itself, so it goes into that one)
 const widen = async () => {
   await ev("(window.__fnW = sagebrush.kernel.worker, 1)");
-  await ev(`sagebrush.notebook.run(sagebrush.notebook.cells()[${at7932}]).then(() => 1)`);
+  await ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)");
   await until("sagebrush.kernel.ready && sagebrush.kernel.worker !== window.__fnW", 15000);
 };
 const cellsN = (k) => ev(`sagebrush.notebook.cells().length`);
@@ -170,7 +170,7 @@ try {
   await set(["a = 7"]);
   await ev("window.__p.then(() => 1)");
   const line2 = await ev(`!!${skip}`);
-  await ev(`sagebrush.notebook.run(sagebrush.notebook.cells()[${at7932}]).then(() => 1)`);
+  await ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)");
   await until(`sagebrush.notebook.cells()[1].out.textContent.trim() === '17' && !${skip}`, 15000).catch(() => {});
   ok(line2 && (await out(1)) === "17" && !(await ev(`!!${skip}`)), `the line goes when the cell it needs is run some other way (${JSON.stringify([line2, await out(1)])})`);
 
@@ -239,6 +239,21 @@ try {
   const o7932 = await out(at7932), pick7932 = await ev("document.querySelector('#kernelpick').value");
   ok(!/\b15\b/.test(o7932) && /reactive notebook/.test(o7932) && pick7932 === `host:${HOST_ID}`, `a machine named in the address with reactive off stays the choice, its Run refused, nothing run in this browser (#7932) (${JSON.stringify([o7932, pick7932])})`);
   ok(await ev("[...document.querySelectorAll('button')].some((b) => b.textContent === 'Turn reactive on')"), "and the status offers turning reactive on (#7932)");
+  // (another choice takes the machine's actions with it at once, before anything loads (Codex #16275 r1, 3))
+  await ev(`(() => { const k = document.querySelector('#kernelpick'); k.value = 'paired'; k.dispatchEvent(new Event('change')); return true; })()`);
+  ok(!(await ev("[...document.querySelectorAll('button')].some((b) => b.textContent === 'Turn reactive on')")), "another choice takes the machine's Turn reactive on away at once (#7932)");
+  // (Turn reactive on: the same notebook, reactive, with the machine still the choice; the address names it again, so
+  //  the reload never opens on This browser (Codex #16275 r1, 2); unreachable here, its Run is refused, nothing run)
+  await send("Page.navigate", { url: base.replace("?reactive", `?reactive=0&host=${HOST_ID}`) });
+  await until(`[...document.querySelectorAll('button')].some((b) => b.textContent === 'Turn reactive on')`, 30000);
+  await ev("[...document.querySelectorAll('button')].find((b) => b.textContent === 'Turn reactive on').click(), true");
+  await until(`new URLSearchParams(location.search).get('reactive') === '1' && window.sagebrush && document.querySelectorAll('#cells .cell').length > 0 && document.querySelector('#kernelpick').value === 'host:${HOST_ID}'`, 30000);
+  const at2 = await ev("sagebrush.notebook.cells().length");
+  await set([...Array(at2).fill(null), "3*5"]);
+  await ev(`sagebrush.notebook.run(sagebrush.notebook.cells()[${at2}]).then(() => 1)`);
+  await until(`/Not run|15/.test(sagebrush.notebook.cells()[${at2}].out.textContent)`, 20000).catch(() => {});
+  const o2 = await out(at2), pick2 = await ev("document.querySelector('#kernelpick').value");
+  ok(!/\b15\b/.test(o2) && pick2 === `host:${HOST_ID}`, `Turn reactive on reloads with the machine still the choice, nothing run in this browser (#7932) (${JSON.stringify([o2, pick2])})`);
   await send("Page.navigate", { url: base });
 } catch (e) {
   ok(false, "threw: " + String(e?.stack ?? e).slice(0, 400));

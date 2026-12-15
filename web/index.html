@@ -1696,6 +1696,9 @@ async function useRemote() {
     remoteActions([]);
     return useKernel(current.id);
   }
+  // (another choice's actions (a machine's Retry, Allow… or Turn reactive on) go with it now, before anything loads:
+  //  a load that fails can't leave them acting for the choice that was left (Codex #16275 r1, 3))
+  if (kind !== "host") remoteActions([]);
   // (nothing runs in the interpreter being replaced from this moment: see pendingKernel)
   nb.setKernel(pendingKernel(kind === "relayed" ? kernelPick.selectedOptions[0]?.dataset.name ?? "your computer" : kind === "paired" ? "your computer" : "remote compute"));
   const gen = ++remoteGen, id = current.id, relayValue = kernelPick.value;
@@ -1710,7 +1713,10 @@ async function useRemote() {
     const why = `${where} runs code only in the reactive notebook, which is off in this browser (?reactive=0). Turn it on, or choose This browser.`;
     nb.setKernel(notConnectedKernel(where, why));
     statusEl.textContent = `${where}: ${why}`;
-    remoteActions([{ label: "Turn reactive on", run() { const u = new URL(location.href); u.searchParams.set("reactive", "1"); location.replace(u.href); } }]);
+    // (the address names the machine again: the page took ?host out of it once it was chosen, and a reload without it
+    //  would open on This browser (Codex #16275 r1, 2))
+    const hostId = kernelPick.value.slice(5);
+    remoteActions([{ label: "Turn reactive on", run() { const u = new URL(location.href); u.searchParams.set("reactive", "1"); u.searchParams.set("host", hostId); location.replace(u.href); } }]);
     return;
   }
   remoteSw?.leave(); // (an attempt begun before this one ends now, even while this one loads)
