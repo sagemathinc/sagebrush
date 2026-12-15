@@ -8,8 +8,8 @@ flood fills are not in Sagebrush yet.
 Ported from Pillow 12.3.0 (HPND / MIT-CMU licence): see PIL._pil_license and NOTICE.md.
 """
 
-import collections.abc
 import math
+import operator
 import struct
 
 import numpy as np
@@ -48,10 +48,19 @@ def _pil_roundf(f):
     return float(math.floor(f + 0.5)) if f >= 0 else -float(math.floor(-f + 0.5))
 
 
+_PIL_INT_MIN = -2147483648
+
+
+def _pil_wrap32(v):
+    # (a C int's value after an operation that overflows: wrapped, as the compiled code does)
+    return ((v + 2147483648) % 4294967296) - 2147483648
+
+
 def _pil_cint(v):
-    # (C's (int) cast of a double: towards zero)
-    if v != v or v in (math.inf, -math.inf):
-        raise OverflowError("cannot convert float %s to integer" % v)
+    # (C's (int) cast of a double, as x86-64 makes it: towards zero; NaN, an infinity or a value out of the
+    # int's range is INT_MIN, so a point there is off the image)
+    if v != v or not -2147483649.0 < v < 2147483648.0:
+        return _PIL_INT_MIN
     return int(v)
 
 
@@ -77,11 +86,12 @@ def _pil_item(op, out):
     elif _pil_is_number(op):
         out.append(float(op))
     else:
+        # (PyArg_ParseTuple(op, "dd"): a tuple of two numbers, not of strings)
+        if not isinstance(op, tuple) or len(op) != 2 or not _pil_is_number(op[0]) or not _pil_is_number(op[1]):
+            raise ValueError("incorrect coordinate type")
         try:
-            if not isinstance(op, tuple) or len(op) != 2:
-                raise TypeError
             x, y = float(op[0]), float(op[1])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ValueError("incorrect coordinate type") from None
         out.append(x)
         out.append(y)
@@ -106,11 +116,26 @@ def _pil_flatten(data):
         raise _pil_absent("ImageDraw coordinates as a NumPy array", " (give a list of (x, y) pairs)")
     if isinstance(data, (memoryview, bytes, bytearray)):
         raise _pil_absent("ImageDraw coordinates as a buffer of floats", " (give a list of (x, y) pairs)")
-    if not isinstance(data, collections.abc.Sequence):
-        raise TypeError("argument must be sequence")
     out = []
-    for op in data:
-        _pil_item(op, out)
+    if isinstance(data, (list, tuple)):
+        for op in data:
+            _pil_item(op, out)
+    else:
+        # (PySequence_Check, then items by index until an IndexError: an object with __len__ and __getitem__)
+        if isinstance(data, (dict, set, frozenset)):
+            raise TypeError("argument must be sequence")
+        try:
+            n = len(data)
+        except TypeError:
+            raise TypeError("argument must be sequence") from None
+        for i in range(n):
+            try:
+                op = data[i]
+            except IndexError:
+                break
+            except TypeError:
+                raise TypeError("argument must be sequence") from None
+            _pil_item(op, out)
     if len(out) & 1:
         raise ValueError("wrong number of coordinates")
     return [(out[i], out[i + 1]) for i in range(0, len(out), 2)]
@@ -128,7 +153,8 @@ def _pil_add_edge(x0, y0, x1, y1):
         e.d = 0
         e.dx = 0.0
     else:
-        e.dx = _pil_f32(_pil_f32(float(x1 - x0)) / (y1 - y0))
+        # (((float)(x1 - x0)) / (y1 - y0): the int divisor converted to float first)
+        e.dx = _pil_f32(_pil_f32(float(x1 - x0)) / _pil_f32(float(y1 - y0)))
         e.d = 1 if y0 == e.ymin else -1
     e.x0 = x0
     e.y0 = y0
@@ -136,25 +162,27 @@ def _pil_add_edge(x0, y0, x1, y1):
 
 
 def _pil_edge_x(e, y):
-    # ((y - e->y0) * e->dx + e->x0, in float)
-    return _pil_f32(_pil_f32(float(y - e.y0) * e.dx) + e.x0)
+    # ((y - e->y0) * e->dx + e->x0, in float: each int converted to float before its operation)
+    return _pil_f32(_pil_f32(_pil_f32(float(y - e.y0)) * e.dx) + _pil_f32(float(e.x0)))
 
 
 class _PilCanvas:
     """The image's pixels as Draw.c writes them: points, horizontal spans and Bresenham lines with one ink,
     replaced, or blended into RGB for Draw(im, "RGBA")."""
 
-    def __init__(self, im, blend):
-        self.a = im._pil_a
-        self.w, self.h = im.size
+    def __init__(self, a, size, blend):
+        self.a = a
+        self.w, self.h = size
         self.blend = blend
         self.nb = 1 if self.a.ndim == 2 else self.a.shape[2]
 
     def set_ink(self, ink):
-        # (ink: getink's four values, r, g, b, a; a gray mode's are (v,))
+        # (ink: the draw object's int, getink's four bytes little-endian, as Pillow's draw_ink returns it)
+        b = struct.pack("<i", _pil_int_arg(ink))
+        ink = (b[0], b[1], b[2], b[3])
         self.ink = ink
         if self.nb == 1:
-            self.val = ink[0]
+            self.val = ink[0] | (ink[1] << 8) if self.a.dtype == np.uint16 else ink[0]
         elif self.nb == 2:
             self.val = np.array([ink[0], ink[3]], dtype=np.uint8)
         else:
@@ -200,20 +228,118 @@ class _PilCanvas:
                     self.a[y0, x0:x1 + 1][sel] = self.val
 
     def line(self, x0, y0, x1, y1):
-        # (line8 / line32: Bresenham, the last point not drawn. Its points in closed form: after k steps along
-        # the major axis the minor one has moved floor((2 k d_minor + d_major) / (2 d_major)), as the error
-        # term with Draw.c's e >= 0 test gives)
-        dx, dy = abs(x1 - x0), abs(y1 - y0)
-        xs = -1 if x1 < x0 else 1
-        ys = -1 if y1 < y0 else 1
+        # (line8 / line32: Bresenham, the last point not drawn, in C's int arithmetic)
+        W = _pil_wrap32
+        dx, dy = W(x1 - x0), W(y1 - y0)
+        clean = dx == x1 - x0 and dy == y1 - y0
+        xs = ys = 1
+        if dx < 0:
+            dx, xs = W(-dx), -1
+        if dy < 0:
+            dy, ys = W(-dy), -1
+        if dx < 0 or dy < 0 or (dx and dy and 2 * max(dx, dy) > 2147483647):
+            clean = False
+        if clean:
+            self._pil_line_closed(x0, y0, dx, dy, xs, ys)
+            return
+        # (C's variables wrapped somewhere: its own loop where that is short, else the cases that stay exact)
+        if dx == 0:
+            n = dy
+        elif dy == 0:
+            n = dx
+        else:
+            n = dx if dx > dy else dy
+        if n <= 0:
+            return
+        if n <= 4000000:
+            self._pil_line_loop(x0, y0, dx, dy, xs, ys)
+        elif dx == 0 or dy == 0:
+            # (one coordinate moves: step i is at c0 + s i mod 2**32, so each pixel's step is known)
+            horiz = dx != 0
+            c0, sgn, size = (x0, xs, self.w) if horiz else (y0, ys, self.h)
+            other = y0 if horiz else x0
+            if not 0 <= other < (self.h if horiz else self.w):
+                return
+            for t in range(size):
+                if ((t - c0) * sgn) % (1 << 32) < n:
+                    self.point(t, other) if horiz else self.point(other, t)
+        else:
+            # (a long sloped line whose doubled differences wrap: exact while the minor coordinate hasn't moved,
+            # the steps before the error term first reaches 0)
+            x_major = dx > dy
+            dmaj, dmin = (dx, dy) if x_major else (dy, dx)
+            d2 = W(dmin + dmin)
+            e0 = W(d2 - dmaj)
+            if d2 != 2 * dmin or e0 != d2 - dmaj or d2 <= 0:
+                raise _pil_absent("ImageDraw lines whose integer arithmetic overflows",
+                                  " (Pillow's Draw.c wraps its ints there)")
+            k1 = 0 if e0 >= 0 else -(e0 // d2) if -e0 % d2 == 0 else -e0 // d2 + 1
+            m0, ms, size = (x0, xs, self.w) if x_major else (y0, ys, self.h)
+            lo, hi = (-m0, size - 1 - m0) if ms == 1 else (m0 - (size - 1), m0)
+            lo, hi = max(lo, 0), min(hi, n - 1)
+            if lo > hi:
+                return
+            if hi > k1:
+                raise _pil_absent("ImageDraw lines whose integer arithmetic overflows",
+                                  " (Pillow's Draw.c wraps its ints there)")
+            for k in range(lo, hi + 1):
+                self.point(x0 + xs * k, y0) if x_major else self.point(x0, y0 + ys * k)
+
+    def _pil_line_loop(self, x0, y0, dx, dy, xs, ys):
+        # (Draw.c's loop, every int wrapped as C's)
+        W = _pil_wrap32
+        point = self.point
+        if dx == 0:
+            for _ in range(dy):
+                point(x0, y0)
+                y0 = W(y0 + ys)
+        elif dy == 0:
+            for _ in range(dx):
+                point(x0, y0)
+                x0 = W(x0 + xs)
+        elif dx > dy:
+            n = dx
+            dy = W(dy + dy)
+            e = W(dy - dx)
+            dx = W(dx + dx)
+            for _ in range(n):
+                point(x0, y0)
+                if e >= 0:
+                    y0 = W(y0 + ys)
+                    e = W(e - dx)
+                e = W(e + dy)
+                x0 = W(x0 + xs)
+        else:
+            n = dy
+            dx = W(dx + dx)
+            e = W(dx - dy)
+            dy = W(dy + dy)
+            for _ in range(n):
+                point(x0, y0)
+                if e >= 0:
+                    x0 = W(x0 + xs)
+                    e = W(e - dy)
+                e = W(e + dx)
+                y0 = W(y0 + ys)
+
+    def _pil_line_closed(self, x0, y0, dx, dy, xs, ys):
+        # (Bresenham's points in closed form: after k steps along the major axis the minor one has moved
+        # floor((2 k d_minor + d_major) / (2 d_major)), as the error term with Draw.c's e >= 0 test gives; only
+        # the steps whose major coordinate is on the image, at most its width or height)
         n = max(dx, dy)
         if n == 0:
             return
-        k = np.arange(n, dtype=np.int64)
+        x_major = dx != 0 and dx > dy
+        m0, ms, size = (x0, xs, self.w) if x_major else (y0, ys, self.h)
+        lo, hi = (-m0, size - 1 - m0) if ms == 1 else (m0 - (size - 1), m0)
+        lo, hi = max(lo, 0), min(hi, n - 1)
+        if lo > hi:
+            return
+        k = np.arange(lo, hi + 1, dtype=np.int64)
         if dx == 0:
-            X, Y = np.full(n, x0, dtype=np.int64), y0 + ys * k
+            X, Y = np.full(len(k), x0, dtype=np.int64), y0 + ys * k
         elif dy == 0:
-            X, Y = x0 + xs * k, np.full(n, y0, dtype=np.int64)
+            X, Y = x0 + xs * k, np.full(len(k), y0, dtype=np.int64)
         elif dx > dy:
             X, Y = x0 + xs * k, y0 + ys * ((2 * k * dy + dx) // (2 * dx))
         else:
@@ -289,9 +415,10 @@ class _PilCanvas:
                                 adj = _pil_edge_x(cur, ymin + offset)
                                 if other.ymin <= ymin + offset <= other.ymax:
                                     adj_other = _pil_edge_x(other, ymin + offset)
-                                    if xx[-1] > adj + 1 and xx[-1] > adj_other + 1:
+                                    # (adjacent_line_x + 1 in float, as C adds an int to a float)
+                                    if xx[-1] > _pil_f32(adj + 1) and xx[-1] > _pil_f32(adj_other + 1):
                                         xx[-1] = _pil_f32(_pil_roundf(max(adj, adj_other)) + 1)
-                                    elif xx[-1] < adj - 1 and xx[-1] < adj_other - 1:
+                                    elif xx[-1] < _pil_f32(adj - 1) and xx[-1] < _pil_f32(adj_other - 1):
                                         xx[-1] = _pil_f32(_pil_roundf(min(adj, adj_other)) - 1)
                                     break
             xx.sort()
@@ -390,22 +517,35 @@ class _PilCanvas:
         else:
             if width == 0:
                 width = 1
-            for i in range(width):
-                self.hline(x0, y0 + i, x1)
-                self.hline(x0, y1 - i, x1)
-                self.line(x1 - i, y0 + width, x1 - i, y1 - width + 1)
-                self.line(x0 + i, y0 + width, x0 + i, y1 - width + 1)
+            # (only the i whose rows (y0 + i, y1 - i) or columns (x1 - i, x0 + i), as C's wrapping ints give them,
+            # are on the image: the others draw nothing, so a huge width doesn't loop over them)
+            W = _pil_wrap32
+            cand = set()
+            for t in range(self.h):
+                cand.add((t - y0) % (1 << 32))
+                cand.add((y1 - t) % (1 << 32))
+            for t in range(self.w):
+                cand.add((x1 - t) % (1 << 32))
+                cand.add((t - x0) % (1 << 32))
+            ya, yb = W(y0 + width), W(y1 - width + 1)
+            for i in sorted(c for c in cand if c < width):
+                self.hline(x0, W(y0 + i), x1)
+                self.hline(x0, W(y1 - i), x1)
+                self.line(W(x1 - i), ya, W(x1 - i), yb)
+                self.line(W(x0 + i), ya, W(x0 + i), yb)
 
     def ellipse(self, x0, y0, x1, y1, fill, width):
         # (ellipseNew: quarter_* and ellipse_* of Draw.c, on the doubled grid)
-        a = x1 - x0
-        b = y1 - y0
+        W = _pil_wrap32
+        a = W(x1 - x0)
+        b = W(y1 - y0)
         if a < 0 or b < 0:
             return
         if fill:
-            width = a + b
+            width = W(a + b)
         for X0, Y, X1 in _pil_ellipse_spans(a, b, width):
-            self.hline(x0 + _pil_cdiv(X0 + a, 2), y0 + _pil_cdiv(Y + b, 2), x0 + _pil_cdiv(X1 + a, 2))
+            self.hline(W(x0 + _pil_cdiv(W(X0 + a), 2)), W(y0 + _pil_cdiv(W(Y + b), 2)),
+                       W(x0 + _pil_cdiv(W(X1 + a), 2)))
 
     def bitmap(self, x0, y0, mask):
         # (ImagingFill2 with a mode 1 or L mask, mask a 2-D uint8 array)
@@ -427,6 +567,15 @@ class _PilCanvas:
         if y0 + ysize > self.h:
             ysize = self.h - y0
         if xsize <= 0 or ysize <= 0:
+            return
+        if mask is self.a:
+            # (the bitmap is the image itself: fill_mask_1 reads each mask pixel after the writes before it,
+            # row by row, left to right)
+            a = self.a
+            for r in range(ysize):
+                for c in range(xsize):
+                    if a[sy0 + r, sx0 + c]:
+                        a[y0 + r, x0 + c] = self.val
             return
         sel = mask[sy0:sy0 + ysize, sx0:sx0 + xsize] != 0
         if self.a.dtype == np.uint16:
@@ -496,7 +645,8 @@ def _pil_ellipse_spans(a, b, w):
     if first is None:
         return
     pr, py = first
-    st_i = _PilQuarter(a - 2 * (w - 1), b - 2 * (w - 1))
+    W = _pil_wrap32
+    st_i = _PilQuarter(W(a - W(2 * W(w - 1))), W(b - W(2 * W(w - 1))))
     pl = leftmost
     finished = False
     while not finished:
@@ -552,6 +702,11 @@ class ImageDraw:
                               " (Sagebrush's ImageDraw has it for modes 1, L, LA, RGB, RGBA and I;16)")
         self.palette = None
         self._image = im
+        # (the pixels it draws on, as Pillow's draw object keeps the image core it was made on: a thumbnail()
+        # or close() afterwards leaves it drawing there)
+        self._pil_arr = im._pil_a
+        self._pil_size = im.size
+        self._pil_imode = im.mode
         self._pil_blend = blend
         self.mode = mode
         self.ink = self._pil_draw_ink(-1)
@@ -569,14 +724,25 @@ class ImageDraw:
     # -- inks
 
     def _pil_draw_ink(self, color):
-        # (draw_ink: getink in the image's own mode; an RGB image's ink keeps its alpha, for blending)
-        mode = self._image.mode
+        # (draw_ink: getink in the image's own mode, its four bytes as one int, as Pillow's; an RGB image's
+        # ink keeps its alpha, for blending)
+        mode = self._pil_imode
+        _pil_ink_range(color)
         ink = _pil_ink(color, "RGBA" if mode == "RGB" else mode)
         if mode in ("RGB", "RGBA"):
-            return tuple(ink)
-        if mode == "LA":
-            return (ink[0], ink[0], ink[0], ink[1])
-        return (ink[0],)
+            b = bytes(ink)
+        elif mode == "LA":
+            c = color[0] if isinstance(color, tuple) and len(color) == 1 else color
+            if isinstance(c, int):
+                # (an int is getink's ABGR bytes as they are; a tuple's gray goes to the first three)
+                b = bytes(((c >> k) & 255) for k in (0, 8, 16, 24))
+            else:
+                b = bytes((ink[0], ink[0], ink[0], ink[1]))
+        elif mode == "I;16":
+            b = bytes((ink[0] & 0xFF, ink[0] >> 8, 0, 0))
+        else:
+            b = bytes((ink[0], 0, 0, 0))
+        return struct.unpack("<i", b)[0]
 
     def getfont(self):
         """The current default font (ImageFont.load_default())."""
@@ -611,7 +777,7 @@ class ImageDraw:
         return result_ink, result_fill
 
     def _pil_canvas(self, ink):
-        c = _PilCanvas(self._image, self._pil_blend)
+        c = _PilCanvas(self._pil_arr, self._pil_size, self._pil_blend)
         c.set_ink(ink)
         return c
 
@@ -665,20 +831,23 @@ class ImageDraw:
         """Draw a line, or a connected sequence of line segments."""
         ink = self._getink(fill)[0]
         if ink is not None and width != 0:
-            width = _pil_int_arg(width)
+            w = _pil_int_arg(width)
             pts = [(_pil_cint(x), _pil_cint(y)) for x, y in _pil_flatten(xy)]
-            if joint == "curve" and width > 4 and len(pts) > 2:
-                raise _pil_absent("ImageDraw.ImageDraw.line with joint='curve' (wider than 4)",
-                                  " (its joints are pie slices)")
             c = self._pil_canvas(ink)
-            if width == 1:
+            if w == 1:
                 for i in range(len(pts) - 1):
                     c.line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1])
                 if len(pts) > 1:
                     c.point(pts[-1][0], pts[-1][1])
             else:
                 for i in range(len(pts) - 1):
-                    c.wide_line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], width)
+                    c.wide_line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], w)
+            if joint == "curve" and width > 4:
+                # (Pillow's joints, after the lines: xy[0] first, so no points is its IndexError)
+                xy[0]
+                if len(pts) > 2:
+                    raise _pil_absent("ImageDraw.ImageDraw.line with joint='curve' (wider than 4)",
+                                      " (its joints are pie slices)")
 
     def point(self, xy, fill=None):
         """Draw one or more individual pixels."""
@@ -694,17 +863,18 @@ class ImageDraw:
         if fill_ink is not None:
             self._pil_canvas(fill_ink).polygon(self._pil_vertices(xy), True, 0)
         if ink is not None and ink != fill_ink and width != 0:
-            width = _pil_int_arg(width)
             if width == 1:
-                self._pil_canvas(ink).polygon(self._pil_vertices(xy), False, 1)
+                self._pil_canvas(ink).polygon(self._pil_vertices(xy), False, _pil_int_arg(width))
             else:
                 # (to avoid expanding the polygon outwards, the fill is the mask)
                 verts = self._pil_vertices(xy)
-                mask = Image.new("1", self._image.size)
-                mc = _PilCanvas(mask, 0)
-                mc.set_ink((255,))
+                mask = Image.new("1", self._pil_size)
+                mc = _PilCanvas(mask._pil_a, mask.size, 0)
+                mc.set_ink(self._getink(1)[0])
                 mc.polygon(verts, True, 0)
-                self._pil_canvas(ink).polygon(verts, False, width * 2 - 1, mask._pil_a != 0)
+                # (width * 2 - 1 in the width's own type, as Pillow computes it: a NumPy integer wraps)
+                width = _pil_int_arg(width * 2 - 1)
+                self._pil_canvas(ink).polygon(verts, False, width, mask._pil_a != 0)
 
     def _pil_vertices(self, xy):
         pts = _pil_flatten(xy)
@@ -737,7 +907,7 @@ class ImageDraw:
              features=None, language=None, stroke_width=0, stroke_fill=None, embedded_color=False, *args,
              **kwargs):
         """Draw text."""
-        if not isinstance(text, (str, bytes)):
+        if not isinstance(text, (str, bytes, bytearray)):
             raise _pil_absent("ImageDraw.ImageDraw.text of a %s" % type(text).__name__,
                               " (give a str or bytes)")
         font = self._pil_text_font(font, kwargs)
@@ -813,16 +983,40 @@ class ImageDraw:
                              stroke_width, embedded_color, font_size=font_size)
 
 
+def _pil_tp_name(v):
+    # (the type's name as CPython's errors give it: a NumPy scalar's with its module)
+    t = type(v)
+    return "numpy." + t.__name__ if t.__module__ == "numpy" else t.__name__
+
+
 def _pil_int_arg(v):
-    # (an "i" argument of the C call: an int, or an object with __index__)
-    if isinstance(v, bool) or isinstance(v, int):
-        return int(v)
+    # (an "i" argument of the C call: an int, or an object with __index__, within a C long and then a C int)
     if isinstance(v, float):
-        raise TypeError("'float' object cannot be interpreted as an integer")
+        raise TypeError("'%s' object cannot be interpreted as an integer" % _pil_tp_name(v))
     try:
-        return v.__index__()
-    except AttributeError:
-        raise TypeError("'%s' object cannot be interpreted as an integer" % type(v).__name__) from None
+        i = operator.index(v)
+    except TypeError:
+        raise TypeError("'%s' object cannot be interpreted as an integer" % _pil_tp_name(v)) from None
+    if not -(1 << 63) <= i < (1 << 63):
+        raise OverflowError("Python int too large to convert to C long")
+    if i > 2147483647:
+        raise OverflowError("signed integer is greater than maximum")
+    if i < -2147483648:
+        raise OverflowError("signed integer is less than minimum")
+    return i
+
+
+def _pil_ink_range(color):
+    # (getink's integers: a long long first, the other bands C ints)
+    vals = color if isinstance(color, tuple) else (color,)
+    for k, v in enumerate(vals):
+        if isinstance(v, int):
+            if k == 0 and not -(1 << 63) <= v < (1 << 63):
+                raise OverflowError("int too big to convert")
+            if k > 0 and v > 2147483647:
+                raise OverflowError("signed integer is greater than maximum")
+            if k > 0 and v < -2147483648:
+                raise OverflowError("signed integer is less than minimum")
 
 
 class _PilText:

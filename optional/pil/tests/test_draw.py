@@ -178,6 +178,74 @@ print("from array", ro.readonly, px(ro))
 for mode in ["P"]:
     case("Draw %s" % mode, lambda: ImageDraw.Draw(Image.new("RGB", (4, 4)).convert("L"), "P"))
 
+# review rows: huge clipped lines, a bitmap of the image itself, a draw object after thumbnail() and close(),
+# large coordinates in float, NumPy widths, C int ranges, coordinate types, nonfinite points, fonts
+draw("line 6e8 long", "L", (4, 3), lambda d: d.line((0, 0, 600000000, 0), fill=255))
+draw("line 6e8 vertical", "L", (4, 3), lambda d: d.line((2, -600000000, 2, 600000000), fill=255))
+draw("line 2**30-1 sloped", "L", (4, 3), lambda d: d.line((0, 0, 1073741823, 5), fill=255))
+draw("line 2**31 long", "L", (4, 3), lambda d: d.line((-1073741824, 0, 1073741824, 0), fill=255))
+draw("line 2**31 vertical", "L", (4, 3), lambda d: d.line((1, -1073741824, 1, 1073741824), fill=255))
+draw("rectangle wrapping", "L", (6, 5), lambda d: d.rectangle((-2147483000, 1, 4, 3), outline=255, width=2))
+for xy in [(1, 0), (0, 0), (-1, 0), (2, 1)]:
+    def self_bitmap(xy=xy):
+        im = Image.new("1", (5, 3))
+        for p in [(0, 0), (1, 1), (4, 2)]:
+            im.putpixel(p, 255)
+        ImageDraw.Draw(im).bitmap(xy, im, fill=255)
+        return px(im)
+    print("bitmap of itself at %r:" % (xy,), self_bitmap())
+im = Image.new("L", (4, 4))
+d = ImageDraw.Draw(im)
+im.thumbnail((2, 2))
+d.point((0, 0), 123)
+print("after thumbnail", im.size, im.getpixel((0, 0)))
+im.close()
+case("after close", lambda: print("after close", d.point((0, 0), 5)))
+for pts in [[(16777217, 0), (1, 1), (1, 2)], [(16777219, 0), (1, 2), (0, 2)], [(0, 0), (16777217, 1), (1, 2)],
+            [[16777217, 0], [1, 1], [1, 2]], [16777217, 0, 1, 1, 1, 2]]:
+    draw("polygon large %r" % (pts,), "L", (4, 3), lambda d: d.polygon(pts, fill=5))
+    draw("line large %r" % (pts[:2],), "L", (4, 3), lambda d: d.line(pts[:2], fill=5, width=2))
+import warnings
+for w in [np.uint8(129), np.uint8(3), np.int16(2), np.int64(5)]:
+    def np_width(d, w=w):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            d.polygon([(0, 0), (3, 0), (3, 2), (0, 2)], outline=255, width=w)
+    draw("polygon width %r" % (w,), "L", (4, 3), np_width)
+for w in [2**31, -2**31 - 1, 2**63, 2**31 - 1, np.float32(2), np.float64(2), 2.0, "2"]:
+    draw("line width %r" % (w,), "L", (4, 3), lambda d: d.line((0, 0, 3, 2), fill=255, width=w))
+    draw("ellipse width %r" % (w,), "L", (4, 3), lambda d: d.ellipse((0, 0, 3, 2), outline=255, width=w))
+    draw("rectangle width %r" % (w,), "L", (4, 3), lambda d: d.rectangle((0, 0, 3, 2), outline=255, width=w))
+    draw("polygon width %r" % (w,), "L", (4, 3), lambda d: d.polygon([(0, 0), (3, 0), (3, 2)], outline=255, width=w))
+draw("polygon width 2**30", "L", (4, 3), lambda d: d.polygon([(0, 0), (3, 0), (3, 2)], outline=255, width=2**30))
+draw("rectangle width 3000", "L", (6, 5), lambda d: d.rectangle((1, 1, 4, 3), outline=255, width=3000))
+for ink in [2**80, 2**63, -2**63 - 1, 2**40, (2**80,), (1, 2**31, 3), (1, 2, -2**31 - 1)]:
+    draw("ink %r" % (ink,), "RGB", (4, 3), lambda d: d.point((0, 0), fill=ink))
+for pts in [[("1", "2")], [(1, "2")], [(1, float("nan")), (0, 0)], [(float("inf"), 1), (1, 1)], [(3e9, 1), (2, 1)],
+            [(-3e9, 1), (2, 2)], [1, float("nan"), 0, 1]]:
+    draw("points %r" % (pts,), "L", (4, 3), lambda d: d.point(pts, fill=2))
+draw("rectangle nan", "L", (4, 3), lambda d: d.rectangle((0, 0, float("nan"), 2), fill=2))
+draw("line nan", "L", (4, 3), lambda d: d.line([(0, 0), (float("nan"), 2), (3, 2)], fill=2))
+S = type("S", (), {"__len__": lambda s: 2, "__getitem__": lambda s, i: (1, 2)[i]})
+draw("points sequence protocol", "L", (4, 3), lambda d: d.point(S(), 42))
+draw("points range", "L", (4, 3), lambda d: d.point(range(2), 42))
+for bad in [{1: 2}, {1, 2}, iter([1, 2]), None]:
+    draw("points %s" % type(bad).__name__, "L", (4, 3), lambda d: d.point(bad, 42))
+draw("ink attribute", "L", (4, 3), lambda d: (setattr(d, "ink", 33), d.point((0, 0))))
+draw("ink attribute rgb", "RGB", (4, 3), lambda d: (setattr(d, "ink", 0x00FF00FF), d.point((0, 0))))
+draw("ink attribute tuple", "RGB", (4, 3), lambda d: (setattr(d, "ink", (1, 2, 3)), d.point((0, 0))))
+for mode in ["1", "L", "LA", "RGB", "RGBA", "I;16"]:
+    d = ImageDraw.Draw(Image.new(mode, (2, 2)))
+    print("inks %s" % mode, d.ink, d._getink("red"), d._getink(7), d._getink(70000), d.fill)
+draw("text bytearray", "RGB", (16, 16), lambda d: d.text((0, 0), bytearray(b"abc"), font=FONT))
+draw("text bytearray lines", "RGB", (16, 16), lambda d: d.text((0, 0), bytearray(b"a\nb"), font=FONT))
+draw("line curve empty list", "L", (4, 3), lambda d: d.line([], width=5, joint="curve"))
+draw("line curve empty tuple", "L", (4, 3), lambda d: d.line((), width=5, joint="curve"))
+f1 = ImageFont.load_default_imagefont()
+f1.info.append(b"first")
+f2 = ImageFont.load_default_imagefont()
+print("font objects", f2.info, f1 is f2, f1.getbbox("ab") == f2.getbbox("ab"))
+
 # a seeded mix: random shapes in every mode
 COLORS = ["red", "black", "white", "lightblue", "#123456", "green", (10, 200, 30), (5, 6, 7, 128), 77, 0, 255]
 for s in range(150):

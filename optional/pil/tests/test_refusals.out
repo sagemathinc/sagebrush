@@ -76,7 +76,7 @@ open PCX: NotImplementedError: PIL.Image.open for PCX files is not in Sagebrush 
 open TGA: NotImplementedError: PIL.Image.open for TGA files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
 open WEBP: NotImplementedError: PIL.Image.open for WEBP files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
 p_dup thumbnail eq: NotImplementedError: PIL.Image.Image.__eq__ for this P image is not in Sagebrush yet: its palette repeats a color the image uses, so Sagebrush can't tell which index a pixel has (convert('RGB') or convert('RGBA') first)
-default font text ImageFont True (2, 2, 32, 13) 30 [255, 255, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255]
+default font text ImageFont False (2, 2, 32, 13) 30 [255, 255, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255]
 ImageDraw.arc: NotImplementedError: PIL.ImageDraw.ImageDraw.arc is not in Sagebrush yet
 ImageDraw.chord: NotImplementedError: PIL.ImageDraw.ImageDraw.chord is not in Sagebrush yet
 ImageDraw.pieslice: NotImplementedError: PIL.ImageDraw.ImageDraw.pieslice is not in Sagebrush yet
@@ -89,6 +89,7 @@ text embedded_color: NotImplementedError: PIL.ImageDraw.ImageDraw.text with embe
 draw P: NotImplementedError: PIL.ImageDraw for mode 'P' is not in Sagebrush yet (Sagebrush's ImageDraw has it for modes 1, L, LA, RGB, RGBA and I;16)
 coordinates ndarray: NotImplementedError: PIL.ImageDraw coordinates as a NumPy array is not in Sagebrush yet (give a list of (x, y) pairs)
 bitmap L: NotImplementedError: PIL.ImageDraw.ImageDraw.bitmap of a mode 'L' image (blended) is not in Sagebrush yet (Sagebrush's ImageDraw draws mode 1 bitmaps)
+line 2**30 sloped, past its first minor step: NotImplementedError: PIL.ImageDraw lines whose integer arithmetic overflows is not in Sagebrush yet (Pillow's Draw.c wraps its ints there)
 floodfill: NotImplementedError: PIL.ImageDraw.floodfill is not in Sagebrush yet
 load_default size: NotImplementedError: PIL.ImageFont.load_default(size) (a TrueType font) is not in Sagebrush yet (Sagebrush's PIL has the bitmap default font, ImageFont.load_default())
 truetype: NotImplementedError: PIL.ImageFont.truetype (TrueType and OpenType fonts) is not in Sagebrush yet (Sagebrush's PIL has the bitmap default font, ImageFont.load_default())

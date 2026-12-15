@@ -171,14 +171,19 @@ _pil_default = None
 
 
 def load_default_imagefont():
-    """Pillow's bitmap default font, courB08."""
+    """Pillow's bitmap default font, courB08: a new font object each time, as Pillow's (the glyph data,
+    which nothing changes, is read once)."""
     global _pil_default
     if _pil_default is None:
         from . import Image, _pil_font
         f = ImageFont()
         f._pil_load_data(io.BytesIO(_pil_font.PILFONT), Image.open(io.BytesIO(_pil_font.PNG)))
-        _pil_default = f
-    return _pil_default
+        _pil_default = (list(f.info), f._pil_bitmap, f._pil_glyphs, f._pil_baseline, f._pil_ysize)
+    info, bitmap, glyphs, baseline, ysize = _pil_default
+    f = ImageFont()
+    f.info = list(info)
+    f._pil_bitmap, f._pil_glyphs, f._pil_baseline, f._pil_ysize = bitmap, glyphs, baseline, ysize
+    return f
 
 
 def load_default(size=None):

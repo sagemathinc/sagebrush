@@ -115,6 +115,8 @@ refuse("text embedded_color", lambda: dr.text((1, 1), "x", embedded_color=True))
 refuse("draw P", lambda: ImageDraw.Draw(Image.open("data/p4.png")))
 refuse("coordinates ndarray", lambda: dr.point(np.array([[1.0, 2.0]], dtype=np.float32)))
 refuse("bitmap L", lambda: dr.bitmap((0, 0), Image.new("L", (2, 2), 9)))
+refuse("line 2**30 sloped, past its first minor step", lambda: ImageDraw.Draw(Image.new("L", (4, 3))).line(
+    (0, 0, 1073741824, 536870912), fill=255))
 refuse("floodfill", lambda: ImageDraw.floodfill(canvas, (1, 1), (0, 0, 0)))
 refuse("load_default size", lambda: ImageFont.load_default(12))
 refuse("truetype", lambda: ImageFont.truetype("DejaVuSans.ttf", 12))
