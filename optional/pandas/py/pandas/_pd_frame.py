@@ -857,11 +857,12 @@ class DataFrame(object):
             for v in vals:
                 miss = v != v
                 if skipna and bool(miss.any()):
-                    # (pandas fills a C-ordered copy of a block holding a missing value: summed pairwise when it is
-                    # the only block and there are fewer than 6 rows, which pandas reduces transposed, else left
-                    # to right)
+                    # (pandas fills a C-ordered copy of a block holding a missing value: summed pairwise when it
+                    # is the only block and there are fewer than 6 rows, which pandas reduces transposed, else left
+                    # to right. With fewer rows a transposed block stays pairwise: Sagebrush can't tell whether a
+                    # copy merged it with columns added since, which makes it pandas' only block)
                     v[miss] = 0.0
-                    pairwise = len(groups) == 1 and n < 6
+                    pairwise = n < 6 and (len(groups) == 1 or key[2])
                 cnt = cnt + (~miss).astype(d)
             if n == 1 or pairwise:
                 part = np.stack(vals, axis=1).sum(axis=1)

@@ -210,3 +210,15 @@ def _view_cell_written():
 
 
 case("df.mean-axis1-transposed-view-cell-written", lambda: _exact(_view_cell_written().mean(axis=1)))
+
+
+def _nan_added():
+    # (review 2 of #6833: a NaN in the transposed block, a column added, then copied: one block in pandas)
+    d = pd.DataFrame({"a": [0.8] * 10, "b": [np.nan] + [0.8] * 9}).T
+    d["final"] = 0.8
+    return d
+
+
+case("df.mean-axis1-nan-transposed-added-copy", lambda: (_exact(_nan_added().copy().mean(axis=1)), (_nan_added().copy().mean(axis=1) >= 0.8).tolist()))
+case("df.mean-axis1-nan-transposed-added-head", lambda: _exact(_nan_added().head().mean(axis=1)))
+case("df.mean-axis1-nan-transposed-added-tail", lambda: _exact(_nan_added().tail().mean(axis=1)))

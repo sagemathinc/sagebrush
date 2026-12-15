@@ -745,3 +745,9 @@ dtype: float64
 [0.6666666666666666, 0.6666666666666666]
 == df.mean-axis1-transposed-view-cell-written
 [0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-nan-transposed-added-copy
+([0.8, 0.8], [True, True])
+== df.mean-axis1-nan-transposed-added-head
+[0.8, 0.8]
+== df.mean-axis1-nan-transposed-added-tail
+[0.8, 0.8]
