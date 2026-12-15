@@ -91,7 +91,7 @@ try {
     else check(q?.file === "x = 5", "queued edits across two visits: Overwrite writes x = 5", q);
   }
   const la = r?.lateAttach;
-  check(la?.before === "b = 1" && la?.shownB === true && la?.editor === "b = 2" && la?.fileB === "b = 2", "A's attach overtaken by B's: B stays shown, and an edit to B is saved to B (I3)", la);
+  check(la?.overtaken === true && la?.before === "b = 1" && la?.shownB === true && la?.editor === "b = 2" && la?.fileB === "b = 2", "A's attach overtaken by B's: it shows nothing and says so (navWon, #6278), B stays shown, and an edit to B is saved to B (I3)", la);
   const fd = r?.failedRecheck?.deleted, fc = r?.failedRecheck?.changed;
   check(fd?.reloadOff === true && fd?.overwriteOff === true && fd?.afterClick === "x = 2" && fd?.after?.reloadOff === true && fd?.after?.overwriteOff === true && fd?.unsaved === true, "asked, A deleted while away, the return's check fails: Reload and Overwrite off, then a check that succeeds finds it gone: still off, x = 2 kept (I2)", fd);
   check(fc?.reloadOff === true && fc?.overwriteOff === true && fc?.afterClick === "x = 2" && fc?.after?.reloadOff === false && fc?.reloaded === "x = 4", "asked, A changed again while away, the return's check fails: Reload off (no stale x = 3); a check that succeeds brings it back, and it shows x = 4 (I2)", fc);
