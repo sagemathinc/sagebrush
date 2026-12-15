@@ -209,6 +209,9 @@ class TextFile(_Mixin, io.StringIO):
             raise io.UnsupportedOperation("can't do nonzero cur-relative seeks")
         if whence == 2 and pos != 0:
             raise io.UnsupportedOperation("can't do nonzero end-relative seeks")
+        if whence == 0 and _intarg(pos) and pos.__index__() < 0:
+            # (before anything is written, as CPython's TextIOWrapper checks it before its flush)
+            raise ValueError("negative seek position %r" % (pos,))
         self._text_pending()
         return super().seek(pos, whence)
 

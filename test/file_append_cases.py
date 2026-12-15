@@ -631,3 +631,17 @@ def codex_16_17_18():
     g = open(p, "wb"); g.write(b"new"); g.close(); h.close(); out.append(got(p))
     return out
 show("append ab+: Codex 16 (read1 then write), 17 (flush then seek(-1, 1)), 18 (a write over a held one)", codex_16_17_18)
+def text_negative_seek():
+    # (a text appender's seek(-1) raises ValueError before anything is written, as CPython's TextIOWrapper: a later
+    # "wb" writer's file then gets the appender's text after it at close)
+    p = seeded("ns", b"")
+    h = open(p, "a"); h.write("YYYYY")
+    try:
+        h.seek(-1); r = "no error"
+    except ValueError as e:
+        r = str(e)
+    with open(p, "wb") as g:
+        g.write(b"xy\r\nz")
+    h.close()
+    return r, got(p)
+show("append a: write, seek(-1), a 'wb' writer, close", text_negative_seek)
