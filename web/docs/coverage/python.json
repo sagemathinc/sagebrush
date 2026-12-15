@@ -280,6 +280,20 @@
       "search": "scipy.stats"
     },
     {
+      "id": "signal-processing",
+      "title": "Signal processing (scipy.signal)",
+      "catalog": {
+        "files": [
+          "scipy-signal.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "scipy-tests/test_signal.py"
+      ],
+      "search": "scipy.signal"
+    },
+    {
       "id": "machine-learning",
       "title": "Machine learning (scikit-learn, an optional package loaded on import)",
       "catalog": {
