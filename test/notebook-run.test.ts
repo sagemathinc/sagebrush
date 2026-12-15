@@ -82,6 +82,22 @@ test("--write: each cell's outputs, run time and the order cells finished in; a 
   rmSync(d, { recursive: true, force: true });
 });
 
+test("--write: display() keeps text/plain between stdout streams in Python and Sage (#2818)", () => {
+  const d = folder();
+  const file = join(d, "display.ipynb");
+  for (const language of ["python", "sage"]) {
+    writeFileSync(file, nb([{ id: "d", src: "print('left', end='')\ndisplay(3)\nprint('right')" }], { metadata: { kernelspec: { name: language, language } } }));
+    const r = run(d, ["display.ipynb", "--write"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).cells[0].outputs, [
+      { output_type: "stream", name: "stdout", text: "left" },
+      { output_type: "display_data", data: { "text/plain": "3" }, metadata: {} },
+      { output_type: "stream", name: "stdout", text: "right\n" },
+    ], language);
+  }
+  rmSync(d, { recursive: true, force: true });
+});
+
 test("--write leaves a notebook changed while its cells ran alone, and says so", () => {
   const d = folder();
   const file = join(d, "c.ipynb");
