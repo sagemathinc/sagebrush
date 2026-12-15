@@ -78,7 +78,7 @@ import { __hooks, load as loadFiles, mount, mediate, put as putFile, putDir, scr
 import { relayChannel } from "./file-relay";
 import { consumeCtrlC } from "../src/runtime/interrupt";
 import { listingEpoch } from "../src/runtime/listing-epoch";
-import { dictDelete, raise, T } from "../src/runtime/object";
+import { dictDelete, raise, T, typeName } from "../src/runtime/object";
 import { decide, policyOf } from "./notebook/confine.js";
 import { startDirOf } from "./start-dir";
 import { ndWarm, ndWarmAsked } from "../src/runtime/nd";
@@ -154,6 +154,30 @@ R.loader.admit = (name: string, path: string, source: string) => {
   }
   if (!loadedExplicitly.has(key)) refuse(name, path, everLoaded.has(path));
 };
+// The plain attributes (no dunders, no submodule bindings) each workspace module had when it finished loading or the
+// last run ended. A run that changes them SETS state on that module's package (`config.rate = 2`, through any alias):
+// the scheduler makes such a cell, and only such a cell, a required predecessor of a manual importer of the package
+// once it is evicted (src/notebook-reactive.ts moduleParents); a cell that only reads from it is not.
+const moduleState = new WeakMap<object, Map<string, unknown>>();
+let sets = new Set<string>();
+function stateOf(m: any): Map<string, unknown> {
+  const state = new Map<string, unknown>();
+  for (const k of Object.keys(m)) {
+    if (k.startsWith("$") || (k.startsWith("__") && k.endsWith("__"))) continue;
+    const v = m[k];
+    if (v !== null && typeof v === "object" && typeName(v) === "module") continue;
+    state.set(k, v);
+  }
+  return state;
+}
+function noteSets() {
+  for (const [name, m] of R.sysModules.$m) {
+    if (typeof name !== "string" || !moduleSources.has(m)) continue;
+    const before = moduleState.get(m), now = stateOf(m);
+    moduleState.set(m, now);
+    if (before && (before.size !== now.size || [...now].some(([k, v]) => !before.has(k) || before.get(k) !== v))) sets.add(name.split(".")[0]);
+  }
+}
 function admitCached(m: any, name: string) {
   const srcs = moduleSources.get(m);
   if (!srcs) return;
@@ -199,7 +223,10 @@ R.loader.load = (name: string) => {
   loading.add(name);
   try {
     const m = loadModule(name);
-    if (m && found.size) moduleSources.set(m, new Set(found));
+    if (m && found.size) {
+      moduleSources.set(m, new Set(found));
+      moduleState.set(m, stateOf(m));
+    }
     // Only without a regular module can a directory alone supply a
     // namespace package, including a missing parent of a dotted import.
     if (m === null || m.$ns) for (const dir of namespaceDirs) imports.add(dir);
@@ -307,6 +334,7 @@ const session = notebookSession((m) => postMessage(m), {
       if (m.mangle && explicitRun) forgetChangedModules();
       else if (!m.mangle && m.cell) changedModules.clear();
       refused = new Map();
+      sets = new Set();
       found = new Set();
       imports = new Set();
       roots = new Set();
@@ -320,6 +348,7 @@ const session = notebookSession((m) => postMessage(m), {
       running = false;
       askRun = null;
       adopt();
+      noteSets();
       // The graph needs every path, even a failed lookup. Only files actually found can be shared.
       const files = {
         reads: [...reads], writes: [...writes],
@@ -329,9 +358,10 @@ const session = notebookSession((m) => postMessage(m), {
         ...(missing.size ? { found: [...reads].filter((p) => !missing.has(p)) } : {}),
         ...(sources.size ? { sources: [...sources] } : {}),
         ...(refused.size ? { refused: [...refused.keys()] } : {}),
+        ...(sets.size ? { sets: [...sets] } : {}),
       };
       cacheChanged = false;
-      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache || refused.size ? { files } : {}) };
+      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache || refused.size || sets.size ? { files } : {}) };
     },
   },
 });

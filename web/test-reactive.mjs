@@ -761,6 +761,55 @@ try {
   ok((await out(0)) === "True True", `an empty folder made before the worker started exists (${await out(0)})`);
   await removed6("/empty15", "/gate.txt");
 
+  // ---- round 7 (Codex's HOLD at ca0e7dea): a manual run's required predecessors are the cells that SET state on the
+  // evicted modules, plus the usual name dependencies; never an importer that only reads from the package. A manual
+  // ("Run only by hand") cell is never run through such an edge. Reference: efa56975, CPython 3.14.10, both CLI backends.
+  const makeManual = (i) => ev(`(() => { const c = sagebrush.notebook.cells()[${i}]; c.menuBtn.click(); document.querySelector('.sbnb-menu [data-m="manual"]').click(); return true; })()`);
+  const settled7 = () => until("!sagebrush.files.queue().draining && !sagebrush.files.queue().paths");
+  for (const manual of [true, false]) {
+    const label = manual ? "a manual writer" : "an independent reader";
+    await fresh6();
+    await create("/helpers.py", 'title = "Original"\nvalue = 42');
+    await set(['from helpers import title\nwith open("report.txt","w") as f:\n    f.write(title)', "from helpers import value\nprint(value)"]);
+    if (manual) await makeManual(0);
+    await run([0, 1]);
+    await settled7();
+    ok(await readText("/report.txt") === "Original" && (await out(1)) === "42", `${label}: both cells ran`);
+    await put("/report.txt", "Draft with revisions");
+    ok(!(await put("/helpers.py", 'title = "Original"\nvalue = 43')).some(e => e.ran.length), `${label}: editing helpers.py runs no cell`);
+    await staleCells([0, 1], `${label}: both importers are stale`);
+    const r7 = await run(1);
+    await settled7();
+    const report = await readText("/report.txt");
+    ok(JSON.stringify(r7.ran) === "[1]" && (await out(1)) === "43" && report === "Draft with revisions",
+      `${label}: running the other importer runs only it, and the edited file is kept (${JSON.stringify({ ran: r7.ran, out: await out(1), report })})`);
+    await staleCells([0], `${label}: stays stale`);
+    await removed6("/helpers.py", "/report.txt");
+  }
+  // A manual cell that does set state on the evicted package is needed first, as Run all would run it first, but is
+  // never run implicitly: the importer's run stops and says so (it stays stale, its old output kept); the person's own
+  // Run of the manual cell, then of the importer, gives Run all's 86.
+  await fresh6();
+  await create("/dept/__init__.py", "DEFAULT_RATE = 1");
+  await create("/tariff.py", "from dept import DEFAULT_RATE\nrate = DEFAULT_RATE");
+  await create("/dept/prices.py", "import tariff\nprice = tariff.rate * 42");
+  await set(["import tariff\ntariff.rate = 2", "from dept.prices import price\nprint(price)"]);
+  await makeManual(0);
+  await run([0, 1]);
+  ok((await out(1)) === "84", `a manual setter: before the edit (${await out(1)})`);
+  await put("/dept/prices.py", "import tariff\nprice = tariff.rate * 43");
+  await staleCells([0, 1], "a manual setter and the importer are stale");
+  const r7m = await run(1);
+  const note7 = await ev("sagebrush.notebook.cells()[1].time.textContent");
+  ok(JSON.stringify(r7m.ran) === "[]" && (await out(1)) === "84" && note7.includes("cell 1 is run only by hand and must run first"),
+    `a manual setter is not run implicitly: the importer's run stops and says why (${JSON.stringify({ ran: r7m.ran, out: await out(1), note7 })})`);
+  await staleCells([0, 1], "both stay stale");
+  await run(0);
+  await run(1);
+  ok((await out(1)) === "86", `after the person runs the manual setter, the importer matches Run all (${await out(1)})`);
+  await staleCells([], "then nothing is stale");
+  await removed6("/dept/prices.py", "/dept/__init__.py", "/dept", "/tariff.py");
+
   // Apply a real confirmed page and install the bytes separately, as sync does. Bundle just the
   // test driver's imports for CDP, without exposing sync internals in the application.
   await fileNew();
