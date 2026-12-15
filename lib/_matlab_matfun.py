@@ -380,6 +380,60 @@ def _parlett(T, deriv, close, tol, maxterms, Q=None):
     return F, Q, ok
 
 
+def _risky_gap(lam, nu, tol):
+    """the largest eigenvalue gap between two of the blocks the tolerance tol makes whose block Parlett
+    recurrence is ill-conditioned (None if none is): its error grows like (1 + nu/g)^(m_i + m_j - 1) for blocks
+    of sizes m_i, m_j a gap g apart, nu the size of the strictly upper part, and a pair is risky when that
+    factor passes 1/sqrt(eps)"""
+    n = len(lam)
+    grp = list(range(n))
+    def find(i):
+        while grp[i] != i:
+            grp[i] = grp[grp[i]]
+            i = grp[i]
+        return i
+    for a in range(n):
+        for b in range(a + 1, n):
+            if abs(lam[a] - lam[b]) <= tol:
+                ra, rb = find(a), find(b)
+                if ra != rb:
+                    grp[max(ra, rb)] = min(ra, rb)
+    groups = {}
+    for a in range(n):
+        groups.setdefault(find(a), []).append(lam[a])
+    gs = list(groups.values())
+    worst = None
+    limit = 1 / _math.sqrt(_EPS)
+    for x in range(len(gs)):
+        for y in range(x + 1, len(gs)):
+            g = min(abs(a - b) for a in gs[x] for b in gs[y])
+            if g == 0:
+                continue
+            e = len(gs[x]) + len(gs[y]) - 1
+            if e * _math.log1p(nu / g) > _math.log(limit):
+                worst = g if worst is None else max(worst, g)
+    return worst
+
+
+def _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms):
+    """f(A)'s triangular-form pieces (Q, F, Z, ok) by _parlett, with blocks merged where the block Parlett
+    recurrence between them would be ill-conditioned (_risky_gap): interleaved eigenvalues 1 and 1.1 with
+    couplings of 3 and TolBlk 0.1 made two blocks whose recurrence lost the result entirely (Codex final round
+    on #16548); merged, the block is evaluated by its Taylor series. The tolerance only grows past TolBlk
+    when a pair is risky"""
+    Q, T = _triangular_form(A)
+    lam = [complex(z) for z in np.diag(T)]
+    nu = _norm1(np.triu(T, 1))
+    tol = tol_blk
+    for _ in range(64):
+        g = _risky_gap(lam, nu, tol)
+        if g is None:
+            break
+        tol = g * (1 + 1e-12)
+    F, Z, ok = _parlett(T, deriv, lambda a, b, t=tol: abs(a - b) <= t, tol_tay, maxterms)
+    return Q, F, Z, ok
+
+
 def _sqrtm_tri(T):
     """the principal square root of an upper triangular T: R's diagonal the square roots of T's, then
     R_ij = (T_ij - sum_k R_ik R_kj) / (R_ii + R_jj) (Bjorck and Hammarling), a superdiagonal at a time;
@@ -849,8 +903,7 @@ def funm(nargout, x, f, options=None):
         Fm, ok, _ = _logm(A)
         F = _box(np.array(np.asarray(Fm).T))
     else:
-        Q, T = _triangular_form(A)
-        Fm, Z, ok = _parlett(T, deriv, lambda a, b: abs(a - b) <= tol_blk, tol_tay, maxterms)
+        Q, Fm, Z, ok = _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms)
         Fm = _back(Q, Fm, Z)
         if real_f:
             Fm = _finish_real(Fm, A, True)

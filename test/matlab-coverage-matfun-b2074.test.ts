@@ -125,3 +125,16 @@ test("B2074 round 1: sqrtm's 1-norm residual in range, and a singular matrix's f
   ].join("\n"));
   assert.deepEqual(lines(out), ["1", "1 1", "1 1", "1 MATLAB:sqrtm:SingularMatrix", "1 MATLAB:sqrtm:SingularMatrix"]);
 });
+
+test("B2074 final round: funm on interleaved close eigenvalues with large couplings stays accurate (Codex final round on #16548)", () => {
+  const out = run([
+    // (eigenvalues 1 and 1.1 alternating, superdiagonal 3: 1.1 - 1 rounds just above the default TolBlk, and the
+    // block recurrence between the two non-normal blocks loses the result unless the blocks are merged; the
+    // reference -0.002207961145796794 is an independent 85-digit sine series)
+    "T = diag(repmat([1 1.1], 1, 6)) + 3*diag(ones(11, 1), 1); p = [2:12 1]; A = T(p, p);",
+    "[F, k] = funm(A, @sin); fprintf('%d %d\\n', abs(F(12, 11) + 0.002207961145796794) < 1e-12, k);",
+    "G = funm(T, @sin); fprintf('%d %d\\n', abs(G(1, 12) + 0.002207961145796794) < 1e-12, norm(G(p, p) - F, 1) < 1e-10);",
+    "fprintf('%d\\n', norm(A*F - F*A, 1) / (norm(A, 1) * norm(F, 1)) < 1e-12);",
+  ].join("\n"));
+  assert.deepEqual(lines(out), ["1 0", "1 1", "1"]);
+});
