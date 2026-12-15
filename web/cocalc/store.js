@@ -796,7 +796,8 @@ export class CocalcProjectStore {
         // disk version before retrying, so an outside change still asks.
         if (this.pending && this.lastError?.code === "ARCHIVED" && !this.asking) {
           if (s.caps?.write !== false && (this.refusedDoc || this.queuedDoc)) {
-            this.pending = { doc: this.newestOwn(), gen: this.editGen };
+            const doc = this.newestOwn();
+            this.pending = { doc, text: toIpynb(doc), gen: this.editGen };
             this.refusedDoc = null; this.queuedDoc = null;
           }
           this.setState(s.caps?.write === false ? "readOnly" : "dirty");
