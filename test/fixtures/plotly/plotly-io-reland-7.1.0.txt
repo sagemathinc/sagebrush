@@ -1,0 +1,6 @@
+1 [-1, 9223372036854775809, None]
+1 [-1, 9223372036854775808]
+1 {'dtype': 'f8', 'bdata': 'AAAAAAAAAAAAAAAAAADgQwAAAAAAAPh/'}
+1 {'dtype': 'f8', 'bdata': 'AAAAAAAA8L8AAAAAAADgQwAAAAAAAPh/'}
+8 abc ['type', 'uid']
+8 True False
