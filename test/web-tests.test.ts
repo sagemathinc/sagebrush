@@ -457,7 +457,8 @@ test("web-tests run: a malformed list fails the nightly run too, before any suit
 const hangs = (header: string) =>
   `${header}\nimport { spawn } from "node:child_process";\nimport { appendFileSync, writeFileSync } from "node:fs";\n` +
   `appendFileSync("log.txt", import.meta.url.split("/").pop() + "\\n");\n` +
-  `const c = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });\n` +
+  // (its child in a session of its own, as web/plotly/browser.mjs starts Chrome, and holding the suite's output open)
+  `const c = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "inherit", detached: true });\n` +
   `writeFileSync("grandchild.pid", String(c.pid));\nsetInterval(() => {}, 1000);\n`;
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const reportRepo = (target: string) => {
@@ -486,8 +487,9 @@ for (const target of ["web", "web-runner"]) {
       assert.ok(Date.now() - t0 < 30_000, "the hang ends at its timeout");
       // (the others first, in their order; then the quarantined ones)
       const log = readFileSync(join(dir, "log.txt"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]);
-      assert.deepEqual([...log].sort(), ["test-1.mjs", "test-2.mjs", "test-3.mjs", "test-4.mjs"]);
-      if (target === "web") assert.deepEqual(log, ["test-3.mjs", "test-4.mjs", "test-1.mjs", "test-2.mjs"]);
+      // (the ordinary suites first, in either runner; then the report-only ones)
+      assert.deepEqual(log.slice(0, 2).sort(), ["test-3.mjs", "test-4.mjs"]);
+      assert.deepEqual(log.slice(2).sort(), ["test-1.mjs", "test-2.mjs"]);
       assert.match(r.stdout, /::warning::quarantine: [a-z-]+: node web\/test-1\.mjs failed \(exit 3\) after [0-9.]+s; reported, not counted \(#7, until 2026-12-21\)/);
       assert.match(r.stdout, /::warning::quarantine: [a-z-]+: node web\/test-2\.mjs timed out, its process group killed after [0-9.]+s; reported, not counted \(#8/);
       assert.match(r.stdout, /web-tests: ran 4 of 4/);
@@ -532,4 +534,66 @@ test("web-tests run: a SIGTERM during a quarantined suite ends it, its group too
   assert.equal(code, 143);
   await new Promise((r) => setTimeout(r, 200));
   assert.equal(alive(Number(readFileSync(pidFile, "utf8"))), false, "its group is ended");
+});
+
+// (a Codex review of #15803: a report-only suite's own exit is its result whatever holds its output; what it started is
+// ended, the marked and the unmarked; no report-only suite starts beside an ordinary one; its warning starts a line;
+// and a job's cancellation doesn't wait for its timeout)
+const script2 = (header: string, body: string) => `${header}\nimport { spawn } from "node:child_process";\nimport { appendFileSync, writeFileSync } from "node:fs";\n${body}\n`;
+for (const target of ["web", "web-runner"]) {
+  test(`web-tests run (${target}): a report-only suite's exit is its result, though helpers hold its output`, () => {
+    const dir = repo({
+      // (a helper in a session of its own holding stdout, with the marker; and one that drops the marker)
+      "web/test-1.mjs": script2(`// ci: ${target} order=10`,
+        `const a = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "inherit", detached: true });\n` +
+        // (one run at a time hands the suite the job's own output, which an unmarked helper holding it would keep
+        //  open past the runner itself: there it holds nothing; the parallel runner's pipes are its own)
+        `const b = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: ${target === "web" ? '"ignore"' : '"inherit"'}, detached: true, env: { PATH: process.env.PATH } });\n` +
+        `writeFileSync("helpers.pid", a.pid + " " + b.pid);\nprocess.stdout.write("progress...");\nprocess.exit(3);`),
+      ".github/workflows/ci.yml": workflow(target),
+      "q.json": JSON.stringify([{ suite: "web", name: "web/test-1.mjs", issue: 7, since: "2099-12-14", expires: "2099-12-21", evidence: [1] }]),
+    });
+    const t0 = Date.now();
+    const r = spawnSync(process.execPath, [script, "run", target], { cwd: dir, encoding: "utf8", env: ciEnv(dir, { SB_QUARANTINE_TIMEOUT_S: "60" }) });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(Date.now() - t0 < 15_000, `it ends at its exit, not at a helper's or the timeout's (${Date.now() - t0} ms)`);
+    assert.match(r.stdout, /^::warning::quarantine: [a-z-]+: node web\/test-1\.mjs failed \(exit 3\)/m, "its own line, its own exit");
+    const [a, b] = readFileSync(join(dir, "helpers.pid"), "utf8").split(" ").map(Number);
+    assert.equal(alive(a), false, "the marked helper is ended");
+    if (alive(b)) process.kill(b, "SIGKILL");
+  });
+}
+
+for (const solo of [true, false]) test(`web-tests run (web-runner): ordinary suites are drained before a report-only suite starts (${solo ? "solo" : "not solo"})`, () => {
+  const mark = (name: string, ms: number) => script2(`// ci: web-runner order=${name === "q" ? 5 : name === "p1" ? 10 : 20}${name === "q" && solo ? " solo" : ""}`,
+    `appendFileSync("log.txt", "${name}-start " + Date.now() + "\\n");\nsetTimeout(() => appendFileSync("log.txt", "${name}-end " + Date.now() + "\\n"), ${ms});`);
+  const dir = repo({
+    "web/test-q.mjs": mark("q", 100),
+    "web/test-p1.mjs": mark("p1", 400),
+    "web/test-p2.mjs": mark("p2", 300),
+    ".github/workflows/ci.yml": workflow("web-runner"),
+    "q.json": JSON.stringify([{ suite: "web", name: "web/test-q.mjs", issue: 7, since: "2099-12-14", expires: "2099-12-21", evidence: [1] }]),
+  });
+  const r = spawnSync(process.execPath, [script, "run", "web-runner"], { cwd: dir, encoding: "utf8", env: ciEnv(dir) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const ev = readFileSync(join(dir, "log.txt"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]);
+  const qStart = ev.indexOf("q-start");
+  assert.ok(qStart > ev.indexOf("p1-end") && qStart > ev.indexOf("p2-end"), ev.join(" "));
+});
+
+test("web-tests run: a cancelled report-only suite that ignores SIGTERM is killed after a grace, not at its timeout", async () => {
+  const dir = repo({
+    "web/test-1.mjs": script2("// ci: web order=10",
+      `process.on("SIGTERM", () => {});\nwriteFileSync("started", String(process.pid));\nsetInterval(() => {}, 1000);`),
+    ".github/workflows/ci.yml": workflow("web"),
+    "q.json": JSON.stringify([{ suite: "web", name: "web/test-1.mjs", issue: 7, since: "2099-12-14", expires: "2099-12-21", evidence: [1] }]),
+  });
+  const child = spawn(process.execPath, [script, "run", "web"], { cwd: dir, env: ciEnv(dir, { SB_QUARANTINE_TIMEOUT_S: "120" }), stdio: "ignore" });
+  for (let i = 0; i < 200 && !existsSync(join(dir, "started")); i++) await new Promise((r) => setTimeout(r, 50));
+  const t0 = Date.now();
+  child.kill("SIGTERM");
+  const code = await new Promise((r) => child.on("close", (c) => r(c)));
+  assert.equal(code, 143);
+  assert.ok(Date.now() - t0 < 15_000, `ended after the grace (${Date.now() - t0} ms)`);
+  assert.equal(alive(Number(readFileSync(join(dir, "started"), "utf8"))), false);
 });
