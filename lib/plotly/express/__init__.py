@@ -124,6 +124,7 @@ _TRACE_VALIDATORS = {
     "connectgaps": _v.Boolean("connectgaps", "scatter3d"),
     "legendgroup": _v.String("legendgroup", "scatter3d"),
     "hovertemplate": _v.String("hovertemplate", "scatter3d", array_ok=True),
+    "uid": _v.String("uid", "scatter3d"),
     "x": _v.DataArray("x", "scatter3d"), "y": _v.DataArray("y", "scatter3d"), "z": _v.DataArray("z", "scatter3d")}
 
 
@@ -367,6 +368,8 @@ class _Trace:
         order = self.__dict__.get("_order")
         if order is not None and name in _LATE and value is not None and name not in order:
             order.append(name)
+        elif order is not None and name in _LATE and value is None and name in order:
+            order.remove(name)
         object.__setattr__(self, name, value)
 
     def __init__(self, x, y, z, name, color, json_coords=None):
@@ -388,11 +391,20 @@ class _Trace:
         overwrite, as plotly's batch applies them, a whole line or marker (line=...) is replaced first, from
         either, and the paths into it (line_width) are set after, in whatever order they were given.  A value
         refused stops the batch there: the ones given before it are set, and none after."""
-        # (a property first set by this call takes its place after the others in name order, as plotly's)
+        # (a property first set by this call takes its place after the others in name order, as plotly's; a value
+        # refused gives the places back to those the batch didn't set)
+        kept = list(self._order)
         for k in sorted(k for k in set(dict1 or ()) | set(kwargs) if isinstance(k, str)):
             v = (kwargs if k in kwargs else dict1)[k]
             if k in _LATE and v is not None and k not in self._order:
                 self._order.append(k)
+        try:
+            return self._update_values(dict1, overwrite, kwargs)
+        except Exception:
+            self._order[:] = [k for k in self._order if k in kept or getattr(self, k, None) is not None]
+            raise
+
+    def _update_values(self, dict1, overwrite, kwargs):
         if not overwrite:
             before = _snapshot(self)
             _update(self, dict1, before)
