@@ -108,7 +108,7 @@ def _string_us(v):
     """A target's string read as a time, as pandas reads a list of them:
     its microseconds, NAT_INT for one of pandas' NaT strings, or None
     when it isn't a time (blank, or one the parser rejects; a D/M/YYYY
-    whose day can't be a month is read day first).  A format Sagebrush
+    whose day can't be a month is read day first, a YYYY/MM/DD as ISO).  A format Sagebrush
     doesn't read yet ("Jan 1 2024", "2024-01", and so "junk1", which it
     can't tell from one) is its NotImplementedError: pandas may read it."""
     import re
@@ -121,6 +121,10 @@ def _string_us(v):
     m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", v)
     if m and int(m.group(1)) > 12 and int(m.group(2)) <= 12:
         v = "%s/%s/%s" % (m.group(2), m.group(1), m.group(3))
+    m = re.fullmatch(r"(\d{4})/(\d{1,2})/(\d{1,2})", v)
+    if m:
+        # (YYYY/MM/DD, which pandas reads, as ISO)
+        v = "%s-%02d-%02d" % (m.group(1), int(m.group(2)), int(m.group(3)))
     try:
         return _label_us(v)
     except NotImplementedError:
@@ -129,55 +133,89 @@ def _string_us(v):
         return None
 
 
+def _same_label(a, b):
+    # (pandas' equal indexes: equal labels, None and NaN alike, NaT only NaT)
+    if is_missing(a) or is_missing(b):
+        return is_missing(a) and is_missing(b) and (a is NaT) == (b is NaT)
+    try:
+        return bool(a == b)
+    except Exception:
+        return False
+
+
+def _keys_index(keys):
+    # (a dict's keys as pandas makes them an index: only missing ones, a NaT among them, are datetime64's NaT)
+    from ._pd_datetime import NAT_INT
+    if keys and all(is_missing(k) for k in keys) and any(k is NaT for k in keys):
+        return Index(Column(DT, np.full(len(keys), NAT_INT, dtype=np.int64)))
+    return Index(keys)
+
+
+def _missing_keys(labels, td):
+    """A target's labels as keys, each missing one of the kind pandas gives
+    it in the target's dtype: NaN in a float or str target, NaT in a
+    datetime one (and in a list of only missing labels holding a NaT, which
+    pandas makes datetime64), else its own kind (an object's None, NaN or
+    NaT)."""
+    from ._pd_dtypes import STR
+    kind = None
+    if td is DT or (td == "object" and all(is_missing(v) for v in labels) and any(v is NaT for v in labels)):
+        kind = ("NaT",)
+    elif td is STR or td != "object":
+        kind = ("NaN",)
+    return [v if not is_missing(v) else kind or _missing_key(v) for v in labels]
+
+
 def _aligned_positions(src, target, plain=False):
     """The position in src of each of target's labels (-1 where it has none),
     as a constructor aligns data on index= (Series(Series or dict, index=),
     DataFrame({k: Series or dict}, index=)), measured on the oracle (pandas
     3.1; #15948, #15967):
-    - on a DatetimeIndex (its NaT a label like any other): a target of times
-      finds them; a target whose present labels are all strings (its missing
-      ones None or NaN, not NaT) reads them as times, pandas' NaT strings as
-      NaT and its missing labels as NaT, unless one isn't a time, when none
-      is found; a target of dates and times (missing ones as NaT) is read as
-      times, dates as midnights; any other target finds only its times and
-      NaT;
-    - an index of strings: its missing label (NaN) is found by NaN, and by
-      None only in a target of strings;
-    - an index of dates and times (NaT its only missing label) is found by a
-      target of times as times, dates as midnights;
-    - an index of other objects: labels by equality, None and NaN finding
-      each other (the same kind first), NaT only NaT, and only from a target
-      of objects;
+    - a target equal to the index (equal labels, None and NaN alike, NaT
+      only NaT) is the index itself;
+    - an index of times (or of NaT alone): a target of times finds them and
+      NaT; a target whose present labels are all strings (its missing ones
+      None or NaN, not NaT) reads them as times, pandas' NaT strings and its
+      missing labels as NaT, unless one isn't a time, when none is found; a
+      target of dates and times (missing ones as NaT) is read as times,
+      dates as midnights; any other target finds only its times and NaT;
+    - an index of dates and times (NaT its only missing label) is found by
+      a target of times as times, dates as midnights, unless that makes two
+      labels one;
+    - any other index (objects, strings, numbers): labels by equality, a
+      missing one only by a missing label of its kind, the target's missing
+      labels taking the kind of the target's dtype (_missing_keys);
     - an index with a repeated label: the target must be the index itself
-      (as read), or ValueError;
+      (or its times, not as strings), or ValueError;
     plain (a nested dict's keys, DataFrame({k: dict}, index=)): by equality
     only, never a string read as a time, unless the target holds a missing
-    label, when it aligns as the others do. Other indexes (numbers, a
-    RangeIndex) look up each label as before."""
+    label, when it aligns as the others do.  A RangeIndex looks up each
+    label as before."""
     from datetime import date
     from ._pd_datetime import is_time, NAT_INT
     from ._pd_dtypes import STR
     labels = target.tolist()
     if plain and any(is_missing(v) for v in labels):
         plain = False
-    if isinstance(src, RangeIndex) or src._pd_column().dtype not in (DT, STR, "object"):
+    if isinstance(src, RangeIndex):
         positions = []
         for lab in labels:
             try:
                 p = src._pd_positions(lab)
             except KeyError:
                 p = -1
-            if isinstance(p, list):
-                raise ValueError("cannot reindex on an axis with duplicate labels")
             positions.append(p)
         return positions
     mine = src.tolist()
     sd = src._pd_column().dtype
     td = target._pd_column().dtype if not isinstance(target, RangeIndex) else "int64"
-    if sd is DT:
+    if len(labels) == len(mine) and (sd is DT) == (td is DT) and all(_same_label(a, b) for a, b in zip(labels, mine)):
+        return list(range(len(mine)))
+    keys = None
+    if sd is DT or (mine and all(v is NaT for v in mine)):
         have = [_time_key(v) for v in mine]
         if td is DT:
-            keys = [_time_key(v) for v in labels]
+            keys = [_time_key(v) if not is_missing(v) else NAT_INT for v in labels]
         elif plain:
             keys = [_time_key(v) if is_time(v) else _NOWHERE for v in labels]
         else:
@@ -189,40 +227,30 @@ def _aligned_positions(src, target, plain=False):
                     keys = [_NOWHERE] * len(labels)
             elif present and all(is_time(v) or isinstance(v, date) for v in present):
                 keys = [NAT_INT if is_missing(v) else _time_key(v) for v in labels]
+            elif not present and any(v is NaT for v in labels):
+                keys = [NAT_INT] * len(labels)
             else:
                 keys = [_time_key(v) if is_time(v) or v is NaT else _NOWHERE for v in labels]
-    elif sd is STR:
-        have = [("NaN",) if is_missing(v) else v for v in mine]
-        keys = [v if not is_missing(v) else ("NaN",) if v is not None and v is not NaT else _NOWHERE for v in labels]
-    elif not plain and td is DT and mine and any(not is_missing(v) for v in mine) \
-            and all(v is NaT or is_time(v) or isinstance(v, date) for v in mine):
+    elif not plain and td is DT and any(not is_missing(v) for v in mine) \
+            and all(v is NaT or is_time(v) or isinstance(v, date) for v in mine) \
+            and len(set(_time_key(v) for v in mine)) == len(mine):
         have = [_time_key(v) for v in mine]
-        keys = [_time_key(v) for v in labels]
-    else:
+        keys = [_time_key(v) if not is_missing(v) else NAT_INT for v in labels]
+    if keys is None:
         have = [_missing_key(v) if is_missing(v) else v for v in mine]
-        objects = td == "object"
-        keys = []
-        for v in labels:
-            if not is_missing(v):
-                keys.append(v)
-            elif v is NaT:
-                keys.append(("NaT",))
-            elif not objects:
-                keys.append(_NOWHERE)
-            else:
-                k = _missing_key(v)
-                other = ("NaN",) if k == ("None",) else ("None",)
-                keys.append(k if k in have or other not in have else other)
+        if sd is STR or (sd != "object" and sd is not DT):
+            have = [("NaN",) if is_missing(v) else v for v in mine]
+        keys = _missing_keys(labels, td)
     m = {}
     for i, k in enumerate(have):
         old = m.get(k)
         m[k] = i if old is None else (old + [i] if isinstance(old, list) else [old, i])
-    if len(m) < len(have):
+    if len(m) < len(have) and not plain:
         # (a repeated label: pandas aligns only on the index itself)
-        if keys == have:
+        if keys == have and td is not STR:
             return list(range(len(have)))
         raise ValueError("cannot reindex on an axis with duplicate labels")
-    return [-1 if k is _NOWHERE else m.get(k, -1) for k in keys]
+    return [-1 if k is _NOWHERE or isinstance(m.get(k, -1), list) else m.get(k, -1) for k in keys]
 
 
 def _missing_kinds(labels):
@@ -262,14 +290,14 @@ class Series(object):
                 # (pandas casts the dict's values, then aligns them on index: a label it lacks is missing in the cast
                 # dtype's way, so bool becomes object and int64 float64)
                 idx = ensure_index(index)
-                col = Series._pd_new(column_from(list(data.values()), dtype), Index(keys))._pd_reindexed_column(idx)
+                col = Series._pd_new(column_from(list(data.values()), dtype), _keys_index(keys))._pd_reindexed_column(idx)
             else:
                 idx = ensure_index(index)
                 if keys and (_is_times_index(idx) or any(isinstance(k, (date, Timestamp)) or is_missing(k) for k in keys)
                              or any(is_missing(v) for v in idx.tolist())):
                     # (date-like or missing keys, an index of times, or a missing label: the values inferred from all
                     # of them, then aligned as Series(Series(data), index=) aligns them, #15948)
-                    col = Series._pd_new(column_from(list(data.values())), Index(keys))._pd_reindexed_column(idx)
+                    col = Series._pd_new(column_from(list(data.values())), _keys_index(keys))._pd_reindexed_column(idx)
                 else:
                     vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
                     col = column_from(vals, dtype)

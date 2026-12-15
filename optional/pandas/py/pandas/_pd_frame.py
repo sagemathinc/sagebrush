@@ -250,7 +250,8 @@ def _dict_series(d):
     # (a nested dict of DataFrame's data as a Series, as Series(d) makes it but without its refusal of complex values:
     # the frame refuses its column after the index selects the values, and after dtype=)
     keys = list(d.keys())
-    return Series._pd_new(column_from(list(d.values())), Index(keys) if keys else default_index(0))
+    from ._pd_series import _keys_index
+    return Series._pd_new(column_from(list(d.values())), _keys_index(keys) if keys else default_index(0))
 
 
 def _refuse_complex_columns(cols, want):

@@ -6,6 +6,7 @@
 # each cell is printed with its values, dtype, and the index's dtype and labels.  (np.datetime64 and Series.reindex
 # are not in Sagebrush: the oracle, probed by hand, treats them as a DatetimeIndex and as Series(Series, index=).)
 import datetime as dt
+import numpy as np
 import pandas as pd
 from _cases import case
 
@@ -182,3 +183,113 @@ WITNESS = {
 }
 for wn, fn in WITNESS.items():
     case("witness/" + wn, lambda fn=fn: out(fn()))
+
+
+def missing_keys_grid():
+    # missing keys in the source (#15967 reviews): None, NaN, NaT and None+NaN beside int, float, str, date, Timestamp
+    # and mixed keys, on targets of each missing kind (alone, together, beside a label of each kind) and on the
+    # source's own labels as an object index (as given and reversed), by the four constructors with and without
+    # dtype=. pandas: a target equal to the index (None and NaN alike) is the index itself; else a missing label
+    # finds only one of its kind, the target's taking its dtype's (NaN in a float or str target, NaT in a datetime
+    # one, a list of only missing labels with a NaT being datetime64)
+    A, B = "2024-01-01", "2024-01-02"
+    T, U = pd.Timestamp(A), pd.Timestamp(B)
+    D, E = dt.date(2024, 1, 1), dt.date(2024, 1, 2)
+    N = pd.NaT
+    NAN = float("nan")
+    BASE = {"int": [1, 2], "float": [1.5, 2.5], "str": ["a", "b"], "date": [D, E], "ts": [T, U], "mixed": [1, "a"]}
+    ADD = {"": [], "+none": [None], "+nan": [NAN], "+nat": [N], "+none+nan": [None, NAN]}
+    TGT = {"nan": [NAN], "none": [None], "nat": [N], "none-nan": [None, NAN], "nat-none": [N, None]}
+    for xn, x in {"1": 1, "a": "a", "date": D, "ts": T, "dstr": A, "flt": 1.5}.items():
+        TGT[xn + "-nan"] = [x, NAN]
+        TGT[xn + "-none"] = [x, None]
+        TGT[xn + "-nat"] = [x, N]
+    CTORS = {
+        "sd": lambda d, t: pd.Series(d, index=t),
+        "ss": lambda d, t: pd.Series(pd.Series(d), index=t),
+        "fs": lambda d, t: pd.DataFrame({"x": pd.Series(d)}, index=t)["x"],
+        "fd": lambda d, t: pd.DataFrame({"x": d}, index=t)["x"],
+        "sd-float": lambda d, t: pd.Series(d, index=t, dtype=float),
+        "ss-float": lambda d, t: pd.Series(pd.Series(d), index=t, dtype=float),
+        "fs-float": lambda d, t: pd.DataFrame({"x": pd.Series(d)}, index=t, dtype=float)["x"],
+        "fd-float": lambda d, t: pd.DataFrame({"x": d}, index=t, dtype=float)["x"],
+    }
+    for bn, base in BASE.items():
+        for an, add in ADD.items():
+            keys = base + add
+            d = dict(zip(keys, range(10, 10 + 10 * len(keys), 10)))
+            tg = dict(TGT)
+            tg["same-obj"] = pd.Index(list(d), dtype=object)
+            tg["rev-obj"] = pd.Index(list(d)[::-1], dtype=object)
+            for tn, t in tg.items():
+                for cn, c in CTORS.items():
+                    case("g4/%s/%s%s-on-%s" % (cn, bn, an, tn), lambda c=c, d=d, t=t: c(d, t).tolist())
+
+
+missing_keys_grid()
+
+
+def object_index_grid():
+    # an object index (dtype=object) holding None, NaN or NaT beside other labels, and the reviews' reproductions
+    # (tests4, Codex and numeric-review on #15967), each as pandas gives it
+    A, B = "2024-01-01", "2024-01-02"
+    T, U = pd.Timestamp(A), pd.Timestamp(B)
+    D, E = dt.date(2024, 1, 1), dt.date(2024, 1, 2)
+    N = pd.NaT
+    NAN = float("nan")
+    OSRC = {"1-nan-a": [1, NAN, "a"], "1-none-a": [1, None, "a"], "1-none-nan": [1, None, NAN], "d-none-z": [D, None, "z"],
+            "d-nan-z": [D, NAN, "z"], "a-none-b": ["a", None, "b"], "1-nat-a": [1, N, "a"], "none-nan-nat": [None, NAN, N],
+            "d-none": [D, None], "d-nan": [D, NAN], "d-e-none": [D, E, None], "d-none-nan": [D, None, NAN], "d-nat": [D, N]}
+    OTGT = {"nan": [NAN], "none": [None], "nat": [N], "nan-none": [NAN, None], "none-nan": [None, NAN], "none-a": [None, "a"],
+            "nan-a": [NAN, "a"], "none-1": [None, 1], "nan-1": [NAN, 1], "nat-none": [N, None], "nat-nan": [N, NAN],
+            "1-none-a-nan": [1, None, "a", NAN], "d-nan": [D, NAN], "d-none": [D, None], "d-nat": [D, N],
+            "none-none": [None, None], "nan-nan": [NAN, NAN], "nat-a": [N, "a"], "d-nan-none": [D, NAN, None]}
+    for sn, src in OSRC.items():
+        s = pd.Series(range(10, 10 + 10 * len(src), 10), index=pd.Index(src, dtype=object))
+        d = dict(zip(src, range(10, 10 + 10 * len(src), 10)))
+        for tn, t in OTGT.items():
+            case("object/ss/%s-on-%s" % (sn, tn), lambda s=s, t=t: pd.Series(s, index=t).tolist())
+            case("object/fs/%s-on-%s" % (sn, tn), lambda s=s, t=t: pd.DataFrame({"x": s}, index=t)["x"].tolist())
+            case("object/sd/%s-on-%s" % (sn, tn), lambda d=d, t=t: pd.Series(d, index=t).tolist())
+            case("object/fd/%s-on-%s" % (sn, tn), lambda d=d, t=t: pd.DataFrame({"x": d}, index=t)["x"].tolist())
+
+    R = {}
+    # tests4 (comment 7731110560)
+    for src in [[1, NAN, "a"], [1, None, NAN], [1, None, "a"]]:
+        s = pd.Series([10, 20, 30], index=pd.Index(src, dtype=object))
+        for t in [[NAN], [NAN, None], [None, NAN], [None], [1, None, "a", NAN]]:
+            R["tests4 %r on %r" % (src, t)] = lambda s=s, t=t: pd.Series(s, index=t)
+    # Codex (comment 7731148636)
+    data = {A: 10, None: 20}
+    for name, idx in [("same", pd.Index(list(data), dtype=object)), ("reordered", pd.Index([None, A], dtype=object)),
+                      ("same-nan", pd.Index([A, NAN], dtype=object)), ("reordered-nan", pd.Index([NAN, A], dtype=object))]:
+        R["codex equal-index %s dict" % name] = lambda idx=idx: pd.Series(data, index=idx)
+        R["codex equal-index %s series" % name] = lambda idx=idx: pd.Series(pd.Series(data), index=idx)
+        R["codex equal-index %s frame-dict" % name] = lambda idx=idx: pd.DataFrame({"x": data}, index=idx)["x"]
+    R["codex dup ts on dup str"] = lambda: pd.Series(pd.Series([1, 2], index=[T, T]), index=[A, A])
+    R["codex dup ts on dup date"] = lambda: pd.Series(pd.Series([1, 2], index=[T, T]), index=[D, D])
+    R["codex date+ts keys on ts"] = lambda: pd.Series({D: 1, T: 2}, index=[T])
+    R["codex date+ts keys on ts,ts2"] = lambda: pd.Series({D: 1, T: 2}, index=[T, U])
+    R["codex ts+date keys on ts"] = lambda: pd.Series({T: 1, D: 2}, index=[T])
+    R["codex date+ts keys on ts,date"] = lambda: pd.Series({D: 1, T: 2}, index=[T, D])
+    R["codex nat source on str,none"] = lambda: pd.Series(pd.Series([1], index=[N]), index=[A, None])
+    R["codex nat source on str,nan"] = lambda: pd.Series(pd.Series([1], index=[N]), index=[A, NAN])
+    R["codex nat key on str,nat"] = lambda: pd.Series({N: 1}, index=[A, N])
+    # numeric-review (comments at 33a04e8c and 783bde72)
+    R["numeric ts key on str,...,nat"] = lambda: pd.Series({U: 1.5}, index=[A, "2024-03-05", B, N])
+    R["numeric nan key mixed"] = lambda: pd.Series({"a": 2, "b": 7, np.nan: 2, N: 2}, index=[1, np.nan])
+    R["numeric nan label series"] = lambda: pd.Series(pd.Series([2, 2, 1.5], index=["a", 1, np.nan]), index=["b", "c", "a", np.nan])
+    dd = {D: -1, E: 1.5, dt.date(2024, 3, 5): 7, np.nan: 1.5}
+    R["numeric date+nan keys on nan,1"] = lambda: pd.Series(dd, index=[np.nan, 1])
+    R["numeric date+nan keys on none"] = lambda: pd.Series(dd, index=[None])
+    R["numeric int+none keys on nat"] = lambda: pd.Series({1: 2, 2: 2, None: 7}, index=[N])
+    R["numeric nested nan+none keys"] = lambda: pd.DataFrame({"a": dict(zip(["2024-01-02", "2024-03-05", np.nan, None], [-1, 7, 7, -1]))},
+                                                             index=[1, "nat"])["a"]
+    R["numeric dup ts on its strings"] = lambda: pd.Series(pd.Series([0, 1, 2], index=pd.Index([U, T, U])), index=[str(U), str(T), str(U)])
+    R["numeric non-iso with none"] = lambda: pd.Series({U: 1}, index=["2024/01/02", None])
+    R["numeric nested non-iso with nan"] = lambda: pd.DataFrame({"x": {dt.datetime(2024, 1, 2): 1}}, index=["2024/01/02", np.nan])["x"]
+    for name, fn in R.items():
+        case("review/" + name, lambda fn=fn: (fn().tolist(), str(fn().dtype)))
+
+
+object_index_grid()
