@@ -325,6 +325,16 @@ show("linspace 2**64 num -1", lambda: np.linspace(0, 2 ** 64, -1, dtype=int))
 show("linspace 2**64 num float", lambda: np.linspace(0, 2 ** 64, 2.5, dtype=int))
 show("linspace below int64 float", lambda: np.linspace(-2 ** 63 - 1, 0, 2, dtype=float))
 
+# linspace's axis: an out-of-bounds one is AxisError after num's checks and the endpoints' range, before the samples
+show("linspace num -1 axis 5", lambda: np.linspace(0, 1, -1, axis=5))
+show("linspace num float axis 5", lambda: np.linspace(0, 1, 2.5, axis=5))
+show("linspace num 0 axis 5", lambda: np.linspace(0, 1, 0, axis=5))
+show("linspace 2**64 axis 5", lambda: np.linspace(0, 2 ** 64, 3, axis=5))
+show("linspace int64 range axis 3", lambda: np.linspace(-2 ** 63, 2 ** 63 - 1, 3, dtype=np.int64, axis=3))
+show("linspace uint64 axis -2", lambda: np.linspace(0, 2 ** 63 + 5, 3, axis=-2))
+show("linspace axis 1 dtype int", lambda: np.linspace(0, 1, 5, axis=1, dtype=int))
+show("linspace axis -1 control", lambda: np.linspace(0.5, 1, 3, axis=-1))
+
 # tri with a k past every row or column, within and past int64
 for k in (np.int64(2 ** 55), -2 ** 55, 2 ** 62, 2 ** 63 - 1, 2 ** 63, -2 ** 63, -2 ** 63 + 3, 2 ** 70):
     show("tri k %d" % k, lambda: np.tri(2, 3, k))

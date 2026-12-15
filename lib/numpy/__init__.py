@@ -1036,9 +1036,12 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
     # num check)
     if isinstance(n, (int, integer)) and int(n) >= 0:
         _linspace_wide(start, stop)
-    # (NumPy moves the axis before it casts to dtype, so an out-of-bounds axis is its AxisError whatever the dtype)
-    if axis != 0:
-        _normalize_axis_tuple(axis, 1 + _builtins.max(ndim(start), ndim(stop)), "destination")
+        # (NumPy moves the axis before it casts to dtype, so an out-of-bounds axis is its AxisError whatever the dtype,
+        # but after num's checks and the endpoints' subtract; a Python number's ndim 0 without making it an array, so
+        # an endpoint past 2**53 is no refusal of the runtime's here)
+        if axis != 0:
+            nd = lambda x: 0 if isinstance(x, (int, float, complex)) else ndim(x)
+            _normalize_axis_tuple(axis, 1 + _builtins.max(nd(start), nd(stop)), "destination")
     a, step, div = _np.linspace(start, stop, n, endpoint, dtype, True)
     _linspace_wide(start, stop)
     # (as NumPy's: its samples are a view of the buffer it computes in, result_type(start, stop, float(num)), when
