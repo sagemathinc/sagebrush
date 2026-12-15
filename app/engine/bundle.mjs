@@ -26,7 +26,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { bundleAgent } from "./agent-bundle.mjs";
+import { bundleAgent, fetchChecked } from "./agent-bundle.mjs";
 
 // Node 24.22.3, from nodejs.org/dist/v24.22.3/SHASUMS256.txt (its signature checked against the Node.js release keys):
 // the security releases 24.22.1 and 24.22.3 (the HTTP/1.1 parser, undici's brotli) for the Node the app ships
@@ -55,17 +55,9 @@ const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 function fetchPinned(cache, file, url, want) {
   const at = join(cache, file);
   if (existsSync(at) && sha256(readFileSync(at)) === want) return at;
-  rmSync(at, { force: true });
-  const part = at + ".part";
-  execFileSync("curl", ["-fsSL", "--retry", "3", "-o", part, url], { stdio: "inherit" });
-  const got = sha256(readFileSync(part));
-  if (got !== want) {
-    rmSync(part, { force: true });
-    throw new Error(`${file}: SHA-256 ${got}, not the pinned ${want}`);
-  }
-  cpSync(part, at);
-  rmSync(part, { force: true });
-  return at;
+  // (no rmSync of `at` first: the rename replaces a file with other bytes, and a checked one another build sharing the
+  //  cache has just put there is never deleted, #5819; the .part is this call's own and removed on any failure)
+  return fetchChecked(at, want, file, (part) => execFileSync("curl", ["-fsSL", "--retry", "3", "-o", part, url], { stdio: "inherit" }));
 }
 
 function main(argv) {
@@ -85,19 +77,7 @@ function main(argv) {
 
   // Node: downloaded once, checked, then only its executable taken
   mkdirSync(cache, { recursive: true });
-  const archive = join(cache, pin.file);
-  if (!existsSync(archive) || sha256(readFileSync(archive)) !== pin.sha256) {
-    rmSync(archive, { force: true });
-    const part = archive + ".part";
-    execFileSync("curl", ["-fsSL", "--retry", "3", "-o", part, `https://nodejs.org/dist/v${NODE.version}/${pin.file}`], { stdio: "inherit" });
-    const got = sha256(readFileSync(part));
-    if (got !== pin.sha256) {
-      rmSync(part, { force: true });
-      throw new Error(`${pin.file}: SHA-256 ${got}, not the pinned ${pin.sha256}`);
-    }
-    cpSync(part, archive);
-    rmSync(part, { force: true });
-  }
+  const archive = fetchPinned(cache, pin.file, `https://nodejs.org/dist/v${NODE.version}/${pin.file}`, pin.sha256);
   const unpack = join(tmpdir(), `sagebrush-node-${process.pid}`);
   rmSync(unpack, { recursive: true, force: true });
   mkdirSync(unpack, { recursive: true });

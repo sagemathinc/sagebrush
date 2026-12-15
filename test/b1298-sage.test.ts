@@ -67,3 +67,16 @@ sage("#5347 string coefficients into larger GF(p^n), in order", [
   ["GF(131072, 'a')(('1', '0'))", ["ok", "1"]],
   ["GF(4, 'a')([QQ(1)/2, '1'])", ["ZeroDivisionError"]],
 ]);
+// Sage 10.10 (the master merge with the symbolic-tuple rule): a string coefficient and a symbolic one together,
+// in either order; both are a TypeError, so the first bad coefficient's is the one raised, in lists and tuples alike
+sage("#5347 string and symbolic coefficients together", [
+  ["GF(9, 'a')(('1/2', SR(1)))", ["TypeError"]],
+  ["GF(9, 'a')((SR(1), '1/2'))", ["TypeError"]],
+  ["GF(9, 'a')(['1', SR(1)])", ["TypeError"]],
+  ["GF(66049, 'a')(('1', SR(1)))", ["TypeError"]],
+  ["GF(66049, 'a')((SR(1), '1'))", ["TypeError"]],
+  ["GF(66049, 'a')(['1/2', SR(1)])", ["TypeError"]],
+  ["GF(66049, 'a')(['1', SR(1)])", ["ok", "a + 1"]],
+  ["GF(65536, 'a')(('1', SR(1)))", ["ok", "a + 1"]],
+  ["GF(131072, 'a')(('1/2', SR(1)))", ["TypeError"]],
+]);
