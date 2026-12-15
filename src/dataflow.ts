@@ -201,6 +201,13 @@ export interface CellAnalysis {
    * another cell and never conflict with each other (src/notebook-graph.ts)
    */
   injects?: Set<string>;
+  /** each of injects' names: "var" or "function", the function whose call binds it (ours, #7564) */
+  injectedBy?: Map<string, string>;
+  /**
+   * those of injects' names the cell reads only after its call binds them, its own: when another cell's var or
+   * function shadows Sage's and the call binds nothing, they are reads of the name (ours, #7564)
+   */
+  lateReads?: Set<string>;
   /**
    * that what it defines and reads can't be known (ours): every cell below it on the page is its descendant, so it
    * never leaves one showing a result from before it ran (src/notebook-graph.ts).  An R cell is opaque when its effect
@@ -700,7 +707,9 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     const maybe = maybeWalrus(u.st);
     unitBinds.push(u.st._type === "AnnAssign" && !u.st.value ? new Set() : new Set([...sv.blocks[0].defs].filter((n) => !maybe.has(n))));
   }
-  const injectedAt = sageInjected(units, unitBinds);
+  // (each name's call in each unit that binds it: its function, and the reads in that unit evaluated before it, #7564)
+  const injectCalls = new Map<string, Map<number, Node>>();
+  const injectedAt = sageInjected(units, unitBinds, injectCalls);
   const injected = [...injectedAt.keys()];
   const defs = new Set([...top.defs].filter((n) => !isLocal(n)));
   // (the names only var() or function() binds: soft definitions, which yield to an ordinary one in another cell and
@@ -713,16 +722,22 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     defs.add(n);
   }
   // (an injected name is the cell's own only where its var() has surely run: in a later statement of the same block
-  // or of a block inside it (#5466).  A read anywhere else (before it, in the var() statement itself (its arguments),
-  // in another branch, a handler, after the block) is the earlier provider's)
+  // or of a block inside it (#5466).  In the var() statement itself, only a read evaluated before the call returns
+  // is early: its arguments, or left of it, `*u` before a keyword; `a = (var("u"), u)` reads its own u (#7564).  A
+  // read anywhere else (before it, in another branch, a handler, after the block) is the earlier provider's)
   const readEarly = new Set<string>();
   units.forEach((u, j) => {
     for (const n of unitRefs[j]) {
       const at = injectedAt.get(n);
-      if (at && !at.some((i) => i < j && u.path.startsWith(units[i].path))) readEarly.add(n);
+      if (!at || at.some((i) => i < j && u.path.startsWith(units[i].path))) continue;
+      const call = injectCalls.get(n)!.get(j);
+      if (!call || readBefore(u.st, n, call)) readEarly.add(n);
     }
   });
   const refs = new Set([...v.refs.keys()].filter((n) => !injectedAt.has(n) || readEarly.has(n)));
+  const lateReads = new Set([...v.refs.keys()].filter((n) => injects.has(n) && !refs.has(n)));
+  // (the function of the first call that binds it)
+  const injectedBy = new Map([...injects].map((n) => [n, injectCalls.get(n)!.values().next().value!.func.id as string]));
   if (opts.mode === "matlab") {
     // (MATLAB's ans is every bare expression's value: no cell's to share; and
     // the translation's own machinery reads globals(), locals() and, in its handlers, BaseException, a name the
@@ -747,7 +762,8 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     // (Python and Sage: the languages with IPython's output names; MATLAB's and Magma's translations have none)
     outputs: ipython ? new Set(OUTPUT_NAMES.filter((n) => v.outputReads.has(n))) : new Set<string>(),
     mayShow: ipython && tree.body.length > 0 && tree.body[tree.body.length - 1]._type === "Expr",
-    ...(injects.size ? { injects } : {}),
+    ...(injects.size ? { injects, injectedBy } : {}),
+    ...(lateReads.size ? { lateReads } : {}),
   };
 }
 
@@ -926,6 +942,28 @@ function privateVars(tree: Node): void {
   });
 }
 
+// Whether a statement reads the name n (a Name loaded) before the call `call` in it returns, in Python's order of
+// evaluation: an assignment's value before its targets, a dict's keys and values in pairs, a call's positional
+// arguments (`*u` too) before its keywords.
+function readBefore(st: Node, n: string, call: Node): boolean {
+  // (true: read; false: the call returned first; undefined: neither yet)
+  const walk = (e: any): boolean | undefined => {
+    if (Array.isArray(e)) {
+      for (const x of e) { const r = walk(x); if (r !== undefined) return r; }
+      return undefined;
+    }
+    if (!e || typeof e !== "object" || typeof e._type !== "string") return undefined;
+    if (e._type === "Name") return e.id === n && e.ctx?._type !== "Store" ? true : undefined;
+    let kids: any[];
+    if (e._type === "Assign" || e._type === "AnnAssign" || e._type === "AugAssign" || e._type === "NamedExpr") kids = [e.value, ...Object.keys(e).filter((k) => k !== "value" && k !== "_type").map((k) => e[k])];
+    else if (e._type === "Dict") kids = e.keys.flatMap((k: any, i: number) => [k, e.values[i]]);
+    else kids = Object.keys(e).filter((k) => k !== "_type").map((k) => e[k]);
+    const r = walk(kids);
+    return r !== undefined ? r : e === call ? false : undefined;
+  };
+  return walk(st) === true;
+}
+
 // The names a top-level statement binds itself (assignments, definitions, imports): enough to see a cell's own var
 // or function, from the statement that binds it on.
 function topBinds(st: Node): Set<string> {
@@ -1014,29 +1052,79 @@ function maybeWalrus(st: Node): Set<string> {
   return out;
 }
 
-// The names a Sage cell's module-level `var("x y")`, `var("x", "y")`, `var(["x", "y"])` or `function("f")` statements
+// The names a Sage cell's module-level `var("x y")`, `var("x", "y")`, `var(["x", "y"])` or `function("f")` calls
 // bind in the notebook's namespace, also inside if, for, while, try, with or match blocks (#5466), with the indices in
-// sageUnits of the statements that bind each: the call alone, or its value assigned (`a = var("u")`, `a: T = var("u")`,
-// and f(t) = ...'s preparsed `__tmp__ = var("t")`); not a var or function the cell has surely bound itself (`binds`,
-// each unit's) in an earlier statement, nor after a var("var").
-function sageInjected(units: SageUnit[], binds: Set<string>[]): Map<string, number[]> {
+// sageUnits of the statements that bind each, and each one's call there in `calls`: the call alone, or its value
+// assigned (`a = var("u")`, `a: T = var("u")`, and f(t) = ...'s preparsed `__tmp__ = var("t")`), or the call inside
+// such a statement's larger expression (`a = 1 + var("u")`, #7564); not a var or function the cell has surely bound
+// itself (`binds`, each unit's) in an earlier statement or earlier in the statement, nor after a var("var").
+function sageInjected(units: SageUnit[], binds: Set<string>[], calls: Map<string, Map<number, Node>>): Map<string, number[]> {
   const out = new Map<string, number[]>();
   // (the statements binding var or function: a later statement they surely ran before calls the cell's own)
   const shadows: { name: string; at: number }[] = [];
   const shadowed = (name: string, k: number) => shadows.some((s) => s.name === name && s.at < k && units[k].path.startsWith(units[s.at].path));
   units.forEach(({ st }, i) => {
-    for (const n of binds[i]) if (n === "var" || n === "function") shadows.push({ name: n, at: i });
-    const call = st._type === "Expr" || st._type === "Assign" || st._type === "AnnAssign" ? st.value : null;
-    if (call?._type !== "Call" || call.func._type !== "Name" || !["var", "function"].includes(call.func.id) || shadowed(call.func.id, i)) return;
-    const strs = call.args.flatMap((a: Node) => (a._type === "List" || a._type === "Tuple" ? a.elts : [a]));
-    for (const a of strs) {
-      if (a._type !== "Constant" || typeof a.value !== "string") continue;
-      for (const n of a.value.split(/[\s,]+/)) {
-        if (!IDENT.test(n)) continue;
-        (out.get(n) ?? out.set(n, []).get(n)!).push(i);
-        if (n === "var" || n === "function") shadows.push({ name: n, at: i });
+    const value = st._type === "Expr" || st._type === "Assign" || st._type === "AnnAssign" ? st.value : null;
+    // (var or function bound earlier in this statement, by a walrus or var("var"))
+    const was = new Set<string>();
+    const own = (f: string) => was.has(f) || shadowed(f, i);
+    // (the call anywhere in the statement's value, `a = 1 + var("u")` or `print(var("u"))` too, #5465, where it
+    // always runs: not in a lambda or comprehension, which has its own scope and may never run, nor in the operands
+    // `and`, `or`, `x if c else y` or a chained comparison may skip (a constant's skips are known), #7564)
+    const visit = (e: any): void => {
+      if (Array.isArray(e)) return e.forEach(visit);
+      if (!e || typeof e !== "object" || typeof e._type !== "string" || NO_INJECT_SCOPES.has(e._type)) return;
+      if (e._type === "BoolOp") {
+        for (const x of e.values) {
+          visit(x);
+          const t = constTruth(x);
+          if (t === undefined || t === (e.op._type === "Or")) break;
+        }
+        return;
       }
-    }
+      if (e._type === "IfExp") {
+        const t = constTruth(e.test);
+        return visit(t === undefined ? e.test : [e.test, t ? e.body : e.orelse]);
+      }
+      if (e._type === "Compare") return visit([e.left, e.comparators[0]]);
+      // (a walrus binding var or function, once its value is computed: the calls after it in the statement are its;
+      // the cell's later statements see it in binds, #7564)
+      if (e._type === "NamedExpr") {
+        visit(e.value);
+        if (e.target.id === "var" || e.target.id === "function") was.add(e.target.id);
+        return;
+      }
+      if (e._type === "Call" && e.func._type === "Name" && (e.func.id === "var" || e.func.id === "function") && !own(e.func.id)) {
+        const names: string[] = [];
+        let bad = false;
+        for (const a of e.args) {
+          if (a._type === "List" || a._type === "Tuple") {
+            // (each entry of a list is one name: Sage raises ValueError for 'u v', binding nothing, #7564)
+            for (const x of a.elts) if (x._type === "Constant" && typeof x.value === "string") (IDENT.test(x.value) ? names.push(x.value) : (bad = true));
+          } else if (a._type === "Constant" && typeof a.value === "string") names.push(...a.value.split(/[\s,]+/).filter((n: string) => IDENT.test(n)));
+        }
+        if (!bad) {
+          for (const n of names) {
+            const at = out.get(n) ?? out.set(n, []).get(n)!;
+            if (at[at.length - 1] !== i) at.push(i);
+            const cs = calls.get(n) ?? calls.set(n, new Map()).get(n)!;
+            if (!cs.has(i)) cs.set(i, e);
+            if (n === "var" || n === "function") was.add(n), shadows.push({ name: n, at: i });
+          }
+        }
+      }
+      for (const k in e) if (k !== "_type") visit(e[k]);
+    };
+    visit(value);
+    for (const n of binds[i]) if (n === "var" || n === "function") shadows.push({ name: n, at: i });
   });
   return out;
+}
+const NO_INJECT_SCOPES = new Set(["Lambda", "ListComp", "SetComp", "DictComp", "GeneratorExp"]);
+// A constant's truth in Python, when it's plainly known (a bool, str, int, float, None); else undefined.
+function constTruth(e: Node): boolean | undefined {
+  if (e._type !== "Constant") return undefined;
+  const v = e.value;
+  if (typeof v === "boolean" || typeof v === "string" || typeof v === "number" || typeof v === "bigint") return !!v;
+  return v && typeof v === "object" && v.name === "None" ? false : undefined;
 }
