@@ -1041,9 +1041,15 @@ if (hasSite) rmSync(join(siteDir, "public", "lib"), { recursive: true, force: tr
 if (hasSite) cpSync(join(here, "dist", "lib"), join(siteDir, "public", "lib"), { recursive: true });
 // (the 3D view's page, /space/: its viewer, chunks, examples and the small project, with its own policy in _headers)
 if (hasSite) rmSync(join(siteDir, "public", "space"), { recursive: true, force: true });
-if (hasSite) rmSync(join(siteDir, "public", "sagebrush-space3d.js"), { force: true });
+// (a stale module from an earlier build with the 3D view; a build with it has just copied its own, above)
+if (hasSite && !SPACE) rmSync(join(siteDir, "public", "sagebrush-space3d.js"), { force: true });
 if (hasSite && SPACE) cpSync(join(here, "dist", "space"), join(siteDir, "public", "space"), { recursive: true });
-// (a build without the 3D view writes none of its files: the viewer page, its bundle and the workspace's 3D module)
+// (a build with the 3D view serves all of them; a build without it writes none: the viewer page, its bundle and the
+//  workspace's 3D module)
+if (SPACE) {
+  const missing = [join(here, "dist", "space", "space.js"), join(here, "dist", "sagebrush-space3d.js"), ...(hasSite ? [join(siteDir, "public", "space", "space.js"), join(siteDir, "public", "sagebrush-space3d.js")] : [])].filter((f) => !existsSync(f));
+  if (missing.length) throw new Error(`web/build.ts: the 3D view's files are missing: ${missing.map((f) => relative(here, f)).join(", ")}`);
+}
 if (!SPACE) {
   const made = [join(here, "dist", "space"), join(here, "dist", "sagebrush-space3d.js"), ...(hasSite ? [join(siteDir, "public", "space"), join(siteDir, "public", "sagebrush-space3d.js")] : [])].filter((f) => existsSync(f));
   if (made.length) throw new Error(`web/build.ts: SAGEBRUSH_SPACE=0 but the 3D view's files were written: ${made.map((f) => relative(here, f)).join(", ")}`);
