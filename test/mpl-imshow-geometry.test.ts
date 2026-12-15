@@ -57,11 +57,12 @@ test("imshow and log round_numbers refusals by name (test/mpl_imshow_refusals.py
   assert.equal(run([TEST + "mpl_imshow_refusals.py"]), expectedRefusals);
 });
 
-test("shared-axis joins, every combination, as Matplotlib 3.11.1's (test/mpl_share_join_cases.py): the known differences only", () => {
+test("shared-axis joins, every combination, as Matplotlib 3.11.1's (test/mpl_share_join_cases.py), line for line", () => {
   // (5400 cases: x or y, the constructor or the method, data or join first, a read, a draw or neither before the join,
   // and on each side nothing, a line, an image with or without extent or limits set with auto=True, each with no
-  // reference line, one inside or one outside its bounds. The cases differing on master too are listed in
-  // test/mpl_share_join_cases.known (#13451); every other case is Matplotlib's, line for line)
+  // reference line, one inside or one outside its bounds. Every case is Matplotlib's, line for line, since #13451 (a
+  // join with nothing pending gives the joiner the view the target showed); a known difference would be listed in
+  // test/mpl_share_join_cases.known)
   const want = readFileSync(TEST + "mpl_share_join_cases.expected", "utf8").split("\n");
   const known = new Set(readFileSync(TEST + "mpl_share_join_cases.known", "utf8").split("\n").filter((l) => l && !l.startsWith("#")));
   const got = run([TEST + "mpl_share_join_cases.py"]).split("\n");

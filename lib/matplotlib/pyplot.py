@@ -2804,7 +2804,10 @@ class Axes:
             for g in other._group(a):
                 if g is self or (g._opts.get("_" + a + "view") is None and g._opts.get(a + "min") is None
                                  and g._opts.get(a + "max") is None):
-                    v = settled if (g is self or pending) else shown.get(id(g), settled)
+                    # (nothing pending: the joiner takes the view other showed before the join, as matplotlib's sharex
+                    # sets other's limits on it; the view read after the join would count the joiner's own held one)
+                    base = settled if pending else shown.get(id(other), settled)
+                    v = base if g is self else (settled if pending else shown.get(id(g), base))
                     g._opts["_" + a + "view"] = (min(v), max(v))
                     g._opts["_" + a + "view_settled"] = (min(v), max(v))
                     g._opts.pop("_" + a + "view_auto", None)
