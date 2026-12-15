@@ -1377,6 +1377,8 @@ def _eb_entry(p):
     q.options["label_given"] = p.options.get("container_label_given")
     if getattr(p, "_eb_bar_swatch", None) is not None:
         q.options["legend_bars"] = p._eb_bar_swatch
+        if getattr(p, "_eb_bar_alpha", None) is not None:
+            q.options["legend_bars_alpha"] = p._eb_bar_alpha
     q._eb_entry = True
     return q
 
@@ -2052,7 +2054,44 @@ def _errorevery_mask(n, errorevery):
 
 class _EbLegendBars(_Artist):
     """an errorbar's legend handle when it has bars: matplotlib's LineCollection of them, the first artist its
-    HandlerErrorbar draws"""
+    HandlerErrorbar draws; its color, width and alpha read and set as a LineCollection's (its own, the legend's copy)"""
+
+    def _bars(self):
+        o = self._prim.options
+        if o.get("legend_bars") is None:
+            o["legend_bars"] = (o.get("color"), o.get("thickness", 1.5), False, True)
+        return o["legend_bars"]
+
+    def get_colors(self):
+        import numpy as np
+        return np.array(_rgba_array(self._bars()[0], self._prim.options.get("legend_bars_alpha")), dtype=float).reshape(-1, 4)
+
+    get_color = get_edgecolor = get_colors
+
+    def set_color(self, c):
+        _rgba_array(c)
+        b = self._bars()
+        self._prim.options["legend_bars"] = (to_color(c),) + tuple(b[1:])
+
+    set_colors = set_edgecolor = set_edgecolors = set_ec = set_color
+
+    def get_alpha(self):
+        return self._prim.options.get("legend_bars_alpha")
+
+    def set_alpha(self, a):
+        self._prim.options["legend_bars_alpha"] = _alpha_checked(a)
+
+    def get_linewidth(self):
+        import numpy as np
+        return np.atleast_1d(float(self._bars()[1]) / PT)
+
+    get_linewidths = get_linewidth
+
+    def set_linewidth(self, w):
+        b = self._bars()
+        self._prim.options["legend_bars"] = (b[0], float(w) * PT) + tuple(b[2:])
+
+    set_linewidths = set_lw = set_linewidth
 
 
 _EbLegendBars.__module__, _EbLegendBars.__name__, _EbLegendBars.__qualname__ = ("matplotlib.collections",
@@ -4036,9 +4075,11 @@ class Axes:
         if not none:
             # (the data line's own style keywords, as matplotlib's errorbar passes them to it: line style, width,
             # marker, marker size and alpha, over fmt's; the style as given kept for Line2D's getters)
-            ls = kw.get("linestyle", kw.get("ls", ls))
-            marker = kw.get("marker", marker)
-            lw, ms, alpha = kw.get("linewidth", kw.get("lw")), kw.get("markersize", kw.get("ms")), kw.get("alpha")
+            # (a keyword given as None is not given, fmt's style kept, as matplotlib's normalize_kwargs drops it)
+            given = lambda *names: next((kw[k] for k in names if kw.get(k) is not None), None)
+            ls = given("linestyle", "ls") if given("linestyle", "ls") is not None else ls
+            marker = given("marker") if given("marker") is not None else marker
+            lw, ms, alpha = given("linewidth", "lw"), given("markersize", "ms"), given("alpha")
             if ls is None:
                 ls = "-"
             no_line = ls in ("None", "none", " ", "")
@@ -4094,6 +4135,8 @@ class Axes:
                 bo = barlines[0]._prim.options
                 handle._prim._eb_bar_swatch = (bo.get("color"), bo.get("thickness", 1.5), xerr is not None,
                                                yerr is not None)
+                # (errorbar's alpha, the bars' too, as matplotlib's: its handle's)
+                handle._prim._eb_bar_alpha = kw.get("alpha")
         return ErrorbarContainer((data, tuple(caps), tuple(barlines)), has_xerr=xerr is not None,
                                  has_yerr=yerr is not None)
 

@@ -562,3 +562,70 @@ print("F", after.count('#ed1234') > before.count('#ed1234')); plt.close("all")
     "F True",
   ]);
 });
+
+test("errorbar takes a style keyword given as None as not given (fmt's marker and line kept), names line styles as Matplotlib does, and its legend handle reads and sets color, width and alpha as a LineCollection; plt.axes and add_axes placement, as Matplotlib 3.11.1's (#4045)", () => {
+  // (expected: CPython 3.14.10 + Matplotlib 3.11.1 + NumPy 2.5.1, Agg; Matplotlib's 'redundantly defined' warning goes to stderr)
+  const out = run(`
+import io
+import matplotlib.pyplot as plt
+def svg():
+    b = io.StringIO(); plt.savefig(b, format='svg'); return b.getvalue()
+def st(l): return (l.get_linestyle(), l.get_marker(), round(float(l.get_linewidth()), 6))
+for kw in (dict(fmt='o', marker=None), dict(fmt='s', marker=None), dict(fmt='o', ls=None), dict(fmt='o', linestyle=None, markersize=None), dict(ls='dashed'), dict(ls='dotted'), dict(ls='dashdot'), dict(ls='solid'),
+           dict(lw=2.5), dict(linewidth=0.75, fmt='g:')):
+    before = svg()
+    l = plt.errorbar([1, 2], [3, 4], yerr=.2, color='#ed1234', ecolor='black', **kw)[0]
+    print("N", sorted(kw.items()), st(l), svg().count('#ed1234') > before.count('#ed1234')); plt.close("all")
+ax = plt.gca(); ax.errorbar([1, 2], [3, 4], yerr=.2, color='#ed1234', ecolor='#22aa55', elinewidth=2, label='e')
+h = ax.legend().legend_handles[0]
+print("H0", type(h).__name__, [round(float(v), 4) for v in h.get_color()[0]], [round(float(v), 6) for v in h.get_linewidth()], h.get_alpha())
+h.set_color('red'); h.set_linewidth(3); h.set_alpha(.5)
+print("H1", [round(float(v), 4) for v in h.get_color()[0]], [round(float(v), 6) for v in h.get_linewidth()], h.get_alpha()); plt.close("all")
+ax = plt.gca(); ax.errorbar([1, 2], [3, 4], yerr=.2, label='e')
+h = ax.legend().legend_handles[0]
+print("H2", [round(float(v), 4) for v in h.get_color()[0]], [round(float(v), 6) for v in h.get_linewidth()], h.get_alpha()); plt.close("all")
+ax = plt.gca(); ax.errorbar([1, 2], [3, 4], yerr=.2, ls='none', alpha=.4, label='e')
+h = ax.legend().legend_handles[0]
+print("H3", [round(float(v), 4) for v in h.get_color()[0]], [round(float(v), 6) for v in h.get_linewidth()], h.get_alpha()); plt.close("all")
+def pos(a):
+    b = a.get_position(); return [round(float(v), 6) for v in (b.x0, b.y0, b.x1, b.y1)]
+print("P1", pos(plt.axes([0.1, 0.2, 0.6, 0.3]))); plt.close("all")
+print("P2", pos(plt.axes())); plt.close("all")
+fig = plt.figure(); a = fig.add_axes([0.2, 0.1, 0.5, 0.7]); b = fig.add_subplot(2, 1, 1)
+print("P3", pos(a), pos(b), pos(a.twinx())); plt.close("all")
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "N [('fmt', 'o'), ('marker', None)] ('None', 'o', 1.5) True",
+    "N [('fmt', 's'), ('marker', None)] ('None', 's', 1.5) True",
+    "N [('fmt', 'o'), ('ls', None)] ('None', 'o', 1.5) True",
+    "N [('fmt', 'o'), ('linestyle', None), ('markersize', None)] ('None', 'o', 1.5) True",
+    "N [('ls', 'dashed')] ('--', 'None', 1.5) True",
+    "N [('ls', 'dotted')] (':', 'None', 1.5) True",
+    "N [('ls', 'dashdot')] ('-.', 'None', 1.5) True",
+    "N [('ls', 'solid')] ('-', 'None', 1.5) True",
+    "N [('lw', 2.5)] ('-', 'None', 2.5) True",
+    "N [('fmt', 'g:'), ('linewidth', 0.75)] (':', 'None', 0.75) True",
+    "H0 LineCollection [0.1333, 0.6667, 0.3333, 1.0] [2.0] None",
+    "H1 [1.0, 0.0, 0.0, 0.5] [3.0] 0.5",
+    "H2 [0.1216, 0.4667, 0.7059, 1.0] [1.5] None",
+    "H3 [0.1216, 0.4667, 0.7059, 0.4] [1.5] 0.4",
+    "P1 [0.1, 0.2, 0.7, 0.5]",
+    "P2 [0.125, 0.11, 0.9, 0.88]",
+    "P3 [0.2, 0.1, 0.7, 0.8] [0.125, 0.53, 0.9, 0.88] [0.2, 0.1, 0.7, 0.8]",
+  ]);
+});
+
+test("an errorbar legend swatch with no line drawn: a vertical bar for y errors, a horizontal one for x errors, both for both, as Matplotlib's HandlerErrorbar draws them (#4045)", () => {
+  // (the directions of Matplotlib 3.11.1's swatch: its HandlerErrorbar draws the y bars vertical and the x bars horizontal)
+  const out = run(`
+import io
+import matplotlib.pyplot as plt
+for kw in (dict(yerr=.2), dict(xerr=.2), dict(xerr=.2, yerr=.2)):
+    plt.errorbar([1, 2], [3, 4], ls='none', color='#ed1234', label='e', **kw); plt.legend()
+    b = io.StringIO(); plt.savefig(b, format='svg'); s = b.getvalue()
+    leg = s[s.index('class="sb-legend"'):]
+    paths = [p for p in leg.split('<path ')[1:] if '#ed1234' in p.split('/>')[0]]
+    print(sorted(kw), sorted(('v' if 'v' in p.split('"')[1] else 'h') for p in paths)); plt.close("all")
+`);
+  assert.deepEqual(out.trim().split("\n"), ["['yerr'] ['v']", "['xerr'] ['h']", "['xerr', 'yerr'] ['h', 'v']"]);
+});
