@@ -36,14 +36,16 @@ const LATEX_DEFINE = LATEX
 // (the board page: the hosts where a .tex file in its file panel opens the LaTeX editor (U1); none in a build without it)
 const BOARD_TEX_HOSTS = LATEX ? (LATEX_DEFINE as Record<string, string>).__SB_LATEX_HOSTS__ : "[]";
 // The 3D view's hooks into the site (web/workspace/space3d.ts: Open in 3D in the file browser, and a .space.json in the
-// Agents chat): on DEV and PROD. Built unless SAGEBRUSH_SPACE=0, and offered only on the hosts listed
+// Agents chat): on DEV and PROD. Built unless SAGEBRUSH_SPACE=0 (then no 3D view file is written: not the /space/ page, its
+// bundle or sagebrush-space3d.js), and offered only on the hosts listed
 // here, matched exactly (the browser tests reach both names on this machine: web/space/test-own-files.mjs). Their code is a chunk of its own, sagebrush-space3d.js, fetched when one is used: the pages
 // carry the menu entries and the host check. (The board page's file panel doesn't offer it yet: its builds define it
 // false, so nothing of it is in them.)
 const SPACE_MODE = process.env.SAGEBRUSH_SPACE || "1";
 if (!["0", "1"].includes(SPACE_MODE)) throw new Error(`SAGEBRUSH_SPACE must be unset, 0 or 1, not ${JSON.stringify(SPACE_MODE)}`);
 const SPACE_HOSTS = ["dev.sagebrush.space", "sagebrush.space"];
-const SPACE_DEFINE = SPACE_MODE === "0" ? { __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]" } : { __SB_SPACE__: "true", __SB_SPACE_HOSTS__: JSON.stringify(SPACE_HOSTS) };
+const SPACE = SPACE_MODE !== "0";
+const SPACE_DEFINE = !SPACE ? { __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]" } : { __SB_SPACE__: "true", __SB_SPACE_HOSTS__: JSON.stringify(SPACE_HOSTS) };
 // (web/site/ when it is here; see web/site-dir.mts)
 const { siteDir, hasSite } = await import("./site-dir.mts");
 const shims: Record<string, string> = {
@@ -336,8 +338,12 @@ const agentRunResult = await Bun.build(<any>{ entrypoints: [join(here, "workspac
 if (!agentRunResult.success) { for (const l of agentRunResult.logs) console.error(l); process.exit(1); }
 // The 3D view's hooks (web/workspace/space3d.ts): fetched when Open in 3D is chosen, or a .space.json is shown in the
 // Agents chat, on the hosts that offer them (SPACE_DEFINE); the site's only
-const space3dResult = await Bun.build(<any>{ entrypoints: [join(here, "workspace", "space3d.ts")], outdir: join(here, "dist"), naming: "sagebrush-space3d.js", target: "browser", format: "esm", minify: true });
-if (!space3dResult.success) { for (const l of space3dResult.logs) console.error(l); process.exit(1); }
+// (none in a build without the 3D view, SAGEBRUSH_SPACE=0: a stale one from an earlier build is removed)
+rmSync(join(here, "dist", "sagebrush-space3d.js"), { force: true });
+if (SPACE) {
+  const space3dResult = await Bun.build(<any>{ entrypoints: [join(here, "workspace", "space3d.ts")], outdir: join(here, "dist"), naming: "sagebrush-space3d.js", target: "browser", format: "esm", minify: true });
+  if (!space3dResult.success) { for (const l of space3dResult.logs) console.error(l); process.exit(1); }
+}
 // The person's review of an agent's branch (web/workspace/review): a chunk of its own, fetched when a page that offers
 // branches opens a review, never at its start; the site's only, with its own cap (web/workspace/review/test-review-size.mjs)
 const reviewResult = await Bun.build(<any>{ entrypoints: [join(here, "workspace", "review", "review-page.ts")], outdir: join(here, "dist"), naming: "sagebrush-review.js", target: "browser", format: "esm", minify: true });
@@ -906,10 +912,11 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   }
 }
 // a space in 3D (web/space, /space/): the viewer, its page and the format's description. Its code loads only there:
-// three.js in its own bundle, chunks split out, nothing in any other page's bundle
-{
+// three.js in its own bundle, chunks split out, nothing in any other page's bundle. None of it in a build without the
+// 3D view (SAGEBRUSH_SPACE=0); a stale copy from an earlier build is removed either way.
+rmSync(join(here, "dist", "space"), { recursive: true, force: true });
+if (SPACE) {
   const out = join(here, "dist", "space");
-  rmSync(out, { recursive: true, force: true });
   // (the commit this is built from: the one commit of the repository the viewer reads files of, web/space/src/read.ts)
   const SPACE_COMMIT = execFileSync("git", ["-C", join(here, ".."), "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   if (!/^[0-9a-f]{40}$/.test(SPACE_COMMIT)) throw new Error(`web/build.ts: HEAD isn't a commit hash: ${SPACE_COMMIT}`);
@@ -1008,7 +1015,7 @@ if (hasSite) mkdirSync(join(siteDir, "public", "s"), { recursive: true });
 // The site's files from web/dist (the cloud overlay deploys web/site/public). Every top-level bundle is one of them,
 // or named as not for the site: a lazy chunk left off this list is a 404 on sagebrush.space (the zip export and
 // the GitHub push were, until Nov 2).
-const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", "sagebrush-space3d.js", "sagebrush-viewer3d-xr.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "fallback/index.html", "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
+const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", ...(SPACE ? ["sagebrush-space3d.js"] : []), "sagebrush-viewer3d-xr.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "fallback/index.html", "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
 /** web/dist's top-level bundles the site doesn't serve: the desktop app's self-test (app/build-frontend.mjs). */
 const NOT_ON_SITE = ["sagebrush-selftest.js", "sagebrush-desktop.js", "sagebrush-ipc-probe.js", "sagebrush-terminal-probe.js"]; // (and the LaTeX editor's, sagebrush-latex*, copied below in a LaTeX build)
 {
@@ -1034,7 +1041,13 @@ if (hasSite) rmSync(join(siteDir, "public", "lib"), { recursive: true, force: tr
 if (hasSite) cpSync(join(here, "dist", "lib"), join(siteDir, "public", "lib"), { recursive: true });
 // (the 3D view's page, /space/: its viewer, chunks, examples and the small project, with its own policy in _headers)
 if (hasSite) rmSync(join(siteDir, "public", "space"), { recursive: true, force: true });
-if (hasSite) cpSync(join(here, "dist", "space"), join(siteDir, "public", "space"), { recursive: true });
+if (hasSite) rmSync(join(siteDir, "public", "sagebrush-space3d.js"), { force: true });
+if (hasSite && SPACE) cpSync(join(here, "dist", "space"), join(siteDir, "public", "space"), { recursive: true });
+// (a build without the 3D view writes none of its files: the viewer page, its bundle and the workspace's 3D module)
+if (!SPACE) {
+  const made = [join(here, "dist", "space"), join(here, "dist", "sagebrush-space3d.js"), ...(hasSite ? [join(siteDir, "public", "space"), join(siteDir, "public", "sagebrush-space3d.js")] : [])].filter((f) => existsSync(f));
+  if (made.length) throw new Error(`web/build.ts: SAGEBRUSH_SPACE=0 but the 3D view's files were written: ${made.map((f) => relative(here, f)).join(", ")}`);
+}
 // (the articles, the blog and the examples gallery, and the sitemap of them all: web/build-sitemap.ts)
 if (hasSite) await (await import("./build-sitemap.ts")).buildSitemap();
 // (the service worker's test hook is in no deployable directory: web/sw-hook.mts)
