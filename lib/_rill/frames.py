@@ -250,9 +250,20 @@ def _cells(col, opts):
     return fmt.format_elements(col, False, opts)
 
 
-def print_df(df, write, opts):
+def print_df(df, write, opts, limit=None):
+    """print() of a data frame; limit, max.print: past limit cells, the first limit %/% ncol rows, formatted on their
+    own, then R's line counting the rows left out (R 4.5.3, #3107)."""
     k = len(df.data)
     n = nrow_of(df)
+    omitted = 0
+    if limit is not None and k and n * k > limit:
+        shown = limit // k
+        if shown == 0:
+            raise NotSupported("printing a data frame with more columns than max.print")
+        rows = list(range(shown))
+        df = make_df([_take(c, rows) for c in df.data], list(df.attrs["names"].data),
+                     RVector("character", [str(r) for r in df.attrs["row.names"].data[:shown]]))
+        omitted, n = n - shown, shown
     # (column and row names escaped too, unquoted, R 4.5.3)
     names = [fmt.escape_string(s, "") for s in df.attrs["names"].data]
     if k == 0:
@@ -282,6 +293,8 @@ def print_df(df, write, opts):
         for r in range(n):
             write(fmt._pad(rn[r], rw, True) + "".join(" " + fmt._pad(cells[r], w, False) for _, cells, w in block) + "\n")
         i = j
+    if omitted:
+        write(" [ reached 'max' / getOption(\"max.print\") -- omitted %d rows ]\n" % omitted)
 
 
 def print_need(df):
@@ -406,6 +419,15 @@ def dollar_assign(sess, call, args):
         return RList(cols, dict(x.attrs, names=RVector("character", names)))
 
 
+def _subset2_error(message):
+    """An error of df[[i]]: R 4.5.3 raises it in [[.data.frame's .subset2(x, i, exact = exact), with that call and
+    the frames [[, [[.data.frame and <Anonymous>."""
+    from .parse import parse
+    err = RError(message, parse(".subset2(x, i, exact = exact)")[0])
+    err.frames = ("[[", "[[.data.frame", "<Anonymous>")
+    return err
+
+
 def double_bracket_df(df, i, call, exact=True):
     """df[[name]] (partially matched with exact = FALSE) and df[[k]]: a column, NULL for a name it lacks, an empty
     name, NaN or Inf (R 4.5.3)."""
@@ -426,13 +448,25 @@ def double_bracket_df(df, i, call, exact=True):
     if i.type in ("integer", "double"):
         if e != e or e == math.inf:
             return NULL
-        if e == -math.inf:
-            raise NotSupported("[[ on a data frame with -Inf")
-        k = int(e)
+        k = -1 if e == -math.inf else int(e)
         if 1 <= k <= len(df.data):
             return df.data[k - 1]
         if k > len(df.data):
-            raise RError("subscript out of bounds", call)
+            raise _subset2_error("subscript out of bounds")
+        if e < 0:
+            # (a negative subscript leaves the other columns, of which [[ takes exactly one, R 4.5.3, #3107: an
+            # integer one names R's integerOneIndex, a double one get1index, which takes only a two-column frame's)
+            left = [c for c in range(len(df.data)) if c != -k - 1]
+            if i.type == "integer":
+                if len(left) == 1:
+                    return df.data[left[0]]
+                raise _subset2_error("attempt to select %s than one element in integerOneIndex"
+                                     % ("less" if not left else "more"))
+            if k == 0:
+                raise _subset2_error("attempt to select less than one element in get1index <real>")
+            if len(df.data) == 2 and e != -math.inf and k in (-1, -2):
+                return df.data[left[0]]
+            raise _subset2_error("invalid negative subscript in get1index <real>")
     raise NotSupported("[[ on a data frame with this subscript")
 
 
@@ -444,6 +478,9 @@ def _cols_index(df, j, call):
     k = len(names)
     if j is MISSING:
         return list(range(k))
+    if j is NULL:
+        # (d[NULL] selects no column, R 4.5.3, #3107)
+        return []
     if not isinstance(j, RVector) or j.attrs:
         raise NotSupported("selecting columns with this index")
     if j.type == "character":
@@ -479,7 +516,10 @@ def _cols_index(df, j, call):
             raise RError("undefined columns selected", call)
         return out
     if j.type == "logical":
-        if not j.data or any(e is None for e in j.data):
+        # (an empty mask selects no column: d[logical(0)] is n x 0, R 4.5.3, #3107)
+        if not j.data:
+            return []
+        if any(e is None for e in j.data):
             raise NotSupported("selecting columns with this mask")
         if any(j.data[k:]):
             # (a mask longer than the columns selects columns that don't exist, R 4.5.3)
@@ -548,6 +588,9 @@ def index_df(df, args, call):
             raise NotSupported("[ on a data frame with a named argument other than drop")
         else:
             pos.append(v)
+    if not pos and drop is None:
+        # (d[] is d itself, R 4.5.3, #3107)
+        return df
     if len(pos) not in (1, 2):
         raise RError("incorrect number of dimensions", call)
     j = pos[-1]

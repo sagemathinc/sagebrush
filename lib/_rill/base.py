@@ -1112,7 +1112,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
     if frames.is_df(v):
         strings, extra = frames.print_need(v)
         with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
-            frames.print_df(v, sess.write_out, opts)
+            frames.print_df(v, sess.write_out, opts, sess.options["max.print"])
         return
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "lm" in v.attrs["class"].data:
         from .lm import print_lm
