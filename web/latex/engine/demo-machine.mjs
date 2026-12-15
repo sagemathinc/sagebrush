@@ -100,6 +100,24 @@ export class Machine extends CoreMachine {
     this.mark(o);
     PY?.call(this, o, ap);
   }
+  // (\^^M, \^^I and the like: TeX reads ^^ notation in a control sequence's name too, so \^^M is the control symbol
+  //  \<return>, as a backslash ending a line is; the core reads the backslash and ^^ apart. A name whose ^^ is a letter
+  //  stays the core's)
+  readTok(f) {
+    const L = f.line, i = f.li;
+    if (L !== null && i < L.length && this.cat(L.codePointAt(i)) === CAT.ESC && i + 3 < L.length) {
+      const sup = L.codePointAt(i + 1);
+      if (this.cat(sup) === CAT.SUP && L.codePointAt(i + 2) === sup) {
+        const h = L.slice(i + 3, i + 5), hex = /^[0-9a-f]{2}$/.test(h);
+        const x = L.charCodeAt(i + 3), c = hex ? parseInt(h, 16) : x < 64 ? x + 64 : x - 64;
+        if (x < 128 && this.cat(c) !== CAT.LETTER) {
+          f.li = i + (hex ? 5 : 4); f.st = this.cat(c) === CAT.SPACE ? 2 : 1;
+          this.charge(1); this.countSrc(f, i); return this.csTok(String.fromCodePoint(c));
+        }
+      }
+    }
+    return super.readTok(f);
+  }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
   endGroup(kind) { if (kind === "brace") this.mark({ k: "c" }); super.endGroup(kind); }
@@ -325,6 +343,8 @@ export class Machine extends CoreMachine {
 
   installDemoPrimitives() {
     const P = this;
+    // (\<return> and \<tab>, \^^M and \^^I: control spaces, as plain TeX and LaTeX define them, so \ifdefined and \let see them)
+    for (const c of ["\r", "\t"]) this.defineMacro(c, meaning("macro", { pre: [], delims: [], body: [this.csTok(" ")], long: false, prot: false }), true);
     const core = (nm) => this.A.get("m:" + nm).fn;
     const coreBegin = core("begin"), coreEnd = core("end"), coreClass = core("documentclass"), coreLabel = core("label"), coreUse = core("usepackage");
     const isVerb = (env) => VERBATIM.has(env);

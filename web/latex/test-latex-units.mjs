@@ -1741,6 +1741,21 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("control-return-in-math", !m.problems.length && !/\r/.test(m.chunks.join("")) && m.chunks.join("").includes("a\\ b"), [m.chunks.join("").slice(0, 300), m.problems]);
 }
 
+// ---- \^^M and \^^I (TeX's ^^ notation in a control sequence's name): control spaces, as plain TeX and LaTeX define them,
+//      in text and math, and defined for \ifdefined and \let (#3583)
+{
+  setKatex((src) => '<span class="KI">' + src.replace(/[&<>]/g, "") + "</span>");
+  const D = (b) => new Engine().update("\\documentclass{article}\n\\begin{document}\n" + b + "\n\\end{document}\n").chunks.join("").replace(/<[^>]+>/g, "");
+  const tx = D("Hello\\^^Mworld. Tab\\^^Ithere. P\\^^0dQ.");
+  check("caret-control-space-text", tx.includes("Hello world. Tab there. P Q.") && !tx.includes("^"), tx);
+  const mx = D("$a\\^^Mb+c\\^^Id$");
+  check("caret-control-space-math", mx.includes("a\\ b+c\\ d") && !mx.includes("^^"), mx);
+  const ifd = D("[\\ifdefined\\\nyes\\else no\\fi]");
+  check("return-control-space-ifdefined", ifd.includes("[yes]"), ifd);
+  const lt = D("[\\let\\x=\\\n\\x Z]");
+  check("return-control-space-let", lt.includes("[ Z]") && !lt.includes("\\x"), lt);
+}
+
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}: ${failed.join(", ")}` : `ok: the LaTeX editor's units, ${results.length} checks`);
 process.exit(failed.length ? 1 : 0);
