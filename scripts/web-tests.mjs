@@ -256,16 +256,19 @@ function runEnv(r) {
 // blocking or a wall-clock bound, which suites beside it would skew: #801's
 // migrate-time 1135 ms) runs alone: the solo suites go first, in the plan's
 // order, one at a time with nothing beside them, then the rest `workers` at a
-// time (first, so no running suite has to be drained for one).
+// time (first, so no running suite has to be drained for one).  A report-only
+// suite (a quarantined one, see reportOnly) goes after all of those, solo or
+// not, and its result never fails the run.
 function runParallel(runs, workers, target) {
-  runs = [...runs.filter((r) => r.solo), ...runs.filter((r) => !r.solo)];
+  const plain = runs.filter((r) => !r.quarantine);
+  runs = [...plain.filter((r) => r.solo), ...plain.filter((r) => !r.solo), ...runs.filter((r) => r.quarantine)];
   return new Promise((resolve) => {
     let next = 0, ran = 0, running = 0, failed = null, stopped = null, solo = false;
-    const children = new Set();
+    const children = new Map();
     const stop = (sig, code) => {
       if (stopped !== null) return;
       stopped = code;
-      for (const c of children) c.kill(sig);
+      for (const [c, r] of children) (r.quarantine ? killGroup(c, sig) : c.kill(sig));
       if (running === 0) resolve(code);
     };
     process.once("SIGTERM", () => stop("SIGTERM", 143));
@@ -281,16 +284,13 @@ function runParallel(runs, workers, target) {
         const r = runs[next++];
         solo = r.solo;
         const t0 = Date.now(), out = [];
-        const child = spawn(r.runner, [...(r.test ? ["--test"] : []), r.file, ...r.args], {
-          stdio: ["ignore", "pipe", "pipe"],
-          env: runEnv(r),
-        });
+        const { child, done: ended } = spawnRun(r, ["ignore", "pipe", "pipe"]);
         running++;
-        children.add(child);
+        children.set(child, r);
         child.stdout.on("data", (d) => out.push(d));
         child.stderr.on("data", (d) => out.push(d));
         let done = false;
-        const end = (status, signal, error) => {
+        const end = (status, signal, error, timedOut) => {
           if (done) return;
           done = true;
           running--;
@@ -298,7 +298,10 @@ function runParallel(runs, workers, target) {
           children.delete(child);
           const s = ((Date.now() - t0) / 1000).toFixed(1);
           process.stdout.write(`START ${r.target}: ${command(r)}\n${Buffer.concat(out).toString()}`);
-          if (error) {
+          if (r.quarantine) {
+            report(r, status, signal, error, timedOut, s);
+            ran++;
+          } else if (error) {
             console.error(`web-tests: ${r.runner}: ${error.message}`);
             if (failed === null) failed = 127;
           } else if (status !== 0) {
@@ -312,12 +315,51 @@ function runParallel(runs, workers, target) {
           if (running === 0 && (failed !== null || stopped !== null || next === runs.length)) finish();
           else start();
         };
-        child.on("error", (e) => end(null, null, e));
-        child.on("close", (status, signal) => end(status, signal, null));
+        ended.then(({ status, signal, error, timedOut }) => end(status, signal, error, timedOut));
       }
     };
     start();
   });
+}
+
+// A suite's process, and a promise of how it ended: {status, signal, error, timedOut}.  A report-only suite's process
+// leads a process group of its own, so its timeout (and its end) also ends what it started, a browser included; past
+// SB_QUARANTINE_TIMEOUT_S (QUARANTINE_TIMEOUT_S) seconds the group is killed and the run counts as timed out.
+export const QUARANTINE_TIMEOUT_S = 600;
+function spawnRun(r, stdio) {
+  const child = spawn(r.runner, [...(r.test ? ["--test"] : []), r.file, ...r.args], { stdio, env: runEnv(r), detached: !!r.quarantine });
+  let timer = null, timedOut = false;
+  if (r.quarantine) {
+    const limit = Number(process.env.SB_QUARANTINE_TIMEOUT_S) > 0 ? Number(process.env.SB_QUARANTINE_TIMEOUT_S) : QUARANTINE_TIMEOUT_S;
+    timer = setTimeout(() => { timedOut = true; killGroup(child, "SIGKILL"); }, limit * 1000);
+  }
+  const done = new Promise((resolve) => {
+    let settled = false;
+    const settle = (status, signal, error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      // (what a report-only suite left behind, its group, ends with it)
+      if (r.quarantine) killGroup(child, "SIGKILL");
+      resolve({ status, signal, error, timedOut });
+    };
+    child.on("error", (e) => settle(null, null, e));
+    child.on("close", (status, signal) => settle(status, signal, null));
+  });
+  return { child, done };
+}
+function killGroup(child, sig) {
+  try {
+    process.kill(-child.pid, sig);
+  } catch {
+    try { child.kill(sig); } catch { /* (gone already) */ }
+  }
+}
+// (a report-only suite's result: a warning on the job, never its failure)
+function report(r, status, signal, error, timedOut, s) {
+  const q = r.quarantine;
+  const how = error ? `couldn't start (${error.message})` : timedOut ? "timed out, its process group killed" : status === 0 ? "passed" : `failed (${signal ?? `exit ${status}`})`;
+  console.log(`::warning::quarantine: ${r.target}: ${command(r)} ${how} after ${s}s; reported, not counted (#${q.issue}, until ${q.expires})`);
 }
 
 // The flake quarantine (scripts/quarantine.mjs, test/quarantine.json): a web entry's suite (its script) is skipped, all
@@ -331,6 +373,59 @@ export function quarantined(runs, list, env = process.env) {
   const keep = [], skipped = [];
   for (const r of runs) (web.has(r.file) ? skipped.push({ run: r, entry: web.get(r.file) }) : keep.push(r));
   return { keep, skipped };
+}
+
+// A quarantined suite that still runs in CI (outside the gate: the nightly long tier, a dispatch, SB_QUARANTINE=off)
+// runs only to report.  It goes after every other suite, under a hard timeout (spawnRun), and its result (a pass, a
+// failure, a timeout) is a warning that never fails the job.  So a hang in one can't take the job with it, as
+// web/test-plotly.mjs's (#14396) took master's web-runner at 77487e93: 43 suites started, 42 ended.  Outside CI (no
+// GITHUB_ACTIONS) it runs as any suite does, so a run here shows its real result.  The runs, report-only ones last
+// with their entry as .quarantine.
+export function reportOnly(runs, list, env = process.env) {
+  if (env.GITHUB_ACTIONS !== "true") return runs;
+  const web = new Map(list.filter((e) => e.suite === "web").map((e) => [e.name, e]));
+  return [...runs.filter((r) => !web.has(r.file)), ...runs.filter((r) => web.has(r.file)).map((r) => ({ ...r, quarantine: web.get(r.file) }))];
+}
+
+// The runs, one at a time (stopping at the first failure) or `workers` at a time (runParallel); a report-only one's
+// result never stops or fails them.  The run's exit code.
+export async function runSuites(runs, label, workers = 1) {
+  if (workers > 1) return runParallel(runs, workers, label);
+  runs = [...runs.filter((r) => !r.quarantine), ...runs.filter((r) => r.quarantine)];
+  let ran = 0;
+  for (const r of runs) {
+    console.log(`START ${r.target}: ${command(r)}`);
+    if (r.quarantine) {
+      const t0 = Date.now(), { child, done } = spawnRun(r, "inherit");
+      // (its own process group doesn't get the job's signals: they go to it here, and end the run)
+      let stopped = null;
+      const on = (sig, code) => () => { stopped = code; killGroup(child, sig); };
+      const term = on("SIGTERM", 143), int = on("SIGINT", 130);
+      process.once("SIGTERM", term);
+      process.once("SIGINT", int);
+      const { status, signal, error, timedOut } = await done;
+      process.off("SIGTERM", term);
+      process.off("SIGINT", int);
+      if (stopped !== null) return stopped;
+      report(r, status, signal, error, timedOut, ((Date.now() - t0) / 1000).toFixed(1));
+      ran++;
+      continue;
+    }
+    const res = spawnSync(r.runner, [...(r.test ? ["--test"] : []), r.file, ...r.args], { stdio: "inherit", env: runEnv(r) });
+    if (res.error) {
+      console.error(`web-tests: ${r.runner}: ${res.error.message}`);
+      return 127;
+    }
+    if (res.status !== 0) {
+      console.error(`FAILED ${r.target}: ${command(r)} (${res.signal ?? `exit ${res.status}`})`);
+      // (as the shell reports a signal: 128 + its number)
+      return res.status ?? 128 + (constants.signals[res.signal] ?? 0);
+    }
+    ran++;
+  }
+  // (the run's own count, so a run that ran nothing, or less than its plan, can never pass silently)
+  console.log(`web-tests: ran ${ran} of ${runs.length} (${label})`);
+  return ran > 0 && ran === runs.length ? 0 : 1;
 }
 
 function main(argv) {
@@ -391,9 +486,10 @@ function main(argv) {
     }
     const label = target + (spec ? ` shard ${spec}` : "");
     // (after the shard: a skip never moves another suite to another shard)
-    let skipped;
+    let skipped, list;
     try {
-      ({ keep: runs, skipped } = quarantined(runs, readQuarantine(process.env.SB_QUARANTINE_LIST || undefined)));
+      list = readQuarantine(process.env.SB_QUARANTINE_LIST || undefined);
+      ({ keep: runs, skipped } = quarantined(runs, list));
     } catch (e) {
       console.error(`::error::the flake quarantine list is malformed: ${e.message}`);
       return 1;
@@ -403,33 +499,7 @@ function main(argv) {
       console.log(`web-tests: every suite of ${label} is quarantined: nothing to run`);
       return 0;
     }
-    if ((WORKERS[target] ?? 1) > 1)
-      return runParallel(runs, WORKERS[target], label);
-    let ran = 0;
-    for (const r of runs) {
-      console.log(`START ${r.target}: ${command(r)}`);
-      const env = runEnv(r);
-      const res = spawnSync(
-        r.runner,
-        [...(r.test ? ["--test"] : []), r.file, ...r.args],
-        { stdio: "inherit", env },
-      );
-      if (res.error) {
-        console.error(`web-tests: ${r.runner}: ${res.error.message}`);
-        return 127;
-      }
-      if (res.status !== 0) {
-        console.error(
-          `FAILED ${r.target}: ${command(r)} (${res.signal ?? `exit ${res.status}`})`,
-        );
-        // (as the shell reports a signal: 128 + its number)
-        return res.status ?? 128 + (constants.signals[res.signal] ?? 0);
-      }
-      ran++;
-    }
-    // (the run's own count, so a run that ran nothing, or less than its plan, can never pass silently)
-    console.log(`web-tests: ran ${ran} of ${runs.length} (${label})`);
-    return ran > 0 && ran === runs.length ? 0 : 1;
+    return runSuites(reportOnly(runs, list), label, WORKERS[target] ?? 1);
   }
   console.error(
     "usage: node scripts/web-tests.mjs run TARGET [--shard K/N] | plan [TARGET] [--shard K/N] [--json] | check",
