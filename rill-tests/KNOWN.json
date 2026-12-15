@@ -205,11 +205,6 @@
    "reason": "R's mixed-sign error names the S3 method `[.default`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
    "sha256": "0759406848b52c32f7f89553a7b41c8e8e4afde335cfa37a16df7b0646276121"
   },
-  "rill-tests/df/test_7.R#df-double-bracket-past-end": {
-   "class": "not-implemented",
-   "reason": "R's subscript out of bounds names its internal call .subset2(x, i, exact = exact), with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
-   "sha256": "822787db9e6bb1488fe9f58c208d04ae91e2c1216350d5c50c59ed515ecae1c6"
-  },
   "rill-tests/df/test_9.R#csv-doubles-r-inexact": {
    "class": "r-inexact",
    "reason": "R reads 0.00000491, 0.089687956026, -5.63635e-5, 7.966e-23 to a neighbouring double; Rill's read.csv rounds correctly, as its literals do (design/rill.md section 14)",
