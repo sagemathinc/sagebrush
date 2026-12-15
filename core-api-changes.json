@@ -191,6 +191,13 @@
    "new": "(class)",
    "reason": "SymPy 1.14.0's Rational is a class: isinstance(x, Rational) and Rational(2, 3).p work there, and raised TypeError and AttributeError here (backlog #5172). The factory became its class with the same calls, Rational(p, q=None), and the same results: an integral value is still an Integer, and the TypeError, nan and zero-denominator refusals are unchanged.",
    "pr": 11091
+  },
+  {
+   "name": "sage_all.function",
+   "old": "(name, nargs=, latex_name=, **kwds=)",
+   "new": "(name, *, nargs=, latex_name=, **kwds=)",
+   "reason": "Sage's own function(): its options (nargs, latex_name, ...) are keyword-only, so function('f', 2) is refused there; positional options were accepted only here.",
+   "pr": 10009
   }
  ]
 }
