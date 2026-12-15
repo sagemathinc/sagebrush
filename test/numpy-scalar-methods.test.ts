@@ -14,7 +14,7 @@ test("NumPy scalars' ndarray methods are NumPy's", () => {
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `${name} line ${i + 1}`);
 });
 
-// (tests6's hold on #4210: the refusals pinned, each by its exact error. NumPy
+// (the TESTS review of #4210: the refusals pinned, each by its exact error. NumPy
 // answers all of these (initial=, where=, out=, positional out, a complex
 // dtype, keepdims=1, np.bool_'s round in float16, a complex prod, a value or
 // handler call under errstate 'call'); Sagebrush refuses by name instead of
