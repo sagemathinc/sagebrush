@@ -356,8 +356,10 @@ class DataFrame(object):
     """A two-dimensional table of labelled columns."""
 
     # (_pd_rowblk: the columns of a pandas block whose rows are contiguous (a transposed frame's, kept by copy, head
-    # and column selection), which mean(axis=1) sums pairwise; None: no such block)
-    __slots__ = ("_pd_cols", "_pd_columns", "_pd_index", "_pd_block", "_pd_shared", "_pd_rowblk")
+    # and column selection), which mean(axis=1) sums pairwise; None: no such block.  _pd_parts: where _pd_block
+    # can't tell (a frame derived from one whose blocks it knows in part), the columns pandas holds in one block,
+    # the others each a block of their own, for mean(axis=1)'s order; None: not known)
+    __slots__ = ("_pd_cols", "_pd_columns", "_pd_index", "_pd_block", "_pd_shared", "_pd_rowblk", "_pd_parts")
 
     def __init__(self, data=None, index=None, columns=None, dtype=None, copy=None):
         self._pd_build(data, index, columns, dtype, copy)
@@ -451,6 +453,7 @@ class DataFrame(object):
         # constructor, one derived block by block): a cell written there splits its column into a block of its own)
         self._pd_shared = False
         self._pd_rowblk = None
+        self._pd_parts = None
 
     def _pd_init_checked(self, cols, columns, index, n):
         m = len(cols)
@@ -806,10 +809,10 @@ class DataFrame(object):
 
     def head(self, n=5):
         # (pandas' head and tail are copies, consolidated as a deep copy is)
-        return self._pd_take_rows(_head_positions(len(self), n))._pd_merge_rowblk()
+        return self._pd_carry_block(self._pd_take_rows(_head_positions(len(self), n)), None)._pd_merge_rowblk()
 
     def tail(self, n=5):
-        return self._pd_take_rows(_tail_positions(len(self), n))._pd_merge_rowblk()
+        return self._pd_carry_block(self._pd_take_rows(_tail_positions(len(self), n)), None)._pd_merge_rowblk()
 
     def sample(self, n=None, frac=None, replace=False, weights=None, random_state=None, axis=None, ignore_index=False):
         return self._pd_take_rows(_sample_positions(len(self), n, frac, replace, weights, random_state, axis, ignore_index, "DataFrame"))
@@ -925,7 +928,8 @@ class DataFrame(object):
         values count as 0 and are not counted unless skipna=False; a row with no values is NaN."""
         n = len(self)
         rows = {id(c) for c in self._pd_rowblk or ()}
-        own = None if self._pd_block is None else {id(c) for c in self._pd_block}
+        blk = self._pd_block if self._pd_block is not None else self._pd_parts
+        own = None if blk is None else {id(c) for c in blk}
         one = self._pd_one_block()
         groups = {}
         for c in sel:
@@ -1014,11 +1018,29 @@ class DataFrame(object):
 
     def _pd_take_rows(self, positions):
         out = DataFrame._pd_new([c.take(positions) for c in self._pd_cols], self._pd_columns.copy(), self._pd_index._pd_take(positions))
-        return self._pd_carry_rowblk(self._pd_same_blocks(out), range(len(self._pd_cols)))
+        out = self._pd_carry_block(self._pd_same_blocks(out), range(len(self._pd_cols)))
+        return self._pd_carry_rowblk(out, range(len(self._pd_cols)))
 
     def _pd_take_cols(self, positions):
         out = DataFrame._pd_new([self._pd_cols[j].copy() for j in positions], self._pd_columns._pd_take(positions), self._pd_index.copy())
-        return self._pd_carry_rowblk(self._pd_same_blocks(out), positions)
+        return self._pd_carry_rowblk(self._pd_carry_block(self._pd_same_blocks(out), positions), positions)
+
+    def _pd_carry_block(self, out, positions):
+        """out's columns are this frame's at positions (copies), taken block by block (positions None: all of them,
+        consolidated, as pandas' head and tail): when this frame's blocks are known only in part (_pd_parts, or
+        _pd_block holding the columns of one block, the others set since, each its own), out._pd_parts keeps that
+        grouping, as pandas' takes keep the blocks; consolidated, out is one block per dtype.  (_pd_block, which
+        the Unicode export and corr read, stays as _pd_same_blocks sets it.)"""
+        b = self._pd_parts
+        if b is None and self._pd_block and not self._pd_one_block():
+            b = self._pd_block
+        if b is not None and out._pd_block is None:
+            if positions is None:
+                out._pd_parts = tuple(out._pd_cols)
+            else:
+                ids = {id(c) for c in b}
+                out._pd_parts = tuple(c for j, c in zip(positions, out._pd_cols) if id(self._pd_cols[j]) in ids)
+        return out
 
     def _pd_carry_rowblk(self, out, positions):
         """out's columns are this frame's at positions (copies): out keeps the block of _pd_rowblk."""
@@ -1082,9 +1104,9 @@ class DataFrame(object):
             step = idx[1] - idx[0] if len(idx) > 1 else 0
             if step and idx != list(range(len(rb))) and all(b - a == step for a, b in zip(idx, idx[1:])):
                 # (that copy is one block of the block's columns, the columns set since blocks of their own after it)
-                out._pd_block = tuple(c for j, c in zip(cols, out._pd_cols) if id(self._pd_cols[j]) in at)
+                out._pd_parts = tuple(c for j, c in zip(cols, out._pd_cols) if id(self._pd_cols[j]) in at)
                 return out
-        return self._pd_carry_rowblk(out, cols)
+        return self._pd_carry_rowblk(self._pd_carry_block(out, cols), cols)
 
     def _pd_col_positions(self, key):
         """Columns for df[key] with a label or a list of labels."""

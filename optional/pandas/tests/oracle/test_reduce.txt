@@ -851,3 +851,25 @@ dtype: float64
 ([0.7999999999999999, 0.7999999999999999], [False, False])
 == df.mean-axis1-iloc-rows-list-columns-slice-assigned-wide
 [80.02499999999999, 80.02499999999999]
+== df.mean-axis1-selected-filtered
+([79.99999999999999, 79.99999999999999], [False, False])
+== df.mean-axis1-selected-iloc-rows
+([79.99999999999999, 79.99999999999999], [False, False])
+== df.mean-axis1-selected-loc-rows
+([79.99999999999999, 79.99999999999999], [False, False])
+== df.mean-axis1-selected-iloc-list
+([79.99999999999999, 79.99999999999999], [False, False])
+== df.mean-axis1-selected-columns
+([79.99999999999999, 79.99999999999999, 77.99999999999999], [False, False, False])
+== df.mean-axis1-selected-copy
+([80.0, 80.0, 78.0], [True, True, False])
+== df.mean-axis1-selected-head
+([80.0, 80.0], [True, True])
+== df.mean-axis1-selected-tail
+([80.0, 78.0], [True, False])
+== df.mean-axis1-selected-nan-iloc-rows
+([0.7999999999999999, 0.7999999999999999], [False, False])
+== df.mean-axis1-selected-nan-filtered
+([0.7999999999999999, 0.7999999999999999], [False, False])
+== df.mean-axis1-selected-nan-head
+([0.8, 0.8], [True, True])

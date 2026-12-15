@@ -344,3 +344,30 @@ case("df.mean-axis1-iloc-rows-list-columns-slice-nan", lambda: _thresholds(_nan_
 case("df.mean-axis1-loc-rows-mask-columns-slice-nan", lambda: _thresholds(_nan_eleven().loc[_m3, 1:], 0.8))
 case("df.mean-axis1-iloc-rows-list-columns-slice-assigned-wide", lambda: _exact(
     _nan_wide(_s15, 80.1, {"i1": 80, "i2": 79}).iloc[[0, 1], 2:].mean(axis=1)))
+
+
+# (review 7 of #6833: a second selection, a filter, head or tail of such a selection keeps its blocks)
+def _scores4():
+    d = pd.DataFrame({"a": [80.1] * 4, "b": [80.1] * 4, "c": [80.1] * 4, "d": [80.1] * 4}).T
+    d["mid"] = [80, 75, 80, 70]
+    d["final"] = 79.7
+    return d.iloc[[0, 2, 3], 1:]
+
+
+def _nan_four():
+    d = pd.DataFrame({"a": [0.8] * 11, "b": [0.8] * 11, "c": [0.8, np.nan] + [0.8] * 9, "d": [0.8] * 11}).T
+    d["final"] = 0.8
+    return d.iloc[[0, 2, 3], 1:]
+
+
+case("df.mean-axis1-selected-filtered", lambda: (lambda f: _thresholds(f[f["mid"] >= 80], 80))(_scores4()))
+case("df.mean-axis1-selected-iloc-rows", lambda: _thresholds(_scores4().iloc[:2], 80))
+case("df.mean-axis1-selected-loc-rows", lambda: _thresholds(_scores4().loc[["a", "c"]], 80))
+case("df.mean-axis1-selected-iloc-list", lambda: _thresholds(_scores4().iloc[[0, 1]], 80))
+case("df.mean-axis1-selected-columns", lambda: _thresholds(_scores4()[[1, 2, 3, "mid", "final"]], 80))
+case("df.mean-axis1-selected-copy", lambda: _thresholds(_scores4().copy(), 80))
+case("df.mean-axis1-selected-head", lambda: _thresholds(_scores4().head(2), 80))
+case("df.mean-axis1-selected-tail", lambda: _thresholds(_scores4().tail(2), 80))
+case("df.mean-axis1-selected-nan-iloc-rows", lambda: _thresholds(_nan_four().iloc[:2], 0.8))
+case("df.mean-axis1-selected-nan-filtered", lambda: (lambda f: _thresholds(f[[True, True, False]], 0.8))(_nan_four()))
+case("df.mean-axis1-selected-nan-head", lambda: _thresholds(_nan_four().head(2), 0.8))
