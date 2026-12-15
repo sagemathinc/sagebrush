@@ -1536,7 +1536,7 @@ test("live plan: plan_skip only under the switch, for a mapped pull request; nev
   const { plan_skip: b, ...restOff } = off;
   assert.deepEqual(restOn, restOff);
   for (const v of ["false", "1", "TRUE", " true", ""]) assert.equal(classify(files, "", { CI_PATH_AWARE: v }).plan_skip, "", String(v));
-  assert.equal(classify(files, "full-ci", { CI_PATH_AWARE: "true" }).plan_skip, "", "full-ci");
+  assert.equal(classify(files, "full-ci", { CI_PATH_AWARE: "true" }).plan_skip, ",engine-native,", "full-ci: no plan; only the native rule skips engine-native (ruling (d), test/ci-paths-native.test.ts)");
   assert.equal(classify([...files, "README.md"], "", { CI_PATH_AWARE: "true" }).plan_skip, "", "an unmapped path");
   assert.equal(classify([...files, ".github/pr-ci-path-aware"], "", { CI_PATH_AWARE: "true" }).plan_skip, "", "the switch itself is unmapped");
   assert.equal(classify(files, "", { CI_PATH_AWARE: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).plan_skip, "", "a push");
@@ -1616,4 +1616,17 @@ test("shadow plan: ci.yml logs it in the changes job, for pull requests, through
   const plan = JSON.parse(classify(["lib/numpy/core.py"]).shadow_plan);
   const covered = new Set([...plan.would_run, ...plan.would_skip]);
   for (const j of jobs) if (!notOnPr.has(j)) assert.ok(covered.has(j), `${j} is in neither would_run nor would_skip`);
+});
+
+test("the browser cloud core's job runs on its own paths, light or fast, and on the full tier (sagebrush#14525)", () => {
+  for (const f of ["cloud-core/src/tree.rs", "cloud-core/Cargo.lock", "scripts/build-cloud-core.mjs", "web/workspace/cloud-core-wasm.ts",
+    "web/workspace/cloud-core.ts", "web/workspace/cloud-core-mock.ts", "web/workspace/test-cloud-core-mock.mjs"]) {
+    assert.equal(classify([f]).cloud_core, "true", f);
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).cloud_core, "true", `${f}, light`);
+  }
+  for (const f of ["web/workspace/cloud-volume.ts", "engine/nd/src/lib.rs", "README.md"]) assert.equal(classify([f]).cloud_core, "false", f);
+  // (a full-tier pull request runs it too)
+  const fullTier = classify(["web/cloud/sync/test-cloud.mjs"]);
+  assert.deepEqual([fullTier.full, fullTier.cloud_core], ["true", "true"]);
+  assert.equal(classify(["README.md"], "", { GITHUB_EVENT_NAME: "schedule", GITHUB_REF: "refs/heads/master" }).cloud_core, "true", "the schedule's full tier");
 });

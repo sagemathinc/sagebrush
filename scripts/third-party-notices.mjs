@@ -77,15 +77,15 @@ const PYPI = pypiBlock.split(/\n(?=### )/).map((x) => x.trim()).filter((x) => x.
 PYPI.forEach((text, i) => (PARTS["pypi-" + i] = () => text));
 const PYPI_PARTS = PYPI.map((_, i) => "pypi-" + i);
 
+// (`also`: crates of another manifest a package links too: the notebook page loads the browser cloud core's module, a
+// pinned one built from cloud-core/, its own crate outside engine/'s workspace)
 const PACKAGES = [
   { file: "engine/py/THIRD-PARTY-NOTICES.txt", what: "the Python package (wheel and sdist of `sagebrush`)", crates: ["sagebrush-py"], parts: ["matplotlib", "smalljac", "psage", "cremona", "dejavu"], artistic: "engine/py" },
   { file: "cdn/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush-web`", crates: ["sagebrush-web"], parts: ["smalljac", "psage", "cpython", "expat"] },
   // the desktop app's native code (app/src-tauri: Tauri, Wry, Tao, its
   // plugins, the platforms' bindings); its page carries the notebook's notices
   { file: "app/THIRD-PARTY-NOTICES-native.txt", what: "the desktop app's native code (app/src-tauri)", manifest: "app/src-tauri", crates: ["sagebrush-app"], parts: [], mpl: true, native: true },
-  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagebrush/native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"],
-    // (and the browser cloud core, its own crate outside engine/'s workspace: the page loads its module, a pinned one)
-    also: [{ manifest: "cloud-core", crates: ["sagebrush-cloud-core"] }], parts: ["cpython", "expat", "numpy", "pocketfft", "dragon4", "scipy", "odepack", "sklearn", "matplotlib", "seaborn", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "dejavu", "plotly", "pdfjs", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
+  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagebrush/native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"], also: [{ manifest: "cloud-core", crates: ["sagebrush-cloud-core"] }], parts: ["cpython", "expat", "numpy", "pocketfft", "dragon4", "scipy", "odepack", "sklearn", "matplotlib", "seaborn", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "dejavu", "plotly", "pdfjs", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
 ];
 
 const metas = new Map();
