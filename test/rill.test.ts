@@ -4519,6 +4519,50 @@ print(json.dumps(r))
   });
 });
 
+// (#3107, Codex) df[[-k]] is decided in constant space, and print() past max.print formats and reserves only the
+// rows it shows, sharing a factor's levels: no copy of 40,000 column positions, of 10,000 levels per column, or of
+// a 100,000-character string on a row left out (on the host's CPython, whose tracemalloc counts every allocation)
+test("data frames: negative [[ and print() past max.print hold only what they show", () => {
+  const src = `
+import io, json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+out = io.StringIO()
+s = Session(out.write, out.write)
+for src in ("wide <- data.frame(a = 1L)[rep(1L, 40000)]", "fac <- data.frame(a = factor(1:2, levels = 1:10000))[rep(1L, 20)]",
+            "big <- data.frame(a = c(rep('a', 100000), paste(rep('z', 100000), collapse = '')))"):
+    s.evaluate(parse(src)[0])
+real = mem._allowance
+r = {}
+for src, opt, cap in (("tryCatch(wide[[-1L]], error = function(e) conditionMessage(e))", 99999, 64 << 10),
+                      ("print(fac)", 20, 256 << 10), ("print(big)", 1, 256 << 10)):
+    s.options["max.print"] = opt
+    mem._allowance = lambda: (cap - mem.open_bytes(), None)
+    out.seek(0); out.truncate()
+    tracemalloc.start()
+    try:
+        v = s.evaluate(parse(src)[0])
+        res = v.data[0] if src.startswith("tryCatch") else out.getvalue().splitlines()[-1]
+    except Exception as e:
+        res = type(e).__name__
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    mem._allowance = real
+    r[src] = [res, peak < cap, mem.open_bytes()]
+print(json.dumps(r))
+`;
+  const run = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(run.status, 0, run.stderr);
+  const got = JSON.parse(run.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got, {
+    "tryCatch(wide[[-1L]], error = function(e) conditionMessage(e))": ["attempt to select more than one element in integerOneIndex", true, 0],
+    "print(fac)": [" [ reached 'max' / getOption(\"max.print\") -- omitted 1 rows ]", true, 0],
+    "print(big)": [" [ reached 'max' / getOption(\"max.print\") -- omitted 100000 rows ]", true, 0],
+  });
+});
+
 test("dplyr: filter(), arrange() and mutate() results are admitted as [ admits them", () => {
   const got = py(`
 import json, io

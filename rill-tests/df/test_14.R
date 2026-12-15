@@ -31,3 +31,14 @@ data.frame(a = c(1.5, 2, 3, 4))
 data.frame(x = c(a = 1, b = 2, c = 3, d = 4))
 options(max.print = 10)
 data.frame(a = factor(c("x", "y", "x", "z", "y", "x", "z", "x", "y", "x", "zz")))
+#-- negative-double-bracket-integer-widths
+h <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+d1 <- data.frame(a = 1:3); h(d1[[-1L]]); h(d1[[-2L]]); h(d1[[-3L]])
+d2 <- data.frame(a = 1:2, b = 3:4); d2[[-2L]]; d2[[-1L]]; h(d2[[-3L]])
+d0 <- data.frame(a = 1:2)[0]; h(d0[[-1L]]); h(d0[[-1]])
+#-- print-max-rows-left-out-cells
+options(max.print = 1)
+x <- paste(rep("z", 100000), collapse = "")
+print(data.frame(a = c(rep("a", 100000), x)))
+options(max.print = 20)
+data.frame(a = factor(1:2, levels = 1:10000))[rep(1L, 20)]

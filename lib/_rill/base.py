@@ -1110,9 +1110,11 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         print_table(sess, v, opts, sess.options["max.print"] if max_print is None else max_print, gap)
         return
     if frames.is_df(v):
+        # (only the rows print() shows are formatted and reserved: past max.print, print_head's)
+        v, omitted = frames.print_head(v, sess.options["max.print"])
         strings, extra = frames.print_need(v)
         with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
-            frames.print_df(v, sess.write_out, opts, sess.options["max.print"])
+            frames.print_df(v, sess.write_out, opts, omitted)
         return
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "lm" in v.attrs["class"].data:
         from .lm import print_lm

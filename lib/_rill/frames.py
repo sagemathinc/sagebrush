@@ -250,20 +250,28 @@ def _cells(col, opts):
     return fmt.format_elements(col, False, opts)
 
 
-def print_df(df, write, opts, limit=None):
-    """print() of a data frame; limit, max.print: past limit cells, the first limit %/% ncol rows, formatted on their
-    own, then R's line counting the rows left out (R 4.5.3, #3107)."""
+def print_head(df, limit):
+    """(df's first limit %/% ncol rows, the rows left out) when it has more than limit cells, else (df, 0): print()
+    shows those rows, formatted on their own, then R's line counting the rest (R 4.5.3, #3107).  The rows are
+    slices sharing each column's attributes (a factor's levels aren't copied), reserved before they are taken."""
     k = len(df.data)
     n = nrow_of(df)
-    omitted = 0
-    if limit is not None and k and n * k > limit:
-        shown = limit // k
-        if shown == 0:
-            raise NotSupported("printing a data frame with more columns than max.print")
-        rows = list(range(shown))
-        df = make_df([_take(c, rows) for c in df.data], list(df.attrs["names"].data),
-                     RVector("character", [str(r) for r in df.attrs["row.names"].data[:shown]]))
-        omitted, n = n - shown, shown
+    if limit is None or not k or n * k <= limit:
+        return df, 0
+    shown = limit // k
+    if shown == 0:
+        raise NotSupported("printing a data frame with more columns than max.print")
+    with mem.reserve(shown * k, "list", (shown, "character")):
+        cols = [RList(c.data[:shown], c.attrs) if isinstance(c, RList) else RVector(c.type, c.data[:shown], c.attrs)
+                for c in df.data]
+        rn = RVector("character", [str(r) for r in df.attrs["row.names"].data[:shown]])
+        return make_df(cols, list(df.attrs["names"].data), rn), n - shown
+
+
+def print_df(df, write, opts, omitted=0):
+    """print() of a data frame (print_head's rows, with omitted the rows it left out)."""
+    k = len(df.data)
+    n = nrow_of(df)
     # (column and row names escaped too, unquoted, R 4.5.3)
     names = [fmt.escape_string(s, "") for s in df.attrs["names"].data]
     if k == 0:
@@ -456,16 +464,17 @@ def double_bracket_df(df, i, call, exact=True):
         if e < 0:
             # (a negative subscript leaves the other columns, of which [[ takes exactly one, R 4.5.3, #3107: an
             # integer one names R's integerOneIndex, a double one get1index, which takes only a two-column frame's)
-            left = [c for c in range(len(df.data)) if c != -k - 1]
+            # (decided in constant space: only a two-column frame has one column left; R 4.5.3, #3107)
+            k2 = len(df.data) == 2 and k in (-1, -2)
             if i.type == "integer":
-                if len(left) == 1:
-                    return df.data[left[0]]
+                if k2:
+                    return df.data[2 + k]
                 raise _subset2_error("attempt to select %s than one element in integerOneIndex"
-                                     % ("less" if not left else "more"))
+                                     % ("less" if len(df.data) < 2 else "more"))
             if k == 0:
                 raise _subset2_error("attempt to select less than one element in get1index <real>")
-            if len(df.data) == 2 and e != -math.inf and k in (-1, -2):
-                return df.data[left[0]]
+            if k2 and e != -math.inf:
+                return df.data[2 + k]
             raise _subset2_error("invalid negative subscript in get1index <real>")
     raise NotSupported("[[ on a data frame with this subscript")
 
