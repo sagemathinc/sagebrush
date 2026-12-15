@@ -480,6 +480,13 @@ class complex128(complex, complexfloating):
     def __str__(self):
         return complex.__repr__(self)
 
+    def __int__(self):
+        # (NumPy's: the real part's int(), with its ComplexWarning)
+        import warnings
+
+        warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=2)
+        return int(self.real)
+
 
 @_arith
 class complex64(complex, complexfloating):
@@ -514,6 +521,15 @@ def _c64_text(z):
         return ims + "j"
     sign = "" if ims.startswith("-") else "+"
     return "(%s%s%sj)" % (part(re), sign, ims)
+
+    def __int__(self):
+        # (NumPy's: the real part's int(), with its ComplexWarning; the real part single precision, as a complex64
+        # holds it: int(np.complex64(1.99999999)) is 2, int(np.complex64(16777217)) is 16777216)
+        import struct
+        import warnings
+
+        warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=2)
+        return int(struct.unpack("f", struct.pack("f", self.real))[0])
 
 
 True_ = bool_(True)
