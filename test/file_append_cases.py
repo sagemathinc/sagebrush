@@ -662,3 +662,23 @@ def bom_readline(enc):
 for enc in ("utf-16", "utf-8-sig", "utf-32"):
     show("append a+ %s, a missing file: write, seek(0), read(1), truncate() twice" % enc, lambda: bom_twice(enc))
     show("append a+ %s, a missing file: write 2000 lines, seek(0), readline(), truncate()" % enc, lambda: bom_readline(enc))
+def bom_on_disk(enc):
+    # (an a+ appender of a file another writer left holding only its byte-order mark: it doesn't hold its whole file,
+    # so a truncate() after a read cuts nothing, and a second one neither; the text is compared without the second
+    # byte-order mark this appender writes on a nonempty file, where CPython's writes none, #16822, which is not lost text)
+    p = P("bd" + enc)
+    with open(p, "w", encoding=enc) as f:
+        f.write("")
+    with open(p, "a+", encoding=enc) as f:
+        f.write("abcdef"); f.seek(0); f.read(1); r = (f.truncate(), f.truncate())
+    return r, open(p, encoding=enc).read().lstrip("﻿")
+def crlf_partial(enc):
+    # (an a+ appender of a missing file holding "\r\n": a read that stops inside it, a readline(), then truncate(),
+    # which keeps the whole file)
+    p = P("cp" + enc)
+    with open(p, "a+", encoding=enc) as f:
+        f.write("head\r\n" + "x" * 9000 + "\r\n"); f.seek(0); f.read(5); f.readline(); r = f.truncate()
+    return r, len(got(p))
+for enc in ("utf-16", "utf-8-sig", "utf-32"):
+    show("append a+ %s, a file holding only its mark: write, seek(0), read(1), truncate() twice; the text kept" % enc, lambda: bom_on_disk(enc))
+    show("append a+ %s, a missing file: write a CRLF record, seek(0), read(5), readline(), truncate(); bytes kept" % enc, lambda: crlf_partial(enc))

@@ -890,6 +890,8 @@ class TextFile(_Mixin, _Tracked):
         self._readcheck()
         self._text_pending()
         r = super().read(size)
+        if self._append and self._nlnone and "\r" in r:
+            self._crread = True
         if not self._w():
             # (a handle that cannot write never truncates: no read-ahead to keep)
             return r
@@ -913,6 +915,8 @@ class TextFile(_Mixin, _Tracked):
         self._readcheck()
         self._text_pending()
         r = super().readline(size)
+        if self._append and self._nlnone and "\r" in r:
+            self._crread = True
         if not self._w():
             return r
         self._read_ahead(len(r), 8192)
@@ -980,6 +984,7 @@ class TextFile(_Mixin, _Tracked):
         self._text_pending()
         self._ahead = None
         self._wrote = False
+        self._crread = False
         return super().seek(pos, whence)
 
     def tell(self):
@@ -1002,7 +1007,8 @@ class TextFile(_Mixin, _Tracked):
             # what it read), #14313/#14316)
             # (after a write since its last seek it is then at the end of what it holds, as CPython's appender is
             # after a write, O_APPEND: a later read reads nothing; with none, where it read to)
-            self._ahead = None
+            # (the read-ahead is kept, so a second truncate() cuts nothing either and returns the same, as CPython's
+            # leaves its file position and decoded text; cleared, the next one would cut the buffer at its position)
             if self._wrote:
                 super().seek(len(self.getvalue()))
             return len(_enc(self, self.getvalue()))
@@ -1082,6 +1088,11 @@ class TextFile(_Mixin, _Tracked):
             # position, so after one the buffer is not the file)
             # (the file then holds nothing, or only what this appender wrote early, _text_pending)
             if self._wrote or self.getvalue() == "" or self._ino is None or _ident(self.name) != self._ino:
+                return False
+            # (nor once a read since its last seek returned a "\r" under newline=None: the buffer's reads return it as
+            # written, where CPython's translate it, so where they stop is not where CPython's read-ahead stops;
+            # nothing is cut then)
+            if getattr(self, "_crread", False):
                 return False
             # (nothing written early is no bytes, not an encoded empty text: a utf-16, utf-32 or utf-8-sig encoder
             # gives a byte-order mark for "", and _text_pending never writes for those encodings)
