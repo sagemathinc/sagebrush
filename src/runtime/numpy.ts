@@ -1328,8 +1328,9 @@ const NO_COPY_ERROR =
 // int64, with no dtype or one naming that dtype read without any call
 // (flatDtype): one pass that checks each element and stores it, as discover
 // and fill would (a float's value as toNum gives it, NaN's payload included;
-// an int's as admitWide's v + 0). Anything else (an empty one, a bool, a
-// subclass, a NumPy scalar, a bigint, ints and floats mixed, a nested
+// an int's as admitWide's v + 0); exact np.float64 scalars count as floats.
+// Anything else (an empty one, a bool, a subclass, another NumPy scalar, a
+// bigint, ints and floats mixed, a nested
 // sequence, a limit the array would pass) gives null at once: the general
 // path, from the start, as before (nothing is allocated here before every
 // element is checked)
@@ -1350,16 +1351,26 @@ function flatFromPy(x: any, dtype: any): NDArray | null {
       if (typeof v !== "number" || !Number.isSafeInteger(v)) return null;
     }
   } else {
+    // (an exact np.float64 scalar too, alone or among Python floats: float64 as NumPy discovers it, its value the one
+    // the general path's pyScalar reads from $v; a delay-equation solver's history list, rebuilt into an array every
+    // step, holds them, #16529)
+    const f64 = scalarCtors.float64;
     for (let k = 0; k < n; k++) {
       const v = x[k];
-      if (typeof v === "number" ? Number.isInteger(v) : !(v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float)) return null;
+      if (typeof v === "number" ? Number.isInteger(v)
+        : !((v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float)
+          || (f64 !== undefined && v instanceof Obj.PrimBox && Obj.typeOf(v) === f64 && (v as any).$f32 === undefined))) return null;
     }
   }
   const out = empty([n], dt), d = out.data;
   if (ints) for (let k = 0; k < n; k++) d[k] = x[k] + 0;
   else for (let k = 0; k < n; k++) {
     const v = x[k];
-    d[k] = typeof v === "number" ? v : v.v;
+    if (typeof v === "number") d[k] = v;
+    else if (v instanceof Obj.PrimBox) {
+      const w = v.$v;
+      d[k] = typeof w === "number" ? w : w.v;
+    } else d[k] = v.v;
   }
   return out;
 }
