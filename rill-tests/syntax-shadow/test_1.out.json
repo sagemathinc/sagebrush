@@ -1,0 +1,289 @@
+{
+ "cases": [
+  {
+   "id": "return-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "return-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "quote-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "quote-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "switch-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "switch-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"A\"\n"
+  },
+  {
+   "id": "paren",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "brace",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "if",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "for",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "while",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "repeat",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "assign-arrow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "superassign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "andand",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "oror",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "tilde",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "break",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n1 \nmine\n2 \n"
+  },
+  {
+   "id": "next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n1 \nmine\n2 \n"
+  },
+  {
+   "id": "assign-equals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "quote-formal-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "switch-builtin-binding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"A\"\n"
+  },
+  {
+   "id": "return-local-closure-chain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "return-nonfunction-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "return-nonfunction-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "quote-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\n"
+  },
+  {
+   "id": "quote-nonfunction-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\n"
+  },
+  {
+   "id": "switch-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "if-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "brace-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "paren-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "assign-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "andand-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "function-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "for-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "quote-formal-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\n"
+  },
+  {
+   "id": "quote-formal-missing",
+   "status": 1,
+   "stderr": "Error in quote(a) : argument \"quote\" is missing, with no default\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "return-formal-default-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "return-rebound-then-removed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "quote-shadow-outside-scope",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\na\n"
+  },
+  {
+   "id": "bracket-user",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "dollar-user",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "missing-user",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "recall-user",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "on-exit-user",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n[1] 1\n"
+  },
+  {
+   "id": "invisible-user",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  }
+ ],
+ "file": "rill-tests/syntax-shadow/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

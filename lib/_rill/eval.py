@@ -22,6 +22,12 @@ LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
 DATA_LOCAL_CALLS = frozenset(("<-", "=", "<<-", "for", "while", "repeat", "assign", "rm", "exists", "ls", "get",
                               "get0", "mget", "environment", "local", "eval", "evalq"))
 CONTROL_ARITY = {"for": 3, "while": 2, "repeat": 1, "break": 0, "next": 0}
+# the calls _enter evaluates as syntax, which R looks up like any other function: a user's function of one of these
+# names is called instead (R 4.5.3: f <- function() { return <- function(x) 42; return(1); 2 }; f() is 2), and a
+# binding that isn't a function is skipped (return <- 5 leaves return(1) alone).  Session.shadowed holds the ones
+# bound anywhere but base, so a call of one bound nowhere stays on the fast path after one set test.
+SYNTAX_CALLS = frozenset(("function", "return", "if", "for", "while", "repeat", "break", "next", "switch", "quote",
+                          "~", "<-", "=", "<<-", "(", "{", "&&", "||"))
 # R's function kinds where FORMALS describes argument matching without describing the call context.
 PRIMITIVES_WITH_CLOSURE_MATCHING = {"all", "any", "crossprod", "list", "log", "max", "min", "prod", "range",
                                     "rep", "round", "signif", "sum", "tcrossprod"}
@@ -227,6 +233,13 @@ class Session:
         # (each running evaluate()'s continuation stack, outermost first: the calls whose arguments are being
         # evaluated, which with() reads for R's frames)
         self.stacks = []
+        # (the SYNTAX_CALLS names ever bound outside base, in any frame, with() environment or the global one)
+        self.shadowed = set()
+
+    def note_bindings(self, names):
+        """Record that names were bound outside base (SYNTAX_CALLS)."""
+        if not SYNTAX_CALLS.isdisjoint(names):
+            self.shadowed.update(SYNTAX_CALLS.intersection(names))
 
     def warn(self, message, call=None):
         if call is None and self.scopes:
@@ -246,6 +259,8 @@ class Session:
         """Assign name: in the innermost with() environment if there is one, else the global environment.  <<-
         searches from the parent of the current one (with()'s enclosing data, then the global environment), and
         past those R's locked base bindings (_superassign_check)."""
+        if name in SYNTAX_CALLS:
+            self.shadowed.add(name)
         if not superassign:
             (self.scopes[-1][0] if self.scopes else self.globals)[name] = val
             return
@@ -291,6 +306,8 @@ class Session:
         self._bind(self._assignment_frame(name, superassign), name, value)
 
     def _bind(self, frame, name, value):
+        if name in SYNTAX_CALLS:
+            self.shadowed.add(name)
         if frame is None and self.scopes:
             self.scopes[-1][0][name] = value
             return
@@ -426,8 +443,8 @@ class Session:
                         mode, expr, val = self._invoke(val, e, konts)
                         continue
                     elif kind == "find_function":
-                        _, e, frame = k
-                        mode, expr, val = self._find_function(e, frame, konts, val)
+                        _, e, frame, syntax = k
+                        mode, expr, val = self._find_function(e, frame, konts, val, syntax)
                         continue
                     elif kind == "return_value":
                         self.depth -= 1
@@ -576,7 +593,9 @@ class Session:
     def _arg(self, e, i):
         return e.args[i][1]
 
-    def _find_function(self, call, frame, konts, candidate=None):
+    def _find_function(self, call, frame, konts, candidate=None, syntax=False):
+        """Call call's function as R finds it: the innermost binding of its name that is a function, an attached
+        package's, then base's.  syntax: its name is one of SYNTAX_CALLS, base's being the syntax _enter runs."""
         if isinstance(candidate, (RClosure, RBuiltin)):
             return self._invoke(candidate, call, konts)
         name = call.fn.name
@@ -591,16 +610,23 @@ class Session:
                 break
             frame = owner.parent
             if isinstance(candidate, _Promise):
-                konts.append(("find_function", call, frame))
+                konts.append(("find_function", call, frame, syntax))
                 return "eval", candidate, None
             if candidate is MISSING:
-                raise _missing_error(name)
+                # (in the call that looked it up, R 4.5.3: f <- function(g) g(1); f() is "Error in g(1) :")
+                err = _missing_error(name)
+                err.call = call
+                raise err
         # (an attached package's function comes before base's, and before base's special forms: packages.py)
         target = self.attached_function(name)
         if target is not None:
             return self._invoke(target, call, konts)
         if name in ("missing", "on.exit", "Recall", "ifelse", "tryCatch"):
             return self._closure_special(name, call, konts)
+        if syntax:
+            # (no user function of this name: base's, the syntax _enter evaluates)
+            self.depth -= 1
+            return self._enter(call, konts, True)
         return self._enter_builtin(name, call, konts)
 
     def _invoke(self, target, call, konts):
@@ -1026,8 +1052,9 @@ class Session:
         st["at"] = None
         return None
 
-    def _enter(self, e, konts):
-        """Start evaluating call e: (mode, expr, val) for the loop."""
+    def _enter(self, e, konts, resolved=False):
+        """Start evaluating call e: (mode, expr, val) for the loop.  resolved: e's function is known to be base's
+        (_find_function found no user function of a SYNTAX_CALLS name)."""
         self.depth += 1
         if self.depth > self.options["expressions"]:
             raise RError(NESTED_TOO_DEEPLY)
@@ -1043,6 +1070,9 @@ class Session:
             # (a model frame's variable runs over the global environment here, where R gives it one of data's
             # columns: what it would assign or look up there is refused when it runs, see DATA_LOCAL_CALLS)
             raise NotSupported("a model formula's variable that calls %s" % name)
+        if self.shadowed and not resolved and name in self.shadowed:
+            # (a user binding of the name: R calls it if it is a function, else base's, _find_function)
+            return self._find_function(e, self.frame, konts, None, True)
         if name == "function":
             if self.scopes or self.data_columns is not None:
                 raise NotSupported("a closure created inside a data environment")
@@ -1051,7 +1081,10 @@ class Session:
             from .args import Closure
             self.visible = True
             self.depth -= 1
-            return "return", None, RClosure(e, Closure(*(nm for nm, _ in args[0][1].items)), self.frame)
+            names = tuple(nm for nm, _ in args[0][1].items)
+            # (its formals are bindings in each call's frame)
+            self.note_bindings(names)
+            return "return", None, RClosure(e, Closure(*names), self.frame)
         if name == "return":
             if len(args) > 1:
                 raise RError("multi-argument returns are not permitted", e)
