@@ -313,7 +313,7 @@ export class CocalcProjectStore {
 
   // The exact marker also protects a placeholder edited on this page.
   isPlaceholder(doc) {
-    return (this.writesEnabled && placeholderShape(doc)) || (Array.isArray(doc?.cells) && doc.cells.some((c) => c?.id === placeholderId));
+    return (this.writesEnabled && placeholderShape(doc, this.path)) || (Array.isArray(doc?.cells) && doc.cells.some((c) => c?.id === placeholderId));
   }
 
   // (a draft of `doc` as asked to be saved; kept in IndexedDB; a failure to keep it is said, never silent: a plan review finding)
@@ -649,7 +649,7 @@ export class CocalcProjectStore {
     this.landedSeq++;
     this.savedGen = Math.max(this.savedGen, gen);
     // (everything asked for is in the project: the draft becomes a recovery copy, kept until confirmed: F3)
-    if (this.drafts && this.savedGen >= this.editGen && this.lastDoc && this.queuedDoc == null) {
+    if (this.drafts && this.savedGen >= this.editGen && this.lastDoc && this.queuedDoc == null && !this.isPlaceholder(this.lastDoc)) {
       // (its time is the save's, as the store knows it, so the 24 h a confirming read waits are the copy's own)
       this.drafts.saved(this.lastDoc, this.diskSha, this.placement(), gen, this.env.now()).catch(() => {});
       this.confirmAt = this.env.now() + RECOVERY_KEEP_MS + 1;

@@ -467,30 +467,52 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
   }
 }
 
-// Both marker formats, in both key formats. Only the whole refusal message is disposable.
+// #15979: old records lack the entry marker. Seed them directly in both key formats.
 for (const id of ["cocalc-refused", "cocalc-refused-" + "ab".repeat(16)]) {
   const { kv, d } = setup();
   const other = new Drafts({ kv, project: d.project, path: d.path, tab: "dead", now: d.now });
   const legacy = legacyDraftKey(d.project, d.path, "old");
-  const cell = { id, type: "markdown", code: "**Can't open hw/lab1.ipynb: …**" };
-  const ph = { cells: [cell] };
-  await other.writeDraft(ph, "s0", 1);
-  await kv.put(legacy, await kv.get(other.key));
-  ok(!(await d.offers()).length, `${id}: neither current nor legacy placeholder draft offered`);
-  for (const cells of [[...doc("real").cells, cell], [cell, ...doc("real").cells], [{ ...cell, type: "code" }], [{ ...cell, code: "my notes" }]]) {
-    await other.writeDraft({ cells }, "s0", 2);
+  const code = "**Can't open hw/lab1.ipynb: it couldn't be read from the project.**\n\nThe file is left as it is: nothing here is saved to it.";
+  const cell = { id, type: "markdown", code };
+  const ph = { name: "lab1", mode: "python", cells: [cell] };
+  const draft = { kind: "draft", doc: ph, time: 0, editGen: 1 };
+  const recovery = { kind: "recovery", doc: ph, savedSha: "s1", savedAt: 0 };
+  for (const marker of [{}, { placeholder: true }]) {
+    const label = marker.placeholder ? "marked" : "unmarked";
+    await kv.put(other.key, { ...draft, ...marker });
+    await kv.put(legacy, { ...draft, ...marker });
+    ok(!(await d.offers()).length && !(await d.unconfirmed("rev1")) && await d.clearAll("rev1") === 0 && !kv.entries(),
+      `${id}: ${label} refusal drafts in both formats are hidden and cleared`);
+    await kv.put(other.recoveryKey, { ...recovery, ...marker });
+    await kv.put(legacy, { ...recovery, ...marker });
+    ok(!(await d.observedRead("other", "rev1")).length && !(await d.offers()).length, `${id}: neither current nor legacy ${label} placeholder recovery offered`);
+    await d.markHandled(other.recoveryKey, recovery, "hide");
+    ok(!(await d.kept()).length && !(await d.unconfirmed("rev1")) && await d.clearAll("rev1") === 0 && !kv.entries(), `${id}: ${label} placeholder copies neither listed nor retained at sign-out`);
+    for (const text of ["**Can't open CSV files?**\n\nTry UTF-8.\nMy notes.", code + "!", code + "\n"]) {
+      const user = { ...ph, cells: [{ ...cell, code: text }] };
+      await kv.put(other.key, { ...draft, ...marker, doc: user });
+      await kv.put(other.recoveryKey, { ...recovery, ...marker, doc: user });
+      await kv.put(legacy, { ...recovery, ...marker, doc: user });
+      ok(await d.unconfirmed("rev1") && await d.clearAll("rev1") === 3 && (await d.offers()).length === 2
+        && (await d.observedRead("other", "rev1"))[0]?.entry.doc.cells[0].code === text,
+        `${id}: ${label} user text kept and offered as drafts and recovery copies: ${JSON.stringify(text)}`);
+      await d.discardAll();
+    }
+  }
+  for (const cells of [[...doc("real").cells, cell], [cell, ...doc("real").cells], [{ ...cell, type: "code" }], [{ ...cell, code: "my notes" }],
+    [{ ...cell, id: id + "0" }], [{ ...cell, attachments: { image: {} } }], [{ ...cell, code: "**Can't open hw/lab1.ipynb: …**" }],
+    [{ ...cell, code: code.replace("lab1", "lab2") }], [{ ...cell, code: code.replace("project", "project today") }]]) {
+    await kv.put(other.key, { ...draft, doc: { cells } });
     await kv.put(legacy, await kv.get(other.key));
     const offers = await d.offers();
     ok(offers.some((o) => o.key === other.key) && offers.some((o) => o.legacy && o.key === legacy) && await d.unconfirmed("rev1"),
       `${id}: real notebook offered in both formats and protected at sign-out: ${JSON.stringify(cells)}`);
   }
-  await other.writeDraft({ cells: [{ ...cell, id: id + "0" }] }, "s0", 3);
-  ok((await d.offers()).some((o) => o.key === other.key), `${id}: a longer id is never a placeholder`);
+  await kv.del(legacy);
+  await other.writeDraft(ph, "s0", 1);
+  ok((await d.offers())[0]?.entry.placeholder === false && await d.clearAll("rev1") === 1, `${id}: an explicit user draft wins over an exact text match`);
   await other.saved(ph, "s1", "rev1");
-  await kv.put(legacy, await kv.get(other.recoveryKey));
-  ok(!(await d.observedRead("other", "rev1")).length && !(await d.offers()).length, `${id}: neither current nor legacy placeholder recovery offered`);
-  await d.markHandled(other.recoveryKey, await kv.get(other.recoveryKey), "hide");
-  ok(!(await d.kept()).length && !(await d.unconfirmed("rev1")) && await d.clearAll("rev1") === 0 && !kv.entries(), `${id}: placeholder copies neither listed nor retained at sign-out`);
+  ok((await d.observedRead("other", "rev1"))[0]?.entry.placeholder === false && await d.clearAll("rev1") === 1, `${id}: an explicit user recovery wins over an exact text match`);
 }
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);

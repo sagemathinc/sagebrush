@@ -4,7 +4,7 @@
 // wrong rate, or writes in M1 fails here.
 //   bun web/cocalc/test-store.mjs
 import { toIpynb } from "../notebook/ipynb.js";
-import { Drafts, SESSION_MARKER } from "./drafts.js";
+import { Drafts, SESSION_MARKER, draftKey } from "./drafts.js";
 import { CocalcProjectStore, CHECK_HIDDEN_MS, CHECK_VISIBLE_MS, MAX_NOTEBOOK_BYTES, MIN_WRITE_GAP_MS as MIN_GAP } from "./store.js";
 
 let checks = 0;
@@ -1990,8 +1990,10 @@ for (const id of ["cocalc-refused", "cocalc-refused-deadbeef"]) {
 
 for (const id of ["cocalc-refused", "cocalc-refused-" + "ab".repeat(16)]) {
   const t = await open();
-  const cell = { id, type: "markdown", code: "**Can't open lab1.ipynb: missing.**" };
-  const ph = { ...t.doc, cells: [cell] };
+  const bad = await open("{bad");
+  const ph = bad.doc, cell = ph.cells[0];
+  cell.id = id;
+  bad.store.close();
   t.store.markEdited();
   const refused = (p) => p.then(() => false, (e) => e.refused);
   ok(await refused(t.store.save(ph)) && await refused(t.store.saveAsCopy(ph)) && !t.p.count("write") && !t.p.count("create"), `${id}: an earlier page's placeholder can't be saved or copied`);
@@ -1999,6 +2001,40 @@ for (const id of ["cocalc-refused", "cocalc-refused-" + "ab".repeat(16)]) {
   t.store.markEdited(); await t.c.advance(MIN_GAP);
   ok(await t.store.save(t.doc) === "saved" && JSON.parse(t.p.text).cells[1]?.id === id, `${id}: a real notebook with that second cell saves`);
   t.store.close();
+}
+
+// #15979: use actual refusal documents, including escaped labels and a size rounded down to 50 MB.
+for (const reason of ["missing", "invalid", "read", "size"]) {
+  const kv = memKv(), path = "hw/a_b:[1].ipynb", p = project("{bad", { size: reason === "size" ? MAX_NOTEBOOK_BYTES + 1 : 4 });
+  p.missing = reason === "missing";
+  if (reason === "read") p.fail.read = [new Error("offline")];
+  const st = new CocalcProjectStore({ files: p.files, session: session(), path, env: clock().env });
+  const ph = await st.load();
+  st.close();
+  const d = new Drafts({ kv, project: "p1", path, tab: "new", now: () => 0 });
+  await kv.put(draftKey("p1", path, "old"), { kind: "draft", time: 0, doc: ph });
+  ok(!(await d.offers()).length && !(await d.unconfirmed("rev1")) && await d.clearAll("rev1") === 0
+    && !(await kv.get(draftKey("p1", path, "old"))), `#15979: an old ${reason} refusal is hidden and clears`);
+}
+
+// #15979: the store must let this notebook reach both draft writes and the next page's offers.
+for (const kind of ["draft", "recovery"]) {
+  const kv = memKv(), t = await openWithDrafts(kv);
+  const code = "**Can't open CSV files?**\n\nTry UTF-8.\nMy notes.";
+  const user = { name: "lab1", mode: "python", cells: [{ id: "cocalc-refused", type: "markdown", code }] };
+  t.store.markEdited();
+  t.store.noteQueued(user);
+  if (kind === "recovery") await t.store.save(user);
+  await t.drafts.queue;
+  t.store.close();
+  const next = await openWithDrafts(kv, "next");
+  const result = await clears(next.store);
+  next.store.close();
+  const again = await openWithDrafts(kv, "again");
+  const offered = again.offers.at(-1)?.[kind === "draft" ? "drafts" : "recovery"]?.[0]?.entry;
+  ok(result === "UNCONFIRMED_RECOVERY" && offered?.kind === kind && offered.doc.cells[0].code === code,
+    `#15979: user ${kind} blocks sign-out with UNCONFIRMED_RECOVERY and reopens intact`);
+  again.store.close();
 }
 
 // R6-1 (#13225, Codex round 6; the harness's seeds 10 and 6): a re-open that can't read the file shows the placeholder.
