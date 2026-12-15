@@ -63,7 +63,12 @@ try {
   check(tabs.empty === "unknown", "a capable completer with no match leaves the input alone", tabs);
   check(tabs.error === "error    " && tabs.timeout === "timeout    " && tabs.rejected === "reject    ", "failed, timed out and rejected questions indent", tabs);
   check(tabs.changed === "changed", "a stale timeout never indents edited text", tabs);
-  check(tabs.busy === "my_lo    " && J(tabs.lines) === J(["my_lo", "unknown", "timeout", "timeout", "error"]), "a busy runtime is never asked", tabs);
+  check(tabs.busy === "my_lo    " && J(tabs.lines.slice(0, 4)) === J(["my_lo", "unknown", "timeout", "error"]), "a busy runtime is never asked", tabs);
+  check(tabs.pair === "pair", "a common prefix never ends in half a character (a surrogate pair kept whole)", J(tabs.pair));
+  check(tabs.wide === "wide_", "Tab inserts the common prefix of every match, not only of those listed (500 at most)", tabs.wide);
+  const tq = tabs.queue;
+  check(J(tq.second) === "{}" && tq.secondMs < 50 && J(tq.third) === "{}" && J(tq.fourth?.matches) === J(["my_long_name"]) && tq.firstTab === "timeout    " && J(tabs.lines.slice(4)) === J(["timeout", "my_lo", "wide", "pair"]), "a question while another is in the runtime (past its deadline too) is declined at once, never queued", tq);
+  check(tabs.context?.key === "c1" && tabs.context?.mangle === false && tabs.context?.above === null, "a question carries its cell's run options (key, mangle, above)", tabs.context);
   check(tabs.sage === "print", "Sage Tab still asks the inner interpreter", tabs);
   const r = await ev("window.run()", 60000);
   const s = r?.separate;

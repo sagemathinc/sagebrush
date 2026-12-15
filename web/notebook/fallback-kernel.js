@@ -61,7 +61,7 @@ export class FallbackKernel {
   frame(runtime) {
     const have = this.frames.get(runtime);
     if (have) return have;
-    const f = { port: null, close: null, runs: new Map(), questions: new Map(), failed: null, ready: false, loading: "", silent: null };
+    const f = { port: null, close: null, runs: new Map(), questions: new Map(), asking: 0, failed: null, ready: false, loading: "", silent: null };
     this.frames.set(runtime, f);
     // (the page answers at once; one that doesn't (no /fallback/ page here, as in the desktop app, or one blocked)
     //  fails its cells, said, never leaves them running)
@@ -79,6 +79,7 @@ export class FallbackKernel {
     if (!d || typeof d !== "object") return;
     clearTimeout(f.silent);
     if (d.t === "complete") {
+      if (f.asking === d.id) f.asking = 0;
       f.questions.get(d.id)?.(d);
       return;
     }
@@ -137,13 +138,16 @@ export class FallbackKernel {
     const m = FALLBACK_MODES[mode];
     if (m) this.frame(m.runtime);
   }
-  // Tab never opens a frame or queues behind a run. Questions have their own deadline
-  // and don't count as runs for Stop. Late replies have no listener.
+  // Tab never opens a frame or queues behind a run or another question: while one is in the runtime (until its reply,
+  // even one past the deadline), the next is declined at once. Questions have their own deadline and don't count as
+  // runs for Stop. Late replies have no listener. msg: {complete: line, cell, mangle, above}, the cell's own run options.
   async ask(msg, mode, fallback) {
     const f = this.frames.get(FALLBACK_MODES[mode]?.runtime);
     const line = msg?.complete;
-    if (typeof line !== "string" || !f?.ready || f.failed || f.runs.size) return fallback;
+    if (typeof line !== "string" || !f?.ready || f.failed || f.runs.size || f.asking) return fallback;
     const id = ++this.n;
+    f.asking = id;
+    const key = String(msg.cell ?? "").replace(/[^A-Za-z0-9]/g, "");
     return new Promise((resolve) => {
       const finish = (d = null) => {
         clearTimeout(timer);
@@ -151,11 +155,15 @@ export class FallbackKernel {
         if (typeof d?.prefix !== "string" || !line.endsWith(d.prefix) || !Array.isArray(d.matches)) return resolve(fallback);
         const matches = d.matches.slice(0, 500);
         if (!matches.every((x) => typeof x === "string" && x.startsWith(d.prefix))) return resolve(fallback);
-        resolve({ matches, prefix: d.prefix });
+        // (the common prefix of all the runtime's matches, the 500 shown and the rest: what Tab may insert)
+        const common = typeof d.common === "string" && d.common.startsWith(d.prefix) && matches.every((x) => x.startsWith(d.common)) ? { common: d.common } : {};
+        resolve({ matches, prefix: d.prefix, ...common });
       };
       const timer = setTimeout(finish, this.completeMs);
       f.questions.set(id, finish);
-      try { f.port.postMessage({ op: "complete", id, line }); } catch { finish(); }
+      try {
+        f.port.postMessage({ op: "complete", id, line, key, mangle: !!msg.mangle && !!key, above: Array.isArray(msg.above) ? msg.above.map(String) : null });
+      } catch { f.asking = 0; finish(); }
     });
   }
   /** Stop, as Sagebrush's own kernel does it: the run going is interrupted (Python's KeyboardInterrupt, R's interrupt),

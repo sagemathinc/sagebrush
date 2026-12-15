@@ -25,9 +25,9 @@ checked at build time (the CSP's two CDN entries then become 'self' paths).
 Licenses: Pyodide is MPL-2.0 and webR ships GNU R (GPL), both as separate, unmodified downloads (William, Dec 11 2026).
 
 Protocol: the page posts {sagebrushFallback: 1, runtime: "pyodide" | "webr"} with one MessagePort. Then, on the port:
-in: {op: "complete", id, line} | {op: "run", id, code, key, mangle, above, scoped} | {op: "forget", id, names} | {op: "interrupt", through}
+in: {op: "complete", id, line, key, mangle, above} | {op: "run", id, code, key, mangle, above, scoped} | {op: "forget", id, names} | {op: "interrupt", through}
     (Stop: the run going and every run up to `through` stopped) | {op: "close"} (the runtime ended, before the frame goes)
-out: {t: "complete", id, prefix?, matches?} | {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "display", id, bundle}
+out: {t: "complete", id, prefix?, matches?, common?} (no matches: unavailable; common: of every match, before the 500 cut) | {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "display", id, bundle}
      | {t: "done", id, ms, error, shown, interrupted} | {t: "failed", text}
      | {t: "uninterruptible"} (Stop reached a run this runtime can't interrupt: restart it now) (the runtime didn't load)
 -->
@@ -76,7 +76,7 @@ out: {t: "complete", id, prefix?, matches?} | {t: "loading", text} | {t: "ready"
   //    the reactive notebook, the last three values shown.
   // run() gives ["value", repr] | ["", None] | ["error", traceback from the cell on] | ["interrupted", text] (Stop).
   const PY_HELPER = String.raw`
-import ast, builtins, inspect, re, rlcompleter, sys, types, traceback
+import ast, builtins, re, rlcompleter, sys, types, traceback
 from pyodide.code import CodeRunner
 OUT = ("_", "__", "___")
 shown = {}
@@ -448,59 +448,148 @@ def figures():
     plt.close("all")
     return out
 
-# rlcompleter normally evaluates the receiver, calls dir/getattr and inspects
-# callable signatures. Give it only names, never a person's objects or expression.
+# Completion runs none of the person's code. rlcompleter normally evaluates the receiver, calls dir/getattr and
+# inspects signatures, so it is given only names. Objects are reached by dict lookups and type's own descriptors
+# (__mro__, __dict__, __flags__) only, never an attribute access a class or metaclass can hook: nothing past an object
+# whose type or metaclass defines __getattribute__ or __getattr__ is completed, and an attribute whose value a
+# descriptor would compute (a property, a slot, a method) is never resolved, so its own attributes are never offered.
+_MRO = type.__dict__["__mro__"].__get__
+_DICT = type.__dict__["__dict__"].__get__
+_FLAGS = type.__dict__["__flags__"].__get__
+_HEAP = 1 << 9  # (Py_TPFLAGS_HEAPTYPE: a class defined in Python, not a built-in one)
+
+def lookup(cls, name):
+    for base in _MRO(cls):
+        d = _DICT(base)
+        if name in d:
+            return True, d[name]
+    return False, None
+
+def hooked(obj):
+    t = type(obj)
+    for cls in (t, type(t)):
+        for base in _MRO(cls):
+            if _FLAGS(base) & _HEAP:
+                d = _DICT(base)
+                if "__getattribute__" in d or "__getattr__" in d:
+                    return True
+    return False
+
+def descriptor(v):
+    return lookup(type(v), "__get__")[0]
+
+def data_descriptor(v):
+    return lookup(type(v), "__set__")[0] or lookup(type(v), "__delete__")[0]
+
+def storage(obj):
+    # (an object's own dict, through a getset or member descriptor: never a property named __dict__, never a dict subclass)
+    slot = lookup(type(obj), "__dict__")[1]
+    if type(slot) is types.GetSetDescriptorType or type(slot) is types.MemberDescriptorType:
+        data = slot.__get__(obj)
+        if type(data) is dict:
+            return data
+    return None
+
+def member(obj, name):
+    # (obj.name, as Python would find it, when that needs no code of the person's: else LookupError)
+    if hooked(obj):
+        raise LookupError(name)
+    t = type(obj)
+    found, meta = lookup(t, name)
+    if found and data_descriptor(meta):
+        raise LookupError(name)
+    if type in _MRO(t):
+        ok, v = lookup(obj, name)
+        if ok:
+            # (a plain function read from its class is itself; any other descriptor's value is computed)
+            if descriptor(v) and type(v) is not types.FunctionType:
+                raise LookupError(name)
+            return v
+    else:
+        data = storage(obj)
+        if data is not None and name in data:
+            return data[name]
+    if not found or descriptor(meta):
+        raise LookupError(name)
+    return meta
+
 def attributes(obj):
     names = set()
-    def classes(cls):
-        for base in type.__dict__["__mro__"].__get__(cls):
-            yield type.__dict__["__dict__"].__get__(base)
-    # Read actual instance storage, bypassing __getattribute__ and any property
-    # named __dict__. For a class, include its bases' attributes too.
-    for d in classes(type(obj)):
-        names.update(n for n in d if type(n) is str)
-        slot = d.get("__dict__")
-        if type(slot) is types.GetSetDescriptorType or type(slot) is types.MemberDescriptorType:
-            data = slot.__get__(obj)
-            if type(data) is dict:
-                names.update(n for n in data if type(n) is str)
-    if issubclass(type(obj), type):
-        for d in classes(obj):
-            names.update(n for n in d if type(n) is str)
+    for base in _MRO(type(obj)):
+        names.update(n for n in _DICT(base) if type(n) is str)
+    data = storage(obj)
+    if data is not None:
+        names.update(n for n in data if type(n) is str)
+    if type in _MRO(type(obj)):
+        for base in _MRO(obj):
+            names.update(n for n in _DICT(base) if type(n) is str)
     return names
 
-def complete(line):
-    token = re.search(r"(?<![\w.])[\w.]+$", line)
-    prefix = token[0] if token else ""
+def namespace(key, mangle, above):
+    # The names a cell sees when it runs now: in the reactive notebook its own private names as it spells them (never
+    # another cell's, or a mangled spelling), and _, __ and ___ as the run would set them (the latest values shown).
+    ns, mine, own = {}, {}, "_" + key
+    for n, v in G.items():
+        if type(n) is not str or not n.isidentifier() or n in OUT:
+            continue
+        if mangle and is_local(n) and not is_output(n):
+            if n.startswith(own) and is_local(n[len(own):]):
+                mine[n[len(own):]] = v
+            continue
+        ns[n] = v
+    ns.update(mine)
+    vals = recent if above is None else [shown[k] for k in above if k in shown][:3]
+    ns.update(zip(OUT, vals))
+    return ns
+
+def token(line):
+    # (the dotted name before the caret, by Python's identifier rules: a·b is one name)
+    i = len(line)
+    while i and (line[i - 1] == "." or ("a" + line[i - 1]).isidentifier()):
+        i -= 1
+    return line[i:]
+
+def complete(line, key="", mangle=False, above=None):
+    prefix = token(line)
     before = line[:len(line)-len(prefix)]
     parts = prefix.split(".")
     if not all(n.isidentifier() for n in parts[:-1]) or (parts[-1] and not parts[-1].isidentifier()):
-        return ["", []]
-    # No imports or filesystem scans on Tab. Only offer members of loaded modules.
-    source = re.fullmatch(r"\s*from\s+([\w.]+)\s+import\s+", before)
+        return ["", [], ""]
+    # No imports or filesystem scans on Tab. Only offer members of loaded modules (from m import a, b as c, d).
+    source = re.fullmatch(r"\s*from\s+([\w.]+)\s+import\s+(?:\(\s*)?(?:\w+(?:\s+as\s+\w+)?\s*,\s*)*", before)
     if source:
         module = sys.modules.get(source[1])
-        words = sorted(n for n in attributes(module) if n.isidentifier() and n.startswith(prefix)) if module is not None else []
+        data = storage(module) if module is not None and len(parts) == 1 else None
+        words = sorted(n for n in data if type(n) is str and n.isidentifier() and n.startswith(prefix)) if data is not None else []
     elif re.fullmatch(r"\s*(?:from|import)\s+", before):
         words = sorted(n for n in sys.stdlib_module_names.union(sys.modules) if type(n) is str and n.startswith(prefix))
     elif not prefix:
         words = []
     elif len(parts) == 1:
-        names = dict.fromkeys(n for n in G if type(n) is str and n.isidentifier())
-        words = rlcompleter.Completer(names).global_matches(prefix)
+        words = rlcompleter.Completer(dict.fromkeys(namespace(key, mangle, above))).global_matches(prefix)
     else:
+        ns = namespace(key, mangle, above)
         try:
-            obj = G[parts[0]] if parts[0] in G else vars(builtins)[parts[0]]
+            obj = ns[parts[0]] if parts[0] in ns else vars(builtins)[parts[0]]
             for name in parts[1:-1]:
-                obj = inspect.getattr_static(obj, name)
-        except (KeyError, AttributeError):
-            return [prefix, []]
+                obj = member(obj, name)
+        except LookupError:
+            return [prefix, [], prefix]
         names = {n for n in attributes(obj) if n.isidentifier()}
         view = types.SimpleNamespace(**dict.fromkeys(names))
-        matches = rlcompleter.Completer({"x": view}).attr_matches("x." + parts[-1])
         receiver = prefix[:prefix.rindex(".")+1]
-        words = [receiver + m[2:] for m in matches if m[2:] in names]
-    return [prefix, [w.rstrip(" (:") for w in words[:500]]]
+        # (the callable suffix rlcompleter adds, "(", removed before the name is checked: math.__class__)
+        words = [receiver + m for m in (m[2:].rstrip(" (:") for m in rlcompleter.Completer({"x": view}).attr_matches("x." + parts[-1])) if m in names]
+    words = [w.rstrip(" (:") for w in words]
+    # (the common prefix of every match, before the list is cut to 500: what Tab inserts)
+    common = prefix
+    if words:
+        lo, hi = min(words), max(words)
+        i = 0
+        while i < len(lo) and lo[i] == hi[i]:
+            i += 1
+        common = lo[:i]
+    return [prefix, words[:500], common]
 
 def forget(names):
     for n in names:
@@ -516,7 +605,7 @@ def forget(names):
   function pyWorker(PIN, PY_HELPER) {
     const say = (text) => postMessage({ t: "loading", text: String(text) });
     // (the runs: in order, behind the start, which init begins)
-    let begin, pyIntr = null, pyThrough = null, id = null;
+    let begin, pyIntr = null, pyThrough = null, pyAsk = null, id = null;
     let chain = new Promise((r) => (begin = r));
     async function start(t0, entry, lock) {
       const { loadPyodide } = await import(URL.createObjectURL(new Blob([entry], { type: "text/javascript" })));
@@ -572,18 +661,27 @@ def forget(names):
       if (msg.op === "init") {
         pyIntr = msg.intr ?? null;
         pyThrough = msg.through ?? null;
+        pyAsk = msg.ask ?? null;
         const started = start(msg.t0, msg.entry, msg.lock);
         started.catch((err) => postMessage({ t: "failed", text: String(err?.message ?? err) }));
         begin(started);
         return;
       }
       chain = chain.then(async (rt) => {
+        // (an interrupt left from a completion's bound, landed after it ended: cleared, never raised in what follows)
+        if (pyIntr && msg.op !== "run") Atomics.store(pyIntr, 0, 0);
         if (msg.op === "complete") {
+          // (bounded: the page interrupts it (KeyboardInterrupt) after 1 s, only while pyAsk says it is this one)
           const reply = { t: "complete", id: msg.id };
+          const above = Array.isArray(msg.above) ? rt.py.toPy(msg.above) : undefined;
+          if (pyAsk) Atomics.store(pyAsk, 0, msg.id);
           try {
-            const result = rt.complete(msg.line);
-            try { [reply.prefix, reply.matches] = result.toJs(); } finally { result.destroy(); }
-          } catch { /* unavailable */ }
+            const result = rt.complete(msg.line, msg.key, msg.mangle, above);
+            try { [reply.prefix, reply.matches, reply.common] = result.toJs(); } finally { result.destroy(); }
+          } catch { /* unavailable */ } finally {
+            if (pyAsk) Atomics.store(pyAsk, 0, 0);
+            above?.destroy();
+          }
           postMessage(reply);
           return rt;
         }
@@ -610,23 +708,40 @@ def forget(names):
     const shared = self.crossOriginIsolated && typeof SharedArrayBuffer === "function";
     const pyIntr = shared ? new Int32Array(new SharedArrayBuffer(4)) : null;
     const pyThrough = shared ? new Int32Array(new SharedArrayBuffer(4)) : null;
+    const pyAsk = shared ? new Int32Array(new SharedArrayBuffer(4)) : null; // (the completion running, 0 when none)
+    const asking = new Set();
     const src = `(${pyWorker.toString()})(${JSON.stringify(PIN.pyodide)}, ${JSON.stringify(PY_HELPER)});`;
     const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
-    w.onmessage = (e) => port.postMessage(e.data);
+    w.onmessage = (e) => {
+      if (e.data?.t === "complete") asking.delete(e.data.id);
+      port.postMessage(e.data);
+    };
     w.onerror = (e) => { e.preventDefault?.(); port.postMessage({ t: "failed", text: `the Python worker failed: ${e.message ?? "unknown error"}` }); };
     // (the runs asked for while the entry is checked wait in the worker's queue, behind its start)
     say(`downloading ${PIN.pyodide.base}`);
     Promise.all([checked(PIN.pyodide.base + PIN.pyodide.entry[0], PIN.pyodide.entry[1]), checked(PIN.pyodide.base + PIN.pyodide.lock[0], PIN.pyodide.lock[1]), ...PIN.pyodide.check.map(([f, h]) => checked(PIN.pyodide.base + f, h))])
-      .then(([entry, lock]) => w.postMessage({ op: "init", intr: pyIntr, through: pyThrough, t0, entry, lock }, [entry, lock]), (err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
+      .then(([entry, lock]) => w.postMessage({ op: "init", intr: pyIntr, through: pyThrough, ask: pyAsk, t0, entry, lock }, [entry, lock]), (err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
     say(shared ? "Stop interrupts (KeyboardInterrupt)" : "Stop restarts Python (this page isn't cross-origin isolated)");
     return {
-      send: (msg) => w.postMessage(msg),
+      send(msg) {
+        w.postMessage(msg);
+        if (msg.op !== "complete" || !shared) return;
+        // (a completion still going 1 s on (a namespace too large to scan): KeyboardInterrupt, only while it runs,
+        //  so it answers "unavailable" and the next run isn't held up)
+        asking.add(msg.id);
+        const poke = () => {
+          if (!asking.has(msg.id)) return;
+          if (Atomics.load(pyAsk, 0) === msg.id) Atomics.store(pyIntr, 0, 2);
+          setTimeout(poke, 250);
+        };
+        setTimeout(poke, 1000);
+      },
       interrupt(upTo) {
         if (!shared) return;
         Atomics.store(pyThrough, 0, Math.max(Atomics.load(pyThrough, 0), upTo));
         Atomics.store(pyIntr, 0, 2); // (SIGINT)
       },
-      close: () => w.terminate(),
+      close() { asking.clear(); w.terminate(); },
     };
   }
 
@@ -646,53 +761,94 @@ def forget(names):
     }
   })`;
 
-  // Give utils only a simple name, namespace or $ chain, plus the enclosing
-  // function name for argument suggestions. Never pass an argument expression.
-  // (Completing a $ chain is R's own: as in R and RStudio, completing x$ may run
-  //  the session's own $ and .DollarNames methods, and the root name's active
-  //  binding or delayed assignment. It runs in this tab's own runtime, under a
-  //  1 s time limit, so a method that loops can't keep R busy.)
+  // R's own completion (utils), given only a simple name, namespace or $ chain, and, for argument names, the enclosing
+  // call: its function's name, the names of the arguments before (each argument's value only NULL) and whether the
+  // token follows name =. No argument expression reaches utils.
+  // (Completing a $ chain is R's own: as in R and RStudio, completing x$ may run the session's own $ and .DollarNames
+  //  methods, and the root name's active binding or delayed assignment. It runs in this tab's own runtime, under a
+  //  1 s time limit, so a method that loops can't keep R busy. A completion that errors or reaches the limit answers
+  //  "unavailable" (Tab indents).)
+  function enclosingCall(before) {
+    const open = [];
+    let quote = null;
+    for (let i = 0; i < before.length; i++) {
+      const c = before[i];
+      if (quote) { if (c === "\\") i++; else if (c === quote) quote = null; }
+      else if (c === '"' || c === "'" || c === "`") quote = c;
+      else if (c === "#") return null; // (a comment)
+      else if ("([{".includes(c)) open.push(i);
+      else if (")]}".includes(c)) open.pop();
+    }
+    const at = open.at(-1);
+    if (quote || at === undefined || before[at] !== "(") return null;
+    const fn = /(?:^|[^\p{ID_Continue}.:$@])((?:[\p{ID_Continue}.]+::)?[\p{ID_Continue}.]+)\s*$/u.exec(before.slice(0, at))?.[1];
+    if (!fn) return null;
+    // (this call's arguments, split at its own commas: everything nested in it is closed)
+    const args = [];
+    let depth = 0, from = at + 1;
+    for (let i = at + 1; i < before.length; i++) {
+      const c = before[i];
+      if (quote) { if (c === "\\") i++; else if (c === quote) quote = null; }
+      else if (c === '"' || c === "'" || c === "`") quote = c;
+      else if ("([{".includes(c)) depth++;
+      else if (")]}".includes(c)) depth--;
+      else if (c === "," && !depth) { args.push(before.slice(from, i)); from = i + 1; }
+    }
+    const arg = /^\s*([\p{ID_Start}.][\p{ID_Continue}.]*)\s*=(?!=)/u;
+    const current = before.slice(from);
+    const tail = /^\s*$/.test(current) ? "" : /^\s*[\p{ID_Start}.][\p{ID_Continue}.]*\s*=\s*$/u.test(current) ? current.trim() : null;
+    if (tail === null) return null; // (the token isn't an argument's start: x + tok)
+    return { fn, lead: [...args.map((a) => (arg.test(a) ? `${arg.exec(a)[1]} = NULL` : "NULL")), ""].join(", ") + tail };
+  }
   async function completeR(R, line) {
     const token = line.split(/[^\p{ID_Continue}.$:]/u).at(-1);
     const name = /^(?:[\p{ID_Continue}.]+::)?[\p{ID_Continue}.]*$/u;
     const [root, ...fields] = token.split("$");
-    if (!name.test(root) || (fields.length && !root) || fields.some((x) => x.includes(":"))) return ["", []];
-    const before = line.slice(0, line.length - token.length);
-    const open = before.lastIndexOf("(");
-    const fn = open <= before.lastIndexOf(")") ? "" : before.slice(0, open).trimEnd().split(/[^\p{ID_Continue}.:]/u).at(-1);
+    if (!name.test(root) || (fields.length && !root) || fields.some((x) => x.includes(":"))) return ["", [], ""];
+    const call = enclosingCall(line.slice(0, line.length - token.length));
+    const fn = call && name.test(call.fn) ? call.fn : "";
     const shelter = await new R.Shelter();
     try {
       const result = await shelter.evalR(`base::local({
-        # Argument completion looks up the function. Do not trigger an
-        # active binding or force a delayed assignment to find its formals.
-        if (base::nzchar(fn) && base::exists(fn, base::globalenv(), inherits = FALSE)) {
-          if (base::bindingIsActive(fn, base::globalenv())) fn <- ""
-          else {
-            # substitute leaves global names unchanged. Take a shallow
-            # copy of the bindings and detach it before inspecting one.
-            snapshot <- base::suspendInterrupts({
-              base::attach(base::globalenv(), name = "completion", warn.conflicts = FALSE)
+          computed <- function(name) {
+            if (!base::nzchar(name) || base::grepl("::", name, fixed = TRUE)) return(FALSE)
+            env <- base::globalenv()
+            while (!base::identical(env, base::emptyenv()) && !base::exists(name, envir = env, inherits = FALSE)) env <- base::parent.env(env)
+            where <- base::attr(env, "name")
+            # (not found, or a package's own object (a lazy-loaded one is read as is): looked up by utils as in R)
+            if (base::identical(env, base::emptyenv()) || base::identical(env, base::baseenv()) || (base::is.character(where) && base::startsWith(where, "package:"))) return(FALSE)
+            if (base::bindingIsActive(name, env)) return(TRUE)
+            # substitute gives a promise's code without forcing it, but leaves the global environment's own names
+            # alone: read from a shallow copy of the bindings, attached and detached at once.
+            copy <- base::suspendInterrupts({
+              base::attach(env, name = "completion", warn.conflicts = FALSE)
               base::detach(pos = 2L)
             })
-            value <- base::do.call(base::substitute, base::list(base::as.name(fn), snapshot))
-            if (!base::is.function(value)) fn <- ""
+            base::is.language(base::do.call(base::substitute, base::list(base::as.name(name), copy)))
           }
-        }
-        input <- if (base::nzchar(fn)) base::paste0(fn, "(", token) else token
-        if (!base::nzchar(input)) "" else base::tryCatch({
-          # (bounded: a looping $ or .DollarNames method is stopped after 1 s)
-          base::setTimeLimit(elapsed = 1, transient = TRUE)
-          base::on.exit(base::setTimeLimit(elapsed = Inf), add = TRUE)
-          utils:::.assignLinebuffer(input)
-          utils:::.assignEnd(base::nchar(input))
-          prefix <- utils:::.guessTokenFromLine()
-          utils:::.completeToken()
-          words <- utils:::.retrieveCompletions()
-          base::c(prefix, utils::head(words, 500L))
-        }, error = function(e) "")
-      })`, { env: { token, fn: name.test(fn) ? fn : "" } });
-      const [prefix, ...matches] = await result.toArray();
-      return [prefix, matches];
+          answer <- function() {
+            # (bounded: a looping $ or .DollarNames method is stopped after 1 s)
+            base::setTimeLimit(elapsed = 1, transient = TRUE)
+            base::on.exit(base::setTimeLimit(elapsed = Inf), add = TRUE)
+            if (computed(fn)) fn <- ""
+            input <- if (base::nzchar(fn)) base::paste0(fn, "(", lead, token) else token
+            if (!base::nzchar(input)) return(base::c("", ""))
+            utils:::.assignLinebuffer(input)
+            utils:::.assignEnd(base::nchar(input))
+            prefix <- utils:::.guessTokenFromLine()
+            utils:::.completeToken()
+            words <- utils:::.retrieveCompletions()
+            # (the common prefix of every match, before the list is cut to 500: what Tab inserts)
+            common <- if (base::length(words)) words[[1L]] else prefix
+            for (w in words) while (!base::startsWith(w, common)) common <- base::substr(common, 1L, base::nchar(common) - 1L)
+            base::c(prefix, common, utils::head(words, 500L))
+          }
+          base::tryCatch(answer(), error = function(e) base::character())
+        })`, { env: { token, fn, lead: call?.lead ?? "" } });
+      const out = await result.toArray();
+      if (out.length < 2) throw new Error("unavailable");
+      const [prefix, common, ...matches] = out;
+      return [prefix, matches, common];
     } finally {
       await shelter.purge();
     }
@@ -748,7 +904,7 @@ def forget(names):
         chain = chain.then(async () => {
           if (msg.op === "complete") {
             const reply = { t: "complete", id: msg.id };
-            try { [reply.prefix, reply.matches] = await completeR(R, msg.line); } catch { /* unavailable */ }
+            try { [reply.prefix, reply.matches, reply.common] = await completeR(R, msg.line); } catch { /* unavailable */ }
             port.postMessage(reply);
             return;
           }
@@ -799,7 +955,10 @@ def forget(names):
           // (an empty name is no name: dropped, never replaced everywhere in a traceback)
           scoped: msg.scoped && typeof msg.scoped === "object" ? Object.fromEntries(Object.entries(msg.scoped).map(([k, v]) => [String(k), String(v)]).filter(([k]) => k)) : null,
         });
-      } else if (msg.op === "complete" && typeof msg.line === "string") rt.send({ op: "complete", id: msg.id, line: msg.line });
+      } else if (msg.op === "complete" && typeof msg.line === "string") {
+        // (the cell's own names, as its run would see them: its key, mangle, above)
+        rt.send({ op: "complete", id: msg.id, line: msg.line, key: String(msg.key ?? "").replace(/[^A-Za-z0-9]/g, "") || "cell", mangle: msg.mangle === true, above: Array.isArray(msg.above) ? msg.above.map(String) : null });
+      }
       else if (msg.op === "forget" && Array.isArray(msg.names)) rt.send({ op: "forget", id: msg.id, names: msg.names.filter((n) => typeof n === "string") });
       else if (msg.op === "interrupt" && Number.isSafeInteger(msg.through)) rt.interrupt(msg.through);
       else if (msg.op === "close") rt.close();

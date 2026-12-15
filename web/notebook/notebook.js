@@ -1882,7 +1882,7 @@ export function createNotebook(root, opts = {}) {
     const language = mode;
     const name = isFallback() ? /[\p{ID_Continue}.]$/u : /[\w.]$/;
     const context = (mode === "gnur" && /(?:\$|::|[(,]\s*)$/.test(before))
-      || (mode === "cpython" && /^\s*from\s+[\w.]+\s+import\s+$/.test(before));
+      || (mode === "cpython" && /^\s*from\s+[\w.]+\s+import\s+(?:\(\s*)?(?:\w+(?:\s+as\s+\w+)?\s*,\s*)*$/.test(before));
     if (!kernel?.ask || !(name.test(before) || context)) return indent();
     // (the first Tab in a language may wait for its environment to load, a few seconds on a cold start: after
     // 300 ms that wait is shown at the caret, in the list's place, until the answer replaces it)
@@ -1898,7 +1898,10 @@ export function createNotebook(root, opts = {}) {
       completer.style.top = r.bottom + scrollY + 2 + "px";
     }, 300);
     let m;
-    try { m = await kernel.ask({ complete: before }, mode, {}); } catch { /* unavailable */ }
+    // (a fallback runtime completes the names the cell itself sees: its own private names, _ and the rest as its run
+    // would set them)
+    const question = isFallback() ? { complete: before, cell: cell.id, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}) } : { complete: before };
+    try { m = await kernel.ask(question, mode, {}); } catch { /* unavailable */ }
     clearTimeout(waiting);
     // (a later Tab's question is its own: this older answer leaves that one's note alone)
     if (asked !== tabAsked) return true;
@@ -1909,6 +1912,10 @@ export function createNotebook(root, opts = {}) {
     if (!matches.length) return true;
     let common = matches[0];
     for (const x of matches) while (!x.startsWith(common)) common = common.slice(0, -1);
+    // (never half a character: a surrogate pair's first half dropped)
+    if (/[\uD800-\uDBFF]$/.test(common)) common = common.slice(0, -1);
+    // (the kernel's common prefix of all its matches, when it listed only some: never longer than theirs)
+    if (typeof m.common === "string" && m.common.startsWith(prefix) && common.startsWith(m.common)) common = m.common;
     if (common.length > prefix.length) document.execCommand("insertText", false, common.slice(prefix.length));
     if (matches.length > 1) {
       comp = { cell, start: pos - prefix.length, all: matches, matches, sel: 0, dot: prefix.lastIndexOf(".") };

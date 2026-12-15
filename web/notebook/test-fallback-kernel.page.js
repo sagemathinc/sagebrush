@@ -40,8 +40,12 @@ function fakeConnect({ silent = false } = {}) {
       page.got.push(m);
       if (silent) return;
       if (m.op === "complete") {
-        if (m.line === "timeout") return;
-        if (m.line === "error") post({ t: "complete", id: m.id });
+        // (timeout: the reply comes late, after the kernel's deadline, as a slow runtime's does; wide: 2 of more
+        //  matches listed, with the common prefix of them all)
+        if (m.line === "timeout") return void setTimeout(() => post({ t: "complete", id: m.id, prefix: m.line, matches: [] }), 150);
+        if (m.line === "pair") post({ t: "complete", id: m.id, prefix: "pair", matches: ["pair\u{10400}", "pair\u{10401}"] });
+        else if (m.line === "wide") post({ t: "complete", id: m.id, prefix: "wide", matches: ["wide_a1", "wide_a2"], common: "wide_" });
+        else if (m.line === "error") post({ t: "complete", id: m.id });
         else post({ t: "complete", id: m.id, prefix: m.line, matches: [...page.vars.keys()].filter((n) => n.startsWith(m.line)) });
         return;
       }
@@ -132,6 +136,7 @@ window.prepareTabs = () => {
     const stale = tab("timeout");
     nb.setInput(nb.cells()[1], "changed");
     const changed = await stale;
+    await sleep(200);
     const error = await tab("error");
     nb.setInput(nb.cells()[0], "loop");
     const loop = nb.run(nb.cells()[0]);
@@ -142,7 +147,22 @@ window.prepareTabs = () => {
     nb.setMode("sage");
     const sage = await tab("pri");
     const rejected = await tab("reject");
-    return { name, empty, timeout, changed, error, busy, sage, rejected, lines: page.got.filter((m) => m.op === "complete").map((m) => m.line) };
+    nb.setMode("cpython");
+    // (one question at a time: a second, while the first is in the runtime (past its deadline too), declined at once)
+    const first = tab("timeout");
+    await sleep(20);
+    const t0 = performance.now();
+    const second = await router.ask({ complete: "my_lo" }, "cpython", {});
+    const secondMs = performance.now() - t0;
+    const firstTab = await first;
+    const third = await router.ask({ complete: "my_lo" }, "cpython", {});
+    await sleep(200);
+    const fourth = await router.ask({ complete: "my_lo" }, "cpython", {});
+    const wide = await tab("wide");
+    ta.blur(); // (the list closed)
+    const pair = await tab("pair");
+    const asked = page.got.filter((m) => m.op === "complete");
+    return { name, empty, timeout, changed, error, busy, sage, rejected, wide, pair, queue: { second, secondMs, firstTab, third, fourth }, context: asked[0], lines: asked.map((m) => m.line) };
   };
 };
 

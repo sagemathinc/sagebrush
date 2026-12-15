@@ -80,7 +80,9 @@ window.ready = true;
 
   // Exercise Tab itself, including the prefix the editor replaces, in the same
   // frame as the cells above. Wait for the answer even for an empty list.
-  const ask = (mode, line) => ev(`K.ask({complete: ${J(line)}}, ${J(mode)}, {})`);
+  const ask = (mode, line, ctx = {}) => ev(`K.ask(${J({ complete: line, ...ctx })}, ${J(mode)}, {})`);
+  // (a run, or nothing, within ms: {late: true} if it hasn't ended by then)
+  const within = (mode, code, ms) => ev(`Promise.race([exec(${J(mode)}, ${J(code)}), new Promise((r) => setTimeout(() => r({ late: true }), ${ms}))])`);
   const tab = async (mode, text, expected) => {
     await ev(`prepare(${J(mode)}, ${J(text)})`);
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
@@ -121,6 +123,51 @@ obj = Example()`);
   }
   await py("globals().update({'many_' + str(i): i for i in range(501)})");
   check((await ask("cpython", "many_")).matches?.length === 500, "Python: at most 500 names");
+  // (the reviews of 2f445331 and 0e78b7c3: no code of the person's runs, and only what the cell can evaluate is offered)
+  await py(`calls = []
+class M(type):
+    def __getattribute__(cls, name):
+        calls.append(name)
+        return super().__getattribute__(name)
+class C(metaclass=M):
+    child = "hello"
+    cattr = "x"
+c = C()
+calls.clear()`);
+  const meta = [await ask("cpython", "c.child.upp"), await ask("cpython", "C.cattr.x"), await ask("cpython", "C.ca")], metaCalls = await py("calls");
+  check(meta[0].matches?.length === 0 && meta[1].matches?.length === 0 && J(meta[2].matches) === J(["C.cattr"]) && J(metaCalls.disp) === J(["[]"]), "Python: a metaclass's __getattribute__ never runs (c.child.upp, C.cattr.x: nothing past it; C.ca still completes)", [meta, metaCalls]);
+  await py(`class P:
+    name = property(lambda self: "Bob")
+pobj = P()
+class S:
+    __slots__ = ("s",)
+t = S()
+t.s = "str"`);
+  const desc = [await ask("cpython", "pobj.name.fg"), await ask("cpython", "t.s.__objc")];
+  check(desc.every((x) => Array.isArray(x.matches) && !x.matches.length), "Python: a property's or a slot's own attributes are never offered (pobj.name.fg, t.s.__objc)", desc);
+  await py("['old']");
+  await py("'new'");
+  const outs = [await ask("cpython", "_.app"), await ask("cpython", "_.upp")];
+  check(outs[0].matches?.length === 0 && J(outs[1].matches) === J(["_.upper"]), "Python: _ is the latest value shown (_.upp, never the list before it: _.app)", outs);
+  await py("_private_value = 42", { cell: "cell1", mangle: true, above: [] });
+  const own = { cell: "cell1", mangle: true, above: [] };
+  const priv = [await ask("cpython", "_priv", own), await ask("cpython", "_cell1_pr", own), await ask("cpython", "_priv", { ...own, cell: "cell2" })];
+  check(J(priv[0].matches) === J(["_private_value"]) && priv[1].matches?.length === 0 && priv[2].matches?.length === 0, "Python: a reactive cell's private names complete as it spells them (never mangled, never another cell's)", priv);
+  await py("a·private = 42");
+  await tab("cpython", "a·pri", "a·private");
+  await tab("cpython", "math.__cl", "math.__class__");
+  await tab("cpython", "from math import sin, sq", "from math import sin, sqrt");
+  const multi = await ask("cpython", "from math import sin, pri");
+  check(Array.isArray(multi.matches) && !multi.matches.includes("print"), "Python: from math import sin, pri offers no builtin", multi);
+  await py("globals().update({'wide_a' + str(i): i for i in range(500)})\nwide_b = 9");
+  await tab("cpython", "wide_", "wide_");
+  // (a lookup too long to finish in 1 s, a 3000-deep class chain walked 1500 times: interrupted, answered
+  //  unavailable, and the next run not held up)
+  await py("B = type('B0', (), {})\nfor i in range(3000): B = type('B', (B,), {})\ndeep = B()\ndeep.s = deep");
+  const tz = Date.now(), huge = await ask("cpython", "deep" + ".s".repeat(1500) + ".x"), hugeMs = Date.now() - tz;
+  const afterHuge = await within("cpython", "1 + 1", 30000), allMs = Date.now() - tz;
+  await py("del B, deep");
+  check(huge.matches === undefined && hugeMs < 1900 && allMs < 2500 && J(afterHuge.disp) === J(["2"]), "Python: completion is bounded (1 s, KeyboardInterrupt): unavailable, and the next run isn't held up", { huge, hugeMs, allMs, afterHuge });
   const e = await py('x = 2\nraise ValueError("boom")');
   check(e.info?.error === true && /^\[err\]Traceback \(most recent call last\):\n  File "<cell>", line 2/.test(e.out) && !/_pyodide|_base\.py/.test(e.out), "Python: an error fails the run, its traceback from the cell on", e);
   const g = await py('repr = "summary"\nglobals = {}\n__sb_v = 1\n42'), g2 = await py("__sb_v + 1");
@@ -189,7 +236,25 @@ path_before <- search()`);
   await R('slow <- structure(list(a = 1), class = "slowc")\n.DollarNames.slowc <- function(x, pattern) { repeat {} }');
   const t0 = Date.now(), loopy = await ask("gnur", "slow$");
   const after = await R("1 + 1");
-  check((loopy.matches ?? []).length === 0 && Date.now() - t0 < 2500 && after.out === "[1] 2\n" && !after.info?.error, "R: a looping .DollarNames method is stopped by the 1 s limit and R stays usable", { loopy, ms: Date.now() - t0, after });
+  check(loopy.matches === undefined && Date.now() - t0 < 2500 && after.out === "[1] 2\n" && !after.info?.error, "R: a looping .DollarNames method is stopped by the 1 s bound (unavailable) and R stays usable", { loopy, ms: Date.now() - t0, after });
+  await tab("gnur", "slow$", "slow$    ");
+  // (the review of 2f445331)
+  await R("f7 <- function(x, unique_arg = 1) x");
+  const named = await ask("gnur", "f7(x=unique_ar");
+  check(Array.isArray(named.matches) && !named.matches.includes("unique_arg="), "R: f7(x=unique_ar is a value, not an argument name", named);
+  await tab("gnur", "f7(c(1), unique_ar", "f7(c(1), unique_arg=");
+  const nested = [await ask("gnur", "rnorm(length(y), me"), await ask("gnur", "rnorm(sqrt(4), me"), await ask("gnur", "mean(c(1,2), tr")];
+  check(nested[0].matches?.includes("mean=") && nested[1].matches?.includes("mean=") && nested[2].matches?.includes("trim="), "R: argument names after nested calls (rnorm(length(y), me, rnorm(sqrt(4), me, mean(c(1,2), tr)", nested);
+  await R('qcalls <- 0; qx <- structure(list(field = 1), class = "slowq")\n.DollarNames.slowq <- function(x, pattern = "") { qcalls <<- qcalls + 1; Sys.sleep(1.3); "field" }');
+  const qr = await ev(`(async () => {
+    const t0 = Date.now(), a = K.ask({ complete: "qx$" }, "gnur", {});
+    await new Promise((r) => setTimeout(r, 100));
+    const t1 = Date.now(), b = await K.ask({ complete: "qx$" }, "gnur", {}), bMs = Date.now() - t1;
+    await a;
+    const r = await exec("gnur", "qcalls");
+    return { b, bMs, r, ms: Date.now() - t0 };
+  })()`);
+  check(J(qr.b) === "{}" && qr.bMs < 300 && qr.r.out === "[1] 1\n" && qr.ms < 2500, "R: a second question while one runs is declined at once: one lookup, and the next run isn't held up", qr);
   await R('for (i in 1:501) assign(paste0("many_", i), i)');
   check((await ask("gnur", "many_")).matches?.length === 500, "R: at most 500 names");
   const r2 = await R('f <- function(v) stop("bad v")\nf(1)');
