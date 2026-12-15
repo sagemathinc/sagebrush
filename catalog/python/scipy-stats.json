@@ -1,0 +1,312 @@
+[
+  {
+    "name": "scipy.stats.skew",
+    "kind": "function",
+    "signature": "(a, axis=0, bias=True, nan_policy='propagate', *, keepdims=False)",
+    "summary": "The sample skewness m3 / m2^(3/2), optionally bias-corrected, along an axis.",
+    "doc": "Computed in the sample's floating type (float32 stays float32). axis is an int, a tuple of ints or None; nan_policy is 'propagate', 'omit' or 'raise'. A slice whose variance is below its mean's rounding gives NaN; an empty one gives NaN with SmallSampleWarning.",
+    "examples": [
+      {
+        "code": "from scipy.stats import skew\nskew([1, 2, 4, 8])",
+        "expected": "np.float64(0.6568077344996993)\n"
+      },
+      {
+        "code": "from scipy.stats import skew\nskew([[1, 2, 4]], axis=(0, 1), bias=False)",
+        "expected": "np.float64(0.9352195295828235)\n"
+      }
+    ],
+    "differs": [
+      "Masked arrays are not accepted (Sagebrush has no numpy.ma).",
+      "Checked against SciPy 1.18.1 by scipy-tests/test_stats_audit_b1408.py (its arguments, axes, NaN policies, dtypes and result objects), not line by line."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.stats.kurtosis",
+      "scipy.stats.describe"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.kurtosis",
+    "kind": "function",
+    "signature": "(a, axis=0, fisher=True, bias=True, nan_policy='propagate', *, keepdims=False)",
+    "summary": "The sample kurtosis m4 / m2^2 (Fisher's excess by default), optionally bias-corrected, along an axis.",
+    "examples": [
+      {
+        "code": "from scipy.stats import kurtosis\nkurtosis([1, 2, 4, 8, 3])",
+        "expected": "np.float64(-0.49474573090636165)\n"
+      },
+      {
+        "code": "from scipy.stats import kurtosis\nkurtosis([1, 2, 4, 8, 3], fisher=False, bias=False)",
+        "expected": "np.float64(5.0210170763745525)\n"
+      }
+    ],
+    "differs": [
+      "Masked arrays are not accepted (Sagebrush has no numpy.ma).",
+      "Checked against SciPy 1.18.1 by scipy-tests/test_stats_audit_b1408.py (its arguments, axes, NaN policies, dtypes and result objects), not line by line."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.stats.skew",
+      "scipy.stats.describe"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.zscore",
+    "kind": "function",
+    "signature": "(a, axis=0, ddof=0, nan_policy='propagate')",
+    "summary": "Each value's distance from the mean along an axis, in standard deviations (ddof).",
+    "doc": "In the sample's floating type (complex samples too). A slice whose standard deviation is at most eps times its mean gives NaN. nan_policy='omit' ignores NaNs in the mean and the deviation; 'raise' refuses a NaN, one made from an infinity too.",
+    "examples": [
+      {
+        "code": "from scipy.stats import zscore\nzscore([1.0, 2.0, 4.0])",
+        "expected": "array([-1.06904497, -0.26726124,  1.33630621])\n"
+      },
+      {
+        "code": "from scipy.stats import zscore\nzscore([[0.0, 1.0], [3.0, 5.0]], axis=None)",
+        "expected": "array([[-1.1717002 , -0.65094455],\n       [ 0.39056673,  1.43207802]])\n"
+      }
+    ],
+    "differs": [
+      "Masked arrays are not accepted (Sagebrush has no numpy.ma).",
+      "Checked against SciPy 1.18.1 by scipy-tests/test_stats_audit_b1408.py (its arguments, axes, NaN policies, dtypes and result objects), not line by line."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.stats.sem"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.iqr",
+    "kind": "function",
+    "signature": "(x, axis=None, rng=(25, 75), scale=1.0, nan_policy='propagate', interpolation='linear', keepdims=False)",
+    "summary": "The interquartile range: the difference of two percentiles (25 and 75 by default) along an axis, optionally scaled.",
+    "doc": "interpolation is 'linear', 'lower', 'higher', 'midpoint' or 'nearest', or another method of SciPy's stats.quantile. scale is a number or 'normal' (the normal distribution's interquartile range). axis is None by default (the whole array), an int or a tuple.",
+    "examples": [
+      {
+        "code": "from scipy.stats import iqr\niqr([3, 1, 4, 1, 5, 9, 2])",
+        "expected": "np.float64(3.0)\n"
+      },
+      {
+        "code": "from scipy.stats import iqr\niqr([0, np.nan, 2], nan_policy='omit')",
+        "expected": "np.float64(1.0)\n"
+      },
+      {
+        "code": "from scipy.stats import iqr\niqr([3, 1, 4, 1, 5, 9, 2], rng=(10, 90), scale='normal')",
+        "expected": "np.float64(4.151286211815683)\n"
+      }
+    ],
+    "differs": [
+      "interpolation='harrell-davis' is refused (NotImplementedError).",
+      "Checked against SciPy 1.18.1 by scipy-tests/test_stats_audit_b1408.py (its arguments, axes, NaN policies, dtypes and result objects), not line by line."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.stats.sem"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.sem",
+    "kind": "function",
+    "signature": "(a, axis=0, ddof=1, nan_policy='propagate', *, keepdims=False)",
+    "summary": "The standard error of the mean, std(a, ddof) / sqrt(n), along an axis.",
+    "doc": "A slice of at most one value gives NaN, with SmallSampleWarning.",
+    "examples": [
+      {
+        "code": "from scipy.stats import sem\nsem([1.0, 2.0, 4.0, 8.0])",
+        "expected": "np.float64(1.547847968417226)\n"
+      },
+      {
+        "code": "from scipy.stats import sem\nsem([0, np.nan, 2], nan_policy='omit')",
+        "expected": "np.float64(1.0)\n"
+      }
+    ],
+    "differs": [
+      "Masked arrays are not accepted (Sagebrush has no numpy.ma).",
+      "Checked against SciPy 1.18.1 by scipy-tests/test_stats_audit_b1408.py (its arguments, axes, NaN policies, dtypes and result objects), not line by line."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.stats.zscore",
+      "scipy.stats.iqr"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.rankdata",
+    "kind": "function",
+    "signature": "(a, method='average', *, axis=None, nan_policy='propagate')",
+    "summary": "The ranks of the data from 1, ties by method: 'average', 'min', 'max', 'dense' or 'ordinal'.",
+    "doc": "Values are ranked in their own order: strings as strings, not as numbers. The ranks are float64 (a float32 array's float32). A NaN makes every rank of its slice NaN; with nan_policy='omit' only its own.",
+    "examples": [
+      {
+        "code": "from scipy.stats import rankdata\nrankdata([3, 1, 3, 2])",
+        "expected": "array([3.5, 1. , 3.5, 2. ])\n"
+      },
+      {
+        "code": "from scipy.stats import rankdata\nrankdata(['01', '1', '10'], method='min')",
+        "expected": "array([1., 2., 3.])\n"
+      }
+    ],
+    "differs": [
+      "Checked against SciPy 1.18.1 by scipy-tests/test_stats_audit_b1408.py (its arguments, axes, NaN policies, dtypes and result objects), not line by line."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.spearmanr",
+      "scipy.stats.kendalltau"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.pearsonr",
+    "kind": "function",
+    "signature": "(x, y, *, alternative='two-sided', method=None, axis=0)",
+    "summary": "Pearson's correlation coefficient of x and y along an axis and its p-value; the result has confidence_interval().",
+    "doc": "Computed in the samples' floating type, step for step as SciPy's (float32 stays float32). Samples broadcast against each other; each slice along axis is one test. A constant slice gives NaN with ConstantInputWarning; a nearly constant one warns NearConstantInputWarning.",
+    "examples": [
+      {
+        "code": "from scipy.stats import pearsonr\npearsonr([1, 2, 3, 5], [2, 1, 4, 4])",
+        "expected": "PearsonRResult(statistic=np.float64(0.7481900559272089), pvalue=np.float64(0.25180994407279117))\n"
+      },
+      {
+        "code": "from scipy.stats import pearsonr\npearsonr([[0, 1], [1, 0]], [[0, 1], [1, 0]])",
+        "expected": "PearsonRResult(statistic=array([1., 1.]), pvalue=array([1., 1.]))\n"
+      },
+      {
+        "code": "from scipy.stats import pearsonr\npearsonr([1, 2, 3, 5], [2, 1, 4, 4]).confidence_interval(0.9)",
+        "expected": "ConfidenceInterval(low=np.float64(-0.5889277114230804), high=np.float64(0.989322056429228))\n"
+      }
+    ],
+    "differs": [
+      "method=PermutationMethod(...) or MonteCarloMethod(...), and confidence_interval(method=BootstrapMethod(...)), are refused (NotImplementedError).",
+      "For float32 samples the p-value's incomplete beta function is computed in float64 and rounded; SciPy's Boost computes it in float32, so it may differ in the last float32 digits.",
+      "The p-value comes from Sagebrush's special functions (the incomplete beta function), which may differ from SciPy's in the last digit.",
+      "The confidence interval's ends may differ from SciPy's in the last digit (ndtri, tanh).",
+      "float32 samples whose slices are strided in memory (axis=0 of a 2-d array) sum their products in float32 in order; OpenBLAS's sdot sums them otherwise, so the last float32 digit of r may differ.",
+      "Checked against SciPy 1.18.1 by scipy-tests/test_stats_audit_b1408.py (its arguments, axes, NaN policies, dtypes and result objects), not line by line."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.stats.spearmanr",
+      "scipy.stats.kendalltau",
+      "scipy.stats.linregress"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.spearmanr",
+    "kind": "function",
+    "signature": "(a, b=None, axis=0, nan_policy='propagate', alternative='two-sided')",
+    "summary": "Spearman's rank correlation of two variables and its p-value (t on n - 2 degrees of freedom).",
+    "doc": "Two 1-d samples, or a 2-d array whose two columns (axis=0) or rows (axis=1) are the variables. nan_policy='omit' drops each observation with a NaN or an infinity, as SciPy's masked path.",
+    "examples": [
+      {
+        "code": "from scipy.stats import spearmanr\nspearmanr([1, 2, 3, 4], [1, 3, 2, 4])",
+        "expected": "SignificanceResult(statistic=np.float64(0.7999999999999999), pvalue=np.float64(0.19999999999999998))\n"
+      },
+      {
+        "code": "from scipy.stats import spearmanr\nspearmanr(['2', '10', '3'], [1, 3, 2])",
+        "expected": "SignificanceResult(statistic=np.float64(-0.5), pvalue=np.float64(0.666666666666667))\n"
+      }
+    ],
+    "differs": [
+      "More than two variables (SciPy's matrix of correlations) are refused (NotImplementedError).",
+      "The p-value comes from Sagebrush's special functions (Student's t), which may differ from SciPy's in the last digit.",
+      "Checked against SciPy 1.18.1 by scipy-tests/test_stats_audit_b1408.py (its arguments, axes, NaN policies, dtypes and result objects), not line by line."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.stats.pearsonr",
+      "scipy.stats.kendalltau",
+      "scipy.stats.rankdata"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.kendalltau",
+    "kind": "function",
+    "signature": "(x, y, *, nan_policy='propagate', method='auto', variant='b', alternative='two-sided', axis=None, keepdims=False)",
+    "summary": "Kendall's tau (variant 'b' or 'c') of two paired samples and its p-value, exact or asymptotic.",
+    "doc": "method 'auto' uses the exact null distribution without ties for at most 33 pairs, else the normal approximation with SciPy's tie corrections. axis is None by default (both samples flattened), an int or a tuple.",
+    "examples": [
+      {
+        "code": "from scipy.stats import kendalltau\nkendalltau([1, 1, 2], [1, 2, 3])",
+        "expected": "SignificanceResult(statistic=np.float64(0.816496580927726), pvalue=np.float64(0.22067136191984682))\n"
+      },
+      {
+        "code": "from scipy.stats import kendalltau\nkendalltau([1, 2, 3, 4, 5], [2, 1, 4, 3, 5], alternative='greater')",
+        "expected": "SignificanceResult(statistic=np.float64(0.6), pvalue=np.float64(0.11666666666666667))\n"
+      }
+    ],
+    "differs": [
+      "The p-value comes from Sagebrush's special functions (the normal distribution, for method='asymptotic'), which may differ from SciPy's in the last digit.",
+      "Checked against SciPy 1.18.1 by scipy-tests/test_stats_audit_b1408.py (its arguments, axes, NaN policies, dtypes and result objects), not line by line."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.stats.spearmanr",
+      "scipy.stats.pearsonr"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.linregress",
+    "kind": "function",
+    "signature": "(x, y, alternative='two-sided', *, axis=0, nan_policy='propagate', keepdims=False)",
+    "summary": "The least-squares line through (x, y): slope, intercept, r, the p-value of a zero slope and the standard errors.",
+    "doc": "Computed in the samples' floating type (float32 stays float32). Paired samples broadcast against each other; each slice along axis is one fit. A sample of at most one value gives NaN with SmallSampleWarning.",
+    "examples": [
+      {
+        "code": "from scipy.stats import linregress\nlinregress([0, 1, 2, 3], [1, 3, 4, 7])",
+        "expected": "LinregressResult(slope=np.float64(1.9), intercept=np.float64(0.9000000000000004), rvalue=np.float64(0.9811557810392123), pvalue=np.float64(0.018844218960787685), stderr=np.float64(0.264575131106459), intercept_stderr=np.float64(0.4949747468305832))\n"
+      },
+      {
+        "code": "from scipy.stats import linregress\nlinregress([0, 1, 2, 3], [1, 3, 4, 7]).intercept_stderr",
+        "expected": "np.float64(0.4949747468305832)\n"
+      }
+    ],
+    "differs": [
+      "float16 and longdouble samples are refused (NotImplementedError).",
+      "Sums of 16 or more float64 products (32 or more float32 ones) are rounded correctly; NumPy's OpenBLAS sums them in a machine-dependent order, so the last digit may differ.",
+      "The p-value comes from Sagebrush's special functions (Student's t), which may differ from SciPy's in the last digit.",
+      "Checked against SciPy 1.18.1 by scipy-tests/test_stats_audit_b1408.py (its arguments, axes, NaN policies, dtypes and result objects), not line by line."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.stats.pearsonr"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.describe",
+    "kind": "function",
+    "signature": "(a, axis=0, ddof=1, bias=True, nan_policy='propagate')",
+    "summary": "Count, (min, max), mean, variance, skewness and kurtosis of a sample along an axis.",
+    "examples": [
+      {
+        "code": "from scipy.stats import describe\ndescribe([1.0, 2.0, 4.0, 7.0])",
+        "expected": "DescribeResult(nobs=np.int64(4), minmax=(np.float64(1.0), np.float64(7.0)), mean=np.float64(3.5), variance=np.float64(7.0), skewness=np.float64(0.4987837491108397), kurtosis=np.float64(-1.2380952380952381))\n"
+      },
+      {
+        "code": "from scipy.stats import describe\nimport copy\nlen(copy.copy(describe([1.0])))",
+        "expected": "6\n"
+      }
+    ],
+    "differs": [
+      "Samples are computed in float64 (a float32 sample's results are float64).",
+      "axis is an int or None: a tuple is refused.",
+      "With nan_policy='omit' and NaNs, what SciPy masks (an empty slice, a variance with count <= ddof) is NaN.",
+      "Checked against SciPy 1.18.1 by scipy-tests/test_stats_audit_b1408.py (its arguments, axes, NaN policies, dtypes and result objects), not line by line."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.stats.skew",
+      "scipy.stats.kurtosis"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  }
+]
