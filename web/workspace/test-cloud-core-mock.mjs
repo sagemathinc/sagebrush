@@ -343,6 +343,17 @@ if (process.argv.includes("--both")) {
     const rr = await mockCore.open(config, keyFile, "pw");
     ok((await kindOf(rr.snapshot(id, bk.fetch))) === "CorruptBlob", `codex 5: a snapshot that is ${label} is CorruptBlob`);
   }
+  // (#13580's check stays linear in a path's depth: a snapshot naming one file 65536 segments deep loads in
+  //  milliseconds, never one rebuilt ancestor at a time)
+  {
+    const deep = Array.from({ length: 65536 }, () => "a").join("/");
+    const deepId = await putHashed("snapshots", enc.encode(JSON.stringify({ v: 1, time_ms: 1, tree: { [deep]: { size: 0, mtime_ms: 1, mode: 420, blobs: [] }, x: { size: 0, mtime_ms: 1, mode: 420, blobs: [] } } })));
+    const rd = await mockCore.open(config, keyFile, "pw");
+    const t0 = performance.now();
+    const loaded = await kindOf(rd.snapshot(deepId, bk.fetch));
+    const ms = performance.now() - t0;
+    ok(loaded === null && ms < 1000, `#13580: a snapshot with a file 65536 segments deep loads in ${ms.toFixed(1)} ms (under 1 s)`);
+  }
   const badIdx = await putHashed("index", enc.encode("{"));
   ok((await kindOf((await mockCore.open(config, keyFile, "pw")).loadIndex([badIdx], bk.fetch))) === "CorruptBlob", "codex 5: an index that isn't JSON is CorruptBlob");
   const five = enc.encode("abcde"), fiveId = await sha256(five);
