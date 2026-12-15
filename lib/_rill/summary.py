@@ -303,6 +303,67 @@ def factor_summaries(sess, call, args, fn, others=("na.rm",)):
     return factor_summary(sess, call, args, fn)
 
 
+def frame_summaries(call, args, fn, others=("na.rm",)):
+    """Summary.data.frame (R 4.5.3, #3149): with a data frame first, each argument as as.matrix makes it, a frame
+    of number-like columns as all its values (sum(data.frame(a = 1:2, b = 3:4)) is 10); a frame with any other
+    column is R's error from FUN. The arguments, rewritten; args itself when no frame comes first. Complex or
+    classed columns, other arguments beside a frame that aren't plain numbers, and an empty frame's extremes
+    (R warns) are refused."""
+    from .values import RList
+    dots = [v for name, v in args if name not in others]
+    if not dots or not _is_frame(dots[0]):
+        return args
+    rank = {"logical": 0, "integer": 1, "double": 2}
+    out = []
+    for name, v in args:
+        if name in others:
+            out.append((name, v))
+            continue
+        if not _is_frame(v):
+            if isinstance(v, RVector) and v.type in rank and not (v.attrs and set(v.attrs) - {"names"}):
+                out.append((name, v))
+                continue
+            raise NotSupported("%s() of a data frame beside this kind of value" % fn)
+        cols = v.data
+        for c in cols:
+            if not isinstance(c, RVector) or c.type == "character" or is_factor_value(c):
+                if isinstance(c, RVector) and (c.type == "character" or is_factor_value(c)):
+                    from .parse import parse
+                    err = RError("only defined on a data frame with all numeric-alike variables",
+                                 parse("FUN(X[[i]], ...)")[0])
+                    err.frames = ["Summary.data.frame", "lapply", "FUN"]
+                    raise err
+                raise NotSupported("%s() of a data frame with this kind of column" % fn)
+            if c.type not in rank or (c.attrs and set(c.attrs) - {"names"}):
+                raise NotSupported("%s() of a data frame with this kind of column" % fn)
+        n = sum(len(c.data) for c in cols)
+        if fn in ("max", "min", "range") and n == 0:
+            raise NotSupported("%s() of an empty data frame" % fn)
+        t = max((c.type for c in cols), key=rank.get, default="logical")
+        with mem.reserve(n, t):
+            data = []
+            for c in cols:
+                if t == "double" and c.type != "double":
+                    data.extend(None if e is None else float(e) for e in c.data)
+                elif t == "integer" and c.type == "logical":
+                    data.extend(None if e is None else int(e) for e in c.data)
+                else:
+                    data.extend(c.data)
+        out.append((name, RVector(t, data)))
+    return out
+
+
+def _is_frame(v):
+    from .values import RList
+    cls = v.attrs.get("class") if isinstance(v, RList) and v.attrs else None
+    return cls is not None and "data.frame" in cls.data
+
+
+def is_factor_value(v):
+    cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
+    return cls is not None and "factor" in cls.data
+
+
 def _arg_named(args, name):
     return any(n == name for n, _ in args)
 
@@ -330,6 +391,7 @@ def sum_(sess, call, args):
     arguments' sums added in a double, or as integers while every running total fits (R 4.5.3:
     sum(0.1, 0.2, 0.3) is not 0.6, sum(1L, 2147483647L, -5L) is a double)."""
     factor_summaries(sess, call, args, "sum")
+    args = frame_summaries(call, args, "sum")
     na_rm = _na_rm(args, call)
     vs = _values(args, "sum")
     t = _top(vs)
@@ -460,6 +522,7 @@ def prod(sess, call, args):
     """Each argument's product on its own, in extended precision, then the arguments' products multiplied in a
     double (R 4.5.3: prod(1e200, 1e200, 1e-200) is Inf)."""
     factor_summaries(sess, call, args, "prod")
+    args = frame_summaries(call, args, "prod")
     na_rm = _na_rm(args, call)
     vs = _values(args, "prod")
     t = _top(vs)
@@ -493,6 +556,7 @@ def _extreme(sess, call, args, which):
     f = factor_summaries(sess, call, args, which)
     if f is not None:
         return f
+    args = frame_summaries(call, args, which)
     na_rm = _na_rm(args, call)
     vs = _values(args, which)
     t = _top(vs)

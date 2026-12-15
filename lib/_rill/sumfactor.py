@@ -5,7 +5,7 @@ and vecops._cumulative import this at the first factor, so Rill's start doesn't 
 from . import mem
 from .eval import NotSupported, RError
 from .summary import _is_factor, _na_rm
-from .values import NULL, RVector
+from .values import NULL, Lang, RVector, sym
 
 def _shown(n):
     """How many of a vector's elements its deparse can show on an error's one line: R prints only the call's first
@@ -161,16 +161,90 @@ def _summary_call(method, vals, na_rm):
     from .values import Lang, sym
     args = []
     with mem.reserve(0, "list", extra_bytes=len(vals) * _CALL_CODES * CALL_CODE_BYTES):
+        budget = [_CALL_CODES]
         for n, v in vals:
-            if v is NULL:
-                args.append((n, NULL))
-            elif _is_factor(v):
-                args.append((n, _codes_dput(v.data)))
-            elif isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"}) and len(v.data) <= _CALL_CODES:
-                args.append((n, RVector(v.type, v.data)))
-            else:
-                raise NotSupported("Summary.factor's error with an argument of this kind")
+            args.append((n, _call_value(v, budget, top=True)))
+            budget[0] = _CALL_CODES
         return Lang(sym(method), args + [("na.rm", RVector("logical", [na_rm]))])
+
+
+def _named(names, items):
+    """c(a = 1L, b = NA) from the names and each element's expression."""
+    from .values import Lang, sym
+    return Lang(sym("c"), [(nm if nm else None, e) for nm, e in zip(names, items)])
+
+
+def _element(t, e, all_na):
+    """One element of a named vector as R's dput writes it beside its names: NA as plain NA unless all are NA."""
+    if e is None and not all_na:
+        return RVector("logical", [None])
+    return RVector(t, [e])
+
+
+EMPTY_CALLS = {"logical": "logical", "integer": "integer", "double": "numeric", "complex": "complex",
+               "character": "character"}
+
+
+def _vector_expr(t, data, k):
+    """An unnamed vector as dput writes it: one value as itself, an integer run as from:to (checked over the whole
+    vector, streamed), an empty one as integer(0), else c(...) of its first k values, NA plain among others."""
+    n = len(data)
+    if n == 0:
+        return Lang(sym(EMPTY_CALLS[t]), [(None, RVector("double", [0.0]))])
+    if n == 1:
+        return RVector(t, [data[0]])
+    if t == "integer" and data[0] is not None and data[1] is not None and data[1] - data[0] in (1, -1):
+        step = data[1] - data[0]
+        if all(data[i] is not None and data[i + 1] is not None and data[i + 1] - data[i] == step for i in range(n - 1)):
+            return Lang(sym(":"), [(None, RVector("double", [float(data[0])])),
+                                   (None, RVector("double", [float(data[-1])]))])
+    head = data[:k]
+    all_na = all(e is None for e in head)
+    return Lang(sym("c"), [(None, _element(t, e, all_na)) for e in head])
+
+
+def _call_value(v, budget, top=False):
+    """An argument of Summary.factor's error call as R writes it (#3149, R 4.5.3): a factor as its codes, named ones
+    as c(a = 1L, b = NA) unless they run (1:2); a vector with its names, a matrix or array as its bare data (no
+    dim, no dimnames); a list or data frame as list(x = ...). Only as much as the error's line can show is built
+    (budget: elements left); anything else is refused."""
+    from .values import RList
+    if v is NULL:
+        return NULL
+    if _is_factor(v):
+        names = v.attrs.get("names")
+        out = _codes_dput(v.data)
+        if names is not None and not (isinstance(out, Lang) and out.fn == sym(":")):
+            k = min(len(v.data), budget[0])
+            budget[0] -= k
+            return _named(names.data[:k], [_element("integer", c, False) for c in v.data[:k]])
+        budget[0] -= min(len(v.data), _CALL_CODES)
+        return out
+    if isinstance(v, RVector):
+        extra = set(v.attrs) - {"names", "dim", "dimnames"} if v.attrs else set()
+        if extra or v.type not in ("logical", "integer", "double", "complex", "character"):
+            raise NotSupported("Summary.factor's error with an argument of this kind")
+        k = min(len(v.data), max(budget[0], 1))
+        budget[0] -= k
+        names = v.attrs.get("names") if v.attrs and "dim" not in v.attrs else None
+        if names is None:
+            return _vector_expr(v.type, v.data, k)
+        all_na = all(e is None for e in v.data[:k])
+        return _named(names.data[:k], [_element(v.type, e, all_na) for e in v.data[:k]])
+    if isinstance(v, RList):
+        extra = set(v.attrs) - {"names", "class", "row.names"} if v.attrs else set()
+        cls = v.attrs.get("class") if v.attrs else None
+        if extra or (cls is not None and list(cls.data) != ["data.frame"]):
+            raise NotSupported("Summary.factor's error with an argument of this kind")
+        names = v.attrs.get("names") if v.attrs else None
+        items = []
+        for i, e in enumerate(v.data):
+            if budget[0] <= 0:
+                break
+            budget[0] -= 1
+            items.append((names.data[i] if names is not None and names.data[i] else None, _call_value(e, budget)))
+        return Lang(sym("list"), items)
+    raise NotSupported("Summary.factor's error with an argument of this kind")
 
 
 def summary(sess, call, args, name, vals):
