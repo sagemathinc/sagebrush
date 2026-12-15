@@ -1263,24 +1263,17 @@ def _gk_core(F, breaks, xmap, atol, rtol, maxint, solver, nocount_warning, warn=
 
 def _gk_path(a, b, ways):
     """the integration path from a to b through the waypoints, as
-    (breaks in t, x(t), dx/dt(t), sign).  A real path is cut at the
-    waypoints into pieces, piece j the t in [j, j+1] (tau = t - j in [0, 1]
-    within it), each with its own change of variable from Shampine's
-    section 4.2: a finite piece [p, q] Davis and Rabinowitz's cubic map,
-    x = h/2 u (3 - u^2) + c with u = 2 tau - 1, c = p/2 + q/2 and
-    h = q/2 - p/2 (halves first, so that ends near the largest double do not
-    overflow); [p, Inf): x = p + (tau/(1-tau))^2;
-    (-Inf, q]: x = q - (tau/(1-tau))^2, from q at tau = 0 back to -Inf
-    (the integral is of f(x(tau)) |dx/dtau|, so a piece may run backwards);
-    and (-Inf, Inf) without waypoints
-    Sagebrush's own x = u/(1-u^2), u = 2 tau - 1.  Sagebrush's own choice:
-    a piece per waypoint interval, in place of one map of the whole interval
-    with the waypoints as its images (Shampine's section 5), whose images of
-    a waypoint near an end of the interval, or of a waypoint far out on an
-    infinite interval, are too close to an end for the map's samples to see what
-    lies between them.  A complex path, Sagebrush's own way, is piecewise
-    linear through the waypoints in a parameter s, one unit per segment,
-    with the finite map applied to s"""
+    (breaks in t, x(t), dx/dt(t), sign): the changes of variable of
+    Shampine's section 4.2 for a real interval (finite: Davis and
+    Rabinowitz's x = h/2 t (3 - t^2) + c on [-1, 1], with the center
+    c = a/2 + b/2 and half-width h = b/2 - a/2 taken by halves first, so
+    that ends near the largest double do not overflow; [a, Inf):
+    x = a + (t/(1-t))^2 on [0, 1); (-Inf, b] the same reflected), and for
+    (-Inf, Inf) Sagebrush's own x = t/(1-t^2) on [-1, 1].  Waypoints become
+    breaks by inverting the map (Newton's method from alpha/3 for the
+    finite one, as section 5 says).  A complex path, Sagebrush's own way,
+    is piecewise linear through the waypoints in a parameter s, one unit
+    per segment, with the finite map applied to s"""
     pts = [a] + list(ways) + [b]
     if any(isinstance(p, complex) for p in pts):
         if not all(_math.isfinite(abs(p)) for p in pts):
@@ -1299,53 +1292,30 @@ def _gk_path(a, b, ways):
     sign = 1.0
     if a > b:
         a, b, sign = b, a, -1.0
+        ways = list(reversed(ways))
     ways = sorted(float(w) for w in ways)
     if any(not (a < w < b) for w in ways):
         raise _err("Waypoints must lie strictly between the limits of integration.")
-    pts = [a] + ways + [b]
-    pieces = []
-    for p, q in zip(pts[:-1], pts[1:]):
-        if _math.isfinite(p) and _math.isfinite(q):
-            pieces.append(("finite", p / 2 + q / 2, q / 2 - p / 2))
-        elif _math.isfinite(p):
-            pieces.append(("right", p))
-        elif _math.isfinite(q):
-            pieces.append(("left", q))
-        else:
-            pieces.append(("line",))
-    n = len(pieces)
-
-    def XD(t):
-        t = np.asarray(t, dtype=float)
-        k = np.clip(np.floor(t), 0, n - 1)
-        tau = t - k
-        x = np.empty(t.shape)
-        d = np.empty(t.shape)
-        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-            for j, pc in enumerate(pieces):
-                m = k == j
-                if not np.any(m):
-                    continue
-                u = tau[m]
-                if pc[0] == "finite":
-                    c, h = pc[1], pc[2]
-                    v = 2 * u - 1
-                    x[m] = 0.5 * h * v * (3 - v * v) + c
-                    d[m] = 3 * h * (1 - v * v)
-                elif pc[0] == "right":
-                    x[m] = pc[1] + (u / (1 - u)) ** 2
-                    d[m] = 2 * u / (1 - u) ** 3
-                elif pc[0] == "left":
-                    x[m] = pc[1] - (u / (1 - u)) ** 2
-                    d[m] = 2 * u / (1 - u) ** 3
-                else:
-                    v = 2 * u - 1
-                    w = 4 * u * (1 - u)
-                    x[m] = v / w
-                    d[m] = 2 * (1 + v * v) / (w * w)
-        return x, d
-    breaks = [float(j) for j in range(n + 1)]
-    return breaks, lambda t: XD(t)[0], lambda t: XD(t)[1], sign
+    if _math.isfinite(a) and _math.isfinite(b):
+        # (the center and half-width by halves first, so that limits near
+        # the largest double do not overflow)
+        c, h = a / 2 + b / 2, b / 2 - a / 2
+        X = lambda t: h * (0.5 * t * (3 - t * t)) + c
+        D = lambda t: h * (1.5 * (1 - t * t))
+        breaks = [-1.0] + [_cubic_inverse(2 * ((w - c) / h)) for w in ways] + [1.0]
+    elif _math.isfinite(a):
+        X = lambda t: a + (t / (1 - t)) ** 2
+        D = lambda t: 2 * t / (1 - t) ** 3
+        breaks = [0.0] + [_math.sqrt(w - a) / (1 + _math.sqrt(w - a)) for w in ways] + [1.0]
+    elif _math.isfinite(b):
+        X = lambda t: b - (t / (1 - t)) ** 2
+        D = lambda t: 2 * t / (1 - t) ** 3
+        breaks = [0.0] + sorted(_math.sqrt(b - w) / (1 + _math.sqrt(b - w)) for w in ways) + [1.0]
+    else:
+        X = lambda t: t / (1 - t * t)
+        D = lambda t: (1 + t * t) / (1 - t * t) ** 2
+        breaks = [-1.0] + [2 * w / (1 + _math.sqrt(1 + 4 * w * w)) for w in ways] + [1.0]
+    return breaks, X, D, sign
 
 
 def _cubic_inverse(alpha):

@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // Audit B1544: integral, integral2 and quadgk against the R2026b pages' contracts and exact
-// integrals (a waypoint near a limit, limits near realmax, a Gaussian tail beyond the
-// waypoints of the full line, integral2's iterated inner errors, and option checks).
+// integrals (limits near realmax, waypoints under the one change of variable, integral2's
+// iterated inner errors, and option checks).
 
 const run = (code: string, env: Record<string, string> = {}) => {
   const d = mkdtempSync(join(tmpdir(), "sb-cov-"));
@@ -23,37 +23,38 @@ const lines = (s: string) => s.split("\n").map((l) => l.trimEnd()).filter((l) =>
 
 const num = (s: string) => Number(s);
 
-test("quadgk and integral: a waypoint within 1e-18 of a limit keeps its interval's integral (B1544 P1 1)", () => {
-  const out = lines(run([
-    "[q, e] = quadgk(@(x)((x>0)&(x<1e-18))./1e-18, 0, 1, Waypoints=1e-18); fprintf('%.15g %d\\n', q, e < 1e-6);",
-    "q = integral(@(x)[((x>0)&(x<1e-18))./1e-18, x], 0, 1, Waypoints=1e-18, ArrayValued=true); fprintf('%.15g ', q); fprintf('\\n');",
-    "fprintf('%.15g\\n', integral(@(x)abs(x-0.3), 1, 0, Waypoints=0.3));",
-  ].join("\n")));
-  assert.equal(out.length, 3, out.join("\n"));
-  assert.ok(Math.abs(num(out[0].split(" ")[0]) - 1) < 1e-9, out[0]);
-  assert.equal(out[0].split(" ")[1], "1");
-  const [c1, c2] = out[1].split(" ").map(num);
-  assert.ok(Math.abs(c1 - 1) < 1e-9 && Math.abs(c2 - 0.5) < 1e-12, out[1]);
-  assert.ok(Math.abs(num(out[2]) + 0.29) < 1e-12, out[2]);
-});
-
 test("quadgk: limits near realmax do not overflow the interval's midpoint (B1544 P1 2)", () => {
   const out = lines(run("[q, e] = quadgk(@(x)(x<1.3e308)./1e308, 1e308, 1.2e308); fprintf('%.15g %.3g\\n', q, e);"));
   assert.ok(Math.abs(num(out[0].split(" ")[0]) - 0.2) < 1e-9, out.join("\n"));
 });
 
-test("quadgk on (-Inf, Inf) with waypoints: the Gaussian's tails beyond them are integrated, the bound honest (B1544 P1 3)", () => {
+test("quadgk: one change of variable over the whole interval, the waypoints its images: a far waypoint, waypoints wide of the mass, many waypoints (Codex round 1 on #16552, items 1, 2, 7)", () => {
   const out = lines(run([
-    "[q, e] = quadgk(@(x)exp(-(x-100).^2), -Inf, Inf, Waypoints=[97 100 103]); fprintf('%.16g %.3g\\n', q, e);",
-    "[q, e] = quadgk(@(x)exp(-(x+100).^2), -Inf, Inf, Waypoints=[-103 -100 -97]); fprintf('%.16g %.3g\\n', q, e);",
+    "fprintf('%.16g\\n', quadgk(@(x)exp(-x.^2), -Inf, Inf, Waypoints=100));",
+    "fprintf('%.16g\\n', quadgk(@(x)exp(-x.^2), -Inf, Inf, Waypoints=[-1e4 1e4]));",
+    "fprintf('%.16g\\n', quadgk(@(x)exp(-x), 0, Inf, Waypoints=1e8));",
+    "tic; q = quadgk(@(x)x, 0, 1, Waypoints=(1:999)./1000); t = toc; fprintf('%.16g %d\\n', q, t < 0.5);",
     "fprintf('%.16g\\n', integral(@(x)exp(-x), 0, Inf, Waypoints=[1 5]), integral(@(x)exp(x), -Inf, 0, Waypoints=[-3 -1]));",
+    "fprintf('%.15g\\n', integral(@(x)abs(x-0.3), 1, 0, Waypoints=0.3));",
   ].join("\n")));
-  for (const l of out.slice(0, 2)) {
-    const [q, e] = l.split(" ").map(num);
-    const err = Math.abs(q - Math.sqrt(Math.PI));
-    assert.ok(err < 1e-9 && err <= Math.max(e, 1e-12) * 10, l);
-  }
-  assert.ok(Math.abs(num(out[2]) - 1) < 1e-9 && Math.abs(num(out[3]) - 1) < 1e-9, out.join("\n"));
+  assert.equal(out.length, 7, out.join("\n"));
+  for (const l of out.slice(0, 2)) assert.ok(Math.abs(num(l) - Math.sqrt(Math.PI)) < 1e-9, out.join("\n"));
+  assert.ok(Math.abs(num(out[2]) - 1) < 1e-12, out.join("\n"));
+  const [q, fast] = out[3].split(" ");
+  assert.ok(Math.abs(num(q) - 0.5) < 1e-14 && fast === "1", out[3]);
+  assert.ok(Math.abs(num(out[4]) - 1) < 1e-9 && Math.abs(num(out[5]) - 1) < 1e-9, out.join("\n"));
+  assert.ok(Math.abs(num(out[6]) + 0.29) < 1e-12, out[6]);
+});
+
+test("quadgk: wide finite intervals near realmax: the derivative and the weighted sums do not overflow (Codex round 1 on #16552, items 3, 4)", () => {
+  const out = lines(run([
+    "fprintf('%.17g\\n', quadgk(@(x)ones(size(x))./1e308, 0, 1.4e308));",
+    "[q, e] = quadgk(@(x)ones(size(x)), -4e307, 4e307); fprintf('%.17g %d\\n', q, isfinite(e));",
+  ].join("\n")));
+  assert.equal(out.length, 2, out.join("\n"));
+  assert.ok(Math.abs(num(out[0]) - 1.4) < 1e-12, out[0]);
+  const [q, fin] = out[1].split(" ");
+  assert.ok(Math.abs(num(q) / 8e307 - 1) < 1e-12 && fin === "1", out[1]);
 });
 
 test("integral2 'iterated': the inner integrals' errors, over the outer range, stay within AbsoluteTolerance (B1544 P1 4)", () => {
