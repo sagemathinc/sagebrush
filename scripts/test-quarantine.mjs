@@ -10,15 +10,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
-import { LIST, SHARD_SLOTS, UNWIRED, WEIGHTS, expired, nextestArgs, plan, problems, read, shardFiles } from "./quarantine.mjs";
+import { LIST, SHARD_SLOTS, UNWIRED, WEIGHTS, expired, expiringSoon, inForce, nextestArgs, plan, problems, read, shardFiles } from "./quarantine.mjs";
 import { CLOUD_ROOT } from "./check-no-server-imports.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const script = fileURLToPath(new URL("./quarantine.mjs", import.meta.url));
 let n = 0;
 
-const node = { suite: "node", name: "ratchet (a) [b] $x", file: "dist/test/conformance-numeric.test.js", issue: 3600, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318, 46854173059] };
-const rust = { suite: "rust", name: "nmod::tests::fast_alloc", binary: "sagebrush-nmod", issue: 3601, since: "2026-12-02", expires: "2026-12-04", evidence: [46805063318] };
+const node = { suite: "node", name: "ratchet (a) [b] $x", file: "dist/test/conformance-numeric.test.js", issue: 3600, since: "2099-12-02", expires: "2099-12-09", evidence: [46805063318, 46854173059] };
+const rust = { suite: "rust", name: "nmod::tests::fast_alloc", binary: "sagebrush-nmod", issue: 3601, since: "2099-12-02", expires: "2099-12-04", evidence: [46805063318] };
 
 // ---- the list's form
 assert.deepEqual(problems([node, rust, { ...rust, binary: undefined, name: "a::b" }].map((e) => JSON.parse(JSON.stringify(e)))), []);
@@ -48,13 +48,13 @@ const bad = [
   [{ ...node, issue: 0 }, /issue must be/],
   [{ ...node, issue: "3600" }, /issue must be/],
   [{ ...node, since: "2026-12-2" }, /must be dates/],
-  [{ ...node, expires: "2026-13-01" }, /must be dates/],
+  [{ ...node, expires: "2099-13-01" }, /must be dates/],
   // (a date that doesn't exist, which Date.parse rolls over to March 2, and an array of one date)
-  [{ ...node, since: "2026-02-30", expires: "2026-03-03" }, /must be dates/],
-  [{ ...node, since: ["2026-12-02"] }, /must be dates/],
-  [{ ...node, expires: ["2026-12-09"] }, /must be dates/],
-  [{ ...node, expires: "2026-12-10" }, /expires must be 1 to 7 days after since/],
-  [{ ...node, expires: "2026-12-02" }, /expires must be 1 to 7 days after since/],
+  [{ ...node, since: "2099-02-30", expires: "2099-03-03" }, /must be dates/],
+  [{ ...node, since: ["2099-12-02"] }, /must be dates/],
+  [{ ...node, expires: ["2099-12-09"] }, /must be dates/],
+  [{ ...node, expires: "2099-12-10" }, /expires must be 1 to 7 days after since/],
+  [{ ...node, expires: "2099-12-02" }, /expires must be 1 to 7 days after since/],
   [{ ...node, evidence: [] }, /evidence must list/],
   [{ ...node, file: "dist/test/local-gateway.test.js" }, /also run by scripts\/native-ci\.sh/],
   [{ ...node, file: "dist/test/notebook-run.test.js" }, /also run by \.github\/workflows\/delegate-confine\.yml/],
@@ -62,10 +62,10 @@ const bad = [
   [{ ...node, name: null }, /name must be one line/],
   // (the security suites never leave the gate, SEC review of #14357: a web entry for one, or a node entry for
   // security.test.js, fails the list)
-  [{ suite: "web", name: CLOUD_ROOT + "keys/test-signer-page.mjs", issue: 3600, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318] }, /guards security and never leaves the gate/],
+  [{ suite: "web", name: CLOUD_ROOT + "keys/test-signer-page.mjs", issue: 3600, since: "2099-12-02", expires: "2099-12-09", evidence: [46805063318] }, /guards security and never leaves the gate/],
   // (the session-end and revocation suite, ruled Dec 14 after #15217)
-  [{ suite: "web", name: CLOUD_ROOT + "sync/test-socket-deadline.mjs", issue: 14353, since: "2026-12-13", expires: "2026-12-20", evidence: [49105983243] }, /guards security and never leaves the gate/],
-  [{ suite: "web", name: "scripts/test-quarantine.mjs", issue: 3600, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318] }, /checks the quarantine itself/],
+  [{ suite: "web", name: CLOUD_ROOT + "sync/test-socket-deadline.mjs", issue: 14353, since: "2099-12-13", expires: "2099-12-20", evidence: [49105983243] }, /guards security and never leaves the gate/],
+  [{ suite: "web", name: "scripts/test-quarantine.mjs", issue: 3600, since: "2099-12-02", expires: "2099-12-09", evidence: [46805063318] }, /checks the quarantine itself/],
   [{ ...node, name: "dist/test/security.test.js", file: "dist/test/security.test.js" }, /guards security and never leaves the gate whole/],
 ];
 for (const [e, want] of bad) {
@@ -79,9 +79,15 @@ assert.match(problems([node, { ...node }]).join(), /listed twice/);
 assert.deepEqual(problems([node, { ...node, file: "dist/test/other.test.js" }]), []);
 n++;
 assert.match(problems({}).join(), /not an array/);
-assert.deepEqual(expired([node, rust], "2026-12-05").map((e) => e.name), [rust.name], "past its expiry: the day after");
-assert.deepEqual(expired([node, rust], "2026-12-04"), [], "on its expiry day: not yet");
-n += 4;
+assert.deepEqual(expired([node, rust], "2099-12-05").map((e) => e.name), [rust.name], "past its expiry: the day after");
+assert.deepEqual(expired([node, rust], "2099-12-04"), [], "on its expiry day: not yet");
+assert.deepEqual(inForce([node, rust], "2099-12-04").map((e) => e.name), [node.name, rust.name], "in force through its expiry day");
+assert.deepEqual(inForce([node, rust], "2099-12-05").map((e) => e.name), [node.name], "inert the day after");
+assert.deepEqual(expiringSoon([node, rust], "2099-12-02").map((e) => e.name), [], "two days left: not yet");
+assert.deepEqual(expiringSoon([node, rust], "2099-12-03").map((e) => e.name), [rust.name], "the day before its expiry");
+assert.deepEqual(expiringSoon([node, rust], "2099-12-04").map((e) => e.name), [rust.name], "on its expiry day");
+assert.deepEqual(expiringSoon([node, rust], "2099-12-05"), [], "expired: no longer soon");
+n += 10;
 
 // ---- node: the wrapper runs each file with a quarantined test alone, with its skips, and the rest together: a skip
 // never reaches another file, whatever its tests are called; real node --test runs
@@ -358,11 +364,30 @@ n += 3;
     n += 5;
     assert.deepEqual(cli("nextest").stdout.split("\0"), [...nextestArgs([rust]), ""]);
     assert.equal(cli("nextest", { SB_QUARANTINE: "off" }).stdout, "");
-    // (an entry that expired in the past: reported, and the list still passes)
-    writeFileSync(list, JSON.stringify([node, { ...rust, since: "2026-11-20", expires: "2026-11-25" }]));
+    // (an entry that expired in the past: an error annotation, inert, and the list still passes; the coordinator's ruling
+    //  of Dec 15 2026.  Its rust test is out of nextest's filter, so it runs, and its node test gets no skip pattern)
+    writeFileSync(list, JSON.stringify([{ ...node, since: "2026-11-20", expires: "2026-11-25" }, { ...rust, since: "2026-11-20", expires: "2026-11-25" }]));
     const checked = cli("check");
     assert.equal(checked.status, 0);
-    assert.match(checked.stdout, /::warning::quarantine expired: rust "nmod::tests::fast_alloc" \(#3601, expired 2026-11-25\)/);
+    assert.match(checked.stdout, /::error::quarantine expired: rust "nmod::tests::fast_alloc" \(#3601, expired 2026-11-25\): it no longer skips anything/);
+    assert.doesNotMatch(checked.stdout, /::warning::quarantine expired/);
+    const nx = cli("nextest");
+    assert.equal(nx.stdout, "", "an expired rust entry: no filter");
+    assert.match(nx.stderr, /quarantine: expired, so it runs: "nmod::tests::fast_alloc"/);
+    const echo = wrapRun(["--", process.execPath, "--eval=0", "--files", node.file]);
+    assert.equal(echo.status, 0, echo.stderr);
+    assert.doesNotMatch(echo.stderr, /quarantine: skipped in/, "an expired node entry: no skip pattern");
+    assert.match(echo.stderr, /quarantine: expired, so it runs: "ratchet/);
+    // (one in its last 48 hours, expiring today or tomorrow: a warning, still in force; the day before that, nothing)
+    const iso = (d) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
+    for (const [left, warned] of [[0, true], [1, true], [2, false]]) {
+      writeFileSync(list, JSON.stringify([{ ...rust, since: iso(left - 3), expires: iso(left) }]));
+      const c = cli("check");
+      assert.equal(c.status, 0);
+      (warned ? assert.match : assert.doesNotMatch)(c.stdout, /::warning::quarantine expires soon: rust "nmod::tests::fast_alloc"/, `${left} days left`);
+      assert.deepEqual(cli("nextest").stdout.split("\0"), [...nextestArgs([rust]), ""], `${left} days left: still in force`);
+    }
+    n += 9;
     writeFileSync(list, JSON.stringify([{ ...node, issue: 0 }]));
     for (const cmd of ["run", "nextest", "check"]) {
       const r = cmd === "run" ? spawnSync(process.execPath, [script, "run", "--", process.execPath, "--eval=0", "--files", "x"], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE_LIST: list } }) : cli(cmd);
@@ -443,7 +468,7 @@ n += 3;
 // pushes must not go red on a flake either), and runs everywhere else and with SB_QUARANTINE=off
 {
   const { quarantined } = await import("./web-tests.mjs");
-  const web = { suite: "web", name: "web/test-a.mjs", issue: 3602, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318] };
+  const web = { suite: "web", name: "web/test-a.mjs", issue: 3602, since: "2099-12-02", expires: "2099-12-09", evidence: [46805063318] };
   const runs = [{ file: "web/test-a.mjs" }, { file: "web/test-b.mjs" }];
   for (const ev of ["pull_request", "merge_group", "push"]) {
     const { keep, skipped } = quarantined(runs, [web], { GITHUB_EVENT_NAME: ev });
@@ -476,7 +501,9 @@ n += 3;
     assert.deepEqual([listed(1, { SB_QUARANTINE: "on", SB_QUARANTINE_LIST: q }), listed(3, { SB_QUARANTINE: "on", SB_QUARANTINE_LIST: q })], [plain[0], plain[2]], "test-name-shard: the other shards unchanged");
     assert.deepEqual(listed(2, { SB_QUARANTINE: "off", SB_QUARANTINE_LIST: q }), plain[1], "test-name-shard: the long tier runs it");
     assert.deepEqual(listed(2, { SB_QUARANTINE: "on", SB_QUARANTINE_LIST: join(dir, "other.json") }), plain[1], "test-name-shard: another file's entry of the same name leaves it in");
-    n += 4;
+    writeFileSync(join(dir, "old.json"), JSON.stringify([{ ...entry, since: "2026-11-20", expires: "2026-11-25" }]));
+    assert.deepEqual(listed(2, { SB_QUARANTINE: "on", SB_QUARANTINE_LIST: join(dir, "old.json") }), plain[1], "test-name-shard: an expired entry leaves it in");
+    n += 5;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -516,11 +543,11 @@ n += 3;
       return spawnSync(process.execPath, ["--input-type=module", "-e", `import { read } from ${JSON.stringify(join(dir, "scripts", "quarantine.mjs"))}; console.log(JSON.stringify(read().map((e) => e.name)));`], { cwd: dir, encoding: "utf8", env });
     };
     const good = base(valid);
-    const prot = check(good, [...valid, { suite: "web", name: "web/test-app-sri.mjs", issue: 7, since: "2026-12-02", expires: "2026-12-09", evidence: [1] }]);
+    const prot = check(good, [...valid, { suite: "web", name: "web/test-app-sri.mjs", issue: 7, since: "2099-12-02", expires: "2099-12-09", evidence: [1] }]);
     assert.ok(prot.status === 1 && /guards security/.test(prot.stderr), `the change's own list with a protected suite fails its check, though its base is valid (${prot.status}: ${prot.stderr})`);
     const dup = check(good, [...valid, { ...node }]);
     assert.ok(dup.status === 1 && /listed twice/.test(dup.stderr), `the change's own list with a duplicate fails its check (${dup.status}: ${dup.stderr})`);
-    const bad = base([...valid, { suite: "web", name: "web/test-app-sri.mjs", issue: 7, since: "2026-12-02", expires: "2026-12-09", evidence: [1] }]);
+    const bad = base([...valid, { suite: "web", name: "web/test-app-sri.mjs", issue: 7, since: "2099-12-02", expires: "2099-12-09", evidence: [1] }]);
     const fix = check(bad, valid);
     assert.equal(fix.status, 0, `a change fixing a malformed base list passes its check (${fix.stderr})`);
     const s1 = skips(bad, valid);

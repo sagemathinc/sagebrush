@@ -96,8 +96,9 @@ if (inShard.length === 0) throw new Error(`${sourceFile}: shard ${shard} is empt
 // (the flake quarantine, scripts/quarantine.mjs: a listed test of COMPILED is left out of the pattern in the gate's runs,
 //  and run in the long tier, SB_QUARANTINE=off.  Taken out after the packing, so no other test changes shard.  A list
 //  that can't be read fails the run, as quarantine.mjs does)
-const { LIST, read } = await import("./quarantine.mjs");
-const quarantine = process.env.SB_QUARANTINE === "off" ? [] : read(process.env.SB_QUARANTINE_LIST || LIST)
+const { LIST, read, inForce } = await import("./quarantine.mjs");
+//  (an expired entry is inert: its test stays in its shard)
+const quarantine = process.env.SB_QUARANTINE === "off" ? [] : inForce(read(process.env.SB_QUARANTINE_LIST || LIST))
   .filter((e) => e.suite === "node" && e.file === compiledFile);
 const skipped = new Set(quarantine.map((e) => e.name).filter((n) => inShard.includes(n)));
 for (const e of quarantine) if (skipped.has(e.name)) console.error(`quarantine: skipped here (it runs nightly): "${e.name}" (#${e.issue}, until ${e.expires})`);

@@ -28,7 +28,7 @@ import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { read as readQuarantine } from "./quarantine.mjs";
+import { inForce, read as readQuarantine } from "./quarantine.mjs";
 
 const HEAD_LINES = 40;
 const TARGET = /^[a-z0-9][a-z0-9-]*(\/[a-z0-9][a-z0-9-]*)?(\.[0-9]+)?$/;
@@ -367,9 +367,10 @@ function report(r, status, signal, error, timedOut, s) {
 // test turns them red, William, Dec 13 2026); every other run (the nightly long tier, a dispatch, a run here) runs it,
 // as does SB_QUARANTINE=off.  {keep, skipped: [{run, entry}]}
 export const GATE_EVENTS = new Set(["pull_request", "merge_group", "push"]);
-export function quarantined(runs, list, env = process.env) {
+export function quarantined(runs, list, env = process.env, today = undefined) {
   if (!GATE_EVENTS.has(env.GITHUB_EVENT_NAME) || env.SB_QUARANTINE === "off") return { keep: runs, skipped: [] };
-  const web = new Map(list.filter((e) => e.suite === "web").map((e) => [e.name, e]));
+  // (an expired entry is inert: its suite is back in the gate)
+  const web = new Map(inForce(list, today).filter((e) => e.suite === "web").map((e) => [e.name, e]));
   const keep = [], skipped = [];
   for (const r of runs) (web.has(r.file) ? skipped.push({ run: r, entry: web.get(r.file) }) : keep.push(r));
   return { keep, skipped };
@@ -381,9 +382,10 @@ export function quarantined(runs, list, env = process.env) {
 // web/test-plotly.mjs's (#14396) took master's web-runner at 77487e93: 43 suites started, 42 ended.  Outside CI (no
 // GITHUB_ACTIONS) it runs as any suite does, so a run here shows its real result.  The runs, report-only ones last
 // with their entry as .quarantine.
-export function reportOnly(runs, list, env = process.env) {
+export function reportOnly(runs, list, env = process.env, today = undefined) {
   if (env.GITHUB_ACTIONS !== "true") return runs;
-  const web = new Map(list.filter((e) => e.suite === "web").map((e) => [e.name, e]));
+  // (an expired entry is inert: its suite runs as any suite, its failure the job's)
+  const web = new Map(inForce(list, today).filter((e) => e.suite === "web").map((e) => [e.name, e]));
   return [...runs.filter((r) => !web.has(r.file)), ...runs.filter((r) => web.has(r.file)).map((r) => ({ ...r, quarantine: web.get(r.file) }))];
 }
 
