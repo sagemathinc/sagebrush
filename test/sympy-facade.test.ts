@@ -1131,3 +1131,24 @@ for f in (lambda: N(10**400), lambda: N(x**2 + 1), lambda: v + 1, lambda: 1 * v,
     "",
   ].join("\n"));
 });
+
+test("sympy: evalf refuses unsupported poles, substitutions and nested powers by name (#16006)", () => {
+  const out = py(`
+from sympy import Integer, N, Rational, sqrt, symbols
+x = symbols("x")
+for f in (lambda: N(1/x, subs={x: 0}), lambda: N(x, subs={"x": sqrt(2)}),
+          lambda: N((Integer(20)**Rational(1, 4))**0.3),
+          lambda: N((Integer(12)**Rational(2, 3))**2.0)):
+    try:
+        print(f())
+    except NotImplementedError as e:
+        print(str(e).split(" is not part")[0])
+`);
+  assert.equal(out, [
+    "sympy.evalf of a singular power",
+    "sympy.evalf with an expression for a string key",
+    "sympy.nested numeric power with a Float exponent",
+    "sympy.numeric product with a Float exponent",
+    "",
+  ].join("\n"));
+});

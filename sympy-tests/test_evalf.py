@@ -54,3 +54,83 @@ for f in (lambda: x.evalf(subs=[(x, 1)]), lambda: N(1, unknown=True)):
         print(f())
     except Exception as e:
         print(type(e).__name__)
+
+# Mixed keys, in both orders. Check the hash contract without printing
+# process-dependent hashes. Include underflow and non-default precisions.
+numbers = (0, 0.0, Integer(0), Float(0), 1, 1.0, Integer(1), Float(1),
+           Rational(1, 2), 0.5, Float(0.5), tiny, N(tiny), Float(1, 5),
+           N(1, 5), N(1, 30), sqrt(2), pi, True, False)
+for i, a in enumerate(numbers):
+    for j, b in enumerate(numbers):
+        try:
+            print(i, j, a == b, a != b, a != b or hash(a) == hash(b),
+                  len({a, b}), len({a: 1, b: 2}), {a: 1, b: 2}[a])
+        except Exception as e:
+            print(type(e).__name__, str(e))
+
+# The integer wrapper must still support indexing and reflected operations.
+try:
+    i, j = Integer(5), Integer(2)
+    print(numbers[j], i/j, divmod(i, j), divmod(5, j), i << j, 1 << j, i & j, ~j)
+except Exception as e:
+    print(type(e).__name__, str(e))
+
+# A zero factor cannot mask a pole, in either order.
+for q, divisor in ((1 + x/y, 0), (1 + y/x, 0), (x/y**2, 0),
+                   (1 + x*y/z, 0), ((1 + x/y)**2, 0), (x/y, 0.0)):
+    try:
+        r = N(q, subs={x: 0, y: divisor, z: 0})
+        print(r, float(r).hex())
+    except Exception as e:
+        print(type(e).__name__, str(e))
+
+# Even a result displayed as 0.e+0 has a specific binary value.
+for p in (100, 250, 300, 350):
+    for q in (x - y + 1, x - y - 3):
+        try:
+            r = N(q, subs={x: 10**p, y: 10**p})
+            print(p, r, float(r).hex())
+        except Exception as e:
+            print(type(e).__name__, str(e))
+
+for q in (sqrt(2), 2*pi, Rational(1, 3), sqrt(3) - 1):
+    for n in (5, 15, 30):
+        try:
+            r = N(q, n)
+            print(n, r <= q, r >= q, q <= r, q >= r)
+        except Exception as e:
+            print(type(e).__name__, str(e))
+
+for q, values in ((x, {"x": 2}), (x + 1, {"x": 2}), (x + y, {"x": Rational(1, 7), y: 3}),
+                  (x + 1, {"x": 3, x: 4}), (x - y + 1, {"x": 10**300, "y": 10**300})):
+    try:
+        print(N(q, 5, subs=values), q.evalf(subs=values), q.n(30, values))
+    except Exception as e:
+        print(type(e).__name__, str(e))
+
+for a, b in ((1, 7), (7, 13), (8, 27)):
+    for n in (5, 15, 30):
+        try:
+            q = Rational(a, b)
+            r = N(sqrt(q), n)
+            print(n, r, float(r).hex(), r == N(sqrt(a*b)/b, n), r == N(q**Rational(1, 2), n))
+        except Exception as e:
+            print(type(e).__name__, str(e))
+
+for q in (sqrt(2)*sqrt(3) - sqrt(6), 2*sqrt(3)*sqrt(6) - 6*sqrt(2),
+          sqrt(2)/sqrt(3) - sqrt(Rational(2, 3)), sqrt(2)*sqrt(3) - sqrt(6) + Rational(1, 10**50)):
+    try:
+        r = N(q)
+        print(r, r == 0, float(r).hex())
+    except Exception as e:
+        print(type(e).__name__, str(e))
+
+# An input Float is already rounded, even if the next evaluation asks
+# for more digits. Include rounded rationals and floating outer powers.
+for q in (Float("1.2", 3), Float(1.2345, 3), Float("1.234567890123456789", 25),
+          round(Rational(1, 3), 3), round(Rational(1234, 10**8), 6),
+          (Integer(9)**Rational(1, 3))**2.0, (Integer(2)**Rational(1, 3))**0.5):
+    try:
+        print(N(q), float(N(q)).hex(), q.evalf(30))
+    except Exception as e:
+        print(type(e).__name__, str(e))
