@@ -486,10 +486,114 @@ def variables(a):
     return tuple(sorted(vs, key=str))
 
 
+def _sequence(a):
+    """Whether jacobian reads a as a sequence (of functions, or of
+    variables) rather than as one: a list, tuple, vector or iterator, not a
+    polynomial or a string, which can also be iterated."""
+    return isinstance(a, (list, tuple, range)) or hasattr(a, "__next__")
+
+
+def _jacobian_entry(g, x):
+    """The derivative of the function g in the variable x, as Sage's
+    jacobian takes it: a callable's in its own ring, a ring element's
+    (a polynomial's, a rational function's) in its ring, which refuses a
+    variable that is not a generator, anything else's over SR; a vector
+    is not a function, and a string is not a variable."""
+    from _sage_lang import SymbolicFunction
+    if isinstance(g, Vector) or isinstance(g, SymbolicFunction) and g._vec:
+        raise TypeError("base_ring (=%s) must be a ring or a semiring" % (g.parent(),))
+    if isinstance(g, Matrix):
+        # (a matrix that is not a row or a column is no function: refused, as on Sage's
+        # 0 x 0 matrix, not differentiated entrywise)
+        raise TypeError("a %d x %d matrix is not a function of a Jacobian" % (g.nrows(), g.ncols()))
+    if isinstance(g, SymbolicFunction):
+        if isinstance(x, str):
+            raise TypeError("no canonical coercion from <class 'str'> to %s" % (g.parent(),))
+        return g.diff(x)
+    if hasattr(g, "derivative") and not hasattr(g, "_s"):
+        if isinstance(x, str):
+            raise ValueError("cannot differentiate with respect to %s" % (x,))
+        return g.derivative(x)
+    if isinstance(x, str):
+        raise TypeError("no canonical coercion from <class 'str'> to Symbolic Ring")
+    return _norm(_sr(g).diff(x))
+
+
+def _common_args(calls):
+    """The arguments of the callable ring that holds all the callables:
+    those of one whose arguments include every other's (the first such),
+    else None (Sage's matrix of them is then over SR)."""
+    for c in calls:
+        have = set(c._args)
+        if all(set(d._args) <= have for d in calls):
+            return c._args
+    return None
+
+
 def jacobian(f, v):
-    """The Jacobian matrix of the functions f (one function, or a list) in
-    the variables v."""
-    fs = _bounded_list(f) if isinstance(f, (list, tuple)) or hasattr(f, "__iter__") and not hasattr(f, "_s") else [f]
-    vs = _bounded_list(v)
+    """The Jacobian matrix of the functions f (one function, a list, or a
+    vector, a callable one too) in the variables v (one variable, or a
+    list), as Sage's.
+
+    The functions and variables are counted, and the size checked, before
+    any derivative is taken. Callables give a matrix of callables in the
+    arguments of the one whose arguments include all the others', and of
+    plain expressions when there is none; a polynomial or a rational
+    function is differentiated in its ring (a variable that is not a
+    generator is refused), its derivative then an entry over SR (matrices
+    over polynomial rings are not available yet); anything else over SR.
+    No functions give the 0 x 0 matrix over ZZ, no variables a matrix of no
+    columns over ZZ.
+
+    EXAMPLES::
+
+        sage: x, y = var('x y'); g = vector([x*y, x]).function(y, x)
+        sage: jacobian(g, [x])
+        [(y, x) |--> y]
+        [(y, x) |--> 1]
+        sage: jacobian(g, []).dimensions()
+        (2, 0)
+        sage: f = (x*y).function(y, x); jacobian([x.function(x), f], [y])(2, 3)
+        [0]
+        [3]
+    """
+    from _sage_lang import SymbolicFunction
+    if isinstance(f, SymbolicFunction) and f._vec:
+        # (a callable vector: its components, each callable in its arguments)
+        fs = [SymbolicFunction(e, f._args) for e in f._expr]
+    elif isinstance(f, Matrix) and (f.nrows() == 1 or f.ncols() == 1):
+        # (a row or a column: its entries, as Sage's)
+        fs = f.list()
+    else:
+        fs = _bounded_list(f) if _sequence(f) else [f]
+    vs = _bounded_list(v) if _sequence(v) else [v]
     _shape(len(fs), len(vs))
-    return _sr_matrix([[_norm(_sr(g).diff(x)) for x in vs] for g in fs], len(vs))
+    S = _sa()
+    if not fs or not vs:
+        return S.matrix(S.ZZ, len(fs), 0)
+    rows = [[_jacobian_entry(g, x) for x in vs] for g in fs]
+    calls = [e for r in rows for e in r if isinstance(e, SymbolicFunction)]
+    if calls:
+        args = _common_args(calls)
+        out = []
+        for r in rows:
+            o = []
+            for e in r:
+                if isinstance(e, SymbolicFunction):
+                    o.append(e._expr if args is None else SymbolicFunction(e._expr, args))
+                elif hasattr(e, "_s") and args is not None:
+                    o.append(SymbolicFunction(e, args))
+                else:
+                    # (a ring element's derivative is not made callable, but is
+                    # an expression, as in Sage; one that can't be is its TypeError)
+                    o.append(_norm(_sr(e)))
+            out.append(o)
+        return Matrix(S.SR, out) if args is not None else S.matrix(out)
+    if all(hasattr(e, "_s") for r in rows for e in r):
+        return _sr_matrix(rows, len(vs))
+    if all(not hasattr(e, "_s") for r in rows for e in r):
+        # (ring elements' derivatives only: the matrix's ring found from its entries)
+        return S.matrix(rows)
+    # (ring elements beside expressions: each one an expression, which a ring element of another
+    # kind (GF(5)[x]'s) refuses with Sage's TypeError, rather than kept in a matrix over SR)
+    return _sr_matrix([[_norm(_sr(e)) for e in r] for r in rows], len(vs))
