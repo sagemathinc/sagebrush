@@ -134,6 +134,8 @@
  "dist/test/function-field-alloc.test.js": 12.4,
  "dist/test/function-fields-wasm.test.js": 4.0,
  "dist/test/function-fields.test.js": 32.6,
+ "dist/test/fuzz-python-tools.test.js": 2.0,
+ "dist/test/fuzz-python.test.js": 110.0,
  "dist/test/fuzz-reactive.test.js": 26.2,
  "dist/test/gateway-fd.test.js": 24.1,
  "dist/test/gc-entries.test.js": 7.8,
