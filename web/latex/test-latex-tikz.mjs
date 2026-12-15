@@ -58,6 +58,7 @@ const TEX = [
   // (an empty plot: the current point kept, + and ++ after it from the origin (#3587))
   ["plot-empty-then-rel", "\\draw (0,0) -- (1,0) plot coordinates {} -- +(0,1);", [-0.2, -0.2, 28.65274, 28.65274]],
   ["plot-empty-then-rel-off-origin", "\\draw (2,3) -- (1,1) plot coordinates {} -- +(0,1);", [-0.2, 28.25275, 57.10548, 85.55823]],
+  ["plot-empty-then-rel-endpoint", "\\draw (1,0) -- (2,0) plot coordinates {} -- +(0,1);", [-0.2, -0.2, 57.10548, 28.65274]],
   ["plot-empty-then-relrel", "\\draw (2,3) -- (1,1) -- plot coordinates {} ++(1,0) -- +(0,1);", [28.25275, -0.2, 57.10548, 85.55823]],
   ["plot-stray-paren-x", "\\draw[domain=1:2,samples=2] plot ({1+2)*\\x},\\x);", [85.15823, 28.25275, 170.91646, 57.10548]],
   ["plot-samples-at-range", "\\draw[samples at={0,0.125,...,0.5}] plot ({8*\\x},0);", [-0.2, -0.2, 114.01097, 0.2]],
@@ -106,6 +107,13 @@ const TEX = [
   ["fillnoline", "\\fill (0,0) rectangle (1,1);", [0.0, 0.0, 28.45274, 28.45274]],
   ["gridcorner", "\\draw[step=1] (0.2,0.2) grid (0.8,0.8);", [5.49046, 5.49046, 28.65274, 28.65274]],
 ];
+// (an empty plot that starts the path leaves no point: a relative point, a curve or a bend after it is said, as master
+//  says it, not drawn from a guess (the review of #16295: TikZ goes on from the origin there; the preview doesn't yet))
+section("empty-plot-first", () => {
+  const said = ["\\draw plot coordinates {} +(1,0) -- +(0,1);", "\\draw plot coordinates {} .. controls +(1,0) and +(0,1) .. +(2,1) (3,3) -- (4,4);", "\\draw plot coordinates {} |- +(1,2);", "\\draw plot coordinates {} -| +(1,2);"]
+    .map((src) => { try { draw(src); return [src, "drawn"]; } catch (e) { return [src, e instanceof TikzError && !/internal/.test(e.message) ? "said" : "INTERNAL " + e.message]; } });
+  check("empty-plot-first-then-relative-said", said.every(([, r]) => r === "said"), said);
+});
 section("tex-boxes", () => {
   const bad = [];
   for (const [name, src, t] of TEX) {
@@ -113,7 +121,7 @@ section("tex-boxes", () => {
     const d = Math.max(...b.map((v, q) => Math.abs(v - t[q])));
     if (!(d <= 0.05)) bad.push([name, b, t, +d.toFixed(3)]);
   }
-  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 60, bad);
+  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 61, bad);
   // (the transform order TeX applies: the last option first. shift then rotate is not rotate then shift)
   const tb = (n) => TEX.find((r) => r[0] === n)[2];
   check("transform-order-pinned", tb("shift-rotate")[1] > 28 && tb("rotate-shift")[1] > 56 && tb("scale-xshift")[0] > 113 && tb("xshift-scale")[0] < 86, null);
