@@ -262,7 +262,7 @@ _TRUNCATED = object()
 
 def _push_children(stack, lst, depth, in_df):
     names = lst.attrs.get("names").data if lst.attrs and lst.attrs.get("names") is not None else [""] * len(lst.data)
-    names = ["" if nm is None else nm for nm in names[:LIST_SHOWN]]
+    names = ["NA" if nm is None else nm for nm in names[:LIST_SHOWN]]
     w = max((fmt.width(nm) for nm in names), default=0)
     lead = " " + " .." * (depth - 1) + "$ "
     if len(lst.data) > LIST_SHOWN:
