@@ -30,6 +30,18 @@ def _fmin(a, b):
     return b if a != a or b < a else a
 
 
+def _sgn(a):
+    # a's sign (+-1.0), or a itself when zero or NaN. ODEPACK's direction
+    # tests (has tn reached tout or tcrit along h?) multiply two differences,
+    # a product that underflows to zero on spans near 1e-170 and so reports
+    # tout reached early (#5052). Products of these signs keep each test's
+    # outcome without the underflow. intdy's range guard and itask 4's tout
+    # tests keep SciPy's product: with tcrit = tout an underflow there takes
+    # tout as reached and intdy's value at tout, as SciPy and master do, where
+    # the tcrit test would return the state at tn for it (#10930 review).
+    return 1.0 if a > 0.0 else -1.0 if a < 0.0 else a
+
+
 def _div(a, b):
     # Match C double division at zero without changing finite quotients.
     if b != 0.0:
@@ -777,6 +789,9 @@ def _output_bytes(n, m, full_output):
 def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm, ipiv):
     """One LSODA call. Only odeint's itask 1/4, istate 1/2 and jt 1/2.
 
+    A continuation counts mxstep from step st.nsout when set (the driver's
+    output interval spans its critical-time calls), else from this call.
+
     The unused itask 2/3/5, istate 3 and banded paths are intentionally
     omitted. Callback exceptions propagate before snapshot/output copying.
     """
@@ -805,7 +820,7 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
         st.mxstep = opt["mxstep"] or 500
         st.mxordn = min(opt["mxordn"] or 100, 12)
         st.mxords = min(opt["mxords"] or 100, 5)
-        if (tout - t) * h0 < 0.0:
+        if _sgn(tout - t) * _sgn(h0) < 0.0:
             return _mark_error(st, t)
         if opt["hmax"] < 0.0 or opt["hmin"] < 0.0:
             return _mark_error(st, t)
@@ -836,7 +851,7 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
         st.maxord = st.mxordn
         st.h0_short = False
         if itask == 4:
-            if (tcrit - tout) * (tout - t) < 0.0:
+            if _sgn(tcrit - tout) * _sgn(tout - t) < 0.0:
                 return _mark_error(st, t)
             if h0 != 0.0 and _crosses(t + h0 - tcrit, h0):
                 h0 = tcrit - t
@@ -906,17 +921,18 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
         initial_jump = 0
     else:
         initial_jump = 1
-        st.nslast = st.nst
+        st.nslast = st.nst if st.nsout is None else st.nsout
         if itask == 1:
-            if not ((st.tn - tout) * st.h < 0.0):
+            if not (_sgn(st.tn - tout) * _sgn(st.h) < 0.0):
                 if _intdy(st, tout, yh, y) != 0:
                     return _mark_error(st, t)
                 return _finish(st, tout, 2)
         else:  # itask 4
-            if (st.tn - tcrit) * st.h > 0.0:
+            if _sgn(st.tn - tcrit) * _sgn(st.h) > 0.0:
                 return _mark_error(st, t)
-            if (tcrit - tout) * st.h < 0.0:
+            if _sgn(tcrit - tout) * _sgn(st.h) < 0.0:
                 return _mark_error(st, t)
+            # itask 4's tout tests keep SciPy's product (see _sgn).
             if (st.tn - tout) * st.h < 0.0:
                 hmx = abs(st.tn) + abs(st.h)
                 if abs(st.tn - tcrit) <= 100.0 * _EPS * hmx:
@@ -927,7 +943,7 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
                         y[i] = yh[i]
                     return _finish(st, tcrit, 2)
                 tnext = st.tn + st.h * (1.0 + 4.0 * _EPS)
-                if not ((tnext - tcrit) * st.h <= 0.0):
+                if not (_sgn(tnext - tcrit) * _sgn(st.h) <= 0.0):
                     st.h = (tcrit - st.tn) * (1.0 - 4.0 * _EPS)
                     if istate == 2 and st.jstart >= 0:
                         st.jstart = -2
@@ -991,7 +1007,7 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
             st.insufi = min(st.insufi, 1)
             st.jstart = -1
         if itask == 1:
-            if (st.tn - tout) * st.h < 0.0:
+            if _sgn(st.tn - tout) * _sgn(st.h) < 0.0:
                 continue
             if _intdy(st, tout, yh, y) != 0:
                 return _mark_error(st, t)
@@ -1010,7 +1026,7 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
                 y[i] = yh[i]
             return _finish(st, tcrit, 2)
         tnext = st.tn + st.h * (1.0 + 4.0 * _EPS)
-        if (tnext - tcrit) * st.h <= 0.0:
+        if _sgn(tnext - tcrit) * _sgn(st.h) <= 0.0:
             continue
         st.h = (tcrit - st.tn) * (1.0 - 4.0 * _EPS)
         if st.jstart >= 0:
@@ -1045,6 +1061,7 @@ class _State:
         self.hu = self.tn = self.tsw = self.tolsf = 0.0
         self.nst = self.nfe = self.nje = self.nqu = self.mused = 0
         self.imxer = 0
+        self.nsout = None
         self.h0_short = False
         self.hmin = self.hmxi = 0.0
         self.el = [0.0] * 13
@@ -1202,8 +1219,15 @@ def _lrw_liw(n, mxordn, mxords):
         raise error("Incorrect value for mxordn.")
     if mxords < 0:
         raise error("Incorrect value for mxords.")
-    return max(20 + n*(mxordn + 1) + 3*n,
-               20 + n*(mxords + 1) + 3*n + n*n + 2), 20 + n
+    # Each size is C int arithmetic: past 2**31-1 it wraps, too small for
+    # the core, which then reports illegal input. When the larger one is
+    # negative, allocating the workspace fails at once (#5036).
+    wrap = lambda v: (v + 0x80000000) % 0x100000000 - 0x80000000
+    lrw = max(wrap(20 + n*(mxordn + 1) + 3*n),
+              wrap(20 + n*(mxords + 1) + 3*n + n*n + 2))
+    if lrw < 0:
+        raise MemoryError()
+    return lrw, 20 + n
 
 
 # Ported from ODEPACK LSODA (public domain) / SciPy 1.18.1 (BSD-3):
@@ -1266,12 +1290,20 @@ def odeint_drive(func, y0, tt, args, Dfun, col_deriv, full_output, rt, at, itol,
     imxer = 0
     while k < m and istate > 0:
         tout = float(tt[k])
+        # SciPy makes one LSODA call per output time, so mxstep bounds the
+        # steps to tout across the critical-time calls below too (#5052).
+        st.nsout = st.nst
         # Unlike SciPy's direction-independent wrapper comparison, preserve
         # the critical boundary for decreasing grids too. No RHS call may
         # cross that boundary (the master-parity contract).
         while itask == 4 and (tout - crit[ci])*direction > 0.0:
             boundary = float(crit[ci])
-            if (boundary - cur)*direction > 0.0:
+            # A boundary within LSODA's roundoff threshold of the start is the
+            # start: a first call toward it cannot size its initial step (with
+            # h0=0 it is illegal input), and a continuation treats a tcrit
+            # within its threshold of tn as reached likewise (#5052).
+            if (boundary - cur)*direction > 0.0 and not (
+                    istate == 1 and abs(boundary - cur) < 2.0*_EPS*max(abs(cur), abs(boundary))):
                 cur, istate = _lsoda(st, f, y, cur, boundary, 4, istate, opt, boundary,
                                      yh, ewt, savf, acor, wm, ipiv)
                 if istate < 0:
@@ -1289,7 +1321,7 @@ def odeint_drive(func, y0, tt, args, Dfun, col_deriv, full_output, rt, at, itol,
             if math.isfinite(st.tn) and math.isfinite(st.h) and st.h != 0.0:
                 end = bisect_right(search_times, -st.tn if descending else st.tn, end, m)
             else:
-                while end < m and (st.tn - tt[end])*st.h >= 0.0:
+                while end < m and _sgn(st.tn - tt[end])*_sgn(st.h) >= 0.0:
                     end += 1
             if end > k + 1 and _intdy_batch(st, tt, k + 1, end, yh, out) != 0:
                 # This is the scalar driver's illegal-input return. Avoid
