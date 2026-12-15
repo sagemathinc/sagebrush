@@ -57,6 +57,8 @@ export class CocalcProjectStore {
     this.diskText = null; this.diskKey = null; this.readPlacement = null;
     // (edits since the last save: the notebook's "dirty" event raises editGen; nothing is saved in M1)
     this.editGen = 0; this.savedGen = 0; this.running = 0; this.refusedDoc = null;
+    // (the placeholder a refused read showed, so an edit of it undone again is told from a real one)
+    this.refusedShown = null;
     // (a host change since the last read: after one, a changed file always asks, never reloads silently: annex D3)
     this.hostChanged = false;
     this.state = "clean"; this.problem = null;
@@ -134,17 +136,21 @@ export class CocalcProjectStore {
       if (this.recorder?.hasUnsealed()) unsaved();
       return;
     }
-    let timer;
+    let timer, recorder;
+    const deadline = (ms) => new Promise((_, reject) => { timer = this.env.setTimeout(reject, ms); });
     try {
-      const deadline = new Promise((_, reject) => {
-        timer = this.env.setTimeout(reject, this.env.historyReadyMs ?? 3000);
-      });
-      await Promise.race([this.historyReady, deadline]);
+      // Discard spends one short allowance on both opening and sealing history.
+      let timeout = deadline((strict ? this.env.historyReadyMs : this.env.historyDiscardMs) ?? 3000);
+      await Promise.race([this.historyReady, timeout]);
+      recorder = this.recorder;
+      if (!recorder) return;
+      if (strict) {
+        this.env.clearTimeout(timer);
+        timeout = deadline(this.env.historySealMs ?? 10_000);
+      }
+      await Promise.race([recorder.seal(), timeout]);
     } catch { return unsaved(); }
     finally { this.env.clearTimeout(timer); }
-    const recorder = this.recorder;
-    if (!recorder) return;
-    await recorder.seal();
     if (strict && recorder.hasUnsealed()) unsaved();
   }
 
@@ -246,7 +252,16 @@ export class CocalcProjectStore {
    * is sent unless something was edited since the last save, at most one write per 5 s, one on the wire at a time.
    */
   save(doc, opts = null) {
-    if (this.isPlaceholder(doc)) return Promise.reject(placeholderRefused());
+    if (this.isPlaceholder(doc)) {
+      // (never written; but in the refused state it is this tab's newest document, the refusal shown with any edit made
+      //  on it, so it is kept as the refused one: a reconnect reads the file over it only if it holds no edit (#6279).
+      //  Its stamp is the snapshot's first, as any save's (I1); it is never the newest own document a re-attach or a
+      //  resumed write takes (newestOwn): a placeholder is never written, nor kept as a draft. Nor does it replace a
+      //  refused real edit while a write is pending (an ARCHIVED one, which the reconnect resumes with newestOwn): that
+      //  edit stays the one kept and written)
+      if (this.state === "refused" && !(this.pending && this.refusedDoc && !this.isPlaceholder(this.refusedDoc)) && !(Number.isSafeInteger(opts?.stamp) && this.documentStamp(doc, opts.stamp) < this.newestStamp)) { this.refusedDoc = doc; this.refusedStamp = null; }
+      return Promise.reject(placeholderRefused());
+    }
     // (I1: use the first stamp of this snapshot, even on a retry)
     const st = this.documentStamp(doc, Number.isSafeInteger(opts?.stamp) ? opts.stamp : this.stamp());
     if (st < this.newestStamp) return this.older(st);
@@ -756,6 +771,19 @@ export class CocalcProjectStore {
     return this.lastDoc ?? null;
   }
   hasUnsaved() { return this.editGen > this.savedGen || this.running > 0 || !!this.typing || this.pending !== null || this.inflight !== null || this.refusedDoc != null; }
+  /** Whether an edit refused here differs from the refusal shown (#6279): its title, language or cells; an edit undone
+   *  again (the editor as it was opened) holds nothing to keep. */
+  refusedEdited() {
+    const d = this.refusedDoc, b = this.refusedShown;
+    if (d == null) return false;
+    if (b == null) return true;
+    const key = (x) => JSON.stringify([x.name ?? null, x.mode ?? null, (x.cells ?? []).map((c) => [c.type ?? null, c.code ?? ""])]);
+    return key(d) !== key(b);
+  }
+  /** Whether a reconnect's read of the file would replace anything of this tab's own (#6279): an edit refused here
+   *  (refusedEdited), a document queued behind an earlier save (noteQueued) or a save not answered yet; discardUnsaved
+   *  drops them all, so a flush that hasn't settled leaves them held, never read over. */
+  heldEdits() { return this.refusedEdited() || this.queuedDoc != null || this.pending !== null || this.inflight !== null; }
   /** The edits chosen to be discarded (sign-out and discard): none counts as unsaved any more. */
   //  (the queued and last-asked documents too: a later re-attach never brings back what was chosen to be discarded: a SEC
   //  review)
@@ -993,7 +1021,9 @@ export class CocalcProjectStore {
     // A change event on the placeholder must not bring back the previous visit's clean snapshot.
     if (this.writesEnabled && !this.ownUnsaved()) this.lastDoc = null;
     this.setState(state, `Can't open ${this.label}: ${why}${detail ? ` (${detail})` : ""}.`);
-    return { name: base, mode: "python", cells: [{ id: placeholderId, type: "markdown", code: `**Can't open ${this.label.replace(/[*_`\\[\]<>]/g, "\\$&")}: ${why.replace(/[*_`\\[\]<>]/g, "\\$&")}.**\n\nThe file is left as it is: nothing here is saved to it.` }] };
+    const doc = { name: base, mode: "python", cells: [{ id: placeholderId, type: "markdown", code: `**Can't open ${this.label.replace(/[*_`\\[\]<>]/g, "\\$&")}: ${why.replace(/[*_`\\[\]<>]/g, "\\$&")}.**\n\nThe file is left as it is: nothing here is saved to it.` }] };
+    this.refusedShown = JSON.parse(JSON.stringify(doc));
+    return doc;
   }
 
   placement() {
