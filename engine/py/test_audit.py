@@ -130,8 +130,11 @@ d = nf.nf_data([-89677, 9416, -531841, 2, 72857, 1])
 assert (d["r1"], d["r2"], d["w"], d["w_proven"]) == (3, 1, 2, True)
 # second review R4: proof=True through rationals (numerator and denominator)
 from sagebrush.sage import QQ
-raises(NotImplementedError, factor, QQ(2**127 - 1) / 2, proof=True)
-raises(NotImplementedError, factor, QQ(2) / (2**127 - 1), proof=True)
+# (2^127 - 1 is proved prime since #6665; F6's n, a BPSW prime it can't prove, is refused)
+assert str(factor(QQ(2**127 - 1) / 2, proof=True)) == "2^-1 * %d" % (2**127 - 1)
+assert str(factor(QQ(2) / (2**127 - 1), proof=True)) == "2 * %d^-1" % (2**127 - 1)
+raises(NotImplementedError, factor, QQ(n) / 2, proof=True)
+raises(NotImplementedError, factor, QQ(2) / n, proof=True)
 assert str(factor(QQ(2**61 - 1) / 6, proof=True)) == "2^-1 * 3^-1 * 2305843009213693951"
 # R5: zero after reduction, composite moduli
 raises(ValueError, nf.factor_mod, [4, 8, 4], 2)
