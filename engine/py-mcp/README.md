@@ -44,7 +44,10 @@ What the session covers:
 - **Integers:** factoring (ECM and the quadratic sieve), primality.
 - **Polynomials:** factoring and roots over ZZ and QQ.
 - **Number fields:** maximal orders, prime decomposition, class groups,
-  units and regulators (assuming GRH, as Sage and PARI do).
+  units and regulators. The `number_field` tool reports `proven (ERH)`
+  for certified results with only GRH in `assumes` (see `lib/_erh.py`).
+  A stopping estimate or probable prime in the maximal order requires
+  `proof: false` and gives a heuristic result.
 - **Exact linear algebra over ZZ and QQ:** det, rref, inverse, charpoly,
   kernels, Hermite and Smith forms, LLL.
 - **Modular forms:** modular symbols, newforms with LMFDB labels, Hecke
