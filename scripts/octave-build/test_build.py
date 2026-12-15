@@ -7,6 +7,7 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import build
 
@@ -35,18 +36,48 @@ class BuildTest(unittest.TestCase):
                          "804aa3501105d6a6391307ace4e4d1f4dd91d0a248cb53ce3b2365377e900132")
         self.assertEqual(rows["splines-1.3.5.tar.gz"]["sha256"],
                          "af886877797c3a9c8a36ce7d94613c1059f79fab4883429e7b32a3b01e03d7a6")
-        del rows[build.RATTLER]
-        with self.assertRaisesRegex(ValueError, "Unpinned"):
-            build.check_recipes(LOCK, rows)
+        for missing in (build.RATTLER, build.TEXINFO):
+            with self.assertRaisesRegex(ValueError, "Unpinned"):
+                build.check_recipes(LOCK, {k: v for k, v in rows.items() if k != missing})
 
-    def test_corruption(self):
-        path = Path("fixture")
+    def test_texinfo(self):
+        # conda-forge linux-64 repodata and the package index.
+        name = "texinfo-7.2-pl5321haa1a288_0.conda"
+        url = "https://conda.anaconda.org/conda-forge/linux-64/" + name
+        sha = "1ca9c57508555189d48945e320c0d199daa125e4247c68dcec7873769560f228"
+        pin, = [p for p in LOCK["inputs"] if p["url"] == url]
+        self.assertEqual((pin["category"], pin["size"], pin["sha256"]), ("build", 1704851, sha))
+        self.assertEqual(pin["record"]["depends"], [
+            "__glibc >=2.17,<3.0.a0", "libgcc >=13", "ncurses >=6.5,<7.0a0",
+            "perl >=5.32.1,<5.33.0a0 *_perl5"])
+        native = {"resolved": [{"name": n, "fn": n} for n in ("perl", "libgcc")], "specs": []}
+        doc = {"build_configuration": {}, "recipe": {"requirements": {"build": []}},
+               "finalized_sources": [{}],
+               "finalized_dependencies": {"build": native, "host": {"resolved": []}}}
+        with self.assertRaisesRegex(ValueError, "Texinfo build environment"):
+            build.add_texinfo(doc, pin)
+        native["resolved"].append({"name": "ncurses", "fn": "ncurses"})
+        build.add_texinfo(doc, pin)
+        build.localize(doc, "octave", None)
+        dep = native["resolved"][-1]
+        self.assertEqual((dep["fn"], dep["sha256"], dep["size"]), (name, sha, 1704851))
+        self.assertEqual((dep["name"], dep["subdir"], dep["build_number"]), ("texinfo", "linux-64", 0))
+        self.assertEqual(dep["url"], (build.CACHE / name).absolute().as_uri())
+        self.assertEqual(native["specs"], [{"source": "texinfo 7.2 pl5321haa1a288_0"}])
+        self.assertFalse(doc["finalized_dependencies"]["host"]["resolved"])
+
+    @patch("build.subprocess.run")
+    def test_cache_reuse_and_corruption(self, download):
+        build.CACHE.mkdir()
+        path = build.CACHE / build.TEXINFO
         path.write_bytes(b"abc")
-        pin = {"size": 3, "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}
-        build.verify(path, pin)
+        pin, = [p for p in LOCK["inputs"] if p["url"].endswith("/" + path.name)]
+        row = dict(pin, size=3, sha256="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        self.assertEqual(build.inputs({"inputs": [row]}, True), {path.name: row})
         path.write_bytes(b"abd")
         with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
-            build.verify(path, pin)
+            build.inputs({"inputs": [row]}, True)
+        download.assert_not_called()
 
     def test_kernel_dependency(self):
         package = Path(LOCK["recipes"]["octave"])

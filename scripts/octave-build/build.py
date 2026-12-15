@@ -16,6 +16,7 @@ TARGETS = ("octave", "xeus-octave")
 SOURCES = {"octave": "octave-10.3.0.tar.gz", "xeus-octave": "v0.7.0.tar.gz"}
 ADDONS = {"fuzzy-logic-toolkit-0.6.2": "0.6.2.tar.gz", "splines-1.3.5": "splines-1.3.5.tar.gz"}
 RATTLER = "rattler-build-x86_64-unknown-linux-musl"
+TEXINFO = "texinfo-7.2-pl5321haa1a288_0.conda"
 
 
 def digest(path):
@@ -69,7 +70,7 @@ def metadata(path):
 
 
 def check_recipes(lock, pins):
-    required = {RATTLER, lock["revision"] + ".tar.gz", *lock["recipes"].values(),
+    required = {RATTLER, TEXINFO, lock["revision"] + ".tar.gz", *lock["recipes"].values(),
                 *SOURCES.values(), *ADDONS.values()}
     if missing := required - pins.keys():
         raise ValueError(f"Unpinned inputs: {sorted(missing)}")
@@ -114,8 +115,24 @@ def check_recipes(lock, pins):
                 path = f"recipes-{revision}/recipes/recipes_emscripten/{key}/{name}"
                 if repo.extractfile(path).read() != files[name]:
                     raise ValueError(f"Recipe snapshot mismatch: {key} {name}")
+    # The original rendered recipe has no provider for makeinfo.
+    # Extend only the verified native Octave environment, before localization.
+    add_texinfo(targets["octave"][0], pins[TEXINFO])
     print("Checked", len(lock["recipes"]), "rendered recipes and both recipe trees")
     return targets
+
+
+def add_texinfo(doc, pin):
+    record = pin["record"]
+    native = doc["finalized_dependencies"]["build"]
+    installed = {dep["name"] for dep in native["resolved"]}
+    required = {spec.split()[0] for spec in record["depends"]} - {"__glibc"}
+    if pin["category"] != "build" or "texinfo" in installed or not required <= installed:
+        raise ValueError("Unexpected Texinfo build environment")
+    spec = f'texinfo {record["version"]} {record["build"]}'
+    doc["recipe"]["requirements"]["build"].append(spec)
+    native["specs"].append({"source": spec})
+    native["resolved"].append(dict(record, fn=TEXINFO, size=pin["size"], sha256=pin["sha256"]))
 
 
 def localize(doc, key, octave):
@@ -152,14 +169,18 @@ def rebuild(lock, key, target, octave=None):
     doc, files = target
     localize(doc, key, octave)
     if key == "octave":
-        # Preserve the recipe's installation and flags. Only intercept wget.
+        # Preserve the recipe's installation and flags. Intercept wget.
         llvm = lock["recipes"]["llvm"]
         script = files["build.sh"].decode()
         url = next(p["url"] for p in lock["inputs"] if p["url"].endswith("/" + llvm))
         line = "wget --quiet " + url.removesuffix(llvm) + "$LLVM_PKG"
         if script.count(line) != 1 or f'LLVM_PKG="{llvm}"' not in script:
             raise ValueError("Unexpected LLVM download")
-        files["build.sh"] = script.replace(line, f'cp "{CACHE.absolute()}/{llvm}" "$LLVM_PKG"').encode()
+        script = script.replace(line, f'cp "{CACHE.absolute()}/{llvm}" "$LLVM_PKG"')
+        # Refuse a PATH fallback before spending hours compiling.
+        files["build.sh"] = (b'test "$(command -v makeinfo)" = "$BUILD_PREFIX/bin/makeinfo" || '
+                             b'{ echo "Missing build-prefix makeinfo" >&2; exit 1; }\n'
+                             b'makeinfo --version || exit 1\n' + script.encode())
 
     # Pass rattler only the frozen recipe and patches, never the old payload.
     files["build.sh"] = b"export SOURCE_DATE_EPOCH=1773246668\n" + files["build.sh"]

@@ -41,6 +41,7 @@
       "url": null
     }
   },
+  "unavailableNote": "These three historical compiler and ABI marker inputs affect only rebuilding the non-GPL dependencies BLAS/LAPACK, bzip2, zlib (1.3.1) and nlohmann_json. We use pinned binaries and their upstream source is in the mirror. Neither target rebuild requires these missing inputs.",
   "inputs": [
     {
       "category": "build",
@@ -815,6 +816,27 @@
       "url": "https://conda.anaconda.org/conda-forge/linux-64/tar-1.35-h3b78370_0.conda",
       "sha256": "eab162cadb948c91c14f18b6f30a7c270d682e820c4f2fdb0030c9fc99b3fa49",
       "size": 778622
+    },
+    {
+      "category": "build",
+      "url": "https://conda.anaconda.org/conda-forge/linux-64/texinfo-7.2-pl5321haa1a288_0.conda",
+      "sha256": "1ca9c57508555189d48945e320c0d199daa125e4247c68dcec7873769560f228",
+      "size": 1704851,
+      "record": {
+        "name": "texinfo",
+        "version": "7.2",
+        "build": "pl5321haa1a288_0",
+        "build_number": 0,
+        "subdir": "linux-64",
+        "depends": [
+          "__glibc >=2.17,<3.0.a0",
+          "libgcc >=13",
+          "ncurses >=6.5,<7.0a0",
+          "perl >=5.32.1,<5.33.0a0 *_perl5"
+        ],
+        "license": "GPL-2.0-only and GPL-3.0-only",
+        "timestamp": 1734970977075
+      }
     },
     {
       "category": "build",
