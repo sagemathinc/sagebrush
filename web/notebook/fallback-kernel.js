@@ -60,6 +60,7 @@ export class FallbackKernel {
     this.frames = new Map(); // runtime -> { iframe, port, runs: Map(id -> sink), failed: string|null, ready: boolean }
     this.listeners = new Map();
     this.n = 0;
+    this.groups = new Map(); // a Run all's stop group -> its last run's ending (true: it succeeded)
   }
   on(event, f) {
     const set = this.listeners.get(event) ?? new Set();
@@ -121,6 +122,28 @@ export class FallbackKernel {
     else if (d.t === "display" && size) sink.display(d.bundle);
   }
   execute(code, opts, sink) {
+    // (a Run all's run (stopGroup): sent once the group's run before it has ended, and skipped, its cell left as it was,
+    //  once one of them failed or was stopped, as Jupyter's Run all stops at a cell that fails. Its code, language and
+    //  runtime are the ones it was queued with)
+    const group = typeof opts?.stopGroup === "string" ? opts.stopGroup : null;
+    if (group === null) return this.executeNow(code, opts, sink);
+    const prev = this.groups.get(group) ?? Promise.resolve(true);
+    const next = prev.then((ok) => new Promise((settled) => {
+      if (!ok) {
+        if (sink.skipped) sink.skipped();
+        else sink.stopped("");
+        return settled(false);
+      }
+      this.executeNow(code, opts, {
+        ...sink,
+        done: (ms, info) => { sink.done(ms, info); settled(!info?.error && !info?.interrupted); },
+        stopped: (message) => { sink.stopped(message); settled(false); },
+      });
+    }));
+    this.groups.set(group, next);
+    void next.then(() => { if (this.groups.get(group) === next) this.groups.delete(group); });
+  }
+  executeNow(code, opts, sink) {
     const mode = FALLBACK_MODES[opts?.mode];
     if (!mode) { sink.out(`not a fallback language: ${opts?.mode}\n`, true); sink.done(0); return; }
     const f = this.frame(mode.runtime);
