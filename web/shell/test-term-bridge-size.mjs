@@ -14,11 +14,14 @@ import { join } from "node:path";
 // requests' checks, what a line request may say is left held to the prompt's bounds): measured 23 635 / 8 545
 // (+2 715 / +828); the ceilings at that measurement + 64.  An empty write at a position or the end committing nothing
 // (Nov 28 2026, a Codex audit's finding): measured by CI 23 738 / 8 573 (+103 / +28); the ceilings at that
-// measurement + 64.  Python's read marking a file as seen, so a refused save stops blocking its removal (audit B2035,
-// #12231): measured by CI 23 853 / 8 612 (+115 / +39); the ceilings at that measurement + 64.  A removal's and an
-// open-for-write's pre-check looking the file up now, not in a cached listing (Dec 12 2026, #12235, on #12231's
-// final read path): measured 23 931 / 8 655 (bun 1.4.5, Node's zlib at level 9); the ceilings at that measurement + 64)
-const LIMIT_RAW = 23995, LIMIT_GZIP = 8719;
+// measurement + 64.  A read slot per file read last, bounded, so files open at once don't evict each other (#5377):
+// measured 23 944 / 8 676 (+144 / +89), and with its review's fixes (another file's slot checked on a fresh stat, a
+// slot kept through a failed read, room made before a fetch) 24 059 / 8 712 (+115 / +36), and its second review's
+// (the file read last tracked, a failed fresh stat falling back to the cached one, room made for a fresh size)
+// 24 304 / 8 820 (+245 / +108); on its merge with master (Dec 13 2026; master's #12231 and #12235, 23 931 / 8 655)
+// 24 422 / 8 885 (bun 1.4.5, Node's zlib at level 9); a denied project write opening the permission prompt (the file
+// channel's denial passed to the host): measured by CI 24 491 / 8 915 (+69 / +30); the ceilings at that measurement + 64)
+const LIMIT_RAW = 24555, LIMIT_GZIP = 8979;
 // (the reviewed inputs: the bridge, its file channel's handler (file-channel.ts, shared with a notebook's project
 // port), the command line's reader, the file channel and a prompt's two requests' wire format; loader.ts and host.ts
 // by type only)
