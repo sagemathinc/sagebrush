@@ -30,21 +30,21 @@ const script = run("/linux/cleanup.js"), js = await script.text();
 ok(script.status === 200 && script.headers.get("content-type") === "text/javascript; charset=utf-8" &&
   src("./src/linux-cleanup.gen.ts") === render(src("./src/linux-cleanup.js")), "cleanup.js is fresh and served as JavaScript");
 
-// Fail the launch gate until the database names are pinned. Exercise the storage
-// callbacks independently with a fixture even when the pin is missing.
-ok(DATABASES.length > 0 && DATABASES.every((name) => typeof name === "string" && name.length), "verified unkernel data-disk names are pinned");
-const diskNames = DATABASES.length ? DATABASES : ["fixture-disk"];
+// unkernel's disk names (linux-cleanup.js): every "kwdisk:" database and the OPFS "kwdisk" directory go; the
+// app's own databases stay.
+ok(PREFIX === "kwdisk:" && DATABASES.includes("kwdisk:kwdata-v1") && DATABASES.includes("kwdisk:lp-claude-v1") &&
+  DATABASES.every((name) => name.startsWith(PREFIX)), "unkernel disk names pinned: the prefix and both known disks");
 const moduleSource = js.replace(/^export /gm, "");
-const code = DATABASES.length ? moduleSource : moduleSource.replace("await cleanup();", 'DATABASES.push("fixture-disk"); await cleanup();');
-const extra = PREFIX ? [PREFIX + "extra"] : [];
-const seen = new Map(), deleted = [];
-async function visit(outcome, source = code) {
-  const els = { notice: {}, status: {} };
+const APP = ["sagebrush", "sagebrush-workspace", "sagebrush-history", "sagebrush-board-history", "notebooks"];
+const OLD = ["kwdisk:kwdata-v1", "kwdisk:lp-claude-v1", "kwdisk:other-disk-v2"];
+const seen = new Map();
+async function visit(outcome, { list = true, opfs = "present" } = {}) {
+  const els = { notice: {}, status: {} }, deleted = [], removed = [];
   const browser = {
     document: { getElementById: (id) => els[id] },
     localStorage: { getItem: (key) => seen.get(key), setItem: (key, v) => seen.set(key, v) },
     indexedDB: {
-      databases: async () => ["notebooks", "other-unkernel", ...diskNames, ...extra].map((name) => ({ name })),
+      ...(list ? { databases: async () => [...APP, ...OLD].map((name) => ({ name })) } : {}),
       deleteDatabase(name) {
         deleted.push(name);
         const req = {};
@@ -52,25 +52,27 @@ async function visit(outcome, source = code) {
         return req;
       },
     },
+    navigator: { storage: { getDirectory: async () => ({ async removeEntry(name, opts) {
+      removed.push([name, opts?.recursive]);
+      if (opfs === "missing") throw Object.assign(new Error("gone"), { name: "NotFoundError" });
+    } }) } },
   };
-  await runInNewContext(`(async () => { ${source} })()`, browser);
-  return els;
-}
-if (!DATABASES.length) {
-  const v = await visit("onsuccess", moduleSource);
-  ok(!deleted.length && !seen.size && !v.notice.textContent && /Could not remove/.test(v.status.textContent), "no pin: refuse to delete or signal success");
+  await runInNewContext(`(async () => { ${moduleSource} })()`, browser);
+  return { ...els, deleted, removed };
 }
 for (const failure of ["onblocked", "onerror"]) {
   const v = await visit(failure);
-  ok(deleted.length > 0 && !seen.size && !v.notice.textContent && /Could not remove/.test(v.status.textContent), `${failure}: can retry, no success notice`);
+  ok(v.deleted.length > 0 && !seen.size && !v.notice.textContent && /Could not remove/.test(v.status.textContent), `${failure}: retried on the next load, no notice`);
 }
-deleted.length = 0;
 const first = await visit("onsuccess");
-ok(deleted.length === diskNames.length + extra.length && [...diskNames, ...extra].every((name) => deleted.includes(name)), "delete the listed disks once and leave unrelated data alone");
+ok(OLD.every((n) => first.deleted.includes(n)) && !first.deleted.some((n) => APP.includes(n)), "every kwdisk: database is deleted and the app's own databases stay");
+ok(first.removed.length === 1 && first.removed[0][0] === "kwdisk" && first.removed[0][1] === true, "the OPFS kwdisk directory is removed recursively");
 ok(first.notice.textContent === "Linux in a tab moved to https://linux-dev.sagebrush.space. Your old Linux disk in this browser was removed, including any Claude or Codex sign-in on it. Sign in again there, and sign out of or revoke the old CLI sessions.", "exact sign-in and revocation notice after deletion");
-deleted.length = 0;
-const again = await visit("onsuccess");
-ok(!again.notice.textContent && !deleted.length && /stayed on the old origin and were removed/.test(again.status.textContent), "second visit: explanation alone");
+const again = await visit("onsuccess", { opfs: "missing" });
+ok(OLD.every((n) => again.deleted.includes(n)) && !again.notice.textContent && /stayed on the old origin and were removed/.test(again.status.textContent),
+  "second visit: deletes again (the notice informs, it isn't consent), notice not shown again; a missing OPFS directory is fine");
+const noList = await visit("onsuccess", { list: false });
+ok(noList.deleted.length === DATABASES.length && DATABASES.every((n) => noList.deleted.includes(n)), "without indexedDB.databases(): the known names");
 
 ok(!pagePolicy().includes("wss:"), "the site's general page policy still has no relay");
 ok(/handleLinux\(request/.test(src("./src/dev.ts")), "the DEV entry answers /linux/");
