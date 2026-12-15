@@ -1,7 +1,7 @@
 # A file dropped without close() is closed at once by CPython's reference counting, so reading its path back in the
 # same run sees what it wrote (#13676). Sagebrush's unclosed writers of a file show what they hold before it is opened
 # for reading (lib/_pyjs_open.py _show). test/file-dropped.test.ts; the .out is CPython 3.14.10's.
-import json, os, tempfile
+import hashlib, json, os, tempfile
 d = tempfile.mkdtemp()
 P = lambda n: os.path.join(d, n)
 def show(label, f):
@@ -642,3 +642,51 @@ def index_after_write(enc):
     return r, len(b), b[-6:]
 for enc in ("utf-8", "utf-16"):
     show("r+ %s: read on, seek back, write, seek, read(4000), truncate()" % enc, lambda: index_after_write(enc))
+# (the index's own points: every line that starts within 12 bytes of a 2 KiB step, seeked to on a fresh handle
+# over a fresh copy, a readline, then truncate()'s result, which is where the read-ahead began plus its chunk;
+# CRLF across the steps, a held "\r", byte-order marks. And a readline(3) cut at the file's end keeps the
+# bytes per character. TESTS at 972e0718)
+def index_near_points(enc, nl, lines, head=""):
+    raw = (head + "".join(lines)).encode(enc)
+    bom = len("".encode(enc))
+    near, b = set(), bom + len(head.encode(enc)) - (bom if head else 0)
+    for i, s in enumerate(lines):
+        if abs(b - round(b / 2048) * 2048) <= 12:
+            near.add(i)
+        b += len(s.encode(enc)) - bom
+    p = P("ie")
+    with open(p, "wb") as w:
+        w.write(raw)
+    tells = []
+    with open(p, encoding=enc, newline=nl) as r:
+        if head:
+            r.readline()
+        for i in range(len(lines)):
+            t = r.tell(); r.readline()
+            if i in near:
+                tells.append(t)
+    out = []
+    for t in tells:
+        with open(p, "wb") as w:
+            w.write(raw)
+        with open(p, "r+", encoding=enc, newline=nl) as f:
+            f.seek(t); n = len(f.readline()); out.append((n, f.truncate()))
+    return len(tells), hashlib.sha256(repr(out).encode()).hexdigest()[:16]
+short = ["%d%s\r\n" % (i % 10, "é" * (i % 3)) for i in range(4000)]
+crlf = ["l%d\r\n" % i for i in range(3000)]
+for enc in ("utf-8", "utf-16", "utf-32", "utf-8-sig", "latin-1"):
+    for nl in (None, ""):
+        show("r+ %s newline=%r: short CRLF lines, starts near the index's points, a fresh handle each, seek, readline, truncate()" % (enc, nl), lambda: index_near_points(enc, nl, short))
+        show("r+ %s newline=%r: 'é'*8190 then CRLF lines, the same" % (enc, nl), lambda: index_near_points(enc, nl, crlf, "é" * 8190 + "\r\n"))
+def sig_line_cut(mode):
+    p = P("sl")
+    text = "é\n" * 12000 + "tail"
+    with open(p, "w", encoding="utf-8-sig") as w:
+        w.write(text)
+    with open(p, mode, encoding="utf-8-sig") as f:
+        if mode == "w+":
+            f.write(text); f.seek(0)
+        f.read(len(text) - 3); a = f.readline(3); f.seek(0); f.read(10000)
+        return a, f.truncate()
+for mode in ("w+", "r+"):
+    show("%s utf-8-sig 'é\\n'*12000 + 'tail': read(L-3), readline(3), seek(0), read(10000), truncate()" % mode, lambda: sig_line_cut(mode))
