@@ -22,7 +22,9 @@ def translate(p, names, what):
     while i < len(p):
         c = p[i]
         if c == "\\":
-            out.append(p[i:i + 2])
+            # (TRE's word boundaries: \< starts a word, \> ends one; R 4.5.3's ls(pattern = "\\<x") lists x, #16133)
+            esc = p[i:i + 2]
+            out.append("\\b(?=\\w)" if esc == "\\<" else "\\b(?<=\\w)" if esc == "\\>" else esc)
             i += 2
             continue
         if c != "[":

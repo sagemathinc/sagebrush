@@ -1,0 +1,45 @@
+# Rill corpus: environment edge cases from #16133 (delayedAssign functions, mget modes, arguments R leaves
+# unevaluated, ls() pattern and order, topenv(), exists(NA), get0's warning).  Recorded on R 4.5.3.
+#-- delayed-functions
+delayedAssign("sum", function(x) 99); sum(1:3)
+delayedAssign("f", function(x) x * 2); f(3)
+delayedAssign("g", 5); g <- function() "fn"; g()
+h <- function() { delayedAssign("k", function() "inner"); k() }; h()
+#-- delayed-non-function-passed-over
+delayedAssign("mean", 3); mean(c(1, 5))
+#-- mget-modes
+x <- 1; y <- "z"
+unlist(mget(c("x", "y"), mode = c("numeric", "character")))
+unlist(mget(c("x", "y"), mode = c("character", "character"), ifnotfound = list(0)))
+#-- mget-mode-length-error
+x <- 1
+mget(c("x", "y"), mode = c("numeric", "character", "list"))
+#-- unused-arguments-not-run
+x <- 0; e <- new.env(); invisible(list2env(list(), e, parent = {x <- 1; globalenv()})); x
+x <- 0; e <- new.env(); invisible(list2env(list(a = 1), envir = e, hash = {x <- 1; TRUE})); x
+x <- 0; e <- new.env(); invisible(list2env(list(), e, size = {x <- 1; 29L})); x
+x <- 0; e <- new.env(); invisible(ls(pos = {x <- 1; 1}, envir = e)); x
+x <- 0; e <- new.env(); e$z <- 1; rm(z, pos = {x <- 1; 1}, envir = e); x; exists("z", envir = e)
+x <- 0; e <- list2env(list(a = 1), parent = {x <- 1; globalenv()}); x
+f <- function(n, v) { cat(n, ""); v }
+e <- list2env(f("x", list(a = 1)), envir = f("envir", NULL), parent = f("parent", globalenv()), hash = f("hash", TRUE), size = f("size", 29L)); cat("\n")
+e <- list2env(f("x", list(a = 1)), envir = f("envir", NULL), parent = f("parent", globalenv())); cat("\n")
+#-- ls-pattern
+x <- 1; y <- 2; ls(pattern = {z <- 3; "z"}); ls()
+x <- 2; xy <- 3; ax <- 4; ls(pattern = "\\<x"); ls(pattern = "x\\>"); ls(pattern = "\\<x\\>")
+#-- ls-unsorted-order
+f <- function(a, b) { rm(b); b <- 3; ls(sorted = FALSE) }; f(1, 2)
+f <- function(a, b, c) { rm(b); z <- 1; b <- 2; ls(sorted = FALSE) }; f(1, 2, 3)
+f <- function(a, b) { rm(a); a <- 1; z <- 2; ls(sorted = FALSE) }; f(1, 2)
+f <- function(a, b) { z <- 1; y <- 2; ls(sorted = FALSE) }; f(1, 2)
+#-- topenv-package-name
+e <- new.env(); e$.packageName <- "pkg"; topenv(e)$.packageName
+e2 <- new.env(parent = e); topenv(e2)$.packageName
+environmentName(topenv(new.env()))
+#-- exists-na-name
+e <- new.env(); e[["NA"]] <- 2; exists(NA_character_, envir = e)
+exists(NA_character_); exists(NA_character_, envir = new.env(), inherits = FALSE)
+#-- get0-warning-context
+f <- function() get0("x", ifnotfound = as.integer("a")); f()
+#-- get0-error-context
+f <- function() get0("x", ifnotfound = stop("bad")); f()

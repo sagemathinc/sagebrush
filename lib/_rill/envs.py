@@ -38,6 +38,12 @@ def forcing(args, order):
     return out
 
 
+def force_in(args, order):
+    """Steps forcing the arguments in order (as forcing() does), keeping the others as they are, unforced."""
+    got = dict((yield from forcing(args, order)))
+    return [(f, got[f] if f in got else a) for f, a in args]
+
+
 def framed(steps, call, name):
     """Steps of a closure-in-R builtin."""
     try:
@@ -296,18 +302,24 @@ def order(sess, frame, every, what):
     else:
         if frame.dots is not None:
             raise NotSupported("%s of a function's environment with ..." % what)
-        formals = [f for f in frame.closure.signature.formals if f in frame.bindings]
+        gone = frame.unformal or ()
+        formals = [f for f in frame.closure.signature.formals if f in frame.bindings and f not in gone]
         rest = [n for n in frame.bindings if n not in formals]
         names = rest[::-1] + formals
     return [n for n in names if every or not n.startswith(".")]
 
 
-def mark_removed(sess, frame):
-    """rm() took a binding out of frame: a hashed environment's order then depends on what R's table did."""
+def mark_removed(sess, frame, name=None):
+    """rm() took a binding out of frame: a hashed environment's order then depends on what R's table did; a
+    function's formal, rebound later, is a new binding, first in R's order (R 4.5.3, #16133)."""
     if frame is None:
         sess.globals_removed = True
     elif isinstance(frame, EnvFrame):
         frame.removed = True
+    elif isinstance(frame, _Frame) and name is not None:
+        if frame.unformal is None:
+            frame.unformal = set()
+        frame.unformal.add(name)
 
 
 # ---------------------------------------------------------------- making environments
@@ -348,6 +360,22 @@ def _named_list(x, call):
 
 
 def list2env(sess, call, args):
+    return Callback(framed(_list2env(sess, call, args), call, "list2env"))
+
+
+def _list2env(sess, call, args):
+    """list2env(x, envir = NULL, parent, hash, size): as promises (eval.CALLBACK_DOTS), forced as R 4.5.3's body
+    does: envir first; only when it is NULL new.env(hash, parent, size), hash's default reading x; x last.  An
+    envir given leaves parent, hash and size unevaluated (#16133)."""
+    args = yield from force_in(args, ["envir"])
+    envir = _arg(args, "envir")
+    if envir is None or envir is NULL:
+        args = yield from force_in(args, (["hash"] if _arg(args, "hash") is not None else ["x"]) + ["parent", "size"])
+    args = yield from force_in(args, ["x"])
+    return _list2env_forced(sess, call, args)
+
+
+def _list2env_forced(sess, call, args):
     x = _arg(args, "x")
     names = _named_list(x, call)
     envir = _arg(args, "envir")
@@ -511,7 +539,8 @@ def _get(sess, call, args):
 
 
 def get0(sess, call, args):
-    return Callback(framed(_get0(sess, call, args), call, "get0"))
+    # (its arguments run in get0's frame: a call-less warning in ifnotfound names get0's call, R 4.5.3, #16133)
+    return Callback(framed(_get0(sess, call, args), call, "get0"), frame_call=call)
 
 
 def _get0(sess, call, args):
@@ -533,7 +562,14 @@ def mget(sess, call, args):
         raise RError("invalid first argument", call)
     if any(n is None for n in x.data):
         raise NotSupported("mget() of NA as a name")
-    mode = _mode(_arg(args, "mode"), call)
+    # (one mode for every name, or one per name: R 4.5.3, #16133)
+    m = _arg(args, "mode")
+    if isinstance(m, RVector) and m.type == "character" and len(m.data) > 1:
+        if len(m.data) != len(x.data):
+            raise RError("wrong length for '%s' argument" % "mode", call)
+        modes = [_mode(RVector("character", [e]), call) for e in m.data]
+    else:
+        modes = [_mode(m, call)] * len(x.data)
     inherits = _arg(args, "inherits")
     inherits = False if inherits is None else _flag(inherits, "inherits")
     frame = _where(sess, args, call, "mget()")
@@ -552,7 +588,7 @@ def mget(sess, call, args):
         for i, name in enumerate(x.data):
             if name == "":
                 raise RError("invalid name in position %d" % (i + 1), call)
-            v = find(sess, frame, name, inherits, mode, "mget")
+            v = find(sess, frame, name, inherits, modes[i], "mget")
             if v is _NOT_FOUND:
                 if missing is MISSING:
                     # (R names no call, even inside a function: "Error: value for 'a' not found", in curly quotes)
@@ -654,6 +690,9 @@ def topenv(sess, call, args):
             # (the empty environment is never one: R 4.5.3, topenv(emptyenv(), matchThisEnv = emptyenv()) is global)
             break
         if frame is target or frame is BASE_ENV.frame:
+            return _env(frame)
+        # (an environment binding .packageName is a package's, so top level: R 4.5.3, #16133)
+        if not isinstance(frame, SpecialFrame) and ".packageName" in getattr(frame, "bindings", ()):
             return _env(frame)
         if isinstance(frame, SpecialFrame):
             raise NotSupported("topenv() of an environment on the search path")

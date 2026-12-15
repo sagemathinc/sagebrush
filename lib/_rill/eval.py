@@ -50,7 +50,8 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require"} | _T_F_DISTRIBU
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
 # (sample and sample.int force their arguments in R's order, which depends on the population: rng.py)
-CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int"}
+CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int",
+                 "list2env"}
 LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate", "plot"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
@@ -60,8 +61,9 @@ EMPTY_DOT = object()
 
 
 class _Frame:
-    """A closure invocation. The lexical parent can outlive its invocation."""
-    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall")
+    """A closure invocation. The lexical parent can outlive its invocation.  unformal: the formals rm() took out,
+    which, bound again, are new bindings in R's order of the frame's names (envs.order)."""
+    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "unformal")
 
     def __init__(self, closure, call, via_recall):
         self.parent = closure.enclosing
@@ -72,6 +74,7 @@ class _Frame:
         self.closure = closure
         self.call = call
         self.via_recall = via_recall
+        self.unformal = None
 
 
 class _AliasCall(Lang):
@@ -102,6 +105,10 @@ class EnvFrame:
         self.via_recall = False
         self.size = size
         self.removed = False
+
+
+# (the search for a function, resumed past the global environment: packages and base are left)
+_PAST_GLOBAL = object()
 
 
 class _Promise:
@@ -625,22 +632,26 @@ class Session:
         return e.args[i][1]
 
     def _find_function(self, call, frame, konts, candidate=None):
+        """The function a call names: the first binding that is a function, from frame out (a promise forced on the
+        way, eval's "find_function" continuation resuming past its frame), then packages and base."""
         if isinstance(candidate, (RClosure, RBuiltin)):
             return self._invoke(candidate, call, konts)
         name = call.fn.name
         scoped = self._data_function(name)
         if scoped is not None:
             return self._invoke(scoped, call, konts)
-        while True:
+        while frame is not _PAST_GLOBAL:
             candidate, owner = self._binding(name, frame)
             if isinstance(candidate, (RClosure, RBuiltin)):
                 return self._invoke(candidate, call, konts)
+            # (a promise is forced and its value tried, the global environment's too: delayedAssign("f",
+            # function(x) x * 2); f(3) is 6, R 4.5.3; a value that isn't a function goes on past its frame)
+            if isinstance(candidate, _Promise):
+                konts.append(("find_function", call, _PAST_GLOBAL if owner is None else owner.parent))
+                return "eval", candidate, None
             if owner is None:
                 break
             frame = owner.parent
-            if isinstance(candidate, _Promise):
-                konts.append(("find_function", call, frame))
-                return "eval", candidate, None
             if candidate is MISSING:
                 raise _missing_error(name)
         # (an attached package's function comes before base's, and before base's special forms: packages.py)
@@ -1571,6 +1582,10 @@ def _argument_order(name, sig, plan, count):
         if name in FORMAL_ORDER:
             fs = sig.formals
             order.sort(key=lambda j: fs.index(plan[j]))
+        if name == "rm" and "envir" in plan:
+            # (R 4.5.3's rm forces pos only through envir's default: rm(z, pos = {x <- 1; 1}, envir = e) leaves x
+            # alone, #16133)
+            order = [j for j in order if plan[j] != "pos"]
         if name == "cut" and "breaks" not in plan:
             # (R 4.5.3's cut.default forces only x before its missing breaks is an error:
             # cut(1:3, labels = print("L")) prints nothing)
