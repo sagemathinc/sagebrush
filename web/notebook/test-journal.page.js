@@ -1552,6 +1552,34 @@ async function syncReleaseOrder() {
   await close(w, hdb);
 }
 
+// Mutant: awaiting tellAcked in dropContents holds the workspace lock that B's queued ack needs.
+async function syncEmptyTrash() {
+  const { w, hdb } = await active(), keep = N.SYNC_DEBT.nsCount;
+  await synced(async () => {
+    const a = await w.create("/A.ipynb", { content: doc([["a", "A"]]) });
+    const b = await w.create("/B.ipynb", { content: doc([["a", "B"]]) });
+    const A = store(w, hdb, a.ref), B = store(w, hdb, b.ref);
+    try {
+      N.SYNC_DEBT.nsCount = 2;
+      await A.load();
+      const d = await B.load(), { gen, client } = (await jState(hdb, b.ref)).slot;
+      await w.remove(a.path);
+      const root = { gen, client, upTo: 1 }, sent = await B.markSentUpTo({ ...root, fgen: 1 });
+      const full = await N.readDebt(hdb);
+      const save = B.save({ ...d, cells: [{ id: "a", code: "x = 1" }], baseRev: d.rev }, { base: d });
+      await Promise.resolve();
+      const [out, ack, gone] = await Promise.all([save, B.ackedUpTo(root), w.emptyTrash()]);
+      const debt = await N.readDebt(hdb);
+      check(full.count === 2 && sent.n === 1 && out.saved && ack.n === 1 && gone === 1 && debt.count === 0 && debt.bytes === 0,
+        "shared debt: B saves and acknowledges its root while Empty Trash deletes A: " + J({ full, sent: sent.n, saved: out.saved, ack: ack.n, gone, debt }));
+    } finally {
+      N.SYNC_DEBT.nsCount = keep;
+      await close(A, B);
+    }
+  });
+  await close(w, hdb);
+}
+
 async function syncSharedDebt() {
   // (first, with no other debt in the history database: one patch for the whole namespace)
   const { w, hdb } = await active();
@@ -2403,7 +2431,7 @@ async function idlessWithHistoryLeft() {
   await close(w);
   hdb.close();
 }
-const CASES = [syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, unackedCount, workspaceMade, inactive, saves, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
+const CASES = [syncEmptyTrash, syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, unackedCount, workspaceMade, inactive, saves, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
   // (last: its pull's page writes a cursor row, which the early cases' recount of every row doesn't measure)
   arrivingStarted, startTooLarge, bundleSynced];
 export async function run() {
