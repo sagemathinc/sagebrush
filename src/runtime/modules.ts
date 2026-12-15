@@ -685,8 +685,11 @@ newBuiltinModule("sys", (m) => {
   fn(m, "getrecursionlimit", () => limit);
   fn(m, "setrecursionlimit", (n: any) => ((limit = Number(n)), null));
   fn(m, "exit", (code: any = undefined) => {
-    // sys.exit(None) has empty args, unlike an explicit raise SystemExit(None).
-    throw markRaised(code == null ? T.SystemExit() : T.SystemExit(code));
+    // CPython normalizes the value as an exception: keep an existing instance,
+    // otherwise None means no arguments and a tuple supplies the arguments.
+    if (code == null) throw markRaised(T.SystemExit());
+    if (isinstance(code, T.SystemExit)) throw markRaised(code);
+    throw markRaised(isinstance(code, T.tuple) ? callObj(T.SystemExit, code) : T.SystemExit(code));
   });
   // (sys._getframe and _getframemodulename: index.ts)
   Object.assign(m, sysExtras);

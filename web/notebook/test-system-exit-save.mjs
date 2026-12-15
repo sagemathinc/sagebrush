@@ -5,11 +5,8 @@
 import assert from "node:assert/strict";
 import { browser } from "../agents/a14-cases.mjs";
 
-const exits = [
-  ["sys.exit()", ""], ["sys.exit(0)", "0"], ["sys.exit(None)", ""], ["sys.exit(1)", "1"],
-  ["sys.exit('msg')", "msg"], ["raise SystemExit", ""], ["raise SystemExit('bad exit')", "bad exit"],
-  ["raise SystemExit(None)", "None"], ["sys.exit(False)", "False"],
-];
+import exits from "../../test/notebook-exits.cjs";
+
 const B = await browser();
 try {
   const page = await B.tab();
@@ -18,23 +15,23 @@ try {
   async function run(mode, codes) {
     const cells = codes.map((code, i) => ({ id: "exit" + i, code }));
     return page.ev(`(async () => {
-      const { IdbStore, openDb, toIpynb } = await import("/sagebrush-notebook.js");
+      const { IdbStore, openDb, fromFile, toIpynb } = await import("/sagebrush-notebook.js");
       const nb = sagebrush.notebook;
       const store = new IdbStore(await openDb(), crypto.randomUUID(), ${JSON.stringify({ mode, cells })});
       await nb.attach(store);
       nb.setReactive(false);
       for (const cell of nb.cells()) await nb.run(cell);
       await nb.saved();
-      const saved = JSON.parse(toIpynb(await store.load()));
+      const first = toIpynb(await store.load());
+      const saved = JSON.parse(toIpynb(fromFile("x.ipynb", first)));
       return nb.cells().map((c, i) => ({ shown: c.out.textContent, outputs: saved.cells[i].outputs }));
     })()`, {}, 60000);
   }
   for (const mode of ["python", "sage"]) {
     // exit() and quit() give no output in ipykernel. Here only the Console installs them.
-    const rows = await run(mode, ["import sys", ...exits.map(([code]) => code), "exit()", "quit()", "print('after')"]);
-    for (const [i, [code, evalue]] of exits.entries()) {
-      const line = evalue ? "SystemExit: " + evalue : "SystemExit";
-      assert.deepEqual(rows[i + 1], { shown: line + "\n", outputs: [{ output_type: "error", ename: "SystemExit", evalue, traceback: [line] }] }, mode + " " + code);
+    const rows = await run(mode, ["import sys", ...exits.map(({ code }) => code), "exit()", "quit()", "print('after')"]);
+    for (const [i, { code, error }] of exits.entries()) {
+      assert.deepEqual(rows[i + 1], { shown: error.traceback.join("\n") + "\n", outputs: [error] }, mode + " " + code);
     }
     for (const row of rows.slice(-3, -1)) assert.equal(row.outputs[0].ename, "NameError");
     assert.equal(rows.at(-1).shown, "after\n");

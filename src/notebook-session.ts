@@ -63,6 +63,7 @@
 // whose function is running, whose output area should receive it.
 import { initParser, R, libDir, packageModuleNames, optionalModuleNames } from "./compile";
 import { typeName } from "./runtime/object";
+import { cpCount, onBoundaries } from "./runtime/strpos";
 import { needsMore, completeIn, ipythonSyntax, ipythonCleanup } from "./interactive";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory } from "./magic-syntax";
 import { magmaToPython, MagmaSyntaxError, MagmaSession } from "./magma";
@@ -123,7 +124,35 @@ export function exitText(code: unknown): string {
   } catch {
     return "(an exit status that could not be written as text)";
   }
-  return t.length > STATUS_MAX ? `${t.slice(0, STATUS_MAX)}… (${t.length - STATUS_MAX} more characters)` : t;
+  if (t.length <= STATUS_MAX) return t;
+  const n = cpCount(t);
+  if (n <= STATUS_MAX) return t;
+  return `${prefix(t, STATUS_MAX)}… (${n - STATUS_MAX} more characters)`;
+}
+
+// First n code points, without making a copy or an index of the whole string.
+function prefix(s: string, n: number): string {
+  if (s.length <= n) return s;
+  let i = 0;
+  while (n-- > 0 && i < s.length) i += s.codePointAt(i)! > 0xffff ? 2 : 1;
+  return s.slice(0, i);
+}
+
+// add_note appends strings to the exception's list. Share the status budget
+// across the value and all note lines, even for a list of empty strings.
+function exitNotes(exc: any, value: string): string {
+  if (!Array.isArray(exc.__notes__)) return "";
+  let left = STATUS_MAX - cpCount(value), text = "";
+  for (const item of exc.__notes__) {
+    if (left <= 0) break;
+    const note = unbox(item);
+    if (typeof note !== "string") continue;
+    const part = prefix(note, left - 1);
+    text += "\n" + part;
+    if (part.length < note.length) return text + "…";
+    left -= 1 + cpCount(part);
+  }
+  return text;
 }
 
 /** How a SystemExit's status ends a cell, by Python's rule (its type, not
@@ -219,7 +248,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
           const n = room();
           if (s.length > n) {
             if (n > 0) {
-              this.buf.push(s.slice(0, n));
+              // The stream budget counts UTF-16 units. Leave a pair that cannot fit for the cut.
+              this.buf.push(s.slice(0, onBoundaries(s, 0, n) ? n : n - 1));
               used.item += n;
               used.run += n;
             }
@@ -470,7 +500,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         if (mode === "cell") {
           const ename = typeName(exc), evalue = exitText(exc);
           const line = evalue ? `${ename}: ${evalue}` : ename;
-          tagged({ exception: { ename, evalue } }, () => R.stderr.write(line + "\n"));
+          tagged({ exception: { ename, evalue } }, () => R.stderr.write(line + exitNotes(exc, evalue) + "\n"));
           return false;
         }
         // Keep process status semantics for the Console and translated code.
