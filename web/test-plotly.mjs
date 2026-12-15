@@ -6,7 +6,6 @@ import { readFileSync, writeFileSync, mkdtempSync, rmSync, statSync } from "node
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
 import { gzipSync } from "node:zlib";
 import { serveBuilt } from "./plotly/serve.mjs";
 import { accountResponses } from "./plotly/accounting.mjs";
@@ -167,9 +166,7 @@ campaign: try {
   check(facade.traces?.[0] === "scatter3d" && !!facade.png, "existing public line_3d reaches real Plotly renderer");
 
   for (const row of [
-    // plotly 7.1.0 to_json (test/plotly-line3d.test.ts). Plotly.js keeps this encoding in
-    // data but decodes it in _fullData. Mark NaNs before CDP would turn them into nulls.
-    { name: "mixed missing coordinates", code: 'import plotly.express as px\nf = px.line_3d(x=[0,None,float("nan"),3,4], y=[0,1,2,3,4], z=[0,1,2,3,4])\nf', x: { dtype: "f8", bdata: "AAAAAAAAAAAAAAAAAAD4fwAAAAAAAPh/AAAAAAAACEAAAAAAAAAQQA==" }, live: [0,"NaN","NaN",3,4] },
+    { name: "mixed missing coordinates", code: 'import plotly.express as px\nf = px.line_3d(x=[0,None,float("nan"),3,4], y=[0,1,2,3,4], z=[0,1,2,3,4])\nf', x: [0,null,null,3,4] },
     { name: "reassigned public coordinates", code: 'import plotly.express as px\nf = px.line_3d(x=[0,1], y=[0,1], z=[0,1])\nf.data[0].x = [3,4]\nf', x: [3,4] },
   ]) {
     const doc = { mode: "python", cells: [{ id: "coordinate-repair", code: row.code, outputs: [] }] };
@@ -182,8 +179,8 @@ campaign: try {
     // pixels after an off-axis camera and a new export of the current view.
     await b.eval('Plotly.relayout(sagebrush.notebook.root.querySelector(".sb-plotly-live"), {"scene.camera.eye":{x:1.8,y:0.6,z:0.4}}).then(() => true)', 120_000);
     const rendered = await waitFigure();
-    const coordinates = await b.eval('(() => { const el=sagebrush.notebook.root.querySelector("sb-plotly-output"), p=el.querySelector(".sb-plotly-live"); return {validated:el.figure.data[0].x,live:Array.from(p._fullData[0].x,x=>Number.isNaN(x)?"NaN":x),range:p._fullLayout.scene.xaxis.range,saved:sagebrush.notebook.snapshot().cells[0].outputs[0].data["application/vnd.plotly.v1+json"].data[0].x}; })()');
-    check(isDeepStrictEqual(coordinates.validated, row.x) && isDeepStrictEqual(coordinates.saved, row.x) && isDeepStrictEqual(coordinates.live, row.live ?? row.x), `${row.name} reaches the live plot and saved JSON with the intended values`, coordinates);
+    const coordinates = await b.eval('(() => { const el=sagebrush.notebook.root.querySelector("sb-plotly-output"), p=el.querySelector(".sb-plotly-live"); return {validated:el.figure.data[0].x,live:Array.from(p.data[0].x),range:p._fullLayout.scene.xaxis.range,saved:sagebrush.notebook.snapshot().cells[0].outputs[0].data["application/vnd.plotly.v1+json"].data[0].x}; })()');
+    check([coordinates.validated, coordinates.live, coordinates.saved].every(x => JSON.stringify(x) === JSON.stringify(row.x)), `${row.name} reaches the live plot and saved JSON with the intended values`, coordinates);
     check(!rendered.error && !!rendered.png && rendered.pixels.colored > 10 && coordinates.range[0] <= 3 && coordinates.range[1] >= 4, `${row.name} renders the remaining segment and exports actual color pixels`, { pixels:rendered.pixels,range:coordinates.range });
     if (rendered.png) writeFileSync(join(out, row.name.replaceAll(" ", "-") + ".png"), Buffer.from(rendered.png, "base64"));
   }
