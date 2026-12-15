@@ -128,25 +128,6 @@ _CLASS_BYTES = 2048
 
 _CYCLIC_CLASS_BYTES = 2 * _CLASS_BYTES
 _CYCLIC_POINT_BYTES = 24
-_HEAP_CHECK_BYTES = 1 << 20
-
-
-def _heap_admit(need, what):
-    """need bytes admitted against the heap free now (_capacity's figure less what is in use; where the host can't
-    say what is in use, the collection allowance alone decides): a refusal in words rather than the host's abort."""
-    import _capacity
-    f = getattr(_sys, "_sagebrush_heap_used", None)
-    try:
-        used = f() if callable(f) else None
-    except Exception:
-        used = None
-    if used is None:
-        return
-    free = max(0, _capacity.heap_figure() - int(used))
-    if need > free:
-        e = _m._memory_error(_m._memguard.memory_guard(what, need, free, "one collection"))
-        e.capacity = _capacity.capacity()
-        raise e
 
 
 def _classes_refusal(n, count, allow, group=None, each=_CLASS_BYTES):
@@ -329,8 +310,8 @@ def conjugacy_classes(G):
             # (the heap free now is read, after a full collection, only for a list of at least _HEAP_CHECK_BYTES:
             # a smaller one is admitted by the collection allowance alone, as a forced collection in a heap near its
             # limit can abort it)
-            if m * each >= _HEAP_CHECK_BYTES:
-                _heap_admit(m * each, "A list of %d conjugacy classes of a cyclic group of order %d" % (m, m))
+            if m * each >= _m._HEAP_CHECK_BYTES:
+                _m._heap_admit(m * each, "A list of %d conjugacy classes of a cyclic group of order %d" % (m, m))
             powers, p = [], tuple(range(1, n + 1))
             for k in range(m):
                 powers.append(p)

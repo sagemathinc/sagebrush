@@ -377,6 +377,18 @@ for (const poll of [false, true]) {
     "last_saved: 64 bytes below the UTF-8 limit, omit the stamp and reopen");
   t.store.close();
 }
+{
+  const t = await open(undefined, { writes: true });
+  const stamp = (text) => t.store.stampHistory(text, t.store.path);
+  const source = (n) => JSON.stringify({ metadata: { padding: "α" + "x".repeat(n) } });
+  const room = MAX_NOTEBOOK_BYTES - Buffer.byteLength(stamp(source(0)));
+  const exact = stamp(source(room));
+  ok(Buffer.byteLength(exact) === MAX_NOTEBOOK_BYTES && exact.includes('"last_saved"'),
+    "last_saved: keep the stamp at exactly the byte limit");
+  const over = source(room + 1);
+  ok(stamp(over) === over, "last_saved: skip the stamp one byte beyond the limit");
+  t.store.close();
+}
 // The stamp is part of a real save only. A clock change alone never makes another write.
 {
   const t = await open(undefined, { writes: true });
@@ -813,6 +825,24 @@ for (const latest of ["refused", "queued", "readOnly"]) {
     ok(!t.store.unsynced() && t.p.writes.length === 1 && t.p.text.includes(code) && back.cells[0].code === code, `reconnect writes only the latest ${latest} edit`);
   }
   t.store.close();
+}
+// (#6279 with #13994) a "Can't open" placeholder saved in the refused state after a refused real edit, with an ARCHIVED
+// write pending: kept as the refused document, but never the newest own one, so the reconnect's resumed write is the
+// real edit and the placeholder is never written over the file
+for (const stamped of [false, true]) {
+  const t = await openWithDrafts(memKv());
+  const bad = await open("{bad"), ph = bad.doc; // (this page's placeholder)
+  t.p.fail.write = [{ err: Object.assign(new Error("archived"), { code: "ARCHIVED" }) }];
+  t.store.markEdited();
+  await t.store.save(docOf("x = 2")).catch(() => {});
+  t.store.markEdited();
+  await t.store.save(docOf("x = 3")).catch(() => {});
+  const phRefused = await t.store.save(ph, stamped ? { stamp: t.store.stamp() } : null).then(() => false, (e) => !!e);
+  t.s.emit("authLapse");
+  t.s.emit("reconnected"); await t.c.settle();
+  const back = await t.store.load();
+  ok(phRefused && t.p.writes.length === 1 && t.p.text.includes("x = 3") && !/Can't open/.test(t.p.text) && back.cells[0].code === "x = 3", `a placeholder kept while refused (${stamped ? "stamped" : "unstamped"}) is never the reconnect's resumed write: ` + JSON.stringify({ phRefused, writes: t.p.writes.length, back: back.cells[0].code }));
+  t.store.close(); bad.store.close();
 }
 
 // 1: edits made while a write is out, saved one after another as the notebook does: the newest reaches the file

@@ -109,12 +109,12 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax and the names of the complex maximum/minimum/fmax/fmin loops (NumPy's ordering of complex numbers), not a limit"
  },
- "src/runtime/numpy.ts :: cmaxmin :: maximum: { f: (x, y) => (x !== x || y !== y ? NaN : Math.max(x, y)), c: cmaxmin(true, false) }, #0": {
+ "src/runtime/numpy.ts :: cmaxmin :: maximum: { f: (x, y) => (x !== x ? x : y !== y ? y : Math.max(x, y)), c: cmaxmin(true, false) }, #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax and the names of the complex maximum/minimum/fmax/fmin loops (NumPy's ordering of complex numbers), not a limit"
  },
- "src/runtime/numpy.ts :: cmaxmin :: minimum: { f: (x, y) => (x !== x || y !== y ? NaN : Math.min(x, y)), c: cmaxmin(false, false) }, #0": {
+ "src/runtime/numpy.ts :: cmaxmin :: minimum: { f: (x, y) => (x !== x ? x : y !== y ? y : Math.min(x, y)), c: cmaxmin(false, false) }, #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax and the names of the complex maximum/minimum/fmax/fmin loops (NumPy's ordering of complex numbers), not a limit"
@@ -543,5 +543,10 @@
   "class": "3",
   "owner": "NumPy shim",
   "row": "src-11"
+ },
+ "src/runtime/numpy.ts :: resultType :: maximum: (x, y) => `(${x} !== ${x} ? ${x} : ${y} !== ${y} ? ${y} : ${x} > ${y} ? ${x} : ${y})`, #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the fast kernel's expression for NumPy's maximum loop (the NaN operand itself, else the larger), not a limit"
  }
 }

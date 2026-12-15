@@ -173,8 +173,11 @@ function notebookRuns(r, cmd, args, port, dir, ms = 90_000, stats = {}) {
 
 // ---- `sagebrush notebook`'s Stop wakes a time.sleep at once (src/notebook.ts:
 // requestCtrlC, bit 0 set and the word notified, as Ctrl-C does): a cell
-// sleeping 30 s, Stop sent 2 s in, its KeyboardInterrupt within 5 s of it
-function notebookStopsSleep(r, cmd, args, port, dir, ms = 90_000) {
+// sleeping 30 s, Stop sent once the cell says it is inside the sleep's try (not
+// after a fixed delay: under load a fresh session may not have started the cell
+// yet, and a Stop then cancels it or lands outside the try), its KeyboardInterrupt
+// within 5 s of it.  Each way it can fail says which, loudly.
+function notebookStopsSleep(r, cmd, args, port, dir, ms = 90_000, startMs = 60_000) {
   return new Promise((resolve) => {
     const p = r.spawn(cmd, [...args, "notebook", dir, "--port", String(port), "--no-browser"], { stdio: ["ignore", "pipe", "pipe"] });
     let out = "", err = "", started = false, settled = false, stopAt = 0;
@@ -198,7 +201,8 @@ function notebookStopsSleep(r, cmd, args, port, dir, ms = 90_000) {
         const first = await fetch(`http://127.0.0.1:${at}/?token=${token}`, { redirect: "manual" });
         const cookie = (first.headers.get("set-cookie") ?? "").split(";")[0];
         const base = `http://127.0.0.1:${at}/nb/t.ipynb/api/session/s2`;
-        let line = "", text = "";
+        let line = "", text = "", inSleep = null;
+        const sleeping = new Promise((res) => { inSleep = res; });
         const events = r.request(`${base}/events`, { headers: { cookie } }, (res) => {
           res.setEncoding("utf8");
           res.on("data", (d) => {
@@ -212,17 +216,25 @@ function notebookStopsSleep(r, cmd, args, port, dir, ms = 90_000) {
               try { msg = JSON.parse(l.slice(6)); } catch { return done(`an event that isn't JSON: ${l.slice(0, 200)}`); }
               if (msg.id !== 1) continue;
               if (msg.stream === "stdout") text = keep(text, msg.text);
+              if (text.startsWith("sleeping\n")) inSleep();
               if (msg.done) {
-                const after = stopAt ? Date.now() - stopAt : -1;
-                done(text === "KI\n" && after >= 0 && after < 5000 ? true : `the cell printed ${JSON.stringify(text.slice(0, 60))}, ${after} ms after Stop`);
+                const why = msg.error ? ` (${JSON.stringify(msg.error).slice(0, 200)})` : "";
+                if (!stopAt) return done(`the cell ended before Stop was sent: it printed ${JSON.stringify(text.slice(0, 60))}${why}`);
+                const after = Date.now() - stopAt;
+                done(text === "sleeping\nKI\n" && after < 5000 ? true : `the cell printed ${JSON.stringify(text.slice(0, 60))}, ${after} ms after Stop${why}`);
               }
             }
           });
         });
         events.on("error", (e) => done(`the events: ${e.message}`));
         events.end();
-        await fetch(`${base}/send`, { method: "POST", headers: { cookie }, body: JSON.stringify({ id: 1, code: "import time\ntry:\n    time.sleep(30)\nexcept KeyboardInterrupt:\n    print('KI')" }) });
-        await sleep(2000);
+        await fetch(`${base}/send`, { method: "POST", headers: { cookie }, body: JSON.stringify({ id: 1, code: "import time\ntry:\n    print('sleeping', flush=True)\n    time.sleep(30)\nexcept KeyboardInterrupt:\n    print('KI')" }) });
+        // (Stop once the cell is inside the try: it said so; a loud failure if it never does)
+        let late = null;
+        const inside = await Promise.race([sleeping.then(() => true), new Promise((res) => { late = setTimeout(() => res(false), startMs); })]);
+        clearTimeout(late);
+        if (settled) return;
+        if (!inside) return done(`the cell didn't say it was sleeping within ${startMs / 1000} s: it printed ${JSON.stringify(text.slice(0, 60))}; the server said: ${said()}`);
         stopAt = Date.now();
         await fetch(`${base}/interrupt`, { method: "POST", headers: { cookie }, body: JSON.stringify({ upTo: 1 }) });
       } catch (e) {

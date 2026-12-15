@@ -1,5 +1,5 @@
 // Magma rows: sequences (cat over finite fields).
-import { test, assert, WALL, CLI } from "./_shared";
+import { test, assert, WALL, CLI, magmaToPython } from "./_shared";
 
 test("cat into a finite field of more entries than one collection holds is refused in words, and the session continues", () => {
   const { spawnSync } = require("node:child_process");
@@ -22,15 +22,184 @@ test("cat into a finite field of more entries than one collection holds is refus
 
 test("cat of two sequences already over one finite field is not counted against that bound: their elements are kept", () => {
   const { spawnSync } = require("node:child_process");
-  const src = "F := GF(4); S := [F | 1 : i in [1..600000]]; T := S cat S; print #T, Universe(T) eq F;\n\"continued\";\n";
+  const src = [
+    "F := GF(4);",
+    // Inferred field, as in Magma's test_stdin_cat_finite_fields transcript.
+    "S := [GF(4).1] cat [GF(4).1]; print Universe(S), S;",
+    // A copy has its own slots, including the holes. Both operands can be the same sequence.
+    "A := [F|1]; A[3] := F!1; B := A; C := B cat B; B[1] := F!0; print A, B, C;",
+    "A cat:= A; D := A; A[1] := F!0; print D eq C, A[4];",
+    "S := [F | 1 : i in [1..600000]]; T := S cat S; print #T, Universe(T) eq F;",
+    '"continued";',
+  ].join("\n") + "\n";
   const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
   const out = r.stdout.replace(/\s+/g, " ");
   assert.equal(r.signal, null, out.slice(-400) + r.stderr.slice(-400));
-  assert.ok(out.includes("1200000 true") && out.includes("continued"), out);
-  // (in a small heap a cat of the field's own elements copies no more than before: doubled to 960000 at 96 MiB)
-  const dbl = "F := GF(4); a := F.1; S := [F | a : i in [1..30000]];\n" + "S := S cat S;\n".repeat(4) + "print #S; print #(S cat S);\n\"continued\";\n";
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(out.trim(), "Finite field of size 2^2 [ F.1, F.1 ] [ 1, undef, 1 ] [ 0, undef, 1 ] [ 1, undef, 1, 1, undef, 1 ] true 1 1200000 true continued");
+  // Start below the load-heap budget's 20000-element floor. The first four
+  // doublings fit comfortably. The last two must fit or refuse in words.
+  const dbl = [
+    "F := GF(4); a := F.1; S := [F | a : i in [1..15000]];",
+    "S := S cat S;\n".repeat(4),
+    "print #S;",
+    "print #((S cat S) cat (S cat S));",
+    '"continued";',
+  ].join("\n") + "\n";
   const d = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: dbl, encoding: "utf8", timeout: WALL(120000) });
-  const dout = d.stdout.replace(/\s+/g, " ");
-  assert.equal(d.signal, null, dout.slice(-400) + d.stderr.slice(-400));
-  assert.ok(dout.includes("480000 960000") && dout.includes("continued"), dout);
+  assert.equal(d.signal, null, d.stdout + d.stderr);
+  assert.equal(d.status, 0, d.stdout + d.stderr);
+  const dout = d.stdout.trim().replace(/\s+/g, " ");
+  if (dout !== "240000 960000 continued") {
+    assert.match(dout, /^240000 >> .* Runtime error: Not enough memory for this computation\. A concatenation of (480000|960000) finite field entries needs about .* continued$/);
+  }
+});
+
+function savedCopies(doublings: number, rounds: number, heap: number) {
+  const { spawnSync } = require("node:child_process");
+  const src = [
+    "F := GF(4);",
+    "S := [F | F.1 : j in [1..15000]];",
+    "S := S cat S;\n".repeat(doublings),
+    "history := [* *];",
+    `for i in [1..${rounds}] do`,
+    "    S cat:= [F!i];",
+    "    history[i] := S;",
+    "end for;",
+    "print #S, #history;",
+    '"continued";',
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [`--max-old-space-size=${heap}`, CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  const out = r.stdout.trim().replace(/\s+/g, " ");
+  const size = 15000 * 2 ** doublings;
+  if (out === `${size + rounds} ${rounds} continued`) return;
+  // At 96 MiB the fifth doubling may itself refuse. An append that
+  // refuses must leave S and history at the last completed iteration.
+  const refusal = /^>> .*? Runtime error: Not enough memory for this computation\. A concatenation of (\d+) finite field entries needs about /;
+  assert.match(out, refusal);
+  const start = doublings === 5 && Number(out.match(refusal)![1]) === size ? size / 2 : size;
+  const end = out.match(/ (\d+) (\d+) continued$/);
+  assert.ok(end, out);
+  const saved = Number(end[2]);
+  assert.ok(saved <= rounds, out);
+  assert.equal(Number(end[1]), start + saved, out);
+  if (saved < rounds) assert.ok(out.includes(`A concatenation of ${start + saved + 1} finite field entries`), out);
+}
+
+test("finite field cat:= with 7 saved copies at 96 MiB completes or refuses in words", () => savedCopies(4, 7, 96));
+test("finite field cat:= with 24 saved copies at 96 MiB completes or refuses in words", () => savedCopies(5, 24, 96));
+test("finite field cat:= with 24 saved copies at 128 MiB completes or refuses in words", () => savedCopies(5, 24, 128));
+
+test("finite field cat checks both the collection allowance and the free heap before copying slots", () => {
+  const { spawnSync } = require("node:child_process");
+  // 32768 slots at 48 bytes each fit exactly in 1536 KiB. Shorten the
+  // live heap by one byte, then the collection allowance by one KiB.
+  const need = 32768 * 48;
+  const py = [
+    "import sys, _capacity, _magma as m",
+    "F = m.GF(4)",
+    "x = F.K.gen()",
+    "for U in (F, None):",
+    "    S = m.MSeq([x] * 16384, U)",
+    `    for m._COLLECT_MAX, free in [(1536, ${need}), (1536, ${need - 1}), (1535, ${need})]:`,
+    "        sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - free",
+    "        try:",
+    "            T = m._cat(S, S)",
+    "            print(len(T), T[0] is x, T[-1] is x)",
+    "        except m.MagmaError as e:",
+    "            print(e.what, e.need_bytes, e.limit_bytes)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const what = "A concatenation of 32768 finite field entries";
+  assert.equal(r.stdout, `32768 True True\n${what} ${need} ${need - 1}\n${what} ${need} ${need - 1024}\n`.repeat(2));
+});
+
+test("growing a finite field sequence with cat:= reads the live heap only logarithmically", () => {
+  const { spawnSync } = require("node:child_process");
+  // Count only after import. Each real read forces two full collections.
+  // A regression still counts every call, without waiting for 76000 GCs.
+  const py = [
+    "import sys, _magma",
+    "read = sys._sagebrush_heap_used",
+    "reads = 0",
+    "def counted():",
+    "    global reads",
+    "    reads += 1",
+    "    if reads <= 40:",
+    "        return read()",
+    "sys._sagebrush_heap_used = counted",
+    magmaToPython([
+      "F := GF(4); S := [F|];",
+      "for i in [1..60000] do S cat:= [F!i]; end for;",
+      "print #S, Universe(S) eq F, S[1], S[#S];",
+    ].join("\n")),
+    "print(reads)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=512", CLI, "-c", py], { encoding: "utf8", timeout: WALL(180000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  const [result, count] = r.stdout.trim().split("\n");
+  assert.equal(result, "60000 true 1 0", r.stdout);
+  assert.ok(Number(count) >= 2 && Number(count) <= 40, r.stdout);
+});
+
+test("finite field cat spends measured space and refreshes before refusing a copy", () => {
+  const { spawnSync } = require("node:child_process");
+  // Three copies fit the reading. The fourth needs a fresh one. A smaller
+  // collection allowance must refuse even with credit for another copy.
+  const py = [
+    "import sys, _capacity, _magma as m",
+    "n = 32768",
+    "need = n * 48",
+    "free = 3 * need",
+    "sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - free",
+    "def attempt(size=n, old=0):",
+    "    try:",
+    "        m._admit_field_cat(size, old)",
+    "        print('ok')",
+    "    except m.MagmaError as e:",
+    "        print(e.need_bytes, e.limit_bytes)",
+    "attempt()",
+    "free = need - 1",
+    "m._COLLECT_MAX = 1535",
+    "attempt()",
+    "m._COLLECT_MAX = 1536",
+    "attempt(); attempt(); attempt()",
+    "free = need",
+    "attempt()",
+    // A growing cat:= still needs headroom for the next copy and new element.
+    "m._COLLECT_MAX = 4096",
+    "free = 2 * need + 48 + 1023",
+    "attempt(n, n - 1)",
+    "free = need + 47",
+    "attempt(n + 1, n)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, "ok\n1572864 1571840\nok\nok\n1572864 1572863\nok\nok\n1572912 1572911\n");
+});
+
+test("saving a finite field cat:= result forces the next append to check the heap", () => {
+  const { spawnSync } = require("node:child_process");
+  const py = [
+    "import sys, _capacity, _magma as m",
+    "F = m.GF(4)",
+    "n = 32768",
+    "S = m.MSeq([F.K.gen()] * n, F)",
+    "need = n * 48",
+    "free = 3 * need",
+    "sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - free",
+    "m._admit_field_cat(n, n - 1)",
+    "saved = m._own(S)",
+    // Growth alone would fit the old reading, but saved retains all n slots.
+    "free = need - 1",
+    "try:",
+    "    m._admit_field_cat(n + 1, n)",
+    "except m.MagmaError as e:",
+    "    print(e.what, e.need_bytes, e.limit_bytes)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, "A concatenation of 32769 finite field entries 1572912 1572863\n");
 });
