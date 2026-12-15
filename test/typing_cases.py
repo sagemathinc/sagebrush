@@ -448,3 +448,99 @@ def union_eq_sizes_and_probe():
 
 
 union_eq_sizes_and_probe()
+
+
+# ---- a tuple subclass with its own __bool__, __len__ and __getitem__ is its real items, as CPython's PyTuple_GET_SIZE
+# and PyTuple_GET_ITEM (#6498): a type alias's type_params, an argument's __parameters__ (its own __iter__ too), and an
+# unpacked argument's __typing_unpacked_tuple_args__
+def falsey_tuple_subclasses():
+    from typing import TypeAliasType, TypeVar
+    T = TypeVar("T")
+    S = type("S", (tuple,), {"__bool__": lambda self: False})
+    A = TypeAliasType("A", list[T], type_params=S((T,)))
+    print(A.__parameters__, A.__type_params__, A[int])
+    W = type("W", (tuple,), {"__bool__": lambda self: False, "__len__": lambda self: 0, "__getitem__": lambda self, i: ...})
+    I = type("I", (tuple,), {"__iter__": lambda self: iter(())})
+    for C in (S, W):
+        print(TypeAliasType("A", list[T], type_params=C((T,)))[int], TypeAliasType("B", int, type_params=C(())).__type_params__)
+        try:
+            TypeAliasType("D", int, type_params=C((TypeVar("E", default=int), T)))
+        except TypeError as e:
+            print("TypeError", e)
+
+        class G:
+            def __init__(self, p): self.__parameters__ = p
+            def __getitem__(self, a): return ("G", a)
+            def __repr__(self): return "G"
+        print(dict[T, G(C((T,)))].__parameters__, dict[T, G(C((T,)))][int])
+
+        class U:
+            def __init__(self, a): self.__typing_unpacked_tuple_args__ = a
+            def __repr__(self): return "U"
+        print(list[T][U(C((int, ...)))], dict[T, int][U(C((str,)))], tuple[T, ...][U(C((str, ...)))])
+    print(dict[T, G(I((T,)))][int])
+
+
+falsey_tuple_subclasses()
+
+
+# ---- review of #6498: an object whose __class__ only says tuple is no tuple (CPython's PyTuple_Check) for an
+# argument's __parameters__, an unpacked argument's __typing_unpacked_tuple_args__ and TypeAliasType's type_params;
+# a tuple subclass's real last item decides the ellipsis, then its own iterator gives the items
+def tuple_proxies_and_iterators():
+    from typing import TypeAliasType, TypeVar, Union
+    T = TypeVar("T")
+
+    class Proxy:
+        __class__ = tuple
+        def __init__(self, t): self._t = t
+        def __len__(self): return len(self._t)
+        def __getitem__(self, i): return self._t[i]
+        def __iter__(self): return iter(self._t)
+
+    class G:
+        __parameters__ = Proxy(())
+        def __getitem__(self, a): return ("G", a)
+        def __repr__(self): return "G"
+
+    class U:
+        def __init__(self, a): self.__typing_unpacked_tuple_args__ = a
+        def __repr__(self): return "U"
+    print(dict[T, G()][int], Union[T, G()][int], list[T][U(Proxy((int, ...)))])
+    u = U(None)
+    M = type("M", (tuple,), {"__getitem__": lambda self, i: ..., "__iter__": lambda self: iter((u,))})
+    u.__typing_unpacked_tuple_args__ = M((int,))
+    r = list[T][u]
+    I = type("I", (tuple,), {"__iter__": lambda self: iter((float,))})
+    print(r, r.__args__[0] is u, list[T][U(I((int,)))], list[T][U(I((int, ...)))])
+    for tp in (Proxy(()), type("P", (), {"__class__": tuple, "__len__": lambda self: 0})()):
+        try:
+            TypeAliasType("A", int, type_params=tp)
+        except TypeError as e:
+            print("TypeError", e)
+
+
+tuple_proxies_and_iterators()
+
+
+# ---- final review of #6498: the unpacked args' iterator is iterated through its own __next__, even when it is a list
+def unpacked_iterator_that_is_a_list():
+    from typing import TypeVar
+    T = TypeVar("T")
+
+    class I(list):
+        def __iter__(self): return self
+        def __next__(self): return next(self.types)
+
+    class Args(tuple):
+        def __iter__(self):
+            it = I([42])
+            it.types = map(type, list.__iter__(it))
+            return it
+
+    class U:
+        __typing_unpacked_tuple_args__ = Args((int,))
+    print(list[T][U()], dict[T, str][U()])
+
+
+unpacked_iterator_that_is_a_list()
