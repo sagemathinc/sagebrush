@@ -46,3 +46,22 @@ test("sparse [R,p] = chol of a non-positive-definite matrix: the q-by-n partial 
     "3 2 2",
   ]);
 });
+
+test("sparse single [R,p] = chol: the partial factor is q-by-n, n-by-q for 'lower' (Codex round 1 on #16547)", () => {
+  const out = lines(run([
+    "S = sparse(single([4 2; 2 -1]));",
+    "[R, p] = chol(S); fprintf('%d %d %d %s | ', p, size(R), class(R)); fprintf('%g ', full(R)); fprintf('\\n');",
+    "[L, p] = chol(S, 'lower'); fprintf('%d %d %d %s | ', p, size(L), class(L)); fprintf('%g ', full(L)); fprintf('\\n');",
+    "A = sparse(single([4 2 1 0; 2 5 3 1; 1 3 -9 2; 0 1 2 6]));",
+    "[R, p] = chol(A); fprintf('%d %d %d | ', p, size(R)); fprintf('%g ', full(R)); fprintf('\\n');",
+    "[L, p] = chol(A, 'lower'); fprintf('%d %d %d %d\\n', p, size(L), isequal(full(L), full(R)'));",
+    "[R, p] = chol(sparse(single([-1 2 0; 2 3 1; 0 1 4]))); fprintf('%d %d %d\\n', p, size(R));",
+  ].join("\n")));
+  assert.deepEqual(out, [
+    "2 1 2 single | 2 1",
+    "2 2 1 single | 2 1",
+    "3 2 4 | 2 0 1 2 0.5 1.25 0 0.5",
+    "3 4 2 1",
+    "1 0 3",
+  ]);
+});

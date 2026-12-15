@@ -2181,10 +2181,15 @@ class Emitter {
   /** an operand of && or ||: c{...} or s.f must give exactly one value (MATLAB's
    * comma-separated-lists page: logical operators' arguments cannot be lists), so
    * a list of several values (an object or struct array's property) is an error,
-   * not its first value */
+   * not its first value; a method of an object array is not a list */
   logicalOperand(a: Expr, scope: Scope): string {
-    if ((a.k === "index" && a.brace) || a.k === "field" || a.k === "dynfield")
-      return `_m.cs_one(${this.csList(a, scope)}, ${a.k === "index" ? '"brace"' : '"dot"'})`;
+    if (a.k === "index" && a.brace) return `_m.cs_one(${this.csList(a, scope)}, "brace")`;
+    if (a.k === "field" || a.k === "dynfield") {
+      // (a method of an object array is called once with the array, one value: _m.field_one)
+      const ctx = this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : "";
+      const name = a.k === "field" ? JSON.stringify(a.name) : `_m.fieldname(${this.expr(a.name, scope)})`;
+      return `_m.field_one(${this.fieldBase(a.e, scope)}, ${name}${ctx})`;
+    }
     return this.expr(a, scope);
   }
 

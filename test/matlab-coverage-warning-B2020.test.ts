@@ -51,3 +51,13 @@ test("warning(struct): a state other than 'on' or 'off' is refused, nothing set"
   ].join("\n")));
   assert.deepEqual(out, ["refused", "[on][on]", "[off]"]);
 });
+
+test("warning 'last': a fresh session starts with none, as lastwarn does (Codex round 1 on #16547)", () => {
+  const py = [
+    "import _matlab_examples as e",
+    "e.run(\"warning('Audit:A', 'issued');\")",
+    "print(e.run(\"p = warning('off', 'last'); fprintf('[%s]\\\\n', p.identifier); s = warning('query', 'Audit:A'); fprintf('[%s]\\\\n', s.state);\"))",
+  ].join("\n");
+  const out = lines(execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", py], { encoding: "utf8" }));
+  assert.deepEqual(out, ["[]", "[on]"]);
+});

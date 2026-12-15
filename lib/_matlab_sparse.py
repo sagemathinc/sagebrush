@@ -1217,7 +1217,8 @@ def _chol_partial_rows(R11, S, q, lower):
         R[:, :q] = T
         R[:, q:] = np.linalg.solve(np.conj(T.T).astype(dt), A12.astype(dt))
     out = np.conj(R.T) if lower else R
-    return _m._finish(out, _m.class_(R11)) if _m.class_(R11) == "single" else _m._unmat(out)
+    # (single kept; _finish takes the stored orientation, the transpose of MATLAB's)
+    return _m._finish(_m._contig(out.T), "single") if _m.class_(R11) == "single" else _m._unmat(out)
 
 
 def _sparse_out(name):

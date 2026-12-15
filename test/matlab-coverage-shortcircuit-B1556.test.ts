@@ -59,3 +59,15 @@ test("&& and ||: a variable cleared in a function is undefined", () => {
   ].join("\n") }, "main.m"));
   assert.deepEqual(out, ["Unrecognized function or variable 'x'.", "Unrecognized function or variable 'x'."]);
 });
+
+test("&& and ||: an object array's method is called once with the array, not a list (Codex round 1 on #16547)", () => {
+  const cls = "classdef audit_ready\n  properties\n    v = 1\n  end\n  methods\n    function r = ready(obj)\n      fprintf('called with %d\\n', numel(obj));\n      r = numel(obj) == 2;\n    end\n  end\nend\n";
+  const out = lines(runFiles({ "audit_ready.m": cls, "main.m": [
+    "a = [audit_ready() audit_ready()]; m = 'ready';",
+    tryEach(["a.ready && true", "false || a.ready", "a.(m) && true", "a(1).ready || false", "a.v && true"]),
+  ].join("\n") }, "main.m"));
+  assert.deepEqual(out, [
+    "called with 2", "ok 1", "called with 2", "ok 1", "called with 2", "ok 1", "called with 1", "ok 0",
+    "err A dot '.' indexing expression produced a comma-separated list with 2 values where only a single value is allowed.",
+  ]);
+});

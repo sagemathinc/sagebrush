@@ -3149,6 +3149,15 @@ def cs_one(vals, kind):
     raise _err("A %s indexing expression produced a comma-separated list with %d values where only a single "
                "value is allowed." % ("brace '{}'" if kind == "brace" else "dot '.'", len(vals)))
 
+
+def field_one(obj, name, ctx=None):
+    """obj.name where only one value is allowed (an operand of && or ||): a property of an
+    object or struct array is a comma-separated list, one value an element (cs_one), but a
+    method of an object array is called once, with the whole array, as obj.name is anywhere"""
+    if type(obj) is ObjArr and name not in obj.cls.props and name not in obj.cls.consts:
+        return _cd().get_array(obj, name, ctx, True)
+    return cs_one(field_cs(obj, name, ctx), "dot")
+
 # ------------------------------------------------------------------ assignment
 
 
@@ -5984,102 +5993,115 @@ def round_(nargout, x, n=None, kind=None):
     return _finish(r, cls)
 
 
-def _multiple_of_tenth_power(A, k):
-    """which doubles of the real array A are exact multiples of 10^-k, k >= 0: x*2^k is an
-    integer (x is a binary fraction, and 5^k is odd); every double is one from k = 1075"""
-    if k >= 1075:
-        return np.ones(A.shape, dtype=bool)
-    Y = A
-    while k > 0:
-        # (a power of two scales exactly; an overflow to Inf is a large integer)
-        step = min(k, 1000)
-        with np.errstate(over="ignore"):
-            Y = Y * 2.0 ** step
-        k -= step
-    return np.floor(Y) == Y
-
-
-def _decade(A):
-    """e with 10^(e-1) <= |x| < 10^e for each finite nonzero x of the real array A, exactly:
-    log10 rounds (log10(999999999999999.5) is 15), so near a power of ten it is checked"""
-    from fractions import Fraction
-    with np.errstate(divide="ignore"):
-        L = np.log10(np.abs(A))
-    e = (np.floor(L) + 1).astype(np.int64)
-    for i in np.flatnonzero(np.abs(L - np.round(L)) < 1e-6):
-        q = abs(Fraction(float(A.flat[i])))
-        k = int(e.flat[i])
-        while q >= Fraction(10) ** k:
-            k += 1
-        while q < Fraction(10) ** (k - 1):
-            k -= 1
-        e.flat[i] = k
-    return e
-
-
-def _round_exact(x, k):
-    """x rounded to a multiple of 10^-k, half away from zero, on x's exact value, then to
-    the nearest double, once"""
-    from fractions import Fraction
-    p = Fraction(10) ** k
-    q = abs(Fraction(x)) * p
-    m = int(q + Fraction(1, 2))
-    try:
-        v = float(Fraction(m) / p)
-    except OverflowError:
-        v = _math.inf
-    return _math.copysign(v, x)
+def _round_shortest(x, k, significant):
+    """round(x, k) (round(x, k, 'significant')) of one finite nonzero double x, the slow path of
+    _round_digits: x's shortest decimal representation (repr, the shortest that reads back as x)
+    rounded at 10^-k, half away from zero, in exact integer arithmetic, then read back as the
+    nearest double (float of the decimal string: Inf beyond the largest double)"""
+    from decimal import Decimal
+    sign, digits, e = Decimal(repr(x)).as_tuple()
+    if significant:
+        # (the decade of the decimal MATLAB displays: 10^(k-1) <= |x| < 10^k)
+        k = k - (len(digits) + e)
+    if e >= -k:
+        return x  # (all its digits are kept: round(0.375, 27), round(2^50 - 0.5, 1))
+    c = int("".join(map(str, digits)))
+    shift = -k - e
+    if shift > len(digits) + 1:
+        return 0.0 * x  # (|x| below a tenth of 10^-k)
+    m = (c + 5 * 10 ** (shift - 1)) // 10 ** shift
+    if abs(k) <= 22:
+        # (round's page: a tie is x*10^k "within roundoff error" of a half-integer; its
+        # 1.015:5.015 has 2.0149999999999997, whose x*100 is one unit in the last place below
+        # 201.5, rounded to 2.02; 2.05 - eps(2.05), two units below 20.5, rounds to 2)
+        a = abs(x) * 10.0 ** k if k >= 0 else abs(x) / 10.0 ** -k
+        h = _math.floor(a) + 0.5
+        if a < 2.0 ** 52 and abs(a - h) <= _math.ulp(h):
+            m = max(m, int(h + 0.5))
+    if m == 0:
+        return 0.0 * x
+    return float(("-" if sign else "") + "%de%d" % (m, -k))
 
 
 def _round_digits(A, d, significant):
-    """round(A, d) or round(A, d, 'significant') of a real double array: x rounded to a
-    multiple of 10^-k (k = d, or d - e with e x's decade), half away from zero.  An x that is
-    already such a multiple is kept (round(0.375, 27), round(2^50 - 0.5, 1)); with an exact
-    power of ten and a scaled value below 2^52, x*10^k (or x/10^-k) rounded and scaled back,
-    as before; any other x, where the power or the scaling is not exact (round(1e-300, 10,
-    'significant'), round(100000, 1, 'significant')), on its exact value (_round_exact)"""
+    """round(A, d) or round(A, d, 'significant') of a real double array: x rounded to a multiple of
+    10^-k (k = d, or d - e with e x's decade, 10^(e-1) <= |x| < 10^e), half away from zero.
+
+    The x rounded is x's shortest decimal representation, not its exact binary value, and a
+    tie is "within roundoff error": round's page rounds round(1.015:5.015, 2) to [1.02 2.02
+    3.02 4.02 5.02], although every element is a double below its tie (1.015 is
+    1.01499999999999990230..., the colon's second element 2.0149999999999997), says a tie is
+    a fractional part of 0.5 "within roundoff error" in decimal, and rounds 2.05 (the double
+    below 2.05) to 2.1; so 1.015, 4.015 and 5.015 are ties as written, and 2.0149999999999997
+    one whose x*100 is one unit in the last place from 201.5.  Likewise round(1.5e-35, 35) is
+    2e-35 though 1.5e-35 is not exactly 1.5*10^-35.  The page's 2.05 - eps(2.05) (x*10 two
+    units below 20.5) and 112.05 - 110 = 2.049999999999997 round to 2: no ties.
+
+    Three paths, the decimal rule on each (vectorized where it can be):
+    - all of x's digits fit (k >= 17 - floor(log10|x|): repr has at most 17 significant
+      digits): x is kept;
+    - 10^|k| exact (|k| <= 22), s = x*10^k (x/10^-k) below 2^26 and |s| not within 1e-6 of a
+      tie: s's one rounding moves it less than that, so floor(|s| + 0.5) is the decimal rule's
+      multiple, and dividing it by (multiplying it by) the exact power is correctly rounded;
+    - the rest (ties, large or tiny scales, and, for 'significant', |x| within 1e-12 of a power
+      of ten, where log10's decade may be off): one at a time, _round_shortest."""
     A = np.asarray(A, dtype=np.float64)
-    r = A.copy()
-    fin = np.isfinite(A) & (A != 0)
-    if not np.any(fin):
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        if not significant:
+            # (one k for all: the scaling and the kept-digits test without log10)
+            r, rest = _round_scaled(A, d)
+            # (floor(log10|x|) >= 17 - k, all of x's digits fit, for every |x| >= 10^(18-k))
+            slow = rest & (np.abs(A) < (10.0 ** (18 - d) if 18 - d <= 308 else _math.inf))
+            for j in np.flatnonzero(slow):
+                r.flat[j] = _round_shortest(float(A.flat[j]), d, False)
+            return r
+        r = A.copy()
+        fin = np.isfinite(A) & (A != 0)
+        if not np.any(fin):
+            return r
+        X = A[fin]
+        L = np.log10(np.abs(X))
+        F = np.floor(L)
+        K = d - (F.astype(np.int64) + 1)
+        # (near a power of ten, the decade from the decimal representation)
+        slow = np.abs(L - np.round(L)) < 1e-12
+        # (x kept where its digits fit, else scaled by the exact 10^|k| where |k| <= 22)
+        keep = slow | (K >= 17 - F)
+        aK = np.abs(K)
+        P = _P10[np.minimum(aK, 22)]
+        up = K >= 0
+        S = np.where(up, X * P, X / P)
+        aS = np.abs(S)
+        t = np.floor(aS + 0.5)
+        fast = ~keep & (aK <= 22) & (aS < 2.0 ** 26) & (np.abs(aS - t) < 0.5 - 1e-6)
+        t = np.copysign(t, S)
+        out = np.where(fast, np.where(up, t / P, t * P), X)
+        slow |= ~keep & ~fast
+        for j in np.flatnonzero(slow):
+            out[j] = _round_shortest(float(X[j]), d, True)
+        r[fin] = out
         return r
-    if significant:
-        K = np.zeros(A.shape, dtype=np.int64)
-        K[fin] = d - _decade(A[fin])
-    else:
-        K = np.full(A.shape, d, dtype=np.int64)
-    todo = fin.copy()
-    for k in np.unique(K[fin]):
-        if k > 22:
-            # (an exact multiple is kept: round(0.375, 27))
-            sel = fin & (K == k)
-            todo[sel] = ~_multiple_of_tenth_power(A[sel], int(k))
-    # (beyond every finite double: a multiple of 10^310 rounds to 0)
-    big = todo & (K < -309)
-    r[big] = 0.0 * A[big]
-    todo &= ~big
-    with np.errstate(over="ignore", invalid="ignore"):
-        for k in np.unique(K[todo]):
-            sel = todo & (K == k)
-            k = int(k)
-            if 0 <= k <= 22:
-                s = 10.0 ** k
-                Y = A[sel] * s
-                ok = np.abs(Y) < 2.0 ** 52
-                vals = np.where(ok, _round_c(Y) / s, np.nan)
-            elif -22 <= k < 0:
-                s = 10.0 ** -k
-                Y = A[sel] / s
-                ok = np.abs(Y) < 2.0 ** 52
-                vals = np.where(ok, _round_c(Y) * s, np.nan)
-            else:
-                ok = np.zeros(int(np.sum(sel)), dtype=bool)
-                vals = np.zeros(ok.shape)
-            src = A[sel]
-            for j in np.flatnonzero(~ok):
-                vals[j] = _round_exact(float(src[j]), k)
-            r[sel] = vals
-    return r
+
+
+# (10^0, ..., 10^22: the powers of ten that are doubles, exactly)
+_P10 = np.array([float(10 ** i) for i in range(23)])
+
+
+def _round_scaled(X, k):
+    """(r, rest) for the doubles X rounded at 10^-k, the fast path of _round_digits: where 10^|k|
+    is exact (|k| <= 22), s = x*10^k (x/10^-k) is below 2^26 and not within 1e-6 of a tie,
+    floor(|s| + 0.5) scaled back (a correctly rounded division or product); there, and at 0, Inf
+    and NaN, r is the result; rest marks the other elements, r there being x"""
+    if abs(k) > 22:
+        return X.copy(), np.isfinite(X) & (X != 0)
+    P = 10.0 ** abs(k)
+    S = X * P if k >= 0 else X / P
+    aS = np.abs(S)
+    t = np.floor(aS + 0.5)
+    fast = (aS < 2.0 ** 26) & (np.abs(aS - t) < 0.5 - 1e-6)
+    t = np.copysign(t, S)
+    r = np.where(fast, t / P if k >= 0 else t * P, X)
+    return r, ~fast & np.isfinite(X) & (X != 0)
 
 
 @_bi("abs")
@@ -14735,6 +14757,7 @@ def fresh_session():
     if "_rng_seed" in globals():
         globals()["_rng_seed"][0] = 0.0
     _lastwarn[:] = ["", ""]
+    _warn_last_shown[0] = None
     _warn_all[0] = "on"
     _warn_ids.clear()
     _warn_once.clear()
