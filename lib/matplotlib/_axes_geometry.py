@@ -578,13 +578,18 @@ def autoscale(ax, enable, axis, tight=None):
     if tight is not None and enable is not False:
         ax._opts["_tight"] = bool(tight)
     auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
+    # (turning autoscaling off reads no view: a shared view asked to autoscale since its last read is kept as it was,
+    # not autoscaled, as matplotlib's lazy one)
+    settled = {a: ax._settled_view(a) for a in ("x", "y")}
     # (reads matplotlib's autoscale doesn't make: a sibling's limits set apart left as they are, Axes._settle)
     from matplotlib.pyplot import _SETTLE_OFF
-    _SETTLE_OFF[0] += 1
-    try:
-        views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
-    finally:
-        _SETTLE_OFF[0] -= 1
+    views = None
+    if enable is not False:
+        _SETTLE_OFF[0] += 1
+        try:
+            views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
+        finally:
+            _SETTLE_OFF[0] -= 1
     for a in ("x", "y"):
         # (enable None: both axes, whatever axis says, as matplotlib's)
         if axis not in ("both", a) and enable is not None:
@@ -636,11 +641,7 @@ def autoscale(ax, enable, axis, tight=None):
         elif enable is False:
             # (the view as it is, its direction in the limits: no invert flag
             # left to turn them again)
-            _SETTLE_OFF[0] += 1
-            try:
-                lo, hi = ax._xlim() if a == "x" else ax._ylim()
-            finally:
-                _SETTLE_OFF[0] -= 1
+            lo, hi = settled[a] or (ax._xlim(False) if a == "x" else ax._ylim(False))
             ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
             ax._opts["_" + a + "fixed"] = True
             ax._opts.pop(a + "invert", None)
@@ -648,6 +649,9 @@ def autoscale(ax, enable, axis, tight=None):
             # (this Axes' autoscaling alone off: the others sharing the axis still autoscale it, as matplotlib's
             # flag is each Axes' own; their view is this one's again when they autoscale)
             ax._opts["_" + a + "off"] = True
+            if settled[a] is not None:
+                # (the stale view still the view: kept for the next Axes turning its autoscaling off)
+                ax._keep_stale_view(a, settled[a])
             continue
         ax._sync(a)
 
@@ -675,6 +679,35 @@ def _autoscale_now(ax, a):
     view a stale autoscale request leaves to its first reader)"""
     lo, hi = ax._opts.get(a + "min"), ax._opts.get(a + "max")
     inverted = lo is not None and hi is not None and hi < lo
+    if not ax._has_data(a):
+        # (no finite data in the group: matplotlib's autoscale_view returns early when this Axes' view was set
+        # (mutated), the view as it is, the others' limits too; this Axes autoscaling it again holds it)
+        if lo is not None and hi is not None:
+            ax._opts.pop(a + "min", None)
+            ax._opts.pop(a + "max", None)
+            ax._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
+            ax._opts[a + "invert"] = inverted
+            return
+        view = ax._opts.get("_" + a + "view")
+        if view is not None and not ax._opts.get("_" + a + "view_auto") and tuple(view) != (0.0, 1.0):
+            return
+        from matplotlib.pyplot import _scale_lims_kind
+        if ax._opts.get(a + "invert") or _scale_lims_kind(ax._opts.get(a + "scale") or "linear") != _scale_lims_kind("linear"):
+            # (an inverted view, or one a scale with its own default limits set (log, logit, as matplotlib's
+            # set_xscale autoscales then; symlog and asinh share linear's), was set: kept too)
+            return
+        # (never set (the initial 0 to 1, as autoscale's own test): autoscaled from nothing finite, -0.05 to 0.05 and the margins, set with emit=True on every
+        # Axes sharing the axis, as matplotlib's)
+        from _graphics import _mpl_autoscale
+        m = ax._opts.get(a + "margin")
+        v = _mpl_autoscale(None, None, ax._opts.get("margins", 0.05) if m is None else m, (), True)
+        for g in ax._group(a):
+            for k in (a + "min", a + "max", a + "invert"):
+                g._opts.pop(k, None)
+            g._opts["_" + a + "view"] = (min(v), max(v))
+            g._opts["_" + a + "view_auto"] = True
+        ax._sync(a)
+        return
     for g in ax._group(a):
         for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "view_auto"):
             g._opts.pop(k, None)

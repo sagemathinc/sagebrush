@@ -708,9 +708,9 @@ class Axes3D(Axes):
         super()._apply_aspect()
         self._square = self._square_box()
 
-    def _panel(self):
+    def _panel(self, unstale=True):
         self._square = sq = self._square_box()
-        p = super()._panel()
+        p = super()._panel(unstale)
         o = p.options
         for k in ("xlabel", "ylabel", "aspect_ratio", "fit_aspect", "grid", "xticks", "yticks", "xticklabels",
                   "yticklabels", "xminor", "yminor", "xscale", "yscale", "xinvert", "yinvert", "xsticky", "ysticky"):
