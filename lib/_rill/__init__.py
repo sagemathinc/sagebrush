@@ -300,6 +300,18 @@ def run(src, write_out=None, write_err=None):
 
 
 def _run(sess, src, write_err, error=None):
+    """_run_in, with sess as the session running (base.RUNNING: whose options a conversion without a session in
+    hand follows, as.character()'s scipen)."""
+    from . import base
+    previous = base.RUNNING[0]
+    base.RUNNING[0] = sess
+    try:
+        return _run_in(sess, src, write_err, error)
+    finally:
+        base.RUNNING[0] = previous
+
+
+def _run_in(sess, src, write_err, error=None):
     """error: a one-item list the error is put in, [message, R's text of it], before its text is written."""
     def fail(message, text):
         if error is not None:

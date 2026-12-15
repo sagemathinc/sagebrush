@@ -158,9 +158,17 @@ def as_double_scalar(e, t):
     return float(e)
 
 
+# (the session running an input or a program, set by _rill._run: as.character() of a double follows its scipen, and
+# coerce() has no session in hand)
+RUNNING = [None]
+
+
 def num_to_str(x):
-    """as.character() of a double: 15 significant digits (R 4.5.3: "1" == 1)."""
-    return fmt.deparse_number(x)
+    """as.character() of a double: 15 significant digits, fixed or scientific by the running session's scipen, as
+    every conversion of a number to text does (R 4.5.3: options(scipen = 1); paste(1e5), sprintf("%s", 1e5), names
+    and factor levels are "100000", and 1e5 == "100000"; scipen = -5 makes 0.3 "3e-01")."""
+    sess = RUNNING[0]
+    return fmt.deparse_number(x, scipen=None if sess is None else sess.options["scipen"])
 
 
 def _dbl_to_str(e):
@@ -1496,7 +1504,9 @@ def _cat(sess, args):
                 if e is None:
                     out.append("NA")
                 elif v.type == "double":
-                    out.append(fmt.format_real1(e, fmt.real_layout([e])))
+                    # (each number at the session's digits and scipen, R 4.5.3: options(digits = 3); cat(pi) is 3.14,
+                    # options(scipen = 1); cat(1e5) is 100000)
+                    out.append(fmt.format_real1(e, fmt.real_layout([e], sess.options["digits"], sess.options["scipen"])))
                 elif v.type == "logical":
                     out.append("TRUE" if e else "FALSE")
                 else:
