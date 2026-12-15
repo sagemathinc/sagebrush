@@ -1040,6 +1040,9 @@ class TextFile(_Mixin, _Tracked):
             p = super().tell()
             if c <= len(text):
                 super().truncate(c)
+                if self._append:
+                    # (what the appender already wrote, _text_pending, is cut in the file too)
+                    self._append_cut(text)
             else:
                 super().seek(len(text))
                 super().write("\0" * (c - len(text)))
@@ -1062,16 +1065,7 @@ class TextFile(_Mixin, _Tracked):
         old = self.getvalue() if self._append else None
         r = super().truncate(size)
         if self._append:
-            cut = len(self.getvalue())
-            if cut < self._tw and self._tw_end is not None and self._same_text():
-                written = len(old[:self._tw].encode(self.encoding, self.errors))
-                keep = len(old[:cut].encode(self.encoding, self.errors))
-                if _size(self.name) == self._tw_end:
-                    data = _fs.read(self.name)
-                    m = self._tw_end - (written - keep)
-                    _fs.write(self.name, data[:m], False)
-                    self._tw_end = m
-            self._tw = min(self._tw, cut)
+            self._append_cut(old)
         self._ahead = None
         self._cut_src(n)
         if _unwritten and self._ino is not None and n is not None:
@@ -1086,8 +1080,10 @@ class TextFile(_Mixin, _Tracked):
         try:
             # (and no write since its last seek: CPython's appender writes at the end, where this buffer wrote at its
             # position, so after one the buffer is not the file)
-            return (not self._wrote and self.getvalue() != "" and self._ino is not None and _ident(self.name) == self._ino
-                    and _fs.read(self.name) == b"")
+            # (the file then holds nothing, or only what this appender wrote early, _text_pending)
+            if self._wrote or self.getvalue() == "" or self._ino is None or _ident(self.name) != self._ino:
+                return False
+            return _fs.read(self.name) == self.getvalue()[:self._tw].encode(self.encoding, self.errors)
         except Exception:
             return False
 
@@ -1095,6 +1091,20 @@ class TextFile(_Mixin, _Tracked):
         # (the read bytes cut as the file is: to n bytes, zero-extended; not known (n None), the buffer is the source)
         if self._srcb is not None:
             self._srcb = None if n is None else bytes(self._srcb[:n]) + b"\0" * max(0, n - len(self._srcb))
+
+    def _append_cut(self, old):
+        # (a text appender's cut into what it already wrote, _text_pending: made in the file too, when nothing else has
+        # written to it since (its size is still what this appender's last write left); old is the buffer before the cut)
+        cut = len(self.getvalue())
+        if cut < self._tw and self._tw_end is not None and self._same_text():
+            written = len(old[:self._tw].encode(self.encoding, self.errors))
+            keep = len(old[:cut].encode(self.encoding, self.errors))
+            if _size(self.name) == self._tw_end:
+                data = _fs.read(self.name)
+                m = self._tw_end - (written - keep)
+                _fs.write(self.name, data[:m], False)
+                self._tw_end = m
+        self._tw = min(self._tw, cut)
 
     def _same_text(self):
         fid = _fileid(self.name)
