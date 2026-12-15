@@ -268,6 +268,21 @@ class TextFile(_Mixin, io.StringIO):
             self._fid = None
 
 
+def _has_nl(buf, i, j):
+    # (a b"\n" in buf[i:j], buf a BytesIO's getbuffer(): looked for in windows from i, doubling, so a line costs about
+    # its own length, not the buffer's (the runtime's bytearray.find reads the whole bytearray, whatever its range))
+    if isinstance(buf, memoryview):
+        with buf:
+            return b"\n" in bytes(buf[i:j])
+    w = 256
+    while i < j:
+        k = min(j, i + w)
+        if b"\n" in bytes(buf[i:k]):
+            return True
+        i, w = k, w * 2
+    return False
+
+
 class BinaryFile(_Mixin, io.BytesIO):
     # (a binary file: what the mode allows first, then closed, in the
     # buffered classes' own words)
@@ -340,9 +355,9 @@ class BinaryFile(_Mixin, io.BytesIO):
         if kind in ("read", "read1"):
             ok = kind == "read1" or (n is not None and 0 <= n <= a)
         elif kind == "line":
-            v = self.getvalue()[p:self._rend]
+            # (a line's end looked for in the lim bytes ahead, _has_nl: the buffer is not copied for each line)
             lim = a if n is None or n < 0 else min(a, n)
-            ok = b"\n" in v[:lim] or (n is not None and 0 <= n <= a)
+            ok = (n is not None and 0 <= n <= a) or _has_nl(self.getbuffer(), p, p + lim)
         else:
             ok = False
         return ok
@@ -421,7 +436,7 @@ class BinaryFile(_Mixin, io.BytesIO):
         if self._pend is not None and self._whole and whence in (0, 1, 2):
             # (a position before the file's start is refused, as CPython's raw seek: OSError, the file and position
             # as they were)
-            base = 0 if whence == 0 else super().tell() if whence == 1 else len(self.getvalue())
+            base = 0 if whence == 0 else super().tell() if whence == 1 else self._buflen()
             try:
                 target = base + pos.__index__()
             except (AttributeError, TypeError):
