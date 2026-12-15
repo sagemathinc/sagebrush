@@ -839,3 +839,15 @@ dtype: float64
 [80.1, 80.1]
 == df.mean-axis1-iloc-rows-list-columns-slice-mixed
 ([0.9, 0.9], [True, True])
+== df.mean-axis1-iloc-rows-list-columns-slice-assigned
+([79.99999999999999, 79.99999999999999], [False, False])
+== df.mean-axis1-loc-rows-list-columns-slice-assigned
+([79.99999999999999, 79.99999999999999], [False, False])
+== df.mean-axis1-iloc-rows-mask-columns-slice-assigned
+([79.99999999999999, 79.99999999999999], [False, False])
+== df.mean-axis1-iloc-rows-list-columns-slice-nan
+([0.7999999999999999, 0.7999999999999999], [False, False])
+== df.mean-axis1-loc-rows-mask-columns-slice-nan
+([0.7999999999999999, 0.7999999999999999], [False, False])
+== df.mean-axis1-iloc-rows-list-columns-slice-assigned-wide
+[80.02499999999999, 80.02499999999999]

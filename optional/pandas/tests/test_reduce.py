@@ -320,3 +320,27 @@ def _mixed16():
 
 
 case("df.mean-axis1-iloc-rows-list-columns-slice-mixed", lambda: _thresholds(_mixed16().iloc[[0, 2], 1:], 0.9))
+
+
+# (review 6 of #6833: after such a take, pandas' copy of the block's columns is one block, the columns set since
+# blocks of their own after it)
+def _assigned_mid_final():
+    d = pd.DataFrame({"a": [80.1] * 4, "b": [80.1] * 4, "c": [80.1] * 4}).T
+    d["mid"] = 80
+    d["final"] = 79.7
+    return d
+
+
+def _nan_eleven():
+    d = pd.DataFrame({"a": [0.8] * 11, "b": [0.8] * 11, "c": [0.8, np.nan] + [0.8] * 9}).T
+    d["final"] = 0.8
+    return d
+
+
+case("df.mean-axis1-iloc-rows-list-columns-slice-assigned", lambda: _thresholds(_assigned_mid_final().iloc[[0, 2], 1:], 80))
+case("df.mean-axis1-loc-rows-list-columns-slice-assigned", lambda: _thresholds(_assigned_mid_final().loc[["a", "c"], 1:], 80))
+case("df.mean-axis1-iloc-rows-mask-columns-slice-assigned", lambda: _thresholds(_assigned_mid_final().iloc[_m3, 1:], 80))
+case("df.mean-axis1-iloc-rows-list-columns-slice-nan", lambda: _thresholds(_nan_eleven().iloc[[0, 2], 1:], 0.8))
+case("df.mean-axis1-loc-rows-mask-columns-slice-nan", lambda: _thresholds(_nan_eleven().loc[_m3, 1:], 0.8))
+case("df.mean-axis1-iloc-rows-list-columns-slice-assigned-wide", lambda: _exact(
+    _nan_wide(_s15, 80.1, {"i1": 80, "i2": 79}).iloc[[0, 1], 2:].mean(axis=1)))

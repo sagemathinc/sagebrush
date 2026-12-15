@@ -1081,6 +1081,8 @@ class DataFrame(object):
             idx = [at[id(self._pd_cols[j])] for j in cols if id(self._pd_cols[j]) in at]
             step = idx[1] - idx[0] if len(idx) > 1 else 0
             if step and idx != list(range(len(rb))) and all(b - a == step for a, b in zip(idx, idx[1:])):
+                # (that copy is one block of the block's columns, the columns set since blocks of their own after it)
+                out._pd_block = tuple(c for j, c in zip(cols, out._pd_cols) if id(self._pd_cols[j]) in at)
                 return out
         return self._pd_carry_rowblk(out, cols)
 
