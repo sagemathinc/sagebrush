@@ -198,9 +198,49 @@ def vapply(sess, call, args):
     return Callback(_iterate(sess, call, args, "vapply"))
 
 
-def _tagged(v):
+# (the builtins that take their arguments' names as R does, so an NA name, passed as "NA", reaches them as in R)
+_NA_TAG_BUILTINS = frozenset(("c", "list", "data.frame", "rbind", "cbind", "table"))
+
+
+def _has_na_name(v):
     names = names_of(v)
-    return [(names.data[i] or None if names is not None else None, val) for i, val in enumerate(v.data)]
+    return names is not None and any(nm is None for nm in names.data)
+
+
+def _na_tag_target(sess, target, frame, what):
+    """For a list of arguments with an NA name: the NA name is passed as the argument name "NA", as R 4.5.3 passes it
+    (do.call(c, setNames(list("x"), NA)) is named "NA"), when the function is a closure or a builtin that takes its
+    arguments' names as R does (_NA_TAG_BUILTINS). Another builtin's own matching of such a name (ignored, matched by
+    position, or warned about, by the function) isn't Rill's yet, so that is refused rather than guessed. A name is
+    resolved as do.call() resolves it: the frames from `frame` out (a parameter, a promise forced), then the attached
+    packages."""
+    if isinstance(target, Sym):
+        name = target.name
+        resolved = sess._data_function(name)
+        while resolved is None:
+            bound, owner = sess._binding(name, frame)
+            if isinstance(bound, _Promise):
+                bound = yield bound
+            if isinstance(bound, (RClosure, RBuiltin)):
+                resolved = bound
+                break
+            if owner is None:
+                break
+            frame = owner.parent
+        target = resolved or sess.attached_function(name) or RBuiltin(name)
+    if isinstance(target, RBuiltin) and target.name not in _NA_TAG_BUILTINS:
+        raise NotSupported("%s with an argument named NA to %s()" % (what, target.name))
+    return True
+
+
+def _tagged(v, keep_na=False):
+    """A list's elements as call arguments: an empty name is none; an NA name is the argument name "NA" where the
+    target takes it (_na_tag_target)."""
+    names = names_of(v)
+    if names is None:
+        return [(None, val) for val in v.data]
+    return [(("NA" if keep_na else None) if names.data[i] is None else names.data[i] or None, val)
+            for i, val in enumerate(v.data)]
 
 
 def _multi(sess, call, args, map_only):
@@ -236,7 +276,7 @@ def _multi(sess, call, args, map_only):
     first = vectors[0][1]
     names = None
     with mem.reserve(n, "list"):
-        extra = _tagged(more)
+        extra = _tagged(more, (yield from _na_tag_target(sess, target, sess.frame, "mapply()")) if _has_na_name(more) else False)
         data = []
         for i in range(n):
             arguments = [(tag, _element(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
@@ -294,7 +334,10 @@ def _do_call(sess, call, vals):
         # (a break or next forced in envir must not reach a loop outside do.call; Rill can't scope that yet)
         raise NotSupported("break or next in do.call()'s arguments with an envir")
     with mem.reserve(len(arguments), "list"):
-        tagged = _tagged(arguments)
+        keep = False
+        if _has_na_name(arguments):
+            keep = yield from _na_tag_target(sess, target, env.frame if env is not None else sess.frame, "do.call()")
+        tagged = _tagged(arguments, keep)
         invocation = Callback.call(target, tagged)
         if not quote:
             for i, (tag, v) in enumerate(tagged):
