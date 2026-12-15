@@ -26,7 +26,7 @@ and runs on a runtime library with MATLAB's semantics:
   - **lib/_matlab_matfun.py**: sqrtm, logm and funm's work and expm's triangular
     case (the complex Schur form, the Bjorck-Hammarling square root, inverse scaling
     and squaring, Schur-Parlett), imported inside those built-ins' bodies on the first
-    call, so it is in the matlab-more chunk, not MATLAB mode's start;
+    call, so it is in its own lazy chunk, matlab-matfun, not MATLAB mode's start;
   - **lib/_matlab_data.py**: data analysis and signals (filter, conv2,
     gradient, del2, detrend, cov, corrcoef, prctile, quantile and the
     moving statistics). The moving statistics' `'Endpoints'` value or
@@ -90,6 +90,19 @@ and runs on a runtime library with MATLAB's semantics:
     the pages leave open is refused (Not yet);
   - lib/_matlab_sparse.py, lib/_matlab_mat.py and lib/_matlab_plot.py
     (below).
+
+**Where new built-ins go (ruling, December 15, 2026).** MATLAB mode's start
+(the matlab chunk, `engine/lib/matlab.pre`) holds only what starting needs.
+A new family of MATLAB functions goes in its own lib module, which no start
+module imports at module level: its built-ins import it on the first call.
+The module gets its own lazy group in web/lib-chunks.mts (`matlab-<family>`,
+as matlab-lu and matlab-matfun are), with rows in web/test-lib-chunks.mjs
+(its files and only they, sources only, fetched by no start) and a test that
+its built-ins import it on first use (as test/matlab-matfun-lazy.test.ts
+does). Then using one family doesn't fetch the others, and growing one
+doesn't spend matlab-more's or the start's size budget. Nothing new goes in
+the start set, `_matlab.py` or matlab-more's existing modules unless starting
+needs it.
 
 ## The translator
 
