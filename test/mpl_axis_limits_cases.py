@@ -1,6 +1,7 @@
 # Axes.axis and pyplot.axis as Matplotlib's: the (xmin, xmax, ymin, ymax) limits returned, for no argument, a list
 # of four, the keyword form, the string options and a bool; the errors for a list of another length, an unknown
-# string and an unknown keyword. test/mpl-axis-limits.test.ts compares the output with Matplotlib's.
+# string, an unknown keyword and arg= (positional-only). test/mpl-axis-limits.test.ts compares the output with
+# Matplotlib's.
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -43,6 +44,8 @@ case("list of three", lambda ax: ax.axis([0, 1, 2]))
 case("unknown string", lambda ax: ax.axis("middle"))
 case("unknown keyword", lambda ax: ax.axis(zmin=1))
 case("list and keyword", lambda ax: ax.axis([0, 1, 0, 1], xmin=3))
+case("arg= a list", lambda ax: ax.axis(arg=[-2, 2, -3, 3]))
+case("arg= off", lambda ax: ax.axis(arg="off"))
 
 
 def tight_then_plot(ax):

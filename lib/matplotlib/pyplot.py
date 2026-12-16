@@ -5989,13 +5989,13 @@ class Axes:
         if self._opts.pop("_axis_off", False):
             self._opts.pop("axes", None)
 
-    def axis(self, arg=None, **kw):
+    def axis(self, arg=None, /, *, emit=True, **kw):
         """matplotlib's Axes.axis: the limits (xmin, xmax, ymin, ymax), returned after any change: a list of four,
         xmin= xmax= ymin= ymax=, a bool or 'on'/'off' (the decorations shown or hidden), or 'equal', 'tight',
         'scaled', 'auto', 'image', 'square' (each autoscaling again first; 'tight', 'scaled', 'image' and 'square'
         then keep the limits as they are); emit= passed on to set_xlim and set_ylim.
-        Ported from Matplotlib 3.11.1's _AxesBase.axis (matplotlib License), its options and messages."""
-        emit = kw.pop("emit", True)
+        Ported from Matplotlib 3.11.1's _AxesBase.axis (matplotlib License), its options and messages; arg is
+        positional-only, as matplotlib's (arg= an unexpected keyword)."""
         if isinstance(arg, (str, bool)):
             arg = {True: "on", False: "off"}.get(arg, arg) if isinstance(arg, bool) else arg.lower()
             if arg == "on":
