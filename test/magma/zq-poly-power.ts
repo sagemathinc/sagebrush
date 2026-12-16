@@ -26,9 +26,9 @@ test("dense polynomial powers check the coefficient sizes before squaring", () =
 });
 
 test("rational polynomial power admission counts the common denominator and preserves the assignment target", () => {
-  // 251*257 has 16 bits. Counting only the larger individual denominator (9 bits) would admit this.
+  // The bound uses 1 numerator bit plus 16 bits for 251*257. Counting only the larger denominator (9 bits) would admit this.
   const out = session(["Q<y> := PolynomialRing(Rationals());", "g := y/251 + 1/257;", "g ^:= 4000;", "print g;"]);
-  assert.match(out, /A polynomial power of degree 4000 needs about 1\.2 GB/);
+  assert.match(out, /A polynomial power of degree 4000 needs about 1\.3 GB/);
   assert.match(out, /1\/251\*y \+ 1\/257 continued$/);
 });
 
