@@ -290,3 +290,11 @@ E.reduction(P)
 K.<i> = QuadraticField(-1)
 E = EllipticCurve(K, [0, 0, 0, i, 1])
 [E.has_good_reduction(K.prime_above(p)) for p in [3, 5, 7, 13]]
+#@ number-field ecnf-wild-two
+K.<b> = NumberField(x^3 - 2)
+d = EllipticCurve(K, [b, 1]).local_data(K.prime_above(2))
+(d.kodaira_symbol(), d.conductor_valuation(), d.tamagawa_number())
+#@ number-field ecnf-wild-three
+K.<b> = NumberField(x^3 - 2)
+d = EllipticCurve(K, [3*b, 3]).local_data(K.prime_above(3))
+(d.kodaira_symbol(), d.conductor_valuation(), d.tamagawa_number())

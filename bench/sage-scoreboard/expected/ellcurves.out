@@ -107,3 +107,5 @@ ecnf-torsion-structure	(3, 3)
 ecnf-torsion-cubic	6
 ecnf-reduction	Elliptic Curve defined by y^2 = x^3 + ibar*x + 1 over Residue field in ibar of Fractional ideal (3)
 ecnf-good-reduction	[True, False, True, True]
+ecnf-wild-two	(III, 11, 2)
+ecnf-wild-three	(IV*, 3, 1)
