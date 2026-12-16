@@ -2199,7 +2199,7 @@ class Matrix:
 
     minimal_polynomial = minpoly
 
-    def jordan_form(self, subdivide=True, transformation=False):
+    def jordan_form(self, base_ring=None, sparse=False, subdivide=True, transformation=False, eigenvalues=None, check_input=True):
         """The Jordan form, when every eigenvalue is in the base ring: the
         eigenvalues in the order charpoly().roots() lists them, each one's
         blocks largest first, subdivided between blocks.
@@ -2211,14 +2211,16 @@ class Matrix:
             [-+---]
             [0|2 1]
             [0|0 2]
-            sage: matrix(ZZ, 2, [1, 1, 0, 1]).jordan_form()
+            sage: J = matrix(ZZ, 2, [1, 1, 0, 1]).jordan_form(); J
             [1 1]
             [0 1]
+            sage: J.base_ring(), matrix(ZZ, 1, [2]).jordan_form().base_ring()
+            (Rational Field, Integer Ring)
         """
         if not self.is_square():
             raise ValueError("Jordan normal form not implemented for non-square matrices.")
-        if self._base not in (_sa().QQ, _sa().ZZ):
-            raise NotImplementedError("jordan_form over %s is not available in sagebrush yet" % (self._base,))
+        if self._base not in (_sa().QQ, _sa().ZZ) or base_ring not in (None, _sa().QQ, _sa().ZZ) or eigenvalues is not None:
+            raise NotImplementedError("jordan_form over %s is not available in sagebrush yet" % (base_ring or self._base,))
         if transformation:
             raise NotImplementedError("jordan_form(transformation=True) is not available in sagebrush yet")
         n = self.nrows()
@@ -2248,7 +2250,9 @@ class Matrix:
                     J[i + t][i + t + 1] = 1
             i += size
             lines.append(i)
-        out = Matrix(self._base, J, n)
+        # (over the fraction field, as Sage's, but for a 0 x 0 or 1 x 1 matrix, which keeps its ring)
+        B = base_ring if base_ring in (_sa().QQ, _sa().ZZ) else (self._base if n <= 1 else _sa().QQ)
+        out = Matrix(B, J, n)
         if subdivide and len(blocks) > 1:
             out.subdivide(lines[:-1], lines[:-1])
         return out
@@ -2275,6 +2279,8 @@ class Matrix:
         if pivot not in (None, "partial", "nonzero"):
             raise ValueError("pivot strategy must be None, 'partial' or 'nonzero', not %s" % (pivot,))
         m, n = self.nrows(), self.ncols()
+        # (P and L are m x m: admitted, as any matrix of that shape, before either is built)
+        _shape(m, m)
         U = [[_F(x) for x in r] for r in self._rows]
         L = [[_F(int(i == j)) for j in range(m)] for i in range(m)]
         perm = list(range(m))
@@ -3272,7 +3278,10 @@ class FreeModule_:
         if linalg.rank(self._basis + [v]) != len(self._basis):
             return False
         if self._base is _sa().ZZ:
-            return all(_F(x).denominator == 1 for x in v)
+            # (in the lattice: the coordinates on the basis, unique as the basis is independent, all integers; an
+            # integral vector of the span need not be in it, (1, 0) in the span of (2, 0), (0, 1))
+            c = Matrix(_sa().QQ, self._basis, self._degree).solve_left(Vector(_F(x) for x in v))
+            return all(_F(x).denominator == 1 for x in c)
         return True
 
 

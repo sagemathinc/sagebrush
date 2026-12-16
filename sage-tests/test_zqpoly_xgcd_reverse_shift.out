@@ -26,3 +26,20 @@ R(0).reverse() -> 0
 (x^2 + 1).change_variable_name('z') -> z^2 + 1
 (x^2 + 1).change_variable_name('z').parent() -> Univariate Polynomial Ring in z over Rational Field
 (y - 3).change_variable_name('t').parent() -> Univariate Polynomial Ring in t over Integer Ring
+(x + 1).reverse(-1) -> 0
+R(0).reverse(R(0).degree()) -> 0
+(x^3 + x).reverse(3/2) -> 1
+(x^3 + x).reverse('2') -> ValueError
+(x^3 + x).reverse(-2) -> OverflowError
+(y^3 + y).reverse(3/2) -> ValueError
+x.shift(3/2) -> TypeError
+y.shift(3/2) -> TypeError
+y << (3/2) -> TypeError
+x.shift('2') -> TypeError
+x.shift(True) -> x^2
+(x^3 + x).truncate(3/2) -> 0
+(x^3 + x).truncate('2') -> TypeError
+y >> 2.0 -> 0
+x.change_variable_name(('t',)) -> t
+x.change_variable_name(['t']) -> t
+x.change_variable_name(('s', 't')) -> TypeError

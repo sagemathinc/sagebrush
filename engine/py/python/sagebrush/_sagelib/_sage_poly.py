@@ -2053,9 +2053,19 @@ class Polynomial:
         """
         c = list(self._c)
         if degree is not None:
-            d = int(degree)
-            if d < 0:
-                raise ValueError("degree argument must be a non-negative integer, got %s" % (degree,))
+            # (as Sage's: over ZZ a nonnegative integer; over QQ anything int() takes, truncated, -1 the zero polynomial)
+            if self._ring._base is ZZ:
+                if isinstance(degree, str) or _F(degree).denominator != 1 or degree < 0:
+                    raise ValueError("degree argument must be a nonnegative integer, got %s" % (degree,))
+                d = int(degree)
+            else:
+                if isinstance(degree, str):
+                    raise ValueError("degree must be convertible to long")
+                d = int(degree)
+                if d == -1:
+                    return Polynomial(self._ring, [])
+                if d < 0:
+                    raise OverflowError("can't convert negative value to unsigned long")
             _admit_terms(d + 1, "Reversing a polynomial to degree %d" % d)
             c = (c + [0] * (d + 1 - len(c)))[:d + 1]
         return Polynomial(self._ring, c[::-1])
@@ -2069,6 +2079,8 @@ class Polynomial:
             sage: (x^6 + 4*x^4 - x^2 + 9).truncate(3), (x^2 + 1).truncate(0)
             (-x^2 + 9, 0)
         """
+        if isinstance(n, str):
+            raise TypeError("an integer is required")
         return Polynomial(self._ring, self._c[:max(int(n), 0)])
 
     def shift(self, n):
@@ -2083,7 +2095,12 @@ class Polynomial:
             sage: (x^2 + 1) << 2, (x^5 + x^3 + x) >> 2
             (x^4 + x^2, x^3 + x)
         """
-        n = int(n)
+        import operator
+        try:
+            # (an integer only, as Sage's: shift(3/2), shift(2.0) and shift('2') are refused)
+            n = operator.index(n)
+        except TypeError:
+            raise TypeError("the shift must be an integer, not %r" % (n,)) from None
         if n >= 0:
             if not self._c:
                 return Polynomial(self._ring, [])
@@ -2095,6 +2112,7 @@ class Polynomial:
         return self.shift(n)
 
     def __rshift__(self, n):
+        # (Sage's >> takes what int() takes: y >> 2.0 is y >> 2)
         return self.shift(-int(n))
 
     def change_variable_name(self, var):
@@ -2106,6 +2124,10 @@ class Polynomial:
             sage: f = (x^2 + 1).change_variable_name('z'); f, f.parent()
             (z^2 + 1, Univariate Polynomial Ring in z over Rational Field)
         """
+        if isinstance(var, (list, tuple)):
+            if len(var) != 1:
+                raise TypeError("Could not find a mapping of the passed element to this ring.")
+            var = var[0]
         return _sa().PolynomialRing(self._ring._base, str(var))(self._c)
 
     def resultant(self, other):

@@ -41,3 +41,10 @@ column_space ZZ -> Free module of degree 2 and rank 2 over Integer Ring / Echelo
 is_invertible -> (True, False, True, False, False)
 is_symmetric -> (True, False, False, True)
 is_zero -> (True, False, True, True)
+jordan base ring -> (Rational Field, True, Integer Ring, Integer Ring)
+jordan positional None -> [2|0] / [-+-] / [0|1]
+jordan positional QQ True -> [2|0] / [-+-] / [0|1]
+jordan positional no subdivide -> [2 0] / [0 1]
+ZZ row_space membership -> (False, False, True, False)
+ZZ kernel membership -> (False, True)
+LU tall dimensions -> [(40, 40), (40, 40), (40, 1)]

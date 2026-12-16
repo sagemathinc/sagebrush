@@ -203,7 +203,7 @@
   "owner": "Sage kernel",
   "reason": "hermite_form(transformation=True) over ZZ: the integer Hermite form's transformation is not computed yet (an unsupported option, not a cap)"
  },
- "lib/_sage_matrix.py :: Matrix.jordan_form :: raise NotImplementedError(\"jordan_form over %s is not available in sagebrush yet\" % (self._base,)) #0": {
+ "lib/_sage_matrix.py :: Matrix.jordan_form :: raise NotImplementedError(\"jordan_form over %s is not available in sagebrush yet\" % (base_ring or self._base,)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a method's refusal outside what this release covers (another base ring, or an option not implemented), not a cap"
