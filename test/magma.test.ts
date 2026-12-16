@@ -1052,6 +1052,7 @@ test("polynomial, finite field and real intrinsics refuse arguments as Magma doe
     ["Order(GF(7)!0);", "Order", "Can not take order of zero element"],
     ["Log(0.0);", "Log", "Argument 1 is not positive"],
     ["Log(1.0, 5.0);", "Log", "Base for logarithm should not be 1"],
+    ["Log(RealField(50)!(1 + 2^(-110)), RealField(3)!3);", "Log", "Base for logarithm should not be 1"],
     ["Log(-2.0, 8.0);", "Log", "Argument 1 is not positive"],
     ["Log(2.0, -8.0);", "Log", "Argument 2 is not positive"],
   ];
@@ -1060,6 +1061,8 @@ test("polynomial, finite field and real intrinsics refuse arguments as Magma doe
       "\nRoots(x^2 - 2, RealField(10));\nSqrt(-4);\n\"end\";\n", encoding: "utf8" }).stdout as string;
   for (const [src, name, said] of cases)
     assert.ok(out.includes(`Runtime error in '${name}': ${said}\n`), `${src}\n${out}`);
+  // The second base becomes 1 only in the common field.
+  assert.equal(out.match(/Runtime error in 'Log': Base for logarithm should not be 1\n/g)?.length, 2, out);
   // (Magma's answers are real or complex numbers, which these don't give: refused in words)
   // (long messages wrap at 80 columns, as Magma's do: compared unwrapped)
   const flat = out.replace(/\s+/g, " ");

@@ -1,0 +1,12 @@
+{
+ "engine/mpoly/src/factor.rs :: factor_rec :: fn factor_rec(g: &ZPoly, out: &mut Vec<(ZPoly, u64)>, b: &sagebrush_poly::Budget) -> Result<(), String> { #0": {
+  "class": "none",
+  "owner": "multivariate engine",
+  "reason": "a signature naming the factorization's budget parameter; refuses nothing"
+ },
+ "engine/mpoly/src/factor.rs :: factor_z_with :: pub fn factor_z_with(f: &ZPoly, b: &sagebrush_poly::Budget) -> Result<(BigInt, Vec<(ZPoly, u64)>), String> { #0": {
+  "class": "none",
+  "owner": "multivariate engine",
+  "reason": "a signature naming the factorization's budget parameter; refuses nothing"
+ }
+}
