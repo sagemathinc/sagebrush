@@ -3648,9 +3648,12 @@ class _Basis(list):
         [(0, 1, 0), (0, 1, 0), (0, 0, 1)]
     """
     _latex_container = True  # (latex() writes it as Sage's plain list: it stands in for one)
+    _display_as_list = True  # (its repr is one vector per line, as Sage's Sequence; displayed as a list: sage_all._pretty_sequences)
 
-    def __str__(self):
+    def __repr__(self):
         return "[\n" + ",\n".join(repr(v) for v in self) + "\n]"
+
+    __str__ = __repr__
 
     def _immutable(self, *a, **k):
         raise ValueError("object is immutable; please change a copy instead.")

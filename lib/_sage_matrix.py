@@ -2621,7 +2621,7 @@ class Matrix:
             else:
                 kb = _sage_qqbar._nf_eigen_kernel(a._rows, g)
                 for r in _sage_qqbar._roots_of(g):
-                    out.append((r, [Vector(_sage_qqbar._embed_nf(c, r) for c in v) for v in kb], e))
+                    out.append((r, [Vector(_sage_qqbar._embed_nf(c, r) for c in v) for v in kb], e))  # (a plain list here, as Sage's)
         return out
 
     def eigenvectors_right(self, other=None, extend=True):
@@ -2949,10 +2949,16 @@ class FreeModule_:
 
         EXAMPLES::
 
-            sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().basis()
+            sage: B = matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().basis(); B
             [(1, 0, -1/3), (0, 1, -2/3)]
+            sage: print(repr(B))
+            [
+            (1, 0, -1/3),
+            (0, 1, -2/3)
+            ]
         """
-        return [Vector(_norm(x) for x in r) for r in self._basis]
+        import _sage_ffmat
+        return _sage_ffmat._Basis([Vector(_norm(x) for x in r) for r in self._basis])
 
     gens = basis
 
@@ -3046,12 +3052,16 @@ class FreeModule_:
 
 
 class _Sequence(list):
-    """A list printed by print() as Sage prints a Sequence: one element per
-    line."""
+    """A list whose repr (and print()) is a Sage Sequence's: one element per
+    line, also inside a tuple's or list's repr; displayed as a list
+    (sage_all._pretty_sequences), as Sage's display pretty-prints one."""
     _latex_container = True  # (latex() writes it as Sage's plain list: it stands in for one)
+    _display_as_list = True
 
-    def __str__(self):
-        return "[\n" + ",\n".join(str(x) for x in self) + "\n]"
+    def __repr__(self):
+        return "[\n" + ",\n".join(repr(x) for x in self) + "\n]"
+
+    __str__ = __repr__
 
 
 def _matrix_str(rows):
