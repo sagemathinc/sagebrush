@@ -6284,6 +6284,30 @@ class _AxesArray:
     def shape(self):
         return self._shape
 
+    def copy(self):
+        """A new axes array of the same Axes (not a view: assigning to it leaves this one as it is)."""
+        vals = self._flat()
+        return _AxesArray._of(self._shape, [(vals, k) for k in range(len(vals))])
+
+    def __array__(self, dtype=None, copy=None):
+        # (np.asarray(axs) is the object array matplotlib's subplots returns, its shape this one's, a 0-d one too)
+        import numpy as np
+        vals = self._flat()
+        out = np.empty(len(vals), dtype=object)
+        for k, ax in enumerate(vals):
+            out[k] = ax
+        out = out.reshape(self._shape)
+        return out if dtype is None else out.astype(dtype)
+
+    # (elementwise, as numpy's object arrays: a[:2] == a[:2] is all True though the two slices are new objects)
+    def __eq__(self, other):
+        return self.__array__() == (other.__array__() if isinstance(other, _AxesArray) else other)
+
+    def __ne__(self, other):
+        return self.__array__() != (other.__array__() if isinstance(other, _AxesArray) else other)
+
+    __hash__ = None
+
 
 class Figure:
     __sagebrush_missing__ = _hint_known("matplotlib.figure.Figure", "matplotlib's Figure", _names.FIGURE)
