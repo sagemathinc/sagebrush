@@ -29,6 +29,7 @@ algorithms_guaranteed = frozenset(_NAMES)
 algorithms_available = frozenset(_NAMES)
 
 from operator import index as _index
+import _pyjs_types
 
 _M32 = 0xFFFFFFFF
 _M64 = 0xFFFFFFFFFFFFFFFF
@@ -415,9 +416,75 @@ def _c_unsigned(value, bits, ctype):
     return value
 
 
+_BLAKE2_ARGS = ("data", "digest_size", "key", "salt", "person", "fanout", "depth", "leaf_size", "node_offset",
+                "node_depth", "inner_size", "last_node", "usedforsecurity", "string")
+
+
+def _suggestion_distance(a, b):
+    # (Levenshtein distance over UTF-8 bytes with CPython's "Did you mean" costs: an insertion, deletion or
+    # substitution 2, a change of ASCII case only 1)
+    row = list(range(0, 2 * len(b) + 1, 2))
+    for i, x in enumerate(a):
+        prev, row[0] = row[0], 2 * (i + 1)
+        for j, y in enumerate(b):
+            cost = 0 if x == y else 1 if x | 32 == y | 32 and 97 <= x | 32 <= 122 else 2
+            prev, row[j + 1] = row[j + 1], min(row[j + 1] + 2, row[j] + 2, prev + cost)
+    return row[-1]
+
+
+def _suggestion(name, names):
+    # (the closest name within (len(name) + len(candidate) + 3) // 3, the first of the closest, all in UTF-8 bytes,
+    # as CPython measures them: 'kéy' is 4 bytes, 4 from 'key'; none past 40 bytes, nor for a name UTF-8 can't encode)
+    best, best_distance = None, None
+    try:
+        name = str.encode(name, "utf-8")
+    except UnicodeEncodeError:
+        name = b"x" * 41
+    if len(name) <= 40:
+        for candidate in names:
+            limit = (len(name) + len(candidate) + 3) // 3
+            if best_distance is not None:
+                limit = min(limit, best_distance - 1)
+            distance = _suggestion_distance(name, candidate.encode())
+            if distance <= limit:
+                best, best_distance = candidate, distance
+    return f". Did you mean '{best}'?" if best is not None else ""
+
+
+def _blake2_args(alg, base, args, kwargs, defaults):
+    # (the C constructor's argument parsing, as its own messages say it: the type first, then the counts, then a
+    # name given twice, then the first unknown name; the values in _BLAKE2_ARGS's order, with their defaults)
+    if not args:
+        raise TypeError(f"_blake2.{alg}.__new__(): not enough arguments")
+    cls, args = args[0], args[1:]
+    # (PyType_Check: the object's own type, whatever its __class__ says; the types by their tp_name)
+    if not issubclass(type(cls), type):
+        raise TypeError(f"_blake2.{alg}.__new__(X): X is not a type object ({_pyjs_types.tp_name(type(cls))})")
+    if base not in cls.__mro__:
+        name = _pyjs_types.tp_name(cls)
+        raise TypeError(f"_blake2.{alg}.__new__({name}): {name} is not a subtype of _blake2.{alg}")
+    nargs, total = len(args), len(args) + len(kwargs)
+    if total > len(_BLAKE2_ARGS):
+        raise TypeError(f"{alg}() takes at most {len(_BLAKE2_ARGS)} {'' if nargs else 'keyword '}arguments "
+                        f"({total} given)")
+    if nargs > 1:
+        raise TypeError(f"{alg}() takes at most 1 positional argument ({nargs} given)")
+    if args and "data" in kwargs:
+        raise TypeError(f"argument for {alg}() given by name ('data') and position (1)")
+    for name in kwargs:
+        if name not in _BLAKE2_ARGS:
+            raise TypeError(f"{alg}() got an unexpected keyword argument '{str(name)}'"
+                            f"{_suggestion(name, _BLAKE2_ARGS)}")
+    values = dict(zip(_BLAKE2_ARGS, defaults), **kwargs)
+    if args:
+        values["data"] = args[0]
+    return cls, [values[name] for name in _BLAKE2_ARGS]
+
+
 def _blake2_type(alg):
     w, _, _, bs, max_size, salt_size, offset_bytes, iv = _BLAKE2[alg]
     title = "Blake2" + alg[-1]
+    defaults = (_NO_DATA, max_size, b"", b"", b"", 1, 1, 0, 0, 0, 0, False, True, _NO_STRING)
 
     class blake2:
         __slots__ = ("_state",)
@@ -426,9 +493,9 @@ def _blake2_type(alg):
         MAX_KEY_SIZE = max_size
         MAX_DIGEST_SIZE = max_size
 
-        def __new__(cls, data=_NO_DATA, *, digest_size=max_size, key=b"", salt=b"", person=b"", fanout=1, depth=1,
-                    leaf_size=0, node_offset=0, node_depth=0, inner_size=0, last_node=False, usedforsecurity=True,
-                    string=_NO_STRING):
+        def __new__(*args, **kwargs):
+            cls, (data, digest_size, key, salt, person, fanout, depth, leaf_size, node_offset, node_depth, inner_size,
+                  last_node, usedforsecurity, string) = _blake2_args(alg, blake2, args, kwargs, defaults)
             # (the C module's argument parsing converts every argument first, in order (an int's or a buffer's
             # TypeError, OverflowError or BufferError, a flag's __bool__); its body then checks the values)
             digest_size = _c_int(digest_size)
@@ -518,6 +585,14 @@ def _blake2_type(alg):
 
     blake2.__name__ = blake2.__qualname__ = alg
     blake2.__module__ = "_blake2"
+    # (the C type is final, and named _blake2.blake2b; its __new__ is a builtin taking (*args, **kwargs), as the C
+    # type's tp_new, and inspect.signature finds the C signature in the type's __text_signature__, as CPython's)
+    _pyjs_types.final(blake2)
+    _pyjs_types.c_name(blake2, "_blake2." + alg)
+    blake2.__new__ = _pyjs_types.as_builtin(blake2.__new__, "_blake2", "($type, *args, **kwargs)")
+    blake2.__text_signature__ = (f"(data={defaults[0]!r}, *, "
+                                 + ", ".join(f"{name}={value!r}" for name, value in zip(_BLAKE2_ARGS[1:], defaults[1:]))
+                                 + ")")
     blake2.__doc__ = f"Return a new {title} hash object."
     return blake2
 

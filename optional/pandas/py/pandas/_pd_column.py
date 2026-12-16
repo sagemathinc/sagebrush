@@ -171,6 +171,274 @@ def set_values(col, positions, values):
     return col
 
 
+_ENLARGE_WARNING = ("Setting an item of incompatible dtype is deprecated and will raise an error in a future version "
+                    "of pandas. The existing dtype %s cannot hold the value being set, so the result has dtype %s. "
+                    "Cast the object to %s before this operation to retain the current behavior.")
+
+
+def _value_kind(v):
+    # (what pandas infers for one value on its own)
+    from ._pd_datetime import NaT
+    if v is NaT:
+        return "nat"
+    if v is None:
+        return "missing"
+    if isinstance(v, (bool, np.bool_)):
+        return "bool"
+    if isinstance(v, (int, np.integer)):
+        return "int"
+    if isinstance(v, (float, np.floating)):
+        return "missing" if v != v else "float"
+    if isinstance(v, str):
+        return "str"
+    if is_time(v):
+        return "time"
+    return "other"
+
+
+def _plain(v):
+    # (a numpy scalar as the Python value an object column holds)
+    return v.item() if isinstance(v, np.generic) else v
+
+
+def enlarge_column(col, v, frame):
+    """col with the value v appended, as pandas 3.1 sets with enlargement
+    (df.loc[new_label] = row when frame, else s.loc[new_label] = v): returns
+    (the new Column, the dtype pandas' Pandas4Warning names, or None).
+
+    A frame appends the row by concat, then casts back each column whose
+    dtype changed where the values allow: bool with an int is int64, int64
+    with a bool int64, a float column holds a bool as a number. A Series
+    concatenates with numpy's rules but a bool never mixes with a number
+    (object). Either way an integral float stays in an int64 column, a
+    float32 column stays float32 while every value is within 5e-4 of its
+    float32 (pandas' downcast), and a missing value turns int64 into
+    float64 without the warning."""
+    from . import _pd_category as CT
+    d = col.dtype
+    if isinstance(col, CT.CatColumn):
+        raise CT.refuse("setting with enlargement into a category column")
+    k = _value_kind(v)
+    old = col.tolist()
+
+    def as_object(val):
+        return Column("object", old + [_plain(val)]), (None if d == "object" else "object")
+
+    if d in SMALL_INTS:
+        # (a smaller integer keeps its dtype for a value it holds: an int in range, an integral float, a frame's
+        # bool as its number; a missing value makes it float64 without the warning; an int out of range int64
+        # (numpy's promotion for a numpy int), a float float64 (float32 for a float32 one where numpy promotes
+        # to it), each with the warning; a Series' bool and anything else object)
+        lo, hi = _int_range(d)
+        if k == "missing":
+            return Column("float64", np.append(col._pd_values.astype(np.float64), float("nan"))), None
+        if k == "bool":
+            if frame:
+                return Column(d, np.append(col._pd_values, int(bool(v))).astype(d)), None
+            return as_object(v)
+        if k == "int":
+            iv = int(v)
+            if lo <= iv <= hi:
+                return Column(d, np.append(col._pd_values, iv).astype(d)), None
+            if not _I64[0] <= iv <= _I64[1]:
+                raise NotImplementedError("pandas: an integer outside int64 (%d) is not in Sagebrush's pandas 0.x subset" % iv)
+            to = _int_promote(d, str(v.dtype)) if isinstance(v, np.integer) else "int64"
+            return Column(to, np.array(old + [iv], dtype=to)), to
+        if k == "float":
+            f = float(v)
+            if f == f and f.is_integer() and lo <= f <= hi:
+                return Column(d, np.append(col._pd_values, int(f)).astype(d)), None
+            to = "float32" if isinstance(v, np.float32) and d in ("int8", "int16", "uint8", "uint16") else "float64"
+            return Column(to, np.append(col._pd_values.astype(to), np.array([f], dtype=to))), to
+        return as_object(v)
+    if d == "object":
+        return as_object(v)
+    if d is DT:
+        if k in ("missing", "nat"):
+            return Column(DT, np.append(col._pd_values, np.int64(NAT_INT))), None
+        if k == "time":
+            return Column(DT, np.append(col._pd_values, np.int64(as_us(v)))), None
+        return as_object(v)
+    if d is STR:
+        if k == "str":
+            return Column(STR, old + [str(v)]), None
+        if k == "missing":
+            return Column(STR, old + [float("nan")]), None
+        return as_object(v)
+    if k == "int" and not _I64[0] <= int(v) <= _I64[1]:
+        raise NotImplementedError("pandas: an integer outside int64 (%d) is not in Sagebrush's pandas 0.x subset" % int(v))
+    if d == "bool":
+        if k == "bool":
+            return Column("bool", np.append(col._pd_values, bool(v))), None
+        if frame and k == "int":
+            return Column("int64", np.array(old + [int(v)], dtype=np.int64)), "int64"
+        return as_object(float("nan") if (k == "missing" and not frame) else v)
+    if k == "bool" and not frame:
+        return as_object(v)
+    if k not in ("bool", "int", "float", "missing"):
+        return as_object(v)
+    x = float("nan") if k == "missing" else v
+    if d == "int64":
+        if k in ("bool", "int"):
+            return Column("int64", np.append(col._pd_values, np.int64(int(x)))), None
+        f = float(x)
+        if f == f and f.is_integer() and -2.0 ** 63 <= f < 2.0 ** 63:
+            return Column("int64", np.append(col._pd_values, np.int64(int(f)))), None
+        out = Column("float64", np.append(col._pd_values.astype(np.float64), f))
+        return out, (None if f != f else "float64")
+    if d == "float32":
+        vals = np.append(col._pd_values.astype(np.float64), float(x))
+        with np.errstate(over="ignore", invalid="ignore"):
+            cast = vals.astype(np.float32).astype(np.float64)
+            ok = (vals != vals) | (cast == vals) | (np.abs(cast - vals) <= 5e-4)
+        if bool(ok.all()):
+            return Column("float32", vals.astype(np.float32)), None
+        return Column("float64", vals), "float64"
+    return Column(d, np.append(col._pd_values, float(x)).astype(d)), None
+
+
+def _int_range(d):
+    bits = int(d.lstrip("uint"))
+    return (0, 2 ** bits - 1) if d.startswith("u") else (-(2 ** (bits - 1)), 2 ** (bits - 1) - 1)
+
+
+def _int_promote(a, b):
+    # (numpy's promotion of two integer dtypes, up to int64)
+    sa, sb = not a.startswith("u"), not b.startswith("u")
+    ba, bb = int(a.lstrip("uint")), int(b.lstrip("uint"))
+    if sa == sb:
+        return a if ba >= bb else b
+    s, u = (ba, bb) if sa else (bb, ba)
+    return "int%d" % (s if s > u else min(2 * u, 64))
+
+
+_F32_MAX = 3.4028234663852886e38
+
+
+def _holds(d, v, k):
+    """Whether a column of dtype d holds the value v (of kind k) as it is
+    (pandas' can_hold_element): no warning when setting it."""
+    if d == "object":
+        return True
+    if k == "bool":
+        return d == "bool"
+    if k == "int":
+        iv = int(v)
+        if d in INTS:
+            lo, hi = _int_range(d) if d in SMALL_INTS else _I64
+            return lo <= iv <= hi
+        if d == "float64":
+            return float(iv) == iv
+        if d == "float32":
+            return abs(iv) <= _F32_MAX and float(np.float32(float(iv))) == iv
+        return False
+    if k == "float":
+        f = float(v)
+        if d in INTS:
+            lo, hi = _int_range(d) if d in SMALL_INTS else _I64
+            return f == f and f.is_integer() and lo <= f <= hi
+        if d == "float64":
+            return True
+        if d == "float32":
+            return isinstance(v, np.float32) or f != f or abs(f) == float("inf") or abs(f) <= _F32_MAX
+        return False
+    if k == "str":
+        return d is STR
+    if k == "time":
+        return d is DT
+    return False
+
+
+def enlarge_empty(col, v, frame):
+    """The column of one value v that an empty column becomes when set with
+    enlargement (df.loc[new_label] = row when frame, else s.loc[new_label]
+    = v), as pandas 3.1: (the new Column, the dtype pandas' Pandas4Warning
+    names, or None).
+
+    The value's own dtype, except where the column holds it: an integer
+    column keeps its dtype for an int or an integral float, float32 for a
+    float; a missing value is missing in the column's own way (float32
+    stays float32, an integer becomes float64, a Series' datetime NaT, a
+    Series' object holds None), a frame's None from a list or dict row is
+    object. The warning names the new dtype where the column can't hold the
+    value."""
+    from . import _pd_category as CT
+    d = col.dtype
+    if isinstance(col, CT.CatColumn):
+        raise CT.refuse("setting with enlargement into a category column")
+    k = _value_kind(v)
+    nan = float("nan")
+    if k == "missing":
+        f32 = isinstance(v, np.float32)
+        if frame and v is None:
+            return Column("object", [None]), (None if d == "object" or d is STR else "object")
+        if d == "object":
+            if v is None:
+                return Column("object", [None]), None
+            return Column("float32" if f32 else "float64", np.array([nan], dtype=np.float32 if f32 else np.float64)), None
+        if d is DT and not frame:
+            return Column(DT, np.array([NAT_INT], dtype=np.int64)), None
+        if d == "float32" or (f32 and frame):
+            # (a float32 NaN keeps its dtype in a frame's row, whatever the column; a Series' integer or float64
+            # column makes it float64, its bool or str one too with the warning)
+            return Column("float32", np.array([nan], dtype=np.float32)), \
+                (None if d == "float32" or d == "float64" or d in INTS else "float32")
+        if d == "float64" or d in INTS:
+            return Column("float64", np.array([nan])), None
+        return Column("float64", np.array([nan])), "float64"
+    if k == "nat":
+        if d is DT and not frame:
+            return Column(DT, np.array([NAT_INT], dtype=np.int64)), None
+        # (pandas makes a datetime64[s] column of it)
+        raise NotImplementedError("pandas: setting NaT with enlargement into an empty column is not in Sagebrush's pandas 0.x subset")
+    if k == "int" and not _I64[0] <= int(v) <= _I64[1]:
+        raise NotImplementedError("pandas: an integer outside int64 (%d) is not in Sagebrush's pandas 0.x subset" % int(v))
+    if isinstance(v, np.integer) and v.dtype != np.int64:
+        return _enlarge_empty_numpy_int(d, v)
+    holds = _holds(d, v, k)
+    if holds and ((k == "int" and d in INTS) or (k == "float" and (d in INTS or d == "float32"))):
+        return Column(d, np.array([float(v) if k == "float" else int(v)]).astype(d)), None
+    own = column_from([v])
+    from ._pd_series import dtype_object
+    return own, (None if holds else str(dtype_object(own.dtype)))
+
+
+def _enlarge_empty_numpy_int(d, v):
+    # (a numpy integer smaller than int64, or uint64, as an empty column's first value: pandas' downcast of the
+    # value's own array to the column's dtype. An integer column keeps the value's dtype where it is of the
+    # column's signedness and no wider, else its own dtype where the value fits; otherwise, and for every other
+    # column, the value's dtype, with the warning where the column can't hold an array of it: an integer column
+    # one no wider, an unsigned one a signed value in its range, a float or object column any)
+    t = str(v.dtype)
+    if d in INTS:
+        if t.startswith("u") == d.startswith("u") and v.dtype.itemsize <= np.dtype(d).itemsize:
+            to = t
+        else:
+            lo, hi = _int_range(d) if d in SMALL_INTS else _I64
+            to = d if lo <= int(v) <= hi else t
+    else:
+        to = t
+    if to not in INTS:
+        raise NotImplementedError("pandas: setting a numpy %s scalar with enlargement into an empty %s column is not in Sagebrush's pandas 0.x subset" % (t, d))
+    if to == d:
+        holds = True
+    elif d in INTS:
+        if d.startswith("u") and not to.startswith("u"):
+            lo, hi = _int_range(d)
+            holds = lo <= int(v) <= hi
+        else:
+            holds = np.dtype(d).itemsize >= np.dtype(to).itemsize
+    else:
+        holds = _holds(d, v, "int")
+    return Column(to, np.array([int(v)], dtype=to)), (None if holds else str(to))
+
+
+def enlarge_warn(dtype, to):
+    import warnings
+    from .errors import Pandas4Warning
+    warnings.warn(_ENLARGE_WARNING % (dtype, to, to), Pandas4Warning, stacklevel=4)
+
+
 def _as_values(data):
     # (a list of Python values from a list, tuple, range or 1-D numpy array)
     if isinstance(data, np.ndarray):
