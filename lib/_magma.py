@@ -1208,7 +1208,7 @@ def _ff_universe(items, where):
     return items if r is None else r
 
 
-def _ff_into(U, x, budget=None):
+def _ff_into(U, x, budget=None, where="'!'"):
     """x coerced into the finite field U (a declared universe), or None
     where Magma's coercion fails: an integer, a rational with a denominator
     prime to p, an element of U, of a subfield of U, or of a field over U
@@ -1232,7 +1232,7 @@ def _ff_into(U, x, budget=None):
             return U.K(int(x))
         # (as U!x: up from a subfield, down by value, else none, even an
         # element of the prime field from a field neither in the other)
-        refuse = _ff_refuse("coercion", Kx, U, "'!'")
+        refuse = _ff_refuse("coercion", Kx, U, where)
         if budget is None:
             budget = [_ffsub.WORK]
         if U.n % Kx.n == 0:
@@ -8249,6 +8249,8 @@ def Evaluate(*args):
     if len(args) < 2 or not (isinstance(args[0], (_MFunRatElt, _MFFPoly)) or callable(args[0]) and not isinstance(args[0], type)):
         raise _bad_types("Evaluate", args)
     f, x = args
+    if isinstance(f, (_sp.Polynomial, _MFFPoly)) and isinstance(x, (MSeq, MRange)):
+        raise _bad_types("Evaluate", args)
     if isinstance(f, _MFunRatElt):
         budget = _FunBudget()
         D = _fun_admit_fraction(f.F, f.v, False, budget, "evaluation input", normalize=False)
@@ -8274,9 +8276,13 @@ def Evaluate(*args):
     return f(x)
 
 
-def Derivative(f, k=1):
+def Derivative(f, k=None):
     """The k-th derivative of a polynomial (the first by default)."""
-    if not isinstance(k, int) or isinstance(k, bool):
+    if not isinstance(f, (_sp.Polynomial, _MFFPoly, _MFunRatElt)):
+        raise _bad_types("Derivative", [f] if k is None else [f, k])
+    if k is None:
+        k = 1
+    if not _int(k):
         raise _bad_types("Derivative", [f, k])
     if k < 0:
         raise _arg_error("Derivative", "Argument 2 (%d) should be >= 0" % k)
@@ -8938,9 +8944,23 @@ def _ffpoly_eq(a, b, op, pos):
 
 def _ffp_eval(f, x, where):
     """Evaluate(f, x): x an integer, an element of f's field (or its prime
-    field), or a polynomial of f's ring (f composed with it); a rational or
-    another field's element is Magma's "Incompatible rings"."""
+    field), a square matrix, or a polynomial of f's ring (composition)."""
     R = f.R
+    if isinstance(x, _MFFMat):
+        if not x.is_square() or x.F is not R.F:
+            raise MagmaError("evaluation requires a square matrix over the polynomial's coefficient field here", where, True)
+        # Horner's rule in the matrix algebra: a constant is a scalar
+        # matrix, including for the zero polynomial. Admit all products
+        # before the first one, starting with a scalar multiplication.
+        n, d = x.nrows(), f.p.degree()
+        _ffm_admit(n * n + max(d - 1, 0) * n ** 3, x.F, "evaluation", where)
+        cs = f.p._c
+        if d < 1:
+            return _ffm_like(x, cs[0] if cs else 0)
+        y = x.M * cs[-1] + cs[-2]
+        for c in reversed(cs[:-2]):
+            y = y * x.M + c
+        return _MFFMat(x.F, y)
     if isinstance(x, _MFFPoly):
         if x.R is not R:
             raise MagmaError("composition of polynomials of two polynomial rings is not supported yet", where, True)
@@ -9072,7 +9092,7 @@ def _ffp_gcd(args, lcm=False, name=None):
 
 
 def _ffp_resultant(f, g):
-    """Resultant of polynomials of one ring over a finite field (integers
+    """Resultant of polynomials over a common finite field (integers
     and the field's elements among them, as constants), an element of the
     field: by the Euclidean algorithm, Res(a, b) = (-1)^(deg a deg b)
     lc(b)^(deg a - deg r) Res(b, r) with r = a mod b, admitted before it
@@ -9090,7 +9110,16 @@ def _ffp_resultant(f, g):
                     raise  # (a bound's refusal, ff.embed_max or the work: said as it is)
                 return None  # (no embedding: Magma's Bad argument types)
         return p
-    a, b = lift(f), lift(g)
+    if isinstance(f, _MFFPoly) and isinstance(g, _MFFPoly) and f.R is not g.R and f.R.F.p == g.R.F.p:
+        # Promote both coefficient lists together, under one embedding
+        # budget. Include both fields even for a zero polynomial.
+        xs = [f.R.F.K(0), g.R.F.K(0)] + list(f.p._c) + list(g.p._c)
+        cs, U = _ff_promote(xs, "a resultant", "'Resultant'")
+        R = _ffpoly_ring(U)
+        split = 2 + len(f.p._c)
+        a, b = R.P(cs[2:split]), R.P(cs[split:])
+    else:
+        a, b = lift(f), lift(g)
     if a is None or b is None:
         raise _bad_types("Resultant", (f, g), _located("Resultant"))
     F = a.base_ring()
@@ -9990,7 +10019,7 @@ def Sqrt(x):
 # calls being made, innermost last: an argument's call has returned before
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
-    "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed "
+    "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
     "NthPrime PrimesInInterval PrimesUpTo "
     "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
@@ -13531,6 +13560,8 @@ def _matrix_fits(R, x):
 
 def Matrix(*args):
     R = None
+    if len(args) == 1 and isinstance(args[0], MSeq) and args[0] and isinstance(args[0][0], _MFFVec):
+        return _ffm_matrix(args[0][0].F, args)
     if args and isinstance(args[0], _MFinField):
         return _ffm_matrix(args[0], args[1:])
     if args and args[0] in (_ZZ, _QQ):
@@ -14054,6 +14085,10 @@ def _ffm_matrix(F, args):
     """Matrix(F, m, n, Q) and Matrix(F, Q) (Q a sequence of rows), F a
     finite field: each entry coerced into F, as Magma's (its words)."""
     err = lambda msg: MagmaError(msg, "'Matrix'", True)
+    # The argument guard admits vector rows only as a sequence of
+    # vectors. Share their entry lists until the shape has been checked.
+    if args and isinstance(args[-1], MSeq) and args[-1] and isinstance(args[-1][0], _MFFVec):
+        args = args[:-1] + ([r.v for r in args[-1]],)
     if F.n > 1 and F.q > _FF_POWERS_MAX:
         # (Magma prints their entries as polynomials in the generator, in
         # widths not modelled)
@@ -14098,14 +14133,23 @@ def _ffm_matrix(F, args):
         raise MagmaError("Matrix over a finite field with these arguments is not supported yet", "'Matrix'")
     if m == 0 or n == 0:
         raise MagmaError("a matrix with no rows or no columns is not supported yet", "'Matrix'")
+    # As for V!v, share one budget across all entries, including across
+    # vector rows. Only a failed coercion (None) gets the indexed error.
+    budget = [_ffsub.WORK]
     out = []
     for i, r in enumerate(rows):
         row = []
         for j, c in enumerate(r):
-            try:
-                row.append(F._magma_coerce(c))
-            except MagmaError:
+            if _is_ff(c):
+                y = _ff_into(F, c, budget, "'Matrix'")
+            else:
+                try:
+                    y = F._magma_coerce(c)
+                except MagmaError:
+                    y = None
+            if y is None:
                 raise err("Cannot coerce sequence element %d into the coefficient ring" % (i * n + j + 1))
+            row.append(y)
         out.append(row)
     return _ffm_new(F, out)
 
@@ -14419,6 +14463,18 @@ def _ff_collection(args):
     return bool(args) and (isinstance(args[0], (MSeq, MSet, MRange)) or type(args[0]).__name__ == "MList")
 
 
+def _ff_matrix_sig(args):
+    # Magma 2.18-5 takes vector rows with both dimensions or with
+    # the field and dimensions all inferred, but not with just the field.
+    if not args or not isinstance(args[-1], MSeq) or not all(isinstance(r, _MFFVec) for r in args[-1]):
+        return None
+    if len(args) == 1:
+        return True
+    if len(args) in (2, 4) and isinstance(args[0], _MFinField) and all(_int(k) for k in args[1:-1]):
+        return len(args) == 4
+    return None
+
+
 _P1 = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly)
 # (a vector given where a matrix goes: Magma reads it as a matrix of one
 # row, Determinant(A[1]) is "not square", not modelled: refused in words)
@@ -14434,7 +14490,8 @@ _FF_SIGS = {
     "Coefficient": lambda a: len(a) == 2 and isinstance(a[0], _MFFPoly) and _int(a[1]),
     "Derivative": lambda a: 1 <= len(a) <= 2 and isinstance(a[0], _MFFPoly) and (len(a) == 1 or _int(a[1])),
     "Integral": _P1,  # (refused in Magma's words: the characteristic is not 0)
-    "Evaluate": lambda a: (len(a) == 2 and isinstance(a[0], _MFFPoly) and (isinstance(a[1], _MFFPoly) or _held(1) is None)) or None,
+    "Evaluate": lambda a: (len(a) == 2 and isinstance(a[0], _MFFPoly) and (isinstance(a[1], (_MFFPoly, _MFFMat)) or _held(1) is None)) or None,
+    "Matrix": _ff_matrix_sig,
     "Roots": lambda a: (1 <= len(a) <= 2 and isinstance(a[0], _MFFPoly) and (len(a) == 1 or _held(1) is None)) or None,
     "Quotrem": _ff_poly_or_scalars, "Resultant": lambda a: len(a) == 2 and _ff_poly_or_scalars(a),
     # (of a matrix, or of a sequence of them, Magma has these: refused in words)
