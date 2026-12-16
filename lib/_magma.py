@@ -4110,6 +4110,8 @@ def _pow(a, b, pos=None, op="^"):
         return _mod_result(r, "^", a, b)
     if _zq_poly(a) and _int(b) and b >= 2:
         return _zq_power(a, b, op, pos)
+    if _zq_poly(a) and _int(b) and b == 1:
+        return a  # (no work: f^1 of a large constant would otherwise go through the engine's scaling)
     return _mod_result(a ** b, "^", a, b)
 
 
@@ -4121,15 +4123,19 @@ def _zq_power(f, e, op, pos):
     if d > _COLLECT_MAX:
         raise MagmaError("a polynomial of degree more than %d is not supported yet" % _COLLECT_MAX, "'%s'" % op, True, pos)
 
-    # Clear denominators once: each numerator is a sum of at most
-    # terms**e products, and the common denominator divides den**e.
-    den, coeffs = f._integral() if f._ring._base is _sp.QQ else (1, f._c)
-    terms, bits = 0, den.bit_length()
-    for c in coeffs:
+    # Bound the coefficients of L*f, L the lcm of the denominators, without
+    # making them: n/d becomes n*(L/d), of at most bits(n) + bits(L) bits.
+    # Each result numerator is a sum of at most terms**e products, and the
+    # common denominator divides L**e.
+    terms, nbits, L = 0, 0, 1
+    for c in f._c:
         if c:
             terms += 1
-            bits = max(bits, c.bit_length())
-    bits = e * (bits + (terms - 1).bit_length() + 1)
+            nbits = max(nbits, abs(c.numerator).bit_length())
+            q = c.denominator
+            if L % q:
+                L = L // _math.gcd(L, q) * q
+    bits = e * (nbits + L.bit_length() + (terms - 1).bit_length() + 1)
     if terms == 1 and f._c[-1] in (1, -1):
         bits = 1  # +/- x^k stays a signed unit times a power of x
 

@@ -31,6 +31,21 @@ test("rational polynomial power admission counts the common denominator and pres
   assert.match(out, /1\/251\*y \+ 1\/257 continued$/);
 });
 
+test("a rational polynomial power is bounded without clearing its denominators first, in a small heap too", () => {
+  // The lcm of 1 .. 10000 has 14447 bits: the cleared coefficients are never made, so neither the heap nor the
+  // engine's reply limit is reached before the refusal, and f keeps its value.
+  for (const [n, heap] of [[10000, 96], [14000, 2048]]) {
+    const out = session([
+      "Q<y> := PolynomialRing(Rationals());",
+      `f := Q![1/i : i in [1..${n}]];`,
+      "f ^:= 2;",
+      "Degree(f);",
+    ], heap, 60000);
+    assert.match(out, new RegExp(`A polynomial power of degree ${2 * (n - 1)} needs about [0-9.]+ GB`), out);
+    assert.match(out, new RegExp(` ${n - 1} continued$`), out);
+  }
+});
+
 test("a dense polynomial power within the degree bound refuses in words in a 96 MiB heap", () => {
   const out = session(["(x+1)^3000;"], 96, 30000);
   assert.match(out, /Not enough memory for this computation\. A polynomial power of degree 3000 needs about/);
@@ -44,7 +59,8 @@ test("ordinary polynomial powers keep their degree, coefficients and ring", () =
     "Degree(g); LeadingCoefficient(g) eq 2^200; Coefficient(g,0) eq 5^200; Coefficient(g,1) eq -200*5^199/3;",
     "h := x^100000; Degree(h); LeadingCoefficient(h); Coefficient(h,0);",
     "c := (R!2)^(2^20); Degree(c); LeadingCoefficient(c) eq 2^(2^20); Parent(c) eq R;",
+    "Degree(c^1); c^1 eq c;",
     "m := (-y/3)^3; m; Parent(m) eq Q;",
   ], 2048, 30000);
-  assert.equal(out, "1 x + 1 0 1000 1 1 1000 600 true true true 100000 1 0 0 true true -1/27*y^3 true continued");
+  assert.equal(out, "1 x + 1 0 1000 1 1 1000 600 true true true 100000 1 0 0 true true 0 true -1/27*y^3 true continued");
 });
