@@ -119,6 +119,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"undefined columns selected\"\n[1] \"undefined columns selected\"\n[1] \"undefined columns selected\"\n"
+  },
+  {
+   "id": "row-and-infinite-column-is-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\n"
   }
  ],
  "file": "rill-tests/df/test_13.R",

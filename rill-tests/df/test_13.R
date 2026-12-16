@@ -55,3 +55,5 @@ m <- merge(data.frame(x = 3:1, g = c("b", "b", "a")), data.frame(x = 3:1, g = c(
 d <- data.frame(a = 1:2, b = 3:4); print(d[c(-1, 1), "q"]); print(d[1, NA_character_]); print(d[1, ""]); print(d[1, NaN]); print(d[1, Inf]); print(d[1, 3L]); print(d[1, 3.7]); print(d[1, "q", drop = TRUE]); print(d[TRUE, "q"]); print(d["zz", 5]); print(d[1, -3]); print(d[1, "a"])
 #-- absent-column-still-an-error
 d <- data.frame(a = 1:2, b = 3:4); f <- function(e) tryCatch(e, error = function(e) conditionMessage(e)); print(f(d[, "q"])); print(f(d[1, c("q", "a")])); print(f(d[1, "q", drop = FALSE]))
+#-- row-and-infinite-column-is-null
+d <- data.frame(a = 1:2, b = 3:4); print(d[1, -Inf]); print(d[1, Inf]); print(d[2, NaN])
