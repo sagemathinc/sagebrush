@@ -1,0 +1,37 @@
+{
+ "cases": [
+  {
+   "id": "fuzz-16041-na-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$<NA>\n[1] \"NA Inf\"\n\n    <NA> \n\"NA Inf\" \nList of 2\n $ b : chr \"b x\"\n $ NA: chr \"NA x\"\n a1  a2 NA1 NA2 \n\"a\" \"z\"  NA \"z\" \n"
+  },
+  {
+   "id": "fuzz-16041-unlist-na-tag-grid",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] \"NA\"\n[1] \"NA1\" \"NA2\"\n[1] \"NA1\" \"NA2\"\n[1] \"NA.a\"\n[1] \"NA.a\"\n[1] NA NA\n[1] \"NA\" \"NA\"\n[1] \"NA1\" \"NA2\"\n[1] \"NA.a\"\n[1] NA\n"
+  },
+  {
+   "id": "fuzz-16041-unlist-na-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"d.a\"  \"d.NA\"\n[1] \"d.NA\"\n[1] \"d.NA\" \"d.b\" \n[1] \"NA.a\"  \"NA.NA\"\n[1] \"a\" NA  \"\" \n"
+  },
+  {
+   "id": "fuzz-16041-str-and-args",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ NA: chr \"x\"\nList of 2\n $ abc: num 1\n $ NA : num 2\nList of 2\n $ NA:List of 1\n  ..$ : num 1\n $ b : num 2\n     [,1]\n[1,] \"\"  \n[2,] \"NA\"\n[1] \"a\"  \"NA\"\n"
+  },
+  {
+   "id": "fuzz-16041-na-tag-closures-and-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n[1] 10\n[1] \"id\"  \"NA.\"\n   [,1]\nid    1\nNA    2\n     id NA\n[1,]  1  2\n[1] \"id\" \"NA\"\nNA\nu v \n1 1 \n[1] \"NA\"\n[1] \"NA\"\n     [,1]\n[1,] \"\"  \n[2,] \"NA\"\n[1] \"a1\"  \"a2\"  \"NA1\" \"NA2\"\n[1] \"a1\"  \"a2\"  \"NA1\" \"NA2\"\n[1] \"NA\"\n[1] \"NA\"\n"
+  }
+ ],
+ "file": "rill-tests/fuzz/test_16041.R",
+ "format": "rill-out",
+ "v": 1
+}
