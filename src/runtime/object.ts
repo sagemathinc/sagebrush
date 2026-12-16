@@ -99,6 +99,19 @@ function refreshFlags(cls: PyType) {
   cls.$customSet = cls.$mro.some((c) => c !== T.object && (c.$dict.has("__setattr__") || c.$dict.has("__delattr__")));
 }
 
+// (a type CPython makes without Py_TPFLAGS_BASETYPE, as a base: its own words, naming a lib class by c_name's name)
+export function notBaseType(b: any): never {
+  raise(T.TypeError, `type '${b.$tpName ?? (b.$module === "builtins" ? b.$name : `${b.$module}.${b.$name}`)}' is not an acceptable base type`);
+}
+
+// (the JS layout of a class with these bases so far, and one more base: a list/tuple/dict/set layout that is
+// neither the other's subclass is CPython's layout conflict; the result is the more derived layout)
+export function jsLayoutWith(layout: any, b: any): any {
+  if (b.$jsBase === undefined || b.$jsBase === null) return layout;
+  if (layout !== null && layout !== b.$jsBase && !(b.$jsBase.prototype instanceof layout) && !(layout.prototype instanceof b.$jsBase)) raise(T.TypeError, "multiple bases have instance lay-out conflict");
+  return layout === null || b.$jsBase.prototype instanceof layout ? b.$jsBase : layout;
+}
+
 // A builtin type whose instances use a runtime representation.  `call`
 // implements `T(...)`.
 export function builtinType(name: string, bases: PyType[], call: (...args: any[]) => any, module = "builtins"): PyType {
@@ -122,12 +135,10 @@ export function objectType(name: string, bases: PyType[], dict: Map<string, any>
   // class (layout); everything else is an attribute-dict object.
   let layout: any = null;
   for (const b of bases) {
-    if (b.$jsBase !== undefined && b.$jsBase !== null) {
-      if (layout !== null && layout !== b.$jsBase && !(b.$jsBase.prototype instanceof layout) && !(layout.prototype instanceof b.$jsBase)) raise(T.TypeError, "multiple bases have instance lay-out conflict");
-      if (layout === null || b.$jsBase.prototype instanceof layout) layout = b.$jsBase;
-    } else if ((b as any).$final === true) {
-      // (a type CPython makes without Py_TPFLAGS_BASETYPE: its own words)
-      raise(T.TypeError, `type '${b.$module === "builtins" ? b.$name : `${b.$module}.${b.$name}`}' is not an acceptable base type`);
+    if ((b as any).$final === true) {
+      notBaseType(b);
+    } else if (b.$jsBase !== undefined && b.$jsBase !== null) {
+      layout = jsLayoutWith(layout, b);
     } else if (b.$ctor === null && b !== T.object) raise(T.TypeError, `subclassing '${b.$name}' is not supported yet`);
   }
   let Ctor: any;
