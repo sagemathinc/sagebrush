@@ -609,11 +609,26 @@ def _tex_svg(tex):
     return run({"it": True})
 
 
+def _kept(t, first=True, last=True):
+    """Escaped text t with the spaces an SVG text drops kept, as no-break spaces: runs of them, and those at the
+    text's start (first) and end (last). Matplotlib draws every space written; an SVG text collapses a run to one
+    and drops them at its ends (#13693). A single space within the text is left as it is."""
+    if "  " not in t and not (first and t.startswith(" ")) and not (last and t.endswith(" ")):
+        return t
+    import re
+    n = len(t)
+    return re.sub(r" +", lambda m: m.group() if len(m.group()) == 1 and (m.start() or not first)
+                  and (m.end() < n or not last) else "\u00a0" * len(m.group()), t)
+
+
 def _rich(s):
-    """Text for SVG, its $...$ parts typeset (as matplotlib does)."""
+    """Text for SVG, its $...$ parts typeset (as matplotlib does), the spaces outside them all kept (in one line:
+    several lines in one SVG text, a title's, are drawn as one line, where kept spaces would widen it past
+    matplotlib's lines)."""
     s = str(s)
+    _kept = globals()["_kept"] if "\n" not in s else (lambda t, first=True, last=True: t)
     if "$" not in s:
-        return _esc(s)
+        return _kept(_esc(s))
     parts, out, i = [], [], 0
     # split on unescaped $
     buf, math = "", False
@@ -630,10 +645,10 @@ def _rich(s):
             buf += c
         i += 1
     if math:  # an unbalanced $: plain text
-        return _esc(s)
+        return _kept(_esc(s))
     parts.append((buf, False))
-    for text, m in parts:
-        out.append(_tex_svg(text) if m else _esc(text))
+    for k, (text, m) in enumerate(parts):
+        out.append(_tex_svg(text) if m else _kept(_esc(text), k == 0, k == len(parts) - 1))
     return "".join(out)
 
 
