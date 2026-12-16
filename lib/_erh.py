@@ -1,0 +1,100 @@
+"""Shared proof policy for the engine's GRH assumptions."""
+
+ERH_THEOREM = """
+Andrew Sutherland reports Lean verification of the solutions to OpenAI's
+formal statements (https://math.mit.edu/~drew/erh/, 2026-12-12, openai/math
+0a7d702ba75d, Lean v4.34.1, Mathlib d13f23b7). The axioms were propext,
+Classical.choice and Quot.sound. In the open strip 0 < Re(s) < 1, every
+zero of the Riemann zeta function, the L-function of any primitive
+Dirichlet character or the Dedekind zeta function of any number field
+lies on the line Re(s) = 1/2 (RH, GRH, ERH). After omitting any finite
+set of Euler factors, finite-order Hecke L-functions are holomorphic in
+the open critical strip with all zeros there on the critical line, and
+all zeros and poles of Artin L-functions there lie on that line.
+Whether the formal statements say what the papers claim
+"is a separate question, not settled by these checks".
+
+Sagebrush treats these hypotheses as proven. The explicit bounds come
+from the following separate results (natural logarithms).
+
+* Bach, Math. Comp. 55 (1990), gives class group generators of norm at
+  most 12 log^2 |d_K| and the Miller witness bound 2 log^2 n.
+* Belabas, Diaz y Diaz and Friedman, Math. Comp. 77 (2008), give the
+  field-specific generator criterion used in nf/grh.rs.
+* Grenié and Molteni, arXiv:2212.09461, Theorem 2, give the uniform
+  bound 4 log^2 |d_K|, with c = 31/8 in place of 4 for imaginary quadratics.
+* Belabas and Friedman, Math. Comp. 84 (2015), Theorem 1, bound
+  |log kappa_K - f_K(X)| by E(X) for X >= 69. The resulting lower
+  bound on hR in nf/certify.rs proves equality when the candidate
+  multiple h*R* is strictly below twice that lower bound.
+"""
+
+import math
+import re
+
+PROVEN_HYPOTHESES = frozenset({"GRH"})
+
+# (the engine's wording for a maximal order's probable prime above 2^64, engine/web/src/lib.rs assumes_with)
+_PROBABLE_PRIME = re.compile(r"(\d+) is prime \(Baillie-PSW\)")
+_MILLER_PROVEN = {}
+# (unproven() runs Miller's test on probable primes below this: about 16000 bases at the limit, a fraction of a second.
+# Not a cap on a computation but the reach of this proof: the bases grow as 2 ln^2 n and each test with n's size, so
+# 2^521 - 1 takes 150 s under CPython; a larger probable prime stays an assumption until a faster primality proof,
+# the engine's, covers it)
+MILLER_DISCHARGE_LIMIT = 2 ** 128
+
+
+def miller_proves_prime(n):
+    """Whether Miller's test proves n prime under ERH: no witness among the
+    bases 2 through 2 ln(n)^2 (Bach, Math. Comp. 55 (1990), Theorem 3; see
+    ERH_THEOREM). The bound is taken one past its float floor, so a rounding
+    error can only add a base. A composite n gives False.
+
+    EXAMPLES::
+
+        sage: import _erh
+        sage: _erh.miller_proves_prime(50261106447997346213579545740119923), _erh.miller_proves_prime(2^64 + 1)
+        (True, False)
+    """
+    n = int(n)
+    if n < 2:
+        return False
+    if n < 4:
+        return True
+    if n % 2 == 0:
+        return False
+    r = _MILLER_PROVEN.get(n)
+    if r is None:
+        d, s = n - 1, 0
+        while d % 2 == 0:
+            d //= 2
+            s += 1
+        r = True
+        for a in range(2, min(int(2 * math.log(n) ** 2) + 1, n - 1) + 1):
+            x = pow(a, d, n)
+            if x == 1 or x == n - 1:
+                continue
+            for _ in range(s - 1):
+                x = x * x % n
+                if x == n - 1:
+                    break
+            else:
+                r = False
+                break
+        _MILLER_PROVEN[n] = r
+    return r
+
+
+def unproven(assumes):
+    """Return the outstanding assumptions in engine order: not those ERH
+    proves, GRH itself and a probable prime below MILLER_DISCHARGE_LIMIT that
+    Miller's test to Bach's bound proves prime (miller_proves_prime)."""
+    out = []
+    for a in assumes:
+        if a in PROVEN_HYPOTHESES:
+            continue
+        m = _PROBABLE_PRIME.fullmatch(a)
+        if m and int(m.group(1)) < MILLER_DISCHARGE_LIMIT and miller_proves_prime(int(m.group(1))):
+            continue
+        out.append(a)
+    return out

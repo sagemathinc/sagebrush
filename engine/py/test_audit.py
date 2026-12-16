@@ -82,8 +82,9 @@ from sagebrush.sage import QuadraticField, NumberField, polygen, QQ, ZZ, factor
 xx = polygen(QQ, "x")
 assert QuadraticField(-5, "a").class_number(proof=True) == 2
 assert NumberField(xx**2 + 23, "a").class_group(proof=True).order() == 3
-# proven without GRH by the unconditional certificate (nf.bnf_certify) within its limits
+# The default analytic proof and the independent certificate agree.
 assert NumberField(xx**3 - 11, "a").class_number(proof=True) == 2
+assert NumberField(xx**3 - 11, "a").class_number(proof=True, unconditional=True) == 2
 assert abs(float(QuadraticField(10, "a").regulator(proof=True)) - 1.8184464592320668) < 1e-12
 # the certificate has no default limit since #113 (a user's own computation is
 # unlimited); with an opt-in norm limit it refuses before any work, saying so
@@ -450,7 +451,12 @@ assert _nfm.nf_data([-(2**127 - 1), 0, 1]).get("assumes")  # R2-NFD-F1: exponent
 _q89 = 2**89 - 1
 assert all(_d.get("assumes") for _d in _nfm.primes_above([-2 * _q89**2, 0, 1], 7))
 _K89 = NumberField(PolynomialRing(QQ, "x").gen()**2 + 1009 * _q89**2, "a")
+# (the gate itself: with Miller's discharge off, lib/_erh.py, a probable prime the order assumes refuses proof=True;
+# with it on, 2^89 - 1 is proven, as test/sage-erh-order-primes.test.ts pins)
+import _erh as _erhm
+_lim, _erhm.MILLER_DISCHARGE_LIMIT = _erhm.MILLER_DISCHARGE_LIMIT, 0
 assert len(_K89._bnfdata()["assumes"]) == 2; raises(NotImplementedError, _K89.class_number, proof=True)
+_erhm.MILLER_DISCHARGE_LIMIT = _lim
 from fractions import Fraction as _Fr
 from sagebrush.sage import RealField
 _R100 = RealField(100); _t = _R100(_Fr(1, 2**300))  # R2-NUM-F9
