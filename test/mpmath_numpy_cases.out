@@ -1,0 +1,290 @@
+-- mpmath 1.3.0 numpy 2.5.1
+-- contour derivatives and Taylor coefficients at working precisions past 200 bits: their raw values
+diff exp quad dps 15 tuple ((0, 1, 0, 1), (1, 2764584645053107, -135, 52))
+diff sin quad dps 15 tuple ((1, 2947107829137507, -53, 52), (0, 2771115873118887, -134, 52))
+taylor exp quad dps 15 list [(0, 1, 0, 1), (0, 1, 0, 1), (0, 1, -1, 1), (0, 6004799503160661, -55, 53)]
+expj dps 15 tuple ((0, 8642052631144621, -53, 53), (0, 2538614727589245, -53, 52))
+cos_sin dps 15 list [(1, 107775133792031, -50, 47), (0, 4482918907612475, -52, 52)]
+diff exp quad dps 30 tuple ((0, 1, 0, 1), (0, 8306887323655546846377075854875, -237, 103))
+diff sin quad dps 30 tuple ((1, 3318148430281087358722937873353, -103, 102), (1, 8992947509430926737716998570737, -237, 103))
+taylor exp quad dps 30 list [(0, 1, 0, 1), (0, 1, 0, 1), (0, 1, -1, 1), (0, 6760803201217223474649083762005, -105, 103)]
+expj dps 30 tuple ((0, 9730086252334782219603506909619, -103, 103), (0, 5716452170604089078112940434923, -104, 103))
+cos_sin dps 30 list [(1, 970752104771191567215761774009, -103, 100), (0, 10094635960927847107044483300727, -103, 103)]
+diff exp quad dps 37 tuple ((0, 1, 0, 1), (0, 60041021204625207799273737743962803887, -283, 126))
+diff sin quad dps 37 tuple ((1, 3479330808430421458260263303488917649, -123, 122), (0, 18919052060619363529658959065547754369, -279, 124))
+taylor exp quad dps 37 list [(0, 1, 0, 1), (0, 1, 0, 1), (0, 1, -1, 1), (0, 56713727820156410577229101238628035243, -128, 126)]
+expj dps 37 tuple ((0, 81621879377025572805623734890088199827, -126, 126), (0, 47953076409946826473370837035921984867, -127, 126))
+cos_sin dps 37 list [(1, 65146070976803646002229415548328103991, -129, 126), (0, 84679943978927025664930208972344713013, -126, 126)]
+diff exp quad dps 45 tuple ((0, 1, 0, 1), (0, 8561343616464891069179558765510996208541451743, -337, 153))
+diff sin quad dps 45 tuple ((1, 3735903008543475313681114986208456000222116237, -153, 152), (0, 9805256334373125100384869101248311355776780669, -333, 153))
+taylor exp quad dps 45 list [(0, 1, 0, 1), (0, 1, 0, 1), (0, 1, -1, 1), (0, 7611987694431786032310858503730640727374648661, -155, 153)]
+expj dps 45 tuple ((0, 5477551602537213889934701659910983950212695913, -152, 152), (0, 1609038241588364912516521562104925798496403335, -152, 151))
+cos_sin dps 45 list [(1, 546484852164582879283469693104029519810143301, -152, 149), (0, 11365549688018865262544621926833322213376766425, -153, 153)]
+diff exp quad dps 60 tuple ((0, 1, 0, 1), (0, 6286209686334921938761357582161013789496191435803111996782893, -438, 202))
+diff sin quad dps 60 tuple ((1, 8412505698584355178515650439325055482388261358322462275929977, -204, 203), (1, 6734248674650724836012184233012924867274890708842380324465223, -434, 203))
+taylor exp quad dps 60 list [(0, 1, 0, 1), (0, 1, 0, 1), (0, 1, -1, 1), (0, 8570336236047948136223797825819533880118415966841561788274005, -205, 203)]
+expj dps 60 tuple ((0, 12334349678044629843431384523648317698785631897411147171636303, -203, 203), (0, 3623232012621119169952408492530461166822352904431484216414015, -203, 202))
+cos_sin dps 60 list [(1, 76910905517876126548099669861628756407194406271545399094675, -199, 196), (0, 12796471334955654665642863471213575864184614557350243306376621, -203, 203)]
+diff exp quad dps 100 tuple ((0, 1, 0, 1), (0, 85655649070685630889263000236971345004865151753143037785486030388711475746647896487248888559507813045, -704, 336))
+diff sin quad dps 100 tuple ((1, 91604075227205353685146136290233652358397423719010852968694848535871453861398795824061836093626522403, -337, 336), (0, 10110778887263224168559720143221662055509512222810612549126013026124810986093238760153130094225001415, -696, 333))
+taylor exp quad dps 100 list [(0, 1, 0, 1), (0, 1, 0, 1), (0, 1, -1, 1), (0, 93322697590741842106560095023685178255068562384777063954166212540157994632506706057536562219650296491, -338, 336)]
+expj dps 100 tuple ((0, 134309174492017341985133816888529580472186483099738331710194370111104498404425328806442387144532317211, -336, 336), (0, 39453502885069760486206895053922945735455621509588262466181940427044373826030190310989383054475245905, -336, 335))
+cos_sin dps 100 list [(1, 107198156683901152411289141753864180153861362911993071723015329595177202295384987453168789596911220303, -339, 336), (0, 139341233731028842357474276969036718811048466395382609414738252958946757957405293094552504842989587159, -336, 336)]
+diff exp quad dps 115 tuple ((0, 1, 0, 1), (0, 40448178155890397427897546961426011927596273102064271061090301292853610329794445554548859559410027182551227077942097, -807, 385))
+diff sin quad dps 115 tuple ((1, 25784254941178807160262868097257458963444544690179690133560287970278858895830597296332928182113947337222905106872281, -385, 384), (0, 55189898501518967159159983578624498843230393122966827131317403183428500245062197756714805751332895644581367100147083, -800, 385))
+taylor exp quad dps 115 list [(0, 1, 0, 1), (0, 1, 0, 1), (0, 1, -1, 1), (0, 52536008261859305616372053466858151740106319027287262223931057872327629028662947481885688339846554187742170653742421, -387, 385)]
+expj dps 115 tuple ((0, 75609343524336028469296819302549032226867273076130819716269286284396292615109472275361532070322127193755210989951741, -385, 385), (0, 44420695222915240549891879297693308272709353352209560428272874978010951718954090075089920228638790150635629439284859, -386, 385))
+cos_sin dps 115 list [(1, 60347197312052659395388821344453228676603812488806081393974733847651549601261768257140199638517509500212876567878787, -388, 385), (0, 78442141038550835312471777049740405888332748113723170861015694948283391152263462238079896001645365391189612811563875, -385, 385)]
+cosh sinh prec 300 tuple ((0, 278373960773333251222162884278524342879333103410554022823150207410043432631631901822562393, -297, 298), (0, 1799973779212949469778689239408219128862757985141049214186646736940319205705164578762961639, -301, 300))
+expj prec 300 tuple ((0, 126529663211278094971466250799786962665725994358874778839727705353686429836719406571884921, -296, 296), (0, 1806975227402449609166562837810841511438698387747835085836294995824134889375457309432800425, -303, 300))
+cosh sinh prec 450 tuple ((0, 794617186446318532381908924027795254517695217819092825577392658230467740408762704945595898897277955933744052396091593367949097060440899, -448, 449), (0, 2569008423312908982335465265779691025855008505711367712628299151530774580701456153859774976757112492305302976357100479873156690987403955, -451, 450))
+expj prec 450 tuple ((0, 722356679508635341636643512712958292327934940734451399131555246343236912428007144697197846974390806785477965843832808333011544498090301, -448, 448), (0, 2579001224086973376441581421934590794664090926468927979738408084768924481686778215443684833122100901137324750471783348218724321742074255, -453, 450))
+cosh sinh prec 500 tuple ((0, 894659416195458021766991920693229443648716069621884552542456062686098666511047980368745423174508552954094511161533748146568394563210024223523577451073, -498, 499), (0, 1446223172242960292741836310769529113415772008589840028948086267567043400389213148991412986850962084966475750549121633935833722529313971658777417107745, -500, 499))
+expj prec 500 tuple ((0, 3253205272663678928205036652921058598280744956246273010980851636933939565332588544318562186660802529503931532341796620292189963744440827537135051618359, -500, 500), (0, 725924309486634146951285247949553304484244477362463469283299384307517119918143134166933077228954644984426594841897864488340738324692380562451310381315, -501, 498))
+cosh sinh prec 600 tuple ((0, 567057772970004830834709825717277547077366620983577648895695698991849399041627022645886596774237498638043129589611337601928576183723855823228649085045145059249749468101881539854213, -597, 598), (0, 3666611344715525219804077567740318640083824635949180311793700742571917687436330806120411594875353749592282820125842484705767996507518168814665658885923066020899522495026405970830925, -601, 600))
+expj prec 600 tuple ((0, 2061963808278876641936211119508041299238456648028765990294356403178792759666342712573996683585665310762194666294986629011959378037969707506682769152174964179241335045744128551879473, -599, 599), (0, 1840436773281989478098653951163216900602434063909338046411492556743050909470799297198694439215299865578057810030306394256177361032888012923460307012499099784793649112626340133300447, -602, 599))
+cosh sinh prec 640 tuple ((0, 2493946460005133862294621269100100410216847379380729195605589547353961819587626808211388745799771291634933537817467490663524660466624971013925073869341922010166944011971559843573724426907973413, -639, 640), (0, 4031481808050115390085561518308324654023480706560213851433223113768269157259005668998268016140504461038035979884324883522215354256187584815307799062868829012943949214247612493091316212910302053, -641, 640))
+expj prec 640 tuple ((0, 4534306366511815283063976384736555514494218756504234391322272852490805935886607269085820792838600972352155097560371742906188964635433236469702755817118268630944264249779044410543194138635212327, -640, 640), (0, 1011790816205044658463977853679001311518967936318333544748274008289129975224337875001366659881826921662842166947525981720315393486315365879895983330918796391056558214045382597209305604502567881, -641, 638))
+-- NumPy integer scalars: a matrix's entries and diff's point
+det int8 mpf mpf('-11.0')
+det uint16 mpf mpf('257.0')
+det int64 2x2 mpf mpf('7696581393532.0')
+inverse int64 matrix matrix(
+[['0.333333333242788083048090471369', '-3.88051072651040836991847575838e-11'],
+ ['2.71635750855728585894293303087e-10', '1.16415321795312251097554272752e-10']])
+det int control mpf mpf('-11.0')
+diff int64 mpf mpf('-11.0')
+diff int64 1 mpf mpf('-22.0')
+diff int8 2 mpf mpf('30.0')
+diff uint64 big mpf mpf('9.2233720368547779e+18')
+diff int subclass order mpf mpf('2.0')
+diff int subclass point mpf mpf('-2469134.0')
+mpf int subclass mpf mpf('-1.2345678901234567e+19')
+from_man_exp int64 tuple (1, 3, 12, 2)
+from_man_exp int subclass tuple (0, 727595761, 35, 30)
+iv diff int subclass order ivmpf mpi('2.0', '2.0')
+-- NumPy scalars where mpmath takes them: convert, mpf(), arithmetic, iv
+int64 mpf() ! TypeError: cannot create mpf from np.int64(5)
+int64 mp.convert mpf mpf('5.0')
+int64 mp.mpmathify mpf mpf('5.0')
+int64 mpf+v mpf mpf('6.0')
+int64 v+mpf mpf mpf('6.0')
+int64 mpf*v mpf mpf('15.0')
+int64 mpc+v mpc mpc(real='6.0', imag='1.0')
+int64 mpf<v bool True
+int64 iv.convert ! NotImplementedError
+int64 iv.mpf+v ! NotImplementedError
+int64 fp.convert float 5.0
+int64 float() float 5.0
+int64 int() int 5
+int64 mp.sqrt mpf mpf('2.2360679774997898')
+int64 fp.sqrt float 2.23606797749979
+int8 mpf() ! TypeError: cannot create mpf from np.int8(-3)
+int8 mp.convert mpf mpf('-3.0')
+int8 mp.mpmathify mpf mpf('-3.0')
+int8 mpf+v mpf mpf('-2.0')
+int8 v+mpf mpf mpf('-2.0')
+int8 mpf*v mpf mpf('-9.0')
+int8 mpc+v mpc mpc(real='-2.0', imag='1.0')
+int8 mpf<v bool False
+int8 iv.convert ! NotImplementedError
+int8 iv.mpf+v ! NotImplementedError
+int8 fp.convert float -3.0
+int8 float() float -3.0
+int8 int() int -3
+int8 mp.sqrt mpc mpc(real='0.0', imag='1.7320508075688772')
+int8 fp.sqrt complex 1.7320508075688772j
+uint16 mpf() ! TypeError: cannot create mpf from np.uint16(7)
+uint16 mp.convert mpf mpf('7.0')
+uint16 mp.mpmathify mpf mpf('7.0')
+uint16 mpf+v mpf mpf('8.0')
+uint16 v+mpf mpf mpf('8.0')
+uint16 mpf*v mpf mpf('21.0')
+uint16 mpc+v mpc mpc(real='8.0', imag='1.0')
+uint16 mpf<v bool True
+uint16 iv.convert ! NotImplementedError
+uint16 iv.mpf+v ! NotImplementedError
+uint16 fp.convert float 7.0
+uint16 float() float 7.0
+uint16 int() int 7
+uint16 mp.sqrt mpf mpf('2.6457513110645907')
+uint16 fp.sqrt float 2.6457513110645907
+bool mpf() ! TypeError: cannot create mpf from np.True_
+bool mp.convert ! TypeError: cannot create mpf from np.True_
+bool mp.mpmathify ! TypeError: cannot create mpf from np.True_
+bool mpf+v mpf mpf('2.0')
+bool v+mpf mpf mpf('2.0')
+bool mpf*v mpf mpf('3.0')
+bool mpc+v mpc mpc(real='2.0', imag='1.0')
+bool mpf<v bool False
+bool iv.convert ! NotImplementedError
+bool iv.mpf+v ! NotImplementedError
+bool fp.convert float 1.0
+bool float() float 1.0
+bool int() int 1
+bool mp.sqrt ! TypeError: cannot create mpf from np.True_
+bool fp.sqrt float 1.0
+float32 mpf() ! TypeError: cannot create mpf from np.float32(1.5)
+float32 mp.convert mpf mpf('1.5')
+float32 mp.mpmathify mpf mpf('1.5')
+float32 mpf+v mpf mpf('2.5')
+float32 v+mpf mpf mpf('2.5')
+float32 mpf*v mpf mpf('4.5')
+float32 mpc+v mpc mpc(real='2.5', imag='1.0')
+float32 mpf<v bool True
+float32 iv.convert ! NotImplementedError
+float32 iv.mpf+v ! NotImplementedError
+float32 fp.convert float 1.5
+float32 float() float 1.5
+float32 int() int 1
+float32 mp.sqrt mpf mpf('1.2247448713915889')
+float32 fp.sqrt float 1.224744871391589
+complex64 mpf() ! TypeError: cannot create mpf from np.complex64(1+2j)
+complex64 mp.convert mpc mpc(real='1.0', imag='2.0')
+complex64 mp.mpmathify mpc mpc(real='1.0', imag='2.0')
+complex64 mpf+v mpc mpc(real='2.0', imag='2.0')
+complex64 v+mpf mpc mpc(real='2.0', imag='2.0')
+complex64 mpf*v mpc mpc(real='3.0', imag='6.0')
+complex64 mpc+v mpc mpc(real='2.0', imag='3.0')
+complex64 mpf<v ! TypeError: cannot unpack non-iterable mpc object
+complex64 iv.convert ! NotImplementedError
+complex64 iv.mpf+v ! NotImplementedError
+complex64 fp.convert float 1.0 [ComplexWarning: Casting complex values to real discards the imaginary part]
+complex64 float() float 1.0 [ComplexWarning: Casting complex values to real discards the imaginary part]
+complex64 int() int 1 [ComplexWarning: Casting complex values to real discards the imaginary part]
+complex64 mp.sqrt mpc mpc(real='1.272019649514069', imag='0.78615137775742328')
+complex64 fp.sqrt float 1.0 [ComplexWarning: Casting complex values to real discards the imaginary part]
+float64 mpf() mpf mpf('2.5')
+float64 mp.convert mpf mpf('2.5')
+float64 mp.mpmathify mpf mpf('2.5')
+float64 mpf+v mpf mpf('3.5')
+float64 v+mpf mpf mpf('3.5')
+float64 mpf*v mpf mpf('7.5')
+float64 mpc+v mpc mpc(real='3.5', imag='1.0')
+float64 mpf<v bool True
+float64 iv.convert ivmpf mpi('2.5', '2.5')
+float64 iv.mpf+v ivmpf mpi('3.5', '3.5')
+float64 fp.convert float 2.5
+float64 float() float 2.5
+float64 int() int 2
+float64 mp.sqrt mpf mpf('1.5811388300841898')
+float64 fp.sqrt float 1.5811388300841898
+complex128 mpf() ! TypeError: cannot create mpf from np.complex128(1j)
+complex128 mp.convert mpc mpc(real='0.0', imag='1.0')
+complex128 mp.mpmathify mpc mpc(real='0.0', imag='1.0')
+complex128 mpf+v mpc mpc(real='1.0', imag='1.0')
+complex128 v+mpf mpc mpc(real='1.0', imag='1.0')
+complex128 mpf*v mpc mpc(real='0.0', imag='3.0')
+complex128 mpc+v mpc mpc(real='1.0', imag='2.0')
+complex128 mpf<v ! TypeError: cannot unpack non-iterable mpc object
+complex128 iv.convert ivmpc iv.mpc(mpi('0.0', '0.0'), mpi('1.0', '1.0'))
+complex128 iv.mpf+v ivmpc iv.mpc(mpi('1.0', '1.0'), mpi('1.0', '1.0'))
+complex128 fp.convert float 0.0 [ComplexWarning: Casting complex values to real discards the imaginary part]
+complex128 float() float 0.0 [ComplexWarning: Casting complex values to real discards the imaginary part]
+complex128 int() int 0 [ComplexWarning: Casting complex values to real discards the imaginary part]
+complex128 mp.sqrt mpc mpc(real='0.70710678118654757', imag='0.70710678118654757')
+complex128 fp.sqrt float 0.0 [ComplexWarning: Casting complex values to real discards the imaginary part]
+str_ mpf mpf mpf('1.5')
+str_ mp.convert ! TypeError: cannot create mpf from np.str_('1.5')
+str_ mp.mpmathify ! TypeError: cannot create mpf from np.str_('1.5')
+str_ iv.convert ivmpf mpi('1.5', '1.5')
+str_ fp.convert float 1.5
+matrix bool ! TypeError: cannot create mpf from np.True_
+matrix bool_ mixed ! TypeError: cannot create mpf from np.False_
+findroot bool_ ! TypeError: cannot create mpf from np.True_
+findroot int64 mpf mpf('1.0')
+iv.findroot float32 ! NotImplementedError
+iv.findroot float control ivmpf mpi('0.0', '0.0')
+fp.findroot array ! TypeError: only 0-dimensional arrays can be converted to Python scalars
+fp.findroot 0-d array float 0.0
+bool_ + Fraction Fraction Fraction(4, 3)
+int64 + Fraction Fraction Fraction(7, 3)
+float32 + Fraction float 2.0
+int64 + object ! TypeError: unsupported operand type(s) for +: 'int' and 'object'
+object + bool_ ! TypeError: unsupported operand type(s) for +: 'object' and 'bool'
+int64 == None bool False
+float32 < None ! TypeError: '<' not supported between instances of 'float' and 'NoneType'
+-- NumPy complex scalars: float() and int(), their arithmetic in complex64
+complex64 float float 0.0 [ComplexWarning: Casting complex values to real discards the imaginary part]
+complex64 int int 0 [ComplexWarning: Casting complex values to real discards the imaginary part]
+complex64 index ! TypeError: 'numpy.complex64' object cannot be interpreted as an integer
+complex64 float float 1.7000000476837158 [ComplexWarning: Casting complex values to real discards the imaginary part]
+complex64 int int 1 [ComplexWarning: Casting complex values to real discards the imaginary part]
+complex64 index ! TypeError: 'numpy.complex64' object cannot be interpreted as an integer
+complex128 float float -2.5 [ComplexWarning: Casting complex values to real discards the imaginary part]
+complex128 int int -2 [ComplexWarning: Casting complex values to real discards the imaginary part]
+complex128 index ! TypeError: 'numpy.complex128' object cannot be interpreted as an integer
+0.5/c64 complex64 np.complex64(0.11538461-0.07692307j)
+c64/c64 complex64 np.complex64(0.3846154+0.076923065j)
+c64/c64 small complex64 np.complex64(4e+19+2e+19j)
+c64/c64 wide complex64 np.complex64(7.50005e-26-1.5e+08j)
+c64*c64 complex64 np.complex64(0.3000002+8j)
+c64*py complex complex64 np.complex64(0.37999997+1.24j)
+1-c64 complex64 np.complex64(0.8846154+0.07692307j)
+c64**2 complex64 np.complex64(-0.47999978+2.86j)
+c64**3 complex64 np.complex64(-4.2459993+2.5220003j)
+c64**-2 complex64 np.complex64(-0.05707489-0.34007138j)
+c64 int8 complex64 np.complex64(0.36666667+0.43333334j)
+c128/c128 control complex128 np.complex128(0.3846153846153846+0.07692307692307694j)
+c64 array/scalar list [(0.11538460850715637-0.07692307233810425j), (0.38461539149284363+0.07692306488752365j), (0.1538461446762085+0.23076921701431274j)]
+c64 array/array list [(0.11538460850715637-0.07692307233810425j), (5.999999768401543e+19-1.9999999961012896e+19j)]
+c64 parts tuple (0.11538460850715637, -0.07692307233810425)
+c64 parts tuple (1.0, 2.0)
+-- quad, taylor and findroot with complex64 points
+fp.quad c64 bound float 0.0 [ComplexWarning: Casting complex values to real discards the imaginary part]
+fp.quad c128 bound float 0.0 [ComplexWarning: Casting complex values to real discards the imaginary part]
+fp.quad complex control float 0.0
+fp.taylor c64 list [0.0] [ComplexWarning: Casting complex values to real discards the imaginary part]
+mp.taylor c64 list [mpc(real='0.0', imag='1.0'), mpf('1.0')]
+mp.quad c64 bound mpc mpc(real='-0.5', imag='0.0')
+fp.findroot c64 df tuple ('complex64', 0.884615421295166, 0.07692307233810425)
+-- NumPy arrays converted to scalars: only a 0-d one
+float array([0.5]) ! TypeError: only 0-dimensional arrays can be converted to Python scalars
+int array([0.5]) ! TypeError: only 0-dimensional arrays can be converted to Python scalars
+complex array([0.5]) ! TypeError: only 0-dimensional arrays can be converted to Python scalars
+index array([0.5]) ! TypeError: only integer scalar arrays can be converted to a scalar index
+float array([[3]]) ! TypeError: only 0-dimensional arrays can be converted to Python scalars
+int array([[3]]) ! TypeError: only 0-dimensional arrays can be converted to Python scalars
+complex array([[3]]) ! TypeError: only 0-dimensional arrays can be converted to Python scalars
+index array([[3]]) ! TypeError: only integer scalar arrays can be converted to a scalar index
+float array([0.+1.j]) ! TypeError: only 0-dimensional arrays can be converted to Python scalars
+int array([0.+1.j]) ! TypeError: only 0-dimensional arrays can be converted to Python scalars
+complex array([0.+1.j]) ! TypeError: only 0-dimensional arrays can be converted to Python scalars
+index array([0.+1.j]) ! TypeError: only integer scalar arrays can be converted to a scalar index
+float array([], dtype=float64) ! TypeError: only 0-dimensional arrays can be converted to Python scalars
+int array([], dtype=float64) ! TypeError: only 0-dimensional arrays can be converted to Python scalars
+complex array([], dtype=float64) ! TypeError: only 0-dimensional arrays can be converted to Python scalars
+index array([], dtype=float64) ! TypeError: only integer scalar arrays can be converted to a scalar index
+float array(0.5) float 0.5
+int array(0.5) int 0
+complex array(0.5) complex (0.5+0j)
+index array(0.5) ! TypeError: only integer scalar arrays can be converted to a scalar index
+float array(3) float 3.0
+int array(3) int 3
+complex array(3) complex (3+0j)
+index array(3) int 3
+float array(0.+2.j) ! TypeError: float() argument must be a string or a real number, not 'complex'
+int array(0.+2.j) ! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'complex'
+complex array(0.+2.j) complex 2j
+index array(0.+2.j) ! TypeError: only integer scalar arrays can be converted to a scalar index
+-- the diagnostics
+inplace += ! TypeError: unsupported operand type(s) for +=: 'A' and 'list'
+inplace -= ! TypeError: unsupported operand type(s) for -=: 'A' and 'list'
+inplace **= ! TypeError: unsupported operand type(s) for **=: 'A' and 'list'
+inplace @= ! TypeError: unsupported operand type(s) for @=: 'A' and 'list'
+inplace |= ! TypeError: unsupported operand type(s) for |=: 'A' and 'list'
+diff list ! TypeError: unsupported operand type(s) for +=: 'mpf' and 'list'
+fp.diff Decimal ! TypeError: unsupported operand type(s) for +: 'decimal.Decimal' and 'float'
+Decimal + float ! TypeError: unsupported operand type(s) for +: 'decimal.Decimal' and 'float'
+float + Decimal ! TypeError: unsupported operand type(s) for +: 'float' and 'decimal.Decimal'
+Decimal attribute ! AttributeError: 'decimal.Decimal' object has no attribute 'rows'
+diff complex64 order ! TypeError: 'numpy.complex64' object cannot be interpreted as an integer [ComplexWarning: Casting complex values to real discards the imaginary part] [ComplexWarning: Casting complex values to real discards the imaginary part]
+index float64 ! TypeError: 'numpy.float64' object cannot be interpreted as an integer
+index float32 ! TypeError: 'numpy.float32' object cannot be interpreted as an integer
+range complex128 ! TypeError: 'numpy.complex128' object cannot be interpreted as an integer
+findroot solver iterator ! AttributeError: 'tuple_iterator' object has no attribute 'maxsteps'
+iterators list ['tuple_iterator', 'tuple_iterator', 'list_iterator', 'str_ascii_iterator', 'range_iterator']
+eig fp.matrix ! TypeError: complex() argument must be a string or a number, not mpmath.matrices.matrices.matrix
+complex() of a class ! TypeError: complex() argument must be a string or a number, not A
+complex() of a list ! TypeError: complex() argument must be a string or a number, not list
+ndarray attribute type str 'ndarray'
