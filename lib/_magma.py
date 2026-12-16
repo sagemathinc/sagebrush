@@ -12495,16 +12495,18 @@ def _field(x):
     raise MagmaError("Bad argument types: a number field or its maximal order is expected")
 
 
-def NumberField(f, *, Check=None):
+def NumberField(f, *, Check=True):
     if isinstance(f, _MOrder) or isinstance(f, _MNumberField) or f is _ZZ:
-        # (an order's field, a field itself, and Z's field of fractions, as Magma's; these take no parameters)
-        if Check is not None:
-            # (an order's message lists its type; a field's and Z's don't, as Magma's)
-            types = "\nArgument types given: %s" % _ext_type(f) if isinstance(f, _MOrder) else ""
-            raise MagmaError("No parameters are possible" + types, "'NumberField'", True)
+        # (an order's field, a field itself, and Z's field of fractions, as Magma's; these take no parameters,
+        # _check_params)
         return f.K if isinstance(f, _MOrder) else _QQ if f is _ZZ else f
-    if isinstance(f, (MSeq, MSet)):
-        raise MagmaError("NumberField of a sequence of polynomials is not supported yet", "'NumberField'")
+    if isinstance(f, _MFFPoly):
+        raise MagmaError("Polynomial must be over Z, Q, an order or a number field", "'NumberField'", True)
+    if isinstance(f, MSeq):
+        if not len(f):
+            raise MagmaError("Sequence argument 1 must be non-empty", "'NumberField'", True)
+        if all(isinstance(g, _sp.Polynomial) for g in f):
+            raise MagmaError("NumberField of a sequence of polynomials is not supported yet", "'NumberField'")
     if not isinstance(f, _sp.Polynomial):
         raise _bad_types("NumberField", (f,))
     try:
@@ -14439,6 +14441,8 @@ _M1 = lambda a: (len(a) == 1 and isinstance(a[0], _MFFMat)) or (None if any(isin
 # ("Bad argument types"), None if Magma has one Sagebrush doesn't (refused
 # in words).  An intrinsic not listed refuses them in words.
 _FF_SIGS = {
+    # (a polynomial over a finite field: NumberField's own message; anything else over one: Bad argument types)
+    "NumberField": lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly),
     "Dimension": lambda a: (len(a) == 1 and isinstance(a[0], _MFFVecSpace)) or None,
     "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFVecSpace)), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1,
     "Factorization": _P1, "Factorisation": _P1,
@@ -15299,6 +15303,11 @@ def _param_undefined(name, p, args):
 
 
 def _check_params(name, f, args, kw):
+    if name == "NumberField" and len(args) == 1 and (isinstance(args[0], (_MOrder, _MNumberField)) or args[0] is _ZZ):
+        # (NumberField of an order, a field or Z takes no parameters, whatever they are: an order's message lists its
+        # type, a field's and Z's don't, as Magma's)
+        types = "\nArgument types given: %s" % _ext_type(args[0]) if isinstance(args[0], _MOrder) else ""
+        raise MagmaError("No parameters are possible" + types, "'NumberField'", True)
     known = f.__code__.co_varnames[f.__code__.co_argcount:f.__code__.co_argcount + f.__code__.co_kwonlyargcount]
     types = ", ".join(_ext_type(a) for a in args)
     for p, v in kw.items():
@@ -15322,6 +15331,7 @@ _ARGS_FIRST = {
     "Roots": lambda a: 1 <= len(a) <= 2 and isinstance(a[0], (_sp.Polynomial, _MFFPoly)),
     "Factorization": lambda a: len(a) == 1 and (_int(a[0]) or isinstance(a[0], (_sp.Polynomial, _MFFPoly))),
     "Factorisation": lambda a: len(a) == 1 and (_int(a[0]) or isinstance(a[0], (_sp.Polynomial, _MFFPoly))),
+    "NumberField": lambda a: len(a) == 1 and isinstance(a[0], (_sp.Polynomial, _MFFPoly, MSeq)),
 }
 
 

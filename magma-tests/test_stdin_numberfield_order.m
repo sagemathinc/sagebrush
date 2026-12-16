@@ -18,3 +18,19 @@ NumberField(K : Check := false);
 NumberField(Integers() : Check := false);
 NumberField(Q : Check := false);
 NumberField(x^2 - 3 : Check := false);
+// Any parameter, of any name or value, where none are taken.
+NumberField(Integers() : Check := 1);
+NumberField(Integers() : Foo := false);
+NumberField(M : Foo := false);
+NumberField(K : Check := 1);
+// Collections, matrices and a polynomial over a finite field.
+NumberField([1,2]);
+NumberField({1,2});
+NumberField([1..2]);
+NumberField({x^2+1});
+NumberField([]);
+NumberField(Matrix(GF(5),1,1,[1]));
+NumberField(Matrix(Integers(),1,1,[1]));
+P<y> := PolynomialRing(GF(5)); NumberField(y^2+2);
+NumberField(5 : Check := false);
+NumberField([1,2] : Check := false);
