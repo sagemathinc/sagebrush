@@ -150,12 +150,40 @@ class RandomState:
             self._g = _r.mt19937(s)
 
     def get_state(self, legacy=True):
+        # (legacy: NumPy's 5-tuple; otherwise, as for any false legacy, the MT19937 bit generator's state dict)
         key, pos, has_gauss, gauss = _r.get_state(self._g)
-        return ("MT19937", _np.array(key, dtype=_np.uint32), pos, has_gauss, gauss)
+        key, gauss = _np.array(key, dtype=_np.uint32), float(gauss)  # (the kernel's gauss 0 is a float, as NumPy's)
+        if not legacy:
+            return {"bit_generator": "MT19937", "state": {"key": key, "pos": pos},
+                    "has_gauss": has_gauss, "gauss": gauss}
+        return ("MT19937", key, pos, has_gauss, gauss)
 
     def set_state(self, state):
-        _, key, pos, has_gauss, gauss = state[:5]
-        _r.set_state(self._g, list(_np.asarray(key).tolist()), pos, has_gauss, gauss)
+        # (NumPy's three forms: get_state(legacy=False)'s dict, its has_gauss and gauss 0 when absent; the legacy
+        # tuple; and the tuple's first three items, with no cached gaussian)
+        if isinstance(state, dict):
+            if "bit_generator" not in state or "state" not in state:
+                raise ValueError("state dictionary is not valid.")
+            if state["bit_generator"] != "MT19937":
+                raise ValueError("state must be for a MT19937 PRNG")
+            key, pos = state["state"]["key"], state["state"]["pos"]
+            has_gauss, gauss = state.get("has_gauss", 0), state.get("gauss", 0.0)
+        elif isinstance(state, (tuple, list)):
+            if state[0] != "MT19937":
+                raise ValueError("set_state can only be used with legacy MT19937 state instances.")
+            key, pos = state[1], state[2]
+            has_gauss, gauss = (0, 0.0) if len(state) == 3 else (state[3], state[4])
+        else:
+            raise TypeError("state must be a dict or a tuple.")
+        # (NumPy reads the key's first 624 words: a shorter key is refused, never set in part)
+        key = _np.asarray(key)
+        if key.ndim != 1:
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        if len(key) < 624:
+            raise IndexError(f"index {len(key)} is out of bounds for axis 0 with size {len(key)}")
+        if gauss is None or isinstance(gauss, (str, _builtins.bytes, bytearray)):
+            raise TypeError(f"must be real number, not {type(gauss).__name__}")
+        _r.set_state(self._g, key[:624].tolist(), _c_int(pos), _c_int(has_gauss), float(gauss))
 
     def random_sample(self, size=None):
         return _r.doubles(self._g, _size(size))
@@ -223,7 +251,13 @@ class RandomState:
         return self.randint(low, high + 1, size)
 
     def shuffle(self, x):
+        # (a read-only array refused before any draw, in NumPy's words)
+        if isinstance(x, _np.ndarray) and not x.flags.writeable:
+            raise ValueError("array is read-only")
         n = len(x)
+        # (a writable 1-D array: the same swaps, from the same draws, made on its storage at once)
+        if type(x) is _np.ndarray and x.ndim == 1 and _r.shuffle_1d(self._g, x, False):
+            return
         js = _r.shuffle_order(self._g, n, False)
         for i, j in zip(range(n - 1, 0, -1), js):
             if isinstance(x, _np.ndarray) and x.ndim > 1:
@@ -245,6 +279,13 @@ class RandomState:
         pop = _np.arange(a) if isinstance(a, int) else _np.asarray(a)
         n = len(pop)
         shape = size
+        # (draws with replacement from a 1-D real or string array: the indices randint draws, the same stream, gathered
+        # at once; the size read once, choice_take never declining such an array)
+        if replace and p is None and shape is not None and n > 0 and not isinstance(a, int) and type(pop) is _np.ndarray \
+                and pop.ndim == 1 and pop.dtype.kind in "biufU":
+            r = _r.choice_take(self._g, pop, _size(shape), False)
+            if r is not None:
+                return r
         if replace:
             if p is not None:
                 p = _check_p(p, n)
@@ -359,6 +400,8 @@ random_integers = _global.random_integers
 shuffle = _global.shuffle
 permutation = _global.permutation
 choice = _global.choice
+# (numpy.random.bytes: from here on, this module's bytes is that function, not the builtin type; code in this file
+# that means the type writes _builtins.bytes, as test/random-shadowed-builtins.test.ts checks)
 bytes = _global.bytes
 
 
@@ -410,6 +453,16 @@ def _axis(axis, ndim):
     if not -ndim <= a < ndim:
         raise _np.exceptions.AxisError(axis, ndim)
     return a % ndim
+
+
+def _c_int(x):
+    # (a C int argument, as NumPy's set_state reads pos and has_gauss: an integer, or a float truncated)
+    try:
+        return _operator.index(x)
+    except TypeError:
+        if isinstance(x, (float, _np.floating)):
+            return int(x)
+        raise TypeError("an integer is required") from None
 
 
 def _nonneg(x, name):
@@ -942,6 +995,9 @@ class Generator:
                 return
             # (along axis: the same swaps on the view with that axis first)
             x = _np.swapaxes(x, 0, ax)
+            # (a 1-D array: the same swaps, from the same draws, made on its storage at once)
+            if type(x) is _np.ndarray and x.ndim == 1 and _r.shuffle_1d(self._g, x, False):
+                return
         elif axis != 0:
             raise NotImplementedError("Axis argument is only supported on ndarray objects")
         n = len(x)
@@ -1035,7 +1091,22 @@ class Generator:
 
     def choice(self, a, size=None, replace=True, p=None, axis=0, shuffle=True):
         pop = _np.asarray(a)
-        drawn = size is None or int(_np.prod(_np.asarray(size))) != 0
+        # (a positive Python int of draws with replacement from a non-empty 1-D array, along its axis: the indices
+        # integers draws, the same stream, gathered at once, before the general checks below, which pass for it)
+        if replace and p is None and type(size) is int and size > 0 and type(pop) is _np.ndarray and pop.ndim == 1 \
+                and type(axis) is int and (axis == 0 or axis == -1) and pop.shape[0] > 0:
+            r = _r.choice_take(self._g, pop, [size], True)
+            if r is not None:
+                return r
+        # (the size read once, through __index__, as integers reads it; one it refuses read as before, by asarray,
+        # so its error comes where it came)
+        shp = None
+        if size is not None:
+            try:
+                shp = _size(size)
+            except (TypeError, ValueError, OverflowError):
+                shp = None
+        drawn = size is None or (_math.prod(shp) != 0 if shp is not None else int(_np.prod(_np.asarray(size))) != 0)
         # (a 0-d a is an integer population size, as NumPy's)
         whole = pop.ndim == 0
         if whole:
@@ -1049,6 +1120,13 @@ class Generator:
             n = pop.shape[axis]
             if n == 0 and drawn:
                 raise ValueError("a cannot be empty unless no samples are taken")
+        # (draws with replacement from a 1-D real or string array: the indices integers draws, the same stream,
+        # gathered at once; the size read once, choice_take never declining such an array)
+        if replace and p is None and shp is not None and n > 0 and not whole and type(pop) is _np.ndarray \
+                and pop.ndim == 1 and pop.dtype.kind in "biufU":
+            r = _r.choice_take(self._g, pop, shp, True)
+            if r is not None:
+                return r
         if replace:
             if p is not None:
                 p = _check_p(p, n)

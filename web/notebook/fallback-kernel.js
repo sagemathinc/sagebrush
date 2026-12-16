@@ -16,6 +16,19 @@ export const FALLBACK_MODES = Object.freeze({
   cpython: Object.freeze({ runtime: "pyodide", base: "python", label: "Python (CPython)" }),
   gnur: Object.freeze({ runtime: "webr", base: "r", label: "R (GNU R)" }),
 });
+export const FALLBACK_TITLES = Object.freeze({
+  cpython: "Python (CPython): standard Python, run by Pyodide in this browser (a temporary option; it loads when chosen)",
+  gnur: "R (GNU R): standard R, run by webR in this browser (a temporary option; it loads when chosen)",
+});
+
+// One preference for the notebook and board menus. A saved language works with the preference off too.
+export function fallbackMenus() {
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.has("fallback-runtimes")) localStorage.setItem("sagebrush-fallback-runtimes", q.get("fallback-runtimes") === "0" ? "0" : "1");
+    return localStorage.getItem("sagebrush-fallback-runtimes") === "1";
+  } catch { return false; }
+}
 export const isFallbackMode = (m) => Object.prototype.hasOwnProperty.call(FALLBACK_MODES, m);
 
 /** The runtime's page in a hidden sandboxed frame: (runtime, opened) -> {port, close}; `opened()` once the page is
@@ -47,6 +60,7 @@ export class FallbackKernel {
     this.frames = new Map(); // runtime -> { iframe, port, runs: Map(id -> sink), failed: string|null, ready: boolean }
     this.listeners = new Map();
     this.n = 0;
+    this.groups = new Map(); // a Run all's stop group -> its last run's ending (true: it succeeded)
   }
   on(event, f) {
     const set = this.listeners.get(event) ?? new Set();
@@ -108,6 +122,28 @@ export class FallbackKernel {
     else if (d.t === "display" && size) sink.display(d.bundle);
   }
   execute(code, opts, sink) {
+    // (a Run all's run (stopGroup): sent once the group's run before it has ended, and skipped, its cell left as it was,
+    //  once one of them failed or was stopped, as Jupyter's Run all stops at a cell that fails. Its code, language and
+    //  runtime are the ones it was queued with)
+    const group = typeof opts?.stopGroup === "string" ? opts.stopGroup : null;
+    if (group === null) return this.executeNow(code, opts, sink);
+    const prev = this.groups.get(group) ?? Promise.resolve(true);
+    const next = prev.then((ok) => new Promise((settled) => {
+      if (!ok) {
+        if (sink.skipped) sink.skipped();
+        else sink.stopped("");
+        return settled(false);
+      }
+      this.executeNow(code, opts, {
+        ...sink,
+        done: (ms, info) => { sink.done(ms, info); settled(!info?.error && !info?.interrupted); },
+        stopped: (message) => { sink.stopped(message); settled(false); },
+      });
+    }));
+    this.groups.set(group, next);
+    void next.then(() => { if (this.groups.get(group) === next) this.groups.delete(group); });
+  }
+  executeNow(code, opts, sink) {
     const mode = FALLBACK_MODES[opts?.mode];
     if (!mode) { sink.out(`not a fallback language: ${opts?.mode}\n`, true); sink.done(0); return; }
     const f = this.frame(mode.runtime);
@@ -124,7 +160,7 @@ export class FallbackKernel {
     //  _, __ and ___, page-order scoping's names)
     const key = String(opts.cell ?? "").replace(/[^A-Za-z0-9]/g, "");
     const scoped = opts.scoped && typeof opts.scoped === "object" ? Object.fromEntries(Object.entries(opts.scoped).map(([k, v]) => [String(k), String(v)])) : null;
-    f.port.postMessage({ op: "run", id, code, key, mangle: !!opts.mangle && !!key, above: Array.isArray(opts.above) ? opts.above.map(String) : null, scoped });
+    f.port.postMessage({ op: "run", id, code, key, seed: opts.seed, mangle: !!opts.mangle && !!key, above: Array.isArray(opts.above) ? opts.above.map(String) : null, scoped });
   }
   /** The language was chosen: its runtime starts loading now, before a cell runs. */
   warm(mode) {

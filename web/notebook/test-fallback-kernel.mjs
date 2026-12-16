@@ -5,7 +5,8 @@
 // cell; a remote interpreter doesn't take a fallback language's cells; the run's options (key, private names, cells
 // above, scoped names) reach the runtime; a restart (history replay) restarts the runtime and makes outputs stale;
 // Stop interrupts with variables kept, skips what was queued, restarts a run that doesn't stop, and ends a cell once;
-// choosing the language starts its runtime; output is capped; R's stale marks survive switching notebooks.
+// choosing the language starts its runtime; output is capped; R's stale marks survive switching notebooks; GNU R's Run
+// all stops at a cell that fails.
 // The runtimes themselves (Pyodide, webR, from their CDNs): web/fallback/test-fallback-runtimes.mjs.
 //   CHROME=google-chrome bun web/notebook/test-fallback-kernel.mjs
 import { spawn } from "node:child_process";
@@ -62,6 +63,13 @@ try {
   const e = r?.errors;
   check(e?.failed === "failed" && e?.ok === "ok" && /ValueError/.test(e?.text), "errors: a run that raises fails its cell (not only stderr); one that succeeds is ok", e);
   check(e?.r === "failed", "…in R (GNU R) too", e);
+  check(J(e?.rMark) === "[true,true]" && J(e?.pyMark) === "[false,false]", "…GNU R's raised cell marked failed, its class and its metadata (sagebrush.failed); CPython's not so", e);
+  check(J(e?.rStopped) === "[false,false]", "…a GNU R run that is interrupted isn't marked failed", e);
+  const gr = r?.gnurRunAll;
+  check(J(gr?.staleKept) === J(["1", true, "stale"]), "…and a skipped cell below cells that ran again keeps its output, marked stale", gr);
+  const gq = r?.gnurQueued;
+  check(gq?.lang === "7" && /NameError/.test(gq?.inB) && gq?.inA === "42" && gq?.edited === "2" && J(gq?.blankTyped) === J(["[ ]", "7"]), "GNU R's Run all runs what it queued: in R though the page switched to Python, in its own notebook's runtime though another notebook was opened, as written though edited meanwhile, a blank cell typed into meanwhile not run", gq);
+  check(J(gr?.before) === J(["[2]1", "[3]1"]) && J(gr?.after) === J(gr?.before) && gr?.first === "failed", "GNU R's Run all stops at a cell that fails: the cells after it keep their outputs and counts", gr);
   check(J(r?.streams) === J(["prefix", "suffix"]), "streams: a partial line stays in its own run's cell", r?.streams);
   const m = r?.remote;
   check(m?.out === "7" && J(m?.inner) === J([]) && m?.state === "ok", "routing: with a remote interpreter selected, a fallback language's cells run in the browser's runtime, never sent to the remote one", m);

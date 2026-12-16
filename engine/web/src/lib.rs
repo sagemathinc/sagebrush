@@ -159,6 +159,7 @@ pub extern "C" fn sb_reply_len() -> usize {
 /// left behind (a trap runs no destructors) are forgotten.  Public for the
 /// native addon (engine/node), whose calls start the same way.
 pub fn new_run() {
+    sagebrush_ledger::set_cache_reclaimer(sagebrush_bigint::clear_transform_caches);
     sagebrush_interrupt::progress::reset_frames();
     sagebrush_arith::smith::progress::reset();
     sagebrush_poly::reset_binomial_units();
@@ -297,8 +298,8 @@ pub extern "C" fn sb_set_instance_total(bytes: f64, status: u32) -> i32 {
     }
 }
 
-/// The ledger's live estimate (committed pages, or the baseline plus
-/// residents, whichever is larger: no-cliffs plan C r13) and its gross
+/// The ledger's live estimate (initial pages plus the greater of live heap
+/// blocks and registered residents) and its gross
 /// outstanding obligations: the host's common-domain check reads them (C-2).
 #[no_mangle]
 // SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
@@ -690,6 +691,7 @@ impl Drop for ReleaseHeld {
 
 /// The same JSON call natively (examples/atlas.rs builds the atlas with it).
 pub fn call(req: &str) -> String {
+    sagebrush_ledger::set_cache_reclaimer(sagebrush_bigint::clear_transform_caches);
     // (what an op held for its reply is released once the reply's text
     // exists, or as an interrupt unwinds; a wasm trap doesn't unwind, and
     // the next call's start releases it)
@@ -717,7 +719,8 @@ pub fn call(req: &str) -> String {
     // bound by a scan that allocates nothing (json_tree_bound), reserved
     // with the memory ledger (whatever its structure: unknown names, extra
     // or mistyped fields included); refused, the typed memory reply
-    let parse = match sagebrush_ledger::reserve("a JSON request's parsed form", json_tree_bound(req)) {
+    let (bound, plain) = json_charges(req);
+    let parse = match sagebrush_ledger::reserve_parse(bound, plain) {
         Ok(r) => r,
         Err(sagebrush_ledger::EngineError::Memory(m)) => return json!({ "memory": memory_error_value(&m) }).to_string(),
         Err(e) => return json!({ "error": e.to_string(), "internal": true }).to_string(),
@@ -794,6 +797,12 @@ pub const JSON_ESCAPED_TEXT_BYTES: u64 = 3;
 /// error, having built less).  Stop is checked every 64 KB, inside long
 /// tokens too.
 pub fn json_tree_bound(req: &str) -> u64 {
+    json_charges(req).0
+}
+
+// The tree bound and the longest contiguous plain string in it.
+fn json_charges(req: &str) -> (u64, u64) {
+    let mut plain = 0;
     const DEPTH: usize = 128;
     // (is an object, elements or entries so far, the next string is a key)
     let mut stack = [(false, 0u64, false); DEPTH];
@@ -849,6 +858,7 @@ pub fn json_tree_bound(req: &str) -> u64 {
                     escaped += len;
                 } else {
                     text += len;
+                    plain = plain.max(len);
                 }
                 i += 1;
             }
@@ -882,10 +892,11 @@ pub fn json_tree_bound(req: &str) -> u64 {
             _ => i += 1,
         }
     }
-    bytes
+    let bound = bytes
         .saturating_add(longest.saturating_mul(JSON_ARRAY_GROWTH_BYTES))
         .saturating_add(text.saturating_mul(JSON_TEXT_BYTES))
-        .saturating_add(escaped.saturating_mul(JSON_ESCAPED_TEXT_BYTES))
+        .saturating_add(escaped.saturating_mul(JSON_ESCAPED_TEXT_BYTES));
+    (bound, plain)
 }
 
 /// The polynomials' factorization as modsym's factor callback (`run` gets
@@ -1886,7 +1897,13 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             let beta = |x: u64| -> i64 {
                 sagebrush_modsym::exact::factor(x).iter().map(|&(_, e)| match e { 1 => -2, 2 => 1, _ => 0 }).product()
             };
-            let new: i64 = (1..=n).filter(|m| n % m == 0 && m % f == 0).map(|m| beta(n / m) * dim_cusp_forms(&eps.restrict(m), k) as i64).sum();
+            // (a Stop check every 4096 candidates: n can be large)
+            let new: i64 = (1..=n).filter(|m| {
+                if m & 0xfff == 0 {
+                    sagebrush_interrupt::check();
+                }
+                n % m == 0 && m % f == 0
+            }).map(|m| beta(n / m) * dim_cusp_forms(&eps.restrict(m), k) as i64).sum();
             Ok(json!({ "order": eps.order, "conductor": f, "cusp": dim_cusp_forms(&eps, k),
                        "eisenstein": dim_eisenstein(&eps, k), "modsym": dim_modsym(&eps, k), "new": new }))
         }
