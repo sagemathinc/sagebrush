@@ -1,12 +1,6 @@
-# A number becomes text at the session's scipen, wherever it does (#2906): as.character(), paste(), sprintf("%s"),
-# names, factor levels, comparisons with strings, c() with a string; and cat() at the session's digits and scipen.
-
-#-- scipen-as-character
-options(scipen = 1)
-paste(1e5)
-sprintf("%s", 1e5)
-as.character(c(1e5, 123456, 1e-4, 1e-5, 1e15, 0.1 + 0.2, 100000.1))
-paste0("x", 1e5)
+# A number becomes text at the session's scipen in the conversions #16278 (test_14076.R) doesn't record: comparisons
+# with strings, %in%, c() with a string, nchar() and toupper() (#2906); cat() at the session's digits and scipen
+# (#16366); and a carry in a fixed field's own text widens it, in print() and cat() alike (999999.99 at 3 digits).
 
 #-- scipen-coercions
 options(scipen = 1)
@@ -21,20 +15,6 @@ c("a", 1e5)
 nchar(1e5)
 toupper(1e5)
 
-#-- scipen-wide-and-negative
-options(scipen = 5)
-paste(c(1e5, 1e-5))
-options(scipen = 100)
-paste(c(1e15, 2^60))
-options(scipen = -1)
-paste(c(1e5, 1e-4))
-options(scipen = -5)
-paste(c(0.3, 1/3, 100, 100000.1, 2^60))
-
-#-- scipen-default-unchanged
-paste(c(1e5, 1e-4, 1e-5, 123456, 1e15, 2^60))
-1e5 == "1e+05"
-
 #-- cat-digits-scipen
 options(digits = 3)
 cat(pi, 1e5, 1/3, "\n")
@@ -42,3 +22,26 @@ options(scipen = 1, digits = 7)
 cat(1e5, 1e-5, 1e15, 1234567, "\n")
 options(scipen = 0)
 cat(1e5, 1e-5, pi, "\n")
+
+#-- carry-widens-fixed
+options(digits = 3, scipen = 1)
+cat(999999.99, "\n")
+print(999999.99)
+print(c(99999.99, 1))
+cat(c(999999.99, 0.5), "\n")
+options(digits = 3, scipen = 0)
+cat(99999.99, "\n")
+print(99999.99)
+print(c(99.96, 0.123))
+print(-99999.99)
+options(digits = 3, scipen = 2)
+cat(999999.99, "\n")
+print(9999999)
+options(digits = 7, scipen = 100)
+print(10^27 - 10^18)
+cat(10^27 - 10^18, "\n")
+
+#-- cat-wide-fixed
+options(scipen = 999)
+cat(1e300, "\n")
+cat(-1.5e-20, 2^70, "\n")

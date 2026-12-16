@@ -803,6 +803,51 @@ print(json.dumps([res, "".join(out)]))
   assert.ok(text.endsWith("[1] 301\n"), text);
 });
 
+// (#16506's review) cat() of doubles under a large scipen admits its whole output before building it: at
+// options(scipen = 999) each 1e300 is 301 characters, R 4.5.3. Measured on the host's CPython.
+test("§8.5: cat() of numbers under a large scipen admits its whole peak, or is refused first (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+import _rill
+from _rill import mem
+from _rill.eval import Session
+out = []
+s = Session(lambda t: None, out.append)
+_rill._run(s, "options(scipen = 999); x <- rep(1e300, 10000)", out.append)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+res = {}
+for key, cap in (("small", 2000000), ("adequate", 32 << 20)):
+    mem._allowance = lambda cap=cap: (cap, None)
+    reserved[0] = 0
+    del out[:]
+    tracemalloc.start()
+    st = _rill._run(s, 'cat(x, sep = "")', out.append)
+    res[key] = [st, tracemalloc.get_traced_memory()[1], reserved[0], mem.open_bytes(), "".join(out)[:60]]
+    tracemalloc.stop()
+print(json.dumps(res))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const res = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  const [st, peak, , open, said] = res.small;
+  assert.equal(st, 1, "refused at 2,000,000 bytes: its output is 3,010,000");
+  assert.match(said, /^Error: cannot allocate/, said);
+  assert.ok(peak < 1000000, `refused having held ${peak} bytes`);
+  assert.equal(open, 0, "the refusal gives back its reservation");
+  const [st2, peak2, reserved2, open2] = res.adequate;
+  assert.equal(st2, 0, "ran at 32 MiB");
+  assert.ok(peak2 > 3000000, `the measure saw the output (${peak2})`);
+  assert.ok(peak2 <= reserved2, `allocated ${peak2} bytes, reserved ${reserved2}`);
+  assert.equal(open2, 0, "nothing left open");
+});
+
 test("§8.5: a factor's [(drop = TRUE) admits its whole peak before building (measured)", () => {
   const src = `
 import json, sys, tracemalloc
