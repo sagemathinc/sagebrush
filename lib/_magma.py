@@ -2013,7 +2013,7 @@ def _loop_iter(s):
                 break
 
 
-# The last few collections listed by _writable_in, most recent first: [the collection, its ids]. A loop entered
+# The last few collections listed by _writable_in, most recent first: [its id, its writable ids]. A loop entered
 # again over the same collection (an inner loop, each pass of an outer one) reuses its list. An entry goes when a
 # write lands in place in one of its listed containers (_listed_write), the only way what it lists can change.
 _LISTED = []
@@ -2022,13 +2022,18 @@ _LISTED_MAX = 8
 
 def _listing(v):
     """_writable_in(v), from _LISTED when v was listed and nothing listed in it has been written into since."""
+    # The runtime gives objects monotonically increasing ids (src/runtime/ops.ts). Holding v itself here
+    # would keep whole temporary collections alive after their loops. Elsewhere ids may be reused.
+    if _sys.implementation.name != "pyjs":
+        return _writable_in(v)
+    key = id(v)
     for k, e in enumerate(_LISTED):
-        if e[0] is v:
+        if e[0] == key:
             if k:
                 _LISTED.insert(0, _LISTED.pop(k))
             return e[1]
     ids = _writable_in(v)
-    _LISTED.insert(0, [v, ids])
+    _LISTED.insert(0, [key, ids])
     del _LISTED[_LISTED_MAX:]
     return ids
 

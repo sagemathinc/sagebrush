@@ -163,6 +163,8 @@ test("a for loop takes its collection's value without copying it: a shared one i
     // Even after the first write, the loop must see the original last row.
     "R := []; for i in [1..300] do R[i] := [<i, j> : j in [1..300]]; end for;",
     "for row in R do R[300][1] := <0, 0>; last := row[1]; end for; print last, R[300][1];",
+    // Release the previous 90000 pairs. The next two temporaries must fit in succession in this same session.
+    "R := [];",
     // A write to an unrelated accumulator, in a loop over 90000 distinct small sequences: the writable containers
     // are listed only within a bounded budget, so the first write costs no more than that
     "n := [0]; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n[1] +:= #row; end for; print n[1];",
@@ -184,9 +186,23 @@ test("an inner loop that writes and breaks early lists its collection once, not 
     "for k in [1..3000] do if k eq 2990 then M[1][1] := 0; end if; for y in M do c[1] +:= y[1]; break; end for; end for;",
     "print c[1];",
   ].join("\n");
-  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  // Count listings as well: even a full rescan on each entry can finish inside the timeout.
+  const py = [
+    "import _magma as _m",
+    "original = _m._writable_in",
+    "listings = 0",
+    "def counted(v):",
+    "    global listings",
+    "    if v is M:",
+    "        listings += 1",
+    "    return original(v)",
+    "_m._writable_in = counted",
+    magmaToPython(src),
+    "print(listings)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
-  assert.equal(r.stdout, "2989\n", r.stdout + r.stderr);
+  assert.equal(r.stdout, "2989\n2\n", r.stdout + r.stderr);
 });
 
 test("a for loop releases its pins on exhaustion, break, return and a function error", () => {
