@@ -55,7 +55,7 @@ const FIELD_STRINGS: [string, string, string][] = [
     `f'{"a{b"+str(ComplexNumber(0, "1"))} {ComplexNumber(0, "2")}'`],
   [`f"{d['a:b']+1j}"`, `f"{d['a:b']+ComplexNumber(0, '1')}"`, `f"{d['a:b']+ComplexNumber(0, '1')}"`],
   [`f'''{"""a:b"""+str(1j):>9}'''`, `f'''{"""a:b"""+str(ComplexNumber(0, '1')):>9}'''`,
-    `f'''{"""a:b"""+str(ComplexNumber(0, "1")):>9}'''`],
+    `f'''{"""a:b"""+str(ComplexNumber(0, '1')):>9}'''`],
   // (an escaped quote doesn't end the field's string; an escaped backslash before one does)
   [String.raw`f'{"a\":b"+str(1j)!r}'`, String.raw`f'{"a\":b"+str(ComplexNumber(0, '1'))!r}'`,
     String.raw`f'{"a\":b"+str(ComplexNumber(0, "1"))!r}'`],
