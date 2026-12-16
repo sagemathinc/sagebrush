@@ -35,6 +35,11 @@ A space is a board in 3D: notes, code with its output, files and 3D plots, place
 - By default the layout is computed and is the same each time for the same file. To pin an object on the ground, give it `"groundPosition": [12, -3.5]`. These are finite numbers in world units, x to the right and z toward the front. This overrides the computed plan (including any `position2d` or `position`) after spacing, at standing height on the floor or terrace. Float still uses the 3D layout. Remove the pair to use the plan again.
 - The space stands on the ground: each object on a post at eye height, where a person walks among them. A space whose objects should float in the air, seen from all sides (3D plots, say), can say so at the top level: `"layout": "floating"`.
 
+The optional top-level `"agent": "demo"` brings in the scripted figure when the space opens.
+The Agent button also opens it in other spaces. Asking for a plot runs Sage locally. The result
+is an ordinary undoable edit, a `code` object with `figure: true` for a 2D picture or a
+`plot3d` object with its scene. Use Edit to undo or save. Opening a saved plot does not run it.
+
 Sage 3D graphics that run in the space (checked Nov 20 2026; each becomes the object): `plot3d`, `parametric_plot3d`, `implicit_plot3d`, `spherical_plot3d`, `cylindrical_plot3d`, `revolution_plot3d`, `sphere`, `cube`, `tetrahedron`, `octahedron`, `icosahedron`, `dodecahedron`, `point3d`, `line3d`, `arrow3d`, `polygon3d`, `text3d`, sums of these (`P + Q`), and the options `color=` (names such as 'seagreen', or 'rainbow' as a colormap), `opacity=`, `mesh=`, `frame=`. Not yet: `list_plot3d`, and `polytopes.X().plot()`.
 
 Notes are Markdown with math (`$...$`, `$$...$$`) typeset by KaTeX; raw HTML is limited to formatting, and pictures from other sites aren't shown.
@@ -45,7 +50,9 @@ Press **I** or choose **Edit** to work on the ground. This releases mouse look a
 
 **Save a copy** puts an example in your files. Open a `.space.json` from the file browser with **Open in 3D**. **Save** updates that file, or the file shown in a chat. Generated rooms inside a space are for exploring. In a tree space, `nodes` and `edges` hold your additions alongside the generated top directory. The generated files, folders and import links stay out of the saved document.
 
-Changing code or its language clears the previous output. Each Run has a 30-second wall-clock limit including setup and preview. At the limit the interpreter restarts and loses its variables. Leaving the space interrupts a running program.
+A run stores `ranAt` with the object's output, in milliseconds since the Unix epoch (a finite number from 0 through 8,640,000,000,000,000). For the same code and language, the viewer shows the browser's result if it is newer than the saved one. A missing `ranAt` counts as zero. A tie shows the saved result and keeps the local copy.
+
+Changing code or its language clears the previous output and `ranAt`. Each Run has a 30-second wall-clock limit including setup and preview. At the limit the interpreter restarts and loses its variables. Leaving the space interrupts a running program.
 
 ## What each object is for: `summary`
 
