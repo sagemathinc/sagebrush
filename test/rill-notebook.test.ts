@@ -75,7 +75,7 @@ test("sagebrush notebook run: an R notebook's cells run as R, in page order, 1L 
     assert.deepEqual([cell("f").status, cell("f").stdout], ["ok", "[1]  8 16 30\n"]);
     assert.equal(r.status, 1);
     // (the analyzer itself: an R cell defines and reads nothing it sees, and isn't parsed as Python)
-    const a = analyzeCell("x <- 1L + 2L", "c", { mode: "r" });
+    const a = analyzeCell("x <- 1L + 2L", "c", { mode: "r", rNames: false });
     assert.deepEqual([[...a.defs], [...a.refs], a.opaque], [[], [], true]);
   } finally {
     rmSync(d, { recursive: true, force: true });

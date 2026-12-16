@@ -1,7 +1,8 @@
 """A small part of SciPy for Sagebrush in the browser: scipy.io's MATLAB
 files (loadmat, savemat), scipy.integrate (odeint, solve_ivp, quad,
 simpson, ...), scipy.interpolate (interp1d, CubicSpline, PchipInterpolator,
-PPoly), scipy.optimize (minimize, minimize_scalar), scipy.special and
+PPoly), scipy.optimize (minimize, minimize_scalar), scipy.signal's peak
+finding (find_peaks, peak_prominences, peak_widths), scipy.special and
 scipy.stats' distributions.  (Under CPython, use SciPy itself.)"""
 __version__ = "0.0.sagebrush"
 try:
@@ -10,7 +11,7 @@ except ImportError:  # (this file under CPython, loaded by path: the plain Attri
     def _missing(msg, name, mod):
         return AttributeError(msg)
 
-_SUBMODULES = ("integrate", "interpolate", "io", "optimize", "special", "stats")
+_SUBMODULES = ("integrate", "interpolate", "io", "optimize", "signal", "special", "stats")
 
 
 def __getattr__(name):

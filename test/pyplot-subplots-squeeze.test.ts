@@ -88,6 +88,104 @@ for key in [np.True_, (np.False_, 0)]:
   assert.equal(out, "(2,) True\n[[[<Axes: > <Axes: >]\n  [<Axes: > <Axes: >]\n  [<Axes: > <Axes: >]]]\n[]\n");
 });
 
+test("a slice of a 1-D axes array (a grid's row, or a squeezed subplots result) is still one, with a shape, as matplotlib's", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+_, a = plt.subplots(3, 2, squeeze=False)
+print(a[0][:1].shape, a[0][1:].shape, a[0][:0].shape, a[0][::-1].shape, len(a[0][:1]), [type(x).__name__ for x in a[0][:1]], a[0][:1][0] is a[0, 0])
+_, b = plt.subplots(1, 3)
+print(b[:2].shape, b[::2].shape, b[5:].shape, b[1:][0] is b[1], b[:2][:1].shape, list(b[5:]))`);
+  assert.equal(out,
+    "(1,) (1,) (0,) (2,) 1 ['Axes'] True\n" +
+    "(2,) (2,) (0,) True (1,) []\n");
+});
+
+test("a slice of a 1-D axes array converts to numpy, compares, copies and assigns like matplotlib's object array", () => {
+  const out = run(`
+import numpy as np
+import matplotlib.pyplot as plt
+_, a = plt.subplots(1, 4)
+r = np.asarray(a[::-1])
+print(np.asarray(a[::-1]).shape, np.asarray(a[:0]).shape, np.array(a[:2], dtype=object).shape, r[0] is a[3], r[3] is a[0])
+print(bool(np.all(a[:2] == a[:2])), bool(np.any(a[:2] != a[:2])), bool(np.all(a[:2] == a[1:3])))
+_, a = plt.subplots(1, 3); s = a[:2]; c = s.copy()
+print(c is not s, len(c), c[0] is s[0])
+x = a[2]; s[0] = x
+print(s[0] is x, a[0] is x, c[0] is x)`);
+  assert.equal(out,
+    "(4,) (0,) (2,) True True\n" +
+    "True False False\n" +
+    "True 2 True\n" +
+    "True True False\n");
+});
+
+test("assigning to a slice of a 1-D axes array sets the Axes in the array it views; a boolean index is a mask, as numpy's", () => {
+  const out = run(`
+import numpy as np
+import matplotlib.pyplot as plt
+_, a = plt.subplots(1, 4); s = a[:2]; x = a[2]; s[:] = [x, x]
+print(s[0] is x, s[1] is x, a[0] is x, a[1] is x)
+_, a = plt.subplots(1, 4); s = a[:2]; x = a[2]; s[False] = x
+print(s[0] is x, a[0] is x)
+_, a = plt.subplots(1, 4); s = a[::-2]; x = a[0]; s[np.bool_(False)] = x; s[1:] = (x,)
+print(a[3] is x, a[1] is x, s[1] is x)
+_, a = plt.subplots(1, 4); x = a[3]; a[True] = x
+print([v is x for v in a])`);
+  assert.equal(out,
+    "True True True True\n" +
+    "False False\n" +
+    "False True True\n" +
+    "[True, True, True, True]\n");
+});
+
+// (expected: the same program on a NumPy 2.5.1 object array of the same shape, which is what matplotlib returns: a 0-d
+// selection, a[..., 1, 0], converts, compares, copies and assigns as numpy's 0-d object array)
+test("a 0-d selection of a subplots grid converts to numpy, compares, copies and assigns as numpy's 0-d array (#7090)", () => {
+  const out = run(`
+import numpy as np
+import matplotlib.pyplot as plt
+_, a = plt.subplots(3, 2, squeeze=False)
+z = a[..., 1, 0]
+r = np.asarray(z)
+print(r.shape, r[()] is a[1, 0], bool(z == a[1, 0]), bool(z != a[1, 0]), bool(z == a[0, 0]), z.copy().shape, z.copy()[()] is a[1, 0])
+c = z.copy(); c[...] = a[0, 0]; print(a[1, 0] is a[0, 0], c[()] is a[0, 0])
+x = a[2, 1]; z[...] = x; print(a[1, 0] is x, z[()] is x)
+for k in ["z[0] = x", "z[:] = x", "z[0]"]:
+    try:
+        exec(k)
+    except IndexError as e:
+        print(k, e)
+s = a[1:, ...]
+print(np.asarray(s).shape, np.asarray(a[True]).shape, bool(np.all(s == a[1:])), (a[:, 0] == a[:, 0][::-1]).tolist())
+c = a[:, 0].copy(); c[0] = a[0, 1]; print(a[0, 0] is a[0, 1], c[0] is a[0, 1], c.shape)`);
+  assert.equal(out,
+    "() True True False False () True\n" +
+    "False True\n" +
+    "True True\n" +
+    "z[0] = x too many indices for array: array is 0-dimensional, but 1 were indexed\n" +
+    "z[:] = x too many indices for array: array is 0-dimensional, but 1 were indexed\n" +
+    "z[0] too many indices for array: array is 0-dimensional, but 1 were indexed\n" +
+    "(2, 2) (1, 3, 2) True [False, True, False]\n" +
+    "False True (3,)\n");
+});
+
+// (expected: the same program on NumPy 2.5.1 object arrays of the same shapes: what ints, slices and '...' pick, in a tuple
+// too, is a view, assigning to it sets the array it came from; with a bool it is a copy, and a bool in an assignment is a
+// mask, a[True, 1] = x sets row 1)
+test("assigning through a tuple-indexed slice of a subplots array sets the array it views, as numpy's (#7090)", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+_, b = plt.subplots(1, 4); x = b[3]
+t = b[1:,]; t[0] = x; u = b[..., :1]; u[0] = x; print([v is x for v in b])
+_, a = plt.subplots(3, 2, squeeze=False); x = a[2, 1]
+r = a[True, 0]; r[...] = x; print(a[0, 0] is x, r.shape, r[0, 1] is x)
+c = a[:, 0]; c[::2] = x; a[True, 1] = x; print([[v is x for v in r] for r in a])`);
+  assert.equal(out,
+    "[True, True, False, True]\n" +
+    "False (1, 2) True\n" +
+    "[[True, False], [True, True], [True, True]]\n");
+});
+
 // (expected: a NumPy object array of the same shape run through the same indexing, which is what matplotlib returns)
 test("a subplots grid indexed by an empty or one-entry tuple is the grid or a[k], as numpy's (#4213)", () => {
   const out = run(`
