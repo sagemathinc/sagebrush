@@ -443,7 +443,13 @@ function seqRepeat(seq: any, n: any): any {
   return repeatBytes(seq, c);
 }
 export function binaryDunder(a: any, b: any, op: string): any {
-  const [name, rname, sym] = OPS[op];
+  const [name, rname, bsym] = OPS[op];
+  // (an in-place operator's fallback names its own symbol, "+=" or "**=", as
+  // CPython's binary_iop: taken here, for these operands, before any method
+  // runs, so that an operator a method runs names its own, #3473)
+  // (Object.is: a NaN operand is the same operand, #8790)
+  const sym = iopOp === op && Object.is(iopA, a) && Object.is(iopB, b) ? (op === "pow" ? "**" : bsym) + "=" : bsym;
+  iopOp = iopA = iopB = undefined;
   const ta = typeOf(a), tb = typeOf(b);
   const r = binaryNumeric(a, b, op);
   if (r !== NotImplemented) return r;
@@ -463,10 +469,13 @@ export function binaryDunder(a: any, b: any, op: string): any {
     if (base === T.bytes || base === T.bytearray) raise(T.TypeError, `can't concat ${tb.$name} to ${ta.$name}`);
     raise(T.TypeError, `can only concatenate ${base.$name} (not "${tb.$name}") to ${base.$name}`);
   }
+  // (a type's own sq_concat after both operands' numeric methods: it concatenates or refuses in its own words)
+  if (op === "add" && (ta as any).$sqConcat === true) return lookupType(ta, "__add__")(a, b);
   // (array.array's, likewise, if its type keeps array's __add__)
   const arrayType = (T as any).$arrayType;
   if (op === "add" && arrayType !== undefined && lookupType(ta, "__add__") === lookupType(arrayType, "__add__")) raise(T.TypeError, `can only append array (not "${tb.$name}") to array`);
-  raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${ta.$name}' and '${tb.$name}'`);
+  // (each type by its tp_name, as CPython's: a C type's with its module, 'decimal.Decimal', c_name)
+  raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${(ta as any).$tpName ?? ta.$name}' and '${(tb as any).$tpName ?? tb.$name}'`);
 }
 // The numeric part of a binary operator: the methods, in CPython's order,
 // NotImplemented if they all decline
@@ -474,7 +483,8 @@ function binaryNumeric(a: any, b: any, op: string): any {
   const [name, rname] = OPS[op];
   const ta = typeOf(a), tb = typeOf(b);
   const seqMul = op === "mul";
-  const left = (x: any) => (seqMul && seqRepeats(x) ? undefined : special(x, name));
+  // (a type whose + is CPython's sq_concat (string.templatelib.Template, $sqConcat) has no nb_add: binaryDunder's)
+  const left = (x: any) => ((seqMul && seqRepeats(x)) || (op === "add" && (typeOf(x) as any).$sqConcat === true) ? undefined : special(x, name));
   const right = (x: any) => (seqMul && seqRepeats(x) ? undefined : special(x, rname));
   // (NumPy's scalar types subclass int here, and np.float32 float, where NumPy's do not, only np.float64 being a
   // float: a builtin bool, float or complex on the left took such a scalar as one of its own, True - np.uint8(3)
@@ -522,14 +532,25 @@ function numPrim(x: any): boolean {
   const t = typeof x;
   return t === "number" || t === "bigint" || t === "boolean";
 }
+// The in-place operator whose binary fallback is running, and its operands,
+// for binaryDunder's message (#3473)
+let iopOp: string | undefined, iopA: any, iopB: any;
 function inplace(a: any, b: any, op: string, iname: string): any {
-  if (numPrim(a) && numPrim(b)) return BIN[op](a, b);
-  const f = special(a, iname);
-  if (f !== undefined) {
-    const r = f(a, b);
-    if (r !== NotImplemented) return r;
+  if (!(numPrim(a) && numPrim(b))) {
+    const f = special(a, iname);
+    if (f !== undefined) {
+      const r = f(a, b);
+      if (r !== NotImplemented) return r;
+    }
   }
-  return BIN[op](a, b);
+  iopOp = op;
+  iopA = a;
+  iopB = b;
+  try {
+    return BIN[op](a, b);
+  } finally {
+    iopOp = iopA = iopB = undefined;
+  }
 }
 
 // ------------------------------------------------------------------ arithmetic
@@ -930,7 +951,8 @@ function powSlow(a: any, b: any): any {
   }
   if (isPyInt(a) && isPyInt(b)) {
     if (big(b) >= 0n) return normBig(big(a) ** big(b));
-    if (big(a) === 0n) raise(T.ZeroDivisionError, "0.0 cannot be raised to a negative power");
+    // (both converted to float first, as CPython's int power: an operand past
+    // float's range is its OverflowError, before zero's ZeroDivisionError)
     return floatPow(fv(a)!, fv(b)!);
   }
   const [x, y] = fv2(a, b);
@@ -1196,7 +1218,9 @@ function imulSlow(a: any, b: any): any {
   if (a instanceof PyByteArray && nativeSeqMethod(a, "__imul__")) return bytearrayInplaceRepeat(a, b);
   if (seqRepeats(a)) return seqRepeat(a, b);
   if (seqRepeats(b)) return seqRepeat(b, a);
-  raise(T.TypeError, `unsupported operand type(s) for *=: '${typeOf(a).$name}' and '${typeOf(b).$name}'`);
+  // (each type by its tp_name, as binaryDunder's refusal: x *= 0.5 for a Decimal x names 'decimal.Decimal')
+  const ta: any = typeOf(a), tb: any = typeOf(b);
+  raise(T.TypeError, `unsupported operand type(s) for *=: '${ta.$tpName ?? ta.$name}' and '${tb.$tpName ?? tb.$name}'`);
 }
 export const itruediv = (a: any, b: any) => inplace(a, b, "truediv", "__itruediv__");
 export const ifloordiv = (a: any, b: any) => (typeof a === "number" && typeof b === "number" ? floordiv(a, b) : inplace(a, b, "floordiv", "__ifloordiv__"));
@@ -2776,7 +2800,8 @@ export function index(x: any): number | bigint {
   const notIndex = lookupType(typeOf(x), "_pyjs_not_an_index");
   const f = typeof notIndex === "string" ? undefined : special(x, "__index__");
   if (f !== undefined) return intResult("__index__", f(x));
-  raise(T.TypeError, `'${typeof notIndex === "string" ? notIndex : typeName(x)}' object cannot be interpreted as an integer`);
+  // (a NumPy scalar named as CPython names NumPy's C types, 'numpy.complex64', shimName)
+  raise(T.TypeError, `'${typeof notIndex === "string" ? notIndex : (shimName(x, "index") ?? typeName(x))}' object cannot be interpreted as an integer`);
 }
 
 // A conversion hook's result, as CPython checks it: an int (for __index__
