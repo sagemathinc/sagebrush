@@ -509,18 +509,23 @@ pub fn f4_p_opt(pk: Packing, o: Order, md: &Modulus, fs: &[Vec<(u64, u64)>], pro
             let ph = Packing { n: n + 1, bits: pk.bits };
             // lex on the variables (reversed for invlex), then h
             let perm: Vec<usize> = if o == Order::Lex { (0..n).collect() } else { (0..n).rev().collect() };
+            // (h's exponent, up to the total degree, can pass the variables'
+            // packing: each word is checked before it is packed, a wider
+            // packing tried if any doesn't fit)
             let mut hs = vec![];
             for f in fs {
                 let d = f.iter().map(|&(w, _)| pk.degree(w)).max().unwrap_or(0);
-                hs.push(f.iter().map(|&(w, c)| {
+                let mut h = Vec::with_capacity(f.len());
+                for &(w, c) in f {
                     let e = pk.unpack(w);
                     let mut e2: Vec<u64> = perm.iter().map(|&i| e[i]).collect();
                     e2.push(d - pk.degree(w));
-                    (ph.pack(&e2), c)
-                }).collect::<Vec<_>>());
-            }
-            if hs.iter().flatten().any(|x| x.0 & ph.guard() != 0) {
-                return Err(Overflow);
+                    if !ph.fits(&e2) {
+                        return Err(Overflow);
+                    }
+                    h.push((ph.pack(&e2), c));
+                }
+                hs.push(h);
             }
             let gh = f4_direct(ph, Order::DegLex, md, &hs, prob)?;
             if std::env::var("SB_F4_DEBUG").is_ok() {
@@ -578,16 +583,20 @@ fn sig_path(pk: Packing, o: Order, md: &Modulus, fs: &[Vec<(u64, u64)>]) -> Resu
             return Ok(None);
         }
         let ph = Packing { n: n + 1, bits: pk.bits };
-        let hs: Vec<P> = fs.iter().filter(|f| !f.is_empty()).map(|f| {
+        // (each word checked before it is packed, as in f4_p_opt)
+        let mut hs: Vec<P> = vec![];
+        for f in fs.iter().filter(|f| !f.is_empty()) {
             let d = f.iter().map(|&(w, _)| pk.degree(w)).max().unwrap();
-            f.iter().map(|&(w, c)| {
+            let mut h = Vec::with_capacity(f.len());
+            for &(w, c) in f {
                 let mut e = pk.unpack(w);
                 e.push(d - pk.degree(w));
-                (ph.pack(&e), c)
-            }).collect()
-        }).collect();
-        if hs.iter().flatten().any(|x| x.0 & ph.guard() != 0) {
-            return Err(Overflow);
+                if !ph.fits(&e) {
+                    return Err(Overflow);
+                }
+                h.push((ph.pack(&e), c));
+            }
+            hs.push(h);
         }
         let gh = crate::sigf4::sig_basis(ph, o, md, &hs)?;
         gh.iter().map(|f| {
@@ -648,6 +657,23 @@ fn f4_direct(pk: Packing, o: Order, md: &Modulus, fs: &[Vec<(u64, u64)>], prob: 
     }
     // by increasing leading monomial, so the echelon keeps small leads
     rows.sort_by_key(|r| st.key(r[0].0));
+    // In degrevlex a single divisible generator can give the first F4
+    // matrix millions of pivot rows (e.g. x^n reduced by a cubic in x).
+    // Reduce it sparsely first, retaining only the uncancelled terms.
+    if o == Order::DegRevLex {
+        let fl = crate::sparse::Fp { p: md.n };
+        for i in 1..rows.len() {
+            let (prev, rest) = rows.split_at_mut(i);
+            let f = &mut rest[0];
+            if let Some(g) = prev.iter().find(|g| !g.is_empty() && pk.divides(g[0].0, f[0].0)) {
+                let divisor = Poly::from_terms(&fl, pk, o, g.clone());
+                let dividend = Poly::from_terms(&fl, pk, o, std::mem::take(f));
+                let r = dividend.divrem(&fl, &[&divisor], false, true)?.1;
+                *f = r.t.into_iter().map(|x| (x.w, x.c)).collect();
+            }
+        }
+        rows.retain(|f| !f.is_empty());
+    }
     for f in st.reduce_rows(HashMap::new(), rows, true)? {
         st.add(f, 0);
     }
@@ -675,7 +701,11 @@ pub(crate) fn bits_range(fs: &[QPoly], o: Order) -> (u32, u32) {
     let d = fs.iter().map(|f| f.num.degrees().into_iter().max().unwrap_or(0)).max().unwrap_or(0);
     let extra = matches!(o, Order::Lex | Order::InvLex) as u32;
     let max = 64 / (n + extra);
-    ((crate::bits_for(d) + 2).max(8.min(max)), max)
+    // Only the guard is required. Leave an extra bit for growth when
+    // possible, but still try the widest packing if just the guard fits.
+    let required = crate::bits_for(d) + 1;
+    let preferred = (required + 1).max(8);
+    (required.max(preferred.min(max)), max)
 }
 
 /// The reduced Groebner basis over GF(p) of QPolys with p > 0 (or over Q
@@ -685,8 +715,20 @@ pub fn groebner_p(fs: &[QPoly], o: Order, p: u64) -> Result<Vec<QPoly>, String> 
     groebner_p_opt(fs, o, p, false)
 }
 
+/// The reduced basis of constants (no variables): [1] if one is nonzero,
+/// else [].
+fn constants_basis(fs: &[QPoly], p: u64) -> Result<Vec<QPoly>, String> {
+    if fs.iter().all(|f| f.num.is_zero() || (p != 0 && crate::gcd::reduce(&f.num, p).is_empty())) {
+        return Ok(vec![]);
+    }
+    Ok(vec![QPoly { num: ZPoly::from_terms(0, vec![(vec![], BigInt::one())])?, den: BigInt::one(), p }])
+}
+
 fn groebner_p_opt(fs: &[QPoly], o: Order, p: u64, prob: bool) -> Result<Vec<QPoly>, String> {
     let n = fs.first().map(|f| f.num.n).unwrap_or(1);
+    if n == 0 {
+        return constants_basis(fs, p);
+    }
     let md = Modulus::new(p);
     let (mut bits, maxb) = bits_range(fs, o);
     loop {
@@ -746,6 +788,9 @@ pub fn groebner_q_opt(fs: &[QPoly], o: Order, proof: bool) -> Result<Vec<QPoly>,
     let fs: Vec<QPoly> = fs.iter().filter(|f| !f.num.is_zero()).cloned().collect();
     if fs.is_empty() {
         return Ok(vec![]);
+    }
+    if fs[0].num.n == 0 {
+        return constants_basis(&fs, 0);
     }
     if matches!(o, Order::DegRevLex | Order::DegLex) && std::env::var("SB_F4Q").as_deref() != Ok("0") {
         if let Some(g) = crate::f4q::groebner_q_f4(&fs, o, proof)? {
@@ -1263,6 +1308,147 @@ mod tests {
         QPoly::from_text(n, s).unwrap()
     }
 
+    /// The reduced basis over GF(p) of a principal ideal <f>, f with every
+    /// coefficient 1 (monic in any order), is f, in every order.
+    fn principal(n: usize, text: &str, p: u64) {
+        let f = q(n, text);
+        let f = QPoly { num: f.num.reduce_mod(p), den: BigInt::one(), p };
+        let sorted = |t: String| {
+            let mut v: Vec<String> = t.split(';').map(|x| x.to_string()).collect();
+            v.sort();
+            v
+        };
+        for o in [Order::Lex, Order::InvLex, Order::DegLex, Order::DegRevLex] {
+            let g = groebner_p(&[f.clone()], o, p).unwrap();
+            assert_eq!(g.len(), 1, "{:?}: {} elements", o, g.len());
+            assert_eq!(sorted(g[0].to_text()), sorted(f.to_text()), "{:?}", o);
+        }
+    }
+
+    /// The reduced basis by the public call, as text, or the refusal.
+    fn call_basis(f: &QPoly, o: &str) -> Result<Vec<String>, String> {
+        let out = crate::call("groebner", &[o.as_bytes(), &f.to_bytes()])?;
+        Ok(out.iter().map(|b| QPoly::from_bytes(b).unwrap().to_text()).collect())
+    }
+
+    #[test]
+    fn packing_grid() {
+        // (x_1 ... x_n)^d + 1, n = 2..9, d about each field's boundary, every
+        // order, over GF(2), GF(101), GF(2000003) and GF(2147483659) (past
+        // 2^31): its basis is itself, or a refusal when its homogenized
+        // words can't be packed (h's exponent, n d, takes the field)
+        let (mut matched, mut refused) = (0, 0);
+        for p in [2u64, 101, 2000003, 2147483659] {
+            for n in 2..10usize {
+                for d in [1u64, 15, 16, 31, 32, 51, 52, 60, 63, 64, 127] {
+                    let text = format!("{}:1;{}:1", vec![d.to_string(); n].join(","), vec!["0"; n].join(","));
+                    let f = QPoly { num: q(n, &text).num, den: BigInt::one(), p };
+                    for o in ["lex", "invlex", "deglex", "degrevlex"] {
+                        // Each exponent (including h's n d in lex orders)
+                        // must fit below its field's guard bit.
+                        let lex = o == "lex" || o == "invlex";
+                        let max = 64 / (n as u32 + lex as u32);
+                        let largest = if lex { n as u64 * d } else { d };
+                        let refuse = largest >= 1 << (max - 1);
+                        match call_basis(&f, o) {
+                            Ok(g) => {
+                                assert!(!refuse, "GF({}) n {} d {} {}: not refused", p, n, d, o);
+                                assert_eq!(g, vec![text.clone()], "GF({}) n {} d {} {}", p, n, d, o);
+                                matched += 1;
+                            }
+                            Err(e) => {
+                                assert!(refuse, "GF({}) n {} d {} {}: refused: {}", p, n, d, o, e);
+                                refused += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(matched + refused, 1408);
+        eprintln!("packing grid: {} matched, {} refused", matched, refused);
+    }
+
+    #[test]
+    fn constants_mod_p() {
+        // Sage 10.10: [0] (here []) for multiples of 7, [1] with a unit.
+        for o in [Order::Lex, Order::InvLex, Order::DegLex, Order::DegRevLex] {
+            for f in [":7", ":-14", ":7/2", ":8462480737302404222943232"] {
+                assert!(groebner_p(&[q(0, f)], o, 7).unwrap().is_empty(), "{o:?} {f}");
+            }
+            assert!(groebner_p(&[q(0, ":7"), q(0, ":-14")], o, 7).unwrap().is_empty());
+            let g = groebner_p(&[q(0, ":7"), q(0, ":8")], o, 7).unwrap();
+            assert_eq!(g.len(), 1);
+            assert_eq!((g[0].p, g[0].to_text()), (7, ":1".to_string()));
+        }
+    }
+
+    #[test]
+    fn qq_start_width() {
+        // Sage 10.10: [x - y]. Check the cubic with proof enabled: the
+        // original generators still have to reduce in the output packing.
+        for (d, bits) in [(3, 8), (64, 9)] {
+            let fs = [q(2, "1,0:1;0,1:-1"), q(2, &format!("{d},0:1;0,{d}:-1;1,0:1;0,1:-1"))];
+            let g = groebner_q(&fs, Order::DegRevLex).unwrap();
+            assert_eq!(g.iter().map(QPoly::to_text).collect::<Vec<_>>(), ["1,0:1;0,1:-1"]);
+            assert_eq!(bits_range(&fs, Order::DegRevLex).0, bits);
+        }
+    }
+
+    #[test]
+    fn lex_one_guard_bit() {
+        // Sage 10.10: [a^d + 1]. Seven variables plus h leave eight
+        // bits each, enough for d through 127 and the guard.
+        principal(7, "64,0,0,0,0,0,0:1;0,0,0,0,0,0,0:1", 101);
+        principal(7, "127,0,0,0,0,0,0:1;0,0,0,0,0,0,0:1", 101);
+    }
+
+    #[test]
+    fn no_variables() {
+        // the constants: 1's basis is [1], 0's is [], in every order, over
+        // GF(7) and Q (no division by the number of variables)
+        for p in [7u64, 0] {
+            let one = QPoly { num: q(0, ":1").num, den: BigInt::one(), p };
+            let zero = QPoly { num: ZPoly::zero(0), den: BigInt::one(), p };
+            for o in ["lex", "invlex", "deglex", "degrevlex"] {
+                assert_eq!(call_basis(&one, o).unwrap(), vec![one.to_text()], "{} over {}", o, p);
+                assert_eq!(call_basis(&zero, o).unwrap(), Vec::<String>::new(), "{} over {}", o, p);
+            }
+        }
+    }
+
+    #[test]
+    fn lex_homogenizing_exponent_checked_before_packing() {
+        // (a b c d e)^52 + 1 over GF(7): each variable's exponent packs in 8
+        // bits, h's 260 doesn't (it spilled into the next field, past the
+        // guard); its basis is itself in every order
+        principal(5, "52,52,52,52,52:1;0,0,0,0,0:1", 7);
+        // random principal ideals whose h exponent (the total degree) passes
+        // the starting packing's guard and fits the widened one: 8 bits
+        // widened to 10, 12 and 9 for 5, 4 and 6 variables; 15 to 16 for 3
+        let mut x = 0x9E3779B97F4A7C15u64;
+        let mut next = |m: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x % m
+        };
+        for &(n, lo, hi) in &[(5usize, 26u64, 63u64), (4, 32, 63), (6, 22, 42), (3, 5500, 8191)] {
+            for _ in 0..6 {
+                let mut terms: Vec<String> = vec![];
+                while terms.len() < 3 {
+                    let e: Vec<String> = (0..n).map(|_| (lo + next(hi - lo + 1)).to_string()).collect();
+                    let t = format!("{}:1", e.join(","));
+                    if !terms.contains(&t) {
+                        terms.push(t);
+                    }
+                }
+                terms.push(format!("{}:1", vec!["0"; n].join(",")));
+                principal(n, &terms.join(";"), 32003);
+            }
+        }
+    }
+
     #[test]
     fn small_q() {
         // x^2 - y, x*y - 1 in degrevlex: [x^2 - y, x*y - 1, y^2 - x]
@@ -1278,6 +1464,32 @@ mod tests {
         assert_eq!(g.len(), 2);
         assert_eq!(g[0].to_text(), q(2, "1,0:1;0,1:-2").to_text());
         assert_eq!(g[1].to_text(), q(2, "0,2:1;0,0:-1").to_text());
+    }
+
+    #[test]
+    fn signature_path_checks_before_packing() {
+        // the signature path's own homogenization (called directly: CI never
+        // sets SB_SIGF4): (a b c d e)^52 + 1 in 8 bits a variable over GF(7),
+        // h's 260 doesn't fit, so the path overflows (its caller widens),
+        // never a basis of the spilled words; in 10 bits it is its own basis
+        let f = q(5, "52,52,52,52,52:1;0,0,0,0,0:1");
+        let md = Modulus::new(7);
+        for bits in [8u32, 10] {
+            let pk = Packing { n: 5, bits };
+            let words = vec![crate::gcd::reduce(&f.num.reduce_mod(7).repack(bits), 7)];
+            match sig_path(pk, Order::DegRevLex, &md, &words) {
+                Err(Overflow) => assert_eq!(bits, 8),
+                Ok(Some(g)) => {
+                    assert_eq!(bits, 10);
+                    let mut want = words[0].clone();
+                    want.sort();
+                    let mut got = g[0].clone();
+                    got.sort();
+                    assert_eq!((g.len(), got), (1, want));
+                }
+                Ok(None) => panic!("the signature path declined {} bits", bits),
+            }
+        }
     }
 
     #[test]

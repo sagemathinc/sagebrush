@@ -69,8 +69,8 @@ pub(crate) fn count(_: u64) {}
 
 /// A bound on [`Table::new`]'s word operations at `1 << log` points, N =
 /// max(2^log, 2): two zero-filled N-pair vectors (4N), the upper-half fill
-/// (N / 2 steps of two products and two writes: 2N), the lower levels'
-/// copies (fewer than N), two Shoup maps of N divisions counted 4 each (8N),
+/// (at most N / 2 steps of two products and two writes: at most 2N), the lower levels'
+/// pair copies (fewer than 2N), two half-length Shoup maps at 4 each (4N),
 /// and the root and its inverse (two powers, at most 4 * 64 products).
 pub const fn table_work(log: u32) -> Option<u64> {
     if log >= 63 {
@@ -125,7 +125,7 @@ pub(crate) trait NttWord:
     // Return (x,y) -> x y / n mod p, accepting and returning values in [0,2p).
     fn pointwise(n: usize, p: Self) -> impl Fn(Self, Self) -> Self;
     fn root(m: Self::Modulus, primitive_root: Self, log: u32) -> (Self, Self);
-    fn shoup(w: Self, p: Self) -> Self;
+    fn shoup(w: Self, p: Self::Modulus) -> Self;
     fn mul_shoup_lazy(a: Self, w: Self, wp: Self, p: Self) -> Self;
 }
 
@@ -159,28 +159,29 @@ impl<W: NttWord> Table<W> {
             w = W::mul_mod(w, root, modulus);
             iw = W::mul_mod(iw, iroot, modulus);
         }
+        // Compute each Shoup quotient just once. Every lower level
+        // subsamples the previous level, including the quotient. Poll
+        // twice as often per pair on the two shorter Shoup passes.
+        for v in [&mut tw, &mut itw] {
+            for (j, pair) in v[half..n].iter_mut().enumerate() {
+                if j & (BLOCK / 2 - 1) == 0 {
+                    sagebrush_interrupt::check_coarse();
+                }
+                pair[1] = W::shoup(pair[0], modulus);
+                count(4);
+            }
+        }
         let mut k = half / 2;
         while k >= 1 {
             for j in 0..k {
                 if j & (BLOCK - 1) == 0 {
                     sagebrush_interrupt::check_coarse();
                 }
-                tw[k + j][0] = tw[2 * k + 2 * j][0];
-                itw[k + j][0] = itw[2 * k + 2 * j][0];
-                count(2);
-            }
-            k /= 2;
-        }
-        // (polled like the loops above: at the largest tables each map is
-        // millions of divisions)
-        for v in [&mut tw, &mut itw] {
-            for (j, pair) in v.iter_mut().enumerate() {
-                if j & (BLOCK - 1) == 0 {
-                    sagebrush_interrupt::check_coarse();
-                }
-                pair[1] = W::shoup(pair[0], p);
+                tw[k + j] = tw[2 * k + 2 * j];
+                itw[k + j] = itw[2 * k + 2 * j];
                 count(4);
             }
+            k /= 2;
         }
         Table {
             p,
@@ -521,7 +522,7 @@ pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
         let mut f = vec![W::default(); n];
         // Shoup multiplication by one reduces any input word into [0, 2p).
         let one = W::from_usize(1);
-        let wp = W::shoup(one, p);
+        let wp = W::shoup(one, t.modulus);
         for (d, &s) in f.iter_mut().zip(x) {
             *d = W::mul_shoup_lazy(s, one, wp, p);
         }
@@ -757,6 +758,8 @@ pub(crate) fn table_cached<W: NttWord>(
     log: u32,
     max_tables: usize,
 ) -> Arc<Table<W>> {
+    // Nothing under this lock (including Table::new) may reserve through
+    // the ledger. Its reclaimer takes this same lock to evict the tables.
     let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(i) = cache.iter().position(|t| t.p == p && t.log >= log) {
         let t = cache.remove(i);
@@ -794,6 +797,22 @@ mod table_work_tests {
     use super::*;
 
     #[test]
+    fn shoup_quotients_at_every_level() {
+        for (p, g) in crate::ntt::PRIMES {
+            let t = Table::<u64>::new(p, g, 50, 13);
+            for &[w, q] in t.tw.iter().chain(&t.itw) {
+                assert_eq!(q, (((w as u128) << 64) / p as u128) as u64);
+            }
+        }
+        for (p, g, order) in crate::ntt::PRIMES32 {
+            let t = Table::<u32>::new(p, g, order, 13);
+            for &[w, q] in t.tw.iter().chain(&t.itw) {
+                assert_eq!(q, (((w as u64) << 32) / p as u64) as u32);
+            }
+        }
+    }
+
+    #[test]
     fn table_work_bounds_the_counted_build() {
         for log in [0u32, 1, 2, 3, 8, 12, 13, 16, 18] {
             WORK.with(|c| c.set(0));
@@ -802,14 +821,15 @@ mod table_work_tests {
             let counted = WORK.with(|c| c.get());
             let bound = table_work(log).unwrap();
             assert_eq!(t.bytes(), 32 * (1usize << log).max(2));
-            // Root allowance, then two tables with two words zeroed and
-            // one Shoup division (weight 4) per slot. Only the allocation
-            // and Shoup maps round a one-point transform up to two slots.
+            // Two words zeroed per slot in each table. Only the upper
+            // level needs Shoup quotients (weight 4). At log 0 the slice
+            // 0..1 still has one entry, but the power loop is empty.
             let n = 1u64 << log;
             let slots = n.max(2);
             let upper = n / 2; // two writes and two products per pair
             let lower = upper.saturating_sub(1); // n/4 + n/8 + ... + 1 pairs copied
-            let expected = 256 + 2 * slots * (2 + 4) + 4 * upper + 2 * lower;
+            let shoup = n - upper; // per table
+            let expected = 256 + 4 * slots + 4 * upper + 8 * shoup + 4 * lower;
             assert_eq!(counted, expected, "log {log}");
             assert!(counted <= bound, "log {}: counted {} > bound {}", log, counted, bound);
             drop(t);
