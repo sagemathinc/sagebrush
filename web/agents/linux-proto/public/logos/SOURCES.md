@@ -1,0 +1,2 @@
+- openai.svg: OpenAI's logo, unmodified (https://upload.wikimedia.org/wikipedia/commons/e/ef/ChatGPT-Logo.svg, sha256 a66ba245fc68677ae1a47a5f726d60d691e4c8d5942028328dc2beb3b8ceb4dc), shown only beside "Codex", the agent the person picks (William, Dec 15, 2026: OpenAI's brand guidelines allow self-serve logo use; Codex CLI is Apache-2.0). Check against OpenAI's current brand guidelines before a public launch.
+- No Claude or Anthropic logo: Claude uses our own placeholder glyph (✳) and its plain-text name (Dec 15, 2026 ruling: Anthropic's logo needs its written permission).

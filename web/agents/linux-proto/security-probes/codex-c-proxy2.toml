@@ -1,0 +1,31 @@
+default_permissions = "guest"
+approval_policy = "never"
+[permissions.guest.filesystem]
+":root" = "read"
+"~" = "write"
+":tmpdir" = "write"
+":slash_tmp" = "write"
+"~/.codex" = "deny"
+"~/.claude" = "deny"
+"~/.claude.json" = "deny"
+"~/.bashrc" = "deny"
+"~/.profile" = "deny"
+"~/.bash_profile" = "deny"
+"~/.bash_login" = "deny"
+"~/.zshrc" = "deny"
+"~/.ssh" = "deny"
+"~/.local/bin" = "deny"
+"~/.config/autostart" = "deny"
+"~/.config/systemd" = "deny"
+"~/.mcp.json" = "deny"
+[permissions.guest.network]
+enabled = true
+allow_local_binding = true
+[permissions.guest.network.domains]
+"*" = "allow"
+"localhost" = "deny"
+"127.0.0.1" = "deny"
+"::1" = "deny"
+"0.0.0.0" = "deny"
+[features]
+network_proxy = true
