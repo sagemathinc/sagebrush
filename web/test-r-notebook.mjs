@@ -332,19 +332,36 @@ try {
   const rv = await ev("sagebrush.notebook.verify().then((r) => r.changed.map((c) => [c.before.trim(), c.after.trim()]))", 120000);
   ok(J(rv) === J([["[1] 7", "Error: object 'x' not found"]]), "reactive: verify() recomputes the cell after the failed one: " + J(rv));
   // (a run that ends after another document is loaded into the same interpreter, the middle of a notebook switch, is
-  // kept for its own notebook and shown when it is back, not dropped as stopped: the window the reopen rows above can
-  // fall into by timing, entered on purpose here)
+  // kept for its own notebook (by its id) and shown when it is back, not dropped as stopped and not given to another
+  // document's cell of that id: the window the reopen rows above can fall into by timing, entered on purpose here)
   {
-    const doc = { mode: "r", cells: [{ id: "swh1", code: 's <- sum(seq_len(5000000L)); stop("boom")' }] };
+    const doc = { id: "nb-swh1", mode: "r", cells: [{ id: "swh1", code: 's <- sum(seq_len(5000000L)); stop("boom")' }] };
+    const startRun = () => ev("(window.swhEnded = null, sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then((r) => { window.swhEnded = r ?? {}; }), 1)");
     await ev(`(sagebrush.notebook.load(${J(doc)}), sagebrush.notebook.setReactive(false), 1)`);
-    void ev("(window.swhEnded = false, sagebrush.notebook.run(sagebrush.notebook.cells()[0]).finally(() => { window.swhEnded = true; }).then(() => 1))", 120000).catch(() => {});
+    await startRun();
     await sleep(200);
     ok(await ev(`sagebrush.notebook.cells()[0].el.classList.contains("running") || sagebrush.notebook.cells()[0].el.classList.contains("queued")`), "a switch half done: the R cell is running");
-    await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells: [{ id: "swh2", code: "1" }] })}), 1)`);
+    await ev(`(sagebrush.notebook.load(${J({ id: "nb-swh2", mode: "r", cells: [{ id: "swh2", code: "1" }] })}), 1)`);
     // (the reload only once the run has ended, while the other document was shown)
-    ok(await until("window.swhEnded === true", 60000), "…the run ends while another document is shown");
+    ok(await until("window.swhEnded !== null", 60000), "…the run ends while another document is shown");
+    ok((await ev("window.swhEnded.stopped === true")), "…and counts as stopped there, so a Run all goes no further: " + J(await ev("window.swhEnded")));
+    // (another document with a cell of that id: not given the run)
+    await ev(`(sagebrush.notebook.load(${J({ id: "nb-swh3", mode: "r", cells: [{ id: "swh1", code: "3" }] })}), 1)`);
+    await sleep(300);
+    ok((await out(0)) === "" && !(await ev(`sagebrush.notebook.cells()[0].el.classList.contains("error")`)), "…another document's cell of that id isn't given it: " + J(await out(0)));
     await ev(`(sagebrush.notebook.load(${J(doc)}), 1)`);
     ok(await until(`sagebrush.notebook.cells()[0].out.textContent.includes("Error: boom")`, 10000), "…and its run, ended while another document was shown, is kept: " + J(await out(0)));
+    // (the same document reloaded without the cell (deleted) while it runs: the run counts as stopped and is not kept
+    // to come back over what the cell shows later)
+    const del = { id: "nb-swh4", mode: "r", cells: [{ id: "swh4", code: "s <- sum(seq_len(5000000L)); 7" }] };
+    await ev(`(sagebrush.notebook.load(${J(del)}), 1)`);
+    await startRun();
+    await sleep(200);
+    await ev(`(sagebrush.notebook.load(${J({ ...del, cells: [{ id: "swh5", code: "1" }] })}), 1)`);
+    ok(await until("window.swhEnded !== null", 60000) && (await ev("window.swhEnded.stopped === true")), "a run whose cell was deleted in its own document counts as stopped");
+    await ev(`(sagebrush.notebook.load(${J(del)}), 1)`);
+    await sleep(300);
+    ok((await out(0)) === "", "…and isn't kept to show when the cell is back: " + J(await out(0)));
   }
   // (R in Markdown: ```r and ```R fences are highlighted as R in any notebook, an unlabelled fence in an R notebook; the
   // rendered code is escaped text, the source exactly)
