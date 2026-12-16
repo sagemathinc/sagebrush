@@ -1942,6 +1942,13 @@ def _keep_wit(t, s):
     return t
 
 
+def _loop_iter(s):
+    """A for statement sees the collection's value at loop entry."""
+    if isinstance(s, (MSeq, MTuple, MList)):
+        s = _own(s)
+    return _iter(s)
+
+
 def _iter(s):
     if isinstance(s, (MSeq, MRange, MTuple, list, tuple)):
         return iter(s)
@@ -12180,9 +12187,7 @@ class MList(list):
 
 
 def _list(items):
-    """[* a, b, ... *] and [* e : x in S *]: a list of the values, copied when the list is assigned or passed, as
-    a sequence literal's and comprehension's are (_own), so that a large one fits the heap. (A loop over a literal
-    sees a later change to a variable in it, as a loop over a sequence literal does: tracked in the backlog.)"""
+    """Like sequences, lists are copied when assigned, passed or used in a for statement."""
     return MList(items)
 
 

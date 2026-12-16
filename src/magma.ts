@@ -1292,7 +1292,7 @@ class Parser {
       this.expect("in");
       const s = this.expr();
       this.expect("do");
-      this.loop(v, () => this.emit(`for ${v} in _m._iter(${s}):`), () => this.block(() => this.statements(["end"])));
+      this.loop(v, () => this.emit(`for ${v} in _m._loop_iter(${s}):`), () => this.block(() => this.statements(["end"])));
     }
     this.expect("end");
     this.expect("for");
