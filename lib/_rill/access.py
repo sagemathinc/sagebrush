@@ -558,7 +558,12 @@ def _coercion(to):
                 # (a malformed factor: R names the call's own argument, as.character.factor(<it>))
                 err.call = Lang(sym("as.%s.factor" % to), call.args)
                 raise
-        with mem.reserve(len(v.data), to):
+        # (a number as text can be long: at options(scipen = 350) each of 1e300 is 301 characters, R 4.5.3; reserve
+        # the longest a fixed layout can give, a complex value's two parts each)
+        long_text = to == "character" and v.type in ("double", "complex")
+        extra = len(v.data) * (2 if v.type == "complex" else 1) * (25 + min(max(sess.options["scipen"], 0), 340)) \
+            if long_text else 0
+        with mem.reserve(len(v.data), to, extra_bytes=extra):
             data = list(v.data) if v.type == to else _to(v, to, call, sess)
             return RVector(to, data)
     return conv

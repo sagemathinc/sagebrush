@@ -158,17 +158,9 @@ def as_double_scalar(e, t):
     return float(e)
 
 
-# (the session running an input or a program, set by _rill._run: as.character() of a double follows its scipen, and
-# coerce() has no session in hand)
-RUNNING = [None]
-
-
 def num_to_str(x):
-    """as.character() of a double: 15 significant digits, fixed or scientific by the running session's scipen, as
-    every conversion of a number to text does (R 4.5.3: options(scipen = 1); paste(1e5), sprintf("%s", 1e5), names
-    and factor levels are "100000", and 1e5 == "100000"; scipen = -5 makes 0.3 "3e-01")."""
-    sess = RUNNING[0]
-    return fmt.deparse_number(x, scipen=None if sess is None else sess.options["scipen"])
+    """as.character() of a double: 15 significant digits (R 4.5.3: "1" == 1)."""
+    return fmt.deparse_number(x)
 
 
 def _dbl_to_str(e):
