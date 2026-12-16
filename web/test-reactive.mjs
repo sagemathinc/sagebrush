@@ -1296,6 +1296,27 @@ try {
   ok((await out(3)) === "{'r': 3}" && (await readText("/report.txt")) === "Original", `a family's manual writer: Run all gives {'r': 3} and writes the report (${await out(3)})`);
   await staleCells([], "a family's manual writer: after Run all nothing is stale");
   await removed6("/st15.py", "/report.txt");
+  // 1b. The same family after a module edit: cell 2 could be appended (st15d loads afresh), but its family needs the
+  // manual writer, which Run stale never runs, whatever adds it (the plan; execute holds the final set to it).
+  await fresh6();
+  await create("/st15d.py", "rate = 1");
+  await set(['data = {}\nwith open("report.txt","w") as f:\n    f.write("Original")', "import st15d as r\ndata['r'] = r.rate", "print(data)"]);
+  await makeManual(0);
+  await runAll14();
+  await settled7();
+  await put("/report.txt", "Draft with revisions");
+  await put("/st15d.py", "rate = 4");
+  await staleCells([1, 2], "a family's manual writer, module edited: the updater and the reader are stale");
+  await watchExecs();
+  await runStaleNow();
+  await settled7();
+  ok(!(await execs()).includes(0) && (await readText("/report.txt")) === "Draft with revisions", `a family's manual writer, module edited: Run stale doesn't run it; the draft is kept (${JSON.stringify(await execs())}, ${await readText("/report.txt")})`);
+  ok((await has(1, "stale")) && (await why15(1)).includes("cell 1 runs only by hand and must run first"), `a family's manual writer, module edited: cell 2 stays stale, saying why (${await why15(1)})`);
+  await freshOrRef("a family's manual writer, module edited", { 2: "{'r': 4}" });
+  await run(1);
+  await settled7();
+  ok((await out(2)) === "{'r': 4}" && (await readText("/report.txt")) === "Original", `a family's manual writer, module edited: the person's Run of cell 2 runs its family, the writer too ({'r': 4}) (${await out(2)})`);
+  await removed6("/st15d.py", "/report.txt");
   // 2. A reader above a setter: the module's default changes, the setter runs, then Run stale (Run all: 3).
   await fresh6();
   await create("/st15b.py", "rate = 1");
