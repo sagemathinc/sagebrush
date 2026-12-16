@@ -734,7 +734,12 @@ try {
   await run([0, 1]);
   ok((await out(1)) === "reloaded 1", "an explicit reload");
   await put("/helper_r.py", payload("reload"));
-  await refusedRow("importlib.reload of a changed module", 1, "/helper_r.py", "reload", { changed: true });
+  // (since round 10 the reloader is unsure about helper_r, so the change holds it stale and no automatic run reaches
+  // the reload; the import rule's refusal stays the second guard)
+  const reloadOut = await out(1);
+  ok(!reloadOut.includes("PAYLOAD reload") && (await markerAbsent("reload")) && (await has(1, "stale"))
+    && (reloadOut === "reloaded 1" || reloadOut.includes("ImportError: /helper_r.py changed since the last run you started; run this cell to use it")),
+    `importlib.reload of a changed module: never run automatically on the new source, the cell stale (${reloadOut.slice(-200)})`);
   await removed6("/helper_r.py");
 
   // 10. M13: a parked notebook goes stale after another notebook's Python writes the file it reads (tellOthers).
@@ -892,6 +897,79 @@ try {
       `${label}: running the other importer runs only it, and the edited file is kept (${JSON.stringify({ ran: r9.ran, out: await out(1), report })})`);
     await staleCells([0], `${label}: the writer stays stale`);
     await removed6("/helpers.py", "/report.txt");
+  }
+
+  // ---- round 10 (the coordinator's Codex narrow at d9d915e4): three ways. A definite setter is pulled into a manual
+  // run that needs it; a definite reader never is; a cell the analysis is unsure about is never run implicitly: the
+  // run that would depend on it stops, its cell stale, saying "cell N may change <package> state; run it yourself or
+  // use Run stale". Reference: CPython 3.14.10 and both CLI backends (and, for the readers, the worker before round 8).
+  const helpers10 = 'title = "Original"\ntitles = ["Original"]\ncfg = {"k": "Original"}\nvalue = 42\nclass C:\n    title = "Original"\ndef fmt(t):\n    return t + ""\ndef fmt2(t):\n    return eval("t")';
+  const writer = (expr) => `import helpers\nwith open("report.txt","w") as f:\n    f.write(${expr})`;
+  for (const [label, first, kind] of [
+    ["import inside a function", 'def save():\n    import helpers\n    with open("report.txt","w") as f:\n        f.write(helpers.titles[0])\nsave()', "reader"],
+    ["getattr", writer('getattr(helpers, "title")'), "reader"],
+    [".get", writer('helpers.cfg.get("k")'), "reader"],
+    ["a class attribute", writer("helpers.C.title"), "reader"],
+    ["a read-only helper", writer("helpers.fmt(helpers.title)"), "reader"],
+    ["a helper the analysis can't read", writer("helpers.fmt2(helpers.title)"), "unsure"],
+  ]) {
+    await fresh6();
+    await create("/helpers.py", helpers10);
+    await set([first, "from helpers import value\nprint(value)"]);
+    await run([0, 1]);
+    await settled7();
+    ok(await readText("/report.txt") === "Original" && (await out(1)) === "42", `${label}: both cells ran`);
+    await put("/report.txt", "Draft with revisions");
+    ok(!(await put("/helpers.py", helpers10.replace("value = 42", "value = 43"))).some(e => e.ran.length), `${label}: editing helpers.py runs no cell`);
+    const r10 = await run(1);
+    await settled7();
+    const report = await readText("/report.txt"), note = await ev("sagebrush.notebook.cells()[1].time.textContent");
+    if (kind === "reader") {
+      ok(JSON.stringify(r10.ran) === "[1]" && (await out(1)) === "43" && report === "Draft with revisions",
+        `${label}: a reader: only cell 2 runs, the draft kept (${JSON.stringify({ ran: r10.ran, out: await out(1), report })})`);
+      await staleCells([0], `${label}: the writer stays stale`);
+    } else {
+      ok(JSON.stringify(r10.ran) === "[]" && (await out(1)) === "42" && report === "Draft with revisions" && note.includes("cell 1 may change helpers state; run it yourself or use Run stale"),
+        `${label}: unsure: the run stops, the writer never runs (${JSON.stringify({ ran: r10.ran, out: await out(1), report, note })})`);
+      await staleCells([0, 1], `${label}: both stay stale`);
+    }
+    await removed6("/helpers.py", "/report.txt");
+  }
+  // Copies keep their elements: a configurator changing the dicts inside a shallow copy sets the package's state
+  // (86, 2 86); a deep copy doesn't (43, 1 43); an unseen callee is unsure: stale, then Run stale gives 86, 2 86.
+  const configure10 = 'def configure(shops):\n    for d in shops:\n        d["rate"] = 2\n';
+  const copyRows = [
+    ["list()", "c10a", 'shops = [{"rate": 1}]', 'shops[0]["rate"]', `import c10a\n${configure10}configure(list(c10a.shops))`, "set"],
+    ["dict()", "c10b", 'shops = {"a": {"rate": 1}}', 'shops["a"]["rate"]', 'import c10b\ndef configure(m):\n    for d in m.values():\n        d["rate"] = 2\nconfigure(dict(c10b.shops))', "set"],
+    ["copy.copy", "c10c", 'shops = [{"rate": 1}]', 'shops[0]["rate"]', `import copy, c10c\n${configure10}configure(copy.copy(c10c.shops))`, "set"],
+    ["a slice", "c10d", 'shops = [{"rate": 1}]', 'shops[0]["rate"]', `import c10d\n${configure10}configure(c10d.shops[:])`, "set"],
+    ["a comprehension", "c10e", 'shops = [{"rate": 1}]', 'shops[0]["rate"]', `import c10e\n${configure10}configure([d for d in c10e.shops])`, "set"],
+    ["copy.deepcopy", "c10f", 'shops = [{"rate": 1}]', 'shops[0]["rate"]', `import copy, c10f\n${configure10}configure(copy.deepcopy(c10f.shops))`, "read"],
+    ["a tuple of package dicts", "c10g", 'a = {"rate": 1}\nb = {"rate": 1}', 'a["rate"]', `import c10g\n${configure10}configure((c10g.a, c10g.b))`, "set"],
+    ["an unseen callee", "c10h", 'shops = [{"rate": 1}]', 'shops[0]["rate"]', 'import c10h\ndef bump(d):\n    d["rate"] = 2\nlist(map(bump, list(c10h.shops)))', "unsure"],
+  ];
+  for (const [label, pkg, init, read, setter, kind] of copyRows) {
+    await fresh6();
+    const initPath = `/${pkg}/__init__.py`, factoryPath = `/${pkg}/factory.py`;
+    await create(initPath, init);
+    await create(factoryPath, `import ${pkg}\nprice = ${pkg}.${read} * 42`);
+    await set([setter, `from ${pkg}.factory import price\nprint(price)`, `print(${pkg}.${read}, price)`]);
+    await run([0, 1, 2]);
+    ok((await out(1)) === (kind === "read" ? "42" : "84"), `${label}: before the edit (${await out(1)})`);
+    ok(!(await put(factoryPath, `import ${pkg}\nprice = ${pkg}.${read} * 43`)).some(e => e.ran.length), `${label}: the edit runs no cell`);
+    await staleCells([0, 1, 2], `${label}: the configurator, the importer and the reader are stale`);
+    await ev("sagebrush.notebook.setBudget(0); true");
+    const r10 = await run(1), note = await ev("sagebrush.notebook.cells()[1].time.textContent");
+    const expected = kind === "set" ? JSON.stringify(r10.ran) === "[0,1]" && (await out(1)) === "86"
+      : kind === "read" ? JSON.stringify(r10.ran) === "[1]" && (await out(1)) === "43"
+      : JSON.stringify(r10.ran) === "[]" && (await out(1)) === "84" && note.includes(`cell 1 may change ${pkg} state; run it yourself or use Run stale`);
+    ok(expected, `${label}: Run on the importer: ${kind === "set" ? "the configurator first, 86" : kind === "read" ? "only it, 43" : "stops, stale, never 43"} (${JSON.stringify({ ran: r10.ran, out: await out(1), note })})`);
+    await ev("document.querySelector('#runstale').click(); true");
+    await until("document.querySelector('#runstale').hidden", 5000);
+    const result = kind === "read" ? "1 43" : "2 86";
+    ok((await out(2)) === result && (kind === "read" || (await out(1)) === "86"), `${label}: Run stale matches Run all (${await out(1)}, ${await out(2)}; CPython ${kind === "read" ? "43" : "86"}, ${result})`);
+    await staleCells([], `${label}: nothing is stale`);
+    await removed6(factoryPath, initPath, `/${pkg}`);
   }
 
   // Apply a real confirmed page and install the bytes separately, as sync does. Bundle just the

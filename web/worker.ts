@@ -78,7 +78,7 @@ import { __hooks, load as loadFiles, mount, mediate, put as putFile, putDir, scr
 import { relayChannel } from "./file-relay";
 import { consumeCtrlC } from "../src/runtime/interrupt";
 import { listingEpoch } from "../src/runtime/listing-epoch";
-import { dictDelete, PyDict, raise, T, typeName } from "../src/runtime/object";
+import { dictDelete, isType, lookupType, PyDict, raise, T, typeName, typeOf } from "../src/runtime/object";
 import { decide, policyOf } from "./notebook/confine.js";
 import { startDirOf } from "./start-dir";
 import { ndWarm, ndWarmAsked } from "../src/runtime/nd";
@@ -87,7 +87,7 @@ import { setStreamClock } from "../src/runtime/builtins";
 import { notebookSession } from "../src/notebook-session";
 import { affectedRoots, type CachedModule } from "../src/notebook-modules";
 import { sha256Hex } from "../src/runtime/sha256";
-import { moduleEffects, type Chain, type Effects, type Step } from "../src/module-setters";
+import { apply, functionSummary, moduleEffects, type Analysis, type Chain, type Effect, type Root, type Step, type Summary, type Val } from "../src/module-setters";
 import { waitForLine } from "../src/stdin-wait";
 import { LIVE_DEADLINE_MS, LIVE_MAX_BYTES, waitForAnswer, type LiveAnswer } from "../src/live-data";
 import type { LiveRequest } from "../src/notebook-session";
@@ -147,6 +147,7 @@ function refuse(name: string, path: string, changed: boolean): never {
 R.loader.admit = (name: string, path: string, source: string) => {
   if (!mine(path)) return;
   found.add(path);
+  sourceText.set(name, source);
   const key = `${name}\0${path}\0${sha256Hex(utf8.encode(source))}`;
   if (explicitRun) {
     loadedExplicitly.add(key);
@@ -155,18 +156,23 @@ R.loader.admit = (name: string, path: string, source: string) => {
   }
   if (!loadedExplicitly.has(key)) refuse(name, path, everLoaded.has(path));
 };
-// The packages a run may have set state on (rounds 8 and 9). The cell's code says what it may change state through
-// (src/module-setters.ts: chains, aliases followed, the bodies of the functions it defines read too), never whether a
-// value changed (an in-place `p.settings["rate"] = 2`, or `p.rate = 2` when 2 is already there, changes nothing
-// visible). Each chain is followed here, after the run, without running any Python (own attributes, dict keys, list
-// indices): it counts only if it leads to a workspace module or a mutable object reachable from one. A str, int,
-// float, bytes, frozenset or tuple of immutables never counts, wherever it is passed; a method of an object that
-// isn't the package's (`f.write(...)`) never counts by itself. The scheduler makes such a cell, and only such a cell,
-// a required predecessor of a manual importer of an evicted package (src/notebook-reactive.ts moduleParents).
-let sets = new Set<string>();
+// What a run may have done to package state (rounds 8-10), three ways: a DEFINITE SETTER of a package (`sets`: a
+// certain change to it or to a mutable object reachable from it, through any alias, in the cell or in a function it
+// calls whose source the analysis reads), UNSURE about it (`unsure`: such an object handed to code the analysis can't
+// see into, a call of the package's own code it can't read), or neither: a reader. Read from the cell's code
+// (src/module-setters.ts), never from whether a value changed; each chain followed here after the run without running
+// any Python (own attributes, class attributes, constant dict keys, list indices). A str, int, float, bytes, frozenset
+// or tuple of immutables never counts; a method of an object that isn't a package's (`f.write(...)`) never counts by
+// itself. The scheduler pulls a definite setter into a manual run that needs it, and stops a run that would depend on
+// an unsure cell, leaving it stale (src/notebook-reactive.ts moduleParents).
+let sets = new Set<string>(), unsure = new Set<string>();
 let runCode: { code: string; sage: boolean; python: boolean; scoped: [string, string][] } | null = null;
 const IMMUTABLE = new Set(["str", "int", "float", "bool", "complex", "bytes", "frozenset", "NoneType", "range", "ellipsis", "NotImplementedType"]);
-const REACH_LIMIT = 50000;
+const REACH_LIMIT = 50000, CALL_DEPTH = 8;
+// (the text each workspace module ran from, by its name: a package function's source; the cell functions' summaries)
+const sourceText = new Map<string, string>();
+const cellSummaries = new WeakMap<object, Summary>();
+const packageSummaries = new WeakMap<object, Summary | null>();
 function mutableValue(v: any, depth = 0): boolean {
   if (v === null || v === undefined || (typeof v !== "object" && typeof v !== "function")) return false;
   if (Array.isArray(v) && (v as any).$t === true) return depth > 3 || v.some((x) => mutableValue(x, depth + 1));
@@ -174,15 +180,28 @@ function mutableValue(v: any, depth = 0): boolean {
 }
 function noteSets() {
   if (!runCode) return;
-  const fx: Effects = runCode.python ? moduleEffects(runCode.code, { sage: runCode.sage }) : { mutate: [], call: [], pass: [], all: true };
+  const an: Analysis = runCode.python ? moduleEffects(runCode.code, { sage: runCode.sage }) : { effects: [{ k: "all" }], fns: [] };
+  const main = R.sysModules.$m.get("__main__");
+  const own = (o: any, k: string) => o !== null && (typeof o === "object" || typeof o === "function") && Object.prototype.hasOwnProperty.call(o, k) && !k.startsWith("$");
+  // (a name page-order scoping renamed runs under its new name: xʹ2 for x)
+  const global = (n: string) => {
+    for (const g of [n, ...runCode!.scoped.filter(([, was]) => was === n).map(([now]) => now)]) if (own(main, g)) return { v: main[g] };
+    return null;
+  };
+  // (the cell's own functions and its classes' methods, for the cells that call them later)
+  for (const [name, s] of an.fns) {
+    const [first, method] = name.split(".");
+    const g = global(first);
+    if (!g) continue;
+    const fn = method === undefined ? g.v : isType(g.v) ? lookupType(g.v, method) : undefined;
+    if (fn && typeof fn === "function") cellSummaries.set(fn, s);
+  }
   const workspace: [string, any][] = [];
   for (const [name, m] of R.sysModules.$m) if (typeof name === "string" && moduleSources.has(m)) workspace.push([name, m]);
   if (!workspace.length) return;
-  const touched = () => { for (const r of roots) if (workspace.some(([name]) => name.split(".")[0] === r)) sets.add(r); };
-  if (fx.all) return touched();
-  const own = (o: any, k: string) => o !== null && (typeof o === "object" || typeof o === "function") && Object.prototype.hasOwnProperty.call(o, k) && !k.startsWith("$");
-  // (what each mutable object reachable from a workspace module belongs to: built once, bounded; past the bound, every
-  // package the run touched counts)
+  const touched = (into: Set<string>) => { for (const r of roots) if (workspace.some(([name]) => name.split(".")[0] === r)) into.add(r); };
+  // (what each mutable object reachable from a workspace module belongs to: built once, bounded; past the bound,
+  // every package the run touched is unsure)
   let reach: Map<any, string> | null = null, overflow = false;
   const reachable = (v: any): string | undefined => {
     if (!reach) {
@@ -205,42 +224,140 @@ function noteSets() {
     }
     return reach.get(v);
   };
+  const wsModule = (v: any) => moduleSources.has(v);
   const pkgOf = (v: any): string | null => {
-    if (moduleSources.has(v)) return String(v.__name__).split(".")[0];
-    return mutableValue(v) && typeName(v) !== "module" ? reachable(v) ?? null : null;
+    if (wsModule(v)) return String(v.__name__).split(".")[0];
+    if (!mutableValue(v) || typeName(v) === "module") return null;
+    // (a class or function belongs to the package that defines it, however many re-export it)
+    const defined = isType(v) ? lookupType(v, "__module__") : typeof v === "function" ? v.__module__ : undefined;
+    if (typeof defined === "string" && wsModule(R.sysModules.$m.get(defined))) return defined.split(".")[0];
+    return reachable(v) ?? null;
   };
-  const main = R.sysModules.$m.get("__main__");
-  // (a name page-order scoping renamed runs under its new name: xʹ2 for x)
-  const global = (n: string) => {
-    for (const g of [n, ...runCode!.scoped.filter(([, was]) => was === n).map(([now]) => now)]) if (own(main, g)) return { v: main[g] };
-    return null;
+  const attr = (v: any, a: string): { v: any } | null => {
+    if (v instanceof PyDict || Array.isArray(v)) return null;
+    if (own(v, a)) return { v: v[a] };
+    // (a class attribute, as it is stored: no descriptor is run)
+    const cls = isType(v) ? v : typeName(v) === "module" ? null : typeOf(v);
+    if (!cls) return null;
+    const raw = lookupType(cls, a);
+    return raw === undefined || (raw !== null && typeof raw === "object" && lookupType(typeOf(raw), "__get__") !== undefined && !isType(v)) ? null : { v: raw };
   };
-  const step = (v: any, st: Step): { v: any } | null => {
-    if ("a" in st) return typeName(v) === "module" || (!(v instanceof PyDict) && !Array.isArray(v)) ? (own(v, st.a) ? { v: v[st.a] } : null) : null;
-    if ("k" in st) {
-      if (v instanceof PyDict) return v.$m.has(st.k) ? { v: v.$m.get(st.k) } : null;
-      if (Array.isArray(v) && typeof st.k === "number" && Number.isInteger(st.k)) {
-        const i = st.k < 0 ? v.length + st.k : st.k;
-        return i >= 0 && i < v.length ? { v: v[i] } : null;
-      }
-    }
-    return null;
-  };
-  const decide = (c: Chain) => {
-    const start = "g" in c.root ? global(c.root.g) : R.sysModules.$m.has(c.root.m) ? { v: R.sysModules.$m.get(c.root.m) } : null;
-    if (!start) return;
+  // A chain followed: the package it reaches (the first object of one on the way), the value reached, the steps left.
+  const follow = (c: Chain, fromRoot?: (r: Root) => { v: any } | null) => {
+    const start = fromRoot?.(c.root) ?? ("g" in c.root ? global(c.root.g) : "m" in c.root && R.sysModules.$m.has(c.root.m) ? { v: R.sysModules.$m.get(c.root.m) } : null);
+    if (!start) return null;
     let v = start.v, pkg = pkgOf(v);
-    for (const st of c.path) {
-      const next = step(v, st);
-      // (followed no further: the last value reached decides)
+    const path = c.path;
+    let i = 0;
+    for (; i < path.length; i++) {
+      const st = path[i];
+      // (an element of a copy is an element of what was copied: the value before it)
+      if ("elems" in st) { if (i + 1 < path.length) { i++; continue; } break; }
+      let next: { v: any } | null = null;
+      if ("a" in st) next = attr(v, st.a);
+      else if ("k" in st) {
+        if (v instanceof PyDict) next = v.$m.has(st.k) ? { v: v.$m.get(st.k) } : null;
+        else if (Array.isArray(v) && typeof st.k === "number") {
+          const j = st.k < 0 ? v.length + st.k : st.k;
+          next = j >= 0 && j < v.length ? { v: v[j] } : null;
+        }
+      }
       if (!next) break;
       v = next.v;
       pkg ??= pkgOf(v);
     }
-    if (pkg !== null && (moduleSources.has(v) || (mutableValue(v) && typeName(v) !== "module"))) sets.add(pkg);
+    return { pkg, v, rest: path.slice(i) };
   };
-  for (const c of [...fx.mutate, ...fx.call, ...fx.pass]) decide(c);
-  if (overflow) touched();
+  const live = (v: any) => wsModule(v) || (mutableValue(v) && typeName(v) !== "module");
+  // (anything a value's steps left may lead to: one of its elements, at any depth)
+  const mutableInside = (v: any, rest: Step[]): boolean => {
+    if (!rest.some((st) => !("any" in st) && !("elems" in st))) {
+      if (Array.isArray(v)) return v.some((x) => mutableValue(x));
+      if (v instanceof PyDict) return [...v.$m.values()].some((x) => mutableValue(x));
+    }
+    return live(v);
+  };
+  const setOf = (c: Chain) => {
+    const r = follow(c);
+    if (!r || r.pkg === null) return;
+    // (a change to a new container, a copy: not the package's)
+    if (r.rest.length && "elems" in r.rest[r.rest.length - 1]) return;
+    if (live(r.v)) sets.add(r.pkg);
+  };
+  const escOf = (c: Chain) => {
+    const r = follow(c);
+    if (!r || r.pkg === null) return;
+    if (r.rest.length ? mutableInside(r.v, r.rest) : live(r.v)) unsure.add(r.pkg);
+  };
+  // A function's summary: a cell's, or a package's read from its module's source (null: not a plain Python function
+  // whose source the analysis has).
+  const summaryOf = (fn: any): { s: Summary; module: string | null } | null => {
+    if (typeof fn !== "function") return null;
+    const cell = cellSummaries.get(fn);
+    if (cell) return { s: cell, module: null };
+    const modName = typeof fn.__module__ === "string" ? fn.__module__ : null;
+    const mod = modName === null ? undefined : R.sysModules.$m.get(modName);
+    if (!mod || !wsModule(mod)) return null;
+    if (!packageSummaries.has(fn)) {
+      const text = sourceText.get(modName!);
+      packageSummaries.set(fn, text === undefined ? null : functionSummary(text, String(fn.__qualname__)));
+    }
+    const s = packageSummaries.get(fn);
+    return s ? { s, module: modName } : null;
+  };
+  const classify = (effects: Effect[], depth: number, inModule: string | null) => {
+    // (in a package's function, its globals are its module's)
+    const rooted = (c: Chain): Chain => inModule !== null && "g" in c.root ? { root: { m: inModule }, path: [{ a: c.root.g }, ...c.path] } : c;
+    const rootedVal = (v: Val): Val => v && v.map(rooted);
+    for (const e of effects) {
+      if (e.k === "all") { touched(unsure); if (inModule) unsure.add(inModule.split(".")[0]); continue; }
+      if (e.k === "mut") { setOf(rooted(e.c)); continue; }
+      if (e.k === "esc") { escOf(rooted(e.c)); continue; }
+      const args = e.args.map(rootedVal), kw = e.kw.map(([n, v]) => [n, rootedVal(v)] as [string, Val]);
+      const escapeArgs = () => { for (const v of [...args, ...kw.map(([, v]) => v)]) for (const c of v ?? []) escOf(c); };
+      const run = (fn: any, self: Chain[] | null) => {
+        const found = summaryOf(fn);
+        if (!found) return false;
+        if (depth >= CALL_DEPTH) { touched(unsure); return true; }
+        const r = apply(found.s, self ? [self, ...args] : args, kw, false);
+        classify(r.effects, depth + 1, found.module);
+        if (e.ret) for (const c of r.returns) setOf({ root: c.root, path: [...c.path, ...e.ret] });
+        return true;
+      };
+      if (e.f === null || !e.f.length) {
+        // (a method of a new object, a call's result: what it is given may be changed; the receiver's own chains are
+        // escaped where the code made it)
+        escapeArgs();
+        continue;
+      }
+      for (const fc of e.f.map(rooted)) {
+        const r = follow(fc);
+        if (!r || r.rest.length) {
+          if (r?.pkg != null) unsure.add(r.pkg);
+          escapeArgs();
+          continue;
+        }
+        if (e.m === undefined) {
+          if (run(r.v, null)) continue;
+          // (the package's code the analysis can't read: a class, a builtin it holds; a notebook function it has no
+          // summary of, which may change any package through its globals)
+          if (r.pkg !== null) unsure.add(r.pkg);
+          if (typeof r.v === "function" && r.v.__module__ === "__main__") touched(unsure);
+          escapeArgs();
+          continue;
+        }
+        // a method: a module's function, or a method of an object's class
+        const fn = own(r.v, e.m) ? r.v[e.m] : typeName(r.v) === "module" ? undefined : lookupType(isType(r.v) ? r.v : typeOf(r.v), e.m);
+        if (run(fn, wsModule(r.v) || isType(r.v) ? null : [fc])) continue;
+        if (r.pkg !== null) unsure.add(r.pkg);
+        escapeArgs();
+      }
+    }
+  };
+  classify(an.effects, 0, null);
+  if (overflow) touched(unsure);
+  // (a definite setter is pulled in; unsure only where it isn't one)
+  for (const r of sets) unsure.delete(r);
 }
 function admitCached(m: any, name: string) {
   const srcs = moduleSources.get(m);
@@ -396,6 +513,7 @@ const session = notebookSession((m) => postMessage(m), {
       else if (!m.mangle && m.cell) changedModules.clear();
       refused = new Map();
       sets = new Set();
+      unsure = new Set();
       runCode = typeof m.code === "string" && m.mangle ? { code: m.code, sage: !!m.sage, python: !(m.magma || m.matlab || m.r), scoped: m.scoped && typeof m.scoped === "object" ? Object.entries(m.scoped).filter((e): e is [string, string] => typeof e[1] === "string") : [] } : null;
       found = new Set();
       imports = new Set();
@@ -421,9 +539,10 @@ const session = notebookSession((m) => postMessage(m), {
         ...(sources.size ? { sources: [...sources] } : {}),
         ...(refused.size ? { refused: [...refused.keys()] } : {}),
         ...(sets.size ? { sets: [...sets] } : {}),
+        ...(unsure.size ? { unsure: [...unsure] } : {}),
       };
       cacheChanged = false;
-      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache || refused.size || sets.size ? { files } : {}) };
+      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache || refused.size || sets.size || unsure.size ? { files } : {}) };
     },
   },
 });
