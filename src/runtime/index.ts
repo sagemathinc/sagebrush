@@ -13,6 +13,7 @@ import "./struct";
 import "./zlib";
 import "./json";
 import "./memoryview";
+import "./templatelib";
 import "./re";
 import "./numpy";
 import "./numpy_random";
