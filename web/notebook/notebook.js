@@ -725,11 +725,11 @@ export function createNotebook(root, opts = {}) {
   // (waiting(on): an input() field shown, then answered or gone; a run's
   // sink uses it to pause its timer)
   // (k: the kernel the output comes from, the run's own, never the one bound later)
-  function areaSink(box, waiting, k = null) {
+  function areaSink(box, waiting, k = null, beforeDisplay = null) {
     if (!box) return null;
     return {
       out: (text, isErr, kind) => appendText(box, text, isErr, kind),
-      display: (b, md, result) => appendDisplay(box, b, md, result, !!k?.remote),
+      display(b, md, result) { beforeDisplay?.(); return appendDisplay(box, b, md, result, !!k?.remote); },
       interact: (spec) => renderInteract(box, spec),
       clear: () => box.replaceChildren(),
       input: (prompt, reply) => askInput(box, prompt, reply, waiting),
@@ -1383,12 +1383,15 @@ export function createNotebook(root, opts = {}) {
       freshen(cell);
       cell.el.classList.remove("cancelled", "error", "edited");
     };
+    // A board replay may spend seconds loading a new fallback runtime.
+    // Keep the previous result until its first replacement, or a silent end.
+    const keep = opts.keepFallbackOutput && isFallback();
     // (a Run all's run (stopGroup) keeps the cell's outputs and count until it starts (start clears them): one the
     // interpreter skips, after an earlier cell of the Run all failed, ends as it was, as a cell Jupyter's Run all
     // doesn't reach keeps its saved outputs and execution count)
     const grouped = typeof extra?.stopGroup === "string";
     const before = cell.n.textContent, ranBefore = cell.ranText;
-    if (!viaWave && !grouped) clear();
+    if (!viaWave && !grouped && !keep) clear();
     else if (grouped && before !== "[*]") cell.nBefore = before;
     // (the code its output will be from: outside the reactive notebook, an edit after it marks the cell edited)
     cell.ranText = code;
@@ -1427,9 +1430,14 @@ export function createNotebook(root, opts = {}) {
     const counted = cell;
     counted.execs = (counted.execs || 0) + 1;
     const ended = () => { counted.execs = Math.max(0, (counted.execs || 0) - 1); };
-    return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
+    // (the number its run will show, [N], for a syntax error of the cell said as IPython says it, Cell In[N]: the
+    // kernel's count after the runs sent to it before this one, which end first; taken as it is sent)
+    let sent = false;
+    const countNow = () => { sent = true; k.cellsSent = (k.cellsSent || 0) + 1; return (k.execCount || 0) + k.cellsSent; };
+    const unsent = () => { if (sent) { sent = false; k.cellsSent = Math.max(0, (k.cellsSent || 0) - 1); } };
+    return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, count: countNow(), forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
-        clear();
+        if (!keep) clear();
         cell.el.classList.replace("queued", "running");
         const t0 = (cell.t0 = performance.now());
         cell.timer = setInterval(() => {
@@ -1446,9 +1454,11 @@ export function createNotebook(root, opts = {}) {
           waited += performance.now() - waitFrom;
           waitFrom = null;
         }
-      }, k),
-      out(text, isErr, kind) { failed ||= isErr; appendText(cell.out, text, isErr, kind); },
+      }, k, keep ? clear : null),
+      out(text, isErr, kind) { if (keep) clear(); failed ||= isErr; appendText(cell.out, text, isErr, kind); },
       done(ms, info) {
+        unsent();
+        if (keep) clear();
         if (waitFrom !== null) waited += performance.now() - waitFrom;
         ms = Math.max(0, ms - waited);
         settle(cell);
@@ -1469,7 +1479,12 @@ export function createNotebook(root, opts = {}) {
             k.parked.get(cell.id).failed = rFailed(info);
             return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
           }
-          if (!live) return resolve({ ok: false, ms, stopped: true });
+          // (a cell deleted while it ran: its run still counts, as a Jupyter kernel's does and as TimeTravel's replay of
+          // it does, so the runs sent after it show the numbers they were sent with, a syntax error's Cell In[N])
+          if (!live) {
+            k.execCount = (k.execCount || 0) + 1;
+            return resolve({ ok: false, ms, stopped: true });
+          }
           forgetInteracts(live.out);
           live.out.replaceChildren(...cell.out.childNodes);
           setHostOutputs(live, !!k?.remote); // (the outputs moved here are the run's: its kernel's mark with them)
@@ -1504,6 +1519,7 @@ export function createNotebook(root, opts = {}) {
         resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
       },
       stopped(message) {
+        unsent();
         // (a running cell whose interpreter was ended, Stop's last resort:
         // how long it ran, and why it stopped, rather than no time at all)
         // (less any wait for a person at input(), as for a finished run)
@@ -1520,6 +1536,7 @@ export function createNotebook(root, opts = {}) {
         resolve({ ok: false, ms: 0, stopped: true });
       },
       skipped(info) {
+        unsent();
         settle(cell);
         if (grouped && !cleared) {
           cell.n.textContent = before === "[*]" ? cell.nBefore ?? "[ ]" : before;
