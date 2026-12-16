@@ -320,6 +320,11 @@
   "owner": "real/rational arithmetic",
   "row": "inv-15"
  },
+ "lib/sage_all.py :: binomial :: except (TypeError, ValueError, OverflowError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage layer (binomial)",
+  "reason": "a real k whose exact rational can't be had (exact_rational's exponent limit) counts as not fractional, as Sage's binomial(True, RR(2)^-2097152): catches, refuses nothing"
+ },
  "lib/sage_all.py :: is_prime :: NotImplementedError (no ECPP or APR-CL yet). #0": {
   "class": "coverage",
   "owner": "sage layer (is_prime proofs)",

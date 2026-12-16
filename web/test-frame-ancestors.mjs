@@ -328,5 +328,72 @@ async function atlasLacking(server) {
   ok(scriptSrcProblems("page", "default-src 'self'").length === 1, "checker: a policy without script-src is refused");
 }
 
+// The framed runtime pages the preview publishes as built (prepare.mjs's UNINJECTED_DIRS: no /preview-config.js,
+// no banner script, no <head>/<body> required) are exactly the routes web/csp.ts gives a runtime policy of its own
+// (runnerPolicy, framePolicy, fallbackPolicy), found by what headersFor does, so a new framed page can't break a
+// publish ("Preview page lacks head/body", as /fallback/ did) or get a script its policy refuses
+{
+  const { UNINJECTED_DIRS } = await import(join(here, "..", "scripts", "preview", "prepare.mjs"));
+  // (csp.ts's runtime routes, by what headersFor does rather than how csp.ts spells it: every "/x/*" route csp.ts names
+  //  anywhere (any quote) gets the same page in a fixture site, and is a runtime route when headersFor gives that page
+  //  a policy other than an ordinary page's. /agents/ and /space/ have policies of their own too, but are ordinary
+  //  pages with <head>/<body> that take the preview's script: named here, so a new route of either kind is decided)
+  const SPECIAL_PAGES = ["agents", "space"];
+  const routesIn = (text) => [...new Set([...text.matchAll(/["'`]\/([a-z0-9-]+)\/\*["'`]/g)].map((m) => m[1]))];
+  // (one fixture per route, beside an ordinary dir: a route csp.ts already gives rules of its own beyond a page's,
+  //  as /gh/*, refuses a page there and is set aside, never counted as a runtime route)
+  const runtimeRoutes = (headers, names) => {
+    const out = new Set();
+    for (const n of names.filter((x) => !SPECIAL_PAGES.includes(x))) {
+      const dir = mkdtempSync(join(tmpdir(), "csp-routes-"));
+      try {
+        writeFileSync(join(dir, "index.html"), "<!doctype html><html><head></head><body></body></html>");
+        for (const m of [n, "zz-ordinary"]) { mkdirSync(join(dir, m)); writeFileSync(join(dir, m, "index.html"), "<!doctype html><html><head></head><body><script src=\"a.js\"></script></body></html>"); }
+        let text;
+        try { text = headers(dir); } catch { continue; }
+        const csp = new Map(policiesOf(text));
+        if (csp.get(`/${n}/*`) !== csp.get("/zz-ordinary/*")) out.add(n);
+      } finally { rmSync(dir, { recursive: true, force: true }); }
+    }
+    return out;
+  };
+  const src = readFileSync(join(here, "csp.ts"), "utf8");
+  const routed = runtimeRoutes(headersFor, routesIn(src));
+  // (the reader itself, on csp.ts changed as a new runtime route would change it, however it is spelled: an arm of its
+  //  own across lines with its own parameter name, a route sharing an existing arm, a route joining the runner
+  //  condition on its own line, a single-quoted route)
+  const mutants = [
+    ["a frame-policy arm of its own, across lines", "lab", src.replace('g.patterns[0] === "/frame/*" ?', 'g.patterns[0] === "/lab/*"\n        ? (hashes: string[]) => framePolicy(hashes, runnerScriptHash)\n        : g.patterns[0] === "/frame/*" ?')],
+    ["a route sharing the fallback arm", "lab", src.replace('g.patterns[0] === "/fallback/*" ? fallbackPolicy', '(g.patterns[0] === "/lab/*" || g.patterns[0] === "/fallback/*") ? fallbackPolicy')],
+    ["a route on its own line of the runner condition", "lab", src.replace(/(const runner\s*=[^;]*?)(;)/, '$1 ||\n      g.patterns[0] === "/lab/*"$2')],
+    ["a single-quoted route in the runner condition", "lab", src.replace(/(const runner\s*=[^;]*?)(;)/, "$1 || g.patterns[0] === '/lab/*'$2")],
+  ];
+  for (const [what, name, text] of mutants) {
+    const f = join(here, `.csp-mutant-${process.pid}.ts`);
+    let seen = false;
+    try { writeFileSync(f, text); const m = await import(f + `?${Math.random()}`); seen = runtimeRoutes(m.headersFor, routesIn(text)).has(name); }
+    catch (e) { console.log(`     mutant (${what}): ${e.message}`); }
+    finally { rmSync(f, { force: true }); }
+    ok(text !== src && seen, `checker: ${what} is a runtime route`);
+  }
+  ok(routed.size >= 4, `csp.ts's runtime routes, by headersFor's policies: ${[...routed].sort().join(", ")}`);
+  ok(JSON.stringify([...routed].sort()) === JSON.stringify([...UNINJECTED_DIRS].sort()), `the preview's uninjected dirs (${[...UNINJECTED_DIRS].sort().join(", ")}) are csp.ts's runtime routes`);
+  // (and it is what prepare does: a page with no <head>/<body> in each of them is published as built; elsewhere refused)
+  const d = mkdtempSync(join(tmpdir(), "preview-uninjected-"));
+  try {
+    writeFileSync(join(d, "index.html"), "<!doctype html><html><head></head><body></body></html>");
+    for (const dir of UNINJECTED_DIRS) { mkdirSync(join(d, dir)); writeFileSync(join(d, dir, "index.html"), "<!doctype html>\n<title>x</title>\n<script src=\"a.js\"></script>\n"); }
+    writeFileSync(join(d, "_headers"), headersFor(d));
+    let files = null, err = "";
+    try { files = prepare(d, "agents.sagebrush.cloud", []).files; } catch (e) { err = e.message; }
+    ok(files && UNINJECTED_DIRS.every((dir) => files.get(`${dir}/index.html`)?.bytes.toString("utf8") === readFileSync(join(d, dir, "index.html"), "utf8")), `prepare publishes a head/body-less page in ${UNINJECTED_DIRS.join("/, ")}/ as built${err ? `: ${err}` : ""}`);
+    mkdirSync(join(d, "docs")); writeFileSync(join(d, "docs", "index.html"), "<!doctype html>\n<title>x</title>\n");
+    writeFileSync(join(d, "_headers"), headersFor(d));
+    let refused = "";
+    try { prepare(d, "agents.sagebrush.cloud", []); } catch (e) { refused = e.message; }
+    ok(refused === "Preview page lacks head/body", `prepare still refuses a head/body-less page elsewhere (docs/): ${refused || "accepted"}`);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+}
+
 if (bad) { console.log("FAIL: test-frame-ancestors"); process.exit(1); }
 console.log("ok: every HTML route says who may frame it, and every policy takes scripts from this site only");

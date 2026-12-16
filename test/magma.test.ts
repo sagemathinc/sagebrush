@@ -280,7 +280,6 @@ test("Magma syntax Sagebrush doesn't have is named, not called bad syntax (cover
     ["try x := 1; catch e x := 2; end try;", "try ... catch"],
     ["f := function(x, ...) return x; end function;", "... (a function with a variable number of arguments)"],
     ["z := case< 1 | 1: 2, default: 3 >;", "case< ... >"],
-    ["G := [1, 2]; i := 2; G.i;", "G.i (a generator by a variable's index)"],
     ["y := Integers()!!3;", "!! (a coercion that may change the structure)"],
     ["load galpols;", "load (Magma's library files)"],
     ["for i in [1..3], j in [i+1..4] do i; end for;", "for i in S, j in T (several loops in one for)"],
@@ -1936,6 +1935,29 @@ test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive 
   }
 });
 
+test("ConjugacyClasses of a cyclic group: a list within the collection allowance must also fit the free heap", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const cli = join(__dirname, "..", "src", "cli.js");
+  // Above the 1 MiB heap check threshold, below the 4 MiB collection allowance.
+  // Vary only the reported heap use: the list fits exactly, then the heap is one byte short.
+  const need = 160 * (4096 + 24 * 160);
+  const py = [
+    "import sys, _capacity, _magma as m",
+    "m._COLLECT_MAX, m._COLLECT_COST = 4096, 1024",
+    "G = m.CyclicGroup(160)",
+    `for free in [${need}, ${need - 1}]:`,
+    "    sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - free",
+    "    try:",
+    "        print(len(m.ConjugacyClasses(G)))",
+    "    except m.MagmaError as e:",
+    "        print(e.what, e.need_bytes, e.limit_bytes)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [cli, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, `160\nA list of 160 conjugacy classes of a cyclic group of order 160 ${need} ${need - 1}\n`);
+});
+
 test("ConjugacyClasses in a 96 MiB heap: small lists after two large ones are admitted by the collection allowance alone, with no forced collection near the heap's limit", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
@@ -3148,4 +3170,36 @@ test("every row file under test/magma/ is loaded, and every Magma test name is u
   const lines = r.stdout.split("\n").filter((l: string) => /^[\u2714\u2716\u25b6]/.test(l));
   assert.ok(lines.some((l: string) => /magma\.test\.js \(/.test(l)), `the skip-everything run didn't load the file:\n${r.stdout}${r.stderr}`);
   assert.deepEqual(lines.filter((l: string) => !/magma\.test\.js \(/.test(l)), [], "a test not selected by any shard runs here");
+});
+
+test("ext< F | ... : Param > is parsed, its parameter refused in words (Magma Handbook worked examples)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  for (const src of ["P<x> := PolynomialRing(Rationals()); K := ext<Rationals() | x : DoLinearExtension>;", "P<y> := PolynomialRing(Rationals()); L := ext<Rationals() | y^2 + 1 : Check := false>;"]) {
+    const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + '\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
+    assert.equal(r.status, 0, src + r.stderr);
+    assert.match(r.stdout.replace(/\s+/g, " "), /ext< \.\.\. > with the parameter (DoLinearExtension|Check) is not supported yet/, src + "\n" + r.stdout);
+    assert.doesNotMatch(r.stdout, /bad syntax/, src);
+    assert.match(r.stdout, /AFTER\n$/, src);
+  }
+});
+
+test("S.[i, j]: a word in the generators is parsed and refused in words (Magma Handbook worked examples)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: 'G := Sym(3);\nw := G.[2, 1];\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout.replace(/\s+/g, " "), /a word in the generators, S\.\[i, j, \.\.\.\], is not supported yet/, r.stdout);
+  assert.doesNotMatch(r.stdout, /bad syntax/);
+  assert.match(r.stdout, /AFTER\n$/);
+});
+
+test("after a generator index chain refused at the parser's depth bound, the next statements parse whole (P.i @ m)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "P<x> := PolynomialRing(Integers()); Z := Integers(); i := 1; m := map< P -> Z | a :-> 3 >;\n" +
+    "P" + ".i".repeat(101) + ";\nx @ m;\nx @ m;\n";
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /\n3\n3\n$/, r.stdout);
 });

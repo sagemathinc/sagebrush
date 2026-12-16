@@ -672,8 +672,11 @@ def nice_ticks(lo, hi, target=6):
     first = math.ceil(lo / step - 1e-9)
     ticks = []
     k = first
+    # (12 decimals, or more for a step below 1e-9: 12 alone merges the ticks of a step below 1e-11, 2e-12 and 2.5e-12
+    #  both 2e-12)
+    digits = max(12, 3 - math.floor(math.log10(step)))
     while k * step <= hi + step * 1e-9:
-        ticks.append(round(k * step, 12))
+        ticks.append(round(k * step, digits))
         k += 1
     return ticks, step
 
@@ -1410,7 +1413,10 @@ class Quiver(Primitive):
                                       "supported by Sagebrush's matplotlib")
         T = self._screen(P) if (both or one) else None
         eps = 1.0 if both else self._eps(P) if one else None
-        wpx = self.width * P.w
+        # (the axes' width as matplotlib's bbox.width: negative in a box of negative width (negative spacing), so its
+        # shaft widths run the other way, mirroring each arrow through its point, and an "xy" length is negative: a dot)
+        sw = -P.w if getattr(P, "mirror", (False, False))[0] else P.w
+        wpx = self.width * sw
         # (lengths in shaft widths: a / (scale * width) with a in axes widths, as numpy divides: by 0, inf or nan)
         den = self.scale * self.width
         out, run, run_fill = [], [], None
@@ -1430,11 +1436,14 @@ class Quiver(Primitive):
                 ang_xy = math.atan2(dy, dx)
                 len_xy = math.hypot(dx, dy) / eps if eps else math.nan
             # (a in axes widths: scale units "xy" measure pixels, as matplotlib's widthu_per_lenu)
-            a = (len_xy if sa else _np_abs(u, v)) / P.w if su == "xy" else _np_abs(u, v, o.get("single"))
+            a = (len_xy if sa else _np_abs(u, v)) / sw if su == "xy" else _np_abs(u, v, o.get("single"))
+            # (a scale of 0: numpy's a / ±0, an infinity signed by both a and the zero's sign, so a negative length (a
+            # mirrored box's "xy" length) or a scale of -0.0 is -inf, a dot; 0 / 0 is NaN)
+            inf0 = math.nan if a != a or a == 0 else math.copysign(math.inf, a * math.copysign(1.0, den))
             if o.get("single"):
-                n = _f32(a * _f32(1.0 / den)) if den else (math.inf if a > 0 else math.nan)
+                n = _f32(a * _f32(1.0 / den)) if den else inf0
             else:
-                n = a / den if den else (math.inf if a > 0 else math.nan)
+                n = a / den if den else inf0
             if n != n:
                 continue  # (a NaN length: matplotlib's NaN outline, nothing drawn)
             n = min(max(n, 0.0), 65536.0)
@@ -1555,7 +1564,10 @@ class Text(Primitive):
         p = _anchor(P, self.x, self.y, o)
         if p is None:
             return ""
-        if o.get("box") or o.get("arrow") or o.get("clip_axes"):
+        # (pyplot's text turned in its default rotation_mode: turned, then the turned box aligned by ha and va, as
+        # matplotlib's; drawn as its annotations are)
+        turned = o.get("rotation_mode") == "default" and float(o.get("rotation", 0) or 0) % 360
+        if o.get("box") or o.get("arrow") or o.get("clip_axes") or turned:
             from matplotlib._annotations import annotation_svg  # (pyplot's bbox= and arrowprops=, loaded when used)
             return annotation_svg(self, P, p)
         return self._svg_at(P, p)
@@ -1597,9 +1609,35 @@ class Text(Primitive):
         rich = (lambda s: P.markup.svg(s, fs)) if getattr(P, "markup", None) else _rich
         if "\n" in self.string:
             # (several lines: each its own text, at its baseline)
-            texts = [(y, rich(s), "auto") for s, y in zip(self.string.split("\n"), self._box(p)[0])]
+            lines = self.string.split("\n")
+            texts = [(p[0], y, rich(s), "auto", anchor) for s, y in zip(lines, self._box(p)[0])]
+            ha, ma = o.get("horizontal_alignment", "center"), o.get("multialignment")
+            if ma in ("left", "center", "right") and ma != ha:
+                # (multialignment: each line placed by it within the block, which ha places by its widest line, as
+                # matplotlib's)
+                # (each line drawn from its own left, its spaces kept (as no-break spaces, outside mathtext): an SVG
+                # text drops spaces at its ends and runs of them, which matplotlib's layout counts)
+                from matplotlib._annotations import line_widths
+                ws = line_widths(self)
+                W = max(ws)
+                left = {"left": p[0], "right": p[0] - W}.get(ha, p[0] - W / 2)
+                share = {"left": 0.0, "right": 1.0}.get(ma, 0.5)
+
+                def kept(s):
+                    import re
+                    parts = re.split(r"(?<!\\)(\$)", s)
+                    inside, out = False, []
+                    for part in parts:
+                        if part == "$":
+                            inside = not inside
+                            out.append(part)
+                        else:
+                            out.append(part if inside else part.replace(" ", "\u00a0"))
+                    return "".join(out) if not inside else s
+                texts = [(left + share * (W - w), y, rich(kept(s)), b, "start")
+                         for s, w, (_, y, _, b, _) in zip(lines, ws, texts)]
         else:
-            texts = [(p[1], rich(self.string), base)]
+            texts = [(p[0], p[1], rich(self.string), base, anchor)]
         # (background_color: a box behind the text, as wide as its
         # characters at about 0.6 em each, placed by the same alignment and
         # turned by the same rotation, CORR-896-6)
@@ -1613,10 +1651,10 @@ class Text(Primitive):
                 _fmt(x0), _fmt(y0), _fmt(w), _fmt(hh), _esc(bg),
                 ' transform="rotate(%s %s %s)"' % (_fmt(-float(rot)), _fmt(p[0]), _fmt(p[1])) if rot else "")
         return box + "".join('<text x="%s" y="%s" font-size="%s" text-anchor="%s" dominant-baseline="%s"%s%s>%s</text>' % (
-            _fmt(p[0]), _fmt(y), _fmt(fs), anchor, base,
+            _fmt(x), _fmt(y), _fmt(fs), a, base,
             ' fill="%s"' % _esc(color) if color else "",
             ' transform="rotate(%s %s %s)"' % (_fmt(-float(rot)), _fmt(p[0]), _fmt(p[1])) if rot else "", body)
-            for y, body, base in texts)
+            for x, y, body, base, a in texts)
 
     def describe(self):
         return 'text "%s"' % self.string
@@ -3491,16 +3529,17 @@ class Panel:
                     if a is not None and c is not None:
                         boxes.append((min(a[0], c[0]), min(a[1], c[1]), max(a[0], c[0]), max(a[1], c[1])))
             elif isinstance(p, AxLine) and math.isfinite(p.value):
-                # (a reference line: a segment across its span of the axes, as matplotlib's line in axes coordinates)
+                # (a reference line: a segment across its span of the axes, as matplotlib's line in axes coordinates, and
+                # as drawn: from the box's own first corner)
                 f0, f1 = p.span
                 if p.vertical:
                     q = P.map(p.value, P.ylo, clamp=False)
                     if q is not None:
-                        segs.append(((q[0], P.top + P.h * (1 - f0)), (q[0], P.top + P.h * (1 - f1))))
+                        segs.append(((q[0], P.frac(0, f0)[1]), (q[0], P.frac(0, f1)[1])))
                 else:
                     q = P.map(P.xlo, p.value, clamp=False)
                     if q is not None:
-                        segs.append(((P.left + P.w * f0, q[1]), (P.left + P.w * f1, q[1])))
+                        segs.append(((P.frac(f0, 0)[0], q[1]), (P.frac(f1, 0)[0], q[1])))
 
         def crosses(a, b, x0, y0, x1, y1):
             # (a segment meeting the box: an end inside, or crossing one of its sides)
@@ -3598,32 +3637,39 @@ class Panel:
         if isinstance(loc, int):
             loc = LEGEND_LOCS[loc] if 1 <= loc < len(LEGEND_LOCS) else "upper right"
         anchor = o.get("legend_anchor")
-        if anchor is not None and not isinstance(loc, tuple):
-            # (bbox_to_anchor: the legend's loc corner or side at that point, or within that box (x, y, width,
-            # height), in axes fractions, borderaxespad inside it, as matplotlib's; outside the axes as well; 'best'
-            # scored within that box)
-            bx, bw = P.left + anchor[0] * P.w, (anchor[2] * P.w if len(anchor) == 4 else 0.0)
-            bh = anchor[3] * P.h if len(anchor) == 4 else 0.0
-            by = P.top + (1 - anchor[1]) * P.h - bh
-            pad = o.get("legend_pad", 0.5 * 10 * 100 / 72 * k)  # (borderaxespad in font sizes: the legend's)
-
-            def place_in(loc):
-                return (bx + pad if "left" in loc else bx + bw - w - pad if "right" in loc else bx + (bw - w) / 2,
-                        by + pad if "upper" in loc else by + bh - h - pad if "lower" in loc else by + (bh - h) / 2)
-            if loc == "best":
-                loc = self._best_legend_loc(P, place_in, w, h)
-            lx, ly = place_in(loc)
-        elif isinstance(loc, tuple):  # (its lower left corner at axes fractions)
-            lx, ly = P.left + loc[0] * P.w, P.top + (1 - loc[1]) * P.h - h
+        # (the box the legend is placed in, as matplotlib's: its first corner (x0, y0), y0 the pixel row of its
+        # bottom, and its signed width and height (up), so a box of negative width or height (negative spacing)
+        # is measured from its own first corner, as transAxes maps it.  bbox_to_anchor: a point (x, y), or a box
+        # (x, y, width, height) in axes fractions, whose corners are sorted again as matplotlib's TransformedBbox
+        # does (a positive width stays positive in a mirrored box); else the axes' own box)
+        if anchor is None:
+            mx, my = P.mirror
+            x0, cw = (P.left + P.w, -P.w) if mx else (P.left, P.w)
+            y0, ch = (P.top, -P.h) if my else (P.top + P.h, P.h)
         else:
-            # (the legend centred on the axes in the directions its loc
-            # doesn't name: "center right" is halfway up, "upper center"
-            # halfway across)
-            pad = o.get("legend_pad", 8 * k)
+            x0, y0 = P.frac(anchor[0], anchor[1])
+            cw = ch = 0.0
+            if len(anchor) == 4:
+                xb, yb = P.frac(anchor[0] + anchor[2], anchor[1] + anchor[3])
+                lo, hi = sorted((x0, xb))
+                x0, cw = (lo, hi - lo) if anchor[2] >= 0 else (hi, lo - hi)
+                lo, hi = sorted((-y0, -yb))
+                (u0, u1) = (lo, hi) if anchor[3] >= 0 else (hi, lo)
+                y0, ch = -u0, u1 - u0
+        if isinstance(loc, tuple):
+            # (its lower left corner at those fractions of the box: the axes', or bbox_to_anchor's)
+            lx, ly = x0 + loc[0] * cw, y0 - loc[1] * ch - h
+        else:
+            # (the legend's loc corner or side in that box, borderaxespad (in font sizes: the legend's) inside it,
+            # and centred in the directions its loc doesn't name: "center right" is halfway up, "upper center"
+            # halfway across; outside the axes as well, where bbox_to_anchor or a negative box puts it; 'best'
+            # scored the same way)
+            pad = o.get("legend_pad", 0.5 * 10 * 100 / 72 * k if anchor is not None else 8 * k)
 
             def place(loc):
-                return (P.left + pad if "left" in loc else P.left + P.w - w - pad if "right" in loc else P.left + (P.w - w) / 2,
-                        P.top + P.h - h - pad if "lower" in loc else P.top + pad if "upper" in loc else P.top + (P.h - h) / 2)
+                fx = 0 if "left" in loc else 1 if "right" in loc else 0.5
+                fy = 1 if "upper" in loc else 0 if "lower" in loc else 0.5
+                return x0 + pad + fx * (cw - 2 * pad - w), y0 - pad - fy * (ch - 2 * pad - h) - h
             if loc == "best":
                 loc = self._best_legend_loc(P, place, w, h)
             lx, ly = place(loc)
