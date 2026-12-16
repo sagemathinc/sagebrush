@@ -254,10 +254,11 @@ function cachedModules(): CachedModule[] {
   return modules;
 }
 const changedModules = new Set<string>();
-// (the modules the scheduler asks to load afresh before an explicit run: loaded before a cell above ran that may have
-// changed what their loading read; with every cached workspace module that used one of them, transitively)
+// (the modules the scheduler asks to load afresh before an explicit run, with every cached workspace module that used
+// one of them, transitively; "*": every workspace module, before Run all's first run)
 function evictModules(evict: string[]) {
   const gone = new Set(evict);
+  if (gone.has("*")) for (const [name, mod] of R.sysModules.$m) if (typeof name === "string" && moduleSources.has(mod)) gone.add(name);
   for (let grew = true; grew;) {
     grew = false;
     for (const [n, deps] of nameDeps) if (!gone.has(n) && deps.some((d) => gone.has(d))) { gone.add(n); grew = true; }
@@ -343,7 +344,7 @@ const session = notebookSession((m) => postMessage(m), {
       loadedNames = [];
       evictedNames = new Set();
       if (m.mangle && explicitRun) {
-        // (modules the scheduler asks to load afresh: loaded before a cell above this one ran)
+        // (modules the scheduler asks to load afresh: every workspace module, before Run all's first run)
         if (Array.isArray(m.evict)) evictModules(m.evict.filter((r: unknown): r is string => typeof r === "string"));
         forgetChangedModules();
       } else if (!m.mangle && m.cell) changedModules.clear();
