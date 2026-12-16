@@ -69,7 +69,7 @@ def _layout_widths(vals, digits=None, scipen=None):
     at 2 digits)."""
     digits = digits or DEFAULT.digits
     scipen = DEFAULT.scipen if scipen is None else scipen
-    left, right, sig, emax, emin, neg, any_fin = 1, 0, 1, -400, 400, 0, False
+    left, right, sig, emax, emin, neg, any_fin, discounted = 1, 0, 1, -400, 400, 0, False, False
     # (one pass of running scalars: nothing proportional to the vector is built)
     for x in vals:
         if x is None or x != x or x in (math.inf, -math.inf):
@@ -84,12 +84,25 @@ def _layout_widths(vals, digits=None, scipen=None):
         # 1e28: from there R 4.5.3 widens it (9.999999999999997e28 prints
         # " 99999999999999973840964812800", 10^27 - 10^18 at 7 digits doesn't).
         fixed_e = e - 1 if digits < e < 28 and abs(x) < float("1e%d" % e) else e
+        discounted = discounted or fixed_e != e
         left = max(left, (1 if x < 0 else 0) + max(1, fixed_e + 1))
         right = max(right, ns - e - 1)
         sig = max(sig, ns)
         emax, emin = max(emax, e), min(emin, e)
     if not any_fin:
         return ("f", 0), 0, 0
+    if discounted:
+        # (a value whose carry was discounted still widens the field when its fixed text, at the field's decimals,
+        # carries: R 4.5.3, options(digits = 3, scipen = 1); 999999.99 prints 1e+06, its fixed text "1000000" being 7
+        # wide, and 99999.99 at scipen 0 prints 1e+05; 10^27 - 10^18 at 7 digits doesn't carry.  A second pass over
+        # the values, nothing proportional built)
+        for x in vals:
+            if x is None or x != x or x in (math.inf, -math.inf):
+                continue
+            e, _ = _significant(x, digits)
+            if digits < e < 28 and abs(x) < float("1e%d" % e):
+                text = "%.*f" % (right, abs(x))
+                left = max(left, (1 if x < 0 else 0) + len(text) - (right + 1 if right > 0 else 0))
     width_f = left + (right + 1 if right > 0 else 0)
     ew = 3 if max(abs(emax), abs(emin)) >= 100 else 2
     width_e = neg + (sig + 1 if sig > 1 else sig) + 2 + ew

@@ -43,3 +43,35 @@ Sys.setenv(RILL_W5 = TRUE, RILL_W6 = 3L); print(Sys.getenv(c("RILL_W5", "RILL_W6
 Sys.setenv(RILL_P1 = 100000L, RILL_P2 = 2.5, RILL_P3 = TRUE); print(Sys.getenv(c("RILL_P1", "RILL_P2", "RILL_P3")))
 Sys.setenv(RILL_P4 = 100000L, RILL_P5 = TRUE); print(Sys.getenv(c("RILL_P4", "RILL_P5")))
 Sys.setenv(RILL_P6 = 1e15, RILL_P7 = 100000L, RILL_P8 = "x"); print(Sys.getenv(c("RILL_P6", "RILL_P7")))
+#-- session-setenv-factors-and-classes
+Sys.setenv(RILL_A = factor("blue"), RILL_B = factor("red")); print(Sys.getenv(c("RILL_A", "RILL_B")))
+Sys.setenv(RILL_C = factor("blue"), RILL_D = 3.5); print(Sys.getenv(c("RILL_C", "RILL_D")))
+Sys.setenv(RILL_E = factor("blue"), RILL_F = "x"); print(Sys.getenv(c("RILL_E", "RILL_F")))
+Sys.setenv(RILL_G = factor(c("z", "blue"))[2]); print(Sys.getenv("RILL_G")); Sys.setenv(RILL_H = as.Date("2020-01-01")); print(Sys.getenv("RILL_H"))
+Sys.setenv(RILL_I = factor(NA)); print(Sys.getenv("RILL_I"))
+#-- session-getenv-no-names
+x <- Sys.getenv(character(0)); print(class(x)); print(is.null(names(x))); print(length(x) > 0)
+#-- session-getlocale-categories
+for (k in c("LC_ALL", "LC_COLLATE", "LC_CTYPE", "LC_MONETARY", "LC_NUMERIC", "LC_TIME", "LC_MESSAGES", "LC_PAPER", "LC_MEASUREMENT")) print(Sys.getlocale(k))
+#-- session-getlocale-lc-name
+Sys.getlocale("LC_NAME")
+#-- session-getlocale-lc-address
+Sys.getlocale("LC_ADDRESS")
+#-- session-getlocale-lc-telephone
+Sys.getlocale("LC_TELEPHONE")
+#-- session-getlocale-lc-identification
+Sys.getlocale("LC_IDENTIFICATION")
+#-- session-getlocale-bogus
+Sys.getlocale("bogus")
+#-- session-getlocale-number
+Sys.getlocale(1)
+#-- session-getenv-no-names-names-true
+print(is.null(names(Sys.getenv(character(0), names = TRUE)))); print(all(is.na(names(Sys.getenv(character(0), names = TRUE)))))
+#-- session-getenv-no-names-order
+Sys.setenv(RILL_Z = "z", RILL_A = "a"); x <- Sys.getenv(character(0)); print(x[x %in% c("RILL_Z=z", "RILL_A=a")])
+#-- session-getenv-no-names-update-keeps-place
+Sys.setenv(RILL_Z = "z", RILL_A = "a"); Sys.setenv(RILL_Z = "zz"); x <- Sys.getenv(character(0)); print(x[x %in% c("RILL_Z=zz", "RILL_A=a")])
+#-- session-getenv-no-names-unset-reappends
+Sys.setenv(RILL_Z = "z", RILL_A = "a"); Sys.unsetenv("RILL_Z"); Sys.setenv(RILL_Z = "z2"); x <- Sys.getenv(character(0)); print(x[x %in% c("RILL_Z=z2", "RILL_A=a")])
+#-- session-getlocale-factor-category
+print(Sys.getlocale(factor("LC_NUMERIC"))); print(Sys.getlocale(ordered("LC_CTYPE")))
