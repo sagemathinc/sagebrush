@@ -20,8 +20,11 @@ for n in (1, 2, 3, 4, 5, -1):
     print(n, mpmath.zetazero(n))
 
 print("-- zeta on the critical line, and at a few points around it")
+# (at the first zero the value is rounding noise, whose digits follow the host's libm (glibc 2.39 and 2.43 differ in
+#  them), so there only its size is printed, against a bound)
 for t in (mpf(0), mpf("14.134725"), mpf("14.134725141734693790457251983562"), mpf(21), mpf(100), mpf(1000)):
-    print(t, mpmath.zeta(mpc("0.5", t)))
+    z = mpmath.zeta(mpc("0.5", t))
+    print(t, z if abs(z) > mpf("1e-10") else "|zeta| < 1e-14: %s" % (abs(z) < mpf("1e-14")))
 for s in (mpf(2), mpf(-1), mpc(1, 1), mpc("0.25", 3), mpf("0.5")):
     print(s, mpmath.zeta(s))
 print("siegelz", mpmath.siegelz(14), "siegeltheta", mpmath.siegeltheta(14))
@@ -31,7 +34,7 @@ mp.dps = 30
 print(mpmath.li(1000), mpmath.li(1000, offset=True))
 print(mpmath.riemannr(1000))
 print(mpmath.zetazero(1))
-print(mpmath.zeta(mpc("0.5", "14.134725141734693790457251983562")))
+print("|zeta| < 1e-29:", abs(mpmath.zeta(mpc("0.5", "14.134725141734693790457251983562"))) < mpf("1e-29"))
 mp.dps = 15
 
 print("-- primepi and its comparison with li and R")

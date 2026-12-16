@@ -1,0 +1,47 @@
+{
+ "lib/_matlab_funfun.py ::  :: _QUAD_MAX_EVALS = 10001 #0": {
+  "class": "3",
+  "owner": "MATLAB numerical methods",
+  "row": "inv-23"
+ },
+ "lib/_matlab_funfun.py :: quad_ :: At most 10001 evaluations, the limit of GNU Octave's adaptive Simpson #0": {
+  "class": "3",
+  "owner": "MATLAB numerical methods",
+  "row": "inv-23"
+ },
+ "lib/_matlab_funfun.py :: quad_ :: full = count[0] + 2 > _QUAD_MAX_EVALS #0": {
+  "class": "3",
+  "owner": "MATLAB numerical methods",
+  "row": "inv-23"
+ },
+ "lib/_matlab_funfun.py :: quad_ :: if count[0] + 2 > _QUAD_MAX_EVALS: #0": {
+  "class": "3",
+  "owner": "MATLAB numerical methods",
+  "row": "inv-23"
+ },
+ "lib/_matlab_funfun.py :: quad_ :: otherwise its halves are integrated in turn. There is no limit on the #0": {
+  "class": "3",
+  "owner": "MATLAB numerical methods",
+  "row": "inv-23"
+ },
+ "lib/_matlab_funfun.py :: quad_ :: raise _err(\"quad: the limits a and b must be double or single scalars.\") #0": {
+  "class": "3",
+  "owner": "MATLAB numerical methods",
+  "row": "inv-23"
+ },
+ "lib/_matlab_funfun.py :: quad_ :: raise _err(\"quad: the limits a and b must be finite.\") #0": {
+  "class": "3",
+  "owner": "MATLAB numerical methods",
+  "row": "inv-23"
+ },
+ "lib/_matlab_funfun.py :: quad_ :: raise _err(\"quad: the limits a and b must be real.\") #0": {
+  "class": "3",
+  "owner": "MATLAB numerical methods",
+  "row": "inv-23"
+ },
+ "lib/_matlab_funfun.py :: quad_ :: warn(\"count\", \"quad: the limit of %d function evaluations was reached; the tolerance may not be met.\" % _QUAD_MAX_EVALS) #0": {
+  "class": "3",
+  "owner": "MATLAB numerical methods",
+  "row": "inv-23"
+ }
+}

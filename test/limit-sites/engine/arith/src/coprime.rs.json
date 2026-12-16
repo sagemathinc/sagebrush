@@ -1,0 +1,192 @@
+{
+ "engine/arith/src/coprime.rs :: add_at :: None if self.accounting => self.used = u64::MAX, #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the work meter's accounting mode: passing a proven upper bound is an accounting bug, counted (and a debug assertion), never a refusal"
+ },
+ "engine/arith/src/coprime.rs :: add_at :: debug_assert!(false, \"a meter passed its proven upper bound: {} units of at most {}\", self.used, self.limit); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the work meter's accounting mode: passing a proven upper bound is an accounting bug, counted (and a debug assertion), never a refusal"
+ },
+ "engine/arith/src/coprime.rs :: add_at :: if self.used > self.limit { #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the gcd check's work meter: the admitted work is a proven bound, so going over it is an Internal error (a bug), not a limit"
+ },
+ "engine/arith/src/coprime.rs :: limit :: pub fn limit(&self) -> u64 { #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the decoder's and the gcd check's plumbing (bounds for the caller's reservation and work admission, the workspace, word masks); refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: limit :: self.limit #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the decoder's and the gcd check's plumbing (bounds for the caller's reservation and work admission, the workspace, word masks); refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: new :: Meter { used: 0, limit, since_poll: 0, poll: POLL_UNITS, largest: 0, accounting: false, overran: false, units: [0; FAMILIES] } #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the work meter's accounting mode: passing a proven upper bound is an accounting bug, counted (and a debug assertion), never a refusal"
+ },
+ "engine/arith/src/coprime.rs :: new :: pub fn new(limit: u64) -> Meter { #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the decoder's and the gcd check's plumbing (bounds for the caller's reservation and work admission, the workspace, word masks); refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: qdigit :: Ok(u128::from(u64::MAX)) #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division)",
+  "reason": "Knuth D's quotient digit at the boundary (u2, u1) = (y1, y2): the digit b - 1 (u64::MAX), a value, not a cap; refuses nothing"
+ },
+ "engine/arith/src/coprime.rs :: rem :: let mut m = Meter::new(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: remainders_take_every_correction :: let picks = [0, 1, H - 1, H, H + 1, u64::MAX - 1, u64::MAX]; #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: remainders_take_every_correction :: rem(&[0, 0, H, H - 1], &[u64::MAX, 0, H]); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: remainders_take_every_correction :: rem(&[0, u64::MAX - 1, 0, H - 1], &[u64::MAX, 0, H]); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: remainders_take_every_correction :: rem(&[0x1234, 0, 0, H + 1], &[u64::MAX, H - 1, 2]); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: remainders_take_every_correction :: rem(&[u64::MAX, u64::MAX, u64::MAX, u64::MAX], &[u64::MAX, u64::MAX]); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: row_fixed_work :: limit: u64, #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the decoder's and the gcd check's plumbing (bounds for the caller's reservation and work admission, the workspace, word masks); refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: saturated_totals_keep_the_families_aligned :: assert_eq!((u.get(Family::Div), u.get(Family::Move), u.get(Family::Gcd)), (usize::MAX as u64, u64::MAX - usize::MAX as u64, 0)); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the work meter's per-family accounting at saturation and overrun; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: saturated_totals_keep_the_families_aligned :: assert_eq!((u.get(Family::Div), u.get(Family::Move), u.total()), (u64::MAX - 5, 5, Some(u64::MAX))); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the work meter's per-family accounting at saturation and overrun; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: saturated_totals_keep_the_families_aligned :: assert_eq!(m.used(), u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the work meter's per-family accounting at saturation and overrun; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: saturated_totals_keep_the_families_aligned :: assert_eq!(u.total(), Some(u64::MAX)); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the work meter's per-family accounting at saturation and overrun; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: saturated_totals_keep_the_families_aligned :: let mut m = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the work meter's per-family accounting at saturation and overrun; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: saturated_totals_keep_the_families_aligned :: let mut m = Meter::accounting(u64::MAX); #1": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the work meter's per-family accounting at saturation and overrun; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: saturated_totals_keep_the_families_aligned :: let mut m = Meter::new(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the work meter's per-family accounting at saturation and overrun; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: saturated_totals_keep_the_families_aligned :: m.add_in(Family::Div, (u64::MAX - 5) as usize).unwrap(); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the work meter's per-family accounting at saturation and overrun; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: saturated_totals_keep_the_families_aligned :: m.add_in(Family::Div, usize::MAX).unwrap(); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the work meter's per-family accounting at saturation and overrun; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: saturated_totals_keep_the_families_aligned :: m.add_in(Family::Div, usize::MAX).unwrap(); #1": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the work meter's per-family accounting at saturation and overrun; refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: unbalanced :: assert_eq!(r.is_ok(), ok, \"limit {} of {}\", limit, m.used()); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: unbalanced :: for (limit, ok) in [(m.used(), true), (m.used() - 1, false)] { #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: unbalanced :: let mut m = Meter::new(u64::MAX); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: unbalanced :: let mut m2 = Meter::new(u64::MAX); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: unbalanced :: let r = gcd_unbalanced(&mut c, nx, &mut d, ny, &mut Meter::new(limit)); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: unbalanced_gcd_bounds :: assert!(!rem_first(u64::MAX, 2)); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: unbalanced_gcd_bounds :: assert_eq!(gcd_unbalanced_work(u64::MAX, 0), None); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: unbalanced_gcd_bounds :: assert_eq!(gcd_unbalanced_work(u64::MAX, 1), None); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: unbalanced_gcd_bounds :: assert_eq!(gcd_unbalanced_work(u64::MAX, u64::MAX), None); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: unbalanced_gcd_bounds :: assert_eq!(rem_work(u64::MAX, 2), None); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: unbalanced_gcd_matches_gcd_in_place_within_its_bound :: unbalanced(&[u64::MAX; 40], &[3]); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: window :: (lo | hi) & (u64::MAX >> 1) #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the decoder's and the gcd check's plumbing (bounds for the caller's reservation and work admission, the workspace, word masks); refuses nothing itself"
+ },
+ "engine/arith/src/coprime.rs :: window_cofactors_out_of_bound_are_refused :: let (a0, b0) = (vec![u64::MAX, u64::MAX], vec![u64::MAX, u64::MAX - 1]); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ }
+}

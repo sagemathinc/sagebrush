@@ -1,0 +1,17 @@
+{
+ "src/board-try.ts :: isObj :: export const CASES_MAX = 10_000; #0": {
+  "class": "1",
+  "owner": "board",
+  "row": "src-18"
+ },
+ "src/board-try.ts :: readCases :: for (const s of sequences) if (isObj(s) && Array.isArray(s.answers) && (total += s.answers.length) > CASES_MAX) return `more than ${CASES_MAX} cases, counting each answer of a sequence`; #0": {
+  "class": "1",
+  "owner": "board",
+  "row": "src-18"
+ },
+ "src/board-try.ts :: readCases :: if (checks.length + sequences.length > CASES_MAX) return `more than ${CASES_MAX} cases`; #0": {
+  "class": "1",
+  "owner": "board",
+  "row": "src-18"
+ }
+}

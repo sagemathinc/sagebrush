@@ -5,6 +5,7 @@ import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CLI, HOST_DETAIL, py, ROOT, sprig } from "./sprig-helpers";
+import { loadLimitRegistry } from "./limit-registry";
 
 // Sprig's memory ledger and number range (design/sprig-mvp.md §8.4, §5.2): each mechanism admitted at its peak and
 // refused one byte past it, machine Reals past the machine range, and the limits census's nested discovery.
@@ -620,8 +621,8 @@ print(json.dumps(sorted({p for _, p, _ in L.sites()})))
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  const reg = JSON.parse(readFileSync(join(ROOT, "test", "limit-sites.json"), "utf8"));
-  const sites = Object.entries(reg.sites ?? reg).filter(([k]) => k.startsWith("lib/_sprig/")) as [string, any][];
+  const reg = loadLimitRegistry(ROOT);
+  const sites = Object.entries(reg).filter(([k]) => k.startsWith("lib/_sprig/")) as [string, any][];
   assert.ok(sites.length > 0, "Sprig's sites are in the registry");
   // (the ledger's sites are class 2, through the memory guard; the machine Real range's are coverage: arbitrary precision
   // is S2's, General::notyet until then, not a cap)

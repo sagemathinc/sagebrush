@@ -180,6 +180,7 @@ test("precompiled entries: only the package's own modules and files, for this bu
     ["a core module's entry", { "py|json": { code: "", lineMap: [], path: "py/hello/__init__.py" } }, /not one of its modules/],
     ["a core path", { "py|hello": { code: "", lineMap: [], path: "json/__init__.py" } }, /path is not one of its files/],
     ["another of its files", { "py|hello": { code: "", lineMap: [], path: "py/hello/sub.py" } }, /not its module's file/],
+    ["a run-length lineMap that doesn't cover its code (src/linemap.ts)", { "py|hello": { code: "(function(){})", lineMap: ["r", 0, 5], path: "py/hello/__init__.py" } }, /lineMap doesn't cover its code/],
     ["a prototype key", null, /forbidden key/],
   ];
   for (const [what, modules, re] of cases) {
@@ -238,6 +239,7 @@ test("no grading context admits pandas yet: graderAdmission refuses it, itself o
   assert.equal(P.graderAdmission(P.admitIndex(s2.S, s2.index, BUILD, reserved), ["@sagebrush/pandas@9.9.9"], BUILD, base).ok, false);
   assert.equal(P.gradingExcluded("@sagebrush/pandas@0.1.0") !== null, true);
   assert.equal(P.gradingExcluded("@sagebrush/pandasx@0.1.0"), null);
+  assert.equal(P.gradingExcluded("@sagebrush/sklearn@0.1.0") !== null, true);
   assert.equal(P.gradingExcluded("@sagebrush/hello@0.1.0"), null);
 });
 

@@ -1,0 +1,27 @@
+{
+ "engine/modsym/src/hecke_q.rs :: cusp_dim :: let Some(d) = gamma0_cusp_dim(m, k) else { return u64::MAX }; #0": {
+  "class": "none",
+  "owner": "cusp_hecke_matrix",
+  "reason": "saturation, not a cap: a dimension that overflows u64 becomes u64::MAX, so L's admission refuses it as it would the true value (r4: L refuses)"
+ },
+ "engine/modsym/src/hecke_q.rs :: cusp_dim :: return gamma0_cusp_dim(n, k).unwrap_or(u64::MAX); #0": {
+  "class": "none",
+  "owner": "cusp_hecke_matrix",
+  "reason": "saturation, not a cap: a dimension that overflows u64 becomes u64::MAX, so L's admission refuses it as it would the true value (r4: L refuses)"
+ },
+ "engine/modsym/src/hecke_q.rs :: cusp_dim :: u64::try_from(total.max(0)).unwrap_or(u64::MAX) #0": {
+  "class": "none",
+  "owner": "cusp_hecke_matrix",
+  "reason": "saturation, not a cap: a dimension that overflows u64 becomes u64::MAX, so L's admission refuses it as it would the true value (r4: L refuses)"
+ },
+ "engine/modsym/src/hecke_q.rs :: cusp_hecke_matrix :: if p >= crate::linalg::MAX_HECKE_PRIME || !is_prime(p) { #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B5-3"
+   }
+  },
+  "owner": "cusp_hecke_matrix",
+  "reason": "the input domain of the Heilbronn matrices and mod-ell kernels: the prime q below 2^30, refused up front naming the bound (FU-B5-3)"
+ }
+}

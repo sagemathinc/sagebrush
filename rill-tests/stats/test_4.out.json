@@ -1,0 +1,265 @@
+{
+ "cases": [
+  {
+   "id": "sum-df-mtcars",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      mpg             cyl             disp             hp       \n Min.   :10.40   Min.   :4.000   Min.   : 71.1   Min.   : 52.0  \n 1st Qu.:15.43   1st Qu.:4.000   1st Qu.:120.8   1st Qu.: 96.5  \n Median :19.20   Median :6.000   Median :196.3   Median :123.0  \n Mean   :20.09   Mean   :6.188   Mean   :230.7   Mean   :146.7  \n 3rd Qu.:22.80   3rd Qu.:8.000   3rd Qu.:326.0   3rd Qu.:180.0  \n Max.   :33.90   Max.   :8.000   Max.   :472.0   Max.   :335.0  \n      drat             wt             qsec             vs        \n Min.   :2.760   Min.   :1.513   Min.   :14.50   Min.   :0.0000  \n 1st Qu.:3.080   1st Qu.:2.581   1st Qu.:16.89   1st Qu.:0.0000  \n Median :3.695   Median :3.325   Median :17.71   Median :0.0000  \n Mean   :3.597   Mean   :3.217   Mean   :17.85   Mean   :0.4375  \n 3rd Qu.:3.920   3rd Qu.:3.610   3rd Qu.:18.90   3rd Qu.:1.0000  \n Max.   :4.930   Max.   :5.424   Max.   :22.90   Max.   :1.0000  \n       am              gear            carb      \n Min.   :0.0000   Min.   :3.000   Min.   :1.000  \n 1st Qu.:0.0000   1st Qu.:3.000   1st Qu.:2.000  \n Median :0.0000   Median :4.000   Median :2.000  \n Mean   :0.4062   Mean   :3.688   Mean   :2.812  \n 3rd Qu.:1.0000   3rd Qu.:4.000   3rd Qu.:4.000  \n Max.   :1.0000   Max.   :5.000   Max.   :8.000  \n"
+  },
+  {
+   "id": "sum-df-iris",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Sepal.Length    Sepal.Width     Petal.Length    Petal.Width   \n Min.   :4.300   Min.   :2.000   Min.   :1.000   Min.   :0.100  \n 1st Qu.:5.100   1st Qu.:2.800   1st Qu.:1.600   1st Qu.:0.300  \n Median :5.800   Median :3.000   Median :4.350   Median :1.300  \n Mean   :5.843   Mean   :3.057   Mean   :3.758   Mean   :1.199  \n 3rd Qu.:6.400   3rd Qu.:3.300   3rd Qu.:5.100   3rd Qu.:1.800  \n Max.   :7.900   Max.   :4.400   Max.   :6.900   Max.   :2.500  \n       Species  \n setosa    :50  \n versicolor:50  \n virginica :50  \n                \n                \n                \n"
+  },
+  {
+   "id": "sum-df",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x              y         \n Min.   :1.00   Min.   : 2.500  \n 1st Qu.:1.75   1st Qu.: 2.875  \n Median :2.50   Median : 3.500  \n Mean   :2.50   Mean   : 4.875  \n 3rd Qu.:3.25   3rd Qu.: 5.500  \n Max.   :4.00   Max.   :10.000  \n"
+  },
+  {
+   "id": "sum-df-mixed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       n       f          s            \n Min.   :1.0   u:2   Length:3          \n 1st Qu.:1.5   v:1   Class :character  \n Median :2.0         Mode  :character  \n Mean   :2.0                           \n 3rd Qu.:2.5                           \n Max.   :3.0                           \n"
+  },
+  {
+   "id": "sum-df-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a      \n Min.   :1.0  \n 1st Qu.:1.5  \n Median :2.0  \n Mean   :2.0  \n 3rd Qu.:2.5  \n Max.   :3.0  \n NA's   :1    \n       a             b             f         l          \n Min.   :1.00   Length:3           u:2   Mode :logical  \n 1st Qu.:1.25   Class :character   v:1   FALSE:1        \n Median :1.50   Mode  :character         TRUE :1        \n Mean   :1.50                            NA's :1        \n 3rd Qu.:1.75                                           \n Max.   :2.00                                           \n NA's   :1                                              \n"
+  },
+  {
+   "id": "sum-df-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     b          \n Mode :logical  \n FALSE:1        \n TRUE :2        \n"
+  },
+  {
+   "id": "sum-df-headers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      abcd      abcdefghijkl averyveryverylongname\n Min.   :1.0   Min.   :1.0   Min.   :1.0          \n 1st Qu.:1.5   1st Qu.:1.5   1st Qu.:1.5          \n Median :2.0   Median :2.0   Median :2.0          \n Mean   :2.0   Mean   :2.0   Mean   :2.0          \n 3rd Qu.:2.5   3rd Qu.:2.5   3rd Qu.:2.5          \n Max.   :3.0   Max.   :3.0   Max.   :3.0          \n abcdefghijklmnop       i       \n Min.   :1.00     Min.   :1.00  \n 1st Qu.:1.25     1st Qu.:1.25  \n Median :1.50     Median :1.50  \n Mean   :1.50     Mean   :1.50  \n 3rd Qu.:1.75     3rd Qu.:1.75  \n Max.   :2.00     Max.   :2.00  \n"
+  },
+  {
+   "id": "sum-df-factor-counts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    f     \n a   :10  \n bb  : 1  \n NA's: 1  \n"
+  },
+  {
+   "id": "sum-df-logical-counts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     b          \n Mode :logical  \n FALSE:1        \n TRUE :10       \n NA's :1        \n"
+  },
+  {
+   "id": "sum-df-wrap",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     alpha            beta       gamma            delta           epsilon     \n Min.   :10.40   Min.   :4   Min.   : 71.10   Min.   : 52.00   Min.   :2.760  \n 1st Qu.:12.80   1st Qu.:5   1st Qu.: 95.95   1st Qu.: 74.25   1st Qu.:2.920  \n Median :15.20   Median :6   Median :120.80   Median : 96.50   Median :3.080  \n Mean   :19.83   Mean   :6   Mean   :221.30   Mean   :161.17   Mean   :3.590  \n 3rd Qu.:24.55   3rd Qu.:7   3rd Qu.:296.40   3rd Qu.:215.75   3rd Qu.:4.005  \n Max.   :33.90   Max.   :8   Max.   :472.00   Max.   :335.00   Max.   :4.930  \n      zeta       \n Min.   :0.0000  \n 1st Qu.:0.2188  \n Median :0.4375  \n Mean   :0.4792  \n 3rd Qu.:0.7188  \n Max.   :1.0000  \n"
+  },
+  {
+   "id": "sum-df-wrap-at-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a               b               c               d        \n Min.   :10.40   Min.   :10.40   Min.   :10.40   Min.   :10.40  \n 1st Qu.:12.80   1st Qu.:12.80   1st Qu.:12.80   1st Qu.:12.80  \n Median :15.20   Median :15.20   Median :15.20   Median :15.20  \n Mean   :19.83   Mean   :19.83   Mean   :19.83   Mean   :19.83  \n 3rd Qu.:24.55   3rd Qu.:24.55   3rd Qu.:24.55   3rd Qu.:24.55  \n Max.   :33.90   Max.   :33.90   Max.   :33.90   Max.   :33.90  \n       e        \n Min.   :10.40  \n 1st Qu.:12.80  \n Median :15.20  \n Mean   :19.83  \n 3rd Qu.:24.55  \n Max.   :33.90  \n"
+  },
+  {
+   "id": "summary-df-no-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "< table of extent 0 x 0 >\n< table of extent 0 x 0 >\n[1] 0 0\n"
+  },
+  {
+   "id": "sum-df-factor-other",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       f    \n a      :1  \n b      :1  \n c      :1  \n d      :1  \n e      :1  \n f      :1  \n (Other):4  \n       f    \n a      :1  \n b      :1  \n c      :1  \n d      :1  \n e      :1  \n (Other):5  \n NA's   :1  \n       f    \n a      :9  \n b      :8  \n c      :7  \n d      :6  \n e      :5  \n f      :4  \n (Other):6  \n"
+  },
+  {
+   "id": "sum-df-factor-na-slot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       f    \n a      :8  \n b      :7  \n c      :6  \n d      :5  \n e      :4  \n (Other):6  \n NA's   :2  \n f    \n a:1  \n b:1  \n c:1  \n d:1  \n e:1  \n f:1  \n g:1  \n       f    \n a      :1  \n b      :1  \n c      :1  \n d      :1  \n e      :1  \n (Other):2  \n NA's   :1  \n"
+  },
+  {
+   "id": "sum-df-factor-sorted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       f    \n a      :1  \n b      :1  \n c      :1  \n d      :1  \n e      :1  \n f      :1  \n (Other):2  \n       f    \n c      :3  \n b      :2  \n a      :1  \n d      :1  \n e      :1  \n f      :1  \n (Other):2  \n"
+  },
+  {
+   "id": "sum-df-padded-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x               f    \n Min.   : 1.00   a      :1  \n 1st Qu.: 3.75   b      :1  \n Median : 6.50   c      :1  \n Mean   : 6.50   d      :1  \n 3rd Qu.: 9.25   e      :1  \n Max.   :12.00   f      :1  \n                 (Other):6  \n"
+  },
+  {
+   "id": "sum-df-zap-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       s             t    \n Min.   :0.0   Min.   :1  \n 1st Qu.:0.5   1st Qu.:1  \n Median :1.0   Median :1  \n Mean   :1.0   Mean   :1  \n 3rd Qu.:1.5   3rd Qu.:1  \n Max.   :2.0   Max.   :1  \n               NA's   :2  \n       x           \n Min.   :   1.500  \n 1st Qu.:   1.875  \n Median :   2.250  \n Mean   : 334.583  \n 3rd Qu.: 501.125  \n Max.   :1000.000  \n       a      \n Min.   :1.0  \n 1st Qu.:1.5  \n Median :2.0  \n Mean   :2.0  \n 3rd Qu.:2.5  \n Max.   :3.0  \n"
+  },
+  {
+   "id": "sum-df-table-dim",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 2\n       a             b        \n Min.   :1.0   Min.   :0.001  \n 1st Qu.:1.5   1st Qu.:1.000  \n Median :2.0   Median :2.000  \n Mean   :2.0   Mean   :1.667  \n 3rd Qu.:2.5   3rd Qu.:2.500  \n Max.   :3.0   Max.   :3.000  \n"
+  },
+  {
+   "id": "sum-factor-double-codes",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \n",
+   "stdout": "a \n1 \n"
+  },
+  {
+   "id": "sum-factor-double-codes-frame",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \n",
+   "stdout": "a b \n1 1 \n f    \n a:1  \n b:1  \n"
+  },
+  {
+   "id": "sum-factor-double-codes-na",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \n",
+   "stdout": "   a    b NA's \n   0    1    1 \n"
+  },
+  {
+   "id": "sum-factor-maxsum-explicit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      a (Other) \n      1       7 \n      a       b (Other) \n      1       1       6 \n      a       h (Other) \n      1       1       6 \n       f    \n a      :1  \n b      :1  \n (Other):6  \n"
+  },
+  {
+   "id": "sum-df-empty-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "< table of extent 0 x 1 >\n< table of extent 0 x 1 >\n"
+  },
+  {
+   "id": "sum-df-empty-factor-mixed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x          f   \n Min.   : NA   NULL:  \n 1st Qu.: NA          \n Median : NA          \n Mean   :NaN          \n 3rd Qu.: NA          \n Max.   : NA          \n       x          f    \n Min.   :1.0   NA's:3  \n 1st Qu.:1.5           \n Median :2.0           \n Mean   :2.0           \n 3rd Qu.:2.5           \n Max.   :3.0           \n"
+  },
+  {
+   "id": "sum-factor-maxsum-small",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Other) \n      8 \n(Other) \n      3 \n(Other)    NA's \n      3       1 \n"
+  },
+  {
+   "id": "sdf-quantile-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a      \n Min.   :1.0  \n 1st Qu.:1.0  \n Median :2.0  \n Mean   :2.5  \n 3rd Qu.:3.0  \n Max.   :4.0  \n       a             b      \n Min.   :1.0   Min.   :1.0  \n 1st Qu.:1.5   1st Qu.:1.5  \n Median :4.0   Median :3.0  \n Mean   :4.6   Mean   :3.0  \n 3rd Qu.:8.0   3rd Qu.:4.5  \n Max.   :9.0   Max.   :5.0  \n"
+  },
+  {
+   "id": "sdf-positional-maxsum-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x        \n Min.   : 0.12  \n 1st Qu.: 1.79  \n Median : 3.46  \n Mean   : 4.52  \n 3rd Qu.: 6.72  \n Max.   : 9.99  \n       a              f    \n Min.   :1.00   y      :2  \n 1st Qu.:1.75   (Other):2  \n Median :2.50              \n Mean   :2.50              \n 3rd Qu.:3.25              \n Max.   :4.00              \n      y (Other) \n      2       2 \n"
+  },
+  {
+   "id": "sdf-digits-field-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a        \n Min.   : 0.12  \n 1st Qu.: 1.79  \n Median : 3.46  \n Mean   : 4.52  \n 3rd Qu.: 6.72  \n Max.   : 9.99  \n[1]  0.12  9.99\n[1] 10.0  0.5\n"
+  },
+  {
+   "id": "sdf-escaped-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": " f      \n a\\n:1  \n  f         g     \n a\\tb:1   c\\\\d:1  \n"
+  },
+  {
+   "id": "sdf-empty-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n[1] 0 1\n< table of extent 0 x 0 >\n"
+  },
+  {
+   "id": "factor-maxsum-fuzz",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Other) \n      2 \n      a (Other) \n      1       2 \n      a (Other) \n      1       2 \n"
+  },
+  {
+   "id": "sdf-partial-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c d \n1 1 1 1 \n       a      \n Min.   :1.0  \n 1st Qu.:1.8  \n Median :2.5  \n Mean   :2.5  \n 3rd Qu.:3.2  \n Max.   :4.0  \n       a      \n Min.   :1.2  \n 1st Qu.:1.4  \n Median :1.6  \n Mean   :1.6  \n 3rd Qu.:1.8  \n Max.   :2.0  \n       a             f    \n Min.   :1.2   (Other):2  \n 1st Qu.:1.4              \n Median :1.6              \n Mean   :1.6              \n 3rd Qu.:1.8              \n Max.   :2.0              \n"
+  },
+  {
+   "id": "sdf-digits-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x       \n Min.   :1.00  \n 1st Qu.:1.75  \n Median :2.50  \n Mean   :2.50  \n 3rd Qu.:3.25  \n Max.   :4.00  \n       x      \n Min.   :1.2  \n 1st Qu.:1.4  \n Median :1.6  \n Mean   :1.6  \n 3rd Qu.:1.8  \n Max.   :2.0  \n"
+  },
+  {
+   "id": "sdf-quantile-type-unused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x          \n Mode:logical  \n TRUE:1        \n f    \n a:1  \n"
+  },
+  {
+   "id": "sdf-escaped-label-padding",
+   "status": 0,
+   "stderr": "",
+   "stdout": " f     \n \\n:1  \n x :1  \n  f      \n ab\\n:1  \n x   :1  \n   f            g       \n c\\\\d:1   Min.   :1.00  \n x   :1   1st Qu.:1.25  \n          Median :1.50  \n          Mean   :1.50  \n          3rd Qu.:1.75  \n          Max.   :2.00  \n"
+  },
+  {
+   "id": "factor-maxsum-colon-fuzz",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(Other)\"\n[1] \"(Other)\"\n[1] \"(Other)\"\n[1] \"b\"       \"(Other)\"\n[1] \"a\"       \"b\"       \"(Other)\"\n[1] \"a\"       \"d\"       \"(Other)\"\n"
+  },
+  {
+   "id": "sdf-digits-null-session",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x           \n Min.   :1.234568  \n 1st Qu.:1.234568  \n Median :1.234568  \n Mean   :1.234568  \n 3rd Qu.:1.234568  \n Max.   :1.234568  \n       x           \n Min.   :1.234568  \n 1st Qu.:1.300926  \n Median :1.367284  \n Mean   :1.367284  \n 3rd Qu.:1.433642  \n Max.   :1.500000  \n NA's   :1         \n       x      \n Min.   :1.2  \n 1st Qu.:1.4  \n Median :1.6  \n Mean   :1.6  \n 3rd Qu.:1.8  \n Max.   :2.0  \n      a (Other) \n      1       3 \n"
+  },
+  {
+   "id": "sdf-digits-twice",
+   "status": 1,
+   "stderr": "Error in summary.data.frame(data.frame(x = c(1.23456, 2)), digits = 2,  : \n  formal argument \"digits\" matched by multiple actual arguments\nCalls: summary\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "factor-maxsum-twice-partial",
+   "status": 1,
+   "stderr": "Error in summary.factor(factor(letters[1:4]), max = 2, maxs = 3) : \n  formal argument \"maxsum\" matched by multiple actual arguments\nCalls: summary\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sdf-twelve-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x                \n Min.   :1.23456789012  \n 1st Qu.:1.23456789012  \n Median :1.23456789012  \n Mean   :1.23456789012  \n 3rd Qu.:1.23456789012  \n Max.   :1.23456789012  \n       x                    \n Min.   :1.23456789012e+00  \n 1st Qu.:3.08651231790e+04  \n Median :6.17290117901e+04  \n Mean   :6.17290117901e+04  \n 3rd Qu.:9.25929004012e+04  \n Max.   :1.23456789012e+05  \n       x                     \n Min.   :1.2345678901199999  \n 1st Qu.:1.2345678901199999  \n Median :1.2345678901199999  \n Mean   :1.2345678901199999  \n 3rd Qu.:1.2345678901199999  \n Max.   :1.2345678901199999  \n"
+  },
+  {
+   "id": "sdf-twice-formal-order",
+   "status": 1,
+   "stderr": "Error in summary.data.frame(d, digits = 2, digits = 4, maxsum = 2, maxsum = 3) : \n  formal argument \"maxsum\" matched by multiple actual arguments\nCalls: summary\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sdf-twelve-digits-boundary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x                \n Min.   :1.23456789013  \n 1st Qu.:1.23456789013  \n Median :1.23456789013  \n Mean   :1.23456789013  \n 3rd Qu.:1.23456789013  \n Max.   :1.23456789013  \n       x    \n Min.   :1  \n 1st Qu.:1  \n Median :1  \n Mean   :1  \n 3rd Qu.:1  \n Max.   :1  \n       x                 \n Min.   :0.123456789012  \n 1st Qu.:0.342592591763  \n Median :0.561728394514  \n Mean   :0.561728394514  \n 3rd Qu.:0.780864197264  \n Max.   :1.000000000020  \n       x                    \n Min.   :2.23456789013e-12  \n 1st Qu.:2.95972103041e-12  \n Median :3.68487417068e-12  \n Mean   :3.68487417068e-12  \n 3rd Qu.:4.41002731095e-12  \n Max.   :5.13518045122e-12  \n"
+  },
+  {
+   "id": "sdf-table-builtins",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b:1  \" \"a:1  \"\n[1]  9 10 11 12\n"
+  }
+ ],
+ "file": "rill-tests/stats/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

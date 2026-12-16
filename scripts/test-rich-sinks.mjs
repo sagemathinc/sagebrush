@@ -53,6 +53,12 @@ try {
   writeFileSync(join(fx, "web", "page.js"), "function show(el, html) {\n  el.innerHTML = html + \"!\";\n}\nfunction read(cell) {\n  return cell.out.textContent;\n}\n");
   r = census(["--root", fx]);
   ok(r.status === 1 && r.out.problems.some((p) => p.startsWith("unregistered: web/page.js:2")), "an edited sink line needs registering again");
+  // (a generated copy, *.gen.ts, isn't scanned: its source's lines are)
+  writeFileSync(join(fx, "web", "page.js"), "function show(el, html) {\n  el.innerHTML = html;\n}\nfunction read(cell) {\n  return cell.out.textContent;\n}\n");
+  writeFileSync(join(fx, "web", "page.gen.ts"), "export const PAGE = \"el.innerHTML = html;\";\n");
+  git("add", "-A");
+  r = census(["--root", fx]);
+  ok(r.status === 0 && r.out.problems.length === 0, "a generated copy (*.gen.ts) isn't scanned");
 } finally { rmSync(fx, { recursive: true, force: true }); }
 console.log(fails ? `${fails} of ${checks} failed` : `${checks}/${checks} passed`);
 process.exit(fails ? 1 : 0);

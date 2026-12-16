@@ -1,0 +1,12 @@
+{
+ "engine/sym/src/diff.rs :: derivative_count :: None => crate::err::overflow_error(\"Python int too large to convert to C long\"), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "engine/sym/src/diff.rs :: derivative_count :: Some(c) if c > i32::MAX as i64 => crate::err::overflow_error(\"value too large to convert to int\"), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ }
+}

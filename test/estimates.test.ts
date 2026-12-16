@@ -44,7 +44,8 @@ test("estimate(factor, n) from the real engine: valid, milestones q = p_typical 
     "ms = [s for s in e['stages'] if s['success']]",
     "print('milestones:', len(ms) > 0, all(s['success']['p_typical'] == s['success']['p_high'] for s in ms))",
     "print('conditions:', all(s['condition'].startswith('if a factor of at most ') for s in ms))",
-    "print('high_s null before 2b:', all(s['time']['high_s'] is None for s in e['stages']))",
+    "print('high_s null before 2b:', all(s['time']['high_s'] is None for s in e['stages'] if s['time']))",
+    "print('no time:', [s['name'] for s in e['stages'] if s['time'] is None])",
     "byd = {}",
     "for s in ms:",
     "    byd.setdefault(s['condition'], []).append((s['success']['p_typical'], int(s['work']['units'])))",
@@ -69,9 +70,80 @@ test("estimate(factor, n) from the real engine: valid, milestones q = p_typical 
       "milestones: True True",
       "conditions: True",
       "high_s null before 2b: True",
+      "no time: ['quadratic sieve (SIQS) on a cofactor of 90 to 250 bits']",
       "95% work >= 50% work: True",
       "above 1024 bits: True None",
       "True",
+      "",
+    ].join("\n"),
+  );
+});
+
+// A cofactor in the quadratic sieve's range (engine/classgroup/src/nf/factor.rs,
+// split): the stages after rho are in the pipeline's order, the first curves of
+// ECM's schedule (a bound: the row of ECM_BEFORE_SIQS for n's size, a smaller
+// cofactor gets fewer), the sieve, then ECM's schedule if the sieve finds no
+// factor.  A level's condition names the cofactors that get any of its curves,
+// and its work counts its prime table with the curves.  The inputs: a 180-bit
+// product of a 46-bit prime and a 134-bit one, which those curves split; 2^55
+// times the square of a 91-bit semiprime, 237 bits, whose 91-bit root gets no
+// curves; a 100-bit semiprime, below the first row; a 130-bit semiprime, which
+// gets one curve (2188111 units, after a table of 454815).
+test("estimate(factor, n) in the quadratic sieve's range: rho, the ECM curves before the sieve, the sieve, ECM's schedule", () => {
+  const code = [
+    "import sagebrush",
+    "from sagebrush import records",
+    "p, q = 63251524347899, 19301064408968898394999248048777355461029",
+    "print(factor(p * q))",
+    "for n in (p * q, 2^55 * (32014754474699 * 64954345941769)^2, (2^50 - 27) * (2^50 - 35)):",
+    "    e = sagebrush.estimate(factor, n)",
+    "    records.validate(dict(e))",
+    "    names = [s['name'] for s in e['stages']]",
+    "    i = names.index('Pollard-Brent rho, one attempt of 2^20 iterations')",
+    "    j = names.index('quadratic sieve (SIQS) on a cofactor of 90 to 250 bits')",
+    "    print(n.bit_length(), 'bits')",
+    "    for s in e['stages'][i + 1:j + 2]:",
+    "        print(' ', s['name'], '|', s['condition'], '|', s['work'] and s['work']['label'], '|', s['time'] is not None)",
+    "    print(' ', *[a for a in e['assumptions'] if 'quadratic sieve' in a])",
+    "e = sagebrush.estimate(factor, 991328032754415362369438676955359112517)",
+    "print([(s['name'], s['work']) for s in e['stages'] if s['name'].startswith('ECM before')])",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "--sage", "-c", code], { encoding: "utf8", env: ENV });
+  assert.equal(r.status, 0, r.stderr);
+  // (the smallest cofactor that gets curves of each level)
+  const from: Record<number, number> = { 2000: 130, 11000: 180, 50000: 230 };
+  const before = (b1: number, b2: number, curves: number, first: boolean) =>
+    `  ECM before the quadratic sieve, B1 = ${b1}, B2 = ${b2}: at most ${curves} curves | if ${first ? "rho" : "rho and the earlier curves"} found no factor and the cofactor has ${from[b1]} to 250 bits | bound | True`;
+  const sieve = (curves: boolean) =>
+    `  quadratic sieve (SIQS) on a cofactor of 90 to 250 bits | if ${curves ? "rho and any ECM curves before the sieve found no factor, and" : "rho found no factor and"} the cofactor has 90 to 250 bits | None | False`;
+  const after = "  ECM level B1 = 2000, B2 = 100000: 25 curves | if rho found no factor, no earlier level did, and the quadratic sieve has not split the cofactor | known | True";
+  const note =
+    "  a composite cofactor of 90 to 250 bits is split by the quadratic sieve, after the first curves of ECM's schedule. The cofactor's size fixes how many: " +
+    "none below 130 bits, and more for a larger cofactor, chosen to take about a quarter of the sieve's time on the machine they were timed on; the share " +
+    "differs on another. The sieve's work is not modelled: unknown here. ECM's schedule then runs from its first level on such a cofactor only if the sieve " +
+    "finds no factor";
+  assert.equal(
+    r.stdout,
+    [
+      "63251524347899 * 19301064408968898394999248048777355461029",
+      "180 bits",
+      before(2000, 100000, 25, true),
+      before(11000, 550000, 4, false),
+      sieve(true),
+      after,
+      note,
+      "237 bits",
+      before(2000, 100000, 25, true),
+      before(11000, 550000, 90, false),
+      before(50000, 2500000, 30, false),
+      sieve(true),
+      after,
+      note,
+      "100 bits",
+      sieve(false),
+      after,
+      note,
+      "[('ECM before the quadratic sieve, B1 = 2000, B2 = 100000: at most 1 curve', {'units': 2642926, 'label': 'bound'})]",
       "",
     ].join("\n"),
   );
@@ -143,9 +215,9 @@ test("estimates: above 1024 bits, the branches the pipeline can take are conditi
     r.stdout,
     [
       "True [(3, 700), (998244353, 1), (1000000007, 1)]",
-      "2084 Pollard-Brent rho and ECM on a cofactor of at most 1024 bits None bound None",
+      "2084 Pollard-Brent rho, ECM and the quadratic sieve on a cofactor of at most 1024 bits None bound None",
       "True False",
-      "1170 Pollard-Brent rho and ECM on a cofactor of at most 1024 bits None bound None",
+      "1170 Pollard-Brent rho, ECM and the quadratic sieve on a cofactor of at most 1024 bits None bound None",
       "True False",
       "",
     ].join("\n"),

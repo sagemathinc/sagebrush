@@ -65,8 +65,12 @@ const json = (id, status, body, headers = {}) => ({ id, status, headers: { "cont
     ["POST", `${B}/bindings/b1/restart`, "g.restart", { b: "b1" }],
     ["POST", `${B}/bindings/b1/takeover`, "g.takeover", { b: "b1" }],
     ["POST", `${B}/bindings/b1/complete`, "g.complete", { b: "b1" }],
+    ["GET", `${B}/bindings/b1/watch?after=0`, "g.watch", { b: "b1", after: 0 }],
+    ["POST", `${B}/bindings/b1/handover`, "g.handover", { b: "b1" }],
   ];
-  check(ok.every(([m, u, rpc, ref]) => { const r = route(m, u); return r.rpc === rpc && JSON.stringify(r.ref) === JSON.stringify(ref); }), "the eight routes, and their refs");
+  check(ok.every(([m, u, rpc, ref]) => { const r = route(m, u); return r.rpc === rpc && JSON.stringify(r.ref) === JSON.stringify(ref); }), "the ten routes, and their refs");
+  check(route("GET", `${B}/bindings/b1/watch?after=12`).events === true && route("GET", `${B}/bindings/b1/runs/r1/events?after=1`).events === true
+    && route("POST", `${B}/bindings/b1/handover`).events === false, "a watch streams as events do; a handover answers once");
   const refused = [
     ["GET", `${B}/bindings`], // (a method the route doesn't take)
     ["POST", "https://evil.example/api/compute/v1/bindings"],
@@ -82,6 +86,12 @@ const json = (id, status, body, headers = {}) => ({ id, status, headers: { "cont
     ["GET", `${B}/bindings/b1/runs/a%2Fb`],
     ["GET", `${B}/bindings/b1/runs/r1#x`],
     ["GET", `${B}/bindings/${"a".repeat(65)}/runs/r1`],
+    ["GET", `${B}/bindings/b1/watch`],
+    ["GET", `${B}/bindings/b1/watch?after=-1`],
+    ["GET", `${B}/bindings/b1/watch?after=1&x=2`],
+    ["POST", `${B}/bindings/b1/watch?after=1`],
+    ["GET", `${B}/bindings/b1/handover`],
+    ["POST", `${B}/bindings/b1/handover?to=a`],
   ];
   const all = refused.map(([m, u]) => { try { route(m, u); return false; } catch (e) { return e instanceof TunnelNotSent; } });
   check(all.every(Boolean), `everything else is refused unsent (${all.map((x, i) => (x ? "" : i)).join("")})`);

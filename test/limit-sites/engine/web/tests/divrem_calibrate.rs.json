@@ -1,0 +1,22 @@
+{
+ "engine/web/tests/divrem_calibrate.rs :: qpoly_divrem_ns_per_unit :: eprintln!(\"worst {:.3} ns/unit: at the cap (DIVREM_Q_WORK_MAX units) {:.2} s\", worst, worst * (pdivrem::DIVREM_Q_WORK_MAX as f64) / 1e9); #0": {
+  "class": "none",
+  "owner": "qpoly_divrem",
+  "reason": "qpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/web/tests/divrem_calibrate.rs :: run :: let led = Words::new(plan.limit); #0": {
+  "class": "none",
+  "owner": "qpoly_divrem",
+  "reason": "qpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/web/tests/divrem_calibrate.rs :: run :: let mut m = Meter::new(u64::MAX); #0": {
+  "class": "none",
+  "owner": "qpoly_divrem",
+  "reason": "qpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/web/tests/divrem_calibrate.rs :: run :: let plan = pdivrem::Plan { n, m: mm, k: if n >= mm { n - mm + 1 } else { 0 }, fixed, limit: caps.int.peak / 8 - fixed, work: u64::MAX }; #0": {
+  "class": "none",
+  "owner": "qpoly_divrem",
+  "reason": "qpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
+ }
+}

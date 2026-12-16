@@ -71,8 +71,9 @@ test("--check reports a stale entry (checkErrors, what the CLI's --check runs): 
   assert.deepEqual(errs, ["core-api-changes.json: m.f is not needed by the surface (recorded (a, skip_header=, *, ndmin=, like=), the entry's new (a, skip_header=, *, ndmin=)): remove the entry"]);
   // (an entry for a name the surface doesn't have)
   assert.equal(C.checkErrors(surface(NEW), surface(NEW), [entry(), entry({ name: "m.zz" })], consts, 100).length, 1);
-  // (and the rest of --check: a listed change not yet recorded, the level, the caps)
-  assert.match(C.checkErrors(surface(OLD), surface(NEW), [entry()], consts, 100).join("|"), /1 addition\(s\) or widening\(s\)/);
+  // (and the rest of --check: a listed change not yet recorded is no error in a pull request (master's core-api-stamp job
+  // records it after the merge), the level, the caps)
+  assert.deepEqual(C.checkErrors(surface(OLD), surface(NEW), [entry()], consts, 100), []);
   assert.match(C.checkErrors(surface(NEW), surface(NEW), [entry()], { api: 1, level: 4 }, 100).join(), /src\/pkgset\.ts has CORE_API 1 level 4/);
   assert.match(C.checkErrors(surface(NEW), surface(NEW), [entry()], consts, 10 * 1024 * 1024).join(), /over its caps/);
 });

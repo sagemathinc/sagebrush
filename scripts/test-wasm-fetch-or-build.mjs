@@ -9,8 +9,9 @@ import { baseModules, MODULES, parsePins } from "./wasm-modules.mjs";
 // (wasm-fetch.mjs's failure, as it writes it for a fetch of `total` modules: this checkout's count by default)
 const failureOf = (total, ...lines) => new Error(`wasm-fetch: ${lines.length} of ${total} modules failed:\n${lines.join("\n")}`);
 const failure = (...lines) => failureOf(MODULES.length, ...lines);
-// (the cases below run on this checkout's module set unless they say otherwise)
-const fob = (opts) => fetchOrBuild({ modulesOf: () => MODULES, ...opts });
+// (the cases below run on this checkout's module set, with current pins (they record the base's own source), unless
+// they say otherwise)
+const fob = (opts) => fetchOrBuild({ modulesOf: () => MODULES, state: () => "current", ...opts });
 const missing = (name) => `${name}: https://get.example/${name}.wasm: 404 https://get.example/${name}.wasm: this pin isn't published yet`;
 let passed = 0;
 const test = async (name, fn) => {
@@ -38,6 +39,27 @@ await test("one or several unpublished pins build once and verify every pin", as
       log: () => {},
     }), "built");
     assert.deepEqual([builds, checks], [1, 1]);
+  }
+});
+
+await test("pending base pins (another source's build): built from the base's own source, never fetched; labelled", async () => {
+  for (const [lines, want] of [[MODULES.map((n) => `${n}: pinned`), "built"], [[`${MODULES[0]}: using a local build (sha256 e, 9 bytes), not the pinned one (a)`, ...MODULES.slice(1).map((n) => `${n}: pinned`)], "built-fresh"]]) {
+    let builds = 0, states = [];
+    const log = [];
+    assert.equal(await fob({
+      root: "/base",
+      env: {},
+      state: (root, modules) => (states.push([root, modules]), "pending"),
+      fetch: async () => assert.fail("fetched another source's modules"),
+      build: (root) => { assert.equal(root, "/base"); builds++; },
+      mark: () => {},
+      check: ({ root, mode }) => { assert.deepEqual([root, mode], ["/base", "local"]); return lines; },
+      log: (l) => log.push(l),
+    }), want);
+    assert.equal(builds, 1);
+    assert.deepEqual(states, [["/base", MODULES]]);
+    assert.ok(log.some((l) => /pin is pending/.test(l)), log.join("\n"));
+    if (want === "built-fresh") assert.ok(log.some((l) => /while its pin is pending/.test(l)), log.join("\n"));
   }
 });
 
@@ -114,8 +136,8 @@ const oldUnpublishedOnly = (error) => {
   return new Set(failures.map((line) => NOT_FOUND.exec(line)[1])).size === count;
 };
 
-await test("five modules: 1, several or all of 5 unpublished are eligible (the four-module classifier refused them)", async () => {
-  assert.equal(MODULES.length, 5);
+await test("every module: 1, several or all of them unpublished are eligible (the four-module classifier refused them)", async () => {
+  assert.equal(MODULES.length, 6);
   const one = failure(missing("sagebrush-skltree.wasm"));
   const two = failure(missing("sagebrush-skltree.wasm"), missing("sagebrush-engine.wasm"));
   const all = failure(...MODULES.map(missing));
@@ -123,7 +145,7 @@ await test("five modules: 1, several or all of 5 unpublished are eligible (the f
     assert.equal(unpublishedOnly(e), true, e.message.split("\n")[0]);
     assert.equal(oldUnpublishedOnly(e), false, e.message.split("\n")[0]);
   }
-  // and a 1-of-5 404 falls back to the source build, which then checks every pin
+  // and a 1-of-6 404 falls back to the source build, which then checks every pin
   let builds = 0, checked = null;
   assert.equal(await fob({ root: "/base", env: {}, log: () => {}, fetch: async () => { throw one; }, build: () => builds++, check: ({ modules }) => ((checked = modules), ["all pinned"]) }), "built");
   assert.deepEqual([builds, checked], [1, MODULES]);
@@ -131,13 +153,13 @@ await test("five modules: 1, several or all of 5 unpublished are eligible (the f
 
 await test("the header must be exactly the fetched set's: other totals, counts, duplicates, strangers and non-404s fail closed", async () => {
   const m = missing("sagebrush-skltree.wasm");
-  // (a total other than the set's: a 4-module header for a 5-module fetch, and the reverse)
+  // (a total other than the set's: a 4-module header for the whole set's fetch, and the reverse)
   assert.equal(unpublishedOnly(failureOf(4, missing("sagebrush-engine.wasm"))), false);
-  assert.equal(unpublishedOnly(failureOf(5, missing("sagebrush-engine.wasm")), MODULES.slice(0, 4)), false);
+  assert.equal(unpublishedOnly(failureOf(MODULES.length, missing("sagebrush-engine.wasm")), MODULES.slice(0, 4)), false);
   // (a count past the total, a count that isn't the lines', zero, the same module twice)
-  assert.equal(unpublishedOnly(new Error(`wasm-fetch: 6 of 5 modules failed:\n${[...MODULES.map(missing), m].join("\n")}`)), false);
-  assert.equal(unpublishedOnly(new Error(`wasm-fetch: 2 of 5 modules failed:\n${m}`)), false);
-  assert.equal(unpublishedOnly(new Error("wasm-fetch: 0 of 5 modules failed:")), false);
+  assert.equal(unpublishedOnly(new Error(`wasm-fetch: ${MODULES.length + 1} of ${MODULES.length} modules failed:\n${[...MODULES.map(missing), m].join("\n")}`)), false);
+  assert.equal(unpublishedOnly(new Error(`wasm-fetch: 2 of ${MODULES.length} modules failed:\n${m}`)), false);
+  assert.equal(unpublishedOnly(new Error(`wasm-fetch: 0 of ${MODULES.length} modules failed:`)), false);
   assert.equal(unpublishedOnly(failure(m, m)), false);
   // (a module outside the fetched set: skltree's 404 when the base fetched only four)
   assert.equal(unpublishedOnly(failureOf(4, m), MODULES.slice(0, 4)), false);
@@ -145,29 +167,29 @@ await test("the header must be exactly the fetched set's: other totals, counts, 
   assert.equal(unpublishedOnly(failure(m, "sagebrush-nd.wasm: https://get.example/y: wrong sha256")), false);
 });
 
-await test("a base that pins four modules is fetched, checked and built as four (its own set), not as this checkout's five", async () => {
-  const four = MODULES.filter((n) => n !== "sagebrush-skltree.wasm");
+await test("a base that pins four modules is fetched, checked and built as four (its own set), not as this checkout's six", async () => {
+  const four = MODULES.slice(0, 4);
   let fetched = null, checked = null, builds = 0;
-  assert.equal(await fetchOrBuild({ root: "/base", env: {}, log: () => {}, modulesOf: () => four,
+  assert.equal(await fetchOrBuild({ root: "/base", env: {}, log: () => {}, state: () => "current", modulesOf: () => four,
     fetch: async ({ modules }) => { fetched = modules; throw failureOf(4, missing("sagebrush-nd.wasm")); },
     build: () => builds++, check: ({ modules }) => ((checked = modules), ["all pinned"]) }), "built");
   assert.deepEqual([fetched, checked, builds], [four, four, 1]);
   // (the base's 404 of a module its own pins don't name is no reason to build)
-  await assert.rejects(fetchOrBuild({ root: "/base", env: {}, log: () => {}, modulesOf: () => four, fetch: async () => { throw failureOf(4, missing("sagebrush-skltree.wasm")); }, build: () => assert.fail("built") }));
+  await assert.rejects(fetchOrBuild({ root: "/base", env: {}, log: () => {}, state: () => "current", modulesOf: () => four, fetch: async () => { throw failureOf(4, missing("sagebrush-skltree.wasm")); }, build: () => assert.fail("built") }));
 });
 
 await test("size-base's call on a real four-module base root: its own four are fetched (the default modulesOf, reading --root's pins.json)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-base-four-"));
   try {
     mkdirSync(join(dir, "wasm"));
-    const four = MODULES.filter((n) => n !== "sagebrush-skltree.wasm");
+    const four = MODULES.slice(0, 4);
     writeFileSync(join(dir, "wasm", "pins.json"), JSON.stringify({ v: 1, modules: Object.fromEntries(four.map((n) => [n, { sha256: "0".repeat(64), bytes: 1 }])) }));
     let fetched = null;
-    assert.equal(await fetchOrBuild({ root: dir, env: {}, log: () => {}, fetch: async ({ root, modules }) => { assert.equal(root, dir); fetched = modules; } }), "fetched");
+    assert.equal(await fetchOrBuild({ root: dir, env: {}, log: () => {}, state: () => "current", fetch: async ({ root, modules }) => { assert.equal(root, dir); fetched = modules; } }), "fetched");
     assert.deepEqual(fetched, four);
-    // (and the five-module head's own root: all five)
+    // (and the six-module head's own root: all six)
     writeFileSync(join(dir, "wasm", "pins.json"), JSON.stringify({ v: 1, modules: Object.fromEntries(MODULES.map((n) => [n, { sha256: "0".repeat(64), bytes: 1 }])) }));
-    assert.equal(await fetchOrBuild({ root: dir, env: {}, log: () => {}, fetch: async ({ modules }) => { fetched = modules; } }), "fetched");
+    assert.equal(await fetchOrBuild({ root: dir, env: {}, log: () => {}, state: () => "current", fetch: async ({ modules }) => { fetched = modules; } }), "fetched");
     assert.deepEqual(fetched, MODULES);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -185,7 +207,7 @@ await test("baseModules: the base's own pinned names in this checkout's order; u
     pins([...MODULES].reverse());
     assert.deepEqual(baseModules(dir), MODULES);
     pins(["sagebrush-nd.wasm", "sagebrush-engine.wasm", "sagebrush-mp.wasm", "sagebrush-raster.wasm"]);
-    assert.deepEqual(baseModules(dir), MODULES.filter((n) => n !== "sagebrush-skltree.wasm"));
+    assert.deepEqual(baseModules(dir), MODULES.slice(0, 4));
     pins([...MODULES, "sagebrush-other.wasm"]);
     assert.throws(() => baseModules(dir), /sagebrush-other\.wasm, which this checkout's scripts don't know/);
     pins(["sagebrush-nd.wasm"]);

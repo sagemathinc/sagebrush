@@ -415,9 +415,9 @@ export async function runA14({ site, ok, want = () => true }) {
     await P.send("Page.reload", {});
     let connectedAt = null;
     while (Date.now() - t0 < 10000) {
-      const s = await P.ev(`(() => ({ who: document.querySelector('#who')?.textContent ?? '', banner: document.querySelector('#banner')?.textContent ?? '', alert: document.querySelector('#conn-alert')?.textContent ?? '', status: document.querySelector('#conn-status')?.textContent ?? '', connected: document.querySelector('#connect')?.textContent === 'Connected', ready: document.readyState === 'complete' && !!window.__a14seen }))()`).catch(() => null);
+      const s = await P.ev(`(() => ({ who: document.querySelector('#who')?.textContent ?? '', info: document.querySelector('#who-info')?.textContent ?? '', alert: document.querySelector('#conn-alert')?.textContent ?? '', status: document.querySelector('#conn-status')?.textContent ?? '', connected: document.querySelector('#connect')?.textContent === 'Connected', ready: document.readyState === 'complete' && !!window.__a14seen }))()`).catch(() => null);
       if (s?.ready) {
-        if (/scripted/.test(s.who + s.banner)) seen.demo = true;
+        if (/scripted/.test(s.who + s.info)) seen.demo = true;
         if (s.alert) seen.other.push(s.alert);
         if (s.status) seen.status.add(s.status);
         if (s.connected && A.grants().length > grants) { connectedAt = Date.now() - t0; break; }
@@ -525,7 +525,8 @@ export async function runA14({ site, ok, want = () => true }) {
     const quiet = await A.quiet(1000), bar = await Q.bar();
     ok(said && quiet && A.hellos === h0 && A.upgrades === u0 && bar.status === COPY.otherTab && bar.act === "Connect" && !(await Q.connected()) && (await P.connected()), "A14-3d: a new tab while the first is connected says the other tab has Claude (no attempt, no hello); the first stays connected", { said, quiet, bar });
     // (#1688: meanwhile this tab isn't the scripted demo: its header says where Claude is, no preview banner, Send inert)
-    const look = () => Q.ev(`({ who: document.querySelector('#who').textContent, banner: document.querySelector('#banner').textContent })`);
+    // (the page has had no banner since #1953: none at all is "no preview banner", read as empty)
+    const look = () => Q.ev(`({ who: document.querySelector('#who')?.textContent ?? null, banner: document.querySelector('#banner')?.textContent ?? '' })`);
     // (in a new chat of its own: one the demo could otherwise answer)
     const n0 = await Q.ev(`document.querySelectorAll('#threads .thread').length`);
     await Q.ev(`(document.querySelector('#new').click(), true)`);

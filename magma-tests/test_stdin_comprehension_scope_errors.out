@@ -1,0 +1,87 @@
+
+>> [ <u, v> : u in [0..3], v in [0..u] | u + v lt 4 ];
+                                    ^
+User error: Identifier 'u' has not been declared or assigned
+
+>> #[ <u, v> : u in [0..3], v in [0..u] ];
+                                     ^
+User error: Identifier 'u' has not been declared or assigned
+[ <0, 0>, <0, 1>, <1, 1>, <0, 2>, <1, 2>, <2, 2>, <0, 3>, <1, 3>, <2, 3>, <3, 3>
+]
+44
+
+>> [ <x, y> : x in [0..x], y in [0..1] ];
+                       ^
+Runtime error: Variable 'x' has not been initialized
+
+
+>> [ <x, y> : y in [0..1], x in [0..x] ];
+                                    ^
+Runtime error: Variable 'x' has not been initialized
+
+
+>> [ <y, z> : y in [0..1], z in [0..z] ];
+                                    ^
+Runtime error: Variable 'z' has not been initialized
+
+[]
+
+>> [ <x, y> : y in [], x in [0..x] ];
+                                ^
+Runtime error: Variable 'x' has not been initialized
+
+[ 1, 4, 9 ]
+
+>> { x : x in [1..x] };
+                  ^
+Runtime error: Variable 'x' has not been initialized
+
+
+>> exists{ t : t in [1..t] | t gt 1 };
+                        ^
+Runtime error: Variable 't' has not been initialized
+
+[ 1 ]
+[]
+[ 3 ]
+
+>> x := 3; [ x : x in [unknown, x] ];
+                       ^
+User error: Identifier 'unknown' has not been declared or assigned
+[ 2 ]
+
+>> x := "a"; [ x : x in [x, ":"] ];
+                         ^
+Runtime error: Variable 'x' has not been initialized
+
+
+>> [ <p,q> : p in [1], q in [p, ":"] ];
+                             ^
+User error: Identifier 'p' has not been declared or assigned
+true
+
+>> x := 3; [ x : x in [ j : j in [1..x] ] ];
+                                     ^
+Runtime error: Variable 'x' has not been initialized
+
+[ 1, 2 ]
+
+>> [ x : x in [x..unknown by #":"] ];
+                  ^
+User error: Identifier 'unknown' has not been declared or assigned
+
+>> [ x : x in [1..x], x in [1..2] ];
+                  ^
+Runtime error: Variable 'x' has not been initialized
+
+
+>> [ x : x in [ <x,j> : x in [1], j in [1..x] ] ];
+                                           ^
+Runtime error: Variable 'x' has not been initialized
+
+[ <1, 1>, <1, 2>, <1, 3> ]
+[ 1 ]
+
+>> x := 3; [ x : x in [ <j,k> : j in [1], k in [j, x, missing] ] ];
+                                                ^
+User error: Identifier 'j' has not been declared or assigned

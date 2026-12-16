@@ -129,6 +129,31 @@ def _is_poly(x, R):
         return False
 
 
+def _foreign_nf_operand(o, R):
+    """Whether o is another number field's element, or something nonzero over
+    one (a zero series or polynomial converts, as on master), while R is over
+    QQ, ZZ or a number field: its rational entries convert (K['t'](z) for a
+    vector z over E), but arithmetic doesn't, as Sage and master (z / t)."""
+    def nf(k):
+        return type(k).__name__.startswith("NumberField")
+    try:
+        k = R.base_ring()
+    except Exception:
+        return False
+    sa = _sa()
+    if not (k is sa.QQ or k is sa.ZZ or nf(k)):
+        return False
+    import _sage_nf
+    if isinstance(o, _sage_nf.NumberFieldElement):
+        return o._K is not k
+    try:
+        kb = o.parent().base_ring()
+    except Exception:
+        return False
+    from _sage_nfpoly import _is_zero_elt
+    return kb is not k and nf(kb) and not _is_zero_elt(o)
+
+
 def _over_zz(R):
     from _sage_poly import ZZ
     return getattr(R, "_base", None) is ZZ
@@ -260,6 +285,8 @@ class FractionFieldElement:
             # a rational number in Frac(ZZ[x]): F(x) + 1/2 is (2*x + 1)/2
             q = _F(o)
             return FractionFieldElement(R(q.numerator), R(q.denominator), False)
+        if _foreign_nf_operand(o, R):
+            return None
         try:
             return FractionFieldElement(R(o), R(1), False)
         except (TypeError, ValueError, ArithmeticError):
@@ -360,9 +387,38 @@ class FractionFieldElement:
 
             sage: R.<x> = QQ[]; (1/x).derivative()
             -1/x^2
+            sage: (1/(x + 1)).derivative(2), (1/(x + 1)).derivative(x, 2), (1/x).derivative(x, 0)
+            (2/(x^3 + 3*x^2 + 3*x + 1), 2/(x^3 + 3*x^2 + 3*x + 1), 1/x)
         """
-        n, d = self._num, self._den
-        return FractionFieldElement(n.derivative(*args) * d - n * d.derivative(*args), d * d)
+        # (one derivative at a time: a count after a variable takes it that
+        # many times, a count alone the generator's, as in Sage; the steps
+        # kept as (variable, count) pairs, never listed one by one, and none
+        # taken once the function is zero: (p/p).derivative(10^6) is 0 at once)
+        steps, last = [], None
+        for a in args or (None,):
+            if isinstance(a, int) and not isinstance(a, bool):
+                if a < 0:
+                    raise ValueError("derivative counts must be nonnegative")
+                if last is not None:
+                    steps[-1][1] += a - 1
+                elif not steps:
+                    steps.append([(), a])
+                elif len(steps) == 1 and steps[0][0] == ():
+                    steps[0][1] += a  # (counts alone add up: derivative(1, 1) is the second, as Sage's)
+                elif a:
+                    raise ValueError("a derivative count must follow a variable")
+                last = None
+            else:
+                last = () if a is None else (a,)
+                steps.append([last, 1])
+        f = self
+        for v, k in steps:
+            for _ in range(k):
+                n, d = f._num, f._den
+                if not n:
+                    return f
+                f = FractionFieldElement(n.derivative(*v) * d - n * d.derivative(*v), d * d)
+        return f
 
     diff = derivative
 

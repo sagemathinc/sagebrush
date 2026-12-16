@@ -224,7 +224,8 @@ ${"many words ".repeat(14000)}
   const slides = [...html.matchAll(/<section class="slide([^"]*)" data-frame="(\d+)"[^>]*style="([^"]*)"/g)];
   check("render-slides", slides.length === 5 && slides.every((m) => m[3].startsWith("aspect-ratio:160/90;--sfs:")) && slides[2][1] === " va-t", slides.map((m) => m.slice(1)));
   check("render-frame-titles", html.includes('<header class="slide-title">Overlays</header>') && html.includes('<header class="slide-title">A block and a picture<div class="slide-subtitle">with a subtitle</div></header>')
-    && !html.includes("Not shown</header>"), null);
+    // (a [plain] frame keeps its title: beamer's [plain] drops the head, foot and sidebars only, as pdfLaTeX shows it)
+    && html.includes('<header class="slide-title">Not shown</header>'), null);
   check("render-overlays-all-shown", html.includes("Only on three.") && html.includes('<span class="alert">idea</span>') && !html.includes(">\\only<"), null);
   check("render-beamer-block-and-title", html.includes('<div class="bblock block"><div class="bblock-title">Theorem</div>') && html.includes('<div class="institute">Somewhere University</div>'), null);
   const d = await run(dir, "render", "clean.tex");
@@ -507,6 +508,12 @@ $\sage{1/0}$ then $\sage{2+2}$.
   const nsr = await run(dir, "run", "notsvg.tex", "--json");
   const nsj = JSON.parse(readFileSync(join(dir, "notsvg.tex.results.json"), "utf8"));
   check("run: a plot that isn't an SVG stops the rest before they run (no later2.txt); the later item says M4", nsr.code === 1 && nsj.items[0].s === "error" && nsj.items[1].s === "blocked" && nsj.items[1].msg === "Not run: an item before this one failed (fix it and run again)" && !existsSync(join(dir, "later2.txt")), { code: nsr.code, items: nsj.items, later: existsSync(join(dir, "later2.txt")) });
+  // (William's item: a sageblock whose last line is a plot shows it, in the CLI's run too: its results item has the image;
+  //  one ending in ";" doesn't, as a notebook cell's)
+  writeFileSync(join(dir, "blockplot.tex"), "\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n\\begin{sageblock}\np = plot(sin(x), (x, 0, 3))\np\n\\end{sageblock}\n\\begin{sageblock}\np;\n\\end{sageblock}\n\\end{document}\n");
+  const bpr = await run(dir, "run", "blockplot.tex", "--json");
+  const bpj = JSON.parse(readFileSync(join(dir, "blockplot.tex.results.json"), "utf8"));
+  check("run: a sageblock whose last line is a plot has its image in the results; one ending in ; has none", bpr.code === 0 && bpj.items[0].s === "ok" && /^data:image\/svg\+xml;base64,/.test(bpj.items[0].src ?? "") && bpj.items[1].s === "ok" && bpj.items[1].src === undefined, { code: bpr.code, items: bpj.items.map((x) => ({ s: x.s, src: typeof x.src === "string" ? x.src.slice(0, 40) : x.src })) });
   // (a timeout: what ran before it is kept)
   writeFileSync(join(dir, "slow.tex"), "\\documentclass{article}\n\\begin{document}\n$\\sage{2+3}$\n\\begin{sagesilent}\nwhile True:\n    pass\n\\end{sagesilent}\n$\\sage{7}$\n\\end{document}\n");
   const slow = await run(dir, "run", "slow.tex", "--timeout", "8", "--json");
@@ -702,6 +709,13 @@ $\sage{1/0}$ then $\sage{2+2}$.
     }
   }
 } finally {
+  // (a \\cite inside a macro: the .bbl made again for the keys the render cites, as LaTeX's second run (latex-cli.ts,
+  //  citesWanted); without it the key is "?")
+  writeFileSync(join(dir, "cites.tex"), "\\documentclass{article}\n\\newcommand{\\sourcecite}[1]{\\cite{#1}}\n\\begin{document}\nSee \\sourcecite{tr}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n");
+  writeFileSync(join(dir, "refs.bib"), "@techreport{tr, author={Bob Writer}, title={A Report}, institution={MIT}, number={42}, year={1999}}\n@book{other, author={Ann Other}, title={B}, publisher={P}, year={2000}}\n");
+  const rcite = await run(dir, "render", "cites.tex", "-o", "cites.html");
+  const hc = existsSync(join(dir, "cites.html")) ? readFileSync(join(dir, "cites.html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
+  check("render-cite-in-macro", rcite.code === 0 && /See \[1\]\./.test(hc) && /Bob Writer/.test(hc) && !/Ann Other/.test(hc), { code: rcite.code, err: rcite.err.slice(0, 300), h: hc.slice(0, 300) });
   rmSync(dir, { recursive: true, force: true });
 }
 const bad = results.filter(([, ok]) => !ok);

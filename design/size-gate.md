@@ -64,6 +64,29 @@ queue the label is read from the queued pull request (`gh-readonly-queue/.../pr-
 so a track pull goes into the queue alone. Only the merger applies the label,
 only to a track's pull into master (decided by William, Nov 22 2026).
 
+### Accepted growth
+
+Growth that the merger accepts after the size checklist (the ruling on #1697,
+Nov 23 2026) is excused the same way, but only for one exact head. The acceptance
+is a comment on the pull request whose whole text is `size-accepted <sha>`, with
+the head's full 40-hex sha. It must be made by a user with write, maintain or
+admin permission on the repository. The gate reads each commenter's permission
+from the collaborators permission API with the job's token; a lookup that fails
+is not an acceptance. It doesn't use the comment's `author_association`, which
+reads a private member of the organization as `CONTRIBUTOR` (Nov 30 2026: the
+organization has no public members, so no acceptance ever passed). The
+gate reads the comments from the API when it runs, never from the event's
+payload, and matches them against the head that run measures: the pull request's
+head, or, in the merge queue, the queued pull request's head. A new push needs a
+new acceptance. In the queue, an acceptance counts only for a group of that one
+pull request. Its entry must be built on the target branch's head, and the
+queued commit's tree must be the accepted head merged onto it. The queue builds
+cumulative groups, so an acceptance in a later entry would otherwise cover an
+earlier entry's growth too. A size-accepted pull request therefore merges alone,
+as a track pull does. The `size-accepted` label is only a marker for people and no
+longer counts, because it carried over to a later push (#2315, Nov 28 2026). If
+the comments or the head can't be read, the gate fails.
+
 ### Master merges into a track
 
 The other direction: a change into a track (a pull request, a queue entry or a
@@ -92,7 +115,7 @@ old-toolchain migration builds. No allowance is carried forward or refilled.
 ## Measurement and CI
 
 CI builds the event's base and tested merge with pinned Bun 1.4.4 and Node
-24.21.0. Both records use the current run's measurement script. It preserves
+24.22.3. Both records use the current run's measurement script. It preserves
 the existing bundle census and normalization: checkout paths and the known
 VERSION/BUILD_ID assignments only. Each expected assignment count is checked.
 Records bind the repository, commit, tree, recipe hash, toolchain, event, run,

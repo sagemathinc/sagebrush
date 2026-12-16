@@ -1,0 +1,14 @@
+{
+  "image": "agent-layer-c25881de02135642.ext4",
+  "sha256": "c25881de02135642888ba68e1dc5e17a66ca230bcca402b2cf1f7fcf251f779d",
+  "size": 268435456,
+  "blocksRoot": "a8c9371cfd9b32912824cadc9ec3e0f2305bfa2babd8a6dc77af8879bd686c16",
+  "noticesSha256": "c8f695fb60c17c248d7d9b2f97fa7029251aa3c8816486a33707fb679e94718a",
+  "agent": "sagebrush-agent 0.8.18",
+  "node": "26.13.1 linux-arm64",
+  "inPlace": [
+    "@anthropic-ai/claude-agent-sdk 0.3.330",
+    "@anthropic-ai/claude-agent-sdk-linux-arm64 0.3.330",
+    "@anthropic-ai/sdk 1.14.0"
+  ]
+}

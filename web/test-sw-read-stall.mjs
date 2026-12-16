@@ -1,4 +1,4 @@
-// ci: web-sync.2 order=50 chrome
+// ci: web-sync.2 order=50 chrome solo
 // A kept copy whose read never gives data doesn't hold its request: the service worker gives the read up after
 // READ_STALL_MS (half web/stall-fetch.js's bound) and answers from the network (web/sw.js check(); the grader's
 // plain-worker investigation: VM1, Nov 3, a cache-hit body read that never settled held a Sage run for good).  The

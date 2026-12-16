@@ -148,7 +148,7 @@ export function registeredPage(ok: boolean, frameAncestors: string[]): Response 
   const script = ok ? `(window.opener || window.parent).postMessage({ subject: "org.imsglobal.lti.close" }, "*");` : undefined;
   return page({
     title: "Sagebrush",
-    body: ok ? "<p>Sagebrush is registered. It will work once your institution's admin approves it on cocalc.ai.</p>" : "<p>Registration failed. Ask for a new registration link.</p>",
+    body: ok ? "<p>Sagebrush is registered. It will work once Sagebrush approves it.</p>" : "<p>Registration failed. Ask for a new registration link.</p>",
     script,
     frameAncestors,
     status: ok ? 200 : 400,

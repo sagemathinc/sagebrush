@@ -33,7 +33,7 @@ Index(['a', 'b'], dtype='str')
 1    2
 Name: a, dtype: int64
 == frame.attr-missing
-!! AttributeError: 'DataFrame' object has no attribute 'zz'
+(False, None)
 == frame.bool
 !! ValueError: The truth value of a DataFrame is ambiguous. Use a.empty, a.item(), a.any() or a.all().
 == frame.T

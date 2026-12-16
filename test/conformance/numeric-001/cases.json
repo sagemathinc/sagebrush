@@ -1,0 +1,1040 @@
+[
+  {
+    "id": "NP251-division-001",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='int8')",
+    "expr": "a / 2"
+  },
+  {
+    "id": "NP251-division-002",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='int8')",
+    "expr": "a / 128"
+  },
+  {
+    "id": "NP251-division-003",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='int8')",
+    "expr": "a / 129"
+  },
+  {
+    "id": "NP251-division-004",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='int8')",
+    "expr": "a / -1"
+  },
+  {
+    "id": "NP251-division-005",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='uint8')",
+    "expr": "a / 2"
+  },
+  {
+    "id": "NP251-division-006",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='uint8')",
+    "expr": "a / 256"
+  },
+  {
+    "id": "NP251-division-007",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='uint8')",
+    "expr": "a / 257"
+  },
+  {
+    "id": "NP251-division-008",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='uint8')",
+    "expr": "a / -1"
+  },
+  {
+    "id": "NP251-division-009",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='int16')",
+    "expr": "a / 2"
+  },
+  {
+    "id": "NP251-division-010",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='int16')",
+    "expr": "a / 32768"
+  },
+  {
+    "id": "NP251-division-011",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='int16')",
+    "expr": "a / 32769"
+  },
+  {
+    "id": "NP251-division-012",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='int16')",
+    "expr": "a / -1"
+  },
+  {
+    "id": "NP251-division-013",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='uint16')",
+    "expr": "a / 2"
+  },
+  {
+    "id": "NP251-division-014",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='uint16')",
+    "expr": "a / 65536"
+  },
+  {
+    "id": "NP251-division-015",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='uint16')",
+    "expr": "a / 65537"
+  },
+  {
+    "id": "NP251-division-016",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='uint16')",
+    "expr": "a / -1"
+  },
+  {
+    "id": "NP251-division-017",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='int32')",
+    "expr": "a / 2"
+  },
+  {
+    "id": "NP251-division-018",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='int32')",
+    "expr": "a / 2147483648"
+  },
+  {
+    "id": "NP251-division-019",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='int32')",
+    "expr": "a / 2147483649"
+  },
+  {
+    "id": "NP251-division-020",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='int32')",
+    "expr": "a / -1"
+  },
+  {
+    "id": "NP251-division-021",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='uint32')",
+    "expr": "a / 2"
+  },
+  {
+    "id": "NP251-division-022",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='uint32')",
+    "expr": "a / 4294967296"
+  },
+  {
+    "id": "NP251-division-023",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='uint32')",
+    "expr": "a / 4294967297"
+  },
+  {
+    "id": "NP251-division-024",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='uint32')",
+    "expr": "a / -1"
+  },
+  {
+    "id": "NP251-division-025",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='int64')",
+    "expr": "a / 2"
+  },
+  {
+    "id": "NP251-division-026",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='int64')",
+    "expr": "a / 9223372036854775808"
+  },
+  {
+    "id": "NP251-division-027",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='int64')",
+    "expr": "a / 9223372036854775809"
+  },
+  {
+    "id": "NP251-division-028",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='int64')",
+    "expr": "a / -1"
+  },
+  {
+    "id": "NP251-division-029",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='uint64')",
+    "expr": "a / 2"
+  },
+  {
+    "id": "NP251-division-030",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='uint64')",
+    "expr": "a / 18446744073709551616"
+  },
+  {
+    "id": "NP251-division-031",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='uint64')",
+    "expr": "a / 18446744073709551617"
+  },
+  {
+    "id": "NP251-division-032",
+    "family": "division",
+    "setup": "a=np.array([1,3],dtype='uint64')",
+    "expr": "a / -1"
+  },
+  {
+    "id": "NP251-weak-scalar-001",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='float32')",
+    "expr": "a + (1)"
+  },
+  {
+    "id": "NP251-weak-scalar-002",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='float32')",
+    "expr": "a + (16777217)"
+  },
+  {
+    "id": "NP251-weak-scalar-003",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='float32')",
+    "expr": "a + (0.1)"
+  },
+  {
+    "id": "NP251-weak-scalar-004",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='float32')",
+    "expr": "a + (1+2j)"
+  },
+  {
+    "id": "NP251-weak-scalar-005",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='float32')",
+    "expr": "a + (10**400)"
+  },
+  {
+    "id": "NP251-weak-scalar-006",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='float64')",
+    "expr": "a + (1)"
+  },
+  {
+    "id": "NP251-weak-scalar-007",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='float64')",
+    "expr": "a + (16777217)"
+  },
+  {
+    "id": "NP251-weak-scalar-008",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='float64')",
+    "expr": "a + (0.1)"
+  },
+  {
+    "id": "NP251-weak-scalar-009",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='float64')",
+    "expr": "a + (1+2j)"
+  },
+  {
+    "id": "NP251-weak-scalar-010",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='float64')",
+    "expr": "a + (10**400)"
+  },
+  {
+    "id": "NP251-weak-scalar-011",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='complex64')",
+    "expr": "a + (1)"
+  },
+  {
+    "id": "NP251-weak-scalar-012",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='complex64')",
+    "expr": "a + (16777217)"
+  },
+  {
+    "id": "NP251-weak-scalar-013",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='complex64')",
+    "expr": "a + (0.1)"
+  },
+  {
+    "id": "NP251-weak-scalar-014",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='complex64')",
+    "expr": "a + (1+2j)"
+  },
+  {
+    "id": "NP251-weak-scalar-015",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='complex64')",
+    "expr": "a + (10**400)"
+  },
+  {
+    "id": "NP251-weak-scalar-016",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='complex128')",
+    "expr": "a + (1)"
+  },
+  {
+    "id": "NP251-weak-scalar-017",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='complex128')",
+    "expr": "a + (16777217)"
+  },
+  {
+    "id": "NP251-weak-scalar-018",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='complex128')",
+    "expr": "a + (0.1)"
+  },
+  {
+    "id": "NP251-weak-scalar-019",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='complex128')",
+    "expr": "a + (1+2j)"
+  },
+  {
+    "id": "NP251-weak-scalar-020",
+    "family": "weak-scalar",
+    "setup": "a=np.array([1,2],dtype='complex128')",
+    "expr": "a + (10**400)"
+  },
+  {
+    "id": "NP251-reflected-001",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(True) + (np.bool_(True))"
+  },
+  {
+    "id": "NP251-reflected-002",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(True) - (np.bool_(True))"
+  },
+  {
+    "id": "NP251-reflected-003",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(True) * (np.bool_(True))"
+  },
+  {
+    "id": "NP251-reflected-004",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(False) + (np.bool_(True))"
+  },
+  {
+    "id": "NP251-reflected-005",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(False) - (np.bool_(True))"
+  },
+  {
+    "id": "NP251-reflected-006",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(False) * (np.bool_(True))"
+  },
+  {
+    "id": "NP251-reflected-007",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(1) + (np.int8(127))"
+  },
+  {
+    "id": "NP251-reflected-008",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(1) - (np.int8(127))"
+  },
+  {
+    "id": "NP251-reflected-009",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(1) * (np.int8(127))"
+  },
+  {
+    "id": "NP251-reflected-010",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(128) + (np.int8(1))"
+  },
+  {
+    "id": "NP251-reflected-011",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(128) - (np.int8(1))"
+  },
+  {
+    "id": "NP251-reflected-012",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(128) * (np.int8(1))"
+  },
+  {
+    "id": "NP251-reflected-013",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(16777217) + (np.float32(1))"
+  },
+  {
+    "id": "NP251-reflected-014",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(16777217) - (np.float32(1))"
+  },
+  {
+    "id": "NP251-reflected-015",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(16777217) * (np.float32(1))"
+  },
+  {
+    "id": "NP251-reflected-016",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(0.1) + (np.float32(1))"
+  },
+  {
+    "id": "NP251-reflected-017",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(0.1) - (np.float32(1))"
+  },
+  {
+    "id": "NP251-reflected-018",
+    "family": "reflected",
+    "setup": "",
+    "expr": "(0.1) * (np.float32(1))"
+  },
+  {
+    "id": "NP251-constructor-001",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([1j],dtype='bool')"
+  },
+  {
+    "id": "NP251-constructor-002",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([b\"12\",b\"3\"],dtype='bool')"
+  },
+  {
+    "id": "NP251-constructor-003",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([np.int16(257)],dtype='bool')"
+  },
+  {
+    "id": "NP251-constructor-004",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([np.int16(-1)],dtype='bool')"
+  },
+  {
+    "id": "NP251-constructor-005",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([None],dtype='bool')"
+  },
+  {
+    "id": "NP251-constructor-006",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([True,2.5],dtype='bool')"
+  },
+  {
+    "id": "NP251-constructor-007",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([1j],dtype='uint8')"
+  },
+  {
+    "id": "NP251-constructor-008",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([b\"12\",b\"3\"],dtype='uint8')"
+  },
+  {
+    "id": "NP251-constructor-009",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([np.int16(257)],dtype='uint8')"
+  },
+  {
+    "id": "NP251-constructor-010",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([np.int16(-1)],dtype='uint8')"
+  },
+  {
+    "id": "NP251-constructor-011",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([None],dtype='uint8')"
+  },
+  {
+    "id": "NP251-constructor-012",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([True,2.5],dtype='uint8')"
+  },
+  {
+    "id": "NP251-constructor-013",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([1j],dtype='int8')"
+  },
+  {
+    "id": "NP251-constructor-014",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([b\"12\",b\"3\"],dtype='int8')"
+  },
+  {
+    "id": "NP251-constructor-015",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([np.int16(257)],dtype='int8')"
+  },
+  {
+    "id": "NP251-constructor-016",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([np.int16(-1)],dtype='int8')"
+  },
+  {
+    "id": "NP251-constructor-017",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([None],dtype='int8')"
+  },
+  {
+    "id": "NP251-constructor-018",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([True,2.5],dtype='int8')"
+  },
+  {
+    "id": "NP251-constructor-019",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([1j],dtype='float32')"
+  },
+  {
+    "id": "NP251-constructor-020",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([b\"12\",b\"3\"],dtype='float32')"
+  },
+  {
+    "id": "NP251-constructor-021",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([np.int16(257)],dtype='float32')"
+  },
+  {
+    "id": "NP251-constructor-022",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([np.int16(-1)],dtype='float32')"
+  },
+  {
+    "id": "NP251-constructor-023",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([None],dtype='float32')"
+  },
+  {
+    "id": "NP251-constructor-024",
+    "family": "constructor",
+    "setup": "",
+    "expr": "np.array([True,2.5],dtype='float32')"
+  },
+  {
+    "id": "NP251-divmod-001",
+    "family": "divmod",
+    "setup": "a=np.array([-7],dtype='int8');b=np.array([3],dtype='int8')",
+    "expr": "(a//b,a%b)"
+  },
+  {
+    "id": "NP251-divmod-002",
+    "family": "divmod",
+    "setup": "a=np.array([7],dtype='int8');b=np.array([-3],dtype='int8')",
+    "expr": "(a//b,a%b)"
+  },
+  {
+    "id": "NP251-divmod-003",
+    "family": "divmod",
+    "setup": "a=np.array([-7],dtype='int8');b=np.array([-3],dtype='int8')",
+    "expr": "(a//b,a%b)"
+  },
+  {
+    "id": "NP251-divmod-004",
+    "family": "divmod",
+    "setup": "a=np.array([7],dtype='int8');b=np.array([3],dtype='int8')",
+    "expr": "(a//b,a%b)"
+  },
+  {
+    "id": "NP251-divmod-005",
+    "family": "divmod",
+    "setup": "a=np.array([7],dtype='uint8');b=np.array([3],dtype='uint8')",
+    "expr": "(a//b,a%b)"
+  },
+  {
+    "id": "NP251-divmod-006",
+    "family": "divmod",
+    "setup": "a=np.array([-7],dtype='int64');b=np.array([3],dtype='int64')",
+    "expr": "(a//b,a%b)"
+  },
+  {
+    "id": "NP251-divmod-007",
+    "family": "divmod",
+    "setup": "a=np.array([7],dtype='int64');b=np.array([-3],dtype='int64')",
+    "expr": "(a//b,a%b)"
+  },
+  {
+    "id": "NP251-divmod-008",
+    "family": "divmod",
+    "setup": "a=np.array([-7],dtype='int64');b=np.array([-3],dtype='int64')",
+    "expr": "(a//b,a%b)"
+  },
+  {
+    "id": "NP251-divmod-009",
+    "family": "divmod",
+    "setup": "a=np.array([7],dtype='int64');b=np.array([3],dtype='int64')",
+    "expr": "(a//b,a%b)"
+  },
+  {
+    "id": "NP251-divmod-010",
+    "family": "divmod",
+    "setup": "a=np.array([7],dtype='uint64');b=np.array([3],dtype='uint64')",
+    "expr": "(a//b,a%b)"
+  },
+  {
+    "id": "NP251-negative-power-001",
+    "family": "negative-power",
+    "setup": "a=np.array([1,2],dtype='int8')",
+    "expr": "a ** -1"
+  },
+  {
+    "id": "NP251-negative-power-002",
+    "family": "negative-power",
+    "setup": "a=np.array([1,2],dtype='int8')",
+    "expr": "np.power(a,-1)"
+  },
+  {
+    "id": "NP251-negative-power-003",
+    "family": "negative-power",
+    "setup": "a=np.array([1,2],dtype='int64')",
+    "expr": "a ** -1"
+  },
+  {
+    "id": "NP251-negative-power-004",
+    "family": "negative-power",
+    "setup": "a=np.array([1,2],dtype='int64')",
+    "expr": "np.power(a,-1)"
+  },
+  {
+    "id": "NP251-negative-power-005",
+    "family": "negative-power",
+    "setup": "a=np.array([1,2],dtype='uint64')",
+    "expr": "a ** -1"
+  },
+  {
+    "id": "NP251-negative-power-006",
+    "family": "negative-power",
+    "setup": "a=np.array([1,2],dtype='uint64')",
+    "expr": "np.power(a,-1)"
+  },
+  {
+    "id": "NP251-negative-power-007",
+    "family": "negative-power",
+    "setup": "a=np.array([1,2],dtype='float32')",
+    "expr": "a ** -1"
+  },
+  {
+    "id": "NP251-negative-power-008",
+    "family": "negative-power",
+    "setup": "a=np.array([1,2],dtype='float32')",
+    "expr": "np.power(a,-1)"
+  },
+  {
+    "id": "NP251-signed-unsigned-001",
+    "family": "signed-unsigned",
+    "setup": "a=np.array([9223372036854775808],dtype=\"uint64\");b=np.array([9223372036854775807],dtype=\"int64\")",
+    "expr": "a == b"
+  },
+  {
+    "id": "NP251-signed-unsigned-002",
+    "family": "signed-unsigned",
+    "setup": "a=np.array([9223372036854775808],dtype=\"uint64\");b=np.array([9223372036854775807],dtype=\"int64\")",
+    "expr": "a < b"
+  },
+  {
+    "id": "NP251-signed-unsigned-003",
+    "family": "signed-unsigned",
+    "setup": "a=np.array([9223372036854775808],dtype=\"uint64\");b=np.array([9223372036854775807],dtype=\"int64\")",
+    "expr": "a > b"
+  },
+  {
+    "id": "NP251-signed-unsigned-004",
+    "family": "signed-unsigned",
+    "setup": "a=np.array([9223372036854775807],dtype=\"uint64\");b=np.array([9223372036854775807],dtype=\"int64\")",
+    "expr": "a == b"
+  },
+  {
+    "id": "NP251-signed-unsigned-005",
+    "family": "signed-unsigned",
+    "setup": "a=np.array([9223372036854775807],dtype=\"uint64\");b=np.array([9223372036854775807],dtype=\"int64\")",
+    "expr": "a < b"
+  },
+  {
+    "id": "NP251-signed-unsigned-006",
+    "family": "signed-unsigned",
+    "setup": "a=np.array([9223372036854775807],dtype=\"uint64\");b=np.array([9223372036854775807],dtype=\"int64\")",
+    "expr": "a > b"
+  },
+  {
+    "id": "NP251-signed-unsigned-007",
+    "family": "signed-unsigned",
+    "setup": "a=np.array([18446744073709551615],dtype=\"uint64\");b=np.array([-1],dtype=\"int64\")",
+    "expr": "a == b"
+  },
+  {
+    "id": "NP251-signed-unsigned-008",
+    "family": "signed-unsigned",
+    "setup": "a=np.array([18446744073709551615],dtype=\"uint64\");b=np.array([-1],dtype=\"int64\")",
+    "expr": "a < b"
+  },
+  {
+    "id": "NP251-signed-unsigned-009",
+    "family": "signed-unsigned",
+    "setup": "a=np.array([18446744073709551615],dtype=\"uint64\");b=np.array([-1],dtype=\"int64\")",
+    "expr": "a > b"
+  },
+  {
+    "id": "NP251-signed-unsigned-010",
+    "family": "signed-unsigned",
+    "setup": "a=np.array([0],dtype=\"uint64\");b=np.array([-1],dtype=\"int64\")",
+    "expr": "a == b"
+  },
+  {
+    "id": "NP251-signed-unsigned-011",
+    "family": "signed-unsigned",
+    "setup": "a=np.array([0],dtype=\"uint64\");b=np.array([-1],dtype=\"int64\")",
+    "expr": "a < b"
+  },
+  {
+    "id": "NP251-signed-unsigned-012",
+    "family": "signed-unsigned",
+    "setup": "a=np.array([0],dtype=\"uint64\");b=np.array([-1],dtype=\"int64\")",
+    "expr": "a > b"
+  },
+  {
+    "id": "NP251-seterr-001",
+    "family": "seterr",
+    "setup": "np.seterr(all='ignore')",
+    "expr": "np.array([1.0])/0.0"
+  },
+  {
+    "id": "NP251-seterr-002",
+    "family": "seterr",
+    "setup": "np.seterr(all='ignore')",
+    "expr": "np.array([0.0])/0.0"
+  },
+  {
+    "id": "NP251-seterr-003",
+    "family": "seterr",
+    "setup": "np.seterr(all='ignore')",
+    "expr": "np.array([1e308])*1e308"
+  },
+  {
+    "id": "NP251-seterr-004",
+    "family": "seterr",
+    "setup": "np.seterr(all='ignore')",
+    "expr": "np.array([1e-300])*1e-300"
+  },
+  {
+    "id": "NP251-seterr-005",
+    "family": "seterr",
+    "setup": "np.seterr(all='warn')",
+    "expr": "np.array([1.0])/0.0"
+  },
+  {
+    "id": "NP251-seterr-006",
+    "family": "seterr",
+    "setup": "np.seterr(all='warn')",
+    "expr": "np.array([0.0])/0.0"
+  },
+  {
+    "id": "NP251-seterr-007",
+    "family": "seterr",
+    "setup": "np.seterr(all='warn')",
+    "expr": "np.array([1e308])*1e308"
+  },
+  {
+    "id": "NP251-seterr-008",
+    "family": "seterr",
+    "setup": "np.seterr(all='warn')",
+    "expr": "np.array([1e-300])*1e-300"
+  },
+  {
+    "id": "NP251-seterr-009",
+    "family": "seterr",
+    "setup": "np.seterr(all='raise')",
+    "expr": "np.array([1.0])/0.0"
+  },
+  {
+    "id": "NP251-seterr-010",
+    "family": "seterr",
+    "setup": "np.seterr(all='raise')",
+    "expr": "np.array([0.0])/0.0"
+  },
+  {
+    "id": "NP251-seterr-011",
+    "family": "seterr",
+    "setup": "np.seterr(all='raise')",
+    "expr": "np.array([1e308])*1e308"
+  },
+  {
+    "id": "NP251-seterr-012",
+    "family": "seterr",
+    "setup": "np.seterr(all='raise')",
+    "expr": "np.array([1e-300])*1e-300"
+  },
+  {
+    "id": "NP251-astype-001",
+    "family": "astype",
+    "setup": "a=np.array([0.0,1.5,float(\"nan\"),float(\"inf\"),-float(\"inf\")])",
+    "expr": "a.astype('int8',casting='unsafe')"
+  },
+  {
+    "id": "NP251-astype-002",
+    "family": "astype",
+    "setup": "a=np.array([0.0,1.5,float(\"nan\"),float(\"inf\"),-float(\"inf\")])",
+    "expr": "a.astype('int8',casting='safe')"
+  },
+  {
+    "id": "NP251-astype-003",
+    "family": "astype",
+    "setup": "a=np.array([0.0,1.5,float(\"nan\"),float(\"inf\"),-float(\"inf\")])",
+    "expr": "a.astype('int8',casting='same_kind')"
+  },
+  {
+    "id": "NP251-astype-004",
+    "family": "astype",
+    "setup": "a=np.array([0.0,1.5,float(\"nan\"),float(\"inf\"),-float(\"inf\")])",
+    "expr": "a.astype('uint8',casting='unsafe')"
+  },
+  {
+    "id": "NP251-astype-005",
+    "family": "astype",
+    "setup": "a=np.array([0.0,1.5,float(\"nan\"),float(\"inf\"),-float(\"inf\")])",
+    "expr": "a.astype('uint8',casting='safe')"
+  },
+  {
+    "id": "NP251-astype-006",
+    "family": "astype",
+    "setup": "a=np.array([0.0,1.5,float(\"nan\"),float(\"inf\"),-float(\"inf\")])",
+    "expr": "a.astype('uint8',casting='same_kind')"
+  },
+  {
+    "id": "NP251-astype-007",
+    "family": "astype",
+    "setup": "a=np.array([0.0,1.5,float(\"nan\"),float(\"inf\"),-float(\"inf\")])",
+    "expr": "a.astype('int32',casting='unsafe')"
+  },
+  {
+    "id": "NP251-astype-008",
+    "family": "astype",
+    "setup": "a=np.array([0.0,1.5,float(\"nan\"),float(\"inf\"),-float(\"inf\")])",
+    "expr": "a.astype('int32',casting='safe')"
+  },
+  {
+    "id": "NP251-astype-009",
+    "family": "astype",
+    "setup": "a=np.array([0.0,1.5,float(\"nan\"),float(\"inf\"),-float(\"inf\")])",
+    "expr": "a.astype('int32',casting='same_kind')"
+  },
+  {
+    "id": "NP251-astype-010",
+    "family": "astype",
+    "setup": "a=np.array([0.0,1.5,float(\"nan\"),float(\"inf\"),-float(\"inf\")])",
+    "expr": "a.astype('int64',casting='unsafe')"
+  },
+  {
+    "id": "NP251-astype-011",
+    "family": "astype",
+    "setup": "a=np.array([0.0,1.5,float(\"nan\"),float(\"inf\"),-float(\"inf\")])",
+    "expr": "a.astype('int64',casting='safe')"
+  },
+  {
+    "id": "NP251-astype-012",
+    "family": "astype",
+    "setup": "a=np.array([0.0,1.5,float(\"nan\"),float(\"inf\"),-float(\"inf\")])",
+    "expr": "a.astype('int64',casting='same_kind')"
+  },
+  {
+    "id": "NP251-astype-013",
+    "family": "astype",
+    "setup": "a=np.array([0.0,1.5,float(\"nan\"),float(\"inf\"),-float(\"inf\")])",
+    "expr": "a.astype('uint64',casting='unsafe')"
+  },
+  {
+    "id": "NP251-astype-014",
+    "family": "astype",
+    "setup": "a=np.array([0.0,1.5,float(\"nan\"),float(\"inf\"),-float(\"inf\")])",
+    "expr": "a.astype('uint64',casting='safe')"
+  },
+  {
+    "id": "NP251-astype-015",
+    "family": "astype",
+    "setup": "a=np.array([0.0,1.5,float(\"nan\"),float(\"inf\"),-float(\"inf\")])",
+    "expr": "a.astype('uint64',casting='same_kind')"
+  },
+  {
+    "id": "NP251-wrap-cast-001",
+    "family": "wrap-cast",
+    "setup": "a=np.array([-257,-129,-1,0,127,128,255,256,257],dtype=\"int64\")",
+    "expr": "a.astype('int8')"
+  },
+  {
+    "id": "NP251-wrap-cast-002",
+    "family": "wrap-cast",
+    "setup": "a=np.array([-257,-129,-1,0,127,128,255,256,257],dtype=\"int64\")",
+    "expr": "a.astype('uint8')"
+  },
+  {
+    "id": "NP251-wrap-cast-003",
+    "family": "wrap-cast",
+    "setup": "a=np.array([-257,-129,-1,0,127,128,255,256,257],dtype=\"int64\")",
+    "expr": "a.astype('int32')"
+  },
+  {
+    "id": "NP251-wrap-cast-004",
+    "family": "wrap-cast",
+    "setup": "a=np.array([-257,-129,-1,0,127,128,255,256,257],dtype=\"int64\")",
+    "expr": "a.astype('uint32')"
+  },
+  {
+    "id": "NP251-promotion-001",
+    "family": "promotion",
+    "setup": "",
+    "expr": "np.promote_types('int8','uint8')"
+  },
+  {
+    "id": "NP251-promotion-002",
+    "family": "promotion",
+    "setup": "",
+    "expr": "np.can_cast('int8','uint8',casting=\"safe\")"
+  },
+  {
+    "id": "NP251-promotion-003",
+    "family": "promotion",
+    "setup": "",
+    "expr": "np.promote_types('int64','uint64')"
+  },
+  {
+    "id": "NP251-promotion-004",
+    "family": "promotion",
+    "setup": "",
+    "expr": "np.can_cast('int64','uint64',casting=\"safe\")"
+  },
+  {
+    "id": "NP251-promotion-005",
+    "family": "promotion",
+    "setup": "",
+    "expr": "np.promote_types('float32','int64')"
+  },
+  {
+    "id": "NP251-promotion-006",
+    "family": "promotion",
+    "setup": "",
+    "expr": "np.can_cast('float32','int64',casting=\"safe\")"
+  },
+  {
+    "id": "NP251-promotion-007",
+    "family": "promotion",
+    "setup": "",
+    "expr": "np.promote_types('complex64','float64')"
+  },
+  {
+    "id": "NP251-promotion-008",
+    "family": "promotion",
+    "setup": "",
+    "expr": "np.can_cast('complex64','float64',casting=\"safe\")"
+  },
+  {
+    "id": "NP251-promotion-009",
+    "family": "promotion",
+    "setup": "",
+    "expr": "np.promote_types('bool','int8')"
+  },
+  {
+    "id": "NP251-promotion-010",
+    "family": "promotion",
+    "setup": "",
+    "expr": "np.can_cast('bool','int8',casting=\"safe\")"
+  },
+  {
+    "id": "NP251-promotion-011",
+    "family": "promotion",
+    "setup": "",
+    "expr": "np.promote_types('float16','float32')"
+  },
+  {
+    "id": "NP251-promotion-012",
+    "family": "promotion",
+    "setup": "",
+    "expr": "np.can_cast('float16','float32',casting=\"safe\")"
+  },
+  {
+    "id": "NP251-result-type-001",
+    "family": "result-type",
+    "setup": "",
+    "expr": "np.result_type(\"int8\",\"not-a-dtype\")"
+  },
+  {
+    "id": "NP251-result-type-002",
+    "family": "result-type",
+    "setup": "",
+    "expr": "np.result_type(\"int8\",\"int7\")"
+  },
+  {
+    "id": "NP251-result-type-003",
+    "family": "result-type",
+    "setup": "",
+    "expr": "np.result_type(\"int8\",\"\")"
+  },
+  {
+    "id": "NP251-result-type-004",
+    "family": "result-type",
+    "setup": "",
+    "expr": "np.result_type(\"int8\",[(\"x\",\"i4\")])"
+  },
+  {
+    "id": "NP251-result-type-005",
+    "family": "result-type",
+    "setup": "",
+    "expr": "np.result_type(\"int8\",{})"
+  },
+  {
+    "id": "NP251-result-type-006",
+    "family": "result-type",
+    "setup": "",
+    "expr": "np.result_type(\"int8\",None)"
+  }
+]

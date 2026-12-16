@@ -26,7 +26,9 @@ const build = async (entry, naming) => {
 };
 // (what the copy of web/ takes: not node_modules, and no dot-named entry but the tracked .gitignore files, so a
 // suite's in-tree temp dir (scripts/test-temp-dirs.mjs's allowances, all dot-named), made or removed meanwhile, isn't copied)
-const copyable = (p) => !/node_modules/.test(p) && !/^\.(?!gitignore$)/.test(basename(p));
+// (not another test's scratch files: web/workspace/test-run-verbs-page.mjs and test-latex-build-page.mjs write
+// web/dist/__test-*-<pid>.js and delete them while this copy runs in parallel, and cpSync then fails with ENOENT)
+const copyable = (p) => !/node_modules/.test(p) && !/^\.(?!gitignore$)/.test(basename(p)) && !/^__test-/.test(basename(p));
 // (each mutant: exact patches of one or more files of a copy of web/, each applying exactly once, else the run fails)
 const PUB = "      if (await historyActive(tx0)) {\n";
 const MUTANTS = {

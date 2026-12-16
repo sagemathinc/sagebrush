@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "df-print-escape-newline",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x\n1 a\\nb\n"
+  },
+  {
+   "id": "df-print-escape-tab-backslash",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x    y\n1 t\\tq a\\\\b\n"
+  },
+  {
+   "id": "df-print-quote-unescaped",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x\n1 q\"r\n"
+  },
+  {
+   "id": "df-print-escape-column-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\\nb\n1    1\n"
+  },
+  {
+   "id": "df-print-escape-row-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x\nr\\n1 1\n"
+  },
+  {
+   "id": "df-print-escape-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     f\n1 a\\nb\n"
+  },
+  {
+   "id": "df-print-na-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x\n1    a\n2 <NA>\n"
+  },
+  {
+   "id": "df-print-long-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                               x y\n1 wwwwwwwwwwwwwwwwwwwwwwwwwwwwww 1\n"
+  },
+  {
+   "id": "df-dollar-empty-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n"
+  }
+ ],
+ "file": "rill-tests/df/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

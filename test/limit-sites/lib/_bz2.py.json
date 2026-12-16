@@ -1,0 +1,12 @@
+{
+ "lib/_bz2.py ::  :: them does before it compresses or decompresses anything, raises NotImplementedError. (BZ2File opens its file #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "bz2's compressor and decompressor (CPython's C _bz2 over libbzip2) are not here yet: an unsupported feature, refused with NotImplementedError"
+ },
+ "lib/_bz2.py :: _not_yet :: raise NotImplementedError(f\"bz2 {what} is not supported yet in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "bz2's compressor and decompressor (CPython's C _bz2 over libbzip2) are not here yet: an unsupported feature, refused with NotImplementedError"
+ }
+}

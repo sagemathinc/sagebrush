@@ -1,0 +1,42 @@
+{
+ "lib/_sage_qqbar.py ::  :: _ROUND_MAX_DIGITS = 99995 #0": {
+  "class": "3",
+  "owner": "algebraic numbers",
+  "row": "inv-18"
+ },
+ "lib/_sage_qqbar.py :: AlgebraicNumber._civ_nonzero :: if d > _ROUND_MAX_DIGITS: #0": {
+  "class": "3",
+  "owner": "algebraic numbers",
+  "row": "inv-18"
+ },
+ "lib/_sage_qqbar.py :: AlgebraicNumber._civ_nonzero :: raise ArithmeticError(\"the approximation did not converge within %d digits\" % _ROUND_MAX_DIGITS) #0": {
+  "class": "3",
+  "owner": "algebraic numbers",
+  "row": "inv-18"
+ },
+ "lib/_sage_qqbar.py :: AlgebraicNumber._rounded :: d = min(2 * d, _ROUND_MAX_DIGITS) #0": {
+  "class": "3",
+  "owner": "algebraic numbers",
+  "row": "inv-18"
+ },
+ "lib/_sage_qqbar.py :: AlgebraicNumber._rounded :: if d > _ROUND_MAX_DIGITS: #0": {
+  "class": "3",
+  "owner": "algebraic numbers",
+  "row": "inv-18"
+ },
+ "lib/_sage_qqbar.py :: AlgebraicNumber._rounded :: if d >= _ROUND_MAX_DIGITS: #0": {
+  "class": "3",
+  "owner": "algebraic numbers",
+  "row": "inv-18"
+ },
+ "lib/_sage_qqbar.py :: AlgebraicNumber._rounded :: raise ArithmeticError(\"the approximation did not converge within %d digits\" % _ROUND_MAX_DIGITS) #0": {
+  "class": "3",
+  "owner": "algebraic numbers",
+  "row": "inv-18"
+ },
+ "lib/_sage_qqbar.py :: AlgebraicNumber._rounded :: raise ArithmeticError(\"the approximation did not converge within %d digits\" % _ROUND_MAX_DIGITS) #1": {
+  "class": "3",
+  "owner": "algebraic numbers",
+  "row": "inv-18"
+ }
+}

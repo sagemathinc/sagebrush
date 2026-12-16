@@ -1,0 +1,12 @@
+{
+ "src/runtime/argconv.ts :: allocStr :: if (n > MAX_STR) raise(T.MemoryError); #0": {
+  "class": "2",
+  "owner": "pyjs containers/runtime memory",
+  "row": "src-4"
+ },
+ "src/runtime/argconv.ts :: cIntArg :: export const MAX_STR = 2 ** 29 - 24; #0": {
+  "class": "2",
+  "owner": "pyjs containers/runtime memory",
+  "row": "src-4"
+ }
+}

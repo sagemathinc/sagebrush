@@ -1,0 +1,48 @@
+{
+ "//": "The DEV keys Worker's Build Output control data the automatic deploy accepts, compared EXACTLY (web/cloud/deploy/worker-config.mjs checkKeysOutput): config.json, and worker.config.json as cf build --mode dev writes it from web/cloud/keys with domains removed (the keys transform, make-artifact.mjs). Taken from cf build --mode dev of web/cloud/keys at 7895dc23 with web/cloud/site's lockfile. Exactly one of two reviewed forms of the Worker is accepted: `worker` (one text binding, its own origin) and `workerWithSite` (the same plus exactly one service binding, SITE, to sagebrush-site-dev's SignerGate entrypoint, as cf build --mode dev writes bindings.worker({ worker, exportName }); taken from cf build --mode dev of a copy of that config with the binding added). Both have workersDev and previewUrls false, as cf build writes them: they are never stripped, since with --prebuilt a missing field is cf's default, which turns both on. No assets, no secret and no trigger in either. A change to web/cloud/keys/cloudflare.config.ts that changes this needs a reviewed change here: until then the keys check refuses, and the keys Worker isn't deployed (the site's deploy is never affected).",
+ "config": {
+  "buildContext": {
+   "isPreview": false,
+   "mode": "dev"
+  }
+ },
+ "worker": {
+  "name": "sagebrush-keys-dev",
+  "compatibilityDate": "2026-10-01",
+  "workersDev": false,
+  "previewUrls": false,
+  "env": {
+   "KEYS_ORIGIN": {
+    "type": "text",
+    "value": "https://keys-dev.sagebrush.space"
+   }
+  },
+  "manifest": {
+   "type": "partial",
+   "mainModule": "index.js",
+   "modules": {}
+  }
+ },
+ "workerWithSite": {
+  "name": "sagebrush-keys-dev",
+  "compatibilityDate": "2026-10-01",
+  "workersDev": false,
+  "previewUrls": false,
+  "env": {
+   "KEYS_ORIGIN": {
+    "type": "text",
+    "value": "https://keys-dev.sagebrush.space"
+   },
+   "SITE": {
+    "type": "worker",
+    "worker": "sagebrush-site-dev",
+    "exportName": "SignerGate"
+   }
+  },
+  "manifest": {
+   "type": "partial",
+   "mainModule": "index.js",
+   "modules": {}
+  }
+ }
+}

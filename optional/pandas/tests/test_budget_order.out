@@ -23,11 +23,11 @@
 == mangle.zero
 ('refused', 0, 0)
 == mangle.unbudgeted
-['a', 'Unnamed: 1', 'a.1', 'a.1.1', 'Unnamed: 4', 'b', 'a.2', 'Unnamed: 7']
+['a', 'Unnamed: 1', 'a.2', 'a.1', 'Unnamed: 4', 'b', 'a.3', 'Unnamed: 7']
 == mangle.least
-1468
+2184
 == mangle.at-least
-(['a', 'Unnamed: 1', 'a.1', 'a.1.1', 'Unnamed: 4', 'b', 'a.2', 'Unnamed: 7'], 8, 668)
+(['a', 'Unnamed: 1', 'a.2', 'a.1', 'Unnamed: 4', 'b', 'a.3', 'Unnamed: 7'], 8, 584)
 == mangle.one-short
 ('refused', 8, 0)
 == mangle.unique-zero
@@ -37,6 +37,62 @@
 == chain.one-short
 ('refused', 0)
 == chain.least-minus-kept
-4200
+8400
 == short.least-minus-kept
-300
+600
+== cast.zero int64 str
+('refused', 0, 0, 0)
+== cast.enough int64 str
+(['9', '1234567890123456'], 3, 0)
+== cast.zero int64 object
+('refused', 0, 0, 0)
+== cast.enough int64 object
+([np.int64(1), np.int64(2)], 3, 0)
+== cast.zero float64 str
+('refused', 0, 0, 0)
+== cast.enough float64 str
+(['1.5', '2.0'], 3, 0)
+== cast.zero str float64
+('refused', 0, 0, 0)
+== cast.enough str float64
+([1.0, 2.0], 3, 0)
+== cast.zero str bool
+('refused', 0, 0, 0)
+== cast.enough str bool
+([True, False], 3, 0)
+== cast.zero str object
+('refused', 0, 0, 0)
+== cast.enough str object
+(['1', '2'], 3, 0)
+== na-check.zero bool [2.0]
+('refused', 0, 0)
+== na-check.enough bool [2.0]
+(('bool', [True, False]), 0)
+== na-check.zero bool [0.0]
+('refused', 0, 0)
+== na-check.enough bool [0.0]
+(('bool', [True, True]), 2)
+== na-check.zero int64 [5.0]
+('refused', 0, 0)
+== na-check.enough int64 [5.0]
+(('int64', [1, 2]), 0)
+== na-check.zero float64 [2.0]
+('refused', 0, 0)
+== na-check.enough float64 [2.0]
+(('float64', [1.5, nan]), 16)
+== na-check.markers least
+194
+== na-check.markers least as one marker's
+True
+== na-check.markers at-least
+(('bool', [True, False]), 2, 0)
+== na-check.markers one-short
+('refused', 0, 0)
+== mask.markers least
+194
+== mask.markers least as one marker's
+True
+== mask.markers at-least
+('ok', [1.5, nan], 0)
+== mask.markers one-short
+('refused', [1.5, 2.0], 0)

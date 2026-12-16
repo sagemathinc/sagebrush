@@ -678,8 +678,11 @@ class pAdicLseriesSupersingular(pAdicLseriesOrdinary):
             [O(alpha^0), O(alpha^-2), O(alpha^-2)]
             sage: s4[1]
             alpha^-2 + O(alpha^0)
-            sage: all((s2[j] - s4[j]).is_zero() for j in range(3))  # sagebrush only
-            True
+            sage: try:  # (their coefficients' fields have different caps: no coercion, as Sage 10.10)
+            ....:     s2[1] - s4[1]
+            ....: except TypeError as e:
+            ....:     print(type(e).__name__)
+            TypeError
 
         Series compare at their common precision.  The coefficient of T^4
         of the n = 3 series is O(alpha^-3), which contains 1 (Sage drops it

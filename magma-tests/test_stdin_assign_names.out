@@ -1,0 +1,265 @@
+
+>> G<g> := 5;
+    ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: RngIntElt ~, SeqEnum[MonStgElt]
+
+5
+
+>> L<u> := [1,2];
+    ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: SeqEnum[RngIntElt] ~, SeqEnum[MonStgElt]
+
+
+>> x<t> := "abc";
+    ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: MonStgElt ~, SeqEnum[MonStgElt]
+
+
+>> b<t> := true;
+    ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: BoolElt ~, SeqEnum[MonStgElt]
+
+
+>> q<t> := 1/2;
+    ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: FldRatElt ~, SeqEnum[MonStgElt]
+
+
+>> z<a> := 2^100;
+    ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: RngIntElt ~, SeqEnum[MonStgElt]
+
+
+>> s<a> := {1,2};
+    ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: SetEnum[RngIntElt] ~, SeqEnum[MonStgElt]
+
+
+>> tu<a> := <1,2>;
+     ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: Tup ~, SeqEnum[MonStgElt]
+
+
+>> r<a> := [1..3];
+    ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: SeqEnum[RngIntElt] ~, SeqEnum[MonStgElt]
+
+
+>> l<a> := [* 1, 2 *];
+    ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: List ~, SeqEnum[MonStgElt]
+
+
+>> M<a> := Matrix(2,2,[1,2,3,4]);
+    ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: AlgMatElt[RngInt] ~, SeqEnum[MonStgElt]
+
+
+>> f<a> := func<x | x>;
+    ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: UserProgram ~, SeqEnum[MonStgElt]
+
+
+>> pr<a> := procedure() end procedure;
+     ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: UserProgram ~, SeqEnum[MonStgElt]
+
+
+>> fn<a> := function(x) return x; end function;
+     ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: UserProgram ~, SeqEnum[MonStgElt]
+
+
+>> i<a> := Factorization;
+    ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: Intrinsic ~, SeqEnum[MonStgElt]
+
+
+>> e<a> := GF(4).1;
+    ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: FldFinElt ~, SeqEnum[MonStgElt]
+
+
+>> F<a, b> := GF(4);
+    ^
+Runtime error in 'AssignNames': Argument 2 must have length 1
+
+Finite field of size 2^2
+
+>> print a;
+         ^
+User error: Identifier 'a' has not been declared or assigned
+
+>> F<a, b> := GF(5);
+    ^
+Runtime error in 'AssignNames': Argument 2 must have length 1
+
+Finite field of size 5
+1
+
+>> F<a, b, c> := GF(8);
+    ^
+Runtime error in 'AssignNames': Argument 2 must have length 1
+
+
+>> P<x, y> := PolynomialRing(Rationals());
+    ^
+Runtime error in 'AssignNames': Argument 2 must have length 1
+
+abc
+
+>> P<x, y> := PolynomialRing(Integers());
+    ^
+Runtime error in 'AssignNames': Argument 2 must have length 1
+
+
+>> P<x, y> := PolynomialRing(GF(5));
+    ^
+Runtime error in 'AssignNames': Argument 2 must have length 1
+
+
+>> K<w,v> := QuadraticField(5);
+    ^
+Runtime error in 'AssignNames': Argument 2 must have length 2
+
+
+>> K<w,v,u> := QuadraticField(5);
+    ^
+Runtime error in 'AssignNames': Argument 2 must have length 2
+
+w
+
+>> K<w,v> := NumberField(PolynomialRing(Rationals()).1^3-2);
+    ^
+Runtime error in 'AssignNames': Argument 2 must have length 2
+
+w
+
+>> K<w,v> := CyclotomicField(5);
+    ^
+Runtime error in 'AssignNames': Argument 2 must have length 2
+
+
+>> k<a> := w+1;
+    ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: FldCycElt[FldRat] ~, SeqEnum[MonStgElt]
+
+
+>> FF<a,b> := FunctionField(Rationals());
+     ^
+Runtime error in 'AssignNames': Argument 2 should have length at most 1
+
+
+>> FF<a,b> := FunctionField(GF(5));
+     ^
+Runtime error in 'AssignNames': Argument 2 should have length at most 1
+
+
+>> Q<t> := Rationals();
+     ^
+Runtime error in 'Name': Bad argument types
+
+Rational Field
+
+>> print t;
+         ^
+User error: Identifier 't' has not been declared or assigned
+
+>> Q<t,u> := Rationals();
+     ^
+Runtime error in 'Name': Bad argument types
+
+
+>> R<a> := RealField();
+     ^
+Runtime error in 'Name': Bad argument types
+
+1
+
+>> Z<t,u> := Integers();
+       ^
+Runtime error in 'Name': Argument 2 (2) should be in the range [1 .. 1]
+
+1
+
+>> R<a> := Integers(6);
+     ^
+Runtime error in 'Name': Bad argument types
+
+(1, 2, 3)
+
+>> H<h,k> := PermutationGroup<3 | (1,2,3)>;
+       ^
+Runtime error in 'Name': Argument 2 (2) should be in the range [-1 .. 1]
+
+(1, 2, 3)
+
+>> pe<a> := Sym(3)!(1,2);
+     ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: GrpPermElt ~, SeqEnum[MonStgElt]
+
+(1 0)
+(0 1)
+
+>> V<a,b,c> := RSpace(Integers(), 2);
+         ^
+Runtime error in 'Name': Argument 2 (3) should be in the range [1 .. 2]
+
+(1 0)
+
+>> V<a,b,c,d> := VectorSpace(Rationals(), 3);
+           ^
+Runtime error in 'Name': Argument 2 (4) should be in the range [1 .. 3]
+
+
+>> ve<a> := VectorSpace(Rationals(), 2).1;
+     ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: ModTupFldElt[FldRat] ~, SeqEnum[MonStgElt]
+
+
+>> F<a> := GF(4); m, G2<g2> := ext<F | 3>;
+                       ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: Map[FldFin, FldFin] ~, SeqEnum[MonStgElt]
+
+Finite field of size 2^6
+Mapping from: FldFin: F to FldFin: m
+
+>> G3<g, h>, m := ext<F | 3>;
+     ^
+Runtime error in 'AssignNames': Argument 2 must have length 1
+
+1
+Finite field of size 2^6
+
+>> G4<g>, m4<h> := ext<F | 3>;
+            ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: Map[FldFin, FldFin] ~, SeqEnum[MonStgElt]
+
+Finite field of size 2^6
+
+>> h<a> := hom<GF(2) -> GF(2) | x :-> x>;
+    ^
+Runtime error in 'AssignNames': Bad argument types
+Argument types given: Map[FldFin, FldFin] ~, SeqEnum[MonStgElt]
+

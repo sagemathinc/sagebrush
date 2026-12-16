@@ -1,0 +1,22 @@
+{
+ "engine/lfun/src/gamma.rs :: continued_fraction :: for k in 1..=CF_MAX_ITER { #0": {
+  "class": "none",
+  "owner": "the L-function engine (lfun)",
+  "reason": "an algorithm's convergence bound (the continued fraction converges in far fewer steps where it is used); refuses nothing a user asks for"
+ },
+ "engine/lfun/src/gamma.rs :: gamma_inc :: const SERIES_LOSS_MAX: f64 = 100.0; #0": {
+  "class": "none",
+  "owner": "the L-function engine (lfun)",
+  "reason": "a numerical method's switch (the series' measured digit loss past which a Re a < 0 argument takes the continued fraction); refuses nothing a user asks for"
+ },
+ "engine/lfun/src/gamma.rs :: gamma_inc :: if a.re < 0.0 && loss > SERIES_LOSS_MAX { #0": {
+  "class": "none",
+  "owner": "the L-function engine (lfun)",
+  "reason": "a numerical method's switch (the series' measured digit loss past which a Re a < 0 argument takes the continued fraction); refuses nothing a user asks for"
+ },
+ "engine/lfun/src/gamma.rs :: use_series :: pub const CF_MAX_ITER: usize = 20_000; #0": {
+  "class": "none",
+  "owner": "the L-function engine (lfun)",
+  "reason": "an algorithm's convergence bound (the continued fraction converges in far fewer steps where it is used); refuses nothing a user asks for"
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "engine/classgroup/examples/lll_bench.rs :: main :: let b = sagebrush_poly::budget::Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "benchmark driver (not shipped): calls the budgeted LLLs with an unlimited budget; refuses nothing"
+ },
+ "engine/classgroup/examples/lll_bench.rs :: main :: let cap = sagebrush_poly::lll::cap_bits(d, e).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "benchmark driver (not shipped): calls the budgeted LLLs with an unlimited budget; refuses nothing"
+ },
+ "engine/classgroup/examples/lll_bench.rs :: main :: sagebrush_poly::lll::lll(&b, rows, cap).map_err(|_| \"refused\").unwrap().basis #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "benchmark driver (not shipped): calls the budgeted LLLs with an unlimited budget; refuses nothing"
+ }
+}

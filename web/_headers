@@ -5,6 +5,13 @@
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
   X-Content-Type-Options: nosniff
+# the fleet pages (/agents/fleet/): they open the keys page's /fleet/#bind as a popup and hear its answer by postMessage
+# (exact origin and window, both ways), which COOP same-origin would sever. same-origin-allow-popups keeps the popup's
+# opener and still isolates this page from any page that opens it. The site-wide value is detached first: Cloudflare
+# adds every matching rule's headers, and two values would be one invalid header
+/agents/fleet/*
+  ! Cross-Origin-Opener-Policy
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
 # the service worker and the page: always revalidated (a deploy shows up at once)
 /sw.js
   Cache-Control: no-cache

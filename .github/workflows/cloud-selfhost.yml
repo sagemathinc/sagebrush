@@ -1,0 +1,306 @@
+name: cloud-selfhost
+# The self-hosted server's download (design web/cloud/design/selfhost-package-design.md r2), built on request, on a pull
+# request that changes the packaging, and on a push to master that does; the download is never published or deployed.
+# Two independent builds of one commit (a and b), each:
+#   the release build the deploys use (web/cloud/deploy/build-release.sh);
+#   the server compiled (web/cloud/portable/build/compile.ts);
+#   the download assembled (web/cloud/portable/build/assemble.ts);
+#   the download run as shipped, extracted, in a network namespace with no way out (web/cloud/portable/test/artifact-offline.ts);
+#   its SIZE packet (web/cloud/portable/build/size-packet.ts).
+# Then the two downloads compared byte for byte (web/cloud/portable/build/compare.sh): the job fails on any difference
+# and keeps its report either way; a green compare means measured-identical, nothing more.  Everything is a workflow
+# artifact.  Then the Docker image (web/cloud/portable/docker/), built from copy a's download once the two matched, and
+# smoke-tested as QUICKSTART.md uses it (docker/ci-smoke.sh).  Only on master (a push, or a dispatch of master's own
+# head) does a separate job, in the dev environment, push that same tested image (loaded from the smoke job's saved
+# bytes, its ID checked; never a rebuild) to Docker Hub as sagemathinc/sagebrush-cloud:<release>, :<short sha> and
+# :latest.  No pull request run can reach that job or its secret.
+on:
+  # A dispatch needs the workflow on the default branch, so a pull request that changes the packaging runs it too.
+  pull_request:
+    paths:
+      - web/cloud/portable/build/**
+      - web/cloud/portable/docker/**
+      - web/cloud/portable/RUNBOOK.md
+      - web/cloud/deploy/build-release.sh
+      - .github/workflows/cloud-selfhost.yml
+  push:
+    branches: [master]
+    # (wasm/pins.json: master's pin commit, the first pin-current commit after a packaging change, which the gate builds)
+    paths:
+      - web/cloud/portable/**
+      - web/cloud/deploy/build-release.sh
+      - .github/workflows/cloud-selfhost.yml
+      - wasm/pins.json
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: the commit to build (a full SHA)
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: cloud-selfhost-${{ inputs.ref || github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  # Whether to build (web/cloud/portable/build/gate.mjs): the release build refuses a commit whose wasm pins are pending
+  # (under batch merging, a master commit's pins land in the pin commit after it) and a commit off master's first-parent
+  # line (no release n); those two exact states skip the builds with a notice, and every other state builds, so any
+  # other failure stays red.  A pin commit builds when the packaging changed since the pin commit before it.  A
+  # dispatch always builds.
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # (actions: read: the gate reads this workflow's own successful master runs, for a pin commit's checkpoint)
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      build: ${{ steps.gate.outputs.build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          path: cloud
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: build or skip
+        id: gate
+        env:
+          EVENT: ${{ github.event_name }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = workflow_dispatch ]; then echo "build=yes" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # (the answer from its file; anything but a JSON object whose build is exactly true or false fails this job)
+          node cloud/web/cloud/portable/build/gate.mjs cloud "$EVENT" "$RUNNER_TEMP/gate.json"
+          cat "$RUNNER_TEMP/gate.json"
+          build=$(jq -er 'if type == "object" and (.build | type) == "boolean" then (.build | tostring) else error("no boolean build") end' "$RUNNER_TEMP/gate.json")
+          reason=$(jq -r '.reason // ""' "$RUNNER_TEMP/gate.json")
+          case "$build" in
+            true) echo "build=yes" >> "$GITHUB_OUTPUT" ;;
+            false) echo "build=no" >> "$GITHUB_OUTPUT"; echo "::notice::not built: $reason" ;;
+            *) echo "::error::the gate's answer isn't readable: $build"; exit 1 ;;
+          esac
+
+  build:
+    needs: gate
+    if: needs.gate.outputs.build == 'yes'
+    strategy:
+      matrix:
+        copy: [a, b]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: each run's temp dir is the runner's
+        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          path: cloud
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14"
+      - name: the release build (the deploys' own)
+        run: bash cloud/web/cloud/deploy/build-release.sh cloud "$RUNNER_TEMP/release" "${{ github.run_id }}"
+      - name: the server, compiled (its own commit recorded beside it)
+        run: |
+          set -eo pipefail
+          cd cloud
+          SHA=$(git rev-parse HEAD)
+          (cd web/cloud/portable; npm ci --silent)
+          bun web/cloud/portable/build/compile.ts "$RUNNER_TEMP/bin/sagebrush-server" --cloud "$SHA" --core "$SHA" --release "$RUNNER_TEMP/release"
+      - name: the empty-entry baseline (the same Bun's --compile of nothing)
+        run: |
+          echo 'console.log(1)' > "$RUNNER_TEMP/empty-entry.ts"
+          bun build --compile "$RUNNER_TEMP/empty-entry.ts" --outfile "$RUNNER_TEMP/empty-baseline"
+      - name: the download, assembled
+        run: |
+          mkdir "$RUNNER_TEMP/out"
+          bun cloud/web/cloud/portable/build/assemble.ts --release "$RUNNER_TEMP/release" --binary "$RUNNER_TEMP/bin/sagebrush-server" --runbook cloud/web/cloud/portable/RUNBOOK.md --license cloud/web/cloud/LICENSE.md --out "$RUNNER_TEMP/out" | tee "$RUNNER_TEMP/out/assemble.json"
+      - name: the download run as shipped, offline (a network namespace with no route out)
+        run: |
+          set -eo pipefail
+          mkdir "$RUNNER_TEMP/x"
+          tar --zstd -xf "$RUNNER_TEMP"/out/*.tar.zst -C "$RUNNER_TEMP/x"
+          # (the two loopback names the test serves on: nothing outside resolves them inside the namespace)
+          echo "127.0.0.1 site.localhost files.localhost" | sudo tee -a /etc/hosts
+          sudo unshare --net -- sh -c "ip link set lo up && exec sudo -u $USER env PATH=$PATH HOME=$HOME OFFLINE=1 bun cloud/web/cloud/portable/test/artifact-offline.ts $RUNNER_TEMP/x/sagebrush-server-n*-linux-x64 $RUNNER_TEMP/offline" | tee "$RUNNER_TEMP/out/offline.log"
+          cp "$RUNNER_TEMP/offline/figures.json" "$RUNNER_TEMP/out/figures.json"
+      - name: the SIZE packet
+        run: |
+          bun cloud/web/cloud/portable/build/size-packet.ts --artifact "$RUNNER_TEMP"/out/*.tar.zst --extracted "$RUNNER_TEMP"/x/sagebrush-server-n*-linux-x64 --baseline "$RUNNER_TEMP/empty-baseline" --figures "$RUNNER_TEMP/out/figures.json" > "$RUNNER_TEMP/out/size-packet.json"
+          cp "$RUNNER_TEMP"/x/sagebrush-server-n*-linux-x64/MANIFEST.json "$RUNNER_TEMP/out/MANIFEST.json"
+          zstd --version > "$RUNNER_TEMP/out/zstd-version.txt"
+          rm -rf "$RUNNER_TEMP/x"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: selfhost-${{ matrix.copy }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/out
+          retention-days: 30
+          if-no-files-found: error
+
+  compare:
+    needs: build
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: selfhost-a-${{ github.run_id }}
+          path: ${{ runner.temp }}/a
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: selfhost-b-${{ github.run_id }}
+          path: ${{ runner.temp }}/b
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha }}
+          path: cloud
+          persist-credentials: false
+      - name: two independent builds, byte for byte (fails on any difference; the report names every differing file)
+        run: bash cloud/web/cloud/portable/build/compare.sh "$RUNNER_TEMP/a" "$RUNNER_TEMP/b" "$RUNNER_TEMP/compare.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        # (the evidence kept whether the downloads matched or not)
+        if: always()
+        with:
+          name: selfhost-compare-${{ github.run_id }}
+          path: ${{ runner.temp }}/compare.txt
+          retention-days: 30
+
+  docker:
+    needs: compare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: selfhost-a-${{ github.run_id }}
+          path: ${{ runner.temp }}/a
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha }}
+          path: cloud
+          persist-credentials: false
+      - name: the image, built from copy a's download (checked inside the build), smoke-tested and saved
+        run: bash cloud/web/cloud/portable/docker/ci-smoke.sh "$RUNNER_TEMP/a" "$RUNNER_TEMP/docker" "$RUNNER_TEMP/image.tar"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        # (the smoke test's checks and logs, kept whether it passed or not)
+        if: always()
+        with:
+          name: selfhost-docker-${{ github.run_id }}
+          path: ${{ runner.temp }}/docker
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        # (the tested image's bytes, for the push job: only where that job can run)
+        if: github.event_name != 'pull_request'
+        with:
+          name: selfhost-image-${{ github.run_id }}
+          path: ${{ runner.temp }}/image.tar
+          retention-days: 7
+          if-no-files-found: error
+
+  push:
+    needs: docker
+    # (master only: a push to master, or a dispatch of master whose ref is master's own head; never a pull request)
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.ref == github.sha))
+    environment: dev
+    # (one publication at a time; the master-SHA check, made once at the start of the serialized job, is what skips a
+    # stale run, so an older run finishing late can't move :latest back.  Nothing locks master meanwhile)
+    concurrency:
+      group: selfhost-dockerhub-publish
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: still master's head?
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
+          if [ "$now" = "$GITHUB_SHA" ]; then echo "current=true" >> "$GITHUB_OUTPUT"
+          else echo "current=false" >> "$GITHUB_OUTPUT"; echo "::notice::master is now $now, not $GITHUB_SHA: nothing published"; fi
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: steps.head.outputs.current == 'true'
+        with:
+          name: selfhost-image-${{ github.run_id }}
+          path: ${{ runner.temp }}/image
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: steps.head.outputs.current == 'true'
+        with:
+          name: selfhost-docker-${{ github.run_id }}
+          path: ${{ runner.temp }}/docker
+      - name: the tested image loaded, its ID checked against the smoke test's record, tagged
+        if: steps.head.outputs.current == 'true'
+        id: tag
+        run: |
+          set -eo pipefail
+          docker load -i "$RUNNER_TEMP/image/image.tar"
+          want=$(jq -r .id "$RUNNER_TEMP/docker/image.json"); release=$(jq -r .release "$RUNNER_TEMP/docker/image.json")
+          [[ "$release" =~ ^n[1-9][0-9]*$ ]] || { echo "::error::bad release in image.json: $release"; exit 1; }
+          src=$(docker images --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' | awk -v id="$want" '$2 == id {print $1; exit}')
+          [ -n "$src" ] || { echo "::error::the loaded image isn't the tested one ($want)"; exit 1; }
+          short=${GITHUB_SHA::8}
+          for t in "$release" "$short" latest; do docker tag "$src" "sagemathinc/sagebrush-cloud:$t"; done
+          { echo "release=$release"; echo "short=$short"; } >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: steps.head.outputs.current == 'true'
+        with:
+          username: wastein   # (the token's owner, a member of the sagemathinc organization)
+          password: ${{ secrets.DOCKERHUB }}
+      - name: pushed (a release tag is never moved)
+        if: steps.head.outputs.current == 'true'
+        env:
+          RELEASE: ${{ steps.tag.outputs.release }}
+          SHORT: ${{ steps.tag.outputs.short }}
+        run: |
+          set -eo pipefail
+          IMAGE=sagemathinc/sagebrush-cloud
+          for t in "$SHORT" latest; do docker push "$IMAGE:$t"; done
+          pushed=$(docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:$SHORT" | sed -n "s|^$IMAGE@||p" | head -1)
+          [[ "$pushed" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for $IMAGE:$SHORT after its push"; exit 1; }
+          # (the release tag names one image for good: QUICKSTART's commands rely on it.  The registry is asked without
+          # credentials whether it exists: absent, it is pushed; there with this digest, nothing to do; there with another
+          # digest (a later build of the same release, e.g. a change to the docs only), it is left as it is)
+          token=$(curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$IMAGE:pull" | jq -r .token)
+          code=$(curl -sS -o /dev/null -D "$RUNNER_TEMP/release.headers" -w '%{http_code}' -I -H "Authorization: Bearer $token" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json' -H 'Accept: application/vnd.docker.distribution.manifest.list.v2+json' \
+            -H 'Accept: application/vnd.oci.image.manifest.v1+json' -H 'Accept: application/vnd.docker.distribution.manifest.v2+json' \
+            "https://registry-1.docker.io/v2/$IMAGE/manifests/$RELEASE")
+          case "$code" in
+            404)
+              docker push "$IMAGE:$RELEASE"
+              # (read back: the release tag must now name exactly the image pushed)
+              curl -sS -o /dev/null -D "$RUNNER_TEMP/release.after" -I -H "Authorization: Bearer $token" \
+                -H 'Accept: application/vnd.oci.image.index.v1+json' -H 'Accept: application/vnd.docker.distribution.manifest.list.v2+json' \
+                -H 'Accept: application/vnd.oci.image.manifest.v1+json' -H 'Accept: application/vnd.docker.distribution.manifest.v2+json' \
+                "https://registry-1.docker.io/v2/$IMAGE/manifests/$RELEASE"
+              now=$(tr -d '\r' < "$RUNNER_TEMP/release.after" | awk 'tolower($1) == "docker-content-digest:" {print $2; exit}')
+              [ "$now" = "$pushed" ] || { echo "::error::release $RELEASE reads back as '$now', not the pushed $pushed"; exit 1; }
+              echo "release $RELEASE: pushed and read back ($pushed)" ;;
+            200)
+              have=$(tr -d '\r' < "$RUNNER_TEMP/release.headers" | awk 'tolower($1) == "docker-content-digest:" {print $2; exit}')
+              if ! [[ "$have" =~ ^sha256:[0-9a-f]{64}$ ]]; then echo "release $RELEASE: the registry's digest for it is missing or malformed ('$have'); not checked, not pushed"; exit 1; fi
+              if [ "$have" = "$pushed" ]; then echo "release $RELEASE already names this image ($have): nothing to do"
+              else echo "::notice::release $RELEASE exists ($have); not moved (this build is $IMAGE:$SHORT and :latest, $pushed)"; fi ;;
+            *) echo "::error::the registry answered $code for $IMAGE:$RELEASE: the release tag was neither checked nor pushed"; exit 1 ;;
+          esac
+          echo "$IMAGE:$SHORT and :latest = $pushed" | tee -a "$GITHUB_STEP_SUMMARY"

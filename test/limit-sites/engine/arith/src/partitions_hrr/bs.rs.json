@@ -1,0 +1,22 @@
+{
+ "engine/arith/src/partitions_hrr/bs.rs :: exp_chunk_frac :: let xmax = Mag::pow2(-(s as i64)); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr/bs.rs :: exp_chunk_frac :: tb = tb.mul(xmax).div_u64(j); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr/bs.rs :: sincos_chunk :: let xmax = Mag::pow2(-(s as i64)); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr/bs.rs :: sincos_chunk :: tb = tb.mul(xmax).div_u64(j); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ }
+}

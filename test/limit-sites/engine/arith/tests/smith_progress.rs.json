@@ -1,0 +1,97 @@
+{
+ "engine/arith/tests/smith_progress.rs ::  :: use sagebrush_arith::smith::progress::{self, testing, BEFORE_DONE, THRESHOLD}; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's size gate (2^16 limb-entries, from sizes): below it no progress call is opened; observation only, refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: check_rule :: (budget, overruns) #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a test of the Smith form's live progress (its forecast's budgets, its size gate, its fraction cap): refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: check_rule :: assert!(pts[within - 1].0 <= 0.8 * b + tol(b, 0.0), \"{name}: the budget's rule past 4B/5\"); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a test of the Smith form's live progress (its forecast's budgets, its size gate, its fraction cap): refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: check_rule :: budget += within.saturating_sub(1); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a test of the Smith form's live progress (its forecast's budgets, its size gate, its fraction cap): refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: check_rule :: let (mut budget, mut overruns) = (0, 0); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a test of the Smith form's live progress (its forecast's budgets, its size gate, its fraction cap): refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: route3_reforecasts_against_the_named_model :: assert!((rc - want).abs() <= 1e-9 * want + 2.0, \"{name}: R at the core {rc} against T's stage 2 ({budget}) and combine ({comb})\"); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a test of the Smith form's live progress (its forecast's budgets, its size gate, its fraction cap): refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: route3_reforecasts_against_the_named_model :: let budget: u64 = (0..FAMILIES).map(|i| s2.0[i] - inv.0[i]).sum(); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a test of the Smith form's live progress (its forecast's budgets, its size gate, its fraction cap): refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: route3_reforecasts_against_the_named_model :: let want = (budget + comb) as f64; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a test of the Smith form's live progress (its forecast's budgets, its size gate, its fraction cap): refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: the_gate_and_re_entry :: let t = THRESHOLD as usize; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's size gate (2^16 limb-entries, from sizes): below it no progress call is opened; observation only, refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: the_overhead_row :: format!(\", the gate alone (production threshold) {:.4} s\", t_gate) #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a test of the Smith form's live progress (its forecast's budgets, its size gate, its fraction cap): refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: the_overhead_row :: let (t_off, u_off) = time(a, false, threshold); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a test of the Smith form's live progress (its forecast's budgets, its size gate, its fraction cap): refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: the_overhead_row :: let (t_on, u_on) = time(a, true, threshold); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a test of the Smith form's live progress (its forecast's budgets, its size gate, its fraction cap): refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: the_overhead_row :: let threshold = forced.then_some(64); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a test of the Smith form's live progress (its forecast's budgets, its size gate, its fraction cap): refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: the_overhead_row :: let time = |a: &ZMat, on: bool, threshold: Option<u64>| { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a test of the Smith form's live progress (its forecast's budgets, its size gate, its fraction cap): refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: the_overhead_row :: testing::set_threshold(threshold); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a test of the Smith form's live progress (its forecast's budgets, its size gate, its fraction cap): refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: the_remaining_forecast_rule :: assert_eq!(f(u64::MAX, u64::MAX, 1, 0), BEFORE_DONE); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's largest fraction before success (one u32 step below 1): a reported value's cap, refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: the_remaining_forecast_rule :: assert_eq!(one[p::word::FRACTION], u32::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a test of the Smith form's live progress (its forecast's budgets, its size gate, its fraction cap): refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: the_remaining_forecast_rule :: assert_eq!(w[p::word::FRACTION], u32::MAX - 1); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a test of the Smith form's live progress (its forecast's budgets, its size gate, its fraction cap): refuses nothing"
+ },
+ "engine/arith/tests/smith_progress.rs :: the_traces_of_the_routes :: assert!(b > 0, \"{name}: the budget's rule exercised\"); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a test of the Smith form's live progress (its forecast's budgets, its size gate, its fraction cap): refuses nothing"
+ }
+}

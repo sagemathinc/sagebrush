@@ -54,7 +54,10 @@ def _color(v):
         t = _m._text(v).strip().lower()
         if t in _NAMED:
             return tuple(float(x) for x in _NAMED[t])
-        if t.startswith("#") and len(t) == 7:
+        if t.startswith("#") and len(t) in (4, 7) and all(ch in "0123456789abcdef" for ch in t[1:]):
+            if len(t) == 4:
+                # (the short form, '#F00' = '#FF0000')
+                t = "#" + "".join(ch * 2 for ch in t[1:])
             return tuple(int(t[k:k + 2], 16) / 255 for k in (1, 3, 5))
         if t == "none":
             return "none"
@@ -178,10 +181,29 @@ class GObj(_m.HandleObj):
         self.props[k] = value
 
     def delete(self):
-        self.valid = False
+        _invalidate(self)
         if self.parent is not None and self in self.parent.children:
             self.parent.children.remove(self)
         self.touch()
+        _prune_links()
+
+
+def _invalidate(o):
+    """o and everything under it deleted: deleting (or closing) an object deletes its children"""
+    o.valid = False
+    for c in o.children:
+        _invalidate(c)
+    # (an axes' title, subtitle and labels are its own, not among its children: deleted with it, Codex final round on
+    # #8833)
+    for name in ("title", "subtitle", "xlabel", "ylabel", "zlabel"):
+        t = getattr(o, name, None)
+        if isinstance(t, GObj):
+            t.valid = False
+    # (its legend and colorbar too: closing a figure deletes them with their axes, Codex train review on #12733)
+    for name in ("legend", "colorbar"):
+        t = getattr(o, name, None)
+        if isinstance(t, GObj) and t is not o:
+            _invalidate(t)
 
 
 def _harr(objs):
@@ -278,6 +300,8 @@ class Axes(GObj):
         GObj.__init__(self, fig)
         self.grid = grid  # (m, n, [indices]) of subplot, or None
         self.color_index = 0
+        # (the next plotted line's series index: LineStyleOrder restyles a line by the index it was created with)
+        self.series_index = 0
         self.title = Text(None, FontWeight=_m.Char("bold"))  # (TitleFontWeight's documented default)
         self.xlabel = Text(None)
         self.ylabel = Text(None)
@@ -291,12 +315,13 @@ class Axes(GObj):
     def defaults(self):
         return {"XLim": np.array([[0.0], [1.0]]), "YLim": np.array([[0.0], [1.0]]), "ZLim": np.array([[-1.0], [1.0]]),
                 "XLimMode": _m.Char("auto"), "YLimMode": _m.Char("auto"), "ZLimMode": _m.Char("auto"),
+                "XLimitMethod": _m.Char("tickaligned"), "YLimitMethod": _m.Char("tickaligned"), "ZLimitMethod": _m.Char("tickaligned"),
                 "NextPlot": _m.Char("replace"), "XScale": _m.Char("linear"), "YScale": _m.Char("linear"), "ZScale": _m.Char("linear"),
                 "DataAspectRatio": np.array([[1.0], [1.0], [1.0]]), "ZTick": np.zeros((0, 0)), "ZTickMode": _m.Char("auto"),
                 "ZTickLabel": _m.Cell([], (0, 1)), "ZTickLabelMode": _m.Char("auto"),
                 "PlotBoxAspectRatio": np.array([[1.0], [1.0], [1.0]]), "PlotBoxAspectRatioMode": _m.Char("auto"),
                 "XGrid": _m.Char("off"), "YGrid": _m.Char("off"), "ZGrid": _m.Char("off"), "Box": _m.Char("on"),
-                "TickLabelInterpreter": _m.Char("tex"),
+                "TickLabelInterpreter": _m.Char("tex"), "LineStyleOrder": _m.Char("-"),
                 "FontSize": 10.0, "XTick": np.zeros((0, 0)), "YTick": np.zeros((0, 0)), "XTickMode": _m.Char("auto"),
                 "YTickMode": _m.Char("auto"), "XTickLabel": _m.Cell([], (0, 1)), "YTickLabel": _m.Cell([], (0, 1)),
                 "XTickLabelMode": _m.Char("auto"), "YTickLabelMode": _m.Char("auto"),
@@ -352,6 +377,12 @@ class Axes(GObj):
                 raise _m._err("Value must be a 2-element vector of increasing numeric values.")
             self.props[k] = np.array([[v[0]], [v[1]]])
             self.props[k + "Mode"] = _m.Char("manual")
+            if k != "CLim":
+                # (axes linked by linkaxes take the same limit)
+                for b in _linked(self, k):
+                    b.props[k] = np.array([[v[0]], [v[1]]])
+                    b.props[k + "Mode"] = _m.Char("manual")
+                    b.touch()
             return
         if k in ("XTick", "YTick", "ZTick"):
             self.props[k] = _m.cp(value)
@@ -364,7 +395,46 @@ class Axes(GObj):
         if k == "ColorOrderIndex":
             self.color_index = int(_f(value)) - 1
             return
+        if k == "LineStyleOrder":
+            # (validated before it is installed: a rejected order, an empty one included, leaves the previous one,
+            # Codex train review on #12733)
+            _line_styles(value)
+            self.props[k] = value
+            # (lines already drawn with automatic styles take the new ones as MATLAB cycles them: through the colors
+            # first, then the next line style, by each line's series index; a line given a style keeps it)
+            for ln in self.children:
+                if isinstance(ln, Line):
+                    self.restyle(ln)
+            self.touch()
+            return
+        if k in ("XLimMode", "YLimMode", "ZLimMode"):
+            if (_m._istext(value) and _m._text(value) == "manual" and _m._text(self.props[k]) == "auto"):
+                # (automatic to manual: the limits frozen at their current value, the one the axes shows (tight to the
+                # data under axis tight or image), not the stored default, MathWorks' xlim manual)
+                self.props[k[:4]] = self.auto_limits(k[0])
+            self.props[k] = value
+            # (automatic limits on a linked axes: the axes it is linked to go automatic too, and all take the limits
+            # of their data together, Codex train review on #12733)
+            if _m._istext(value) and _m._text(value) == "auto":
+                for b in _linked(self, k[:4]):
+                    b.props[k] = _m.Char("auto")
+                    b.touch()
+            return
         self.props[k] = value
+
+    def restyle(self, ln):
+        """a line drawn with an automatic style or marker: the LineStyleOrder entry for its series index (the styles
+        advance after the colors cycle); the line style and the marker each follow the order unless set on the line
+        itself, as their separate modes do, Codex final round on #8833"""
+        if not (ln.auto_style or ln.auto_marker):
+            return
+        styles = _line_styles(self.props["LineStyleOrder"])
+        ncol = max(1, _m._dims(self.props["ColorOrder"])[0]) if _m._numel(self.props["ColorOrder"]) >= 3 else len(COLOR_ORDER)
+        ls, mk = styles[(ln.series // ncol) % len(styles)]
+        if ln.auto_style:
+            ln.props["LineStyle"] = _m.Char(ls or ("none" if mk else "-"))
+        if ln.auto_marker:
+            ln.props["Marker"] = _m.Char(mk or "none")
 
     def figure_colormap(self):
         f = self.figure()
@@ -390,6 +460,7 @@ class Axes(GObj):
                 c.delete()
             self.children = []
             self.color_index = 0
+            self.series_index = 0
             # (the title and labels too: their defaults, the title bold)
             for t in (self.title, self.xlabel, self.ylabel, self.zlabel, self.subtitle):
                 t.props.update(t.defaults())
@@ -397,6 +468,11 @@ class Axes(GObj):
             self.legend = None
             for k in ("XLimMode", "YLimMode", "ZLimMode", "CLimMode", "XTickMode", "YTickMode", "XTickLabelMode", "YTickLabelMode"):
                 self.props[k] = _m.Char("auto")
+            for k in ("XLimitMethod", "YLimitMethod", "ZLimitMethod"):
+                self.props[k] = _m.Char("tickaligned")
+            # (and the plot box's shape, as axis square left it, to its default, as DataAspectRatioMode is)
+            self.props["PlotBoxAspectRatio"] = np.array([[1.0], [1.0], [1.0]])
+            self.props["PlotBoxAspectRatioMode"] = _m.Char("auto")
             self.props["XScale"] = _m.Char("linear")
             self.props["YScale"] = _m.Char("linear")
             self.props["XDir"] = _m.Char("normal")
@@ -406,6 +482,9 @@ class Axes(GObj):
             for k in ("XGrid", "YGrid", "ZGrid"):
                 self.props[k] = _m.Char("off")
         self.touch()
+
+    def tight_method(self, axis):
+        return _m._text(self.props.get(axis.upper() + "LimitMethod", _m.Char("tickaligned"))) == "tight"
 
     def data_range(self, axis):
         axis = axis.lower()
@@ -419,17 +498,26 @@ class Axes(GObj):
     def auto_limits(self, axis):
         """MATLAB's automatic limits: the data's range widened to tick marks
         (images, contours and surfaces: exactly their extent)"""
-        r = self.data_range(axis)
-        if r is None:
+        # (axes linked by linkaxes: the limits of all their data, the same on each, Codex train review on #12733)
+        group = [self] + _linked(self, axis.upper() + "Lim")
+        rs = [r for r in (a.data_range(axis) for a in group) if r is not None]
+        if not rs:
             return np.array([[0.0], [1.0]])
-        lo, hi = r
-        tight = any(isinstance(c, Image) or (isinstance(c, Contour) and not (isinstance(c, Surface) and self.is3d())) or (type(c) is Bar and (axis.lower() == "x") != (_m._text(c.props["Horizontal"]) == "on"))
-                    for c in self.children)
+        lo, hi = min(r[0] for r in rs), max(r[1] for r in rs)
+        # (each child judged by its own axes, so the group's decision, and its limits, are the same whichever linked
+        # axes is asked: TESTS on #8833, a 3-D surface linked with a 2-D line)
+        tight = any(isinstance(c, Image) or (isinstance(c, Contour) and not (isinstance(c, Surface) and a.is3d())) or (type(c) is Bar and (axis.lower() == "x") != (_m._text(c.props["Horizontal"]) == "on"))
+                    for a in group for c in a.children)
+        # (axis tight and axis image: the limit method 'tight', the limits still automatic, so they follow the data as
+        # it changes, MathWorks' XLimitMethod)
+        tight = tight or any(a.tight_method(axis) for a in group)
         if lo == hi:
             lo, hi = lo - 1, hi + 1
         elif not tight:
-            lo, hi = _nice_limits(lo, hi, _m._text(self.props.get(axis.upper() + "Scale", _m.Char("linear"))) == "log",
-                                  3 if axis.upper() == "Z" and self.is3d() else 5)
+            # (log rounding when any linked axes is log, so the shared range is valid for every one of them: a log
+            # axes can't take 0, Codex check on #8833)
+            lo, hi = _nice_limits(lo, hi, any(_m._text(a.props.get(axis.upper() + "Scale", _m.Char("linear"))) == "log" for a in group),
+                                  3 if axis.upper() == "Z" and any(a.is3d() for a in group) else 5)
         return np.array([[float(lo)], [float(hi)]])
 
     def auto_clim(self):
@@ -443,6 +531,20 @@ class Axes(GObj):
         if lo == hi:
             lo, hi = lo - 1, hi + 1
         return np.array([[lo], [hi]])
+
+
+def _line_styles(value):
+    """a LineStyleOrder value's (line style, marker) pairs; each element a line style and/or a marker, at least one"""
+    specs = [_m._text(e) for e in value.a] if type(value) is _m.Cell else [e for e in value.a] if type(value) is _m.StrArr else [_m._text(value)]
+    if not specs:
+        raise _m._err("Invalid LineStyleOrder value: specify at least one line style and/or marker, such as '-' or '--o'.")
+    styles = []
+    for t in specs:
+        c, ls, mk = _linespec(t) if t else (None, None, None)
+        if c is not None or not (ls or mk):
+            raise _m._err("Invalid LineStyleOrder value '%s': each element must be a line style and/or marker, such as '--' or ':o'." % t)
+        styles.append((ls, mk))
+    return styles
 
 
 def _nice_limits(lo, hi, log=False, ticint=5):
@@ -463,6 +565,17 @@ def _nice_limits(lo, hi, log=False, ticint=5):
 class Line(GObj):
     _mclass = "matlab.graphics.chart.primitive.Line"
     TYPE = "line"
+    # (plot's lines drawn without a line style or marker: LineStyleOrder restyles them, by their series index)
+    auto_style = False
+    auto_marker = False
+    series = 0
+
+    def set_prop(self, k, value):
+        if k == "LineStyle":
+            self.auto_style = False
+        elif k == "Marker":
+            self.auto_marker = False
+        GObj.set_prop(self, k, value)
 
     def defaults(self):
         return {"XData": np.zeros((0, 1)), "YData": np.zeros((0, 1)), "ZData": np.zeros((0, 0)), "Color": _rgb_value(COLOR_ORDER[0]),
@@ -523,15 +636,128 @@ class Area(Line):
 
 
 class Patch(GObj):
+    """polygons: Faces (a row of vertex indices each, NaN-padded) into Vertices (a row of x, y[, z] each), or the
+    same as XData, YData and ZData (a column of corners each face); setting either keeps the other in step"""
     _mclass = "matlab.graphics.primitive.Patch"
     TYPE = "patch"
 
     def defaults(self):
-        return {"XData": np.zeros((0, 1)), "YData": np.zeros((0, 1)), "FaceColor": _rgb_value(COLOR_ORDER[0]),
-                "EdgeColor": _rgb_value((0, 0, 0)), "FaceAlpha": 1.0, "DisplayName": _m.Char(""), "LineWidth": 0.5}
+        return {"XData": np.zeros((0, 1)), "YData": np.zeros((0, 1)), "ZData": np.zeros((0, 0)), "Faces": np.zeros((0, 0)),
+                "Vertices": np.zeros((0, 0)), "FaceVertexCData": np.zeros((0, 0)), "CData": np.zeros((0, 0)),
+                "CDataMapping": _m.Char("scaled"), "FaceColor": _rgb_value(COLOR_ORDER[0]), "EdgeColor": _rgb_value((0, 0, 0)),
+                "FaceAlpha": 1.0, "DisplayName": _m.Char(""), "LineWidth": 0.5, "LineStyle": _m.Char("-"),
+                "FaceLighting": _m.Char("flat"), "BackFaceLighting": _m.Char("reverselit"), "AmbientStrength": 0.3,
+                "DiffuseStrength": 0.6, "SpecularStrength": 0.9, "SpecularExponent": 10.0, "VertexNormals": np.zeros((0, 0))}
+
+    def set_prop(self, k, value):
+        GObj.set_prop(self, k, value)
+        if k in ("Faces", "Vertices"):
+            self._sync_xyz()
+        elif k in ("XData", "YData", "ZData"):
+            self._sync_fv()
+
+    def _sync_xyz(self):
+        """XData, YData and ZData from Faces and Vertices: each face's corners down a column, a face with fewer
+        corners than the widest padded with its last vertex's"""
+        F, Vt = self.fv()
+        if F is None:
+            return
+        Fz = np.array(F)
+        for r in Fz:
+            # (a NaN-padded face repeats its last corner)
+            good = [t for t in r if t == t]
+            r[len(good):] = good[-1] if good else np.nan
+        idx = np.nan_to_num(Fz, nan=1.0).astype(np.int64) - 1
+        cols = []
+        for a in range(Vt.shape[1]):
+            M = Vt[:, a][idx].T
+            M[np.isnan(Fz.T)] = np.nan
+            cols.append(M)
+        self.props["XData"], self.props["YData"] = _m._unmat(cols[0]), _m._unmat(cols[1])
+        self.props["ZData"] = _m._unmat(cols[2]) if len(cols) > 2 else np.zeros((0, 0))
+
+    def _sync_fv(self):
+        """Faces and Vertices from XData, YData and ZData: the corners in order, a face a column"""
+        X, Y = _m._mat(self.props["XData"]), _m._mat(self.props["YData"])
+        Zd = self.props["ZData"]
+        if X.size == 0 or X.shape != Y.shape:
+            return
+        X, Y = X.reshape(X.shape[0], -1), Y.reshape(Y.shape[0], -1)
+        cols = [X.T.reshape(-1), Y.T.reshape(-1)]
+        if _m._numel(Zd) == X.size:
+            cols.append(_m._mat(Zd).reshape(X.shape).T.reshape(-1))
+        self.props["Vertices"] = _m._unmat(np.column_stack(cols))
+        self.props["Faces"] = _m._unmat(np.arange(1.0, X.size + 1).reshape(X.shape[1], X.shape[0]))
+
+    def used(self, corners_allowed=None):
+        """(faces, vertices, rows) for drawing: faces an nf-by-k float array of 0-based indices into vertices (NaN
+        where a face has fewer corners), vertices only the rows the faces use (rows, their indices in Vertices), so
+        that unused vertices are never copied; None when there is nothing to draw, False when the faces' corners
+        (counted from Faces' size, before anything is copied) are more than corners_allowed"""
+        df, dv = _m._dims(self.props["Faces"]), _m._dims(self.props["Vertices"])
+        if len(df) != 2 or len(dv) != 2 or 0 in df or dv[0] == 0 or dv[1] not in (2, 3):
+            return None
+        if corners_allowed is not None and df[0] * df[1] > corners_allowed:
+            return False
+        F = np.asarray(_m._mat(self.props["Faces"]), dtype=float)
+        ok = F == F
+        if not ok.any() or np.nanmax(F) > dv[0] or np.nanmin(F) < 1:
+            return None
+        idx = np.where(ok, F, 1.0).astype(np.int64) - 1
+        rows = np.sort(idx[ok])
+        keep = np.ones(rows.size, dtype=bool)
+        keep[1:] = rows[1:] != rows[:-1]
+        rows = rows[keep]
+        Fl = np.where(ok, np.searchsorted(rows, idx).astype(float), np.nan)
+        return Fl, _value_rows(self.props["Vertices"], rows), rows
+
+    def fv(self):
+        """(faces, vertices) as float arrays, faces 1-based; (None, None) when there are none"""
+        F, Vt = _m._mat(self.props["Faces"]), _m._mat(self.props["Vertices"])
+        if F.size == 0 or Vt.size == 0 or Vt.ndim != 2 or Vt.shape[1] not in (2, 3):
+            return None, None
+        F = np.asarray(F, dtype=float).reshape(F.shape[0], -1)
+        if np.nanmax(F) > Vt.shape[0] or np.nanmin(F) < 1:
+            return None, None
+        return F, np.asarray(Vt, dtype=float)
 
     def extent(self, axis):
-        return Line.extent(self, axis) if axis in "xy" else None
+        if axis == "z":
+            v = [x for x in _vec(self.props["ZData"]) if x == x and abs(x) != math.inf]
+            return (min(v), max(v)) if v else None
+        return Line.extent(self, axis)
+
+    def crange(self):
+        # (color data sets the color limits when the faces or the edges are colored by it)
+        mapped = [_m._istext(v) and _m._text(v).lower() in ("flat", "interp") for v in (self.props["FaceColor"], self.props["EdgeColor"])]
+        if not any(mapped) or _m._text(self.props["CDataMapping"]) != "scaled":
+            return None
+        C = _m._mat(self.props["FaceVertexCData"])
+        if C.ndim != 2 or C.shape[1] != 1:
+            return None
+        v = [x for x in C.reshape(-1).tolist() if x == x]
+        return (min(v), max(v)) if v else None
+
+
+def _value_rows(v, rows):
+    """rows of a MATLAB matrix value as a float array, copying only those rows"""
+    if type(v) is np.ndarray and v.ndim == 2:
+        # (stored transposed: a row of the matrix is a column here)
+        return np.asarray(v[:, rows].T, dtype=float)
+    return np.asarray(_m._mat(v), dtype=float)[rows]
+
+
+class Light(GObj):
+    """a light: infinitely far in the direction of Position from the axes' center, or ('local') at Position"""
+    _mclass = "matlab.graphics.primitive.Light"
+    TYPE = "light"
+
+    def defaults(self):
+        return {"Position": np.array([[1.0], [0.0], [1.0]]), "Color": _rgb_value((1, 1, 1)), "Style": _m.Char("infinite"),
+                "Visible": _m.Char("on")}
+
+    def extent(self, axis):
+        return None
 
 
 class Scatter(GObj):
@@ -608,20 +834,26 @@ class Image(GObj):
         return {"CData": np.zeros((0, 0)), "XData": np.array([[1.0], [1.0]]), "YData": np.array([[1.0], [1.0]]),
                 "CDataMapping": _m.Char("direct"), "AlphaData": 1.0}
 
+    def edges(self, axis):
+        """the image's outer pixel edges along axis ('x': the columns, 'y': the rows), first then last: MathWorks'
+        XData/YData are the first and last pixel centres (descending ones turn the image), a scalar the first centre
+        with the pixels 1 apart; each pixel reaches half the centres' spacing past its centre"""
+        d = _m._dims(self.props["CData"])
+        v = _vec(self.props["XData" if axis == "x" else "YData"])
+        n = d[1] if axis == "x" else d[0]
+        if not v:
+            v = [1.0]
+        a = v[0]
+        b = v[-1] if len(v) > 1 else a + max(n - 1, 0)
+        half = abs(b - a) / (n - 1) / 2 if n > 1 else 0.5
+        s = -1.0 if b < a else 1.0
+        return a - s * half, b + s * half
+
     def extent(self, axis):
-        C = self.props["CData"]
-        d = _m._dims(C)
-        if axis == "x":
-            v = _vec(self.props["XData"])
-            n = d[1]
-        elif axis == "y":
-            v = _vec(self.props["YData"])
-            n = d[0]
-        else:
+        if axis not in ("x", "y"):
             return None
-        a, b = v[0], v[-1]
-        half = (b - a) / (n - 1) / 2 if n > 1 else 0.5
-        return (min(a, b) - half, max(a, b) + half)
+        e = self.edges(axis)
+        return (min(e), max(e))
 
     def crange(self):
         if _m._text(self.props["CDataMapping"]) != "scaled":
@@ -663,7 +895,8 @@ class Surface(Contour):
         d = Contour.defaults(self)
         for k in ("ContourMatrix", "ShowText", "LevelList", "Fill"):
             del d[k]
-        d.update({"CData": np.zeros((0, 0)), "FaceColor": _m.Char("flat"), "EdgeColor": _rgb_value((0, 0, 0)), "FaceAlpha": 1.0})
+        d.update({"CData": np.zeros((0, 0)), "FaceColor": _m.Char("flat"), "EdgeColor": _rgb_value((0, 0, 0)), "FaceAlpha": 1.0,
+                  "CDataMapping": _m.Char("scaled"), "FaceLighting": _m.Char("flat")})
         return d
 
     def extent(self, axis):
@@ -675,6 +908,16 @@ class Surface(Contour):
     def crange(self):
         v = [x for x in _vec(self.props["CData"]) if x == x]
         return (min(v), max(v)) if v else Contour.crange(self)
+
+
+class PrimitiveSurface(Surface):
+    """the surface object slice makes: MATLAB's low-level surface class, its edges dark gray"""
+    _mclass = "matlab.graphics.primitive.Surface"
+
+    def defaults(self):
+        d = Surface.defaults(self)
+        d["EdgeColor"] = _rgb_value((33 / 255, 33 / 255, 33 / 255))
+        return d
 
 
 class Legend(GObj):
@@ -868,6 +1111,11 @@ def _line_args(ax, args, cls=Line):
             c = color if color is not None else ax.next_color()
             ln = cls(ax, XData=_colvec(xs), YData=_colvec(ys), Color=_rgb_value(c),
                      LineStyle=_m.Char(ls if ls else ("none" if marker else "-")), Marker=_m.Char(marker or "none"))
+            ln.series = ax.series_index
+            ax.series_index += 1
+            ln.auto_style = ln.auto_marker = not ls and not marker
+            # (a new line with no style or marker given takes its LineStyleOrder entry, Codex train review on #12733)
+            ax.restyle(ln)
             _apply(ln, props)
             lines.append(ln)
     return lines
@@ -1094,12 +1342,16 @@ def cla_(nargout, args):
         raise _m._err("cla: the only option is 'reset'.")
     if args:
         ax.props["NextPlot"] = _m.Char("replace")
+        # (cla reset: the axes' properties to their defaults, LineStyleOrder's '-' among them, Codex check on #8833)
+        ax.props["LineStyleOrder"] = _m.Char("-")
         ax.newplot()
     else:
         for c in list(ax.children):
             c.delete()
         ax.children = []
         ax.color_index = 0
+        # (the line styles start again with the colors: the next line takes the order's first entry)
+        ax.series_index = 0
         ax.legend = None
     ax.figure().dirty = True
 
@@ -1122,13 +1374,14 @@ def close_(nargout, args):
                 ns = set(_vec(a))
                 targets.extend(f for f in _state["figs"] if _f(f.props["Number"]) in ns)
     for f in targets:
-        f.valid = False
+        _invalidate(f)
         if f in _state["figs"]:
             _state["figs"].remove(f)
         if f in _root.children:
             _root.children.remove(f)
     if _state["fig"] in targets:
         _state["fig"] = _state["figs"][-1] if _state["figs"] else None
+    _prune_links()
     if nargout:
         return True
 
@@ -1394,7 +1647,19 @@ def _hist_edges(data, nbins=None, method="auto", limits=None, width=None, name="
     if limits is not None:
         a, b = limits
         if nbins is not None:
-            return [a + (b - a) * i / nbins for i in range(nbins)] + [b]
+            # (equal bins: each edge is a + (b - a)*i/n correctly rounded, computed exactly on the limits' integer
+            # ratios, so an edge that is exactly representable is exact and no intermediate overflows near realmax;
+            # the scaled forms, b/2 - a/2 doubled back, rounded twice and moved 0 off q*[-117 26]'s 10th edge,
+            # Codex train review on #12256. Python's int / int is correctly rounded, and the edge lies between the
+            # finite limits, so it is finite)
+            if nbins < 1 or not (math.isfinite(a) and math.isfinite(b)):
+                return [a + (b - a) * i / nbins for i in range(nbins)] + [b]
+            pa, qa = float(a).as_integer_ratio()
+            pb, qb = float(b).as_integer_ratio()
+            d = max(qa, qb)
+            ia, ib = pa * (d // qa), pb * (d // qb)
+            den = d * nbins
+            return [a] + [(ia * nbins + (ib - ia) * i) / den for i in range(1, nbins)] + [b]
         if width is not None and width > 0:
             k = (b - a) / width
             if abs(k - round(k)) < 1e-9 * max(1.0, abs(k)) and round(k) >= 1:
@@ -1612,13 +1877,61 @@ def errorbar_(nargout, args):
     return eb
 
 
-@_fn("fill", "patch")
+@_fn("patch")
+def patch_(nargout, args):
+    """patch(X, Y, C), patch(X, Y, Z, C), patch(S) (the structure's fields as property names and values, as an
+    isosurface's are), patch('Faces', F, 'Vertices', V, ...): each column of X, Y and Z a face; C a color name or
+    RGB triple (FaceColor), a value for each face ('flat') or each vertex ('interp'), or RGB rows of either"""
+    ax, args = _axes_arg(list(args))
+    if len(args) >= 1 and type(args[0]) is _m.Struct and _m._numel(args[0]) == 1:
+        d = args[0].a[0]
+        args = [v for f in args[0].fields for v in (_m.Char(f), d[f])] + list(args[1:])
+    # (the numbers first, then a color if what follows them is odd in count, then names and values)
+    k = next((i for i, a in enumerate(args) if _m._istext(a)), len(args))
+    pos, rest = list(args[:k]), list(args[k:])
+    if len(rest) % 2:
+        pos.append(rest.pop(0))
+    props = {_m._text(rest[i]): rest[i + 1] for i in range(0, len(rest), 2)}
+    if len(pos) not in (0, 3, 4):
+        raise _m._err("Not enough input arguments." if len(pos) < 3 else "Too many input arguments.")
+    p = Patch(ax)
+    if pos:
+        xyz = pos[:-1]
+        if len({_m._dims(t) if not _m._isvec(t) else (_m._numel(t),) for t in xyz}) != 1:
+            raise _m._err("Vectors must be the same length.")
+        cols = [_m._mat(t).reshape(-1, 1) if _m._isvec(t) else _m._mat(t) for t in xyz]
+        p.props["XData"], p.props["YData"] = _m._unmat(cols[0]), _m._unmat(cols[1])
+        p.set_prop("ZData", _m._unmat(cols[2]) if len(cols) > 2 else np.zeros((0, 0)))
+        _patch_color(p, pos[-1], cols[0].shape)
+    _apply(p, props)
+    return p
+
+
+def _patch_color(p, c, shape):
+    """a patch's color argument: a color (its FaceColor), or color data, a value or RGB row for each face (a
+    flat face) or each vertex (interpolated), as FaceVertexCData"""
+    nv, nf = shape
+    if _m._istext(c) or _m._numel(c) == 3 and len(_m._dims(c)) == 2 and nf != 3 and nv * nf != 3:
+        p.props["FaceColor"] = _rgb_value(_color(c))
+        return
+    d = _m._dims(c)
+    C = np.asarray(_m._farr(c), dtype=float).reshape(-1)
+    if len(d) == 3 and d[2] == 3:
+        rows = C.reshape(3, -1).T
+    elif C.size in (nf, nv * nf):
+        rows = C.reshape(-1, 1)
+    else:
+        raise _m._err("Color data must be a color, a value for each face or vertex, or RGB triples for each.")
+    if rows.shape[0] not in (nf, nv * nf):
+        raise _m._err("Color data must be a color, a value for each face or vertex, or RGB triples for each.")
+    p.props["CData"] = _m.cp(c)
+    p.props["FaceVertexCData"] = _m._unmat(rows)
+    p.props["FaceColor"] = _m.Char("flat" if rows.shape[0] == nf else "interp")
+
+
+@_fn("fill")
 def fill_(nargout, args):
     ax = gca()
-    if len(args) == 1 and type(args[0]) is _m.Struct and _m._numel(args[0]) == 1:
-        # (patch(S): the structure's fields as property names and values, as patch's page shows)
-        d = args[0].a[0]
-        args = [v for f in args[0].fields for v in (_m.Char(f), d[f])]
     pos, props = _split_props(args, 2)
     if len(pos) == 0 and props:
         p = Patch(ax)
@@ -1754,9 +2067,10 @@ def _grid_xy(X, Y, m, n):
     return GX, GY
 
 
-def contour_lines(X, Y, Z, levels):
+def contour_lines(X, Y, Z, levels, admit=None):
     """[(level, xs, ys)]: marching squares on the grid, each line traced end to end
-    (a closed line repeats its first point at the end, as MATLAB's contour matrix does)"""
+    (a closed line repeats its first point at the end, as MATLAB's contour matrix does); admit, when given, is
+    called before each level's work with the number of points found so far"""
     Zm = _m._mat(Z)
     if Zm.dtype.kind == "c":
         Zm = Zm.real
@@ -1767,6 +2081,9 @@ def contour_lines(X, Y, Z, levels):
     GX, GY = _grid_xy(X, Y, m, n)
     out = []
     for L in levels:
+        if admit is not None:
+            admit(sum(len(xs) for _, xs, _ in out))
+
         def point(e):
             kind, i, j = e
             i2, j2 = (i, j + 1) if kind == "h" else (i + 1, j)
@@ -1939,6 +2256,443 @@ def _surface(args, mesh):
     if view3:
         ax.props["View"] = np.array([[-37.5], [30.0]])
     return s
+
+
+@_fn("slice")
+def slice_(nargout, args):
+    """slice(X, Y, Z, V, xslice, yslice, zslice[, method]), slice(V, xslice, yslice, zslice): a surface for
+    each plane x = xslice(k), then y = yslice(k), then z = zslice(k), on the volume's grid lines and colored
+    by V interpolated there; with matrices xslice, yslice and zslice of one size, the one surface they make"""
+    import _matlab_numeric as _mn
+    ax, args = _axes_arg(args)
+    method = "linear"
+    if args and _m._istext(args[-1]):
+        method = _mn.interp_method(args.pop(), "slice")
+    if len(args) not in (4, 7):
+        raise _m._err("Not enough input arguments." if len(args) < 4 else "Too many input arguments.")
+    if any(len(_m._dims(s)) > 2 for s in args[-3:]):
+        # (slice(X, Y, Z, V) is slice(V, xslice, yslice, zslice) with 3-D planes: MATLAB's surface error)
+        raise _m._err("Value must be a vector or 2D array of numeric type.", "MATLAB:hg:shaped_arrays:SurfaceXYDataSize")
+    x, y, z, V, (xs, ys, zs) = _mn.volume_args(args, "slice")
+    pieces = []
+    if all(_m._numel(s) > 1 and not _m._isvec(s) for s in (xs, ys, zs)) and len({_m._dims(s) for s in (xs, ys, zs)}) == 1:
+        XI, YI, ZI = (np.array(_m._mat(s)) for s in (xs, ys, zs))
+        pieces.append((XI, YI, ZI))
+    else:
+        for k in _m._farr(xs).reshape(-1):
+            Yp, Zp = np.meshgrid(y, z, indexing="ij")
+            pieces.append((np.full(Yp.shape, float(k)), Yp, Zp))
+        for k in _m._farr(ys).reshape(-1):
+            Xp, Zp = np.meshgrid(x, z, indexing="ij")
+            pieces.append((Xp, np.full(Xp.shape, float(k)), Zp))
+        for k in _m._farr(zs).reshape(-1):
+            Yp, Xp = np.meshgrid(y, x, indexing="ij")
+            pieces.append((Xp, Yp, np.full(Xp.shape, float(k))))
+    view3 = not ax.holding()
+    ax.newplot()
+    objs = []
+    for XP, YP, ZP in pieces:
+        C = _mn.interp_volume(x, y, z, V, XP.reshape(-1), YP.reshape(-1), ZP.reshape(-1), method).reshape(XP.shape)
+        objs.append(PrimitiveSurface(ax, XData=_m._unmat(XP), YData=_m._unmat(YP), ZData=_m._unmat(ZP), CData=_m._unmat(C),
+                            FaceColor=_m.Char("flat")))
+    if view3:
+        ax.props["View"] = np.array([[-37.5], [30.0]])
+    return _harr(objs)
+
+
+def _iso_split(args):
+    """(volume arguments, the rest) of isosurface's or isonormals' (X, Y, Z, V, ...) or (V, ...), V checked 3-D;
+    nothing is copied"""
+    if not args:
+        raise _m._err("Not enough input arguments.")
+    full = len(args) >= 4 and not _m._istext(args[3]) and len(_m._dims(args[3])) == 3
+    if len(_m._dims(args[3] if full else args[0])) != 3:
+        raise _m._err("V must be a 3-D array.")
+    return (list(args[:4]), list(args[4:])) if full else (list(args[:1]), list(args[1:]))
+
+
+def _copy_bytes(v):
+    """the bytes of v's float copy in MATLAB's index order, and of the conversion before it when v isn't double"""
+    n = _m._numel(v) * 8
+    return n, (0 if type(v) is np.ndarray and v.dtype == np.float64 else n)
+
+
+def _iso_volume(vol, fname):
+    """(x, y, z, V) from the volume arguments _iso_split gave"""
+    import _matlab_numeric as _mn
+    x, y, z, V, _ = _mn.volume_args(vol + [0.0, 0.0, 0.0], fname)
+    return x, y, z, V
+
+
+def _iso_admit(vol, colors, per_point, what, extra=0):
+    """admitted before any copy is made: V's copy (and colors'), and the grid's coordinate vectors, kept
+    throughout, with the largest of the conversions (one at a time: V's, colors', a full grid array's) and
+    per_point bytes of work for each of V's points, and extra bytes; returns the bytes kept.  A full grid array
+    (volume_args' _grid_vec) is converted twice when it isn't double (_farr, then _nd's), copied, and compared
+    with its own first line for the meshgrid check, a flag a point, all while the earlier vectors are kept"""
+    held, peak = 0, 0
+    for v in [vol[-1]] + ([colors] if colors is not None else []):
+        c, conv = _copy_bytes(v)
+        held += c
+        peak = max(peak, c + conv)
+    # (the three coordinate vectors, each copied once from its grid argument)
+    held += 2 * 8 * sum(_m._dims(vol[-1])[:3])
+    for G in vol[:-1]:
+        if sum(1 for k in _m._dims(G) if k != 1) > 1:
+            c, conv = _copy_bytes(G)
+            # (the comparison's flags and its reduction's, a byte a point each)
+            peak = max(peak, c + 2 * conv + 2 * _m._numel(G))
+    # (and the interpreter's own small allocations meanwhile, measured at about 35 KB)
+    _m._admit_bytes(held + max(peak, _m._numel(vol[-1]) * per_point) + extra + (64 << 10), what)
+    return held
+
+
+@_fn("isosurface")
+def isosurface_(nargout, args):
+    """isosurface(X, Y, Z, V, isovalue[, colors][, 'noshare'][, 'verbose']), isosurface(V, isovalue, ...): the
+    surface where V is isovalue (lib/_matlab_numeric.isosurface_mesh), as a structure of faces and vertices (and
+    facevertexcdata, colors there), as [f, v[, c]], or drawn as a patch"""
+    import _matlab_numeric as _mn
+    args = list(args)
+    share = True
+    while args and _m._istext(args[-1]):
+        t = _m._text(args.pop()).lower()
+        if t == "noshare":
+            share = False
+        elif t != "verbose":
+            raise _m._err("Invalid option '%s': isosurface's options are 'noshare' and 'verbose'." % t)
+    vol, rest = _iso_split(args)
+    if not rest:
+        raise _m._err("isosurface: give the isovalue. MATLAB chooses one when it is left out, by a rule it does not "
+                      "document, so Sagebrush needs it.")
+    if len(rest) > 2:
+        raise _m._err("Too many input arguments.")
+    iso = _m._real_scalar(rest[0], "isovalue")
+    colors = rest[1] if len(rest) == 2 else None
+    if colors is not None and tuple(_m._dims(colors)) != tuple(_m._dims(vol[-1])):
+        raise _m._err("The colors array must be the same size as V.")
+    held = _iso_admit(vol, colors, 0, "An isosurface's volume of %s points" % "x".join(str(k) for k in _m._dims(vol[-1])))
+    x, y, z, V = _iso_volume(vol, "isosurface")
+    C = _mn._nd(colors) if colors is not None else None
+    F, P, cols = _mn.isosurface_mesh(x, y, z, V, iso, C, share, held)
+    if not F.size:
+        # (no surface: 0-by-0 faces and vertices, as MATLAB gives)
+        F, P, cols = np.zeros((0, 0)), np.zeros((0, 0)), np.zeros((0, 0))
+    if nargout == 0:
+        ax = gca()
+        view3 = not ax.holding()
+        ax.newplot()
+        p = Patch(ax, FaceColor=_m.Char("flat") if C is not None else _rgb_value(COLOR_ORDER[0]), EdgeColor=_m.Char("none"))
+        p.mset("Faces", _m._unmat(F))
+        p.mset("Vertices", _m._unmat(P))
+        if C is not None:
+            p.props["FaceVertexCData"] = _m._unmat(cols)
+            p.props["FaceColor"] = _m.Char("interp")
+        if view3:
+            ax.props["View"] = np.array([[-37.5], [30.0]])
+        return None
+    # (the struct's fields as the page shows them, vertices first; [faces, verts, colors] = isosurface(...) as
+    # its syntax lists them)
+    outs = [_m._unmat(F), _m._unmat(P)] + ([_m._unmat(cols)] if C is not None else [])
+    if nargout == 1:
+        fv = {"vertices": outs[1], "faces": outs[0]}
+        if C is not None:
+            fv["facevertexcdata"] = outs[2]
+        return _m._struct1(fv)
+    return outs[:nargout]
+
+
+@_fn("isonormals")
+def isonormals_(nargout, args):
+    """isonormals(X, Y, Z, V, vertices|p[, 'negate']), isonormals(V, ...): V's gradient (MATLAB's gradient: central
+    differences inside, one-sided at the ends) at each vertex, linearly interpolated, made unit length; with a
+    patch and no output, its VertexNormals"""
+    import _matlab_numeric as _mn
+    from _matlab_data import gradient_
+    args = list(args)
+    negate = False
+    if args and _m._istext(args[-1]):
+        if _m._text(args.pop()).lower() != "negate":
+            raise _m._err("isonormals' option is 'negate'.")
+        negate = True
+    vol, rest = _iso_split(args)
+    if len(rest) != 1:
+        raise _m._err("Not enough input arguments." if not rest else "Too many input arguments.")
+    target = rest[0]
+    src = target.props["Vertices"] if isinstance(target, Patch) else target
+    d = _m._dims(src)
+    if _m._numel(src) and (len(d) != 2 or d[1] != 3):
+        raise _m._err("The vertices must be an N-by-3 array.")
+    if not _m._numel(src):
+        # (no vertices: no normals, and nothing of the volume is made)
+        N = np.zeros((0, 3))
+    else:
+        # (admitted first: V's copy, the copy gradient takes, its three gradients and their scratch, each one's copy
+        # for the interpolation and the interpolation's own, about 80 bytes a point; and the vertices' work)
+        _iso_admit(vol, None, 80, "isonormals of a volume of %s points" % "x".join(str(k) for k in _m._dims(vol[-1])),
+                   d[0] * 3 * 8 * 8)
+        x, y, z, V = _iso_volume(vol, "isonormals")
+        Pv = _m._mat(src)
+        G = gradient_(3, _mn._un_nd(V), _m._unmat(x.reshape(1, -1)), _m._unmat(y.reshape(-1, 1)), _m._unmat(z.reshape(-1, 1)))
+        N = np.column_stack([_mn.interp_volume(x, y, z, _mn._nd(g), Pv[:, 0], Pv[:, 1], Pv[:, 2]) for g in G])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        N = N / np.sqrt((N * N).sum(axis=1, keepdims=True))
+    if negate:
+        N = -N
+    if nargout == 0 and isinstance(target, Patch):
+        target.mset("VertexNormals", _m._unmat(N))
+        return None
+    return _m._unmat(N)
+
+
+@_fn("isocaps")
+def isocaps_(nargout, args):
+    """isocaps(X, Y, Z, V, isovalue[, enclose][, whichplane]), isocaps(V, isovalue, ...): the faces that close
+    isosurface's surface where it meets the volume's boundary (lib/_matlab_numeric.isocaps_mesh), enclosing the
+    values above isovalue ('above', the default) or below it, on all six planes ('all') or one; as a structure of
+    faces, vertices and facevertexcdata (V there), as [f, v, c], or drawn as a patch"""
+    import _matlab_numeric as _mn
+    args = list(args)
+    below, planes = False, tuple(_mn._CAP_PLANES)
+    while args and _m._istext(args[-1]):
+        t = _m._text(args.pop()).lower()
+        if t in ("above", "below"):
+            below = t == "below"
+        elif t == "all":
+            planes = tuple(_mn._CAP_PLANES)
+        elif t in _mn._CAP_PLANES:
+            planes = (t,)
+        else:
+            raise _m._err("Invalid option '%s': isocaps' options are 'above', 'below', 'all', 'xmin', 'xmax', 'ymin', "
+                          "'ymax', 'zmin' and 'zmax'." % t)
+    vol, rest = _iso_split(args)
+    if not rest:
+        raise _m._err("isocaps: give the isovalue. MATLAB chooses one when it is left out, by a rule it does not "
+                      "document, so Sagebrush needs it.")
+    if len(rest) > 1:
+        raise _m._err("Too many input arguments.")
+    iso = _m._real_scalar(rest[0], "isovalue")
+    held = _iso_admit(vol, None, 0, "isocaps of a volume of %s points" % "x".join(str(k) for k in _m._dims(vol[-1])))
+    x, y, z, V = _iso_volume(vol, "isocaps")
+    F, P, C = _mn.isocaps_mesh(x, y, z, V, iso, below, planes, held)
+    if not F.size:
+        F, P, C = np.zeros((0, 0)), np.zeros((0, 0)), np.zeros((0, 0))
+    if nargout == 0:
+        ax = gca()
+        view3 = not ax.holding()
+        ax.newplot()
+        p = Patch(ax, FaceColor=_m.Char("interp"), EdgeColor=_m.Char("none"))
+        p.mset("Faces", _m._unmat(F))
+        p.mset("Vertices", _m._unmat(P))
+        p.props["FaceVertexCData"] = _m._unmat(C)
+        if view3:
+            ax.props["View"] = np.array([[-37.5], [30.0]])
+        return None
+    out = [_m._unmat(F), _m._unmat(P), _m._unmat(C)]
+    if nargout == 1:
+        return _m._struct1({"faces": out[0], "vertices": out[1], "facevertexcdata": out[2]})
+    return out[:nargout]
+
+
+# (contourslice's memory, measured in CPython: a level kept, and each of a list given while it is read, deduplicated and
+# sorted; each point of a plane, its grids, V there and the contouring's lists of them (measured at up to 100 bytes);
+# each cell's work for one level, its crossings' links and traced lines (up to 1004); each point of a line found (up to
+# 190), and of its patch (72), and each patch (3,800))
+_CS_LEVEL_ITEM = 64
+_CS_LEVEL_GIVEN = 160
+_CS_PLANE_POINT = 200
+_CS_CELL_LEVEL = 1200
+_CS_LINE_POINT = 240
+_CS_PATCH_POINT = 96
+_CS_PATCH = 4800
+
+
+def _cs_interp_bytes(shape, nq, method):
+    """the most interp_volume's work takes for nq queries in a volume of this shape (measured: linear and nearest up
+    to 172 bytes a query; cubic, the volume extended by a point at each end twice over, 2.07 times its doubles; a
+    spline, each axis's weights for its grid and for the queries, up to 1.6 times 8 (m + n + p) a query).  'cubic'
+    becomes a spline on a grid that isn't uniform, so it is charged as both"""
+    m, n, p = shape
+    b = nq * 240
+    if method == "cubic":
+        b += 24 * (m + 2) * (n + 2) * (p + 2)
+    if method in ("cubic", "spline"):
+        b += 200 * (m * m + n * n + p * p) + 16 * nq * (m + n + p)
+    return b
+
+
+@_fn("contourslice")
+def contourslice_(nargout, args):
+    """contourslice(X, Y, Z, V, Sx, Sy, Sz[, levels][, method]), contourslice(V, Sx, Sy, Sz, ...): contour lines on
+    the planes x = Sx(k), then y = Sy(k), then z = Sz(k), of V interpolated there as slice does (linear by default);
+    levels a count or the levels themselves ([v v] for the one level v), else chosen as contour chooses them from
+    V's range, the same on every plane.  Each line is a patch, its corners down XData, YData and ZData and closed
+    by a NaN, its edges colored by its level (CData), as MATLAB draws contour lines in 3-D"""
+    import _matlab_numeric as _mn
+    ax, args = _axes_arg(list(args))
+    method = "linear"
+    if args and _m._istext(args[-1]):
+        method = _mn.interp_method(args.pop(), "contourslice")
+    full = len(args) >= 7 and len(_m._dims(args[3])) == 3
+    nv = 4 if full else 1
+    if len(args) < nv + 3:
+        raise _m._err("Not enough input arguments.")
+    if len(args) > nv + 4:
+        raise _m._err("Too many input arguments.")
+    vol, planes_args, levels = list(args[:nv]), list(args[nv:nv + 3]), (args[nv + 3] if len(args) > nv + 3 else None)
+    if len(_m._dims(vol[-1])) != 3:
+        raise _m._err("V must be a 3-D array.")
+    if any(_m._numel(a) and not _m._isvec(a) for a in planes_args):
+        raise _m._err("contourslice: the planes' positions must be vectors; contours on a surface given by matrices Xi, "
+                      "Yi and Zi are not supported in Sagebrush.")
+    # (admitted before any copy: V's copy, and its finite values' mask and copy for its range; and the positions'
+    # float copies, all of them counted as kept through the planes' loop)
+    what = "contourslice of a volume of %s points" % "x".join(str(k) for k in _m._dims(vol[-1]))
+    kept_positions = sum(_m._numel(a) * (16 if getattr(a, "dtype", None) is not None and a.dtype.kind == "c" else 8)
+                         for a in planes_args)
+    held = _iso_admit(vol, None, 12, what, kept_positions) + kept_positions
+    x, y, z, V = _iso_volume(vol, "contourslice")
+    finite = V[np.isfinite(V)]
+    span = [float(finite.min()), float(finite.max())] if finite.size else []
+    del finite
+    # (the levels, admitted before they are made: a list given is read, deduplicated and sorted, a count made)
+    count, given = 0, levels is not None and _m._numel(levels) > 1
+    if given:
+        count = _m._numel(levels)
+    elif levels is not None and _m._numel(levels) and math.isfinite(_f(levels)) and _f(levels) > 0:
+        count = int(_f(levels))
+    _m._admit_bytes(held + count * (_CS_LEVEL_GIVEN if given else _CS_LEVEL_ITEM) + (128 << 10), "contourslice's %d levels" % count)
+    L = _levels(_colvec(span) if span else np.zeros((0, 1)), levels)
+    held += len(L) * _CS_LEVEL_ITEM
+    view3 = not ax.holding()
+    ax.newplot()
+    objs = []
+    # (what the lines made so far keep: their patches)
+    kept = 0
+    for axis, ks in enumerate(_m._farr(a).reshape(-1) for a in planes_args):
+        a, b = [(y, z), (x, z), (x, y)][axis]
+        npts, cells = a.size * b.size, max(a.size - 1, 0) * max(b.size - 1, 0)
+        for k in ks:
+            k = float(k)
+            # (one plane at a time, admitted before it is made: its grids, V interpolated there and the contouring's
+            # copies of them; then before each level the level's work and its lines, with the lines found so far)
+            base = held + kept + npts * _CS_PLANE_POINT + _cs_interp_bytes(V.shape, npts, method) + (64 << 10)
+            plane = "contourslice's plane of %dx%d points" % (a.size, b.size)
+            _m._admit_bytes(base, plane)
+            A, B = np.meshgrid(a, b, indexing="ij")
+            K = np.full(A.shape, k)
+            XP, YP, ZP = [(K, A, B), (A, K, B), (A, B, K)][axis]
+            C = _mn.interp_volume(x, y, z, V, XP.reshape(-1), YP.reshape(-1), ZP.reshape(-1), method).reshape(A.shape)
+            del XP, YP, ZP, K
+            lines = contour_lines(_m._unmat(A), _m._unmat(B), _m._unmat(C), L,
+                                  lambda found: _m._admit_bytes(base + found * _CS_LINE_POINT + cells * _CS_CELL_LEVEL, plane))
+            del A, B, C
+            # (then the lines' patches, before they are made)
+            found = sum(len(us) + 1 for _, us, _ in lines)
+            _m._admit_bytes(base + found * (_CS_LINE_POINT + _CS_PATCH_POINT) + len(lines) * _CS_PATCH, plane)
+            for level, us, vs in lines:
+                u_ = np.array(list(us) + [np.nan])
+                v_ = np.array(list(vs) + [np.nan])
+                K = np.where(np.isnan(u_), np.nan, k)
+                px, py, pz = [(K, u_, v_), (u_, K, v_), (u_, v_, K)][axis]
+                c = np.full((u_.size, 1), float(level))
+                p = Patch(ax, FaceColor=_m.Char("none"), EdgeColor=_m.Char("flat"), CData=_m._unmat(c),
+                          FaceVertexCData=_m._unmat(c))
+                p.props["XData"], p.props["YData"] = _m._unmat(px.reshape(-1, 1)), _m._unmat(py.reshape(-1, 1))
+                p.set_prop("ZData", _m._unmat(pz.reshape(-1, 1)))
+                objs.append(p)
+            kept += found * _CS_PATCH_POINT + len(lines) * _CS_PATCH
+            del lines
+    if view3:
+        ax.props["View"] = np.array([[-37.5], [30.0]])
+    return _harr(objs) if nargout else None
+
+
+def _view_dir_to_data(ax, d):
+    """a direction in the view's frame (x right, y up, z toward the viewer) as a direction in data units"""
+    proj = _Proj(ax)
+    T = proj.T
+    u = [sum(T[r][c] * d[r] for r in range(3)) for c in range(3)]
+    return [u[i] / proj.size[i] * proj.spans[i] for i in range(3)]
+
+
+@_fn("camlight")
+def camlight_(nargout, args):
+    """camlight, camlight right|left|headlight, camlight(az, el)[, style]: a light placed from the camera,
+    turned az degrees right and el up (right: 30 and 30; left: -30 and 30; headlight: at the camera)"""
+    ax, args = _axes_arg(list(args))
+    if args and isinstance(args[0], Light):
+        lt, args = args[0], list(args[1:])
+    else:
+        lt = None
+    style = "local"
+    if args and _m._istext(args[-1]) and _m._text(args[-1]).lower() in ("local", "infinite"):
+        style = _m._text(args.pop()).lower()
+    az, el = 30.0, 30.0
+    if args and _m._istext(args[0]):
+        t = _m._text(args[0]).lower()
+        if t not in ("right", "left", "headlight"):
+            raise _m._err("camlight: unknown position '%s'." % t)
+        az, el = {"right": (30.0, 30.0), "left": (-30.0, 30.0), "headlight": (0.0, 0.0)}[t]
+    elif len(args) >= 2:
+        az, el = _f(args[0]), _f(args[1])
+    a, e = math.radians(az), math.radians(el)
+    d = _view_dir_to_data(ax, [math.sin(a) * math.cos(e), math.sin(e), math.cos(a) * math.cos(e)])
+    lim = [_vec(ax.get_prop(k + "Lim")) for k in "XYZ"]
+    mid = [(l[0] + l[1]) / 2 for l in lim]
+    pos = _colvec([mid[i] + 10 * d[i] for i in range(3)])
+    if lt is None:
+        lt = Light(ax)
+    lt.props.update({"Position": pos, "Style": _m.Char(style)})
+    lt.touch()
+    return lt if nargout else None
+
+
+@_fn("light")
+def light_(nargout, args):
+    ax, args = _axes_arg(list(args))
+    lt = Light(ax)
+    _apply(lt, _split_props(args)[1])
+    return lt
+
+
+@_fn("lighting")
+def lighting_(nargout, args):
+    """lighting flat|gouraud|none: the faces' (and edges') lighting of the axes' surfaces and patches"""
+    ax, args = _axes_arg(list(args))
+    t = _m._text(args[0]).lower() if args else "flat"
+    if t not in ("flat", "gouraud", "none"):
+        raise _m._err("lighting: the method is flat, gouraud or none.")
+    for c in ax.children:
+        if isinstance(c, (Surface, Patch)):
+            c.props["FaceLighting"] = _m.Char(t)
+            c.touch()
+
+
+# (material's named reflectances: ambient, diffuse, specular strength and exponent)
+_MATERIALS = {"shiny": (0.3, 0.6, 0.9, 20.0), "dull": (0.3, 0.8, 0.0, 10.0), "metal": (0.3, 0.3, 1.0, 25.0),
+              "default": (0.3, 0.6, 0.9, 10.0)}
+
+
+@_fn("material")
+def material_(nargout, args):
+    ax, args = _axes_arg(list(args))
+    if not args:
+        return None
+    if _m._istext(args[0]):
+        t = _m._text(args[0]).lower()
+        if t not in _MATERIALS:
+            raise _m._err("material: the name is shiny, dull, metal or default.")
+        ka, kd, ks, n = _MATERIALS[t]
+    else:
+        v = _vec(args[0])
+        ka, kd, ks, n = (v + [None] * 4)[:4]
+    for c in ax.children:
+        if isinstance(c, (Surface, Patch)):
+            for k, val in zip(("AmbientStrength", "DiffuseStrength", "SpecularStrength", "SpecularExponent"), (ka, kd, ks, n)):
+                if val is not None:
+                    c.props[k] = float(val)
+            c.touch()
 
 
 @_fn("pcolor")
@@ -2156,6 +2910,16 @@ _FUNCS["grid"] = _onoff("grid")
 _FUNCS["box"] = _onoff("box")
 
 
+def _axis_tight(ax):
+    """axis tight: the x and y limits automatic, with the limit method 'tight' (MathWorks' XLimitMethod): the data's
+    extent as it is when they are read or drawn (an image's to its pixels' outer edges), not a snapshot of it"""
+    # (z too: MathWorks' axis tight and axis image set all three limit methods)
+    for k in ("XLim", "YLim", "ZLim"):
+        for b in [ax] + _linked(ax, k):
+            b.props[k[0] + "LimitMethod"] = _m.Char("tight")
+        ax.set_prop(k + "Mode", _m.Char("auto"))
+
+
 @_fn("axis")
 def axis_(nargout, args):
     if args and type(args[0]) is _m.HandleArr:
@@ -2168,20 +2932,38 @@ def axis_(nargout, args):
     for a in args:
         if _m._istext(a):
             t = _m._text(a).lower()
-            if t in ("equal", "image", "square"):
+            if t in ("equal", "image"):
+                # (MathWorks: "the same length for the data units along each axis", DataAspectRatio [1 1 1])
                 ax.props["DataAspectRatioMode"] = _m.Char("manual")
+                ax.props["DataAspectRatio"] = np.array([[1.0], [1.0], [1.0]])
                 if t == "image":
-                    ax.props["XLimMode"] = _m.Char("tight")
+                    # (MathWorks: axis image also "fit[s] the axes box tightly around the data": axis tight's limits,
+                    # the image's half pixel past its first and last centre included, and the plot box, not the
+                    # limits, takes their shape, _equal.  The limits were left at their stored [0 1] before, the
+                    # image drawn on the wrong x range, #15800)
+                    _axis_tight(ax)
+            elif t == "square":
+                # (MathWorks: "axis lines with equal lengths", the data units free: a square plot box, not equal units)
+                ax.props["PlotBoxAspectRatio"] = np.array([[1.0], [1.0], [1.0]])
+                ax.props["PlotBoxAspectRatioMode"] = _m.Char("manual")
             elif t == "tight":
-                for k in ("XLim", "YLim"):
-                    r = ax.data_range(k[0].lower())
-                    if r is not None and r[0] < r[1]:
-                        ax.props[k] = np.array([[r[0]], [r[1]]])
-                        ax.props[k + "Mode"] = _m.Char("manual")
+                _axis_tight(ax)
+            elif t == "manual":
+                # (MathWorks: axis manual freezes the limits at their current values (axis tight manual: the tight
+                # ones), so data added later leaves them)
+                for k in ("XLimMode", "YLimMode") + (("ZLimMode",) if ax.is3d() else ()):
+                    ax.set_prop(k, _m.Char("manual"))
             elif t in ("auto", "normal", "fill"):
-                ax.props["XLimMode"] = _m.Char("auto")
-                ax.props["YLimMode"] = _m.Char("auto")
+                # (all three axes: MathWorks' axis auto makes every limit automatic and tick-aligned, z too after
+                # axis tight manual on a 3-D plot)
+                for k in ("XLim", "YLim", "ZLim"):
+                    ax.props[k[0] + "LimitMethod"] = _m.Char("tickaligned")
+                    for b in _linked(ax, k):
+                        b.props[k[0] + "LimitMethod"] = _m.Char("tickaligned")
+                    ax.set_prop(k + "Mode", _m.Char("auto"))
                 ax.props["DataAspectRatioMode"] = _m.Char("auto")
+                if t != "auto":
+                    ax.props["PlotBoxAspectRatioMode"] = _m.Char("auto")
             elif t == "off":
                 ax.props["Visible"] = _m.Char("off")
             elif t == "on":
@@ -2205,7 +2987,7 @@ def _lim(prop):
         if not args:
             return ax.get_prop(prop)
         if _m._istext(args[0]):
-            ax.props[prop + "Mode"] = _m.Char(_m._text(args[0]))
+            ax.set_prop(prop + "Mode", _m.Char(_m._text(args[0])))
         else:
             ax.mset(prop, args[0])
         ax.touch()
@@ -2387,8 +3169,62 @@ def drawnow_(nargout, args):
     flush()
 
 
-for _k in ("rotate3d", "zoom", "pan", "linkaxes", "camlight", "lighting", "material", "light"):
+for _k in ("rotate3d", "zoom", "pan"):
     _FUNCS[_k] = lambda nargout, args: None
+
+# (linkaxes's links: each [axes, dim], the axes whose limit in dim ("x", "y" or "z") is shared)
+_links = []
+_LINK_OPTS = {"x", "y", "z", "xy", "xz", "yz", "xyz", "off"}
+
+
+def _prune_links():
+    """deleted axes leave their links; a link left with one axes is gone"""
+    for ln in _links:
+        ln[0][:] = [a for a in ln[0] if a.valid]
+    _links[:] = [ln for ln in _links if len(ln[0]) > 1]
+
+
+@_fn("linkaxes")
+def linkaxes_(nargout, args):
+    """linkaxes(ax, dims): the axes share their limits in dims ('xyz' by default; 'x', 'y', 'z', 'xy', 'xz', 'yz';
+    'off' unlinks them). Linking first sets each shared limit to one covering all the axes' current limits; then
+    setting one axes' limit sets the others' too. Linking in some dimensions leaves the axes' links in the others."""
+    axes = [a for a in _m._handles(args[0]) if isinstance(a, Axes) and a.valid] if args else []
+    opt = _m._text(args[1]).lower() if len(args) > 1 else "xyz"
+    if opt not in _LINK_OPTS:
+        raise _m._err("Invalid dimension; specify 'x', 'y', 'z', 'xy', 'xz', 'yz', 'xyz' or 'off'.")
+    dims = "xyz" if opt == "off" else opt
+    if opt == "off":
+        for ln in _links:
+            ln[0][:] = [a for a in ln[0] if not any(a is b for b in axes)]
+        _prune_links()
+        return None
+    _prune_links()
+    if len(axes) < 2:
+        return None
+    for d in dims:
+        # (a link in d that shares an axes with these joins them: earlier links are kept, linkaxes([a b],'x') then
+        # linkaxes([b c],'x') links all three, Codex final round on #8833)
+        group = list(axes)
+        for ln in [ln for ln in _links if ln[1] == d and any(a is b for a in ln[0] for b in axes)]:
+            group += [a for a in ln[0] if not any(a is b for b in group)]
+            _links.remove(ln)
+        axes_d = group
+        k = d.upper() + "Lim"
+        lims = [_vec(a.get_prop(k)) for a in axes_d]
+        lo, hi = min(l[0] for l in lims), max(l[1] for l in lims)
+        for a in axes_d:
+            a.props[k] = np.array([[lo], [hi]])
+            a.props[k + "Mode"] = _m.Char("manual")
+            a.touch()
+        _links.append([list(axes_d), d])
+    return None
+
+
+def _linked(ax, k):
+    """the other axes whose limit k (XLim, YLim, ZLim) is linked to ax's"""
+    d = k[0].lower()
+    return [b for ln in _links if ln[1] == d and any(a is ax for a in ln[0]) for b in ln[0] if b is not ax and b.valid]
 
 
 def _aspect(prop):
@@ -2530,7 +3366,12 @@ def findobj_(nargout, args):
             except _m.MatlabError:
                 ok = False
                 break
-            if _m._istext(v):
+            same = _same_color(k, have, v)
+            if same is not None:
+                # (a color property: any spelling of the same color matches, findobj('Color', 'red') a line whose
+                # Color is [1 0 0]; ordinary data, UserData = [1 0 0], is compared as data)
+                ok = same
+            elif _m._istext(v):
                 ok = _m._istext(have) and _m._text(have).lower() == _m._text(v).lower()
             else:
                 ok = have is v or bool(_m.isequal_(have, v))
@@ -2547,6 +3388,21 @@ def findobj_(nargout, args):
         else:
             walk(r)
     return _harr(out) if out else np.zeros((0, 1))
+
+
+def _same_color(k, have, v):
+    """for a color property k (Color, FaceColor, ...): whether have and v are the same color, whatever their spellings
+    (a name, short name, hex or triplet); None when k is not a color property or either value is not a color"""
+    if not k.lower().endswith("color"):
+        return None
+    try:
+        a, b = _color(have), _color(v)
+    except Exception:
+        return None
+    if a == "none" or b == "none":
+        return a == b
+    # (exactly: a stored [1 5e-13 0] is not [1 0 0], Codex final round on #8833)
+    return all(float(x) == float(y) for x, y in zip(a, b))
 
 
 @_fn("fplot")
@@ -2621,6 +3477,12 @@ def quiver_(nargout, args):
     return q
 
 
+def _bin_integer(x):
+    """floor(x + 0.5) without the rounding of the addition: the integer whose bin [k - 0.5, k + 0.5) holds x"""
+    f = math.floor(x)
+    return int(f) + (1 if x - f >= 0.5 else 0)
+
+
 def _hc_args(args, name="histcounts"):
     """histcounts' and discretize's data, and its edges (given, or chosen as histogram's)"""
     X = args[0]
@@ -2661,7 +3523,10 @@ def _hc_args(args, name="histcounts"):
         if not data:
             raise _m._err("%s: automatic bin edges are not supported for empty data; pass explicit edges." % name)
         lo, hi = min(data), max(data)
-        first, last = math.floor(lo + 0.5), math.floor(hi + 0.5)
+        # (the integer whose bin [k - 0.5, k + 0.5) holds the value, the bins closed on the left: floor(x + 0.5),
+        # taken exactly, as the addition rounds 0.5 - 2^-54 up to 1; -0.5 is 0's, as an edge's value is the bin to its
+        # right's, Codex round 1 on #9254)
+        first, last = _bin_integer(lo), _bin_integer(hi)
         if last - first + 1 > 65536:
             raise _m._err("%s: 'BinMethod', 'integers' over more than 65536 integers is not supported; pass explicit edges." % name)
         edges = [first - 0.5 + i for i in range(int(last - first) + 2)]
@@ -2773,6 +3638,8 @@ def render(fig):
             max_ = mfig.add_subplot(1, 1, 1)
         # (MATLAB's text: TeX markup, not the shim's $...$ math)
         max_._opts["markup"] = _mtex.MARKUP
+        # (MATLAB's log axes: its own log-domain rule, not matplotlib's log autoscaling and nonpositive-limit warning)
+        max_._opts["log_autoscale"] = "domain"
         if ax.is3d():
             _draw_axes3d(ax, max_, mfig, _MCmap(ax.get_prop("Colormap")), _vec(ax.get_prop("CLim")))
         else:
@@ -2783,11 +3650,30 @@ def render(fig):
     return mfig
 
 
-def _equal(mx):
-    """An equal aspect as MATLAB's axes keep it: the box stays, the ranges
-    widen to its shape (matplotlib's adjustable='box' would shrink the box)."""
+def _equal(mx, ax=None):
+    """An equal aspect as MATLAB's axes keep it: with a limit automatic (the
+    usual tick-aligned method), the box stays and the ranges widen to its shape
+    (matplotlib's adjustable='box' would shrink the box).  A 2-D axes ax whose
+    x and y limits are both fixed, set (xlim, ylim, axis([...])) or tight to the
+    data (axis image, axis tight), keeps them and its plot box shrinks to their
+    shape, centred where it was: MathWorks' axes with the limits and
+    DataAspectRatio both given adjust the plot box, and axis image "fit[s] the
+    axes box tightly around the data" (#15800)."""
+    if ax is not None and all(_m._text(ax.props[k + "LimMode"]) == "manual" or ax.tight_method(k) for k in "XY"):
+        mx.set_aspect("equal", adjustable="box")
+        return
     mx.set_aspect("equal")
     mx._opts["_adjustable"] = "_widen"
+
+
+def _plot_box(mx, ax, xl, yl):
+    """a 2-D axes' PlotBoxAspectRatio set (axis square, pbaspect): its box takes that shape, centred, the limits kept"""
+    pb = _vec(ax.props["PlotBoxAspectRatio"])
+    log = lambda k: _m._text(ax.props[k + "Scale"]) == "log"
+    span = lambda l, lg: abs(math.log10(l[1]) - math.log10(l[0])) if lg and l[0] > 0 and l[1] > 0 else abs(l[1] - l[0])
+    sx, sy = span(xl, log("X")), span(yl, log("Y"))
+    if len(pb) >= 2 and pb[0] > 0 and pb[1] > 0 and sx > 0 and sy > 0:
+        mx.set_aspect(pb[1] / pb[0] * sx / sy, adjustable="box")
 
 
 def _set_title(ax, mx):
@@ -2822,7 +3708,7 @@ def _draw_axes(ax, mx, mfig):
             e = _vec(c.props["BinEdges"])
             v = _vec(c.props["Values"])
             mx.bar([(e[k] + e[k + 1]) / 2 for k in range(len(v))], v, width=e[1] - e[0], color=_hex(_rgbof(c.props["FaceColor"])),
-                   edgecolor="#000000", label=label, alpha=_f(c.props["FaceAlpha"]))
+                   edgecolor="#000000", linewidth=_BAR_EDGE, label=label, alpha=_f(c.props["FaceAlpha"]))
         elif isinstance(c, Bar):
             _draw_bar(c, mx, label)
         elif isinstance(c, ErrorBar):
@@ -2844,6 +3730,14 @@ def _draw_axes(ax, mx, mfig):
             _draw_scatter(c, mx, label, cmap, clim)
         elif isinstance(c, Patch):
             fc = c.props["FaceColor"]
+            df = _m._dims(c.props["Faces"])
+            if len(df) == 2 and 0 not in df and (df[0] > 1 or _m._istext(fc) and _m._text(fc).lower() in ("flat", "interp")):
+                # (several faces, or colors from color data: each face, flat, in data coordinates)
+                faces = _patch_faces(c, lambda x, y, z: (x, _fy(y), 0.0), cmap, clim)
+                if faces:
+                    mx._add(_Faces([f[1:] for f in faces], thickness=0.5,
+                                   alpha=_f(c.props["FaceAlpha"]) if _m._isnumlike(c.props["FaceAlpha"]) else None))
+                continue
             col = _hex(_rgbof(fc)) if not (_m._istext(fc) and _m._text(fc) == "none") else None
             xs = _vec(c.props["XData"])
             ys = _vec(c.props["YData"])
@@ -2929,7 +3823,9 @@ def _draw_axes(ax, mx, mfig):
     if _m._text(ax.props["XGrid"]) == "on" or _m._text(ax.props["YGrid"]) == "on":
         mx.grid(True)
     if _m._text(ax.props["DataAspectRatioMode"]) == "manual":
-        _equal(mx)
+        _equal(mx, ax)
+    elif _m._text(ax.props.get("PlotBoxAspectRatioMode", _m.Char("auto"))) == "manual":
+        _plot_box(mx, ax, xl, yl)
     if _m._text(ax.props["Visible"]) == "off":
         mx.axis("off")
     if ax.legend is not None and _m._text(ax.legend.props["Visible"]) == "on":
@@ -3063,6 +3959,11 @@ def _rgbof(v):
         return _color(v)
     c = _vec(v)
     return tuple(c[:3]) if len(c) >= 3 else None
+
+
+# (the edge MATLAB's bars and histograms are drawn with: 0.8 SVG units, in
+# points as pyplot's bar takes it, whose own default is matplotlib's 1 point)
+_BAR_EDGE = 0.8 / (100 / 72)
 
 
 def _lw(v):
@@ -3214,7 +4115,7 @@ def _draw_bar(c, mx, label):
     if _m._text(c.props["Horizontal"]) == "on":
         mx.barh(offs, heights, height=width, left=bottoms, **kw)
     else:
-        mx.bar(offs, heights, width=width, bottom=bottoms, edgecolor="#000000", **kw)
+        mx.bar(offs, heights, width=width, bottom=bottoms, edgecolor="#000000", linewidth=_BAR_EDGE, **kw)
 
 
 def _draw_image(c, mx, cmap, clim):
@@ -3223,11 +4124,7 @@ def _draw_image(c, mx, cmap, clim):
     from matplotlib.pyplot import _png_url
     C = c.props["CData"]
     d = _m._dims(C)
-    xs = _vec(c.props["XData"])
-    ys = _vec(c.props["YData"])
     nr, nc = d[0], d[1]
-    hx = (xs[-1] - xs[0]) / (nc - 1) / 2 if nc > 1 else 0.5
-    hy = (ys[-1] - ys[0]) / (nr - 1) / 2 if nr > 1 else 0.5
     A = _m._farr(C).real
     if len(d) == 3 and d[2] == 3:
         scale = 255.0 if _m.class_(C) == "uint8" else (65535.0 if _m.class_(C) == "uint16" else 1.0)
@@ -3250,9 +4147,12 @@ def _draw_image(c, mx, cmap, clim):
         for r in cmap.M:
             palette.append(tuple(max(0, min(255, int(round(float(v) * 255)))) for v in r) + (255,))
         url = _png_url(k, palette)
-    x0, x1 = xs[0] - hx, xs[-1] + hx
-    ytop, ybot = _fy(ys[0] - hy), _fy(ys[-1] + hy)
-    mx._add(GImage(url, x0, x1, min(ytop, ybot), max(ytop, ybot), what="image %d by %d" % (nr, nc), pixelated=True))
+    # (the first column at the first x edge and the first row at the first y edge, wherever the axes' directions put
+    # them: descending XData or YData turn the picture, and so does axis xy, row 1 then at the bottom)
+    x0, x1 = c.edges("x")
+    y0, y1 = (_fy(e) for e in c.edges("y"))
+    mx._add(GImage(url, min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1), what="image %d by %d" % (nr, nc), pixelated=True,
+                   first_col_x=x0, first_row_y=y0))
 
 
 # ------------------------------------------------------------------ 3-D: MATLAB's view, drawn in 2-D
@@ -3316,7 +4216,8 @@ from _graphics import Primitive as _Primitive, _fmt as _gfmt, _esc as _gesc, Inl
 
 
 class _Faces(_Primitive):
-    """surface faces, drawn in the order given (far to near): [(points, fill, edge)]"""
+    """surface faces, drawn in the order given (far to near): [(points, fill, edge)], or (points, None, edge, True)
+    for an open line (a patch face cut by NaN corners: its edges only, not closed)"""
     kind = "polygon"
 
     def __init__(self, faces, what="surface", thickness=0.6, alpha=None):
@@ -3334,11 +4235,12 @@ class _Faces(_Primitive):
     def svg(self, P):
         out = []
         op = ' fill-opacity="%s"' % _gfmt(self.alpha) if self.alpha is not None and self.alpha < 1 else ""
-        for pts, fill, edge in self.faces:
+        for f in self.faces:
+            pts, fill, edge = f[:3]
             q = [P.map(x, y) for x, y in pts]
             if any(t is None for t in q):
                 continue
-            d = "M" + "L".join(_gfmt(x) + " " + _gfmt(y) for x, y in q) + "Z"
+            d = "M" + "L".join(_gfmt(x) + " " + _gfmt(y) for x, y in q) + ("" if len(f) > 3 and f[3] else "Z")
             # (a face without edges is stroked in its own color: no seams between faces)
             stroke = edge or (fill if not op else None)
             out.append('<path d="%s" fill="%s"%s%s/>' % (
@@ -3392,10 +4294,10 @@ def _cindex(v, lo, hi, m):
     return min(m - 1, max(0, int(math.floor((v - lo) / (hi - lo) * m)))) if hi > lo else m // 2
 
 
-def _surface_faces(c, proj, cmap, clim):
+def _surface_faces(c, proj, cmap, clim, shade=None):
     """a Surface's faces as (depth, points, fill, edge): its grid's quadrilaterals,
     colored as FaceColor and EdgeColor say ('flat': the face's first vertex's CData,
-    'interp': their mean, approximately)"""
+    'interp': their mean, approximately), lit by shade"""
     Zm = _m._mat(c.props["ZData"])
     m, n = Zm.shape
     if m < 2 or n < 2:
@@ -3428,7 +4330,161 @@ def _surface_faces(c, proj, cmap, clim):
             edge = col if emode in ("flat", "interp") else efix
             if fill is None and edge is None:
                 continue
+            if shade is not None and fill is not None:
+                # (the normal: the cross product of the quadrilateral's diagonals, in the view's frame)
+                nrm = [(vs[2][(k + 1) % 3] - vs[0][(k + 1) % 3]) * (vs[3][(k + 2) % 3] - vs[1][(k + 2) % 3])
+                       - (vs[2][(k + 2) % 3] - vs[0][(k + 2) % 3]) * (vs[3][(k + 1) % 3] - vs[1][(k + 1) % 3]) for k in range(3)]
+                fill = _hex(shade(tuple(int(fill[i:i + 2], 16) / 255 for i in (1, 3, 5)), nrm))
             out.append(((vs[0][2] + vs[1][2] + vs[2][2] + vs[3][2]) / 4, [(v[0], v[1]) for v in vs], fill, edge))
+    return out
+
+
+def _patch_colors(c, which, cmap, clim, nf, nv, rows):
+    """a patch's face (which: "Face") or edge colors: (mode, colors, per_face), mode None (not drawn), "fixed"
+    (colors one RGB), "flat" or "interp", colors an RGB for each face (per_face) or for each of the used vertices
+    (rows), from its FaceColor or EdgeColor and FaceVertexCData (colormapped values, or RGB rows)"""
+    v = c.props[which + "Color"]
+    mode = _m._text(v).lower() if _m._istext(v) else None
+    if mode == "none":
+        return None, None, False
+    if mode not in ("flat", "interp"):
+        return "fixed", _rgbof(v), False
+    D = c.props["FaceVertexCData"]
+    d = _m._dims(D)
+    if len(d) != 2 or d[0] not in (nf, nv) or d[1] not in (1, 3) or not _m._isnumlike(D):
+        # (no usable color data: MATLAB draws nothing)
+        return None, None, False
+    # (a color each face, or each vertex: only the used vertices' rows)
+    C = _value_rows(D, np.arange(nf) if d[0] == nf and (mode == "flat" or d[0] != nv) else rows)
+    if C.shape[1] == 3:
+        rgb = [tuple(min(1.0, max(0.0, t)) for t in r) for r in C.tolist()]
+    else:
+        M = cmap.M
+        if _m._text(c.props["CDataMapping"]) == "direct":
+            rgb = [tuple(M[min(len(M) - 1, max(0, int(math.floor(t)) - 1))]) if t == t else None for t in C[:, 0].tolist()]
+        else:
+            lo, hi = (clim[0], clim[1]) if len(clim) == 2 else (0.0, 1.0)
+            rgb = [tuple(M[k]) if k is not None else None for k in (_cindex(t, lo, hi, len(M)) for t in C[:, 0].tolist())]
+    # (a color each face when there is one each face; with as many faces as vertices, each face's for 'flat')
+    return mode, rgb, d[0] == nf and (mode == "flat" or d[0] != nv)
+
+
+def _lights(ax):
+    """the axes' visible lights' directions in data units (toward the light) and colors"""
+    out = []
+    lim = [_vec(ax.get_prop(k + "Lim")) for k in "XYZ"]
+    mid = [(l[0] + l[1]) / 2 for l in lim]
+    for c in ax.children:
+        if isinstance(c, Light) and c.valid and _m._text(c.props["Visible"]) != "off":
+            p = (_vec(c.props["Position"]) + [0.0, 0.0, 0.0])[:3]
+            d = [p[i] - mid[i] for i in range(3)] if _m._text(c.props["Style"]) == "local" else p
+            out.append((d, _rgbof(c.props["Color"]) or (1.0, 1.0, 1.0)))
+    return out
+
+
+def _shader(ax, proj, c):
+    """a function (rgb, normal in the view's frame) -> lit rgb for c's faces, or None when it is unlit (no
+    lights, or FaceLighting none): ambient, diffuse and specular light (MATLAB's reflectance model), the face
+    turned toward the viewer when BackFaceLighting is reverselit (the default)"""
+    lights = _lights(ax)
+    if not lights or _m._text(c.props.get("FaceLighting", _m.Char("flat"))).lower() == "none":
+        return None
+    o = proj(*[(l[0] + l[1]) / 2 for l in proj.lim])
+    dirs = []
+    for d, col in lights:
+        q = proj(*[(proj.lim[i][0] + proj.lim[i][1]) / 2 + d[i] for i in range(3)])
+        v = [q[i] - o[i] for i in range(3)]
+        r = math.sqrt(sum(t * t for t in v)) or 1.0
+        dirs.append(([t / r for t in v], col))
+    ka, kd, ks = (float(_f(c.props.get(k, dv))) for k, dv in (("AmbientStrength", 0.3), ("DiffuseStrength", 0.6), ("SpecularStrength", 0.9)))
+    ne = float(_f(c.props.get("SpecularExponent", 10.0)))
+    flip = _m._text(c.props.get("BackFaceLighting", _m.Char("reverselit"))).lower() != "unlit"
+
+    def shade(rgb, n):
+        r = math.sqrt(sum(t * t for t in n))
+        if not r or rgb is None:
+            return rgb
+        n = [t / r for t in n]
+        if flip and n[2] < 0:
+            n = [-t for t in n]
+        out = [ka * t for t in rgb]
+        for l, lc in dirs:
+            nl = sum(a * b for a, b in zip(n, l))
+            if nl <= 0:
+                continue
+            # (the reflection of the light about the normal, against the view direction (0, 0, 1))
+            rz = 2 * nl * n[2] - l[2]
+            sp = ks * max(0.0, rz) ** ne
+            out = [out[i] + kd * nl * rgb[i] * lc[i] + sp * lc[i] for i in range(3)]
+        return tuple(min(1.0, max(0.0, t)) for t in out)
+    return shade
+
+
+def _pick_color(mode, cols, per_face, f, idx):
+    """face f's color (corners idx, among the used vertices): one color, the face's own, its first vertex's
+    ('flat'), or the mean of its vertices' ('interp'); None where a color is missing"""
+    if mode == "fixed" or mode is None:
+        return cols
+    if per_face:
+        return cols[f]
+    if mode == "flat":
+        return cols[idx[0]]
+    cs = [cols[i] for i in idx]
+    if any(t is None for t in cs):
+        return None
+    return tuple(sum(t[k] for t in cs) / len(cs) for k in range(3))
+
+
+def _patch_faces(c, proj, cmap, clim, shade=None):
+    """a Patch's faces as (depth, points, fill, edge), each face's corners in order (NaN-padded faces cut short),
+    colored as FaceColor and EdgeColor say ('flat': the face's color data, or its first vertex's; 'interp': the
+    mean of its vertices'), lit by shade; only the vertices the faces use are read"""
+    u = c.used()
+    if not u:
+        return []
+    F, Vt, rows = u
+    nf, nv = F.shape[0], _m._dims(c.props["Vertices"])[0]
+    fmode, fcol, fper = _patch_colors(c, "Face", cmap, clim, nf, nv, rows)
+    emode, ecol, eper = _patch_colors(c, "Edge", cmap, clim, nf, nv, rows)
+    if fmode is None and emode is None:
+        return []
+    V3 = Vt if Vt.shape[1] == 3 else np.column_stack([Vt, np.zeros(Vt.shape[0])])
+    P = [proj(*r) for r in V3.tolist()]
+    out = []
+    for f, row in enumerate(F.tolist()):
+        idx = [int(t) for t in row if t == t]
+        if len(idx) < 2:
+            continue
+        vs = [P[i] for i in idx]
+        if any(not (math.isfinite(v[0]) and math.isfinite(v[1])) for v in vs):
+            # (NaN corners cut the face's outline: its finite runs drawn as open lines, edges only, as MATLAB draws
+            # a contour line's patch)
+            if emode is not None:
+                run = []
+                for i, v in zip(idx + [None], vs + [None]):
+                    if v is not None and math.isfinite(v[0]) and math.isfinite(v[1]):
+                        run.append(i)
+                        continue
+                    if len(run) >= 2:
+                        edge = _pick_color(emode, ecol, eper, f, run)
+                        if edge is not None:
+                            out.append((sum(P[i][2] for i in run) / len(run), [(P[i][0], P[i][1]) for i in run], None, _hex(edge), True))
+                    run = []
+            continue
+        fill = _pick_color(fmode, fcol, fper, f, idx) if fmode else None
+        edge = _pick_color(emode, ecol, eper, f, idx) if emode else None
+        if shade is not None and fill is not None and len(vs) >= 3:
+            # (Newell's normal, in the view's frame)
+            n = [0.0, 0.0, 0.0]
+            for a, b in zip(vs, vs[1:] + vs[:1]):
+                n[0] += (a[1] - b[1]) * (a[2] + b[2])
+                n[1] += (a[2] - b[2]) * (a[0] + b[0])
+                n[2] += (a[0] - b[0]) * (a[1] + b[1])
+            fill = shade(fill, n)
+        if fill is None and edge is None:
+            continue
+        out.append((sum(v[2] for v in vs) / len(vs), [(v[0], v[1]) for v in vs], _hex(fill) if fill is not None else None,
+                    _hex(edge) if edge is not None else None))
     return out
 
 
@@ -3489,8 +4545,12 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
     # the surfaces' faces, far to near
     faces = []
     for c in ax.children:
-        if isinstance(c, Surface) and c.valid and _m._text(c.props.get("Visible", _m.Char("on"))) != "off":
-            faces += _surface_faces(c, proj, cmap, clim)
+        if not c.valid or _m._text(c.props.get("Visible", _m.Char("on"))) == "off":
+            continue
+        if isinstance(c, Surface):
+            faces += _surface_faces(c, proj, cmap, clim, _shader(ax, proj, c))
+        elif isinstance(c, Patch):
+            faces += _patch_faces(c, proj, cmap, clim, _shader(ax, proj, c))
     faces.sort(key=lambda f: f[0])
     if faces:
         mx._add(_Faces([f[1:] for f in faces]))
@@ -3502,7 +4562,7 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
         if not c.valid or _m._text(c.props.get("Visible", _m.Char("on"))) == "off":
             continue
         label = _tex(ax.legend, _m._text(c.props.get("DisplayName", _m.Char("")))) if id(c) in shown else None
-        if isinstance(c, Surface):
+        if isinstance(c, (Surface, Patch)):
             if label:
                 mx._add(_LegendSwatch(label, *_surface_swatch(c, cmap, clim)))
             continue
@@ -3732,6 +4792,83 @@ def _scene_surface(c, cmap, clim, objs, budget):
     return True
 
 
+def _scene_patch(c, cmap, clim, objs, budget, lit):
+    """a Patch's faces (a mesh, each face fanned into triangles, its vertices shared when its colors are a
+    vertex's or one color, so that gouraud lighting is smooth) and edges (lines), as FaceColor and EdgeColor
+    say; lit when the axes have a light and FaceLighting isn't none.  Its share of the view's vertices, two a
+    corner, is checked from Faces' size before anything is copied, and only the vertices the faces use are
+    read"""
+    u = c.used(budget[0] // 2)
+    if u is None:
+        return True
+    if u is False:
+        return False
+    F, Vt, used = u
+    nf, nv = F.shape[0], _m._dims(c.props["Vertices"])[0]
+    V3 = Vt if Vt.shape[1] == 3 else np.column_stack([Vt, np.zeros(Vt.shape[0])])
+    ok = np.isfinite(V3).all(axis=1).tolist()
+    # (each face's corners among the used vertices; None for a face not drawn)
+    raw = [[int(t) for t in r if t == t] for r in F.tolist()]
+    rows = [r if len(r) >= 2 and all(ok[i] for i in r) else None for r in raw]
+    corners = sum(len(r) for r in raw)
+    budget[0] -= 2 * corners
+    fmode, fcol, fper = _patch_colors(c, "Face", cmap, clim, nf, nv, used)
+    emode, ecol, eper = _patch_colors(c, "Edge", cmap, clim, nf, nv, used)
+    to255 = lambda t: [int(round(255 * max(0.0, min(1.0, float(u))))) for u in t]
+    vert = lambda i: [_r5(float(v)) for v in V3[i]]
+    faces = [(f, r) for f, r in enumerate(rows) if r and len(r) >= 3]
+    if fmode is not None and faces:
+        pos, idx, col = [], [], []
+        if fper or fmode == "flat":
+            # (a color each face: its corners its own)
+            for f, r in faces:
+                rgb = _pick_color(fmode, fcol, fper, f, r)
+                if rgb is None:
+                    continue
+                b = len(pos) // 3
+                for i in r:
+                    pos.extend(vert(i))
+                    col.extend(to255(rgb))
+                idx.extend(t for k in range(1, len(r) - 1) for t in (b, b + k, b + k + 1))
+        else:
+            drawn = sorted(set(i for _, r in faces for i in r))
+            at = {i: k for k, i in enumerate(drawn)}
+            for i in drawn:
+                pos.extend(vert(i))
+                col.extend(to255(fcol if fmode == "fixed" else fcol[i] or (0.0, 0.0, 0.0)))
+            idx = [at[t] for _, r in faces for k in range(1, len(r) - 1) for t in (r[0], r[k], r[k + 1])]
+        if idx:
+            alpha = c.props.get("FaceAlpha", 1.0)
+            light = lit and _m._text(c.props.get("FaceLighting", _m.Char("flat"))).lower() != "none"
+            o = {"type": "mesh", "pos": pos, "idx": idx, "colors": col, "color": "#000000", "lit": bool(light),
+                 "opacity": float(_f(alpha)) if not _m._istext(alpha) else 1.0}
+            if light and _m._text(c.props.get("FaceLighting", _m.Char("flat"))).lower() == "flat":
+                o["flat"] = True
+            if emode is not None:
+                o["offset"] = True
+            objs.append(o)
+    if emode is not None:
+        groups = {}
+        seen = set()
+        for f, r in enumerate(raw):
+            if rows[f]:
+                pairs = list(zip(r, r[1:] + r[:1]))
+            else:
+                # (a face cut by NaN corners: its finite runs, open, as the SVG draws them)
+                pairs = [(a, b) for a, b in zip(r, r[1:]) if ok[a] and ok[b]]
+            for a, b in pairs:
+                if (min(a, b), max(a, b)) in seen or a == b:
+                    continue
+                seen.add((min(a, b), max(a, b)))
+                rgb = _pick_color(emode, ecol, eper, f, [a])
+                if rgb is not None:
+                    groups.setdefault(_hex(rgb), []).extend(vert(a) + vert(b))
+        w = float(_f(c.props.get("LineWidth", 0.5)))
+        for h, pos in groups.items():
+            objs.append({"type": "lines", "pos": pos, "color": h, "width": min(w, 1.0)})
+    return True
+
+
 def _scene_line(c, objs):
     xs, ys = _vec(c.props["XData"]), _vec(c.props["YData"])
     zs = _vec(c.props["ZData"]) if _m._numel(c.props["ZData"]) else [0.0] * len(xs)
@@ -3811,11 +4948,23 @@ def figure_scene(fig):
     proj = _Proj(ax)
     objs = []
     budget = [_SCENE_MAX_VERTICES]
+    lit = bool(_lights(ax))
     for c in ax.children:
-        if not c.valid or _m._text(c.props.get("Visible", _m.Char("on"))) == "off":
+        if not c.valid or _m._text(c.props.get("Visible", _m.Char("on"))) == "off" or isinstance(c, Light):
             continue
         if isinstance(c, Surface):
+            k = len(objs)
             if not _scene_surface(c, cmap, clim, objs, budget):
+                return None
+            if lit and _m._text(c.props.get("FaceLighting", _m.Char("flat"))).lower() != "none":
+                # (with a light, the surface's faces are lit: smooth for gouraud, else flat)
+                for o in objs[k:]:
+                    if o["type"] == "mesh":
+                        o["lit"] = True
+                        if _m._text(c.props.get("FaceLighting", _m.Char("flat"))).lower() == "flat":
+                            o["flat"] = True
+        elif isinstance(c, Patch):
+            if not _scene_patch(c, cmap, clim, objs, budget, lit):
                 return None
         elif type(c) is Stem and _m._numel(c.props["ZData"]):
             _scene_stem(c, objs)
@@ -4051,17 +5200,44 @@ def nexttile_(nargout, args):
 @_fn("peaks")
 def peaks_(nargout, args):
     """MATLAB's sample function: z = 3(1-x)^2 e^{-x^2-(y+1)^2} - 10(x/5-x^3-y^5) e^{-x^2-y^2} - e^{-(x+1)^2-y^2}/3"""
+    out_xy = None
     if len(args) >= 2:
-        X, Y = _m._farr(args[0]), _m._farr(args[1])
+        # (X and Y of compatible sizes: both taken to the common size for Z and the surface, as the formula's implicit
+        # expansion gives; the X and Y returned are the inputs as given, Codex final round on #8833)
+        out_xy = [args[0], args[1]]
+        try:
+            X, Y = (np.array(t, dtype=float) for t in np.broadcast_arrays(_m._farr(args[0]), _m._farr(args[1])))
+        except ValueError:
+            raise _m._err("Arrays have incompatible sizes for this operation.", "MATLAB:sizeDimensionsMustMatch")
     else:
-        n = int(_f(args[0])) if args else 49
-        v = np.linspace(-3.0, 3.0, n) if n > 1 else np.array([-3.0])
+        # (the one input: a vector, or an integer scalar greater than 1; a matrix or a smaller count is refused,
+        # Codex train review on #12733)
+        if args and _m._numel(args[0]) > 1:
+            d = _m._dims(args[0])
+            if len(d) > 2 or min(d) != 1:
+                raise _m._err("peaks: the input must be a vector or an integer scalar greater than 1.")
+            # (a vector: the grid over its values, [X,Y] = meshgrid(v))
+            v = np.array(_vec(args[0]))
+            n = len(v)
+        else:
+            if args and (_m._numel(args[0]) != 1 or not (_f(args[0]) > 1 and _f(args[0]) == math.floor(_f(args[0])))):
+                raise _m._err("peaks: the input must be a vector or an integer scalar greater than 1.")
+            n = int(_f(args[0])) if args else 49
+            v = np.linspace(-3.0, 3.0, n) if n > 1 else np.array([-3.0])
         X = np.tile(v.reshape((1, -1)), (n, 1)).T.copy()
         Y = X.T.copy()
     Z = (3 * (1 - X) ** 2 * np.exp(-X ** 2 - (Y + 1) ** 2) - 10 * (X / 5 - X ** 3 - Y ** 5) * np.exp(-X ** 2 - Y ** 2)
          - np.exp(-(X + 1) ** 2 - Y ** 2) / 3)
+    if nargout == 0:
+        # (no output: the formula, as peaks's page prints it, and the surface drawn)
+        _m._write("z =  3*(1-x).^2.*exp(-(x.^2) - (y+1).^2) ... \n   - 10*(x/5 - x.^3 - y.^5).*exp(-x.^2-y.^2) ... \n"
+                  "   - 1/3*exp(-(x+1).^2 - y.^2) \n\n")
+        _surface([_m._box(np.array(X)), _m._box(np.array(Y)), _m._box(Z)], False)
+        return _m.NOVAL
     if nargout <= 1:
         return _m._box(Z)
+    if out_xy is not None:
+        return [_m.cp(out_xy[0]), _m.cp(out_xy[1]), _m._box(Z)][:nargout]
     return [_m._box(np.array(X)), _m._box(np.array(Y)), _m._box(Z)][:nargout]
 
 

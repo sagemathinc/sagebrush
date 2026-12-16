@@ -20,6 +20,7 @@ async function refuses(code, f, msg) {
   catch (e) { ok(e?.code === code, `${msg}${e?.code === code ? "" : ` (got ${e?.code ?? e})`}`); }
 }
 const ctx = { aud: "https://dev.sagebrush.space", account: newId() };
+const J = JSON.stringify;
 const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
 
 // ---- fixtures: devices made the way a device makes them (keys on the device, private halves non-extractable)
@@ -46,9 +47,9 @@ async function nextEpoch(state, secrets, suite = 1, generation = null) {
   return { S, ring, epoch: { n, suite, commit, keyring } };
 }
 
-/** The add entry for `nd` signed by `by`, with the proof of possession done both ways. */
-async function addEntry(state, by, nd) {
-  const draft = E.nextBody(state, ctx, "add", { device: nd.rec, pop: null });
+/** The add entry for `nd` signed by `by`, with the proof of possession done both ways (`extra`: more body fields). */
+async function addEntry(state, by, nd, extra = {}) {
+  const draft = E.nextBody(state, ctx, "add", { device: nd.rec, pop: null, ...extra });
   const pre = await E.preEntryHash(draft);
   const ch = await E.challenge(hpke, nd.kem.publicRaw, pre);
   const mac = await E.respond(hpke, nd.kem, ch.enc, pre);
@@ -72,7 +73,7 @@ const apply = (s, bytes) => E.applyChainEntry(s, bytes, ctx).then((r) => r.state
     try { E.seedOfCode(typed); ok(false, `recovery: ${what} refused`); }
     catch (e) { ok(e.code === "recovery_failed" && e.message === "that recovery code doesn't open this account", `recovery: ${what} fails the one uniform way`); }
   }
-  const a = await E.recoveryKeys(seed, ctx.account), b = await E.recoveryKeys(seed, ctx.account), c = await E.recoveryKeys(seed, newId());
+  const a = await E.recoveryKeys(seed, ctx.account, ctx.aud), b = await E.recoveryKeys(seed, ctx.account, ctx.aud), c = await E.recoveryKeys(seed, newId(), ctx.aud);
   ok(hex(a.sign.raw) === hex(b.sign.raw) && hex(a.kem.publicRaw) === hex(b.kem.publicRaw), "recovery: the same seed and account derive the same keys");
   ok(hex(a.sign.raw) !== hex(c.sign.raw) && hex(a.kem.publicRaw) !== hex(c.kem.publicRaw), "recovery: another account derives other keys");
   ok(a.kem.privateKey.extractable === false, "recovery: the derived X25519 private key isn't extractable");
@@ -164,7 +165,7 @@ let state, A, B, C, seed, rec, e0, e1;
 {
   A = await newDevice("laptop", "app");
   seed = E.newRecoverySeed();
-  rec = await E.recoveryKeys(seed, ctx.account);
+  rec = await E.recoveryKeys(seed, ctx.account, ctx.aud);
   e0 = await nextEpoch(null);
   const g = E.nextBody(null, ctx, "genesis", { device: A.rec, recovery: recRec(rec), epoch: e0.epoch });
   state = await apply(null, await E.sealEntry(A.signer, g, A.sign, { recovery: rec.sign }));
@@ -235,12 +236,12 @@ let state, A, B, C, seed, rec, e0, e1;
 
   // recovery: a wrapper to the recovery key opens with the keys the code derives
   const wr = await E.wrapEpoch({ hpke, state, ctx, sender: A, recipient: { kind: "recovery", id: ctx.account }, n: 1, S: e1.S });
-  const fromCode = await E.recoveryKeys(E.seedOfCode(E.showCode(E.codeOfSeed(seed))), ctx.account);
+  const fromCode = await E.recoveryKeys(E.seedOfCode(E.showCode(E.codeOfSeed(seed))), ctx.account, ctx.aud);
   const gr = await E.openWrapper({ hpke, state, ctx, bytes: wr, me: { kind: "recovery", id: ctx.account, recipient: fromCode.kem }, seen: isSeen });
   ok(hex(gr.S) === hex(e1.S), "recovery: the typed code opens the current epoch");
 
   // replace the recovery code: a current device signs, the new recovery key countersigns and proves its X25519 half
-  const seed2 = E.newRecoverySeed(), rec2 = await E.recoveryKeys(seed2, ctx.account);
+  const seed2 = E.newRecoverySeed(), rec2 = await E.recoveryKeys(seed2, ctx.account, ctx.aud);
   const draft = E.nextBody(state, ctx, "replace-recovery", { recovery: recRec(rec2), pop: null });
   const pre = await E.preEntryHash(draft);
   const ch = await E.challenge(hpke, rec2.kem.publicRaw, pre);
@@ -255,7 +256,7 @@ let state, A, B, C, seed, rec, e0, e1;
 
   // recover with the new code: a new device, a new recovery key and a new epoch, in one entry signed by the old one
   const D = await newDevice("new laptop", "app");
-  const seed3 = E.newRecoverySeed(), rec3 = await E.recoveryKeys(seed3, ctx.account);
+  const seed3 = E.newRecoverySeed(), rec3 = await E.recoveryKeys(seed3, ctx.account, ctx.aud);
   const e2 = await nextEpoch(state, new Map([[0, e0.S], [1, e1.S]]));
   const rb = E.nextBody(state, ctx, "recover", { device: D.rec, recovery: recRec(rec3), epoch: e2.epoch });
   await refuses("bad_signature", async () => apply(state, await E.sealEntry(E.recoverySigner(ctx.account, rec.sign), rb, rec.sign, { device: D.sign, recovery: rec3.sign })), "chain: the old recovery code can't recover");
@@ -264,7 +265,7 @@ let state, A, B, C, seed, rec, e0, e1;
   const before = state;
   state = await apply(state, await E.sealEntry(E.recoverySigner(ctx.account, rec2.sign), rb, rec2.sign, { device: D.sign, recovery: rec3.sign }));
   ok(E.currentDevice(state, D.id) && state.recovery.signKey === rec3.sign.key && state.epoch.n === 2, "chain: recovery enrolls the device, replaces the code and starts epoch 2");
-  await refuses("bad_signature", async () => apply(state, await E.sealEntry(E.recoverySigner(ctx.account, rec2.sign), E.nextBody(state, ctx, "recover", { device: (await newDevice("x")).rec, recovery: recRec(await E.recoveryKeys(E.newRecoverySeed(), ctx.account)), epoch: (await nextEpoch(state, new Map([[0, e0.S], [1, e1.S], [2, e2.S]]))).epoch }), rec2.sign)), "chain: a spent recovery code can't recover again");
+  await refuses("bad_signature", async () => apply(state, await E.sealEntry(E.recoverySigner(ctx.account, rec2.sign), E.nextBody(state, ctx, "recover", { device: (await newDevice("x")).rec, recovery: recRec(await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud)), epoch: (await nextEpoch(state, new Map([[0, e0.S], [1, e1.S], [2, e2.S]]))).epoch }), rec2.sign)), "chain: a spent recovery code can't recover again");
 
   // pins, forks and rollbacks
   ok(state.seq === before.seq + 1, "chain: the recovery is the next entry");
@@ -284,7 +285,7 @@ let state, A, B, C, seed, rec, e0, e1;
 // ---- concurrency, staleness and reuse (§2.1)
 {
   const P = await newDevice("p"), Q = await newDevice("q");
-  const rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+  const rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
   const ep0 = await nextEpoch(null);
   const gen = await E.sealEntry(P.signer, E.nextBody(null, ctx, "genesis", { device: P.rec, recovery: recRec(rk), epoch: ep0.epoch }), P.sign, { recovery: rk.sign });
   let s = await apply(null, gen);
@@ -357,7 +358,7 @@ let state, A, B, C, seed, rec, e0, e1;
       subtle.exportKey = function (format, key) { if (key?.type === "private") privateExports++; return orig.call(this, format, key); };
       if (hex(k.raw) === hex(refEd.raw) && b64(x.publicRaw) === jwk.x && k.key === refEd.key) same++;
     }
-    const r = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+    const r = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
     const sig = await r.sign.sign(enc("m"));
     ok((await globalThis.crypto.subtle.verify({ name: "Ed25519" }, await globalThis.crypto.subtle.importKey("raw", r.sign.raw, { name: "Ed25519" }, true, ["verify"]), sig, enc("m"))) === true, "seeded: the recovery signing key signs under its public key");
   } finally {
@@ -409,7 +410,7 @@ let state, A, B, C, seed, rec, e0, e1;
 // ---- transition packages: an entry, its keyring and its wrappers, checked together before publishing
 {
   const P = await newDevice("p"), Q = await newDevice("q"), R = await newDevice("r");
-  const rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+  const rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
   const ep0 = await nextEpoch(null);
   const gen = await E.sealEntry(P.signer, E.nextBody(null, ctx, "genesis", { device: P.rec, recovery: recRec(rk), epoch: ep0.epoch }), P.sign, { recovery: rk.sign });
   const after = (await E.applyChainEntry(null, gen, ctx)).state;
@@ -455,7 +456,7 @@ let state, A, B, C, seed, rec, e0, e1;
 {
   const P = await newDevice("p");
   const seed = E.newRecoverySeed(), code = E.codeOfSeed(seed);
-  const rk = await E.recoveryKeys(seed, ctx.account);
+  const rk = await E.recoveryKeys(seed, ctx.account, ctx.aud);
   const ep0 = await nextEpoch(null);
   const s = await apply(null, await E.sealEntry(P.signer, E.nextBody(null, ctx, "genesis", { device: P.rec, recovery: recRec(rk), epoch: ep0.epoch }), P.sign, { recovery: rk.sign }));
   const wr = await E.wrapEpoch({ hpke, state: s, ctx, sender: P, recipient: { kind: "recovery", id: ctx.account }, n: 0, S: ep0.S });
@@ -478,7 +479,7 @@ let state, A, B, C, seed, rec, e0, e1;
 {
   const enc8 = (b) => new TextDecoder().decode(b);
   const P = await newDevice("p"), Q = await newDevice("q");
-  const seed = E.newRecoverySeed(), rk = await E.recoveryKeys(seed, ctx.account);
+  const seed = E.newRecoverySeed(), rk = await E.recoveryKeys(seed, ctx.account, ctx.aud);
   const sec = new Map();
   const ep0 = await nextEpoch(null);
   sec.set(0, ep0.S);
@@ -495,7 +496,7 @@ let state, A, B, C, seed, rec, e0, e1;
   s = await apply(s, e1);
   // (the reset: the recovery key signs; a new device and a new recovery key countersign; a fresh generation; the next epoch)
   const D = await newDevice("recovered");
-  const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+  const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
   const generation = newId();
   const ep2 = await nextEpoch(s, sec, 1, generation);
   sec.set(2, ep2.S);
@@ -517,7 +518,7 @@ let state, A, B, C, seed, rec, e0, e1;
   await refuses("bad_form", () => E.checkTransition({ state: s, ctx, entry: reset, keyring: ep2.ring.bytes, wrappers: [wD, wR, wP] }), "reset: a package with an old-generation wrapper");
   // refusals
   await refuses("bad_signature", async () => apply(s, await E.sealEntry(P.signer, body, P.sign, { device: D.sign, recovery: rk2.sign })), "reset: a device can't sign one");
-  const rkOld = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+  const rkOld = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
   await refuses("bad_signature", async () => apply(s, await E.sealEntry(E.recoverySigner(ctx.account, rkOld.sign), body, rkOld.sign, { device: D.sign, recovery: rk2.sign })), "reset: not under another recovery key");
   await refuses("bad_form", async () => apply(s, await E.sealEntry(E.recoverySigner(ctx.account, rk.sign), body, rk.sign, { device: D.sign })), "reset: not without the new recovery key's countersignature");
   await refuses("bad_suite", async () => apply(s, await E.sealEntry(E.recoverySigner(ctx.account, rk.sign), { ...body, min_suite: 2 }, rk.sign, { device: D.sign, recovery: rk2.sign })), "reset: carries the minimum suite exactly");
@@ -548,7 +549,7 @@ let state, A, B, C, seed, rec, e0, e1;
   {
     // (a server-made reset naming the person's public recovery key, but without its countersignature, doesn't load)
     const fakeDev = await newDevice("server's");
-    const fakeRk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+    const fakeRk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
     const fb = { ...body, device: fakeDev.rec, recovery: recRec(rk2) };
     const forged = await E.sealEntry(E.recoverySigner(ctx.account, fakeRk.sign), fb, fakeRk.sign, { device: fakeDev.sign, recovery: fakeRk.sign });
     await refuses("bad_signature", () => E.replayFrom([forged], ctx, { anchor: { code: rk2 } }), "code: a forged checkpoint without the code key's countersignature");
@@ -568,6 +569,91 @@ let state, A, B, C, seed, rec, e0, e1;
   ok(st2.seq === after.seq + 1 && E.currentDevice(st2, R.id), "reset: ordinary operations go on after it");
   const reloaded = await E.replayFrom([reset, await addEntry(after, D, R)].slice(0, 1), ctx, { anchor });
   ok(reloaded.head === after.head, "(the compacted chain replays from its anchor)");
+}
+
+// ---- the provisioned tier (notes provisioned-machine-enrollment r12.1 §1, r3): a GPU machine joins only by an add a
+// non-provisioned device signs, its add carries the service's labels and how it was approved, and it signs no entry
+{
+  const P = await newDevice("laptop"), G = await newDevice("gpu-a100-3f2c", "provisioned"), Q = await newDevice("phone");
+  const rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
+  const sec = new Map();
+  const ep0 = await nextEpoch(null);
+  sec.set(0, ep0.S);
+  const gen = await E.sealEntry(P.signer, E.nextBody(null, ctx, "genesis", { device: P.rec, recovery: recRec(rk), epoch: ep0.epoch }), P.sign, { recovery: rk.sign });
+  let s = await apply(null, gen);
+  const atStart = { reservation: "rsv_01JD8Y3Q", instance: "runpod:7f3a9c", retire_on: E.RETIRE_ON, approved: "start" };
+  const addG = await addEntry(s, P, G, { provisioned: atStart });
+  const before = s;
+  s = await apply(s, addG);
+  const g = E.currentDevice(s, G.id);
+  ok(g?.kind === "provisioned" && g.provisioned?.reservation === atStart.reservation && g.provisioned.instance === atStart.instance && g.provisioned.retireOn === "reservation-retired" && g.provisioned.approved === "start",
+    "tier: a non-provisioned device adds a provisioned machine; the state keeps its reservation, instance, policy and approval");
+  ok(E.currentDevice(s, P.id)?.provisioned === null, "tier: any other device has no provisioned labels");
+  const replayed = await E.replayChain([gen, addG], ctx);
+  ok(J(replayed.devices.get(G.id)?.provisioned) === J(g.provisioned), "tier: a replay finds the same labels");
+  const card = await apply(before, await addEntry(before, P, G, { provisioned: { ...atStart, instance: null, retire_on: null, approved: "card" } }));
+  ok(E.currentDevice(card, G.id)?.provisioned?.approved === "card", "tier: approved on the card, with no instance label and no policy");
+
+  // (the add's form)
+  for (const [what, extra] of [
+    ["without its labels", {}],
+    ["approved at Start without the retirement policy", { provisioned: { ...atStart, retire_on: null } }],
+    ["with another policy", { provisioned: { ...atStart, retire_on: "never" } }],
+    ["with another approval", { provisioned: { ...atStart, approved: "server" } }],
+    ["with a reservation that isn't a label", { provisioned: { ...atStart, reservation: "a b" } }],
+    ["with no reservation", { provisioned: { ...atStart, reservation: "" } }],
+    ["with an instance that isn't a string or null", { provisioned: { ...atStart, instance: 7 } }],
+    ["with an extra label", { provisioned: { ...atStart, region: "us" } }],
+    ["with a missing label", { provisioned: (({ approved, ...r }) => r)(atStart) }],
+  ]) await refuses("bad_form", async () => apply(before, await addEntry(before, P, G, extra)), `tier: a provisioned add ${what}`);
+  await refuses("bad_form", async () => apply(before, await addEntry(before, P, Q, { provisioned: atStart })), "tier: another kind's add carries no provisioned labels");
+  // (the labels' bounds, exactly: 128 characters accepted, 129 refused, for the reservation and the instance)
+  {
+    const at128 = await apply(before, await addEntry(before, P, G, { provisioned: { ...atStart, reservation: "r".repeat(128), instance: "i".repeat(128) } }));
+    ok(E.currentDevice(at128, G.id)?.provisioned?.reservation.length === 128 && E.currentDevice(at128, G.id).provisioned.instance.length === 128, "tier: a reservation and an instance of exactly 128 characters are accepted");
+    await refuses("bad_form", async () => apply(before, await addEntry(before, P, G, { provisioned: { ...atStart, reservation: "r".repeat(129) } })), "tier: a reservation of 129 characters is refused");
+    await refuses("bad_form", async () => apply(before, await addEntry(before, P, G, { provisioned: { ...atStart, instance: "i".repeat(129) } })), "tier: an instance of 129 characters is refused");
+  }
+  // (another policy on a card approval, where the Start rule doesn't apply: refused by the policy check itself)
+  await refuses("bad_form", async () => apply(before, await addEntry(before, P, G, { provisioned: { ...atStart, approved: "card", retire_on: "never" } })), "tier: a card-approved add with another retirement policy is refused");
+  {
+    // (the labels are signed: changed after signing, the signature fails)
+    const t = parseCanonical(addG); t.body.provisioned.approved = "card";
+    await refuses("bad_signature", () => apply(before, enc(canonText(t))), "tier: a label changed after signing breaks the signature");
+  }
+
+  // (a provisioned key signs nothing: an add, a removal of another or of itself, an epoch, a recovery key, a suite)
+  const epG = await nextEpoch(s, sec);
+  const byG = (op, fields, co = {}) => E.sealEntry(G.signer, E.nextBody(s, ctx, op, fields), G.sign, co);
+  await refuses("provisioned_signer", async () => apply(s, await addEntry(s, G, Q)), "tier: a provisioned key can't add a device");
+  await refuses("provisioned_signer", async () => apply(s, await addEntry(s, G, await newDevice("gpu-2", "provisioned"), { provisioned: atStart })), "tier: nor another provisioned machine");
+  await refuses("provisioned_signer", async () => apply(s, await byG("remove", { remove: P.id, epoch: epG.epoch })), "tier: nor remove a device");
+  await refuses("provisioned_signer", async () => apply(s, await byG("remove", { remove: G.id, epoch: epG.epoch })), "tier: nor remove itself");
+  await refuses("provisioned_signer", async () => apply(s, await byG("epoch", { epoch: epG.epoch })), "tier: nor start an epoch");
+  {
+    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
+    const draft = E.nextBody(s, ctx, "replace-recovery", { recovery: recRec(rk2), pop: null });
+    const pre = await E.preEntryHash(draft);
+    const ch = await E.challenge(hpke, rk2.kem.publicRaw, pre);
+    const mac = await E.respond(hpke, rk2.kem, ch.enc, pre);
+    await refuses("provisioned_signer", async () => apply(s, await E.sealEntry(G.signer, { ...draft, pop: { enc: b64(ch.enc), mac: b64(mac) } }, G.sign, { recovery: rk2.sign })), "tier: nor replace the recovery key");
+  }
+  await refuses("provisioned_signer", async () => apply(s, await byG("min-suite", { min_suite: 2 })), "tier: nor raise the minimum suite");
+
+  // (it joins only by an add: never as genesis, a recovery's or a reset's device)
+  const G2 = await newDevice("gpu-genesis", "provisioned");
+  await refuses("bad_form", async () => apply(null, await E.sealEntry(G2.signer, E.nextBody(null, ctx, "genesis", { device: G2.rec, recovery: recRec(rk), epoch: ep0.epoch }), G2.sign, { recovery: rk.sign })), "tier: a provisioned machine can't be a chain's first device");
+  const rk3 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
+  await refuses("bad_form", async () => apply(s, await E.sealEntry(E.recoverySigner(ctx.account, rk.sign), E.nextBody(s, ctx, "recover", { device: G2.rec, recovery: recRec(rk3), epoch: epG.epoch }), rk.sign, { device: G2.sign, recovery: rk3.sign })), "tier: nor the device a recovery enrolls");
+  const generation = newId(), epR = await nextEpoch(s, sec, 1, generation);
+  const resetG = await E.sealEntry(E.recoverySigner(ctx.account, rk.sign), E.nextBody(s, ctx, "reset", { generation, device: G2.rec, recovery: recRec(rk3), epoch: epR.epoch, min_suite: 1 }), rk.sign, { device: G2.sign, recovery: rk3.sign });
+  await refuses("bad_form", () => apply(s, resetG), "tier: nor a reset's only device");
+  await refuses("bad_form", () => E.replayFrom([resetG], ctx, { anchor: { code: rk3 } }), "tier: nor a compacted chain's, loaded under an anchor");
+
+  // (a non-provisioned device removes it, starting the next epoch: the removal r12.1's retirement and P1 sign)
+  const removed = await apply(s, await E.sealEntry(P.signer, E.nextBody(s, ctx, "remove", { remove: G.id, epoch: epG.epoch }), P.sign));
+  ok(!E.currentDevice(removed, G.id) && removed.epoch.n === 1, "tier: a non-provisioned device removes it, and the removal starts the next epoch");
+  // (and the server's chain store refuses the same: it replays with this core, test-e2e-chain.mjs)
 }
 
 // ---- labels: this PR's are distinct and versioned

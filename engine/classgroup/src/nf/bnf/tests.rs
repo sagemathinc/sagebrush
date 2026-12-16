@@ -111,10 +111,10 @@ fn certificate_bounds() {
     for &(f, h, reg) in cases {
         let f: Vec<BigInt> = f.iter().map(|&c| BigInt::from(c)).collect();
         let (order, _) = maximal_order(&f).unwrap();
-        let discriminant = order.disc();
-        let index = num_integer::Roots::sqrt(&(Order::equation_order(&f).disc() / &discriminant).abs());
+        let discriminant = order.disc().unwrap();
+        let index = num_integer::Roots::sqrt(&(Order::equation_order(&f).unwrap().disc().unwrap() / &discriminant).abs());
         let embeddings = Embeddings::new(&order).unwrap();
-        let (w, _) = crate::api::roots_of_unity(&order, &embeddings);
+        let (w, _) = crate::api::roots_of_unity(&order, &embeddings, &crate::nf::order::equation_disc(&f).unwrap());
         let log_discriminant = discriminant.to_f64().unwrap().abs().ln();
         let x = super::super::certify::choose_x(order.n, log_discriminant).unwrap();
         let split = splitting(&order, &discriminant, &index, x);
@@ -149,7 +149,7 @@ fn log_embedding_error_bounds_hold() {
 fn log_embedding_bound_beyond_1024_bits() {
     let a = (BigInt::one() << 25usize) + 1u32;
     let f = vec![BigInt::from(-1), a.clone(), BigInt::zero(), BigInt::one()];
-    let order = Order::equation_order(&f);
+    let order = Order::equation_order(&f).unwrap();
     let e = Embeddings::new(&order).unwrap();
     let x = vec![BigInt::one(), BigInt::zero(), &a * &a];
     for p in [1023u32, 1024, 1025, 1100] {
@@ -232,8 +232,8 @@ fn generator_bound_paper_example() {
 fn generator_bound_certified_with_a_norm_above_2_63() {
     let f: Vec<BigInt> = [18i64, 1, 0, 0, 0, 0, 0, 1].iter().map(|&c| BigInt::from(c)).collect();
     let (order, _) = maximal_order(&f).unwrap();
-    let discriminant = order.disc();
-    let index = num_integer::Roots::sqrt(&(Order::equation_order(&f).disc() / &discriminant).abs());
+    let discriminant = order.disc().unwrap();
+    let index = num_integer::Roots::sqrt(&(Order::equation_order(&f).unwrap().disc().unwrap() / &discriminant).abs());
     let uniform = super::super::grh::uniform_bound(&discriminant);
     let norms = prime_norms(&splitting(&order, &discriminant, &index, uniform as u64), uniform);
     assert!(norms.iter().any(|&q| q > i64::MAX as u64), "the field must keep a norm above 2^63");
@@ -297,11 +297,11 @@ fn certificate_rejects_index_two_and_twice_h() {
     for &(f, u, h, reg) in cases {
         let f: Vec<BigInt> = f.iter().map(|&c| BigInt::from(c)).collect();
         let (order, _) = maximal_order(&f).unwrap();
-        let discriminant = order.disc();
-        assert_eq!(discriminant, Order::equation_order(&f).disc(), "{:?}: the equation order is maximal", f);
-        let eq = Order::equation_order(&f);
+        let discriminant = order.disc().unwrap();
+        assert_eq!(discriminant, Order::equation_order(&f).unwrap().disc().unwrap(), "{:?}: the equation order is maximal", f);
+        let eq = Order::equation_order(&f).unwrap();
         let e = Embeddings::new(&eq).unwrap();
-        let (w, _) = crate::api::roots_of_unity(&order, &Embeddings::new(&order).unwrap());
+        let (w, _) = crate::api::roots_of_unity(&order, &Embeddings::new(&order).unwrap(), &crate::nf::order::equation_disc(&f).unwrap());
         let log_discriminant = discriminant.to_f64().unwrap().abs().ln();
         let x = super::super::certify::choose_x(order.n, log_discriminant).unwrap();
         let split = splitting(&order, &discriminant, &BigInt::one(), x);
@@ -323,4 +323,31 @@ fn certificate_rejects_index_two_and_twice_h() {
         assert!(!super::super::certify::below_twice_ball(&bh(h), &rhi2, &lo, CERTIFICATE_BITS), "{:?}: index 2 passed", f);
         assert!(!super::super::certify::below_twice_ball(&bh(2 * h), &rhi, &lo, CERTIFICATE_BITS), "{:?}: 2h passed", f);
     }
+}
+
+/// Cyclotomic fields with no prime ideal below the default factor-base bound
+/// (Codex EN14-p3: a remainder by zero in the relation search), against
+/// PARI 2.17.1's bnfinit (h = 1, the regulator, the discriminant): Phi_33
+/// (the audit's witness) and Phi_44, about 10 s each in a debug build;
+/// Phi_35 (degree 24, about 30 s) is the ignored row below.
+fn check_cyclotomic(f: &[i64], d: &str, reg: f64) {
+    let f: Vec<BigInt> = f.iter().map(|&c| BigInt::from(c)).collect();
+    let (b, _) = bnfinit(&f).unwrap();
+    assert_eq!(b.disc, d.parse::<BigInt>().unwrap(), "{:?}", f);
+    assert_eq!(b.group.h, BigInt::from(1), "{:?}", f);
+    assert!(b.group.cyc.is_empty(), "{:?}", f);
+    assert!((b.regulator - reg).abs() < 1e-9 * reg, "{:?}: {} vs {}", f, b.regulator, reg);
+    assert!(b.certified, "{:?} not certified", f);
+}
+
+#[test]
+fn a_factor_base_without_generators_is_enlarged() {
+    check_cyclotomic(&[1, -1, 0, 1, -1, 0, 1, -1, 0, 1, -1, 1, 0, -1, 1, 0, -1, 1, 0, -1, 1], "328307557444402776721569", 62791.3897583551);
+    check_cyclotomic(&[1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1], "5829995856912430117421056", 140601.245383176);
+}
+
+#[test]
+#[ignore = "degree 24: about 30 s in a debug build; cargo test -- --ignored"]
+fn a_factor_base_without_generators_is_enlarged_degree_24() {
+    check_cyclotomic(&[1, -1, 0, 0, 0, 1, -1, 1, -1, 0, 1, -1, 1, -1, 1, 0, -1, 1, -1, 1, 0, 0, 0, -1, 1], "304383340063522342681884765625", 1695832.80062118);
 }

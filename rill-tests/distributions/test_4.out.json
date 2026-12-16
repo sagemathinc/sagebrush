@@ -1,0 +1,529 @@
+{
+ "cases": [
+  {
+   "id": "t-lower-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.00795609 0.03172552 0.10241638 0.50000000 0.50000000\n"
+  },
+  {
+   "id": "t-upper-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.50000000 0.50000000 0.10241638 0.03172552 0.00795609\n"
+  },
+  {
+   "id": "t-log-lower-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -4.833817617 -3.450633956 -2.278708595 -0.693147181 -0.108048996\n[6] -0.032239676 -0.007987908\n"
+  },
+  {
+   "id": "t-log-upper-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.007987908 -0.032239676 -0.108048996 -0.693147181 -2.278708595\n[6] -3.450633956 -4.833817617\n"
+  },
+  {
+   "id": "t-quantiles-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -31.82052  -1.00000   0.00000  12.70620  31.82052\n"
+  },
+  {
+   "id": "t-quantiles-log-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  7.492546e+16  7.011242e+03  4.406711e-01 -3.197999e+01\n"
+  },
+  {
+   "id": "t-lower-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.0003122073 0.0049262285 0.0477329831 0.4999999965 0.5000000000\n"
+  },
+  {
+   "id": "t-upper-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.5000000000 0.4999999965 0.0477329831 0.0049262285 0.0003122073\n"
+  },
+  {
+   "id": "t-log-lower-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -8.0718430521 -5.3131815915 -3.0421326497 -0.6931471806 -0.0489098036\n[6] -0.0049384024 -0.0003122561\n"
+  },
+  {
+   "id": "t-log-upper-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.0003122561 -0.0049384024 -0.0489098036 -0.6931471806 -3.0421326497\n[6] -5.3131815915 -8.0718430521\n"
+  },
+  {
+   "id": "t-quantiles-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -6.9645567 -0.8164966  0.0000000  4.3026527  6.9645567\n"
+  },
+  {
+   "id": "t-quantiles-log-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  3.430636e+08  1.049368e+02  3.874652e-01 -6.982510e+00\n"
+  },
+  {
+   "id": "t-lower-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9.205981e-08 8.547379e-05 1.504962e-02 5.000000e-01 5.000000e-01\n"
+  },
+  {
+   "id": "t-upper-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5.000000e-01 5.000000e-01 1.504962e-02 8.547379e-05 9.205981e-08\n"
+  },
+  {
+   "id": "t-log-lower-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1.620083e+01 -9.367301e+00 -4.196402e+00 -6.931472e-01 -1.516402e-02\n[6] -8.547744e-05 -9.205982e-08\n"
+  },
+  {
+   "id": "t-log-upper-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -9.205982e-08 -8.547744e-05 -1.516402e-02 -6.931472e-01 -4.196402e+00\n[6] -9.367301e+00 -1.620083e+01\n"
+  },
+  {
+   "id": "t-quantiles-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -3.3649300 -0.7266868  0.0000000  2.5705818  3.3649300\n"
+  },
+  {
+   "id": "t-quantiles-log-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4675.3118675   11.4029305    0.3568659   -3.3695103\n"
+  },
+  {
+   "id": "t-lower-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6.863023e-28 2.287626e-11 2.694982e-03 5.000000e-01 5.000000e-01\n"
+  },
+  {
+   "id": "t-upper-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5.000000e-01 5.000000e-01 2.694982e-03 2.287626e-11 6.863023e-28\n"
+  },
+  {
+   "id": "t-log-lower-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -6.254623e+01 -2.450092e+01 -5.916364e+00 -6.931472e-01 -2.698620e-03\n[6] -2.287626e-11 -6.863023e-28\n"
+  },
+  {
+   "id": "t-log-upper-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -6.863023e-28 -2.287626e-11 -2.698620e-03 -6.931472e-01 -5.916364e+00\n[6] -2.450092e+01 -6.254623e+01\n"
+  },
+  {
+   "id": "t-quantiles-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -2.4572615 -0.6827557  0.0000000  2.0422725  2.4572615\n"
+  },
+  {
+   "id": "t-quantiles-log-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 18.2577996  4.5168604  0.3406262 -2.4594276\n"
+  },
+  {
+   "id": "t-lower-million",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.000000e+00 7.639305e-24 1.349931e-03 5.000000e-01 5.000000e-01\n"
+  },
+  {
+   "id": "t-upper-million",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5.000000e-01 5.000000e-01 1.349931e-03 7.639305e-24 0.000000e+00\n"
+  },
+  {
+   "id": "t-log-lower-million",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -8.039683e+02 -5.322874e+01 -6.607702e+00 -6.931472e-01 -1.350843e-03\n[6] -7.639305e-24  0.000000e+00\n"
+  },
+  {
+   "id": "t-log-upper-million",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.000000e+00 -7.639305e-24 -1.350843e-03 -6.931472e-01 -6.607702e+00\n[6] -5.322874e+01 -8.039683e+02\n"
+  },
+  {
+   "id": "t-quantiles-million",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -2.326352 -0.674490  0.000000  1.959966  2.326352\n"
+  },
+  {
+   "id": "t-quantiles-log-million",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  8.5928365  3.9139622  0.3374751 -2.3282255\n"
+  },
+  {
+   "id": "t-lower-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.000000e+00 7.619853e-24 1.349898e-03 5.000000e-01 5.000000e-01\n"
+  },
+  {
+   "id": "t-upper-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5.000000e-01 5.000000e-01 1.349898e-03 7.619853e-24 0.000000e+00\n"
+  },
+  {
+   "id": "t-log-lower-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -8.046084e+02 -5.323129e+01 -6.607726e+00 -6.931472e-01 -1.350810e-03\n[6] -7.619853e-24  0.000000e+00\n"
+  },
+  {
+   "id": "t-log-upper-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.000000e+00 -7.619853e-24 -1.350810e-03 -6.931472e-01 -6.607726e+00\n[6] -5.323129e+01 -8.046084e+02\n"
+  },
+  {
+   "id": "t-quantiles-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -2.3263479 -0.6744898  0.0000000  1.9599640  2.3263479\n"
+  },
+  {
+   "id": "t-quantiles-log-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  8.592676  3.913946  0.337475 -2.328222\n"
+  },
+  {
+   "id": "t-lower-half",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.0507049 0.1013387 0.1836541 0.5000000 0.5000000\n"
+  },
+  {
+   "id": "t-upper-half",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.5000000 0.5000000 0.1836541 0.1013387 0.0507049\n"
+  },
+  {
+   "id": "t-log-lower-half",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -2.98173273 -2.28928714 -1.69470130 -0.69314718 -0.20291709 -0.10684904\n[7] -0.05203557\n"
+  },
+  {
+   "id": "t-log-upper-half",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.05203557 -0.10684904 -0.20291709 -0.69314718 -1.69470130 -2.28928714\n[7] -2.98173273\n"
+  },
+  {
+   "id": "t-quantiles-half",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1028.491010    -1.553774   164.557673  1028.491010\n"
+  },
+  {
+   "id": "t-quantiles-log-half",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  4.989881e+07  5.557193e-01 -1.038819e+03\n"
+  },
+  {
+   "id": "lm-student-p-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.000000e+00 5.617399e-03 5.617399e-03 9.624825e-11 9.624825e-11\n"
+  },
+  {
+   "id": "lm-f-p-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9.985954e-01 6.853204e-01 4.073603e-01 4.730923e-02 1.199225e-04\n[6] 2.959588e-10\n"
+  },
+  {
+   "id": "f-lower",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.0023737 0.4198125 0.7132210 0.8632289 0.9951527\n"
+  },
+  {
+   "id": "f-upper",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9.999895e-01 5.653511e-01 1.112577e-01 3.144907e-04 3.351880e-25\n"
+  },
+  {
+   "id": "f-log-tails",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -286.6136152   -1.4860422   -0.1135443    0.0000000\n[1] -3.351880e-125  -2.565277e-01  -2.231798e+00  -1.696165e+03\n"
+  },
+  {
+   "id": "f-infinite-numerator",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.0000000000 0.0009206824 0.4656537089 0.9997737463 1.0000000000\n[1] -7.984661e-106  -7.821589e-02  -5.376492e-01  -2.235601e+00  -8.176999e+00\n"
+  },
+  {
+   "id": "f-infinite-denominator",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.0000000 0.2235049 0.5841198 0.9896377 1.0000000\n[1] -2.909468e-25 -1.031343e-02 -7.643130e-01 -1.653857e+01 -5.356106e+02\n"
+  },
+  {
+   "id": "f-point-mass",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.0 0.0 0.0 0.5 1.0 1.0\n[1]  0.0000000  0.0000000  0.0000000 -0.6931472       -Inf       -Inf\n"
+  },
+  {
+   "id": "t-recycling",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           a            b            c            d            e \n8.975836e-01 5.000000e-01 1.024164e-01 6.863023e-28 0.000000e+00 \n"
+  },
+  {
+   "id": "f-recycling",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.4472136 0.5926397 0.9896377 0.9753302\n"
+  },
+  {
+   "id": "q-recycling",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -12.7062   0.0000  12.7062\n[1] 0.001084778 0.845080577 5.023886187\n"
+  },
+  {
+   "id": "t-boundaries",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]       -Inf  0.0000000 -0.6931472         NA         NA        NaN\n"
+  },
+  {
+   "id": "f-boundaries",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   1   0   1  NA  NA NaN\n"
+  },
+  {
+   "id": "qt-boundaries",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf  Inf   NA   NA  NaN\n[1]  Inf -Inf\n"
+  },
+  {
+   "id": "qf-boundaries",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   0 Inf  NA  NA NaN\n[1] Inf   0\n"
+  },
+  {
+   "id": "t-invalid-df",
+   "status": 0,
+   "stderr": "Warning message:\nIn pt(c(-Inf, -3, 0, 10, Inf, NA), c(0, -1, 0, -Inf, 0, -1)) :\n  NaNs produced\n",
+   "stdout": "[1] NaN NaN NaN NaN NaN  NA\n"
+  },
+  {
+   "id": "f-invalid-df",
+   "status": 0,
+   "stderr": "Warning message:\nIn pf(c(-Inf, 0, 1, Inf, NA), c(0, -1, 3, 4, 0), c(5, 5, 0, -Inf,  :\n  NaNs produced\n",
+   "stdout": "[1] NaN NaN NaN NaN  NA\n"
+  },
+  {
+   "id": "qt-invalid",
+   "status": 0,
+   "stderr": "Warning message:\nIn qt(c(-1, 2, NA, 0.5, 0), c(3, 5, 0, 0, 0)) : NaNs produced\n",
+   "stdout": "[1]  NaN  NaN   NA  NaN -Inf\n"
+  },
+  {
+   "id": "qf-invalid",
+   "status": 0,
+   "stderr": "Warning message:\nIn qf(c(-1, 2, NA, 0.5, 0), c(3, 5, 0, 0, 0), 5) : NaNs produced\n",
+   "stdout": "[1] NaN NaN  NA NaN NaN\n"
+  },
+  {
+   "id": "empty-vectors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\nnumeric(0)\nnumeric(0)\nnumeric(0)\n"
+  },
+  {
+   "id": "explicit-missing-and-flags",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -3.042133\n[1] -1.971143\n[1] -1.885618\n[1] 0.1076122\n"
+  },
+  {
+   "id": "ncp-missing-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  NA NaN\nnumeric(0)\n"
+  },
+  {
+   "id": "t-missing-df",
+   "status": 1,
+   "stderr": "Error in pt(1) : argument \"df\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "f-missing-df2",
+   "status": 1,
+   "stderr": "Error in pf(1, 5, ) : argument \"df2\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "f-invalid-type",
+   "status": 1,
+   "stderr": "Error in pf(1, factor(2), 5) : \n  Non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "t-density",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.000000e+00 1.559575e-05 1.729258e-02 3.956322e-01 4.431917e-03\n[6] 0.000000e+00 0.000000e+00\n[1] -62.8519080  -0.9272703 -62.8519080\n"
+  },
+  {
+   "id": "f-density",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.000000e+00 0.000000e+00          Inf 1.000000e+00 0.000000e+00\n[6] 6.851931e-01 7.587418e-01 4.389619e-07 0.000000e+00\n[1] -0.5613361 -0.4003082 -0.8224872 -3.0156071 -9.3812597\n"
+  },
+  {
+   "id": "f-density-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   0   0 Inf   0   0\n[1] 0.56669111 0.61020761 0.06908398\n[1] 0.75300997 0.61020761 0.02136422\n"
+  },
+  {
+   "id": "f-quantiles",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.03769151 0.80821034 2.94668527 4.56809086\n[1] 358.97268526   4.99063061   1.09420932   0.03756301\n"
+  },
+  {
+   "id": "f-quantiles-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1\n[1] 0.3896356 1.1490396 6.0153154\n[1] 0.1662423 0.8702920 2.5665004\n"
+  },
+  {
+   "id": "combined-distribution-warnings",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In pt(0, 0, lower.tail = \"sufficiently long test argument\") :\n  NAs introduced by coercion\n2: In pt(0, 0, lower.tail = \"sufficiently long test argument\") :\n  NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "logged-boundary-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf   0\n[1] Inf Inf   0\n"
+  },
+  {
+   "id": "normal-subnormal-tails",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.953682e-306 2.885428e-316 6.422853e-323 9.881313e-324\n"
+  },
+  {
+   "id": "noncentral-t-refusal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.9849504\n"
+  },
+  {
+   "id": "noncentral-f-refusal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.8344546\n"
+  },
+  {
+   "id": "finite-df-range-refusal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.001349898\n"
+  },
+  {
+   "id": "t-inexact-half-median",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.573045e-16\n"
+  },
+  {
+   "id": "t-inexact-half-deep-quantile",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n"
+  },
+  {
+   "id": "t-inexact-tail-precision",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"6.8630225972031808e-28\"\n"
+  },
+  {
+   "id": "t-inexact-log-median",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "f-inexact-tail-precision",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2.9595879507409857e-10\"\n"
+  },
+  {
+   "id": "several-t-f-warnings",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In pt(3, 0) : NaNs produced\n2: In pf(1, 3, -1) : NaNs produced\n3: In qt(2, 5) : NaNs produced\n",
+   "stdout": "[1] NaN NaN NaN\n"
+  },
+  {
+   "id": "warning-summary",
+   "status": 0,
+   "stderr": "There were 11 warnings (use warnings() to see them)\n",
+   "stdout": " [1] NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN\n"
+  },
+  {
+   "id": "qf-huge-df-inexact",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.9989334\n"
+  },
+  {
+   "id": "qf-tiny-df-inexact",
+   "status": 0,
+   "stderr": "Warning message:\nIn qf(0.5, 2^-24, 2^-24) :\n  full precision may not have been achieved in 'qbeta'\n",
+   "stdout": "[1] 5.344696e+40\n"
+  }
+ ],
+ "file": "rill-tests/distributions/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

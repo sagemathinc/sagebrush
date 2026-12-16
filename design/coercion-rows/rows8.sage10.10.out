@@ -1,0 +1,12 @@
+RIF.has_coerce_map_from(RR) => False | <class 'bool'>
+RR.has_coerce_map_from(RIF) => False | <class 'bool'>
+vector(RR,[1,2])*RIF(1) => (1, 2) | Vector space of dimension 2 over Real Interval Field with 53 bits of precision
+RR['t'].gen()*RIF(1) => t | Univariate Polynomial Ring in t over Real Interval Field with 53 bits of precision
+RIF(1)*Mat(RR,2) => [1 2] / [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Real Interval Field with 53 bits of precision
+Mat(RR,2)+RIF(1) => TypeError: unsupported operand parent(s) for +: 'Full MatrixSpace of 2 by 2 dense matrices over Real Field with 53 bits of precision' and 'Real Interval Field with 53 bits of precision'
+Mat(GF(5),2)*ZZ(2) => [2 4] / [1 3] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+GF(5).has_coerce_map_from(QQ) => False | <class 'bool'>
+explain Mat(RR,2)*RIF:
+Action discovered.
+    Right scalar multiplication by Real Interval Field with 53 bits of precision on Full MatrixSpace of 2 by 2 dense matrices over Real Field with 53 bits of precision
+Result lives in Full MatrixSpace of 2 by 2 dense matrices over Real Interval Field with 53 bits of precision

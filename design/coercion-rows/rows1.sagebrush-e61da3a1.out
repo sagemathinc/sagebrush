@@ -1,0 +1,40 @@
+1/2 + x (ZZ[x]) => x + 1/2 | parent: Univariate Polynomial Ring in x over Rational Field
+x + y => TypeError: unsupported operation on polynomials in x and y
+ZZ.has_coerce_map_from(QQ) => AttributeError: 'IntegerRing_class' object has no attribute 'has_coerce_map_from'
+QQ.has_coerce_map_from(ZZ) => AttributeError: 'RationalField' object has no attribute 'has_coerce_map_from'
+ZZ(1/2) => TypeError: no conversion of this rational to integer
+ZZ(4/2) => 2 | parent: Integer Ring
+ZZ.coerce(4/2) => AttributeError: 'IntegerRing_class' object has no attribute 'coerce'
+QQ.coerce(2) => AttributeError: 'RationalField' object has no attribute 'coerce'
+RR.has_coerce_map_from(QQ) => AttributeError: '_RealField' object has no attribute 'has_coerce_map_from'
+QQ.has_coerce_map_from(RR) => AttributeError: 'RationalField' object has no attribute 'has_coerce_map_from'
+QQ(RR(0.5)) => 1/2 | parent: Rational Field
+1/2 + RR(1) => 1.50000000000000 | parent: Real Field with 53 bits of precision
+RealField(100)(1) + RR(1) => 2.00000000000000 | parent: Real Field with 53 bits of precision
+CC(1) + RR(1) => 2.00000000000000 | parent: Complex Field with 53 bits of precision
+a + 1/2 => a + 1/2 | parent: Number Field in a with defining polynomial x^2 - 2
+a + b => TypeError: unsupported operand type(s) for +: 'NumberFieldElement' and 'NumberFieldElement'
+K.coerce(L(3)) => AttributeError: 'NumberField_absolute' object has no attribute 'coerce'
+K(L(3)) => TypeError: no coercion between different number fields
+c + RR(1) => TypeError: unsupported operand parent(s) for +: 'Number Field in c with defining polynomial x^2 - 2' and 'Real Field with 53 bits of precision'
+a + RR(1) => TypeError: unsupported operand parent(s) for +: 'Number Field in a with defining polynomial x^2 - 2' and 'Real Field with 53 bits of precision'
+RR.has_coerce_map_from(E) => AttributeError: '_RealField' object has no attribute 'has_coerce_map_from'
+RR.has_coerce_map_from(K) => AttributeError: '_RealField' object has no attribute 'has_coerce_map_from'
+x + a => 2*a | parent: Number Field in a with defining polynomial x^2 - 2
+GF(5)(3) + 1/2 => TypeError: unsupported operand parent(s) for +: 'Finite Field of size 5' and 'Rational Field'
+GF(5)(3) + GF(7)(1) => TypeError: unsupported operand parent(s) for +: 'Finite Field of size 5' and 'Finite Field of size 7'
+Zmod(6)(1) + Zmod(3)(1) => 2 | parent: Ring of integers modulo 3
+Zmod(3).has_coerce_map_from(Zmod(6)) => True | parent: Integer Ring
+matrix(ZZ,2,[1,2,3,4]) * (1/2) => [1/2   1]
+[3/2   2] | parent: Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+vector(ZZ,[1,2]) * x => (x, 2*x) | parent: Vector space of dimension 2 over Symbolic Ring
+coercion_model.explain(ZZ['x'], QQ) (pushout) => NameError: name 'pushout' is not defined
+pushout(ZZ['x'], QQ['y']) => NameError: name 'pushout' is not defined
+QQ['x'].construction() => AttributeError: 'PolynomialRing_' object has no attribute 'construction'
+parent(ZZ['x'].coerce_map_from(ZZ)) => AttributeError: 'PolynomialRing_' object has no attribute 'coerce_map_from'
+x/2 => 1/2*x | parent: Univariate Polynomial Ring in x over Rational Field
+x//2 => 0 | parent: Univariate Polynomial Ring in x over Integer Ring
+int(2) + x => x + 2 | parent: Univariate Polynomial Ring in x over Integer Ring
+2.5 + x => x + 2.50000000000000 | parent: Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+QQ(1) == ZZ(1) => True | parent: Integer Ring
+a == L(3) => False | parent: Integer Ring

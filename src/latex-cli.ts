@@ -22,7 +22,8 @@ import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
 import { itemKey, MAX_RESULT, WRAPPER_VERSION, depsOf, safeRel, DEPS_MAX, DEPS_BYTES, staleOfSync, readComplete, BLOCKED } from "../web/latex/engine/sagetex.mjs";
 import { PAGE_CSS } from "../web/latex/style";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_EXTS } from "../web/latex/images";
-import { engineInputs, admitInput, INPUT_BOUNDS, type Known } from "../web/latex/inputs";
+import { engineInputs, admitInput, citesDiffer, citesWanted, INPUT_BOUNDS, type Known } from "../web/latex/inputs";
+import { bblFor } from "../web/latex/bib";
 import { checkResult, checkText, lineOf, type CheckResult, type ImageReport } from "../web/latex/check";
 import { applyStep } from "../web/latex/overlay";
 import { splitChunk, tooLargeProblem } from "../web/latex/split";
@@ -180,7 +181,10 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
   //  it by their real paths), until it asks for no new one; a .tex outside the folder reads none)
   const known = new Map<string, Known>();
   let inputBytes = 0;
-  const inputsNow = () => { const ei = engineInputs(doc ?? "/", known, true); return { ei, opt: { files: ei.files, resolve: doc ? ei.resolve : () => ({ why: "the .tex is outside the folder the command runs in" }), jobname: ei.jobname, version: known.size } }; };
+  // (cited: the keys a render cited, when they differ from those the .bbl was first made for (a \cite inside a macro): the
+  //  .bbl made again for them, as LaTeX's second run, citesDiffer)
+  let cited: { all: boolean; keys: string[] } | undefined;
+  const inputsNow = () => { const ei = engineInputs(doc ?? "/", known, true, text, bblFor, cited); return { ei, opt: { files: ei.files, resolve: doc ? ei.resolve : () => ({ why: "the .tex is outside the folder the command runs in" }), jobname: ei.jobname, version: known.size } }; };
   let first: any;
   for (let round = 0; ; round++) {
     const { ei, opt } = inputsNow();
@@ -200,6 +204,7 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
       known.set(w, k);
     }
   }
+  { const { ei } = inputsNow(), want = citesWanted(first.cites); if (citesDiffer(ei.cited, want)) cited = want; }
   let kept = 0;
   for (const name of first.imageRefs as string[]) {
     const c = doc ? imageCandidates(name, doc, dirs) : { ok: false as const, why: "the .tex is outside the folder the command runs in: run it from a folder that holds it" };
@@ -329,7 +334,7 @@ function readResults(file: string): { states: State[]; stale: string | null } {
 // session stopped by the timeout keeps what ran before it. The items' own printing is kept apart from the results.
 // (in DRIVER: a result over its cap, or a plot that isn't an SVG, fails in the script, before the next item runs, as the
 //  editor's does (daybreak3's STOP-RESULT-1 on #985))
-const DRIVER = `import json, io, os, sys, traceback, re
+const DRIVER = `import json, io, os, sys, traceback, re, builtins
 from sagebrush.preparse import preparse as _sbtx_pp
 # (each item compiled as Sage source by the runtime itself, so its code object keeps Sage's semantics when it
 #  runs: 1/3 exact, as in a .sage file; plain exec of preparsed text is Python's, 1/3 a float (#706). Given the
@@ -359,7 +364,9 @@ def _sbtx_deps():
     return sorted(got)
 with open(_sbtx_in) as _sbtx_f:
     _sbtx_items = json.load(_sbtx_f)
-_sbtx_g = dict(globals())
+# (a copy of the Sage session's namespace is a session too: a Sage name not used yet loads at its first use)
+from _sage_lazy import session_copy as _sbtx_copy
+_sbtx_g = _sbtx_copy(globals())
 # (PythonTeX's items: plain Python, not preparsed, in a namespace of their own, as PythonTeX's own session)
 _sbtx_pg = {}
 _sbtx_mg = {}
@@ -375,7 +382,7 @@ for _sbtx_it in _sbtx_items:
     try:
         _sbtx_m = _sbtx_it["mode"]
         _sbtx_py = _sbtx_m[:2] == "py"
-        _sbtx_ev = "eval" if _sbtx_m in ("sage", "plot", "py") else "exec"
+        _sbtx_ev = "eval" if _sbtx_m in ("sage", "plot", "py") else "cell" if _sbtx_m == "block" and _sbtx_cs else "exec"
         _sbtx_s = _sbtx_it["code"].strip() if _sbtx_ev == "eval" else _sbtx_it["code"]
         _sbtx_code = __pyjs_compile_magma__("print " + _sbtx_s.strip() + ";" if _sbtx_m == "magma" else _sbtx_s, "<magma>", "exec") if _sbtx_m[:5] == "magma" else compile(_sbtx_s, "<pythontex>", _sbtx_ev) if _sbtx_py else _sbtx_cs(_sbtx_s, "<sagetex>", _sbtx_ev) if _sbtx_cs else _sbtx_pp(_sbtx_it["code"])
         if _sbtx_m == "sage":
@@ -391,8 +398,18 @@ for _sbtx_it in _sbtx_items:
             exec(_sbtx_code, _sbtx_mg)
             _sbtx_r = {"s": "ok", "latex": _sbtx_buf.getvalue()}
         else:
-            exec(_sbtx_code, _sbtx_pg if _sbtx_py else _sbtx_g)
+            _sbtx_lv = []
+            if _sbtx_ev == "cell":
+                _sbtx_dh = getattr(builtins, "__pyjs_sage_displayhook__", None)
+                builtins.__pyjs_sage_displayhook__ = _sbtx_lv.append
+            try:
+                exec(_sbtx_code, _sbtx_pg if _sbtx_py else _sbtx_g)
+            finally:
+                if _sbtx_ev == "cell":
+                    builtins.__pyjs_sage_displayhook__ = _sbtx_dh
             _sbtx_r = {"s": "ok", "latex": _sbtx_buf.getvalue()} if _sbtx_py else {"s": "ok"}
+            if _sbtx_lv and hasattr(_sbtx_lv[-1], "_repr_svg_"):
+                _sbtx_r["svg"] = _sbtx_lv[-1]._repr_svg_()
     except SystemExit as _sbtx_e:
         # (Magma's ending, as magma's hook raises it: 0 (quit;, exit;) keeps going, else a failure whose message is what
         #  Magma printed; any other item's SystemExit is an error, as before)
@@ -492,7 +509,8 @@ async function runCommand(file: string, text: string, timeout: number, json: boo
       const l = String(g.latex ?? "");
       if (Buffer.byteLength(l) > MAX_RESULT) { states.push({ key, s: "error", msg: `${it.mode === "sage" ? "the result's LaTeX" : it.mode === "py" ? "the result" : "the printed output"} is over ${MAX_RESULT / 1024} KiB` }); failed = true; continue; }
       states.push({ key, s: "ok", latex: l });
-    } else if (it.mode === "plot") {
+    } else if (it.mode === "plot" || (it.mode === "block" && g.svg !== undefined)) {
+      // (a sageblock whose last line is a plot: its SVG, checked as a \sageplot's is)
       const svg = String(g.svg ?? "");
       if (Buffer.byteLength(svg) > SVG_MAX || !/^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/.test(svg)) { states.push({ key, s: "error", msg: Buffer.byteLength(svg) > SVG_MAX ? `the plot's SVG is over ${SVG_MAX / 2 ** 20} MiB` : "the plot isn't an SVG" }); failed = true; continue; }
       states.push({ key, s: "ok", src: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64") });

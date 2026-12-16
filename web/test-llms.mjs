@@ -38,6 +38,8 @@ function served(path) {
   const p = decodeURIComponent(path.replace(/[?#].*$/, ""));
   // the atlas's pages are rendered by the site's Worker (web/site/src/index.ts)
   if (p === "/atlas" || p.startsWith("/atlas/")) return existsSync(join(pub, "atlas", "llms.txt"));
+  // (and so are the deploys' changes, /changes and /changes.json, from the site's /deploys.json: web/changes.ts handleChanges)
+  if (p === "/changes" || p === "/changes/" || p === "/changes.json") return existsSync(join(here, "changes.ts"));
   if (p === "" || p === "/") return existsSync(join(pub, "index.html"));
   if (p.endsWith("/")) return existsSync(join(pub, p, "index.html"));
   // (an article's page, and a docs topic's, is served at its name without .html, as they are linked: web/build-articles.ts's
@@ -69,6 +71,14 @@ else for (const file of ["llms.txt", "board-format.md"]) {
     }
     check(ok, `${file}: ${path}`);
   }
+}
+
+// llms.txt's plotly entry names the renderer that draws its figures, as lib/plotly says: the notebook's lazy
+// Plotly.js bundle since #4702, not the 3D viewer (#4717)
+{
+  const llms = readFileSync(join(here, "llms.txt"), "utf8"), entry = llms.match(/plotly \(only `plotly\.express\.line_3d`[^)]*\)/)?.[0] ?? "";
+  const lib = readFileSync(join(here, "..", "lib", "plotly", "express", "__init__.py"), "utf8");
+  check(/Plotly\.js renderer/.test(lib) && /Plotly\.js renderer/.test(entry) && !/3D viewer/.test(entry), `llms.txt's plotly entry names the Plotly.js renderer: ${entry || "(missing)"}`);
 }
 
 // the example board on the format page: valid JSON, a board, and it renders

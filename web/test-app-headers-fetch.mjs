@@ -36,10 +36,21 @@ const control = block.replace(CANCEL, "");
 ok(control !== block, "the block cancels the body of that fetch (the control takes the cancel out)");
 
 // A server that answers as the app's does: one request at a time, in order, each body written in full (to the
-// socket's end, or until the client goes) before the next request is looked at
-const serve = (page) => new Promise((resolve) => {
+// socket's end, or until the client goes) before the next request is looked at.
+// The page's own fetch of itself (the second request for "/") is answered, and held, deterministically (#7921: on the
+// pretest shadow's c2d-standard-4 the control's fetch ended within the bound, the browser taking in the whole unread
+// body by itself):
+//   - answered only once the import has begun (`began`: the page's "late" request, sent as the import begins), so
+//     that fetch is always in flight when the import begins, as in the app, however fast the page itself loads;
+//   - then held as a full loopback buffer holds the app's server: its headers and first 1 MB written, the rest only
+//     once `release` resolves (the page's diagnosis has reached the report server) or the client goes (the block's
+//     cancel closes the connection). So in the control, whose body is never read, that fetch can't end, and the
+//     server can't move on to the module's request, before the diagnosis is read, however much of the body a browser
+//     would buffer by itself.
+const HOLD_AFTER = 1 << 20;
+const serve = (page, began, release) => new Promise((resolve) => {
   const queue = [], seen = [];
-  let busy = false;
+  let busy = false, pages = 0;
   const pump = async () => {
     if (busy) return;
     busy = true;
@@ -47,11 +58,21 @@ const serve = (page) => new Promise((resolve) => {
       const { sock, path } = queue.shift();
       const body = path === "/" ? page : path === "/mod.js" ? Buffer.from("export const loaded = true;") : Buffer.alloc(0);
       const type = path === "/mod.js" ? "text/javascript" : "text/html";
-      await new Promise((done) => {
-        if (sock.destroyed) return done();
-        sock.once("close", done);
-        sock.write(Buffer.concat([Buffer.from(`HTTP/1.1 200 OK\r\nContent-Type: ${type}\r\nContent-Length: ${body.length}\r\nCache-Control: no-cache\r\n\r\n`), body]), () => { sock.off("close", done); done(); });
+      const head = Buffer.from(`HTTP/1.1 200 OK\r\nContent-Type: ${type}\r\nContent-Length: ${body.length}\r\nCache-Control: no-cache\r\n\r\n`);
+      const held = path === "/" && ++pages === 2;
+      const write = (bytes) => new Promise((done) => {
+        if (sock.destroyed) return done(false);
+        const gone = () => done(false);
+        sock.once("close", gone);
+        sock.write(bytes, () => { sock.off("close", gone); done(true); });
       });
+      if (held) {
+        await new Promise((go) => { if (sock.destroyed) return go(); sock.once("close", go); began.then(go); });
+        if (await write(Buffer.concat([head, body.subarray(0, HOLD_AFTER)]))) {
+          await new Promise((go) => { if (sock.destroyed) return go(); sock.once("close", go); release.then(go); });
+          await write(body.subarray(HOLD_AFTER));
+        }
+      } else await write(Buffer.concat([head, body]));
       seen.push({ path, at: Date.now() });
     }
     busy = false;
@@ -70,7 +91,8 @@ const serve = (page) => new Promise((resolve) => {
 
 // what each page's diagnosis says, sent to a server of its own (the page's may be held)
 const said = [];
-const reports = httpServer((req, res) => { let b = ""; req.on("data", (d) => (b += d)); req.on("end", () => { if (req.method === "POST") said.push(b); res.end(); }); });
+let released = () => {}, begun = () => {};
+const reports = httpServer((req, res) => { let b = ""; req.on("data", (d) => (b += d)); req.on("end", () => { if (req.url === "/late") begun(); if (req.method === "POST") { said.push(b); released(); } res.end(); }); });
 await new Promise((r) => reports.listen(0, "127.0.0.1", r));
 const REPORT = `http://127.0.0.1:${reports.address().port}/`;
 // (a port with nothing listening: a fetch to it must still reject through the block's wrapper)
@@ -100,7 +122,12 @@ setTimeout(async () => {
 // one page in its own Chrome: the paths the server answered, once the page's result is answered or BOUND + 3 s after
 // the page's first answer
 const run = async (b) => {
-  const { server, seen, url } = await serve(pageWith(b));
+  // (the held fetch: answered once the import has begun, released once this page's diagnosis reaches the report server;
+  //  the paths the server answered by then are what the control held, or not)
+  const began = new Promise((r) => (begun = r));
+  let before = null;
+  const release = new Promise((r) => (released = () => { before = seen.map((s) => s.path); r(); }));
+  const { server, seen, url } = await serve(pageWith(b), began, release);
   // (the reports so far: this page's may come before its first answer is written in full, as its script runs first)
   const n = said.length;
   const profile = mkdtempSync(join(tmpdir(), "sb-headers-fetch-"));
@@ -113,13 +140,13 @@ const run = async (b) => {
   server.close();
   rmSync(profile, { recursive: true, force: true });
   const r = said.length > n ? JSON.parse(said.at(-1)) : {};
-  return { paths: seen.map((s) => s.path), held: r.held ?? null, refused: r.refused ?? null, url };
+  return { paths: seen.map((s) => s.path), before: before ?? seen.map((s) => s.path), held: r.held ?? null, refused: r.refused ?? null, url };
 };
 
 const fixed = await run(block);
 ok(fixed.paths.includes("/result?loaded"), "the module the page imports after the block loads: " + JSON.stringify(fixed.paths.slice(0, 6)));
 const held = await run(control);
-ok(held.paths[0] === "/" && !held.paths.includes("/mod.js"), "the control (the body left unread) holds the server, the import's request with it: " + JSON.stringify(held.paths.slice(0, 6)));
+ok(held.before[0] === "/" && !held.before.includes("/mod.js") && held.held !== null, "the control (the body left unread) holds the server, the import's request with it, until its diagnosis is read: " + JSON.stringify(held.before.slice(0, 6)));
 // (the diagnosis: the page's own fetch, answered, its body never read in the control and cancelled in the block)
 const page = (h, u) => (h ?? []).find((l) => l.startsWith(`fetch ${u}: began `)) ?? "";
 ok(/^the import began at \d+ ms$/.test(held.held?.[0] ?? "") && / answered \d+ ms \(200\), body never read$/.test(page(held.held, held.url)),

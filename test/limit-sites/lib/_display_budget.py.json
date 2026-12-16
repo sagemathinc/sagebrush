@@ -1,0 +1,22 @@
+{
+ "lib/_display_budget.py ::  :: LIMITS = {\"steps\": 1 << 23, \"chars\": 1 << 26} #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ },
+ "lib/_display_budget.py ::  :: goes on. Counted from the outermost display. LIMITS is the one setting #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ },
+ "lib/_display_budget.py :: _charge :: if _spent[0] > LIMITS[\"steps\"] or _spent[1] > LIMITS[\"chars\"]: #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ },
+ "lib/_display_budget.py :: _charge :: raise MemoryError(\"displaying this value takes more than Sagebrush's limit of %d steps or %d characters (%s may be changing it as it is shown)\" % (LIMITS[\"steps\"], LIMITS[\"chars\"], by)) #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ }
+}

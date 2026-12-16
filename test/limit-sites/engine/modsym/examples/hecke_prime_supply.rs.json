@@ -1,0 +1,32 @@
+{
+ "engine/modsym/examples/hecke_prime_supply.rs ::  :: const SIGMA0_MAX: f64 = 1344.0; // max sigma0(n) for n < 2^30 #0": {
+  "class": "none",
+  "owner": "modular symbols",
+  "reason": "a check-only example (the twisted traces' prime supply against L): its max is the largest sigma0 below 2^30 and its loops a level range; it refuses nothing"
+ },
+ "engine/modsym/examples/hecke_prime_supply.rs :: crt_count :: let up = 1.0 + ld + (1.0 + h * lq + 1.0) + 2.0 * (h * ll + 1.0 + SIGMA0_MAX.log2()); #0": {
+  "class": "none",
+  "owner": "modular symbols",
+  "reason": "a check-only example (the twisted traces' prime supply against L): its max is the largest sigma0 below 2^30 and its loops a level range; it refuses nothing"
+ },
+ "engine/modsym/examples/hecke_prime_supply.rs :: main :: for n in 1..=nmax { #0": {
+  "class": "none",
+  "owner": "modular symbols",
+  "reason": "a check-only example (the twisted traces' prime supply against L): its max is the largest sigma0 below 2^30 and its loops a level range; it refuses nothing"
+ },
+ "engine/modsym/examples/hecke_prime_supply.rs :: main :: let mut es: Vec<u64> = (1..=nmax).map(eisenstein_exponent).collect(); #0": {
+  "class": "none",
+  "owner": "modular symbols",
+  "reason": "a check-only example (the twisted traces' prime supply against L): its max is the largest sigma0 below 2^30 and its loops a level range; it refuses nothing"
+ },
+ "engine/modsym/examples/hecke_prime_supply.rs :: main :: let nmax: u64 = std::env::args().nth(1).map_or(200, |s| s.parse().unwrap()); #0": {
+  "class": "none",
+  "owner": "modular symbols",
+  "reason": "a check-only example (the twisted traces' prime supply against L): its max is the largest sigma0 below 2^30 and its loops a level range; it refuses nothing"
+ },
+ "engine/modsym/examples/hecke_prime_supply.rs :: main :: println!(\"worst: N={} k={} new_only={}: ledger threshold {:.3e} bytes = {:.2} PiB (bracket up to {:.3e})\", w.1, w.2, w.3, w.0 as f64, w.0 as f64 / 2f64.powi(50), w.4 as f64); #0": {
+  "class": "none",
+  "owner": "modular symbols",
+  "reason": "a check-only example (the twisted traces' prime supply against L): its max is the largest sigma0 below 2^30 and its loops a level range; it refuses nothing"
+ }
+}

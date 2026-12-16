@@ -1,0 +1,7 @@
+{
+ "engine/modsym/src/linalg.rs :: sparse_echelon :: pub const MAX_HECKE_PRIME: u64 = 1 << 30; #0": {
+  "class": "3",
+  "owner": "modular symbols",
+  "row": "inv-42"
+ }
+}

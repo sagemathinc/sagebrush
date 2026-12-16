@@ -30,8 +30,15 @@ def run(cmd, f):
     return p.returncode, p.stdout.decode(errors="replace"), p.stderr.decode(errors="replace")
 
 
+# (a file whose first line says so keeps its hand-written expected output: rows where Magma 2.18-5 is
+# mathematically wrong and the newer Magma is followed)
+HAND = "// expected output written by hand"
+
 if "--regen" in sys.argv:
     for f in files:
+        if open(os.path.join(HERE, f)).readline().startswith(HAND):
+            print("%-24s kept (written by hand)" % f)
+            continue
         code, out, err = run([MAGMA, "-b", f], f)
         if code:
             sys.exit("magma failed on %s:\n%s" % (f, err[-2000:]))

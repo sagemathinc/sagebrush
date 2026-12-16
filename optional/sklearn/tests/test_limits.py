@@ -1,0 +1,108 @@
+# The opt-in budgets (sagebrush.limit, set by test_limits.limits.json): an
+# allocation sized by a count beyond the input's own is refused with
+# MemoryError before it is made; at the limit, it is made.
+import warnings
+
+import numpy as np
+import sagebrush
+from sklearn.dummy import DummyClassifier, DummyRegressor
+from sklearn.metrics import confusion_matrix
+from sklearn.model_selection import StratifiedKFold
+from sklearn.preprocessing import OneHotEncoder, PolynomialFeatures
+from sklearn.utils import resample, shuffle
+from _cases import case
+
+warnings.simplefilter("ignore")
+
+case("limits", lambda: (sagebrush.limit("sklearn.matrix_cells"), sagebrush.limit("sklearn.resample_samples")))
+# confusion_matrix: n_labels ** 2 cells
+case("cm-10-labels", lambda: confusion_matrix(list(range(10)), list(range(10))).shape)
+case("cm-11-labels", lambda: confusion_matrix(list(range(11)), list(range(11))))
+case("cm-labels-given", lambda: confusion_matrix([0, 1], [0, 1], labels=list(range(11))))
+# StratifiedKFold: n_splits x n_classes
+y = [0] * 10 + list(range(1, 11))
+X = np.zeros((len(y), 1))
+case("skf-9x11", lambda: len(list(StratifiedKFold(n_splits=9).split(X, y))))
+case("skf-10x11", lambda: list(StratifiedKFold(n_splits=10).split(X, y)))
+# the Dummy estimators: n_samples x n_classes or n_outputs
+clf = DummyClassifier(strategy="uniform", random_state=0).fit(np.zeros((10, 1)), list(range(10)))
+case("dummy-proba-10x10", lambda: clf.predict_proba(np.zeros((10, 1))).shape)
+case("dummy-proba-11x10", lambda: clf.predict_proba(np.zeros((11, 1))))
+case("dummy-predict-101", lambda: clf.predict(np.zeros((101, 1))))
+# (strategy="constant" with a longer constant set after fit: n_samples x its size)
+cc = DummyClassifier(strategy="constant", constant=0).fit([[0], [1]], [0, 1]).set_params(constant=[0, 1])
+case("dummy-constant-list-50x2", lambda: cc.predict(np.zeros((50, 1))).shape)
+case("dummy-constant-list-51x2", lambda: cc.predict(np.zeros((51, 1))))
+reg = DummyRegressor().fit(np.zeros((4, 1)), np.zeros((4, 2)))
+case("dummy-reg-50x2", lambda: reg.predict(np.zeros((50, 1))).shape)
+case("dummy-reg-51x2", lambda: reg.predict(np.zeros((51, 1))))
+# resample: only the samples past the input's own are charged
+case("resample-50", lambda: len(resample(list(range(10)), n_samples=50, random_state=0)))
+case("resample-51", lambda: resample(list(range(10)), n_samples=51, random_state=0))
+case("resample-input-sized", lambda: len(resample(list(range(200)), random_state=0)))
+case("shuffle-input-sized", lambda: len(shuffle(list(range(200)), random_state=0)))
+# a count's factors are multiplied as Python ints: a NumPy integer n_samples (a
+# virtual X's shape[0]) can't wrap n_samples x width around to a small or
+# negative count, so the allocator is never reached
+
+
+class Virtual:
+    def __init__(self, n):
+        self.shape = (n, 1)
+
+
+def refused_before(names, fn):
+    """fn's exception and the NumPy allocators among `names` it reached (each replaced by one that refuses)."""
+    hits = []
+    saved = {n: getattr(np, n) for n in names}
+
+    def stub(n):
+        def f(*args, **kwargs):
+            hits.append(n)
+            raise RuntimeError("np.%s reached" % n)
+        return f
+
+    for n in names:
+        setattr(np, n, stub(n))
+    try:
+        fn()
+        return ("no exception", hits)
+    except Exception as e:
+        return (type(e).__name__, str(e), hits)
+    finally:
+        for n, f in saved.items():
+            setattr(np, n, f)
+
+
+big = Virtual(np.int64(1 << 62))
+allocators = ["tile", "full", "zeros", "ones", "vstack"]
+case("dummy-constant-list-int64-rows", lambda: refused_before(allocators, lambda: cc.predict(big)))
+clf2 = DummyClassifier(strategy="uniform", random_state=0).fit(np.zeros((2, 1)), [0, 1])
+case("dummy-proba-int64-rows", lambda: refused_before(allocators, lambda: clf2.predict_proba(big)))
+mf2 = DummyClassifier(strategy="most_frequent").fit(np.zeros((2, 1)), [[0, 1], [1, 0]])
+case("dummy-most-frequent-int64-rows", lambda: refused_before(allocators, lambda: mf2.predict(big)))
+case("dummy-reg-int64-rows", lambda: refused_before(allocators, lambda: reg.predict(big)))
+# (confusion_matrix's n_labels and StratifiedKFold's n_classes are Python ints, and n_splits is at most a class's
+# size: neither product can wrap there; the shared check, with two NumPy integer factors)
+from sklearn import _sk_limits
+case("budget-int64-factors", lambda: _sk_limits.budget(
+    _sk_limits.MATRIX_CELLS, (np.int64(1 << 62), np.int64(4)), "two NumPy integer factors"))
+
+# The polynomial feature counts are C(3 + d, d), including bias.
+poly = PolynomialFeatures(3).fit(np.ones((1, 3)))
+case("poly-5x20", lambda: poly.transform(np.ones((5, 3))).shape)
+case("poly-6x20", lambda: poly.transform(np.ones((6, 3))))
+wide = PolynomialFeatures(4).fit(np.ones((1, 3)))
+case("poly-powers-35x3", lambda: wide.powers_)
+# A minimum degree drops columns only after the full expansion is allocated.
+trimmed = PolynomialFeatures((3, 3), include_bias=False).fit(np.ones((1, 3)))
+case("poly-trimmed", lambda: trimmed.transform(np.ones((6, 3))))
+encoder = OneHotEncoder(categories=[list(range(10))], sparse_output=False).fit([[0]])
+case("onehot-10x10", lambda: encoder.transform(np.zeros((10, 1))).shape)
+case("onehot-11x10", lambda: encoder.transform(np.zeros((11, 1))))
+# A wide string or a shaped output dtype would multiply every cell past the count charged: refused before any
+# allocator (the shaped one as NumPy spells it, a tuple: Sagebrush's np.dtype has no subarray dtypes)
+wide_str = OneHotEncoder(categories=[[0, 1]], sparse_output=False, dtype="U1000").fit([[0]])
+case("onehot-string-dtype", lambda: refused_before(allocators, lambda: wide_str.transform([[0], [1]])))
+shaped = OneHotEncoder(categories=[[0, 1]], sparse_output=False, dtype=(np.float64, (1000,))).fit([[0]])
+case("onehot-shaped-dtype", lambda: refused_before(allocators, lambda: shaped.transform([[0], [1]])))

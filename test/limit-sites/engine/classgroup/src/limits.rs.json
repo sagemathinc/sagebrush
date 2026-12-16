@@ -1,0 +1,55 @@
+{
+ "engine/classgroup/src/limits.rs :: round_limit :: ROUNDS.with(|r| r.get()).unwrap_or(usize::MAX) #0": {
+  "class": "3",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/limits.rs :: round_limit :: pub fn round_limit() -> usize { #0": {
+  "class": "3",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/limits.rs :: searches_honour_an_explicit_limit_and_converge_without_one :: fn searches_honour_an_explicit_limit_and_converge_without_one() { #0": {
+  "class": "none",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/limits.rs :: searches_honour_an_explicit_limit_and_converge_without_one :: let e = with_round_limit(0, || crate::api::bnf(&poly(&[-5, 0, 0, 1])).map(|_| ())).unwrap_err().to_string(); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/limits.rs :: searches_honour_an_explicit_limit_and_converge_without_one :: let e = with_round_limit(0, || crate::api::quadratic(&BigInt::from(-1000003)).map(|_| ())).unwrap_err(); #0": {
+  "class": "none",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/limits.rs :: searches_honour_an_explicit_limit_and_converge_without_one :: let e = with_round_limit(0, || crate::api::quadratic(&BigInt::from(1004)).map(|_| ())).unwrap_err(); #0": {
+  "class": "none",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/limits.rs :: unlimited_by_default_and_opt_in :: assert_eq!(round_limit(), usize::MAX); #0": {
+  "class": "none",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/limits.rs :: unlimited_by_default_and_opt_in :: assert_eq!(round_limit(), usize::MAX); #1": {
+  "class": "none",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/limits.rs :: unlimited_by_default_and_opt_in :: assert_eq!(round_limit(), usize::MAX); #2": {
+  "class": "none",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/limits.rs :: unlimited_by_default_and_opt_in :: assert_eq!(with_round_limit(7, round_limit), 7); #0": {
+  "class": "none",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/limits.rs :: unlimited_by_default_and_opt_in :: fn unlimited_by_default_and_opt_in() { #0": {
+  "class": "none",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/limits.rs :: unlimited_by_default_and_opt_in :: let _ = std::panic::catch_unwind(|| with_round_limit(3, || panic!(\"x\"))); #0": {
+  "class": "none",
+  "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/limits.rs :: with_round_limit :: pub fn with_round_limit<T>(rounds: usize, f: impl FnOnce() -> T) -> T { #0": {
+  "class": "3",
+  "owner": "class group/number fields"
+ }
+}

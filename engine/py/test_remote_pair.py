@@ -1131,7 +1131,7 @@ def test_help():
     # sent; William's first try printed the general help, and `remote --help` used to be "unknown argument")
     import subprocess
     env = dict(os.environ, SAGEBRUSH_REMOTE_ORIGIN="https://127.0.0.1:9")  # (nothing listens there: a send would fail)
-    first = "usage: sagebrush remote [--serve-agents --agent-cmd COMMAND]\n"
+    first = "usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-cmd COMMAND] [--allow-agent-endpoint]\n"
     for args, want in ((["remote", "--help"], first), (["remote", "-h"], first),
                        (["remote", "login", "--help"], "usage: sagebrush remote login ")):
         r = subprocess.run([sys.executable, "-m", "sagebrush.cli", *args], capture_output=True, text=True, timeout=60, env=env)
@@ -1150,9 +1150,9 @@ def test_agent_flags_reach_the_relay():
     import tempfile
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, XDG_CONFIG_HOME=d, SAGEBRUSH_REMOTE_ORIGIN="https://127.0.0.1:9")  # (no key, nothing listens)
-        r = subprocess.run([sys.executable, "-m", "sagebrush.cli", "remote", "--serve-agents"], capture_output=True, text=True,
+        r = subprocess.run([sys.executable, "-m", "sagebrush.cli", "remote", "--serve-agents", "--agent-cmd"], capture_output=True, text=True,
                            timeout=60, env=env)
-        assert r.returncode == 2 and "--serve-agents needs --agent-cmd" in r.stderr and "unknown argument" not in r.stderr, (r.returncode, r.stderr)
+        assert r.returncode == 2 and "--agent-cmd needs the agent's command" in r.stderr and "unknown argument" not in r.stderr, (r.returncode, r.stderr)
         assert not os.listdir(d), os.listdir(d)  # (refused before any enrollment)
     import sagebrush.remote.relay as R
     seen, real = [], R.main
@@ -1187,13 +1187,13 @@ def test_version_flag():
     assert r.returncode == 2 and "sagebrush --version" in r.stdout, (r.returncode, r.stdout[:300])
 
 
-def test_install_script():
-    """scripts/install.sh (the future https://sagebrush.space/install.sh), offline with stubs: with uvx it runs the
+def test_remote_script():
+    """scripts/remote.sh (https://get.sagebrush.space/remote.sh), offline with stubs: with uvx it runs the
     latest sagebrush's runner, passing its arguments; with only uv, `uv tool run`; with neither, it installs uv with
     uv's own installer, then runs it; and on Windows shells it refuses, pointing to WSL."""
     import subprocess
     import tempfile
-    script = os.path.join(HERE, "..", "..", "scripts", "install.sh")
+    script = os.path.join(HERE, "..", "..", "scripts", "remote.sh")
     if shutil.which("shellcheck"):
         r = subprocess.run(["shellcheck", script], capture_output=True, text=True)
         assert r.returncode == 0, r.stdout
@@ -1230,7 +1230,7 @@ def test_install_script():
         os.chmod(payload, 0o755)
         installer = 'mkdir -p "$HOME/.local/bin" && cp %s "$HOME/.local/bin/uvx"' % payload
         r, log = run({"curl": 'echo "curl $*" >> "$LOG"; cat <<\'EOF\'\n' + installer + '\nEOF'}, home=home)
-        assert r.returncode == 0 and log.splitlines() == ["curl -LsSf https://astral.sh/uv/install.sh",
+        assert r.returncode == 0 and log.splitlines() == ["curl --proto =https --tlsv1.2 -LsSf https://astral.sh/uv/install.sh",
                                                           "uvx --refresh-package sagebrush sagebrush@latest remote --loopback --port 5"], (r.stderr, log)
         assert "Installing uv" in r.stderr
     finally:

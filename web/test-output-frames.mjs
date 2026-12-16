@@ -25,7 +25,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort } from "./test-port.mjs";
-import { buildOutputShell, hostedShellFiles } from "./output-shell/build.mts";
+import { buildOutputShell, hostedShellFiles, packShell } from "./output-shell/build.mts";
 import { SITES, checkSites } from "./output-shell/sites.mts";
 import { pagePolicy } from "./csp-policy.mts";
 import { scriptHashes } from "./csp.ts";
@@ -78,7 +78,7 @@ const ROGUES = {
   // (commits 300 ms after the render: a message still to come when the set is disposed)
   late: rogue(`(port, r) => setTimeout(() => port.postMessage(JSON.stringify({ v: 1, type: "committed", generation: r.generation, area: r.area, ids: r.outputs.map((x) => x.id), height: 40 })), 300)`),
 };
-const host = await Bun.build({ entrypoints: [join(here, "notebook", "output-frames.js")], target: "browser", format: "esm", define: { __SB_OUTPUT_SHELL__: JSON.stringify(shell.srcdoc) } });
+const host = await Bun.build({ entrypoints: [join(here, "notebook", "output-frames.js")], target: "browser", format: "esm", define: { __SB_OUTPUT_SHELL__: JSON.stringify(packShell(shell.srcdoc)) } });
 if (!host.success) throw new Error(host.logs.join("\n"));
 writeFileSync(join(site, "of.js"), await host.outputs[0].text());
 // (the pages the frames get, as data the page fetches: never inlined in its own script)
@@ -365,6 +365,9 @@ try {
   }
 
   ok(await ev("window.PACKAGED"), "the host module's packaged shell is the built srcdoc (the bundles' __SB_OUTPUT_SHELL__)");
+  // (packShell's NUL marks a "<" taken out: the built pages hold no NUL of their own, so unpacking is exact)
+  ok(!shell.srcdoc.includes("\u0000") && !shell.hosted.includes("\u0000") && packShell(shell.srcdoc).replace(/\u0000(\/?script)/gi, "<$1") === shell.srcdoc && !/<\/?script/i.test(packShell(shell.srcdoc)),
+    "the built shells hold no NUL, and packShell's form has no script tag and unpacks to the very page");
 
   // ---- the hosted variant, cross-site: its headers, no redirect, no cookie, its ancestors
   const direct = await fetch(shellUrl, { redirect: "manual" });
@@ -650,6 +653,21 @@ try {
     await ev(`(window.P = make({ loadMs: 1500 }), window.PA = P.area("p1", box()), PA.show(), PA.render([{ id: "o1", kind: "html", body: "<b>p</b>" }]), 1)`);
     const pe = await ev(`until(() => events.find((e) => e.area === "p1" && (e.type === "committed" || e.type === "error")), 6000)`);
     ok(pe?.type === want, `under the app's page policy ${page === "app.html" ? "listing the shell's hash, a render commits" : "without the shell's hash, the shell doesn't run and the render ends with text"}: ` + JSON.stringify(pe));
+  }
+  // ---- the shell starts only in a frame of opaque origin: on the app's page, whose policy admits its script, a frame
+  // without the sandbox (the app's own origin) runs it and it takes no port, so it never answers; sandboxed, it does
+  {
+    await send("Page.navigate", { url: `${appOrigin}/app.html` });
+    await sleep(200);
+    for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
+    const answered = (sandbox) => ev(`new Promise((done) => {
+      const f = document.createElement("iframe");
+      if (${JSON.stringify(sandbox)} !== null) f.setAttribute("sandbox", ${JSON.stringify(sandbox)});
+      f.onload = () => { const c = new MessageChannel(); c.port1.onmessage = (m) => done(String(m.data).slice(0, 80)); f.contentWindow.postMessage({ sbOutIso: 1 }, "*", [c.port2]); setTimeout(() => done(null), 2500); };
+      f.srcdoc = SHELL; document.body.append(f);
+    })`);
+    const plain = await answered(null), boxed = await answered("allow-scripts");
+    ok(plain === null && /ready/.test(boxed ?? ""), `the shell starts only in a frame of opaque origin: unsandboxed on the app's origin it never answers (${plain}); sandboxed it is ready (${boxed})`);
   }
   ws.close();
 } catch (e) {

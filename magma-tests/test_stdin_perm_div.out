@@ -1,0 +1,23 @@
+(1, 4, 3)
+(1, 3, 4)
+Id(G)
+
+>> x / 2;
+     ^
+Runtime error in '/': Bad argument types
+Argument types given: GrpPermElt, RngIntElt
+
+
+>> 2 / x;
+     ^
+Runtime error in '/': Bad argument types
+Argument types given: RngIntElt, GrpPermElt
+
+
+>> x / z;
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: GrpPermElt, GrpPermElt
+
+(1, 4, 3)
+END

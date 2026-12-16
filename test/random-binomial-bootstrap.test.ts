@@ -10,7 +10,8 @@ import { join } from "node:path";
 // bootstrap's resamples are SciPy's exactly (the same draws: each case's distribution hash); its values agree
 // to 1e-12 relative, the last bits being where SciPy's own arithmetic differs: ndtri and ndtr in the BCa
 // interval, and NumPy's sums along a strided axis (the two cases of 2-d data, whose distributions are compared
-// by value, not by hash), and np.corrcoef's (the paired BCa case, likewise).
+// by value, not by hash), and np.corrcoef's (the paired BCa case, likewise).  The Generator's argument
+// contracts (test/random_contract_cases.py) are NumPy's exactly: results, error types and messages.
 const ROOT = join(__dirname, "..", "..");
 const CLI = join(__dirname, "..", "src", "cli.js");
 const oracle = JSON.parse(readFileSync(join(ROOT, "test", "stats-oracle.json"), "utf8"));
@@ -50,6 +51,13 @@ for cid, code in ns["CASES"]:
 test("numpy.random binomial: NumPy's draws exactly, the RandomState's and the Generator's, and the stream after", () => {
   const want = oracle["random_binomial_cases.py"];
   const got = runCases("random_binomial_cases.py");
+  assert.deepEqual(Object.keys(got).sort(), Object.keys(want).sort());
+  for (const cid of Object.keys(want)) assert.deepEqual(got[cid], want[cid], cid);
+});
+
+test("numpy.random.Generator's contracts as NumPy's: integers' dtype and bounds, uniform's interval, the axis of shuffle, permutation, permuted and choice", () => {
+  const want = oracle["random_contract_cases.py"];
+  const got = runCases("random_contract_cases.py");
   assert.deepEqual(Object.keys(got).sort(), Object.keys(want).sort());
   for (const cid of Object.keys(want)) assert.deepEqual(got[cid], want[cid], cid);
 });

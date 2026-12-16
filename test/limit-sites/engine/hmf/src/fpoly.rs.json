@@ -1,0 +1,17 @@
+{
+ "engine/hmf/src/fpoly.rs :: reconstruct :: pub const MAX_BITS: u64 = 1 << 18; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-39"
+ },
+ "engine/hmf/src/fpoly.rs :: shift_sequence_is_representable :: assert_eq!(shift_at(u64::MAX - 1), -i64::MAX); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "u64::MAX, usize::MAX and i64::MAX are the shift count's saturation and the shift range's ends in a unit test of their representability; they cap nothing"
+ },
+ "engine/hmf/src/fpoly.rs :: shift_sequence_is_representable :: assert_eq!(shift_at(u64::MAX - 2), i64::MAX); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "u64::MAX, usize::MAX and i64::MAX are the shift count's saturation and the shift range's ends in a unit test of their representability; they cap nothing"
+ }
+}

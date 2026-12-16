@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // The multiprecision core's state across calls and across imports of mpmath (design/mpmath-core.md §4.3, §4.6),
@@ -89,11 +90,30 @@ const exempt = (python: string, core: string): string | null => {
   return r ? r.id : null;
 };
 
+// A directed power where the core is on the true value's side and mpmath 1.3.0 is not (#2411): a row may
+// differ only when conformance.py's judge-pow (fuzz.py's rule, rebuilding the row's operands) finds the
+// core's value the certified directed rounding of s^t and the python backend's not.
+const judgePow = (rows: string[]): string[] => {
+  if (rows.length === 0) return [];
+  const dir = mkdtempSync(join(tmpdir(), "judge-pow-"));
+  try {
+    writeFileSync(join(dir, "rows.txt"), rows.join("\n") + "\n");
+    return script("python", ["conformance.py", "judge-pow", join(dir, "rows.txt")]).filter((l) => l !== "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
 test("the conformance list after mpmath was used and imported again: the core prints what the python backend prints", () => {
   const want = script("python", ["conformance.py", "gen"]), got = script("sagebrush", ["conformance.py", "gen", "--reimport"]);
   assert.ok(want.length > 20000);
-  const i = want.findIndex((l, j) => l !== got[j] && exempt(l, got[j] ?? "") === null);
-  assert.ok(i < 0 && want.length === got.length, i < 0 ? `${want.length} vs ${got.length} lines` : `line ${i + 1}: python ${want[i]?.slice(0, 200)}, core ${got[i]?.slice(0, 200)}`);
+  assert.equal(want.length, got.length);
+  const differ = want.map((l, j) => [l, got[j]]).filter(([l, g]) => l !== g && exempt(l, g) === null);
+  // (the rest only where the judge passes each; today exactly one row, mpmath 1.3.0 below the true value)
+  const judged = judgePow(differ.map(([l, g]) => `${l.split("\t")[0]}\t${l.split("\t")[1]}\t${g.split("\t")[1]}`));
+  const failed = judged.filter((v) => !v.startsWith("pass "));
+  assert.deepEqual(failed, [], `python ${differ[0]?.[0]?.slice(0, 200)}, core ${differ[0]?.[1]?.slice(0, 200)}`);
+  assert.deepEqual(judged, ["pass 53u neg.__rpow__(intbig)"]);
 });
 
 test("the 1.4.1 special values the references don't have yet (bench/mpmath/exempt-141.json): the core's exact values, one row per rule", () => {
@@ -132,7 +152,18 @@ test("the exemption list's reach (bench/mpmath/exempt-141.json): each pattern ma
   }
   assert.equal(exempt("53n one.__pow__(two)\tmpf(0,1,0,1)", "53n one.__pow__(two)\tmpf(0,3,0,2)"), null);
   // (the fuzz rules: fuzz.py's own rows, positive and negative, for each pattern and its value check)
-  assert.ok(script("python", ["fuzz.py", "selftest"]).includes("selftest: 13 rows, 0 wrong"));
+  const selftest = script("python", ["fuzz.py", "selftest"]);
+  assert.ok(selftest.includes("selftest: 13 rows, 0 wrong"));
+  // (the correctly rounded rule, mpmath/mpmath#1251: a mismatch passes only where the core is right)
+  assert.ok(selftest.includes("selftest correctly rounded: 11 rows, 0 wrong"));
+  // (the directed power rule, #2411: only the certified directed rounding passes, where the reference's isn't)
+  assert.ok(selftest.includes("selftest pow: 18 rows, 0 wrong"));
+  // (judge-pow on conformance rows: the right core value passes; the reference's value, one unit above the
+  // right one, a nearest row and a pow-one-zero row fail)
+  const key = "53u neg.__rpow__(intbig)", ref = "mpf(0,1a452e06e6b9cf,-62,35)", right = "mpf(0,1a452e06e6b9d,-5e,31)";
+  assert.deepEqual(judgePow([`${key}\t${ref}\t${right}`, `${key}\t${right}\t${ref}`, `${key}\t${ref}\tmpf(0,1a452e06e6b9e,-5e,31)`,
+    `53n neg.__rpow__(intbig)\t${ref}\t${right}`, "53u one.__pow__(inf)\tmpf(0,0,-7b,-1)\tmpf(0,1,0,1)"]),
+  [`pass ${key}`, `fail ${key}`, `fail ${key}`, "fail 53n neg.__rpow__(intbig)", "fail 53u one.__pow__(inf)"]);
 });
 
 test("the fuzzer's cases in a shuffled order, in one session on the core: the same lines as in their own order", () => {

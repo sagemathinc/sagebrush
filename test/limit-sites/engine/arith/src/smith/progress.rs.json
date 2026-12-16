@@ -1,0 +1,77 @@
+{
+ "engine/arith/src/smith/progress.rs ::  :: budget: u64, #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's remaining forecast (a phase's budget of work units, an estimate for the ETA): observation only, never a cap or a refusal"
+ },
+ "engine/arith/src/smith/progress.rs ::  :: pub const BEFORE_DONE: f64 = (u32::MAX as f64 - 1.0) / u32::MAX as f64; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's largest fraction before success (one u32 step below 1): a reported value's cap, refuses nothing"
+ },
+ "engine/arith/src/smith/progress.rs ::  :: pub const THRESHOLD: u64 = 1 << 16; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's size gate (2^16 limb-entries, from sizes): below it no progress call is opened; observation only, refuses nothing"
+ },
+ "engine/arith/src/smith/progress.rs :: core_budget :: pub(crate) fn core_budget(units: u64) { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's remaining forecast: route 3's core budget from T's own stage 2 (an estimate for the ETA): observation only, never a cap or a refusal"
+ },
+ "engine/arith/src/smith/progress.rs :: fraction :: let active = budget.saturating_sub(spent).max(spent / 4); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's remaining forecast (a phase's budget of work units, an estimate for the ETA): observation only, never a cap or a refusal"
+ },
+ "engine/arith/src/smith/progress.rs :: fraction :: pub fn fraction(done: u64, phase_start: u64, budget: u64, future: u64) -> Option<f64> { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's remaining forecast (a phase's budget of work units, an estimate for the ETA): observation only, never a cap or a refusal"
+ },
+ "engine/arith/src/smith/progress.rs :: open :: budget: 0, #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's remaining forecast (a phase's budget of work units, an estimate for the ETA): observation only, never a cap or a refusal"
+ },
+ "engine/arith/src/smith/progress.rs :: phase :: pub(crate) fn phase(stage: &str, index: u64, count: Option<u64>, budget: u64, future: u64) { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's remaining forecast (a phase's budget of work units, an estimate for the ETA): observation only, never a cap or a refusal"
+ },
+ "engine/arith/src/smith/progress.rs :: phase :: st.budget = scaled(budget); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's remaining forecast (a phase's budget of work units, an estimate for the ETA): observation only, never a cap or a refusal"
+ },
+ "engine/arith/src/smith/progress.rs :: phase :: st.first = Some(done.saturating_add(st.budget).saturating_add(st.future)); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's remaining forecast (a phase's budget of work units, an estimate for the ETA): observation only, never a cap or a refusal"
+ },
+ "engine/arith/src/smith/progress.rs :: qualifies :: limbs_sum >= THRESHOLD_TEST.with(|t| t.get()).unwrap_or(THRESHOLD) #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's size gate (2^16 limb-entries, from sizes): below it no progress call is opened; observation only, refuses nothing"
+ },
+ "engine/arith/src/smith/progress.rs :: refresh :: let f = if FORCE_NAN.with(|e| e.get()) { valid(f64::NAN) } else { fraction(done, st.phase_start, st.budget, st.future) }; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's remaining forecast (a phase's budget of work units, an estimate for the ETA): observation only, never a cap or a refusal"
+ },
+ "engine/arith/src/smith/progress.rs :: route3_active :: let budget = active.as_ref().and_then(|a| st.named.iter().find(|(n, _)| n == a)).map_or(0, |x| x.1); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's remaining forecast (a phase's budget of work units, an estimate for the ETA): observation only, never a cap or a refusal"
+ },
+ "engine/arith/src/smith/progress.rs :: route3_active :: st.budget = budget; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's remaining forecast (a phase's budget of work units, an estimate for the ETA): observation only, never a cap or a refusal"
+ },
+ "engine/arith/src/smith/progress.rs :: route3_active :: st.future = all.saturating_sub(budget); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's remaining forecast (a phase's budget of work units, an estimate for the ETA): observation only, never a cap or a refusal"
+ }
+}

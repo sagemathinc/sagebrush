@@ -191,7 +191,7 @@ export class FakeGateway {
     const it = i >= 0 ? this.intercepts.splice(i, 1)[0] : null;
     const skip = it?.opts.respond && it.opts.skip !== false;
     const body = init.body ? JSON.parse(init.body) : null;
-    let res = skip ? null : await this.route(method, path, u, body, signal);
+    let res = skip ? null : await this.route(method, path, u, body, signal, init);
     it?.opts.after?.();
     if (it?.opts.respond) res = this.json(it.opts.respond.status, it.opts.respond.body);
     else if (it?.opts.mutate && res) {
@@ -522,5 +522,165 @@ export class FakeGateway {
       epoch: b.epoch, state: "ready", incarnation: b.incarnation, applied_before_takeover: applied, in_flight: this.inFlight ?? [],
       ...(from !== null && fence ? { continuity: { from_epoch: from, sole: this.faults.soleAlways || this.sole(b, body.client, fence, from) } } : {}),
     });
+  }
+}
+
+/**
+ * A shared kernel session's gateway in --pages mode (design/shared-kernel-session.md §5-6), for the page's tests: one
+ * binding for the session, many attachments, one session-wide driver {actor, page, epoch}, observers' binds, the
+ * not-driver / stale / barrier / not-allowed refusals, the person's takeover and handover, an agent's takeover only
+ * when nobody drives, the barrier while an interrupted run ends, and g.watch (a snapshot, then entries).
+ *
+ *   const fake = new FakeSharedGateway();
+ *   const person = fake.attach("person");          // {page, fetch}: one attachment, its actor as the host assigned it
+ *   const agent = fake.attach("agent:a1");
+ */
+export class FakeSharedGateway extends FakeGateway {
+  constructor(opts) {
+    super(opts);
+    this.attachments = new Map(); // page -> {actor, page}
+    this.nextPage = 1;
+    this.driver = null; // {actor, page, epoch}
+    this.epoch = 1;
+    this.barrier = null; // a request
+    this.watchSeq = 0;
+    this.watchEntries = [];
+    this.watchListeners = new Set();
+    this.watchFaults = { slowAfter: null, page: null }; // (end a watch with streamError "slow" after this many entries; only page's, if set)
+  }
+
+  /** One attachment: its page number and a fetch that speaks as it. */
+  attach(actor) {
+    const a = { actor, page: this.nextPage++ };
+    this.attachments.set(a.page, a);
+    return { ...a, fetch: (url, init) => this.handle(String(url), { ...(init ?? {}), attachment: a }) };
+  }
+
+  /** The host closes an attachment (it left, or was revoked): a driver's close is a driver change. */
+  detach(page) {
+    this.attachments.delete(page);
+    if (this.driver?.page === page) this.changeDriver(null, "close");
+  }
+
+  driverOf() { return this.driver ? { ...this.driver } : null; }
+  binding() {
+    if (!this.bindings.size) {
+      const b = { binding: "b1", epoch: this.epoch, incarnation: 1, restartVersion: 0, state: "ready", busy: null, client: null, applied: [], history: [] };
+      this.bindings.set("b1", b);
+    }
+    return this.bindings.get("b1");
+  }
+
+  watchEmit(entry) {
+    const e = { seq: ++this.watchSeq, ...entry };
+    this.watchEntries.push(e);
+    for (const f of this.watchListeners) f(e);
+  }
+
+  // (every change of driver: a run in flight is interrupted and holds a barrier until it ends; the epoch moves on)
+  changeDriver(to, why) {
+    const b = this.binding();
+    const from = this.driver;
+    const run = b.busy && this.runs.get(b.busy);
+    let interrupted = null;
+    if (run && !run.outcome) {
+      interrupted = run.request;
+      this.barrier = run.request;
+      this.watchEmit({ barrier: run.request });
+      // (the interrupt ends it in a moment: then the barrier clears)
+      queueMicrotask(() => {
+        if (!run.outcome) this.terminal(b, run, { status: "error", ename: "KeyboardInterrupt", ms: 1, transition: why, by: to?.actor ?? from?.actor ?? null });
+        run.kill?.();
+      });
+    }
+    this.epoch++;
+    b.epoch = this.epoch;
+    this.driver = to ? { actor: to.actor, page: to.page, epoch: this.epoch } : null;
+    this.watchEmit({ driver: this.driverOf() });
+    this.watchEmit({ transition: { from: from ? { actor: from.actor, page: from.page } : null, to: to ? { actor: to.actor, page: to.page } : null, interrupted } });
+  }
+
+  terminal(b, run, outcome) {
+    const had = run.outcome;
+    super.terminal(b, run, outcome);
+    if (had) return;
+    this.watchEmit({ run: { request: run.request, actor: run.actor ?? null, state: "done" } });
+    if (this.barrier === run.request) {
+      this.barrier = null;
+      this.watchEmit({ barrier: null });
+    }
+  }
+
+  async route(method, path, u, body, signal, init) {
+    const a = init?.attachment;
+    if (!a || !this.attachments.has(a.page)) return this.json(403, { error: "no-attachment" });
+    const self = { actor: a.actor, page: a.page };
+    const b = this.binding();
+    let m;
+    if (method === "POST" && path === "/bindings") {
+      return this.json(200, { binding: b.binding, role: "observer", self, driver: this.driverOf(), epoch: this.epoch, incarnation: b.incarnation, state: "ready" });
+    }
+    if (method === "GET" && path === `/bindings/${b.binding}/watch`) return this.watchStream(self, Number(u.searchParams.get("after")) || 0, signal);
+    if ((m = path.match(/^\/bindings\/([^/]+)\/(takeover|handover)$/)) && method === "POST") {
+      if (m[2] === "takeover") {
+        if (this.barrier) return this.json(409, { error: "barrier", run: this.barrier });
+        if (a.actor !== "person" && this.driver) return this.json(409, { error: "not-allowed", driver: this.driverOf() });
+        if (this.driver?.page !== a.page) this.changeDriver(a, "takeover");
+        return this.json(200, { role: "owner", self, driver: { actor: a.actor, page: a.page }, epoch: this.epoch, barrier: this.barrier });
+      }
+      if (a.actor !== "person" || this.driver?.page !== a.page) return this.json(409, { error: "not-driver", driver: this.driverOf() });
+      if (this.barrier) return this.json(409, { error: "barrier", run: this.barrier });
+      const to = [...this.attachments.values()].filter((x) => x.actor === `agent:${body?.to}`);
+      if (to.length !== 1) return this.json(404, { error: "no-attachment" });
+      this.changeDriver(to[0], "handover");
+      return this.json(200, { driver: { actor: to[0].actor, page: to[0].page }, epoch: this.epoch });
+    }
+    if ((m = path.match(/^\/bindings\/([^/]+)\/(runs|interrupt|restart|complete)$/)) && method === "POST") {
+      if (this.driver?.page !== a.page) return this.json(409, { error: "not-driver", driver: this.driverOf() });
+      if (this.barrier) return this.json(409, { error: "barrier", run: this.barrier });
+      if (body?.epoch !== this.epoch) return this.json(409, { error: "stale" });
+      const res = await super.route(method, path, u, body, signal, init);
+      if (m[2] === "runs" && res.status === 202) {
+        const run = this.runs.get(body.request);
+        if (run && !run.actor) {
+          run.actor = a.actor;
+          this.watchEmit({ run: { request: run.request, actor: a.actor, state: "running" } });
+        }
+      }
+      return res;
+    }
+    return super.route(method, path, u, body, signal, init);
+  }
+
+  watchStream(self, after, signal) {
+    const fake = this;
+    let listener = null, sent = 0;
+    const body = new ReadableStream({
+      start(controller) {
+        signal?.addEventListener?.("abort", () => { fake.watchListeners.delete(listener); try { controller.error(abortError()); } catch {} }, { once: true });
+        const out = (e) => controller.enqueue(enc.encode(`id: ${e.seq}\ndata: ${JSON.stringify(e)}\n\n`));
+        const send = (e) => {
+          if (e.seq <= after) return;
+          out(e);
+          if (fake.watchFaults.slowAfter !== null && (fake.watchFaults.page === null || fake.watchFaults.page === self.page) && ++sent >= fake.watchFaults.slowAfter) {
+            fake.watchFaults.slowAfter = null;
+            fake.watchListeners.delete(listener);
+            controller.enqueue(enc.encode(`data: ${JSON.stringify({ seq: e.seq, streamError: "slow" })}\n\n`));
+            controller.close();
+            return "ended";
+          }
+        };
+        // (a cursor inside the retained entries: replay; else a snapshot first)
+        if (after === 0 || after < (fake.watchEntries[0]?.seq ?? 1) - 1) {
+          out({ seq: fake.watchSeq, self, driver: fake.driverOf(), run: fake.binding().busy ?? null, barrier: fake.barrier });
+          after = fake.watchSeq;
+        }
+        for (const e of fake.watchEntries) if (send(e)) return;
+        listener = (e) => send(e);
+        fake.watchListeners.add(listener);
+      },
+      cancel() { fake.watchListeners.delete(listener); },
+    });
+    return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream", "DPoP-Nonce": this.nonce } });
   }
 }

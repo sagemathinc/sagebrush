@@ -1,0 +1,73 @@
+# Cancels merge-queue runs whose queue group no longer exists (issue #3494).  When the merge queue drops or rebuilds
+# a group (a failure ahead of it, a dequeue, a reorder), GitHub deletes the group's gh-readonly-queue/... branch but
+# doesn't cancel the runs already started for it: they keep their runners and can never merge anything.  On Dec 2 2026
+# 92 of 115 open merge_group runs were such runs, and the live groups waited two hours for runners.
+#
+# One pass: the open merge_group runs, then (read after them, so a live group's branch, made before its run, is always
+# seen) the gh-readonly-queue branches; a run is cancelled only if its head_branch starts with gh-readonly-queue/ and
+# that branch is absent, and force-cancelled if still not completed a minute later (a cancel doesn't move a job waiting
+# for a self-hosted runner).  No other event's runs are read.  No checkout: nothing of the repository runs here.
+# scripts/test-queue-sweep.mjs runs this step against a stand-in gh with SWEEP_DRY_RUN=1.
+name: queue-sweep
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency:
+  group: queue-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    if: github.repository == 'sagemathinc/sagebrush'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: cancel runs of deleted queue groups
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          runs=$(mktemp) live=$(mktemp)
+          for status in queued in_progress waiting pending requested; do
+            gh api --paginate "repos/$REPO/actions/runs?event=merge_group&status=$status&per_page=100" \
+              --jq '.workflow_runs[] | "\(.id) \(.head_branch)"'
+          done | sort -u > "$runs"
+          gh api --paginate "repos/$REPO/git/matching-refs/heads/gh-readonly-queue/" --jq '.[].ref' \
+            | sed 's#^refs/heads/##' | sort -u > "$live"
+          n=0 forced=0 dead=$(mktemp)
+          while read -r id branch; do
+            case "$branch" in gh-readonly-queue/*) ;; *) continue ;; esac
+            grep -qxF -- "$branch" "$live" && continue
+            echo "cancel $id $branch"
+            echo "$id" >> "$dead"
+            if [ -z "${SWEEP_DRY_RUN:-}" ]; then gh api -X POST "repos/$REPO/actions/runs/$id/cancel" > /dev/null || true; fi
+            n=$((n + 1))
+          done < "$runs"
+          # (a cancel is accepted but doesn't move a job still waiting for a self-hosted runner: a run not completed a
+          # minute later is force-cancelled; its group's branch is gone, so nothing of it can merge)
+          done_n=0 open_n=0
+          if [ -z "${SWEEP_DRY_RUN:-}" ] && [ "$n" -gt 0 ]; then
+            sleep "${SWEEP_GRACE:-60}"
+            while read -r id; do
+              status=$(gh api "repos/$REPO/actions/runs/$id" --jq .status || echo unknown)
+              [ "$status" = completed ] && continue
+              echo "force-cancel $id ($status)"
+              gh api -X POST "repos/$REPO/actions/runs/$id/force-cancel" > /dev/null || true
+              forced=$((forced + 1))
+            done < "$dead"
+            # (success is a run that reached completed, not an accepted request)
+            sleep "${SWEEP_GRACE:-60}"
+            while read -r id; do
+              status=$(gh api "repos/$REPO/actions/runs/$id" --jq .status || echo unknown)
+              if [ "$status" = completed ]; then done_n=$((done_n + 1)); else open_n=$((open_n + 1)); echo "still open: $id ($status)"; fi
+            done < "$dead"
+          fi
+          echo "queue-sweep: $(wc -l < "$runs") open merge_group runs, $(wc -l < "$live") live queue branches; $n of dead groups: $forced force-cancelled, $done_n completed, $open_n still open"

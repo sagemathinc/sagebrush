@@ -146,3 +146,130 @@ export async function fleetFingerprintShown(ctx: FleetCtx, chain: Chain, genesis
   if (alone.hashes[0] !== chain.hashes[0]) core.refuse("bad_form", "not this chain's genesis");
   return core.showFingerprint(await core.fleetFingerprint(ctx.fleet, g));
 }
+
+// ---- "Submit a signed entry" (fleet-key app flows d1 §2, approved Nov 30 2026): the desktop app signs a device-chain
+// entry on its own, offline, and shows it as one line; the person pastes the line on their signed-in page. This reads
+// the line and verifies the entry against the fleet as the page knows it, and returns what it is from its typed fields
+// only. The page shows that and posts the exact bytes only after the person confirms (agents/fleet/client.ts
+// postEntry). Only signed public bytes come through here: no key, no code. Two entries can be submitted, a new fleet's
+// genesis and a lease key pinned by a native device; anything else is refused (the app signs nothing else yet).
+// (here, not in a module of the page's own, because only this verifier uses the fleet core: test-fleet-core.mjs N-1)
+
+/** The line's one form: `entry <the entry's canonical bytes, base64url>`. */
+const LINE_PREFIX = "entry ";
+/** A line longer than this is refused unread: an entry the app signs is a few hundred bytes. */
+const LINE_MAX = 8192;
+
+export type Submittable =
+  | Readonly<{ op: "genesis"; fleet: string; aud: string; deviceId: string; deviceName: string; tier: "native" | "browser"; deviceKey: string; recoveryId: string; fingerprint: string; madeAt: number; authTime: number; bytes: Uint8Array }>
+  | Readonly<{ op: "lease-key"; fleet: string; aud: string; seq: number; leaseId: string; leaseKey: string; leaseKeyId: string; deviceName: string; tier: "native" | "browser"; madeAt: number; authTime: number; bytes: Uint8Array }>;
+
+/** Why a line was refused: a reason this page names, or the core's own reason code. */
+export class NotSubmittable extends Error {
+  constructor(readonly code: string) { super(code); }
+}
+const refuseEntry = (code: string): never => { throw new NotSubmittable(code); };
+const entryCode = (e: unknown) => (e instanceof NotSubmittable ? e.code : e && typeof e === "object" && typeof (e as any).code === "string" && /^[a-z_]{1,40}$/.test((e as any).code) ? (e as any).code : "bad_form");
+
+/** The entry's bytes from a pasted line (surrounding white space ignored), or a refusal (bad_line). */
+export function readLine(line: string): Uint8Array {
+  if (typeof line !== "string" || line.length > LINE_MAX) refuseEntry("bad_line");
+  const t = line.trim();
+  if (!t.startsWith(LINE_PREFIX)) refuseEntry("bad_line");
+  const b = t.slice(LINE_PREFIX.length);
+  if (!b || /\s/.test(b)) refuseEntry("bad_line");
+  try { return fleetCore().unb64(b); } catch { return refuseEntry("bad_line"); }
+}
+
+/**
+ * What a line's entry is, verified for this page's audience and the person's fleet (`mine`: the fleet and its verified,
+ * pinned chain, or null when the person has none). A genesis needs no fleet yet; a lease key must extend `mine` by one
+ * entry, signed by a native device. Its age is checked as the service will, both ways: the entry was made (at_ms)
+ * within ENTRY_SKEW_MS of `now` (entry_time; the service's writers.ts ENTRY_SKEW_MS, refused there as bad_form), and
+ * its sign-in (auth_time_ms) is at most 15 minutes old (stale_auth, the core's AUTH_MAX_AGE_MS). `now` is this page's clock.
+ * `latest` (default `now`) is the latest the service's clock can be, from a slow session read: an entry made just before
+ * it isn't refused as ahead of time, while its age is still judged on the lenient `now` (Codex r2).
+ */
+/** How far an entry's at_ms may be from the service's clock: the service's writers.ts ENTRY_SKEW_MS (5 minutes). */
+export const ENTRY_SKEW_MS = 5 * 60_000;
+
+export async function checkEntry(bytes: Uint8Array, aud: string, mine: { ctx: FleetCtx; chain: Chain } | null, now: number, latest: number = now): Promise<Submittable> {
+  const core = fleetCore();
+  let env: any;
+  try { env = core.parseCanonical(bytes); } catch (e) { return refuseEntry(entryCode(e)); }
+  // (the exact bytes the app signed: canonical, so what is shown is what is posted)
+  if (!core.bytesEqual(core.enc(core.canonText(env)), bytes)) refuseEntry("bad_form");
+  if (env?.type !== "sb.device-chain.v1" || (env?.body?.op !== "genesis" && env?.body?.op !== "lease-key")) refuseEntry("not_submittable");
+  const body = env.body;
+  if (body.aud !== aud) refuseEntry("bad_audience");
+  if (typeof body.at_ms !== "number" || now - body.at_ms > ENTRY_SKEW_MS || body.at_ms - Math.max(now, latest) > ENTRY_SKEW_MS) refuseEntry("entry_time");
+  const ctx = { aud, fleet: body.fleet, now, checkAuthTime: true };
+  if (body.op === "genesis") {
+    if (mine) refuseEntry("has_fleet");
+    let state: any;
+    try { ({ state } = await core.applyChainEntry(null, bytes, ctx)); } catch (e) { return refuseEntry(entryCode(e)); }
+    const fp = core.showFingerprint(await core.fleetFingerprint(body.fleet, bytes));
+    return Object.freeze({
+      op: "genesis", fleet: state.fleet, aud, deviceId: body.device.id, deviceName: body.device.name, tier: body.device.tier,
+      deviceKey: await core.keyId("ed25519", core.unb64(body.device.key, 32)), recoveryId: await core.keyId("ed25519", core.unb64(body.recovery_key.key, 32)),
+      fingerprint: fp, madeAt: body.at_ms, authTime: body.auth_time_ms, bytes,
+    });
+  }
+  if (!mine) refuseEntry("no_fleet");
+  if (body.fleet !== mine!.ctx.fleet) refuseEntry("another_fleet");
+  let state: any;
+  try { ({ state } = await core.applyChainEntry(mine!.chain, bytes, ctx)); } catch (e) { return refuseEntry(entryCode(e)); }
+  const d = state.devices.get(env.signer.id);
+  return Object.freeze({
+    op: "lease-key", fleet: body.fleet, aud, seq: state.seq, leaseId: body.lease_key.id, leaseKey: body.lease_key.key,
+    leaseKeyId: await core.keyId("ed25519", core.unb64(body.lease_key.key, 32)), deviceName: d.name, tier: d.tier, madeAt: body.at_ms, authTime: body.auth_time_ms, bytes,
+  });
+}
+
+// Opening a paired host from the fleet pages (Dec 12 GPU path): where the browser dials it. A host publishes its ways in
+// as a signed sb.host-candidates.v1 list (sagebrush-agent candidates-publish.mjs; the fleet service holds the newest,
+// GET /api/fleet/v1/hosts/<id>/candidates). The service is never trusted for it: the list is verified here against the
+// host's certificate as this page verified it from its own pinned chain (core openHostCandidates: signed by that host's
+// certified key, the certificate the list names, not revoked, inside its window), and only its browser wss ways in are
+// used (core usableCandidates). The channel's path on the host's listener is BROWSER_PATH (listener.mjs).
+/** The host listener's browser path (sagebrush-agent lib/fleet/host/listener.mjs BROWSER_PATH). */
+export const BROWSER_PATH = "/fleet/v1/channel";
+
+/**
+ * The channel URLs for a host, best first: each verified browser way in of its signed list, with the listener's path.
+ * Empty when the host is revoked or the list names no browser way in. Throws the core's refusal when the list doesn't
+ * verify (another host's, an old certificate's, expired, malformed): a list that fails is never partly used.
+ */
+export async function verifiedWayIns(bytes: Uint8Array, ctx: FleetCtx, cert: HostCert, revoked: boolean, now: number): Promise<string[]> {
+  if (revoked) return [];
+  const core = fleetCore();
+  const list = await core.openHostCandidates(bytes, { aud: ctx.aud, fleet: ctx.fleet, cert, hostRevoked: () => revoked, now, current: null });
+  return core.usableCandidates(list, { role: "browser" }).map((c: { addr: string }) => c.addr.replace(/\/+$/, "") + BROWSER_PATH);
+}
+
+/** A live binding of this page's site key, as the page's own verified chain holds it (fleet-site-key.ts). */
+export type SiteBinding = Readonly<{ id: string; device: string; at_ms: number; not_after_ms: number; request: string }>;
+
+/**
+ * The binding the verified `chain` holds for the site key `publicRaw` (its channel-sign key), live at `now`: not ended,
+ * its root device in the chain and not removed, now inside [at_ms, not_after_ms). The newest such, or null. When
+ * `request` is given (a 'done' just answered this page's own request), only a binding made for that request counts.
+ * Nothing here comes from the signer page's message: only the chain, verified from this device's pin.
+ */
+export function bindingFor(chain: Chain, publicRaw: Uint8Array, now: number, request?: string): SiteBinding | null {
+  const c = chain as unknown as { bindings: Map<string, any>; devices: Map<string, { removed: number | null }> };
+  let best: (SiteBinding & { seq: number }) | null = null;
+  for (const [id, b] of c.bindings) {
+    if (b.seq_ended !== null) continue;
+    const root = c.devices.get(b.device);
+    if (!root || root.removed !== null) continue;
+    if (!(now >= b.at_ms && now < b.not_after_ms)) continue;
+    if (request !== undefined && b.request !== request) continue;
+    const k = (b.bound as { purpose: string; raw: Uint8Array }[]).find((x) => x.purpose === "channel-sign");
+    if (!k || k.raw.length !== publicRaw.length || k.raw.some((x, i) => x !== publicRaw[i])) continue;
+    if (!best || b.seq_added > best.seq) best = { id, device: b.device, at_ms: b.at_ms, not_after_ms: b.not_after_ms, request: b.request, seq: b.seq_added };
+  }
+  if (!best) return null;
+  const { seq: _seq, ...out } = best;
+  return Object.freeze(out);
+}

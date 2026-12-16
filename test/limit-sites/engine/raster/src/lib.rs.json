@@ -1,0 +1,12 @@
+{
+ "engine/raster/src/lib.rs ::  :: pub const MAX_AXIS: u32 = 16384; #0": {
+  "class": "1+2",
+  "owner": "raster/image I/O",
+  "row": "inv-31"
+ },
+ "engine/raster/src/lib.rs ::  :: pub const MAX_PIXELS: u64 = 1 << 24; #0": {
+  "class": "1+2",
+  "owner": "raster/image I/O",
+  "row": "inv-31"
+ }
+}

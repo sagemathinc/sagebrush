@@ -1,0 +1,151 @@
+{
+ "cases": [
+  {
+   "id": "table-gap-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n a  bb  \n 1   1  \n"
+  },
+  {
+   "id": "table-gap-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n abb\n 1 1\n"
+  },
+  {
+   "id": "table-one-way-max-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n"
+  },
+  {
+   "id": "table-one-way-max-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na \n1 \n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n"
+  },
+  {
+   "id": "table-one-way-max-plus-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na b c \n1 1 1 \n"
+  },
+  {
+   "id": "table-two-way-max-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n   \n  a\n  b\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 row and 2 columns ]\n"
+  },
+  {
+   "id": "table-two-way-max-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n    x\n  a 1\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 row and 1 column ]\n"
+  },
+  {
+   "id": "table-two-way-max-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n    x y\n  a 1 1\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 row ]\n"
+  },
+  {
+   "id": "table-two-way-max-three",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n    x y\n  a 1 1\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 row ]\n"
+  },
+  {
+   "id": "table-two-way-gap-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n     x  y\n  a  1  1\n  b  1  1\n"
+  },
+  {
+   "id": "table-three-by-three-named-truncation-grid",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    Cols\nRows\n   a\n   b\n   c\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 rows and 3 columns ]\n    Cols\nRows x\n   a 1\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 rows and 2 columns ]\n    Cols\nRows x y\n   a 1 0\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 rows and 1 column ]\n    Cols\nRows x y z\n   a 1 0 0\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 rows ]\n    Cols\nRows x y z\n   a 1 0 0\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 rows ]\n    Cols\nRows x y z\n   a 1 0 0\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 rows ]\n    Cols\nRows x y z\n   a 1 0 0\n   b 0 1 0\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 row ]\n    Cols\nRows x y z\n   a 1 0 0\n   b 0 1 0\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 row ]\n    Cols\nRows x y z\n   a 1 0 0\n   b 0 1 0\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 row ]\n    Cols\nRows x y z\n   a 1 0 0\n   b 0 1 0\n   c 0 0 1\n"
+  },
+  {
+   "id": "table-option-max",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na \n1 \n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n"
+  },
+  {
+   "id": "table-null-gap-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na \n1 \n"
+  },
+  {
+   "id": "table-empty-unused-invalid-gap",
+   "status": 0,
+   "stderr": "",
+   "stdout": "< table of extent 0 >\n< table of extent 0 >\n"
+  },
+  {
+   "id": "table-wide-gap-column-blocks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n         x\n  a      1\n  b      0\n   \n         y\n  a      0\n  b      1\n"
+  },
+  {
+   "id": "table-gap-wider-than-line-single-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n                       x\n  a                    1\n  b                    0\n   \n                       y\n  a                    0\n  b                    1\n"
+  },
+  {
+   "id": "table-omitted-count-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n a \n 1 \n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n"
+  },
+  {
+   "id": "table-omitted-name-does-not-widen",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na \n1 \n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n"
+  },
+  {
+   "id": "table-named-blocks-with-truncation",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    Cols\nRows   x\n   a   1\n    Cols\nRows   y\n   a   0\n    Cols\nRows   z\n   a   0\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 rows ]\n"
+  },
+  {
+   "id": "table-exact-width-neighbor-grid",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n   wxyz\n  a1010\n  b0101\n   \n   wxyz\n  a1010\n  b0101\n   \n   wxyz\n  a1010\n  b0101\n   \n    w x y\n  a 1 0 1\n  b 0 1 0\n   \n    z\n  a 0\n  b 1\n   \n    w x y z\n  a 1 0 1 0\n  b 0 1 0 1\n   \n    w x y z\n  a 1 0 1 0\n  b 0 1 0 1\n   \n     w  x\n  a  1  0\n  b  0  1\n   \n     y  z\n  a  1  0\n  b  0  1\n   \n     w  x\n  a  1  0\n  b  0  1\n   \n     y  z\n  a  1  0\n  b  0  1\n   \n     w  x  y\n  a  1  0  1\n  b  0  1  0\n   \n     z\n  a  0\n  b  1\n"
+  },
+  {
+   "id": "table-exact-width-named-truncated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Column\nRow  w  x\n  a  1  0\n   Column\nRow  y  z\n  a  1  0\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 row ]\n   Column\nRow  w  x\n  a  1  0\n   Column\nRow  y  z\n  a  1  0\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 row ]\n   Column\nRow  w  x  y\n  a  1  0  1\n   Column\nRow  z\n  a  0\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 row ]\n"
+  },
+  {
+   "id": "scipen-repeated-setting-warning-final-zero",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = -10000, scipen = 0) : invalid 'scipen' -10000, used -9\n",
+   "stdout": "[1] 1e+10\n"
+  },
+  {
+   "id": "scipen-repeated-setting-warning-final-positive",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = -10000, scipen = 9999) :\n  invalid 'scipen' -10000, used -9\n",
+   "stdout": "[1] 10000000000\n"
+  },
+  {
+   "id": "scipen-warning-final-statement-setting",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = -10000) : invalid 'scipen' -10000, used -9\n",
+   "stdout": "[1] 1e+10\n"
+  }
+ ],
+ "file": "rill-tests/print/test_12.R",
+ "format": "rill-out",
+ "v": 1
+}

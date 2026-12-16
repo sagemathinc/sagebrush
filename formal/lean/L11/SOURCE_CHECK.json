@@ -1,0 +1,87 @@
+{
+  "source_commit": "9c7a18506a5593d672532444863ac3247b49abe8",
+  "source_record": "GitHub commits/master API, captured before original extraction",
+  "source_files": [
+    {
+      "path": "engine/nd/src/lu.rs",
+      "git_blob": "cb2ce7d81bf2c30802213370273f9fc63f58380f",
+      "sha256": "5a6be723e6c3fd8cd137c9ff4f608db867bb3621b9443bc0aa3e9b125e23ec03"
+    }
+  ],
+  "extraction_tools": {
+    "charon": "d8d7ce8db0d39b017f79d139ecf838134e22c14e",
+    "aeneas": "b434e6e83413c88a359dd15a2068885ccc4744c2"
+  },
+  "accepted_packet_archive_sha256": "1aa0968ccd8904f381a789467cd2712526db427d39f332a186d37ba56210b217",
+  "independent_rebuild": {
+    "verdict": "CLEAR",
+    "source_tools_rebuilt": true,
+    "generated_lean_and_llbc_byte_identical": true,
+    "plain_lake_build": "PASS",
+    "axioms": "Subsets of propext, Classical.choice, Quot.sound only"
+  },
+  "trusted_primitives": [],
+  "publication_changes": {
+    "generated_source_comments_normalized": [],
+    "backend_dependency": "Shared unchanged vendor/aeneas-lean; relative Lake dependency path adjusted and package name normalized",
+    "proof_terms": "Unchanged"
+  },
+  "lean_source_bindings": {
+    "Laswp/Funs.lean": {
+      "accepted_sha256": "ea3e71663ce7747d1b206a4a3eedf0eb7ceffc390d74d214ff150ebcb41620a0",
+      "published_sha256": "ea3e71663ce7747d1b206a4a3eedf0eb7ceffc390d74d214ff150ebcb41620a0"
+    },
+    "Laswp/Types.lean": {
+      "accepted_sha256": "914c200936aacd24ae71483de7c0ac6af09aeda966691148d59b3afaaf3fc996",
+      "published_sha256": "914c200936aacd24ae71483de7c0ac6af09aeda966691148d59b3afaaf3fc996"
+    },
+    "Proofs/Axioms.lean": {
+      "accepted_sha256": "6a84f1c3b6c8b5f836327e2a19e7a3853fdaa58592552d76de7f08f508075462",
+      "published_sha256": "6a84f1c3b6c8b5f836327e2a19e7a3853fdaa58592552d76de7f08f508075462"
+    },
+    "Proofs/Cells.lean": {
+      "accepted_sha256": "2f7958d0bb520f201ef264a234b0cf62cc017c7759f51141bedefc5c451d5342",
+      "published_sha256": "2f7958d0bb520f201ef264a234b0cf62cc017c7759f51141bedefc5c451d5342"
+    },
+    "Proofs/Columns.lean": {
+      "accepted_sha256": "823f1cf52fb08bb0cb0d5d289482f62dcc46a810fb720eb1a5fdf1cbf936ff5a",
+      "published_sha256": "823f1cf52fb08bb0cb0d5d289482f62dcc46a810fb720eb1a5fdf1cbf936ff5a"
+    },
+    "Proofs/Consequences.lean": {
+      "accepted_sha256": "b2eba396cf89e192936b52254f5087b6fc2be40d64d611efa200a860f7dbc3d3",
+      "published_sha256": "b2eba396cf89e192936b52254f5087b6fc2be40d64d611efa200a860f7dbc3d3"
+    },
+    "Proofs/Grid.lean": {
+      "accepted_sha256": "2015fc16fe77d5ae28210555ca835b646aa5fa68f138fe87eb50e68c1f71bb65",
+      "published_sha256": "2015fc16fe77d5ae28210555ca835b646aa5fa68f138fe87eb50e68c1f71bb65"
+    },
+    "Proofs/Matrix.lean": {
+      "accepted_sha256": "ec67a6b116c8f7574c0fcd40bc26c7f8643c2e5e6f9b98230c22f47d2f5c02b5",
+      "published_sha256": "ec67a6b116c8f7574c0fcd40bc26c7f8643c2e5e6f9b98230c22f47d2f5c02b5"
+    },
+    "Proofs/Models.lean": {
+      "accepted_sha256": "ce3128fd0e061bc0e0f4d54c25af188489b5bcaca2b488ebd60d69cf39fb3696",
+      "published_sha256": "ce3128fd0e061bc0e0f4d54c25af188489b5bcaca2b488ebd60d69cf39fb3696"
+    },
+    "Proofs/Pivots.lean": {
+      "accepted_sha256": "90526c9c8ad96e082dc40d6f1defab816d6564897f930d5c2d72c4640bcbd2b7",
+      "published_sha256": "90526c9c8ad96e082dc40d6f1defab816d6564897f930d5c2d72c4640bcbd2b7"
+    },
+    "Proofs/Rows.lean": {
+      "accepted_sha256": "a5a922bd03de531244f61d2a0ed2139fa79b4e7dfe3586757899ad072c1d9374",
+      "published_sha256": "a5a922bd03de531244f61d2a0ed2139fa79b4e7dfe3586757899ad072c1d9374"
+    },
+    "SwapRows/Funs.lean": {
+      "accepted_sha256": "dc800a3f395fc3c9fcd36cb98b591a5663d17aea873c6572bbad70fb856adcbd",
+      "published_sha256": "dc800a3f395fc3c9fcd36cb98b591a5663d17aea873c6572bbad70fb856adcbd"
+    },
+    "SwapRows/Types.lean": {
+      "accepted_sha256": "bf7313b4f81bea808c295d578e6e149930a6e025b494d1f66911b24a61f20459",
+      "published_sha256": "bf7313b4f81bea808c295d578e6e149930a6e025b494d1f66911b24a61f20459"
+    },
+    "lakefile.lean": {
+      "accepted_sha256": "4b67dd8f4fa4933efb817f8f30ff35f37782495edd701566b7d5b51eb5d5c240",
+      "published_sha256": "85ed37da3847156235baa1098325d1a6a3451260fcdf5bf5e196dc507e8049dd"
+    }
+  }
+}

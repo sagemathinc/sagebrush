@@ -1,0 +1,12 @@
+{
+ "src/stdin-wait.ts :: stopped :: const max = buffer.byteLength - 8; #0": {
+  "class": "none",
+  "owner": "notebook/kernel",
+  "reason": "input()'s answer buffer: its payload size and the answer's length clamped to it, the bounds of a buffer this worker allocated (64 KiB); refuses nothing"
+ },
+ "src/stdin-wait.ts :: stopped :: const n = Math.min(Math.max(0, Atomics.load(ctl, 1)), max); #0": {
+  "class": "none",
+  "owner": "notebook/kernel",
+  "reason": "input()'s answer buffer: its payload size and the answer's length clamped to it, the bounds of a buffer this worker allocated (64 KiB); refuses nothing"
+ }
+}

@@ -11,6 +11,7 @@
 import type { Entry, Op, Workspace } from "../api";
 import type { BoardDoc } from "../../board/doc";
 import { Images } from "../../board/images";
+import { boardPictureFiles } from "../board-pictures";
 import { BlobSink, counts, cutShort, ExportStopped, ExportWorker, OpfsSink, PickerSink, resetCounts, SLICE, Spool, ZipWriter, type Sink } from "./zip";
 import { unsafeMember, unsafeNamesWhy } from "./names";
 import { jsonLen, numLen as jsonNumLen, utf8Len } from "./bytes";
@@ -20,6 +21,7 @@ import { boardBytes, boardSlices, Counter, notebookBytes, notebookSlices, sizes,
 // rather than handed over by the page, so that a page carries them only if it uses them itself before any click
 // (E1 r2a, @sagebrush's eager-size ruling); the same source, so the export's bytes are Download's by construction)
 import { boardFileText, boardTextParts, cleanDocSteps, ipynbObject, notebookFileText } from "../file-bytes";
+import { embedAttachments, imageFolder } from "../image-store";
 const SER: BoardKit = { cleanDocSteps, boardTextParts };
 
 /** What the page gives this chunk, from its own bundle, so the chunk carries no second copy of the workspace: how a
@@ -74,6 +76,9 @@ type TestHooks = {
   /** (tests) after preflight's name check, before its measuring pass: an entry made here is one that appears mid-export */
   afterNameCheck?(): Promise<void> | void;
   onMember?(path: string): Promise<void> | void;
+  /** (tests) capture's read held this long once it has its record, inside the promise Cancel races (stoppable): a
+   * read still under way, which Cancel must not wait for */
+  readHeld?(path: string): Promise<void> | void;
   /** the tree check, after its first page of ops (a test trims the log there) */
   duringTreeScan?(): Promise<void> | void;
   /** "Last export prepared" can't be written (E1-A6's test) */
@@ -288,12 +293,22 @@ export class Missing extends ExportStopped {}
 const paceOf = (signal: AbortSignal): Pace => ({ signal, breathe: async () => { const p = breathe(); if (p) await p; }, stopped: () => { throw new ExportStopped("cancelled"); } });
 const stopIf = (signal: AbortSignal) => { if (signal.aborted) throw new ExportStopped("cancelled"); };
 
+/** A read, or stopped at a Cancel even while the read is still under way: a near-cap record's IndexedDB read can take
+ * half a second on a busy machine, longer than Cancel's 250 ms (CI, Dec 1 and 2 2026: 349 and 350 ms, the click
+ * landing inside the read). What the read gives after a Cancel is dropped; it ends, and lets the lock go, on its own. */
+const stoppable = <T,>(read: Promise<T>, signal: AbortSignal) => new Promise<T>((ok, no) => {
+  const stop = () => no(new ExportStopped("cancelled"));
+  // (the read's own end, success or failure, settles this unless a Cancel already has; either way the listener goes)
+  read.then(ok, no).finally(() => signal.removeEventListener("abort", stop));
+  if (signal.aborted) stop(); else signal.addEventListener("abort", stop);
+});
+
 /** The read that captures one entry (E1 r2c §2 rule 2): its identity, kind and path as enumerated, or stopped.  The
  * lock is waited for under the export's Cancel (astra's E1-A4). */
 async function capture(w: Workspace, e: Entry, signal: AbortSignal): Promise<{ entry: Entry; content: any; rev: number; at: number }> {
   let r;
   try {
-    r = await w.readLocked(e.path, signal);
+    r = await stoppable(w.readLocked(e.path, signal).then(async (x) => { await T().readHeld?.(e.path); return x; }), signal);
   } catch (err) {
     stopIf(signal);
     // (nothing at its path any more: it was moved, renamed or deleted since it was listed; there, but its contents
@@ -305,6 +320,18 @@ async function capture(w: Workspace, e: Entry, signal: AbortSignal): Promise<{ e
   stopIf(signal);
   const at = Date.now();
   if (r.entry.kind !== e.kind || r.entry.ident !== e.ident || r.entry.path !== e.path) throw new ExportStopped(`${e.path} changed while exporting (it is another ${r.entry.kind} now)`);
+  // (a notebook's Markdown images kept as files (#1872): embedded in its .ipynb, as Download's are, so the export opens
+  //  anywhere; one whose file is missing is left out. The files are exported as files too, in /Attachments)
+  if (r.entry.kind === "notebook" && r.content && typeof r.content === "object") {
+    // (only the files of this notebook's own folder, by the ref of the entry just checked, never the document's say)
+    const folder = typeof r.entry.ref === "string" ? imageFolder("nb", r.entry.ref) : null;
+    const doc = (await embedAttachments(r.content as any, folder, async (p) => {
+      const f = await w.read(p).catch(() => null);
+      return f?.content instanceof Uint8Array ? f.content : null;
+    })).doc;
+    stopIf(signal);
+    return { ...r, content: doc, at };
+  }
   return { ...r, at };
 }
 
@@ -422,7 +449,7 @@ export async function preflight(w: Workspace, signal: AbortSignal, progress: (p:
           if (err instanceof Missing) { plan.unavailable.push({ path: e.path, kind: e.kind, why: e.remote ? ((await arrived(w, e, here)) ? "unopened" : "remote") : "missing" }); continue; }
           throw err;
         }
-        const images = new Images();
+        const images = new Images(boardPictureFiles(w, c.entry.ref));
         try { size = await measure(c.entry, c.content, pace, images, capOf(e.kind), capWhy(e.path, e.kind)); } finally { images.dispose(); }
       }
       if (size > capOf(e.kind)) throw new ExportStopped(capWhy(e.path, e.kind));
@@ -672,7 +699,7 @@ export async function write(w: Workspace, plan: Plan, opts: { worker: ExportWork
           // (the member's cap, or what is left of the total if that is less: both checked on the bytes as they go)
           const left = cap("total") - total, docCap = capOf(e.kind);
           const max = Math.min(docCap, left), why = left < docCap ? `the export passed ${cap("total") / 2 ** 30} GiB while it was written (files grew meanwhile)` : capWhy(e.path, e.kind);
-          const images = new Images();
+          const images = new Images(boardPictureFiles(w, c.entry.ref));
           let m;
           await T().onMember?.(e.path);
           try {
@@ -684,7 +711,7 @@ export async function write(w: Workspace, plan: Plan, opts: { worker: ExportWork
           const got = { rev: c.rev, size: m.usize, sha256: m.sha256! }, f = first;
           await timed("spool", () => manifestLine(man, c.entry, c.at, got, f));
           if (T().reference && (e.kind === "notebook" || e.kind === "board")) {
-            const ref = e.kind === "notebook" ? notebookFileText(c.content) : await boardFileText(c.content as BoardDoc, new Images());
+            const ref = e.kind === "notebook" ? notebookFileText(c.content) : await boardFileText(c.content as BoardDoc, new Images(boardPictureFiles(w, c.entry.ref)));
             const h = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(ref)));
             const st = T().stats;
             if (st) (st.refs ??= {})[e.path] = Array.from(h, (x) => x.toString(16).padStart(2, "0")).join("");

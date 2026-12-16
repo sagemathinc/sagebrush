@@ -37,9 +37,11 @@ print(rows(lambda: matrix(ZZ, [[2, 4, 6], [3, 5, 7]]).hermite_form()))
 print(B.elementary_divisors(), C.elementary_divisors())
 print(check(matrix(QQ, 0, 2)))
 print(check(matrix(QQ, 2, 0)))
-# the allocations are checked before any is made (astra3 R1): a helper that must NOT be reached is
-# made to raise; the boundary pairs on the guard itself (_MAX_ENTRIES = 2^22: 2048^2 = 2^22)
+# A synthetic heap admits the 2048-by-2048 workspace. Spies check that
+# larger workspace allocations are stopped before construction.
 import _sage_matrix as _M
+import _sage_ffmat as _FM
+_FM._heap_limit = lambda: 4 * 134348800
 def spied(name, f):
     orig = getattr(_M.Matrix, name)
     def boom(*a, **k):

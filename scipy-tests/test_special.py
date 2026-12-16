@@ -89,8 +89,11 @@ RAND = [random.uniform(-30, 30) for _ in range(40)] + [random.uniform(0, 5) for 
 UNIT = [0.0, 1e-300, 1e-20, 1e-5, 0.025, 0.3, 0.5, 0.7, 0.975, 1 - 1e-10, 1.0, -0.1, 1.1, 2.0, math.nan] + [random.random() for _ in range(30)]
 CPLX = [complex(random.uniform(-6, 6), random.uniform(-6, 6)) for _ in range(25)] + [1 + 1j, -1.5 + 0j, 0.5 + 1e-10j, 2j]
 
+# (rgamma(171.7): Gamma overflows there and SciPy 1.18 returns 0, where
+# 1/Gamma(171.7) = 3.77e-309 is a subnormal Sagebrush computes; compared
+# against mpmath in test/scipy-special.test.ts)
 ONE = {
-    "gamma": EDGE + RAND, "gammaln": EDGE + RAND, "loggamma": EDGE + RAND, "rgamma": EDGE + RAND, "psi": EDGE + RAND, "digamma": EDGE[:12],
+    "gamma": EDGE + RAND, "gammaln": EDGE + RAND, "loggamma": EDGE + RAND, "rgamma": [x for x in EDGE if x != 171.7] + RAND, "psi": EDGE + RAND, "digamma": EDGE[:12],
     "erf": EDGE + RAND, "erfc": EDGE + RAND, "erfcx": EDGE + [x for x in RAND if x > -26], "erfi": EDGE[:16] + [x for x in RAND if abs(x) < 20],
     "erfinv": UNIT + [-x for x in UNIT], "erfcinv": UNIT + [1 + x for x in UNIT], "ndtr": EDGE + RAND, "log_ndtr": EDGE + RAND + [-40.0, -1e5],
     "ndtri": UNIT, "exp1": EDGE + RAND, "expi": EDGE[:22] + [x for x in RAND if abs(x) < 700], "spence": EDGE + [abs(x) for x in RAND],

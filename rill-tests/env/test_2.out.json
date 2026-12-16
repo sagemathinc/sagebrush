@@ -1,0 +1,253 @@
+{
+ "cases": [
+  {
+   "id": "with-dataset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 24.39231\n[1] 11\n[1] 21.0 21.0 22.8 21.4 18.7 18.1\n"
+  },
+  {
+   "id": "with-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 6 9\n[1] 28\n"
+  },
+  {
+   "id": "with-hides-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 11 12 13\n[1] 100\n"
+  },
+  {
+   "id": "with-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 1\n[1] 1\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "with-null-and-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 3\n"
+  },
+  {
+   "id": "with-function-still-found",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n[1] 3\n"
+  },
+  {
+   "id": "with-named-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 146.6875\n[1] 21.0 21.0 22.8\n"
+  },
+  {
+   "id": "with-braces",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 67.8\n"
+  },
+  {
+   "id": "with-assignment-stays-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] 2\n"
+  },
+  {
+   "id": "with-assignment-not-global",
+   "status": 1,
+   "stderr": "Error: object 'b' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-assignment-shadows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "with-replacement-stays-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 1\n2 2\n3 3\n[1] 1\n"
+  },
+  {
+   "id": "with-superassign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "with-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "with-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 2\n"
+  },
+  {
+   "id": "with-data-refers-to-itself",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 3\n"
+  },
+  {
+   "id": "with-object-not-found",
+   "status": 1,
+   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'nosuch' not found\nCalls: with -> with.default -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-object-not-found-in-primitive",
+   "status": 1,
+   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'nosuch' not found\nCalls: with -> with.default -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-object-not-found-in-generic",
+   "status": 1,
+   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'nosuch' not found\nCalls: with -> with.default -> eval -> eval -> mean\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-object-not-found-in-median",
+   "status": 1,
+   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'nosuch' not found\nCalls: with -> with.default -> eval -> eval -> median\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-error-in-primitive",
+   "status": 1,
+   "stderr": "Error in x + \"a\" : non-numeric argument to binary operator\nCalls: with -> with.default -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-error-with-method-frames",
+   "status": 1,
+   "stderr": "Error in seq.default(1, 2, by = -1) : wrong sign in 'by' argument\nCalls: with -> with.default -> eval -> eval -> seq -> seq.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-function-not-found",
+   "status": 1,
+   "stderr": "Error in nosuch(1) : could not find function \"nosuch\"\nCalls: with -> with.default -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-warning-names-eval",
+   "status": 0,
+   "stderr": "Warning message:\nIn eval(substitute(expr), data, enclos = parent.frame()) :\n  NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "with-warning-own-call",
+   "status": 0,
+   "stderr": "Warning message:\nIn a + 1L : NAs produced by integer overflow\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "with-warning-generic",
+   "status": 0,
+   "stderr": "Warning message:\nIn mean.default(\"a\") : argument is not numeric or logical: returning NA\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "with-data-character",
+   "status": 1,
+   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  invalid 'envir' argument of type 'character'\nCalls: with -> with.default -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-data-logical",
+   "status": 1,
+   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  invalid 'envir' argument of type 'logical'\nCalls: with -> with.default -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-data-numbers",
+   "status": 1,
+   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  numeric 'envir' arg not of length one\nCalls: with -> with.default -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-data-empty-numeric",
+   "status": 1,
+   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  numeric 'envir' arg not of length one\nCalls: with -> with.default -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-no-expr",
+   "status": 1,
+   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  argument is missing, with no default\nCalls: with -> with.default -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-no-arguments",
+   "status": 1,
+   "stderr": "Error in with.default() : argument \"data\" is missing, with no default\nCalls: with -> with.default -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-ls",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"am\"   \"carb\" \"cyl\"  \"disp\" \"drat\" \"gear\" \"hp\"   \"mpg\"  \"qsec\" \"vs\"  \n[11] \"wt\"  \n[1] \"a\"\n[1] \".b\" \"a\" \n[1] \"a\" \"b\"\n[1] \"a\"\n"
+  },
+  {
+   "id": "with-exists",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] FALSE\n"
+  },
+  {
+   "id": "with-rm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] 21\n"
+  },
+  {
+   "id": "with-rm-global-not-found",
+   "status": 0,
+   "stderr": "Warning message:\nIn rm(x) : object 'x' not found\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "with-for-loop-variable-stays-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] FALSE\n"
+  },
+  {
+   "id": "with-break-without-loop",
+   "status": 1,
+   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  no loop for break/next, jumping to top level\nCalls: with -> with.default -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-expr-matching",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "with-expr-matched-twice",
+   "status": 1,
+   "stderr": "Error in with(list(x = 1), expr = x, expr = 2) : \n  formal argument \"expr\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-expr-partial-matched-twice",
+   "status": 1,
+   "stderr": "Error in with(list(x = 1), ex = x, e = 2) : \n  formal argument \"expr\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/env/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

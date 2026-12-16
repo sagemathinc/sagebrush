@@ -1,0 +1,7 @@
+{
+ "engine/arith/examples/zmul_threshold.rs :: best :: .fold(f64::MAX, f64::min) #0": {
+  "class": "none",
+  "owner": "poly_mul",
+  "reason": "poly_mul's derived bounds, a closed form's const assertion, a field mask, a benchmark's output or a test assertion: refuses nothing itself"
+ }
+}

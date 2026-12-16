@@ -7,6 +7,9 @@ An element is p^v u + O(p^(v + r)):
     relative precision r (absolute precision v + r);
   * r = 0, u = 0: an inexact zero O(p^v), known to be 0 modulo p^v;
   * r = None: the exact zero (v = None, u = 0).
+Sage's remainder at an inexact-zero cut can retain v and r > 0 with
+u = 0. It carries the cut's valuation and relative precision separately.
+
 Every operation takes `cap`, the relative precision cap of its result's
 ring, and returns every p-adic digit its inputs determine, up to the cap
 (stated at each function); the few places where Sage reports fewer digits
@@ -106,7 +109,7 @@ class Padic:
 
     def lift(self):
         """p^v u as an int (v >= 0) or Fraction; 0 for zeros."""
-        if self.is_zero():
+        if not self.u:
             return 0
         if self.v >= 0:
             return self.u * self.p ** self.v
@@ -200,12 +203,19 @@ class Padic:
             return Padic.inexact_zero(self.p, v)
         return Padic(self.p, v, self.u * o.u % self.p ** r, r)
 
-    def inverse(self, cap):
-        """1/self: valuation negated, the same relative precision."""
+    def _check_divisor(self):
         if self.r is None:
             raise ZeroDivisionError("cannot divide by zero")
         if self.r == 0:
             raise PrecisionError("cannot divide by something indistinguishable from zero")
+        if not self.u:
+            # A remainder at the precision boundary retains a zero lift
+            # with positive relative precision.
+            raise ZeroDivisionError
+
+    def inverse(self, cap):
+        """1/self: valuation negated, the same relative precision."""
+        self._check_divisor()
         r = min(self.r, cap)
         return Padic(self.p, -self.v, pow(self.u, -1, self.p ** r), r)
 
@@ -246,6 +256,39 @@ class Padic:
             return (float("inf"), 0)
         return (self.v, self.u)
 
+    def cmp(self, o):
+        """Sage 10.10's comparison of two p-adics, -1, 0 or 1 (measured
+        black-box on 4,800 random pairs, all matched; B25-F5): both are
+        first reduced to their common absolute precision, so no digit
+        beyond it counts (2 + O(5^2) against 26 compared 2 with 26).
+        Equal there: 0.  Otherwise by valuation, zero above every nonzero
+        element; at the same valuation and the same absolute precision, by
+        the reduced units' lifts.  At the same valuation and different
+        precisions, Sage answers 1 whichever comes first (a > b and b > a),
+        and so does this."""
+        a, b = self.absprec(), o.absprec()
+        m = b if a is None else (a if b is None else min(a, b))
+        ka, kb = self._reduced(m), o._reduced(m)
+        if ka == kb:
+            return 0
+        if ka is None:
+            return 1
+        if kb is None:
+            return -1
+        if ka[0] != kb[0]:
+            return -1 if ka[0] < kb[0] else 1
+        if a == b:
+            return -1 if ka[1] < kb[1] else 1
+        return 1
+
+    def _reduced(self, m):
+        """(v, u mod p^(m - v)), or None for zero, at absolute precision m
+        (None: exact)."""
+        if self.is_zero() or (m is not None and m <= self.v):
+            return None
+        r = self.r if m is None else min(self.r, m - self.v)
+        return (self.v, self.u % self.p ** r)
+
     # ------------------------------------------------------- functions
     def teichmuller(p, a, prec):
         """The (p-1)-st root of unity congruent to the int a mod p (0 for
@@ -264,7 +307,7 @@ class Padic:
 
     teichmuller = staticmethod(teichmuller)
 
-    def log(self, cap, p_branch=None):
+    def log(self, cap, p_branch=None, aprec=None):
         """The p-adic logarithm.  For a unit u known modulo p^r, log u is
         known modulo p^r: log u = log(u / w), w the root of unity congruent
         to u (log w = 0; for p = 2, w = +-1 with u/w = 1 mod 4), and
@@ -276,6 +319,8 @@ class Padic:
             raise ValueError("logarithm is not defined at zero")
         if self.v != 0 and p_branch is None:
             raise ValueError("you must specify a branch of the logarithm for non-units")
+        if aprec is not None and aprec < 0:
+            raise OverflowError("can't convert negative value to unsigned long")
         A = self.r
         m = p ** A
         if p == 2:
@@ -303,19 +348,20 @@ class Padic:
         vb = p_branch.mul(Padic.from_rational(p, self.v, cap), cap)
         return vb.add(lu, cap)
 
-    def exp(self, cap):
+    def exp(self, cap, aprec=None):
         """exp(x) for v(x) >= 1 (p = 2: >= 2): known to the absolute
         precision of x, at most cap (exp(x + d) = exp(x) exp(d)); the series
         sum x^k / k! is summed exactly while k v(x) - v_p(k!) can be below
         it."""
         p = self.p
+        need = 2 if p == 2 else 1
+        if self.r is not None and self.v < need:
+            raise ValueError("Exponential does not converge for that input.")
+        if aprec is not None and aprec < 0:
+            raise OverflowError("can't convert negative value to unsigned long")
         if self.r is None:
             return Padic(p, 0, 1 % p ** cap, cap)
-        A = self.absprec()
-        need = 2 if p == 2 else 1
-        if self.v < need:
-            raise ValueError("Exponential does not converge for that input.")
-        A = min(A, cap)
+        A = min(self.absprec(), cap)
         m = p ** A
         if self.r == 0:
             return Padic.from_abs(p, 1, 0, A, cap)
@@ -379,6 +425,10 @@ class Padic:
         return Padic(p, self.v // 2, x % p ** rr, rr)
 
     def is_square(self):
+        # (p = 2: a unit = 3 mod 4 is no square, known from two digits;
+        # sqrt() still needs three, as Sage's does, B25-F6)
+        if self.p == 2 and self.r is not None and self.r >= 2 and self.v % 2 == 0 and self.u % 4 == 3:
+            return False
         try:
             self.sqrt(1 << 30)
             return True

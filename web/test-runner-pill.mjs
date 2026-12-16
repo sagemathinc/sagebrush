@@ -72,7 +72,9 @@ try {
     bootstrap = undefined;
     blockRunner = fallback;
     const before = await ev('performance.timeOrigin');
-    const url = `http://127.0.0.1:${port}/${plain ? path + '&runner=0' : path}`;
+    // (plain: the page's own interpreter, ?runner=0; and ?gate=0, so a board's code runs there unapproved: this test is the
+    // pill's, not the gate's, web/board/capability.ts)
+    const url = `http://127.0.0.1:${port}/${plain ? path + '&runner=0&gate=0' : path}`;
     await send('Page.navigate', { url });
     await until(`performance.timeOrigin !== ${before} && document.readyState === "complete"`);
   };

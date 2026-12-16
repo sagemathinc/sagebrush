@@ -1,0 +1,12 @@
+{
+ "engine/mpoly/src/gfp.rs :: hensel_gcd :: let bits = bits_for(maxd.saturating_mul(3)) + 1; #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Degree, word width or term-order calculation. It does not impose a resource limit."
+ },
+ "engine/mpoly/src/gfp.rs :: hensel_gcd :: let maxd = ad.iter().chain(&bd).copied().max().unwrap_or(0); #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Degree, word width or term-order calculation. It does not impose a resource limit."
+ }
+}

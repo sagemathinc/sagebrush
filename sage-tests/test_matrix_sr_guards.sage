@@ -9,8 +9,8 @@ print('_sage_matrix_sr' in sys.modules)
 matrix(SR, [[x, 1], [1, x]]).rank()
 print('_sage_matrix_sr' in sys.modules)
 import _sage_matrix_sr as S
-import _sage_matrix as M
-CAP = M._MAX_ENTRIES
+import _sage_ffmat as FM
+FM._heap_limit = lambda: 4 * 134348800
 class Stub:
     def __init__(self, m, n):
         # (rows only for a small stub: a large one must be refused before its rows are read)
@@ -53,12 +53,12 @@ print(which(lambda: matrix(SR, 9, 9, lambda i, j: sqrt(2) if i == j else 0).inve
 print(spied('_identity_rows', lambda: matrix(SR, 9, 9, lambda i, j: sqrt(2) if i == j else 0).inverse()))
 print(which(lambda: matrix(SR, 8, 8, lambda i, j: x if i == j else 0).solve_right(matrix(SR, 8, 8, lambda i, j: 1))))
 print(which(lambda: matrix(SR, 8, 8, lambda i, j: x if i == j else 0).solve_right(matrix(SR, 8, 9, lambda i, j: 1))))
-# _shape on the inverse's n x 2n workspace, before the identity: n = 1449 is past the cap, 1448 is within it
+# _shape on the inverse's n x 2n workspace, before the identity: n = 1449 is past the allowance, 1448 is within it
 print(spied('_identity_rows', lambda: S.inverse(Stub(1449, 1449))))
 print(spied('_identity_rows', lambda: S.inverse(Stub(1448, 1448))))
 # solve: _shape(m, n + k), then _shape(n, k), then _sr_guard, all before the workspace (one row; a vector, k = 1)
-print(spied('_echelon', lambda: S.solve_right(Stub(1, CAP), vector([1]))))
-print(spied('_echelon', lambda: S.solve_right(Stub(1, CAP - 1), vector([1]))))
+print(spied('_echelon', lambda: S.solve_right(Stub(1, 4198398), vector([1]))))
+print(spied('_echelon', lambda: S.solve_right(Stub(1, 1399466), vector([1]))))
 print(spied('_echelon', lambda: S.solve_right(Stub(1, 15), vector([1]))))
 print(spied('_echelon', lambda: S.solve_right(Stub(1, 2048), matrix(SR, 1, 2049, 0))))
 # kernels: degree-zero spaces return early; the identity-basis orientations are refused by _shape first
@@ -160,3 +160,28 @@ print(val(lambda: matrix([[(x + 1)^2 - x^2 - 2*x - 1]]).rank()))
 print(counted(lambda: matrix([[function('F3:sin1{')(x)]]).rank()))
 print(counted(lambda: matrix([[function('g')(sin(x)*cos(x))]]).rank()))
 print(counted(lambda: matrix([[function('ééé')(sin(x))]]).rank()))
+# jacobian and gradient read their inputs bounded and check the size before any derivative (audit B1409, the first review's #3, #4):
+# with an allowance of 16 entries, a callable vector of 4 components in 3 variables is refused with no derivative taken, a gradient
+# of 50 variables after reading 17, and one whose second variable is not one stops there
+from _sage_expr import Expression as _E
+x, y = var('x y')
+V4, X3, F1 = vector([x]*4).function(x), [x]*3, x.function(x)
+_diff, _n = _E.diff, [0]
+def _spy(self, *a, **k):
+    _n[0] += 1
+    return _diff(self, *a, **k)
+_E.diff = _spy
+def reading(items, n):
+    for v in items:
+        n[0] += 1
+        yield v
+FM._heap_limit = lambda: 4 * 512
+print(which(lambda: jacobian(V4, X3)), _n[0])
+_r = [0]
+print(which(lambda: F1.gradient(reading([x]*50, _r))), _r[0])
+_r = [0]
+print(which(lambda: F1.gradient(reading([x, x + y] + [x]*20, _r))), _r[0])
+FM._heap_limit = lambda: 4 * 134348800
+_E.diff = _diff
+_n[0] = 0
+print(jacobian(V4, X3).dimensions(), len(F1.gradient(reading([x]*50, [0]))))

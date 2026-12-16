@@ -1,0 +1,12 @@
+{
+ "engine/hmf/src/defweight.rs ::  :: pub const MAX_DIMENSION: usize = 4000; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-37"
+ },
+ "engine/hmf/src/defweight.rs ::  :: pub const MAX_WORK: u64 = 1 << 32; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-37"
+ }
+}

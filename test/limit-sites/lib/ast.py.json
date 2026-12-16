@@ -1,0 +1,47 @@
+{
+ "lib/ast.py ::  :: NotImplementedError naming it, never something that looks like an answer. #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "ast's parse, dump, NodeVisitor and the rest are not here yet (literal_eval is): an unsupported feature, refused with NotImplementedError naming it"
+ },
+ "lib/ast.py :: __getattr__ :: raise NotImplementedError(f\"ast.{name} is not supported yet: Sagebrush's ast has literal_eval and the node \" #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "ast's parse, dump, NodeVisitor and the rest are not here yet (literal_eval is): an unsupported feature, refused with NotImplementedError naming it"
+ },
+ "lib/ast.py :: _check_digits :: \"Consider hexadecimal for huge integer literals to avoid decimal conversion limits.\", #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own SyntaxError for a decimal literal past sys.get_int_max_str_digits(), as its parser raises it in ast.parse: the user's setting (0 for none), CPython's check of its input, not a Sagebrush limit"
+ },
+ "lib/ast.py :: _check_digits :: f\"{len(text)} digits; use sys.set_int_max_str_digits() to increase the limit - \" #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own SyntaxError for a decimal literal past sys.get_int_max_str_digits(), as its parser raises it in ast.parse: the user's setting (0 for none), CPython's check of its input, not a Sagebrush limit"
+ },
+ "lib/ast.py :: _check_digits :: if len(text) > limit: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own SyntaxError for a decimal literal past sys.get_int_max_str_digits(), as its parser raises it in ast.parse: the user's setting (0 for none), CPython's check of its input, not a Sagebrush limit"
+ },
+ "lib/ast.py :: _check_digits :: if not limit: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own SyntaxError for a decimal literal past sys.get_int_max_str_digits(), as its parser raises it in ast.parse: the user's setting (0 for none), CPython's check of its input, not a Sagebrush limit"
+ },
+ "lib/ast.py :: _check_digits :: if type(node) is Constant and type(node.value) is int and node.value.bit_length() > 3 * limit: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own SyntaxError for a decimal literal past sys.get_int_max_str_digits(), as its parser raises it in ast.parse: the user's setting (0 for none), CPython's check of its input, not a Sagebrush limit"
+ },
+ "lib/ast.py :: _check_digits :: limit = sys.get_int_max_str_digits() #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own SyntaxError for a decimal literal past sys.get_int_max_str_digits(), as its parser raises it in ast.parse: the user's setting (0 for none), CPython's check of its input, not a Sagebrush limit"
+ },
+ "lib/ast.py :: _check_digits :: raise SyntaxError(f\"Exceeds the limit ({limit} digits) for integer string conversion: value has \" #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own SyntaxError for a decimal literal past sys.get_int_max_str_digits(), as its parser raises it in ast.parse: the user's setting (0 for none), CPython's check of its input, not a Sagebrush limit"
+ }
+}

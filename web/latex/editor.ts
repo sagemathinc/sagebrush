@@ -7,6 +7,7 @@ import { Highlighter } from "./highlight";
 import { mark } from "./marks";
 import { watchdog } from "./watchdog";
 import { autoClose } from "./envclose";
+import { safePreviewHtml } from "../safe-preview";
 
 declare const __SB_LATEX_TEST__: boolean | undefined;
 
@@ -156,13 +157,15 @@ export function createEditor(o: EditorOpts) {
       const t0 = performance.now(); let count = 0, bytesIn = 0;
       const yieldNow = () => { stepMax = Math.max(stepMax, performance.now() - t0); stepBytesMax = Math.max(stepBytesMax, bytesIn); requestAnimationFrame(step); };
       while (g < next.length - s) {
-        if (k === 0) { const w = el("div", "ch"); hide(w, true); staged.push(w); preview.appendChild(w); }
+        // (one wrapper per group: a step that stopped before a group's first piece made its wrapper already, #3642)
+        if (staged.length === g - p) { const w = el("div", "ch"); hide(w, true); staged.push(w); preview.appendChild(w); }
         const pieces = html[g], w = staged[staged.length - 1];
         while (k < pieces.length) {
           const h = pieces[k], b = sizes[g][k];
           const stop = count >= PATCH_BUDGET.items ? "items" : bytesIn + b > PATCH_BUDGET.bytes && count > 0 ? "bytes" : performance.now() - t0 > PATCH_BUDGET.ms ? "ms" : "";
           if (stop) { stops[stop]++; return yieldNow(); }
-          const piece = document.createElement("div"); piece.className = "pc"; piece.innerHTML = h; w.appendChild(piece);
+          // (the renderer's HTML, checked once more as the preview's own markup before the page has it: safe-preview.ts)
+          const piece = document.createElement("div"); piece.className = "pc"; piece.innerHTML = safePreviewHtml(h); w.appendChild(piece);
           count++; bytesIn += b; k++;
         }
         k = 0; g++;

@@ -1,0 +1,17 @@
+{
+ "lib/_padic.py :: Padic.exp :: A = min(self.absprec(), cap) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "Capped-relative p-adic precision is part of the numeric model."
+ },
+ "lib/_padic.py :: Padic.exp :: def exp(self, cap, aprec=None): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "Capped-relative p-adic precision is part of the numeric model."
+ },
+ "lib/_padic.py :: Padic.log :: def log(self, cap, p_branch=None, aprec=None): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "Capped-relative p-adic precision is part of the numeric model."
+ }
+}

@@ -1,0 +1,187 @@
+{
+ "cases": [
+  {
+   "id": "env-ls-rm-exists",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"y\"\n[1] FALSE\n[1] TRUE\n[1] \"y\"\n"
+  },
+  {
+   "id": "env-ls-sorted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"_u\"  \"a\"   \"A\"   \"b\"   \"B\"   \"b1\"  \"x y\" \"Z2\" \n[1] \"_u\"  \".z\"  \"a\"   \"A\"   \"b\"   \"B\"   \"b1\"  \"x y\" \"Z2\" \n[1] \"_u\"  \"a\"   \"A\"   \"b\"   \"B\"   \"b1\"  \"x y\" \"Z2\" \n"
+  },
+  {
+   "id": "env-ls-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter(0)\n"
+  },
+  {
+   "id": "env-rm-several",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a.b\" \"z\"  \n[1] \".hidden\" \"a.b\"     \"z\"      \ncharacter(0)\n"
+  },
+  {
+   "id": "env-rm-strings-and-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\ncharacter(0)\n"
+  },
+  {
+   "id": "env-rm-list-ls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "env-rm-returns-null-invisibly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "env-rm-missing-warns",
+   "status": 0,
+   "stderr": "Warning message:\nIn rm(nosuch) : object 'nosuch' not found\n",
+   "stdout": ""
+  },
+  {
+   "id": "env-rm-missing-list-warns",
+   "status": 0,
+   "stderr": "Warning message:\nIn rm(list = c(\"y\")) : object 'y' not found\n",
+   "stdout": ""
+  },
+  {
+   "id": "env-rm-two-missing",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In rm(a, b) : object 'a' not found\n2: In rm(a, b) : object 'b' not found\n",
+   "stdout": ""
+  },
+  {
+   "id": "env-rm-list-then-dots",
+   "status": 0,
+   "stderr": "Warning message:\nIn rm(list = \"x\", \"y\") : object 'y' not found\n",
+   "stdout": ""
+  },
+  {
+   "id": "env-rm-twice",
+   "status": 0,
+   "stderr": "Warning message:\nIn rm(x, x) : object 'x' not found\n",
+   "stdout": ""
+  },
+  {
+   "id": "env-rm-both-forms",
+   "status": 0,
+   "stderr": "Warning message:\nIn rm(\"x\", list = \"x\") : object 'x' not found\n",
+   "stdout": ""
+  },
+  {
+   "id": "env-rm-not-a-name",
+   "status": 1,
+   "stderr": "Error in rm(1) : ... must contain names or character strings\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env-rm-named-argument",
+   "status": 1,
+   "stderr": "Error in rm(x = 1) : ... must contain names or character strings\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env-rm-builtin-shadow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"pi\"\n[1] 3.141593\n"
+  },
+  {
+   "id": "env-exists",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "env-exists-host-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] TRUE\n"
+  },
+  {
+   "id": "env-exists-two",
+   "status": 1,
+   "stderr": "Error in exists(c(\"sum\", \"x\")) : first argument has length > 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env-exists-empty",
+   "status": 1,
+   "stderr": "Error in exists(\"\") : invalid first argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env-exists-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "env-exists-number",
+   "status": 1,
+   "stderr": "Error in exists(1) : invalid first argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env-exists-none",
+   "status": 1,
+   "stderr": "Error in exists() : argument \"x\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env-machine",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2147483647\n[1] 2.220446e-16\n[1] 1.797693e+308\n[1] 2.225074e-308\n[1] 2147483647\n[1] 2147483647\nNULL\n [1] \"double.eps\"                \"double.neg.eps\"           \n [3] \"double.xmin\"               \"double.xmax\"              \n [5] \"double.base\"               \"double.digits\"            \n [7] \"double.rounding\"           \"double.guard\"             \n [9] \"double.ulp.digits\"         \"double.neg.ulp.digits\"    \n[11] \"double.exponent\"           \"double.min.exp\"           \n[13] \"double.max.exp\"            \"integer.max\"              \n[15] \"sizeof.long\"               \"sizeof.longlong\"          \n[17] \"sizeof.longdouble\"         \"sizeof.pointer\"           \n[19] \"sizeof.time_t\"             \"longdouble.eps\"           \n[21] \"longdouble.neg.eps\"        \"longdouble.digits\"        \n[23] \"longdouble.rounding\"       \"longdouble.guard\"         \n[25] \"longdouble.ulp.digits\"     \"longdouble.neg.ulp.digits\"\n[27] \"longdouble.exponent\"       \"longdouble.min.exp\"       \n[29] \"longdouble.max.exp\"       \n"
+  },
+  {
+   "id": "env-machine-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$double.eps\n[1] 2.220446e-16\n\n$double.neg.eps\n[1] 1.110223e-16\n\n$double.xmin\n[1] 2.225074e-308\n\n$double.xmax\n[1] 1.797693e+308\n\n$double.base\n[1] 2\n\n$double.digits\n[1] 53\n\n$double.rounding\n[1] 5\n\n$double.guard\n[1] 0\n\n$double.ulp.digits\n[1] -52\n\n$double.neg.ulp.digits\n[1] -53\n\n$double.exponent\n[1] 11\n\n$double.min.exp\n[1] -1022\n\n$double.max.exp\n[1] 1024\n\n$integer.max\n[1] 2147483647\n\n$sizeof.long\n[1] 8\n\n$sizeof.longlong\n[1] 8\n\n$sizeof.longdouble\n[1] 16\n\n$sizeof.pointer\n[1] 8\n\n$sizeof.time_t\n[1] 8\n\n$longdouble.eps\n[1] 1.084202e-19\n\n$longdouble.neg.eps\n[1] 5.421011e-20\n\n$longdouble.digits\n[1] 64\n\n$longdouble.rounding\n[1] 5\n\n$longdouble.guard\n[1] 0\n\n$longdouble.ulp.digits\n[1] -63\n\n$longdouble.neg.ulp.digits\n[1] -64\n\n$longdouble.exponent\n[1] 15\n\n$longdouble.min.exp\n[1] -16382\n\n$longdouble.max.exp\n[1] 16384\n\n"
+  },
+  {
+   "id": "env-machine-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"integer\"\n[1] \"double\"\n[1] \"double\"\n[1] 29\n[1] \"2.2204460492503131e-16\"\n[1] \"1.0842021724855044e-19\"\n"
+  },
+  {
+   "id": "env-integer-overflow",
+   "status": 0,
+   "stderr": "Warning message:\nIn 2147483647L + 1L : NAs produced by integer overflow\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "env-integer-overflow-negative",
+   "status": 0,
+   "stderr": "Warning message:\nIn -2147483647L - 1L : NAs produced by integer overflow\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "env-integer-overflow-machine",
+   "status": 0,
+   "stderr": "Warning message:\nIn .Machine$integer.max + 1L : NAs produced by integer overflow\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "env-integer-max-plus-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2147483648\n"
+  }
+ ],
+ "file": "rill-tests/env/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

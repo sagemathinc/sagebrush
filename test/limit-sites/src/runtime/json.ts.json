@@ -1,0 +1,22 @@
+{
+ "src/runtime/json.ts :: deeper :: if (stack.length >= MAX_DEPTH) raise(T.RecursionError, \"maximum recursion depth exceeded while encoding a JSON object\"); #0": {
+  "class": "2",
+  "owner": "pyjs JSON/runtime memory",
+  "row": "src-8"
+ },
+ "src/runtime/json.ts :: keyAt :: if (stack.length >= MAX_DEPTH) raise(T.RecursionError, \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\"); #0": {
+  "class": "2",
+  "owner": "pyjs JSON/runtime memory",
+  "row": "src-8"
+ },
+ "src/runtime/json.ts :: keyAt :: if (stack.length >= MAX_DEPTH) raise(T.RecursionError, \"maximum recursion depth exceeded while decoding a JSON object from a unicode string\"); #0": {
+  "class": "2",
+  "owner": "pyjs JSON/runtime memory",
+  "row": "src-8"
+ },
+ "src/runtime/json.ts :: withArgs :: export const MAX_DEPTH = 40000; #0": {
+  "class": "2",
+  "owner": "pyjs JSON/runtime memory",
+  "row": "src-8"
+ }
+}

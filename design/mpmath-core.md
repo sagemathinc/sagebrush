@@ -94,6 +94,18 @@ So there is one exp and one zeta at multiprecision, behind three policies. Matri
 
 **Rigorous bounds come per function, not all at once.** mpmath's algorithms carry heuristic error estimates, not proofs. A kernel can serve MP before its bound is proven. It serves CR and BALL only once the bound is proven, with the proof cited in its doc comment. That proof is what lets Sage's and the ball code's own copies be deleted.
 
+**Directed rounding in MP, and `iv` until Phase 6.** Until the core's kernels carry proven bounds, two contracts hold, and they differ:
+- **MP's raw directed rounding is best effort.** A raw mpf function called with a directed rounding (`mpf_exp(x, prec, 'u')`, `'d'`, `'f'`, `'c'`) gives mpmath 1.3.0's result, which is usually on the requested side. Guard bits make it so, but no proof does: a few results land on the wrong side. That is upstream's behaviour, and the core keeps it bit for bit, since MP's rule is the reference's results.
+- **`iv` checks and widens selected endpoints.** mpmath's `iv` builds its endpoints from those directed results. The overlay's `sagebrush` branch in `libmpi.py` therefore checks the endpoints of `exp`, `log`, `atan`, `atan2`, `pi`, `gamma`, `rgamma` and `loggamma` (#2476):
+  - Each endpoint is compared with the function at `prec + 64` and `prec + 128` bits. While those two disagree by more than two units of the lower one's last place, the working precision doubles.
+  - An endpoint that isn't past the higher evaluation by four units of the lower one's last place becomes that bound, rounded outward to the interval's precision: one rounding, whatever the endpoint's distance or sign.
+  - An integer argument of the gamma family keeps an exact value only when its three evaluations, at `prec`, `prec + 64` and `prec + 128` bits, agree on it bit for bit.
+  - The grids in `test/mpmath_iv_containment_cases.py` pin this: 0 misses, where the rollback misses 1,042 of 2,400 `log` cases and 364 of 1,440 `loggamma` near ties. Rows there give the correction an endpoint of the wrong sign, or one far off, and it returns the right bound at once.
+  - Interval `+ - * /` and `sqrt` are correctly rounded already, and need no check.
+  - The other functions keep upstream's evaluation. Of them, `sin` and `cos` are in the near-tie grid, with 0 misses on both backends.
+- **What the check is not.** Two agreeing higher-precision evaluations and a margin are evidence, not a proof, so this is not yet a containment guarantee. One known gap is recorded rather than hidden: a directed result of exactly zero, infinity or nan is returned unchecked, so a function that underflows to zero on the wrong side keeps that zero. No test grid has hit it.
+- **Phase 6 replaces the check.** `libmpi` moves onto the BALL policy, whose radii come from the kernels' proven bounds (§6). Only then does `iv` carry a proof that it contains the true value.
+
 **The ball contract for basic operations.** Balls `a +- r` and `b +- s` (midpoints exact dyadics, radii upper bounds) give these results. `e` is the rounding error of computing the midpoint, rounded upward into the radius.
 - `+` and `-`: midpoint `a +- b`, radius `r + s + e`.
 - `*`: midpoint `a*b`, radius `|a| s + |b| r + r s + e`.
@@ -148,6 +160,10 @@ It owns no Python semantics: no exceptions, no printing conventions and no objec
 Our backend supplies those same names, with the semantics mpmath's own pure-Python versions define. Those versions are BSD-licensed and are the specification; Sage's implementation of this hook is never read (§8).
 
 It also supplies three that Sage's branch doesn't: `libmpc`'s `mpc_mul`, `mpc_div` and `mpc_abs`, in the same `'sagebrush'` branch. Each builds its result from exact products (`mpf_mul` at precision 0) that it then rounds once. Through the hooks alone, each exact product crossed into Python as an int and back, and complex arithmetic was slower than on the Python backend: mpmath's own `test_polyroots_legendre` took 102 s against 28 s (Nov 10, one run each, the machine shared). In the core, the products never leave it: 17.1 s against 26.1 s.
+
+Two of the `'sagebrush'` branches also set what mpmath's own Python reads under a backend other than `'python'` (the B1423 and B1424 audits, pinned by `test/mpmath_numpy_cases.py`):
+- **`libelefun`:** `EXP_COSH_CUTOFF` and `COS_SIN_CACHE_PREC` are set back to the python backend's 600 and 400 bits, which the core's own fixed-point functions use. With the values upstream sets for gmpy, the Python `mpf_cos_sin` and `cosh`/`sinh` changed the last bits of contour derivatives and Taylor coefficients past 200 bits.
+- **`ctx_mp`:** Sagebrush's NumPy integer and bool scalars are `int` subclasses, and its `float32`, `complex64` and `str_` scalars are `float`, `complex` and `str` subclasses; CPython's NumPy has none of these but `str_`. So `mp.convert` sends them to `npconvert` (which refuses `np.True_`), `mpf()` refuses them as upstream's `mpf_convert_arg` does, and `iv`'s `convert` refuses them, all as CPython's mpmath treats NumPy's.
 
 Every other mpmath module stays the upstream Python, now running on fast primitives. Keeping the raw-tuple `libmp` functions (`mpf_add(s, t, prec, rnd)`) matters beyond mpmath itself: SymPy's evalf calls them directly.
 

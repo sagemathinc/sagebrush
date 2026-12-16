@@ -104,12 +104,14 @@
 :where(.sbb, .sbb-layer) .menuwrap { position: relative; }
 :where(.sbb, .sbb-layer) .menu { position: absolute; right: 0; top: calc(100% + 4px); background: var(--board-surface); border: 1px solid var(--board-border); border-radius: 8px; box-shadow: 0 6px 20px var(--board-shadow-popover); padding: 4px; display: flex; flex-direction: column; min-width: 200px; }
 :where(.sbb, .sbb-layer) .menu[hidden] { display: none; }
+/* (a menu kept above the board's foot scrolls (mount.ts): its items keep their heights) */
+:where(.sbb, .sbb-layer) .menu > * { flex-shrink: 0; }
 :where(.sbb, .sbb-layer) .menu button { border: 0; text-align: left; padding: 6px 10px; border-radius: 5px; background: none; }
 :where(.sbb, .sbb-layer) .menu button:hover { background: var(--board-hover); }
 /* (which Sagebrush runs the board's code, at the ⋯ menu's foot: round 0's 17) */
 :where(.sbb, .sbb-layer) dialog .ver { border-top: 1px solid var(--board-hairline-soft); margin: 12px 0 8px; padding: 8px 0 0; font-size: 11px; color: var(--board-version-ink); }
 :where(.sbb, .sbb-layer) .menu button[hidden] { display: none; }
-[data-sbb=lang] { display: flex; align-items: center; gap: 4px; padding: 4px 10px; color: var(--board-ink-soft); }
+[data-sbb=lang] { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 10px; color: var(--board-ink-soft); }
 [data-sbb=lang] button { padding: 3px 9px; border: 1px solid var(--board-border); border-radius: 5px; }
 [data-sbb=lang] button[aria-pressed="true"] { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-on-accent); }
 :where(.sbb, .sbb-layer) .board.editing { cursor: default; }
@@ -462,6 +464,47 @@
 /* (on a phone, the top bar's one line with room for its title: no Share button, since what it offers is File ▸ Download
    ▸ HTML, there too; the name a size down) */
 @media (max-width: 600px) { :where(.sbb, .sbb-layer) [data-sbb=sharebtn] { display: none; } [data-sbb=home] { font-size: 17px; } }
+/* (a narrow phone, below 460 px: the bar fits the window, the account at its right end whole. Sagebrush is its S, a
+   44-px target still; ⤢ is in ⋯, Show everything (0); the paused board's Run is ▶ Run, its name still the whole
+   "Run this board's code". Wider, none of this shows. Not 400: the wide bar of the default board, signed out, is
+   about 420 px at its narrowest (435 in DejaVu Sans), so from 400 px its Sign in went past the window's edge) */
+:where(.sbb, .sbb-layer) .menu .sbb-narrow, :where(.sbb, .sbb-layer) .menu .sbb-pagelist { display: none; }
+@media (max-width: 459.98px) {
+  [data-sbb=top] { gap: 3px; padding-right: 8px; }
+  .sbb-wide { display: none; }
+  [data-sbb=home] { display: inline-flex; align-items: center; justify-content: flex-start; min-width: 44px; min-height: 44px; margin: -6px 0; }
+  [data-sbb=fit] { display: none; }
+  [data-sbb=top] > [data-sbb=runpaused] { white-space: nowrap; padding-left: 5px; padding-right: 5px; }
+  :where(.sbb, .sbb-layer) .menu { max-width: calc(100vw - 16px); box-sizing: border-box; }
+  [data-sbb=top] [data-sbb=pages] { display: none; }
+  [data-sbb=top] [data-sbb=title] { margin-left: 0; }
+  [data-sbb=top]:has([data-sbb=runpaused]:not([hidden])) [data-sbb=title] { display: none; }
+  :where(.sbb, .sbb-layer) .menu .sbb-narrow[hidden], :where(.sbb, .sbb-layer) .menu .sbb-pagelist[hidden] { display: none; }
+  :where(.sbb, .sbb-layer) .menu [data-sbb=pageitem].sbb-narrow:not([hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+  :where(.sbb, .sbb-layer) .menu .sbb-pagelist:not([hidden]) { display: block; max-height: min(50vh, 320px); overflow-y: auto; overscroll-behavior: contain; }
+  /* (in a menu kept above the board's foot (mount.ts's fitMenu), the menu is the one scroller: the list all of it) */
+  :where(.sbb, .sbb-layer) .menu.sbb-menu-fit .sbb-pagelist:not([hidden]) { max-height: none; overflow-y: visible; }
+  :where(.sbb, .sbb-layer) .menu .sbb-pagelist button { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; width: 100%; box-sizing: border-box; text-align: left; white-space: normal; overflow-wrap: anywhere; padding-left: 22px; }
+  :where(.sbb, .sbb-layer) .menu .sbb-pagelist button[aria-current] { font-weight: 600; }
+  [data-sbb=top] > button, [data-sbb=top] .menuwrap > button { padding-left: 7px; padding-right: 7px; }
+  [data-sbb=top] .sbacct-in { padding-left: 8px; padding-right: 8px; }
+  :where(.sbb, .sbb-layer) .menu .sbb-narrow { display: flex; align-items: center; gap: 16px; }
+  .menu .sbb-narrow kbd { margin-left: auto; font: inherit; font-size: 11px; opacity: .7; }
+}
+/* (below 340 px, the narrowest phones, the bar's buttons, Sign in and the gap between them a little closer still: the
+   bar paused and signed out, its widest, fits with some pixels to spare whatever the system's font measures) */
+@media (max-width: 339.98px) {
+  [data-sbb=top] { gap: 2px; }
+  [data-sbb=top] > button, [data-sbb=top] .menuwrap > button, [data-sbb=top] > [data-sbb=runpaused] { padding-left: 5px; padding-right: 5px; }
+  [data-sbb=top] .sbacct-in { padding-left: 6px; padding-right: 6px; }
+}
+/* (below 310 px, the paused board's ▶ Run is ▶ alone, its name still the whole "Run this board's code", and the bar's
+   buttons a pixel closer, each still a 24-px target at least (WCAG 2.2's 2.5.8): the bar paused and signed out is
+   otherwise about 297 px wide whatever the window, and Sign in would end past a 280-px one) */
+@media (max-width: 309.98px) {
+  [data-sbb=top] > [data-sbb=runpaused] .sbb-runword { display: none; }
+  [data-sbb=top] > button, [data-sbb=top] .menuwrap > button, [data-sbb=top] > [data-sbb=runpaused] { padding-left: 4px; padding-right: 4px; min-width: 24px; }
+}
 /* The drawer (drawer.ts): a note's whole content beside the board, its card keeping its size; its left edge resizes
    it.  On a board under 600 px wide, a sheet at the bottom, its top edge resizing it.  The tour's caption and the Edit
    toolbar are centered in the board's clear part beside it, or above the sheet. */

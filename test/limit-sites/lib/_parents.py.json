@@ -1,0 +1,78 @@
+{
+ "lib/_parents.py ::  :: - otherwise Sage's `TypeError: unsupported operand parent(s) for +: ...`. #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "Sage's own refusal texts (unsupported operand parent(s)), an abstract method, a catch, and documentation: no cap"
+ },
+ "lib/_parents.py ::  :: TypeError: unsupported operand parent(s) for +: 'Rational Field' and '<class 'str'>' #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "Sage's own refusal texts (unsupported operand parent(s)), an abstract method, a catch, and documentation: no cap"
+ },
+ "lib/_parents.py :: CoercionModel.__init__ :: self.max_depth = 64 # nested entries (a hook that calls back in) #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "coercion model",
+  "reason": "the coercion model's entry depth counter (design/coercion.md section 4, E3): a nested search (a family's hook calling back into the model) past 64 entries is a typed CoercionException, never cached, before the wasm stack would trap; a recursion protection, not a limit on a computation"
+ },
+ "lib/_parents.py :: CoercionModel._enter :: if self._depth >= self.max_depth: #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "coercion model",
+  "reason": "the coercion model's entry depth counter (design/coercion.md section 4, E3): a nested search (a family's hook calling back into the model) past 64 entries is a typed CoercionException, never cached, before the wasm stack would trap; a recursion protection, not a limit on a computation"
+ },
+ "lib/_parents.py :: CoercionModel._make_plan :: except (CoercionException, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "Sage's own refusal texts (unsupported operand parent(s)), an abstract method, a catch, and documentation: no cap"
+ },
+ "lib/_parents.py :: CoercionModel.bin_op :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (_OP_SYMBOLS[op], _name(P), _name(Q))) #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "Sage's own refusal texts (unsupported operand parent(s)), an abstract method, a catch, and documentation: no cap"
+ },
+ "lib/_parents.py :: CoercionModel.richcmp :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (_OP_SYMBOLS[op], _name(P), _name(Q))) #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "Sage's own refusal texts (unsupported operand parent(s)), an abstract method, a catch, and documentation: no cap"
+ },
+ "lib/_parents.py :: CoercionModel.sequence_action.act :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "Sage's own refusal text (unsupported operand parent(s)) when a sequence type's later __rmul__ gives up: no cap"
+ },
+ "lib/_parents.py :: ConstructionFunctor.__call__ :: raise NotImplementedError #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "Sage's own refusal texts (unsupported operand parent(s)), an abstract method, a catch, and documentation: no cap"
+ },
+ "lib/_parents.py :: Map.is_injective :: raise NotImplementedError(\"is_injective of %s is not available in sagebrush yet\" % self._kind.lower()) #0": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "pushouts with families not yet on Parent (RDF, CDF, RR, polynomial rings, finite fields: migrations M2 to M5) and map properties not yet modelled: unsupported features, not caps"
+ },
+ "lib/_parents.py :: Map.is_surjective :: raise NotImplementedError(\"is_surjective of %s is not available in sagebrush yet\" % self._kind.lower()) #0": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "pushouts with families not yet on Parent (RDF, CDF, RR, polynomial rings, finite fields: migrations M2 to M5) and map properties not yet modelled: unsupported features, not caps"
+ },
+ "lib/_parents.py :: _scalar_parent :: raise NotImplementedError(\"pushout with %r (into CDF) is not available in sagebrush yet\" % (T,)) #0": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "pushouts with families not yet on Parent (RDF, CDF, RR, polynomial rings, finite fields: migrations M2 to M5) and map properties not yet modelled: unsupported features, not caps"
+ },
+ "lib/_parents.py :: _scalar_parent :: raise NotImplementedError(\"pushout with %r (into RDF) is not available in sagebrush yet\" % (T,)) #0": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "pushouts with families not yet on Parent (RDF, CDF, RR, polynomial rings, finite fields: migrations M2 to M5) and map properties not yet modelled: unsupported features, not caps"
+ },
+ "lib/_parents.py :: pushout :: raise NotImplementedError(\"pushout with %r is not available in sagebrush yet\" % (P,)) #0": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "pushouts with families not yet on Parent (RDF, CDF, RR, polynomial rings, finite fields: migrations M2 to M5) and map properties not yet modelled: unsupported features, not caps"
+ }
+}

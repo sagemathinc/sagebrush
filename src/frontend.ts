@@ -33,6 +33,23 @@ const CMP: Record<string, string> = {
   Eq: "==", NotEq: "!=", Lt: "<", LtE: "<=", Gt: ">", GtE: ">=", Is: "is", IsNot: "is not", In: "in", NotIn: "not in",
 };
 
+/** CPython's own AST of `source` (pyparse's tree, as ast.parse gives it, no Sage syntax), or its PySyntaxError. */
+export function rawTree(source: string, filename: string, mode: "exec" | "eval"): any {
+  try {
+    return pyparse(source, mode, {});
+  } catch (e) {
+    if (e instanceof PegenError) {
+      const i = e.info;
+      // (the line's text with its newline only if the source has one after it, as CPython's for a str source)
+      const lines = source.split("\n");
+      let text: string = i.text ?? lines[i.lineno - 1] ?? "";
+      if (i.lineno === lines.length && text === lines[i.lineno - 1] + "\n") text = lines[i.lineno - 1];
+      throw new PySyntaxError(i.msg, filename, i.lineno, text, i.offset, i.end_lineno, i.end_offset, i.type);
+    }
+    throw e;
+  }
+}
+
 /** Parse `source` (mode "exec" or "eval") into the compiler's Module. */
 /** opts.sage: Sage syntax (`^` is `**`, `^^` is xor, int/int is a Rational). */
 /** opts.transform: changes pyparse's tree (CPython's AST) before it is lowered (the reactive notebook's renaming of a cell's `_` names). */
@@ -746,6 +763,30 @@ class Convert {
     return parts;
   }
 
+  // A t-string: string.templatelib.Template's strings and, between them,
+  // each interpolation's value, expression text, conversion and format spec
+  // (evaluated, as an f-string's), all in source order (R.$i.tstring,
+  // runtime/templatelib.ts)
+  tstring(e: any): A.Expr {
+    const line = e.lineno;
+    const str = (v: string): A.Expr => ({ k: "Const", line, value: { t: "str", v } });
+    const args: A.Expr[] = [];
+    let text = "";
+    // (its values are the parser's Constants and Interpolations)
+    for (const v of e.values) {
+      if (v._type === "Constant") text += v.value;
+      else {
+        args.push(str(text), this.expr(v.value), str(v.str),
+          v.conversion >= 0 ? str(String.fromCharCode(v.conversion)) : { k: "Const", line, value: { t: "None" } },
+          v.format_spec ? { k: "FString", line, parts: this.fparts(v.format_spec.values) } : str(""));
+        text = "";
+      }
+    }
+    args.push(str(text));
+    // (one array, not one argument each: a literal may have more fields than a call takes arguments)
+    return this.intrinsic("tstring", [{ k: "List", line, elts: args }], line);
+  }
+
   comp(e: any, kind: "list" | "set" | "gen" | "dict"): A.Expr {
     const generators = e.generators.map((g: any) => {
       if (g.is_async) this.unsupported(e, "async comprehensions");
@@ -822,7 +863,7 @@ class Convert {
       case "Await":
         this.unsupported(e, "await");
       case "TemplateStr":
-        this.unsupported(e, "t-strings");
+        return this.tstring(e);
       default:
         this.unsupported(e, e._type);
     }

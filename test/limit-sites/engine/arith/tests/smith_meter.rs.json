@@ -1,0 +1,7 @@
+{
+ "engine/arith/tests/smith_meter.rs :: smith_units_and_stop_checks :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "test code: the Smith form with transforms' route, floor and metering tests (route thresholds, the floor's saturation at the extremes, an accounting meter with no upper bound); refuses nothing"
+ }
+}

@@ -49,6 +49,8 @@ import { keyId } from "./ed25519.mjs";
 import { parseEnvelope, signedBytes } from "./envelope.mjs";
 import { bodyValidator } from "./schemas.mjs";
 import { verifyLeaseRequest } from "./verify.mjs";
+import { SOURCE_FAIL_LIMIT, SOURCE_WINDOW_MS, sourceAdmit, sourceFail, sourceFailRate } from "./source-rate.mjs";
+import { HOST_MAX_AGENTS } from "./agent-bounds.mjs";
 
 export const LEASE_ROUTE = "/api/fleet/v1/host/lease";
 export const LEASE_BODY_MAX = 4096;
@@ -57,9 +59,24 @@ export const LEASE_TTL_MS = 600_000;
 export const LEASE_SKEW_MS = 300_000;
 export const LEASE_GATE_MARGIN_MS = 300_000;
 export const NONCE_KEEP_MS = LEASE_SKEW_MS * 2 + LEASE_TTL_MS;
-// (one renewal per agent every 2 minutes, and a burst at start and on a grant change, for at most 64 agents a host)
-export const LEASE_RATE_HOST = Object.freeze({ limit: 240, windowMs: 60_000 });
-export const LEASE_RATE_SOURCE = Object.freeze({ limit: 600, windowMs: 60_000 });
+// Per host, scaled with the agents it is granted (SEC on #212): one renewal per agent every 2 minutes is 0.5 a minute,
+// so 1 a minute per agent plus a base of 120 leaves room for the burst at start and on a grant change. `limit` is the
+// bound for a host granted HOST_MAX_AGENTS, used when the Worker doesn't supply ctx.grantedAgents.
+export const LEASE_RATE_HOST = Object.freeze({ base: 120, perAgent: 1, limit: 120 + HOST_MAX_AGENTS, windowMs: 60_000 });
+// Per (host, agent): no single agent's leases can use the host's whole budget. Its renewal is every 2 minutes, so 30 a
+// minute is 60 times that, room for retries and bursts, while a hot-looping agent stays a small share of the host's.
+export const LEASE_RATE_AGENT = Object.freeze({ limit: 30, windowMs: 60_000 });
+
+/** The host's lease budget a minute: base + perAgent x its granted agents (the Worker's count), at most `limit`. */
+export async function leaseHostLimit(ctx, fleet, host) {
+  if (typeof ctx.grantedAgents !== "function") return LEASE_RATE_HOST.limit;
+  const n = await ctx.grantedAgents(fleet, host);
+  if (!Number.isSafeInteger(n) || n < 0) return LEASE_RATE_HOST.limit;
+  return LEASE_RATE_HOST.base + LEASE_RATE_HOST.perAgent * Math.min(n, HOST_MAX_AGENTS);
+}
+// (failed authentications per source address, before any work: see source-rate.mjs; honest hosts behind one address
+//  are charged to their own host buckets, never to this one)
+export const LEASE_RATE_SOURCE = Object.freeze({ limit: SOURCE_FAIL_LIMIT, windowMs: SOURCE_WINDOW_MS });
 const ISSUE_REFUSALS = Object.freeze(["replay", "unknown_host", "host_revoked", "agent_revoked", "not_granted", "stale_generation"]);
 const STATUS = Object.freeze({
   bad_form: 400, bad_audience: 401, bad_signature: 401, clock_skew: 401, unknown_host: 401, host_revoked: 403, agent_revoked: 403,
@@ -94,10 +111,12 @@ export async function handleLease({ method, target, scheme, source, body }, ctx)
   if (scheme !== "https") return bare(403);
   if (!(body instanceof Uint8Array)) return bare(400);
   if (body.length > LEASE_BODY_MAX) return refusal("limit");
-  let d, hash;
+  let d, hash, authed = false, srcRate = null;
+  const srcKey = `lease-src:${source}`;
   try {
-    // (before authentication: a per-source bucket; nothing else is written for an unauthenticated request)
-    if (!(await ctx.bucket(`lease-src:${source}`, LEASE_RATE_SOURCE.limit, LEASE_RATE_SOURCE.windowMs))) return refusal("rate");
+    // (before any work: the source's failed-authentication bound, charged below only if authentication fails)
+    srcRate = sourceFailRate(ctx);
+    if (!(await sourceAdmit(ctx, srcKey, srcRate))) return refusal("rate");
     // 1. the form, fleet and aud (the fleet is read first only to name the context the form check needs)
     const pre = parseCanonical(body, SIGNED_MAX);
     const p = parseEnvelope(body, { aud: ctx.aud, fleet: pre?.body?.fleet });
@@ -106,13 +125,15 @@ export async function handleLease({ method, target, scheme, source, body }, ctx)
     bodyValidator("lease-request")(b);
     // 2. the window, on ONE sample of the service's clock: the comparison and the refusal's fields agree
     const checkNow = sample(ctx);
-    if (Math.abs(b.at_ms - checkNow) > LEASE_SKEW_MS) return refusal("clock_skew", { service_time_ms: checkNow, skew_ms: b.at_ms - checkNow });
+    if (Math.abs(b.at_ms - checkNow) > LEASE_SKEW_MS) { await sourceFail(ctx, srcKey, srcRate); return refusal("clock_skew", { service_time_ms: checkNow, skew_ms: b.at_ms - checkNow }); }
     // 3. the signature, by the host's CURRENT certificate (the batch re-checks it is still current)
     const h = await ctx.host(b.host);
     if (!h || h.fleet !== b.fleet) refuse("unknown_host");
     if (h.revoked) refuse("host_revoked");
     ({ hash } = await verifyLeaseRequest(body, { aud: ctx.aud, fleet: b.fleet, cert: { body: { host: b.host, fingerprint: h.fingerprint }, signRaw: h.sign_key } }));
-    if (!(await ctx.bucket(`lease-host:${b.host}`, LEASE_RATE_HOST.limit, LEASE_RATE_HOST.windowMs))) return refusal("rate");
+    authed = true;
+    if (!(await ctx.bucket(`lease-host:${b.host}`, await leaseHostLimit(ctx, b.fleet, b.host), LEASE_RATE_HOST.windowMs))) return refusal("rate");
+    if (!(await ctx.bucket(`lease-agent:${b.host}/${b.agent}`, LEASE_RATE_AGENT.limit, LEASE_RATE_AGENT.windowMs))) return refusal("rate");
     // the lease key this fleet's chain has in force at its head: never sign what the host would refuse (§1.7a)
     const chain = await ctx.chain(b.fleet);
     if (!chain) refuse("not_granted", "no such fleet");
@@ -123,6 +144,7 @@ export async function handleLease({ method, target, scheme, source, body }, ctx)
     d = { fleet: b.fleet, agent: b.agent, host: b.host, host_key: h.fingerprint, gen: b.gen, nonce: b.nonce, boot_id: b.boot_id, request: hash,
       lease_id: newId(), ttl_ms: LEASE_TTL_MS, signer, chain_seq: chain.seq };
   } catch (e) {
+    if (!authed && srcRate) await sourceFail(ctx, srcKey, srcRate);
     const code = e instanceof FleetError ? e.code : null;
     if (code === null || !Object.hasOwn(STATUS, code)) return bare(500);
     return refusal(code);

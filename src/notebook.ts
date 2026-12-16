@@ -23,7 +23,7 @@ import { spawn } from "child_process";
 // web/dist when running from a checkout
 // (every script the page loads: web/test-cli-assets.mjs checks the list
 // against the page)
-const ASSETS = ["index.html", "sagebrush-app.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-viewer3d.js", "sagebrush-viewer3d-xr.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-gradescope.js", "sagebrush-code.js", "sagebrush-analyze.js", "sagebrush-remote.js", "sagebrush-export.js", "sagebrush-export-worker.js", "docs-index.json", "THIRD-PARTY-NOTICES.txt"];
+const ASSETS = ["index.html", "sagebrush-app.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", "sagebrush-viewer3d.js", "sagebrush-viewer3d-xr.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-gradescope.js", "sagebrush-code.js", "sagebrush-analyze.js", "sagebrush-remote.js", "sagebrush-export.js", "sagebrush-export-worker.js", "docs-index.json", "THIRD-PARTY-NOTICES.txt"];
 function asset(name: string): Buffer | null {
   const embedded = (globalThis as any).__SAGEBRUSH_WEB__;
   if (embedded) return embedded[name] !== undefined ? Buffer.from(embedded[name], "base64") : null;
@@ -52,6 +52,8 @@ export function notebookWorker(data: { dir: string }) {
     // (the limits `sagebrush notebook` was started with; a page's init
     // message, the browser worker's, is ignored here)
     limits: workerData?.sagebrushLimits ?? null,
+    // (live data with this computer's network: seaborn's example datasets, src/live-data-node.ts)
+    liveData: (req: any) => require("./live-data-node").nodeLiveData(req.op, req.params),
     init: (R: any) => {
       // the notebook's directory (a virtual working directory: worker
       // threads cannot chdir), and on sys.path, as in Jupyter

@@ -1,4 +1,4 @@
-# Copied unchanged from CPython 3.14 Lib/copyreg.py (PSF License; see cdn/LICENSE-CPython.txt).
+# Adapted from CPython 3.14 Lib/copyreg.py (PSF License; see cdn/LICENSE-CPython.txt).
 """Helper to provide extensibility for pickle.
 
 This is only useful to add pickle support for extension types defined in

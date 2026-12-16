@@ -5,6 +5,11 @@ printed as Sage prints them.  Dense, coefficients constant term first."""
 
 from fractions import Fraction as _F
 import re as _re
+import _parents
+# (Sage's sage.structure.coerce_exceptions.CoercionException and
+# sage.categories.pushout.pushout, served to Sage's module paths)
+from _parents import CoercionException, pushout
+import sys as _sys
 
 
 def _sa():
@@ -20,6 +25,55 @@ def _norm(c):
     if f.denominator == 1:
         return _sa().Integer(f.numerator)
     return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
+
+
+# (a class's own MRO, read through type's slot: no attribute hook of an
+# untrusted class or metaclass runs)
+_type_mro = type.__dict__["__mro__"].__get__
+
+
+def _int_value(x):
+    """x's value when its class is int or derives from it (bool, Sage's
+    integers, Sagebrush's bundled numpy integers, IntEnum), found by
+    identity along the class's MRO and read through int's own __index__;
+    else None.  No hook of x's class or metaclass runs.  (CPython NumPy's
+    integers, numpy.int64 and the like, don't derive from int: refused.)"""
+    for k in _type_mro(type(x)):
+        if k is int:
+            return int.__index__(x)
+    return None
+
+
+# (the real number classes a numeric symbolic exponent's value may have,
+# float-based, by module and name: an integral one counts, as Sage)
+_REAL_FLOATS = (("_sage_lang", ("RealNumber", "_RealLiteral")), ("_sage_rdf", ("RealDoubleElement",)))
+
+
+def _is_polynomial(x):
+    """Whether x's class is Polynomial itself, by identity (type(x):
+    isinstance would read the instance's own __class__, a hook of an
+    untrusted value).  A subclass is declined, as any other unclassified
+    operand: its fields would be read through its own attribute hooks."""
+    return type(x) is Polynomial
+
+
+def _from_tokens(ring, r):
+    """The polynomial of ring whose coefficients are an engine reply's tokens
+    (hex, `[-]num[/den]` in lowest terms, constant first, trailing zeros
+    dropped): each coefficient made once, an int or a Rational (the decoding
+    pass; no arithmetic)."""
+    p = Polynomial.__new__(Polynomial)
+    p._ring = ring
+    if not r:
+        p._c = []
+        return p
+    rat = _sa().Rational._from_coprime_ints
+    c = []
+    for tok in r.split(","):
+        n, _, d = tok.partition("/")
+        c.append(rat(int(n, 16), int(d, 16)) if d else int(n, 16))
+    p._c = c
+    return p
 
 
 def _qq_coeff(a):
@@ -87,7 +141,7 @@ class _Ring:
     def __repr__(self):
         return self._name
 
-    def __call__(self, x=0, *base):
+    def __call__(self, x=0, *base, **kw):
         """Convert x into the ring (ZZ(x, base) as Integer(x, base)).
 
         EXAMPLES::
@@ -99,8 +153,21 @@ class _Ring:
             if x.degree() > 0:
                 raise TypeError("not a constant polynomial")
             x = x[0]
+        nfp = _sys.modules.get("_sage_nfpoly")
+        if nfp is not None and isinstance(x, nfp.Polynomial_nf):
+            # (a constant over a number field: its value, as Sage's QQ(R(2)))
+            if x.degree() > 0:
+                raise TypeError("%s is not a constant polynomial" % (x,))
+            x = x[0]
         if self._field:
-            return _sa()._QQ(x, *base)
+            if "base" in kw:
+                # (QQ('10', base=2), as Sage takes it)
+                base = base + (kw.pop("base"),)
+            if kw:
+                raise TypeError("unexpected keyword argument %r" % next(iter(kw)))
+            return _sa()._QQ_call(x, *base)
+        if kw:
+            raise TypeError("unexpected keyword argument %r" % next(iter(kw)))
         if _sa()._real_kind(x) is None and hasattr(x, "_integer_") and not isinstance(x, (int, _F, str)):
             return x._integer_()
         # (Sage's conversion: integral reals, whole rationals, strings with a
@@ -234,7 +301,7 @@ class _Ring:
         return _sa().Integer(_r.randrange(int(x), int(y)))
 
 
-class IntegerRing_class(_Ring):
+class IntegerRing_class(_Ring, _parents.Parent):
     """The ring of integers, ZZ: exact integers of any size.
 
     ZZ(x) makes an integer from an int, a string, or an integral rational
@@ -262,8 +329,42 @@ class IntegerRing_class(_Ring):
         # (one ZZ: a pickle or a copy of it is ZZ itself, as in Sage)
         return "ZZ"
 
+    def _coerce_map_from_(self, S):
+        """ZZ from int (Sage's native morphism), bool and NumPy's integer
+        types; nothing else coerces in.
+
+        EXAMPLES::
+
+            sage: ZZ.coerce_map_from(int)
+            Native morphism:
+              From: Set of Python objects of class 'int'
+              To:   Integer Ring
+            sage: ZZ.has_coerce_map_from(bool), ZZ.has_coerce_map_from(float)
+            (True, False)
+        """
+        # (an int: ZZ's element is the int itself, a NumPy integer's value)
+        if S is int:
+            return _parents.Map(int, self, int, kind="Native morphism")
+        if S is bool or (isinstance(S, type) and _parents._numpy_kind(S) == "int"):
+            return _parents.Map(S, self, int)
+        return None
+
+    def _get_action_(self, S, op, self_on_left):
+        return _parents.coercion_model.sequence_action(self, S, op, self_on_left)
+
+    def construction(self):
+        """None: ZZ is a base, built from nothing.
+
+        EXAMPLES::
+
+            sage: ZZ.construction() is None
+            True
+        """
+        return None
+
 
 ZZ = IntegerRing_class("Integer Ring", False)
+_parents._ZZ[0] = ZZ
 # The largest degree QQ[a] builds: the number field and every qqbar step on
 # the way (daybreak2's HARD-EC1-1; degree 16 takes 0.2 s, 32 took 8 s).
 _QQ_ALGEBRAIC_MAX_DEGREE = 16
@@ -376,7 +477,7 @@ def _algebraic_extension(R, gens):
         raise NotImplementedError("QQ[%s]: the number field of %s is not available in sagebrush yet (%s)" % (cs[0], f, e)) from None
 
 
-class RationalField(_Ring):
+class RationalField(_Ring, _parents.Parent):
     """The field of rational numbers, QQ: exact fractions, always in lowest terms.
 
     QQ(x) makes a rational from an integer, a fraction, a string such as
@@ -431,8 +532,60 @@ class RationalField(_Ring):
         # (one QQ: a pickle or a copy of it is QQ itself, as in Sage)
         return "QQ"
 
+    def _coerce_map_from_(self, S):
+        """QQ from ZZ (Sage's natural morphism) and int (native); the other
+        integer types through ZZ, its declared source.
+
+        EXAMPLES::
+
+            sage: QQ.coerce_map_from(ZZ)
+            Natural morphism:
+              From: Integer Ring
+              To:   Rational Field
+            sage: QQ.has_coerce_map_from(QQ['x']), QQ.has_coerce_map_from(float)
+            (False, False)
+        """
+        if S is ZZ:
+            return _parents.Map(ZZ, self, _sa().Rational, kind="Natural morphism", injective=True, surjective=False)
+        if S is int:
+            return _parents.Map(int, self, _sa().Rational, kind="Native morphism")
+        return None
+
+    def _get_action_(self, S, op, self_on_left):
+        return _parents.coercion_model.sequence_action(self, S, op, self_on_left)
+
+    def construction(self):
+        """(FractionField, ZZ): QQ is the fraction field of ZZ.
+
+        EXAMPLES::
+
+            sage: QQ.construction()
+            (FractionField, Integer Ring)
+        """
+        return _parents.FractionField(), ZZ
+
+    def degree(self):
+        """The degree over QQ: 1 (QQ as the number field of degree 1, as in
+        Sage: so a newform's hecke_eigenvalue_field().degree() is 1 for every
+        rational newform).
+
+        EXAMPLES::
+
+            sage: QQ.degree(), QQ.absolute_degree()
+            (1, 1)
+            sage: Newforms(11, names='a')[0].hecke_eigenvalue_field().degree()
+            1
+        """
+        return 1
+
+    absolute_degree = degree
+
 
 QQ = RationalField("Rational Field", True)
+QQ._declare_coercion_source(ZZ)
+ZZ._declare_coercion_target(QQ)
+ZZ._freeze_coercion_()
+QQ._freeze_coercion_()
 
 
 def _derivative_count(args, gen, name):
@@ -628,11 +781,23 @@ class PolynomialRing_:
             if d._ring._base is self._base:
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
+        if isinstance(x, dict):
+            # ({exponent: coefficient}, as Sage; each coefficient in the base
+            # ring: ZZ['x']({0: 1/2}) is Sage's TypeError, not a polynomial
+            # over QQ (Codex's review of #11295))
+            opts = ("truncate", False, True) if self._base is QQ else ("integral", True, False)
+            # (the dict's values converted, not the zero fill: {10^6: 1} took 28 s (ENGINE review))
+            B = self._base
+            return Polynomial(self, dict_coeffs({k: B(v) for k, v in x.items()}, *opts))
         if isinstance(x, (list, tuple)):
             return Polynomial(self, list(x))
         if isinstance(x, str):
-            import sage_all
-            return eval(x.replace("^", "**"), {self._name: self.gen(), "__builtins__": {}})
+            # (integer literals are rationals: plain eval made '1/10' a float
+            # and '3' a Python int; a rational result in ZZ['x'] is refused
+            # by the conversions below, as in Sage)
+            import _sage_ff
+            r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
+            return self(r if isinstance(r, Polynomial) else self._base(r))
         return Polynomial(self, [x])
 
     def is_field(self):
@@ -660,6 +825,62 @@ _RINGS = {}
 
 # The most coefficients a conversion from a sparse polynomial writes densely.
 _MAX_DENSE_COEFFS = 1 << 20
+
+
+def dict_coeffs(d, rationals="refuse", tuples=True, floats=False):
+    """The dense coefficient list (constant first) of a univariate
+    polynomial given as {exponent: coefficient}, as Sage's R(d): an
+    exponent is a nonnegative integer (Sage's TypeError, and IndexError for
+    a negative one); the list is admitted against the dense limit first.
+    True is the exponent 1 everywhere; the other keys depend on the ring,
+    as in Sage 10.10 (Codex's review of #11295): a rational key is refused
+    over a number field and RR (rationals='refuse'), taken when integral
+    over ZZ and GF(q) ('integral') and truncated over QQ ('truncate', so
+    {1/2: 1} is 1 there); a one-element tuple is its element over ZZ, RR
+    and a number field (tuples); a float is truncated over QQ only (floats).
+
+    EXAMPLES::
+
+        sage: import _sage_poly
+        sage: _sage_poly.dict_coeffs({2: 5, 0: -1}), _sage_poly.dict_coeffs({})  # sagebrush only
+        ([-1, 0, 5], [])
+    """
+    if tuples and any(isinstance(k, tuple) for k in d) and not all(isinstance(k, tuple) for k in d):
+        # (keys all tuples or none, as Sage: {(1,): 2, 1: 3} is a TypeError,
+        # not one coefficient overwriting the other (Codex's final round on #11295))
+        raise TypeError("the exponents must all be tuples or all integers")
+    e = {}
+    for k, v in d.items():
+        k0 = k
+        if tuples and isinstance(k, tuple) and len(k) == 1:
+            k = k[0]
+        if isinstance(k, bool):
+            k = int(k)
+        elif isinstance(k, int):
+            pass
+        elif isinstance(k, _F) and rationals != "refuse":
+            if rationals == "integral" and k.denominator != 1:
+                raise TypeError("an exponent must be an integer, not %r" % (k0,))
+            k = int(k)
+        elif isinstance(k, float) and floats and k == k and abs(k) != float("inf"):
+            k = int(k)
+        else:
+            raise TypeError("an exponent must be an integer, not %r" % (k0,))
+        if k < 0:
+            raise IndexError("negative exponent %d" % (k,))
+        e[int(k)] = v
+    d = e
+    if not d:
+        return []
+    n = max(d)
+    if n >= _MAX_DENSE_COEFFS:
+        import _memguard
+        raise _memguard.memory_guard("Converting this polynomial of degree %d to a dense one" % n,
+                                     (n + 1) * 8, _MAX_DENSE_COEFFS * 8, "this conversion", fixed=True)
+    c = [0] * (n + 1)
+    for k, v in d.items():
+        c[k] = v
+    return c
 
 
 def _check_ring_names(names):
@@ -705,6 +926,43 @@ def ring_names(names, n=None):
     return out
 
 
+def _check_implementation(base, implementation, sparse):
+    """Sage's refusal of a univariate dense ring's unknown implementation=
+    over ZZ, QQ and a number field (the implementation is otherwise not
+    used: sagebrush has one for each base).  Other bases are not checked.
+
+    EXAMPLES::
+
+        sage: PolynomialRing(ZZ, 'x', implementation='NTL')
+        Univariate Polynomial Ring in x over Integer Ring
+        sage: PolynomialRing(QQ, 'x', implementation='FLINT')
+        Traceback (most recent call last):
+        ...
+        ValueError: unknown implementation 'FLINT' for dense polynomial rings over Rational Field
+    """
+    if implementation is None:
+        return
+    # (an unhashable value is Sage's TypeError (Codex's review of #11295))
+    hash(implementation)
+    if sparse:
+        # (a sparse ring takes 'generic' and 'singular', as Sage: 'FLINT' and
+        # unknown names are refused (Codex's final round on #11295))
+        if implementation not in ("generic", "singular"):
+            raise ValueError("unknown implementation %r for sparse polynomial rings over %s" % (implementation, base))
+        return
+    if base is ZZ:
+        known = ("generic", "FLINT", "NTL", "singular")
+    elif base is QQ:
+        known = ("generic", "singular")
+    else:
+        import _sage_nfpoly
+        if not _sage_nfpoly.is_number_field(base):
+            return
+        known = ("generic", "singular")
+    if implementation not in known:
+        raise ValueError("unknown implementation %r for dense polynomial rings over %s" % (implementation, base))
+
+
 def PolynomialRing(base, *args, **kwds):
     """PolynomialRing(ZZ, 'x'), PolynomialRing(QQ, names=('y',)); several
     variables: PolynomialRing(QQ, 'x,y'), PolynomialRing(QQ, 3, 'x'),
@@ -747,6 +1005,7 @@ def PolynomialRing(base, *args, **kwds):
     if not internal:
         ring_names(names)
     names = str(names).strip()
+    _check_implementation(base, kwds.get("implementation"), kwds.get("sparse"))
     if _sage_ff._is_ff_base(base):
         # (an internal ring, _t, is built without the user-name check)
         return _sage_ff.PolynomialRing_ff(base, names) if internal else _sage_ff._poly_ring_from_names(base, names)
@@ -1038,12 +1297,28 @@ class Polynomial:
 
     # ---- arithmetic
     def _coerce(self, other):
-        if isinstance(other, Polynomial):
+        if _is_polynomial(other):
             if other._ring._name != self._ring._name:
                 raise TypeError("unsupported operation on polynomials in %s and %s" % (self._ring._name, other._ring._name))
             return other
-        if isinstance(other, (int, _F)) or type(other).__name__ in ("Rational",):
-            return Polynomial(self._ring, [other])
+        if type(other) is _sa().Rational:
+            # (an element of QQ, integral or not: the constant is over QQ,
+            # so the result is, as Sage's coercion takes the parents, not
+            # the values)
+            return Polynomial(self._qq_ring(), [other])
+        # (an integer, its class int or derived from it, by identity along
+        # its MRO, its value read through int's own method; a fraction by
+        # the identity of its class against the registered ones: no hash,
+        # equality or subclass hook of an untrusted class runs, as
+        # Fraction's ABC isinstance would)
+        n = _int_value(other)
+        if n is not None:
+            return Polynomial(self._ring, [n])
+        t = type(other)
+        from _sagebrush_lib import poly
+        for k in poly._QCLEAR_FRACTIONS:
+            if t is k:
+                return Polynomial(self._ring, [other])
         return None
 
     def _make(self, coeffs, other=None):
@@ -1063,8 +1338,10 @@ class Polynomial:
         if o is None:
             L = self._inexact(other)
             return NotImplemented if L is None else L + other
-        n = max(len(self._c), len(o._c))
-        return self._make([self[i] + o[i] for i in range(n)], o)
+        # (in the engine: sagebrush.poly.qadd, refused past its caps)
+        from _sagebrush_lib import poly
+        ring = o._ring if o._ring._base is QQ else self._ring
+        return _from_tokens(ring, poly.qadd(self._c, o._c, raw=True))
 
     def __radd__(self, other):
         o = self._coerce(other)
@@ -1074,7 +1351,9 @@ class Polynomial:
         return self.__add__(other)
 
     def __neg__(self):
-        return Polynomial(self._ring, [-a for a in self._c])
+        # (in the engine: sagebrush.poly.qscale by -1, its tokens' signs flipped)
+        from _sagebrush_lib import poly
+        return _from_tokens(self._ring, poly.qscale(self._c, -1, raw=True))
 
     def __pos__(self):
         return self
@@ -1084,14 +1363,19 @@ class Polynomial:
         if o is None:
             L = self._inexact(other)
             return NotImplemented if L is None else L - other
-        return self + (-o)
+        # (in the engine: sagebrush.poly.qsub, one call)
+        from _sagebrush_lib import poly
+        ring = o._ring if o._ring._base is QQ else self._ring
+        return _from_tokens(ring, poly.qsub(self._c, o._c, raw=True))
 
     def __rsub__(self, other):
         o = self._coerce(other)
         if o is None:
             L = self._inexact(other)
             return NotImplemented if L is None else other - L
-        return o + (-self)
+        from _sagebrush_lib import poly
+        ring = self._ring if self._ring._base is QQ else o._ring
+        return _from_tokens(ring, poly.qsub(o._c, self._c, raw=True))
 
     def __mul__(self, other):
         o = self._coerce(other)
@@ -1100,20 +1384,25 @@ class Polynomial:
             return NotImplemented if L is None else L * other
         if not self._c or not o._c:
             return self._make([], o)
-        if len(self._c) * len(o._c) > 2500:
-            # long products in the engine (NTT / Kronecker substitution)
-            from _sagebrush_lib import poly
-            da, ca = self._integral()
-            db, cb = o._integral()
-            c = poly.mul(ca, cb)
-            d = da * db
-            return self._make(c if d == 1 else [_F(x, d) for x in c], o)
-        r = [0] * (len(self._c) + len(o._c) - 1)
-        for i, a in enumerate(self._c):
-            if a:
-                for j, b in enumerate(o._c):
-                    r[i + j] += a * b
-        return self._make(r, o)
+        from _sagebrush_lib import poly
+        if len(o._c) == 1 or len(self._c) == 1:
+            # a constant (a number, or a polynomial of degree 0), in either
+            # order: each coefficient scaled in the engine (qpoly_scale),
+            # with no common denominator to clear
+            f, c = (self, o._c[0]) if len(o._c) == 1 else (o, self._c[0])
+            ring = o._ring if o._ring._base is QQ else self._ring
+            return _from_tokens(ring, poly.qscale(f._c, c, raw=True))
+        # every product in the engine, by the ring: ZZ[x] by poly_mul (one
+        # integer product), QQ[x] by qpoly_mul (the common denominators, the
+        # product and each coefficient's reduction, all in Rust)
+        if self._ring._base is ZZ and o._ring._base is ZZ:
+            # (the engine's coefficients are already ints, trailing zeros
+            # dropped: Polynomial's normalization pass would change nothing)
+            r = Polynomial.__new__(Polynomial)
+            r._ring = self._ring
+            r._c = poly.mul(self._c, o._c)
+            return r
+        return self._make(poly.qmul(self._c, o._c), o)
 
     def __rmul__(self, other):
         o = self._coerce(other)
@@ -1128,7 +1417,27 @@ class Polynomial:
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
 
     def __pow__(self, n):
-        n = int(n)
+        """self^n for an integer n (an int, a Sage integer, a Rational with
+        denominator 1, an element of Z/nZ, a symbolic expression whose
+        value is an integer), as Sage.  The exponent is classified without
+        running any of its hooks; a float, a real number, a string or a
+        Python Fraction is refused, as Sage refuses them.  A fractional
+        power is made for the constants 0, 1 and -1 only.
+
+        EXAMPLES::
+
+            sage: R.<t> = ZZ[]
+            sage: (t + 1)^3, t^QQ(2)
+            (t^3 + 3*t^2 + 3*t + 1, t^2)
+            sage: try:
+            ....:     t^1.5
+            ....: except TypeError as e:
+            ....:     print(e)
+            no canonical coercion of this exponent to Rational Field
+        """
+        n = self._exponent(n)
+        if type(n) is tuple:
+            return self._root_power(*n)
         if n < 0:
             raise ValueError("negative exponent")
         r, b = Polynomial(self._ring, [1]), self
@@ -1138,6 +1447,61 @@ class Polynomial:
             b = b * b
             n >>= 1
         return r
+
+    @staticmethod
+    def _exponent(n):
+        # (an int, p/q as a pair for a fractional Rational, else TypeError, as
+        # Sage.  An integer by identity along its class's MRO, read through
+        # int's own method; a Rational, an element of Z/nZ (its lift) or a
+        # symbolic expression whose value is an integer (SR(2), x/x,
+        # SR(2.0)) by the identity of its class, read through that class's
+        # own methods: no hook of n runs.  Anything else is refused, a
+        # Python Fraction too, as Sage refuses it; the old int(n) truncated
+        # a fractional exponent toward zero, a wrong value)
+        k = _int_value(n)
+        if k is not None:
+            return k
+        t = type(n)
+        if t is _sa().Rational:
+            from _sagebrush_lib import poly
+            p, q = int.__index__(poly._numerator(n)), int.__index__(poly._denominator(n))
+            return p if q == 1 else (p, q)
+        ff = _sys.modules.get("_sage_ff")
+        if ff is not None:
+            d = ff.__dict__
+            for name in ("IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp"):
+                if d.get(name) is t:
+                    return int.__index__(t.lift(n))
+        ex = _sys.modules.get("_sage_expr")
+        if ex is not None and ex.__dict__.get("Expression") is t:
+            try:
+                v = t.pyobject(n)
+            except (TypeError, ValueError):
+                v = None
+            k = _int_value(v)
+            if k is not None:
+                return k
+            import _sage_rpoly
+            if _sage_rpoly._known(type(v), _REAL_FLOATS) and float.is_integer(v):
+                return float.__trunc__(v)
+        raise TypeError("no canonical coercion of this exponent to Rational Field")
+
+    def _root_power(self, p, q):
+        # self^(p/q), p/q in lowest terms with q > 1: Sage's q-th root of
+        # self to the p, made here for the constants 0, 1 and -1, as Sage
+        # (0 to a negative power and an even root of -1 are its errors)
+        c = self._c
+        if not c:
+            if p < 0:
+                raise ZeroDivisionError("negative exponent in power of zero")
+            return self
+        if c == [1]:
+            return self
+        if c == [-1]:
+            if q % 2 == 0:
+                raise ValueError("cannot take even root of negative number")
+            return self if p % 2 else Polynomial(self._ring, [1])
+        raise NotImplementedError("a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush")
 
     def __eq__(self, other):
         try:
@@ -1168,65 +1532,119 @@ class Polynomial:
             ((0, t), (t, t^2 - t + 1), (-2*t + 1, t^2 - 1))
         """
         o = self._coerce(other)
-        if o is None or not o._c:
+        if o is None:
+            # (no common parent: Sage's quo_rem by a real number is over
+            # its field, not made here)
+            raise TypeError("no common canonical parent for this polynomial and the divisor")
+        if not o._c:
             raise ZeroDivisionError("division by zero polynomial")
-        r = [_F(a) for a in self._c]
-        d = [_F(a) for a in o._c]
-        q = [_F(0)] * max(len(r) - len(d) + 1, 0)
-        for i in range(len(q) - 1, -1, -1):
-            c = r[i + len(d) - 1] / d[-1]
-            q[i] = c
-            if c:
-                for j, b in enumerate(d):
-                    r[i + j] -= c * b
-        qq, rr = Polynomial(self._qq_ring(), q), Polynomial(self._qq_ring(), r[: len(d) - 1])
         if self._ring._base is ZZ and o._ring._base is ZZ:
-            if all(isinstance(a, int) for a in qq._c + rr._c):
-                qq, rr = Polynomial(self._ring, qq._c), Polynomial(self._ring, rr._c)
-            else:
-                # Sage's division in ZZ[x] by a non-monic divisor: from the
-                # top down to the divisor's degree, a coefficient at least
-                # the leading coefficient in size gives the floor of their
-                # quotient, a smaller one none, and the remainder keeps what
-                # is left (x.quo_rem(2*x + 1) is (0, x))
-                r = list(self._c)
-                b = list(o._c)
-                lb, db = b[-1], len(b) - 1
-                q = [0] * max(len(r) - db, 0)
-                for i in range(len(r) - 1, db - 1, -1):
-                    if abs(r[i]) >= abs(lb):
-                        c = r[i] // lb
-                        q[i - db] = c
-                        for j, bj in enumerate(b):
-                            r[i - db + j] -= c * bj
-                qq, rr = Polynomial(self._ring, q), Polynomial(self._ring, r)
-        return qq, rr
+            # (Sage's rule in ZZ[x], in the engine: sagebrush.poly.zdivrem)
+            from _sagebrush_lib import poly
+            q, r = poly.zdivrem(self._c, o._c)
+            return Polynomial(self._ring, q), Polynomial(self._ring, r)
+        # (exact division in QQ[x], in the engine: sagebrush.poly.qdivrem)
+        from _sagebrush_lib import poly
+        q, r = poly.qdivrem(self._c, o._c)
+        return Polynomial(self._qq_ring(), q), Polynomial(self._qq_ring(), r)
+
+    def _floor_divisor(self, other):
+        """other as an int when it is an integer (its class int or derived
+        from it, by identity: bool, Sage's, Sagebrush's bundled numpy's,
+        IntEnum; not CPython NumPy's, which don't derive from int) or a Rational
+        with denominator 1, else None: Sage's // of a ZZ polynomial by a number
+        is the floor of each coefficient."""
+        from _sagebrush_lib import poly
+        n = _int_value(other)
+        if n is not None:
+            return n
+        if type(other) is _sa().Rational:
+            if int.__index__(poly._denominator(other)) == 1:
+                return int.__index__(poly._numerator(other))
+            raise TypeError("no conversion of this rational to integer")
+        return None
 
     def __floordiv__(self, other):
-        if isinstance(other, int) and self._ring._base is ZZ:
-            return Polynomial(self._ring, [a // other for a in self._c])
-        return self.quo_rem(other)[0]
+        """Over ZZ by a number: the floor of each coefficient (in the
+        engine, sagebrush.poly.zfdiv); otherwise quo_rem's quotient, as Sage.
+
+        EXAMPLES::
+
+            sage: R.<t> = ZZ[]
+            sage: (3*t + 5)//2, (-t - 1)//3, divmod(-t - 1, 3)
+            (t + 2, -t - 1, (0, -t - 1))
+        """
+        if self._ring._base is ZZ:
+            n = self._floor_divisor(other)
+            if n is not None:
+                if n == 0:
+                    raise ZeroDivisionError("division by zero")
+                from _sagebrush_lib import poly
+                return _from_tokens(self._ring, poly.zfdiv(self._c, n, raw=True))
+        # (an operand nobody classifies, 1.5 or a string: declined, so
+        # Python's TypeError unless the operand's own reflected method
+        # answers)
+        o = self._coerce(other)
+        return NotImplemented if o is None else self.quo_rem(o)[0]
 
     def __mod__(self, other):
-        if isinstance(other, int) and self._ring._base is ZZ:
-            return Polynomial(self._ring, [a % other for a in self._c])
-        return self.quo_rem(other)[1]
+        """quo_rem's remainder, as Sage (over ZZ by a number too: (-t-1) % 3
+        is -t - 1, not the floor remainder)."""
+        o = self._coerce(other)
+        return NotImplemented if o is None else self.quo_rem(o)[1]
 
     def __divmod__(self, other):
-        return self.quo_rem(other)
+        o = self._coerce(other)
+        return NotImplemented if o is None else self.quo_rem(o)
+
+    def _plain(self):
+        # (self as a Polynomial itself: a subclass's own fields, read
+        # through its own access, for an operand that declines subclasses)
+        if type(self) is Polynomial:
+            return self
+        p = Polynomial.__new__(Polynomial)
+        p._ring, p._c = self._ring, self._c
+        return p
+
+    def __rfloordiv__(self, other):
+        o = self._coerce(other)
+        return NotImplemented if o is None else o.quo_rem(self._plain())[0]
+
+    def __rmod__(self, other):
+        # (a Rational % a polynomial is a TypeError in Sage, though // is
+        # defined, and a ZeroDivisionError by zero; an integer's is
+        # quo_rem's remainder)
+        o = self._rational_left(other, "Rational modulo by zero")
+        return NotImplemented if o is None else o.quo_rem(self._plain())[1]
+
+    def __rdivmod__(self, other):
+        o = self._rational_left(other, "rational division by zero")
+        return NotImplemented if o is None else o.quo_rem(self._plain())
+
+    def _rational_left(self, other, by_zero):
+        # (a Rational on the left of % or divmod: Sage's ZeroDivisionError
+        # by zero, else declined, so a TypeError)
+        if type(other) is _sa().Rational:
+            if not self._c:
+                raise ZeroDivisionError(by_zero)
+            return None
+        return self._coerce(other)
 
     def __truediv__(self, other):
         o = self._coerce(other)
         if o is None:
             L = self._inexact(other)
             return NotImplemented if L is None else L / other
-        if not isinstance(other, Polynomial) and o.degree() <= 0:
+        if not _is_polynomial(other) and o.degree() <= 0:
             # a number: a polynomial over the fraction field of the base
             # (x/2 is 1/2*x in QQ[x])
             if not o._c:
                 raise ZeroDivisionError("rational division by zero")
+            # each coefficient times 1/c in the engine (qpoly_scale), over
+            # QQ whatever the values ((2t + 4)/2 is t + 2 in QQ[t], as Sage)
+            from _sagebrush_lib import poly
             c = _F(o._c[0])
-            return Polynomial(self._qq_ring(), [_F(a) / c for a in self._c]) if self._ring._base is QQ or c.denominator != 1 or any(_F(a) / c != int(_F(a) / c) for a in self._c) else Polynomial(self._ring, [int(_F(a) / c) for a in self._c])
+            return _from_tokens(self._qq_ring(), poly.qscale(self._c, 1 / c, raw=True))
         # a polynomial: an element of the fraction field, even when the
         # division is exact (x/x is 1 in Frac(ZZ[x]), as Sage)
         if not o._c:
@@ -1239,15 +1657,22 @@ class Polynomial:
         return _sage_frac.FractionFieldElement(a, b)
 
     def __rtruediv__(self, other):
-        # a number over a polynomial: 2/x in Frac(ZZ[x]), 1/2/x in
-        # Frac(QQ[x]), 2/R(4) is 1/2 in Frac(R), as Sage
-        if self._coerce(other) is None:
-            return NotImplemented
+        # a number over a polynomial: 2/x in Frac(ZZ[x]), QQ(2)/x and 1/2/x
+        # in Frac(QQ[x]) (by the number's parent, not its value), 2/R(4) is
+        # 1/2 in Frac(R), as Sage
+        # (from the classified constant, never the operand itself: an int
+        # subclass's own __int__ or numerator is not read)
+        o = self._coerce(other)
+        if o is None:
+            # (an inexact number: over its field, as Sage, RR(1.5)/t in Frac(RR[t]))
+            # (a Python float or complex is refused, as Sage)
+            L = None if (type(other) is float or type(other) is complex) else self._inexact(other)
+            return NotImplemented if L is None else other / L
         if not self._c:
             raise ZeroDivisionError("fraction field element division by zero")
         import _sage_frac
-        R = self._ring if self._ring._base is QQ or _F(other).denominator == 1 else self._qq_ring()
-        return _sage_frac.FractionFieldElement(R(other), Polynomial(R, self._c))
+        R = self._qq_ring() if o._ring._base is QQ else self._ring
+        return _sage_frac.FractionFieldElement(Polynomial(R, o._c), Polynomial(R, self._c))
 
     # ---- evaluation and calculus
     def __call__(self, *args, **kwds):
@@ -1260,12 +1685,63 @@ class Polynomial:
             sage: f(3), f(1/2), f(x + 1)
             (10, 5/4, x^2 + 2*x + 2)
         """
-        if kwds:
+        if args:
+            # (a value given by position wins over a keyword, as Sage: f(2, x=None)
+            # is f(2) (Codex's review of #11295))
+            (v,) = args
+        elif kwds:
             if set(kwds) != {self._ring._name}:
                 raise TypeError("unknown variable")
             v = kwds[self._ring._name]
         else:
             (v,) = args
+        if v is None:
+            # (Sage: f(None) is f, a constant or not)
+            return self
+        from _sagebrush_lib import poly
+        if _is_polynomial(v):
+            ring = v._ring
+            if self._ring._base is QQ and ring._base is ZZ:
+                ring = v._qq_ring()
+            if len(self._c) <= 1:
+                # a constant: its value, whatever the argument (which is
+                # not sent to the engine)
+                return Polynomial(ring, list(self._c))
+            return _from_tokens(ring, poly._compose(self._c, v._c))
+        # (an exact type, compared by identity only: no hash or equality of
+        # the point's class runs while classifying it)
+        t, Q = type(v), _sa().Rational
+        routed = t is Q
+        for k in poly._QCLEAR_INTS:
+            if routed:
+                break
+            routed = t is k
+        if routed:
+            # an exact integer or rational point: in the engine (qpoly_eval,
+            # one token in lowest terms), in QQ when the ring or the point
+            # is, else in ZZ, as Sage
+            n, _, d = poly.qeval(self._c, v, raw=True).partition("/")
+            if self._ring._base is QQ or t is Q:
+                return Q._from_coprime_ints(int(n, 16), int(d, 16) if d else 1)
+            return int(n, 16)
+        if len(self._c) <= 1 and not isinstance(v, (int, _F)):
+            c0 = self._out(self._c[0] if self._c else 0)
+            nr, nc = getattr(v, "nrows", None), getattr(v, "ncols", None)
+            if callable(nr) and callable(nc):
+                if nr() == nc():
+                    # (a square matrix: c0 times its identity, as Sage's)
+                    return c0 * v ** 0
+                # (a rectangular one has no v^0: evaluated below, as before, a nonzero constant raising as
+                # Sage's; R(0) is the scalar 0, false as Sage's zero matrix is, no 0*inf in its entries)
+            elif hasattr(v, "dot_product"):
+                # (a vector: evaluated below, as before (R(0)(v) is the scalar 0, whose truth value is Sage's;
+                # Sage gives v's zero vector, but Sagebrush's vectors are true when they have entries))
+                pass
+            else:
+                # (a constant at a ring element: c0 v^0, in the common parent
+                # of the coefficients' ring and the argument's, as Sage's: R(0)(x)
+                # is R's zero, not a scalar)
+                return c0 * v ** 0
         r = 0
         for a in reversed(self._c):
             r = r * v + a
@@ -1283,14 +1759,13 @@ class Polynomial:
             (3*x^2 + 2, 3*x^2)
             sage: (x^3).derivative(2), (x^3).derivative(x, 0), (x^3).derivative(x, 2, x)
             (6*x, x^3, 6)
+
+        In the engine (sagebrush.poly.qderivative), refused past its caps.
         """
         k = _derivative_count(args, self._ring.gen(), self._ring._name)
-        c = list(self._c)
-        for _ in range(k):
-            if not c:
-                break
-            c = [i * a for i, a in enumerate(c)][1:]
-        return Polynomial(self._ring, c)
+        # (in the engine: sagebrush.poly.qderivative, refused past its caps)
+        from _sagebrush_lib import poly
+        return _from_tokens(self._ring, poly.qderivative(self._c, int(k), raw=True))
 
     diff = differentiate = derivative
 
@@ -1302,8 +1777,11 @@ class Polynomial:
             sage: R.<x> = QQ[]
             sage: (3*x^2 + 1).integral()
             x^3 + x
+
+        In the engine (sagebrush.poly.qintegral), refused past its caps.
         """
-        return Polynomial(self._qq_ring(), [0] + [_F(a) / (i + 1) for i, a in enumerate(self._c)])
+        from _sagebrush_lib import poly
+        return _from_tokens(self._qq_ring(), poly.qintegral(self._c, 0, raw=True))
 
     def change_ring(self, R):
         """The polynomial with its coefficients converted to the ring R.
@@ -1369,9 +1847,18 @@ class Polynomial:
             sage: R.<x> = QQ[]
             sage: (2*x^2 + 3).monic()
             x^2 + 3/2
+
+        In the engine (sagebrush.poly.qscale), refused past its caps.
         """
+        if not self._c:
+            # (the zero polynomial has no leading coefficient to divide by,
+            # as Sage)
+            raise ZeroDivisionError("rational division by zero")
         lc = _F(self.leading_coefficient())
-        return Polynomial(self._qq_ring() if lc not in (1,) else self._ring, [_F(a) / lc for a in self._c])
+        if lc == 1:
+            return Polynomial(self._ring, self._c)
+        from _sagebrush_lib import poly
+        return _from_tokens(self._qq_ring(), poly.qscale(self._c, 1 / lc, raw=True))
 
     def content(self):
         """The gcd of the coefficients (over ZZ), as Sage's content().
@@ -1390,14 +1877,13 @@ class Polynomial:
         return g if self._ring._base is ZZ else _F(1)
 
     def _integral(self):
-        """(d, the integer coefficients of d * self)."""
-        if all(isinstance(a, int) for a in self._c):
+        """(d, the integer coefficients of d * self): over ZZ the coefficients
+        themselves; over QQ the engine's (sagebrush.poly.qclear: d the lcm
+        of the nonzero coefficients' denominators)."""
+        if self._ring._base is ZZ:
             return 1, list(self._c)
-        from math import lcm
-        d = 1
-        for a in self._c:
-            d = lcm(d, _F(a).denominator)
-        return d, [int(_F(a) * d) for a in self._c]
+        from _sagebrush_lib import poly
+        return poly.qclear(self._c)
 
     def gcd(self, other):
         """The gcd: monic over QQ; over ZZ with positive leading coefficient
@@ -1411,7 +1897,11 @@ class Polynomial:
             sage: (x^2 - 1).gcd(x^2 + 2*x + 1)
             x + 1
         """
-        o = other if isinstance(other, Polynomial) else Polynomial(self._qq_ring(), [other])
+        # (a number as the constant of its parent's ring, classified without
+        # running any of its hooks: gcd(5t, 5) is 5 in ZZ[t], as Sage)
+        o = self._coerce(other)
+        if o is None:
+            raise TypeError("unsupported operand for gcd")
         over_zz = self._ring._base is ZZ and o._ring._base is ZZ
         if not self._c or not o._c:
             # Sage returns the other one unchanged (monic over QQ)
@@ -1446,20 +1936,48 @@ class Polynomial:
             sage: R.<x> = ZZ[]
             sage: (x^2 - 2).resultant(x^2 - 3)
             1
+
+        The result is admitted before it is computed: five times its size
+        bound (Hadamard's, ||a||^deg b ||b||^deg a), against the memory
+        share of one polynomial computation::
+
+            sage: try:  # sagebrush only
+            ....:     R(2^100000 + 1).resultant(x^100000 + 1)
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__)
+            SagebrushMemoryError
         """
-        a, b = self.change_ring(QQ), other.change_ring(QQ)
+        from _sagebrush_lib import poly
+        import fractions
+        if type(other) is fractions.Fraction:
+            # (a Python Fraction is not a Sage number: Sage refuses it here)
+            raise TypeError("the resultant needs a polynomial in %s or a Sage number" % self._ring._name)
+        o = self._coerce(other)
+        if o is None:
+            # (a polynomial in the same variable over another ring: its
+            # coefficients read exactly over QQ, as before; the result stays
+            # an integer or rational rather than moving into that ring)
+            try:
+                if str(other.parent().gen()) != self._ring._name:
+                    raise TypeError
+                o = other.change_ring(QQ)
+            except (AttributeError, TypeError, ValueError, ArithmeticError):
+                raise TypeError("the resultant needs a polynomial in %s or a number" % self._ring._name) from None
+        # (over QQ the result is in QQ, integral or not, as Sage's)
+        over_qq = self._ring._base is QQ or o._ring._base is QQ
+        a, b = self.change_ring(QQ), o.change_ring(QQ)
         if not a or not b:
-            return 0
-        res = _F(1)
-        while b.degree() > 0:
-            r = a.quo_rem(b)[1]
-            if not r:
-                return 0
-            m, n, k = a.degree(), b.degree(), r.degree()
-            res *= (-1) ** (m * n) * _F(b.leading_coefficient()) ** (m - k)
-            a, b = b, r
-        res *= _F(b.leading_coefficient()) ** a.degree() if b else 0
-        return _norm(res)
+            return _sa().Rational._from_coprime_ints(0, 1) if over_qq else _sa().Integer(0)
+        # (the engine's multimodular resultant of the integer polynomials
+        # A = da a and B = db b: Res(a, b) = Res(A, B) / (da^deg b db^deg a);
+        # the Euclidean algorithm over QQ grew its remainders' coefficients)
+        da, A = a._integral()
+        db, B = b._integral()
+        _admit_resultant(A, B)
+        r = _F(poly.resultant(A, B)) / (_F(da) ** b.degree() * _F(db) ** a.degree())
+        if over_qq:
+            return _sa().Rational._from_coprime_ints(r.numerator, r.denominator)
+        return _norm(r)
 
     def discriminant(self):
         """The discriminant.
@@ -1472,9 +1990,12 @@ class Polynomial:
         """
         n = self.degree()
         if n < 1:
-            raise ValueError("discriminant of a constant")
-        r = _F(self.resultant(self.derivative())) / _F(self.leading_coefficient())
-        return _norm((-1) ** (n * (n - 1) // 2) * r)
+            # (as Sage: the discriminant of a constant, or of 0, is 0)
+            return self._ring._base(0)
+        r = (-1) ** (n * (n - 1) // 2) * _F(self.resultant(self.derivative())) / _F(self.leading_coefficient())
+        if self._ring._base is QQ:
+            return _sa().Rational._from_coprime_ints(r.numerator, r.denominator)
+        return _norm(r)
 
     # ---- factoring
     def factor(self):
@@ -1516,7 +2037,8 @@ class Polynomial:
         for g, e in fs:
             lc = g[-1]
             unit *= _F(lc) ** e
-            items.append((Polynomial(self._ring, [_F(a) / lc for a in g]), e))
+            # (each factor made monic in the engine: qpoly_scale by 1/lc)
+            items.append((_from_tokens(self._ring, poly.qscale(g, _F(1, lc), raw=True)), e))
         return PolyFactorization(items, _norm(unit), field=True)
 
     def is_irreducible(self):
@@ -1871,3 +2393,86 @@ class PolyFactorization(list):
 
 import _sage_frac as _frac
 _frac._install_ring_extras(PolynomialRing_)
+
+
+# (the engine's own default when no memory figure is known: poly_share's None)
+_ENGINE_POLY_DEFAULT_BYTES = 512 << 20
+
+
+def _resultant_bound_bits(A, B):
+    """An upper bound on the bits of Res(A, B) for integer coefficient lists
+    (constant term first, nonzero, trimmed): Hadamard's on the Sylvester
+    determinant, deg B log2 ||A|| + deg A log2 ||B|| + 2, with log2 ||C|| at
+    most the largest coefficient's bits plus half log2 of their number; for
+    a constant c, c^n."""
+    m, n = len(A) - 1, len(B) - 1
+    if m == 0:
+        return abs(A[0]).bit_length() * n + 1
+    if n == 0:
+        return abs(B[0]).bit_length() * m + 1
+
+    def lg(C):
+        return max(abs(c).bit_length() for c in C) + len(C).bit_length() / 2 + 1
+
+    return int(n * lg(A) + m * lg(B)) + 2
+
+
+def _resultant_pow_peak(c, e):
+    """An upper bound on the live bytes of the engine's c^e, the resultant
+    of the constant c and a polynomial of degree e (engine/arith zpoly.rs,
+    const_pow): binary powering on the k 64-bit words of |c|, where c^j has
+    at most ceil(j bits(c) / 64) words.  A product of la- and lb-word factors
+    into m = la + lb words holds |c|, the power so far (the previous
+    product's m words, or k) and the product, 8 (k + previous m + m) bytes,
+    and 64 N more when both factors are over 128 words (zmul's
+    SCHOOLBOOK_WORDS: ntt.rs's mul_words_local_peak, 64 N + 8 m with the
+    product, N = m - 1 padded to a power of two); at the end |c|, the last
+    product and the result made from it (dashu's buffer, m + m/8 + 2 words).
+
+    The engine's test of these bytes (engine/arith/tests/
+    resultant_const_alloc.rs) pins the same values::
+
+        sage: from _sage_poly import _resultant_pow_peak  # sagebrush only
+        sage: [_resultant_pow_peak(c, e) for c, e in ((2^1024, 1024), (2, 100000), (2^100000, 1))]  # sagebrush only
+        [2294088, 299672, 39088]
+    """
+    if e <= 0:
+        return 0
+    cb = abs(c).bit_length()
+    k = -(-cb // 64)
+    peak, j, cap = 0, 1, k
+
+    def product(la, lb):
+        nonlocal peak, cap
+        m = la + lb
+        ntt = 0 if min(la, lb) <= 128 else 64 * (1 << (m - 2).bit_length())
+        peak, cap = max(peak, 8 * (k + cap + m) + ntt), m
+
+    for bit in bin(e)[3:]:
+        product(-(-(j * cb) // 64), -(-(j * cb) // 64))
+        j *= 2
+        if bit == "1":
+            product(-(-(j * cb) // 64), k)
+            j += 1
+    return max(peak, 8 * (k + 2 * cap + cap // 8 + 2))
+
+
+def _admit_resultant(A, B):
+    """Refuse a resultant that cannot fit the memory share of one polynomial
+    computation (_capacity.poly_share), before the engine builds it: at the
+    end of the call the result (its bound's size, b bytes), its hex string
+    (2b) and the serialized reply (2b) coexist, 5b in all; the Chinese
+    remaindering before them holds less.  A constant operand's power holds
+    more before them (_resultant_pow_peak): the larger of the two."""
+    import _capacity
+    import _memguard
+    need = 5 * _resultant_bound_bits(A, B) // 8
+    if len(A) == 1 or len(B) == 1:
+        c, e = (A[0], len(B) - 1) if len(A) == 1 else (B[0], len(A) - 1)
+        need = max(need, _resultant_pow_peak(c, e))
+    limit = _capacity.poly_share()
+    if limit is None:
+        limit = _ENGINE_POLY_DEFAULT_BYTES
+    if need > limit:
+        raise _memguard.memory_guard("This resultant of polynomials of degrees %d and %d" % (len(A) - 1, len(B) - 1),
+                                     need, limit, "one polynomial computation")

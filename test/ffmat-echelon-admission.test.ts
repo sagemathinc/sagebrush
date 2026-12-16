@@ -36,12 +36,16 @@ for (const [c, needsEnvelope, full] of [
   // (route in four parts: each crosses into pyjs's Python elimination, about
   // ten minutes together on CI's runners, so one process each)
   ["route-ech", true, false], ["route-solve", true, false], ["route-solvek", true, false], ["route-inv", true, false],
-  ["preflight", true, false],
+  // (preflight's calls at need - 1 decline to pyjs's Python elimination, about 100 s on CI: the long tier's; elsewhere
+  // this file runs preflight-admitted, the predicate at all three figures and the engine calls; engine-cpython's
+  // engine/py/test_ffmat_echelon.py runs the whole of preflight in CPython, in the full tier)
+  ["preflight", true, true], ["preflight-admitted", true, "sample"],
   ["integration", true, false], ["mem-T", true, true], ["mem-Tp", true, true], ["mem-W", true, true], ["negctl", false, true],
 ] as const) {
   test(`GF(p) echelon admission in pyjs: ${c}`, (t) => {
     if (needsEnvelope && !envelope()) return t.skip("this engine build predates the 1024 x 1024 envelope");
-    if (full && !FULL) return t.skip("the full tier's (SAGEBRUSH_FULL=1)");
+    if (full === true && !FULL) return t.skip("the full tier's (SAGEBRUSH_FULL=1)");
+    if (full === "sample" && FULL) return t.skip("the full tier runs the whole case");
     const r = run(c);
     assert.ifError(r.error);
     assert.equal(r.status, 0, (r.stdout + r.stderr).slice(-2000));

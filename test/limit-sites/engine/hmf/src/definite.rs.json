@@ -1,0 +1,37 @@
+{
+ "engine/hmf/src/definite.rs ::  :: pub const MAX_DIMENSION: usize = 4000; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-37"
+ },
+ "engine/hmf/src/definite.rs ::  :: pub const MAX_DIVISORS: u128 = 256; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-37"
+ },
+ "engine/hmf/src/definite.rs ::  :: pub const MAX_HECKE_TERMS: u128 = 1 << 21; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-37"
+ },
+ "engine/hmf/src/definite.rs ::  :: pub const MAX_P1: u64 = 1 << 20; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-37"
+ },
+ "engine/hmf/src/definite.rs ::  :: pub const MAX_POINTS: u64 = 1 << 22; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-37"
+ },
+ "engine/hmf/src/definite.rs ::  :: pub const MAX_TOTAL_P1: u128 = 1 << 21; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-37"
+ },
+ "engine/hmf/src/definite.rs ::  :: pub const MAX_TOTAL_POINTS: u128 = 1 << 23; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-37"
+ }
+}

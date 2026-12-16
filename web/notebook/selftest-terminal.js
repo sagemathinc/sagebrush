@@ -72,7 +72,7 @@ export function matchEvents(events, urls, origin) {
 }
 
 // Check 3's verdict, pure: the worker's report (terminal-probe.js start()) for this nonce, on this engine, with the
-// differential's control (the identical own-origin fetch from a policy-free worker), the page's own policy, and the
+// differential's control (the identical own-origin fetch from a policy-free worker), the control's script's policy, and the
 // URLs and origin the events are matched against (ctx.ownUrl, ctx.origin).
 //   chromium: every route unavailable; the three fetches refused; for EACH request exactly one matching enforced
 //     connect-src violation and no other event (3 events, matched one to one); and the differential.
@@ -80,7 +80,7 @@ export function matchEvents(events, urls, origin) {
 //     fetched the asset (the differential); events: none at all, or the full set matched one to one as chromium's;
 //     the two IPC fetches information only (their refusal not attributed to the policy).
 //   Either: any other event set FAILS (partial, duplicated, unrelated, report-only); a control that failed or timed
-//   out FAILS (inconclusive), as does a page with a policy of its own (the control would not be policy-free).
+//   out FAILS (inconclusive), as does a control whose script came with a policy (it would not be policy-free).
 export function workerVerdict(rep, nonce, ctx = {}) {
   if (!rep || rep.done !== true) return [false, "the worker didn't report: " + JSON.stringify(rep?.error ?? rep ?? "no report")];
   if (rep.nonce !== nonce) return [false, "another nonce: " + JSON.stringify(rep.nonce)];
@@ -94,7 +94,7 @@ export function workerVerdict(rep, nonce, ctx = {}) {
     bad.push("violations " + total + " not one matching enforced connect-src event per request" + (engine === "webkit" ? " (nor none)" : ""));
   if (rep.fetches?.["own-origin"] !== "refused") bad.push("own-origin:" + rep.fetches?.["own-origin"]);
   if (ctx.control !== "fetched-ok") bad.push("control:" + ctx.control + " (inconclusive)");
-  if (ctx.pageCsp !== null) bad.push("the page has a policy " + JSON.stringify(ctx.pageCsp) + " (the control isn't policy-free)");
+  if (ctx.controlCsp !== null) bad.push("the control's script has a policy " + JSON.stringify(ctx.controlCsp) + " (the control isn't policy-free)");
   if (engine === "chromium")
     for (const f of ["ipc-scheme", "ipc-localhost"]) if (rep.fetches?.[f] !== "refused") bad.push(f + ":" + rep.fetches?.[f]);
   const mode = engine === "webkit" ? "webkit-differential" : "all-events";
@@ -116,11 +116,14 @@ export async function terminalChecks(invoke, base = location.href) {
     await r.body?.cancel().catch(() => {});
     out.push([TERMINAL_CHECKS[0], ...policyVerdict({ status: r.status, redirected: r.redirected || r.type === "opaqueredirect", url: r.url, contentType: r.headers.get("content-type"), csp: r.headers.get("content-security-policy") }, workerUrl)]);
   } catch (e) { out.push([TERMINAL_CHECKS[0], false, String(e?.message ?? e)]); }
-  // 2: the page's own app_log, then the probe in the page (the same text the worker gets)
-  const blob = URL.createObjectURL(new Blob([probeText], { type: "text/javascript" }));
+  // 2: the page's own app_log, then the probe in the page (the same text the worker gets: its own file, as the app's
+  // pages run no script from a blob: URL, their policy app/page-csp.ts; the file's text checked equal to the worker's)
+  const probeUrl = new URL("sagebrush-terminal-probe.js", base).href;
   try {
     await timeout(invoke("app_log", { message: "terminal bridge probe: page " + nonce }), 5000, "the page's app_log");
-    const { probe } = await timeout(import(blob), 10000, "the probe's import");
+    const file = await timeout(fetch(probeUrl, { cache: "no-store" }).then((r) => r.text()), 5000, "the probe's file");
+    if (file !== probeText) throw new Error("the probe's file isn't the text the worker gets");
+    const { probe } = await timeout(import(probeUrl), 10000, "the probe's import");
     const routes = await probe(globalThis, (route) => "terminal bridge probe: page-route:" + route + " " + nonce);
     const own = await timeout(fetch(base, { cache: "no-store" }), 5000, "the page's own fetch");
     await own.body?.cancel().catch(() => {});
@@ -128,18 +131,18 @@ export async function terminalChecks(invoke, base = location.href) {
     const detail = "nonce=" + nonce + " routes=" + ROUTES.map((r) => r + ":" + routes[r]).join(",");
     out.push([TERMINAL_CHECKS[1], anyOk && own.ok, anyOk && own.ok ? detail : detail + (anyOk ? "" : " (no route reached the bridge)") + (own.ok ? "" : " (own fetch " + own.status + ")")]);
   } catch (e) { out.push([TERMINAL_CHECKS[1], false, "nonce=" + nonce + " " + String(e?.message ?? e)]); }
-  finally { URL.revokeObjectURL(blob); }
   // 3: the same probe in a real shell worker, as the Terminal starts one (web/shell/loader.ts), and the
   // differential's control: the identical own-origin fetch from a policy-free worker of this same text
   const ownUrl = new URL("shell/preview-set.json", base).href;
-  let worker, ch, control, cblob;
+  // (the control: a worker of the probe's own file, whose policy is its response's: none.  A blob: worker would take
+  // the page's, which the app's pages now have)
+  let worker, ch, control;
   try {
     const engine = engineOf(navigator.userAgent);
-    const page = await timeout(fetch(base, { cache: "no-store" }), 5000, "the page's own fetch");
-    await page.body?.cancel().catch(() => {});
-    const pageCsp = page.headers.get("content-security-policy");
-    cblob = URL.createObjectURL(new Blob([probeText], { type: "text/javascript" }));
-    control = new Worker(cblob, { type: "module", name: "sagebrush-probe-control" });
+    const script = await timeout(fetch(probeUrl, { cache: "no-store" }), 5000, "the control's script").catch((e) => { throw new Error("the control's script: " + String(e?.message ?? e)); });
+    await script.body?.cancel().catch(() => {});
+    const controlCsp = script.headers.get("content-security-policy");
+    control = new Worker(probeUrl, { type: "module", name: "sagebrush-probe-control" });
     const ctl = await timeout(new Promise((resolve) => {
       control.onmessage = (e) => resolve(e.data?.nonce === nonce ? e.data.result : "another nonce");
       control.onerror = () => resolve("control worker error");
@@ -153,13 +156,12 @@ export async function terminalChecks(invoke, base = location.href) {
       worker.postMessage({ text: probeText, port: ch.port2 }, [ch.port2]);
       ch.port1.postMessage({ nonce, ownUrl });
     }), 30000, "the worker's report");
-    out.push([TERMINAL_CHECKS[2], ...workerVerdict(rep, nonce, { engine, control: ctl, pageCsp, ownUrl, origin: new URL(workerUrl).origin })]);
+    out.push([TERMINAL_CHECKS[2], ...workerVerdict(rep, nonce, { engine, control: ctl, controlCsp, ownUrl, origin: new URL(workerUrl).origin })]);
   } catch (e) { out.push([TERMINAL_CHECKS[2], false, String(e?.message ?? e)]); }
   finally {
     try { ch?.port1.close(); } catch {}
     try { worker?.terminate(); } catch {}
     try { control?.terminate(); } catch {}
-    if (cblob) URL.revokeObjectURL(cblob);
   }
   // The capture's end (sage2's sentinel, astra's placement): with every probe worker terminated above and before
   // the page reports (selftest_report exits the desktop app), the page logs "done" once, whatever the checks found.

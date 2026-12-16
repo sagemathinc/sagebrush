@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "id": "df-row-names-explicit-1n",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n  a b\n1 1 3\n2 2 4\n"
+  },
+  {
+   "id": "df-row-names-subset-explicit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n  a b\n1 1 3\n2 2 4\n  a b\n1 1 3\n2 2 4\n"
+  },
+  {
+   "id": "df-row-names-automatic-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\nr 1 3\ns 2 4\n  a b\nr 1 3\ns 2 4\n  a b\nr 1 3\ns 2 4\n"
+  },
+  {
+   "id": "df-drop-row-repeated-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 1\n\n$a\n[1] 1\n\n"
+  },
+  {
+   "id": "df-drop-row-no-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "data frame with 0 columns and 1 row\ndata frame with 0 columns and 1 row\ndata frame with 0 columns and 0 rows\ndata frame with 0 columns and 1 row\n"
+  },
+  {
+   "id": "df-columns-mixed-nan",
+   "status": 1,
+   "stderr": "Error in `[.default`(d, c(-1, NaN)) : \n  only 0's may be mixed with negative subscripts\nCalls: [ -> [.data.frame -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "df-columns-mixed-inf",
+   "status": 1,
+   "stderr": "Error in `[.default`(d, c(-1, Inf)) : \n  only 0's may be mixed with negative subscripts\nCalls: [ -> [.data.frame -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "df-head-zero-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a f\n<0 rows> (or 0-length row.names)\n[1] a f\n<0 rows> (or 0-length row.names)\n[1] a f\n<0 rows> (or 0-length row.names)\n[1] a f\n<0 rows> (or 0-length row.names)\n"
+  }
+ ],
+ "file": "rill-tests/df/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -17,8 +17,8 @@ const G = require(join(ROOT, "scripts/arraybuffer-sites-check.mjs"));
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const S = require(join(ROOT, "scripts/arraybuffer-sites.mjs"));
 
-// (954 s on master: a slow test, test/slow-tests.ts; and not in engine-node, whose fresh engine it never runs)
-test("tsc 7 agrees with every kind on this tree, except the reviewed sites it can't finish", { timeout: 900_000, skip: slowSkipFor("arraybuffer") || (process.env.GITHUB_JOB === "engine-node" && "engine-independent: node-tests runs it") }, async (t) => {
+// (954 s on master: a slow test, test/slow-tests.ts)
+test("tsc 7 agrees with every kind on this tree, except the reviewed sites it can't finish", { timeout: 900_000, skip: slowSkipFor("arraybuffer") }, async (t) => {
   // (the host's memory while the check runs: its total, the least it had available, sampled each second, and the root
   // cgroup's limit and peak, "unavailable" where they can't be read; the passes run at once, so their memory is a CI
   // budget too.  The job's own cgroup is printed by node-tests' memory telemetry step)
@@ -163,6 +163,49 @@ test("checkParity reuses the early pass 2 when pass 1 flags exactly the table's 
     const listed = await P.checkParity(dir);
     assert.equal(listed.p1.located.filter((e: any) => e.site).length, 0, "pass 1 still flags no site");
     assert.equal(listed.early, false, "the table lists a site pass 1 didn't flag: pass 2 runs again");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#15566: tsc 7 reads an iterator's, generator's and iterable's TReturn and TNext as TypeScript 5.9's walk does", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ab-parity-iter-"));
+  try {
+    const opts = JSON.parse(readFileSync(join(ROOT, "tsconfig.json"), "utf8")).compilerOptions;
+    writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: opts, include: ["src/**/*.ts", "web/**/*.ts"] }));
+    symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"));
+    // (each call's kind to 5.9: a defaulted any or unknown argument is opaque, a store anywhere is a store, the builtin
+    // iterators' own unknown TNext isn't an argument, and a class with members of its own is its members)
+    const cases: [string, string, string][] = [
+      ["gen1", "Generator<string>", "opaque"], ["gen3", "Generator<string, void, undefined>", "clean"], ["genU", "Generator<string, void, unknown>", "opaque"],
+      ["genRet", "Generator<string, Uint8Array, undefined>", "store"], ["agen1", "AsyncGenerator<string>", "opaque"], ["agen3", "AsyncGenerator<string, void, undefined>", "clean"],
+      ["ii1", "IterableIterator<string>", "opaque"], ["ii3", "IterableIterator<string, undefined, undefined>", "clean"], ["it1", "Iterator<string>", "opaque"],
+      ["io1", "IteratorObject<string>", "opaque"], ["iter", "Iterable<string>", "opaque"], ["aii", "AsyncIterableIterator<string>", "opaque"],
+      ["ai", "ArrayIterator<string>", "clean"], ["mi", "MapIterator<[string, number]>", "clean"], ["aiBuf", "ArrayIterator<Uint8Array>", "store"],
+      ["own", "OwnIt", "clean"],
+      // (an explicit unknown TNext is an argument, as a builtin iterator's isn't; a TNext holding a store is a store)
+      ["iterU", "Iterator<string, void, unknown>", "opaque"], ["ioV", "IteratorObject<string, void>", "opaque"], ["aitU", "AsyncIterator<string, void, unknown>", "opaque"],
+      ["itBuf", "Iterator<string, void, Uint8Array>", "store"], ["itAny", "Iterator<string, void, any>", "opaque"],
+      // (a stateful iterator class is its members: private state makes it no lib iterator)
+      ["counter", "Counter", "clean"], ["counterBuf", "CounterBuf", "clean"], ["nextOnly", "NextOnly", "clean"],
+      // (an IteratorObject with an any argument is opaque, as a builtin iterator isn't)
+      ["ioAny", "IteratorObject<string, any, any>", "opaque"], ["ioUAny", "IteratorObject<string, undefined, any>", "opaque"],
+    ];
+    let src = "declare function mk<T>(): T;\nexport class OwnIt { n = 1; [Symbol.iterator](): IterableIterator<string> { return mk<IterableIterator<string>>(); } }\n";
+    src += "export class Counter { private n = 0; next(): IteratorResult<number> { return { done: false, value: this.n++ }; } }\n";
+    src += "export class NextOnly { next(): IteratorResult<number> { return { done: true, value: undefined }; } }\n";
+    src += "export class CounterBuf { private n = 0; next(): IteratorResult<Uint8Array, void> { return { done: false, value: mk<Uint8Array>() }; } }\n";
+    for (const [n, t] of cases) src += `export function ${n}(): ${t} { return mk<${t}>(); }\n`;
+    src += `export function uses() { return [${cases.map(([n]) => `${n}()`).join(", ")}, (function* () { yield "a"; })()]; }\n`;
+    for (const [p, t] of Object.entries({ "web/worker.ts": "export {};\n", "src/runtime/c.ts": src })) {
+      mkdirSync(dirname(join(dir, p)), { recursive: true });
+      writeFileSync(join(dir, p), t);
+    }
+    const kinds = new Map(S.census(dir).spans.filter((x: any) => x.file === "src/runtime/c.ts").map((x: any) => [src.slice(x.start, x.end), x.kind]));
+    for (const [n, , k] of cases) assert.equal(kinds.get(`${n}()`), k, `5.9's kind of ${n}()`);
+    assert.equal(kinds.get(`(function* () { yield "a"; })()`), "opaque", "an unannotated generator's TNext is unknown");
+    const r = P.parity(dir);
+    assert.equal(r.mismatch.length, 0, r.errors.join("\n"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,0 +1,143 @@
+{
+  "source_commit": "934b9d342569cd32262033b7e8e4b035057e3896",
+  "source_record": "GitHub commits/master API, captured before original extraction",
+  "source_files": [
+    {
+      "path": "engine/nd/src/lib.rs",
+      "git_blob": "c083fbc46594519fe24c20b41246e05ba5167a17",
+      "sha256": "54447f2845d477307d2a2a82923588d9ef5d7b10995806648ed7f835918e7682"
+    },
+    {
+      "path": "engine/nd/src/lu.rs",
+      "git_blob": "cb2ce7d81bf2c30802213370273f9fc63f58380f",
+      "sha256": "5a6be723e6c3fd8cd137c9ff4f608db867bb3621b9443bc0aa3e9b125e23ec03"
+    },
+    {
+      "path": "engine/nd/src/gemm.rs",
+      "git_blob": "0b82a2b5511eafe2de7fab5afc5cbd6f62d08423",
+      "sha256": "f5f5e94adb00d4856d0bae07f9d62e71ac3314fccc719abb99f2786c3efae9ae"
+    }
+  ],
+  "extraction_tools": {
+    "charon": "d8d7ce8db0d39b017f79d139ecf838134e22c14e",
+    "aeneas": "b434e6e83413c88a359dd15a2068885ccc4744c2"
+  },
+  "accepted_packet_archive_sha256": "680e32719b05e4caeef55285c2887d072ef8e735a7b2ecc97d4905f25fae7dfa",
+  "independent_rebuild": {
+    "verdict": "CLEAR",
+    "source_tools_rebuilt": true,
+    "generated_lean_and_llbc_byte_identical": true,
+    "plain_lake_build": "PASS",
+    "axioms": "Subsets of propext, Classical.choice, Quot.sound only"
+  },
+  "trusted_primitives": [
+    {
+      "path": "Primitives/Assume.lean",
+      "sha256": "e7fc30ed3a3e28a987b990d52057c4d62049a956af1340bfba0ddbb2aaec91d1",
+      "description": "Strict assume model (false fails undef)"
+    },
+    {
+      "path": "Primitives/OptionDiscriminant.lean",
+      "sha256": "29cbe589875de356b8ff597d7d824595ee17f419fe5b509b530200519cfa2574",
+      "description": "Backend-generated logical Option discriminants (None=0, Some=1); no memory-layout claim"
+    }
+  ],
+  "publication_changes": {
+    "generated_source_comments_normalized": [
+      "GetrfWork/Funs.lean",
+      "GetrsWork/Funs.lean",
+      "Span/Funs.lean",
+      "extraction-attempts/attempts/CrtMutAll/Extracted/Funs.lean",
+      "extraction-attempts/attempts/SpanOpt/Extracted/Funs.lean",
+      "extraction-attempts/attempts2/SpanConst/Extracted/Funs.lean",
+      "extraction-attempts/attempts2/SpanConst/Extracted/Types.lean",
+      "extraction-attempts/attempts3/CrtDefault/Extracted/Funs.lean",
+      "extraction-attempts/attempts3/DifDefault/Extracted/Funs.lean",
+      "extraction-attempts/attempts3/DifDefault/Extracted/Types.lean",
+      "extraction-attempts/attempts3/SpanDefault/Extracted/Funs.lean",
+      "fresh/GetrfWork/GetrfWork/Funs.lean",
+      "fresh/GetrsWork/GetrsWork/Funs.lean",
+      "fresh/Span/Span/Funs.lean"
+    ],
+    "backend_dependency": "Shared unchanged vendor/aeneas-lean; relative Lake dependency path adjusted and package name normalized",
+    "proof_terms": "Unchanged"
+  },
+  "lean_source_bindings": {
+    "GetrfWork/Funs.lean": {
+      "accepted_sha256": "dcb097cffdcf32410f83b306aab8ed31d9f6b5980cc890a455dfe27cb0e1047c",
+      "published_sha256": "13eac54b1db0192ff76098880566325ebfcd24a15921f13d0e117718b01e99d6"
+    },
+    "GetrfWork/FunsExternal.lean": {
+      "accepted_sha256": "cdd37c6c24609d637923596aca31c17cb408e667add111459fb40ea7406f65d0",
+      "published_sha256": "cdd37c6c24609d637923596aca31c17cb408e667add111459fb40ea7406f65d0"
+    },
+    "GetrfWork/Types.lean": {
+      "accepted_sha256": "ccda483b36b7b9aaab83e99d8da13bf20fa9c6dbd2762eb0fa77bcabdf4a1c1b",
+      "published_sha256": "ccda483b36b7b9aaab83e99d8da13bf20fa9c6dbd2762eb0fa77bcabdf4a1c1b"
+    },
+    "GetrsWork/Funs.lean": {
+      "accepted_sha256": "bc2648f009b6c57302ebc49d1e1d418a4ae7175fa65747668288b521bd2bdb14",
+      "published_sha256": "cac974eb818231168a1255715727f32180f2d9de6bf2e09a9c9d083a2261c534"
+    },
+    "GetrsWork/FunsExternal.lean": {
+      "accepted_sha256": "b8ebee66f686b4007f0a9ce57cf8a36e89adc85c10b8d53d23a906147eb5424d",
+      "published_sha256": "b8ebee66f686b4007f0a9ce57cf8a36e89adc85c10b8d53d23a906147eb5424d"
+    },
+    "GetrsWork/Types.lean": {
+      "accepted_sha256": "ab4373efd4a555eac3a07a0b5e3705f393019d60dce1e7b5c78834efd105e604",
+      "published_sha256": "ab4373efd4a555eac3a07a0b5e3705f393019d60dce1e7b5c78834efd105e604"
+    },
+    "Primitives/Assume.lean": {
+      "accepted_sha256": "e7fc30ed3a3e28a987b990d52057c4d62049a956af1340bfba0ddbb2aaec91d1",
+      "published_sha256": "e7fc30ed3a3e28a987b990d52057c4d62049a956af1340bfba0ddbb2aaec91d1"
+    },
+    "Primitives/OptionDiscriminant.lean": {
+      "accepted_sha256": "29cbe589875de356b8ff597d7d824595ee17f419fe5b509b530200519cfa2574",
+      "published_sha256": "29cbe589875de356b8ff597d7d824595ee17f419fe5b509b530200519cfa2574"
+    },
+    "Proofs/Axioms.lean": {
+      "accepted_sha256": "e978684110180272e455102dcb3dbbda1698d1e3e51929b4daefb173ed9c99ea",
+      "published_sha256": "e978684110180272e455102dcb3dbbda1698d1e3e51929b4daefb173ed9c99ea"
+    },
+    "Proofs/Common.lean": {
+      "accepted_sha256": "ef3dd7e20b513551c761fbb7190a2e28119c51425a657fc27a088b1c93f09f4c",
+      "published_sha256": "ef3dd7e20b513551c761fbb7190a2e28119c51425a657fc27a088b1c93f09f4c"
+    },
+    "Proofs/Gates.lean": {
+      "accepted_sha256": "1f5d7f619baf81b799e53addce166cd12998ab516484be756aae39a91fdb4599",
+      "published_sha256": "1f5d7f619baf81b799e53addce166cd12998ab516484be756aae39a91fdb4599"
+    },
+    "Proofs/Geometry.lean": {
+      "accepted_sha256": "a2cb3ed1dfd4a040669dc7bf44fc401f001ff55aa8ed685276d73ff131e93de0",
+      "published_sha256": "a2cb3ed1dfd4a040669dc7bf44fc401f001ff55aa8ed685276d73ff131e93de0"
+    },
+    "Proofs/Options.lean": {
+      "accepted_sha256": "0ded369d2787d21092b8efe8b0e1483fa9eb29846e040531a13e1178c79a6b58",
+      "published_sha256": "0ded369d2787d21092b8efe8b0e1483fa9eb29846e040531a13e1178c79a6b58"
+    },
+    "Proofs/Span.lean": {
+      "accepted_sha256": "6a6675eec07050e4679aa8d4c5bf7dcc56f57671c330d82ce4c43c1a52fb983d",
+      "published_sha256": "6a6675eec07050e4679aa8d4c5bf7dcc56f57671c330d82ce4c43c1a52fb983d"
+    },
+    "Proofs/Workspace.lean": {
+      "accepted_sha256": "eb9fceae16e766027fa1cb4cde0a7259e856e134e87b9b6341a7b4b463d05676",
+      "published_sha256": "eb9fceae16e766027fa1cb4cde0a7259e856e134e87b9b6341a7b4b463d05676"
+    },
+    "Span/Funs.lean": {
+      "accepted_sha256": "260188b77b3dc13ade215a7e33b7fd3e9fafafb53573a639940f10fed781f9fe",
+      "published_sha256": "3e742d4cc5f811400c3830591209176634747d7592dc48af048657d951108817"
+    },
+    "Span/FunsExternal.lean": {
+      "accepted_sha256": "eb80aab0c798b6997e8f6e4cd6c5a996909ead85a703f821bf63e028355652fc",
+      "published_sha256": "eb80aab0c798b6997e8f6e4cd6c5a996909ead85a703f821bf63e028355652fc"
+    },
+    "Span/Types.lean": {
+      "accepted_sha256": "d6cc2d6288b23e866f302eec900ca601c3eb968f5384e930b0d71e1571c61ce4",
+      "published_sha256": "d6cc2d6288b23e866f302eec900ca601c3eb968f5384e930b0d71e1571c61ce4"
+    },
+    "lakefile.lean": {
+      "accepted_sha256": "eaf3cf43ef944874eaefe5bc9bfe66ea44d17f705cf6fa28d4d71303c9fd6e6a",
+      "published_sha256": "91f5dec1ac887d0213da536772564681abfbb5b26ea8597c1b0f8669ac4c3e62"
+    }
+  }
+}

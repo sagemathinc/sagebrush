@@ -6,6 +6,9 @@
 // agent.ready, takes the grant, answers a chat message with a turn, and answers {"unpair":true} as the runner does
 // (agent.ended "The agent stopped…", then the close). Board's words are checked word for word:
 //   - the Connect dialog's computers: the heading, a row with Chat here; none set up; the listing failed;
+//   - two computers of one name told apart (when each last connected, when it was set up, its id's start), and
+//     Remove…: asked in the row, Keep leaves it, Remove is the site's revoke (POST /api/remote/v1/revoke) and the row
+//     goes, a failure says why and keeps it, the last one gone says none is set up;
 //   - the header while it connects and once allowed; Remember hidden; the Disconnect button's title;
 //   - Disconnect: grant.changed {} then {"unpair":true}, and only the page's own line after it;
 //   - a leg lost, and a refused hello in the runner's words;
@@ -15,6 +18,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, normalize } from "node:path";
+import { TestTimeout, waitFor } from "../test-deadline.mjs";
 import { devtoolsPort } from "../test-port.mjs";
 import { BAR_CLEAR } from "../workspace/agent-bar-check.mjs";
 
@@ -47,7 +51,7 @@ const headersFor = (path) => {
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png" };
 
 // ---- the relay and the runner
-const R = { mode: "ok", peers: [{ kind: "runner", remote_id: "rid-laptop-01", name: "laptop" }], available: true, peersStatus: 200, legs: [], got: [] };
+const R = { mode: "ok", peers: [{ kind: "runner", remote_id: "rid-laptop-01", name: "laptop" }], available: true, peersStatus: 200, legs: [], got: [], revoked: [], revokeStatus: 200 };
 const TOKEN = "TOKEN_" + "t".repeat(40), NONCE = "NONCE_n0nce";
 const rpc = (ws, method, params) => ws.send(JSON.stringify({ jsonrpc: "2.0", method, params }));
 const server = Bun.serve({
@@ -57,6 +61,16 @@ const server = Bun.serve({
     if (url.pathname === "/api/remote/v1/peers") {
       if (R.peersStatus !== 200) return new Response("no", { status: R.peersStatus });
       return Response.json({ peers: R.peers, available: R.available });
+    }
+    if (url.pathname === "/api/remote/v1/revoke") {
+      return req.text().then((t) => {
+        if (req.method !== "POST" || req.headers.get("origin") !== url.origin) return new Response("no", { status: 403 });
+        if (R.revokeStatus !== 200) return new Response("{}", { status: R.revokeStatus });
+        const id = JSON.parse(t).remote_id;
+        R.revoked.push(id);
+        R.peers = R.peers.filter((p) => p.remote_id !== id);
+        return Response.json({ ok: true });
+      });
     }
     if (url.pathname === "/api/remote/v1/page") {
       if (url.searchParams.get("chan") !== "agent" || url.searchParams.get("remote") !== "rid-laptop-01") return new Response("no", { status: 400 });
@@ -75,6 +89,7 @@ const server = Bun.serve({
   },
   websocket: {
     open(ws) { R.legs.push(ws); },
+    close(ws) { ws.data.closed = true; },
     message(ws, text) {
       if (text === '{"relay":"ping"}') return ws.send('{"relay":"pong"}');
       const env = JSON.parse(text);
@@ -108,6 +123,17 @@ const server = Bun.serve({
 });
 const site = `http://127.0.0.1:${server.port}`;
 
+// The bar reflects the local pairing. The leg may still be signing and sending its messages.
+async function received(leg, from, step, ready) {
+  const messages = () => leg.data.msgs.slice(from);
+  try {
+    await waitFor("Chat here", step, () => ready(messages()), 5000);
+  } catch (e) {
+    throw new Error(`${e.message}. Received ${JSON.stringify(messages())}, closed=${!!leg.data.closed}`);
+  }
+  return messages();
+}
+
 // ---- Chromium
 const profile = mkdtempSync(join(tmpdir(), "sb-chat-here-"));
 let cdp = Number(process.env.CDP_PORT || 0);
@@ -118,21 +144,32 @@ try {
   for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${cdp}/json`)).json(); break; } catch { await sleep(100); } }
   const sock = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => (sock.onopen = r));
-  let n = 0;
+  let n = 0, loads = 0;
   const waiting = new Map();
   const violations = [];
   sock.onmessage = (e) => {
     const m = JSON.parse(e.data);
+    if (m.method === "Page.loadEventFired") loads++;
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); }
     if (m.method === "Runtime.consoleAPICalled" || m.method === "Log.entryAdded") { const t = JSON.stringify(m.params); if (/Content Security Policy|Refused to connect/.test(t)) violations.push(t.slice(0, 300)); }
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); sock.send(JSON.stringify({ id, method, params })); });
   const ev = async (expr) => { const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 400)); return r.result?.result?.value; };
-  const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } return false; };
+  // (a poll that keeps its deadline: each evaluation races what is left of it (test-deadline.mjs waitFor), so one still
+  // pending at the deadline doesn't stretch the wait (#16192: a 15 s poll passed after 16 s); false at the deadline, an
+  // evaluation that throws counts as false, any other failure throws)
+  const until = (expr, ms = 15000) => waitFor("Chat here until", expr, () => ev(expr).catch(() => false), ms).then(() => true, (e) => { if (e instanceof TestTimeout) return false; throw e; });
   await send("Runtime.enable");
   await send("Log.enable");
   await send("Page.enable");
-  const open = async () => { await send("Page.navigate", { url: site + "/agents/" }); await sleep(300); return until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !document.querySelector('#connect').hidden`, 30000); };
+  // On reload the previous document already satisfies the readiness check.
+  const open = async (reload = false) => {
+    const before = loads;
+    if (reload) await send("Page.reload");
+    else await send("Page.navigate", { url: site + "/agents/" });
+    await waitFor("Chat here", reload ? "reload" : "navigation", () => loads > before);
+    return until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !document.querySelector('#connect').hidden`, 30000);
+  };
   const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? null`);
   const dialogText = () => ev(`[...document.querySelectorAll('.sbag-dlg')].at(-1)?.textContent ?? ''`);
   const bar = () => ev(`({ alert: document.querySelector('#conn-alert').textContent, status: document.querySelector('#conn-status').textContent })`);
@@ -156,9 +193,9 @@ try {
   await ev(`(() => { window.__whoSeen = []; new MutationObserver(() => window.__whoSeen.push(document.querySelector('#who').textContent)).observe(document.querySelector('#who'), { childList: true, subtree: true, characterData: true }); return true; })()`);
   ok(await chatHere(), "Chat here");
   ok(await until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Allow')`), "…then the grant dialog");
-  // (while it waits for Allow: the header and the banner say the same, waiting for the dialog, never "isn't connected")
-  const askAllow = { who: await text("#who"), banner: await text("#banner") };
-  ok(/waiting: allow it in the dialog/.test(askAllow.who) && /is waiting for you to allow it in the dialog/.test(askAllow.banner) && !/isn't connected/.test(askAllow.banner), "…while it's open, the header and the banner both say it waits for Allow in the dialog", askAllow);
+  // (while it waits for Allow: the header and its popover say the same, waiting for the dialog, never "isn't connected")
+  const askAllow = { who: await text("#who"), info: await text("#who-info") };
+  ok(/waiting: allow it in the dialog/.test(askAllow.who) && /is waiting for you to allow it in the dialog/.test(askAllow.info) && !/isn't connected/.test(askAllow.info), "…while it's open, the header and its popover both say it waits for Allow in the dialog", askAllow);
   ok(await ev(`window.__whoSeen.some((t) => t.includes('Connecting to laptop…'))`), "the header said \"Connecting to laptop…\" meanwhile", await ev(`window.__whoSeen`));
   const leg = R.legs.at(-1);
   ok(leg.data.hello?.fresh === true && leg.data.hello?.purpose === "agent" && !("remember" in leg.data.hello) && !("resume" in leg.data.hello), "the hello asks a fresh agent and remembers nothing", leg.data.hello);
@@ -166,7 +203,10 @@ try {
   await ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Allow').click()`);
   ok(await until(`document.querySelector('#who').textContent.includes('Claude') && document.querySelector('#who').textContent.includes('on laptop')`), "allowed: \"Claude on laptop\"", await text("#who"));
   ok((await text("#connect")) === "Connected", "the button stays Connected");
-  ok(leg.data.msgs.some((m) => m.method === "grant.changed" && m.params?.folders) && leg.data.msgs.some((m) => m.method === "page.features" && m.params.features.includes("permission.digest")), "the grant is told to the agent, and permission.digest among the page's features");
+  const allowed = await received(leg, 0, "Allow: page.features and grant.changed", (msgs) =>
+    msgs.some((m) => m.method === "page.features") && msgs.some((m) => m.method === "grant.changed"));
+  ok(allowed.some((m) => m.method === "grant.changed" && m.params?.folders) && allowed.some((m) => m.method === "page.features" && m.params?.features?.includes("permission.digest")),
+    "the grant is told to the agent, and permission.digest among the page's features", allowed);
   ok(violations.length === 0, "no Content Security Policy refusal: connect-src 'self' covers the page's own wss origin", violations);
   ok(await until(`${BAR_CLEAR} === true`, 5000), "the Agents page: the agent's bar is in its own row, over nothing the person types in or reads", await ev(BAR_CLEAR).catch((e) => String(e)));
   // (A1, #1546: the agent's access is an icon at the start of the composer's footer row, not a box above it; its words
@@ -196,14 +236,15 @@ try {
   await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   ok(kb && await until(`!document.querySelector('.sbag-bar').classList.contains('open')`, 3000), "A1: by keyboard too: ArrowDown on the icon opens its menu on the first control, Escape closes it");
   // (a phone's width: the icon stays in the row, inside the composer, and Send stays in view)
+  const width = await ev("innerWidth");
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
-  await sleep(300);
+  ok(await until("innerWidth === 390"), "A1: the phone viewport takes effect", await ev("innerWidth"));
   const phone = await ev(`(() => { const c = document.querySelector('.composer').getBoundingClientRect(), i = document.querySelector('.sbag-bar button.chip').getBoundingClientRect(), s = document.querySelector('#send').getBoundingClientRect();
     return { icon: i.width > 0 && i.left >= c.left && i.right <= c.right, send: s.width > 0 && s.right <= innerWidth && s.left >= 0 }; })()`);
   const clear = await ev(BAR_CLEAR);
   ok(phone.icon && phone.send && clear === true, "A1: at a phone's width the icon stays inside the composer's row, over nothing the person types in, and Send stays in view", { phone, clear });
   await send("Emulation.clearDeviceMetricsOverride");
-  await sleep(300);
+  ok(await until(`innerWidth === ${width}`), "A1: the original viewport returns", await ev("innerWidth"));
   const title = await ev(`[...document.querySelectorAll('.sbag-bar button')].find((b) => b.textContent === 'Disconnect')?.title ?? null`);
   ok(title === "Disconnect and stop the agent on laptop", "the bar's Disconnect: \"Disconnect and stop the agent on laptop\"", title);
 
@@ -217,18 +258,16 @@ try {
   const before = leg.data.msgs.length;
   await ev(`[...document.querySelectorAll('.sbag-bar button')].find((b) => b.textContent === 'Disconnect').click()`);
   ok(await until(`document.querySelector('#conn-status').textContent.length > 0`), "Disconnect: the bar says so");
-  const after = leg.data.msgs.slice(before);
+  // Wait through the close so the comparison also catches trailing messages and the runner has answered.
+  const after = await received(leg, before, "Disconnect: grant.changed {}, then unpair and close", (msgs) => msgs.length >= 2 && leg.data.closed);
   ok(JSON.stringify(after) === JSON.stringify([{ jsonrpc: "2.0", method: "grant.changed", params: {} }, { unpair: true }]), "…grant.changed {}, then {\"unpair\":true}", after);
-  await sleep(300);
   const b1 = await bar();
   ok(b1.status === "Disconnected. The agent on laptop may keep running for up to 5 minutes." && !b1.alert && !(await ev(`document.body.innerText.includes('The agent stopped')`)), "…only \"Disconnected. The agent on laptop may keep running for up to 5 minutes.\" (the runner's agent.ended isn't shown)", b1);
 
   // after Disconnect and a reload: nothing of the runner's pairing kept in any store
-  await send("Page.reload", {});
-  await sleep(300);
   // (Connect shown: the workspace open and the pairing's Connect wired, as open() waits for; the composer alone comes
   //  first, and under load a Chat here's click on Connect before that did nothing)
-  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !document.querySelector('#connect').hidden`, 30000);
+  ok(await open(true), "after Disconnect: the Agents page reloads");
   const stores = await ev(`(async () => {
     const out = { local: JSON.stringify({ ...localStorage }), session: JSON.stringify({ ...sessionStorage }), idb: "" };
     for (const { name } of await indexedDB.databases()) {
@@ -276,6 +315,53 @@ try {
   await ev(`[...document.querySelectorAll('.sbag-bar button')].find((b) => b.textContent === 'Disconnect').click()`);
   await until(`document.querySelector('#conn-status').textContent.length > 0`);
 
+  // two computers of one name, and Remove…
+  {
+    const NOW = Date.now();
+    const day = (sec) => new Date(sec * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    R.peers = [
+      { kind: "runner", remote_id: "ridAAA-lite-1", name: "lite", created: 1793000000, agents: ["claude"], agents_at: NOW - 3 * 86400_000 - 60_000 },
+      { kind: "runner", remote_id: "ridBBB-lite-2", name: "lite", created: 1794500000, agents: ["claude"], agents_at: NOW - 125_000 },
+      { kind: "runner", remote_id: "rid-spectre-1", name: "spectre", created: 1794500000 },
+    ];
+    R.revoked = [];
+    const DLG = "[...document.querySelectorAll('.sbag-dlg')].at(-1)";
+    const rows = () => ev(`[...${DLG}.querySelectorAll('.runner:not(.remove-ask)')].map((r) => r.querySelector('.who').innerText.replace(/\\s+/g, ' ').trim())`);
+    const press = (sel, label) => ev(`(() => { const b = [...${DLG}.querySelectorAll(${JSON.stringify(sel)})].find((b) => b.textContent === ${JSON.stringify(label)}); if (!b) return false; b.click(); return true; })()`);
+    const removeRow = (i) => ev(`(() => { const r = [...${DLG}.querySelectorAll('.runner:not(.remove-ask)')][${i}]; const b = [...r.querySelectorAll('button')].find((b) => b.textContent === 'Remove…'); b.click(); return b.title; })()`);
+    await ev(`document.querySelector('#connect').click()`);
+    ok(await until(`${DLG}.querySelectorAll('.runner').length === 3`), "three computers: two named lite, one spectre");
+    const r0 = await rows();
+    ok(r0[0] === `lite connected 3 days ago · added ${day(1793000000)} · id ridAAA` && r0[1] === `lite connected 2 min ago · added ${day(1794500000)} · id ridBBB` && r0[2] === `spectre added ${day(1794500000)}`,
+      "each says when it last connected and when it was set up; the two named lite also show their ids' start", r0);
+    const title = await removeRow(0);
+    ok(title === "Remove lite from your computers", "Remove…'s title", title);
+    ok(await until(`${DLG}.querySelector('.remove-ask')?.textContent.startsWith("Remove lite? It can't connect again until you run sagebrush remote login on it.")`), "Remove…: asked in the row");
+    ok(await press(".remove-ask button", "Keep") && (await rows()).length === 3 && !(await ev(`!!${DLG}.querySelector('.remove-ask')`)) && R.revoked.length === 0, "Keep: nothing removed, the row as it was", R.revoked);
+    await removeRow(0);
+    await until(`!!${DLG}.querySelector('.remove-ask')`);
+    await press(".remove-ask button", "Remove");
+    ok(await until(`${DLG}.querySelectorAll('.runner').length === 2`), "Remove: the row goes");
+    ok(JSON.stringify(R.revoked) === '["ridAAA-lite-1"]' && (await rows())[0].startsWith("lite connected 2 min ago"), "…the site's revoke, for that computer only (the other lite stays)", { revoked: R.revoked, rows: await rows() });
+    // (a failure: its reason, and the row kept)
+    R.revokeStatus = 503;
+    await removeRow(1);
+    await until(`!!${DLG}.querySelector('.remove-ask')`);
+    await press(".remove-ask button", "Remove");
+    ok(await until(`${DLG}.querySelector('.runners [role=status]').textContent === "Couldn't remove spectre: the site couldn't remove it just now: try again"`), "a failure: \"Couldn't remove spectre: …try again\"");
+    ok((await rows()).length === 2 && R.revoked.length === 1 && !(await ev(`!!${DLG}.querySelector('.remove-ask')`)), "…the row kept, with its buttons");
+    // (the last ones removed: none set up)
+    R.revokeStatus = 200;
+    for (let i = 0; i < 2; i++) {
+      await removeRow(0);
+      await until(`!!${DLG}.querySelector('.remove-ask')`);
+      await press(".remove-ask button", "Remove");
+      await until(`${DLG}.querySelectorAll('.runner').length === ${1 - i}`);
+    }
+    ok(await until(`${DLG}.querySelector('.runners [role=status]').textContent === "None of your computers is set up for this. On one, run: sagebrush remote login"`) && R.revoked.length === 3, "the last one removed: none set up", R.revoked);
+    await ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Cancel').click()`);
+  }
+
   // none set up; the listing failed
   R.mode = "ok";
   R.peers = [];
@@ -315,8 +401,7 @@ try {
   // (a site without computers at all, a local one (404): no section, nothing about computers; the link field still there)
   R.peersStatus = 404;
   await ev(`document.querySelector('#connect').click()`);
-  await until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect' && b.offsetParent)`);
-  await sleep(500);
+  ok(await until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect' && b.offsetParent) && !document.querySelector('.sbag-dlg .runners')`), "404: the computers section is removed", await dialogText());
   const d404 = await ev(`[...document.querySelectorAll('.sbag-dlg')].at(-1)?.textContent ?? ''`);
   ok(!/computers/i.test(d404) && /Link/.test(d404), "404 (a site without computers): no \"Your computers\" section at all, the link field still there", d404);
   await ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Cancel').click()`);

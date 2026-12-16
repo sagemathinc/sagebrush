@@ -1,0 +1,102 @@
+{
+ "engine/arith/src/coprime/diff_tests.rs :: all_three :: let (_, (xa, _, qa), _, _) = run(&|x, y, q, m| super::divrem_in_place(x, nx, y, ny, q, m), &b, u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: hard_cases_against_today :: let pick = [0u64, 1, h - 1, h, u64::MAX]; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: hard_cases_against_today :: vec![u64::MAX, 0, 1], #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: hard_cases_against_today :: vec![u64::MAX, h], #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: hard_cases_against_today :: vec![u64::MAX; 13], #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: hard_cases_against_today :: vec![u64::MAX; 2], #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: hard_cases_against_today :: vec![u64::MAX; 3], #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: hard_cases_against_today :: vec![u64::MAX; nx], #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: hard_cases_against_today :: vec![u64::MAX], #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: limb :: 3 => u64::MAX, #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: limb :: _ => u64::MAX - (self.next() % 3), #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: limits :: fn limits(used: u64) -> Vec<u64> { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: run :: fn run<T>(f: Routine<T>, b: &Bufs, limit: u64) -> (Result<T, Fault>, Bufs, u64, u64) { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: run :: let mut m = Meter::new(limit); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: same :: assert_eq!((un2, ln2), (uo2, lo2), \"{name}: units and largest charge at limit {l}\"); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: same :: assert_eq!(bn, bo, \"{name}: buffers at limit {l}\"); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: same :: assert_eq!(rn, ro, \"{name}: result at limit {l}\"); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: same :: for l in limits(uo) { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: same :: let (rn, bn, un, ln) = run(new, b, u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/coprime/diff_tests.rs :: same :: let (ro, bo, uo, lo) = run(old, b, u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ }
+}

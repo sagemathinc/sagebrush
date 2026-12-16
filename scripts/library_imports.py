@@ -16,7 +16,10 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 PUBLIC = "sagebrush"
 # (an optional package set's file, pinned by its SHA-256 in its published set: rewritten when the set is next published)
-ALLOWED = {("optional/pandas/py/pandas/_pd_csv.py", "import sagebrush")}
+# (and an optional package's read of a Core API name, sagebrush.limit: the package contract admits only the public
+# name, optional-packages.mjs check)
+ALLOWED = {("optional/pandas/py/pandas/_pd_csv.py", "import sagebrush"),
+           ("optional/sklearn/py/sklearn/_sk_limits.py", "import sagebrush")}
 
 
 def library_files():

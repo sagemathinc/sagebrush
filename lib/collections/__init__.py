@@ -320,6 +320,16 @@ class deque:
 
     __copy__ = copy
 
+    def __getstate__(self):
+        state, slots = object.__getstate__(self)
+        for name in deque.__slots__:
+            slots.pop(name, None)
+        return (state, slots) if slots else state
+
+    def __reduce__(self):
+        args = () if self._maxlen is None else ((), self._maxlen)
+        return type(self), args, self.__getstate__(), iter(self)
+
     def count(self, x):
         n, state, k = _dlen(self), self._state, 0
         for i in range(n):
@@ -569,6 +579,9 @@ class OrderedDict(dict):
 
     __hash__ = None
 
+    def __reduce__(self):
+        return type(self), (), self.__getstate__(), None, iter(self.items())
+
     def copy(self):
         return self.__class__(self)
 
@@ -595,6 +608,10 @@ class OrderedDict(dict):
 
 
 class defaultdict(dict):
+    # (on the class too, as CPython's member is: hasattr(type(d), "default_factory") tells a defaultdict, as
+    # dataclasses.asdict asks; each instance's own shadows it)
+    default_factory = None
+
     def __init__(self, default_factory=None, *args, **kwargs):
         if default_factory is not None and not callable(default_factory):
             raise TypeError("first argument must be callable or None")

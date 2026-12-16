@@ -144,7 +144,17 @@ export interface InteractKernel { generation: number; on?(e: string, f: () => vo
 export interface InteractSession { kernel: InteractKernel | null; serial: (fn: () => Promise<void>) => Promise<unknown> }
 export type RunIds = Set<number> & { gen?: number; over?: number };
 const NOT_LIVE = "Run the code (Shift+Enter) to use these controls";
-type State = { values: Record<string, unknown>; outs: string | null; busy: boolean; dirty: boolean; fresh: boolean };
+type State = { values: Record<string, unknown>; outs: string | null; parts: string[]; busy: boolean; dirty: boolean; fresh: boolean };
+/** The most of a live interact's output kept, in UTF-16 units: whole pieces, the oldest dropped first. */
+export const OUTS_MAX = 8 * INTERACT_LIMITS.svg;
+/** `parts` with `h` after them, within OUTS_MAX: whole pieces only, each a <pre> of escaped text or a picture, so a
+ * bound never cuts one, an entity or a tag (R0 A2: the output was one string sliced from its end). */
+export function keepOuts(parts: readonly string[], h: string): string[] {
+  const out = [...parts, h];
+  let n = out.reduce((a, x) => a + x.length, 0);
+  while (n > OUTS_MAX && out.length > 1) n -= out.shift()!.length;
+  return n > OUTS_MAX ? [] : out;
+}
 const states = new Map<number, State>();
 // (the elements given listeners, so a later live() over the same element doesn't wire it twice)
 const wired = new WeakSet<HTMLElement>();
@@ -210,7 +220,7 @@ function send(s: InteractSession, k: InteractKernel, iid: number, st: State) {
     k.interact(iid, st.values, {
       start() {}, out() {}, display() {}, interact() {}, clear() {}, input(_p: string, reply: (v: null) => void) { reply(null); },
       done, skipped: done,
-      stopped(m: string) { if (ours(k, iid, st)) { st.outs = pre(String(m ?? "").trim().slice(0, 400)); showOuts(iid); } done(); },
+      stopped(m: string) { if (ours(k, iid, st)) { st.parts = [pre(String(m ?? "").trim().slice(0, 400))]; st.outs = st.parts[0]; showOuts(iid); } done(); },
     });
   }));
 }
@@ -218,12 +228,15 @@ function send(s: InteractSession, k: InteractKernel, iid: number, st: State) {
 function sinkFor(iid: number) {
   const st = cur?.iid === iid && hooked && ours(hooked, iid, cur.st) ? cur.st : null;
   if (!st) return null;
-  const add = (h: string) => { if (st.fresh) { st.outs = ""; st.fresh = false; } st.outs = ((st.outs ?? "") + h).slice(-8 * INTERACT_LIMITS.svg); showOuts(iid); };
+  // (each piece whole: its text bounded before it is escaped, the pieces kept bounded as pieces, keepOuts)
+  // (an empty piece, a display with nothing the page shows, still ends the last update's output as master did, but is
+  //  never kept: thousands of them would make the pieces' list, and each join of it, grow for nothing)
+  const add = (h: string) => { if (st.fresh) { st.parts = []; st.outs = ""; st.fresh = false; if (!h) showOuts(iid); } if (!h) return; st.parts = keepOuts(st.parts, h); st.outs = st.parts.join(""); showOuts(iid); };
   return {
     start() {}, interact() {}, input(_p: string, reply: (v: null) => void) { reply(null); },
     out(t: string) { add(pre(String(t).slice(0, INTERACT_LIMITS.text))); },
     display(b: unknown) { add(bundleHtml(b)); },
-    clear() { st.outs = ""; st.fresh = false; showOuts(iid); },
+    clear() { st.parts = []; st.outs = ""; st.fresh = false; showOuts(iid); },
   };
 }
 /** Makes live, under `root`, every drawn interact whose id the Run `ids` of `s`'s session made, in its interpreter;
@@ -239,7 +252,7 @@ export function live(root: ParentNode, s: InteractSession | null, ids: RunIds): 
     // (a Run's ids live only once draw() has drawn for them: a copy made live before (Present's, while the Run's results
     //  are still to be drawn: daybreak3's #961 r2) stays dead, so nothing done there is lost when draw() starts afresh)
     if (!s || !k || ids.over || ids.gen !== k.generation || ids !== drawnFor || !ids.has(iid) || w.classList.contains("sagestale")) { if (w.dataset.live) dead(w); else if (!w.title) w.title = NOT_LIVE; continue; }
-    if (!states.has(iid)) states.set(iid, { values: read(w), outs: null, busy: false, dirty: false, fresh: false });
+    if (!states.has(iid)) states.set(iid, { values: read(w), outs: null, parts: [], busy: false, dirty: false, fresh: false });
     const st = states.get(iid)!;
     if (!wired.has(w)) {
       wired.add(w); w.dataset.live = "1"; w.removeAttribute("title");

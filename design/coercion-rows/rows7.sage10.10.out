@@ -1,0 +1,14 @@
+Mat(GF(5),2)*QQ(1/2) => TypeError: unsupported operand parent(s) for *: 'Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5' and 'Rational Field'
+QQ(1/2)*Mat(GF(5),2) => TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5'
+GF(5)[t]*QQ(1/2) => TypeError: unsupported operand parent(s) for *: 'Univariate Polynomial Ring in t over Finite Field of size 5' and 'Rational Field'
+vector(GF(5),[1,2])*QQ(1/2) => TypeError: unsupported operand parent(s) for *: 'Vector space of dimension 2 over Finite Field of size 5' and 'Rational Field'
+Zmod(6)[t]*QQ(1/2) => TypeError: unsupported operand parent(s) for *: 'Univariate Polynomial Ring in t over Ring of integers modulo 6' and 'Rational Field'
+Mat(ZZ,2)*RR(0.5) => [0.500000000000000  1.00000000000000] / [ 1.50000000000000  2.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Real Field with 53 bits of precision
+Mat(RR,2)*QQ(1/3) => [0.333333333333333 0.666666666666667] / [ 1.00000000000000  1.33333333333333] | Full MatrixSpace of 2 by 2 dense matrices over Real Field with 53 bits of precision
+RIF(1)*RR(1) => TypeError: unsupported operand parent(s) for *: 'Real Interval Field with 53 bits of precision' and 'Real Field with 53 bits of precision'
+Mat(ZZ,2)*RIF(1) => [1 2] / [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Real Interval Field with 53 bits of precision
+Mat(RR,2)*RIF(1) => [1 2] / [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Real Interval Field with 53 bits of precision
+GF(5)(SR(1/2)) => 3 | Finite Field of size 5
+MatrixSpace(QQ,2)(QQ['t,u'](2)) => [2 0] / [0 2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+MatrixSpace(QQ,2)([1,2,3,4]) => [1 2] / [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+MatrixSpace(QQ,2)(QQ['t'](3)) => [3 0] / [0 3] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field

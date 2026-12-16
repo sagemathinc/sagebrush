@@ -23,7 +23,7 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 
 // ---- the fake page: files {fid, rev, bytes}, folders; every request recorded
 let nextFid = 1;
-const page = { files: new Map(), folders: new Set(["/", "/w"]), log: [], refuse: new Set(), cancelled: false };
+const page = { files: new Map(), folders: new Set(["/", "/w"]), log: [], refuse: new Set(), cancelled: false, mtimes: new Map() };
 const fileAt = (p, bytes) => page.files.set(p, { fid: "f" + nextFid++, rev: 1, bytes });
 class Refused extends Error {
   constructor(code, message) {
@@ -40,8 +40,8 @@ function request(h, opts = {}) {
   const f = page.files.get(args.path);
   switch (op) {
     case "stat":
-      if (f) return { json: { kind: "file", size: f.bytes.length, mtime: 1, fid: f.fid, rev: f.rev } };
-      if (page.folders.has(args.path)) return { json: { kind: "folder", size: 0, mtime: 1, fid: "d:" + args.path, rev: 0 } };
+      if (f) return { json: { kind: "file", size: f.bytes.length, mtime: page.mtimes.get(args.path) ?? 1, fid: f.fid, rev: f.rev } };
+      if (page.folders.has(args.path)) return { json: { kind: "folder", size: 0, mtime: page.mtimes.get(args.path) ?? 1, fid: "d:" + args.path, rev: 0 } };
       throw new Refused("ENOENT", `${args.path}: No such file or directory`);
     case "list":
       if (!page.folders.has(args.path)) throw new Refused(f ? "ENOTDIR" : "ENOENT", `${args.path}: ${f ? "Not a directory" : "No such file or directory"}`);
@@ -178,6 +178,129 @@ const raised = (f) => {
   const e3 = raised(() => shim.writeSync(ad, enc.encode("more\n")));
   ok(e3?.code === "EBADF" && text("/w/log.txt") === "a new file", "an append through a descriptor whose file was replaced: refused (EBADF), nothing changes");
   shim.closeSync(ad);
+}
+
+// ---------------------------------------------------------------- a descriptor's metadata is its own file's
+// (fstat and lseek(SEEK_END) on a descriptor whose file was replaced at its path: refused (EBADF), as a read is; never
+// the replacement's size or inode)
+{
+  fileAt("/w/s.txt", enc.encode("abc"));
+  const fd = shim.openSync("/w/s.txt", 0);
+  const st = shim.fstatSync(fd);
+  ok(st.size === 3 && shim.seekFd(fd, 0, 2) === 3, "fstat and SEEK_END of an open file: its size");
+  fileAt("/w/s.txt", enc.encode("twelve bytes"));
+  const ef = raised(() => shim.fstatSync(fd)), es = raised(() => shim.seekFd(fd, 0, 2));
+  ok(ef?.code === "EBADF" && es?.code === "EBADF", `fstat and SEEK_END after the file was replaced at its path: EBADF, not the replacement's metadata (${ef?.code}, ${es?.code})`);
+  ok(shim.seekFd(fd, 1, 0) === 1, "a seek that needs no metadata still works");
+  shim.closeSync(fd);
+}
+
+// (removed since: EBADF too, as a read on it is, never the ENOENT of its path)
+{
+  fileAt("/w/u.txt", enc.encode("abc"));
+  const fd = shim.openSync("/w/u.txt", 0);
+  page.files.delete("/w/u.txt");
+  const ef = raised(() => shim.fstatSync(fd)), es = raised(() => shim.seekFd(fd, 0, 2)), er = raised(() => shim.readSync(fd, new Uint8Array(1)));
+  ok(ef?.code === "EBADF" && es?.code === "EBADF" && er?.code === "EBADF", `fstat, SEEK_END and read after the file was removed: EBADF (${ef?.code}, ${es?.code}, ${er?.code})`);
+  shim.closeSync(fd);
+}
+
+// ---------------------------------------------------------------- an empty write asks nothing and moves nothing
+{
+  fileAt("/w/e.txt", enc.encode("abc"));
+  const before = page.files.get("/w/e.txt").rev;
+  const fd = shim.openSync("/w/e.txt", 2 | 1024);
+  shim.seekFd(fd, 1, 0);
+  const n0 = page.log.length;
+  const n = shim.writeSync(fd, new Uint8Array(0));
+  ok(n === 0 && page.log.length === n0, `an empty append: 0, and no request to the page (${page.log.slice(n0).join(", ")})`);
+  ok(shim.seekFd(fd, 0, 1) === 1 && dec.decode(shim.readFd(fd, 1)) === "b", "…its cursor unmoved: the next read is b");
+  shim.closeSync(fd);
+  const fw = shim.openSync("/w/e.txt", 1);
+  shim.seekFd(fw, 1000000, 0);
+  const n1 = page.log.length;
+  ok(shim.writeSync(fw, new Uint8Array(0)) === 0 && page.log.length === n1 && page.files.get("/w/e.txt").bytes.length === 3 && page.files.get("/w/e.txt").rev === before, "an empty write past the end: 0, no request, size and revision unchanged");
+  shim.closeSync(fw);
+}
+
+// ---------------------------------------------------------------- os.utime: session-local, until the page's mtime moves
+// (a folder os.utime set back, then a module added to it elsewhere: its mtime is the page's again, as a POSIX folder's
+// after a change, so the import search, which keeps a folder's listing while its mtime stays, sees the module (#5381))
+{
+  page.folders.add("/w/u");
+  page.mtimes.set("/w/u", 5000);
+  shim.utimesMs("/w/u", 1000, 1000);
+  ok(shim.statSync("/w/u").mtimeMs === 1000 && shim.statSync("/w/u").atimeMs === 1000, "os.utime on a page folder: its times, session-local");
+  page.mtimes.set("/w/u", 9000);
+  ok(shim.statSync("/w/u").mtimeMs === 9000 && shim.statSync("/w/u").atimeMs === 1000, "…a name added since (the page's mtime moved): the page's mtime again, the access time kept");
+  page.mtimes.set("/w/u", 5000);
+  ok(shim.statSync("/w/u").mtimeMs === 5000, "…and os.utime's time is gone for good");
+  fileAt("/w/u.txt", enc.encode("u"));
+  shim.utimesMs("/w/u.txt", 2000, 2000);
+  ok(shim.statSync("/w/u.txt").mtimeMs === 2000, "os.utime on a page file: its time");
+  page.files.delete("/w/u.txt");
+  fileAt("/w/u.txt", enc.encode("another"));
+  ok(shim.statSync("/w/u.txt").mtimeMs === 1 && shim.statSync("/w/u.txt").atimeMs === 1, "…another file at its path since: the page's times, not the first file's");
+}
+
+// (os.utime's times go with a rename, as a POSIX rename keeps a file's times, there and back, though the page gives it
+// another fid and mtime at each path (the Codex review of #10434, round 2))
+{
+  fileAt("/w/item.txt", enc.encode("i"));
+  shim.utimesMs("/w/item.txt", 10000, 20000);
+  const moveTo = (a, b) => {
+    shim.renameSync(a, b);
+    const f = page.files.get(b);
+    f.fid = "f" + nextFid++;
+    page.mtimes.set(b, 7000);
+  };
+  moveTo("/w/item.txt", "/w/moved.txt");
+  const sm = shim.statSync("/w/moved.txt");
+  ok(sm.atimeMs === 10000 && sm.mtimeMs === 20000, `os.utime's times, renamed: kept (${sm.atimeMs}, ${sm.mtimeMs})`);
+  moveTo("/w/moved.txt", "/w/item.txt");
+  const si = shim.statSync("/w/item.txt");
+  ok(si.atimeMs === 10000 && si.mtimeMs === 20000, `…renamed back: kept (${si.atimeMs}, ${si.mtimeMs})`);
+  page.mtimes.set("/w/item.txt", 8000);
+  ok(shim.statSync("/w/item.txt").mtimeMs === 8000, "…changed since: the page's mtime");
+  // (the name renamed over has none of its own left)
+  fileAt("/w/o.txt", enc.encode("o"));
+  shim.utimesMs("/w/o.txt", 3000, 3000);
+  fileAt("/w/p.txt", enc.encode("p"));
+  moveTo("/w/p.txt", "/w/o.txt");
+  ok(shim.statSync("/w/o.txt").mtimeMs === 7000, "a file renamed over one os.utime set: its own times, not the one it replaced");
+  // (changed after os.utime and renamed with no stat between, as shutil.copy2, an append, then a rename: the change
+  // ended os.utime's mtime before the rename, so the new name has the page's (the Codex narrow review of #10434))
+  fileAt("/w/draft.txt", enc.encode("template"));
+  shim.utimesMs("/w/draft.txt", 1000, 1000);
+  page.mtimes.set("/w/draft.txt", 5000);
+  moveTo("/w/draft.txt", "/w/report.txt");
+  const sr = shim.statSync("/w/report.txt");
+  ok(sr.mtimeMs === 7000 && sr.atimeMs === 1000, `changed after os.utime, then renamed: the page's mtime (${sr.mtimeMs}), os.utime's access time (${sr.atimeMs})`);
+}
+
+// ---------------------------------------------------------------- chmod and utime: the page's write check first (#5440)
+{
+  fileAt("/w/meta.txt", enc.encode("m"));
+  const st0 = shim.statSync("/w/meta.txt");
+  page.refuse.add("access");
+  page.log.length = 0;
+  const e = raised(() => shim.utimesMs("/w/meta.txt", 42000, 42000));
+  ok(e?.code === "EACCES" && e?.name === "PermissionDenied" && page.log.join() === "stat /w/meta.txt,access /w/meta.txt", "a utime on a page's path the page refuses: EACCES, asked of the page");
+  const e2 = raised(() => shim.chmodSync("/w/meta.txt", 0o600));
+  ok(e2?.code === "EACCES" && e2?.name === "PermissionDenied", "a chmod on a page's path the page refuses: EACCES");
+  const st1 = shim.statSync("/w/meta.txt");
+  ok(st1.mtimeMs === st0.mtimeMs && st1.atimeMs === st0.atimeMs && st1.mode === st0.mode, "refused, neither the times nor the mode change");
+  const e3 = raised(() => shim.utimesMs("/w/missing.txt", 1, 1));
+  ok(e3?.code === "ENOENT", "a missing path: ENOENT before the write check");
+  page.refuse.delete("access");
+  page.log.length = 0;
+  shim.utimesMs("/w/meta.txt", 42000, 43000);
+  shim.chmodSync("/w/meta.txt", 0o600);
+  const st2 = shim.statSync("/w/meta.txt");
+  ok(st2.atimeMs === 42000 && st2.mtimeMs === 43000 && (st2.mode & 0o7777) === 0o600 && page.log.filter((x) => x.startsWith("access")).length === 2, "allowed: each asked of the page, then seen by stat");
+  page.refuse.add("access");
+  ok(raised(() => shim.chmodSync("/tmp/a", 0o600)) === null && (shim.statSync("/tmp/a").mode & 0o7777) === 0o600, "scratch: chmod-ed locally, the page not asked");
+  page.refuse.delete("access");
 }
 
 // ---------------------------------------------------------------- renames, persistence, mounts, Stop

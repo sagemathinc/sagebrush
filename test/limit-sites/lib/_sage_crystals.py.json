@@ -1,0 +1,14 @@
+{
+ "lib/_sage_crystals.py :: HighestWeight :: raise NotImplementedError(\"highest weight crystal model %s is not available\" % model) #0": {
+  "class": "coverage",
+  "owner": "crystals and Lie theory"
+ },
+ "lib/_sage_crystals.py :: KirillovReshetikhinGeneric._zero_capacity :: raise NotImplementedError(\"the 0-arrows of Kirillov-Reshetikhin crystals of type %r with r=%s are not available\" % (ct, self._r)) #0": {
+  "class": "coverage",
+  "owner": "crystals and Lie theory"
+ },
+ "lib/_sage_crystals.py :: Tableaux :: raise NotImplementedError #0": {
+  "class": "coverage",
+  "owner": "crystals and Lie theory"
+ }
+}

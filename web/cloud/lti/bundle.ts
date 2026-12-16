@@ -1,24 +1,23 @@
-// PUT /lti/admin/bundle (plan-lti-r5 amendment 3 r15 §2.2): an owner's own
-// copy of an assignment bundle, in the LTI-owned R2 bucket.  The body is the
-// raw bytes; the signed `x-lti-meta` header binds them (sha256, size).  Three
+// The admin bundle upload (plan-lti-r5 amendment 3 r15 §2.2), the LtiAdmin entrypoint's `bundle` (worker.ts): an
+// owner's own copy of an assignment bundle, in the LTI-owned R2 bucket.  The bytes come as a stream, with their meta
+// (owner, actor, request id, sha256, size), which binds them: R2 refuses bytes that don't match the SHA-256.  Three
 // steps under one upload ticket (§2.5, weight 3): reserve (a conditional
 // insert that charges the owner and the environment), store (an R2 put to the
 // row's own incarnation key, cut off at the deadline), hold (a conditional
 // update that needs the deadline not passed).  A failure leaves the
 // reservation to the sweep, with its charge (§2.4).
 
-import { admitRequest, SKEW_MS } from "./admin.ts";
+import { admitRequest } from "./admin.ts";
 import { audit } from "./audit.ts";
 import { gateOf, type ContentEnv } from "./content.ts";
 import type { D1 } from "./db.ts";
 import type { WriteResult } from "./gate.ts";
-import { canonicalJson, derivedKey, fail, hmacHex, json, LtiError, randomHex, same, testGate } from "./util.ts";
+import { derivedKey, fail, json, LtiError, randomHex, testGate } from "./util.ts";
 
 export const BUNDLE_MAX = 25 * 1024 * 1024;
-const META_MAX = 1024;
 const D1_NOW = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)";
 
-type BundleEnv = ContentEnv & { LTI_KEY: string; LTI_DB: D1; LTI_AUDIT: D1; LTI_BUNDLES?: R2Bucket };
+type BundleEnv = ContentEnv & { LTI_DB: D1; LTI_AUDIT: D1; LTI_BUNDLES?: R2Bucket };
 
 const isRef = (v: unknown, max = 64): v is string => typeof v === "string" && v.length >= 1 && v.length <= max && /^[A-Za-z0-9_.:-]+$/.test(v);
 
@@ -29,23 +28,11 @@ export async function bundleKey(owner: string, sha: string, token: string): Prom
 
 interface Meta { request_id: string; owner_ref: string; actor_ref: string; sha256: string; size: number }
 
-/** §17.1's admin-call authentication, for a PUT whose body is bytes: the HMAC covers method, path, time and the meta header. */
-async function authenticatedMeta(req: Request, env: BundleEnv): Promise<Meta> {
-  if (req.method !== "PUT") throw new LtiError(405, "method");
-  const t = req.headers.get("x-lti-time"), sig = req.headers.get("x-lti-signature"), raw = req.headers.get("x-lti-meta");
-  if (!t || !/^\d{13}$/.test(t) || !sig || !/^[0-9a-f]{64}$/.test(sig) || !raw) throw new LtiError(401, "signature");
-  if (raw.length > META_MAX) throw new LtiError(413, "too_large");
-  if (Math.abs(Date.now() - Number(t)) > SKEW_MS) throw new LtiError(401, "stale");
-  const want = await hmacHex(env.LTI_KEY, `PUT\n${new URL(req.url).pathname}\n${t}\n${raw}`);
-  if (!same(want, sig)) throw new LtiError(401, "signature");
-  let m: Record<string, unknown>;
-  try {
-    m = JSON.parse(raw);
-  } catch {
-    throw new LtiError(400, "json");
-  }
-  // (canonical JSON, so one meaning has one signature)
-  if (!m || typeof m !== "object" || Array.isArray(m) || canonicalJson(m) !== raw) throw new LtiError(400, "meta");
+/** The upload's meta, checked (every field, exactly these), and its request id admitted (§17.1's replay rule). */
+async function checkedMeta(raw: unknown, env: BundleEnv): Promise<Meta> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new LtiError(400, "meta");
+  const m = raw as Record<string, unknown>;
+  if (Object.keys(m).sort().join() !== "actor_ref,owner_ref,request_id,sha256,size") throw new LtiError(400, "meta");
   if (!isRef(m.owner_ref) || !isRef(m.actor_ref) || typeof m.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(m.sha256) || !Number.isSafeInteger(m.size) || (m.size as number) < 1 || (m.size as number) > BUNDLE_MAX) throw new LtiError(400, "meta");
   await admitRequest(env, m.request_id);
   return m as unknown as Meta;
@@ -90,19 +77,24 @@ function bounded(body: ReadableStream<Uint8Array>, size: number, deadline: numbe
   });
 }
 
-export async function uploadBundle(req: Request, env: BundleEnv): Promise<Response> {
+/** One upload: `meta` and the bytes (exactly meta.size of them).  Answers the status and JSON body. */
+export async function uploadBundle(meta: unknown, bytes: ReadableStream<Uint8Array> | null, env: BundleEnv): Promise<{ status: number; body: unknown }> {
+  const r = await uploadResponse(meta, bytes, env);
+  return { status: r.status, body: await r.json() };
+}
+async function uploadResponse(meta: unknown, bytes: ReadableStream<Uint8Array> | null, env: BundleEnv): Promise<Response> {
   try {
-    return await upload(req, env);
+    return await upload(meta, bytes, env);
   } catch (e) {
     if (e instanceof LtiError) return fail(e.status, e.code);
     throw e;
   }
 }
 
-async function upload(req: Request, env: BundleEnv): Promise<Response> {
+async function upload(meta: unknown, bytes: ReadableStream<Uint8Array> | null, env: BundleEnv): Promise<Response> {
   if (!env.LTI_CONTENT || !env.LTI_GATE || !env.LTI_BUNDLES) throw new LtiError(503, "not_configured");
-  const m = await authenticatedMeta(req, env);
-  if (req.headers.get("content-length") !== String(m.size) || !req.body) throw new LtiError(400, "size");
+  const m = await checkedMeta(meta, env);
+  if (!bytes) throw new LtiError(400, "size");
   const detail = { request_id: m.request_id, sha256: m.sha256, size: m.size };
   await audit(env.LTI_AUDIT, { action: "bundle.upload", actor_ref: m.actor_ref, owner_ref: m.owner_ref, detail });
   const outcome = (o: string) => audit(env.LTI_AUDIT, { action: "bundle.upload.outcome", actor_ref: m.actor_ref, owner_ref: m.owner_ref, detail: { request_id: m.request_id, outcome: o } });
@@ -133,12 +125,12 @@ async function upload(req: Request, env: BundleEnv): Promise<Response> {
       await outcome("busy");
       return fail(409, "busy");
     }
-    // 2. store: the row's own key; R2 refuses bytes that don't match the signed SHA-256
+    // 2. store: the row's own key; R2 refuses bytes that don't match the meta's SHA-256
     const key = await bundleKey(m.owner_ref, m.sha256, token);
     let stored: R2Object | null;
     try {
       const fixed = new FixedLengthStream(m.size);
-      const pipe = bounded(req.body!, m.size, t.deadline).pipeTo(fixed.writable);
+      const pipe = bounded(bytes, m.size, t.deadline).pipeTo(fixed.writable);
       [stored] = await Promise.all([env.LTI_BUNDLES.put(key, fixed.readable, { sha256: m.sha256 }), pipe]);
     } catch {
       // (the reservation and any partial object are the sweep's, after the deadline + 1 h)

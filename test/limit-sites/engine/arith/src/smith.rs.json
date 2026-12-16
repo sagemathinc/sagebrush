@@ -1,0 +1,67 @@
+{
+ "engine/arith/src/smith.rs :: nonsingular :: fn nonsingular(a: &ZMat, k_max: usize) -> Result<Square, String> { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "routes 1 and 2 on square input, with the measurement hook's threshold on k (smith_form passes usize::MAX: no threshold; past it, nonsingular input takes the classical elimination): refuses nothing"
+ },
+ "engine/arith/src/smith.rs :: nonsingular :: if (progress::active() || progress::in_core()) && k <= k_max { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's attempts phase (or route 3's core budget), shown only when the measurement hook's threshold on k lets the attempts run (smith_form passes usize::MAX): observation only, refuses nothing"
+ },
+ "engine/arith/src/smith.rs :: nonsingular :: if k <= k_max { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "routes 1 and 2 on square input, with the measurement hook's threshold on k (smith_form passes usize::MAX: no threshold; past it, nonsingular input takes the classical elimination): refuses nothing"
+ },
+ "engine/arith/src/smith.rs :: nonsingular :: progress::core_budget(total(&b)); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's remaining forecast: route 3's core budget from T's own stage 2 (an estimate for the ETA): observation only, never a cap or a refusal"
+ },
+ "engine/arith/src/smith.rs :: nonsingular :: progress::core_budget(total(&pa).saturating_add(total(&tr))); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's remaining forecast: route 3's core budget from T's own stage 2 (an estimate for the ETA): observation only, never a cap or a refusal"
+ },
+ "engine/arith/src/smith.rs :: nonsingular :: progress::core_budget(total(&tr)); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the live progress's remaining forecast: route 3's core budget from T's own stage 2 (an estimate for the ETA): observation only, never a cap or a refusal"
+ },
+ "engine/arith/src/smith.rs :: small_smith :: debug_assert!(v.max_bits() <= growth && vinv.max_bits() <= growth, \"the transforms' proved bound\"); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "max_bits is an entry's size, not a cap: route 2's small Smith form checks its proved transform bound (a debug assertion, never a refusal) and picks the smaller of its two valid transforms by the outputs' sizes"
+ },
+ "engine/arith/src/smith.rs :: small_smith :: let size = |a: &ZMat, b: &ZMat| (a.max_bits() + delta.bits()).max(b.max_bits() + dk); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "max_bits is an entry's size, not a cap: route 2's small Smith form checks its proved transform bound (a debug assertion, never a refusal) and picks the smaller of its two valid transforms by the outputs' sizes"
+ },
+ "engine/arith/src/smith.rs :: smith_form :: smith_form_k(a, usize::MAX) #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "no threshold: route 2 for every k >= 2 nontrivial invariant factors (usize::MAX passed to the measurement hook smith_form_k); refuses nothing"
+ },
+ "engine/arith/src/smith.rs :: smith_form_k :: let f = smith_form_run(a, k_max); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the measurement hook's threshold on k passed to the run, which the live progress's guard brackets (smith_form passes usize::MAX: no threshold): refuses nothing"
+ },
+ "engine/arith/src/smith.rs :: smith_form_k :: pub fn smith_form_k(a: &ZMat, k_max: usize) -> Result<SmithForm, String> { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "a route threshold (route 2 up to K_MAX nontrivial invariant factors, else the classical elimination): a measured crossover, refuses nothing"
+ },
+ "engine/arith/src/smith.rs :: smith_form_run :: fn smith_form_run(a: &ZMat, k_max: usize) -> Result<SmithForm, String> { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "smith_form_k's routes, under the live progress's guard, with the measurement hook's threshold on k passed on: refuses nothing"
+ },
+ "engine/arith/src/smith.rs :: smith_form_run :: match nonsingular(a, k_max)? { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "routes 1 and 2 on square input, with the measurement hook's threshold on k (smith_form passes usize::MAX: no threshold; past it, nonsingular input takes the classical elimination): refuses nothing"
+ }
+}

@@ -1,0 +1,133 @@
+{
+ "cases": [
+  {
+   "id": "equal-istrue",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n"
+  },
+  {
+   "id": "equal-istrue-attributes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "equal-isfalse",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] TRUE\n"
+  },
+  {
+   "id": "equal-istrue-arity",
+   "status": 1,
+   "stderr": "Error in isTRUE() : argument \"x\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "equal-floating-point",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "equal-mean-relative-difference",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Mean relative difference: 0.1\"\n[1] TRUE\n[1] \"Mean relative difference: 1e-07\"\n[1] \"Mean relative difference: 2e-08\"\n[1] TRUE\n[1] TRUE\n[1] \"Mean relative difference: 1.6e-08\"\n[1] \"Mean relative difference: 0.25\"\n[1] \"Mean relative difference: 1\"\n[1] \"Mean relative difference: 0.75\"\n[1] \"Mean relative difference: 0.1\"\n[1] \"Mean relative difference: 2\"\n[1] \"Mean relative difference: 0.01\"\n[1] \"Mean relative difference: 0.3333333\"\n[1] TRUE\n"
+  },
+  {
+   "id": "equal-absolute-difference",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"Mean absolute difference: 0.1\"\n[1] \"Mean absolute difference: 0.2\"\n[1] \"Mean absolute difference: 0.1\"\n[1] \"Mean relative difference: 0.1666667\"\n"
+  },
+  {
+   "id": "equal-non-finite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"Mean absolute difference: Inf\"\n[1] TRUE\n[1] \"Modes: numeric, logical\"              \n[2] \"target is numeric, current is logical\"\n"
+  },
+  {
+   "id": "equal-integer-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"Mean relative difference: 0.5\"\n[1] \"Mean relative difference: 1.5\"\n[1] \"Mean relative difference: 1\"\n[1] \"Numeric: lengths (3, 2) differ\"\n"
+  },
+  {
+   "id": "equal-tolerance-scale",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Mean relative difference: 1\"\n[1] TRUE\n[1] \"Mean relative difference: 0.1\"\n[1] TRUE\n[1] TRUE\n[1] \"Mean absolute difference: 1\"\n[1] \"Mean scaled difference: 1\"\n[1] \"Mean absolute difference: 1.5\"\n[1] TRUE\n"
+  },
+  {
+   "id": "equal-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Names: 1 string mismatch\"\n[1] \"Names: 1 string mismatch\"\n[1] \"names for target but not for current\"\n[1] \"names for current but not for target\"\n[1] \"Mean relative difference: 0.5\"\n[1] \"Names: 1 string mismatch\"    \"Mean relative difference: 1\"\n[1] \"names for current but not for target\"\n[2] \"Mean relative difference: 0.5\"       \n[1] \"Names: 1 string mismatch\" \"1 string mismatch\"       \n"
+  },
+  {
+   "id": "equal-names-different-lengths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Names: 1 string mismatch\"       \"Numeric: lengths (2, 1) differ\"\n[1] \"Numeric: lengths (2, 1) differ\"\n[1] \"names for target but not for current\"\n[2] \"Numeric: lengths (2, 1) differ\"      \n[1] \"names for current but not for target\"\n[2] \"Numeric: lengths (2, 1) differ\"      \n[1] \"names for current but not for target\"\n[2] \"Numeric: lengths (1, 2) differ\"      \n[1] \"Names: 2 string mismatches\"     \"Numeric: lengths (2, 3) differ\"\n"
+  },
+  {
+   "id": "equal-tolerance-exact-before-partial",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Mean relative difference: 1\"\n[1] \"Mean relative difference: 1\"\n[1] \"Mean absolute difference: 1\"\n"
+  },
+  {
+   "id": "equal-tolerance-matched-twice",
+   "status": 1,
+   "stderr": "Error in all.equal.numeric(1, 2, tol = 1, toler = 0) : \n  formal argument \"tolerance\" matched by multiple actual arguments\nCalls: all.equal\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "equal-tolerance-given-twice",
+   "status": 1,
+   "stderr": "Error in all.equal.numeric(1, 2, tolerance = 1, tolerance = 2) : \n  formal argument \"tolerance\" matched by multiple actual arguments\nCalls: all.equal\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "equal-tolerance-extremes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"Mean relative difference: 1\"\n"
+  },
+  {
+   "id": "equal-lengths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Numeric: lengths (2, 3) differ\"\n[1] TRUE\n[1] \"Numeric: lengths (0, 1) differ\"\n[1] \"Numeric: lengths (2, 3) differ\"\n[1] \"Lengths (2, 1) differ (string compare on first 1)\"\n[1] \"Lengths (3, 2) differ (string compare on first 2)\"\n[2] \"2 string mismatches\"                              \n[1] \"Lengths (2, 1) differ (comparison on first 1 components)\"\n"
+  },
+  {
+   "id": "equal-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] \"'is.NA' value mismatch: 0 in current 1 in target\"\n[1] \"Mean relative difference: 0.3333333\"\n[1] \"'is.NA' value mismatch: 1 in current 1 in target\"\n[1] \"'is.NA' value mismatch: 1 in current 0 in target\"\n[1] \"'is.NA' value mismatch: 2 in current 1 in target\"\n"
+  },
+  {
+   "id": "equal-character",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1 string mismatch\"\n[1] \"1 string mismatch\"\n[1] \"2 string mismatches\"\n[1] \"'is.NA' value mismatch: 0 in current 1 in target\"\n"
+  },
+  {
+   "id": "equal-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1 element mismatch\"\n[1] \"1 element mismatch\"\n[1] \"'is.NA' value mismatch: 0 in current 1 in target\"\n[1] \"2 element mismatches\"\n"
+  },
+  {
+   "id": "equal-modes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Modes: numeric, character\"              \n[2] \"target is numeric, current is character\"\n[1] \"Modes: character, numeric\"              \n[2] \"target is character, current is numeric\"\n[1] \"Modes: logical, numeric\"              \n[2] \"target is logical, current is numeric\"\n[1] \"Modes: numeric, logical\"              \n[2] \"target is numeric, current is logical\"\n[1] \"Modes: numeric, NULL\"               \"Lengths: 1, 0\"                     \n[3] \"target is numeric, current is NULL\"\n"
+  }
+ ],
+ "file": "rill-tests/logic/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -1,0 +1,215 @@
+{
+  "1": [
+    "'-inf%'",
+    "'-0000000inf%'",
+    "'0%'",
+    "'+inf%'"
+  ],
+  "2": [
+    "'2.5'",
+    "'2.5'",
+    "'1'",
+    "'000002.5'",
+    "TypeError: Invalid.__float__ returned non-float (type int)"
+  ],
+  "3": [
+    "('float64', '0x1.24f8000000000p+19')",
+    "('float32', '0x1.f400000000000p+10')",
+    "('float32', '-0x0.0p+0')",
+    "('float64', '-0x1.f400000000000p+10')",
+    "['0x1.24f8000000000p+19', '0x1.86a0000000000p+19']"
+  ],
+  "4": [
+    "('float64', '0x1.999999999999ap-4')",
+    "('float64', 'nan')",
+    "('float64', 'nan')",
+    "('float32', 'nan')",
+    "('float64', 'nan')",
+    "OverflowError: signed integer is greater than maximum"
+  ],
+  "5": [
+    "-1.0",
+    "1.0",
+    "1.0",
+    "-1.0",
+    "1.0",
+    "'fff8000000000000'",
+    "'7ff0000000000001'",
+    "'7ff0000000000001'",
+    "'fff8123456789abc'",
+    "'fff8123456789abc'",
+    "(-1.0, -1.0, nan)"
+  ],
+  "6": [
+    "('float', True, '7ff0000000000001')",
+    "'7ff0000000000001'",
+    "('7fc00000', '7e00')",
+    "'7ff0000000000001'",
+    "('float', True, '270000000000f0ff')",
+    "'270000000000f0ff'",
+    "('ffc00000', 'fe00')",
+    "'270000000000f0ff'",
+    "('float', True, 'fff8123456789abc')",
+    "'fff8123456789abc'",
+    "('ffc091a2', 'fe04')",
+    "'fff8123456789abc'",
+    "('7ff8000020000000', '0100c07f')",
+    "('7ff8000020000000', '0100c07f')",
+    "('7ff0000020000000', '0100807f')",
+    "('7ff0000020000000', '0100807f')",
+    "('7ff0000020000000', '7f800001')",
+    "('7ffc000000000000', '0000e07f')",
+    "('7ff0040000000000', '017c')",
+    "('7ff0040000000000', '017c')",
+    "'7ff8000020000000'",
+    "('7fa00000', '7d00')",
+    "(True, '7f800001', '7ff0000020000000')",
+    "(True, '0100c0ff', 'fff8000020000000')",
+    "(True, '7fa00000', '7ff4000000000000')",
+    "(True, '7c01', '7ff0040000000000')",
+    "(True, '01fe', 'fff8040000000000')",
+    "(True, '7d00', '7ff4000000000000')"
+  ],
+  "7": [
+    "('S', 'str hook')",
+    "('S', 'str hook')",
+    "('S', 'str hook')",
+    "('str', 'xstr hook')",
+    "('str', '1')",
+    "('str', 'str hook')",
+    "('str', 'str hook')",
+    "('str', 'str hook')",
+    "('str', 'a  ')"
+  ],
+  "8": [
+    "TypeError: format() argument 2 must be str, not int",
+    "TypeError: format() argument 2 must be str, not int",
+    "TypeError: format() argument 2 must be str, not int",
+    "TypeError: format() argument 2 must be str, not int",
+    "TypeError: format() argument 2 must be str, not None",
+    "TypeError: format() argument 2 must be str, not None",
+    "TypeError: format() argument 2 must be str, not None",
+    "TypeError: format() argument 2 must be str, not None",
+    "TypeError: __format__() argument must be str, not None"
+  ],
+  "9": [
+    "'1e+00'",
+    "'         1.0'",
+    "'1.0'",
+    "'   1.0'",
+    "'٠٠٠1'",
+    "'1j'",
+    "ValueError: Unknown format code '\\x0' for object of type 'int'",
+    "ValueError: Unknown format code '\\x0' for object of type 'str'",
+    "ValueError: Unknown format code '\\x0' for object of type 'int'",
+    "ValueError: Cannot specify ',' with '\\xe9'.",
+    "ValueError: Unknown format code '\\xe9' for object of type 'float'",
+    "' 1.0'",
+    "ValueError: Unknown format code '\\xe9' for object of type 'bool'",
+    "ValueError: Unknown format code 'q' for object of type 'bool'",
+    "ValueError: Unknown format code '\\xe9' for object of type 'J'",
+    "ValueError: Unknown format code '\\xe9' for object of type 'G'",
+    "ValueError: Unknown format code '\\xe9' for object of type 'T'",
+    "ValueError: Unknown format code '<' for object of type 'G'",
+    "ValueError: Unknown format code '<' for object of type 'bool'"
+  ],
+  "10": [
+    "ValueError: Too many decimal digits in format string",
+    "ValueError: precision too big",
+    "ValueError: Too many decimal digits in format string",
+    "ValueError: Too many decimal digits in format string",
+    "'inf'"
+  ],
+  "11": [
+    "'00'",
+    "'000'",
+    "'0,000'",
+    "'0,000'",
+    "'00,000'",
+    "'000,000'",
+    "'0,000,000'",
+    "'0,000,000'",
+    "250001 62500 0,000,000,000,0 000,000,000,000",
+    "'-0x0000_01d3'"
+  ],
+  "12": [
+    "(True, 'S')",
+    "'subclass spec'",
+    "('S', 'xok', 'ok')",
+    "(True, True, True)",
+    "('str', 'str', 'str')",
+    "(False, 'str', False, 'str', False)",
+    "('str', 'str', 'str', 'str', False, 'str')",
+    "(True, 'str', True, 'str', True)",
+    "('str', 'str', 'str', 'str', True, 'str')",
+    "(True, 'S', True, 'S', True)",
+    "('str', 'str', 'S', 'S', True, 'S')",
+    "(True, 'str', True, 'str', True)",
+    "('str', 'str', 'str', 'str', True, 'str')",
+    "TypeError: __format__ must return a str, not int"
+  ],
+  "13": [
+    "'0+1j'",
+    "'1j'",
+    "'1,234+0j'"
+  ],
+  "14": [
+    "TypeError: float.fromhex() takes exactly one argument (2 given)",
+    "TypeError: float.fromhex() takes exactly one argument (0 given)",
+    "TypeError: float.fromhex() takes no keyword arguments",
+    "1.0"
+  ],
+  "15": [
+    "OverflowError: hexadecimal value too large to represent as a float",
+    "OverflowError: hexadecimal value too large to represent as a float",
+    "OverflowError: hexadecimal value too large to represent as a float",
+    "OverflowError: hexadecimal value too large to represent as a float",
+    "ValueError: invalid hexadecimal floating-point string",
+    "ValueError: invalid hexadecimal floating-point string",
+    "ValueError: invalid hexadecimal floating-point string",
+    "-0.0",
+    "OverflowError: hexadecimal value too large to represent as a float",
+    "OverflowError: hexadecimal value too large to represent as a float",
+    "ValueError: invalid hexadecimal floating-point string",
+    "ValueError: invalid hexadecimal floating-point string",
+    "ValueError: invalid hexadecimal floating-point string",
+    "ValueError: invalid hexadecimal floating-point string",
+    "OverflowError: hexadecimal value too large to represent as a float"
+  ],
+  "16": [
+    "UnicodeEncodeError: 'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed",
+    "UnicodeEncodeError: 'utf-8' codec can't encode character '\\ud800' in position 6: surrogates not allowed",
+    "UnicodeEncodeError: 'utf-8' codec can't encode characters in position 1-2: surrogates not allowed",
+    "ValueError: invalid hexadecimal floating-point string"
+  ],
+  "17": [
+    "TypeError: float argument required, not int",
+    "OverflowError: int too large to convert to float",
+    "b'2.5'",
+    "TypeError: float argument required, not A"
+  ],
+  "18": [
+    "(('int', 1), ('int', 1))",
+    "(('int', 0), ('int', 1))",
+    "(('int', 3), ('int', 1))",
+    "(('int', 1208925819614629174706176), ('int', 1))"
+  ],
+  "19": [
+    "TypeError: 'float' object cannot be interpreted as an integer",
+    "TypeError: 'str' object cannot be interpreted as an integer",
+    "('float32', '0x1.f400000000000p+10')",
+    "('float64', '0x1.0000000000000p+0')",
+    "('float64', '0x1.3333333333333p+0')"
+  ],
+  "20": [
+    "TypeError: 'numpy.bool' object cannot be interpreted as an integer",
+    "TypeError: 'numpy.bool' object cannot be interpreted as an integer",
+    "TypeError: 'numpy.bool' object cannot be interpreted as an integer",
+    "1.2",
+    "ValueError: Unknown format code '\\xe9' for object of type 'float'",
+    "ValueError: Unknown format code '\\xe9' for object of type 'float'",
+    "ValueError: Unknown format code '\\xe9' for object of type 'int'",
+    "ValueError: Unknown format code '\\xe9' for object of type 'int'",
+    "ValueError: Unknown format code '\\xe9' for object of type 'bool'"
+  ]
+}

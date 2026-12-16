@@ -61,6 +61,7 @@ const K3 = "e2e2e2e2-000e-4e2e-8e2e-e2e2e2e2e20e"; // epoch 1's keyring
 const K4 = "e2e2e2e2-0011-4e2e-8e2e-e2e2e2e2e211"; // a stray stored keyring before epoch 1
 const O = "e2e2e2e2-000f-4e2e-8e2e-e2e2e2e2e20f"; // the reset preflight and work bucket
 const Q = "e2e2e2e2-0010-4e2e-8e2e-e2e2e2e2e210"; // invalid resets, then a valid one
+const G = "e2e2e2e2-0012-4e2e-8e2e-e2e2e2e2e212"; // a provisioned GPU machine (the restricted tier)
 const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
@@ -69,7 +70,7 @@ const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled:
 const cocalc = async () => Response.json(plan);
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "7" + id, simple: { limit: 1_000_000, period: 60 } } });
-const listed = [A, B, P, M, R, C, U, X, Y, Z, V, K1, K2, K3, O, Q, K4].join(",");
+const listed = [A, B, P, M, R, C, U, X, Y, Z, V, K1, K2, K3, O, Q, K4, G].join(",");
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
     { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], outboundService: cocalc, ratelimits: ratelimits("4101") },
@@ -122,11 +123,11 @@ const AUD = "https://dev.sagebrush.space";
 function account(id) {
   const ctx = { aud: AUD, account: e2eIdOf(id) };
   const W = { ctx, state: null, secrets: new Map(), devices: [] };
-  W.device = async (name) => {
+  W.device = async (name, kind = "browser") => {
     const did = newId();
     const sign = await keyFromSeed(random(32));
     const kem = await E.newKem();
-    return { id: did, sign, kem, rec: { id: did, name, kind: "browser", sign: b64(sign.raw), kem: b64(kem.publicRaw) }, signer: E.deviceSigner(did, sign) };
+    return { id: did, sign, kem, rec: { id: did, name, kind, sign: b64(sign.raw), kem: b64(kem.publicRaw) }, signer: E.deviceSigner(did, sign) };
   };
   W.epoch = async (state) => {
     const n = state ? state.epoch.n + 1 : 0;
@@ -147,7 +148,7 @@ function account(id) {
   };
   W.genesis = async () => {
     const d = await W.device("laptop");
-    const rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+    const rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
     const ep = await W.epoch(null);
     const entry = await E.sealEntry(d.signer, E.nextBody(null, ctx, "genesis", { device: d.rec, recovery: { sign: b64(rk.sign.raw), kem: b64(rk.kem.publicRaw) }, epoch: ep.epoch }), d.sign, { recovery: rk.sign });
     const p = await W.pack(null, entry, d, [{ kind: "device", id: d.id }, { kind: "recovery", id: ctx.account }], ep.S, 0);
@@ -156,9 +157,10 @@ function account(id) {
     W.rk = rk;
     return { ...p, d, ep };
   };
-  W.add = async (state, by) => {
-    const nd = await W.device("phone");
-    const draft = E.nextBody(state, ctx, "add", { device: nd.rec, pop: null });
+  /** `nd`: the device to add (a new phone by default); `extra`: more body fields (a provisioned add's labels). */
+  W.add = async (state, by, nd = null, extra = {}) => {
+    nd ??= await W.device("phone");
+    const draft = E.nextBody(state, ctx, "add", { device: nd.rec, pop: null, ...extra });
     const pre = await E.preEntryHash(draft);
     const ch = await E.challenge(hpke, nd.kem.publicRaw, pre);
     const mac = await E.respond(hpke, nd.kem, ch.enc, pre);
@@ -176,7 +178,7 @@ function account(id) {
   };
   W.recover = async (state) => {
     const nd = await W.device("new laptop");
-    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
     const ep = await W.epoch(state);
     const body = E.nextBody(state, ctx, "recover", { device: nd.rec, recovery: { sign: b64(rk2.sign.raw), kem: b64(rk2.kem.publicRaw) }, epoch: ep.epoch });
     const entry = await E.sealEntry(E.recoverySigner(ctx.account, W.rk.sign), body, W.rk.sign, { device: nd.sign, recovery: rk2.sign });
@@ -190,7 +192,7 @@ function account(id) {
    * epoch; wrappers to the new device and the new recovery key, made by the new device. */
   W.reset = async (state, opts = {}) => {
     const nd = await W.device("recovered");
-    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
     const generation = newId();
     W.nextGeneration = generation;
     const ep = await W.epoch(state);
@@ -320,7 +322,7 @@ await section("concurrency and restart", async () => {
   const k2 = await answer(await get(sA, A, "/api/sync/v1/e2e/keyring/2"));
   ok(k1again.status === 200 && k2.prev_ring === createHash("sha256").update(Buffer.from(k1again.keyring, "base64url")).digest("base64url"), "the earlier epoch's keyring is served, and the next one names its hash");
   // (replacing the recovery code: its new wrapper replaces the old key's, for the same recipient)
-  const rk2 = await E.recoveryKeys(E.newRecoverySeed(), WA.ctx.account);
+  const rk2 = await E.recoveryKeys(E.newRecoverySeed(), WA.ctx.account, WA.ctx.aud);
   const draft = E.nextBody(stA, WA.ctx, "replace-recovery", { recovery: { sign: b64(rk2.sign.raw), kem: b64(rk2.kem.publicRaw) }, pop: null });
   const pre = await E.preEntryHash(draft);
   const chg = await E.challenge(hpke, rk2.kem.publicRaw, pre);
@@ -457,7 +459,7 @@ await section("a reset: recovery at the hard bound, compacting the chain", async
   const same = async () => JSON.stringify(await seam(X, {})) === JSON.stringify(before);
   const byDevice = await W.reset(st, { signWith: bad.nd.sign, signer: bad.nd.signer });
   ok((await post(s, X, "/api/sync/v1/e2e/chain", byDevice.body)).status === 400 && (await same()), "a reset signed by a device is refused, nothing stored");
-  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account);
+  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account, W.ctx.aud);
   const byOld = await W.reset(st, { signWith: oldRk.sign });
   ok((await post(s, X, "/api/sync/v1/e2e/chain", byOld.body)).status === 400 && (await same()), "a reset under another recovery key is refused, nothing stored");
   const offBase = await W.reset(st, { body: { prev: g.next.head } });
@@ -508,7 +510,7 @@ await section("a reset never draws on the appends' bucket, and only verified res
   for (let i = 0; i < 31; i++) await post(s, V, "/api/sync/v1/e2e/chain", { ...junk.body, wrappers: [] });
   ok((await post(s, V, "/api/sync/v1/e2e/chain", junk.body)).status === 429, "(the appends' bucket is drained)");
   // (five invalid resets: refused, and they spend nothing of the reset bucket, which holds four)
-  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account);
+  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account, W.ctx.aud);
   const byOld = await W.reset(g.next, { signWith: oldRk.sign });
   for (let i = 0; i < 5; i++) ok((await post(s, V, "/api/sync/v1/e2e/chain", byOld.body)).status === 400, `(an invalid reset, refused ${i + 1})`);
   const good = await W.reset(g.next);
@@ -598,7 +600,7 @@ await section("a claimed reset's preflight: one signature check before any packa
   await until(async () => (await get(s, O, "/api/sync/v1/e2e/chain")).status === 200);
   const c0 = await seamAll(O, {});
   // (a) a claimed reset under another key: refused at the preflight, with no transition (package) check at all
-  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account);
+  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account, W.ctx.aud);
   const forged = await W.reset(g.next, { signWith: oldRk.sign });
   for (let i = 0; i < 40; i++) ok((await post(s, O, "/api/sync/v1/e2e/chain", forged.body)).status === 400, `(a claimed reset under another key, refused ${i + 1})`);
   const c1 = await seamAll(O, {});
@@ -627,7 +629,7 @@ await section("many invalid resets don't stop the next valid one", async () => {
   ok((await get(s, Q, "/api/sync/v1/e2e/chain")).status === 200, "(the store is made)");
   const g = await W.genesis();
   ok((await post(s, Q, "/api/sync/v1/e2e/chain", g.body)).status === 201, "(genesis)");
-  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account);
+  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account, W.ctx.aud);
   const forged = await W.reset(g.next, { signWith: oldRk.sign });
   for (let i = 0; i < 60; i++) await post(s, Q, "/api/sync/v1/e2e/chain", forged.body);
   const good = await W.reset(g.next);
@@ -697,6 +699,47 @@ await section("the enrollment mailbox", async () => {
   for (let i = 0; i < 16; i++) opened.push((await put(newId(), 1, "m")).status);
   ok(opened.filter((x) => x === 201).length === 15 || opened.every((x) => x === 201), "(sessions opened up to the bound)");
   ok((await put(newId(), 1, "m")).status === 413, "a 17th live session is refused");
+});
+
+await section("the provisioned tier: the store refuses what a provisioned key signs", async () => {
+  // (notes provisioned-machine-enrollment r12.1 §1, r3: the server's chain store replays with the same core, so a
+  //  service that relays an entry its machine signed, or makes one, can't get it stored)
+  const s = await enabled(G), W = account(G);
+  const g = await W.genesis();
+  ok((await answer(await post(s, G, "/api/sync/v1/e2e/chain", g.body))).status === 201, "genesis");
+  const gpu = await W.device("gpu-a100-3f2c", "provisioned");
+  const labels = { reservation: "rsv_01JD8Y3Q", instance: "runpod:7f3a9c", retire_on: E.RETIRE_ON, approved: "start" };
+  // (an add made by hand, with no package: the device side's own check refuses these before posting)
+  const rawAdd = async (state, by, nd) => {
+    const draft = E.nextBody(state, W.ctx, "add", { device: nd.rec, pop: null });
+    const pre = await E.preEntryHash(draft);
+    const ch = await E.challenge(hpke, nd.kem.publicRaw, pre);
+    const entry = await E.sealEntry(by.signer, { ...draft, pop: { enc: b64(ch.enc), mac: b64(await E.respond(hpke, nd.kem, ch.enc, pre)) } }, by.sign, { device: nd.sign });
+    return { entry: text(entry), keyring: null, wrappers: [] };
+  };
+  ok((await answer(await post(s, G, "/api/sync/v1/e2e/chain", await rawAdd(g.next, g.d, gpu)))).reason === "bad_form", "a provisioned add without its labels is refused (bad_form)");
+  const add = await W.add(g.next, g.d, gpu, { provisioned: labels });
+  const ar = await answer(await post(s, G, "/api/sync/v1/e2e/chain", add.body));
+  ok(ar.status === 201 && ar.seq === 1, "the laptop's add of the machine, with its labels, is stored: " + ar.status);
+  W.devices.push(gpu);
+  const wg = await answer(await get(s, G, `/api/sync/v1/e2e/wrapper?kind=device&id=${gpu.id}`));
+  ok(wg.status === 200 && wg.epoch === 0, "the machine has its epoch wrapper, like any device");
+  // (the machine signs: an add, a removal of the laptop, an epoch; each refused, nothing stored)
+  const phone = await rawAdd(add.next, gpu, await W.device("phone"));
+  const ep = await W.epoch(add.next);
+  const rmLaptop = await E.sealEntry(gpu.signer, E.nextBody(add.next, W.ctx, "remove", { remove: g.d.id, epoch: ep.epoch }), gpu.sign);
+  const epoch = await E.sealEntry(gpu.signer, E.nextBody(add.next, W.ctx, "epoch", { epoch: ep.epoch }), gpu.sign);
+  const refused = [];
+  for (const [what, body] of [["add", phone], ["remove", { entry: text(rmLaptop), keyring: b64(ep.ring.bytes), wrappers: [] }], ["epoch", { entry: text(epoch), keyring: b64(ep.ring.bytes), wrappers: [] }]]) {
+    const r = await answer(await post(s, G, "/api/sync/v1/e2e/chain", body));
+    if (r.status !== 400 || r.reason !== "provisioned_signer") refused.push([what, r.status, r.reason]);
+  }
+  const ch = await answer(await get(s, G, "/api/sync/v1/e2e/chain"));
+  ok(refused.length === 0 && ch.entries.length === 2 && ch.head.hash === add.next.head, "the machine's add, removal and epoch are each refused (provisioned_signer); the chain is still [genesis, add]", refused);
+  // (the laptop removes it: the next epoch, wrappers to the laptop and recovery only)
+  const rm = await W.remove(add.next, g.d, gpu);
+  const rr = await answer(await post(s, G, "/api/sync/v1/e2e/chain", rm.body));
+  ok(rr.status === 201 && (await get(s, G, `/api/sync/v1/e2e/wrapper?kind=device&id=${gpu.id}`)).status === 404, "the laptop's removal of the machine is stored, and the machine has no wrapper any more");
 });
 
 await section("deleting the synced data keeps the chain; deleting the account doesn't", async () => {

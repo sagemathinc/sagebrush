@@ -1,0 +1,118 @@
+Id(G)
+(1, 3, 2)
+(1, 3, 2)
+(1, 2, 3)
+2
+5
+FldFinElt
+4
+4
+4
+5
+6
+4
+1/2
+1/2
+8
+Univariate Polynomial Ring in x over Integer Ring
+2
+
+>> 2^K!3;
+    ^
+Runtime error in '^': Bad argument types
+Argument types given: FldFinElt, FldFinElt
+
+9
+81
+6
+-3
+4
+8
+end
+16
+16
+
+>> K := GF(7); #K!3^2;
+                 ^
+Runtime error in '!': Illegal coercion
+
+1/3
+3
+-4
+
+>> 3 @ -F;
+       ^
+Runtime error in '-': Bad argument types
+Argument types given: Map[RngInt, RngInt]
+
+5
+
+>> #{1,2}!3;
+         ^
+Runtime error in '!': Illegal coercion
+
+9
+5
+
+>> "a"!3;
+      ^
+Runtime error in '!': Illegal coercion
+
+
+>> true!3;
+       ^
+Runtime error in '!': Illegal coercion
+
+
+>> (1/2)!3;
+        ^
+Runtime error in '!': Illegal coercion
+
+
+>> 7!3;
+    ^
+Runtime error in '!': Illegal coercion
+
+
+>> ##[1,2,3] @ F;
+   ^
+Runtime error in '#': Bad argument types
+Argument types given: RngIntElt
+
+3
+
+>> print ##[1,2,3];
+         ^
+Runtime error in '#': Bad argument types
+Argument types given: RngIntElt
+
+
+>> 3 @ 4;
+     ^
+Runtime error in '@': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+
+>> F @ 4;
+     ^
+Runtime error in '@': Bad argument types
+Argument types given: Map[SeqEnum[RngIntElt], RngInt], RngIntElt
+
+
+>> G @ 4;
+     ^
+Runtime error in '@': Bad argument types
+Argument types given: Map[SeqEnum[Map], RngInt], RngIntElt
+
+
+>> -L;
+   ^
+Runtime error in '-': Bad argument types
+Argument types given: Map[Map[SeqEnum[RngIntElt], RngInt], RngInt]
+
+
+>> -K;
+   ^
+Runtime error in '-': Bad argument types
+Argument types given: Map[RngInt, Map[SeqEnum[RngIntElt], RngInt]]
+

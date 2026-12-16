@@ -23,7 +23,7 @@ def normalized(C, bound):
 
 def st_cdf():
     # the Sato-Tate distribution function on [-1, 1]
-    return plot(1/2 + (x*sqrt(1 - x^2) + arcsin(x))/pi, (x, -1, 1), color='red', thickness=2)
+    return plot(1/2 + (x*sqrt(1 - x^2) + arcsin(x))/pi, (x, -1, 1), color='red', thickness=2, randomize=False)
 
 def ecdf(xs):
     # the fraction of the xs at or below each of them, the points joined by lines

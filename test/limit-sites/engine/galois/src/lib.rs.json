@@ -1,0 +1,12 @@
+{
+ "engine/galois/src/lib.rs :: find_invariant :: Ok(Invariant { terms, degree: (n * (n - 1) / 2) as u32, max_exp: (n - 1) as u8, diffs: vec![], seeds: vec![] }) #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "an invariant's degree and exponent, and an example's printout of the largest number of blocks: computations, not limits (re-spelled for the fallible group API)"
+ },
+ "engine/galois/src/lib.rs :: find_invariant :: let mut best: Option<Invariant> = find_product_invariant(n, g, k)?.map(|(d, seeds)| Invariant { terms: vec![], degree: d.len() as u32, max_exp: 1, diffs: d, seeds }); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "an invariant's degree and exponent, and an example's printout of the largest number of blocks: computations, not limits (re-spelled for the fallible group API)"
+ }
+}

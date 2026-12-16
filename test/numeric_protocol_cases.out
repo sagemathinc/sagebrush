@@ -1,0 +1,108 @@
+1 | round(5e22, -23) | float 0x0.0p+0
+1 | round(5.0000000000000004e22, -23) | float 0x1.52d02c7e14af6p+76
+1 | round(-5.0000000000000004e22, Index()) | float -0x1.52d02c7e14af6p+76
+1 | float.__round__(1e23, -23) | float 0x1.52d02c7e14af6p+76
+1 | round(150.0, -2) | float 0x1.9000000000000p+7
+1 | round(250.0, -2) | float 0x1.9000000000000p+7
+1 | round(-250.0, -2) | float -0x1.9000000000000p+7
+1 | round(-50.0, -2) | float -0x0.0p+0
+1 | round(-1.0, -309) | float -0x0.0p+0
+1 | round(-1.0, -10**400) | float -0x0.0p+0
+1 | round(1.4e308, -308) | float 0x1.1ccf385ebc8a0p+1023
+1 | round(1.7976931348623157e308, -308) | raises OverflowError
+1 | round(-1.7976931348623157e308, -308) | raises OverflowError
+1 | round(150, -2) | int 200
+2 | float('inf') / complex(8e307, 8e307) | complex inf -inf
+2 | float('inf') / complex(9e307, 9e307) | complex nan nan
+2 | float('-inf') / complex(-8.9e307, 9.1e307) | complex inf inf
+2 | complex(float('inf'), 0.0) / complex(9e307, 9e307) | complex inf -inf
+2 | 1.0 / complex(float('-inf'), float('inf')) | complex -0x0.0p+0 -0x0.0p+0
+2 | 1.0 / complex(-2.0, 0.0) | complex -0x1.0000000000000p-1 -0x0.0p+0
+2 | 1.0 / 0j | raises ZeroDivisionError
+3 | (0.3+0.5j) ** 1.5 | complex 0x1.7015f3ab2fb76p-7 0x1.c7cbe0f8574ccp-2
+3 | (0.3-0.5j) ** (1+0.5j) | complex 0x1.0b49f06f85897p-2 -0x1.e18c85370c8fdp-1
+3 | (-0.881431095269555-2.298491782277441j) ** -4.879604291860375 | complex -0x1.93d8c59ee6c10p-7 -0x1.5c1f8cc7c601dp-12
+3 | complex(3e-310, 5e-310) ** 0.5 | complex 0x1.20801da365c0fp-514 0x1.46b13e8e51410p-515
+3 | complex(9e307, 9e307) ** 0.5 | complex 0x1.8e0571eb21530p+511 0x1.49bb4b2dc11eap+510
+3 | complex(-2.0, -0.0) ** 0.5 | complex 0x1.8f5a0be038ed7p-54 -0x1.6a09e667f3bcdp+0
+3 | (1+2j) ** -3 | complex -0x1.6872b020c49bbp-4 0x1.0624dd2f1a9fcp-6
+4 | float('-inf') ** -0.5 | float 0x0.0p+0
+4 | float('-inf') ** 0.5 | float inf
+4 | float('-inf') ** -3 | float -0x0.0p+0
+4 | float('-inf') ** 3 | float -inf
+4 | (-1.0) ** float('inf') | float 0x1.0000000000000p+0
+4 | float('nan') ** float('-inf') | float nan
+4 | 0.0 ** float('-inf') | float inf
+4 | (-0.0) ** float('inf') | float 0x0.0p+0
+4 | (-0.0) ** 3.0 | float -0x0.0p+0
+4 | 0.0 ** -0.5 | raises ZeroDivisionError
+4 | (-2.0) ** 0.5 | complex 0x1.8f5a0be038ed7p-54 0x1.6a09e667f3bcdp+0
+5 | int.__and__(True, True) | int 1
+5 | int.__and__(True, False) | int 0
+5 | int.__or__(True, True) | int 1
+5 | int.__or__(True, False) | int 1
+5 | int.__xor__(True, True) | int 0
+5 | int.__xor__(True, False) | int 1
+5 | int.__rand__(True, True) | int 1
+5 | int.__rand__(True, False) | int 0
+5 | int.__ror__(True, True) | int 1
+5 | int.__ror__(True, False) | int 1
+5 | int.__rxor__(True, True) | int 0
+5 | int.__rxor__(True, False) | int 1
+5 | True & True | bool True
+5 | True | False | bool True
+5 | False ^ False | bool False
+5 | True & 1 | int 1
+5 | True | IntSubclass(2) | int 3
+6 | bool.__and__(1, True) | raises TypeError
+6 | bool.__and__(True, False) | bool False
+6 | bool.__and__(True, 3) | int 1
+6 | bool.__and__(True, None) | NotImplementedType NotImplemented
+6 | bool.__or__(1, True) | raises TypeError
+6 | bool.__or__(True, False) | bool True
+6 | bool.__or__(True, 3) | int 3
+6 | bool.__or__(True, None) | NotImplementedType NotImplemented
+6 | bool.__xor__(1, True) | raises TypeError
+6 | bool.__xor__(True, False) | bool True
+6 | bool.__xor__(True, 3) | int 2
+6 | bool.__xor__(True, None) | NotImplementedType NotImplemented
+6 | bool.__rand__(1, True) | raises TypeError
+6 | bool.__rand__(True, False) | bool False
+6 | bool.__rand__(True, 3) | int 1
+6 | bool.__rand__(True, None) | NotImplementedType NotImplemented
+6 | bool.__ror__(1, True) | raises TypeError
+6 | bool.__ror__(True, False) | bool True
+6 | bool.__ror__(True, 3) | int 3
+6 | bool.__ror__(True, None) | NotImplementedType NotImplemented
+6 | bool.__rxor__(1, True) | raises TypeError
+6 | bool.__rxor__(True, False) | bool True
+6 | bool.__rxor__(True, 3) | int 2
+6 | bool.__rxor__(True, None) | NotImplementedType NotImplemented
+6 | ~False | raises DeprecationWarning
+6 | bool.__invert__(True) | raises DeprecationWarning
+6 | bool.__invert__(1) | raises TypeError
+6 | int.__invert__(True) | int -2
+6 | ~1 | int -2
+6 | ~True | int -2
+7 | pow(1j, 2**1024, 3) | raises OverflowError
+7 | pow(1j, 2**1023, 3) | raises ValueError
+7 | pow(2**1024, 1j, 3) | raises OverflowError
+7 | pow(2**1024, 2, 1j) | raises OverflowError
+7 | pow(None, 2**1024, 1j) | raises TypeError
+7 | complex.__pow__(1j, None, 3) | NotImplementedType NotImplemented
+7 | complex.__pow__(1j, 2**1024, 3) | raises OverflowError
+7 | complex.__pow__(1j, 2, 0) | raises ValueError
+7 | complex.__pow__(1j, 2, None) | complex -0x1.0000000000000p+0 0x0.0p+0
+8 | complex.__rpow__(2j, 1) | complex 0x1.0000000000000p+0 0x0.0p+0
+8 | complex.__rpow__(2j, 1, None) | complex 0x1.0000000000000p+0 0x0.0p+0
+8 | complex.__rpow__(2j, 1, 3) | raises ValueError
+8 | complex.__rpow__(2j, 2**1024, 3) | raises OverflowError
+8 | complex.__rpow__(2j, None, 3) | NotImplementedType NotImplemented
+9 | float.__pow__(1.0, None, 3) | raises TypeError
+9 | float.__rpow__(1.0, None, 3) | raises TypeError
+9 | float.__pow__(1.0, 2**1024, 3) | raises TypeError
+9 | float.__rpow__(1.0, 2**1024, 3) | raises TypeError
+9 | float.__pow__(1.0, None, None) | NotImplementedType NotImplemented
+9 | float.__rpow__(2.0, 3, None) | float 0x1.2000000000000p+3
+9 | int.__pow__(1, None, 3) | NotImplementedType NotImplemented
+9 | int.__rpow__(2, 3, 5) | int 4

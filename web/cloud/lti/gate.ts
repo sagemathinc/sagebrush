@@ -13,7 +13,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import type { D1, D1Result } from "./db.ts";
-import { randomHex, testMode } from "./util.ts";
+import { randomHex, testGate, testMode } from "./util.ts";
 
 export type TicketKind = "upload" | "assignment" | "pin" | "wake";
 export type GateMode = "normal" | "paused" | "recovering";
@@ -278,6 +278,9 @@ export class LtiContentGate extends DurableObject<{ LTI_CONTENT?: D1 }> {
         // (a probe call already waiting rechecks in the queue: a pause that came meanwhile stops it before it sends;
         // its time is measured from its start, so a checkpoint's hold isn't counted as the chain's speed)
         const r = await this.enqueue(async (): Promise<WriteResult> => {
+          // (tests only: the first call can be held here, so a test can change the mode while a probe is under way,
+          //  whatever the host's speed)
+          if (i === 0) await testGate("probe_first_call");
           if (this.mode() === "paused") return { ok: false, status: 503, code: "paused" };
           const t = Date.now();
           const out = await this.call(null, "probe", []);

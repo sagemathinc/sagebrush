@@ -1,0 +1,7 @@
+{
+ "engine/galois/src/tables.rs ::  :: pub const MAX_DEGREE: usize = 23; #0": {
+  "class": "3",
+  "owner": "Galois groups/data",
+  "row": "inv-43"
+ }
+}

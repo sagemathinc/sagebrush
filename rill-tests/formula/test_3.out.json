@@ -1,0 +1,307 @@
+{
+ "cases": [
+  {
+   "id": "mm-mtcars",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                    (Intercept)    wt  hp cyl\nMazda RX4                     1 2.620 110   6\nMazda RX4 Wag                 1 2.875 110   6\nDatsun 710                    1 2.320  93   4\nHornet 4 Drive                1 3.215 110   6\nHornet Sportabout             1 3.440 175   8\nValiant                       1 3.460 105   6\nDuster 360                    1 3.570 245   8\nMerc 240D                     1 3.190  62   4\nMerc 230                      1 3.150  95   4\nMerc 280                      1 3.440 123   6\nMerc 280C                     1 3.440 123   6\nMerc 450SE                    1 4.070 180   8\nMerc 450SL                    1 3.730 180   8\nMerc 450SLC                   1 3.780 180   8\nCadillac Fleetwood            1 5.250 205   8\nLincoln Continental           1 5.424 215   8\nChrysler Imperial             1 5.345 230   8\nFiat 128                      1 2.200  66   4\nHonda Civic                   1 1.615  52   4\nToyota Corolla                1 1.835  65   4\nToyota Corona                 1 2.465  97   4\nDodge Challenger              1 3.520 150   8\nAMC Javelin                   1 3.435 150   8\nCamaro Z28                    1 3.840 245   8\nPontiac Firebird              1 3.845 175   8\nFiat X1-9                     1 1.935  66   4\nPorsche 914-2                 1 2.140  91   4\nLotus Europa                  1 1.513 113   4\nFord Pantera L                1 3.170 264   8\nFerrari Dino                  1 2.770 175   6\nMaserati Bora                 1 3.570 335   8\nVolvo 142E                    1 2.780 109   4\nattr(,\"assign\")\n[1] 0 1 2 3\n[1] 32  4\n[1] \"double\"\n[1] 0 1 2 3\nNULL\n"
+  },
+  {
+   "id": "mm-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept)   x gb gc\n1           1 1.5  0  0\n2           1 2.0  1  0\n3           1 3.0  0  1\n4           1 4.0  0  0\n5           1 5.0  1  0\n6           1 6.0  0  1\nattr(,\"assign\")\n[1] 0 1 2 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-no-intercept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  ga gb gc\n1  1  0  0\n2  0  1  0\n3  0  0  1\n4  1  0  0\n5  0  1  0\n6  0  0  1\nattr(,\"assign\")\n[1] 1 1 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n  ga gb gc hv\n1  1  0  0  0\n2  0  1  0  0\n3  0  0  1  1\n4  1  0  0  1\n5  0  1  0  0\n6  0  0  1  1\nattr(,\"assign\")\n[1] 1 1 1 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$h\n[1] \"contr.treatment\"\n\n    x ga gb gc\n1 1.5  1  0  0\n2 2.0  0  1  0\n3 3.0  0  0  1\n4 4.0  1  0  0\n5 5.0  0  1  0\n6 6.0  0  0  1\nattr(,\"assign\")\n[1] 1 2 2 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n    x\n1 1.5\n2 2.0\n3 3.0\n4 4.0\n5 5.0\n6 6.0\nattr(,\"assign\")\n[1] 1\n"
+  },
+  {
+   "id": "mm-interactions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) x:ga x:gb x:gc\n1           1  1.5    0    0\n2           1  0.0    2    0\n3           1  0.0    0    3\n4           1  4.0    0    0\n5           1  0.0    5    0\n6           1  0.0    0    6\nattr(,\"assign\")\n[1] 0 1 1 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n  (Intercept)   x gb gc x:gb x:gc\n1           1 1.5  0  0    0    0\n2           1 2.0  1  0    2    0\n3           1 3.0  0  1    0    3\n4           1 4.0  0  0    0    0\n5           1 5.0  1  0    5    0\n6           1 6.0  0  1    0    6\nattr(,\"assign\")\n[1] 0 1 2 2 3 3\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n  (Intercept) ga:hu gb:hu gc:hu ga:hv gb:hv gc:hv\n1           1     1     0     0     0     0     0\n2           1     0     1     0     0     0     0\n3           1     0     0     0     0     0     1\n4           1     0     0     0     1     0     0\n5           1     0     1     0     0     0     0\n6           1     0     0     0     0     0     1\nattr(,\"assign\")\n[1] 0 1 1 1 1 1 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$h\n[1] \"contr.treatment\"\n\n  (Intercept) gb gc hv gb:hv gc:hv\n1           1  0  0  0     0     0\n2           1  1  0  0     0     0\n3           1  0  1  1     0     1\n4           1  0  0  1     0     0\n5           1  1  0  0     0     0\n6           1  0  1  1     0     1\nattr(,\"assign\")\n[1] 0 1 1 2 3 3\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$h\n[1] \"contr.treatment\"\n\n  (Intercept) ga:x gb:x gc:x\n1           1  1.5    0    0\n2           1  0.0    2    0\n3           1  0.0    0    3\n4           1  4.0    0    0\n5           1  0.0    5    0\n6           1  0.0    0    6\nattr(,\"assign\")\n[1] 0 1 1 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n  x:ga x:gb x:gc\n1  1.5    0    0\n2  0.0    2    0\n3  0.0    0    3\n4  4.0    0    0\n5  0.0    5    0\n6  0.0    0    6\nattr(,\"assign\")\n[1] 1 1 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-simple",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept)   x\n1           1 1.5\n2           1 2.0\n3           1 3.0\n4           1 4.0\n5           1 5.0\n6           1 6.0\nattr(,\"assign\")\n[1] 0 1\n  (Intercept)\n1           1\n2           1\n3           1\n4           1\n5           1\n6           1\nattr(,\"assign\")\n[1] 0\n  (Intercept) I(x^2)\n1           1   2.25\n2           1   4.00\n3           1   9.00\n4           1  16.00\n5           1  25.00\n6           1  36.00\nattr(,\"assign\")\n[1] 0 1\n  (Intercept)   x\n1           1 1.5\n2           1 2.0\n3           1 3.0\n4           1 4.0\n5           1 5.0\n6           1 6.0\nattr(,\"assign\")\n[1] 0 1\n"
+  },
+  {
+   "id": "mm-model-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept)   x gb gc\n1           1 1.5  0  0\n2           1 2.0  1  0\n3           1 3.0  0  1\n4           1 4.0  0  0\n5           1 5.0  1  0\n6           1 6.0  0  1\nattr(,\"assign\")\n[1] 0 1 2 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n  (Intercept)   x gb gc\n1           1 1.5  0  0\n2           1 2.0  1  0\n3           1 3.0  0  1\n4           1 4.0  0  0\n5           1 5.0  1  0\n6           1 6.0  0  1\nattr(,\"assign\")\n[1] 0 1 2 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) x\n1           1 2\n4           1 5\nattr(,\"assign\")\n[1] 0 1\n  (Intercept)  x\n1           1  2\n2           1  3\n3           1 NA\n4           1  5\nattr(,\"assign\")\n[1] 0 1\n  (Intercept) gb\n1           1  0\n3           1  1\n4           1  0\nattr(,\"assign\")\n[1] 0 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-logical-character",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) bTRUE\n1           1     1\n3           1     1\n4           1     1\nattr(,\"assign\")\n[1] 0 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$b\n[1] \"contr.treatment\"\n\n  (Intercept) sq sr\n1           1  0  0\n3           1  1  0\n4           1  0  1\nattr(,\"assign\")\n[1] 0 1 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$s\n[1] \"contr.treatment\"\n\n  (Intercept) cTRUE\n1           1     0\n2           1     1\nattr(,\"assign\")\n[1] 0 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$c\n[1] \"contr.treatment\"\n\n  (Intercept) sb sB\n1           1  1  0\n2           1  0  0\n3           1  0  1\nattr(,\"assign\")\n[1] 0 1 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$s\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) ga gz\n1           1  1  0\n2           1  0  0\n3           1  1  0\n4           1  0  0\nattr(,\"assign\")\n[1] 0 1 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n  gb ga gz\n1  0  1  0\n2  1  0  0\n3  0  1  0\n4  1  0  0\nattr(,\"assign\")\n[1] 1 1 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-row-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) x\np           1 4\nr           1 6\nattr(,\"assign\")\n[1] 0 1\n"
+  },
+  {
+   "id": "mm-globals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) x\n1           1 1\n2           1 2\n3           1 4\nattr(,\"assign\")\n[1] 0 1\n"
+  },
+  {
+   "id": "mm-object-not-found",
+   "status": 1,
+   "stderr": "Error in eval(predvars, data, env) : object 'z' not found\nCalls: model.matrix ... model.matrix.default -> model.frame -> model.frame.default -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mm-lengths-differ",
+   "status": 1,
+   "stderr": "Error in model.frame.default(object, data, xlev = xlev) : \n  variable lengths differ (found for 'z')\nCalls: model.matrix ... model.matrix.default -> model.frame -> model.frame.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mm-terms-error",
+   "status": 1,
+   "stderr": "Error in terms.formula(object, data = data) : invalid power in formula\nCalls: model.matrix -> model.matrix.default -> terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mm-dot-no-data",
+   "status": 1,
+   "stderr": "Error in terms.formula(object) : '.' in formula and no 'data' argument\nCalls: model.matrix -> model.matrix.default -> terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mm-contrasts-call-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) factor(g)b\n1           1          0\n2           1          1\n3           1          0\nattr(,\"assign\")\n[1] 0 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$`factor(g)`\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-contrasts-backtick-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) `group type`b\n1           1             0\n2           1             1\n3           1             0\nattr(,\"assign\")\n[1] 0 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$`group type`\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-no-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 0\n \n1\n2\n3\nattr(,\"assign\")\ninteger(0)\n"
+  },
+  {
+   "id": "mm-no-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     (Intercept) x\nattr(,\"assign\")\n[1] 0 1\n[1] 0 2\n"
+  },
+  {
+   "id": "mm-frame-with-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) z\n1           1 4\n2           1 5\n3           1 7\nattr(,\"assign\")\n[1] 0 1\n  x\n1 1\n2 2\n3 3\nattr(,\"assign\")\n[1] 1\n"
+  },
+  {
+   "id": "mm-keep-order-factor-after-interaction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  ga:hu gb:hu ga:hv gb:hv gb\n1     1     0     0     0  0\n2     0     1     0     0  1\n3     0     0     1     0  0\n4     0     0     0     1  1\nattr(,\"assign\")\n[1] 1 1 1 1 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$h\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-na-pass-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) gb\n1           1  0\n2           1 NA\n3           1  1\nattr(,\"assign\")\n[1] 0 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-na-pass-character-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) sq bTRUE\n1           1  0     1\n2           1 NA    NA\n3           1  1     0\nattr(,\"assign\")\n[1] 0 1 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$s\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$b\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-dup-names-no-dot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) x\n1           1 2\n2           1 3\nattr(,\"assign\")\n[1] 0 1\n"
+  },
+  {
+   "id": "mm-dup-names-dot",
+   "status": 1,
+   "stderr": "Error in terms.formula(object, data = data) : \n  duplicated name 'x' in data frame using '.'\nCalls: model.matrix -> model.matrix.default -> terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mm-frame-mismatch-response",
+   "status": 1,
+   "stderr": "Error in model.matrix.default(z ~ x, m) : \n  model frame and formula mismatch in model.matrix()\nCalls: model.matrix -> model.matrix.default\nExecution halted\n",
+   "stdout": "  (Intercept) x\n1           1 2\n2           1 5\n3           1 1\nattr(,\"assign\")\n[1] 0 1\n"
+  },
+  {
+   "id": "mm-frame-mismatch-variable",
+   "status": 1,
+   "stderr": "Error in model.matrix.default(y ~ z, m) : \n  model frame and formula mismatch in model.matrix()\nCalls: model.matrix -> model.matrix.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mm-response-dropped",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In model.matrix.default(y ~ y + x, m) :\n  the response appeared on the right-hand side and was dropped\n2: In model.matrix.default(y ~ y + x, m) :\n  problem with term 1 in model.matrix: no columns are assigned\nWarning messages:\n1: In model.matrix.default(y ~ y + x, d2) :\n  the response appeared on the right-hand side and was dropped\n2: In model.matrix.default(y ~ y + x, d2) :\n  problem with term 1 in model.matrix: no columns are assigned\nWarning messages:\n1: In model.matrix.default(object = y ~ x + y, data = d2) :\n  the response appeared on the right-hand side and was dropped\n2: In model.matrix.default(object = y ~ x + y, data = d2) :\n  problem with term 2 in model.matrix: no columns are assigned\n",
+   "stdout": "  (Intercept) x\n1           1 2\n2           1 5\n3           1 1\nattr(,\"assign\")\n[1] 0 2\n  (Intercept) x\n1           1 2\n2           1 5\n3           1 1\nattr(,\"assign\")\n[1] 0 2\n[1] 0 1\n  (Intercept) y:x\n1           1   2\n2           1  10\n3           1   3\nattr(,\"assign\")\n[1] 0 1\n"
+  },
+  {
+   "id": "mm-response-only",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In model.matrix.default(y ~ y, d2) :\n  the response appeared on the right-hand side and was dropped\n2: In model.matrix.default(y ~ y, d2) :\n  problem with term 1 in model.matrix: no columns are assigned\nWarning messages:\n1: In model.matrix.default(y ~ y - 1, d2) :\n  the response appeared on the right-hand side and was dropped\n2: In model.matrix.default(y ~ y - 1, d2) :\n  problem with term 1 in model.matrix: no columns are assigned\n",
+   "stdout": "  (Intercept)\n1           1\n2           1\n3           1\nattr(,\"assign\")\n[1] 0\n \n1\n2\n3\nattr(,\"assign\")\ninteger(0)\n"
+  },
+  {
+   "id": "mm-contrasts-backslash-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\\\\b\"\n[1] 3\n$`a\\\\b`\n[1] \"contr.treatment\"\n\n[1] 0 1\n"
+  },
+  {
+   "id": "mm-many-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]     2 12000\n"
+  },
+  {
+   "id": "mm-full-coding-code2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  hv hw x:ga x:gb\n1  1  0    1    0\n2  0  1    0    2\n3  1  0    3    0\nattr(,\"assign\")\n[1] 1 1 2 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$h\n[1] \"contr.treatment\"\n\n  hv hw x:ga x:gb\n1  1  0    1    0\n2  0  1    0    2\n3  1  0    3    0\nattr(,\"assign\")\n[1] 1 1 2 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$h\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n  x:ga x:gb\n1    1    0\n2    0    2\n3    3    0\nattr(,\"assign\")\n[1] 1 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-factor-response-interaction",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In model.matrix.default(terms(g ~ g + x:g + h - 1, keep.order = TRUE),  :\n  the response appeared on the right-hand side and was dropped\n2: In model.matrix.default(terms(g ~ g + x:g + h - 1, keep.order = TRUE),  :\n  problem with term 1 in model.matrix: no columns are assigned\n",
+   "stdout": "  ga:x gb:x hv hw\n1    1    0  1  0\n2    0    2  0  1\n3    3    0  1  0\nattr(,\"assign\")\n[1] 2 2 3 3\nattr(,\"contrasts\")\nattr(,\"contrasts\")$h\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-unused-response-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept)   x\n1           1 1.5\n2           1 2.0\nattr(,\"assign\")\n[1] 0 1\n"
+  },
+  {
+   "id": "mm-full-coding-orders",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1 1 1 1 2 2\n[1] 1 1 2 3 3\n[1] 1 2 2 3 3\n[1] 1 1 2 2 2\n [1] 1 1 1 1 1 1 1 1 1 1 1 1 2\n"
+  },
+  {
+   "id": "mm-factor-response-interactions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  6 10\n"
+  },
+  {
+   "id": "mm-factor-response-beside-interaction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 5\n"
+  },
+  {
+   "id": "mm-factor-response-interactions-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1 1 2 2 2\n[1] 0 1 1 1 1\n[1] 0 1 1 1 1 1 1\n[1] 1 1 1 1 1 1\n"
+  },
+  {
+   "id": "mm-numeric-response-interactions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1 2 2\n"
+  },
+  {
+   "id": "mm-response-interaction-alone-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1 2 2\n[1] 0 1 2 2 2\n"
+  },
+  {
+   "id": "mm-numeric-response-interactions-exact",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) y:x x:z\n1           1   2   1\n2           1  12   6\n3           1   6  12\n4           1  40  15\n5           1  24  20\n6           1  63  28\nattr(,\"assign\")\n[1] 0 1 2\n  y:x x:z\n1   2   1\n2  12   6\n3   6  12\n4  40  15\n5  24  20\n6  63  28\nattr(,\"assign\")\n[1] 1 2\n"
+  },
+  {
+   "id": "mm-factor-response-two-interactions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) ga:x gb:x ga:hv gb:hv ga:hw gb:hw\n1           1    1    0     0     0     0     0\n2           1    0    3     0     0     0     0\n3           1    2    0     1     0     0     0\n4           1    0    5     0     1     0     0\n5           1    4    0     0     0     1     0\n6           1    0    7     0     0     0     1\nattr(,\"assign\")\n[1] 0 1 1 2 2 2 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$h\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-interaction-within-earlier-term",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) y:x x:hv x:hw\n1           1   2    0    0\n2           1  12    0    0\n3           1   6    2    0\n4           1  40    5    0\n5           1  24    0    4\n6           1  63    0    7\nattr(,\"assign\")\n[1] 0 1 2 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$h\n[1] \"contr.treatment\"\n\n  (Intercept) y:x x:hv x:hw\n1           1   2    0    0\n2           1  12    0    0\n3           1   6    2    0\n4           1  40    5    0\n5           1  24    0    4\n6           1  63    0    7\nattr(,\"assign\")\n[1] 0 1 2 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$h\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-removed-term-contrasts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) y:x\n1           1   2\n2           1  12\n3           1   6\n4           1  40\n5           1  24\n6           1  63\nattr(,\"assign\")\n[1] 0 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$h\n[1] \"contr.treatment\"\n\n$g\n[1] \"contr.treatment\"\n\n$h\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-interactions-sharing-a-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) aA:bc aB:bc aA:bd aB:bd aA:cf aB:cf\n1           1     1     0     0     0     0     0\n2           1     0     1     0     0     0     1\n3           1     0     0     1     0     1     0\n4           1     0     0     0     1     0     0\n5           1     0     1     0     0     0     0\n6           1     0     0     1     0     1     0\n7           1     0     0     1     0     0     0\n8           1     0     1     0     0     0     1\nattr(,\"assign\")\n[1] 0 1 1 1 1 2 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$a\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$b\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$c\n[1] \"contr.treatment\"\n\n  aA:bc aB:bc aA:bd aB:bd aA:cf aB:cf\n1     1     0     0     0     0     0\n2     0     1     0     0     0     1\n3     0     0     1     0     1     0\n4     0     0     0     1     0     0\n5     0     1     0     0     0     0\n6     0     0     1     0     1     0\n7     0     0     1     0     0     0\n8     0     1     0     0     0     1\nattr(,\"assign\")\n[1] 1 1 1 1 2 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$a\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$b\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$c\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-interactions-subset-rule",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1 1 1 1 2 2 3\n[1] 0 1 2 2 2 2 3\n[1] 0 1 1 1 1 2 2 2 2\n [1] 0 1 1 1 1 1 1 1 1 2\n  (Intercept) cf aA:bc aB:bc aA:bd aB:bd bd:cf\n1           1  0     1     0     0     0     0\n2           1  1     0     1     0     0     0\n3           1  1     0     0     1     0     1\n4           1  0     0     0     0     1     0\n5           1  0     0     1     0     0     0\n6           1  1     0     0     1     0     1\n7           1  0     0     0     1     0     0\n8           1  1     0     1     0     0     0\nattr(,\"assign\")\n[1] 0 1 2 2 2 2 3\nattr(,\"contrasts\")\nattr(,\"contrasts\")$a\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$b\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$c\n[1] \"contr.treatment\"\n\n  (Intercept) x x:aB aA:bd aB:bd\n1           1 1    0     0     0\n2           1 3    3     0     0\n3           1 2    0     1     0\n4           1 5    5     0     1\n5           1 4    4     0     0\n6           1 7    0     1     0\n7           1 6    0     1     0\n8           1 8    8     0     0\nattr(,\"assign\")\n[1] 0 1 2 3 3\nattr(,\"contrasts\")\nattr(,\"contrasts\")$a\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$b\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "terms-factors-subset-rule",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y:x x:h\ny   2   0\nx   2   2\nh   0   1\n  g:x g:h h:k\ng   2   2   0\nx   2   0   0\nh   0   1   2\nk   0   0   1\n  c:d a:b:c a:b:d\na   0     2     2\nb   0     2     2\nc   2     2     0\nd   2     0     1\n  a:c a:b b\na   2   2 0\nc   2   0 0\nb   0   1 1\n"
+  },
+  {
+   "id": "mm-removed-ordered-contrasts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$g\n[1] \"contr.treatment\"\n\n$k\n[1] \"contr.treatment\"\n\n$h\n[1] \"contr.poly\"\n\n"
+  },
+  {
+   "id": "mm-removed-one-level-refused",
+   "status": 1,
+   "stderr": "Error in `contrasts<-`(`*tmp*`, value = contr.funs[1 + isOF[nn]]) : \n  contrasts can be applied only to factors with 2 or more levels\nCalls: model.matrix -> model.matrix.default -> contrasts<-\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mm-response-no-intercept-contrasts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x gb:x x:z\n1 1    0   2\n2 3    3   9\n3 2    0  10\n4 5    5  20\n5 4    0  24\n6 7    7   7\nattr(,\"assign\")\n[1] 1 2 3\n  x gb:x hu hv hw\n1 1    0  1  0  0\n2 3    3  1  0  0\n3 2    0  0  1  0\n4 5    5  0  1  0\n5 4    0  0  0  1\n6 7    7  0  0  1\nattr(,\"assign\")\n[1] 1 2 3 3 3\nattr(,\"contrasts\")\nattr(,\"contrasts\")$h\n[1] \"contr.treatment\"\n\n  x x:ga x:gb\n1 1    1    0\n2 3    0    3\n3 2    2    0\n4 5    0    5\n5 4    4    0\n6 7    0    7\nattr(,\"assign\")\n[1] 1 2 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n"
+  }
+ ],
+ "file": "rill-tests/formula/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

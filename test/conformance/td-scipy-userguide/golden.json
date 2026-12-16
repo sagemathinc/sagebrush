@@ -1,0 +1,1815 @@
+{
+  "cases": [
+    {
+      "id": "linalg-inverse",
+      "value": {
+        "array": "float64",
+        "shape": [
+          3,
+          3
+        ],
+        "values": {
+          "sequence": "list",
+          "values": [
+            {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "bff7ae147ae147ae"
+                },
+                {
+                  "float64": "3fd70a3d70a3d70a"
+                },
+                {
+                  "float64": "3fec28f5c28f5c29"
+                }
+              ]
+            },
+            {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "3fe1eb851eb851ec"
+                },
+                {
+                  "float64": "3fb47ae147ae1478"
+                },
+                {
+                  "float64": "bfd70a3d70a3d70a"
+                }
+              ]
+            },
+            {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "3fc47ae147ae147b"
+                },
+                {
+                  "float64": "bfbeb851eb851eb8"
+                },
+                {
+                  "float64": "3fa47ae147ae147b"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "linalg-solve",
+      "value": {
+        "array": "float64",
+        "shape": [
+          2,
+          1
+        ],
+        "values": {
+          "sequence": "list",
+          "values": [
+            {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "c00ffffffffffffd"
+                }
+              ]
+            },
+            {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "4011ffffffffffff"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "linalg-determinant",
+      "value": {
+        "scalar": "float64",
+        "value": {
+          "float64": "c000000000000000"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "linalg-norms",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "4015e8add236a58f"
+            }
+          },
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "4015e8add236a58f"
+            }
+          },
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "4018000000000000"
+            }
+          },
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "4010000000000000"
+            }
+          },
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "401c000000000000"
+            }
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "linalg-eigen",
+      "value": {
+        "eigenvalues": {
+          "array": "complex128",
+          "shape": [
+            2
+          ],
+          "values": {
+            "sequence": "list",
+            "values": [
+              {
+                "complex": [
+                  {
+                    "float64": "bfd7d3750b168780"
+                  },
+                  {
+                    "float64": "0000000000000000"
+                  }
+                ]
+              },
+              {
+                "complex": [
+                  {
+                    "float64": "40157d3750b16878"
+                  },
+                  {
+                    "float64": "0000000000000000"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "residual": {
+          "scalar": "float64",
+          "value": {
+            "float64": "3cc0000000000000"
+          }
+        },
+        "vector_norms": {
+          "array": "float64",
+          "shape": [
+            2
+          ],
+          "values": {
+            "sequence": "list",
+            "values": [
+              {
+                "float64": "3ff0000000000001"
+              },
+              {
+                "float64": "3ff0000000000000"
+              }
+            ]
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "linalg-svd",
+      "value": {
+        "reconstructed": {
+          "array": "float64",
+          "shape": [
+            2,
+            3
+          ],
+          "values": {
+            "sequence": "list",
+            "values": [
+              {
+                "sequence": "list",
+                "values": [
+                  {
+                    "float64": "3feffffffffffffc"
+                  },
+                  {
+                    "float64": "3fffffffffffffff"
+                  },
+                  {
+                    "float64": "4007ffffffffffff"
+                  }
+                ]
+              },
+              {
+                "sequence": "list",
+                "values": [
+                  {
+                    "float64": "4010000000000001"
+                  },
+                  {
+                    "float64": "4014000000000002"
+                  },
+                  {
+                    "float64": "4018000000000002"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "singular_values": {
+          "array": "float64",
+          "shape": [
+            2
+          ],
+          "values": {
+            "sequence": "list",
+            "values": [
+              {
+                "float64": "4023041cc5389e82"
+              },
+              {
+                "float64": "3fe8bb591a293fe7"
+              }
+            ]
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "linalg-overwrite",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "array": "float64",
+            "shape": [
+              2,
+              2
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "sequence": "list",
+                  "values": [
+                    {
+                      "float64": "3fe0000000000000"
+                    },
+                    {
+                      "float64": "bfe0000000000000"
+                    }
+                  ]
+                },
+                {
+                  "sequence": "list",
+                  "values": [
+                    {
+                      "float64": "0000000000000000"
+                    },
+                    {
+                      "float64": "3ff0000000000000"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "array": "float64",
+            "shape": [
+              2,
+              2
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "sequence": "list",
+                  "values": [
+                    {
+                      "float64": "3fe0000000000000"
+                    },
+                    {
+                      "float64": "bfe0000000000000"
+                    }
+                  ]
+                },
+                {
+                  "sequence": "list",
+                  "values": [
+                    {
+                      "float64": "0000000000000000"
+                    },
+                    {
+                      "float64": "3ff0000000000000"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          true
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "optimize-nelder-mead",
+      "value": {
+        "fun": {
+          "float64": "3c8c05cbd7e6db50"
+        },
+        "success": true,
+        "x": {
+          "array": "float64",
+          "shape": [
+            5
+          ],
+          "values": {
+            "sequence": "list",
+            "values": [
+              {
+                "float64": "3ff00000001c1493"
+              },
+              {
+                "float64": "3ff00000002fba34"
+              },
+              {
+                "float64": "3ff000000065f30d"
+              },
+              {
+                "float64": "3ff0000000a1f058"
+              },
+              {
+                "float64": "3ff00000013ee519"
+              }
+            ]
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "optimize-bfgs",
+      "value": {
+        "fun": {
+          "float64": "3d5c3d562c7e754d"
+        },
+        "success": true,
+        "x": {
+          "array": "float64",
+          "shape": [
+            5
+          ],
+          "values": {
+            "sequence": "list",
+            "values": [
+              {
+                "float64": "3ff000000b766cb3"
+              },
+              {
+                "float64": "3ff000001acd06d3"
+              },
+              {
+                "float64": "3ff000003981f7b5"
+              },
+              {
+                "float64": "3ff0000076f6c492"
+              },
+              {
+                "float64": "3ff00000f5b0084a"
+              }
+            ]
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "optimize-brent",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "float64": "3ff0000000000000"
+          },
+          {
+            "float64": "c010000000000000"
+          },
+          true
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "optimize-bounded",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "float64": "401553657d86b471"
+          },
+          {
+            "float64": "bfd626ee835001c3"
+          },
+          true
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "optimize-root",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "array": "float64",
+            "shape": [
+              1
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "bff07a55536af230"
+                }
+              ]
+            }
+          },
+          {
+            "array": "float64",
+            "shape": [
+              1
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "bcc8000000000000"
+                }
+              ]
+            }
+          },
+          true
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "optimize-linprog-infeasible",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          false,
+          {
+            "integer": "2"
+          },
+          null
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "optimize-linprog-feasible",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          true,
+          {
+            "integer": "0"
+          },
+          {
+            "array": "float64",
+            "shape": [
+              4
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "4022d20d20d20d21"
+                },
+                {
+                  "float64": "4014b7cb7cb7cb7d"
+                },
+                {
+                  "float64": "bfd0690690690691"
+                },
+                {
+                  "float64": "3ffa41a41a41a410"
+                }
+              ]
+            }
+          },
+          {
+            "float64": "c07f9f96f96f96fa"
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "optimize-assignment",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "array": "int64",
+            "shape": [
+              4
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "integer": "0"
+                },
+                {
+                  "integer": "1"
+                },
+                {
+                  "integer": "2"
+                },
+                {
+                  "integer": "3"
+                }
+              ]
+            }
+          },
+          {
+            "array": "int64",
+            "shape": [
+              4
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "integer": "0"
+                },
+                {
+                  "integer": "2"
+                },
+                {
+                  "integer": "3"
+                },
+                {
+                  "integer": "1"
+                }
+              ]
+            }
+          },
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "40647ccccccccccc"
+            }
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "integrate-quad-bessel",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "float64": "3ff1e2950feedb62"
+          },
+          {
+            "float64": "3e40e48dba469850"
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "integrate-quad-args",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "float64": "3ffaaaaaaaaaaaab"
+          },
+          {
+            "float64": "3d14d55555555556"
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "integrate-gaussian-infinite",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "float64": "3ffc5bf891b4ef6a"
+          },
+          {
+            "float64": "3e4e7ffb6db6f8f8"
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "integrate-gaussian-wide",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "float64": "15d8c569af8bfb16"
+          },
+          {
+            "float64": "0000000000000000"
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "integrate-dblquad-triangle",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "float64": "3f85555555555556"
+          },
+          {
+            "float64": "3cbd8e27578e5ea3"
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "integrate-nquad-triangle",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "float64": "3f85555555555556"
+          },
+          {
+            "float64": "3cbd8e27578e5ea3"
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "integrate-simpson-nonuniform",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "4035000000000000"
+            }
+          },
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "404ec00000000000"
+            }
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "integrate-airy-rk45",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "array": "float64",
+            "shape": [
+              5
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "0000000000000000"
+                },
+                {
+                  "float64": "3ff0000000000000"
+                },
+                {
+                  "float64": "4000000000000000"
+                },
+                {
+                  "float64": "4008000000000000"
+                },
+                {
+                  "float64": "4010000000000000"
+                }
+              ]
+            }
+          },
+          {
+            "array": "float64",
+            "shape": [
+              2,
+              5
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "sequence": "list",
+                  "values": [
+                    {
+                      "float64": "bfd0907f42b70f8c"
+                    },
+                    {
+                      "float64": "bfc45a9a734fc986"
+                    },
+                    {
+                      "float64": "bfab1d0abf4eb29b"
+                    },
+                    {
+                      "float64": "bf86b13dcfc10c4b"
+                    },
+                    {
+                      "float64": "3f7083bc3bc4be78"
+                    }
+                  ]
+                },
+                {
+                  "sequence": "list",
+                  "values": [
+                    {
+                      "float64": "3fd6b8c7962715b8"
+                    },
+                    {
+                      "float64": "3fc1501c067bc231"
+                    },
+                    {
+                      "float64": "3fa1f3268beceda6"
+                    },
+                    {
+                      "float64": "3f7d29c04e518a92"
+                    },
+                    {
+                      "float64": "3f70a106e59d0872"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          true
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "integrate-airy-rk45-integer-t-eval",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "array": "int64",
+            "shape": [
+              5
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "integer": "0"
+                },
+                {
+                  "integer": "1"
+                },
+                {
+                  "integer": "2"
+                },
+                {
+                  "integer": "3"
+                },
+                {
+                  "integer": "4"
+                }
+              ]
+            }
+          },
+          {
+            "array": "float64",
+            "shape": [
+              2,
+              5
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "sequence": "list",
+                  "values": [
+                    {
+                      "float64": "bfd0907f42b70f8c"
+                    },
+                    {
+                      "float64": "bfc45a9a734fc986"
+                    },
+                    {
+                      "float64": "bfab1d0abf4eb29b"
+                    },
+                    {
+                      "float64": "bf86b13dcfc10c4b"
+                    },
+                    {
+                      "float64": "3f7083bc3bc4be78"
+                    }
+                  ]
+                },
+                {
+                  "sequence": "list",
+                  "values": [
+                    {
+                      "float64": "3fd6b8c7962715b8"
+                    },
+                    {
+                      "float64": "3fc1501c067bc231"
+                    },
+                    {
+                      "float64": "3fa1f3268beceda6"
+                    },
+                    {
+                      "float64": "3f7d29c04e518a92"
+                    },
+                    {
+                      "float64": "3f70a106e59d0872"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          true
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "integrate-airy-radau",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "array": "float64",
+            "shape": [
+              5
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "0000000000000000"
+                },
+                {
+                  "float64": "3ff0000000000000"
+                },
+                {
+                  "float64": "4000000000000000"
+                },
+                {
+                  "float64": "4008000000000000"
+                },
+                {
+                  "float64": "4010000000000000"
+                }
+              ]
+            }
+          },
+          {
+            "array": "float64",
+            "shape": [
+              2,
+              5
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "sequence": "list",
+                  "values": [
+                    {
+                      "float64": "bfd0907f42b70f8c"
+                    },
+                    {
+                      "float64": "bfc45f6eff8e2dbc"
+                    },
+                    {
+                      "float64": "bfab2de9c56b3381"
+                    },
+                    {
+                      "float64": "bf884d826499da4e"
+                    },
+                    {
+                      "float64": "bf5ae0f6e22b0ee4"
+                    }
+                  ]
+                },
+                {
+                  "sequence": "list",
+                  "values": [
+                    {
+                      "float64": "3fd6b8c7962715b8"
+                    },
+                    {
+                      "float64": "3fc1519340802aa6"
+                    },
+                    {
+                      "float64": "3fa1e21df2d075e8"
+                    },
+                    {
+                      "float64": "3f7b1a96c37d8ce2"
+                    },
+                    {
+                      "float64": "3f524a941c913eef"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          true
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "interpolate-cubic-scalar",
+      "value": {
+        "array": "float64",
+        "shape": [],
+        "values": {
+          "float64": "4016488888888889"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "interpolate-cubic-derivatives",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "array": "float64",
+            "shape": [
+              3
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "3fefdffb3ce80a0d"
+                },
+                {
+                  "float64": "bfe434f914b0737a"
+                },
+                {
+                  "float64": "bff0d17eade23d84"
+                }
+              ]
+            }
+          },
+          {
+            "array": "float64",
+            "shape": [
+              3
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "3f57c94ee0622b10"
+                },
+                {
+                  "float64": "bfe900c9bef82a0a"
+                },
+                {
+                  "float64": "3fe9e15914ca87c8"
+                }
+              ]
+            }
+          },
+          {
+            "array": "float64",
+            "shape": [
+              3
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "3f7b0ae895d355b0"
+                },
+                {
+                  "float64": "3fdf75104c783530"
+                },
+                {
+                  "float64": "4014e72fd2445e10"
+                }
+              ]
+            }
+          },
+          {
+            "array": "float64",
+            "shape": [
+              3
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "bfc767457ff33e33"
+                },
+                {
+                  "float64": "3ff415f75f10286e"
+                },
+                {
+                  "float64": "4014e50370845354"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "interpolate-pchip-outlier",
+      "value": {
+        "array": "float64",
+        "shape": [
+          4
+        ],
+        "values": {
+          "sequence": "list",
+          "values": [
+            {
+              "float64": "4051647c59e81059"
+            },
+            {
+              "float64": "405e500000000000"
+            },
+            {
+              "float64": "4052480000000000"
+            },
+            {
+              "float64": "403a290000000000"
+            }
+          ]
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "interpolate-akima-outlier",
+      "value": {
+        "array": "float64",
+        "shape": [
+          4
+        ],
+        "values": {
+          "sequence": "list",
+          "values": [
+            {
+              "float64": "405124050e89cc2b"
+            },
+            {
+              "float64": "405e500000000000"
+            },
+            {
+              "float64": "405244050e89cc2b"
+            },
+            {
+              "float64": "403b840e48d59a6e"
+            }
+          ]
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "interpolate-bspline-derivative",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "integer": "3"
+          },
+          {
+            "integer": "2"
+          },
+          {
+            "array": "float64",
+            "shape": [
+              3
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "3fd8f4dd6df081ac"
+                },
+                {
+                  "float64": "3fed8d70f16b0f1e"
+                },
+                {
+                  "float64": "bfedc6ce160636c2"
+                }
+              ]
+            }
+          },
+          {
+            "array": "float64",
+            "shape": [
+              3
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "3fed3a5ec4fbc758"
+                },
+                {
+                  "float64": "bfd88cfa7e2f94b7"
+                },
+                {
+                  "float64": "bfd93c44fc006484"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "interpolate-linear-extrapolation",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "array": "float64",
+            "shape": [
+              2
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "c000000000000000"
+                },
+                {
+                  "float64": "4028000000000000"
+                }
+              ]
+            }
+          },
+          {
+            "array": "float64",
+            "shape": [
+              2
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "0000000000000000"
+                },
+                {
+                  "float64": "4024000000000000"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "interpolate-singleton-grid-axis",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "array": "float64",
+            "shape": [
+              3
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "4000000000000000"
+                },
+                {
+                  "float64": "4000000000000000"
+                },
+                {
+                  "float64": "4000000000000000"
+                }
+              ]
+            }
+          },
+          {
+            "array": "float64",
+            "shape": [
+              3
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "4000000000000000"
+                },
+                {
+                  "float64": "c059400000000000"
+                },
+                {
+                  "float64": "c059400000000000"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "stats-norm-support",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "fff0000000000000"
+            }
+          },
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "7ff0000000000000"
+            }
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "stats-norm-cdf",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "3fe0000000000000"
+            }
+          },
+          {
+            "array": "float64",
+            "shape": [
+              3
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "3fc44ed0bb7cb20c"
+                },
+                {
+                  "float64": "3fe0000000000000"
+                },
+                {
+                  "float64": "3feaec4bd120d37d"
+                }
+              ]
+            }
+          },
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "0000000000000000"
+            }
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "stats-norm-moments",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "0000000000000000"
+            }
+          },
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "3ff0000000000000"
+            }
+          },
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "3ff0000000000000"
+            }
+          },
+          {
+            "sequence": "tuple",
+            "values": [
+              {
+                "scalar": "float64",
+                "value": {
+                  "float64": "0000000000000000"
+                }
+              },
+              {
+                "scalar": "float64",
+                "value": {
+                  "float64": "3ff0000000000000"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "stats-uniform-shift-scale",
+      "value": {
+        "array": "float64",
+        "shape": [
+          6
+        ],
+        "values": {
+          "sequence": "list",
+          "values": [
+            {
+              "float64": "0000000000000000"
+            },
+            {
+              "float64": "0000000000000000"
+            },
+            {
+              "float64": "3fd0000000000000"
+            },
+            {
+              "float64": "3fe0000000000000"
+            },
+            {
+              "float64": "3fe8000000000000"
+            },
+            {
+              "float64": "3ff0000000000000"
+            }
+          ]
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "stats-gamma-frozen",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "4000000000000000"
+            }
+          },
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "4000000000000000"
+            }
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "stats-student-isf",
+      "value": {
+        "array": "float64",
+        "shape": [
+          2,
+          3
+        ],
+        "values": {
+          "sequence": "list",
+          "values": [
+            {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "3ff5f476d56acd2f"
+                },
+                {
+                  "float64": "3ffcffd73bfbf61f"
+                },
+                {
+                  "float64": "40061c33296238ac"
+                }
+              ]
+            },
+            {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "3ff5d09c4f245ea0"
+                },
+                {
+                  "float64": "3ffcbbf1b83b77d7"
+                },
+                {
+                  "float64": "4005bea04c9359ef"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "stats-hypergeom-quantiles",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "array": "float64",
+            "shape": [
+              4
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "0000000000000000"
+                },
+                {
+                  "float64": "4000000000000000"
+                },
+                {
+                  "float64": "4010000000000000"
+                },
+                {
+                  "float64": "4018000000000000"
+                }
+              ]
+            }
+          },
+          {
+            "array": "float64",
+            "shape": [
+              4
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "0000000000000000"
+                },
+                {
+                  "float64": "4000000000000000"
+                },
+                {
+                  "float64": "4010000000000000"
+                },
+                {
+                  "float64": "4018000000000000"
+                }
+              ]
+            }
+          },
+          {
+            "array": "float64",
+            "shape": [
+              4
+            ],
+            "values": {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "3ff0000000000000"
+                },
+                {
+                  "float64": "4008000000000000"
+                },
+                {
+                  "float64": "4014000000000000"
+                },
+                {
+                  "float64": "401c000000000000"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "stats-pearsonr",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "3fede9721da32b21"
+            }
+          },
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "3f6084f9cd0dd4f5"
+            }
+          },
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "3fede9721da32b21"
+            }
+          },
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "3f5084f9cd0dd4f5"
+            }
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "special-bessel-zero",
+      "value": {
+        "array": "float64",
+        "shape": [
+          1
+        ],
+        "values": {
+          "sequence": "list",
+          "values": [
+            {
+              "float64": "400ea75575af6f09"
+            }
+          ]
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "special-drumhead",
+      "value": {
+        "array": "float64",
+        "shape": [
+          3,
+          4
+        ],
+        "values": {
+          "sequence": "list",
+          "values": [
+            {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "0000000000000000"
+                },
+                {
+                  "float64": "0000000000000000"
+                },
+                {
+                  "float64": "0000000000000000"
+                },
+                {
+                  "float64": "8000000000000000"
+                }
+              ]
+            },
+            {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "3fe04eeb79053c17"
+                },
+                {
+                  "float64": "3fd04eeb79053c18"
+                },
+                {
+                  "float64": "3c81fd33eb1cb499"
+                },
+                {
+                  "float64": "bfe04eeb79053c17"
+                }
+              ]
+            },
+            {
+              "sequence": "list",
+              "values": [
+                {
+                  "float64": "3c9206686b86efe3"
+                },
+                {
+                  "float64": "3c8206686b86efe4"
+                },
+                {
+                  "float64": "3933e1fc765e52c1"
+                },
+                {
+                  "float64": "bc9206686b86efe3"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "special-gamma-real-complex",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "3ff0000000000000"
+            }
+          },
+          {
+            "scalar": "complex128",
+            "value": {
+              "complex": [
+                {
+                  "float64": "3fdfdf7d1bddb0ec"
+                },
+                {
+                  "float64": "bfc3d5655e89de13"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "special-sici",
+      "value": {
+        "sequence": "tuple",
+        "values": [
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "3fee465000d0d799"
+            }
+          },
+          {
+            "scalar": "float64",
+            "value": {
+              "float64": "3fd598069f99b67f"
+            }
+          }
+        ]
+      },
+      "warnings": []
+    },
+    {
+      "id": "special-hankel-kernel",
+      "value": {
+        "array": "complex128",
+        "shape": [
+          3
+        ],
+        "values": {
+          "sequence": "list",
+          "values": [
+            {
+              "complex": [
+                {
+                  "float64": "nan"
+                },
+                {
+                  "float64": "nan"
+                }
+              ]
+            },
+            {
+              "complex": [
+                {
+                  "float64": "bf96980226f358e2"
+                },
+                {
+                  "float64": "3fc87c7fdbd7b8ee"
+                }
+              ]
+            },
+            {
+              "complex": [
+                {
+                  "float64": "bf96980226f358e2"
+                },
+                {
+                  "float64": "3fc87c7fdbd7b8ee"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "special-binary-entropy",
+      "value": {
+        "array": "float64",
+        "shape": [
+          5
+        ],
+        "values": {
+          "sequence": "list",
+          "values": [
+            {
+              "float64": "8000000000000000"
+            },
+            {
+              "float64": "3fe164e14259f163"
+            },
+            {
+              "float64": "3ff0000000000000"
+            },
+            {
+              "float64": "3fe164e14259f163"
+            },
+            {
+              "float64": "8000000000000000"
+            }
+          ]
+        }
+      },
+      "warnings": []
+    }
+  ],
+  "format": 1,
+  "oracle": {
+    "cases_sha256": "7ccabcef806f69ce132a9614ea157cab81f0c50d62e114d6091ddaf1507d0efd",
+    "environment": {
+      "NPY_DISABLE_CPU_FEATURES": "X86_V4 AVX512_ICL AVX512_SPR",
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_CORETYPE": "Haswell",
+      "OPENBLAS_NUM_THREADS": "1"
+    },
+    "numpy": "2.5.1",
+    "python": "3.14.10",
+    "recorder_sha256": "ba7b505ad7ca2c0b1838ed6b06d3e1da4b7faeb079c0154f6feae436200aab89",
+    "system": "SciPy",
+    "version": "1.18.1"
+  }
+}

@@ -1,0 +1,27 @@
+{
+ "engine/sym/src/mpnum.rs ::  :: pub const MAX_EXP: i64 = 4096; #0": {
+  "class": "coverage",
+  "owner": "symbolic engine",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "engine/sym/src/mpnum.rs :: checked :: if x.sp == Sp::Fin && !x.m.is_zero() && x.top().abs() > MAX_EXP { #0": {
+  "class": "coverage",
+  "owner": "symbolic engine",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "engine/sym/src/mpnum.rs :: pow_bracket :: if (!up && top > MAX_EXP + 4) || (up && top < -MAX_EXP - 4) { #0": {
+  "class": "coverage",
+  "owner": "symbolic engine",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "engine/sym/src/mpnum.rs :: pow_int_bracketed :: if (x.top().abs() + 1) * k > MAX_EXP - 8 { #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a unit test's choice of powers within the MP numbers' range, to compare with the exact power; refuses nothing"
+ },
+ "engine/sym/src/mpnum.rs :: refuse_range :: MAX_EXP, MAX_EXP + 1 #0": {
+  "class": "coverage",
+  "owner": "symbolic engine",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ }
+}

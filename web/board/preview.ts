@@ -86,6 +86,12 @@ export async function makePreview(outputs: any[], o: { at: string; ms: number; t
     if (x?.output_type === "stream") {
       const text = cut(textOf(x.text));
       if (text) out.push({ output_type: "stream", name: x.name === "stderr" ? "stderr" : "stdout", text });
+    } else if (x?.output_type === "error") {
+      // (a run's error, as the notebook saves it (Jupyter's error): its traceback, shown as the stderr it was written
+      //  as, its colour codes taken out; with no traceback (none, or only blank lines), its "ename: evalue")
+      const tb = (Array.isArray(x.traceback) ? x.traceback.map(String).join("\n") : "").replace(/\x1b\[[0-9;]*m/g, "");
+      const text = cut((tb.trim() ? tb : `${x.ename || "Error"}: ${x.evalue ?? ""}`) + "\n");
+      out.push({ output_type: "stream", name: "stderr", text });
     } else if (x?.output_type === "display_data" || x?.output_type === "execute_result") {
       const d = x.data ?? {}, data: Record<string, string> = {};
       for (const t of TEXTS) if (typeof d[t] === "string" || Array.isArray(d[t])) data[t] = cut(textOf(d[t]));

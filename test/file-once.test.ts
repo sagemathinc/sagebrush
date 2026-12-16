@@ -433,7 +433,7 @@ print(called)
 test("file-once.ts depends on what its inventory lists, and nothing reached through Python", () => {
   const src = readFileSync(__dirname + "/../../src/runtime/file-once.ts", "utf8");
   const imports = [...src.matchAll(/^import \{([^}]*)\} from "([^"]+)";$/gm)].map((m) => `${m[2]}: ${m[1].split(",").map((s) => s.trim()).sort().join(" ")}`);
-  assert.deepEqual(imports, ["./object: PyBytes T callObj isinstance markRaised typeName unbox", "./ops: bufferOf", "./modules: hostPath"]);
+  assert.deepEqual(imports, ["./object: PyBytes T callObj isinstance markRaised typeName unbox", "./ops: bufferOf bufferViewOf", "./modules: hostPath"]);
   assert.equal([...src.matchAll(/^import /gm)].length, 3);
   assert.deepEqual([...src.matchAll(/require\("([^"]+)"\)/g)].map((m) => m[1]), ["fs"]);
   for (const name of ["getattr", "importModule", "sysModules", "callKw", "lookupType", "special(", "globalThis"]) assert.ok(!src.includes(name), name);
@@ -516,8 +516,9 @@ function shimRun(script: string): any {
   const d = mkdtempSync(join(tmpdir(), "file-once-shim-"));
   try {
     const src = readFileSync(__dirname + "/../../web/shims/fs.ts", "utf8").replace('import { sha256Hex } from "../../src/runtime/sha256";', 'const sha256Hex = (_d: Uint8Array): string => "";')
-      .replace('import { gitBlobSha1 } from "../../src/runtime/sha1";', 'const gitBlobSha1 = (_d: Uint8Array): string => "";');
-    assert.ok(src.includes("const sha256Hex = ") && src.includes("const gitBlobSha1 = ") && !/^import /m.test(src), "the shim's imports, stubbed (none left)");
+      .replace('import { gitBlobSha1 } from "../../src/runtime/sha1";', 'const gitBlobSha1 = (_d: Uint8Array): string => "";')
+      .replace('import { listingEpoch } from "../../src/runtime/listing-epoch";', "const listingEpoch = { n: 0 };");
+    assert.ok(src.includes("const sha256Hex = ") && src.includes("const gitBlobSha1 = ") && src.includes("const listingEpoch = ") && !/^import /m.test(src), "the shim's imports, stubbed (none left)");
     writeFileSync(join(d, "fs.mts"), src);
     writeFileSync(join(d, "run.mjs"), `
       import { createRequire } from "module";

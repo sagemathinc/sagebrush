@@ -1,0 +1,188 @@
+len([b for b in K(['A',2,1],2,3) if b.f(0) is not None]) -> 6
+len([b for b in K(['A',2,1],1,2) if b.f(0) is not None]) -> 3
+len([b for b in K(['A',2,1],2,2) if b.f(0) is not None]) -> 3
+len([b for b in K(['A',3,1],2,2) if b.f(0) is not None]) -> 10
+len([b for b in K(['A',2,1],1,1) if b.f(0) is not None]) -> 1
+sorted(str(b.to_tableau()) + '->' + str(b.f(0).to_tableau()) for b in K(['A',2,1],2,2) if b.f(0) is not None) -> ['[[1, 2], [2, 3]]->[[1, 1], [2, 2]]', '[[1, 2], [3, 3]]->[[1, 1], [2, 3]]', '[[2, 2], [3, 3]]->[[1, 2], [2, 3]]']
+sorted(str(b.to_tableau()) + '->' + str(b.e(0).to_tableau()) for b in K(['A',2,1],1,2) if b.e(0) is not None) -> ['[[1, 1]]->[[1, 3]]', '[[1, 2]]->[[2, 3]]', '[[1, 3]]->[[3, 3]]']
+crystals.HighestWeight(L('G2').fundamental_weight(2)).cardinality() -> 14
+crystals.HighestWeight(L('G2').fundamental_weight(1)).cardinality() -> 7
+crystals.HighestWeight(L('G2').fundamental_weight(1)+L('G2').fundamental_weight(2)).cardinality() -> 64
+crystals.HighestWeight(2*L('G2').fundamental_weight(2)).cardinality() -> 77
+crystals.HighestWeight(L('B2').fundamental_weight(1)).cardinality() -> 5
+crystals.HighestWeight(L('C3').fundamental_weight(2)).cardinality() -> 14
+crystals.Tableaux('D3',shape=[1,1,-1]).cardinality() -> 10
+crystals.Tableaux('D3',shape=[1,1,1]).cardinality() -> 10
+crystals.Tableaux('D4',shape=[1,1,1,-1]).cardinality() -> 35
+crystals.Tableaux('D3',shape=[2,1,-1]).cardinality() -> 45
+crystals.Tableaux('D3',shape=[1,1,-1]).module_generators[0].weight() -> (1, 1, -1)
+crystals.Tableaux('D3',shape=[1,1,1]).module_generators[0].weight() -> (1, 1, 1)
+crystals.Tableaux('D3',shape=[1,1,-1]).module_generators -> ([[1], [2], [-3]],)
+crystals.Tableaux('D4',shape=[2,2,2,-2]).cardinality() -> 294
+crystals.NakajimaMonomials('A2',L('A2').fundamental_weight(2)).character() -> A2(1,1,0)
+crystals.NakajimaMonomials('A2',L('A2').fundamental_weight(1)).character() -> A2(1,0,0)
+crystals.NakajimaMonomials('B2',L('B2').fundamental_weight(1)).character() -> B2(1,0)
+crystals.NakajimaMonomials('A2',L('A2').fundamental_weight(2)).cardinality() -> 3
+crystals.NakajimaMonomials('A2',L('A2').fundamental_weight(1)+L('A2').fundamental_weight(2)).character() -> A2(2,1,0)
+K(['B',2,1],2,2).classical_decomposition().cardinality() -> 11
+K(['B',2,1],2,2).classical_decomposition() -> The crystal of tableaux of type ['B', 2] and shape(s) [[], [1, 1]]
+K(['B',2,1],2,1).classical_decomposition() -> The crystal of tableaux of type ['B', 2] and shape(s) [[1/2, 1/2]]
+K(['B',2,1],2,3).classical_decomposition() -> The crystal of tableaux of type ['B', 2] and shape(s) [[1/2, 1/2], [3/2, 3/2]]
+K(['B',3,1],3,2).classical_decomposition() -> The crystal of tableaux of type ['B', 3] and shape(s) [[1], [1, 1, 1]]
+K(['B',2,1],1,2).classical_decomposition() -> The crystal of tableaux of type ['B', 2] and shape(s) [[2]]
+K(['D',4,1],2,2).classical_decomposition() -> The crystal of tableaux of type ['D', 4] and shape(s) [[], [1, 1], [2, 2]]
+K(['C',2,1],2,2).classical_decomposition() -> The crystal of tableaux of type ['C', 2] and shape(s) [[2, 2]]
+K(['B',3,1],2,2).classical_decomposition() -> The crystal of tableaux of type ['B', 3] and shape(s) [[], [1, 1], [2, 2]]
+(-R('A1').one()).exterior_square() -> A1(0)
+(-R('A1').one()).symmetric_square() -> 0
+(R('A1')(1)-R('A1')(0)).exterior_square() -> 0
+(R('A1')(1)-R('A1')(0)).symmetric_square() -> A1(0)
+(2*R('A1').one()).exterior_square() -> A1(0)
+(-R('A1')(1)).exterior_power(3) -> -A1(0)
+(-R('A1').one()).exterior_power(2) -> A1(0)
+(-R('A1').one()).symmetric_power(3) -> 0
+(R('A2')(1,0)-R('A2')(0,1)).exterior_square() -> -A2(0,0) + A2(0,1) + A2(0,2) - A2(1,1)
+R('B2')(1,0)+R('C2')(1,0) -> TypeError "unsupported operand parent(s) for +: 'The Weyl Character Ring of Type B2 with Integer Ring coefficients' and 'The Weyl Character Ring of Typ"
+R('B2')(1,0)*R('C2')(1,0) -> TypeError "unsupported operand parent(s) for *: 'The Weyl Character Ring of Type B2 with Integer Ring coefficients' and 'The Weyl Character Ring of Typ"
+R('A1')(1)+R('A2')(1,0) -> TypeError "unsupported operand parent(s) for +: 'The Weyl Character Ring of Type A1 with Integer Ring coefficients' and 'The Weyl Character Ring of Typ"
+R('A1')(1)==R('A2')(1,0) -> False
+R('B2')(1,0)==R('C2')(1,0) -> False
+R('A1')(1)+R('A1')(1) -> 2*A1(0)
+R('B2')(1,0)-R('C2')(1,0) -> TypeError "unsupported operand parent(s) for -: 'The Weyl Character Ring of Type B2 with Integer Ring coefficients' and 'The Weyl Character Ring of Typ"
+R('A1')([1,1]) -> A1(0)
+R('A1')([2,0]) -> A1(2)
+R('A1')([0,1]) -> ValueError '(-1/2, 1/2) is not a dominant element of the weight lattice'
+R('A2')([1,1,1]) -> A2(0,0)
+R('A2')([2,1,0]) -> A2(1,1)
+R('A2')([1,0,0]) -> A2(1,0)
+R('B2')([1,0]) -> B2(1,0)
+R('A1')([1]) -> A1(1)
+R('A1')(1) -> A1(0)
+R('A1')([3,1]) -> A1(2)
+R('A1')([1,2]) -> ValueError '(-1/2, 1/2) is not a dominant element of the weight lattice'
+R('A1')((1,1)) -> A1(1)
+R('A2')([1,1]) -> A2(0,1)
+RootSystem(CartanType('G2').dual()).ambient_space().simple_root(1) -> (1, -2, 1)
+RootSystem(CartanType('G2').dual()).ambient_space().simple_root(2) -> (0, 1, -1)
+RootSystem(CartanType('G2').dual()).ambient_space().simple_roots() -> Finite family {1: (1, -2, 1), 2: (0, 1, -1)}
+RootSystem(CartanType('F4').dual()).ambient_space().simple_roots() -> Finite family {1: (1/2, -1/2, -1/2, -1/2), 2: (0, 0, 0, 1), 3: (0, 0, 1, -1), 4: (0, 1, -1, 0)}
+RootSystem(CartanType('B3').dual()).ambient_space().simple_roots() -> Finite family {1: (1, -1, 0), 2: (0, 1, -1), 3: (0, 0, 2)}
+RootSystem(CartanType('C3').dual()).ambient_space().simple_roots() -> Finite family {1: (1, -1, 0), 2: (0, 1, -1), 3: (0, 0, 1)}
+RootSystem(CartanType('G2').dual()).ambient_space().fundamental_weights() -> Finite family {1: (2, -1, -1), 2: (1, 0, -1)}
+RootSystem(CartanType('F4').dual()).ambient_space().fundamental_weights() -> Finite family {1: (1, 0, 0, 0), 2: (3/2, 1/2, 1/2, 1/2), 3: (2, 1, 1, 0), 4: (1, 1, 0, 0)}
+RootSystem(CartanType('G2').dual()).ambient_space().simple_coroots() -> Finite family {1: (1/3, -2/3, 1/3), 2: (0, 1, -1)}
+CartanType(['BC',1,2]).dual().cartan_matrix() -> [ 2 -1]
+[-4  2]
+CartanType(['BC',1,2]).cartan_matrix() -> [ 2 -4]
+[-1  2]
+CartanType(['BC',2,2]).dual().cartan_matrix() -> [ 2 -1  0]
+[-2  2 -1]
+[ 0 -2  2]
+CartanType(['BC',2,2]).cartan_matrix() -> [ 2 -2  0]
+[-1  2 -2]
+[ 0 -1  2]
+CartanType(['BC',3,2]).dual().cartan_matrix() -> [ 2 -1  0  0]
+[-2  2 -1  0]
+[ 0 -1  2 -1]
+[ 0  0 -2  2]
+CartanType(['BC',1,2]).dual() -> ['BC', 1, 2]^*
+CartanType(['B',2,1]).dual().cartan_matrix() -> [ 2  0 -2]
+[ 0  2 -2]
+[-1 -1  2]
+CartanType(['G',2,1]).dual().cartan_matrix() -> [ 2  0 -1]
+[ 0  2 -1]
+[-1 -3  2]
+RootSystem(['BC',1,2]).weight_lattice(extended=True).null_root() -> 2*delta
+RootSystem(['BC',2,2]).weight_lattice(extended=True).null_root() -> 2*delta
+RootSystem(['A',2,1]).weight_lattice(extended=True).null_root() -> delta
+RootSystem(['B',2,1]).weight_lattice(extended=True).null_root() -> delta
+RootSystem(CartanType(['BC',1,2]).dual()).weight_lattice(extended=True).null_root() -> delta
+RootSystem(['A',1,1]).weight_lattice(extended=True).null_root() -> delta
+RootSystem(['D',4,2]).weight_lattice(extended=True).null_root() -> delta
+RootSystem(['G',2,1]).weight_lattice(extended=True).null_root() -> delta
+L(['A',1,1]).fundamental_weight(0).simple_reflection(0) -> -Lambda[0] + 2*Lambda[1]
+L(['A',1,1]).fundamental_weight(1).simple_reflection(1) -> 2*Lambda[0] - Lambda[1]
+RootSystem(['A',1,1]).weight_lattice(extended=True).fundamental_weight(0).simple_reflection(0) -> -Lambda[0] + 2*Lambda[1] - delta
+L(['A',2,1]).fundamental_weight(0).simple_reflection(0) -> -Lambda[0] + Lambda[1] + Lambda[2]
+L(['A',1,1]).fundamental_weight(0).simple_reflection(1) -> Lambda[0]
+L(['A',1,1]).simple_root(0) -> 2*Lambda[0] - 2*Lambda[1]
+RootSystem(['A',1,1]).weight_lattice(extended=True).simple_root(0) -> 2*Lambda[0] - 2*Lambda[1] + delta
+L(['B',2,1]).fundamental_weight(0).simple_reflection(0) -> -Lambda[0] + 2*Lambda[2]
+2*RootSystem('A1').weight_space(GF(2)).fundamental_weight(1) -> 0
+RootSystem('A1').weight_space(GF(2)).fundamental_weight(1) -> Lambda[1]
+RootSystem('A1').weight_space(GF(2)).base_ring() -> Finite Field of size 2
+3*RootSystem('A2').weight_space(GF(3)).fundamental_weight(1) -> 0
+RootSystem('A1').weight_space(QQ).fundamental_weight(1)/2 -> 1/2*Lambda[1]
+RootSystem('A1').weight_space().base_ring() -> Rational Field
+RootSystem('A1').weight_space(GF(2)) -> Weight space over the Finite Field of size 2 of the Root system of type ['A', 1]
+RootSystem('A1').ambient_space(GF(2)) -> Ambient space of the Root system of type ['A', 1]
+E('A1')((1,0)) == E('B2')((1,0)) -> False
+E('A1')((1,0)) + E('B2')((1,0)) -> TypeError "unsupported operand parent(s) for +: 'Ambient space of the Root system of type ['A', 1]' and 'Ambient space of the Root system of type ['B',"
+L('A1').fundamental_weight(1) + L('A2').fundamental_weight(1) -> TypeError "unsupported operand parent(s) for +: 'Weight lattice of the Root system of type ['A', 1]' and 'Weight lattice of the Root system of type ['A"
+L('A1').fundamental_weight(1) == L('A2').fundamental_weight(1) -> False
+E('A1')((1,0)) == E('A1')((1,0)) -> True
+E('A2')((1,0,0)) == E('A1')((1,0)) -> False
+L('B2').fundamental_weight(1) == L('C2').fundamental_weight(1) -> False
+L('B2').fundamental_weight(1) + L('C2').fundamental_weight(1) -> TypeError "unsupported operand parent(s) for +: 'Weight lattice of the Root system of type ['B', 2]' and 'Weight lattice of the Root system of type ['C"
+E('A1')((1,0)) != E('B2')((1,0)) -> True
+WeylGroup('A1').simple_reflection(1)*WeylGroup('B2').simple_reflection(2) -> TypeError "unsupported operand parent(s) for *: 'Weyl Group of type ['A', 1] (as a matrix group acting on the ambient space)' and 'Weyl Group of type ["
+WeylGroup('A1').simple_reflection(1)==WeylGroup('B2').simple_reflection(1) -> False
+WeylGroup('B2').simple_reflection(1)*WeylGroup('C2').simple_reflection(1) -> TypeError "unsupported operand parent(s) for *: 'Weyl Group of type ['B', 2] (as a matrix group acting on the ambient space)' and 'Weyl Group of type ["
+WeylGroup('A1').simple_reflection(1)*WeylGroup('A1').simple_reflection(1) -> [1 0]
+[0 1]
+WeylGroup('A1',prefix='s').simple_reflection(1)*WeylGroup('A2',prefix='s').simple_reflection(1) -> TypeError "unsupported operand parent(s) for *: 'Weyl Group of type ['A', 1] (as a matrix group acting on the ambient space)' and 'Weyl Group of type ["
+E('A1')((1,2,3)) -> (1, 2)
+E('A1')((1,)) -> (1, 0)
+E('A1')((1,2)) -> (1, 2)
+E('A2')((1,2)) -> (1, 2, 0)
+E('B2')((1,2,3)) -> (1, 2)
+E('A1')([1,2,3]) -> (1, 2)
+E('A1')((1,2,3)).parent() -> Ambient space of the Root system of type ['A', 1]
+E('G2')((1,2)) -> (1, 2, 0)
+E('B2')((1,)) -> (1, 0)
+CartanType('D2').is_irreducible() -> False
+CartanType('D2') -> ['D', 2]
+CartanType('D3').is_irreducible() -> True
+CartanType('A1xA1').is_irreducible() -> False
+CartanType('D2').is_simply_laced() -> True
+CartanType('D2').rank() -> 2
+CartanType('D2').cartan_matrix() -> [2 0]
+[0 2]
+CartanType('D2').is_finite() -> True
+CartanType('D2').is_reducible() -> True
+crystals.Letters('E6') == crystals.Letters('E6',dual=True) -> False
+crystals.Letters('E6',dual=True) -> The crystal of letters for type ['E', 6] (dual)
+crystals.Letters('E6') -> The crystal of letters for type ['E', 6]
+crystals.Letters('E6',dual=True).cardinality() -> 27
+crystals.Letters('E6') is crystals.Letters('E6',dual=True) -> False
+crystals.Letters('E6',dual=True).module_generators -> ((6,),)
+crystals.Letters('E6').module_generators -> ((1,),)
+list(crystals.Letters('E6',dual=True))[:3] -> [(6,), (5, -6), (4, -5)]
+crystals.Letters('E7') == crystals.Letters('E7') -> True
+crystals.infinity.Tableaux('A1').is_finite() -> False
+crystals.infinity.NakajimaMonomials('A1').is_finite() -> False
+crystals.infinity.Tableaux('A2').is_finite() -> False
+crystals.Letters('A1').is_finite() -> True
+crystals.infinity.Tableaux('A1').cardinality() -> +Infinity
+R('A1')([1]).symmetric_power(-1) -> 0
+R('A1')([1]).exterior_power(-1) -> 0
+R('A1')([1]).symmetric_power(0) -> A1(0)
+R('A1')([QQ(1)/2]).degree() -> ValueError '(1/4, -1/4) is not a dominant element of the weight lattice'
+R('A1')([QQ(1)/2]) -> ValueError '(1/4, -1/4) is not a dominant element of the weight lattice'
+crystals.Letters('A1').character(R('B2')) -> ValueError 'Weyl character ring does not have the right Cartan type'
+crystals.Letters('A1').character(R('A1')) -> A1(1)
+crystals.Letters('A1').character(WeylCharacterRing('A1')) -> A1(1,0)
+C.crystal_morphism({C(1):C(2)})(C(1)) -> ValueError 'invalid crystal morphism: weights do not match'
+crystals.HighestWeight(L('E6').zero()).cardinality() -> 1
+crystals.HighestWeight(L('A2').zero()).cardinality() -> 1
+L('A1').fundamental_weight(1).simple_reflection(1) -> -Lambda[1]
+L('A2').fundamental_weight(1).simple_reflection(1) -> -Lambda[1] + Lambda[2]
+L('A2').fundamental_weight(1).simple_reflection(2) -> Lambda[1]
+CartanMatrix([[2]]).det() -> 2
+CartanMatrix([[2,-1],[-1,2]]).det() -> 3
+len(crystals.TensorProduct(C,C).module_generators) -> 4
+crystals.Tableaux('A1',shape=[-1]).cardinality() -> ValueError '[-1, 0] is not an element of Partitions'
+list(crystals.Letters('A1').subcrystal(direction='up')) -> ValueError "direction must be either 'both', 'upper', or 'lower'"
+WeylGroup('A1').simple_reflection(1).descents(index_set=[]) -> []
+WeylGroup('A2').simple_reflection(1).descents(index_set=[2]) -> []
+WeylGroup('A2').simple_reflection(1).descents() -> [1]
