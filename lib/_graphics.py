@@ -822,6 +822,9 @@ class Line(Primitive):
 
 class Points(Primitive):
     kind = "points"
+    # (a callable run before the points are drawn, or None: matplotlib's scatter, to read back the arrays its getters
+    # return)
+    _refresh = None
 
     def __init__(self, xs, ys, **options):
         super().__init__(**options)
@@ -845,6 +848,8 @@ class Points(Primitive):
         return _bbox(self.xs, self.ys)
 
     def svg(self, P):
+        if self._refresh is not None:
+            self._refresh()
         o = self.options
         if o.get("later") is not None and float(o.get("size", 3.5) or 0) > 0:
             # (what matplotlib refuses when it draws the markers, of a size above 0: a step line's markevery)
@@ -2840,6 +2845,9 @@ class Panel:
         sub = o.get("subtitle") if title else None
         sub_h = tts + 4 if sub else 0  # (the subtitle's line, under the title)
         top = 10 + (tts + 8 if title else 0) + sub_h
+        if o.get("frame_hidden"):
+            # (frameless, its ticks drawn (a pie's): room only for an axis with a tick in view, _axes_room)
+            show_axes = self._axes_room("x", self.ranges(max(w - 70, 50), max(h - top - 8, 50)))
         bottom = (ts * 1.75 + (ls * 1.3 + 4 if xlabel else 6)) if show_axes else 8
         right = 14
         guess = self.ranges(max(w - 70, 50), max(h - top - bottom, 50))
@@ -2884,11 +2892,29 @@ class Panel:
             top += self._top_labels_room(xt_guess, minor)
         lw = self._left_room(yt, guess[2], guess[3], guess[5])
         left = (lw + (ls + 6 if o.get("ylabel") and not self._ylabel_lost(yt, guess[2], guess[3], guess[5]) else 0)) \
-            if o.get("axes", True) else 8
+            if self._axes_room("y", guess) else 8
         right = self._twin_right(w, h, top, bottom)
-        if o.get("axes", True):
+        if self._axes_room(None, guess):
             left, right = self._sides(x, w, h, top, bottom, guess, yt, left, right)
         return left, max(top, room), right, self._turned_bottom(w, h, max(top, room), bottom, guess, yt)
+
+    def _axes_room(self, a, guess):
+        # (whether axis a's ticks (either's, a None) take room around the plot area: not when hidden; when frameless
+        # with their ticks drawn (frame_hidden, a pie's), only for ticks in the view (guess, ranges'), so that one
+        # set outside it leaves the pie as it was, as matplotlib's)
+        o = self.options
+        if not o.get("axes", True):
+            return False
+        if not o.get("frame_hidden"):
+            return True
+        if a is None:
+            return self._axes_room("x", guess) or self._axes_room("y", guess)
+        lo, hi = sorted(guess[0:2] if a == "x" else guess[2:4])
+        # (ticks with neither a mark nor a label drawn (tick_params bottom=False, labelbottom=False) take none)
+        shown = lambda k: o.get(a + k + "_marks") is not False or o.get(a + k + "_labels") is not False
+        vals = (list(o.get(a + "ticks") or []) if shown("tick") else []) + \
+            ([v for v, _ in o.get(a + "minor") or []] if shown("minor") else [])
+        return any(lo <= v <= hi for v in vals)
 
     def _ylabels_shown(self, angle=True):
         # (whether the major y tick labels are drawn: not when hidden (labelleft=False, a twin's labelright=False; a
@@ -2922,11 +2948,12 @@ class Panel:
         if yt and self._ylabels_shown():
             rooms += [up] if not rot else [self._turned_room(s, ts, rot) for _, s in yt]
         mrot = _tick_angle(o.get("yminor_rotation"))
-        if o.get("yminor") and o.get("yminor_labels") is not False and mrot:
+        if o.get("yminor") and o.get("yminor_labels") is not False and (mrot or (mrot == 0 and o.get("frame_hidden"))):
             # (minor labels set (set_yticks(minor=True)) and turned, those in the view: their turned room; upright ones
-            # none, as before rotation counted)
+            # none, as before rotation counted, but on a frameless pie's Axes (frame_hidden), with no other room, their
+            # upright room, so that they stay on the canvas)
             majors = getattr(self, "_majors", {}).get("y") or [v for v, _ in yt]
-            rooms += [self._turned_room(lab, ts, mrot)
+            rooms += [self._turned_room(lab, ts, mrot) if mrot else len(_strip_tags(lab)) * ts * 0.61 + 10
                       for v, lab in self._minor_labels("y", majors, lo, hi, log) if lab and min(lo, hi) <= v <= max(lo, hi)]
         return max(rooms), up
 
@@ -3060,7 +3087,7 @@ class Panel:
         # matplotlib's default margins hold one such as set_yticks([0], ['123456'], rotation=270); never more than
         # leaves the plot its 20 units, svg's floor)
         o = self.options
-        if o.get("exact") or not o.get("axes", True):
+        if o.get("exact") or not self._axes_room("y", guess):
             return bottom
         for f, below in self._reach(w, h, top, bottom, guess, yt):
             if f < 1:
@@ -3119,8 +3146,8 @@ class Panel:
         lw = self._left_room(yt, guess[2], guess[3], guess[5])
         if ylabel and self._ylabel_lost(yt, guess[2], guess[3], guess[5]):
             ylabel = None
-        left = (lw + (ls + 6 if ylabel else 0)) if show_axes else 8
-        if show_axes:
+        left = (lw + (ls + 6 if ylabel else 0)) if self._axes_room("y", guess) else 8
+        if self._axes_room(None, guess):
             left, right = self._sides(x, w, h, top, bottom, guess, yt, left, right)
         if o.get("exact"):
             # (matplotlib's axes: the box is the plot area; labels and the
@@ -3285,8 +3312,10 @@ class Panel:
         right_y = self.options.get("yaxis_side") == "right"
         o = self.options
         if frame:
-            out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="none" stroke="%s" stroke-width="%s"/>' % (
-                _fmt(P.left), _fmt(P.top), _fmt(P.w), _fmt(P.h), _esc(o.get("edgecolor") or "currentColor"), _fmt(o.get("frame_width", 0.8))))
+            # (frame_hidden: matplotlib's frame off, its ticks still drawn, as a pie's set afterwards)
+            if not o.get("frame_hidden"):
+                out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="none" stroke="%s" stroke-width="%s"/>' % (
+                    _fmt(P.left), _fmt(P.top), _fmt(P.w), _fmt(P.h), _esc(o.get("edgecolor") or "currentColor"), _fmt(o.get("frame_width", 0.8))))
             ax_y, ax_x = P.top + P.h, P.left
             skip_x = skip_y = None
         else:
@@ -3322,7 +3351,8 @@ class Panel:
                     labels.append('<text x="%s" y="%s" text-anchor="middle">%s</text>' % (
                         _fmt(p[0]), _fmt(P.top + P.h + ts * 1.43), s))
                 continue
-            tick.append("M%s %sv%s" % (_fmt(p[0]), _fmt(ax_y), "4" if frame else "3"))
+            if o.get("xtick_marks") is not False:  # (matplotlib's bottom=False: no mark)
+                tick.append("M%s %sv%s" % (_fmt(p[0]), _fmt(ax_y), "4" if frame else "3"))
             if o.get("xtick_labels_top") and math.isfinite(xrot):
                 # (labeltop: the label above the panel too, as matplotlib's label2)
                 labels.append(self._top_label_svg(s, p[0], P, ts, xrot))
@@ -3349,12 +3379,14 @@ class Panel:
             if p is None:
                 continue
             if right_y:
-                ytick.append("M%s %sh4" % (_fmt(P.left + P.w), _fmt(p[1])))
+                if o.get("ytick_marks") is not False:
+                    ytick.append("M%s %sh4" % (_fmt(P.left + P.w), _fmt(p[1])))
                 if yshown:
                     ylabels.append(self._ytick_turned(s, ts, yrot, P.left + P.w + 6, p[1], True) if yrot else
                                    '<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle">%s</text>' % (_fmt(P.left + P.w + 6), _fmt(p[1]), s))
                 continue
-            ytick.append("M%s %sh%s" % (_fmt(ax_x), _fmt(p[1]), "-4" if frame else "-3"))
+            if o.get("ytick_marks") is not False:  # (left=False)
+                ytick.append("M%s %sh%s" % (_fmt(ax_x), _fmt(p[1]), "-4" if frame else "-3"))
             if skip_y is not None and abs(v - skip_y) < 1e-12:
                 continue
             if not yshown:  # (labelleft=False)
@@ -3377,7 +3409,8 @@ class Panel:
                 if p is None or not (min(lo_, hi_) <= v <= max(lo_, hi_)):
                     continue
                 if a == "x":
-                    tick.append("M%s %sv%s" % (_fmt(p[0]), _fmt(ax_y), "2.3" if frame else "1.7"))
+                    if o.get("xminor_marks") is not False:
+                        tick.append("M%s %sv%s" % (_fmt(p[0]), _fmt(ax_y), "2.3" if frame else "1.7"))
                     if lab and o.get("xminor_labels_top") and mangle is not None:
                         # (labeltop for the minor ticks: their labels above the panel too, as matplotlib's label2)
                         rot = ' transform="rotate(%s %s %s)"' % (_fmt(-mrot), _fmt(p[0]), _fmt(P.top - 0.94 * ts)) if mrot else ""
@@ -3388,13 +3421,15 @@ class Panel:
                         rot = ' transform="rotate(%s %s %s)"' % (_fmt(-mrot), _fmt(p[0]), _fmt(ly - ts * 0.35)) if mrot else ""
                         labels.append('<text x="%s" y="%s" text-anchor="middle"%s>%s</text>' % (_fmt(p[0]), _fmt(ly), rot, lab))
                 elif right_y:
-                    ytick.append("M%s %sh2.3" % (_fmt(P.left + P.w), _fmt(p[1])))
+                    if o.get("yminor_marks") is not False:
+                        ytick.append("M%s %sh2.3" % (_fmt(P.left + P.w), _fmt(p[1])))
                     if lab and o.get("yminor_labels") is not False and mangle is not None:
                         ylabels.append(self._ytick_turned(lab, ts, mangle, P.left + P.w + 6, p[1], True) if mangle else
                                        '<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle">%s</text>' % (
                                            _fmt(P.left + P.w + 6), _fmt(p[1]), lab))
                 else:
-                    ytick.append("M%s %sh%s" % (_fmt(ax_x), _fmt(p[1]), "-2.3" if frame else "-1.7"))
+                    if o.get("yminor_marks") is not False:
+                        ytick.append("M%s %sh%s" % (_fmt(ax_x), _fmt(p[1]), "-2.3" if frame else "-1.7"))
                     if lab and o.get("yminor_labels") is not False and mangle is not None:
                         lx = (P.left if frame else min(max(ax_x, P.left), P.left + P.w)) - 6
                         ylabels.append(self._ytick_turned(lab, ts, mangle, lx, p[1], False) if mangle else
@@ -3636,8 +3671,28 @@ class Panel:
             # else estimated at 0.6 of the size a character; the legend's box, and where 'best' finds room, by it)
             t = mk.plain(t) if mk else str(t)
             return meas(t, size)[0] if meas is not None else len(t) * 0.6 * size
-        w = max([(tw(s, 11) + 40) * k for _, s in items] + ([tw(str(title), 11 * kt) + 16] if title else []))
-        h = len(items) * 18 * k + 8 * k + th
+        # (legend(ncols=n): the entries in n columns, filled top to bottom and then left to right, the first
+        # len % n columns one entry longer, as matplotlib's; each column as wide as its widest entry, columnspacing
+        # (2 font sizes) between them)
+        ncols = max(1, min(int(o.get("legend_ncols") or 1), len(items)))
+        per, extra = divmod(len(items), ncols)
+        col_x, col_row, cols_w, at = [], [], [], 0
+        # (columnspacing, 2 font sizes from one column's text to the next column's handle, as matplotlib's: less the
+        # 5 an entry leaves after its text and the 7 before its handle)
+        gap = (2 * 10 * 100 / 72 - 12) * k
+        for c in range(ncols):
+            n = per + (1 if c < extra else 0)
+            cols_w.append(max((tw(s, 11) + 40) * k for _, s in items[at:at + n]))
+            at += n
+        x, at = 0.0, 0
+        for c in range(ncols):
+            n = per + (1 if c < extra else 0)
+            col_x += [x] * n
+            col_row += list(range(n))
+            x += cols_w[c] + gap
+            at += n
+        w = max([sum(cols_w) + gap * (ncols - 1)] + ([tw(str(title), 11 * kt) + 16] if title else []))
+        h = (per + (1 if extra else 0)) * 18 * k + 8 * k + th
         loc = o.get("legend_loc") or "upper right"
         if isinstance(loc, int):
             loc = LEGEND_LOCS[loc] if 1 <= loc < len(LEGEND_LOCS) else "upper right"
@@ -3684,13 +3739,33 @@ class Panel:
         if title:
             out.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="%s">%s</text>' % (
                 _fmt(lx + w / 2), _fmt(ly + 13 * kt), _fmt(11 * kt), mk.svg(str(title), 11 * kt) if mk else _rich(str(title))))
+        lx0 = lx
         for i, (p, s) in enumerate(items):
+            lx, i = lx0 + col_x[i], col_row[i]  # (its column and its row in it)
             cy = ly + 13 * k + th + i * 18 * k
             if p.options.get("color_resolver") is not None:
                 p.options.update(p.options["color_resolver"]())  # (colors resolved as the legend is drawn)
             c = _esc(to_color(p.options.get("color"), "#1f77b4"))
+            bars = p.options.get("legend_bars")
+            if bars is not None:
+                # (an errorbar's entry: its bars, in their color, width and alpha (the legend handle's, set_color and
+                # the like change them), a vertical one for y errors and a horizontal one for x errors, under its data
+                # line's swatch, as matplotlib's HandlerErrorbar draws them)
+                bc, bw, bx, by = bars
+                # (bw in points, as the handle's get_linewidth reads it; drawn in pixels, 100/72 a point)
+                stroke = 'stroke="%s" stroke-width="%s"' % (_esc(to_color(bc, "#1f77b4")), _fmt(float(bw) * (100 / 72)))
+                # (the artist's alpha, else an RGBA color's own, as matplotlib's)
+                ba = p.options.get("legend_bars_alpha")
+                if ba is None and isinstance(bc, tuple) and len(bc) == 4 and float(bc[3]) != 1.0:
+                    ba = float(bc[3])
+                if ba is not None:
+                    stroke += ' stroke-opacity="%s"' % _fmt(ba)
+                if bx:
+                    out.append('<path d="M%s %sh%s" %s/>' % (_fmt(lx + 11 * k), _fmt(cy), _fmt(14 * k), stroke))
+                if by:
+                    out.append('<path d="M%s %sv%s" %s/>' % (_fmt(lx + 18 * k), _fmt(cy - 5 * k), _fmt(10 * k), stroke))
             if p.options.get("hidden"):
-                pass  # (an artist not drawn: its text, no swatch)
+                pass  # (an artist not drawn: its text, and an errorbar's bars, no other swatch)
             elif p.kind in ("line", "axline"):
                 dash = p.options.get("dash") or DASHES.get(p.options.get("linestyle", "-"))
                 out.append('<path d="M%s %sh%s" stroke="%s" stroke-width="%s"%s%s/>' % (
