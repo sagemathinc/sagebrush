@@ -1365,6 +1365,9 @@ export function createNotebook(root, opts = {}) {
   // (runK: the kernel this run is on, as the caller saw it: its outputs and the cell's mark follow it, not the page's
   //  kernel when they arrive)
   function execCell(cell, code, forget = [], scoped = null, extra = null, viaWave = null, runK = kernel) {
+    // (the document the run is for, by its id: a run that ends while another one is shown on this interpreter is kept
+    //  for it, never given to the document shown)
+    const docAtStart = meta.id ?? null;
     let cleared = false;
     // (an R cell whose run ended in R's error (stop(), a runtime error, a function not implemented yet; Sagebrush's R or
     // GNU R, reactive or not) is marked failed, as a cell with an error is, and kept so across a reopen: whoever checks
@@ -1468,16 +1471,21 @@ export function createNotebook(root, opts = {}) {
         // the cell when the notebook is shown again (load), so a run that outlives
         // the time away ends as it ended, not lost; a cell gone meanwhile from the
         // notebook shown: its run counts as stopped)
+        // (another document shown on this same interpreter (a switch half done: the notebook's interpreter bound again
+        // before its document is loaded): the run is kept for its own document as when the notebook is away, never put
+        // in the shown document's cell of that id; and it counts as stopped, so a Run all goes no further in the
+        // document shown. A document reloaded (the same id) is not another one: a cell deleted there counts as stopped)
         if (!cell.el.isConnected) {
-          const live = kernel === k ? cellById(cell.id) : null;
-          if (!live && kernel !== k) {
+          const elsewhere = kernel === k && docAtStart !== null && (meta.id ?? null) !== docAtStart;
+          const live = kernel === k && !elsewhere ? cellById(cell.id) : null;
+          if (!live && (kernel !== k || elsewhere)) {
             settle(cell);
             const n = ++k.execCount;
             k.ran?.add(cell.id);
             k.ended?.set(cell.id, ending(info));
-            (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, host: !!k?.remote });
+            (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, doc: docAtStart, host: !!k?.remote });
             k.parked.get(cell.id).failed = rFailed(info);
-            return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
+            return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(elsewhere ? { stopped: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
           }
           // (a cell deleted while it ran: its run still counts, as a Jupyter kernel's does and as TimeTravel's replay of
           // it does, so the runs sent after it show the numbers they were sent with, a syntax error's Cell In[N])
@@ -3174,7 +3182,10 @@ export function createNotebook(root, opts = {}) {
   function showParked() {
     const p = kernel?.parked;
     if (!p?.size) return;
+    // (only this document's: a run kept for another document shown on the same interpreter waits for that one)
     for (const [id, r] of p) {
+      if (r.doc !== null && r.doc !== (meta.id ?? null)) continue;
+      p.delete(id);
       const c = cellById(id);
       if (!c) continue;
       forgetInteracts(c.out);
@@ -3190,7 +3201,6 @@ export function createNotebook(root, opts = {}) {
       if (!r.interrupted) rememberTime(c, r.ms);
       c.time.textContent = `${r.ms < 10 ? r.ms.toFixed(1) : Math.round(r.ms)} ms`;
     }
-    p.clear();
   }
   // The reactive notebook takes the document's cells as they are: their
   // code registered, stale unless this interpreter computed them.
