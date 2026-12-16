@@ -144,6 +144,24 @@ test("growing a finite field sequence with cat:= reads the live heap only logari
   assert.ok(Number(count) >= 2 && Number(count) <= 40, r.stdout);
 });
 
+test("a for loop takes its collection's value without copying it: a shared one in a small heap, and one past the copy limit", () => {
+  const { spawnSync } = require("node:child_process");
+  // 4096 references to one 4096-element sequence, and 1000 to one with 1000 rows: a copy of either would be
+  // 16.7 million slots or a million containers. The loop shares them, and copies only what its body writes.
+  const src = [
+    "S := [i : i in [1..4096]];",
+    "print \"start\";",
+    "for x in [S : j in [1..4096]] do print #x; break; end for;",
+    "S := [[i] : i in [1..1000]];",
+    "for x in [* S : j in [1..1000] *] do print #x; break; end for;",
+    "for x in [S : j in [1..1000]] do S[1][1] := 0; print x[1][1], S[1][1]; break; end for;",
+    "print \"done\";",
+  ].join("\n");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  assert.equal(r.stdout, "start\n4096\n1000\n1 0\ndone\n", r.stdout + r.stderr);
+});
+
 test("a for loop over a finite field sequence inside a growing cat:= keeps the heap reading's credit", () => {
   const { spawnSync } = require("node:child_process");
   // The loop's snapshot is charged against the credit, not a reason for a

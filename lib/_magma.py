@@ -1942,29 +1942,67 @@ def _keep_wit(t, s):
     return t
 
 
-def _slots(v):
-    """The slots of v and of the sequences, sets, tuples and lists in it, at any depth."""
-    if isinstance(v, (MSeq, MTuple, MList)):
-        return len(v) + sum(_slots(x) for x in v if isinstance(x, (MSeq, MTuple, MList, MSet)))
-    if isinstance(v, MSet):
-        return len(v.items) + sum(_slots(x) for x in v.items if isinstance(x, (MSeq, MTuple, MList, MSet)))
-    return 0
+# Containers a running for statement iterates over, by id: [the container, how many loops hold it]. _assign_path
+# copies one before writing into it, so the loop goes on seeing the value it started with.
+_PINNED = {}
+# Universes whose elements are never containers: their sequences' elements need no look.
+_PLAIN_UNIVERSES = ()
+
+
+def _pin_walk(v, seen):
+    """The containers in v (v too), each once: a shared one is looked into once, a sequence over a ring of
+    numbers or a finite field not at all."""
+    stack = [v]
+    while stack:
+        x = stack.pop()
+        if id(x) in seen:
+            continue
+        seen[id(x)] = x
+        if isinstance(x, MSeq) and _PLAIN_UNIVERSES and isinstance(x.universe, _PLAIN_UNIVERSES):
+            continue
+        stack.extend(y for y in _copied_parts(x) if _is_copied(y) and id(y) not in seen)
 
 
 def _loop_iter(s):
-    """A for statement sees the collection's value at loop entry."""
-    global _cat_credit
-    if isinstance(s, (MSeq, MTuple, MList)):
-        # (copying a finite field sequence drops the cat:= heap credit, _own; a snapshot that fits what is left of
-        # it is charged there instead, so a loop inside a growing cat:= doesn't force a heap reading each pass)
-        credit = _cat_credit
-        s = _own(s)
-        if credit is not None and _cat_credit is None:
-            twice, left, last = credit
-            need = _slots(s) * _CAT_SLOT_BYTES
-            if need <= left:
-                _cat_credit = twice, left - need, last
-    return _iter(s)
+    """A for statement sees the collection's value at loop entry: the containers in it are pinned until the loop
+    ends (by its end, a break or an error), and a write into one copies it first (_cow)."""
+    if not _is_copied(s):
+        yield from _iter(s)
+        return
+    seen = {}
+    _pin_walk(s, seen)
+    for k, x in seen.items():
+        e = _PINNED.get(k)
+        if e is None:
+            _PINNED[k] = [x, 1]
+        else:
+            e[1] += 1
+    try:
+        yield from _iter(s)
+    finally:
+        for k in seen:
+            e = _PINNED.get(k)
+            if e is not None:
+                e[1] -= 1
+                if not e[1]:
+                    del _PINNED[k]
+
+
+def _cow(obj):
+    """obj, or a copy of it to write into when a running loop holds it (_loop_iter): a sequence or list part by
+    part, sharing its elements (each copied in turn if written into); a record whole."""
+    if id(obj) not in _PINNED or _PINNED[id(obj)][0] is not obj:
+        return obj
+    if isinstance(obj, MList):
+        return MList(list(obj))
+    if isinstance(obj, MSeq):
+        t = MSeq(list(obj), obj.universe, getattr(obj, "sample", None))
+        _keep_inf(t, obj, obj[0] if len(obj) else _UNDEF)
+        copy = getattr(type(obj), "_table_copy", None)
+        return copy(obj, t) if copy is not None else t
+    if isinstance(obj, MRec):
+        return _own(obj)
+    return obj
 
 
 def _iter(s):
@@ -2442,6 +2480,7 @@ def _assign_path(obj, path, val):
     if kind == "midx" and not isinstance(obj, (_smat.Matrix, _MFFMat)):
         # S[i, j] := v is S[i][j] := v (a matrix takes the indices together)
         return _assign_path(obj, [("idx", j, pos) for j in i] + list(path[1:]), val)
+    obj = _cow(obj)
     if kind == "attr":
         if isinstance(obj, MRec):
             if len(path) == 1:
@@ -11290,6 +11329,10 @@ class _MFinField:
                 x = x * g
             yield self.K(0)
         return powers()
+
+
+# (the universes whose sequences hold no containers: _pin_walk doesn't look into them)
+_PLAIN_UNIVERSES = (_IntegerRing, _RationalField, RealField_, _MFinField)
 
 
 def _ffwrap(K):
