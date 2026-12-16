@@ -26,7 +26,7 @@ equality. For exp(x) = 1 only the rational coordinate may retain turns.
 
 import re
 from fractions import Fraction as Q
-from math import gcd, lcm
+from math import gcd, isfinite, lcm
 import _capacity
 import _memguard
 import _sage_qqbar as qb
@@ -458,6 +458,14 @@ def _scalar_key(value):
     if isinstance(value, qb.AlgebraicNumber) and value._is_rational():
         value = value._q()
     return hash(value), value
+
+
+def _complex_value(v):
+    # Preserve both binary coordinates, even when the imaginary part
+    # is too small to affect the norm.
+    z = complex(v)
+    if isfinite(z.real) and isfinite(z.imag):
+        return qb._gaussian(z.real, z.imag) if z.imag else Q(z.real)
 
 
 def _simple_hash(e):

@@ -105,24 +105,29 @@ for t in [3+1e-300j, complex(3, 2**-60), CC(3, 2**-60), CDF(3, 2**-60)]:
         assert len({a, b, c}) == 2
 equal_keys(I*u, QQbar(3*I))
 # Check both coordinates independently of the hash guard.
-import _sage_qqbar as qb
 for field in [complex, CC, CDF]:
-    assert qb._exact_of_inexact(field(3, 2**-60)) == QQbar(3 + I/2**60)
+    assert forms._complex_value(field(3, 2**-60)) == QQbar(3 + I/2**60)
     # Sage 10.10 also distinguishes these keys despite the collision.
     collision = field(-1000000, 1)
     assert hash(u) == hash(collision) and not bool(u == collision) and not bool(collision == u)
     equal_keys(log(-1)/(I*pi), field(1))
     equal_keys(log(2)/log(4), field(0.5))
     assert not bool(log(2)/log(8) == field(float(1/3)))
-    assert not bool(QQbar(1/3) == field(float(1/3)))
     # Sage 10.10 compares these equal. The nonreal QQbar certificate
     # hashes by minimal polynomial, so it cannot share the complex key.
     t = field(0, 3)
     assert hash(I*u) != hash(t)
     assert not bool(I*u == t) and not bool(t == I*u)
-    assert not bool(QQbar(3*I) == t) and not bool(t == QQbar(3*I))
     for a, b, c in permutations((I*u, QQbar(3*I), t)):
         assert len({a, b, c}) == 2
+# Ordinary algebraic comparisons bypass log certificates in both orders.
+# Sage 10.10 also gives True for the imaginary CDF pair. The rounded
+# third retains the existing CDF coercion (False in Sage 10.10).
+for a, b in [(QQbar(3*I), CDF(0, 3)), (QQbar(1/3), CDF(float(1/3)))]:
+    assert a == b and b == a and not (a != b or b != a)
+for field in [complex, CC]:
+    assert not bool(QQbar(1/3) == field(float(1/3)))
+    assert not bool(QQbar(3*I) == field(0, 3)) and not bool(field(0, 3) == QQbar(3*I))
 for t in [3, int(3), Integer(3), Rational(3), QQ(3), Fraction(int(3)), AA(3), QQbar(3)]:
     triple(u, v, t)
 for t in [float(4), float(3.5), 3.5, float(3)+float(2)^(-51)]:

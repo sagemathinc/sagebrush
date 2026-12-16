@@ -696,12 +696,17 @@ class Expression:
                 return v._h[2] if v._h[2] is not None else v
             if isinstance(v, (int, _Fraction)) or _algebraic(v):
                 return v
+            if isinstance(v, complex) or type(v).__name__ == "ComplexDoubleElement":
+                # Only reached after the SR operand's own log certificate
+                # was checked. Ordinary algebraic comparisons keep their
+                # field's coercions in both operand orders.
+                import _sage_logforms
+                return _sage_logforms._complex_value(v)
             import _sage_qqbar
-            if (isinstance(v, (float, complex)) or type(v).__name__ == "ComplexDoubleElement"
-                    or type(v).__name__ in _sage_qqbar._INEXACT_REAL):
+            if isinstance(v, float) or type(v).__name__ in _sage_qqbar._INEXACT_REAL:
                 q = _sage_qqbar._exact_of_inexact(v)
                 if q is not None and q is not False:
-                    return q._q() if q._is_rational() else q
+                    return q._q()
 
         x, y = value(left), value(right)
         if x is None or y is None:
