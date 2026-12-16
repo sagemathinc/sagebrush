@@ -99,13 +99,13 @@ def print_formula(sess, v):
     from .base import print_value
     cls = list(_class_attr(v))
     if cls == ["formula"] and set(v.attrs) == {"class", ".Environment"} and v.attrs[".Environment"] is GLOBAL_ENV:
-        sess.write_out(fmt.deparse(v) + "\n")
+        sess.write_out(fmt.deparse(v, sess.options["scipen"]) + "\n")
         return
     if cls != ["terms", "formula"] or v.attrs.get(".Environment", GLOBAL_ENV) is not GLOBAL_ENV:
         # (with()'s environment among them: R prints its address, which differs from run to run; refused before
         # anything is written)
         raise NotSupported("printing a call with these attributes")
-    sess.write_out(fmt.deparse(v) + "\n")
+    sess.write_out(fmt.deparse(v, sess.options["scipen"]) + "\n")
     for name, a in v.attrs.items():
         if name == "class":
             continue

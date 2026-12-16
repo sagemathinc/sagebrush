@@ -1,0 +1,107 @@
+{
+ "lib/_matlab_matfun.py ::  :: _FUNM_OPTS = (\"TolBlk\", \"TolTay\", \"MaxTerms\", \"MaxSqrt\", \"Ord\", \"Display\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _jet_agree :: for j in range(k, k + maxterms): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: funm's MaxTerms (MATLAB's documented option) also bounds the scalar series that checks a Taylor block's derivatives at its eigenvalues against the callback's; a series not done within it can only make the result flagged (exitflag 1), never accepted"
+ },
+ "lib/_matlab_matfun.py :: _logm_tri :: T's own entries; (L, whether at most maxsqrt square roots were needed)\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _logm_tri :: def _logm_tri(T, maxsqrt=100): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _logm_tri :: return L, k < maxsqrt or _norm1(R - I) <= 0.25 #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _logm_tri :: while _norm1(R - I) > 0.25 and k < maxsqrt: #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _parlett :: Fb, conv = _taylor(np.array(T[i0:i1, i0:i1]), deriv, tol, maxterms) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _parlett :: def _parlett(T, deriv, close, tol, maxterms, Q=None): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _parlett :: if np.all(np.isfinite(fd[i0:i1])) and not (_dd_agree(lb, np.diag(Fb), fd[i0:i1]) and _jet_agree(lb, deriv, maxterms)): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: funm's MaxTerms (MATLAB's documented option) also bounds the scalar series that checks a Taylor block's derivatives at its eigenvalues against the callback's; a series not done within it can only make the result flagged (exitflag 1), never accepted"
+ },
+ "lib/_matlab_matfun.py :: _parlett_checked :: F, Z, ok, trusted = _parlett(np.array(T), deriv, close, tol_tay, maxterms) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'tol' in funm's Taylor tolerance (TolTay), passed through as given; no computation is capped"
+ },
+ "lib/_matlab_matfun.py :: _parlett_checked :: def _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'tol' in funm's TolBlk and TolTay parameters (MATLAB's documented options, passed through as given); no computation is capped"
+ },
+ "lib/_matlab_matfun.py :: _taylor :: def _taylor(Tb, deriv, tol, maxterms): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _taylor :: for k in range(1, maxterms + 1): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _taylor :: last term at most tol |F| and mu max_{0<=r<m} omega_{k+1+r} / r! |(Tb - s)^(k+1)/(k+1)!| <= tol |F| #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _taylor :: too, omega_j = max |f^(j)| over the block's eigenvalues, mu = |(I - |N|)^-1 e| (N the strictly #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: funm :: \"just over TolBlk apart made a block Parlett step ill-conditioned (a larger TolBlk may help).\" % maxterms) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: funm :: Q, Fm, Z, ok = _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the census matches 'limit'/'tol' in funm's Schur-Parlett blocking (block tolerance and the ill-conditioning limit that merges blocks); no computation is capped"
+ },
+ "lib/_matlab_matfun.py :: funm :: if \"MaxTerms\" in d and _m._numel(d[\"MaxTerms\"]): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: funm :: maxterms = int(_m._real_scalar(d[\"MaxTerms\"], \"MaxTerms\")) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: funm :: tol_blk, tol_tay, maxterms = 0.1, _EPS, 250 #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _jet_agree :: def _jet_agree(lam, deriv, maxterms): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: funm's MaxTerms (MATLAB's documented option) also bounds the scalar series that checks a Taylor block's derivatives at its eigenvalues against the callback's; a series not done within it can only make the result flagged (exitflag 1), never accepted"
+ }
+}

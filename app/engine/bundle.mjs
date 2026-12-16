@@ -55,8 +55,8 @@ const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 function fetchPinned(cache, file, url, want) {
   const at = join(cache, file);
   if (existsSync(at) && sha256(readFileSync(at)) === want) return at;
-  rmSync(at, { force: true });
-  // (the .part is removed on any failure, an interrupted download too)
+  // (no rmSync of `at` first: the rename replaces a file with other bytes, and a checked one another build sharing the
+  //  cache has just put there is never deleted, #5819; the .part is this call's own and removed on any failure)
   return fetchChecked(at, want, file, (part) => execFileSync("curl", ["-fsSL", "--retry", "3", "-o", part, url], { stdio: "inherit" }));
 }
 

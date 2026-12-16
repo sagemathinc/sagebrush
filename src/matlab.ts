@@ -1322,6 +1322,8 @@ class Emitter {
   classCtx: string | null = null;
   // (while a chain on a top-level variable clear may have removed is emitted twice: as the variable's, or the name's)
   clearRoot: "var" | "fn" | null = null;
+  // (a script file on the path, which a function may run: a catch in it has callers, as a function's has)
+  inScriptFile = false;
 
   constructor(private funcs: FuncDef[], private filename: string, private cell = false) {
     for (const f of funcs) this.fnNames.add(f.name);
@@ -1381,6 +1383,7 @@ class Emitter {
    * workspace's globals; an error leaves it with its frame; `return` ends it */
   scriptFile(stmts: Stmt[], src: string, name: string): string {
     this.mayClear = /\b(clear\w*|eval\w*|feval|run)\b/.test(src);
+    this.inScriptFile = true;
     this.emit("import _matlab as _m");
     this.emit("_L = 0");
     this.emit("try:");
@@ -1612,7 +1615,10 @@ class Emitter {
         this.indent(() => {
           if (s.id) {
             scope.vars.add(s.id);
-            this.emit(`${pyName(s.id)} = _m.caught(_e)`);
+            // (where it was caught, for the stack isequal compares: the file, the function and the line its try
+            // body was at, _L, and whether the frame has callers, lib/_matlab.py's _throw_site)
+            const at = JSON.stringify(this.filename + ":" + (scope.fn ? scope.fn.name : ""));
+            this.emit(`${pyName(s.id)} = _m.caught(_e, (${at}, _L), ${scope.fn || this.inScriptFile ? "True" : "False"})`);
             this.afterAssign(s.id, scope);
           } else this.emit("_m.caught(_e)");
           this.stmts(s.handler, scope);
@@ -1915,18 +1921,20 @@ class Emitter {
     const spine: BinExpr[] = [];
     let x: Expr = e;
     while (x.k === "bin") { spine.push(x); x = x.l; }
+    const logical = (n: BinExpr) => n.op === "&&" || n.op === "||";
     const step = (n: BinExpr, l: string) => {
-      const r = this.expr(n.r, scope);
+      const r = logical(n) ? this.logicalOperand(n.r, scope) : this.expr(n.r, scope);
       if (n.op === "&&") return `(_m.sc(${l}) and _m.sc(${r}))`;
       if (n.op === "||") return `(_m.sc(${l}) or _m.sc(${r}))`;
       return `_m.${OP_FN[n.op]}(${l}, ${r})`;
     };
+    const first = logical(spine[spine.length - 1]) ? this.logicalOperand(x, scope) : this.expr(x, scope);
     if (spine.length <= CHAIN_FLAT) {
-      let s = this.expr(x, scope);
+      let s = first;
       for (let i = spine.length - 1; i >= 0; i--) s = step(spine[i], s);
       return s;
     }
-    const parts = [`(_ch := ${this.expr(x, scope)})`];
+    const parts = [`(_ch := ${first})`];
     for (let i = spine.length - 1; i >= 0; i--) parts.push(`(_ch := ${step(spine[i], "_ch")})`);
     return `(${parts.join(", ")},)[-1]`;
   }
@@ -2168,6 +2176,21 @@ class Emitter {
       return this.expr(a, scope);
     });
     return `[${parts.join(", ")}]`;
+  }
+
+  /** an operand of && or ||: c{...} or s.f must give exactly one value (MATLAB's
+   * comma-separated-lists page: logical operators' arguments cannot be lists), so
+   * a list of several values (an object or struct array's property) is an error,
+   * not its first value; a method of an object array is not a list */
+  logicalOperand(a: Expr, scope: Scope): string {
+    if (a.k === "index" && a.brace) return `_m.cs_one(${this.csList(a, scope)}, "brace")`;
+    if (a.k === "field" || a.k === "dynfield") {
+      // (a method of an object array is called once with the array, one value: _m.field_one)
+      const ctx = this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : "";
+      const name = a.k === "field" ? JSON.stringify(a.name) : `_m.fieldname(${this.expr(a.name, scope)})`;
+      return `_m.field_one(${this.fieldBase(a.e, scope)}, ${name}${ctx})`;
+    }
+    return this.expr(a, scope);
   }
 
   /** the values of c{...} or s.f as a list (a comma-separated list) */
