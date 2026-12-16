@@ -462,8 +462,10 @@ export class WorkerKernel {
    * for the journal), clock (TimeTravel replay: the clock values to replay),
    * forget (global names to delete first: the reactive notebook), mangle
    * (the cell's `_` names are its own: the reactive notebook), seed (64 hex
-   * digits: the run's entropy, the reactive notebook's per-cell seeds), stopGroup (the Run all it is part of: the
-   * interpreter skips the group's runs after one of them fails, src/notebook-session.ts)}
+   * digits: the run's entropy, the reactive notebook's per-cell seeds), count (the
+   * number the cell's run will show, In[N], said by a syntax error of the cell), stopGroup
+   * (the Run all it is part of: the interpreter skips the group's runs after one of them
+   * fails, src/notebook-session.ts)}
    * The sink's done(ms, {error, interrupted, exited, files}) says whether the code
    * raised (interrupted: KeyboardInterrupt from interrupt()), whether a repl
    * run left its prompt (exited: exit() or quit(), the Console's), and
@@ -481,7 +483,7 @@ export class WorkerKernel {
     // the journal when it is done ("run"))
     this.track(id, run);
     this.claim(id, opts.mode);
-    this.whenStarted(id, sink, () => this.worker.postMessage({ id, code, sage: opts.mode === "sage", magma: opts.mode === "magma", matlab: opts.mode === "matlab", r: opts.mode === "r", ...(opts.repl ? { repl: true } : {}), ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...forget }));
+    this.whenStarted(id, sink, () => this.worker.postMessage({ id, code, sage: opts.mode === "sage", magma: opts.mode === "magma", matlab: opts.mode === "matlab", r: opts.mode === "r", ...(opts.repl ? { repl: true } : {}), ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...(Number.isSafeInteger(opts.count) ? { count: opts.count } : {}), ...forget }));
   }
 
   // after the start, in the order asked, if this is still pending in the same worker
