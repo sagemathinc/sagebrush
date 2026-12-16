@@ -105,7 +105,8 @@ def _as_double(sess, x, call):
         return out
     if x.type == "complex":
         from .values import cplx_na
-        if any(not cplx_na(z) and z.imag != 0 for z in x.data):
+        # (only a value that isn't NA, by is.na(): one with a NaN part is NA, its imaginary part not "discarded")
+        if any(not cplx_na(z) and z.real == z.real and z.imag == z.imag and z.imag != 0 for z in x.data):
             sess.warn("imaginary parts discarded in coercion", call)
         # (a NaN in either part is NA, as R's as.double: as.double(complex(real = 1, imaginary = NaN)) is NA)
         return [None if cplx_na(z) or z.real != z.real or z.imag != z.imag else z.real for z in x.data]
@@ -916,12 +917,22 @@ def mad(sess, call, args):
             return RVector("double", [None])
         dev = [abs(e - c) for e in vals]
         n = len(dev)
-        # (a NaN deviation, Inf - Inf, makes median()'s anyNA true: NA, not NaN, R 4.5.3: mad(c(Inf, -Inf)) is NA)
-        if n == 0 or any(e != e for e in dev):
+        if n == 0:
             return RVector("double", [None])
         if low or high:
-            dev.sort()
-            m = dev[n // 2] if n % 2 or high else dev[n // 2 - 1]
+            # (an even count's low or high median: element n/2 or n/2 + 1 of the deviations sorted, a NaN one (Inf - Inf)
+            # dropped as sort() drops it; past their end, sort()'s error, R 4.5.3: mad(c(1, Inf), high = TRUE))
+            k = n // 2 + (1 if high else 0)
+            kept = sorted(e for e in dev if e == e)
+            if k > len(kept):
+                err = RError("'partial' index %d outside bounds" % k,
+                             _inner("sort.int(x, na.last = na.last, decreasing = decreasing, ...)"))
+                err.frames = ("mad", "sort", "sort.default", "sort.int")
+                raise err
+            m = kept[k - 1]
+        elif any(e != e for e in dev):
+            # (a NaN deviation makes median()'s anyNA true: NA, not NaN, R 4.5.3: mad(c(Inf, -Inf)) is NA)
+            return RVector("double", [None])
         else:
             m = _median_values(dev, "double")[1]
         return RVector("double", [constant * m])
