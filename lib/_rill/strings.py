@@ -221,8 +221,12 @@ def nchar(sess, call, args):
     from .factors import is_factor
     if is_factor(x):
         raise RError("'nchar()' requires a character vector", call)
-    data = _as_chars(x, "nchar()")
-    with mem.reserve(len(data), "integer"):
+    # (numbers are counted as their text, built first: reserved with it, R 4.5.3's nchar(1e300) is 6, 301 at
+    # options(scipen = 999))
+    n = len(x.data) if isinstance(x, RVector) else 0
+    text = n if isinstance(x, RVector) and x.type != "character" else 0
+    with mem.reserve(n, "integer", (text, "character")):
+        data = _as_chars(x, "nchar()")
         return _keep_names("integer", [None if s is None else len(s) for s in data], x)
 
 

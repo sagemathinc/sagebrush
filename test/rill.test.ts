@@ -764,6 +764,51 @@ print(json.dumps([outs["a"], outs["b"], outs["nested"], fmt.SESSION_OPTIONS[0] i
 
 // (#16278's review) as.character of doubles under a large scipen admits the long strings before it builds them: at
 // options(scipen = 350) each of 1e300 is 301 characters, R 4.5.3. Measured on the host's CPython.
+// (#16946) Every path that turns numbers into strings admits their text at a large scipen: at options(scipen = 999)
+// each of 1e300 is 301 characters, R 4.5.3, which a string's usual allowance doesn't cover. mem.reserve gives each
+// string it counts room for the longest number text at the session's scipen (none at the default), and nchar now
+// reserves the text it builds. Measured on the host's CPython: each peak within its reservation, nothing left open.
+test("§8.5: number-to-string paths admit long number text at options(scipen = 999) (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+import _rill
+from _rill import mem
+from _rill.eval import Session
+out = []
+s = Session(out.append, out.append)
+_rill._run(s, "options(scipen = 999); x <- rep(1e300, 10000); n <- seq_len(10000)", out.append)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+CODES = ["z <- x == 'a'", "q <- x < 'a'", "a <- c(x, 'a')", "b <- x %in% '1e+300'", "m <- match(x, 'a')",
+         "f <- factor(x)", "nm <- n; names(nm) <- x", "k <- nchar(x)", "y <- as.character(x)"]
+res = {}
+for code in CODES:
+    reserved[0] = 0
+    tracemalloc.start()
+    st = _rill._run(s, code, out.append)
+    res[code] = [st, tracemalloc.get_traced_memory()[1], reserved[0], mem.open_bytes()]
+    tracemalloc.stop()
+_rill._run(s, "k[1]; options(scipen = 0); nchar(1e300)", out.append)
+print(json.dumps([res, "".join(out)]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [res, text] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const [code, [st, peak, reserved, open]] of Object.entries<any>(res)) {
+    assert.equal(st, 0, `${code}: ran`);
+    assert.ok(peak > 3000000, `${code}: the measure saw the long strings (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.equal(open, 0, `${code}: nothing left open`);
+  }
+  assert.ok(text.endsWith("[1] 301\n[1] 6\n"), text);
+});
+
 test("§8.5: as.character of numbers under a large scipen admits its whole peak (measured)", () => {
   const src = `
 import json, sys, tracemalloc
