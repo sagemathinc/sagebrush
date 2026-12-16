@@ -1052,6 +1052,7 @@ test("polynomial, finite field and real intrinsics refuse arguments as Magma doe
     ["Order(GF(7)!0);", "Order", "Can not take order of zero element"],
     ["Log(0.0);", "Log", "Argument 1 is not positive"],
     ["Log(1.0, 5.0);", "Log", "Base for logarithm should not be 1"],
+    ["Log(RealField(50)!(1 + 2^(-110)), RealField(3)!3);", "Log", "Base for logarithm should not be 1"],
     ["Log(-2.0, 8.0);", "Log", "Argument 1 is not positive"],
     ["Log(2.0, -8.0);", "Log", "Argument 2 is not positive"],
   ];
@@ -1060,6 +1061,8 @@ test("polynomial, finite field and real intrinsics refuse arguments as Magma doe
       "\nRoots(x^2 - 2, RealField(10));\nSqrt(-4);\n\"end\";\n", encoding: "utf8" }).stdout as string;
   for (const [src, name, said] of cases)
     assert.ok(out.includes(`Runtime error in '${name}': ${said}\n`), `${src}\n${out}`);
+  // The second base becomes 1 only in the common field.
+  assert.equal(out.match(/Runtime error in 'Log': Base for logarithm should not be 1\n/g)?.length, 2, out);
   // (Magma's answers are real or complex numbers, which these don't give: refused in words)
   // (long messages wrap at 80 columns, as Magma's do: compared unwrapped)
   const flat = out.replace(/\s+/g, " ");
@@ -1905,19 +1908,17 @@ test("ConjugacyClasses in a 96 MiB heap: every Sym(n) the memory guard admits co
   assert.ok(n > 30, `refused at n = ${n}`);
 });
 
-// (skipped while master is red on it: V8's heap crash on CI's runners, #14669 and #14398; the fix is #14820, which
-//  takes this skip out when it lands)
-test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive with the next either fits or is refused by the memory guard, never a fatal heap error", { skip: "master red on V8's heap crash (#14669, #14398); the fix, #14820, removes this skip" }, () => {
+test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive with the next either fits or is refused by the memory guard, never a fatal heap error", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const cli = join(__dirname, "..", "src", "cli.js");
   const run = (src: string) => spawnSync(process.execPath, ["--max-old-space-size=96", cli, "--magma"],
     { input: src, encoding: "utf8", timeout: WALL(300000) });
   // (five lists kept alive at once.  At 800 points one list is charged 800 * (2 * 2048 + 24 * 800) bytes, about
-  // 15.7 MiB: under the collection allowance for any load heap heap-budget.json admits (at its ceiling the
-  // allowance is 20 MiB), and the five together exhaust the heap unless the heap free now is checked for each.
-  // 1100 points, charged 31.99 MiB, was admitted only while Magma mode's load heap rounded up to 64 MiB, and a
-  // little more loaded code refused it (#14398).)
+  // 17.8 MiB: under the collection allowance for any load heap heap-budget.json admits (at its ceiling the
+  // allowance is 20 MiB), while the five together are charged more than the heap has free, so the heap-free check
+  // refuses at least one.  1100 points, charged 31.99 MiB, was admitted only while Magma mode's load heap rounded
+  // up to 64 MiB, and a little more loaded code refused it (#14398).)
   const lists = ["A", "B", "C", "D", "E"].map((v) => `${v} := ConjugacyClasses(G); #${v};`).join(" ");
   for (const n of [400, 800, 1800]) {
     const r = run(`G := CyclicGroup(${n}); ${lists} print "done";\n`);
@@ -1933,6 +1934,25 @@ test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive 
     if (n === 800) assert.ok(counts >= 1 && refused >= 1, r.stdout);
     if (n === 1800) assert.equal(counts, 0, r.stdout);
   }
+});
+
+test("ConjugacyClasses of a cyclic group in a 96 MiB heap: refusals in a row near the heap's limit stay refusals in words, never V8's fatal ineffective mark-compacts (#14669)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const cli = join(__dirname, "..", "src", "cli.js");
+  // (sixteen lists of 800 points kept alive: a few are admitted, and each refusal after them reads the heap three
+  // quarters full, where forced collections back to back ended the process)
+  const lists = Array.from({ length: 16 }, (_, i) => `X${i} := ConjugacyClasses(G); #X${i};`).join(" ");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", cli, "--magma"],
+    { input: `G := CyclicGroup(800); ${lists} print "done";\n`, encoding: "utf8", timeout: WALL(300000) });
+  assert.equal(r.signal, null, r.stderr);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stderr, /FATAL ERROR/, r.stderr);
+  assert.match(r.stdout, /\ndone\n$/, r.stdout + r.stderr);
+  const counts = (r.stdout.match(/^800$/gm) ?? []).length;
+  const refused = (r.stdout.replace(/\s+/g, " ").match(/conjugacy classes of a cyclic group of order 800 needs about/g) ?? []).length;
+  assert.equal(counts + refused, 16, r.stdout);
+  assert.ok(counts >= 1 && refused >= 8, r.stdout);
 });
 
 test("ConjugacyClasses of a cyclic group: a list within the collection allowance must also fit the free heap", () => {
@@ -3170,6 +3190,18 @@ test("every row file under test/magma/ is loaded, and every Magma test name is u
   const lines = r.stdout.split("\n").filter((l: string) => /^[\u2714\u2716\u25b6]/.test(l));
   assert.ok(lines.some((l: string) => /magma\.test\.js \(/.test(l)), `the skip-everything run didn't load the file:\n${r.stdout}${r.stderr}`);
   assert.deepEqual(lines.filter((l: string) => !/magma\.test\.js \(/.test(l)), [], "a test not selected by any shard runs here");
+});
+
+test("ext< F | ... : Param > is parsed, its parameter refused in words (Magma Handbook worked examples)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  for (const src of ["P<x> := PolynomialRing(Rationals()); K := ext<Rationals() | x : DoLinearExtension>;", "P<y> := PolynomialRing(Rationals()); L := ext<Rationals() | y^2 + 1 : Check := false>;"]) {
+    const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + '\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
+    assert.equal(r.status, 0, src + r.stderr);
+    assert.match(r.stdout.replace(/\s+/g, " "), /ext< \.\.\. > with the parameter (DoLinearExtension|Check) is not supported yet/, src + "\n" + r.stdout);
+    assert.doesNotMatch(r.stdout, /bad syntax/, src);
+    assert.match(r.stdout, /AFTER\n$/, src);
+  }
 });
 
 test("S.[i, j]: a word in the generators is parsed and refused in words (Magma Handbook worked examples)", () => {

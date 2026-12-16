@@ -5,7 +5,8 @@ import { execFileSync } from "node:child_process";
 
 // scipy.integrate's explicit Runge-Kutta arithmetic is native (_numpy._rk_*, #4220): the same float
 // operations in the same order as lib/scipy/integrate.py's Python loops, so every result is master's,
-// bit for bit (test/scipy_rk_native_cases.expected is master bca0d763's output), and an input the native
+// bit for bit (test/scipy_rk_native_cases.expected is master bca0d763's output, but for the complex rows: complex y0
+// integrates now that float() of a NumPy complex scalar is NumPy's, its final y SciPy 1.18.1's bits), and an input the native
 // code does not take falls back to those loops. The lin50 rows' right-hand side A @ y is a matrix-vector
 // product whose bits are NumPy 2.5.1's dgemv since #9311, so those rows are that product's, not bca0d763's.
 const TEST = __dirname + "/../../test/";
