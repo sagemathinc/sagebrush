@@ -31,6 +31,19 @@ const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.no
 const ready = "window.sagebrush && document.querySelectorAll('#cells .cell').length > 0 && sagebrush.kernel?.ready";
 const out = (i) => ev(`sagebrush.notebook.cells()[${i}].out.textContent.trim()`);
 const has = (i, cls) => ev(`sagebrush.notebook.cells()[${i}].el.classList.contains(${JSON.stringify(cls)})`);
+// Run stale as the toolbar's button does (web/index.html), awaited, until nothing is stale (round 14: Run stale never
+// runs a current cell, so one that a run of a cell above it makes stale waits for the next click; at most 4)
+const runStaleAll = async () => {
+  for (let i = 0; i < 4; i++) {
+    const n = await ev("sagebrush.notebook.reactive?.staleSummary().cells.length ?? 0");
+    if (!n) break;
+    await ev("(() => { const s = sagebrush.notebook.reactive.staleSummary(); return sagebrush.notebook.runCells(s.cells, { budget: Infinity, stale: true }).then(() => true); })()");
+  }
+  // (what is still stale, and why, when it doesn't clear)
+  await until("document.querySelector('#runstale').hidden", 5000).catch(async (e) => {
+    throw new Error(`${e.message}: ${JSON.stringify(await ev("sagebrush.notebook.cells().flatMap((c, i) => c.el.classList.contains('stale') ? [[i, c.time.textContent]] : [])"))}`);
+  });
+};
 // set cells' code (adding cells as needed), without running
 const set = (codes) => ev(`(() => { const nb = sagebrush.notebook; const cs = ${JSON.stringify(codes)}; for (let i = 0; i < cs.length; i++) { if (cs[i] === null) continue; while (nb.cells().length <= i) nb.addCell(''); nb.setInput(nb.cells()[i], cs[i]); } return true; })()`);
 // run a cell (or several, as one action: an array); resolves to the run's report (ids as cell numbers)
@@ -384,8 +397,10 @@ try {
       resolve([nb.reactive.staleSummary().cells.map(id => cells.findIndex(c => c.id === id)).sort(),
         cells.flatMap((c, i) => c.el.classList.contains("stale") ? [i] : []), b.hidden ? "" : b.textContent]);
     }))`);
-    ok(JSON.stringify(ids) === JSON.stringify(expected) && JSON.stringify(marked) === JSON.stringify(expected)
-      && (ids.length ? button.startsWith(`Run ${ids.length} stale`) : !button), `${why} (${JSON.stringify([ids, marked, button])})`);
+    const same = JSON.stringify(ids) === JSON.stringify(expected) && JSON.stringify(marked) === JSON.stringify(expected);
+    // (on a mismatch, each stale cell's reason)
+    const notes = same ? "" : " " + JSON.stringify(await ev("sagebrush.notebook.cells().flatMap((c, i) => c.el.classList.contains('stale') ? [[i, c.time.textContent]] : [])"));
+    ok(same && (ids.length ? button.startsWith(`Run ${ids.length} stale`) : !button), `${why} (${JSON.stringify([ids, marked, button])})${notes}`);
   };
   const jsonDrop = await create("/json.py", "value = 1");
   ok(!jsonDrop.some(e => e.ran.length), "adding json.py never reruns import json");
@@ -407,8 +422,7 @@ try {
   ok(!(await delivered("/helper.py")).some(e => e.ran.length), "changing an imported module does not rerun its importer");
   ok((await out(1)) === "42" && (await out(2)) === "84", "the last results stay visible");
   await staleCells([1, 2], "only the importer below and its dependent are stale");
-  await ev("document.querySelector('#runstale').click(); true");
-  await until("document.querySelector('#runstale').hidden", 5000);
+  await runStaleAll();
   ok((await out(1)) === "43" && (await out(2)) === "86", `Run stale reads the edit (${await out(1)}, ${await out(2)})`);
   await staleCells([], "Run stale clears both marks");
   await set([null, "from helper import value\nprint(value)", "print(value * 2)"]);
@@ -469,14 +483,13 @@ try {
 
   // CPython 3.14.10, fresh Run all. Eviction replaces the entire package,
   // even the parent and siblings that never imported the edited child.
-  const editFactory = async (path, source, before, after) => {
+  const editFactory = async (path, source, before, after, staleSet = [0, 1, 2]) => {
     await run([0, 1, 2]);
     ok((await out(2)) === before, `${path} before the edit (${await out(2)})`);
     await ev(`sagebrush.workspace.write(${JSON.stringify(path)}, ${JSON.stringify(source)}).then(() => true)`);
     ok(!(await delivered(path)).some(e => e.ran.length) && (await out(2)) === before, `editing ${path} runs no cells`);
-    await staleCells([0, 1, 2], "both package importers and their dependent are stale");
-    await ev("document.querySelector('#runstale').click(); true");
-    await until("document.querySelector('#runstale').hidden", 5000);
+    await staleCells(staleSet, "both package importers and their dependent are stale");
+    await runStaleAll();
     ok((await out(2)) === after, `Run stale matches Run all for ${path} (${await out(2)})`);
     await staleCells([], "Run stale clears the package marks");
   };
@@ -501,7 +514,8 @@ try {
   await create("/other_stock.py", "value = 7");
   await set(["import other_stock\nfrom warehouse import Item as Product\nproduct = Product()", null, null, "from other_stock import value"]);
   await run(3);
-  await editFactory("/stock/factory.py", "from .items import Item\nrevision = 3", "2 True", "3 True");
+  // (round 14: the user of other_stock shares it with cell 1, which is stale: it is stale too, until Run stale)
+  await editFactory("/stock/factory.py", "from .items import Item\nrevision = 3", "2 True", "3 True", [0, 1, 2, 3]);
 
   // CPython 3.14.10, fresh Run all. The price importer has no name edge
   // to the cell that sets the rate. Ask for it before clicking Run stale.
@@ -547,7 +561,7 @@ try {
     })()`);
     // (round 12: a manual Run runs only the cells it names and their stale name dependencies; the setter of the rate
     // runs only when it is one ("last" reads config from it). Otherwise the importer runs alone and shows its result
-    // marked stale: the setter imports the package and hasn't run since it changed)
+    // marked stale: the setter above it must run first)
     const named = first === "last" ? ids.slice(0, target) : indirect ? [importer] : [];
     ok(JSON.stringify(plan) === JSON.stringify(named), `${label} previews only its name dependencies (${plan})`);
     const result = await run(target);
@@ -557,11 +571,10 @@ try {
       await staleCells([], `${label} is current`);
     } else {
       const note = await ev(`sagebrush.notebook.cells()[${importer}].time.textContent`);
-      ok(!result.ran.some((i) => i < importer) && result.ran.includes(importer) && (await has(importer, "stale")) && /imports \S+ and hasn't run since \S+ changed/.test(note),
+      ok(!result.ran.some((i) => i < importer) && result.ran.includes(importer) && (await has(importer, "stale")) && /must run first/.test(note),
         `manual ${label} runs no setter; the importer's result is marked stale (${result.ran}, price ${await out(importer)}, ${note})`);
       await staleCells(ids, `${label} leaves the setters, the importer and the reader stale`);
-      await ev("document.querySelector('#runstale').click(); true");
-      await until("document.querySelector('#runstale').hidden", 5000);
+      await runStaleAll();
     }
     ok((await out(importer)) === "86" && (await out(last)) === "2 86", `${label} matches Run all (${await out(importer)}, ${await out(last)})`);
     await staleCells([], `${label} is current`);
@@ -677,8 +690,7 @@ try {
   await put("/gate.txt", "go");
   await refusedRow("a cached module two imports above a changed one", 0, "/lvl_b.py", "lvl_b", { changed: true });
   await staleCells([0, 2, 3], "the refused reader and the chain's importers are stale");
-  await ev("document.querySelector('#runstale').click(); true");
-  await until("document.querySelector('#runstale').hidden", 5000);
+  await runStaleAll();
   ok((await out(0)).endsWith("seen 2") && (await out(3)) === "2 True", `Run stale matches a fresh Run all (${await out(0)}, ${await out(3)})`);
   await removed6("/marker-lvl_b.txt");
   await put("/gate.txt", "no");
@@ -781,7 +793,7 @@ try {
   // (round 12: the importer that ran shows its result marked stale while the writer, an importer upstream, is stale)
   const writerStale = async (label) => {
     const note = await ev("sagebrush.notebook.cells()[1].time.textContent");
-    ok(note.includes("cell 1 imports helpers and hasn't run since helpers changed"), `${label}: cell 2's result is marked stale (${note})`);
+    ok(/cell 1 (runs only by hand and )?must run first/.test(note), `${label}: cell 2's result is marked stale (${note})`);
     await staleCells([0, 1], `${label}: the writer stays stale, and cell 2's result is marked`);
   };
   const makeManual = (i) => ev(`(() => { const c = sagebrush.notebook.cells()[${i}]; c.menuBtn.click(); document.querySelector('.sbnb-menu [data-m="manual"]').click(); return true; })()`);
@@ -821,7 +833,7 @@ try {
   await staleCells([0, 1], "a manual setter and the importer are stale");
   const r7m = await run(1);
   const note7 = await ev("sagebrush.notebook.cells()[1].time.textContent");
-  ok(JSON.stringify(r7m.ran) === "[1]" && (await out(1)) === "43" && /cell 1 imports \S+ and hasn't run since \S+ changed/.test(note7),
+  ok(JSON.stringify(r7m.ran) === "[1]" && (await out(1)) === "43" && /cell 1 runs only by hand and must run first/.test(note7),
     `a manual setter is never run implicitly: the importer runs alone, its result marked stale (${JSON.stringify({ ran: r7m.ran, out: await out(1), note7 })})`);
   await staleCells([0, 1], "both stay stale");
   // (round 13: the importer ran on tariff without the setter's effect; the package's state is out of page order until
@@ -829,8 +841,7 @@ try {
   await run(0);
   await run(1);
   ok((await out(1)) === "86" || (await has(1, "stale")), `after the person runs the manual setter, then the importer: Python's 86, or marked stale (${await out(1)})`);
-  await ev("document.querySelector('#runstale').click(); true");
-  await until("document.querySelector('#runstale').hidden", 5000);
+  await runStaleAll();
   ok((await out(1)) === "86", `Run stale then matches Run all (${await out(1)})`);
   await staleCells([], "then nothing is stale");
   await removed6("/dept/prices.py", "/dept/__init__.py", "/dept", "/tariff.py");
@@ -869,11 +880,10 @@ try {
     const r8 = await run(1);
     // (round 12: the importer runs alone, its result marked stale; the setter never runs implicitly)
     const note8 = await ev("sagebrush.notebook.cells()[1].time.textContent");
-    ok(JSON.stringify(r8.ran) === "[1]" && (await has(1, "stale")) && note8.includes(`imports ${pkg} and hasn't run since ${pkg} changed`),
+    ok(JSON.stringify(r8.ran) === "[1]" && (await has(1, "stale")) && note8.includes("cell 1 must run first"),
       `${label}: Run on the importer runs only it, its result marked stale (${JSON.stringify({ ran: r8.ran, out: await out(1), note8 })})`);
     await staleCells([0, 1, 2], `${label}: the setter, the importer and the reader are stale`);
-    await ev("document.querySelector('#runstale').click(); true");
-    await until("document.querySelector('#runstale').hidden", 5000);
+    await runStaleAll();
     ok((await out(1)) === price && (await out(2)) === result, `${label}: Run stale matches Run all (${await out(1)}, ${await out(2)}; CPython ${price}, ${result})`);
     await staleCells([], `${label}: nothing is stale`);
     await removed6(factoryPath, initPath, `/${pkg}`);
@@ -891,10 +901,9 @@ try {
   await ev("sagebrush.notebook.setBudget(0); true");
   const r9a = await run(2);
   const note9a = await ev("sagebrush.notebook.cells()[2].time.textContent");
-  ok(JSON.stringify(r9a.ran) === "[2]" && (await has(2, "stale")) && note9a.includes("imports s9e and hasn't run since s9e changed"),
+  ok(JSON.stringify(r9a.ran) === "[2]" && (await has(2, "stale")) && /cell \d must run first/.test(note9a),
     `an alias from another cell: Run on the importer runs only it, its result marked stale (${JSON.stringify({ ran: r9a.ran, out: await out(2), note9a })})`);
-  await ev("document.querySelector('#runstale').click(); true");
-  await until("document.querySelector('#runstale').hidden", 5000);
+  await runStaleAll();
   ok((await out(2)) === "86" && (await out(3)) === "2 86", `an alias from another cell: Run stale matches Run all (${await out(3)}; CPython 2 86)`);
   await removed6("/s9e/factory.py", "/s9e/__init__.py", "/s9e");
 
@@ -983,10 +992,9 @@ try {
     await ev("sagebrush.notebook.setBudget(0); true");
     const r10 = await run(1), note = await ev("sagebrush.notebook.cells()[1].time.textContent");
     // (round 12: whatever the configurator does, the importer runs alone, 43, its result marked stale)
-    ok(JSON.stringify(r10.ran) === "[1]" && (await out(1)) === "43" && (await has(1, "stale")) && note.includes(`imports ${pkg} and hasn't run since ${pkg} changed`),
+    ok(JSON.stringify(r10.ran) === "[1]" && (await out(1)) === "43" && (await has(1, "stale")) && note.includes("cell 1 must run first"),
       `${label}: Run on the importer runs only it, its result marked stale (${JSON.stringify({ ran: r10.ran, out: await out(1), note })})`);
-    await ev("document.querySelector('#runstale').click(); true");
-    await until("document.querySelector('#runstale').hidden", 5000);
+    await runStaleAll();
     const result = kind === "read" ? "1 43" : "2 86";
     ok((await out(2)) === result && (kind === "read" || (await out(1)) === "86"), `${label}: Run stale matches Run all (${await out(1)}, ${await out(2)}; CPython ${kind === "read" ? "43" : "86"}, ${result})`);
     await staleCells([], `${label}: nothing is stale`);
@@ -1049,11 +1057,10 @@ try {
     const r = await run(1), note = await ev("sagebrush.notebook.cells()[1].time.textContent");
     await settled7();
     const ran = await execs(), value = await out(1), stale = await has(1, "stale"), report = await readText("/report.txt");
-    ok(JSON.stringify(ran) === "[1]" && JSON.stringify(r.ran) === "[1]" && report === "Draft with revisions" && stale && note.includes(`imports ${pkg} and hasn't run since ${pkg} changed`),
+    ok(JSON.stringify(ran) === "[1]" && JSON.stringify(r.ran) === "[1]" && report === "Draft with revisions" && stale && note.includes("cell 1 must run first"),
       `${label}: only cell 2 ran, its result (${value}) marked stale, report.txt intact (${JSON.stringify({ ran, value, note, report })})`);
     await staleCells([0, 1, 2], `${label}: every affected cell is stale`);
-    await ev("document.querySelector('#runstale').click(); true");
-    await until("document.querySelector('#runstale').hidden", 5000);
+    await runStaleAll();
     ok((await out(1)) === "86" && (await out(2)) === "2 86", `${label}: Run stale matches Run all (${await out(1)}, ${await out(2)}; CPython 86, 2 86)`);
     await staleCells([], `${label}: nothing is stale`);
     await settled7();
@@ -1064,8 +1071,7 @@ try {
   // uses it, once per change; an importer that ran before it is stale; package state out of page order is loaded afresh
   // only by Run stale or Run all, which rerun every importer of it in order. CPython 3.14.10, fresh Run all.
   const runStale = async () => {
-    await ev("document.querySelector('#runstale').click(); true");
-    await until("document.querySelector('#runstale').hidden", 5000);
+    await runStaleAll();
   };
   // 1. pricing uses store; and the re-export variant (pricing re-exports store.factory's price).
   for (const [label, files, edit, cells] of [
@@ -1105,7 +1111,7 @@ try {
   await staleCells([1, 2, 3], "run after the reload: the other importers and the reader are stale");
   await watchExecs();
   await run(2);
-  ok(JSON.stringify(await execs()) === "[2]" && (await out(2)) === "86", `run after the reload: Run cell 3 runs only it, 86 (${await out(2)}, stale ${await has(2, "stale")})`);
+  ok(JSON.stringify(await execs()) === "[2]" && (await out(2)) === "86", `run after the reload: Run cell 3 runs only it, 86 (${await out(2)}, stale ${await has(2, "stale")}, ran ${JSON.stringify(await execs())})`);
   await runStale();
   ok((await out(1)) === "2" && (await out(2)) === "86" && (await out(3)) === "2 86", `run after the reload: Run stale keeps cell 1's configuration (${await out(1)}, ${await out(2)}, ${await out(3)}; CPython 2, 86, 2 86)`);
   await staleCells([], "run after the reload: nothing is stale");
@@ -1125,6 +1131,161 @@ try {
   ok((await out(1)) === "88" && (await out(2)) === "2 88", `a double change: Run stale matches Run all (${await out(1)}, ${await out(2)}; CPython 88, 2 88)`);
   await staleCells([], "a double change: nothing is stale");
   await removed6("/pr13d.py", "/st13d.py");
+
+  // ---- round 14 (the coordinator's narrow at f667e65f): one invariant. A cell is fresh only if the package state it
+  // saw is exactly what Run all builds from the current files; Run stale runs only stale cells that aren't manual,
+  // never a current or a manual cell. CPython 3.14.10, fresh Run all.
+  const runAll14 = () => ev("sagebrush.notebook.runAll().then(() => true)");
+  // (what the toolbar's Run stale does (web/index.html), awaited; nothing when nothing is stale)
+  const runStaleNow = () => ev("(() => { const s = sagebrush.notebook.reactive.staleSummary(); return s.cells.length ? sagebrush.notebook.runCells(s.cells, { budget: Infinity, stale: true }).then(() => true) : true; })()");
+  const freshOrRef = async (label, refs) => {
+    for (const [i, ref] of Object.entries(refs)) {
+      const st = await has(Number(i), "stale"), o = await out(Number(i));
+      ok(st || o === ref, `${label}: cell ${Number(i) + 1} is stale or shows Run all's ${ref} (${o}, stale ${st})`);
+    }
+  };
+  // 1. Run stale never reruns a current manual writer (the draft is kept).
+  await fresh6();
+  await create("/h14.py", 'title = "Original"\nvalue = 42');
+  await set(['from h14 import title\nwith open("report.txt","w") as f:\n    f.write(title)', "import h14\nprint(h14.title)", "from h14 import value\nprint(value)"]);
+  await makeManual(0);
+  await runAll14();
+  await settled7();
+  await put("/h14.py", 'title = "Original"\nvalue = 43');
+  await run(0);
+  await settled7();
+  await put("/report.txt", "Draft with revisions");
+  await run(2);
+  await staleCells([1, 2], "a current manual writer: only cells 2 and 3 are stale");
+  await watchExecs();
+  await runStale();
+  await settled7();
+  ok(JSON.stringify(await execs()) === "[1,2]" && await readText("/report.txt") === "Draft with revisions" && (await out(2)) === "43",
+    `a current manual writer: Run stale runs cells 2 and 3 only, the draft kept (${JSON.stringify(await execs())}, ${await readText("/report.txt")})`);
+  await staleCells([], "a current manual writer: nothing is stale");
+  await removed6("/h14.py", "/report.txt");
+  // 2. A manual setter. As the narrow wrote it (`s14b.rate = 2`, a change to a name cell 1 defines), the person's Run of
+  // it runs its family (cell 1 first), and Run stale then gives Run all's 86. With the setter importing s14b itself
+  // ("blocked"), Run stale can't run it: what needs it stays stale, saying so, however often Run stale is clicked.
+  for (const [label, setter] of [["a manual setter", "s14b.rate = 2"], ["a manual setter that imports", "import s14b\ns14b.rate = 2"]]) {
+    const blockedCase = setter.startsWith("import");
+    await fresh6();
+    await create("/s14b.py", "rate = 1\nfactor = 42");
+    await create("/p14b.py", "import s14b\nprice = s14b.rate * s14b.factor");
+    await set(["import s14b", setter, "import s14b as s", "from p14b import price\nprint(price)"]);
+    await makeManual(1);
+    await runAll14();
+    ok((await out(3)) === "84", `${label}: before the edit (${await out(3)})`);
+    await put("/s14b.py", "rate = 1\nfactor = 43");
+    await run(1);
+    await run(3);
+    await freshOrRef(`${label}, after Run cells 2 and 4`, { 3: "86" });
+    for (const round of [1, 2]) {
+      await watchExecs();
+      await runStaleNow();
+      const ran = await execs(), note = await ev("sagebrush.notebook.cells()[3].time.textContent");
+      ok(!ran.includes(1), `${label}, Run stale ${round}: the manual cell never runs (${JSON.stringify(ran)})`);
+      if (blockedCase) ok((await has(3, "stale")) && note.includes("cell 2 runs only by hand and must run first"), `${label}, Run stale ${round}: cell 4 stays stale, saying so (${note})`);
+      await freshOrRef(`${label}, Run stale ${round}`, { 3: "86" });
+    }
+    await run(1);
+    await runStale();
+    ok((await out(3)) === "86", `${label}: once the person runs it, Run stale gives Run all's 86 (${await out(3)})`);
+    await staleCells([], `${label}: nothing is stale`);
+    await removed6("/p14b.py", "/s14b.py");
+  }
+  // 3. A dependency shared by two packages (and two independent modules edited): both packages load afresh.
+  for (const [label, edits] of [
+    ["a shared dependency", [["/c14.py", "factor = 43"]]],
+    ["two independent modules", [["/s14/prices.py", "import s14, c14\nprice = s14.rate * 43"], ["/t14/charges.py", "import t14, c14\nfee = t14.rate * 43"]]],
+  ]) {
+    await fresh6();
+    await create("/c14.py", "factor = 42");
+    await create("/s14/__init__.py", "rate = 1");
+    await create("/s14/prices.py", "import s14, c14\nprice = s14.rate * c14.factor");
+    await create("/t14/__init__.py", "rate = 1");
+    await create("/t14/charges.py", "import t14, c14\nfee = t14.rate * c14.factor");
+    await set(["import s14\ns14.rate = 2", "import t14\nt14.rate = 3", "from s14.prices import price\nfrom t14.charges import fee\nprint(price, fee)", "print(s14.rate, t14.rate, price, fee)"]);
+    await runAll14();
+    ok((await out(2)) === "84 126", `${label}: before the edits (${await out(2)})`);
+    for (const e of edits) await put(...e);
+    const refs = { 2: "86 129", 3: "2 3 86 129" };
+    for (const k of [2, 0, 2]) {
+      await watchExecs();
+      await run(k);
+      ok(JSON.stringify(await execs()) === JSON.stringify([k]), `${label}: Run cell ${k + 1} runs only it (${JSON.stringify(await execs())})`);
+      await freshOrRef(`${label}, after Run cell ${k + 1}`, refs);
+    }
+    await runStale();
+    ok((await out(2)) === "86 129" && (await out(3)) === "2 3 86 129", `${label}: Run stale matches Run all (${await out(2)}, ${await out(3)}; CPython 86 129, 2 3 86 129)`);
+    await staleCells([], `${label}: nothing is stale`);
+    for (const p of ["/t14/charges.py", "/t14/__init__.py", "/t14", "/s14/prices.py", "/s14/__init__.py", "/s14", "/c14.py"]) await removed6(p);
+  }
+
+  // ---- round 14: the PROPERTY, on random action sequences (fixed seeds; a failing seed is printed): every cell shown
+  // fresh has exactly the output a fresh Run all gives from the current files, and report.txt is written only by a cell
+  // the person ran, or by Run stale running a stale cell that isn't manual. Two packages sharing a dependency, a
+  // re-export, a manual setter, a manual writer and a writer. (The reference: Run all runs every cell in page order,
+  // manual ones included: rp = 2 * F, fee = 3 * F + B.)
+  const PROP_SEEDS = (process.env.PROP_SEEDS ?? "1-24").split(",").flatMap((r) => { const [a, b = a] = r.split("-").map(Number); return Array.from({ length: b - a + 1 }, (_, i) => a + i); });
+  const PROP_STEPS = Number(process.env.PROP_STEPS ?? 10);
+  const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const propFailures = [];
+  for (const seed of PROP_SEEDS) {
+    const rand = rng(seed), log = [];
+    let F = 42, B = 0, draft = 0, failed = null;
+    await fresh6();
+    await create("/q14c.py", `factor = ${F}`);
+    await create("/q14s/__init__.py", "rate = 1");
+    await create("/q14s/prices.py", "import q14s, q14c\nprice = q14s.rate * q14c.factor");
+    await create("/q14t/__init__.py", "rate = 1");
+    await create("/q14t/charges.py", `import q14t, q14c\nfee = q14t.rate * q14c.factor + ${B}`);
+    await create("/q14r.py", "from q14s.prices import price");
+    await set([
+      "import q14s\nq14s.rate = 2",
+      "import q14t\nq14t.rate = 3",
+      'from q14s.prices import price\nwith open("report.txt","w") as f:\n    f.write("W3:" + str(price))',
+      "from q14r import price as rp\nprint(rp)",
+      "from q14t.charges import fee\nprint(fee)",
+      'import q14c\nwith open("report.txt","w") as f:\n    f.write("W6:" + str(q14c.factor))',
+    ]);
+    await makeManual(1);
+    await makeManual(2);
+    const manual = new Set([1, 2]), writers = new Set([2, 5]);
+    await runAll14();
+    await settled7();
+    for (let step = 0; step < PROP_STEPS && !failed; step++) {
+      const x = rand();
+      const staleBefore = new Set((await ev("sagebrush.notebook.cells().map((c, i) => c.el.classList.contains('stale') ? i : -1)")).filter((i) => i >= 0));
+      const reportBefore = await readText("/report.txt");
+      await watchExecs();
+      let action, legit;
+      if (x < 0.2) { F = 40 + Math.floor(rand() * 10); action = `edit factor ${F}`; await put("/q14c.py", `factor = ${F}`); legit = () => false; }
+      else if (x < 0.3) { B = Math.floor(rand() * 4); action = `edit bonus ${B}`; await put("/q14t/charges.py", `import q14t, q14c\nfee = q14t.rate * q14c.factor + ${B}`); legit = () => false; }
+      else if (x < 0.7) { const k = Math.floor(rand() * 6); action = `Run cell ${k + 1}`; await run(k); legit = (i) => i === k; }
+      else if (x < 0.9) {
+        action = "Run stale";
+        await runStaleNow();
+        legit = (i) => staleBefore.has(i) && !manual.has(i);
+      } else { draft++; action = `draft ${draft}`; await put("/report.txt", `Draft ${draft}`); legit = () => false; }
+      await settled7();
+      log.push(action);
+      const ran = await execs();
+      const wrong = ran.filter((i) => !legit(i));
+      if (wrong.length) failed = `cells ${wrong.map((i) => i + 1)} ran on "${action}" (ran ${ran.map((i) => i + 1)}; stale before ${[...staleBefore].map((i) => i + 1)})`;
+      const reportAfter = await readText("/report.txt");
+      if (!failed && reportAfter !== reportBefore && !action.startsWith("draft") && !ran.some((i) => writers.has(i) && legit(i))) failed = `report.txt changed on "${action}" with no legitimate writer (${reportBefore} -> ${reportAfter})`;
+      for (const [i, ref] of [[3, String(2 * F)], [4, String(3 * F + B)]]) {
+        if (failed) break;
+        const st = await has(i, "stale"), o = await out(i);
+        if (!st && o !== ref) failed = `cell ${i + 1} shows ${o} unmarked; Run all gives ${ref}`;
+      }
+    }
+    if (failed) propFailures.push(seed);
+    ok(!failed, `property, seed ${seed}: ${failed ? `FAILED: ${failed}; steps: ${log.join(" | ")}` : `held over ${log.length} steps`}`);
+    for (const p of ["/q14r.py", "/q14t/charges.py", "/q14t/__init__.py", "/q14t", "/q14s/prices.py", "/q14s/__init__.py", "/q14s", "/q14c.py", "/report.txt"]) await removed6(p);
+  }
+  console.log(`property seeds failing: ${JSON.stringify(propFailures)}`);
 
 
   // Apply a real confirmed page and install the bytes separately, as sync does. Bundle just the

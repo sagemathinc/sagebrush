@@ -25,17 +25,3 @@ export function affectedRoots(modules: CachedModule[], changed: Set<string>): Se
   return roots;
 }
 
-// Packages together with every package that uses one of them, transitively (a
-// module importing it, through a package __init__ or a re-export): what a reload
-// of them must evict, and whose importers it makes stale.
-export function usersClosure(modules: CachedModule[], start: Iterable<string>): Set<string> {
-  const roots = new Set(start);
-  const users = new Map<string, Set<string>>();
-  for (const { root, uses } of modules) for (const dep of uses) {
-    if (dep === root) continue;
-    if (!users.has(dep)) users.set(dep, new Set());
-    users.get(dep)!.add(root);
-  }
-  for (const root of roots) for (const user of users.get(root) ?? []) roots.add(user);
-  return roots;
-}

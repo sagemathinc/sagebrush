@@ -85,7 +85,7 @@ import { ndWarm, ndWarmAsked } from "../src/runtime/nd";
 import { R, onOptionalUse } from "../src/compile";
 import { setStreamClock } from "../src/runtime/builtins";
 import { notebookSession } from "../src/notebook-session";
-import { affectedRoots, usersClosure, type CachedModule } from "../src/notebook-modules";
+import { affectedRoots, type CachedModule } from "../src/notebook-modules";
 import { sha256Hex } from "../src/runtime/sha256";
 import { waitForLine } from "../src/stdin-wait";
 import { LIVE_DEADLINE_MS, LIVE_MAX_BYTES, waitForAnswer, type LiveAnswer } from "../src/live-data";
@@ -168,6 +168,15 @@ R.loader.search = (base: string, isPackage: boolean) => {
   namespaceDirs.push(base);
   imports.add(base + "/__init__.py");
 };
+// (module freshness, round 14: the workspace modules a run used, by name, each with the workspace modules its own
+// loading used; the scheduler checks each cell's view against what Run all would build, src/notebook-reactive.ts)
+const nameDeps = new Map<string, string[]>();
+let usedNames = new Set<string>(), loadedNames: [string, string[]][] = [], evictedNames = new Set<string>();
+function useModule(m: any, name: string) {
+  if (!name || !moduleSources.has(m)) return;
+  usedNames.add(name);
+  for (const d of nameDeps.get(name) ?? []) usedNames.add(d);
+}
 function includeModule(m: any) {
   const dep = moduleDeps.get(m);
   if (!dep) return;
@@ -184,22 +193,32 @@ R.loader.cached = (m: any, name = "") => {
     const parent = R.sysModules.$m.get(name.slice(0, dot));
     includeModule(parent);
     admitCached(parent, name.slice(0, dot));
+    useModule(parent, name.slice(0, dot));
   }
   admitCached(m, name);
+  useModule(m, name || String(m?.__name__ ?? ""));
 };
 // Remember a module's own search and the imports its initialization used.
 // Pass them to the enclosing import (or cell), even on an ImportError.
 const loadModule = R.loader.load;
 R.loader.load = (name: string) => {
-  const outer = imports, outerRoots = roots, dirs = namespaceDirs, outerFound = found;
+  const outer = imports, outerRoots = roots, dirs = namespaceDirs, outerFound = found, outerUsed = usedNames;
   imports = new Set();
   roots = new Set();
   namespaceDirs = [];
   found = new Set();
+  usedNames = new Set();
   loading.add(name);
   try {
     const m = loadModule(name);
-    if (m && found.size) moduleSources.set(m, new Set(found));
+    if (m && found.size) {
+      moduleSources.set(m, new Set(found));
+      // (a workspace module loaded: its code ran now, with these workspace modules)
+      usedNames.delete(name);
+      nameDeps.set(name, [...usedNames]);
+      loadedNames.push([name, [...usedNames]]);
+      usedNames.add(name);
+    }
     // Only without a regular module can a directory alone supply a
     // namespace package, including a missing parent of a dotted import.
     if (m === null || m.$ns) for (const dir of namespaceDirs) imports.add(dir);
@@ -219,6 +238,8 @@ R.loader.load = (name: string) => {
     namespaceDirs = dirs;
     for (const p of found) outerFound.add(p);
     found = outerFound;
+    for (const n of usedNames) outerUsed.add(n);
+    usedNames = outerUsed;
   }
 };
 
@@ -233,26 +254,27 @@ function cachedModules(): CachedModule[] {
   return modules;
 }
 const changedModules = new Set<string>();
-// (the packages this run loaded afresh before it ran: a change's, or the scheduler's `evict`)
-let reloaded = new Set<string>();
-// (only the workspace's own packages: a library module is never loaded afresh)
-// (with every workspace package that uses one of them, transitively: usersClosure)
-function evictPackages(evict: string[]) {
-  const roots = usersClosure(cachedModules(), evict);
-  for (const [name, mod] of [...R.sysModules.$m]) {
-    if (typeof name === "string" && roots.has(name.split(".")[0]) && moduleSources.has(mod)) dictDelete(R.sysModules, name);
+// (the modules the scheduler asks to load afresh before an explicit run: loaded before a cell above ran that may have
+// changed what their loading read; with every cached workspace module that used one of them, transitively)
+function evictModules(evict: string[]) {
+  const gone = new Set(evict);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [n, deps] of nameDeps) if (!gone.has(n) && deps.some((d) => gone.has(d))) { gone.add(n); grew = true; }
   }
-  for (const r of roots) reloaded.add(r);
+  for (const name of gone) {
+    const mod = R.sysModules.$m.get(name);
+    if (mod !== undefined && moduleSources.has(mod)) { dictDelete(R.sysModules, name); evictedNames.add(name); }
+  }
   cacheChanged = true;
 }
 function forgetChangedModules() {
   if (!changedModules.size) return;
   const stale = affectedRoots(cachedModules(), changedModules);
-  for (const r of stale) reloaded.add(r);
   if (stale.size) {
     cacheChanged = true;
-    for (const name of R.sysModules.$m.keys()) {
-      if (typeof name === "string" && stale.has(name.split(".")[0])) dictDelete(R.sysModules, name);
+    for (const name of [...R.sysModules.$m.keys()]) {
+      if (typeof name === "string" && stale.has(name.split(".")[0])) { dictDelete(R.sysModules, name); evictedNames.add(name); }
     }
   }
   changedModules.clear();
@@ -317,11 +339,12 @@ const session = notebookSession((m) => postMessage(m), {
       // (a reactive run is explicit only when the scheduler says so: the person's; a plain run, a non-reactive
       // notebook's or the Console's, is always the person's)
       explicitRun = !m.mangle || m.explicit === true;
-      reloaded = new Set();
+      usedNames = new Set();
+      loadedNames = [];
+      evictedNames = new Set();
       if (m.mangle && explicitRun) {
-        // (packages the scheduler asks to load afresh: their state is out of page order, and this explicit Run stale or
-        // Run all reruns every importer of them)
-        if (Array.isArray(m.evict)) evictPackages(m.evict.filter((r: unknown): r is string => typeof r === "string"));
+        // (modules the scheduler asks to load afresh: loaded before a cell above this one ran)
+        if (Array.isArray(m.evict)) evictModules(m.evict.filter((r: unknown): r is string => typeof r === "string"));
         forgetChangedModules();
       } else if (!m.mangle && m.cell) changedModules.clear();
       refused = new Map();
@@ -347,10 +370,12 @@ const session = notebookSession((m) => postMessage(m), {
         ...(missing.size ? { found: [...reads].filter((p) => !missing.has(p)) } : {}),
         ...(sources.size ? { sources: [...sources] } : {}),
         ...(refused.size ? { refused: [...refused.keys()] } : {}),
-        ...(reloaded.size ? { reloaded: [...reloaded] } : {}),
+        ...(usedNames.size ? { mods: [...usedNames] } : {}),
+        ...(loadedNames.length ? { loaded: loadedNames } : {}),
+        ...(evictedNames.size ? { evicted: [...evictedNames] } : {}),
       };
       cacheChanged = false;
-      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache || refused.size || reloaded.size ? { files } : {}) };
+      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache || refused.size || usedNames.size || evictedNames.size ? { files } : {}) };
     },
   },
 });
