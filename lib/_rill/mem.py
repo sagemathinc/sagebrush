@@ -103,11 +103,34 @@ for _t, _b in (("logical", 4), ("integer", 4), ("double", 9), ("character", 4)):
     NOUNS["packed " + _t] = NOUNS[_t]
 
 
-def number_text_headroom():
-    """Bytes a string may need beyond ELEMENT_BYTES["character"] when it is a number's text at the session's scipen:
-    0 at the default, up to about 285 at options(scipen = 340) or more (a fixed layout's longest text)."""
+# (strings made from numbers: a number's text can be long at a large scipen, at options(scipen = 999) each of 1e300 is
+# 301 characters, R 4.5.3, and a complex value's has two such parts; reserved as these types, a string's allowance
+# plus room for the longest text at the session's scipen, none at the default; strings that already exist are
+# "character" and pay nothing more)
+TEXT_PARTS = {"number text": 1, "complex text": 2}
+
+
+def element_bytes(type):
+    parts = TEXT_PARTS.get(type)
+    if parts is None:
+        return ELEMENT_BYTES[type]
     from .fmt import session_scipen
-    return max(0, 25 + min(max(session_scipen(), 0), 340) - 80)
+    longest = parts * (25 + min(max(session_scipen(), 0), 340)) + parts - 1
+    # (the characters a string's allowance doesn't already cover, and a quarter more: long strings leave no slack for
+    # what is built around them, a match() table's index or factor()'s level keys, which short ones absorb)
+    return ELEMENT_BYTES["character"] + max(0, longest - 80) * 5 // 4
+
+
+def _plain(type):
+    return "character" if type in TEXT_PARTS else type
+
+
+def as_type(v, to):
+    """The type to reserve for v's elements turned into `to`: a number's text when doubles or complex values become
+    strings, else `to`."""
+    if to == "character" and getattr(v, "type", None) in ("double", "complex"):
+        return "complex text" if v.type == "complex" else "number text"
+    return to
 
 
 def reserve(n, type, *temporaries, extra_bytes=0):
@@ -115,18 +138,13 @@ def reserve(n, type, *temporaries, extra_bytes=0):
     (count, type) it holds at the same time (coerced copies of its operands, element strings), plus extra_bytes
     (counts are Python ints).  R's message names the result's size, as R would allocate it."""
     n = max(0, int(n))
-    nbytes = n * ELEMENT_BYTES[type] + int(extra_bytes)
-    strings = n if type == "character" else 0
+    nbytes = n * element_bytes(type) + int(extra_bytes)
     for count, t in temporaries:
-        nbytes += max(0, int(count)) * ELEMENT_BYTES[t]
-        if t == "character":
-            strings += max(0, int(count))
-    # (a string may be a number's text, which a large scipen makes long: at options(scipen = 999) each of 1e300 is 301
-    # characters, R 4.5.3; each string counted above gets room for the longest such text beyond what it already has)
-    nbytes += strings * number_text_headroom()
+        nbytes += max(0, int(count)) * element_bytes(t)
     # (R's message names the result vector; an operation without one, cat or print, names its whole need)
-    return Reservation(nbytes, n * R_ELEMENT_BYTES[type] if n else nbytes, "A vector of %d %s" % (n, NOUNS[type]) if n
-                       else "Formatting %d bytes of output" % nbytes)
+    plain = _plain(type)
+    return Reservation(nbytes, n * R_ELEMENT_BYTES[plain] if n else nbytes,
+                       "A vector of %d %s" % (n, NOUNS[plain]) if n else "Formatting %d bytes of output" % nbytes)
 
 
 def open_bytes():

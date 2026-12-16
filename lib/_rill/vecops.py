@@ -474,7 +474,8 @@ def _match_positions(x, table):
 def _match_reserve(x, table, rtype):
     """match's whole peak: the result, both operands coerced to the common type, and the table's index."""
     t = x.type if ORDER.index(x.type) >= ORDER.index(table.type) else table.type
-    return mem.reserve(len(x.data), rtype, (len(x.data), t), (len(table.data), t), (len(table.data), "integer"))
+    return mem.reserve(len(x.data), rtype, (len(x.data), mem.as_type(x, t)), (len(table.data), mem.as_type(table, t)),
+                       (len(table.data), "integer"))
 
 
 def _as_int1(sess, v, call):
@@ -569,8 +570,9 @@ def _match(sess, call, args, x, table):
         # (an element of x among incomparables matches nothing: match(1, 1:2, incomparables = 1) is NA; the
         # incomparables coerced to the comparison's type, and their keys reserved with the rest)
         t = x.type if ORDER.index(x.type) >= ORDER.index(table.type) else table.type
-        with mem.reserve(len(x.data), "integer", (len(x.data), t), (len(x.data), t), (len(table.data), t),
-                         (len(table.data), "integer"), (len(inc.data), t)):
+        with mem.reserve(len(x.data), "integer", (len(x.data), mem.as_type(x, t)), (len(x.data), mem.as_type(x, t)),
+                         (len(table.data), mem.as_type(table, t)), (len(table.data), "integer"),
+                         (len(inc.data), mem.as_type(inc, t))):
             bad = _incomparable_keys(inc, t)
             from .base import coerce
             xs = x.data if x.type == t else coerce(x, t)

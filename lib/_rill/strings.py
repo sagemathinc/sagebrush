@@ -225,7 +225,7 @@ def nchar(sess, call, args):
     # options(scipen = 999))
     n = len(x.data) if isinstance(x, RVector) else 0
     text = n if isinstance(x, RVector) and x.type != "character" else 0
-    with mem.reserve(n, "integer", (text, "character")):
+    with mem.reserve(n, "integer", (text, mem.as_type(x, "character"))):
         data = _as_chars(x, "nchar()")
         return _keep_names("integer", [None if s is None else len(s) for s in data], x)
 

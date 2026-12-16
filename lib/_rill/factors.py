@@ -123,7 +123,8 @@ def factor(sess, call, args, force_ordered=False):
     # (the codes, the values as strings, the levels, and when they are sorted the levels' collation keys, at most
     # one a value)
     sorting = x.type == "character" and _arg(args, "levels") is MISSING and not was_factor
-    with collate.Sorting(lambda extra: mem.reserve(n, "integer", (n, "character"), (n, "character"), extra_bytes=extra),
+    text = mem.as_type(x, "character")
+    with collate.Sorting(lambda extra: mem.reserve(n, "integer", (n, text), (n, text), extra_bytes=extra),
                          x.data if sorting else []) as skey:
         values = _strings(x, "factor()")
         lv = _arg(args, "levels")

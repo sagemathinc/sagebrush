@@ -517,7 +517,9 @@ def ifelse(sess, call):
                 raise NotSupported("ifelse with a non-atomic branch")
             used[which] = value
         kind = max((v.type for v in used.values()), key=RANK.__getitem__, default="logical")
-        with mem.reserve(n, kind):
+        # (a numeric branch made strings is its text, long at a large scipen: the widest branch's, mem.as_type)
+        rtype = max((mem.as_type(v, kind) for v in used.values()), key=mem.element_bytes, default=kind)
+        with mem.reserve(n, rtype):
             out = []
             for i, flag in enumerate(mask):
                 v = used.get(flag)
