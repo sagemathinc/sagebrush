@@ -559,12 +559,13 @@ export function decompressLimited(data: Uint8Array, limit: number): [Uint8Array,
   return [out, end + 4];
 }
 
-/** A valid zlib stream of stored (uncompressed) blocks. */
+/** A valid zlib stream of stored (uncompressed) blocks, with zlib's header for
+ *  the default level (78 9c: a 32K window, FLEVEL 2), as zlib.compress(data). */
 export function compress(data: Uint8Array): Uint8Array {
   const nblocks = Math.max(1, Math.ceil(data.length / 65535));
   const out = new Uint8Array(2 + data.length + nblocks * 5 + 4);
   out[0] = 0x78;
-  out[1] = 0x01;
+  out[1] = 0x9c;
   let op = 2;
   for (let b = 0; b < nblocks; b++) {
     const start = b * 65535, len = Math.min(65535, data.length - start);
