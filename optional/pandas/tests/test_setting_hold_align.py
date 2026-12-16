@@ -560,7 +560,7 @@ for name, make, key, value in [
 
 # (a Series with missing values set into the int64 column of a one-column frame: by a list of columns, pandas' one
 # block refuses it with a TypeError; by one column label, a frame as the constructor built it becomes float64;
-# all the rows by ":" refuse it. Round 5: numeric-review's row-subset witnesses)
+# all the rows by ":" refuse it. Round 5: the numeric review's row-subset witnesses)
 def dsub():
     f = D({"a": [1, 2, 3, 4], "b": [1.5, 2.5, 3.5, 4.5]}, index=list("wxyz"))
     f["e"] = [7, 8, 9, 10]
