@@ -1213,7 +1213,7 @@ class Expression:
         """
         return symbolic_sum(self, *args, **kw)
 
-    def gradient(self, vars=None):
+    def gradient(self, variables=None):
         """The gradient (in the variables, or the given ones).
 
         EXAMPLES::
@@ -1228,10 +1228,12 @@ class Expression:
             ((3*y^2), ())
             sage: (x^2 + y^3).gradient(v for v in [y, x])
             (3*y^2, 2*x)
+            sage: (x^2 + y^3).gradient(variables=[y])
+            (3*y^2)
         """
         from _sage_matrix import vector
         # (only None means all the variables: an empty list asks for no derivatives, a vector of rank 0 over ZZ)
-        vs = self.variables() if vars is None else list(vars)
+        vs = self.variables() if variables is None else list(variables)
         if not len(vs):
             from _sage_poly import ZZ
             return vector(ZZ, [])
@@ -5375,7 +5377,7 @@ def _zero_base(b):
 ln = log
 
 
-def function(name, nargs=None, latex_name=None, **kwds):
+def function(name, *, nargs=None, latex_name=None, **kwds):
     """function('f'): an undefined symbolic function f(x), also defined in __main__, as var() defines its
     variables; function('f g') gives a tuple of them.
 
@@ -5387,6 +5389,13 @@ def function(name, nargs=None, latex_name=None, **kwds):
         diff(f(x), x)
         sage: a, b = function('foo bar'); foo(2), bar(1)
         (foo(2), bar(1))
+
+    Its options (nargs, latex_name, ...) are keywords only, as in Sage::
+
+        sage: function('foo', 1, 'bar')
+        Traceback (most recent call last):
+        ...
+        TypeError: ...
     """
     names = name.replace(",", " ").split() if isinstance(name, str) else [name]
     out = []
