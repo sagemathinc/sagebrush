@@ -451,3 +451,51 @@ test("text multialignment and rotation edge cases as matplotlib's (Codex on #162
   const out = run(["-c", "import matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt, io, collections\nimport numpy as np\ndef t(name, make, fmt=\"png\"):\n    try:\n        fig, ax = plt.subplots(); make(ax)\n    except Exception as e:\n        print(name, \"make !!\", type(e).__name__, str(e)[:100]); plt.close(\"all\"); return\n    try:\n        b = io.BytesIO(); fig.savefig(b, format=fmt); print(name, fmt, \"saved\")\n    except Exception as e:\n        print(name, fmt, \"save !!\", type(e).__name__, str(e)[:100])\n    plt.close(\"all\")\nfor fmt in (\"png\", \"svg\"):\n    t(\"multialignment=top multiline\", lambda ax: ax.text(0, 0, \"a\\nb\", multialignment=\"top\"), fmt)\n    t(\"multialignment=top oneline\", lambda ax: ax.text(0, 0, \"a\", multialignment=\"top\"), fmt)\n    t(\"annotate multialignment=top\", lambda ax: ax.annotate(\"a\\nb\", (0, 0), multialignment=\"top\"), fmt)\n    t(\"rotation inf\", lambda ax: ax.text(0, 0, \"a\", rotation=float(\"inf\")), fmt)\n    t(\"rotation -inf\", lambda ax: ax.text(0, 0, \"a\", rotation=float(\"-inf\")), fmt)\n    t(\"rotation nan\", lambda ax: ax.text(0, 0, \"a\", rotation=float(\"nan\")), fmt)\nt(\"ma=None\", lambda ax: ax.text(0, 0, \"a\", ma=None))\nt(\"multialignment=None\", lambda ax: ax.text(0, 0, \"a\", multialignment=None))\nt(\"ma=UserString\", lambda ax: ax.text(0, 0, \"a\", ma=collections.UserString(\"right\")))\nt(\"ma=np.array\", lambda ax: ax.text(0, 0, \"a\", ma=np.array(\"right\")))\nt(\"ma=UserString multiline\", lambda ax: ax.text(0, 0, \"a\\nbb\", ma=collections.UserString(\"right\")))\nt(\"rotation np.bool_\", lambda ax: ax.text(0, 0, \"a\", rotation=np.bool_(True)))\nt(\"rotation True\", lambda ax: ax.text(0, 0, \"a\", rotation=True))\nt(\"rotation np.float32\", lambda ax: ax.text(0, 0, \"a\", rotation=np.float32(30)))\nt(\"annotate ma=None\", lambda ax: ax.annotate(\"a\", (0, 0), ma=None))\n"]);
   assert.equal(out, "multialignment=top multiline png save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nmultialignment=top oneline png save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nannotate multialignment=top png save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nrotation inf png save !! ValueError cannot convert float NaN to integer\nrotation -inf png save !! ValueError cannot convert float NaN to integer\nrotation nan png save !! ValueError cannot convert float NaN to integer\nmultialignment=top multiline svg save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nmultialignment=top oneline svg save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nannotate multialignment=top svg save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nrotation inf svg saved\nrotation -inf svg saved\nrotation nan svg saved\nma=None make !! ValueError None is not a valid value for align. Supported values are 'center', 'right', 'left'\nmultialignment=None png saved\nma=UserString png saved\nma=np.array png saved\nma=UserString multiline png saved\nrotation np.bool_ make !! ValueError rotation must be 'vertical', 'horizontal' or a number, not True\nrotation True png saved\nrotation np.float32 png saved\nannotate ma=None make !! ValueError None is not a valid value for align. Supported values are 'center', 'right', 'left'\n");
 });
+
+test("Annotation.set_position in textcoords' units, as matplotlib's: points scaled to pixels (issue #13518, item 1)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, axes off: the rows and columns of a "Q" annotated at (.5, .5) from
+  // xytext (0, 0), then moved by set_position. Before, "axes points" and "figure points" took the position as
+  // pixels: (72, 72) axes points drew at columns 123-131. Within 2 px)
+  const want: Record<string, number[]> = {
+    "axes points": [240, 251, 151, 159], "figure points": [290, 301, 201, 209], "axes pixels": [290, 301, 151, 159],
+    "axes fraction": [115, 126, 126, 134], "offset points": [240, 251, 251, 259], "offset fontsize": [162, 173, 243, 251],
+    "points arrow": [202, 251, 151, 197],
+  };
+  const out = run(["-c", `import io
+import matplotlib.pyplot as plt
+import numpy as np
+def png(f):
+    fig = plt.figure(figsize=(4, 4), dpi=100)
+    ax = fig.add_axes([.125, .125, .75, .75])
+    ax.axis("off")
+    f(ax)
+    b = io.BytesIO()
+    fig.savefig(b, format="png", dpi=100)
+    plt.close(fig)
+    b.seek(0)
+    return plt.imread(b)[..., :3]
+def mk(tc, pos, **kw):
+    def f(ax):
+        a = ax.annotate("Q", (.5, .5), xytext=(0, 0), textcoords=tc, **kw)
+        a.set_position(pos)
+    return f
+cases = [
+    ("axes points", mk("axes points", (72, 72))),
+    ("figure points", mk("figure points", (144, 72))),
+    ("axes pixels", mk("axes pixels", (100, 50))),
+    ("axes fraction", mk("axes fraction", (.25, .75))),
+    ("offset points", mk("offset points", (36, -36))),
+    ("offset fontsize", mk("offset fontsize", (3, 2))),
+    ("points arrow", mk("axes points", (72, 72), arrowprops=dict(arrowstyle="-"))),
+]
+for name, f in cases:
+    r, c = np.nonzero(png(f).sum(axis=2) < 0.9)
+    print(name + ":", int(r.min()), int(r.max()), int(c.min()), int(c.max()))`]);
+  const lines = out.trim().split("\n");
+  assert.equal(lines.length, 7);
+  for (const line of lines) {
+    const [name, rest] = line.split(": ");
+    const got = rest.split(" ").map(Number);
+    assert.ok(got.every((g, i) => Math.abs(g - want[name][i]) <= 2), line + " (Matplotlib: " + want[name].join(" ") + ")");
+  }
+});

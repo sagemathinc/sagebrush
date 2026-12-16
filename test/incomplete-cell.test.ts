@@ -38,6 +38,9 @@ const INCOMPLETE: [string, number, string, number][] = [
   ["s = '''abc", 1, "s = '''abc", 4],
   ["print(1)\ndef f():", 2, "def f():", 8],
   ["@decorator", 1, "@decorator", 10],
+  // (a bracket left open on a line ending in a comment, #6472, #7726)
+  ["x = (1 # comment", 1, "x = (1 # comment", 16],
+  ["def f(x=  # c", 1, "def f(x=  # c", 13],
   // (a single-quoted string whose line ends in a backslash, at the string's start as a triple-quoted one; and a cell
   //  typed with a line break after its last backslash, as CPython 3.14.10 compiles them with incomplete input allowed)
   ["s = 'hello\\", 1, "s = 'hello\\", 4],
@@ -86,6 +89,13 @@ test("notebook: more incomplete shapes, and code wrong before or inside an unfin
   for (const code of ["@dec(\n  1\n)", "@dec\n# comment", "def f():\n    @dec", "s = f\'\'\'abc", "s = t\'\'\'abc", "def f(x: '😀'):", "def f():  # 😀",
     "try:\n    pass", "def f():\n    if x:", "x = [1,\n 2", "if x:\n    pass\nelif y:", "x = 1 \\", "lambda: (", "f(a,\n  b,", "try:",
     "x = {1:", "x = [i for i in", "x = (1 +", "def f(x=", "x = f\"{1 +", "class A(B", "if (a and", "f(x)(", "d = {\"a\": [1,",
+    // (the last line ending in a comment or a backslash, the brackets still open: #6472)
+    "x = [1,  # c", "x = (1 +  # c", "class A(B  # c", "x = {1:  # c", "f(a,\n  b,  # c", "x = (\n  # c", "if (a and  # c\n  b  # d", "x = (1  #",
+    "x = ('#'  # c", "x = (1  # c \\", "x = (1 + \\", "x = [1, \\", "x = f\"{1 +  # c", "x = f\"{1 +  # c}\"", "x = f\"{1 \\",
+    // (an f-string's field left open inside brackets, perhaps ending in a comment; a comment holding U+2028 or U+2029,
+    //  which Python doesn't read as a line break)
+    "print(f\"{1 +", "x = [f\"{1 +", "d = {\"a\": f\"{1 +", "x = (f\"{1 + # c", "x = [1, f\"{1 +  # c}\"",
+    "x = f\"{1 + # a\u2028b", "x = f\"{1 + # a\u2029b", "x = (1 # a\u2028b", "try:  # a\u2028b", "try:  # a\u2029b",
     "s = \"hello\\", "s = b'a\\", "s = rb'a\\", "x = [1, 'a\\", "s = 'a'\nt = 'b\\", "if x:\n    s = 'a\\", "s = 'a\\\\\\", "s = 'hello\\\n",
     "s = 'hello\\\r\n", "f('a\\\n", "print(42) \\\r\n", "return 1 \\\n", "def f():\n    return 1 \\\n", "x = [1,\n 2 \\", "@dec \\", "for x in \\",
     "x = 1; \\", "print(1)\nx = 1 +\\\n"]) {
@@ -94,6 +104,8 @@ test("notebook: more incomplete shapes, and code wrong before or inside an unfin
   for (const [code, ename, evalue] of [["@", "SyntaxError", "invalid syntax"], ["@dec +", "SyntaxError", "invalid syntax"], ["x = (1 2", "SyntaxError", "'(' was never closed"],
     ["x = 1 +\ns = \'\'\'abc", "SyntaxError", "unterminated triple-quoted string literal (detected at line 2)"], ["print(\'\'\'a\nb\'\'\'\nfor i in x:", "SyntaxError", "'(' was never closed"],
     ["x = 1 +", "SyntaxError", "invalid syntax"], ["f(1 2", "SyntaxError", "'(' was never closed"], ["x = f\"abc", "SyntaxError", "unterminated f-string literal (detected at line 1)"],
+    ["x = (1 2  # c", "SyntaxError", "'(' was never closed"], ["x = (1  # c\n2", "SyntaxError", "'(' was never closed"], ["x = (1 2 \\", "SyntaxError", "'(' was never closed"],
+    ["x = 1 +  # c", "SyntaxError", "invalid syntax"], ["print(f\"{1 2", "SyntaxError", "'{' was never closed"],
     ["s = f'a\\", "SyntaxError", "unterminated f-string literal (detected at line 1)"], ["s = t'a\\", "SyntaxError", "unterminated t-string literal (detected at line 1)"],
     ["s = 'a\\\\", "SyntaxError", "unterminated string literal (detected at line 1)"], ["s = 'a\\\nb", "SyntaxError", "unterminated string literal (detected at line 2)"],
     ["s = 'hello\\\n\n", "SyntaxError", "unterminated string literal (detected at line 2)"], ["x = 1 +\ns = 'a\\", "SyntaxError", "unterminated string literal (detected at line 2)"],

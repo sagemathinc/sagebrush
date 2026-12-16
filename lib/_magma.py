@@ -52,6 +52,12 @@ class _UserError(MagmaError):
     """Raised by Magma's `error` statement: reported without the source line."""
 
 
+class _UserErrorAt(MagmaError):
+    """A runtime error Magma reports as "User error: ..." (not "Runtime
+    error"), at its source line, as a collection literal with no valid
+    universe is: a file stops there, as at a runtime error."""
+
+
 _pos = [0, 0]
 
 
@@ -438,7 +444,8 @@ def _report(e, line, col):
         frames, body, lines = _frames(e)
         line, col = getattr(e, "pos", None) or body or (line, col)
         # Magma wraps the message at 80 columns, as it prints values
-        text = "Runtime error%s: %s" % (" in " + where if where else "", msg)
+        text = ("User error: %s" % msg if isinstance(e, _UserErrorAt)
+                else "Runtime error%s: %s" % (" in " + where if where else "", msg))
         _sys.stdout.write("%s%s\n%s" % (_where(line, col, _frames_text(frames), lines if frames else None), _wrap(text, 0, 0), blank))
     if _src[2] != "session":
         raise SystemExit(1)
@@ -1395,9 +1402,30 @@ def _cyc_items(items, where):
     return _nf_items(items, c.parent(), "seq")
 
 
+def _no_common_universe(items, kind):
+    """Magma refuses a collection literal (or comprehension) written without
+    a universe whose elements have none in common (#2961): strings,
+    categories, booleans and sequences (ranges among them) coerce into
+    nothing else, so one of them beside an element of another kind has no
+    universe ([3, "4"], [3, true], [3, [4]], [3, [4..5]], ["a", Type(3)])."""
+    seen = None
+    for x in items:
+        if x is _UNDEF:
+            continue
+        # (a range is a sequence of integers, SeqEnum[RngIntElt] as Magma has it; a category, Type(3), is no
+        # string, though Sagebrush keeps its name as one)
+        f = ("str" if type(x) is str else "cat" if isinstance(x, _Cat) else "bool" if isinstance(x, bool)
+             else "seq" if isinstance(x, (MSeq, MRange)) else "other")
+        if seen is None:
+            seen = f
+        elif f != seen:
+            raise _UserErrorAt("Could not find a valid universe for the %s" % kind)
+
+
 def _seq(items, universe=None):
     items = list(items)
     if universe is None:
+        _no_common_universe(items, "sequence")
         items = _cyc_items(items, "[ ... ]")
     if universe is None and any(isinstance(x, _MResElt) for x in items):
         items = _res_items(items, None, "seq")
@@ -1440,6 +1468,7 @@ def _set_universe(items):
 def _set(items, universe=None, derived=False):
     items = list(items)
     if universe is None:
+        _no_common_universe(items, "set")
         items = _zq_items(_cyc_items(items, "{ ... }"), "{ ... }")
     items = _into_universe(list(items), universe, "set")
     inf = _infer_from(items) if universe is None else None
@@ -1454,6 +1483,7 @@ def _set(items, universe=None, derived=False):
 def _iset(items, universe=None, derived=False):
     items = list(items)
     if universe is None:
+        _no_common_universe(items, "indexed set")
         items = _zq_items(_cyc_items(items, "{@ ... @}"), "{@ ... @}")
     items = _into_universe(list(items), universe, "indexed")
     inf = _infer_from(items) if universe is None else None
@@ -1468,6 +1498,7 @@ def _iset(items, universe=None, derived=False):
 def _mset(items, universe=None, derived=False):
     items = list(items)
     if universe is None:
+        _no_common_universe(items, "multiset")
         items = _zq_items(_cyc_items(items, "{* ... *}"), "{* ... *}")
     items = _into_universe(list(items), universe, "multi")
     inf = _infer_from(items) if universe is None else None
@@ -8842,6 +8873,12 @@ def _ffpoly_check(op, a, b, pos):
                 raise MagmaError("Bad argument types\nArgument types given: RngUPolElt[FldFin], RngUPolElt[FldFin]", "'%s'" % o, True, pos)
             raise _bad_types(op, (a, b), pos)
         if _int(y):
+            if y < 0 and op == "^:=" and x.p.degree() != 0:
+                # (f ^:= -1 asks for an inverse, which a polynomial of
+                # positive degree (or 0) doesn't have: Magma's words there
+                # differ from f^-1's, #2961; a nonzero constant's stay
+                # f^-1's below)
+                raise MagmaError("Argument 1 is not invertible", "'^:='", True, pos)
             if y < 0:
                 raise MagmaError("Argument 2 (%d) should be >= 0" % y, "'%s'" % o, True, pos)
             return
@@ -9549,7 +9586,10 @@ def _lcm(name, args):
         args = tuple(args[0])
     if any(isinstance(a, _MFFPoly) for a in args):
         return _ffp_gcd(args, lcm=True, name=name)
-    if not all(_int(a) or isinstance(a, _sp.Polynomial) for a in args):
+    # (a rational beside a polynomial over the rationals is the ring's
+    # constant: LCM(z, 1/2) is z, as Magma's, #2961)
+    qx = any(isinstance(a, _sp.Polynomial) and a.parent().base_ring() == _sp.QQ for a in args)
+    if not all(_int(a) or isinstance(a, _sp.Polynomial) or (qx and isinstance(a, (_Fraction, _sa.Rational))) for a in args):
         raise _bad_types(name, given)
     if any(isinstance(a, _sp.Polynomial) for a in args):
         args = _zq_lift(_zq_items(list(args), "'%s'" % name))  # (Z[x]'s with Q[x]'s: in Q[x])
