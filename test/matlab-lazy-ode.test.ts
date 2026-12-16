@@ -16,6 +16,9 @@ const CODES: Record<string, string> = {
   "an argument error's message": "try, ode45(@(t, y) -y, 'a', 1), catch e, disp(e.message), end",
   "exist and which before the first call": "disp(exist('ode45')); disp(exist('deval')); w = which('ode23'); disp(~isempty(w)); o = odeset(); disp(isstruct(o))",
   "a sparse initial value": "[t, y] = ode45(@(t, y) -y, [0 1], sparse(1)); fprintf('%.6f %d\\n', full(y(end)), issparse(y))",
+  // (activation leaves the stubs unwrapped, so an argument-count error comes before a huge sparse argument is
+  // expanded, through the stub as directly; Codex on #17202)
+  "an argument count with a huge sparse argument": "s = sparse(1000000, 100000); try, odeget(s), catch e, disp(e.identifier), end",
   "a handle to a built-in": "f = @ode23; disp(func2str(f)); [t, y] = f(@(t, y) -y, [0 1], 1); fprintf('%.4f\\n', y(end))",
 };
 

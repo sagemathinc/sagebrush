@@ -14761,7 +14761,8 @@ def _lazy_family(module, names):
     expanding wrappers, it is wrapped as the start's built-ins are (_lazy_loaded)"""
     _LAZY_FAMILIES[module] = tuple(names)
     for n in names:
-        _B[n] = _lazy_builtin(module, n)
+        b = _B[n] = _lazy_builtin(module, n)
+        b.f._lazy_family = True  # left unwrapped by _matlab_sparse.activate(): _lazy_loaded wraps the real one
 
 
 def _lazy_loaded(module):
