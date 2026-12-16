@@ -12,7 +12,7 @@ Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
 name (design §8.1).
 """
 
-from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, Sym, RVector, SpecialFrame, chr_, has_class, lgl, sym
+from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, ShownCall, Sym, RVector, SpecialFrame, chr_, has_class, lgl, sym
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
@@ -72,21 +72,6 @@ class _Frame:
         self.closure = closure
         self.call = call
         self.via_recall = via_recall
-
-
-class _AliasCall(Lang):
-    """A builtin's call through another name (g <- mean; g(x)): the builtin's own call for its lookup, and written,
-    the call as written, which R names in a warning (R 4.5.3: g(as.integer("a")) warns in g(as.integer("a"))).
-    alias is the name it was called by when that differs from the builtin's, which R writes for the builtin's frame
-    on the "Calls:" line (R 4.5.3, a black box: r <- read.csv; r(text = "") gives "Calls: r -> read.table"), else
-    None (_aliased)."""
-    __slots__ = ("written", "alias")
-
-    def __init__(self, fn, args, written):
-        Lang.__init__(self, fn, args)
-        self.written = written
-        wfn = getattr(written, "fn", None)
-        self.alias = wfn.name if isinstance(wfn, Sym) and wfn.name != fn.name else None
 
 
 class EnvFrame:
@@ -165,9 +150,11 @@ class Callback:
         self.frame_names = frame_names
 
     @staticmethod
-    def call(target, args):
-        return Lang(target, [(tag, value if isinstance(value, _Promise) or value is MISSING else _Literal(value))
-                             for tag, value in args])
+    def call(target, args, shown=None):
+        """target applied to args; shown, the call R's own code makes instead, which names it (ShownCall)."""
+        args = [(tag, value if isinstance(value, _Promise) or value is MISSING else _Literal(value))
+                for tag, value in args]
+        return Lang(target, args) if shown is None else ShownCall(target, args, shown)
 
     @staticmethod
     def in_environment(expr, env, returns=False):
@@ -665,8 +652,8 @@ class Session:
             return self._enter_closure(target, call, konts)
         if isinstance(target, RBuiltin):
             if target.name == "ifelse":
-                return self._closure_special(target.name, _AliasCall(sym(target.name), call.args, call), konts)
-            return self._enter_builtin(target.name, _AliasCall(sym(target.name), call.args, call), konts)
+                return self._closure_special(target.name, _named_call(target.name, call), konts)
+            return self._enter_builtin(target.name, _named_call(target.name, call), konts)
         raise RError("attempt to apply non-function")
 
     def _enter_closure(self, closure, call, konts, recall=None):
@@ -911,7 +898,7 @@ class Session:
                 frame = k[1]
                 if frame.via_recall:
                     frames.append("Recall")
-                frames.append(getattr(frame.call.fn, "name", "<Anonymous>"))
+                frames.append(getattr((getattr(frame.call, "shown", None) or frame.call).fn, "name", "<Anonymous>"))
             elif k[0] == "callback" and k[1].frame_call is not None:
                 frames.extend(_aliased(k[1].frame_call, k[1].frame_names
                                        or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),)))
@@ -975,7 +962,7 @@ class Session:
         return self._callback_call() or (self.frame.call if self.frame is not None else None)
 
     def _context_call(self):
-        """The call a builtin's call-less warning is under, as R names it (R 4.5.3, rill-tests/errfmt/test_4.R): the
+        """The call a builtin's call-less warning is under, as R names it (R 4.5.3, rill-tests/errfmt/test_5.R): the
         innermost function running, a promise's forcing included (f(as.integer("a")) is under f's call), a builtin
         that is a closure in R while its arguments run (mean(as.integer("a"))), or a closure-in-R builtin's frame
         call; None at top level.  A function or builtin a builtin called (lapply()'s FUN,
@@ -1234,7 +1221,8 @@ class Session:
         written = e
         args = self._expand_dots(e.args, builtin=True)
         if args != e.args:
-            e = Lang(e.fn, args)
+            # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN")
+            e = _AliasCall(name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
         f = self.function(name, e)
         if name == "$":
             if len(args) != 2:
@@ -1569,6 +1557,40 @@ class Shortened(str):
     "outermost ... inner", standing for the frames between them, which it knew (_calls_line).  A function's own
     name may hold " ... " too (`a ... b`), and is a single frame."""
     __slots__ = ()
+
+
+class _AliasCall(ShownCall):
+    """A builtin's call whose caller named it otherwise, as R's sys.call() names it: through another name (r <-
+    read.csv; r(text = "")), as an apply's FUN (lapply(1, lapply, f)), or by a function value rather than a name
+    (do.call(lapply, ...), Map's and mapply's f).  The builtin's own call, with alias, the name R writes for the
+    builtin's frame on the "Calls:" line ("r", "FUN", "<Anonymous>"), and shown, the call its caller made, which
+    an error's header names (r(text = ""), FUN(X[[i]], ...)), or None for the builtin's own call (R 4.5.3, a
+    black box: "Calls: r -> read.table", "Calls: lapply -> FUN -> FUN", "Calls: do.call -> <Anonymous> -> FUN",
+    d <- do.call; d("g", 1) is "Error in d("g", 1) : second argument must be a list")."""
+    __slots__ = ("alias",)
+
+    def __init__(self, name, args, alias, shown=None):
+        ShownCall.__init__(self, sym(name), args, shown)
+        self.alias = alias
+
+    @property
+    def written(self):
+        """the call as written, which R names in a warning (R 4.5.3: g <- mean; g(as.integer("a")) warns in
+        g(as.integer("a"))), or the builtin's own call when its caller made none (frame_call, _warning_call)"""
+        return self if self.shown is None else self.shown
+
+
+def _named_call(name, call):
+    """call, which reached builtin `name`, as the builtin's own call named as its caller named it (_AliasCall)."""
+    if isinstance(call, ShownCall):
+        alias, shown = call.shown.fn.name, call.shown
+    elif isinstance(call.fn, Sym):
+        alias, shown = call.fn.name, call
+    else:
+        alias, shown = "<Anonymous>", None
+    if alias == name and shown is call:
+        return Lang(sym(name), call.args)
+    return _AliasCall(name, call.args, alias, shown)
 
 
 def _aliased(e, names):
