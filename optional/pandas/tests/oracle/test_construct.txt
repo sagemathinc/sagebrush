@@ -207,6 +207,26 @@ dtype: int64
 
    a   b
 0  1 NaN
+== frame.dict-columns-name
+
+cols  v  u
+rows      
+y     1  2
+x     4  5
+== frame.dict-columns-name-attr
+Index(['u', 'w'], dtype='str', name='cols')
+== frame.dicts-columns-name
+Index(['u', 'w'], dtype='str', name='cols')
+== frame.dict-rangeindex-float-key
+[20]
+== frame.dict-rangeindex-float-set
+(RangeIndex(start=0, stop=2, step=1, name='fields'), [10, 99])
+== frame.dicts-rangeindex-np-key
+[20]
+== frame.dicts-rangeindex-np-set
+(RangeIndex(start=0, stop=2, step=1, name='fields'), [10, 99])
+== frame.rangeindex-key-misses
+[False, False, True, False]
 == frame.ndarray
 
    0  1  2
