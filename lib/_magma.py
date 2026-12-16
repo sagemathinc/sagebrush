@@ -7196,6 +7196,8 @@ def _ext_type(x):
         return t
     if isinstance(x, _sp.Polynomial):
         return "RngUPolElt[%s]" % _ring_cat(x.parent().base_ring())
+    if isinstance(x, _MOrder):
+        return "%s[RngInt]" % _type_name(x)  # (RngOrd[RngInt], RngQuad[RngInt])
     if isinstance(x, _MFFPoly):
         return "RngUPolElt[FldFin]"
     if isinstance(x, _MFFPolyRing):
@@ -9995,7 +9997,7 @@ _CALL_POS_NAMES = frozenset((
     "NthPrime PrimesInInterval PrimesUpTo "
     "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
-    "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate").split())
+    "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate NumberField").split())
 _CALLPOS = []
 
 
@@ -12493,9 +12495,18 @@ def _field(x):
     raise MagmaError("Bad argument types: a number field or its maximal order is expected")
 
 
-def NumberField(f, *, Check=True):
+def NumberField(f, *, Check=None):
+    if isinstance(f, _MOrder) or isinstance(f, _MNumberField) or f is _ZZ:
+        # (an order's field, a field itself, and Z's field of fractions, as Magma's; these take no parameters)
+        if Check is not None:
+            # (an order's message lists its type; a field's and Z's don't, as Magma's)
+            types = "\nArgument types given: %s" % _ext_type(f) if isinstance(f, _MOrder) else ""
+            raise MagmaError("No parameters are possible" + types, "'NumberField'", True)
+        return f.K if isinstance(f, _MOrder) else _QQ if f is _ZZ else f
+    if isinstance(f, (MSeq, MSet)):
+        raise MagmaError("NumberField of a sequence of polynomials is not supported yet", "'NumberField'")
     if not isinstance(f, _sp.Polynomial):
-        raise MagmaError("NumberField: a polynomial is expected")
+        raise _bad_types("NumberField", (f,))
     try:
         return _MNumberField(f)
     except (ValueError, NotImplementedError) as e:

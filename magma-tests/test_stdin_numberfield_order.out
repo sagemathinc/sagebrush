@@ -1,0 +1,49 @@
+[
+    1,
+    K.1
+]
+true
+Number Field with defining polynomial x^2 + 5 over the Rational Field
+FldNum
+true
+Number Field with defining polynomial x^3 - 2 over the Rational Field
+a
+true
+true
+Number Field with defining polynomial x^2 + 5 over the Rational Field
+Rational Field
+true
+
+>> NumberField(5);
+              ^
+Runtime error in 'NumberField': Bad argument types
+Argument types given: RngIntElt
+
+
+>> NumberField(M : Check := false);
+              ^
+Runtime error in 'NumberField': No parameters are possible
+Argument types given: RngOrd[RngInt]
+
+
+>> NumberField(O : Check := false);
+              ^
+Runtime error in 'NumberField': No parameters are possible
+Argument types given: RngQuad[RngInt]
+
+
+>> NumberField(K : Check := false);
+              ^
+Runtime error in 'NumberField': No parameters are possible
+
+
+>> NumberField(Integers() : Check := false);
+              ^
+Runtime error in 'NumberField': No parameters are possible
+
+
+>> NumberField(Q : Check := false);
+              ^
+Runtime error in 'NumberField': No parameters are possible
+
+Number Field with defining polynomial x^2 - 3 over the Rational Field
