@@ -755,8 +755,35 @@ fn sage(e: &Expr) -> (String, u8) {
                 Rel::Gt => ">",
                 Rel::Ge => ">=",
             };
-            (format!("{} {} {}", to_string(a), op, to_string(b)), 0)
+            (format!("{} {} {}", rel_side(a), op, rel_side(b)), 0)
         }
+    }
+}
+
+/// A side of a relation as Sage prints it: in parentheses when it is a
+/// non-integer rational, a non-real number other than I and -I, or a
+/// reciprocal 1/u (x == (1/2), x == (3*I), x == (I + 1), (1/x) == 2; but
+/// x == 2/x, x == -1/x, x == e^(-1) and x == 1.50000000000000 bare).
+fn rel_side(e: &Expr) -> String {
+    use num_traits::{One, Zero};
+    let s = to_string(e);
+    let wrap = match &e.kind {
+        Kind::Num(Num::Exact(re, im)) => {
+            if im.is_zero() {
+                !re.is_integer()
+            } else {
+                !(re.is_zero() && (im.is_one() || *im == -crate::num::Q::one()))
+            }
+        }
+        Kind::Num(Num::Float(_, im, _)) => *im != 0.0,
+        Kind::Num(Num::Mpc(x)) => !x.im.is_zero(),
+        Kind::Pow(_, x) => x.is_minus_one() && s.starts_with("1/"),
+        _ => false,
+    };
+    if wrap {
+        format!("({})", s)
+    } else {
+        s
     }
 }
 
