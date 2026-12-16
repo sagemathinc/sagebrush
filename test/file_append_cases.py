@@ -723,3 +723,30 @@ for enc in ("utf-8", "utf-16"):
                              ("'head\\r\\n' + 9000 x, read(5)", "head\r\n" + "x" * 9000 + "\r\n", "5"),
                              ("'one\\r' + 8186 x + '\\r\\nend\\n', readline()", "one\r" + "x" * 8186 + "\r\nend\n", "line")):
         show("append a+ %s, a missing file: %s, truncate(); bytes kept" % (enc, label), lambda: cr_reads(enc, text, ops))
+def keeps_cpython(enc, text, ops, k):
+    # (an a+ appender of a missing file where the reads' CPython position is not followed exactly (a hinted readlines(),
+    # a seek after reads of a text holding a "\r", a cut inside a character): truncate() keeps at least CPython's
+    # bytes, k, here CPython's own file, and never fewer; the full file's first k bytes are what CPython keeps)
+    p = P("kc" + enc + ops.replace(",", "_").replace("(", "").replace(")", ""))
+    with open(p, "a+", encoding=enc) as f:
+        f.write(text); f.seek(0)
+        for op in ops.split(","):
+            if op.startswith("lines"):
+                f.readlines(*([int(op[5:])] if op[5:] else []))
+            elif op == "line":
+                f.readline()
+            elif op == "seektell":
+                f.seek(f.tell())
+            elif op == "seek0":
+                f.seek(0)
+            else:
+                f.read(int(op))
+        f.truncate()
+    full = open(p, "rb").read()
+    return len(full) >= k, full[:k] == (text.encode(enc) if enc != "utf-16" else text.encode("utf-16"))[:k]
+for enc, cases in (("utf-8", (("'one\\r' + 9000 x + '\\r\\n', readlines(1024)", "one\r" + "x" * 9000 + "\r\n", "lines1024", 9006),
+                                ("'a\\r\\nb\\r' + 9000 x + '\\n', read(4), seek(tell()), readline()", "a\r\nb\r" + "x" * 9000 + "\n", "4,seektell,line", 9006),
+                                ("'\u00e9\\r' * 12000, readlines(), seek(0), read(9999)", "\u00e9\r" * 12000, "lines,seek0,9999", 18191),
+                                ("'ab\\r' + '\u00e9' * 5000 + '\\n', read(3)", "ab\r" + "\u00e9" * 5000 + "\n", "3", 8192))),):
+    for label, text, ops, k in cases:
+        show("append a+ %s, a missing file: %s, truncate(): keeps at least CPython's bytes" % (enc, label), lambda: keeps_cpython(enc, text, ops, k))

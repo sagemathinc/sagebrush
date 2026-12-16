@@ -109,3 +109,7 @@ append a+ utf-16, a missing file: 'item\r' * 2000, read(5), truncate(); bytes ke
 append a+ utf-16, a missing file: 'item\r' * 2000, readline(), truncate(); bytes kept (8192, 8192)
 append a+ utf-16, a missing file: 'head\r\n' + 9000 x, read(5), truncate(); bytes kept (8192, 8192)
 append a+ utf-16, a missing file: 'one\r' + 8186 x + '\r\nend\n', readline(), truncate(); bytes kept (8192, 8192)
+append a+ utf-8, a missing file: 'one\r' + 9000 x + '\r\n', readlines(1024), truncate(): keeps at least CPython's bytes (True, True)
+append a+ utf-8, a missing file: 'a\r\nb\r' + 9000 x + '\n', read(4), seek(tell()), readline(), truncate(): keeps at least CPython's bytes (True, True)
+append a+ utf-8, a missing file: 'é\r' * 12000, readlines(), seek(0), read(9999), truncate(): keeps at least CPython's bytes (True, True)
+append a+ utf-8, a missing file: 'ab\r' + 'é' * 5000 + '\n', read(3), truncate(): keeps at least CPython's bytes (True, True)

@@ -894,6 +894,8 @@ class TextFile(_Mixin, _Tracked):
         self._readcheck()
         self._text_pending()
         cpy = self._cpy_read(size, False) if self._cpy_on() and size is not None and size >= 0 else None
+        if self._cpy_on():
+            self._rd = True
         r = super().read(size)
         if not self._w():
             # (a handle that cannot write never truncates: no read-ahead to keep)
@@ -921,6 +923,8 @@ class TextFile(_Mixin, _Tracked):
         self._readcheck()
         self._text_pending()
         cpy = self._cpy_read(size, True) if self._cpy_on() else None
+        if self._cpy_on():
+            self._rd = True
         r = super().readline(size)
         if not self._w():
             return r
@@ -966,6 +970,13 @@ class TextFile(_Mixin, _Tracked):
             raise StopIteration
         return line
 
+    def readlines(self, hint=None):
+        # (a hint counts the buffer's lines, not CPython's: with a "\r" in the text they part, so this appender
+        # cuts nothing from here, never less than CPython)
+        if self._cpy_on() and "\r" in self.getvalue():
+            self._inexact = True
+        return super().readlines(hint)
+
     def write(self, s):
         # (the argument first, as CPython's TextIOWrapper)
         if not isinstance(s, str):
@@ -996,6 +1007,12 @@ class TextFile(_Mixin, _Tracked):
         self._ahead = None
         self._wrote = False
         self._rp = None
+        if getattr(self, "_rd", False) and self._cpy_on() and "\r" in self.getvalue():
+            # (a seek after reads of a text holding a "\r": CPython's position, the one tell() gave or its decoder
+            # state after reading, is not the buffer's, so where its later reads stop is not followed exactly; from
+            # here this appender cuts nothing, never less than CPython)
+            self._inexact = True
+        self._rd = False
         return super().seek(pos, whence)
 
     def tell(self):
@@ -1054,6 +1071,12 @@ class TextFile(_Mixin, _Tracked):
             else:
                 n = self._ahead[0]
                 c = self._buf_at(src, n) if n <= len(src) else len(text) + (n - len(src))
+                if self._append and n <= len(src) and self._pos_b(src, c) != n:
+                    # (CPython's cut falls inside a character: the buffer holds whole characters, so cutting there
+                    # would keep less than CPython's file; this appender cuts nothing, never less than CPython)
+                    if self._wrote:
+                        super().seek(len(text))
+                    return len(_enc(self, text))
             p = super().tell()
             if c <= len(text):
                 super().truncate(c)
@@ -1099,6 +1122,8 @@ class TextFile(_Mixin, _Tracked):
             # position, so after one the buffer is not the file)
             # (the file then holds nothing, or only what this appender wrote early, _text_pending)
             if self._wrote or self.getvalue() == "" or self._ino is None or _ident(self.name) != self._ino:
+                return False
+            if getattr(self, "_inexact", False):
                 return False
             # (nothing written early is no bytes, not an encoded empty text: a utf-16, utf-32 or utf-8-sig encoder
             # gives a byte-order mark for "", and _text_pending never writes for those encodings)
