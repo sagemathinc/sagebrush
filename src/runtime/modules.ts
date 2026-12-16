@@ -32,6 +32,7 @@ export const loader: {
   astTree: (src: string, filename: string, mode: "exec" | "eval") => any;
   resource: (path: string) => string | null;
   resourceNames: (dir: string) => string[] | null;
+  nsPath: (m: any) => any;
 } = {
   load: () => null,
   exec: () => null,
@@ -39,6 +40,7 @@ export const loader: {
   astTree: () => null,
   resource: () => null,
   resourceNames: () => null,
+  nsPath: (m: any) => m.__path__,
 };
 
 export function builtinModuleNames(): string[] {
@@ -312,6 +314,9 @@ newBuiltinModule("_pyjs_import", (m) => {
   // None; a directory's entry names or None)
   m.resource = builtin((p: any) => (typeof p === "string" ? loader.resource(p) : null), "resource");
   m.resource_names = builtin((p: any) => (typeof p === "string" ? loader.resourceNames(p) : null), "resource_names");
+  // (a namespace package's __path__, its portions recomputed first if its parent's path has changed or
+  // invalidate_caches() has been called since, as iterating CPython's _NamespacePath does)
+  m.namespace_path = builtin((mod: any) => loader.nsPath(mod), "namespace_path");
 });
 
 // lib/ast.py's parser: CPython's AST of a str source, each node a tuple (its class name, a dict of its fields and
