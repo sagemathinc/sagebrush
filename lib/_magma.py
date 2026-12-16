@@ -11833,6 +11833,9 @@ def Eltseq(x):
     if isinstance(x, _smat.Matrix):
         # (its entries, row by row, in its ring, as Magma's; not its rows)
         return MSeq([c for row in x.rows() for c in row], BaseRing(x))
+    if isinstance(x, _MPerm):
+        # (a permutation's images of 1 .. n, as Magma's)
+        return MSeq(list(x.images), _ZZ)
     return MSeq(x)
 
 
@@ -14704,6 +14707,46 @@ def _no_covering_group():
     return MagmaError("Could not find a covering group\nLHS: GrpPerm\nRHS: GrpPermElt", "'!'", False)
 
 
+def _sym_transversal(n, k):
+    """Representatives (image tuples) for the orbit of k under the pointwise
+    stabilizer of 1 .. k-1 in Sym(n), in Magma's order: breadth first from k,
+    each generator followed by its inverse, a new point's representative the
+    previous one times that generator. The generators are (1, 2, .., n) and
+    (1, 2) at k = 1, and (k, k+1), .., (n-1, n) after."""
+    def perm(*cycles):
+        p = list(range(1, n + 1))
+        for c in cycles:
+            for a, b in zip(c, c[1:] + c[:1]):
+                p[a - 1] = b
+        return tuple(p)
+    gens = [perm(tuple(range(1, n + 1))), perm((1, 2))] if k == 1 else [perm((j, j + 1)) for j in range(k, n)]
+    moves = []
+    for g in gens:
+        inv = [0] * n
+        for i, x in enumerate(g):
+            inv[x - 1] = i + 1
+        moves += [g, tuple(inv)]
+    reps, order = {k: tuple(range(1, n + 1))}, [k]
+    for a in order:
+        for g in moves:
+            b = g[a - 1]
+            if b not in reps:
+                reps[b] = tuple(g[x - 1] for x in reps[a])  # reps[a], then g
+                order.append(b)
+    return [reps[b] for b in order]
+
+
+def _sym_elements(n, k):
+    """Sym(n)'s elements fixing 1 .. k-1, as image tuples, in Magma's order."""
+    if k >= n:
+        yield tuple(range(1, n + 1))
+        return
+    us = _sym_transversal(n, k)
+    for h in _sym_elements(n, k + 1):
+        for u in us:
+            yield tuple(u[x - 1] for x in h)  # h, then u
+
+
 class _MSymGroup:
     """Sym(n): the symmetric group on 1 .. n (GrpPerm), its elements the
     permutations, composed left to right as Magma's: i^(p*q) = (i^p)^q."""
@@ -14728,11 +14771,12 @@ class _MSymGroup:
         return _math.factorial(self.n)
 
     def __iter__(self):
-        # (every permutation, in a fixed order of Sagebrush's: lexicographic
-        # in the images, which is not Magma's order)
+        # Every permutation in Magma's order: h*u, with h over the stabilizer
+        # of 1 (outer, in this same order) and u over the coset
+        # representatives for the image of 1 (inner).
         if _math.factorial(self.n) > _COLLECT_MAX:
             raise MagmaError("iterating over a group of more than %d elements is not supported yet" % _COLLECT_MAX)
-        for images in _itertools.permutations(range(1, self.n + 1)):
+        for images in _sym_elements(self.n, 1):
             yield _MPerm(self, images)
 
     def _identity(self):
