@@ -1860,6 +1860,26 @@
       "case": "setting.derived-select-setitem.one-column-missing",
       "message": "pandas.DataFrame.loc[rows, column] = a Series with missing values into the int64 column of a one-column frame that shares its data with another (pandas' result depends on whether that frame is still alive) is not in Sagebrush's pandas 0.x subset",
       "reason": "a column selection whose column df[label] = value replaced by another frame's column (the data still that frame's), then .loc[rows, column] = a Series with a missing value after alignment: pandas copies the int64 column out to upcast it and loses the write while the other frame is alive (the column unchanged), or upcasts it once that frame is gone; Sagebrush can't tell which, so it raises before any write, the frame's values and dtypes kept (its .state row; Codex round 6, witness 3)"
+    },
+    {
+      "case": "setting.cell-written-column-kept",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame, then g.loc[0, \"x\"] = 7 while a column taken as a Series g[\"x\"] is kept, then .loc[rows] = a float Series: pandas wrote the cell in place (one block: the Series one row per position) or, while another object held the block, copied the column out into a block of its own (the Series aligned in each column); Sagebrush can't tell whether such an object is alive, so after a cell write into some of a block's columns it no longer knows the layout and raises before any write, the frame's values and dtypes kept (its .state row; Codex round 7, item 4)"
+    },
+    {
+      "case": "setting.cell-written-view-kept",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame, then g.loc[0, \"x\"] = 7 while a view g.loc[:, :] is kept, then .loc[rows] = a float Series: pandas wrote the cell in place (one block: the Series one row per position) or, while another object held the block, copied the column out into a block of its own (the Series aligned in each column); Sagebrush can't tell whether such an object is alive, so after a cell write into some of a block's columns it no longer knows the layout and raises before any write, the frame's values and dtypes kept (its .state row; Codex round 7, item 4)"
+    },
+    {
+      "case": "setting.cell-written-nothing-kept",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame, then g.loc[0, \"x\"] = 7 with nothing else kept, then .loc[rows] = a float Series: pandas wrote the cell in place (one block: the Series one row per position) or, while another object held the block, copied the column out into a block of its own (the Series aligned in each column); Sagebrush can't tell whether such an object is alive, so after a cell write into some of a block's columns it no longer knows the layout and raises before any write, the frame's values and dtypes kept (its .state row; Codex round 7, item 4)"
+    },
+    {
+      "case": "setting.cell-written-iloc-other-column-kept",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame, then g.iloc[0, 0] = 7 while the other column g[\"y\"] is kept, then .loc[rows] = an int Series: pandas wrote the cell in place (one block: the Series one row per position) or, while another object held the block, copied the column out into a block of its own (the Series aligned in each column); Sagebrush can't tell whether such an object is alive, so after a cell write into some of a block's columns it no longer knows the layout and raises before any write, the frame's values and dtypes kept (its .state row; Codex round 7, item 4)"
     }
   ],
   "value_divergences": [

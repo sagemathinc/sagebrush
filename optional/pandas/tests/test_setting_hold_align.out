@@ -1431,3 +1431,55 @@ dtype: object
 "{'x': [nan, 8.0, 3.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x'], dtype='str') | source {'x': [1, 2, 3] int64, 'y': [4, 5, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r7.one-column-missing.series-copied
 "{'x': [nan, 8.0, 3.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x'], dtype='str') | source {'x': [1, 2, 3] int64, 'y': [4, 5, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.nan.loc-rows
+"{'x': [8.0, nan] float64, 'y': [8.0, nan] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.nan.loc-all
+"TypeError: Invalid value '[ 8. nan]' for dtype 'int64' | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.nan.loc-mask
+"{'x': [8.0, nan] float64, 'y': [8.0, nan] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.nan.three-rows
+"{'x': [8.0, nan, 3.0] float64, 'y': [8.0, nan, 5.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.nan-first.loc-rows
+"{'x': [nan, 8.0] float64, 'y': [nan, 8.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.nan-first.loc-all
+"TypeError: Invalid value '[nan  8.]' for dtype 'int64' | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.nan-first.loc-mask
+"{'x': [nan, 8.0] float64, 'y': [nan, 8.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.nan-first.three-rows
+"{'x': [nan, 8.0, 3.0] float64, 'y': [nan, 8.0, 5.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.fraction-dropped.loc-rows
+"{'x': [8.0, nan] float64, 'y': [8.0, nan] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.fraction-dropped.loc-all
+"TypeError: Invalid value '[ 8. nan]' for dtype 'int64' | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.fraction-dropped.loc-mask
+"{'x': [8.0, nan] float64, 'y': [8.0, nan] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.fraction-dropped.three-rows
+"{'x': [8.0, nan, 3.0] float64, 'y': [8.0, nan, 5.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.fraction-beyond.loc-rows
+"{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.fraction-beyond.loc-all
+"{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.fraction-beyond.loc-mask
+"{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.fraction-beyond.three-rows
+"{'x': [8, 9, 3] int64, 'y': [8, 9, 5] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.inf.loc-rows
+"TypeError: Invalid value '[ 8. inf]' for dtype 'int64' | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.inf.loc-all
+"TypeError: Invalid value '[ 8. inf]' for dtype 'int64' | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.inf.loc-mask
+"TypeError: Invalid value '[ 8. inf]' for dtype 'int64' | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.inf.three-rows
+"TypeError: Invalid value '[ 8. inf]' for dtype 'int64' | {'x': [1, 2, 3] int64, 'y': [3, 4, 5] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.whole-dropped.loc-rows
+"{'x': [8.0, 8.0] float64, 'y': [nan, nan] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.whole-dropped.loc-all
+"{'x': [8.0, 8.0] float64, 'y': [nan, nan] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.whole-dropped.loc-mask
+"{'x': [8.0, 8.0] float64, 'y': [nan, nan] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.whole-dropped.three-rows
+"{'x': [8.0, 8.0, 3.0] float64, 'y': [nan, nan, 5.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-series-values.nan.list-ctor
+"{'x': [8.0, nan] float64, 'y': [8.0, nan] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r8.int-block-row-written.floats
+"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"

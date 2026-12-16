@@ -647,3 +647,28 @@ def fresh_one(make):
 case("r7.one-column-missing.ctor", fresh_one(lambda f: D({"x": [1, 2, 3]})))
 case("r7.one-column-missing.dict-of-series", fresh_one(lambda f: D({"x": f["x"]})))
 case("r7.one-column-missing.series-copied", fresh_one(lambda f: D(f["x"], copy=True)))
+
+
+# (round 7, Codex's second derived-frame search. pandas checks the float Series' own values, all of them, before
+# aligning: a missing value, a fraction or an infinity anywhere in it (even at a label the alignment drops) sets it
+# column by column (each column aligning it, upcast for a missing value in some rows, pandas' TypeError for all of
+# them by ":" or for a value no column holds), all whole numbers in one go, one row per position)
+for vname, value in [("nan", lambda: S([8., np.nan])), ("nan-first", lambda: S([np.nan, 8.])),
+                     ("fraction-dropped", lambda: S([8., 9.5], index=[0, 2])), ("fraction-beyond", lambda: S([8., 9., 10.5])),
+                     ("inf", lambda: S([8., np.inf])), ("whole-dropped", lambda: S([8., 9.], index=[0, 2]))]:
+    for kname, key in [("loc-rows", [0, 1]), ("loc-all", slice(None)), ("loc-mask", [True, True])]:
+        case("r8.int-block-series-values.%s.%s" % (vname, kname), after(dsq, "loc", key, value()))
+    case("r8.int-block-series-values.%s.three-rows" % vname,
+         after(lambda: D({"x": [1, 2, 3], "y": [3, 4, 5]}), "loc", [0, 1], value()))
+case("r8.int-block-series-values.nan.list-ctor",
+     after(lambda: D([[1, 3], [2, 4]], columns=["x", "y"]), "loc", [0, 1], S([8., np.nan])))
+
+
+# (cells written into all the columns of the block keep it one block, a Series then one row per position)
+def dsq_row_written():
+    f = dsq()
+    f.loc[0] = 7
+    return f
+
+
+case("r8.int-block-row-written.floats", after(dsq_row_written, "loc", [0, 1], S([8., 9.])))

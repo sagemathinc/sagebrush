@@ -691,3 +691,28 @@ for _name, _make, _write in _CASES:
     case("setting.derived-%s" % _name, _run)
     case("setting.derived-%s.state" % _name, _after)
 case("setting.derived-live-source.state", lambda: _state(_live))
+
+
+# (round 7: cells written into some of the columns of a one-block frame. pandas writes them in place, or, while
+# another object still holds the block (a column taken as a Series, a view), copies those columns out into a block
+# of their own; Sagebrush can't tell which, so a later write whose answer depends on the layout refuses)
+_KEPT = []
+
+
+def _cell_then(keep, write_cell):
+    def make():
+        g = _sq()
+        _KEPT.append(keep(g))
+        write_cell(g)
+        return g
+    return make
+
+
+_CELL = [("column-kept", lambda g: g["x"], lambda g: g.loc.__setitem__((0, "x"), 7), lambda: pd.Series([8., 9.])),
+         ("view-kept", lambda g: g.loc[:, :], lambda g: g.loc.__setitem__((0, "x"), 7), lambda: pd.Series([8., 9.])),
+         ("nothing-kept", lambda g: None, lambda g: g.loc.__setitem__((0, "x"), 7), lambda: pd.Series([8., 9.])),
+         ("iloc-other-column-kept", lambda g: g["y"], lambda g: g.iloc.__setitem__((0, 0), 7), lambda: pd.Series([8, 9]))]
+for _name, _keep, _cell, _value in _CELL:
+    _run, _after = _derived(_cell_then(_keep, _cell), _rows(_value))
+    case("setting.cell-written-%s" % _name, _run)
+    case("setting.cell-written-%s.state" % _name, _after)

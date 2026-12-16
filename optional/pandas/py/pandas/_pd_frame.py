@@ -2092,6 +2092,13 @@ class DataFrame(object):
         # pandas copies out into a block of its own)
         known = self._pd_layout is not None and self._pd_layout_known()
         split = len(cols) == 1 and len(self._pd_cols) > 1 and bool(self._pd_shared)
+        # (cells of some of the columns of one block: pandas writes them in place, or, where another object still
+        # holds the block (a column taken as a Series, a view), copies those columns out into a block of their own.
+        # Whether such an object is alive Sagebrush can't tell: the layout is no longer known)
+        groups = self._pd_groups()
+        wrote = set(cols)
+        held = {groups[j] for j in wrote}
+        split = split or any(g in held for k, g in enumerate(groups) if k not in wrote)
         try:
             return self._pd_set_cells(rows, cols, value, rs, cs, whole)
         finally:
@@ -2429,6 +2436,11 @@ def _layout_unknown():
                         "constructor built it, then columns set by df[label] = value)")
 
 
+def _whole_floats(v):
+    """Whether v is a float array whose values are all finite whole numbers (an int64 block holds it)."""
+    return v.dtype.kind == "f" and bool(np.isfinite(v).all()) and bool((v == np.floor(v)).all())
+
+
 def _loc_series(f, key, rows, rs, cols, cs, value):
     """The Series value of f.loc[key] = value, as pandas 3.1 aligns it: at
     one cell refused; for one row on the columns set (a frame set in one go
@@ -2444,10 +2456,10 @@ def _loc_series(f, key, rows, rs, cols, cs, value):
     single = f._pd_single_block(value) and not f._pd_held_split()
     ints = len(f._pd_cols) > 1 and all(isinstance(c.dtype, str) and c.dtype == "int64" for c in f._pd_cols)
     if not single and not rs and not isinstance(key, tuple) and ints and not f._pd_held_split() and \
-            _hold_value(value).dtype.kind == "f":
-        # (rows alone into int64 columns pandas holds in one block: it aligns a float Series on the rows first and
-        # checks those values, not the Series: held where they are whole numbers, the block upcast to float64 where
-        # one is missing, else refused)
+            _whole_floats(_hold_value(value)):
+        # (rows alone into int64 columns pandas holds in one block: it checks the float Series' own values, all of
+        # them, before aligning: all whole numbers, it sets it in one go (the block upcast to float64 where alignment
+        # leaves a value missing); a missing value or a fraction anywhere in the Series, column by column)
         single = True
     # (pandas' answer depends on its block layout only where the frame would be one block that holds the value:
     # there Sagebrush answers only for a layout it can prove, and refuses for frames other methods derived)
@@ -2485,10 +2497,6 @@ def _loc_series(f, key, rows, rs, cols, cs, value):
         # (numpy broadcasts the values into the block's rows: one per column, or one for all. An int64 block takes
         # whole numbers, and becomes float64 for a missing value)
         nan = ints and v.dtype.kind == "f" and bool(np.isnan(v).any())
-        if ints and v.dtype.kind == "f":
-            w = v[~np.isnan(v)]
-            if not bool(np.isfinite(w).all()) or bool((w != np.floor(w)).any()):
-                raise TypeError("Invalid value '%s' for dtype 'int64'" % (v,))
         if len(v) != nc and len(v) != 1:
             raise ValueError("setting an array element with a sequence.")
         if nan and nr:

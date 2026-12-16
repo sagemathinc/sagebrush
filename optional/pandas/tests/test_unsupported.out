@@ -785,3 +785,19 @@ dtype: int64
 "refused | 'x': [4, 5, 6] int64"
 == setting.derived-live-source.state
 "'x': [1, 2, 3] int64, 'y': [4, 5, 6] int64"
+== setting.cell-written-column-kept
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.cell-written-column-kept.state
+"refused | 'x': [7, 2] int64, 'y': [3, 4] int64"
+== setting.cell-written-view-kept
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.cell-written-view-kept.state
+"refused | 'x': [7, 2] int64, 'y': [3, 4] int64"
+== setting.cell-written-nothing-kept
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.cell-written-nothing-kept.state
+"refused | 'x': [7, 2] int64, 'y': [3, 4] int64"
+== setting.cell-written-iloc-other-column-kept
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.cell-written-iloc-other-column-kept.state
+"refused | 'x': [7, 2] int64, 'y': [3, 4] int64"
