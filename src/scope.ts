@@ -192,7 +192,8 @@ export function sortedNames(xs: Iterable<string>): string[] {
   });
 }
 
-const USE = 1, ANNOT = 2, BOUND = 4;
+export const USE = 1;
+const ANNOT = 2, BOUND = 4;
 
 export class SyntaxErr extends Error {
   constructor(

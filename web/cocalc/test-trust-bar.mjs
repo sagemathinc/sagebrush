@@ -6,6 +6,7 @@
 // in its click.
 //   bun web/cocalc/test-trust-bar.mjs
 import { deleteLocalHistory, isCocalcEntry, lapseFor, LOCAL_HISTORY_DBS, LOCAL_HISTORY_WAIT_MS, trustBar, trustText } from "./trust-bar.js";
+import { ENTRY_WRITES } from "./entry-boot.js";
 import { CocalcProjectStore } from "./store.js";
 import { fakeSession } from "./fake-session.js";
 import { Drafts, DRAFT_EXPIRY_MS, draftKey, SESSION_MARKER } from "./drafts.js";
@@ -118,15 +119,33 @@ const originDrafts = (kv) => new Drafts({ kv, project: "p", path: "", tab: "", n
   const st = all(root).find((e) => e.className === "sb-trust-status").textContent;
   ok(!f.signedOut && kv.entries() === 1 && /isn't confirmed in CoCalc yet\. Copies not yet confirmed in CoCalc were kept/.test(st), "no notebook open, another notebook's unsaved draft left in this origin: refused, the draft and the session kept, the reason said");
 }
+// #15979: sign out with nothing open, then check the offers on the next open.
 {
-  const f = fakeSession(), kv = memKv(), doc = fakeDoc(), root = doc.createElement("div");
-  const ph = { cells: [{ id: "cocalc-refused-" + "ab".repeat(16), type: "markdown", code: "**Can't open a.ipynb: missing.**" }] };
-  await kv.put(draftKey("p", "a.ipynb", "old"), { kind: "draft", doc: ph, editGen: 1, time: NOW });
-  const off = new Drafts({ kv, project: "p", path: "", tab: "", now: () => NOW, clearPlaceholders: false });
-  ok(await off.unconfirmed("rev1") && await off.clearAll("rev1") === 1, "with placeholder cleanup off the original sign-out check protects the entry");
-  trustBar({ session: f.session, drafts: originDrafts(kv), root, doc });
-  await byText(root, "Sign out of Sagebrush").onclick();
-  ok(f.signedOut && !kv.entries(), "a previous page's placeholder draft clears without blocking sign-out");
+  const path = "a.ipynb", key = draftKey("p", path, "old");
+  const code = "**Can't open a.ipynb: this file isn't in the project (deleted or renamed?).**\n\nThe file is left as it is: nothing here is saved to it.";
+  for (const [what, text, marker, cleanup, clears] of [
+    ["user notes", "**Can't open CSV files?**\n\nTry UTF-8.\nMy notes.", {}, true, false],
+    ["old refusal", code, {}, true, true],
+    ["marked refusal", code, { placeholder: true }, true, true],
+    ["user draft quoting a refusal", code, { placeholder: false }, true, false],
+    ["one extra character", code + "!", {}, true, false],
+    ["edited marked refusal", code + "!", { placeholder: true }, true, false],
+    ["writes off", code, {}, ENTRY_WRITES, false],
+  ]) {
+    const f = fakeSession(), kv = memKv(), doc = fakeDoc(), root = doc.createElement("div");
+    const cell = { id: "cocalc-refused", type: "markdown", code: text };
+    await kv.put(key, { kind: "draft", doc: { name: "a", mode: "python", cells: [cell] }, editGen: 1, time: NOW, ...marker });
+    const drafts = new Drafts({ kv, project: "p", path: "", tab: "", now: () => NOW, clearPlaceholders: cleanup });
+    const next = new Drafts({ kv, project: "p", path, tab: "new", now: () => NOW });
+    const before = await next.offers();
+    trustBar({ session: f.session, drafts, root, doc });
+    await byText(root, "Sign out of Sagebrush").onclick();
+    const status = all(root).find((e) => e.className === "sb-trust-status").textContent;
+    if (clears) ok(!before.length && f.signedOut && !kv.entries(), `${what}: never offered and cleared at sign-out`);
+    else ok(!f.signedOut && /Copies not yet confirmed/.test(status) && (await kv.get(key))?.doc.cells[0].code === text
+      && (!cleanup ? await drafts.clearAll("rev1") === 1 : (await next.offers())[0]?.key === key),
+      `${what}: sign-out refused, entry kept${cleanup ? " and offered on reopen" : ""}`);
+  }
 }
 {
   // (only an expired draft left: cleared, then signed out; with the contract's fake, a later files call is AUTH_LAPSED)
@@ -371,23 +390,49 @@ for (const code of ["DISK_FULL", "OFFLINE"]) {
   const status = all(root).find((e) => e.className === "sb-trust-status").textContent;
   ok(!f.signedOut && !cleared && !st.closed && !button.disabled && /Not signed out: .*history.*Nothing was cleared/.test(status)
     && ![...f.disk.keys()].some((p) => p.includes("/seg-")), code + " sealing at sign-out: keep local history and explain the refusal");
+  ok(!byText(root, "Sign out and discard what isn't saved").hidden, code + " HISTORY_UNSAVED offers confirmed discard");
   await button.onclick();
   ok(f.signedOut && cleared === 1 && [...f.disk.keys()].filter((p) => p.includes("/seg-")).length === 1,
     code + " sealing at sign-out: retry seals before clearing");
   st.close();
 }
-{
+for (const mode of ["writable", "EXAM_MODE", "read-only", "hung"]) {
   const f = fakeSession(), doc = fakeDoc(), root = doc.createElement("div");
   const drafts = new Drafts({ kv: memKv(), project: f.session.projectId, path: "a.ipynb", tab: "t" });
-  const st = new CocalcProjectStore({ ...f, drafts, path: "a.ipynb", writes: true });
-  trustBar({ session: f.session, store: st, root, doc, clearLocal: async () => {} });
-  st.attachHistory(new Promise(() => {}));
-  f.lapse("EXAM_MODE");
+  const timers = new Map();
+  const env = { historyDiscardMs: 23, setTimeout(fn, ms) { timers.set(fn, ms); return fn; }, clearTimeout(fn) { timers.delete(fn); } };
+  const st = new CocalcProjectStore({ ...f, drafts, env, path: "a.ipynb", writes: true });
+  let sealed = false, attempts = 0;
+  const end = drafts.endSession.bind(drafts);
+  drafts.endSession = () => { sealed = [...f.disk.keys()].some((p) => p.includes("/seg-123-")); return end(); };
+  trustBar({ session: f.session, store: st, root, doc, clearLocal: async () => {},
+    flushEdits: async () => { throw new Error("unsaved edit"); } });
+  const skip = mode === "EXAM_MODE" || mode === "read-only";
+  st.attachHistory(skip ? new Promise(() => {}) :
+    Promise.resolve({ on: () => () => {}, patches: () => [{ time: "a", wall: 123 }] }));
+  if (mode === "EXAM_MODE") f.lapse(mode);
+  else {
+    if (mode === "read-only") f.session.caps.write = false;
+    await byText(root, "Sign out of Sagebrush").onclick();
+  }
+  const seal = st.sealHistory.bind(st);
+  st.sealHistory = (opts) => { attempts++; return seal(opts); };
+  let hung = false;
+  if (mode === "hung") st.recorder.seal = () => { hung = true; return new Promise(() => {}); };
   const discard = byText(root, "Sign out and discard what isn't saved");
   await discard.onclick();
+  const armedOnly = !attempts && !f.signedOut;
   const done = discard.onclick();
-  await Promise.race([done, new Promise((r) => setTimeout(r, 100))]);
-  ok(f.signedOut && st.closed, "confirmed discard after EXAM_MODE skips unresolved TimeTravel");
+  if (mode === "hung") {
+    await settle();
+    const deadline = [...timers].find(([, ms]) => ms === 23);
+    ok(hung && !f.signedOut && !!deadline, "confirmed discard waits for a hung seal up to historyDiscardMs");
+    deadline?.[0]();
+  }
+  if (mode === "writable") await done;
+  else await settle();
+  ok(armedOnly && attempts === (skip ? 0 : 1) && sealed === (mode === "writable") && f.signedOut && st.closed && !timers.size,
+    "confirmed discard: " + mode + (skip ? " skips unresolved TimeTravel" : mode === "hung" ? " proceeds at the deadline" : " seals before discarding"));
   st.close();
 }
 // the final review's findings (Codex at a2be02df)
