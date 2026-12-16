@@ -697,10 +697,11 @@ class Expression:
             if isinstance(v, (int, _Fraction)) or _algebraic(v):
                 return v
             import _sage_qqbar
-            if isinstance(v, float) or type(v).__name__ in _sage_qqbar._INEXACT_REAL:
+            if (isinstance(v, (float, complex)) or type(v).__name__ == "ComplexDoubleElement"
+                    or type(v).__name__ in _sage_qqbar._INEXACT_REAL):
                 q = _sage_qqbar._exact_of_inexact(v)
                 if q is not None and q is not False:
-                    return q._q()
+                    return q._q() if q._is_rational() else q
 
         x, y = value(left), value(right)
         if x is None or y is None:

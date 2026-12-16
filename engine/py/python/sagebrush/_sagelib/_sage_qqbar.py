@@ -1792,9 +1792,9 @@ _INEXACT_COMPLEX = ("ComplexNumberMP", "ComplexNumber")
 
 
 def _exact_of_inexact(o):
-    """For a float, or a Sage real or real-valued complex number of a fixed precision: the algebraic number it is
-    exactly (a decimal literal too: its binary value, which its hash follows), or False when it is not finite; None
-    for anything else, a nonreal complex included (compared as before, so == always agrees with hash)."""
+    """The exact binary value of a float, double complex or supported
+    fixed-precision number. Return False for nonfinite values and None for
+    other inputs. Callers check that the original and exact hashes agree."""
     from math import isfinite
     t = type(o).__name__
     if isinstance(o, bool) or isinstance(o, int):
@@ -1802,12 +1802,13 @@ def _exact_of_inexact(o):
     if isinstance(o, float) and t not in _INEXACT_REAL or t == "RealDoubleElement":
         f = float(o)
         return AlgebraicNumber(None, [_F(f)], None) if isfinite(f) else False
-    if isinstance(o, complex):
-        if not (isfinite(o.real) and isfinite(o.imag)):
+    if isinstance(o, complex) or t == "ComplexDoubleElement":
+        # CC and CDF also store two doubles. Preserve both components,
+        # even when the imaginary part is too small to affect the norm.
+        z = complex(o)
+        if not (isfinite(z.real) and isfinite(z.imag)):
             return False
-        # (a complex with an imaginary part hashes as Python's complex, which no algebraic number's hash matches: kept
-        # unequal, as before, so equal values always hash alike)
-        return None if o.imag else AlgebraicNumber(None, [_F(o.real)], None)
+        return _gaussian(z.real, z.imag)
     if t in _INEXACT_REAL:
         try:
             if o.is_infinity() or o.is_NaN():
