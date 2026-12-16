@@ -8,11 +8,11 @@ use sagebrush_ball::{pi, Ball, CBall, Mag};
 use sagebrush_poly::{Budget, FactorLimit};
 
 enum Miss {
-    Unsupported(String),
+    Base,
     Undefined,
     Retry,
 }
-use Miss::{Retry, Unsupported};
+use Miss::{Base, Retry};
 
 fn zero(x: &Ball) -> bool {
     x.is_exact() && x.contains_zero()
@@ -65,6 +65,39 @@ fn atanh(x: &Ball, p: u64) -> Option<CBall> {
     Some(if x.is_negative() { z.neg() } else { z })
 }
 
+// Check the entire tree before attempting any enclosures. An undecided
+// denominator in an earlier sibling must not hide a special function.
+// Domain restrictions (e.g. complex gamma) are checked in unary.
+fn needs_base(e: &Expr) -> bool {
+    sagebrush_interrupt::check_coarse();
+    match &e.kind {
+        Kind::Add(v) | Kind::Mul(v) => v.iter().any(needs_base),
+        Kind::Pow(b, n) => needs_base(b) || needs_base(n),
+        Kind::Fun(f, a) => a.len() != 1 || !matches!(f,
+            Fun::Conjugate | Fun::RealPart | Fun::ImagPart | Fun::Abs | Fun::Log |
+            Fun::Sin | Fun::Cos | Fun::Tan | Fun::Cot | Fun::Sec | Fun::Csc |
+            Fun::Sinh | Fun::Cosh | Fun::Tanh | Fun::Coth | Fun::Sech | Fun::Csch |
+            Fun::Asin | Fun::Acos | Fun::Atan | Fun::Asinh | Fun::Acosh | Fun::Atanh |
+            Fun::Gamma | Fun::LogGamma | Fun::Psi
+        ) || needs_base(&a[0]),
+        _ => false,
+    }
+}
+
+fn asinh(x: &CBall, p: u64) -> Option<CBall> {
+    if zero(&x.re) {
+        // i asin(y) also selects opposite lips at +/-iy for y > 1.
+        let a = asin(&x.im, p)?;
+        return Some(CBall::new(a.im.neg(), a.re));
+    }
+    // Use oddness to avoid cancellation in the left half-plane.
+    let neg = x.re.is_negative();
+    let z = if neg { x.neg() } else { x.clone() };
+    let root = z.sqr(p).add(&CBall::real(Ball::one()), p).sqrt(p)?;
+    let a = z.add(&root, p).log(p)?;
+    Some(if neg { a.neg() } else { a })
+}
+
 fn unary(f: &Fun, x: CBall, p: u64) -> Result<CBall, Miss> {
     let real = zero(&x.im);
     let z = match f {
@@ -76,13 +109,22 @@ fn unary(f: &Fun, x: CBall, p: u64) -> Result<CBall, Miss> {
         Fun::Sin => x.sin(p).ok_or(Retry)?,
         Fun::Cos => x.cos(p).ok_or(Retry)?,
         Fun::Tan => x.tan(p).ok_or(Retry)?,
-        Fun::Sinh | Fun::Cosh | Fun::Tanh => {
-            let a = x.exp(p).ok_or(Retry)?;
-            let b = x.neg().exp(p).ok_or(Retry)?;
+        Fun::Sec => x.cos(p).and_then(|c| c.recip(p)).ok_or(Retry)?,
+        Fun::Csc => x.sin(p).and_then(|s| s.recip(p)).ok_or(Retry)?,
+        Fun::Cot => x.cos(p).ok_or(Retry)?.div(&x.sin(p).ok_or(Retry)?, p).ok_or(Retry)?,
+        Fun::Sinh | Fun::Cosh | Fun::Tanh | Fun::Coth | Fun::Sech | Fun::Csch => {
+            // cosh(z) = cos(iz), sinh(z) = -i sin(iz). In particular
+            // these keep exact zero components on the imaginary axis.
+            let iz = CBall::new(x.im.neg(), x.re);
+            let cosh = || iz.cos(p).ok_or(Retry);
+            let sinh = || iz.sin(p).map(|s| CBall::new(s.im, s.re.neg())).ok_or(Retry);
             match f {
-                Fun::Sinh => a.sub(&b, p).mul_2exp(-1),
-                Fun::Cosh => a.add(&b, p).mul_2exp(-1),
-                _ => a.sub(&b, p).div(&a.add(&b, p), p).ok_or(Retry)?,
+                Fun::Sinh => sinh()?,
+                Fun::Cosh => cosh()?,
+                Fun::Tanh => sinh()?.div(&cosh()?, p).ok_or(Retry)?,
+                Fun::Coth => cosh()?.div(&sinh()?, p).ok_or(Retry)?,
+                Fun::Sech => cosh()?.recip(p).ok_or(Retry)?,
+                _ => sinh()?.recip(p).ok_or(Retry)?,
             }
         }
         Fun::Asin | Fun::Acos if real => {
@@ -97,11 +139,22 @@ fn unary(f: &Fun, x: CBall, p: u64) -> Result<CBall, Miss> {
             }
         }
         Fun::Atan if real => CBall::real(x.re.atan(p)),
-        Fun::Atan if zero(&x.re) && x.im.abs().sub(&Ball::one(), p).is_positive() =>
-            return Err(Unsupported(f.name())),
+        Fun::Atan if zero(&x.re) => {
+            // On the axis the log difference gives an imaginary part
+            // log(|(1+y)/(1-y)|)/2 and real part sign(y)*pi/2 past ±i.
+            let a = atanh(&x.im, p).ok_or(Retry)?;
+            CBall::new(a.im, a.re)
+        }
         Fun::Atan => x.atan(p).ok_or(Retry)?,
+        Fun::Asinh => asinh(&x, p).ok_or(Retry)?,
         Fun::Atanh if real => atanh(&x.re, p).ok_or(Retry)?,
         Fun::Atanh if zero(&x.re) => CBall::new(Ball::zero(), x.im.atan(p)),
+        Fun::Atanh => {
+            let one = CBall::real(Ball::one());
+            let a = one.add(&x, p).log(p).ok_or(Retry)?;
+            let b = one.sub(&x, p).log(p).ok_or(Retry)?;
+            a.sub(&b, p).mul_2exp(-1)
+        }
         Fun::Acosh if real => {
             let d = x.re.sqr(p).sub(&Ball::one(), p);
             if d.is_negative() {
@@ -113,18 +166,19 @@ fn unary(f: &Fun, x: CBall, p: u64) -> Result<CBall, Miss> {
                 if x.re.is_negative() { CBall::new(a.neg(), pi(p)) } else { CBall::real(a) }
             }
         }
-        Fun::Acosh if zero(&x.re) && !x.im.contains_zero() => {
-            let d = x.im.sqr(p).add(&Ball::one(), p).sqrt(p).ok_or(Retry)?;
-            let a = x.im.abs().add(&d, p).log(p).ok_or(Retry)?;
-            let b = pi(p).mul_2exp(-1);
-            CBall::new(a, if x.im.is_negative() { b.neg() } else { b })
+        Fun::Acosh => {
+            // Separate roots preserve the argument on both sides of the cut.
+            let one = CBall::real(Ball::one());
+            let a = x.add(&one, p).sqrt(p).ok_or(Retry)?;
+            let b = x.sub(&one, p).sqrt(p).ok_or(Retry)?;
+            x.add(&a.mul(&b, p), p).log(p).ok_or(Retry)?
         }
         Fun::Gamma | Fun::LogGamma if real && x.re.is_positive() => {
             let a = sagebrush_ball::lgamma(&x.re, p).ok_or(Retry)?;
             CBall::real(if *f == Fun::Gamma { a.exp(p).ok_or(Retry)? } else { a })
         }
         Fun::Psi if real && x.re.is_positive() => CBall::real(sagebrush_ball::digamma(&x.re, p).ok_or(Retry)?),
-        _ => return Err(Unsupported(f.name())),
+        _ => return Err(Base),
     };
     Ok(z)
 }
@@ -215,10 +269,33 @@ fn eval(e: &Expr, p: u64, budget: &Budget) -> Result<CBall, Miss> {
                     return Ok(x);
                 }
             }
-            unary(f, child(&args[0])?, p)?
+            let mut value = unary(f, child(&args[0])?, p)?;
+            // At a shift by k*i*pi/2 of a real argument, sinh and cosh
+            // are both real for even k and both imaginary for odd k.
+            // Their quotient is real in either case. Prove this only
+            // after the rectangle has excluded any denominator pole.
+            if matches!(f, Fun::Sinh | Fun::Cosh | Fun::Tanh | Fun::Sech | Fun::Csch | Fun::Coth)
+                && (value.re.contains_zero() || value.im.contains_zero())
+            {
+                if let Kind::Add(terms) = &args[0].kind {
+                    let odd = terms.iter().try_fold(false, |odd, t| {
+                        if let Some(q) = crate::func::ipi_multiple(t) {
+                            if q.denom().is_one() { return Some(odd); }
+                            return (*q.denom() == 2.into()).then_some(!odd);
+                        }
+                        zero(&child(t).ok()?.im).then_some(odd)
+                    });
+                    match odd {
+                        Some(true) if !matches!(f, Fun::Tanh | Fun::Coth) => value.re = Ball::zero(),
+                        Some(_) => value.im = Ball::zero(),
+                        None => {}
+                    }
+                }
+            }
+            value
+
         }
-        Kind::Fun(f, _) => return Err(Unsupported(f.name())),
-        _ => return Err(Unsupported("this expression".into())),
+        _ => return Err(Base),
     };
     if z.re.is_finite() && z.im.is_finite() { Ok(z) } else { Err(Retry) }
 }
@@ -336,8 +413,8 @@ fn prove_zero(e: &Expr, z: &mut CBall, p: u64, budget: &Budget) {
     }
 }
 
-/// "retry" if undecided, a tag for non-finite values and an error for
-/// unsupported expressions. Finite results are four exact m * 2^e
+/// "retry" if undecided, a tag for non-finite values and "base" for
+/// expressions outside the certified set. Finite results are four exact m * 2^e
 /// endpoints, real then imaginary. Hex avoids decimal
 /// conversion limits and any intervening floating-point rounding.
 pub(crate) fn bounds(e: &Expr, prec: i64, proof: bool) -> Vec<String> {
@@ -359,6 +436,9 @@ pub(crate) fn bounds(e: &Expr, prec: i64, proof: bool) -> Vec<String> {
     };
     if let Some(tag) = special {
         return vec![tag.into()];
+    }
+    if needs_base(e) {
+        return vec!["base".into()];
     }
     let budget = Budget::default();
     let p = (prec as u64).min(sagebrush_ball::PREC_MAX);
@@ -385,7 +465,7 @@ pub(crate) fn bounds(e: &Expr, prec: i64, proof: bool) -> Vec<String> {
             }
             out
         }
-        Err(Unsupported(name)) => crate::err::not_implemented(format!("cannot certify numerical approximation of {name}")),
+        Err(Base) => vec!["base".into()],
         Err(Miss::Undefined) => vec![if matches!(e.kind, Kind::Mul(_)) { "complex_nan" } else { "nan" }.into()],
         Err(Retry) => vec!["retry".into()],
     }

@@ -5626,7 +5626,7 @@ def _simplify(v):
 
 
 def _certified_n(expr, prec):
-    """Round a finite constant once, from certified component bounds."""
+    """Round certified component bounds once, or return None for the base evaluator."""
     import _sage_expr
     from _sage_lang import _rr_from_mp, _rr_mp
     R = _rr_mp() if prec == 53 else RealField(prec)
@@ -5636,6 +5636,8 @@ def _certified_n(expr, prec):
     proof = ""
     while True:
         box = _sage_expr._call("enclose_ball", expr._s, str(w), proof)
+        if box[0] == "base":
+            return None
         if box[0] == "complex_nan":
             return ComplexField(prec)(float("nan"), float("nan"))
         if box[0] in ("inf", "-inf", "nan"):
@@ -5677,6 +5679,12 @@ def _is_algebraic(x):
 def N(x, prec=None, digits=None):
     """A numerical approximation to prec bits or digits decimal digits.
 
+    For constant symbolic expressions built from supported ball operations,
+    N certifies rounding in each component or raises if refinement fails.
+    If any function lacks an enclosure (for example erf or zeta), N uses
+    the original numerical evaluator for the entire expression. Its digits
+    have no rounding guarantee.
+
     EXAMPLES::
 
         sage: from _sage_real import N as _N  # sagebrush only
@@ -5699,7 +5707,13 @@ def N(x, prec=None, digits=None):
     prec = _prec_int(prec)
     s = getattr(x, "_s", None)
     if s is not None:
-        return _certified_n(x, prec)
+        v = _certified_n(x, prec)
+        if v is not None:
+            return v
+        v = evaluate(x._base_conjugates(), prec + 20)
+        if isinstance(v, ComplexNumberMP):
+            return ComplexField(prec)(v) if prec != 53 else _sa().CC(complex(v))
+        return RealField(prec)(v) if prec != 53 else _sa().RR(v)
     if isinstance(x, (RealNumberMP, ComplexNumberMP)):
         return x.n(prec)
     # (an element of RR or RDF: its own n(), which refuses a precision past

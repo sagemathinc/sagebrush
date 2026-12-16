@@ -996,7 +996,73 @@ class Expression:
         if self._names():
             return self._n_partial()
         import _sage_real
-        return _sage_real.N(self, prec, digits)
+        if digits is not None or (prec is not None and int(prec) != 53):
+            return _sage_real.N(self, prec, digits)
+        v = _sage_real._certified_n(self, 53)
+        if v is not None:
+            return v
+        # A function without an enclosure selects the original evaluator
+        # for the whole expression, including its range checks.
+        self = self._base_conjugates()
+        re, im = _call("n", _lower_special(self._s))
+        re, im = float(re), float(im)
+        if re != re or im != im:
+            # NaN from the doubles can be an overflow inside the expression
+            # (n(10^400*pi): inf*pi is taken as complex): the 53-bit MP
+            # evaluation decides; where it fails too, the doubles' NaN stays
+            import _sage_real
+            import _sage_lang
+            try:
+                v = _sage_real.evaluate(self, 53, _sage_lang._rr_mp())
+            except (NotImplementedError, TypeError, ValueError, ArithmeticError):
+                v = None
+            if isinstance(v, _sage_real.RealNumberMP) and v._special != "nan":
+                from sage_all import RR
+                return RR(v)
+            if isinstance(v, _sage_real.ComplexNumberMP) and "nan" not in (v.real()._special, v.imag()._special):
+                # (CC's numbers are doubles: an error, not NaN)
+                raise NotImplementedError("the value %s is past the range of CC's numbers, which are doubles in Sagebrush" % (v,))
+        if im == 0:
+            from _sage_lang import RealNumber
+            if re == re and not _NORMAL_MIN < abs(re) < _INF:
+                # an infinity, a zero or a subnormal double: RR's value may
+                # be past the doubles (n(exp(1000))), so the expression is
+                # evaluated in the 53-bit MP field, operation by operation as
+                # Sage evaluates it in RR (n(pi^-700) is RR(pi)^-700); where
+                # that is not available, an error rather than a wrong value
+                import _sage_real
+                import _sage_lang
+                from sage_all import RR
+                try:
+                    # (in RR's own MP field, whose arithmetic stays MP)
+                    v = _sage_real.evaluate(self, 53, _sage_lang._rr_mp())
+                except NotImplementedError as err:
+                    if _re.search(r"(?:^|\{)z", self._s):
+                        # (with a complex number in it, the expression is
+                        # CC's, whose numbers are doubles: as before)
+                        return RealNumber(re)
+                    raise NotImplementedError("the value of %s in RR (the doubles give %r): %s" % (self, re, err))
+                if not isinstance(v, _sage_real.RealNumberMP):
+                    raise NotImplementedError("the value of %s in RR: the doubles give %r, the MP evaluation %s" % (self, re, v))
+                return RR(v)
+            return RealNumber(re)
+        from _sage_matrix import ComplexNumber
+        return ComplexNumber(re, im)
+
+    def _base_conjugates(self):
+        # The original evaluator formed constant conjugates from the two
+        # parts before approximation, even at higher requested precision.
+        if "F9:conjugate1{" not in self._s:
+            return self
+        op = self._op()
+        if op[0] == "fun:conjugate":
+            x = Expression(op[1])._base_conjugates()
+            return x.real() - Expression(_call("const", "I")[0]) * x.imag()
+        rules = []
+        for s in op[1:]:
+            if "F9:conjugate1{" in s:
+                rules.extend((s, Expression(s)._base_conjugates()._s))
+        return _one("subs", self._s, *rules)
 
     def _n_partial(self):
         # numerical approximation of the constants of an expression with variables
@@ -1887,7 +1953,6 @@ class Expression:
 
 Expression.__module__ = "sage.symbolic.expression"
 Expression._defined_in = "_sage_expr"
-
 
 def _real_imag(e, k):
     # exact for numbers; otherwise numerical when the expression is constant
@@ -3036,7 +3101,7 @@ _MP_SYMBOLIC = {
 
 def _lower_special(s):
     """s with every special-function call without symbols replaced by its
-    numerical value for explicit float and complex conversion."""
+    numerical value (for n(): the engine's own numerics stop at them)."""
     if not _SPECIAL_RE.search(s):
         return s
     rules = []
@@ -4654,7 +4719,7 @@ _FUNCTION_DOCS = {
     'psi': """psi(x), the digamma function Gamma'(x)/Gamma(x), and psi(n, x), its
     n-th derivative (the polygamma function): exact at integers and
     half-integers, numerical (lib/_special.py) at floats for psi(x) and
-    by explicit conversion to RR for psi(n, x).
+    by n() for psi(n, x), as in Sage.
 
     EXAMPLES::
 
@@ -4662,7 +4727,7 @@ _FUNCTION_DOCS = {
         (-euler_gamma, -euler_gamma + 25/12, psi(1/3))
         sage: psi(1, 1), psi(2, 1), psi(3, 1/2)
         (1/6*pi^2, -2*zeta(3), pi^4)
-        sage: psi(2.5), RR(psi(1, 2.5))
+        sage: psi(2.5), psi(1, 2.5).n()
         (0.703156640645243, 0.490357756100235)
         sage: psi(x).diff(x), psi(1, x).diff(x)
         (psi(1, x), psi(2, x))
@@ -4682,7 +4747,7 @@ _FUNCTION_DOCS = {
         sage: log_gamma(-3/2).n(100)  # sagebrush only
         Traceback (most recent call last):
         ...
-        NotImplementedError: cannot certify numerical approximation of log_gamma""",
+        NotImplementedError: log_gamma of a negative real at more than 53 bits is not available in sagebrush yet""",
     'zeta': """The Riemann zeta function: exact at even positive and nonpositive
     integers, numerical (lib/_special.py) at floats, real or complex.
 
@@ -4690,7 +4755,7 @@ _FUNCTION_DOCS = {
 
         sage: zeta(2), zeta(4), zeta(0), zeta(-1), zeta(3)
         (1/6*pi^2, 1/90*pi^4, -1/2, -1/12, zeta(3))
-        sage: RR(zeta(3))
+        sage: zeta(3).n()
         1.20205690315959
         sage: zeta(x).diff(x)
         zetaderiv(1, x)

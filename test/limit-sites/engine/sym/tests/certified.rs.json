@@ -4,11 +4,6 @@
   "owner": "symbolic numerical evaluation",
   "reason": "Exercises refusal under injected work and memory limits."
  },
- "engine/sym/tests/certified.rs :: bounds_and_refusals :: assert!(enclose(s).starts_with(\"err\\x1fNotImplementedError\"), \"{s}\"); #0": {
-  "class": "none",
-  "owner": "symbolic numerical evaluation",
-  "reason": "Check that unsupported expressions give a named error."
- },
  "engine/sym/tests/certified.rs :: bounds_and_refusals :: assert!(work.starts_with(\"err\\x1fNotImplementedError\"), \"{work}\"); #0": {
   "class": "none",
   "owner": "symbolic numerical evaluation",

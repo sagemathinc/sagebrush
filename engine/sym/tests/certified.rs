@@ -18,8 +18,17 @@ fn bounds_and_refusals() {
     for s in ["F3:log1{n-1/1;}", "P{n-2/1;}{n1/2;}", "F6:arcsin1{n1/3;}", "F4:cosh1{n1/3;}"] {
         assert_eq!(enclose(s).split('\x1f').count(), 9, "{s}");
     }
-    for s in ["F6:arctan1{z0/1;2/1;}", "F4:zeta1{n3/1;}", "s1:x"] {
-        assert!(enclose(s).starts_with("err\x1fNotImplementedError"), "{s}");
+    for f in ["arctan", "arcsinh", "arccosh", "arctanh", "sec", "csc", "cot", "sech", "csch", "coth"] {
+        for z in ["z0/1;2/1;", "z1/1;1/1;"] {
+            let s = format!("F{}:{f}1{{{z}}}", f.len());
+            assert_eq!(enclose(&s).split('\x1f').count(), 9, "{s}");
+        }
+    }
+    for s in [
+        "F4:zeta1{n3/1;}", "F5:gamma1{z1/1;1/1;}", "F3:psi2{n1/1;}{n1/3;}",
+        "A2{P{n0/1;}{n-1/1;}}{F3:erf1{n1/1;}}",
+    ] {
+        assert_eq!(enclose(s), "ok\x1fbase", "{s}");
     }
     for s in ["P{F3:sin1{cp}}{n-1/1;}", "F3:log1{F3:sin1{cp}}", "P{n0/1;}{n-1/1;}"] {
         assert_eq!(enclose(s), "ok\x1fretry", "{s}");

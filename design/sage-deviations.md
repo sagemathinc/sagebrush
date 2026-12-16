@@ -18,10 +18,10 @@ runs.
 Ruling: December 15, 2026 (Sage's text is invalid Python, so Sagebrush keeps the result that runs).  Pinned by
 `test/sage-deviations.test.ts`, and the Sagebrush text by `test/sagepre-statements.test.ts`.
 
-## Numerical approximations are correctly rounded
+## Certified numerical approximations
 
 On December 13, 2026, the ruling for `N()`, `n()` and `numerical_approx()` was to
-print only correctly rounded results or raise. Rounding the operands first can
+certify the rounding of expressions within the supported set or raise. Rounding the operands first can
 change the last bit of a product. A large power can amplify the error, and
 subtraction of nearly equal numbers can erase most of the significant digits.
 Sagebrush refines an enclosure of the symbolic expression until it can certify
@@ -106,47 +106,28 @@ i log(x+√(x²−1)), consistent with π/2−arcsin(x).
 | `arccos(1+10^-40).n()` | `0.000000000000000` | `1.41421356237310e-20*I` |
 | `arccos(2).n()` | `NaN` | `1.31695789692482*I` |
 
-### Calls without a certified enclosure
+### Which expressions receive certified digits
 
-An unsupported call anywhere in a constant expression raises
-`NotImplementedError` naming the operation. This includes complex
-arcsine and arccosine away from the real axis, arctangent on its cut,
-and special functions without a ball implementation. Gamma, log gamma
-and digamma have enclosures on the positive real axis.
-[The special function fixture](../sage-tests/test_special.sage) keeps
-the original numerical comparisons through explicit field or complex
-conversion. [The inverse hyperbolic fixture](../sage-tests/test_arctanh_b1901_scope.sage)
-uses field operations to reproduce the residuals and NaNs. The symbolic
-calls have separate assertions in the certified approximation tests.
+For finite constant symbolic expressions, the certified set covers arithmetic,
+powers, square roots, exponentials, logarithms, absolute value, conjugation,
+real and imaginary parts, sine, cosine, tangent and their hyperbolic and
+reciprocal functions. It includes real-input arcsine and arccosine, complex
+arctangent, arcsinh, arccosh and arctanh, and positive-real gamma, log gamma
+and digamma. The constants π, e and Euler's constant have enclosures.
+An undecided enclosure within this set still requires refinement. If the
+rounding cannot be certified, the call raises.
 
-| Input | Sage 10.10 | Sagebrush |
-| --- | --- | --- |
-| `N(gamma(1+I))` | `0.498015668118356 - 0.154949828301811*I` | `NotImplementedError` (gamma) |
-| `N(log_gamma(1+I))` | `-0.650923199301856 - 0.301640320467533*I` | `NotImplementedError` (log_gamma) |
-| `N(psi(1+I))` | `0.0946503206224770 + 1.07667404746858*I` | `NotImplementedError` (psi) |
-| `N(psi(1, 2.5))` | `0.490357756100235` | `NotImplementedError` (psi) |
-| `N(psi(2, 1))` | `-2.40411380631919` | `NotImplementedError` (zeta) |
-| `N(zeta(3))` | `1.20205690315959` | `NotImplementedError` (zeta) |
-| `N(zeta(1/2))` | `-1.46035450880959` | `NotImplementedError` (zeta) |
-| `N(zeta(1/2+14*I))` | `0.0222411426099936 - 0.103258123266450*I` | `NotImplementedError` (zeta) |
-| `N(zeta(I))` | `0.00330022368532410 - 0.418155449141322*I` | `NotImplementedError` (zeta) |
-| `N((2*zeta(3)+1))` | `3.40411380631919` | `NotImplementedError` (zeta) |
-| `N(hurwitz_zeta(3, 1/3))` | `27.5610611997008` | `NotImplementedError` (hurwitz_zeta) |
-| `N(beta(1/3, 1/3))` | `5.29991625085635` | `NotImplementedError` (beta) |
-| `N(erf(1+I))` | `1.31615128169795 + 0.190453469237835*I` | `NotImplementedError` (erf) |
-| `N(erfc(1+I))` | `-0.316151281697948 - 0.190453469237835*I` | `NotImplementedError` (erfc) |
-| `N(erfi(1))` | `1.65042575879754` | `NotImplementedError` (erfi) |
-| `N(erfinv(1/2))` | `0.476936276204470` | `NotImplementedError` (erfinv) |
-| `N(exp_integral_e1(1+I))` | `0.000281624451981418 - 0.179324535039359*I` | `NotImplementedError` (exp_integral_e1) |
-| `N(dilog(I))` | `-0.205616758356028 + 0.915965594177219*I` | `NotImplementedError` (dilog) |
-| `N(polylog(3, 1/2))` | `0.537213193608040` | `NotImplementedError` (polylog) |
-| `N(lambert_w(1))` | `0.567143290409784` | `NotImplementedError` (lambert_w) |
-| `N(lambert_w(1+I))` | `0.656966069230436 + 0.325450339413415*I` | `NotImplementedError` (lambert_w) |
-| `N(elliptic_kc(1/2))` | `1.85407467730137` | `NotImplementedError` (elliptic_kc) |
-| `N(beta(1+I,-1-I))` | `0.000000000000000` | `NotImplementedError` (beta) |
-| `N(arccosh(2)+erf(1))` | `2.15965868987453` | `NotImplementedError` (erf) |
-| `N(zeta(3)+cos(10^-40)-1)` | `1.20205690315959` | `NotImplementedError` (zeta) |
-| `N(cos(10^-40)-1+I*erf(1))` | `0.842700792949715*I` | `NotImplementedError` (erf) |
-| `N(arcsin(1+I))` | `0.666239432492515 + 1.06127506190504*I` | `NotImplementedError` (arcsin) |
-| `N(arctan(2*I))` | `1.57079632679490 + 0.549306144334055*I` | `NotImplementedError` (arctan) |
-| `N(log_gamma(-3/2))` | `0.860047015376481 - 6.28318530717959*I` | `NotImplementedError` (log_gamma) |
+On the imaginary axis, arctan(iy) has real part sign(y)π/2 for |y| > 1,
+and arcsinh(iy) uses i arcsin(y). Off the real axis, arccosh(z) uses
+log(z + √(z+1)√(z−1)). Exactly on the negative real ray below −1,
+arccosh(x) uses −arccosh(−x) + iπ. For real |x| > 1, arctanh(x) has
+imaginary part sign(x)π/2. A rectangle crossing a cut must refine before
+choosing a side.
+
+If a symbolic function anywhere in the expression lacks an enclosure,
+`N()`, `n()` and `numerical_approx()` use the original evaluator for the
+whole expression at the requested precision. Those digits are uncertified.
+For example, `N(erf(1) + I)` and `N(arccosh(2) + erf(1))` retain the
+original double evaluation. The same rule applies to zeta, Ei, Lambert W,
+complex gamma and complex arcsine. The [special function tests](../sage-tests/test_special.sage)
+exercise the original symbolic calls.

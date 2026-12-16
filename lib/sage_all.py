@@ -2191,6 +2191,12 @@ def n(x, prec=None, digits=None, algorithm=None):
     RealField(prec) / ComplexField(prec) for prec bits or digits decimal
     digits.
 
+    For constant symbolic expressions built from supported ball operations,
+    N certifies rounding in each component or raises if refinement fails.
+    If any function lacks an enclosure (for example erf or zeta), N uses
+    the original numerical evaluator for the entire expression. Its digits
+    have no rounding guarantee.
+
     EXAMPLES::
 
         sage: n(pi)

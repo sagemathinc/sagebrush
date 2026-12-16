@@ -1,23 +1,8 @@
 {
- "engine/sym/src/certified.rs ::  :: Unsupported(String), #0": {
-  "class": "none",
-  "owner": "symbolic numerical evaluation",
-  "reason": "Refuse operations without an enclosure instead of evaluating at a point."
- },
- "engine/sym/src/certified.rs ::  :: use Miss::{Retry, Unsupported}; #0": {
-  "class": "none",
-  "owner": "symbolic numerical evaluation",
-  "reason": "Distinguish a named refusal from a request to refine."
- },
  "engine/sym/src/certified.rs ::  :: use sagebrush_poly::{Budget, FactorLimit}; #0": {
   "class": "none",
   "owner": "symbolic numerical evaluation",
   "reason": "Pass the existing work and memory budget through the expression tree."
- },
- "engine/sym/src/certified.rs :: bounds :: Err(Unsupported(name)) => crate::err::not_implemented(format!(\"cannot certify numerical approximation of {name}\")), #0": {
-  "class": "coverage",
-  "owner": "symbolic numerical evaluation",
-  "reason": "Refuse operations without an enclosure instead of evaluating at a point."
  },
  "engine/sym/src/certified.rs :: bounds :: let _scratch = budget.reserve(Some(128 * (64 + p.div_ceil(8)))).unwrap_or_else(|e| refuse(e)); #0": {
   "class": "2",
@@ -66,16 +51,6 @@
   },
   "owner": "symbolic numerical evaluation",
   "reason": "Charge live ball arithmetic storage against the engine memory share."
- },
- "engine/sym/src/certified.rs :: eval :: Kind::Fun(f, _) => return Err(Unsupported(f.name())), #0": {
-  "class": "coverage",
-  "owner": "symbolic numerical evaluation",
-  "reason": "Refuse operations without an enclosure instead of evaluating at a point."
- },
- "engine/sym/src/certified.rs :: eval :: _ => return Err(Unsupported(\"this expression\".into())), #0": {
-  "class": "coverage",
-  "owner": "symbolic numerical evaluation",
-  "reason": "Refuse operations without an enclosure instead of evaluating at a point."
  },
  "engine/sym/src/certified.rs :: eval :: budget.debit(limbs.checked_mul(limbs).and_then(|n| n.checked_mul(terms))).unwrap_or_else(|e| refuse(e)); #0": {
   "class": "3",
@@ -164,15 +139,5 @@
   },
   "owner": "symbolic numerical evaluation",
   "reason": "Use the engine budget for one enclosure and propagate a refusal to the caller."
- },
- "engine/sym/src/certified.rs :: unary :: _ => return Err(Unsupported(f.name())), #0": {
-  "class": "coverage",
-  "owner": "symbolic numerical evaluation",
-  "reason": "Refuse operations without an enclosure instead of evaluating at a point."
- },
- "engine/sym/src/certified.rs :: unary :: return Err(Unsupported(f.name())), #0": {
-  "class": "coverage",
-  "owner": "symbolic numerical evaluation",
-  "reason": "Refuse operations without an enclosure instead of evaluating at a point."
  }
 }
