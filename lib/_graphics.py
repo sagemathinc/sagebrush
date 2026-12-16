@@ -622,8 +622,11 @@ def _kept(t, first=True, last=True):
 
 
 def _rich(s):
-    """Text for SVG, its $...$ parts typeset (as matplotlib does), the spaces outside them all kept."""
+    """Text for SVG, its $...$ parts typeset (as matplotlib does), the spaces outside them all kept (in one line:
+    several lines in one SVG text, a title's, are drawn as one line, where kept spaces would widen it past
+    matplotlib's lines)."""
     s = str(s)
+    _kept = globals()["_kept"] if "\n" not in s else (lambda t, first=True, last=True: t)
     if "$" not in s:
         return _kept(_esc(s))
     parts, out, i = [], [], 0

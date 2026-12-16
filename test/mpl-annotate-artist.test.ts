@@ -499,3 +499,38 @@ for t in re.findall(r'<text[^>]*>(.*?)</text>', f._svg(background=False)):
   assert.equal(svg, "'a\\xa0\\xa0\\xa0b'\n'c d'\n" +
     "'<tspan font-style=\"italic\">x</tspan> and <tspan font-style=\"italic\">y</tspan>'\n'\\xa0\\xa0L\\xa0\\xa0'\n");
 });
+
+test("spaces kept for drawing only: measured as spaces (tick labels, legend 'best'), a multiline title's kept as before (Codex on #16944)", () => {
+  // (Matplotlib 3.11.1 places the legend upper right in both cases, as before the kept spaces; a no-break space is
+  // measured as a space, which DejaVu Sans makes it; a title of several lines, drawn as one SVG text, keeps its plain
+  // spaces, else its lettering runs past the figure's edges)
+  const out = run(["-c", `import io, re
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib._tight_layout import text_metrics
+print(text_metrics("Q1" + "\\u00a0" * 8 + "Q2", 10, 100) == text_metrics("Q1" + " " * 8 + "Q2", 10, 100))
+for x, n in ((.43, 7), (.36, 10)):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+    ax.plot([.5], [.5], "ro", label="Series")
+    ax.text(x, .92, "Q1" + " " * n + "Q2")
+    ax.legend(loc="best")
+    b = io.BytesIO(); f.savefig(b, format="png", dpi=100); plt.close(f); b.seek(0)
+    im = plt.imread(b)[..., :3]
+    r, c = np.nonzero((im[..., 0] > 0.8) & (im[..., 1] < 0.3) & (im[..., 2] < 0.3))
+    far = [(rr, cc) for rr, cc in zip(r, c) if abs(rr - 200) > 15 or abs(cc - 200) > 15]
+    print("upper" if np.mean([p[0] for p in far]) < 200 else "lower", "left" if np.mean([p[1] for p in far]) < 200 else "right")
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.3, .15, .6, .55])
+ax.set_xticks([.5], ["Q1" + " " * 8 + "Q2"], rotation=90)
+ax.tick_params(axis="x", labeltop=True, labelbottom=False)
+ax.set_title("TITLE")
+ax.set_yticks([])
+print([float(y) > 0 for y in re.findall(r'<text x="[^"]*" y="([^"]*)"[^>]*>TITLE<', f._svg(background=False))])
+f = plt.figure(figsize=(2.6, 4), dpi=100)
+ax = f.add_axes([.25, .25, .5, .5]); ax.axis("off")
+ax.set_title("Revenue      2025\\nExpenses    2026")
+print([("\\xa0" in t) for t in re.findall(r'<text[^>]*>([^<]*Revenue[^<]*)<', f._svg(background=False))])`]);
+  assert.equal(out, "True\nupper right\nupper right\n[True]\n[False]\n");
+});
