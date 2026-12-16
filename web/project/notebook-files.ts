@@ -13,7 +13,7 @@
 // write not in the project yet is also kept in this browser (drafts.ts) and pushed again at the next attach, so that a
 // page left without a prompt loses none.
 import { fileHandler } from "../shell/file-channel";
-import { writeAnswer, RELAY_STATUS } from "../file-relay";
+import { writeAnswer, relayRoom, RELAY_STATUS } from "../file-relay";
 import { projectPort } from "./project-port";
 import { FileSyncError, type FileSync } from "./file-sync";
 import { MAX_AGE_MS, withDraftLock, holdDraftLock, isSigningOut, type Draft, type DraftStore, type DraftKey } from "./drafts";
@@ -66,8 +66,8 @@ export function attachProjectFiles(
     files: FileSync;
     gen: number;
     folder: string;
-    /** the person's permission for this notebook to change a path: true, or why not */
-    allowed?: (path: string) => true | string;
+    /** the person's permission for this notebook to change a path (`what`: the change): true, or why not */
+    allowed?: (path: string, what?: string) => true | string;
     wrote?: (path: string) => void;
     failed?: (path: string, why: string) => void;
     /** how many writes are pending (not in the project yet), as that changes */
@@ -234,6 +234,12 @@ export function attachProjectFiles(
         if (r.taken && Number.isSafeInteger(m.rid)) taking = { rid: m.rid, at, taken: r.taken };
       }
       else [status, bytes] = [RELAY_STATUS.JSON, enc(r.json)];
+      // (an answer its request has no room for, refused here in words, not as the buffer's bare E2BIG.  The words name
+      // no path, which Python's error carries as its filename, and have no ", ": os's strerror ends at one)
+      if (status === RELAY_STATUS.JSON && bytes.length > relayRoom(String(q.op))) {
+        const what = q.op === "list" ? "the folder's listing" : `the answer to ${q.op}`;
+        [status, bytes] = [RELAY_STATUS.ERROR, enc({ code: "E2BIG", message: `${what} is ${bytes.length} bytes: more than the ${relayRoom(String(q.op))} a file request carries` })];
+      }
     } catch {
       // (a request not in its exact shape: refused, never served)
       [status, bytes] = [RELAY_STATUS.ERROR, enc({ code: "EINVAL", message: "a malformed file request" })];

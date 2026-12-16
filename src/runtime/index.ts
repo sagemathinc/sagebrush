@@ -13,6 +13,7 @@ import "./struct";
 import "./zlib";
 import "./json";
 import "./memoryview";
+import "./templatelib";
 import "./re";
 import "./numpy";
 import "./numpy_random";
@@ -69,6 +70,7 @@ export function defn(impl: any, name: string, qualname: string, module: string, 
     f.$kw = (pos: any[], names: string[], values: any[]) => impl(...bindArgs(f.__name__, sig, pos, names, values, f));
     f.$kwPos = true; // (bindArgs checks the count and makes *args one tuple: BIG_CALL)
     impl.$public = f;
+    f.$impl = impl; // (the compiled code, whose frames are its calls': fakeOwnMiss)
   }
   // (code.co_flags: CO_GENERATOR, or CO_COROUTINE for async def, whose generators are coroutines)
   if (isGen) impl.prototype.$cls === T.coroutine ? (f.$isCoro = true) : (f.$isGen = true);
@@ -664,8 +666,7 @@ export function unboundName(k: string): never {
 // A class body's __module__: its __name__, as LOAD_NAME there, the globals'
 // (not exec's locals) and then the builtins'
 export function classModule(g: any, b: any): any {
-  const v = g.__name__;
-  return v !== undefined ? v : M.builtinName(b, "__name__");
+  return M.nameLoad(g, b, "__name__");
 }
 // The globals a function's code reads (LOAD_GLOBAL): a dict subclass's
 // through its __getitem__, a KeyError meaning the builtins next, as
@@ -832,7 +833,7 @@ B.builtins.__pyjs_displayhook__ = Obj.builtin((v: any) => {
     const record = B.builtins.__pyjs_record_output__;
     if (record !== undefined) Obj.callObj(record, [v]);
     else B.builtins._ = v;
-    displayValue(v, true);
+    displayValue(v, "result");
   }
   return null;
 }, "displayhook");
@@ -1021,7 +1022,6 @@ export function mimeBundle(v: any, plain = false): Record<string, string> | null
   if (Object.keys(meta).length) (out as any)[META] = meta;
   return out;
 }
-// Show v richly if the host can, else print its repr; true if shown richly.
 // A Python function's parameters as the compiler bound them, (args,
 // posonly count, vararg, kwonly, kwarg), for the notebook's IPython display
 // of a function (lib/_pyjs_pretty.py); None for anything else
@@ -1042,7 +1042,9 @@ export function displayText(v: any): string {
 
 // (`result`: a run's value, from the displayhook: told to the host as that (its display's `result`, its text written
 // through host.result), as Jupyter's execute_result)
-function displayValue(v: any, result = false): boolean {
+// Explicit display() publishes even text alone. The displayhook and show() keep their text fallback.
+function displayValue(v: any, kind: "result" | "display" | "show"): boolean {
+  const result = kind === "result";
   const host = R.host;
   // IPython's _ipython_display_ (ipywidgets' widgets draw themselves as
   // controls), where the host can draw them
@@ -1052,10 +1054,10 @@ function displayValue(v: any, result = false): boolean {
     if (ipd !== null && formatterCall(ipd) !== FAILED) return true;
   }
   if (host?.display) {
-    const b = mimeBundle(v, true);
+    // None and types skip the formatters but still have a text representation.
+    const b = mimeBundle(v, true) ?? (kind === "display" ? { "text/plain": displayText(v) } : null);
     if (b !== null) {
-      // (a display if any formatter but the text one gave it something; a value's text alone printed, as before)
-      if ((b as any)[BUNDLED] || Object.keys(b).some((k) => k !== "text/plain")) {
+      if ((b as any)[BUNDLED] || Object.keys(b).some((k) => kind === "display" || k !== "text/plain")) {
         B.stdout.flush();
         if (host.display(b, result)) {
           sayNote();
@@ -1073,7 +1075,7 @@ function displayValue(v: any, result = false): boolean {
   B.stdout.write(displayText(v) + "\n");
   return false;
 }
-B.builtins.__pyjs_display__ = Obj.builtin((v: any) => displayValue(v), "display");
+B.builtins.__pyjs_display__ = Obj.builtin((v: any, plain = false) => displayValue(v, plain ? "display" : "show"), "display");
 B.builtins.__pyjs_host__ = Obj.builtin((op: any, ...args: any[]) => {
   // (an own operation of the host, named by a string: never an inherited
   // JavaScript method like `constructor` or `toString`, design/security.md rule 6)
@@ -1324,7 +1326,14 @@ export interface ScriptInfo {
   // (a module's own code, execModule's: where its functions were defined, as against an exec run in its namespace)
   module?: boolean;
 }
-export const scripts = new Map<string, ScriptInfo>();
+// (a script registered while a fake-globals run is running, exec/eval code with its globals: one of the run's,
+// fakeScript)
+export const scripts = new (class extends Map<string, ScriptInfo> {
+  set(name: string, info: ScriptInfo): this {
+    if (Ty.annotateState.fake !== null && info.globals !== undefined) fakeScript(name, info.globals.deref());
+    return super.set(name, info);
+  }
+})();
 
 interface Frame {
   file: string;
@@ -1419,8 +1428,8 @@ function pyFrames(sites: any[]): Frame[] {
     let raw = String(cs.getFunctionName() ?? "");
     const marked = raw.endsWith(LIVE_MARK);
     if (marked) raw = raw.slice(0, -LIVE_MARK.length);
-    // (a global name's miss, the module's $N helper (src/emit.ts): part of the line that used the name, not a frame)
-    if (raw === "$N") continue;
+    // (a global name's miss, the module's $N or $M helper (src/emit.ts): part of the line that used the name, not a frame)
+    if (raw === "$N" || raw === "$M") continue;
     const kind = raw.startsWith("$") && raw.endsWith("$$") ? raw.slice(1, -2) : undefined;
     let name = kind !== undefined ? kind : raw.endsWith("$$") ? raw.slice(0, -2) : raw;
     if (kind === "module" || raw === "") name = "<module>";
@@ -1566,6 +1575,66 @@ function capture(fn: string): Capture {
   if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
   return withSites((s) => (isCallSites(s) ? readFrames(s) : null), true) ?? raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
 }
+// Is a global name's miss here in code annotationlib's fake-globals run gives the fake globals (CPython runs the
+// function's code with them, and every function and exec/eval code made where they are the globals; a function it
+// calls has its own)? Each run calls its function inside a marker (Ty.fakeRunCall): the Python frame just inside one
+// is that run's function. The innermost Python frame here is the run's when it is exec/eval code of these globals
+// (which may be the ones the function's globals() gave), a run's function itself, a function whose text is inside a
+// running function's text (a nested def, lambda, comprehension or generator expression, of this run or of a run it
+// is nested in), or a function of exec/eval code run with these globals during the run (Ty.FakeRun scripts). A helper,
+// a sibling lambda of any script or line, or the function called again is not. Null where the stack can't be read (an
+// engine whose frames can't be verified, no marker, an async frame first). (Not told apart: a nested function made by
+// an ordinary call of the running function, before or during the run, which CPython gives the real globals)
+function fakeOwnMiss(fake: Ty.FakeRun): boolean | null {
+  if (!engineVerified()) return null;
+  return withSites((sites) => {
+    if (!isCallSites(sites)) return null;
+    let first: any, last: any, run: Ty.FakeRun | null = fake;
+    const fns: { cs: any; f: any }[] = [];
+    for (const cs of sites) {
+      if (cs.getFunctionName() === Ty.FAKE_RUN_NAME) {
+        if (last === undefined || run === null) return null;
+        fns.push({ cs: last, f: run.fn.$impl ?? run.fn });
+        run = run.outer;
+        last = undefined;
+        continue;
+      }
+      if (cs.isAsync()) {
+        if (fns.length === 0) return null;
+        break;
+      }
+      const [fr] = pyFrames([cs]);
+      if (fr === undefined) continue;
+      if (first === undefined) first = { cs, fr };
+      last = cs;
+    }
+    // (the innermost run's function must be the frame its marker holds: not a call wrapper's callee)
+    if (first === undefined || fns.length === 0 || String(fns[0].cs.getFunctionName() ?? "") !== fns[0].f.name) return null;
+    if (first.fr.kind === "module") return true;
+    const own = fns.filter(({ cs, f }) => String(cs.getFunctionName() ?? "") === f.name);
+    if (own.some(({ cs }) => cs === first.cs)) return true;
+    const file = siteFile(first.cs);
+    for (let r: Ty.FakeRun | null = fake; r !== null; r = r.outer) if (r.scripts !== null && r.scripts.has(file)) return true;
+    return own.some(({ cs, f }) => within(cs, f, first.cs));
+  }, false);
+}
+// (whether the function at the call site `inner` has its text strictly inside the text of `f`, at the site `own`: V8's
+// positions are 1-based, in UTF-16 units, and its lines end as ECMAScript's do)
+function within(own: any, f: any, inner: any): boolean {
+  const line = own.getEnclosingLineNumber?.(), col = own.getEnclosingColumnNumber?.();
+  const l = inner.getEnclosingLineNumber?.(), c = inner.getEnclosingColumnNumber?.();
+  if (typeof line !== "number" || typeof col !== "number" || typeof l !== "number" || typeof c !== "number" || siteFile(inner) !== siteFile(own)) return false;
+  const text = Function.prototype.toString.call(f).split(/\r\n|[\n\r\u2028\u2029]/);
+  const endLine = line + text.length - 1, endCol = (text.length === 1 ? col : 1) + text[text.length - 1].length - 1;
+  return (l > line || (l === line && c > col)) && (l < endLine || (l === endLine && c <= endCol));
+}
+// (exec/eval code about to run as `jsName` in the namespace `ns`: a script of each fake-globals run of those globals)
+function fakeScript(jsName: string, ns: any): void {
+  if (ns === undefined) return;
+  for (let r: Ty.FakeRun | null = Ty.annotateState.fake; r !== null; r = r.outer) if (r.G !== null && !r.compiled && Ty.globalsOf(ns) === r.G) (r.scripts ??= new Set()).add(jsName);
+}
+const siteFile = (cs: any) => String(cs.getFileName() ?? "") || String(cs.getScriptNameOrSourceURL() ?? "");
+Ty.annotateState.own = fakeOwnMiss;
 function frameIn(fn: string, c: Capture, d: number): PyFrame | null {
   if (d < c.frames.length) return frameOf(c, d);
   if (c.complete) return null;
@@ -1988,6 +2057,7 @@ export const R: any = {
   originalBuiltins,
   builtinsOf: M.builtinsOf,
   builtinName: M.builtinName,
+  nameLoad: M.nameLoad,
   fileOnceOpen: FO.fileOnceOpen,
   fileOnceBegin: FO.fileOnceBegin,
   fileOnceEnd: FO.fileOnceEnd,

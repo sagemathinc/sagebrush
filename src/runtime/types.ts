@@ -8,8 +8,8 @@ import {
   checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isOwnSlot, isType, raise, pyfn, builtin, sig, tuple,
   isinstance, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
-  bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
-  hooks, unbox, toPyExc, instanceDict, detachInstanceDict, adoptInstanceDict, dictDeleteEntry, strBucket, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
+  bindMethod, bindArgs, genericDelattr, setDictClearedOf, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
+  hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords, adoptInstanceDict, dictDeleteEntry, strBucket,
   dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
   callDescrHook, callDescrGet,
   rebase,
@@ -22,7 +22,7 @@ import { timsort } from "./listsort";
 import * as UC from "./unicodecs";
 import { admitHeap } from "./heap";
 import * as AC from "./argconv";
-import { repr, str, defaultRepr, dictRepr, setRepr, format, formatConvert, formatNative, formatSpecText, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
+import { repr, str, defaultRepr, dictRepr, setRepr, format, formatConvert, formatNative, formatSpecText, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix, bytesRepr } from "./format";
 
 // Store a builtin method (a JS function taking self first) in a type's dict.
 // (range: its positional counts, self included, when f's own parameter list doesn't say them)
@@ -93,7 +93,14 @@ object.$dict.set("__ne__", O.objectNe);
 object.$dict.set("__hash__", O.objectHash);
 for (const n of ["__lt__", "__le__", "__gt__", "__ge__"]) object.$dict.set(n, pyfn((_a: any, _b: any) => NotImplemented, n));
 method(object, "__repr__", (self: any) => defaultRepr(self));
-method(object, "__str__", (self: any) => repr(self));
+method(object, "__str__", (self: any) => {
+  // The slot returns the repr hook's result unchanged; str() validates it.
+  // Some built-in representations live in the runtime dispatcher rather than
+  // a type slot. Keep those when the only slot is object.__repr__.
+  if (lookupType(typeOf(self), "__repr__") === object.$dict.get("__repr__")) return repr(self);
+  const f = O.lookupSpecial(self, "__repr__");
+  return f === undefined ? repr(self) : f(self);
+});
 method(object, "__format__", (self: any, spec: string) => {
   if (formatSpecText(spec, "__format__") !== "") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`);
   return S(self);
@@ -392,6 +399,8 @@ method(mappingproxy, "__ror__", (p: MappingProxy, o: any) => O.or(unproxy(o), p.
 method(mappingproxy, "__ior__", (p: MappingProxy, o: any) => raise(T.TypeError, "'|=' is not supported by mappingproxy; use '|' instead"));
 method(mappingproxy, "__hash__", (p: MappingProxy) => O.hashExact(p.m)); // (as CPython's: the mapping's hash)
 
+// (a class's own __dict__ descriptor's get, set and delete: object's __dict__ getset's, below, but for a cleared class's)
+let classDict: { get: (o: any) => any; set: (o: any, v: any) => void; del: (o: any) => void };
 getset(type, "__dict__", (c) => {
   const d = new PyDict();
   // (a builtin method leaves the type's dict as its receiver-checking form, so
@@ -402,8 +411,7 @@ getset(type, "__dict__", (c) => {
   // (inspect.getattr_static reads its owner: object's in its place hid every instance's values)
   // (not once sys._clear_type_descriptors took it out, as CPython's)
   if (c.$ctor !== null && c !== object && !(c as any).$dictDescrCleared && !c.$dict.has("__slots__") && !c.$dict.has("__dict__") && c.$bases.every((b: any) => b.$ctor === null || b === object || b.$jsBase !== null)) {
-    const od = object.$dict.get("__dict__") as GetSet;
-    dictSet(d, "__dict__", ((c as any).$dictDescr ??= new GetSet(c, "__dict__", od.get, od.set, od.del)));
+    dictSet(d, "__dict__", ((c as any).$dictDescr ??= new GetSet(c, "__dict__", classDict.get, classDict.set, classDict.del)));
   }
   // (read-only, as CPython's: a class's attributes are set with setattr)
   return new MappingProxy(d);
@@ -763,9 +771,21 @@ getset(cellType, "cell_contents", (c: PyCell) => (c.v === undefined ? raise(T.Va
 export const newCell = (v?: any) => new PyCell(v);
 // (annotationlib's fake-globals run of an __annotate__, sys._sagebrush_fake_annotate: the function, its globals, the
 // _StringifierDict whose __missing__ makes a stringifier of a name not found, whether names found are evaluated, and,
-// a compiled one's (src/emit.ts annotateFn), the dict of its closure cells)
-export type FakeRun = { fn: any; G: any; dict: any; evaluate: boolean; compiled: boolean; cells: any };
-export const annotateState: { fake: FakeRun | null } = { fake: null };
+// a compiled one's (src/emit.ts annotateFn), the dict of its closure cells; the run this one is nested in, and the
+// scripts of exec/eval code run with its globals during it, src/runtime/index.ts scripts)
+export type FakeRun = { fn: any; G: any; dict: any; evaluate: boolean; compiled: boolean; cells: any; outer: FakeRun | null; scripts: Set<string> | null };
+// (own: whether a global name's miss here is in the run's function's own code, as against a function it calls that
+// shares its globals; null where the stack can't tell: src/runtime/index.ts fakeOwnMiss)
+export const annotateState: { fake: FakeRun | null; own: (fake: FakeRun) => boolean | null } = { fake: null, own: () => null };
+// (the run calls its function inside this marker, a method, whose name is its key and so survives bundling and
+// minification: the frames between a miss and it are the run's)
+export const FAKE_RUN_NAME = "$fakeAnnotate$$";
+const fakeRunMarker = {
+  $fakeAnnotate$$(f: any, a: any[]): any {
+    return callObj(f, a);
+  },
+};
+export const fakeRunCall = (f: any, a: any[]): any => fakeRunMarker[FAKE_RUN_NAME](f, a);
 // (a cell over a compiled function's variable, a __class__ an enclosing function binds: its contents that variable,
 // read and written through the cell; what sys._sagebrush_class_cell gives a function closing over it)
 export function varCell(get: () => any, set: (v: any) => void): PyCell {
@@ -959,7 +979,17 @@ for (const [tname, kind] of [["method_descriptor", "method"], ["wrapper_descript
   method(dt, "__repr__", (f: any) => `<${kind} '${f.__name__ ?? f.name}' of '${f.$owner?.$name}' objects>`);
   method(dt, "__reduce__", (f: any) => tuple([builtinGetattr(), tuple([f.$owner, f.__name__ ?? f.name])]));
 }
-const methodType = builtinType("method", [object], (f: any, self: any) => bindMethod(f, self));
+// (CPython's MethodType(func, obj): any callable, called with the object first; a function binds as before)
+const methodType = builtinType("method", [object], (f: any, self: any) => {
+  if (typeof f === "function") return bindMethod(f, self);
+  if (lookupType(typeOf(f), "__call__") === undefined) raise(T.TypeError, "first argument must be callable");
+  const m: any = (...a: any[]) => callObj(f, [self, ...a]);
+  m.$self = self;
+  m.$func = f;
+  m.$kw = (pos: any[], names: string[], values: any[]) => callKw(f, [self, ...pos], names, values);
+  m.$kwPos = true;
+  return m;
+});
 method(methodType, "__reduce__", (m: any) => tuple([builtinGetattr(), tuple([m.$self, m.$func.__name__])]));
 getset(methodType, "__self__", (m) => m.$self);
 getset(methodType, "__func__", (m) => m.$func);
@@ -3898,7 +3928,7 @@ const bigRangeMethods: Record<string, (r: PyBigRange, ...a: any[]) => any> = {
   },
   index: (r, x) => {
     if (!rangeExactInt(x)) return rangeSearch(r, x, "index");
-    if (!bigRangeMethods.__contains__(r, x)) raise(T.ValueError, `${repr(x)} is not in range`);
+    if (!bigRangeMethods.__contains__(r, x)) raise(T.ValueError, "range.index(x): x not in range");
     return O.normBig((BigInt(x) - r.start) / r.step);
   },
   count: (r, x) => (rangeExactInt(x) ? (bigRangeMethods.__contains__(r, x) ? 1 : 0) : rangeSearch(r, x, "count")),
@@ -3931,7 +3961,7 @@ method(range, "__getitem__", (r: PyRange, k: any) => {
 });
 method(range, "index", (r: PyRange, x: any) => {
   if (!rangeExactInt(x)) return rangeSearch(r, x, "index");
-  if (!O.truth(range.$dict.get("__contains__")(r, x))) raise(T.ValueError, `${repr(x)} is not in range`);
+  if (!O.truth(range.$dict.get("__contains__")(r, x))) raise(T.ValueError, "range.index(x): x not in range");
   return (Number(x) - r.start) / r.step;
 });
 method(range, "count", (r: PyRange, x: any) => (rangeExactInt(x) ? (O.truth(range.$dict.get("__contains__")(r, x)) ? 1 : 0) : rangeSearch(r, x, "count")));
@@ -4177,7 +4207,13 @@ for (const bt of [bytesType, bytearray]) {
   if (bt === bytearray) method(bt, "__imul__", (b: PyByteArray, n: any) => O.bytearrayInplaceRepeat(b, n, true));
   method(bt, "__iter__", (b: PyBytes) => new O.BytesIter(b));
   method(bt, "__getitem__", (b: PyBytes, k: any) => O.getitem(b, k));
-  method(bt, "__repr__", (b: PyBytes) => repr(b));
+  method(bt, "__repr__", (b: PyBytes) => {
+    const text = bytesRepr(b.a.subarray(0, b.n), bt === bytearray);
+    return bt === bytearray ? `${typeOf(b).$name}(${text})` : text;
+  });
+  // Byte string conversion uses the base representation even when a subclass
+  // overrides __repr__; its own __str__ override is still dispatched normally.
+  method(bt, "__str__", (b: PyBytes) => bt.$dict.get("__repr__")(b));
   method(bt, "count", (b: PyBytes, x: any) => (O.isPyInt(x) ? b.a.subarray(0, b.n).filter((v) => v === Number(x)).length : decode(b, "latin1").split(decode(x, "latin1")).length - 1));
   method(bt, "find", (b: PyBytes, x: any) => (O.isPyInt(x) ? b.a.subarray(0, b.n).indexOf(Number(x)) : decode(b, "latin1").indexOf(decode(x, "latin1"))));
   method(bt, "startswith", (b: PyBytes, x: PyBytes) => decode(b, "latin1").startsWith(decode(x, "latin1")));
@@ -4716,21 +4752,28 @@ const dictCleared = (o: any): boolean => {
   const mro = typeOf(o).$mro;
   return mro.some((c: any) => c.$dictDescrCleared === true) && !mro.some((c: any) => ownsDict(c) && c.$dictDescrCleared !== true);
 };
-getset(object, "__dict__", (o) => {
-  if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
-  return instanceDict(o);
-}, (o, v) => {
-  if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+// (an instance whose classes' descriptor is cleared still has its attributes, and "__dict__" is then one of them as
+// any other name, as CPython's generic getattr finds no descriptor: object.ts's genericGetattr, genericSetattr and
+// genericDelattr pass it by, so x.__dict__ = d stores d and vars(x) reads it back; reached anyway, by super(), object's
+// raises, and a class's own, saved from vars(C) before it was cleared, still reads and sets the instance's attributes)
+setDictClearedOf(dictCleared);
+const noDict = (o: any): never => raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+const dictOf = (o: any): any => (hasInstanceDict(o) ? instanceDict(o) : noDict(o));
+const setDictOf = (o: any, v: any): void => {
+  if (!hasInstanceDict(o)) noDict(o);
   if (!(v instanceof PyDict)) raise(T.TypeError, `__dict__ must be set to a dictionary, not a '${typeName(v)}'`);
   // (the dict becomes the instance's own, as CPython's, never a copy: one that cannot be shared is refused in words,
   // nothing changed; design/python-deviations.md, "Assigning __dict__ shares the dict or refuses")
   const why = adoptInstanceDict(o, v);
   if (why !== null) raise(T.NotImplementedError, `assigning this dict to ${typeName(o)}.__dict__ is not supported in Sagebrush: ${why}, so the instance's attributes cannot share it`);
-}, (o) => {
-  if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+};
+const delDictOf = (o: any): void => {
+  if (!hasInstanceDict(o)) noDict(o);
   if (!typeOf(o).$mro.includes(T.BaseException)) raise(T.TypeError, "cannot delete __dict__");
   raise(T.AttributeError, "attribute '__dict__' of 'object' objects is not writable");
-});
+};
+getset(object, "__dict__", (o) => (dictCleared(o) ? noDict(o) : dictOf(o)), (o, v) => (dictCleared(o) ? noDict(o) : setDictOf(o, v)), (o) => (dictCleared(o) ? noDict(o) : delDictOf(o)));
+classDict = { get: dictOf, set: setDictOf, del: delDictOf };
 
 // bytes/bytearray methods that mirror str methods run the str version on a
 // latin-1 view and convert results back to the receiver's type.
