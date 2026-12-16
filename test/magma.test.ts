@@ -1905,19 +1905,17 @@ test("ConjugacyClasses in a 96 MiB heap: every Sym(n) the memory guard admits co
   assert.ok(n > 30, `refused at n = ${n}`);
 });
 
-// (skipped while master is red on it: V8's heap crash on CI's runners, #14669 and #14398; the fix is #14820, which
-//  takes this skip out when it lands)
-test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive with the next either fits or is refused by the memory guard, never a fatal heap error", { skip: "master red on V8's heap crash (#14669, #14398); the fix, #14820, removes this skip" }, () => {
+test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive with the next either fits or is refused by the memory guard, never a fatal heap error", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const cli = join(__dirname, "..", "src", "cli.js");
   const run = (src: string) => spawnSync(process.execPath, ["--max-old-space-size=96", cli, "--magma"],
     { input: src, encoding: "utf8", timeout: WALL(300000) });
   // (five lists kept alive at once.  At 800 points one list is charged 800 * (2 * 2048 + 24 * 800) bytes, about
-  // 15.7 MiB: under the collection allowance for any load heap heap-budget.json admits (at its ceiling the
-  // allowance is 20 MiB), and the five together exhaust the heap unless the heap free now is checked for each.
-  // 1100 points, charged 31.99 MiB, was admitted only while Magma mode's load heap rounded up to 64 MiB, and a
-  // little more loaded code refused it (#14398).)
+  // 17.8 MiB: under the collection allowance for any load heap heap-budget.json admits (at its ceiling the
+  // allowance is 20 MiB), while the five together are charged more than the heap has free, so the heap-free check
+  // refuses at least one.  1100 points, charged 31.99 MiB, was admitted only while Magma mode's load heap rounded
+  // up to 64 MiB, and a little more loaded code refused it (#14398).)
   const lists = ["A", "B", "C", "D", "E"].map((v) => `${v} := ConjugacyClasses(G); #${v};`).join(" ");
   for (const n of [400, 800, 1800]) {
     const r = run(`G := CyclicGroup(${n}); ${lists} print "done";\n`);
@@ -1933,6 +1931,25 @@ test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive 
     if (n === 800) assert.ok(counts >= 1 && refused >= 1, r.stdout);
     if (n === 1800) assert.equal(counts, 0, r.stdout);
   }
+});
+
+test("ConjugacyClasses of a cyclic group in a 96 MiB heap: refusals in a row near the heap's limit stay refusals in words, never V8's fatal ineffective mark-compacts (#14669)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const cli = join(__dirname, "..", "src", "cli.js");
+  // (sixteen lists of 800 points kept alive: a few are admitted, and each refusal after them reads the heap three
+  // quarters full, where forced collections back to back ended the process)
+  const lists = Array.from({ length: 16 }, (_, i) => `X${i} := ConjugacyClasses(G); #X${i};`).join(" ");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", cli, "--magma"],
+    { input: `G := CyclicGroup(800); ${lists} print "done";\n`, encoding: "utf8", timeout: WALL(300000) });
+  assert.equal(r.signal, null, r.stderr);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stderr, /FATAL ERROR/, r.stderr);
+  assert.match(r.stdout, /\ndone\n$/, r.stdout + r.stderr);
+  const counts = (r.stdout.match(/^800$/gm) ?? []).length;
+  const refused = (r.stdout.replace(/\s+/g, " ").match(/conjugacy classes of a cyclic group of order 800 needs about/g) ?? []).length;
+  assert.equal(counts + refused, 16, r.stdout);
+  assert.ok(counts >= 1 && refused >= 8, r.stdout);
 });
 
 test("ConjugacyClasses of a cyclic group: a list within the collection allowance must also fit the free heap", () => {
