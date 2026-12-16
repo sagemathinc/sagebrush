@@ -35,6 +35,13 @@ def _field_elements(base):
     return list(base)
 
 
+def _rdf_loaded():
+    """The RDF/CDF module when it is loaded, else None: RDF and CDF live
+    there, so a base or an element can be neither until it is (a matrix over
+    GF(p) doesn't fetch mod-sage-rdf in the browser)."""
+    return _sys.modules.get("_sage_rdf")
+
+
 def _double_field(base):
     """Whether base is a numerical field of at most 53 bits (RDF, CDF, RR,
     CC, RealField(p) or ComplexField(p) for p <= 53), whose matrices' linear
@@ -593,9 +600,10 @@ def _pushout(B, o):
 def _complex_kind(o):
     """(double, bits) when o is a complex number (a Python complex, or an
     element of CDF, CC or ComplexField(p)), else None; by its exact type."""
-    import _sage_rdf, _sage_real, _sage_matrix
+    import _sage_real, _sage_matrix
     t = type(o)
-    if t is complex or t is _sage_rdf.ComplexDoubleElement:
+    R = _rdf_loaded()
+    if t is complex or (R is not None and t is R.ComplexDoubleElement):
         return (True, 53)
     if t is _sage_matrix.ComplexNumber:
         return (False, 53)
@@ -609,10 +617,11 @@ def _complex_kind(o):
 def _num_kind(R):
     """(complex, double, bits) for the numerical fields (RDF, CDF, RR, CC,
     RealField(p) and ComplexField(p) rounding to nearest), else None."""
-    import _sage_rdf, _sage_real
+    import _sage_real
     sa = _sa()
-    if R is _sage_rdf.RDF or R is _sage_rdf.CDF:
-        return (R is _sage_rdf.CDF, True, 53)
+    D = _rdf_loaded()
+    if D is not None and (R is D.RDF or R is D.CDF):
+        return (R is D.CDF, True, 53)
     if R is sa.RR or R is sa.CC:
         return (R is sa.CC, False, 53)
     if isinstance(R, _sage_real.RealField_) and R._rnd == "RNDN" and not R._rr_internal:
@@ -625,8 +634,9 @@ def _num_kind(R):
 def _real_numeric_kind(R):
     """The precision of a real numerical field (RDF, RR, RealField(p) with
     any rounding), else None."""
-    import _sage_rdf, _sage_real
-    if R is _sage_rdf.RDF or R is _sa().RR:
+    import _sage_real
+    D = _rdf_loaded()
+    if (D is not None and R is D.RDF) or R is _sa().RR:
         return 53
     if isinstance(R, _sage_real.RealField_) and not R._rr_internal:
         return R._prec
@@ -648,10 +658,10 @@ def _exactly_consistent(aug, base, n):
 def _real_part_field(C):
     """The real field under a complex numerical one: RDF under CDF, RR under
     CC, RealField(p) under ComplexField(p)."""
-    import _sage_rdf
+    D = _rdf_loaded()
     sa = _sa()
-    if C is _sage_rdf.CDF:
-        return _sage_rdf.RDF
+    if D is not None and C is D.CDF:
+        return D.RDF
     if C is sa.CC:
         return sa.RR
     return sa.RealField(_num_kind(C)[2])
@@ -725,10 +735,10 @@ def _num_pushout(R, S):
 
 
 def _complexified(R):
-    import _sage_rdf
+    D = _rdf_loaded()
     sa = _sa()
-    if R is _sage_rdf.RDF:
-        return _sage_rdf.CDF
+    if D is not None and R is D.RDF:
+        return D.CDF
     if R is sa.RR:
         return sa.CC
     k = _num_kind(R)
@@ -875,10 +885,11 @@ def _scalar_parent(s):
             return None
     if isinstance(s, (bool, int)):
         return sa.ZZ
-    import _sage_rdf
     if isinstance(s, float):
+        import _sage_rdf
         return _sage_rdf.RDF
     if isinstance(s, complex):
+        import _sage_rdf
         return _sage_rdf.CDF
     if isinstance(s, _F):
         return sa.QQ
@@ -1077,8 +1088,8 @@ def _symbolic(s):
     """s in SR, or NotImplementedError when sagebrush's SR cannot hold it
     as Sage does (an RDF or CDF number: SR(RDF(11)) prints as RR's 11.0000000000000,
     Sage's as 11.0)."""
-    import _sage_rdf
-    if type(s).__name__ in ("RealDoubleElement", "ComplexDoubleElement") or (callable(getattr(s, "parent", None)) and s.parent() in (_sage_rdf.RDF, _sage_rdf.CDF)):
+    D = _rdf_loaded()
+    if type(s).__name__ in ("RealDoubleElement", "ComplexDoubleElement") or (D is not None and callable(getattr(s, "parent", None)) and s.parent() in (D.RDF, D.CDF)):
         raise NotImplementedError("%r as a symbolic expression is not available in sagebrush yet" % (s,))
     try:
         return _sa().SR(s)
@@ -1566,10 +1577,11 @@ class FFVector:
             ...
             ArithmeticError: absolute value not defined on integers modulo n.
         """
-        import _sage_rdf, _sage_qqbar as qb
+        import _sage_qqbar as qb
         B = self._base
-        if B is _sage_rdf.RDF or B is _sage_rdf.CDF:
-            return _sage_rdf.RealDoubleElement(_double_norm([abs(complex(x)) for x in self._e], p))
+        D = _rdf_loaded()
+        if D is not None and (B is D.RDF or B is D.CDF):
+            return D.RealDoubleElement(_double_norm([abs(complex(x)) for x in self._e], p))
         if isinstance(B, (_ff.IntegerModRing_, _ff.FiniteField_ext)):
             if self._e and isinstance(B, _ff.FiniteField_ext):
                 raise TypeError("bad operand type for abs(): '%s'" % type(self._e[0]).__name__)
@@ -2420,9 +2432,9 @@ class FFMatrix:
             sage: matrix(GF(7), [[1, 2, 3], [2, 4, 6]]).rank()
             1
         """
-        import _sage_rdf
-        if self._base is _sage_rdf.RDF or self._base is _sage_rdf.CDF:
-            return _sage_rdf._rank(self)
+        D = _rdf_loaded()
+        if D is not None and (self._base is D.RDF or self._base is D.CDF):
+            return D._rank(self)
         # (RR, CC and RealField(p) of any precision: the pivots of Sage's
         # elimination, a residue counted, as Sage's; numpy's tolerance gave
         # RealField(53, rnd='RNDU')'s [[7, 7], [7, 7]] rank 1 for Sage's 2)

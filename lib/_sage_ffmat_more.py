@@ -832,8 +832,9 @@ class FFMatrixMethods:
             )
         """
         if getattr(self._base, "_numeric", False):
-            import _sage_rdf
-            if self._base is _sage_rdf.RDF or self._base is _sage_rdf.CDF:
+            import sys
+            _sage_rdf = sys.modules.get("_sage_rdf")
+            if _sage_rdf is not None and (self._base is _sage_rdf.RDF or self._base is _sage_rdf.CDF):
                 # (LAPACK's partial pivoting, as Sage's RDF and CDF LU, which
                 # takes no arguments, not even pivot=None or format='plu': the
                 # first nonzero pivot of the field's elimination lost an
