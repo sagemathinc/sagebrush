@@ -296,3 +296,23 @@ convert_map_from(ZZ)(3) 3
 QQ['x,y'].has_coerce_map_from(GF(9, 'a')) False
 GF(3)['a,b'].has_coerce_map_from(GF(9, 'a')) False
 QQ['x,y'].has_coerce_map_from(CC) False
+-- coercion between parents not yet on the model
+~PowerSeriesRing(S5, 'u')(2) 3
+QQ['a,b'].has_coerce_map_from(QuadraticField(2, 'a')) False
+GF(5)['x'].has_coerce_map_from(GF(3)) False
+GF(5)['x'].coerce(GF(3)(2)) !TypeError
+PowerSeriesRing(QQ, 'x').coerce(QQ['y'].gen()) !TypeError
+QQ['x'].fraction_field().coerce(QQ['y'].gen()) !TypeError
+CC.coerce('2') !TypeError
+QQ['x'].fraction_field().coerce(RR(2)) !TypeError
+GF(5)['x'].coerce(ZZ['x'].gen() + 7) x + 2
+QQ['x'].has_coerce_map_from(ZZ['x']) True
+ZZ['x'].has_coerce_map_from(QQ['x']) False
+PowerSeriesRing(QQ, 'x').has_coerce_map_from(QQ['x']) True
+QQ['x'].fraction_field().has_coerce_map_from(QQ['x']) True
+GF(9, 'a').has_coerce_map_from(GF(3)['a']) False
+GF(9, 'a').has_coerce_map_from(GF(3)) True
+QQbar.has_coerce_map_from(QuadraticField(2, 'a')) True
+CC.has_coerce_map_from(QQbar) True
+RR.has_coerce_map_from(float), QQ['x'].has_coerce_map_from(float) (True, False)
+CDF.has_coerce_map_from(complex), RR.has_coerce_map_from(complex) (True, False)
