@@ -2794,7 +2794,8 @@ export function index(x: any): number | bigint {
   const notIndex = lookupType(typeOf(x), "_pyjs_not_an_index");
   const f = typeof notIndex === "string" ? undefined : special(x, "__index__");
   if (f !== undefined) return intResult("__index__", f(x));
-  raise(T.TypeError, `'${typeof notIndex === "string" ? notIndex : typeName(x)}' object cannot be interpreted as an integer`);
+  // (a NumPy scalar named as CPython names NumPy's C types, 'numpy.complex64', shimName)
+  raise(T.TypeError, `'${typeof notIndex === "string" ? notIndex : (shimName(x, "index") ?? typeName(x))}' object cannot be interpreted as an integer`);
 }
 
 // A conversion hook's result, as CPython checks it: an int (for __index__

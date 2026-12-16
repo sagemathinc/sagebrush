@@ -1198,6 +1198,29 @@ _SPARSE_OUT = {
 _SPARSE_OUT_FN = {}
 
 
+def _chol_partial_rows(R11, S, q, lower):
+    """[R, p] = chol(S) of a sparse S that is not positive definite: MATLAB's chol page
+    gives R as q-by-n (n-by-q for 'lower'), q = p-1, so that the first q rows and the
+    first q columns of R'*R agree with S's (L*L' with L's for 'lower'); the dense kernel
+    returns only the q-by-q block, so the rest is R11' \\ S(1:q, q+1:n)"""
+    A = _m._mat(full(S))
+    n = A.shape[0]
+    T = _m._mat(R11)[:q, :q] if q else np.zeros((0, 0))
+    if lower:
+        T = np.conj(T.T)  # (the upper factor of L11*L11', the lower triangle of S read)
+        A12 = np.conj(A[q:, :q].T)
+    else:
+        A12 = A[:q, q:]
+    dt = np.result_type(T.dtype, A12.dtype, np.float64)
+    R = np.zeros((q, n), dtype=dt)
+    if q:
+        R[:, :q] = T
+        R[:, q:] = np.linalg.solve(np.conj(T.T).astype(dt), A12.astype(dt))
+    out = np.conj(R.T) if lower else R
+    # (single kept; _finish takes the stored orientation, the transpose of MATLAB's)
+    return _m._finish(_m._contig(out.T), "single") if _m.class_(R11) == "single" else _m._unmat(out)
+
+
 def _sparse_out(name):
     f = _FULL[name]
     which = _SPARSE_OUT[name]
@@ -1206,6 +1229,9 @@ def _sparse_out(name):
         if not _has_sparse(args):
             return f(nargout, *args)
         r = f(nargout, *[full(a) if type(a) is Sparse else a for a in args])
+        if name == "chol" and type(r) is list and len(r) == 2 and float(r[1]) > 0:
+            lower = len(args) > 1 and _m._istext(args[1]) and _m._text(args[1]) == "lower"
+            r = [_chol_partial_rows(r[0], args[0], int(float(r[1])) - 1, lower), r[1]]
         keep = which
         if name == "lu" and any(_m._istext(a) and _m._text(a).lower() == "vector" for a in args):
             keep = (0, 1)  # (a permutation vector is full)
@@ -1968,6 +1994,17 @@ def _norm_b(nargout, x, p=None):
     return _FULL["norm"](nargout, *args)
 
 
+def _cond_b(nargout, x, p=None):
+    """cond of a sparse matrix: the page's "cond ignores any specified p value and calls condest" (NaN for an Inf
+    or NaN, as for a full one)"""
+    if type(x) is Sparse:
+        if not np.all(np.isfinite(_fvals(x))):
+            return _math.nan
+        return _condest_b(1, x)
+    args = [x] + ([] if p is None else [full(p)])
+    return _FULL["cond"](nargout, *args)
+
+
 def _normest_b(nargout, S, tol=None):
     """[nrm, count] = normest(S, tol): the 2-norm by the power method for
     the p-norm (Higham, "Accuracy and Stability of Numerical Algorithms",
@@ -2625,7 +2662,7 @@ def _register():
         if name not in _m._B:
             _m._B[name] = _m.Builtin(f, name)
             _PASS.add(name)
-    for name, f in (("eig", _eig_b), ("svd", _svd_b), ("norm", _norm_b), ("accumarray", _accumarray_b)):
+    for name, f in (("eig", _eig_b), ("svd", _svd_b), ("norm", _norm_b), ("cond", _cond_b), ("accumarray", _accumarray_b)):
         _FULL[name] = _m._B[name].f
         _NATIVE[name] = f
     for name, ok in (("zeros", True), ("ones", True), ("eye", True), ("true", True), ("false", True), ("rand", False), ("randn", False), ("randi", False),
