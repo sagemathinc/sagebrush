@@ -125,7 +125,13 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  on the shipped build of its merge with master 7052dae8 (after #7878) + 64 (the cap before: 173,961 / 63,693))
 // (176,559 / 64,323: Dec 14 2026, notebook HTML's integer attributes in safe-markup.ts merged with master (beamer's metropolis theme above): 176,495 / 64,259
 //  measured on the shipped build, + 64)
-const AGG_RAW = 176559, AGG_GZIP = 64323;
+// (174,943 / 63,977: Dec 13 2026, the TeX Live class names a \documentclass is checked against (#10220): 174,879 /
+//  63,913 measured on the shipped build (+542 / +139 over 174,337 / 63,774), + 64)
+// (177,165 / 64,517: Dec 15 2026, the TeX Live class names a \documentclass is checked against merged with master (after
+//  the parser change and notebook HTML's integer attributes above): 177,101 / 64,453 measured on the shipped build, + 64)
+// (177,210 / 64,541: Dec 15 2026, the TeX Live class names a \documentclass is checked against merged with master after
+//  the .bib stop after its last line (#5734): 177,146 / 64,477 measured on the shipped build, + 64)
+const AGG_RAW = 177210, AGG_GZIP = 64541;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

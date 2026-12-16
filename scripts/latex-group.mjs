@@ -157,7 +157,9 @@ export const LATEX_LAZY_CAPS = {
   //  17,954 / 7,482 measured over master 0f42e0b8 with it, + 64)
   // (18,228 / 7,640: Dec 4 2026, both messages, "cites" and "lengthexpr": 18,164 / 7,576 measured on the merge with
   //  master 20fa7425, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18228, gzip: 7640 },
+  // (18,552 / 7,734: Dec 13 2026, the TeX Live class names check.ts warns against (#10220): 18,488 / 7,670 measured,
+  //  + 64)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18552, gzip: 7734 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';
