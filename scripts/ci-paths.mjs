@@ -635,6 +635,8 @@ const fastSwitch = (() => {
 // (into master only: a pull request into another base (track/r, say) merges on its own run, so it keeps today's
 // selection; and a fast run reports its aggregate as ci-fast, never the required ci (ci.yml's ci job), so a fast pull
 // request can't be merged into master by anything but a train: the security review's condition on #12183, Dec 11 2026)
+// (what engine/py/test_audit.py checks Sage behaviour of: kept in engine-cpython even on a fast pull request)
+const sageAuditPaths = [/^lib\/_sage/, /^lib\/sage_all\.py$/, /^engine\/py\/test_audit\.py$/];
 const prFast = event === "pull_request" && process.env.GITHUB_BASE_REF === "master" && !trainPr && fastSwitch && !labels.includes("full-ci");
 if (prLight) {
   const checksRan = outputs.node === true || outputs.web === true || outputs.size_inputs === true;
@@ -650,6 +652,9 @@ if (prFast) {
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests"]) outputs[key] = false;
   Object.assign(outputs, { web_groups: "[]", web_matrix: "[]", examples_ids: "[]", examples_matrix: "[]", slow_scope: "" });
+  // (but a Sage library change keeps engine-cpython: its test_audit.py pins Sage behaviour that only trains ran before,
+  // and #6665 and #15515 each broke two trains that way)
+  outputs.engine_cpython = matches(sageAuditPaths);
   outputs.size_inputs = checksRan;
 }
 // (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job,
@@ -717,7 +722,8 @@ export const SHADOW_MAP = [
   { name: "matlab", re: /^lib\/_matlab/, jobs: ["language-node", "node-tests", "conformance"] },
   // (language-node too: its MATLAB tests run NumPy's and Sage's Python (Codex on #11957))
   { name: "numpy", re: /^lib\/numpy\//, jobs: ["language-node", "node-tests", "conformance"] },
-  { name: "sage", re: /^lib\/_sage/, jobs: ["language-node", "node-tests", "conformance"] },
+  // (engine-cpython too: engine/py/test_audit.py asserts Sage behaviour of lib/_sage*.py, #6665 and #15515 broke trains)
+  { name: "sage", re: /^lib\/_sage/, jobs: ["language-node", "node-tests", "conformance", "engine-cpython"] },
   // (a changed WebKit suite keeps the job that runs it (Codex on #10082))
   { name: "latex-webkit", re: /^web\/latex\/test-[^/]*webkit[^/]*$/, jobs: ["web-browser", "web-artifacts", "webkit"] },
   { name: "latex", re: /^(web\/latex|articles\/latex|bench\/latex)\//, jobs: ["web-browser", "web-artifacts"] },
