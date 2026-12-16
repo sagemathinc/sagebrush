@@ -624,45 +624,114 @@
     "name": "PIL.ImageDraw",
     "kind": "module",
     "signature": "",
-    "summary": "Pillow's module for drawing shapes and text on an image: not in Sagebrush yet; importing it raises NotImplementedError.",
+    "summary": "Draw shapes and text on an image: points, lines, rectangles, ellipses, circles, polygons, bitmaps and text, as Pillow draws them.",
     "examples": [
       {
-        "code": "try:\n    from PIL import ImageDraw\nexcept NotImplementedError as e:\n    print(type(e).__name__)",
-        "expected": "NotImplementedError\n",
+        "code": "from PIL import Image, ImageDraw\nim = Image.new('RGB', (40, 30), 'white')\nd = ImageDraw.Draw(im)\nd.rectangle([2, 2, 20, 14], fill='lightblue', outline='black')\nd.ellipse([22, 4, 38, 26], outline='red', width=2)\nd.line([(0, 28), (39, 28)], fill='green', width=2)\nprint(im.getpixel((10, 8)), im.getpixel((2, 2)), im.getpixel((30, 4)), im.getpixel((5, 28)))",
+        "expected": "(173, 216, 230) (0, 0, 0) (255, 0, 0) (0, 128, 0)\n",
         "runtimes": [
           "browser"
         ]
       }
     ],
     "differs": [
+      "Modes 1, L, LA, RGB, RGBA and I;16, and Draw(im, 'RGBA') blending on an RGB image; P images raise NotImplementedError.",
+      "arc, chord, pieslice, rounded_rectangle, regular_polygon, shape, floodfill and line(joint='curve') wider than 4 raise NotImplementedError.",
+      "The default font (ImageFont.load_default(), and text drawn without a font) is Pillow's bitmap font courB08, as Pillow's without FreeType; Pillow 12.3.0 with FreeType draws Aileron Regular (TrueType), so the glyphs, textbbox and textlength differ. Text drawn with ImageFont.load_default_imagefont() is Pillow's, pixel for pixel.",
       "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
     ],
-    "status": "stub-error",
-    "alternative": "matplotlib.pyplot (draw on a figure, then savefig)",
+    "status": "partial",
     "upstream_version": "Pillow 12.3.0",
     "tags": [
       "images"
+    ],
+    "see_also": [
+      "PIL.ImageDraw.Draw",
+      "PIL.ImageFont.load_default"
     ]
   },
   {
     "name": "PIL.ImageFont",
     "kind": "module",
     "signature": "",
-    "summary": "Pillow's module for fonts for drawing text: not in Sagebrush yet; importing it raises NotImplementedError.",
+    "summary": "Fonts for ImageDraw's text: Pillow's bitmap fonts (load_default_imagefont, load_default); TrueType fonts are not in Sagebrush yet.",
     "examples": [
       {
-        "code": "try:\n    from PIL import ImageFont\nexcept NotImplementedError as e:\n    print(type(e).__name__)",
-        "expected": "NotImplementedError\n",
+        "code": "from PIL import ImageFont\nf = ImageFont.load_default()\nprint(type(f).__name__, f.getbbox('label'), f.getlength('label'))",
+        "expected": "ImageFont (0, 0, 30, 11) 30\n",
         "runtimes": [
           "browser"
         ]
       }
     ],
     "differs": [
+      "The default font (ImageFont.load_default(), and text drawn without a font) is Pillow's bitmap font courB08, as Pillow's without FreeType; Pillow 12.3.0 with FreeType draws Aileron Regular (TrueType), so the glyphs, textbbox and textlength differ. Text drawn with ImageFont.load_default_imagefont() is Pillow's, pixel for pixel.",
+      "truetype, load, load_path, FreeTypeFont and load_default(size) raise NotImplementedError.",
       "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
     ],
-    "status": "stub-error",
-    "alternative": "matplotlib.pyplot.text",
+    "status": "partial",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ],
+    "see_also": [
+      "PIL.ImageFont.load_default",
+      "PIL.ImageDraw"
+    ]
+  },
+  {
+    "name": "PIL.ImageDraw.Draw",
+    "kind": "function",
+    "signature": "(im, mode=None)",
+    "summary": "A drawing object for an image: its point, line, rectangle, ellipse, circle, polygon, bitmap and text methods draw on the image in place.",
+    "examples": [
+      {
+        "code": "from PIL import Image, ImageDraw\nimport numpy as np\nim = Image.new('L', (40, 16))\nd = ImageDraw.Draw(im)\nd.text((2, 2), 'label', fill=255)\nprint(d.textbbox((2, 2), 'label'), d.textlength('label'), int((np.asarray(im) > 0).sum()))",
+        "expected": "(2, 2, 32, 13) 30 104\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "mode='RGBA' on an RGB image blends, as Pillow's; another mode than the image's raises ValueError ('mode mismatch'), and a P image NotImplementedError.",
+      "The default font (ImageFont.load_default(), and text drawn without a font) is Pillow's bitmap font courB08, as Pillow's without FreeType; Pillow 12.3.0 with FreeType draws Aileron Regular (TrueType), so the glyphs, textbbox and textlength differ. Text drawn with ImageFont.load_default_imagefont() is Pillow's, pixel for pixel.",
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "PIL.ImageDraw",
+      "PIL.ImageFont.load_default"
+    ],
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.ImageFont.load_default",
+    "kind": "function",
+    "signature": "(size=None)",
+    "summary": "The default font for text: in Sagebrush, Pillow's bitmap font courB08 (ImageFont.load_default_imagefont()).",
+    "examples": [
+      {
+        "code": "from PIL import ImageFont\nf = ImageFont.load_default()\nprint(type(f).__name__, f.getbbox('label'), f.getlength('label'))",
+        "expected": "ImageFont (0, 0, 30, 11) 30\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "The default font (ImageFont.load_default(), and text drawn without a font) is Pillow's bitmap font courB08, as Pillow's without FreeType; Pillow 12.3.0 with FreeType draws Aileron Regular (TrueType), so the glyphs, textbbox and textlength differ. Text drawn with ImageFont.load_default_imagefont() is Pillow's, pixel for pixel.",
+      "A size raises NotImplementedError (Pillow's sized default font is TrueType).",
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "PIL.ImageFont",
+      "PIL.ImageDraw.Draw"
+    ],
     "upstream_version": "Pillow 12.3.0",
     "tags": [
       "images"
