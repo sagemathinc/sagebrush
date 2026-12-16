@@ -5279,10 +5279,18 @@ class Axes:
                 pct_texts.append(_pie_text(self.text(xt, yt, "" if txt is None else str(txt), color="#ffffff",
                                                      ha="center", va="center")))
             theta1 = theta2
-        self._opts.pop("_axis_off", None)
-        # (the limits 1.25 either side of the center, as matplotlib's)
-        self._opts.update({"aspect_ratio": 1, "axes": False, "xmin": -1.25 + x_c, "xmax": 1.25 + x_c, "ymin": -1.25 + y_c,
-                           "ymax": 1.25 + y_c, "xinvert": False, "yinvert": False})
+        self._opts.update({"aspect_ratio": 1, "xinvert": False, "yinvert": False})
+        if not kw.get("frame"):
+            # (matplotlib's pie, frame=False: the frame off, the ticks emptied and the limits 1.25 either side of the
+            # center; ticks set afterwards are drawn, frameless, _pie_ticks; an axis('off') before stays, as
+            # matplotlib's. frame=True: the ticks and the frame kept, the limits autoscaled to the wedges)
+            self._set_ticks("x", [], None, {})
+            self._set_ticks("y", [], None, {})
+            self._opts.update({"axes": False, "_frame_off": True})
+            # (the limits set as matplotlib's set(xlim=, ylim=): autoscaling stopped, and the Axes sharing an axis
+            # given them too)
+            self._set_lim("x", -1.25 + x_c, 1.25 + x_c)
+            self._set_lim("y", -1.25 + y_c, 1.25 + y_c)
         from matplotlib.container import PieContainer
         values = X
         if big is not None:
@@ -5591,6 +5599,16 @@ class Axes:
         keys = {"major": ("tick_labels",), "minor": ("minor_labels",), "both": ("tick_labels", "minor_labels")}[which]
         # (a twin's (twinx) y tick labels on the right: labelright)
         twin = "_twin_host" in self.__dict__
+        # (bottom/left: whether the tick marks are drawn, as matplotlib's; a twin's on the right)
+        marks = {"major": ("tick_marks",), "minor": ("minor_marks",), "both": ("tick_marks", "minor_marks")}[which]
+        for a, name in (("x", "bottom"), ("y", "right" if twin else "left")):
+            # (reset=True: those of which= drawn again first, as matplotlib's remade ticks)
+            if kw.get("reset") and axis in (a, "both"):
+                for k in marks:
+                    self._opts.pop(a + k, None)
+            if kw.get(name) is not None and axis in (a, "both"):
+                for k in marks:
+                    self._opts[a + k] = bool(kw[name])
         for a, name, other in (("x", "labelbottom", "labeltop"),
                                ("y", "labelright" if twin else "labelleft", "labelleft" if twin else "labelright")):
             if kw.get(name) is not None and axis in (a, "both"):
@@ -6348,14 +6366,14 @@ class Axes:
         """matplotlib's Axes.set_axis_off (axis('off')): the axis lines, ticks, tick and axis labels and the frame
         hidden; what is plotted and the title still drawn."""
         self._opts["_axison"] = False  # (axison, as matplotlib's, whatever a pie hid itself)
-        if self._opts.get("axes", True) is not False:
+        if self._opts.get("axes", True) is not False or (self._opts.get("_frame_off") and not self._opts.get("_axis_off")):
             self._opts["axes"], self._opts["_axis_off"] = False, True
 
     def set_axis_on(self):
         """matplotlib's Axes.set_axis_on (axis('on')): what set_axis_off hid shown again; a pie's own hidden ticks
         and frame stay hidden, as matplotlib's."""
         self._opts.pop("_axison", None)
-        if self._opts.pop("_axis_off", False):
+        if self._opts.pop("_axis_off", False) and not self._opts.get("_frame_off"):
             self._opts.pop("axes", None)
 
     def axis(self, arg=None, /, *, emit=True, **kwargs):
@@ -6459,6 +6477,12 @@ class Axes:
             group = self._group(a)
             if len(group) < 2:
                 continue
+            # (the ticks set, major and minor, cleared for all of them: matplotlib's shared locators and formatters
+            # made again)
+            for ax in group:
+                for k in (a + "ticks", "_" + a + "ticks_given", "_" + a + "fmt", a + "ticklabels", a + "ticklabels_pos",
+                          "_" + a + "minor", "_" + a + "minorfmt"):
+                    ax._opts.pop(k, None)
             lead = self._share_lead[a]
             if lead is not None:
                 lead._sync(a)
@@ -6606,6 +6630,12 @@ class Axes:
         lo, hi = (r[0], r[1]) if axis == "x" else (r[2], r[3])
         return np.array(mpl_ticks(lo, hi, p.options["tick_bins"][axis]))
 
+    def _pie_ticks(self):
+        # (a pie's Axes, not turned off, with ticks set since: matplotlib draws them (its frame still off))
+        o = self._opts
+        return bool(o.get("_frame_off") and not o.get("_axis_off")
+                    and any(o.get(k) for k in ("xticks", "yticks", "_xminor", "_yminor")))
+
     def _panel(self):
         self._stale("x")  # (drawn: the pending autoscale taken, as matplotlib's draw does)
         self._stale("y")
@@ -6624,6 +6654,8 @@ class Axes:
         # (labeltop as set (None if not): a top x axis's labels are matplotlib's label2, shown by it)
         o["xtick_label2"] = self._opts.get("_xtick_labels_other")
         o.setdefault("frame", True)
+        if self._pie_ticks():
+            o["axes"], o["frame_hidden"] = True, True
         o.setdefault("margins", 0.05)
         # (axes.autolimit_mode 'round_numbers': an autoscaled view rounded out to its outer ticks, as matplotlib's
         # locator view_limits, unless autoscaled tight)

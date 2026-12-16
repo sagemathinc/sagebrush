@@ -11,6 +11,7 @@ import { CocalcProjectStore } from "./store.js";
 import { fakeSession } from "./fake-session.js";
 import { Drafts, DRAFT_EXPIRY_MS, draftKey, SESSION_MARKER } from "./drafts.js";
 import { readdirSync, readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 
 let checks = 0;
 const fails = [];
@@ -435,6 +436,115 @@ for (const mode of ["writable", "EXAM_MODE", "read-only", "hung"]) {
     "confirmed discard: " + mode + (skip ? " skips unresolved TimeTravel" : mode === "hung" ? " proceeds at the deadline" : " seals before discarding"));
   st.close();
 }
+
+// A refused sign-out offers discard. Drive its clock independently of the file replies.
+function discardCase(clearLocal) {
+  const path = "a.ipynb", f = fakeSession({ files: { [path]: '{"cells":[]}' } });
+  const doc = fakeDoc(), root = doc.createElement("div"), timers = new Map();
+  let now = 0;
+  const env = {
+    now: () => now, hidden: () => false, onVisibility: () => () => {},
+    setTimeout(fn, ms) { timers.set(fn, now + ms); return fn; }, clearTimeout(fn) { timers.delete(fn); },
+  };
+  const advance = async (ms) => {
+    const end = now + ms;
+    await settle();
+    for (;;) {
+      const next = [...timers].sort((a, b) => a[1] - b[1])[0];
+      if (!next || next[1] > end) break;
+      const [fn, at] = next;
+      timers.delete(fn); now = at; fn(); await settle();
+    }
+    now = end;
+  };
+  const drafts = new Drafts({ kv: memKv(), project: f.session.projectId, path, tab: "t" });
+  const st = new CocalcProjectStore({ ...f, drafts, env, path, writes: true });
+  trustBar({ session: f.session, store: st, root, doc, clearLocal,
+    flushEdits: async () => { throw new Error("unsaved edit"); } });
+  const history = { on: () => () => {}, patches: () => [{ time: "a", wall: 1 }, { time: "b", wall: 2 }] };
+  const arm = async (ready = Promise.resolve(history)) => {
+    st.attachHistory(ready);
+    await byText(root, "Sign out of Sagebrush").onclick();
+    const discard = byText(root, "Sign out and discard what isn't saved");
+    await discard.onclick();
+    return discard;
+  };
+  const ids = () => [...f.disk].filter(([p]) => p.includes("/seg-"))
+    .flatMap(([, file]) => JSON.parse(gunzipSync(file.bytes)).envs.map((e) => e.time)).join();
+  return { f, st, advance, arm, history, ids, timers };
+}
+
+for (const mode of ["inflight", "pending"]) {
+  let saved = false, cleared;
+  const { f, st, advance, arm, ids, timers } = discardCase(async () => { cleared = saved && ids(); });
+  const notebook = await st.load();
+  if (mode === "pending") {
+    st.markEdited(); await st.save(notebook);
+    await advance(4900); // 100 ms left of the five-second gap
+  }
+  const landed = Promise.withResolvers(), reply = Promise.withResolvers(), write = f.files.writeIfUnchanged;
+  f.files.writeIfUnchanged = async (...args) => {
+    const result = await write(...args);
+    landed.resolve(); await reply.promise;
+    return result;
+  };
+  st.markEdited();
+  st.save({ ...notebook, cells: [{ type: "code", id: "c", code: "x = 2" }] }).then((result) => saved = result === "saved");
+  if (mode === "inflight") await landed.promise;
+  const discard = await arm();
+  const done = discard.onclick();
+  await advance(99);
+  ok(st[mode] && !f.calls.create && cleared === undefined, "discard waits for the " + mode + " notebook save");
+  await advance(1);
+  reply.resolve();
+  await done;
+  ok(cleared === "a,b" && f.signedOut && !timers.size && !st.stateListeners.size,
+    "discard seals both edits before clearing after the " + mode + " save");
+}
+
+{
+  const listing = Promise.withResolvers(), release = Promise.withResolvers();
+  let clears = 0;
+  const { f, st, advance, arm, ids } = discardCase(async () => {
+    if (++clears === 1) {
+      release.resolve();
+      await st.recorder.queue.done;
+      throw new Error("deletion failed");
+    }
+  });
+  const list = f.files.list;
+  f.files.list = async (dir) => {
+    const entries = await list(dir);
+    if (f.calls.mkdir) { listing.resolve(); await release.promise; }
+    return entries;
+  };
+  const discard = await arm(), done = discard.onclick();
+  await listing.promise;
+  await advance(3000);
+  await done;
+  ok(clears === 1 && !f.signedOut && !f.calls.create, "discard: a pre-create listing released during cleanup cannot start a write");
+  await discard.onclick(); await discard.onclick();
+  ok(clears === 2 && f.signedOut && f.calls.create === 1 && ids() === "a,b", "failed cleanup: retry can seal both edits once");
+}
+
+for (const hung of ["seal", "save"]) {
+  const ready = Promise.withResolvers(), started = Promise.withResolvers();
+  const { f, st, advance, arm, history, timers } = discardCase(async () => {});
+  if (hung === "save") st.inflight = {};
+  else f.files.create = () => { started.resolve(); return new Promise(() => {}); };
+  const discard = await arm(ready.promise);
+  let done = false;
+  discard.onclick().then(() => done = true);
+  await advance(2900);
+  ready.resolve(history);
+  if (hung === "seal") await started.promise;
+  await advance(99);
+  ok(!done && !f.signedOut, "history ready at 2900 ms: discard still waits for the hung " + hung + " at 2999 ms");
+  await advance(1);
+  ok(done && f.signedOut && st.closed && !timers.size && !st.stateListeners.size,
+    "readiness and " + hung + " share one discard deadline at 3000 ms and release listeners");
+}
+
 // the final review's findings (Codex at a2be02df)
 {
   // (1) a second tab keeps a draft while the local history is being deleted: refused, the draft and session kept
