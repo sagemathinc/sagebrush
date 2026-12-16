@@ -452,6 +452,14 @@ _SINGLE = re.compile(r"A2\{(?:" + _SHIFT + r")\}\{" + _LOG + r"\}|" + _LOG)
 _RATIO = re.compile(r"M2\{P\{" + _LOG + r"\}\{n-1/1;\}\}\{" + _LOG + r"\}")
 
 
+def _scalar_key(value):
+    # Keep the certificate's value as well as its hash. Subtracting two
+    # certified quotients can otherwise leave the linear fragment.
+    if isinstance(value, qb.AlgebraicNumber) and value._is_rational():
+        value = value._q()
+    return hash(value), value
+
+
 def _simple_hash(e):
     s = e._s
     if _SINGLE.fullmatch(s):
@@ -463,7 +471,7 @@ def _simple_hash(e):
         # powers of two the valuations give the exact scalar directly.
         if b.bit_count() == 1:
             if a.bit_count() == 1:
-                return hash(Q(a.bit_length() - 1, b.bit_length() - 1))
+                return _scalar_key(Q(a.bit_length() - 1, b.bit_length() - 1))
         elif gcd(a, b) != 1:
             return None
         return _real_hash(e)
@@ -577,11 +585,11 @@ def _normal(e, period=False, mode="zero"):
         if period:
             if not (angle or logs):
                 if not const:
-                    return hash(1)
+                    return _scalar_key(1)
                 if const == 1:
                     return hash(b"ce")
             return _value_hash(e, form, period=True)
-        return _value_hash(e, form) if angle or logs else hash(const)
+        return _value_hash(e, form) if angle or logs else _scalar_key(const)
     if mode == "ratio":
         # Expose rational powers on either side, e.g. log(sqrt(2))
         # against log(2). Count turns even for a negative or complex root.
@@ -606,11 +614,9 @@ def _normal(e, period=False, mode="zero"):
     return (r, form) if mode == "ratio" else r
 
 
-def _ratio_hash(e, num, den):
-    a, top = _normal(num, mode="ratio")
-    b, bottom = _normal(den, mode="ratio")
+def _scalar(a, b):
     if a.is_trivial_zero():
-        return hash(0)
+        return _expr(0)
     # A common coordinate suggests a scalar even when SR cannot cancel
     # a sum such as 2*log(2) + 2*log(3). The two reductions need not have
     # used the same basis, so certify the candidate before using its hash.
@@ -619,8 +625,35 @@ def _ratio_hash(e, num, den):
         if key in n:
             scalar = n[key] / d[key]
             if _normal(a - scalar*b):
-                return hash(_Field().read(scalar))
+                return scalar
             break
+
+
+def _ratio_hash(e, num, den):
+    b, bottom = _normal(den, mode="ratio")
+    try:
+        a, top = _normal(num, mode="ratio")
+    except ValueError:
+        # A product of two logs is not linear. Cancel one factor only
+        # after proving it is an algebraic multiple of the nonzero
+        # denominator. The remaining product must itself be linear.
+        if num._op()[0] != "mul":
+            raise
+        factors = num.operands()
+        for i, factor in enumerate(factors):
+            if "F3:log" in factor._s or "cp" in factor._s:
+                scalar = _scalar(_normal(factor, mode="ratio")[0], b)
+                if scalar is not None and not scalar.is_trivial_zero():
+                    r = scalar
+                    for j, other in enumerate(factors):
+                        if i != j:
+                            r *= other
+                    key = _normal(r, mode="hash")
+                    return key if isinstance(key, tuple) else (key, r)
+        raise
+    scalar = _scalar(a, b)
+    if scalar is not None:
+        return _scalar_key(_Field().read(scalar))
     return _value_hash(e, top, bottom)
 
 
@@ -659,7 +692,7 @@ def _decide(e, hashing=False):
         if h is not None:
             return h
     if hashing and e._s.startswith("z"):
-        return hash(qb.QQbar(e))
+        return _scalar_key(qb.QQbar(e))
     if "F3:log" not in e._s and "cp" not in e._s and "P{ce}" not in e._s:
         # Pure algebraic remainder. Estimate the tower before adjoining
         # any roots, as in the symbolic ring's exact sign test.
@@ -669,7 +702,7 @@ def _decide(e, hashing=False):
             raise ValueError("outside algebraic expressions")
         _budget(d*d * (8192 + 32*d*d))
         value = _Field().read(e)
-        return hash(value) if hashing else not value
+        return _scalar_key(value) if hashing else not value
     # exp(u) - exp(v), including exp(u) - 1 in either order.
     if "P{ce}" in e._s:
         tag, *args = e._op()
@@ -679,7 +712,7 @@ def _decide(e, hashing=False):
                 if u is not None and v is not None:
                     z = _normal(_exp_argument(u - v), period=True)
                     if not hashing or z:
-                        return hash(0) if hashing else z
+                        return _scalar_key(0) if hashing else z
                     # Only equality to zero is decided for a difference
                     # of exponentials. Use its real enclosure if available.
                     h = _real_hash(e)
@@ -691,8 +724,8 @@ def _decide(e, hashing=False):
                 return _normal(u, period=True, mode="hash")
             _normal(u, period=True)
             return False
-    # One linear denominator. Verify it before clearing it, including
-    # denominators which vanish only by a logarithmic relation.
+    # A common linear denominator. Verify each denominator before
+    # clearing it, including zeros hidden by a logarithmic relation.
     if "P{" in e._s and "}{n-1/1;}" in e._s:
         parts = e.operands() if e._op()[0] == "add" else [e]
         for part in parts:
@@ -701,7 +734,21 @@ def _decide(e, hashing=False):
                 continue
             if _normal(den):
                 raise ValueError("zero denominator")
-            num = sum((p * den for p in parts), _expr(0))
+            num = _expr(0)
+            for p in parts:
+                d = p.denominator()
+                if d._s != den._s and ("F3:log" in d._s or "cp" in d._s):
+                    # Clear distinct denominators only when their ratio
+                    # is proved algebraic. Cross multiplication alone
+                    # would produce a nonlinear form.
+                    if _normal(d):
+                        raise ValueError("zero denominator")
+                    scale = _scalar(_normal(den, mode="ratio")[0], _normal(d, mode="ratio")[0])
+                    if scale is None:
+                        raise ValueError("unrelated denominators")
+                    num += p.numerator() * scale
+                else:
+                    num += p * den
             return _ratio_hash(e, num, den) if hashing else _normal(num)
     return _normal(e, mode="hash" if hashing else "zero")
 

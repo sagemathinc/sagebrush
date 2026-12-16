@@ -56,11 +56,16 @@ test("seed 1215 logarithm differential against Sage 10.10", async t => {
   const fallback = ["log(2)*log(3)", "log(1+sqrt(2))-10^100*log(1+sqrt(3))"];
   const inputs = [...rows.map(r => r.input), ...fallback];
   const src = `import _sage_logforms as forms
+zeros = []
 def probe(e):
     equal = bool(e == 0)
     if equal:
         assert hash(e) == hash(0) and len({e, 0}) == 1, e
         assert {e:1}.get(0) == 1 and {0:1}.get(e) == 1, e
+        # Every pair of certificates for zero must also agree directly.
+        for other in zeros:
+            assert bool(e == other) and bool(other == e), (e, other)
+        zeros.append(e)
     print(forms.decide(e), e.is_zero(), equal)
 ` + inputs.map(s => "probe(SR(" + s + "))").join("\n");
   const answers = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src],

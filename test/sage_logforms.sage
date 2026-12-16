@@ -51,6 +51,7 @@ print("nonzeros")
 
 from fractions import Fraction
 from random import Random
+from itertools import permutations
 
 def keys(a, b):
     return bool(a == b), hash(a) == hash(b), {a:1}.get(b), len({a,b})
@@ -81,8 +82,33 @@ def equal_keys(a, b):
     assert keys(a, b) == (True, True, 1, 1), (a, b)
     assert keys(b, a) == (True, True, 1, 1), (b, a)
 
-for v in [int(3), Integer(3), QQ(3), Fraction(int(3)), AA(3), QQbar(3)]:
-    equal_keys(u, v)
+def triple(a, b, c):
+    for x, y, z in permutations((a, b, c)):
+        assert bool(x == y) and not bool(x != y) and hash(x) == hash(y), (x, y)
+        assert len({x, y, z}) == 1
+        d = {x:1, y:2}
+        assert len(d) == 1 and d.get(z) == 2, (x, y, z)
+
+# Sage 10.10 gives 2 in both orders for float(3) and the real literal.
+v = log(27)/log(3)
+for t in [float(3), 3.0, RR(3), RDF(3)]:
+    assert {u:1, 3:2}.get(t) == 2 and {u:1, t:2}.get(3) == 2
+    triple(u, v, t)
+for t in [3, int(3), Integer(3), Rational(3), QQ(3), Fraction(int(3)), AA(3), QQbar(3)]:
+    triple(u, v, t)
+for t in [float(4), float(3.5), 3.5, float(3)+float(2)^(-51)]:
+    assert not bool(u == t) and not bool(t == u)
+equal_keys(log(2)/log(4), float(0.5))
+# A rounded third differs from the exact ratio, even though Sage 10.10
+# compares them equal at the precision of the real operand.
+assert not bool(log(2)/log(8) == float(1/3))
+triple(sqrt(2)*u, sqrt(2)*v, 3*AA(2).sqrt())
+assert not bool(sqrt(2)*u == -sqrt(2)*v)  # conjugates share a hash
+triple(log(5)*u, 3*log(5), log(5)*v)
+triple(log(5)/log(2), log(25)/log(4), log(125)/log(8))
+for z in [log(6)-log(2)-log(3), log(3+2*sqrt(2))-2*log(1+sqrt(2)),
+          (2-I)*(log(6/5)-log(2/5)-log(3))]:
+    triple(3*log(5)+z, log(5)*u, log(5)*v)
 equal_keys(log(6), log(2)+log(3))
 equal_keys(exp(log(6)-log(2)-log(3)), 1)
 equal_keys(log(2)/log(4), Fraction(int(1), int(2)))
@@ -116,12 +142,23 @@ for k in [80, 512]:
     equal_keys(t, log(a) + 2^-25)
     equal_keys(t, 2^-25 + log(2*a) - log(2))
 
+# Each side is within a double ulp of a half-cell boundary.
+below, above = [2^-25 + log(1+s*2^-80) for s in [-1, 1]]
+assert hash(below) != hash(above) and not bool(below == above)
+equal_keys(below, 2^-25 + log(2*(1-2^-80)) - log(2))
+# The extra whole turns overwhelm the disk refinement on just one side.
+a, b = exp(1+(2*10^100+1/3)*I*pi), exp(1+I*pi/3)
+assert forms.decide(a-b) is True
+assert hash(a) == forms._LOG_HASH and hash(b) != forms._LOG_HASH
+assert not bool(a == b) and not bool(b == a)
+assert len({a,b}) == 2 and {a:1}.get(b) is None
+
 rng = Random(1216)
 for i in range(32):
     a, b = rng.randint(2, 50), rng.randint(2, 50)
     equal_keys(log(a*b), log(a)+log(b))
     equal_keys(log(a*b)-log(a)-log(b)+i, i)
-for a, b in [(u, float(3)), (u, float(4)), (x+log(6), x+log(2)+log(3)),
+for a, b in [(x+log(6), x+log(2)+log(3)),
              (log(2)*log(3)+zero, log(2)*log(3))]:
     if bool(a == b):
         equal_keys(a, b)
