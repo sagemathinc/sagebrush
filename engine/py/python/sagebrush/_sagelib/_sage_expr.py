@@ -870,9 +870,21 @@ class Expression:
 
             sage: SR(3).is_integer(), (x + 1).is_integer()
             (True, False)
+            sage: SR.var('w', domain='integer').is_integer()
+            True
         """
         v = _py_number(self._s)
-        return isinstance(v, int) and not isinstance(v, float)
+        if isinstance(v, int) and not isinstance(v, float):
+            return True
+        if self._s[:1] == "s":
+            # a symbol declared or assumed integer (even, odd), as Sage
+            # (SR.var('w', domain='integer').is_integer() was False), or a
+            # solution family's integer variable z<k>
+            n = str(self)
+            if n in _FAMILY_INTEGERS:
+                return True
+            return any(isinstance(r, _Feature) and str(r._v) == n and r._kind in ("integer", "even", "odd") for r in _ASSUMPTIONS)
+        return False
 
     def is_real(self):
         """Whether the expression is known to be real: real constants,
@@ -1346,7 +1358,7 @@ class Expression:
             # (the multiplicity loop differentiated 0 forever: CSOL-F12)
             raise ValueError("every value is a root of 0")
         out = []
-        sols = solve(f == 0, x)
+        sols = _solve_full(f == 0, x)
         # roots are values: a family or a solution valid only under
         # conditions is not one (sin(x).roots() gave []: CSOL-F11); for a
         # polynomial in x, the roots over the field of its parameters (the
@@ -6130,7 +6142,7 @@ class Solution(Expression):
     EXAMPLES::
 
         sage: a = var('a')
-        sage: s = solve(sqrt(x) == a, x)[0]; s  # sagebrush only
+        sage: s = solve(sqrt(x) == a, x, conditions=True)[0]; s  # sagebrush only
         x == a^2 if -1/2*pi < arg(a) <= 1/2*pi
         sage: s.rhs(), s.conditions()  # sagebrush only
         (a^2, [arg(a) > -1/2*pi, arg(a) <= 1/2*pi])
@@ -6172,7 +6184,7 @@ class Solution(Expression):
         EXAMPLES::
 
             sage: a = var('a')
-            sage: s = solve(sqrt(x) == a, x)[0]  # sagebrush only
+            sage: s = solve(sqrt(x) == a, x, conditions=True)[0]  # sagebrush only
             sage: s.subs(a=2)  # sagebrush only
             x == 4
             sage: s.subs(a=-1)  # sagebrush only
@@ -6386,7 +6398,259 @@ def solve(f, *args, **kw):
     """solve(x^2 == 4, x) -> [x == -2, x == 2]; solve([eqs], x, y) ->
     [[x == ..., y == ...], ...]; solution_dict=True for dictionaries.
 
-    For one equation in one variable Sagebrush differs from Sage, which
+    One equation in one variable gives all its solutions, in the form of
+    Sage's solve(..., conditions=True): a periodic equation's families
+    in new integer variables z1, z2, ... (is_integer() is True for them),
+    sin(x) == 1/2: [x == 1/6*pi + 2*pi*z1, x == 5/6*pi + 2*pi*z2], where
+    Sage's default gives the principal solution x == 1/6*pi only; and an
+    equation with parameters its generic solutions, without conditions, as
+    Sage's: x*y + 3 == 7 in y is [y == 4/x].  (Ruling Dec 16 2026.)
+
+    Options:
+    - algorithm='maxima': Sage's default answer, principal solutions (the
+      equation as a polynomial in one sin(u), exp(u), b^u, ... of x, each
+      root inverted by arcsin, log, ...), and the equation itself where
+      Sage leaves it unsolved.
+    - conditions=True (Sagebrush): each solution as a Solution with the
+      conditions under which it is one, and the special cases of the
+      parameters (a*x^2 + x - 1 == 0 also has x == 1 if a == 0); families
+      in integer parameters n1, n2, ... (see _solve_full).
+    - to_poly_solve: accepted; the default is already complete.
+
+    The order of several solutions may differ from Sage's, which follows
+    Maxima's factoring.
+
+    EXAMPLES::
+
+        sage: solve(x^2 == 4, x)
+        [x == -2, x == 2]
+        sage: g = function('g')(x); solve(g^2 == 4, g), solve((x - 1)^2 == 8, x)
+        ([g(x) == -2, g(x) == 2], [x == -2*sqrt(2) + 1, x == 2*sqrt(2) + 1])
+        sage: var('y')
+        y
+        sage: solve([x + y == 3, x - y == 1], x, y)
+        [[x == 2, y == 1]]
+        sage: solve(x*y + 3 == 7, y)
+        [y == 4/x]
+        sage: solve(sin(x) == 1/2, x, algorithm='maxima'), solve(sin(x) == cos(x), x, algorithm='maxima')
+        ([x == 1/6*pi], [sin(x) == cos(x)])
+        sage: solve(sin(x) == 1/2, x)  # sagebrush only
+        [x == 2*pi*z1 + 1/6*pi, x == 2*pi*z2 + 5/6*pi]
+        sage: z1.is_integer()  # sagebrush only
+        True
+        sage: solve(x*y + 3 == 7, y, conditions=True)  # sagebrush only
+        [y == 4/x if x != 0]
+    """
+    alg = kw.pop("algorithm", None)
+    kw.pop("to_poly_solve", None)
+    if kw.pop("conditions", False) or kw.get("_raw"):
+        return _solve_full(f, *args, **kw)
+    if alg not in (None, "maxima"):
+        raise NotImplementedError("solve: algorithm=%r is not available in Sagebrush (None or 'maxima')" % (alg,))
+    if isinstance(f, (list, tuple, bool)):
+        return _solve_full(f, *args, **kw)
+    vs = [w for a in args for w in (a if isinstance(a, (list, tuple)) else [a])]
+    eq = _expr(f)
+    eq = eq if eq.is_relational() else eq == 0
+    if len(vs) > 1 or eq._op()[0] != "rel:Eq" or (not vs and len(eq.variables()) != 1):
+        return _solve_full(f, *args, **kw)
+    fmt = {k: kw.pop(k) for k in ("solution_dict", "multiplicities") if k in kw}
+    out = _solve_full(f, *args, **kw)
+    x = vs[0] if vs else eq.variables()[0]
+    if all(_plain(s) and str(s.lhs()) == str(x) for s in out):
+        return _solve_full(f, *args, **dict(kw, **fmt)) if fmt else out
+    new = _sage_principal(eq, x, out) if alg == "maxima" else _generic(out, eq)
+    if fmt.get("solution_dict"):
+        bad = [s for s in new if str(s.lhs()) != str(x)]
+        if bad:
+            raise NotImplementedError("solve: no explicit solution for %s (solution_dict needs one)" % ", ".join(str(s) for s in bad))
+        return [{s.lhs(): s.rhs()} for s in new]
+    if fmt.get("multiplicities"):
+        return new, [1] * len(new)
+    return new
+
+
+_FAMILY = [0]   # the last integer variable z<k> a solution family took
+_FAMILY_INTEGERS = set()   # the names of those variables, integers (is_integer)
+
+
+def _generic(sols, eq):
+    """Sagebrush's complete solutions without conditions: the generic ones
+    (a branch where a parameter is special, a == 0, is left out) as plain
+    equations, each family's integer parameters as new variables z1, z2, ...
+    integers for is_integer(), without an assumption, as in Sage's
+    to_poly_solve answers."""
+    taken = set(eq._names()) | _SYM_NAMES
+    for r in _ASSUMPTIONS:
+        taken |= set(r._names()) if isinstance(r, Expression) else {str(r._v)}
+    out = []
+    for s in sols:
+        if not isinstance(s, Solution):
+            out.append(s)
+            continue
+        if any(c._op()[0] == "rel:Eq" for c in s._conds):
+            continue
+        rhs = s.rhs()
+        if s._params:
+            rep = {}
+            for n in s._params:
+                _FAMILY[0] += 1
+                while "z%d" % _FAMILY[0] in taken:
+                    _FAMILY[0] += 1
+                # (integer by name, not by an assumption: a global
+                # assumption made every later check see "assumptions in
+                # force", the board checker's CannotDecide)
+                z = var("z%d" % _FAMILY[0])
+                _FAMILY_INTEGERS.add(str(z))
+                taken.add(str(z))
+                rep[Expression(_sym_s(n))] = z
+            rhs = rhs.subs(rep)
+        out.append(_one("rel", "==", s.lhs()._s, rhs._s))
+    return out
+
+
+def _plain(s):
+    """Whether a solution is a plain equation: no conditions, no families."""
+    return not isinstance(s, Solution) or (not s._params and not s._conds)
+
+
+_SAGE_INVERSE = {"fun:sin": "arcsin", "fun:cos": "arccos", "fun:tan": "arctan",
+                 "fun:sinh": "arcsinh", "fun:cosh": "arccosh", "fun:tanh": "arctanh",
+                 "fun:arcsin": "sin", "fun:arccos": "cos", "fun:arctan": "tan"}
+
+
+def _sage_principal(eq, x, sols):
+    """Sage's answer for one equation in x from Sagebrush's complete one,
+    sols: without families, the generic solutions (conditions only of the
+    form p != 0) as plain equations; with families, the principal ones (the
+    equation as a polynomial in one sin(u), exp(u), ... of x, each root
+    inverted by arcsin, log, ...; a product solved factor by factor),
+    else the equation unsolved, as Sage gives it."""
+    v = Expression(_sym_s(_var_name(x))) if isinstance(x, str) else x
+    unresolved = any(str(s.lhs()) != str(v) for s in sols)
+    if not unresolved and not any(isinstance(s, Solution) and s._params for s in sols):
+        # (a branch where a parameter is special, a == 0, is not generic)
+        return [_one("rel", "==", s.lhs()._s, s.rhs()._s) for s in sols
+                if not any(c._op()[0] == "rel:Eq" for c in (s.conditions() if isinstance(s, Solution) else []))]
+    r = _sage_kernel(eq, v)
+    if r is not None:
+        return r
+    z = eq.lhs() - eq.rhs()
+    if eq.rhs()._s == _to_s(0) and eq.lhs()._op()[0] == "mul":
+        out, seen = [], set()
+        for c in eq.lhs()._op()[1:]:
+            c = Expression(c)
+            if _var_name(v) not in c._names():
+                continue
+            for s in solve(c == 0, v, algorithm="maxima"):
+                if str(s) not in seen:
+                    seen.add(str(s))
+                    out.append(s)
+        return out
+    return [eq]
+
+
+def _log_principal(r):
+    """log(r), with a rational power of a positive rational as a multiple
+    (log(sqrt(3)) is 1/2*log(3), as in Sage's solve)."""
+    op = r._op()
+    if op[0] == "pow":
+        b, q = Expression(op[1]), Expression(op[2])
+        if b._op()[0] == "rational" and q._op()[0] == "rational" and _decide(b > 0) is True:
+            return q * _one("fun", "log", b._s)
+    return _one("fun", "log", r._s)
+
+
+def _log_base(r, b):
+    """log(r)/log(b), exact where r is a rational power of b (8 and 2: 3)."""
+    w = _log_principal(r) / _one("fun", "log", b._s)
+    if b._s == "ce":
+        return _log_principal(r)
+    if r._op()[0] == "rational" and b._op()[0] == "rational":
+        try:
+            fr, fb = _Fraction(str(r)), _Fraction(str(b))
+        except (ValueError, ZeroDivisionError):
+            return w
+        if fr > 0 and fb > 0 and fb != 1:
+            import math
+            k = _Fraction(math.log(fr) / math.log(fb)).limit_denominator(64)
+            if _call("is_zero", (b ** k - r)._s)[0] == "1":
+                return Expression(_to_s(k))
+    return w
+
+
+def _sage_kernel(eq, v):
+    """The principal solutions of eq, a polynomial equation in one kernel
+    h(u) of v (sin(2*x), exp(x), 2^x; exp(k*x + c) with integer k as powers
+    of exp(x)), or None when it is not one."""
+    xn = _var_name(v)
+    z = eq.lhs() - eq.rhs()
+    kern = []
+
+    def walk(e):
+        op = e._op()
+        if xn not in e._names():
+            return True
+        k = op[0]
+        if k in _SAGE_INVERSE and len(op) == 2:
+            kern.append(e)
+            return True
+        if k == "pow" and xn in Expression(op[2])._names() and xn not in Expression(op[1])._names():
+            kern.append(e)
+            return True
+        if k in ("add", "mul") or (k == "pow" and xn not in Expression(op[2])._names()):
+            return all(walk(Expression(c)) for c in op[1:])
+        return False
+
+    if not walk(z) or not kern:
+        return None
+    t = Expression(_sym_s("_sage_kernel_t"))
+    ops = [k._op() for k in kern]
+    if all(o[0] == "pow" and o[1] == "ce" for o in ops):
+        # exp(k*x + c), k integer: e^c*t^k with t = e^x, as Maxima reads it
+        rep = {}
+        for k, o in zip(kern, ops):
+            u = Expression(o[2])
+            a = u.diff(v)
+            c = u - a * v
+            if xn in a._names() or xn in c._names() or not str(a).lstrip("-").isdigit() or str(a) == "0":
+                return None
+            rep[k] = _one("pow", "ce", c._s) * t ** a
+        base, inv = v, _log_principal
+    else:
+        if len(set(k._s for k in kern)) != 1:
+            return None
+        k, o = kern[0], ops[0]
+        rep = {k: t}
+        if o[0] == "pow":
+            base, b = Expression(o[2]), Expression(o[1])
+            inv = lambda r, b=b: _log_base(r, b)
+        else:
+            base = Expression(o[1])
+            inv = lambda r, f=_SAGE_INVERSE[o[0]]: _one("fun", f, r._s)
+    p = z.subs(rep)
+    if xn in p._names():
+        return None
+    roots = _solve_full(p == 0, t)
+    if not all(_plain(s) and str(s.lhs()) == str(t) for s in roots):
+        return None
+    out = []
+    for r in roots:
+        w = inv(r.rhs())
+        if str(base) == xn:
+            out.append(_one("rel", "==", v._s, w._s))
+            continue
+        sub = _solve_full(base == w, v)
+        out.extend(_one("rel", "==", s.lhs()._s, s.rhs()._s) for s in sub
+                   if str(s.lhs()) == xn and not (isinstance(s, Solution) and (s._params or any(c._op()[0] == "rel:Eq" for c in s._conds))))
+    return out
+
+
+def _solve_full(f, *args, **kw):
+    """Sagebrush's complete solve: solve(..., conditions=True), and
+    what library code solves with.
+
+    For one equation in one variable it differs from Sage, which
     gives generic and principal solutions only: each solution is a
     Solution, with the conditions on the
     parameters under which it is one (sqrt(x) == a has x == a^2 only for
@@ -6438,27 +6702,27 @@ def solve(f, *args, **kw):
         sage: solve([x + y == 3, x - y == 1], x, y)
         [[x == 2, y == 1]]
         sage: a = var('a')
-        sage: solve(sin(x) == 0, x)  # sagebrush only
+        sage: solve(sin(x) == 0, x, conditions=True)  # sagebrush only
         [x == pi*n1 for integer n1]
-        sage: solve(a*x^2 + x - 1 == 0, x)  # sagebrush only
+        sage: solve(a*x^2 + x - 1 == 0, x, conditions=True)  # sagebrush only
         [x == -1/2*sqrt(4*a + 1)/a - 1/2/a if a != 0, x == 1/2*sqrt(4*a + 1)/a - 1/2/a if a != 0, x == 1 if a == 0]
-        sage: solve(sqrt(x) == -1, x), solve(a*x == 1, x)  # sagebrush only
+        sage: solve(sqrt(x) == -1, x, conditions=True), solve(a*x == 1, x, conditions=True)  # sagebrush only
         ([], [x == 1/a if a != 0])
-        sage: solve(sqrt(x) == x - 2, x)  # sagebrush only
+        sage: solve(sqrt(x) == x - 2, x, conditions=True)  # sagebrush only
         [x == 4]
-        sage: solve([x^2 + y^2 == 1, y == x], x, y)  # sagebrush only
+        sage: solve([x^2 + y^2 == 1, y == x], x, y, conditions=True)  # sagebrush only
         [[x == -1/2*sqrt(2), y == -1/2*sqrt(2)], [x == 1/2*sqrt(2), y == 1/2*sqrt(2)]]
-        sage: solve(x*y == 0, [x, y])  # sagebrush only
+        sage: solve(x*y == 0, [x, y], conditions=True)  # sagebrush only
         [[x == 0, y == r2], [x == r1, y == 0]]
-        sage: solve([x^2 == 4, x > 0], x)  # sagebrush only
+        sage: solve([x^2 == 4, x > 0], x, conditions=True)  # sagebrush only
         [[x == 2]]
-        sage: solve(sin(x) == cos(x), x)  # sagebrush only
+        sage: solve(sin(x) == cos(x), x, conditions=True)  # sagebrush only
         [x == pi*n1 + 1/4*pi for integer n1]
-        sage: solve(cos(2*x) == cos(x), x)  # sagebrush only
+        sage: solve(cos(2*x) == cos(x), x, conditions=True)  # sagebrush only
         [x == 2/3*pi*n1 for integer n1]
-        sage: solve(x^3 - 3*x + 1 == 0, x)  # sagebrush only
+        sage: solve(x^3 - 3*x + 1 == 0, x, conditions=True)  # sagebrush only
         [x == 2*cos(8/9*pi), x == 2*cos(4/9*pi), x == 2*cos(2/9*pi)]
-        sage: solve(log(x) + log(x - 1) == log(2), x)  # sagebrush only
+        sage: solve(log(x) + log(x - 1) == log(2), x, conditions=True)  # sagebrush only
         [x == 2]
     """
     # (_raw: without the assumptions, for the system solver's own steps,
@@ -6527,7 +6791,7 @@ def solve(f, *args, **kw):
         put = {fv: new[str(fv)] for fv in fns}
         eqs2 = [g.subs(put) for g in eqs]
         vs2 = [new[str(v)] if str(v) in new else v for v in vs]
-        r = solve(eqs2 if many else eqs2[0], *vs2, **kw)
+        r = _solve_full(eqs2 if many else eqs2[0], *vs2, **kw)
         return _put_back(r, {new[str(fv)]: fv for fv in fns})
     names = [_var_name(v) for v in vs]
     eqs = [g if g.is_relational() else g == 0 for g in eqs]
@@ -6726,7 +6990,7 @@ def _solve_abs(eq, u, x):
     a = _one("fun", "abs", u._s)
     out = []
     for rep, cond in ((u, u >= 0), (-u, u < 0)):
-        for t in solve(eq.subs({a: rep}), v):
+        for t in _solve_full(eq.subs({a: rep}), v):
             if not isinstance(t, Solution) or t.lhs()._op()[0] != "symbol":
                 conds = list(t._conds) if isinstance(t, Solution) else []
                 params = list(t._params) if isinstance(t, Solution) else []
@@ -7602,7 +7866,7 @@ def desolve_rk4(de, dvar, ics=None, ivar=None, end_points=None, step=0.1, output
         de = _expr(de)
         if de.is_relational():
             g = (de.lhs() - de.rhs()).subs({yx.diff(_var_name(v)): dsym})
-            sols = solve(g == 0, dsym)
+            sols = _solve_full(g == 0, dsym)
             if not sols:
                 raise ValueError("cannot solve the equation for the derivative")
             rhs = sols[0].rhs()

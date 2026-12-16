@@ -312,6 +312,20 @@ print("symbolic ok")
 # Systematic review, symbolic (SYM-F9, F11..F16)
 from sagebrush.sage import solve, assume, forget, taylor, desolve, function, sqrt, asin, pi, sin, cos
 _x, _a = var("x a")
+# solve's default (ruling Dec 16 2026): every solution, families in integer
+# variables z<k> as Sage's to_poly_solve, generic ones without conditions;
+# algorithm='maxima': Sage's principal ones ...
+_s = solve(sin(_x) == QQ(1) / 2, _x); assert len(_s) == 2 and all(str(e.rhs().variables()[0]).startswith("z") and e.rhs().variables()[0].is_integer() for e in _s)
+assert str(solve(_a * _x == 1, _x)) == "[x == 1/a]" and str(solve(sin(_x) == QQ(1) / 2, _x, algorithm="maxima")) == "[x == 1/6*pi]"
+assert str(solve(sin(_x) == cos(_x), _x, algorithm="maxima")) == "[sin(x) == cos(x)]" and str(solve(cos(_x)**2 == 1, _x, algorithm="maxima")) == "[x == pi, x == 0]"
+assert str(solve(sin(_x) * cos(_x) == 0, _x, algorithm="maxima")) == "[x == 0, x == 1/2*pi]" and str(solve(2**_x == 8, _x, algorithm="maxima")) == "[x == 3]"
+assert str(solve(sin(_x) == QQ(1) / 2, _x, algorithm="maxima", solution_dict=True)) == "[{x: 1/6*pi}]"
+forget()
+# ... and conditions=True, the complete answer with its conditions, which the rows below test
+_solve_sage = solve
+def _solve_cond(*args, **kw):
+    return _solve_sage(*args, **dict({"conditions": True}, **kw))
+solve = _solve_cond
 assume(_x, "real"); assert solve(_x**2 + 1, _x) == []; forget()
 assume(_x, "integer"); assert solve(_x**2 - 2, _x) == []; forget()
 assert solve(sqrt(_x) == -1, _x) == [] and solve(asin(_x) == pi, _x) == [] and solve(log(_x) == 4 * I, _x) == []
@@ -399,6 +413,7 @@ print("arith2 ok")
 
 # Second review (2026-10-10): solve keeps no certified non-solution
 from sagebrush.sage import solve, sqrt, SR, var
+solve = _solve_cond  # (the complete answer, conditions=True, as above)
 _xs = var("x")
 assert solve(sqrt(_xs - 10**12) == -1, _xs) == [] and solve(sqrt(_xs) == -SR("1/10^20"), _xs) == []
 assert str(solve(sqrt(_xs - 10**12) == 1, _xs)) == "[x == 1000000000001]"
@@ -481,6 +496,7 @@ assert limit((sin(SR(1))**2 + cos(SR(1))**2 - 1) / _y**2, x=0) == 0; raises(Valu
 assert str(limit(tanh(_y + I * pi / 2), x=0, dir="+")) == "+Infinity" and str(limit(tanh(_y + I * pi / 2), x=0, dir="-")) == "-Infinity"  # R2-SYMCALC-F8
 assert str(limit(coth(_y), x=0, dir="+")) == "+Infinity" and cosh(I * pi / 2) == 0
 from sagebrush.sage import taylor, desolve, function, solve, assume, forget, exp as _exp2
+solve = _solve_cond  # (the complete answer, conditions=True, as above)
 # R2-SYMALG-F1/F3: conditions on the parameters, the a = 0 branch, whole
 # periodic families (unlike Sage's generic, principal answers)
 _s = solve(sqrt(_y) == -_exp2(_pa), _y); assert len(_s) == 1 and len(_s[0].conditions()) == 2
