@@ -573,6 +573,25 @@ def _elem_float(v):
     return float(v)
 
 
+def _scatter_column_refused(v, flat):
+    """a column (2-D) x or y with a value that isn't finite, refused as master refuses columns (float()'s TypeError):
+    raveled, its row would be an unmasked point where Matplotlib masks it ([None, None] from get_offsets), so it is
+    refused rather than drawn wrong (#12708's decision, finding 10); a column of finite values is raveled, as
+    Matplotlib's"""
+    np = _sys.modules.get("numpy")
+    nested = (np is not None and isinstance(v, np.ndarray) and v.ndim > 1) or (
+        isinstance(v, (list, tuple)) and any(isinstance(t, (list, tuple)) or getattr(t, "ndim", 0) > 0 for t in v))
+    if not nested:
+        return
+    for t in flat:
+        try:
+            finite = math.isfinite(float(t))
+        except (TypeError, ValueError):
+            finite = True
+        if not finite:
+            raise TypeError("float() argument must be a string or a real number, not 'list'")
+
+
 def _scatter_size(v):
     """v's size as scatter's np.ma.ravel(v).size: an array's, a number's 1, a flat list's length; None where
     unknown here (a list of rows or arrays, another object), which no size check refuses"""
@@ -3645,6 +3664,8 @@ class Axes:
         xs, ys = _scatter_flat(x), _scatter_flat(y)
         if (nx is None or ny is None) and len(xs) != len(ys):
             raise ValueError("x and y must be the same size")
+        _scatter_column_refused(x, xs)
+        _scatter_column_refused(y, ys)
         n = len(xs)
         _scatter_s_check(s, n)
         from matplotlib.colors import _iterable
