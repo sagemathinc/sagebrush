@@ -75,7 +75,7 @@ E = EllipticCurve([0, 0, 1, -1, 0])
 E.lift_x(1)
 #@ points ec-lift-x-fail
 E = EllipticCurve([0, 0, 1, -1, 0])
-E.lift_x(2)
+E.lift_x(3)
 #@ points ec-division-points
 E = EllipticCurve([0, 0, 1, -1, 0])
 (2*E(0, 0)).division_points(2)
@@ -211,7 +211,7 @@ P = E(0, 1)
 (P + P, 3*P, P.order())
 #@ finite-field ec-ff-random-element-order
 E = EllipticCurve(GF(101), [2, 3])
-E.order() % E.lift_x(GF(101)(3)).order()
+all(E.order() % E.random_element().order() == 0 for _ in range(32))
 #@ finite-field ec-ff-is-ordinary
 EllipticCurve(GF(13), [1, 1]).is_ordinary()
 #@ real ec-rr-real-period

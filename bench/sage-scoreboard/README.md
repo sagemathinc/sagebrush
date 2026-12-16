@@ -67,9 +67,13 @@ A row is a block in `rows/<area>.sage`:
 - The output is the final expression's `repr()`, which is what the notebook
   and the REPL show. An exception gives
   `!<exception type name>`; messages aren't compared.
-- Each row runs in its own function, so rows don't share names.
+- Each row runs in its own function, so rows don't share local names. But
+  `var()` injects globals: a row must declare every variable it uses, and
+  must not rebind Sage's own names (`n`, `e`, `i`, ...). A row must give the
+  same output alone as in its file, because a crashed area reruns rows one
+  at a time.
 - `<topic>` groups rows into failure clusters. Row ids are unique within the
-  area.
+  area, and scoring refuses an area whose rows and recorded ids differ.
 - Rows must be deterministic: no random values, addresses or timings. Each
   should take well under 2 s in Sage.
 - Clean room: the rows are our own inputs. Sage is a black box: we run it and
@@ -103,4 +107,4 @@ python3 bench/sage-scoreboard/run.py --jobs 8          # score all, write result
 | error X | Sagebrush raised X where Sage printed a value |
 | error X for Y | both raised, but Sagebrush raised X where Sage raised Y |
 | no error | Sage raised, Sagebrush printed a value |
-| timeout, crash | no output for the row, even when run alone |
+| timeout, crash, no output | no output for the row, even when run alone (the process timed out, failed, or exited normally) |

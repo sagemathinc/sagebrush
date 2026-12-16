@@ -104,8 +104,8 @@ exp(x).series(x, 4).truncate()
 var('k')
 sum(k, k, 1, 100)
 #@ sums sum-closed-form
-var('k n')
-sum(k^3, k, 1, n).factor()
+var('k m')
+sum(k^3, k, 1, m).factor()
 #@ sums sum-basel
 var('k')
 sum(1/k^2, k, 1, oo)

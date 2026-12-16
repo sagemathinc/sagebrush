@@ -5,6 +5,7 @@
 var('a b c')
 (a + b)^2
 #@ build var-function
+var('a')
 f(t) = t^2 + 1
 (f, f(3), f(a))
 #@ build sr-constants
@@ -81,6 +82,7 @@ var('y')
 #@ inspect degree-coefficients
 ((x + 1)^3).expand().coefficients()
 #@ inspect coefficient
+var('y')
 expand((x + y)^4).coefficient(x^2)
 #@ inspect is-numeric
 (sqrt(2).is_numeric(), (pi + 1).is_constant(), x.is_symbol())
@@ -154,8 +156,8 @@ p = piecewise([((-1, 0), -x), ([0, 1], x)])
 #@ functions gamma-values
 (gamma(5), gamma(1/2), factorial(x).subs(x=4))
 #@ functions sum-symbolic
-var('k n')
-sum(k^2, k, 1, n)
+var('k m')
+sum(k^2, k, 1, m)
 #@ functions sum-geometric
 var('k')
 sum(1/2^k, k, 0, oo)
