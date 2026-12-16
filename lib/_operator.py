@@ -87,8 +87,8 @@ def _builtins_of_operator():
     for name in op.__all__:
         f = getattr(op, name, None)
         if type(f) is function and name != "index":
-            globals()[name] = _pyjs_types.as_builtin(f, "_operator", name != "call")
+            globals()[name] = _pyjs_types.as_builtin(f, "_operator", None, name != "call")
             _names.append(name)
 
 
-index = _pyjs_types.as_builtin(index, "_operator", True)
+index = _pyjs_types.as_builtin(index, "_operator", None, True)

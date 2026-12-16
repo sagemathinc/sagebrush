@@ -478,6 +478,8 @@ export function binaryDunder(a: any, b: any, op: string): any {
     if (base === T.bytes || base === T.bytearray) return lookupType(base, "__add__")(a, b);
     raise(T.TypeError, `can only concatenate ${base.$name} (not "${tb.$name}") to ${base.$name}`);
   }
+  // (a type's own sq_concat after both operands' numeric methods: it concatenates or refuses in its own words)
+  if (op === "add" && (ta as any).$sqConcat === true) return lookupType(ta, "__add__")(a, b);
   // (each type by its tp_name, as CPython's: a C type's with its module, 'decimal.Decimal', c_name)
   raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${(ta as any).$tpName ?? ta.$name}' and '${(tb as any).$tpName ?? tb.$name}'`);
 }
@@ -487,8 +489,10 @@ function binaryNumeric(a: any, b: any, op: string): any {
   const [name, rname] = OPS[op];
   const ta = typeOf(a), tb = typeOf(b);
   const seqMul = op === "mul";
+  // (a type whose + is CPython's sq_concat (string.templatelib.Template, $sqConcat) has no nb_add: binaryDunder's)
   const left = (x: any) => {
     if ((seqMul && seqRepeats(x)) || (op === "add" && x instanceof PyBytes && nativeSeqMethod(x, name))) return undefined;
+    if (op === "add" && (typeOf(x) as any).$sqConcat === true) return undefined;
     return special(x, name);
   };
   const right = (x: any) => (seqMul && seqRepeats(x) ? undefined : special(x, rname));
