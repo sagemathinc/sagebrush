@@ -972,8 +972,9 @@ class TextFile(_Mixin, _Tracked):
 
     def readlines(self, hint=None):
         # (a hint counts the buffer's lines, not CPython's: with a "\r" in the text they part, so this appender
-        # cuts nothing from here, never less than CPython)
-        if self._cpy_on() and "\r" in self.getvalue():
+        # cuts nothing from here, never less than CPython; a closed file reads no text: the base readlines raises,
+        # the hint's error first, then CPython's closed-file one)
+        if not self.closed and self._cpy_on() and "\r" in self.getvalue():
             self._inexact = True
         return super().readlines(hint)
 
