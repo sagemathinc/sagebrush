@@ -1,8 +1,8 @@
 """Exact linear forms in principal logarithms, loaded by the symbolic ring.
 
 A. Baker, Linear forms in the logarithms of algebraic numbers I-III,
-Mathematika 13-14 (1966-67), and Transcendental Number Theory (Cambridge,
-1975), Thm 2.1: for Q-linearly independent determinations of logarithms
+Mathematika 13-14 (1966-67), and Transcendental Number Theory
+(1975), Thm 2.1: for Q-linearly independent determinations of logarithms
 of nonzero algebraic numbers, those logarithms and 1 are linearly
 independent over the algebraic numbers.
 
@@ -417,7 +417,14 @@ def _linear(e):
     raise ValueError("outside linear forms")
 
 
-def _normal(e, period, simplify):
+# Collisions are intentional. There is no canonical basis of logarithms
+# here. For a linear form, Baker says that a nonzero reduced log row or
+# angle precludes *every* algebraic value. Otherwise the constant alone
+# remains and QQbar hashes it by rational value or minimal polynomial.
+_LOG_HASH = hash(b"ce")  # include exp(1), serialized as ce
+
+
+def _normal(e, period=False, mode="zero"):
     coeff = _linear(e)
     # No compositum of the argument and coefficient fields is needed.
     field, arguments = _Field(), _Field()
@@ -434,12 +441,51 @@ def _normal(e, period, simplify):
     angle, logs = _reduce(terms, angle, field.theta)
     if period and angle._is_rational() and (angle._q()/2).denominator == 1:
         angle = zero
-    if not simplify:
+    if mode == "hash":
+        return _LOG_HASH if angle or logs else hash(const)
+    if mode == "zero":
         return not (const or angle or logs)
+    if mode == "ratio":
+        # Expose rational powers on either side, e.g. log(sqrt(2))
+        # against log(2). Count turns even for a negative or complex root.
+        rest, rationals = [], []
+        for a, c in logs:
+            if a._gen is not None:
+                f = a._minpoly_coeffs()
+                if any(f[1:-1]):
+                    rest.append((a, c))
+                    continue
+                d = len(f) - 1
+                a, turns = _power(a, d)
+                c = c / d
+                angle += 2*turns*c
+            if a._q() < 0:
+                angle += c
+            rationals.append((abs(a._q()), c))
+        logs = rest + _rational(rationals)
     r = field.sr(const) + field.sr(angle)*I*pi
     for a, c in logs:
         r += field.sr(c) * _one("fun", "log", arguments.sr(a)._s)
     return r
+
+
+def _ratio_hash(num, den):
+    a, b = _normal(num, mode="ratio"), _normal(den, mode="ratio")
+    if a.is_trivial_zero():
+        return hash(0)
+    # A common coordinate suggests a scalar even when SR cannot cancel
+    # a sum such as 2*log(2) + 2*log(3). The two reductions need not have
+    # used the same basis, so certify the candidate before using its hash.
+    n, d = _linear(a), _linear(b)
+    for key in d:
+        if key in n:
+            scalar = n[key] / d[key]
+            if _normal(a - scalar*b):
+                return hash(_Field().read(scalar))
+            break
+    # Ratios with no recovered scalar share a bucket. SR checks both
+    # operand hashes before accepting a proof involving a ratio.
+    return _LOG_HASH
 
 
 def _exponent(e):
@@ -462,16 +508,18 @@ def _exp_argument(e):
         if "F3:log" not in den._s and "cp" not in den._s:
             result += part
             continue
-        if _normal(den, False, False):
+        if _normal(den):
             raise ValueError("zero denominator")
         value = _expr(1)
         for factor in num.operands() if num._op()[0] == "mul" else [num]:
-            value *= _normal(factor, False, True)
-        result += value / _normal(den, False, True)
+            value *= _normal(factor, mode="sr")
+        result += value / _normal(den, mode="sr")
     return result
 
 
-def _decide(e, simplify=False):
+def _decide(e, hashing=False):
+    if hashing and e._s.startswith("z"):
+        return hash(qb.QQbar(e))
     if "F3:log" not in e._s and "cp" not in e._s and "P{ce}" not in e._s:
         # Pure algebraic remainder. Estimate the tower before adjoining
         # any roots, as in the symbolic ring's exact sign test.
@@ -480,8 +528,8 @@ def _decide(e, simplify=False):
         if d is None:
             raise ValueError("outside algebraic expressions")
         _budget(d*d * (8192 + 32*d*d))
-        z = not _Field().read(e)
-        return (_expr(0) if z else None) if simplify else z
+        value = _Field().read(e)
+        return hash(value) if hashing else not value
     # exp(u) - exp(v), including exp(u) - 1 in either order.
     if "P{ce}" in e._s:
         tag, *args = e._op()
@@ -489,15 +537,15 @@ def _decide(e, simplify=False):
             for a, b in (args, args[::-1]):
                 u, v = _exponent(Expression(a)), _exponent(-Expression(b))
                 if u is not None and v is not None:
-                    z = _normal(_exp_argument(u - v), True, False)
-                    return (_expr(0) if z else None) if simplify else z
+                    z = _normal(_exp_argument(u - v), period=True)
+                    return (hash(0) if z else _LOG_HASH) if hashing else z
         u = _exponent(e)
         if u is not None:
             u = _exp_argument(u)
-            one = _normal(u, True, False)
-            if not simplify:
-                return False
-            return _expr(1) if one else Expression("ce") ** _normal(u, False, True)
+            one = _normal(u, period=True)
+            if hashing:
+                return hash(1) if one else _LOG_HASH
+            return False
     # One linear denominator. Verify it before clearing it, including
     # denominators which vanish only by a logarithmic relation.
     if "P{" in e._s and "}{n-1/1;}" in e._s:
@@ -506,18 +554,16 @@ def _decide(e, simplify=False):
             den = part.denominator()
             if "F3:log" not in den._s and "cp" not in den._s:
                 continue
-            if _normal(den, False, False):
+            if _normal(den):
                 raise ValueError("zero denominator")
             num = sum((p * den for p in parts), _expr(0))
-            if simplify:
-                return _normal(num, False, True) / _normal(den, False, True)
-            return _normal(num, False, False)
-    return _normal(e, False, simplify)
+            return _ratio_hash(num, den) if hashing else _normal(num)
+    return _normal(e, mode="hash" if hashing else "zero")
 
 
-def decide(e, simplify=False):
+def decide(e, hashing=False):
     """None delegates unsupported syntax or resource refusals to SR."""
     try:
-        return _decide(e, simplify)
+        return _decide(e, hashing)
     except (ValueError, TypeError, ArithmeticError, NotImplementedError, MemoryError, RecursionError):
         return None

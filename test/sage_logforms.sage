@@ -49,17 +49,50 @@ for t in [log(2)+log(3)-log(6)+10^-50, log(6)-log(2)-log(3)+10^-310,
     check(t, False)
 print("nonzeros")
 
-assert bool(log(6) == log(2)+log(3))
-assert bool(3 == log(8)/log(2))
-assert bool(exp(log(6)-log(2)-log(3)) == 1)
-assert (log(sqrt(2))+log(sqrt(8))).simplify()._s == (2*log(2))._s
-assert (log(-sqrt(2))+log(sqrt(2))).simplify()._s == (log(2)+I*pi)._s
-assert (log(6)-log(2)).simplify()._s == log(3)._s
-assert (log(8)/log(2)).simplify_full()._s == SR(3)._s
-assert (log(-2)-log(2)).simplify()._s == (I*pi)._s
-assert log(exp(2*I*pi/3)).simplify()._s == (2*I*pi/3)._s
-assert (log(6)-log(2)-log(3)+10^-310).simplify()._s == SR(10^-310)._s
-print("normal forms")
+from fractions import Fraction
+from random import Random
+
+def keys(a, b):
+    return bool(a == b), hash(a) == hash(b), {a:1}.get(b), len({a,b})
+
+# Sage 10.10, then the same contract for every additional proof.
+u = log(8)/log(2)
+assert keys(u, 3) == (True, True, 1, 1)
+def equal_keys(a, b):
+    assert keys(a, b) == (True, True, 1, 1), (a, b)
+    assert keys(b, a) == (True, True, 1, 1), (b, a)
+
+for v in [int(3), Integer(3), QQ(3), Fraction(int(3)), AA(3), QQbar(3)]:
+    equal_keys(u, v)
+equal_keys(log(6), log(2)+log(3))
+equal_keys(exp(log(6)-log(2)-log(3)), 1)
+equal_keys(log(2)/log(4), Fraction(int(1), int(2)))
+equal_keys(log(6)/log(36), 1/2)
+equal_keys(log(sqrt(2))/log(2), 1/2)
+equal_keys(exp(log(6)-log(2)-log(3)+1), e)
+zero = log(6)-log(2)-log(3)
+equal_keys(zero + I, QQbar(I))
+equal_keys(zero + sqrt(2), sqrt(2))
+rng = Random(1216)
+for i in range(32):
+    a, b = rng.randint(2, 50), rng.randint(2, 50)
+    equal_keys(log(a*b), log(a)+log(b))
+    equal_keys(log(a*b)-log(a)-log(b)+i, i)
+for a, b in [(u, float(3)), (u, float(4)), (x+log(6), x+log(2)+log(3)),
+             (log(2)*log(3)+zero, log(2)*log(3))]:
+    if bool(a == b):
+        equal_keys(a, b)
+print("hashes")
+
+# Keep the symbolic ring's spelling unless the certificate proves zero.
+assert str(log(4).simplify()) == "log(4)"
+assert str(log(4).simplify_full()) == "log(4)"
+assert str(zero.simplify()) == str(zero.simplify_full()) == "0"
+for v in [log(sqrt(2))+log(sqrt(8)), log(-sqrt(2))+log(sqrt(2)),
+          log(6)-log(2), u, log(-2)-log(2), log(exp(2*I*pi/3)), zero+10^-310]:
+    assert v.simplify()._s == v._s, v
+    assert v.simplify_full()._s == v._s, v
+print("simplify")
 
 assert forms.decide(log(2)*log(3)) is None
 assert forms.decide(log(2)/(log(6)-log(2)-log(3))) is None
@@ -72,4 +105,19 @@ try:
 except MemoryError as err:
     assert err.need_bytes > err.limit_bytes
 assert forms.decide(large) is None
+# The large term cancels before the proof of the difference. It cannot
+# give these two unsupported keys a new equality.
+assert not bool(large + zero == large)
+# A cached refusal stays with its key if the allowance later increases.
+blocked = log(3+2*sqrt(2))
+other = 2*log(1+sqrt(2))
+heap = forms._capacity.heap_figure
+try:
+    forms._capacity.heap_figure = lambda: 0
+    old = hash(blocked)
+finally:
+    forms._capacity.heap_figure = heap
+assert forms.decide(blocked-other) is True
+assert hash(blocked) == old and not bool(blocked == other)
+equal_keys(log(3+2*sqrt(2)), other)
 print("fallback")

@@ -56,6 +56,14 @@ the coefficients. Its zero criterion is independent of this choice.
 Expressions outside the recognized syntax or beyond the available
 number-field memory budget retain the prior symbolic behavior.
 
+Only a proved zero replaces the ordinary result of either simplifier.
+For the positive product `6 = 2*3`, both give the same deviation.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `(log(6)-log(2)-log(3)).simplify()` | `log(6) - log(3) - log(2)` | `0` |
+| `(log(6)-log(2)-log(3)).simplify_full()` | `log(6) - log(3) - log(2)` | `0` |
+
 ### Ruling of December 15, 2026
 
 “Prove, diverge, document.” A Baker certificate may change a Sage

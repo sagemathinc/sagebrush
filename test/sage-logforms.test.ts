@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-test("Baker zero certificates, principal branches and normal forms", () => {
+test("Baker zero certificates, principal branches, hashes and simplification", () => {
   const output = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage",
     __dirname + "/../../test/sage_logforms.sage"], { encoding: "utf8", timeout: 120000 });
   assert.deepEqual(output.trim().split("\n"), [
-    "matching zeros", "additional zeros", "nonzeros", "normal forms", "fallback",
+    "matching zeros", "additional zeros", "nonzeros", "hashes", "simplify", "fallback",
   ]);
 });
 
@@ -57,7 +57,11 @@ test("seed 1215 logarithm differential against Sage 10.10", async t => {
   const inputs = [...rows.map(r => r.input), ...fallback];
   const src = `import _sage_logforms as forms
 def probe(e):
-    print(forms.decide(e), e.is_zero(), bool(e == 0))
+    equal = bool(e == 0)
+    if equal:
+        assert hash(e) == hash(0) and len({e, 0}) == 1, e
+        assert {e:1}.get(0) == 1 and {0:1}.get(e) == 1, e
+    print(forms.decide(e), e.is_zero(), equal)
 ` + inputs.map(s => "probe(SR(" + s + "))").join("\n");
   const answers = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src],
     { encoding: "utf8" }).trim().split("\n");

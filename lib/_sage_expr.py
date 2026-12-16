@@ -382,17 +382,20 @@ def _infinite_relation(kind, a, b):
     return {"<": sa < sb, "<=": sa < sb, ">": sa > sb, ">=": sa > sb}[kind]
 
 
-def _log_form(e, simplify=False):
+def _log_form(e, hashing=False):
     s = e._s
     logs = "F3:log" in s or "cp" in s or "P{ce}" in s
-    # The constant term alone can also be a hidden zero. Keep the
-    # existing cheap separation test for radicals far from zero.
-    if not logs and ("P{" not in s or "F" in s):
-        return None
-    if e.is_relational() or e.variables() or (not logs and _call("const_sign", s)[0]):
+    if hashing and s == "ce":
+        return hash(_hash_form(s))  # exp(1)
+    # Even a radical far from zero can equal a reduced constant. Only
+    # the zero test can take the cheap separation shortcut.
+    if not logs and not (hashing and s.startswith("z")):
+        if "P{" not in s or "F" in s:
+            return None
+    if e.is_relational() or e.variables() or (not hashing and not logs and _call("const_sign", s)[0]):
         return None
     import _sage_logforms
-    return _sage_logforms.decide(e, simplify)
+    return _sage_logforms.decide(e, hashing=hashing)
 
 
 def _exact_sign(d):
@@ -526,7 +529,7 @@ class Expression:
         ((x + 1)^2, 2*x + 2, 1/3*x^3 + x^2 + x, 16)
     """
 
-    __slots__ = ("_s", "_repr", "_fast", "_h", "__weakref__")
+    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "__weakref__")
 
     def __init__(self, s):
         if _SPECIAL_RE.search(s) and _FLOAT_RE.search(s):
@@ -614,7 +617,12 @@ class Expression:
         o = _to_s(other)
         if o is None:
             return NotImplemented
-        return _one("rel", op, self._s, o)
+        relation = _one("rel", op, self._s, o)
+        if op in ("==", "!="):
+            # Keep the actual keys, including any cached hash from before
+            # a change in the available number-field budget.
+            relation._sides = self, other
+        return relation
 
     def __eq__(self, o): return self._rel("==", o)
     def __ne__(self, o): return self._rel("!=", o)
@@ -628,9 +636,8 @@ class Expression:
         # hashes broke dictionaries and sets: the systematic review's API-F2),
         # and a polynomial with rational coefficients as the polynomial does
         # (t == SR(t): R2-API-F1); cached
-        h = self._h
-        if h is not None:
-            return h
+        if self._h is not None:
+            return self._h[0]
         s = self._s
         h = None
         if s.startswith("n") and s.endswith(";") and "/" in s:
@@ -639,6 +646,9 @@ class Expression:
                 h = hash(_Fraction(int(num), int(den)))
             except ValueError:
                 pass
+        if h is None:
+            h = _log_form(self, hashing=True)
+        certified = h is not None
         if h is None and not self.is_relational():
             terms = _sr_poly_terms(self, sorted(self._names()))
             if terms is not None:
@@ -646,8 +656,22 @@ class Expression:
                 h = poly_hash(terms)
         if h is None:
             h = hash(_hash_form(s))
-        self._h = h
+        self._h = h, certified
         return h
+
+    def _compatible_keys(self, a, b):
+        # Subtracting can cancel unsupported or over-budget subtrees.
+        # A certificate for the difference alone therefore cannot justify
+        # a new dictionary equality. Require each SR key's own reduction
+        # (cached with its hash, including refusals) and compare the actual
+        # hashes, also for non-SR numbers. A collision never proves equality.
+        left, right = getattr(self, "_sides", (a, b))
+        try:
+            if hash(left) != hash(right):
+                return False
+        except TypeError:
+            return False
+        return all(not isinstance(v, Expression) or v._h[1] for v in (left, right))
 
     def __bool__(self):
         op = self._op()
@@ -659,7 +683,7 @@ class Expression:
                 return inf
             if kind in ("==", "!="):
                 proved = _log_form(a - b)
-                if proved is not None:
+                if proved is False or (proved is True and self._compatible_keys(a, b)):
                     return proved if kind == "==" else not proved
                 z = _call("is_zero", (a - b)._s)[0] == "1"
                 # (a constant the enclosure cannot separate from 0: exactly,
@@ -1461,9 +1485,8 @@ class Expression:
             sage: assume(x > 0); sqrt(x^2).simplify(), sqrt(x^3).simplify(); forget()
             (x, x^(3/2))
         """
-        normal = _log_form(self, True)
-        if normal is not None:
-            return normal
+        if _log_form(self) is True:
+            return _expr(0)
         # (Sage's simplify() only applies Maxima's simplification, which uses
         # the assumptions: sqrt(x^2) is x under assume(x > 0))
         return _assume_simplify(self) if _ASSUMPTIONS else self
@@ -1506,9 +1529,7 @@ class Expression:
         if self.is_relational():
             r = self._map_rel("simplify_full")
         else:
-            r = _log_form(self, True)
-            if r is None:
-                r = _one("simplify_full", self._s)
+            r = _expr(0) if _log_form(self) is True else _one("simplify_full", self._s)
         return _assume_simplify(r) if _ASSUMPTIONS else r
 
     full_simplify = simplify_full
