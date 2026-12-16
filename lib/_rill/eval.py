@@ -964,7 +964,16 @@ class Session:
         return None
 
     def stop_call(self):
-        return self._callback_call() or (self.frame.call if self.frame is not None else None)
+        """The call stop() names: as R's sys.call(-1), the innermost function running, a promise's forcing included,
+        so g <- function(x) x; g(stop("boom")) is "Error in g(stop(\"boom\"))", not the frame the promise is
+        evaluated in (R 4.5.3, #16776)."""
+        c = self._callback_call()
+        if c is not None:
+            return c
+        c = self._context_call()
+        if c is not None:
+            return c
+        return self.frame.call if self.frame is not None else None
 
     def _context_call(self):
         """The call a builtin's call-less warning is under, as R names it (R 4.5.3, rill-tests/errfmt/test_3.R): the
