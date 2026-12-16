@@ -185,6 +185,62 @@
    "pr": 9980
   },
   {
+   "name": "matplotlib.pyplot.Axes.set_title",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, label, fontsize=, **kw=)",
+   "reason": "Matplotlib's own parameter name (3.11.1): Axes.set_title(label, ...). A keyword call by Matplotlib's name (label=...) is taken, as Matplotlib takes it; positional calls are unchanged. The recorded name s was never Matplotlib's.",
+   "pr": 7024
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.set_xlabel",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, xlabel, fontsize=, **kw=)",
+   "reason": "Matplotlib's own parameter name (3.11.1): Axes.set_xlabel(xlabel, ...). A keyword call by Matplotlib's name (xlabel=...) is taken, as Matplotlib takes it; positional calls are unchanged. The recorded name s was never Matplotlib's.",
+   "pr": 7024
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.set_ylabel",
+   "old": "(self, s, fontsize=, labelpad=, **kw=)",
+   "new": "(self, ylabel, fontsize=, labelpad=, **kw=)",
+   "reason": "Matplotlib's own parameter name (3.11.1): Axes.set_ylabel(ylabel, ...). A keyword call by Matplotlib's name (ylabel=...) is taken, as Matplotlib takes it; positional calls are unchanged. The recorded name s was never Matplotlib's.",
+   "pr": 7024
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.set_title",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, label, fontsize=, **kw=)",
+   "reason": "Matplotlib's own parameter name (3.11.1): Axes.set_title(label, ...). A keyword call by Matplotlib's name (label=...) is taken, as Matplotlib takes it; positional calls are unchanged. The recorded name s was never Matplotlib's.",
+   "pr": 7024
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.set_title",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, label, fontsize=, **kw=)",
+   "reason": "Matplotlib's own parameter name (3.11.1): Axes.set_title(label, ...). A keyword call by Matplotlib's name (label=...) is taken, as Matplotlib takes it; positional calls are unchanged. The recorded name s was never Matplotlib's.",
+   "pr": 7024
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.set_xlabel",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, xlabel, fontsize=, **kw=)",
+   "reason": "Matplotlib's own parameter name (3.11.1): Axes.set_xlabel(xlabel, ...). A keyword call by Matplotlib's name (xlabel=...) is taken, as Matplotlib takes it; positional calls are unchanged. The recorded name s was never Matplotlib's.",
+   "pr": 7024
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.set_ylabel",
+   "old": "(self, s, fontsize=, labelpad=, **kw=)",
+   "new": "(self, ylabel, fontsize=, labelpad=, **kw=)",
+   "reason": "Matplotlib's own parameter name (3.11.1): Axes.set_ylabel(ylabel, ...). A keyword call by Matplotlib's name (ylabel=...) is taken, as Matplotlib takes it; positional calls are unchanged. The recorded name s was never Matplotlib's.",
+   "pr": 7024
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.set_title",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, label, fontsize=, **kw=)",
+   "reason": "Matplotlib's own parameter name (3.11.1): Axes.set_title(label, ...). A keyword call by Matplotlib's name (label=...) is taken, as Matplotlib takes it; positional calls are unchanged. The recorded name s was never Matplotlib's.",
+   "pr": 7024
+  },
+  {
    "name": "sage_all.function",
    "old": "(name, nargs=, latex_name=, **kwds=)",
    "new": "(name, *, nargs=, latex_name=, **kwds=)",
