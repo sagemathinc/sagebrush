@@ -1236,20 +1236,31 @@ try {
   await freshOrRef("run order", { 1: "2" });
   await runStale();
   ok((await out(1)) === "2", `run order: Run stale gives Run all's 2 (${await out(1)})`);
+  // 5. The setter above is edited and run after it: nothing reruns cell 2 by name, and its 2 isn't Run all's 3 any more.
+  await set(["import o14\no14.rate = 2", "import o14\nprint(o14.rate)"]);
+  await runAll14();
+  await set(["import o14\no14.rate = 3"]);
+  await watchExecs();
+  await run(0);
+  ok(JSON.stringify(await execs()) === "[0]", `an edited setter above: only it runs (${JSON.stringify(await execs())})`);
+  await freshOrRef("an edited setter above", { 1: "3" });
+  await runStale();
+  ok((await out(1)) === "3", `an edited setter above: Run stale gives Run all's 3 (${await out(1)})`);
   await removed6("/o14/__init__.py", "/o14");
 
   // ---- round 14: the PROPERTY, on random action sequences (fixed seeds; a failing seed is printed): every cell shown
   // fresh has exactly the output a fresh Run all gives from the current files, and report.txt is written only by a cell
   // the person ran, or by Run stale running a stale cell that isn't manual. Two packages sharing a dependency, a
   // re-export, a manual setter, a manual writer, a writer and a reader of package state at run time. (The reference:
-  // Run all runs every cell in page order, manual ones included: rp = 2 * F, fee = 3 * F + B, rate * 10 = 20.)
+  // Run all runs every cell in page order, manual ones included: rp = R * F, fee = 3 * F + B, rate * 10 = R * 10;
+  // actions: edit the factor F or the bonus B, edit the setter's rate R and run it, Run a cell, Run stale, a draft.)
   const PROP_SEEDS = (process.env.PROP_SEEDS ?? "1-24").split(",").flatMap((r) => { const [a, b = a] = r.split("-").map(Number); return Array.from({ length: b - a + 1 }, (_, i) => a + i); });
   const PROP_STEPS = Number(process.env.PROP_STEPS ?? 10);
   const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const propFailures = [];
   for (const seed of PROP_SEEDS) {
     const rand = rng(seed), log = [];
-    let F = 42, B = 0, draft = 0, failed = null;
+    let F = 42, B = 0, R = 2, draft = 0, failed = null;
     await fresh6();
     await create("/q14c.py", `factor = ${F}`);
     await create("/q14s/__init__.py", "rate = 1");
@@ -1258,7 +1269,7 @@ try {
     await create("/q14t/charges.py", `import q14t, q14c\nfee = q14t.rate * q14c.factor + ${B}`);
     await create("/q14r.py", "from q14s.prices import price");
     await set([
-      "import q14s\nq14s.rate = 2",
+      `import q14s\nq14s.rate = ${R}`,
       "import q14t\nq14t.rate = 3",
       'from q14s.prices import price\nwith open("report.txt","w") as f:\n    f.write("W3:" + str(price))',
       "from q14r import price as rp\nprint(rp)",
@@ -1277,8 +1288,9 @@ try {
       const reportBefore = await readText("/report.txt");
       await watchExecs();
       let action, legit;
-      if (x < 0.2) { F = 40 + Math.floor(rand() * 10); action = `edit factor ${F}`; await put("/q14c.py", `factor = ${F}`); legit = () => false; }
-      else if (x < 0.3) { B = Math.floor(rand() * 4); action = `edit bonus ${B}`; await put("/q14t/charges.py", `import q14t, q14c\nfee = q14t.rate * q14c.factor + ${B}`); legit = () => false; }
+      if (x < 0.18) { F = 40 + Math.floor(rand() * 10); action = `edit factor ${F}`; await put("/q14c.py", `factor = ${F}`); legit = () => false; }
+      else if (x < 0.26) { R = 2 + Math.floor(rand() * 3); action = `edit and Run cell 1: rate ${R}`; await set([`import q14s\nq14s.rate = ${R}`]); await run(0); legit = (i) => i === 0; }
+      else if (x < 0.32) { B = Math.floor(rand() * 4); action = `edit bonus ${B}`; await put("/q14t/charges.py", `import q14t, q14c\nfee = q14t.rate * q14c.factor + ${B}`); legit = () => false; }
       else if (x < 0.7) { const k = Math.floor(rand() * 7); action = `Run cell ${k + 1}`; await run(k); legit = (i) => i === k; }
       else if (x < 0.9) {
         action = "Run stale";
@@ -1292,7 +1304,7 @@ try {
       if (wrong.length) failed = `cells ${wrong.map((i) => i + 1)} ran on "${action}" (ran ${ran.map((i) => i + 1)}; stale before ${[...staleBefore].map((i) => i + 1)})`;
       const reportAfter = await readText("/report.txt");
       if (!failed && reportAfter !== reportBefore && !action.startsWith("draft") && !ran.some((i) => writers.has(i) && legit(i))) failed = `report.txt changed on "${action}" with no legitimate writer (${reportBefore} -> ${reportAfter})`;
-      for (const [i, ref] of [[3, String(2 * F)], [4, String(3 * F + B)], [6, "20"]]) {
+      for (const [i, ref] of [[3, String(R * F)], [4, String(3 * F + B)], [6, String(R * 10)]]) {
         if (failed) break;
         const st = await has(i, "stale"), o = await out(i);
         if (!st && o !== ref) failed = `cell ${i + 1} shows ${o} unmarked; Run all gives ${ref}`;
