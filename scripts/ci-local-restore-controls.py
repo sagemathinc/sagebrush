@@ -15,7 +15,7 @@ results = []
 def setup(td):
     p = pathlib.Path(td)
     (p / "scripts").mkdir(); (p / "wasm").mkdir(); (p / "bucket").mkdir()
-    for f in ["wasm-modules.mjs", "wasm-fetch.mjs", "size-measure.mjs", "latex-group.mjs"]:
+    for f in ["wasm-modules.mjs", "wasm-fetch.mjs"]:
         shutil.copy(f"{wt}/scripts/{f}", p / "scripts" / f)
     pins = {}
     for n in MODULES:
