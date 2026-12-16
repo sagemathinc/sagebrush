@@ -869,3 +869,7 @@ submitted for inclusion in Sagebrush, as defined in the Apache-2.0 license,
 is dual licensed as above, without any additional terms or conditions.
 This doesn't apply to `web/cloud/`: changes to it are accepted only from SageMath, Inc. See
 [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Trademarks
+
+Sagebrush is an independent project, and its language modes are independent implementations. It is not affiliated with, sponsored by or endorsed by The MathWorks, Inc., Wolfram Research, Inc., the Python Software Foundation, the Computational Algebra Group at the University of Sydney (Magma) or the R Foundation. MATLAB is a registered trademark of The MathWorks, Inc.; Mathematica is a registered trademark of Wolfram Research, Inc.; Python is a registered trademark of the Python Software Foundation. Other product names may be trademarks of their respective owners.
