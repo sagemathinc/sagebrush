@@ -1405,14 +1405,17 @@ def _cyc_items(items, where):
 def _no_common_universe(items, kind):
     """Magma refuses a collection literal (or comprehension) written without
     a universe whose elements have none in common (#2961): strings,
-    booleans and sequences coerce into nothing else, so one of them beside
-    an element of another kind has no universe ([3, "4"], [3, true],
-    [3, [4]])."""
+    categories, booleans and sequences (ranges among them) coerce into
+    nothing else, so one of them beside an element of another kind has no
+    universe ([3, "4"], [3, true], [3, [4]], [3, [4..5]], ["a", Type(3)])."""
     seen = None
     for x in items:
         if x is _UNDEF:
             continue
-        f = "str" if isinstance(x, str) else "bool" if isinstance(x, bool) else "seq" if isinstance(x, MSeq) else "other"
+        # (a range is a sequence of integers, SeqEnum[RngIntElt] as Magma has it; a category, Type(3), is no
+        # string, though Sagebrush keeps its name as one)
+        f = ("str" if type(x) is str else "cat" if isinstance(x, _Cat) else "bool" if isinstance(x, bool)
+             else "seq" if isinstance(x, (MSeq, MRange)) else "other")
         if seen is None:
             seen = f
         elif f != seen:
