@@ -1422,12 +1422,14 @@ PIECE_BYTES = 10
 JOIN_BYTES = 128
 
 
-def _cat_reservation(args, sep):
-    """cat's peak: an element string per element (numbers at most 24 characters, strings their own length), the
+def _cat_reservation(args, sep, scipen=0):
+    """cat's peak: an element string per element (numbers at most 24 characters, more under a positive scipen,
+    which allows a fixed number up to scipen columns wider than its scientific text: at most 330, a double's longest
+    fixed text, R 4.5.3: options(scipen = 999); cat(1e300) is 301 characters; strings their own length), the
     list of the pieces they are joined from (an element, a separator before it, and the final newline: PIECE_BYTES
     each, with the list's growth) and the output they are joined into, with its final newline when sep has one and
     the string's own header, reserved before any is built (§8.5)."""
-    count, chars, seps, width = 0, 0, 0, _char_bytes(sep)
+    count, chars, seps, width, made = 0, 0, 0, _char_bytes(sep), 0
     for name, v in args:
         # (every argument but sep is printed: a named one went to `...`, e.g. cat(1, se = "-"))
         if name != "sep" and isinstance(v, RVector):
@@ -1441,13 +1443,19 @@ def _cat_reservation(args, sep):
                     else:
                         chars += len(e)
                         width = max(width, _char_bytes(e))
+            elif v.type == "double":
+                # (a number's text is made here and held until the join: its characters count twice, in the element
+                # strings and in the output)
+                n = min(24 + max(0, scipen), 330) * len(v.data)
+                chars += n
+                made += n
             else:
                 chars += 24 * len(v.data)
     pieces = count + seps + 1
     # (the output stores every character at the widest piece's size, so one wide character, in an element or in
     # sep, widens all of it: two 100000-character elements and a U+1F642 make an 800000-byte string)
     out = width * (chars + seps * len(sep) + ("\n" in sep))
-    return mem.reserve(0, "character", (count, "character"), extra_bytes=out + PIECE_BYTES * pieces + JOIN_BYTES)
+    return mem.reserve(0, "character", (count, "character"), extra_bytes=out + made + PIECE_BYTES * pieces + JOIN_BYTES)
 
 
 def _char_bytes(s):
@@ -1464,7 +1472,7 @@ def cat(sess, call, args):
     for name, v in args:
         if name == "sep" and isinstance(v, RVector) and v.type == "character" and len(v.data) == 1:
             sep = v.data[0]
-    with _cat_reservation(args, sep):
+    with _cat_reservation(args, sep, sess.options["scipen"]):
         _cat(sess, args)
     sess.visible = False
     return NULL
@@ -1496,7 +1504,9 @@ def _cat(sess, args):
                 if e is None:
                     out.append("NA")
                 elif v.type == "double":
-                    out.append(fmt.format_real1(e, fmt.real_layout([e])))
+                    # (each number at the session's digits and scipen, R 4.5.3: options(digits = 3); cat(pi) is 3.14,
+                    # options(scipen = 1); cat(1e5) is 100000)
+                    out.append(fmt.format_real1(e, fmt.real_layout([e], sess.options["digits"], sess.options["scipen"])))
                 elif v.type == "logical":
                     out.append("TRUE" if e else "FALSE")
                 else:
