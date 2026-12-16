@@ -1,0 +1,241 @@
+{
+ "cases": [
+  {
+   "id": "permutation",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1]  9  4  7  1  2  5  3 10  6  8\n[1] 10\n [1] 17  5  1 10  4  2 20 18  8  7 16  9 19  6 14 15 12  3 13 11\n"
+  },
+  {
+   "id": "subset-without-replacement",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4 3\n[1]  1 34 87 43 14\n[1] 978 187 307 993\n[1] 13\n"
+  },
+  {
+   "id": "with-replacement",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 3 6 3 2 2 6 3 5 4 6\n[1] 2 1 2 1 2 1 1 1\n[1] 1 1 1 1 3\n[1] 26\n"
+  },
+  {
+   "id": "index-bits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "2 : 1 2 1  position 3 \n3 : 1 3 1  position 4 \n10 : 9 4 7  position 3 \n100 : 68 39 1  position 4 \n1000 : 836 679 129  position 4 \n65535 : 24388 59521 58877  position 6 \n65536 : 24388 59521 58877  position 6 \n65537 : 24388 59521 43307  position 8 \n1e+06 : 548676 452737 124413  position 6 \n16777217 : 10938497 12201267 13901861  position 24 \n2147483647 : 1140350788 312928385 866248189  position 6 \n"
+  },
+  {
+   "id": "large-population-hashed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 66608964 44492929 60941821\n[1] 6\n[1] 46476038 27259272 17880413 24919337\n"
+  },
+  {
+   "id": "large-population-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"double\"\n[1] 2586024634 1265275871 2199093578\n[1] \"integer\"\n"
+  },
+  {
+   "id": "vectors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"c\"\nx y z \n1 2 3 \n[[1]]\n[1] TRUE\n\n[[2]]\n[1] 1\n\n[[3]]\n[1] \"a\"\n\n[1] v u w\nLevels: u v w\na a a b b \n1 1 1 2 2 \n[1] 6 2 3 1 4 5\n[1]  TRUE    NA FALSE\n"
+  },
+  {
+   "id": "data-frame-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  b a c\n1 3 1 5\n2 4 2 6\n"
+  },
+  {
+   "id": "single-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4 3 5 2\n[1] 7 2\n[1] -3\n[1] 0\n [1]  1  5  9  2  6  7  3 10  4  8\n[1] TRUE\n[1] \"abc\"\n[1] NA\n[1] 0.5\n"
+  },
+  {
+   "id": "empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\ncharacter(0)\nNULL\ninteger(0)\ninteger(0)\ninteger(0)\n"
+  },
+  {
+   "id": "size-forms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 3\n[1] 2 3 1\n[1] 74001 30673\n"
+  },
+  {
+   "id": "size-logical-error",
+   "status": 1,
+   "stderr": "Error in sample.int(x, size, replace, prob) : invalid 'size' argument\nCalls: sample -> sample.int\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "errors",
+   "status": 0,
+   "stderr": "Warning message:\nIn sample.int(Inf) : NAs introduced by coercion to integer range\n",
+   "stdout": "[1] \"cannot take a sample larger than the population when 'replace = FALSE'\"\n[1] \"cannot take a sample larger than the population when 'replace = FALSE'\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid first argument\"\n[1] \"invalid first argument\"\n[1] \"invalid first argument\"\n[1] \"invalid 'replace' argument\"\n[1] \"invalid 'replace' argument\"\n[1] \"cannot take a sample larger than the population when 'replace = FALSE'\"\n"
+  },
+  {
+   "id": "error-larger-than-population",
+   "status": 1,
+   "stderr": "Error in sample.int(x, size, replace, prob) : \n  cannot take a sample larger than the population when 'replace = FALSE'\nCalls: sample -> sample.int\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-direct-call",
+   "status": 1,
+   "stderr": "Error in sample.int(5, 6) : \n  cannot take a sample larger than the population when 'replace = FALSE'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-size",
+   "status": 1,
+   "stderr": "Error in sample.int(length(x), size, replace, prob) : \n  invalid 'size' argument\nCalls: sample -> sample.int\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "replace-forms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 3 3 3\n[1] 3 2 1 2\n[1] 3 2\n"
+  },
+  {
+   "id": "named-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 9 7\n[1] 3 1\n[1] 1 1 2\n"
+  },
+  {
+   "id": "streams-mix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5.00000000000000000 8.00000000000000000 0.97807572525925934\n[4] 3.00000000000000000 1.00000000000000000 2.00000000000000000\n[7] 0.36802517699251047\n[1] 12\n"
+  },
+  {
+   "id": "rounding-kind",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1]  3  4  5  7  2  8  9  6 10  1\n[1] 2 1 4\n[1] 403  13\n[1] \"Mersenne-Twister\" \"Inversion\"        \"Rounding\"        \n"
+  },
+  {
+   "id": "rngkind",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Mersenne-Twister\" \"Inversion\"        \"Rejection\"       \n[1] \"Mersenne-Twister\" \"Inversion\"        \"Rejection\"       \n[1] FALSE\n[1] \"Mersenne-Twister\" \"Inversion\"        \"Rejection\"       \n"
+  },
+  {
+   "id": "rngkind-kept-after-removal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Mersenne-Twister\" \"Inversion\"        \"Rounding\"        \n[1]         403         624 -1674567567\n"
+  },
+  {
+   "id": "rngkind-invalid-seed",
+   "status": 0,
+   "stderr": "Warning message:\nIn RNGkind() :\n  '.Random.seed' is not an integer vector but of type 'character', so ignored\n",
+   "stdout": "[1] \"Mersenne-Twister\" \"Inversion\"        \"Rejection\"       \n[1] \"Mersenne-Twister\" \"user-supplied\"    \"Rejection\"       \n"
+  },
+  {
+   "id": "set-seed-reads-the-kind",
+   "status": 0,
+   "stderr": "Warning message:\nIn set.seed(1) :\n  '.Random.seed' is not an integer vector but of type 'character', so ignored\n",
+   "stdout": "[1]      10403        624 -169270483\n"
+  },
+  {
+   "id": "set-seed-invalid-kind-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn set.seed(2) : '.Random.seed[1]' is not a valid integer, so ignored\n",
+   "stdout": "[1]       10403         624 -1619336578\n"
+  },
+  {
+   "id": "zero-draws-touch-the-state",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "invalid-populations",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 8\n[1] 7\n[1] 8\n[1] 7\n[1] 8\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"length(n) == 1L is not TRUE\"\n[1] \"length(n) == 1L is not TRUE\"\n[1] \"length(n) == 1L is not TRUE\"\n[1] \"invalid first argument\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid first argument\"\n[1] \"invalid first argument\"\n[1] \"invalid first argument\"\n[1] \"invalid first argument\"\nnumeric(0)\n"
+  },
+  {
+   "id": "invalid-population-na-error",
+   "status": 1,
+   "stderr": "Error in if (useHash) { : missing value where TRUE/FALSE needed\nCalls: sample.int\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "invalid-population-length-error",
+   "status": 1,
+   "stderr": "Error in sample.int(c(3, 4)) : length(n) == 1L is not TRUE\nCalls: sample.int -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "named-arguments-evaluated-in-formal-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1]  1 34 43\n[1] 8\n"
+  },
+  {
+   "id": "rounding-past-the-integer-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  796525989 1718560151  605045817\n[1] 6\n[1] 2028674731 1351012101  442326988\n[1] 12\n"
+  },
+  {
+   "id": "fractional-populations",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1140350788\n[1] \"double\"\n[1] 1598263975  866248189  884616499\n[1] 12\n[1] 392\n[1] 1564854 7630835 9898274\n[1] 1\n[1] 624\n[1] 305\n[1] 998\n[1] 1 2 3\n"
+  },
+  {
+   "id": "fractional-populations-rounding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4 6\n[1] 6471221 6137929 2664259\n[1] 1991841170\n"
+  },
+  {
+   "id": "population-bound",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid first argument\"\nnumeric(0)\n"
+  },
+  {
+   "id": "zero-and-one-draws",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\n[1] 24388\n[1] 2\n"
+  },
+  {
+   "id": "fractional-populations-truncated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1 1\n[1] 4\n[1] 1 4 3 1 2\n[1] 5\n[1] 1 2 1\n[1] 998\n[1] 305\n"
+  },
+  {
+   "id": "argument-order-witness",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 16\n[1] 4\n[1] 16\n[1] 1\n[1] 4\n[1] 10938497 17633234 12201267 18120554\nn replace\nsize n replace\nsize n size replace\n"
+  },
+  {
+   "id": "argument-order-replace-forms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "replace size prob \nreplace size prob \nreplace size prob \nreplace size prob \nreplace size prob \nreplace prob size \nreplace prob size \nreplace prob size E: missing value where TRUE/FALSE needed\nreplace prob size E: missing value where TRUE/FALSE needed\n[1] \"invalid 'replace' argument\"\n[1] \"invalid 'replace' argument\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"invalid 'replace' argument\"\nx replace size "
+  },
+  {
+   "id": "argument-order-first-forced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"size first\"\n[1] \"size first\"\n[1] \"prob first\"\n[1] \"size first\"\n"
+  }
+ ],
+ "file": "rill-tests/rng/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}
