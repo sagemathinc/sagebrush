@@ -3663,11 +3663,14 @@ class Axes:
         # matplotlib License): with c, c wins, with matplotlib's warning; without, they are the points' colors (never
         # values to map), a color given then the edges' unless edgecolors are. The short aliases fc and ec, and
         # edgecolor, as matplotlib's normalize_kwargs takes them; names looked up in data=, as its _preprocess_data)
-        face_keys = [k for k in kw if k in ("facecolor", "facecolors", "fc")]
-        edge_keys = [k for k in kw if k in ("edgecolor", "ec")] + (["edgecolors"] if edgecolors is not None else [])
-        for keys in (face_keys, edge_keys):
-            if len(keys) > 1:
-                raise TypeError("Got both %r and %r, which are aliases of one another" % (keys[0], keys[1]))
+        # (two names of one property refused as matplotlib's normalize_kwargs refuses them: the first pair in the
+        # keywords' order, edgecolors= last)
+        canon_of, seen = {"facecolor": "face", "facecolors": "face", "fc": "face", "edgecolor": "edge", "ec": "edge"}, {}
+        for k in [k for k in kw if k in canon_of] + (["edgecolors"] if edgecolors is not None else []):
+            canon = canon_of.get(k, "edge")
+            if canon in seen:
+                raise TypeError("Got both %r and %r, which are aliases of one another" % (seen[canon], k))
+            seen[canon] = k
         if "fc" in kw:
             kw["facecolor"] = kw.pop("fc")
         if "ec" in kw:
