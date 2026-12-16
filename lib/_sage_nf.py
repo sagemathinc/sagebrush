@@ -19,6 +19,13 @@ _QUADRATIC_FORMS_CHECK_LIMIT = 10**5
 
 from fractions import Fraction as _F
 import functools as _ft
+import sys as _sys
+
+
+def _is_nf_polynomial(x):
+    """Whether x is a polynomial over a number field (_sage_nfpoly, loaded on demand)."""
+    m = _sys.modules.get("_sage_nfpoly")
+    return m is not None and isinstance(x, m.Polynomial_nf)
 
 
 def _sa():
@@ -281,6 +288,15 @@ class NumberField_absolute:
         from _sage_poly import Polynomial
         if isinstance(x, Polynomial):
             return self(x.list())
+        if _is_nf_polynomial(x):
+            # (a polynomial over a number field converts when it is a
+            # constant, as Sage's K(R(2)); a polynomial over QQ above is read
+            # in the generator)
+            if x.degree() > 0:
+                raise TypeError("%s is not a constant polynomial" % (x,))
+            c = x[0]
+            # (from another field, through QQ: Sage's message names the rational)
+            return c if c._K is self else self(c._rational_())
         return self._element_class(self, [_F(x)] + [_F(0)] * (self._n - 1))
 
     def has_coerce_map_from(self, S):
@@ -1078,6 +1094,20 @@ class NumberFieldElement:
             raise TypeError("Unable to coerce %s to a rational" % (self,))
         return self._c[0]
 
+    def _integer_(self):
+        """The element as an integer, for ZZ(self) (refused unless it is one).
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2)
+            sage: ZZ(K(3)), ZZ(K['y'](-2))
+            (3, -2)
+        """
+        if any(c != 0 for c in self._c[1:]) or _F(self._c[0]).denominator != 1:
+            raise TypeError("Unable to coerce %s to an integer" % (self,))
+        return _sa().Integer(int(self._c[0]))
+
     def list(self):
         """The coordinates on the power basis 1, a, a^2, ...
 
@@ -1166,6 +1196,9 @@ class NumberFieldElement:
             if other._K is not self._K:
                 raise TypeError("no coercion between different number fields")
             return other
+        if _is_nf_polynomial(other):
+            # (K(f) converts a constant f, but arithmetic with f is in f's ring)
+            raise TypeError("cannot coerce %r into %r" % (other, self._K))
         try:
             return self._K(other)
         except Exception:
