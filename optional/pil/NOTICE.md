@@ -18,6 +18,13 @@ Parts of this package are ported from Pillow 12.3.0 (https://github.com/python-p
   - `src/libImaging/Bands.c`: `ImagingMerge` and `ImagingGetBand` (which bands they take).
 - **`py/PIL/_pil_png.py`:** which PNG chunks set which `info` keys, the transparency chunk rules and the iCCP chunk written on saving, from `src/PIL/PngImagePlugin.py` (`chunk_*`, `iTXt`, `_safe_zlib_decompress`, `MAX_TEXT_CHUNK`, `MAX_TEXT_MEMORY` and `check_text_memory`, `_save`'s palette size, transparency and ICC profile).
 - **`py/PIL/ImageColor.py`:** `getrgb`, `getcolor` and the color table, from `src/PIL/ImageColor.py`.
+- **`py/PIL/ImageDraw.py`:** drawing, from:
+  - `src/PIL/ImageDraw.py`: the `ImageDraw` class's methods (`point`, `line`, `rectangle`, `ellipse`, `circle`, `polygon` and its mask for wide outlines, `bitmap`, `text`, `multiline_text`, `textlength`, `textbbox`, `multiline_textbbox`), `_getink` and `Draw`;
+  - `src/PIL/ImageText.py`: `Text._split`, the line layout of multiline text, and `get_length`'s and `get_bbox`'s rules;
+  - `src/libImaging/Draw.c`: `point8`/`point32`/`point32rgba`, `hline8`/`hline32`/`hline32rgba`, the Bresenham `line8`/`line32`/`line32rgba`, `polygon_generic` and `draw_horizontal_lines`, `add_edge`, `ImagingDrawWideLine`, `ImagingDrawRectangle`, `ImagingDrawPolygon`, the ellipse rasterizer (`quarter_*`, `ellipse_*`, `ellipseNew`) and the rounding macros;
+  - `src/libImaging/Paste.c`: `ImagingFill2` and `fill_mask_1` (a bitmap or a text mask), and `ImagingUtils.h`'s `BLEND` and `DIV255`;
+  - `src/_imaging.c` and `src/path.c`: the draw object's argument forms and errors (`_draw_*`, `getink`), and `PyPath_Flatten` / `assign_item_to_array` (coordinates).
+- **`py/PIL/ImageFont.py` and `py/PIL/_pil_font.py`:** the bitmap font, from `src/PIL/ImageFont.py` (`ImageFont`, `_load_pilfont_data`, `getbbox`, `getlength`, `MAX_STRING_LENGTH`, and `load_default_imagefont`'s embedded courB08 font, its PILfont metrics and glyph image, copied as they are) and `src/_imaging.c` (`_font_new`, `textwidth`, `_font_getmask`).
 
 **Names:** `py/PIL/_pil_names.py` lists Pillow 12.3.0's public names (from `dir()` on Pillow 12.3.0) that this package doesn't have, so that using one raises NotImplementedError rather than AttributeError.
 

@@ -26,7 +26,8 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
   (workspace.py).
 - Refused: one number as data (R reads it as a frame number), an environment, an error or warning while the
   arguments of an R closure other than a generic are evaluated, an error R raises without a call other than a
-  failed lookup, and a "Calls:" line longer than six frames (R shortens those with "...").
+  failed lookup, and an error whose frames its function already shortened with "..." when the longer line from
+  with() would list the frames left out.  A long "Calls:" line is shortened as R does (_calls_line).
 
 Memory (design section 8.5): the environment refers to data's own vectors, never copies; its names and bindings, one
 per element of data, are reserved (as strings) for as long as expr runs.
@@ -45,7 +46,6 @@ is.null is.numeric length list max min names names<- prod range rep seq_along se
 ( { && || <- = <<- quote ~ $<- sqrt exp expm1 log log10 log2 log1p floor ceiling trunc round signif""".split())
 
 FRAMES = ("with", "with.default", "eval", "eval")
-LONGEST = 6
 EVAL_CALL = Lang(sym("eval"), [(None, Lang(sym("substitute"), [(None, sym("expr"))])), (None, sym("data")),
                                ("enclos", Lang(sym("parent.frame"), []))])
 
@@ -174,8 +174,9 @@ def with_(sess, call, args):
                 if name not in PRIMITIVES and not err.message.startswith("could not find function"):
                     frames.append(name)
             frames += list(err.frames or ())
-            if len(frames) > LONGEST:
-                raise NotSupported("an error inside with() with more than %d frames" % LONGEST)
+            from . import _calls_line
+            if _calls_line(frames) is None:
+                raise NotSupported("an already shortened \"Calls:\" line inside with()")
             err.frames = tuple(frames)
             err.pending = None
             raise
