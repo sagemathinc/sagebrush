@@ -80,6 +80,9 @@ export function checkResult(file: string, text: string, r: EngineCheck, images: 
     const m = MESSAGES[p.kind];
     // (an \input or \include not read: where it was looked for, the renderer's reason)
     const f = inFile(p);
+    // (a \documentclass whose class is neither TeX Live's nor a file found beside the .tex: a warning, as the list of
+    //  TeX Live's classes may miss one installed (#5850))
+    if (p.kind === "class") { problems.push({ severity: "warning", kind: "class", name: p.name, line: lineOf(text, p.at), message: `\\documentclass{${p.name}}: ${p.name}.cls ${(p as any).why || "not found"}, and ${p.name} is not a TeX Live class the preview knows: pdfLaTeX stops with "File \`${p.name}.cls' not found" unless it is installed`, ...(f ?? {}) }); continue; }
     if (p.kind === "input") { problems.push({ severity: "error", kind: "input", name: p.name, line: lineFind(text, p.name) ?? lineOf(text, p.at), message: `\\input{${p.name}}: ${(p as any).why || "not found"}`, ...(f ?? {}) }); continue; }
     problems.push({ severity: ERRORS.has(p.kind) ? "error" : "warning", kind: p.kind, name: p.name, line: lineOf(text, p.at), message: m ? m(p.name) : `${p.kind}: ${p.name}`, ...(f ?? {}) });
   }
