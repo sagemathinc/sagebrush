@@ -1555,6 +1555,24 @@ def _snapshot(p):
     return q
 
 
+def _eb_entry(p):
+    """an errorbar container's legend entry: a copy of the primitive its legend draws (the data line, else the first
+    bars) with the container's label, as matplotlib's legend takes the ErrorbarContainer apart from its data line"""
+    import copy
+    q = copy.copy(p)
+    q.options = type(p.options)(p.options)
+    q.options["label"] = p.options.get("container_label")
+    q.options["label_given"] = p.options.get("container_label_given")
+    if getattr(p, "_eb_bar_swatch", None) is not None:
+        q.options["legend_bars"] = p._eb_bar_swatch
+        if getattr(p, "_eb_bar_alpha", None) is not None:
+            q.options["legend_bars_alpha"] = p._eb_bar_alpha
+        if getattr(p, "_eb_no_data", False):
+            q.options["hidden"] = True
+    q._eb_entry = True
+    return q
+
+
 def _legend_loc(loc):
     """a legend's loc as matplotlib checks it: a name, a code 0-10 (as its name) or a pair; "best" placed where it
     covers the least data"""
@@ -1574,6 +1592,11 @@ def _handle_artist(p):
     """the artist for a primitive a legend shows, as its legend_handles lists it: a Line2D for a line (markers
     alone too, plot's or a Line2D's), a Rectangle with the shape's face, edge, fill and alpha for a patch, as
     matplotlib's legend handles"""
+    if getattr(p, "_eb_entry", False):
+        if p._eb_has_bars:
+            return _EbLegendBars(p, "collections.LineCollection")
+        # (no bars: the data line, a Line2D)
+        return Line2D(p)
     if p.kind == "line" or (p.kind == "points" and hasattr(p, "_style_spec")):
         return Line2D(p)
     if p.kind == "polygon":
@@ -1752,6 +1775,9 @@ def _handle_prim(h):
     shape it would draw, as matplotlib's legend takes it"""
     if isinstance(h, ErrorbarContainer):
         h = h[0] if h[0] is not None else (h[2][0] if h[2] else None)
+        p = getattr(h, "_prim", None)
+        # (the container's own entry, its label and handle, not its data line's)
+        return _eb_entry(p) if p is not None and hasattr(p, "_eb_has_bars") else p
     p = getattr(h, "_prim", None)
     if p is None and hasattr(h, "get_verts") and hasattr(h, "_face"):
         # (a plain Patch, a legend proxy with no shape of its own: its swatch alone, as matplotlib's legend draws it)
@@ -2307,6 +2333,71 @@ def _errorevery_mask(n, errorevery):
     return [bool(v) for v in mask.tolist()]
 
 
+def _rgba_kept(c):
+    """one color as an exact RGBA tuple (matplotlib.colors.to_rgba), for a legend swatch that reads it back; another
+    color spec (a list of colors) as given"""
+    from matplotlib.colors import to_rgba as _to_rgba
+    if isinstance(c, str) and c.lower() == "none":
+        return c  # ('none' no colors, read back as an empty (0, 4) array, as matplotlib's; not to_rgba's (0, 0, 0, 0))
+    try:
+        return tuple(float(v) for v in _to_rgba(c))
+    except (ValueError, TypeError):
+        return c
+
+
+class _EbLegendBars(_Artist):
+    """an errorbar's legend handle when it has bars: matplotlib's LineCollection of them, the first artist its
+    HandlerErrorbar draws; its color, width and alpha read and set as a LineCollection's (its own, the legend's copy)"""
+
+    def _bars(self):
+        # (color, width in points as given (drawn at PT pixels each), x bars, y bars)
+        o = self._prim.options
+        if o.get("legend_bars") is None:
+            # (the errorbar's bar width: elinewidth, else its lw/linewidth, else the rcParams default, as matplotlib's)
+            w = getattr(self._prim, "_eb_bar_lw", None)
+            o["legend_bars"] = (o.get("color"), rcParams["lines.linewidth"] if w is None else w, False, True)
+        return o["legend_bars"]
+
+    def get_colors(self):
+        import numpy as np
+        return np.array(_rgba_array(self._bars()[0], self._prim.options.get("legend_bars_alpha")), dtype=float).reshape(-1, 4)
+
+    get_color = get_edgecolor = get_colors
+
+    def set_color(self, c):
+        _rgba_array(c)
+        b = self._bars()
+        # (the color as given, an RGBA tuple kept exactly: drawn through its CSS form, read back as matplotlib's)
+        self._prim.options["legend_bars"] = (_rgba_kept(c),) + tuple(b[1:])
+
+    set_colors = set_edgecolor = set_edgecolors = set_ec = set_color
+
+    def get_alpha(self):
+        return self._prim.options.get("legend_bars_alpha")
+
+    def set_alpha(self, a):
+        self._prim.options["legend_bars_alpha"] = _alpha_checked(a)
+
+    def get_linewidth(self):
+        import numpy as np
+        return np.atleast_1d(self._bars()[1])
+
+    get_linewidths = get_linewidth
+
+    def set_linewidth(self, w):
+        from numbers import Real
+        b = self._bars()
+        # (in points, kept as given (an int an int), None the rcParams default, as matplotlib's Collection.set_linewidth)
+        w = rcParams["lines.linewidth"] if w is None else w if isinstance(w, Real) else float(w)
+        self._prim.options["legend_bars"] = (b[0], w) + tuple(b[2:])
+
+    set_linewidths = set_lw = set_linewidth
+
+
+_EbLegendBars.__module__, _EbLegendBars.__name__, _EbLegendBars.__qualname__ = ("matplotlib.collections",
+                                                                               "LineCollection", "LineCollection")
+
+
 class _ErrorbarLines(_Artist):
     """an errorbar's LineCollection of bars: its segments, as matplotlib's"""
 
@@ -2793,14 +2884,33 @@ class _ArtistList(_Sequence):
 _ArtistList.__module__, _ArtistList.__qualname__, _ArtistList.__name__ = "matplotlib.axes._base", "_AxesBase.ArtistList", "ArtistList"
 
 
+class _Cell(tuple):
+    """an Axes' box as pyplot places it: (left, top, width, height) as fractions of the figure, top measured down
+    from the figure's top; Axes(fig, rect) made by pyplot itself takes one (a rect given directly is matplotlib's
+    [left, bottom, width, height])"""
+
+
 class Axes:
     __sagebrush_missing__ = _hint_known("matplotlib.axes.Axes", "matplotlib's Axes", _names.AXES)
 
     def __init__(self, fig, rect):
         self.figure = fig
-        self._rect = rect
+        bounds = None
+        if isinstance(rect, _Cell):
+            self._rect = tuple(rect)
+        else:
+            # (made directly, Axes(fig, [left, bottom, width, height]) or Axes(fig, bbox): that box in figure
+            # coordinates, as add_axes places it, as matplotlib's)
+            bounds = tuple(float(v) for v in (rect.bounds if hasattr(rect, "bounds") else rect))
+            if len(bounds) != 4:
+                raise ValueError("rect must be [left, bottom, width, height], not %r" % (rect,))
+            l, b, w, h = bounds
+            self._rect = (l, 1 - b - h, w, h)
         self._prims = []
         self._opts = {}
+        if bounds is not None:
+            self._bounds = bounds
+            self._opts["exact"] = True
         _rc_margins(self._opts)
         self._ci = self._pi = self._lcx = 0
         self._style = _axes_style()
@@ -4468,28 +4578,82 @@ class Axes:
         # (the data line made first and kept even when an error is refused, as matplotlib adds it before it checks
         # the errors; drawn above the bars, as its zorder puts it)
         data_prim = None
+        # (the bars' width: elinewidth, else the line width given (linewidth/lw), as matplotlib's errorbar passes it
+        # to them; a keyword given as None not given)
+        lw_kw = next((kw[k] for k in ("linewidth", "lw") if kw.get(k) is not None), None)
         if not none:
+            # (the data line's own style keywords, as matplotlib's errorbar passes them to it: line style, width,
+            # marker, marker size and alpha, over fmt's; the style as given kept for Line2D's getters)
+            # (a keyword given as None is not given, fmt's style kept, as matplotlib's normalize_kwargs drops it)
+            given = lambda *names: next((kw[k] for k in names if kw.get(k) is not None), None)
+            ls = given("linestyle", "ls") if given("linestyle", "ls") is not None else ls
+            marker = given("marker") if given("marker") is not None else marker
+            lw, ms, alpha = given("linewidth", "lw"), given("markersize", "ms"), given("alpha")
             if ls is None:
                 ls = "-"
-            if ls != "None":
-                data_prim = Line(xs, ys, color=col, thickness=1.5 * PT, marker=marker, markersize=3, label=label)
+            no_line = ls in ("None", "none", " ", "")
+            has_marker = marker not in (None, "", " ", "none", "None")
+            dcol, extra = col, {}
+            if alpha is not None:
+                dcol, extra = _opaque(col), {"alpha": alpha}
+            if not no_line:
+                if ls not in ("-", "solid"):
+                    extra["linestyle"] = ls
+                data_prim = Line(xs, ys, color=dcol, thickness=(float(lw) if lw is not None else 1.5) * PT,
+                                 marker=marker if has_marker else None,
+                                 markersize=float(ms) * PT / 2 if ms is not None else 3, **extra)
             else:
-                data_prim = Points(xs, ys, color=col, marker=marker or "o", size=3.5, label=label)
+                # (no line and no marker: the data line drawn as nothing, only the bars, as matplotlib's)
+                data_prim = Points(xs, ys, color=dcol, marker=marker if has_marker else "o",
+                                   size=float(ms) * PT / 2 if ms is not None else 3.5, hidden=not has_marker, **extra)
+            lname = {"solid": "-", "dashed": "--", "dashdot": "-.", "dotted": ":"}
+            # (its label matplotlib's '_nolegend_': the legend entry is the container's; one set since is the line's)
+            data_prim.options.update(label=None, label_given="_nolegend_")
+            # (no color given: the cycle's, as an RGB tuple, as matplotlib's errorbar takes it from get_next_color)
+            from matplotlib.colors import to_rgb as _to_rgb
+            data_prim._style_spec = {"color": color if color is not None else (fcolor if fcolor is not None else _to_rgb(col)),
+                                     "linestyle": "None" if no_line else lname.get(ls, ls),
+                                     "marker": marker if has_marker else "None",
+                                     "linewidth": float(lw) if lw is not None else float(rcParams["lines.linewidth"]),
+                                     "markersize": float(ms) if ms is not None else float(rcParams["lines.markersize"])}
         # (barsabove: the bars and caps drawn over the data line, as matplotlib's zorder below them puts it)
         data = None
         if barsabove and data_prim is not None:
-            data, data_prim = _Artist(self._add(data_prim), "lines.Line2D"), None
+            data, data_prim = Line2D(self._add(data_prim)), None
         try:
             self._eb_given = (x, y)
             caps, barlines = self._errorbar_bars(xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims,
-                                                 every, ecol, elinewidth, capsize)
+                                                 every, ecol, elinewidth if elinewidth is not None else lw_kw, capsize)
         finally:
             if data_prim is not None:
-                data = _Artist(self._add(data_prim), "lines.Line2D")
+                data = Line2D(self._add(data_prim))
         # (the legend's entry is the ErrorbarContainer's, after the other artists)
+        # (the data line a child of the Axes too, its own label shown once one is set, as matplotlib's; the container's
+        # label kept apart from it)
         handle = data or (barlines[0] if barlines else None)
         if handle is not None:
-            handle._prim.options.update(legend_role="container", label=label)
+            handle._prim.options.update(legend_role="both" if data is not None else "container",
+                                        container_label=None if label is None or str(label).startswith("_") else str(label),
+                                        container_label_given=None if label is None else str(label))
+            # (its legend handle: the first of the artists matplotlib's HandlerErrorbar draws, a LineCollection of
+            # the bars when there are any, else the data line, a Line2D)
+            handle._prim._eb_has_bars = bool(barlines)
+            # (the bars' color and width and their directions, for the legend's swatch when no line or marker is
+            # drawn: the bars alone, as matplotlib's HandlerErrorbar draws them)
+            if barlines:
+                bo = barlines[0]._prim.options
+                # (the bars' color as given (ecolor, else the line's), not its CSS form: an RGBA tuple kept exactly, as
+                # matplotlib's get_color reads it back)
+                bar_spec = ecolor if ecolor is not None else (color if color is not None else
+                                                              (fcolor if fcolor is not None else col))
+                # (the bars' width in points as given: elinewidth, else lw/linewidth, else the rcParams default)
+                bar_lw = elinewidth if elinewidth is not None else lw_kw if lw_kw is not None else rcParams["lines.linewidth"]
+                handle._prim._eb_bar_lw = bar_lw
+                handle._prim._eb_bar_swatch = (_rgba_kept(bar_spec), bar_lw, xerr is not None, yerr is not None)
+                # (errorbar's alpha, the bars' too, as matplotlib's: its handle's)
+                handle._prim._eb_bar_alpha = kw.get("alpha")
+                # (no data line (fmt='none'): the legend draws the bars only)
+                handle._prim._eb_no_data = data is None
         return ErrorbarContainer((data, tuple(caps), tuple(barlines)), has_xerr=xerr is not None,
                                  has_yerr=yerr is not None)
 
@@ -4944,10 +5108,18 @@ class Axes:
                 pct_texts.append(_pie_text(self.text(xt, yt, "" if txt is None else str(txt), color="#ffffff",
                                                      ha="center", va="center")))
             theta1 = theta2
-        self._opts.pop("_axis_off", None)
-        # (the limits 1.25 either side of the center, as matplotlib's)
-        self._opts.update({"aspect_ratio": 1, "axes": False, "xmin": -1.25 + x_c, "xmax": 1.25 + x_c, "ymin": -1.25 + y_c,
-                           "ymax": 1.25 + y_c, "xinvert": False, "yinvert": False})
+        self._opts.update({"aspect_ratio": 1, "xinvert": False, "yinvert": False})
+        if not kw.get("frame"):
+            # (matplotlib's pie, frame=False: the frame off, the ticks emptied and the limits 1.25 either side of the
+            # center; ticks set afterwards are drawn, frameless, _pie_ticks; an axis('off') before stays, as
+            # matplotlib's. frame=True: the ticks and the frame kept, the limits autoscaled to the wedges)
+            self._set_ticks("x", [], None, {})
+            self._set_ticks("y", [], None, {})
+            self._opts.update({"axes": False, "_frame_off": True})
+            # (the limits set as matplotlib's set(xlim=, ylim=): autoscaling stopped, and the Axes sharing an axis
+            # given them too)
+            self._set_lim("x", -1.25 + x_c, 1.25 + x_c)
+            self._set_lim("y", -1.25 + y_c, 1.25 + y_c)
         from matplotlib.container import PieContainer
         values = X
         if big is not None:
@@ -5256,6 +5428,16 @@ class Axes:
         keys = {"major": ("tick_labels",), "minor": ("minor_labels",), "both": ("tick_labels", "minor_labels")}[which]
         # (a twin's (twinx) y tick labels on the right: labelright)
         twin = "_twin_host" in self.__dict__
+        # (bottom/left: whether the tick marks are drawn, as matplotlib's; a twin's on the right)
+        marks = {"major": ("tick_marks",), "minor": ("minor_marks",), "both": ("tick_marks", "minor_marks")}[which]
+        for a, name in (("x", "bottom"), ("y", "right" if twin else "left")):
+            # (reset=True: those of which= drawn again first, as matplotlib's remade ticks)
+            if kw.get("reset") and axis in (a, "both"):
+                for k in marks:
+                    self._opts.pop(a + k, None)
+            if kw.get(name) is not None and axis in (a, "both"):
+                for k in marks:
+                    self._opts[a + k] = bool(kw[name])
         for a, name, other in (("x", "labelbottom", "labeltop"),
                                ("y", "labelright" if twin else "labelleft", "labelleft" if twin else "labelright")):
             if kw.get(name) is not None and axis in (a, "both"):
@@ -5836,10 +6018,17 @@ class Axes:
             if p.kind in ("text", "arrow", "image") or role == "none":
                 continue
             label = p.options.get("label")
-            if role in ("child", "both"):
+            # (an artist labelled '_nolegend_' left out, an errorbar's data line's until relabelled, as matplotlib's
+            # _get_legend_handles skips it)
+            if role in ("child", "both") and p.options.get("label_given") != "_nolegend_":
                 children.append((p, label))
             if role in ("container", "both"):
-                containers.append((p, label if role == "container" else None))
+                if hasattr(p, "_eb_has_bars"):
+                    # (an errorbar's container: its own entry, apart from its data line's)
+                    q = _eb_entry(p)
+                    containers.append((q, q.options.get("label")))
+                else:
+                    containers.append((p, label if role == "container" else None))
         return children + containers
 
     def legend(self, *args, loc=None, **kw):
@@ -5965,7 +6154,7 @@ class Axes:
             raise NotImplementedError("twinx(): %s not supported by sagebrush's matplotlib" % ", ".join(given))
         if getattr(self, "name", None) == "3d" or getattr(self, "_cb_of", None) is not None:
             raise NotImplementedError("twinx of a 3-D or colorbar Axes is not supported by sagebrush's matplotlib")
-        tw = Axes(self.figure, self._rect)
+        tw = Axes(self.figure, _Cell(self._rect))
         # (drawn in the host's plot area, the adjustable of both 'datalim', as matplotlib's)
         for a in ("_grid", "_bounds"):
             if getattr(self, a, None) is not None:
@@ -6001,13 +6190,13 @@ class Axes:
     def set_axis_off(self):
         """matplotlib's Axes.set_axis_off (axis('off')): the axis lines, ticks, tick and axis labels and the frame
         hidden; what is plotted and the title still drawn."""
-        if self._opts.get("axes", True) is not False:
+        if self._opts.get("axes", True) is not False or (self._opts.get("_frame_off") and not self._opts.get("_axis_off")):
             self._opts["axes"], self._opts["_axis_off"] = False, True
 
     def set_axis_on(self):
         """matplotlib's Axes.set_axis_on (axis('on')): what set_axis_off hid shown again; a pie's own hidden ticks
         and frame stay hidden, as matplotlib's."""
-        if self._opts.pop("_axis_off", False):
+        if self._opts.pop("_axis_off", False) and not self._opts.get("_frame_off"):
             self._opts.pop("axes", None)
 
     def axis(self, arg=None, /, *, emit=True, **kwargs):
@@ -6109,6 +6298,12 @@ class Axes:
             group = self._group(a)
             if len(group) < 2:
                 continue
+            # (the ticks set, major and minor, cleared for all of them: matplotlib's shared locators and formatters
+            # made again)
+            for ax in group:
+                for k in (a + "ticks", "_" + a + "ticks_given", "_" + a + "fmt", a + "ticklabels", a + "ticklabels_pos",
+                          "_" + a + "minor", "_" + a + "minorfmt"):
+                    ax._opts.pop(k, None)
             lead = self._share_lead[a]
             if lead is not None:
                 lead._sync(a)
@@ -6256,6 +6451,12 @@ class Axes:
         lo, hi = (r[0], r[1]) if axis == "x" else (r[2], r[3])
         return np.array(mpl_ticks(lo, hi, p.options["tick_bins"][axis]))
 
+    def _pie_ticks(self):
+        # (a pie's Axes, not turned off, with ticks set since: matplotlib draws them (its frame still off))
+        o = self._opts
+        return bool(o.get("_frame_off") and not o.get("_axis_off")
+                    and any(o.get(k) for k in ("xticks", "yticks", "_xminor", "_yminor")))
+
     def _panel(self):
         self._stale("x")  # (drawn: the pending autoscale taken, as matplotlib's draw does)
         self._stale("y")
@@ -6274,6 +6475,8 @@ class Axes:
         # (labeltop as set (None if not): a top x axis's labels are matplotlib's label2, shown by it)
         o["xtick_label2"] = self._opts.get("_xtick_labels_other")
         o.setdefault("frame", True)
+        if self._pie_ticks():
+            o["axes"], o["frame_hidden"] = True, True
         o.setdefault("margins", 0.05)
         # (axes.autolimit_mode 'round_numbers': an autoscaled view rounded out to its outer ticks, as matplotlib's
         # locator view_limits, unless autoscaled tight)
@@ -6439,7 +6642,8 @@ def _axes_key(k):
         return ("b", bool(k))
     if isinstance(k, int):
         return ("i", int.__index__(k))
-    if isinstance(k, (list, tuple)) or getattr(k, "ndim", 0):
+    # (a list or tuple subclass with __index__ is that one index, as numpy reads it)
+    if isinstance(k, (list, tuple)) and not hasattr(type(k), "__index__") or getattr(k, "ndim", 0):
         raise TypeError("sagebrush: a subplots array is indexed only by integers, slices, booleans, '...' and None "
                         "here, not by %r (numpy's fancy indexing isn't supported)" % (k,))
     if hasattr(type(k), "__index__"):
@@ -6572,7 +6776,79 @@ class _AxesArray:
         single = not dims and not ell and not bools and all(k[0] == "i" for k in ks)
         return tuple(dims), cells, single, bool(bools)
 
+    @staticmethod
+    def _take(seq, i):
+        # (a list of indices picks those items in that order, negative ones from the end; a list of bools as long as
+        # seq picks where it is True, as numpy's integer and boolean array indexing; an index out of range is
+        # numpy's IndexError. The list is read as numpy.asarray reads it: bools (numpy's too) alone are a mask, with
+        # an int they are 0 and 1; a Python int from 2**63 to 2**64 - 1 or a numpy.uint64 makes the array uint64,
+        # whose indices wrap to intp (2**64 - 1 is -1), and uint64 with a signed int is float64; a float or any
+        # other object is no integer array, numpy's IndexError)
+        n = len(seq)
+        bad = IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or "
+                         "boolean arrays are valid indices")
+        import sys
+        np = sys.modules.get("numpy")  # (no numpy scalar can be in the list unless numpy was imported)
+        kinds, vals = set(), []
+        for j in i:
+            if isinstance(j, (list, tuple)) or getattr(j, "ndim", 0):
+                raise TypeError("a nested list or array as an index of a subplots array is not supported")
+            # (a numpy scalar's kind is its type's; a `dtype` attribute on anything else, an int subclass too, is
+            # not looked at, as numpy.asarray reads it)
+            if np is not None and isinstance(j, np.generic):
+                if isinstance(j, np.bool_):
+                    k = "b"
+                elif isinstance(j, np.uint64):
+                    k = "u64"
+                elif isinstance(j, np.unsignedinteger):
+                    k = "u"
+                elif isinstance(j, np.signedinteger):
+                    k = "i"
+                else:
+                    raise bad
+                v = int(j)
+            elif isinstance(j, bool):
+                k, v = "b", int(j)
+            elif isinstance(j, int):
+                v = int(j)
+                if -2**63 <= v < 2**63:
+                    k = "i"
+                elif 0 <= v < 2**64:
+                    k = "u64"
+                else:
+                    raise bad
+            else:
+                raise bad
+            kinds.add(k)
+            vals.append(v)
+        if kinds == {"b"}:
+            if len(vals) != n:
+                raise IndexError("boolean index did not match indexed array along axis 0; size of axis is %d but size "
+                                 "of corresponding boolean axis is %d" % (n, len(vals)))
+            return [x for x, b in zip(seq, vals) if b]
+        if "u64" in kinds and "i" in kinds:
+            raise bad
+        out = []
+        for j in vals:
+            if j >= 2**63:
+                j -= 2**64
+            if not -n <= j < n:
+                raise IndexError("index %d is out of bounds for axis 0 with size %d" % (j, n))
+            out.append(seq[j])
+        return out
+
     def __getitem__(self, i):
+        # (a list, one not an index itself, picks along the first axis by position or by a mask, numpy's integer or
+        # boolean array indexing: the picked blocks in that order, a copy as numpy's)
+        if isinstance(i, list) and not hasattr(type(i), "__index__"):
+            if not self._shape:
+                raise IndexError("too many indices for array: array is 0-dimensional, but 1 were indexed")
+            block = 1
+            for d in self._shape[1:]:
+                block *= d
+            picks = self._take(range(self._shape[0]), i)
+            vals = [r[c] for j in picks for r, c in self._cells[j * block:(j + 1) * block]]
+            return _AxesArray._of((len(picks),) + self._shape[1:], [(vals, k) for k in range(len(vals))])
         shape, cells, single, copy = self._select(i)
         if single:
             r, c = cells[0]
@@ -6632,6 +6908,41 @@ class _AxesArray:
         if not self._shape:
             raise TypeError("len() of unsized object")
         return self._shape[0]
+
+    def __str__(self):
+        # (as print shows numpy's object array of Axes, what matplotlib's subplots returns: each item's repr, an axis in
+        # brackets, rows wrapped at 75 columns, [] when empty; a 0-d one its item's str)
+        if not self._shape:
+            return str(self._flat()[0])
+        if not self._cells:
+            return "[]"
+        words = [repr(x) for x in self._flat()]
+        shape = self._shape
+
+        def fmt(pos, axis, indent, width):
+            left = len(shape) - axis
+            if not left:
+                return words[pos]
+            step = 1
+            for d in shape[axis + 1:]:
+                step *= d
+            inner, n = indent + " ", shape[axis]
+            if left == 1:
+                out, line = "", indent
+                for k in range(n):
+                    word = fmt(pos + k * step, axis + 1, inner, width - 1)
+                    # (each item leaves room for the ']' that closes its row)
+                    if len(line) + len(word) > width - 1 and len(line) > len(indent):
+                        out, line = out + line.rstrip() + "\n", indent
+                    line += word + (" " if k < n - 1 else "")
+                out += line
+            else:
+                out = (("\n" * (left - 1)) + indent).join(fmt(pos + k * step, axis + 1, inner, width - 1)
+                                                         for k in range(n))
+                out = indent + out
+            return "[" + out[len(indent):] + "]"
+
+        return fmt(0, 0, " ", 75)
 
     @property
     def flat(self):
@@ -6710,7 +7021,7 @@ class Figure:
         """Axes at [left, bottom, width, height] (fractions of the figure); projection='3d' a 3-D Axes."""
         cls = _projection_class(kw, "add_axes")
         l, b, w, h = [float(v) for v in rect]
-        ax = cls(self, (l, 1 - b - h, w, h))
+        ax = cls(self, _Cell((l, 1 - b - h, w, h)))
         ax._bounds = (l, b, w, h)
         ax._opts["exact"] = True
         self.axes.append(ax)
@@ -6752,7 +7063,7 @@ class Figure:
         # (cls None: no projection asked for, so the Axes already at that place, of either kind, as before)
         given, cls = cls, cls or Axes
         if hasattr(nrows, "get_position"):  # a SubplotSpec (gs[i, j])
-            ax = cls(self, nrows.get_position(self))
+            ax = cls(self, _Cell(nrows.get_position(self)))
             ax._opts["exact"] = True
             self.axes.append(ax)
             return ax
@@ -6764,7 +7075,7 @@ class Figure:
             if a._rect == rect and (given is None or (type(a) is given and (given is Axes or reuse))):
                 return a
         # (a 3-D Axes is added beside the one there, as matplotlib's: nothing is removed)
-        ax = cls(self, rect)
+        ax = cls(self, _Cell(rect))
         ax._grid = (nrows, ncols)
         self.axes.append(ax)
         return ax
@@ -6787,7 +7098,7 @@ class Figure:
         if kw.get("loc") in ("best", 0) and not isinstance(kw.get("loc"), bool):
             raise ValueError("Automatic legend placement (loc='best') not implemented for figure legend")
         # (an Axes of its own over the whole figure, never in fig.axes: its legend() gathers every Axes' artists)
-        over = Axes(self, (0, 0, 1, 1))
+        over = Axes(self, _Cell((0, 0, 1, 1)))
         over.__dict__["_legend_handles"] = lambda: [h for ax in self.axes for h in ax._legend_handles()]
         over.__dict__["_legend_figure"] = self
         if kw.get("borderaxespad") is None:
@@ -8022,7 +8333,7 @@ def axes(arg=None, **kw):
         ax = arg
     elif arg is None:
         fig = gcf()
-        ax = cls(fig, (0.0, 0.0, 1.0, 1.0))
+        ax = cls(fig, _Cell((0.0, 0.0, 1.0, 1.0)))
         ax._grid = (1, 1)
         fig.axes.append(ax)
     else:
@@ -8836,7 +9147,7 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             # pad, the colorbar placed by its geometry)
             room = fh * (g["fraction"] + g["pad"])
             parent._rect = (fx, fy if g["location"] == "bottom" else fy + room, fw, fh - room)
-            cax = Axes(fig, (fx, fy + fh - fh * g["fraction"] if g["location"] == "bottom" else fy, fw, fh * g["fraction"]))
+            cax = Axes(fig, _Cell((fx, fy + fh - fh * g["fraction"] if g["location"] == "bottom" else fy, fw, fh * g["fraction"])))
             # (the colorbar drawn where matplotlib's geometry puts it; above, its ticks and label above it)
             cax._cb_exact = True
             if g["location"] == "top":
@@ -8846,14 +9157,14 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             # colorbar drawn where its geometry puts it, its ticks and label on its left)
             room = fw * (g["fraction"] + g["pad"])
             parent._rect = (fx + room, fy, fw - room, fh)
-            cax = Axes(fig, (fx, fy, fw * g["fraction"], fh))
+            cax = Axes(fig, _Cell((fx, fy, fw * g["fraction"], fh)))
             cax._cb_exact = cax._cb_left = True
         else:
             # (right of the Axes, as matplotlib's make_axes: the Axes' width less the colorbar's fraction and pad, the
             # colorbar drawn where its geometry puts it)
             room = fw * (g["fraction"] + g["pad"])
             parent._rect = (fx, fy, fw - room, fh)
-            cax = Axes(fig, (fx + fw - fw * g["fraction"], fy, fw * g["fraction"], fh))
+            cax = Axes(fig, _Cell((fx + fw - fw * g["fraction"], fy, fw * g["fraction"], fh)))
             cax._cb_exact = True
         # (a horizontal one's panel exactly its box, as a 3-D Axes' colorbar's)
         cax._opts["exact"] = parent._opts.get("exact", False) or getattr(cax, "_cb_exact", False)
