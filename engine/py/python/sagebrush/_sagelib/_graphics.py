@@ -822,6 +822,9 @@ class Line(Primitive):
 
 class Points(Primitive):
     kind = "points"
+    # (a callable run before the points are drawn, or None: matplotlib's scatter, to read back the arrays its getters
+    # return)
+    _refresh = None
 
     def __init__(self, xs, ys, **options):
         super().__init__(**options)
@@ -845,6 +848,8 @@ class Points(Primitive):
         return _bbox(self.xs, self.ys)
 
     def svg(self, P):
+        if self._refresh is not None:
+            self._refresh()
         o = self.options
         if o.get("later") is not None and float(o.get("size", 3.5) or 0) > 0:
             # (what matplotlib refuses when it draws the markers, of a size above 0: a step line's markevery)
@@ -1413,7 +1418,10 @@ class Quiver(Primitive):
                                       "supported by Sagebrush's matplotlib")
         T = self._screen(P) if (both or one) else None
         eps = 1.0 if both else self._eps(P) if one else None
-        wpx = self.width * P.w
+        # (the axes' width as matplotlib's bbox.width: negative in a box of negative width (negative spacing), so its
+        # shaft widths run the other way, mirroring each arrow through its point, and an "xy" length is negative: a dot)
+        sw = -P.w if getattr(P, "mirror", (False, False))[0] else P.w
+        wpx = self.width * sw
         # (lengths in shaft widths: a / (scale * width) with a in axes widths, as numpy divides: by 0, inf or nan)
         den = self.scale * self.width
         out, run, run_fill = [], [], None
@@ -1433,11 +1441,14 @@ class Quiver(Primitive):
                 ang_xy = math.atan2(dy, dx)
                 len_xy = math.hypot(dx, dy) / eps if eps else math.nan
             # (a in axes widths: scale units "xy" measure pixels, as matplotlib's widthu_per_lenu)
-            a = (len_xy if sa else _np_abs(u, v)) / P.w if su == "xy" else _np_abs(u, v, o.get("single"))
+            a = (len_xy if sa else _np_abs(u, v)) / sw if su == "xy" else _np_abs(u, v, o.get("single"))
+            # (a scale of 0: numpy's a / ±0, an infinity signed by both a and the zero's sign, so a negative length (a
+            # mirrored box's "xy" length) or a scale of -0.0 is -inf, a dot; 0 / 0 is NaN)
+            inf0 = math.nan if a != a or a == 0 else math.copysign(math.inf, a * math.copysign(1.0, den))
             if o.get("single"):
-                n = _f32(a * _f32(1.0 / den)) if den else (math.inf if a > 0 else math.nan)
+                n = _f32(a * _f32(1.0 / den)) if den else inf0
             else:
-                n = a / den if den else (math.inf if a > 0 else math.nan)
+                n = a / den if den else inf0
             if n != n:
                 continue  # (a NaN length: matplotlib's NaN outline, nothing drawn)
             n = min(max(n, 0.0), 65536.0)
@@ -1555,6 +1566,11 @@ class Text(Primitive):
             return ""  # (an annotation of a point outside the axes, as matplotlib's annotation_clip)
         if o.get("later") is not None:
             raise o["later"][0](*o["later"][1:])
+        if o.get("raster_error") is not None:
+            # (pyplot's: what matplotlib's Agg raises drawing this text, a PNG only; an SVG draws it)
+            from matplotlib.pyplot import _raster
+            if _raster[0]:
+                raise o["raster_error"][0](*o["raster_error"][1:])
         p = _anchor(P, self.x, self.y, o)
         if p is None:
             return ""
@@ -3523,16 +3539,17 @@ class Panel:
                     if a is not None and c is not None:
                         boxes.append((min(a[0], c[0]), min(a[1], c[1]), max(a[0], c[0]), max(a[1], c[1])))
             elif isinstance(p, AxLine) and math.isfinite(p.value):
-                # (a reference line: a segment across its span of the axes, as matplotlib's line in axes coordinates)
+                # (a reference line: a segment across its span of the axes, as matplotlib's line in axes coordinates, and
+                # as drawn: from the box's own first corner)
                 f0, f1 = p.span
                 if p.vertical:
                     q = P.map(p.value, P.ylo, clamp=False)
                     if q is not None:
-                        segs.append(((q[0], P.top + P.h * (1 - f0)), (q[0], P.top + P.h * (1 - f1))))
+                        segs.append(((q[0], P.frac(0, f0)[1]), (q[0], P.frac(0, f1)[1])))
                 else:
                     q = P.map(P.xlo, p.value, clamp=False)
                     if q is not None:
-                        segs.append(((P.left + P.w * f0, q[1]), (P.left + P.w * f1, q[1])))
+                        segs.append(((P.frac(f0, 0)[0], q[1]), (P.frac(f1, 0)[0], q[1])))
 
         def crosses(a, b, x0, y0, x1, y1):
             # (a segment meeting the box: an end inside, or crossing one of its sides)
@@ -3624,38 +3641,65 @@ class Panel:
             # else estimated at 0.6 of the size a character; the legend's box, and where 'best' finds room, by it)
             t = mk.plain(t) if mk else str(t)
             return meas(t, size)[0] if meas is not None else len(t) * 0.6 * size
-        w = max([(tw(s, 11) + 40) * k for _, s in items] + ([tw(str(title), 11 * kt) + 16] if title else []))
-        h = len(items) * 18 * k + 8 * k + th
+        # (legend(ncols=n): the entries in n columns, filled top to bottom and then left to right, the first
+        # len % n columns one entry longer, as matplotlib's; each column as wide as its widest entry, columnspacing
+        # (2 font sizes) between them)
+        ncols = max(1, min(int(o.get("legend_ncols") or 1), len(items)))
+        per, extra = divmod(len(items), ncols)
+        col_x, col_row, cols_w, at = [], [], [], 0
+        # (columnspacing, 2 font sizes from one column's text to the next column's handle, as matplotlib's: less the
+        # 5 an entry leaves after its text and the 7 before its handle)
+        gap = (2 * 10 * 100 / 72 - 12) * k
+        for c in range(ncols):
+            n = per + (1 if c < extra else 0)
+            cols_w.append(max((tw(s, 11) + 40) * k for _, s in items[at:at + n]))
+            at += n
+        x, at = 0.0, 0
+        for c in range(ncols):
+            n = per + (1 if c < extra else 0)
+            col_x += [x] * n
+            col_row += list(range(n))
+            x += cols_w[c] + gap
+            at += n
+        w = max([sum(cols_w) + gap * (ncols - 1)] + ([tw(str(title), 11 * kt) + 16] if title else []))
+        h = (per + (1 if extra else 0)) * 18 * k + 8 * k + th
         loc = o.get("legend_loc") or "upper right"
         if isinstance(loc, int):
             loc = LEGEND_LOCS[loc] if 1 <= loc < len(LEGEND_LOCS) else "upper right"
         anchor = o.get("legend_anchor")
-        if anchor is not None and not isinstance(loc, tuple):
-            # (bbox_to_anchor: the legend's loc corner or side at that point, or within that box (x, y, width,
-            # height), in axes fractions, borderaxespad inside it, as matplotlib's; outside the axes as well; 'best'
-            # scored within that box)
-            bx, bw = P.left + anchor[0] * P.w, (anchor[2] * P.w if len(anchor) == 4 else 0.0)
-            bh = anchor[3] * P.h if len(anchor) == 4 else 0.0
-            by = P.top + (1 - anchor[1]) * P.h - bh
-            pad = o.get("legend_pad", 0.5 * 10 * 100 / 72 * k)  # (borderaxespad in font sizes: the legend's)
-
-            def place_in(loc):
-                return (bx + pad if "left" in loc else bx + bw - w - pad if "right" in loc else bx + (bw - w) / 2,
-                        by + pad if "upper" in loc else by + bh - h - pad if "lower" in loc else by + (bh - h) / 2)
-            if loc == "best":
-                loc = self._best_legend_loc(P, place_in, w, h)
-            lx, ly = place_in(loc)
-        elif isinstance(loc, tuple):  # (its lower left corner at axes fractions)
-            lx, ly = P.left + loc[0] * P.w, P.top + (1 - loc[1]) * P.h - h
+        # (the box the legend is placed in, as matplotlib's: its first corner (x0, y0), y0 the pixel row of its
+        # bottom, and its signed width and height (up), so a box of negative width or height (negative spacing)
+        # is measured from its own first corner, as transAxes maps it.  bbox_to_anchor: a point (x, y), or a box
+        # (x, y, width, height) in axes fractions, whose corners are sorted again as matplotlib's TransformedBbox
+        # does (a positive width stays positive in a mirrored box); else the axes' own box)
+        if anchor is None:
+            mx, my = P.mirror
+            x0, cw = (P.left + P.w, -P.w) if mx else (P.left, P.w)
+            y0, ch = (P.top, -P.h) if my else (P.top + P.h, P.h)
         else:
-            # (the legend centred on the axes in the directions its loc
-            # doesn't name: "center right" is halfway up, "upper center"
-            # halfway across)
-            pad = o.get("legend_pad", 8 * k)
+            x0, y0 = P.frac(anchor[0], anchor[1])
+            cw = ch = 0.0
+            if len(anchor) == 4:
+                xb, yb = P.frac(anchor[0] + anchor[2], anchor[1] + anchor[3])
+                lo, hi = sorted((x0, xb))
+                x0, cw = (lo, hi - lo) if anchor[2] >= 0 else (hi, lo - hi)
+                lo, hi = sorted((-y0, -yb))
+                (u0, u1) = (lo, hi) if anchor[3] >= 0 else (hi, lo)
+                y0, ch = -u0, u1 - u0
+        if isinstance(loc, tuple):
+            # (its lower left corner at those fractions of the box: the axes', or bbox_to_anchor's)
+            lx, ly = x0 + loc[0] * cw, y0 - loc[1] * ch - h
+        else:
+            # (the legend's loc corner or side in that box, borderaxespad (in font sizes: the legend's) inside it,
+            # and centred in the directions its loc doesn't name: "center right" is halfway up, "upper center"
+            # halfway across; outside the axes as well, where bbox_to_anchor or a negative box puts it; 'best'
+            # scored the same way)
+            pad = o.get("legend_pad", 0.5 * 10 * 100 / 72 * k if anchor is not None else 8 * k)
 
             def place(loc):
-                return (P.left + pad if "left" in loc else P.left + P.w - w - pad if "right" in loc else P.left + (P.w - w) / 2,
-                        P.top + P.h - h - pad if "lower" in loc else P.top + pad if "upper" in loc else P.top + (P.h - h) / 2)
+                fx = 0 if "left" in loc else 1 if "right" in loc else 0.5
+                fy = 1 if "upper" in loc else 0 if "lower" in loc else 0.5
+                return x0 + pad + fx * (cw - 2 * pad - w), y0 - pad - fy * (ch - 2 * pad - h) - h
             if loc == "best":
                 loc = self._best_legend_loc(P, place, w, h)
             lx, ly = place(loc)
@@ -3665,13 +3709,33 @@ class Panel:
         if title:
             out.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="%s">%s</text>' % (
                 _fmt(lx + w / 2), _fmt(ly + 13 * kt), _fmt(11 * kt), mk.svg(str(title), 11 * kt) if mk else _rich(str(title))))
+        lx0 = lx
         for i, (p, s) in enumerate(items):
+            lx, i = lx0 + col_x[i], col_row[i]  # (its column and its row in it)
             cy = ly + 13 * k + th + i * 18 * k
             if p.options.get("color_resolver") is not None:
                 p.options.update(p.options["color_resolver"]())  # (colors resolved as the legend is drawn)
             c = _esc(to_color(p.options.get("color"), "#1f77b4"))
+            bars = p.options.get("legend_bars")
+            if bars is not None:
+                # (an errorbar's entry: its bars, in their color, width and alpha (the legend handle's, set_color and
+                # the like change them), a vertical one for y errors and a horizontal one for x errors, under its data
+                # line's swatch, as matplotlib's HandlerErrorbar draws them)
+                bc, bw, bx, by = bars
+                # (bw in points, as the handle's get_linewidth reads it; drawn in pixels, 100/72 a point)
+                stroke = 'stroke="%s" stroke-width="%s"' % (_esc(to_color(bc, "#1f77b4")), _fmt(float(bw) * (100 / 72)))
+                # (the artist's alpha, else an RGBA color's own, as matplotlib's)
+                ba = p.options.get("legend_bars_alpha")
+                if ba is None and isinstance(bc, tuple) and len(bc) == 4 and float(bc[3]) != 1.0:
+                    ba = float(bc[3])
+                if ba is not None:
+                    stroke += ' stroke-opacity="%s"' % _fmt(ba)
+                if bx:
+                    out.append('<path d="M%s %sh%s" %s/>' % (_fmt(lx + 11 * k), _fmt(cy), _fmt(14 * k), stroke))
+                if by:
+                    out.append('<path d="M%s %sv%s" %s/>' % (_fmt(lx + 18 * k), _fmt(cy - 5 * k), _fmt(10 * k), stroke))
             if p.options.get("hidden"):
-                pass  # (an artist not drawn: its text, no swatch)
+                pass  # (an artist not drawn: its text, and an errorbar's bars, no other swatch)
             elif p.kind in ("line", "axline"):
                 dash = p.options.get("dash") or DASHES.get(p.options.get("linestyle", "-"))
                 out.append('<path d="M%s %sh%s" stroke="%s" stroke-width="%s"%s%s/>' % (
@@ -3961,7 +4025,7 @@ def svg_size(svg):
     return m.group(1), m.group(2)
 
 
-def svg_png(svg, dpi=None, transparent=False):
+def svg_png(svg, dpi=None, transparent=False, strict=None):
     """An SVG drawn as PNG bytes by Sagebrush's PNG module (lib/_png.py): dpi pixels per inch, 100 SVG units to the
     inch, default 100, on white unless transparent."""
     import _png
@@ -3974,7 +4038,7 @@ def svg_png(svg, dpi=None, transparent=False):
     # module's drawing needs)
     svg = svg.replace('<rect width="100%" height="100%"', '<rect width="%s" height="%s"' % (sw, sh), 1)
     # (_png checks the size and dpi, finite and within its limits, first)
-    return _png.figure_png(svg, w, h, 100 if dpi is None else dpi, None if transparent else "white", [])
+    return _png.figure_png(svg, w, h, 100 if dpi is None else dpi, None if transparent else "white", [], strict)
 
 
 def _mb(n):
@@ -4022,7 +4086,8 @@ class InlineFigure:
     def _sagebrush_png_(self, scale):
         svg = self._sagebrush_svg_()
         w, h = svg_size(svg)
-        return svg_png(svg, 100 * scale), (float(w), float(h))
+        # (strict: a glyph the font lacks raises, and the display shows the SVG, _plan_of)
+        return svg_png(svg, 100 * scale, strict=True), (float(w), float(h))
 
 
 def _plan_of(self):
