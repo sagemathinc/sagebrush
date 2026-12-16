@@ -1,0 +1,294 @@
+-- Integer Ring
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (1,)
+base_ring Integer Ring
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) False
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Rational Field
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (1,)
+base_ring Rational Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Finite Field of size 5
+is_exact True
+zero 0
+one 1
+cardinality 5
+is_finite True
+gens (1,)
+base_ring Finite Field of size 5
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) False
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Finite Field in a of size 3^2
+is_exact True
+zero 0
+one 1
+cardinality 9
+is_finite True
+gens (a,)
+base_ring Finite Field of size 3
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) False
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 0
+-- Ring of integers modulo 8
+is_exact True
+zero 0
+one 1
+cardinality 8
+is_finite True
+gens (1,)
+base_ring Ring of integers modulo 8
+is_integral_domain False
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) False
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Real Field with 53 bits of precision
+is_exact False
+zero 0.000000000000000
+one 1.00000000000000
+cardinality +Infinity
+is_finite False
+gens (1.00000000000000,)
+base_ring Real Field with 53 bits of precision
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2.00000000000000
+convert_map_from(ZZ)(3) 3.00000000000000
+-- Real Field with 100 bits of precision
+is_exact False
+zero 0.00000000000000000000000000000
+one 1.0000000000000000000000000000
+cardinality +Infinity
+is_finite False
+gens (1.0000000000000000000000000000,)
+base_ring Real Field with 100 bits of precision
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2.0000000000000000000000000000
+convert_map_from(ZZ)(3) 3.0000000000000000000000000000
+-- Real Double Field
+is_exact False
+zero 0.0
+one 1.0
+cardinality +Infinity
+is_finite False
+gens (1.0,)
+base_ring Real Double Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2.0
+convert_map_from(ZZ)(3) 3.0
+-- Complex Field with 53 bits of precision
+is_exact False
+zero 0.000000000000000
+one 1.00000000000000
+cardinality +Infinity
+is_finite False
+gens (1.00000000000000*I,)
+base_ring Real Field with 53 bits of precision
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2.00000000000000
+convert_map_from(ZZ)(3) 3.00000000000000
+-- Complex Field with 80 bits of precision
+is_exact False
+zero 0.00000000000000000000000
+one 1.0000000000000000000000
+cardinality +Infinity
+is_finite False
+gens (1.0000000000000000000000*I,)
+base_ring Real Field with 80 bits of precision
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2.0000000000000000000000
+convert_map_from(ZZ)(3) 3.0000000000000000000000
+-- Complex Double Field
+is_exact False
+zero 0.0
+one 1.0
+cardinality +Infinity
+is_finite False
+gens (1.0*I,)
+base_ring Complex Double Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2.0
+convert_map_from(ZZ)(3) 3.0
+-- Algebraic Field
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (I,)
+base_ring Algebraic Real Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Algebraic Real Field
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (1,)
+base_ring Algebraic Real Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (a,)
+base_ring Rational Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Univariate Polynomial Ring in x over Rational Field
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (x,)
+base_ring Rational Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Univariate Polynomial Ring in x over Integer Ring
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (x,)
+base_ring Integer Ring
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) False
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Univariate Polynomial Ring in x over Finite Field of size 5
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (x,)
+base_ring Finite Field of size 5
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) False
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Univariate Polynomial Ring in x over Ring of integers modulo 6
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (x,)
+base_ring Ring of integers modulo 6
+is_integral_domain False
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) False
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Multivariate Polynomial Ring in x, y over Rational Field
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (x, y)
+base_ring Rational Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Power Series Ring in t over Rational Field
+is_exact False
+zero 0
+one 1
+cardinality !AttributeError
+is_finite False
+gens (t,)
+base_ring Rational Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
+-- Fraction Field of Univariate Polynomial Ring in x over Rational Field
+is_exact True
+zero 0
+one 1
+cardinality +Infinity
+is_finite False
+gens (x,)
+base_ring Rational Field
+is_integral_domain True
+has_coerce_map_from(ZZ) True
+has_coerce_map_from(QQ) True
+has_coerce_map_from(itself) True
+coerce(ZZ(2)) 2
+convert_map_from(ZZ)(3) 3
