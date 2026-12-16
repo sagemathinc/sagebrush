@@ -216,13 +216,22 @@ test("B2074 final round: funm never returns a silently wrong result on close, st
     "  g = @(x, k) prod(q - k + 1:q)*x.^max(q - k, 0)*(k <= q) + prod(d - k + 1:d)*x.^max(d - k, 0)*(k <= d); [F, k] = funm(A, f); [G, j] = funm(A, g);",
     "  nw = nw + (k == 0) + (j ~= 0) + (norm(G - (A^q + A^d), 1) > 1e-12*norm(A^q + A^d, 1)); end, end, end, end",
     "fprintf('%d\\n', nw);",
+    // (a branch jump of relative 1e-9 between two analytic pieces, amplified by close eigenvalues and couplings:
+    // the exact F(1,5) is -1 and F(1,9) about -5e14, Codex round 12 on #16548, and a relative sqrt(eps) tolerance
+    // let both through as 0 and 256 with flag 0; the series is now held to rounding of its own sum; and jumps from
+    // 1e-6 down to 1e-12 with flag 0 must be exact, against the analytic twin)
+    "A = 0.001*diag([-1 -1 -1 1 1]) + 2*diag(ones(4, 1), 1); f = @(x, k) (1 + 1e-9*(real(x) > 0)).*((k == 0)*x + (k == 1)); [F, k] = funm(A, f);",
+    "A = 0.01*diag([-ones(1, 5) ones(1, 4)]) + 2*diag(ones(8, 1), 1); g = @(x, k) prod(9 - k:8)*(10 + x).^max(8 - k, 0)*(k <= 8) + (real(x) > 0).*((k == 0)*x + (k == 1)); [G, j] = funm(A, g);",
+    "nw = 0; for dl = [1e-6 1e-9 1e-12], for n = [5 7], A = 1e-3*diag([-ones(1, n - 2) 1 1]) + 2*diag(ones(n - 1, 1), 1);",
+    "  h = @(x, k) (1 + dl*(real(x) > 0)).*((k == 0)*x + (k == 1)); [H, i] = funm(A, h); nw = nw + (i == 0); end, end",
+    "fprintf('%d %d %d\\n', k, j, nw);",
     // (well-separated eigenvalues stay in their own blocks: a zero block next to 50, A^2 = 50 A, so sin(A) and
     // cos(A) have the entries sin(50) and cos(50)-1, exactly and unflagged, Codex round 3)
     "ok = true; for n = 8:12, A = zeros(n); A(:, n) = 50; [F, k] = funm(A, @sin); [G, j] = funm(A, @cos); ok = ok && abs(F(1, n) - sin(50)) < 1e-13 && abs(G(1, n) - (cos(50) - 1)) < 1e-13 && k == 0 && j == 0; end; fprintf('%d\\n', ok);",
     // (a strongly coupled, well separated matrix whose error bound is pessimistic stays unflagged and accurate)
     "C = diag(1:20) + 10*triu(ones(20), 1); [F, k] = funm(C, @exp); fprintf('%d %d\\n', norm(F - expm(C), 1) / norm(F, 1) < 1e-10, k);",
   ].join("\n"));
-  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1 1 2", "1 6 12", "0 1 1 1 1 1 1", "0 0", "0 9 18", "0", "0", "1", "1 0"]);
+  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1 1 2", "1 6 12", "0 1 1 1 1 1 1", "0 0", "0 9 18", "0", "0", "1 1 0", "1", "1 0"]);
 });
 
 test("B2074 round 5: the adjoint Sylvester solve against the dense Kronecker system (Codex round 5 on #16548)", () => {

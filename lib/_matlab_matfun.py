@@ -418,7 +418,7 @@ def _scalar_parlett(T, fd):
 
 def _jet_agree(lam, deriv, maxterms):
     """whether f's Taylor series at the mean s of a block's m eigenvalues lam has f's own derivatives of orders
-    0..m+1 at each of them, each to sqrt(eps) of that order's largest value plus a rounding floor; catches a
+    0..m+1 at each of them, each to rounding (64 eps of that order's values and series sum, plus a floor); catches a
     callback analytic only on each side of a point in the block where the eigenvalues are too close for divided
     differences to (#16548)"""
     m = lam.shape[0]
@@ -450,12 +450,14 @@ def _jet_agree(lam, deriv, maxterms):
         for k in range(K + 1):
             fk = dl(k)
             pk = np.zeros(m, dtype=np.complex128)
+            ak = np.zeros(m)
             pw = np.ones(m, dtype=np.complex128)
             for j in range(k, k + maxterms):
                 if j > k:
                     pw = pw * h / (j - k)
                 t = ds(j) * pw
                 pk = pk + t
+                ak = ak + np.abs(t)
                 # (done when this term and a remainder bound are below eps of the sum, so that zero derivatives
                 # at s don't end it early)
                 if j >= k + m - 1 and not np.any(np.abs(t) > _EPS * np.abs(pk)):
@@ -469,9 +471,12 @@ def _jet_agree(lam, deriv, maxterms):
             # (what can't be computed can't be checked: flagged)
             if not (np.all(np.isfinite(fk)) and np.all(np.isfinite(pk))):
                 return False
-            sc = max(float(np.max(np.abs(fk))), float(np.max(np.abs(pk))), _TINY)
+            # (the series and the callback can differ only by rounding: 64 eps of the larger of the order's values and
+            # the series' absolute sum, plus the floor; sqrt(eps) let a relative 1e-9 jump between branches through,
+            # which close eigenvalues amplified to an entry of -1 for 0, #16548)
+            sc = max(float(np.max(np.abs(fk))), float(np.max(np.abs(pk))), float(np.max(ak)), _TINY)
             floor = 8 * _EPS * max([mags[j] for j in (k - 1, k, k + 1) if 0 <= j < len(mags) and _math.isfinite(mags[j])] or [0.0])
-            if not (float(np.max(np.abs(pk - fk))) <= _math.sqrt(_EPS) * sc + floor):
+            if not (float(np.max(np.abs(pk - fk))) <= 64 * _EPS * sc + floor):
                 return False
     return True
 
