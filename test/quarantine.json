@@ -727,7 +727,7 @@
   {
     "suite": "web",
     "name": "web/board/test-board-follows-writes.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -807,7 +807,7 @@
   {
     "suite": "web",
     "name": "web/history/test-history-d11.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -818,7 +818,7 @@
   {
     "suite": "web",
     "name": "web/journal/test-merge-guard.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -828,7 +828,7 @@
   {
     "suite": "web",
     "name": "web/latex/test-latex-page.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -838,7 +838,7 @@
   {
     "suite": "web",
     "name": "web/latex/test-latex-tools.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -848,7 +848,7 @@
   {
     "suite": "web",
     "name": "web/notebook/test-graph-states.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -859,7 +859,7 @@
   {
     "suite": "web",
     "name": "web/notebook/test-html-output-save.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -871,7 +871,7 @@
   {
     "suite": "web",
     "name": "web/notebook/test-keep-on-reload.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -881,7 +881,7 @@
   {
     "suite": "web",
     "name": "web/page/test-focus-takeover.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -891,7 +891,7 @@
   {
     "suite": "web",
     "name": "web/project/test-project-port.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -913,7 +913,7 @@
   {
     "suite": "web",
     "name": "web/shell/test-term-bridge.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -923,7 +923,7 @@
   {
     "suite": "web",
     "name": "web/space/test-ground.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -933,7 +933,7 @@
   {
     "suite": "web",
     "name": "web/space/test-xr.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -953,7 +953,7 @@
   {
     "suite": "web",
     "name": "web/test-cli-prompt-signals.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -963,7 +963,7 @@
   {
     "suite": "web",
     "name": "web/test-cli-workers.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -973,7 +973,7 @@
   {
     "suite": "web",
     "name": "web/test-cocalc-entry-page.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -983,7 +983,7 @@
   {
     "suite": "web",
     "name": "web/test-graph-view.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -993,7 +993,7 @@
   {
     "suite": "web",
     "name": "web/test-interrupt-matrix.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -1003,7 +1003,7 @@
   {
     "suite": "web",
     "name": "web/test-pandas-on-demand.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -1013,7 +1013,7 @@
   {
     "suite": "web",
     "name": "web/test-pkgset-page.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -1023,7 +1023,7 @@
   {
     "suite": "web",
     "name": "web/test-plotly-board.mjs",
-    "issue": 14396,
+    "issue": 16800,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
@@ -1033,7 +1033,7 @@
   {
     "suite": "web",
     "name": "web/test-port-devtools.mjs",
-    "issue": 14396,
+    "issue": 17140,
     "since": "2026-12-13",
     "expires": "2026-12-20",
     "evidence": [
