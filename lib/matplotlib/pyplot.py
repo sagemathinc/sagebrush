@@ -5676,13 +5676,12 @@ class Axes:
         if self._opts.pop("_axis_off", False):
             self._opts.pop("axes", None)
 
-    def axis(self, arg=None, **kw):
+    def axis(self, arg=None, /, *, emit=True, **kwargs):
         """matplotlib's Axes.axis: the limits (xmin, xmax, ymin, ymax), returned after any change: a list of four,
         xmin= xmax= ymin= ymax=, a bool or 'on'/'off' (the decorations shown or hidden), or 'equal', 'tight',
         'scaled', 'auto', 'image', 'square' (each autoscaling again first; 'tight', 'scaled', 'image' and 'square'
         then keep the limits as they are); emit= passed on to set_xlim and set_ylim.
         Ported from Matplotlib 3.11.1's _AxesBase.axis (matplotlib License), its options and messages."""
-        emit = kw.pop("emit", True)
         if isinstance(arg, (str, bool)):
             arg = {True: "on", False: "off"}.get(arg, arg) if isinstance(arg, bool) else arg.lower()
             if arg == "on":
@@ -5718,7 +5717,7 @@ class Axes:
                                     "[xmin, xmax, ymin, ymax]")
                 limits = {"x": tuple(arg[0:2]), "y": tuple(arg[2:4])}
             else:
-                limits = {a: (kw.pop(a + "min", None), kw.pop(a + "max", None)) for a in ("x", "y")}
+                limits = {a: (kwargs.pop(a + "min", None), kwargs.pop(a + "max", None)) for a in ("x", "y")}
             # (a text limit refused by set_ylim after set_xlim took its limits: every Axes sharing either axis put
             # back as it was, so the refusal changes neither axis; set_xlim and set_ylim themselves are called, as
             # matplotlib's, so a subclass's own may convert such limits)
@@ -5737,11 +5736,15 @@ class Axes:
                     ax._opts.clear()
                     ax._opts.update(o)
                 raise
-        if kw:
-            raise TypeError("axis() got an unexpected keyword argument %r" % next(iter(kw)))
+        if kwargs:
+            raise TypeError("axis() got an unexpected keyword argument %r" % next(iter(kwargs)))
         # (four values whatever the getters return, as matplotlib's: a getter overridden to return a tuple subclass
         # with its own + still gives (xmin, xmax, ymin, ymax))
         return (*self.get_xlim(), *self.get_ylim())
+
+    # (matplotlib's signature, arg and self positional-only and emit keyword-only, and the class that defines it
+    # named, so Python's own arity errors and inspect.signature read as matplotlib's)
+    axis.__qualname__ = "_AxesBase.axis"
 
     def set(self, **kw):
         for k, v in kw.items():
@@ -6040,6 +6043,10 @@ class Axes:
             for k in ("facecolor", "xlabel", "xminor", "xminor_seq"):
                 o.pop(k, None)
         return Panel(prims, **o)
+
+
+# (the name Axes.axis's __qualname__ gives, so pickle finds the unbound method by it, as matplotlib's)
+_AxesBase = Axes
 
 
 def _rotation(r):
