@@ -2294,15 +2294,59 @@ def _resultant_bound_bits(A, B):
     return int(n * lg(A) + m * lg(B)) + 2
 
 
+def _resultant_pow_peak(c, e):
+    """An upper bound on the live bytes of the engine's c^e, the resultant
+    of the constant c and a polynomial of degree e (engine/arith zpoly.rs,
+    const_pow): binary powering on the k 64-bit words of |c|, where c^j has
+    at most ceil(j bits(c) / 64) words.  A product of la- and lb-word factors
+    into m = la + lb words holds |c|, the power so far (the previous
+    product's m words, or k) and the product, 8 (k + previous m + m) bytes,
+    and 64 N more when both factors are over 128 words (zmul's
+    SCHOOLBOOK_WORDS: ntt.rs's mul_words_local_peak, 64 N + 8 m with the
+    product, N = m - 1 padded to a power of two); at the end |c|, the last
+    product and the result made from it (dashu's buffer, m + m/8 + 2 words).
+
+    The engine's test of these bytes (engine/arith/tests/
+    resultant_const_alloc.rs) pins the same values::
+
+        sage: from _sage_poly import _resultant_pow_peak  # sagebrush only
+        sage: [_resultant_pow_peak(c, e) for c, e in ((2^1024, 1024), (2, 100000), (2^100000, 1))]  # sagebrush only
+        [2294088, 299672, 39088]
+    """
+    if e <= 0:
+        return 0
+    cb = abs(c).bit_length()
+    k = -(-cb // 64)
+    peak, j, cap = 0, 1, k
+
+    def product(la, lb):
+        nonlocal peak, cap
+        m = la + lb
+        ntt = 0 if min(la, lb) <= 128 else 64 * (1 << (m - 2).bit_length())
+        peak, cap = max(peak, 8 * (k + cap + m) + ntt), m
+
+    for bit in bin(e)[3:]:
+        product(-(-(j * cb) // 64), -(-(j * cb) // 64))
+        j *= 2
+        if bit == "1":
+            product(-(-(j * cb) // 64), k)
+            j += 1
+    return max(peak, 8 * (k + 2 * cap + cap // 8 + 2))
+
+
 def _admit_resultant(A, B):
     """Refuse a resultant that cannot fit the memory share of one polynomial
     computation (_capacity.poly_share), before the engine builds it: at the
     end of the call the result (its bound's size, b bytes), its hex string
     (2b) and the serialized reply (2b) coexist, 5b in all; the Chinese
-    remaindering before them holds less."""
+    remaindering before them holds less.  A constant operand's power holds
+    more before them (_resultant_pow_peak): the larger of the two."""
     import _capacity
     import _memguard
     need = 5 * _resultant_bound_bits(A, B) // 8
+    if len(A) == 1 or len(B) == 1:
+        c, e = (A[0], len(B) - 1) if len(A) == 1 else (B[0], len(A) - 1)
+        need = max(need, _resultant_pow_peak(c, e))
     limit = _capacity.poly_share()
     if limit is None:
         limit = _ENGINE_POLY_DEFAULT_BYTES
