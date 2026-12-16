@@ -58,7 +58,10 @@ import { masterSync } from "./core-api-stamp.mjs";
 const root = process.env.CORE_API_ROOT ?? join(dirname(fileURLToPath(import.meta.url)), "..");
 const FILE = join(root, "core-api-surface.json");
 const CHANGES = join(root, "core-api-changes.json");
-const LIMITS = { bytes: 2 * 1024 * 1024, entries: 50_000 };
+// (bytes 2 MiB -> 4 MiB, Dec 16: core-api-surface.json reached 2,035,084 B on master and the newest-head job wrote
+//  2,136,356 B, over the old 2 MiB cap, so every newest master commit failed core-api-surface and no Core API stamp
+//  landed after level 131.  The entry cap (50,000) is far from the 15,138 in use and stays)
+const LIMITS = { bytes: 4 * 1024 * 1024, entries: 50_000 };
 
 // The public module names (top-level and their public submodules are found by the introspection)
 function publicModules() {
