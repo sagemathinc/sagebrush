@@ -126,3 +126,32 @@ show("cmap ignored", lambda ax: ax.scatter([1], [1], facecolors="r", cmap="virid
 show("cmap ignored with color", lambda ax: ax.scatter([1], [1], color="r", cmap="viridis"))
 show("cmap, norm and limits ignored", lambda ax: ax.scatter([1], [1], c="r", norm="log", vmin=1, vmax=2, cmap="gray"))
 show("cmap used with values", lambda ax: ax.scatter([1, 2], [1, 2], c=[1, 2], cmap="gray"))
+# (Codex round 1 on #17118: edges stay with their points when mapped points are left out, take a per-point alpha with
+# mapped faces, 'none' among them painted by an alpha; matplotlib's count checks for faces and edges)
+rgb, a3 = ["r", "g", "b"], [0.2, 0.4, 0.6]
+show("mapped, a point left out, edges per point", lambda ax: ax.scatter(x, y, c=[1, np.nan, 3], edgecolors=rgb))
+show("mapped, edges per point, alpha per point", lambda ax: ax.scatter(x, y, c=[1, 2, 3], edgecolors=rgb, alpha=a3))
+show("mapped, edge k, alpha per point", lambda ax: ax.scatter(x, y, c=[1, 2, 3], edgecolors="k", alpha=a3))
+show("edges with none, alpha 0.5", lambda ax: ax.scatter(x, y, facecolors="none", edgecolors=["r", "none", "b"], alpha=0.5))
+show("edges with none, alpha per point", lambda ax: ax.scatter(x, y, facecolors="r", edgecolors=["r", "none", "b"], alpha=a3))
+for label, kw in (("color list", dict(color=rgb, alpha=[0.2, 0.4])), ("c list", dict(c=rgb, alpha=[0.2, 0.4])),
+                  ("facecolors list", dict(facecolors=rgb, alpha=[0.2, 0.4])), ("color one-item list", dict(color=["r"], alpha=a3)),
+                  ("c one-item list", dict(c=["r"], alpha=a3)), ("facecolors one-item list", dict(facecolors=["r"], alpha=a3)),
+                  ("edges list, two alphas", dict(facecolors="r", edgecolors=rgb, alpha=[0.2, 0.4])),
+                  ("edges [none], alphas", dict(facecolors="r", edgecolors=["none"], alpha=a3)),
+                  ("edges [none] * 3, alphas", dict(facecolors="r", edgecolors=["none"] * 3, alpha=a3)),
+                  ("edges RGB tuple, alphas", dict(facecolors="r", edgecolors=(0, 0, 1), alpha=a3)),
+                  ("edges [RGB tuple], alphas", dict(facecolors="r", edgecolors=[(0, 0, 1)], alpha=a3)),
+                  ("edges array of one row, alphas", dict(facecolors="r", edgecolors=np.array([[0, 0, 1.0]]), alpha=a3)),
+                  ("faces list, one alpha", dict(facecolors=rgb, alpha=[0.5])),
+                  ("edges list, one alpha", dict(facecolors="r", edgecolors=rgb, alpha=[0.5])),
+                  ("hollow, alphas", dict(facecolors="none", alpha=a3)), ("c none, alphas", dict(c="none", alpha=a3))):
+    show("counts: " + label, lambda ax: ax.scatter(x, y, **kw))
+import array
+b = array.array("d", a3)
+fig, ax = plt.subplots()
+pc = ax.scatter(x, y, color="red", alpha=b)
+b[0] = 0.75
+fig.canvas.draw()
+print("buffer changed before drawing", rows(pc.get_facecolor()))
+plt.close("all")

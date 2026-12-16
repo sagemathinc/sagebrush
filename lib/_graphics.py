@@ -846,6 +846,9 @@ class Points(Primitive):
 
     def svg(self, P):
         o = self.options
+        if o.get("late") is not None:
+            # (colors read when drawn: scatter's alpha per point, from a buffer that may change before)
+            o = dict(o, **o["late"]())
         if o.get("later") is not None and float(o.get("size", 3.5) or 0) > 0:
             # (what matplotlib refuses when it draws the markers, of a size above 0: a step line's markevery)
             raise o["later"][0](*o["later"][1:])
