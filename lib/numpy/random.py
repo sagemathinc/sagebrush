@@ -150,12 +150,40 @@ class RandomState:
             self._g = _r.mt19937(s)
 
     def get_state(self, legacy=True):
+        # (legacy: NumPy's 5-tuple; otherwise, as for any false legacy, the MT19937 bit generator's state dict)
         key, pos, has_gauss, gauss = _r.get_state(self._g)
-        return ("MT19937", _np.array(key, dtype=_np.uint32), pos, has_gauss, gauss)
+        key, gauss = _np.array(key, dtype=_np.uint32), float(gauss)  # (the kernel's gauss 0 is a float, as NumPy's)
+        if not legacy:
+            return {"bit_generator": "MT19937", "state": {"key": key, "pos": pos},
+                    "has_gauss": has_gauss, "gauss": gauss}
+        return ("MT19937", key, pos, has_gauss, gauss)
 
     def set_state(self, state):
-        _, key, pos, has_gauss, gauss = state[:5]
-        _r.set_state(self._g, list(_np.asarray(key).tolist()), pos, has_gauss, gauss)
+        # (NumPy's three forms: get_state(legacy=False)'s dict, its has_gauss and gauss 0 when absent; the legacy
+        # tuple; and the tuple's first three items, with no cached gaussian)
+        if isinstance(state, dict):
+            if "bit_generator" not in state or "state" not in state:
+                raise ValueError("state dictionary is not valid.")
+            if state["bit_generator"] != "MT19937":
+                raise ValueError("state must be for a MT19937 PRNG")
+            key, pos = state["state"]["key"], state["state"]["pos"]
+            has_gauss, gauss = state.get("has_gauss", 0), state.get("gauss", 0.0)
+        elif isinstance(state, (tuple, list)):
+            if state[0] != "MT19937":
+                raise ValueError("set_state can only be used with legacy MT19937 state instances.")
+            key, pos = state[1], state[2]
+            has_gauss, gauss = (0, 0.0) if len(state) == 3 else (state[3], state[4])
+        else:
+            raise TypeError("state must be a dict or a tuple.")
+        # (NumPy reads the key's first 624 words: a shorter key is refused, never set in part)
+        key = _np.asarray(key)
+        if key.ndim != 1:
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        if len(key) < 624:
+            raise IndexError(f"index {len(key)} is out of bounds for axis 0 with size {len(key)}")
+        if gauss is None or isinstance(gauss, (str, _builtins.bytes, bytearray)):
+            raise TypeError(f"must be real number, not {type(gauss).__name__}")
+        _r.set_state(self._g, key[:624].tolist(), _c_int(pos), _c_int(has_gauss), float(gauss))
 
     def random_sample(self, size=None):
         return _r.doubles(self._g, _size(size))
@@ -223,7 +251,13 @@ class RandomState:
         return self.randint(low, high + 1, size)
 
     def shuffle(self, x):
+        # (a read-only array refused before any draw, in NumPy's words)
+        if isinstance(x, _np.ndarray) and not x.flags.writeable:
+            raise ValueError("array is read-only")
         n = len(x)
+        # (a writable 1-D array: the same swaps, from the same draws, made on its storage at once)
+        if type(x) is _np.ndarray and x.ndim == 1 and _r.shuffle_1d(self._g, x, False):
+            return
         js = _r.shuffle_order(self._g, n, False)
         for i, j in zip(range(n - 1, 0, -1), js):
             if isinstance(x, _np.ndarray) and x.ndim > 1:
@@ -245,6 +279,13 @@ class RandomState:
         pop = _np.arange(a) if isinstance(a, int) else _np.asarray(a)
         n = len(pop)
         shape = size
+        # (draws with replacement from a 1-D real or string array: the indices randint draws, the same stream, gathered
+        # at once; the size read once, choice_take never declining such an array)
+        if replace and p is None and shape is not None and n > 0 and not isinstance(a, int) and type(pop) is _np.ndarray \
+                and pop.ndim == 1 and pop.dtype.kind in "biufU":
+            r = _r.choice_take(self._g, pop, _size(shape), False)
+            if r is not None:
+                return r
         if replace:
             if p is not None:
                 p = _check_p(p, n)
@@ -292,8 +333,7 @@ class RandomState:
         # (as NumPy's: (length - 1) / 4 + 1 whole uint32 draws, the division C's, toward zero, so a length of 0 or
         # -1 still draws one word; their little-endian bytes then cut to length as a Python slice)
         length = _bytes_length(length)
-        q = length - 1
-        n = (q // 4 if q >= 0 else -((-q) // 4)) + 1
+        n = _bytes_words(length)
         words = self.randint(0, 4294967296, size=n, dtype=_np.uint32).tolist()
         return b"".join(int(w).to_bytes(4, "little") for w in words)[:length]
 
@@ -316,6 +356,18 @@ def _bytes_length(length):
         n = int(n)
     if not -2 ** 63 <= n < 2 ** 63:
         raise OverflowError("Python int too large to convert to C long")
+    return n
+
+
+def _bytes_words(length):
+    # (the count of uint32 words, (length - 1) / 4 + 1 in C's long arithmetic: length - 1 wraps at -2**63, and a
+    # count past the largest array is refused before anything is drawn, as NumPy 2.5.1's)
+    q = length - 1
+    if q < -2 ** 63:
+        q += 2 ** 64
+    n = (q // 4 if q >= 0 else -((-q) // 4)) + 1
+    if 4 * n >= 2 ** 63:
+        raise ValueError("array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.")
     return n
 
 
@@ -348,6 +400,8 @@ random_integers = _global.random_integers
 shuffle = _global.shuffle
 permutation = _global.permutation
 choice = _global.choice
+# (numpy.random.bytes: from here on, this module's bytes is that function, not the builtin type; code in this file
+# that means the type writes _builtins.bytes, as test/random-shadowed-builtins.test.ts checks)
 bytes = _global.bytes
 
 
@@ -399,6 +453,16 @@ def _axis(axis, ndim):
     if not -ndim <= a < ndim:
         raise _np.exceptions.AxisError(axis, ndim)
     return a % ndim
+
+
+def _c_int(x):
+    # (a C int argument, as NumPy's set_state reads pos and has_gauss: an integer, or a float truncated)
+    try:
+        return _operator.index(x)
+    except TypeError:
+        if isinstance(x, (float, _np.floating)):
+            return int(x)
+        raise TypeError("an integer is required") from None
 
 
 def _nonneg(x, name):
@@ -617,19 +681,96 @@ def _shuffle_axis(axis, ndim):
     return _axis(a, ndim)
 
 
+def _lascl(cfrom, cto, xs):
+    # LAPACK's dlascl: xs times cto/cfrom, in steps that keep the factor from
+    # overflowing or underflowing (so its rounding is LAPACK's)
+    tiny, big = 2.0 ** -1022, 2.0 ** 1022
+    while True:
+        cfrom1 = cfrom * tiny
+        if cfrom1 == cfrom:
+            mul, done = cto / cfrom, True
+        else:
+            cto1 = cto / big
+            if cto1 == cto:
+                mul, done = cto, True
+            elif abs(cfrom1) > abs(cto) and cto != 0:
+                mul, done, cfrom = tiny, False, cfrom1
+            elif abs(cto1) > abs(cfrom):
+                mul, done, cto = big, False, cto1
+            else:
+                mul, done = cto / cfrom, True
+                if mul == 1:
+                    return xs
+        xs = [x * mul for x in xs]
+        if done:
+            return xs
+
+
 def _mvn_diagonal(cov, method):
-    # LAPACK's singular/eigenvector signs (and its order in tied eigenspaces)
-    # change the seeded output even when two factors have the same covariance.
+    # NumPy factors cov with LAPACK (eigh: dsyevd, svd: dgesdd), and its eigenvector
+    # order in tied eigenspaces and its singular-vector signs change the seeded output.
+    # For a diagonal cov those reduce to these steps of the reference LAPACK (BSD):
+    # no rotations, its scalings of extreme values, then its selection sorts, which are
+    # not stable, so ties are kept in the order LAPACK leaves them.  Checked against
+    # NumPy 2.5.1's output.
+    # Returns (diag, inverse, singular, sign): x[:, j] = z[:, inverse[j]] * sqrt(singular[j]) * sign[j].
     for i in range(len(cov)):
         if _np.any(cov[i, :i]) or method == "svd" and _np.any(cov[i, i + 1:]):
             raise NotImplementedError(f"multivariate_normal: method={method!r} requires a diagonal covariance")
     diag = _np.diag(cov).tolist()
-    keys = [-abs(s) for s in diag] if method == "svd" else diag
-    nonzero = [k for k in keys if k != 0]
-    if len(set(keys)) > 1 and len(set(nonzero)) < len(nonzero):
-        raise NotImplementedError(f"multivariate_normal: method={method!r} does not support tied nonzero covariance values")
-    order = sorted(range(len(diag)), key=keys.__getitem__)
-    return _np.asarray(diag), sorted(range(len(diag)), key=order.__getitem__)
+    n = len(diag)
+    order, sign = list(range(n)), [1.0] * n
+    s = [abs(x) for x in diag]
+
+    def swap(d, i, k):
+        d[i], d[k] = d[k], d[i]
+        order[i], order[k] = order[k], order[i]
+
+    def select(d, first):
+        # selection sort that swaps the first strict minimum (maximum) into place
+        for i in range(n - 1):
+            swap(d, i, d.index(first(d[i:]), i))
+
+    anrm = max(s)
+    if not all(_math.isfinite(x) for x in diag):
+        pass  # (refused by the caller when n > 1)
+    elif method == "eigh":
+        # dsyevd: a 1x1 as it is, else scaled into [2**-485, 2**485] and back
+        rmin, rmax = 2.0 ** -485, 2.0 ** 485
+        sigma = None if n == 1 else rmin / anrm if 0 < anrm < rmin else rmax / anrm if anrm > rmax else None
+        w = _lascl(1.0, sigma, diag) if sigma else diag
+        select(list(w), min)  # dsteqr / dstedc
+        if sigma:
+            unscale = 1.0 / sigma
+            s = [abs(x * unscale) for x in w]
+    else:
+        # dgesdd: scaled into [2**-459, 2**459] and back
+        small, large = 2.0 ** -459, 2.0 ** 459
+        scl = small if 0 < anrm < small else large if anrm > large else None
+        a = _lascl(anrm, scl, diag) if scl else diag
+        s = [abs(x) for x in a]
+        if n == 1:
+            sign[0] = -1.0 if a[0] < 0 else 1.0  # dbdsdc puts a 1x1's sign in U (a -0.0 gives +1)
+        elif n <= 25:
+            d = list(s)  # dbdsqr: each last minimum to the end, then an ascending selection sort
+            for e in range(n - 1, 0, -1):
+                swap(d, e - d[e::-1].index(min(d[:e + 1])), e)
+            select(d, min)
+            select([s[i] for i in order], max)  # dbdsdc: descending
+        elif max(s):
+            # dbdsdc's divide and conquer: scaled by the largest, values below its eps raised
+            # to it (with their sign), the last 1x1's sign in U, unscaled, sorted descending
+            top, eps = max(s), 0.9 * 2.0 ** -53
+            b = [_math.copysign(eps, x) if abs(x) < eps else x for x in _lascl(top, 1.0, a)]
+            sign[-1] = _math.copysign(1.0, b[-1])
+            s = _lascl(1.0, top, [abs(x) for x in b])
+            select([s[i] for i in order], max)
+        if scl:
+            s = _lascl(scl, anrm, s)
+    inverse = [0] * n
+    for c, r in enumerate(order):
+        inverse[r] = c
+    return _np.asarray(diag), inverse, _np.asarray(s), _np.asarray(sign)
 
 
 class Generator:
@@ -743,7 +884,7 @@ class Generator:
         _array_core._admit_work(3 * _math.prod(shape) * 8, "multivariate_normal")
         cov = _np.asarray(cov, float)
         if method != "cholesky":
-            diag, inverse = _mvn_diagonal(cov, method)
+            diag, inverse, singular, sign = _mvn_diagonal(cov, method)
             if n > 1 and not _np.all(_np.isfinite(diag)):
                 raise NotImplementedError(f"multivariate_normal: method={method!r} requires finite covariance values")
         z = (_np.empty(shape) if 0 in shape else self.standard_normal(shape)).reshape(-1, n)
@@ -752,7 +893,6 @@ class Generator:
         else:
             if method == "svd" and _np.isnan(diag[0]):
                 raise _np.linalg.LinAlgError("SVD did not converge")
-            singular = _np.abs(diag)
             if method == "svd" and _np.isinf(diag[0]):
                 singular = _np.array([_np.nan])
             if check_valid not in ("warn", "raise", "ignore"):
@@ -765,10 +905,7 @@ class Generator:
                     if check_valid == "raise":
                         raise ValueError(msg)
                     _warnings.warn(msg, RuntimeWarning, stacklevel=2)
-            scale = _np.sqrt(singular)
-            if method == "svd" and n == 1 and diag[0] < 0:
-                scale = -scale
-            x = z[:, inverse] * scale
+            x = z[:, inverse] * (_np.sqrt(singular) * sign)
         if mean.dtype.kind in "SU":
             raise _np._UFuncTypeError("ufunc 'add' did not contain a loop with signature matching types (%r, dtype('float64')) -> None"
                                       % (mean.dtype,))
@@ -858,6 +995,9 @@ class Generator:
                 return
             # (along axis: the same swaps on the view with that axis first)
             x = _np.swapaxes(x, 0, ax)
+            # (a 1-D array: the same swaps, from the same draws, made on its storage at once)
+            if type(x) is _np.ndarray and x.ndim == 1 and _r.shuffle_1d(self._g, x, False):
+                return
         elif axis != 0:
             raise NotImplementedError("Axis argument is only supported on ndarray objects")
         n = len(x)
@@ -951,7 +1091,22 @@ class Generator:
 
     def choice(self, a, size=None, replace=True, p=None, axis=0, shuffle=True):
         pop = _np.asarray(a)
-        drawn = size is None or int(_np.prod(_np.asarray(size))) != 0
+        # (a positive Python int of draws with replacement from a non-empty 1-D array, along its axis: the indices
+        # integers draws, the same stream, gathered at once, before the general checks below, which pass for it)
+        if replace and p is None and type(size) is int and size > 0 and type(pop) is _np.ndarray and pop.ndim == 1 \
+                and type(axis) is int and (axis == 0 or axis == -1) and pop.shape[0] > 0:
+            r = _r.choice_take(self._g, pop, [size], True)
+            if r is not None:
+                return r
+        # (the size read once, through __index__, as integers reads it; one it refuses read as before, by asarray,
+        # so its error comes where it came)
+        shp = None
+        if size is not None:
+            try:
+                shp = _size(size)
+            except (TypeError, ValueError, OverflowError):
+                shp = None
+        drawn = size is None or (_math.prod(shp) != 0 if shp is not None else int(_np.prod(_np.asarray(size))) != 0)
         # (a 0-d a is an integer population size, as NumPy's)
         whole = pop.ndim == 0
         if whole:
@@ -965,6 +1120,13 @@ class Generator:
             n = pop.shape[axis]
             if n == 0 and drawn:
                 raise ValueError("a cannot be empty unless no samples are taken")
+        # (draws with replacement from a 1-D real or string array: the indices integers draws, the same stream,
+        # gathered at once; the size read once, choice_take never declining such an array)
+        if replace and p is None and shp is not None and n > 0 and not whole and type(pop) is _np.ndarray \
+                and pop.ndim == 1 and pop.dtype.kind in "biufU":
+            r = _r.choice_take(self._g, pop, shp, True)
+            if r is not None:
+                return r
         if replace:
             if p is not None:
                 p = _check_p(p, n)
@@ -993,8 +1155,7 @@ class Generator:
         # (as NumPy's: (length - 1) / 4 + 1 whole uint32 draws, the division C's, toward zero, so a length of 0 or
         # -1 still draws one word; their little-endian bytes then cut to length as a Python slice)
         length = _bytes_length(length)
-        q = length - 1
-        n = (q // 4 if q >= 0 else -((-q) // 4)) + 1
+        n = _bytes_words(length)
         words = self.integers(0, 4294967296, size=n, dtype=_np.uint32).tolist()
         return b"".join(int(w).to_bytes(4, "little") for w in words)[:length]
 

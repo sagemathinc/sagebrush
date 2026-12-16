@@ -9,5 +9,41 @@
     "evidence": [
       48805982918
     ]
+  },
+  {
+    "suite": "web",
+    "name": "web/cloud/sync/test-workspace-sync-client.mjs",
+    "issue": 14847,
+    "since": "2026-12-14",
+    "expires": "2026-12-21",
+    "evidence": [
+      49209198350
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-workspace-upload.mjs",
+    "issue": 14392,
+    "since": "2026-12-14",
+    "expires": "2026-12-21",
+    "evidence": [
+      49214832568,
+      48810438703,
+      48518863372
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/test-r-notebook.mjs",
+    "issue": 16911,
+    "since": "2026-12-16",
+    "expires": "2026-12-18",
+    "evidence": [
+      49722577226,
+      49685172532,
+      49577596191,
+      49566554965,
+      49538768031
+    ]
   }
 ]
