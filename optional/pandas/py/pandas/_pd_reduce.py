@@ -15,6 +15,7 @@ numpy returns a 0-d array where NumPy returns a scalar (a known bug), so
 each result is taken with [()].
 """
 
+import decimal
 import functools
 import operator
 
@@ -30,10 +31,10 @@ def _unsupported(what):
     return NotImplementedError("pandas.%s is not in Sagebrush's pandas 0.x subset" % what)
 
 
-def check_args(name, axis, kwargs, min_count=0):
+def check_args(name, axis, kwargs, min_count=0, axes=(None, 0, "index")):
     if kwargs:
         raise _unsupported("%s(%s=)" % (name, ", ".join(sorted(kwargs))))
-    if axis not in (None, 0, "index"):
+    if axis not in axes:
         raise _unsupported("%s(axis=%r)" % (name, axis))
     if min_count != 0:
         raise _unsupported("%s(min_count=)" % name)
@@ -83,7 +84,15 @@ def reduce_column(col, op, skipna):
         if op == "sum":
             if d.startswith("uint"):
                 return np.uint64(int(_scalar(v.astype("uint64").sum())) if len(v) else 0)
-            return np.int64(int(_scalar(v.astype("int64").sum())) if len(v) else 0)
+            try:
+                return np.int64(int(_scalar(v.astype("int64").sum())) if len(v) else 0)
+            except NotImplementedError:
+                # (Sagebrush's numpy refuses an int64 sum passing 2**53 on the way: summed exactly, as numpy's int64
+                # sum is when it doesn't wrap, so [2**53, 1, -2**53] gives 1; a sum itself beyond 2**53 still refuses)
+                r = sum(int(x) for x in v.tolist())
+                if abs(r) > 2 ** 53:
+                    raise
+                return np.int64(r)
         if op == "mean":
             return float("nan") if not len(v) else np.float64(float(_scalar(v.astype("float64").mean())))
         if not len(v):
@@ -96,20 +105,27 @@ def reduce_column(col, op, skipna):
         v = col._pd_values
         if not len(v):
             return np.float64(0.0) if op == "sum" else float("nan")
-        if skipna:
-            v = v[~(v != v)]
-            if not len(v):
+        mask = v != v
+        nmissing = int(_scalar(mask.sum()))
+        if skipna and nmissing:
+            if nmissing == len(v):
                 # (all missing: the sum 0.0 and min/max NaN are NumPy's; the
                 # mean is a Python float, as for no values)
                 if op == "mean":
                     return float("nan")
                 return np.float64(0.0 if op == "sum" else float("nan"))
-        elif len(v) and bool(_scalar((v != v).any())):
+            if op in ("sum", "mean"):
+                # (pandas' nanops: the missing values filled with 0 in place, then numpy's pairwise sum of them all
+                # (over the count for the mean), so the order of the additions is the row's, NaN or not)
+                filled = v.copy()
+                filled[mask] = 0.0
+                r = float(_scalar(filled.sum()))
+                return np.float64(r if op == "sum" else r / (len(v) - nmissing))
+            v = v[~mask]
+        elif nmissing:
             return np.float64(float("nan"))
         if op == "sum":
-            return np.float64(float(_scalar(v.sum())) if len(v) else 0.0)
-        if not len(v):
-            return float("nan")
+            return np.float64(float(_scalar(v.sum())))
         r = v.mean() if op == "mean" else (v.min() if op == "min" else v.max())
         return np.float64(float(_scalar(r)))
     # (str and object: Python values)
@@ -118,7 +134,9 @@ def reduce_column(col, op, skipna):
         raise TypeError("Cannot perform reduction 'mean' with string dtype")
     if skipna:
         vals = [x for x in vals if not is_missing(x)]
-    elif any(is_missing(x) for x in vals):
+    elif any(is_missing(x) and (op != "sum" or not isinstance(x, (complex, np.complexfloating, decimal.Decimal)))
+             for x in vals):
+        # (pandas sums complex and Decimal NaNs with the rest: (nan+1j) + 1j is (nan+2j), not a float NaN)
         return float("nan")
     if d is STR:
         if op == "mean":

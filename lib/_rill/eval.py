@@ -12,7 +12,7 @@ Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
 name (design §8.1).
 """
 
-from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, Sym, RVector, chr_, has_class, lgl, sym
+from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, ShownCall, Sym, RVector, chr_, has_class, lgl, sym
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
@@ -22,6 +22,12 @@ LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
 DATA_LOCAL_CALLS = frozenset(("<-", "=", "<<-", "for", "while", "repeat", "assign", "rm", "exists", "ls", "get",
                               "get0", "mget", "environment", "local", "eval", "evalq"))
 CONTROL_ARITY = {"for": 3, "while": 2, "repeat": 1, "break": 0, "next": 0}
+# the calls _enter evaluates as syntax, which R looks up like any other function: a user's function of one of these
+# names is called instead (R 4.5.3: f <- function() { return <- function(x) 42; return(1); 2 }; f() is 2), and a
+# binding that isn't a function is skipped (return <- 5 leaves return(1) alone).  Session.shadowed holds the ones
+# bound anywhere but base, so a call of one bound nowhere stays on the fast path after one set test.
+SYNTAX_CALLS = frozenset(("function", "return", "if", "for", "while", "repeat", "break", "next", "switch", "quote",
+                          "~", "<-", "=", "<<-", "(", "{", "&&", "||"))
 # R's function kinds where FORMALS describes argument matching without describing the call context.
 PRIMITIVES_WITH_CLOSURE_MATCHING = {"all", "any", "crossprod", "list", "log", "max", "min", "prod", "range",
                                     "rep", "round", "signif", "sum", "tcrossprod"}
@@ -124,9 +130,11 @@ class Callback:
         self.frame_names = frame_names
 
     @staticmethod
-    def call(target, args):
-        return Lang(target, [(tag, value if isinstance(value, _Promise) or value is MISSING else _Literal(value))
-                             for tag, value in args])
+    def call(target, args, shown=None):
+        """target applied to args; shown, the call R's own code makes instead, which names it (ShownCall)."""
+        args = [(tag, value if isinstance(value, _Promise) or value is MISSING else _Literal(value))
+                for tag, value in args]
+        return Lang(target, args) if shown is None else ShownCall(target, args, shown)
 
     @staticmethod
     def in_environment(expr, env):
@@ -155,6 +163,8 @@ class RError(Exception):
         # (the R functions on the stack when it was raised, outermost first: R's "Calls:" line)
         self.frames = None
         self.contextualized = False
+        # (options(scipen) when the evaluator first saw it: R writes "Error in <call> :" before on.exit runs)
+        self.scipen = None
 
 
 class NotSupported(Exception):
@@ -225,6 +235,13 @@ class Session:
         # (each running evaluate()'s continuation stack, outermost first: the calls whose arguments are being
         # evaluated, which with() reads for R's frames)
         self.stacks = []
+        # (the SYNTAX_CALLS names ever bound outside base, in any frame, with() environment or the global one)
+        self.shadowed = set()
+
+    def note_bindings(self, names):
+        """Record that names were bound outside base (SYNTAX_CALLS)."""
+        if not SYNTAX_CALLS.isdisjoint(names):
+            self.shadowed.update(SYNTAX_CALLS.intersection(names))
 
     def warn(self, message, call=None):
         if call is None and self.scopes:
@@ -244,6 +261,8 @@ class Session:
         """Assign name: in the innermost with() environment if there is one, else the global environment.  <<-
         searches from the parent of the current one (with()'s enclosing data, then the global environment), and
         past those R's locked base bindings (_superassign_check)."""
+        if name in SYNTAX_CALLS:
+            self.shadowed.add(name)
         if not superassign:
             (self.scopes[-1][0] if self.scopes else self.globals)[name] = val
             return
@@ -289,6 +308,8 @@ class Session:
         self._bind(self._assignment_frame(name, superassign), name, value)
 
     def _bind(self, frame, name, value):
+        if name in SYNTAX_CALLS:
+            self.shadowed.add(name)
         if frame is None and self.scopes:
             self.scopes[-1][0][name] = value
             return
@@ -388,12 +409,18 @@ class Session:
                             self.scopes, self.data_columns = [], None
                             self.frame, expr = e.frame, e.expr
                         elif isinstance(e, Lang):
-                            mode, expr, val = self._enter(e, konts)
+                            mode, expr, val = self._enter(e, konts, False)
                         elif e is MISSING:
                             # (an empty index, as in x[]: `[` reads it as all of x)
                             val, self.visible, mode = e, True, "return"
                         elif e is EMPTY_DOT:
                             raise RError("argument is missing, with no default")
+                        elif isinstance(e, Formals):
+                            # (a user's `function` forcing its first argument, _function_call: R's pairlist, NULL
+                            # when there are no formals)
+                            if e.items:
+                                raise NotSupported("a function's formal arguments as a value (a pairlist)")
+                            val, self.visible, mode = NULL, True, "return"
                         else:
                             raise NotSupported("evaluating this kind of value")
                         continue
@@ -424,8 +451,8 @@ class Session:
                         mode, expr, val = self._invoke(val, e, konts)
                         continue
                     elif kind == "find_function":
-                        _, e, frame = k
-                        mode, expr, val = self._find_function(e, frame, konts, val)
+                        _, e, frame, syntax = k
+                        mode, expr, val = self._find_function(e, frame, konts, val, syntax)
                         continue
                     elif kind == "return_value":
                         self.depth -= 1
@@ -574,32 +601,65 @@ class Session:
     def _arg(self, e, i):
         return e.args[i][1]
 
-    def _find_function(self, call, frame, konts, candidate=None):
-        if isinstance(candidate, (RClosure, RBuiltin)):
-            return self._invoke(candidate, call, konts)
+    def _find_function(self, call, frame, konts, candidate=None, syntax=False):
+        """Call call's function as R finds it: the innermost binding of its name that is a function, an attached
+        package's, then base's.  syntax: its name is one of SYNTAX_CALLS, base's being the syntax _enter runs."""
         name = call.fn.name
+        # (a user's `function` gets R's three arguments: function(a, b, c) missing(c) is FALSE, _function_call)
+        called = _function_call(call) if syntax and name == "function" else call
+        if isinstance(candidate, (RClosure, RBuiltin)):
+            return self._invoke(candidate, called, konts)
         scoped = self._data_function(name)
         if scoped is not None:
-            return self._invoke(scoped, call, konts)
+            return self._invoke(scoped, called, konts)
         while True:
             candidate, owner = self._binding(name, frame)
             if isinstance(candidate, (RClosure, RBuiltin)):
-                return self._invoke(candidate, call, konts)
+                return self._invoke(candidate, called, konts)
             if owner is None:
                 break
             frame = owner.parent
             if isinstance(candidate, _Promise):
-                konts.append(("find_function", call, frame))
+                if syntax and self._base_syntax(candidate, name):
+                    # (a formal whose argument is base's own function of the name, R 4.5.3: f <- function(quote)
+                    # quote(a); f(quote) is a: calling it is the syntax, whose value Rill doesn't represent)
+                    if name in ("break", "next"):
+                        # (R 4.5.3 runs a loop as compiled code, which a called break or next doesn't see:
+                        # f <- function(`break`) for (i in 1) break; f(`break`) is "Error in f(`break`) :")
+                        raise RError("no loop for break/next, jumping to top level")
+                    self.depth -= 1
+                    return self._enter(call, konts, True)
+                konts.append(("find_function", call, frame, syntax))
                 return "eval", candidate, None
             if candidate is MISSING:
                 raise _missing_error(name)
         # (an attached package's function comes before base's, and before base's special forms: packages.py)
         target = self.attached_function(name)
         if target is not None:
-            return self._invoke(target, call, konts)
+            return self._invoke(target, called, konts)
         if name in ("missing", "on.exit", "Recall", "ifelse", "tryCatch"):
             return self._closure_special(name, call, konts)
+        if syntax:
+            # (no user function of this name: base's, the syntax _enter evaluates)
+            self.depth -= 1
+            return self._enter(call, konts, True)
         return self._enter_builtin(name, call, konts)
+
+    def _base_syntax(self, promise, name):
+        """Whether unforced promise is a symbol, through promises of symbols, that ends at name bound nowhere but base:
+        its value is base's function of that name (a SYNTAX_CALLS one), as in f(quote) for f <- function(quote)."""
+        if self.scopes or self.data_columns is not None or self.attached_function(name) is not None:
+            return False
+        seen = set()
+        while True:
+            if (promise.value is not UNFORCED or id(promise) in seen or not isinstance(promise.expr, Sym)
+                    or _dot_index(promise.expr.name) is not None):
+                return False
+            seen.add(id(promise))
+            symbol = promise.expr.name
+            promise, _ = self._binding(symbol, promise.env)
+            if not isinstance(promise, _Promise):
+                return promise is None and symbol == name
 
     def _invoke(self, target, call, konts):
         if isinstance(target, RClosure) and (self.scopes or self.data_columns is not None):
@@ -609,7 +669,7 @@ class Session:
         if isinstance(target, RBuiltin):
             if target.name == "ifelse":
                 return self._closure_special(target.name, Lang(sym(target.name), call.args), konts)
-            return self._enter_builtin(target.name, Lang(sym(target.name), call.args), konts)
+            return self._enter_builtin(target.name, _named_call(target.name, call), konts)
         raise RError("attempt to apply non-function")
 
     def _enter_closure(self, closure, call, konts, recall=None):
@@ -830,6 +890,7 @@ class Session:
 
     def _call_context(self, err, konts):
         err.contextualized = True
+        err.scipen = self.options["scipen"]
         if err.message == NESTED_TOO_DEEPLY:
             return
         if err.call is None and self.frame is not None:
@@ -840,9 +901,10 @@ class Session:
                 frame = k[1]
                 if frame.via_recall:
                     frames.append("Recall")
-                frames.append(getattr(frame.call.fn, "name", "<Anonymous>"))
+                frames.append(getattr((getattr(frame.call, "shown", None) or frame.call).fn, "name", "<Anonymous>"))
             elif k[0] == "callback" and k[1].frame_call is not None:
-                frames.extend(k[1].frame_names or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),))
+                frames.extend(_aliased(k[1].frame_call, k[1].frame_names
+                                       or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),)))
         if frames:
             err.frames = frames + list(err.frames or ())
 
@@ -990,6 +1052,13 @@ class Session:
                 return None, st
             st["cur"] = st["steps"].pop(0)
             k = st["cur"][1]
+            if st["cur"][0] == "set" and st["levels"][k].fn.name == "[" and has_class(st["objs"][k], "Date") and \
+                    (st["new"] is NULL or (isinstance(st["new"], (RVector, RList)) and not st["new"].data)) and \
+                    not any(name in ("x", "value") for name, _ in st["levels"][k].args[1:]):
+                # (`[<-.Date` returns x for a value of length zero before its subscripts are forced, R 4.5.3:
+                # d[stop("e")] <- numeric(0) and d[2] <- list() leave d)
+                st["new"], st["cur"] = st["objs"][k], None
+                continue
             st["pending"] = list(range(1, len(st["levels"][k].args)))
             st["args"] = []
 
@@ -1013,8 +1082,9 @@ class Session:
         st["at"] = None
         return None
 
-    def _enter(self, e, konts):
-        """Start evaluating call e: (mode, expr, val) for the loop."""
+    def _enter(self, e, konts, resolved):
+        """Start evaluating call e: (mode, expr, val) for the loop.  resolved: e's function is known to be base's
+        (_find_function found no user function of a SYNTAX_CALLS name)."""
         self.depth += 1
         if self.depth > self.options["expressions"]:
             raise RError(NESTED_TOO_DEEPLY)
@@ -1030,6 +1100,9 @@ class Session:
             # (a model frame's variable runs over the global environment here, where R gives it one of data's
             # columns: what it would assign or look up there is refused when it runs, see DATA_LOCAL_CALLS)
             raise NotSupported("a model formula's variable that calls %s" % name)
+        if self.shadowed and not resolved and name in self.shadowed:
+            # (a user binding of the name: R calls it if it is a function, else base's, _find_function)
+            return self._find_function(e, self.frame, konts, None, True)
         if name == "function":
             if self.scopes or self.data_columns is not None:
                 raise NotSupported("a closure created inside a data environment")
@@ -1038,7 +1111,10 @@ class Session:
             from .args import Closure
             self.visible = True
             self.depth -= 1
-            return "return", None, RClosure(e, Closure(*(nm for nm, _ in args[0][1].items)), self.frame)
+            names = tuple(nm for nm, _ in args[0][1].items)
+            # (its formals are bindings in each call's frame)
+            self.note_bindings(names)
+            return "return", None, RClosure(e, Closure(*names), self.frame)
         if name == "return":
             if len(args) > 1:
                 raise RError("multi-argument returns are not permitted", e)
@@ -1118,7 +1194,7 @@ class Session:
         if name in ("&&", "||"):
             konts.append(("andand", e, 1, None))
             return "eval", args[0][1], None
-        return self._find_function(e, self.frame, konts)
+        return self._find_function(e, self.frame, konts, None, False)
 
     def _enter_builtin(self, name, e, konts):
         # Check the resolved builtin, not the source spelling: aliases and
@@ -1128,7 +1204,8 @@ class Session:
         written = e
         args = self._expand_dots(e.args, builtin=True)
         if args != e.args:
-            e = Lang(e.fn, args)
+            # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN")
+            e = _AliasCall(name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
         f = self.function(name, e)
         if name == "$":
             if len(args) != 2:
@@ -1157,6 +1234,7 @@ class Session:
                 check_required(e, sig, plan)
         except RError as err:
             _as_method(e, err)
+            _alias_frames(e, err)
             raise
         if not args:
             return self._apply_now(f, e, [], konts)
@@ -1337,6 +1415,7 @@ class Session:
             return f(self, e, args)
         except RError as err:
             _as_method(e, err)
+            _alias_frames(e, err)
             raise
         finally:
             method = _method_of(e)
@@ -1365,6 +1444,16 @@ def _control_arg(call, index):
     if arg is MISSING:
         raise RError("argument is missing, with no default")
     return arg
+
+
+def _function_call(call):
+    """call, function(formals) body, with the arguments R gives a user's function bound to `function`: the formals
+    (R's pairlist, NULL if there are none: the evaluator's Formals case), the body, and its srcref, which Rscript leaves
+    NULL (R 4.5.3: with `function` <- function(a, b) 42, function(x) x is "Error in function(x) x : unused argument
+    (NULL)").  It deparses as call does (fmt)."""
+    if len(call.args) != 2 or not isinstance(call.args[0][1], Formals):
+        return call
+    return Lang(call.fn, call.args + [(None, NULL)])
 
 
 def _missing_error(name):
@@ -1443,6 +1532,54 @@ def _method_of(e):
     fn = getattr(e, "fn", None)
     frames = METHODS.get(getattr(fn, "name", None))
     return frames[-1] if frames else None
+
+
+class Shortened(str):
+    """A frame of a "Calls:" line that the code raising the error has already shortened as R does,
+    "outermost ... inner", standing for the frames between them, which it knew (_calls_line).  A function's own
+    name may hold " ... " too (`a ... b`), and is a single frame."""
+    __slots__ = ()
+
+
+class _AliasCall(ShownCall):
+    """A builtin's call whose caller named it otherwise, as R's sys.call() names it: through another name (r <-
+    read.csv; r(text = "")), as an apply's FUN (lapply(1, lapply, f)), or by a function value rather than a name
+    (do.call(lapply, ...), Map's and mapply's f).  The builtin's own call, with alias, the name R writes for the
+    builtin's frame on the "Calls:" line ("r", "FUN", "<Anonymous>"), and shown, the call its caller made, which
+    an error's header names (r(text = ""), FUN(X[[i]], ...)), or None for the builtin's own call (R 4.5.3, a
+    black box: "Calls: r -> read.table", "Calls: lapply -> FUN -> FUN", "Calls: do.call -> <Anonymous> -> FUN",
+    d <- do.call; d("g", 1) is "Error in d("g", 1) : second argument must be a list")."""
+    __slots__ = ("alias",)
+
+    def __init__(self, name, args, alias, shown=None):
+        ShownCall.__init__(self, sym(name), args, shown)
+        self.alias = alias
+
+
+def _named_call(name, call):
+    """call, which reached builtin `name`, as the builtin's own call named as its caller named it (_AliasCall)."""
+    if isinstance(call, ShownCall):
+        alias, shown = call.shown.fn.name, call.shown
+    elif isinstance(call.fn, Sym):
+        alias, shown = call.fn.name, call
+    else:
+        alias, shown = "<Anonymous>", None
+    if alias == name and shown is call:
+        return Lang(sym(name), call.args)
+    return _AliasCall(name, call.args, alias, shown)
+
+
+def _aliased(e, names):
+    """names, a builtin's frames, with the builtin's own first one named as its call was (_AliasCall)."""
+    alias = getattr(e, "alias", None)
+    if alias is None or not names or names[0] != e.fn.name:
+        return names
+    return type(names)([alias, *names[1:]]) if isinstance(names, (list, tuple)) else names
+
+
+def _alias_frames(e, err):
+    if err.frames:
+        err.frames = _aliased(e, err.frames)
 
 
 def _method_call(e, method):
