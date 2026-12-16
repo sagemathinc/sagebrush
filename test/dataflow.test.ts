@@ -151,6 +151,61 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.deepEqual(refs("def f():\n    return x\nx = 0"), ["x"]);
   assert.deepEqual(refs("def f():\n    def g():\n        return x\n    x = 0"), []);
   assert.deepEqual(refs("def g():\n    global h\n    h = 1"), []);
+  // (a `:=` in a comprehension at the top level binds only if its element
+  // runs, and a guarded one only if its branch does: a read, in the
+  // comprehension or after it, may be of the previous value, as CPython has
+  // it, #5479; one that surely runs binds for the rest of the element; in a
+  // function the name is its local all the same)
+  assert.deepEqual(refs("[(flag and (x := i), x) for i in items]\ny = x"), ["flag", "items", "x"]);
+  assert.deepEqual(refs("[(flag and (x := i), x) for i in items]"), ["flag", "items", "x"]);
+  assert.deepEqual(refs("[(flag or (x := i), x) for i in items]"), ["flag", "items", "x"]);
+  assert.deepEqual(refs("[(x := i) if c else x for i in items]"), ["c", "items", "x"]);
+  assert.deepEqual(refs("[0 > a < (x := i) or x for i in items]"), ["a", "items", "x"]);
+  assert.deepEqual(refs("[((x := i), x) for i in items]\ny = x"), ["items", "x"]);
+  assert.deepEqual(refs("[((x := i), x) for i in items]"), ["items"]);
+  assert.deepEqual(refs("x = sum([(x := 2) + x for i in [0, 1]])"), ["sum"]);
+  assert.deepEqual(refs("[y for i in items if (y := i)]"), ["items"]);
+  assert.deepEqual(refs("[x + (x := i) for i in items]"), ["items", "x"]);
+  assert.deepEqual(refs("{(x := i) for i in items}\nx"), ["items", "x"]);
+  assert.deepEqual(refs("{(x := i): x for i in items}"), ["items"]);
+  assert.deepEqual(refs("{x: (x := i) for i in items}"), ["items", "x"]);
+  assert.deepEqual(refs("[([(x := i) for j in items], x) for i in items]"), ["items", "x"]);
+  assert.deepEqual(refs("(x := i for i in items)\ny = x"), ["items", "x"]);
+  assert.deepEqual(refs("x = 0\n[(flag and (x := i), x) for i in items]\ny = x"), ["flag", "items"]);
+  assert.deepEqual(refs("def f():\n    [(flag and (x := i)) for i in items]\n    return x"), ["flag", "items"]);
+  assert.deepEqual(refs("def f():\n    g = ((x := i) for i in items)\n    return x"), ["items"]);
+  assert.deepEqual(sorted(analyzeCell("[(flag and (x := i), x) for i in items]\ny = x").defs), ["x", "y"]);
+  // (#10010: a read in the same guarded part after its `:=`, or after an
+  // `if` of the comprehension that ran all of an `and`, or after both
+  // branches of a conditional, is of the new value)
+  assert.deepEqual(refs("out = [flag and ((x := i), x) for i in items]"), ["flag", "items"]);
+  assert.deepEqual(refs("[x for i in items if flag and (x := i)]"), ["flag", "items"]);
+  assert.deepEqual(refs("[x for i in items if flag and (g and (x := i))]"), ["flag", "g", "items"]);
+  assert.deepEqual(refs("[x for i in items if flag or (x := i)]"), ["flag", "items", "x"]);
+  assert.deepEqual(refs("[x for i in items if flag and (g or (x := i))]"), ["flag", "g", "items", "x"]);
+  assert.deepEqual(refs("[(a and (b and (x := i)) and x) for i in items]"), ["a", "b", "items"]);
+  assert.deepEqual(refs("[(a and (b or (x := i)) and x) for i in items]"), ["a", "b", "items", "x"]);
+  assert.deepEqual(refs("[((x := 1) if c else (x := 2), x) for i in items]"), ["c", "items"]);
+  assert.deepEqual(refs("[((x := 1) if c else 0, x) for i in items]"), ["c", "items", "x"]);
+  // (a dict display's keys and values in Python's order, k1 v1 k2 v2)
+  assert.deepEqual(refs("out = list({0: x, (x := i): 0} for i in items)"), ["items", "list", "x"]);
+  assert.deepEqual(refs("out = list({(x := i): 0, 0: x} for i in items)"), ["items", "list"]);
+  // (a possible definition keeps a function's `global x` read)
+  assert.deepEqual(refs("def f():\n    global x\n    return x\n[(x := i) for i in items]\nout = f()"), ["items", "x"]);
+  // (#10010, round 2: a `global x` that nothing reads after it reads nothing)
+  assert.deepEqual(refs("def identity(value: \"x\"):\n    global x\n    return value\n[(x := i) for i in items]\nprint(identity(5))"), ["items", "print"]);
+  assert.deepEqual(refs("def f():\n    global x\n    del x\n[(x := i) for i in items]"), ["items", "x"]);
+  // (and a `:=` at the top level in a part that may be skipped is a possible
+  // definition after that part: a later read, here a later key, is of the
+  // previous value; one both branches make, or in the same part, binds)
+  assert.deepEqual(refs("print({0: flag and (x := 1), x: 0})"), ["flag", "print", "x"]);
+  assert.deepEqual([...(analyzeCell("print({0: flag and (___ := 1), ___: 0})").outputs ?? [])], ["___"]);
+  assert.deepEqual(refs("y = flag and (x := 1)\nprint(x)"), ["flag", "print", "x"]);
+  assert.deepEqual(refs("y = (x := 1) and x"), []);
+  assert.deepEqual(refs("y = (x := 1) if c else (x := 2)\nprint(x)"), ["c", "print"]);
+  assert.deepEqual(refs("x = 1\nflag and (x := 2)\nprint(x)"), ["flag", "print"]);
+  // (strict: marimo's, a definition)
+  assert.deepEqual(sorted(analyzeCell("[((x := i), x) for i in items]\ny = x", "c", { strict: true }).refs), ["items"]);
   assert.deepEqual([...(analyzeCell("try:\n    1 // 0\nexcept ZeroDivisionError as x:\n    pass").unbinds ?? [])], ["x"]);
   // (a handler's name in a class body is not seen from the functions, lambdas, comprehensions and classes inside it,
   // which read the global; nor from a function declaring it `global`, #5483)
@@ -381,6 +436,98 @@ test("Sage var(): a shadowed var binds nothing; annotated assignments and lists 
   assert.deepEqual(defs("var = str.upper\na = var('u')"), ["a", "var"]);
   assert.deepEqual(defs("a: object = var('u')"), ["a", "u"]);
   assert.deepEqual(defs("a = var(['u', 'v'])"), ["a", "u", "v"]);
+});
+
+test("Sage var(): a var() or function() inside an if, for, while, try, with or match block binds its names, not in a def (#5466)", () => {
+  const sa = (code: string) => {
+    const r = analyzeCell(code, "c", { mode: "sage" });
+    return { defs: [...r.defs].sort(), refs: [...r.refs].sort(), injects: [...(r.injects ?? [])].sort() };
+  };
+  assert.deepEqual(sa("if True:\n    var('u')"), { defs: ["u"], refs: ["var"], injects: ["u"] });
+  assert.deepEqual(sa("for i in range(1):\n    var('u')").defs, ["i", "u"]);
+  assert.deepEqual(sa("while True:\n    var('u')\n    break").injects, ["u"]);
+  assert.deepEqual(sa("try:\n    var('u')\nexcept Exception:\n    pass").injects, ["u"]);
+  assert.deepEqual(sa("try:\n    pass\nexcept Exception:\n    pass\nelse:\n    pass\nfinally:\n    function('f')").injects, ["f"]);
+  assert.deepEqual(sa("with open('x') as fh:\n    if fh:\n        var('u v')").injects, ["u", "v"]);
+  assert.deepEqual(sa("match 1:\n    case 1:\n        var('u')").injects, ["u"]);
+  // (a def's or class's body is not module level: binds nothing)
+  assert.deepEqual(sa("def g():\n    var('u')").injects, []);
+  assert.deepEqual(sa("class C:\n    var('u')").injects, []);
+  // (reads in order: before the nested var() a reference, after it the cell's own)
+  assert.ok(sa("if u:\n    var('u')").refs.includes("u"));
+  assert.ok(sa("for x in u:\n    var('u')").refs.includes("u"));
+  assert.ok(!sa("if True:\n    var('u')\n    print(u)").refs.includes("u"));
+  assert.ok(sa("if True:\n    print(u)\n    var('u')").refs.includes("u"));
+  // (a var bound by a loop target or inside a block shadows from there on)
+  assert.deepEqual(sa("for var in [str]:\n    var('u')").injects, []);
+  assert.deepEqual(sa("if True:\n    var = str\n    var('u')").injects, []);
+  // (the page: a reader below the nested var() runs after it)
+  const g = new NotebookGraph(["if True:\n    var('u')", "print(u)"].map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });
+  assert.deepEqual([...g.errors.keys()], []);
+  assert.ok(g.parents("c1").has("c0"));
+});
+
+test("Sage var() in a block: only what surely ran before shadows var or owns a read; a provider below a reader makes no cycle (Codex on #7565)", () => {
+  const sa = (code: string) => {
+    const r = analyzeCell(code, "c", { mode: "sage" });
+    return { refs: [...r.refs].sort(), injects: [...(r.injects ?? [])].sort() };
+  };
+  const g = (cells: string[]) => new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });
+  // (1, 5: a var() below its reader that may not run, or calls a shadowed var: the reader above takes what is there)
+  for (const c1 of ["print(y)\nif False:\n    var('x')", "print(y)\nfor i in range(1):\n    break\n    var('x')", "print(y)\nif True:\n    var('x')\n    del x",
+    "print(y)\nmatch str:\n    case var:\n        var('x')", "print(y)\nif (var := str):\n    var('x')"]) {
+    const a = g(["y = x + 1", c1]);
+    assert.deepEqual([...a.errors.keys()], [], c1);
+    assert.ok(a.parents("c1").has("c0"), c1);
+  }
+  assert.deepEqual([...g(["var = str", "y = x + 1", "print(y)\nif True:\n    var('x')"]).errors.keys()], []);
+  // (5: a var bound by a case capture, a walrus, an except alias or var('var') shadows what runs after it)
+  assert.deepEqual(sa("match str:\n    case var:\n        var('x')").injects, []);
+  assert.deepEqual(sa("if (var := str):\n    var('x')").injects, []);
+  assert.deepEqual(sa("try:\n    pass\nexcept Exception as var:\n    var('x')").injects, []);
+  assert.deepEqual(sa("var('var')\nif True:\n    var('x')").injects, ["var"]);
+  // (2: a skipped assignment or a bare annotation shadows nothing after its block)
+  assert.deepEqual(sa("if False:\n    var = str\nvar('u')").injects, ["u"]);
+  assert.deepEqual(sa("try:\n    pass\nexcept Exception:\n    var = str\nvar('u')").injects, ["u"]);
+  assert.deepEqual(sa("if True:\n    var: str\nvar('u')").injects, ["u"]);
+  assert.deepEqual(sa("var: str\nvar('u')").injects, ["u"]);
+  assert.ok(g(["print(u)", "if False:\n    var = str\nvar('u')"]).parents("c0").has("c1"));
+  // (3: a read in another branch, a handler or after the block is the earlier provider's)
+  assert.ok(sa("if False:\n    var('u')\nelse:\n    print(u)").refs.includes("u"));
+  assert.ok(sa("try:\n    var('u')\nexcept Exception:\n    print(u)").refs.includes("u"));
+  assert.ok(sa("if c:\n    var('u')\nprint(u)").refs.includes("u"));
+  assert.ok(!sa("if c:\n    var('u')\n    if d:\n        print(u)").refs.includes("u"));
+  assert.ok(g(["if False:\n    var('u')\nelse:\n    print(u)", "u = 7"]).parents("c0").has("c1"));
+  // (4: a case pattern's reads come before its body's var())
+  assert.ok(sa("match True:\n    case u.value:\n        var('u')\n        print(u)").refs.includes("u"));
+  assert.ok(g(["match True:\n    case u.value:\n        var('u')\n        print(u)", "from types import SimpleNamespace\nu = SimpleNamespace(value=True)"]).parents("c0").has("c1"));
+});
+
+test("Sage var() in a block: a private var() there is left as it is, var maybe bound otherwise; a var() cell's edge that closes a cycle yields; a := that may not run binds nothing (Codex on #7565, round 2)", () => {
+  // (2: a call of var() in a block isn't rewritten to SR.var: in the block, a case, a with, a := or another cell may
+  // have bound var)
+  for (const code of ["match str:\n    case var:\n        result = var('_u')", "if True:\n    result = var('_u')"]) {
+    const tree: any = parse(code, "exec");
+    mangleLocals(tree, "abc", { sage: true });
+    const st = code.startsWith("match") ? tree.body[0].cases[0].body[0] : tree.body[0].body[0];
+    assert.equal(st.value.func._type, "Name", code);
+    assert.equal(st.value.func.id, "var", code);
+  }
+  const g = (cells: string[]) => new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });
+  // (1: a var() above its reader that it reaches: from the ordinary definition below, no cycle)
+  const a = g(["print(y)\nif False:\n    var('u')", "y = u + 1", "u = 7"]);
+  assert.deepEqual([...a.errors.keys()], []);
+  assert.deepEqual([...a.parents("c1")], ["c2"]);
+  assert.ok(a.parents("c0").has("c1"));
+  // (the nearest var() above, not reached from the reader, still provides)
+  assert.deepEqual([...g(["if True:\n    var('u')", "y = u + 1", "u = 7"]).parents("c1")], ["c0"]);
+  // (3: a := in a later operand of and/or, an if-expression's branch or a comprehension may not run)
+  const injects = (code: string) => [...(analyzeCell(code, "c", { mode: "sage" }).injects ?? [])];
+  assert.deepEqual(injects("if False and (var := str):\n    pass\nvar('u')"), ["u"]);
+  assert.deepEqual(injects("if True:\n    x = str if True else (var := str)\n    var('u')"), ["u"]);
+  assert.deepEqual(injects("if [(var := s) for s in []]:\n    pass\nif True:\n    var('u')"), ["u"]);
+  assert.deepEqual(injects("if (var := str) and False:\n    pass\nvar('u')"), []);
+  assert.ok(g(["print(u)", "if False and (var := str):\n    pass\nvar('u')"]).parents("c0").has("c1"));
 });
 
 test("Sage var(): a var() or function() call inside a larger expression binds its names too, not in a lambda or comprehension (#5465)", () => {
