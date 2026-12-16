@@ -84,7 +84,7 @@ const LIVE = "sb-agents-live";
 // connects any tab, and anything on the channel may send it (its worst is a disconnect).
 const MESSAGES = new Set(["live?", "live", "remembered?", "remembered", "release", "open-new"]);
 // (and one family of strings: "open:<chat id>", the chat the person chose in the Files tab's Agents section, its id of
-//  letters, digits, _ and - only, at most 64; the Agents tab shows that chat, or nothing if it has no such chat. Like
+//  letters, digits, _ and - only, at most 64; the live Agents tab shows that chat, or nothing if it has no such chat. Like
 //  "release", it carries nothing of any pairing; its worst is changing which chat is shown)
 const OPEN_CHAT = /^open:([A-Za-z0-9_-]{1,64})$/;
 /** The Agents page's answers: "live" to "live?" while `live()` (its agent connected); "remembered" to "remembered?"
@@ -96,8 +96,10 @@ export function answerAgentsLive(live: () => boolean, o: { remembered?: () => bo
       if (e.data === "live?" && live()) ch.postMessage("live");
       else if (e.data === "remembered?" && live() && o.remembered?.()) ch.postMessage("remembered");
       else if (e.data === "release") o.release?.();
-      else if (e.data === "open-new") o.openChat?.(null);
-      else if (typeof e.data === "string" && OPEN_CHAT.test(e.data)) o.openChat?.(OPEN_CHAT.exec(e.data)![1]);
+      // (only the live tab, the one the Files tab asked "live?" and closes for: an idle Agents tab, with its older copy
+      //  of the chats, never acts on it (it would save that copy over the live tab's))
+      else if (e.data === "open-new" && live()) o.openChat?.(null);
+      else if (typeof e.data === "string" && OPEN_CHAT.test(e.data) && live()) o.openChat?.(OPEN_CHAT.exec(e.data)![1]);
     };
   } catch { /* (no BroadcastChannel: no answer, so Agents opens as a page, as before) */ }
 }

@@ -75,7 +75,8 @@ export function turnMarkdown(thread: Thread, turn: Turn, o: TranscriptOptions): 
 export function handoffMarkdown(thread: Thread, o: TranscriptOptions): string {
   const cleared = thread.entries.map((e) => e.kind === "user" && e.marker === "context-cleared").lastIndexOf(true);
   const entries = thread.entries.slice(cleared + 1).filter((e) => !(e.kind === "user" && (e.marker || e.mode === "note" || e.mode === "queued")));
-  return threadMarkdown({ ...thread, entries }, o);
+  // (under a plain heading: the chat's title can be a note's first line, or a message from before the Clear)
+  return threadMarkdown({ ...thread, title: "Conversation so far", entries }, o);
 }
 
 /** The whole chat, as Markdown: its title, then each entry in order. */

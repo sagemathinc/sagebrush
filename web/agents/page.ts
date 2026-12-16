@@ -47,7 +47,7 @@ import { icon as panelIcon } from "../workspace/files-toggle";
 import { entryUrl } from "../workspace/entry-url";
 import { mountBrowser } from "../workspace/browser";
 import type { Entry } from "../workspace/api";
-import { threadMarkdown, turnMarkdown, userMarkdown } from "../workspace/agent-chat/transcript";
+import { handoffMarkdown, threadMarkdown, turnMarkdown, userMarkdown } from "../workspace/agent-chat/transcript";
 import { DelegateTasks } from "./delegate";
 import { mountDelegate } from "./delegate-ui";
 import { ownClaudeCommand } from "./own-claude";
@@ -1952,9 +1952,10 @@ async function openFromSide(e: Entry, how: "here" | "tab") {
 $("#files-big").prepend(filesIcon());
 $("#files-big").onclick = () => void toFiles();
 // (a new chat asked for from the Files page's Agents section: the chat shown, if it is still empty (the first visit's
-//  own fresh chat, say), rather than a second empty one beside it)
+//  own fresh chat, say, with no draft in its composer), rather than a second empty one beside it)
 const newFromFiles = () => {
-  if (!mirrorOpen && delegateUi.showing() === null && current().entries.length === 0) { openArtifact = null; renderAll(); editor.focus(); return; }
+  const id = current().id, draft = editor.value.trim() || (draftsPending.get(id) ?? readDrafts()[id] ?? "").trim();
+  if (!mirrorOpen && delegateUi.showing() === null && current().entries.length === 0 && !draft) { openArtifact = null; renderAll(); editor.focus(); return; }
   $("#new").click();
 };
 $("#new").onclick = async () => {

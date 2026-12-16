@@ -16,6 +16,15 @@ for (const m of ["open:abc_DEF-123", "open-new", "open:", "open:../x", "open:" +
 await sleep(200);
 check(JSON.stringify(opened) === JSON.stringify(["abc_DEF-123", null]), "only open:<id> of the strict form and open-new open a chat; everything else is ignored", opened);
 
+// an idle Agents tab (not live) acts on none of them: it would save its older copy of the chats over the live tab's
+{
+  const idle = [];
+  answerAgentsLive(() => false, { openChat: (id) => idle.push(id) });
+  for (const m of ["open:abc", "open-new"]) ch.postMessage(m);
+  await sleep(200);
+  check(idle.length === 0, "an idle (not live) Agents tab ignores open:<id> and open-new", idle);
+}
+
 // (the live answer is unchanged: "live?" is answered "live" while live)
 let live = false;
 const ch2 = new BroadcastChannel("sb-agents-live");
