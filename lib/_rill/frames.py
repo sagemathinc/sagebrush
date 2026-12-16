@@ -590,14 +590,16 @@ def _pick_reservation(df, ilen, cbound, *extra, extra_bytes=0):
 
 def _absent_column(df, j):
     """Whether j is one column subscript that names no column: a name not among the columns (NA and "" too), or a
-    position past the last column, NaN, Inf or -Inf."""
+    position past the last column, NA, NaN, Inf or -Inf."""
     if not isinstance(j, RVector) or len(j.data) != 1 or (j.attrs and set(j.attrs) != {"names"}):
         return False
     e = j.data[0]
     if j.type == "character":
-        return e is None or e not in df.attrs["names"].data
-    if j.type in ("integer", "double") and e is not None:
-        return e != e or math.isinf(e) or int(e) > len(df.data)
+        # ("" never names a column, even one named "": R 4.5.3)
+        return e is None or e == "" or e not in df.attrs["names"].data
+    if j.type in ("integer", "double"):
+        # (NA too: d[1, match("q", names(d))] is NULL, R 4.5.3)
+        return e is None or e != e or math.isinf(e) or int(e) > len(df.data)
     return False
 
 

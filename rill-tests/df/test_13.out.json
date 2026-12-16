@@ -125,6 +125,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "NULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "row-and-empty-or-missing-column-is-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\nNULL\nNULL\n[1] 4\n"
   }
  ],
  "file": "rill-tests/df/test_13.R",

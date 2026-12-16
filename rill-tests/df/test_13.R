@@ -57,3 +57,5 @@ d <- data.frame(a = 1:2, b = 3:4); print(d[c(-1, 1), "q"]); print(d[1, NA_charac
 d <- data.frame(a = 1:2, b = 3:4); f <- function(e) tryCatch(e, error = function(e) conditionMessage(e)); print(f(d[, "q"])); print(f(d[1, c("q", "a")])); print(f(d[1, "q", drop = FALSE]))
 #-- row-and-infinite-column-is-null
 d <- data.frame(a = 1:2, b = 3:4); print(d[1, -Inf]); print(d[1, Inf]); print(d[2, NaN])
+#-- row-and-empty-or-missing-column-is-null
+d <- data.frame(a = 1:2); d$"" <- 3:4; print(d[1, ""]); print(d[1, "", drop = TRUE]); d <- data.frame(a = 1:2, b = 3:4); print(d[1, match("q", names(d))]); print(d[1, NA_integer_]); print(d[1, NA_real_]); print(d[2, "b"])
