@@ -15,3 +15,158 @@ const expected = "default ('float64', [[1.0, 3.0], [2.0, 4.0]], [36.0], None, [[
 test("scatter's PathCollection getters as Matplotlib's: offsets, sizes, mapped values, face and edge colors", () => {
   assert.equal(run([TEST + "mpl_scatter_getters_cases.py"]), expected);
 });
+
+test("scatter's defaults from rcParams: s is lines.markersize squared, edgecolors scatter.edgecolors (#4051)", () => {
+  const code = [
+    "import warnings",
+    "import matplotlib.pyplot as plt",
+    "plt.rcParams['lines.markersize'] = 10",
+    "plt.rcParams['scatter.edgecolors'] = 'black'",
+    "fig, ax = plt.subplots()",
+    "pc = ax.scatter([1, 2], [3, 4])",
+    "print(pc.get_sizes().tolist(), pc.get_edgecolors().tolist())",
+    "pc = ax.scatter([1, 2], [3, 4], s=5, edgecolors='red')",
+    "print(pc.get_sizes().tolist(), pc.get_edgecolors().tolist())",
+    "with warnings.catch_warnings(record=True) as w:",
+    "    warnings.simplefilter('always')",
+    "    pc = ax.scatter([1], [2], marker='x', color='blue')",
+    "print(pc.get_edgecolors().tolist(), len(w))",
+  ].join("\n");
+  assert.equal(run(["-c", code]),
+    "[100.0] [[0.0, 0.0, 0.0, 1.0]]\n[5] [[1.0, 0.0, 0.0, 1.0]]\n[[0.0, 0.0, 1.0, 1.0]] 0\n");
+});
+
+test("scatter's rc defaults, review rows: color= and edge aliases win, 'FACE', Decimal, hollow, classic, drawing (#4051)", () => {
+  const code = [
+    "import io, re, warnings",
+    "from decimal import Decimal",
+    "import matplotlib.pyplot as plt",
+    "warnings.simplefilter('ignore')",
+    "def ec(**k):",
+    "    return plt.scatter([1], [2], **k).get_edgecolors().tolist()",
+    "def svg(fig):",
+    "    b = io.StringIO(); fig.savefig(b, format='svg'); return b.getvalue()",
+    "with plt.rc_context({'scatter.edgecolors': 'none'}):",
+    "    print(ec(color='red'))",
+    "with plt.rc_context({'scatter.edgecolors': 'black'}):",
+    "    print(ec(color='red'), ec(c='blue', edgecolor='blue'), ec(c='blue', ec='blue'))",
+    "with plt.rc_context({'scatter.edgecolors': 'FACE'}):",
+    "    print(ec(c='red'))",
+    "with plt.rc_context({'lines.markersize': Decimal('2.5')}):",
+    "    print(plt.scatter([1], [2]).get_sizes().tolist())",
+    "with plt.rc_context({'markers.fillstyle': 'none', 'scatter.edgecolors': 'black'}):",
+    "    print(ec(c='red'))",
+    "with plt.style.context('classic'):",
+    "    plt.rcParams['lines.markersize'] = 10",
+    "    plt.rcParams['scatter.edgecolors'] = 'red'",
+    "    pc = plt.scatter([1], [2], c='black')",
+    "    print(pc.get_sizes().tolist(), pc.get_edgecolors().tolist())",
+    "with plt.rc_context({'scatter.edgecolors': '#ff000080'}):",
+    "    fig, ax = plt.subplots(); ax.scatter([1, 2], [1, 2], c='blue', alpha=0.25, linewidths=4)",
+    "    print(re.findall(r'<g ([^>]*)><circle [^>]*stroke=\"#ff0000\"', svg(fig)))",
+    "with plt.rc_context({'scatter.edgecolors': 'red'}):",
+    "    fig, ax = plt.subplots(); ax.scatter([1, 2], [1, 2], c=[0, 1], alpha=[0.25, 0.75])",
+    "    print(re.findall(r'stroke=\"(rgba[^\"]*)\"', svg(fig)))",
+    "with plt.rc_context({'lines.markersize': 0, 'scatter.edgecolors': 'none'}):",
+    "    fig, ax = plt.subplots(); ax.scatter([1, 2], [1, 2], c='blue', marker='.')",
+    "    print(re.findall(r' r=\"([^\"]*)\" fill=\"#0000ff\"', svg(fig)))",
+    "with plt.rc_context({'lines.markersize': float('nan')}):",
+    "    fig, ax = plt.subplots(); ax.scatter([1, 2], [1, 2], c='blue')",
+    "    try:",
+    "        svg(fig)",
+    "    except ValueError:",
+    "        print('ValueError')",
+    "with warnings.catch_warnings(record=True) as w:",
+    "    warnings.simplefilter('always')",
+    "    plt.style.use({'lines.markersize': 10, 'scatter.edgecolors': 'black'})",
+    "    print(len(w))",
+  ].join("\n");
+  assert.equal(run(["-c", code]), [
+    "[[1.0, 0.0, 0.0, 1.0]]",
+    "[[1.0, 0.0, 0.0, 1.0]] [[0.0, 0.0, 1.0, 1.0]] [[0.0, 0.0, 1.0, 1.0]]",
+    "[[1.0, 0.0, 0.0, 1.0]]",
+    "[6.25]",
+    "[[1.0, 0.0, 0.0, 1.0]]",
+    "[20] [[0.0, 0.0, 0.0, 1.0]]",
+    "['fill-opacity=\"0.25098\" stroke-opacity=\"0.25098\"']",
+    "['rgba(255, 0, 0, 0.25)', 'rgba(255, 0, 0, 0.75)']",
+    "['0', '0']",
+    "ValueError",
+    "0",
+    "",
+  ].join("\n"));
+});
+
+test("scatter review round 2: edge color sequences through the aliases, line markers of NaN size, hollow markers (#4051)", () => {
+  const code = [
+    "import io, re, warnings",
+    "import numpy as np",
+    "import matplotlib.pyplot as plt",
+    "def svg(fig):",
+    "    b = io.StringIO(); fig.savefig(b, format='svg'); return b.getvalue()",
+    "for k in [dict(edgecolor=['red', 'lime']), dict(ec=np.array([[1, 0, 0, 1], [0, 1, 0, 1.]])), dict(edgecolor=[])]:",
+    "    fig, ax = plt.subplots()",
+    "    pc = ax.scatter([1, 2], [1, 2], c='blue', **k)",
+    "    print(pc.get_edgecolors().tolist(), re.findall(r'<circle [^>]*stroke=\"([^\"]*)\"', svg(fig)))",
+    "for fmt in ('svg', 'png'):",
+    "    fig, ax = plt.subplots(); ax.plot([1, 2], [1, 2], 'o-', color='blue', markersize=float('nan'))",
+    "    b = io.BytesIO(); fig.savefig(b, format=fmt); print(fmt, len(b.getvalue()) > 0)",
+    "with plt.rc_context({'markers.fillstyle': 'none'}):",
+    "    with warnings.catch_warnings(record=True) as w:",
+    "        warnings.simplefilter('always')",
+    "        pc = plt.scatter([1], [2], c='blue', edgecolor='red')",
+    "    print(pc.get_edgecolors().tolist(), [x.category.__name__ for x in w])",
+    "fig, ax = plt.subplots()",
+    "ax.scatter([1, 2], [1, 2], s=400, c=[0, 1], alpha=[0.25, 0.75], edgecolor=(1, 0, 0, 0.5), linewidths=4)",
+    "print(re.findall(r'<circle [^>]*stroke=\"([^\"]*)\"', svg(fig)))",
+  ].join("\n");
+  assert.equal(run(["-c", code]), [
+    "[[1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]] ['#ff0000', '#00ff00']",
+    "[[1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]] ['#ff0000', '#00ff00']",
+    "[] []",
+    "svg True",
+    "png True",
+    "[[0.0, 0.0, 1.0, 1.0]] ['UserWarning']",
+    "['rgba(255, 0, 0, 0.25)', 'rgba(255, 0, 0, 0.75)']",
+    "",
+  ].join("\n"));
+});
+
+test("scatter with points left out: each drawn point's face, edge, width, alpha and size at its own index (#4051)", () => {
+  // (test/mpl_scatter_nan_alignment_cases.py; Matplotlib 3.11.1's output, CPython 3.14.10, NumPy 2.5.1: a NaN x or y
+  // first, in the middle, last or twice, a NaN mapped value or size, with per-point sequences as many as the points
+  // or fewer, cycled)
+  assert.equal(run([TEST + "mpl_scatter_nan_alignment_cases.py"]), [
+    "witness [(0, '#440154@1.00', 'none', 0, 150), (2, '#35b779@1.00', '#ff0000@1.00', 3.0, 150), (3, '#fde725@1.00', 'none', 0, 150)]",
+    "witness colors [(0, '#0000ff@1.00', 'none', 0, 150), (2, '#0000ff@1.00', '#ff0000@1.00', 3.0, 150), (3, '#0000ff@1.00', 'none', 0, 150)]",
+    "none x mapped [(0, '#440154@0.10', '#ff0000@0.10', 1.0, 100), (1, '#3b528b@0.30', '#00ff00@0.30', 2.0, 200), (2, '#21918c@0.50', '#0000ff@0.50', 3.0, 300), (3, '#5ec962@0.70', '#000000@0.70', 4.0, 400), (4, '#fde725@0.90', '#008000@0.90', 5.0, 500)]",
+    "none x colors cycled [(0, '#0000ff@1.00', '#ff0000@1.00', 1.0, 36), (1, '#0000ff@1.00', '#00ff00@1.00', 2.0, 36), (2, '#0000ff@1.00', '#000000@1.00', 1.0, 36), (3, '#0000ff@1.00', '#ff0000@1.00', 2.0, 36), (4, '#0000ff@1.00', '#00ff00@1.00', 1.0, 36)]",
+    "first x mapped [(1, '#440154@0.30', '#00ff00@0.30', 2.0, 200), (2, '#31688e@0.50', '#0000ff@0.50', 3.0, 300), (3, '#35b779@0.70', '#000000@0.70', 4.0, 400), (4, '#fde725@0.90', '#008000@0.90', 5.0, 500)]",
+    "first x colors cycled [(1, '#0000ff@1.00', '#00ff00@1.00', 2.0, 36), (2, '#0000ff@1.00', '#000000@1.00', 1.0, 36), (3, '#0000ff@1.00', '#ff0000@1.00', 2.0, 36), (4, '#0000ff@1.00', '#00ff00@1.00', 1.0, 36)]",
+    "first y mapped [(1, '#440154@0.30', '#00ff00@0.30', 2.0, 200), (2, '#31688e@0.50', '#0000ff@0.50', 3.0, 300), (3, '#35b779@0.70', '#000000@0.70', 4.0, 400), (4, '#fde725@0.90', '#008000@0.90', 5.0, 500)]",
+    "first y colors cycled [(1, '#0000ff@1.00', '#00ff00@1.00', 2.0, 36), (2, '#0000ff@1.00', '#000000@1.00', 1.0, 36), (3, '#0000ff@1.00', '#ff0000@1.00', 2.0, 36), (4, '#0000ff@1.00', '#00ff00@1.00', 1.0, 36)]",
+    "middle x mapped [(0, '#440154@0.10', '#ff0000@0.10', 1.0, 100), (1, '#3b528b@0.30', '#00ff00@0.30', 2.0, 200), (3, '#5ec962@0.70', '#000000@0.70', 4.0, 400), (4, '#fde725@0.90', '#008000@0.90', 5.0, 500)]",
+    "middle x colors cycled [(0, '#0000ff@1.00', '#ff0000@1.00', 1.0, 36), (1, '#0000ff@1.00', '#00ff00@1.00', 2.0, 36), (3, '#0000ff@1.00', '#ff0000@1.00', 2.0, 36), (4, '#0000ff@1.00', '#00ff00@1.00', 1.0, 36)]",
+    "middle x mapped cycled [(0, '#440154@1.00', '#ff0000@1.00', 1.0, 36), (1, '#3b528b@1.00', '#00ff00@1.00', 2.0, 36), (3, '#5ec962@1.00', '#00ff00@1.00', 1.0, 36), (4, '#fde725@1.00', '#ff0000@1.00', 2.0, 36)]",
+    "middle x colors [(0, '#ff0000@0.10', '#0000ff@0.10', 1.0, 100), (1, '#00ff00@0.30', '#ff0000@0.30', 2.0, 200), (3, '#000000@0.70', '#008000@0.70', 4.0, 400), (4, '#008000@0.90', '#000000@0.90', 5.0, 500)]",
+    "middle y mapped [(0, '#440154@0.10', '#ff0000@0.10', 1.0, 100), (1, '#3b528b@0.30', '#00ff00@0.30', 2.0, 200), (3, '#5ec962@0.70', '#000000@0.70', 4.0, 400), (4, '#fde725@0.90', '#008000@0.90', 5.0, 500)]",
+    "middle y colors cycled [(0, '#0000ff@1.00', '#ff0000@1.00', 1.0, 36), (1, '#0000ff@1.00', '#00ff00@1.00', 2.0, 36), (3, '#0000ff@1.00', '#ff0000@1.00', 2.0, 36), (4, '#0000ff@1.00', '#00ff00@1.00', 1.0, 36)]",
+    "middle y mapped cycled [(0, '#440154@1.00', '#ff0000@1.00', 1.0, 36), (1, '#3b528b@1.00', '#00ff00@1.00', 2.0, 36), (3, '#5ec962@1.00', '#00ff00@1.00', 1.0, 36), (4, '#fde725@1.00', '#ff0000@1.00', 2.0, 36)]",
+    "middle y colors [(0, '#ff0000@0.10', '#0000ff@0.10', 1.0, 100), (1, '#00ff00@0.30', '#ff0000@0.30', 2.0, 200), (3, '#000000@0.70', '#008000@0.70', 4.0, 400), (4, '#008000@0.90', '#000000@0.90', 5.0, 500)]",
+    "last x mapped [(0, '#440154@0.10', '#ff0000@0.10', 1.0, 100), (1, '#31688e@0.30', '#00ff00@0.30', 2.0, 200), (2, '#35b779@0.50', '#0000ff@0.50', 3.0, 300), (3, '#fde725@0.70', '#000000@0.70', 4.0, 400)]",
+    "last x colors cycled [(0, '#0000ff@1.00', '#ff0000@1.00', 1.0, 36), (1, '#0000ff@1.00', '#00ff00@1.00', 2.0, 36), (2, '#0000ff@1.00', '#000000@1.00', 1.0, 36), (3, '#0000ff@1.00', '#ff0000@1.00', 2.0, 36)]",
+    "last y mapped [(0, '#440154@0.10', '#ff0000@0.10', 1.0, 100), (1, '#31688e@0.30', '#00ff00@0.30', 2.0, 200), (2, '#35b779@0.50', '#0000ff@0.50', 3.0, 300), (3, '#fde725@0.70', '#000000@0.70', 4.0, 400)]",
+    "last y colors cycled [(0, '#0000ff@1.00', '#ff0000@1.00', 1.0, 36), (1, '#0000ff@1.00', '#00ff00@1.00', 2.0, 36), (2, '#0000ff@1.00', '#000000@1.00', 1.0, 36), (3, '#0000ff@1.00', '#ff0000@1.00', 2.0, 36)]",
+    "two x mapped [(0, '#440154@0.10', '#ff0000@0.10', 1.0, 100), (2, '#21918c@0.50', '#0000ff@0.50', 3.0, 300), (4, '#fde725@0.90', '#008000@0.90', 5.0, 500)]",
+    "two x colors cycled [(0, '#0000ff@1.00', '#ff0000@1.00', 1.0, 36), (2, '#0000ff@1.00', '#000000@1.00', 1.0, 36), (4, '#0000ff@1.00', '#00ff00@1.00', 1.0, 36)]",
+    "two x mapped cycled [(0, '#440154@1.00', '#ff0000@1.00', 1.0, 36), (2, '#21918c@1.00', '#ff0000@1.00', 3.0, 36), (4, '#fde725@1.00', '#ff0000@1.00', 2.0, 36)]",
+    "two x colors [(0, '#ff0000@0.10', '#0000ff@0.10', 1.0, 100), (2, '#0000ff@0.50', '#00ff00@0.50', 3.0, 300), (4, '#008000@0.90', '#000000@0.90', 5.0, 500)]",
+    "two y mapped [(0, '#440154@0.10', '#ff0000@0.10', 1.0, 100), (2, '#21918c@0.50', '#0000ff@0.50', 3.0, 300), (4, '#fde725@0.90', '#008000@0.90', 5.0, 500)]",
+    "two y colors cycled [(0, '#0000ff@1.00', '#ff0000@1.00', 1.0, 36), (2, '#0000ff@1.00', '#000000@1.00', 1.0, 36), (4, '#0000ff@1.00', '#00ff00@1.00', 1.0, 36)]",
+    "two y mapped cycled [(0, '#440154@1.00', '#ff0000@1.00', 1.0, 36), (2, '#21918c@1.00', '#ff0000@1.00', 3.0, 36), (4, '#fde725@1.00', '#ff0000@1.00', 2.0, 36)]",
+    "two y colors [(0, '#ff0000@0.10', '#0000ff@0.10', 1.0, 100), (2, '#0000ff@0.50', '#00ff00@0.50', 3.0, 300), (4, '#008000@0.90', '#000000@0.90', 5.0, 500)]",
+    "nan c [(0, '#440154@1.00', '#ff0000@1.00', 2.0, 36), (2, '#21918c@1.00', '#0000ff@1.00', 2.0, 36), (3, '#5ec962@1.00', '#000000@1.00', 2.0, 36), (4, '#fde725@1.00', '#008000@1.00', 2.0, 36)]",
+    "nan s [(0, '#440154@1.00', '#ff0000@1.00', 2.0, 100), (2, '#21918c@1.00', '#0000ff@1.00', 2.0, 300), (3, '#5ec962@1.00', '#000000@1.00', 2.0, 400), (4, '#fde725@1.00', '#008000@1.00', 2.0, 500)]",
+    "",
+  ].join("\n"));
+});
