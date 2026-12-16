@@ -1228,7 +1228,10 @@ class Session:
         written = e
         args = self._expand_dots(e.args, builtin=True)
         if args != e.args:
-            e = Lang(e.fn, args)
+            # (the expanded call keeps the call as written, m(...) through an alias too, which an error raised while
+            # its arguments run names: f <- function(...) {m <- mean; m(...)}; f(stop("x")) is "Error in m(...)",
+            # never the expanded promises, R 4.5.3)
+            e = _AliasCall(e.fn, args, getattr(written, "written", written))
         f = self.function(name, e)
         if name == "$":
             if len(args) != 2:
