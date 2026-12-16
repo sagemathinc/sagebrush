@@ -39,6 +39,13 @@ const QuotaExceededError = globalThis.QuotaExceededError ?? class QuotaExceededE
 if (!globalThis.QuotaExceededError) Object.defineProperty(globalThis, "QuotaExceededError", { value: QuotaExceededError, configurable: true, writable: true });
 
 const MiB = 2 ** 20, STEP = 128 * MiB;
+/** Web IDL's [Clamp] long long conversion: NaN to 0, rounded half to even, clamped to the safe integers. */
+const clampLong = (v) => {
+  const x = Number(v);
+  if (Number.isNaN(x)) return 0;
+  const c = Math.min(Number.MAX_SAFE_INTEGER, Math.max(-Number.MAX_SAFE_INTEGER, x)), f = Math.floor(c), d = c - f;
+  return d > 0.5 || (d === 0.5 && f % 2 !== 0) ? f + 1 : f;
+};
 /** What Chromium reserves for an open file growing to `size` bytes: 1 MiB, then doubling up to 128 MiB, then 128 MiB steps. */
 export const reservationFor = (size) => (size <= MiB ? MiB : size <= STEP ? 2 ** Math.ceil(Math.log2(size)) : Math.ceil(size / STEP) * STEP);
 const HIDDEN = ".sb-opfs"; // (the stand-in's own bookkeeping: never listed, never counted)
@@ -169,8 +176,9 @@ export function installOpfs(root, { quota = 2 ** 40 } = {}) {
     // (the File's own bytes, as they were at getFile(): what the runtime's Blob constructor copies when it is put into a
     // Blob; its reads below go to the file, refused once it changed or was removed)
     #type;
-    constructor(path, name, size, mtime, from, to, type = "") { super([heldBytes(path, size, mtime, from, to)], name, { type }); this.#path = path; this.#size = size; this.#mtime = mtime; this.#from = from; this.#to = to; this.#type = type; }
-    // (the type as given, as Chromium's: bun's File adds ";charset=utf-8" to a text type)
+    constructor(path, name, size, mtime, from, to, type = "") { super([heldBytes(path, size, mtime, from, to)], name, { type: "" }); this.#path = path; this.#size = size; this.#mtime = mtime; this.#from = from; this.#to = to; this.#type = type; }
+    // (the type as given, as Chromium's, reported here; the File's own is empty, so a Blob made of it has type "", as
+    // Chromium's has; bun's File would add ";charset=utf-8" to a text type)
     get type() { return this.#type; }
     #bytes() { return snapshotBytes(this.#path, this.#size, this.#mtime, this.#from, this.#to); }
     get size() { return this.#to - this.#from; }
@@ -178,9 +186,12 @@ export function installOpfs(root, { quota = 2 ** 40 } = {}) {
     async bytes() { return new Uint8Array(await this.arrayBuffer()); }
     async text() { return Buffer.from(this.#bytes()).toString("utf8"); }
     slice(start = 0, end = this.size, contentType = "") {
-      const n = this.size, at = (v) => Math.max(0, Math.min(n, v < 0 ? n + v : v));
+      // (offsets as Web IDL's [Clamp] long long converts them: rounded half to even; the type kept only if it is all
+      // printable ASCII, else "", lowercased: as the File API and Chromium do)
+      const n = this.size, at = (v) => { const k = clampLong(v); return Math.max(0, Math.min(n, k < 0 ? n + k : k)); };
       const a = at(start), b = Math.max(a, at(end));
-      return new SnapshotFile(this.#path, this.name, this.#size, this.#mtime, this.#from + a, this.#from + b, String(contentType).toLowerCase());
+      const t = String(contentType);
+      return new SnapshotFile(this.#path, this.name, this.#size, this.#mtime, this.#from + a, this.#from + b, /^[\x20-\x7e]*$/.test(t) ? t.toLowerCase() : "");
     }
     stream() { const f = this; return new ReadableStream({ start(c) { try { c.enqueue(new Uint8Array(f.#bytes())); c.close(); } catch (e) { c.error(e); } } }); }
   }

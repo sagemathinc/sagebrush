@@ -212,7 +212,12 @@ try {
         const p = await d.getFileHandle("p", { create: true });
         { const w = await p.createSyncAccessHandle(); w.write(new Uint8Array([1, 2, 3, 4, 5]), { at: 0 }); w.close(); }
         const sl = (await p.getFile()).slice(1, 4, "text/plain"), got = [...new Uint8Array(await new Blob([sl]).arrayBuffer())];
-        check(JSON.stringify(got) === "[2,3,4]" && sl.type === "text/plain", "a slice put into a new Blob: its bytes and content type: " + JSON.stringify(got) + " " + JSON.stringify(sl.type));
+        check(JSON.stringify(got) === "[2,3,4]" && sl.type === "text/plain", "a slice put into a new Blob: its bytes, and the slice keeps its content type: " + JSON.stringify(got) + " " + JSON.stringify(sl.type));
+        const whole = await p.getFile(), zipSlice = whole.slice(0, 5, "application/zip");
+        check(new Blob([zipSlice]).type === "" && new Blob([sl]).type === "", "…but a Blob made of a slice has no type of its own (\"\", as Chromium's): " + JSON.stringify(new Blob([zipSlice]).type));
+        check(whole.slice(0, 2, "text/\u00e9").type === "" && whole.slice(0, 2, "text/plain\n").type === "" && whole.slice(0, 2, "TEXT/Plain").type === "text/plain", "a slice's type: one with characters outside printable ASCII is \"\", the rest lowercased");
+        const frac = whole.slice(1.5, 3.8);
+        check(frac.size === 2 && JSON.stringify([...new Uint8Array(await frac.arrayBuffer())]) === "[3,4]", "slice offsets as Web IDL converts them (rounded half to even): slice(1.5, 3.8) is [3,4], size 2: " + frac.size + " " + JSON.stringify([...new Uint8Array(await frac.arrayBuffer())]));
         await d.removeEntry("p");
       }
       err = await fails(() => laterPart.arrayBuffer());
@@ -242,8 +247,7 @@ try {
       {
         const busy = await spawn();
         const opened = await ask(busy, { op: "open", name: "race" });
-        const done = new Promise((ok) => { busy.onmessage = (ev) => ok(ev.data); });
-        busy.postMessage({ op: "busy", ms: 650 });
+        const done = ask(busy, { op: "busy", ms: 650 });
         await new Promise((r) => setTimeout(r, 310));
         err = await fails(async () => (await (await d.getFileHandle("race")).createSyncAccessHandle()).close());
         const r = await done;
