@@ -16,7 +16,10 @@
 //                                 as written}, page-order scoping's names in
 //                                 its code, shown as written in errors; `seed`: 64 hex digits,
 //                                 the run's entropy (RunHooks), and Python's
-//                                 random and numpy.random are reseeded from it)
+//                                 random and numpy.random are reseeded from it;
+//                                 `stopGroup`: a string naming the page's Run
+//                                 all it is part of: once a run of that group
+//                                 fails, the group's later runs are skipped)
 //      {id, interact, values}     an @interact control changed: rerun it
 //      {id, evaluate: {code, answer}, sage?, magma?, matlab?, seed?}  a board
 //                                 question's check, or a computed hint
@@ -60,7 +63,7 @@
 // whose function is running, whose output area should receive it.
 import { initParser, R, libDir, packageModuleNames, optionalModuleNames } from "./compile";
 import { typeName } from "./runtime/object";
-import { needsMore, completeIn, ipythonSyntax } from "./interactive";
+import { needsMore, completeIn, ipythonSyntax, ipythonCleanup } from "./interactive";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory } from "./magic-syntax";
 import { magmaToPython, MagmaSyntaxError, MagmaSession } from "./magma";
 import { magmaSessionRan } from "./magma-session";
@@ -164,6 +167,8 @@ export type StdinAnswer = string | null | { interrupted: true };
 export class LimitsError extends Error {}
 export function notebookSession(post: (m: any) => void, opts: { captureStreams?: boolean; init?: (R: any) => void; runs?: RunHooks; limit?: { item: number; run: number; displays: number }; limits?: LimitsText | Promise<LimitsText>; hooks?: SessionHooks; stdin?: (req: StdinRequest) => StdinAnswer; liveData?: (req: LiveRequest) => LiveAnswer | null } = {}): Session {
   let current: number | null = null;
+  // (the Run all groups (`stopGroup`) one of whose runs failed: the last few, a group's runs being queued together)
+  let failedGroups: string[] = [];
   let target: number | null = null;
   // (what the text being written is, when it is a run's error or its value: said with each of its stream messages, so
   //  a page can keep it as Jupyter's error or execute_result, and one that doesn't still shows the text: tagged)
@@ -451,7 +456,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   // (the Console's exit() and quit(), installed at its first run)
   let quitters = false;
   // Run Python, reporting an exception as a traceback on stderr; false if it raised.
-  function run(src: string, ns: any, mode: string, filename: string, o: { sage?: boolean; transform?: (tree: any) => void } = {}): boolean {
+  // (`count`: a cell's execution count, its own syntax error said as IPython says it, cellSyntaxError)
+  function run(src: string, ns: any, mode: string, filename: string, o: { sage?: boolean; transform?: (tree: any) => void } = {}, count: number | null = null): boolean {
     try {
       R.loader.exec(src, ns, mode, filename, o);
       return true;
@@ -481,7 +487,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       }
       // (a cell's renamed `_` names are shown as written)
       // (and page-order scoping's names, as written: the run's `scoped`)
-      let text = R.formatException(exc).replace(/\b_cell_[A-Za-z0-9]+(?=_\w)/g, "");
+      let text = cellSyntaxError(exc, R.formatException(exc), count).replace(/\b_cell_[A-Za-z0-9]+(?=_\w)/g, "");
       // A module Sagebrush does not include: the traceback, then why, in one sentence.
       if (ty.$mro.includes(R.T.ModuleNotFoundError) && typeof exc.name === "string" && exc.name !== "" && !moduleNames().includes(exc.name)) {
         text += `Sagebrush runs Python in this page, compiled to JavaScript: it includes numpy, parts of scipy, a subset of matplotlib.pyplot, ipywidgets and a subset of the standard library, and packages cannot be installed. '${exc.name}' is not included (yet).\n`;
@@ -580,6 +586,12 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     // Interrupt (the page wrote INTR[1]): runs queued before it are skipped
     // (admit: the cutoff, a stale Ctrl-C cleared, the cutoff again)
     if ((m.code !== undefined || m.interact !== undefined) && !admit(id)) {
+      post({ id, skipped: true });
+      return;
+    }
+    // (a Run all's later run, after one of its runs failed: skipped, as Jupyter's Run all stops at an error)
+    const stopGroup = typeof m.stopGroup === "string" ? m.stopGroup : null;
+    if (m.code !== undefined && stopGroup !== null && failedGroups.includes(stopGroup)) {
       post({ id, skipped: true });
       return;
     }
@@ -722,14 +734,14 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
           }
         };
         // (the code of %time and %timeit in the cell's tree first, so the rest applies to it too)
-        const magics = magicTransform(!!m.sage);
+        const magics = magicTransform(!!m.sage, code);
         const transform = (t: any) => { magics(t); if (inits.length) initialize(t); if (mangle) mangleLocals(t, mangle, { sage: !!m.sage }); if (scopedNames.length) restoreDefNames(t, scoped); };
         run(MAGIC_PRE, host, "exec", "<autoreload>");
         if (m.repl && !quitters) quitters = run(QUITTERS, host, "exec", "<site>");
         // (a reactive notebook's cell: _, __ and ___ are the values shown by the nearest cells above it that showed
         // one, `above` the keys of the cells above, nearest first; and what this cell shows is kept by its key)
         if (mangle) run(`try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, host, "exec", "<outputs>");
-        ok = run(ipythonSyntax(code, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform });
+        ok = run(ipythonSyntax(m.repl ? code : ipythonCleanup(code), !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform }, m.repl ? null : cellCount(m));
         if (mangle) shown = ranShown(mangle);
       }
       if (modeReady) run(FLUSH_FIGURES, host, "exec", "<figures>");
@@ -740,12 +752,19 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     // (the Console's session ends: any exit at a Python or Sage prompt, as CPython's; Magma's quit; and MATLAB's exit,
     // not Magma's errors, which end their cell with a failing status)
     const exited = !!m.repl && exitSeen !== null && (exitSeen || !(m.magma || m.matlab));
+    if (!ok && stopGroup !== null) {
+      if (!failedGroups.includes(stopGroup)) failedGroups = [...failedGroups.slice(-15), stopGroup];
+    }
     post({ id, done: true, ms: performance.now() - t0, ...(ok ? {} : { error: true }), ...(exited ? { exited: true } : {}), ...(changedNames.size ? { names: [...changedNames] } : {}), ...(evaluated !== null ? { evaluated } : {}), ...(modeReady !== null ? { mode: modeOf(m), modeReady } : {}), ...(shown !== null ? { shown } : {}), ...more });
     current = null;
   }
 
   // (the keys of the cells above a reactive cell, nearest first: the page's `above`, each a cell key as `mangle` is,
   // at most MAX_ABOVE; null when the page sends none, so _, __ and ___ stay the interpreter's)
+  // (the cell's execution count, the page's `count`: the number its run will show, In[N]; null when it sends none)
+  function cellCount(m: any): number | null {
+    return Number.isSafeInteger(m.count) && m.count >= 0 ? m.count : null;
+  }
   function aboveOf(m: any): string[] | null {
     if (!Array.isArray(m.above)) return null;
     return m.above.filter((k: unknown): k is string => typeof k === "string" && /^[A-Za-z0-9]{1,128}$/.test(k)).slice(0, MAX_ABOVE);
@@ -761,4 +780,35 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   }
 
   return { write, handle, ready, stats: () => ({ loaded: [...loaded], loads }) };
+}
+
+// (Python's str.isspace, one code point)
+const PY_SPACE = /^[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]$/u;
+/** A cell's own syntax error, IPython's way: a SyntaxError (IndentationError, _IncompleteInputError) raised compiling
+ * the cell, `text` its traceback as CPython formats it (`  File "<cell>", line L` and no frames), shown as IPython 9's
+ * ListTB shows one: `  Cell In[N], line L` with the cell's execution count N, the line stripped of the whitespace at
+ * both ends, and one caret under the offset counted from the line's indentation on, the whitespace before it kept
+ * (tabs too).  Checked against IPython 9.19 on CPython 3.14.  Anything else, or no count, keeps `text`.  Also the
+ * Jupyter kernel's (src/kernel.ts). */
+export function cellSyntaxError(exc: any, text: string, count: number | null): string {
+  if (count === null || !text.startsWith('  File "<cell>", line ') || !R.typeOf(exc).$mro.includes(R.T.SyntaxError)) return text;
+  const lines = text.split("\n");
+  // (CPython's line and carets, each indented four spaces, then the exception's own line(s))
+  let k = 1;
+  while (k < lines.length && lines[k].startsWith("    ")) k++;
+  const out = [`  Cell In[${count}], line ${String(R.str(exc.lineno))}`];
+  if (typeof exc.text === "string") {
+    const t: string[] = Array.from(exc.text as string);
+    let i = 0, j = t.length;
+    while (i < j && PY_SPACE.test(t[i])) i++;
+    while (j > i && PY_SPACE.test(t[j - 1])) j--;
+    out.push("    " + t.slice(i, j).join(""));
+    const off = exc.offset === null || exc.offset === undefined ? NaN : Number(exc.offset);
+    if (Number.isInteger(off)) {
+      // (text[i:offset - 1], as Python slices: a negative end counted from the end)
+      const end = off - 1 < 0 ? Math.max(0, t.length + off - 1) : off - 1;
+      out.push("    " + t.slice(i, end).map((c) => (PY_SPACE.test(c) ? c : " ")).join("") + "^");
+    }
+  }
+  return [...out, ...lines.slice(k)].join("\n");
 }
