@@ -43,7 +43,7 @@ await send("Page.addScriptToEvaluateOnNewDocument", { source: `
   window.Worker = class extends Worker { constructor(...args) { super(...args); started++; } };
   window.q = (s) => document.querySelector(s);
   window.surface = (name) => space3d.objects[0].parent.getObjectByName(name);
-  window.img = (name) => surface(name).material.map?.image;
+  window.img = (name) => surface(name)?.material.map?.image;
   window.pixels = (img) => {
     const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
     const g = c.getContext("2d"); g.drawImage(img, 0, 0);
@@ -66,7 +66,7 @@ await open();
 const ready = `document.querySelectorAll(".layers img").length === 3 && q(".halt").hidden && /ms|cached/.test(q(".layers").textContent)`;
 ok(await until(ready, 90000), "the three programs finish", await ev('q(".layers").textContent'));
 ok(await ev('widths.join() === "0,72,384" && surface("sky").visible && surface("sky").scale.x < space3d.camera.far'), "flat first, preview and full Julia set inside the far plane", await ev("widths"));
-ok(await ev('img("ground").width === 256 && space3d.objects.every(o => o.userData.side.map.image.width === 128)'), "MATLAB ground and Rule 110 sides");
+ok(await ev('img("ground")?.width === 256 && space3d.objects.every(o => o.userData.side.map.image.width === 128)'), "MATLAB ground and Rule 110 sides");
 ok(await ev('/fps/.test(q("[data-c=fps]").textContent) && document.querySelectorAll(".layers small").length === 3'), "fps and layer timings");
 // Several turns with the new sky in view. Looking changes only the direction, even between rendered frames.
 ok(await ev(`(async () => {
@@ -114,17 +114,17 @@ await ev('space3d.select("field"); q(".run").click()');
 // run's picture; a wrong picture still fails after the wait, with its pixels.
 const row = async (width, expected, label) => {
   const want = JSON.stringify(expected);
-  const shown = `!q(".run").disabled && q(".halt").hidden && img("ground").width === ${width} && img("ground").height === 1`;
+  const shown = `!q(".run").disabled && q(".halt").hidden && img("ground")?.width === ${width} && img("ground")?.height === 1`;
   const done = await until(`${shown} && JSON.stringify(pixels(img("ground"))) === ${JSON.stringify(want)}`, 30000);
   const got = done ? expected : await ev(`(${shown}) ? pixels(img("ground")) : null`);
-  ok(done, label, got ?? await ev('q(".runstate").textContent'));
+  ok(done, label, got ?? await ev('img("ground") ? q(".runstate").textContent : "no ground image"'));
 };
 await row(3, [68,1,84,255, 32,144,140,255, 253,231,36,255], "a scalar field through viridis");
 // Start a run only once the previous one is idle (a disabled Run ignores the
 // click), and wait until this run has begun, so the next check never reads
 // the previous run's state or picture.
 const run = async (text) => {
-  if (!await until('!q(".run").disabled && q(".stop").hidden', 30000)) ok(false, "the previous run finished", await ev('q(".runstate").textContent'));
+  if (!await until('!q(".run").disabled && q(".stop").hidden && q(".halt").hidden', 30000)) ok(false, "the previous run finished", await ev('q(".runstate").textContent'));
   await ev(`change(${JSON.stringify(text)}); q(".runstate").textContent = "queued"; q(".run").click()`);
   if (!await until('q(".runstate").textContent !== "queued"', 30000))
     ok(false, "the run started: " + text.split("\n")[0], await ev('q(".runstate").textContent'));
@@ -136,13 +136,13 @@ await row(2, [255,0,127,255, 0,255,0,255], "float RGB");
 await run("np.array([[[255,0,0,128],[0,255,0,255]]], dtype=np.uint8)");
 await row(2, [255,0,0,128, 0,255,0,255], "integer RGBA");
 await run('class Figure:\n    def _repr_svg_(self):\n        return \'<svg xmlns="http://www.w3.org/2000/svg" width="11" height="7"><rect width="11" height="7" fill="blue"/></svg>\'\nFigure()');
-ok(await until('img("ground").width === 11 && img("ground").height === 7 && q(".halt").hidden'), "an SVG figure");
+ok(await until('img("ground")?.width === 11 && img("ground")?.height === 7 && q(".halt").hidden'), "an SVG figure");
 await run("np.zeros((1500,1500))");
-ok(await until('q(".output").textContent.includes("MemoryError") && img("ground").width === 11 && !q(".run").disabled'), "a field over the decoded byte budget fails cleanly");
+ok(await until('q(".output").textContent.includes("MemoryError") && img("ground")?.width === 11 && !q(".run").disabled'), "a field over the decoded byte budget fails cleanly");
 await run("while True:\n    pass");
 ok(await until('!q(".stop").hidden && q(".runstate").textContent.includes("running")', 30000), "Stop offered on recompute", await ev('q(".runstate").textContent'));
 await ev('q(".stop").click()');
-ok(await until('q(".stop").hidden && img("ground").width === 11'), "Stop leaves the last good map in place");
+ok(await until('q(".stop").hidden && img("ground")?.width === 11'), "Stop leaves the last good map in place");
 ok(!errors.length, "no page errors", errors);
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

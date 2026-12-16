@@ -27,7 +27,7 @@
   "files": {
     "py/PIL/Image.py": "e5fe92c8215e5facfdd8aa1a3b227d0f6a49892749bb43e738a34802681398f7",
     "py/PIL/ImageColor.py": "95f34c908b17cd71e2f17929774e86afbbc63a89726fac029295cc3a32484a3a",
-    "py/PIL/ImageDraw.py": "b5a80b346b1260ce0324030c01f9b275f1dc88c72a9a0750a8386db218f7998c",
+    "py/PIL/ImageDraw.py": "89bf86a0af2a080e5875c5abcc8ad32513174f07888de2d4eebb9d5221d74413",
     "py/PIL/ImageFont.py": "b8e78c6bd89a49ee9635a969de1868de54b72337ffc80c5ef6949829331dcd37",
     "py/PIL/__init__.py": "0d933bae86efd5fb6befbf5a3192106c0fc1bf0d20d33ec922dac652544172cd",
     "py/PIL/_pil_font.py": "6082cb2d9e742bd0d80ef4a976499da44fdbc7f6bd6d4c19302637a6bdefb111",
