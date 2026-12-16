@@ -19,6 +19,16 @@
   "owner": "MATLAB interpolation",
   "row": "inv-21"
  },
+ "lib/_matlab_numeric.py :: funm_ :: is below TolTay (eps) relative, at most MaxTerms (250), then the block Parlett recurrence between the blocks. The named #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_numeric.py :: funm_ :: not supported (MaxSqrt and Display are accepted, Display ignored). exitflag is 1 when a #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+ },
  "lib/_matlab_numeric.py :: interp_method :: raise _err(\"%s: the '%s' method is not supported in Sagebrush.\" % (fname, method), \"Sagebrush:%s:unsupportedMethod\" % fname) #0": {
   "class": "coverage",
   "owner": "matlab",

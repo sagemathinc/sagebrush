@@ -470,14 +470,15 @@
       }
     },
     "SNS-hist-001": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-001",
+        "legend": null,
         "warnings": []
       }
     },
@@ -495,14 +496,15 @@
       }
     },
     "SNS-hist-003": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-003",
+        "legend": null,
         "warnings": []
       }
     },
@@ -520,14 +522,15 @@
       }
     },
     "SNS-hist-005": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-005",
+        "legend": null,
         "warnings": []
       }
     },
@@ -545,14 +548,15 @@
       }
     },
     "SNS-hist-007": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-007",
+        "legend": null,
         "warnings": []
       }
     },
@@ -570,14 +574,15 @@
       }
     },
     "SNS-hist-009": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-009",
+        "legend": null,
         "warnings": []
       }
     },
@@ -595,14 +600,15 @@
       }
     },
     "SNS-hist-011": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-011",
+        "legend": null,
         "warnings": []
       }
     },
@@ -620,14 +626,15 @@
       }
     },
     "SNS-hist-013": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-013",
+        "legend": null,
         "warnings": []
       }
     },
@@ -645,14 +652,15 @@
       }
     },
     "SNS-hist-015": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-015",
+        "legend": null,
         "warnings": []
       }
     },
@@ -670,14 +678,15 @@
       }
     },
     "SNS-hist-017": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-017",
+        "legend": null,
         "warnings": []
       }
     },
@@ -695,14 +704,15 @@
       }
     },
     "SNS-hist-019": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.histplot's cumulative, element, fill and multiple options); a gap, not a wrong value.",
+      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name ('Axes' object has no attribute 'lines': matplotlib's Axes.lines); a gap, not a wrong value.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-hist-019",
+        "legend": null,
         "warnings": []
       }
     },
