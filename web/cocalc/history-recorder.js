@@ -64,7 +64,7 @@ export class HistoryRecorder {
   writable() {
     const s = this.store;
     return !this.closed && !this.session.lapsed && this.session.caps?.write !== false &&
-      s?.writes !== false && !s?.closed && !s?.paused && !s?.diskSeen?.()?.missing &&
+      s?.writes !== false && !s?.discardingHistory && !s?.closed && !s?.paused && !s?.diskSeen?.()?.missing &&
       !["readOnly", "refused", "missing"].includes(s?.state);
   }
   // Size checks run off the editor's change stack. Activity never pushes either deadline back.
@@ -101,6 +101,17 @@ export class HistoryRecorder {
   flush() { return this.run("flush"); }
   seal() { return this.run("seal"); }
   hasUnsealed() { return this.open.length > 0 || this.fresh().length > 0; }
+  // Discard supplies its existing deadline. A switch has its own save allowance.
+  async waitForSave(deadline) {
+    const s = this.store;
+    let off, timer;
+    const settled = new Promise((resolve) => {
+      off = s.onState?.(() => { if ((!s.pending && !s.inflight) || !this.writable()) resolve(); });
+    });
+    deadline ??= new Promise((resolve) => { timer = this.env.setTimeout(resolve, this.env.retireWaitMs ?? 10_000); });
+    try { await Promise.race([settled, deadline]); }
+    finally { off?.(); this.env.clearTimeout(timer); }
+  }
   // Stop listening at the switch. Give a coalesced or in-flight save time to
   // land before the final seal, without keeping a stuck store alive forever.
   async retire() {
@@ -111,16 +122,16 @@ export class HistoryRecorder {
     this.reset();
     this.finalPatches = [...this.history.patches()];
     const s = this.store;
+    let sealTimer;
     try {
-      if (s?.pending || s?.inflight) {
-        await new Promise((resolve) => {
-          const finish = () => { off?.(); this.env.clearTimeout(timer); resolve(); };
-          const timer = this.env.setTimeout(finish, this.env.retireWaitMs ?? 10_000);
-          const off = s.onState?.(() => { if ((!s.pending && !s.inflight) || !this.writable()) finish(); });
+      if (s?.pending || s?.inflight) await this.waitForSave();
+      if (this.writable() && !s?.pending && !s?.inflight) {
+        const deadline = new Promise((resolve) => {
+          sealTimer = this.env.setTimeout(resolve, this.env.historySealMs ?? 10_000);
         });
+        await Promise.race([this.seal(), deadline]);
       }
-      if (this.writable() && !s?.pending && !s?.inflight) await this.seal();
-    } finally { this.close(); }
+    } finally { this.env.clearTimeout(sealTimer); this.close(); }
   }
 
   // Recheck priority after asynchronous compression and before any project write.
@@ -176,8 +187,15 @@ export class HistoryRecorder {
     let entries;
     try { entries = await this.files.list(dir); }
     catch (e) { if (e?.code !== "NOT_FOUND") throw e; entries = []; }
-    const paths = entries.filter((e) => !e.isDir && !e.isSymlink && /^(seg|open)-[^/]+\.json\.gz$/.test(e.name))
-      .map((e) => `${dir}/${e.name}`);
+    const candidates = entries.filter((e) => !e.isDir && !e.isSymlink && /^(seg|open)-[^/]+\.json\.gz$/.test(e.name));
+    // Bound version requests even in an overfull folder. Open files have no
+    // timestamp in their names, so keep them ahead of dated segments.
+    if (candidates.length > 4 * MAX_FILES) {
+      const first = (e) => e.name.startsWith("open-") ? Infinity : parseInt(e.name.slice(4), 10) || 0;
+      candidates.sort((a, b) => first(b) - first(a));
+      candidates.length = 4 * MAX_FILES;
+    }
+    const paths = candidates.map((e) => `${dir}/${e.name}`);
     const versions = [];
     for (let i = 0; i < paths.length; i += 64) {
       if (!this.available()) throw { code: "PAUSED" };

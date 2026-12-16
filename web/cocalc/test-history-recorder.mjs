@@ -344,17 +344,61 @@ await row("history readiness has a deadline and unwritable sessions never wait",
   }
 });
 
+for (const mode of ["lapsed", "read-only"]) {
+  await row("strict seal refuses unsealed history when " + mode, async () => {
+    const f = fakeSession(), env = clock();
+    const store = new CocalcProjectStore({ ...f, env, path, writes: true });
+    store.attachHistory(Promise.resolve(historyOf(envelope(0))));
+    await store.historyReady;
+    if (mode === "lapsed") f.lapse("EXAM_MODE");
+    else f.session.caps.write = false;
+    await assert.rejects(store.sealHistory({ strict: true }), { code: "HISTORY_UNSAVED" });
+    store.close();
+    assert.deepEqual(f.calls, {});
+    assert.equal(env.jobs.size, 0);
+  });
+}
+
+for (const mode of ["strict seal", "retire"]) {
+  await row(mode + " stops waiting for a hung create at the deadline", async () => {
+    const f = fakeSession(), env = clock(), started = Promise.withResolvers();
+    env.historySealMs = 19;
+    f.files.create = () => { started.resolve(); return new Promise(() => {}); };
+    const store = new CocalcProjectStore({ ...f, env, path, writes: true });
+    const history = historyOf(envelope(0));
+    store.attachHistory(Promise.resolve(history));
+    await store.historyReady;
+    await env.advance(0); // finish the size check before blocking the folder queue
+    const r = store.recorder;
+    let result;
+    const work = mode === "strict seal" ? store.sealHistory({ strict: true }) : r.retire();
+    work.then(() => result = "done", (e) => result = e.code);
+    await started.promise;
+    await env.advance(18);
+    assert.equal(result, undefined);
+    await env.advance(1); await Promise.resolve();
+    assert.equal(result, mode === "strict seal" ? "HISTORY_UNSAVED" : "done");
+    store.close();
+    assert.ok(r.closed);
+    assert.equal(history.listeners.size + env.jobs.size + env.events.size, 0);
+  });
+}
+
 await row("retire gives up a stuck pending save and releases its listener", async () => {
   const listeners = new Set();
   const store = { pending: {}, onState(f) { listeners.add(f); return () => listeners.delete(f); } };
   const t = setup({ store, initial: [envelope(0)] });
   t.env.retireWaitMs = 25;
+  let seals = 0;
+  const seal = t.r.seal.bind(t.r);
+  t.r.seal = () => { seals++; return seal(); };
   const done = t.r.retire();
   await t.env.advance(24);
   assert.equal(t.r.closed, false);
   await t.env.advance(1);
   await done;
   assert.ok(t.r.closed);
+  assert.equal(seals, 0, "never queue a seal behind a pending notebook save");
   assert.equal(listeners.size + t.env.jobs.size + t.io.length, 0);
 });
 
@@ -375,6 +419,19 @@ await row("fresh client skips both sealed and open ids and preserves authorship"
     [["id0", "A"], ["id2", "B"], ["id1", "A"]]);
   await reopen(t, historyOf(envelope(0), envelope(1), envelope(2))).seal();
   assert.equal(t.disk.size, 3);
+});
+await row("seed bounds version checks before sorting by mtime, keeping open and newest names", async () => {
+  const t = setup(), checked = [], bytes = gzipSync("{}");
+  const seg = (n) => dir + "seg-" + n + "-other-0.json.gz";
+  for (let i = 0; i < 2000; i++) t.touch(seg(i), bytes);
+  t.touch(dir + "open-other.json.gz", bytes);
+  const versions = t.files.versions;
+  t.files.versions = (paths) => { checked.push(...paths); return versions(paths); };
+  await t.r.seed();
+  assert.ok(checked.length >= 256 && checked.length <= 4 * 256, checked.length + " version checks");
+  assert.ok(checked.includes(dir + "open-other.json.gz"));
+  assert.ok(checked.includes(seg(1999)) && !checked.includes(seg(99)));
+  assert.equal(t.calls.read, 256);
 });
 await row("seed newest first, skipping corrupt, oversized and unrelated files", async () => {
   const t = setup({ initial: [envelope(0)] });
@@ -409,6 +466,30 @@ for (const [limit, count] of [["256 files", 256], ["20 MiB compressed", 5], ["64
     else assert.equal(b.seq, 1);
   });
 }
+for (const compressed of [false, true]) {
+  await row("seed rejects the file crossing " + (compressed ? "20 MiB compressed" : "64 MiB unpacked") + " and stops", async () => {
+    const t = setup({ initial: [envelope(0)] });
+    const crossing = dir + "open-crossing.json.gz";
+    t.touch(dir + "open-older.json.gz", gzipSync("{}"));
+    t.touch(crossing, await t.r.pack(t.r.fresh(), false));
+    // Newer files leave too little room for this otherwise valid envelope.
+    if (compressed) {
+      for (let i = 0; i < 5; i++) t.touch(dir + "open-" + i + ".json.gz", new Uint8Array(4 * MiB - 1));
+      // The file grew between versions and read.
+      const versions = t.files.versions;
+      t.files.versions = async (paths) => (await versions(paths)).map((v) => v.path === crossing ? { ...v, size: 1 } : v);
+    } else {
+      const bytes = gzipSync(" ".repeat(32 * MiB - 3) + "{}");
+      for (let i = 0; i < 2; i++) t.touch(dir + "open-" + i + ".json.gz", bytes);
+    }
+    const reads = [], read = t.files.read;
+    t.files.read = (p) => { reads.push(p); return read(p); };
+    await t.r.seed();
+    assert.equal(reads.length, compressed ? 6 : 3);
+    assert.equal(reads.at(-1), crossing);
+    assert.deepEqual(t.r.fresh().map((e) => e.time), ["id0"]);
+  });
+}
 for (const count of [true, false]) {
   await row("concurrent creates recheck " + (count ? "256 files" : "20 MiB") + " and stop without deleting", async () => {
     const t = setup({ initial: [envelope(0)] });
@@ -435,6 +516,34 @@ for (const count of [true, false]) {
     await t.r.seal();
     assert.equal(t.sealed().length, 2);
     assert.equal(t.io.length, 2);
+  });
+}
+for (const lost of [false, true]) {
+  await row(lost ? "lost create reply: stop at 257 on verification" : "post-create check accepts exactly 256 files", async () => {
+    const t = setup({ initial: [envelope(0)] });
+    for (let i = 0; i < 255; i++) t.touch(dir + i, "");
+    if (lost) {
+      const create = t.files.create;
+      t.files.create = async (...args) => {
+        await create(...args);
+        t.files.create = create;
+        t.touch(dir + "concurrent", "");
+        throw { code: "OFFLINE" };
+      };
+    }
+    await t.r.seal();
+    if (lost) {
+      assert.equal(t.r.seq, 0);
+      await t.r.seal();
+      assert.match(t.r.notice, /folder limit/);
+    } else assert.equal(t.r.notice, null);
+    assert.equal(t.r.seq, 1);
+    assert.equal(t.disk.size, lost ? 257 : 256);
+    t.disk.delete(dir + "0");
+    t.disk.delete(dir + "1");
+    t.history.add(envelope(1));
+    await t.r.seal();
+    assert.equal(t.sealed().length, lost ? 1 : 2);
   });
 }
 await row("retire (a switch): the open segment is sealed into the chain before the writer closes", async () => {

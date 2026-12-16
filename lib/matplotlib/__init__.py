@@ -585,6 +585,7 @@ _VALIDATE = {
 _DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation", "date.converter", "date.epoch"}) | {
     "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi",
     "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi", "savefig.pad_inches",
+    "patch.facecolor",
 }
 
 _DEFAULTS = []
@@ -677,6 +678,6 @@ def __getattr__(name):
 
 
 try:
-    __import__("_not_yet").install(__name__, "animation", "cm", "gridspec", "image", "legend", "patches", "pyplot", "text", "transforms", "style")
+    __import__("_not_yet").install(__name__, "animation", "axes", "cm", "figure", "gridspec", "image", "legend", "lines", "patches", "pyplot", "text", "transforms", "style")
 except ImportError:  # (this file under CPython, loaded by path: no hook to install)
     pass

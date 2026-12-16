@@ -1463,6 +1463,9 @@ class PolynomialRing_padic_:
         return self(1)
 
     def __call__(self, x=0):
+        if isinstance(x, dict):
+            from _sage_poly import _dict_coeffs
+            return Polynomial_padic(self, _dict_coeffs(self._base, x, indexed=True, padic=True))
         if isinstance(x, Polynomial_padic):
             if x._R is self:
                 return x

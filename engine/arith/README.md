@@ -20,8 +20,13 @@ same natively and in WebAssembly.
 Multimodular and p-adic algorithms are fast but easy to get subtly wrong.
 Each result is either checked exactly or rests on a proven bound:
 
-- **Solving and inverses:** `solve` returns X = N/d only after checking
-  A N = d B exactly over Z.
+- **Solving and inverses:** Dixon lifting returns X = N/d only after checking
+  A N = d B exactly over Z. For small systems with
+  one right-hand side, CRT instead recovers the determinant and Cramer
+  numerators up to a proven Hadamard bound.
+- **Small determinants and reduced row echelon forms:** fraction-free
+  elimination uses checked i128 arithmetic. Any overflow restarts on
+  the general path.
 - **Determinant:**
   - the denominator of a solve with a random right-hand side is a divisor
     d of det A;

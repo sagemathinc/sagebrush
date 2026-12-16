@@ -244,6 +244,9 @@ class PolynomialRing_nf_:
             sage: R([1, a, 2]), R(a + 1), R(x^2 - 3), R('y^2 + a')
             (2*y^2 + a*y + 1, a + 1, y^2 - 3, y^2 + a)
         """
+        if isinstance(x, dict):
+            from _sage_poly import _dict_coeffs
+            return Polynomial_nf(self, _dict_coeffs(self._base, x, indexed=True))
         if isinstance(x, Polynomial_nf):
             if x._ring is self:
                 return x
@@ -251,9 +254,12 @@ class PolynomialRing_nf_:
         if isinstance(x, (list, tuple)):
             return Polynomial_nf(self, list(x))
         if isinstance(x, str):
-            env = {self._name: self.gen(), self._base._name: self._base.gen(), "__builtins__": {}}
-            r = eval(x.replace("^", "**"), env)
-            return self(r)
+            # (integer literals are field elements, so that '1/10' is exact,
+            # not a float; the ring's variable wins over the field's
+            # generator when they share a name, as in Sage)
+            import _sage_ff
+            K = self._base
+            return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals=True))
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
             return Polynomial_nf(self, x.list())
         return Polynomial_nf(self, [x])
@@ -805,10 +811,17 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y^2 + a*y + 1)(a), (y + a)(y^2)
             (11, y^2 + a)
         """
-        if kwds:
+        if args:
+            # (a value given by position wins over a keyword, as Sage: f(2, x=None)
+            # is f(2) (Codex's review of #11295))
+            (x,) = args
+        elif kwds:
             x = kwds.get(self._ring._name, self._ring.gen())
         else:
             (x,) = args
+        if x is None:
+            # (Sage: f(None) is f, a constant or not)
+            return self
         _refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)

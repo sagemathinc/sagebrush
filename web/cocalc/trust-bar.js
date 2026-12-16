@@ -21,6 +21,7 @@
 // lapses the bar offers Download (the page's own, o.onDownload) and "Sign out and discard what isn't saved", which
 // asks once more, then deletes every draft and copy in this origin, unconfirmed ones included, the local history, and
 // the session (#5969). Notebooks kept only in this browser's own workspace are never touched, and the bar says so.
+import { ENTRY_WRITES } from "./entry-boot.js";
 import { Drafts, idbKv } from "./drafts.js";
 
 /** Whether this page is the per-project CoCalc entry. */
@@ -239,6 +240,10 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     //  "discarded" discarded every stored draft)
     let ended = false, stage = "start";
     try {
+      // Save any history still in memory before the confirmed discard.
+      if (store?.historyReady && !session.lapsed && session.caps?.write !== false) await store.sealHistory();
+      // A timed-out seal may still be preparing a write, or history may open during cleanup.
+      if (store?.writes) store.discardingHistory = true;
       // (the session marker first (web/cocalc/drafts.js): from then on no tab of this project keeps a draft, not even
       //  an autosave already queued, so the one scan after it finds every draft there is; nothing after the session
       //  goes touches this computer's storage, so a done sign-out is never reported as not done)
@@ -264,6 +269,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       //  discard is enabled again, for when this tab keeps edits not saved)
       if (outElsewhere && !outBefore) { discard.disabled = false; return; }
       // (not signed out: drafts may be kept again, and the editor edited again, as before)
+      if (store?.writes) store.discardingHistory = false;
       if (ended) d.startSession().catch(() => {});
       lock(false);
       if (!gone) {
@@ -348,7 +354,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
         await step(store.clearOrigin());
       } else {
         // (nothing open: the same clearing as store.clearOrigin, over the whole origin's drafts)
-        d = drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "", account: session.account?.account_id });
+        d = drafts ?? new Drafts({ clearPlaceholders: ENTRY_WRITES, kv: idbKv(), project: session.projectId, path: "", tab: "", account: session.account?.account_id });
         stage = "check";
         if (await step(d.unconfirmed(placement()))) throw unconfirmed();
         stage = "clear";
