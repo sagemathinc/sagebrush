@@ -1177,7 +1177,10 @@ def formatC(sess, call, args):
     if digits is MISSING or digits is NULL or x.type == "character":
         digits = None
     else:
-        digits = _int1(digits, "formatC(digits =)")
+        # (a negative fraction is negative, not 0: R 4.5.3, formatC(1/3, digits = -0.5) is "0.333333")
+        negative = isinstance(digits, RVector) and digits.type == "double" and len(digits.data) == 1 and \
+            digits.data[0] is not None and -math.inf < digits.data[0] < 0
+        digits = -1 if negative else _int1(digits, "formatC(digits =)")
     form = _arg(args, "format")
     form = None if form is MISSING or form is NULL else _string1(form, "formatC(format =)", call)
     mark = _big_mark(args, "formatC", call)
@@ -1220,6 +1223,10 @@ def formatC(sess, call, args):
                 raise RError("width cannot be zero", call)
             width = d
     width = width or 0
+    # (format "d" at digits 0 and a width within 8 either way keeps at most 10 characters of a number's text, cut
+    # before any big.mark: R 4.5.3, formatC(-1234567890L, digits = 0) is "-123456789", with flag = "+" 1234567890L
+    # is "+123456789", with big.mark = "," "-123,456,789"; width = 9 or -9, digits = 1, or no digits keep it whole)
+    cut = form == "d" and digits == 0 and abs(width) <= 8
     # (strings, NA, NaN and Inf are left-justified only by a flag of exactly "-" or a negative width: R 4.5.3,
     # formatC(c(1, NA), flag = "-0", width = 5) is "1    " "   NA", flag = "-" "1    " "NA   ")
     words_left = flag == "-" or width < 0
@@ -1256,6 +1263,8 @@ def formatC(sess, call, args):
         field = 0 if zeros_right or mark else width
         if form == "d":
             result = _int_pieces(int(e), flag, field, prec, "d")
+            if cut and _pieces_len(result) > 10:
+                result = ["".join(_piece(p) for p in result)[:10]]
         elif form == "fg":
             result = _fixed_significant(float(e), flag, field, prec)
         else:
