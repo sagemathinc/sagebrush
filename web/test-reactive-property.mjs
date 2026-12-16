@@ -152,7 +152,9 @@ const cellOf = (kind, u, k) => {
   const k2 = kind.startsWith("updater") ? "updater" : kind;
   return { kind: k2, code, u, data: kind.startsWith("updater") || kind === "reader-data", writer: kind === "writer" };
 };
-const KINDS = ["value", "value", "setter-val", "setter-val", "reader-rate", "reader-rate", "reader-from", "reader-child", "reader-cfg", "reader-pa", "reader-pb", "setter-rate", "setter-rate", "setter-cfg", "setter-dep",
+// (the first cell: `data`, and `val` for the setters fed by it; with a manual writer of report.txt, or not)
+const definerCode = (writer, v) => `data = {}\nval = ${v}${writer ? '\nwith open("report.txt", "w") as fh0:\n    fh0.write("Original")' : ""}`;
+const KINDS = ["value", "value", "setter-val", "setter-val", "setter-val", "reader-rate", "reader-rate", "reader-from", "reader-child", "reader-cfg", "reader-pa", "reader-pb", "setter-rate", "setter-rate", "setter-cfg", "setter-dep",
   "updater-rate", "updater-rate", "updater-pa", "reader-data", "writer", "writer"];
 const EDIT_KINDS = [...KINDS, "no-setter", "no-setter"];
 // A seed's notebook and its actions, data only (each action's cell numbers are taken modulo the cells there are then)
@@ -160,8 +162,8 @@ const generate = (seed) => {
   const rand = rng(seed);
   let u = 0;
   const first = rand() < 0.4
-    ? { kind: "definer", code: `data = {}\nval = 1\nwith open("report.txt", "w") as fh0:\n    fh0.write("Original")`, u: u++, data: true, writer: true, manual: true }
-    : { kind: "definer", code: "data = {}\nval = 1", u: u++, data: true, writer: false, manual: rand() < 0.25 };
+    ? { kind: "definer", code: definerCode(true, 1), u: u++, data: true, writer: true, manual: true }
+    : { kind: "definer", code: definerCode(false, 1), u: u++, data: true, writer: false, manual: rand() < 0.25 };
   const cells = [first];
   const count = 3 + Math.floor(rand() * 4);
   while (cells.length < count) cells.push({ ...cellOf(pick(rand, KINDS), u++, 2 + Math.floor(rand() * 4)), manual: rand() < 0.2 });
@@ -192,13 +194,15 @@ const moduleFiles = (f) => ({
   "/pb.py": `import dep\nbonus = dep.factor + ${f.B}`,
 });
 const fileOf = { S: "/store/__init__.py", F: "/dep.py", B: "/pb.py" };
+// (the cells defining val: the first, and the value cells)
+const valueCells = (cells) => cells.flatMap((c, i) => (i === 0 || c.kind === "value" ? [i] : []));
 // (the cell an edit, a deletion or a move acts on: never the first, `data`'s definer)
 const kOf = (a, cells) => 1 + (a.k % Math.max(1, cells.length - 1));
 const say = (a, cells) => ({
   module: () => `edit ${fileOf[a.which]} (${a.which === "S" ? "rate" : a.which === "F" ? "factor" : "bonus"} ${a.value})`,
   edit: () => `edit cell ${kOf(a, cells) + 1} to ${cellOf(a.kind, a.u, a.value).code.replace(/\n/g, "; ")} and run it`,
   run: () => `Run cell ${(a.k % cells.length) + 1}`,
-  value: () => { const vs = cells.flatMap((c, i) => (c.kind === "value" ? [i] : [])); return vs.length ? `edit cell ${vs[a.k % vs.length] + 1} to val = ${a.value} and run it` : "(no value cell)"; },
+  value: () => { const vs = valueCells(cells), k = vs[a.k % vs.length]; return `edit cell ${k + 1} to define val = ${a.value} and run it`; },
   stale: () => "Run stale",
   all: () => "Run all",
   draft: () => `draft ${a.n} of report.txt`,
@@ -251,10 +255,8 @@ const play = async (spec, actions, log = []) => {
       // running the family again)
       may = new Set([cells[k].u, ...(cells[k].data || was.data ? [cells[0].u] : [])]);
     } else if (a.t === "value") {
-      const vs = cells.flatMap((c, i) => (c.kind === "value" ? [i] : []));
-      if (!vs.length) continue;
-      const k = vs[a.k % vs.length];
-      cells[k] = { ...cells[k], code: `val = ${a.value}` };
+      const vs = valueCells(cells), k = vs[a.k % vs.length];
+      cells[k] = { ...cells[k], code: k === 0 ? definerCode(cells[0].writer, a.value) : `val = ${a.value}` };
       did.valueEdited = true;
       await set([...Array(k).fill(null), cells[k].code]);
       await ev(`sagebrush.notebook.run(sagebrush.notebook.cells()[${k}]).then(() => true)`);
