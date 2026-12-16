@@ -20,7 +20,7 @@
 //   sprig   Sprig's start, checked last (design/sprig-mvp.md §6.1)
 // that it is in; files no start uses are grouped by family (sage-more,
 // matlab-more, magma-more; MATLAB's sparse LU, _matlab_lu and _matlab_colamd,
-// is matlab-lu) or are a group of their own (mod-<name>: a
+// is matlab-lu, and its matrix functions, _matlab_matfun, matlab-matfun) or are a group of their own (mod-<name>: a
 // top-level module or package, its name in lowercase letters, digits and
 // "-"; scipy.special, scipy.stats and scipy.optimize are mod-scipy-special,
 // mod-scipy-stats and mod-scipy-optimize, apart from scipy's other submodules;
@@ -119,6 +119,10 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // (MATLAB's data analysis and signal functions, imported only by those built-ins' first call: their own group;
   // one lazy group per MATLAB family, design/matlab.md)
   if (top === "_matlab_data") return "matlab-data";
+  // (MATLAB's matrix functions, sqrtm, logm, funm and expm's triangular case, imported only by those built-ins:
+  // their own group, so that matlab-more's other users don't fetch them; one lazy group per MATLAB family,
+  // design/matlab.md)
+  if (top === "_matlab_matfun") return "matlab-matfun";
   if (/^_matlab/.test(top)) return "matlab-more";
   if (/^_magma/.test(top)) return "magma-more";
   // (scipy.special, scipy.stats and scipy.optimize: each a group of its own,
