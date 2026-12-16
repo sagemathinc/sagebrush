@@ -788,6 +788,8 @@ export class Reactive {
       this.outcome.delete(id);
       this.files.delete(id);
       this.shown.delete(id);
+      // (and its run record: put back with the same ID, whether it shows a value is unknown until it runs again, #5603)
+      this.graph.forgetRan(id);
     }
     this.graph.setShown(this.shown);
     for (const id of ids) if (!this.registered.has(id)) changed.add(id);

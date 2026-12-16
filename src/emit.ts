@@ -691,18 +691,56 @@ export class Emitter {
       return `(${pre.join(", ")}, typeof ${t} === "function" ? ${t}(${args.join(", ")}) : callObj(${t}, [${args.join(", ")}]))`;
     }
     const fn = callee ?? this.ex(f);
-    const pos = this.items(e.args);
-    const names: string[] = [], values: string[] = [], maps: string[] = [];
+    // (a lone *iterable: unpacked when the call is made, after the keywords, as CPython's CALL_FUNCTION_EX)
+    const lone = e.args.length === 1 && e.args[0].k === "Starred" ? this.ex(e.args[0].value) : null;
+    const pos = lone ?? this.items(e.args);
+    const names: string[] = [], codes: string[] = [];
     for (const k of e.keywords) {
-      if (k.arg === null) maps.push(this.ex(k.value));
-      else {
+      if (k.arg !== null) {
         if (names.includes(q(k.arg))) this.fail(`keyword argument repeated: ${k.arg}`, e.line);
         names.push(q(k.arg));
-        values.push(this.ex(k.value));
       }
+      codes.push(this.ex(k.value));
     }
-    if (maps.length === 0) return `callKw(${fn}, ${pos}, [${names.join(", ")}], [${values.join(", ")}])`;
-    return `callEx(${fn}, ${pos}, [${names.join(", ")}], [${values.join(", ")}], [${maps.join(", ")}])`;
+    const ft = this.temp(), pt = this.temp();
+    const args = lone === null ? pt : `R.starArgs(${pt}, ${ft})`;
+    if (!e.keywords.some((k) => k.arg === null)) {
+      if (lone === null) return `callKw(${fn}, ${pos}, [${names.join(", ")}], [${codes.join(", ")}])`;
+      const vt = this.temp();
+      return `(${ft} = ${fn}, ${pt} = ${pos}, ${vt} = [${codes.join(", ")}], callKw(${ft}, ${args}, [${names.join(", ")}], ${vt}))`;
+    }
+    // (with a ** mapping: the callee, the positional arguments, then the keywords in the order written, as CPython
+    // builds the call's keywords dict: a mapping merged as soon as it is evaluated, keywords written together added
+    // once all are evaluated; each expression emitted once)
+    const nt = this.temp(), vt = this.temp();
+    const steps = [`${ft} = ${fn}`, `${pt} = ${pos}`, `${nt} = []`, `${vt} = []`, ...this.kwSteps(e.keywords, (i) => codes[i], nt, vt, ft)];
+    return `(${steps.join(", ")}, ${lone === null ? "" : `${pt} = ${args}, `}R.kwDone(${nt}, ${ft}), callKw(${ft}, ${pt}, ${nt}, ${vt}))`;
+  }
+
+  // A call's keywords, as CPython's codegen_subkwargs: each run of k=v evaluated (codes, emitted once), then added
+  // (R.kwAdds); each ** mapping merged as soon as it is evaluated (R.kwMerge)
+  // (code(i): keyword i's expression, asked for in the order written; out: each step, as it is made, so a statement
+  // an expression's code writes comes before the steps after it)
+  kwSteps(keywords: A.Keyword[], code: (i: number) => string, nt: string, vt: string, f: string, out?: (step: string) => void): string[] {
+    const steps: string[] = [];
+    const put = out ?? ((x: string) => void steps.push(x));
+    let gn: string[] = [], gv: string[] = [];
+    const flush = () => {
+      if (gn.length) put(`R.kwAdds(${nt}, ${vt}, [${gn.join(", ")}], [${gv.join(", ")}], ${f})`);
+      gn = [];
+      gv = [];
+    };
+    keywords.forEach((k, i) => {
+      if (k.arg === null) {
+        flush();
+        put(`R.kwMerge(${nt}, ${vt}, ${code(i)}, ${f})`);
+      } else {
+        gn.push(q(k.arg));
+        gv.push(code(i));
+      }
+    });
+    flush();
+    return steps;
   }
 
   // globals(), locals(), vars(), dir(), eval() and exec() need the caller's
@@ -748,17 +786,17 @@ export class Emitter {
     // (at a module's top level, with a lazy namespace's names not loaded yet, Sage mode's session's: R.dirModule)
     if (f.id === "dir") return scope.kind === "module" ? "R.dirModule($g)" : `sortedKeys(${localsExpr()})`;
     if (unpacked) {
-      const names: string[] = [], values: string[] = [], maps: string[] = [];
-      const pos = this.items(e.args);
-      for (const k of e.keywords) {
-        if (k.arg === null) maps.push(this.ex(k.value));
-        else {
-          names.push(q(k.arg));
-          values.push(this.ex(k.value));
-        }
-      }
+      // (the positional arguments, then each keyword in the order written, a ** mapping merged as soon as it is
+      // evaluated, as plainCall's: a later keyword's expression runs after it)
+      const pt = this.temp(), nt = this.temp(), vt = this.temp();
+      const lone = e.args.length === 1 && e.args[0].k === "Starred";
+      const steps = [`${pt} = ${lone ? this.ex((e.args[0] as any).value) : this.items(e.args)}`, `${nt} = []`, `${vt} = []`];
+      const builtin = `R.introFn(${q(f.id)})`;
+      steps.push(...this.kwSteps(e.keywords, (i) => this.ex(e.keywords[i].value), nt, vt, builtin));
+      if (lone) steps.push(`${pt} = R.starArgs(${pt}, ${builtin})`);
+      steps.push(`R.kwDone(${nt})`);
       const callerLocals = scope.kind === "module" ? "null" : `() => ${localsExpr()}`;
-      return `R.introCall(${q(f.id)}, ${pos}, [${names.join(", ")}], [${values.join(", ")}], [${maps.join(", ")}], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B)`;
+      return `(${steps.join(", ")}, R.introCall(${q(f.id)}, ${pt}, ${nt}, ${vt}, [], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B))`;
     }
     if (n < 1 || n > 3) return null;
     const slots: (A.Expr | undefined)[] = [...e.args];
@@ -1362,17 +1400,24 @@ export class Emitter {
     const decs = this.evalDecorators(st.decorators).map((d) => (d as any).id as string);
     const scope = this.fn.scope.child(st);
     const bases = this.items(st.bases);
-    const kwNames = st.keywords.filter((k) => k.arg !== null).map((k) => q(k.arg!));
-    const kwValues = st.keywords.filter((k) => k.arg !== null).map((k) => this.ex(k.value));
     // (the builtins' __build_class__ first, CPython's LOAD_BUILD_CLASS,
     // before the bases and the body)
     const bc = this.temp();
     this.w(`${bc} = R.buildClassOf($B);`);
     const b = this.temp();
     this.w(`${b} = ${bases};`);
-    // (the keywords before the body, as __build_class__'s arguments)
-    const kv = this.temp();
-    this.w(`${kv} = [${kwValues.join(", ")}];`);
+    // (the keywords before the body, as __build_class__'s arguments: each in the order written, a ** mapping merged
+    // as soon as it is evaluated, as a call's)
+    const kn = this.temp(), kv = this.temp();
+    this.w(`${kn} = []; ${kv} = [];`);
+    const seenKw = new Set<string>();
+    for (const k of st.keywords) {
+      if (k.arg === null) continue;
+      if (seenKw.has(k.arg)) this.fail(`keyword argument repeated: ${k.arg}`, st.line);
+      seenKw.add(k.arg);
+    }
+    this.kwSteps(st.keywords, (i) => this.ex(st.keywords[i].value), kn, kv, bc, (step) => this.w(`${step};`));
+    if (st.keywords.some((k) => k.arg === null)) this.w(`R.kwDone(${kn}, ${bc});`);
     const { lines, decls } = this.nested(scope, "", null, [], () => {
       const body = st.body;
       this.w(`$ns.set("__module__", R.classModuleIn($ns, $G, $B)); $ns.set("__qualname__", ${q(scope.qualname)}); $ns.set("__firstlineno__", ${st.line});`);
@@ -1404,7 +1449,7 @@ export class Emitter {
     // frame has returned before the metaclass, __init_subclass__ or
     // __set_name__ run, so their tracebacks and sys._getframe don't show it)
     const ns = this.temp();
-    this.w(`${ns} = R.classNamespace(${q(st.name)}, ${b}, [${kwNames.join(", ")}], ${kv}, ${bc});`);
+    this.w(`${ns} = R.classNamespace(${q(st.name)}, ${b}, ${kn}, ${kv}, ${bc});`);
     const c = this.temp();
     this.w(`${c} = (function ${js(st.name)}$($ns) {`);
     this.indent++;
@@ -1423,7 +1468,7 @@ export class Emitter {
     if (cell) this.w(`return ${cell};`);
     this.indent--;
     this.w(`})(${ns});`);
-    this.w(`${c} = classDef(${q(st.name)}, ${q(scope.qualname)}, $G.__name__, ${b}, ${ns}, [${kwNames.join(", ")}], ${kv}, ${c}, ${bc});`);
+    this.w(`${c} = classDef(${q(st.name)}, ${q(scope.qualname)}, $G.__name__, ${b}, ${ns}, ${kn}, ${kv}, ${c}, ${bc});`);
     this.w(this.storeName(st.name, decs.reduceRight((acc, d) => `callObj(${d}, [${acc}])`, c)));
   }
 

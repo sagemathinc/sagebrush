@@ -15,6 +15,21 @@
   "class": "coverage",
   "owner": "sage"
  },
+ "lib/_sage_coding.py :: BCHUnderlyingGRSDecoder.decode_to_code :: budget = [_sage_ffsub.WORK] #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the BCH decoder's descent to and lift from the splitting field, charged to _sage_ffsub's work budget (Codex review of #9431)"
+ },
+ "lib/_sage_coding.py :: BCHUnderlyingGRSDecoder.decode_to_code :: d = _sage_ffsub.down(c, F, budget, refuse) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the BCH decoder's descent to and lift from the splitting field, charged to _sage_ffsub's work budget (Codex review of #9431)"
+ },
+ "lib/_sage_coding.py :: BCHUnderlyingGRSDecoder.decode_to_code :: w = self._grs_decoder.decode_to_code(_vector(K, [_sage_ffsub.up(a, K, budget, refuse) for a in r])) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the BCH decoder's descent to and lift from the splitting field, charged to _sage_ffsub's work budget (Codex review of #9431)"
+ },
  "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: if maximum_error_weight is None: #0": {
   "class": "none",
   "owner": "sage"
@@ -48,5 +63,10 @@
   "class": "none",
   "owner": "coding theory",
   "reason": "the largest Guruswami-Sudan radius below the Johnson bound, a mathematical maximum, not a cap"
+ },
+ "lib/_sage_coding.py :: _vector_in :: except (TypeError, ValueError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a membership test: an entry that cannot be read as a vector is not in the product; refuses nothing for size"
  }
 }

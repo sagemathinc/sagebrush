@@ -39,7 +39,7 @@ When the engine's limit `pandas.decoded_bytes` is finite (grading sets it; it is
 `tests/test_*.py` run under the built CLI with the package set (`node scripts/optional-packages.mjs test --pkgset ...`). Each is compared with its `.out`:
 
 - **pandas' own output** (`tests/oracle/`, recorded by `tests/gen-oracle.sh` in the environment `tests/oracle-env.txt`) for every other test;
-- **Sagebrush's output** for the tests listed in `tests/sagebrush-only.txt`, where the oracle can't speak: `test_unsupported`, `test_repr_escape`, `test_budget`, `test_budget_map`, `test_budget_order`, `test_read_excel_budget`, `test_read_excel_limits`, `test_str_export`, `test_groupby_blocks` and `test_known` (which checks `known.json`, and that every test is either in that list or has an oracle output, never both). `tests/gen-oracle.sh` skips that list.
+- **Sagebrush's output** for the tests listed in `tests/sagebrush-only.txt`, where the oracle can't speak: `test_unsupported`, `test_repr_escape`, `test_budget`, `test_budget_map`, `test_budget_order`, `test_read_excel_budget`, `test_read_excel_limits`, `test_str_export`, `test_groupby_blocks`, `test_interval_empty` and `test_known` (which checks `known.json`, and that every test is either in that list or has an oracle output, never both). `tests/gen-oracle.sh` skips that list.
 
 A test with a `test_<name>.limits.json` beside it runs under those limits.
 

@@ -34,6 +34,11 @@
   "owner": "poly_mul",
   "reason": "poly_mul's derived bounds, a closed form's const assertion, a field mask, a benchmark's output or a test assertion: refuses nothing itself"
  },
+ "engine/bigint/src/ntt.rs :: new :: assert!(log <= MAX_LOG && b.len() <= n, \"Fixed: a factor longer than its transform\"); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
  "engine/bigint/src/ntt.rs :: sums_of_products :: assert!(log <= MAX_LOG); #0": {
   "class": "none",
   "owner": "bigint",

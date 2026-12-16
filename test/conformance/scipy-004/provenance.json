@@ -4,7 +4,7 @@
   "numpy_version": "2.5.1",
   "python_version": "3.14.10",
   "python": "3.14.10 (main, Nov 11 2026, 00:18:44) [Clang 23.1.3 ]",
-  "recorded_utc": "2026-12-05T19:06:12.108363+00:00",
+  "recorded_utc": "2026-12-10T10:35:42.335371+00:00",
   "case_count": 55,
   "authority": [
     ".github/requirements-ci.txt",
@@ -22,14 +22,14 @@
     "X86_V3"
   ],
   "platform": "Linux-7.0.0-1017-gcp-x86_64-with-glibc2.39",
-  "cpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           46 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  16\nOn-line CPU(s) list:                     0-15\nVendor ID:                               GenuineIntel\nModel name:                              Intel(R) Xeon(R) CPU @ 2.80GHz\nCPU family:                              6\nModel:                                   85\nThread(s) per core:                      2\nCore(s) per socket:                      8\nSocket(s):                               1\nStepping:                                7\nBogoMIPS:                                5599.99\nHypervisor vendor:                       KVM\nVirtualization type:                     full\nL1d cache:                               256 KiB (8 instances)\nL1i cache:                               256 KiB (8 instances)\nL2 cache:                                8 MiB (8 instances)\nL3 cache:                                33 MiB (1 instance)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-15\nVulnerability Gather data sampling:      Not affected\nVulnerability Ghostwrite:                Not affected\nVulnerability Indirect target selection: Mitigation; Aligned branch/return thunks\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Not affected\nVulnerability Mds:                       Not affected\nVulnerability Meltdown:                  Not affected\nVulnerability Mmio stale data:           Vulnerable: Clear CPU buffers attempted, no microcode; SMT Host state unknown\nVulnerability Old microcode:             Not affected\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Mitigation; Enhanced IBRS\nVulnerability Spec rstack overflow:      Not affected\nVulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; PBRSB-eIBRS SW sequence; BHI SW loop, KVM SW loop\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Not affected\nVulnerability Tsx async abort:           Vulnerable: Clear CPU buffers attempted, no microcode; SMT Host state unknown\nVulnerability Vmscape:                   Not affected\n",
+  "cpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           52 bits physical, 57 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  180\nOn-line CPU(s) list:                     0-179\nVendor ID:                               AuthenticAMD\nModel name:                              AMD EPYC 9B14\nCPU family:                              25\nModel:                                   17\nThread(s) per core:                      2\nCore(s) per socket:                      90\nSocket(s):                               1\nStepping:                                1\nBogoMIPS:                                5199.99\nHypervisor vendor:                       KVM\nVirtualization type:                     full\nL1d cache:                               2.8 MiB (90 instances)\nL1i cache:                               2.8 MiB (90 instances)\nL2 cache:                                90 MiB (90 instances)\nL3 cache:                                384 MiB (12 instances)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-179\nVulnerability Gather data sampling:      Not affected\nVulnerability Ghostwrite:                Not affected\nVulnerability Indirect target selection: Not affected\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Not affected\nVulnerability Mds:                       Not affected\nVulnerability Meltdown:                  Not affected\nVulnerability Mmio stale data:           Not affected\nVulnerability Old microcode:             Not affected\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Not affected\nVulnerability Spec rstack overflow:      Mitigation; Safe RET\nVulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Retpolines; IBPB conditional; IBRS_FW; STIBP always-on; RSB filling; PBRSB-eIBRS Not affected; BHI Not affected\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Mitigation; Clear CPU buffers\nVulnerability Tsx async abort:           Not affected\nVulnerability Vmscape:                   Not affected\n",
   "cpu_metadata": {
     "locale_policy": "C for lscpu subprocess",
-    "raw_sha256": "055184a0e5c1ae924c85d048eab9f0d86ab722829f3593fc594f0e9d0dd486c3"
+    "raw_sha256": "1428e5f008c990224da39231296283ca2637ae0cd65ca8d958b7899b862996fa"
   },
   "cpu_features_digest": {
     "format": "canonical-json-sha256",
-    "sha256": "022995ff990948322593539f9bd723cd9d41d7fdd65133300a596ca94c3b6107"
+    "sha256": "f713a45f88a812b69de1483b33f572154f0ac9abca4fc5a91878809a0657a220"
   },
   "numpy_config_and_runtime": "{\n  \"Compilers\": {\n    \"c\": {\n      \"name\": \"gcc\",\n      \"linker\": \"ld.bfd\",\n      \"version\": \"14.2.1\",\n      \"commands\": \"cc\"\n    },\n    \"cython\": {\n      \"name\": \"cython\",\n      \"linker\": \"cython\",\n      \"version\": \"3.2.8\",\n      \"commands\": \"cython\"\n    },\n    \"c++\": {\n      \"name\": \"gcc\",\n      \"linker\": \"ld.bfd\",\n      \"version\": \"14.2.1\",\n      \"commands\": \"c++\"\n    }\n  },\n  \"Machine Information\": {\n    \"host\": {\n      \"cpu\": \"x86_64\",\n      \"family\": \"x86_64\",\n      \"endian\": \"little\",\n      \"system\": \"linux\"\n    },\n    \"build\": {\n      \"cpu\": \"x86_64\",\n      \"family\": \"x86_64\",\n      \"endian\": \"little\",\n      \"system\": \"linux\"\n    }\n  },\n  \"Build Dependencies\": {\n    \"blas\": {\n      \"name\": \"scipy-openblas\",\n      \"found\": true,\n      \"version\": \"0.3.33.112.0\",\n      \"detection method\": \"pkgconfig\",\n      \"include directory\": \"<absolute-path>\",\n      \"lib directory\": \"<absolute-path>\",\n      \"openblas configuration\": \"OpenBLAS 0.3.33.112.0  USE64BITINT DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64\",\n      \"pc file directory\": \"<absolute-path>\"\n    },\n    \"lapack\": {\n      \"name\": \"scipy-openblas\",\n      \"found\": true,\n      \"version\": \"0.3.33.112.0\",\n      \"detection method\": \"pkgconfig\",\n      \"include directory\": \"<absolute-path>\",\n      \"lib directory\": \"<absolute-path>\",\n      \"openblas configuration\": \"OpenBLAS 0.3.33.112.0  USE64BITINT DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64\",\n      \"pc file directory\": \"<absolute-path>\"\n    }\n  },\n  \"Python Information\": {\n    \"path\": \"<absolute-path>\",\n    \"version\": \"3.14\"\n  },\n  \"SIMD Extensions\": {\n    \"baseline\": [\n      \"X86_V2\"\n    ],\n    \"found\": [\n      \"X86_V3\"\n    ],\n    \"not found\": [\n      \"X86_V4\",\n      \"AVX512_ICL\",\n      \"AVX512_SPR\"\n    ]\n  }\n}\n[{'numpy_version': '2.5.1',\n  'python': '3.14.10 (main, Nov 11 2026, 00:18:44) [Clang 23.1.3 ]',\n  'uname': uname_result(system='Linux', node='<host>', release='7.0.0-1017-gcp', version='#19~24.04.1-Ubuntu SMP PREEMPT Thu Oct 29 22:34:06 UTC 2026', machine='x86_64')},\n {'simd_extensions': {'baseline': ['X86_V2'],\n                      'found': ['X86_V3'],\n                      'not_found': ['X86_V4', 'AVX512_ICL', 'AVX512_SPR']}},\n {'ignore_floating_point_errors_in_matmul': False},\n {'architecture': 'Haswell',\n  'filepath': '<absolute-path>',\n  'internal_api': 'openblas',\n  'num_threads': 1,\n  'prefix': 'libscipy_openblas',\n  'threading_layer': 'pthreads',\n  'user_api': 'blas',\n  'version': '0.3.33.112.0'}]\n",
   "threadpools": [
@@ -43,20 +43,20 @@
       "architecture": "Haswell"
     }
   ],
-  "runtime_raw_sha256": "9ac7635a0ef09fef2b3e32be5e269d862970212a5e29a1079c037ea158dc6999",
-  "source_commit": "a1830edd6a55e53dfe1336454ca3e81f2177a305",
+  "runtime_raw_sha256": "682216588b98fcbf9c8ff04447001ac3b51122d1ff19a166e4093f34e3a8b415",
+  "source_commit": "0c7efe0f26c960fc2ba506fa5c4bb3f74c967c2d",
   "sha256": {
-    "cases.json": "4e076d1db10221117d8ed9454e4703d6c26191afdd05c31b1fe8dd7d2983103e",
-    "observe.py": "b28cc874a31052b426739d3aaa249c59941d3aece0059f6ebd6a1bc723c74018",
+    "cases.json": "9ba4d267f60888eb3ae956849ad17d424190bf4be6f66aa50e367f655fe8fc8b",
+    "observe.py": "0023e15fee5b4de01232eff3e8403440046d999f8e249c9db133f8386039142f",
     "record.py": "47602615b8f96edfe81ad4c712ca058d7b71bc82071770b01a8206a832dbd753",
-    "expected.json": "b60581b81381d9abf2261d3ec61fe7ccf954fa43507e1db23c3472eea8b3f102"
+    "expected.json": "dccd37b6ccf16c68eab62832ca6cd09afb56ece51adc004cfb91316b6ad5d4d0"
   },
   "clean_room": "A routine NumPy configuration warning automatically displayed one internal warning-emission source line in private diagnostics. No reference implementation file was intentionally opened or searched, and no numerical algorithm implementation was inspected or used. This exception needs coordinator disposition; strict no-source-read compliance is not self-certified.",
   "repeated_reference": {
     "cases": 55,
     "identical_observations": true,
-    "first_record_sha256": "9b3941fb7dcbe079b60cd76ea8e22a26938795699f657c22a150c169aae88815",
-    "second_record_sha256": "03eae08768b60d5ebb2559818de0a24a0d01697782d74bdfbf7b029ffa50fe09"
+    "first_record_sha256": "ddce81c1f376c895e04cb7ffc8ec8b751fef6fd24e681b8f76647c77d89e4994",
+    "second_record_sha256": "6705114e25bc30914ddfb1a00dfd7e7380d7b5d990b0da526d2ac1b476b25513"
   },
   "target": {
     "base_commit": "9e9b0afbf66db4291f8555bac5d618fff93631c5",
@@ -74,5 +74,25 @@
     "cases.json": "4e076d1db10221117d8ed9454e4703d6c26191afdd05c31b1fe8dd7d2983103e",
     "observe.py": "b28cc874a31052b426739d3aaa249c59941d3aece0059f6ebd6a1bc723c74018",
     "record.py": "95d6a21bb5d99fc0af535e315a903cdc3e6086090cc2f0acbb9e7fe024279ab8"
+  },
+  "rerecording": {
+    "issue": "https://github.com/sagemathinc/sagebrush/issues/4283",
+    "reason": "SP004-rs-newton, SP004-rs-secant and SP004-rs-packed-derivative now count their own callback invocations (observe mode root-counted), so the real number of calls is pinned beside the reported function_calls.",
+    "changed_rows": [
+      "SP004-rs-newton",
+      "SP004-rs-secant",
+      "SP004-rs-packed-derivative"
+    ],
+    "unchanged_rows": 52,
+    "note": "All 55 cases were recorded twice again in fresh real-reference processes with the unchanged recorder; the two captures were identical, and the 52 unchanged rows matched the previous golden byte for byte. The three changed rows differ only by the added callback_calls field.",
+    "previous_recorded_utc": "2026-12-05T19:06:12.108363+00:00",
+    "previous_cpu_model": "Intel(R) Xeon(R) CPU @ 2.80GHz",
+    "previous_source_commit": "a1830edd6a55e53dfe1336454ca3e81f2177a305",
+    "previous_repeated_reference": {
+      "cases": 55,
+      "identical_observations": true,
+      "first_record_sha256": "9b3941fb7dcbe079b60cd76ea8e22a26938795699f657c22a150c169aae88815",
+      "second_record_sha256": "03eae08768b60d5ebb2559818de0a24a0d01697782d74bdfbf7b029ffa50fe09"
+    }
   }
 }

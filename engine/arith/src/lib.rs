@@ -40,3 +40,4 @@ pub mod pdivrem;
 pub mod pscale;
 pub mod peval;
 pub mod zseries;
+pub mod partitions_hrr;

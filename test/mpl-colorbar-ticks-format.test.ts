@@ -37,8 +37,9 @@ from matplotlib.colors import LogNorm
 def drawn(data, figsize=None, **kw):
     fig, ax = plt.subplots(figsize=figsize)
     cb = fig.colorbar(ax.imshow(data, norm=kw.pop("norm", None)), **kw)
-    x = cb.ax.get_position().x1 * fig.get_figwidth() * 100
-    texts = re.findall(r'<text x="([^"]*)" y="[^"]*" text-anchor="start"[^>]*>([^<]*)<', fig._svg())
+    svg = fig._svg()
+    x = cb.ax.get_position().x1 * fig.get_figwidth() * 100  # (once drawn: the bar's box as drawn)
+    texts = re.findall(r'<text x="([^"]*)" y="[^"]*" text-anchor="start"[^>]*>([^<]*)<', svg)
     plt.close(fig)
     return [t for xx, t in texts if float(xx) > x]
 print(drawn([[0, 10]], ticks=[-5, 5, 15], format="T%g"))

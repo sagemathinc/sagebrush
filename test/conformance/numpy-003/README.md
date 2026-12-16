@@ -1,6 +1,6 @@
 # NumPy scalar and zero-dimensional conformance 003
 
-48 independently written acceptance rows exercise the public scalar methods
+49 independently written acceptance rows exercise the public scalar methods
 sum, mean, max, round, astype and item, reduction-result chaining, method
 arguments, original scalar boxing, zero-dimensional array/indexing distinctions,
 and four mixed int64/float64 scalar or zero-dimensional results. This is the
@@ -12,7 +12,7 @@ were inventoried. Setup and expression ASTs, including alpha-renamed local
 variables, have no identical programs. Feature review excludes another broad
 promotion/casting lattice: the four mixed rows observe receiver/result boxing,
 while astype rows use scalar or zero-dimensional receivers and actual method
-arguments. The useful inventory is 48 rows, below the requested limit of 60.
+arguments. The useful inventory is 49 rows, below the requested limit of 60.
 
 ## Original observations
 
@@ -56,7 +56,7 @@ part of this packet. Public CI and independent final review remain required.
 
 ## Current disposition
 
-19 rows are exact complete observations. 26 rows are capability gaps: missing
+20 rows are exact complete observations. 26 rows are capability gaps: missing
 scalar methods or unsupported required scalar method arguments. These provide
 ZERO numerical agreement. Three additional rows return the same encoded number
 with wrong scalar versus zero-dimensional ndarray boxing; these are behavior

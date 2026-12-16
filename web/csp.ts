@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hasSite, siteDir } from "./site-dir.mts";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
-import { frameOptions, framePolicy, ghPolicy, pagePolicy, runnerPolicy, shellWorkerPolicy, spacePolicy } from "./csp-policy.mts";
+import { frameOptions, framePolicy, ghPolicy, machinePagePolicy, pagePolicy, runnerPolicy, shellWorkerPolicy, spacePolicy } from "./csp-policy.mts";
 import { FILES_RUNNER_SCRIPT } from "./notebook/files-runner.js";
 import { fileURLToPath } from "node:url";
 
@@ -72,7 +72,7 @@ export function headersFor(dir: string, shellHashes: string[] = []): string {
   for (const g of [...groups.values()].sort((a, b) => a.patterns[0].localeCompare(b.patterns[0]))) {
     const runner = g.patterns[0] === "/runner/*" || g.patterns[0] === "/engine/*";
     const hashes = [...new Set([...g.hashes, ...(runner ? [] : shellHashes)])].sort();
-    for (const pattern of g.patterns) rules.push([pattern, (runner ? runnerPolicy : g.patterns[0] === "/frame/*" ? (h: string[]) => framePolicy(h, runnerScriptHash) : g.patterns[0] === "/agents/*" ? (h: string[]) => pagePolicy(h, "'none'") : g.patterns[0] === "/space/*" ? spacePolicy : pagePolicy)(hashes)]);
+    for (const pattern of g.patterns) rules.push([pattern, (runner ? runnerPolicy : g.patterns[0] === "/frame/*" ? (h: string[]) => framePolicy(h, runnerScriptHash) : g.patterns[0] === "/agents/*" ? (h: string[]) => machinePagePolicy(h, "'none'") : g.patterns[0] === "/space/*" ? spacePolicy : g.patterns[0] === "/" ? machinePagePolicy : pagePolicy)(hashes)]);
   }
   // every page: exactly one policy, allowing each of its scripts
   for (const p of pages(dir)) {

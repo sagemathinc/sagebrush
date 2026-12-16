@@ -474,11 +474,12 @@ class FancyArrow(Polygon):
 
     def set_data(self, *, x=None, y=None, dx=None, dy=None, width=None, head_width=None, head_length=None):
         """Change x, y, dx, dy, width, head_width or head_length (None: kept)."""
+        # (checked before any is set: a refused call leaves the arrow as it was)
+        _plain(x, y, dx, dy, width, head_width, head_length)
         for k, v in (("_x", x), ("_y", y), ("_dx", dx), ("_dy", dy), ("_width", width),
                      ("_head_width", head_width), ("_head_length", head_length)):
             if v is not None:
                 setattr(self, k, v)
-        _plain(x, y, dx, dy, width, head_width, head_length)
         self._make()
         pr = self._drawn()
         if pr is not None:

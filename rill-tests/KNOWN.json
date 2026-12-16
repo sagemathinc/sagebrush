@@ -70,6 +70,16 @@
    "reason": "raw vectors, refused before any argument runs; deferred by A1.2's scope (A1.6)",
    "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
   },
+  "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-effect": {
+   "class": "not-implemented",
+   "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
+   "sha256": "8deeb9a1a2572086a1144a95f7e37fbdcf3032e128e61c8c63bb780b57b5e6dd"
+  },
+  "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-error": {
+   "class": "not-implemented",
+   "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
+   "sha256": "8deeb9a1a2572086a1144a95f7e37fbdcf3032e128e61c8c63bb780b57b5e6dd"
+  },
   "rill-tests/args/test_1.R#options-old-visible": {
    "class": "not-implemented",
    "reason": "lists: options()'s value printed (A1.6)",
@@ -350,6 +360,16 @@
    "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",
    "sha256": "c864a38cd33c57ccc013461225136855a2c624cb6070cdc7effa922ebd093d15"
   },
+  "rill-tests/fuzz/test_2.R#fuzz-14678-match-complex-na-one-incomparable": {
+   "class": "r-inexact",
+   "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",
+   "sha256": "354002fee075484bc8874189647a89061a87a81430ecf5fc48d0ef916814674e"
+  },
+  "rill-tests/vec/test_4.R#match-incomparables": {
+   "class": "r-inexact",
+   "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",
+   "sha256": "b3615ecd7affe33a0b5a408ffa2b5cf669837844d2cefb950e640e44359ab58b"
+  },
   "rill-tests/vec/test_7.R#mean-trim-null": {
    "class": "not-implemented",
    "reason": "mean(trim =) of a value other than one number: R's \"'trim' must be numeric of length one\" in mean.default, refused until its frames are fitted (A1.6)",
@@ -612,8 +632,8 @@
   },
   "rill-tests/parse/test_2.R#tok-question": {
    "class": "help-system",
-   "reason": "R's help system (help.search): Rill's help is its own, from A2's docsearch",
-   "sha256": "56e651c7efdf2bb7ea8c0eb33a41d906956fea5cc30b68ebe2917c483290ca5e"
+   "reason": "R's help system (help.search): Rill's help, ?, example and demo are soft refusals (helpstub.py), a note and the session goes on",
+   "sha256": "1186619809ed600ba3b22c2a8a59368a9df6b4177ee049a99c17f32b6b6cd570"
   },
   "rill-tests/parse/test_6.R#c-leading-empty": {
    "class": "not-implemented",
@@ -829,6 +849,11 @@
    "class": "not-implemented",
    "reason": "arithmetic on a table and a longer vector: R's dims/length error (A3: table methods; refused until checked)",
    "sha256": "733b05718a6af17b29418583f4bea0360a3dd6c52f2a6b2d540dd1a3f5e007b3"
+  },
+  "rill-tests/table/test_3.R#table-class-without-dim-arith": {
+   "class": "not-implemented",
+   "reason": "class<- is not implemented; pins R's arithmetic on a class-\"table\" vector without dim (plain arithmetic, class kept) for when it is (B)",
+   "sha256": "ffbf729fc17a9698b231593f26e11f6d4a8cbd7612334b267394cfbb30adcc5e"
   },
   "rill-tests/vec/test_8.R#rank-list": {
    "class": "not-implemented",

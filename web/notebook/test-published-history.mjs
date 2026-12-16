@@ -186,6 +186,38 @@ malformed([{ ...pub.envs[0], meta: { journal: true } }], /a journal change/, "a 
   const capped = await publishedBundle(orig, nbk, smallBytes);
   const back = await readBundle(await gzip(capped.json), { ...PUBLISHED_HISTORY_LIMITS, unpacked: smallBytes }).catch((e) => ({ history: [], refused: String(e?.message ?? e) }));
   check(big.versions === 3 && bigBytes > smallBytes && capped.versions === 2 && capped.json.length === smallBytes && back.history.length === 2, `past the bundle's bound, a version that changed nothing is left out: ${big.versions} versions in ${bigBytes} B, ${capped.versions} within ${smallBytes} B${back.refused ? `, refused: ${back.refused}` : ""}`);
+  // (two writers' different edits in one millisecond, and one more edit a millisecond later: each published at its own
+  // millisecond, the tied ones under two anonymous writer ids, in TimeTravel's order)
+  {
+    const two = (x, y) => ({ mode: "python", cells: [{ id: "c1", code: `x = ${x}; y = ${y}` }] });
+    const s0 = mk(), z = new Clocked(s0);
+    await z.init();
+    z.at = 1000;
+    z.record(two(0, 0), NO_VERSIONS);
+    const p0 = (await s0.loadInitial()).patches;
+    const sa = mk(p0.map((e) => ({ ...e }))), sb = mk(p0.map((e) => ({ ...e })));
+    const wa = new Clocked(sa), wb = new Clocked(sb);
+    await wa.init();
+    await wb.init();
+    wa.at = 5000;
+    wa.record(two(1, 0), two(0, 0));
+    wb.at = 5000;
+    wb.record(two(0, 1), two(0, 0));
+    wa.at = 5001;
+    wa.record(two(2, 0), two(1, 0));
+    const all = new Map();
+    for (const st of [sa, sb]) for (const e of (await st.loadInitial()).patches) all.set(e.time, e);
+    const o = memHistory([...all.values()]);
+    await o.init();
+    const ovs = o.versions().filter((v) => v.time);
+    const p = await publishedHistory(o);
+    const r = replayHistory(checkPublishedHistory(p.envs));
+    await r.init();
+    const rvs = r.versions().filter((v) => v.time);
+    check(J(ovs.map((v) => v.ms)) === "[1000,5000,5000,5001]" && J(rvs.map((v) => v.ms)) === J(ovs.map((v) => v.ms)), `two writers' edits in one millisecond: each at its own time (${J(rvs.map((v) => v.ms))} vs ${J(ovs.map((v) => v.ms))})`);
+    check(rvs.length === ovs.length && rvs.every((v, i) => view(r.docAt(v.time)) === view(o.docAt(ovs[i].time))), "...each version's notebook the original's");
+    check(J([...new Set(p.envs.map((e) => e.time.slice(12)))].sort()) === J(["S000000000000000", "S000000000000001"]) && !Object.keys(Object.fromEntries(all)).some((t) => J(p.envs).includes(t.slice(12))), "...under anonymous writer ids only");
+  }
   const full = await twoWriters(PUBLISHED_HISTORY_LIMITS.history - 1, 9000, 9500);
   check(full.o.length === PUBLISHED_HISTORY_LIMITS.history + 1 && full.p.versions === PUBLISHED_HISTORY_LIMITS.history && full.rv.length === PUBLISHED_HISTORY_LIMITS.history, `at the share page's limit, a version that changed nothing is left out: ${full.p.versions} published of ${full.o.length}`);
 }

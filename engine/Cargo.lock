@@ -167,7 +167,7 @@ dependencies = [
 [[package]]
 name = "dashu-base"
 version = "0.6.1"
-source = "git+https://github.com/sagemathinc/dashu?rev=36ff7ad5b9225198bf6a322a70f0947e9376cece#36ff7ad5b9225198bf6a322a70f0947e9376cece"
+source = "git+https://github.com/sagemathinc/dashu?rev=64e453aad193604d80e16cd20a812c31ba982735#64e453aad193604d80e16cd20a812c31ba982735"
 dependencies = [
  "num-modular",
 ]
@@ -175,7 +175,7 @@ dependencies = [
 [[package]]
 name = "dashu-int"
 version = "0.6.2"
-source = "git+https://github.com/sagemathinc/dashu?rev=36ff7ad5b9225198bf6a322a70f0947e9376cece#36ff7ad5b9225198bf6a322a70f0947e9376cece"
+source = "git+https://github.com/sagemathinc/dashu?rev=64e453aad193604d80e16cd20a812c31ba982735#64e453aad193604d80e16cd20a812c31ba982735"
 dependencies = [
  "cfg-if",
  "dashu-base",
@@ -747,6 +747,7 @@ dependencies = [
  "num-integer",
  "num-traits",
  "sagebrush-arith",
+ "sagebrush-ball",
  "sagebrush-bigint",
  "sagebrush-interrupt",
  "sagebrush-par",

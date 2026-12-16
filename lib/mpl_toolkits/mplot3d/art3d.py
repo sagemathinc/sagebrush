@@ -383,8 +383,9 @@ class Line3DCollection:
             if off:
                 line.options["dash_offset"] = off
         # (its color, width and style as its legend handle, a Line2D, reads them back: an RGBA array, points, and
-        # '--' for any dashes, as Matplotlib's handler gives its line dashes; drawn in its own style)
-        line._style_spec = {"color": np.array(c), "linewidth": lw, "linestyle": "-" if solid else "--"}
+        # '--' whatever its style, solid too, as Matplotlib's handler gives its line the collection's dashes; drawn in
+        # its own style)
+        line._style_spec = {"color": np.array(c), "linewidth": lw, "linestyle": "--"}
         return line
 
     def set_color(self, c):

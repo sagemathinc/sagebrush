@@ -475,6 +475,151 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   }
 }
 
+// ---- node-tests' wider tail (sec2, Dec 8): 200 lines / 8 KB for node-tests units only, chosen by the plan's unit
+{
+  const W = await import("../ci/pretest/worker-run.mjs");
+  const many = Array.from({ length: 300 }, (_, i) => `line ${i} ` + "x".repeat(30));
+  const wide = W.boundTail(many, "node-tests.1"), narrow = W.boundTail(many, "web-sync.0"), none = W.boundTail(many);
+  ok(wide.length > 40 && wide.length <= 200 && Buffer.byteLength(wide.join("\n")) <= 8192 && wide.at(-1).startsWith("line 299"), `node-tests.1: up to 200 lines and 8 KB, the newest kept (${wide.length} lines)`);
+  ok(narrow.length <= 40 && Buffer.byteLength(narrow.join("\n")) <= 2048 && none.length === narrow.length, `any other unit, or none: 40 lines and 2 KB as before (${narrow.length})`);
+  ok(JSON.stringify([W.tailBounds("node-tests"), W.tailBounds("node-tests.3+"), W.tailBounds("node-tests-x"), W.tailBounds("xnode-tests.1"), W.tailBounds("node-tests.1;rm")].map((b) => b.lines)) === "[200,200,40,40,40]",
+    "the wide bound only for node-tests and its combination units, nothing that merely contains the name");
+  // (the worker: the unit comes from the plan's units (unitOf), not from the output's own job name)
+  const acc = W.addTails({}, [{ name: "node-tests", index: 0, lines: many }, { name: "web-sync", index: 0, lines: many }], ["node-tests.0", "web-sync.0"]);
+  ok(acc["node-tests.0"].length > 40 && acc["web-sync.0"].length <= 40 && Buffer.byteLength(Object.values(acc).flat().join("\n")) <= 16384, `addTails: node-tests.0 wide, web-sync.0 narrow, within the 16 KB total (${acc["node-tests.0"].length}, ${acc["web-sync.0"].length})`);
+  const evil = W.addTails({}, [{ name: "node-tests", index: 0, lines: many }], ["web-sync.0"]);
+  ok(Object.keys(evil).length === 0, "a job run named node-tests that isn't a unit of the plan gets no tail, wide or narrow");
+  // (the controller: by the plan's unit; a non-node-tests unit sending more than 2 KB is still dropped)
+  const sh = { jobs: ["node-tests.1", "web-sync.0"], runs: { "node-tests.1": 1, "web-sync.0": 1 } };
+  const big = Array.from({ length: 150 }, (_, i) => `l${i} ` + "y".repeat(40));
+  const okWide = C.readTails({ "node-tests.1": big }, sh);
+  ok(okWide != null && okWide["node-tests.1"].length > 40, `readTails: node-tests.1 with 150 lines (about 6.6 KB) is kept (${okWide?.["node-tests.1"]?.length})`);
+  ok(C.readTails({ "web-sync.0": Array.from({ length: 40 }, (_, i) => `l${i} ` + "y".repeat(60)) }, sh) === null, "readTails: web-sync.0 sending more than 2 KB (40 lines, about 2.6 KB) is dropped, as before");
+  ok(C.readTails({ "node-tests.1": Array.from({ length: 201 }, () => "z") }, sh) === null && C.readTails({ "node-tests.1": ["w".repeat(8200)] }, sh) === null, "readTails: node-tests.1 over 200 lines or 8 KB is dropped");
+  // (Codex on #6514 #1: every kept line at most 4 KB by bytes, wide characters too, on the worker and the controller)
+  const wideChars = "界".repeat(2500);
+  const wl = W.boundTail([wideChars], "node-tests.1+");
+  const cl = C.readTails({ "node-tests.1": [wideChars.slice(0, 2700)] }, sh);
+  ok(wl.length === 1 && Buffer.byteLength(wl[0]) <= 4096 && cl && Buffer.byteLength(cl["node-tests.1"][0]) <= 4096, `a 7.5 KB line of wide characters is clipped to 4 KB by bytes (${Buffer.byteLength(wl[0] ?? "")}, ${cl ? Buffer.byteLength(cl["node-tests.1"][0]) : "null"})`);
+  // (#2: the 16 KB total holds for what the worker sent, before trimming: 16 KB + 1 is refused)
+  const sh3 = { jobs: ["node-tests.1", "node-tests.2", "web-sync.0"], runs: { "node-tests.1": 1, "node-tests.2": 1, "web-sync.0": 1 } };
+  const eightK = (end) => Array.from({ length: 128 }, (_, i) => (i === 127 ? "q".repeat(63) + end : "q".repeat(63))).join("\n").split("\n");
+  const a8 = eightK(" "), b8 = eightK("q");
+  const sizes = [a8, b8].map((x) => Buffer.byteLength(x.join("\n")));
+  ok(C.readTails({ "node-tests.1": a8, "node-tests.2": b8, "web-sync.0": ["z"] }, sh3) === null, `readTails: a sent total over 16 KB is refused even if trimming would bring it under (${sizes.join("+")}+1)`);
+  // (#3: wide tails never crowd out another failure's tail: two 190-line node-tests and a 10-line language-node, all kept)
+  const diag = (tag) => Array.from({ length: 190 }, (_, i) => `${tag} diagnostic ${i} ` + "d ".repeat(20));
+  const acc3 = W.addTails({}, [{ name: "node-tests", index: 0, lines: diag("A") }, { name: "node-tests", index: 1, lines: diag("B") }, { name: "language-node", index: 0, lines: Array.from({ length: 10 }, (_, i) => `ln ${i} ` + "e ".repeat(40)) }], ["node-tests.0", "node-tests.1", "language-node"]);
+  const tot = Buffer.byteLength(Object.values(acc3).map((l) => l.join("\n")).join(""));
+  ok(acc3["language-node"]?.length === 10 && acc3["node-tests.0"]?.length > 40 && acc3["node-tests.1"]?.length > 0 && tot <= 16384, `wide tails leave room for another failure's: language-node keeps its 10 lines (${Object.entries(acc3).map(([k, v]) => k + ":" + v.length).join(" ")}, ${tot} B)`);
+  // (#4: the worker's capture window is the wide one: an error 101 lines before the end of a node-tests run is kept)
+  ok(W.TAILER_KEEP >= W.TAIL_WIDE_LINES && /String\(TAILER_KEEP\), String\(TAIL_JOBS\)/.test(readFileSync(join(root, "ci", "pretest", "worker-run.mjs"), "utf8")), "the worker runs TAILER with the wide window (TAILER_KEEP)");
+  {
+    const dK = mkdtempSync(join(tmpdir(), "pretest-keep-"));
+    try {
+      const script = join(dK, "fake.py");
+      writeFileSync(script, ["print('::ci-local-job:: start node-tests 1')", "print('THE-EARLY-ERROR')", "[print('diag', i) for i in range(101)]", "print('::ci-local-job:: end node-tests 1 fail')", ""].join("\n"));
+      const outF = join(dK, "t.json");
+      spawnSync("python3", ["-I", "-c", W.TAILER, outF, String(W.TAILER_KEEP), String(W.TAIL_JOBS), "python3", script], { encoding: "utf8" });
+      const kept = JSON.parse(readFileSync(outF, "utf8"));
+      const acc4 = W.addTails({}, kept, ["node-tests.0", "node-tests.1+"]);
+      ok((acc4["node-tests.1+"] ?? []).includes("THE-EARLY-ERROR"), `an error 101 lines before the end of a node-tests run survives the worker's capture and bounds (${(acc4["node-tests.1+"] ?? []).length} lines)`);
+    } finally { rmSync(dK, { recursive: true, force: true }); }
+  }
+  // (Codex on #6514 round 2: a blank first run doesn't take its unit; a later run of the same unit keeps its diagnostic)
+  const blank = W.addTails({}, [{ name: "node-tests", index: 0, lines: Array.from({ length: 205 }, () => "") }, { name: "node-tests", index: 1, lines: ["USEFUL-FAILURE"] }, { name: "node-tests", index: 2, lines: ["third"] }], ["node-tests.0+"]);
+  ok(JSON.stringify(blank["node-tests.0+"]) === '["USEFUL-FAILURE"]', `a blank first run under node-tests.0+ doesn't hide the next one's failure (${JSON.stringify(blank)})`);
+  // (and a malformed tail is dropped, never thrown: the shard stays red, not infra)
+  let threwT = null, gotT;
+  try { gotT = C.readTails({ "web-sync.0": [{ toString: null }] }, sh); } catch (e) { threwT = e; }
+  ok(threwT === null && gotT === null, `a malformed tail (an object with toString: null) is dropped, not thrown (${threwT ? threwT.name : "no throw"})`);
+  ok(W.tailBounds("node-tests.1000+").lines === 200 && W.tailBounds("node-tests.10000").lines === 40, "four-digit node-tests units are wide too; five digits aren't (Codex's backlog)");
+}
+
+// ---- check_rules: which checks failed is recorded (check-rules.sh's fixed names only), and the worker's first boot
+// runs the full check before it publishes its host key (sec2's terms: ordering first, never a softer check)
+{
+  const { CHECK_ITEMS, checkItems } = await import("../ci/pretest/vm.mjs");
+  ok(JSON.stringify(checkItems("check-rules: v4 reject missing\ncheck-rules: a link's DNS is the metadata address\nsomething else\ncheck-rules: v4 reject missing\ncheck-rules: rm -rf /")) === JSON.stringify(["v4 reject missing", "a link's DNS is the metadata address"]),
+    "the check's failed items: only check-rules.sh's own names, once each; anything else is dropped");
+  const rules = readFileSync(join(root, "ci", "pretest", "image", "check-rules.sh"), "utf8");
+  const said = [...rules.matchAll(/\bno "([^"]+)"/g)].map((m) => m[1]).sort();
+  const entry = readFileSync(join(root, "ci", "pretest", "image", "ssh-entry.py"), "utf8");
+  const block = entry.slice(entry.indexOf("CHECK_ITEMS = {"), entry.indexOf(")}", entry.indexOf("CHECK_ITEMS = {")));
+  const relay = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((x) => x !== "check-rules: ").sort();
+  ok(JSON.stringify(said) === JSON.stringify([...CHECK_ITEMS].sort()) && JSON.stringify(relay) === JSON.stringify([...CHECK_ITEMS].sort()), `check-rules.sh's names, ssh-entry.py's relay set and vm.mjs's CHECK_ITEMS are the same (${said.length}, ${relay.length}, ${CHECK_ITEMS.length})`);
+  // (sec2: the real vm.check answers the PRIMITIVE false on a failure (an object would be truthy), the names to onItems)
+  {
+    const dK = mkdtempSync(join(tmpdir(), "pretest-check-"));
+    try {
+      const sshFake = (cmd, args) => { const c = new EventEmitter(); c.stdout = new PassThrough(); c.stderr = new PassThrough(); c.kill = () => {};
+        setImmediate(() => { c.stdout.end("check-rules: v4 reject missing\nnot an item\n"); c.emit("close", 1); }); return c; };
+      const vmC = pretestVm({ api: async () => ({ status: 404, json: {} }), spawn: sshFake, sleep: async () => {}, tmp: join(dK, "k"), ledger: join(dK, "l.jsonl") });
+      let got = null;
+      const r = await vmC.check("pretest-w-9-c-0", { onItems: (x) => { got = x; } });
+      ok(r === false && typeof r === "boolean", `vm.check with no such VM is the primitive false (${typeof r})`);
+      ok(/return false;\n  \}/.test(readFileSync(join(root, "ci", "pretest", "vm.mjs"), "utf8").slice(readFileSync(join(root, "ci", "pretest", "vm.mjs"), "utf8").indexOf("async function check(name"))) && !/new Boolean/.test(readFileSync(join(root, "ci", "pretest", "vm.mjs"), "utf8")),
+        "vm.check returns only the primitives true and false (no Boolean object anywhere in vm.mjs)");
+    } finally { rmSync(dK, { recursive: true, force: true }); }
+  }
+  // (ssh-entry.py itself, its sudo call replaced: on a failed check it relays exactly the allowlisted names, nothing else)
+  {
+    const wrap = `import subprocess, runpy, sys
+class R: returncode = int(sys.argv[2]); stderr = sys.argv[3].encode()
+subprocess.run = lambda *a, **k: R()
+sys.argv = ["ssh-entry.py"]
+runpy.run_path(sys.argv_path if False else ${JSON.stringify(join(root, "ci", "pretest", "image", "ssh-entry.py"))}, run_name="__main__")`;
+    const go = (rc, err) => spawnSync("python3", ["-I", "-c", wrap, "x", String(rc), err], { encoding: "utf8", env: { SSH_ORIGINAL_COMMAND: "check" } });
+    const bad = go(1, "check-rules: v4 reject missing\nPWNED token=abc\ncheck-rules: a link's DNS is the metadata address\ncheck-rules: not a real item");
+    const good = go(0, "check-rules: v4 reject missing");
+    ok(bad.status === 1 && bad.stdout === "check-rules: v4 reject missing\ncheck-rules: a link's DNS is the metadata address\n" && good.status === 0 && good.stdout === "",
+      `ssh-entry.py relays only check-rules.sh's own names, and only on a failed check (${JSON.stringify(bad.stdout)}, ${bad.status}/${good.status})`);
+  }
+  const vmK = fakeVm({ check: () => false });
+  const realCheck = vmK.check;
+  vmK.check = async (name, o) => { o?.onItems?.(["a link's DNS is the metadata address"]); return realCheck.call(vmK, name, o); };
+  const rK = await C.runShard(vmK, { run: "7-k", index: 0, shard: { jobs: ["a"], runs: { a: 1 }, minutes: 5 }, repo: C.REPO, master: M, head: H, tree: T, long: false, deadline: Date.now() + 3_600_000 }, Date.now, () => new Promise(() => {}));
+  ok(rK.attempts.every((a) => a.why === "check_rules" && a.detail === "a link's DNS is the metadata address") && rK.final.outcome === "infra" && !vmK.calls.some((c) => c[0] === "exec"),
+    `a failed check records which checks failed, runs nothing, and is infra as before (${JSON.stringify(rK.attempts)})`);
+  // (Codex on #6509: boot.sh's gate, run for real with a stub check: a pass after the deadline, or a check that stalls
+  //  past it, is a refusal; a prompt pass is a pass)
+  {
+    const bootSrc = readFileSync(join(root, "ci", "pretest", "image", "boot.sh"), "utf8");
+    const gate = bootSrc.slice(bootSrc.indexOf("first=\"\" t0="), bootSrc.indexOf("\n", bootSrc.indexOf('echo "pretest-boot: check-rules passed after')) + 1);
+    const dG = mkdtempSync(join(tmpdir(), "pretest-gate-"));
+    try {
+      const go = (stub, secs) => {
+        const sh = join(dG, "check.sh");
+        writeFileSync(sh, `#!/bin/sh\n${stub}\n`, { mode: 0o755 });
+        const script = `set -euo pipefail\ndeadline=$(( $(date +%s) + ${secs} ))\n` + gate.replaceAll("/opt/pretest/check-rules.sh", sh).replaceAll("/run/pretest-check.out", join(dG, "out"));
+        const t0 = Date.now();
+        const r = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 20_000 });
+        return { status: r.status, ms: Date.now() - t0, err: r.stderr };
+      };
+      const quick = go("exit 0", 3), late = go("sleep 4; exit 0", 2), never = go("echo 'check-rules: v4 reject missing' >&2; exit 1", 2);
+      ok(quick.status === 0, `boot gate: a check that passes at once passes (${quick.status})`);
+      ok(late.status === 1 && late.ms < 3500 && /didn't pass in 90 s/.test(late.err), `boot gate: a check still running at the deadline is cut off there and refused, no host key (${late.status}, ${late.ms} ms)`);
+      ok(never.status === 1 && /v4 reject missing/.test(never.err), `boot gate: a check that keeps failing is refused, naming what failed first (${never.status})`);
+    } finally { rmSync(dG, { recursive: true, force: true }); }
+  }
+  // (Codex on #6509: the failed checks' names reach the saved record, per attempt)
+  {
+    const vmR = fakeVm({ check: () => false, fetch: () => greenResult });
+    const real = vmR.check;
+    let k = 0;
+    vmR.check = async (name, o) => { o?.onItems?.([k++ === 0 ? "v4 reject missing" : "v6 reject missing"]); return real.call(vmR, name, o); };
+    const line = await C.measurePr(vmR, { pr: 7, master: M, head: H, tree: T, shards: [{ jobs: ["a"], runs: { a: 1 }, minutes: 5, weight: 5 }], repo: C.REPO, long: false, run: "7-q" }, Date.now, () => new Promise(() => {}));
+    const saved = JSON.parse(JSON.stringify(C.recorded(line)));
+    ok(JSON.stringify(saved.shards[0].attempts.map((a) => a.checks_failed)) === JSON.stringify([["v4 reject missing"], ["v6 reject missing"]]), `the saved record names each attempt's failed checks (${JSON.stringify(saved.shards[0].attempts)})`);
+  }
+  // (check-rules.sh: a resolver query that fails is itself a failure, named (Codex's backlog on #6509))
+  ok(/if dns=\$\(resolvectl dns 2>\/dev\/null\); then[\s\S]*else\n  no "resolver query failed"\nfi/.test(readFileSync(join(root, "ci", "pretest", "image", "check-rules.sh"), "utf8")), "check-rules.sh: a resolver that can't be queried fails the check");
+  const boot = readFileSync(join(root, "ci", "pretest", "image", "boot.sh"), "utf8");
+  const gateAt = boot.indexOf('timeout -k 2 "$left" /opt/pretest/check-rules.sh'), keyAt = boot.indexOf("guest-attributes/pretest/hostkey");
+  ok(gateAt > 0 && keyAt > gateAt && /\[ "\$passed" = 1 \] \|\| \{.*no host key" >&2; exit 1; \}/.test(boot) && /&& \[ "\$\(date \+%s\)" -lt "\$deadline" \]; then passed=1/.test(boot),
+    "boot.sh runs the full rule check before it publishes the host key, within the 90 s, and publishes nothing when it doesn't pass");
+}
+
 // ---- the preflight as an awaited child (#6430): ok, a failure, a missing file, and one past its bound killed
 {
   const dF = mkdtempSync(join(tmpdir(), "pretest-pf-"));
@@ -770,6 +915,63 @@ try {
     ok(/fetch of PR 7 failed/.test(errT.error ?? "") && ticks >= 3, `in the thread: a failed fetch is an error, and this thread's timers ran meanwhile (${ticks} ticks)`);
     const src = readFileSync(join(root, "ci", "pretest", "controller.mjs"), "utf8");
     ok(/if \(typeof a\.prep === "function"\) \{\s*const r = await prepareInThread\(/.test(src) && /new Worker\(PREP_THREAD, \{ eval: true/.test(src), "main() runs a lane's prep in the worker thread");
+  }
+
+  // (a replay, --pins: the head and base GitHub tested, fetched by their own shas even after the PR and master moved on;
+  //  the merge must give GitHub's tree; record only, never posted; each line carries the list's sha256: sec2 and cx16's
+  //  conditions, Dec 10)
+  {
+    const oldBase = git(origin, "rev-parse", "master~1"), oldHead = head;
+    const pf = C.fetchPr(bare, origin, 7, { head: oldHead, base: oldBase });
+    ok(pf.master === oldBase && pf.head === oldHead, "a pinned PR is fetched at its pinned head and base, not master's current sha");
+    let pthrew = "";
+    try { C.fetchPr(bare, origin, 7, { head: "a".repeat(40), base: oldBase }); } catch (e) { pthrew = String(e.message); }
+    ok(/pinned head and base failed|came back different/.test(pthrew), `a pin naming a sha the repository doesn't have is an error (${pthrew.slice(0, 80)})`);
+    const goodTree = C.mergeTree(bare, oldBase, oldHead).tree;
+    const pinsF = join(dir, "pins.jsonl");
+    writeFileSync(pinsF, JSON.stringify({ pr: 7, head: oldHead, base: oldBase, tree: goodTree }) + "\n" + JSON.stringify({ pr: 9, head: oldHead, base: oldBase, tree: "b".repeat(40) }) + "\n");
+    const rp = C.readPins(pinsF);
+    ok(rp.pins.size === 2 && rp.pins.get(7).tree === goodTree && /^[0-9a-f]{64}$/.test(rp.sha256), "the replay list: each PR's head, base and tree, and the file's sha256");
+    const bad = (body) => { const f = join(dir, "pins-bad.jsonl"); writeFileSync(f, body); try { C.readPins(f); return false; } catch { return true; } };
+    ok(bad("") && bad("{}\n") && bad(JSON.stringify({ pr: 7, head: oldHead, base: oldBase }) + "\n") && bad([7, 7].map((pr) => JSON.stringify({ pr, head: oldHead, base: oldBase, tree: goodTree })).join("\n")), "an empty list, a line without a tree, or a PR twice is refused");
+    const base3 = ["--bare", "b", "--master-checkout", "m", "--out", "o"];
+    const pa = C.parseArgs(["--pins", pinsF, ...base3]);
+    ok(pa.prs.join() === "7,9" && pa.pinsSha256 === rp.sha256 && pa.pinned.get(9).tree === "b".repeat(40), "--pins gives the PRs, in the list's order");
+    const refuses = (extra) => { try { C.parseArgs(["--pins", pinsF, ...base3, ...extra]); return false; } catch { return true; } };
+    ok(refuses(["--prs", "7"]) && refuses(["--post", "--app-id", "123456"]), "--pins takes no --prs, and is record only: no --post");
+    // (through main: PR 9's tree isn't the merge's, so it's an error line, never run; PR 7 is measured; neither posted)
+    const outR = join(dir, "replay.jsonl");
+    let posted = 0;
+    const rvm = fakeVm({ create: () => { throw new Error("no VMs in this test"); } });
+    await C.main({ prs: [7, 9], pinned: rp.pins, pinsSha256: rp.sha256, bare, masterCheckout: join(dir, "replay-checkout"), out: outR, shards: 1, repo: origin, long: false }, rvm, () => {}, Date.now, undefined, () => true, async () => { posted++; });
+    const lines = readFileSync(outR, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const l9 = lines.find((l) => l.pr === 9), l7 = lines.find((l) => l.pr === 7);
+    ok(l9?.outcome === "error" && /isn't the tree GitHub tested/.test(l9.detail) && l9.replay?.pins_sha256 === rp.sha256, `a replay whose merge isn't GitHub's tree is an error line, not measured (${JSON.stringify(l9).slice(0, 160)})`);
+    ok(l7 && l7.head === oldHead && l7.master === oldBase && l7.replay?.pins_sha256 === rp.sha256, `a replay's line names its pinned head and base and its list (${JSON.stringify(l7).slice(0, 160)})`);
+    ok(posted === 0, "a replay posts nothing");
+    // (the same through the lanes' path, a prep function: the fetch, merge and tree check run in PREP_THREAD (tests4 on
+    //  #9917): PR 9's wrong tree is an error line there too, with no VM made)
+    const outT = join(dir, "replay-thread.jsonl");
+    const rvmT = fakeVm({ create: () => { throw new Error("no VMs in this test"); } });
+    await C.main({ prs: [9], pinned: rp.pins, pinsSha256: rp.sha256, bare, masterCheckout: join(dir, "replay-checkout"), out: outT, shards: 1, repo: origin, long: false, prep: (fn) => fn() }, rvmT, () => {}, Date.now, undefined, () => true, null);
+    const lT = JSON.parse(readFileSync(outT, "utf8").trim().split("\n").pop());
+    ok(lT.outcome === "error" && /isn't the tree GitHub tested/.test(lT.detail) && lT.replay?.pins_sha256 === rp.sha256 && rvmT.calls.length === 0, `in the prep thread too: a replay whose merge isn't GitHub's tree is an error line, no VM (${JSON.stringify(lT).slice(0, 140)})`);
+  }
+  // (--base: any run's base is a parameter, master by default: another branch or an exact sha (William, Dec 9))
+  {
+    const older = git(origin, "rev-parse", "master~1");
+    git(origin, "update-ref", "refs/heads/ci-test-master", older);
+    const fb = C.fetchPr(bare, origin, 7, null, "ci-test-master");
+    ok(fb.master === older && fb.head === head, "--base a branch: the PR is merged onto that branch's commit");
+    const fs = C.fetchPr(bare, origin, 7, null, older);
+    ok(fs.master === older, "--base an exact sha: fetched as itself");
+    ok(C.fetchPr(bare, origin, 7).master === master, "no --base: master, as before");
+    const badBase = (b) => { try { C.baseRefspec(b); return false; } catch { return true; } };
+    ok(["-x", "refs/heads/master", "a..b", "a//b", "x/", "", "a b", ".hidden", "HEAD"].every(badBase) && !badBase("ci-test-master") && !badBase("feature+ci") && !badBase(older), "--base takes a full sha or a branch name exactly as git accepts one (feature+ci yes, .hidden no), nothing else");
+    const b3 = ["--prs", "7", "--bare", "b", "--master-checkout", "m", "--out", "o"];
+    ok(C.parseArgs(b3).base === "master" && C.parseArgs([...b3, "--base", "ci-test-master"]).base === "ci-test-master", "--base defaults to master");
+    const refusesB = (extra) => { try { C.parseArgs([...b3, ...extra]); return false; } catch { return true; } };
+    ok(refusesB(["--base", "-rf"]) && refusesB(["--base", "ci-test-master", "--post", "--app-id", "123456"]), "a bad --base is refused before anything runs; a non-master base is record only (no --post)");
   }
 
   // the warm clone a worker's image has, at an older master, with an untracked file in it; each fake VM gets its own
@@ -1629,6 +1831,13 @@ try {
   } finally {
     rmSync(d9, { recursive: true, force: true });
   }
+}
+
+// (#7922: the worker's checkout is reused, so ci-local is told to remove every ignored path but packages and the engine
+//  before each job: on the same spawn as the job markers)
+{
+  const src = readFileSync(new URL("../ci/pretest/worker-run.mjs", import.meta.url), "utf8");
+  ok(/CI_LOCAL_JOB_MARKERS: "1", CI_LOCAL_CLEAN_IGNORED: "1"/.test(src), "worker-run runs ci-local with CI_LOCAL_CLEAN_IGNORED=1");
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

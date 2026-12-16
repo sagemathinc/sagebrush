@@ -46,6 +46,17 @@ let versionCounter = 1;
 // Builtin types, filled in as they are created.
 export const T: Record<string, PyType> = Object.create(null);
 
+// CPython's set_mro_error: the remaining lists' heads, each once, by name. Named by the name the class stores (a
+// str subclass's by its value), without running any of the classes' own code: a metaclass's __name__, __hash__ or
+// __eq__ could raise, or change the hierarchy while a __bases__ assignment is being undone.
+function mroError(seqs: PyType[][]): never {
+  const names = [...new Set(seqs.map((s) => s[0]))].map((c) => {
+    const n = unbox(c.$name);
+    return typeof n === "string" ? n : "?";
+  });
+  raise(T.TypeError, `Cannot create a consistent method resolution order (MRO) for bases ${names.join(", ")}`);
+}
+
 function c3Merge(seqs: PyType[][]): PyType[] {
   const out: PyType[] = [];
   seqs = seqs.map((s) => s.slice()).filter((s) => s.length);
@@ -58,7 +69,7 @@ function c3Merge(seqs: PyType[][]): PyType[] {
         break;
       }
     }
-    if (cand === undefined) raise(T.TypeError, "Cannot create a consistent method resolution order (MRO)");
+    if (cand === undefined) mroError(seqs);
     out.push(cand);
     seqs = seqs.map((s) => (s[0] === cand ? s.slice(1) : s)).filter((s) => s.length);
   }

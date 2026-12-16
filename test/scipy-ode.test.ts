@@ -206,6 +206,47 @@ for name in ("dopri5", "dop853"):
   assert.equal(out, ["dopri5 True True .kkkkk.kk.kk.kk", "dop853 True True .kkkkk.kk.kk.kk", ""].join("\n"));
 });
 
+test("the kept solver at the rtol floor: kept at exactly 100 eps, not kept (warning at every call) below it", () => {
+  // (an rtol of 100 eps is not raised, so no warning and the solver is kept, as above it; one below is raised to
+  // 100 eps with a warning, and that solver is never kept, so each call warns again)
+  const out = py(`
+import math, warnings
+from scipy.integrate import ode
+for k in (99, 100, 101):
+    r = ode(lambda t, y: [1.0]).set_integrator("dopri5", rtol=[k * math.ulp(1.0)]).set_initial_value([0.0])
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        r.integrate(0.1)
+        a = r._solver is not None
+        r.integrate(0.2)
+    print(k, len(w), a, r._solver is not None, round(r.y[0], 12))
+# (the given rtol is converted once per call, by the new solver: an object whose __float__ may be read only twice
+# serves two calls)
+for name in ("dopri5", "dop853"):
+    readings = iter([100 * math.ulp(1.0)] * 2)
+    class Tolerance:
+        def __float__(self):
+            return next(readings)
+    r = ode(lambda t, y: [1.0]).set_integrator(name, rtol=Tolerance()).set_initial_value([0.0])
+    print(name, round(r.integrate(0.1)[0], 12), round(r.integrate(0.2)[0], 12))
+# (whether a solver is kept is decided by the rtol it was made with: one below 100 eps, raised to 100 eps inside f
+# during the call, still warns at the next call)
+rt = [50 * math.ulp(1.0)]
+def f(t, y):
+    rt[0] = 1e-6
+    return [1.0]
+r = ode(f).set_integrator("dopri5", rtol=rt).set_initial_value([0.0])
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    r.integrate(0.1)
+    rt[0] = 50 * math.ulp(1.0)
+    r.integrate(0.2)
+print("changed in f", len(w))
+`);
+  assert.equal(out, ["99 2 False False 0.2", "100 0 True True 0.2", "101 0 True True 0.2", "dopri5 0.1 0.2",
+    "dop853 0.1 0.2", "changed in f 2", ""].join("\n"));
+});
+
 test("the kept solver: an option array changed in place, a copy, a nested call and pickling, each as a new ode per call", () => {
   // (an rtol, atol or max_step array changed in place is a change; a copy or a deep copy never shares the solver;
   // a call made from inside f, on the object or a copy of it, never restarts the solver the outer call is using;

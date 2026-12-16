@@ -34,6 +34,9 @@ export interface Source {
   /** A host's state report (unverified); null when there is none. */
   state(host: string): Promise<unknown>;
   ops(host: string): Promise<OpRow[] | null>;
+  /** A host's newest signed candidates list (sb.host-candidates.v1), its exact bytes for the page to verify; null when
+   *  the service holds none for it (no way in published, or one that ran out). */
+  candidates(host: string): Promise<Uint8Array | null>;
   /** The clock the page reads lifetimes and ages by. */
   now(): number;
   /** The audience this page's fleet objects name: the site's own origin (fixtures: their `aud`). */
@@ -70,6 +73,7 @@ export const ROUTES = {
   grants: (host: string, before: number | null) => `/api/fleet/v1/hosts/${encodeURIComponent(host)}/grants` + (before === null ? "" : `?before=${before}`),
   state: (host: string) => `/api/fleet/v1/hosts/${encodeURIComponent(host)}/state`,
   ops: (host: string) => `/api/fleet/v1/hosts/${encodeURIComponent(host)}/ops`,
+  candidates: (host: string) => `/api/fleet/v1/hosts/${encodeURIComponent(host)}/candidates`,
 } as const;
 
 /**
@@ -78,7 +82,7 @@ export const ROUTES = {
  * is FLEET_HOSTS_BYTES (reads r4); /fleet, /state and
  * /ops get caps of their own, well above what their shapes need.
  */
-export const CAPS = { fleet: 4096, chain: 1_048_576, hosts: 1_048_576, grants: 2_000_066, state: 262_144, ops: 65_536, fixtures: 8_388_608, posted: 4096, session: 4096 } as const;
+export const CAPS = { candidates: 524_288, fleet: 4096, chain: 1_048_576, hosts: 1_048_576, grants: 2_000_066, state: 262_144, ops: 65_536, fixtures: 8_388_608, posted: 4096, session: 4096 } as const;
 /** At most this many hosts in a fleet, grants in a page and ops in a list (reads r4): more is refused, never cut. */
 export const HOSTS_MAX = 64, GRANTS_MAX = 16, OPS_MAX = 64;
 
@@ -207,6 +211,14 @@ export function serviceSource(readPage: (bytes: Uint8Array, after: number) => Ch
       if (!p) throw new ServiceError("unavailable", r.status);
       return p;
     },
+    async candidates(host) {
+      const r = await get(f, ROUTES.candidates(host), CAPS.candidates);
+      if (r.status === 404) return null;
+      if (r.status !== 200) throw refusal(r.status, r.bytes);
+      const v = json(r.bytes) as { list?: unknown } | null;
+      if (!v || typeof v.list !== "string") throw new ServiceError("unavailable", r.status);
+      return new TextEncoder().encode(v.list);
+    },
     async state(host) {
       const r = await get(f, ROUTES.state(host), CAPS.state);
       if (r.status === 404) return null;
@@ -274,6 +286,7 @@ export function fixtureSource(f: Fetch = (i, o) => fetch(i, o)): Source {
     },
     async state(host) { const v = await load(); return isRec(v.state) && Object.hasOwn(v.state, host) ? v.state[host] : null; },
     async ops(host) { const v = await load(); return isRec(v.ops) && Object.hasOwn(v.ops, host) ? opsOf(v.ops[host]) : null; },
+    async candidates(host) { const v = await load(); return isRec(v.candidates) && Object.hasOwn(v.candidates, host) && str(v.candidates[host]) ? new TextEncoder().encode(v.candidates[host] as string) : null; },
     now: () => (clockFn ? clockFn() : now > 0 ? now : Date.now()),
     async audience() { const v = await load(); return str(v.aud) ? v.aud : ""; },
     // (a loopback test may change the session meanwhile (window.__fleetSession), refuse its read

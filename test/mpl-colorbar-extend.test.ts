@@ -97,7 +97,8 @@ print(round(y, 1), round(y + h, 1), apex)`]);
 test("a colorbar's extensions: an artist's alpha over the colormap's, a subplot cax, an inverted right bar, iterator colors", () => {
   // (Matplotlib 3.11.1: both tips at opacity 0.25 when the artist has alpha=.25 (its colormap's own alpha replaced, a
   // scatter's too); a subplot used as cax keeps its apexes at 57.6 and 427.2 px, its box's edges; an inverted bar's
-  // 'max' tip has its room at the bottom, inside the bar's unextended box; colors given as an iterator are drawn)
+  // 'max' tip has its room at the bottom: its strip from 57.6 to 409.6 px, the apex at 427.2, inside the bar's
+  // unextended box; colors given as an iterator are drawn)
   const out = run(["-c", `import matplotlib.pyplot as plt, re
 from matplotlib.colors import ListedColormap
 def tips(fig):
@@ -121,7 +122,7 @@ cb = fig.colorbar(ax.imshow([[0, 10]]), extend="max")
 cb.ax.invert_yaxis()
 y, h = [float(v) for v in re.findall(r'<image[^>]*?y="([^"]*)" width="[^"]*" height="([^"]*)"', fig._svg())[1]]
 apex = tips(fig)[0][1][1]
-print(round(y, 1) == 36.0, y + h < apex <= bottom)
+print(round(y, 1) == 57.6 and round(y + h, 1) == 409.6, round(apex, 1) == 427.2 and apex <= bottom)
 cs = plt.subplots()[1].contourf([[0, 1], [2, 3]], levels=[.5, 1.5, 2.5], colors=iter(["#ff0000", "#008000"]))
 print(type(cs).__name__)`]);
   assert.equal(out, "[0.25, 0.25]\n[0.25, 0.25]\n[427.2, 57.6]\nTrue True\nContourSet\n");

@@ -21,8 +21,10 @@ on:
     # (a signed and notarized Mac app: mac-release below)
     tags: ["app-v*"]
     paths: ["app/**", "web/**", "src/**", "lib/**", "wasm/pins.json", ".github/workflows/app.yml"]
-  # Required checks must also be reported for prose-only pull requests.
+  # Required checks must also be reported for prose-only pull requests.  (ready_for_review: a draft's queued runs
+  # are cancelled to keep the runner queue for ready PRs, so marking it ready runs this at its head)
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
     types: [checks_requested]
   # (nightly: the desktop builds of master, which the merge queue no longer runs)

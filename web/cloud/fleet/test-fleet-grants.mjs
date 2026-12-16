@@ -240,6 +240,16 @@ async function world() {
   ok((await codeOf(W.applyGrant(db, core, { fleet: g.fleet, aud: AUD, grant: gB.bytes, transfers: [t.bytes], now: NOW, serviceKeys: g.keys }))) !== "ok", "G-2: the exact retry presented for another fleet: refused");
 }
 
+// ---- G-3a: a transfer's sign-in window, accepted on both edges (writers.ts's check: AUTH_MAX_AGE_MS = 15 minutes old,
+// AUTH_SKEW_MS = 5 minutes ahead), each in its own world; G-3's rows refuse 1 ms past each
+for (const [what, auth] of [["exactly 15 minutes old", NOW - 900_000], ["exactly 5 minutes ahead", NOW + 300_000]]) {
+  const { f, A, B, X } = await world();
+  await apply(f, await grantOf(f, A, 2, [agentEntry(X)]));
+  const gB = await grantOf(f, B, 1, [agentEntry(X)]);
+  const got = await codeOf(apply(f, gB, [await transferOf(f, X, A, B, gB, { auth_time_ms: auth })]));
+  ok(got === "ok", `G-3a: a transfer whose sign-in is ${what}: accepted`, got);
+}
+
 // ---- G-3: each refusal of §3.7.2 refuses the whole request, with ALL durable state unchanged
 {
   const { f, A, B, C, X } = await world();
@@ -254,7 +264,9 @@ async function world() {
     ["naming another grant", () => transferOf(f, X, A, B, gB, { grant: rand(32) }), "not_granted"],
     ["at another gen", () => transferOf(f, X, A, B, gB, { gen: 2 }), "stale_generation"],
     ["to another host than the grant's", () => transferOf(f, X, A, { ...C, fingerprint: C.fingerprint }, gB), "not_granted"],
-    ["a sign-in 5 minutes and 1 ms old", () => transferOf(f, X, A, B, gB, { auth_time_ms: NOW - 300_001 }), "stale_auth"],
+    ["a sign-in 15 minutes and 1 ms old", () => transferOf(f, X, A, B, gB, { auth_time_ms: NOW - 900_001 }), "stale_auth"],
+    // (the future side is the 5-minute clock skew, AUTH_SKEW_MS, not the 15-minute age)
+    ["a sign-in time 5 minutes and 1 ms ahead", () => transferOf(f, X, A, B, gB, { auth_time_ms: NOW + 300_001 }), "stale_auth"],
     ["at not_after_ms", () => transferOf(f, X, A, B, gB, { at_ms: NOW - 1000, not_after_ms: NOW }), "grant_expired"],
     ["at_ms more than 5 minutes ahead", () => transferOf(f, X, A, B, gB, { at_ms: NOW + 300_001, not_after_ms: NOW + 600_000, auth_time_ms: NOW }), "grant_expired"],
     ["living over 10 minutes", () => transferOf(f, X, A, B, gB, { not_after_ms: NOW + 600_001 }), "bad_form"],

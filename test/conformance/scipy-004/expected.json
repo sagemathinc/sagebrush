@@ -473,6 +473,22 @@
           "type": "builtins.str",
           "value": "newton"
         }
+      },
+      "callback_calls": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": [
+          {
+            "kind": "int",
+            "type": "builtins.int",
+            "value": "6"
+          },
+          {
+            "kind": "int",
+            "type": "builtins.int",
+            "value": "6"
+          }
+        ]
       }
     },
     "warnings": []
@@ -527,6 +543,17 @@
           "type": "builtins.str",
           "value": "secant"
         }
+      },
+      "callback_calls": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": [
+          {
+            "kind": "int",
+            "type": "builtins.int",
+            "value": "8"
+          }
+        ]
       }
     },
     "warnings": []
@@ -581,6 +608,17 @@
           "type": "builtins.str",
           "value": "newton"
         }
+      },
+      "callback_calls": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": [
+          {
+            "kind": "int",
+            "type": "builtins.int",
+            "value": "6"
+          }
+        ]
       }
     },
     "warnings": []

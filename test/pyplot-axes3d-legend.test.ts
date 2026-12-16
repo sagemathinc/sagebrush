@@ -86,3 +86,25 @@ test("a 3-D legend's surface edge keeps an alpha of its own (a one-row grid's to
   ].join("\n"));
   assert.equal(out, "[1.0, 0.0, 0.0, 0.25]\nsolid\n('5.56,2.78,2.78', '2.78')\n('5.56,2.78', '2.78')\n0.0\n0.0\n[1.0, 0.0, 0.0, 0.25]\n");
 });
+
+test("a wireframe's legend handle reads back '--' whatever its style, solid too, and so does a 2-D hlines/vlines one's: matplotlib's LineCollection handler gives its line the collection's dashes (#5708)", () => {
+  // (matplotlib 3.11.1, as #5708 reports: '--' for a solid wireframe's handle, its swatch still drawn solid)
+  const out = run([
+    "import re, numpy as np, matplotlib.pyplot as plt",
+    "X, Y = np.meshgrid([0, 1, 2], [0, 1, 2])",
+    "for kw in ({}, {'linestyle': '-'}, {'linestyle': 'solid'}, {'linestyle': '--'}, {'linestyle': ':'}, {'linestyle': (0, ())}, {'linewidth': 0}):",
+    "    plt.close('all'); ax = plt.figure().add_subplot(projection='3d'); ax.plot_wireframe(X, Y, X + Y, label='w', **kw)",
+    "    L = ax.legend(); h = L.legend_handles[0]",
+    "    print(type(h).__name__, h.get_linestyle(), ax.legend(handles=L.legend_handles, labels=['x']).legend_handles[0].get_linestyle())",
+    // (the solid one's swatch still drawn solid)
+    "plt.close('all'); ax = plt.figure().add_subplot(projection='3d'); ax.plot_wireframe(X, Y, X + Y, label='w'); ax.legend()",
+    "s = ax.figure._svg(); print('stroke-dasharray' in s[s.find('sb-legend'):])",
+    "for ls in ('solid', 'dashed', ':'):",
+    "    plt.close('all'); f, ax = plt.subplots(); ax.vlines([1, 2], 0, 1, linestyles=ls, label='v'); ax.hlines([1], 0, 1, linestyles=ls, label='h')",
+    "    print([h.get_linestyle() for h in ax.legend().legend_handles])",
+    // (the collection's own segments keep no such style: a line plotted after reads back its own)
+    "plt.close('all'); f, ax = plt.subplots(); ax.vlines([1], 0, 1, label='v'); ln, = ax.plot([0, 1], label='p')",
+    "print([h.get_linestyle() for h in ax.legend().legend_handles], ln.get_linestyle())",
+  ].join("\n"));
+  assert.equal(out, "Line2D -- --\n".repeat(7) + "False\n['--', '--']\n['--', '--']\n['--', '--']\n['--', '-'] -\n");
+});

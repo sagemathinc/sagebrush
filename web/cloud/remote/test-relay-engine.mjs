@@ -435,6 +435,10 @@ ok(x.status === 403 && x.error === "sync_unavailable", `H5: no sync binding (pro
 await site(`/__relay/__nosync?remote=${r1.rid}&on=0`);
 // (no binding fenced the generation too: an active read then clears the transition)
 {
+  // (the runner hears the new generation over its socket, after the refused open has answered: wait for it, as the
+  // durability rows do, before reading what came. Read at once, a cgen still in flight was missed here and then
+  // taken by the next openAt as its page-open, every later read one message off: #7863's CI at a0143de1)
+  await until(async () => p.got.some((t) => t.startsWith('{"relay":"cgen"')));
   const seen = [];
   while (p.got.length) seen.push(J(p.got.shift()));
   ok(seen.some((m) => m?.relay === "cgen" && m.cgen === cur + 1), `H5: no binding is definitive: cgen ${cur + 1} (${JSON.stringify(seen)})`);
@@ -499,6 +503,9 @@ await setSync("state=active&gen=9");
 const i2 = await dialEngine(sa, r1.rid, { nb: "nbB", cgen: cur });
 ok(i2.status === 409, `H5: an open that finds a new sync generation advances it first, so its cgen is stale -> 409 (${i2.status} ${i2.error})`);
 ok(await closedOr(i1.leg, 4412) && (await engineState(r1.rid)).length === 0, "H5: ... and the old generation's page ended");
+// (the generation that open advanced reaches the runner after its 409: waited for before the queue is cleared, so it
+// isn't left to arrive later and be taken by the next read as something else)
+ok(await until(async () => p.got.some((t) => { const m = J(t); return m?.relay === "cgen" && m.cgen === cur + 1; })), `H5: ... and the runner heard cgen ${cur + 1}`);
 while (p.got.length) p.got.shift();
 cur++;
 

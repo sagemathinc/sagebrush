@@ -388,8 +388,9 @@ pub struct Refusal {
     pub total: u64,
     pub status: TotalStatus,
     pub joint: bool,
-    /// Some(available minus reserve) when the machine-availability check
-    /// refused
+    /// Some(available minus reserve) when an availability check refused: the
+    /// machine's (the physical row) or a cgroup row's room (its figure less
+    /// its working set)
     pub available: Option<u64>,
     /// whether L was measured (false: fail-closed platform or unreadable)
     pub measured: bool,

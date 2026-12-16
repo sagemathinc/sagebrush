@@ -1301,6 +1301,10 @@ const OP_FN: Record<string, string> = {
 // clear's ItemType words, and those of them that clear the variables in scope
 const CLEAR_ITEMTYPES = new Set(["all", "classes", "functions", "global", "import", "java", "mex", "variables"]);
 const CLEAR_VARIABLE_ITEMTYPES = new Set(["all", "classes", "java", "variables"]);
+// (whos's global and persistent attributes: the names the calling scope declares, passed to who and whos only)
+const wsDecl = (name: string, scope: { globals: Set<string>; persistents: Set<string> }): string =>
+  (name === "who" || name === "whos") && (scope.globals.size || scope.persistents.size)
+    ? `, (${JSON.stringify([...scope.globals].sort())}, ${JSON.stringify([...scope.persistents].sort())})` : "";
 const WORKSPACE_FNS = new Set(["clear", "clearvars", "exist", "who", "whos", "load", "save", "isvarname_ws", "which", "run"]);
 
 class Emitter {
@@ -1943,7 +1947,7 @@ class Emitter {
         }
         if (e.name === "nargin" && scope.fn) return "_m.nargs(_a)";
         if (e.name === "nargout" && scope.fn) return "_m.nargs(_nargout)";
-        if (WORKSPACE_FNS.has(e.name) && !this.isFn(e.name, scope)) return `_m.ws_call(${JSON.stringify(e.name)}, ${scope.fn ? "locals()" : "globals()"}, [], 1)`;
+        if (WORKSPACE_FNS.has(e.name) && !this.isFn(e.name, scope)) return `_m.ws_call(${JSON.stringify(e.name)}, ${scope.fn ? "locals()" : "globals()"}, [], 1${wsDecl(e.name, scope)})`;
         return `_m.val(${this.lookup(e.name, scope)})`;
       }
       case "end": {
@@ -2107,7 +2111,7 @@ class Emitter {
         }
         const ns = scope.fn ? "locals()" : "globals()";
         e.frame.code = "_m.UNDEF";
-        return `_m.ws_call(${JSON.stringify(f.name)}, ${ns}, ${this.argList(e.args, scope)}, ${nargout})`;
+        return `_m.ws_call(${JSON.stringify(f.name)}, ${ns}, ${this.argList(e.args, scope)}, ${nargout}${wsDecl(f.name, scope)})`;
       }
       base = this.lookup(f.name, scope);
       e.frame.fn = true;

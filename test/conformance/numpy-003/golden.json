@@ -492,6 +492,24 @@
       "warnings": []
     },
     {
+      "id": "NP251-C3-round-007",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "3ff3333333333333",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
       "id": "NP251-C3-astype-001",
       "value": {
         "dtype": "float64",

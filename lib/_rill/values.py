@@ -139,6 +139,19 @@ class REnv:
 GLOBAL_ENV = REnv()
 
 
+class SpecialFrame:
+    """The frame of base's environment or the empty environment (envs.py): no bindings of its own that Rill keeps,
+    and never one code is evaluated in."""
+    __slots__ = ("name",)
+
+    def __init__(self, name):
+        self.name = name
+
+
+BASE_ENV = REnv(SpecialFrame("base"))
+EMPTY_ENV = REnv(SpecialFrame("R_EmptyEnv"))
+
+
 class RClosure:
     """A user function and the lexical frame in which it was defined."""
     __slots__ = ("definition", "signature", "enclosing")

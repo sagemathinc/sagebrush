@@ -123,7 +123,17 @@ def factor(sess, call, args, force_ordered=False):
     # (the codes, the values as strings, the levels, and when they are sorted the levels' collation keys, at most
     # one a value)
     sorting = x.type == "character" and _arg(args, "levels") is MISSING and not was_factor
-    with collate.Sorting(lambda extra: mem.reserve(n, "integer", (n, "character"), (n, "character"), extra_bytes=extra),
+    # (the values' text and the levels': the values' own when levels = isn't given, else the given ones in their
+    # place; numbers' text is long at a large scipen, mem.text_extra)
+    lv0 = _arg(args, "levels")
+    lv_src = lv0 if isinstance(lv0, RVector) else x
+    nlev = len(lv_src.data)
+    text = mem.text_extra(x) + mem.text_extra(lv_src)
+    # (given numeric levels are new strings with a key and an index entry each; under a scipen that allows long
+    # text the strings' allowance no longer leaves room for the key, so each pays one more allowance)
+    index = [(nlev, "character"), (nlev, "integer")] if lv_src is lv0 and mem.long_text_possible(lv_src) else []
+    with collate.Sorting(lambda extra: mem.reserve(n, "integer", (n, "character"), (nlev, "character"), *index,
+                                                   extra_bytes=extra + text),
                          x.data if sorting else []) as skey:
         values = _strings(x, "factor()")
         lv = _arg(args, "levels")
@@ -138,7 +148,7 @@ def factor(sess, call, args, force_ordered=False):
             if any(l is None for l in levels):
                 raise NotSupported("factor() with NA among the levels")
         ex = _arg(args, "exclude")
-        if ex is not MISSING and not (isinstance(ex, RVector) and ex.type == "logical" and ex.data == [None]):
+        if ex is not MISSING and not (isinstance(ex, RVector) and ex.type == "logical" and (len(ex.data) == 1 and list(ex.data) == [None])):
             excluded = _strings(ex, "factor(exclude =)")
             if lv is MISSING and None not in excluded and any(s is None for s in values):
                 # (R: an exclude without NA makes NA a level of its own, sorted last, which Rill doesn't model yet;
@@ -223,7 +233,7 @@ def as_vector(sess, call, args):
     """as.vector(x) (mode "any"): a factor's labels as strings; an atomic vector without its attributes."""
     x = _arg(args, "x")
     mode = _arg(args, "mode")
-    if mode is not MISSING and not (isinstance(mode, RVector) and mode.type == "character" and mode.data == ["any"]):
+    if mode is not MISSING and not (isinstance(mode, RVector) and mode.type == "character" and (len(mode.data) == 1 and list(mode.data) == ["any"])):
         raise NotSupported("as.vector() with a mode other than \"any\"")
     if x is NULL:
         return NULL
@@ -329,7 +339,7 @@ def cut(sess, call, args):
         lab = _arg(args, "labels")
         if lab is MISSING or lab is NULL:
             levels = _interval_labels(breaks, dig, right, lowest)
-        elif isinstance(lab, RVector) and lab.type == "logical" and lab.data == [False]:
+        elif isinstance(lab, RVector) and lab.type == "logical" and (len(lab.data) == 1 and list(lab.data) == [False]):
             levels = None
         else:
             levels = _strings(lab, "cut(labels =)")

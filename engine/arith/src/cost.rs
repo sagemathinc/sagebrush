@@ -22,6 +22,9 @@ pub use crate::coprime::{accounting_overruns, Meter};
 pub use tally::{bigdiv_units, bigeuclid_units, biggcd_units, bigmul_units, bigsqrt_units, bigxgcd_units, metered, metered_with, publish_progress, tally, unmetered, Unmetered, tally_all, tallied, xgcd_check_units, xgcd_fallback_units, Local, Progress};
 
 mod tally;
+#[cfg(feature = "test-hooks")]
+#[doc(hidden)]
+pub use tally::with_publishes_recorded;
 
 /// The families of primitive work a meter counts separately: their
 /// units convert to seconds at different rates.  A charge site names its

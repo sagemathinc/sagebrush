@@ -1,0 +1,202 @@
+{
+ "engine/arith/src/partitions_hrr.rs :: exp :: if r.x[l] > 1 || (r.x[l] == 1 && r.x[l - 1] > u64::MAX / 10) { #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: first_pi_precision :: (top + g as u64 + 64).max(64 * lmax as u64 + 192) #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the evaluation path of one term of the p(n) sum (128-bit floats, multi-limb fixed point, or balls), or its error budget, chosen from n and k alone; every path proves its error and the sum is certified; nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: first_pi_precision :: let lmax = ((mid_top + 64 + 2 * (mid_top as f64).sqrt() as u64) / 64 + 1) as usize; #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the evaluation path of one term of the p(n) sum (128-bit floats, multi-limb fixed point, or balls), or its error budget, chosen from n and k alone; every path proves its error and the sum is certified; nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: first_pi_precision :: let mid_top = (top + g as u64 + 8).min(MID_MAX); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the evaluation path of one term of the p(n) sum (128-bit floats, multi-limb fixed point, or balls), or its error budget, chosen from n and k alone; every path proves its error and the sum is certified; nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: middle_path_is_built :: assert!(Mid::new(&c, &pi, n, lmax).is_some(), \"n={n}\"); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the evaluation path of one term of the p(n) sum (128-bit floats, multi-limb fixed point, or balls), or its error budget, chosen from n and k alone; every path proves its error and the sum is certified; nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: middle_path_is_built :: let cprec = (top + g as u64 + 64).max(64 * lmax as u64 + 192); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the evaluation path of one term of the p(n) sum (128-bit floats, multi-limb fixed point, or balls), or its error budget, chosen from n and k alone; every path proves its error and the sum is certified; nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: middle_path_is_built :: let lmax = ((mid_top + 64 + 2 * (mid_top as f64).sqrt() as u64) / 64 + 1) as usize; #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the evaluation path of one term of the p(n) sum (128-bit floats, multi-limb fixed point, or balls), or its error budget, chosen from n and k alone; every path proves its error and the sum is certified; nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: middle_path_is_built :: let mid_top = (top + g as u64 + 8).min(MID_MAX); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the evaluation path of one term of the p(n) sum (128-bit floats, multi-limb fixed point, or balls), or its error budget, chosen from n and k alone; every path proves its error and the sum is certified; nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: new :: c: Fx::from_ball(&cb, lmax)?, #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: new :: fn new(c: &Ball, pi: &Ball, n: u64, lmax: usize) -> Option<Mid> { #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: new :: inv_24n: Fx::from_ball(&Ball::from_int(&BigInt::from(24 * n - 1)).recip(wp)?.mul_2exp(INV_SHIFT), lmax)?, #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: new :: inv_c: Fx::from_ball(&cb.recip(wp)?.mul_2exp(INV_SHIFT), lmax)?, #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: new :: let sq = |a: i64, b: i64| Fx::from_ball(&Ball::from_rational(&BigInt::from(a), &BigInt::from(b), wp).sqrt(wp)?, lmax); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: new :: let wp = 64 * lmax as u64 + 64; #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: new :: lmax, #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: new :: ln2: Fx::from_ball(&bs::ln2(wp), lmax)?, #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: new :: pi: Fx::from_ball(&pi.rounded(wp), lmax)?, #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: partitions_hrr_inner :: if !(N_MIN..=N_MAX).contains(&n) { #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the HRR route's range in n (100 to 5e10; its balls keep a radius within 2^20 bits of the midpoint): the Sage layer decides from n alone and sends other n to the Euler-product route; the engine's check only types a request outside it"
+ },
+ "engine/arith/src/partitions_hrr.rs :: partitions_hrr_inner :: if e <= budget && v < 1u128 << 125 { #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the evaluation path of one term of the p(n) sum (128-bit floats, multi-limb fixed point, or balls), or its error budget, chosen from n and k alone; every path proves its error and the sum is certified; nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: partitions_hrr_inner :: if e <= budget { #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the evaluation path of one term of the p(n) sum (128-bit floats, multi-limb fixed point, or balls), or its error budget, chosen from n and k alone; every path proves its error and the sum is certified; nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: partitions_hrr_inner :: if l <= md.lmax { #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: partitions_hrr_inner :: if rho <= MID_MAX { #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the evaluation path of one term of the p(n) sum (128-bit floats, multi-limb fixed point, or balls), or its error budget, chosen from n and k alone; every path proves its error and the sum is certified; nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: partitions_hrr_inner :: let budget = 1u128 << 8; // 2^-g in units of 2^-gf #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the evaluation path of one term of the p(n) sum (128-bit floats, multi-limb fixed point, or balls), or its error budget, chosen from n and k alone; every path proves its error and the sum is certified; nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: partitions_hrr_inner :: let lmax = ((mid_top + 64 + 2 * (mid_top as f64).sqrt() as u64) / 64 + 1) as usize; #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the evaluation path of one term of the p(n) sum (128-bit floats, multi-limb fixed point, or balls), or its error budget, chosen from n and k alone; every path proves its error and the sum is certified; nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: partitions_hrr_inner :: let mid_top = (top + g as u64 + 8).min(MID_MAX); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the evaluation path of one term of the p(n) sum (128-bit floats, multi-limb fixed point, or balls), or its error budget, chosen from n and k alone; every path proves its error and the sum is certified; nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: partitions_hrr_inner :: let midc = if fast && top + g as u64 + 8 > 100 { timed(\"mid consts\", || Mid::new(&c, &pi, n, lmax)) } else { None }; #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: partitions_hrr_inner :: slack(\"f128\", e as f64, budget as f64, 128); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the benchmarks' profile of the certificate's slack (feature test-hooks; a no-op otherwise): budget is the error allowance being measured, nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: partitions_hrr_inner :: slack(\"mid\", e as f64, budget as f64, 64 * l as u64); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the benchmarks' profile of the certificate's slack (feature test-hooks; a no-op otherwise): budget is the error allowance being measured, nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: partitions_hrr_inner :: slack(bucket, used, budget as f64, wp); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the benchmarks' profile of the certificate's slack (feature test-hooks; a no-op otherwise): budget is the error allowance being measured, nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: peak_bytes :: if !(N_MIN..=N_MAX).contains(&n) { #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the HRR route's range in n (100 to 5e10; its balls keep a radius within 2^20 bits of the midpoint): the Sage layer decides from n alone and sends other n to the Euler-product route; the engine's check only types a request outside it"
+ },
+ "engine/arith/src/partitions_hrr.rs :: pi_precision :: if !(N_MIN..=N_MAX).contains(&n) { #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the HRR route's range in n (100 to 5e10; its balls keep a radius within 2^20 bits of the midpoint): the Sage layer decides from n alone and sends other n to the Euler-product route; the engine's check only types a request outside it"
+ },
+ "engine/arith/src/partitions_hrr.rs :: range :: assert_eq!(partitions_hrr(N_MAX + 1), Err(HrrError::OutOfRange)); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the HRR route's range in n (100 to 5e10; its balls keep a radius within 2^20 bits of the midpoint): the Sage layer decides from n alone and sends other n to the Euler-product route; the engine's check only types a request outside it"
+ },
+ "engine/arith/src/partitions_hrr.rs :: slack :: fn slack(name: &'static str, used_units: f64, budget_units: f64, prec: u64) { #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the benchmarks' profile of the certificate's slack (feature test-hooks; a no-op otherwise): budget is the error allowance being measured, nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: slack :: prof::slack(name, (budget_units / used_units.max(1e-300)).log2(), prec as f64); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the benchmarks' profile of the certificate's slack (feature test-hooks; a no-op otherwise): budget is the error allowance being measured, nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: term :: Some(e1) if k <= ROOT_MAX => timed(\"ball root\", || { #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the evaluation path of one term of the p(n) sum (128-bit floats, multi-limb fixed point, or balls), or its error budget, chosen from n and k alone; every path proves its error and the sum is certified; nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: term :: const MID_MAX: u64 = 3000; #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the evaluation path of one term of the p(n) sum (128-bit floats, multi-limb fixed point, or balls), or its error budget, chosen from n and k alone; every path proves its error and the sum is certified; nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: term :: const ROOT_MAX: u64 = 64; #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the evaluation path of one term of the p(n) sum (128-bit floats, multi-limb fixed point, or balls), or its error budget, chosen from n and k alone; every path proves its error and the sum is certified; nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: term :: fixn::exp(&r3).shr(j3.min(u32::MAX as u64) as u32) #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: term :: lmax: usize, #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: timed :: pub const N_MAX: u64 = 50_000_000_000; #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the HRR route's range in n (100 to 5e10; its balls keep a radius within 2^20 bits of the midpoint): the Sage layer decides from n alone and sends other n to the Euler-product route; the engine's check only types a request outside it"
+ }
+}

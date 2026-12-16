@@ -70,6 +70,20 @@ function cssDim(s) {
   v = Math.max(-2000, Math.min(2000, v * pt));
   return (u === "em" || u === "ex") ? (parseFloat(m[1]).toFixed(3) + u) : v.toFixed(2) + "pt";
 }
+// (a beamer column's width: a length, or a bare number, what is left of 0.5\textwidth once \textwidth has expanded to
+//  nothing in the preview: a share of the frame's width)
+// (a column's width as TeX reads it: a sign, a decimal comma, a bare \textwidth (1 of it), a bare number (that share of the
+//  line, the short form's own))
+const colWidth = (t) => {
+  const m = /^\s*([-+\s]*)/.exec(String(t)), neg = (m[1].match(/-/g) ?? []).length % 2 === 1;
+  const s = String(t).slice(m[0].length).trim().replace(/^(\d*),(\d)/, "$1.$2"), u = /^\\(?:textwidth|linewidth|columnwidth|hsize)\b/.test(s) ? "1" + s : s;
+  if (neg) return "0%";
+  return /^(?:\d+\.?\d*|\.\d+)$/.test(u) ? Math.max(0, Math.min(100, parseFloat(u) * 100)).toFixed(2) + "%" : cssDim(u) || "100%";
+};
+// (an overlay spec's action, as in <alert@2>: its name, or "")
+const ovAction = (t) => (/<\s*([a-z]+)@/i.exec(t) ?? [])[1] ?? "";
+// (beamer's column alignments: the last of t, T, b, c in the options)
+const colAlign = (op) => { let a = ""; for (const x of op.split(",")) if (/^\s*[tTbc]\s*$/.test(x)) a = x.trim(); return a; };
 const dimPt = (s) => { const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(pt|mm|cm|in|em|ex|bp|pc|px)?/.exec(String(s)); if (!m) return null; const k = { pt: 1, bp: 1.00375, pc: 12, mm: 2.84528, cm: 28.4528, in: 72.27, px: 0.75, em: 10, ex: 4.3 }[m[2] || "pt"]; const v = parseFloat(m[1]) * k; return Number.isFinite(v) ? Math.max(-5000, Math.min(5000, v)) : null; };
 
 // ------------------------------------------------------------------ events -> tree
@@ -833,9 +847,30 @@ class Renderer {
         const b = flow.open("div", ' class="multicols" style="column-count:' + k + '"'); this.walk(n.kids.slice((o ? j2 : j) + 1), c2, flow); flow.close(b); return;
       }
       // (beamer: columns side by side, each a minipage of its width)
-      case "columns": { const b = flow.open("div", ' class="bcols" style="display:flex;gap:1em;align-items:flex-start"'); this.walk(n.kids, c2, flow); flow.close(b); return; }
+      //  [t] aligns their first lines' baselines, [T] their tops, [b] their last lines' baselines, [c] their middles (the
+      //  last of these given wins; none: the class's [t], else [c]); the other options (onlytextwidth, totalwidth=) read
+      //  and left; an overlay spec before them read (every step shown). Each column a column environment or beamer's short
+      //  form, \column<overlay>[pos]{width} to the next \column or the end, a group of its own (its \bfseries and
+      //  \color not the next one's); a column's [pos] its own alignment, its overlay its content's (its room kept)
+      case "columns": {
+        const [o, j0] = this.opt(n.kids, this.spec(n.kids, -1));
+        const al = colAlign(o ? this.str(o) : "") || (/(^|,)\s*t\s*(,|$)/.test(this.clsOpt || "") ? "t" : "c");
+        const b = flow.open("div", ' class="bcols"');
+        c2.colAl = al;
+        const kids = n.kids.slice(j0 + 1), at = [];
+        for (let k = 0; k < kids.length; k++) if (this.csName(kids[k]) === "column") at.push(k);
+        if (!at.length) this.walk(kids, c2, flow);
+        else {
+          this.walk(kids.slice(0, at[0]), c2, flow);
+          at.forEach((k, q) => {
+            const [js, spec] = this.ovSpec(kids, k), [po, j] = this.opt(kids, js), [w, j2] = this.arg(kids, j);
+            this.column(kids.slice(j2 + 1, q + 1 < at.length ? at[q + 1] : kids.length), po, w, spec, ovAction(this.str(kids.slice(k + 1, js + 1))), Object.assign({}, c2, { st: Object.assign({}, c2.st) }), flow);
+          });
+        }
+        flow.close(b); return;
+      }
       case "lrbox": { const [a, j] = this.arg(n.kids, -1); this.saveBox(a, () => this.inline(n.kids.slice(j + 1), c2)); return; }
-      case "column":
+      case "column": { const [js, spec] = this.ovSpec(n.kids, -1), [po, j] = this.opt(n.kids, js), [w, j2] = this.arg(n.kids, j); this.column(n.kids.slice(j2 + 1), po, w, spec, ovAction(this.str(n.kids.slice(0, js + 1))), c2, flow); return; }
       case "minipage": {
         let j = -1; let pos = "c"; let o;
         [o, j] = this.opt(n.kids, j); if (o) pos = this.str(o).trim()[0] || "c";
@@ -888,6 +923,19 @@ class Renderer {
         else c2.st.size = SIZES[env];
         { const b = flow.open("div", ' class="env-unknown" title="' + esc(env) + '"'); this.walk(n.kids, c2, flow); flow.close(b); }
     }
+  }
+  // a beamer column: a minipage of its width; its [pos], if given, its alignment in the row (else the row's)
+  // (its alignment its [pos], else the row's (an inline block on a line: [t] its first line's baseline, [b] its last
+  //  one's, so a [t] column beside a [b] one shares one baseline, as in beamer). An overlay spec: only@ takes the column
+  //  (its room too) on those steps only; alert@ and structure@ leave it shown (their highlighting not drawn); invisible@
+  //  hides its content then; any other uncovers its content, its room kept: a block of its own, so a \centering in it
+  //  centres its lines)
+  column(kids, po, w, spec, act, ctx, flow) {
+    const al = (po ? colAlign(this.str(po)) : "") || ctx.colAl || "c", only = spec && act === "only";
+    const bc = flow.open("div", ' class="minipage col-' + al + (only ? " ov" : "") + '"' + (only ? ' data-ov="' + esc(spec) + '" data-ovm="only"' : "") + ' style="width:' + colWidth(this.str(w)) + '"');
+    if (spec && !only && act !== "alert" && act !== "structure") { const b = flow.open("div", ' class="ov" data-ov="' + esc(spec) + '" data-ovm="' + (act === "invisible" ? "invisible" : "uncover") + '"'); this.walk(kids, ctx, flow); flow.close(b); }
+    else this.walk(kids, ctx, flow);
+    flow.close(bc);
   }
   // a beamer overlay specification <..> right after i: [its last index, its text normalized (step numbers, "+" and "." resolved
   // with the frame's counter: "2-", "1,3-4", "-3"), or null]; outside a frame, the text as written

@@ -466,14 +466,15 @@ try {
     const noteT = () => ev(`document.querySelector("dialog.gs-tpl").innerText`);
     const show = (id) => ev(`(() => { const nb = sagebrush.notebook; const s = { readOnly: false, id: ${JSON.stringify(id)} }; Object.defineProperty(nb, "store", { get: () => s, configurable: true }); return 1; })()`);
     const settled = `document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring|Saving…/.test(document.querySelector("dialog.gs-tpl").innerText)`;
-    const leftError = `Object.assign(new Error("Homework A, a notebook you left: the write timed out"), { left: {} })`;
+    // (the notebook's own key for A, taken as A's write is made: what its saved() names a notebook left by)
+    const leftError = `Object.assign(new Error("Homework A, a notebook you left: the write timed out"), { left: window.__gsKeyA })`;
     await ev(`(() => { const nb = sagebrush.notebook; window.__gsStoreA = Object.getOwnPropertyDescriptor(nb, "store"); window.__gsSavedA = nb.saved; return 1; })()`);
     // (A's write still under way as B is shown; it fails once A has been left)
     await show("doc-a");
     await load(notebook({}));
     await openT();
     await until(settled, 20000);
-    await ev(`(() => { sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFailA = no; }); return 1; })()`);
+    await ev(`(() => { window.__gsKeyA = sagebrush.notebook.docKey; sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFailA = no; }); return 1; })()`);
     await click("Save outline");
     await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
     await show("doc-b");
@@ -500,7 +501,7 @@ try {
     await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
     // (a template opened on A while A's write is under way, B shown before it has measured: it says A's write, which
     // fails as A is left)
-    await ev(`(() => { sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFailA = no; }); return 1; })()`);
+    await ev(`(() => { window.__gsKeyA = sagebrush.notebook.docKey; sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFailA = no; }); return 1; })()`);
     await openT();
     await until(settled, 20000);
     await click("Save outline");
@@ -522,7 +523,7 @@ try {
     await until(settled, 20000);
     await click("Save outline");
     await until(`/Saved in this notebook/.test(document.querySelector("dialog.gs-tpl").innerText)`, 5000);
-    await ev(`(() => { sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFailA = no; }); return 1; })()`);
+    await ev(`(() => { window.__gsKeyA = sagebrush.notebook.docKey; sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFailA = no; }); return 1; })()`);
     await click("Remove outline");
     await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
     await show("doc-b");
@@ -545,7 +546,69 @@ try {
     t = await noteT();
     ok(/Not saved: the page now shows another notebook/.test(t) && !/Saved in this notebook/.test(t) && (await saved()) === beforeB, `a template left open as the page shows another notebook saves nothing into it, and says so: ${t.replace(/\s+/g, " ").slice(0, 160)}`);
     await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+    // (A's write and then B's under way, C shown, then both writes fail as notebooks left, in either order: each
+    // template says its own write's failure, not the one that failed last)
+    for (const order of [["a", "b"], ["b", "a"]]) {
+      for (const d of ["a", "b"]) {
+        await show(`doc-${d}`);
+        await load(notebook({}));
+        await openT();
+        await until(settled, 20000);
+        await ev(`(() => { window.__gsKey_${d} = sagebrush.notebook.docKey; sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFail_${d} = no; }); return 1; })()`);
+        await click("Save outline");
+        await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+      }
+      await show("doc-c");
+      await load(notebook({}));
+      for (const d of order) await ev(`(window.__gsFail_${d}(Object.assign(new Error("Homework ${d.toUpperCase()}: the write timed out"), { left: window.__gsKey_${d} })), 1)`);
+      await ev(`(() => { sagebrush.notebook.saved = () => Promise.resolve(); return 1; })()`);
+      for (const d of ["a", "b"]) {
+        await show(`doc-${d}`);
+        await load(notebook({}));
+        await openT();
+        await until(settled, 20000);
+        t = await noteT();
+        ok(new RegExp(`Not saved: Homework ${d.toUpperCase()}: the write timed out`).test(t), `writes of two notebooks left failing in the order ${order}: ${d.toUpperCase()}'s template says its own failure: ${t.replace(/\s+/g, " ").slice(0, 160)}`);
+        await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+      }
+    }
     await ev(`(() => { const nb = sagebrush.notebook; if (window.__gsStoreA) Object.defineProperty(nb, "store", window.__gsStoreA); else delete nb.store; nb.saved = window.__gsSavedA; return 1; })()`);
+    // (the same through the notebook's own save queue and stores: A's write held, then B's queued behind it, C shown; A's
+    // times out, then B's times out too or is written. saved() names only A, the first left that failed, to both
+    // templates: A's says A's timeout, B's its own timeout, or Saved when B's outline was written)
+    const docOfName = (n) => ({ ...notebook({}), name: `Homework ${n}` });
+    await ev(`(() => {
+      window.__gsStores = {};
+      window.__gsMk = (id, doc) => (window.__gsStores[id] = { id, readOnly: false, doc, mode: "ok", held: [],
+        load() { return JSON.parse(JSON.stringify(this.doc)); },
+        save(d) {
+          const settle = (ok, no) => (this.mode === "fail" ? no(new Error("write " + id + " timed out")) : ((this.doc = d), ok(undefined)));
+          return this.mode === "hold" ? new Promise((ok, no) => this.held.push({ ok, no, settle })) : new Promise(settle);
+        },
+        release(mode) { this.mode = mode; for (const h of this.held.splice(0)) h.settle(h.ok, h.no); } });
+      return 1;
+    })()`);
+    for (const bOk of [false, true]) {
+      for (const n of ["A", "B"]) {
+        await ev(`(async () => { const s = window.__gsMk("q${n}", ${JSON.stringify(docOfName(n))}); await sagebrush.notebook.attach(s); s.mode = "hold"; return 1; })()`);
+        await openT();
+        await until(settled, 20000);
+        await click("Save outline");
+        await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+      }
+      await ev(`(async () => { await sagebrush.notebook.attach(window.__gsMk("qC", ${JSON.stringify(docOfName("C"))})); return 1; })()`);
+      await ev(`(async () => { const s = window.__gsStores; s.qB.mode = ${bOk ? `"ok"` : `"fail"`}; s.qA.release("fail"); await sagebrush.notebook.saved().catch(() => {}); await new Promise((r) => setTimeout(r, 50)); return 1; })()`);
+      for (const n of ["A", "B"]) {
+        await ev(`(async () => { await sagebrush.notebook.attach(window.__gsStores.q${n}); return 1; })()`);
+        await openT();
+        await until(settled, 20000);
+        t = await noteT();
+        const mine = n === "B" && bOk;
+        ok(mine ? /Saved in this notebook/.test(t) && !/Not saved/.test(t) : new RegExp(`Not saved: Homework ${n}, a notebook you left: write q${n} timed out`).test(t), `through the notebook's save queue, B's write ${bOk ? "written" : "timed out"}: ${n}'s template says ${mine ? "Saved" : "its own timeout"}: ${t.replace(/\s+/g, " ").slice(0, 200)}`);
+        await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+      }
+      await ev(`(() => { const nb = sagebrush.notebook; nb.detach(); nb.discardUnsaved(); return 1; })()`);
+    }
   }
 
   // nothing to lay out

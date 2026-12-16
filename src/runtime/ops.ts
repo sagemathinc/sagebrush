@@ -142,6 +142,11 @@ export function f64Scalar(x: any): number | undefined {
   if (x instanceof FloatBox) return x.nanBits === undefined ? x.v : undefined;
   return x !== null && typeof x === "object" && x.constructor === f64Ctor ? f64Arg(x, true) : undefined;
 }
+// (src/jit/rt.ts: whether np.float64's operator fast path holds, its class registered and unchanged; its True and
+// False; its class)
+export const f64FastOk = (): boolean => f64Cls !== null && f64Cls.$ver === f64Ver;
+export const f64Bools = (): [any, any] => [f64True, f64False];
+export const f64Class = (): any => f64Ctor;
 export function f64Make(r: number): any {
   const o = new f64Ctor();
   o.$v = mkfloat(r);
@@ -1742,7 +1747,8 @@ export function hashAny(x: any): number {
     case "boolean":
       return x ? 1 : 0;
   }
-  if (x === null) return 0x5f5e1;
+  // (None's hash: CPython 3.12+'s constant 0xFCA86420, as tuples and sets of None mix it)
+  if (x === null) return 0xfca86420;
   if (x instanceof FloatBox) return hashFloat(x.v);
   if (Array.isArray(x) && (x as any).$cls === undefined) {
     if ((x as any).$t !== true) raise(T.TypeError, "unhashable type: 'list'");

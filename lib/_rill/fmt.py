@@ -69,7 +69,7 @@ def _layout_widths(vals, digits=None, scipen=None):
     at 2 digits)."""
     digits = digits or DEFAULT.digits
     scipen = DEFAULT.scipen if scipen is None else scipen
-    left, right, sig, emax, emin, neg, any_fin = 1, 0, 1, -400, 400, 0, False
+    left, right, sig, emax, emin, neg, any_fin, discounted = 1, 0, 1, -400, 400, 0, False, False
     # (one pass of running scalars: nothing proportional to the vector is built)
     for x in vals:
         if x is None or x != x or x in (math.inf, -math.inf):
@@ -80,14 +80,29 @@ def _layout_widths(vals, digits=None, scipen=None):
         e, ns = _significant(x, digits)
         # (the integer part's width counts each value's own sign: c(1.25, 2147483647, -2) is fixed, R 4.5.3)
         # Fixed formatting rounds at the units place or finer. A carry from
-        # rounding to tens or coarser does not widen its integer field.
-        fixed_e = e - 1 if e > digits and abs(x) < float("1e%d" % e) else e
+        # rounding to tens or coarser does not widen its integer field, below
+        # 1e28: from there R 4.5.3 widens it (9.999999999999997e28 prints
+        # " 99999999999999973840964812800", 10^27 - 10^18 at 7 digits doesn't).
+        fixed_e = e - 1 if digits < e < 28 and abs(x) < float("1e%d" % e) else e
+        discounted = discounted or fixed_e != e
         left = max(left, (1 if x < 0 else 0) + max(1, fixed_e + 1))
         right = max(right, ns - e - 1)
         sig = max(sig, ns)
         emax, emin = max(emax, e), min(emin, e)
     if not any_fin:
         return ("f", 0), 0, 0
+    if discounted:
+        # (a value whose carry was discounted still widens the field when its fixed text, at the field's decimals,
+        # carries: R 4.5.3, options(digits = 3, scipen = 1); 999999.99 prints 1e+06, its fixed text "1000000" being 7
+        # wide, and 99999.99 at scipen 0 prints 1e+05; 10^27 - 10^18 at 7 digits doesn't carry.  A second pass over
+        # the values, nothing proportional built)
+        for x in vals:
+            if x is None or x != x or x in (math.inf, -math.inf):
+                continue
+            e, _ = _significant(x, digits)
+            if digits < e < 28 and abs(x) < float("1e%d" % e):
+                text = "%.*f" % (right, abs(x))
+                left = max(left, (1 if x < 0 else 0) + len(text) - (right + 1 if right > 0 else 0))
     width_f = left + (right + 1 if right > 0 else 0)
     ew = 3 if max(abs(emax), abs(emin)) >= 100 else 2
     width_e = neg + (sig + 1 if sig > 1 else sig) + 2 + ew
@@ -249,7 +264,8 @@ def print_value(v, write, opts=DEFAULT, quote=True):
     strs = format_elements(v, quote, opts)
     names = names_of(v)
     if names is not None:
-        _print_named(strs, names.data, write, opts, complex_values=v.type == "complex")
+        missing = [cplx_na(z) for z in v.data] if v.type == "complex" else None
+        _print_named(strs, names.data, write, opts, complex_values=v.type == "complex", missing=missing)
         return True
     n = len(strs)
     w = max(width(s) for s in strs)
@@ -289,8 +305,10 @@ def print_factor(labels, levels, ordered, names, write, opts=DEFAULT):
     return True
 
 
-def _print_named(strs, names, write, opts, complex_values=False, gap=1, value_width=0):
-    """Print each block's names above its values, escaping names without quotes."""
+def _print_named(strs, names, write, opts, complex_values=False, gap=1, value_width=0, missing=None):
+    """Print each block's names above its values, escaping names without quotes.  Complex values keep their own
+    width under wider names, but an NA among them is padded to the column's (missing marks which), R 4.5.3:
+    c(a = 0i, longname = NA) prints "0+0i       NA" under "       a longname"."""
     shown = ["<NA>" if nm is None else escape_string(nm, "") for nm in names]
     value_w = max(value_width, max(map(width, strs)))
     w = value_w
@@ -300,7 +318,9 @@ def _print_named(strs, names, write, opts, complex_values=False, gap=1, value_wi
     for i in range(0, len(strs), per):
         write("".join(_pad(s, w, False) + " " * gap for s in shown[i:i + per]) + "\n")
         if complex_values:
-            write(" ".join(_pad(s, value_w, False) for s in strs[i:i + per]) + "\n")
+            na = missing[i:i + per] if missing else [False] * len(strs[i:i + per])
+            # (the NA's field is capped at 999 columns, R 4.5.3: under a name of 1000 characters it takes 999)
+            write(" ".join(_pad(s, min(w, 999) if m else value_w, False) for s, m in zip(strs[i:i + per], na)) + "\n")
         else:
             write("".join(_pad(s, w, False) + " " * gap for s in strs[i:i + per]) + "\n")
 
@@ -335,7 +355,19 @@ def deparse_symbol(name):
     return name if syntactic(name) else "`" + name.replace("\\", "\\\\").replace("`", "\\`") + "`"
 
 
+# (the options of the session running now, which _rill._run sets and restores: scipen reaches every number turned into
+# text, as.character, paste, deparse, names and factor levels alike, R 4.5.3; outside a run it is 0)
+SESSION_OPTIONS = [None]
+
+
+def session_scipen():
+    o = SESSION_OPTIONS[0]
+    return o.get("scipen", 0) if o else 0
+
+
 def deparse_number(x, integer=False, scipen=None):
+    """A double as text at 15 significant digits and the session's scipen, padded to its layout's width as R pads it:
+    at options(scipen = 20) 1e23 is " 99999999999999991611392", its width counted from 1e23's 24 digits."""
     if x is None:
         return "NA_integer_" if integer else "NA_real_"
     if integer:
@@ -343,7 +375,7 @@ def deparse_number(x, integer=False, scipen=None):
     s = _special(x)
     if s is not None:
         return s
-    return format_real1(x, real_layout([x], 15, scipen))
+    return format_real([x], 15, session_scipen() if scipen is None else scipen)[0]
 
 
 def deparse_constant(v, scipen=None):

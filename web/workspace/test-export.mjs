@@ -1515,6 +1515,41 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     await stops("the log trimmed while the check runs", `duringTreeScan: async () => { ${trim} }`, /change log was trimmed/);
     await idb("sagebrush-workspace", "meta", `(s) => s.put(0, "opsFloor")`);
     check((await lastAt()) === before, "…the status line unchanged by every stopped export");
+    // (the trim probe's floor, 1e12, was the workspace's counter while it stood: a save then (and the OPFS witness's
+    // 10 s writer) recorded it in the loss witnesses, which never go down, so with opsFloor back to 0 the next page
+    // load found "changes missing (it has up to change N; it had 1e12)" and quarantined the workspace. That load
+    // came only from the near-cap timing retry (measuredTwice's renew), so the later scenarios failed or not by
+    // timing (#7491). The fixture's own state is put back: both witnesses lowered to the real counter, under the
+    // workspace's lock, the one the page writes them under (api.ts flushOpfs, publish), so an OPFS write already
+    // sampled at 1e12 finishes before the lowering, and any later one samples the counter as it is now.)
+    const witnesses = await ev(`navigator.locks.request("sagebrush-workspace", async () => {
+      const d = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-workspace"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      const last = await new Promise((ok, no) => { const c = d.transaction("ops").objectStore("ops").openKeyCursor(null, "prev"); c.onsuccess = () => ok(c.result?.key ?? 0); c.onerror = () => no(c.error); });
+      d.close();
+      const lower = (text) => { const w = JSON.parse(text); const was = w.seq; if (w.seq > last) w.seq = last; return [JSON.stringify(w), was]; };
+      const key = "sagebrush-workspace-marker", out = { last };
+      if (localStorage.getItem(key) !== null) { const [t, was] = lower(localStorage.getItem(key)); localStorage.setItem(key, t); out.local = was; }
+      try {
+        const fh = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("sagebrush")).getFileHandle("marker.json");
+        const [t, was] = lower(await (await fh.getFile()).text());
+        const w = await fh.createWritable(); await w.write(t); await w.close(); out.opfs = was;
+      } catch (e) { if (e.name !== "NotFoundError") throw e; }
+      return out;
+    })`);
+    console.log("(the loss witnesses after the trim probe: " + JSON.stringify(witnesses) + ", lowered to the counter)");
+    // (a page loaded now, as the timing retry's renew does, opens the workspace unquarantined; read, nothing written)
+    await reload();
+    // (the page's loss notice, #sagebrush-loss-notice, says a quarantine: "...was lost..." or "...are missing from this
+    // browser..."; and both witnesses are still at the counter or below, the open having raised neither)
+    const reopened = await ev(`(async () => {
+      // (the workspace there and answering a read: a page that never opened one fails here, not passes)
+      const listed = ${W} ? await ${W}.list("/").then((l) => Array.isArray(l), (e) => "read refused: " + String(e?.message ?? e)) : "no workspace on the page";
+      const n = document.getElementById("sagebrush-loss-notice")?.textContent ?? "";
+      const local = JSON.parse(localStorage.getItem("sagebrush-workspace-marker") ?? "null")?.seq ?? null;
+      return { listed, notice: n.slice(0, 160), local };
+    })()`);
+    check(reopened.listed === true && !/was lost|are missing from this browser/.test(reopened.notice) && (reopened.local === null || reopened.local <= witnesses.last + 1000),
+      "a page loaded after the trim cases isn't quarantined (the witnesses put back): " + JSON.stringify(reopened));
   });
 
   // ---- 10. the caps, in preflight: refused before Save…, nothing written

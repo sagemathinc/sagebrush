@@ -13,6 +13,7 @@ as R's allocation error ("cannot allocate vector of size 762.9 Mb", in R's
 own sizes), with Sagebrush's sentence on the next line.
 """
 
+import math
 import _memguard
 
 # below this, an operation is admitted without reading the host's memory (reading it costs
@@ -95,6 +96,71 @@ class Reservation:
 NOUNS = {"logical": "logical values", "integer": "integers", "double": "numbers", "complex": "complex numbers",
          "character": "strings", "list": "list elements"}
 
+# a packed vector's bytes per element (packed.py): an int32 value or string code, a double's 8 bytes and its NA-mask
+# byte; R's message and noun are the type's own
+for _t, _b in (("logical", 4), ("integer", 4), ("double", 9), ("character", 4)):
+    ELEMENT_BYTES["packed " + _t] = _b
+    R_ELEMENT_BYTES["packed " + _t] = R_ELEMENT_BYTES[_t]
+    NOUNS["packed " + _t] = NOUNS[_t]
+
+
+# (strings made from numbers: a number's text can be long at a large scipen, at options(scipen = 999) each of 1e300
+# is 301 characters, R 4.5.3, while a string's allowance covers about 79; text_extra bounds the rest, per element and
+# without building anything, and only when scipen makes such text possible: 0 at the default, and 0 for numbers whose
+# text stays short, rep(1, n) at any scipen)
+_ALLOWED_CHARS = 79
+
+
+def _text_len(x, scipen):
+    """An upper bound on as.character(x)'s length for a double: 15 significant digits, fixed when its width is
+    within the scientific width plus scipen."""
+    if x is None or x != x or x in (math.inf, -math.inf):
+        return 4
+    neg = 1 if x < 0 else 0
+    if x == 0:
+        return 1
+    e = math.floor(math.log10(abs(x)))
+    sci = neg + 21
+    decimals = max(0, 14 - e)
+    fixed = neg + max(e + 1, 1) + (decimals + 1 if decimals else 0)
+    return fixed if fixed <= sci + scipen else sci
+
+
+def text_extra(v, to="character"):
+    """Bytes beyond the strings' allowance (ELEMENT_BYTES["character"] each) that v's elements need as text when
+    they become `to`: none unless numbers become strings at a scipen that allows long text."""
+    # (a double's text is at most 22 + scipen characters, a complex's two of them and "+", "i")
+    if not long_text_possible(v, to):
+        return 0
+    from .fmt import session_scipen
+    s = session_scipen()
+    extra = 0
+    if v.type == "double":
+        for x in v.data:
+            n = _text_len(x, s)
+            if n > _ALLOWED_CHARS:
+                extra += n - _ALLOWED_CHARS
+    else:
+        for z in v.data:
+            if z is None:
+                continue
+            n = _text_len(z.real, s) + _text_len(z.imag, s) + 2
+            if n > _ALLOWED_CHARS:
+                extra += n - _ALLOWED_CHARS
+    # (and half as much again: long strings leave no slack for what is built around them, a match() table's index or
+    # factor()'s level keys, which short ones absorb)
+    return extra * 3 // 2
+
+
+def long_text_possible(v, to="character"):
+    """Whether v's elements can become text longer than a string's allowance covers: numbers turned into strings
+    when the session's scipen allows long fixed notation."""
+    if to != "character" or getattr(v, "type", None) not in ("double", "complex") or not v.data:
+        return False
+    from .fmt import session_scipen
+    s = session_scipen()
+    return (s + 22 if v.type == "double" else 2 * (s + 22) + 2) > _ALLOWED_CHARS
+
 
 def reserve(n, type, *temporaries, extra_bytes=0):
     """A reservation for an operation's whole peak: its n-element result of `type`, and each temporary
@@ -105,8 +171,8 @@ def reserve(n, type, *temporaries, extra_bytes=0):
     for count, t in temporaries:
         nbytes += max(0, int(count)) * ELEMENT_BYTES[t]
     # (R's message names the result vector; an operation without one, cat or print, names its whole need)
-    return Reservation(nbytes, n * R_ELEMENT_BYTES[type] if n else nbytes, "A vector of %d %s" % (n, NOUNS[type]) if n
-                       else "Formatting %d bytes of output" % nbytes)
+    return Reservation(nbytes, n * R_ELEMENT_BYTES[type] if n else nbytes,
+                       "A vector of %d %s" % (n, NOUNS[type]) if n else "Formatting %d bytes of output" % nbytes)
 
 
 def open_bytes():

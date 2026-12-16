@@ -1304,13 +1304,13 @@ def outer(sess, call, args):
             extra.append((name, v))
     if fun is None or fun is MISSING:
         fun = RVector("character", ["*"])
-    if isinstance(fun, RVector) and fun.type == "character" and fun.data == [None]:
+    if isinstance(fun, RVector) and fun.type == "character" and (len(fun.data) == 1 and list(fun.data) == [None]):
         # (R's own test of FUN, if (is.character(FUN) && FUN == "*") { ... }, meets the NA)
         test = Lang(sym("&&"), [(None, Lang(sym("is.character"), [(None, sym("FUN"))])),
                                 (None, Lang(sym("=="), [(None, sym("FUN")), (None, RVector("character", ["*"]))]))])
         raise _in_outer(RError("missing value where TRUE/FALSE needed",
                                Lang(sym("if"), [(None, test), (None, Lang(sym("{"), [(None, sym("..."))]))])))
-    star = isinstance(fun, RVector) and fun.type == "character" and fun.data == ["*"]
+    star = isinstance(fun, RVector) and fun.type == "character" and (len(fun.data) == 1 and list(fun.data) == ["*"])
     if star and extra:
         raise RError('using ... with FUN = "*" is an error', call)
     for v in (x, y):
@@ -1631,22 +1631,26 @@ def print_matrix(x, write, opts, quote=True):
             raise NotSupported("printing named dimnames whose names have control or non-ASCII characters")
         # (the label column is as wide as the rows' title escaped, though the title prints raw: "r\\s" takes 4)
         titles = (titles[0], titles[1], fmt.width(fmt.escape_string(titles[0], "")))
+    # (a matrix's line is always narrower than the width: a block of exactly opts.width wraps its last column, with
+    # rows or without, R 4.5.3: print(matrix(1:15, 1), width = 85) puts [,15] on a second line, width 86 doesn't)
     return print_columns(nr, rn, heads, cols, write, opts.width, left=x.type == "character", empty=empty,
-                         titles=titles)
+                         titles=titles, strict=True)
 
 
 def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None,
-                  titles=None):
+                  titles=None, strict=False):
     """Print preformatted matrix columns, repeating row labels when they wrap.  With titles (the names of
     named dimnames), each block starts with a line of the columns' title, then the rows' title before the column
-    heads, the row labels indented by two (as a table prints, R 4.5.3)."""
+    heads, the row labels indented by two (as a table prints, R 4.5.3).  strict: a line must be narrower than
+    width (a matrix's rule); otherwise a line of exactly width fits when there are rows."""
     nc = len(heads)
     if rn is not None:
         rlab = ["<NA>" if s is None else s for s in rn.data]
         rw = max([fmt.width(s) for s in rlab] + [0])
         rlab = [fmt._pad(s, rw, True) for s in rlab]
     else:
-        rw = len("[%d,]" % nr) if row_width is None else row_width
+        # (R sizes the row labels as for nr + 1 rows: 9 rows get [10,]'s width, so a leading space; R 4.5.3)
+        rw = len("[%d,]" % (nr + 1)) if row_width is None else row_width
         rlab = [("[%d,]" % (i + 1)).rjust(rw) for i in range(nr)]
     corner = ""
     if titles is not None:
@@ -1664,7 +1668,7 @@ def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0,
     # (a matrix of no rows wraps its headings one column earlier: a line of exactly width doesn't fit, R 4.5.3,
     # print(matrix(integer(), 0, 15), width = 85) puts [,15] on a second line, widths 84 and 86 as below)
     # (with titles too: a block as wide as width wraps its last column, R 4.5.3, as a table's does)
-    room = width - 1 if nr == 0 or titles is not None else width
+    room = width - 1 if strict or nr == 0 or titles is not None else width
     j0 = 0
     while j0 < nc:
         j1, w = j0, rw
