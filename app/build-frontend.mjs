@@ -156,7 +156,7 @@ const NOT_IN_APP = new Map([
   ["nb", "the local server's notebook addresses (sagebrush notebook), not the app's"],
   ["tmp", "a path in the interpreter's own file system, not a page"],
   ["fallback", "the fallback runtimes' frame (?fallback-runtimes, web/fallback/index.html): a website prototype that downloads Pyodide and webR from their CDNs; in the app their cells fail, saying so (web/notebook/fallback-kernel.js)"],
-  ["space", "3D view examples (web/workspace/browser.ts): offered only on the site's listed hosts (web/build.ts SPACE_HOSTS), never in the app"],
+  ["space", "3D view examples (web/workspace/browser.ts): offered on the site's hosts (web/build.ts SPACE_HOSTS, web/workspace/space-gate.ts), never in the app"],
 ]);
 const goesTo = new Set();
 for (const f of pageFiles) for (const m of readFileSync(join(out, f), "utf8").matchAll(/["'`]\/([a-z][a-z0-9-]*)\/(?:\?|["'`])/g)) goesTo.add(m[1]);
