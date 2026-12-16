@@ -1732,6 +1732,46 @@ for (const method of ["read", "writeIfUnchanged"]) for (const code of lateReplie
     !store.waiters.length && !store.unsynced(), `#16580 fresh push during retry, Reload before ${method} ${code ?? "success"}`);
   store.close();
 }
+// #16582: B has no snapshot yet when access is lost. Only A can land.
+const retries = [["immediate"], ["poll", "read"], ["caps loss", "read"], ["Reload", "read"]];
+for (const method of ["read", "writeIfUnchanged"]) for (const code of lateReplies) retries.push(["reconnect", method, code]);
+for (const [during, method, code] of retries) {
+  const label = during === "reconnect" ? `late ${method} ${code ?? "success"}` : during;
+  const t = await writableStore(), { store, p, s, c, drafts, kv } = t;
+  p.fail.write = [{ err: { code: "AUTH_LAPSED" } }];
+  store.markEdited();
+  const a = Promise.allSettled([store.save(docOf("A"))]);
+  await c.settle();
+  store.markEdited();
+  if (during === "caps loss") { s.caps.write = false; await store.check(); }
+  else reconnect(s, false);
+  const release = method && delayReply(p, method, code);
+  reconnect(s, true);
+  const push = store.push().catch((e) => e.code);
+  const waiting = !release || await pending(c, push) === "pending";
+  if (release) {
+    if (during === "reconnect") reconnect(s, true);
+    if (during === "Reload") p.edit(nb("outside"));
+    await store.check();
+    if (during === "Reload") store.reload();
+    release(); await c.settle();
+  }
+  await c.advance(60_000); await drafts.queue;
+  const result = await pending(c, push);
+  const done = waiting && readOnlyRefusal((await pending(c, a))[0]) && !store.pending && !store.inflight && !store.waiters.length;
+  if (during === "Reload") {
+    ok(done && result === "CONFLICT" && p.count("write") === 1 && p.text === nb("outside") && !store.unsynced() &&
+      !(await kv.get(drafts.key)), "#16582 Reload during retry settles push without writing A");
+  } else {
+    ok(done && result === "UNSYNCED" && p.writes.length === 1 && p.text.includes('"A"') && store.savedGen === 1 &&
+      store.editGen === 2 && store.unsynced() && (await kv.get(drafts.key))?.editGen === 1,
+      `#16582 push settles UNSYNCED once A lands without B (${label})`);
+    const b = store.save(docOf("B")); await c.advance(MIN_GAP);
+    ok(await pending(c, b) === "saved" && p.writes.length === 2 && p.text.includes('"B"') && await cleanAfterSave(t),
+      `#16582 B can still be saved when submitted (${label})`);
+  }
+  store.close();
+}
 // The session opens read-only and later becomes writable, without browser drafts.
 {
   const { store, p, s, c } = await open(undefined, { writes: true, write: false });
