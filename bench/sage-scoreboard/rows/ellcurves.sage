@@ -134,3 +134,92 @@ EllipticCurve([0, 0, 1, -1, 0]).division_polynomial(3)
 #@ maps ec-change-weierstrass
 E = EllipticCurve([1, 2, 3, 4, 5])
 E.change_weierstrass_model(1, 2, 3, 4)
+#@ construct ec-from-coeffs-qq
+EllipticCurve([QQ(1)/2, 3])
+#@ construct ec-label-cremona-big
+EllipticCurve('389a1')
+#@ construct ec-from-j-zero
+EllipticCurve(j=0)
+#@ construct ec-from-j-rational
+EllipticCurve(j=QQ(1)/3)
+#@ construct ec-over-zmod-prime
+EllipticCurve(Zmod(7), [1, 1])
+#@ invariants ec-conductor-389
+EllipticCurve('389a1').conductor()
+#@ invariants ec-is-minimal
+EllipticCurve([0, 0, 0, -16*27, 64*27*3]).is_minimal()
+#@ invariants ec-has-cm
+(EllipticCurve(j=0).has_cm(), EllipticCurve('11a1').has_cm())
+#@ invariants ec-weierstrass-model-c4c6
+E = EllipticCurve([1, 2, 3, 4, 5])
+(E.c4(), E.c6(), E.discriminant() == (E.c4()^3 - E.c6()^2)/1728)
+#@ invariants ec-local-data-all
+[(p, EllipticCurve('37a1').local_data(p).kodaira_symbol()) for p in [37]]
+#@ invariants ec-tamagawa-product
+EllipticCurve('11a1').tamagawa_product()
+#@ invariants ec-real-components
+(EllipticCurve([-1, 0]).real_components(), EllipticCurve([1, 1]).real_components())
+#@ points ec-point-projective
+E = EllipticCurve([0, 0, 1, -1, 0])
+tuple(E(0, 0))
+#@ points ec-point-is-zero
+E = EllipticCurve([0, 0, 1, -1, 0])
+(E(0).is_zero(), E(0, 0).is_zero())
+#@ points ec-point-scalar-neg
+E = EllipticCurve([0, 0, 1, -1, 0])
+(-3)*E(0, 0)
+#@ points ec-point-eq
+E = EllipticCurve([0, 0, 1, -1, 0])
+(E(0, 0) == E(0, 0), E(0, 0) == E(0, -1))
+#@ points ec-point-from-list
+E = EllipticCurve([0, 0, 1, -1, 0])
+E([1, 0])
+#@ points ec-point-rational-coords
+E = EllipticCurve([0, 0, 1, -1, 0])
+(4*E(0, 0)).xy()
+#@ points ec-lift-x-all
+E = EllipticCurve([0, 0, 1, -1, 0])
+E.lift_x(1, all=True)
+#@ rational ec-torsion-order
+[EllipticCurve(lbl).torsion_order() for lbl in ['11a1', '14a1', '15a1', '37a1']]
+#@ rational ec-rank-zero
+EllipticCurve('11a1').rank()
+#@ rational ec-rank-two
+EllipticCurve('389a1').rank()
+#@ rational ec-root-number
+(EllipticCurve('11a1').root_number(), EllipticCurve('37a1').root_number())
+#@ rational ec-aplist
+EllipticCurve('11a1').aplist(30)
+#@ rational ec-isogeny-class-37
+len(EllipticCurve('37b1').isogeny_class())
+#@ rational ec-quadratic-twist
+EllipticCurve('11a1').quadratic_twist(-1)
+#@ rational ec-reduction-good
+EllipticCurve('11a1').has_good_reduction(3)
+#@ rational ec-points-search
+sorted(P.xy() for P in EllipticCurve([0, 0, 1, -1, 0]).integral_points())
+#@ finite-field ec-ff-cardinality-big
+EllipticCurve(GF(next_prime(10^6)), [1, 1]).cardinality()
+#@ finite-field ec-ff-j
+EllipticCurve(GF(101), [2, 3]).j_invariant()
+#@ finite-field ec-ff-gens-orders
+G = EllipticCurve(GF(101), [2, 3]).abelian_group()
+G.invariants()
+#@ finite-field ec-ff-point-add
+E = EllipticCurve(GF(13), [1, 1])
+P = E(0, 1)
+(P + P, 3*P, P.order())
+#@ finite-field ec-ff-random-element-order
+E = EllipticCurve(GF(101), [2, 3])
+E.order() % E.lift_x(GF(101)(3)).order()
+#@ finite-field ec-ff-is-ordinary
+EllipticCurve(GF(13), [1, 1]).is_ordinary()
+#@ real ec-rr-real-period
+EllipticCurve('37a1').period_lattice().real_period()
+#@ maps ec-division-polynomial-2
+EllipticCurve([1, 1]).division_polynomial(2)
+#@ maps ec-isogeny-degree
+E = EllipticCurve(GF(11), [1, 0])
+E.isogeny(E(0, 0)).degree()
+#@ maps ec-two-torsion-poly
+EllipticCurve([-1, 0]).two_division_polynomial()

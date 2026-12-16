@@ -51,3 +51,41 @@ ec-rr-add	(-1.00000000000000 : -1.00000000000000 : 1.00000000000000)
 ec-isogeny	Elliptic Curve defined by y^2 = x^3 + 7*x over Finite Field of size 11
 ec-division-polynomial	3*x^4 - 6*x^2 + 3*x - 1
 ec-change-weierstrass	Elliptic Curve defined by y^2 + 7*x*y + 13*y = x^3 - 4*x^2 - 19*x - 7 over Rational Field
+ec-from-coeffs-qq	Elliptic Curve defined by y^2 = x^3 + 1/2*x + 3 over Rational Field
+ec-label-cremona-big	Elliptic Curve defined by y^2 + y = x^3 + x^2 - 2*x over Rational Field
+ec-from-j-zero	Elliptic Curve defined by y^2 + y = x^3 over Rational Field
+ec-from-j-rational	Elliptic Curve defined by y^2 + x*y = x^3 + 108*x + 31101 over Rational Field
+ec-over-zmod-prime	Elliptic Curve defined by y^2 = x^3 + x + 1 over Ring of integers modulo 7
+ec-conductor-389	389
+ec-is-minimal	False
+ec-has-cm	(True, False)
+ec-weierstrass-model-c4c6	(-183, -3429, True)
+ec-local-data-all	[(37, I1)]
+ec-tamagawa-product	5
+ec-real-components	(2, 1)
+ec-point-projective	(0, 0, 1)
+ec-point-is-zero	(True, False)
+ec-point-scalar-neg	(-1 : 0 : 1)
+ec-point-eq	(True, False)
+ec-point-from-list	(1 : 0 : 1)
+ec-point-rational-coords	(2, -3)
+ec-lift-x-all	[(1 : -1 : 1), (1 : 0 : 1)]
+ec-torsion-order	[5, 6, 8, 1]
+ec-rank-zero	0
+ec-rank-two	2
+ec-root-number	(1, -1)
+ec-aplist	[-2, -1, 1, -2, 1, 4, -2, 0, -1, 0]
+ec-isogeny-class-37	3
+ec-quadratic-twist	Elliptic Curve defined by y^2 = x^3 + x^2 - 165*x + 1427 over Rational Field
+ec-reduction-good	True
+ec-points-search	[(-1, -1), (0, -1), (1, -1), (2, -3), (6, -15)]
+ec-ff-cardinality-big	1000727
+ec-ff-j	74
+ec-ff-gens-orders	(96,)
+ec-ff-point-add	((10 : 7 : 1), (7 : 0 : 1), 6)
+ec-ff-random-element-order	0
+ec-ff-is-ordinary	True
+ec-rr-real-period	2.99345864623196
+ec-division-polynomial-2	4*x^3 + 4*x + 4
+ec-isogeny-degree	2
+ec-two-torsion-poly	4*x^3 - 4*x

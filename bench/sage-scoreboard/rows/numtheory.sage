@@ -132,3 +132,118 @@ steps
 [n for n in range(2, 10000) if sigma(n) == 2*n]
 #@ sequences digits-sum
 sum(ZZ(2^1000).digits())
+#@ integers integer-ops
+a = ZZ(1001)
+(a.is_prime(), a.ndigits(), a.digits(7), a.isqrt(), a.nbits())
+#@ integers integer-sqrt-exact
+(ZZ(144).sqrt(), ZZ(2).sqrt(), ZZ(-4).sqrt())
+#@ integers integer-nth-root
+(ZZ(1000).nth_root(3), ZZ(1001).nth_root(3, truncate_mode=True))
+#@ integers integer-parent
+(parent(5), parent(5/1), parent(ZZ(6)/3))
+#@ integers integer-floor-div
+(-7 // 2, -7 % 2, ZZ(-7).quo_rem(2))
+#@ integers integer-binary
+(ZZ(10).binary(), ZZ(255).str(16), ZZ('ff', 16))
+#@ integers integer-is-square
+(is_square(144), is_square(145), is_square(144, root=True))
+#@ integers integer-divides
+(ZZ(3).divides(12), ZZ(12).divisors(), 12 in ZZ.ideal(4))
+#@ integers integer-power-mod
+(power_mod(2, 100, 101), pow(3, 1000, 7), Mod(3, 7)^1000)
+#@ rationals rational-basic
+q = QQ(22)/7
+(q.numerator(), q.denominator(), q.floor(), q.ceil(), round(q))
+#@ rationals rational-height
+(QQ(-22)/7).height()
+#@ rationals rational-continued-fraction
+continued_fraction(QQ(415)/93)
+#@ rationals rational-cf-value
+continued_fraction([3, 7, 15, 1, 292]).value()
+#@ modular zmod-ring
+R = Zmod(12)
+(R, R.order(), R.is_field(), R(7)^-1)
+#@ modular zmod-unit-group
+Zmod(20).unit_group_order()
+#@ modular zmod-noninvertible
+Zmod(12)(4)^-1
+#@ modular mod-lift
+(Mod(-3, 10).lift(), Mod(7, 10).lift_centered())
+#@ modular mod-arith
+a = Mod(5, 17)
+(a + 13, a * 4, a^16, a / 3)
+#@ modular mod-is-square
+(Mod(2, 7).is_square(), Mod(3, 7).is_square(), Mod(2, 7).sqrt())
+#@ modular mod-parent-gf
+parent(Mod(3, 7))
+#@ modular crt-two
+CRT(2, 3, 5, 7)
+#@ modular multiplicative-order-noncoprime
+Mod(4, 10).multiplicative_order()
+#@ primes is-prime-small
+[n for n in range(-5, 30) if is_prime(n)]
+#@ primes primes-iterator
+list(primes(50, 80))
+#@ primes next-probable-prime
+next_probable_prime(10^30)
+#@ primes prime-pi-small
+[prime_pi(n) for n in [0, 1, 2, 10, 100]]
+#@ factor factor-large-semiprime
+factor(1000000007 * 998244353)
+#@ factor factor-gaussian
+factor(ZZ[I](5))
+#@ factor factor-poly-zz
+R.<x> = ZZ[]
+factor(x^4 - 1)
+#@ factor factor-power
+factor(2^10 * 3^5 * 7)
+#@ factor radical
+(radical(360), ZZ(360).radical())
+#@ arithmetic-functions divisors
+(divisors(60), number_of_divisors(10^6))
+#@ arithmetic-functions sigma-k
+[sigma(n, 0) for n in range(1, 11)]
+#@ arithmetic-functions kronecker-table
+[kronecker(d, 7) for d in range(7)]
+#@ arithmetic-functions catalan
+[catalan_number(n) for n in range(10)]
+#@ arithmetic-functions lucas
+[lucas_number1(n, 1, -1) for n in range(10)]
+#@ arithmetic-functions falling-factorial
+(falling_factorial(10, 3), rising_factorial(5, 3))
+#@ arithmetic-functions multinomial
+multinomial(2, 3, 4)
+#@ arithmetic-functions bernoulli-big
+bernoulli(30)
+#@ diophantine three-squares
+three_squares(14)
+#@ diophantine xgcd-poly
+R.<x> = QQ[]
+xgcd(x^2 - 1, x^3 - 1)
+#@ diophantine cf-sqrt2-period
+list(continued_fraction(sqrt(2))[:6])
+#@ diophantine qfsolve
+QuadraticForm(ZZ, 3, [1, 0, 0, 1, 0, -2]).is_positive_definite()
+#@ p-adics padic-ring
+Zp(7)
+#@ p-adics padic-arith
+a = Qp(5, 10)(3)
+(a + a, a * a, 1/a)
+#@ p-adics padic-expansion
+Zp(3, 8)(100).expansion()
+#@ p-adics padic-exp
+Zp(5, 6)(5).exp()
+#@ p-adics padic-rational
+Qp(7, 5)(QQ(1)/3)
+#@ p-adics padic-precision
+(Zp(5, 10)(25).precision_absolute(), Zp(5, 10)(25).precision_relative())
+#@ number-fields-nt quadratic-class-number
+[QuadraticField(-d, 'a').class_number() for d in [1, 2, 3, 5, 6, 23]]
+#@ number-fields-nt cyclotomic-degree
+CyclotomicField(12).degree()
+#@ number-fields-nt nf-element-norm
+K.<a> = NumberField(x^3 - 2)
+((a + 1).norm(), (a + 1).trace(), (a + 1).minpoly())
+#@ number-fields-nt nf-ring-of-integers
+K.<a> = QuadraticField(5)
+K.ring_of_integers().basis()
