@@ -212,9 +212,9 @@ await fill(`${el("draft")}.querySelector("textarea")`, "print(2)");
 await click("apply");
 await click("save");
 await until("!space3d.unsaved");
-const [, plot, print, mesh] = (await readPrograms()).nodes;
-ok(mathLanguages.join() === "sage,python" && mesh.mode === "python" && mesh.code.startsWith("plot3d(") &&
-  !("text" in mesh || "lang" in mesh || "output" in mesh), "Text saves the surface program and clears its old output", mesh);
+const [, plot, print, mathNode] = (await readPrograms()).nodes;
+ok(mathLanguages.join() === "sage,python" && mathNode.mode === "python" && mathNode.code.startsWith("plot3d(") &&
+  !("text" in mathNode || "lang" in mathNode || "output" in mathNode), "Text saves the surface program and clears its old output", mathNode);
 await click("edit");
 await ev('space3d.select("plot")');
 ok(language === "sage" && plot.title === "Globe" && plot.text === "sphere()" && !("lang" in plot) &&
