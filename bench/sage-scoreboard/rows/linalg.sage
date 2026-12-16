@@ -42,7 +42,7 @@ M
 #@ construct mat-immutable-hash
 M = matrix(ZZ, 2, [1, 2, 3, 4])
 M.set_immutable()
-M.is_immutable()
+(M.is_immutable(), {M: 1}[M])
 
 #@ construct mat-block
 A = matrix(QQ, 2, [1, 2, 3, 4])

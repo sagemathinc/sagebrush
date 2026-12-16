@@ -209,6 +209,9 @@ G.invariants()
 E = EllipticCurve(GF(13), [1, 1])
 P = E(0, 1)
 (P + P, 3*P, P.order())
+#@ finite-field ec-ff-point-order-exact
+E = EllipticCurve(GF(101), [2, 3])
+(E.order(), E.lift_x(GF(101)(3)).order())
 #@ finite-field ec-ff-random-element-order
 E = EllipticCurve(GF(101), [2, 3])
 all(E.order() % E.random_element().order() == 0 for _ in range(32))

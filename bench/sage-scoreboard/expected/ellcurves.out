@@ -83,6 +83,7 @@ ec-ff-cardinality-big	1000727
 ec-ff-j	74
 ec-ff-gens-orders	(96,)
 ec-ff-point-add	((10 : 7 : 1), (7 : 0 : 1), 6)
+ec-ff-point-order-exact	(96, 12)
 ec-ff-random-element-order	True
 ec-ff-is-ordinary	True
 ec-rr-real-period	2.99345864623196
