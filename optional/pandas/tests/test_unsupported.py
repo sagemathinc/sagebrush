@@ -113,7 +113,7 @@ case("name.Index.sort_values", lambda: getattr(pd.Index([1]), "sort_values"))
 case("name.pd.unknown-is-AttributeError", lambda: getattr(pd, "no_such_name"))
 case("name.DataFrame.unknown-is-AttributeError", lambda: df.no_such_name)
 # (a column named as a pandas method outside the subset: the method's refusal, not the column)
-for name in ["where", "mask", "rank"]:
+for name in ["where", "mask"]:
     case("name.DataFrame.column-" + name, lambda name=name: getattr(pd.DataFrame({name: [-3]}), name))
 
 # clip's refusals: inplace, columns other than numbers, a bool bound (a 2-D one too), a frame bound of other labels

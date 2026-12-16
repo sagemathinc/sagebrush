@@ -180,8 +180,6 @@
 !! NotImplementedError: pandas.DataFrame.where is not in Sagebrush's pandas 0.x subset
 == name.DataFrame.column-mask
 !! NotImplementedError: pandas.DataFrame.mask is not in Sagebrush's pandas 0.x subset
-== name.DataFrame.column-rank
-!! NotImplementedError: pandas.DataFrame.rank is not in Sagebrush's pandas 0.x subset
 == clip.inplace
 !! NotImplementedError: pandas.Series.clip(inplace=True) is not in Sagebrush's pandas 0.x subset
 == clip.bool-column

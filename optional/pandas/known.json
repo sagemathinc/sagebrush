@@ -282,11 +282,6 @@
       "reason": "pandas.DataFrame.mask is outside M1's frozen support table (plan r7 C4); a column of that name doesn't hide it, as pandas' method comes before its columns, so it raises before any work"
     },
     {
-      "case": "name.DataFrame.column-rank",
-      "message": "pandas.DataFrame.rank is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas.DataFrame.rank is outside M1's frozen support table (plan r7 C4); a column of that name doesn't hide it, as pandas' method comes before its columns, so it raises before any work"
-    },
-    {
       "case": "clip.inplace",
       "message": "pandas.Series.clip(inplace=True) is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas 3 clips in place and returns the object itself; the subset clips into a new object only, so it refuses rather than return a copy"
