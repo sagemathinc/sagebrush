@@ -116,6 +116,9 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // (MATLAB mode's sparse LU, imported only by a measured sparse solve: its
   // own group, so the other MATLAB extras' users don't fetch it)
   if (/^_matlab_(lu|colamd)$/.test(top)) return "matlab-lu";
+  // (MATLAB's data analysis and signal functions, imported only by those built-ins' first call: their own group;
+  // one lazy group per MATLAB family, design/matlab.md)
+  if (top === "_matlab_data") return "matlab-data";
   if (/^_matlab/.test(top)) return "matlab-more";
   if (/^_magma/.test(top)) return "magma-more";
   // (scipy.special, scipy.stats and scipy.optimize: each a group of its own,
