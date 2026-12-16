@@ -14,6 +14,11 @@ const CODES: Record<string, string> = {
   "a usage error's message": "try, eigs(), catch e, disp(e.message), end",
   "an argument error's message": "try, eigs(magic(3), 2, 'nonsense'), catch e, disp(e.message), end",
   "exist and which before the first call": "disp(exist('eigs')); w = which('eigs'); disp(~isempty(w)); disp(eigs(diag([3 1 2]), 1))",
+  // (sparse arguments: activation wraps the start's built-ins to see them as full matrices; the real eigs, loaded
+  // after it, must be wrapped too, or a sparse B meant another thing on the second call; Codex on #17162)
+  "a sparse A and B": "disp(eigs(sparse(6), sparse(2)))",
+  "a full A and a sparse B": "disp(eigs(diag(1:4), sparse(2))')",
+  "single sparse A and B with a shift": "A = sparse(single(diag(1:4))); B = sparse(single(eye(4))); disp(eigs(A, B, 1, 1 + 1e-8))",
   "a handle to a built-in": "f = @eigs; disp(func2str(f)); disp(f(diag([5 4 9]), 1))",
 };
 
@@ -44,4 +49,17 @@ test("matlab-eigs: the function search still finds eigs, with its documentation"
   assert.equal(s.status, 0, s.stderr);
   const e = (JSON.parse(s.stdout) as { name: string; summary?: string; doc?: string }[]).find((h) => h.name === "eigs");
   assert.ok(e && (e.summary ?? "").trim() && (e.doc ?? "").trim(), s.stdout.slice(0, 300));
+});
+
+test("matlab-eigs: a family loaded after sparse matrices are active is wrapped as the start's built-ins are", () => {
+  // (by any route: a stub's first call, the function search's import, or another module's; data, funfun and eigs)
+  const r = spawnSync(process.execPath, [CLI, "-c", [
+    "import _matlab as m, _matlab_sparse as sp",
+    "sp.activate()",
+    "import _matlab_data, _matlab_funfun, _matlab_eigs",
+    "names = [n for mod in ('_matlab_data', '_matlab_funfun', '_matlab_eigs') for n in m._LAZY_FAMILIES[mod]]",
+    "print(sorted(n for n in names if not getattr(m._B[n].f, '_expanding', False) and n not in sp._NATIVE and n not in sp._PASS), len(names))",
+  ].join("\n")], { encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout.trim(), "[] 41");
 });
