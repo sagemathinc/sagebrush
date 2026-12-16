@@ -1394,6 +1394,37 @@ for (const code of ["AUTH_LAPSED", "ARCHIVED"]) {
     await cleanAfterSave(t), `#15980 writable: late verification ${code} retries on the new session`);
   t.store.close();
 }
+// #15982: a refused edit replaces the archived snapshot. The copy must describe
+// the actual write, even if the editor changes its object before the reply.
+for (const reply of ["success", "changed snapshot", "OFFLINE", "CONFLICT"]) {
+  const { store, p, s, c, kv, drafts, offers } = await writableStore();
+  p.fail.write = [{ err: { code: "ARCHIVED" } }];
+  store.markEdited();
+  const archived = await store.save(docOf("x = 2")).catch((e) => e.code);
+  reconnect(s, false);
+  const doc = docOf("x = 3");
+  store.markEdited();
+  const refused = await store.save(doc).catch((e) => e.refused);
+  const lost = reply === "OFFLINE" || reply === "CONFLICT";
+  if (lost) p.fail.write = [{ land: true, err: { code: reply } }];
+  const release = reply === "changed snapshot" && delayReply(p, "writeIfUnchanged");
+  reconnect(s, true); await c.settle();
+  if (release) {
+    doc.cells[0].code = "x = 4";
+    release(); await c.settle();
+  }
+  if (lost) await c.advance(1000);
+  await drafts.queue;
+  const copy = await kv.get(drafts.recoveryKey), sha = (await p.files.read()).sha256;
+  const written = p.text, label = `#15982 read-only edit, ${reply}`;
+  ok(archived === "ARCHIVED" && refused && p.count("write") === 2 && p.ver === 2 &&
+    p.text.includes('"x = 3"') && store.state === "clean" && !store.unsynced() && !(await kv.get(drafts.key)) &&
+    copy?.doc.cells[0].code === "x = 3" && copy.savedSha === sha, label + ": disk and recovery both hold x = 3");
+  p.edit(nb("outside")); await store.check(); await c.settle();
+  const offered = offers.at(-1)?.recovery[0]?.entry;
+  ok(offered?.savedSha === sha && toIpynb(offered.doc) === written, label + ": mismatch offers the exact saved notebook");
+  store.close();
+}
 // The session opens read-only and later becomes writable, without browser drafts.
 {
   const { store, p, s, c } = await open(undefined, { writes: true, write: false });

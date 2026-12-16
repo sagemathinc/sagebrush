@@ -740,8 +740,11 @@ export class CocalcProjectStore {
     this.savedGen = Math.max(this.savedGen, gen);
     // (everything asked for is in the project: the draft becomes a recovery copy, kept until confirmed: F3)
     if (this.drafts && this.savedGen >= this.editGen && this.lastDoc && !this.pending && this.queuedDoc == null) {
+      // The confirmed bytes include the save stamp. An editor snapshot can
+      // change while the write is out, even before the draft queue runs.
+      const saved = fromFile(this.name, this.diskText);
       // (its time is the save's, as the store knows it, so the 24 h a confirming read waits are the copy's own)
-      this.drafts.saved(this.lastDoc, this.diskSha, this.placement(), gen, this.env.now()).catch(() => {});
+      this.drafts.saved(saved, this.diskSha, this.placement(), gen, this.env.now()).catch(() => {});
       this.confirmAt = this.env.now() + RECOVERY_KEEP_MS + 1;
     }
     const done = this.waiters.filter((w) => w.gen <= gen);
