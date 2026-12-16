@@ -1,4 +1,4 @@
-// The pins of the five WebAssembly modules (wasm/pins.json; design/wasm-artifacts.md).
+// The pins of the six WebAssembly modules (wasm/pins.json; design/wasm-artifacts.md).
 //   node scripts/wasm-pins.mjs --check              each module's state: pinned, local build, an earlier pin, unidentified, missing
 //   node scripts/wasm-pins.mjs --verify-committed   pins.json matches the modules committed at HEAD (while they are committed)
 //   node scripts/wasm-pins.mjs --from-committed     write pins.json from the modules committed at HEAD
@@ -19,15 +19,28 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, pinsPath, pinsState, readStamp, runMode, sha256, sourceOf, writeSidecar } from "./wasm-modules.mjs";
+import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, pinsPath, pinsState, readStamp, runMode, sha256, sourceOf, writeSidecar, readPins } from "./wasm-modules.mjs";
 import { DEFAULT_BASE, LIMITS, fetchModules, requireCurrent } from "./wasm-fetch.mjs";
 import { MANIFEST, install, pack, policy, readArtifact } from "./wasm-artifact.mjs";
 import { BUCKET, awsPut, keyOf, publish } from "./wasm-publish.mjs";
 import { masterSync } from "./core-api-stamp.mjs";
 
 // Every pin, fetched from `base` (bounded as wasm-fetch's downloads are) and checked
+// (pending pins may omit a module new in MODULES, readPins: it has no pin to be served yet, and is reported so)
 export async function verifyPublished({ root = ROOT, base = DEFAULT_BASE, limits = LIMITS } = {}) {
-  const pins = loadPins(root);
+  const { pins, unpinned } = readPins(root);
+  if (unpinned.length) {
+    const pinned = MODULES.filter((n) => !unpinned.includes(n));
+    const scratch = mkdtempSync(join(tmpdir(), "wasm-verify-"));
+    try {
+      mkdirSync(join(scratch, "wasm"));
+      writeFileSync(pinsPath(scratch), JSON.stringify({ v: 1, modules: Object.fromEntries(pinned.map((n) => [n, pins[n]])) }));
+      await fetchModules({ root: scratch, base, cacheDir: join(scratch, "cache"), limits, log: () => {}, modules: pinned });
+      return [...pinned.map((n) => `${n}: published, ${pins[n].bytes} bytes, sha256 ${pins[n].sha256}`), ...unpinned.map((n) => `${n}: no pin yet (a module new in MODULES; master's pin commit pins it)`)];
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }
   const scratch = mkdtempSync(join(tmpdir(), "wasm-verify-"));
   try {
     // a fresh root and an empty cache, so only the network can satisfy it
@@ -661,7 +674,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   };
   try {
     if (cmd === "--check") {
-      const pins = loadPins();
+      const { pins } = readPins();
       for (const n of MODULES) {
         const s = moduleState(n, pins[n]);
         console.log(`${n}: ${s.state}${s.sha256 && s.state !== "pinned" ? ` (sha256 ${s.sha256}, ${s.bytes} bytes)` : ""}`);

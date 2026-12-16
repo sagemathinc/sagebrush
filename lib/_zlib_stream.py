@@ -6,8 +6,9 @@ makes is valid and any inflater reads it (CPython's zlib and gzip among them: te
 is larger than CPython's zlib makes it and its bytes differ from CPython's (zlib.compress, compressobj, and so
 gzip.compress and GzipFile's writes). At level 0
 a stream of one block (its data at most 65,531 bytes, zlib's first block) is CPython's byte for byte; past that, zlib
-splits its stored blocks by its output buffer's room, which these follow only for a second block. A zlib header gives the window wbits asks for (78 01 for
-15, as zlib.compress's has been) and FLEVEL 0 at every level; a gzip header is zlib's for the level asked for (XFL 2 at
+splits its stored blocks by its output buffer's room, which these follow only for a second block. A zlib header gives the window wbits asks for and zlib's
+FLEVEL for the level and strategy (78 01 at level 0 or 1, 78 5e at 2 to 5, 78 9c at 6 and the default, 78 da at 7 to 9,
+for a wbits of 15), as CPython's; a gzip header is zlib's for the level asked for (XFL 2 at
 level 9, 4 at level 0 or 1 or with the Huffman-only, RLE or fixed strategy, else 0; MTIME 0 and OS 3, Unix), as
 CPython's zlib.compress(wbits=31) writes it on Linux.
 
@@ -89,11 +90,14 @@ class Compress:
         if zdict is not None and len(_buffer(zdict)):
             raise NotImplementedError("zlib: compressobj(zdict=) is not in Sagebrush's zlib")
         self._kind = kind
-        # (a zlib header's CMF: deflate with the window wbits asks for, as zlib's (8 is 9); FLG makes it a multiple of
-        # 31, FLEVEL 0)
+        # (a zlib header's CMF: deflate with the window wbits asks for, as zlib's (8 is 9); FLG's FLEVEL as zlib's
+        # deflate.c sets it (RFC 1950: 0 for levels 0 and 1 and the Huffman-only, RLE and fixed strategies, 1 for 2..5, 2
+        # for 6 and the default, 3 for 7..9), and its FCHECK bits make the pair a multiple of 31)
         w = max(abs(wbits) & 15, 9)
         cmf = ((w - 8) << 4) | 8
-        self._zhead = bytes((cmf, (31 - (cmf * 256) % 31) % 31))
+        lv = 6 if level == -1 else level
+        flg = (0 if (lv < 2 or strategy >= 2) else 1 if lv < 6 else 2 if lv == 6 else 3) << 6
+        self._zhead = bytes((cmf, flg | (31 - (cmf * 256 + flg) % 31) % 31))
         # (zlib's deflate.c: XFL 2 for level 9, 4 for the fastest levels and strategies, else 0)
         self._xfl = 2 if level == 9 else 4 if (0 <= level <= 1 or strategy >= 2) else 0
         self._pending = bytearray()
@@ -173,8 +177,60 @@ class Compress:
         out += b"\x00\x00\x00\xff\xff"
         return bytes(out)
 
-    def copy(self):
-        raise NotImplementedError("zlib: Compress.copy() is not in Sagebrush's zlib")
+    # (positional only, with C's messages and signatures: self taken from args, so that self= is an argument too)
+    def copy(*args, **kwargs):
+        """Return a copy of the compression object."""
+        if len(args) != 1 or kwargs:
+            raise TypeError("copy() takes no arguments")
+        return args[0]._copy()
+
+    copy.__text_signature__ = "($self, /)"
+
+    def __copy__(*args, **kwargs):
+        if len(args) != 1 or kwargs:
+            raise TypeError("__copy__() takes no arguments")
+        return args[0]._copy()
+
+    __copy__.__text_signature__ = "($self, /)"
+
+    def __deepcopy__(*args, **kwargs):
+        given = len(args) - 1 + len(kwargs)
+        if given > 1:
+            raise TypeError("__deepcopy__() takes at most 1 argument (%d given)" % given)
+        if len(args) != 2:
+            raise TypeError("__deepcopy__() takes exactly 1 positional argument (%d given)" % (len(args) - 1))
+        return args[0]._copy(args[1])
+
+    __deepcopy__.__text_signature__ = "($self, memo, /)"
+
+    def _copy(self, memo=None):
+        # (an independent compressor in the same state, made as the generic copies make it (copy.copy's or
+        # copy.deepcopy's reconstruction from __reduce_ex__(4), so a subclass keeps its class, slots and __getnewargs__,
+        # and a deep copy deep-copies its attributes), with pending bytes of its own; a finished stream has none, as
+        # zlib's deflateEnd frees it)
+        if self._finished:
+            raise ValueError("Inconsistent stream state")
+        import copy
+        if memo is None:
+            new = copy._reconstruct(self, None, *self.__reduce_ex__(4))
+        else:
+            # (the memo maps self to the copy only while it is made (a reference cycle back to self); a direct
+            # __deepcopy__ call leaves no entry for self, as CPython's, so a later copy.deepcopy with that memo makes
+            # the then-current state, and copy.deepcopy records its own)
+            key = id(self)
+            before = memo.get(key, _NONE)
+            try:
+                new = copy._reconstruct(self, memo, *self.__reduce_ex__(4))
+            finally:
+                if before is _NONE:
+                    memo.pop(key, None)
+                else:
+                    memo[key] = before
+        new._pending = bytearray(self._pending)
+        return new
+
+
+_NONE = object()
 
 
 Compress.__module__ = "zlib"
