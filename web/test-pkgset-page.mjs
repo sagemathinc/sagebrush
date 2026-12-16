@@ -13,25 +13,28 @@
 // - two tabs of one notebook resolving different sets: the pin saved first
 //   wins, and the other tab uses it, never its own.
 //   bun web/build.ts && node web/test-pkgset-page.mjs      (CHROME=... for the browser)
-import { spawn, execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort, freePort } from "./test-port.mjs";
 import { allowFiles } from "./test-allow.mjs";
+import { runChild } from "./test-deadline.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const root = join(here, "..");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
 const ok = (cond, name) => { console.log((cond ? "ok   " : "FAIL ") + name); if (!cond) failures++; };
-setTimeout(() => { console.log("FAIL the test did not end within 400 s"); process.exit(1); }, 400_000).unref();
+// (the sets are built by children awaited, not run synchronously, so this can fire during a build too and stop it, #5715)
+let building;
+setTimeout(() => { console.log("FAIL the test did not end within 400 s"); building?.kill(); process.exit(1); }, 400_000).unref();
 
 // two sets with hello: without and with its precompiled code (two set ids)
 const setDir = mkdtempSync(join(tmpdir(), "sb-pkgset-page-"));
-const build = (...a) => execFileSync("node", [join(root, "scripts", "optional-packages.mjs"), "build", "--out", setDir, ...a, "hello"], { encoding: "utf8" }).trim().split("\n").at(-1);
-const S1 = build(), S2 = build("--pre");
+const build = async (...a) => (await (building = runChild("node", [join(root, "scripts", "optional-packages.mjs"), "build", "--out", setDir, ...a, "hello"], { stdio: ["ignore", "pipe", "inherit"] }))).trim().split("\n").at(-1);
+const S1 = await build(), S2 = await build("--pre");
 
 // web/dist behind a proxy: pkg/ and pkgset/ from setDir, every path asked
 // for recorded, and pkgset/latest.json held until answer(id) answers the oldest

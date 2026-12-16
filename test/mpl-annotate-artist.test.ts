@@ -295,3 +295,141 @@ for kw, rot, want, lines in cases:
     print(kw.get("ha", "default"), rot, ok)`]);
   assert.equal(out, "default 90 True\nleft 90 True\nright 90 True\nleft 10 True\nright 10 True\n");
 });
+
+test("multialignment (ma) places each line of a multiline label within its block, ha placing the block: upright, at 10 and 90 degrees (PNG)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, the box's edge off: the lettering's rows and columns, and each line's span
+  // along the text where its lines separate; multialignment was ignored, each line placed by ha (#13452))
+  const cases = [[0, {"multialignment": "center"}, [172, 201, 201, 289], [[201, 289], [236, 253]]], [0, {"multialignment": "right"}, [172, 201, 201, 289], [[201, 289], [271, 289]]], [0, {"ha": "left", "multialignment": "right"}, [172, 201, 201, 289], [[201, 289], [271, 289]]], [0, {"ha": "right", "multialignment": "left"}, [172, 201, 110, 198], [[110, 198], [110, 127]]], [0, {"ma": "center"}, [172, 201, 201, 289], [[201, 289], [236, 253]]], [10, {"multialignment": "center"}, [158, 194, 201, 289], null], [10, {"multialignment": "right"}, [158, 188, 201, 292], null], [10, {"ha": "left", "multialignment": "right"}, [158, 188, 201, 292], null], [10, {"ha": "right", "multialignment": "left"}, [158, 200, 106, 194], [[106, 194], [109, 128]]], [10, {"ma": "center"}, [158, 194, 201, 289], null], [90, {"multialignment": "center"}, [115, 203, 201, 230], [[115, 203], [150, 168]]], [90, {"multialignment": "right"}, [115, 203, 201, 230], [[115, 203], [115, 133]]], [90, {"ha": "left", "multialignment": "right"}, [115, 203, 201, 230], [[115, 203], [115, 133]]], [90, {"ha": "right", "multialignment": "left"}, [115, 203, 167, 197], [[115, 203], [186, 203]]], [90, {"ma": "center"}, [115, 203, 201, 230], [[115, 203], [150, 168]]]];
+  const out = run(["-c", fig + `import io, json
+import numpy as np
+for rot, kw, want, lines in json.loads(${JSON.stringify(JSON.stringify(cases))}):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate("Sales growth\\nQ1", (.5, .5), xycoords="axes fraction", rotation=rot, bbox=dict(facecolor="red", edgecolor="none"), **kw)
+    b = io.BytesIO()
+    f.savefig(b, format="png", dpi=100)
+    plt.close(f)
+    b.seek(0)
+    dark = plt.imread(b)[..., :3].sum(axis=2) < 0.9
+    dark[:, :55] = False
+    dark[:, 345:] = False
+    dark[:55, :] = False
+    dark[345:, :] = False
+    r, c = np.nonzero(dark)
+    got = (int(r.min()), int(r.max()), int(c.min()), int(c.max()))
+    ok = all(abs(g - w) <= 2 for g, w in zip(got, want))
+    if lines:
+        along, other = (c, r) if rot == 90 else (r, c)
+        vals = np.unique(along)
+        cut = vals[np.nonzero(np.diff(vals) > 2)[0][0]]
+        spans = [(other[along <= cut].min(), other[along <= cut].max()), (other[along > cut].min(), other[along > cut].max())]
+        ok = ok and all(abs(int(g) - w) <= 2 for s, t in zip(spans, lines) for g, w in zip(s, t))
+    if not ok:
+        print(rot, kw, got)`]);
+  assert.equal(out, "");
+});
+
+test("a turned label without a box, annotate's and ax.text's: turned, then its turned box aligned by ha and va, as matplotlib's default rotation_mode (PNG)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi: the lettering's rows and columns at 45, 90, 135 and 200 degrees,
+  // right/top, left/bottom and center/center, one line and two; drawn aligned and then turned about the anchor (as
+  // rotation_mode="anchor"), 135 and 200 degrees were up to 88 px off (#13452 item 2))
+  const cases = [["annot", 45, "right", "top", "Sales growth", [204, 269, 129, 195]], ["text", 45, "right", "top", "Sales growth", [204, 269, 129, 195]], ["annot", 45, "right", "top", "Sales growth\nQ1", [205, 270, 116, 193]], ["text", 45, "right", "top", "Sales growth\nQ1", [205, 270, 116, 193]], ["annot", 45, "left", "bottom", "Sales growth", [130, 195, 203, 270]], ["text", 45, "left", "bottom", "Sales growth", [130, 195, 203, 270]], ["annot", 45, "left", "bottom", "Sales growth\nQ1", [117, 193, 204, 270]], ["text", 45, "left", "bottom", "Sales growth\nQ1", [117, 193, 204, 270]], ["annot", 45, "center", "center", "Sales growth", [167, 232, 166, 232]], ["text", 45, "center", "center", "Sales growth", [167, 232, 166, 232]], ["annot", 45, "center", "center", "Sales growth\nQ1", [161, 226, 160, 226]], ["text", 45, "center", "center", "Sales growth\nQ1", [161, 226, 160, 226]], ["annot", 90, "right", "top", "Sales growth", [202, 289, 186, 198]], ["text", 90, "right", "top", "Sales growth", [202, 289, 186, 198]], ["annot", 90, "right", "top", "Sales growth\nQ1", [202, 289, 168, 196]], ["text", 90, "right", "top", "Sales growth\nQ1", [202, 289, 168, 196]], ["annot", 90, "left", "bottom", "Sales growth", [111, 198, 200, 213]], ["text", 90, "left", "bottom", "Sales growth", [111, 198, 200, 213]], ["annot", 90, "left", "bottom", "Sales growth\nQ1", [111, 198, 202, 230]], ["text", 90, "left", "bottom", "Sales growth\nQ1", [111, 198, 202, 230]], ["annot", 90, "center", "center", "Sales growth", [156, 243, 193, 206]], ["text", 90, "center", "center", "Sales growth", [156, 243, 193, 206]], ["annot", 90, "center", "center", "Sales growth\nQ1", [156, 243, 185, 213]], ["text", 90, "center", "center", "Sales growth\nQ1", [156, 243, 185, 213]], ["annot", 135, "right", "top", "Sales growth", [204, 270, 130, 195]], ["text", 135, "right", "top", "Sales growth", [204, 270, 130, 195]], ["annot", 135, "right", "top", "Sales growth\nQ1", [206, 283, 117, 182]], ["text", 135, "right", "top", "Sales growth\nQ1", [206, 283, 117, 182]], ["annot", 135, "left", "bottom", "Sales growth", [130, 196, 204, 269]], ["text", 135, "left", "bottom", "Sales growth", [130, 196, 204, 269]], ["annot", 135, "left", "bottom", "Sales growth\nQ1", [129, 195, 205, 281]], ["text", 135, "left", "bottom", "Sales growth\nQ1", [129, 195, 205, 281]], ["annot", 135, "center", "center", "Sales growth", [167, 233, 167, 232]], ["text", 135, "center", "center", "Sales growth", [167, 233, 167, 232]], ["annot", 135, "center", "center", "Sales growth\nQ1", [173, 239, 161, 226]], ["text", 135, "center", "center", "Sales growth\nQ1", [173, 239, 161, 226]], ["annot", 200, "right", "top", "Sales growth", [205, 241, 113, 197]], ["text", 200, "right", "top", "Sales growth", [205, 241, 113, 197]], ["annot", 200, "right", "top", "Sales growth\nQ1", [221, 258, 108, 196]], ["text", 200, "right", "top", "Sales growth\nQ1", [221, 258, 108, 196]], ["annot", 200, "left", "bottom", "Sales growth", [160, 196, 203, 287]], ["text", 200, "left", "bottom", "Sales growth", [160, 196, 203, 287]], ["annot", 200, "left", "bottom", "Sales growth\nQ1", [143, 195, 209, 293]], ["text", 200, "left", "bottom", "Sales growth\nQ1", [143, 195, 209, 293]], ["annot", 200, "center", "center", "Sales growth", [182, 219, 158, 242]], ["text", 200, "center", "center", "Sales growth", [182, 219, 158, 242]], ["annot", 200, "center", "center", "Sales growth\nQ1", [186, 226, 161, 245]], ["text", 200, "center", "center", "Sales growth\nQ1", [186, 226, 161, 245]]];
+  const out = run(["-c", fig + `import io, json
+import numpy as np
+for kind, rot, ha, va, s, want in json.loads(${JSON.stringify(JSON.stringify(cases))}):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    if kind == "annot":
+        ax.annotate(s, (.5, .5), xycoords="axes fraction", rotation=rot, ha=ha, va=va)
+    else:
+        ax.text(.5, .5, s, transform=ax.transAxes, rotation=rot, ha=ha, va=va)
+    b = io.BytesIO()
+    f.savefig(b, format="png", dpi=100)
+    plt.close(f)
+    b.seek(0)
+    dark = plt.imread(b)[..., :3].sum(axis=2) < 0.9
+    dark[:, :55] = False
+    dark[:, 345:] = False
+    dark[:55, :] = False
+    dark[345:, :] = False
+    r, c = np.nonzero(dark)
+    got = (int(r.min()), int(r.max()), int(c.min()), int(c.max()))
+    if not all(abs(g - w) <= 2 for g, w in zip(got, want)):
+        print(kind, rot, ha, va, repr(s), got)`]);
+  assert.equal(out, "");
+});
+
+test("multialignment and turned text, Codex's cases on #13470: mathtext measured as its symbols, spaces at a line's ends, ma over multialignment, rotation_mode='anchor' kept (PNG)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, axes off: the lettering's rows and columns, and each line's columns for
+  // the upright multiline ones. Before: $\alpha$ measured as "alpha" (30 px off), "Q1    " right-aligned past its
+  // spaces, multialignment winning over ma, and an annotation clipped or boxed in rotation_mode="anchor" turned as
+  // the default mode)
+  const cases = [["text", "$\\alpha$\n$\\beta$", {"ma": "right"}, 0, [175, 201, 201, 208, [[201, 208], [201, 208]]]], ["text", "$\\alpha+\\beta$", {"rotation": 90, "va": "top"}, 90, [202, 234, 200, 211]], ["text", "Q1    \nQ2    ", {"ma": "right"}, 0, [174, 201, 201, 217, [[201, 216], [201, 217]]]], ["text", "  Q1\nSales growth", {"ma": "left", "ha": "right"}, 0, [173, 202, 110, 197, [[118, 135], [110, 197]]]], ["text", "Sales growth\nQ1", {"ma": "left", "multialignment": "right"}, 0, [173, 201, 201, 288, [[201, 288], [201, 217]]]], ["annot", "Sales growth\nQ1", {"ma": "left", "multialignment": "right"}, 0, [173, 201, 201, 288, [[201, 288], [201, 217]]]], ["annot", "Sales growth", {"rotation": 135, "rotation_mode": "anchor", "ha": "right", "va": "top", "clip_on": true}, 135, [194, 260, 204, 269]], ["annot", "Sales growth", {"rotation": 135, "rotation_mode": "anchor", "ha": "right", "va": "top", "bbox": {"facecolor": "none", "edgecolor": "none"}}, 135, [194, 260, 204, 269]]];
+  const out = run(["-c", fig + `import io, json
+import numpy as np
+for kind, s, kw, rot, want in json.loads(${JSON.stringify(JSON.stringify(cases))}):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.axis("off")
+    if kind == "text":
+        ax.text(.5, .5, s, **kw)
+    else:
+        ax.annotate(s, (.5, .5), **kw)
+    b = io.BytesIO()
+    f.savefig(b, format="png", dpi=100)
+    plt.close(f)
+    b.seek(0)
+    dark = plt.imread(b)[..., :3].sum(axis=2) < 0.9
+    r, c = np.nonzero(dark)
+    got = [int(r.min()), int(r.max()), int(c.min()), int(c.max())]
+    ok = all(abs(g - w) <= 3 for g, w in zip(got, want[:4]))
+    if len(want) > 4:
+        vals = np.unique(r)
+        cut = vals[np.nonzero(np.diff(vals) > 2)[0][0]]
+        spans = [(c[r <= cut].min(), c[r <= cut].max()), (c[r > cut].min(), c[r > cut].max())]
+        ok = ok and all(abs(int(g) - w) <= 2 for s2, t in zip(spans, want[4]) for g, w in zip(s2, t))
+    if not ok:
+        print(kind, repr(s), kw, got)`]);
+  assert.equal(out, "");
+});
+
+test("Codex's second round on #13470: rotation_mode='anchor' with a box and an arrow, mathtext minus and exponents, runs of spaces (PNG)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, axes off. An anchor-mode label's red box at rows 183-270, columns 193-280,
+  // and its arrow ending at column 197 beside lettering from 204 (the box and arrow were placed as the default mode's,
+  // 73 and 80 px off); "$R-C-T$" and "$10^{-10}$" under ma="right" (a minus measured as a hyphen, an exponent at full
+  // size); "Q1     Q2" with its five spaces kept (an SVG text collapses them). Lines within 2 px, the drawn "$R-C-T$" (a
+  // little wider than matplotlib's) within 6)
+  const cases = [["2a", "Net income\n$R-C-T$", {"ma": "right"}, [173, 198, 202, 279, [[202, 279], [220, 277]]]], ["2b", "Threshold\n$10^{-10}$", {"ma": "right"}, [170, 199, 200, 268, [[200, 268], [234, 268]]]], ["3", "Quarterly sales\nQ1     Q2", {"ma": "right"}, [174, 201, 201, 305, [[201, 305], [248, 304]]]]];
+  const out = run(["-c", fig + `import io, json
+import numpy as np
+def png(f):
+    fig = plt.figure(figsize=(4, 4), dpi=100)
+    ax = fig.add_axes([.125, .125, .75, .75])
+    ax.axis("off")
+    f(ax)
+    b = io.BytesIO()
+    fig.savefig(b, format="png", dpi=100)
+    plt.close(fig)
+    b.seek(0)
+    return plt.imread(b)[..., :3]
+im = png(lambda ax: ax.annotate("Sales growth", (.5, .5), rotation=135, rotation_mode="anchor", ha="right", va="top", color="white", bbox=dict(facecolor="red", edgecolor="none")))
+r, c = np.nonzero((im[..., 0] > 0.8) & (im[..., 1] < 0.3) & (im[..., 2] < 0.3))
+box = [int(r.min()), int(r.max()), int(c.min()), int(c.max())]
+print("box", all(abs(g - w) <= 2 for g, w in zip(box, [183, 270, 193, 280])))
+im = png(lambda ax: ax.annotate("Sales growth", (.1, .5), xytext=(.5, .5), rotation=135, rotation_mode="anchor", ha="right", va="top", arrowprops=dict(arrowstyle="-", color="blue", shrinkA=0, shrinkB=0, lw=2)))
+blue = (im[..., 2] > 0.7) & (im[..., 0] < 0.3)
+r, c = np.nonzero(blue)
+d = (im.sum(axis=2) < 0.9) & ~blue
+r2, c2 = np.nonzero(d)
+print("arrow", abs(int(c.max()) - 197) <= 2 and abs(int(c2.min()) - 204) <= 2)
+for name, s, kw, want in json.loads(${JSON.stringify(JSON.stringify(cases))}):
+    im = png(lambda ax: ax.text(.5, .5, s, **kw))
+    dark = im.sum(axis=2) < 0.9
+    r, c = np.nonzero(dark)
+    vals = np.unique(r)
+    cut = vals[np.nonzero(np.diff(vals) > 2)[0][0]]
+    spans = [(int(c[r <= cut].min()), int(c[r <= cut].max())), (int(c[r > cut].min()), int(c[r > cut].max()))]
+    tol = 6 if name == "2a" else 3
+    print(name, all(abs(g - w) <= tol for s2, t in zip(spans, want[4]) for g, w in zip(s2, t)), spans)`]);
+  assert.match(out, /^box True\narrow True\n2a True .*\n2b True .*\n3 True .*\n$/);
+});

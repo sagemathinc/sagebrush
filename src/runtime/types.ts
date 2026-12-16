@@ -22,7 +22,7 @@ import { timsort } from "./listsort";
 import * as UC from "./unicodecs";
 import { admitHeap } from "./heap";
 import * as AC from "./argconv";
-import { repr, str, defaultRepr, dictRepr, setRepr, format, formatConvert, formatNative, formatSpecText, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
+import { repr, str, defaultRepr, dictRepr, setRepr, format, formatConvert, formatNative, formatSpecText, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix, bytesRepr } from "./format";
 
 // Store a builtin method (a JS function taking self first) in a type's dict.
 // (range: its positional counts, self included, when f's own parameter list doesn't say them)
@@ -93,7 +93,14 @@ object.$dict.set("__ne__", O.objectNe);
 object.$dict.set("__hash__", O.objectHash);
 for (const n of ["__lt__", "__le__", "__gt__", "__ge__"]) object.$dict.set(n, pyfn((_a: any, _b: any) => NotImplemented, n));
 method(object, "__repr__", (self: any) => defaultRepr(self));
-method(object, "__str__", (self: any) => repr(self));
+method(object, "__str__", (self: any) => {
+  // The slot returns the repr hook's result unchanged; str() validates it.
+  // Some built-in representations live in the runtime dispatcher rather than
+  // a type slot. Keep those when the only slot is object.__repr__.
+  if (lookupType(typeOf(self), "__repr__") === object.$dict.get("__repr__")) return repr(self);
+  const f = O.lookupSpecial(self, "__repr__");
+  return f === undefined ? repr(self) : f(self);
+});
 method(object, "__format__", (self: any, spec: string) => {
   if (formatSpecText(spec, "__format__") !== "") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`);
   return S(self);
@@ -763,9 +770,21 @@ getset(cellType, "cell_contents", (c: PyCell) => (c.v === undefined ? raise(T.Va
 export const newCell = (v?: any) => new PyCell(v);
 // (annotationlib's fake-globals run of an __annotate__, sys._sagebrush_fake_annotate: the function, its globals, the
 // _StringifierDict whose __missing__ makes a stringifier of a name not found, whether names found are evaluated, and,
-// a compiled one's (src/emit.ts annotateFn), the dict of its closure cells)
-export type FakeRun = { fn: any; G: any; dict: any; evaluate: boolean; compiled: boolean; cells: any };
-export const annotateState: { fake: FakeRun | null } = { fake: null };
+// a compiled one's (src/emit.ts annotateFn), the dict of its closure cells; the run this one is nested in, and the
+// scripts of exec/eval code run with its globals during it, src/runtime/index.ts scripts)
+export type FakeRun = { fn: any; G: any; dict: any; evaluate: boolean; compiled: boolean; cells: any; outer: FakeRun | null; scripts: Set<string> | null };
+// (own: whether a global name's miss here is in the run's function's own code, as against a function it calls that
+// shares its globals; null where the stack can't tell: src/runtime/index.ts fakeOwnMiss)
+export const annotateState: { fake: FakeRun | null; own: (fake: FakeRun) => boolean | null } = { fake: null, own: () => null };
+// (the run calls its function inside this marker, a method, whose name is its key and so survives bundling and
+// minification: the frames between a miss and it are the run's)
+export const FAKE_RUN_NAME = "$fakeAnnotate$$";
+const fakeRunMarker = {
+  $fakeAnnotate$$(f: any, a: any[]): any {
+    return callObj(f, a);
+  },
+};
+export const fakeRunCall = (f: any, a: any[]): any => fakeRunMarker[FAKE_RUN_NAME](f, a);
 // (a cell over a compiled function's variable, a __class__ an enclosing function binds: its contents that variable,
 // read and written through the cell; what sys._sagebrush_class_cell gives a function closing over it)
 export function varCell(get: () => any, set: (v: any) => void): PyCell {
@@ -959,7 +978,17 @@ for (const [tname, kind] of [["method_descriptor", "method"], ["wrapper_descript
   method(dt, "__repr__", (f: any) => `<${kind} '${f.__name__ ?? f.name}' of '${f.$owner?.$name}' objects>`);
   method(dt, "__reduce__", (f: any) => tuple([builtinGetattr(), tuple([f.$owner, f.__name__ ?? f.name])]));
 }
-const methodType = builtinType("method", [object], (f: any, self: any) => bindMethod(f, self));
+// (CPython's MethodType(func, obj): any callable, called with the object first; a function binds as before)
+const methodType = builtinType("method", [object], (f: any, self: any) => {
+  if (typeof f === "function") return bindMethod(f, self);
+  if (lookupType(typeOf(f), "__call__") === undefined) raise(T.TypeError, "first argument must be callable");
+  const m: any = (...a: any[]) => callObj(f, [self, ...a]);
+  m.$self = self;
+  m.$func = f;
+  m.$kw = (pos: any[], names: string[], values: any[]) => callKw(f, [self, ...pos], names, values);
+  m.$kwPos = true;
+  return m;
+});
 method(methodType, "__reduce__", (m: any) => tuple([builtinGetattr(), tuple([m.$self, m.$func.__name__])]));
 getset(methodType, "__self__", (m) => m.$self);
 getset(methodType, "__func__", (m) => m.$func);
@@ -4177,7 +4206,13 @@ for (const bt of [bytesType, bytearray]) {
   if (bt === bytearray) method(bt, "__imul__", (b: PyByteArray, n: any) => O.bytearrayInplaceRepeat(b, n, true));
   method(bt, "__iter__", (b: PyBytes) => new O.BytesIter(b));
   method(bt, "__getitem__", (b: PyBytes, k: any) => O.getitem(b, k));
-  method(bt, "__repr__", (b: PyBytes) => repr(b));
+  method(bt, "__repr__", (b: PyBytes) => {
+    const text = bytesRepr(b.a.subarray(0, b.n), bt === bytearray);
+    return bt === bytearray ? `${typeOf(b).$name}(${text})` : text;
+  });
+  // Byte string conversion uses the base representation even when a subclass
+  // overrides __repr__; its own __str__ override is still dispatched normally.
+  method(bt, "__str__", (b: PyBytes) => bt.$dict.get("__repr__")(b));
   method(bt, "count", (b: PyBytes, x: any) => (O.isPyInt(x) ? b.a.subarray(0, b.n).filter((v) => v === Number(x)).length : decode(b, "latin1").split(decode(x, "latin1")).length - 1));
   method(bt, "find", (b: PyBytes, x: any) => (O.isPyInt(x) ? b.a.subarray(0, b.n).indexOf(Number(x)) : decode(b, "latin1").indexOf(decode(x, "latin1"))));
   method(bt, "startswith", (b: PyBytes, x: PyBytes) => decode(b, "latin1").startsWith(decode(x, "latin1")));
@@ -4193,7 +4228,7 @@ const NO_RELEASE = () => {};
 // KeyboardInterrupt, a Stop, and a runtime fault or limit go on, as bytes.fromhex's)
 const keptThroughRelease = (e: any) => e !== null && typeof e === "object" && isinstance(e, T.BaseException) && !isinstance(e, T.KeyboardInterrupt);
 function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
-  if (lookupType(typeOf(s), "__buffer__") === undefined) {
+  if (!pyExporter(s)) {
     // (a bytearray's export held until released, as bytearray_getbuffer counts it: not re-sized meanwhile)
     if (s instanceof PyByteArray) {
       s.$exports++;
@@ -4213,7 +4248,9 @@ function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
   const buf = typeOf(view) === T.memoryview ? O.bufferViewOf(view) : undefined;
   if (buf === undefined) return undefined;
   const release = () => {
-    if (lookupType(typeOf(s), "__release_buffer__") === undefined) return;
+    // (a class statement's own __release_buffer__ only, as the join's: bytearray's built-in one is for a direct call)
+    const rel = lookupType(typeOf(s), "__release_buffer__");
+    if (rel === undefined || rel === lookupType(bytearray, "__release_buffer__")) return;
     try {
       O.lookupSpecial(s, "__release_buffer__")(s, view);
     } catch (e) {
@@ -5303,6 +5340,20 @@ export function subclassable(P: PyType, jsClass: any, fields: string[] = [], cop
 }
 subclassable(bytesType, PyBytes, ["a", "n"]);
 subclassable(bytearray, PyByteArray, ["a", "n"]);
+// (bytes' and bytearray's own buffer methods, as CPython 3.12+'s: a view of the object's own storage, so a subclass's
+// __buffer__ may call super().__buffer__(flags); bytearray's release releases the view (its views not counted as exports
+// (design/python-deviations.md). The runtime reads a builtin's storage directly: only a class statement's own
+// __buffer__ is a Python-level exporter, pyExporter)
+method(bytesType, "__buffer__", (b: any, _flags: any) => callObj(T.memoryview, [b]));
+method(bytearray, "__buffer__", (b: any, _flags: any) => callObj(T.memoryview, [b]));
+// (a view released, as bytearray_releasebuffer ends the export: the memoryview its own __buffer__ gave is released, so it
+// compares unequal and refuses use after, as CPython's)
+method(bytearray, "__release_buffer__", (_b: any, view: any) => {
+  // (a view of this bytearray's own memory, a slice of its export too, as CPython checks the view's exporter; not one
+  // another object owns that a subclass's __buffer__ returned)
+  if (typeOf(view) === T.memoryview && view.obj === _b) callObj(getattr(view, "release"), []);
+  return null;
+});
 // bytearray.__new__ makes an empty one, and __init__ fills it, as CPython's
 // (its __new__ gave the filled bytearray, so __new__(bytearray, b"xy") had 2)
 {
@@ -5933,6 +5984,13 @@ T.GenericAlias = genericAliasType;
 for (const [t, name] of [[dict, "__getitem__"], [dict, "__contains__"], [list, "__getitem__"], [set, "__contains__"], [frozenset, "__contains__"]] as const) {
   const f = t.$dict.get(name);
   if (f !== undefined) f.$methodDescr = true;
+}
+
+// (an object whose class has a Python-level __buffer__, a class statement's own, not bytes' or bytearray's builtin
+// one: PEP 688's exporter)
+export function pyExporter(s: any): boolean {
+  const f = lookupType(typeOf(s), "__buffer__");
+  return f !== undefined && f !== lookupType(bytesType, "__buffer__") && f !== lookupType(bytearray, "__buffer__");
 }
 
 // (a list's reverse iterator, as reversed(list) gives one: reversed's steps, never adopted by a reversed subclass)

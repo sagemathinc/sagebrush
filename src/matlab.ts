@@ -1322,6 +1322,8 @@ class Emitter {
   classCtx: string | null = null;
   // (while a chain on a top-level variable clear may have removed is emitted twice: as the variable's, or the name's)
   clearRoot: "var" | "fn" | null = null;
+  // (a script file on the path, which a function may run: a catch in it has callers, as a function's has)
+  inScriptFile = false;
 
   constructor(private funcs: FuncDef[], private filename: string, private cell = false) {
     for (const f of funcs) this.fnNames.add(f.name);
@@ -1381,6 +1383,7 @@ class Emitter {
    * workspace's globals; an error leaves it with its frame; `return` ends it */
   scriptFile(stmts: Stmt[], src: string, name: string): string {
     this.mayClear = /\b(clear\w*|eval\w*|feval|run)\b/.test(src);
+    this.inScriptFile = true;
     this.emit("import _matlab as _m");
     this.emit("_L = 0");
     this.emit("try:");
@@ -1612,7 +1615,10 @@ class Emitter {
         this.indent(() => {
           if (s.id) {
             scope.vars.add(s.id);
-            this.emit(`${pyName(s.id)} = _m.caught(_e)`);
+            // (where it was caught, for the stack isequal compares: the file, the function and the line its try
+            // body was at, _L, and whether the frame has callers, lib/_matlab.py's _throw_site)
+            const at = JSON.stringify(this.filename + ":" + (scope.fn ? scope.fn.name : ""));
+            this.emit(`${pyName(s.id)} = _m.caught(_e, (${at}, _L), ${scope.fn || this.inScriptFile ? "True" : "False"})`);
             this.afterAssign(s.id, scope);
           } else this.emit("_m.caught(_e)");
           this.stmts(s.handler, scope);

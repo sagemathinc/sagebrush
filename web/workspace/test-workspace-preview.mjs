@@ -408,17 +408,19 @@ try {
   // only if Fit width settled (the canvas within the scroll area) and the scroll area kept its width across Zoom in.
   // No eligible pair in 5 tries is a failure, with the pairs: a mismatched pair is never compared)
   const SV = `${V}?.querySelector(".sbpdf-view")`;
-  const widths = `[parseFloat(${V}.querySelector("canvas").style.width), ${SV}.clientWidth]`;
+  // (and the viewer's own scale (data-scale, set when a drawing lands): a failure's pairs then say whether Zoom in made
+  // the scale smaller, or a re-fit to a changed width did, #13505)
+  const widths = `[parseFloat(${V}.querySelector("canvas").style.width), ${SV}.clientWidth, Number(${V}.dataset.scale)]`;
   let pair = null;
   const pairs = [];
   for (let i = 0; i < 5 && !pair; i++) {
     await pdfButton("Fit width");
     const settled = await until(`parseFloat(${V}.querySelector("canvas").style.width) <= ${SV}.clientWidth`, 10000);
-    const [w0, v0] = await ev(widths);
+    const [w0, v0, s0] = await ev(widths);
     await pdfButton("Zoom in");
     await sleep(500);
-    const [w1, v1] = await ev(widths);
-    pairs.push({ settled, w0, v0, w1, v1 });
+    const [w1, v1, s1] = await ev(widths);
+    pairs.push({ settled, w0, v0, s0, w1, v1, s1 });
     if (settled && v0 === v1) pair = [w0, w1];
   }
   check(!!pair && pair[0] > 0 && pair[1] >= pair[0], "a 72-point page at Fit width: Zoom in doesn't shrink it: " + JSON.stringify(pair ?? { "no pair at a steady scroll-area width": pairs }) + (pairs.length > 1 ? ` (tries: ${JSON.stringify(pairs)})` : ""));

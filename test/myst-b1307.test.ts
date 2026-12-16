@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { render } from "../web/markdown";
 import { buildIndex, hook } from "../web/myst";
+import { attach, elsewhere } from "../web/myst/index";
 import { buildBook, BOUNDS, parseToc, titleOf, type BookCap, type Book } from "../web/myst/book";
 import { bookFolderOf, chapterFile } from "../web/workspace/book-names";
 
@@ -84,6 +85,64 @@ test("B1307 #5: unnumbered chapters number on through the book", async () => {
   assert.deepEqual(["eq-b", "lem-b"].map((l) => idx.labels.get(l)?.display), ["(2)", "Lemma 2"]);
 });
 
+test("#5505: a plain Markdown chapter's equations and boxes count for the unnumbered chapters after it", async () => {
+  const body = (k: string) => `# ${k}\n` + `\`\`\`{math}\n:label: eq-${k}\nx\n\`\`\`\n` + lemma(`lem-${k}`);
+  const toc = "format: jb-book\nroot: a\nchapters:\n- file: b\n";
+  const book = await bookOf({ "_toc.yml": toc, "a.md": body("a"), "b.md": MYST_FM + body("b") }, "b.ipynb");
+  // (a plain chapter: still no labels in the book, and not a notebook to open)
+  assert.deepEqual(["eq-a", "lem-a", "eq-b", "lem-b"].map((l) => book.labels.get(l)?.display), [undefined, undefined, "(2)", "Lemma 2"]);
+  assert.equal(book.chapters[0].myst, false);
+  const own = book.chapters[book.own];
+  const idx = buildIndex([{ id: "x", text: body("b") }], own.number, own.counts);
+  assert.deepEqual(["eq-b", "lem-b"].map((l) => idx.labels.get(l)?.display), ["(2)", "Lemma 2"]);
+});
+
+test("#5505 review: a plain chapter's front matter, a bad escape, and raw HTML blocks count nothing", async () => {
+  const eqlem = (k: string) => `\`\`\`{math}\n:label: ${k}\nx\n\`\`\`\n` + lemma(`lem-${k}`);
+  const toc = "format: jb-book\nroot: a\nchapters:\n- file: b\n";
+  const b = MYST_FM + "# b\n" + eqlem("eq-b");
+  const shown = async (a: string) => {
+    const book = await bookOf({ "_toc.yml": toc, "a.md": a, "b.md": b }, "b.ipynb");
+    return ["eq-b", "lem-eq-b"].map((l) => book.labels.get(l)?.display);
+  };
+  // (front matter as myst-parser reads it: trailing blanks, a byte-order mark, longer dashes, a "..." closer)
+  const inFm = (eq: string) => "x: |\n" + eqlem(eq).replace(/^(?=.)/gm, "  ");
+  for (const [open, close] of [["--- ", "---"], ["\uFEFF---", "---"], ["----", "----"], ["---", "..."]]) {
+    assert.deepEqual(await shown(`${open}\n${inFm("eq-a")}${close}\n# a\n`), ["(1)", "Lemma 1"], JSON.stringify(open + close));
+  }
+  // (an escape past U+10FFFF: no throw that stops the book)
+  assert.deepEqual(await shown(`--- \n${inFm('"\\U00110000"')}---\n# a\n`), ["(1)", "Lemma 1"]);
+  assert.equal(buildIndex([{ id: "x", text: eqlem('"\\U00110000"') }], 0).labels.has('"\\U00110000"'), true);
+  // (CommonMark's HTML blocks 3 to 5: their text isn't Markdown)
+  for (const [o, c] of [["<?example", "?>"], ["<![CDATA[", "]]>"], ["<!DOCTYPE x", ">"]]) {
+    assert.deepEqual(await shown(`# a\n${o}\n${eqlem("eq-a")}${c}\n`), ["(1)", "Lemma 1"], o);
+  }
+  // (still counted after a block that closes on its own line)
+  assert.deepEqual(await shown(`# a\n<?x ?>\n\n${eqlem("eq-a")}`), ["(2)", "Lemma 2"]);
+});
+
+test("#5505 review 2: a later \"---\", a lower-case declaration and \"<?>\" hide nothing", async () => {
+  const eqlem = (k: string) => `\`\`\`{math}\n:label: ${k}\nx\n\`\`\`\n\n` + lemma(`lem-${k}`);
+  const toc = "format: jb-book\nroot: a\nchapters:\n- file: b\n";
+  const b = MYST_FM + "# b\n" + eqlem("eq-b");
+  const shown = async (a: string) => {
+    const book = await bookOf({ "_toc.yml": toc, "a.md": a, "b.md": b }, "b.ipynb");
+    return ["eq-b", "lem-eq-b"].map((l) => book.labels.get(l)?.display);
+  };
+  // (horizontal rules after a code sample: not front matter, so the sample stays a sample)
+  const sample = "# A\n\n````markdown\nsample\n" + eqlem("eq-a") + "````\n\n---\n\nA short break.\n\n---\n";
+  assert.deepEqual(await shown(sample), ["(1)", "Lemma 1"]);
+  // (a {math} with a "---" options block, then a lemma: both count)
+  const opts = "# A\n\n```{math}\n---\nlabel: eq-a\n---\nx\n```\n\n" + lemma("lem-a");
+  assert.deepEqual(await shown(opts), ["(2)", "Lemma 2"]);
+  // (markdown-it's declaration block wants an upper-case letter; "<?>" closes on its own line)
+  for (const o of ["<!doctype x", "<?>"]) {
+    const body = `# A\n\n${o}\n\n${eqlem("eq-a")}\n>\n`;
+    assert.deepEqual(await shown(MYST_FM + body), ["(2)", "Lemma 2"], "MyST " + o);
+    assert.deepEqual(await shown(body), ["(2)", "Lemma 2"], "plain " + o);
+  }
+});
+
 test("B1307 #6: a quoted YAML label names its equation", () => {
   for (const q of ["'eq-a'", '"eq-a"']) {
     const { html } = one(`\`\`\`{math}\n---\nlabel: ${q}\n---\nx\n\`\`\`\n\nSee {eq}\`eq-a\`.\n`);
@@ -116,7 +175,8 @@ test("B1307 #10: a named admonition is a reference's target", () => {
   const e = idx.labels.get("note-a");
   assert.ok(e, "indexed");
   assert.match(html, new RegExp(`<aside class="myst-box myst-info" role="note" aria-label="Note" data-myst-anchor="${e!.anchor}">`));
-  assert.match(html, /<a href="#" class="myst-ref" data-myst-ref="note-a">Read<\/a> and <a href="#" class="myst-ref" data-myst-ref="note-a">Note<\/a>/);
+  // (with a title, a link; without one, its label as text: Sphinx can't title an admonition (Jupyter Book 1.0.4))
+  assert.match(html, /<a href="#" class="myst-ref" data-myst-ref="note-a">Read<\/a> and <span class="myst-ref-other">note-a<\/span>/);
 });
 
 test("B1307 #11: a role's content in double backticks", () => {
@@ -414,8 +474,311 @@ test("B1307 last round (#5473) 4, 5, 6: a trailing comma, a 140000-item block li
   assert.equal(ind.cells[0].code, "x = 1");
 });
 
+test("B1307 #5507: {numref} to a captionless figure, which has no number, is not a link", () => {
+  const { html } = one("```{figure} x.png\n:name: no-caption\n```\n\n{numref}`no-caption` and {numref}`Fig %s <no-caption>`.\n", 4);
+  assert.doesNotMatch(html, /myst-ref"/);
+  assert.match(html, /<span class="myst-ref-missing">no-caption \(no number\)<\/span> and <span class="myst-ref-other">Fig %s<\/span>/);
+  // ({ref} to it, untitled, is its label as text: Sphinx can't title a figure with no caption (Jupyter Book 1.0.4,
+  // as B1370's {ref} row)
+  assert.match(one("```{figure} x.png\n:name: no-caption\n```\n\n{ref}`no-caption`.\n").html, /<span class="myst-ref-other">no-caption<\/span>/);
+});
+
+test("B1307 #5507 review: an unnumbered table or figure's {numref}: its own text kept, aliases, image captions, two chapters", async () => {
+  // (an explicit title as text; an untitled table; no claim that a caption is missing)
+  const a = one("```{figure} x.png\n:name: overview\n```\n\n```{table}\n:name: t\n| a |\n|---|\n| 1 |\n```\n\n{numref}`the overview <overview>`, {numref}`t`.\n", 1).html;
+  assert.match(a, /<span class="myst-ref-other">the overview<\/span>, <span class="myst-ref-missing">t \(no number\)<\/span>/);
+  // (two targets on consecutive lines above it both name it)
+  const b = one("(first-alias)=\n(second-alias)=\n```{figure} x.png\n```\n\n{numref}`first-alias`, {numref}`second-alias`.\n", 1);
+  assert.equal(b.idx.labels.get("first-alias")?.kind, "figure");
+  assert.doesNotMatch(b.html, /myst-ref"/);
+  const b2 = one("(first-alias)=\n(second-alias)=\n```{figure} x.png\nCap.\n```\n\n{numref}`first-alias`, {numref}`second-alias`.\n", 1).html;
+  assert.equal(b2.match(/>Fig\. 1\.1<\/a>/g)?.length, 2, b2);
+  // (a caption that is only a picture has no text, its alt text not counted, as Sphinx reads it: no number; the next
+  // figure is the first)
+  const c = one("```{figure} x.png\n:name: diagram\n![Key](k.png)\n```\n\n```{figure} y.png\n:name: next\nNext.\n```\n\n{numref}`diagram`, {numref}`next`.\n", 1);
+  assert.equal(c.idx.labels.get("diagram")?.number, undefined);
+  assert.match(c.html, /<span class="myst-ref-missing">diagram \(no number\)<\/span>, <a href="#" class="myst-ref" data-myst-ref="next">Fig\. 1\.1<\/a>/);
+  // (a label in two chapters, the first's unnumbered: still said so)
+  const toc = "format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: b\n";
+  const book = await bookOf({ "_toc.yml": toc, "intro.md": MYST_FM + "# I\n", "a.md": MYST_FM + "# A\n```{figure} x.png\n:name: reused\n```\n", "b.md": MYST_FM + "# B\n```{figure} y.png\n:name: reused\nCap.\n```\n" }, "intro.ipynb");
+  const text = "{numref}`reused`.\n";
+  const d = render(text, { myst: hook(buildIndex([{ id: "i", text }], 0), "i", undefined, book) });
+  assert.match(d, /<span class="myst-ref-missing">reused \(no number\)<\/span><span class="myst-note"> \(label in two chapters\)<\/span>/);
+});
+
+test("B1307 #5507 final review: a picture as CommonMark reads one, inside emphasis or a link; a run of aliases stays linear", async () => {
+  const two = (cap: string) => one("```{figure} x.png\n:name: f\n" + cap + "\n```\n\n```{figure} y.png\n:name: next\nNext.\n```\n\n{numref}`f`, {numref}`next`.\n", 1);
+  // (an address with spaces is no picture: its text is a caption, numbered)
+  assert.match(two("![Key](pixel with space.png)").html, /data-myst-ref="f">Fig\. 1\.1<\/a>, <a href="#" class="myst-ref" data-myst-ref="next">Fig\. 1\.2<\/a>/);
+  // (a picture in emphasis, in a link, or with a title: no caption text, no number)
+  for (const cap of ["*![Key](pixel.png)*", "[![Key](pixel.png)](https://example.org)", '![Key](<a b.png> "T")', "**[![Key](p.png)](u)**"]) {
+    const { idx, html } = two(cap);
+    assert.equal(idx.labels.get("f")?.number, undefined, cap);
+    assert.match(html, /<span class="myst-ref-missing">f \(no number\)<\/span>, <a href="#" class="myst-ref" data-myst-ref="next">Fig\. 1\.1<\/a>/, cap);
+  }
+  // (20000 targets on consecutive lines: all name the figure, read in linear time)
+  const t0 = Date.now();
+  const many = one(Array.from({ length: 20000 }, (_, i) => `(alias-${i})=\n`).join("") + "```{figure} x.png\nCap.\n```\n\n{numref}`alias-0`, {numref}`alias-19999`.\n", 1);
+  assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
+  assert.equal(many.html.match(/>Fig\. 1\.1<\/a>/g)?.length, 2);
+});
+
 test("B1307 last round (#5473) 8: a comment after a key, and block scalars", async () => {
   const { fromMyst } = await load();
   const d = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\ntags: # render options\n- hide-input\ndescription: >\n  first line\n  second line\nliteral: |-\n  a\n  b\n---\nx\n```\n", newId);
   assert.deepEqual(d.cells[0].metadata, { tags: ["hide-input"], description: "first line second line\n", literal: "a\nb" });
+});
+
+test("#5555: a table or figure named twice by one label, its :name: and a (label)= above it: said, and left unlinked", () => {
+  const obj = { table: "```{table} Cap\n:name: t\n\n| a |\n|---|\n| 1 |\n```\n", figure: "```{figure} x.png\n:name: t\n\nCap\n```\n" };
+  for (const [kind, o] of Object.entries(obj)) {
+    const { idx, html } = one(`(t)=\n${o}\nSee {numref}\`t\`, {numref}\`Here %s <t>\` and {ref}\`t\`.\n\n(T)=\n## Again\n`);
+    assert.equal(idx.labels.has("t"), false, kind);
+    assert.equal((html.match(/Duplicate label: t/g) ?? []).length, 2, `${kind}: the target above and the later one said`);
+    assert.doesNotMatch(html, /data-myst-ref="t"/, kind);
+    assert.equal((html.match(/<span class="myst-ref-missing">t \(duplicate label\)<\/span>/g) ?? []).length, 2, kind);
+    // (a reference's own text: kept, unlinked, as jupyter-book leaves it)
+    assert.match(html, /<span class="myst-ref-other">Here %s<\/span>/, kind);
+    // (still numbered: the next one is the second)
+    assert.match(one(`(t)=\n${o}\n${o.replace(":name: t", ":name: u")}\n{numref}\`u\`\n`).html, new RegExp(`data-myst-ref="u">${kind === "table" ? "Table" : "Fig\\."} 2</a>`), kind);
+  }
+  // (a target above it by another name: both its names link; one an earlier object has: the first's, as before)
+  const two = one("(s)=\n" + obj.table + "\n{numref}`s` {numref}`t`\n").html;
+  assert.match(two, /data-myst-ref="s">Table 1<\/a> <a href="#" class="myst-ref" data-myst-ref="t">Table 1<\/a>/);
+  const first = one("(t)=\n## Head\n\n(t)=\n" + obj.table + "\n{ref}`t`\n");
+  assert.equal(first.idx.labels.get("t")?.kind, "target");
+  assert.match(first.html, /data-myst-ref="t">Head<\/a>/);
+});
+
+const TABLE = (name: string, cap = "Cap") => `\`\`\`{table} ${cap}\n${name}\n\n| a |\n|---|\n| 1 |\n\`\`\`\n`;
+
+test("#5555 review 1: a reference's own text to a doubly named table stays, unlinked", () => {
+  const { html } = one(`(t)=\n${TABLE(":name: t")}\n{ref}\`Author text <t>\` {numref}\`See %s <t>\`\n`);
+  assert.match(html, /<span class="myst-ref-other">Author text<\/span> <span class="myst-ref-other">See %s<\/span>/);
+  assert.doesNotMatch(html, /duplicate label\)|data-myst-ref="t"/);
+});
+
+test("#5555 review 2, 3: another chapter's definition only, and only one the role reaches", async () => {
+  const toc = "format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: b\n";
+  const copy = `(t)=\n${TABLE(":name: t")}\n{numref}\`t\` {ref}\`t\` {eq}\`t\` {prf:ref}\`t\`\n`;
+  const draw = (book: Book) => render(copy, { myst: hook(buildIndex([{ id: "a", text: copy }], 1), "a", undefined, book) });
+  // (chapter a's saved text names its table t once: this notebook, a's copy, still leaves it unlinked)
+  const alone = await bookOf({ "_toc.yml": toc, "intro.md": MYST_FM + "# I\n", "a.md": MYST_FM + "# A\n" + TABLE(":name: t"), "b.md": MYST_FM + "# B\n" }, "a.ipynb");
+  assert.equal(alone.labels.get("t")?.chapter, alone.own);
+  assert.equal(elsewhere(alone, "t", "numref"), null);
+  assert.doesNotMatch(draw(alone), /<a /);
+  // (b's table: {numref} and {ref} reach it, not {eq} or {prf:ref})
+  const tab = await bookOf({ "_toc.yml": toc, "intro.md": MYST_FM + "# I\n", "a.md": MYST_FM + "# A\n" + TABLE(":name: t"), "b.md": MYST_FM + "# B\n" + TABLE(":name: t", "Other") }, "a.ipynb");
+  assert.equal(elsewhere(tab, "t", "numref")?.[1].chapter, 2);
+  assert.equal(elsewhere(tab, "t", "eq"), null);
+  const h1 = draw(tab);
+  assert.match(h1, /<a href="#" class="myst-ref myst-ref-book myst-ref-via-numref" data-myst-ref="t">Table 2<\/a> <a href="#" class="myst-ref myst-ref-book myst-ref-via-ref" data-myst-ref="t">Other<\/a> <span class="myst-ref-missing">t \(duplicate label\)<\/span> <span class="myst-ref-missing">t \(duplicate label\)<\/span>/, h1);
+  // (b's equation: only {eq} reaches it)
+  const eq = await bookOf({ "_toc.yml": toc, "intro.md": MYST_FM + "# I\n", "a.md": MYST_FM + "# A\n", "b.md": MYST_FM + "# B\n```{math}\n:label: t\nx\n```\n" }, "a.ipynb");
+  const h2 = draw(eq);
+  assert.equal((h2.match(/<a /g) ?? []).length, 1, h2);
+  assert.match(h2, /class="myst-ref myst-ref-book myst-ref-via-eq" data-myst-ref="t">\(1\)<\/a>/);
+});
+
+test("#5555 review 4, 5: a table's name is its :name:, normalized; :label: isn't one", () => {
+  const lab = one(`(t)=\n${TABLE(":name: s\n:label: t")}\n{numref}\`t\` {numref}\`s\`\n`).html;
+  assert.doesNotMatch(lab, /Duplicate label/);
+  assert.match(lab, /data-myst-ref="t">Table 1<\/a> <a href="#" class="myst-ref" data-myst-ref="s">Table 1<\/a>/);
+  const sp = one(`(t)=\n${TABLE(':name: " t "')}\n{numref}\`t\`\n`);
+  assert.ok(sp.idx.ambiguous.has("t"));
+  assert.match(sp.html, /<span class="myst-ref-missing">t \(duplicate label\)<\/span>/);
+});
+
+test("#5555 review 6, 7: other targets, comments and a cell break between a target and its table", () => {
+  // (both targets name the table: s its number, t a duplicate)
+  const two = one(`(t)=\n(s)=\n${TABLE(":name: t")}\n{ref}\`t\` {numref}\`s\`\n`);
+  assert.ok(two.idx.ambiguous.has("t"));
+  assert.match(two.html, /<span class="myst-ref-missing">t \(duplicate label\)<\/span> <a href="#" class="myst-ref" data-myst-ref="s">Table 1<\/a>/);
+  for (const gap of ["<!-- a comment -->\n", "<!--\n(u)=\n-->\n\n", "+++\n"]) assert.ok(one(`(t)=\n${gap}${TABLE(":name: t")}`).idx.ambiguous.has("t"), gap);
+  // (a heading past another target: what both name)
+  assert.equal(one("(t)=\n(s)=\n\n## Head\n").idx.labels.get("t")?.display, "Head");
+  // (a target ending one Markdown cell names the next one's table, unless another cell comes between)
+  const cells = (apart: boolean) => buildIndex([{ id: "a", text: "Text.\n\n(t)=\n" }, { id: "b", text: TABLE(":name: t") + "\n{numref}`t`\n", apart }], 0);
+  const joined = cells(false);
+  assert.ok(joined.ambiguous.has("t"));
+  assert.match(render(joined.texts.get("b")!, { myst: hook(joined, "b") }), /<span class="myst-ref-missing">t \(duplicate label\)<\/span>/);
+  // (apart: the target names what comes between (nothing: a bare label, #9232); the table's own name is the duplicate,
+  // the first kept, as before)
+  assert.equal(cells(true).labels.get("t")?.kind, "label");
+  assert.equal(cells(true).directives.get("b")![0].dup, "t");
+  // (and still numbers the table, which takes the target's label when its own :name: is another)
+  const named = buildIndex([{ id: "a", text: "(t)=\n" }, { id: "b", text: TABLE(":name: u") }], 0);
+  assert.equal(named.labels.get("t")?.number, "1");
+});
+
+test("#5555 round 2, 1: a long run of targets above a table is read once, not once per target", () => {
+  const n = 12000, text = Array.from({ length: n }, (_, i) => `(a${i})=\n`).join("") + TABLE(":name: a0");
+  const t0 = Date.now(), idx = buildIndex([{ id: "a", text }], 0);
+  assert.ok(Date.now() - t0 < 2000, `${Date.now() - t0} ms`);
+  assert.ok(idx.ambiguous.has("a0"));
+  assert.equal(idx.labels.get(`a${n - 1}`)?.number, "1");
+});
+
+test("#5555 round 2, 2: {numref} to a doubly named table doesn't reach another chapter's unnumbered heading", async () => {
+  const toc = "format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: b\n";
+  const copy = `(t)=\n${TABLE(":name: t")}\n{ref}\`t\` {numref}\`t\`\n`;
+  const book = await bookOf({ "_toc.yml": toc, "intro.md": MYST_FM + "# I\n", "a.md": MYST_FM + "# A\n", "b.md": MYST_FM + "# B\n(t)=\n## Chapter section\n" }, "a.ipynb");
+  assert.equal(elsewhere(book, "t", "numref"), null);
+  assert.equal(elsewhere(book, "t", "ref")?.[1].chapter, 2);
+  const html = render(copy, { myst: hook(buildIndex([{ id: "a", text: copy }], 1), "a", undefined, book) });
+  assert.match(html, /myst-ref-via-ref" data-myst-ref="t">Chapter section<\/a> <span class="myst-ref-missing">t \(duplicate label\)<\/span>/, html);
+});
+
+test("#5555 round 2, 3: targets carried through a Markdown cell of nothing else", () => {
+  const md = (a: string, b: string, c: string, apart = false) => buildIndex([{ id: "a", text: a }, { id: "b", text: b, apart }, { id: "c", text: c }], 0);
+  const idx = md("Text.\n\n(t)=\n", "(s)=\n", TABLE(":name: t") + "\n{numref}`t` {numref}`s`\n");
+  assert.ok(idx.ambiguous.has("t"));
+  assert.equal(idx.labels.get("s")?.number, "1");
+  assert.match(render(idx.texts.get("c")!, { myst: hook(idx, "c") }), /<span class="myst-ref-missing">t \(duplicate label\)<\/span> <a href="#" class="myst-ref" data-myst-ref="s">Table 1<\/a>/);
+  // (a cell of blank lines or comments only, between: the same; another kind of cell after it: not)
+  assert.ok(md("(t)=\n", "\n<!-- x -->\n", TABLE(":name: t")).ambiguous.has("t"));
+  assert.equal(md("(t)=\n", "\n", TABLE(":name: t"), true).labels.get("t")?.kind, "label");
+});
+
+test("#5555 round 2, 4: a code cell moved between Markdown cells: the live notebook's index is built again", () => {
+  const g = globalThis as any, had = g.document;
+  g.document = { querySelector: () => ({}) };
+  try {
+    const el = () => ({ classList: { contains: () => false } }) as any;
+    const md = (id: string, value: string) => ({ id, type: "markdown", el: el(), md: el(), ta: { value } as any });
+    const a = md("a", "Text.\n\n(t)=\n"), b = md("b", TABLE(":name: t") + "\n{numref}`t`\n"), code = { id: "x", type: "code", el: el(), md: el(), ta: { value: "x = 1" } as any };
+    let order = [a, code, b];
+    const nb = { root: { append() {}, prepend() {}, querySelector: () => null, addEventListener() {}, contains: () => false } as any, cells: () => order, renderMd() {}, h: () => ({ setAttribute() {} }) as any };
+    const ui = attach(nb);
+    const draw = () => render(b.ta.value, { myst: ui.hookFor(b, false, 0) });
+    assert.doesNotMatch(draw(), /duplicate label/, "apart: the table's own name, the first cell's target kept");
+    order = [a, b, code];
+    assert.match(draw(), /<span class="myst-ref-missing">t \(duplicate label\)<\/span>/, "together: a duplicate");
+  } finally { g.document = had; }
+});
+
+test("#5555 round 3: a Markdown cell cleared: the live notebook's index is built again", () => {
+  const g = globalThis as any, had = g.document;
+  g.document = { querySelector: () => ({}) };
+  try {
+    const el = () => ({ classList: { contains: () => false } }) as any;
+    const md = (id: string, value: string) => ({ id, type: "markdown", el: el(), md: el(), ta: { value } as any });
+    const live = (cells: any[]) => attach({ root: { append() {}, prepend() {}, querySelector: () => null, addEventListener() {}, contains: () => false } as any, cells: () => cells, renderMd() {}, h: () => ({ setAttribute() {} }) as any });
+    // (a target ending one cell, a heading in the next, another heading and the reference in the third: the middle
+    // cell cleared, the target names the third's heading, as a fresh render does)
+    const a = md("a", "Text.\n\n(t)=\n"), b = md("b", "Old title\n---------\n"), c = md("c", "New title\n---------\n\n{ref}`t`\n");
+    const ui = live([a, b, c]);
+    const draw = (x: any) => render(x.ta.value, { myst: ui.hookFor(x, false, 0) });
+    assert.match(draw(c), /data-myst-ref="t">Old title<\/a>/);
+    b.ta.value = "";
+    ui.hookFor(b, false, 0);
+    assert.match(draw(c), /data-myst-ref="t">New title<\/a>/);
+    // (the first of two targets above a table cleared: t is the table's own name again, not a duplicate)
+    const t = md("t", "(t)=\n"), s2 = md("s", "(s)=\n"), tab = md("tab", TABLE(":name: t") + "\n{numref}`t` {numref}`s`\n");
+    const ui2 = live([t, s2, tab]);
+    assert.match(render(tab.ta.value, { myst: ui2.hookFor(tab, false, 0) }), /t \(duplicate label\)/);
+    t.ta.value = "";
+    ui2.hookFor(t, false, 0);
+    assert.match(render(tab.ta.value, { myst: ui2.hookFor(tab, false, 0) }), /data-myst-ref="t">Table 1<\/a> <a href="#" class="myst-ref" data-myst-ref="s">Table 1<\/a>/);
+  } finally { g.document = had; }
+  // (the notebook asks for the hook before it draws an empty cell's placeholder, so a cleared cell reaches it)
+  const src = readFileSync(__dirname + "/../../web/notebook/notebook.js", "utf8"), rm = src.slice(src.indexOf("async function renderMd(cell)"));
+  assert.match(rm, /^async function renderMd\(cell\) \{\n\s*closeBlocks\(cell\);\n(?:\s*\/\/.*\n)?\s*const mystHook = mystFor\(cell\);\n\s*cell\.md\.innerHTML = cell\.ta\.value\.trim\(\) \? renderMarkdown\([^\n]*myst: mystHook \}\) : /);
+});
+
+test("#5504: thousands of nested quotes render, their nesting bounded, instead of overflowing the stack", () => {
+  for (const levels of [5000, 10000]) {
+    const { html } = one(">".repeat(levels) + " (lab)=\n");
+    assert.equal((html.match(/<blockquote>/g) ?? []).length, 64);
+    const plain = render("> ".repeat(levels) + "x\n");
+    assert.equal((plain.match(/<blockquote>/g) ?? []).length, 64);
+    assert.match(plain, /<p>x<\/p>/);
+  }
+  // (64 levels or fewer are untouched, and a line just short of the bound with text after it is matched in linear time)
+  assert.equal((render("> ".repeat(64) + "y\n").match(/<blockquote>/g) ?? []).length, 64);
+  assert.equal((render(">".repeat(3) + " z\n").match(/<blockquote>/g) ?? []).length, 3);
+});
+
+test("#5504 (review): the bound counts Marked's quotes, so a deep quote after a list marker is bounded and literal \">\" elsewhere is kept", () => {
+  const quotes = (h: string) => (h.match(/<blockquote>/g) ?? []).length;
+  const gts = (h: string) => (h.match(/&gt;/g) ?? []).length;
+  // (literal ">" in fenced code, in fenced code in a quote, and after U+2028 in a paragraph: all 65 kept)
+  for (const s of ["~~~text\n" + ">".repeat(65) + " x\n~~~\n", "> ~~~text\n> " + ">".repeat(65) + " x\n> ~~~\n", "middle\u2028" + ">".repeat(65) + " x\n"]) {
+    const h = render(s);
+    assert.equal(gts(h), 65, s);
+    assert.ok(quotes(h) <= 1, s);
+  }
+  // (quotes in a list item, or in an ordered list's indented continuation, too deep to read: bounded at 64, text kept)
+  for (const s of ["- " + ">".repeat(5000) + " x\n", "1. a\n\n   " + ">".repeat(5000) + " x\n"]) {
+    const h = render(s);
+    assert.equal(quotes(h), 64, s);
+    assert.match(h, /<p>x<\/p>/);
+  }
+});
+
+test("#5504 (final review): a source Marked can read is read as it reads it; one too deep even bounded is shown escaped", () => {
+  const quotes = (h: string) => (h.match(/<blockquote>/g) ?? []).length;
+  const listQuote = (rows: [number, string][]) => "10. item\n\n" + rows.map(([d, t]) => "    " + "> ".repeat(d) + t + "\n").join("");
+  // (65 levels: no bound, so a fence's ">>>" and a lazy "===" past level 64 stay as written)
+  let h = render(listQuote([[65, "~~~text"], [65, ">>> literal"], [65, "~~~"]]));
+  assert.equal(quotes(h), 65);
+  assert.match(h, /<code data-lang="text">&gt;&gt;&gt; literal<\/code>/);
+  h = render(listQuote([[65, "text"], [64, "==="]]));
+  assert.match(h, /<p>text\n===<\/p>/);
+  assert.doesNotMatch(h, /<h1>/);
+  assert.equal(quotes(render("- " + ">".repeat(65) + " x\n")), 65);
+  // (quotes and list items alternating 2000 deep: no stack overflow, the source shown escaped)
+  h = render("> ".repeat(64) + "> - ".repeat(2000) + "x\n");
+  assert.match(h, /nested too deeply/);
+  assert.match(h, /<pre><code>&gt; &gt; /);
+});
+
+test("#5511: a target indented under a list item's text is read there, and the next one keeps its own anchor", () => {
+  const { idx, html } = one("1.  Item\n\n    (p)=\n    ## Inside\n\n    See {ref}`p`.\n\n(q)=\n## Outside\n\nSee {ref}`q` and {ref}`p`.\n");
+  assert.deepEqual([...idx.labels].map(([k, v]) => [k, v.display]), [["p", "Inside"], ["q", "Outside"]]);
+  for (const [lab, h] of [["p", "Inside"], ["q", "Outside"]]) assert.match(html, new RegExp(`data-myst-anchor="${idx.labels.get(lab)!.anchor}"></span>\\n<h2>${h}</h2>`));
+  assert.doesNotMatch(html, /myst-ref-missing/);
+  // (in a nested item, and an indented code block in an item holds no target)
+  const n = one("- a\n  - b\n\n    (r)=\n    ## R\n\n- c\n\n      (x)=\n\n(s)=\n## S\n");
+  assert.deepEqual([...n.idx.labels].map(([k, v]) => [k, v.display]), [["r", "R"], ["s", "S"]]);
+  assert.match(n.html, new RegExp(`data-myst-anchor="${n.idx.labels.get("s")!.anchor}"></span>\\n<h2>S</h2>`));
+});
+
+test("#5511 review: list items read as the renderer reads them (empty items, tabs, dedented targets, fences, later items)", () => {
+  const out = "\n\n(q)=\n## Outside\n\nSee {ref}`p` and {ref}`q`.\n";
+  // [input, p's display (none: unresolved), whether its anchor is right above Inside]: q is always Outside's, its anchor
+  // on the Outside heading
+  const cases: [string, string | null, boolean?][] = [
+    ["-\n\n    (p)=\n    ## Code", null], // an empty item ends at the blank line: an indented code block after it
+    ["1.\tItem\n\n        (p)=\n        ## Code", null], // a tab after "1." reaches column 4: 8 columns is code in it
+    ["- Item\n(p)=\n## Inside", "Inside", false], // a dedented target names the heading after it (drawn, as before, at the item's end)
+    ["- Item\n(p)=\n```{figure} x.png\nCap\n```\n", "Cap"], // or the figure after it
+    ["- ```\nText\n(p)=\n## Inside", "Inside"], // a fence in an item ends with the item
+    ["1.  First\n2.  Second\n\n    (p)=\n    ## Inside", "Inside"], // the second item of a list
+    ["***\n2.  Item\n\n    (p)=\n    ## Inside", "Inside"], // a list after a rule
+    ["```\nx\n```\n2.  Item\n\n    (p)=\n    ## Inside", "Inside"], // a list after a fence
+    ["1.  Item\n\n\t(p)=\n\t## Inside", "Inside"], // tab-indented lines in an item
+    ["1.\tItem\n\n    (p)=\n    ## Inside", "Inside"], // a tab after "1.", 4 spaces in the item
+    ["1.  Item\n\n    (p)=\n    Inside\n    ------", "Inside"], // a Setext heading
+    ["(p)=\nInside\n------", "Inside"],
+  ];
+  for (const [text, p, above = true] of cases) {
+    const { idx, html } = one(text + out);
+    assert.equal(idx.labels.get("p")?.display ?? null, p, text);
+    assert.match(html, new RegExp(`data-myst-anchor="${idx.labels.get("q")!.anchor}"></span>\\n<h2>Outside</h2>`), text);
+    if (p === "Inside" && above) assert.match(html, new RegExp(`data-myst-anchor="${idx.labels.get("p")!.anchor}"></span>\\n<h2>Inside</h2>`), text);
+  }
+  // (a lemma sample in the code block after an empty item isn't counted: the next lemma is Lemma 1)
+  const { idx } = one("-\n\n    ```{prf:lemma}\n    :label: lp\n    L.\n    ```\n\n" + lemma("lq"));
+  assert.deepEqual([...idx.labels].map(([k, v]) => [k, v.display]), [["lq", "Lemma 1"]]);
+});
+
+test("#5511 review 2: a list item's tabs counted as the renderer counts them; a rule isn't a Setext heading's text", () => {
+  const out = "\n\n(q)=\n## Outside\n\nSee {ref}`p` and {ref}`q`.\n";
+  // (" \t\t" under "1.\t Item": the renderer reads each leading tab as 4 columns, 9 in all: code in an item at 5)
+  for (const [text, p] of [["1.\t Item\n\n \t\t(p)=\n \t\t## Inside", null], ["(p)=\n___\n---", "p"], ["(p)=\n__init__\n---", "init"]] as const) {
+    const { idx, html } = one(text + out);
+    assert.equal(idx.labels.get("p")?.display ?? null, p, text);
+    assert.match(html, new RegExp(`data-myst-anchor="${idx.labels.get("q")!.anchor}"></span>\\n<h2>Outside</h2>`), text);
+  }
 });
