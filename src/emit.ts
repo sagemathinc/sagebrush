@@ -2,7 +2,7 @@
 // the shapes of generated code.
 
 import * as A from "./ast";
-import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, annotationOnly, closureNames, sortedNames } from "./scope";
+import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, USE, annotationOnly, closureNames, sortedNames } from "./scope";
 
 const BIN: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "truediv", "//": "floordiv", "%": "mod", "**": "pow", "<<": "lshift", ">>": "rshift", "&": "and", "|": "or", "^": "xor", "@": "matmul", "sage/": "sagediv", "sage**": "sagepow" };
 const CMP: Record<string, string> = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "!=": "ne" };
@@ -107,6 +107,8 @@ export class Emitter {
   indent = 0;
   line = 1;
   hoisted: string[] = [];
+  // (whether a class body reads a global through $M)
+  private usesM = false;
   private counter = 0;
   private cells = 0;
 
@@ -252,6 +254,12 @@ export class Emitter {
         const all = (load: string) => (this.fwdMode ? `(R.fwdAll() ? R.fwdName(${q(id)}, null) : ${load})` : load);
         // (a miss: $N, builtinName with $G, whose lazy names, Sage mode's session's, it may still find)
         const miss = (m: string) => (this.fwdMode ? `R.fwdMiss(() => ${m}, ${q(id)})` : m);
+        // (a class body's own read, LOAD_NAME's: $M, R.nameLoad, the globals' storage and then the builtins, read
+        // once each; never an annotation scope's, whose reads are LOAD_GLOBAL's)
+        if (nameLoad && ns === "$G" && !this.fwdMode && this.fn.scope.kind === "class") {
+          this.usesM = true;
+          return `$M(${q(id)})`;
+        }
         // (a builtin's name missed in both: unbound, the builtins read once, as CPython's LOAD_GLOBAL)
         if (!this.moduleBinds(id) && this.builtinNames.has(id)) return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : (${t} = $B${prop(id)}) !== undefined ? ${t} : ${this.fwdMode ? miss(`$N(${q(id)})`) : `R.unboundName(${q(id)})`})`);
         return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : ${miss(`$N(${q(id)})`)})`);
@@ -857,11 +865,20 @@ export class Emitter {
         ls.unshift(...(cd ? ["format", "__classdict__"] : ["format"]));
         vs.unshift(...(cd ? [ANNOT_FORMAT, js("__classdict__")] : [ANNOT_FORMAT]));
       }
-      for (const x of sortedNames(frees))
-        if (!ls.includes(x)) {
-          ls.push(x);
-          vs.push(js(x));
-        }
+      // (then the free variables, those it reads and those a scope inside it reads, and __class__ when it reads the
+      // name or super: the class's cell, or a variable a function between binds; an unset cell left out, as CPython's;
+      // all sorted by code point, as its co_freevars)
+      const free = new Map<string, string>();
+      for (const x of frees) if (!ls.includes(x)) free.set(x, js(x));
+      const cc = resolve(scope, "__class__");
+      if (!ls.includes("__class__") && (scope.before.has("__class__") || ((scope.before.get("super") ?? 0) & USE)) && (cc.kind === "classcell" || cc.kind === "free")) {
+        this.useClass(cc.kind === "free" ? cc.scope : null);
+        free.set("__class__", cc.kind === "classcell" ? `${this.cellOf(cc.scope)}.v` : js("__class__"));
+      }
+      for (const x of sortedNames(free.keys())) {
+        ls.push(x);
+        vs.push(free.get(x)!);
+      }
       return `R.localsDict(${JSON.stringify(ls)}, [${vs.join(", ")}])`;
     };
     if (f.id === "locals" || f.id === "vars") return n === 0 ? localsExpr() : null;
@@ -1691,6 +1708,7 @@ export class Emitter {
       "const $B = R.builtinsOf($G);",
       // (one function, so each global name's miss is a short call: the pre-compiled library's size)
       "const $N = (k) => R.builtinName($B, k, $G);",
+      ...(this.usesM ? ["const $M = (k) => R.nameLoad($G, $B, k);"] : []),
       ...this.hoisted,
     ];
     if (this.fn.temps.length) head.push(`let ${this.fn.temps.join(", ")};`);

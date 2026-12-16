@@ -39,6 +39,19 @@ for (const error of [network, corrupt, mixed, local, new Error("the whole run to
   await assert.rejects(run(throws(error), intoTrack), (e) => e === error);
 }
 
+// a module new in MODULES whose pin is pending (wasm-fetch's refusal, before any request): skipped anywhere, master too
+const noPin = (names) => new Error(`wasm-fetch: ${names.join(", ")} has no pin yet (a module new in MODULES, pinned by master's pin commit after the merge): build this commit's modules instead (node scripts/build-engine.mjs)`);
+for (const env of [intoMaster, trackIntoMaster, schedule, intoTrack, {}]) {
+  assert.equal(await run(throws(noPin(["sagebrush-cloud-core.wasm"])), env), "skipped-pending");
+  assert.equal(await run(throws(noPin(["sagebrush-cloud-core.wasm", "sagebrush-mp.wasm"])), env), "skipped-pending");
+}
+// ...and only that: a real fetch failure still fails off a track (the 404 above), and so do a refusal naming a module
+// the scripts don't know, one with another failure after it, and a refusal of a different kind
+const stranger = noPin(["sagebrush-other.wasm"]);
+const withMore = new Error(`${noPin(["sagebrush-cloud-core.wasm"]).message}\nsagebrush-mp.wasm: https://x/y.wasm: 503`);
+const other = new Error("wasm-fetch --release: this commit's pin is pending (wasm/pins.json records another source's build, or none)");
+for (const error of [network, corrupt, stranger, withMore, other]) await assert.rejects(run(throws(error), intoMaster), (e) => e === error);
+
 // the workflow: every step after the fetch is skipped when it says skip, and nothing else fetches the modules
 const yml = readFileSync(new URL("../.github/workflows/optional.yml", import.meta.url), "utf8");
 const steps = yml.slice(yml.indexOf("\n    steps:\n")).split("\n      - ").slice(1);

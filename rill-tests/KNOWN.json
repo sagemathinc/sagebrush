@@ -95,11 +95,6 @@
    "reason": "complex power's last bit at 17 digits: R uses glibc's libm, Rill the runtime's; each part 1 ulp from R's, the same at 7 digits",
    "sha256": "ee51ca06041a2677b7f1a02d1383b7b58cf2deffedc2243f5a74f0490bbc124c"
   },
-  "rill-tests/arith/test_5.R#mat-dimnames-all-null-first": {
-   "class": "not-implemented",
-   "reason": "matrix(dimnames = list(NULL, NULL)) keeps that list in R (so the first operand's empty dimnames take precedence); Rill's matrix() drops it (A1.6)",
-   "sha256": "fcc3ac59a7bb8bc2d171ba46aa3202ca9a6114c3a5c5a80869a6df1511aaa7c4"
-  },
   "rill-tests/closures/test_1.R#apply-zero-extent": {
    "class": "not-implemented",
    "reason": "The zero-extent array callback rules (A3).",
@@ -884,6 +879,36 @@
    "class": "not-implemented",
    "reason": "m[k] <- v with k a matrix of coordinates (a column per dimension): R 4.5.3 writes those cells (not fitted); refused, not written elsewhere (B)",
    "sha256": "b215c53cdf4280bda2e1c7292dfbb147f17c44f23aea843f552dd801d46428f3"
+  },
+  "rill-tests/syntax-shadow/test_1.R#quote-formal-missing": {
+   "class": "not-implemented",
+   "reason": "R names the lookup call (quote(a)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f(), as master does (#16813) (A1.1's evaluator)",
+   "sha256": "fc7156a464410377edfe5869d9a17b1b0571e6f5d4e0b14d45b00133b06b2027"
+  },
+  "rill-tests/syntax-shadow/test_1.R#missing-sum-direct": {
+   "class": "not-implemented",
+   "reason": "R names the lookup call (sum(1)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f(), as master does (#16813) (A1.1's evaluator)",
+   "sha256": "2027524a1fb9f5656ba112e2220bfbd4912bbdc4d4ab013e8c64fe9cee708e3a"
+  },
+  "rill-tests/syntax-shadow/test_1.R#missing-sum-if": {
+   "class": "not-implemented",
+   "reason": "R names the lookup call (sum(1)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f(), as master does (#16813) (A1.1's evaluator)",
+   "sha256": "2027524a1fb9f5656ba112e2220bfbd4912bbdc4d4ab013e8c64fe9cee708e3a"
+  },
+  "rill-tests/syntax-shadow/test_1.R#missing-sum-brace": {
+   "class": "not-implemented",
+   "reason": "R names the lookup call (sum(1)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f(), as master does (#16813) (A1.1's evaluator)",
+   "sha256": "2027524a1fb9f5656ba112e2220bfbd4912bbdc4d4ab013e8c64fe9cee708e3a"
+  },
+  "rill-tests/syntax-shadow/test_1.R#missing-do-call": {
+   "class": "not-implemented",
+   "reason": "R names do.call's call g(1); Rill names the closure call f(), as master does (#16813); the Calls: line (f -> do.call) is R's (A1.1's evaluator)",
+   "sha256": "851a1a3148fc4962f5af1a970f2b0cb1e68ff1a3ad1ec1641cb7ae43c3e361e0"
+  },
+  "rill-tests/syntax-shadow/test_1.R#function-formals-length": {
+   "class": "not-implemented",
+   "reason": "a user's `function` forcing its formals, R's pairlist (length 2): Rill has no pairlist value and refuses (#16812) (A1.1's evaluator)",
+   "sha256": "ec76ab21f75a4dbfb61c86b91b3e68e3b962993c8e7204690a12d760714cd491"
   }
  },
  "format": 1
