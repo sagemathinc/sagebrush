@@ -77,6 +77,19 @@ def _common_dtype(cols):
         return "object"
     if all(d == ds[0] for d in ds):
         return ds[0]
+    from . import _pd_category as CT
+    if any(CT.is_category(d) for d in ds):
+        # (categories of differing dtypes, or with other columns: pandas' CategoricalDtype._get_common_dtype, the
+        # common dtype of the categories' dtypes and the other columns' (issue #15481))
+        ds = [c._pd_dtype.categories._pd_column().dtype if isinstance(c, CT.CatColumn) else c.dtype for c in cols]
+        if all(d in INTS or d in FLOATS for d in ds) or all(d == "bool" for d in ds):
+            d = ds[0] if all(d == ds[0] for d in ds) else str(np.result_type(*ds))
+            if d not in FLOATS and any(isinstance(c, CT.CatColumn) and c.isna().any() for c in cols):
+                # (pandas casts the categorical's missing values to the integer or bool dtype, with numpy's
+                # invalid-cast warning: a value that isn't one, here refused)
+                raise _unsupported("DataFrame row (transpose, iloc) of a categorical column holding missing values with a common dtype of %s (pandas casts them to it, with numpy's invalid-cast warning)" % d)
+            return d
+        return "object"
     if all(d in INTS or d in FLOATS for d in ds):
         # (numpy's promotion: uint8 with int64 is int64, any integer with float64 float64, float32 with int16
         # float32 but with int32 float64)
@@ -84,9 +97,14 @@ def _common_dtype(cols):
     return "object"
 
 
+def _is_cat_column(c):
+    from ._pd_category import CatColumn
+    return isinstance(c, CatColumn)
+
+
 def _row_values(cols, i, dtype, python=False):
     if dtype in FLOATS:
-        return [float(c._pd_values[i]) for c in cols]
+        return [float(c.value(i)) if _is_cat_column(c) else float(c._pd_values[i]) for c in cols]
     if dtype == "object" and python:
         # (python: an object row as DataFrame.T makes it, through astype(object) of each column: Python scalars
         # (int, float, bool), not NumPy's; a row read by iloc keeps NumPy's, as pandas' fast_xs does)
@@ -167,6 +185,10 @@ def _column_of(values, dtype):
         return Column(dtype, np.array(values, dtype=dtype))
     if dtype is DT:
         return Column(DT, np.array([to_us(v) for v in values], dtype=np.int64))
+    from ._pd_category import is_category
+    if is_category(dtype):
+        # (a row across categoricals of one dtype: a categorical of it, its codes looked up (issue #15481))
+        return column_from(list(values), dtype)
     return Column(dtype, list(values))
 
 
