@@ -1052,6 +1052,7 @@ test("polynomial, finite field and real intrinsics refuse arguments as Magma doe
     ["Order(GF(7)!0);", "Order", "Can not take order of zero element"],
     ["Log(0.0);", "Log", "Argument 1 is not positive"],
     ["Log(1.0, 5.0);", "Log", "Base for logarithm should not be 1"],
+    ["Log(RealField(50)!(1 + 2^(-110)), RealField(3)!3);", "Log", "Base for logarithm should not be 1"],
     ["Log(-2.0, 8.0);", "Log", "Argument 1 is not positive"],
     ["Log(2.0, -8.0);", "Log", "Argument 2 is not positive"],
   ];
@@ -1060,6 +1061,8 @@ test("polynomial, finite field and real intrinsics refuse arguments as Magma doe
       "\nRoots(x^2 - 2, RealField(10));\nSqrt(-4);\n\"end\";\n", encoding: "utf8" }).stdout as string;
   for (const [src, name, said] of cases)
     assert.ok(out.includes(`Runtime error in '${name}': ${said}\n`), `${src}\n${out}`);
+  // The second base becomes 1 only in the common field.
+  assert.equal(out.match(/Runtime error in 'Log': Base for logarithm should not be 1\n/g)?.length, 2, out);
   // (Magma's answers are real or complex numbers, which these don't give: refused in words)
   // (long messages wrap at 80 columns, as Magma's do: compared unwrapped)
   const flat = out.replace(/\s+/g, " ");
@@ -1905,19 +1908,17 @@ test("ConjugacyClasses in a 96 MiB heap: every Sym(n) the memory guard admits co
   assert.ok(n > 30, `refused at n = ${n}`);
 });
 
-// (skipped while master is red on it: V8's heap crash on CI's runners, #14669 and #14398; the fix is #14820, which
-//  takes this skip out when it lands)
-test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive with the next either fits or is refused by the memory guard, never a fatal heap error", { skip: "master red on V8's heap crash (#14669, #14398); the fix, #14820, removes this skip" }, () => {
+test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive with the next either fits or is refused by the memory guard, never a fatal heap error", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const cli = join(__dirname, "..", "src", "cli.js");
   const run = (src: string) => spawnSync(process.execPath, ["--max-old-space-size=96", cli, "--magma"],
     { input: src, encoding: "utf8", timeout: WALL(300000) });
   // (five lists kept alive at once.  At 800 points one list is charged 800 * (2 * 2048 + 24 * 800) bytes, about
-  // 15.7 MiB: under the collection allowance for any load heap heap-budget.json admits (at its ceiling the
-  // allowance is 20 MiB), and the five together exhaust the heap unless the heap free now is checked for each.
-  // 1100 points, charged 31.99 MiB, was admitted only while Magma mode's load heap rounded up to 64 MiB, and a
-  // little more loaded code refused it (#14398).)
+  // 17.8 MiB: under the collection allowance for any load heap heap-budget.json admits (at its ceiling the
+  // allowance is 20 MiB), while the five together are charged more than the heap has free, so the heap-free check
+  // refuses at least one.  1100 points, charged 31.99 MiB, was admitted only while Magma mode's load heap rounded
+  // up to 64 MiB, and a little more loaded code refused it (#14398).)
   const lists = ["A", "B", "C", "D", "E"].map((v) => `${v} := ConjugacyClasses(G); #${v};`).join(" ");
   for (const n of [400, 800, 1800]) {
     const r = run(`G := CyclicGroup(${n}); ${lists} print "done";\n`);
@@ -1933,6 +1934,25 @@ test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive 
     if (n === 800) assert.ok(counts >= 1 && refused >= 1, r.stdout);
     if (n === 1800) assert.equal(counts, 0, r.stdout);
   }
+});
+
+test("ConjugacyClasses of a cyclic group in a 96 MiB heap: refusals in a row near the heap's limit stay refusals in words, never V8's fatal ineffective mark-compacts (#14669)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const cli = join(__dirname, "..", "src", "cli.js");
+  // (sixteen lists of 800 points kept alive: a few are admitted, and each refusal after them reads the heap three
+  // quarters full, where forced collections back to back ended the process)
+  const lists = Array.from({ length: 16 }, (_, i) => `X${i} := ConjugacyClasses(G); #X${i};`).join(" ");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", cli, "--magma"],
+    { input: `G := CyclicGroup(800); ${lists} print "done";\n`, encoding: "utf8", timeout: WALL(300000) });
+  assert.equal(r.signal, null, r.stderr);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stderr, /FATAL ERROR/, r.stderr);
+  assert.match(r.stdout, /\ndone\n$/, r.stdout + r.stderr);
+  const counts = (r.stdout.match(/^800$/gm) ?? []).length;
+  const refused = (r.stdout.replace(/\s+/g, " ").match(/conjugacy classes of a cyclic group of order 800 needs about/g) ?? []).length;
+  assert.equal(counts + refused, 16, r.stdout);
+  assert.ok(counts >= 1 && refused >= 8, r.stdout);
 });
 
 test("ConjugacyClasses of a cyclic group: a list within the collection allowance must also fit the free heap", () => {
@@ -2807,7 +2827,9 @@ test("finite fields in nested collections: the walk is checked (nodes and depth)
     "deep = m.MSeq([x])",
     "for _ in range(3000): deep = m.MSeq([deep])",
     "attempt('deep-in', lambda: m._in(deep, m.MSeq([m.MSeq([y])])))",
+    // (a sequence beside a field element has no universe (#2961): refused before the walk; two sequences reach it)
     "attempt('deep-literal', lambda: len(m._seq([deep, y])))",
+    "attempt('deep-literal-seqs', lambda: len(m._seq([deep, m.MSeq([y])])))",
     // (LIMIT-PR45-4: nothing deeper than _NEST_MAX is ever pushed, and the
     // slots are interned integers, O(1) per node, never copied paths)
     "slots = [0]",
@@ -2844,7 +2866,8 @@ test("finite fields in nested collections: the walk is checked (nodes and depth)
     "depth-at admitted True leaves=5 up=2 cache=changed",
     "depth-over refused a value nested more than 1 deep is not supported yet leaves=0 up=0 cache=same",
     "deep-in " + deep,
-    "deep-literal " + deep,
+    "deep-literal refused Could not find a valid universe for the sequence leaves=0 up=0 cache=same",
+    "deep-literal-seqs " + deep,
     // (10 deep with _NEST_MAX = 3: refused at the 4th level, 3 slots made:
     // at most _NEST_MAX + 1 levels visited)
     "chain refused a value nested more than 3 deep is not supported yet slots 3",
@@ -3202,4 +3225,52 @@ test("after a generator index chain refused at the parser's depth bound, the nex
   const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /\n3\n3\n$/, r.stdout);
+});
+
+test("#2961: a collection with no valid universe is Magma's User error; LCM with a rational over Q[x]; f ^:= -1", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  // [statement, what it prints]: a string, a boolean or a sequence beside
+  // an element of another kind has no universe (the sequence's words checked
+  // against Magma 2.18; the sets' are the same with the collection named)
+  const errs = [
+    ['[3, "4"];', "User error: Could not find a valid universe for the sequence"],
+    ["[3, true];", "User error: Could not find a valid universe for the sequence"],
+    ["[3, [4]];", "User error: Could not find a valid universe for the sequence"],
+    ['["a", true];', "User error: Could not find a valid universe for the sequence"],
+    ['[x : x in [* 1, "a" *]];', "User error: Could not find a valid universe for the sequence"],
+    // (Codex round 1: a range is a sequence, a category no string)
+    ["[3, [4..5]];", "User error: Could not find a valid universe for the sequence"],
+    ['["RngIntElt", Type(3)];', "User error: Could not find a valid universe for the sequence"],
+    ['#{"RngIntElt", Type(3)};', "User error: Could not find a valid universe for the set"],
+    ['{3, "4"};', "User error: Could not find a valid universe for the set"],
+    ['{@ 3, "4" @};', "User error: Could not find a valid universe for the indexed set"],
+    ['{* 3, "4" *};', "User error: Could not find a valid universe for the multiset"],
+    ["f := x; f ^:= -1;", "Runtime error in '^:=': Argument 1 is not invertible"],
+    ["g := R!0; g ^:= -1;", "Runtime error in '^:=': Argument 1 is not invertible"],
+    ["x^-1;", "Runtime error in '^': Argument 2 (-1) should be >= 0"],
+    ["LCM(z, 1/2);", "Runtime error in 'LCM': Bad argument types"],
+  ];
+  // [statement, its value]: what still has a universe, or a list's none
+  const vals = [
+    ['[* 3, "4" *];', "[* 3, 4 *]"],
+    ['["a", "b"];', "[ a, b ]"],
+    ["[[1], [1/2]];", "[\n    [ 1 ],\n    [ 1/2 ]\n]"],
+    ["[1/2, 3];", "[ 1/2, 3 ]"],
+    ["#[[1..2], [3, 4]];", "2"],
+    ["#[x : x in [[1..2], [3, 4]]];", "2"],
+    ['#["RngIntElt", "x"];', "2"],
+    ["LCM(q, 1/2);", "q"],
+    ["LCM(1/2, q);", "q"],
+    ["LCM(2*q, 1/3);", "q"],
+  ];
+  const src = "R<x> := PolynomialRing(GF(7)); Q<q> := PolynomialRing(Rationals()); Z<z> := PolynomialRing(Integers());\n" +
+    [...errs, ...vals].map((c) => `${c[0]}\n"--";`).join("\n") + '\n"end";\n';
+  const out = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8" }).stdout as string;
+  const parts = out.split(/\n--\n/);
+  assert.equal(parts.length, errs.length + vals.length + 1, out);
+  errs.forEach(([stmt, said], i) => assert.ok(parts[i].replace(/\s+/g, " ").includes(said), `${stmt}\n${parts[i]}`));
+  vals.forEach(([stmt, v], i) => assert.equal(parts[errs.length + i].trim(), v, `${stmt}\n${parts[errs.length + i]}`));
+  assert.doesNotMatch(out, /TypeError|Traceback|AttributeError/);
+  assert.match(out, /\nend\n$/);
 });
