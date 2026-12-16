@@ -5659,6 +5659,48 @@ def _simplify(v):
     return v
 
 
+def _certified_n(expr, prec):
+    """Round certified component bounds once, or return None for the base evaluator."""
+    import _sage_expr
+    from _sage_lang import _rr_from_mp, _rr_mp
+    R = _rr_mp() if prec == 53 else RealField(prec)
+    # The field's own precision ceiling also bounds the working integers.
+    limit = min(_EXACT_BITS, 64 * prec)
+    w = min(limit, prec + 24)
+    proof = ""
+    while True:
+        box = _sage_expr._call("enclose_ball", expr._s, str(w), proof)
+        if box[0] == "base":
+            return None
+        if box[0] == "complex_nan":
+            return ComplexField(prec)(float("nan"), float("nan"))
+        if box[0] in ("inf", "-inf", "nan"):
+            return RealField(prec)(box[0])
+        if box[0] != "retry":
+            # The exact dyadic endpoints must agree after rounding in
+            # *both* components. No midpoint or binary64 conversion.
+            ends = [_round_int(int(box[i], 16), int(box[i + 1]), prec, R._rnd)
+                    for i in range(0, 8, 2)]
+            if ends[0] == ends[1] and ends[2] == ends[3]:
+                re = RealNumberMP(R, *ends[0])
+                if ends[2][0]:
+                    z = ComplexNumberMP(_complex_mp_field(prec), re, RealNumberMP(R, *ends[2]))
+                    if prec != 53:
+                        return z
+                    try:
+                        return _cc_from_mp(z)
+                    except NotImplementedError:
+                        raise NotImplementedError("the value %s is past the range of CC's numbers, which are doubles in Sagebrush" % (z,))
+                return _rr_from_mp(re) if prec == 53 else re
+            # First refine. The next enclosure may already exclude zero,
+            # in which case the engine skips the proof for that part.
+            if any(ends[i] != ends[i + 1] and ends[i][0] <= 0 <= ends[i + 1][0] for i in (0, 2)):
+                proof = "proof"
+        if w == limit:
+            raise NotImplementedError("cannot certify numerical approximation to %s bits at %s working bits" % (prec, w))
+        w = min(limit, 2 * w)
+
+
 def _is_algebraic(x):
     """Whether x is an element of AA or QQbar (by its class, not its class's name: an int subclass named
     AlgebraicReal is an int; Codex review of #9255)."""
@@ -5670,6 +5712,12 @@ def _is_algebraic(x):
 
 def N(x, prec=None, digits=None):
     """A numerical approximation to prec bits or digits decimal digits.
+
+    For constant symbolic expressions built from supported ball operations,
+    N certifies rounding in each component or raises if refinement fails.
+    If any function lacks an enclosure (for example erf or zeta), N uses
+    the original numerical evaluator for the entire expression. Its digits
+    have no rounding guarantee.
 
     EXAMPLES::
 
@@ -5693,7 +5741,10 @@ def N(x, prec=None, digits=None):
     prec = _prec_int(prec)
     s = getattr(x, "_s", None)
     if s is not None:
-        v = evaluate(x, prec + 20)
+        v = _certified_n(x, prec)
+        if v is not None:
+            return v
+        v = evaluate(x._base_conjugates(), prec + 20)
         if isinstance(v, ComplexNumberMP):
             return ComplexField(prec)(v) if prec != 53 else _sa().CC(complex(v))
         return RealField(prec)(v) if prec != 53 else _sa().RR(v)
