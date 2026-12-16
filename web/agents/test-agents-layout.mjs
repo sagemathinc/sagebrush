@@ -543,6 +543,28 @@ try {
     const tight = await place();
     ok("M-popover-tight", inside(tight) && (await w()).chat < 421, "beside a pane, the chat at 420 px: inside the top bar", tight);
   }
+  // ---- deleting the only chat (#16907's narrow): no page error, a fresh empty chat in its place, and the deleted one
+  //      stays gone after a reload; with a note alone in it, as with a message
+  {
+    await fresh(1400);
+    await ev(`(() => { const r = document.querySelector('#editor').getBoundingClientRect(); return [r.x + 30, r.y + 20]; })()`).then(async ([x, y]) => { for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); });
+    await send("Input.insertText", { text: "a note to delete" });
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 2, windowsVirtualKeyCode: 13 });
+    await until(`[...document.querySelectorAll('.user')].some((u) => /a note to delete/.test(u.textContent))`, 5000).catch(() => {});
+    const before = await ev(`document.querySelectorAll('#threads .thread').length`);
+    exceptions = [];
+    await ev(`(window.confirm = () => true, document.querySelector('#threads .thread-more').click(), true)`);
+    await until(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Delete')`, 3000);
+    await ev(`([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Delete').click(), true)`);
+    await sleep(500);
+    const after = await ev(`({ threads: document.querySelectorAll('#threads .thread').length, note: [...document.querySelectorAll('.user')].some((u) => /a note to delete/.test(u.textContent)), title: document.querySelector('#threads .thread')?.textContent.trim() })`);
+    ok("D-delete-only", before === 1 && after.threads === 1 && !after.note && exceptions.length === 0, "deleting the only chat (a note alone in it): no page error, one fresh empty chat in its place", { before, after, exceptions });
+    await send("Page.reload");
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 20000);
+    await sleep(500);
+    const reloaded = await ev(`({ threads: document.querySelectorAll('#threads .thread').length, note: [...document.querySelectorAll('.user')].some((u) => /a note to delete/.test(u.textContent)) })`);
+    ok("D-delete-only-reload", reloaded.threads === 1 && !reloaded.note, "…and after a reload the deleted chat stays gone", reloaded);
+  }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
 } finally {

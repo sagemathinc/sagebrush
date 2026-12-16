@@ -253,9 +253,12 @@ export function mirrorSectionNode(sec: Section, agent = "Agent"): HTMLElement {
 // (C12: the turn's time and tokens, each a click away from more: when it ran (absolute, and how long ago), and the
 //  tokens by kind: new input, read from the cache, written to the cache, output)
 function turnMeta(turn: Turn): string {
-  const u = turn.usage!;
+  // (each count as a number, 0 when missing or malformed: a usage without, say, its input count still shows, as before)
+  const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : 0);
+  const raw = turn.usage!;
+  const u = { input_tokens: num(raw.input_tokens), output_tokens: num(raw.output_tokens), ...(raw.cache_read_tokens !== undefined ? { cache_read_tokens: num(raw.cache_read_tokens) } : {}), ...(raw.cache_write_tokens !== undefined ? { cache_write_tokens: num(raw.cache_write_tokens) } : {}) };
   const secs = ((turn.finished ?? 0) - turn.started) / 1000;
-  const fmt = (n: number) => n.toLocaleString();
+  const fmt = (n: number) => num(n).toLocaleString();
   const total = u.input_tokens + u.output_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0);
   const when = new Date(turn.started);
   const ago = (() => { const s = Math.max(0, (Date.now() - turn.started) / 1000); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; })();

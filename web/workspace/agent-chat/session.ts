@@ -31,7 +31,8 @@ export interface SessionHost {
   /** a scripted turn for a prompt, where the page has one */
   demo?(prompt: string, emit: (d: Draft) => void, chat?: string): LocalTurn;
   /** the name of a real agent that answers the local turns (the /linux/ prototype's Claude in browser), else the demo */
-  localAgent?(): string | null;
+  /** the in-browser agent of a chat (by its id), or null: none, or not this page's prototype */
+  localAgent?(threadId: string): string | null;
   /** whether a thread may still be answered by the scripted turn (never once a real agent was in it) */
   mayDemo(t: Thread): boolean;
   /** an event was applied to a thread (the page draws it, opens an artifact, ...); `replayed`: it came from the agent's
@@ -208,6 +209,8 @@ export class ChatSession {
     if (mode === "steer" && !this.canSteer(thread)) mode = busy || away ? "queued" : "sent";
     if (mode === "queued" && !busy && !away) mode = "sent";
     const entry: UserEntry = { kind: "user", id: id(), text, mode, time: Date.now() };
+    // (bound now, for its chat: a queued message keeps this agent even if the person switches chats before it goes out)
+    if (mode !== "note") { const a = this.host.localAgent?.(thread.id); if (a) entry.agent = a; }
     thread.entries.push(entry);
     if (thread.title === "New chat") thread.title = text.split("\n")[0].slice(0, 48);
     const localSteer = mode === "steer" ? this.local.get(thread.id)?.turn.steer : undefined;
@@ -236,9 +239,10 @@ export class ChatSession {
     return true;
   }
 
-  private startLocal(thread: Thread, prompt: string) {
+  private startLocal(thread: Thread, prompt: string, agent?: string) {
     const turn_id = `turn-${id()}`;
-    const local = this.host.localAgent?.() ?? null;
+    // (the agent the message was bound to when it was sent or queued, else this chat's own: never the chat shown now)
+    const local = agent ?? this.host.localAgent?.(thread.id) ?? null;
     const turn = this.host.demo!(prompt, (d) => {
       this.emit(thread, turn_id, d);
       // (a real agent's local turn is marked as its own, as a paired one is)
@@ -278,7 +282,7 @@ export class ChatSession {
       }
       this.host.changed(false);
     } else if (this.host.demo && this.host.mayDemo(thread)) {
-      this.startLocal(thread, entry.text);
+      this.startLocal(thread, entry.text, entry.agent);
     } else {
       // (a chat a real agent was in never goes to the demo: the message waits, pending, until it's connected again)
       entry.mode = "queued";

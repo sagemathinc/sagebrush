@@ -215,7 +215,7 @@ const session = new ChatSession({
   demo: (prompt, emit, chat) => (linuxClaude && chat ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
   // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
   mayDemo: (t) => (LINUX_PROTO ? !!linuxOf(t.id) : mayDemo(t)),
-  localAgent: () => linuxOf(current().id)?.name ?? null,
+  localAgent: (threadId) => linuxOf(threadId)?.name ?? null,
   emitted(thread, d, replayed) {
     if (d.type === "artifact") {
       // (one replayed from the agent's log after a reconnect is recorded, but never moves the pane)
@@ -503,7 +503,8 @@ async function deleteThread(t: Thread) {
   if (t.id === state.current && !(await mayLeaveThread())) return;
   state.threads = state.threads.filter((x) => x.id !== t.id);
   try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
-  if (!state.threads.length) { $("#new").click(); return; }
+  // (the only chat deleted: a fresh empty chat in its place, saved, so the deleted one doesn't come back on a reload)
+  if (!state.threads.length) { session.newThread(); openArtifact = null; save(); renderAll(); return; }
   if (state.current === t.id) { state.current = state.threads.at(-1)!.id; openArtifact = lastOpen(current()); }
   save();
   renderAll();
