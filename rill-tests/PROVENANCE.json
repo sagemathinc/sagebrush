@@ -925,6 +925,11 @@
    "out_sha256": "eb044df5f2ca83540a8aafaa3cffced6227cd3af38c55c4e234d56507b9dba05",
    "r_sha256": "4d2209740faebe662edee5a276ac772f58662df60af06e3ec4fcd3ec38c60153"
   },
+  "rill-tests/syntax-shadow/test_1.R": {
+   "cases": 92,
+   "out_sha256": "d6fe0581fff879e62d57f6e9d95938266c0db98823a62cf301ee4c474b11cba8",
+   "r_sha256": "7d2a62cdaee0cd1144d177711ae5312e1cfc3fa1f2ef595dd5e753738f369bc7"
+  },
   "rill-tests/table/test_1.R": {
    "cases": 32,
    "out_sha256": "58f140746bf1642fa01a9c5a786d4ddb07344cb9bf807f0cf72dc0a825cf6400",
