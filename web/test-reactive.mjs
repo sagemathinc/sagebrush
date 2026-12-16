@@ -824,9 +824,14 @@ try {
   ok(JSON.stringify(r7m.ran) === "[1]" && (await out(1)) === "43" && /cell 1 imports \S+ and hasn't run since \S+ changed/.test(note7),
     `a manual setter is never run implicitly: the importer runs alone, its result marked stale (${JSON.stringify({ ran: r7m.ran, out: await out(1), note7 })})`);
   await staleCells([0, 1], "both stay stale");
+  // (round 13: the importer ran on tariff without the setter's effect; the package's state is out of page order until
+  // Run stale loads it afresh and reruns its importers in order; the person's own Runs in between stay marked)
   await run(0);
   await run(1);
-  ok((await out(1)) === "86", `after the person runs the manual setter, the importer matches Run all (${await out(1)})`);
+  ok((await out(1)) === "86" || (await has(1, "stale")), `after the person runs the manual setter, then the importer: Python's 86, or marked stale (${await out(1)})`);
+  await ev("document.querySelector('#runstale').click(); true");
+  await until("document.querySelector('#runstale').hidden", 5000);
+  ok((await out(1)) === "86", `Run stale then matches Run all (${await out(1)})`);
   await staleCells([], "then nothing is stale");
   await removed6("/dept/prices.py", "/dept/__init__.py", "/dept", "/tariff.py");
 
@@ -1054,6 +1059,72 @@ try {
     await settled7();
     await removed6(factoryPath, ...extra.map(([p]) => p), initPath, `/${pkg}`, "/report.txt");
   }
+
+  // ---- round 13 (the coordinator's narrow at 4f226dcc): a reload evicts the changed package with every package that
+  // uses it, once per change; an importer that ran before it is stale; package state out of page order is loaded afresh
+  // only by Run stale or Run all, which rerun every importer of it in order. CPython 3.14.10, fresh Run all.
+  const runStale = async () => {
+    await ev("document.querySelector('#runstale').click(); true");
+    await until("document.querySelector('#runstale').hidden", 5000);
+  };
+  // 1. pricing uses store; and the re-export variant (pricing re-exports store.factory's price).
+  for (const [label, files, edit, cells] of [
+    ["a dependent module (pricing uses store)", [["/st13.py", "rate = 1\nfactor = 42"], ["/pr13.py", "import st13\nprice = st13.rate * st13.factor"]], ["/st13.py", "rate = 1\nfactor = 43"],
+      ["import st13\nst13.rate = 2", "from pr13 import price\nprint(price)", "print(st13.rate, price)"]],
+    ["a re-export of store.factory", [["/st13b/__init__.py", "rate = 1"], ["/st13b/factory.py", "import st13b\nprice = st13b.rate * 42"], ["/pr13b.py", "from st13b.factory import price"]], ["/st13b/factory.py", "import st13b\nprice = st13b.rate * 43"],
+      ["import st13b\nst13b.rate = 2", "from pr13b import price\nprint(price)", "print(st13b.rate, price)"]],
+  ]) {
+    await fresh6();
+    for (const [p, c] of files) await create(p, c);
+    await set(cells);
+    await run([0, 1, 2]);
+    ok((await out(1)) === "84" && (await out(2)) === "2 84", `${label}: before the edit`);
+    ok(!(await put(...edit)).some(e => e.ran.length), `${label}: the edit runs no cell`);
+    await watchExecs();
+    await run(1);
+    ok(JSON.stringify(await execs()) === "[1]" && (await has(1, "stale")), `${label}: Run on cell 2 runs only it, marked stale (${await out(1)})`);
+    await staleCells([0, 1, 2], `${label}: all three stale`);
+    await runStale();
+    ok((await out(1)) === "86" && (await out(2)) === "2 86", `${label}: Run stale matches Run all (${await out(1)}, ${await out(2)}; CPython 86, 2 86)`);
+    await staleCells([], `${label}: nothing is stale`);
+    for (const [p] of [...files].reverse()) await removed6(p);
+    await removed6("/st13b");
+  }
+  // 2. An importer runs after the reload; another importer above it is still stale; Run stale keeps cell 1's
+  // configuration (CPython: 2, 86, 2 86).
+  await fresh6();
+  await create("/st13c/__init__.py", "rate = 1");
+  await create("/st13c/factory.py", "import st13c\nprice = st13c.rate * 42");
+  await set(["import st13c\nst13c.rate = 2", "import st13c as s\nprint(s.rate)", "from st13c.factory import price\nprint(price)", "print(st13c.rate, price)"]);
+  await run([0, 1, 2, 3]);
+  ok((await out(1)) === "2" && (await out(2)) === "84" && (await out(3)) === "2 84", "run after the reload: before the edit");
+  await put("/st13c/factory.py", "import st13c\nprice = st13c.rate * 43");
+  await watchExecs();
+  await run(0);
+  ok(JSON.stringify(await execs()) === "[0]" && !(await has(0, "stale")), "run after the reload: Run cell 1 loads store afresh and runs only cell 1, current");
+  await staleCells([1, 2, 3], "run after the reload: the other importers and the reader are stale");
+  await watchExecs();
+  await run(2);
+  ok(JSON.stringify(await execs()) === "[2]" && (await out(2)) === "86", `run after the reload: Run cell 3 runs only it, 86 (${await out(2)}, stale ${await has(2, "stale")})`);
+  await runStale();
+  ok((await out(1)) === "2" && (await out(2)) === "86" && (await out(3)) === "2 86", `run after the reload: Run stale keeps cell 1's configuration (${await out(1)}, ${await out(2)}, ${await out(3)}; CPython 2, 86, 2 86)`);
+  await staleCells([], "run after the reload: nothing is stale");
+  await removed6("/st13c/factory.py", "/st13c/__init__.py", "/st13c");
+  // 3. A double change: edit, Run cell 2, edit again, Run stale (CPython: 88, 2 88).
+  await fresh6();
+  await create("/st13d.py", "rate = 1\nfactor = 42");
+  await create("/pr13d.py", "import st13d\nprice = st13d.rate * st13d.factor");
+  await set(["import st13d\nst13d.rate = 2", "from pr13d import price\nprint(price)", "print(st13d.rate, price)"]);
+  await run([0, 1, 2]);
+  await put("/st13d.py", "rate = 1\nfactor = 43");
+  await run(1);
+  ok(await has(1, "stale"), `a double change: cell 2's first result is marked stale (${await out(1)})`);
+  await put("/st13d.py", "rate = 1\nfactor = 44");
+  await staleCells([0, 1, 2], "a double change: all three stale");
+  await runStale();
+  ok((await out(1)) === "88" && (await out(2)) === "2 88", `a double change: Run stale matches Run all (${await out(1)}, ${await out(2)}; CPython 88, 2 88)`);
+  await staleCells([], "a double change: nothing is stale");
+  await removed6("/pr13d.py", "/st13d.py");
 
 
   // Apply a real confirmed page and install the bytes separately, as sync does. Bundle just the

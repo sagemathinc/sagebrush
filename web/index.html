@@ -2536,7 +2536,7 @@ autorunEl.onchange = () => {
   nb.setBudget(budgetOf(autorunEl.value));
   autoLabel();
 };
-runStaleEl.onclick = () => { const s = nb.reactive?.staleSummary(); if (s?.cells.length) nb.runCells(s.cells, { budget: Infinity }); };
+runStaleEl.onclick = () => { const s = nb.reactive?.staleSummary(); if (s?.cells.length) nb.runCells(s.cells, { budget: Infinity, stale: true }); };
 let staleShown = 0;
 function showReactiveBar() {
   const r = nb.reactive;

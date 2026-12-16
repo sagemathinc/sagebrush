@@ -48,7 +48,7 @@
 //     (x, xʹ2, xʹ3, ...: SCOPE_SEP), so each definition is its own variable
 //     and the graph stays exact; the page shows the code as written.
 import { NotebookGraph, MapView, analysisView, frozenError, type AnalysisView, type CellError, type GraphCell } from "./notebook-graph";
-import { affectedRoots, type CachedModule } from "./notebook-modules";
+import { affectedRoots, usersClosure, type CachedModule } from "./notebook-modules";
 import type { CellAnalysis } from "./dataflow";
 import type { WaveDecision, WaveEntryPolicy, WavePolicy, WaveParent } from "./wave-policy";
 
@@ -196,7 +196,7 @@ export interface ExecResult {
   interrupted?: boolean;
   // (refused: the workspace module files an automatic run was refused, web/worker.ts's import rule)
   // (sets: the packages whose module state (attributes) the run set, web/worker.ts noteSets)
-  files?: { reads: string[]; writes: string[]; imports?: string[]; roots?: string[]; moduleCache?: CachedModule[]; refused?: string[] };
+  files?: { reads: string[]; writes: string[]; imports?: string[]; roots?: string[]; moduleCache?: CachedModule[]; refused?: string[]; reloaded?: string[] };
   /** whether it showed a value (its last expression's): undefined when the kernel doesn't say (a remote one) */
   shown?: boolean;
   notRun?: "skip" | "wait";
@@ -276,9 +276,11 @@ export class Reactive {
   files = new Map<string, NonNullable<ExecResult["files"]>>();
   private moduleCache: CachedModule[] = [];
   private moduleStale = new Map<string, Set<string>>();
-  // Workspace packages to load afresh before the next explicit run: a run used them while another importer, upstream
-  // of it, was stale; their state may lack that importer's effects (round 12).
-  private reevict = new Set<string>();
+  // Workspace packages whose state is out of page order (round 13): an importer ran while another importer above it
+  // was stale, so their state may lack that one's effects. Only an action running every stale importer of them (Run
+  // stale, Run all) loads them afresh (pendingEvict, with its first explicit run) and reruns all their importers.
+  private outOfOrder = new Set<string>();
+  private pendingEvict: string[] | null = null;
   /** the cells that showed a value in their last run (the output names' edges) */
   shown = new Set<string>();
   /** ms of automatic runs allowed after an action; Infinity = autorun, 0 = lazy */
@@ -438,7 +440,8 @@ export class Reactive {
       this.files.clear();
       this.moduleCache = [];
       this.moduleStale.clear();
-      this.reevict.clear();
+      this.outOfOrder.clear();
+      this.pendingEvict = null;
       this.shown.clear();
       this.widgetDriven.clear();
       this.graph = new NotebookGraph();
@@ -461,7 +464,8 @@ export class Reactive {
   /** The interpreter restarted: every cell is stale. */
   restarted(): void {
     this.moduleCache = [];
-    this.reevict.clear();
+    this.outOfOrder.clear();
+    this.pendingEvict = null;
     this.outcome.clear();
     this.widgetDriven.clear();
     this.cancelledBy.clear();
@@ -474,8 +478,8 @@ export class Reactive {
    * budget.  `budget` overrides the notebook's for this action (an agent
    * wanting everything up to date: Infinity).
    */
-  run(ids: string[], opts: { remove?: string[]; budget?: number; all?: boolean; consent?: unknown; pending?: string[] } = {}): Promise<RunReport> {
-    return this.serial(() => this.mutateAndRun(ids, opts.remove ?? [], opts.budget ?? this.budget, !!opts.all, opts.consent, opts.pending ?? []));
+  run(ids: string[], opts: { remove?: string[]; budget?: number; all?: boolean; consent?: unknown; pending?: string[]; stale?: boolean } = {}): Promise<RunReport> {
+    return this.serial(() => this.mutateAndRun(ids, opts.remove ?? [], opts.budget ?? this.budget, !!opts.all, opts.consent, opts.pending ?? [], !!opts.stale));
   }
 
   /**
@@ -588,30 +592,52 @@ export class Reactive {
     return stale;
   }
 
-  // The coordinator's ruling (round 12): a manual Run runs only the cells it
-  // names and their stale name dependencies, never another cell for package
-  // state. A cell that ran while an importer of the same package, upstream of
-  // it, is stale (since the package changed) may lack that importer's effects
-  // on the package: it keeps its output, marked stale with the reason, and
-  // what depends on it waits; the package is loaded afresh before the next
-  // explicit run, so that Run stale (or Run all) computes what a fresh run
-  // does.
+  // The coordinator's ruling (rounds 12, 13): a manual Run runs only the cells
+  // it names and their stale name dependencies, never another cell for
+  // package state. A cell that ran while an importer of the same package,
+  // upstream of it, is stale may lack that importer's effects on the
+  // package: it keeps its output, marked stale with the reason, what depends
+  // on it waits, and the package's state is out of page order (outOfOrder)
+  // until Run stale or Run all loads it afresh and reruns its importers. A cell
+  // that runs on such state is marked stale too.
   private staleUpstream(id: string, stale: Set<string>): boolean {
     const used = new Set(this.files.get(id)?.roots ?? []);
     if (!used.size) return false;
+    const mark = (roots: string[], note: string) => {
+      stale.add(id);
+      this.moduleStale.set(id, new Set([...(this.moduleStale.get(id) ?? []), ...roots]));
+      this.markStale(id, "module", note);
+      return true;
+    };
     const order = this.graph.order(this.graph.ids);
     for (const u of order.slice(0, order.indexOf(id))) {
       if (!this.stale.has(u)) continue;
       const shared = [...(this.moduleStale.get(u) ?? [])].filter((r) => used.has(r));
       if (!shared.length) continue;
-      for (const r of this.moduleStale.get(u)!) this.reevict.add(r);
+      for (const r of this.moduleStale.get(u)!) this.outOfOrder.add(r);
       const n = this.host.cells().findIndex((c) => c.id === u) + 1;
-      stale.add(id);
-      this.moduleStale.set(id, new Set([...(this.moduleStale.get(id) ?? []), ...shared]));
-      this.markStale(id, "module", `cell ${n} imports ${shared[0]} and hasn't run since ${shared[0]} changed`);
-      return true;
+      return mark(shared, `cell ${n} imports ${shared[0]} and hasn't run since ${shared[0]} changed`);
     }
+    const disordered = [...usersClosure(this.moduleCache, this.outOfOrder)].filter((r) => used.has(r));
+    if (disordered.length) return mark(disordered, `${disordered[0]}'s state is out of page order (an importer ran before one above it); use Run stale`);
     return false;
+  }
+
+  // A run that loaded packages afresh (a change's reload, or Run stale's): every other importer of them that ran
+  // before it, and isn't run later in this action, ran on what was evicted: stale, with the reason.
+  private loadedAfresh(id: string, io: ExecResult["files"], order: string[], ran: string[], stale: Set<string>) {
+    const reloaded = new Set(io?.reloaded ?? []);
+    if (!reloaded.size) return;
+    for (const r of reloaded) this.outOfOrder.delete(r);
+    for (const [c, cio] of this.files) {
+      if (c === id || (order.includes(c) && !ran.includes(c))) continue;
+      const hit = cio.roots?.filter((r) => reloaded.has(r)) ?? [];
+      if (!hit.length || this.errors.has(c)) continue;
+      this.moduleStale.set(c, new Set([...(this.moduleStale.get(c) ?? []), ...hit]));
+      if (this.stale.has(c)) continue;
+      stale.add(c);
+      this.markStale(c, "module", `${hit[0]} was loaded afresh since this cell ran`);
+    }
   }
 
   /** External file changes rerun data readers within budget, unless the notebook is parked. */
@@ -817,7 +843,8 @@ export class Reactive {
     return { ran, stale, failed, cancelled, errors: Object.fromEntries(this.errors) };
   }
 
-  private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = []): Promise<RunReport> {
+  // (refresh: Run stale's action, the person's "run everything stale")
+  private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = [], refresh = false): Promise<RunReport> {
     // (a person's consent: checked first, before anything is registered; the host keeps its state)
     this.consent = consent;
     if (consent !== undefined) this.host.consent?.("beforeRegistration", consent);
@@ -970,6 +997,16 @@ export class Reactive {
     for (const id of ancestors) {
       for (const p of this.graph.parents(id)) ancestors.add(p);
       if (this.stale.has(id) && !errors.has(id)) required.add(id);
+    }
+    // (package state out of page order: only an action running every stale importer of it (Run stale, Run all) may load
+    // it afresh, and it then reruns every importer of it, in page order, so that each sees what a fresh run gives it)
+    if ((all || refresh) && this.outOfOrder.size) {
+      const closure = usersClosure(this.moduleCache, this.outOfOrder);
+      const importers = [...this.files].filter(([id, io]) => this.graph.ids.includes(id) && !errors.has(id) && io.roots?.some((r) => closure.has(r))).map(([id]) => id);
+      if (importers.filter((id) => this.stale.has(id)).every((id) => required.has(id))) {
+        for (const id of importers) required.add(id);
+        this.pendingEvict = [...this.outOfOrder];
+      }
     }
     const downstreamAll = this.graph.closure([...required, ...auto]);
     const optional = [...downstreamAll].filter((id) => !required.has(id) && !errors.has(id));
@@ -1129,8 +1166,8 @@ export class Reactive {
       }
       this.host.status(id, { state: "running" });
       const spec = this.runSpec(id)!;
-      const explicit = !isAuto || all, evict = explicit && this.reevict.size ? [...this.reevict] : null;
-      if (evict) this.reevict.clear();
+      const explicit = !isAuto || all, evict = explicit ? this.pendingEvict : null;
+      if (evict) this.pendingEvict = null;
       const r = await this.host.execute(id, spec.code, spec.forget, spec.scoped, ...(explicit ? [{ explicit: true as const, ...(evict ? { evict } : {}) }] : []));
       // not sent at all (remote approval): stale, not run, not an error; what reads it waits too
       if (r.notRun) {
@@ -1141,6 +1178,7 @@ export class Reactive {
       ran.push(id);
       this.stale.delete(id);
       this.rememberFiles(id, r.files, order, ran, followUp);
+      this.loadedAfresh(id, r.files, order, ran, stale);
       this.noteShown(id, r, order, ran, outFollow);
       this.times.set(id, r.ms);
       if (isAuto) autoMs += r.ms;
@@ -1269,6 +1307,7 @@ export class Reactive {
       ran.push(id);
       this.stale.delete(id);
       this.rememberFiles(id, r.files, order, ran, followUp);
+      this.loadedAfresh(id, r.files, order, ran, stale);
       this.noteShown(id, r, order, ran, outFollow);
       this.times.set(id, r.ms);
       if (isAuto) autoMs += r.ms;

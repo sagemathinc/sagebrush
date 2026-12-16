@@ -85,7 +85,7 @@ import { ndWarm, ndWarmAsked } from "../src/runtime/nd";
 import { R, onOptionalUse } from "../src/compile";
 import { setStreamClock } from "../src/runtime/builtins";
 import { notebookSession } from "../src/notebook-session";
-import { affectedRoots, type CachedModule } from "../src/notebook-modules";
+import { affectedRoots, usersClosure, type CachedModule } from "../src/notebook-modules";
 import { sha256Hex } from "../src/runtime/sha256";
 import { waitForLine } from "../src/stdin-wait";
 import { LIVE_DEADLINE_MS, LIVE_MAX_BYTES, waitForAnswer, type LiveAnswer } from "../src/live-data";
@@ -233,17 +233,22 @@ function cachedModules(): CachedModule[] {
   return modules;
 }
 const changedModules = new Set<string>();
+// (the packages this run loaded afresh before it ran: a change's, or the scheduler's `evict`)
+let reloaded = new Set<string>();
 // (only the workspace's own packages: a library module is never loaded afresh)
+// (with every workspace package that uses one of them, transitively: usersClosure)
 function evictPackages(evict: string[]) {
-  const roots = new Set(evict);
+  const roots = usersClosure(cachedModules(), evict);
   for (const [name, mod] of [...R.sysModules.$m]) {
     if (typeof name === "string" && roots.has(name.split(".")[0]) && moduleSources.has(mod)) dictDelete(R.sysModules, name);
   }
+  for (const r of roots) reloaded.add(r);
   cacheChanged = true;
 }
 function forgetChangedModules() {
   if (!changedModules.size) return;
   const stale = affectedRoots(cachedModules(), changedModules);
+  for (const r of stale) reloaded.add(r);
   if (stale.size) {
     cacheChanged = true;
     for (const name of R.sysModules.$m.keys()) {
@@ -312,8 +317,10 @@ const session = notebookSession((m) => postMessage(m), {
       // (a reactive run is explicit only when the scheduler says so: the person's; a plain run, a non-reactive
       // notebook's or the Console's, is always the person's)
       explicitRun = !m.mangle || m.explicit === true;
+      reloaded = new Set();
       if (m.mangle && explicitRun) {
-        // (packages the scheduler asks to load afresh: a run used them while an importer upstream of it was stale)
+        // (packages the scheduler asks to load afresh: their state is out of page order, and this explicit Run stale or
+        // Run all reruns every importer of them)
         if (Array.isArray(m.evict)) evictPackages(m.evict.filter((r: unknown): r is string => typeof r === "string"));
         forgetChangedModules();
       } else if (!m.mangle && m.cell) changedModules.clear();
@@ -340,9 +347,10 @@ const session = notebookSession((m) => postMessage(m), {
         ...(missing.size ? { found: [...reads].filter((p) => !missing.has(p)) } : {}),
         ...(sources.size ? { sources: [...sources] } : {}),
         ...(refused.size ? { refused: [...refused.keys()] } : {}),
+        ...(reloaded.size ? { reloaded: [...reloaded] } : {}),
       };
       cacheChanged = false;
-      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache || refused.size ? { files } : {}) };
+      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache || refused.size || reloaded.size ? { files } : {}) };
     },
   },
 });
