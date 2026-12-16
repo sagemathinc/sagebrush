@@ -32,6 +32,114 @@ for g in [(1, 1), (3, 2), (1, 3)]:
     "(1, 3) (0, 3) (0, 3) (1, 3) (1, 3) (0, 3) (0, 3) 0 []\n");
 });
 
+test("a list of row indices (or a boolean mask) picks those rows of a subplots(squeeze=False) grid, as matplotlib's", () => {
+  // (the expected lines are what NumPy 2.5.1 prints for the same program on a 3x2 object array, which is what
+  // Matplotlib's subplots returns)
+  const out = run(`
+import matplotlib.pyplot as plt
+_, a = plt.subplots(3, 2, squeeze=False)
+name = {id(a[r, c]): "%d%d" % (r, c) for r in range(3) for c in range(2)}
+def rows(g):
+    return [[name[id(x)] for x in row] for row in g]
+for k in ([2, 0], [-1, 1], [], [True, False, True]):
+    print(k, a[k].shape, rows(a[k]))
+print(a[0][[1, 0]].shape, [name[id(x)] for x in a[0][[1, 0]]], a[[2, 0]][[1]].shape, rows(a[[2, 0]][[1]]))
+for k in ([3], [-4], [True]):
+    try:
+        a[k]
+    except IndexError as e:
+        print("IndexError", e)`);
+  assert.equal(out,
+    "[2, 0] (2, 2) [['20', '21'], ['00', '01']]\n" +
+    "[-1, 1] (2, 2) [['20', '21'], ['10', '11']]\n" +
+    "[] (0, 2) []\n" +
+    "[True, False, True] (2, 2) [['00', '01'], ['20', '21']]\n" +
+    "(2,) ['01', '00'] (1, 2) [['00', '01']]\n" +
+    "IndexError index 3 is out of bounds for axis 0 with size 3\n" +
+    "IndexError index -4 is out of bounds for axis 0 with size 3\n" +
+    "IndexError boolean index did not match indexed array along axis 0; size of axis is 3 but size of corresponding boolean axis is 1\n");
+});
+
+test("a row-index list is read as numpy.asarray reads it: numpy bools, uint64 wrapping, non-integer entries, a list subclass", () => {
+  // (the expected lines are what NumPy 2.5.1 prints for the same program on a 3x2 object array, which is what
+  // Matplotlib's subplots returns)
+  const out = run(`
+import numpy as np
+import matplotlib.pyplot as plt
+_, a = plt.subplots(3, 2, squeeze=False)
+name = {id(a[r, c]): "%d%d" % (r, c) for r in range(3) for c in range(2)}
+class Row(list):
+    def __index__(self):
+        return 1
+class Mask(list):
+    def __bool__(self):
+        return False
+class I:
+    def __index__(self):
+        return 1
+def show(label, k):
+    try:
+        v = a[k]
+        print(label, tuple(v.shape), [[name[id(x)] for x in r] for r in v] if len(v.shape) == 2 else [name[id(x)] for x in v])
+    except IndexError as e:
+        print(label, "IndexError", e)
+for label, k in [("Row", Row([0])), ("npbool", list(np.array([True, False, True]))), ("npbool+0", [np.bool_(True), 0]),
+                 ("True,False,1", [True, False, 1]), ("Mask", Mask([True, False, True])), ("u64+0", [np.uint64(0), 0]),
+                 ("u64+True", [np.uint64(1), True]), ("1.0", [1.0]), ("I", [I()]), ("None", [None]),
+                 ("2**63", [2**63]), ("2**64-1", [2**64 - 1]), ("2**64", [2**64]), ("-2**63-1", [-2**63 - 1]),
+                 ("2**63,1", [2**63, 1]), ("int8,uint8", [np.int8(-1), np.uint8(0)])]:
+    show(label, k)`);
+  assert.equal(out,
+    "Row (2,) ['10', '11']\n" +
+    "npbool (2, 2) [['00', '01'], ['20', '21']]\n" +
+    "npbool+0 (2, 2) [['10', '11'], ['00', '01']]\n" +
+    "True,False,1 (3, 2) [['10', '11'], ['00', '01'], ['10', '11']]\n" +
+    "Mask (2, 2) [['00', '01'], ['20', '21']]\n" +
+    "u64+0 IndexError only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices\n" +
+    "u64+True (2, 2) [['10', '11'], ['10', '11']]\n" +
+    "1.0 IndexError only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices\n" +
+    "I IndexError only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices\n" +
+    "None IndexError only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices\n" +
+    "2**63 IndexError index -9223372036854775808 is out of bounds for axis 0 with size 3\n" +
+    "2**64-1 (1, 2) [['20', '21']]\n" +
+    "2**64 IndexError only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices\n" +
+    "-2**63-1 IndexError only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices\n" +
+    "2**63,1 IndexError only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices\n" +
+    "int8,uint8 (2, 2) [['20', '21'], ['00', '01']]\n");
+});
+
+test("a row-index list ignores a dtype attribute on an int subclass or other object, as numpy.asarray does", () => {
+  // (the expected lines are what NumPy 2.5.1 prints for the same program on a 3x2 object array, which is what
+  // Matplotlib's subplots returns)
+  const out = run(`
+import numpy as np
+import matplotlib.pyplot as plt
+_, a = plt.subplots(3, 2, squeeze=False)
+name = {id(a[r, c]): "%d%d" % (r, c) for r in range(3) for c in range(2)}
+class BoolTagged(int):
+    dtype = np.dtype("bool")
+class StrTagged(int):
+    dtype = "int64"
+class U64Tagged(int):
+    dtype = np.dtype("uint64")
+class Tagged:
+    dtype = np.dtype("int64")
+    def __index__(self):
+        return 1
+for label, k in [("BoolTagged(2),0", [BoolTagged(2), 0]), ("BoolTagged 1,0,1", [BoolTagged(1), BoolTagged(0), BoolTagged(1)]),
+                 ("StrTagged(0)", [StrTagged(0)]), ("U64Tagged(2),-1", [U64Tagged(2), -1]), ("Tagged", [Tagged()])]:
+    try:
+        print(label, tuple(a[k].shape), [[name[id(x)] for x in r] for r in a[k]])
+    except IndexError as e:
+        print(label, "IndexError", e)`);
+  assert.equal(out,
+    "BoolTagged(2),0 (2, 2) [['20', '21'], ['00', '01']]\n" +
+    "BoolTagged 1,0,1 (3, 2) [['10', '11'], ['00', '01'], ['10', '11']]\n" +
+    "StrTagged(0) (1, 2) [['00', '01']]\n" +
+    "U64Tagged(2),-1 (2, 2) [['20', '21'], ['20', '21']]\n" +
+    "Tagged IndexError only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices\n");
+});
+
 test("a slice of a 1-D axes array (a grid's row, or a squeezed subplots result) is still one, with a shape, as matplotlib's", () => {
   const out = run(`
 import matplotlib.pyplot as plt
@@ -239,7 +347,8 @@ for k in ["b[:] = [x, y]", "a[1:] = [x, y, x]", "a[0, 0, 0] = x", "b[3] = x", "a
     "IndexError too many indices for array: array is 0-dimensional, but 1 were indexed\n");
 });
 
-// (sagebrush's own refusal, not a reference output: numpy's fancy indexing, a list, tuple or array inside the index, picks
+// (a[[0, 1]] and b[[0]], a list as the whole index, are what Matplotlib 3.11.1 prints (#4214); the other lines are
+// sagebrush's own refusal, not a reference output: numpy's fancy indexing, a list, tuple or array inside the index, picks
 // rows by position; it is refused with a TypeError here rather than read as a[0, 1] or another wrong row)
 test("a subplots array refuses numpy's fancy indexing instead of picking a wrong row (#7087)", () => {
   const out = run(`
@@ -255,9 +364,9 @@ for k in ["a[((0, 1),)]", "a[((),)]", "b[(1,),]", "a[[0, 1]]", "a[0, [1]]", "b[[
     "a[((0, 1),)] TypeError True\n" +
     "a[((),)] TypeError True\n" +
     "b[(1,),] TypeError True\n" +
-    "a[[0, 1]] TypeError True\n" +
+    "[[<Axes: > <Axes: >]\n [<Axes: > <Axes: >]]\n" +
     "a[0, [1]] TypeError True\n" +
-    "b[[0]] TypeError True\n");
+    "[<Axes: >]\n");
 });
 
 // (expected: the same program on NumPy 2.5.1 object arrays of the same shapes, which is what matplotlib returns: an int
@@ -339,4 +448,32 @@ import matplotlib.pyplot as plt
 _, a = plt.subplots(3, 2, squeeze=False)
 print(bool(a[0, 0, ...]), bool(a[..., -1, 0]), bool(a[0][..., 1]), bool(a[0, 0, ...][...]), "yes" if a[..., 2, 1] else "no")`);
   assert.equal(out, "True True True True yes\n");
+});
+
+// (expected: what Matplotlib 3.11.1 prints for the same program: print shows numpy's object array of Axes, each Axes'
+// repr, rows wrapped at 75 columns, [] when empty)
+test("print shows a subplots array as matplotlib's numpy object array of Axes, wrapped rows and empty ones too", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+for g in [(1, 9), (2, 9), (4, 1)]:
+    _, w = plt.subplots(*g, squeeze=False)
+    print(w)
+    print(w[0])
+    print(w[True])
+_, a = plt.subplots(3, 2, squeeze=False)
+_, b = plt.subplots(1, 3)
+print(a[:0], b[:0], a[None, :, :1], b)
+print("%s|%s" % (a[2], b[1:]))`);
+  assert.equal(out,
+    "[[<Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: >\n  <Axes: >]]\n" +
+    "[<Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: >\n <Axes: >]\n" +
+    "[[[<Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: >\n   <Axes: > <Axes: >]]]\n" +
+    "[[<Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: >\n  <Axes: >]\n [<Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: >\n  <Axes: >]]\n" +
+    "[<Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: >\n <Axes: >]\n" +
+    "[[[<Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: >\n   <Axes: > <Axes: >]\n  [<Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: >\n   <Axes: > <Axes: >]]]\n" +
+    "[[<Axes: >]\n [<Axes: >]\n [<Axes: >]\n [<Axes: >]]\n" +
+    "[<Axes: >]\n" +
+    "[[[<Axes: >]\n  [<Axes: >]\n  [<Axes: >]\n  [<Axes: >]]]\n" +
+    "[] [] [[[<Axes: >]\n  [<Axes: >]\n  [<Axes: >]]] [<Axes: > <Axes: > <Axes: >]\n" +
+    "[<Axes: > <Axes: >]|[<Axes: > <Axes: >]\n");
 });
