@@ -4899,14 +4899,18 @@ print(json.dumps([cold, "_rill.dplyr.attach" in warm, "_rill.tibble" in warm]))
 // before building anything, as `[` does: with the frame already built and a 64 KiB allowance, each is refused where
 // d[TRUE, , drop = FALSE] is, filter() even when no row is kept (its mask and positions are n long), and nothing
 // stays reserved; columns recycled by one mutate(), tibble() or as_tibble() are admitted together
-// (#10214, and the TESTS HOLD on #11758) a builtin a builtin called (lapply()'s or do.call()'s, or a callback of
-// sapply()'s) warns as before, with no call: R names the calling builtin's own call (lapply(list("a"), as.integer)),
-// which Rill doesn't keep (#11572); never the enclosing function's
-test("warnings: a builtin or callback a builtin called inside a function keeps no call (#11572)", () => {
-  for (const src of ['f <- function() lapply(list("a"), as.integer); x <- f()',
-    'f <- function() do.call("as.integer", list("a")); x <- f()',
-    'f <- function() sapply(1, function(i) as.integer("h")); x <- f()']) {
-    assert.deepEqual(rill(src, ROOT), { stdout: "", stderr: "Warning message:\nNAs introduced by coercion \n", status: 0 }, src);
+// (#10214, and the TESTS HOLD on #11758) a builtin a builtin called warns under the calling builtin's own call, as R
+// 4.5.3 does (lapply(list("a"), as.integer), do.call("as.integer", list("a"))), never the enclosing function's: the
+// builtin's call as its caller made it (_named_call, since #16614).  A callback of sapply() still warns with no call,
+// where R names FUN(X[[i]], ...) (#11572, #16669)
+test("warnings: a builtin or callback a builtin called inside a function is never under the enclosing call (#11572)", () => {
+  for (const [src, stderr] of [
+    ['f <- function() lapply(list("a"), as.integer); x <- f()',
+      'Warning message:\nIn lapply(list("a"), as.integer) : NAs introduced by coercion\n'],
+    ['f <- function() do.call("as.integer", list("a")); x <- f()',
+      'Warning message:\nIn do.call("as.integer", list("a")) : NAs introduced by coercion\n'],
+    ['f <- function() sapply(1, function(i) as.integer("h")); x <- f()', "Warning message:\nNAs introduced by coercion \n"]]) {
+    assert.deepEqual(rill(src, ROOT), { stdout: "", stderr, status: 0 }, src);
   }
 });
 
