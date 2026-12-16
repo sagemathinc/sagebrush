@@ -20,6 +20,7 @@ Jupyter); on the command line show() writes an SVG file and prints its path.
 import math
 import operator
 import os
+import sys as _sys
 import re as _re
 from collections.abc import Sequence as _Sequence
 from _graphics import image_rgba as _image_rgba, png_url as _png_url, rgb_bytes as _rgb
@@ -515,22 +516,78 @@ def _list(v, keep_none=False):
         return [v]
     tolist = getattr(v, "tolist", None)
     if tolist is not None:
+        _object_elements(v)
         v = tolist()
         if not isinstance(v, list):
             # (a 0-d array: its one value)
             v = [v]
-    return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else _coord(t) for t in v]
+    return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else _one_float(t) for t in v]
 
 
-def _coord(t):
-    """a plotted coordinate as a float; a date or a datetime refused: matplotlib converts it on a date axis (days
-    since rcParams['date.epoch'], with date ticks and labels), which Sagebrush doesn't have yet, so a date's own
-    float() (a subclass's __float__) is never taken for its place"""
+def _object_elements(v):
+    # (an object array's elements as NumPy's cast to float takes them, float() of each, in order: an array of one
+    # or more dimensions among them, of one element too, is NumPy's 'setting an array element with a sequence', a
+    # Python complex float()'s TypeError; a 0-d array, or a NumPy complex scalar (its real part, with its
+    # ComplexWarning), is converted)
+    if getattr(getattr(v, "dtype", None), "kind", None) != "O":
+        return
+    import numpy as np
+    for t in v.ravel().tolist():
+        if isinstance(t, np.ndarray) and t.ndim:
+            raise ValueError("setting an array element with a sequence.")
+        if type(t) is complex:
+            raise TypeError("float() argument must be a string or a real number, not 'complex'")
+
+
+def _one_float(t):
+    # (a value as Matplotlib's asarray(..., float) takes it: a one-element NumPy array (only an ndarray: another
+    # object, one with ndim and size attributes, or one whose size raises, is an element of an object array there,
+    # which float() converts, never asked its size) as its one value, NumPy 2.5's float() refusing an array not
+    # 0-d; a complex value as its real part, with NumPy's ComplexWarning for the cast)
+    if type(t) is float:
+        return t
     import datetime as _dt
     if isinstance(t, _dt.date):
+        # (a date refused, never processed as its own float() (a subclass's __float__): matplotlib converts it on a
+        # date axis (days since rcParams['date.epoch'], with date ticks and labels), which Sagebrush doesn't have yet)
         raise NotImplementedError("dates as coordinates (matplotlib's date axes, matplotlib.dates) are not supported by "
                                   "Sagebrush's matplotlib yet")
+    np = _sys.modules.get("numpy")
+    if np is not None and isinstance(t, np.ndarray) and t.ndim and t.size == 1:
+        t = t.reshape(-1)[0]
+    if type(t) is complex:
+        import warnings
+        import numpy
+        warnings.warn("Casting complex values to real discards the imaginary part", numpy.exceptions.ComplexWarning,
+                      stacklevel=3)
+        return t.real
     return float(t)
+
+
+def _elem_float(v):
+    """float() of a value as matplotlib's float arrays take it: a one-element NumPy array (a row of a column array) as
+    its one value, since NumPy 2.5's float() refuses an array that isn't 0-d; anything else float() itself"""
+    np = _sys.modules.get("numpy")
+    if np is not None and isinstance(v, np.ndarray) and v.ndim and v.size == 1:
+        v = v.reshape(-1)[0]
+    return float(v)
+
+
+def _scatter_size(v):
+    """v's size as scatter's np.ma.ravel(v).size: an array's, a number's 1, a flat list's length; None where
+    unknown here (a list of rows or arrays, another object), which no size check refuses"""
+    np = _sys.modules.get("numpy")
+    if np is not None and isinstance(v, np.ndarray):
+        return v.size
+    if isinstance(v, (int, float)):
+        return 1
+    if isinstance(v, (list, tuple)) and not any(isinstance(t, (list, tuple)) or hasattr(t, "__len__") or hasattr(t, "ndim") for t in v):
+        return len(v)
+    return None
+
+
+def _finite_or_none(f):
+    return f if math.isfinite(f) else None
 
 
 def _given_values(v):
@@ -539,6 +596,7 @@ def _given_values(v):
         return [v]
     tolist = getattr(v, "tolist", None)
     if tolist is not None:
+        _object_elements(v)
         v = tolist()
         if not isinstance(v, list):
             return [v]
@@ -724,9 +782,9 @@ class Line2D:
         xg, yg = self.get_xdata(True), self.get_ydata(True)
         _homogeneous(xg)
         _homogeneous(yg)
-        # (a date refused, as _coord refuses one: never processed as its own float())
-        x = [math.nan if v is None else _coord(v) for v in _flat(xg)]
-        y = [math.nan if v is None else _coord(v) for v in _flat(yg)]
+        # (a date refused, as _one_float refuses one: never processed as its own float())
+        x = [math.nan if v is None else _one_float(v) for v in _flat(xg)]
+        y = [math.nan if v is None else _one_float(v) for v in _flat(yg)]
         _broadcast(len(x), len(y))
         if len(x) == 1:
             x = x * len(y)
@@ -770,7 +828,7 @@ class Line2D:
         had, before = "_xgiven" in p.__dict__, p.__dict__.get("_xgiven")
         p._xgiven = _given_values(x)
         try:
-            p.xs = [None if v is None or not math.isfinite(float(v)) else float(v) for v in _flat(p._xgiven)]
+            p.xs = [None if v is None else _finite_or_none(_one_float(v)) for v in _flat(p._xgiven)]
         except BaseException:
             if had:
                 p._xgiven = before
@@ -789,7 +847,7 @@ class Line2D:
         had, before = "_ygiven" in p.__dict__, p.__dict__.get("_ygiven")
         p._ygiven = _given_values(y)
         try:
-            p.ys = [None if v is None or not math.isfinite(float(v)) else float(v) for v in _flat(p._ygiven)]
+            p.ys = [None if v is None else _finite_or_none(_one_float(v)) for v in _flat(p._ygiven)]
         except BaseException:
             if had:
                 p._ygiven = before
@@ -1155,11 +1213,20 @@ def _scatter_c(c, n):
     (any shape) are mapped values; else colors, RGBA tuples or names, as many as the points, one, or none (its
     errors otherwise)"""
     import numpy as np
-    if getattr(c, "dtype", None) is not None and c.dtype.kind in "US":
+    if _string_array(c):
         # (an array of strings is colors, "0.5" a gray level, never numbers to map, as matplotlib's; a 0-d one is
         # one value, matplotlib's count error for more points)
+        c = np.asarray(c.tolist() if hasattr(c, "tolist") else list(c))
         if c.ndim == 0 and n != 1:
             raise ValueError("'c' argument has 1 elements, which is inconsistent with 'x' and 'y' with size %d." % n)
+        if c.ndim == 0:
+            # (but a 0-d one isn't a sequence: as matplotlib's, its number is the one point's mapped value, and
+            # anything else ("none", a name) its error)
+            try:
+                return True, np.array([float(c.tolist())])
+            except (ValueError, TypeError):
+                raise ValueError("'c' argument must be a color, a sequence of colors, or a sequence of numbers, not %r"
+                                 % (c,)) from None
         c = c.tolist()
     strings = isinstance(c, str) or (isinstance(c, (list, tuple)) and c and isinstance(c[0], str))
     valid, csize = True, None
@@ -1198,11 +1265,23 @@ def _scatter_c(c, n):
     return False, specs * n if len(specs) == 1 else specs
 
 
+def _string_array(c):
+    """whether c is a NumPy string array or an array-like with a string dtype (a real dtype: a tuple with a
+    "dtype" attribute that is only a name is no array)"""
+    kind = getattr(getattr(c, "dtype", None), "kind", None)
+    return not isinstance(c, (str, bytes)) and kind in ("U", "S")
+
+
 def _rgba_list(c):
     """matplotlib's to_rgba_array: one color (a name, an RGB(A) tuple) or a sequence of them, as RGBA tuples"""
     import numpy as np
     if isinstance(c, str):
         return [_to_rgba(c)]
+    if _string_array(c):
+        # (an array of strings is colors one by one, "0.5" a gray level, as _scatter_c reads it)
+        c = c.tolist() if hasattr(c, "tolist") else list(c)
+        if isinstance(c, (str, bytes)):
+            c = [c]
     try:
         # (a sequence with a string in it is colors one by one: "0.5" a gray level, not a number)
         arr = None if isinstance(c, (list, tuple)) and any(isinstance(v, str) for v in c) else np.asarray(c, dtype=float)
@@ -1943,6 +2022,57 @@ def _image_aspect(aspect):
     if not (math.isfinite(a) and a > 0):
         raise ValueError("aspect must be finite and positive ")
     return a
+
+
+def _text_rotation(r):
+    """a text's rotation in degrees, as matplotlib's Text.set_rotation reads it: a number (mod 360; an infinite one
+    NaN), None or 'horizontal' 0, 'vertical' 90; anything else (a numeric string, a NumPy bool) its ValueError"""
+    import numbers
+    import numpy as np
+    if isinstance(r, numbers.Real) and not isinstance(r, np.bool_):
+        return float(r) % 360
+    if r is None or (isinstance(r, str) and r == "horizontal"):
+        return 0.0
+    if isinstance(r, str) and r == "vertical":
+        return 90.0
+    raise ValueError("rotation must be 'vertical', 'horizontal' or a number, not %s" % (r,))
+
+
+_ALIGNS = ("center", "right", "left")
+
+
+def _known_align(v):
+    try:
+        return bool(v in _ALIGNS)
+    except Exception:
+        return False
+
+
+def _text_multialignment(kw):
+    """(multialignment, error drawing it) as matplotlib's Text takes it: ma= is checked when it is given
+    (set_multialignment: one of 'center', 'right', 'left', compared with ==, None refused, its ValueError); the
+    multialignment= argument is kept unchecked, and one not among them fails when the text is drawn, with matplotlib's
+    UnboundLocalError (its layout has no offset for it). ma wins when both are given."""
+    if "ma" in kw:
+        v = kw["ma"]
+        if not _known_align(v):
+            raise ValueError("%r is not a valid value for align. Supported values are 'center', 'right', 'left'" % (v,))
+        return str(v), None
+    v = kw.get("multialignment")
+    if v is None:
+        return None, None
+    if _known_align(v):
+        return str(v), None
+    return None, (UnboundLocalError, "cannot access local variable 'offset_layout' where it is not associated with a value")
+
+
+def _text_draw_errors(prim, rotation, ma_error):
+    """what matplotlib raises drawing the text: an unknown multialignment (any format), a NaN rotation (a PNG)"""
+    if ma_error is not None and prim.options.get("later") is None:
+        prim.options["later"] = ma_error
+    if rotation != rotation:
+        prim.options["raster_error"] = (ValueError, "cannot convert float NaN to integer")
+    return prim
 
 
 class _Annotation(_Artist):
@@ -3358,6 +3488,11 @@ class Axes:
 
     def scatter(self, x, y, s=None, c=None, marker=None, cmap=None, alpha=None, label=None,
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
+        # (Matplotlib's size check, before any value is converted: x and y of different sizes are refused, never
+        # truncated to the shorter)
+        nx, ny = _scatter_size(x), _scatter_size(y)
+        if nx is not None and ny is not None and nx != ny:
+            raise ValueError("x and y must be the same size")
         xs, ys = _list(x), _list(y)
         n = len(xs)
         from matplotlib.colors import _iterable
@@ -4131,7 +4266,7 @@ class Axes:
             raise ValueError("x and y can be no greater than 2D, but have shapes %s and %s" % (sx, sy))
         n = len(xv)
         every = _errorevery_mask(n, errorevery)
-        xs, ys = [float(v) for v in xv], [float(v) for v in yv]
+        xs, ys = [_elem_float(v) for v in xv], [_elem_float(v) for v in yv]
         none = isinstance(fmt, str) and fmt.lower() == "none"
         fcolor, marker, ls = _parse_fmt(fmt) if not none else (None, None, None)
         col = self._color(color or fcolor)
@@ -4244,8 +4379,10 @@ class Axes:
                 low = [add(d, -(1 - int(l)), a) for d, l, a in zip(dep, lo, elo)]
                 high = [add(d, 1 - int(u), b) for d, u, b in zip(dep, up, ehi)]
             idx = [i for i in range(n) if every[i]]
-            segs = [((float(indep[i]), float(low[i])), (float(indep[i]), float(high[i]))) if axis == "y" else
-                    ((float(low[i]), float(indep[i])), (float(high[i]), float(indep[i]))) for i in idx]
+            segs = [((_elem_float(indep[i]), _elem_float(low[i])), (_elem_float(indep[i]), _elem_float(high[i])))
+                    if axis == "y" else
+                    ((_elem_float(low[i]), _elem_float(indep[i])), (_elem_float(high[i]), _elem_float(indep[i])))
+                    for i in idx]
             # (an end not finite is left out of its bar, as matplotlib's masked vertex: one end left, or none)
             segs = [tuple(q for q in s if all(math.isfinite(v) for v in q)) for s in segs]
             sx, sy = [], []
@@ -4485,14 +4622,16 @@ class Axes:
                 box = text_box(kw["bbox"], size)
             except _Later as e:  # (matplotlib's error when it is drawn)
                 later = e.args
-        return _Artist(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
+        rot = _text_rotation(rotation)
+        ma, ma_error = _text_multialignment(kw)
+        return _Artist(_text_draw_errors(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
                        horizontal_alignment=kw.get("horizontalalignment", ha),
-                       vertical_alignment=kw.get("verticalalignment", va), rotation=rotation, no_bbox=True,
-                       multialignment=kw.get("ma", kw.get("multialignment")),  # (ma wins, as matplotlib's)
+                       vertical_alignment=kw.get("verticalalignment", va), rotation=rot, no_bbox=True,
+                       multialignment=ma,
                        rotation_mode=kw.get("rotation_mode") or "default",
                        coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later,
                        zorder=None if kw.get("zorder") is None else float(kw["zorder"]),
-                       no_layout=not kw.get("in_layout", True))), "text.Text")
+                       no_layout=not kw.get("in_layout", True))), rot, ma_error), "text.Text")
 
     @property
     def transAxes(self):
@@ -4505,13 +4644,15 @@ class Axes:
         from matplotlib._annotations import annotation
         size = kw.get("size", kw.get("fontsize", 10))
         size_pt = _size_px(size, 10) / PT
-        return _Annotation(self._add(annotation(
+        rot = _text_rotation(kw.get("rotation", 0))
+        ma, ma_error = _text_multialignment(kw)
+        return _Annotation(_text_draw_errors(self._add(annotation(
             text, xy, xytext, xycoords, textcoords, arrowprops, annotation_clip, kw, size_pt, fontsize=size_pt * PT,
-            color=to_color(kw.get("color")), rotation=kw.get("rotation", 0),
+            color=to_color(kw.get("color")), rotation=rot,
             horizontal_alignment=kw.get("horizontalalignment", kw.get("ha", "left")),
             vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")),
-            multialignment=kw.get("ma", kw.get("multialignment")),  # (ma wins, as matplotlib's)
-            rotation_mode=kw.get("rotation_mode") or "default")), "text.Text")
+            multialignment=ma,
+            rotation_mode=kw.get("rotation_mode") or "default")), rot, ma_error), "text.Text")
 
     def pie(self, x, labels=None, colors=None, autopct=None, startangle=0, **kw):
         """A pie of the wedge sizes x, as matplotlib 3.11 draws it: each wedge's fraction of their sum (normalize),
@@ -5673,13 +5814,12 @@ class Axes:
         if self._opts.pop("_axis_off", False) and not self._opts.get("_frame_off"):
             self._opts.pop("axes", None)
 
-    def axis(self, arg=None, **kw):
+    def axis(self, arg=None, /, *, emit=True, **kwargs):
         """matplotlib's Axes.axis: the limits (xmin, xmax, ymin, ymax), returned after any change: a list of four,
         xmin= xmax= ymin= ymax=, a bool or 'on'/'off' (the decorations shown or hidden), or 'equal', 'tight',
         'scaled', 'auto', 'image', 'square' (each autoscaling again first; 'tight', 'scaled', 'image' and 'square'
         then keep the limits as they are); emit= passed on to set_xlim and set_ylim.
         Ported from Matplotlib 3.11.1's _AxesBase.axis (matplotlib License), its options and messages."""
-        emit = kw.pop("emit", True)
         if isinstance(arg, (str, bool)):
             arg = {True: "on", False: "off"}.get(arg, arg) if isinstance(arg, bool) else arg.lower()
             if arg == "on":
@@ -5715,7 +5855,7 @@ class Axes:
                                     "[xmin, xmax, ymin, ymax]")
                 limits = {"x": tuple(arg[0:2]), "y": tuple(arg[2:4])}
             else:
-                limits = {a: (kw.pop(a + "min", None), kw.pop(a + "max", None)) for a in ("x", "y")}
+                limits = {a: (kwargs.pop(a + "min", None), kwargs.pop(a + "max", None)) for a in ("x", "y")}
             # (a text limit refused by set_ylim after set_xlim took its limits: every Axes sharing either axis put
             # back as it was, so the refusal changes neither axis; set_xlim and set_ylim themselves are called, as
             # matplotlib's, so a subclass's own may convert such limits)
@@ -5734,11 +5874,15 @@ class Axes:
                     ax._opts.clear()
                     ax._opts.update(o)
                 raise
-        if kw:
-            raise TypeError("axis() got an unexpected keyword argument %r" % next(iter(kw)))
+        if kwargs:
+            raise TypeError("axis() got an unexpected keyword argument %r" % next(iter(kwargs)))
         # (four values whatever the getters return, as matplotlib's: a getter overridden to return a tuple subclass
         # with its own + still gives (xmin, xmax, ymin, ymax))
         return (*self.get_xlim(), *self.get_ylim())
+
+    # (matplotlib's signature, arg and self positional-only and emit keyword-only, and the class that defines it
+    # named, so Python's own arity errors and inspect.signature read as matplotlib's)
+    axis.__qualname__ = "_AxesBase.axis"
 
     def set(self, **kw):
         for k, v in kw.items():
@@ -6053,6 +6197,10 @@ class Axes:
         return Panel(prims, **o)
 
 
+# (the name Axes.axis's __qualname__ gives, so pickle finds the unbound method by it, as matplotlib's)
+_AxesBase = Axes
+
+
 def _rotation(r):
     """matplotlib's text rotation in degrees ('horizontal' 0, 'vertical' 90)."""
     if isinstance(r, str):
@@ -6315,6 +6463,30 @@ class _AxesArray:
     @property
     def shape(self):
         return self._shape
+
+    def copy(self):
+        """A new axes array of the same Axes (not a view: assigning to it leaves this one as it is)."""
+        vals = self._flat()
+        return _AxesArray._of(self._shape, [(vals, k) for k in range(len(vals))])
+
+    def __array__(self, dtype=None, copy=None):
+        # (np.asarray(axs) is the object array matplotlib's subplots returns, its shape this one's, a 0-d one too)
+        import numpy as np
+        vals = self._flat()
+        out = np.empty(len(vals), dtype=object)
+        for k, ax in enumerate(vals):
+            out[k] = ax
+        out = out.reshape(self._shape)
+        return out if dtype is None else out.astype(dtype)
+
+    # (elementwise, as numpy's object arrays: a[:2] == a[:2] is all True though the two slices are new objects)
+    def __eq__(self, other):
+        return self.__array__() == (other.__array__() if isinstance(other, _AxesArray) else other)
+
+    def __ne__(self, other):
+        return self.__array__() != (other.__array__() if isinstance(other, _AxesArray) else other)
+
+    __hash__ = None
 
 
 class Figure:
@@ -6757,6 +6929,16 @@ class Figure:
         return _InlineFigure._repr_png_(self)
 
     def _sagebrush_png_(self, scale):
+        # (for the notebook's display: a glyph the font lacks raises, and the figure is shown as its SVG
+        # (lib/_graphics.py _plan_of), where a savefig of the user's warns, lib/_png.py _STRICT)
+        import _png
+        old_strict, _png._STRICT[0] = _png._STRICT[0], True
+        try:
+            return self._sagebrush_png_drawn(scale)
+        finally:
+            _png._STRICT[0] = old_strict
+
+    def _sagebrush_png_drawn(self, scale):
         import io
         b = io.BytesIO()
         # (rcParams["savefig.bbox"] "tight": the figure cut to what it draws, a legend outside it included, as
