@@ -100,7 +100,7 @@ export async function run(code, mode, on: RunOptions = {}): Promise<any> {
   });
   try {
     const work = async () => {
-      kernel = on.kernel ?? await engine(mode);
+      kernel = await (on.kernel ?? engine(mode));
       return compute(kernel, code, mode, { ...on, signal }, deadline.signal);
     };
     return await Promise.race([work(), timeout]);
@@ -148,7 +148,11 @@ function execute(k, code, mode, on) {
     k.execute(code, { mode }, {
       start() { on.start?.(); },
       out(text, isError) { r.out += text; if (isError) r.error = true; tell(); },
-      display(bundle) { r.displays.push(bundle); tell(); },
+      display(bundle) {
+        if (typeof bundle["text/plain"] === "string" && Object.keys(bundle).length === 1) r.out += bundle["text/plain"] + "\n";
+        else r.displays.push(bundle);
+        tell();
+      },
       interact() {},
       clear() { r.out = ""; r.displays = []; tell(); },
       done(ms) { r.ms = ms; resolve(r); },

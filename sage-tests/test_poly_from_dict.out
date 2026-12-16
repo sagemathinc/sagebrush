@@ -1,0 +1,14 @@
+R({2:1, 0:-2}) | x^2 - 2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+R({2:1, 0:-2}).factor() | x - a | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+R({}) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+R({0:a, 3:1/2}) | 1/2*x^3 + a | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+R({1:0}) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+R({ZZ(2):a}) | a*x^2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+R({-1:1}) | ERR IndexError
+R({'a':1}) | ERR TypeError
+R({1/2:1}) | ERR TypeError
+Rational Field {2:1,0:-2} | y^2 - 2 | Univariate Polynomial Ring in y over Rational Field
+Integer Ring {2:1,0:-2} | y^2 - 2 | Univariate Polynomial Ring in y over Integer Ring
+Finite Field of size 7 {2:1,0:-2} | y^2 + 5 | Univariate Polynomial Ring in y over Finite Field of size 7
+Finite Field in b of size 3^2 {2:1,0:-2} | y^2 + 1 | Univariate Polynomial Ring in y over Finite Field in b of size 3^2
+Real Field with 53 bits of precision {2:1,0:-2} | y^2 - 2.00000000000000 | Univariate Polynomial Ring in y over Real Field with 53 bits of precision
