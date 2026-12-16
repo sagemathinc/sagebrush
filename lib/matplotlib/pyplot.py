@@ -2505,21 +2505,23 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
     sizes = _scatter_sizes_given(s)
     unfilled = _unfilled(marker)
 
-    def given(c):
-        # (read now; a color only the drawing understands, 'currentColor', read when asked, its error then)
+    def given(c, kind="given"):
+        # (read now; a color only the drawing understands, 'currentColor', read when asked, its error then; kind
+        # "mapped": an edge on mapped faces, whose alphas are read at every drawing, as the faces')
         try:
             rows = _scatter_rows(c, None)
-            return lambda: rows if isinstance(c, str) and c.lower() == "none" else _scatter_with_alpha(rows, alpha_now())
+            return lambda: rows if isinstance(c, str) and c.lower() == "none" else _scatter_with_alpha(rows, alpha_now(kind))
         except (ValueError, TypeError):
             try:
                 frozen = copy.deepcopy(c)
             except Exception:
                 frozen = c
-            return lambda: _scatter_rows(frozen, alpha_now())
+            return lambda: _scatter_rows(frozen, alpha_now(kind))
 
     face_now = None if mapped is not None else given(spec)
     edge_now = None if edgecolors is None or unfilled or (isinstance(edgecolors, str) and edgecolors == "face") \
-        else (lambda: np.zeros((1, 4))) if _one_none(edgecolors, len(xy)) else given(edgecolors)
+        else (lambda: np.zeros((1, 4))) if _one_none(edgecolors, len(xy)) else given(
+            edgecolors, "mapped" if mapped is not None else "given")
     if mapped is not None:
         vals0 = np.asarray(values, dtype=float).ravel()
         sz = None if s is None or not hasattr(s, "__len__") or len(s) != len(vals0) else list(s)

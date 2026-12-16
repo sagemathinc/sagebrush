@@ -177,3 +177,18 @@ am = np.array([0.2, 0.4, 0.6])
 changed("mapped, array alpha changed before drawing", lambda ax: ax.scatter(x, y, c=x, edgecolors=rgb, alpha=am), (lambda: am.__setitem__(0, 0.75), 0))
 bm = np.array([0.2, 0.4, 0.6])
 changed("mapped, array alpha changed after the first drawing", lambda ax: ax.scatter(x, y, c=x, alpha=bm), (lambda: bm.__setitem__(0, 0.75), 1), 2)
+# (TESTS review at 555e9faf: an edge on mapped faces reads the alphas at every drawing, as the faces; on given colors,
+# at the first drawing only)
+import io
+for label, make in (("mapped", lambda ax, b: ax.scatter(x, y, c=x, edgecolors=rgb, alpha=b)),
+                    ("given", lambda ax, b: ax.scatter(x, y, color="red", edgecolors=rgb, alpha=b))):
+    b = np.array([0.2, 0.4, 0.6])
+    fig, ax = plt.subplots()
+    pc = make(ax, b)
+    seen = []
+    for v in (0.2, 0.75, 0.5):
+        b[0] = v
+        fig.savefig(io.StringIO(), format="svg")
+        seen.append((round(float(pc.get_edgecolors()[0, 3]), 6), round(float(pc.get_facecolors()[0, 3]), 6)))
+    print("edge and face alpha over saves,", label, seen)
+    plt.close("all")
