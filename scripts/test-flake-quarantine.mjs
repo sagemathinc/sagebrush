@@ -50,7 +50,7 @@ const TODAY = "2026-12-03";
   eq(noSkip({ suite: "web", name: "web/test-x.mjs" }), null, "web: skipped like any other");
   ok(ownerNote({ suite: "web", name: "web/test-x.mjs" }).startsWith("a web suite, quarantined whole"), "web: its owner named");
   eq(ownerNote(T("x")), null);
-  ok(/also run by/.test(noSkip({ suite: "node", name: "t", file: "dist/test/matlab.test.js" })), "a file outside the wrapper");
+  ok(/also run by/.test(noSkip({ suite: "node", name: "t", file: "dist/test/doctest.test.js" })), "a file outside the wrapper");
   ok(/whole file/.test(noSkip({ suite: "node", name: "dist/test/x.test.js", file: "dist/test/x.test.js", wholeFile: true })), "a whole file");
   ok(/whole file/.test(issueBody({ suite: "node", name: "dist/test/x.test.js", file: "dist/test/x.test.js", wholeFile: true }, [1], TODAY, URL_, skipReason({ suite: "node", name: "dist/test/x.test.js", file: "dist/test/x.test.js", wholeFile: true }))), "its issue says why");
 }

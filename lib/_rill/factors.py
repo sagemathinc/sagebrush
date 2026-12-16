@@ -138,7 +138,7 @@ def factor(sess, call, args, force_ordered=False):
             if any(l is None for l in levels):
                 raise NotSupported("factor() with NA among the levels")
         ex = _arg(args, "exclude")
-        if ex is not MISSING and not (isinstance(ex, RVector) and ex.type == "logical" and ex.data == [None]):
+        if ex is not MISSING and not (isinstance(ex, RVector) and ex.type == "logical" and (len(ex.data) == 1 and list(ex.data) == [None])):
             excluded = _strings(ex, "factor(exclude =)")
             if lv is MISSING and None not in excluded and any(s is None for s in values):
                 # (R: an exclude without NA makes NA a level of its own, sorted last, which Rill doesn't model yet;
@@ -381,7 +381,7 @@ def cut(sess, call, args):
         lab = _arg(args, "labels")
         if lab is MISSING or lab is NULL:
             levels = _interval_labels(breaks, dig, right, lowest)
-        elif isinstance(lab, RVector) and lab.type == "logical" and lab.data == [False]:
+        elif isinstance(lab, RVector) and lab.type == "logical" and (len(lab.data) == 1 and list(lab.data) == [False]):
             levels = None
         else:
             levels = _strings(lab, "cut(labels =)")

@@ -789,9 +789,11 @@ def fetch_pinned(names, seen):
     try:
         os.makedirs(os.path.join(tmp, "wasm"))
         shutil.copy(os.path.join(ROOT, "wasm", "pins.json"), os.path.join(tmp, "wasm", "pins.json"))
+        # (only `names`: pending pins may omit a module just added, which has no pin to fetch, #16210; unpinned() never
+        # names one)
         r = subprocess.run(["node", "--input-type=module", "-e",
-                            "import { fetchModules } from './scripts/wasm-fetch.mjs'; await fetchModules({ root: process.env.CI_LOCAL_WASM_ROOT })"],
-                           cwd=ROOT, env={**os.environ, "CI_LOCAL_WASM_ROOT": tmp})
+                            "import { fetchModules } from './scripts/wasm-fetch.mjs'; await fetchModules({ root: process.env.CI_LOCAL_WASM_ROOT, modules: JSON.parse(process.env.CI_LOCAL_WASM_NAMES) })"],
+                           cwd=ROOT, env={**os.environ, "CI_LOCAL_WASM_ROOT": tmp, "CI_LOCAL_WASM_NAMES": json.dumps(list(names))})
         if r.returncode != 0:
             return "failed", list(names)
         for m in names:
