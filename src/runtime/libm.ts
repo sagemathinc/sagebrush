@@ -589,3 +589,59 @@ export function glibcPowf(x: number, y: number): number {
   }
   return powfExp2(ylogx, signBias);
 }
+
+// NumPy's float32 log (simd_log_FLOAT in numpy/_core/src/umath/loops_exponent_log.dispatch.c.src, its AVX2/FMA3
+// lanes, the loop NumPy runs for every float32 log on x86-64 with AVX2; Copyright (c) 2005-2025, NumPy Developers,
+// BSD-3-Clause, see NOTICE.md), step for step: not correctly rounded (log(2.3333366f) is 0.8472992f, not 0.8472993f),
+// and a Bartlett statistic of nearly equal float32 samples cancels to 0 or a tiny negative as NumPy's log rounds.
+const F32_FMA = new Float64Array(1), F32_FMA_W = new Uint32Array(F32_FMA.buffer);
+/** a*b + c rounded once to float32 (a, b, c float32 values): a*b is exact in a double; the double sum is rounded to
+ * odd (moved one ulp toward the exact sum when inexact and even), which fround then rounds as a single rounding */
+function fmaf(a: number, b: number, c: number): number {
+  const p = a * b, s = p + c;
+  const bb = s - p, e = p - (s - bb) + (c - bb);
+  if (e === 0 || !Number.isFinite(s)) return fround(s);
+  F32_FMA[0] = s;
+  if ((F32_FMA_W[0] & 1) !== 0) return fround(s);
+  // (an even low word is at most 2^32 - 2: one up carries nothing; one down from 0 borrows from the high word)
+  if (e > 0 === s > 0) F32_FMA_W[0]++;
+  else if (F32_FMA_W[0]-- === 0) F32_FMA_W[1]--;
+  return fround(F32_FMA[0]);
+}
+const LOGF_P = [9.999999999999998702752e-01, 2.112677543073053063722e+00, 1.480000633576506585156e+00,
+  3.808837741388407920751e-01, 2.589979117907922693523e-02].map(fround);
+const LOGF_Q = [1, 2.612677543073109236779e+00, 2.453006071784736363091e+00, 9.864942958519418960339e-01,
+  1.546476374983906719538e-01, 5.875095403124574342950e-03].map(fround);
+const LOGF_LN2 = fround(0.693147180559945309417232121458176568), LOGF_SQRT1_2 = fround(0.707106781186547524400844362104849039);
+const LOGF_F = new Float32Array(1), LOGF_W = new Uint32Array(LOGF_F.buffer);
+const NEG_NAN = (() => {
+  const f = new Float64Array(1), w = new Uint32Array(f.buffer);
+  w[1] = 0xfff80000;
+  return f[0];
+})();
+/** NumPy's float32 log of a float32 value x (NaN: NaN; x < 0: -NaN; 0: -inf) */
+export function numpyLogf(x: number): number {
+  if (x !== x) return NaN;
+  if (x < 0) return NEG_NAN;
+  if (x === 0) return -Infinity;
+  if (x === Infinity) return Infinity;
+  // (the exponent and mantissa in [0.5, 1); a subnormal scaled by 2^100 first)
+  let ex = 0;
+  if (x < 1.1754943508222875e-38) {
+    x *= 2 ** 100;
+    ex = -100;
+  }
+  LOGF_F[0] = x;
+  ex += (LOGF_W[0] >>> 23) - 126;
+  LOGF_W[0] = (LOGF_W[0] & 0x7fffff) | (126 << 23);
+  x = LOGF_F[0];
+  if (x <= LOGF_SQRT1_2) {
+    x = x + x;
+    ex -= 1;
+  }
+  x = fround(x - 1);
+  const P = LOGF_P, Q = LOGF_Q;
+  const num = fmaf(fmaf(fmaf(fmaf(fmaf(P[4], x, P[3]), x, P[2]), x, P[1]), x, P[0]), x, 0);
+  const den = fmaf(fmaf(fmaf(fmaf(fmaf(Q[5], x, Q[4]), x, Q[3]), x, Q[2]), x, Q[1]), x, Q[0]);
+  return fmaf(ex, LOGF_LN2, fround(num / den));
+}
