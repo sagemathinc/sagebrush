@@ -366,6 +366,11 @@ for label, args, kw in [("ec list", ([0, 1], [0, 1]), dict(color="lime", ec=["re
                         ("c pair in a pair Decimal outer two points", ([0, 1], [0, 1]),
                          dict(c=(("red", 0.3), Decimal("0.25"))))]:
     tryshow(label, args, kw)
+# get_offsets and get_sizes return the collection's own arrays, not copies: a write through either is kept (#4048)
+wt = plt.scatter([1, 2], [3, 4], s=[7, 8])
+wt.get_offsets()[0, 0] = 9
+wt.get_sizes()[0] = 9
+print("getters write through", wt.get_offsets()[0, 0], wt.get_sizes()[0])
 # what .tolist() hides: the sizes' dtype and shape (a float32 buffer stays float32), the colors' shape and dtype
 # ('none' is (0, 4), not (0,)), edges given apart from the faces, before and after the drawing; mapped colors after it
 
