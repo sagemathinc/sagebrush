@@ -9,7 +9,7 @@
   "owner": "remote compute",
   "reason": "The scheduler's existing automatic-run time budget, passed through the wave plan's signatures and policy (the waves design r3); it refuses nothing."
  },
- "src/notebook-reactive.ts :: families :: return this.execute(required, optional, budget, all, false, this.host.executeWave ? initialForget : null); #0": {
+ "src/notebook-reactive.ts :: families :: return await this.execute(required, optional, budget, all, false, this.host.executeWave ? initialForget : null); #0": {
   "class": "none",
   "owner": "remote compute",
   "reason": "The scheduler's existing automatic-run time budget, passed through the wave plan's signatures and policy (the waves design r3); it refuses nothing."
