@@ -222,7 +222,7 @@ export function fileHandler(port: FilePort) {
         case "access":
           return answered(
             await port.turn(p, async () => {
-              port.mutating(p);
+              port.mutating(p, "open");
               const e = await stat(p);
               if (!e) throw port.refuse("ENOENT", p);
               if (e.kind !== "file" && e.kind !== "folder") throw port.refuse("EACCES", p, "a notebook or board: edit it in its editor");
@@ -233,7 +233,7 @@ export function fileHandler(port: FilePort) {
         case "openw":
           return answered(
             await port.turn(p, async () => {
-              port.mutating(p);
+              port.mutating(p, "open");
               await port.flush(p);
               const e = await stat(p, true);
               if (e && e.kind === "folder") throw port.refuse("EISDIR", p);
@@ -255,7 +255,7 @@ export function fileHandler(port: FilePort) {
             await port.turn(p, async () => {
               const q = p;
               if (a.folder !== null) {
-                port.mutating(q);
+                port.mutating(q, a.folder ? undefined : "unlink");
                 await port.flush(q);
                 const e = await stat(q, true);
                 if (!e) throw port.refuse("ENOENT", q);
@@ -273,7 +273,7 @@ export function fileHandler(port: FilePort) {
           // its revision, the whole content's size, and room left in ops and written_bytes; it charges nothing)
           const pre = await port.turn(p, async () => {
             const q = p;
-            port.mutating(q);
+            port.mutating(q, "write");
             await port.flush(q);
             const c = await compose(q, a, null, h.length!);
             const used = port.ledger();
@@ -292,7 +292,7 @@ export function fileHandler(port: FilePort) {
                 return answered(
                   await port.turn(p, async () => {
                     const q = p;
-                    port.mutating(q);
+                    port.mutating(q, "write");
                     const c = await compose(q, a, body, body.length);
                     // (an empty write at a position or the end of a file that is there, checked as any other (the
                     // descriptor's file and revision): nothing committed, so its revision stays and no other descriptor
