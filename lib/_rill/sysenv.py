@@ -32,6 +32,10 @@ LOCALE = (("LC_CTYPE", "C.UTF-8"), ("LC_NUMERIC", "C"), ("LC_TIME", "C.UTF-8"), 
           ("LC_ADDRESS", "C"), ("LC_TELEPHONE", "C"), ("LC_MEASUREMENT", "C.UTF-8"), ("LC_IDENTIFICATION", "C"))
 
 
+GETLOCALE_CATEGORIES = ("LC_COLLATE", "LC_CTYPE", "LC_MONETARY", "LC_NUMERIC", "LC_TIME", "LC_MESSAGES", "LC_PAPER",
+                        "LC_MEASUREMENT")
+
+
 def _env(sess):
     env = getattr(sess, "r_environment", None)
     if env is None:
@@ -68,6 +72,14 @@ def Sys_getenv(sess, call, args):
     if not (isinstance(unset, RVector) and len(unset.data) == 1
             and unset.type in ("character", "logical", "integer", "double") and not unset.attrs):
         raise NotSupported("Sys.getenv(unset =) of this kind")
+    if not keys:
+        # (no names: every variable as "NAME=value", in the order they were set (an update keeps its place), R 4.5.3;
+        # named NA only with names = TRUE. The strings are charged to the allowance with the result)
+        names = _flag(a.get("names"), None)
+        pairs = list(env.items())
+        with mem.reserve(len(pairs), "character", extra_bytes=sum(len(k) + len(v) + 1 for k, v in pairs)):
+            out = ["%s=%s" % kv for kv in pairs]
+            return RVector("character", out, {"names": RVector("character", [None] * len(out))} if names else None)
     # (as character, R 4.5.3: unset = TRUE gives "TRUE"; unset = NA stays NA, R's missing string)
     miss = unset.data[0] if unset.type == "character" else coerce(unset, "character")[0]
     names = _flag(a.get("names"), None)
@@ -89,6 +101,13 @@ def Sys_setenv(sess, call, args):
     for name, v in args:
         if not isinstance(v, RVector) or len(v.data) != 1 or v.type not in ("character", "logical", "integer", "double"):
             raise NotSupported("Sys.setenv() of this kind of value")
+    # (R 4.5.3 unlists the values: factors alone are their labels, Sys.setenv(A = factor("blue")) stores "blue"; a
+    # factor among other values is its code, and any other class its underlying value (a Date its day count))
+    from .factors import is_factor, labels_of
+    if all(is_factor(v) for _, v in args):
+        args = [(name, chr_(labels_of(v))) for name, v in args]
+    else:
+        args = [(name, RVector(v.type, v.data)) for name, v in args]
     # (R 4.5.3 combines the values into one vector first, so each is written as the highest type among them:
     # Sys.setenv(A = TRUE) stores "TRUE", Sys.setenv(A = TRUE, B = 2.5) stores "1")
     top = max((v.type for _, v in args), key=_RANK.index)
@@ -152,15 +171,21 @@ def l10n_info(sess, call, args):
 
 def Sys_getlocale(sess, call, args):
     category = dict(args).get("category", chr_(["LC_ALL"]))
-    if not (isinstance(category, RVector) and category.type == "character" and len(category.data) == 1):
+    if not (isinstance(category, RVector) and len(category.data) == 1):
         raise NotSupported("Sys.getlocale(category =) of this kind")
-    c = category.data[0]
+    # (matched by its label, a factor's too, R 4.5.3: Sys.getlocale(factor("LC_NUMERIC")) is "C")
+    from .factors import is_factor, labels_of
+    if is_factor(category):
+        c = labels_of(category)[0]
+    else:
+        c = category.data[0] if category.type == "character" else None
     if c == "LC_ALL":
         return chr_([";".join("%s=%s" % kv for kv in LOCALE)])
-    locale = dict(LOCALE)
-    if c not in locale:
+    # (only R's own categories: LC_NAME, LC_ADDRESS, LC_TELEPHONE and LC_IDENTIFICATION are in LC_ALL's string but
+    # aren't categories of Sys.getlocale(), nor is a number, R 4.5.3)
+    if c not in GETLOCALE_CATEGORIES:
         raise RError("invalid 'category' argument", call)
-    return chr_([locale[c]])
+    return chr_([dict(LOCALE)[c]])
 
 
 def capabilities(sess, call, args):
