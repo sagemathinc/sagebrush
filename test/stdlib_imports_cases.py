@@ -648,8 +648,9 @@ print([(n, getattr(_blake2, n)) for n in sorted(vars(_blake2)) if n.isupper()])
 from _blake2 import blake2s as s2, BLAKE2S_MAX_DIGEST_SIZE
 print(s2(b"abc", digest_size=BLAKE2S_MAX_DIGEST_SIZE).hexdigest() == hashlib.blake2s(b"abc").hexdigest())
 print("== _blake2 review round 1")
-# (__file__ only when CPython builds _blake2 as a shared extension, as actions/python-versions does; a built-in _blake2 has none)
-print(sorted(n for n in dir(_blake2) if n != "__file__"))
+# (__file__ and __builtins__ depend on how CPython builds _blake2: a shared extension, as actions/python-versions builds it,
+# has __file__ and no __builtins__; a built-in one the reverse. Both are left out)
+print(sorted(n for n in dir(_blake2) if n not in ("__file__", "__builtins__")))
 import pickle, copy
 for alg in (hashlib.blake2b, hashlib.blake2s):
     h = alg(key=bytes(range(1, 17)))
