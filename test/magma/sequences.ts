@@ -166,11 +166,27 @@ test("a for loop takes its collection's value without copying it: a shared one i
     // A write to an unrelated accumulator, in a loop over 90000 distinct small sequences: the writable containers
     // are listed only within a bounded budget, so the first write costs no more than that
     "n := [0]; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n[1] +:= #row; end for; print n[1];",
+    "Y := [0]; n := 0; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n +:= #row; Y[1] := n; end for; print n;",
     "print \"done\";",
   ].join("\n");
   const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
-  assert.equal(r.stdout, "start\n4096\n1000\n1 0\n<[ 1 ], 0>\n<0, [ 1 ]>\n90000\n<300, 1> <0, 0>\n90000\ndone\n", r.stdout + r.stderr);
+  assert.equal(r.stdout, "start\n4096\n1000\n1 0\n<[ 1 ], 0>\n<0, [ 1 ]>\n90000\n<300, 1> <0, 0>\n90000\n90000\ndone\n", r.stdout + r.stderr);
+});
+
+test("an inner loop that writes and breaks early lists its collection once, not on every entry", () => {
+  const { spawnSync } = require("node:child_process");
+  // 3000 entries of an inner loop over 3000 rows, each writing an unrelated accumulator and leaving at once: the
+  // rows are listed at the first write and the list reused while nothing in it is written into. A write into
+  // the collection itself (M[1][1] := 0 before the last entries) drops the list, and the next entry lists again.
+  const src = [
+    "M := [[i] : i in [1..3000]]; c := [0];",
+    "for k in [1..3000] do if k eq 2990 then M[1][1] := 0; end if; for y in M do c[1] +:= y[1]; break; end for; end for;",
+    "print c[1];",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  assert.equal(r.stdout, "2989\n", r.stdout + r.stderr);
 });
 
 test("a for loop releases its pins on exhaustion, break, return and a function error", () => {

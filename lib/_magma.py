@@ -2013,18 +2013,49 @@ def _loop_iter(s):
                 break
 
 
+# The last few collections listed by _writable_in, most recent first: [the collection, its ids]. A loop entered
+# again over the same collection (an inner loop, each pass of an outer one) reuses its list. An entry goes when a
+# write lands in place in one of its listed containers (_listed_write), the only way what it lists can change.
+_LISTED = []
+_LISTED_MAX = 8
+
+
+def _listing(v):
+    """_writable_in(v), from _LISTED when v was listed and nothing listed in it has been written into since."""
+    for k, e in enumerate(_LISTED):
+        if e[0] is v:
+            if k:
+                _LISTED.insert(0, _LISTED.pop(k))
+            return e[1]
+    ids = _writable_in(v)
+    _LISTED.insert(0, [v, ids])
+    del _LISTED[_LISTED_MAX:]
+    return ids
+
+
+def _listed_write(obj):
+    """obj is about to be written into in place: forget the listings that list it."""
+    if _LISTED:
+        k = id(obj)
+        _LISTED[:] = [e for e in _LISTED if k not in e[1]]
+
+
 def _cow(obj):
     """obj, or a copy of it to write into when a running loop's collection holds it (_loop_iter): a sequence or
     list part by part, sharing its elements (each copied in turn if written into); a record whole. (The ids stay
     valid: the collection, never written into itself, keeps every container in it alive.)"""
-    if not _ACTIVE or not isinstance(obj, _WRITABLE):
+    if not isinstance(obj, _WRITABLE):
+        return obj
+    if not _ACTIVE:
+        _listed_write(obj)
         return obj
     for entry in _ACTIVE:
         if entry[1] is None:
-            entry[1] = _writable_in(entry[0])
+            entry[1] = _listing(entry[0])
         if id(obj) in entry[1]:
             break
     else:
+        _listed_write(obj)
         return obj
     if isinstance(obj, MList):
         return MList(list(obj))

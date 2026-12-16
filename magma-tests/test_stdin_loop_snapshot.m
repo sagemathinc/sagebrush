@@ -27,3 +27,6 @@ R := rec< recformat< a, b > | a := [1], b := 2 >; for x in [R, R] do R`a[1] := 5
 S := [[1], [2]]; for x in S do S[2][1] := 9; end for; print S;
 // Nested loops over the same sequence.
 S := [1, 2]; for x in S do for y in S do S[2] := 5; printf "%o%o ", x, y; end for; end for; print S;
+// A loop entered again after its collection changed sees the new value, and still keeps it.
+M := [[1], [2]]; c := [0]; for k in [1..2] do for y in M do c[1] +:= y[1]; end for; end for; print c;
+M[1] := [5]; for y in M do M[1][1] := 9; print y[1]; end for; print M;
