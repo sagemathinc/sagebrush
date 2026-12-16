@@ -55,6 +55,25 @@ from random import Random
 def keys(a, b):
     return bool(a == b), hash(a) == hash(b), {a:1}.get(b), len({a,b})
 
+# Sage 10.10 has 198 keys in each set. Bound comparisons instead of
+# elapsed time, and stop early if every insertion scans the whole set.
+original_eq = forms.Expression.__eq__
+calls = [0]
+def counted_eq(a, b):
+    calls[0] += 1
+    assert calls[0] <= 200, "quadratic logarithm comparisons"
+    return original_eq(a, b)
+
+try:
+    forms.Expression.__eq__ = counted_eq
+    for f in [lambda k: log(k), lambda k: sqrt(k)+log(k), lambda k: log(k)/log(2)]:
+        calls[0] = 0
+        values = set(f(k) for k in range(2, 200))
+        assert len(values) == 198
+        assert len(set(hash(v) for v in values)) >= 190
+finally:
+    forms.Expression.__eq__ = original_eq
+
 # Sage 10.10, then the same contract for every additional proof.
 u = log(8)/log(2)
 assert keys(u, 3) == (True, True, 1, 1)
@@ -73,6 +92,30 @@ equal_keys(exp(log(6)-log(2)-log(3)+1), e)
 zero = log(6)-log(2)-log(3)
 equal_keys(zero + I, QQbar(I))
 equal_keys(zero + sqrt(2), sqrt(2))
+# Sage 10.10 gives (True, True, 1, 1) for I*pi and log(-1), including
+# the large multiple below. Check the same contract across reductions.
+equal_keys(I*pi, log(-1))
+equal_keys(log(1+I), log(2)/2 + I*pi/4)
+equal_keys(log(-sqrt(2)), log(2)/2 + I*pi)
+equal_keys(log(2)/pi, log(4)/(2*pi))
+equal_keys(log(3)/log(2), log(9)/(2*log(2)))
+assert hash(I*pi) != hash(2*I*pi)
+equal_keys(exp(sqrt(2) + 2*I*pi), exp(sqrt(2)))
+assert hash(exp(sqrt(2))) != hash(exp(sqrt(3)))
+huge = 10^100*I*pi
+assert hash(huge) == forms._LOG_HASH
+equal_keys(huge, 10^100*log(-1))
+equal_keys(huge, 10^100*(log(-2)-log(2)))
+# log(1 + 2^-k) is just above zero. At 80 bits past a half cell
+# refinement succeeds, at 512 bits the hash falls back on both sides.
+for k in [80, 512]:
+    a = 1 + 2^-k
+    t = 2^-25 + log(a)
+    assert (hash(t) == forms._LOG_HASH) == (k == 512)
+    assert hash(t) == hash(2^-25 + log(2*a) - log(2))
+    equal_keys(t, log(a) + 2^-25)
+    equal_keys(t, 2^-25 + log(2*a) - log(2))
+
 rng = Random(1216)
 for i in range(32):
     a, b = rng.randint(2, 50), rng.randint(2, 50)

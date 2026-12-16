@@ -24,12 +24,13 @@ assumptions of its class group certificate). No precision cutoff decides
 equality. For exp(x) = 1 only the rational coordinate may retain turns.
 """
 
+import re
 from fractions import Fraction as Q
 from math import gcd, lcm
 import _capacity
 import _memguard
 import _sage_qqbar as qb
-from _sage_expr import Expression, I, pi, _expr, _one
+from _sage_expr import Expression, I, pi, _call, _expr, _hash_form, _one
 
 
 def _budget(need):
@@ -417,11 +418,139 @@ def _linear(e):
     raise ValueError("outside linear forms")
 
 
-# Collisions are intentional. There is no canonical basis of logarithms
-# here. For a linear form, Baker says that a nonzero reduced log row or
-# angle precludes *every* algebraic value. Otherwise the constant alone
-# remains and QQbar hashes it by rational value or minimal polynomial.
-_LOG_HASH = hash(b"ce")  # include exp(1), serialized as ce
+# The grid is only a hash invariant. Expression._compatible_keys still
+# requires a proof for the difference, two decided keys and their actual
+# hashes to agree. A collision proves nothing and a one-sided precision
+# fallback can only leave equality to the ordinary symbolic ring.
+_GRID = 1 << 24
+_LOG_HASH = hash(b"undecided log cell")
+
+
+def _real_hash(e):
+    # A tiny imaginary coordinate can underflow in the double engine.
+    if "z" in e._s:
+        return None
+    bounds = _call("enclose", e._s)
+    if bounds:
+        a, b = bounds
+        try:
+            lo, hi = round(float(a) * _GRID), round(float(b) * _GRID)
+        except OverflowError:
+            return None
+        if lo == hi:
+            return hash((lo, 0))
+
+
+# Recognize one log of an integer > 1, optionally translated by a
+# positive integer or an integer multiple of a square root. Baker already
+# excludes an algebraic result, without constructing a number field.
+_INT = r"n[1-9][0-9]*/1;"
+_ROOT = r"P\{" + _INT + r"\}\{n1/2;\}"
+_SHIFT = _INT + "|" + _ROOT + r"|M2\{" + _INT + r"\}\{" + _ROOT + r"\}"
+_LOG = r"F3:log1\{n([2-9]|[1-9][0-9]+)/1;\}"
+_SINGLE = re.compile(r"A2\{(?:" + _SHIFT + r")\}\{" + _LOG + r"\}|" + _LOG)
+_RATIO = re.compile(r"M2\{P\{" + _LOG + r"\}\{n-1/1;\}\}\{" + _LOG + r"\}")
+
+
+def _simple_hash(e):
+    s = e._s
+    if _SINGLE.fullmatch(s):
+        return _real_hash(e)
+    m = _RATIO.fullmatch(s)
+    if m:
+        b, a = map(int, m.groups())
+        # A rational ratio requires identical prime support. For
+        # powers of two the valuations give the exact scalar directly.
+        if b.bit_count() == 1:
+            if a.bit_count() == 1:
+                return hash(Q(a.bit_length() - 1, b.bit_length() - 1))
+        elif gcd(a, b) != 1:
+            return None
+        return _real_hash(e)
+
+
+def _log_ball(a, C, digits, eps):
+    from _sage_real import _clog_cr
+    x, y, r = a._ball(digits)
+    if x <= 0 and r and abs(y) <= r:
+        # Do not cross the principal cut. A certified negative real
+        # argument can be projected onto the axis (argument +pi).
+        if _side(a) != 1 or _side(1/a) != 1:
+            raise ArithmeticError
+        y = Q(0)
+    z = C(x, y)
+    u, v = z._re._q(), z._im._q()
+    r += abs(x-u) + abs(y-v)
+    lower = max(abs(u), abs(v)) - r
+    if lower <= 0:
+        raise ArithmeticError
+    w = _clog_cr(z)
+    x, y = w._re._q(), w._im._q()
+    # Integrate 1/z along the segment, then allow for rounding each
+    # component of the logarithm of the dyadic centre.
+    return x, y, r/lower + eps*(1 + abs(x) + abs(y))
+
+
+def _form_ball(form, bits):
+    from _sage_real import ComplexField
+    const, angle, logs = form
+    digits = bits//3 + 10
+    C = ComplexField(bits)
+    eps = Q(2, 1 << bits)
+    x, y, r = const._ball(digits)
+    if angle:
+        u, v, t = qb._mul_ball(angle._ball(digits), (0, C._R.pi()._q(), 4*eps))
+        x, y, r = x+u, y+v, r+t
+    for a, c in logs:
+        u, v, t = qb._mul_ball(c._ball(digits), _log_ball(a, C, digits, eps))
+        x, y, r = x+u, y+v, r+t
+    return x, y, r
+
+
+def _value_hash(e, form, divisor=None, period=False):
+    # Start with the engine's outward-rounded real enclosure. For
+    # complex values and ambiguous cells refine the reduced form in
+    # exact rational disks. Zero lies at the centre of its cell.
+    h = _real_hash(e)
+    if h is not None:
+        return h
+    # Spend at most eight times the grid precision on a hash. This
+    # limit only controls hashing. Charge the disks and temporaries
+    # before each refinement, including coefficient and root sizes.
+    def weight_of(f):
+        c, t, logs = f
+        return sum(_height(a) + _degree(a)**2 for pair in [(c, t)] + logs for a in pair)
+
+    weight = weight_of(form) + (weight_of(divisor) if divisor else 0)
+    for bits in (48, 96, 192):
+        try:
+            _budget(64 * bits * weight)
+            x, y, r = _form_ball(form, bits)
+            if divisor:
+                u, v, t = _form_ball(divisor, bits)
+                lower = max(abs(u), abs(v))
+                if lower <= t:
+                    continue
+                # |1/z - 1/w| <= |z-w| / (|z| |w|)
+                d = u*u + v*v
+                inv = u/d, -v/d, t/(lower*(lower-t))
+                x, y, r = qb._mul_ball((x, y, r), inv)
+            if period:
+                # Hash an exponential by its exponent, imaginary part
+                # in turns modulo one. Bound the error of 1/(2*pi)
+                # by the error of pi itself (both pi values exceed 3).
+                from _sage_real import RealField
+                r += abs(y) * Q(8, 1 << bits)
+                y /= 2 * RealField(bits).pi()._q()
+            lo = round((x-r)*_GRID), round((y-r)*_GRID)
+            hi = round((x+r)*_GRID), round((y+r)*_GRID)
+            if lo == hi:
+                return hash((lo[0], lo[1] % _GRID)) if period else hash(lo)
+        except ArithmeticError:
+            continue
+        except (MemoryError, NotImplementedError, ValueError):
+            break
+    return _LOG_HASH
 
 
 def _normal(e, period=False, mode="zero"):
@@ -441,10 +570,18 @@ def _normal(e, period=False, mode="zero"):
     angle, logs = _reduce(terms, angle, field.theta)
     if period and angle._is_rational() and (angle._q()/2).denominator == 1:
         angle = zero
-    if mode == "hash":
-        return _LOG_HASH if angle or logs else hash(const)
     if mode == "zero":
         return not (const or angle or logs)
+    form = const, angle, logs
+    if mode == "hash":
+        if period:
+            if not (angle or logs):
+                if not const:
+                    return hash(1)
+                if const == 1:
+                    return hash(b"ce")
+            return _value_hash(e, form, period=True)
+        return _value_hash(e, form) if angle or logs else hash(const)
     if mode == "ratio":
         # Expose rational powers on either side, e.g. log(sqrt(2))
         # against log(2). Count turns even for a negative or complex root.
@@ -466,11 +603,12 @@ def _normal(e, period=False, mode="zero"):
     r = field.sr(const) + field.sr(angle)*I*pi
     for a, c in logs:
         r += field.sr(c) * _one("fun", "log", arguments.sr(a)._s)
-    return r
+    return (r, form) if mode == "ratio" else r
 
 
-def _ratio_hash(num, den):
-    a, b = _normal(num, mode="ratio"), _normal(den, mode="ratio")
+def _ratio_hash(e, num, den):
+    a, top = _normal(num, mode="ratio")
+    b, bottom = _normal(den, mode="ratio")
     if a.is_trivial_zero():
         return hash(0)
     # A common coordinate suggests a scalar even when SR cannot cancel
@@ -483,9 +621,7 @@ def _ratio_hash(num, den):
             if _normal(a - scalar*b):
                 return hash(_Field().read(scalar))
             break
-    # Ratios with no recovered scalar share a bucket. SR checks both
-    # operand hashes before accepting a proof involving a ratio.
-    return _LOG_HASH
+    return _value_hash(e, top, bottom)
 
 
 def _exponent(e):
@@ -518,6 +654,10 @@ def _exp_argument(e):
 
 
 def _decide(e, hashing=False):
+    if hashing and "F3:log" in e._s:
+        h = _simple_hash(e)
+        if h is not None:
+            return h
     if hashing and e._s.startswith("z"):
         return hash(qb.QQbar(e))
     if "F3:log" not in e._s and "cp" not in e._s and "P{ce}" not in e._s:
@@ -538,13 +678,18 @@ def _decide(e, hashing=False):
                 u, v = _exponent(Expression(a)), _exponent(-Expression(b))
                 if u is not None and v is not None:
                     z = _normal(_exp_argument(u - v), period=True)
-                    return (hash(0) if z else _LOG_HASH) if hashing else z
+                    if not hashing or z:
+                        return hash(0) if hashing else z
+                    # Only equality to zero is decided for a difference
+                    # of exponentials. Use its real enclosure if available.
+                    h = _real_hash(e)
+                    return h if h is not None else hash(_hash_form(e._s))
         u = _exponent(e)
         if u is not None:
             u = _exp_argument(u)
-            one = _normal(u, period=True)
             if hashing:
-                return hash(1) if one else _LOG_HASH
+                return _normal(u, period=True, mode="hash")
+            _normal(u, period=True)
             return False
     # One linear denominator. Verify it before clearing it, including
     # denominators which vanish only by a logarithmic relation.
@@ -557,7 +702,7 @@ def _decide(e, hashing=False):
             if _normal(den):
                 raise ValueError("zero denominator")
             num = sum((p * den for p in parts), _expr(0))
-            return _ratio_hash(num, den) if hashing else _normal(num)
+            return _ratio_hash(e, num, den) if hashing else _normal(num)
     return _normal(e, mode="hash" if hashing else "zero")
 
 
