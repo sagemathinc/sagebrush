@@ -4292,9 +4292,9 @@ def block_matrix(*args, **kwds):
     if ragged and subdivide:
         # (rows of different numbers of blocks have no common columns to subdivide)
         raise ValueError("list of rows is not valid (rows are wrong types or lengths)")
-    if any(is_m(b) and b.nrows() != heights[i] for i, r in enumerate(grid) for b in r):
-        raise ValueError("incompatible submatrix heights")
     if ragged:
+        if any(is_m(b) and b.nrows() != heights[i] for i, r in enumerate(grid) for b in r):
+            raise ValueError("incompatible submatrix heights")
         # Without subdivisions (as Sage) each block row is built by itself.
         # In a row of known height a nonzero scalar is c times the square
         # identity and a zero is the rest of its row's width (one per row),
@@ -4329,14 +4329,38 @@ def block_matrix(*args, **kwds):
         widths = [total]
     else:
         row_widths = None
-        widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]))]
+        widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]) if grid else 0)]
         for i, h in enumerate(heights):
             if h is None:
                 heights[i] = widths[i] if i < len(widths) and widths[i] is not None else 1
         for j, w in enumerate(widths):
             if w is None:
                 widths[j] = heights[j] if j < len(heights) else 1
-    _shape(sum(heights), sum(widths))
+        # (the sizes above come from the first matrix in each block row and
+        # column.  As in Sage, even when the shared dimension is 0: every matrix
+        # block has its row's height; with subdivide, every matrix block also
+        # has its column's width (a block wrong both ways is reported as a
+        # width), and without it the columns need not line up, only the block
+        # rows' total widths must agree (checked after that row's heights).)
+        # A scalar in a block row of height 0 adds no entries, so without
+        # subdivide it takes whatever width fills the row, as in Sage: such a
+        # row only needs its matrices to fit in the others' total.
+        row_w = [sum(b.ncols() if is_m(b) else widths[j] for j, b in enumerate(r)) for r in grid]
+        flex = [heights[i] == 0 and not all(is_m(b) for b in r) for i, r in enumerate(grid)]
+        total = next((w for w, f in zip(row_w, flex) if not f), row_w[0] if grid else 0)
+        for i, r in enumerate(grid):
+            for j, b in enumerate(r):
+                if is_m(b):
+                    if subdivide and b.ncols() != widths[j]:
+                        raise ValueError("incompatible submatrix widths")
+                    if b.nrows() != heights[i]:
+                        raise ValueError("incompatible submatrix heights")
+            if not subdivide:
+                if (sum(b.ncols() for b in r if is_m(b)) > total) if flex[i] else row_w[i] != total:
+                    raise ValueError("incompatible submatrix widths")
+        if subdivide:
+            total = sum(widths)
+    _shape(sum(heights), total)
     if base is None:
         base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
             not is_m(b) and _F(b).denominator != 1 for r in grid for b in r) else sa.ZZ
@@ -4345,7 +4369,7 @@ def block_matrix(*args, **kwds):
         bs = [_block(b, heights[i], (row_widths[i] if row_widths else widths)[j], base) for j, b in enumerate(r)]
         for t in range(heights[i]):
             rows.append([x for b in bs for x in b._rows[t]])
-    m = Matrix(base, rows, sum(widths))
+    m = Matrix(base, rows, total)
     if subdivide:
         rc, cc, acc = [], [], 0
         for h in heights[:-1]:
@@ -4380,7 +4404,7 @@ def block_diagonal_matrix(*blocks, **kwds):
     # the k^2 blocks and the output, before building them
     _shape(k, k)
     _shape(sum(b.nrows() for b in blocks), sum(b.ncols() for b in blocks))
-    grid = [[blocks[i] if i == j else Matrix(blocks[i]._base, [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())]) for j in range(k)] for i in range(k)]
+    grid = [[blocks[i] if i == j else Matrix(blocks[i]._base, [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())], blocks[j].ncols()) for j in range(k)] for i in range(k)]
     return block_matrix(grid, subdivide=kwds.get("subdivide", True))
 
 
