@@ -451,3 +451,51 @@ test("text multialignment and rotation edge cases as matplotlib's (Codex on #162
   const out = run(["-c", "import matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt, io, collections\nimport numpy as np\ndef t(name, make, fmt=\"png\"):\n    try:\n        fig, ax = plt.subplots(); make(ax)\n    except Exception as e:\n        print(name, \"make !!\", type(e).__name__, str(e)[:100]); plt.close(\"all\"); return\n    try:\n        b = io.BytesIO(); fig.savefig(b, format=fmt); print(name, fmt, \"saved\")\n    except Exception as e:\n        print(name, fmt, \"save !!\", type(e).__name__, str(e)[:100])\n    plt.close(\"all\")\nfor fmt in (\"png\", \"svg\"):\n    t(\"multialignment=top multiline\", lambda ax: ax.text(0, 0, \"a\\nb\", multialignment=\"top\"), fmt)\n    t(\"multialignment=top oneline\", lambda ax: ax.text(0, 0, \"a\", multialignment=\"top\"), fmt)\n    t(\"annotate multialignment=top\", lambda ax: ax.annotate(\"a\\nb\", (0, 0), multialignment=\"top\"), fmt)\n    t(\"rotation inf\", lambda ax: ax.text(0, 0, \"a\", rotation=float(\"inf\")), fmt)\n    t(\"rotation -inf\", lambda ax: ax.text(0, 0, \"a\", rotation=float(\"-inf\")), fmt)\n    t(\"rotation nan\", lambda ax: ax.text(0, 0, \"a\", rotation=float(\"nan\")), fmt)\nt(\"ma=None\", lambda ax: ax.text(0, 0, \"a\", ma=None))\nt(\"multialignment=None\", lambda ax: ax.text(0, 0, \"a\", multialignment=None))\nt(\"ma=UserString\", lambda ax: ax.text(0, 0, \"a\", ma=collections.UserString(\"right\")))\nt(\"ma=np.array\", lambda ax: ax.text(0, 0, \"a\", ma=np.array(\"right\")))\nt(\"ma=UserString multiline\", lambda ax: ax.text(0, 0, \"a\\nbb\", ma=collections.UserString(\"right\")))\nt(\"rotation np.bool_\", lambda ax: ax.text(0, 0, \"a\", rotation=np.bool_(True)))\nt(\"rotation True\", lambda ax: ax.text(0, 0, \"a\", rotation=True))\nt(\"rotation np.float32\", lambda ax: ax.text(0, 0, \"a\", rotation=np.float32(30)))\nt(\"annotate ma=None\", lambda ax: ax.annotate(\"a\", (0, 0), ma=None))\n"]);
   assert.equal(out, "multialignment=top multiline png save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nmultialignment=top oneline png save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nannotate multialignment=top png save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nrotation inf png save !! ValueError cannot convert float NaN to integer\nrotation -inf png save !! ValueError cannot convert float NaN to integer\nrotation nan png save !! ValueError cannot convert float NaN to integer\nmultialignment=top multiline svg save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nmultialignment=top oneline svg save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nannotate multialignment=top svg save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nrotation inf svg saved\nrotation -inf svg saved\nrotation nan svg saved\nma=None make !! ValueError None is not a valid value for align. Supported values are 'center', 'right', 'left'\nmultialignment=None png saved\nma=UserString png saved\nma=np.array png saved\nma=UserString multiline png saved\nrotation np.bool_ make !! ValueError rotation must be 'vertical', 'horizontal' or a number, not True\nrotation True png saved\nrotation np.float32 png saved\nannotate ma=None make !! ValueError None is not a valid value for align. Supported values are 'center', 'right', 'left'\n");
 });
+
+test("spaces kept as matplotlib draws them: runs of spaces and spaces at a text's ends, in every text (issue #13693)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, axes off: the columns of the drawn lettering. Before, an SVG text
+  // collapsed the run of five spaces to one and dropped those at the ends: "text" ended at 241 and "lead" began at
+  // 201. Within 2 px)
+  const want: Record<string, [number, number]> = { text: [201, 257], lead: [213, 229], trail: [169, 185], lines: [201, 257], title: [165, 233], math: [201, 246] };
+  const out = run(["-c", `import io
+import matplotlib.pyplot as plt
+import numpy as np
+def png(f):
+    fig = plt.figure(figsize=(4, 4), dpi=100)
+    ax = fig.add_axes([.125, .125, .75, .75])
+    ax.axis("off")
+    f(ax)
+    b = io.BytesIO()
+    fig.savefig(b, format="png", dpi=100)
+    plt.close(fig)
+    b.seek(0)
+    return plt.imread(b)[..., :3]
+cases = [
+    ("text", lambda ax: ax.text(.5, .5, "Q1     Q2", ha="left")),
+    ("lead", lambda ax: ax.text(.5, .5, "   Q1", ha="left")),
+    ("trail", lambda ax: ax.text(.5, .5, "Q1   ", ha="right")),
+    ("lines", lambda ax: ax.text(.5, .5, "Q1     Q2\\nQ", ha="left")),
+    ("title", lambda ax: ax.set_title("Q1     Q2")),
+    ("math", lambda ax: ax.text(.5, .5, "Q  $x$  Q", ha="left")),
+]
+for name, f in cases:
+    r, c = np.nonzero(png(f).sum(axis=2) < 0.9)
+    print(name, int(c.min()), int(c.max()))`]);
+  for (const line of out.trim().split("\n")) {
+    const [name, a, b] = line.split(" ");
+    const [wa, wb] = want[name];
+    assert.ok(Math.abs(+a - wa) <= 2 && Math.abs(+b - wb) <= 2, line + " (Matplotlib: " + wa + " " + wb + ")");
+  }
+  assert.equal(out.trim().split("\n").length, 6);
+  // (the SVG: tick labels and legend entries too; a single space within a text stays a plain space, and mathtext's
+  // own spacing is its own)
+  const svg = run(["-c", fig + `ax.set_xticks([0.25, 0.75], ["a   b", "c d"])
+ax.plot([0, 1], label="  L  ")
+ax.legend()
+ax.text(.5, .5, "$x$ and $y$")
+for t in re.findall(r'<text[^>]*>(.*?)</text>', f._svg(background=False)):
+    if any(k in t for k in "abcdLxy"):
+        print(ascii(t))`]);
+  assert.equal(svg, "'a\\xa0\\xa0\\xa0b'\n'c d'\n" +
+    "'<tspan font-style=\"italic\">x</tspan> and <tspan font-style=\"italic\">y</tspan>'\n'\\xa0\\xa0L\\xa0\\xa0'\n");
+});
