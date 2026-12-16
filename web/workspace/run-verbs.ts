@@ -805,11 +805,11 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
     // (outputs kept for a save only where there will be one: a worktree notebook (astra's RUN-BOUND-3))
     const saving = !!doc && !!root;
     const exec = (src: string, mode: string, cell?: string) => new Promise<{ status: "ok" | "error" | "stopped"; out: Kept; err: Kept; images: { count: number; bytes: number }; saved: any[] }>((resolve) => {
-      const out = new Kept(method === "workspace.run_file" ? RUN_LIMITS.streamHead : RUN_LIMITS.cellHead, method === "workspace.run_file" ? RUN_LIMITS.streamTail : RUN_LIMITS.cellTail);
-      const err = method === "workspace.run_file" ? new Kept(RUN_LIMITS.streamHead, RUN_LIMITS.streamTail) : out;
+      const stream = () => new Kept(RUN_LIMITS.streamHead, RUN_LIMITS.streamTail);
+      const out = doc ? new Kept(RUN_LIMITS.cellHead, RUN_LIMITS.cellTail) : stream();
+      const err = doc ? out : stream();
       // (images as their count and bytes only, never their bytes kept)
       const images = { count: 0, bytes: 0 }, saved: any[] = [];
-      const savedOut = saving ? new Kept(RUN_LIMITS.streamHead, RUN_LIMITS.streamTail) : null, savedErr = saving ? new Kept(RUN_LIMITS.streamHead, RUN_LIMITS.streamTail) : null;
       // (one charge against what's left of the notebook's 8 MiB: kept if it fits, else one note and nothing more)
       const keepSaved = (o: any) => {
         if (savedLeft <= 0) return;
@@ -817,24 +817,39 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
         if (n <= savedLeft) { saved.push(o); savedLeft -= n; savedKept += n; }
         else { saved.push({ output_type: "stream", name: "stderr", text: RUN_TEXT.notKept }); savedLeft = 0; }
       };
+      // Coalesce adjacent writes only. Close the stream before saving a display or switching streams.
+      let pending: Kept | undefined, name: string;
+      const flush = () => {
+        if (pending) keepSaved({ output_type: "stream", name, text: pending.text() });
+        pending = undefined;
+      };
       // (a run closed meanwhile asks nothing more of its interpreter: an execute would start a new one)
       if (phase !== "open" || stopped) return resolve({ status: "stopped", out, err, images, saved });
       kernel.execute(src, { mode, ...(cell ? { cell } : {}) }, {
         start() {},
-        out(t: string, isErr: boolean) { (isErr ? err : out).add(t); (isErr ? savedErr : savedOut)?.add(t); },
+        out(t: string, isErr: boolean) {
+          (isErr ? err : out).add(t);
+          if (saving && savedLeft && t) {
+            const next = isErr ? "stderr" : "stdout";
+            if (name !== next) flush();
+            name = next;
+            (pending ??= stream()).add(t);
+          }
+        },
         display(b: any) {
           for (const [k, v] of Object.entries(b ?? {})) if (k.startsWith("image/") && typeof v === "string") { images.count++; images.bytes += v.length; }
           // (charged as it comes (daybreak2's SIZE-OUTPUT-6, astra's RUN-BOUND-3))
-          if (saving) keepSaved({ output_type: "display_data", data: b ?? null, metadata: {} });
+          const text = b?.["text/plain"];
+          if (doc && typeof text === "string") out.add(text + "\n");
+          if (saving) {
+            flush();
+            keepSaved({ output_type: "display_data", data: b ?? null, metadata: {} });
+          }
         },
         interact() {}, clear() {},
         input(_p: string, reply: (t: string | null) => void) { reply(null); },
         done(_ms: number, r: any) {
-          if (saving) {
-            const o = savedOut!.text(), e = savedErr!.text();
-            if (o) { const before = saved.length; keepSaved({ output_type: "stream", name: "stdout", text: o }); if (saved.length > before) saved.unshift(saved.pop()); }
-            if (e) keepSaved({ output_type: "stream", name: "stderr", text: e });
-          }
+          flush();
           resolve({ status: r?.error ? "error" : "ok", out, err, images, saved });
         },
         stopped() { resolve({ status: "stopped", out, err, images, saved }); },

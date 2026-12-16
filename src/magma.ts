@@ -245,12 +245,12 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * are emitted as _m._call(line, col, f, args), so that a repeated or
  * nested call is told apart (the position two arguments, not a tuple: a
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
-export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed " +
+export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed " +
   "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm " +
   "NthPrime PrimesInInterval PrimesUpTo " +
   "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
   "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +
-  "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate").split(" "));
+  "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate NumberField").split(" "));
 /** The Magma name of a Python name made by pyName. */
 const magmaName = (py: string) => (py.endsWith("_") && pyName(py.slice(0, -1)) === py ? py.slice(0, -1) : py);
 
@@ -1051,7 +1051,7 @@ class Parser {
         // (the keyword ones through _opassign, which names their errors after the assignment, 'div:=')
         const kw: Record<string, string> = { cat: "_cat", div: "_idiv", mod: "_mod", join: "_join", meet: "_meet", diff: "_diff", sdiff: "_sdiff", and: "_and", or: "_or", xor: "_xor" };
         const val = helper ? `_m.${helper}(${cur}, ${e}, ${at})` : `_m._opassign(_m.${kw[op]}, ${cur}, ${e}, ${at})`;
-        this.store(target, val);
+        this.store(target, val, op === "cat");
         return;
       }
       this.i = start; this.witnessDepths.length = startW;
@@ -1164,11 +1164,12 @@ class Parser {
     return { kind: "attr", code, line: t.line, col: t.col };
   }
 
-  store(t: Target, val: string) {
+  store(t: Target, val: string, cat = false) {
     if (t.kind === "name") {
       this.declareGlobal(t.py, t.tok);
       // the name lets structures print as Magma does (2*C.1 = 0)
-      this.emit(t.name ? `${t.py} = _m._own(${val}, ${JSON.stringify(t.name)})` : `${t.py} = _m._own(${val})`);
+      const name = t.name ? `, ${JSON.stringify(t.name)}` : "";
+      this.emit(`${t.py} = _m._own(${val}${name}${cat ? ", cat=True" : ""})`);
     } else if (t.kind === "path") {
       const p0 = t.path![0];
       this.declareGlobal(t.py, p0.kind === "idx" ? p0.tok : ({ line: p0.line, col: p0.col } as Tok), "p");
@@ -2358,11 +2359,22 @@ class Parser {
       const base = this.expr();
       if (this.eat("|")) {
         const args: string[] = [];
-        do {
-          args.push(this.expr());
-        } while (this.eat(","));
+        // (ext< F | >: none, the polynomial ring over F, as Magma's)
+        if (!this.at(">") && !this.at(":")) {
+          do {
+            args.push(this.expr());
+          } while (this.eat(","));
+        }
+        // (its parameters, ext< F | f : Check := false >: their names, refused in words by _ext)
+        const params: string[] = [];
+        if (this.eat(":")) {
+          do {
+            params.push(JSON.stringify(this.ident()));
+            if (this.eat(":=")) this.expr();
+          } while (this.eat(","));
+        }
         this.expect(">");
-        return `_m._ext(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col}))`;
+        return `_m._ext(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col})${params.length ? `, [${params.join(", ")}]` : ""})`;
       }
       this.i = start; this.witnessDepths.length = startW;
     }
