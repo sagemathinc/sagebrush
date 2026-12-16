@@ -534,3 +534,51 @@ ax.set_title("Revenue      2025\\nExpenses    2026")
 print([("\\xa0" in t) for t in re.findall(r'<text[^>]*>([^<]*Revenue[^<]*)<', f._svg(background=False))])`]);
   assert.equal(out, "True\nupper right\nupper right\n[True]\n[False]\n");
 });
+
+test("Annotation.set_position in textcoords' units, as matplotlib's: points scaled to pixels (issue #13518, item 1)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, axes off: the rows and columns of a "Q" annotated at (.5, .5) from
+  // xytext (0, 0), then moved by set_position. Before, "axes points" and "figure points" took the position as
+  // pixels: (72, 72) axes points drew at columns 123-131. Within 2 px)
+  const want: Record<string, number[]> = {
+    "axes points": [240, 251, 151, 159], "figure points": [290, 301, 201, 209], "axes pixels": [290, 301, 151, 159],
+    "axes fraction": [115, 126, 126, 134], "offset points": [240, 251, 251, 259], "offset fontsize": [162, 173, 243, 251],
+    "points arrow": [202, 251, 151, 197],
+  };
+  const out = run(["-c", `import io
+import matplotlib.pyplot as plt
+import numpy as np
+def png(f):
+    fig = plt.figure(figsize=(4, 4), dpi=100)
+    ax = fig.add_axes([.125, .125, .75, .75])
+    ax.axis("off")
+    f(ax)
+    b = io.BytesIO()
+    fig.savefig(b, format="png", dpi=100)
+    plt.close(fig)
+    b.seek(0)
+    return plt.imread(b)[..., :3]
+def mk(tc, pos, **kw):
+    def f(ax):
+        a = ax.annotate("Q", (.5, .5), xytext=(0, 0), textcoords=tc, **kw)
+        a.set_position(pos)
+    return f
+cases = [
+    ("axes points", mk("axes points", (72, 72))),
+    ("figure points", mk("figure points", (144, 72))),
+    ("axes pixels", mk("axes pixels", (100, 50))),
+    ("axes fraction", mk("axes fraction", (.25, .75))),
+    ("offset points", mk("offset points", (36, -36))),
+    ("offset fontsize", mk("offset fontsize", (3, 2))),
+    ("points arrow", mk("axes points", (72, 72), arrowprops=dict(arrowstyle="-"))),
+]
+for name, f in cases:
+    r, c = np.nonzero(png(f).sum(axis=2) < 0.9)
+    print(name + ":", int(r.min()), int(r.max()), int(c.min()), int(c.max()))`]);
+  const lines = out.trim().split("\n");
+  assert.equal(lines.length, 7);
+  for (const line of lines) {
+    const [name, rest] = line.split(": ");
+    const got = rest.split(" ").map(Number);
+    assert.ok(got.every((g, i) => Math.abs(g - want[name][i]) <= 2), line + " (Matplotlib: " + want[name].join(" ") + ")");
+  }
+});
