@@ -725,11 +725,11 @@ export function createNotebook(root, opts = {}) {
   // (waiting(on): an input() field shown, then answered or gone; a run's
   // sink uses it to pause its timer)
   // (k: the kernel the output comes from, the run's own, never the one bound later)
-  function areaSink(box, waiting, k = null) {
+  function areaSink(box, waiting, k = null, beforeDisplay = null) {
     if (!box) return null;
     return {
       out: (text, isErr, kind) => appendText(box, text, isErr, kind),
-      display: (b, md, result) => appendDisplay(box, b, md, result, !!k?.remote),
+      display(b, md, result) { beforeDisplay?.(); return appendDisplay(box, b, md, result, !!k?.remote); },
       interact: (spec) => renderInteract(box, spec),
       clear: () => box.replaceChildren(),
       input: (prompt, reply) => askInput(box, prompt, reply, waiting),
@@ -1383,12 +1383,15 @@ export function createNotebook(root, opts = {}) {
       freshen(cell);
       cell.el.classList.remove("cancelled", "error", "edited");
     };
+    // A board replay may spend seconds loading a new fallback runtime.
+    // Keep the previous result until its first replacement, or a silent end.
+    const keep = opts.keepFallbackOutput && isFallback();
     // (a Run all's run (stopGroup) keeps the cell's outputs and count until it starts (start clears them): one the
     // interpreter skips, after an earlier cell of the Run all failed, ends as it was, as a cell Jupyter's Run all
     // doesn't reach keeps its saved outputs and execution count)
     const grouped = typeof extra?.stopGroup === "string";
     const before = cell.n.textContent, ranBefore = cell.ranText;
-    if (!viaWave && !grouped) clear();
+    if (!viaWave && !grouped && !keep) clear();
     else if (grouped && before !== "[*]") cell.nBefore = before;
     // (the code its output will be from: outside the reactive notebook, an edit after it marks the cell edited)
     cell.ranText = code;
@@ -1429,7 +1432,7 @@ export function createNotebook(root, opts = {}) {
     const ended = () => { counted.execs = Math.max(0, (counted.execs || 0) - 1); };
     return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
-        clear();
+        if (!keep) clear();
         cell.el.classList.replace("queued", "running");
         const t0 = (cell.t0 = performance.now());
         cell.timer = setInterval(() => {
@@ -1446,9 +1449,10 @@ export function createNotebook(root, opts = {}) {
           waited += performance.now() - waitFrom;
           waitFrom = null;
         }
-      }, k),
-      out(text, isErr, kind) { failed ||= isErr; appendText(cell.out, text, isErr, kind); },
+      }, k, keep ? clear : null),
+      out(text, isErr, kind) { if (keep) clear(); failed ||= isErr; appendText(cell.out, text, isErr, kind); },
       done(ms, info) {
+        if (keep) clear();
         if (waitFrom !== null) waited += performance.now() - waitFrom;
         ms = Math.max(0, ms - waited);
         settle(cell);
