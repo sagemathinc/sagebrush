@@ -141,7 +141,7 @@ class _Ring:
     def __repr__(self):
         return self._name
 
-    def __call__(self, x=0, *base):
+    def __call__(self, x=0, *base, **kw):
         """Convert x into the ring (ZZ(x, base) as Integer(x, base)).
 
         EXAMPLES::
@@ -153,8 +153,21 @@ class _Ring:
             if x.degree() > 0:
                 raise TypeError("not a constant polynomial")
             x = x[0]
+        nfp = _sys.modules.get("_sage_nfpoly")
+        if nfp is not None and isinstance(x, nfp.Polynomial_nf):
+            # (a constant over a number field: its value, as Sage's QQ(R(2)))
+            if x.degree() > 0:
+                raise TypeError("%s is not a constant polynomial" % (x,))
+            x = x[0]
         if self._field:
-            return _sa()._QQ(x, *base)
+            if "base" in kw:
+                # (QQ('10', base=2), as Sage takes it)
+                base = base + (kw.pop("base"),)
+            if kw:
+                raise TypeError("unexpected keyword argument %r" % next(iter(kw)))
+            return _sa()._QQ_call(x, *base)
+        if kw:
+            raise TypeError("unexpected keyword argument %r" % next(iter(kw)))
         if _sa()._real_kind(x) is None and hasattr(x, "_integer_") and not isinstance(x, (int, _F, str)):
             return x._integer_()
         # (Sage's conversion: integral reals, whole rationals, strings with a
@@ -718,19 +731,29 @@ class PolynomialRing_:
         return self.gens()[:n]
 
     def __call__(self, x=0):
-        """Convert a list of coefficients (constant first), a number or a polynomial into the ring.
+        """Convert a coefficient list (constant first), an exponent dictionary,
+        a number or a polynomial into the ring.
 
         EXAMPLES::
 
             sage: R.<x> = QQ[]
             sage: R([1, 2, 3]), R(5), R(x^2 + 1)
             (3*x^2 + 2*x + 1, 5, x^2 + 1)
+            sage: R({0: 2, 3: 1/2, 5: 0})
+            1/2*x^3 + 2
+            sage: try:  # sagebrush only
+            ....:     R({2^30: 1})
+            ....: except MemoryError as e:
+            ....:     print(e.need_bytes)
+            8589934600
             sage: try:  # sagebrush only
             ....:     ZZ['x'](PolynomialRing(ZZ, 2, 'x,y')({(2000000, 0): 1}))
             ....: except MemoryError as e:
             ....:     print(str(e).splitlines()[1])
             Converting this polynomial of degree 2000000 to a dense one needs about 17 MB, but Sagebrush has a fixed limit of about 8.3 MB for this conversion.
         """
+        if isinstance(x, dict):
+            return Polynomial(self, _dict_coeffs(self._base, x))
         if isinstance(x, Polynomial):
             # (Sage converts between univariate rings by coefficients, so
             # QQ['y'](f) for f in ZZ['x'] maps x to y; into ZZ only integral
@@ -771,8 +794,12 @@ class PolynomialRing_:
         if isinstance(x, (list, tuple)):
             return Polynomial(self, list(x))
         if isinstance(x, str):
-            import sage_all
-            return eval(x.replace("^", "**"), {self._name: self.gen(), "__builtins__": {}})
+            # (integer literals are rationals: plain eval made '1/10' a float
+            # and '3' a Python int; a rational result in ZZ['x'] is refused
+            # by the conversions below, as in Sage)
+            import _sage_ff
+            r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
+            return self(r if isinstance(r, Polynomial) else self._base(r))
         return Polynomial(self, [x])
 
     def is_field(self):
@@ -800,6 +827,123 @@ _RINGS = {}
 
 # The most coefficients a conversion from a sparse polynomial writes densely.
 _MAX_DENSE_COEFFS = 1 << 20
+
+
+def _dict_int(k):
+    """QQ and multivariate keys take the integer part of a number."""
+    if isinstance(k, (str, bytes, bytearray)):
+        raise TypeError("an integer is required")
+    return int(k)
+
+
+def _dict_coefficient(B, c):
+    """Convert in the base before building the polynomial (in particular,
+    a nonintegral coefficient in ZZ must not promote the ring to QQ)."""
+    import _sage_ff
+    import _sage_nfpoly
+    if isinstance(c, _sage_ff.IntegerMod) and (B is QQ or _sage_nfpoly.is_number_field(B)):
+        c = c.lift()
+    if isinstance(B, _sage_ff.FiniteField_ext):
+        # Large binary extensions use a different coefficient conversion
+        # from the small fields (orders below 2^16).
+        binary = B._p == 2 and B._n >= 16
+        if c is None and not binary:
+            return B(0)
+        if isinstance(c, _sage_ff.Polynomial_ff):
+            A = c.base_ring()
+            if isinstance(A, _sage_ff.FiniteField_ext):
+                # An extension polynomial used as a scalar must be constant.
+                if c.degree() > 0:
+                    raise TypeError("not a constant polynomial")
+                return B(c[0])
+            if A._n % B._p and (not binary or c.degree() > 0):
+                raise TypeError("incompatible coefficient rings")
+        if binary and isinstance(c, Polynomial) and c.base_ring() is QQ and c.degree() > 0:
+            raise TypeError("cannot convert a rational polynomial to this field")
+        if isinstance(c, _sage_nfpoly.Polynomial_nf):
+            raise TypeError("cannot convert a number field polynomial to this field")
+        from _sage_rpoly import PolynomialInexact
+        if isinstance(c, PolynomialInexact):
+            raise TypeError("cannot convert an inexact polynomial to this field")
+        return B(c)
+    if c is None and (isinstance(B, _sage_ff.IntegerModRing_) or _sage_nfpoly.is_number_field(B)
+                      or type(B).__name__ in ("ComplexField_", "ComplexDoubleField_")):
+        c = 0
+    if isinstance(c, (list, tuple)):
+        if B is QQ and isinstance(c, list) and len(c) == 1:
+            c = c[0]
+        elif type(B).__name__ == "ComplexField_":
+            if len(c) != 2:
+                raise ValueError("expected a real and an imaginary part")
+            return B(*c)
+        elif _sage_nfpoly.is_number_field(B) and len(c) != B.degree():
+            raise ValueError("wrong number of coordinates")
+    if isinstance(c, str):
+        if isinstance(B, _sage_ff.IntegerModRing_):
+            c = ZZ(c)
+        elif _sage_nfpoly.is_number_field(B) and c.isidentifier():
+            if c != B._name:
+                raise NameError("name %r is not defined" % c)
+            return B.gen()
+        elif type(B).__name__ in ("_RealField", "RealField_"):
+            try:
+                return B(c)
+            except ValueError:
+                raise TypeError("unable to convert %r to a real number" % c) from None
+    return B(c)
+
+
+def _dict_coeffs(B, terms, indexed=False, padic=False):
+    """Dense coefficients from an exponent dictionary. Over real, complex,
+    number and p-adic fields and large modular rings, keys index a list
+    of length max(key) + 1, including Python's indexing from the end.
+    QQ converts numeric keys with int()."""
+    import operator
+    import _sage_ff
+    import _sage_rpoly
+    if not terms:
+        return []
+    cs = {}
+    blocks = not indexed and _sage_ff._is_ff_base(B)
+    tuples = indexed and not padic and isinstance(next(iter(terms)), tuple)
+    for k, c in terms.items():
+        if indexed and isinstance(k, tuple) != tuples:
+            raise TypeError("incompatible exponent keys")
+        if tuples or (B is ZZ and isinstance(k, tuple)):
+            k = k[0]
+        if indexed and isinstance(k, _F):
+            raise TypeError("an integer is required")
+        i = _dict_int(k) if B is QQ else operator.index(k)
+        if i < 0 and not indexed:
+            # Extension fields and GF(2) ignore negative degrees. Some
+            # other backends crash in Sage 10.10; refuse those as for ZZ.
+            if not blocks or (isinstance(B, _sage_ff.IntegerModRing_) and B.order() != 2):
+                raise ValueError("Negative monomial degrees not allowed: %d" % i)
+        if blocks:
+            # A list or polynomial here adds a shifted polynomial. Blocks
+            # may overlap and cancel, in either insertion order.
+            if isinstance(c, (Polynomial, _sage_ff.Polynomial_ff)):
+                c = c.list()
+            block = c if isinstance(c, (list, tuple)) else (c,)
+            for j, a in enumerate(block, i):
+                v = _dict_coefficient(B, a)
+                # Validate even an ignored block, including its tail.
+                if i >= 0:
+                    cs[j] = cs[j] + v if j in cs else v
+        else:
+            cs[i] = _dict_coefficient(B, c)
+    # Zero terms do not force a large dense allocation. For list indexing
+    # the highest key still determines what a negative index refers to.
+    if not padic and (not indexed or all(i >= 0 for i in cs)):
+        cs = {i: c for i, c in cs.items() if c}
+    if not cs:
+        return []
+    n = max(cs) + 1
+    _sage_rpoly._admit(n, "Converting a dictionary of degree %d to a dense polynomial" % (n - 1))
+    coeffs = [None if padic else B(0)] * n
+    for i, c in cs.items():
+        coeffs[i] = c
+    return coeffs
 
 
 def _check_ring_names(names):
@@ -845,6 +989,43 @@ def ring_names(names, n=None):
     return out
 
 
+def _check_implementation(base, implementation, sparse):
+    """Sage's refusal of a univariate dense ring's unknown implementation=
+    over ZZ, QQ and a number field (the implementation is otherwise not
+    used: sagebrush has one for each base).  Other bases are not checked.
+
+    EXAMPLES::
+
+        sage: PolynomialRing(ZZ, 'x', implementation='NTL')
+        Univariate Polynomial Ring in x over Integer Ring
+        sage: PolynomialRing(QQ, 'x', implementation='FLINT')
+        Traceback (most recent call last):
+        ...
+        ValueError: unknown implementation 'FLINT' for dense polynomial rings over Rational Field
+    """
+    if implementation is None:
+        return
+    # (an unhashable value is Sage's TypeError (Codex's review of #11295))
+    hash(implementation)
+    if sparse:
+        # (a sparse ring takes 'generic' and 'singular', as Sage: 'FLINT' and
+        # unknown names are refused (Codex's final round on #11295))
+        if implementation not in ("generic", "singular"):
+            raise ValueError("unknown implementation %r for sparse polynomial rings over %s" % (implementation, base))
+        return
+    if base is ZZ:
+        known = ("generic", "FLINT", "NTL", "singular")
+    elif base is QQ:
+        known = ("generic", "singular")
+    else:
+        import _sage_nfpoly
+        if not _sage_nfpoly.is_number_field(base):
+            return
+        known = ("generic", "singular")
+    if implementation not in known:
+        raise ValueError("unknown implementation %r for dense polynomial rings over %s" % (implementation, base))
+
+
 def PolynomialRing(base, *args, **kwds):
     """PolynomialRing(ZZ, 'x'), PolynomialRing(QQ, names=('y',)); several
     variables: PolynomialRing(QQ, 'x,y'), PolynomialRing(QQ, 3, 'x'),
@@ -887,6 +1068,7 @@ def PolynomialRing(base, *args, **kwds):
     if not internal:
         ring_names(names)
     names = str(names).strip()
+    _check_implementation(base, kwds.get("implementation"), kwds.get("sparse"))
     if _sage_ff._is_ff_base(base):
         # (an internal ring, _t, is built without the user-name check)
         return _sage_ff.PolynomialRing_ff(base, names) if internal else _sage_ff._poly_ring_from_names(base, names)
@@ -1566,12 +1748,19 @@ class Polynomial:
             sage: f(3), f(1/2), f(x + 1)
             (10, 5/4, x^2 + 2*x + 2)
         """
-        if kwds:
+        if args:
+            # (a value given by position wins over a keyword, as Sage: f(2, x=None)
+            # is f(2) (Codex's review of #11295))
+            (v,) = args
+        elif kwds:
             if set(kwds) != {self._ring._name}:
                 raise TypeError("unknown variable")
             v = kwds[self._ring._name]
         else:
             (v,) = args
+        if v is None:
+            # (Sage: f(None) is f, a constant or not)
+            return self
         from _sagebrush_lib import poly
         if _is_polynomial(v):
             ring = v._ring
@@ -1600,9 +1789,6 @@ class Polynomial:
             return int(n, 16)
         if len(self._c) <= 1 and not isinstance(v, (int, _F)):
             c0 = self._out(self._c[0] if self._c else 0)
-            if v is None:
-                # (Sage: R(c)(None) is R(c) itself)
-                return self
             nr, nc = getattr(v, "nrows", None), getattr(v, "ncols", None)
             if callable(nr) and callable(nc):
                 if nr() == nc():
