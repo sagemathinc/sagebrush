@@ -241,8 +241,8 @@ export class ChatSession {
 
   private startLocal(thread: Thread, prompt: string, agent?: string) {
     const turn_id = `turn-${id()}`;
-    // (the agent the message was bound to when it was sent or queued, else this chat's own: never the chat shown now)
-    const local = agent ?? this.host.localAgent?.(thread.id) ?? null;
+    // (the agent that runs it: its chat's own, as the message goes out; never the chat shown now)
+    const local = this.host.localAgent?.(thread.id) ?? agent ?? null;
     const turn = this.host.demo!(prompt, (d) => {
       this.emit(thread, turn_id, d);
       // (a real agent's local turn is marked as its own, as a paired one is)
@@ -282,6 +282,10 @@ export class ChatSession {
       }
       this.host.changed(false);
     } else if (this.host.demo && this.host.mayDemo(thread)) {
+      // (it goes to this chat's agent as it is now, which runs it: if the chat switched agents while it was queued,
+      //  the message and its turn are the new agent's, never the one it was queued under)
+      const now = this.host.localAgent?.(thread.id);
+      if (now) entry.agent = now;
       this.startLocal(thread, entry.text, entry.agent);
     } else {
       // (a chat a real agent was in never goes to the demo: the message waits, pending, until it's connected again)

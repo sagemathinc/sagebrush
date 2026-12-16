@@ -565,6 +565,19 @@ try {
     const reloaded = await ev(`({ threads: document.querySelectorAll('#threads .thread').length, note: [...document.querySelectorAll('.user')].some((u) => /a note to delete/.test(u.textContent)) })`);
     ok("D-delete-only-reload", reloaded.threads === 1 && !reloaded.note, "…and after a reload the deleted chat stays gone", reloaded);
   }
+  // ---- New chat from the Files page's Agents section (?new) on a first visit (empty storage): the page's own fresh chat is
+  //      the new one, never a second empty chat beside it (#16907's narrow, round 2)
+  {
+    await fresh(1400, { query: "&new" });
+    await until(`!!document.querySelector('#editor .mb')`, 20000).catch(() => {});
+    await sleep(500);
+    const first = await ev(`({ threads: document.querySelectorAll('#threads .thread').length, stored: (JSON.parse(localStorage.getItem('sagebrush-agents-preview-v1') ?? '{}').threads ?? []).length, plain: location.search.includes('new') === false })`);
+    await send("Page.reload");
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 20000).catch(() => {});
+    await sleep(500);
+    const again = await ev(`document.querySelectorAll('#threads .thread').length`);
+    ok("N-new-first", first.threads === 1 && first.stored <= 1 && first.plain && again === 1 && exceptions.length === 0, "?new on a first visit: one chat (shown, stored, and after a reload), the address made plain", { first, again, exceptions });
+  }
   // ---- #16907's narrow: Escape that closes the send menu doesn't stop the running turn; renaming a chat while a reply
   //      streams keeps the typing until Enter
   {

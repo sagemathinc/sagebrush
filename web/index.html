@@ -6265,6 +6265,8 @@ function wsSections() {
   };
   const [agents, ab] = section("side-agents", "Agents"), [files, fb] = section("side-files", "Files");
   fb.id = "ws-files-body";
+  // (the apps (desktop, phone) have no Agents page: their sidebar is the Files section alone, as before)
+  if (TAURI) { wsSidebar.append(files); return fb; }
   const go = (q) => { saveNow(); void toBoard(`/agents/${q}`, "the agents page"); };
   ab.append(el("button", { className: "ws-new", type: "button", textContent: "＋ New chat", onclick: () => go("?new") }));
   let threads = [];

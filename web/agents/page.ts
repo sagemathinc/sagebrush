@@ -1951,6 +1951,12 @@ async function openFromSide(e: Entry, how: "here" | "tab") {
 }
 $("#files-big").prepend(filesIcon());
 $("#files-big").onclick = () => void toFiles();
+// (a new chat asked for from the Files page's Agents section: the chat shown, if it is still empty (the first visit's
+//  own fresh chat, say), rather than a second empty one beside it)
+const newFromFiles = () => {
+  if (!mirrorOpen && delegateUi.showing() === null && current().entries.length === 0) { openArtifact = null; renderAll(); editor.focus(); return; }
+  $("#new").click();
+};
 $("#new").onclick = async () => {
   if (delegateUi.showing() !== null) delegateUi.close();
   // (from a mirrored conversation: nothing of this browser's to leave; it closes)
@@ -2342,7 +2348,7 @@ answerAgentsLive(() => pairing?.state === "granted", {
   release: () => void agentUi?.release(),
   // (the Files tab's Agents section: the chat chosen there, or a new chat, opened here as that tab closes)
   openChat: (id) => {
-    if (id === null) { $("#new").click(); return; }
+    if (id === null) { newFromFiles(); return; }
     if (id !== state.current && state.threads.some((t) => t.id === id)) { state.current = id; openArtifact = lastOpen(current()); save(); renderAll(); }
   },
 });
@@ -2578,7 +2584,7 @@ renderHeader();
     save();
     renderAll();
   }
-  if (q.has("new")) $("#new").click();
+  if (q.has("new")) newFromFiles();
   if (want !== null || q.has("new")) history.replaceState(history.state, "", location.pathname);
 }
 openArtifact = lastOpen(current());

@@ -57,8 +57,8 @@ export interface UserEntry {
   //  "rejected" are final)
   receipt?: "steering" | "delivered" | "queued" | "rejected";
   receipt_reason?: string;
-  // (an in-browser agent's message: the agent of its chat when it was sent or queued, bound then; the turn it starts is
-  //  credited to that agent even if the person is looking at another chat, of another agent, when it goes out)
+  // (an in-browser agent's message: its own chat's agent, bound when sent or queued and again as it goes out (the chat
+  //  switched agents meanwhile: the new one runs it); never the agent of the chat the person is looking at)
   agent?: string;
   // (a steer still without a receipt when a turn ended: no longer said to be on its way)
   settled?: boolean;
