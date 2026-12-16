@@ -20,6 +20,10 @@
     {
       "what": "Image.Image.show",
       "reason": "Pillow opens an external viewer; Sagebrush's PIL shows the image in the notebook (IPython's display)"
+    },
+    {
+      "what": "ImageFont.load_default() and text drawn without a font",
+      "reason": "Pillow 12.3.0 with FreeType gives a TrueType font there (Aileron Regular at size 10), which Sagebrush can't rasterize; Sagebrush gives Pillow's bitmap default font, ImageFont.load_default_imagefont() (courB08), so the glyphs, textbbox and textlength of default-font text are courB08's, as Pillow's are without FreeType. Text drawn with load_default_imagefont() is Pillow's, pixel for pixel (test_draw.py)"
     }
   ]
 }

@@ -985,12 +985,19 @@ def sum_(S, d):
     return _cast(r, "single" if class_(S) == "single" else "double")
 
 
+def _not_nan(v):
+    """the stored values that are not NaN: a complex value is NaN when either part is"""
+    if v.dtype.kind == "c":
+        return ~(np.isnan(v.real) | np.isnan(v.imag))
+    return ~np.isnan(v) if v.dtype.kind == "f" else np.ones(v.size, dtype=bool)
+
+
 def anyall(S, d, is_all):
-    v = S.pr.real if S.pr.dtype.kind == "c" else S.pr
+    v = S.pr
     if is_all:
         nz = np.ones(v.size, dtype=bool)
     else:
-        nz = ~np.isnan(v) if v.dtype.kind == "f" else np.ones(v.size, dtype=bool)
+        nz = _not_nan(v)
     if d == "all":
         g, size, full_n = np.zeros(v.size, dtype=_I), 1, S.m * S.n
     elif d == 1:
@@ -1096,11 +1103,16 @@ def _anyall_b(is_all):
     name = "all" if is_all else "any"
 
     def g(nargout, x, *args):
+        if len(args) > 1:
+            raise _m._err("Too many input arguments.", "MATLAB:TooManyInputs")
         if type(x) is Sparse:
             d = _dim_arg(x, args)
             if d is not None:
                 if d not in (1, 2, "all"):
-                    return _with(x, x.pr != 0, "logical") if not islogical(x) else x
+                    # (each element alone: any ignores a NaN, all counts it as nonzero)
+                    if islogical(x):
+                        return x
+                    return _with(x, x.pr != 0 if is_all else (x.pr != 0) & _not_nan(x.pr), "logical")
                 return anyall(x, d, is_all)
         return _SPARSE_OUT_FN[name](nargout, x, *args)
     return g
@@ -1956,6 +1968,17 @@ def _norm_b(nargout, x, p=None):
     return _FULL["norm"](nargout, *args)
 
 
+def _cond_b(nargout, x, p=None):
+    """cond of a sparse matrix: the page's "cond ignores any specified p value and calls condest" (NaN for an Inf
+    or NaN, as for a full one)"""
+    if type(x) is Sparse:
+        if not np.all(np.isfinite(_fvals(x))):
+            return _math.nan
+        return _condest_b(1, x)
+    args = [x] + ([] if p is None else [full(p)])
+    return _FULL["cond"](nargout, *args)
+
+
 def _normest_b(nargout, S, tol=None):
     """[nrm, count] = normest(S, tol): the 2-norm by the power method for
     the p-norm (Higham, "Accuracy and Stability of Numerical Algorithms",
@@ -2613,7 +2636,7 @@ def _register():
         if name not in _m._B:
             _m._B[name] = _m.Builtin(f, name)
             _PASS.add(name)
-    for name, f in (("eig", _eig_b), ("svd", _svd_b), ("norm", _norm_b), ("accumarray", _accumarray_b)):
+    for name, f in (("eig", _eig_b), ("svd", _svd_b), ("norm", _norm_b), ("cond", _cond_b), ("accumarray", _accumarray_b)):
         _FULL[name] = _m._B[name].f
         _NATIVE[name] = f
     for name, ok in (("zeros", True), ("ones", True), ("eye", True), ("true", True), ("false", True), ("rand", False), ("randn", False), ("randi", False),
