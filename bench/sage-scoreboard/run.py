@@ -11,7 +11,7 @@ Rows are in rows/<area>.sage.  A row is a block
     <setup statements, any number of lines>
     <one final expression, on one line>
 
-The final expression's str() is the row's output; an exception gives
+The final expression's repr() (what the notebook shows) is the row's output; an exception gives
 "!<exception type name>" (messages are not compared).  Every row runs in its
 own function, so rows don't share names.  expected/<area>.out holds Sage's
 outputs, one "<row-id>\\t<output>" line per row (newlines escaped as \\n).
@@ -65,7 +65,7 @@ def parse(area):
 PRELUDE = '''import sys as _sb_sys
 def _sb_emit(i, f):
     try:
-        s = str(f())
+        s = repr(f())
     except Exception as e:
         s = "!" + type(e).__name__
     _sb_sys.stdout.write("@@" + i + "\\t" + s.replace("\\\\", "\\\\\\\\").replace("\\n", "\\\\n") + "\\n")

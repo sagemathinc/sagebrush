@@ -77,7 +77,7 @@ poly-shift	x^5 + x^3
 poly-is-monic	(True, False)
 poly-is-constant	(True, False)
 poly-newton-raphson-free-eval-list	[0, 0, 2, 6, 12]
-poly-str	-x^3 + 1/2*x - 1
+poly-str	'-x^3 + 1/2*x - 1'
 poly-latex	x^{2} - 3x + 1
 poly-sage-input-repr-gf	x^5 + x^2 + 1
 mpoly-arith	a^2 + 2*a*b + b^2 - 2*a*c - 2*b*c + c^2

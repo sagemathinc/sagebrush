@@ -3,8 +3,8 @@ plot-bounds	(-1.0, 2.0)
 plot-ymin-ymax	(0.0, 4.0)
 plot-sum	2
 plot-list	3
-plot-options	red
-plot-legend	sin
+plot-options	'red'
+plot-legend	'sin'
 plot-function-python	Graphics object consisting of 1 graphics primitive
 plot-poly	Graphics object consisting of 1 graphics primitive
 plot-axes-labels	None

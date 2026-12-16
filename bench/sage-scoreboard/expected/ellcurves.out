@@ -36,7 +36,7 @@ ec-an	[0, 1, -2, -1, 2, 1, 2, -2, 0, -2, -2, 1, -2]
 ec-ap	[-2, -3, -2, -1, -5, -2, 0, 0]
 ec-analytic-rank	1
 ec-isogeny-class	3
-ec-cremona-label	11a1
+ec-cremona-label	'11a1'
 ec-ff-order	96
 ec-ff-points	18
 ec-ff-abelian-group	Additive abelian group isomorphic to Z/96 embedded in Abelian group of points on Elliptic Curve defined by y^2 = x^3 + 2*x + 3 over Finite Field of size 101

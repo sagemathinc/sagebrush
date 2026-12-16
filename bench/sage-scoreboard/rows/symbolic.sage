@@ -74,7 +74,7 @@ f = function('f')
 #@ inspect operands
 (x^2 + 3*x).operands()
 #@ inspect operator
-((x + 1)*(x - 1)).operator()
+((x + 1)*(x - 1)).operator()(2, 3)
 #@ inspect variables
 var('y')
 (x*y + sin(y)).variables()

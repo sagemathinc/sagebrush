@@ -32,7 +32,8 @@ A row is a block in `rows/<area>.sage`:
 <one final expression, on one unindented line>
 ```
 
-- The output is the final expression's `str()`. An exception gives
+- The output is the final expression's `repr()`, which is what the notebook
+  and the REPL show. An exception gives
   `!<exception type name>`; messages aren't compared.
 - Each row runs in its own function, so rows don't share names.
 - `<topic>` groups rows into failure clusters. Row ids are unique within the
@@ -59,7 +60,8 @@ python3 bench/sage-scoreboard/run.py --jobs 8          # score all, write result
 - Scoring needs a built CLI (`dist/src/cli.js`). Each area runs as one
   program. If that program crashes or times out, every row it didn't reach is
   rerun on its own (60 s each), so one bad row costs only itself.
-- A full scoring run is heavy: run it on a spot VM, not in the shared project.
+- A full scoring run takes about 1 CPU-minute (6 s with `--jobs 9` on 16
+  cores). Run it on a spot VM rather than in a busy shared project.
 
 ## Failure kinds
 

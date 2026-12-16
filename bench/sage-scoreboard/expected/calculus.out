@@ -52,7 +52,7 @@ desolve-second-order	_K2*cos(x) + _K1*sin(x)
 desolve-rk4	5
 laplace	2/(s^3 + 3*s^2 + 3*s + 1)
 inverse-laplace	sin(t)
-critical-points	[\nx == -1,\nx == 1\n]
+critical-points	[x == -1, x == 1]
 find-local-minimum	(-1.0, 1.0)
 minimize-scalar	0.0
 curl-divergence	(x + y + z, (-y, -z, -x))
