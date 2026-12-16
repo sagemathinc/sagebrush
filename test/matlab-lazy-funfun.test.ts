@@ -39,3 +39,20 @@ test("matlab-funfun: _matlab's stubs are exactly the built-ins _matlab_funfun re
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(r.stdout.trim(), "[] 11 11");
 });
+
+test("matlab-funfun: the function search still finds each built-in, with its documentation (Codex on #17075)", () => {
+  // (_matlab_docsearch imports MODULES to read the built-ins' documentation; a lazy module missing from it would
+  // leave these entries with empty summaries: `sagebrush --search "fminsearch simplex" --mode matlab` found nothing)
+  const names = ["fminbnd", "fminsearch", "fzero", "integral", "integral2", "integral3", "lsqnonneg", "optimget", "optimset", "quad", "quadgk"];
+  const r = spawnSync(process.execPath, [CLI, "--search", "fminsearch", "simplex", "--mode", "matlab", "--json"], { encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const hits = JSON.parse(r.stdout);
+  assert.ok(hits.some((h: { name: string; doc?: string }) => h.name === "fminsearch" && (h.doc ?? "").length > 200), r.stdout.slice(0, 400));
+  const empty: string[] = [];
+  for (const n of names) {
+    const s = spawnSync(process.execPath, [CLI, "--search", n, "--mode", "matlab", "--json"], { encoding: "utf8", timeout: 120000 });
+    const e = (JSON.parse(s.stdout) as { name: string; summary?: string; doc?: string }[]).find((h) => h.name === n);
+    if (!e || !(e.summary ?? "").trim() || !(e.doc ?? "").trim()) empty.push(n);
+  }
+  assert.deepEqual(empty, []);
+});
