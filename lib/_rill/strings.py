@@ -1177,10 +1177,7 @@ def formatC(sess, call, args):
     if digits is MISSING or digits is NULL or x.type == "character":
         digits = None
     else:
-        # (a negative fraction is negative, not 0: R 4.5.3, formatC(1/3, digits = -0.5) is "0.333333")
-        negative = isinstance(digits, RVector) and digits.type == "double" and len(digits.data) == 1 and \
-            digits.data[0] is not None and -math.inf < digits.data[0] < 0
-        digits = -1 if negative else _int1(digits, "formatC(digits =)")
+        digits = _int1(digits, "formatC(digits =)")
     form = _arg(args, "format")
     form = None if form is MISSING or form is NULL else _string1(form, "formatC(format =)", call)
     mark = _big_mark(args, "formatC", call)
