@@ -74,6 +74,23 @@ fn entry_bits(c: &[u64]) -> u64 {
     m & 1
 }
 
+/// The bits of |c|, exactly: for c < 0, |c| = !c + 1 has the bits of !c,
+/// and one more when !c is all ones (|c| a power of 2).
+fn entry_abs_bits(c: &[u64]) -> u64 {
+    if (c[c.len() - 1] as i64) >= 0 {
+        return entry_bits(c);
+    }
+    let b = (0..c.len()).rev().find(|&i| c[i] != u64::MAX).map_or(0, |i| 64 * i as u64 + (64 - (!c[i]).leading_zeros()) as u64);
+    let mut ones = 0u64;
+    for &l in c {
+        ones += (!l).trailing_ones() as u64;
+        if l != 0 {
+            break;
+        }
+    }
+    if ones >= b { b + 1 } else { b }
+}
+
 impl WRow {
     /// Entries of at most `bits` bits, with a limb of headroom.
     pub fn width_for(bits: u64) -> usize {
@@ -179,6 +196,11 @@ impl WRow {
             // (the width written from outside since: the limbs read anew)
             self.v.chunks_exact(self.w).map(entry_bits).max().unwrap_or(0)
         }
+    }
+
+    /// The bits of the largest |entry|, exactly (a scan of the limbs).
+    pub fn max_abs_bits(&self) -> u64 {
+        self.v.chunks_exact(self.w).map(entry_abs_bits).max().unwrap_or(0)
     }
 
     pub fn to_big(&self) -> Vec<BigInt> {
@@ -433,6 +455,36 @@ mod tests {
         r.narrow(2);
         assert_eq!(r.max_bits(), 65);
         assert_eq!(r.max_bits(), scan(&r));
+    }
+
+    /// `max_abs_bits` is the entries' exact size, as `BigInt::bits` reads
+    /// it, where `max_bits` may count one more for a negative entry (a
+    /// power of 2 in magnitude, or not).
+    #[test]
+    fn max_abs_bits_is_exact_for_negative_entries() {
+        let one = BigInt::from(1u8);
+        let mut xs: Vec<BigInt> = vec![BigInt::from(0u8), one.clone(), -one.clone()];
+        for k in [1usize, 2, 62, 63, 64, 65, 124, 127, 128, 129, 191] {
+            let p = one.clone() << k;
+            for x in [p.clone() - 1u8, p.clone(), p.clone() + 1u8] {
+                xs.push(-x.clone());
+                xs.push(x);
+            }
+        }
+        for x in &xs {
+            let mut r = WRow::from_big(std::slice::from_ref(x));
+            for _ in 0..2 {
+                assert_eq!(r.to_big(), vec![x.clone()]);
+                assert_eq!(r.max_abs_bits(), x.bits(), "{x} in {} limbs", r.w);
+                r.widen(r.w + 1);
+            }
+        }
+        let r = WRow::from_big(&xs);
+        assert_eq!(r.max_abs_bits(), xs.iter().map(|x| x.bits()).max().unwrap());
+        // entries filling their limbs: -2^63 and -2^127 + 1, -2^127
+        assert_eq!(entry_abs_bits(&[1 << 63]), 64);
+        assert_eq!(entry_abs_bits(&[1, 1 << 63]), 127);
+        assert_eq!(entry_abs_bits(&[0, 1 << 63]), 128);
     }
 
     /// The largest entry's bits by scanning, against which the kept value is checked.
