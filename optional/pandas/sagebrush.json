@@ -65,7 +65,7 @@
     "py/pandas/_pd_dummies.py": "47d826da61f4f0ccb14ac669eac6afe23a1da0601b321de4109f3efa97ad5de3",
     "py/pandas/_pd_errors.py": "1f36cf4c911ce48cdd627e82e9e53544a9eef3af7f22530bdaf5b0d6f840f0ec",
     "py/pandas/_pd_excel.py": "abf67e23f9349dbf7eb1d582e97a0e44c4032898507c402f234f91247a17a48f",
-    "py/pandas/_pd_frame.py": "aedb1f0d878798492458b43aea9948a79cb207b9d036f4c2b44dfb48117af22f",
+    "py/pandas/_pd_frame.py": "5a2b20d76026405af2209f6fae78282689aaae2636d7e0a0dcde7617ef5f9f4b",
     "py/pandas/_pd_frame_arith.py": "1f63cc40ecb6db37ec89871883cffdf52bce63e40a63a9677c0c5c6f83ebe5af",
     "py/pandas/_pd_groupby.py": "c9f080429ca3f76a94ed7e666457cd9ff58da8464776447e609f49e147d7b380",
     "py/pandas/_pd_index.py": "1a01c0b66962e27175bcbefce0811b0eba1cb23f71963660d0670f35c1ff0a72",

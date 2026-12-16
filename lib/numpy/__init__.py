@@ -14,7 +14,9 @@ import builtins as _builtins
 import itertools as _itertools
 import _numpy as _np
 from _numpy import ndarray, dtype
-from _pyjs_types import stands_for_c as _stands_for_c
+from _pyjs_types import stands_for_c as _stands_for_c, c_name as _c_name
+# (ndarray, a C type in NumPy: messages name it by its tp_name, 'numpy.ndarray' object has no attribute ...)
+_c_name(ndarray, "numpy.ndarray")
 try:
     from _not_yet import missing as _missing
 except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
@@ -163,9 +165,49 @@ class complexfloating(inexact):
     __slots__ = ()
 
 
+# (a scalar's operation with an object NumPy knows nothing of, as NumPy's object loop: the Python operator on the
+# scalar's plain value (np.True_ as True, an int64 as an int, a float32 as a float) and the object, whose own
+# methods answer, np.True_ + mpmath.mpf(1) is mpf('2.0'), or Python's TypeError naming the plain type. Not for an
+# object NumPy may make an array of or defer to: a sequence, a str or bytes, one with the array protocols, an
+# __array_ufunc__ or an __array_priority__, which keep the reflected operation's way)
+_PYOPS = {"add": _operator.add, "subtract": _operator.sub, "multiply": _operator.mul, "true_divide": _operator.truediv,
+          "floor_divide": _operator.floordiv, "remainder": _operator.mod, "power": _operator.pow,
+          "less": _operator.lt, "less_equal": _operator.le, "greater": _operator.gt, "greater_equal": _operator.ge,
+          "equal": _operator.eq, "not_equal": _operator.ne, "left_shift": _operator.lshift,
+          "right_shift": _operator.rshift, "bitwise_and": _operator.and_, "bitwise_or": _operator.or_,
+          "bitwise_xor": _operator.xor}
+_NO_COMPLEX_LOOP = ("floor_divide", "remainder")
+_ARRAYISH = ("__array_ufunc__", "__array_priority__", "__array__", "__array_interface__", "__array_struct__")
+
+
+def _object_operand(other):
+    # (a sequence as NumPy's array coercion finds one, PySequence_Check: __len__ and __getitem__ both, a dict not;
+    # an object with __iter__ alone, or only one of the two, a dict, is an object scalar there, whose own reflected
+    # method gets the plain value, 'int')
+    t = type(other)
+    return (not isinstance(other, (str, bytes, bytearray)) and not _builtins.any(hasattr(t, a) for a in _ARRAYISH)
+            and (isinstance(other, dict) or not (hasattr(t, "__len__") and hasattr(t, "__getitem__"))))
+
+
+def _plain(x):
+    for c in type(x).__mro__:
+        conv = _PLAIN.get(c)
+        if conv is not None:
+            return conv(x)
+    return x
+
+
 def _binop(name, rev=False):
+    pyop = _PYOPS.get(name)
+
     def f(self, other):
         if not isinstance(other, (int, float, complex, ndarray, generic)):
+            # (a complex scalar's // and %: NumPy declines them, so Python's TypeError names the scalar's own type,
+            # np.complex64(0) // None)
+            no_loop = name in _NO_COMPLEX_LOOP and isinstance(self, complex)
+            if pyop is not None and not no_loop and _object_operand(other):
+                v = _plain(self)
+                return pyop(other, v) if rev else pyop(v, other)
             return NotImplemented
         return _np.binary(name, other, self, True) if rev else _np.binary(name, self, other, True)
     f.__name__ = name
@@ -465,6 +507,15 @@ class bool(int, generic):
 bool_ = bool  # NumPy 2 calls it np.bool, with np.bool_ an alias
 
 
+def _complex_real(z, conv):
+    # (float() and int() of a NumPy complex scalar, as NumPy's nb_float and nb_int of one: its real part, with the
+    # ComplexWarning a cast to a real type gives, attributed to the caller of float() or int(); a Python complex
+    # refuses both)
+    import warnings
+    warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=3)
+    return conv(z.real)
+
+
 @_arith
 class complex128(complex, complexfloating):
     __slots__ = ()
@@ -473,6 +524,12 @@ class complex128(complex, complexfloating):
     _pyjs_numpy_scalar = False
     __hash__ = complex.__hash__
 
+    def __float__(self):
+        return _complex_real(self, float)
+
+    def __int__(self):
+        return _complex_real(self, int)
+
     def __repr__(self):
         r = complex.__repr__(self)
         return "np.complex128(%s)" % (r[1:-1] if r.startswith("(") else r)
@@ -480,20 +537,52 @@ class complex128(complex, complexfloating):
     def __str__(self):
         return complex.__repr__(self)
 
+    def __int__(self):
+        # (NumPy's: the real part's int(), with its ComplexWarning)
+        import warnings
+
+        warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=2)
+        return int(self.real)
+
+
+_NO_IMAG = object()  # (complex64's imag not given)
+
 
 @_arith
 class complex64(complex, complexfloating):
     __slots__ = ()
     __hash__ = complex.__hash__
 
-    def __new__(cls, *args, **kwargs):
-        # (each part rounded to float32, as NumPy stores it: np.complex64(1.1 + 2.2j).real is float32's 1.1)
-        z = complex.__new__(cls, *args, **kwargs)
-        re, im = _f32(z.real), _f32(z.imag)
-        if re == z.real and im == z.imag:
-            return z
-        return complex.__new__(cls, re, im)
+    def __new__(cls, *args, **kw):
+        # (each part rounded to float32, as NumPy's complex64 holds it: np.complex64(1.7) is 1.7000000476837158.
+        # Positional only, as NumPy 2.5.1's: np.complex64(real=1) raises TypeError. One argument: a list or tuple
+        # (its strings and bytes parsed as complex numbers) or an array of dimension 1 or more is an array; None is nan+nanj; bytes are
+        # parsed as a str is. Two: _c64_parts)
+        if kw:
+            raise TypeError("this function got an unexpected keyword argument '%s'" % next(iter(kw)))
+        if len(args) > 2:
+            raise TypeError("function takes at most 2 arguments (%d given)" % len(args))
+        real = args[0] if args else 0
+        imag = args[1] if len(args) == 2 else _NO_IMAG
+        if imag is _NO_IMAG:
+            if isinstance(real, (list, tuple)):
+                return asarray(_c64_texts(real), complex64)
+            if isinstance(real, ndarray) and real.ndim:
+                return asarray(real, complex64)
+            if real is None:
+                return complex.__new__(cls, _math.nan, _math.nan)
+            z = complex(real.decode("ascii") if isinstance(real, bytes) else real)
+        else:
+            z = _c64_parts(real, imag)
+        return complex.__new__(cls, _np.fround(z.real), _np.fround(z.imag))
 
+    def __float__(self):
+        return _complex_real(self, float)
+
+    def __int__(self):
+        return _complex_real(self, int)
+
+    # (repr and str as NumPy's: each part's float32 shortest digits, a trailing .0 dropped, as Python's complex)
     def __repr__(self):
         r = _c64_text(self)
         return "np.complex64(%s)" % (r[1:-1] if r.startswith("(") else r)
@@ -501,19 +590,94 @@ class complex64(complex, complexfloating):
     def __str__(self):
         return _c64_text(self)
 
+    def __int__(self):
+        # (NumPy's: the real part's int(), with its ComplexWarning; the real part single precision, as a complex64
+        # holds it: int(np.complex64(1.99999999)) is 2, int(np.complex64(16777217)) is 16777216)
+        import struct
+        import warnings
+
+        warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=2)
+        return int(struct.unpack("f", struct.pack("f", self.real))[0])
+
+
+def _c64_texts(v):
+    # (a nested list or tuple with its str and bytes items as Python complex numbers, as NumPy parses them for a
+    # complex64 array: np.complex64([b"1", b"2j"]) is [1+0j, 2j])
+    if isinstance(v, (list, tuple)):
+        return [_c64_texts(x) for x in v]
+    if isinstance(v, bytes):
+        return complex(v.decode("ascii"))
+    return complex(v) if isinstance(v, str) else v
+
+
+def _c64_parts(real, imag):
+    # np.complex64(real, imag) as NumPy 2.5.1 behaves: real's complex value + imag*1j, where real may be a NumPy
+    # complex (a complex64 scalar, a 0-d array) or an object with __complex__ and __float__ or __index__, whose
+    # complex conversion is kept (x with __complex__ 3+4j and __float__ 3.0: np.complex64(x, 2) is 3+6j), and a NumPy
+    # complex imag gives its real part with a ComplexWarning (np.complex64(1, np.complex64(2j)) is 1+0j); None, a
+    # str, bytes, a Python complex (a complex128 too) or an object with no __float__ or __index__ raise TypeError.
+    # Signed zeros: the imaginary part is imag itself for a real that is a Python or NumPy real scalar or an object
+    # converted by __float__ or __index__, and the sum real.imag + imag otherwise, a 0-d real array's imaginary part
+    # being +0 (np.complex64(np.array(-1.), -0.) is -1+0j, NumPy's; np.complex64(-1., -0.) is -1-0j)
+    def bad():
+        raise TypeError("Could not convert arguments into a complex scalar. '%r' given." % ((real, imag),))
+
+    def part(v, keep_imag):
+        if isinstance(v, ndarray) and v.ndim == 0:
+            if v.dtype.kind == "O":
+                # (a 0-d object array: its element converted as NumPy converts the array, complex() for the real
+                # part (a complex element's imaginary part kept, a real one's +0), float() for the imaginary part:
+                # np.complex64(np.array(np.complex64(3+4j), dtype=object), 2) is 3+6j)
+                e = v[()]
+                if e is None:
+                    bad()
+                return complex(e) if keep_imag else float(e)
+            if v.dtype.kind == "c":
+                if not keep_imag:
+                    raise TypeError("float() argument must be a string or a real number, not 'complex'")
+                return complex(v[()])
+            v = v[()]
+            if keep_imag:
+                return complex(float(v), 0.0)
+        if isinstance(v, complex64):
+            if keep_imag:
+                return complex(v)
+            import warnings
+            warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=4)
+            return complex(v).real
+        if v is None or isinstance(v, (str, bytes, complex)):
+            bad()
+        t = type(v)
+        # (a __complex__ of the object's own classes: not one the float or int type may carry)
+        if keep_imag and not isinstance(v, generic) and _builtins.any("__complex__" in c.__dict__ for c in t.__mro__
+                                                                    if c not in (_builtins.float, _builtins.int, _builtins.object)):
+            if not (hasattr(t, "__float__") or hasattr(t, "__index__")):
+                bad()
+            return complex(v)
+        try:
+            return float(v)
+        except TypeError:
+            bad()
+
+    re = part(real, True)
+    im = part(imag, False)
+    return complex(re.real, re.imag + im) if isinstance(re, complex) else complex(re, im)
+
+
+def _c64_part(v, sign):
+    t = _np.format_f32(v)
+    if t.endswith(".0"):
+        t = t[:-2]
+    elif ".0e" in t:
+        t = t.replace(".0e", "e")
+    return "+" + t if sign and not t.startswith("-") else t
+
 
 def _c64_text(z):
-    """complex's repr of z with each part in float32's shortest digits (NumPy's: 3.0000002+0j, not
-    3.000000238418579+0j): no '.0' on an integral part, and no parentheses for a positive zero real part."""
-    def part(x):
-        s = _np.format_f32(x)
-        return s[:-2] if s.endswith(".0") else s
     re, im = z.real, z.imag
-    ims = part(im)
     if re == 0 and _math.copysign(1.0, re) > 0:
-        return ims + "j"
-    sign = "" if ims.startswith("-") else "+"
-    return "(%s%s%sj)" % (part(re), sign, ims)
+        return _c64_part(im, False) + "j"
+    return "(%s%sj)" % (_c64_part(re, False), _c64_part(im, True))
 
 
 True_ = bool_(True)
@@ -528,6 +692,7 @@ for _name, _cls in (("float64", float64), ("float32", float32), ("complex128", c
     _np.register_scalar(_name, _cls)
 _np.register_scalar("complex64", complex64)
 _np.register_str(str_)
+
 
 
 class object_(generic):
@@ -1454,7 +1619,15 @@ class ufunc:
         else:
             if out is not None:
                 _out_cast(self.__name__, self._result_dtype(args), out, casting)
-            r = self._apply(args)
+            if out is not None or where is not True:
+                # (out's and the where= mask's layouts, which complex64 multiply's kernel follows as NumPy's loop does)
+                _np.out_hint(out[0] if isinstance(out, tuple) else out, None if where is True else asarray(where))
+                try:
+                    r = self._apply(args)
+                finally:
+                    _np.out_hint(None)
+            else:
+                r = self._apply(args)
         if dtype is not None:
             r = asarray(r)
             if r.dtype != dt:
@@ -4648,7 +4821,10 @@ def searchsorted(a, v, side="left", sorter=None):
     if vv is None:
         vv = asarray(v)
     res = [f(a, x) for x in vv.ravel().tolist()]
-    return array(res, dtype=int64).reshape(vv.shape) if vv.ndim else int64(res[0])
+    if not vv.ndim:
+        return int64(res[0])
+    # (an empty v: a new empty array, NumPy's all-zero strides, not reshape's)
+    return array(res, dtype=int64).reshape(vv.shape) if res else empty(vv.shape, int64)
 
 
 def _unique_axis(ar, axis, return_index, return_inverse, return_counts):
@@ -4669,7 +4845,9 @@ def _unique_axis(ar, axis, return_index, return_inverse, return_counts):
         order = order[argsort(rows[order, j])]
     s = rows[order]
     flags = concatenate([ones(_builtins.min(n, 1), bool_), (s[1:] != s[:-1]).any(axis=1)]) if n else zeros(0, bool_)
-    u = moveaxis(a[order[flags]].reshape((int(flags.sum()),) + shape[1:]), 0, axis)
+    # (through the flat rows, as NumPy's: an empty result has reshape's strides, np.unique(np.empty((0, 3)), axis=0)'s
+    # (24, 8), not a new empty array's (0, 0))
+    u = moveaxis(a[order[flags]].ravel().reshape((int(flags.sum()),) + shape[1:]), 0, axis)
     if not (return_index or return_inverse or return_counts):
         return u
     res = [u]
@@ -4996,7 +5174,9 @@ def interp(x, xp, fp, left=None, right=None, period=None):
                                    _interp_part(v, xp_l[j], xp_l[j + 1], y0.imag, y1.imag, True)))
             else:
                 res.append(_interp_part(v, xp_l[j], xp_l[j + 1], fp_l[j], fp_l[j + 1]))
-    r = array(res, dtype=complex128 if cplx else float64).reshape(xs.shape)
+    # (an empty x: a new empty array, NumPy's all-zero strides, not reshape's)
+    dt = complex128 if cplx else float64
+    r = array(res, dtype=dt).reshape(xs.shape) if res else empty(xs.shape, dt)
     return r if r.ndim else r[()]
 
 
@@ -7190,6 +7370,128 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
     if a.ndim < ndmin:
         a = atleast_1d(a) if ndmin == 1 else atleast_2d(a)
     return a.T if unpack else a
+
+# (NumPy's scalars have the ndarray reductions and round, as a 0-d array of their value: np.int64(10).sum(),
+# x.mean(), x.round(1), and T, nbytes, itemsize; an integer's real, imag and conjugate exact; set on each concrete
+# class; a 0-d result is the scalar, as NumPy's. Here, once ndarray has all its methods. The other ndarray methods
+# (take, clip, ravel, repeat, ...) answer differently on a 0-d array here and are left out.
+# Each method takes the positional arguments and keywords checked against NumPy's (_SCALAR_METHODS); out= and where=
+# and the rest are refused by name rather than answered differently)
+def _errstate_raises():
+    """Whether np.errstate has any mode 'raise' or 'call', or one that isn't a plain str (whose comparisons could run
+    user code): the scalar methods refuse then"""
+    return _builtins.any(type(v) is not str or str.__eq__(v, "raise") or str.__eq__(v, "call") for v in geterr().values())
+
+
+def _plain_arg(v):
+    """Whether a scalar method's axis, keepdims, ddof or decimals argument is of a builtin or NumPy scalar type by
+    exact type (or a tuple of such ints): no user hook (__index__, __ge__, ...) can run while the method computes, so
+    the error state checked before it holds throughout"""
+    t = type(v)
+    if v is None or _builtins.any(t is k for k in _DTYPE_TYPES):
+        return True
+    return t is tuple and _builtins.all(_builtins.any(type(e) is k for k in (_builtins.int,) + _INT_SCALARS) for e in v)
+
+
+def _scalar_via_0d(name, npos, kws):
+    def f(self, *args, **kwargs):
+        if len(args) > npos or _builtins.any(k not in kws for k in kwargs):
+            raise NotImplementedError("numpy: %s.%s() with %s is not supported yet" % (
+                type(self).__name__, name, "these arguments" if len(args) > npos else ", ".join(k + "=" for k in kwargs if k not in kws)))
+        pos = len(args) > 1 and name in ("mean", "prod", "std", "sum", "var")
+        # (the messages name no argument's type: its __name__ could run user code)
+        for i, v in enumerate(args):
+            if not (pos and i == 1) and not _plain_arg(v):
+                raise NotImplementedError("numpy: %s.%s() with this argument is not supported yet (None, a bool, int or "
+                                          "float, or a tuple of ints is)" % (type(self).__name__, name))
+        for k, v in kwargs.items():
+            if k != "dtype" and not _plain_arg(v):
+                raise NotImplementedError("numpy: %s.%s(%s=) of this value is not supported yet (None, a bool, int or "
+                                          "float, or a tuple of ints is)" % (type(self).__name__, name, k))
+        if "keepdims" in kwargs and type(kwargs["keepdims"]) is not _builtins.bool:
+            # (NumPy's TypeError for None or np.bool_ as keepdims; refused here, not answered)
+            raise NotImplementedError("numpy: %s.%s(keepdims=) other than True or False is not supported yet"
+                                      % (type(self).__name__, name))
+        if "ddof" in kwargs and type(kwargs["ddof"]) is not _builtins.int and _builtins.any(
+                type(kwargs["ddof"]) is k for k in _INT_SCALARS):
+            # (a NumPy integer ddof as its int: the 0-d array's var would promote a float32's result to float64)
+            kwargs["ddof"] = _builtins.int(kwargs["ddof"])
+        if _errstate_raises():
+            # (NumPy raises FloatingPointError, or calls the handler, on an overflow or invalid value here; the 0-d
+            # array's reductions don't follow np.errstate yet, so refused by name rather than a silent inf or nan)
+            raise NotImplementedError("numpy: %s.%s() under np.errstate(...='raise') or 'call' is not supported yet"
+                                      % (type(self).__name__, name))
+        dt = kwargs.get("dtype", args[1] if pos else None)
+        if dt is not None:
+            t = type(dt)
+            if not (t is str or _builtins.any(t is k for k in _DTYPE_CLASSES) or
+                    _builtins.any(dt is k for k in _DTYPE_TYPES)):
+                # (a str or dtype by exact type, or one of the scalar types by identity: anything else may carry a
+                # .dtype, which NumPy reads once or twice by the method (a str subclass's, a class's through its
+                # metaclass, a user's scalar subclass's): refused by name)
+                raise NotImplementedError("numpy: %s.%s(dtype=) of a %s is not supported yet (a dtype, type or str "
+                                          "is)" % (type(self).__name__, name, type(dt).__name__))
+            # (resolved once and passed on resolved)
+            dt = dtype(dt)
+            if dt.kind == "c":
+                # (a complex dtype: NumPy's complex product and sums of an infinity differ from a 0-d array's here)
+                raise NotImplementedError("numpy: %s.%s() with a complex dtype is not supported yet" % (type(self).__name__, name))
+            if "dtype" in kwargs:
+                kwargs["dtype"] = dt
+            else:
+                args = args[:1] + (dt,) + args[2:]
+        r = getattr(array(self), name)(*args, **kwargs)
+        if _errstate_raises():
+            # (again after the call: an argument's __index__ or __float__ may have changed the error state)
+            raise NotImplementedError("numpy: %s.%s() under np.errstate(...='raise') or 'call' is not supported yet"
+                                      % (type(self).__name__, name))
+        return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
+    f.__name__ = name
+    return f
+
+
+def _scalar_attr_0d(name):
+    def g(self):
+        r = getattr(array(self), name)
+        return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
+    return property(g)
+
+
+# (name: positional arguments taken, keywords taken)
+_RED = ("axis", "dtype", "keepdims")
+_SCALAR_METHODS = {
+    "all": (1, ("axis", "keepdims")), "any": (1, ("axis", "keepdims")), "argmax": (1, ("axis", "keepdims")),
+    "argmin": (1, ("axis", "keepdims")), "max": (1, ("axis", "keepdims")), "mean": (2, _RED),
+    "min": (1, ("axis", "keepdims")), "prod": (2, _RED), "round": (1, ("decimals",)), "std": (2, _RED + ("ddof",)),
+    "sum": (2, _RED), "var": (2, _RED + ("ddof",))}
+_INT_SCALARS = tuple(_g[_n] for _n in _INT_NAMES)
+_DTYPE_TYPES = (_builtins.float, _builtins.int, _builtins.complex, _builtins.bool, float64, float32, complex128,
+                complex64, bool_) + _INT_SCALARS
+# (the classes of NumPy's own dtype objects, by identity: np.dtype itself, or one class per dtype as NumPy 2's)
+_DTYPE_CLASSES = tuple({type(dtype(_k)) for _k in _DTYPE_TYPES[4:]} | {dtype})
+for _cls in (float64, float32, complex128, complex64, bool_) + _INT_SCALARS:
+    for _m, (_npos, _kws) in _SCALAR_METHODS.items():
+        if not hasattr(ndarray, _m):
+            continue
+        # (left out where NumPy's result differs from a 0-d array's here: np.bool_'s round (float16), a complex prod of
+        # an infinity (NumPy multiplies by 1+0j); an integer's conj and conjugate are exact, below)
+        if (_cls is bool_ and _m == "round") or (_cls in (complex128, complex64) and _m in ("prod", "cumprod")):
+            continue
+        setattr(_cls, _m, _scalar_via_0d(_m, _npos, _kws))
+    if _cls is bool_ or _cls in _INT_SCALARS:
+        # (exact, past 2**53 too, where a 0-d int64 array (doubles here) can't hold the value: the value itself, and
+        # a zero of its type)
+        _cls.real = property(lambda self: self)
+        _cls.imag = property(lambda self: type(self)(0))
+        _cls.conj = _cls.conjugate = lambda self: self
+        _attrs = ("T", "nbytes", "itemsize")
+    else:
+        # (a float or complex scalar keeps its builtin base's real, imag and conjugate, as on master)
+        _attrs = ("T", "nbytes", "itemsize")
+    for _a in _attrs:
+        if hasattr(ndarray, _a):
+            setattr(_cls, _a, _scalar_attr_0d(_a))
+
 
 from numpy import linalg, random, fft, testing  # noqa: E402
 
