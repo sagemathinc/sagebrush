@@ -156,6 +156,16 @@ export class Machine extends CoreMachine {
       }
     }
   }
+  // (a counter as LaTeX prints it, \the<counter>, read through: other \the's in it, \arabic, \alph, \Alph, \roman,
+  //  \Roman of counters, each a mark with its value that the renderer's formats print (labelFill); anything else: its
+  //  arabic value. \thesection.\arabic{exercise} is 1.1)
+  theText(name) {
+    const val = (c) => { const r = this.counterReg(c); return r >= 0 ? this.regGet(r) : 0; };
+    let t = "\\the" + name + " ";
+    for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
+    t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + val(c.trim()) + "\u0002").trim();
+    return /[\\{}]/.test(t) ? String(val(name)) : t;
+  }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
   endGroup(kind) { if (kind === "brace") this.mark({ k: "c" }); super.endGroup(kind); }
@@ -582,17 +592,7 @@ export class Machine extends CoreMachine {
       const numbered = !star && Number.isFinite(level) && level <= depth && cr >= 0;
       if (numbered) this.stepCounterRef(name);
       // (a counter of its own printed as LaTeX prints it, \the<counter>: \thesection.\arabic{exercise} is 1.1)
-      let num = "";
-      if (!own && numbered) {
-        // (\the<c> read through: other \the's in it, \arabic, \alph, \Alph, \roman, \Roman of counters; anything else:
-        //  its arabic value)
-        const val = (c) => { const r = this.counterReg(c); return r >= 0 ? this.regGet(r) : 0; };
-        let t = "\\the" + name + " ";
-        for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
-        // (each format of a counter as a mark, its value, the renderer's formats print it: labelFill)
-        t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + val(c.trim()) + "\u0002").trim();
-        num = /[\\{}]/.test(t) ? String(val(name)) : t;
-      }
+      const num = !own && numbered ? this.theText(name) : "";
       this.mark(Object.assign({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, runin }, own ? (Number.isFinite(level) ? { lvl: level } : {}) : { num }));
       const B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125);
       this.pushList([B].concat(style, [B], arg, [E, E, this.csTok("sb@eot")]));
@@ -680,6 +680,13 @@ export class Machine extends CoreMachine {
       out.push(def, cs, B, this.csTok("@nil"), E);
       this.pushList(out);
     });
+    // \refstepcounter: the core's, and the counter's new value and its \the marked for the renderer, so a \label after it
+    //  is that counter's, as LaTeX's \@currentlabel is (\theexercise, 1.1), not the section's before it
+    { const f = core("refstepcounter");
+      P.prim("refstepcounter", function (t) {
+        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        const r = this.counterReg(name); if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r), num: this.theText(name) });
+      }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
     // (sections, figures, tables, equations, footnotes, enumerate's items) follows it (astra4's fidelity digest, gap 1)
     for (const nm of ["setcounter", "addtocounter"]) {

@@ -211,5 +211,18 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   check(/<a class="ref" href="#ht-t"><span style="font-size:0\.7500em">text<\/span><\/a>/.test(L("{\\large \\hyperlink{t}{\\small text}}")), "{\\large \\hyperlink{t}{\\small text}}: 0.75 of \\large, 0.9 of the text", L("{\\large \\hyperlink{t}{\\small text}}"));
 }
 
+// ---- \refstepcounter: a \label after it is that counter's, its \the as LaTeX prints it, not the section's before it (#16825)
+{
+  const sh = (h) => text(h.replace(/<span class="katex-mathml">[\s\S]*?<\/span>(?=<span class="katex-html")/g, ""));
+  const a = sh(doc("\\newcounter{ex}[section]\\renewcommand{\\theex}{\\thesection.\\arabic{ex}}", "\\section{X}\\refstepcounter{ex}\\label{e}After: $\\ref{e}$, \\ref{e}."));
+  check(a.includes("After: 1.1, 1.1."), "\\refstepcounter{ex} then \\label: \\ref is \\theex, 1.1, in text and math", a);
+  const b = sh(doc("\\newcounter{ex}\\renewcommand{\\theex}{\\Roman{ex}}", "\\refstepcounter{ex}\\refstepcounter{ex}\\label{e}See \\ref{e}."));
+  check(b.includes("See II."), "\\theex as \\Roman: II", b);
+  const c = sh(doc("\\newcounter{ex}", "\\section{S}\\label{s}\\refstepcounter{ex}\\label{e}[\\ref{s}][\\ref{e}]"));
+  check(c.includes("[1][1]") && !/\?\?/.test(c), "a section's label before the \\refstepcounter stays the section's", c);
+  const d = sh(doc("\\newcounter{ex}[section]\\renewcommand{\\theex}{\\thesection.\\arabic{ex}}", "\\section{X}\\refstepcounter{ex}\\refstepcounter{ex}\\label{e}\\section{Y}\\refstepcounter{ex}\\label{f}[\\ref{e}][\\ref{f}]"));
+  check(d.includes("[1.2][2.1]"), "reset within its section: 1.2, then 2.1", d);
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the kernel's internals in a preamble, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
