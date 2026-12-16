@@ -321,9 +321,10 @@ function runParallel(runs, workers, target) {
 }
 
 // The flake quarantine (scripts/quarantine.mjs, test/quarantine.json): a web entry's suite (its script) is skipped, all
-// its runs, in a pull request's and a merge group's run, the gate; every other run (the nightly long tier, a push, a
-// dispatch, a run here) runs it, as does SB_QUARANTINE=off.  {keep, skipped: [{run, entry}]}
-export const GATE_EVENTS = new Set(["pull_request", "merge_group"]);
+// its runs, in a pull request's, a merge group's and a push's run (the gate, and master's and next's pushes: no flaky
+// test turns them red, William, Dec 13 2026); every other run (the nightly long tier, a dispatch, a run here) runs it,
+// as does SB_QUARANTINE=off.  {keep, skipped: [{run, entry}]}
+export const GATE_EVENTS = new Set(["pull_request", "merge_group", "push"]);
 export function quarantined(runs, list, env = process.env) {
   if (!GATE_EVENTS.has(env.GITHUB_EVENT_NAME) || env.SB_QUARANTINE === "off") return { keep: runs, skipped: [] };
   const web = new Map(list.filter((e) => e.suite === "web").map((e) => [e.name, e]));
