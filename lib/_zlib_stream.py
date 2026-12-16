@@ -158,7 +158,9 @@ class Compress:
         flg = (0 if (lv < 2 or strategy >= 2) else 1 if lv < 6 else 2 if lv == 6 else 3) << 6
         if zdict:
             flg |= 0x20
-        flg |= (31 - (cmf * 256 + flg) % 31) % 31
+        # (FCHECK as zlib's deflate.c computes it, 31 - header % 31 with no outer % 31: a pair that is already a
+        # multiple of 31 gets 31, 0x3f with FDICT and FLEVEL 0)
+        flg |= 31 - (cmf * 256 + flg) % 31
         self._zhead = bytes((cmf, flg)) + (zlib.adler32(zdict).to_bytes(4, "big") if zdict else b"")
         # (zlib's deflate.c: XFL 2 for level 9, 4 for the fastest levels and strategies, else 0)
         self._xfl = 2 if level == 9 else 4 if (0 <= level <= 1 or strategy >= 2) else 0
