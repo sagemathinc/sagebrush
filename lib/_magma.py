@@ -1975,24 +1975,28 @@ def _writable_in(v):
     from v while a whole level fits _WRITABLE_BUDGET (its containers counted first, none recorded past the
     budget; at most one more is held while counting). Tuples and sets are looked through but not listed: no write
     goes into them in place."""
-    ids, seen, level = set(), {id(v)}, [v]
+    # Use the visited set itself for the result. On a large level, a separate result and another set
+    # for the next level can exhaust a small heap while the previous collection's listing is still cached.
+    seen, skip, level = {id(v)}, [], [v]
     while level:
-        for x in level:
-            if isinstance(x, _WRITABLE):
-                ids.add(id(x))
-        # (the next level, counted before it is kept: a level that would pass the budget is not made at all)
         room = _WRITABLE_BUDGET - len(seen)
-        new, nxt = set(), []
+        nxt = []
+        for x in level:
+            if not isinstance(x, _WRITABLE):
+                skip.append(id(x))
         for x in level:
             for y in _parts_to_look_at(x):
-                if id(y) not in seen and id(y) not in new:
-                    new.add(id(y))
+                key = id(y)
+                if key not in seen:
+                    if len(nxt) == room:
+                        # This level does not fit. Undo just its additions, leaving all earlier levels intact.
+                        seen.difference_update(skip, (id(z) for z in nxt))
+                        return seen
+                    seen.add(key)
                     nxt.append(y)
-                    if len(new) > room:
-                        return ids
-        seen |= new
         level = nxt
-    return ids
+    seen.difference_update(skip)
+    return seen
 
 
 def _loop_iter(s):

@@ -186,6 +186,30 @@ test("successive loops over new collections keep no more listings than one budge
   assert.equal(r.stdout, "75000\n150000\n225000\n300000\n375000\n450000\n", r.stdout + r.stderr);
 });
 
+test("loop listings keep whole levels and evict the least recently used listing only past the total allowance", () => {
+  const { spawnSync } = require("node:child_process");
+  // The tuple counts once towards the walk but is never writable. Its children fit together or neither does.
+  const py = [
+    "import _magma as m",
+    "a, b = m.MSeq([1]), m.MSeq([2])",
+    "pair = m.MTuple((a, b))",
+    "rows = m.MList([pair, pair])",
+    "m._WRITABLE_BUDGET = 3",
+    "print(m._writable_in(rows) == {id(rows)})",
+    "m._WRITABLE_BUDGET = 4",
+    "print(m._listing(rows) == {id(rows), id(a), id(b)})",
+    "x, y = m.MSeq([3]), m.MSeq([4])",
+    "m._listing(x)",
+    "print([e[0] for e in m._LISTED] == [id(x), id(rows)])",
+    "m._listing(rows)",
+    "m._listing(y)",
+    "print([e[0] for e in m._LISTED] == [id(y), id(rows)])",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  assert.equal(r.stdout, "True\nTrue\nTrue\nTrue\n", r.stdout + r.stderr);
+});
+
 test("an inner loop that writes and breaks early lists its collection once, not on every entry", () => {
   const { spawnSync } = require("node:child_process");
   // 3000 entries of an inner loop over 3000 rows, each writing an unrelated accumulator and leaving at once: the
