@@ -2003,7 +2003,8 @@ def _polynomial_roots(re, ring, im):
                 # (more digits until each root's factor is decided: a root near the real axis,
                 # x^8*(x + I/2^196), needs more than 60 (Codex review of #13442))
                 rs, d = _separated_roots(f, digits)
-                takes = [_norm_member(parts, *z, 10**d) for z in rs]
+                # (each z is a disk (re, im, radius): its center decides)
+                takes = [_norm_member(parts, z[0], z[1], 10**d) for z in rs]
                 if None not in takes or digits > 4000:
                     break
                 digits *= 2
