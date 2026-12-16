@@ -56,3 +56,5 @@ show('jordan positional no subdivide', lambda: matrix(QQ, 2, [2, 0, 0, 1]).jorda
 show('ZZ row_space membership', lambda: (vector(ZZ, [1, 0]) in matrix(ZZ, 2, [2, 0, 0, 1]).row_space(), vector(ZZ, [1, 0]) in matrix(ZZ, 2, [2, 0, 0, 1]).column_space(), vector(ZZ, [2, 0]) in matrix(ZZ, 2, [2, 0, 0, 1]).row_space(), vector(QQ, [1/2, 0]) in matrix(ZZ, 2, [1, 0, 0, 1]).row_space()))
 show('ZZ kernel membership', lambda: (vector(QQ, [1/2, -1, 1/2]) in matrix(ZZ, 2, 3, [2, 4, 6, 1, 1, 1]).right_kernel(), vector(ZZ, [2, -4, 2]) in matrix(ZZ, 2, 3, [2, 4, 6, 1, 1, 1]).right_kernel()))
 show('LU tall dimensions', lambda: [M.dimensions() for M in matrix(QQ, 40, 1, [1] * 40).LU()])
+show('jordan explicit ring', lambda: [(J.base_ring(), J.is_invertible()) for J in (matrix(ZZ, 2, [2, 0, 0, 1]).jordan_form(base_ring=ZZ), matrix(ZZ, 2, [2, 0, 0, 1]).jordan_form(ZZ), matrix(ZZ, 2, [2, 0, 0, 1]).jordan_form(base_ring=QQ), matrix(QQ, 2, [2, 0, 0, 1]).jordan_form(base_ring=ZZ))])
+show('jordan explicit ring 1x1', lambda: [matrix(R, 1, [2]).jordan_form(base_ring=S).base_ring() for R in (ZZ, QQ) for S in (ZZ, QQ)])

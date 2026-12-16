@@ -48,3 +48,5 @@ jordan positional no subdivide -> [2 0] / [0 1]
 ZZ row_space membership -> (False, False, True, False)
 ZZ kernel membership -> (False, True)
 LU tall dimensions -> [(40, 40), (40, 40), (40, 1)]
+jordan explicit ring -> [(Rational Field, True), (Rational Field, True), (Rational Field, True), (Rational Field, True)]
+jordan explicit ring 1x1 -> [Integer Ring, Integer Ring, Rational Field, Rational Field]

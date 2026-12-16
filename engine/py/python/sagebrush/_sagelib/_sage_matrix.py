@@ -2250,8 +2250,9 @@ class Matrix:
                     J[i + t][i + t + 1] = 1
             i += size
             lines.append(i)
-        # (over the fraction field, as Sage's, but for a 0 x 0 or 1 x 1 matrix, which keeps its ring)
-        B = base_ring if base_ring in (_sa().QQ, _sa().ZZ) else (self._base if n <= 1 else _sa().QQ)
+        # (over the fraction field, as Sage's, but for a 0 x 0 or 1 x 1 matrix, which keeps its ring; an explicit
+        # base_ring, ZZ or QQ, doesn't change that, as in Sage)
+        B = self._base if n <= 1 else _sa().QQ
         out = Matrix(B, J, n)
         if subdivide and len(blocks) > 1:
             out.subdivide(lines[:-1], lines[:-1])
