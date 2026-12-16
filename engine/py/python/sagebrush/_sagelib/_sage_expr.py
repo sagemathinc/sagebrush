@@ -995,66 +995,8 @@ class Expression:
             return _one("rel", _relop(self._op()[0][4:]), _expr(self.lhs().n())._s, _expr(self.rhs().n())._s)
         if self._names():
             return self._n_partial()
-        if digits is not None or (prec is not None and int(prec) != 53):
-            # any precision: _sage_real evaluates the expression tree
-            import _sage_real
-            return _sage_real.N(self, prec, digits)
         import _sage_real
-        value = _sage_real._certified_n(self, 53)
-        if value is not None:
-            return value
-        if _arc_hyp_shape(self):
-            # (arctanh or arccosh of an exact rational or an infinity, maybe times a rational, by the MP
-            # evaluator, as Sage's values: exactly near the pole, arctanh(1 + 2^-53) is finite, and past
-            # the doubles, arccosh(-2^1024); the doubles gave +infinity and -infinity (audit B1901). Any
-            # other expression keeps the double evaluator: routing every expression that names them
-            # broke complex and nested arguments and sums (Codex's review of #9978))
-            import _sage_real
-            return _sage_real.N(self, 53)
-        re, im = _call("n", _lower_special(self._s))
-        re, im = float(re), float(im)
-        if re != re or im != im:
-            # NaN from the doubles can be an overflow inside the expression
-            # (n(10^400*pi): inf*pi is taken as complex): the 53-bit MP
-            # evaluation decides; where it fails too, the doubles' NaN stays
-            import _sage_real
-            import _sage_lang
-            try:
-                v = _sage_real.evaluate(self, 53, _sage_lang._rr_mp())
-            except (NotImplementedError, TypeError, ValueError, ArithmeticError):
-                v = None
-            if isinstance(v, _sage_real.RealNumberMP) and v._special != "nan":
-                from sage_all import RR
-                return RR(v)
-            if isinstance(v, _sage_real.ComplexNumberMP) and "nan" not in (v.real()._special, v.imag()._special):
-                # (CC's numbers are doubles: an error, not NaN)
-                raise NotImplementedError("the value %s is past the range of CC's numbers, which are doubles in Sagebrush" % (v,))
-        if im == 0:
-            from _sage_lang import RealNumber
-            if re == re and not _NORMAL_MIN < abs(re) < _INF:
-                # an infinity, a zero or a subnormal double: RR's value may
-                # be past the doubles (n(exp(1000))), so the expression is
-                # evaluated in the 53-bit MP field, operation by operation as
-                # Sage evaluates it in RR (n(pi^-700) is RR(pi)^-700); where
-                # that is not available, an error rather than a wrong value
-                import _sage_real
-                import _sage_lang
-                from sage_all import RR
-                try:
-                    # (in RR's own MP field, whose arithmetic stays MP)
-                    v = _sage_real.evaluate(self, 53, _sage_lang._rr_mp())
-                except NotImplementedError as err:
-                    if _re.search(r"(?:^|\{)z", self._s):
-                        # (with a complex number in it, the expression is
-                        # CC's, whose numbers are doubles: as before)
-                        return RealNumber(re)
-                    raise NotImplementedError("the value of %s in RR (the doubles give %r): %s" % (self, re, err))
-                if not isinstance(v, _sage_real.RealNumberMP):
-                    raise NotImplementedError("the value of %s in RR: the doubles give %r, the MP evaluation %s" % (self, re, v))
-                return RR(v)
-            return RealNumber(re)
-        from _sage_matrix import ComplexNumber
-        return ComplexNumber(re, im)
+        return _sage_real.N(self, prec, digits)
 
     def _n_partial(self):
         # numerical approximation of the constants of an expression with variables
@@ -1886,9 +1828,9 @@ class Expression:
             (-I + 1, 3*I + 2)
         """
         if not self.is_numeric() and self.is_constant():
-            box = _call("enclose_ball", self._s, "53")
-            if box and box[0] != "retry":
-                return _enclosed_conjugate(self)
+            # Keep the operation symbolic even when the first rectangle
+            # straddles a cut. Conjugate the result of each refinement.
+            return _one("fun", "conjugate", self._s)
         return self.real() - Expression(_call("const", "I")[0]) * self.imag()
 
     def abs(self):
@@ -1947,25 +1889,6 @@ Expression.__module__ = "sage.symbolic.expression"
 Expression._defined_in = "_sage_expr"
 
 
-def _enclosed_conjugate(e):
-    """Exact conjugate after a successful complex ball enclosure.
-
-    The supported functions commute with conjugation off their cuts,
-    which the enclosure has excluded. The only nonreal leaves are
-    Gaussian rationals. Replace them simultaneously, without the
-    numerical fallback of real() and imag().
-    """
-    stack, pairs = [e._s], []
-    while stack:
-        s = stack.pop()
-        op = _call("operator", s)
-        if op[0] == "complex":
-            pairs.extend((s, _call("fun", "conjugate", s)[0]))
-        else:
-            stack.extend(op[1:])
-    return _one("subs", e._s, *pairs) if pairs else e
-
-
 def _real_imag(e, k):
     # exact for numbers; otherwise numerical when the expression is constant
     if e._names():
@@ -1994,15 +1917,6 @@ def _real_imag(e, k):
         return parts[k]
     c = complex(e)
     return _expr(c.imag if k else c.real)
-
-
-def _arc_hyp_shape(e):
-    """Whether e is arctanh(a) or arccosh(a), a an exact rational or an infinity, or a rational multiple
-    of one."""
-    op = e._op()
-    if op[0] == "mul" and len(op) == 3 and op[1].startswith("n"):
-        return _arc_hyp_shape(Expression(op[2]))
-    return len(op) == 2 and op[0] in ("fun:arctanh", "fun:arccosh") and (op[1].startswith("n") or op[1] in ("c+", "c-"))
 
 
 def _arc_hyp_parts(e):
@@ -3122,7 +3036,7 @@ _MP_SYMBOLIC = {
 
 def _lower_special(s):
     """s with every special-function call without symbols replaced by its
-    numerical value (for n(): the engine's own numerics stop at them)."""
+    numerical value for explicit float and complex conversion."""
     if not _SPECIAL_RE.search(s):
         return s
     rules = []
@@ -4740,7 +4654,7 @@ _FUNCTION_DOCS = {
     'psi': """psi(x), the digamma function Gamma'(x)/Gamma(x), and psi(n, x), its
     n-th derivative (the polygamma function): exact at integers and
     half-integers, numerical (lib/_special.py) at floats for psi(x) and
-    by n() for psi(n, x), as in Sage.
+    by explicit conversion to RR for psi(n, x).
 
     EXAMPLES::
 
@@ -4748,7 +4662,7 @@ _FUNCTION_DOCS = {
         (-euler_gamma, -euler_gamma + 25/12, psi(1/3))
         sage: psi(1, 1), psi(2, 1), psi(3, 1/2)
         (1/6*pi^2, -2*zeta(3), pi^4)
-        sage: psi(2.5), psi(1, 2.5).n()
+        sage: psi(2.5), RR(psi(1, 2.5))
         (0.703156640645243, 0.490357756100235)
         sage: psi(x).diff(x), psi(1, x).diff(x)
         (psi(1, x), psi(2, x))
@@ -4768,7 +4682,7 @@ _FUNCTION_DOCS = {
         sage: log_gamma(-3/2).n(100)  # sagebrush only
         Traceback (most recent call last):
         ...
-        NotImplementedError: log_gamma of a negative real at more than 53 bits is not available in sagebrush yet""",
+        NotImplementedError: cannot certify numerical approximation of log_gamma""",
     'zeta': """The Riemann zeta function: exact at even positive and nonpositive
     integers, numerical (lib/_special.py) at floats, real or complex.
 
@@ -4776,7 +4690,7 @@ _FUNCTION_DOCS = {
 
         sage: zeta(2), zeta(4), zeta(0), zeta(-1), zeta(3)
         (1/6*pi^2, 1/90*pi^4, -1/2, -1/12, zeta(3))
-        sage: zeta(3).n()
+        sage: RR(zeta(3))
         1.20205690315959
         sage: zeta(x).diff(x)
         zetaderiv(1, x)

@@ -40,7 +40,7 @@ print(N(tan(pi/2+1/10^40), 10))
 `);
 });
 
-test("complex rectangles, exact ties, the cut and unsupported functions", () => {
+test("complex rectangles, exact ties, the cut and real inverse functions", () => {
   const out = sage(`
 z = (2+17*I)/19
 for x in (sqrt(z), exp(z), log(z), sin(z), cos(z), tan(z), arctan(z), (z+pi)^-2, (z+e)^(z+1/7)):
@@ -168,4 +168,134 @@ print(N(d+1/10^40))
 1.00000000000000e-40*I
 1.00000000000000e-40
 `);
+});
+
+// Sage 10.10 at 1200 and 2400 bits, rounded to 53 (80 for cosh).
+test("principal values and conjugation survive unresolved cuts", () => {
+  assert.equal(sage(`
+print(N(log(-1+10^-40)))
+print(N(sqrt(-pi)+10^-40))
+print(N((-pi)^(1/3)))
+print(N(conjugate(sqrt(-pi))+10^-40))
+for s in (-1, 1):
+    z = log(-1+s*I*(exp(10^-40)-1))
+    print(N(conjugate(z)))
+`), `-1.00000000000000e-40 + 3.14159265358979*I
+1.00000000000000e-40 + 1.77245385090552*I
+0.732295943780762 + 1.26837378080488*I
+1.00000000000000e-40 - 1.77245385090552*I
+5.00000000000000e-81 + 3.14159265358979*I
+5.00000000000000e-81 - 3.14159265358979*I
+`);
+});
+
+test("hyperbolic and inverse functions refine with the enclosing expression", () => {
+  assert.equal(sage(`
+print(N(cosh(10^-10)-1,80))
+print((arcsin(10^-10)-10^-10).n())
+print(numerical_approx(cos(10^-40)-1+I*arcsin(1/3)))
+print(N(sinh(10^-10)-10^-10))
+print(N(tanh(10^-10)-10^-10))
+print(N(arccos(10^-10)-pi/2))
+print(N(cosh(1+I)), N(sinh(1+I)), N(tanh(1+I)))
+`), `5.0000000000000000000042e-21
+1.66666666666667e-31
+-5.00000000000000e-81 + 0.339836909454122*I
+1.66666666666667e-31
+-3.33333333333333e-31
+-1.00000000000000e-10
+0.833730025131149 + 0.988897705762865*I 0.634963914784736 + 1.29845758141598*I 1.08392332733869 + 0.271752585319512*I
+`);
+});
+
+test("unsupported calls refuse the whole approximation by name", () => {
+  assert.equal(sage(`
+for z in (cos(10^-40)-1+I*erf(1), zeta(3)+cos(10^-40)-1, arctan(2*I), arcsin(1+I)):
+    try:
+        print(z.n())
+    except NotImplementedError as err:
+        print(err)
+`), `cannot certify numerical approximation of erf
+cannot certify numerical approximation of zeta
+cannot certify numerical approximation of arctan
+cannot certify numerical approximation of arcsin
+`);
+});
+
+test("bound the zero proof before expansion or radical identification", () => {
+  // Time the calls inside the interpreter, excluding process startup.
+  assert.equal(sage(`
+import time
+for x in ((sin(1)^2+cos(1)^2)^1000000-1, sqrt(1+I/10^60)-1, 1+I*(sqrt(1+I/10^60)-1)):
+    start = time.perf_counter()
+    v = N(x)
+    print(v, time.perf_counter()-start < 1)
+`), `0.000000000000000 True
+1.25000000000000e-121 + 5.00000000000000e-61*I True
+1.00000000000000 + 1.25000000000000e-121*I True
+`);
+});
+
+// Original symbolic inputs from the inverse hyperbolic fixture. Use
+// composition for the two identities and the exact real continuations
+// at ±sqrt(2), where Sage 10.10's real evaluation prints NaN.
+test("inverse hyperbolic identities and complex continuations", () => {
+  assert.equal(sage(`
+print(tanh(arctanh(2)).n())
+print(cosh(arccosh(-2)).n())
+print(arctanh(sqrt(2)).n(100))
+print(arccosh(-sqrt(2)).n(100))
+print(N(arcsin(1-10^-40)-pi/2))
+print(N(arccos(1-10^-40)))
+print(N(arccos(2)), N(arccos(-2)), N(arccos(1+10^-40)))
+print(N(arctanh(1+10^-40)))
+print(N(log(-1+10^-40)+I*(-pi+10^-100)))
+`), `2.00000000000000
+-2.00000000000000
+0.88137358701954302523260932498 + 1.5707963267948966192313216916*I
+-0.88137358701954302523260932498 + 3.1415926535897932384626433833*I
+-1.41421356237310e-20
+1.41421356237310e-20
+1.31695789692482*I 3.14159265358979 - 1.31695789692482*I 1.41421356237310e-20*I
+46.3982754501609 + 1.57079632679490*I
+-1.00000000000000e-40 + 1.00000000000000e-100*I
+`);
+});
+
+test("symbolic special functions without enclosures refuse by name at 53 and 100 bits", () => {
+  assert.equal(sage(`
+for z, name in (
+    (gamma(1+I), "gamma"),
+    (log_gamma(1+I), "log_gamma"),
+    (psi(1+I), "psi"),
+    (psi(1, 2.5), "psi"),
+    (psi(2, 1), "zeta"),
+    (zeta(3), "zeta"),
+    (zeta(1/2), "zeta"),
+    (zeta(1/2+14*I), "zeta"),
+    (zeta(I), "zeta"),
+    ((2*zeta(3)+1), "zeta"),
+    (hurwitz_zeta(3, 1/3), "hurwitz_zeta"),
+    (beta(1/3, 1/3), "beta"),
+    (erf(1+I), "erf"),
+    (erfc(1+I), "erfc"),
+    (erfi(1), "erfi"),
+    (erfinv(1/2), "erfinv"),
+    (exp_integral_e1(1+I), "exp_integral_e1"),
+    (dilog(I), "dilog"),
+    (polylog(3, 1/2), "polylog"),
+    (lambert_w(1), "lambert_w"),
+    (lambert_w(1+I), "lambert_w"),
+    (elliptic_kc(1/2), "elliptic_kc"),
+    (beta(1+I,-1-I), "beta"),
+    (arccosh(2)+erf(1), "erf"),
+    (log_gamma(-3/2), "log_gamma"),
+):
+    for approx in (z.n, z.numerical_approx, lambda: N(z, 100)):
+        try:
+            print(approx())
+        except NotImplementedError as err:
+            if str(err) != "cannot certify numerical approximation of " + name:
+                print(err)
+`), "");
 });

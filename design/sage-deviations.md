@@ -67,3 +67,86 @@ The `RR(...)` forms in [test_exp_field](../sage-tests/test_exp_field.deviations.
 and [test_rr_range](../sage-tests/test_rr_range.deviations.md) reproduce Sage
 10.10's evaluation path. [test/sage-certified-n.test.ts](../test/sage-certified-n.test.ts)
 pins the original symbolic inputs against the high-precision reference.
+
+### Cuts and cancellation
+
+For a strictly negative real input with an exactly zero imaginary part,
+the argument is π. A rectangle crossing the cut needs more precision.
+Conjugation reflects the result rectangle, so it also works when the
+first rectangle meets the cut. The reference below uses the two working
+precisions above. The inverse compositions are exact identities. The
+real parts at ±√2 use ±log(1+√2). For x > 1, arccos(x) uses
+i log(x+√(x²−1)), consistent with π/2−arcsin(x).
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `N(log(-1+10^-40))` | `3.14159265358979*I` | `-1.00000000000000e-40 + 3.14159265358979*I` |
+| `N(sqrt(-pi)+10^-40)` | `1.08531496757392e-16 + 1.77245385090552*I` | `1.00000000000000e-40 + 1.77245385090552*I` |
+| `N(cosh(10^-10)-1,80)` | `4.9994796222704992669228e-21` | `5.0000000000000000000042e-21` |
+| `N(arcsin(10^-10)-10^-10)` | `0.000000000000000` | `1.66666666666667e-31` |
+| `N(cos(10^-40)-1+I*arcsin(1/3))` | `0.339836909454122*I` | `-5.00000000000000e-81 + 0.339836909454122*I` |
+| `N(conjugate(log(-1-I*(exp(10^-40)-1))))` | `-3.14159265358979*I` | `5.00000000000000e-81 + 3.14159265358979*I` |
+| `N(sqrt(1+I/10^60)-1)` | `5.00000000000000e-61*I` | `1.25000000000000e-121 + 5.00000000000000e-61*I` |
+| `N(sinh(10^-10)-10^-10)` | `0.000000000000000` | `1.66666666666667e-31` |
+| `N(tanh(10^-10)-10^-10)` | `0.000000000000000` | `-3.33333333333333e-31` |
+| `N(arccos(10^-10)-pi/2)` | `-1.00000008274037e-10` | `-1.00000000000000e-10` |
+| `N(conjugate(sqrt(-pi))+10^-40)` | `1.08531496757392e-16 - 1.77245385090552*I` | `1.00000000000000e-40 - 1.77245385090552*I` |
+| `N(1+I*(sqrt(1+I/10^60)-1))` | `1.00000000000000` | `1.00000000000000 + 1.25000000000000e-121*I` |
+| `N(sin(1)^2+cos(1)^2-1+I/10^40)` | `1.11022302462516e-16 + 1.00000000000000e-40*I` | `1.00000000000000e-40*I` |
+| `N(conjugate(log(-1+I*(exp(10^-40)-1))))` | `-3.14159265358979*I` | `5.00000000000000e-81 - 3.14159265358979*I` |
+| `N(log(-1+10^-40)+I*(-pi+10^-100))` | `1.00000000000000e-100*I` | `-1.00000000000000e-40 + 1.00000000000000e-100*I` |
+| `N(conjugate(log(-1+10^-40)))` | `-3.14159265358979*I` | `-1.00000000000000e-40 - 3.14159265358979*I` |
+| `N(arcsin(1-10^-40)-pi/2)` | `0.000000000000000` | `-1.41421356237310e-20` |
+| `N(arccos(1-10^-40))` | `0.000000000000000` | `1.41421356237310e-20` |
+| `tanh(arctanh(2)).n()` | `2.00000000000000 + 1.83697019872103e-16*I` | `2.00000000000000` |
+| `cosh(arccosh(-2)).n()` | `-2.00000000000000 - 2.12115047744981e-16*I` | `-2.00000000000000` |
+| `arctanh(sqrt(2)).n(100)` | `NaN` | `0.88137358701954302523260932498 + 1.5707963267948966192313216916*I` |
+| `arccosh(-sqrt(2)).n(100)` | `NaN` | `-0.88137358701954302523260932498 + 3.1415926535897932384626433833*I` |
+| `arccos(-2).n()` | `NaN` | `3.14159265358979 - 1.31695789692482*I` |
+| `arccos(1+10^-40).n()` | `0.000000000000000` | `1.41421356237310e-20*I` |
+| `arccos(2).n()` | `NaN` | `1.31695789692482*I` |
+
+### Calls without a certified enclosure
+
+An unsupported call anywhere in a constant expression raises
+`NotImplementedError` naming the operation. This includes complex
+arcsine and arccosine away from the real axis, arctangent on its cut,
+and special functions without a ball implementation. Gamma, log gamma
+and digamma have enclosures on the positive real axis.
+[The special function fixture](../sage-tests/test_special.sage) keeps
+the original numerical comparisons through explicit field or complex
+conversion. [The inverse hyperbolic fixture](../sage-tests/test_arctanh_b1901_scope.sage)
+uses field operations to reproduce the residuals and NaNs. The symbolic
+calls have separate assertions in the certified approximation tests.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `N(gamma(1+I))` | `0.498015668118356 - 0.154949828301811*I` | `NotImplementedError` (gamma) |
+| `N(log_gamma(1+I))` | `-0.650923199301856 - 0.301640320467533*I` | `NotImplementedError` (log_gamma) |
+| `N(psi(1+I))` | `0.0946503206224770 + 1.07667404746858*I` | `NotImplementedError` (psi) |
+| `N(psi(1, 2.5))` | `0.490357756100235` | `NotImplementedError` (psi) |
+| `N(psi(2, 1))` | `-2.40411380631919` | `NotImplementedError` (zeta) |
+| `N(zeta(3))` | `1.20205690315959` | `NotImplementedError` (zeta) |
+| `N(zeta(1/2))` | `-1.46035450880959` | `NotImplementedError` (zeta) |
+| `N(zeta(1/2+14*I))` | `0.0222411426099936 - 0.103258123266450*I` | `NotImplementedError` (zeta) |
+| `N(zeta(I))` | `0.00330022368532410 - 0.418155449141322*I` | `NotImplementedError` (zeta) |
+| `N((2*zeta(3)+1))` | `3.40411380631919` | `NotImplementedError` (zeta) |
+| `N(hurwitz_zeta(3, 1/3))` | `27.5610611997008` | `NotImplementedError` (hurwitz_zeta) |
+| `N(beta(1/3, 1/3))` | `5.29991625085635` | `NotImplementedError` (beta) |
+| `N(erf(1+I))` | `1.31615128169795 + 0.190453469237835*I` | `NotImplementedError` (erf) |
+| `N(erfc(1+I))` | `-0.316151281697948 - 0.190453469237835*I` | `NotImplementedError` (erfc) |
+| `N(erfi(1))` | `1.65042575879754` | `NotImplementedError` (erfi) |
+| `N(erfinv(1/2))` | `0.476936276204470` | `NotImplementedError` (erfinv) |
+| `N(exp_integral_e1(1+I))` | `0.000281624451981418 - 0.179324535039359*I` | `NotImplementedError` (exp_integral_e1) |
+| `N(dilog(I))` | `-0.205616758356028 + 0.915965594177219*I` | `NotImplementedError` (dilog) |
+| `N(polylog(3, 1/2))` | `0.537213193608040` | `NotImplementedError` (polylog) |
+| `N(lambert_w(1))` | `0.567143290409784` | `NotImplementedError` (lambert_w) |
+| `N(lambert_w(1+I))` | `0.656966069230436 + 0.325450339413415*I` | `NotImplementedError` (lambert_w) |
+| `N(elliptic_kc(1/2))` | `1.85407467730137` | `NotImplementedError` (elliptic_kc) |
+| `N(beta(1+I,-1-I))` | `0.000000000000000` | `NotImplementedError` (beta) |
+| `N(arccosh(2)+erf(1))` | `2.15965868987453` | `NotImplementedError` (erf) |
+| `N(zeta(3)+cos(10^-40)-1)` | `1.20205690315959` | `NotImplementedError` (zeta) |
+| `N(cos(10^-40)-1+I*erf(1))` | `0.842700792949715*I` | `NotImplementedError` (erf) |
+| `N(arcsin(1+I))` | `0.666239432492515 + 1.06127506190504*I` | `NotImplementedError` (arcsin) |
+| `N(arctan(2*I))` | `1.57079632679490 + 0.549306144334055*I` | `NotImplementedError` (arctan) |
+| `N(log_gamma(-3/2))` | `0.860047015376481 - 6.28318530717959*I` | `NotImplementedError` (log_gamma) |

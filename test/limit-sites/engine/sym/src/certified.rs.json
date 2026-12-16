@@ -1,23 +1,23 @@
 {
- "engine/sym/src/certified.rs ::  :: Unsupported, #0": {
+ "engine/sym/src/certified.rs ::  :: Unsupported(String), #0": {
   "class": "none",
   "owner": "symbolic numerical evaluation",
-  "reason": "Outside the domain of certified evaluation the original numerical evaluator remains available."
+  "reason": "Refuse operations without an enclosure instead of evaluating at a point."
  },
  "engine/sym/src/certified.rs ::  :: use Miss::{Retry, Unsupported}; #0": {
   "class": "none",
   "owner": "symbolic numerical evaluation",
-  "reason": "Outside the domain of certified evaluation the original numerical evaluator remains available."
+  "reason": "Distinguish a named refusal from a request to refine."
  },
  "engine/sym/src/certified.rs ::  :: use sagebrush_poly::{Budget, FactorLimit}; #0": {
   "class": "none",
   "owner": "symbolic numerical evaluation",
   "reason": "Pass the existing work and memory budget through the expression tree."
  },
- "engine/sym/src/certified.rs :: bounds :: Err(Unsupported) => vec![], #0": {
-  "class": "none",
+ "engine/sym/src/certified.rs :: bounds :: Err(Unsupported(name)) => crate::err::not_implemented(format!(\"cannot certify numerical approximation of {name}\")), #0": {
+  "class": "coverage",
   "owner": "symbolic numerical evaluation",
-  "reason": "Outside the domain of certified evaluation the original numerical evaluator remains available."
+  "reason": "Refuse operations without an enclosure instead of evaluating at a point."
  },
  "engine/sym/src/certified.rs :: bounds :: let _scratch = budget.reserve(Some(128 * (64 + p.div_ceil(8)))).unwrap_or_else(|e| refuse(e)); #0": {
   "class": "2",
@@ -52,6 +52,11 @@
   "owner": "symbolic numerical evaluation",
   "reason": "Pass the existing work and memory budget through the expression tree."
  },
+ "engine/sym/src/certified.rs :: bounds :: prove_zero(e, &mut z, p, &budget); #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Pass the work and memory budget through the zero proof."
+ },
  "engine/sym/src/certified.rs :: bounds :: wire.push(budget.reserve(Some(gap)).unwrap_or_else(|e| refuse(e))); #0": {
   "class": "2",
   "disposition": {
@@ -62,15 +67,15 @@
   "owner": "symbolic numerical evaluation",
   "reason": "Charge live ball arithmetic storage against the engine memory share."
  },
- "engine/sym/src/certified.rs :: eval :: _ => return Err(Unsupported), #0": {
-  "class": "none",
+ "engine/sym/src/certified.rs :: eval :: Kind::Fun(f, _) => return Err(Unsupported(f.name())), #0": {
+  "class": "coverage",
   "owner": "symbolic numerical evaluation",
-  "reason": "Outside the domain of certified evaluation the original numerical evaluator remains available."
+  "reason": "Refuse operations without an enclosure instead of evaluating at a point."
  },
- "engine/sym/src/certified.rs :: eval :: _ => return Err(Unsupported), #1": {
-  "class": "none",
+ "engine/sym/src/certified.rs :: eval :: _ => return Err(Unsupported(\"this expression\".into())), #0": {
+  "class": "coverage",
   "owner": "symbolic numerical evaluation",
-  "reason": "Outside the domain of certified evaluation the original numerical evaluator remains available."
+  "reason": "Refuse operations without an enclosure instead of evaluating at a point."
  },
  "engine/sym/src/certified.rs :: eval :: budget.debit(limbs.checked_mul(limbs).and_then(|n| n.checked_mul(terms))).unwrap_or_else(|e| refuse(e)); #0": {
   "class": "3",
@@ -87,11 +92,6 @@
   "owner": "symbolic numerical evaluation",
   "reason": "Pass the existing work and memory budget through the expression tree."
  },
- "engine/sym/src/certified.rs :: eval :: if zero(&x.re) && x.im.abs().sub(&Ball::one(), p).is_positive() { Unsupported } else { Retry } #0": {
-  "class": "none",
-  "owner": "symbolic numerical evaluation",
-  "reason": "Outside the domain of certified evaluation the original numerical evaluator remains available."
- },
  "engine/sym/src/certified.rs :: eval :: let _held = budget.reserve(Some(6 * (64 + 8 * limbs))).unwrap_or_else(|e| refuse(e)); #0": {
   "class": "2",
   "disposition": {
@@ -107,10 +107,50 @@
   "owner": "symbolic numerical evaluation",
   "reason": "Pass the existing work and memory budget through the expression tree."
  },
- "engine/sym/src/certified.rs :: eval :: let mut acc = child(it.next().ok_or(Unsupported)?)?; #0": {
+ "engine/sym/src/certified.rs :: expansion :: fn expansion(e: &Expr, p: u64, budget: &Budget) -> Option<u64> { #0": {
   "class": "none",
   "owner": "symbolic numerical evaluation",
-  "reason": "Outside the domain of certified evaluation the original numerical evaluator remains available."
+  "reason": "Pass the work and memory budget through the zero proof."
+ },
+ "engine/sym/src/certified.rs :: expansion :: let cost = |t| expansion(t, p, budget); #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Pass the work and memory budget through the zero proof."
+ },
+ "engine/sym/src/certified.rs :: expansion :: let z = eval(b, p, budget).ok()?; #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Pass the work and memory budget through the zero proof."
+ },
+ "engine/sym/src/certified.rs :: prove_zero :: budget.debit(Some(pairs)).ok()?; #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "symbolic numerical evaluation",
+  "reason": "Skip expansion if its estimated work exceeds the host budget."
+ },
+ "engine/sym/src/certified.rs :: prove_zero :: fn prove_zero(e: &Expr, z: &mut CBall, p: u64, budget: &Budget) { #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Pass the work and memory budget through the zero proof."
+ },
+ "engine/sym/src/certified.rs :: prove_zero :: let held = budget.reserve(Some(bytes)).ok()?; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "symbolic numerical evaluation",
+  "reason": "Skip the optional zero proof if the expansion does not fit the memory share."
+ },
+ "engine/sym/src/certified.rs :: prove_zero :: let terms = expansion(x, p, budget)?.checked_mul(2)?; #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Pass the work and memory budget through the zero proof."
  },
  "engine/sym/src/certified.rs :: refuse :: fn refuse(e: FactorLimit) -> ! { #0": {
   "class": "2+3",
@@ -125,9 +165,14 @@
   "owner": "symbolic numerical evaluation",
   "reason": "Use the engine budget for one enclosure and propagate a refusal to the caller."
  },
- "engine/sym/src/certified.rs :: slit :: if zero(&z.im) && z.re.is_negative() { Unsupported } else { Retry } #0": {
-  "class": "none",
+ "engine/sym/src/certified.rs :: unary :: _ => return Err(Unsupported(f.name())), #0": {
+  "class": "coverage",
   "owner": "symbolic numerical evaluation",
-  "reason": "Outside the domain of certified evaluation the original numerical evaluator remains available."
+  "reason": "Refuse operations without an enclosure instead of evaluating at a point."
+ },
+ "engine/sym/src/certified.rs :: unary :: return Err(Unsupported(f.name())), #0": {
+  "class": "coverage",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Refuse operations without an enclosure instead of evaluating at a point."
  }
 }
