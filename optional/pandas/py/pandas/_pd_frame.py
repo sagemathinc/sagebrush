@@ -851,6 +851,13 @@ class DataFrame(object):
     # --- reductions --------------------------------------------------------
 
     def _pd_reduce(self, op, axis, skipna, numeric_only, kwargs, min_count=0):
+        try:
+            hash(axis)
+        except TypeError:
+            # (pandas looks the axis up in a dict: CPython's message)
+            t = type(axis)
+            t = t.__name__ if t.__module__ == "builtins" else "%s.%s" % (t.__module__, t.__name__)
+            raise TypeError("cannot use '%s' as a dict key (unhashable type: '%s')" % (t, t)) from None
         R.check_args("DataFrame.%s" % op, axis, kwargs, min_count, (None, 0, "index", 1, "columns"))
         keep = [j for j, c in enumerate(self._pd_cols)
                 if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
@@ -883,7 +890,9 @@ class DataFrame(object):
         float32 float64).  With no rows: sum the promotion of each column's
         sum dtype (int8 with uint8: int64 with uint64, float64), the others
         float64.  An unsigned sum is uint64 in pandas, a dtype not in the
-        subset: refused."""
+        subset: refused.  mean sums in pandas' block order: _pd_mean_rows."""
+        if op == "mean" and not isinstance(skipna, (bool, np.bool_)):
+            raise ValueError('For argument "skipna" expected type bool, received type %s.' % type(skipna).__name__)
         n = len(self)
         if op == "count":
             counts = np.zeros(n, dtype=np.int64)
@@ -904,7 +913,6 @@ class DataFrame(object):
             d = _promoted(ds)
         if op == "sum" and d.startswith("uint"):
             raise _unsupported("DataFrame.sum(axis=1) of unsigned integer columns (pandas gives uint64)")
-        vals = [R.reduce_column(Column(d, np.array([c._pd_values[i] for c in sel], dtype=d)), op, skipna) for i in range(n)]
         if d in FLOATS:
             rd = d if d == "float32" or op != "mean" else "float64"
         elif op == "mean":
@@ -913,7 +921,62 @@ class DataFrame(object):
             rd = "int64"
         else:
             rd = d
+        if op == "mean" and n and sel:
+            return Series._pd_new(Column(rd, self._pd_mean_rows(sel, rd, skipna)), self._pd_index.copy())
+        vals = [R.reduce_column(Column(d, np.array([c._pd_values[i] for c in sel], dtype=d)), op, skipna) for i in range(n)]
         return Series._pd_new(Column(rd, np.array([float(v) if rd in FLOATS else v for v in vals], dtype=rd)), self._pd_index.copy())
+
+    def _pd_mean_rows(self, sel, d, skipna):
+        """The mean of each row of the (numeric) columns sel in the dtype d, as pandas 3.1.0 (measured on the oracle,
+        black box): the columns are summed in d block by block, pandas' blocks being one per dtype of the columns
+        the constructor consolidated (_pd_block, or of a frame whose layout is unknown), one per column added or
+        replaced since, and one of a transposed frame's columns (_pd_rowblk), in the order of the blocks' first
+        columns; within a block, a single row, or a block whose rows are contiguous, by NumPy's pairwise sum, else
+        left to right; then the blocks' sums left to right, from +0.0 (so a row of -0.0 has mean 0.0).  Missing
+        values count as 0 and are not counted unless skipna=False; a row with no values is NaN."""
+        n = len(self)
+        rows = {id(c) for c in self._pd_rowblk or ()}
+        blk = self._pd_block if self._pd_block is not None else self._pd_parts
+        own = None if blk is None else {id(c) for c in blk}
+        one = self._pd_one_block()
+        groups = {}
+        for c in sel:
+            if id(c) in rows:
+                key = (1, None, True)
+            elif (own is not None and id(c) not in own) or (rows and not one):
+                # (a column added or replaced since: a block of its own; with a transposed block, every column
+                # outside it was set since, unless a deep copy consolidated them)
+                key = (2, id(c), False)
+            else:
+                key = (0, c.dtype, False)
+            groups.setdefault(key, []).append(c._pd_values.astype(d))
+        total = np.zeros(n, dtype=d)
+        cnt = np.zeros(n, dtype=d)
+        for key, vals in groups.items():
+            pairwise = key[2]
+            for v in vals:
+                miss = v != v
+                if skipna and bool(miss.any()):
+                    # (pandas fills a C-ordered copy of a block holding a missing value: summed pairwise when it
+                    # is the only block and there are fewer than 6 rows, which pandas reduces transposed, else left
+                    # to right)
+                    v[miss] = 0.0
+                    pairwise = len(groups) == 1 and n < 6
+                cnt = cnt + (~miss).astype(d)
+            if n == 1 or pairwise:
+                part = np.stack(vals, axis=1).sum(axis=1)
+            else:
+                part = vals[0]
+                for v in vals[1:]:
+                    part = part + v
+            total = total + part
+        if not skipna:
+            cnt = np.full(n, float(len(sel)), dtype=d)
+        none = cnt == 0
+        cnt[none] = 1.0
+        out = (total / cnt).astype(d)
+        out[none] = float("nan")
+        return out
 
     def _pd_reduce_all(self, op, skipna, sel):
         """A reduction over both axes (axis=None) of the columns sel: one
@@ -1490,6 +1553,10 @@ class DataFrame(object):
         if columns is not None:
             keep = CB.keep_positions(out._pd_columns, columns, errors)
             out = DataFrame._pd_new([out._pd_cols[j].copy() for j in keep], CB.kept_index(out._pd_columns, keep), out._pd_index.copy())
+            if len(keep) < 2 or all(b - a == keep[1] - keep[0] for a, b in zip(keep, keep[1:])):
+                # (pandas' drop keeps a slice of a block as a view, its rows still contiguous; other columns it
+                # splits out one by one)
+                self._pd_carry_rowblk(out, keep)
         if index is not None:
             keep = CB.keep_positions(out._pd_index, index, errors)
             out = DataFrame._pd_new([c.take(keep) for c in out._pd_cols], out._pd_columns.copy(), CB.kept_index(out._pd_index, keep))
