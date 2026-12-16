@@ -85,6 +85,10 @@ let INPUT_RESOLVE = null, INPUT_JOB = null;
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
 const INPUT_NEST = 16;
 
+// (the counters the renderer numbers itself; SECTIONS, of those, the ones the machine steps alike)
+const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
+const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
+const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
 export class Machine extends CoreMachine {
   constructor(opts) {
     super(Object.assign({}, opts, { known: ALL_KNOWN }));
@@ -168,6 +172,21 @@ export class Machine extends CoreMachine {
         default: f.li += clen; f.st = 1; this.charge(1); this.countSrc(f, tstart); return mkChar(cat, c);
       }
     }
+  }
+  // (a counter as LaTeX prints it, \the<counter>, read through: other \the's in it, \arabic, \alph, \Alph, \roman,
+  //  \Roman of counters, each a mark with its value that the renderer's formats print (labelFill); anything else: its
+  //  arabic value. \thesection.\arabic{exercise} is 1.1)
+  resetByRenderer(name) {
+    for (const p of RENDER_OWNED) if (!SECTIONS.has(p) && (this.getS("cl:" + p)?.data ?? []).includes(name)) return true;
+    return false;
+  }
+  theText(name) {
+    const val = (c) => { const r = this.counterReg(c); return r >= 0 ? this.regGet(r) : 0; };
+    let t = "\\the" + name + " ";
+    for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
+    // (a counter the renderer numbers itself, an item's, a figure's: its name, the renderer's value filled in)
+    t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + (RENDER_OWNED.has(c.trim()) && !SECTIONS.has(c.trim()) ? "@" + c.trim() : val(c.trim())) + "\u0002").trim();
+    return /[\\{}]/.test(t) ? String(val(name)) : t;
   }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
@@ -612,17 +631,7 @@ export class Machine extends CoreMachine {
       const numbered = !star && Number.isFinite(level) && level <= depth && cr >= 0;
       if (numbered) this.stepCounterRef(name);
       // (a counter of its own printed as LaTeX prints it, \the<counter>: \thesection.\arabic{exercise} is 1.1)
-      let num = "";
-      if (!own && numbered) {
-        // (\the<c> read through: other \the's in it, \arabic, \alph, \Alph, \roman, \Roman of counters; anything else:
-        //  its arabic value)
-        const val = (c) => { const r = this.counterReg(c); return r >= 0 ? this.regGet(r) : 0; };
-        let t = "\\the" + name + " ";
-        for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
-        // (each format of a counter as a mark, its value, the renderer's formats print it: labelFill)
-        t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + val(c.trim()) + "\u0002").trim();
-        num = /[\\{}]/.test(t) ? String(val(name)) : t;
-      }
+      const num = !own && numbered ? this.theText(name) : "";
       this.mark(Object.assign({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, runin }, own ? (Number.isFinite(level) ? { lvl: level } : {}) : { num }));
       const B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125);
       this.pushList([B].concat(style, [B], arg, [E, E, this.csTok("sb@eot")]));
@@ -710,6 +719,22 @@ export class Machine extends CoreMachine {
       out.push(def, cs, B, this.csTok("@nil"), E);
       this.pushList(out);
     });
+    // \refstepcounter: the core's, and the counter's new value and its \the marked for the renderer, so a \label after it
+    //  is that counter's, as LaTeX's \@currentlabel is (\theexercise, 1.1), not the section's before it
+    // \stepcounter of a figure's, a table's, an equation's or a footnote's counter: the renderer's numbering steps with it,
+    //  as LaTeX's does (a caption after \stepcounter{figure} is the next one; \thefigure in a \the reads it)
+    { const f = core("stepcounter");
+      P.prim("stepcounter", function (t) {
+        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        if (STEP_FOLLOWED.has(name) && this.counterReg(name) >= 0) this.mark({ k: "ctrstep", name });
+      }); }
+    //  (a counter the renderer numbers itself, a section's, an item's, an equation's, is left to it, as before; so is one
+    //  reset by such a counter other than a section's, [enumi] or [figure], whose value here doesn't follow the renderer's)
+    { const f = core("refstepcounter");
+      P.prim("refstepcounter", function (t) {
+        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        if (!RENDER_OWNED.has(name) && this.counterReg(name) >= 0 && !this.resetByRenderer(name)) this.mark({ k: "rsc", name, num: this.theText(name) });
+      }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
     // (sections, figures, tables, equations, footnotes, enumerate's items) follows it (astra4's fidelity digest, gap 1)
     for (const nm of ["setcounter", "addtocounter"]) {
