@@ -379,6 +379,16 @@ export function typeName(x: any): string {
   return t.$tpName ?? t.$name;
 }
 
+// x's type as CPython's %T formats it (_PyType_GetFullyQualifiedName): a C type's tp_name, else the class's
+// module and qualified name, the module left out for builtins and __main__ ('mpmath.matrices.matrices.matrix')
+export function fullTypeName(x: any): string {
+  const t: any = typeOf(x);
+  if (t.$tpName !== undefined) return t.$tpName;
+  const dm = t.$dict?.get("__module__");
+  const m = typeof dm === "string" ? dm : t.$module;
+  return typeof m !== "string" || m === "builtins" || m === "__main__" ? t.$qualname ?? t.$name : `${m}.${t.$qualname ?? t.$name}`;
+}
+
 export function isinstance(x: any, cls: PyType): boolean {
   if (cls === T.object) return true;
   return typeOf(x).$mro.includes(cls);
@@ -894,13 +904,24 @@ export function getattrOpt(o: any, name: string): any {
   }
 }
 
+// (types.ts: whether an instance's classes' __dict__ descriptor is cleared, sys._clear_type_descriptors; then
+// "__dict__" is an ordinary name of its attributes, as CPython's generic getattr, setattr and delattr find no
+// descriptor for it, while super() and a saved descriptor still reach object's and the class's own)
+let dictClearedOf: (o: any) => boolean = () => false;
+export function setDictClearedOf(f: (o: any) => boolean): void {
+  dictClearedOf = f;
+}
+const plainDictName = (o: any, name: string, d: any): boolean =>
+  name === "__dict__" && d !== undefined && d === T.object.$dict.get("__dict__") && hasInstanceDict(o) && dictClearedOf(o);
+
 // (hook false: object.__getattribute__ itself, CPython's
 // PyObject_GenericGetAttr, which never calls __getattr__; the slot does,
 // once. A class as the object: its own __dict__ is its instance dict, read
 // raw)
 export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook = true): any {
   if (reservedName(name)) return getattr(o, name, dflt);
-  const d = lookupType(t, name);
+  let d = lookupType(t, name);
+  if (plainDictName(o, name, d)) d = undefined;
   const ownDict = isType(o) ? o.$dict.has(name) : hasInstanceDict(o) && ownAttr(o, name);
   // A data descriptor without __get__ yields to the instance dict.
   if (d !== undefined && isDataDescriptor(d) && (lookupType(typeOf(d), "__get__") !== undefined || !ownDict)) {
@@ -1167,7 +1188,8 @@ export { callDescrHook, callDescrGet };
 export function genericSetattr(o: any, name: string, v: any, t: PyType) {
   if (reservedName(name)) reservedAttr(o, name);
   if (o !== null && implField(o, name)) reservedAttr(o, name);
-  const d = lookupType(t, name);
+  let d = lookupType(t, name);
+  if (plainDictName(o, name, d)) d = undefined;
   if (d !== undefined && d !== null && typeof d === "object") {
     const s = lookupType(typeOf(d), "__set__");
     if (s !== undefined) {
@@ -1269,7 +1291,8 @@ export function genericDelattr(o: any, name: string, t: PyType): void {
     forgetKeyObject(o, undefined);
     return;
   }
-  const d = lookupType(t, name);
+  let d = lookupType(t, name);
+  if (plainDictName(o, name, d)) d = undefined;
   if (d !== undefined && d !== null && typeof d === "object") {
     const del = lookupType(typeOf(d), "__delete__");
     if (del !== undefined) {
