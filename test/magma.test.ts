@@ -2827,7 +2827,9 @@ test("finite fields in nested collections: the walk is checked (nodes and depth)
     "deep = m.MSeq([x])",
     "for _ in range(3000): deep = m.MSeq([deep])",
     "attempt('deep-in', lambda: m._in(deep, m.MSeq([m.MSeq([y])])))",
+    // (a sequence beside a field element has no universe (#2961): refused before the walk; two sequences reach it)
     "attempt('deep-literal', lambda: len(m._seq([deep, y])))",
+    "attempt('deep-literal-seqs', lambda: len(m._seq([deep, m.MSeq([y])])))",
     // (LIMIT-PR45-4: nothing deeper than _NEST_MAX is ever pushed, and the
     // slots are interned integers, O(1) per node, never copied paths)
     "slots = [0]",
@@ -2864,7 +2866,8 @@ test("finite fields in nested collections: the walk is checked (nodes and depth)
     "depth-at admitted True leaves=5 up=2 cache=changed",
     "depth-over refused a value nested more than 1 deep is not supported yet leaves=0 up=0 cache=same",
     "deep-in " + deep,
-    "deep-literal " + deep,
+    "deep-literal refused Could not find a valid universe for the sequence leaves=0 up=0 cache=same",
+    "deep-literal-seqs " + deep,
     // (10 deep with _NEST_MAX = 3: refused at the 4th level, 3 slots made:
     // at most _NEST_MAX + 1 levels visited)
     "chain refused a value nested more than 3 deep is not supported yet slots 3",
