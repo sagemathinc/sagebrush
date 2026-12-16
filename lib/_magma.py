@@ -4108,7 +4108,49 @@ def _pow(a, b, pos=None, op="^"):
         if a._base is _sa.ZZ:
             r = _MMatrix(_sa.ZZ, [[int(x) for x in row] for row in r._rows], r.ncols())
         return _mod_result(r, "^", a, b)
+    if _zq_poly(a) and _int(b) and b >= 2:
+        return _zq_power(a, b, op, pos)
     return _mod_result(a ** b, "^", a, b)
+
+
+def _zq_power(f, e, op, pos):
+    """Admit f^e over the integers or rationals before the first square."""
+    if not f._c:
+        return f
+    d = f.degree() * e
+    if d > _COLLECT_MAX:
+        raise MagmaError("a polynomial of degree more than %d is not supported yet" % _COLLECT_MAX, "'%s'" % op, True, pos)
+
+    # Clear denominators once: each numerator is a sum of at most
+    # terms**e products, and the common denominator divides den**e.
+    den, coeffs = f._integral() if f._ring._base is _sp.QQ else (1, f._c)
+    terms, bits = 0, den.bit_length()
+    for c in coeffs:
+        if c:
+            terms += 1
+            bits = max(bits, c.bit_length())
+    bits = e * (bits + (terms - 1).bit_length() + 1)
+    if terms == 1 and f._c[-1] in (1, -1):
+        bits = 1  # +/- x^k stays a signed unit times a power of x
+
+    # The dense list and its integers live on the host heap. Allow for
+    # intermediate squares, hex transfers and engine workspace too. On
+    # Node 24 (256 MiB heap), (x+1)^2048 peaked 41 MiB above load for
+    # 1.5 MiB of bounded coefficients (27x), ^4095 about 49 MiB for 6.
+    need = 32 * (d + 1) * (8 + (bits + 7) // 8)
+    allow = _COLLECT_MAX * _COLLECT_COST
+    what = "A polynomial power of degree %d" % d
+    if need > allow:
+        import _capacity
+        err = _memory_error(_memguard.memory_guard(what, need, allow, "one collection", fixed=_COLLECT_MAX == 10 ** 6))
+        err.capacity = _capacity.capacity()
+        raise err
+    if need >= _HEAP_CHECK_BYTES:
+        _heap_admit(need, what)
+    if terms == 1:
+        # No convolution (or final unused square) even for a large constant.
+        return f._make([0] * d + [f._c[-1] ** e])
+    return f ** e
 
 
 def _rat_pow(a, b, op, pos):
