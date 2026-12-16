@@ -1150,9 +1150,11 @@ def _rhs_thunk(func, args, n, tfirst):
         # holding an array of values takes the general path, which checks the
         # rank as SciPy's conversion does; so does a NumPy complex element (its
         # subclass's __float__ is not its value), with the general path's
-        # safe-scalar error behavior.
+        # safe-scalar error behavior.  A Python complex subclass is tried as a
+        # scalar (its __float__ may give its value, as SciPy reads it); a plain
+        # complex fails float() and takes the general path.
         if type(r) is list and len(r) == n and all(
-                (isinstance(v, (float, int)) and not isinstance(v, np.complexfloating))
+                (isinstance(v, (float, int, complex)) and not isinstance(v, np.complexfloating))
                 or (isinstance(v, np.ndarray) and v.ndim == 0 and v.dtype.kind != "c") for v in r):
             try:
                 values = [float(v) for v in r]
