@@ -832,7 +832,7 @@ B.builtins.__pyjs_displayhook__ = Obj.builtin((v: any) => {
     const record = B.builtins.__pyjs_record_output__;
     if (record !== undefined) Obj.callObj(record, [v]);
     else B.builtins._ = v;
-    displayValue(v, true);
+    displayValue(v, "result");
   }
   return null;
 }, "displayhook");
@@ -1021,7 +1021,6 @@ export function mimeBundle(v: any, plain = false): Record<string, string> | null
   if (Object.keys(meta).length) (out as any)[META] = meta;
   return out;
 }
-// Show v richly if the host can, else print its repr; true if shown richly.
 // A Python function's parameters as the compiler bound them, (args,
 // posonly count, vararg, kwonly, kwarg), for the notebook's IPython display
 // of a function (lib/_pyjs_pretty.py); None for anything else
@@ -1042,7 +1041,9 @@ export function displayText(v: any): string {
 
 // (`result`: a run's value, from the displayhook: told to the host as that (its display's `result`, its text written
 // through host.result), as Jupyter's execute_result)
-function displayValue(v: any, result = false): boolean {
+// Explicit display() publishes even text alone. The displayhook and show() keep their text fallback.
+function displayValue(v: any, kind: "result" | "display" | "show"): boolean {
+  const result = kind === "result";
   const host = R.host;
   // IPython's _ipython_display_ (ipywidgets' widgets draw themselves as
   // controls), where the host can draw them
@@ -1052,10 +1053,10 @@ function displayValue(v: any, result = false): boolean {
     if (ipd !== null && formatterCall(ipd) !== FAILED) return true;
   }
   if (host?.display) {
-    const b = mimeBundle(v, true);
+    // None and types skip the formatters but still have a text representation.
+    const b = mimeBundle(v, true) ?? (kind === "display" ? { "text/plain": displayText(v) } : null);
     if (b !== null) {
-      // (a display if any formatter but the text one gave it something; a value's text alone printed, as before)
-      if ((b as any)[BUNDLED] || Object.keys(b).some((k) => k !== "text/plain")) {
+      if ((b as any)[BUNDLED] || Object.keys(b).some((k) => kind === "display" || k !== "text/plain")) {
         B.stdout.flush();
         if (host.display(b, result)) {
           sayNote();
@@ -1073,7 +1074,7 @@ function displayValue(v: any, result = false): boolean {
   B.stdout.write(displayText(v) + "\n");
   return false;
 }
-B.builtins.__pyjs_display__ = Obj.builtin((v: any) => displayValue(v), "display");
+B.builtins.__pyjs_display__ = Obj.builtin((v: any, plain = false) => displayValue(v, plain ? "display" : "show"), "display");
 B.builtins.__pyjs_host__ = Obj.builtin((op: any, ...args: any[]) => {
   // (an own operation of the host, named by a string: never an inherited
   // JavaScript method like `constructor` or `toString`, design/security.md rule 6)
