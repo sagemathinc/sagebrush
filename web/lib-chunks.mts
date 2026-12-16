@@ -123,6 +123,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (top === "_matlab_funfun") return "matlab-funfun";
   // (and eigs, the same way: matlab-eigs)
   if (top === "_matlab_eigs") return "matlab-eigs";
+  // (and the nonstiff ODE solvers, the same way: matlab-ode)
+  if (top === "_matlab_ode") return "matlab-ode";
   if (/^_matlab/.test(top)) return "matlab-more";
   if (/^_magma/.test(top)) return "magma-more";
   // (scipy.special, scipy.stats and scipy.optimize: each a group of its own,

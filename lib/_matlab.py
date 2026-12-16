@@ -15016,7 +15016,8 @@ _lazy_family("_matlab_data", ("filter", "conv2", "filter2", "gradient", "del2", 
            "normalize", "rescale", "zscore", "smoothdata", "fillmissing", "rmmissing", "curl", "divergence",
            "writematrix", "movsum", "movmean", "movprod", "movmax", "movmin", "movmedian", "movvar", "movstd",
            "maxk", "mink"))
-import _matlab_ode  # noqa: E402,F401  (odeset, odeget, ode45, ode23, deval)
+# (lib/_matlab_ode.py, odeset, odeget, ode45, ode23 and deval: lazy, its own chunk matlab-ode (web/lib-chunks.mts))
+_lazy_family("_matlab_ode", ("deval", "ode23", "ode45", "odeget", "odeset"))
 # (lib/_matlab_funfun.py, the function functions, optimization options and solvers: lazy, its own chunk
 # matlab-funfun (web/lib-chunks.mts), imported by the first call of one of its built-ins)
 _lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "integral2", "integral3", "lsqnonneg", "optimget",
