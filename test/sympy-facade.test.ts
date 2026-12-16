@@ -1225,6 +1225,83 @@ for f, x0 in [(1/x, 0), (x - Rational(1, 10**330), 1), (x - 2, 10**309), (x*x + 
   ].join("\n") + "\n");
 });
 
+test("sympy: N and evalf print SymPy 1.14's digits and refuse unsupported options and operations (#16006)", () => {
+  const out = py(`
+from sympy import N, Rational, pi, sqrt, symbols
+x = symbols("x")
+print(N(sqrt(2)), N(Rational(1, 3), 5), N(pi*2), (x**2 + 1).n(subs={x: Rational(3, 2)}))
+print(N(Rational(13, 4), 1), N(Rational(1, 3*10**6), 1), N(Rational(10**20, 3), 20))
+v = N(Rational(1, 3), 20)
+for f in (lambda: N(10**400), lambda: N(x**2 + 1), lambda: v + 1, lambda: 1 * v,
+          lambda: v.subs(x, 1), lambda: x.evalf(strict=True), lambda: N(1, quad="osc"),
+          lambda: N(1, chop=True), lambda: N(1, maxn=20), lambda: N(1, verbose=True)):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__)
+`);
+  assert.equal(out, [
+    "1.41421356237310 0.33333 6.28318530717959 3.25000000000000",
+    "3.0 3.e-7 33333333333333333333.",
+    ...Array(10).fill("NotImplementedError"),
+    "",
+  ].join("\n"));
+});
+
+test("sympy: evalf refuses unsupported poles, substitutions and nested powers by name (#16006)", () => {
+  const out = py(`
+from sympy import Integer, N, Rational, sqrt, symbols
+x = symbols("x")
+for f in (lambda: N(1/x, subs={x: 0}), lambda: N(x, subs={"x": sqrt(2)}),
+          lambda: N((Integer(20)**Rational(1, 4))**0.3),
+          lambda: N((Integer(12)**Rational(2, 3))**2.0)):
+    try:
+        print(f())
+    except NotImplementedError as e:
+        print(str(e).split(" is not part")[0])
+`);
+  assert.equal(out, [
+    "sympy.evalf of a singular power",
+    "sympy.evalf with an expression for a string key",
+    "sympy.nested numeric power with a Float exponent",
+    "sympy.numeric product with a Float exponent",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: symmetric numeric keys (sympy-tests/test_evalf.deviations.md)", () => {
+  const out = py(`
+from decimal import Decimal
+from fractions import Fraction
+from sympy import Float, Integer, N, Rational
+
+def check(a, b, equal):
+    for x, y in ((a, b), (b, a)):
+        assert (x == y) == equal and (x != y) != equal, (x, y)
+        assert not equal or hash(x) == hash(y), (x, y)
+        assert len({x, y}) == (1 if equal else 2), (x, y)
+        d = {x: 1, y: 2}
+        assert len(d) == len({x, y}) and d[x] == (2 if equal else 1), (x, y)
+
+assert issubclass(Integer, int)
+for n in (0, 1, -1, -42):
+    keys = (Integer(n), n, float(n), Float(n), Float(n, 5), N(n, 3), N(n, 30), Fraction(n), Decimal(n))
+    for a in keys:
+        for b in keys:
+            check(a, b, True)
+    assert len(set(keys)) == len(set(reversed(keys))) == 1
+check(Integer(2), Fraction(2), True)
+check(Integer(2), Decimal("2"), True)
+check(Integer(2**53 + 1), Float(2**53 + 1, 30), True)
+check(Integer(2**53 + 1), Float(2**53 + 1, 15), False)
+check(Integer(1), Float("1.00000000000000000001", 30), False)
+check(Integer(0), Rational(1, 2)**1075.0, False)
+check(Integer(0), Float("1e-400", 30), False)
+print("ok")
+`);
+  assert.equal(out, "ok\n");
+});
+
 // Building polynomials and solving them loads no Sage layer: neither
 // sage_all nor _sage_poly, which a rational coefficient's complexity check
 // and solve's factorization loaded, costing a fresh kernel about 0.75 s on
