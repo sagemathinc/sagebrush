@@ -23,3 +23,8 @@ for R in rings:
     show("has_coerce_map_from(itself)", lambda: R.has_coerce_map_from(R))
     show("coerce(ZZ(2))", lambda: R.coerce(ZZ(2)))
     show("convert_map_from(ZZ)(3)", lambda: R.convert_map_from(ZZ)(3))
+# a parent with a generator but no polynomial variables is not a polynomial ring
+print("--", "coercion of fields with a generator into polynomial rings")
+show("QQ['x,y'].has_coerce_map_from(GF(9, 'a'))", lambda: QQ['x,y'].has_coerce_map_from(GF(9, 'a')))
+show("GF(3)['a,b'].has_coerce_map_from(GF(9, 'a'))", lambda: GF(3)['a,b'].has_coerce_map_from(GF(9, 'a')))
+show("QQ['x,y'].has_coerce_map_from(CC)", lambda: QQ['x,y'].has_coerce_map_from(CC))

@@ -292,3 +292,7 @@ has_coerce_map_from(QQ) True
 has_coerce_map_from(itself) True
 coerce(ZZ(2)) 2
 convert_map_from(ZZ)(3) 3
+-- coercion of fields with a generator into polynomial rings
+QQ['x,y'].has_coerce_map_from(GF(9, 'a')) False
+GF(3)['a,b'].has_coerce_map_from(GF(9, 'a')) False
+QQ['x,y'].has_coerce_map_from(CC) False
