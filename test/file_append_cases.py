@@ -691,3 +691,16 @@ def crlf_records(enc):
     return r, len(got(p))
 for enc in ("utf-8", "utf-16"):
     show("append a+ %s, a missing file: 5000 CRLF records, seek(0), readline(), truncate(); bytes kept" % enc, lambda: crlf_records(enc))
+def crlf_sized(enc, text, n):
+    # (an a+ appender of a missing file: a sized read across whole CRLF pairs, then readline(), then truncate(); the
+    # sized read counts the "\r"s CPython's translated read drops, so the appender cuts nothing, keeping what CPython's
+    # read-ahead keeps here, the whole file)
+    p = P("cs" + enc + str(n))
+    with open(p, "a+", encoding=enc) as f:
+        f.write(text); f.seek(0); f.read(n); f.readline(); r = f.truncate()
+    return r, len(got(p))
+for enc in ("utf-8", "utf-16"):
+    show("append a+ %s, a missing file: 'ID\\r\\nDATA\\r\\n' + 9000 x, read(8), readline(), truncate(); bytes kept" % enc,
+         lambda: crlf_sized(enc, "ID\r\nDATA\r\n" + "x" * 9000 + "\r\n", 8))
+    show("append a+ %s, a missing file: 2048 'foo\\r\\n' + 9000 x, read(8192), readline(), truncate(); bytes kept" % enc,
+         lambda: crlf_sized(enc, "foo\r\n" * 2048 + "x" * 9000 + "\r\n", 8192))

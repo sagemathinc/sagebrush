@@ -95,3 +95,7 @@ append a+ utf-32, a file holding only its mark: write, seek(0), read(1), truncat
 append a+ utf-32, a missing file: write a CRLF record, seek(0), read(5), readline(), truncate(); bytes kept (36036, 36036)
 append a+ utf-8, a missing file: 5000 CRLF records, seek(0), readline(), truncate(); bytes kept (8192, 8192)
 append a+ utf-16, a missing file: 5000 CRLF records, seek(0), readline(), truncate(); bytes kept (8192, 8192)
+append a+ utf-8, a missing file: 'ID\r\nDATA\r\n' + 9000 x, read(8), readline(), truncate(); bytes kept (9012, 9012)
+append a+ utf-8, a missing file: 2048 'foo\r\n' + 9000 x, read(8192), readline(), truncate(); bytes kept (19242, 19242)
+append a+ utf-16, a missing file: 'ID\r\nDATA\r\n' + 9000 x, read(8), readline(), truncate(); bytes kept (18026, 18026)
+append a+ utf-16, a missing file: 2048 'foo\r\n' + 9000 x, read(8192), readline(), truncate(); bytes kept (38486, 38486)
