@@ -5,6 +5,8 @@
 # shell command item, an MCP call item, the agent's message (quoting the prompt, whether ~/.codex/config.toml names the
 # sagebrush MCP server, and any message steered into the turn), the usage, and the turn's end. turn/steer is taken
 # while the turn waits STUB_STEER_S seconds (0 by default); turn/interrupt ends the turn as interrupted.
+# (-c overrides first, as `codex -c k=v ... app-server` gives them)
+args="$*"; while [ "$1" = "-c" ]; do shift 2; done
 case "$1" in
   --version) echo "codex-cli 0.177.4"; exit 0;;
   login) [ "$2" = status ] && { test -s ~/.codex/auth.json && echo "Logged in using ChatGPT" && exit 0; exit 1; }; echo "stub: no device auth"; exit 1;;
@@ -15,7 +17,8 @@ thread="stub-thread-$$"; n=0; steered=""
 out() { printf '%s\n' "$1"; }
 # (a field's string as it is in the JSON, escapes kept, so it goes back into JSON whole)
 field() { sed -nE "s/.*\"$1\":\"((\\\\.|[^\"\\\\])*)\".*/\\1/p" <<< "$2" | head -1; }
-mcp=no; grep -q '^\[mcp_servers.sagebrush\]' ~/.codex/config.toml 2>/dev/null && grep -q 'command = "sagebrush-mcp-codex"' ~/.codex/config.toml && mcp=yes
+# (the sagebrush MCP server as the page gives it: -c overrides on the command line, the config file untouched)
+mcp=no; case " $args " in *'mcp_servers.sagebrush.command="sagebrush-mcp-codex"'*) mcp=yes;; esac
 finish_turn() { # <turn id> <prompt>
   local tid=$1 prompt=$2
   out "{\"jsonrpc\":\"2.0\",\"method\":\"item/started\",\"params\":{\"threadId\":\"$thread\",\"turnId\":\"$tid\",\"startedAtMs\":0,\"item\":{\"id\":\"item_0\",\"type\":\"commandExecution\",\"command\":\"bash -lc pwd\",\"aggregatedOutput\":\"\",\"exitCode\":null,\"status\":\"inProgress\"}}}"

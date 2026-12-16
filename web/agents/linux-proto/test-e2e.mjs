@@ -200,7 +200,7 @@ if (AGENT === "claude") {
 }
 if (AGENT === "codex") {
   const log = () => ev(`document.querySelector('#log')?.innerText ?? ''`);
-  ok(/mcp config yes/.test(await log()), "Codex's config.toml in the guest names the sagebrush MCP server", (await log()).slice(-200));
+  ok(/mcp config yes/.test(await log()), "Codex is started with the sagebrush MCP server (as -c overrides; the person's config.toml untouched)", (await log()).slice(-200));
   ok(/Ran command/.test(await log()) && /Listed files/.test(await log()) && !/workspace_list|mcp__/.test(await log()), "its shell command and MCP call show as readable tool rows (\"Ran command\", \"Listed files\")", (await log()).slice(-400));
   const first = /thread (stub-thread-\d+)/.exec(await log())?.[1];
   // (await the composer being free again, then a second message: Codex resumes the same thread)

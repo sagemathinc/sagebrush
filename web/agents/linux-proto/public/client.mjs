@@ -92,54 +92,26 @@ const CODEX_PIN = {
 };
 const CODEX = `${GUEST_HOME}/.local/bin/codex`;
 const CODEX_ENV = {};
-// (Codex's settings in the guest, ~/.codex/config.toml, written at each start: no update check, analytics, feedback
-//  upload or OpenTelemetry export, so it needs no hosts beyond its sign-in and model; Sagebrush's MCP server; the same
-//  note as Claude's. Every key checked with `codex exec --strict-config`. Merged into the person's own file, never over
-//  it: see codexConfig)
-const CODEX_TOP = `check_for_update_on_startup = false
-developer_instructions = ${JSON.stringify(SYSTEM_NOTE)}`;
-const CODEX_TABLES = `[analytics]
-enabled = false
-
-[feedback]
-enabled = false
-
-[otel]
-exporter = "none"
-log_user_prompt = false
-
-[mcp_servers.sagebrush]
-command = "sagebrush-mcp-codex"
-env_vars = ["SB_CHAT"]
-startup_timeout_sec = 30
-tool_timeout_sec = 120`;
-// (the guest's ~/.codex/config.toml as the person's own, with ours in it: our keys in a block at the top, our tables in
-//  one at the end, each between markers and rewritten at each start; of the person's lines, only those that would clash
-//  with ours (the same keys, the same tables) are left out, everything else kept as it was)
-const CFG_MARK = ["# >>> sagebrush (managed: rewritten at each start)", "# <<< sagebrush"];
-const CFG_KEYS = ["check_for_update_on_startup", "developer_instructions"], CFG_TABLES = ["analytics", "feedback", "otel", "mcp_servers.sagebrush"];
-function codexConfig(old) {
-  const ours = (t) => CFG_TABLES.some((x) => t === x || t.startsWith(x + "."));
-  const bare = (k) => k.replace(/["'\s]/g, "");
-  const kept = [];
-  let mine = false, table = "";
-  for (const line of String(old ?? "").split("\n")) {
-    if (line.trim() === CFG_MARK[0]) { mine = true; continue; }
-    if (line.trim() === CFG_MARK[1]) { mine = false; continue; }
-    if (mine) continue;
-    const h = /^\s*\[\s*([^\[\]]+?)\s*\]\s*(?:#.*)?$/.exec(line);
-    if (/^\s*\[\[/.test(line)) { table = "[[]]"; kept.push(line); continue; }
-    if (h) { table = bare(h[1]); if (!ours(table)) kept.push(line); continue; }
-    if (ours(table)) continue;
-    const k = /^\s*([A-Za-z0-9_."' -]+?)\s*=/.exec(line);
-    const key = k ? bare(k[1]) : "";
-    if (key && table === "" && (CFG_KEYS.includes(key) || ours(key))) continue;
-    if (key && table === "mcp_servers" && (key === "sagebrush" || key.startsWith("sagebrush."))) continue;
-    kept.push(line);
-  }
-  while (kept.length && !kept[kept.length - 1].trim()) kept.pop();
-  return [CFG_MARK[0], CODEX_TOP, CFG_MARK[1], ...kept, "", CFG_MARK[0], CODEX_TABLES, CFG_MARK[1], ""].join("\n");
-}
+// (Codex's settings, for every Codex this page starts: given as -c overrides on its command line, never written into
+//  the person's own ~/.codex/config.toml, which stays exactly as they (or `codex mcp add`) left it: no update check,
+//  analytics, feedback upload or OpenTelemetry export, so it needs no hosts beyond its sign-in and model; Sagebrush's
+//  MCP server (its chat passed through as SB_CHAT); the same note as Claude's. Each a TOML value, as -c takes it)
+const CODEX_SETTINGS = [
+  "check_for_update_on_startup=false",
+  `developer_instructions=${JSON.stringify(SYSTEM_NOTE)}`,
+  "analytics.enabled=false",
+  "feedback.enabled=false",
+  'otel.exporter="none"',
+  "otel.log_user_prompt=false",
+  'mcp_servers.sagebrush.command="sagebrush-mcp-codex"',
+  'mcp_servers.sagebrush.env_vars=["SB_CHAT"]',
+  "mcp_servers.sagebrush.startup_timeout_sec=30",
+  "mcp_servers.sagebrush.tool_timeout_sec=120",
+];
+const CODEX_OVERRIDES = CODEX_SETTINGS.flatMap((kv) => ["-c", kv]);
+// (the person's own `codex` in the terminal: the same quiet settings (no MCP server, no note), through an alias in their
+//  shell rc, added once; their config.toml untouched)
+const CODEX_ALIAS = `alias codex='codex ${CODEX_SETTINGS.filter((kv) => !/^(mcp_servers|developer_instructions)/.test(kv)).map((kv) => `-c ${kv}`).join(" ")}'`;
 const hex = (integrity) => [...atob(integrity.replace(/^sha512-/, ""))].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("");
 // (the install, in the guest as the user: the tarball for this architecture to a scratch folder on the Linux disk, its
 //  sha512 checked, and only then its binaries folder unpacked (without the voice resources) into
@@ -198,8 +170,7 @@ const AGENTS = {
     env: CODEX_ENV, stub: { file: "/linux-proto/stub-codex.sh", to: CODEX, signedIn: "mkdir -p ~/.codex && echo '{}' > ~/.codex/auth.json" },
     installing: `Installing Codex ${CODEX_VERSION}…`,
     install: async (vm, progress, stub) => {
-      const had = await vm.exec("bash", ["-c", "cat ~/.codex/config.toml 2>/dev/null || true"]);
-      await vm.exec("bash", ["-c", "mkdir -p ~/.codex && cat > ~/.codex/config.toml.sb && mv ~/.codex/config.toml.sb ~/.codex/config.toml"], { input: codexConfig(had.stdout) });
+      await vm.exec("bash", ["-c", 'mkdir -p ~/.codex; f=~/.bashrc; line=$(cat); grep -qxF "$line" "$f" 2>/dev/null || printf "%s\\n" "$line" >> "$f"'], { input: CODEX_ALIAS });
       if (stub) return vm.exec("bash", ["-lc", `${CODEX} --version`], { env: CODEX_ENV });
       // (provided from this site unless already installed on this Linux disk; else npm through the relay, as before)
       const have = await vm.exec("bash", ["-c", `test -x ~/.local/lib/codex-${CODEX_VERSION}/bin/codex && test -x ~/.local/lib/codex-${CODEX_VERSION}/bin/codex-code-mode-host`]);
@@ -789,7 +760,7 @@ async function ensureCodex(vm, id) {
   // (one still starting is waited for; one that failed to start was dropped, so this starts a new one)
   if (have && !have.dead) { await have.ready; return have; }
     // (its chat, for the MCP server it starts (config.toml passes SB_CHAT through): what it makes goes to that chat's turn)
-  const p = await vm.spawn("bash", ["-c", 'cd ~ && exec "$0" app-server', CODEX], { pty: false, env: { ...CODEX_ENV, SB_CHAT: id } });
+  const p = await vm.spawn("bash", ["-c", 'cd ~ && exec "$0" "$@" app-server', CODEX, ...CODEX_OVERRIDES], { pty: false, env: { ...CODEX_ENV, SB_CHAT: id } });
   const me = { p, dead: false, next: 0, wait: new Map(), turn: null, thread: null, errTail: "", writing: Promise.resolve() };
   const send = (msg) => (me.writing = me.writing.then(async () => { const w = p.stdin.getWriter(); try { await w.write(new TextEncoder().encode(JSON.stringify(msg) + "\n")); } finally { w.releaseLock(); } }));
   me.req = (method, params) => new Promise((resolve) => { const rid = ++me.next; me.wait.set(rid, resolve); send({ jsonrpc: "2.0", id: rid, method, params }).catch((e) => { me.wait.delete(rid); resolve({ error: { message: String(e?.message ?? e) } }); }); });

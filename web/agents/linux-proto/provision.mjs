@@ -36,7 +36,9 @@ function keep(path, bytes) { writeFileSync(path + ".part", bytes); renameSync(pa
 {
   const m = manifest.claude, out = join(AGENTS, m.served);
   const good = (bin) => bin.length === m.binary_size && sha("sha256", bin).toString("hex") === m.binary_sha256;
-  if (existsSync(out) && good(gunzipSync(readFileSync(out)))) console.log(`claude: ${out} (already there, checked)`);
+  // (a damaged file (cut short, not gzip) counts as not there: replaced by a checked download)
+  const have = () => { try { return good(gunzipSync(readFileSync(out))); } catch { return false; } };
+  if (existsSync(out) && have()) console.log(`claude: ${out} (already there, checked)`);
   else {
     const bin = zstdDecompressSync(await get(m.source));
     if (!good(bin)) throw new Error(`Claude Code from ${m.source} didn't match the manifest's sha256 and size`);
