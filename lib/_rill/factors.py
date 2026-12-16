@@ -129,8 +129,9 @@ def factor(sess, call, args, force_ordered=False):
     lv_src = lv0 if isinstance(lv0, RVector) else x
     nlev = len(lv_src.data)
     text = mem.text_extra(x) + mem.text_extra(lv_src)
-    # (the levels' index too when their text is long: short strings' allowance covers it, long ones' doesn't)
-    index = [(nlev, "integer")] if text else []
+    # (given numeric levels are new strings with a key and an index entry each; under a scipen that allows long
+    # text the strings' allowance no longer leaves room for the key, so each pays one more allowance)
+    index = [(nlev, "character"), (nlev, "integer")] if lv_src is lv0 and mem.long_text_possible(lv_src) else []
     with collate.Sorting(lambda extra: mem.reserve(n, "integer", (n, "character"), (nlev, "character"), *index,
                                                    extra_bytes=extra + text),
                          x.data if sorting else []) as skey:

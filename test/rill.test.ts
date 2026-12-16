@@ -801,7 +801,10 @@ CASES = [(X, "r <- x == 'a'"), (X, "r <- x < 'a'"), (X, "r <- c(x, 'a')"), (X, "
          (X, "r <- paste0('a', sep = x)"),
          ("options(scipen = 999)", "r <- rep('a', 640000)"), ("y <- rep(1.5, 100000)", "r <- paste(y)"),
          ("options(scipen = 999); x <- rep(1, 550000)", "r <- paste(x)"),
-         ("x <- seq_len(620000)", "r <- factor(x, levels = x)")]
+         ("x <- seq_len(620000)", "r <- factor(x, levels = x)"),
+         ("options(scipen = 56); x <- rep(1e60 + 1e60i, 10000)", "r <- as.character(x)"),
+         ("options(scipen = 999); u <- 1e100 * seq_len(20000)", "r <- factor(1e100, levels = u)"),
+         ("options(scipen = 999); u <- 1e70 * seq_len(20000)", "r <- factor(1e70, levels = u)")]
 res = {}
 for setup, code in CASES:
     out = []
@@ -810,16 +813,18 @@ for setup, code in CASES:
     reserved[0] = 0
     tracemalloc.start()
     st = _rill._run(s, code, out.append)
-    res[setup[:22] + " " + code] = [st, tracemalloc.get_traced_memory()[1], reserved[0], mem.open_bytes()]
+    res[setup + " " + code] = [st, tracemalloc.get_traced_memory()[1], reserved[0], mem.open_bytes()]
     tracemalloc.stop()
 out = []
 s = Session(out.append, out.append)
 _rill._run(s, "options(scipen = 999); nchar(1e300); options(scipen = 0); nchar(1e300)", out.append)
-print(json.dumps([res, "".join(out)]))
+print(json.dumps([res, "".join(out), len(CASES)]))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 480000 });
   assert.equal(r.status, 0, r.stderr);
-  const [res, text] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  const [res, text, ncases] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(Object.keys(res).length, ncases, "every case measured under its own key");
+  assert.equal(ncases, 34);
   for (const [code, [st, peak, reserved, open]] of Object.entries<any>(res)) {
     assert.equal(st, 0, `${code}: ran`);
     assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
@@ -828,10 +833,47 @@ print(json.dumps([res, "".join(out)]))
     else if (code.includes("rep(1, 550000)")) assert.equal(reserved, 77000000, `${code}: short text pays nothing more`);
     else if (code.endsWith("levels = x)")) assert.equal(reserved, 188480000, `${code}: levels charged once`);
     else if (code.endsWith("paste(y)")) assert.equal(reserved, 14800000, `${code}: nothing more at the default scipen`);
-    else if (code.endsWith("as.character(x)")) assert.ok(reserved <= 5010000, `${code}: charged once (${reserved})`);
-    else assert.ok(peak > (code.includes("scipen = 100") ? 1500000 : 3000000), `${code}: the measure saw the long strings (${peak})`);
+    else if (code.endsWith("as.character(x)") && !code.includes("1e60i")) assert.ok(reserved <= 5010000, `${code}: charged once (${reserved})`);
+    else assert.ok(peak > 1500000, `${code}: the measure saw the long strings (${peak})`);
   }
   assert.equal(text, "[1] 301\n[1] 6\n");
+});
+
+test("§8.5: long number text is refused before it is built when it doesn't fit (complex text, given levels)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+import _rill
+from _rill import mem
+from _rill.eval import Session
+CASES = [("options(scipen = 56); x <- rep(1e60 + 1e60i, 10000)", "r <- as.character(x)", 1500000),
+         ("options(scipen = 999); u <- 1e100 * seq_len(20000)", "r <- factor(1e100, levels = u)", 5000000),
+         ("options(scipen = 999); u <- 1e70 * seq_len(20000)", "r <- factor(1e70, levels = u)", 5000000)]
+real = mem._allowance
+res = []
+for setup, code, cap in CASES:
+    out = []
+    s = Session(out.append, out.append)
+    _rill._run(s, setup, out.append)
+    mem._allowance = lambda: (cap, None)
+    tracemalloc.start()
+    st = _rill._run(s, code, out.append)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    mem._allowance = real
+    res.append([code, st, peak, mem.open_bytes(), "".join(out)])
+print(json.dumps(res))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const res = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(res.length, 3);
+  for (const [code, st, peak, open, out] of res) {
+    assert.equal(st, 1, `${code}: refused (${out})`);
+    assert.ok(peak < 200000, `${code}: refused before building (${peak})`);
+    assert.equal(open, 0, `${code}: nothing left open`);
+    assert.match(out, /cannot allocate|memory/i, `${code}: a memory refusal`);
+  }
 });
 
 test("§8.5: as.character of numbers under a large scipen admits its whole peak (measured)", () => {

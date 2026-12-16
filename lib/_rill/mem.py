@@ -129,12 +129,11 @@ def _text_len(x, scipen):
 def text_extra(v, to="character"):
     """Bytes beyond the strings' allowance (ELEMENT_BYTES["character"] each) that v's elements need as text when
     they become `to`: none unless numbers become strings at a scipen that allows long text."""
-    if to != "character" or getattr(v, "type", None) not in ("double", "complex") or not v.data:
+    # (a double's text is at most 22 + scipen characters, a complex's two of them and "+", "i")
+    if not long_text_possible(v, to):
         return 0
     from .fmt import session_scipen
     s = session_scipen()
-    if s + 22 <= _ALLOWED_CHARS:
-        return 0
     extra = 0
     if v.type == "double":
         for x in v.data:
@@ -151,6 +150,16 @@ def text_extra(v, to="character"):
     # (and half as much again: long strings leave no slack for what is built around them, a match() table's index or
     # factor()'s level keys, which short ones absorb)
     return extra * 3 // 2
+
+
+def long_text_possible(v, to="character"):
+    """Whether v's elements can become text longer than a string's allowance covers: numbers turned into strings
+    when the session's scipen allows long fixed notation."""
+    if to != "character" or getattr(v, "type", None) not in ("double", "complex") or not v.data:
+        return False
+    from .fmt import session_scipen
+    s = session_scipen()
+    return (s + 22 if v.type == "double" else 2 * (s + 22) + 2) > _ALLOWED_CHARS
 
 
 def reserve(n, type, *temporaries, extra_bytes=0):
