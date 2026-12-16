@@ -481,3 +481,154 @@ test("web-tests run: a malformed list fails the nightly run too, before any suit
     assert.equal(existsSync(join(dir, "log.txt")), false, `${event}: no suite ran`);
   }
 });
+
+// (a quarantined suite that still runs in CI, outside the gate, only reports: last, under a hard timeout that kills its
+// whole process group, its result a warning that never fails the job; master's web-runner at 77487e93 failed on
+// web/test-plotly.mjs's hang, #14396.  Outside CI it runs as any suite.)
+const hangs = (header: string) =>
+  `${header}\nimport { spawn } from "node:child_process";\nimport { appendFileSync, writeFileSync } from "node:fs";\n` +
+  `appendFileSync("log.txt", import.meta.url.split("/").pop() + "\\n");\n` +
+  // (its child holding the suite's output open; on Linux, where the marker sweep finds it, in a session of its own as
+  //  web/plotly/browser.mjs starts Chrome, elsewhere in the suite's group, which is all the runner ends there.  Bounded:
+  //  it exits by itself after 30 s, so a runner that fails to end it fails a row rather than hanging the test run)
+  `const c = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "inherit", detached: process.platform === "linux" });\n` +
+  `writeFileSync("grandchild.pid", String(c.pid));\nsetInterval(() => {}, 1000);\n`;
+const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const reportRepo = (target: string) => {
+  const dir = repo({
+    "web/test-1.mjs": suite(`// ci: ${target} order=10`, 3),
+    "web/test-2.mjs": hangs(`// ci: ${target} order=20`),
+    "web/test-3.mjs": suite(`// ci: ${target} order=30`),
+    "web/test-4.mjs": suite(`// ci: ${target} order=40`),
+    ".github/workflows/ci.yml": workflow(target),
+    "q.json": JSON.stringify(["web/test-1.mjs", "web/test-2.mjs"].map((name, i) => ({ suite: "web", name, issue: 7 + i, since: "2026-12-14", expires: "2026-12-21", evidence: [1] }))),
+  });
+  return dir;
+};
+const ciEnv = (dir: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv =>
+  ({ ...process.env, GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "workflow_dispatch", SB_QUARANTINE: "", SB_QUARANTINE_LIST: join(dir, "q.json"), SB_QUARANTINE_TIMEOUT_S: "2", ...extra });
+
+for (const target of ["web", "web-runner"]) {
+  test(`web-tests run (${target}): in CI a quarantined suite that runs only reports, a failure or a hang never the job's`, () => {
+    const dir = reportRepo(target);
+    const extras: Record<string, string>[] = [{}, { GITHUB_EVENT_NAME: "schedule", SB_QUARANTINE: "off" }];
+    for (const extra of extras) {
+      rmSync(join(dir, "log.txt"), { force: true });
+      const t0 = Date.now();
+      const r = spawnSync(process.execPath, [script, "run", target], { cwd: dir, encoding: "utf8", env: ciEnv(dir, extra) });
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.ok(Date.now() - t0 < 30_000, "the hang ends at its timeout");
+      // (the others first, in their order; then the quarantined ones)
+      const log = readFileSync(join(dir, "log.txt"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]);
+      // (the ordinary suites first, in either runner; then the report-only ones)
+      assert.deepEqual(log.slice(0, 2).sort(), ["test-3.mjs", "test-4.mjs"]);
+      assert.deepEqual(log.slice(2).sort(), ["test-1.mjs", "test-2.mjs"]);
+      assert.match(r.stdout, /::warning::quarantine: [a-z-]+: node web\/test-1\.mjs failed \(exit 3\) after [0-9.]+s; reported, not counted \(#7, until 2026-12-21\)/);
+      assert.match(r.stdout, /::warning::quarantine: [a-z-]+: node web\/test-2\.mjs timed out, its process group killed after [0-9.]+s; reported, not counted \(#8/);
+      assert.match(r.stdout, /web-tests: ran 4 of 4/);
+      assert.equal(alive(Number(readFileSync(join(dir, "grandchild.pid"), "utf8"))), false, "the hung suite's own child is killed too");
+    }
+  });
+}
+
+test("web-tests run: outside CI a quarantined suite runs as any suite, its failure the run's", () => {
+  const dir = reportRepo("web");
+  const env = ciEnv(dir);
+  delete env.GITHUB_ACTIONS;
+  const r = spawnSync(process.execPath, [script, "run", "web"], { cwd: dir, encoding: "utf8", env });
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.match(r.stderr, /FAILED web: node web\/test-1\.mjs \(exit 3\)/);
+  assert.doesNotMatch(r.stdout, /::warning::quarantine/);
+});
+
+test("web-tests run: in CI a suite that isn't quarantined still fails the run", () => {
+  const dir = repo({
+    "web/test-1.mjs": suite("// ci: web order=10", 5),
+    "web/test-2.mjs": suite("// ci: web order=20"),
+    ".github/workflows/ci.yml": workflow("web"),
+    "q.json": JSON.stringify([{ suite: "web", name: "web/test-2.mjs", issue: 7, since: "2026-12-14", expires: "2026-12-21", evidence: [1] }]),
+  });
+  const r = spawnSync(process.execPath, [script, "run", "web"], { cwd: dir, encoding: "utf8", env: ciEnv(dir) });
+  assert.equal(r.status, 5, r.stdout + r.stderr);
+});
+
+test("web-tests run: a SIGTERM during a quarantined suite ends it, its group too, and the run with 143", async () => {
+  const dir = repo({
+    "web/test-2.mjs": hangs("// ci: web order=20"),
+    ".github/workflows/ci.yml": workflow("web"),
+    "q.json": JSON.stringify([{ suite: "web", name: "web/test-2.mjs", issue: 8, since: "2026-12-14", expires: "2026-12-21", evidence: [1] }]),
+  });
+  const child = spawn(process.execPath, [script, "run", "web"], { cwd: dir, env: ciEnv(dir, { SB_QUARANTINE_TIMEOUT_S: "60" }), stdio: "ignore" });
+  const pidFile = join(dir, "grandchild.pid");
+  for (let i = 0; i < 200 && !existsSync(pidFile); i++) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(existsSync(pidFile), "the suite started");
+  child.kill("SIGTERM");
+  const code = await new Promise((r) => child.on("close", (c) => r(c)));
+  assert.equal(code, 143);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(alive(Number(readFileSync(pidFile, "utf8"))), false, "its group is ended");
+});
+
+// (a Codex review of #15803: a report-only suite's own exit is its result whatever holds its output; what it started is
+// ended, the marked and the unmarked; no report-only suite starts beside an ordinary one; its warning starts a line;
+// and a job's cancellation doesn't wait for its timeout)
+const script2 = (header: string, body: string) => `${header}\nimport { spawn } from "node:child_process";\nimport { appendFileSync, writeFileSync } from "node:fs";\n${body}\n`;
+// (helpers in sessions of their own: the marker sweep that ends them reads /proc, so Linux only; each exits by itself
+// after 30 s)
+for (const target of ["web", "web-runner"]) {
+  test(`web-tests run (${target}): a report-only suite's exit is its result, though helpers hold its output`, { skip: process.platform !== "linux" && "the marker sweep is Linux's" }, () => {
+    const dir = repo({
+      // (a helper in a session of its own holding stdout, with the marker; and one that drops the marker)
+      "web/test-1.mjs": script2(`// ci: ${target} order=10`,
+        `const a = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "inherit", detached: true });\n` +
+        // (one run at a time hands the suite the job's own output, which an unmarked helper holding it would keep
+        //  open past the runner itself: there it holds nothing; the parallel runner's pipes are its own)
+        `const b = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: ${target === "web" ? '"ignore"' : '"inherit"'}, detached: true, env: { PATH: process.env.PATH } });\n` +
+        `writeFileSync("helpers.pid", a.pid + " " + b.pid);\nprocess.stdout.write("progress...");\nprocess.exit(3);`),
+      ".github/workflows/ci.yml": workflow(target),
+      "q.json": JSON.stringify([{ suite: "web", name: "web/test-1.mjs", issue: 7, since: "2099-12-14", expires: "2099-12-21", evidence: [1] }]),
+    });
+    const t0 = Date.now();
+    const r = spawnSync(process.execPath, [script, "run", target], { cwd: dir, encoding: "utf8", env: ciEnv(dir, { SB_QUARANTINE_TIMEOUT_S: "60" }) });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(Date.now() - t0 < 15_000, `it ends at its exit, not at a helper's or the timeout's (${Date.now() - t0} ms)`);
+    assert.match(r.stdout, /^::warning::quarantine: [a-z-]+: node web\/test-1\.mjs failed \(exit 3\)/m, "its own line, its own exit");
+    const [a, b] = readFileSync(join(dir, "helpers.pid"), "utf8").split(" ").map(Number);
+    assert.equal(alive(a), false, "the marked helper is ended");
+    if (alive(b)) process.kill(b, "SIGKILL");
+  });
+}
+
+for (const solo of [true, false]) test(`web-tests run (web-runner): ordinary suites are drained before a report-only suite starts (${solo ? "solo" : "not solo"})`, () => {
+  const mark = (name: string, ms: number) => script2(`// ci: web-runner order=${name === "q" ? 5 : name === "p1" ? 10 : 20}${name === "q" && solo ? " solo" : ""}`,
+    `appendFileSync("log.txt", "${name}-start " + Date.now() + "\\n");\nsetTimeout(() => appendFileSync("log.txt", "${name}-end " + Date.now() + "\\n"), ${ms});`);
+  const dir = repo({
+    "web/test-q.mjs": mark("q", 100),
+    "web/test-p1.mjs": mark("p1", 400),
+    "web/test-p2.mjs": mark("p2", 300),
+    ".github/workflows/ci.yml": workflow("web-runner"),
+    "q.json": JSON.stringify([{ suite: "web", name: "web/test-q.mjs", issue: 7, since: "2099-12-14", expires: "2099-12-21", evidence: [1] }]),
+  });
+  const r = spawnSync(process.execPath, [script, "run", "web-runner"], { cwd: dir, encoding: "utf8", env: ciEnv(dir) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const ev = readFileSync(join(dir, "log.txt"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]);
+  const qStart = ev.indexOf("q-start");
+  assert.ok(qStart > ev.indexOf("p1-end") && qStart > ev.indexOf("p2-end"), ev.join(" "));
+});
+
+test("web-tests run: a cancelled report-only suite that ignores SIGTERM is killed after a grace, not at its timeout", async () => {
+  const dir = repo({
+    "web/test-1.mjs": script2("// ci: web order=10",
+      `process.on("SIGTERM", () => {});\nwriteFileSync("started", String(process.pid));\nsetInterval(() => {}, 1000);`),
+    ".github/workflows/ci.yml": workflow("web"),
+    "q.json": JSON.stringify([{ suite: "web", name: "web/test-1.mjs", issue: 7, since: "2099-12-14", expires: "2099-12-21", evidence: [1] }]),
+  });
+  const child = spawn(process.execPath, [script, "run", "web"], { cwd: dir, env: ciEnv(dir, { SB_QUARANTINE_TIMEOUT_S: "120" }), stdio: "ignore" });
+  for (let i = 0; i < 200 && !existsSync(join(dir, "started")); i++) await new Promise((r) => setTimeout(r, 50));
+  const t0 = Date.now();
+  child.kill("SIGTERM");
+  const code = await new Promise((r) => child.on("close", (c) => r(c)));
+  assert.equal(code, 143);
+  assert.ok(Date.now() - t0 < 15_000, `ended after the grace (${Date.now() - t0} ms)`);
+  assert.equal(alive(Number(readFileSync(join(dir, "started"), "utf8"))), false);
+});
