@@ -213,6 +213,28 @@ test("variety refuses large point counts and precisions before the work (HARD-11
   assert.ok(Date.now() - t < WALL(60000));
 });
 
+test("lex bases and elimination fall back when dense FGLM rows do not fit", () => {
+  // Sage 10.10 over both fields.
+  const src = `
+for K in (QQ, GF(32003)):
+ R.<x,y> = PolynomialRing(K, order='lex')
+ J = R.ideal([x^12000 - 1, y])
+ print(list(J.groebner_basis()), list(J.elimination_ideal([y]).gens()), J.dimension())
+`;
+  assert.equal(cli("--sage", "-c", src), "[x^12000 - 1, y] [x^12000 - 1] 0\n".repeat(2));
+});
+
+test("lex variety reaches the point-count guard when dimension needs the fallback", () => {
+  const src = `
+R.<x,y> = PolynomialRing(QQ, order='lex')
+try:
+ R.ideal([x^1000000 - 1, y]).variety(QQbar)
+except NotImplementedError:
+ print('refused')
+`;
+  assert.equal(cli("--sage", "-c", src), "refused\n");
+});
+
 test("a large graph's adjacency matrices are refused before their n^2 entries exist (HARD-6B4-1)", () => {
   // (matrix(Graph(10000)) reached 1 GB before the 4194304-entry cap)
   const src = "G = Graph(10000)\nfor f in (G.adjacency_matrix, G.weighted_adjacency_matrix, G.laplacian_matrix, lambda: matrix(G), lambda: matrix(QQ, G), lambda: matrix(1, 1, G)):\n try:\n  f()\n except (MemoryError, ValueError) as err:\n  print(type(err).__name__)\nprint(matrix(Graph(3)).dimensions())\n";

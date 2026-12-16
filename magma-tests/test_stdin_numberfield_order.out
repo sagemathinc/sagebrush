@@ -1,0 +1,129 @@
+[
+    1,
+    K.1
+]
+true
+Number Field with defining polynomial x^2 + 5 over the Rational Field
+FldNum
+true
+Number Field with defining polynomial x^3 - 2 over the Rational Field
+a
+true
+true
+Number Field with defining polynomial x^2 + 5 over the Rational Field
+Rational Field
+true
+
+>> NumberField(5);
+              ^
+Runtime error in 'NumberField': Bad argument types
+Argument types given: RngIntElt
+
+
+>> NumberField(M : Check := false);
+              ^
+Runtime error in 'NumberField': No parameters are possible
+Argument types given: RngOrd[RngInt]
+
+
+>> NumberField(O : Check := false);
+              ^
+Runtime error in 'NumberField': No parameters are possible
+Argument types given: RngQuad[RngInt]
+
+
+>> NumberField(K : Check := false);
+              ^
+Runtime error in 'NumberField': No parameters are possible
+
+
+>> NumberField(Integers() : Check := false);
+              ^
+Runtime error in 'NumberField': No parameters are possible
+
+
+>> NumberField(Q : Check := false);
+              ^
+Runtime error in 'NumberField': No parameters are possible
+
+Number Field with defining polynomial x^2 - 3 over the Rational Field
+
+>> NumberField(Integers() : Check := 1);
+              ^
+Runtime error in 'NumberField': No parameters are possible
+
+
+>> NumberField(Integers() : Foo := false);
+              ^
+Runtime error in 'NumberField': No parameters are possible
+
+
+>> NumberField(M : Foo := false);
+              ^
+Runtime error in 'NumberField': No parameters are possible
+Argument types given: RngOrd[RngInt]
+
+
+>> NumberField(K : Check := 1);
+              ^
+Runtime error in 'NumberField': No parameters are possible
+
+
+>> NumberField([1,2]);
+              ^
+Runtime error in 'NumberField': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> NumberField({1,2});
+              ^
+Runtime error in 'NumberField': Bad argument types
+Argument types given: SetEnum[RngIntElt]
+
+
+>> NumberField([1..2]);
+              ^
+Runtime error in 'NumberField': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> NumberField({x^2+1});
+              ^
+Runtime error in 'NumberField': Bad argument types
+Argument types given: SetEnum[RngUPolElt[FldRat]]
+
+
+>> NumberField([]);
+              ^
+Runtime error in 'NumberField': Sequence argument 1 must be non-empty
+
+
+>> NumberField(Matrix(GF(5),1,1,[1]));
+              ^
+Runtime error in 'NumberField': Bad argument types
+Argument types given: AlgMatElt[FldFin]
+
+
+>> NumberField(Matrix(Integers(),1,1,[1]));
+              ^
+Runtime error in 'NumberField': Bad argument types
+Argument types given: AlgMatElt[RngInt]
+
+
+>> P<y> := PolynomialRing(GF(5)); NumberField(y^2+2);
+                                             ^
+Runtime error in 'NumberField': Polynomial must be over Z, Q, an order or a 
+number field
+
+
+>> NumberField(5 : Check := false);
+              ^
+Runtime error in 'NumberField': Bad argument types
+Argument types given: RngIntElt
+
+
+>> NumberField([1,2] : Check := false);
+              ^
+Runtime error in 'NumberField': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
