@@ -2,7 +2,7 @@
 Hessenberg form, then shifted QR), the Bjorck-Hammarling square root, scaling and squaring and inverse scaling and
 squaring on triangular matrices, and the Schur-Parlett method, for lib/_matlab_numeric.py.  Loaded lazily:
 lib/_matlab_numeric.py's sqrtm, logm and funm and lib/_matlab.py's expm import this module inside their bodies the
-first time they need it (MATLAB mode's start doesn't import it, so it is in the lazy matlab-more chunk,
+first time they need it (MATLAB mode's start doesn't import it, so it is in its own lazy chunk, matlab-matfun,
 web/lib-chunks.mts).
 """
 

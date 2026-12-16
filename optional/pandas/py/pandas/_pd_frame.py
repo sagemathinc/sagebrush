@@ -70,13 +70,44 @@ def _promoted(ds, floats_first=False):
     return r
 
 
-def _common_dtype(cols):
-    """The dtype of a row (or a transposed column) across columns."""
+def _common_dtype(cols, row=None, refuse=True):
+    """The dtype of a row (or a transposed column) across columns; row: the position of the one row read (iloc,
+    loc), else the whole frame's (transpose; refuse=False: apply's rows, which pandas takes from the whole frame's
+    values)."""
     ds = [c.dtype for c in cols]
     if not ds:
         return "object"
-    if all(d == ds[0] for d in ds):
+    from . import _pd_category as CT
+    cats = [c._pd_dtype.categories._pd_column().dtype if isinstance(c, CT.CatColumn) else c.dtype for c in cols]
+    if all(d == ds[0] for d in ds) and all(d == cats[0] for d in cats):
         return ds[0]
+    if any(CT.is_category(d) for d in ds):
+        # (categories of differing dtypes, or with other columns: pandas' CategoricalDtype._get_common_dtype, the
+        # common dtype of the categories' dtypes and the other columns' (issue #15481))
+        ds = cats
+        if all(d is STR for d in ds):
+            # (str categories with str columns: a row read (or apply's) is str; the transpose is object, pandas' values)
+            return STR if row is not None or not refuse else "object"
+        if all(d in INTS or d in FLOATS for d in ds) or all(d == "bool" for d in ds):
+            d = ds[0] if all(d == ds[0] for d in ds) else str(np.result_type(*ds))
+            if d in FLOATS:
+                return d
+            gaps = [c for c in cols if isinstance(c, CT.CatColumn)
+                    and (c.isna().any() if row is None else int(c._pd_codes[row]) < 0)]
+            if not gaps:
+                return d
+            if row is not None:
+                # (one row read, a categorical's value missing there: pandas' row is float64 for integers, object
+                # for bools, the NaN kept)
+                return "float64" if d in INTS else "object"
+            if d == "bool" or not refuse:
+                # (the whole frame, a bool categorical with a missing value, or apply's rows with an integer one
+                # (pandas casts its NaN to the integer, the other columns' values kept): object, as before)
+                return "object"
+            # (the whole frame: pandas casts the categorical's missing values to the integer dtype, with numpy's
+            # invalid-cast warning, a value that isn't one: refused)
+            raise _unsupported("DataFrame.T (and .values) of a categorical column holding missing values with a common dtype of %s (pandas casts them to it, with numpy's invalid-cast warning)" % d)
+        return "object"
     if all(d in INTS or d in FLOATS for d in ds):
         # (numpy's promotion: uint8 with int64 is int64, any integer with float64 float64, float32 with int16
         # float32 but with int32 float64)
@@ -84,9 +115,14 @@ def _common_dtype(cols):
     return "object"
 
 
+def _is_cat_column(c):
+    from ._pd_category import CatColumn
+    return isinstance(c, CatColumn)
+
+
 def _row_values(cols, i, dtype, python=False):
     if dtype in FLOATS:
-        return [float(c._pd_values[i]) for c in cols]
+        return [float(c.value(i)) if _is_cat_column(c) else float(c._pd_values[i]) for c in cols]
     if dtype == "object" and python:
         # (python: an object row as DataFrame.T makes it, through astype(object) of each column: Python scalars
         # (int, float, bool), not NumPy's; a row read by iloc keeps NumPy's, as pandas' fast_xs does)
@@ -1176,10 +1212,11 @@ class DataFrame(object):
             self._pd_shared = out._pd_shared = _SHARED_LAYOUT_UNKNOWN if unknown else True
         return out
 
-    def _pd_row_series(self, i, cols=None):
+    def _pd_row_series(self, i, cols=None, d=None):
         js = list(range(len(self._pd_cols))) if cols is None else cols
         sel = [self._pd_cols[j] for j in js]
-        d = _common_dtype(sel)
+        if d is None:
+            d = _common_dtype(sel, i)
         return Series._pd_new(_column_of(_row_values(sel, i, d), d), self._pd_columns._pd_take(js), self._pd_index[i])
 
     def _pd_select(self, rows, rscalar, cols, cscalar, rows_slice=False):
@@ -1334,8 +1371,10 @@ class DataFrame(object):
             # (the check's common case inline, as there is a call per row: the same objects, names and writes)
             cols, each, writes, columns, cname, rows, rname = state
             results = []
+            # (each row in the whole frame's dtype, as pandas takes apply's rows from its values)
+            d = _common_dtype(self._pd_cols, None, refuse=False)
             for i in range(len(self)):
-                results.append(func(self._pd_row_series(i), *args, **kwargs))
+                results.append(func(self._pd_row_series(i, None, d), *args, **kwargs))
                 if not (self._pd_cols is cols and self._pd_columns is columns and self._pd_index is rows
                         and columns._pd_name is cname and rows._pd_name is rname and cols == each
                         and sum(map(_WRITES, cols)) == writes):
