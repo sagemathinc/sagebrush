@@ -1,11 +1,9 @@
 """Number fields as in Sage: NumberField, QuadraticField, their elements,
 prime ideals, class groups, unit groups, regulators and integral bases,
 computed by the Rust engine (sagebrush.nf: engine/classgroup, clean-room,
-MIT/Apache).  Printed as Sage prints them.  Class groups and regulators
-assume GRH (as PARI's do, and Sage's with proof=False).  proof=True asks
-for a proven result: the engine's unconditional certificate within its
-limits (see class_group), otherwise NotImplementedError rather than the
-GRH value.
+MIT/Apache). Class groups, regulators and unit groups use the fast
+analytic certificate by default (see lib/_erh.py). With proof=True,
+unconditional=True selects the independent certificate without RH.
 
 Vocabulary: h is the class number, cyc the cyclic invariants (largest first),
 w the roots-of-unity count, and regulator a decimal string from the engine.
@@ -19,6 +17,7 @@ _QUADRATIC_FORMS_CHECK_LIMIT = 10**5
 
 from fractions import Fraction as _F
 import functools as _ft
+from _erh import unproven as _unproven
 
 
 def _sa():
@@ -31,11 +30,10 @@ def _nf():
     return nf
 
 
-# proof=True asks for a proven result (the engine's certificate), else
-# NotImplementedError, never the GRH-conditional value. proof=None also
-# refuses an uncertified stopping estimate; proof=False explicitly accepts it,
-# and for quadratic fields skips the analytic certificate
-# (NumberField._bnf_conditional).
+# See lib/_erh.py. Only proof=False accepts the stopping estimate or
+# probable primes. Keep those quadratic results in a separate cache.
+def _proof_required(proof):
+    return _sa().proof.number_field() if proof is None else proof
 
 
 def _count_reduced_forms(D):
@@ -621,14 +619,11 @@ class NumberField_absolute:
         """
         return self._nfdata()["w"]
 
-    def unit_group(self, proof=None):
-        """The unit group: its rank (Dirichlet, from the signature, which is
-        proven: certified root isolation) and its roots of unity.  With
-        proof=True, NotImplementedError unless the number of roots of unity
-        is proven (the ones found, verified exactly, are all the residue
-        fields allow) and the units found are proven to generate the unit
-        group (the certificate of class_group(proof=True), within its
-        limits).  No fundamental units yet.
+    def unit_group(self, proof=None, *, unconditional=False):
+        """The unit rank and torsion order. With proof enabled, require
+        both completeness of the roots of unity and the class_group
+        certificate (see lib/_erh.py). Use unconditional=True for the
+        independent certificate.
 
         EXAMPLES::
 
@@ -640,11 +635,56 @@ class NumberField_absolute:
             sage: NumberField(x^4 - 10*x^2 + 1, 'a').unit_group(proof=True)
             Unit group with structure C2 x Z x Z x Z of Number Field in a with defining polynomial x^4 - 10*x^2 + 1
         """
+        proof = _proof_required(proof)
         if proof and not self._nfdata().get("w_proven"):
             raise NotImplementedError("unit_group with proof=True: the number of roots of unity found is not proven complete")
         if proof:
-            self._proven_bnf("unit_group")
+            self._bnf_checked(proof, "unit_group", unconditional)
         return UnitGroup(self)
+
+    def units(self, proof=None, *, unconditional=False):
+        """The tuple of fundamental units, with the unit_group proof policy.
+
+        See lib/_erh.py for the default certificate.
+        In rank zero the tuple is empty. In real quadratic fields choose
+        the generator greater than one at the positive square root. As in
+        Sage, the generator is determined only up to sign and inversion.
+        """
+        U = self.unit_group(proof=proof, unconditional=unconditional)
+        if not U.rank():
+            return ()
+        if self._n != 2:
+            raise NotImplementedError("explicit fundamental units of higher degree are not available yet")
+        # log(epsilon) = R. Allow two bits per nat and room for the
+        # convergents and temporary integers before expanding the unit.
+        import _capacity, _memguard
+        from math import isqrt
+        D = self.discriminant()
+        R = self.regulator(proof=proof, unconditional=unconditional)
+        need = 16 * ((2 * int(R) + D.bit_length() + 9) // 8)
+        allowance = _capacity.heap_figure() // 4
+        if need > allowance:
+            raise _memguard.memory_guard("A real quadratic fundamental unit", need, allowance, "one unit")
+
+        # Convergents p/q of omega = (t + sqrt(D))/2, O_K = Z[omega].
+        # |Norm(p - q omega)| is the next complete denominator divided
+        # by two. The first unit gives the fundamental solution of
+        # X^2 - D q^2 = +/-4, X = 2p - tq.
+        t, root = D % 2, isqrt(D)
+        m, den = t, 2
+        p0, p, q0, q = 0, 1, 1, 0
+        while True:
+            a = (root + m) // den
+            p0, p = p, a * p + p0
+            q0, q = q, a * q + q0
+            m = a * den - m
+            den = (D - m * m) // den
+            if den == 2:
+                break
+        # In the integral monic model, sqrt(D) = (2y + f[1]) / index.
+        index = self._nfdata()["index"]
+        sqrt_D = (2 * self._d * self.gen() + self._f[1]) / index
+        return ((2 * p - t * q + q * sqrt_D) / 2,)
 
     def _bnfdata(self):
         if self._bnf is None:
@@ -669,7 +709,7 @@ class NumberField_absolute:
 
     def _bnf_conditional(self):
         """The class group data for proof=False, which accepts results
-        conditional on GRH and on the stopping rule's estimate (like PARI's
+        based on the stopping rule's estimate (like PARI's
         quadclassunit, and Sage with proof=False). The default data if it is
         already there (certified or not, it serves any call). Otherwise, for
         a quadratic field with |d| >= 1000, the quadratic algorithms without
@@ -690,18 +730,21 @@ class NumberField_absolute:
                 return self._bnf_uncertified
         return self._bnfdata()
 
-    def _bnf_checked(self, proof):
-        """_bnfdata, refusing (unless proof=False) a class group or regulator
-        that assumes more than GRH: the stopping rule's estimate, when the
-        analytic certificate did not hold.  (Roots of unity not proven
-        complete concern w only: the certificate needs just the ones
-        found.)"""
-        # Public class_group/regulator use this for proof=None or proof=False.
-        # Their proof=True branch calls _proven_bnf for an independent certificate.
-        d = self._bnf_conditional() if proof is False else self._bnfdata()
-        extra = [a for a in d.get("assumes", ["GRH"]) if "estimate" in a]
-        if extra and proof is not False:
-            raise NotImplementedError("this class group assumes, besides GRH: %s (call with proof=False to accept it)" % "; ".join(extra))
+    def _bnf_checked(self, proof, what="class_group", unconditional=False):
+        """Apply the proof policy once, including on cache hits (see lib/_erh.py)."""
+        if not _proof_required(proof):
+            return self._bnf_conditional()
+        # (a probable prime the maximal order assumes is proven by Miller's test under ERH where it can be: _erh.unproven)
+        order = _unproven(self._nfdata().get("assumes", []))
+        if order:
+            raise NotImplementedError("%s with proof=True needs more than ERH.\nThe maximal order assumes %s" % (what, "; ".join(order)))
+        if unconditional:
+            return self._proven_bnf(what)
+        d = self._bnfdata()
+        extra = _unproven(d.get("assumes", []))
+        if d.get("certified") is not True or extra:
+            reason = "; ".join(extra) or "uncertified stopping estimate"
+            raise NotImplementedError("this class group assumes more than ERH: %s (call with proof=False to accept it)" % reason)
         return d
 
     def _proven_bnf(self, what):
@@ -718,8 +761,7 @@ class NumberField_absolute:
             indefinite forms (_count_real_classes);
           * -10^5 <= d < 0: the class number against the number of reduced
             forms.
-        A disagreement is a RuntimeError (a bug, or for the quadratic
-        algorithms GRH false).  self._bnf_proof_check records which checks
+        A disagreement is a RuntimeError. self._bnf_proof_check records which checks
         ran.  The regulator is not cross-checked.  (Tests of this routing,
         the refusals and the cross-checks: test/sage-proof.test.ts.)
         """
@@ -729,9 +771,6 @@ class NumberField_absolute:
 
     def _unconditional_bnf_data(self, what):
         """Cache the unconditional result or its refusal message, not a GRH result."""
-        if self._nfdata().get("assumes"):
-            # the discriminant (the maximal order) rests on probable primes
-            raise NotImplementedError("%s with proof=True: the maximal order assumes %s" % (what, "; ".join(self._nfdata()["assumes"])))
         p = getattr(self, "_bnf_proof", None)
         if p is None:
             try:
@@ -772,11 +811,15 @@ class NumberField_absolute:
                     done.append("reduced forms")
             self._bnf_proof_check = tuple(done)
 
-    def class_group(self, proof=None, names="c"):
-        """The class group, assuming GRH.
+    def class_group(self, proof=None, names="c", *, unconditional=False):
+        """The class group, proven by default (see lib/_erh.py).
 
-        With proof=True it is proven without GRH, or NotImplementedError
-        says why not.  The engine's certificate
+        proof=None follows proof.number_field(). With proof=True, require
+        a certified result with no assumptions beyond ERH. Otherwise raise
+        NotImplementedError. proof=False also accepts a stopping estimate
+        or probable primes used to compute the order.
+
+        With proof=True and unconditional=True the independent certificate
         (engine/classgroup/src/nf/proof.rs, sagebrush.nf.bnf_certify) shows
         three things:
           * the prime ideals of norm at most M, the smaller of Minkowski's
@@ -808,18 +851,11 @@ class NumberField_absolute:
             sage: NumberField(x^2 + 2184, 'a').class_group(proof=True).invariants()
             (6, 2, 2)
         """
-        if proof:
-            p = self._proven_bnf("class_group")
-            return ClassGroup(self, p["h"], p["cyc"])
-        d = self._bnf_checked(proof)
+        d = self._bnf_checked(proof, "class_group", unconditional)
         return ClassGroup(self, d["h"], d["cyc"])
 
-    def _proven_class_number(self, what):
-        return self._proven_bnf(what)["h"]
-
-    def class_number(self, proof=None):
-        """The class number, assuming GRH.  With proof=True: proven without
-        GRH, or NotImplementedError (see class_group).
+    def class_number(self, proof=None, *, unconditional=False):
+        """The class number, with the class_group proof options (see lib/_erh.py).
 
         EXAMPLES::
 
@@ -835,13 +871,10 @@ class NumberField_absolute:
             sage: NumberField(x^4 - 18*x - 1, 'a').class_number(proof=True)
             4
         """
-        if proof:
-            return self._proven_class_number("class_number")
-        return self._bnf_checked(proof)["h"]
+        return self._bnf_checked(proof, "class_number", unconditional)["h"]
 
-    def regulator(self, proof=None):
-        """The regulator, assuming GRH.  With proof=True: proven without GRH
-        (its digits certified), or NotImplementedError (see class_group).
+    def regulator(self, proof=None, *, unconditional=False):
+        """The regulator, with the class_group proof options (see lib/_erh.py).
 
         EXAMPLES::
 
@@ -857,11 +890,16 @@ class NumberField_absolute:
             sage: NumberField(x^2 - 1000000007, 'a').regulator(proof=True)  # rel tol 1e-12
             14693.6218553639
         """
-        if proof:
-            if self.unit_rank() == 0:
-                return _sa().RR(1)
-            return _sa().RR(self._proven_bnf("regulator")["regulator"])
-        return _sa().RR(self._bnf_checked(proof)["regulator"])
+        if self.unit_rank() == 0:
+            # (no fundamental units: the regulator is 1 exactly, in every
+            # proof mode, without the class group, whose relation search a
+            # low nf.relation_rounds stops; only the maximal order's own
+            # assumptions still apply to a proof)
+            order = _unproven(self._nfdata().get("assumes", []))
+            if _proof_required(proof) and order:
+                raise NotImplementedError("regulator with proof=True needs more than ERH.\nThe maximal order assumes %s" % "; ".join(order))
+            return _sa().RR(1)
+        return _sa().RR(self._bnf_checked(proof, "regulator", unconditional)["regulator"])
 
     def unit_rank(self):
         """The rank of the unit group: r1 + r2 - 1.
@@ -1498,8 +1536,10 @@ class Order:
         """
         return self._K.degree()
 
-    def class_number(self, proof=None):
+    def class_number(self, proof=None, *, unconditional=False):
         """The class number of the maximal order.
+
+        Proof options follow the field (see lib/_erh.py).
 
         EXAMPLES::
 
@@ -1507,7 +1547,7 @@ class Order:
             sage: NumberField(x^2 + 5, 'a').maximal_order().class_number()
             2
         """
-        return self._K.class_number(proof=proof)
+        return self._K.class_number(proof=proof, unconditional=unconditional)
 
 
 class NumberFieldIdeal:
@@ -1699,8 +1739,10 @@ class PrimeIdeal:
         """
         return True
 
-    def is_principal(self, proof=None):
+    def is_principal(self, proof=None, *, unconditional=False):
         """Whether the prime ideal is principal.
+
+        The class number test uses the field's proof options (see lib/_erh.py).
 
         EXAMPLES::
 
@@ -1709,7 +1751,7 @@ class PrimeIdeal:
             sage: K.prime_above(5).is_principal()
             True
         """
-        if self._K.class_number(proof=proof) == 1:
+        if self._K.class_number(proof=proof, unconditional=unconditional) == 1:
             return True
         raise NotImplementedError("principal ideal testing is not implemented yet")
 
@@ -1788,7 +1830,7 @@ class ClassGroup:
         (3, True)
     """
     def __init__(self, K, h=None, cyc=None):
-        # (h and cyc as given: GRH's or the proven ones, see class_group)
+        # Use the exact data chosen by class_group.
         self._K = K
         if cyc is None:
             d = K._bnfdata()
@@ -1941,8 +1983,8 @@ class UnitGroup:
 def NumberField(polynomial, name=None, names=None, **kwds):
     """K.<a> = NumberField(x^3 - 2): the number field defined by an
     irreducible polynomial over Q, a its root (class groups and units by
-    Buchmann's algorithm in the Rust engine, assuming GRH; a non-monic or
-    rational polynomial is worked on through an integral monic model).
+    Buchmann's algorithm, proven by default, see lib/_erh.py). A non-monic or
+    rational polynomial is worked on through an integral monic model.
 
     EXAMPLES::
 
