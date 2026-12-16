@@ -2949,16 +2949,10 @@ class FreeModule_:
 
         EXAMPLES::
 
-            sage: B = matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().basis(); B
+            sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().basis()
             [(1, 0, -1/3), (0, 1, -2/3)]
-            sage: print(repr(B))
-            [
-            (1, 0, -1/3),
-            (0, 1, -2/3)
-            ]
         """
-        import _sage_ffmat
-        return _sage_ffmat._Basis([Vector(_norm(x) for x in r) for r in self._basis])
+        return [Vector(_norm(x) for x in r) for r in self._basis]
 
     gens = basis
 

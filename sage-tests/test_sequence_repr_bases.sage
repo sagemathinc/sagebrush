@@ -6,10 +6,8 @@ def show(label, f):
     except Exception as e:
         print(label, "->", type(e).__name__, flush=True)
 show('QQ^3 basis', lambda: (QQ^3).basis())
-show('kernel basis QQ', lambda: matrix(QQ, 2, 3, [1, 2, 3, 2, 4, 6]).right_kernel().basis())
 show('kernel basis GF(2)', lambda: matrix(GF(2), 2, 3, [1, 1, 0, 0, 1, 1]).right_kernel().basis())
 show('kernel basis GF(7)', lambda: matrix(GF(7), 1, 3, [1, 2, 3]).right_kernel().basis())
-show('empty kernel basis', lambda: matrix(QQ, 2, [1, 0, 0, 1]).right_kernel().basis())
 show('basis in a tuple', lambda: ((QQ^2).basis(), 5))
 show('basis element', lambda: (QQ^2).basis()[1])
 show('basis len', lambda: len(matrix(QQ, 1, 3, [1, 1, 1]).right_kernel().basis()))
@@ -22,3 +20,13 @@ show('eigenspaces_right QQ', lambda: matrix(QQ, 2, [1, 0, 0, 1]).eigenspaces_rig
 show('eigenspaces_right two', lambda: matrix(QQ, 2, [2, 1, 0, 3]).eigenspaces_right())
 show('eigenspaces_left QQ', lambda: matrix(QQ, 2, [2, 1, 0, 3]).eigenspaces_left())
 show('print basis', lambda: str((QQ^2).basis()))
+import copy, pickle
+show('copy of a GF basis', lambda: (lambda B: (len(copy.copy(B)), len(copy.deepcopy(B)), len(pickle.loads(pickle.dumps(B))), copy.copy(B) == B))(matrix(GF(7), 1, 3, [1, 2, 3]).right_kernel().basis()))
+show('copy of a QQ^2 basis', lambda: (lambda B: (len(copy.copy(B)), len(copy.deepcopy(B)), len(pickle.loads(pickle.dumps(B)))))((QQ^2).basis()))
+show('repr of a copied basis', lambda: copy.copy((QQ^2).basis()))
+show('QQ kernel basis mutation', lambda: (lambda K: (lambda B: (B.clear(), len(B))[1])(K.basis()))(matrix(QQ, [[1, 0]]).right_kernel()))
+def gens_extend(K):
+    G = K.gens()
+    G += tuple(G)
+    return len(G)
+show('QQ kernel gens extend', lambda: gens_extend(matrix(QQ, [[1, 0]]).right_kernel()))

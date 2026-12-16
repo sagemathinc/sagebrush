@@ -3661,6 +3661,10 @@ class _Basis(list):
     __setitem__ = __delitem__ = __iadd__ = __imul__ = _immutable
     append = extend = insert = pop = remove = sort = reverse = clear = _immutable
 
+    def __reduce__(self):
+        # (copy, deepcopy and pickle rebuild it from its items, not by appending to an empty one, which it refuses)
+        return (type(self), (list(self),))
+
     def is_immutable(self):
         return True
 
