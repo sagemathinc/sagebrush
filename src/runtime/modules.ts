@@ -136,18 +136,22 @@ newBuiltinModule("unicodedata", (m) => {
   }
   define("category", 1, (s: any) => UD.category(character("category", s)));
   define("east_asian_width", 1, (s: any) => UD.eastAsianWidth(character("east_asian_width", s)));
-  define("normalize", 2, (form: any, value: any) => {
-    const f = strArg("normalize", "argument 1", form);
-    const s = strArg("normalize", "argument 2", value);
-    if (s === "") return s;
-    switch (f) {
-      case "NFC": return UD.normalize(s, false, true);
-      case "NFD": return UD.normalize(s, false, false);
-      case "NFKC": return UD.normalize(s, true, true);
-      case "NFKD": return UD.normalize(s, true, false);
+  // (an empty string is returned, or normalized, before the form is checked, as CPython's)
+  const normalized = <R>(name: string, form: any, value: any, empty: R, f: (s: string, compatibility: boolean, composed: boolean) => R): R => {
+    const which = strArg(name, "argument 1", form);
+    const s = strArg(name, "argument 2", value);
+    if (s === "") return empty;
+    switch (which) {
+      case "NFC": return f(s, false, true);
+      case "NFD": return f(s, false, false);
+      case "NFKC": return f(s, true, true);
+      case "NFKD": return f(s, true, false);
       default: return raise(T.ValueError, "invalid normalization form");
     }
-  });
+  };
+  define("normalize", 2, (form: any, value: any) => normalized("normalize", form, value, "", UD.normalize));
+  // (false at the first segment that changes, without building the normalized string)
+  define("is_normalized", 2, (form: any, value: any) => normalized("is_normalized", form, value, true, UD.isNormalized));
 });
 
 // (None in sys.modules stops an import, as CPython's _find_and_load: a way
@@ -568,12 +572,34 @@ newBuiltinModule("sys", (m) => {
   // taken from what is free rather than from the whole limit (lib/_magma.py's
   // comprehension limit, which calls it once).  None where the host has no
   // V8 heap statistics or can't collect (the browser, Bun, Deno)
+  //
+  // Near the heap's limit no more collections are forced than one: V8 ends the process ("Ineffective mark-compacts
+  // near heap limit") after four mark-compacts in a row that each leave the old generation at 80% or more of its
+  // limit while the program gets under 40% of the time (its heap.cc), which is what forced collections back to back
+  // are there; two refusals in a row, two collections each, were a fatal error (#14669).  So once a collection
+  // leaves the heap three quarters full, the second is skipped, and later calls collect nothing while the heap, read
+  // as it is, is still that full: that figure counts garbage too, more than is live, so a guard taking what is free
+  // from it refuses in words, at worst something that a collection would have made fit.
+  let nearLimit = false;
   m._sagebrush_heap_used = builtin(() => {
     try {
+      const v8 = (globalThis as any).process?.getBuiltinModule?.("node:v8");
+      if (!v8) return null;
+      const band = 0.75 * heapLimit();
+      if (nearLimit) {
+        const now = v8.getHeapStatistics().used_heap_size;
+        if (typeof now === "number" && now >= band) return Math.floor(now);
+        nearLimit = false;
+      }
       // (Node only, and only where the collections ran: gc.ts)
-      if (!fullGc() || !fullGc()) return null;
-      const v8 = (globalThis as any).process.getBuiltinModule("node:v8");
-      const n = v8.getHeapStatistics().used_heap_size;
+      if (!fullGc()) return null;
+      let n = v8.getHeapStatistics().used_heap_size;
+      if (!(typeof n === "number" && n >= band)) {
+        if (!fullGc()) return null;
+        n = v8.getHeapStatistics().used_heap_size;
+      }
+      // (after either collection: a heap the second leaves three quarters full is near the limit too)
+      nearLimit = typeof n === "number" && n >= band;
       return typeof n === "number" && n > 0 ? Math.floor(n) : null;
     } catch {
       return null;
