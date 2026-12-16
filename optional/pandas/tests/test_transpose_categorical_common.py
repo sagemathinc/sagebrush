@@ -25,3 +25,7 @@ for name, df in cases.items():
     for what, f in (("iloc row", lambda: df.iloc[1]), ("loc row", lambda: df.loc[0]), ("T col", lambda: t[1])):
         r = f()
         print(name, "|", what, r.dtype, [repr(x) for x in r])
+# (a bool categorical with a missing value next to a bool column: its row is an object one, the NaN kept)
+df = pd.DataFrame({"c": pd.Categorical([True, None]), "n": [True, False]})
+r = df.iloc[1]
+print("b cat nan + bool | iloc row", r.dtype, [repr(x) for x in r])

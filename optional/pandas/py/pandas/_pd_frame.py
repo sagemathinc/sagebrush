@@ -85,8 +85,11 @@ def _common_dtype(cols):
         if all(d in INTS or d in FLOATS for d in ds) or all(d == "bool" for d in ds):
             d = ds[0] if all(d == ds[0] for d in ds) else str(np.result_type(*ds))
             if d not in FLOATS and any(isinstance(c, CT.CatColumn) and c.isna().any() for c in cols):
-                # (pandas casts the categorical's missing values to the integer or bool dtype, with numpy's
-                # invalid-cast warning: a value that isn't one, here refused)
+                if d == "bool":
+                    # (bool with a missing value: pandas' row of it is an object one, its NaN kept, as before)
+                    return "object"
+                # (pandas casts the categorical's missing values to the integer dtype, with numpy's invalid-cast
+                # warning: a value that isn't one, here refused)
                 raise _unsupported("DataFrame row (transpose, iloc) of a categorical column holding missing values with a common dtype of %s (pandas casts them to it, with numpy's invalid-cast warning)" % d)
             return d
         return "object"

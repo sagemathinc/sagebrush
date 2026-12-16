@@ -50,3 +50,4 @@ i cat + i8 | T ['int64', 'int64'] int64 np.int64(1)
 i cat + i8 | iloc row int64 ['2', '2']
 i cat + i8 | loc row int64 ['1', '1']
 i cat + i8 | T col int64 ['2', '2']
+b cat nan + bool | iloc row object ['nan', 'np.False_']
