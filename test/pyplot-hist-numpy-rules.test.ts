@@ -128,6 +128,9 @@ test("hist's density divisions report a zero total or width under np.errstate as
   // (the unstacked rows are NumPy 2.5.1's np.histogram(..., density=True) under the same state, which matplotlib's
   // hist calls; the stacked row is matplotlib's (tops / widths) / total over the whole array)
   const out = run("import warnings\nimport matplotlib.pyplot as plt, numpy as np\ndef t(n, f):\n    for mode in ('raise', 'warn'):\n        with np.errstate(divide=mode, invalid=mode), warnings.catch_warnings(record=True) as w:\n            warnings.simplefilter('always')\n            try: r = f(); print(n, mode, [float(v) for v in np.asarray(r[0]).ravel()], [str(x.message) for x in w])\n            except Exception as e: print(n, mode, type(e).__name__, repr(str(e)))\n        plt.close('all')\nt('empty', lambda: plt.hist([], bins=[0,1,2], density=True))\nt('zw', lambda: plt.hist([1.0, 1.0], bins=[1,1,1], density=True))\nt('zw0', lambda: plt.hist([1.0], bins=[0,0,2], density=True))\nt('two', lambda: plt.hist([[], []], bins=[0,1,2], density=True))\nt('stacked', lambda: plt.hist([[], []], bins=[0,1,2], density=True, stacked=True))\nwith np.errstate(invalid='raise'):\n    print('ok', [float(v) for v in plt.hist([0.5], bins=[0,1,2], density=True)[0]])");
+  // (known deviation, test/pyplot-hist-numpy-rules.deviations.md: the zw row draws an infinite bar, and Matplotlib 3.11.1's
+  // drawing adds its own warning, which Sagebrush doesn't give; that row is Sagebrush's output. Matplotlib prints
+  //   zw warn [nan, inf] ['divide by zero encountered in divide', 'invalid value encountered in divide', 'invalid value encountered in dot'])
   assert.equal(out,
     "empty raise FloatingPointError 'invalid value encountered in divide'\n" +
     "empty warn [nan, nan] ['invalid value encountered in divide']\n" +
@@ -144,7 +147,8 @@ test("hist's density divisions report a zero total or width under np.errstate as
 
 test("hist's density under np.errstate, review round 1 (#4024): integer edges' widths are integer differences (2**53 and 2**53 + 1 make a bin 1 wide), the warning comes from matplotlib, not its caller, inf / inf is an invalid value, and divide='print' prints NumPy's line", () => {
   // (rows 1, 3 and 4 are NumPy 2.5.1's np.histogram(..., density=True) and divide under the same state, which
-  // matplotlib's hist calls; row 2 is matplotlib 3.11.1's warning, raised inside NumPy, so a filter on __main__ misses it)
+  // matplotlib's hist calls; row 2 is matplotlib 3.11.1's warning, raised inside NumPy, so a filter on __main__ misses it;
+  // row 4's "Warning: divide by zero encountered in divide" goes to the process' stderr, as NumPy writes it, not sys.stderr)
   const out = run("import sys, warnings\nimport numpy as np, matplotlib.pyplot as plt\nwith np.errstate(all='raise'):\n    print(1, [float(v) for v in plt.hist([2**53], bins=[2**53, 2**53+1], density=True, histtype='step')[0]])\n    print(1, [float(v) for v in np.ravel(plt.hist([[2**53], [2**53]], bins=[2**53, 2**53+1], density=True)[0])])\nplt.close('all')\nfig, ax = plt.subplots()\nwith np.errstate(invalid='warn'), warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('always')\n    warnings.filterwarnings('error', category=RuntimeWarning, module=r'^__main__$')\n    print(2, [float(v) for v in ax.hist([], bins=[0, 1, 2], density=True)[0]], [str(x.message) for x in w])\nplt.close('all')\nfor m in ('raise', 'warn'):\n    with np.errstate(divide='ignore', over='ignore', invalid=m), warnings.catch_warnings(record=True) as w:\n        warnings.simplefilter('always')\n        for kw in (dict(stacked=True), dict()):\n            try: print(3, m, [float(v) for v in np.ravel(plt.hist([[1.], [1.]], bins=[1, 1], weights=[[1e308], [1e308]], density=True, histtype='step', **kw)[0])])\n            except Exception as e: print(3, m, type(e).__name__, e)\n            plt.close('all')\n    print(3, m, [str(x.message) for x in w])\nsys.stderr = sys.stdout\nwith np.errstate(divide='print', invalid='ignore'):\n    print(4, [float(v) for v in plt.hist([.5, 1.0], bins=[0, 1, 1], density=True)[0]])");
   assert.equal(out,
     "1 [1.0]\n" +
@@ -156,7 +160,6 @@ test("hist's density under np.errstate, review round 1 (#4024): integer edges' w
     "3 warn [nan, nan]\n" +
     "3 warn [inf, inf]\n" +
     "3 warn ['invalid value encountered in divide']\n" +
-    "Warning: divide by zero encountered in divide\n" +
     "4 [0.5, inf]\n");
 });
 
@@ -170,4 +173,70 @@ test("hist's density under np.errstate, review round 2 (#4024): integer edges pa
     "1 [-1.0]\n" +
     "2 [nan, nan] ['invalid value encountered in divide']\n" +
     "2 numpy: invalid value encountered in divide\n");
+});
+
+test("hist's density warns as NumPy's histogram does: overflow, divide by zero and invalid value encountered in divide, once per division, and np.errstate silences or raises them (#4025)", () => {
+  const out = run("import warnings\nimport matplotlib.pyplot as plt, numpy as np\ndef t(n, x, **kw):\n    with warnings.catch_warnings(record=True) as w:\n        warnings.simplefilter('always')\n        r = plt.hist(x, **kw)[0]\n    print(n, [float(v) for v in r], [(c.category.__name__, str(c.message)) for c in w])\n    plt.close('all')\nt('issue', [0., 1.], bins=[0, 4e-309, 1], density=True, cumulative=True)\nt('over', [0., 1.], bins=[0, 4e-309, 1], density=True)\nt('div-over', [0., 1.], bins=[0, 4e-309, 1, 1], density=True)\nt('over-inv', [0., .5], bins=[0, 4e-309, 1, 1], density=True)\nt('div-inv', [1.], bins=[0, 0, 1, 1], density=True)\nt('zero-total', [5.], bins=[0, 1, 2], density=True)\nt('fine', [0., 1.], bins=[0, 1e-308, 1], density=True)\nt('counts', [1.], bins=[0, 0, 1, 1])\nwith np.errstate(all='ignore'):\n    t('ignored', [0., 1.], bins=[0, 4e-309, 1], density=True)\nwith np.errstate(over='raise'):\n    try: plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True)\n    except FloatingPointError as e: print('raised', e)\n    plt.close('all')");
+  // (values and warnings as NumPy 2.5.1's np.histogram(x, bins, density=True), which matplotlib's hist returns)
+  // (known deviation, test/pyplot-hist-numpy-rules.deviations.md: these are bars, and Matplotlib 3.11.1's drawing of an
+  // infinite bar adds its own RuntimeWarning, 'invalid value encountered in dot', which Sagebrush doesn't give; so
+  // these rows are Sagebrush's output. Matplotlib appends ('RuntimeWarning', 'invalid value encountered in dot') twice
+  // to the issue and div-over rows, and once to the over, over-inv and div-inv rows. The step variants below have no
+  // such warning and are Matplotlib's output exactly)
+  assert.equal(out,
+    "issue [inf, inf] [('RuntimeWarning', 'overflow encountered in divide')]\n" +
+    "over [inf, 0.5] [('RuntimeWarning', 'overflow encountered in divide')]\n" +
+    "div-over [inf, 0.0, inf] [('RuntimeWarning', 'divide by zero encountered in divide'), ('RuntimeWarning', 'overflow encountered in divide')]\n" +
+    "over-inv [inf, 0.5, nan] [('RuntimeWarning', 'overflow encountered in divide'), ('RuntimeWarning', 'invalid value encountered in divide')]\n" +
+    "div-inv [nan, 0.0, inf] [('RuntimeWarning', 'divide by zero encountered in divide'), ('RuntimeWarning', 'invalid value encountered in divide')]\n" +
+    "zero-total [nan, nan] [('RuntimeWarning', 'invalid value encountered in divide')]\n" +
+    "fine [5e+307, 0.5] []\n" +
+    "counts [0.0, 0.0, 1.0] []\n" +
+    "ignored [inf, 0.5] []\n" +
+    "raised overflow encountered in divide\n");
+});
+
+test("hist's density warnings as NumPy's error handling gives them (review of #4025): an infinite count over a zero total raises no divide flag, integer edges' widths are their exact (wrapped) integer differences, the warning comes from NumPy's module, print goes to the process' stderr, call and log with no handler raise NameError", () => {
+  const out = run("import warnings, io, contextlib\nimport matplotlib.pyplot as plt, numpy as np\ndef t(n, f):\n    with warnings.catch_warnings(record=True) as w:\n        warnings.simplefilter('always')\n        try: r = np.asarray(f()[0]).tolist()\n        except Exception as e: r = (type(e).__name__, str(e))\n    print(n, r, [str(c.message) for c in w])\n    plt.close('all')\nwith np.errstate(divide='raise'):\n    t('inf-over-zero', lambda: plt.hist([0., 4e-309], bins=[0, 4e-309, 8e-309], weights=[1., -1.], density=True))\n    t('int-edges', lambda: plt.hist([2**53], bins=[2**53, 2**53+1], density=True))\n    t('int-edges-cum', lambda: plt.hist([2**53], bins=[2**53, 2**53+1], density=True, cumulative=True))\n    t('int64-wrap', lambda: plt.hist([5], bins=[-2**63, 2**63-1], density=True))\n    t('mixed-big', lambda: plt.hist([5], bins=[-2**63, 2**64-1], density=True))\n    t('int8-wrap', lambda: plt.hist([5], bins=np.array([-100, 100], dtype=np.int8), density=True))\n    t('mixed-i-u', lambda: plt.hist([2**63], bins=[1, 2**63, 2**63+1], density=True))\n    t('object', lambda: plt.hist([2**53], bins=np.array([2**53, 2**53+1], dtype=object), density=True))\n    t('bool-int', lambda: plt.hist([2**53], bins=[False, 2**53, 2**53+1], density=True))\n    t('datasets', lambda: plt.hist([[2**53], [2**53]], bins=[2**53, 2**53+1], density=True))\n    t('u64', lambda: plt.hist([2**63], bins=[2**63, 2**63+1], density=True))\n    t('float-edges', lambda: plt.hist([2**53], bins=[2**53, 2**53+1.0], density=True))\nwith warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('always')\n    warnings.filterwarnings('error', category=RuntimeWarning, module=r'matplotlib(\\.|$)')\n    print('module', [float(v) for v in plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True)[0]], [(str(c.message), c.filename.endswith('_histograms_impl.py')) for c in w])\n    plt.close('all')\nb = io.StringIO()\nwith np.errstate(over='print'), contextlib.redirect_stderr(b):\n    plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True)\n    plt.close('all')\nprint('print', repr(b.getvalue()))\nfor m in ('call', 'log'):\n    with np.errstate(over=m):\n        t(m, lambda: plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True))");
+  // (as NumPy 2.5.1's np.histogram(x, bins, density=True) and its error handling under matplotlib's hist)
+  // (known deviation, test/pyplot-hist-numpy-rules.deviations.md: the inf-over-zero, module and print rows draw infinite
+  // bars, and Matplotlib 3.11.1's drawing adds RuntimeWarning 'invalid value encountered in dot', which Sagebrush
+  // doesn't give; those three rows are Sagebrush's output. Matplotlib instead prints
+  //   inf-over-zero [inf, -inf] ['overflow encountered in divide', 'invalid value encountered in dot', 'invalid value encountered in dot']
+  // the module row raises (the filter on matplotlib's module makes the drawing's warning an error):
+  //   RuntimeWarning: invalid value encountered in dot
+  // and, with that row caught, the print row's captured stderr is
+  //   '<site-packages>/matplotlib/transforms.py:2496: RuntimeWarning: invalid value encountered in dot\n  return Affine2D(np.dot(self._b.get_affine().get_matrix(),\n'
+  // (the call and log rows after it are then Matplotlib's). The step variants below are Matplotlib's output exactly)
+  assert.equal(out,
+    "inf-over-zero [inf, -inf] ['overflow encountered in divide']\n" +
+    "int-edges [1.0] []\n" +
+    "int-edges-cum [0.0] []\n" +
+    "int64-wrap [-1.0] []\n" +
+    "mixed-big [3.614007241618348e-20] []\n" +
+    "int8-wrap [-0.017857142857142856] []\n" +
+    "mixed-i-u ('FloatingPointError', 'divide by zero encountered in divide') []\n" +
+    "object [1.0] []\n" +
+    "bool-int [0.0, 1.0] []\n" +
+    "datasets [[1.0], [1.0]] []\n" +
+    "u64 [1.0] []\n" +
+    "float-edges ('FloatingPointError', 'divide by zero encountered in divide') []\n" +
+    "module [inf, 0.5] [('overflow encountered in divide', True)]\n" +
+    "print ''\n" +
+    "call ('NameError', 'python callback specified for overflow (in  divide) but no function found.') []\n" +
+    "log ('NameError', 'log specified for overflow (in divide) but no object with write method found.') []\n");
+});
+
+test("hist's density warnings, drawn as steps (#4025): the same divisions' warnings with no bar drawn, as Matplotlib's exactly", () => {
+  const out = run("import warnings, io, contextlib\nimport matplotlib.pyplot as plt, numpy as np\ndef t(n, x, **kw):\n    with warnings.catch_warnings(record=True) as w:\n        warnings.simplefilter('always')\n        r = plt.hist(x, histtype='step', **kw)[0]\n    print(n, np.asarray(r).tolist(), [str(c.message) for c in w])\n    plt.close('all')\nt('issue', [0., 1.], bins=[0, 4e-309, 1], density=True, cumulative=True)\nt('over', [0., 1.], bins=[0, 4e-309, 1], density=True)\nt('div-over', [0., 1.], bins=[0, 4e-309, 1, 1], density=True)\nt('over-inv', [0., .5], bins=[0, 4e-309, 1, 1], density=True)\nt('div-inv', [1.], bins=[0, 0, 1, 1], density=True)\nt('inf-over-zero', [0., 4e-309], bins=[0, 4e-309, 8e-309], weights=[1., -1.], density=True)\nwith warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('always')\n    warnings.filterwarnings('error', category=RuntimeWarning, module=r'matplotlib(\\.|$)')\n    print('module', [float(v) for v in plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True, histtype='step')[0]], [(str(c.message), c.filename.endswith('_histograms_impl.py')) for c in w])\n    plt.close('all')\nb = io.StringIO()\nwith np.errstate(over='print'), contextlib.redirect_stderr(b):\n    plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True, histtype='step')\n    plt.close('all')\nprint('print', repr(b.getvalue()))");
+  // (Matplotlib 3.11.1 with NumPy 2.5.1: the warnings are np.histogram's divisions' alone)
+  assert.equal(out,
+    "issue [inf, inf] ['overflow encountered in divide']\n" +
+    "over [inf, 0.5] ['overflow encountered in divide']\n" +
+    "div-over [inf, 0.0, inf] ['divide by zero encountered in divide', 'overflow encountered in divide']\n" +
+    "over-inv [inf, 0.5, nan] ['overflow encountered in divide', 'invalid value encountered in divide']\n" +
+    "div-inv [nan, 0.0, inf] ['divide by zero encountered in divide', 'invalid value encountered in divide']\n" +
+    "inf-over-zero [inf, -inf] ['overflow encountered in divide']\n" +
+    "module [inf, 0.5] [('overflow encountered in divide', True)]\n" +
+    "print ''\n");
 });

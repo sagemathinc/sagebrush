@@ -1,0 +1,8 @@
+# The pinned toolchain of the WebAssembly modules (wasm/pins.json), as engine/rust-toolchain.toml: the browser cloud core's
+# module is one of them (sagebrush-cloud-core.wasm, scripts/build-cloud-core.mjs).  Change both together
+# (scripts/test-wasm-new-module.mjs holds the [toolchain] tables equal).  rustup reads this file for every cargo
+# command under cloud-core/.
+[toolchain]
+channel = "1.99.1"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

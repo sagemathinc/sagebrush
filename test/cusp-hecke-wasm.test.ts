@@ -33,18 +33,22 @@ const hecke = (e: any, n: number, k: number, q: number, prec: number) => {
 
 test("cusp_hecke_matrix in WebAssembly: matrices, units and statistics", () => {
   const e = instance();
-  // S_2(37) at T_3 and S_2(11) at T_2: the units pinned natively, and
-  // T_2 = -2 on S_2(11)
+  // Sage 10.10 CuspForms(N, 2).hecke_matrix(q) and q_expansion_basis(prec).
+  // Both bases use checked Bareiss. The two-column solve at 37 uses
+  // Dixon and the single column at 11 uses Cramer numerators by CRT.
   const h = hecke(e, 37, 2, 3, 8);
   assert.equal(h.dim, 2);
+  assert.deepEqual([h.matrix, h.den], [[["1", "0"], ["2", "-3"]], "1"]);
+  assert.deepEqual(h.basis, [["0", "1", "0", "1", "-2", "0", "0", "-1"], ["0", "0", "1", "2", "-2", "1", "-3", "0"]]);
   // (each with its CRT's setup charged: one prime, [1, 0, 0, 0, 0, 3, 4, ..])
-  assert.deepEqual(h.units.map(Number), [599, 0, 82, 0, 114, 764, 3926, 0, 0, 0]);
+  assert.deepEqual(h.units.map(Number), [547, 0, 125, 0, 154, 801, 3797, 0, 0, 0]);
   assert.equal(h.stats.e, 1);
   assert.deepEqual(h.stats.rejected, { dimension: 0, degree: 0, separation: 0, minor: 0 });
   const h11 = hecke(e, 11, 2, 2, 4);
   // (its Div includes the binomial factoring route's two divisor-enumeration units)
-  assert.deepEqual(h11.units.map(Number), [97, 0, 49, 0, 12, 149, 1198, 0, 0, 0]);
+  assert.deepEqual(h11.units.map(Number), [60, 0, 19, 0, 12, 156, 1165, 0, 0, 0]);
   assert.deepEqual([h11.matrix, h11.den], [[["-2"]], "1"]);
+  assert.deepEqual(h11.basis, [["0", "1", "-2", "-1"]]);
   // a square factor: 36 = 6^2, e = lambda(6) = 2
   const h36 = hecke(e, 36, 2, 5, 14);
   assert.equal(h36.stats.e, 2);
