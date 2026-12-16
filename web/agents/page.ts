@@ -2507,7 +2507,7 @@ function renderHeader() {
   } else if (inert(current())) {
     who.innerHTML = `<span class="conn"></span>Claude <small>not connected</small>`;
   } else if (LINUX_PROTO && linuxOf(current().id)) {
-    who.innerHTML = `<span class="conn on"></span>${linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude"} <small>in your browser</small>`;
+    whoText(who, "on", linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude", "in your browser");
   } else if (LINUX_PROTO) {
     who.innerHTML = `<span class="conn"></span>Choose an agent`;
   } else {
