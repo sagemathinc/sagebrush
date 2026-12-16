@@ -1951,29 +1951,47 @@ _PLAIN_UNIVERSES = ()
 _WRITABLE = ()  # (MSeq, MList, MRec): the containers _assign_path writes into in place
 
 
+# How many containers a loop's collection lists for _cow, at most: the levels of the collection are listed whole,
+# outermost first, while they fit. A deeper level is not, so a write reaching one of its containers by another
+# name is seen by the loop (a collection of more than this many writable containers below its first levels).
+_WRITABLE_BUDGET = 1 << 14
+
+
+def _parts_to_look_at(x):
+    """The containers directly in x that _writable_in looks into: none in a sequence over a ring of numbers or a
+    finite field, and no pair of plain values (checked in place: not even a temporary record for each)."""
+    if isinstance(x, MSeq) and _PLAIN_UNIVERSES and isinstance(x.universe, _PLAIN_UNIVERSES):
+        return
+    for y in _copied_parts(x):
+        if not _is_copied(y):
+            continue
+        if isinstance(y, MTuple) and len(y) == 2 and not _is_copied(y[0]) and not _is_copied(y[1]):
+            continue
+        yield y
+
+
 def _writable_in(v):
-    """The ids of the sequences, lists and records in v (v too), each shared one looked into once. Tuples and sets
-    are looked through but not listed: no write goes into them in place. A sequence over a ring of numbers or a
-    finite field is not looked into."""
-    ids, seen, stack = set(), set(), [v]
-    while stack:
-        x = stack.pop()
-        if id(x) in seen:
-            continue
-        seen.add(id(x))
-        if isinstance(x, _WRITABLE):
-            ids.add(id(x))
-        if isinstance(x, MSeq) and _PLAIN_UNIVERSES and isinstance(x.universe, _PLAIN_UNIVERSES):
-            continue
-        for y in _copied_parts(x):
-            if not _is_copied(y):
-                continue
-            # Even a temporary id for every scalar pair can exhaust the heap. Check its two slots directly;
-            # keep memoizing longer tuples so a large shared one isn't scanned for every occurrence.
-            if isinstance(y, MTuple) and len(y) == 2 and not _is_copied(y[0]) and not _is_copied(y[1]):
-                continue
-            if id(y) not in seen:
-                stack.append(y)
+    """The ids of the sequences, lists and records in v (v too), each shared one looked into once, level by level
+    from v while a whole level fits _WRITABLE_BUDGET (its containers counted first, none recorded past the
+    budget; at most one more is held while counting). Tuples and sets are looked through but not listed: no write
+    goes into them in place."""
+    ids, seen, level = set(), {id(v)}, [v]
+    while level:
+        for x in level:
+            if isinstance(x, _WRITABLE):
+                ids.add(id(x))
+        # (the next level, counted before it is kept: a level that would pass the budget is not made at all)
+        room = _WRITABLE_BUDGET - len(seen)
+        new, nxt = set(), []
+        for x in level:
+            for y in _parts_to_look_at(x):
+                if id(y) not in seen and id(y) not in new:
+                    new.add(id(y))
+                    nxt.append(y)
+                    if len(new) > room:
+                        return ids
+        seen |= new
+        level = nxt
     return ids
 
 

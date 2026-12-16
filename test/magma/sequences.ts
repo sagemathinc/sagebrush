@@ -163,11 +163,14 @@ test("a for loop takes its collection's value without copying it: a shared one i
     // Even after the first write, the loop must see the original last row.
     "R := []; for i in [1..300] do R[i] := [<i, j> : j in [1..300]]; end for;",
     "for row in R do R[300][1] := <0, 0>; last := row[1]; end for; print last, R[300][1];",
+    // A write to an unrelated accumulator, in a loop over 90000 distinct small sequences: the writable containers
+    // are listed only within a bounded budget, so the first write costs no more than that
+    "n := [0]; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n[1] +:= #row; end for; print n[1];",
     "print \"done\";",
   ].join("\n");
   const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
-  assert.equal(r.stdout, "start\n4096\n1000\n1 0\n<[ 1 ], 0>\n<0, [ 1 ]>\n90000\n<300, 1> <0, 0>\ndone\n", r.stdout + r.stderr);
+  assert.equal(r.stdout, "start\n4096\n1000\n1 0\n<[ 1 ], 0>\n<0, [ 1 ]>\n90000\n<300, 1> <0, 0>\n90000\ndone\n", r.stdout + r.stderr);
 });
 
 test("a for loop releases its pins on exhaustion, break, return and a function error", () => {
