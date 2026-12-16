@@ -318,6 +318,11 @@ fig.canvas.draw()
 print("colormap own call masked forwarded", rows(fs.get_facecolors()[1:3]), rows(fs.get_edgecolors()[1:3]),
       rows(fc.get_facecolors()[1:3]), rows(fc.get_edgecolors()[1:3]), rows(ls.get_facecolors()[:1]),
       rows(ls.get_edgecolors()[:1]))
+# get_offsets and get_sizes return the collection's own arrays, not copies: a write through either is kept (#4048)
+wt = plt.scatter([1, 2], [3, 4], s=[7, 8])
+wt.get_offsets()[0, 0] = 9
+wt.get_sizes()[0] = 9
+print("getters write through", wt.get_offsets()[0, 0], wt.get_sizes()[0])
 # what .tolist() hides: the sizes' dtype and shape (a float32 buffer stays float32), the colors' shape and dtype
 # ('none' is (0, 4), not (0,)), edges given apart from the faces, before and after the drawing; mapped colors after it
 
