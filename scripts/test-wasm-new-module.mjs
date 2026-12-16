@@ -94,7 +94,7 @@ try {
   const py = execFileSync("python3", ["-c", `import ast, json, os, sys
 src = open(${JSON.stringify(join(root, "scripts", "ci-local.py"))}).read()
 tree = ast.parse(src)
-keep = [n for n in tree.body if (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in ("MODULES", "UNREADABLE")) or (isinstance(n, ast.FunctionDef) and n.name in ("pin_shas", "unpinned"))]
+keep = [n for n in tree.body if (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in ("MODULES", "UNREADABLE")) or (isinstance(n, ast.FunctionDef) and n.name in ("pin_shas", "unpinned", "_no_duplicate_keys"))]
 ns = {"os": os, "json": json, "ROOT": sys.argv[1]}
 exec(compile(ast.Module(body=keep, type_ignores=[]), "ci-local", "exec"), ns)
 pins = ns["pin_shas"]()
@@ -104,6 +104,30 @@ print(json.dumps({"pins": pins, "unpinned": ns["unpinned"](start, pins), "unread
   const pr = JSON.parse(py);
   ok(pr.pins[NEW] === null && PARTIAL.every((n) => typeof pr.pins[n] === "string" && pr.pins[n].length === 64), "ci-local: pins omitting the new module read None for it alone, the rest their pins");
   ok(pr.unpinned.length === 0 && pr.unreadable.length === ALL.length, "...so a build of it isn't a local build to refuse; pins that can't be read still make every module not its pin");
+
+  // every key is compared DECODED (the Codex review of #16719): a key named twice anywhere is refused, escaped or not:
+  // "modules", "v" and "source" at the top, a module's name, a field inside a pin.  JSON.parse would keep the last.
+  {
+    const pinJ = (n) => JSON.stringify(pinOf(n));
+    const body = (names) => names.map((n) => `${JSON.stringify(n)}: ${pinJ(n)}`).join(", ");
+    const cases = [
+      ["an escaped second \"modules\"", `{"v": 1, "source": "${SRC}", "\\u006dodules": {${body(["sagebrush-mp.wasm"])}}, "modules": {${body(ALL.filter((n) => n !== "sagebrush-mp.wasm"))}}}`],
+      ["an escaped second \"v\"", `{"v": 1, "\\u0076": 2, "source": "${SRC}", "modules": {${body(ALL)}}}`],
+      ["an escaped second \"source\"", `{"v": 1, "source": "${OTHER}", "\\u0073ource": "${SRC}", "modules": {${body(ALL)}}}`],
+      ["an escaped module name twice", `{"v": 1, "source": "${SRC}", "modules": {"\\u0073agebrush-engine.wasm": {"sha256": "${"c".repeat(64)}", "bytes": 3}, ${body(ALL)}}}`],
+      ["a pin's bytes twice", `{"v": 1, "source": "${SRC}", "modules": {${body(ALL.slice(1))}, "sagebrush-engine.wasm": {"sha256": "${pinOf(ALL[0]).sha256}", "bytes": 0, "bytes": ${pinOf(ALL[0]).bytes}}}}`],
+      ["a pin's sha256 twice", `{"v": 1, "source": "${SRC}", "modules": {${body(ALL.slice(1))}, "sagebrush-engine.wasm": {"sha256": "bad", "sha256": "${pinOf(ALL[0]).sha256}", "bytes": ${pinOf(ALL[0]).bytes}}}}`],
+    ];
+    for (const [what, text] of cases) {
+      throwsLike(() => parsePins(text, MODULES, { partial: true }), /more than once/, `pins.json with ${what}: refused (partial read)`);
+      const r = fixture("dup", ALL, SRC);
+      writeFileSync(join(r, "wasm", "pins.json"), text);
+      throwsLike(() => readPins(r, { source: SRC }), /more than once/, `...and readPins refuses it (never read as pending)`);
+    }
+    // (ci-paths' state: a literal "modules" twice, the first empty and the second every pin, of this very source,
+    // throws, which ci-paths reads as pending (wasm_build on); it was "current")
+    throwsLike(() => pinsTextState(`{"v": 1, "source": "${SRC}", "modules": {}, "modules": {${body(ALL)}}}`, SRC), /more than once/, "pinsTextState refuses \"modules\" twice (ci-paths: pending, wasm_build on)");
+  }
 
   // the strict readers keep the exact set; the partial reader still refuses strangers and a missing engine
   throwsLike(() => parsePins(pinsText(PARTIAL, SRC)), /must pin exactly/, "parsePins (strict, the default) refuses pins omitting a module");
@@ -142,7 +166,7 @@ print(json.dumps({"pins": pins, "unpinned": ns["unpinned"](start, pins), "unread
   // plain, it refuses, naming the module; --available (make test's lanes) names it and fetches only the pinned ones
   const cliRoot = fixture("cli", PARTIAL, OTHER);
   mkdirSync(join(cliRoot, "scripts"));
-  for (const f of ["wasm-fetch.mjs", "wasm-modules.mjs"]) copyFileSync(join(root, "scripts", f), join(cliRoot, "scripts", f));
+  for (const f of ["wasm-fetch.mjs", "wasm-modules.mjs", "size-measure.mjs", "latex-group.mjs"]) copyFileSync(join(root, "scripts", f), join(cliRoot, "scripts", f));
   const cli = (...a) => spawnSync(process.execPath, [join(cliRoot, "scripts", "wasm-fetch.mjs"), "--offline", ...a], { cwd: cliRoot, encoding: "utf8", env: { ...process.env, SAGEBRUSH_WASM_CACHE: join(dir, "cli-cache"), SAGEBRUSH_WASM_BASE: "http://127.0.0.1:9/" } });
   const plain = cli(), avail = cli("--available"), rel = cli("--available", "--release");
   const all = (r) => r.stdout + r.stderr;
