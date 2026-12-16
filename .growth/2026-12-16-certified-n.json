@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "reason": "Certified numerical approximations of constant symbolic expressions use complex ball enclosures with exact dyadic endpoints and interruptible elementary functions. Fresh engine builds on master 89a1fd74 and its merge 7f6406b5 measured 9214740 and 9242018 bytes, a growth of 27278 bytes.",
+  "bytes": {
+    "engine/sagebrush-engine.wasm": 27278
+  }
+}
