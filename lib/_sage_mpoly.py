@@ -2530,6 +2530,10 @@ def _engine_try(R, op, *args):
         r = _mp(op, *[a if isinstance(a, str) else a._bytes() for a in args])
     except ValueError as e:
         m = str(e)
+        # The dense FGLM rows may not fit even for a sparse basis.
+        # Let the caller try Buchberger just as for a packing failure.
+        if m.startswith("FGLM:") and "do not fit" in m:
+            return None
         if "too large to pack" in m or "not in the engine" in m or "unsupported term order" in m or "no lucky" in m:
             return None
         raise

@@ -74,17 +74,15 @@ fn fused_products_take_the_ntt_where_products_do() {
     }
 }
 
-/// The routes' fixed points.  Products: never below 1024 words on the shorter side, always from 4096; from 4001 to
-/// 4095 the NTT up to 16:1; from 1024 to 4000 only where the transform's cost is at most 0.65 of Toom-3's (12288 x
-/// 3072 fills 15359 of 16384 points; 3968 x 3968 and 2048 x 2048 are too close to call, 2176 x 2176 needs 8192
-/// points for 4351).  Squares: above 4000 words.  (64-bit targets: wasm32 keeps its own 4096-word threshold)
+/// The native routes' fixed points, including both sides of each
+/// table doubling and the older cost model for longer products.
 #[cfg(target_pointer_width = "64")]
 #[test]
 fn the_route_by_lengths() {
     for (a, b, want) in [
         (1023usize, 1023usize, false),
         (1023, 1 << 20, false),
-        (4000, 4000, false),
+        (4000, 4000, true),
         (4000, 4194, false),
         (4000, 1 << 20, false),
         (4001, 4001, true),
@@ -102,9 +100,15 @@ fn the_route_by_lengths() {
         (4001, 127073, false),
         (4096, 384000, true),
         (4096, 1 << 22, true),
-        (2048, 2048, false),
+        (1535, 1535, false),
+        (1536, 1536, true),
+        (2048, 2048, true),
+        (2048, 2049, true),
+        (2049, 2049, false),
+        (3071, 3071, false),
+        (3072, 3072, true),
         (2176, 2176, false),
-        (3968, 3968, false),
+        (3968, 3968, true),
         (12288, 3072, true),
         (12288, 1536, false),
         (65536, 1024, false),
@@ -112,7 +116,10 @@ fn the_route_by_lengths() {
         assert_eq!(ntt_route(a, b), want, "{a} x {b}");
         assert_eq!(ntt_route(b, a), want, "{b} x {a}");
     }
-    for (l, want) in [(1024usize, false), (2048, false), (3968, false), (4000, false), (4001, true), (4096, true)] {
+    for (l, want) in [
+        (1024usize, false), (1535, false), (1536, true), (2048, true), (2049, false),
+        (3071, false), (3072, true), (3968, true), (4000, true), (4001, true), (4096, true),
+    ] {
         assert_eq!(sagebrush_bigint::ntt_route_sqr(l), want, "a square of {l} words");
     }
 }

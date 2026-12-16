@@ -10,7 +10,7 @@ lists, matrices and the rest.
 
 import math
 
-from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, Sym, RVector, cplx_na, cplx_parts
+from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, ShownCall, Sym, RVector, cplx_na, cplx_parts
 
 
 class Options:
@@ -427,6 +427,13 @@ def _pieces(e, scipen=None):
 
 def _expand(e, scipen=None, closure_block=False):
     """One node: its text, or its parts (text, BREAK and child nodes) in order."""
+    if isinstance(e, ShownCall) and e.shown is not None:
+        # (a call named as its caller made it: R's own code's FUN(X[[i]], ...), or an alias's d("g", 1))
+        return [e.shown]
+    from .eval import _Literal
+    if isinstance(e, _Literal) and (isinstance(e.value, RVector) or e.value is NULL):
+        # (a value a builtin passed, deparsed as itself: R 4.5.3, do.call("g", list(1:3)) is "Error in g(1:3)")
+        e = e.value
     if isinstance(e, Sym):
         return deparse_symbol(e.name)
     if isinstance(e, Placeholder):
@@ -446,6 +453,18 @@ def _expand(e, scipen=None, closure_block=False):
     if isinstance(e, RVector) or e is NULL:
         c = deparse_constant(e, scipen)
         return c if c is not None else "<vector>"
+    if isinstance(e, Formals):
+        # (the pairlist of formals a user's `function` gets, as R 4.5.3 deparses it: pairlist(x = 1) when each has a
+        # default, else as.pairlist(alist(x = , y = 2)); none is NULL)
+        if not e.items:
+            return "NULL"
+        complete = all(d is not MISSING for _, d in e.items)
+        parts = ["pairlist(" if complete else "as.pairlist(alist("]
+        for i, (nm, d) in enumerate(e.items):
+            if i:
+                parts += [", ", BREAK]
+            parts += [deparse_symbol(nm), " = "] + ([] if d is MISSING else [d])
+        return parts + [")" if complete else "))"]
     if not isinstance(e, Lang):
         return "<object>"
     fn, args = e.fn, e.args
@@ -499,6 +518,9 @@ def _expand(e, scipen=None, closure_block=False):
                 parts += [nm] if d is MISSING else [nm, " = ", d]
             return parts + [") ", args[1][1]]
         head = deparse_symbol(f)
+    elif isinstance(fn, RClosure):
+        # (a function value called, R 4.5.3: do.call(function() stop("x"), list()) is "Error in (function () ")
+        return ["(", fn, ")", "("] + _arg_parts(args) + [")"]
     else:
         head = fn
     return [head, "("] + _arg_parts(args) + ([BREAK] if isinstance(e, VectorCall) else []) + [")"]
