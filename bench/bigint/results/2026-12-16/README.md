@@ -7,14 +7,14 @@ This run is on one c3d-standard-4 spot VM (AMD EPYC 9B14, the CPU of the Decembe
 
 ## Summary
 
-- **Mid sizes:** 33 of the 65 rows are within 1.5x of `fmpz` (17 before #14493, 34 in its own run), and 15 are at or below 1.0x. The slowest rows are division at 31/31 bits (3.67x), square and product at 128 bits (3.2x), product at 192 bits (2.3x) and division at 500,000/250,000 bits (2.2x).
+- **Mid sizes:** 33 of the 65 rows are within 1.5x of `fmpz` (17 before #14493; #14493's title reports 34, and its committed `final.tsv` gives 32), and 15 are at or below 1.0x. The slowest rows are division at 31/31 bits (3.67x), square and product at 128 bits (3.2x), product at 192 bits (2.3x) and division at 500,000/250,000 bits (2.2x).
 - **Large products, from $2^{18}$ bits:** the engine takes 0.95 to 1.39 times GMP's time and 2.17 to 3.50 times FLINT's. On December 12 the ranges were 1.5 to 3.1 and 3.7 to 8.4.
 - **Large squares, from $2^{18}$ bits:** the engine takes 1.00 to 1.50 times GMP's time and 1.77 to 3.18 times FLINT's. On December 12 the ranges were 1.7 to 3.9 and 3.3 to 7.9.
 - **Rows within 1.5x of GMP:** 48 of the 50 rows from $2^{17}$ bits.
 
 ## The padding cliff
 
-This is $t(1.25 \cdot 2^k)/t(2^k)$ for products. On December 12 the engine's was 1.90 to 1.97.
+This is $t(1.25 \cdot 2^k)/t(2^k)$ for products. On December 12, on this machine type (c3d), the engine's was 1.94 to 1.96.
 
 | $k$ | engine | FLINT 3.6 | GMP |
 |---|---|---|---|
@@ -25,7 +25,7 @@ This is $t(1.25 \cdot 2^k)/t(2^k)$ for products. On December 12 the engine's was
 | 21 | 1.36 | 0.95 | 1.23 |
 | 22 | 1.34 | 0.96 | 1.43 |
 
-At $k = 17$ the ratio is high only because $2^{17}$ itself got faster: 0.37 ms, against 0.57 ms on December 12. The time at $1.25 \cdot 2^{17}$ is unchanged at about 0.77 ms, at the NTT routing crossover. The $k = 19$ bump of #13201 doesn't show in this run.
+At $k = 17$ the ratio is high because $2^{17}$ itself got much faster: 0.368 ms, against 0.573 ms on December 12. The time at $1.25 \cdot 2^{17}$, which is at the NTT routing crossover, fell only from 0.801 ms to 0.765 ms. The $k = 19$ bump of #13201 doesn't show in this run.
 
 ## Large sizes (ms)
 
