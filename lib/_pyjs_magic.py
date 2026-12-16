@@ -241,6 +241,10 @@ def _timeit(line, body=None):
         raise UsageError("%timeit needs a statement to time" if body is None else "%%timeit needs a cell body")
     if body is not None or "\n" not in stmt:
         __pyjs_check_incomplete__(stmt, "<magic-timeit>")
+    # (each on its own first, as IPython compiles them: return, yield, break or continue there is a SyntaxError, not
+    # the timing function's)
+    compile(setup, "<magic-timeit>", "exec")
+    compile(stmt, "<magic-timeit>", "exec")
     lines = ["def _pyjs_timeit(_pyjs_it, _pyjs_clock):"]
     lines += ["    " + l for l in setup.split("\n")]
     lines += ["    _pyjs_t0 = _pyjs_clock()", "    for _pyjs_i in _pyjs_it:"]
