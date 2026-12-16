@@ -1483,6 +1483,180 @@ async function syncDebt() {
   hdb.close();
 }
 
+// The next save uses exactly the base and revision the page just saved. No read between release and B2.
+// Mutants: omit the direct resume on an own ack, unsubscribe during a cancelled handover, rely on
+// a bundle's own listeners, forget a release during recovery, or omit the notification on drop.
+async function syncReleaseOrder() {
+  const { w, hdb } = await active(), keep = { ...N.SYNC_DEBT };
+  const page = await import("./stores.js");
+  if (page.IdbPatchStore === W.IdbPatchStore) throw new Error("expected separately bundled page stores");
+  const split = H.journalClasses({ IdbStore: page.IdbStore, IdbPatchStore: page.IdbPatchStore });
+  await synced(async () => {
+    for (const mode of ["handover-own", "handover-shared", "split-own", "split-shared", "recovery", "recovery-own", "drop"]) {
+      const K = mode.startsWith("split") ? split : KIT;
+      const make = async (code) => {
+        const id = newId(), st = new K.JournalStore(w.main, hdb, id, doc([["a", code]]), H);
+        const d = await st.load(), { gen, client } = (await jState(hdb, id)).slot;
+        return { id, st, d, root: { gen, client, upTo: 1 } };
+      };
+      const a = await make("A"), b = await make("B"), own = mode.endsWith("own");
+      const edit = async (code) => {
+        const out = await b.st.save({ ...b.d, cells: [{ id: "a", code }], baseRev: b.d.rev }, { base: b.d });
+        b.d = { ...out.doc, rev: out.rev };
+        return out;
+      };
+      let off;
+      try {
+        const free = own ? a : b, held = own ? b : a;
+        await free.st.ackedUpTo(free.root);
+        N.SYNC_DEBT[own ? "docCount" : "nsCount"] = 1;
+        const first = await edit("B1"), paused = b.st.history.paused;
+        let n, yielded, during;
+        const release = async () => { n = (await held.st.ackedUpTo(held.root)).n; };
+        if (mode.startsWith("handover")) {
+          yielded = await b.st.yieldLock(release, () => false);
+        } else if (mode.startsWith("recovery")) {
+          await close(b.st);
+          b.st = store(w, hdb, b.id);
+          // Queue the ack immediately behind B's refused catch-up. B's own ack shares its queue
+          // and resumes it directly. Mutant: replaying every release as shared once ready.
+          const gate = Promise.withResolvers();
+          const recovering = () => b.st.writer && b.st.recovering && !b.st.ready && b.st.history.paused;
+          let sent;
+          W.JOURNAL_TX_HOOK.beforeTx = (p) => {
+            if (p === b.st.patches && own) {
+              W.JOURNAL_TX_HOOK.beforeTx = undefined;
+              sent = release().then(() => { during = recovering(); });
+            } else if (p === b.st.patches) { sent = release(); return gate.promise; }
+            else if (p === a.st.patches) { W.JOURNAL_TX_HOOK.beforeTx = undefined; gate.resolve(); }
+          };
+          if (!own) off = b.st.patches.onAcked((self) => { during = !self && recovering(); });
+          b.d = await b.st.load();
+          await sent;
+        } else if (mode === "drop") await a.st.patches.drop();
+        else await release();
+        const resumed = b.st.writer && b.st.ready && !b.st.history.paused;
+        const next = await edit("B2"), rows = await N.unsent(hdb, b.id);
+        const rec = await rawGet(w.main, "notebooks", b.id), head = codes(b.st.history.docAt(b.st.history.head()));
+        check(first.saved && first.unjournaled && paused && (mode === "drop" || n === 1) &&
+          (!mode.startsWith("handover") || yielded === false) && (!mode.startsWith("recovery") || during) &&
+          resumed && next.saved && !next.unjournaled && !rec.unjournaled && codes(rec) === J([["a", "B2"]]) &&
+          head === codes(rec) && rows.length === 1 && rows[0].cseq === 2 && rows[0].time === b.st.history.head(),
+          "shared debt: " + mode + ", B2 versioned immediately: " + J({ paused, n, yielded, during, resumed, mark: rec.unjournaled, head, pending: rows.map((r) => r.cseq) }));
+      } finally {
+        off?.();
+        W.JOURNAL_TX_HOOK.beforeTx = undefined;
+        Object.assign(N.SYNC_DEBT, keep);
+        await b.st.ackedUpTo({ ...b.root, upTo: 2 });
+        await close(a.st, b.st);
+      }
+    }
+  });
+  await close(w, hdb);
+}
+
+// Mutant: awaiting tellAcked in dropContents holds the workspace lock that B's queued ack needs.
+async function syncEmptyTrash() {
+  const { w, hdb } = await active(), keep = N.SYNC_DEBT.nsCount;
+  await synced(async () => {
+    const a = await w.create("/A.ipynb", { content: doc([["a", "A"]]) });
+    const b = await w.create("/B.ipynb", { content: doc([["a", "B"]]) });
+    const A = store(w, hdb, a.ref), B = store(w, hdb, b.ref);
+    try {
+      N.SYNC_DEBT.nsCount = 2;
+      await A.load();
+      const d = await B.load(), { gen, client } = (await jState(hdb, b.ref)).slot;
+      await w.remove(a.path);
+      const root = { gen, client, upTo: 1 }, sent = await B.markSentUpTo({ ...root, fgen: 1 });
+      const full = await N.readDebt(hdb);
+      const save = B.save({ ...d, cells: [{ id: "a", code: "x = 1" }], baseRev: d.rev }, { base: d });
+      await Promise.resolve();
+      const [out, ack, gone] = await Promise.all([save, B.ackedUpTo(root), w.emptyTrash()]);
+      const debt = await N.readDebt(hdb);
+      check(full.count === 2 && sent.n === 1 && out.saved && ack.n === 1 && gone === 1 && debt.count === 0 && debt.bytes === 0,
+        "shared debt: B saves and acknowledges its root while Empty Trash deletes A: " + J({ full, sent: sent.n, saved: out.saved, ack: ack.n, gone, debt }));
+    } finally {
+      N.SYNC_DEBT.nsCount = keep;
+      await close(A, B);
+    }
+  });
+  await close(w, hdb);
+}
+
+async function syncSharedDebt() {
+  // (first, with no other debt in the history database: one patch for the whole namespace)
+  const { w, hdb } = await active();
+  await synced(async () => {
+    const make = (code) => loadNew(w, hdb, [["a", code]]);
+    const a = await make("A"), b = await make("B"), c = await make("C"), d = await make("D");
+    const ack = async ({ id, st }, upTo) => {
+      const { gen, client } = (await jState(hdb, id)).slot;
+      return st.ackedUpTo({ gen, client, upTo });
+    };
+    const edit = async ({ id, st, d }, code) => {
+      const rec = await rawGet(w.main, "notebooks", id);
+      await st.save({ ...d, cells: [{ id: "a", code }], baseRev: rec.rev });
+      return rawGet(w.main, "notebooks", id);
+    };
+    const keep = { ...N.SYNC_DEBT };
+    try {
+      await ack(b, 1); await ack(c, 1); await ack(d, 1);
+      N.SYNC_DEBT.nsCount = 1;
+      const first = await edit(b, "B1"), paused = b.st.history.paused;
+      const r = await ack(a, 1), resumed = !b.st.history.paused;
+      const next = await edit(b, "B2"), rows = await N.unsent(hdb, b.id);
+      check(first.unjournaled === true && paused && r.n === 1 && resumed && next.unjournaled === undefined && rows.length === 1 && rows[0].cseq === 2 && codes(b.st.history.docAt(rows[0].time)) === J([["a", "B2"]]), "shared debt: A's ack resumes B, its next save a version again: " + J({ paused, resumed, mark: next.unjournaled, rows: rows.length }));
+
+      // (A and D fill the namespace's byte budget. B and C wait for it; D hit its own bound)
+      await ack(b, 2);
+      await edit(a, "A1");
+      N.SYNC_DEBT.nsCount = keep.nsCount;
+      await edit(d, "D1");
+      N.SYNC_DEBT.docCount = 1;
+      await edit(d, "D2");
+      N.SYNC_DEBT.docCount = keep.docCount;
+      N.SYNC_DEBT.nsBytes = (await N.readDebt(hdb)).bytes;
+      await edit(b, "B3"); await edit(c, "C1");
+      const stale = await ack(a, 1);
+      const waiting = b.st.history.paused && c.st.history.paused;
+      const limited = d.st.history.paused;
+      const freed = await ack(a, 2);
+      check(stale.n === 0 && waiting && freed.n === 1 && !b.st.history.paused && !c.st.history.paused, "shared debt: no release on a repeated ack, then A's ack resumes both B and C");
+      check(limited && freed.n === 1 && d.st.history.paused, "shared debt: A's ack leaves D paused at its own bound");
+      const own = await ack(d, 2);
+      check(own.n === 1 && !d.st.history.paused, "shared debt: D's own ack resumes it at its own bound");
+
+      // (one place still: B takes it, C waits again until B is dropped)
+      N.SYNC_DEBT.nsBytes = keep.nsBytes;
+      N.SYNC_DEBT.nsCount = 1;
+      await edit(b, "B4");
+      const last = await edit(c, "C2"), full = await N.readDebt(hdb);
+      const blocked = c.st.history.paused;
+      // (keep a rebuild pending until the release: a drop that merely starts the notification returns too early)
+      const gate = Promise.withResolvers();
+      c.st.patches.queue(() => gate.promise);
+      c.st.history.rebuild();
+      const off = c.st.patches.onAcked(() => gate.resolve());
+      try { await b.st.patches.drop(); } finally { off(); gate.resolve(); }
+      check(full.count === 1 && last.unjournaled === true && blocked && !c.st.history.paused && !c.st.history.rebuilding, "shared debt: still bounded after resuming, a drop releases the place too: " + J({ full, mark: last.unjournaled, paused: c.st.history.paused }));
+
+      // (a quota refusal pauses A without a debt limit; only A's own ack resumes it)
+      N.SYNC_DEBT.nsCount = keep.nsCount;
+      await edit(a, "A2"); await edit(d, "D3");
+      const quota = await noRoom("history", () => edit(a, "A3"));
+      const stopped = a.st.history.paused, other = await ack(d, 3);
+      check(quota.unjournaled === true && stopped && other.n === 1 && a.st.history.paused, "shared debt: D's ack leaves A paused after a quota refusal");
+      const released = await ack(a, 3), awake = !a.st.history.paused;
+      const saved = await edit(a, "A4"), patches = await N.unsent(hdb, a.id);
+      check(released.n === 1 && awake && saved.unjournaled === undefined && patches.length === 1 && patches[0].cseq === 4 && codes(a.st.history.docAt(patches[0].time)) === J([["a", "A4"]]), "shared debt: A's own ack resumes it after a quota refusal, its next save a version: " + J({ awake, mark: saved.unjournaled, rows: patches.length }));
+    } finally {
+      Object.assign(N.SYNC_DEBT, keep);
+      await close(a.st, b.st, c.st, d.st);
+    }
+  });
+  await close(w, hdb);
+}
+
 async function syncPausedRemote() {
   // a paused history also resumes when another device's change arrives (store.js remoteArrived: the history read
   // again before the merge), with this device's refused-for-room version still left out and its l row still waiting
@@ -2260,7 +2434,7 @@ async function idlessWithHistoryLeft() {
   await close(w);
   hdb.close();
 }
-const CASES = [idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, unackedCount, workspaceMade, inactive, saves, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
+const CASES = [syncEmptyTrash, syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, unackedCount, workspaceMade, inactive, saves, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
   // (last: its pull's page writes a cursor row, which the early cases' recount of every row doesn't measure)
   arrivingStarted, startTooLarge, bundleSynced];
 export async function run() {
