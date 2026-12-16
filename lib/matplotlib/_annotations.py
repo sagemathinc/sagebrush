@@ -129,7 +129,7 @@ def annotation(text, xy, xytext, xycoords, textcoords, arrowprops, annotation_cl
         tx, ty = x, y
         terr = terr or xerr
     else:
-        o = dict(coords=tc)
+        o = dict(coords=tc, _tk=tk)
         tx, ty = float(xytext[0]) * tk, float(xytext[1]) * tk
     # (as matplotlib's annotation_clip: by default an annotation of data
     # coordinates is drawn only while its point is inside the axes; the
@@ -810,10 +810,10 @@ def arrow_box(t, P, p):
 
 def set_text_position(t, xy):
     """Annotation.set_position: the text's place, the offset from the point for offset coordinates (matplotlib's
-    xyann), else the place itself"""
+    xyann), else the place itself; in textcoords' units, as matplotlib's (points scaled to pixels, #13518)"""
     o = t.options
+    k = o.get("_tk", 1)
     if "offset" in o:
-        k = o.get("_tk", 1)
         o["offset"] = (float(xy[0]) * k, float(xy[1]) * k)
     else:
-        t.x, t.y = float(xy[0]), float(xy[1])
+        t.x, t.y = float(xy[0]) * k, float(xy[1]) * k
