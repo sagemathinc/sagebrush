@@ -902,8 +902,8 @@
   },
   "rill-tests/syntax-shadow/test_1.R#missing-do-call": {
    "class": "not-implemented",
-   "reason": "R names do.call's call g(1) and shows do.call in Calls:; Rill names the closure call f(), as master does (#16813) (A1.1's evaluator)",
-   "sha256": "3b39f38b9d0f87d893157763017368261fe438c69833078335a72d26673d1154"
+   "reason": "R names do.call's call g(1); Rill names the closure call f(), as master does (#16813); the Calls: line (f -> do.call) is R's (A1.1's evaluator)",
+   "sha256": "851a1a3148fc4962f5af1a970f2b0cb1e68ff1a3ad1ec1641cb7ae43c3e361e0"
   },
   "rill-tests/syntax-shadow/test_1.R#function-formals-length": {
    "class": "not-implemented",
