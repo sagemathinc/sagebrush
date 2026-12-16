@@ -18,12 +18,12 @@ out() { printf '%s\n' "$1"; }
 # (a field's string as it is in the JSON, escapes kept, so it goes back into JSON whole)
 field() { sed -nE "s/.*\"$1\":\"((\\\\.|[^\"\\\\])*)\".*/\\1/p" <<< "$2" | head -1; }
 # (the sagebrush MCP server as the page gives it: -c overrides on the command line, the config file untouched)
-mcp=no; case " $args " in *'mcp_servers.sagebrush.command="sagebrush-mcp-codex"'*) mcp=yes;; esac
+mcp=no; case " $args " in *'mcp_servers.sagebrush_in_tab.command="sagebrush-mcp-codex"'*) mcp=yes;; esac
 finish_turn() { # <turn id> <prompt>
   local tid=$1 prompt=$2
   out "{\"jsonrpc\":\"2.0\",\"method\":\"item/started\",\"params\":{\"threadId\":\"$thread\",\"turnId\":\"$tid\",\"startedAtMs\":0,\"item\":{\"id\":\"item_0\",\"type\":\"commandExecution\",\"command\":\"bash -lc pwd\",\"aggregatedOutput\":\"\",\"exitCode\":null,\"status\":\"inProgress\"}}}"
   out "{\"jsonrpc\":\"2.0\",\"method\":\"item/completed\",\"params\":{\"threadId\":\"$thread\",\"turnId\":\"$tid\",\"completedAtMs\":0,\"item\":{\"id\":\"item_0\",\"type\":\"commandExecution\",\"command\":\"bash -lc pwd\",\"aggregatedOutput\":\"$PWD\\n\",\"exitCode\":0,\"status\":\"completed\"}}}"
-  out "{\"jsonrpc\":\"2.0\",\"method\":\"item/completed\",\"params\":{\"threadId\":\"$thread\",\"turnId\":\"$tid\",\"completedAtMs\":0,\"item\":{\"id\":\"item_1\",\"type\":\"mcpToolCall\",\"server\":\"sagebrush\",\"tool\":\"workspace_list\",\"arguments\":{\"folder\":\"/\"},\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"[]\"}]},\"status\":\"completed\"}}}"
+  out "{\"jsonrpc\":\"2.0\",\"method\":\"item/completed\",\"params\":{\"threadId\":\"$thread\",\"turnId\":\"$tid\",\"completedAtMs\":0,\"item\":{\"id\":\"item_1\",\"type\":\"mcpToolCall\",\"server\":\"sagebrush_in_tab\",\"tool\":\"workspace_list\",\"arguments\":{\"folder\":\"/\"},\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"[]\"}]},\"status\":\"completed\"}}}"
   out "{\"jsonrpc\":\"2.0\",\"method\":\"item/completed\",\"params\":{\"threadId\":\"$thread\",\"turnId\":\"$tid\",\"completedAtMs\":0,\"item\":{\"id\":\"item_2\",\"type\":\"agentMessage\",\"text\":\"stub codex reply to: $prompt (thread $thread, mcp config $mcp)${steered:+ steered: $steered}\"}}}"
   out "{\"jsonrpc\":\"2.0\",\"method\":\"thread/tokenUsage/updated\",\"params\":{\"threadId\":\"$thread\",\"turnId\":\"$tid\",\"tokenUsage\":{\"last\":{\"inputTokens\":3,\"cachedInputTokens\":0,\"outputTokens\":5,\"reasoningOutputTokens\":0,\"totalTokens\":8},\"total\":{\"inputTokens\":3,\"cachedInputTokens\":0,\"outputTokens\":5,\"reasoningOutputTokens\":0,\"totalTokens\":8}}}}"
   out "{\"jsonrpc\":\"2.0\",\"method\":\"turn/completed\",\"params\":{\"threadId\":\"$thread\",\"turn\":{\"id\":\"$tid\",\"items\":[],\"status\":\"completed\"}}}"

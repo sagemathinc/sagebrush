@@ -50,6 +50,9 @@ async function provide(vm, id, progress) {
 // (Claude Code installed exactly where `claude install` puts it (the image's kw shim does the same):
 //  ~/.local/share/claude/versions/VERSION, symlinked from ~/.local/bin/claude; the bytes checked against Anthropic's
 //  manifest sha256 first, nothing run before the check)
+// (a line added once to each shell startup file, on a line of its own: a file that doesn't end in a newline gets one
+//  first, so its last setting stays as it was)
+const RC_LINE = (line, files) => `for f in ${files}; do grep -qxF '${line}' "$f" 2>/dev/null || { [ -s "$f" ] && [ -n "$(tail -c1 "$f")" ] && printf '\\n' >> "$f"; printf '%s\\n' '${line}' >> "$f"; }; done`;
 const claudeInstall = () => `set -eu
 v=${CLAUDE_VERSION}; d=~/.local/share/claude/versions
 if [ ! -x "$d/$v" ]; then
@@ -66,7 +69,7 @@ ln -sfn "$d/$v" ~/.local/bin/claude
 #  login and interactive shells export it too. A new version comes as a new pin from this site, never by itself)
 mkdir -p ~/.claude
 [ -e ~/.claude/settings.json ] || printf '%s\n' '{"env": {"DISABLE_AUTOUPDATER": "1"}}' > ~/.claude/settings.json
-for f in ~/.profile ~/.bashrc; do grep -qx 'export DISABLE_AUTOUPDATER=1' "$f" 2>/dev/null || echo 'export DISABLE_AUTOUPDATER=1' >> "$f"; done
+${RC_LINE("export DISABLE_AUTOUPDATER=1", "~/.profile ~/.bashrc")}
 ~/.local/bin/claude --version
 `;
 // (what Claude Code is told in the guest: no telemetry, error reports or self-update, so it needs no other hosts)
@@ -96,6 +99,7 @@ const CODEX_ENV = {};
 //  the person's own ~/.codex/config.toml, which stays exactly as they (or `codex mcp add`) left it: no update check,
 //  analytics, feedback upload or OpenTelemetry export, so it needs no hosts beyond its sign-in and model; Sagebrush's
 //  MCP server (its chat passed through as SB_CHAT); the same note as Claude's. Each a TOML value, as -c takes it)
+const MCP_NAME = "sagebrush_in_tab";
 const CODEX_SETTINGS = [
   "check_for_update_on_startup=false",
   `developer_instructions=${JSON.stringify(SYSTEM_NOTE)}`,
@@ -103,15 +107,16 @@ const CODEX_SETTINGS = [
   "feedback.enabled=false",
   'otel.exporter="none"',
   "otel.log_user_prompt=false",
-  'mcp_servers.sagebrush.command="sagebrush-mcp-codex"',
-  'mcp_servers.sagebrush.env_vars=["SB_CHAT"]',
-  "mcp_servers.sagebrush.startup_timeout_sec=30",
-  "mcp_servers.sagebrush.tool_timeout_sec=120",
+  // (a server name of the page's own, so nothing the person configured under another name merges into it; its
+  //  fields that a same-named entry could otherwise leave behind set explicitly)
+  `mcp_servers.${MCP_NAME}.command="sagebrush-mcp-codex"`,
+  `mcp_servers.${MCP_NAME}.args=[]`,
+  `mcp_servers.${MCP_NAME}.enabled=true`,
+  `mcp_servers.${MCP_NAME}.env_vars=["SB_CHAT"]`,
+  `mcp_servers.${MCP_NAME}.startup_timeout_sec=30`,
+  `mcp_servers.${MCP_NAME}.tool_timeout_sec=120`,
 ];
 const CODEX_OVERRIDES = CODEX_SETTINGS.flatMap((kv) => ["-c", kv]);
-// (the person's own `codex` in the terminal: the same quiet settings (no MCP server, no note), through an alias in their
-//  shell rc, added once; their config.toml untouched)
-const CODEX_ALIAS = `alias codex='codex ${CODEX_SETTINGS.filter((kv) => !/^(mcp_servers|developer_instructions)/.test(kv)).map((kv) => `-c ${kv}`).join(" ")}'`;
 const hex = (integrity) => [...atob(integrity.replace(/^sha512-/, ""))].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("");
 // (the install, in the guest as the user: the tarball for this architecture to a scratch folder on the Linux disk, its
 //  sha512 checked, and only then its binaries folder unpacked (without the voice resources) into
@@ -170,7 +175,6 @@ const AGENTS = {
     env: CODEX_ENV, stub: { file: "/linux-proto/stub-codex.sh", to: CODEX, signedIn: "mkdir -p ~/.codex && echo '{}' > ~/.codex/auth.json" },
     installing: `Installing Codex ${CODEX_VERSION}…`,
     install: async (vm, progress, stub) => {
-      await vm.exec("bash", ["-c", 'mkdir -p ~/.codex; f=~/.bashrc; line=$(cat); grep -qxF "$line" "$f" 2>/dev/null || printf "%s\\n" "$line" >> "$f"'], { input: CODEX_ALIAS });
       if (stub) return vm.exec("bash", ["-lc", `${CODEX} --version`], { env: CODEX_ENV });
       // (provided from this site unless already installed on this Linux disk; else npm through the relay, as before)
       const have = await vm.exec("bash", ["-c", `test -x ~/.local/lib/codex-${CODEX_VERSION}/bin/codex && test -x ~/.local/lib/codex-${CODEX_VERSION}/bin/codex-code-mode-host`]);
@@ -559,9 +563,9 @@ const TOOL_WORDS = {
   web_search: (a) => a.action?.type === "open_page" ? ["Opened", short(a.action.url)] : a.action?.type === "find_in_page" ? ["Looked in", `${short(a.action.url)}${a.action.pattern ? ` for “${short(a.action.pattern)}”` : ""}`] : ["Searched the web for", short(a.action?.query ?? a.query)],
 };
 const HIDDEN_TOOLS = new Set(["ToolSearch"]);
-/** A tool call as words: [what it did, to what]. `name` as the agent says it (Claude: mcp__sagebrush__x; Codex: sagebrush.x). */
+/** A tool call as words: [what it did, to what]. `name` as the agent says it (Claude: mcp__sagebrush__x; Codex: sagebrush_in_tab.x). */
 function toolWords(name, input) {
-  const base = String(name ?? "").replace(/^mcp__sagebrush__|^sagebrush\./, "");
+  const base = String(name ?? "").replace(/^mcp__sagebrush__|^sagebrush(_in_tab)?\./, "");
   let a = input;
   if (typeof a === "string") { try { a = JSON.parse(a); } catch { a = { command: a, path: a }; } }
   const f = TOOL_WORDS[base];
@@ -572,7 +576,7 @@ function toolWords(name, input) {
 }
 /** A tool's result in a few words: its outcome, not its JSON. */
 function toolOutcome(name, text, ok) {
-  const base = String(name ?? "").replace(/^mcp__sagebrush__|^sagebrush\./, "");
+  const base = String(name ?? "").replace(/^mcp__sagebrush__|^sagebrush(_in_tab)?\./, "");
   let j = null;
   try { j = JSON.parse(text); } catch {}
   if (!ok) return String(text ?? "").split("\n")[0].slice(0, 160);
