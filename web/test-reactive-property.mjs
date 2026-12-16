@@ -13,7 +13,8 @@
 // pa and pb sharing dep), setters (s.rate = k, s.cfg['k'] = k in place, dep.factor = k), updaters of `data` from
 // module state, a reader of `data`, writers of report.txt; random cells manual. Actions: edit a module's default,
 // edit a cell (add, remove or change a setter, change a reader) and run it, Run a cell, Run stale, Run all, a draft of
-// report.txt, delete a cell, move a cell. Fixed seeds (PROP_SEEDS, default 1-200), PROP_STEPS (default 20) each;
+// report.txt, delete a cell, move a cell. Fixed seeds (PROP_SEEDS; default 1-200 on the nightly schedule (GITHUB_EVENT_NAME=schedule), 1-50 otherwise, as
+// @sagebrush ruled Dec 16 2026 for CI time), PROP_STEPS (default 20) each;
 // a failing seed is printed with its notebook and a minimal action list (the first PROP_MINIMIZE failures, default 4).
 //   bun web/build.ts && python3 web/serve.py 8765 &  node web/test-reactive-property.mjs
 import { execFileSync, spawn } from "node:child_process";
@@ -310,7 +311,7 @@ const play = async (spec, actions, log = []) => {
   return failure;
 };
 
-const SEEDS = (process.env.PROP_SEEDS ?? "1-200").split(",").flatMap((r) => { const [a, b = a] = r.split("-").map(Number); return Array.from({ length: b - a + 1 }, (_, i) => a + i); });
+const SEEDS = (process.env.PROP_SEEDS ?? (process.env.GITHUB_EVENT_NAME === "schedule" ? "1-200" : "1-50")).split(",").flatMap((r) => { const [a, b = a] = r.split("-").map(Number); return Array.from({ length: b - a + 1 }, (_, i) => a + i); });
 const MINIMIZE = Number(process.env.PROP_MINIMIZE ?? 4), TRIES = Number(process.env.PROP_MIN_TRIES ?? 30);
 try {
   await send("Page.navigate", { url: base });
