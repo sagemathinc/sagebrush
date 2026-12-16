@@ -155,11 +155,15 @@ test("a for loop takes its collection's value without copying it: a shared one i
     "S := [[i] : i in [1..1000]];",
     "for x in [* S : j in [1..1000] *] do print #x; break; end for;",
     "for x in [S : j in [1..1000]] do S[1][1] := 0; print x[1][1], S[1][1]; break; end for;",
+    // 90000 distinct pairs in 300 rows: a loop that only reads them keeps no record of them
+    "n := 0; for row in [[<i, j> : j in [1..300]] : i in [1..300]] do n +:= #row; end for; print n;",
+    // and one whose body writes looks through the pairs once, listing only the rows
+    "R := [[<i, j> : j in [1..300]] : i in [1..300]]; for row in R do R[300][1] := <0, 0>; end for; print R[300][1];",
     "print \"done\";",
   ].join("\n");
   const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
-  assert.equal(r.stdout, "start\n4096\n1000\n1 0\ndone\n", r.stdout + r.stderr);
+  assert.equal(r.stdout, "start\n4096\n1000\n1 0\n90000\n<0, 0>\ndone\n", r.stdout + r.stderr);
 });
 
 test("a for loop releases its pins on exhaustion, break, return and a function error", () => {
@@ -170,7 +174,7 @@ test("a for loop releases its pins on exhaustion, break, return and a function e
     "for x in S do print x[1]; break; end for;",
     "function FirstRow(a) for x in a do return x[1]; end for; end function; print FirstRow(S);",
     'function FailRow(a) error "stop"; return a; end function; for x in S do FailRow(x); end for;',
-  ].map((src) => magmaToPython(src, "<stdin>", { recover: "session" }) + "\nprint('pins', len(_m._PINNED))").join("\n");
+  ].map((src) => magmaToPython(src, "<stdin>", { recover: "session" }) + "\nprint('pins', len(_m._ACTIVE))").join("\n");
   const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
   assert.equal(r.stdout, "1\n2\npins 0\n1\npins 0\n1\npins 0\nRuntime error: stop\npins 0\n");

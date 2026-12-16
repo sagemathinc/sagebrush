@@ -1942,56 +1942,63 @@ def _keep_wit(t, s):
     return t
 
 
-# Containers a running for statement iterates over, by id: [the container, how many loops hold it]. _assign_path
-# copies one before writing into it, so the loop goes on seeing the value it started with.
-_PINNED = {}
+# The collections running for statements iterate over, innermost last: [the collection, the ids of the
+# writable containers in it, found at the first write any loop body makes, else None]. _assign_path copies such a
+# container before writing into it (_cow), so the loop goes on seeing the value it started with.
+_ACTIVE = []
 # Universes whose elements are never containers: their sequences' elements need no look.
 _PLAIN_UNIVERSES = ()
+_WRITABLE = ()  # (MSeq, MList, MRec): the containers _assign_path writes into in place
 
 
-def _pin_walk(v, seen):
-    """The containers in v (v too), each once: a shared one is looked into once, a sequence over a ring of
-    numbers or a finite field not at all."""
-    stack = [v]
+def _writable_in(v):
+    """The ids of the sequences, lists and records in v (v too), each shared one looked into once. Tuples and sets
+    are looked through but not listed: no write goes into them in place. A sequence over a ring of numbers or a
+    finite field is not looked into."""
+    ids, seen, stack = set(), set(), [v]
     while stack:
         x = stack.pop()
         if id(x) in seen:
             continue
-        seen[id(x)] = x
+        seen.add(id(x))
+        if isinstance(x, _WRITABLE):
+            ids.add(id(x))
         if isinstance(x, MSeq) and _PLAIN_UNIVERSES and isinstance(x.universe, _PLAIN_UNIVERSES):
             continue
         stack.extend(y for y in _copied_parts(x) if _is_copied(y) and id(y) not in seen)
+    return ids
 
 
 def _loop_iter(s):
-    """A for statement sees the collection's value at loop entry: the containers in it are pinned until the loop
-    ends (by its end, a break or an error), and a write into one copies it first (_cow)."""
+    """A for statement sees the collection's value at loop entry: the collection is held until the loop ends (by
+    its end, a break or an error), and a write into a container in it copies that container first (_cow). Nothing
+    is looked at or copied until a write."""
     if not _is_copied(s):
         yield from _iter(s)
         return
-    seen = {}
-    _pin_walk(s, seen)
-    for k, x in seen.items():
-        e = _PINNED.get(k)
-        if e is None:
-            _PINNED[k] = [x, 1]
-        else:
-            e[1] += 1
+    entry = [s, None]
+    _ACTIVE.append(entry)
     try:
         yield from _iter(s)
     finally:
-        for k in seen:
-            e = _PINNED.get(k)
-            if e is not None:
-                e[1] -= 1
-                if not e[1]:
-                    del _PINNED[k]
+        for k in range(len(_ACTIVE) - 1, -1, -1):
+            if _ACTIVE[k] is entry:
+                del _ACTIVE[k]
+                break
 
 
 def _cow(obj):
-    """obj, or a copy of it to write into when a running loop holds it (_loop_iter): a sequence or list part by
-    part, sharing its elements (each copied in turn if written into); a record whole."""
-    if id(obj) not in _PINNED or _PINNED[id(obj)][0] is not obj:
+    """obj, or a copy of it to write into when a running loop's collection holds it (_loop_iter): a sequence or
+    list part by part, sharing its elements (each copied in turn if written into); a record whole. (The ids stay
+    valid: the collection, never written into itself, keeps every container in it alive.)"""
+    if not _ACTIVE or not isinstance(obj, _WRITABLE):
+        return obj
+    for entry in _ACTIVE:
+        if entry[1] is None:
+            entry[1] = _writable_in(entry[0])
+        if id(obj) in entry[1]:
+            break
+    else:
         return obj
     if isinstance(obj, MList):
         return MList(list(obj))
@@ -11331,7 +11338,7 @@ class _MFinField:
         return powers()
 
 
-# (the universes whose sequences hold no containers: _pin_walk doesn't look into them)
+# (the universes whose sequences hold no containers: _writable_in doesn't look into them)
 _PLAIN_UNIVERSES = (_IntegerRing, _RationalField, RealField_, _MFinField)
 
 
@@ -12245,6 +12252,10 @@ class MList(list):
 
     def __repr__(self):
         return _str(self)
+
+
+# (the containers _assign_path writes into in place: _cow copies one a running loop holds)
+_WRITABLE = (MSeq, MList, MRec)
 
 
 def _list(items):
