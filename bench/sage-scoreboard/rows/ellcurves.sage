@@ -223,3 +223,70 @@ E = EllipticCurve(GF(11), [1, 0])
 E.isogeny(E(0, 0)).degree()
 #@ maps ec-two-torsion-poly
 EllipticCurve([-1, 0]).two_division_polynomial()
+#@ number-field ecnf-repr
+K.<i> = QuadraticField(-1)
+EllipticCurve(K, [0, 0, 0, i, 1])
+#@ number-field ecnf-invariants
+K.<i> = QuadraticField(-1)
+E = EllipticCurve(K, [0, 0, 0, i, 1])
+(E.discriminant(), E.j_invariant())
+#@ number-field ecnf-conductor
+K.<i> = QuadraticField(-1)
+EllipticCurve(K, [0, 0, 0, i, 1]).conductor()
+#@ number-field ecnf-conductor-norm
+K.<a> = QuadraticField(5)
+EllipticCurve(K, [1, a, 0, 2, 3]).conductor().norm()
+#@ number-field ecnf-local-data-kodaira
+K.<i> = QuadraticField(-1)
+E = EllipticCurve(K, [0, 0, 0, i, 1])
+[(P.norm(), E.local_data(P).kodaira_symbol()) for P in sorted(E.discriminant().support(), key=lambda P: P.norm())]
+#@ number-field ecnf-tamagawa
+K.<i> = QuadraticField(-1)
+E = EllipticCurve(K, [0, 0, 0, i, 1])
+[E.local_data(P).tamagawa_number() for P in sorted(E.discriminant().support(), key=lambda P: P.norm())]
+#@ number-field ecnf-bad-reduction-type
+K.<a> = QuadraticField(5)
+E = EllipticCurve(K, [1, a, 0, 2, 3])
+sorted((P.norm(), E.local_data(P).bad_reduction_type()) for P in E.discriminant().support())
+#@ number-field ecnf-base-change-conductor
+K.<i> = QuadraticField(-1)
+EllipticCurve('11a1').change_ring(K).conductor()
+#@ number-field ecnf-base-change-cm
+K.<i> = QuadraticField(-1)
+E = EllipticCurve(K, [1, 0])
+(E.j_invariant(), E.has_cm())
+#@ number-field ecnf-point-add
+K.<i> = QuadraticField(-1)
+E = EllipticCurve(K, [0, 0, 0, -1, 0])
+P = E(i, 1 - i)
+(P + P, 2*P == P + P)
+#@ number-field ecnf-is-global-minimal
+K.<a> = QuadraticField(10)
+E = EllipticCurve(K, [0, 0, 0, 16*a, 64])
+E.is_global_minimal_model()
+#@ number-field ecnf-global-minimal-model
+K.<a> = QuadraticField(5)
+E = EllipticCurve(K, [0, 0, 0, 16*81, 64*729])
+E.global_minimal_model()
+#@ number-field ecnf-has-global-minimal
+K.<a> = QuadraticField(-5)
+E = EllipticCurve(K, [0, 0, 0, a, 2])
+E.has_global_minimal_model()
+#@ number-field ecnf-torsion-order
+K.<i> = QuadraticField(-1)
+EllipticCurve(K, [0, 0, 0, -1, 0]).torsion_order()
+#@ number-field ecnf-torsion-structure
+K.<a> = QuadraticField(-3)
+EllipticCurve('19a1').change_ring(K).torsion_subgroup().invariants()
+#@ number-field ecnf-torsion-cubic
+K.<b> = NumberField(x^3 - 2)
+EllipticCurve(K, [0, 1]).torsion_order()
+#@ number-field ecnf-reduction
+K.<i> = QuadraticField(-1)
+E = EllipticCurve(K, [0, 0, 0, i, 1])
+P = K.prime_above(3)
+E.reduction(P)
+#@ number-field ecnf-good-reduction
+K.<i> = QuadraticField(-1)
+E = EllipticCurve(K, [0, 0, 0, i, 1])
+[E.has_good_reduction(K.prime_above(p)) for p in [3, 5, 7, 13]]

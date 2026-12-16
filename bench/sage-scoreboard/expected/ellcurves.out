@@ -89,3 +89,21 @@ ec-rr-real-period	2.99345864623196
 ec-division-polynomial-2	4*x^3 + 4*x + 4
 ec-isogeny-degree	2
 ec-two-torsion-poly	4*x^3 - 4*x
+ecnf-repr	Elliptic Curve defined by y^2 = x^3 + i*x + 1 over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+ecnf-invariants	(64*i - 432, -186624/745*i + 27648/745)
+ecnf-conductor	Fractional ideal (-64*i + 432)
+ecnf-conductor-norm	16152209
+ecnf-local-data-kodaira	[(2, II), (5, I1), (149, I1)]
+ecnf-tamagawa	[1, 1, 1]
+ecnf-bad-reduction-type	[(31, 1), (521039, 1)]
+ecnf-base-change-conductor	Fractional ideal (11)
+ecnf-base-change-cm	(1728, True)
+ecnf-point-add	((0 : 0 : 1), True)
+ecnf-is-global-minimal	False
+ecnf-global-minimal-model	Elliptic Curve defined by y^2 = x^3 + x + 1 over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+ecnf-has-global-minimal	True
+ecnf-torsion-order	8
+ecnf-torsion-structure	(3, 3)
+ecnf-torsion-cubic	6
+ecnf-reduction	Elliptic Curve defined by y^2 = x^3 + ibar*x + 1 over Residue field in ibar of Fractional ideal (3)
+ecnf-good-reduction	[True, False, True, True]
