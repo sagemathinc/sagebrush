@@ -78,7 +78,7 @@ import { __hooks, load as loadFiles, mount, mediate, put as putFile, putDir, scr
 import { relayChannel } from "./file-relay";
 import { consumeCtrlC } from "../src/runtime/interrupt";
 import { listingEpoch } from "../src/runtime/listing-epoch";
-import { dictDelete, raise, T, typeName } from "../src/runtime/object";
+import { dictDelete, PyDict, raise, T, typeName } from "../src/runtime/object";
 import { decide, policyOf } from "./notebook/confine.js";
 import { startDirOf } from "./start-dir";
 import { ndWarm, ndWarmAsked } from "../src/runtime/nd";
@@ -87,7 +87,7 @@ import { setStreamClock } from "../src/runtime/builtins";
 import { notebookSession } from "../src/notebook-session";
 import { affectedRoots, type CachedModule } from "../src/notebook-modules";
 import { sha256Hex } from "../src/runtime/sha256";
-import { moduleSetters } from "../src/module-setters";
+import { moduleEffects, type Chain, type Effects, type Step } from "../src/module-setters";
 import { waitForLine } from "../src/stdin-wait";
 import { LIVE_DEADLINE_MS, LIVE_MAX_BYTES, waitForAnswer, type LiveAnswer } from "../src/live-data";
 import type { LiveRequest } from "../src/notebook-session";
@@ -155,37 +155,92 @@ R.loader.admit = (name: string, path: string, source: string) => {
   }
   if (!loadedExplicitly.has(key)) refuse(name, path, everLoaded.has(path));
 };
-// The packages a run may have set state on (round 8): read from the cell's code (src/module-setters.ts), never from
-// whether a value changed (an in-place `p.settings["rate"] = 2`, or `p.rate = 2` when 2 is already there, changes
-// nothing visible). Each name the code may change state through is mapped by what it is bound to after the run: a
-// workspace module (the package, an alias of it or a submodule) or a mutable attribute of one. The scheduler makes
-// such a cell, and only such a cell, a required predecessor of a manual importer of an evicted package
-// (src/notebook-reactive.ts moduleParents); a cell that only imports or reads from it is not.
+// The packages a run may have set state on (rounds 8 and 9). The cell's code says what it may change state through
+// (src/module-setters.ts: chains, aliases followed, the bodies of the functions it defines read too), never whether a
+// value changed (an in-place `p.settings["rate"] = 2`, or `p.rate = 2` when 2 is already there, changes nothing
+// visible). Each chain is followed here, after the run, without running any Python (own attributes, dict keys, list
+// indices): it counts only if it leads to a workspace module or a mutable object reachable from one. A str, int,
+// float, bytes, frozenset or tuple of immutables never counts, wherever it is passed; a method of an object that
+// isn't the package's (`f.write(...)`) never counts by itself. The scheduler makes such a cell, and only such a cell,
+// a required predecessor of a manual importer of an evicted package (src/notebook-reactive.ts moduleParents).
 let sets = new Set<string>();
 let runCode: { code: string; sage: boolean; python: boolean; scoped: [string, string][] } | null = null;
-const IMMUTABLE = new Set(["str", "int", "float", "bool", "complex", "bytes", "tuple", "frozenset", "NoneType", "range"]);
+const IMMUTABLE = new Set(["str", "int", "float", "bool", "complex", "bytes", "frozenset", "NoneType", "range", "ellipsis", "NotImplementedType"]);
+const REACH_LIMIT = 50000;
+function mutableValue(v: any, depth = 0): boolean {
+  if (v === null || v === undefined || (typeof v !== "object" && typeof v !== "function")) return false;
+  if (Array.isArray(v) && (v as any).$t === true) return depth > 3 || v.some((x) => mutableValue(x, depth + 1));
+  return !IMMUTABLE.has(typeName(v));
+}
 function noteSets() {
   if (!runCode) return;
-  const { names, all } = runCode.python ? moduleSetters(runCode.code, { sage: runCode.sage }) : { names: new Set<string>(), all: true };
+  const fx: Effects = runCode.python ? moduleEffects(runCode.code, { sage: runCode.sage }) : { mutate: [], call: [], pass: [], all: true };
   const workspace: [string, any][] = [];
   for (const [name, m] of R.sysModules.$m) if (typeof name === "string" && moduleSources.has(m)) workspace.push([name, m]);
   if (!workspace.length) return;
-  const rootOf = (v: any): string | null => {
-    if (v === null || v === undefined || typeof v !== "object" && typeof v !== "function") return null;
+  const touched = () => { for (const r of roots) if (workspace.some(([name]) => name.split(".")[0] === r)) sets.add(r); };
+  if (fx.all) return touched();
+  const own = (o: any, k: string) => o !== null && (typeof o === "object" || typeof o === "function") && Object.prototype.hasOwnProperty.call(o, k) && !k.startsWith("$");
+  // (what each mutable object reachable from a workspace module belongs to: built once, bounded; past the bound, every
+  // package the run touched counts)
+  let reach: Map<any, string> | null = null, overflow = false;
+  const reachable = (v: any): string | undefined => {
+    if (!reach) {
+      reach = new Map();
+      const queue: any[] = [];
+      for (const [name, m] of workspace) { reach.set(m, name.split(".")[0]); queue.push(m); }
+      while (queue.length && !overflow) {
+        const v = queue.shift(), root = reach.get(v)!;
+        const kids: any[] = v instanceof PyDict ? [...v.$m.values()] : Array.isArray(v) ? v
+          : typeof v === "function" ? [] : Object.keys(v).filter((k) => !k.startsWith("$")).map((k) => v[k]);
+        for (const x of kids) {
+          if (!mutableValue(x) || reach.has(x)) continue;
+          // (another module: the package's own are already roots; a library one isn't the package's state)
+          if (typeName(x) === "module") continue;
+          reach.set(x, root);
+          if (reach.size > REACH_LIMIT) { overflow = true; break; }
+          queue.push(x);
+        }
+      }
+    }
+    return reach.get(v);
+  };
+  const pkgOf = (v: any): string | null => {
     if (moduleSources.has(v)) return String(v.__name__).split(".")[0];
-    if (IMMUTABLE.has(typeName(v))) return null;
-    for (const [name, m] of workspace) for (const k of Object.keys(m)) if (m[k] === v) return name.split(".")[0];
-    return null;
+    return mutableValue(v) && typeName(v) !== "module" ? reachable(v) ?? null : null;
   };
   const main = R.sysModules.$m.get("__main__");
   // (a name page-order scoping renamed runs under its new name: xʹ2 for x)
-  const spellings = (n: string) => [n, ...runCode!.scoped.filter(([, was]) => was === n).map(([now]) => now)];
-  for (const n of names) for (const g of spellings(n)) {
-    const r = main && Object.prototype.hasOwnProperty.call(main, g) ? rootOf(main[g]) : null;
-    if (r !== null) sets.add(r);
-  }
-  // (code that may change anything: every package this run touched)
-  if (all) for (const r of roots) if (workspace.some(([name]) => name.split(".")[0] === r)) sets.add(r);
+  const global = (n: string) => {
+    for (const g of [n, ...runCode!.scoped.filter(([, was]) => was === n).map(([now]) => now)]) if (own(main, g)) return { v: main[g] };
+    return null;
+  };
+  const step = (v: any, st: Step): { v: any } | null => {
+    if ("a" in st) return typeName(v) === "module" || (!(v instanceof PyDict) && !Array.isArray(v)) ? (own(v, st.a) ? { v: v[st.a] } : null) : null;
+    if ("k" in st) {
+      if (v instanceof PyDict) return v.$m.has(st.k) ? { v: v.$m.get(st.k) } : null;
+      if (Array.isArray(v) && typeof st.k === "number" && Number.isInteger(st.k)) {
+        const i = st.k < 0 ? v.length + st.k : st.k;
+        return i >= 0 && i < v.length ? { v: v[i] } : null;
+      }
+    }
+    return null;
+  };
+  const decide = (c: Chain) => {
+    const start = "g" in c.root ? global(c.root.g) : R.sysModules.$m.has(c.root.m) ? { v: R.sysModules.$m.get(c.root.m) } : null;
+    if (!start) return;
+    let v = start.v, pkg = pkgOf(v);
+    for (const st of c.path) {
+      const next = step(v, st);
+      // (followed no further: the last value reached decides)
+      if (!next) break;
+      v = next.v;
+      pkg ??= pkgOf(v);
+    }
+    if (pkg !== null && (moduleSources.has(v) || (mutableValue(v) && typeName(v) !== "module"))) sets.add(pkg);
+  };
+  for (const c of [...fx.mutate, ...fx.call, ...fx.pass]) decide(c);
+  if (overflow) touched();
 }
 function admitCached(m: any, name: string) {
   const srcs = moduleSources.get(m);

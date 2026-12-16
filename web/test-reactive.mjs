@@ -823,13 +823,19 @@ try {
     ["a function given the settings", "s8f", 'settings = {"rate": 1}', 'import s8f\nprice = s8f.settings["rate"] * FACTOR', 'import s8f\ndef bump(d):\n    d["rate"] = 2\nbump(s8f.settings)', 's8f.settings["rate"]', "factory", "86", "2 86"],
     ["an aliased import", "s8g", 'settings = {"rate": 1}', 'import s8g\nprice = s8g.settings["rate"] * FACTOR', 'import s8g as s\ns.settings["rate"] = 2', 's.settings["rate"]', "factory", "86", "2 86"],
     ["a nested attribute", "s8h", "class Cfg:\n    pass\ncfg = Cfg()\ncfg.inner = Cfg()\ncfg.inner.rate = 1", "import s8h\nprice = s8h.cfg.inner.rate * FACTOR", "import s8h\ns8h.cfg.inner.rate = 2", "s8h.cfg.inner.rate", "factory", "86", "2 86"],
+    // round 9 (Codex's narrow at df6ab959): setters through a function's local alias, a module imported inside a
+    // function, a nested dict alias, a function-local dict alias
+    ["a function-local alias", "s9a", "rate = 1", "import s9a\nprice = s9a.rate * FACTOR", "import s9a\ndef configure():\n    s = s9a\n    s.rate = 2\nconfigure()", "s9a.rate", "factory", "86", "2 86"],
+    ["an import inside a function", "s9b", "rate = 1", "import s9b\nprice = s9b.rate * FACTOR", "def configure():\n    import s9b\n    s9b.rate = 2\nconfigure()", "s9b.rate", "factory", "86", "2 86", "import s9b\n"],
+    ["a nested dict alias", "s9c", 'settings = {"shop": {"rate": 1}}', 'import s9c\nprice = s9c.settings["shop"]["rate"] * FACTOR', 'import s9c\ns = s9c.settings["shop"]\ns["rate"] = 2', 's9c.settings["shop"]["rate"]', "factory", "86", "2 86"],
+    ["a function-local dict alias", "s9d", 'settings = {"shop": {"rate": 1}}', 'import s9d\nprice = s9d.settings["shop"]["rate"] * FACTOR', 'import s9d\ndef configure():\n    s = s9d.settings["shop"]\n    s["rate"] = 2\nconfigure()', 's9d.settings["shop"]["rate"]', "factory", "86", "2 86"],
   ];
-  for (const [label, pkg, init, factory, setter, shown, edit, price, result] of settersRows) {
+  for (const [label, pkg, init, factory, setter, shown, edit, price, result, readerImport = ""] of settersRows) {
     await fresh6();
     const initPath = `/${pkg}/__init__.py`, factoryPath = `/${pkg}/factory.py`;
     await create(initPath, init);
     await create(factoryPath, factory.replace("FACTOR", "42"));
-    await set([setter, `from ${pkg}.factory import price\nprint(price)`, `print(${shown}, price)`]);
+    await set([setter, `from ${pkg}.factory import price\nprint(price)`, `${readerImport}print(${shown}, price)`]);
     await run([0, 1, 2]);
     const edited = edit === "factory" ? await put(factoryPath, factory.replace("FACTOR", "43")) : await put(initPath, edit);
     ok(!edited.some(e => e.ran.length), `${label}: the edit runs no cell`);
@@ -842,6 +848,33 @@ try {
     ok((await out(2)) === result, `${label}: Run stale matches Run all (${await out(2)}; CPython ${result})`);
     await staleCells([], `${label}: nothing is stale`);
     await removed6(factoryPath, initPath, `/${pkg}`);
+  }
+
+  // round 9: a writer or reader that only reads immutable package values is never a setter, however it passes them on
+  // (Codex's narrow at df6ab959: `f.write(helpers.title)` ran the writer and overwrote the person's report.txt).
+  // Reference: CPython 3.14.10, both CLI backends, the worker before round 8: only cell 2 runs, prints 43, the draft kept.
+  for (const [label, first] of [
+    ["f.write(helpers.title)", 'import helpers\nwith open("report.txt","w") as f:\n    f.write(helpers.title)'],
+    ["f.write(str(helpers.title))", 'import helpers\nwith open("report.txt","w") as f:\n    f.write(str(helpers.title))'],
+    ["an f-string", 'import helpers\nwith open("report.txt","w") as f:\n    f.write(f"{helpers.title}")'],
+    ["print(helpers.title)", "import helpers\nprint(helpers.title)"],
+  ]) {
+    await fresh6();
+    await create("/helpers.py", 'title = "Original"\nvalue = 42');
+    await set([first, "from helpers import value\nprint(value)"]);
+    await run([0, 1]);
+    await settled7();
+    const writes = label !== "print(helpers.title)";
+    ok((!writes || await readText("/report.txt") === "Original") && (await out(1)) === "42", `${label}: both cells ran`);
+    if (writes) await put("/report.txt", "Draft with revisions");
+    ok(!(await put("/helpers.py", 'title = "Original"\nvalue = 43')).some(e => e.ran.length), `${label}: editing helpers.py runs no cell`);
+    const r9 = await run(1);
+    await settled7();
+    const report = writes ? await readText("/report.txt") : "Draft with revisions";
+    ok(JSON.stringify(r9.ran) === "[1]" && (await out(1)) === "43" && report === "Draft with revisions",
+      `${label}: running the other importer runs only it, and the edited file is kept (${JSON.stringify({ ran: r9.ran, out: await out(1), report })})`);
+    await staleCells([0], `${label}: the writer stays stale`);
+    await removed6("/helpers.py", "/report.txt");
   }
 
   // Apply a real confirmed page and install the bytes separately, as sync does. Bundle just the
