@@ -417,11 +417,10 @@ def _scalar_parlett(T, fd):
 
 
 def _jet_agree(lam, deriv, maxterms):
-    """whether f's Taylor series at the mean s of a block's eigenvalues lam has f's own derivatives at each of them:
-    orders 0..K, K = max(2, the largest multiplicity - 1), at a simple eigenvalue, and below its multiplicity at a
-    repeated one (the Hermite conditions f(A) uses), each to sqrt(eps) of that order's largest value plus a
-    rounding floor; catches a callback analytic only on each side of a point in the block where the eigenvalues
-    are too close for divided differences to (#16548)"""
+    """whether f's Taylor series at the mean s of a block's m eigenvalues lam has f's own derivatives of orders
+    0..m+1 at each of them, each to sqrt(eps) of that order's largest value plus a rounding floor; catches a
+    callback analytic only on each side of a point in the block where the eigenvalues are too close for divided
+    differences to (#16548)"""
     m = lam.shape[0]
     s = complex(np.sum(lam)) / m
     h = lam - s
@@ -429,9 +428,10 @@ def _jet_agree(lam, deriv, maxterms):
     r0 = float(np.max(np.abs(h))) if m else 0.0
     if not r0 > 0:
         return True
-    # (multiplicity: the eigenvalues within sqrt(eps) r)
-    mult = np.sum(np.abs(lam.reshape((-1, 1)) - lam.reshape((1, -1))) <= _math.sqrt(_EPS) * r0, axis=1)
-    K = max(2, int(np.max(mult)) - 1)
+    # (orders 0..m+1 at every eigenvalue: f(A) uses those below each multiplicity, but a mismatch inside
+    # sqrt(eps) at one order can be amplified by close eigenvalues and show only at a higher one, x^2 + x^5 for
+    # x > 0 on a double eigenvalue at 0.001, #16548)
+    K = m + 1
     at_l, at_s = {}, {}
 
     def dl(j):
@@ -466,8 +466,6 @@ def _jet_agree(lam, deriv, maxterms):
                     rem = w * (_math.exp(lg) if lg < 700 else _math.inf) if w > 0 else (0.0 if w == 0 else _math.nan)
                     if rem <= _EPS * max(float(np.max(np.abs(pk))), _TINY):
                         break
-            use = (mult > k) | (k <= 2) | (mult == 1)
-            fk, pk = fk[use], pk[use]
             # (what can't be computed can't be checked: flagged)
             if not (np.all(np.isfinite(fk)) and np.all(np.isfinite(pk))):
                 return False

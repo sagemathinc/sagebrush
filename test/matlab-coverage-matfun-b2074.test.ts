@@ -194,11 +194,12 @@ test("B2074 final round: funm never returns a silently wrong result on close, st
     "fprintf('%d %d\\n', nk, ne);",
     // (x^p cut to 0 for |x| <= 0.001, on a Jordan chain of 4 at 0 beside an eigenvalue at 0.02..0.08: one Taylor
     // block, whose series is x^p's; for p = 3 its third derivative at 0 is 6 where f's is 0, so f(A) is not A^3 and
-    // the result must be flagged, Codex on #16548 (orders 0..2 let it through with flag 0); for p = 4 and 5, f's
-    // derivatives up to the third at 0 are x^p's, f(A) is A^p, and the result is exact with flag 0)
+    // the result must be flagged, Codex on #16548 (orders 0..2 let it through with flag 0); for p = 4 and 5, f(A) is
+    // A^p, exact, but the cut callback is not one analytic function across the block, and checking orders 0..m+1
+    // at every eigenvalue flags it too: a false flag 1, which the ruling accepts; no case is wrong with flag 0)
     "nb = 0; n3 = 0; n45 = 0; for p = 3:5, for e = [0.02 0.05 0.08], for c = [0.5 1 2], A = c*diag(ones(4, 1), 1); A(5, 5) = e;",
     "  f = @(x, k) (abs(x) > 0.001).*(prod(p - k + 1:p)*x.^max(p - k, 0)*(k <= p)); [F, k] = funm(A, f); good = norm(F - A^p, 1) <= 1e-12*norm(A^p, 1);",
-    "  nb = nb + (k == 0 && ~(good && p > 3)); n3 = n3 + (p == 3 && k == 1); n45 = n45 + (p > 3 && k == 0 && good); end, end, end",
+    "  nb = nb + (k == 0 && ~(good && p > 3)); n3 = n3 + (p == 3 && k == 1); n45 = n45 + (p > 3 && (k == 1 || good)); end, end, end",
     "fprintf('%d %d %d\\n', nb, n3, n45);",
     // (1 + x plus x^d for x > 0 only, on a d-fold eigenvalue at -e beside e: the branch shows only in derivatives at
     // the simple eigenvalue, so every order the block needs is checked there, and the rounding floor is not scaled
@@ -207,13 +208,21 @@ test("B2074 final round: funm never returns a silently wrong result on close, st
     "  f = @(x, k) (k == 0)*(1 + x) + (k == 1) + (real(x) > 0).*(prod(d - k + 1:d)*x.^max(d - k, 0)*(k <= d)); [F, k] = funm(A, f);",
     "  x = c^d*e^d/(2*e)^d; nw = nw + (k == 0 && abs(F(1, n) - x) > 1e-8*max(1, abs(x))); end, end, end",
     "fprintf('%d\\n', nw);",
+    // (x^q plus x^d for x > 0 only, on Jordan chains of 6..8 split between -0.002 and a repeated 0.001: the
+    // branch's mismatch hides at low orders behind the x^q term and shows at higher ones, so orders 0..m+1 are
+    // checked at every eigenvalue; Codex's spline5, q = 2, d = 5 on 4 + 2, gave 0 for 11 with flag 0 on #16548)
+    "nw = 0; for n = 6:8, for na = 2:n - 2, for q = 0:3, for d = q + [1 2 4], A = diag([-0.002*ones(1, na) 0.001*ones(1, n - na)]) + 3*diag(ones(n - 1, 1), 1);",
+    "  f = @(x, k) prod(q - k + 1:q)*x.^max(q - k, 0)*(k <= q) + (real(x) > 0).*(prod(d - k + 1:d)*x.^max(d - k, 0)*(k <= d));",
+    "  g = @(x, k) prod(q - k + 1:q)*x.^max(q - k, 0)*(k <= q) + prod(d - k + 1:d)*x.^max(d - k, 0)*(k <= d); [F, k] = funm(A, f); [G, j] = funm(A, g);",
+    "  nw = nw + (k == 0) + (j ~= 0) + (norm(G - (A^q + A^d), 1) > 1e-12*norm(A^q + A^d, 1)); end, end, end, end",
+    "fprintf('%d\\n', nw);",
     // (well-separated eigenvalues stay in their own blocks: a zero block next to 50, A^2 = 50 A, so sin(A) and
     // cos(A) have the entries sin(50) and cos(50)-1, exactly and unflagged, Codex round 3)
     "ok = true; for n = 8:12, A = zeros(n); A(:, n) = 50; [F, k] = funm(A, @sin); [G, j] = funm(A, @cos); ok = ok && abs(F(1, n) - sin(50)) < 1e-13 && abs(G(1, n) - (cos(50) - 1)) < 1e-13 && k == 0 && j == 0; end; fprintf('%d\\n', ok);",
     // (a strongly coupled, well separated matrix whose error bound is pessimistic stays unflagged and accurate)
     "C = diag(1:20) + 10*triu(ones(20), 1); [F, k] = funm(C, @exp); fprintf('%d %d\\n', norm(F - expm(C), 1) / norm(F, 1) < 1e-10, k);",
   ].join("\n"));
-  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1 1 2", "1 6 12", "0 1 1 1 1 1 1", "0 0", "0 9 18", "0", "1", "1 0"]);
+  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1 1 2", "1 6 12", "0 1 1 1 1 1 1", "0 0", "0 9 18", "0", "0", "1", "1 0"]);
 });
 
 test("B2074 round 5: the adjoint Sylvester solve against the dense Kronecker system (Codex round 5 on #16548)", () => {
