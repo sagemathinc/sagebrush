@@ -858,6 +858,19 @@ class RealNumber(float):
         from _sage_poly import _norm
         return _norm(Fraction(float(self)))
 
+    def simplest_rational(self):
+        """Return the simplest rational that rounds to this real number.
+
+        EXAMPLES::
+
+            sage: RR(0).simplest_rational().parent()
+            Rational Field
+            sage: RR(1/3).simplest_rational(), RR(0.1).simplest_rational()
+            (1/3, 1/10)
+        """
+        from _sage_real import _simplest_real
+        return _simplest_real(self)
+
     def prec(self):
         """53.
 
