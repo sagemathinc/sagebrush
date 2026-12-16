@@ -7,8 +7,6 @@ import sys
 import tarfile
 import tempfile
 
-import yaml
-
 
 def verify(path, expected):
     with path.open("rb") as f:
@@ -55,12 +53,32 @@ def stage(cache, archives):
             output.replace(cache / item["file"])
 
 
-def validate(cache, data):
+def recipe_members(snapshot, info, key, revision, patches, cache, stage):
+    if key == "octave" and (len(patches) != 19 or len(set(patches)) != 19):
+        raise ValueError("Expected 19 distinct Octave patches")
+    rows = []
+    for i, name in enumerate(["recipe.yaml", "build.sh", *patches]):
+        path = f"{key}/{name}"
+        member = f"recipes-{revision}/recipes/recipes_emscripten/{path}"
+        raw = info.extractfile("info/recipe/" + name).read()
+        if snapshot.extractfile(member).read() != raw:
+            raise ValueError(f"Recipe snapshot mismatch: {path}")
+        file = f"{key}-{name}" if i < 2 else f"{key}-{i - 1:02}.patch"
+        if stage:
+            (cache / file).write_bytes(raw)
+        rows.append(dict(path=path, file=file, sha256=hashlib.sha256(raw).hexdigest()))
+    return rows
+
+
+def validate(cache, data, revision, stage):
+    import yaml
+
+    snapshot = cache / (revision + ".tar.gz")
+    verify(snapshot, data["snapshot"]["sha256"])
+    members = []
     sources = data["sources"]
     for key, pin in sources.items():
         if "package" not in pin:
-            if not pin.get("missing"):
-                raise ValueError(f"Missing package: {key}")
             continue
         package = pin["package"]
         path = cache / (package + "-recipe.tar")
@@ -72,14 +90,18 @@ def validate(cache, data):
             rendered = yaml.safe_load(info.extractfile("info/recipe/rendered_recipe.yaml"))
             source, = rendered["finalized_sources"]
             if "git" in source:
-                if source["git"] != pin["url"] or source["rev"] != pin["installer"] or not pin.get("missing"):
+                if source["git"] != pin["url"] or source["rev"] != pin.get("installer"):
                     raise ValueError(f"Unverified SDK: {key}")
             else:
                 urls = source["url"] if isinstance(source["url"], list) else [source["url"]]
                 if pin["url"] not in urls or pin["sha256"] != source["sha256"]:
                     raise ValueError(f"Recipe source mismatch: {key}")
-            for patch in source.get("patches", []):
+            patches = source.get("patches", [])
+            for patch in patches:
                 info.getmember("info/recipe/" + patch)
+            if key in ("octave", "xeus-octave"):
+                with tarfile.open(snapshot) as repo:
+                    members.extend(recipe_members(repo, info, key, revision, patches, cache, stage))
             deps = rendered["finalized_dependencies"]
             inputs = {sources[i]["package"] + ".tar.bz2": sources[i]["packageSha256"] for i in pin.get("inputs", [])}
             for dep in (deps.get("host") or {}).get("resolved", []):
@@ -89,12 +111,7 @@ def validate(cache, data):
                 compiler, = (p for p in deps["build"]["resolved"] if p["name"] == "emscripten_emscripten-wasm32")
                 if inputs.get(compiler["fn"]) != compiler["sha256"]:
                     raise ValueError(f"Compiler package mismatch: {key}")
-            for name, entry in data["artifacts"].items():
-                if key != entry["components"][0] or entry.get("missing"):
-                    continue
-                paths = json.load(info.extractfile("info/paths.json"))["paths"]
-                if not any(p["_path"] == entry["path"] and p.get("sha256") == entry["sha256"] for p in paths):
-                    raise ValueError(f"Package file mismatch: {name}")
+    return members
 
 
 if __name__ == "__main__":
@@ -102,4 +119,4 @@ if __name__ == "__main__":
     args = json.load(sys.stdin)
     if args["pending"]:
         stage(cache, args["pending"])
-    validate(cache, args["inventory"])
+    print(json.dumps(validate(cache, args["inventory"], args["revision"], args["stage"])))

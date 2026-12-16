@@ -64,7 +64,7 @@ verified count and rejected as exceptions in either actual build environment.
 These three inputs affect only rebuilding the non-GPL dependencies
 BLAS/LAPACK, bzip2, zlib (1.3.1) and nlohmann_json. We use pinned
 binaries and their upstream source is in the mirror. Neither target
-rebuild requires these missing inputs. Distribution remains blocked.
+rebuild requires these missing inputs.
 
 ## Doc cache and native tools
 
@@ -128,7 +128,7 @@ zero mtime and numeric owner/group zero, then gzip -n. The eight raw files
 and `out/manifest.json` appear together only if the lock digest, exact file
 set and every SHA-256 match `expected.json`. On a mismatch, compare
 `run/out/manifest.json` with the pin. Review two independent clean builds
-before updating it. This check leaves the distribution gate closed.
+before updating it.
 
 ## Reproducing liboctinterp
 
@@ -154,21 +154,17 @@ only to interpreter object compilations inside the offline build. It
 preserves the compiler arguments, make parallelism and system-wide ASLR.
 The recipe inputs and lock are unchanged.
 
-## M3 only
+## Distribution
 
-1. Record the reviewed `out/manifest.json` as
-   `web/vendor/octave/build-manifest.json` alongside the lock revision.
-   Update `web/vendor/octave/manifest.json` with the new version, origin,
-   raw and wire hashes. Update `web/vendor/octave/sources.json`,
-   `web/vendor/octave/LICENSES` and `web/vendor/octave/README.md` with the
-   actual inputs, licenses, source locations and build instructions.
-2. Update the mirror generator in `scripts/octave-sources.mjs` and
-   `scripts/octave-recipes.py` to verify and publish the recorded build,
-   lock, `expected.json`, scripts and corresponding source. Regenerate SOURCES.md.
-3. Change the distribution gate in `scripts/octave-sources.mjs` and
-   staging in `scripts/vendor-octave.mjs` to require the recorded lock
-   digest and exact artifact set. Each raw file must match its recorded
-   build hash before wrapping. Recheck cached wire bytes and preserve
-   the source completeness checks. Pin rejection cases in
-   `scripts/test-octave-sources.mjs`. Run the existing offline publication
-   and browser checks with the new version. M2 leaves staging blocked.
+The versioned source mirror includes this directory and the verifier and
+metadata for the tests. Download all nine files in the Build file table
+together to run the instructions above. The complete lock lists the
+original URLs and digests, including tools and packages. To seed the cache
+from mirrored releases, use the last segment of each locked URL as the
+cache filename. The fetch pass verifies each file again.
+
+See the [source inventory](SOURCES.md) for releases, package metadata,
+recipe snapshots, the individual patches and their hashes. The inventory
+also lists the eight raw hashes and the filenames after transport wrapping.
+For staging and browser verification in the repository, see
+`web/vendor/octave/README.md`.

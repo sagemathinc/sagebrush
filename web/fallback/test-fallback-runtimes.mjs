@@ -10,7 +10,7 @@
 //    it; a base plot as PNG; Stop restarts R (webR 0.6.1 can't evaluate again after its interrupt).
 // Needs a built site (bun web/build.ts).  CHROME=google-chrome bun web/fallback/test-fallback-runtimes.mjs
 // Add --octave to run only the self-hosted GNU Octave suite (see web/vendor/octave/README.md).
-import { sourceManifest } from "../../scripts/octave-sources.mjs";
+import { distribution } from "../../scripts/octave-sources.mjs";
 import { octaveChecks } from "./octave-checks.mjs";
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -31,12 +31,12 @@ try {
   // (the built page and its headers, as the site serves them, and a harness page beside it)
   cpSync(join(dist, "fallback"), join(site, "fallback"), { recursive: true });
   const octave = process.argv.includes("--octave");
+  const sources = octave ? distribution() : undefined;
   if (octave) {
-    const { missing } = sourceManifest();
-    check(!missing.length, "Octave: verified corresponding source for every artifact", missing);
-    // Local black-box tests may use the pinned files outside all build and
-    // distribution directories. Keep every source and hash check active.
-    const vendor = join(process.env.SAGEBRUSH_OCTAVE_TEST === "1" ? join(web, "../dist-test") : dist, "vendor/octave");
+    const { archives } = sources;
+    check(archives.some(a => a.file === "lock.json") && archives.filter(a => /^octave-\d+\.patch$/.test(a.file)).length === 19,
+      "Octave: verified build lock and 19 patches");
+    const vendor = join(dist, "vendor/octave");
     if (!existsSync(vendor)) throw new Error("No Octave runtime");
     cpSync(join(dist, "index.html"), join(site, "notebook.html"));
     cpSync(vendor, join(site, "vendor/octave"), { recursive: true });
@@ -111,7 +111,7 @@ window.ready = true;
     check(actual === expected, `${mode}: ${text} + Tab gives ${expected}`, actual);
   };
 
-  if (octave) await octaveChecks({ site, send, ev, ask, tab, check, transferred: () => transferred });
+  if (octave) await octaveChecks({ sources, site, send, ev, ask, tab, check, transferred: () => transferred });
   else {
   // ---- Python (CPython)
   const a = await py('print("prefix", end="")'), b = await py('print("suffix")');

@@ -2,10 +2,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
-import { sourceManifest } from "../../scripts/octave-sources.mjs";
 import pin from "../vendor/octave/manifest.json" with { type: "json" };
 
-export async function octaveChecks({ site, send, ev, ask, tab, check, transferred }) {
+export async function octaveChecks({ sources: inventory, site, send, ev, ask, tab, check, transferred }) {
   const oct = async (code, opts = {}) => {
     const r = await ev(`exec("octave", ${JSON.stringify(code)}, ${JSON.stringify(opts)})`, 30000);
     r.text = r.out + r.disp.map((b) => b["text/plain"] ?? "").join("");
@@ -224,7 +223,7 @@ disp('it''s kʹ2'); disp('k__sb2__ = text'); disp(kʹ2)`);
     "Octave: preserve stream text before a diagnostic", reactive.stream);
   check(await bytes("new notebook") === 0, "Octave: new notebook transfers zero runtime bytes");
 
-  check(await ev(`fetch("${paths[0]}", {credentials:"omit"}).then(r => /immutable/.test(r.headers.get("cache-control")))`), "Octave: immutable HTTP caching");
+  check(await ev(`Promise.all(${JSON.stringify(paths)}.map(path => fetch(path, {credentials:"omit"}).then(r => /immutable/.test(r.headers.get("cache-control"))))).then(rows => rows.every(Boolean))`), "Octave: immutable HTTP caching");
   const links = await ev(`(async () => {
     const html = await fetch("/notebook.html").then(r => r.text());
     const doc = new DOMParser().parseFromString(html, "text/html");
@@ -237,7 +236,9 @@ disp('it''s kʹ2'); disp('k__sb2__ = text'); disp(kʹ2)`);
   const sources = base + "source/SOURCES.md", md = pages[sources] ?? "";
   check(pages[base + "LICENSES"]?.includes("GNU GENERAL PUBLIC LICENSE") && pages[base + "LICENSES"].includes(sources), "Octave: About reaches licenses with the source location");
   check(Object.keys(pin.files).every(name => md.includes("| " + name + " |")), "Octave: About reaches the source inventory for every artifact");
-  const { archives, markdown } = sourceManifest();
+  const { archives, markdown } = inventory;
+  const lock = JSON.parse(pages[base + "source/lock.json"] ?? "null");
+  check(lock?.inputs?.length === 233 && lock.inputs.every(row => row.url && row.sha256), "Octave: About reaches the complete build lock");
   const matches = text => text === markdown;
   const recipe = archives.find(a => a.packageSha256);
   check(!matches(markdown.replace(`(${base}source/${recipe.file})`, "")), "Octave: removing a recipe link fails the inventory comparison");

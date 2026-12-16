@@ -1,67 +1,59 @@
 {
-  "version": "10.3.0-20260311",
-  "outstanding": [
-    "The custom LLVM 20.1.7 toolchain download in the Octave build script has no pinned checksum.",
-    "The rendered BLAS and LAPACK recipes pin 3.12.1. The deployed runtime reports LAPACK 3.12.0. Confirm the linked inputs."
-  ],
+  "version": "10.3.0-d278417c",
+  "build": {
+    "lock.json": "abd048e15d8e58182a979d8b5a4a4c82b3e33c3da28f2781a908ebb8b610d993",
+    "expected.json": "d278417ca4de87dd009149ad7f45cec7280d5782ee74887f088e5c16520d347b",
+    "build.py": "75f37bdf03e05780aad75d18c17d401a0f09eea1289e99a34677fa512e6574e9",
+    "build.sh": "ad12510012ad228385f2ed42d234a1480d53e6b15277ba270c0a731b2fa896be",
+    "test_build.py": "610b4c3f31205e761529d284e91994b5e6b552a9b36dfec030ff02cc953f5cee",
+    "README.md": "71bf3c9cc7fc7bf9bca34dc4e1c899b57c683d8446c9bbfc24be0fd3baf40a0a"
+  },
+  "snapshot": {
+    "url": "https://github.com/emscripten-forge/recipes/archive/f3cc1b51499c9831bbb47ffba3d680f5c7fd54c7.tar.gz",
+    "sha256": "0276ed6ad02f376655d0e50ce385a8a2de458d70f927c5998b34a29fdafc9f4d"
+  },
   "artifacts": {
     "bin/xoctave.js": {
       "components": [
         "xeus-octave"
-      ],
-      "path": "bin/xoctave.js",
-      "sha256": "c56cbe0394ea7d74fee6584aa763bbe13627bb83c37daf8a80e02d1e72e33c01"
+      ]
     },
     "bin/xoctave.wasm": {
       "components": [
         "xeus-octave"
-      ],
-      "path": "bin/xoctave.wasm",
-      "sha256": "79c30496ae30682f2e8320137b92546fffd06a4e48b91ef15c19ee1773c03d20",
-      "relocation": true
+      ]
     },
     "libxeus.so": {
       "components": [
         "xeus"
-      ],
-      "path": "lib/libxeus.so",
-      "sha256": "8bb3b0acda20d412e96dd03cae7d6dd206f8430adf67f727a5864340dc913d73"
+      ]
     },
     "xoctave/liboctinterp.so": {
       "components": [
         "octave"
-      ],
-      "path": "lib/octave/10.3.0/liboctinterp.so",
-      "sha256": "209c88272b7e0873864f134acde7ffecb5adad287f51bd265f79bd71665ba082",
-      "relocation": true
+      ]
     },
     "xoctave/liboctave.so": {
       "components": [
         "octave"
-      ],
-      "path": "lib/octave/10.3.0/liboctave.so",
-      "sha256": "d9f9500e88549618b47f858f6f7fb6a0c452618e30b7d656b6bfa05b0b0e8f7a"
+      ]
     },
     "xoctave/libz.so": {
       "components": [
         "zlib"
-      ],
-      "path": "lib/libz.so",
-      "sha256": "cbb4b0162cd1df20705773ab39e09d86ee7a2e913fa066d4dc9f47c5e534b954"
+      ]
     },
     "kernel_packages/mount_0.tar.gz": {
       "components": [
         "octave",
         "fuzzy-logic-toolkit",
         "splines"
-      ],
-      "missing": "Deployment mount, no package digest or packing recipe."
+      ]
     },
     "kernel_packages/mount_1.tar.gz": {
       "components": [
         "xeus-octave"
-      ],
-      "missing": "Deployment mount, no package digest or packing recipe."
+      ]
     }
   },
   "sources": {
@@ -297,7 +289,6 @@
       "revision": "8597255c0eb1d02f1f872425a3fe472e1fcc3e56",
       "license": "MIT",
       "url": "https://github.com/emscripten-core/emsdk.git",
-      "missing": "The SDK installer recipe has no source SHA-256 for the installed SDK, including libm and iconv.",
       "installer": "14c18b569f55138fe4963924162244251f454fb0"
     },
     "emscripten-7": {
@@ -307,16 +298,19 @@
       "revision": "6a25aba8142c2a72ab735b2a7d15cce990d658d9",
       "license": "MIT",
       "url": "https://github.com/emscripten-core/emsdk.git",
-      "missing": "The SDK installer recipe has no source SHA-256 for the installed SDK, including libm and iconv.",
       "installer": "ec6cfa613de9d3eacfc27ba99516763481c5969d"
     },
     "fuzzy-logic-toolkit": {
       "license": "GPL-3.0-or-later",
-      "missing": "No package or recipe checksum in the two channel indexes."
+      "url": "https://github.com/lmarkowsky/fuzzy-logic-toolkit/archive/refs/tags/0.6.2.tar.gz",
+      "file": "fuzzy-logic-toolkit-0.6.2.tar.gz",
+      "sha256": "804aa3501105d6a6391307ace4e4d1f4dd91d0a248cb53ce3b2365377e900132"
     },
     "splines": {
       "license": "GPL-3.0-or-later",
-      "missing": "No package or recipe checksum in the two channel indexes."
+      "url": "https://downloads.sourceforge.net/project/octave/Octave%20Forge%20Packages/Individual%20Package%20Releases/splines-1.3.5.tar.gz",
+      "file": "splines-1.3.5.tar.gz",
+      "sha256": "af886877797c3a9c8a36ce7d94613c1059f79fab4883429e7b32a3b01e03d7a6"
     }
   },
   "snapshots": {

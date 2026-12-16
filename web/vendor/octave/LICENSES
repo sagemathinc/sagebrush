@@ -1,4 +1,4 @@
-GNU Octave browser runtime 10.3.0-20260311
+GNU Octave browser runtime 10.3.0-d278417c
 =========================================
 
 This optional runtime is a separate program. It is distributed without
@@ -7,9 +7,9 @@ licenses below. No fee or account is required to download source.
 
 Source downloads, licenses and build provenance
 ----------------------------------------------
-/vendor/octave/10.3.0-20260311/source/SOURCES.md
-
-This test inventory is incomplete. See SOURCES.md for unresolved inputs.
+/vendor/octave/10.3.0-d278417c/source/SOURCES.md
+/vendor/octave/10.3.0-d278417c/source/lock.json
+/vendor/octave/10.3.0-d278417c/source/README.md
 
 GNU Octave 10.3.0 (GPL-3.0-or-later)
 xeus-octave 0.7.0 (GPL-3.0-only)
@@ -18,11 +18,11 @@ xeus 6.0.2 and xeus-lite 5.0.0 (BSD-3-Clause)
 zlib 1.3.2 (Zlib)
 Emscripten 4.0.9 (MIT or NCSA)
 
-Candidate build inputs and mirror materials
+Build inputs and mirror materials
 ------------------------------------------
 The package metadata records the following licenses. The two FreeType
 versions come from different build environments. See SOURCES.md for
-the original archive and package hashes and unresolved inputs.
+the archive and package hashes and three historical toolchain exceptions.
 
 BLAS and LAPACK 3.12.1, PCRE2 10.47 (BSD-3-Clause)
 libflang 20.1.8 including FortranRuntime and FortranDecimal (Apache-2.0)
@@ -34,10 +34,9 @@ xeus 6.0.1 (BSD-3-Clause), zlib 1.3.1 (Zlib)
 emscripten-forge recipe snapshots (BSD-3-Clause)
 Emscripten compiler packages (MIT)
 
-The runtime is the xeus-octave JupyterLite deployment of 2026-03-11.
-Sagebrush adds only a gzip transport wrapper to files other than the
-two already compressed mounts. The installation script and SHA-256
-inventory are available with Sagebrush.
+Sagebrush builds GNU Octave and xeus-octave from the locked sources,
+relocates the binaries and packs the two filesystem mounts. Other files
+receive a gzip transport wrapper. See the build instructions above.
 https://github.com/sagemathinc/sagebrush/blob/master/scripts/vendor-octave.mjs
 https://github.com/sagemathinc/sagebrush/blob/master/web/vendor/octave/manifest.json
 

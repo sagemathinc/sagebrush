@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { previewHost } from "./latex/preview-host.mjs";
 import { latexModeName } from "./latex/build-mode.mjs";
 import { bundledPackageDir } from "./build-package-dir.mjs";
-import { distribution, publishSources } from "../scripts/octave-sources.mjs";
+import { checkWire, distribution, publishSources } from "../scripts/octave-sources.mjs";
 import { builtAt } from "./build-time.mjs";
 
 /** A site page with the early-alpha notice's script (web/alpha-banner.js), just before </head>. */
@@ -398,7 +398,6 @@ const octavePin = JSON.parse(readFileSync(join(here, "vendor/octave/manifest.jso
 const octaveCache = join(here, "../build/octave");
 const hasOctave = existsSync(octaveCache);
 const octaveSources = hasOctave ? distribution() : undefined;
-if (octaveSources?.missing.length && hasSite) throw new Error("Incomplete Octave source inventory requires SAGEBRUSH_NO_SITE=1");
 let appHash = "";
 {
   const html = readFileSync(join(here, "index.html"), "utf8").replaceAll("__OCTAVE_BASE__", `/vendor/octave/${octavePin.version}/`);
@@ -565,9 +564,9 @@ copyFileSync(join(here, "fallback", "index.html"), join(here, "dist", "fallback"
   if (octaveSources) {
     const dir = join("vendor/octave", octavePin.version);
     publishSources(join(here, "../build/octave-mirror"), roots.map(root => join(root, dir)), octaveSources);
-    for (const { wire } of Object.values(octavePin.files) as { wire: string }[]) {
-      const name = wire + ".bin", bytes = readFileSync(join(octaveCache, name));
-      if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== wire) throw new Error(`Octave SHA-256 mismatch: ${name}`);
+    for (const [artifact, entry] of Object.entries(octavePin.files) as [string, { wire: string, sha256: string }][]) {
+      const name = entry.wire + ".bin", bytes = readFileSync(join(octaveCache, name));
+      checkWire(artifact, bytes, entry);
       for (const root of roots) writeFileSync(join(root, dir, name), bytes);
     }
     for (const root of roots) copyFileSync(join(here, "vendor/octave/LICENSES"), join(root, dir, "LICENSES"));

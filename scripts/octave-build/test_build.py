@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import tarfile
 import tempfile
@@ -13,6 +14,7 @@ from unittest.mock import patch
 import build
 
 HERE = Path(__file__).resolve().parent
+VENDOR = HERE if (HERE / "sources.json").is_file() else HERE / "../../web/vendor/octave"
 LOCK = json.loads((HERE / "lock.json").read_bytes())
 
 
@@ -24,7 +26,18 @@ class BuildTest(unittest.TestCase):
         os.chdir(tmp.name)
 
     def test_pins(self):
-        sources = json.loads((HERE / "../../web/vendor/octave/sources.json").read_bytes())["sources"]
+        inventory = json.loads((VENDOR / "sources.json").read_bytes())
+        sources = inventory["sources"]
+        for name, sha in inventory["build"].items():
+            self.assertEqual(build.digest(HERE / name), sha, name)
+        self.assertEqual(len(LOCK["inputs"]), 233)
+        self.assertEqual(len(LOCK["unavailable"]), 3)
+        for row in LOCK["inputs"]:
+            if row["category"] == "upstream":
+                self.assertTrue(any(s.get("url") == row["url"] and s.get("sha256") == row["sha256"]
+                                    for s in sources.values()))
+            if row["category"] == "recipes":
+                self.assertEqual(inventory["snapshot"], {k: row[k] for k in ("url", "sha256")})
         rows = {row["url"].split("/")[-1]: row for row in LOCK["inputs"]}
         self.assertEqual(len(rows), len(LOCK["inputs"]))
         for key, item in sources.items():
@@ -40,6 +53,33 @@ class BuildTest(unittest.TestCase):
         for missing in (build.RATTLER, build.TEXINFO):
             with self.assertRaisesRegex(ValueError, "Unpinned"):
                 build.check_recipes(LOCK, {k: v for k, v in rows.items() if k != missing})
+
+    def test_mirror_patches(self):
+        scripts = HERE if VENDOR == HERE else HERE.parent
+        members = runpy.run_path(str(scripts / "octave-recipes.py"))["recipe_members"]
+        patches = [f"p{i}.patch" for i in range(19)]
+        with tarfile.open("fixture.tar", "w") as fixture:
+            for prefix in ("info/recipe/", "recipes-test/recipes/recipes_emscripten/octave/"):
+                for name in ["recipe.yaml", "build.sh", *patches, "changed.patch"]:
+                    entry = tarfile.TarInfo(prefix + name)
+                    data = (prefix if name == "changed.patch" else name).encode()
+                    entry.size = len(data)
+                    fixture.addfile(entry, io.BytesIO(data))
+        with tarfile.open("fixture.tar") as tar:
+            def mirror(names):
+                return members(tar, tar, "octave", "test", names, Path.cwd(), True)
+            rows = mirror(patches)
+            self.assertEqual(len(rows), 21)
+            self.assertEqual(rows[-1]["path"], "octave/p18.patch")
+            for row in rows:
+                self.assertEqual(row["sha256"], build.digest(Path(row["file"])))
+            for changed in (patches[:-1], patches[:-1] + patches[:1]):
+                with self.assertRaisesRegex(ValueError, "19 distinct"):
+                    mirror(changed)
+            with self.assertRaisesRegex(ValueError, "snapshot mismatch"):
+                mirror(patches[:-1] + ["changed.patch"])
+            with self.assertRaises(KeyError):
+                mirror(patches[:-1] + ["absent.patch"])
 
     def test_texinfo(self):
         # conda-forge linux-64 repodata and the package index.
@@ -130,6 +170,9 @@ class BuildTest(unittest.TestCase):
                          "d278417ca4de87dd009149ad7f45cec7280d5782ee74887f088e5c16520d347b")
         expected = json.loads(data)
         self.assertEqual(expected["lockSha256"], build.digest(HERE / "lock.json"))
+        runtime = json.loads((VENDOR / "manifest.json").read_bytes())
+        self.assertEqual(runtime["lockSha256"], expected["lockSha256"])
+        self.assertEqual({k: {"sha256": v["sha256"]} for k, v in runtime["files"].items()}, expected["files"])
         Path("expected.json").write_bytes(data)
         root = build.RUN / "out"
         pins = {root / f: row["sha256"] for f, row in expected["files"].items()}
