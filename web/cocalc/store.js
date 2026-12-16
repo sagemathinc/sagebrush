@@ -483,7 +483,7 @@ export class CocalcProjectStore {
     }
     if (this.verifyBeforeRetry || this.hostChanged || !this.diskSha) {
       // (after a transport error or a host change, re-read first: annex §1.8, D3)
-      const at = this.placement(), moves = this.moves;
+      const at = this.placement(), moves = this.moves, ticket = ++this.readSeq, visit = this.visit;
       let r;
       try { r = await this.files.read(this.path); } catch (e) { this.inflight = null; return this.writeFailed(e, text, gen, answers, epoch); }
       if (this.closed) return;
@@ -493,7 +493,6 @@ export class CocalcProjectStore {
       if (this.asking || this.runOnly || this.pending || epoch !== this.epoch) {
         this.inflight = null; this.requeue(text, gen); return this.pump(true);
       }
-      this.observed(r.sha256, false, at, this.epoch, moves);
       if (this.movedSince(at, moves)) { this.inflight = null; return this.notVerified(text, gen); }
       const disk = decode(r.bytes);
       this.verifyBeforeRetry = false;
@@ -502,7 +501,16 @@ export class CocalcProjectStore {
       const echo = disk === this.lostWrite;
       this.lostWrite = null;
       if (disk === text) { this.inflight = null; this.diskText = text; this.diskSha = r.sha256; this.diskKey = versionKey(r.version); this.hostChanged = false; this.lastError = null; this.wrote = true; return this.landed(gen, "saved"); }
-      if (!echo && disk !== this.diskText) { this.inflight = null; return this.writeFailed(Object.assign(new Error("changed"), { code: "CONFLICT" }), text, gen, answers); }
+      if (!echo && disk !== this.diskText) {
+        // Verification already found the outside change. A failed second read
+        // could let an undo match the old base and report clean on retry.
+        this.inflight = null;
+        this.observed(r.sha256, false, at, epoch, moves);
+        this.requeue(text, gen);
+        this.changed(disk, versionKey(r.version), r.sha256, ticket);
+        if (this.asking && visit !== this.visit) { this.markUnknown(); this.checkSoon(0); }
+        return;
+      }
       // (never a compare-and-swap against no checksum: fail closed, keep the edit, and try again later)
       if (!r.sha256) { this.inflight = null; return this.writeFailed(Object.assign(new Error("the project didn't give the file's checksum"), { code: "OFFLINE" }), text, gen, answers); }
       this.diskText = disk; this.diskKey = versionKey(r.version); this.diskSha = r.sha256;

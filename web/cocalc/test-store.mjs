@@ -1425,6 +1425,61 @@ for (const reply of ["success", "changed snapshot", "OFFLINE", "CONFLICT"]) {
   ok(offered?.savedSha === sha && toIpynb(offered.doc) === written, label + ": mismatch offers the exact saved notebook");
   store.close();
 }
+// #15983: reopen a saved notebook so the undo matches the disk byte for byte.
+for (const choice of ["outside", "offline", "unchanged", "Reload", "Overwrite", "Cancel"]) {
+  const poll = ["Reload", "Overwrite", "Cancel"].includes(choice);
+  for (const code of poll ? [null, "OFFLINE", "AUTH_LAPSED", "ARCHIVED", ...delays] : [null]) {
+    await archivedUndo(choice, poll, code);
+  }
+}
+async function archivedUndo(choice, poll, code) {
+  const first = await writableStore();
+  first.store.markEdited(); await first.store.save(docOf("x = 5")); first.store.close();
+  const t = await writableStore(first.p.text), { store, p, s, c, states, docs } = t;
+  const saved = await store.load();
+  p.fail.write = [{ err: { code: "ARCHIVED" } }];
+  store.markEdited();
+  const archived = await store.save(docOf("x = 6")).catch((e) => e.code);
+  store.markEdited();
+  const refused = await store.save(saved).catch((e) => e.refused);
+  const reads = p.count("read"), writes = p.count("write"), start = states.length;
+  const undo = archived === "ARCHIVED" && refused && toIpynb(saved) === p.text;
+  if (choice !== "unchanged") p.edit(nb("outside"));
+  const release = (poll || choice === "unchanged") && delayReply(p, "read", code);
+  reconnect(s, true);
+  // Verification saw the change, but a conflict re-read and the reconnect poll can both fail.
+  if (choice === "offline") p.fail.read = [{ code: "OFFLINE" }, { code: "OFFLINE" }];
+  const push = store.push().catch((e) => e.code ?? e);
+  if (poll) await c.advance(0);
+  if (choice === "unchanged") {
+    ok(await pending(c, push) === "pending" && !states.slice(start).some((x) => x.state === "clean") &&
+      store.savedGen < store.editGen, "#15983 unchanged: no clean report while verification is out");
+    release();
+  }
+  const result = await pending(c, push);
+  const checked = undo && p.count("read") > reads && p.count("write") === writes && !docs.length && !store.waiters.length;
+  if (choice === "unchanged") {
+    ok(checked && result === undefined && await cleanAfterSave(t), "#15983 unchanged: verify before reporting the undo saved");
+  } else {
+    const asked = checked && result === "CONFLICT" && store.state === "diskChanged" && store.diskSeen()?.doc?.cells[0].code === "outside" &&
+      !states.slice(start).some((x) => x.state === "clean") && store.savedGen < store.editGen;
+    let answer;
+    if (choice === "Reload") answer = store.reload();
+    if (choice === "Overwrite") answer = store.overwrite(saved).catch(() => false);
+    if (choice === "Cancel") store.hold();
+    if (poll) release();
+    await c.settle(); await c.advance(7999);
+    const waited = !delays.includes(code) || p.count("write") === writes;
+    await c.advance(1);
+    const untouched = p.count("write") === writes && p.text === nb("outside");
+    const final = choice === "Overwrite" ? await pending(c, answer) === "saved" && p.count("write") === writes + 1 &&
+        p.text === toIpynb(saved) && await cleanAfterSave(t)
+      : choice === "Reload" ? untouched && answer?.cells[0].code === "outside" && !store.unsynced()
+      : untouched && store.state === (choice === "Cancel" ? "held" : "diskChanged") && store.unsynced();
+    ok(asked && waited && final && !docs.length, `#15983 ${choice}${poll ? " during " + (code ?? "success") : ""}: ask about the outside edit before success and respect the answer`);
+  }
+  store.close();
+}
 // The session opens read-only and later becomes writable, without browser drafts.
 {
   const { store, p, s, c } = await open(undefined, { writes: true, write: false });
