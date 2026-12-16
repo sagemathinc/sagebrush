@@ -4,7 +4,9 @@ Run from this directory on an x86-64 Ubuntu 24.04 cloud VM as an unprivileged
 user with passwordless sudo for namespace setup. Start with an empty,
 executable work directory on a single disk. The base image needs Bash,
 Python 3.12, curl and CA certificates, GNU tar and gzip, bzip2, patch, Git,
-coreutils, findutils, diffutils, awk, file and util-linux.
+coreutils, findutils, diffutils, awk, file and util-linux. The unprivileged
+build user must be able to run `setarch -R true`. Some container policies
+block this personality change.
 No channel configuration, SDK, account or package manager login
 is needed. The script never runs apt. The base OS is outside the lock.
 
@@ -14,18 +16,18 @@ timeout -k 30s 45m bash build.sh --fetch-only "$work"
 tail -12 "$work/build.log"
 python3 -B test_build.py -v
 
-# Compilation milestone only
+# Compile and verify all eight artifacts
 timeout -k 60s 8h bash build.sh "$work"
 ```
 
 Budget 8 vCPUs, 32 GiB RAM and an 80 GiB disk. Allow roughly 30–50 GiB
-free and 2–6 hours to build at the recipe's three make jobs. These are
-estimates pending the first compile. Fetching alone needs about 3 GiB.
+free and up to 6 hours at the recipe's three make jobs.
+Fetching alone needs about 3 GiB.
 Each invocation replaces `build.log`. Keep `cache/` across attempts. A
 failed download is never promoted to the cache. A corrupt cached file
 fails verification and must be moved aside. Move any previous `run/`
 and `out/` aside before another compile. Use the same work directory
-with the updated script. Only missing pins (here, Texinfo) are downloaded.
+with the updated script. Only missing pins are downloaded.
 
 ## What is frozen
 
@@ -123,8 +125,34 @@ add-ons' inst files and packinfo. The recipe enables package registry
 rebuilding. Generated add-on doc caches are omitted. Verify package
 discovery and help in the browser before release. Tar uses sorted names,
 zero mtime and numeric owner/group zero, then gzip -n. The eight raw files
-and `out/manifest.json` appear together after packing. Compare the manifest
-(including `lockSha256`) across two fresh builds before claiming reproducibility.
+and `out/manifest.json` appear together only if the lock digest, exact file
+set and every SHA-256 match `expected.json`. On a mismatch, compare
+`run/out/manifest.json` with the pin. Review two independent clean builds
+before updating it. This check leaves the distribution gate closed.
+
+## Reproducing liboctinterp
+
+With lock `abd048e1`, clean builds previously gave SHA-256 prefixes
+`a37bb5e5`, `857264f9` and `535a9658` for the same 21,448,371-byte
+library. The Wasm export table and object symbols identify the affected
+functions (indices include imports). Relinking with one replaced object
+at a time also exposed a third affected function.
+
+| Object in libinterp/octave-value | Function index | Symbol |
+| --- | --- | --- |
+| liboctave_value_la-ov-base-mat-inst.o | 17941 | `octave_base_matrix<boolNDArray>::short_disp` |
+| liboctave_value_la-ov-base-mat-inst.o | 18449 | `octave_base_matrix<Cell>::short_disp` |
+| liboctave_value_la-ov-flt-cx-mat.o | 20004 | `octave_float_complex_matrix::map` |
+
+Repeated Clang 21 compilations of the same translation units already
+varied before linking. Hashing compiler pass output for those symbols
+showed agreement through WebAssembly CFG Sort and the first difference
+at CFG Stackify (`wasm-cfg-stackify`). The result depends on the compiler
+process's address layout. Fixing that layout with `setarch -R` made
+the object hashes stable. The Emscripten compiler wrapper applies this
+only to interpreter object compilations inside the offline build. It
+preserves the compiler arguments, make parallelism and system-wide ASLR.
+The recipe inputs and lock are unchanged.
 
 ## M3 only
 
@@ -136,11 +164,11 @@ and `out/manifest.json` appear together after packing. Compare the manifest
    actual inputs, licenses, source locations and build instructions.
 2. Update the mirror generator in `scripts/octave-sources.mjs` and
    `scripts/octave-recipes.py` to verify and publish the recorded build,
-   lock, scripts and corresponding source. Regenerate SOURCES.md.
+   lock, `expected.json`, scripts and corresponding source. Regenerate SOURCES.md.
 3. Change the distribution gate in `scripts/octave-sources.mjs` and
    staging in `scripts/vendor-octave.mjs` to require the recorded lock
    digest and exact artifact set. Each raw file must match its recorded
    build hash before wrapping. Recheck cached wire bytes and preserve
    the source completeness checks. Pin rejection cases in
    `scripts/test-octave-sources.mjs`. Run the existing offline publication
-   and browser checks with the new version. M1 leaves staging blocked.
+   and browser checks with the new version. M2 leaves staging blocked.

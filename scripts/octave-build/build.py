@@ -165,6 +165,22 @@ def localize(doc, key, octave):
         raise ValueError("Missing rebuilt Octave dependency")
 
 
+def compiler_wrapper():
+    # LLVM's wasm-cfg-stackify can vary with the compiler's address layout.
+    # Keep ASLR everywhere except Clang producing interpreter objects.
+    wrapper = RUN / "interp-compiler"
+    wrapper.write_text("""#!/bin/sh
+for arg do
+    case "$arg" in
+        -olibinterp/*.o|libinterp/*.o) exec setarch -R "$@" ;;
+    esac
+done
+exec "$@"
+""")
+    wrapper.chmod(0o755)
+    return f'export EMCC_CFLAGS="$EMCC_CFLAGS --compiler-wrapper={wrapper.absolute()}"\n'
+
+
 def rebuild(lock, key, target, octave=None):
     doc, files = target
     localize(doc, key, octave)
@@ -177,6 +193,7 @@ def rebuild(lock, key, target, octave=None):
         if script.count(line) != 1 or f'LLVM_PKG="{llvm}"' not in script:
             raise ValueError("Unexpected LLVM download")
         script = script.replace(line, f'cp "{CACHE.absolute()}/{llvm}" "$LLVM_PKG"')
+        script = compiler_wrapper() + script
         # Refuse a PATH fallback before spending hours compiling.
         files["build.sh"] = (b'test "$(command -v makeinfo)" = "$BUILD_PREFIX/bin/makeinfo" || '
                              b'{ echo "Missing build-prefix makeinfo" >&2; exit 1; }\n'
@@ -288,9 +305,15 @@ def build(lock, targets):
     addons()
     for index, tree in enumerate(("share/octave", "share/xeus-octave")):
         pack(tree, root / f"kernel_packages/mount_{index}.tar.gz")
+    finish(root)
+
+
+def finish(root):
     files = {str(f.relative_to(root)): {"sha256": digest(f)} for f in sorted(root.rglob("*")) if f.is_file()}
     manifest = {"lockSha256": digest(Path("lock.json")), "files": files}
     (root / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    if manifest != json.loads(Path("expected.json").read_bytes()):
+        raise ValueError("Build differs from expected.json. See run/out/manifest.json")
     root.rename("out")
     print("Wrote out/manifest.json")
 

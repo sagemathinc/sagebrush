@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -93,6 +94,59 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(dep["sha256"], hashlib.sha256(b"new").hexdigest())
         self.assertNotIn("md5", dep)
         self.assertNotIn("remote", json.dumps(doc))
+
+    def test_compiler_wrapper(self):
+        build.RUN.mkdir()
+        llvm = LOCK["recipes"]["llvm"]
+        url = next(p["url"] for p in LOCK["inputs"] if p["url"].endswith("/" + llvm))
+        script = f'LLVM_PKG="{llvm}"\nwget --quiet {url.removesuffix(llvm)}$LLVM_PKG\n'
+        files = {"build.sh": script.encode()}
+        # Stop at the handoff to rattler and inspect the recipe it receives.
+        with patch("build.localize"), patch("build.subprocess.run", side_effect=FileNotFoundError):
+            with self.assertRaises(FileNotFoundError):
+                build.rebuild(LOCK, "octave", ({}, files))
+        recipe = build.metadata(build.RUN / LOCK["recipes"]["octave"])["build.sh"].decode()
+        wrapper = (build.RUN / "interp-compiler").absolute()
+        self.assertIn(f'export EMCC_CFLAGS="$EMCC_CFLAGS --compiler-wrapper={wrapper}"\n', recipe)
+        # Observe the invocation without requiring personality(2) in CI.
+        tool = Path("setarch")
+        tool.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+        tool.chmod(0o755)
+        for args, scoped in [
+            (["-c", "-olibinterp/octave-value/.libs/mat.o"], True),
+            (["-c", "-o", "libinterp/corefcn/a.o"], True),
+            (["-Ilibinterp", "-oliboctave/a.o"], False),
+            (["libinterp/lib.a", "-olibinterp/.libs/liboctinterp.so"], False),
+        ]:
+            cmd = ["echo", "two words", *args]
+            result = subprocess.check_output([wrapper, *cmd], text=True,
+                                             env={"PATH": f"{Path.cwd()}:{os.defpath}"})
+            self.assertEqual(result.splitlines(), ["-R", *cmd] if scoped else [" ".join(cmd[1:])])
+
+    def test_manifest(self):
+        data = (HERE / "expected.json").read_bytes()
+        # SHA-256 of the matching manifests from two clean builds.
+        self.assertEqual(hashlib.sha256(data).hexdigest(),
+                         "d278417ca4de87dd009149ad7f45cec7280d5782ee74887f088e5c16520d347b")
+        expected = json.loads(data)
+        self.assertEqual(expected["lockSha256"], build.digest(HERE / "lock.json"))
+        Path("expected.json").write_bytes(data)
+        root = build.RUN / "out"
+        pins = {root / f: row["sha256"] for f, row in expected["files"].items()}
+        for path in pins:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        pins[Path("lock.json")] = expected["lockSha256"]
+        for path in pins:
+            changed = {**pins, path: "0" * 64}
+            with patch("build.digest", changed.__getitem__):
+                with self.assertRaisesRegex(ValueError, "expected.json", msg=str(path)):
+                    build.finish(root)
+                self.assertFalse(Path("out").exists())
+                (root / "manifest.json").unlink()
+        with patch("build.digest", pins.__getitem__):
+            build.finish(root)
+        self.assertEqual(Path("out/manifest.json").read_bytes(), data)
 
     def test_binary_prefix(self):
         self.assertEqual(build.relocate(b"a/build/lib\0b", "/build"), b"a//lib\0" + bytes(5) + b"b")

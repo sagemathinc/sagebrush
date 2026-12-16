@@ -18,7 +18,7 @@ if [[ $mode == build && ( -e $work/run || -e $work/out ) ]]; then
     echo "Use a fresh work directory or move run/ and out/ aside."
     exit 1
 fi
-cp "$here"/{build.py,lock.json} "$work/"
+cp "$here"/{build.py,lock.json,expected.json} "$work/"
 cd "$work"
 python3 -I -u build.py fetch
 if [[ $mode == fetch ]]; then exit; fi
