@@ -2879,12 +2879,14 @@ class Axes:
         # (each Axes already sharing, with nothing pending: the view it shows now, which the join leaves it, as
         # matplotlib's sharex sets the joiner's limits alone; one set with emit=False may differ from other's)
         shown = {}
+        # (the joiner's scale before the join: matplotlib's sharex sets the limits before it takes other's scale)
+        was_log = self._opts.get(a + "scale") == "log"
         if not (other._pending(a) or self._pending(a)):
             for g in other._group(a) + [g for g in self._group(a) if g not in other._group(a)]:
-                if g is not self:
-                    # (seen without a read: an autoscale pending on its other axis stays pending)
-                    r = g._panel().ranges(500, 400)
-                    shown[id(g)] = (r[0], r[1]) if a == "x" else (r[2], r[3])
+                # (seen without a read: an autoscale pending on its other axis stays pending; the joiner's own too,
+                # for a log axis's limit that can't be taken)
+                r = g._panel().ranges(500, 400)
+                shown[id(g)] = (r[0], r[1]) if a == "x" else (r[2], r[3])
         group = other._group(a)
         for ax in self._group(a):
             if ax not in group:
@@ -2917,7 +2919,8 @@ class Axes:
         # margins), and set on this Axes, as matplotlib's sharex does: a view held, new data still autoscaling it)
         # (an Axes of the group joined with an autoscale not yet read (its data never read): the view autoscales again
         # over them all, as matplotlib's get_xlim of a stale shared view; the views earlier joins settled go)
-        if other._pending(a):
+        if other._pending(a) and any(g._has_data(a) for g in other._group(a)):
+            # (with no data on the axis in the group, matplotlib's autoscale_view keeps the view: nothing to drop)
             # (the group's held views (autoscaling ones: a join's settled view, an image's or one set with auto=True or
             # None) go, as matplotlib's autoscale_view of the stale group sets them all again; limits set and fixed
             # stay. Not pending (an image or a limit set since the last data), the view is kept)
@@ -2934,7 +2937,12 @@ class Axes:
             for g in other._group(a):
                 if g is self or (g._opts.get("_" + a + "view") is None and g._opts.get(a + "min") is None
                                  and g._opts.get(a + "max") is None):
-                    v = settled if (g is self or pending) else shown.get(id(g), settled)
+                    # (nothing pending: the joiner takes the view other showed before the join, as matplotlib's sharex
+                    # sets other's limits on it; the view read after the join would count the joiner's own held one)
+                    base = settled if pending else shown.get(id(other), settled)
+                    v = base if g is self else (settled if pending else shown.get(id(g), base))
+                    if g is self and not pending:
+                        v = self._joined_view(a, v, shown.get(id(self)), was_log)
                     g._opts["_" + a + "view"] = (min(v), max(v))
                     g._opts["_" + a + "view_settled"] = (min(v), max(v))
                     g._opts.pop("_" + a + "view_auto", None)
@@ -2948,6 +2956,22 @@ class Axes:
                     g._opts["_" + a + "view"] = (min(v), max(v))
                     g._opts["_" + a + "view_settled"] = (min(v), max(v))
                     g._opts.pop("_" + a + "view_auto", None)
+
+    def _joined_view(self, a, v, own, was_log):
+        """the view other showed, as the joiner takes it (matplotlib's sharex: set_xlim(other's limits, emit=False)):
+        in other's direction; on a log axis, a nonpositive limit ignored with matplotlib's warning, the joiner's own
+        limit kept there"""
+        lo, hi = v
+        if was_log and own is not None and (lo <= 0 or hi <= 0):
+            import warnings
+            if lo <= 0:
+                warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a, UserWarning, stacklevel=4)
+                lo = own[0]
+            if hi <= 0:
+                warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a, UserWarning, stacklevel=4)
+                hi = own[1]
+        self._opts[a + "invert"] = bool(hi < lo)
+        return lo, hi
 
     def _shared_from_lims(self, a, other):
         """other's limits on its a axis, as matplotlib's get_xlim gives them (a 3-D Axes' in its own form)"""
@@ -5405,6 +5429,10 @@ class Axes:
                 and any(g._opts.get("_xoff") for g in self._group("x")):
             # (matplotlib's set_xscale autoscales the shared view now, with an Axes whose autoscaling alone is off)
             self._xlim()
+        if _scale_lims_kind(s) != _scale_lims_kind(old):
+            # (and that autoscale reads the view (viewLim), which takes every autoscale pending on both axes of the
+            # Axes sharing them, as matplotlib's _unstale_viewLim: nothing is left pending for a later join)
+            self._mark_read()
         self._sync("x")
 
     def set_yscale(self, s, **kw):
@@ -5426,6 +5454,10 @@ class Axes:
                 and any(g._opts.get("_yoff") for g in self._group("y")):
             # (matplotlib's set_yscale autoscales the shared view now, with an Axes whose autoscaling alone is off)
             self._ylim()
+        if _scale_lims_kind(s) != _scale_lims_kind(old):
+            # (and that autoscale reads the view (viewLim), which takes every autoscale pending on both axes of the
+            # Axes sharing them, as matplotlib's _unstale_viewLim: nothing is left pending for a later join)
+            self._mark_read()
         self._sync("y")
 
     def get_xscale(self):
