@@ -1742,6 +1742,32 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("control-return-in-math", !m.problems.length && !/\r/.test(m.chunks.join("")) && m.chunks.join("").includes("a\\ b"), [m.chunks.join("").slice(0, 300), m.problems]);
 }
 
+// ---- \^^M and \^^I (TeX's ^^ notation in a control sequence's name): control spaces, as plain TeX and LaTeX define them,
+//      in text and math, and defined for \ifdefined and \let (#3583)
+{
+  setKatex((src) => '<span class="KI">' + src.replace(/[&<>]/g, "") + "</span>");
+  const D = (b) => new Engine().update("\\documentclass{article}\n\\begin{document}\n" + b + "\n\\end{document}\n").chunks.join("").replace(/<[^>]+>/g, "");
+  const tx = D("Hello\\^^Mworld. Tab\\^^Ithere. P\\^^0dQ.");
+  check("caret-control-space-text", tx.includes("Hello world. Tab there. P Q.") && !tx.includes("^"), tx);
+  const mx = D("$a\\^^Mb+c\\^^Id$");
+  check("caret-control-space-math", mx.includes("a\\ b+c\\ d") && !mx.includes("^^"), mx);
+  const ifd = D("[\\ifdefined\\\nyes\\else no\\fi]");
+  check("return-control-space-ifdefined", ifd.includes("[yes]"), ifd);
+  const lt = D("[\\let\\x=\\\n\\x Z]");
+  check("return-control-space-let", lt.includes("[ Z]") && !lt.includes("\\x"), lt);
+  // (the review's cases: ^^ read wherever the tokenizer reads, after skipped spaces, a comment's line end and a new
+  //  line, in a definition's name as in its use, an encoded backslash, a decoded caret starting another ^^, an encoded
+  //  letter in a control word; a verbatim's text keeps ^^ as written)
+  const R = [
+    ["\\def \\^^M{X}A\\^^MB", "AXB"], ["A%\n\\^^MB", "A B"], ["[\\ifdefined \\^^Myes\\else no\\fi]", "[yes]"], ["[\\let\\x \\^^I\\x Z]", "[ Z]"],
+    ["\\def\\^^M{X}A^^5c^^MB", "AXB"], ["A\\^^5e^MB", "A B"], ["[\\def\\abc{X}\\^^61bc]", "[X]"], ["\\verb|a^^Mb|", "a^^Mb"],
+  ];
+  const bad = R.map(([d, want]) => [d, D(d)]).filter(([d, out], k) => !out.includes(R[k][1]));
+  check("caret-notation-where-tex-reads-it", bad.length === 0, bad);
+  const nl = D("$a\n\\^^Ib$");
+  check("caret-control-space-math-after-newline", /a ?\\ b/.test(nl) && !nl.includes("^^"), nl);
+}
+
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}: ${failed.join(", ")}` : `ok: the LaTeX editor's units, ${results.length} checks`);
 process.exit(failed.length ? 1 : 0);
