@@ -279,6 +279,8 @@ export function createNotebook(root, opts = {}) {
   // (the folder of the document shown, from the host at each load (its owner's, never the document's own say): the only
   //  one whose files its references may name)
   let fileFolder = null;
+  // (documents loaded so far, load: a run's done tells a switch half done from a cell deleted in the document shown)
+  let loads = 0;
   const hasFileImages = (cell) => cell.type === "markdown" && !!cell.attachments && Object.values(cell.attachments).some(isFileEntry);
   function redrawImages() {
     for (const cell of cells()) {
@@ -1365,6 +1367,7 @@ export function createNotebook(root, opts = {}) {
   // (runK: the kernel this run is on, as the caller saw it: its outputs and the cell's mark follow it, not the page's
   //  kernel when they arrive)
   function execCell(cell, code, forget = [], scoped = null, extra = null, viaWave = null, runK = kernel) {
+    const loadsAtStart = loads;
     let cleared = false;
     // (an R cell whose run ended in R's error (stop(), a runtime error, a function not implemented yet; Sagebrush's R or
     // GNU R, reactive or not) is marked failed, as a cell with an error is, and kept so across a reopen: whoever checks
@@ -1462,9 +1465,11 @@ export function createNotebook(root, opts = {}) {
         // the cell when the notebook is shown again (load), so a run that outlives
         // the time away ends as it ended, not lost; a cell gone meanwhile from the
         // notebook shown: its run counts as stopped)
+        // (another document loaded since the run began, before this interpreter is replaced (a switch half done): the
+        // run is kept as when the notebook is away, so one that ends during the switch isn't lost)
         if (!cell.el.isConnected) {
           const live = kernel === k ? cellById(cell.id) : null;
-          if (!live && kernel !== k) {
+          if (!live && (kernel !== k || loads !== loadsAtStart)) {
             settle(cell);
             const n = ++k.execCount;
             k.ran?.add(cell.id);
@@ -3120,6 +3125,7 @@ export function createNotebook(root, opts = {}) {
   }
   // Show a document, replacing what is there.
   function load(doc) {
+    loads++;
     // (another document, or this one again: the images held for the last one let go, read again as shown)
     fileFolder = images?.folder?.() ?? null;
     imageUrls?.clear(fileFolder);
