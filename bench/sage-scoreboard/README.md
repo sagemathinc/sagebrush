@@ -24,6 +24,36 @@ One owner per area: rows and fixes in an area go through its owner. Modular
 forms (`_sage_modsym.py`, `_sage_hmf.py`) belong to the number theory owner;
 number fields stay with the coercion/structure lead.
 
+## Coercion plan
+
+Most structural failures share one cause: only ZZ and QQ are on the
+coercion model (`lib/_parents.py`, `design/coercion.md`). The other
+parents are older classes with their own partial parent API. The plan:
+
+1. **Parent API defaults** (first, small): `lib/_parents.py` gives every
+   parent Sage's generic methods (`is_exact`, `zero`, `one`, `cardinality`,
+   `gens`, `base_ring`, `is_integral_domain`, `has_coerce_map_from`,
+   `coerce`, `convert_map_from`). Each family file gets only a one-line
+   base-class change.
+2. **The migrations of `design/coercion.md` section 9**, one family per PR.
+   The coercion/structure lead owns the design and reviews each one; the file
+   owners do the work. Each PR gets ENGINE and NUMERIC review, and the
+   50,688-case replay is its gate.
+
+| step | family | owner | order |
+|---|---|---|---|
+| M2 | univariate and multivariate polynomials | polynomials/linear algebra owner | after the parent API defaults land |
+| M3 | RR, RealField, CC, ComplexField, RDF, CDF, intervals and balls | coercion/structure lead | after M2, in parallel with M4 and M5 |
+| M4 | number fields, embeddings, AA, QQbar | coercion/structure lead | after M2, in parallel with M3 and M5 |
+| M5 | Zmod, GF(q), extensions | number theory/elliptic curves owner | after M2, in parallel with M3 and M4 |
+| M6 | power series, fraction fields | coercion/structure lead | after M3 to M5 |
+| M7 | matrices and vectors (actions) | polynomials/linear algebra owner | after M3 to M5 |
+| M8 | p-adics | number theory/elliptic curves owner | after M3 to M5 |
+| M9 | the symbolic ring | symbolics/calculus/plotting owner | last |
+
+A family owner finishes their open small cluster PRs before starting the
+family's migration PR, so the two don't conflict.
+
 ## Rows
 
 A row is a block in `rows/<area>.sage`:
