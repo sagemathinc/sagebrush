@@ -682,3 +682,12 @@ def crlf_partial(enc):
 for enc in ("utf-16", "utf-8-sig", "utf-32"):
     show("append a+ %s, a file holding only its mark: write, seek(0), read(1), truncate() twice; the text kept" % enc, lambda: bom_on_disk(enc))
     show("append a+ %s, a missing file: write a CRLF record, seek(0), read(5), readline(), truncate(); bytes kept" % enc, lambda: crlf_partial(enc))
+def crlf_records(enc):
+    # (an a+ appender of a missing file holding CRLF records: a whole readline() then truncate() cuts where CPython's
+    # read-ahead stopped, as for any appender holding its whole file)
+    p = P("cr" + enc)
+    with open(p, "a+", encoding=enc) as f:
+        f.write("record\r\n" * 5000); f.seek(0); f.readline(); r = f.truncate()
+    return r, len(got(p))
+for enc in ("utf-8", "utf-16"):
+    show("append a+ %s, a missing file: 5000 CRLF records, seek(0), readline(), truncate(); bytes kept" % enc, lambda: crlf_records(enc))

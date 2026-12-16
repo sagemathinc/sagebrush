@@ -890,7 +890,7 @@ class TextFile(_Mixin, _Tracked):
         self._readcheck()
         self._text_pending()
         r = super().read(size)
-        if self._append and self._nlnone and "\r" in r:
+        if self._append and self._nlnone and r.endswith("\r") and self._crlf_split():
             self._crread = True
         if not self._w():
             # (a handle that cannot write never truncates: no read-ahead to keep)
@@ -915,7 +915,7 @@ class TextFile(_Mixin, _Tracked):
         self._readcheck()
         self._text_pending()
         r = super().readline(size)
-        if self._append and self._nlnone and "\r" in r:
+        if self._append and self._nlnone and r.endswith("\r") and self._crlf_split():
             self._crread = True
         if not self._w():
             return r
@@ -1089,9 +1089,9 @@ class TextFile(_Mixin, _Tracked):
             # (the file then holds nothing, or only what this appender wrote early, _text_pending)
             if self._wrote or self.getvalue() == "" or self._ino is None or _ident(self.name) != self._ino:
                 return False
-            # (nor once a read since its last seek returned a "\r" under newline=None: the buffer's reads return it as
-            # written, where CPython's translate it, so where they stop is not where CPython's read-ahead stops;
-            # nothing is cut then)
+            # (nor once a read since its last seek stopped between a "\r" and its "\n" under newline=None, _crlf_split:
+            # the buffer's reads return the "\r" as written, where CPython's translate the pair, so its later reads
+            # and where they stop are not CPython's; nothing is cut then)
             if getattr(self, "_crread", False):
                 return False
             # (nothing written early is no bytes, not an encoded empty text: a utf-16, utf-32 or utf-8-sig encoder
@@ -1119,6 +1119,12 @@ class TextFile(_Mixin, _Tracked):
                 _fs.write(self.name, data[:m], False)
                 self._tw_end = m
         self._tw = min(self._tw, cut)
+
+    def _crlf_split(self):
+        # (a read that stopped between a "\r" and its "\n": CPython's translated read would have returned "\n" there
+        # and its next read starts after the pair, so from here the buffer's reads and CPython's part ways)
+        p = super().tell()
+        return self.getvalue()[p:p + 1] == "\n"
 
     def _same_text(self):
         fid = _fileid(self.name)
