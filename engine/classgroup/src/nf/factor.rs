@@ -134,28 +134,64 @@ fn strong_lucas_prp(n: &BigInt) -> bool {
 pub const TRIAL_BOUND: u64 = 1 << 16;
 /// One Pollard-Brent rho attempt's iterations.
 pub const RHO_ITERS: u64 = 1 << 20;
-const ECM_SEED: u64 = 0x2545_F491_4F6C_DD1D;
+const RHO_SEED: u64 = 0x9E37_79B9;
+/// The seed of every ECM run here: the curves before the sieve are the
+/// first of the schedule that follows it.
+pub const ECM_SEED: u64 = 0x2545_F491_4F6C_DD1D;
 /// Rho and ECM work modulo at most this many bits.
 pub const SPLIT_BITS_MAX: u64 = 1024;
 
-/// The levels of ECM's schedule run before the quadratic sieve on a
-/// composite of `bits` bits: they find a small factor for a fraction of the
-/// sieve's cost, which depends on n's size alone.
-pub fn ecm_levels_before_siqs(bits: u64) -> usize {
-    match bits {
-        0..=179 => 0,
-        180..=229 => 1,
-        _ => 2,
-    }
+/// The curves of ECM's schedule run before the quadratic sieve: for a
+/// composite of at least `.0` bits and fewer than the next row's, `.1[i]`
+/// curves at ecm::SCHEDULE[i]; none below the first row.
+///
+/// The target is a quarter of the sieve's time: a row is the longest prefix
+/// of the schedule that took at most that at the row's first size in the
+/// timings beside the rows, so that a composite without a small factor pays
+/// about a quarter more there.  The share is a property of those timings:
+/// on another machine a curve's time and the sieve's are in another ratio,
+/// and the curves can take more than a quarter.  The times are medians over
+/// fresh processes of the WebAssembly engine under Node 24 on a
+/// Threadripper 3970X: the sieve on products of two primes of equal size,
+/// and the row's curves, run after rho, modulo a prime of the row's largest
+/// size (beside each row: the sieve's seconds, then the curves').  A curve
+/// takes 3.4, 15 and 65 ms at the three levels modulo 2 limbs, 5.4, 25 and
+/// 107 ms modulo 3, and 7.7, 36 and 156 ms modulo 4, and a process's first
+/// curve about 5 ms more.
+///
+/// A prefix of the schedule finds a factor at the same curve as ECM alone.
+/// No level's count falls from one row to the next: the estimator
+/// (nf/cost.rs) gives the largest cofactor's row as a bound for the smaller
+/// ones.
+pub const ECM_BEFORE_SIQS: [(u64, [usize; 3]); 13] = [
+    (130, [1, 0, 0]),     // 0.046, 0.009
+    (140, [3, 0, 0]),     // 0.085, 0.019
+    (150, [6, 0, 0]),     // 0.14, 0.035
+    (160, [10, 0, 0]),    // 0.23, 0.053
+    (170, [22, 0, 0]),    // 0.48, 0.11
+    (180, [25, 4, 0]),    // 0.91, 0.23
+    (190, [25, 7, 0]),    // 1.9, 0.45
+    (200, [25, 20, 0]),   // 3.6, 0.90
+    (210, [25, 49, 0]),   // 7.8, 1.9
+    (220, [25, 90, 0]),   // 14, 3.4
+    (230, [25, 90, 30]),  // 32, 7.8
+    (240, [25, 90, 63]),  // 53, 12.8
+    (250, [25, 90, 192]), // 134, 32.5
+];
+
+/// The row of ECM_BEFORE_SIQS for a composite of `bits` bits.
+pub fn ecm_before_siqs(bits: u64) -> [usize; 3] {
+    ECM_BEFORE_SIQS.iter().rev().find(|&&(b, _)| bits >= b).map_or([0; 3], |&(_, curves)| curves)
 }
 
 /// A nontrivial factor of a composite n (no factors below 2^16): a perfect
 /// power's root, then Pollard-Brent rho (in Montgomery arithmetic; factors
-/// up to ~10^12).  Then, for n of siqs::MIN_BITS to siqs::MAX_BITS bits, a
-/// few levels of ECM and the quadratic sieve; otherwise, or if the sieve
-/// finds nothing, the elliptic curve method with bounds that keep growing
-/// until it succeeds (Stop interrupts).  None only when no method applies:
-/// rho and ECM work on at most 1024 bits.
+/// up to ~10^12).  Then, for n of siqs::MIN_BITS to siqs::MAX_BITS bits,
+/// the first curves of ECM's schedule (ECM_BEFORE_SIQS) and the quadratic
+/// sieve; otherwise, or if the sieve finds nothing, the elliptic curve
+/// method with bounds that keep growing until it succeeds (Stop
+/// interrupts).  None only when no method applies: rho and ECM work on at
+/// most 1024 bits.
 fn split(n: &BigInt) -> Result<Option<BigInt>, FactorError> {
     for k in (2..=n.bits() as u32 / 16).rev() {
         let r = num_integer::Roots::nth_root(n, k);
@@ -164,12 +200,12 @@ fn split(n: &BigInt) -> Result<Option<BigInt>, FactorError> {
         }
     }
     let Some(nu) = n.to_biguint() else { return Ok(None) };
-    if let Some(d) = super::ecm::rho(&nu, RHO_ITERS, 0x9E37_79B9) {
+    if let Some(d) = super::ecm::rho(&nu, RHO_ITERS, RHO_SEED) {
         return Ok(Some(BigInt::from(d)));
     }
     let bits = n.bits() as u64;
     if (super::siqs::MIN_BITS..=super::siqs::MAX_BITS).contains(&bits) {
-        if let Some(d) = super::ecm::ecm_levels(&nu, ECM_SEED, ecm_levels_before_siqs(bits)) {
+        if let Some(d) = super::ecm::ecm_curves(&nu, ECM_SEED, &ecm_before_siqs(bits)) {
             return Ok(Some(BigInt::from(d)));
         }
         // (a refused reservation is the error: memory never picks the route)
@@ -333,6 +369,49 @@ mod tests {
             let n: BigInt = want.iter().map(|(p, e)| p.pow(*e)).product();
             assert!((super::super::siqs::MIN_BITS..=super::super::siqs::MAX_BITS).contains(&(n.bits() as u64)));
             assert_eq!(factor(&n).unwrap(), want);
+        }
+    }
+
+    // The curves before the sieve: rows by rising size within the sieve's
+    // range, each a prefix of ECM's schedule, and no level's count falling
+    // from one row to the next.
+    #[test]
+    fn the_curves_before_the_sieve_are_prefixes_that_only_grow() {
+        use super::super::{ecm::SCHEDULE, siqs};
+        let mut last = (0u64, [0usize; 3]);
+        for &(bits, curves) in &ECM_BEFORE_SIQS {
+            assert!(bits > last.0 && (siqs::MIN_BITS..=siqs::MAX_BITS).contains(&bits), "{}", bits);
+            for i in 0..3 {
+                assert!(last.1[i] <= curves[i] && curves[i] <= SCHEDULE[i].1, "{} {:?}", bits, curves);
+                // a level's curves only after all of the level before
+                assert!(i == 0 || curves[i] == 0 || curves[i - 1] == SCHEDULE[i - 1].1, "{} {:?}", bits, curves);
+            }
+            assert!(curves[0] > 0, "{}", bits);
+            assert_eq!(ecm_before_siqs(bits), curves);
+            assert_eq!(ecm_before_siqs(bits - 1), last.1);
+            last = (bits, curves);
+        }
+        assert_eq!(ecm_before_siqs(0), [0; 3]);
+        assert_eq!(ecm_before_siqs(u64::MAX), last.1);
+    }
+
+    // Products of a prime of 46 or 51 bits and a larger one, of 180 and 229
+    // bits: rho misses the smaller prime and the row's curves find it.
+    // (That split runs those curves ahead of the sieve is
+    // tests/ecm_before_siqs.rs, where the sieve's memory is refused.)
+    #[test]
+    fn a_small_factor_is_found_before_the_sieve() {
+        for (p, q) in [
+            ("63251524347899", "19301064408968898394999248048777355461029"),
+            ("1979240203023137", "339523361269877773000899833385089833515920254567181273"),
+        ] {
+            let (p, q): (BigInt, BigInt) = (p.parse().unwrap(), q.parse().unwrap());
+            let n = &p * &q;
+            let nu = n.to_biguint().unwrap();
+            assert_eq!(super::super::ecm::rho(&nu, RHO_ITERS, RHO_SEED), None);
+            let g = super::super::ecm::ecm_curves(&nu, ECM_SEED, &ecm_before_siqs(n.bits() as u64));
+            assert_eq!(g.map(BigInt::from), Some(p.clone()), "{}", n);
+            assert_eq!(factor(&n).unwrap(), vec![(p, 1), (q, 1)]);
         }
     }
 
