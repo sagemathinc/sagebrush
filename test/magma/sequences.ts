@@ -144,6 +144,34 @@ test("growing a finite field sequence with cat:= reads the live heap only logari
   assert.ok(Number(count) >= 2 && Number(count) <= 40, r.stdout);
 });
 
+test("a for loop over a finite field sequence inside a growing cat:= keeps the heap reading's credit", () => {
+  const { spawnSync } = require("node:child_process");
+  // The loop's snapshot is charged against the credit, not a reason for a
+  // fresh reading on every pass.
+  const py = [
+    "import sys, _magma",
+    "read = sys._sagebrush_heap_used",
+    "reads = 0",
+    "def counted():",
+    "    global reads",
+    "    reads += 1",
+    "    if reads <= 40:",
+    "        return read()",
+    "sys._sagebrush_heap_used = counted",
+    magmaToPython([
+      "F := GF(4); S := [F|]; T := [F!1, F!2, F!3]; c := 0;",
+      "for i in [1..60000] do for x in T do c +:= 1; end for; S cat:= [F!i]; end for;",
+      "print #S, c, S[#S];",
+    ].join("\n")),
+    "print(reads)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=512", CLI, "-c", py], { encoding: "utf8", timeout: WALL(180000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  const [result, count] = r.stdout.trim().split("\n");
+  assert.equal(result, "60000 180000 0", r.stdout);
+  assert.ok(Number(count) >= 2 && Number(count) <= 40, r.stdout);
+});
+
 test("finite field cat spends measured space and refreshes before refusing a copy", () => {
   const { spawnSync } = require("node:child_process");
   // Three copies fit the reading. The fourth needs a fresh one. A smaller

@@ -1942,10 +1942,28 @@ def _keep_wit(t, s):
     return t
 
 
+def _slots(v):
+    """The slots of v and of the sequences, sets, tuples and lists in it, at any depth."""
+    if isinstance(v, (MSeq, MTuple, MList)):
+        return len(v) + sum(_slots(x) for x in v if isinstance(x, (MSeq, MTuple, MList, MSet)))
+    if isinstance(v, MSet):
+        return len(v.items) + sum(_slots(x) for x in v.items if isinstance(x, (MSeq, MTuple, MList, MSet)))
+    return 0
+
+
 def _loop_iter(s):
     """A for statement sees the collection's value at loop entry."""
+    global _cat_credit
     if isinstance(s, (MSeq, MTuple, MList)):
+        # (copying a finite field sequence drops the cat:= heap credit, _own; a snapshot that fits what is left of
+        # it is charged there instead, so a loop inside a growing cat:= doesn't force a heap reading each pass)
+        credit = _cat_credit
         s = _own(s)
+        if credit is not None and _cat_credit is None:
+            twice, left, last = credit
+            need = _slots(s) * _CAT_SLOT_BYTES
+            if need <= left:
+                _cat_credit = twice, left - need, last
     return _iter(s)
 
 
