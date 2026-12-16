@@ -16,7 +16,7 @@ import { parse } from "../pyparse/src/index";
 import { preparse } from "./sagepre";
 import { isTranslated, type ModeName } from "./modes";
 import { matlabNamesInWorkspace, matlabReachesWorkspace, renameMatlabCell, matlabRebindsFieldOnly } from "./rename-matlab";
-import { cellIndent } from "./help-syntax";
+import { leadingIndent } from "./help-syntax";
 
 type Mode = ModeName;
 
@@ -1830,7 +1830,9 @@ export function renameRedefinitions(
 ): Map<string, string> | null {
   // (a Python or Sage cell as it runs: its common leading indent removed, IPython's, as its analysis reads it; the
   // renamed code runs so, Codex round 1 on #10795)
-  if (mode === "python" || mode === "sage") cells = cells.map((c) => ({ ...c, code: cellIndent(c.code) }));
+  // (the dedent only, which keeps line ends as they are: a cell with no common indent is kept exactly as written, and
+  // an indented one keeps its CRLF line ends too; the run reads them as \n, cellIndent)
+  if (mode === "python" || mode === "sage") cells = cells.map((c) => ({ ...c, code: leadingIndent(c.code) }));
   // (a quoted annotation naming it, in any cell, resolves to the global as
   // written: refused, REACT-9848-1)
   if (cells.some((c) => forwardRefers(c.code, name, mode))) return null;

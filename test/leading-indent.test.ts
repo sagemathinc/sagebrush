@@ -108,6 +108,14 @@ test("reactive: an indented redefinition is renamed as it runs; non-breaking spa
   // (the renamer reads the cell as it runs, without its common indent)
   const r = renameRedefinitions([{ id: "a", code: "x = 1", defines: true, reads: false }, { id: "b", code: "  x = x + 1", defines: true, reads: true }, { id: "c", code: "print(x)", defines: false, reads: true }], "x", new Set(["x"]));
   assert.ok(r, "renamed");
+  // (a cell with no common indent is kept exactly as written, its CRLF line ends too; an indented one loses only its
+  // indent, its line ends kept as the dedent keeps them)
+  const crlf = (code: string) => {
+    const m = renameRedefinitions([{ id: "a", code: "x = 1", defines: true, reads: false }, { id: "b", code, defines: true, reads: true }, { id: "c", code: "print(x)", defines: false, reads: true }], "x", new Set(["x"]));
+    return m && Object.fromEntries(m);
+  };
+  assert.deepEqual(crlf("x = 2\r\nprint(x)\r\n"), { b: "x_2 = 2\r\nprint(x_2)\r\n", c: "print(x_2)" });
+  assert.deepEqual(crlf("  x = 2\r\n  print(x)\r\n"), { b: "x_2 = 2\r\nprint(x_2)\r\n", c: "print(x_2)" });
   // (analysis: two U+00A0 before a statement are a syntax error, as running the cell says, not a definition)
   assert.deepEqual([...analyzeCell("  x = x + 1").defs], ["x"]);
   assert.throws(() => analyzeCell("\u00a0\u00a0x = x + 1"));
@@ -119,6 +127,7 @@ test("reactive: an indented redefinition is renamed as it runs; non-breaking spa
     [["x = 1", "  x = x + 1", "print(x)"], ["", "", "2\n"], []],
     [["x = 1", "\u00a0\u00a0x = x + 1", "print(x)"], ["", "", "1\n"], ["c1"]],
     [["x = 1", "  x\u00a0= x + 1", "print(x)"], ["", "", "1\n"], ["c1"]],
+    [["x = 1", "  x = x + 1\r\n  print(x)\r\n", "print(x)"], ["", "2\n", "2\n"], []],
   ] as [string[], string[], string[]][]) {
     const doc = { format: "sagebrush-board", version: 1, title: "T", nodes: cells.map((code, i) => ({ id: "c" + i, x: 0, y: i * 300, w: 300, text: "", code })) };
     const p = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "board", "run", "-", "--json", "--timeout", "20"], { encoding: "utf8", input: JSON.stringify(doc), timeout: 180_000 });
