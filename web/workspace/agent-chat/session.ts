@@ -16,6 +16,9 @@ export interface LocalTurn {
   interrupt(): void;
   answer(id: string, approve: boolean): void;
   done: Promise<void>;
+  /** a real local agent's (the /linux/ prototype's agent in browser): the person's message into the running turn,
+   *  without interrupting it; false when it can't take it now (then it is queued) */
+  steer?(text: string): boolean;
 }
 
 export interface SessionHost {
@@ -26,7 +29,10 @@ export interface SessionHost {
   /** the page's pairing with an agent, if any */
   pairing(): AgentPairing | null;
   /** a scripted turn for a prompt, where the page has one */
-  demo?(prompt: string, emit: (d: Draft) => void): LocalTurn;
+  demo?(prompt: string, emit: (d: Draft) => void, chat?: string): LocalTurn;
+  /** the name of a real agent that answers the local turns (the /linux/ prototype's Claude in browser), else the demo */
+  /** the in-browser agent of a chat (by its id), or null: none, or not this page's prototype */
+  localAgent?(threadId: string): string | null;
   /** whether a thread may still be answered by the scripted turn (never once a real agent was in it) */
   mayDemo(t: Thread): boolean;
   /** an event was applied to a thread (the page draws it, opens an artifact, ...); `replayed`: it came from the agent's
@@ -169,9 +175,17 @@ export class ChatSession {
     this.save();
   }
 
+  /** A steer delivered: marked in the running turn's parts, where it went in, so the turn shows it in its place. */
+  private steeredInto(thread: Thread, entry: UserEntry) {
+    const turn = [...thread.entries].reverse().find((e): e is Turn => e.kind === "turn");
+    if (turn && !turn.outcome && !turn.parts.some((p) => p.kind === "steer" && p.id === entry.id)) turn.parts.push({ kind: "steer", id: entry.id });
+  }
+
   /** Whether a message to this thread now can steer its running turn: the turn is the paired agent's, running, and
    *  that agent said it takes steers (chat.steer). */
   canSteer(thread: Thread): boolean {
+    // (a local agent's running turn that takes steers: the /linux/ prototype's agent in browser)
+    if (this.local.get(thread.id)?.turn.steer) return true;
     return this.live() && this.liveRunning.has(thread.id) && !this.isAway(thread) && !!this.host.pairing()?.hello?.features?.includes("chat.steer");
   }
 
@@ -195,9 +209,16 @@ export class ChatSession {
     if (mode === "steer" && !this.canSteer(thread)) mode = busy || away ? "queued" : "sent";
     if (mode === "queued" && !busy && !away) mode = "sent";
     const entry: UserEntry = { kind: "user", id: id(), text, mode, time: Date.now() };
+    // (bound now, for its chat: a queued message keeps this agent even if the person switches chats before it goes out)
+    if (mode !== "note") { const a = this.host.localAgent?.(thread.id); if (a) entry.agent = a; }
     thread.entries.push(entry);
     if (thread.title === "New chat") thread.title = text.split("\n")[0].slice(0, 48);
-    if (mode === "steer") {
+    const localSteer = mode === "steer" ? this.local.get(thread.id)?.turn.steer : undefined;
+    if (localSteer) {
+      // (into the local agent's running turn, never interrupting it; if it can't take it now, it runs next)
+      if (localSteer(entry.text)) { entry.receipt = "delivered"; this.steeredInto(thread, entry); }
+      else { entry.mode = "queued"; this.queues.set(thread.id, [...(this.queues.get(thread.id) ?? []), entry]); }
+    } else if (mode === "steer") {
       // (into the running turn, never interrupting it: the agent's receipts say what became of it)
       const sent = this.host.pairing()?.notifyWhy("chat.message", { conversation: thread.id, id: entry.id, author: "person", text: entry.text, steer: true });
       if (sent !== "ok") {
@@ -218,9 +239,15 @@ export class ChatSession {
     return true;
   }
 
-  private startLocal(thread: Thread, prompt: string) {
+  private startLocal(thread: Thread, prompt: string, agent?: string) {
     const turn_id = `turn-${id()}`;
-    const turn = this.host.demo!(prompt, (d) => this.emit(thread, turn_id, d));
+    // (the agent that runs it: its chat's own, as the message goes out; never the chat shown now)
+    const local = this.host.localAgent?.(thread.id) ?? agent ?? null;
+    const turn = this.host.demo!(prompt, (d) => {
+      this.emit(thread, turn_id, d);
+      // (a real agent's local turn is marked as its own, as a paired one is)
+      if (local) { const t = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turn_id); if (t && !t.agent) t.agent = local; }
+    }, thread.id);
     this.local.set(thread.id, { turn, turn_id });
     this.host.changed(false);
     turn.done.then(() => {
@@ -255,7 +282,11 @@ export class ChatSession {
       }
       this.host.changed(false);
     } else if (this.host.demo && this.host.mayDemo(thread)) {
-      this.startLocal(thread, entry.text);
+      // (it goes to this chat's agent as it is now, which runs it: if the chat switched agents while it was queued,
+      //  the message and its turn are the new agent's, never the one it was queued under)
+      const now = this.host.localAgent?.(thread.id);
+      if (now) entry.agent = now;
+      this.startLocal(thread, entry.text, entry.agent);
     } else {
       // (a chat a real agent was in never goes to the demo: the message waits, pending, until it's connected again)
       entry.mode = "queued";
@@ -344,6 +375,7 @@ export class ChatSession {
     if (entry && entry.receipt !== "delivered" && entry.receipt !== "rejected") {
       entry.receipt = p.state;
       if (typeof p.reason === "string") entry.receipt_reason = p.reason.slice(0, 16);
+      if (p.state === "delivered") this.steeredInto(thread, entry);
     }
     this.save();
     if (!replayed) this.host.changed(true);

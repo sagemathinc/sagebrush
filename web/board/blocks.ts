@@ -127,6 +127,9 @@ export interface BlockEditorOptions {
   /** the source's highlighting (HTML of escaped text); Markdown's by default */
   highlight?: (src: string) => string;
   placeholder?: string;
+  /** Keep empty blocks (blank lines) where Enter makes them, rather than dropping them: the agents page's composer,
+   *  where space between parts of a message is wanted while writing it (William, Dec 15) */
+  keepEmpty?: boolean;
   /** after every change of the text */
   onChange?: (value: string) => void;
   /** a key in the block being written, before the editor's own: true if the host took it (a notebook's Shift+Enter) */
@@ -210,6 +213,14 @@ export class BlockEditor {
     this.views = this.blocks.map((b) => this.view(b));
     this.el.replaceChildren(...this.views);
   }
+  /** A new placeholder (the chat names its agent, "Message Codex…"): kept for later renders, and shown now on the empty
+   *  block and in the box being written in. */
+  setPlaceholder(text: string) {
+    this.o.placeholder = text;
+    const one = this.blocks.length <= 1;
+    for (const v of this.views) if (v !== this.box && v.dataset.placeholder !== undefined) v.dataset.placeholder = one ? text : "";
+    if (this.blocks.length === 1) this.ta.placeholder = text;
+  }
   private view(b: Block): HTMLElement {
     const v = document.createElement("div");
     v.className = "mb-block mb-" + kindOf(b.src);
@@ -250,7 +261,7 @@ export class BlockEditor {
     const b = this.blocks[i], parts = splitBlocks(b.src);
     if (parts.length) parts[parts.length - 1].sep = b.sep;
     // (an empty block goes, unless it is the only one)
-    const now = parts.length || this.blocks.length === 1 ? (parts.length ? parts : [{ src: "", sep: b.sep }]) : [];
+    const now = parts.length || this.blocks.length === 1 || this.o.keepEmpty ? (parts.length ? parts : [{ src: "", sep: b.sep }]) : [];
     this.blocks.splice(i, 1, ...now);
     const views = now.map((p) => this.view(p));
     this.views[i].replaceWith(...views);

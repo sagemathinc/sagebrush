@@ -810,6 +810,61 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
   check(JSON.stringify(m) === before, "a runner's events, receipts and replays for that id change nothing in it: a snapshot, never its live thread", m);
 }
 
+// an in-browser agent's queued message: bound to its own chat's agent when queued, never to the chat shown when it goes
+// (#16907's narrow: queued in chat A, the person switched to chat B of another agent before A's turn ended)
+{
+  const { h, host: hs } = host();
+  const agents = {};
+  hs.localAgent = (tid) => agents[tid] ?? null;
+  const s = new ChatSession(hs);
+  const A = s.current();
+  agents[A.id] = "Claude in browser";
+  check(s.submit("first", "sent") && h.demos.length === 1, "chat A (Claude): a message starts its turn");
+  h.demos[0].emit({ type: "turn_started" });
+  check(s.submit("follow-up", "queued") && s.queues.get(A.id)?.length === 1, "chat A: a follow-up queued while its turn runs");
+  check(A.entries.find((e) => e.text === "follow-up")?.agent === "Claude in browser", "the queued message is bound to chat A's agent when queued", A.entries.find((e) => e.text === "follow-up"));
+  const B = s.newThread();
+  agents[B.id] = "Codex in browser";
+  check(s.current().id === B.id, "the person is now in chat B (Codex)");
+  h.demos[0].finish();
+  await tick();
+  check(h.demos.length === 2 && h.demos[1].prompt === "follow-up", "A's turn ends: the queued follow-up goes, once", h.demos.map((d) => d.prompt));
+  h.demos[1].emit({ type: "turn_started" });
+  const turns = A.entries.filter((e) => e.kind === "turn");
+  check(turns.length === 2 && turns.every((t) => t.agent === "Claude in browser"), "both of A's turns are credited to A's agent, not B's", turns.map((t) => t.agent));
+  check(!B.entries.length, "chat B got nothing", B.entries);
+  h.demos[1].finish();
+  await tick();
+  const kept = JSON.parse(JSON.stringify(h.stored));
+  const keptA = kept.threads.find((t) => t.id === A.id);
+  check(keptA.entries.filter((e) => e.kind === "turn").every((t) => t.agent === "Claude in browser") && keptA.entries.find((e) => e.text === "follow-up")?.agent === "Claude in browser", "as stored (and so after a reload): A's agent on both turns and on the queued message", keptA.entries.map((e) => [e.kind, e.agent]));
+}
+
+// the same chat switched agents while a message was queued: the agent that runs it (the chat's new one) is credited
+// (#16907's narrow, round 2: queued under Claude, the chat switched to Codex before Claude's turn ended)
+{
+  const { h, host: hs } = host();
+  const agents = {};
+  hs.localAgent = (tid) => agents[tid] ?? null;
+  const s = new ChatSession(hs);
+  const A = s.current();
+  agents[A.id] = "Claude in browser";
+  check(s.submit("first", "sent") && h.demos.length === 1, "chat A (Claude): a message starts its turn");
+  h.demos[0].emit({ type: "turn_started" });
+  check(s.submit("follow-up", "queued") && s.queues.get(A.id)?.length === 1, "chat A: a follow-up queued while Claude's turn runs");
+  agents[A.id] = "Codex in browser";
+  h.demos[0].finish();
+  await tick();
+  check(h.demos.length === 2 && h.demos[1].prompt === "follow-up", "Claude's turn ends: the follow-up goes, once", h.demos.map((d) => d.prompt));
+  h.demos[1].emit({ type: "turn_started" });
+  const turns = A.entries.filter((e) => e.kind === "turn");
+  check(turns.length === 2 && turns[0].agent === "Claude in browser" && turns[1].agent === "Codex in browser", "the first turn is Claude's; the follow-up's turn is Codex's, which ran it", turns.map((t) => t.agent));
+  h.demos[1].finish();
+  await tick();
+  const keptA = JSON.parse(JSON.stringify(h.stored)).threads.find((t) => t.id === A.id);
+  check(keptA.entries.find((e) => e.text === "follow-up")?.agent === "Codex in browser" && keptA.entries.filter((e) => e.kind === "turn").map((t) => t.agent).join() === "Claude in browser,Codex in browser", "as stored (and so after a reload and in Copy chat): the follow-up and its turn are Codex's", keptA.entries.map((e) => [e.kind, e.agent]));
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(failed ? `test-session: ${failed} failed` : `ok: the agents chat's session, ${results.length} checks`);
 process.exit(failed ? 1 : 0);
