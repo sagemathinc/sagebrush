@@ -1462,7 +1462,8 @@ def _handle_artist(p):
         # back as RGBA)
         face = o.get("face_given") if o.get("face_given") is not None else _css_rgba(o.get("color"))
         edge = o.get("edge_given") if o.get("edge_given") is not None else _css_rgba(o.get("edgecolor"))
-        r = _PRect((0, 0), 1, 1, fill=o.get("fill", True),
+        # (made with a face when it has one, so patch.facecolor isn't read for it)
+        r = _PRect((0, 0), 1, 1, facecolor=None if face is None else "none", fill=o.get("fill", True),
                    alpha=o.get("alpha"), linewidth=o.get("linewidth", o.get("thickness")),
                    label=o.get("label_given", o.get("label")))
         # (the colors set as the patch had them, not checked again: one past 1 under its alpha stays as given)
@@ -1533,12 +1534,12 @@ def _patch_prim(p, face_default, proxy=False):
                 if hasattr(c, "__len__") and len(c) == 4:
                     c = tuple(c[i] for i in range(3))
         return to_color(c)
-    face = css(p._face) if p._face is not None else face_default
+    face = css(p._face if p._face is not None else face_default)
     edge = css(p._edge) if p._edge is not None else (to_color("black") if not p._fill else None)
     lab = p._label
     # (a patch's label is '' when not set, so a legend of explicit handles shows it with no text, as matplotlib's)
     opts = {"color": face, "fill": p._fill, "alpha": p._alpha, "label_given": "" if lab is None else lab,
-            "linewidth": p._lw, "face_given": _given_rgba(p._face), "edge_given": _given_rgba(p._edge),
+            "linewidth": p._lw, "face_given": _given_rgba(p._face) if p._face is not None else face_default, "edge_given": _given_rgba(p._edge),
             "label": None if lab is None or str(lab).startswith("_") else str(lab),
             # (a rectangle counts as its box for loc='best', another shape as its outline, as matplotlib's)
             "box_patch": isinstance(p, _PRect)}
@@ -1617,11 +1618,21 @@ def _handle_prim(h):
     if p is None and hasattr(h, "get_verts") and hasattr(h, "_face"):
         # (a plain Patch, a legend proxy with no shape of its own: its swatch alone, as matplotlib's legend draws it)
         proxy = type(h).get_verts is _patches_mod().Patch.get_verts
-        # (a plain Patch's defaults rcParams' patch.facecolor, and patch.edgecolor when patch.force_edgecolor, and
-        # patch.linewidth, as they were when it was made)
+        # (a plain Patch's defaults patch.edgecolor when patch.force_edgecolor, and patch.linewidth, as they were
+        # when it was made; any patch's face its default from rcParams' patch.facecolor, read as RGBA when it was made
+        # and again when its face, alpha or fill was set, as matplotlib's)
         rc = getattr(h, "_rc_made", None) or (rcParams["patch.facecolor"], rcParams["patch.edgecolor"],
                                               rcParams["patch.force_edgecolor"], rcParams["patch.linewidth"])
-        p = _patch_prim(h, _resolved_color(rc[0]) if proxy else "#1f77b4", proxy=proxy)
+        fd = getattr(h, "_face_default", None) or "#1f77b4"
+        p = _patch_prim(h, fd, proxy=proxy)
+        if proxy and h._face is None and isinstance(rc[0], str) and rc[0].lower() != "none" \
+                and not _re.fullmatch(r"C\d+", rc[0]):
+            # (a color name as given while the default is still the one read when the patch was made)
+            try:
+                if _to_rgba(rc[0]) == fd:
+                    p.options["color"] = to_color(rc[0])
+            except (ValueError, NotImplementedError):
+                pass
         if proxy:
             lw = float(h._lw) if h._lw is not None else float(rc[3])
             p.options["linewidth"] = lw
@@ -3929,7 +3940,6 @@ class Axes:
             sage: print(ax.add_patch(Circle((1, 1), 0.5, fill=False)))
             Circle(xy=(1, 1), radius=0.5)
         """
-        p._face_default = self._cycle()[0]
         p._prim = self._add(_patch_prim(p, p._face_default), request=False)
         p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
         p.axes = self
@@ -5633,6 +5643,18 @@ class Axes:
         from matplotlib._axes_geometry import autoscale
         autoscale(self, enable, axis, tight)
 
+    def set_axis_off(self):
+        """matplotlib's Axes.set_axis_off (axis('off')): the axis lines, ticks, tick and axis labels and the frame
+        hidden; what is plotted and the title still drawn."""
+        if self._opts.get("axes", True) is not False:
+            self._opts["axes"], self._opts["_axis_off"] = False, True
+
+    def set_axis_on(self):
+        """matplotlib's Axes.set_axis_on (axis('on')): what set_axis_off hid shown again; a pie's own hidden ticks
+        and frame stay hidden, as matplotlib's."""
+        if self._opts.pop("_axis_off", False):
+            self._opts.pop("axes", None)
+
     def axis(self, arg=None, **kw):
         """matplotlib's Axes.axis: the limits (xmin, xmax, ymin, ymax), returned after any change: a list of four,
         xmin= xmax= ymin= ymax=, a bool or 'on'/'off' (the decorations shown or hidden), or 'equal', 'tight',
@@ -5643,12 +5665,9 @@ class Axes:
         if isinstance(arg, (str, bool)):
             arg = {True: "on", False: "off"}.get(arg, arg) if isinstance(arg, bool) else arg.lower()
             if arg == "on":
-                # (what 'off' hid shown again; a pie's own hidden ticks and frame stay hidden, as matplotlib's)
-                if self._opts.pop("_axis_off", False):
-                    self._opts.pop("axes", None)
+                self.set_axis_on()
             elif arg == "off":
-                if self._opts.get("axes", True) is not False:
-                    self._opts["axes"], self._opts["_axis_off"] = False, True
+                self.set_axis_off()
             elif arg in ("equal", "tight", "scaled", "auto", "image", "square"):
                 from matplotlib._axes_geometry import set_aspect
                 self.autoscale(True)
@@ -5988,6 +6007,10 @@ class Axes:
             # (none when the Axes' use_sticky_edges is off, as matplotlib's autoscale_view)
             if self._opts.get("_" + a + "sticky") and getattr(self, "use_sticky_edges", True):
                 o[a + "sticky"] = list(self._opts["_" + a + "sticky"])
+        # (set_axis_off, axis('off'): no grid or background patch either, as matplotlib's)
+        if self._opts.get("_axis_off"):
+            o["grid"] = False
+            o.pop("facecolor", None)
         # (a twin (twinx): drawn in its host's plot area (Figure._panels), its y axis on the right, its label read
         # upwards, its x axis and patch not shown, as matplotlib's)
         if "_twin_host" in self.__dict__:
@@ -6321,7 +6344,7 @@ class Figure:
         # (projection='3d': mpl_toolkits.mplot3d's Axes3D, a new one each time, as matplotlib's add_subplot; from
         # plt.subplot (_reuse) the one already there when it is a 3-D one)
         reuse = kw.pop("_reuse", False)
-        given = kw.get("projection") not in (None, False) or bool(kw.get("polar"))
+        given = kw.get("projection") is not None or bool(kw.get("polar"))
         cls = _projection_class(kw, "add_subplot")
         ax = self._add_subplot(nrows, ncols, index, cls if given else None, reuse)
         # (sharex=/sharey=: the new Axes joins that one's axis)
@@ -7412,13 +7435,19 @@ def _options3d(ax, kw):
 def _projection_class(kw, where):
     """The Axes class projection= (or polar=True) asks for, taken out of kw: the rectilinear Axes, or
     mpl_toolkits.mplot3d's Axes3D for '3d'; another of matplotlib's projections raises NotImplementedError, a name
-    matplotlib doesn't have its ValueError."""
+    matplotlib doesn't have its ValueError, and one that isn't a string (False, a number) its TypeError."""
     proj, polar = kw.pop("projection", None), kw.pop("polar", False)
     if polar:
         if proj not in (None, "polar"):
             raise ValueError("polar=%s, yet projection=%r. Only one of these arguments should be supplied." % (polar, proj))
         proj = "polar"
-    if proj in (None, False, "rectilinear"):
+    if proj is not None and not isinstance(proj, str):
+        # (False, a number, ...: matplotlib's TypeError; an object with _as_mpl_axes is a projection Sagebrush
+        # doesn't draw)
+        if hasattr(proj, "_as_mpl_axes"):
+            raise NotImplementedError("%s(projection=%r): Sagebrush draws rectilinear and 3-D Axes only" % (where, proj))
+        raise TypeError("projection must be a string, None or implement a _as_mpl_axes method, not %r" % (proj,))
+    if proj in (None, "rectilinear"):
         return Axes
     if proj == "3d":
         from mpl_toolkits.mplot3d.axes3d import Axes3D
