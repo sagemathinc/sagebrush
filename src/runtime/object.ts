@@ -711,7 +711,9 @@ function checkObjectInit(self: any, excess: boolean): null {
     const nw = tpNew(cls);
     // (as CPython's object_init: object's own name for an overridden __init__, else the class's)
     if (init !== objectInit) noArgs(cls, T.object);
-    if (nw === undefined || nw === objectNew) noArgs(cls, cls);
+    // (a builtin type object.__new__ refuses ($ctor null: CPython's has its own tp_new, or none, as
+    // string.templatelib.TemplateIter's) is not one whose tp_new is object_new)
+    if ((nw === undefined || nw === objectNew) && cls.$ctor !== null) noArgs(cls, cls);
   }
   return null;
 }

@@ -123,3 +123,9 @@ t2 unhashable-array-exporter TypeError: unhashable type: 'array.array'
 s1 frozenset-copies-items-not-iter (True, False)
 s1 set-subclass-copy [3, 4]
 s4 failing-buffer-export TypeError: float() argument must be a string or a real number, not 'BrokenExport'
+i1 init-args-list-iterator None
+i1 init-args-tuple-iterator None
+i1 init-args-template-iterator None
+i1 init-args-generator None
+i1 init-args-code None
+i1 init-args-object TypeError: object.__init__() takes exactly one argument (the instance to initialize)
