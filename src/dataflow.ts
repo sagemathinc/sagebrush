@@ -16,9 +16,14 @@ import { matlabToPython } from "./matlab";
 import { ipythonSyntax, ipythonCleanup } from "./help-syntax";
 import { analyzeR } from "./r-names";
 
-/** Whether R cells get the names analysis (src/r-names.ts) when analyzeCell isn't told: off, every R cell is opaque. */
+/**
+ * Whether R cells get the names analysis (src/r-names.ts) when analyzeCell isn't told.  Off: every R cell is opaque
+ * (#12615's rule).  The analysis fails safe and its tests set rNames: true; it stays off by default until a conditional
+ * reassignment above a literal initializer and dynamic lookup and removal (exists(nm), rm(list = nm)) are handled and
+ * the GNU R probes run clean (#14516's review).
+ */
 export const R_NAMES_DEFAULT = false;
-import { expandMagics, codeParser } from "./magic-syntax";
+import { expandMagics, codeParser, assignedMagicLines } from "./magic-syntax";
 import { isTranslated, type DocumentMode } from "./modes";
 
 type Node = { _type: string; [field: string]: any };
@@ -29,6 +34,14 @@ const enum Scope {
   Function,
   Comprehension,
   Annotation,
+}
+
+// (ours) the statements a class's body surely runs to the end once begun: what they bind is bound
+const SIMPLE = new Set(["Assign", "AugAssign", "AnnAssign", "Import", "ImportFrom", "FunctionDef", "AsyncFunctionDef", "ClassDef", "TypeAlias", "Expr", "Pass", "Delete", "Global", "Nonlocal"]);
+
+interface Arm {
+  hide?: Set<string>;
+  run: () => void;
 }
 
 class Block {
@@ -46,6 +59,12 @@ class Block {
   // (ours) names defined here only by a `:=` in a generator's body, which may
   // never run: a later read is still a read of the previous value
   lazyDefs = new Set<string>();
+  // (ours, a class's) names it may not have bound: bound in a compound
+  // statement or by a `:=` (`cond` > 0 while visiting those), not by a simple
+  // statement of its body; and the names its `del`s unbind while `dels` is set
+  maybe = new Set<string>();
+  cond = 0;
+  dels: Set<string> | null = null;
   // (ours) a function's or lambda's own names, bound anywhere in its body: Python makes them local for all of it, so
   // no read of them there is a global's, even one before the binding (functionLocals)
   locals = new Set<string>();
@@ -196,6 +215,13 @@ export interface CellAnalysis {
    * another cell and never conflict with each other (src/notebook-graph.ts)
    */
   injects?: Set<string>;
+  /** each of injects' names: "var" or "function", the function whose call binds it (ours, #7564) */
+  injectedBy?: Map<string, string>;
+  /**
+   * those of injects' names the cell reads only after its call binds them, its own: when another cell's var or
+   * function shadows Sage's and the call binds nothing, they are reads of the name (ours, #7564)
+   */
+  lateReads?: Set<string>;
   /**
    * that what it defines and reads can't be known (ours): every cell below it on the page is its descendant, so it
    * never leaves one showing a result from before it ran (src/notebook-graph.ts).  An R cell is opaque when its effect
@@ -209,12 +235,14 @@ export interface CellAnalysis {
    * (src/notebook-graph.ts).  fnRefs: the names read inside its function bodies (read when one is called, by the
    * calling cell).  Absent when the cell is opaque.
    */
-  ordered?: { defs: Set<string>; refs: Set<string>; deleted: Set<string>; fnRefs: Set<string> };
+  ordered?: { defs: Set<string>; refs: Set<string>; deleted: Set<string>; fnRefs: Set<string>; mutates: Set<string> };
   /**
    * an opaque R cell's kind (src/r-names.ts): "session" binds no name a later cell would read; "dispatch" defines a
    * method later cells may dispatch to; absent: it may bind any name
    */
-  opaqueKind?: "session" | "dispatch";
+  opaqueKind?: "session" | "dispatch" | "unknown";
+  /** a precise R cell that calls nothing: each statement binds a name to a literal (src/r-names.ts) */
+  rLiteral?: boolean;
 }
 
 const clone = (x: any): any =>
@@ -331,6 +359,8 @@ class Visitor {
     // (a lazy definition marks the name lazy unless a sure one came before;
     // a sure one clears it)
     const sure = block.defs.has(name) && !block.lazyDefs.has(name);
+    if (!block.cond) block.maybe.delete(name);
+    else if (!block.defs.has(name)) block.maybe.add(name);
     block.defs.add(name);
     if (lazy && !sure) block.lazyDefs.add(name);
     else if (!lazy) block.lazyDefs.delete(name);
@@ -376,8 +406,14 @@ class Visitor {
       b.typeParams = new Set(b.defs);
       for (const key of Object.keys(node)) {
         if (key === "_type" || key === "type_params") continue;
-        if (key === "body") for (const x of Array.isArray(node.body) ? node.body : [node.body]) this.visit(x);
-        else this.outside([node[key]]);
+        if (key === "body") {
+          for (const x of Array.isArray(node.body) ? node.body : [node.body]) {
+            const simple = t === "Lambda" || SIMPLE.has(x._type);
+            if (!simple) b.cond++;
+            this.visit(x);
+            if (!simple) b.cond--;
+          }
+        } else this.outside([node[key]]);
       }
       this.blocks.pop();
     } else if (t === "AsyncFunctionDef" || t === "FunctionDef") {
@@ -405,14 +441,25 @@ class Visitor {
       this.visit(node.key);
       this.blocks.pop();
     } else if (t === "Try" || t === "TryStar") {
-      for (const s of node.body) this.visit(s);
-      for (const h of node.handlers) {
+      // (a handler may run after any part of the body: what the body deletes
+      // anywhere is unbound there; `except*`'s handlers may all run, in turn)
+      const deleted = this.logDels(() => {
+        for (const s of node.body) this.visit(s);
+      });
+      const handler = (h: Node) => {
         this.obscured.push({ name: h.name ?? null, block: this.blocks[this.blocks.length - 1] });
         this.visit(h);
         this.obscured.pop();
-      }
-      for (const s of node.orelse) this.visit(s);
+      };
+      const handlers: Arm[] = t === "Try" ? node.handlers.map((h: Node) => ({ hide: deleted, run: () => handler(h) })) : [{ hide: deleted, run: () => node.handlers.forEach(handler) }];
+      this.arms(node.handlers.length ? [...handlers, { run: () => node.orelse.forEach((s: Node) => this.visit(s)) }] : [{ run: () => node.orelse.forEach((s: Node) => this.visit(s)) }]);
       for (const s of node.finalbody) this.visit(s);
+    } else if (t === "If") {
+      this.visit(node.test);
+      this.arms([node.body, node.orelse].map((arm: Node[]) => ({ run: () => arm.forEach((s) => this.visit(s)) })));
+    } else if (t === "Match") {
+      this.visit(node.subject);
+      this.arms(node.cases.map((c: Node) => ({ run: () => this.visit(c) })));
     } else if (t === "TypeAlias") {
       this.visit(node.name);
       this.blocks.push(new Block(Scope.Annotation));
@@ -420,6 +467,50 @@ class Visitor {
       this.visit(node.value);
       this.blocks.pop();
     } else this.children(node);
+  }
+
+  // (ours) the class whose body is being visited, if any (not strict)
+  classBody(): Block | null {
+    const b = this.blocks[this.blocks.length - 1];
+    return !this.strict && b.scope === Scope.Class && !b.outside ? b : null;
+  }
+  // (ours) in a class's body, the names `run`'s `del`s unbind
+  logDels(run: () => void): Set<string> {
+    const b = this.classBody();
+    if (!b) {
+      run();
+      return new Set();
+    }
+    const outer = b.dels;
+    const mine = (b.dels = new Set());
+    run();
+    b.dels = outer;
+    for (const n of mine) outer?.add(n);
+    return mine;
+  }
+  // (ours) the arms of an if, a match, or a try's handlers and else, of which
+  // at most one runs: a class body's `del x` of a name it surely bound leaves
+  // x the class's in the others, and after them all x may be the global's
+  // (issue #5482); an arm's `hide` are unbound in it only
+  arms(arms: Arm[]): void {
+    const b = this.classBody();
+    const gone = new Set<string>();
+    for (const arm of arms) {
+      if (!b) {
+        arm.run();
+        continue;
+      }
+      const hidden = [...(arm.hide ?? [])].filter((n) => b.defs.delete(n));
+      const deleted = this.logDels(arm.run);
+      // (as before this statement after it: the body that completes binds them, PR #10110's review)
+      for (const n of hidden) b.defs.add(n);
+      for (const n of deleted) {
+        if (b.defs.has(n)) continue;
+        gone.add(n);
+        if (!b.maybe.has(n)) b.defs.add(n);
+      }
+    }
+    if (b) for (const n of gone) b.defs.delete(n);
   }
 
   // A function's or class's signature, then all of it (marimo's
@@ -527,7 +618,13 @@ class Visitor {
           break;
         }
       }
-    } else this.visit(node.target);
+    } else {
+      // (ours: a `:=` may not run, in a class's body only maybe binding; in a
+      // method's default, the class's)
+      for (const b of this.blocks) b.cond++;
+      this.visit(node.target);
+      for (const b of this.blocks) b.cond--;
+    }
   }
   visit_Name(node: Node): void {
     if (this.isObscured(node.id)) return;
@@ -550,11 +647,15 @@ class Visitor {
       if (node.id === "___") this.outputReads.add(node.id);
       else this.addRef(node.id, false);
     } else if (ctx === "Del" && !this.isDefined(node.id) && !isLocal(node.id)) {
-      this.addRef(node.id, true);
+      // (ours: a class body's `del x` unbinds only the class's x, or raises
+      // NameError: never the module's)
+      const c = this.classBody();
+      if (!c || c.globalNames.has(node.id)) this.addRef(node.id, true);
     } else if (!this.strict && ctx === "Del" && this.blocks[this.blocks.length - 1].scope === Scope.Class && !this.blocks[this.blocks.length - 1].outside) {
       // (ours: in a class body, `del x` of the class's x: later reads of x
       // are the global's again)
-      this.blocks[this.blocks.length - 1].defs.delete(node.id);
+      const b = this.blocks[this.blocks.length - 1];
+      if (b.defs.delete(node.id)) b.dels?.add(node.id);
     } else if (isLocal(node.id)) {
       // a local resolves against the top-level block (marimo's mangling)
       const mangled = this.mangle(node.id, true);
@@ -651,19 +752,24 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   // (R, lib/_rill: never parsed as Python)
   if (opts.mode === "r") {
     const none = { defs: new Set<string>(), refs: new Set<string>(), deleted: new Set<string>(), mutations: new Set<string>(), imports: new Map<string, string>(), unbinds: new Set<string>(), outputs: new Set<string>() };
-    // (the R names analysis is OFF by default (R_NAMES_DEFAULT): every R cell is opaque, as #12615 made them, so running
-    // one reruns or stales every cell below it.  On (opts.rNames), its names are page-ordered, opaque only where the
-    // text can't tell; turning it on by default waits on the GNU R probe running clean over the review's findings)
+    // (the R names analysis, off by default (R_NAMES_DEFAULT), on with opts.rNames: page-ordered names, a cell precise only
+    // when its text shows all it does.  Off, every R cell is opaque, as #12615 made them: running one reruns or stales
+    // every cell below it)
     if (!(opts.rNames ?? R_NAMES_DEFAULT)) return { ...none, opaque: true };
     const r = analyzeR(source);
-    return r.opaque ? { ...none, opaque: true, ...(r.kind ? { opaqueKind: r.kind } : {}) } : { ...none, ordered: r.names };
+    // (an opaque cell keeps the names its text shows, for the graph's read-modify-write rule)
+    return r.opaque ? { ...none, opaque: true, ...(r.kind ? { opaqueKind: r.kind } : {}), ...(r.names ? { ordered: r.names } : {}) } : { ...none, ordered: r.names, ...(r.literal ? { rLiteral: true } : {}) };
   }
   // (marimo: some frontends send non-breaking spaces)
   source = source.replaceAll(" ", " ");
   // (IPython's obj? help lines and magics, as the notebook runs them: the
   // code %time and %timeit run is in the tree, %timeit's in its own function)
   const ipython = !isTranslated(opts.mode);
-  if (ipython) source = ipythonSyntax(ipythonCleanup(source), opts.mode === "sage");
+  // (the cell as IPython cleans it, whitespace-only lines made empty: the assigned magics' lines are read from the same
+  // text the cell's tree is parsed from)
+  if (ipython) source = ipythonCleanup(source);
+  const marks = ipython ? assignedMagicLines(source, opts.mode === "sage") : undefined;
+  if (ipython) source = ipythonSyntax(source, opts.mode === "sage");
   if (opts.mode === "sage") source = preparse(source);
   // (the translation's `from _magma import *` brings Magma's functions, not the notebook's names)
   else if (opts.mode === "magma") source = magmaToPython(source, "<cell>").replace(/^from _magma import \*\n/, "");
@@ -673,7 +779,7 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   const tree = parse(source, "exec") as Node;
   // (the visit below reshapes the tree: MATLAB's names passed as text are read first)
   const mnames = opts.mode === "matlab" ? matlabNames(tree) : null;
-  if (ipython) expandMagics(tree, codeParser(opts.mode === "sage"));
+  if (ipython) expandMagics(tree, codeParser(opts.mode === "sage"), opts.mode === "sage", marks);
   const handlers = exceptNames(tree);
   // (strict: exactly marimo's analysis, without our corrections for Python's
   // scoping: class scopes, defaults, `x += 1`, `del` in a class body)
@@ -681,7 +787,8 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   v.visit(tree);
   const top = v.blocks[0];
   // (a cell that binds var or function itself calls its own, which binds nothing)
-  const injectedAt = opts.mode === "sage" ? sageInjected(tree) : new Map<string, number>();
+  const injectCalls = new Map<string, Node>();
+  const injectedAt = opts.mode === "sage" ? sageInjected(tree, injectCalls) : new Map<string, number>();
   const injected = [...injectedAt.keys()];
   const defs = new Set([...top.defs].filter((n) => !isLocal(n)));
   // (the names only var() or function() binds: soft definitions, which yield to an ordinary one in another cell and
@@ -705,11 +812,15 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     for (let i = 0; i <= last; i++) {
       const sv = new Visitor("cell_" + cellId, !!opts.strict);
       sv.visit({ _type: "Module", body: [tree.body[i]], type_ignores: [] });
+      // (in the var() statement itself, only a read evaluated before the call returns: its arguments, or left of
+      // it, `*u` before a keyword; `a = (var("u"), u)` reads its own u, #7564)
+      for (const n of at.get(i) ?? []) if (seen.has(n) || (sv.refs.has(n) && readBefore(tree.body[i], n, injectCalls.get(n)!))) readEarly.add(n);
       for (const n of sv.refs.keys()) seen.add(n);
-      for (const n of at.get(i) ?? []) if (seen.has(n)) readEarly.add(n);
     }
   }
   const refs = new Set([...v.refs.keys()].filter((n) => !injectedAt.has(n) || readEarly.has(n)));
+  const lateReads = new Set([...v.refs.keys()].filter((n) => injects.has(n) && !refs.has(n)));
+  const injectedBy = new Map([...injects].map((n) => [n, injectCalls.get(n)!.func.id as string]));
   if (opts.mode === "matlab") {
     // (MATLAB's ans is every bare expression's value: no cell's to share; and
     // the translation's own machinery reads globals(), locals() and, in its handlers, BaseException, a name the
@@ -734,7 +845,8 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     // (Python and Sage: the languages with IPython's output names; MATLAB's and Magma's translations have none)
     outputs: ipython ? new Set(OUTPUT_NAMES.filter((n) => v.outputReads.has(n))) : new Set<string>(),
     mayShow: ipython && tree.body.length > 0 && tree.body[tree.body.length - 1]._type === "Expr",
-    ...(injects.size ? { injects } : {}),
+    ...(injects.size ? { injects, injectedBy } : {}),
+    ...(lateReads.size ? { lateReads } : {}),
   };
 }
 
@@ -913,6 +1025,28 @@ function privateVars(tree: Node): void {
   });
 }
 
+// Whether a statement reads the name n (a Name loaded) before the call `call` in it returns, in Python's order of
+// evaluation: an assignment's value before its targets, a dict's keys and values in pairs, a call's positional
+// arguments (`*u` too) before its keywords.
+function readBefore(st: Node, n: string, call: Node): boolean {
+  // (true: read; false: the call returned first; undefined: neither yet)
+  const walk = (e: any): boolean | undefined => {
+    if (Array.isArray(e)) {
+      for (const x of e) { const r = walk(x); if (r !== undefined) return r; }
+      return undefined;
+    }
+    if (!e || typeof e !== "object" || typeof e._type !== "string") return undefined;
+    if (e._type === "Name") return e.id === n && e.ctx?._type !== "Store" ? true : undefined;
+    let kids: any[];
+    if (e._type === "Assign" || e._type === "AnnAssign" || e._type === "AugAssign" || e._type === "NamedExpr") kids = [e.value, ...Object.keys(e).filter((k) => k !== "value" && k !== "_type").map((k) => e[k])];
+    else if (e._type === "Dict") kids = e.keys.flatMap((k: any, i: number) => [k, e.values[i]]);
+    else kids = Object.keys(e).filter((k) => k !== "_type").map((k) => e[k]);
+    const r = walk(kids);
+    return r !== undefined ? r : e === call ? false : undefined;
+  };
+  return walk(st) === true;
+}
+
 // The names a top-level statement binds itself (assignments, definitions, imports): enough to see a cell's own var
 // or function, from the statement that binds it on.
 function topBinds(st: Node): Set<string> {
@@ -933,22 +1067,70 @@ function topBinds(st: Node): Set<string> {
 
 // The names a Sage cell's top-level `var("x y")`, `var("x", "y")`, `var(["x", "y"])` or `function("f")` statements
 // bind in the notebook's namespace, with the index of the first statement that binds each: the call alone, or its
-// value assigned (`a = var("u")`, `a: T = var("u")`, and f(t) = ...'s preparsed `__tmp__ = var("t")`); not a var or
+// value assigned (`a = var("u")`, `a: T = var("u")`, and f(t) = ...'s preparsed `__tmp__ = var("t")`), or the call
+// inside such a statement's larger expression (`a = 1 + var("u")`); not a var or
 // function the cell has bound itself in an earlier statement.
-function sageInjected(tree: Node): Map<string, number> {
+function sageInjected(tree: Node, calls?: Map<string, Node>): Map<string, number> {
   const out = new Map<string, number>();
   // (a var or function the cell binds itself, from that statement on: its own, binding nothing)
   const shadowed = new Set<string>();
   tree.body.forEach((st: Node, i: number) => {
-    const call = st._type === "Expr" || st._type === "Assign" || st._type === "AnnAssign" ? st.value : null;
+    const value = st._type === "Expr" || st._type === "Assign" || st._type === "AnnAssign" ? st.value : null;
     const was = new Set(shadowed);
     for (const n of topBinds(st)) if (n === "var" || n === "function") shadowed.add(n);
-    if (call?._type !== "Call" || call.func._type !== "Name" || !["var", "function"].includes(call.func.id) || was.has(call.func.id)) return;
-    const strs = call.args.flatMap((a: Node) => (a._type === "List" || a._type === "Tuple" ? a.elts : [a]));
-    for (const a of strs) {
-      if (a._type !== "Constant" || typeof a.value !== "string") continue;
-      for (const n of a.value.split(/[\s,]+/)) if (IDENT.test(n) && !out.has(n)) out.set(n, i);
-    }
+    // (the call anywhere in the statement's value, `a = 1 + var("u")` or `print(var("u"))` too, #5465, where it
+    // always runs: not in a lambda or comprehension, which has its own scope and may never run, nor in the operands
+    // `and`, `or`, `x if c else y` or a chained comparison may skip (a constant's skips are known), #7564)
+    const visit = (e: any): void => {
+      if (Array.isArray(e)) return e.forEach(visit);
+      if (!e || typeof e !== "object" || typeof e._type !== "string" || NO_INJECT_SCOPES.has(e._type)) return;
+      if (e._type === "BoolOp") {
+        for (const x of e.values) {
+          visit(x);
+          const t = constTruth(x);
+          if (t === undefined || t === (e.op._type === "Or")) break;
+        }
+        return;
+      }
+      if (e._type === "IfExp") {
+        const t = constTruth(e.test);
+        return visit(t === undefined ? e.test : [e.test, t ? e.body : e.orelse]);
+      }
+      if (e._type === "Compare") return visit([e.left, e.comparators[0]]);
+      // (a walrus binding var or function, once its value is computed: the calls after it, in the statement and
+      // the cell's later ones, are its, #7564)
+      if (e._type === "NamedExpr") {
+        visit(e.value);
+        if (e.target.id === "var" || e.target.id === "function") was.add(e.target.id), shadowed.add(e.target.id);
+        return;
+      }
+      if (e._type === "Call" && e.func._type === "Name" && (e.func.id === "var" || e.func.id === "function") && !was.has(e.func.id)) {
+        const names: string[] = [];
+        let bad = false;
+        for (const a of e.args) {
+          if (a._type === "List" || a._type === "Tuple") {
+            // (each entry of a list is one name: Sage raises ValueError for 'u v', binding nothing, #7564)
+            for (const x of a.elts) if (x._type === "Constant" && typeof x.value === "string") (IDENT.test(x.value) ? names.push(x.value) : (bad = true));
+          } else if (a._type === "Constant" && typeof a.value === "string") names.push(...a.value.split(/[\s,]+/).filter((n: string) => IDENT.test(n)));
+        }
+        if (!bad) {
+          for (const n of names) if (!out.has(n)) {
+            out.set(n, i);
+            calls?.set(n, e);
+          }
+        }
+      }
+      for (const k in e) if (k !== "_type") visit(e[k]);
+    };
+    visit(value);
   });
   return out;
+}
+const NO_INJECT_SCOPES = new Set(["Lambda", "ListComp", "SetComp", "DictComp", "GeneratorExp"]);
+// A constant's truth in Python, when it's plainly known (a bool, str, int, float, None); else undefined.
+function constTruth(e: Node): boolean | undefined {
+  if (e._type !== "Constant") return undefined;
+  const v = e.value;
+  if (typeof v === "boolean" || typeof v === "string" || typeof v === "number" || typeof v === "bigint") return !!v;
+  return v && typeof v === "object" && v.name === "None" ? false : undefined;
 }

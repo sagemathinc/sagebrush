@@ -523,6 +523,35 @@ def c_type_descriptor_copies_and_receivers():
 c_type_descriptor_copies_and_receivers()
 
 
+# (TypeVar, ParamSpec and TypeVarTuple: no __dict__ or __weakref__ attribute, as CPython's C types, while their
+# instances still take their own attributes, __module__ among them: #6058)
+def type_params_no_dict():
+    for x in (TypeVar("T6058"), ParamSpec("P6058"), TypeVarTuple("Ts6058")):
+        n = type(x).__name__
+        print(n, hasattr(x, "__dict__"), hasattr(x, "__weakref__"), "__dict__" in type(x).__dict__, x.__module__)
+        try:
+            vars(x)
+        except TypeError as e:
+            print(n, "TypeError", e)
+        try:
+            x.__dict__
+        except AttributeError:
+            print(n, "AttributeError")
+        x.foo = 1
+        print(n, x.foo, getattr(x, "__name__"))
+        del x.foo
+        x.__module__ = "m6058"
+        print(n, hasattr(x, "foo"), x.__module__, type(x).__module__)
+        # ("__dict__" an ordinary attribute name, as CPython's: set, read by vars(), deleted)
+        x.__dict__ = {"__module__": __name__}
+        print(n, vars(x), x.__module__)
+        del x.__dict__
+        print(n, hasattr(x, "__dict__"), x.__module__)
+
+
+type_params_no_dict()
+
+
 # ---- a tuple subclass with its own __bool__, __len__ and __getitem__ is its real items, as CPython's PyTuple_GET_SIZE
 # and PyTuple_GET_ITEM (#6498): a type alias's type_params, an argument's __parameters__ (its own __iter__ too), and an
 # unpacked argument's __typing_unpacked_tuple_args__

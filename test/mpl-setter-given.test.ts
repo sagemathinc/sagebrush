@@ -63,3 +63,26 @@ for axis in "xy":
     print(paths[0] == paths[1])`]);
   assert.equal(out, "x derived 15.0\nx 15 15.0\nTrue\ny derived 15.0\ny 15 15.0\nTrue\n");
 });
+
+test("a setter given a column or row array keeps it as given and draws it flattened, as matplotlib's recache ravels it (#4006)", () => {
+  const out = run(["-c", `import matplotlib.pyplot as plt, numpy as np, re
+(line,) = plt.plot([0, 1], [0, 1])
+line.set_xdata(np.array([[float("nan")], [float("inf")]]))
+print(np.asarray(line.get_xdata()).shape, line.get_xdata())
+paths = []
+for xs, ys in (([0, 1, 2], [2, 1, 0]), (np.array([[0.0], [1.0], [2.0]]), [[2, 1, 0]])):
+    plt.figure()
+    (line,) = plt.plot([0, 1, 2], [0, 1, 2])
+    line.set_data(xs, ys)
+    print(np.asarray(line.get_xdata()).shape, np.asarray(line.get_ydata()).shape, line.get_xdata(orig=False), line.get_ydata(orig=False))
+    paths.append(re.findall(r'<path d="([^"]*)"[^>]*stroke="#1f77b4"', plt.gcf()._svg())[0])
+print(paths[0] == paths[1])`]);
+  assert.equal(out, "(2, 1) [[nan], [inf]]\n(3,) (3,) [0.0, 1.0, 2.0] [2.0, 1.0, 0.0]\n(3, 1) (1, 3) [0.0, 1.0, 2.0] [2.0, 1.0, 0.0]\nTrue\n");
+});
+
+// Matplotlib 3.11.1's output for test/mpl_setter_rows_cases.py (CPython 3.14.10, NumPy 2.5.1).
+const rowsExpected = "column of 2 against 3 set ok\ncolumn of 2 against 3 processed ValueError: shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (2,) and arg 1 with shape (3,).\ncolumn of 2 against 3 svg ValueError: shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (2,) and arg 1 with shape (3,).\ncolumn of 2 against 3 png ValueError: shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (2,) and arg 1 with shape (3,).\nrow of 2 against 3 set ok\nrow of 2 against 3 processed ok\nrow of 2 against 3 svg ValueError: shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (3,) and arg 1 with shape (2,).\nrow of 2 against 3 png ValueError: shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (3,) and arg 1 with shape (2,).\nragged column set ok\nragged column processed ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.\nragged column svg ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.\nragged column png ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.\nragged rows set ok\nragged rows processed ok\nragged rows svg ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.\nragged rows png ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.\na value beside a row set ok\na value beside a row processed ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.\na value beside a row svg ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.\na value beside a row png ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.\ncolumn of 3 set ok\ncolumn of 3 processed ok\ncolumn of 3 svg ok\ncolumn of 3 png ok\n";
+
+test("rows or columns that don't broadcast, or rows of different lengths, are matplotlib's error when processed or drawn, not a line of part of the data (#4006)", () => {
+  assert.equal(run([TEST + "mpl_setter_rows_cases.py"]), rowsExpected);
+});

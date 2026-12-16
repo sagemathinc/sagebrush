@@ -772,7 +772,7 @@ export class ShellRun {
       turn: <T,>(p: string, fn: () => Promise<T>) => this.turn(n, p, fn),
       canon: (p: unknown) => this.canon(p),
       check: this.check,
-      mutating: (p: string) => this.mutating(p),
+      mutating: (p: string, _what?: string) => this.mutating(p),
       ws: () => this.ws,
       readCapped: (p: string) => this.readCapped(p),
       commit: (p: string, b: Uint8Array, o: { fid: string; rev: number } | null) => this.commitAt(p, b, o),
