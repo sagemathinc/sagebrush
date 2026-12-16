@@ -1501,6 +1501,57 @@ for (const reply of [null, "OFFLINE"]) {
     `#15983 deletion: late ${reply ?? "success"} cannot revive a deleted file or discard the draft`);
   store.close();
 }
+// #15983: the service takes its snapshot at issue time. Delay every reply,
+// including retries, so a slow verification always overlaps a visible poll.
+function slowReplies(p, c, method, ms) {
+  const send = p.files[method];
+  p.files[method] = async (...args) => {
+    try { return await send(...args); }
+    finally { await new Promise((resolve) => c.env.setTimeout(resolve, ms)); }
+  };
+}
+for (const [cause, ms] of [["placementChanged", 12000], ["PROJECT_NOT_RESIDENT", 12000], ["placementChanged", 8000]]) {
+  const { store, p, s, c } = await writableStore();
+  slowReplies(p, c, "versions", 100);
+  slowReplies(p, c, "read", ms);
+  store.markEdited();
+  if (cause === "placementChanged") { s.rev = "r2"; s.emit(cause); }
+  else p.fail.write = [{ err: { code: cause } }];
+  // Control: let the immediate placement check finish before the short read.
+  if (ms === 8000) await c.advance(100);
+  const save = store.save(docOf("x = 2")), push = store.push();
+  await c.settle(); await c.advance(ms - 1);
+  const waiting = p.count("versions") >= 2 && !p.writes.length && await pending(c, save) === "pending" && await pending(c, push) === "pending";
+  await c.advance(1001);
+  ok(waiting && await pending(c, save) === "saved" && await pending(c, push) === undefined &&
+    p.count("read") === 2 && p.count("write") === (cause === "placementChanged" ? 1 : 2) &&
+    p.writes.length === 1 && p.text.includes('"x = 2"') && store.diskText === p.text &&
+    store.state === "clean" && !store.unsynced() && !store.waiters.length,
+    `#15983 ${cause}: one ${ms} ms verification and one successful write settle save and push`);
+  store.close();
+}
+// The new placement can have the same version key but different bytes.
+// A later deletion or a newer full read still supersedes the delayed reply.
+for (const change of ["same key", "revision first", "deleted", "outside edit"]) {
+  const { store, p, s, c } = await writableStore();
+  slowReplies(p, c, "versions", 100);
+  store.markEdited();
+  s.rev = "r2"; s.emit(change === "revision first" ? "reconnected" : "placementChanged");
+  p.text = nb("x = 9");
+  const release = delayReply(p, "read");
+  const save = store.save(docOf("x = 2")).catch((e) => e.code), push = store.push().catch((e) => e.code);
+  c.env.setTimeout(release, 12000);
+  await c.advance(100);
+  if (change === "deleted") p.missing = true;
+  if (change === "outside edit") p.edit(nb("x = 3"));
+  await c.advance(11900);
+  const result = await pending(c, save), pushed = await pending(c, push);
+  const expected = change === "deleted" ? result === "NOT_FOUND" && pushed === "NOT_FOUND" && store.state === "missing"
+    : result?.policy === "ask" && pushed === "CONFLICT" && store.state === "diskChanged" && store.diskSeen()?.text === p.text;
+  ok(expected && store.unsynced() && !store.waiters.length && !p.count("write"),
+    `#15983 placement: slow verification respects the latest file (${change})`);
+  store.close();
+}
 // Start with a stamped file, so undo restores exactly the bytes on disk.
 async function refusedUndo() {
   const first = await writableStore();

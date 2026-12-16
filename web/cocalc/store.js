@@ -1032,9 +1032,12 @@ export class CocalcProjectStore {
     }
     // (unchanged: the version last read, or, while asking or held, the one asked about (a review note))
     if (versionKey(v) === (this.asking ? this.lastDisk?.key : this.diskKey)) {
-      this.takeRead(versionTicket);
-      if (this.writes && this.inflight && !this.asking && !this.hostChanged && this.diskSha) {
-        this.inflight.poll = { ticket: versionTicket, result: { bytes: this.diskText, sha256: this.diskSha, version: v } };
+      // A matching version can supersede verification only if the write can
+      // use the cached bytes and checksum on this placement.
+      const inflight = this.writes && !this.asking && this.inflight;
+      if (!inflight || (!this.hostChanged && this.settled() && this.diskSha)) {
+        this.takeRead(versionTicket);
+        if (inflight) inflight.poll = { ticket: versionTicket, result: { bytes: this.diskText, sha256: this.diskSha, version: v } };
       }
       // (I2: read now, unchanged since the version asked about: its choices are back)
       if (this.asking && this.lastDisk?.unknown) { this.lastDisk = this.lastDisk.known; this.setState(this.asking, this.askProblem, this.lastDisk); }
