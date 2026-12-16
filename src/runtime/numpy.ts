@@ -2275,14 +2275,14 @@ function cmaxmin(isMax: boolean, skip: boolean): CBin {
     return bBetter ? [br, bi] : [ar, ai];
   };
 }
-const BIN: Record<string, { f: Bin; c?: CBin; c32?: CBin; c32s?: CBin; out?: "bool" | "float"; int?: Bin; noBool?: boolean }> = Obj.table({
+const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin; noBool?: boolean }> = Obj.table({
   add: { f: (x, y) => x + y, c: (a, b, c, d) => [a + c, b + d] },
   subtract: { f: (x, y) => x - y, c: (a, b, c, d) => [a - c, b - d], noBool: true },
-  multiply: { f: (x, y) => x * y, c: (a, b, c, d) => [a * c - b * d, a * d + b * c], c32: cmul32fma, c32s: cmul32 },
-  true_divide: { f: (x, y) => x / y, out: "float", c: cdiv, c32: cdiv32 },
+  multiply: { f: (x, y) => x * y, c: (a, b, c, d) => [a * c - b * d, a * d + b * c] },
+  true_divide: { f: (x, y) => x / y, out: "float", c: cdiv },
   floor_divide: { f: (x, y) => fdivmod(x, y)[0], int: (x, y) => (y === 0 ? 0 : Math.floor(x / y)) },
   remainder: { f: (x, y) => fdivmod(x, y)[1], int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
-  power: { f: glibcPow, c: cpow, c32: cpow32, c32s: cpow32s, int: ipow },
+  power: { f: glibcPow, c: cpow, int: ipow },
   // (maximum and minimum give the NaN operand itself, its sign kept, the first's if both are NaN, as NumPy's loops)
   maximum: { f: (x, y) => (x !== x ? x : y !== y ? y : Math.max(x, y)), c: cmaxmin(true, false) },
   minimum: { f: (x, y) => (x !== x ? x : y !== y ? y : Math.min(x, y)), c: cmaxmin(false, false) },
@@ -2321,27 +2321,12 @@ function cdiv(a: number, b: number, c: number, d: number): [number, number] {
   const rat = c / d, scl = 1 / (d + c * rat);
   return [(a * rat + b) * scl, (b * rat - a) * scl];
 }
-// cdiv for complex64, as NumPy's single-precision loop: every operation rounded to float32 (rat, the
-// reciprocal scl and each product and sum), not the float64 quotient rounded once, which differs in the last
-// bit of about half the results (np.complex64(21) / 7 is 3.0000002+0j: 21 times float32's 1/7)
-function cdiv32(a: number, b: number, c: number, d: number): [number, number] {
-  const f = Math.fround;
-  a = f(a), b = f(b), c = f(c), d = f(d);
-  const ac = Math.abs(c), ad = Math.abs(d);
-  if (ac >= ad) {
-    if (ac === 0 && ad === 0) return [f(a / ac), f(b / ad)];
-    const rat = f(d / c), scl = f(1 / f(c + f(d * rat)));
-    return [f(f(a + f(b * rat)) * scl), f(f(b - f(a * rat)) * scl)];
-  }
-  const rat = f(c / d), scl = f(1 / f(d + f(c * rat)));
-  return [f(f(f(a * rat) + b) * scl), f(f(f(b * rat) - a) * scl)];
-}
 // NumPy 2.5.1, BSD-3-Clause (see NOTICE.md): umath/ufunc_object.c,
 // multiarray/nditer_{constr,api}.c and umath/loops_arithm_fp.dispatch.c.src.
 // Model the strides seen by the loop. Explicit out= is still written
 // after computation, including for overlapping views.
 type ComplexLoop = {
-  target?: NDArray | null; where?: any; scalar?: boolean; ufunc?: boolean;
+  target?: NDArray | null; where?: NDArray | null; scalar?: boolean; ufunc?: boolean;
   order?: string; sources?: NDArray[] | null;
 };
 // Zero-dimensional arithmetic results represent NumPy scalars here.
@@ -2360,7 +2345,9 @@ function complexAxes(shape: number[], strides: number[][], order?: string) {
   if (o === "F" || (o === "A" && strides.every(st => {
     let step = 1;
     return st.every((s, d) => {
-      const ok = shape[d] === 1 || s === step;
+      // A scalar or broadcast axis occupies one element of this input.
+      if (s === 0 || shape[d] === 1) return true;
+      const ok = s === step;
       step *= shape[d];
       return ok;
     });
@@ -2377,7 +2364,10 @@ function complexLayout(out: NDArray, strides: number[][], call: ComplexLoop) {
   const layout = sources?.every(a => a instanceof NDArray && a.ndim <= shape.length &&
     a.shape.every((n, i) => n === 1 || n === shape[i + shape.length - a.ndim]))
     ? sources.map(a => bstrides(a, shape)) : strides;
-  const axes = complexAxes(shape, layout, call.order);
+  const mask = call.where;
+  const withMask = mask && mask.ndim <= shape.length &&
+    mask.shape.every((n, i) => n === 1 || n === shape[i + shape.length - mask.ndim]);
+  const axes = complexAxes(shape, withMask ? [...layout, bstrides(mask, shape)] : layout, call.order);
   let step = 1;
   for (const d of axes) {
     out.strides[d] = step;
@@ -2436,9 +2426,9 @@ function complexOverlap(a: NDArray, b: NDArray): "same" | "copy" | "span" | "shi
 function fusedComplex64(inputs: NDArray[], call: ComplexLoop): boolean | Uint8Array {
   if (call.scalar) return false;
   if (call.sources?.every(a => a instanceof NDArray)) inputs = call.sources;
-  const out = call.target instanceof NDArray ? call.target : null;
+  const out = call.target ?? null;
   const ops = out ? [...inputs, out] : inputs;
-  const mask = call.where instanceof NDArray ? call.where : null;
+  const mask = call.where ?? null;
   // Leave incompatible out/mask shapes to the existing store and where checks.
   const shape = broadcastShapes(...inputs.map(a => a.shape));
   for (const extra of [out, mask]) if (extra) {
@@ -2466,7 +2456,7 @@ function fusedComplex64(inputs: NDArray[], call: ComplexLoop): boolean | Uint8Ar
   // Aliased outputs go through the iterator, which zeroes singleton strides.
   const requested = typeof call.order === "string" ? call.order.toUpperCase() : "K";
   let order = requested === "C" ? F_C : requested === "F" ? F_F : 0;
-  if (!overlap.some(Boolean) && (call.where === undefined || call.where === true) && (!out || !cast[inputs.length]) &&
+  if (!overlap.some(Boolean) && !mask && (!out || !cast[inputs.length]) &&
       ops.every((a, i) => {
         if (a.ndim === 0 && i < inputs.length) return true;
         if (a.ndim !== shape.length || a.shape.some((n, d) => n !== shape[d])) return false;
@@ -2497,7 +2487,7 @@ function fusedComplex64(inputs: NDArray[], call: ComplexLoop): boolean | Uint8Ar
     strides.push(bstrides(mask, shape));
     cast.push(false);
   }
-  const axes = complexAxes(shape, !out && requested === "A" ? strides.slice(0, inputs.length) : strides, call.order)
+  const axes = complexAxes(shape, strides, call.order)
     .filter(d => shape[d] !== 1);
   if (!axes.length) return false;
   // Allocate in K order, or flip an axis if all nonzero strides are
@@ -2553,6 +2543,7 @@ function maskedRuns(inputs: NDArray[], overlap: (string | null)[], out: NDArray,
     const p = at(x, k), q = at(x, e);
     return [Math.min(p, q), Math.max(p, q) + x.dt.itemsize - 1];
   };
+  admitWork(n, "complex64 masked runs");
   const lanes = new Uint8Array(n);
   for (let k = 0; k < n;) {
     if (!md[mo + k * ms]) {
@@ -2574,67 +2565,448 @@ function maskedRuns(inputs: NDArray[], overlap: (string | null)[], out: NDArray,
 
 // NumPy's cmul: the product as written, no fused multiply-add
 const cmul = (ar: number, ai: number, br: number, bi: number): [number, number] => [ar * br - ai * bi, ar * bi + ai * br];
-// cmul for complex64: each product, sum and difference rounded to float32, as NumPy's scalar single-precision
-// code (npy_cpowf's products)
-function cmul32(ar: number, ai: number, br: number, bi: number): [number, number] {
-  const f = Math.fround;
-  ar = f(ar), ai = f(ai), br = f(br), bi = f(bi);
-  return [f(f(ar * br) - f(ai * bi)), f(f(ar * bi) + f(ai * br))];
+// The same in float32, each operation rounded to it, as NumPy's complex64 scalar math computes them (its scalar
+// division calls the CFLOAT divide loop, its product and integer powers nc_prod and nc_pow in float): the
+// double-precision formula rounded once to complex64 differed in the last bits (0.5 / np.complex64(3+2j) is
+// 0.11538461-0.07692307j in NumPy; once rounded it was 0.11538462-0.07692308j; f32 is Math.fround, below)
+function cdiv32(a: number, b: number, c: number, d: number): [number, number] {
+  const ac = Math.abs(c), ad = Math.abs(d);
+  if (ac >= ad) {
+    if (ac === 0 && ad === 0) return [f32(a / ac), f32(b / ad)];
+    const rat = f32(d / c), scl = f32(1 / f32(c + f32(d * rat)));
+    return [f32(f32(a + f32(b * rat)) * scl), f32(f32(b - f32(a * rat)) * scl)];
+  }
+  const rat = f32(c / d), scl = f32(1 / f32(d + f32(c * rat)));
+  return [f32(f32(f32(a * rat) + b) * scl), f32(f32(f32(b * rat) - a) * scl)];
 }
-// cmul for complex64 arrays: NumPy's single-precision multiply loop (and square, and power 2) on hosts with fused
-// multiply-add (its reference build, x86-64 v3): re = fma(ar, br, -round(ai bi)), im = fma(ar, bi, round(ai br)),
-// each rounded once (fma32, below)
-function cmul32fma(ar: number, ai: number, br: number, bi: number): [number, number] {
-  const f = Math.fround;
-  ar = f(ar), ai = f(ai), br = f(br), bi = f(bi);
-  return [fma32(ar, br, -f(ai * bi)), fma32(ar, bi, f(ai * br))];
+const cmul32 = (ar: number, ai: number, br: number, bi: number): [number, number] =>
+  [f32(f32(ar * br) - f32(ai * bi)), f32(f32(ar * bi) + f32(ai * br))];
+// x + y rounded once to float, for x the exact product of two floats (48 bits, exact in double) and y a float: the
+// sum in double (s + e exactly, TwoSum) is rounded to float correctly where s lies exactly halfway between two
+// floats and e, the part a double could not hold, decides the side (elsewhere rounding s is rounding s + e)
+function fusedSum32(x: number, y: number): number {
+  const [s, e] = twoSum(x, y);
+  const fs = f32(s);
+  if (e === 0 || !Number.isFinite(s) || fs === s) return fs;
+  const r = s - fs, g = fs + 2 * r;
+  if (f32(g) !== g) return fs;
+  return (e > 0) === (r > 0) ? g : fs;
+}
+// complex64 products as NumPy 2.5.1's multiply loop computes them on x86-64 with FMA (its ufunc, np.multiply of two
+// scalars included; the operator is cmul32): each part one fused multiply-add of the first product onto the second,
+// rounded to float, re = fma(ar, br, -(ai bi)), im = fma(ar, bi, ai br). Bit for bit NumPy's on 200,000 random
+// products with parts from 1e-25 to 1e25; np.multiply(np.complex64(1e20+1e20j), same) is -inf+inf j (1e40 - inf).
+const cmulFused32 = (ar: number, ai: number, br: number, bi: number): [number, number] =>
+  [fusedSum32(ar * br, -f32(ai * bi)), fusedSum32(ar * bi, f32(ai * br))];
+// One kernel for multiply and square, including the array ** 2 shortcut.
+// In a masked, interleaved view the choice can differ from run to run.
+function c64MultiplyKernel(inputs: NDArray[], call: ComplexLoop): CBin {
+  const fused = fusedComplex64(inputs, call);
+  // The 1-D loop visits every lane in logical order, including those
+  // subsequently discarded by where=. Keep the cursor local to this call.
+  let lane = 0;
+  const mul: CBin = typeof fused === "boolean" ? (fused ? cmulFused32 : cmul32)
+    : (ar, ai, br, bi) => (fused[lane++] ? cmulFused32 : cmul32)(ar, ai, br, bi);
+  return (ar, ai, br, bi) => mul(f32(ar), f32(ai), f32(br), f32(bi));
 }
 // a ** b as NumPy's npy_cpow (npymath/npy_math_complex.c.src): 0 ** b is 0
 // for b with a positive real part, else NaN; an integer exponent below 100
 // in magnitude by its unrolled 1, 2 and 3 (which keep infinities and signed
 // zeros: no product with 1 + 0j), else binary powering from 1 with cmul,
 // and Smith's cdiv for a negative one
-function cpow(a: number, b: number, c: number, d: number): [number, number] {
-  return cpowWith(a, b, c, d, cmul, cdiv);
-}
-// cpow for complex64: the products and the quotient each step rounded to float32, as NumPy's single-precision
-// npy_cpowf; other exponents (the C library's cpowf, not ported) as cpow's, rounded once
-function cpow32s(a: number, b: number, c: number, d: number): [number, number] {
-  const f = Math.fround;
-  const [r, i] = cpowWith(f(a), f(b), f(c), f(d), cmul32, cdiv32);
-  return [f(r), f(i)];
-}
-// (z ** 2 with an integer 2 is NumPy's square, fused, and reaches the square kernel before this; a float or
-// complex exponent of 2 is NumPy's power loop, each step rounded)
-function cpow32(a: number, b: number, c: number, d: number): [number, number] {
-  return cpow32s(a, b, c, d);
-}
-function cpowWith(a: number, b: number, c: number, d: number, cmul: CBin, cdiv: CBin): [number, number] {
+function cpow(a: number, b: number, c: number, d: number, mul = cmul, div = cdiv, single = false): [number, number] {
   if (c === 0 && d === 0) return [1, 0];
   if (a === 0 && b === 0) return c > 0 ? [0, 0] : [NaN, NaN];
   if (d === 0 && Number.isInteger(c) && c > -100 && c < 100) {
     if (c === 1) return [a, b];
-    if (c === 2) return cmul(a, b, a, b);
+    if (c === 2) return mul(a, b, a, b);
     if (c === 3) {
-      const [sr, si] = cmul(a, b, a, b);
-      return cmul(a, b, sr, si);
+      const [sr, si] = mul(a, b, a, b);
+      return mul(a, b, sr, si);
     }
     let n = Math.abs(c), mask = 1, rr = 1, ri = 0, pr = a, pi = b;
     for (;;) {
-      if (n & mask) [rr, ri] = cmul(rr, ri, pr, pi);
+      if (n & mask) [rr, ri] = mul(rr, ri, pr, pi);
       mask <<= 1;
       if (n < mask) break;
-      [pr, pi] = cmul(pr, pi, pr, pi);
+      [pr, pi] = mul(pr, pi, pr, pi);
     }
-    return c < 0 ? cdiv(1, 0, rr, ri) : [rr, ri];
+    return c < 0 ? div(1, 0, rr, ri) : [rr, ri];
   }
-  // (other exponents: NumPy calls the C library's cpow, glibc's on Linux,
-  // which is not ported here; this agrees with it but for the last bit or
-  // so of some results)
-  const logr = glibcLog(FD.v8hypot(a, b)), th = FD.atan2(b, a);
-  const mr = glibcExp(c * logr - d * th), ang = d * logr + c * th;
-  return [mr * FD.cos(ang), mr * FD.sin(ang)];
+  return cpowGeneral(a, b, c, d, single);
 }
+// (a + ib) ** (c + id) for an exponent other than an integer below 100 in magnitude, a base not 0, as C11 G.6.4.1
+// notes cpow may be computed: cexp(w * clog z), w = c + id, in up to three evaluations:
+// - the fast one, in double whatever the dtype, for a finite base and an exponent whose parts are below 2^100
+//   (complex64) or 2^960 (complex128): log|z| (clogRealPart near the unit circle, where the plain formula would
+//   cancel; log(a^2 + b^2) / 2 elsewhere for complex128), arg z = atan2(b, a), the products c log|z| - d arg z and
+//   c arg z + d log|z| error-free (x = xh + xl, y = yh + yl), then e^xh (cos yh + i sin yh) with xl and yl as
+//   first-order corrections, rounded once to float for complex64. Taken where xh keeps the result finite and nonzero
+//   or nearly (complex64: -110 < xh < 95, float's range being e^-103.3 .. e^88.7; complex128: -708 < xh < 709) and
+//   |yh| < 2^40. Its error is a few double roundings plus log z's (an ulp of log|z| and of arg z, times |w|): for
+//   complex64 the correctly rounded float but within about |w log z| 2^-29 of a float ulp of a midpoint (every row of
+//   a 14,928-row grid; NumPy 2.5.1 rounds w log z to float, 1.1e6 ulps at most there: np.complex64(1+1j) ** 100,
+//   exactly -2^50, is -1.1259011e+15-1.655428e+09j in NumPy, -1.1258999e+15+3.4470742j here);
+// - complex128's accurate one, where a part's error bound in ulps, |w| |log z| / |cos y| (or / |sin y|), passes
+//   2^14 (a part small beside the other, its relative error amplified): cpowAccurate, from log z in double-double;
+// - the first evaluation (cpowFirst), the formula as written in the result's precision, for everything else: clog z
+//   = log|z| + i arg z (C11 G.6.3.2: an infinite part makes log|z| +inf, a NaN part with no infinite one NaN; arg z
+//   is atan2(b, a), correctly rounded, whose C special values give G.6.3.2's imaginary parts); log|z| for complex64
+//   the correctly rounded float, for complex128 clogRealPart's double where |z|^2 is in [1/2, 2] and log(hypot(a,
+//   b)) elsewhere; each part rounded to float for complex64; the product by C11 G.5.1's multiplication, each
+//   operation rounded likewise, so that a complex64 product past float's range is infinite (and inf - inf NaN); then
+//   cexp, G.6.3.1's special values for a non-finite product. It gives every result that is NaN or infinite or zero
+//   by far, and any whose angle is too large to mean anything: their classes and signs. Where that angle is past
+//   double precision, its bits (and so the signs) follow log|z|'s last bit: on 2,000 random bases with |z| in
+//   [0.05, 20] and six exponents of parts 1e38 and 1.7e38, NumPy 2.5.1's signs were this log|z|'s on 97% (the
+//   correctly rounded log|z|'s on 83%, log(hypot)'s alone on 93%).
+// Where the fast or accurate result's part rounds to zero it is the first evaluation's part instead (a zero's sign,
+// or, where the exact part is 0 or far below the other, NumPy's tiny nonzero rounding residue: (0.5+0.5j) ** 100.0
+// in complex64 is -2^-50 exactly, NumPy's imaginary part -1.3e-21), so that the result's class is NumPy's. On the
+// real axis (b = +-0) arg z is the double nearest 0 or +-pi (a half-integer power of a negative real is tiny, not 0,
+// in its real part, as in NumPy's).
+function cpowGeneral(a: number, b: number, c: number, d: number, single: boolean): [number, number] {
+  const lim = single ? 2 ** 100 : 2 ** 960;
+  if (!(Number.isFinite(a) && Number.isFinite(b) && Math.abs(c) < lim && Math.abs(d) < lim)) return cpowFirst(a, b, c, d, single);
+  let lr: number;
+  if (single) lr = clogRealPart(a, b, true);
+  else {
+    const s = a * a + b * b;
+    lr = s > 2 ** -1000 && s < 2 ** 1000 && (s < 0.5 || s > 2) ? glibcLog(s) / 2 : clogRealPart(a, b, false);
+  }
+  const li = FD.atan2(b, a);
+  const [ph, pl] = twoProd(c, lr), [qh, ql] = twoProd(d, li), [uh, ul] = twoProd(c, li), [vh, vl] = twoProd(d, lr);
+  const [xh, xe] = twoSum(ph, -qh), [yh, ye] = twoSum(uh, vh);
+  const xl = xe + (pl - ql), yl = ye + (ul + vl);
+  if (!(xh > (single ? -110 : -760) && xh < (single ? 95 : 760) && Math.abs(yh) < 2 ** 40)) return cpowFirst(a, b, c, d, single);
+  // (complex128 past e^+-700: e^x = 2^k e^t, t = x - k log 2 in [-0.35, 0.35], k log 2 subtracted in two pieces
+  // (k LN2_HI exact, its rounding error kept by TwoSum and moved to xl), and the result scaled by 2^k last, in two
+  // exact factors, so that neither e^x's overflow nor its underflow is an intermediate one: |z| near the largest
+  // double has log|z| up to 710.1, and (1.7e308+1.7e308j) ** (1+1j) is about 7.2e307+8.3e307j)
+  let k = 0, t = xh, tl = xl;
+  if (xh > 700 || xh < -700) {
+    k = Math.round(xh / Math.LN2);
+    const [th, te] = twoSum(xh, -k * LN2_HI);
+    t = th;
+    tl = xl + (te - k * LN2_LO);
+  }
+  const e = glibcExp(t), co = FD.cos(yh), si = FD.sin(yh);
+  // (complex128: a part whose error bound in ulps, |w| |log z| / |cos y| or / |sin y|, passes 2^14 is recomputed
+  // from log z in double-double; 2^14, not lower, keeps the cost within 1.3x the plain formula's on bench/cpow)
+  if (!single && (Math.abs(c) + Math.abs(d)) * (Math.abs(lr) + Math.abs(li)) > 2 ** 14 * Math.min(Math.abs(co), Math.abs(si))) {
+    return cpowAccurate(a, b, c, d);
+  }
+  let re = e * (co + (tl * co - yl * si)), im = e * (si + (tl * si + yl * co));
+  if (k !== 0) {
+    const s1 = 2 ** (k - (k >> 1)), s2 = 2 ** (k >> 1);
+    re = re * s1 * s2;
+    im = im * s1 * s2;
+  }
+  if (single) {
+    re = f32(re);
+    im = f32(im);
+  }
+  if (re === 0 || im === 0) {
+    const [fr, fi] = cpowFirst(a, b, c, d, single);
+    if (re === 0 && Number.isFinite(fr)) re = fr;
+    if (im === 0 && Number.isFinite(fi)) im = fi;
+  }
+  return [re, im];
+}
+// complex128's accurate evaluation (above): log z in double-double (clogDD), the products error-free, e^x = 2^k
+// (1 + expm1(t)) in double-double, cos and sin of y = yh + yl to first order in yl.
+function cpowAccurate(a: number, b: number, c: number, d: number): [number, number] {
+  const [lh, ll, ah, al] = clogDD(a, b);
+  const [xh, xl] = distill([...twoProd(c, lh), c * ll, ...twoProd(-d, ah), -d * al]);
+  const [yh, yl] = distill([...twoProd(c, ah), c * al, ...twoProd(d, lh), d * ll]);
+  const k = Math.round(xh / Math.LN2);
+  const [th, tl] = twoSum(xh - k * LN2_HI, xl - k * LN2_LO);
+  const [mh, ml] = expm1DD(th, tl);
+  const [eh, el] = twoSum(1, mh);
+  const e1 = el + ml, s1 = 2 ** (k - (k >> 1)), s2 = 2 ** (k >> 1);
+  const times = (v: number) => {
+    const [p, q] = twoProd(eh, v);
+    return (p + (q + e1 * v)) * s1 * s2;
+  };
+  const co = CR.cos(yh), si = CR.sin(yh);
+  let re = times(co - yl * si), im = times(si + yl * co);
+  if (re === 0 || im === 0) {
+    const [fr, fi] = cpowFirst(a, b, c, d, false);
+    if (re === 0 && Number.isFinite(fr)) re = fr;
+    if (im === 0 && Number.isFinite(fi)) im = fi;
+  }
+  return [re, im];
+}
+// The first evaluation (above): the formula as written in the result's precision, its special values C11's.
+function cpowFirst(a: number, b: number, c: number, d: number, single: boolean): [number, number] {
+  const r = single ? f32 : (v: number) => v;
+  const isInf = (v: number) => v === Infinity || v === -Infinity;
+  let lr = isInf(a) || isInf(b) ? Infinity : NaN;
+  if (Number.isFinite(a) && Number.isFinite(b)) {
+    const s = a * a + b * b;
+    const h = single || (s >= 0.5 && s <= 2) ? 0 : CR.hypot(a, b);
+    // (complex128: hypot overflows past the largest double, |z| up to its sqrt(2) times, and is subnormal, so
+    // short of precision, below 2^-1022; clogRealPart scales the parts instead)
+    lr = h === 0 || h === Infinity || h < 2 ** -1022 ? clogRealPart(a, b, single) : glibcLog(h);
+  }
+  const [pr, pi] = cmulAnnexG(c, d, r(lr), r(CR.atan2(b, a)), r);
+  if (!Number.isFinite(pr) || !Number.isFinite(pi)) {
+    const [x, y] = cexpNonFinite(pr, pi);
+    return [r(x), r(y)];
+  }
+  return single ? cexpFinite32(pr, pi) : cexp(pr, pi);
+}
+
+// ---- double-double pieces for cpowAccurate (a value h + l, |l| <= ulp(h); about 2^-104 relative)
+const fastTwoSum = (p: number, q: number): [number, number] => {
+  const s = p + q;
+  return [s, q - (s - p)];
+};
+// (h + l)(u + v), and (h + l) / n for a small integer n
+function ddMul(h: number, l: number, u: number, v: number): [number, number] {
+  const [p, e] = twoProd(h, u);
+  return fastTwoSum(p, e + (h * v + l * u));
+}
+function ddDivInt(h: number, l: number, n: number): [number, number] {
+  const q = h / n, [p, e] = twoProd(q, n);
+  return fastTwoSum(q, (h - p - e + l) / n);
+}
+// expm1(h + l) for |h + l| <= 0.36: its Taylor series t + t^2/2! + ... to t^24/24! (the next term below 2^-110
+// relative), in Horner's form t (1 + t/2 (1 + t/3 (...))), in double-double
+function expm1DD(h: number, l: number): [number, number] {
+  let qh = 1, ql = 0;
+  for (let n = 24; n >= 2; n--) {
+    [qh, ql] = ddDivInt(...ddMul(h, l, qh, ql), n);
+    [qh, ql] = ddAdd(1, 0, qh, ql);
+  }
+  return ddMul(h, l, qh, ql);
+}
+// sin and cos of h + l for |h + l| <= pi/4 + 2^-50: their Taylor series to the 29th and 28th powers (the next terms
+// below 2^-110 relative), Horner's form in t^2, in double-double
+function sinCosDD(h: number, l: number): [number, number, number, number] {
+  const [t2h, t2l] = ddMul(h, l, h, l);
+  let sh = 1, sl = 0, ch = 1, cl = 0;
+  for (let n = 28; n >= 2; n -= 2) {
+    // (sin: 1 - t^2/(n(n+1)) (...), cos: 1 - t^2/((n-1)n) (...))
+    [sh, sl] = ddDivInt(...ddMul(t2h, t2l, sh, sl), n * (n + 1));
+    [sh, sl] = ddAdd(1, 0, -sh, -sl);
+    [ch, cl] = ddDivInt(...ddMul(t2h, t2l, ch, cl), (n - 1) * n);
+    [ch, cl] = ddAdd(1, 0, -ch, -cl);
+  }
+  [sh, sl] = ddMul(h, l, sh, sl);
+  return [sh, sl, ch, cl];
+}
+function ddAdd(h: number, l: number, u: number, v: number): [number, number] {
+  const [s, e] = twoSum(h, u);
+  return fastTwoSum(s, e + (l + v));
+}
+// pi/2 as three doubles (from mpmath): PIO2_1 + PIO2_2 + PIO2_3 is pi/2 to about 2^-160
+const PIO2_1 = 1.5707963267948966, PIO2_2 = 6.123233995736766e-17, PIO2_3 = -1.4973849048591698e-33;
+
+// log z = log|z| + i arg z of a finite nonzero z = a + ib to double-double precision, as [log|z| high, low, arg z
+// high, low]. Both start from a double within an ulp and take one Newton step:
+// - log|z|: from l0 = clogRealPart's double, u = 2 l0 and an integer j with |u - 2j log 2| <= log 2 / 2 (z scaled by
+//   2^-j, exact, so that |z'| is near 1, and v = u - 2j log 2 in double-double), log|z|^2 = u + log(|z'|^2 e^-v)
+//   and |z'|^2 e^-v - 1 = ((|z'|^2 - 1) - expm1(v)) / (1 + expm1(v)) =: eps, |eps| about 2^-52: |z'|^2 - 1 is exact
+//   from error-free squares (distilled), and the difference keeps its relative accuracy however small u is (near
+//   the unit circle |z'|^2 - 1 and expm1(u) are small together); log1p(eps) = eps to 2^-104 relative of log|z|^2;
+// - arg z: from t0 = atan2(b, a) (a double within an ulp), arg z = t0 + atan(delta) with delta = (b cos t0 - a sin
+//   t0) / (a cos t0 + b sin t0), the numerator from double-double cos t0, sin t0 and error-free products (|delta|
+//   about 2^-52, so atan(delta) = delta); t0 is reduced by pi/2 (three pieces, exact subtraction for |t0| <= pi) to
+//   |r| <= pi/4 first. On the real axis (b = +-0) arg z is t0 alone (above).
+function clogDD(a: number, b: number): [number, number, number, number] {
+  const l0 = clogRealPart(a, b, false), u = 2 * l0;
+  const j = Math.round(u / (2 * Math.LN2));
+  const sc = (v: number) => v * 2 ** -(j >> 1) * 2 ** -(j - (j >> 1));
+  const x = sc(a), y = sc(b);
+  const [ph, pl] = twoProd(x, x), [qh, ql] = Math.abs(y) < 2 ** -480 ? [y * y, 0] : twoProd(y, y);
+  const [sh, sl] = distill([-1, ph, pl, qh, ql]);
+  const [nh, nl] = twoProd(-2 * j, LN2_LO);
+  const [vh, vl] = twoSum(u - 2 * j * LN2_HI, nh);
+  const [eh, el] = expm1DD(vh, vl + nl);
+  const [dh] = ddAdd(sh, sl, -eh, -el);
+  const lr = fastTwoSum(l0, dh / (2 * (1 + eh)));
+  const t0 = CR.atan2(b, a);
+  if (b === 0) return [lr[0], lr[1], t0, 0];
+  const n = Math.round(t0 / PIO2_1);
+  const [r1, r2] = twoSum(t0 - n * PIO2_1, -n * PIO2_2);
+  const [rh, rl] = fastTwoSum(r1, r2 - n * PIO2_3);
+  const [s0h, s0l, c0h, c0l] = sinCosDD(rh, rl);
+  const q = n & 3;
+  const [snh, snl, csh, csl] = q === 0 ? [s0h, s0l, c0h, c0l] : q === 1 ? [c0h, c0l, -s0h, -s0l]
+    : q === 2 ? [-s0h, -s0l, -c0h, -c0l] : [-c0h, -c0l, s0h, s0l];
+  const [numh] = distill([...twoProd(y, csh), y * csl, ...twoProd(-x, snh), -x * snl]);
+  const delta = numh / (x * csh + y * snh);
+  const li = fastTwoSum(t0, delta);
+  return [lr[0], lr[1], li[0], li[1]];
+}
+
+// ---- helpers for a complex power computed as cexp(w * clog(z)) (C11 G.6.4.1's note), written from the C11
+// standard's Annex G and the mathematics below; their results were compared with NumPy 2.5.1's and mpmath's.
+
+// Error-free transformations: twoSum, s + e === p + q exactly (Knuth's TwoSum, no ordering needed), and this
+// file's twoProd (below; Dekker's product with Veltkamp's splitting), exact while no partial product underflows
+// or overflows: for operands' magnitudes in [2^-480, 2^480], as clogRealPart keeps them.
+function twoSum(p: number, q: number): [number, number] {
+  const s = p + q, qq = s - p;
+  return [s, (p - (s - qq)) + (q - qq)];
+}
+// The exact sum of a few doubles, distilled: TwoSum passes over adjacent terms (each pass keeps the sum exactly)
+// repeated until a pass changes nothing; then each term is at most half an ulp of the next, so the last term is the
+// sum's rounding to within the terms below it. Returned as [that term, the rest summed]. (The pass bound is only a
+// guard; a handful of terms settles in a few passes.)
+function distill(v: number[]): [number, number] {
+  const n = v.length;
+  for (let pass = 0; pass < 4 * n; pass++) {
+    let changed = false;
+    for (let i = 0; i + 1 < n; i++) {
+      const [s, e] = twoSum(v[i], v[i + 1]);
+      if (s !== v[i + 1] || e !== v[i]) changed = true;
+      v[i] = e;
+      v[i + 1] = s;
+    }
+    if (!changed) break;
+  }
+  let rest = 0;
+  for (let i = 0; i + 1 < n; i++) rest += v[i];
+  return [v[n - 1], rest];
+}
+// ln 2 in three pieces: LN2_HI has 40 fraction bits, so k * LN2_HI is exact for the k = +-600 below; LN2_TAIL is
+// ln 2 - Math.LN2 to double precision (from mpmath), so LN2_LO = ln 2 - LN2_HI to about 2^-100.
+const LN2_TAIL = 2.3190468138462996e-17;
+const LN2_HI = Math.round(Math.LN2 * 2 ** 40) / 2 ** 40, LN2_LO = Math.LN2 - LN2_HI + LN2_TAIL;
+
+// log|x + i*y| of a finite x + i*y. With a >= b the parts' magnitudes, log|z| = log(a^2 + b^2) / 2:
+// - parts with a outside [2^-300, 2^300] are first scaled by 2^-600 or 2^600 (exact, but for a b below 2^-700
+//   times a, negligible in a^2 + b^2), so the squares neither overflow nor underflow, and 600 log 2 is added back
+//   from the pieces above, the leading sum by TwoSum;
+// - each square is an exact two-term product (a b below 2^-480 is squared once, rounded: there a >= 2^-474, so b^2
+//   is below a^2's last bit, or a = 1 exactly in the case below and b^2 is the whole sum);
+// - near |z| = 1 (a^2 + b^2 in (1/2, 2), unscaled) log(a^2 + b^2) would lose the small result to cancellation, so it
+//   is log1p(s) / 2 with s = sh + sl = a^2 + b^2 - 1 distilled from 1 and the squares' four terms (s is exact to
+//   about 2^-106 relative however much cancels: exp(0.7j)'s s is about 1e-17, not 0), as log1p(sh) + sl / (1 + sh),
+//   or for |s| < 2^-20 by log1p's series s - s^2/2 + s^3/3 so that sl isn't lost to a second rounding;
+// - elsewhere log(sh) / 2 + sl / (2 sh), sh + sl being a^2 + b^2 distilled; |log| >= (log 2) / 2 there.
+// Either way the error is log1p's or log's own rounding, halved exactly, and the final addition's: under an ulp
+// (0.97 at most on test/numpy-cpow-helpers.test.ts's sweep against mpmath).
+// single (complex64 parts, floats): the squares, and a^2 - 1 for a^2 in [1/4, 2] (Sterbenz's lemma), are exact in
+// double, so s takes one rounding; the result is within about an ulp of double precision, 2^-29 of a float's ulp,
+// and its rounding to float is the correctly rounded log|z| except within that distance of a midpoint.
+function clogRealPart(x: number, y: number, single: boolean): number {
+  let a = Math.abs(x), b = Math.abs(y);
+  if (a < b) [a, b] = [b, a];
+  if (a === 0) return -Infinity;
+  if (single) {
+    const s = a * a + b * b;
+    return s > 0.5 && s < 2 ? glibcLog1p((a * a - 1) + b * b) / 2 : glibcLog(s) / 2;
+  }
+  const k = a > 2 ** 300 ? 600 : a < 2 ** -300 ? -600 : 0;
+  if (k !== 0) {
+    a *= 2 ** -k;
+    b *= 2 ** -k;
+  }
+  const [ph, pl] = twoProd(a, a);
+  const [qh, ql] = b < 2 ** -480 ? [b * b, 0] : twoProd(b, b);
+  const rough = ph + qh;
+  if (k === 0 && rough > 0.5 && rough < 2) {
+    const [sh, sl] = distill([-1, ph, pl, qh, ql]);
+    // (|s| < 2^-20: log1p's series to its cube, the rest below 2^-62 relative, summed onto sh in one rounding)
+    if (Math.abs(sh) < 2 ** -20) return (sh + (sl - (sh * sh) / 2 + (sh * sh * sh) / 3)) / 2;
+    return (glibcLog1p(sh) + sl / (1 + sh)) / 2;
+  }
+  const [sh, sl] = distill([ph, pl, qh, ql]);
+  const hi = glibcLog(sh) / 2, lo = sl / (2 * sh);
+  if (k === 0) return hi + lo;
+  const [h2, e] = twoSum(k * LN2_HI, hi);
+  return h2 + (e + lo + k * LN2_LO);
+}
+
+// exp(x + i*y) of a finite x + i*y, rounded to complex64. Computed in double: exp(x) is finite there up to x = 709.78
+// (and exp(x / 2) squared, below, to 1419), far past float's overflow at x = 88.72, so a result float can hold, a
+// large exp(x) times a small cos y or sin y, is not lost to an intermediate overflow; and x + 0i (y zero, either
+// sign) is exp(x) + y*i, so an infinite exp(x) isn't multiplied by sin 0. Each part takes three or four roundings
+// in double (exp, cos or sin correctly rounded, the products), about 2^-51 relative, so its rounding to float is the
+// correctly rounded value except within about 2^-27 of a float ulp from a midpoint.
+function cexpFinite32(x: number, y: number): [number, number] {
+  if (y === 0) return [f32(glibcExp(x)), y];
+  const co = CR.cos(y), si = CR.sin(y);
+  if (x > 700 || x < -700) {
+    const h = glibcExp(x / 2);
+    return [f32(h * co * h), f32(h * si * h)];
+  }
+  const e = glibcExp(x);
+  return [f32(e * co), f32(e * si)];
+}
+
+// (a + i*b) * (c + i*d) as C11's G.5.1 example multiplication computes it: the four products and the two sums as
+// written (no fused multiply-add), then, only where both parts came out NaN, its recovery of infinities: an infinite
+// factor is "boxed" (each infinite part to +-1, each finite one to +-0, NaNs in the other factor to +-0), or, with
+// neither factor infinite, a product that overflowed has the NaNs changed to +-0; then both parts are recomputed and
+// scaled by infinity. r rounds each operation (f32 for complex64, the identity for complex128). JavaScript cannot see
+// a NaN's sign, so copysign(0, NaN) is +0 here.
+function cmulAnnexG(a: number, b: number, c: number, d: number, r: (v: number) => number): [number, number] {
+  const ac = r(a * c), bd = r(b * d), ad = r(a * d), bc = r(b * c);
+  const x = r(ac - bd), y = r(ad + bc);
+  if (x === x || y === y) return [x, y];
+  const isInf = (v: number) => v === Infinity || v === -Infinity;
+  const box = (v: number) => (v < 0 || Object.is(v, -0) ? -1 : 1) * (isInf(v) ? 1 : 0);
+  const nanToZero = (v: number) => (v !== v ? 0 : v);
+  let recalc = false;
+  if (isInf(a) || isInf(b)) {
+    a = box(a);
+    b = box(b);
+    c = nanToZero(c);
+    d = nanToZero(d);
+    recalc = true;
+  }
+  if (isInf(c) || isInf(d)) {
+    c = box(c);
+    d = box(d);
+    a = nanToZero(a);
+    b = nanToZero(b);
+    recalc = true;
+  }
+  if (!recalc && (isInf(ac) || isInf(bd) || isInf(ad) || isInf(bc))) {
+    a = nanToZero(a);
+    b = nanToZero(b);
+    c = nanToZero(c);
+    d = nanToZero(d);
+    recalc = true;
+  }
+  if (!recalc) return [x, y];
+  return [r(Infinity * r(r(a * c) - r(b * d))), r(Infinity * r(r(a * d) + r(b * c)))];
+}
+
+// cexp(x + i*y) where x or y is not finite, C11 G.6.3.1's special values (with cexp(conj z) = conj(cexp z)):
+// a finite x with an infinite or NaN y: NaN + NaN*i; +inf + 0i: +inf + 0i (the zero's sign kept); +inf + iy, finite
+// y not 0: +inf * cis(y); -inf + iy, finite y: +0 * cis(y); -inf + i*inf or -inf + i*NaN: +-0 +- 0i, signs
+// unspecified (+0, and the imaginary zero takes an infinite y's sign, by the conjugate symmetry; NumPy's agree);
+// +inf + i*inf or +inf + i*NaN: +-inf + NaN*i, the real sign unspecified (+inf, NumPy's); NaN + 0i: NaN + 0i; NaN +
+// iy for y not 0: NaN + NaN*i.
+function cexpNonFinite(x: number, y: number): [number, number] {
+  if (x !== x) return y === 0 ? [NaN, y] : [NaN, NaN];
+  if (x === Infinity) {
+    if (y === 0) return [Infinity, y];
+    return Number.isFinite(y) ? [Infinity * CR.cos(y), Infinity * CR.sin(y)] : [Infinity, NaN];
+  }
+  if (x === -Infinity) {
+    if (Number.isFinite(y)) return [0 * CR.cos(y), 0 * CR.sin(y)];
+    return [0, y === -Infinity ? -0 : 0];
+  }
+  return [NaN, NaN];
+}
+// (exported for test/numpy-cpow-helpers.test.ts only)
+export const cpowHelpersForTests = { clogRealPart, cexpFinite32, cmulAnnexG, cexpNonFinite };
+// (complex64 scalar math's kernels, by ufunc: those whose formula takes more than one rounding; a power other than
+// a small integer one is NumPy's cpowf: cpow's single path)
+const C32: Record<string, CBin> = {
+  multiply: cmul32,
+  true_divide: cdiv32,
+  power: (a, b, c, d) => {
+    const [r, i] = cpow(a, b, c, d, cmul32, cdiv32, true);
+    return [f32(r), f32(i)];
+  },
+};
 // 1 / z as NumPy's complex reciprocal loop (umath/loops.c.src), which is
 // not cdiv(1, z): the larger part's ratio, and 1 / d and -r / d
 // a ** o and a **= o as NumPy's array_power (multiarray/number.c,
@@ -2911,17 +3283,21 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
     if (rt === D.complex64 && !shape.length && !out) computed64.add(res);
     // Scalar operators use step-rounded arithmetic. Explicit multiply
     // resolves a ufunc loop even when both operands are scalars.
-    const fused = ct === D.complex64 && op === "multiply" && !(!call.ufunc && scalar64(x) && scalar64(y))
-      ? fusedComplex64([a, b], call) : false;
-    const step = ct === D.complex64 && (op === "multiply" ? fused !== true : shape.length === 0);
-    const fc = (ct === D.complex64 && ((step && spec.c32s) || spec.c32)) || spec.c;
+    // (complex64 division as NumPy's CFLOAT divide loop, in float32, each operand cast to complex64 first)
+    // (and its powers as its scalar math's, C32's: an integer exponent's products and quotient each operation in
+    // float, the rest cpow's single; NumPy 2.5.1's complex64 power loop and scalar power agreed bit for bit on 20,000
+    // bases with |z| from 1e-41 to 1e30 and eleven integer exponents; 1e-40 to the power -1 is inf+nanj in both)
+    const fc = ct === D.complex64 && op === "true_divide" ? (p: number, q: number, u: number, v: number) => cdiv32(f32(p), f32(q), f32(u), f32(v))
+      : ct === D.complex64 && op === "multiply" ? c64MultiplyKernel([a, b], {
+          ...call, scalar: !call.ufunc && !shape.length && scalar64(x) && scalar64(y),
+        })
+      : ct === D.complex64 && op === "power" ? (p: number, q: number, u: number, v: number) => C32.power(f32(p), f32(q), f32(u), f32(v))
+      : spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
-    // (a masked run's own loop: fused lanes where fusedComplex64 gave them)
-    const lanes = fused instanceof Uint8Array ? fused : null;
     const ac = a.dt.cplx, bc = b.dt.cplx;
     const [dims, left, right] = rt === D.complex64 && !out ? complexLayout(res, [sa, sb], call) : [shape, sa, sb];
     loop2(dims, left, a.offset, right, b.offset, (p, q, k) => {
-      const r = (lanes && lanes[k] ? spec.c32! : fc)(ac ? ad[2 * p] : ad[p], ac ? ad[2 * p + 1] : 0, bc ? bd[2 * q] : bd[q], bc ? bd[2 * q + 1] : 0);
+      const r = fc(ac ? ad[2 * p] : ad[p], ac ? ad[2 * p + 1] : 0, bc ? bd[2 * q] : bd[q], bc ? bd[2 * q + 1] : 0);
       if (rt.cplx) {
         od[2 * k] = r[0];
         od[2 * k + 1] = r[1];
@@ -2977,14 +3353,14 @@ function withSign(x: number, negative: number): number {
 
 type Un = (x: number) => number;
 type CUn = (re: number, im: number) => [number, number];
-const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; c32s?: CUn; float?: boolean; keepInt?: boolean; out?: "bool" }> = Obj.table({
+const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; float?: boolean; keepInt?: boolean; out?: "bool" }> = Obj.table({
   negative: { f: (x) => -x, c: (a, b) => [-a, -b], keepInt: true },
   positive: { f: (x) => x, c: (a, b) => [a, b], keepInt: true },
   absolute: { f: Math.abs, keepInt: true },
   sign: { f: (x) => (x !== x ? NaN : x > 0 ? 1 : x < 0 ? -1 : 0), keepInt: true },
   // (complex: NumPy's loop as written, a a - b b and a b + b a; on hardware
   // with fused multiply-add NumPy's SIMD loop fuses them, in the last bit)
-  square: { f: (x) => x * x, c: (a, b) => [a * a - b * b, a * b + b * a], c32: (a, b) => cmul32fma(a, b, a, b), c32s: (a, b) => cmul32(a, b, a, b), keepInt: true },
+  square: { f: (x) => x * x, c: (a, b) => [a * a - b * b, a * b + b * a], keepInt: true },
   sqrt: { f: Math.sqrt, c: csqrt, float: true },
   cbrt: { f: FD.cbrt, float: true },
   // (a real argument keeps its zero imaginary part: exp(inf+0j) = inf+0j)
@@ -3264,14 +3640,13 @@ function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
   const od = out.data, ad = a.data;
   if (a.dt.cplx) {
     if (rt === D.complex64 && !a.ndim) computed64.add(out);
-    const fused = a.dt === D.complex64 && op === "square" ? fusedComplex64([a], call) : false;
-    const step = a.dt === D.complex64 && op === "square" && fused !== true;
-    const fc = (a.dt === D.complex64 && ((step && spec.c32s) || spec.c32)) || spec.c;
+    const square = a.dt === D.complex64 && op === "square" ? c64MultiplyKernel([a], call) : null;
+    const fc = square ? (re: number, im: number) => square(re, im, re, im)
+      : (a.dt === D.complex64 && spec.c32) || spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
-    const lanes = fused instanceof Uint8Array ? fused : null;
     const [dims, src] = rt === D.complex64 ? complexLayout(out, [a.strides], call) : [a.shape, a.strides];
     loop1(dims, src, a.offset, (p, k) => {
-      const r = (lanes && lanes[k] ? spec.c32! : fc)(ad[2 * p], ad[2 * p + 1]);
+      const r = fc(ad[2 * p], ad[2 * p + 1]);
       if (rt.cplx) {
         od[2 * k] = r[0];
         od[2 * k + 1] = r[1];
@@ -7399,9 +7774,12 @@ newBuiltinModule("_numpy", (m) => {
     return a.dt.cplx ? a.data[2 * a.offset] !== 0 || a.data[2 * a.offset + 1] !== 0 : a.data[a.offset] !== 0;
   });
   const scalarOf = (a: NDArray) => {
+    // (NumPy 2.5's rule: only a 0-d array converts, a one-element array of more dimensions too refused (deprecated
+    // since NumPy 1.25), each in these words, whatever its dtype: float(np.array(['1'])) too, before a string or
+    // object array's own refusal)
+    if (a.ndim !== 0) raise(T.TypeError, "only 0-dimensional arrays can be converted to Python scalars");
     if (isS(a)) strRefuse();
     if (isO(a)) objRefuse();
-    if (a.size !== 1) raise(T.TypeError, "only length-1 arrays can be converted to Python scalars");
     const c = ascontig(a);
     return pyPlain(a.dt, c.data, 0);
   };
@@ -7411,14 +7789,20 @@ newBuiltinModule("_numpy", (m) => {
     if (a.ndim !== 0) raise(T.TypeError, "only 0-dimensional arrays can be converted to Python scalars");
     return a.data[a.offset];
   };
-  M("__float__", (a: NDArray) => (isO(a) ? Obj.callObj(T.float, [objOneElem(a)]) : O.mkfloat(toNum(scalarOf(a)))));
-  M("__int__", (a: NDArray) => (isO(a) ? Obj.callObj(T.int, [objOneElem(a)]) : Math.trunc(toNum(scalarOf(a)))));
+  // (a complex one: Python's float() and int() of its element, a Python complex, which they refuse, as NumPy's)
+  const realOf = (a: NDArray, what: string) => {
+    const v = scalarOf(a);
+    if (a.dt.cplx) raise(T.TypeError, what === "float" ? "float() argument must be a string or a real number, not 'complex'" : "int() argument must be a string, a bytes-like object or a real number, not 'complex'");
+    return toNum(v);
+  };
+  M("__float__", (a: NDArray) => (isO(a) ? Obj.callObj(T.float, [objOneElem(a)]) : O.mkfloat(realOf(a, "float"))));
+  M("__int__", (a: NDArray) => (isO(a) ? Obj.callObj(T.int, [objOneElem(a)]) : Math.trunc(realOf(a, "int"))));
   M("__complex__", (a: NDArray) => {
     const v = scalarOf(a);
     return v instanceof PyComplex ? v : new PyComplex(toNum(v), 0);
   });
   M("__index__", (a: NDArray) => {
-    if (!a.dt.isInt || a.size !== 1) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
+    if (!a.dt.isInt || a.ndim !== 0) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
     return scalarOf(a);
   });
   M("__hash__", () => raise(T.TypeError, "unhashable type: 'numpy.ndarray'"));
@@ -7554,9 +7938,16 @@ newBuiltinModule("_numpy", (m) => {
     if (dt === D.complex64 && like && like.ndim === a.ndim) complexLayout(a, [like.strides], { order });
     return a;
   };
+  function orderedCopy(a: NDArray, dt: DType, order: string) {
+    if (dt !== D.complex64 || a.ndim < 2) return copy(a, dt);
+    const out = empty(a.shape, dt);
+    complexLayout(out, [bstrides(a, a.shape)], { order });
+    assign(out, a);
+    return out;
+  }
   const conj = (a: NDArray) => {
     if (!a.dt.cplx) return copy(a);
-    const c = a.dt === D.complex64 ? copyK(a) : copy(a);
+    const c = orderedCopy(a, a.dt, "K");
     for (let k = 0; k < c.size; k++) c.data[2 * k + 1] = -c.data[2 * k + 1];
     return c;
   };
@@ -7588,11 +7979,15 @@ newBuiltinModule("_numpy", (m) => {
     const len = src instanceof StrArray ? src.dt.n : defaultLen(src.dt);
     return len <= dst.dt.n;
   });
-  fn("empty", (shape: any, dtype: any = null) => {
+  fn("empty", (shape: any, dtype: any = null, castResult = false) => {
     // (an object array's elements start as None, as NumPy's)
     if (objSpec(dtype)) return objEmpty(shapeOf(shape, OBJ_DT.itemsize));
     const sd = strSpec(dtype);
-    return sd !== null ? strFull(shapeOf(shape, sd.n ? sd.itemsize : 4), "", sd.n ? sd : strDtype(1)) : emptyOf(shapeBig(shape), toDtype(dtype));
+    const out = sd !== null ? strFull(shapeOf(shape, sd.n ? sd.itemsize : 4), "", sd.n ? sd : strDtype(1)) : emptyOf(shapeBig(shape), toDtype(dtype));
+    // The final blockwise result uses the whole iterator's layout.
+    if (castResult && out instanceof NDArray && out.dt === D.complex64 && mulHint)
+      complexLayout(out, [], mulHint);
+    return out;
   });
   fn("zeros", (shape: any, dtype: any = null, like?: NDArray, order?: string) => {
     if (objSpec(dtype)) return objFull(shapeOf(shape, OBJ_DT.itemsize), 0);
@@ -7774,7 +8169,7 @@ newBuiltinModule("_numpy", (m) => {
   // operations
   // (a comparison ufunc of an object array: each pair by Python's operator, as the operators; any other refuses)
   for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse()) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse()) : binary(op, x, y)));
-  for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false, target = null, where?: any, order?: string, sources?: NDArray[]) => {
+  for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false) => {
     // (an np.float64 or a Python float: unaryRaw's float64 0-d path on one-element buffers, the same kernels and
     // bits, without making the arrays, #4191)
     const v = O.f64Scalar(x);
@@ -7790,12 +8185,12 @@ newBuiltinModule("_numpy", (m) => {
         return pyScalarOf(w.dt, [wrapped], 0);
       }
     }
-    const scalar = square64Cached && scalar64(x) && !target && where === undefined;
-    const r = unary(op, x, { target, where, scalar, order, sources });
-    if (op === "square" && r.dt === D.complex64 && !sources) square64Cached = true;
+    const scalar = square64Cached && scalar64(x) && !mulHint;
+    const r = unary(op, x, { ...mulHint, scalar });
+    if (op === "square" && r.dt === D.complex64 && !mulHint?.sources) square64Cached = true;
     return x instanceof NDArray ? r : r.ndim === 0 ? pyScalarOf(r.dt, r.data, 0) : r;
   });
-  fn("binary", (op: string, x: any, y: any, operator: boolean = false, target = null, where?: any, order?: string, sources?: NDArray[]) => {
+  fn("binary", (op: string, x: any, y: any, operator: boolean = false) => {
     if (op === "divmod" || BIG_OPS[op] || CMP_OPS[op] || op === "true_divide") {
       const a = pyScalar(x, true), b = pyScalar(y, true);
       if (a && b && integralScalar(a) && integralScalar(b) && ((a.dt && isWide(a.dt)) || (b.dt && isWide(b.dt)))) {
@@ -7837,8 +8232,30 @@ newBuiltinModule("_numpy", (m) => {
         }
       }
     }
-    const r = binary(op, x, y, null, false, { target, where, order, sources, ufunc: !operator });
+    // (two scalars whose loop is complex64: NumPy's scalar math, in float32, each operand cast to complex64 first.
+    // Its product is the operator's alone: np.multiply of two scalars runs the array loop, its parts fused
+    // multiply-adds (cmulFused32), np.multiply(np.complex64(1e19+1e19j), np.complex64(2-3j)).imag
+    // -9.999999980506448e18 where the operator's is -9.99999888099482e18; its quotient and powers are the same
+    // kernel either way)
+    const k32 = op === "multiply" && !operator ? undefined : C32[op];
+    if (k32 !== undefined && !isArrayLike(x) && !isArrayLike(y)) {
+      const A = operand(x), B = operand(y);
+      if (resultType(A, B) === D.complex64) {
+        const a = A.arr, b = B.arr;
+        return pyScalarOf(D.complex64, k32(f32(a.data[0]), a.dt.cplx ? f32(a.data[1]) : 0, f32(b.data[0]), b.dt.cplx ? f32(b.data[1]) : 0), 0);
+      }
+    }
+    const r = binary(op, x, y, null, false, { ...mulHint, ufunc: !operator });
     return isArrayLike(x) || isArrayLike(y) ? r : pyScalarOf(r.dt, r.data, 0);
+  });
+  // The hint lives until ufunc.__call__ clears it in finally. Its presence
+  // distinguishes even explicit default keywords from a bare square.
+  let mulHint: ComplexLoop | null = null;
+  fn("out_hint", (o: any, mask: any = null, order?: string, sources?: NDArray[]) => {
+    mulHint = order === undefined ? null : {
+      target: o instanceof NDArray ? o : null, where: mask instanceof NDArray ? mask : null, order, sources,
+    };
+    return null;
   });
   fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null, start: any = null) => {
     [maskedStart, maskedStartIm] = opt(start) === null ? [0, 0] : toC(start);
@@ -7981,7 +8398,7 @@ newBuiltinModule("_numpy", (m) => {
   fn("diagonal_view", (a: any, i: any, j: any) => (isS(a) ? strView(diagView(N(a), Number(i), Number(j))) : isO(a) ? objView(diagView(NO(a), Number(i), Number(j))) : diagView(asarray(a), Number(i), Number(j))));
   fn("ravel", (a: any) => (a instanceof StrArray ? strReshape(a, [a.size]) : a instanceof ObjArray ? objReshape(a, [a.size]) : ravel(asarray(a))));
   fn("copy", (a: any, order = "K") => (a instanceof StrArray ? strCopy(a) : a instanceof ObjArray ? objCopy(a) :
-    a instanceof NDArray && a.dt === D.complex64 && order === "K" ? copyK(a) : copy(asarray(a))));
+    a instanceof NDArray ? orderedCopy(a, a.dt, order) : copy(asarray(a))));
   // (einsum's sums of products, NumPy's order, for float and complex dtypes: einsumSop)
   fn("einsum_sop", (ops: any, spec: any, dt: any) => {
     const xs = O.toArray(ops).map((x: any) => asarray(x));
@@ -8080,7 +8497,7 @@ newBuiltinModule("_numpy", (m) => {
     const sd = strSpec(dtype);
     if (sd !== null) return numToStr(asarray(a), sd);
     const dt = toDtype(dtype);
-    return scalarMethod(a, dt === D.complex64 && a.dt === dt && a.ndim > 1 && order === "K" ? copyK(a) : copy(asarray(a), dt));
+    return scalarMethod(a, orderedCopy(asarray(a), dt, order));
   });
   fn("nonzero", (a: any) => tuple(nonzero(asarray(a))));
   // (c: the result C-contiguous, as NumPy's dot of more than two dimensions allocates it, its sums not gemv's; d:
@@ -8156,6 +8573,10 @@ newBuiltinModule("_numpy", (m) => {
     const C = asarray(c), X = operand(x), Y = operand(y);
     const rt = resultType(X, Y);
     const shape = broadcastShapes(C.shape, X.arr.shape, Y.arr.shape);
+    // With no destination, the two arms are the very same fresh result.
+    // Keep its iterator layout when the mask does not expand its shape.
+    if (ufunc && rt === D.complex64 && x === y && x instanceof NDArray &&
+        x.ndim === shape.length && shape.every((n, i) => n === x.shape[i])) return x;
     const xa = copy(X.arr, rt), ya = copy(Y.arr, rt);
     const out = empty(shape, rt);
     if (ufunc && !shape.length && rt === D.complex64) computed64.add(out);
@@ -8591,6 +9012,8 @@ newBuiltinModule("_numpy", (m) => {
   fn("format_float", (x: any) => positional(toNum(x), printopts.precision, true));
   // (a float32 scalar's repr and str: f32Text)
   fn("format_f32", (x: any) => f32Text(toNum(x)));
+  // (a double rounded to the nearest float32, as a cast to float32 rounds it: a complex64 scalar's parts)
+  fn("fround", (x: any) => O.mkfloat(Math.fround(toNum(x))));
   fn("from_flat", (data: any, shape: any, dtype: any) => {
     // a Python list of numbers -> array (fast path for lib code)
     const sh = shapeArg(shape);

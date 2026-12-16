@@ -32,7 +32,7 @@ digest("z * w", z * w)
 digest("z * z", z * z)
 digest("z ** 2", z ** 2)
 digest("np.square", np.square(z))
-# read backwards (a negative stride), NumPy's loop is not fused; every other layout is
+# These reversed vectors use separate products. The forward views here use FMA.
 digest("z[::-1] * w[::-1]", z[::-1] * w[::-1])
 digest("z[::-2] * w", z[::-2] * w[:n // 2])
 digest("z[::2] * w[::2]", z[::2] * w[::2])
@@ -123,6 +123,12 @@ def cases():
     yield "reversed-column", z[::-1, None]*w[::-1, None]
     yield "reversed-row", z[None, ::-1]*w[None]
     yield "reversed-singleton", np.square(z[:1][::-1])
+    # A single element can have a huge stride without a huge allocation.
+    # AVX2 checks the stride in floats, two per complex element.
+    for step in (2**27 - 1, 2**27):
+        v = np.array([s], np.complex64)[::step]
+        yield "load-square-%d" % step, np.square(v)
+        yield "load-product-%d" % step, v*v
     yield "singleton-broadcast", z[:1, None]*w[:1]
     yield "power-ufunc", np.power(z, 2)
     yield "power-operator", z**2
@@ -291,9 +297,22 @@ def round2_rows():
             b.ravel()[0] = 99
             print("order", name, o, b.strides, b.flags.c_contiguous, b.flags.f_contiguous, repr(b[0, 0]),
                   b.ravel(order="K").tobytes().hex())
+    # A broadcast scalar imposes no axis order. Neither masking nor a
+    # cast in several blocks can discard the iterator's output strides.
+    for order in ("A", "F", "K"):
+        for result in (np.multiply(a, s, order=order), np.square(a, order=order, out=None, where=np.array(True)),
+                       np.copy(a, order=order), a.astype(D, order=order)):
+            print("ordered", order, result.strides, result.tobytes().hex())
+    wide = np.arange(65538).reshape(2, 32769).astype(np.complex128).T
+    for result in (np.square(wide, dtype=D), np.multiply(wide, wide, dtype=D, order="F")):
+        print("cast-blocks", result.strides, hashlib.sha256(result.tobytes()).hexdigest())
+
     # The K-order product of a transposed array can still be reduced.
     a = np.arange(6, dtype=D).reshape(2, 3).T
     print("prod-transposed-product", repr(np.prod(a*2)))
+    # Only a C-order traversal of p underflows on the first two factors.
+    p = np.array([[1e-30, 1e30], [1e-30, 1e30]], D).T * 2
+    print("prod-memory-order", repr(np.prod(p)), repr(np.prod(p.copy())))
 
     # Views of a computed 0-D result keep its scalar origin.
     for name, g in [("view", lambda x: x.view()), ("reshape", lambda x: x.reshape(())), ("T", lambda x: x.T),
