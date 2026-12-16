@@ -1275,6 +1275,26 @@ def _color_alpha_pair(c):
     return isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], numbers.Real) and not isinstance(c[0], numbers.Real)
 
 
+def _none_pair(c):
+    """'none' for a ('none', alpha) pair, no color at all as matplotlib's to_rgba_array makes it; else c"""
+    return "none" if _color_alpha_pair(c) and isinstance(c[0], str) and c[0].lower() == "none" else c
+
+
+def _scatter_edge_given(e, n):
+    """scatter's edgecolors as given, for n points, read as matplotlib's: an array of strings a list of names ("0.1" a
+    gray level); a (color, alpha) pair one color with its alpha (('none', alpha) none) unless it has one entry per
+    point, when, as numpy's array of it makes it, its names and numbers are names (('red', 0.4) on two points a red
+    edge and a 0.4 gray one)"""
+    from numbers import Real as _Real
+    if _string_array(e):
+        e = e.tolist() if hasattr(e, "tolist") else list(e)
+    if _color_alpha_pair(e) and len(e) != n:
+        return _none_pair(e)
+    if isinstance(e, (list, tuple)) and any(isinstance(v, str) for v in e):
+        e = [str(v) if isinstance(v, _Real) else v for v in e]
+    return e
+
+
 def _one_none(c, n):
     """a one-item sequence of exactly 'none' as the edge color of n points, n not 1: no edge, which an alpha leaves
     transparent (matplotlib 3.11.1 keeps its row (0, 0, 0, 0)); one per point (['none'] * n, ['none'] for one point),
@@ -3682,12 +3702,16 @@ class Axes:
                     if edgecolors is None:
                         edgecolors = color
                     color = None
-                c, c_mappable = facecolors, False
+                # (('none', alpha) no color at all, as matplotlib's to_rgba_array makes it)
+                c, c_mappable = _none_pair(facecolors), False
                 # (checked now, before the marker's warnings, as matplotlib parses the colors first)
                 _scatter_c(c, n, False)
         # (the configured edges only when no color is given: matplotlib's color= is the edges' color first)
         if edgecolors is None and color is None and rcParams.get("scatter.edgecolors", "face") != "face":
             edgecolors = rcParams["scatter.edgecolors"]
+        # (the edges as matplotlib reads them, color='s too: a (color, alpha) pair one color, ('none', alpha) none,
+        # unless it has one entry per point, when its entries are names)
+        edgecolors = _scatter_edge_given(edgecolors, n)
         if marker is None:
             marker = rcParams["scatter.marker"]
         if edgecolors is not None and _unfilled(marker) and given_edgecolors is None:
