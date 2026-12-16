@@ -1292,7 +1292,13 @@ class Parser {
       this.expect("in");
       const s = this.expr();
       this.expect("do");
-      this.loop(v, () => this.emit(`for ${v} in _m._loop_iter(${s}):`), () => this.block(() => this.statements(["end"])));
+      // A break, return or error leaves the generator suspended. Close it to release the collection's pins.
+      const it = this.fresh();
+      this.emit(`${it} = _m._loop_iter(${s})`);
+      this.emit("try:");
+      this.block(() => this.loop(v, () => this.emit(`for ${v} in ${it}:`), () => this.block(() => this.statements(["end"]))));
+      this.emit("finally:");
+      this.block(() => this.emit(`${it}.close(); del ${it}`));
     }
     this.expect("end");
     this.expect("for");

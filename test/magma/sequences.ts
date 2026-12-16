@@ -162,10 +162,23 @@ test("a for loop takes its collection's value without copying it: a shared one i
   assert.equal(r.stdout, "start\n4096\n1000\n1 0\ndone\n", r.stdout + r.stderr);
 });
 
+test("a for loop releases its pins on exhaustion, break, return and a function error", () => {
+  const { spawnSync } = require("node:child_process");
+  // Magma 2.18-5's output, interleaved with a check of the pin table after each loop.
+  const py = [
+    "S := [[1], [2]]; for x in S do print x[1]; end for;",
+    "for x in S do print x[1]; break; end for;",
+    "function FirstRow(a) for x in a do return x[1]; end for; end function; print FirstRow(S);",
+    'function FailRow(a) error "stop"; return a; end function; for x in S do FailRow(x); end for;',
+  ].map((src) => magmaToPython(src, "<stdin>", { recover: "session" }) + "\nprint('pins', len(_m._PINNED))").join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  assert.equal(r.stdout, "1\n2\npins 0\n1\npins 0\n1\npins 0\nRuntime error: stop\npins 0\n");
+});
+
 test("a for loop over a finite field sequence inside a growing cat:= keeps the heap reading's credit", () => {
   const { spawnSync } = require("node:child_process");
-  // The loop's snapshot is charged against the credit, not a reason for a
-  // fresh reading on every pass.
+  // Reading the pinned sequence leaves the credit intact.
   const py = [
     "import sys, _magma",
     "read = sys._sagebrush_heap_used",
