@@ -284,7 +284,7 @@ export class Reactive {
   private gens = new Map<string, number>();
   private loads = new Map<string, { id: number; seq: number; gen: number }>();
   private views = new Map<string, { seq: number; mods: Map<string, number> }>();
-  private runLog: { seq: number; cell: string; src: string; mods: Set<string> }[] = [];
+  private runLog: { seq: number; cell: string; key: string; mods: Set<string> }[] = [];
   // (Run stale's action in progress: the only cells it may run (mutateAndRun's plan); null otherwise)
   private refreshOnly: Set<string> | null = null;
   /** the cells that showed a value in their last run (the output names' edges) */
@@ -618,17 +618,19 @@ export class Reactive {
     return [...all];
   }
 
-  // THE RULE (round 15, the coordinator's ruling): a cell is FRESH only if the package state it ran against is exactly
+  // THE RULE (rounds 15-16, the coordinator's ruling): a cell is FRESH only if the package state it ran against is exactly
   // the state Run all would have built at it:
   //   (a) every workspace module it used (by name, with the ones their loading used, and those of the cells whose
   //       names it reads) is still the loading it saw, of the current generation: a module that changes gives its
   //       package, and every package that imports it, a new generation (modulesChanged);
   //   (b) for each of those modules, the execution log of its current loading (every run that used it since it was
-  //       loaded, in run order, with the code each ran), up to and including this cell's run, is exactly: every cell
+  //       loaded, in run order, each with its identity: the code it ran and the runs of the cells it read names
+  //       from), up to and including this cell's run, is exactly: every cell
   //       before it in Run all's order (page order; a name's definer and the cells changing its object in place before
-  //       the cells reading it) that uses the module (as last run), in that order, each with the code it has now,
-  //       then this cell. A cell below run before one above, a cell run twice, edited and run again, deleted or moved:
-  //       each breaks it, and only loading the module afresh (Run all) mends it;
+  //       the cells reading it) that uses the module (as last run), in that order, each as it would run now (its code
+  //       now, the last runs of the cells it reads from), then this cell. A cell below run before one above, a cell run
+  //       twice, edited, or fed a new value by name (`s.rate = rate`, rate defined again) and run again, deleted or
+  //       moved: each breaks it, and only loading the module afresh (Run all) mends it;
   //   (c) each run before it in those logs that is still its cell's last run is of a cell that is fresh.
   // Recomputed for every cell after every run, deletion, move and module change (recheckModules), in that order.
   // Nothing here runs a cell. Run all loads every workspace module afresh and runs every cell (execute). A Run on a
@@ -656,28 +658,31 @@ export class Reactive {
     return null;
   }
   // (the execution log of module n's current loading: the runs that used it since it was loaded, in run order)
-  private logOf(n: string): { seq: number; cell: string; src: string }[] {
+  private logOf(n: string): { seq: number; cell: string; key: string }[] {
     const l = this.loads.get(n);
     return l ? this.runLog.filter((e) => e.seq >= l.seq && e.mods.has(n)) : [];
   }
-  private srcOf(id: string): string {
-    return this.registered.get(id)?.source ?? "";
+  // A run's identity: everything that decides what it did, its code and the values it read by name (each cell it reads
+  // from, by that cell's last run); the cell's identity now is what a run of it now would be.
+  private keyOf(id: string): string {
+    const inputs = [...this.graph.parents(id)].sort().map((p) => `${p}:${this.views.get(p)?.seq ?? "-"}`);
+    return `${this.registered.get(id)?.source ?? ""}\u0000${inputs.join(",")}`;
   }
   // (b) for module n and cell id: why `log` (the runs up to and including id's) isn't exactly Run all's (every cell before
   // id in Run all's order `order` that uses n, in that order, with the code it has now, then id), or null. (planning: Run stale's
   // plan, id not yet run: a stale cell above that doesn't run now must run first)
-  private prefixMismatch(n: string, id: string, log: { cell: string; src: string }[], order: string[], cells: CellInfo[], planning: boolean): string | null {
+  private prefixMismatch(n: string, id: string, log: { cell: string; key: string }[], order: string[], cells: CellInfo[], planning: boolean): string | null {
     const want = [...order.slice(0, order.indexOf(id)).filter((u) => this.views.get(u)?.mods.has(n)), id];
     const no = (u: string) => cells.findIndex((c) => c.id === u) + 1;
     const name = (u: string) => (u === id ? "this cell" : no(u) ? `cell ${no(u)}` : "a deleted cell");
     for (let i = 0; i < Math.max(log.length, want.length); i++) {
       const e = log[i], u = want[i];
-      if (e && e.cell === u && e.src === this.srcOf(u)) continue;
+      if (e && e.cell === u && e.key === this.keyOf(u)) continue;
       let what: string;
       if (u !== undefined && !log.some((x) => x.cell === u)) {
         if (planning && this.stale.has(u)) return this.mustRunFirst(u, cells);
         what = `${name(u)} hadn't run with ${n} before it`;
-      } else if (e && e.cell === u) what = `${name(u)} was edited since it ran with ${n}`;
+      } else if (e && e.cell === u) what = e.key.split("\u0000")[0] !== (this.registered.get(u)?.source ?? "") ? `${name(u)} was edited since it ran with ${n}` : `what ${name(u)} reads changed since it ran with ${n}`;
       else if (e && !want.includes(e.cell)) what = `${name(e.cell)} ran with ${n} before it${no(e.cell) && !this.views.get(e.cell)?.mods.has(n) ? " (and no longer uses it)" : ""}`;
       else what = `${name(e!.cell)} ran with ${n} out of order`;
       return `${what}; package state must be rebuilt: use Run all`;
@@ -708,7 +713,7 @@ export class Reactive {
   }
   // What a run used, after it: the modules it loaded and evicted, the loadings it saw; logged if it used any.
   private noteModules(id: string, io: ExecResult["files"]) {
-    const at = ++this.seq;
+    const at = ++this.seq, key = this.keyOf(id);
     this.planned.delete(id);
     for (const n of io?.evicted ?? []) this.loads.delete(n);
     for (const [n] of io?.loaded ?? []) this.loads.set(n, { id: ++this.loadIds, seq: at, gen: this.genOf(n) });
@@ -717,7 +722,7 @@ export class Reactive {
     // (and what the cells whose names it reads ran against)
     for (const p of this.graph.parents(id)) for (const [n, l] of this.views.get(p)?.mods ?? []) if (!mods.has(n)) mods.set(n, l);
     this.views.set(id, { seq: at, mods });
-    if (mods.size) this.runLog.push({ seq: at, cell: id, src: this.srcOf(id), mods: new Set(mods.keys()) });
+    if (mods.size) this.runLog.push({ seq: at, cell: id, key, mods: new Set(mods.keys()) });
     // (runs before every current loading are in no module's log)
     let first = Infinity;
     for (const l of this.loads.values()) first = Math.min(first, l.seq);
@@ -753,7 +758,7 @@ export class Reactive {
         drop(id, this.stale.has(b) || manual.has(b) ? this.mustRunFirst(b, cells) : `cell ${no(b)} must run again first, and Run stale never reruns a current cell (run it yourself, or Run all)`);
       }
       if (changed) continue;
-      const appended = new Map<string, { cell: string; src: string }[]>();
+      const appended = new Map<string, { cell: string; key: string }[]>();
       for (const id of this.graph.order([...run])) {
         let w: string | null = null;
         const mods = [...(this.views.get(id)?.mods.keys() ?? [])];
@@ -761,7 +766,7 @@ export class Reactive {
           const cur = this.loads.get(n);
           const base = cur && cur.gen === this.genOf(n) ? this.logOf(n) : [];
           if (base.some((e) => e.cell === id)) w = `this cell already ran with ${n} as now loaded; package state must be rebuilt: use Run all`;
-          else w = this.prefixMismatch(n, id, [...base, ...(appended.get(n) ?? []), { cell: id, src: this.srcOf(id) }], order, cells, true);
+          else w = this.prefixMismatch(n, id, [...base, ...(appended.get(n) ?? []), { cell: id, key: this.keyOf(id) }], order, cells, true);
           for (const e of base) if (!w && this.views.get(e.cell)?.seq === e.seq && this.stale.has(e.cell) && !run.has(e.cell)) w = this.mustRunFirst(e.cell, cells);
           if (w) break;
         }
@@ -769,7 +774,7 @@ export class Reactive {
           drop(id, w);
           break;
         }
-        for (const n of mods) (appended.get(n) ?? appended.set(n, []).get(n)!).push({ cell: id, src: this.srcOf(id) });
+        for (const n of mods) (appended.get(n) ?? appended.set(n, []).get(n)!).push({ cell: id, key: this.keyOf(id) });
       }
     }
     return { run, why };

@@ -11,8 +11,8 @@
 // Notebooks of 3-6 cells: a dict `data` defined in the first (with a write of report.txt, manual, or neither), then
 // readers of workspace module state (import store as s, from store import rate, from store import child, two packages
 // pa and pb sharing dep), setters (s.rate = k, s.cfg['k'] = k in place, dep.factor = k), updaters of `data` from
-// module state, a reader of `data`, writers of report.txt; random cells manual. Actions: edit a module's default,
-// edit a cell (add, remove or change a setter, change a reader) and run it, Run a cell, Run stale, Run all, a draft of
+// module state, a reader of `data`, writers of report.txt, cells defining `val` and setters fed by it (s.rate = val;
+// round 16); random cells manual. Actions: edit a module's default, edit a cell defining val and run it, edit a cell (add, remove or change a setter, change a reader) and run it, Run a cell, Run stale, Run all, a draft of
 // report.txt, delete a cell, move a cell. Fixed seeds (PROP_SEEDS; default 1-200 on the nightly schedule (GITHUB_EVENT_NAME=schedule), 1-50 otherwise, as
 // @sagebrush ruled Dec 16 2026 for CI time), PROP_STEPS (default 20) each;
 // a failing seed is printed with its notebook and a minimal action list (the first PROP_MINIMIZE failures, default 4).
@@ -140,6 +140,9 @@ const cellOf = (kind, u, k) => {
     "setter-rate": `import store as ${s}\n${s}.rate = ${k}`,
     "setter-cfg": `import store as ${s}\n${s}.cfg['k'] = ${k}`,
     "setter-dep": `import dep as d${u}\nd${u}.factor = ${k}`,
+    // (round 16: a setter fed by name, from the nearest cell above defining val: the first, or a value cell)
+    "setter-val": `import store as ${s}\n${s}.rate = val`,
+    "value": `val = ${k}`,
     "no-setter": `import store as ${s}`,
     "updater-rate": `import store as r${u}\ndata['r${u}'] = r${u}.rate`,
     "updater-pa": `import pa as a${u}\ndata['a${u}'] = a${u}.scale`,
@@ -149,7 +152,7 @@ const cellOf = (kind, u, k) => {
   const k2 = kind.startsWith("updater") ? "updater" : kind;
   return { kind: k2, code, u, data: kind.startsWith("updater") || kind === "reader-data", writer: kind === "writer" };
 };
-const KINDS = ["reader-rate", "reader-rate", "reader-from", "reader-child", "reader-cfg", "reader-pa", "reader-pb", "setter-rate", "setter-rate", "setter-cfg", "setter-dep",
+const KINDS = ["value", "value", "setter-val", "setter-val", "reader-rate", "reader-rate", "reader-from", "reader-child", "reader-cfg", "reader-pa", "reader-pb", "setter-rate", "setter-rate", "setter-cfg", "setter-dep",
   "updater-rate", "updater-rate", "updater-pa", "reader-data", "writer", "writer"];
 const EDIT_KINDS = [...KINDS, "no-setter", "no-setter"];
 // A seed's notebook and its actions, data only (each action's cell numbers are taken modulo the cells there are then)
@@ -157,8 +160,8 @@ const generate = (seed) => {
   const rand = rng(seed);
   let u = 0;
   const first = rand() < 0.4
-    ? { kind: "definer", code: `data = {}\nwith open("report.txt", "w") as fh0:\n    fh0.write("Original")`, u: u++, data: true, writer: true, manual: true }
-    : { kind: "definer", code: "data = {}", u: u++, data: true, writer: false, manual: rand() < 0.25 };
+    ? { kind: "definer", code: `data = {}\nval = 1\nwith open("report.txt", "w") as fh0:\n    fh0.write("Original")`, u: u++, data: true, writer: true, manual: true }
+    : { kind: "definer", code: "data = {}\nval = 1", u: u++, data: true, writer: false, manual: rand() < 0.25 };
   const cells = [first];
   const count = 3 + Math.floor(rand() * 4);
   while (cells.length < count) cells.push({ ...cellOf(pick(rand, KINDS), u++, 2 + Math.floor(rand() * 4)), manual: rand() < 0.2 });
@@ -170,7 +173,8 @@ const generate = (seed) => {
     if (x < 0.1) {
       const which = pick(rand, ["S", "S", "F", "B"]);
       actions.push({ t: "module", which, value: which === "S" ? 1 + Math.floor(rand() * 5) : which === "F" ? 40 + Math.floor(rand() * 10) : Math.floor(rand() * 4) });
-    } else if (x < 0.27) actions.push({ t: "edit", k: 1 + Math.floor(rand() * 5), kind: pick(rand, EDIT_KINDS), u: u++, value: 2 + Math.floor(rand() * 4) });
+    } else if (x < 0.17) actions.push({ t: "value", k: Math.floor(rand() * 5), value: 2 + Math.floor(rand() * 6) });
+    else if (x < 0.27) actions.push({ t: "edit", k: 1 + Math.floor(rand() * 5), kind: pick(rand, EDIT_KINDS), u: u++, value: 2 + Math.floor(rand() * 4) });
     else if (x < 0.52) actions.push({ t: "run", k: Math.floor(rand() * 6) });
     else if (x < 0.7) actions.push({ t: "stale" });
     else if (x < 0.76) actions.push({ t: "all" });
@@ -194,6 +198,7 @@ const say = (a, cells) => ({
   module: () => `edit ${fileOf[a.which]} (${a.which === "S" ? "rate" : a.which === "F" ? "factor" : "bonus"} ${a.value})`,
   edit: () => `edit cell ${kOf(a, cells) + 1} to ${cellOf(a.kind, a.u, a.value).code.replace(/\n/g, "; ")} and run it`,
   run: () => `Run cell ${(a.k % cells.length) + 1}`,
+  value: () => { const vs = cells.flatMap((c, i) => (c.kind === "value" ? [i] : [])); return vs.length ? `edit cell ${vs[a.k % vs.length] + 1} to val = ${a.value} and run it` : "(no value cell)"; },
   stale: () => "Run stale",
   all: () => "Run all",
   draft: () => `draft ${a.n} of report.txt`,
@@ -220,7 +225,7 @@ const play = async (spec, actions, log = []) => {
   let failure = null;
   // (what the actions did so far, for the witness a failure is of: a setter removed (edited into something else, deleted)
   // or moved; the setters run, each by its own suffix, after a module was edited)
-  const did = { removed: false, moved: false, setRunAfterEdit: new Set(), moduleEdited: false };
+  const did = { removed: false, moved: false, setRunAfterEdit: new Set(), moduleEdited: false, valueEdited: false };
   const setter = (c) => c.kind.startsWith("setter");
   for (let step = 0; step < actions.length && !failure; step++) {
     const a = actions[step];
@@ -245,6 +250,15 @@ const play = async (spec, actions, log = []) => {
       // (its name family, by its code before or after: an updater edited into something else undoes its change by
       // running the family again)
       may = new Set([cells[k].u, ...(cells[k].data || was.data ? [cells[0].u] : [])]);
+    } else if (a.t === "value") {
+      const vs = cells.flatMap((c, i) => (c.kind === "value" ? [i] : []));
+      if (!vs.length) continue;
+      const k = vs[a.k % vs.length];
+      cells[k] = { ...cells[k], code: `val = ${a.value}` };
+      did.valueEdited = true;
+      await set([...Array(k).fill(null), cells[k].code]);
+      await ev(`sagebrush.notebook.run(sagebrush.notebook.cells()[${k}]).then(() => true)`);
+      may = new Set([cells[k].u]);
     } else if (a.t === "run") {
       const k = a.k % cells.length;
       if (setter(cells[k]) && did.moduleEdited) did.setRunAfterEdit.add(cells[k].u);
@@ -285,6 +299,7 @@ const play = async (spec, actions, log = []) => {
       ...(f.kind === "value" && cells.some((c, j) => j > f.cell && did.setRunAfterEdit.has(c.u)) ? ["W2"] : []),
       ...(did.removed ? ["W3"] : []),
       ...(did.moved ? ["moved"] : []),
+      ...(f.kind === "value" && did.valueEdited && cells.some((c, j) => j < f.cell && c.kind === "setter-val") ? ["W16"] : []),
     ];
     const after = await shown(), reportAfter = await readText("/report.txt");
     // Run stale: only cells stale before it, that aren't manual

@@ -1362,6 +1362,36 @@ try {
     await removed6("/st15c.py");
   }
 
+  // ---- round 16 (the coordinator's narrow at 739eb66b): a run's identity in a module's log covers what decides what it
+  // did, its code and the values it read by name. A setter fed by a name (`s.rate = rate`) whose value is defined again
+  // and run: the reader below is never shown current with the old value. As written, and through two name hops.
+  // (CPython 3.14.10, fresh Run all: 3)
+  for (const [label, cells, edit] of [
+    ["a setter fed by name", ["rate = 2", "import st16 as s\ns.rate = rate", "import st16 as r\nprint(r.rate)"], "rate = 3"],
+    ["a setter fed through two names", ["base = 2", "rate = base", "import st16 as s\ns.rate = rate", "import st16 as r\nprint(r.rate)"], "base = 3"],
+  ]) {
+    await fresh6();
+    await create("/st16.py", "rate = 1");
+    await set(cells);
+    await runAll14();
+    const reader = cells.length - 1;
+    ok((await out(reader)) === "2", `${label}: before (${await out(reader)})`);
+    await set([edit]);
+    await run(0);
+    await freshOrRef(`${label}, after the edit is run`, { [reader]: "3" });
+    const staleBefore = await ev("sagebrush.notebook.cells().map((c, i) => c.el.classList.contains('stale') ? i : -1).filter((i) => i >= 0)");
+    await watchExecs();
+    await runStaleNow();
+    const ran16 = await execs();
+    ok(ran16.every((i) => staleBefore.includes(i)), `${label}: Run stale runs only cells that were stale (${JSON.stringify(ran16)}; stale before ${JSON.stringify(staleBefore)})`);
+    await freshOrRef(`${label}, after Run stale`, { [reader]: "3" });
+    if (await has(reader, "stale")) ok(/use Run all|must run first/.test(await why15(reader)), `${label}: the reader says why (${await why15(reader)})`);
+    await runAll14();
+    ok((await out(reader)) === "3", `${label}: Run all gives 3 (${await out(reader)})`);
+    await staleCells([], `${label}: after Run all nothing is stale`);
+    await removed6("/st16.py");
+  }
+
 
 
   // Apply a real confirmed page and install the bytes separately, as sync does. Bundle just the
