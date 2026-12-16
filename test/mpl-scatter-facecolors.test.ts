@@ -65,9 +65,15 @@ test("scatter facecolors are drawn: filled or hollow with visible edges (aliases
       "fig, ax = plt.subplots(); ax.scatter([1], [1], facecolors='red', edgecolors=['none'], alpha=1)",
       "buf = io.StringIO(); fig.savefig(buf, format='svg'); plt.close(fig)",
       "print(black(buf.getvalue()), black(svg(facecolors='red', edgecolors=['None'], alpha=1)))",
+      "s = svg(facecolors='none', edgecolors=['r', 'g', 'b'])",
+      "print(s.count('stroke=\"#ff0000\"'), s.count('stroke=\"#008000\"'), s.count('stroke=\"#0000ff\"'))",
+      "s = svg(facecolors='r', edgecolors='k', alpha=[0.2, 0.3, 0.4])",
+      "print(s.count('fill=\"rgba(255, 0, 0, 0.3)\" stroke=\"rgba(0, 0, 0, 0.3)\"'))",
+      "s = svg(color=['r', 'g', 'b'])",
+      "print(s.count('fill=\"#008000\"'))",
     ].join("\n"));
     const got = execFileSync(process.execPath, [CLI, f], { encoding: "utf8" });
-    assert.equal(got, "3 3 0\n0\n3\n3\n3\n3\n3 True\n3\n3\n0 0\n0 0\n3\n3\n0 0 0 3\n1 3\n");
+    assert.equal(got, "3 3 0\n0\n3\n3\n3\n3\n3 True\n3\n3\n0 0\n0 0\n3\n3\n0 0 0 3\n1 3\n1 1 1\n1\n1\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

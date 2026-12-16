@@ -1282,6 +1282,29 @@ def _one_none(c, n):
     return isinstance(c, (list, tuple)) and len(c) == 1 and c[0] == "none" and n != 1
 
 
+def _color_sequence(color):
+    """whether color= is a sequence of colors (a list, a 2-D array, a tuple of names or rows), not one color"""
+    import numpy as np
+    if isinstance(color, str) or _color_alpha_pair(color):
+        return False
+    if isinstance(color, np.ndarray):
+        return color.ndim == 2 or (color.ndim == 1 and color.dtype.kind in "US")
+    if isinstance(color, list):
+        return True
+    return isinstance(color, tuple) and bool(color) and all(isinstance(v, (str, list, tuple)) for v in color)
+
+
+def _css_with_alpha(css, a):
+    """a drawn color ('#rrggbb', '#rrggbbaa', 'rgba(r, g, b, a)' or a name) with its alpha replaced by a"""
+    import re
+    m = re.match(r"rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)", css) if isinstance(css, str) else None
+    if m:
+        r, g, b = (float(v) / 255 for v in m.groups())
+    else:
+        r, g, b = _to_rgba(_opaque(css) if isinstance(css, str) else css)[:3]
+    return _css_own_alpha((r, g, b, a))
+
+
 def _scatter_edge(edgecolors, alpha, n):
     """scatter's one edge color as drawn (None: the faces'); an alpha given replaces the color's own, as matplotlib's"""
     if edgecolors is None or (isinstance(edgecolors, str) and edgecolors.lower() in ("none", "face")) \
@@ -1292,11 +1315,16 @@ def _scatter_edge(edgecolors, alpha, n):
     else:
         # (one color however given: an RGB(A) sequence, (color, alpha), a list or array of one color or of the same one
         # repeated; several different ones, an edge per point, aren't drawn yet)
-        rows = _rgba_list(edgecolors.tolist() if hasattr(edgecolors, "tolist") else edgecolors)
-        if len(set(rows)) > 1:
-            raise NotImplementedError("scatter(): an edge color for each point isn't drawn by Sagebrush yet")
+        given = edgecolors.tolist() if hasattr(edgecolors, "tolist") else edgecolors
+        rows = _rgba_list(given)
         if not rows:
             return None
+        if len(set(rows)) > 1:
+            # (an edge color per point, cycled; 'none' among them no edge)
+            nones = [isinstance(v, str) and v.lower() == "none" for v in given] if isinstance(given, list) \
+                and len(given) == len(rows) else [False] * len(rows)
+            return [None if nn else (_opaque(_css_own_alpha(r)) if alpha is not None else _css_own_alpha(r))
+                    for r, nn in zip(rows, nones)]
         css = _css_own_alpha(rows[0])
     return _opaque(css) if alpha is not None else css
 
@@ -3603,6 +3631,10 @@ class Axes:
             raise ValueError("Supply a 'c' argument or a 'color' kwarg but not both; they differ but their "
                              "functionalities overlap.")
         c_mappable = True
+        if color is not None and c is None and facecolors is None and _color_sequence(color):
+            # (several colors, or a list of one, in color=: matplotlib's faces and edges, as its kwcolor; one color
+            # keeps the plain path)
+            facecolors = color
         if facecolors is not None:
             if c is not None:
                 import warnings
@@ -3716,6 +3748,32 @@ class Axes:
         else:
             col = self._color(color if color is not None else (c if isinstance(c, (str, tuple)) else None), True)
         alpha = check_alpha(alpha)
+        per_point_edges = None
+        if alpha is not None and not isinstance(alpha, (int, float)):
+            # (an alpha per point with colors given: checked as matplotlib's set_alpha, then each point's color drawn
+            # with its alpha, cycled as matplotlib's collection draws them; an edge color given too would need an edge
+            # per point, which isn't drawn yet)
+            import numpy as np
+            try:
+                a = np.asarray(alpha.tolist() if isinstance(alpha, memoryview) else alpha, dtype=float).ravel()
+            except (TypeError, ValueError):
+                a = np.array([float(v) for v in alpha], dtype=float)
+            lo_a, hi_a = (math.nan, math.nan) if np.isnan(a).any() else ((a.min(), a.max()) if a.size else (0, 0))
+            if a.size and not (lo_a >= 0 and hi_a <= 1):
+                raise ValueError("alpha must be between 0 and 1, inclusive, but min is %s, max is %s" % (lo_a, hi_a))
+            edge0 = _scatter_edge(edgecolors, None, n)
+            if edge0 is not None and a.size:
+                if isinstance(colors, list) and colors and all(v == "none" for v in colors) and len(a) > 1:
+                    raise ValueError("The number of colors must match the number of alpha values if there are more "
+                                     "than one of each.")
+                e_list = edge0 if isinstance(edge0, list) else [edge0]
+                per_point_edges = [None if e_list[i % len(e_list)] is None else
+                                   _css_with_alpha(e_list[i % len(e_list)], float(a[i % a.size])) for i in range(len(xs))]
+            base = colors if colors else [col]
+            if a.size:
+                colors = [v if v is None or v == "none" else _css_with_alpha(v, float(a[i % a.size]))
+                          for i, v in ((i, base[i % len(base)]) for i in range(len(xs)))]
+            alpha = None
         if alpha is not None:
             col, colors = _opaque(col), colors and [None if v is None else _opaque(v) for v in colors]
         sizes = None
@@ -3723,8 +3781,16 @@ class Axes:
             sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
         r = math.sqrt(36 if s is None or sizes is not None else float(s)) * PT / 2
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
-                   label=label, edgecolor=_scatter_edge(edgecolors, alpha, n),
+                   label=label, edgecolor=per_point_edges if per_point_edges is not None else _scatter_edge(edgecolors, alpha, n),
                    linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
+        if clim is None:
+            # (colors given, not mapped: a colormap, norm or limits given are ignored, with matplotlib 3.11.1's warning)
+            extra = [k for k, v in (("cmap", cmap), ("norm", kw.get("norm")), ("vmin", vmin), ("vmax", vmax))
+                     if v is not None]
+            if extra:
+                import warnings
+                warnings.warn("No data for colormapping provided via 'c'. Parameters %s will be ignored"
+                              % ", ".join("'%s'" % k for k in extra), UserWarning, stacklevel=2)
         art = _Artist(self._add(p), "collections.PathCollection")
         # (its alpha, a number, as a colorbar's extensions take it)
         art._alpha = alpha if isinstance(alpha, (int, float)) else None

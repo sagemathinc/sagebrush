@@ -105,3 +105,24 @@ for a in (None, 1, 0.5):
     show("one point, edges ['none'], alpha %s" % a, lambda ax: ax.scatter([1], [1], facecolors="red", edgecolors=["none"], alpha=a))
     show("two points, edges ['none'], alpha %s" % a, lambda ax: ax.scatter([1, 2], [1, 2], facecolors="red", edgecolors=["none"], alpha=a))
     show("edges ['None'], alpha %s" % a, lambda ax: ax.scatter(x, y, facecolors="red", edgecolors=["None"], alpha=a))
+# (#16389: an edge color per point, an alpha per point with given colors, colors in color= as a sequence, and the
+# ignored-colormap warning, as matplotlib 3.11.1's)
+show("edges per point", lambda ax: ax.scatter(x, y, facecolors="none", edgecolors=["r", "g", "b"]))
+show("color list as edges", lambda ax: ax.scatter(x, y, facecolors="none", color=["r", "g", "b"]))
+show("edges per point with none", lambda ax: ax.scatter(x, y, facecolors="r", edgecolors=["r", "none", "b"]))
+for kw in (dict(c="r"), dict(color="r"), dict(c=["r", "g", "b"]), dict(facecolors="r"), dict(),
+           dict(facecolors="r", edgecolors="k"), dict(facecolors="r", marker="x")):
+    show("alpha per point " + ",".join("%s=%s" % i for i in kw.items()), lambda ax: ax.scatter(x, y, alpha=[0.2, 0.3, 0.4], **kw))
+show("alpha per point, short", lambda ax: ax.scatter(x, y, facecolors="r", alpha=[0.2, 0.3]))
+show("alpha per point, array", lambda ax: ax.scatter(x, y, facecolors="r", alpha=np.array([0.2, 0.3, 0.4])))
+show("alpha per point, out of range", lambda ax: ax.scatter(x, y, facecolors="r", alpha=[-1.0, 0.3, 0.4]))
+show("alpha per point, above 1", lambda ax: ax.scatter(x, y, facecolors="r", alpha=[0.2, 1.5, 0.4]))
+show("alpha per point, nan", lambda ax: ax.scatter(x, y, facecolors="r", alpha=[0.2, float("nan"), 0.4]))
+show("alpha per point, hollow with edges", lambda ax: ax.scatter(x, y, facecolors="none", edgecolors="k", alpha=[0.2, 0.3, 0.4]))
+for kw in (dict(color=["none"]), dict(color=["none"], alpha=0.5), dict(color=["r"]), dict(color=["r"], alpha=0.5),
+           dict(color=["r", "g", "b"]), dict(color=["none"] * 3, alpha=0.5), dict(color=np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]]))):
+    show("color sequence " + repr(kw), lambda ax: ax.scatter(x, y, **kw))
+show("cmap ignored", lambda ax: ax.scatter([1], [1], facecolors="r", cmap="viridis"))
+show("cmap ignored with color", lambda ax: ax.scatter([1], [1], color="r", cmap="viridis"))
+show("cmap, norm and limits ignored", lambda ax: ax.scatter([1], [1], c="r", norm="log", vmin=1, vmax=2, cmap="gray"))
+show("cmap used with values", lambda ax: ax.scatter([1, 2], [1, 2], c=[1, 2], cmap="gray"))
