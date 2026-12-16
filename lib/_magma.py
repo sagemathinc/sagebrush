@@ -2035,6 +2035,11 @@ def _listing(v):
     ids = _writable_in(v)
     _LISTED.insert(0, [key, ids])
     del _LISTED[_LISTED_MAX:]
+    # (and no more ids in all than one listing may hold: the oldest go first, the newest stays; a listing of a
+    # temporary collection, never looked up again, then holds no more than a budget's worth for long)
+    total = sum(len(e[1]) for e in _LISTED)
+    while len(_LISTED) > 1 and total > _WRITABLE_BUDGET:
+        total -= len(_LISTED.pop()[1])
     return ids
 
 

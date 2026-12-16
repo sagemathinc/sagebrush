@@ -176,6 +176,16 @@ test("a for loop takes its collection's value without copying it: a shared one i
   assert.equal(r.stdout, "start\n4096\n1000\n1 0\n<[ 1 ], 0>\n<0, [ 1 ]>\n90000\n<300, 1> <0, 0>\n90000\n90000\ndone\n", r.stdout + r.stderr);
 });
 
+test("successive loops over new collections keep no more listings than one budget's worth, in a small heap", () => {
+  const { spawnSync } = require("node:child_process");
+  // Each batch loops over a new 15000-row collection and writes an accumulator, so each lists its rows. The
+  // listings of collections already gone are dropped, oldest first, past one budget's worth of ids in all.
+  const src = "n := [0]; for k in [1..6] do for row in [[[i,j] : j in [1..5]] : i in [1..15000]] do n[1] +:= #row; end for; print n[1]; end for;";
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(180000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  assert.equal(r.stdout, "75000\n150000\n225000\n300000\n375000\n450000\n", r.stdout + r.stderr);
+});
+
 test("an inner loop that writes and breaks early lists its collection once, not on every entry", () => {
   const { spawnSync } = require("node:child_process");
   // 3000 entries of an inner loop over 3000 rows, each writing an unrelated accumulator and leaving at once: the
