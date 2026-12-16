@@ -1050,7 +1050,7 @@ def _arange_object(x):
     return not (m.startswith("sage") or m.startswith("_sage"))
 
 
-def _object_operand(x, other):
+def _object_arith_operand(x, other):
     # (an operand as NumPy's object arithmetic meets it beside an object such as a Fraction: a 0-d array its NumPy
     # scalar; a NumPy float or complex scalar other than float64 and complex128 a Python float or complex, as the
     # object's own arithmetic receives it (Fraction(1, 10) + np.float32(0.1) is the Python float 0.20000000149011612))
@@ -1062,15 +1062,15 @@ def _object_operand(x, other):
 
 
 def _osub(a, b):
-    return _object_operand(a, b) - _object_operand(b, a)
+    return _object_arith_operand(a, b) - _object_arith_operand(b, a)
 
 
 def _oadd(a, b):
-    return _object_operand(a, b) + _object_operand(b, a)
+    return _object_arith_operand(a, b) + _object_arith_operand(b, a)
 
 
 def _odiv(a, b):
-    return _object_operand(a, b) / _object_operand(b, a)
+    return _object_arith_operand(a, b) / _object_arith_operand(b, a)
 
 
 def _arange_objects(start, stop, step, dtype):
