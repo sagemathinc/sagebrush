@@ -3,6 +3,7 @@
   "test_apply_empty.py",
   "test_apply_unique.py",
   "test_arith.py",
+  "test_arith_align.py",
   "test_array_audit.py",
   "test_array_block_layout.py",
   "test_array_bytes_fill.py",
@@ -56,6 +57,7 @@
   "test_options_more.py",
   "test_qcut.py",
   "test_qcut_shared.py",
+  "test_rank.py",
   "test_read_csv.py",
   "test_read_csv_edges.py",
   "test_read_csv_errors.py",
@@ -67,6 +69,7 @@
   "test_read_excel_budget.py",
   "test_read_excel_limits.py",
   "test_reduce.py",
+  "test_reduce_axis_none.py",
   "test_rename_reset.py",
   "test_repr_escape.py",
   "test_repr_html.py",
@@ -80,5 +83,6 @@
   "test_transpose_scalars.py",
   "test_unsupported.py",
   "test_value_counts.py",
+  "test_value_counts_flags.py",
   "test_zz_grader_probe.py"
 ]
