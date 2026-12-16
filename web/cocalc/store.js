@@ -441,6 +441,8 @@ export class CocalcProjectStore {
     // Permission may change without a reconnect. Keep the newest snapshot in
     // the queue even when its predecessor is still on the wire.
     if (this.runOnly && (this.pending || this.inflight || this.waiters.length)) {
+      // A capability refresh can revoke access without changing the session epoch.
+      if (this.writes && this.inflight) this.inflight.accessLost = true;
       this.verifyBeforeRetry = true;
       if (this.pending || this.queuedDoc || this.refusedDoc) {
         this.pending ??= { doc: this.lastDoc, gen: this.lastDocGen };
@@ -491,7 +493,7 @@ export class CocalcProjectStore {
       // (after a transport error or a host change, re-read first: annex §1.8, D3)
       const at = this.placement(), moves = this.moves, visit = this.visit;
       let r, ticket = ++this.readSeq;
-      try { r = await this.files.read(this.path); } catch (e) { this.inflight = null; return this.writeFailed(e, text, gen, answers, epoch); }
+      try { r = await this.files.read(this.path); } catch (e) { return this.writeFailed(e, text, gen, answers, epoch); }
       if (this.closed) return;
       if (answers !== this.answers) { this.inflight = null; return this.pump(true); }
       if (this.runOnly || epoch !== this.epoch || (!this.writes && (this.asking || this.pending))) {
@@ -525,16 +527,17 @@ export class CocalcProjectStore {
       }
       if (disk === text) { this.inflight = null; this.diskText = text; this.diskSha = r.sha256; this.diskKey = versionKey(r.version); this.hostChanged = false; this.lastError = null; this.wrote = true; return this.landed(gen, "saved"); }
       // (never a compare-and-swap against no checksum: fail closed, keep the edit, and try again later)
-      if (!r.sha256) { this.inflight = null; return this.writeFailed(Object.assign(new Error("the project didn't give the file's checksum"), { code: "OFFLINE" }), text, gen, answers); }
+      if (!r.sha256) return this.writeFailed(Object.assign(new Error("the project didn't give the file's checksum"), { code: "OFFLINE" }), text, gen, answers);
       this.diskText = disk; this.diskKey = versionKey(r.version); this.diskSha = r.sha256;
       this.hostChanged = false;
     }
     const at = this.placement(), moves = this.moves;
+    // The write starts with current access, even if verification crossed a refresh.
+    if (this.inflight.accessLost) this.inflight.accessLost = false;
     let reply;
     try {
       reply = await this.files.writeIfUnchanged(this.path, new TextEncoder().encode(text), this.diskSha);
     } catch (e) {
-      this.inflight = null;
       if (answers === this.answers && e?.code === "OFFLINE") this.lostWrite = text;
       return this.writeFailed(e, text, gen, answers, epoch);
     }
@@ -599,6 +602,8 @@ export class CocalcProjectStore {
   // (`answers`: the page's answers when the write began; one given since (Reload discarded this edit, or Overwrite sent
   //  a newer one) means this outcome decides nothing: a Codex review)
   async writeFailed(e, text, gen, answers, epoch = this.epoch) {
+    const accessLost = this.inflight?.accessLost;
+    this.inflight = null;
     if (this.closed) return;
     const code = e?.code;
     // A service delay applies even if the snapshot was superseded or access was revoked.
@@ -611,7 +616,7 @@ export class CocalcProjectStore {
     // A late failure must not pause a new session or replace a poll's question.
     // A conflict re-read can still bring a newer disk version to that question.
     if (this.runOnly || (this.writes && this.state === "missing") || (this.asking && code !== "CONFLICT" && code !== "NOT_FOUND") ||
-        (epoch !== this.epoch && !this.paused && (code === "AUTH_LAPSED" || code === "ARCHIVED"))) {
+        ((accessLost || epoch !== this.epoch) && !this.paused && (code === "AUTH_LAPSED" || code === "ARCHIVED"))) {
       this.requeue(text, gen); this.verifyBeforeRetry = true;
       return this.pump(true);
     }

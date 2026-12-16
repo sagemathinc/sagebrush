@@ -1772,6 +1772,56 @@ for (const [during, method, code] of retries) {
   }
   store.close();
 }
+// #16583: access returns before the reply. No push to restart the save.
+for (const access of ["reconnect", "reconnect with poll", "caps only"]) {
+  for (const method of ["read", "writeIfUnchanged"]) for (const code of lateReplies) {
+    const t = await writableStore(), { store, p, s, c } = t;
+    const verify = method === "read";
+    if (verify) reconnect(s, true);
+    const release = delayReply(p, method, code);
+    store.markEdited();
+    const save = Promise.allSettled([store.save(docOf("mine"))]);
+    const sent = verify ? 0 : 1;
+    const started = p.count("read") === (verify ? 2 : 1) && p.count("write") === sent;
+    if (access === "caps only") {
+      s.caps.write = false; await store.check();
+      s.caps.write = true; await store.check();
+    } else {
+      reconnect(s, false);
+      reconnect(s, true);
+      if (access === "reconnect with poll") await store.check();
+    }
+    const reads = p.count("read");
+    release(); await c.settle();
+    await c.advance(7999);
+    const waited = !delays.includes(code) || (p.count("write") === sent && p.count("read") === reads);
+    await c.advance(1);
+    const retried = p.count("write") === (code ? sent + 1 : 1);
+    await c.advance(60_000);
+    ok(started && waited && retried && readOnlyRefusal((await pending(c, save))[0]) && !store.paused &&
+      (!verify || !code || p.count("read") >= 3) && p.writes.length === 1 && p.text.includes('"mine"') && await cleanAfterSave(t),
+      `#16583 late ${method} ${code ?? "success"} after ${access}`);
+    store.close();
+  }
+}
+// Losing access during verification does not excuse a new failure of the
+// subsequent write. That request started with access restored.
+{
+  const t = await writableStore(), { store, p, s, c } = t;
+  reconnect(s, true);
+  const release = delayReply(p, "read");
+  store.markEdited();
+  const save = Promise.allSettled([store.save(docOf("mine"))]);
+  s.caps.write = false; await store.check();
+  s.caps.write = true; await store.check();
+  p.fail.write = [{ err: { code: "AUTH_LAPSED" } }];
+  release(); await c.settle(); await c.advance(60_000);
+  const blocked = readOnlyRefusal((await pending(c, save))[0]) && store.paused && store.unsynced() &&
+    p.count("write") === 1 && !p.writes.length;
+  reconnect(s, true); await c.advance(60_000);
+  ok(blocked && p.writes.length === 1 && await cleanAfterSave(t), "#16583 a current lapse still waits for reconnect");
+  store.close();
+}
 // The session opens read-only and later becomes writable, without browser drafts.
 {
   const { store, p, s, c } = await open(undefined, { writes: true, write: false });
