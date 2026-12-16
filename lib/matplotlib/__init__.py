@@ -673,11 +673,16 @@ def __getattr__(name):
     if name == "colormaps":
         from matplotlib.cm import _colormaps
         return _colormaps
+    # (matplotlib.text, as an attribute of the package, as matplotlib's pyplot imports it: networkx subclasses
+    # mpl.text.Text; imported when first read, so a start that only imports pyplot doesn't load it)
+    if name == "text":
+        import matplotlib.text
+        return matplotlib.text
     msg = "module 'matplotlib' has no attribute %r" % name
     raise _missing(msg, name, __name__)
 
 
 try:
-    __import__("_not_yet").install(__name__, "animation", "cm", "gridspec", "image", "legend", "patches", "pyplot", "text", "transforms", "style")
+    __import__("_not_yet").install(__name__, "animation", "cm", "collections", "gridspec", "image", "legend", "patches", "pyplot", "text", "transforms", "style")
 except ImportError:  # (this file under CPython, loaded by path: no hook to install)
     pass
