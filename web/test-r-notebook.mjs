@@ -337,11 +337,12 @@ try {
   {
     const doc = { mode: "r", cells: [{ id: "swh1", code: 's <- sum(seq_len(5000000L)); stop("boom")' }] };
     await ev(`(sagebrush.notebook.load(${J(doc)}), sagebrush.notebook.setReactive(false), 1)`);
-    void ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)", 120000).catch(() => {});
+    void ev("(window.swhEnded = false, sagebrush.notebook.run(sagebrush.notebook.cells()[0]).finally(() => { window.swhEnded = true; }).then(() => 1))", 120000).catch(() => {});
     await sleep(200);
     ok(await ev(`sagebrush.notebook.cells()[0].el.classList.contains("running") || sagebrush.notebook.cells()[0].el.classList.contains("queued")`), "a switch half done: the R cell is running");
     await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells: [{ id: "swh2", code: "1" }] })}), 1)`);
-    await sleep(8000);
+    // (the reload only once the run has ended, while the other document was shown)
+    ok(await until("window.swhEnded === true", 60000), "…the run ends while another document is shown");
     await ev(`(sagebrush.notebook.load(${J(doc)}), 1)`);
     ok(await until(`sagebrush.notebook.cells()[0].out.textContent.includes("Error: boom")`, 10000), "…and its run, ended while another document was shown, is kept: " + J(await out(0)));
   }
