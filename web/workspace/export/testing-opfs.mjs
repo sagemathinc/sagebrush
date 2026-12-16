@@ -16,12 +16,16 @@
 //   - a sync handle that was closed refuses every call with InvalidStateError; a second close() does nothing;
 //   - a second sync handle on a file that has one, from any thread and however close in time, or removeEntry of it,
 //     throws NoModificationAllowedError; a handle whose thread ended (a Worker terminated without closing it) is
-//     released, as Chromium releases it, once that thread's heartbeat is STALE_MS old;
+//     released, as Chromium releases it, once that thread's heartbeat is STALE_MS old. The heartbeat is a timer and every
+//     call on the thread's handles, so a thread working on its handle synchronously keeps it; one blocked over STALE_MS
+//     in other synchronous work, touching none of its handles, would lose it (Chromium's wouldn't: not modelled);
 //   - getFileHandle / getDirectoryHandle / removeEntry of a missing name throw NotFoundError; the wrong kind throws
 //     TypeMismatchError;
 //   - removeEntry of a directory that isn't empty, without { recursive: true }, throws InvalidModificationError;
 //   - getFile()'s File keeps the size it had then and reads the file when it (or a slice of it) is read: once the file
-//     is removed, a read throws NotFoundError; once it is changed, NotReadableError.
+//     is removed, a read throws NotFoundError; once it is changed, NotReadableError. A slice keeps its content type. Put
+//     into a new Blob, a File (or slice) gives the bytes it had at getFile() (the runtime's Blob copies them from the
+//     File itself, with no read to refuse: a change after getFile() then isn't refused, as Chromium would; not modelled).
 // What it doesn't model is said in the rows that rely on it; the real OPFS rows stay in Chromium.
 import { closeSync, existsSync, fstatSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -35,6 +39,13 @@ const QuotaExceededError = globalThis.QuotaExceededError ?? class QuotaExceededE
 if (!globalThis.QuotaExceededError) Object.defineProperty(globalThis, "QuotaExceededError", { value: QuotaExceededError, configurable: true, writable: true });
 
 const MiB = 2 ** 20, STEP = 128 * MiB;
+/** Web IDL's [Clamp] long long conversion: NaN to 0, rounded half to even, clamped to the safe integers. */
+const clampLong = (v) => {
+  const x = Number(v);
+  if (Number.isNaN(x)) return 0;
+  const c = Math.min(Number.MAX_SAFE_INTEGER, Math.max(-Number.MAX_SAFE_INTEGER, x)), f = Math.floor(c), d = c - f;
+  return d > 0.5 || (d === 0.5 && f % 2 !== 0) ? f + 1 : f;
+};
 /** What Chromium reserves for an open file growing to `size` bytes: 1 MiB, then doubling up to 128 MiB, then 128 MiB steps. */
 export const reservationFor = (size) => (size <= MiB ? MiB : size <= STEP ? 2 ** Math.ceil(Math.log2(size)) : Math.ceil(size / STEP) * STEP);
 const HIDDEN = ".sb-opfs"; // (the stand-in's own bookkeeping: never listed, never counted)
@@ -87,7 +98,9 @@ export function installOpfs(root, { quota = 2 ** 40 } = {}) {
   class SyncHandle {
     #fd; #path; #closed = false; #at = 0; #reserved;
     constructor(path, fd, reserved) { this.#path = path; this.#fd = fd; this.#reserved = reserved; }
-    #live() { if (this.#closed) throw dom("InvalidStateError", "The access handle was closed."); }
+    // (every call on a live handle also refreshes this thread's heartbeat: a thread busy with its own handle, however long
+    // its synchronous work runs, is never taken for gone)
+    #live() { if (this.#closed) throw dom("InvalidStateError", "The access handle was closed."); touch(); }
     #view(v) { return v instanceof Uint8Array ? v : new Uint8Array(v.buffer ?? v, v.byteOffset ?? 0, v.byteLength); }
     /** Room for the file to reach `size` bytes: its reservation grows (never shrinks while open), or QuotaExceededError. */
     #room(size) {
@@ -154,19 +167,31 @@ export function installOpfs(root, { quota = 2 ** 40 } = {}) {
     if (s.size !== size || s.mtimeMs !== mtime) throw dom("NotReadableError", "The requested file could not be read, typically due to permission problems that have occurred after a reference to a file was acquired.");
     return readFileSync(path).subarray(from, to);
   };
+  /** The bytes [from, to) as the File holds them, for a Blob it is put into: empty once the file changed or is gone (a
+   *  slice taken then, as Chromium's, fails only when it is read). */
+  const heldBytes = (path, size, mtime, from, to) => { try { return snapshotBytes(path, size, mtime, from, to); } catch { return new Uint8Array(0); } };
   /** getFile()'s File (or a slice of it), as Chromium's: its size as it was then; read only when it is read. */
   class SnapshotFile extends File {
     #path; #size; #mtime; #from; #to;
-    constructor(path, name, size, mtime, from, to) { super([], name, { type: "" }); this.#path = path; this.#size = size; this.#mtime = mtime; this.#from = from; this.#to = to; }
+    // (the File's own bytes, as they were at getFile(): what the runtime's Blob constructor copies when it is put into a
+    // Blob; its reads below go to the file, refused once it changed or was removed)
+    #type;
+    constructor(path, name, size, mtime, from, to, type = "") { super([heldBytes(path, size, mtime, from, to)], name, { type: "" }); this.#path = path; this.#size = size; this.#mtime = mtime; this.#from = from; this.#to = to; this.#type = type; }
+    // (the type as given, as Chromium's, reported here; the File's own is empty, so a Blob made of it has type "", as
+    // Chromium's has; bun's File would add ";charset=utf-8" to a text type)
+    get type() { return this.#type; }
     #bytes() { return snapshotBytes(this.#path, this.#size, this.#mtime, this.#from, this.#to); }
     get size() { return this.#to - this.#from; }
     async arrayBuffer() { const b = this.#bytes(); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }
     async bytes() { return new Uint8Array(await this.arrayBuffer()); }
     async text() { return Buffer.from(this.#bytes()).toString("utf8"); }
-    slice(start = 0, end = this.size) {
-      const n = this.size, at = (v) => Math.max(0, Math.min(n, v < 0 ? n + v : v));
+    slice(start = 0, end = this.size, contentType = "") {
+      // (offsets as Web IDL's [Clamp] long long converts them: rounded half to even; the type kept only if it is all
+      // printable ASCII, else "", lowercased: as the File API and Chromium do)
+      const n = this.size, at = (v) => { const k = clampLong(v); return Math.max(0, Math.min(n, k < 0 ? n + k : k)); };
       const a = at(start), b = Math.max(a, at(end));
-      return new SnapshotFile(this.#path, this.name, this.#size, this.#mtime, this.#from + a, this.#from + b);
+      const t = String(contentType);
+      return new SnapshotFile(this.#path, this.name, this.#size, this.#mtime, this.#from + a, this.#from + b, /^[\x20-\x7e]*$/.test(t) ? t.toLowerCase() : "");
     }
     stream() { const f = this; return new ReadableStream({ start(c) { try { c.enqueue(new Uint8Array(f.#bytes())); c.close(); } catch (e) { c.error(e); } } }); }
   }

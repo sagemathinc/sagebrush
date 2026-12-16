@@ -6,6 +6,7 @@
 // in its click.
 //   bun web/cocalc/test-trust-bar.mjs
 import { deleteLocalHistory, isCocalcEntry, lapseFor, LOCAL_HISTORY_DBS, LOCAL_HISTORY_WAIT_MS, trustBar, trustText } from "./trust-bar.js";
+import { ENTRY_WRITES } from "./entry-boot.js";
 import { CocalcProjectStore } from "./store.js";
 import { fakeSession } from "./fake-session.js";
 import { Drafts, DRAFT_EXPIRY_MS, draftKey, SESSION_MARKER } from "./drafts.js";
@@ -118,15 +119,33 @@ const originDrafts = (kv) => new Drafts({ kv, project: "p", path: "", tab: "", n
   const st = all(root).find((e) => e.className === "sb-trust-status").textContent;
   ok(!f.signedOut && kv.entries() === 1 && /isn't confirmed in CoCalc yet\. Copies not yet confirmed in CoCalc were kept/.test(st), "no notebook open, another notebook's unsaved draft left in this origin: refused, the draft and the session kept, the reason said");
 }
+// #15979: sign out with nothing open, then check the offers on the next open.
 {
-  const f = fakeSession(), kv = memKv(), doc = fakeDoc(), root = doc.createElement("div");
-  const ph = { cells: [{ id: "cocalc-refused-" + "ab".repeat(16), type: "markdown", code: "**Can't open a.ipynb: missing.**" }] };
-  await kv.put(draftKey("p", "a.ipynb", "old"), { kind: "draft", doc: ph, editGen: 1, time: NOW });
-  const off = new Drafts({ kv, project: "p", path: "", tab: "", now: () => NOW, clearPlaceholders: false });
-  ok(await off.unconfirmed("rev1") && await off.clearAll("rev1") === 1, "with placeholder cleanup off the original sign-out check protects the entry");
-  trustBar({ session: f.session, drafts: originDrafts(kv), root, doc });
-  await byText(root, "Sign out of Sagebrush").onclick();
-  ok(f.signedOut && !kv.entries(), "a previous page's placeholder draft clears without blocking sign-out");
+  const path = "a.ipynb", key = draftKey("p", path, "old");
+  const code = "**Can't open a.ipynb: this file isn't in the project (deleted or renamed?).**\n\nThe file is left as it is: nothing here is saved to it.";
+  for (const [what, text, marker, cleanup, clears] of [
+    ["user notes", "**Can't open CSV files?**\n\nTry UTF-8.\nMy notes.", {}, true, false],
+    ["old refusal", code, {}, true, true],
+    ["marked refusal", code, { placeholder: true }, true, true],
+    ["user draft quoting a refusal", code, { placeholder: false }, true, false],
+    ["one extra character", code + "!", {}, true, false],
+    ["edited marked refusal", code + "!", { placeholder: true }, true, false],
+    ["writes off", code, {}, ENTRY_WRITES, false],
+  ]) {
+    const f = fakeSession(), kv = memKv(), doc = fakeDoc(), root = doc.createElement("div");
+    const cell = { id: "cocalc-refused", type: "markdown", code: text };
+    await kv.put(key, { kind: "draft", doc: { name: "a", mode: "python", cells: [cell] }, editGen: 1, time: NOW, ...marker });
+    const drafts = new Drafts({ kv, project: "p", path: "", tab: "", now: () => NOW, clearPlaceholders: cleanup });
+    const next = new Drafts({ kv, project: "p", path, tab: "new", now: () => NOW });
+    const before = await next.offers();
+    trustBar({ session: f.session, drafts, root, doc });
+    await byText(root, "Sign out of Sagebrush").onclick();
+    const status = all(root).find((e) => e.className === "sb-trust-status").textContent;
+    if (clears) ok(!before.length && f.signedOut && !kv.entries(), `${what}: never offered and cleared at sign-out`);
+    else ok(!f.signedOut && /Copies not yet confirmed/.test(status) && (await kv.get(key))?.doc.cells[0].code === text
+      && (!cleanup ? await drafts.clearAll("rev1") === 1 : (await next.offers())[0]?.key === key),
+      `${what}: sign-out refused, entry kept${cleanup ? " and offered on reopen" : ""}`);
+  }
 }
 {
   // (only an expired draft left: cleared, then signed out; with the contract's fake, a later files call is AUTH_LAPSED)
