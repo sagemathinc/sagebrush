@@ -1,7 +1,0 @@
-{
- "src/module-setters.ts ::  :: \"id\", \"hash\", \"abs\", \"round\", \"min\", \"max\", \"sum\", \"sorted\", \"list\", \"tuple\", \"set\", \"frozenset\", \"dict\", \"range\", \"enumerate\", #0": {
-  "class": "none",
-  "owner": "notebook",
-  "reason": "A list of Python builtin names (min, max, range, ...) that never change their arguments, for classifying a cell's package-state setters; it limits nothing."
- }
-}
