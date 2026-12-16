@@ -28,7 +28,7 @@ import { inkPath } from "./ink";
 import { iconEmoji } from "./stickers";
 import type { Item } from "./board";
 import { previewLabel, type Preview } from "./preview";
-import { PixelBudget, imageSize, pictureKey, pictureSize, pictureUrl, svgDataUrl } from "../image-size";
+import { PixelBudget, imageSize, pictureKey, pictureSize, pictureUrl, svgAspect, svgDataUrl, svgText } from "../image-size";
 
 // ---- text: its widths ------------------------------------------------------
 
@@ -81,6 +81,22 @@ function width(r: Run, size: number): number {
     w += c >= 32 && c <= 126 ? (r.b ? BOLD : REG)[c - 32] : wide(c) ? 1000 : r.b ? 700 : 640;
   }
   return (w * size) / 1000;
+}
+// (a run's glyphs as drawn: its advance, and where its last glyph with ink ends (not a blank's): code a grapheme at a
+//  time at its width as measured (monoGlyph), but for the fullwidth signs (U+FFE0 to U+FFE6), drawn a full em by the
+//  fallback font where the measure counts them at the monospace advance; an ideograph's, a kana's or a Hangul syllable's
+//  ink a twentieth of an em in from its side (a fullwidth letter's or sign's, an emoji's, to its side))
+const inset = (c: number) => (c >= 0x3040 && c <= 0x30ff) || (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x4e00 && c <= 0x9fff) || (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0x20000 && c <= 0x3fffd);
+function inkRun(r: Run, size: number): [number, number] {
+  if (r.math) return [r.math.w, r.math.w];
+  if (!r.m) return [width(r, size), width({ ...r, t: r.t.trimEnd() }, size)];
+  let w = 0, end = 0;
+  for (const g of graphemes(r.t)) {
+    const c = g.codePointAt(0)!;
+    w += c >= 0xffe0 && c <= 0xffe6 ? 1000 * [...g].length : monoGlyph(g).w;
+    if (!/^\s+$/u.test(g)) end = w - (inset(c) ? 50 : 0);
+  }
+  return [(w * size) / 1000, (end * size) / 1000];
 }
 
 // ---- text: Markdown as lines -----------------------------------------------
@@ -485,25 +501,52 @@ function previewsOf(v: BoardDoc): Map<string, Preview> {
 }
 // (a note's side padding: the layout's for a stadium or circle it sized to fit, else its outline's, as board.css's)
 const notePad = (it: Item) => (it.kind === "note" && it.pad ? it.pad : sidePad(it.shape));
+// (how far a line's glyphs reach, as drawn from where its measure puts its start: its runs' ink from its indent, or,
+//  centered, from half its measured width left of the center, as far as that start at least; as drawRuns draws them,
+//  the text after a formula from where the measure puts it; a table's grid, or its cells' glyphs, if further)
+// (where a table's cell's line is drawn from, from the table's left, as textBlock draws it)
+const cellAt = (c: Cell, cl: Line) => { const room = c.w - 2 * CELL_X, used = lineWidth(cl); return c.x + CELL_X + (c.align === "center" ? (room - used) / 2 : c.align === "right" ? room - used : 0); };
+function inkOf(l: Line): number {
+  let reach = 0;
+  if (l.grid) {
+    reach = lineWidth(l) - l.indent;
+    for (const c of l.cells ?? []) for (const cl of c.lines) reach = Math.max(reach, cellAt(c, cl) + inkOf(cl));
+    return reach;
+  }
+  let x = 0, sx = 0, p = 0;
+  for (const r of l.runs) {
+    const [adv, end] = inkRun(r, l.size);
+    if (r.math) { x += adv; reach = Math.max(reach, x); sx = x; p = 0; continue; }
+    reach = Math.max(reach, sx + p + end);
+    p += adv;
+    x += width(r, l.size);
+  }
+  return reach;
+}
+const inkHalf = (l: Line) => { const lw = lineWidth(l) - l.indent; return Math.max(lw / 2, inkOf(l) - lw / 2); };
 const noteContent = (it: Item, preview?: Preview) => content({ title: it.title, text: it.text, code: it.code, hideCode: it.hideCode, detail: it.detail, ref: it.ref, img: it.image, preview }, it.w - 2 * notePad(it) - 2);
 // (whether a note's content is cut by its box: too tall or too wide for it, or, a stadium or circle, out past its round
-//  ends (not a picture alone: drawn as the picture, square, board.css's .board-picture); a shape's lines are drawn
-//  centered, without their indent; a stadium or circle too tall for its box not cut when its lines are all ASCII or CJK
-//  code whose glyphs are inside its outline, the rest cut as in a box)
+//  ends; a shape's lines are drawn centered, without their indent; a stadium or circle too tall for its box not cut when
+//  its lines are all ASCII or CJK code whose glyphs are inside its outline, the rest cut as in a box; or a line's glyphs
+//  out past its box's side, where the SVG clips them. A picture alone never: drawn as the picture filling its box,
+//  whatever its outline, as board.css's .board-picture)
 function noteCut(it: Item, c: { ls: Line[]; pic?: number }): boolean {
-  const sp = notePad(it), t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0), round = it.kind === "note" && isRound(it.shape) && !onlyImage(it);
+  if (onlyImage(it)) return false;
+  const sp = notePad(it), t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0), round = it.kind === "note" && isRound(it.shape);
   const tall = t + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5;
-  return (!round && tall) || c.ls.some((l) => lineWidth(l) - (it.shape ? l.indent : 0) > it.w - 2 * sp - 2 + 0.5) || (round && roundCut(it, c, sp, tall));
+  return (!round && tall) || c.ls.some((l) => lineWidth(l) - (it.shape ? l.indent : 0) > it.w - 2 * sp - 2 + 0.5) || c.ls.some((l) => (it.shape ? it.w / 2 + inkHalf(l) : sp + 1 + l.indent + inkOf(l)) > it.w + 0.5) || (round && roundCut(it, c, sp, tall));
 }
 // (a code line of ASCII and CJK only: drawn in the monospace font its measure counts, CJK a full em in its fallback,
 //  so its glyphs are where it's measured, centered; a line with any other character is drawn partly in a fallback font
 //  of widths not known here)
 const knownCode = (l: Line) => l.box === "code" && !l.pic && l.runs.every((r) => r.m && !r.math && graphemes(r.t).every((g) => monoGlyph(g).known));
 // (whether a stadium's or circle's content, centered as drawn, has a corner out past its corners of radius half its
-//  shorter side (board.css's 999px): each text line its own width, an ASCII or CJK code line its glyphs', a picture or another code line the whole text width;
-//  and, its content too tall for its box (`tall`), whether it is more than ASCII or CJK code lines whose glyphs are inside the
-//  outline, to the pixel (a picture's, a text line's or another fallback font's extent not known here so well, an underscore's
-//  ink down to the descender's depth)
+//  shorter side (board.css's 999px): each text line its own width, an ASCII or CJK code line its glyphs', a picture or
+//  another code line the whole text width; and any line but a picture its glyphs' reach from its drawn start, from above
+//  its baseline by more than a capital's height to below it by a descender's (a table's cells' lines, each its own, in its
+//  row); and, its content too tall for its box (`tall`), whether it is more than ASCII or CJK code lines whose glyphs are
+//  inside the outline, to the pixel (a picture's, a text line's or another fallback font's extent not known here so well,
+//  an underscore's ink down to the descender's depth)
 function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number, tall: boolean): boolean {
   const w = it.w - 2 * sp - 2, r = Math.min(it.w, it.h) / 2, t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
   const out = (half: number, y0: number, y1: number, tol = 0.5) => {
@@ -521,7 +564,23 @@ function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number, tall: b
     if (knownCode(l)) {
       const b = at + (l.base ?? l.lh * 0.74);
       if (out((lineWidth(l) - l.indent) / 2, b - 0.88 * l.size, b + 0.24 * l.size, tall ? 0 : 0.5)) return true;
-    } else if (tall || out(l.pic || l.box === "code" ? w / 2 : (lineWidth(l) - l.indent) / 2, at, at + l.lh)) return true;
+    } else {
+      const b = at + (l.base ?? l.lh * 0.74);
+      if (tall || out(l.pic || l.box === "code" ? w / 2 : (lineWidth(l) - l.indent) / 2, at, at + l.lh)) return true;
+      if (!l.pic && !l.grid && out(inkHalf(l), b - 0.88 * l.size, b + 0.24 * l.size)) return true;
+      // (a table: each cell's line its glyphs' reach from where it's drawn, at its own glyphs' height in its row)
+      if (l.grid) {
+        const gw = lineWidth(l) - l.indent;
+        for (const c of l.cells ?? []) {
+          let cy = at + CELL_Y;
+          for (const cl of c.lines) {
+            const cb = cy + (cl.base ?? cl.lh * 0.74);
+            if (out(Math.max(gw / 2, cellAt(c, cl) + inkOf(cl) - gw / 2), cb - 0.88 * cl.size, cb + 0.24 * cl.size)) return true;
+            cy += cl.lh;
+          }
+        }
+      }
+    }
     at += l.lh;
   }
   return false;
@@ -596,15 +655,21 @@ function drawBoard(doc: BoardDoc, o: { page?: number }): { svg: string; left: st
     let ty = it.y + PAD_Y + 1 + (it.shape === "cylinder" ? 10 : 0);
     if (centered) ty = Math.max(ty, it.y + (it.h - h) / 2);
     let body = "";
-    // (the picture itself when its bytes are in the file and within the budget, else a box saying so)
-    const src = it.image?.src;
-    if (c.pic && src !== undefined && picOk(src)) {
-      body += `<image x="${n1(it.x + sp + 1)}" y="${n1(ty)}" width="${n1(it.w - 2 * sp - 2)}" height="${n1(c.pic)}" href="${esc(src)}" preserveAspectRatio="xMidYMid meet"/>`;
-      ty += c.pic + 8;
-    } else if (c.pic) {
+    // (the picture itself when its bytes are in the file and within the budget, else a box saying so; a picture alone
+    //  the whole box, unpadded, as board.css's .board-picture draws it (its <img> at 100% by 100%): a raster one
+    //  stretched to it, an SVG one placed in it by its own root's preserveAspectRatio, as the <img> does, that value
+    //  given to the <image> too (Chromium fits an SVG <image> by the root's, Firefox by the <image>'s: svgAspect))
+    const src = it.image?.src, alone = onlyImage(it), u = src !== undefined ? pictureUrl(src) : null;
+    const fit = !alone ? "xMidYMid meet" : u?.type !== "image/svg+xml" ? "none" : svgAspect(svgText(u.base64) ?? "");
+    const px = alone ? it.x : it.x + sp + 1, pw = alone ? it.w : it.w - 2 * sp - 2, ph = alone ? it.h : c.pic ?? 0;
+    if (alone) ty = it.y;
+    if (ph && src !== undefined && picOk(src)) {
+      body += `<image x="${n1(px)}" y="${n1(ty)}" width="${n1(pw)}" height="${n1(ph)}" href="${esc(src)}" preserveAspectRatio="${fit}"/>`;
+      ty += ph + 8;
+    } else if (ph) {
       left.add("pictures (shown as a box)");
-      body += `<rect x="${n1(it.x + sp + 1)}" y="${n1(ty)}" width="${n1(it.w - 2 * sp - 2)}" height="${n1(c.pic)}" rx="4" fill="#000" fill-opacity=".06"/><text x="${n1(it.x + it.w / 2)}" y="${n1(ty + c.pic / 2 + 4)}" text-anchor="middle" font-size="11" fill="#667">picture</text>`;
-      ty += c.pic + 8;
+      body += `<rect x="${n1(px)}" y="${n1(ty)}" width="${n1(pw)}" height="${n1(ph)}" rx="4" fill="#000" fill-opacity=".06"/><text x="${n1(it.x + it.w / 2)}" y="${n1(ty + ph / 2 + 4)}" text-anchor="middle" font-size="11" fill="#667">picture</text>`;
+      ty += ph + 8;
     }
     body += textBlock(c.ls, it.x + sp + 1, ty, it.w - 2 * sp - 2, centered);
     out.push(outline(it, fill) + `<g clip-path="url(#c${k})" fill="${TEXT}">${body}</g>`);
