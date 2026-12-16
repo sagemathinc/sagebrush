@@ -903,6 +903,8 @@ try {
   // run that needs it; a definite reader never is; a cell the analysis is unsure about is never run implicitly: the
   // run that would depend on it stops, its cell stale, saying "cell N may change <package> state; run it yourself or
   // use Run stale". Reference: CPython 3.14.10 and both CLI backends (and, for the readers, the worker before round 8).
+  // (round 11's wording)
+  const blockedNote = (n, pkg) => `cell ${n} may change ${pkg} state and was not rerun because it has side effects (or can't be analyzed); run it yourself or use Run stale`;
   const helpers10 = 'title = "Original"\ntitles = ["Original"]\ncfg = {"k": "Original"}\nvalue = 42\nclass C:\n    title = "Original"\ndef fmt(t):\n    return t + ""\ndef fmt2(t):\n    return eval("t")';
   const writer = (expr) => `import helpers\nwith open("report.txt","w") as f:\n    f.write(${expr})`;
   for (const [label, first, kind] of [
@@ -929,7 +931,7 @@ try {
         `${label}: a reader: only cell 2 runs, the draft kept (${JSON.stringify({ ran: r10.ran, out: await out(1), report })})`);
       await staleCells([0], `${label}: the writer stays stale`);
     } else {
-      ok(JSON.stringify(r10.ran) === "[]" && (await out(1)) === "42" && report === "Draft with revisions" && note.includes("cell 1 may change helpers state; run it yourself or use Run stale"),
+      ok(JSON.stringify(r10.ran) === "[]" && (await out(1)) === "42" && report === "Draft with revisions" && note.includes(blockedNote(1, "helpers")),
         `${label}: unsure: the run stops, the writer never runs (${JSON.stringify({ ran: r10.ran, out: await out(1), report, note })})`);
       await staleCells([0, 1], `${label}: both stay stale`);
     }
@@ -962,7 +964,7 @@ try {
     const r10 = await run(1), note = await ev("sagebrush.notebook.cells()[1].time.textContent");
     const expected = kind === "set" ? JSON.stringify(r10.ran) === "[0,1]" && (await out(1)) === "86"
       : kind === "read" ? JSON.stringify(r10.ran) === "[1]" && (await out(1)) === "43"
-      : JSON.stringify(r10.ran) === "[]" && (await out(1)) === "84" && note.includes(`cell 1 may change ${pkg} state; run it yourself or use Run stale`);
+      : JSON.stringify(r10.ran) === "[]" && (await out(1)) === "84" && note.includes(blockedNote(1, pkg));
     ok(expected, `${label}: Run on the importer: ${kind === "set" ? "the configurator first, 86" : kind === "read" ? "only it, 43" : "stops, stale, never 43"} (${JSON.stringify({ ran: r10.ran, out: await out(1), note })})`);
     await ev("document.querySelector('#runstale').click(); true");
     await until("document.querySelector('#runstale').hidden", 5000);
@@ -971,6 +973,62 @@ try {
     await staleCells([], `${label}: nothing is stale`);
     await removed6(factoryPath, initPath, `/${pkg}`);
   }
+  // ---- round 11 (the coordinator's ruling after the HOLD at 55798847): a manual run never runs another cell unless
+  // the analysis proves it free of side effects; whatever it can't resolve is STALE, never fresh. Each witness: Python's
+  // value, or stale with the reason; never 43 shown as current; report.txt intact.
+  // 1. A local string built from the module's data, written to report.txt: a reader; only cell 2 runs (43).
+  await fresh6();
+  await create("/helpers.py", 'title = "Original"\nvalue = 42');
+  await set(['import helpers\nline = helpers.title\nline += "\\n"\nwith open("report.txt","w") as f:\n    f.write(line)', "from helpers import value\nprint(value)"]);
+  await run([0, 1]);
+  await settled7();
+  await put("/report.txt", "Draft with revisions");
+  await put("/helpers.py", 'title = "Original"\nvalue = 43');
+  const r11 = await run(1);
+  await settled7();
+  ok(JSON.stringify(r11.ran) === "[1]" && (await out(1)) === "43" && await readText("/report.txt") === "Draft with revisions",
+    `a local string from the module's data: only cell 2 runs, the draft kept (${JSON.stringify({ ran: r11.ran, out: await out(1), report: await readText("/report.txt") })})`);
+  await staleCells([0], "a local string: the writer stays stale");
+  await removed6("/helpers.py", "/report.txt");
+  // 2, 3, the backlog item, and a setter that also writes a file. Each package w11x: settings = {"rate": 1}.
+  const witnesses11 = [
+    ["functools.partial", "w11a", 'settings = {"rate": 1}', 'import functools, w11a\ndef configure(s):\n    s["rate"] = 2\nfunctools.partial(configure, w11a.settings)()'],
+    ["a decorator", "w11b", 'settings = {"rate": 1}', 'import w11b\ndef deco(f):\n    def wrapper():\n        return f(w11b.settings)\n    return wrapper\n@deco\ndef configure(s):\n    s["rate"] = 2\nconfigure()'],
+    ["a lambda configurator", "w11c", 'settings = {"rate": 1}', 'import w11c\nconfigure = lambda s: s.update(rate=2)\nconfigure(w11c.settings)'],
+    ["an accessor's dict", "w11d", 'settings = {"rate": 1}\ndef get_settings():\n    return settings', 'import w11d\nw11d.get_settings()["rate"] = 2'],
+    ["a default parameter", "w11e", 'settings = {"rate": 1}', 'import w11e\ndef configure(s=w11e.settings):\n    s["rate"] = 2\nconfigure()'],
+    ["a setter that also writes a file", "w11f", 'settings = {"rate": 1}', 'import w11f\nw11f.settings["rate"] = 2\nwith open("report.txt", "w") as f:\n    f.write("generated")'],
+  ];
+  for (const [label, pkg, init, setter] of witnesses11) {
+    await fresh6();
+    const initPath = `/${pkg}/__init__.py`, factoryPath = `/${pkg}/factory.py`;
+    await create(initPath, init);
+    await create(factoryPath, `import ${pkg}\nprice = ${pkg}.settings["rate"] * 42`);
+    await set([setter, `from ${pkg}.factory import price\nprint(price)`, `print(${pkg}.settings["rate"], price)`]);
+    await run([0, 1, 2]);
+    await settled7();
+    if (await ev("sagebrush.workspace.stat('/report.txt').then(e => !!e)")) await put("/report.txt", "Draft with revisions");
+    else await create("/report.txt", "Draft with revisions");
+    ok((await out(1)) === "84", `${label}: before the edit (${await out(1)})`);
+    ok(!(await put(factoryPath, `import ${pkg}\nprice = ${pkg}.settings["rate"] * 43`)).some(e => e.ran.length), `${label}: the edit runs no cell`);
+    await staleCells([0, 1, 2], `${label}: the configurator, the importer and the reader are stale`);
+    await ev("sagebrush.notebook.setBudget(0); true");
+    const r = await run(1), note = await ev("sagebrush.notebook.cells()[1].time.textContent");
+    await settled7();
+    const value = await out(1), stale = await has(1, "stale"), report = await readText("/report.txt");
+    const honest = (value === "86" && !stale) || (value === "84" && stale && note.includes(blockedNote(1, pkg)));
+    ok(honest && value !== "43" && report === "Draft with revisions",
+      `${label}: Run on the importer gives Python's 86 or stays stale with the reason, never 43; report.txt intact (${JSON.stringify({ ran: r.ran, value, stale, note, report })})`);
+    // (the cases the ruling expects stale: what the analysis can't resolve, and a setter with side effects)
+    if (label !== "an accessor's dict" && label !== "a default parameter") ok(stale && JSON.stringify(r.ran) === "[]", `${label}: stale, nothing run (${JSON.stringify(r.ran)})`);
+    await ev("document.querySelector('#runstale').click(); true");
+    await until("document.querySelector('#runstale').hidden", 5000);
+    ok((await out(1)) === "86" && (await out(2)) === "2 86", `${label}: Run stale matches Run all (${await out(1)}, ${await out(2)}; CPython 86, 2 86)`);
+    await staleCells([], `${label}: nothing is stale`);
+    await settled7();
+    await removed6(factoryPath, initPath, `/${pkg}`, "/report.txt");
+  }
+
 
   // Apply a real confirmed page and install the bytes separately, as sync does. Bundle just the
   // test driver's imports for CDP, without exposing sync internals in the application.

@@ -49,6 +49,10 @@ export type Effect =
   | { k: "all" };
 export interface Summary {
   params: string[];
+  // (a parameter's default, when a call doesn't give it)
+  defaults: [string, Val][];
+  // it may have side effects outside memory (I/O), or does something the analysis can't see into
+  impure: boolean;
   vararg: string | null;
   kwarg: string | null;
   effects: Effect[];
@@ -58,6 +62,9 @@ export interface Analysis {
   effects: Effect[];
   /** the cell's top-level functions ("f") and its classes' methods ("C.m") */
   fns: [string, Summary][];
+  /** the cell may have side effects outside memory (I/O), or does something the analysis can't see into (the worker
+   * adds the calls it resolves after the run) */
+  impure: boolean;
 }
 
 // Builtins that never change their arguments.
@@ -86,7 +93,7 @@ export function moduleEffects(code: string, opts: { sage?: boolean } = {}): Anal
   try {
     tree = parse(opts.sage ? preparse(code) : code, "exec", opts.sage ? { sage: true } : {});
   } catch {
-    return { effects: [{ k: "all" }], fns: [] };
+    return { effects: [{ k: "all" }], fns: [], impure: true };
   }
   return analyze(tree.body ?? []);
 }
@@ -182,6 +189,7 @@ export function apply(s: Summary, args: Val[], kw: [string, Val][], star: boolea
       else if (s.kwarg && v) env.set(s.kwarg, join(env.get(s.kwarg) ?? null, extend(v, ELEMS)));
     }
   }
+  for (const [p, v] of s.defaults) if (!env.has(p)) env.set(p, v);
   const sub = (c: Chain): Chain[] => {
     if (!("p" in c.root)) return [c];
     const v = env.get(c.root.p);
@@ -201,6 +209,7 @@ function analyze(body: any[]): Analysis {
   const top: Scope = { names: new Map(), locals: new Set(), fns: new Map(), parent: null, returns: null };
   const topFns: [string, Summary][] = [];
   let fx: Effect[] = [];
+  let impure = false;
 
   const resolve = (name: string, scope: Scope): Chain[] => {
     for (let s: Scope | null = scope; s; s = s.parent) {
@@ -335,6 +344,7 @@ function analyze(body: any[]): Analysis {
       if (own) {
         // (a function this cell defines: its summary, applied to these arguments)
         const r = apply(own, args, kw, star);
+        if (own.impure) impure = true;
         fx.push(...r.effects);
         mutRet(r.returns);
         return r.returns.length ? r.returns : null;
@@ -360,6 +370,8 @@ function analyze(body: any[]): Analysis {
           return v;
         }
         if (f.id === "next" && args[0]) return extend(args[0], ANY);
+        // (I/O, or code run that the analysis doesn't follow: map's and filter's function, a key function)
+        if (f.id === "open" || f.id === "map" || f.id === "filter" || kw.some(([n]) => n === "key" || n === "file")) impure = true;
         if (f.id === "map") { escape(args); return null; }
         if (PURE.has(f.id)) return null;
       }
@@ -396,9 +408,16 @@ function analyze(body: any[]): Analysis {
         return null;
       }
       if (!recv) {
-        walk(f.value, scope);
-        for (const x of chainsIn(f.value, scope)) fx.push({ k: "esc", c: x });
-        fx.push({ k: "call", f: null, args, kw, ...(ret ? { ret } : {}) });
+        // (a method of a new object: a read of it is nothing; a change of it, or a method the analysis doesn't know,
+        // changes what it is, which may be a package's (the result of an accessor): a change at that path)
+        const known = READS.has(f.attr) || MUTATES.has(f.attr);
+        if (!known) impure = true;
+        if (f.value?._type === "Call") callValue(f.value, scope, READS.has(f.attr) ? undefined : []);
+        else {
+          walk(f.value, scope);
+          if (!READS.has(f.attr)) for (const x of chainsIn(f.value, scope)) fx.push({ k: known ? "mut" : "esc", c: x });
+        }
+        if (!READS.has(f.attr)) escape(all);
         return null;
       }
       fx.push({ k: "call", f: recv, m: f.attr, args, kw, ...(ret ? { ret } : {}) });
@@ -428,6 +447,16 @@ function analyze(body: any[]): Analysis {
     assign(t, valueOf(valueNode, scope), scope);
   };
 
+  // (defaults are evaluated where the function is defined: the last positional parameters', the keyword-only ones')
+  const defaultsOf = (args: any, scope: Scope): [string, Val][] => {
+    if (!args) return [];
+    const out: [string, Val][] = [];
+    const positional = [...(args.posonlyargs ?? []), ...(args.args ?? [])];
+    const d = args.defaults ?? [];
+    d.forEach((e: any, i: number) => { const p = positional[positional.length - d.length + i]; if (p) out.push([p.arg, valueOf(e, scope)]); });
+    (args.kwonlyargs ?? []).forEach((a: any, i: number) => { const e = args.kw_defaults?.[i]; if (e) out.push([a.arg, valueOf(e, scope)]); });
+    return out;
+  };
   const summarize = (node: any, scope: Scope): Summary => {
     const inner: Scope = { names: new Map(), locals: new Set(), fns: new Map(), parent: scope, returns: [] };
     const args = node.args;
@@ -436,12 +465,14 @@ function analyze(body: any[]): Analysis {
     const vararg = args?.vararg?.arg ?? null, kwarg = args?.kwarg?.arg ?? null;
     for (const p of [...params, vararg, kwarg]) if (p) { inner.locals.add(p); inner.names.set(p, [{ root: { p }, path: [] }]); }
     bound(node.body, inner.locals);
-    const outer = fx;
+    const outer = fx, outerImpure = impure;
     fx = [];
+    impure = false;
     walk(node.body, inner);
-    const effects = fx;
+    const effects = fx, own = impure;
     fx = outer;
-    return { params, vararg, kwarg, effects, returns: inner.returns ?? [] };
+    impure = outerImpure;
+    return { params, vararg, kwarg, defaults: defaultsOf(node.args, scope), impure: own, effects, returns: inner.returns ?? [] };
   };
 
   const walk = (n: any, scope: Scope): void => {
@@ -452,8 +483,10 @@ function analyze(body: any[]): Analysis {
       case "FunctionDef": case "AsyncFunctionDef": {
         walk([n.decorator_list, n.args?.defaults, n.args?.kw_defaults], scope);
         const s = summarize(n, scope);
-        scope.fns.set(n.name, s);
         scope.names.set(n.name, scope.names.get(n.name) ?? []);
+        // (a decorated function is whatever its decorator returns: no summary; its calls are unresolved)
+        if (n.decorator_list?.length) { impure = true; return; }
+        scope.fns.set(n.name, s);
         if (scope === top) topFns.push([n.name, s]);
         return;
       }
@@ -463,6 +496,7 @@ function analyze(body: any[]): Analysis {
         return;
       case "ClassDef": {
         walk([n.decorator_list, n.bases, n.keywords], scope);
+        if (n.decorator_list?.length || n.keywords?.length) impure = true;
         const inner: Scope = { names: new Map(), locals: new Set(), fns: new Map(), parent: scope, returns: null };
         bound(n.body, inner.locals);
         for (const m of n.body) {
@@ -470,7 +504,8 @@ function analyze(body: any[]): Analysis {
             walk([m.decorator_list, m.args?.defaults, m.args?.kw_defaults], inner);
             // (methods see the enclosing scope, not the class body's names)
             const s = summarize(m, scope);
-            if (scope === top) topFns.push([`${n.name}.${m.name}`, s]);
+            if (m.decorator_list?.length) impure = true;
+            else if (scope === top) topFns.push([`${n.name}.${m.name}`, s]);
           } else walk(m, inner);
         }
         return;
@@ -507,6 +542,8 @@ function analyze(body: any[]): Analysis {
         valueOf(n, scope);
         return;
       case "With": case "AsyncWith":
+        // (a context manager's own code runs: not followed)
+        impure = true;
         for (const it of n.items) { walk(it.context_expr, scope); assign(it.optional_vars, null, scope); }
         walk(n.body, scope);
         return;
@@ -540,5 +577,5 @@ function analyze(body: any[]): Analysis {
     else if (t?._type === "Tuple" || t?._type === "List") for (const x of t.elts) walkTarget(x, scope);
   };
   walk(body, top);
-  return { effects: fx, fns: topFns };
+  return { effects: fx, fns: topFns, impure };
 }

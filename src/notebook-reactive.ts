@@ -196,7 +196,7 @@ export interface ExecResult {
   interrupted?: boolean;
   // (refused: the workspace module files an automatic run was refused, web/worker.ts's import rule)
   // (sets: the packages whose module state (attributes) the run set, web/worker.ts noteSets)
-  files?: { reads: string[]; writes: string[]; imports?: string[]; roots?: string[]; moduleCache?: CachedModule[]; refused?: string[]; sets?: string[]; unsure?: string[] };
+  files?: { reads: string[]; writes: string[]; imports?: string[]; roots?: string[]; moduleCache?: CachedModule[]; refused?: string[]; sets?: string[]; impure?: boolean };
   /** whether it showed a value (its last expression's): undefined when the kernel doesn't say (a remote one) */
   shown?: boolean;
   notRun?: "skip" | "wait";
@@ -278,7 +278,7 @@ export class Reactive {
   private moduleStale = new Map<string, Set<string>>();
   // The packages each cell's code was seen to set state on (files.sets), kept while its code is the same: a rerun
   // that sets the same value again changes nothing the worker can see, but the code still sets it.
-  private moduleSets = new Map<string, { source: string; roots: Set<string>; unsure: Set<string> }>();
+  private moduleSets = new Map<string, { source: string; roots: Set<string>; impure: boolean }>();
   /** the cells that showed a value in their last run (the output names' edges) */
   shown = new Set<string>();
   /** ms of automatic runs allowed after an action; Infinity = autorun, 0 = lazy */
@@ -564,7 +564,7 @@ export class Reactive {
       const io = this.files.get(id);
       // (a cell that set state on the package, or may have, without importing it here: its state is gone with it)
       const known = this.knownEffects(id);
-      const affected = [...new Set([...(io?.roots ?? []), ...known.sets, ...known.unsure])].filter((r) => roots.has(r));
+      const affected = [...new Set([...(io?.roots ?? []), ...known.touches])].filter((r) => roots.has(r));
       if (!affected.length && !io?.imports?.some((p) => changed.has(p))) continue;
       hold(id, affected);
       importers.push(id);
@@ -589,49 +589,42 @@ export class Reactive {
     return stale;
   }
 
-  // An import can depend on state an earlier cell set on the package
-  // (`config.rate = 2`, through any alias) without reading any of its names.
-  // Until each runs, link each user of an evicted package to the last stale
-  // cell above it, in Run stale order, whose code was seen to SET state on it
-  // (the worker says which: files.sets; moduleSets). A cell that only imports or reads
-  // from the package is never such a requirement: running one importer must
-  // not run an independent one (Codex's HOLD at ca0e7dea). These are
-  // upstream requirements for an explicit run only, never edges that
-  // trigger automatic runs; a manual setter is never run through them
-  // (mutateAndRun, upstream).
-  //
-  // A cell the worker is UNSURE about (it may change the package: its objects
-  // handed to code the analysis can't see into) is never run implicitly
-  // either: a later user of the package that would depend on it is stopped
-  // (unsure: the cell and the package), and stays stale.
+  // The coordinator's rule (round 11). A manual run of a cell that needs an
+  // evicted package rebuilt may depend on state earlier cells put into it,
+  // without reading any of their names. Each earlier stale cell that touches
+  // the package other than by a provable read (the worker says which:
+  // files.sets) is a requirement: if it is provably free of side effects
+  // (files.impure absent: no I/O, nothing the analysis can't see into) it
+  // runs first; otherwise the run stops and stays stale, saying so
+  // (blocked: the cell and the package), as do its dependents. A cell that
+  // only reads the package is never one, even if it writes files: running
+  // one importer never runs an independent one (Codex's HOLD at ca0e7dea).
+  // These are requirements of an explicit run only, never edges that
+  // trigger automatic runs; Run stale and Run all run everything, the
+  // person's choice; a manual cell is never run through them.
   private moduleParents(): Map<string, Set<string>> {
     return this.moduleRequirements().parents;
   }
-  private moduleRequirements(): { parents: Map<string, Set<string>>; unsure: Map<string, [string, string]> } {
-    const parents = new Map<string, Set<string>>(), last = new Map<string, string>();
-    const unsure = new Map<string, [string, string]>(), unsureBy = new Map<string, string>();
-    if (!this.moduleStale.size) return { parents, unsure };
+  private moduleRequirements(): { parents: Map<string, Set<string>>; blocked: Map<string, [string, string]> } {
+    const parents = new Map<string, Set<string>>(), blocked = new Map<string, [string, string]>();
+    const touching = new Map<string, string[]>();
+    if (!this.moduleStale.size) return { parents, blocked };
     for (const id of this.graph.order(this.stale)) {
       const roots = this.moduleStale.get(id);
       if (!roots) continue;
-      for (const root of roots) {
-        const prev = last.get(root);
-        if (prev !== undefined) (parents.get(id) ?? parents.set(id, new Set()).get(id)!).add(prev);
-        const maybe = unsureBy.get(root);
-        if (maybe !== undefined && !unsure.has(id)) unsure.set(id, [maybe, root]);
+      for (const root of roots) for (const prev of touching.get(root) ?? []) {
+        if (!this.knownEffects(prev).impure) (parents.get(id) ?? parents.set(id, new Set()).get(id)!).add(prev);
+        else if (!blocked.has(id)) blocked.set(id, [prev, root]);
       }
       const known = this.knownEffects(id);
-      for (const root of roots) {
-        if (known.sets.has(root)) last.set(root, id);
-        else if (known.unsure.has(root) && !unsureBy.has(root)) unsureBy.set(root, id);
-      }
+      for (const root of roots) if (known.touches.has(root)) touching.set(root, [...(touching.get(root) ?? []), id]);
     }
-    return { parents, unsure };
+    return { parents, blocked };
   }
   // (what a cell's code, as it is now, was seen to do to packages)
-  private knownEffects(id: string): { sets: Set<string>; unsure: Set<string> } {
+  private knownEffects(id: string): { touches: Set<string>; impure: boolean } {
     const known = this.moduleSets.get(id);
-    return known && known.source === this.registered.get(id)?.source ? { sets: known.roots, unsure: known.unsure } : { sets: new Set(), unsure: new Set() };
+    return known && known.source === this.registered.get(id)?.source ? { touches: known.roots, impure: known.impure } : { touches: new Set(), impure: false };
   }
 
   /** External file changes rerun data readers within budget, unless the notebook is parked. */
@@ -991,9 +984,9 @@ export class Reactive {
     // As Run all has it, that cell runs before the cells that need it, in its place; only the person's own Run of it
     // (or Run stale, Run all, naming it) may run it. So a requested cell that needs it doesn't run on the package
     // without that state: its run stops, saying so, and stays stale; the action's other cells go on)
-    // (likewise a cell that may change the package's state, unsure: never run implicitly; a run that would depend on it
-    // stops and stays stale, saying so; Run stale or Run all, naming it, runs it)
-    const { parents: moduleParents, unsure } = this.moduleRequirements(), manualCells = new Set(cells.filter((c) => c.manual).map((c) => c.id));
+    // (likewise a cell that touches the package and isn't provably free of side effects: never run implicitly; a run that
+    // would depend on it stops and stays stale, saying so; Run stale or Run all, naming it, runs it)
+    const { parents: moduleParents, blocked } = this.moduleRequirements(), manualCells = new Set(cells.filter((c) => c.manual).map((c) => c.id));
     const cellNo = (id: string) => cells.findIndex((c) => c.id === id) + 1;
     const upstreamOf = (start: string[]) => {
       const ancestors = new Set(start);
@@ -1004,8 +997,8 @@ export class Reactive {
           if (!manualCells.has(p) || roots.has(p)) ancestors.add(p);
           else stop ??= `cell ${cellNo(p)} is run only by hand and must run first`;
         }
-        const maybe = unsure.get(id);
-        if (maybe && !roots.has(maybe[0])) stop ??= `cell ${cellNo(maybe[0])} may change ${maybe[1]} state; run it yourself or use Run stale`;
+        const maybe = blocked.get(id);
+        if (maybe && !roots.has(maybe[0])) stop ??= `cell ${cellNo(maybe[0])} may change ${maybe[1]} state and was not rerun because it has side effects (or can't be analyzed); run it yourself or use Run stale`;
       }
       return { ancestors, stop };
     };
@@ -1364,10 +1357,10 @@ export class Reactive {
       known = undefined;
       this.moduleSets.delete(id);
     }
-    if ((io?.sets?.length || io?.unsure?.length) && source !== undefined) {
-      known ??= { source, roots: new Set(), unsure: new Set() };
+    if (io?.sets?.length && source !== undefined) {
+      known ??= { source, roots: new Set(), impure: false };
+      if (io.impure) known.impure = true;
       for (const root of io?.sets ?? []) known.roots.add(root);
-      for (const root of io?.unsure ?? []) known.unsure.add(root);
       this.moduleSets.set(id, known);
     }
     // The cache belongs to the interpreter, even if the cell that loaded
@@ -1378,7 +1371,7 @@ export class Reactive {
       io = cell;
     }
     const prev = this.files.get(id);
-    if (io?.reads.length || io?.writes.length || io?.imports?.length || io?.roots?.length || io?.sets?.length || io?.unsure?.length) this.files.set(id, io);
+    if (io?.reads.length || io?.writes.length || io?.imports?.length || io?.roots?.length || io?.sets?.length) this.files.set(id, io);
     else this.files.delete(id);
     if (io?.reads.length || io?.writes.length || prev?.reads.length || prev?.writes.length) this.graph.setFiles(this.files);
     if (!io?.writes.length) return;

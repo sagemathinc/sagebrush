@@ -156,16 +156,17 @@ R.loader.admit = (name: string, path: string, source: string) => {
   }
   if (!loadedExplicitly.has(key)) refuse(name, path, everLoaded.has(path));
 };
-// What a run may have done to package state (rounds 8-10), three ways: a DEFINITE SETTER of a package (`sets`: a
-// certain change to it or to a mutable object reachable from it, through any alias, in the cell or in a function it
-// calls whose source the analysis reads), UNSURE about it (`unsure`: such an object handed to code the analysis can't
-// see into, a call of the package's own code it can't read), or neither: a reader. Read from the cell's code
-// (src/module-setters.ts), never from whether a value changed; each chain followed here after the run without running
-// any Python (own attributes, class attributes, constant dict keys, list indices). A str, int, float, bytes, frozenset
-// or tuple of immutables never counts; a method of an object that isn't a package's (`f.write(...)`) never counts by
-// itself. The scheduler pulls a definite setter into a manual run that needs it, and stops a run that would depend on
-// an unsure cell, leaving it stale (src/notebook-reactive.ts moduleParents).
-let sets = new Set<string>(), unsure = new Set<string>();
+// What a run may have done to package state (rounds 8-11). `sets`: the packages the cell touches other than by a
+// provable read (a change to the package or to a mutable object reachable from it, through any alias, in the cell or
+// in a function it calls; or such an object handed to code the analysis can't see into; or anything it can't
+// resolve). `impure`: the cell may have side effects outside memory (I/O: open, print to a file, any call the analysis
+// has no summary of) or does something it can't see into. Read from the cell's code (src/module-setters.ts), never
+// from whether a value changed; each chain followed here after the run without running any Python (own attributes,
+// stored class attributes, constant dict keys, list indices). A str, int, float, bytes, frozenset or tuple of
+// immutables never counts; a method of an object that isn't a package's (`f.write(...)`) never touches one.
+// The scheduler may run a touching cell implicitly (for a manual run that needs the package rebuilt) only if it is
+// pure; otherwise that run stops and stays stale (src/notebook-reactive.ts moduleRequirements).
+let sets = new Set<string>(), unsure = new Set<string>(), impure = false;
 let runCode: { code: string; sage: boolean; python: boolean; scoped: [string, string][] } | null = null;
 const IMMUTABLE = new Set(["str", "int", "float", "bool", "complex", "bytes", "frozenset", "NoneType", "range", "ellipsis", "NotImplementedType"]);
 const REACH_LIMIT = 50000, CALL_DEPTH = 8;
@@ -180,7 +181,8 @@ function mutableValue(v: any, depth = 0): boolean {
 }
 function noteSets() {
   if (!runCode) return;
-  const an: Analysis = runCode.python ? moduleEffects(runCode.code, { sage: runCode.sage }) : { effects: [{ k: "all" }], fns: [] };
+  const an: Analysis = runCode.python ? moduleEffects(runCode.code, { sage: runCode.sage }) : { effects: [{ k: "all" }], fns: [], impure: true };
+  impure = an.impure;
   const main = R.sysModules.$m.get("__main__");
   const own = (o: any, k: string) => o !== null && (typeof o === "object" || typeof o === "function") && Object.prototype.hasOwnProperty.call(o, k) && !k.startsWith("$");
   // (a name page-order scoping renamed runs under its new name: xʹ2 for x)
@@ -310,7 +312,7 @@ function noteSets() {
     const rooted = (c: Chain): Chain => inModule !== null && "g" in c.root ? { root: { m: inModule }, path: [{ a: c.root.g }, ...c.path] } : c;
     const rootedVal = (v: Val): Val => v && v.map(rooted);
     for (const e of effects) {
-      if (e.k === "all") { touched(unsure); if (inModule) unsure.add(inModule.split(".")[0]); continue; }
+      if (e.k === "all") { impure = true; touched(unsure); if (inModule) unsure.add(inModule.split(".")[0]); continue; }
       if (e.k === "mut") { setOf(rooted(e.c)); continue; }
       if (e.k === "esc") { escOf(rooted(e.c)); continue; }
       const args = e.args.map(rootedVal), kw = e.kw.map(([n, v]) => [n, rootedVal(v)] as [string, Val]);
@@ -318,27 +320,40 @@ function noteSets() {
       const run = (fn: any, self: Chain[] | null) => {
         const found = summaryOf(fn);
         if (!found) return false;
-        if (depth >= CALL_DEPTH) { touched(unsure); return true; }
+        if (depth >= CALL_DEPTH) { impure = true; touched(unsure); return true; }
+        if (found.s.impure) impure = true;
         const r = apply(found.s, self ? [self, ...args] : args, kw, false);
         classify(r.effects, depth + 1, found.module);
-        if (e.ret) for (const c of r.returns) setOf({ root: c.root, path: [...c.path, ...e.ret] });
+        // (what it returns, in its own module's terms: a package function's globals are its module's)
+        const moduleTerms = (c: Chain): Chain => found.module !== null && "g" in c.root ? { root: { m: found.module }, path: [{ a: c.root.g }, ...c.path] } : c;
+        if (e.ret) for (const c of r.returns.map(moduleTerms)) setOf({ root: c.root, path: [...c.path, ...e.ret] });
         return true;
       };
-      if (e.f === null || !e.f.length) {
-        // (a method of a new object, a call's result: what it is given may be changed; the receiver's own chains are
-        // escaped where the code made it)
+      if (e.f === null) {
+        // (a callee the code computes (a call's result, ...): anything may happen, to any package the run touched)
+        impure = true;
+        touched(unsure);
+        escapeArgs();
+        continue;
+      }
+      if (!e.f.length) {
+        // (a local the analysis has no value for: code it can't see)
+        impure = true;
         escapeArgs();
         continue;
       }
       for (const fc of e.f.map(rooted)) {
         const r = follow(fc);
         if (!r || r.rest.length) {
+          impure = true;
           if (r?.pkg != null) unsure.add(r.pkg);
           escapeArgs();
           continue;
         }
+        // (a call the analysis has no summary of: code it can't see into)
         if (e.m === undefined) {
           if (run(r.v, null)) continue;
+          impure = true;
           // (the package's code the analysis can't read: a class, a builtin it holds; a notebook function it has no
           // summary of, which may change any package through its globals)
           if (r.pkg !== null) unsure.add(r.pkg);
@@ -349,6 +364,7 @@ function noteSets() {
         // a method: a module's function, or a method of an object's class
         const fn = own(r.v, e.m) ? r.v[e.m] : typeName(r.v) === "module" ? undefined : lookupType(isType(r.v) ? r.v : typeOf(r.v), e.m);
         if (run(fn, wsModule(r.v) || isType(r.v) ? null : [fc])) continue;
+        impure = true;
         if (r.pkg !== null) unsure.add(r.pkg);
         escapeArgs();
       }
@@ -356,8 +372,9 @@ function noteSets() {
   };
   classify(an.effects, 0, null);
   if (overflow) touched(unsure);
-  // (a definite setter is pulled in; unsure only where it isn't one)
-  for (const r of sets) unsure.delete(r);
+  // (round 11: one kind: a package the cell touches other than by a provable read)
+  for (const r of unsure) sets.add(r);
+  unsure.clear();
 }
 function admitCached(m: any, name: string) {
   const srcs = moduleSources.get(m);
@@ -514,6 +531,7 @@ const session = notebookSession((m) => postMessage(m), {
       refused = new Map();
       sets = new Set();
       unsure = new Set();
+      impure = false;
       runCode = typeof m.code === "string" && m.mangle ? { code: m.code, sage: !!m.sage, python: !(m.magma || m.matlab || m.r), scoped: m.scoped && typeof m.scoped === "object" ? Object.entries(m.scoped).filter((e): e is [string, string] => typeof e[1] === "string") : [] } : null;
       found = new Set();
       imports = new Set();
@@ -539,10 +557,10 @@ const session = notebookSession((m) => postMessage(m), {
         ...(sources.size ? { sources: [...sources] } : {}),
         ...(refused.size ? { refused: [...refused.keys()] } : {}),
         ...(sets.size ? { sets: [...sets] } : {}),
-        ...(unsure.size ? { unsure: [...unsure] } : {}),
+        ...(sets.size && impure ? { impure: true } : {}),
       };
       cacheChanged = false;
-      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache || refused.size || sets.size || unsure.size ? { files } : {}) };
+      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache || refused.size || sets.size ? { files } : {}) };
     },
   },
 });
