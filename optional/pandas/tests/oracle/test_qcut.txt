@@ -231,6 +231,14 @@ Categories (2, int64): [20 < 10]
 Index([0.5, 1.5], dtype='float64')
 == labels-array
 ([0, 0, 0, 0, 0, 1, 1, 1, 1], ['7', '8'], True, 'int8')
+== labels-object-rounded
+([-1, -1, 1, 1], ['9007199254740992.0', '1.5'], True, 'int8')
+== labels-object-rounded-last
+([0, 0, -1, -1], ['1.5', '9007199254740992.0'], True, 'int8')
+== labels-object-mixed
+([0, 0, 1, 1], ['1.0', '2.5'], True, 'int8')
+== labels-object-bool
+([0, 0, 1, 1], ['True', '2'], True, 'int8')
 == labels-index
 ([0, 0, 0, 0, 0, 1, 1, 1, 1], ['x', 'y'], True, 'int8')
 == labels-tuple
@@ -246,6 +254,30 @@ Interval(-0.001, 8.0, closed='right')
 (np.float64(-0.001), np.float64(8.0), 'right', np.float64(3.9995), np.float64(8.001), False, True, True, False)
 == interval-contains
 (False, True, True, False)
+== interval-contains-bool
+(True, False, True, False, True)
+== interval-contains-interval
+[True, False, True, False, True, True, True, True, True, False, False, False, False, True, True]
+== interval-contains-str
+!! TypeError: '<' not supported between instances of 'int' and 'str'
+== interval-contains-array
+(True, False)
+== interval-contains-array-1
+!! TypeError: only 0-dimensional arrays can be converted to Python scalars
+== interval-contains-array-1-out
+!! TypeError: only 0-dimensional arrays can be converted to Python scalars
+== interval-contains-array-2
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== interval-contains-short-circuit
+False
+== interval-contains-subclass
+True
+== interval-contains-le
+True
+== interval-contains-open-right
+[False, True, False, True]
+== interval-contains-decimal
+['TypeError: argument must be an integer', False, 'TypeError: argument must be an integer', 'TypeError: argument must be an integer', True, 'TypeError: argument must be an integer', True, True]
 == interval-eq
 True
 == interval-hash
@@ -257,6 +289,30 @@ Interval(0, 5, closed='both')
 == interval-new-bad
 !! ValueError: left side of interval must be <= right side
 == interval-new-closed
+!! ValueError: invalid option for 'closed': up
+== interval-new-bools
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-int-bool
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-bool-float
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-np-bool
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-strs
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-none
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-complex
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-timestamp-str
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-bool-closed-bad
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-strs-closed-bad
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-reversed-closed-bad
+!! ValueError: invalid option for 'closed': up
+== interval-new-timestamps-closed-bad
 !! ValueError: invalid option for 'closed': up
 == interval-isinstance
 True
@@ -433,11 +489,37 @@ You can drop duplicate edges by setting the 'duplicates' kwarg
 !! ValueError: Bin labels must be one fewer than the number of bin edges
 == bad-labels-dup
 !! ValueError: labels must be unique if ordered=True; pass ordered=False for duplicate labels
+== bad-labels-0d
+!! ValueError: Bin labels must either be False, None or passed in as a list-like argument
+== bad-labels-nan
+!! ValueError: labels must be unique if ordered=True; pass ordered=False for duplicate labels
+== bad-labels-nan-count
+!! ValueError: labels must be unique if ordered=True; pass ordered=False for duplicate labels
+== bad-labels-nan-object
+!! ValueError: labels must be unique if ordered=True; pass ordered=False for duplicate labels
+== bad-labels-nan-object-count
+!! ValueError: labels must be unique if ordered=True; pass ordered=False for duplicate labels
+== bad-labels-nan-array
+!! ValueError: Categorical categories cannot be null
+== bad-labels-none
+!! ValueError: Categorical categories cannot be null
+== bad-labels-2d
+!! TypeError: cannot use 'numpy.ndarray' as a set element (unhashable type: 'numpy.ndarray')
+== bad-labels-2d-empty
+!! ValueError: Bin labels must be one fewer than the number of bin edges
+== bad-labels-dup-ne
+!! ValueError: labels must be unique if ordered=True; pass ordered=False for duplicate labels
+== bad-labels-unhashable
+!! TypeError: cannot use 'UnhashableFloat' as a set element (unhashable type: 'UnhashableFloat')
+== bad-labels-nested
+!! TypeError: cannot use 'list' as a set element (unhashable type: 'list')
 == bad-q-zero
 !! ValueError: `q` should be a positive integer.
 == bad-q-float
 !! ValueError: `q` should be a positive integer or list-like of quantiles.
 == bad-q-str
+!! ValueError: `q` should be a positive integer or list-like of quantiles.
+== bad-q-0d
 !! ValueError: `q` should be a positive integer or list-like of quantiles.
 == bad-q-bool
 !! ValueError: `q` should be a positive integer or list-like of quantiles.
@@ -461,6 +543,62 @@ array([0, 0, 0, 2, 2, 2, 2, 2, 2])
 !! TypeError: unsupported operand type(s) for -: 'str' and 'str'
 == bad-strings-q
 !! ValueError: `q` should be a positive integer.
+== bad-ragged
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-mixed
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-deep
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (2, 2) + inhomogeneous part.
+== bad-ragged-q
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-strings-none
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== bad-strings-empty
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== bad-strings-none-index
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== bad-strings-none-q
+!! ValueError: `q` should be a positive integer.
+== bad-nested-wide
+!! ValueError: Input array must be 1 dimensional
+== bad-ragged-wide
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (2, 1) + inhomogeneous part.
+== bad-ragged-empty-0d
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-deep-empty
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-0d-list
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-list-0d
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-array-list
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-tuples
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-nested-empty
+!! ValueError: Input array must be 1 dimensional
+== bad-nested-empty-array
+!! ValueError: Input array must be 1 dimensional
+== bad-nested-series
+!! ValueError: Input array must be 1 dimensional
+== bad-nested-index
+!! ValueError: Input array must be 1 dimensional
+== bad-nested-categorical
+!! ValueError: Input array must be 1 dimensional
+== bad-ragged-series
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-deep-series
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (2, 1) + inhomogeneous part.
+== bad-ragged-huge-range
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-empty-2d
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (2, 0) + inhomogeneous part.
+== bad-strings-empty-q-empty
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== bad-strings-none-q-empty
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== bad-strings-empty-q-one
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
 == bad-scalar
 !! ValueError: Input array must be 1 dimensional
 == bad-str-x
@@ -489,6 +627,10 @@ Categories (2, interval[float64, right]): [(-0.001, 1.5] < (1.5, 3.0]]
 Index([0.0, 1.5, 3.0], dtype='object')
 == object-ints-retbins
 Index([1.0, 2.0, 3.0], dtype='object')
+== object-ints-retbins-list-labels
+Index([1.0, 2.0, 3.0], dtype='object')
+== list-retbins-array-labels
+array([1., 2., 3.])
 == object-bools
 (0       (0.5, 1.0]
 1    (-0.001, 0.5]
@@ -632,6 +774,26 @@ True
 !! ValueError: Storage must be 'python' or 'pyarrow'. Got disk instead.
 == str-dtype-bad-na
 !! ValueError: 'na_value' must be np.nan or pd.NA, got 0
+== str-dtype-float32-nan
+!! ValueError: 'na_value' must be np.nan or pd.NA, got nan
+== str-dtype-float32-one
+!! ValueError: 'na_value' must be np.nan or pd.NA, got 1.0
+== str-dtype-float64-nan
+True
+== str-dtype-float-subclass-nan
+True
+== str-dtype-bad-na-str
+!! ValueError: 'na_value' must be np.nan or pd.NA, got x
+== str-dtype-bad-na-none
+!! ValueError: 'na_value' must be np.nan or pd.NA, got None
+== str-dtype-bad-na-complex
+!! ValueError: 'na_value' must be np.nan or pd.NA, got (nan+0j)
+== str-dtype-bad-na-float32-tenth
+!! ValueError: 'na_value' must be np.nan or pd.NA, got 0.10000000149011612
+== str-dtype-bad-na-0d-float32
+!! ValueError: 'na_value' must be np.nan or pd.NA, got 0.10000000149011612
+== str-dtype-bad-na-format-only
+!! ValueError: 'na_value' must be np.nan or pd.NA, got format view
 == str-dtype-no-args
 (['x'], True)
 == object-numpy-bools

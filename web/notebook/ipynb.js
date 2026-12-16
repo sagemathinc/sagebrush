@@ -81,7 +81,13 @@ export function fromFile(name, text, mode = "python") {
   const marker = lang === "matlab" ? /^%%(.*)$/ : lang === "magma" ? /^(?:#|\/\/) ?%%(.*)$/ : /^# ?%%(.*)$/;
   const comment = lang === "matlab" ? /^% ?/ : lang === "magma" ? /^(?:#|\/\/) ?/ : /^# ?/;
   let lines = text.split("\n");
-  if (lang !== "matlab" && lang !== "magma" && /^# ---\s*$/.test(lines[0])) {
+  // a "#!" first line is notebook metadata (jupytext's "executable"), not a cell; toScript writes it back.  (A coding line is the cell's, as before: never metadata, never written by
+  // toScript, which writes UTF-8 whatever a line declared)
+  const jupytext = {};
+  if (lang !== "matlab" && lang !== "magma" && /^#!/.test(lines[0])) jupytext.executable = lines.shift().slice(2);
+  // (after a "#!" line the header is the first cell's text, as before #6136: its YAML (formats, kernelspec) isn't read into
+  //  the notebook's metadata, so dropping it would lose them; Codex on #10612)
+  if (lang !== "matlab" && lang !== "magma" && !("executable" in jupytext) && /^# ---\s*$/.test(lines[0])) {
     const end = lines.findIndex((l, i) => i > 0 && /^# ---\s*$/.test(l));
     // (jupytext's: its YAML names "jupyter:"; any other "# ---" block (a licence banner) is the script's own)
     if (end > 0 && lines.slice(1, end).every((l) => /^#/.test(l)) && lines.slice(1, end).some((l) => /^# ?jupyter:\s*$/.test(l))) lines = lines.slice(end + 1);
@@ -108,7 +114,7 @@ export function fromFile(name, text, mode = "python") {
   for (const c of cells) { c.code = c.code.replace(/\n+$/, "").replace(/^\n+/, ""); c.id = cellId(); }
   const kept = cells.filter((c, i) => c.code || c.marked || i === 0);
   for (const c of kept) delete c.marked;
-  return { name: base, mode: lang, cells: kept };
+  return { name: base, mode: lang, cells: kept, ...(Object.keys(jupytext).length ? { metadata: { jupytext } } : {}) };
 }
 
 /** A script's file for a notebook of `mode`: its extension and type (the extension fromFile reads back as that
@@ -131,5 +137,8 @@ export function toScript(doc) {
   // other lines, as text)
   const esc = (l) => (doc.mode !== "matlab" && /^ *%%(?=\s|$)/.test(l) ? " " + l : l);
   const commented = (code) => code.split("\n").map((l) => (l ? cm + " " + esc(l) : cm)).join("\n");
-  return doc.cells.map((c) => (c.type === "markdown" || c.type === "raw" ? `${mark} [${c.type}]\n` + commented(c.code) : mark + "\n" + c.code)).join("\n\n") + "\n";
+  // (a "#!" line fromFile read, or a notebook's jupytext "executable", first, as jupytext writes it; only if one line)
+  const x = cm === "#" ? doc.metadata?.jupytext?.executable : undefined;
+  const head = typeof x === "string" && !/[\r\n]/.test(x) ? `#!${x}\n` : "";
+  return head + doc.cells.map((c) => (c.type === "markdown" || c.type === "raw" ? `${mark} [${c.type}]\n` + commented(c.code) : mark + "\n" + c.code)).join("\n\n") + "\n";
 }

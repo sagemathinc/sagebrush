@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import ts from 'typescript-api';
 import worker, { route, ghPolicy, MIME, DEFAULT_CACHE_CONTROL as WORKER_DEFAULT } from './worker.mjs';
 import * as deployEntry from './entry.mjs';
 import { mockEnabled } from './mock.js';
@@ -18,6 +19,42 @@ import { readReleases, agentsReleases, RETIRED_RELEASES } from '../../scripts/pr
 import { readCredentials, parseCredentials, SECRET_PATH } from '../../scripts/preview/credentials.mjs';
 import { chmodSync } from 'node:fs';
 
+// The R2 binding -> bucket pairs, sorted, of wrangler.jsonc (parsed as JSONC), of cloudflare.config.ts (parsed by
+// TypeScript: what the config evaluates to, whatever its comments, quotes or line breaks; a bindings.r2 call it can't
+// read, or that isn't in defineConfig's worker.env, is listed as such, so it fails the comparison) and of the deploy
+// guide's binding summary (its `A` -> `B` code-span pairs).
+function wranglerBuckets(text) {
+  const { config, error } = ts.parseConfigFileTextToJson('wrangler.jsonc', text);
+  assert.equal(error, undefined, 'wrangler.jsonc parses');
+  return (config.r2_buckets ?? []).map(b => `${b.binding} -> ${b.bucket_name}`).sort();
+}
+function configBuckets(text) {
+  const found = [];
+  const literal = n => n && (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isIdentifier(n)) ? n.text : null;
+  // (the object literal o is the value of `key:` in an object literal, returned; else null)
+  const valueOf = (o, key) => ts.isObjectLiteralExpression(o) && ts.isPropertyAssignment(o.parent) && o.parent.initializer === o && literal(o.parent.name) === key ? o.parent.parent : null;
+  // (only defineConfig({ worker: { env: { ... } } }) is deployed: a binding anywhere else, or spread into env, isn't wired)
+  const isEnv = o => { const w = valueOf(o, 'env') && valueOf(valueOf(o, 'env'), 'worker'); return !!w && ts.isCallExpression(w.parent) && w.parent.expression.getText() === 'defineConfig' && w.parent.arguments[0] === w; };
+  const visit = n => {
+    if (ts.isSpreadAssignment(n) && isEnv(n.parent)) found.push(`unreadable: ${n.getText()}`);
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.expression.getText() === 'bindings' && n.expression.name.text === 'r2') {
+      const [arg, ...rest] = n.arguments;
+      const props = arg && ts.isObjectLiteralExpression(arg) ? arg.properties : [];
+      const name = props.length === 1 && ts.isPropertyAssignment(props[0]) && literal(props[0].name) === 'name' && !ts.isIdentifier(props[0].initializer) ? literal(props[0].initializer) : null;
+      const binding = ts.isPropertyAssignment(n.parent) && n.parent.initializer === n && isEnv(n.parent.parent) ? literal(n.parent.name) : null;
+      found.push(binding && name && !rest.length ? `${binding} -> ${name}` : `unreadable: ${n.parent.getText()}`);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(ts.createSourceFile('cloudflare.config.ts', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS));
+  return found.sort();
+}
+function guideBuckets(text) {
+  const summary = /two native bucket bindings[\s\S]*?It has no secret bindings/.exec(text);
+  assert.ok(summary, "the guide's binding summary");
+  // (two code spans joined by any arrow-like connector are a pair; one not written `A` -> `B` is listed as is, so it fails)
+  return [...summary[0].matchAll(/`([^`]+)`(\s*[^\w\s`,.;:()]+\s*)`([^`]+)`/g)].map(m => m[2] === ' -> ' ? `${m[1]} -> ${m[3]}` : m[0]).sort();
+}
 function bucket(entries) {
   const calls = [];
   return { calls, async get(key) {
@@ -61,12 +98,13 @@ test("the agents host serves a release tarball from sagebrush-releases first, th
   assert.deepEqual(releases.calls, [], 'only the agents host, only agents/sagebrush-agent-X.Y.Z.tgz');
   assert.equal((await get(`https://agents.sagebrush.cloud/agents/${tgz}.bak`, { PREVIEWS: previews, RELEASES: releases })).status, 404, 'a name past the release (.tgz.bak) is not the release');
   // (the deploy guide and the config name both bindings, for the security review that gates the deploy)
-  assert.match(readFileSync(new URL('./README.md', import.meta.url), 'utf8'), /two native bucket bindings[\s\S]*`RELEASES` -> `sagebrush-releases`/);
+  // (every binding -> bucket pair of both deploy configs, and only those, in the guide's binding summary)
+  const deployed = wranglerBuckets(readFileSync(new URL('./wrangler.jsonc', import.meta.url), 'utf8'));
+  assert.deepEqual(deployed, ['PREVIEWS -> sagebrush-preview', 'RELEASES -> sagebrush-releases']);
+  assert.deepEqual(configBuckets(readFileSync(new URL('./cloudflare.config.ts', import.meta.url), 'utf8')), deployed, 'cloudflare.config.ts binds what wrangler.jsonc binds');
+  assert.deepEqual(guideBuckets(readFileSync(new URL('./README.md', import.meta.url), 'utf8')), deployed, "the guide's binding summary names each deployed binding and its bucket");
   assert.equal(await (await get(`https://latex.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews, RELEASES: releases })).text(), 'latex copy');
   assert.equal(await (await get(`https://agents.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews })).text(), 'preview bytes');
-  // (the deployed configuration binds it)
-  assert.match(readFileSync(new URL('./cloudflare.config.ts', import.meta.url), 'utf8'), /RELEASES: bindings\.r2\(\{ name: "sagebrush-releases" \}\)/);
-  assert.match(readFileSync(new URL('./wrangler.jsonc', import.meta.url), 'utf8'), /\{ "binding": "RELEASES", "bucket_name": "sagebrush-releases" \}/);
 });
 
 test('host and path validation cannot cross preview prefixes', () => {
