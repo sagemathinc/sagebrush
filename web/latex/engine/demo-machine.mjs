@@ -163,6 +163,10 @@ export class Machine extends CoreMachine {
   // (a counter as LaTeX prints it, \the<counter>, read through: other \the's in it, \arabic, \alph, \Alph, \roman,
   //  \Roman of counters, each a mark with its value that the renderer's formats print (labelFill); anything else: its
   //  arabic value. \thesection.\arabic{exercise} is 1.1)
+  resetByRenderer(name) {
+    for (const p of RENDER_OWNED) if (!SECTIONS.has(p) && (this.getS("cl:" + p)?.data ?? []).includes(name)) return true;
+    return false;
+  }
   theText(name) {
     const val = (c) => { const r = this.counterReg(c); return r >= 0 ? this.regGet(r) : 0; };
     let t = "\\the" + name + " ";
@@ -694,11 +698,12 @@ export class Machine extends CoreMachine {
         const name = this.readArgString(); this.pushArg(name); f.call(this, t);
         if (STEP_FOLLOWED.has(name) && this.counterReg(name) >= 0) this.mark({ k: "ctrstep", name });
       }); }
-    //  (a counter the renderer numbers itself, a section's, an item's, an equation's, is left to it, as before)
+    //  (a counter the renderer numbers itself, a section's, an item's, an equation's, is left to it, as before; so is one
+    //  reset by such a counter other than a section's, [enumi] or [figure], whose value here doesn't follow the renderer's)
     { const f = core("refstepcounter");
       P.prim("refstepcounter", function (t) {
         const name = this.readArgString(); this.pushArg(name); f.call(this, t);
-        if (!RENDER_OWNED.has(name) && this.counterReg(name) >= 0) this.mark({ k: "rsc", name, num: this.theText(name) });
+        if (!RENDER_OWNED.has(name) && this.counterReg(name) >= 0 && !this.resetByRenderer(name)) this.mark({ k: "rsc", name, num: this.theText(name) });
       }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
     // (sections, figures, tables, equations, footnotes, enumerate's items) follows it (astra4's fidelity digest, gap 1)

@@ -247,6 +247,15 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   // (a heading of its own whose \the names \theequation: the renderer's equation number, no mark left in it)
   const hq = sh(doc("\\newcounter{ex}\\renewcommand{\\theex}{\\theequation.\\arabic{ex}}\\makeatletter\\newcommand{\\exmark}[1]{}\\newcommand{\\ex}{\\@startsection{ex}{2}{0pt}{1ex}{1ex}{\\bfseries}}\\makeatother", "\\begin{equation}a=b\\end{equation}\\ex{Title}\\label{e}[\\ref{e}]"));
   check(hq.includes("[1.1]") && !hq.includes("arabic"), "an \\@startsection heading over \\theequation: 1.1", hq);
+  // (round 3: a command's argument is a group too; a counter reset by an item or a figure, whose number is the renderer's,
+  //  left as before; a paragraph break is no group)
+  const tb = sh(doc("\\newcounter{ex}" + R, "\\section{X}\\textbf{\\refstepcounter{ex}}\\label{e}[\\ref{e}]")), em = sh(doc("\\newcounter{ex}" + R, "\\section{X}\\emph{\\refstepcounter{ex}}\\label{e}[\\ref{e}]"));
+  check(tb.includes("[1]") && em.includes("[1]"), "a \\refstepcounter in \\textbf or \\emph: the label after it the section's", [tb, em]);
+  const ei = sh(doc("\\newcounter{ex}[enumi]", "\\begin{enumerate}\\item A\\refstepcounter{ex}\\end{enumerate}\\begin{enumerate}\\item B\\refstepcounter{ex}\\label{e}\\end{enumerate}[\\ref{e}]"));
+  const fg = sh(doc("\\newcounter{ex}[figure]", "\\begin{figure}\\caption{A}\\refstepcounter{ex}\\caption{B}\\refstepcounter{ex}\\refstepcounter{ex}\\label{e}\\end{figure}[\\ref{e}]"));
+  check(ei.includes("[1]") && fg.includes("[2]"), "a counter reset by [enumi] or [figure]: as before, 1 and 2", [ei, fg]);
+  const pb = sh(doc("\\newcounter{ex}" + R, "\\section{X}\\refstepcounter{ex}\n\nText.\\label{e}[\\ref{e}]"));
+  check(pb.includes("[I]"), "a paragraph break between: still the counter's", pb);
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the kernel's internals in a preamble, ${checks} checks`);

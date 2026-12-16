@@ -681,7 +681,13 @@ class Renderer {
   }
 
   // ---- the walk
+  // (each walk is a group in TeX's sense, an argument, a cell, an environment, the body: a \refstepcounter's target set
+  //  in it ends with it)
   walk(nodes, ctx, flow) {
+    const t0 = this.target;
+    try { this.walk1(nodes, ctx, flow); } finally { this.groupTarget(t0); }
+  }
+  walk1(nodes, ctx, flow) {
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
       if (n.p !== undefined) { this.lastPos = n.p; if (!flow.inline) flow.pos = n.p; }
