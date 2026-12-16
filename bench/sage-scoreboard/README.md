@@ -16,11 +16,13 @@ and the failures grouped into clusters, largest first.
 | linear algebra | `rows/linalg.sage` | polynomials/linear algebra owner |
 | number theory | `rows/numtheory.sage` | number theory/elliptic curves owner |
 | elliptic curves | `rows/ellcurves.sage` | number theory/elliptic curves owner |
-| symbolics | `rows/symbolic.sage` | unassigned |
-| calculus | `rows/calculus.sage` | unassigned |
-| plotting | `rows/plotting.sage` | unassigned |
+| symbolics | `rows/symbolic.sage` | symbolics/calculus/plotting owner |
+| calculus | `rows/calculus.sage` | symbolics/calculus/plotting owner |
+| plotting | `rows/plotting.sage` | symbolics/calculus/plotting owner |
 
-One owner per area: rows and fixes in an area go through its owner.
+One owner per area: rows and fixes in an area go through its owner. Modular
+forms (`_sage_modsym.py`, `_sage_hmf.py`) belong to the number theory owner;
+number fields stay with the coercion/structure lead.
 
 ## Rows
 
