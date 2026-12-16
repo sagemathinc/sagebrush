@@ -11799,7 +11799,7 @@ def Eltseq(x):
         return MSeq([c for row in x.rows() for c in row], BaseRing(x))
     if isinstance(x, _MPerm):
         # (a permutation's images of 1 .. n, as Magma's)
-        return MSeq(list(x.images))
+        return MSeq(list(x.images), _ZZ)
     return MSeq(x)
 
 

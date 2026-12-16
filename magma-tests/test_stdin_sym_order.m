@@ -12,3 +12,8 @@ print [Index(L, c) : c in [G!(1, 2), G!(1, 3), G!(2, 3), G!(3, 4), G!(1, 2, 3, 4
 print &cat[Sprint(x) : x in Sym(3)];
 x := Sym(5)!(1, 3)(2, 5, 4);
 Eltseq(x); Eltseq(Identity(Sym(4))); Universe(Eltseq(x)); Eltseq(DihedralGroup(4).1);
+s := Eltseq(Identity(Sym(1)));
+Remove(~s, 1);
+print Universe(s);
+s[1] := 1/2;
+print s;
