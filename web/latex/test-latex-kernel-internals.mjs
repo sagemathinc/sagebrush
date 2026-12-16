@@ -235,6 +235,15 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   check(mt.includes("x[1]"), "a \\refstepcounter and \\label in math", mt);
   const it = sh(doc("\\newcounter{ex}\\renewcommand{\\theex}{\\theenumi.\\arabic{ex}}", "\\begin{enumerate}\\item A" + E + "\\end{enumerate}[\\ref{e}]"));
   check(it.includes("[1.1]"), "\\theenumi in \\theex: the item's number", it);
+  // (round 2: \begingroup...\endgroup and a formula are groups too; \stepcounter{figure} steps the renderer's figures, so
+  //  \thefigure in a \the and the next caption follow it, as in LaTeX)
+  const bg = sh(doc("\\newcounter{ex}" + R, "\\section{X}\\begingroup\\refstepcounter{ex}\\label{e}x\\endgroup\\label{f}[\\ref{e}][\\ref{f}]"));
+  const fm = sh(doc("\\newcounter{ex}" + R, "\\section{X}$\\refstepcounter{ex}\\label{e}x$\\label{f}[\\ref{e}][\\ref{f}]"));
+  check(bg.includes("[I][1]") && fm.includes("[I][1]"), "a target set in \\begingroup...\\endgroup or in a formula ends with it", [bg, fm]);
+  const pn = sh(doc("\\newcounter{panel}\\renewcommand{\\thepanel}{\\thefigure\\alph{panel}}", "\\begin{figure}\\stepcounter{figure}\\refstepcounter{panel}\\label{e}A \\refstepcounter{panel}\\label{f}B\\end{figure}[\\ref{e}][\\ref{f}]"));
+  check(pn.includes("[1a][1b]"), "\\stepcounter{figure} then panels: 1a, 1b", pn);
+  const cp = sh(doc("", "\\begin{figure}A\\caption{One}\\end{figure}\\stepcounter{figure}\\begin{figure}B\\caption{Two}\\end{figure}"));
+  check(cp.includes("Figure 1: One") && cp.includes("Figure 3: Two"), "a caption after \\stepcounter{figure} is the one after it: Figure 3", cp);
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the kernel's internals in a preamble, ${checks} checks`);

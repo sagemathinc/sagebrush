@@ -149,6 +149,7 @@ export function buildTree(events, items = []) {
       case "verb": top().kids.push({ t: "v", text: e.text }); break;
       case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v }); break;
       case "rsc": top().kids.push({ t: "K", name: e.name, num: e.num }); break;
+      case "ctrstep": top().kids.push({ t: "C+", name: e.name }); break;
       case "verbenv": {
         const v = { t: "V", env: e.env, text: e.text };
         if (isCodeEnv(e.env)) { v.n = items.length; v.it = itemOf(e); v.it.at = last; items.push(v.it); }
@@ -601,7 +602,13 @@ class Renderer {
   inline(nodes, ctx) { const f = new Flow(true); this.walk(nodes, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), f); return f.inlineHtml(); }
 
   // ---- math source from nodes (expanded tokens back to TeX for KaTeX)
+  // (a formula is a group: a \refstepcounter's target set in it ends with it)
   mathStr(nodes, row) {
+    if (this.inMathStr) return this.mathStr1(nodes, row);
+    const t0 = this.target; this.inMathStr = true;
+    try { return this.mathStr1(nodes, row); } finally { this.inMathStr = false; this.groupTarget(t0); }
+  }
+  mathStr1(nodes, row) {
     let s = "";
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
@@ -681,6 +688,7 @@ class Renderer {
         case "x": i = this.tok(nodes, i, ctx, flow); break;
         case "g": { const t0 = this.target; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); break; }
         case "K": this.counterTarget(n); break;
+        case "C+": if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = step(this.ctr[n.name]); break;
         case "e": {
           const t0e = this.target;
           try { this.env(n, ctx, flow); } catch (err) { this.stats.renderErrors = (this.stats.renderErrors || 0) + 1; flow.block('<div class="placeholder">[could not render this ' + esc(n.env) + " environment: " + esc(String((err && err.message) || err).slice(0, 120)) + "]</div>"); }
@@ -1680,9 +1688,10 @@ const CMDS = {
   tableofcontents: function (nodes, i, ctx, flow) { flow.block("\u0001TOC\u0002"); return i; },
   // (\begingroup ... \endgroup: a group as braces are: what is set in it (the style, beamer's colours and templates) is
   //  restored at its end)
-  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl }); return i; },
+  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, target: this.target }); return i; },
   endgroup: function (nodes, i, ctx) {
     const g = this.semi?.pop();
+    if (g) this.groupTarget(g.target);
     if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; }
     return i;
   },

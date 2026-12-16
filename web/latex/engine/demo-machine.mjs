@@ -74,6 +74,7 @@ const INPUT_NEST = 16;
 
 // (the counters the renderer numbers itself; SECTIONS, of those, the ones the machine steps alike)
 const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
+const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
 const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
 export class Machine extends CoreMachine {
   constructor(opts) {
@@ -686,6 +687,13 @@ export class Machine extends CoreMachine {
     });
     // \refstepcounter: the core's, and the counter's new value and its \the marked for the renderer, so a \label after it
     //  is that counter's, as LaTeX's \@currentlabel is (\theexercise, 1.1), not the section's before it
+    // \stepcounter of a figure's, a table's, an equation's or a footnote's counter: the renderer's numbering steps with it,
+    //  as LaTeX's does (a caption after \stepcounter{figure} is the next one; \thefigure in a \the reads it)
+    { const f = core("stepcounter");
+      P.prim("stepcounter", function (t) {
+        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        if (STEP_FOLLOWED.has(name) && this.counterReg(name) >= 0) this.mark({ k: "ctrstep", name });
+      }); }
     //  (a counter the renderer numbers itself, a section's, an item's, an equation's, is left to it, as before)
     { const f = core("refstepcounter");
       P.prim("refstepcounter", function (t) {
