@@ -684,7 +684,7 @@ show("__abc_tpflags__ 64", tpflags(64))
 import builtins
 
 
-class HookTrue(abc.ABC):
+class HookTrueRebound(abc.ABC):
     @classmethod
     def __subclasshook__(cls, c):
         return True
@@ -718,11 +718,11 @@ def rebound(f):
     return run
 
 
-show("issubclass(Candidate, HookTrue), builtins rebound", rebound(lambda: _check(Candidate, HookTrue)))
-show("isinstance(Candidate(), HookTrue), builtins rebound", rebound(lambda: _inst(Candidate(), HookTrue)))
+show("issubclass(Candidate, HookTrue), builtins rebound", rebound(lambda: _check(Candidate, HookTrueRebound)))
+show("isinstance(Candidate(), HookTrue), builtins rebound", rebound(lambda: _inst(Candidate(), HookTrueRebound)))
 show("register, builtins rebound", rebound(lambda: RegisteredBase.register(RegisteredLater) is RegisteredLater))
 show("a registration, builtins rebound", rebound(lambda: (_check(RegisteredLater, RegisteredBase), _inst(RegisteredLater(), RegisteredBase))))
-show("issubclass(a non-class, HookTrue), builtins rebound", rebound(lambda: _check(Candidate(), HookTrue)))
+show("issubclass(a non-class, HookTrue), builtins rebound", rebound(lambda: _check(Candidate(), HookTrueRebound)))
 
 
 # the builtin buffers are Buffers whatever becomes of the registry
