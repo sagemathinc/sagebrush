@@ -89,8 +89,74 @@ def triple(a, b, c):
         d = {x:1, y:2}
         assert len(d) == 1 and d.get(z) == 2, (x, y, z)
 
-# Sage 10.10 gives 2 in both orders for float(3) and the real literal.
 v = log(27)/log(3)
+
+# Sage 10.10 compares all 196 ordered pairs equal. AA and QQbar have
+# different hashes there, but here equal keys must always give a hit.
+three = [u, v, 3, 3.0, float(3), RR(3), RDF(3), RealField(100)(3),
+         CC(3), CDF(3), complex(3), ComplexField(100)(3), QQbar(3), AA(3)]
+matches = {}
+for i, a in enumerate(three):
+    for j, b in enumerate(three):
+        same = bool(a == b)
+        # The only existing non-symbolic exceptions are RealField(100)
+        # against CC and Python complex. Neither involves a logarithm.
+        assert same or sorted((i, j)) in ([7, 8], [7, 10]), (i, j)
+        assert bool(a != b) != same, (i, j)
+        assert not same or hash(a) == hash(b), (i, j)
+        hit = 1 if same else None
+        assert {a:1}.get(b) == hit and {b:1}.get(a) == hit, (i, j)
+        assert len({a, b}) == (1 if same else 2), (i, j)
+        matches[i, j] = same
+
+# Every insertion order of every triple. The first key stays in the
+# dictionary after an equal key overwrites its value.
+for i, j, k in permutations(range(len(three)), int(3)):
+    a, b, c = three[i], three[j], three[k]
+    ab, ac, bc = matches[i, j], matches[i, k], matches[j, k]
+    assert len({a, b, c}) == (1 if ab and ac else 2), (i, j, k)
+    if ab:
+        expected = 2 if ac else None
+    else:
+        expected = 1 if ac else (2 if bc else None)
+    assert {a:1, b:2}.get(c) == expected, (i, j, k)
+
+# For all fourteen keys, only the first representative and the first
+# key unequal to it can survive. Check every such prefix and verify
+# that every possible next insertion leaves the size unchanged.
+for i, a in enumerate(three):
+    seconds = [b for j, b in enumerate(three) if not matches[i, j]]
+    for prefix in ([(a, b) for b in seconds] or [(a,)]):
+        for c in three:
+            assert len(set(prefix + (c,))) == len(prefix), (prefix, c)
+
+for t in [u, v]:
+    assert not bool(t == RIF(3)) and not bool(RIF(3) == t)
+for p in [2, 52, 53, 54, 100, 200]:
+    equal_keys(u, ComplexField(p)(3))
+    equal_keys(u, RealField(p)(3))
+# Sage 10.10 distinguishes both coordinates from 3, even when a
+# double conversion would erase the difference or the hashes collide.
+F = ComplexField(200)
+near = F(3 + (2^61-1)/2^160)
+assert hash(near) == hash(u)
+for t in [near, F(3, 2^-1100), F(3, 2^-5000)]:
+    assert not bool(u == t) and not bool(t == u)
+    assert bool(u != t) and bool(t != u)
+    assert {u:1}.get(t) is None and {t:1}.get(u) is None
+assert forms._complex_value(F(3 + 2^-100, 2^-1100)) == QQbar(3 + 2^-100 + I/2^1100)
+# Even beyond the usual rational conversion range, these collide here
+# and compare unequal in both orders, as in Sage 10.10.
+for power in [1220000, -1220000]:
+    t = F(3)*F(2)^power
+    assert hash(u) == hash(t)
+    assert not bool(u == t) and not bool(t == u)
+# Sage 10.10 rounds the symbolic operand and compares equal despite
+# different hashes. Keep the exact key contract for the rounded third.
+third = log(2)/log(8)
+assert not bool(F(1/3) == third) and not bool(third == F(1/3))
+
+# Sage 10.10 gives 2 in both orders for float(3) and the real literal.
 for t in [float(3), 3.0, RR(3), RDF(3)]:
     assert {u:1, 3:2}.get(t) == 2 and {u:1, t:2}.get(3) == 2
     triple(u, v, t)

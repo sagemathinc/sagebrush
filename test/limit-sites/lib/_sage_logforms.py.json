@@ -21,6 +21,17 @@
   "owner": "Sage symbolic ring",
   "reason": "The memory guard charges number field matrices, powers and root enclosures against a quarter of the heap."
  },
+ "lib/_sage_logforms.py :: _complex_value :: _budget(4 * bits) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage symbolic ring",
+  "reason": "The memory guard charges both expanded binary components and conversion temporaries against a quarter of the heap."
+ },
  "lib/_sage_logforms.py :: _decide :: _budget(d*d * (8192 + 32*d*d)) #0": {
   "class": "2",
   "disposition": {

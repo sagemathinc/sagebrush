@@ -614,7 +614,15 @@ class Expression:
             c = _cc_of_nonreal_number(self)
             if c is not None:
                 return (c == complex(other)) == (op == "==")
-        o = _to_s(other)
+        try:
+            o = _to_s(other)
+        except NotImplementedError:
+            # A finite complex component can exceed the symbolic wire range.
+            if op in ("==", "!=") and type(other).__name__ == "ComplexNumberMP":
+                equal = self._mp_log_equal(other)
+                if equal is not None:
+                    return equal == (op == "==")
+            raise
         if o is None:
             # A non-Gaussian QQbar element has no SR serialization.
             if op in ("==", "!=") and _algebraic(other) and "F3:log" in self._s:
@@ -683,6 +691,12 @@ class Expression:
         if all(not isinstance(v, Expression) or v._h[1] for v in (left, right)):
             return same
 
+    def _mp_log_equal(self, z):
+        # The field normally rounds its other operand. Only a certified
+        # logarithm can override that comparison, in either order.
+        if ("F3:log" in self._s or "cp" in self._s or "P{ce}" in self._s) and not self.is_relational():
+            return self._log_equal(self, z)
+
     def _log_equal(self, a, b):
         # Use the values certified independently for the actual keys.
         # A pair of quotients may have no *linear* common denominator.
@@ -690,13 +704,17 @@ class Expression:
         compatible = self._compatible_keys(a, b)
         if compatible is None:
             return None
+        # Reject a different hash before expanding a possibly huge dyadic.
+        if not compatible and type(right).__name__ == "ComplexNumberMP":
+            if not right.real()._special and not right.imag()._special:
+                return False
 
         def value(v):
             if isinstance(v, Expression):
                 return v._h[2] if v._h[2] is not None else v
             if isinstance(v, (int, _Fraction)) or _algebraic(v):
                 return v
-            if isinstance(v, complex) or type(v).__name__ == "ComplexDoubleElement":
+            if isinstance(v, complex) or type(v).__name__ in ("ComplexDoubleElement", "ComplexNumberMP"):
                 # Only reached after the SR operand's own log certificate
                 # was checked. Ordinary algebraic comparisons keep their
                 # field's coercions in both operand orders.

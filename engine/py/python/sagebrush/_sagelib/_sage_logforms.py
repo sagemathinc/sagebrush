@@ -462,7 +462,21 @@ def _scalar_key(value):
 
 def _complex_value(v):
     # Preserve both binary coordinates, even when the imaginary part
-    # is too small to affect the norm.
+    # is too small to affect the norm. Converting through complex()
+    # would round multiprecision coordinates to doubles.
+    if type(v).__name__ == "ComplexNumberMP":
+        re, im = v.real(), v.imag()
+        if re._special or im._special:
+            return None
+        # The exponent can be far wider than the mantissa. Charge the
+        # expanded dyadics and temporaries before shifting either part.
+        bits = sum(abs(x._e) + x._m.bit_length() for x in (re, im))
+        _budget(4 * bits)
+
+        def dyadic(x):
+            return Q(x._m << x._e) if x._e >= 0 else Q(x._m, 1 << -x._e)
+
+        return qb._gaussian(dyadic(re), dyadic(im)) if im else dyadic(re)
     z = complex(v)
     if isfinite(z.real) and isfinite(z.imag):
         return qb._gaussian(z.real, z.imag) if z.imag else Q(z.real)
