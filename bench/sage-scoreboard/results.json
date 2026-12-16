@@ -318,8 +318,8 @@
   {
    "id": "sum-closed-form",
    "kind": null,
-   "sage": "1/4*(n + 1)^2*n^2",
-   "sagebrush": "1/4*(n + 1)^2*n^2",
+   "sage": "1/4*(m + 1)^2*m^2",
+   "sagebrush": "1/4*(m + 1)^2*m^2",
    "topic": "sums"
   },
   {
@@ -1568,8 +1568,8 @@
   {
    "id": "ec-lift-x-fail",
    "kind": null,
-   "sage": "(2 : -3 : 1)",
-   "sagebrush": "(2 : -3 : 1)",
+   "sage": "!ValueError",
+   "sagebrush": "!ValueError",
    "topic": "points"
   },
   {
@@ -1974,8 +1974,8 @@
   {
    "id": "ec-ff-random-element-order",
    "kind": null,
-   "sage": "0",
-   "sagebrush": "0",
+   "sage": "True",
+   "sagebrush": "True",
    "topic": "finite-field"
   },
   {
@@ -2012,6 +2012,146 @@
    "sage": "4*x^3 - 4*x",
    "sagebrush": "!AttributeError",
    "topic": "maps"
+  },
+  {
+   "id": "ecnf-repr",
+   "kind": "error NotImplementedError",
+   "sage": "Elliptic Curve defined by y^2 = x^3 + i*x + 1 over Number Field in i with defining polynomial x^2 + 1 with i = 1*I",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-invariants",
+   "kind": "error NotImplementedError",
+   "sage": "(64*i - 432, -186624/745*i + 27648/745)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-conductor",
+   "kind": "error NotImplementedError",
+   "sage": "Fractional ideal (-64*i + 432)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-conductor-norm",
+   "kind": "error NotImplementedError",
+   "sage": "16152209",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-local-data-kodaira",
+   "kind": "error NotImplementedError",
+   "sage": "[(2, II), (5, I1), (149, I1)]",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-tamagawa",
+   "kind": "error NotImplementedError",
+   "sage": "[1, 1, 1]",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-bad-reduction-type",
+   "kind": "error NotImplementedError",
+   "sage": "[(31, 1), (521039, 1)]",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-base-change-conductor",
+   "kind": "error NotImplementedError",
+   "sage": "Fractional ideal (11)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-base-change-cm",
+   "kind": "error NotImplementedError",
+   "sage": "(1728, True)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-point-add",
+   "kind": "error NotImplementedError",
+   "sage": "((0 : 0 : 1), True)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-is-global-minimal",
+   "kind": "error NotImplementedError",
+   "sage": "False",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-global-minimal-model",
+   "kind": "error NotImplementedError",
+   "sage": "Elliptic Curve defined by y^2 = x^3 + x + 1 over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-has-global-minimal",
+   "kind": "error NotImplementedError",
+   "sage": "True",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-torsion-order",
+   "kind": "error NotImplementedError",
+   "sage": "8",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-torsion-structure",
+   "kind": "error NotImplementedError",
+   "sage": "(3, 3)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-torsion-cubic",
+   "kind": "error NotImplementedError",
+   "sage": "6",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-reduction",
+   "kind": "error NotImplementedError",
+   "sage": "Elliptic Curve defined by y^2 = x^3 + ibar*x + 1 over Residue field in ibar of Fractional ideal (3)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-good-reduction",
+   "kind": "error NotImplementedError",
+   "sage": "[True, False, True, True]",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-wild-two",
+   "kind": "error NotImplementedError",
+   "sage": "(III, 11, 2)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-wild-three",
+   "kind": "error NotImplementedError",
+   "sage": "(IV*, 3, 1)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
   }
  ],
  "linalg": [
@@ -3390,11 +3530,11 @@
    "topic": "diophantine"
   },
   {
-   "id": "qfsolve",
+   "id": "qf-is-positive-definite",
    "kind": "error NameError",
    "sage": "False",
    "sagebrush": "!NameError",
-   "topic": "diophantine"
+   "topic": "quadratic-forms"
   },
   {
    "id": "padic-ring",
@@ -5598,8 +5738,8 @@
   {
    "id": "sum-symbolic",
    "kind": null,
-   "sage": "1/3*n^3 + 1/2*n^2 + 1/6*n",
-   "sagebrush": "1/3*n^3 + 1/2*n^2 + 1/6*n",
+   "sage": "1/3*m^3 + 1/2*m^2 + 1/6*m",
+   "sagebrush": "1/3*m^3 + 1/2*m^2 + 1/6*m",
    "topic": "functions"
   },
   {

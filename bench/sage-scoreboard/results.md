@@ -2,9 +2,9 @@
 
 Sagebrush's Sage mode (`sagebrush --sage`) against SageMath 10.10, one row at a time. Rows and the runner: see README.md. Regenerate with `python3 bench/sage-scoreboard/run.py`.
 
-Scored 2026-12-16 at commit 7d0e36af6a.
+Scored 2026-12-16 at commit 8ee48d8991.
 
-**Overall: 648 / 802 rows pass (80.8%).**
+**Overall: 648 / 822 rows pass (78.8%).**
 
 | area | rows | pass | wrong value | error | other | pass rate |
 |---|---:|---:|---:|---:|---:|---:|
@@ -13,7 +13,7 @@ Scored 2026-12-16 at commit 7d0e36af6a.
 | polynomials | 94 | 88 | 0 | 6 | 0 | 93.6% |
 | linalg | 93 | 79 | 4 | 10 | 0 | 84.9% |
 | numtheory | 114 | 86 | 2 | 26 | 0 | 75.4% |
-| ellcurves | 91 | 57 | 2 | 32 | 0 | 62.6% |
+| ellcurves | 111 | 57 | 2 | 52 | 0 | 51.4% |
 | symbolic | 69 | 56 | 8 | 5 | 0 | 81.2% |
 | calculus | 59 | 51 | 3 | 4 | 1 | 86.4% |
 | plotting | 41 | 37 | 1 | 3 | 0 | 90.2% |
@@ -25,10 +25,10 @@ A missing global gives NameError and a missing method AttributeError.
 | rows | kind | areas |
 |---:|---|---|
 | 67 | error AttributeError | ellcurves 22, rings 15, coercion 8, linalg 8, polynomials 6, numtheory 5, symbolic 1, calculus 1, plotting 1 |
+| 32 | error NotImplementedError | ellcurves 25, coercion 4, linalg 2, numtheory 1 |
 | 27 | error NameError | numtheory 18, coercion 3, symbolic 3, rings 1, calculus 1, plotting 1 |
 | 24 | wrong | symbolic 8, linalg 4, coercion 3, calculus 3, numtheory 2, ellcurves 2, rings 1, plotting 1 |
 | 18 | error TypeError | coercion 9, ellcurves 5, rings 1, numtheory 1, symbolic 1, calculus 1 |
-| 12 | error NotImplementedError | ellcurves 5, coercion 4, linalg 2, numtheory 1 |
 | 1 | error AttributeError for ValueError | coercion 1 |
 | 1 | error ImportError | coercion 1 |
 | 1 | error KeyError | plotting 1 |
@@ -40,6 +40,7 @@ A missing global gives NameError and a missing method AttributeError.
 
 | rows | area | topic | kind | row ids |
 |---:|---|---|---|---|
+| 20 | ellcurves | number-field | error NotImplementedError | ecnf-repr, ecnf-invariants, ecnf-conductor, ecnf-conductor-norm, ecnf-local-data-kodaira, ecnf-tamagawa, ... |
 | 6 | ellcurves | maps | error AttributeError | ec-isogeny, ec-division-polynomial, ec-change-weierstrass, ec-division-polynomial-2, ec-isogeny-degree, ec-two-torsion-poly |
 | 6 | rings | properties | error AttributeError | ring-properties, ring-zero-one, ring-cardinality, ring-category, ring-is-integral-domain, ring-gens |
 | 5 | ellcurves | rational | error AttributeError | ec-integral-points, ec-isogeny-class, ec-isogeny-class-37, ec-reduction-good, ec-points-search |
@@ -48,7 +49,6 @@ A missing global gives NameError and a missing method AttributeError.
 | 4 | ellcurves | construct | error TypeError | ec-from-j, ec-from-coeffs-qq, ec-from-j-zero, ec-from-j-rational |
 | 4 | ellcurves | finite-field | error AttributeError | ec-ff-abelian-group, ec-ff-is-supersingular, ec-ff-gens-orders, ec-ff-is-ordinary |
 | 4 | ellcurves | invariants | error AttributeError | ec-short-weierstrass-model, ec-isomorphic, ec-local-data, ec-local-data-all |
-| 4 | numtheory | diophantine | error NameError | two-squares, rational-reconstruction, three-squares, qfsolve |
 | 4 | numtheory | modular | error NameError | crt-list, quadratic-residues, solve-mod, crt-two |
 | 3 | coercion | arith-parent | error TypeError | zmod-plus-zmod-other, qqbar-plus-rr, qqbar-plus-sr |
 | 3 | coercion | poly-parent | error TypeError | poly-tower, poly-zz-plus-gf, poly-gf-plus-poly-zz |
@@ -56,6 +56,7 @@ A missing global gives NameError and a missing method AttributeError.
 | 3 | coercion | structure | error NameError | cartesian-product, sequences, sequences-mixed |
 | 3 | coercion | structure | error NotImplementedError | free-module, free-module-span, hom-ring |
 | 3 | linalg | eigen | wrong | mat-eigenvalues-complex, mat-eigenvectors-right, mat-eigenspaces-right |
+| 3 | numtheory | diophantine | error NameError | two-squares, rational-reconstruction, three-squares |
 | 3 | polynomials | misc | error AttributeError | poly-reverse, poly-truncate, poly-shift |
 | 3 | symbolic | solve | wrong | solve-quadratic, solve-trig, roots-ring |
 | 2 | coercion | conversion | error TypeError | conv-sr-to-poly, conv-qqbar-to-nf |
@@ -106,6 +107,7 @@ A missing global gives NameError and a missing method AttributeError.
 | 1 | numtheory | number-fields-nt | error NameError | hilbert-symbol |
 | 1 | numtheory | p-adics | wrong | padic-expansion |
 | 1 | numtheory | primes | error AttributeError | is-prime-power |
+| 1 | numtheory | quadratic-forms | error NameError | qf-is-positive-definite |
 | 1 | numtheory | rationals | error AttributeError | rational-height |
 | 1 | plotting | arrays | error AttributeError | graphics-array-shape |
 | 1 | plotting | curves | wrong | contour-plot |
