@@ -431,8 +431,19 @@ def _parse_number(s):
         m = _HEX.match(body)
         if not m or (not m.group(1) and m.group(2) is None and m.group(3) is None):
             return False
-        x = _hex_value(m.group(1), (m.group(2) or ".")[1:], int(m.group(3) or 0))
+        x = _hex_value(m.group(1), (m.group(2) or ".")[1:], _hex_exponent(m.group(3)))
     return -x if neg else x
+
+
+def _hex_exponent(t):
+    """A hex number's binary exponent from its digits, clamped to +-10**6 (any exponent that large gives Inf or 0
+    already) so a long run of digits, "0x2p" then 4,301 zeros, is never a huge integer conversion."""
+    if not t:
+        return 0
+    neg = t[0] == "-"
+    d = t.lstrip("+-").lstrip("0") or "0"
+    p = 10 ** 6 if len(d) > 7 else int(d)
+    return -p if neg else p
 
 
 def _ld(m, e):
