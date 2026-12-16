@@ -213,7 +213,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   - `rill.src` and `rill.pre` (the start is precompiled);
   - `rill-more.src`, plus `.pre` only if the build makes one; it doesn't for files no start compiles;
   - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`).
-- **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.21.0, bun 1.4.4, equal-length paths) against current master.
+- **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.22.3, bun 1.4.4, equal-length paths) against current master.
 
 ### 6.3 The CLI pays from A1, so it is measured and kept lazy
 
