@@ -1228,13 +1228,11 @@ def _scatter_c(c, n, mappable=True):
                 raise ValueError("'c' argument must be a color, a sequence of colors, or a sequence of numbers, not %r"
                                  % (c,)) from None
         c = c.tolist()
-    if _color_alpha_pair(c):
-        # (one color with its own alpha, matplotlib's (color, alpha))
-        _rgba_list(c)
-        return False, [c] * n
     strings = isinstance(c, str) or (isinstance(c, (list, tuple)) and c and isinstance(c[0], str))
     valid, csize = True, None
-    if not strings and mappable:
+    # (a (color, alpha) pair is one color, never values to map: read below as matplotlib's to_rgba_array reads it, so
+    # ('none', alpha) is no color, a pair in a pair and a Decimal alpha as there)
+    if not strings and mappable and not _color_alpha_pair(c):
         try:
             arr = np.asarray(c, dtype=float)
         except (ValueError, TypeError):
