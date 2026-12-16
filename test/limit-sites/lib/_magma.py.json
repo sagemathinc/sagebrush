@@ -664,6 +664,11 @@
   "owner": "Magma compatibility",
   "reason": "Loop snapshot bookkeeping limits the cached listings and records whole levels that fit. It refuses no input or operation."
  },
+ "lib/_magma.py :: _listing :: while len(_LISTED) > 1 and total > _WRITABLE_BUDGET: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Loop snapshot bookkeeping limits the cached listings and records whole levels that fit. It refuses no input or operation."
+ },
  "lib/_magma.py :: _memory_error :: for k in (\"what\", \"need_bytes\", \"limit_bytes\", \"allowance_for\", \"record\", \"partial\", \"checkpoint\", \"fixed\"): #0": {
   "class": "none",
   "owner": "memory guards' message (item D)"
