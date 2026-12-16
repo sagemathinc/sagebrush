@@ -52,3 +52,8 @@ for vals in ([nan, 1.0, nan, 1.0], [nan], [nan, nan, -0.0, 2.0], [1.0, 2.0]):
     a = np.array(vals)
     print("equal_nan False", vals, np.unique(a, equal_nan=False).tolist(), [x.tolist() for x in np.unique(a, equal_nan=False, return_counts=True)])
 print("equal_nan False float32", np.unique(np.array([nan, 1, nan], dtype=np.float32), equal_nan=False).tolist())
+
+# (equal_nan=False on a dtype with no NaN: the plain path, the same values)
+print("equal_nan False uint8", np.unique(np.array([3, 0, 3, 1], dtype=np.uint8), equal_nan=False).tolist())
+print("equal_nan False int64", np.unique(np.array([5, -2, 5, 0, -2]), equal_nan=False).tolist())
+print("equal_nan False bool", np.unique(np.array([True, False, True]), equal_nan=False).tolist())
