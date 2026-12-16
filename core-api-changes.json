@@ -241,6 +241,34 @@
    "pr": 7024
   },
   {
+   "name": "matplotlib.pyplot.Axes.axis",
+   "old": "(self, arg=, **kw=)",
+   "new": "(self, arg=, /, *, emit=, **kwargs=)",
+   "reason": "Matplotlib's own Axes.axis signature (3.11.1): axis(self, arg=None, /, *, emit=True, **kwargs). arg is positional-only and emit keyword-only, so a second positional argument is refused with Matplotlib's arity TypeError; every call valid in Matplotlib stays valid.",
+   "pr": 6831
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.axis",
+   "old": "(self, arg=, **kw=)",
+   "new": "(self, arg=, /, *, emit=, **kwargs=)",
+   "reason": "Matplotlib's own Axes.axis signature (3.11.1): axis(self, arg=None, /, *, emit=True, **kwargs). arg is positional-only and emit keyword-only, so a second positional argument is refused with Matplotlib's arity TypeError; every call valid in Matplotlib stays valid.",
+   "pr": 6831
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.axis",
+   "old": "(self, arg=, **kw=)",
+   "new": "(self, arg=, /, *, emit=, **kwargs=)",
+   "reason": "Matplotlib's own Axes.axis signature (3.11.1): axis(self, arg=None, /, *, emit=True, **kwargs). arg is positional-only and emit keyword-only, so a second positional argument is refused with Matplotlib's arity TypeError; every call valid in Matplotlib stays valid.",
+   "pr": 6831
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.axis",
+   "old": "(self, arg=, **kw=)",
+   "new": "(self, arg=, /, *, emit=, **kwargs=)",
+   "reason": "Matplotlib's own Axes.axis signature (3.11.1): axis(self, arg=None, /, *, emit=True, **kwargs). arg is positional-only and emit keyword-only, so a second positional argument is refused with Matplotlib's arity TypeError; every call valid in Matplotlib stays valid.",
+   "pr": 6831
+  },
+  {
    "name": "sage_all.function",
    "old": "(name, nargs=, latex_name=, **kwds=)",
    "new": "(name, *, nargs=, latex_name=, **kwds=)",

@@ -10,6 +10,7 @@ import { BUILD_INPUT_PATHS } from "./build-inputs.mjs";
 import { listExamples, select as selectExamples, shardCount } from "./examples-lib.mjs";
 import { onTrack, runRefs } from "./pin-policy.mjs";
 import { MODULES, ROOT, pinsTextState, sourceOf } from "./wasm-modules.mjs";
+import { pathShards } from "./node-test-shards.mjs";
 
 const event = process.env.GITHUB_EVENT_NAME ?? "local";
 const ref = process.env.GITHUB_REF ?? "";
@@ -674,6 +675,14 @@ outputs.pr_fast = prFast;
 export const RILL_SHARD_PATHS = [/^lib\/_rill\//, /^rill-tests\//, /^test\/conformance\/r\//, /^test\/(?:precompile-)?rill[^/]*$/,
   /^src\/rill\.ts$/, /^scripts\/rill-/, /^catalog\/rill\//];
 outputs.node_tests_shards = JSON.stringify(prFast && !matches(RILL_SHARD_PATHS) ? [1] : [1, 2, 3, 4, 5]);
+// (under PR CI fast without R, plus the shards holding the tests its paths can trip, test/node-test-paths.json: shard 1
+// alone let #7659 and #11098 board trains untested against the shard-3 tests they broke (the queue's 17:30Z analysis,
+// Dec 14 2026; the coordinator's ruling).  A mapping or weights file that can't be read selects every shard, never fewer)
+if (prFast && !matches(RILL_SHARD_PATHS)) {
+  let extra;
+  try { extra = pathShards(files); } catch { extra = [1, 2, 3, 4, 5]; }
+  outputs.node_tests_shards = JSON.stringify([...new Set([1, ...extra])].sort((a, b) => a - b));
+}
 // engine-clippy's own flag: engine-cpython's selection, but never under PR CI light (light keeps engine-cpython for
 // its tests, #5267's lesson; clippy's lint passes stay with the master push, as before)
 outputs.engine_clippy = outputs.engine_cpython === true && !prLight && !prFast;
