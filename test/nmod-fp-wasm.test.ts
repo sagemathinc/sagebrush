@@ -201,17 +201,36 @@ test("a second large exact division fits after a byte-policy fill on the nominal
   console.log("wasm committed and live after fill", committed, held, "after release", e.memory.buffer.byteLength, freed);
 });
 
-test("a small division evicts the wasm32 integer transform tables on the nominal total", { timeout: 900_000, skip: slowSkip }, () => {
+test("a large constant resultant fits on the nominal total", { timeout: 900_000, skip: slowSkip }, () => {
   const e = instance();
-  // Sage 10.10: resultant(10^(2^23), x^2 + 1) = 10^(2^24).
-  // The integer product leaves 192 MiB of tables in the 32-bit cache.
+  // Sage 10.10: resultant(16^(2^23), x^2 + 1) = 16^(2^24) (hex wire).
+  // const_pow builds its own transform tables and drops them as it goes.
   const reply = call(e, JSON.stringify({ fn: "poly_resultant", a: "1" + "0".repeat(2 ** 23), b: "1,0,1" }));
   assert.ok(reply === `{"ok":"1${"0".repeat(2 ** 24)}"}`, reply.slice(0, 256));
-  assert.ok(e.sb_live_estimate() >= 192 * MIB + e.sb_reply_len());
+  assert.equal(e.sb_outstanding_bytes(), 0);
+});
+
+test("a small division evicts the wasm32 integer transform tables on the nominal total", () => {
+  const e = instance();
+  const initial = e.sb_live_estimate();
+  // Sage 10.10: [10^50000] * [10^50000] = [10^100000]. The 1x1 product
+  // uses the shared cache: 5191 words per factor, three 2^14-point tables.
+  const a = "1" + "0".repeat(50_000);
+  const reply = call(e, JSON.stringify({ fn: "mat_mul", a, b: a, wire: "csv" }));
+  assert.ok(reply === `{"ok":"1${"0".repeat(100_000)}"}`, reply.slice(0, 256));
+  const tables = 3 * (1 << 14) * 16;
   // Sage 10.10: (x^2 + 2*x + 1).quo_rem(x + 1) = (x + 1, 0).
   const small = JSON.stringify({ fn: "poly_divexact", a: "1,2,1", b: "1,1", wire: "csv" });
+  // Drop the large reply without pressure so both live readings include
+  // the same small reply. The tables must survive this first division.
   assert.equal(call(e, small), '{"ok":"1,1"}');
-  assert.ok(e.sb_live_estimate() < 192 * MIB);
+  // 1 GiB / 4 / (21/8) admits 97.52 MiB. With initial and retired pages
+  // at 97 MiB, the next parse fits only after evicting the 768 KiB cache.
+  assert.equal(e.sb_set_retired_bytes(97 * MIB - initial, 0), 0);
+  const held = e.sb_live_estimate();
+  assert.ok(held >= initial + tables + e.sb_reply_len());
+  assert.equal(call(e, small), '{"ok":"1,1"}');
+  assert.ok(held - e.sb_live_estimate() >= tables);
   assert.equal(e.sb_outstanding_bytes(), 0);
   assert.equal(call(e, small), '{"ok":"1,1"}');
 });
