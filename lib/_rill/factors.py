@@ -123,7 +123,17 @@ def factor(sess, call, args, force_ordered=False):
     # (the codes, the values as strings, the levels, and when they are sorted the levels' collation keys, at most
     # one a value)
     sorting = x.type == "character" and _arg(args, "levels") is MISSING and not was_factor
-    with collate.Sorting(lambda extra: mem.reserve(n, "integer", (n, "character"), (n, "character"), extra_bytes=extra),
+    # (the values' text and the levels': the values' own when levels = isn't given, else the given ones in their
+    # place; numbers' text is long at a large scipen, mem.text_extra)
+    lv0 = _arg(args, "levels")
+    lv_src = lv0 if isinstance(lv0, RVector) else x
+    nlev = len(lv_src.data)
+    text = mem.text_extra(x) + mem.text_extra(lv_src)
+    # (given numeric levels are new strings with a key and an index entry each; under a scipen that allows long
+    # text the strings' allowance no longer leaves room for the key, so each pays one more allowance)
+    index = [(nlev, "character"), (nlev, "integer")] if lv_src is lv0 and mem.long_text_possible(lv_src) else []
+    with collate.Sorting(lambda extra: mem.reserve(n, "integer", (n, "character"), (nlev, "character"), *index,
+                                                   extra_bytes=extra + text),
                          x.data if sorting else []) as skey:
         values = _strings(x, "factor()")
         lv = _arg(args, "levels")
