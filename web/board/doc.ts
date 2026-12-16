@@ -56,7 +56,7 @@ export interface DocNote {
   code?: string;
   /** `true`: show only the code's output, not the code */
   hideCode?: boolean;
-  /** a code item's language, when it is not the board's (`"python"`, `"sage"`, `"magma"` or `"matlab"`; default: the board's `mode`). Each language runs in its own interpreter: languages share no values, so copy data from one to another as literals */
+  /** a code item's language, when it is not the board's (`"python"`, `"sage"`, `"magma"`, `"matlab"`, or on the website `"cpython"` (Pyodide) or `"gnur"` (webR). Default: the board's `mode`). Each language runs in its own interpreter: languages share no values, so copy data from one to another as literals */
   // (William's item 16, option A: one interpreter for each language a board
   // uses, started when its first item runs; names shared within a language)
   mode?: BoardMode;
@@ -348,10 +348,16 @@ export const FORMAT = "sagebrush-board";
 export const VERSION = 1;
 
 /** a board's language (BoardDoc.mode) */
-export type BoardMode = "python" | "sage" | "magma" | "matlab";
+export type BoardMode = "python" | "sage" | "magma" | "matlab" | "cpython" | "gnur";
 // (written out, not read from src/modes.ts: scripts/board-format-schema.mjs reads BoardMode from this file's text, and
-// packages/sagebrush-board compiles web/ alone; test/modes.test.ts pins all three to the registry)
-const MODES = ["sage", "magma", "matlab"] as const, ITEM_MODES = ["python", "sage", "magma", "matlab"] as const;
+// packages/sagebrush-board compiles web/ alone. The last two are website runtimes only.)
+export const ITEM_MODES = ["python", "sage", "magma", "matlab", "cpython", "gnur"] as const;
+// A board omits its default Python mode. An item can explicitly override another
+// language with Python. Let Bun drop both lists when only isBoard is used.
+const MODES = /* @__PURE__ */ ITEM_MODES.slice(1);
+export const LANGUAGE_NAMES: Record<string, string> = {
+  python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB", cpython: "Python (CPython)", gnur: "R (GNU R)",
+} satisfies Record<BoardMode, string>;
 
 /** A board: one page (its own `nodes`, `edges` and `steps`), or several (`pages`). */
 export interface BoardDoc {
@@ -361,7 +367,7 @@ export interface BoardDoc {
   version?: number;
   /** the board's title (plain text) */
   title?: string;
-  /** the language of its code items, one per board (default `python`) */
+  /** the default language of its code items (default `python`). On the website `cpython` runs Python (CPython) through Pyodide and `gnur` runs R (GNU R) through webR */
   mode?: BoardMode;
   /** `"latest"`, in a downloaded file: run with the newest engine when online (written by Sagebrush) */
   // (export.ts, engine.ts: else the one it was saved with)
