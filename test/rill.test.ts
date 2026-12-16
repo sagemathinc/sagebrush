@@ -143,6 +143,13 @@ test("a long Calls: line is shortened as R shortens it, inside with() too (#3531
       "a ... b ... prop.table -> sweep -> aperm -> array -> marginSums -> apply"],
     ['a <- function(i) if(i) a(i-1) else stop("x"); `x ... y` <- function() a(8); z <- function() `x ... y`(); z()',
       "z ... x ... y -> a -> a -> a -> a -> a -> a -> a -> a -> a"],
+    // (the frames of lapply, sapply, Map and do.call, and FUN for the function lapply applies, count too: #15925,
+    // rill-tests/errfmt/test_4.R)
+    ['g <- function() stop("x"); f <- function(i) do.call("g", list()); lapply(1, f)', "lapply -> FUN -> do.call -> g"],
+    ['h <- function(a) stop("x"); g <- function(i) do.call("h", list(i)); f <- function(j) Map(g, j); sapply(1, f)',
+      "sapply ... FUN -> Map -> mapply -> <Anonymous> -> do.call -> h"],
+    ['fé <- function() stop("x"); beta_g <- function() do.call("fé", list()); éé <- function() beta_g(); éé()',
+      "éé -> beta_g -> do.call -> fé"],
   ]) {
     const result = rill(source, ROOT);
     assert.equal(result.status, 1, source);
