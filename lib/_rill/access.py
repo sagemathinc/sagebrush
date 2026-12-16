@@ -558,8 +558,8 @@ def _coercion(to):
                 # (a malformed factor: R names the call's own argument, as.character.factor(<it>))
                 err.call = Lang(sym("as.%s.factor" % to), call.args)
                 raise
-        # (numbers as text reserved as such: long at a large scipen, mem.as_type)
-        with mem.reserve(len(v.data), mem.as_type(v, to)):
+        # (numbers as text: long at a large scipen, mem.text_extra)
+        with mem.reserve(len(v.data), to, extra_bytes=mem.text_extra(v, to)):
             data = list(v.data) if v.type == to else _to(v, to, call, sess)
             return RVector(to, data)
     return conv

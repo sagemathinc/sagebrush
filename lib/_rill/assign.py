@@ -311,7 +311,7 @@ def names_assign(sess, call, args):
     if len(value.data) > n:
         raise RError("'names' attribute [%d] must be the same length as the vector [%d]" % (len(value.data), n), call)
     # (the names, built in place from the value coerced)
-    with mem.reserve(n, mem.as_type(value, "character")):
+    with mem.reserve(n, "character", extra_bytes=mem.text_extra(value)):
         names = list(value.data) if value.type == "character" else _coerce(_as_text(value), "character")
         names.extend(itertools.repeat(None, n - len(value.data)))
         if one_extent:

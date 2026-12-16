@@ -517,9 +517,10 @@ def ifelse(sess, call):
                 raise NotSupported("ifelse with a non-atomic branch")
             used[which] = value
         kind = max((v.type for v in used.values()), key=RANK.__getitem__, default="logical")
-        # (a numeric branch made strings is its text, long at a large scipen: the widest branch's, mem.as_type)
-        rtype = max((mem.as_type(v, kind) for v in used.values()), key=mem.element_bytes, default=kind)
-        with mem.reserve(n, rtype):
+        # (a numeric branch made strings is its text, long at a large scipen, mem.text_extra; a branch shorter than
+        # the test is recycled, its text counted as often)
+        text = sum(-(-n // max(1, len(v.data))) * mem.text_extra(v, kind) for v in used.values())
+        with mem.reserve(n, kind, extra_bytes=text):
             out = []
             for i, flag in enumerate(mask):
                 v = used.get(flag)

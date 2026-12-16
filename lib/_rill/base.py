@@ -634,7 +634,8 @@ def compare(sess, call, args, op=None):
         raise dims_err
     if t == "logical":
         t = "integer"
-    with mem.reserve(n, "logical", (len(x.data), mem.as_type(x, t)), (len(y.data), mem.as_type(y, t))):
+    with mem.reserve(n, "logical", (len(x.data), t), (len(y.data), t),
+                     extra_bytes=mem.text_extra(x, t) + mem.text_extra(y, t)):
         xd, yd = coerce(x, t), coerce(y, t)
         nx, ny = len(xd), len(yd)
         out = [None] * n
@@ -834,8 +835,8 @@ def combine(sess, call, args):
     keep = named and use_names
     extra = [(n, "character"), (widest, "character")] if keep else []
     chars = _c_name_chars(vals) if keep else 0
-    # (numbers made strings are their text, long at a large scipen: mem.as_type)
-    text = sum(len(v.data) * (mem.element_bytes(mem.as_type(v, t)) - mem.element_bytes(t)) for _, v in vals)
+    # (numbers made strings are their text, long at a large scipen: mem.text_extra)
+    text = sum(mem.text_extra(v, t) for _, v in vals)
     with mem.reserve(n, t, (widest, t), *extra, extra_bytes=NAME_CHAR_BYTES * chars + text):
         out = []
         for _, v in vals:

@@ -795,7 +795,13 @@ CASES = [(X, "r <- x == 'a'"), (X, "r <- x < 'a'"), (X, "r <- c(x, 'a')"), (X, "
          (X, "r <- paste(x)"), (X, "r <- paste0('a', x)"), (X, "r <- substr(x, 1, 1)"),
          (X, "r <- substring(x, 1, 1)"), (X, "r <- toupper(x)"), (X, "r <- trimws(x)"),
          ("options(scipen = 999); u <- 1e300 * seq_len(10000)", "r <- factor(1e300, levels = u)"),
-         ("options(scipen = 999)", "r <- rep('a', 640000)"), ("y <- rep(1.5, 100000)", "r <- paste(y)")]
+         ("options(scipen = 300); u <- 1e300 * seq_len(20000)", "r <- factor(1e300, levels = u)"),
+         ("options(scipen = 300); x <- rep(1e300, 10000)", "r <- paste(x)"),
+         ("options(scipen = 100); x <- rep(1e100, 10000)", "r <- substr(x, 1, 1)"),
+         (X, "r <- paste0('a', sep = x)"),
+         ("options(scipen = 999)", "r <- rep('a', 640000)"), ("y <- rep(1.5, 100000)", "r <- paste(y)"),
+         ("options(scipen = 999); x <- rep(1, 550000)", "r <- paste(x)"),
+         ("x <- seq_len(620000)", "r <- factor(x, levels = x)")]
 res = {}
 for setup, code in CASES:
     out = []
@@ -811,7 +817,7 @@ s = Session(out.append, out.append)
 _rill._run(s, "options(scipen = 999); nchar(1e300); options(scipen = 0); nchar(1e300)", out.append)
 print(json.dumps([res, "".join(out)]))
 `;
-  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 480000 });
   assert.equal(r.status, 0, r.stderr);
   const [res, text] = JSON.parse(r.stdout.trim().split("\n").pop()!);
   for (const [code, [st, peak, reserved, open]] of Object.entries<any>(res)) {
@@ -819,9 +825,11 @@ print(json.dumps([res, "".join(out)]))
     assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
     assert.equal(open, 0, `${code}: nothing left open`);
     if (code.endsWith("rep('a', 640000)")) assert.equal(reserved, 87040000, `${code}: strings pay nothing more`);
+    else if (code.includes("rep(1, 550000)")) assert.equal(reserved, 77000000, `${code}: short text pays nothing more`);
+    else if (code.endsWith("levels = x)")) assert.equal(reserved, 188480000, `${code}: levels charged once`);
     else if (code.endsWith("paste(y)")) assert.equal(reserved, 14800000, `${code}: nothing more at the default scipen`);
     else if (code.endsWith("as.character(x)")) assert.ok(reserved <= 5010000, `${code}: charged once (${reserved})`);
-    else assert.ok(peak > 3000000, `${code}: the measure saw the long strings (${peak})`);
+    else assert.ok(peak > (code.includes("scipen = 100") ? 1500000 : 3000000), `${code}: the measure saw the long strings (${peak})`);
   }
   assert.equal(text, "[1] 301\n[1] 6\n");
 });

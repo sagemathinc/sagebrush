@@ -169,21 +169,20 @@ def _columns(s):
 
 # ---------------------------------------------------------------- paste
 
-def _text_held(param=None):
-    """A string builtin whose numeric arguments become text: their text reserved before it is built and held through
-    the call (long at a large scipen, mem.as_type; at options(scipen = 999) each of 1e300 is 301 characters, R
-    4.5.3). param names the one argument converted; None means every argument but paste()'s controls."""
+def _text_held(param=None, controls=()):
+    """A string builtin whose numeric arguments become text: when that text can be long (a large scipen, at
+    options(scipen = 999) each of 1e300 is 301 characters, R 4.5.3), all of it reserved before it is built and held
+    through the call; none at the default scipen or for numbers whose text stays short, so ordinary calls reserve what
+    they did. param names the one argument converted; None means every argument but `controls`."""
     def wrap(f):
         def held(sess, call, args):
-            vals = [_arg(args, param)] if param else [v for name, v in args if name not in ("sep", "collapse", "recycle0")]
-            # (only the room beyond a string's allowance, which the builtin's own reservation counts: none at the
-            # default scipen, so ordinary calls reserve what they did)
-            extra = sum(len(v.data) * (mem.element_bytes(mem.as_type(v, "character")) - mem.element_bytes("character"))
-                        for v in vals
-                        if isinstance(v, RVector) and v.type in ("double", "complex") and not has_class(v, "Date"))
+            vals = [_arg(args, param)] if param else [v for name, v in args if name not in controls]
+            nums = [v for v in vals
+                    if isinstance(v, RVector) and v.type in ("double", "complex") and not has_class(v, "Date")]
+            extra = sum(mem.text_extra(v) for v in nums)
             if not extra:
                 return f(sess, call, args)
-            with mem.reserve(0, "character", extra_bytes=extra):
+            with mem.reserve(0, "character", *[(len(v.data), "character") for v in nums], extra_bytes=extra):
                 return f(sess, call, args)
         return held
     return wrap
@@ -221,13 +220,13 @@ def _paste(sess, call, args, sep):
         return RVector("character", [collapse.join(sep.join(p[i % len(p)] for p in parts) for i in range(n))])
 
 
-@_text_held()
+@_text_held(controls=("sep", "collapse", "recycle0"))
 def paste(sess, call, args):
     sep = _arg(args, "sep", None)
     return _paste(sess, call, args, " " if sep is None else _string1(sep, "paste(sep =)", call))
 
 
-@_text_held()
+@_text_held(controls=("collapse", "recycle0"))
 def paste0(sess, call, args):
     # (paste0 has no sep formal: a sep = argument is one of its strings, paste0("a", sep = "b") is "ab")
     return _paste(sess, call, args, None)
@@ -247,7 +246,7 @@ def nchar(sess, call, args):
     # options(scipen = 999))
     n = len(x.data) if isinstance(x, RVector) else 0
     text = n if isinstance(x, RVector) and x.type != "character" else 0
-    with mem.reserve(n, "integer", (text, mem.as_type(x, "character"))):
+    with mem.reserve(n, "integer", (text, "character"), extra_bytes=mem.text_extra(x) if text else 0):
         data = _as_chars(x, "nchar()")
         return _keep_names("integer", [None if s is None else len(s) for s in data], x)
 
