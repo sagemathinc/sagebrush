@@ -31,6 +31,7 @@ export const ALLOWANCES = [
 // (the calls the census can't place, each reviewed: not a dir in the repository.  A new one fails until it is placed
 // (rooted at tmpdir() or a variable made from it) or reviewed and listed here; one no longer found fails too)
 export const UNPLACED = {
+  "web/cocalc/test-conat-wire.mjs :: mkdir(\"d/e\")": "an fs.project-<id> wire call to a fake socket (the request's shape), not on disk",
   "web/atlas/test-atlas.mjs :: mkdirSync(shots)": "$SHOTS, the screenshots' dir the person running it names",
   "web/test-app-agent-bundle.mjs :: mkdirSync(part)": "fetchChecked's fill callback: part is the .part path beside dest, under the test's mkdtempSync(join(tmpdir(), ...)) root",
   "web/test-board.mjs :: mkdirSync(process.env.SHOT)": "$SHOT, the screenshots' dir the person running it names",
