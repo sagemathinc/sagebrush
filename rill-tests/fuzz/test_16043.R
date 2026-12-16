@@ -14,6 +14,8 @@ print(formatC(-2147483647L, digits = 0L, flag = "0", width = 8)); print(formatC(
 print(formatC(c(a = -1234567890L), digits = 0L)); print(formatC(matrix(-1234567890L), digits = 0L))
 #-- fuzz-16043-formatc-digits-zero-controls
 print(formatC(-1234567890L, digits = 0.5)); print(formatC(-1234567890L, digits = -1L)); print(formatC(-1234567890L, digits = NULL))
+print(formatC(-1234567890L, digits = -0.5)); print(formatC(1234567890L, digits = -0.25, flag = "+")); print(formatC(-1234567891L, digits = -0.5, big.mark = ",")); print(formatC(-1234567890L, digits = -log10(2)))
+print(formatC(-1234567890L, digits = 0.99)); print(formatC(-1234567890, digits = -0.5, format = "d")); print(formatC(-1234567890L, digits = -0.5, width = 5)); print(formatC(-1234567890L, digits = -1e-300))
 print(formatC(-1234567890L, digits = 0L, format = "f")); print(formatC(-123456789012.5, digits = 0L, format = "f")); print(formatC(-123456789012.5, digits = 0L, format = "fg"))
 print(nchar(formatC(-2147483647L, digits = 0L))); print(trunc(as.numeric(formatC(-2147483647L, digits = 0L))))
 print(formatC(1/3, digits = 0.5)); print(formatC(2, digits = 0.5)); print(formatC(5L, digits = 0.5))

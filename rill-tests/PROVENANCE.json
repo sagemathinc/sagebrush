@@ -482,8 +482,8 @@
   },
   "rill-tests/fuzz/test_16043.R": {
    "cases": 3,
-   "out_sha256": "56acbd4682dc616b93f046a2d428e4bd30d1249ddff20beef8c08c3a6c8777f0",
-   "r_sha256": "b380ff88849a676f9ee0169371e1b4d749876a1b88efbd8cce416238de65cee1"
+   "out_sha256": "a89dc3b0294755b77bff97e4c073c8d2ed6a24262e9b16c41dcc734729e3364b",
+   "r_sha256": "2f87616cdf8bf45c6b239e5d93ed3564b4e218372693f4489f6467447b7e45af"
   },
   "rill-tests/fuzz/test_2.R": {
    "cases": 5,
