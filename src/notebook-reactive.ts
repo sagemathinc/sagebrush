@@ -691,26 +691,19 @@ export class Reactive {
   private genOf(name: string): number {
     return this.gens.get(name.split(".")[0]) ?? 0;
   }
-  // (after every action: every cell's verdict, in Run all's order; a cell found not fresh is marked stale, saying why, and so
-  // is what depends on it by name)
+  // (after every action: every cell's verdict, in Run all's order; a cell found not fresh is marked stale, saying why; a
+  // cell reading its names shares its modules (noteModules), and so its verdict)
   // (later: cells still to run in this action, left to it; planned: Run stale's reasons for the cells it left, kept)
   private planned = new Map<string, string>();
   private recheckModules(stale: Set<string>, later: Set<string> = new Set()) {
     const cells = this.host.cells(), order = this.graph.order(this.graph.ids), fresh = new Map<string, boolean>();
-    const now: string[] = [];
     for (const id of order) {
       const why = this.errors.has(id) ? null : this.moduleVerdict(id, fresh, order, cells);
       fresh.set(id, why === null && !this.stale.has(id));
       if (why === null || later.has(id) || this.planned.has(id) || (this.stale.has(id) && !this.moduleStale.has(id))) continue;
-      if (!this.stale.has(id)) now.push(id);
       stale.add(id);
       this.moduleStale.set(id, new Set([...(this.moduleStale.get(id) ?? []), ...[...this.views.get(id)!.mods.keys()].map((n) => n.split(".")[0])]));
       this.markStale(id, "module", why);
-    }
-    for (const d of this.graph.closure(now, { inclusive: false })) {
-      if (this.stale.has(d) || later.has(d) || this.errors.has(d)) continue;
-      stale.add(d);
-      this.markStale(d, "ancestor");
     }
   }
   // What a run used, after it: the modules it loaded and evicted, the loadings it saw; logged if it used any.
