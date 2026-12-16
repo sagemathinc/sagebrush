@@ -6,13 +6,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeGitHub } from "./github.mjs";
 import { planCycle, inputsFrom, versionFromLog, REQUIRED_JOBS, CANDIDATE_DEPTH, TOOLING_PATHS, QUEUE_PREFIX } from "./plan.mjs";
 import { FLAG } from "./flag.mjs";
+import { pinsStateAt, sourceAt } from "./pins.mjs";
+import { gitOps } from "./git.mjs";
 
 const REPO = "sagemathinc/sagebrush";
 const S = (c) => c.repeat(40);
@@ -570,6 +572,83 @@ test("master's own push run carries every required job: ci-paths' DEV deploy gat
   const out = Object.fromEntries(r.stdout.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
   assert.equal(out.deploy_gate, "true");
   assert.deepEqual(JSON.parse(out.web_sync_shards).map((s) => `web-sync (${s})`).sort(), [...REQUIRED_JOBS].sort());
+});
+
+// (#16029: since #13115 core's rule is "wasm-source v2", which only core's own code computes: for a commit whose
+//  scripts/wasm-modules.mjs is the checkout's own, its sourceOf runs, in a child without secrets (the SEC lane's conditions);
+//  any other v2 rule is pending; v1 commits keep the data reader)
+const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const RULE_FILE = join(CHECKOUT, "scripts", "wasm-modules.mjs");
+// (a small real repository whose rule is this checkout's file, its engine with sagebrush-py under it, pins recorded as
+//  core's own sourceOf computes them at the first commit)
+async function v2Repo() {
+  const d = mkdtempSync(join(tmpdir(), "pins-v2-"));
+  const g = (...a) => spawnSync("git", ["-C", d, ...a], { encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+  const put = (p, text) => { mkdirSync(dirname(join(d, p)), { recursive: true }); writeFileSync(join(d, p), text); };
+  const commit = (m) => { g("add", "-A"); g("commit", "-q", "-m", m); return g("rev-parse", "HEAD").stdout.trim(); };
+  g("init", "-q");
+  put("scripts/wasm-modules.mjs", readFileSync(RULE_FILE, "utf8"));
+  put("engine/Cargo.toml", "[workspace]\n"); put("engine/src/lib.rs", "pub fn f() {}\n");
+  put("engine/py/Cargo.toml", "[package]\n"); put("engine/py/x.py", "x = 1\n");
+  put("Cargo.lock", "# lock\n");
+  commit("source");
+  const { sourceOf } = await import(RULE_FILE);
+  put("wasm/pins.json", JSON.stringify({ v: 1, source: sourceOf(d, "HEAD"), modules: {} }));
+  return { d, put, commit };
+}
+
+test("pins (#16029): a real v2 commit with its own source's pins is current; a change only inside engine/py stays current; one elsewhere in engine is pending", async () => {
+  const r = await v2Repo();
+  const ops = gitOps(r.d);
+  const c1 = r.commit("pins");
+  assert.deepEqual(pinsStateAt(ops, c1), { state: "current" });
+  r.put("engine/py/x.py", "x = 2\n");
+  assert.deepEqual(pinsStateAt(ops, r.commit("py only")), { state: "current" });
+  r.put("engine/src/lib.rs", "pub fn g() {}\n");
+  assert.match(pinsStateAt(ops, r.commit("engine")).reason, /records another source's build/);
+});
+
+test("pins (SEC #16034): a commit whose rule isn't the checkout's own blob is pending (v2 is never parsed); a v1 rule is read as data; a v1 line in a later rule isn't", () => {
+  const OTHER = "a".repeat(40), MINE = "b".repeat(40);
+  const v2 = 'export const SOURCE_PATHS = [\n  "engine",\n];\nh.update("wasm-source v2\\n");\n';
+  let ran = 0;
+  const fake = (rule) => git({ ruleBlob: () => MINE, coreSource: () => { ran++; return "c".repeat(64); }, revParse: (spec) => (spec.endsWith("^{commit}") ? M : spec.endsWith(":scripts/wasm-modules.mjs") ? OTHER : "e".repeat(40)), show: (rev, path) => (path === "scripts/wasm-modules.mjs" ? rule : git().show(rev, path)) });
+  assert.match(pinsStateAt(fake(v2), M).reason, /isn't this checkout's/);
+  assert.match(pinsStateAt(fake(PIN_RULE + v2), M).reason, /isn't this checkout's/, "#13115 itself: a v1 line and a v2 one");
+  assert.deepEqual(pinsStateAt(fake(PIN_RULE), M), { state: "current" }, "a v1 rule, as every commit before #13115 has it");
+  assert.equal(ran, 0, "core's code never runs for a rule that isn't the checkout's");
+});
+
+test("pins (SEC #16034): the child's output is exactly 64 hex digits and a newline, else pending: other output, a hang, a non-zero exit", async () => {
+  const r = await v2Repo();
+  const c1 = r.commit("pins");
+  assert.deepEqual(pinsStateAt(gitOps(r.d), c1), { state: "current" });
+  const stub = (body) => { const f = join(mkdtempSync(join(tmpdir(), "pins-stub-")), "stub.mjs"); writeFileSync(f, body); return f; };
+  for (const [what, body] of [
+    ["not hex", 'process.stdout.write("z".repeat(64) + "\\n");'],
+    ["no newline", 'process.stdout.write("0".repeat(64));'],
+    ["more than one line", 'process.stdout.write("0".repeat(64) + "\\n0\\n");'],
+    ["a non-zero exit", 'process.stdout.write("0".repeat(64) + "\\n"); process.exit(3);'],
+    ["a hang", "setInterval(() => {}, 1000);"],
+    ["a signal", 'process.kill(process.pid, "SIGKILL");'],
+  ]) {
+    const t0 = Date.now();
+    assert.match(pinsStateAt(gitOps(r.d, { coreScript: stub(body), coreTimeoutMs: 1500 }), c1).reason ?? "", /gave no source/, what);
+    assert.ok(Date.now() - t0 < 10_000, `${what}: ended in time`);
+  }
+  // (and its environment has none of the parent's: only PATH and HOME)
+  const envOut = join(mkdtempSync(join(tmpdir(), "pins-env-")), "env.json");
+  process.env.PINS_TEST_SECRET = "s";
+  pinsStateAt(gitOps(r.d, { coreScript: stub(`import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(envOut)}, JSON.stringify(Object.keys(process.env).sort()));`) }), c1);
+  delete process.env.PINS_TEST_SECRET;
+  assert.deepEqual(JSON.parse(readFileSync(envOut, "utf8")).filter((k) => !["HOME", "PATH"].includes(k) && !/^(NODE_|__CF|LANG|LC_)/.test(k)), []);
+});
+
+test("pins (#16029): this reader and core's own sourceOf agree on this checkout's real commit (so the two can't drift apart silently)", async () => {
+  const core = await import(RULE_FILE);
+  const got = sourceAt(gitOps(CHECKOUT), gitOps(CHECKOUT).revParse("HEAD"));
+  assert.ok(got.source, got.reason);
+  assert.equal(got.source, core.sourceOf(CHECKOUT, "HEAD"));
 });
 
 // (#5701: the dev-site records past readRecords' two pages: the newest read back to a baseline the workflow wrote decide,
