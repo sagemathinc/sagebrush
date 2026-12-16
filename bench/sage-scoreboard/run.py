@@ -181,6 +181,14 @@ def score(areas, jobs, timeout, write):
     return results
 
 
+def commit():
+    try:
+        return subprocess.run(["git", "rev-parse", "--short=10", "HEAD"], cwd=ROOT,
+                              capture_output=True, text=True).stdout.strip() or "unknown"
+    except OSError:
+        return "unknown"
+
+
 def report(results):
     order = [a for a in AREAS if a in results]
     tot = sum(len(results[a]) for a in order)
@@ -188,6 +196,7 @@ def report(results):
     lines = ["# Sage scoreboard", "",
              "Sagebrush's Sage mode (`sagebrush --sage`) against SageMath 10.10, one row at a time. "
              "Rows and the runner: see README.md. Regenerate with `python3 bench/sage-scoreboard/run.py`.", "",
+             "Scored %s at commit %s." % (time.strftime("%Y-%m-%d", time.gmtime()), commit()), "",
              "**Overall: %d / %d rows pass (%.1f%%).**" % (ok, tot, 100.0 * ok / max(tot, 1)), "",
              "| area | rows | pass | wrong value | error | other | pass rate |",
              "|---|---:|---:|---:|---:|---:|---:|"]
@@ -205,6 +214,18 @@ def report(results):
         for r in results[a]:
             if r["kind"] is not None:
                 clusters.setdefault((a, r["topic"], r["kind"]), []).append(r["id"])
+    kinds = {}
+    for a in order:
+        for r in results[a]:
+            if r["kind"] is not None:
+                kinds.setdefault(r["kind"], {}).setdefault(a, 0)
+                kinds[r["kind"]][a] += 1
+    lines += ["", "## Failures by kind, across areas", "",
+              "A missing global gives NameError and a missing method AttributeError.", "",
+              "| rows | kind | areas |", "|---:|---|---|"]
+    for k, per in sorted(kinds.items(), key=lambda kv: (-sum(kv[1].values()), kv[0])):
+        lines.append("| %d | %s | %s |" % (sum(per.values()), k.replace("|", "\\|"),
+                     ", ".join("%s %d" % (a, n) for a, n in sorted(per.items(), key=lambda x: -x[1]))))
     lines += ["", "## Failure clusters, largest first", "",
               "| rows | area | topic | kind | row ids |", "|---:|---|---|---|---|"]
     for (a, t, k), ids in sorted(clusters.items(), key=lambda kv: (-len(kv[1]), kv[0])):
