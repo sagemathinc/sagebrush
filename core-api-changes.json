@@ -226,6 +226,62 @@
    "upstream": "SymPy 1.14.0",
    "reason": "SymPy Integer.n is an alias of evalf and takes decimal digits. The inherited integer method took a bit count as its first argument. The change is confined to the sympy facade (#16006).",
    "pr": 0
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.set_title",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own Axes.set_title (3.11: set_title(self, label, fontdict=None, loc=None, pad=None, *, y=None, **kwargs)): the second positional parameter is fontdict, a dict of Text properties, so set_title('T', {'fontsize': 19}) is Matplotlib's call. A size given by keyword (fontsize=19) still reaches **kw and keeps its meaning; a positional number second, which Matplotlib refuses, is no longer taken as the size.",
+   "pr": 7063
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.set_xlabel",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, s, fontdict=, labelpad=, **kw=)",
+   "reason": "Matplotlib's own Axes.set_xlabel (3.11: set_xlabel(self, xlabel, fontdict=None, labelpad=None, *, loc=None, **kwargs)): the second positional parameter is fontdict, so set_xlabel('x', {'fontsize': 19}) is Matplotlib's call and labelpad is the third. fontsize=19 by keyword still reaches **kw and keeps its meaning.",
+   "pr": 7063
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.set_ylabel",
+   "old": "(self, s, fontsize=, labelpad=, **kw=)",
+   "new": "(self, s, fontdict=, labelpad=, **kw=)",
+   "reason": "Matplotlib's own Axes.set_ylabel (3.11: set_ylabel(self, ylabel, fontdict=None, labelpad=None, *, loc=None, **kwargs)): the second positional parameter is fontdict, so set_ylabel('y', {'fontsize': 19}) is Matplotlib's call; labelpad stays third. fontsize=19 by keyword still reaches **kw and keeps its meaning.",
+   "pr": 7063
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.set_title",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own Axes.set_title (3.11: set_title(self, label, fontdict=None, loc=None, pad=None, *, y=None, **kwargs)): the second positional parameter is fontdict, a dict of Text properties, so set_title('T', {'fontsize': 19}) is Matplotlib's call. A size given by keyword (fontsize=19) still reaches **kw and keeps its meaning; a positional number second, which Matplotlib refuses, is no longer taken as the size.",
+   "pr": 7063
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.set_title",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own Axes.set_title (3.11: set_title(self, label, fontdict=None, loc=None, pad=None, *, y=None, **kwargs)): the second positional parameter is fontdict, a dict of Text properties, so set_title('T', {'fontsize': 19}) is Matplotlib's call. A size given by keyword (fontsize=19) still reaches **kw and keeps its meaning; a positional number second, which Matplotlib refuses, is no longer taken as the size.",
+   "pr": 7063
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.set_xlabel",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, s, fontdict=, labelpad=, **kw=)",
+   "reason": "Matplotlib's own Axes.set_xlabel (3.11: set_xlabel(self, xlabel, fontdict=None, labelpad=None, *, loc=None, **kwargs)): the second positional parameter is fontdict, so set_xlabel('x', {'fontsize': 19}) is Matplotlib's call and labelpad is the third. fontsize=19 by keyword still reaches **kw and keeps its meaning.",
+   "pr": 7063
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.set_ylabel",
+   "old": "(self, s, fontsize=, labelpad=, **kw=)",
+   "new": "(self, s, fontdict=, labelpad=, **kw=)",
+   "reason": "Matplotlib's own Axes.set_ylabel (3.11: set_ylabel(self, ylabel, fontdict=None, labelpad=None, *, loc=None, **kwargs)): the second positional parameter is fontdict, so set_ylabel('y', {'fontsize': 19}) is Matplotlib's call; labelpad stays third. fontsize=19 by keyword still reaches **kw and keeps its meaning.",
+   "pr": 7063
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.set_title",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own Axes.set_title (3.11: set_title(self, label, fontdict=None, loc=None, pad=None, *, y=None, **kwargs)): the second positional parameter is fontdict, a dict of Text properties, so set_title('T', {'fontsize': 19}) is Matplotlib's call. A size given by keyword (fontsize=19) still reaches **kw and keeps its meaning; a positional number second, which Matplotlib refuses, is no longer taken as the size.",
+   "pr": 7063
   }
  ]
 }
