@@ -418,9 +418,10 @@ def _scalar_parlett(T, fd):
 
 def _jet_agree(lam, deriv, maxterms):
     """whether f's Taylor series at the mean s of a block's eigenvalues lam has f's own derivatives at each of them:
-    orders 0..2, and below its multiplicity at a repeated one (the Hermite conditions f(A) uses), each to sqrt(eps)
-    of that order's largest value plus a floor; catches a callback analytic only on each side of a point in the
-    block where the eigenvalues are too close for divided differences to (#16548)"""
+    orders 0..K, K = max(2, the largest multiplicity - 1), at a simple eigenvalue, and below its multiplicity at a
+    repeated one (the Hermite conditions f(A) uses), each to sqrt(eps) of that order's largest value plus a
+    rounding floor; catches a callback analytic only on each side of a point in the block where the eigenvalues
+    are too close for divided differences to (#16548)"""
     m = lam.shape[0]
     s = complex(np.sum(lam)) / m
     h = lam - s
@@ -443,8 +444,8 @@ def _jet_agree(lam, deriv, maxterms):
             at_s[j] = complex(deriv(s, j))
         return at_s[j]
     with np.errstate(all="ignore"):
-        # (each order's floor: 8 eps max_j max|f^(j)| r^(j-k), so that a callback's own rounding, cos(pi/2) for
-        # f'(0), is not a mismatch)
+        # (each order's floor: 8 eps times the largest |f^(j)|, j = k-1..k+1, so that a callback's own rounding,
+        # cos(pi/2) for f'(0), is not a mismatch; not scaled by r^(j-k), which hid a branch's x^6 term, #16548)
         mags = [float(np.max(np.abs(dl(j)))) for j in range(K + 2)]
         for k in range(K + 1):
             fk = dl(k)
@@ -465,17 +466,13 @@ def _jet_agree(lam, deriv, maxterms):
                     rem = w * (_math.exp(lg) if lg < 700 else _math.inf) if w > 0 else (0.0 if w == 0 else _math.nan)
                     if rem <= _EPS * max(float(np.max(np.abs(pk))), _TINY):
                         break
-            use = (mult > k) | (k <= 2)
+            use = (mult > k) | (k <= 2) | (mult == 1)
             fk, pk = fk[use], pk[use]
             # (what can't be computed can't be checked: flagged)
             if not (np.all(np.isfinite(fk)) and np.all(np.isfinite(pk))):
                 return False
             sc = max(float(np.max(np.abs(fk))), float(np.max(np.abs(pk))), _TINY)
-            floor = 0.0
-            for j, mg in enumerate(mags):
-                if _math.isfinite(mg) and mg > 0:
-                    e = _math.log2(mg) + (j - k) * _math.log2(r0)
-                    floor = max(floor, _math.inf if e > 1000 else 8 * _EPS * 2.0 ** e)
+            floor = 8 * _EPS * max([mags[j] for j in (k - 1, k, k + 1) if 0 <= j < len(mags) and _math.isfinite(mags[j])] or [0.0])
             if not (float(np.max(np.abs(pk - fk))) <= _math.sqrt(_EPS) * sc + floor):
                 return False
     return True

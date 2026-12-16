@@ -200,13 +200,20 @@ test("B2074 final round: funm never returns a silently wrong result on close, st
     "  f = @(x, k) (abs(x) > 0.001).*(prod(p - k + 1:p)*x.^max(p - k, 0)*(k <= p)); [F, k] = funm(A, f); good = norm(F - A^p, 1) <= 1e-12*norm(A^p, 1);",
     "  nb = nb + (k == 0 && ~(good && p > 3)); n3 = n3 + (p == 3 && k == 1); n45 = n45 + (p > 3 && k == 0 && good); end, end, end",
     "fprintf('%d %d %d\\n', nb, n3, n45);",
+    // (1 + x plus x^d for x > 0 only, on a d-fold eigenvalue at -e beside e: the branch shows only in derivatives at
+    // the simple eigenvalue, so every order the block needs is checked there, and the rounding floor is not scaled
+    // by r^-k, which hid it with flag 0, Codex on #16548; reference c^d e^d / (2e)^d)
+    "nw = 0; for d = 2:7, for c = [1 2 4], for e = [1e-3 1e-2], n = d + 1; A = e*diag([-ones(1, d) 1]) + c*diag(ones(n - 1, 1), 1);",
+    "  f = @(x, k) (k == 0)*(1 + x) + (k == 1) + (real(x) > 0).*(prod(d - k + 1:d)*x.^max(d - k, 0)*(k <= d)); [F, k] = funm(A, f);",
+    "  x = c^d*e^d/(2*e)^d; nw = nw + (k == 0 && abs(F(1, n) - x) > 1e-8*max(1, abs(x))); end, end, end",
+    "fprintf('%d\\n', nw);",
     // (well-separated eigenvalues stay in their own blocks: a zero block next to 50, A^2 = 50 A, so sin(A) and
     // cos(A) have the entries sin(50) and cos(50)-1, exactly and unflagged, Codex round 3)
     "ok = true; for n = 8:12, A = zeros(n); A(:, n) = 50; [F, k] = funm(A, @sin); [G, j] = funm(A, @cos); ok = ok && abs(F(1, n) - sin(50)) < 1e-13 && abs(G(1, n) - (cos(50) - 1)) < 1e-13 && k == 0 && j == 0; end; fprintf('%d\\n', ok);",
     // (a strongly coupled, well separated matrix whose error bound is pessimistic stays unflagged and accurate)
     "C = diag(1:20) + 10*triu(ones(20), 1); [F, k] = funm(C, @exp); fprintf('%d %d\\n', norm(F - expm(C), 1) / norm(F, 1) < 1e-10, k);",
   ].join("\n"));
-  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1 1 2", "1 6 12", "0 1 1 1 1 1 1", "0 0", "0 9 18", "1", "1 0"]);
+  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1 1 2", "1 6 12", "0 1 1 1 1 1 1", "0 0", "0 9 18", "0", "1", "1 0"]);
 });
 
 test("B2074 round 5: the adjoint Sylvester solve against the dense Kronecker system (Codex round 5 on #16548)", () => {
