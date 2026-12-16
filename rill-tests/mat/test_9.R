@@ -41,3 +41,19 @@ dimnames(environment())
 with(list(), dimnames(undefined))
 #-- dimnames-inside-with-value
 with(list(m = matrix(1:4, 2, dimnames = list(c("a","b"), NULL))), dimnames(m))
+#-- print-wrap-named-elements
+m <- matrix(1.234567 + 1:36, 3, dimnames = list(c("cat", "d", "e"), rep("column", 12)))
+names(m) <- letters[1:26]
+print(m, digits = 3)
+#-- print-wrap-exact-width-dimnames
+for (rl in c("c", "ca", "cat", "catt")) print(matrix(1.234567 + 1:36, 3, dimnames = list(c(rl, "d", "e"), rep("column", 12))), digits = 3)
+#-- print-wrap-exact-width-index-labels
+print(matrix(1:15, 1), width = 85); print(matrix(1:15, 1), width = 86); print(matrix(integer(), 0, 15), width = 85)
+#-- print-wrap-exact-width-options
+options(width = 60); print(matrix(1:60, 3)); print(matrix(c(1.5, 2.25), 1, 20)); options(width = 47); print(matrix(c("a", "bb"), 2, 12))
+#-- row-labels-sized-for-nr-plus-one
+print(matrix(1L, 9, 2)); print(matrix(1L, 9, 2), width = 15); print(matrix(1L, 8, 2), width = 15)
+#-- row-labels-nine-rows-default-width-wrap
+print(matrix(1:6, 9, 14))
+#-- row-labels-ninety-nine-rows
+print(matrix(1L, 99, 1)); print(array(1:18, c(9, 1, 2)))
