@@ -1,0 +1,6 @@
+ValueError Invalid value of type 'builtins.float' received for the 'opacity' property of scatter3d
+old
+ValueError Invalid property specified for object of type plotly.graph_objs.Scatter3d: 'bogus'
+old
+True
+True

@@ -26,8 +26,7 @@ export { createImmerDbCodec, decodePatchId };
 // - a rebuild is of one generation of the session: init(), clear() and close() start the next, and a rebuild of
 //   an earlier one is let go whole, no session swapped in, nothing subscribed (astra's CORR-BE4-2).
 // A synced document's paused history also resumes, without an edit, when the server's acknowledgement frees the
-// room (init(), from journal/store.js's resumeAfterAck) or when another device's change arrives (init(), from its
-// remoteArrived).
+// room (resumeAfterAck) or when another device's change arrives (init(), from journal/store.js's remoteArrived).
 // The versions before the refusal stay as they were; the refused ones are never offered, here or after a reload.
 /** The base of a history's first version (a version's record(doc, base)): no records at all, not an empty document. */
 export const NO_VERSIONS = Object.freeze({ noVersions: true });
@@ -36,7 +35,7 @@ export class PatchHistory {
   /** @param store a patchflow PatchStore, with clear(); @param codec an immer-db codec (createImmerDbCodec) */
   constructor(store, codec) {
     this.store = store; this.codec = codec; this.session = null; this.listeners = new Set(); this.edits = null;
-    this.paused = false; this.refusedTime = null; this.tail = null; this.rebuilding = null; this.again = false; this.gen = 0;
+    this.paused = false; this.pausedForDebt = null; this.refusedTime = null; this.tail = null; this.rebuilding = null; this.again = false; this.gen = 0;
     this.clientId = makeClientId(); this.lastMs = 0; this.version = 1;
     // (the store as the session sees it: its append noting a refusal, the rest as they are)
     this.guarded = new Proxy(store, { get: (t, k) => (k === "append" ? (env) => this.appendMade(env) : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
@@ -51,7 +50,18 @@ export class PatchHistory {
   }
   /** A version the store didn't keep (refused when asked, or, a journal's, when its transaction ended): the history
    * paused, the session rebuilt without it. */
-  refused(time) { this.paused = true; this.refusedTime = time; this.edits = null; this.rebuild(); }
+  refused(time, debt = null) { this.paused = true; this.pausedForDebt = debt; this.refusedTime = time; this.edits = null; this.rebuild(); }
+  // (our own ack resumes history after any refusal. Another document's ack or a drop only frees namespace debt.
+  // The refusal already rebuilds the session: keep it open for any save still reading the head, and never
+  // resume on a refused patch)
+  async resumeAfterAck(own) {
+    if (!own && this.pausedForDebt !== "namespace") return;
+    const gen = this.gen;
+    if (this.rebuilding) await this.rebuilding;
+    if (this.gen !== gen) return;
+    if (this.refusedTime !== null) return this.init();
+    this.paused = false; this.pausedForDebt = null;
+  }
   // (the next generation of the session: any rebuild of the one before let go; one running no longer joined)
   nextGen() { this.gen++; this.rebuilding = null; this.again = false; }
   // (the session made again from what the store keeps, after any append still waiting; one rebuild at a time,
@@ -119,7 +129,7 @@ export class PatchHistory {
     const gen = this.gen;
     this.session?.close();
     this.session = null;
-    this.paused = false; this.refusedTime = null; this.tail = null;
+    this.paused = false; this.pausedForDebt = null; this.refusedTime = null; this.tail = null;
     const session = new Session(this.sessionOptions());
     await session.init();
     if (gen !== this.gen) { session.close(); return this; }

@@ -1,5 +1,6 @@
 // Local verification server only: serve an immutable built tree with one pinned wire policy.
 // Every successful response's compressed BODY length is recorded, including worker/SW requests and repeats.
+import { deadline } from "../test-deadline.mjs";
 import { createServer } from "node:http";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { resolve, extname, sep } from "node:path";
@@ -47,6 +48,14 @@ export async function serveBuilt(directory) {
     res.on("close", () => { emitted(); if (!res.writableFinished) { record.aborted = true; record.partial_count_exact = false; record.ended_ms = performance.now(); } });
     res.end(body);
   });
-  await new Promise((ok, no) => { server.once("error", no); server.listen(0, "127.0.0.1", ok); });
-  return { url: `http://127.0.0.1:${server.address().port}/`, requests, setOffline(value) { offline = value; }, close: () => new Promise((ok, no) => server.close((e) => e ? no(e) : ok())) };
+  await deadline("Plotly", "server listen", (signal) => new Promise((ok, no) => {
+    server.once("error", no);
+    server.listen({ port: 0, host: "127.0.0.1", signal }, ok);
+  }));
+  return { url: `http://127.0.0.1:${server.address().port}/`, requests, setOffline(value) { offline = value; },
+    close: () => deadline("Plotly", "server close", () => new Promise((ok, no) => {
+      server.close((e) => e ? no(e) : ok());
+      // A partial request can outlive the browser. Stop accepting before dropping clients.
+      server.closeAllConnections();
+    }), 5000) };
 }
