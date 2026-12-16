@@ -37,11 +37,11 @@
 //   node web/cloud/fleet/test-web-path-e2e.mjs        (CHROME=... another browser; AGENT_TGZ=... the agent's tarball)
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { createServer as httpsServer } from "node:https";
 import { createRequire } from "node:module";
-import { connect as netConnect } from "node:net";
+import { connect as netConnect, createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { connect as tlsConnect, createServer as tlsServer } from "node:tls";
@@ -89,14 +89,79 @@ function statementsOfSql(src) {
 
 const AUD = "https://dev.sagebrush.space", SITE = AUD, SIGNER = "https://keys-dev.sagebrush.space", EVIL = "https://evil.test";
 const TUNNEL = "planb-e2e.trycloudflare.com", NAME = "planb-e2e", ACCOUNT = "acct-e2e2";
-const AGENT = { version: "0.8.19-dev.fae1e97", sha256: "4447183021cb90367009f3fc54f5ed11c0ed7c7f4b9caf073b38ab27565ae1ca" };
+// (the pin, in its own data file: ci.yml reads it too, for the cache's key (#16090), and a workflow may name a data file
+//  but not this test, whose header says how CI runs it)
+const AGENT = JSON.parse(readFileSync(new URL("./e2e2-agent-pin.json", import.meta.url), "utf8"));
+if (typeof AGENT.version !== "string" || !/^[0-9A-Za-z.+-]{1,64}$/.test(AGENT.version) || typeof AGENT.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(AGENT.sha256)) throw new Error("e2e2-agent-pin.json: expected {version, sha256 (64 hex)}");
 const AGENT_URL = `https://github.com/sagemathinc/sagebrush-agent/releases/download/v${AGENT.version}/sagebrush-agent-${AGENT.version}.tgz`;
+// (#16090: the release download is GitHub's, and a 403 (rate limit), a 429 or a 5xx from it, or a network error, is
+//  GitHub's moment, not this test's: tried again, 5 times in all, waiting 2, 4, 8 and 16 s between, before the run
+//  fails, saying so.  Only a real hash mismatch, below, fails it at once.  CI keeps the checked copy between runs
+//  (ci.yml's cache of the test cache folder, keyed by e2e2-agent-pin.json's sha256), so a download is needed only when
+//  the pin moves.
+//  E2E2_FAIL_DOWNLOADS=n: the first n attempts answer 403, this retry's own test.)
+const TRANSIENT = (status) => status === 403 || status === 408 || status === 429 || status >= 500;
+async function fetchPinned(url, tries = 5) {
+  let failSim = Number(process.env.E2E2_FAIL_DOWNLOADS ?? 0);
+  const seen = [];
+  for (let i = 1; ; i++) {
+    let why;
+    try {
+      const r = failSim-- > 0 ? { ok: false, status: 403 } : await fetch(url);
+      if (r.ok) return Buffer.from(await r.arrayBuffer());
+      if (!TRANSIENT(r.status)) throw new Error(`${url}: ${r.status}`);
+      why = String(r.status);
+    } catch (e) {
+      if (/^https:\/\/\S+: \d+$/.test(e.message)) throw e;
+      why = e.message;
+    }
+    seen.push(why);
+    if (i >= tries) throw new Error(`${url}: failed ${tries} times (${seen.join(", ")}; GitHub's release download: a CI rerun gets it, then the cache keeps it)`);
+    console.log(`note the agent's tarball: ${why} from GitHub (try ${i} of ${tries}); trying again in ${2 ** i} s`);
+    await new Promise((r) => setTimeout(r, 2 ** i * 1000));
+  }
+}
 const PYJS = join(root, "build", "cli", "pyjs.cjs");
 const BUN = (process.env.PATH ?? "").split(delimiter).filter((d) => d.startsWith("/")).map((d) => join(d, "bun")).find((p) => existsSync(p));
 const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
 
 const tmp = mkdtempSync(join(tmpdir(), "sb-web-path-e2e-"));
 const cleanup = [];
+/** How many times the host is started before its listener's failure to bind ends the run. */
+const HOST_STARTS = 3;
+/** A free loopback port below the kernel's ephemeral range (Linux: ip_local_port_range), so that nothing in this job is
+ *  given it by connect() or listen(0) before the host binds it; elsewhere, or if none is found, freePort()'s. */
+async function stablePort() {
+  let lo = 0;
+  try { lo = Number(readFileSync("/proc/sys/net/ipv4/ip_local_port_range", "utf8").trim().split(/\s+/)[0]); } catch { /* (not Linux) */ }
+  if (!(lo > 11000)) return freePort();
+  for (let i = 0; i < 50; i++) {
+    const port = 10000 + Math.floor(Math.random() * (lo - 10000));
+    const srv = createNetServer();
+    const free = await new Promise((r) => { srv.once("error", () => r(false)); srv.listen(port, "127.0.0.1", () => r(true)); });
+    if (free) { await new Promise((r) => srv.close(() => r())); return port; }
+  }
+  return freePort();
+}
+/** Hold a loopback port from another process (the guard's test), as the job's other processes did; close() ends it. */
+async function holdPort(port) {
+  const child = spawn(process.execPath, ["-e", `require("node:net").createServer((c) => c.destroy()).listen(${port}, "127.0.0.1", () => console.log("held"))`], { stdio: ["ignore", "pipe", "inherit"] });
+  await new Promise((r, j) => { child.stdout.on("data", (b) => { if (/held/.test(String(b))) r(); }); child.once("exit", (c) => j(new Error(`the port holder exited (${c})`))); });
+  return { close: () => new Promise((r) => { child.once("exit", () => r()); child.kill("SIGKILL"); }) };
+}
+/** Whether this process holds a LISTEN socket on 127.0.0.1:port (Linux: /proc/net/tcp's inodes against this process's
+ *  descriptors), or null where that can't be read. */
+function boundHere(port) {
+  let table;
+  try { table = readFileSync("/proc/net/tcp", "utf8"); } catch { return null; }
+  const want = `0100007F:${port.toString(16).toUpperCase().padStart(4, "0")}`;
+  const inodes = new Set(table.split("\n").slice(1).map((l) => l.trim().split(/\s+/)).filter((f) => f[1] === want && f[3] === "0A").map((f) => f[9]));
+  if (!inodes.size) return false;
+  let fds;
+  try { fds = readdirSync("/proc/self/fd"); } catch { return null; }
+  for (const fd of fds) { let t; try { t = readlinkSync(`/proc/self/fd/${fd}`); } catch { continue; } const m = /^socket:\[(\d+)\]$/.exec(t); if (m && inodes.has(m[1])) return true; }
+  return false;
+}
 let chrome = null, serve = null;
 try {
   for (const [p, what] of [[PYJS, "node scripts/build-cli.mjs"], [join(root, "web", "dist", "agents", "fleet", "host.js"), "bun web/build.ts"], [join(root, "web", "site", "node_modules", "miniflare"), "scripts/ci-npm-ci.sh web/site"]])
@@ -111,7 +176,7 @@ try {
   const cached = join(cacheDir, `sagebrush-agent-${AGENT.sha256}.tgz`);
   let tgz = process.env.AGENT_TGZ ? readFileSync(process.env.AGENT_TGZ) : existsSync(cached) ? readFileSync(cached) : null;
   if (!process.env.AGENT_TGZ && (!tgz || sha(tgz) !== AGENT.sha256)) {
-    tgz = await fetch(AGENT_URL).then(async (r) => { if (!r.ok) throw new Error(`${AGENT_URL}: ${r.status}`); return Buffer.from(await r.arrayBuffer()); });
+    tgz = await fetchPinned(AGENT_URL);
     // (best effort: a cache that can't be written never stops a verified download; each writer its own temporary file)
     if (sha(tgz) === AGENT.sha256) {
       const part = `${cached}.${process.pid}.${randomBytes(4).toString("hex")}.part`;
@@ -210,7 +275,8 @@ try {
   });
   await new Promise((r) => https.listen(0, "127.0.0.1", r));
   cleanup.push(() => new Promise((r) => { https.closeAllConnections?.(); https.close(() => r()); }));
-  const listenPort = await freePort();
+  // (the host's listener port: set when the host starts, below; the tunnel's stand-in reads it per connection)
+  let listenPort = 0;
   const tunnel = tlsServer(tls, (s) => {
     const c = netConnect(listenPort, "127.0.0.1");
     s.pipe(c); c.pipe(s);
@@ -325,18 +391,49 @@ try {
 
   // ---- the host runs: its listener, its candidates (the tunnel's name), its grant poll; the engine this repository's
   writeFileSync(join(s, "host.json"), JSON.stringify({ kernel_cmd: [process.execPath, PYJS], terminal_bun: BUN, candidates: [{ kind: "tunnel", addr: `wss://${TUNNEL}` }] }), { mode: 0o600 });
+  // (its listener's port is chosen here and bound by the host later, so something else could take it in between, #15694:
+  //  the host then says listener_failed EADDRINUSE, serves no way in, and every open fails. The port is taken below the
+  //  kernel's ephemeral range, which no connect() or listen(0) in this job is ever given, and a start whose listener
+  //  still fails to bind is ended and made again on another port, at most HOST_STARTS times)
   const lines = [];
-  let term;
-  const terminated = new Promise((r) => { term = r; });
-  const d = await userDeps(s, { fetch: hostFetch, terminated, out: (l) => lines.push(JSON.parse(l)), listen: [`127.0.0.1:${listenPort}`], shm: join(s, "handoff"), caCheck: () => true });
-  const run = hostRun(d);
+  let term = () => {}, run = Promise.resolve(), from = 0;
   cleanup.push(async () => { term(); await run.catch(() => {}); });
-  const applied = () => { try { return JSON.parse(readFileSync(join(s, "grants", "accepted"), "utf8")).gen; } catch { return null; } };
+  const listenFailed = () => lines.slice(from).find((l) => l.warning === "listener_failed");
   const accepts = () => new Promise((r) => { const c = netConnect(listenPort, "127.0.0.1"); c.once("connect", () => { c.destroy(); r(true); }); c.once("error", () => r(false)); });
-  await until(() => lines.some((l) => l.serving || l.refused), 60_000, "the host serving");
-  await until(accepts, 30_000, "the host's listener");
-  await until(async () => (await rows("SELECT host FROM fleet_host_candidates WHERE host = ?1", host).catch(() => [])).length > 0, 60_000, "the host's candidates list at the Worker");
-  ok(lines.some((l) => l.state === "PAIRED" && l.serving) && !applied(), "2: the host runs PAIRED and serving, its candidates list put to the Worker, with no grant", { applied: applied(), lines: lines.slice(-3) });
+  // (the bind's outcome, for sure: the host runs in this process, so its listener is bound exactly when this process
+  //  holds a LISTEN socket on the port. Something else holding the port accepts connections too, so a connect can't
+  //  tell them apart. Where /proc can't say (not Linux), a connect is all there is)
+  const bound = async () => { const here = boundHere(listenPort); return here === null ? accepts() : here; };
+  const candidatesRev = async () => Number((await rows("SELECT rev FROM fleet_host_candidates WHERE host = ?1", host).catch(() => []))[0]?.rev ?? 0);
+  let starts = 0;
+  for (let start = 1; ; start++) {
+    starts = start;
+    listenPort = await stablePort();
+    from = lines.length;
+    const revBefore = await candidatesRev();
+    const terminated = new Promise((r) => { term = r; });
+    const d = await userDeps(s, { fetch: hostFetch, terminated, out: (l) => lines.push(JSON.parse(l)), listen: [`127.0.0.1:${listenPort}`], shm: join(s, "handoff"), caCheck: () => true });
+    // (the test of this guard: E2E2_TAKE_PORT=1 has another process hold the first start's port, as the job's did)
+    const squat = start === 1 && process.env.E2E2_TAKE_PORT === "1" ? await holdPort(listenPort) : null;
+    run = hostRun(d);
+    await until(() => lines.slice(from).some((l) => l.serving || l.refused), 60_000, "the host serving");
+    await until(async () => !!listenFailed() || await bound(), 30_000, "the host's listener bound, or its failure said");
+    // (this start's own candidates list at the Worker: a rev above any earlier start's, as the host puts a strictly
+    //  higher one each time)
+    if (!listenFailed()) await until(async () => (await candidatesRev()) > revBefore, 60_000, "this start's candidates list at the Worker");
+    await squat?.close();
+    const failed = listenFailed();
+    if (!failed) break;
+    if (failed.code !== "EADDRINUSE" || start >= HOST_STARTS) throw new Error(`the host's listener on 127.0.0.1:${listenPort} failed (${failed.code}), start ${start} of ${HOST_STARTS}`);
+    console.log(`note the host's listener port ${listenPort} was taken first (EADDRINUSE): the host is started again on another port`);
+    term();
+    await run.catch(() => {});
+  }
+  const applied = () => { try { return JSON.parse(readFileSync(join(s, "grants", "accepted"), "utf8")).gen; } catch { return null; } };
+  // (a listener that failed after the wait above is said as what it is, not as a refusal that never came)
+  if (listenFailed()) throw new Error(`the host's listener on 127.0.0.1:${listenPort} failed (${listenFailed().code}) after it started`);
+  if (process.env.E2E2_TAKE_PORT === "1") ok(starts >= 2, "the guard's test: with the first port held by another process, the host's listener failed to bind there and the host was started again on another port", { starts });
+  ok(lines.slice(from).some((l) => l.state === "PAIRED" && l.serving) && !applied(), "2: the host runs PAIRED and serving, its candidates list put to the Worker, with no grant", { applied: applied(), lines: lines.slice(-3) });
 
   // ==== 3. negative: no grant, the site's open refused by the host; a stranger's Origin refused before the upgrade
   // (the site's own open, through host.js: no grant yet)

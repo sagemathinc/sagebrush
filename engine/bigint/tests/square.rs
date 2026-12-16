@@ -1,8 +1,8 @@
 //! A square by the squaring kernel (`&x * &x`, the same value by reference, and `square`) equals the general
 //! product of x with a copy of itself (another value, so the general multiply), at the kernels' edges: one and two
 //! words (inline), dashu's simple / Karatsuba / Toom-3 square thresholds (30 and 96 words), the multiply's own
-//! thresholds (24 and 96 native words; 32 and 192 on wasm32's 32-bit words) and the NTT's routes (a square's above
-//! 4000 words; a product's from 1024 words by the transform's fill; 4096 on wasm32), signed and not.
+//! thresholds (24 and 96 native words; 32 and 192 on wasm32's 32-bit words) and the NTT's routes (by fill through
+//! 4000 native words, then always for squares; 4096 on wasm32), signed and not.
 
 use sagebrush_bigint::{from_limbs, square, BigInt, BigUint};
 
