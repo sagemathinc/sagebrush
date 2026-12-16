@@ -491,14 +491,13 @@ class PolynomialRingInexact:
             sage: _sage_poly._MAX_DENSE_COEFFS = cap  # sagebrush only
         """
         B = self._base
+        if isinstance(x, dict):
+            from _sage_poly import _dict_coeffs
+            return PolynomialInexact(self, _dict_coeffs(B, x, indexed=True))
         if isinstance(x, PolynomialInexact):
             return PolynomialInexact(self, [B(c) for c in x._c])
         if hasattr(x, "_c") and hasattr(x, "_ring") and hasattr(x, "variable_name"):
             return PolynomialInexact(self, [B(c) for c in x._c])
-        if isinstance(x, dict):
-            # ({exponent: coefficient}, as Sage)
-            import _sage_poly
-            x = _sage_poly.dict_coeffs(x)
         if isinstance(x, (list, tuple)):
             return PolynomialInexact(self, [B(c) for c in x])
         if isinstance(x, str):
