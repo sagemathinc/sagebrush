@@ -155,7 +155,10 @@ async function pool(items, n, fn) {
 export async function fetchModules({ root = ROOT, base = process.env.SAGEBRUSH_WASM_BASE || DEFAULT_BASE, cacheDir = defaultCacheDir(), offline = false, force = false, limits = LIMITS, log = (s) => console.log(s), modules = MODULES } = {}) {
   // (pending pins may omit a module new in MODULES, readPins: nothing is published for it, so fetching refuses, naming
   // it; this commit's modules are built instead, as for any pending pin: .github/actions/wasm-modules)
-  const { pins, unpinned } = readPins(root, { modules });
+  // (the pins are read against every module, MODULES; `modules` is only the subset to fetch, each of which must have
+  // a pin: a restore of the engine alone, ci-local's fetch_pinned, names one module of the pins' six, #16214)
+  const { pins } = readPins(root, { source: null, modules: MODULES });
+  const unpinned = modules.filter((n) => !(n in pins));
   if (unpinned.length) throw new Error(`wasm-fetch: ${unpinned.join(", ")} has no pin yet (a module new in MODULES, pinned by master's pin commit after the merge): build this commit's modules instead (node scripts/build-engine.mjs)`);
   const baseUrl = /^[a-z]+:/.test(base) ? (base.endsWith("/") ? base : base + "/") : pathToFileURL(base).href + "/";
   mkdirSync(cacheDir, { recursive: true });

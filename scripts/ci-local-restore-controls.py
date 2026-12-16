@@ -197,7 +197,32 @@ def r_dup_pins(p, pins, g):
         results.append(shas[MODULES[2]] is not None and len(g["unpinned"](g["module_shas"](), shas)) == len(MODULES))
     return all(results), f"literal and escaped duplicates refused, every module protected: {results}"
 
-for n, f in [("a pins.json naming modules twice", r_dup_pins), ("a module edited after the staging", r8), ("a rename that fails partway", r9), ("a pin changed after the staging", r10), ("a module edited during the fetch", r7), ("a local build of another module before the run", r5), ("a missing module before the run", r6), ("a module changed by someone else after the build", r1), ("an ordinary run", r2),
+def r11(p, pins, g):
+    # pending pins omitting a module just added (#16210): the run's build of it stays, named; the pinned five are
+    # fetched (only they) and restored
+    new = MODULES[-1]
+    (p / "wasm" / "pins.json").write_text(json.dumps({"v": 1, "modules": {m: pins[m] for m in MODULES if m != new}}))
+    start = g["module_shas"](); build_all(p); built = g["module_shas"]()
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        failed = g["restore_modules"]({"built": built}, start)
+    now = g["module_shas"]()
+    restored = all(now[m] == pins[m]["sha256"] for m in MODULES if m != new)
+    kept = now[new] == built[new]
+    named = f"wasm/{new} has no pin yet" in out.getvalue()
+    return (not failed) and restored and kept and named, f"failure {failed}, the pinned five restored {restored}, its build kept {kept}, named {named}"
+
+def r12(p, pins, g):
+    # the usual engine change: only the engine's bytes changed (the rest rebuilt byte-identical), so the restore
+    # fetches one module of the pins' six; restored, no failure (#16214)
+    start = g["module_shas"]()
+    (p / "wasm" / MODULES[0]).write_bytes(b"built here " + MODULES[0].encode())
+    built = g["module_shas"]()
+    failed = g["restore_modules"]({"built": built}, start)
+    now = g["module_shas"]()
+    return (not failed) and all(now[m] == pins[m]["sha256"] for m in MODULES), f"failure {failed}, the engine restored and all six pinned {all(now[m] == pins[m]['sha256'] for m in MODULES)}"
+
+for n, f in [("a pins.json naming modules twice", r_dup_pins), ("only the engine changed", r12), ("pins omitting a module just added", r11), ("a module edited after the staging", r8), ("a rename that fails partway", r9), ("a pin changed after the staging", r10), ("a module edited during the fetch", r7), ("a local build of another module before the run", r5), ("a missing module before the run", r6), ("a module changed by someone else after the build", r1), ("an ordinary run", r2),
              ("a change with no build of this run's", r3), ("the engine edited after the build", r4)]:
     row(n, f)
 print("\n".join(results))
