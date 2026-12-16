@@ -24,6 +24,15 @@ test("board run: terminal report keeps print and display in order (#2818)", () =
   assert.equal(r.stdout.replace(/  \d+ ms\n/g, "\n"), displayReport + "-: 3 ok (of 3 code items, python)\n");
 });
 
+test("board run: website runtimes are refused before starting Python", () => {
+  for (const mode of ["cpython", "gnur"]) {
+    const r = run(["-"], board([{ id: "a", code: "print(42)" }], { mode }));
+    assert.equal(r.status, 1);
+    assert.equal(r.stdout, "");
+    assert.match(r.stderr, new RegExp(mode + " code runs only on the website"));
+  }
+});
+
 test("board run: an example board, every item as the board shows it", () => {
   const r = run([boardExample("live.board.json")]);
   assert.equal(r.status, 0, r.stdout + r.stderr);

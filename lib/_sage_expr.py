@@ -1213,7 +1213,7 @@ class Expression:
         """
         return symbolic_sum(self, *args, **kw)
 
-    def gradient(self, vars=None):
+    def gradient(self, variables=None):
         """The gradient (in the variables, or the given ones).
 
         EXAMPLES::
@@ -1228,10 +1228,12 @@ class Expression:
             ((3*y^2), ())
             sage: (x^2 + y^3).gradient(v for v in [y, x])
             (3*y^2, 2*x)
+            sage: (x^2 + y^3).gradient(variables=[y])
+            (3*y^2)
         """
         from _sage_matrix import vector
         # (only None means all the variables: an empty list asks for no derivatives, a vector of rank 0 over ZZ)
-        vs = self.variables() if vars is None else list(vars)
+        vs = self.variables() if variables is None else list(variables)
         if not len(vs):
             from _sage_poly import ZZ
             return vector(ZZ, [])
@@ -3822,11 +3824,6 @@ def _assume_simplify(e):
         return e.operator()(*kids)
     return e
 
-def _const_sign(e):
-    """The certified sign of a real constant (1, 0, -1), or None."""
-    r = _call("const_sign", e._s)[0]
-    return int(r) if r else None
-
 
 # functions real at a real argument (where they are defined), as Sage's
 # is_real() decides them (Sage, as a black box: arcsin(u), floor(u) and erf(u)
@@ -3938,7 +3935,9 @@ def _is_positive(e, sage=False):
     if not e._names():
         if e._s == "c+":
             return True
-        return _const_sign(e) == 1
+        # (as Sage answers is_real(), its weaker sign: the engine's alone, not
+        # the exact check that _const_sign falls back to, #16801)
+        return _call("const_sign", e._s)[0] == "1" if sage else _const_sign(e) == 1
     if t == "symbol":
         return "positive" in _features(str(e)) or _sym_bound(str(e), sage) == 1
     if t == "add":

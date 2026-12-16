@@ -64,3 +64,47 @@ for line in sys.stdin.read().split("\n"):
   const out = execFileSync("python3", ["-I", "-c", check], { input: lines.join("\n"), encoding: "utf8", maxBuffer: 1 << 28 });
   for (const row of out.trim().split("\n")) assert.match(row, / True$/, row);
 });
+
+// (Sagebrush's Compress is a Python class, so it can be subclassed and given attributes, which CPython's can't: its
+// copies keep the subclass, and a deep copy deep-copies the attributes, as the generic copies did before copy())
+test("Compress copies keep a subclass, and deepcopy doesn't share attributes", () => {
+  const prog = String.raw`
+import copy, zlib
+class Buffered(type(zlib.compressobj())):
+    def marker(self): return 1
+b = Buffered(); h = b.compress(b"ab")
+for f in (copy.copy, copy.deepcopy, lambda o: o.copy()):
+    d = f(b); print(type(d).__name__, d.marker(), zlib.decompress(h + d.compress(b"c") + d.flush()))
+c = zlib.compressobj(); c.events = []; d = copy.deepcopy(c); d.events.append("copy"); print(c.events, d.events)
+c.box = [c]; d = copy.deepcopy(c); print(d.box[0] is d)
+e = copy.copy(c); e.events.append("shallow"); print(c.events)
+`;
+  const out = execFileSync(process.execPath, [CLI, "-c", prog], { encoding: "utf8" });
+  assert.equal(out, "Buffered 1 b'abc'\nBuffered 1 b'abc'\nBuffered 1 b'abc'\n[] ['copy']\nTrue\n['shallow']\n");
+});
+
+// (the copies are the generic copies' reconstruction: a subclass's slots and __getnewargs__ are kept, as on master,
+// and only the pending bytes are made the copy's own)
+test("Compress copies keep a subclass's slots and constructor arguments", () => {
+  const prog = String.raw`
+import copy, zlib
+class Tagged(type(zlib.compressobj())):
+    __slots__ = ("tag",)
+c = Tagged(); c.tag = ["kept"]; h = c.compress(b"ab")
+s = copy.copy(c); d = copy.deepcopy(c); o = c.copy()
+print(s.tag is c.tag, d.tag == ["kept"] and d.tag is not c.tag, o.tag is c.tag, s._pending is c._pending, d._pending is c._pending)
+print(zlib.decompress(h + s.compress(b"s") + s.flush()), zlib.decompress(h + d.compress(b"d") + d.flush()), zlib.decompress(h + c.flush()))
+class Named(type(zlib.compressobj())):
+    def __new__(cls, tag):
+        return super().__new__(cls)
+    def __init__(self, tag):
+        super().__init__()
+        self.tag = tag
+    def __getnewargs__(self):
+        return (self.tag,)
+n = Named("kept")
+print(copy.copy(n).tag, copy.deepcopy(n).tag, n.copy().tag, type(copy.deepcopy(n)).__name__)
+`;
+  const out = execFileSync(process.execPath, [CLI, "-c", prog], { encoding: "utf8" });
+  assert.equal(out, "True True True False False\nb'abs' b'abd' b'ab'\nkept kept kept Named\n");
+});
