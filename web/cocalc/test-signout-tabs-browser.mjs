@@ -8,25 +8,28 @@
 // And a session begun after the sign-out (signed in again) keeps drafts as before.
 // The modules are bundled as they are (bun build) and served from a temporary directory; no build of the site needed.
 //   node web/cocalc/test-signout-tabs-browser.mjs      (CHROME=... for the browser)
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "../test-port.mjs";
+import { runChild } from "../test-deadline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0, count = 0;
 const ok = (c, what) => { count++; console.log((c ? "ok   " : "FAIL ") + what); if (!c) failures++; };
-setTimeout(() => { console.log("FAIL the test did not end within 120 s"); process.exit(1); }, 120_000).unref();
+// (the bundle is built by a child awaited, not run synchronously, so this can fire during the build too and stop it, #5715)
+let build;
+setTimeout(() => { console.log("FAIL the test did not end within 120 s"); build?.kill(); process.exit(1); }, 120_000).unref();
 
 const dir = mkdtempSync(join(tmpdir(), "sb-signout-tabs-"));
 writeFileSync(join(dir, "entry.js"), `import { Drafts, idbKv, SESSION_MARKER } from ${JSON.stringify(join(here, "drafts.js"))};
 import { CocalcProjectStore } from ${JSON.stringify(join(here, "store.js"))};
 globalThis.T = { Drafts, idbKv, SESSION_MARKER, CocalcProjectStore };
 `);
-execFileSync(process.env.BUN ?? "bun", ["build", join(dir, "entry.js"), "--outfile", join(dir, "b.js"), "--format", "esm"], { stdio: "inherit" });
+await (build = runChild(process.env.BUN ?? "bun", ["build", join(dir, "entry.js"), "--outfile", join(dir, "b.js"), "--format", "esm"]));
 writeFileSync(join(dir, "index.html"), `<!doctype html><script type="module" src="b.js"></script>`);
 const server = spawn("python3", ["-u", "-m", "http.server", "0", "--bind", "127.0.0.1"], { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
 const port = await new Promise((r) => { const f = (d) => { const m = /port (\d+)/.exec(String(d)); if (m) r(Number(m[1])); }; server.stdout.on("data", f); server.stderr.on("data", f); });

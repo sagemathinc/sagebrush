@@ -141,7 +141,7 @@ class _Ring:
     def __repr__(self):
         return self._name
 
-    def __call__(self, x=0, *base):
+    def __call__(self, x=0, *base, **kw):
         """Convert x into the ring (ZZ(x, base) as Integer(x, base)).
 
         EXAMPLES::
@@ -153,8 +153,21 @@ class _Ring:
             if x.degree() > 0:
                 raise TypeError("not a constant polynomial")
             x = x[0]
+        nfp = _sys.modules.get("_sage_nfpoly")
+        if nfp is not None and isinstance(x, nfp.Polynomial_nf):
+            # (a constant over a number field: its value, as Sage's QQ(R(2)))
+            if x.degree() > 0:
+                raise TypeError("%s is not a constant polynomial" % (x,))
+            x = x[0]
         if self._field:
-            return _sa()._QQ(x, *base)
+            if "base" in kw:
+                # (QQ('10', base=2), as Sage takes it)
+                base = base + (kw.pop("base"),)
+            if kw:
+                raise TypeError("unexpected keyword argument %r" % next(iter(kw)))
+            return _sa()._QQ_call(x, *base)
+        if kw:
+            raise TypeError("unexpected keyword argument %r" % next(iter(kw)))
         if _sa()._real_kind(x) is None and hasattr(x, "_integer_") and not isinstance(x, (int, _F, str)):
             return x._integer_()
         # (Sage's conversion: integral reals, whole rationals, strings with a
@@ -781,8 +794,12 @@ class PolynomialRing_:
         if isinstance(x, (list, tuple)):
             return Polynomial(self, list(x))
         if isinstance(x, str):
-            import sage_all
-            return eval(x.replace("^", "**"), {self._name: self.gen(), "__builtins__": {}})
+            # (integer literals are rationals: plain eval made '1/10' a float
+            # and '3' a Python int; a rational result in ZZ['x'] is refused
+            # by the conversions below, as in Sage)
+            import _sage_ff
+            r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
+            return self(r if isinstance(r, Polynomial) else self._base(r))
         return Polynomial(self, [x])
 
     def is_field(self):
@@ -972,6 +989,43 @@ def ring_names(names, n=None):
     return out
 
 
+def _check_implementation(base, implementation, sparse):
+    """Sage's refusal of a univariate dense ring's unknown implementation=
+    over ZZ, QQ and a number field (the implementation is otherwise not
+    used: sagebrush has one for each base).  Other bases are not checked.
+
+    EXAMPLES::
+
+        sage: PolynomialRing(ZZ, 'x', implementation='NTL')
+        Univariate Polynomial Ring in x over Integer Ring
+        sage: PolynomialRing(QQ, 'x', implementation='FLINT')
+        Traceback (most recent call last):
+        ...
+        ValueError: unknown implementation 'FLINT' for dense polynomial rings over Rational Field
+    """
+    if implementation is None:
+        return
+    # (an unhashable value is Sage's TypeError (Codex's review of #11295))
+    hash(implementation)
+    if sparse:
+        # (a sparse ring takes 'generic' and 'singular', as Sage: 'FLINT' and
+        # unknown names are refused (Codex's final round on #11295))
+        if implementation not in ("generic", "singular"):
+            raise ValueError("unknown implementation %r for sparse polynomial rings over %s" % (implementation, base))
+        return
+    if base is ZZ:
+        known = ("generic", "FLINT", "NTL", "singular")
+    elif base is QQ:
+        known = ("generic", "singular")
+    else:
+        import _sage_nfpoly
+        if not _sage_nfpoly.is_number_field(base):
+            return
+        known = ("generic", "singular")
+    if implementation not in known:
+        raise ValueError("unknown implementation %r for dense polynomial rings over %s" % (implementation, base))
+
+
 def PolynomialRing(base, *args, **kwds):
     """PolynomialRing(ZZ, 'x'), PolynomialRing(QQ, names=('y',)); several
     variables: PolynomialRing(QQ, 'x,y'), PolynomialRing(QQ, 3, 'x'),
@@ -1014,6 +1068,7 @@ def PolynomialRing(base, *args, **kwds):
     if not internal:
         ring_names(names)
     names = str(names).strip()
+    _check_implementation(base, kwds.get("implementation"), kwds.get("sparse"))
     if _sage_ff._is_ff_base(base):
         # (an internal ring, _t, is built without the user-name check)
         return _sage_ff.PolynomialRing_ff(base, names) if internal else _sage_ff._poly_ring_from_names(base, names)
@@ -1693,12 +1748,19 @@ class Polynomial:
             sage: f(3), f(1/2), f(x + 1)
             (10, 5/4, x^2 + 2*x + 2)
         """
-        if kwds:
+        if args:
+            # (a value given by position wins over a keyword, as Sage: f(2, x=None)
+            # is f(2) (Codex's review of #11295))
+            (v,) = args
+        elif kwds:
             if set(kwds) != {self._ring._name}:
                 raise TypeError("unknown variable")
             v = kwds[self._ring._name]
         else:
             (v,) = args
+        if v is None:
+            # (Sage: f(None) is f, a constant or not)
+            return self
         from _sagebrush_lib import poly
         if _is_polynomial(v):
             ring = v._ring
@@ -1727,9 +1789,6 @@ class Polynomial:
             return int(n, 16)
         if len(self._c) <= 1 and not isinstance(v, (int, _F)):
             c0 = self._out(self._c[0] if self._c else 0)
-            if v is None:
-                # (Sage: R(c)(None) is R(c) itself)
-                return self
             nr, nc = getattr(v, "nrows", None), getattr(v, "ncols", None)
             if callable(nr) and callable(nc):
                 if nr() == nc():
@@ -2421,15 +2480,59 @@ def _resultant_bound_bits(A, B):
     return int(n * lg(A) + m * lg(B)) + 2
 
 
+def _resultant_pow_peak(c, e):
+    """An upper bound on the live bytes of the engine's c^e, the resultant
+    of the constant c and a polynomial of degree e (engine/arith zpoly.rs,
+    const_pow): binary powering on the k 64-bit words of |c|, where c^j has
+    at most ceil(j bits(c) / 64) words.  A product of la- and lb-word factors
+    into m = la + lb words holds |c|, the power so far (the previous
+    product's m words, or k) and the product, 8 (k + previous m + m) bytes,
+    and 64 N more when both factors are over 128 words (zmul's
+    SCHOOLBOOK_WORDS: ntt.rs's mul_words_local_peak, 64 N + 8 m with the
+    product, N = m - 1 padded to a power of two); at the end |c|, the last
+    product and the result made from it (dashu's buffer, m + m/8 + 2 words).
+
+    The engine's test of these bytes (engine/arith/tests/
+    resultant_const_alloc.rs) pins the same values::
+
+        sage: from _sage_poly import _resultant_pow_peak  # sagebrush only
+        sage: [_resultant_pow_peak(c, e) for c, e in ((2^1024, 1024), (2, 100000), (2^100000, 1))]  # sagebrush only
+        [2294088, 299672, 39088]
+    """
+    if e <= 0:
+        return 0
+    cb = abs(c).bit_length()
+    k = -(-cb // 64)
+    peak, j, cap = 0, 1, k
+
+    def product(la, lb):
+        nonlocal peak, cap
+        m = la + lb
+        ntt = 0 if min(la, lb) <= 128 else 64 * (1 << (m - 2).bit_length())
+        peak, cap = max(peak, 8 * (k + cap + m) + ntt), m
+
+    for bit in bin(e)[3:]:
+        product(-(-(j * cb) // 64), -(-(j * cb) // 64))
+        j *= 2
+        if bit == "1":
+            product(-(-(j * cb) // 64), k)
+            j += 1
+    return max(peak, 8 * (k + 2 * cap + cap // 8 + 2))
+
+
 def _admit_resultant(A, B):
     """Refuse a resultant that cannot fit the memory share of one polynomial
     computation (_capacity.poly_share), before the engine builds it: at the
     end of the call the result (its bound's size, b bytes), its hex string
     (2b) and the serialized reply (2b) coexist, 5b in all; the Chinese
-    remaindering before them holds less."""
+    remaindering before them holds less.  A constant operand's power holds
+    more before them (_resultant_pow_peak): the larger of the two."""
     import _capacity
     import _memguard
     need = 5 * _resultant_bound_bits(A, B) // 8
+    if len(A) == 1 or len(B) == 1:
+        c, e = (A[0], len(B) - 1) if len(A) == 1 else (B[0], len(A) - 1)
+        need = max(need, _resultant_pow_peak(c, e))
     limit = _capacity.poly_share()
     if limit is None:
         limit = _ENGINE_POLY_DEFAULT_BYTES

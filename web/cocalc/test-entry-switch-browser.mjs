@@ -61,7 +61,7 @@ try {
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
-  const r = await ev("window.run()", 120000);
+  const r = await ev("window.run()", 150000); // (includes two 5 s write intervals for the unchanged file)
   for (const choice of ["copy", "overwrite"]) {
     const q = r?.queued?.[choice];
     check(q?.asked === true, `queued edits (${choice}): back to A, the question is asked`, q);
@@ -77,6 +77,8 @@ try {
     if (choice === "copy") check(q?.copy === "x = 5" && q?.file === "x = 333", "two queued edits: Save as copy writes x = 5 to the copy, and the file keeps x = 333", q);
     else check(q?.file === "x = 5", "two queued edits: Overwrite writes x = 5 to the file", q);
   }
+  const u = r?.twoQueued?.unchanged;
+  check(u?.landed && u.back === "x = 5" && u.clean && u.editor === "x = 5" && u.file === "x = 5", "two queued edits, no outside change: back after x = 3 lands, x = 5 is shown and stays in the clean editor and file", u);
   const ri = r?.reloadInflight;
   check(ri?.back === "x = 333" && ri?.file === "x = 333 + 1" && ri?.editor === "x = 333 + 1", "Reload while the write is on the wire, then A -> B -> A: the editor keeps x = 333, and the file becomes x = 333 + 1", ri);
   const sd = r?.staleAsk?.deleted, sc = r?.staleAsk?.changed;
@@ -89,7 +91,7 @@ try {
     else check(q?.file === "x = 5", "queued edits across two visits: Overwrite writes x = 5", q);
   }
   const la = r?.lateAttach;
-  check(la?.before === "b = 1" && la?.shownB === true && la?.editor === "b = 2" && la?.fileB === "b = 2", "A's attach overtaken by B's: B stays shown, and an edit to B is saved to B (I3)", la);
+  check(la?.overtaken === true && la?.before === "b = 1" && la?.shownB === true && la?.editor === "b = 2" && la?.fileB === "b = 2", "A's attach overtaken by B's: it shows nothing and says so (navWon, #6278), B stays shown, and an edit to B is saved to B (I3)", la);
   const fd = r?.failedRecheck?.deleted, fc = r?.failedRecheck?.changed;
   check(fd?.reloadOff === true && fd?.overwriteOff === true && fd?.afterClick === "x = 2" && fd?.after?.reloadOff === true && fd?.after?.overwriteOff === true && fd?.unsaved === true, "asked, A deleted while away, the return's check fails: Reload and Overwrite off, then a check that succeeds finds it gone: still off, x = 2 kept (I2)", fd);
   check(fc?.reloadOff === true && fc?.overwriteOff === true && fc?.afterClick === "x = 2" && fc?.after?.reloadOff === false && fc?.reloaded === "x = 4", "asked, A changed again while away, the return's check fails: Reload off (no stale x = 3); a check that succeeds brings it back, and it shows x = 4 (I2)", fc);

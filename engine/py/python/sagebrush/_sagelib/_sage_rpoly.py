@@ -973,6 +973,9 @@ class PolynomialInexact:
                 return self
             args = (kwds[self._ring._name],)
         x = args[0]
+        if x is None:
+            # (Sage: f(None) is f, a constant or not)
+            return self
         f = _foreign(x)
         if f is not None:
             _refuse_foreign_value(self._ring._base, x, f)
