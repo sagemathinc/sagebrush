@@ -1,0 +1,41 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+
+// MATLAB's function functions (optimization and quadrature) in their own lazy chunk, matlab-funfun
+// (web/lib-chunks.mts; design/matlab.md, one lazy group per MATLAB family): MATLAB's start doesn't import
+// lib/_matlab_funfun.py, and a built-in's first call, through _matlab's stub, imports it and is the direct call:
+// results, nargout, error messages, exist and which (test/matlab_lazy_funfun_cases.py, a fresh process each).
+const CLI = __dirname + "/../src/cli.js";
+const CASES = __dirname + "/../../test/matlab_lazy_funfun_cases.py";
+
+const CODES: Record<string, string> = {
+  "results and nargout": "[x, fv, flag] = fzero(@(x) x^2 - 2, [1 2]); fprintf('%.12f %d\\n', x, flag); [x, fv] = fminbnd(@(x) (x - 1)^2, 0, 3); fprintf('%.6f\\n', x); fprintf('%.12f\\n', integral(@(x) x.^2, 0, 1)); fprintf('%.10f\\n', quadgk(@(x) exp(-x.^2), -Inf, Inf))",
+  "options": "o = optimset('TolX', 1e-8, 'Display', 'off'); disp(optimget(o, 'TolX')); x = fminsearch(@(v) sum((v - [1 2]).^2), [0 0], o); fprintf('%.4f %.4f\\n', x)",
+  "a usage error's message": "try, fzero(), catch e, disp(e.message), end",
+  "an argument error's message": "try, integral(@(x) x, 'a', 1), catch e, disp(e.message), end",
+  "exist and which before the first call": "disp(exist('fzero')); disp(exist('quadgk')); w = which('integral'); disp(~isempty(w)); disp(lsqnonneg([1 0; 0 1], [1; -1])')",
+  "a handle to a built-in": "f = @fminbnd; disp(func2str(f)); fprintf('%.6f\\n', f(@(x) (x - 2)^2, 0, 5))",
+};
+
+for (const [name, code] of Object.entries(CODES)) {
+  test("matlab-funfun: " + name + " through the stub is the direct call's", () => {
+    const r = spawnSync(process.execPath, [CLI, CASES, code], { encoding: "utf8", timeout: 120000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(r.stdout.split("\n").filter((l) => l.startsWith("ok ")).length, 2, r.stdout);
+  });
+}
+
+test("matlab-funfun: _matlab's stubs are exactly the built-ins _matlab_funfun registers", () => {
+  // (a built-in the module registers without a stub would be unknown until another one's first call)
+  const r = spawnSync(process.execPath, [CLI, "-c", [
+    "import _matlab as m",
+    "stubs = {k for k, v in m._B.items() if getattr(v.f, '__qualname__', '').startswith('_lazy_builtin')}",
+    "before = {k: v.f for k, v in m._B.items()}",
+    "import _matlab_funfun",
+    "real = {k for k, v in m._B.items() if before.get(k) is not v.f}",
+    "print(sorted(real - stubs), len(real & stubs), len(real))",
+  ].join("\n")], { encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout.trim(), "[] 11 11");
+});

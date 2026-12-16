@@ -119,6 +119,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // (MATLAB's data analysis and signal functions, imported only by those built-ins' first call: their own group;
   // one lazy group per MATLAB family, design/matlab.md)
   if (top === "_matlab_data") return "matlab-data";
+  // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
+  if (top === "_matlab_funfun") return "matlab-funfun";
   if (/^_matlab/.test(top)) return "matlab-more";
   if (/^_magma/.test(top)) return "magma-more";
   // (scipy.special, scipy.stats and scipy.optimize: each a group of its own,
