@@ -322,6 +322,15 @@ ok(await ev(`document.querySelector('#connect').hidden && document.querySelector
   ok(await until(`[...document.querySelectorAll('#log .marker')].some((m) => m.textContent === 'Context cleared')`, 5000), "Clear: a \"Context cleared\" line; the messages above stay");
   const after = await sessions();
   ok(after === before - 1, "Clear: this chat's agent session is forgotten (a new one at its next message)", [before, after]);
+  // (and the agent itself starts over: the next message goes to a new process (Claude's stand-in says its process,
+  //  Codex's its thread), not the one that had the conversation)
+  //  (read after the message's last mention, its reply's own words: the conversation it was handed quotes earlier ones)
+  const who = async (msg) => { const t = await ev(`document.querySelector('#log')?.innerText ?? ''`); const m = /^[\s\S]*?(?:\[process (\d+)\]|thread (stub-thread-\d+))/.exec(t.slice(t.lastIndexOf(msg))); return m ? (m[1] ?? m[2]) : null; };
+  const was = await who("after the switch");
+  await typeAndSend("after the clear");
+  ok(await until(`/after the clear[\\s\\S]*?(\\[process|thread stub-thread)/.test(document.querySelector('#log')?.innerText ?? '')`, 120000), "Clear: the next message is answered");
+  const now = await who("after the clear");
+  ok(was && now && was !== now, "Clear: the next message goes to a new agent process or thread, not the one before the Clear", [was, now]);
   await shot("10-switch-clear");
   const h0 = await ev(`document.querySelector('#side-agents').getBoundingClientRect().height`);
   await ev(`document.querySelector('#side-split').focus(), true`);

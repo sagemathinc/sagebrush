@@ -13,7 +13,8 @@ case "$1" in
 esac
 thread="stub-thread-$$"; n=0; steered=""
 out() { printf '%s\n' "$1"; }
-field() { sed -n "s/.*\"$1\":\"\\([^\"]*\\)\".*/\\1/p" <<< "$2" | head -1; }
+# (a field's string as it is in the JSON, escapes kept, so it goes back into JSON whole)
+field() { sed -nE "s/.*\"$1\":\"((\\\\.|[^\"\\\\])*)\".*/\\1/p" <<< "$2" | head -1; }
 mcp=no; grep -q '^\[mcp_servers.sagebrush\]' ~/.codex/config.toml 2>/dev/null && grep -q 'command = "sagebrush-mcp-codex"' ~/.codex/config.toml && mcp=yes
 finish_turn() { # <turn id> <prompt>
   local tid=$1 prompt=$2
@@ -42,13 +43,13 @@ while :; do
     thread/resume) thread=$(field threadId "$line"); out "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"thread\":{\"id\":\"$thread\"}}}";;
     turn/start)
       n=$((n + 1)); tid="stub-turn-$n"
-      prompt=$(field text "$line" | tr -d '\\')
+      prompt=$(field text "$line")
       out "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"turn\":{\"id\":\"$tid\",\"items\":[],\"status\":\"inProgress\"}}}"
       out "{\"jsonrpc\":\"2.0\",\"method\":\"turn/started\",\"params\":{\"threadId\":\"$thread\",\"turn\":{\"id\":\"$tid\",\"items\":[],\"status\":\"inProgress\"}}}"
       # (a prompt with "slow" in it waits 6 s for steers, as the Claude stand-in's slow answer does)
       case "$prompt" in *slow*) STUB_STEER_S=6;; *) STUB_STEER_S=0;; esac
       if [ "${STUB_STEER_S:-0}" -gt 0 ]; then pending=$prompt; ptid=$tid; deadline=$(( $(date +%s) + STUB_STEER_S )); else finish_turn "$tid" "$prompt"; fi;;
-    turn/steer) steered="$steered$(field text "$line" | tr -d '\\') "; out "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"turnId\":\"$ptid\"}}";;
+    turn/steer) steered="$steered$(field text "$line") "; out "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"turnId\":\"$ptid\"}}";;
     turn/interrupt)
       out "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{}}"
       [ -n "$pending" ] && out "{\"jsonrpc\":\"2.0\",\"method\":\"turn/completed\",\"params\":{\"threadId\":\"$thread\",\"turn\":{\"id\":\"$ptid\",\"items\":[],\"status\":\"interrupted\"}}}"
