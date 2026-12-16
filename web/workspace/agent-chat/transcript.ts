@@ -69,6 +69,15 @@ export function turnMarkdown(thread: Thread, turn: Turn, o: TranscriptOptions): 
   return blocks.join("\n\n");
 }
 
+/** What a new agent is given when the person switches a chat to it (C7): the conversation the old agent had, as
+ *  Markdown: only what came after the last Clear, without notes (never sent), lines across the chat (markers), or
+ *  messages still waiting in the queue (they go to the new agent themselves). */
+export function handoffMarkdown(thread: Thread, o: TranscriptOptions): string {
+  const cleared = thread.entries.map((e) => e.kind === "user" && e.marker === "context-cleared").lastIndexOf(true);
+  const entries = thread.entries.slice(cleared + 1).filter((e) => !(e.kind === "user" && (e.marker || e.mode === "note" || e.mode === "queued")));
+  return threadMarkdown({ ...thread, entries }, o);
+}
+
 /** The whole chat, as Markdown: its title, then each entry in order. */
 export function threadMarkdown(thread: Thread, o: TranscriptOptions): string {
   // (a steer shown inside its turn isn't said again on its own)

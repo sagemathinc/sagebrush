@@ -6257,6 +6257,8 @@ function wsSections() {
     const sec = el("section", { className: "side-sec open", id }, h, body);
     const key = `sb-side-${id}`;
     const set = (open) => { sec.classList.toggle("open", open); h.setAttribute("aria-expanded", String(open)); try { localStorage.setItem(key, open ? "1" : "0"); } catch {} };
+    // (on the Files page its own Files section is always open: it holds the file browser and the Files/Agents switch)
+    if (id === "side-files") { sec.classList.add("open"); h.setAttribute("aria-expanded", "true"); h.disabled = true; return [sec, body]; }
     try { set(localStorage.getItem(key) !== "0"); } catch { set(true); }
     h.onclick = () => set(!sec.classList.contains("open"));
     return [sec, body];

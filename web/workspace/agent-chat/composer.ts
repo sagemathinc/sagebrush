@@ -53,7 +53,8 @@ export function mountComposer(h: ComposerHooks): BlockEditor {
   const showMenu = (on: boolean) => { menu.hidden = !on; mode.setAttribute("aria-expanded", String(on)); };
   mode.onclick = (e) => { e.stopPropagation(); showMenu(menu.hidden); };
   document.addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target as Node)) showMenu(false); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) showMenu(false); });
+  // (first, and taken: an Escape that closes the menu doesn't also stop a running turn, as the status's popover does it)
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { e.preventDefault(); showMenu(false); } }, true);
   $("#send-now").onclick = () => { showMenu(false); h.submit(steer || nowFirst ? "queued" : "sent"); };
   $("#note").onclick = () => { showMenu(false); h.submit("note"); };
   $("#send-primary").onclick = () => { showMenu(false); primary(); };

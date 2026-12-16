@@ -565,6 +565,35 @@ try {
     const reloaded = await ev(`({ threads: document.querySelectorAll('#threads .thread').length, note: [...document.querySelectorAll('.user')].some((u) => /a note to delete/.test(u.textContent)) })`);
     ok("D-delete-only-reload", reloaded.threads === 1 && !reloaded.note, "…and after a reload the deleted chat stays gone", reloaded);
   }
+  // ---- #16907's narrow: Escape that closes the send menu doesn't stop the running turn; renaming a chat while a reply
+  //      streams keeps the typing until Enter
+  {
+    await fresh(1400);
+    const at = await ev(`(() => { const r = document.querySelector('#editor').getBoundingClientRect(); return [r.x + 30, r.y + 20]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
+    await send("Input.insertText", { text: "plot a Fourier series" });
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
+    await until(`!document.querySelector('#stop').hidden`, 10000);
+    await ev(`(document.querySelector('#send-mode').click(), true)`);
+    await until(`!document.querySelector('#send-menu').hidden`, 3000);
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await sleep(400);
+    const esc = await ev(`({ menu: !document.querySelector('#send-menu').hidden, running: !document.querySelector('#stop').hidden, interrupted: [...document.querySelectorAll('.status')].some((x) => x.textContent === 'Interrupted') })`);
+    ok("E-escape-menu", !esc.menu && esc.running && !esc.interrupted, "Escape closes the send menu and the turn goes on (not interrupted)", esc);
+    // (rename while the reply streams: the input stays, with what was typed, until Enter)
+    await ev(`(document.querySelector('#threads .thread-more').click(), true)`);
+    await until(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Rename')`, 3000);
+    await ev(`([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Rename').click(), true)`);
+    await until(`!!document.querySelector('#threads input.trename')`, 3000);
+    await ev(`(() => { const i = document.querySelector('#threads input.trename'); i.value = 'Half typ'; return true; })()`);
+    await sleep(1500);
+    const mid = await ev(`({ input: !!document.querySelector('#threads input.trename'), value: document.querySelector('#threads input.trename')?.value ?? null, running: !document.querySelector('#stop').hidden })`);
+    ok("R-rename-streaming", mid.input && mid.value === "Half typ", "renaming while a reply streams: the input stays, with what was typed", mid);
+    await ev(`(() => { const i = document.querySelector('#threads input.trename'); i.value = 'Fourier chat'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
+    await sleep(300);
+    const named = await ev(`({ input: !!document.querySelector('#threads input.trename'), titles: [...document.querySelectorAll('#threads .thread')].map((b) => b.textContent.trim()) })`);
+    ok("R-rename-enter", !named.input && named.titles.includes("Fourier chat"), "…and Enter commits the whole name", named);
+  }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
 } finally {

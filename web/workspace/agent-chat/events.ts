@@ -178,6 +178,22 @@ function messagePart(turn: Turn, id: string) {
   return undefined;
 }
 
+// (the message's text as it goes on: its last part; if the person's steer went in after that part, the rest of the
+//  message continues in a new part after the steer, so the turn reads "before → steer → after", not "before after →
+//  steer". A revision of the message starts it over: its continuations go, and its first part is emptied)
+function messageTail(turn: Turn, id: string): Extract<Part, { kind: "message" }> | undefined {
+  let tail = -1, steer = -1;
+  turn.parts.forEach((p, i) => { if (p.kind === "message" && p.id === id) tail = i; else if (p.kind === "steer") steer = i; });
+  if (tail < 0) return undefined;
+  const last = turn.parts[tail] as Extract<Part, { kind: "message" }>;
+  if (steer > tail) {
+    const next: Extract<Part, { kind: "message" }> = { kind: "message", id, revision: last.revision, text: "", truncated: false };
+    turn.parts.push(next);
+    return next;
+  }
+  return last;
+}
+
 // What an event may carry into the thread, checked as it's applied (turn events come from the agent's side): the kinds
 // and states the view knows, an artifact's language as a short name, counts as numbers. A field outside its set is
 // replaced by its fallback value, or the event is left out. A tool's or a prompt's id is the agent's: its record is
@@ -235,18 +251,19 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
         part.revision = e.revision;
         part.text = "";
         part.truncated = false;
+        turn.parts = turn.parts.filter((p) => !(p.kind === "message" && p.id === e.message && p !== part));
       } else {
         turn.parts.push({ kind: "message", id: e.message, revision: e.revision, text: "", truncated: false });
       }
       break;
     }
     case "text_delta": {
-      const part = messagePart(turn, e.message);
-      if (part && part.revision === e.revision) part.text += e.text;
+      const first = messagePart(turn, e.message);
+      if (first && first.revision === e.revision) messageTail(turn, e.message)!.text += e.text;
       break;
     }
     case "message_truncated": {
-      const part = messagePart(turn, e.message);
+      const part = [...turn.parts].reverse().find((p): p is Extract<Part, { kind: "message" }> => p.kind === "message" && p.id === e.message);
       if (part) part.truncated = true;
       break;
     }
@@ -283,9 +300,14 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
     case "artifact": {
       if (!oneOf(e.kind, ARTIFACT_KINDS)) break;
       const existing = thread.artifacts.find((a) => a.id === e.id);
-      const value: Artifact = { id: e.id, kind: e.kind, title: e.title, lang: langOf(e.lang), body: e.body, turn_id: e.turn_id, ...(e.path ? { path: e.path } : {}) };
+      // (an agent's artifact is always its turn's: one the event doesn't name a turn for is this turn's, so it is never
+      //  taken for one the person opened from the sidebar (turn_id "": a board's live frame rather than its card))
+      const value: Artifact = { id: e.id, kind: e.kind, title: e.title, lang: langOf(e.lang), body: e.body, turn_id: e.turn_id || turn.turn_id, ...(e.path ? { path: e.path } : {}) };
+      // (one the person had opened from the sidebar, now written by the agent: it becomes the agent's, with its card here)
+      const personOpened = !!existing && !existing.turn_id;
       if (existing) Object.assign(existing, value);
-      else {
+      if (personOpened && !turn.parts.some((p) => p.kind === "artifact" && p.id === e.id)) turn.parts.push({ kind: "artifact", id: e.id });
+      if (!existing) {
         thread.artifacts.push(value);
         turn.parts.push({ kind: "artifact", id: e.id });
       }

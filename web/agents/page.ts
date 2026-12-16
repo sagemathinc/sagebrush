@@ -182,6 +182,7 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = 
 // The conversation (agent-chat/session.ts): its threads, the queue, the paired agent's turns and cards; this page's
 // scripted demo, drawing and words around it
 
+let storeFullSaid = 0;
 let saveTimer = 0;
 let pairing: AgentPairing | null = null;
 let stopReviewButton: (() => void) | null = null; // (the "Review changes" button shown while a branch exists)
@@ -207,7 +208,10 @@ const session = new ChatSession({
       storeWaiting = false;
       try {
         localStorage.setItem(STORE, JSON.stringify(s));
-      } catch {} // (storage full: the chats stay here, kept at the next save that fits)
+      } catch {
+        // (storage full: the chats stay here, kept at the next save that fits; said, at most once a minute, not silent)
+        if (Date.now() - storeFullSaid > 60_000) { storeFullSaid = Date.now(); toast("Your chats couldn't be saved: this browser's storage for them is full. Delete a chat you don't need.", 8000); }
+      }
     }, 300);
   },
   pairing: () => pairing,
@@ -389,7 +393,7 @@ async function chooseLinuxAgent(sendAfter = false) {
   const got = await linuxClaude.choose(chat, { history, carry: (on) => { carry = on; } });
   const after = linuxOf(chat)?.short ?? null;
   if (got && carry !== null && before && after && before !== after) {
-    if (carry) linuxClaude.setPreamble?.(chat, threadMarkdown(thread, { agent: before }));
+    if (carry) linuxClaude.setPreamble?.(chat, handoffMarkdown(thread, { agent: before }));
     addMarker(thread, "agent-switched", carry ? `Switched to ${after}, which was given the conversation so far` : `Switched to ${after}, starting fresh`);
   }
   renderComposer();
@@ -493,7 +497,7 @@ function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
   rowBtn.replaceWith(input);
   input.focus(); input.select();
   let done = false;
-  const finish = (keep: boolean) => { if (done) return; done = true; const v = input.value.trim().slice(0, 120); if (keep && v) { t.title = v; save(); } renderSidebar(); };
+  const finish = (keep: boolean) => { if (done) return; done = true; const v = input.value.trim().slice(0, 120); if (keep && v) { t.title = v; save(); } input.remove(); renderSidebar(); };
   input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); finish(false); } };
   input.onblur = () => finish(true);
 }
@@ -512,6 +516,9 @@ async function deleteThread(t: Thread) {
 
 function renderSidebar() {
   const list = $("#threads");
+  // (a chat being renamed: the list isn't redrawn under the person's typing (a streaming reply redraws it on every chunk);
+  //  the rename's own end redraws it)
+  if (list.querySelector("input.trename")) return;
   list.innerHTML = "";
   // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
   const all = [...state.threads].reverse(), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
@@ -638,6 +645,11 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     openArtifact: (id) => { openArtifact = id; renderArtifacts(); },
     md,
   });
+  // (a steer shown inside the turn keeps its own Copy, as it had as a message of its own)
+  for (const el of node.querySelectorAll<HTMLElement>(".inline-steer[data-steer]")) {
+    const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === el.dataset.steer);
+    if (u) withCopy(el, () => userMarkdown(u));
+  }
   return withCopy(node, async () => turnMarkdown(thread, turn, { agent: agentName(), link: await fileLinks(thread) }));
 }
 
@@ -1927,12 +1939,9 @@ async function openFromSide(e: Entry, how: "here" | "tab") {
   if (!inPane) { if (url) window.open(url, "_blank", "noopener"); return; }
   const thread = current();
   if (!thread.artifacts.some((a) => a.id === e.path)) {
-    let body = "notebook";
-    if (e.kind === "file") {
-      const r = await workspace!.read(e.path).catch(() => null);
-      const c = r?.content;
-      body = typeof c === "string" ? c : c instanceof Uint8Array ? new TextDecoder().decode(c) : "";
-    }
+    // (no copy of the file in the chat's record: the pane reads it from the workspace by its path (mountFile), and a
+    //  large file kept in the record would overflow the browser's storage and stop the chat being saved)
+    const body = e.kind === "notebook" ? "notebook" : "";
     const title = e.path.split("/").pop()!;
     thread.artifacts.push(e.kind === "notebook" ? { id: e.path, kind: "notebook", title, path: e.path, body, turn_id: "" } : e.kind === "board" ? { id: e.path, kind: "board", title, path: e.path, body: "board", turn_id: "" } : TEXT_KINDS[ext] ? { id: e.path, kind: "markdown", title, path: e.path, body, turn_id: "" } : { id: e.path, kind: "code", title, path: e.path, body, turn_id: "", lang: ext });
     save();
@@ -2331,6 +2340,11 @@ answerAgentsLive(() => pairing?.state === "granted", {
   //  is all a message on the channel can do, #1550)
   remembered: () => !!agentUi?.releasable(),
   release: () => void agentUi?.release(),
+  // (the Files tab's Agents section: the chat chosen there, or a new chat, opened here as that tab closes)
+  openChat: (id) => {
+    if (id === null) { $("#new").click(); return; }
+    if (id !== state.current && state.threads.some((t) => t.id === id)) { state.current = id; openArtifact = lastOpen(current()); save(); renderAll(); }
+  },
 });
 // (and asks the same of the others: while another Agents tab has the agent and this one has none, the bar says so, and
 //  goes once that tab no longer does; asked at load, each time this tab is shown again, and every few seconds while
