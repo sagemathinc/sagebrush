@@ -25,7 +25,7 @@ checked at build time (the CSP's two CDN entries then become 'self' paths).
 Licenses: Pyodide is MPL-2.0 and webR ships GNU R (GPL), both as separate, unmodified downloads (William, Dec 11 2026).
 
 Protocol: the page posts {sagebrushFallback: 1, runtime: "pyodide" | "webr"} with one MessagePort. Then, on the port:
-in: {op: "run", id, code, key, mangle, above, scoped} | {op: "forget", id, names} | {op: "interrupt", through}
+in: {op: "run", id, code, key, seed, mangle, above, scoped} | {op: "forget", id, names} | {op: "interrupt", through}
     (Stop: the run going and every run up to `through` stopped) | {op: "close"} (the runtime ended, before the frame goes)
 out: {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "display", id, bundle}
      | {t: "done", id, ms, error, shown, interrupted} | {t: "failed", text}
@@ -401,9 +401,15 @@ def flush():
         except Exception:
             pass
 
-async def run(code, key, mangle, above, scoped):
+async def run(code, key, mangle, above, scoped, seed):
     disp = dict(scoped or {})
     try:
+        if seed:
+            import random, importlib.util
+            random.seed(int(seed, 16))
+            if importlib.util.find_spec("numpy") is not None:
+                import numpy.random
+                numpy.random.seed([int(seed[i:i+8], 16) for i in range(0, len(seed), 8)])
         runner = CodeRunner(code, filename="<cell>")
         keys.add(key)
         if mangle:
@@ -490,7 +496,7 @@ def forget(names):
       await py.loadPackagesFromImports(o.code, { messageCallback: say, errorCallback: (m) => postMessage({ t: "out", id, text: `(loading packages: ${m})\n`, err: true }) });
       if (performance.now() - t > 1000) say(`packages loaded in ${Math.round(performance.now() - t)} ms`);
       // (undefined, not null: Pyodide makes null JsNull, undefined None)
-      const args = py.toPy([o.code, o.key, o.mangle, o.above ?? undefined, o.scoped ?? undefined]);
+      const args = py.toPy([o.code, o.key, o.mangle, o.above ?? undefined, o.scoped ?? undefined, o.seed ?? undefined]);
       H.set("__args", args);
       args.destroy();
       let kind = "error";
@@ -596,12 +602,14 @@ def forget(names):
       port.postMessage({ t: "ready", ms: Math.round(performance.now() - t0) });
     })();
     chain.catch((err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
-    async function run(id, code) {
+    async function run(id, code, seed) {
       const shelter = await new R.Shelter();
       // (conditions captured: an error fails the cell (it isn't only printed), and messages, warnings and errors are
       //  shown as R prints them; the output before an error kept)
       let error = false;
       try {
+        // R's set.seed takes a signed integer. Use 31 bits of the cell hash.
+        if (seed) await R.evalRVoid(`base::set.seed(${parseInt(seed.slice(0, 8), 16) >>> 1})`);
         const cap = await shelter.captureR(code, { withAutoprint: true, captureStreams: true, captureConditions: true, throwJsException: false, captureGraphics: { width: 504, height: 504 } });
         for (const o of cap.output) {
           if (o.type === "stdout" || o.type === "stderr") port.postMessage({ t: "out", id, text: String(o.data) + "\n", err: o.type === "stderr" });
@@ -640,7 +648,7 @@ def forget(names):
           const s = performance.now();
           current = msg.id;
           let end;
-          try { end = await run(msg.id, msg.code); } finally { current = null; }
+          try { end = await run(msg.id, msg.code, msg.seed); } finally { current = null; }
           port.postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: end.error, shown: false });
         });
         chain.catch(() => {});
@@ -671,6 +679,7 @@ def forget(names):
       if (msg.op === "run" && typeof msg.code === "string") {
         rt.send({
           op: "run", id: msg.id, code: msg.code,
+          seed: typeof msg.seed === "string" && /^[0-9a-f]{64}$/i.test(msg.seed) ? msg.seed : null,
           // (the run's options, as Sagebrush's own kernel gets them: its cell's key, mangle, above, scoped)
           key: String(msg.key ?? "").replace(/[^A-Za-z0-9]/g, "") || "cell",
           mangle: msg.mangle === true,

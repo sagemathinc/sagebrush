@@ -166,7 +166,7 @@ print(json.dumps({"pins": pins, "unpinned": ns["unpinned"](start, pins), "unread
   // plain, it refuses, naming the module; --available (make test's lanes) names it and fetches only the pinned ones
   const cliRoot = fixture("cli", PARTIAL, OTHER);
   mkdirSync(join(cliRoot, "scripts"));
-  for (const f of ["wasm-fetch.mjs", "wasm-modules.mjs", "size-measure.mjs", "latex-group.mjs"]) copyFileSync(join(root, "scripts", f), join(cliRoot, "scripts", f));
+  for (const f of ["wasm-fetch.mjs", "wasm-modules.mjs"]) copyFileSync(join(root, "scripts", f), join(cliRoot, "scripts", f));
   const cli = (...a) => spawnSync(process.execPath, [join(cliRoot, "scripts", "wasm-fetch.mjs"), "--offline", ...a], { cwd: cliRoot, encoding: "utf8", env: { ...process.env, SAGEBRUSH_WASM_CACHE: join(dir, "cli-cache"), SAGEBRUSH_WASM_BASE: "http://127.0.0.1:9/" } });
   const plain = cli(), avail = cli("--available"), rel = cli("--available", "--release");
   const all = (r) => r.stdout + r.stderr;

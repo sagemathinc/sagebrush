@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSyn
 import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { fetchModules } from "./wasm-fetch.mjs";
 import { SKIPPED_PENDING, basePinnedNames, optionalModules, pinPending } from "./optional-wasm.mjs";
 import { MODULES } from "./wasm-modules.mjs";
@@ -106,7 +107,7 @@ for (const error of [trailing, afterCr, crInside]) await assert.rejects(run(thro
   try {
     mkdirSync(join(dir, "wasm"));
     mkdirSync(join(dir, "scripts"));
-    for (const f of ["optional-wasm.mjs", "wasm-fetch.mjs", "wasm-fetch-or-build.mjs", "pin-policy.mjs", "wasm-modules.mjs", "size-measure.mjs", "latex-group.mjs"]) copyFileSync(new URL(f, import.meta.url), join(dir, "scripts", f));
+    for (const f of ["optional-wasm.mjs", "wasm-fetch.mjs", "wasm-fetch-or-build.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) copyFileSync(new URL(f, import.meta.url), join(dir, "scripts", f));
     const pin = { sha256: "a".repeat(64), bytes: 1 };
     writeFileSync(join(dir, "wasm", "pins.json"), JSON.stringify({ v: 1, modules: Object.fromEntries(MODULES.slice(0, -1).map((n) => [n, pin])) }));
     // (a checkout whose origin's master, the base, omits the newest module's pin too)
@@ -180,4 +181,36 @@ const at = steps.findIndex((s) => s.includes("run: node scripts/optional-wasm.mj
 assert.ok(at > 0 && /\bid: wasm\b/.test(steps[at]), "optional.yml fetches the modules with scripts/optional-wasm.mjs (id: wasm)");
 assert.ok(!yml.includes("./.github/actions/wasm-modules") && !yml.includes("wasm-fetch.mjs"), "optional.yml fetches only through optional-wasm.mjs");
 for (const s of steps.slice(at + 1)) assert.ok(s.includes("if: steps.wasm.outputs.skip != 'true'"), `not skipped with the modules: ${s.split("\n")[0]}`);
+
+// wasm-modules.mjs imports only node: builtins: web/cloud/auto-dev runs core's sourceOf only when this one file's blob is
+// the checkout's own, so nothing it runs may live in another file (and its auto-dev test copies only this file)
+{
+  const text = readFileSync(new URL("./wasm-modules.mjs", import.meta.url), "utf8");
+  const specs = [...text.matchAll(/^\s*(?:import|export)\b[^;]*?\bfrom\s+["']([^"']+)["']/gm), ...text.matchAll(/\bimport\(\s*["'`]([^"'`]+)/g)].map((m) => m[1]);
+  assert.ok(specs.length > 0, "the import scan found wasm-modules.mjs's imports");
+  for (const s of specs) assert.ok(s.startsWith("node:"), `wasm-modules.mjs imports ${s}: only node: builtins are allowed`);
+}
+
+// wasm-modules.mjs, and the scripts that import it, stay loadable by require(): no top-level await anywhere in its
+// import graph (importing size-measure.mjs, which awaits its CLI at the top level, made core-api-changes.test.js and
+// core's sourceOf throw ERR_REQUIRE_ASYNC_MODULE in the merge trains)
+for (const script of ["wasm-modules.mjs", "master-newest.mjs", "core-api-surface.mjs"]) {
+  const path = fileURLToPath(new URL(`./${script}`, import.meta.url));
+  const r = spawnSync(process.execPath, ["-e", `require(${JSON.stringify(path)})`], { encoding: "utf8", timeout: 60_000 });
+  assert.equal(r.status, 0, `require() of scripts/${script} fails: ${(r.stderr || "").split("\n").find((l) => /ERR_|Error/.test(l)) ?? r.stderr}`);
+}
+
+// wasm-modules.mjs's strictParse is the same parser as size-measure.mjs's: the same value, or the same refusal
+{
+  const { strictParse: pinsParse } = await import("./wasm-modules.mjs");
+  const { strictParse: sizeParse } = await import("./size-measure.mjs");
+  const outcome = (parse, text) => { try { return { v: parse(text) }; } catch (e) { return { e: e.message }; } };
+  const samples = [
+    '{"v":1,"source":"' + "a".repeat(64) + '","modules":{"x.wasm":{"sha256":"' + "b".repeat(64) + '","bytes":12}}}',
+    '{"a":1,"a":2}', '{"\\u0061":1,"a":2}', '{"a":1e3}', '{"a":1.0}', '{"a":-0}', '{"a":01}', '[1,2,]', '{"a":1} x',
+    '{"__proto__":{"p":1}}', '"\\ud800"', '"\u0001"', "[".repeat(17) + "0" + "]".repeat(17), "[".repeat(16) + "0" + "]".repeat(16),
+    " \t\n{ } ", "", "nul", "[true,false,null]",
+  ];
+  for (const text of samples) assert.deepEqual(outcome(pinsParse, text), outcome(sizeParse, text), `the two strictParse disagree on ${JSON.stringify(text)}`);
+}
 console.log("optional-wasm: all passed");

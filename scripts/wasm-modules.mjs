@@ -14,7 +14,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync, writeFileSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { strictParse } from "./size-measure.mjs";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm"];
@@ -112,7 +111,79 @@ export function sourceOf(root = ROOT, rev = "HEAD") {
 // pins.json: {"v": 1, "source": <64 hex>, "modules": {<name>: {"sha256": <64 hex>, "bytes": <n>}}}, exactly the five
 // names (or exactly `modules`: another checkout's set, read by baseModules).  "source" (sourceOf) names the source
 // the modules are the build of; without it, or when it isn't this tree's, the pins are pending (pinsState).
-// pins.json's text, parsed with every key DECODED before it is compared (size-measure.mjs strictParse): a key named
+
+// Strict JSON for pins.json: duplicate keys refused after decoding, integers only, nesting bounded.  The same rules as
+// size-measure.mjs strictParse (scripts/test-optional-wasm.mjs checks the two agree), kept HERE because this file must
+// import nothing local: web/cloud/auto-dev trusts core's sourceOf only when this one file's blob is the checkout's own,
+// and a top-level await anywhere in its import graph (size-measure.mjs has one) breaks every require() of it.
+const MAX_DEPTH = 16;
+
+export function strictParse(text) {
+  let i = 0, depth = 0;
+  const fail = (what) => {
+    throw new Error(`${what} at offset ${i}`);
+  };
+  const ws = () => {
+    while (i < text.length && " \t\n\r".includes(text[i])) i++;
+  };
+  const value = () => {
+    ws();
+    const c = text[i];
+    if (c === "{" || c === "[") if (++depth > MAX_DEPTH) fail(`nesting deeper than ${MAX_DEPTH}`);
+    if (c === "{") {
+      i++;
+      const out = Object.create(null);
+      ws();
+      if (text[i] === "}") return depth--, i++, out;
+      for (;;) {
+        ws();
+        if (text[i] !== '"') fail("expected a string key");
+        const k = string();
+        if (Object.hasOwn(out, k)) fail(`duplicate key ${JSON.stringify(k)}`);
+        ws();
+        if (text[i++] !== ":") fail("expected ':'");
+        // (an own data property, whatever the name: "__proto__" is kept, never the prototype)
+        Object.defineProperty(out, k, { value: value(), enumerable: true, writable: true, configurable: true });
+        ws();
+        if (text[i] === ",") i++;
+        else if (text[i] === "}") return depth--, i++, out;
+        else fail("expected ',' or '}'");
+      }
+    }
+    if (c === "[") {
+      i++;
+      const out = [];
+      ws();
+      if (text[i] === "]") return depth--, i++, out;
+      for (;;) {
+        out.push(value());
+        ws();
+        if (text[i] === ",") i++;
+        else if (text[i] === "]") return depth--, i++, out;
+        else fail("expected ',' or ']'");
+      }
+    }
+    if (c === '"') return string();
+    for (const [lit, v] of [["true", true], ["false", false], ["null", null]]) if (text.startsWith(lit, i)) return (i += lit.length), v;
+    const m = /^-?[0-9][0-9eE.+-]*/.exec(text.slice(i));
+    if (!m) fail("unexpected character");
+    if (!/^-?(0|[1-9][0-9]*)$/.test(m[0])) fail(`${m[0]} is not an integer literal`);
+    i += m[0].length;
+    return Number(m[0]);
+  };
+  const string = () => {
+    const m = /^"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/.exec(text.slice(i));
+    if (!m) fail("bad string");
+    i += m[0].length;
+    return JSON.parse(m[0]);
+  };
+  const v = value();
+  ws();
+  if (i !== text.length) fail("trailing text");
+  return v;
+}
+
+// pins.json's text, parsed with every key DECODED before it is compared (strictParse above): a key named
 // twice anywhere, at the top ("v", "source", "modules"), a module's name, or a field inside a pin, escaped
 // ("\\u006dodules") or not, is refused.  JSON.parse would keep the last silently: a second "modules" hides a tampered
 // first, read as a pending pin (the Codex reviews of #16689 and #16719).  Integers only; nesting bounded.

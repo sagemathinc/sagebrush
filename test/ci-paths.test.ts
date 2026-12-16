@@ -730,8 +730,8 @@ test("examples: a change selects its examples; the engines select notebooks, boa
 test("examples: ci-paths finds the corpus beside it in a checkout whose path has a space", () => {
   const top = mkdtempSync(join(tmpdir(), "ci paths "));
   mkdirSync(join(top, "scripts"));
-  // (ci-paths.mjs's imports and theirs: size-measure.mjs imports latex-group.mjs)
-  for (const f of ["ci-paths.mjs", "examples-lib.mjs", "size-measure.mjs", "latex-group.mjs", "build-inputs.mjs", "web-tests.mjs", "quarantine.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) cpSync(join(__dirname, "..", "..", "scripts", f), join(top, "scripts", f));
+  // (ci-paths.mjs's imports and theirs: size-measure.mjs imports latex-group.mjs; ci-paths.mjs imports node-test-shards.mjs)
+  for (const f of ["ci-paths.mjs", "examples-lib.mjs", "size-measure.mjs", "latex-group.mjs", "build-inputs.mjs", "web-tests.mjs", "quarantine.mjs", "check-no-server-imports.mjs", "node-test-shards.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) cpSync(join(__dirname, "..", "..", "scripts", f), join(top, "scripts", f));
   cpSync(join(__dirname, "..", "..", "test", "fixtures", "examples"), join(top, "examples"), { recursive: true });
   const list = join(top, "files.txt");
   writeFileSync(list, "examples/latex/article/main.tex\n");
@@ -1494,7 +1494,7 @@ test("shadow plan: mapped paths give their jobs plus the gates; an unmapped path
   const l = plan(["web/latex/x.ts", "articles/latex/a.md", "bench/latex/run.mjs"]);
   assert.deepEqual(l.rules, ["latex"]);
   assert.ok(l.would_run.includes("web-browser") && l.would_run.includes("web-artifacts") && !l.would_run.includes("node-tests"));
-  assert.deepEqual(plan(["lib/_sage_matrix.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate"]);
+  assert.deepEqual(plan(["lib/_sage_matrix.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "engine-cpython", "language-node", "node-tests", "records", "size-base", "size-gate"]);
   const u = plan(["lib/_matlab.py", "README.md"]);
   assert.equal(u.mapped, false);
   assert.equal(u.would_run, "all");
@@ -1629,4 +1629,46 @@ test("the browser cloud core's job runs on its own paths, light or fast, and on 
   const fullTier = classify(["web/cloud/sync/test-cloud.mjs"]);
   assert.deepEqual([fullTier.full, fullTier.cloud_core], ["true", "true"]);
   assert.equal(classify(["README.md"], "", { GITHUB_EVENT_NAME: "schedule", GITHUB_REF: "refs/heads/master" }).cloud_core, "true", "the schedule's full tier");
+  // (the build's shared helper: build-cloud-core.mjs imports it, so a change to it alone runs the job, fast and in a train too)
+  assert.equal(classify(["scripts/install-engine-wasm.mjs"]).cloud_core, "true", "install-engine-wasm.mjs");
+  assert.equal(classify(["scripts/install-engine-wasm.mjs"], "", { GITHUB_EVENT_NAME: "merge_group" }).cloud_core, "true", "install-engine-wasm.mjs, merge group");
+  // (PR CI fast: the switch on and a pull request to master; pr_fast really is on, and the job still runs, its suites included)
+  const fastSwitch = join(dir, "pr-ci-fast-cloud-core");
+  writeFileSync(fastSwitch, "true\n");
+  const FAST = { CI_PR_FAST_FILE: fastSwitch, GITHUB_BASE_REF: "master" };
+  for (const f of ["cloud-core/src/tree.rs", "scripts/build-cloud-core.mjs", "scripts/install-engine-wasm.mjs", "web/workspace/cloud-core-wasm.ts",
+    "web/workspace/test-cloud-core-mock.mjs", "web/workspace/test-cloud-core-interop.mjs"]) {
+    const o = classify([f], "", FAST);
+    assert.deepEqual([o.pr_fast, o.cloud_core], ["true", "true"], `${f}, fast`);
+  }
+  assert.deepEqual([classify(["README.md"], "", FAST).pr_fast, classify(["README.md"], "", FAST).cloud_core], ["true", "false"], "README.md, fast");
+  // (never a queue-tested master push, a pin commit's push or a pin group, though each is otherwise the full tier)
+  const push = { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" };
+  assert.equal(classify(["cloud-core/src/tree.rs"], "", push).cloud_core, "true", "a master push runs it");
+  const queued = classify(["cloud-core/src/tree.rs"], "", { ...push, CI_QUEUE_TESTED: "true" });
+  assert.deepEqual([queued.queue_tested, queued.cloud_core], ["true", "false"], "a queue-tested head");
+  const pinPush = classify(["wasm/pins.json"], "", push);
+  assert.deepEqual([pinPush.pin_commit, pinPush.cloud_core], ["true", "false"], "a pin commit's push");
+  const pinGroup = classify(["wasm/pins.json"], "", { GITHUB_EVENT_NAME: "merge_group" });
+  assert.deepEqual([pinGroup.pin_group, pinGroup.cloud_core], ["true", "false"], "a pin group");
+});
+
+// A Sage-library change keeps engine-cpython, on a fast pull request and under the live plan: engine/py/test_audit.py
+// pins Sage behaviour of lib/_sage*.py and lib/sage_all.py, which only trains ran before (#6665 and #15515 each broke
+// two trains that way)
+test("a Sage-library change keeps engine-cpython (test_audit.py) on a fast pull request and in the live plan", () => {
+  const sw = join(dir, "pr-ci-fast-sage-audit");
+  writeFileSync(sw, "true\n");
+  const FAST = { CI_PR_FAST_FILE: sw, GITHUB_BASE_REF: "master" };
+  for (const f of ["lib/_sage_mpoly.py", "lib/sage_all.py", "engine/py/test_audit.py"]) {
+    const o = classify([f], "", FAST);
+    assert.deepEqual([o.pr_fast, o.engine_cpython, o.engine_clippy], ["true", "true", "false"], f);
+    for (const env of [{ CI_PATH_AWARE: "true" }, { ...FAST, CI_PATH_AWARE: "true" }]) {
+      const p = classify([f], "", env);
+      assert.equal(p.engine_cpython, "true", `${f} ${JSON.stringify(env)}`);
+      assert.ok(!p.plan_skip.includes(",engine-cpython,"), `${f} ${JSON.stringify(env)}: ${p.plan_skip}`);
+    }
+  }
+  // (other library changes on a fast pull request still leave engine-cpython to the train)
+  for (const f of ["lib/_matlab.py", "lib/numpy/linalg.py", "src/compile.ts"]) assert.equal(classify([f], "", FAST).engine_cpython, "false", f);
 });
