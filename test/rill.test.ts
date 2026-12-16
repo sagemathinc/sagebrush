@@ -792,7 +792,10 @@ CASES = [(X, "r <- x == 'a'"), (X, "r <- x < 'a'"), (X, "r <- c(x, 'a')"), (X, "
          (X, "r <- ifelse(n > 1, x, 'a')"), (X, "r <- as.character(x)"),
          (Z, "r <- nchar(z)"), (Z, "r <- z == 'a'"), (Z, "r <- c(z, z, 'a')"),
          (B, "r <- match('a', b)"), (B, "r <- 'a' %in% b"), (F, "r <- factor(b)"),
-         ("options(scipen = 999)", "r <- rep('a', 640000)")]
+         (X, "r <- paste(x)"), (X, "r <- paste0('a', x)"), (X, "r <- substr(x, 1, 1)"),
+         (X, "r <- substring(x, 1, 1)"), (X, "r <- toupper(x)"), (X, "r <- trimws(x)"),
+         ("options(scipen = 999); u <- 1e300 * seq_len(10000)", "r <- factor(1e300, levels = u)"),
+         ("options(scipen = 999)", "r <- rep('a', 640000)"), ("y <- rep(1.5, 100000)", "r <- paste(y)")]
 res = {}
 for setup, code in CASES:
     out = []
@@ -816,6 +819,7 @@ print(json.dumps([res, "".join(out)]))
     assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
     assert.equal(open, 0, `${code}: nothing left open`);
     if (code.endsWith("rep('a', 640000)")) assert.equal(reserved, 87040000, `${code}: strings pay nothing more`);
+    else if (code.endsWith("paste(y)")) assert.equal(reserved, 14800000, `${code}: nothing more at the default scipen`);
     else if (code.endsWith("as.character(x)")) assert.ok(reserved <= 5010000, `${code}: charged once (${reserved})`);
     else assert.ok(peak > 3000000, `${code}: the measure saw the long strings (${peak})`);
   }

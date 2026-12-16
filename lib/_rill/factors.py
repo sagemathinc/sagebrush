@@ -124,7 +124,10 @@ def factor(sess, call, args, force_ordered=False):
     # one a value)
     sorting = x.type == "character" and _arg(args, "levels") is MISSING and not was_factor
     text = mem.as_type(x, "character")
-    with collate.Sorting(lambda extra: mem.reserve(n, "integer", (n, text), (n, text), extra_bytes=extra),
+    # (levels = given as numbers are their text too, held with the values')
+    lv0 = _arg(args, "levels")
+    given = [(len(lv0.data), mem.as_type(lv0, "character"))] if isinstance(lv0, RVector) else []
+    with collate.Sorting(lambda extra: mem.reserve(n, "integer", (n, text), (n, text), *given, extra_bytes=extra),
                          x.data if sorting else []) as skey:
         values = _strings(x, "factor()")
         lv = _arg(args, "levels")

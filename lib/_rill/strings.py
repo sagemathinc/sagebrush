@@ -169,6 +169,26 @@ def _columns(s):
 
 # ---------------------------------------------------------------- paste
 
+def _text_held(param=None):
+    """A string builtin whose numeric arguments become text: their text reserved before it is built and held through
+    the call (long at a large scipen, mem.as_type; at options(scipen = 999) each of 1e300 is 301 characters, R
+    4.5.3). param names the one argument converted; None means every argument but paste()'s controls."""
+    def wrap(f):
+        def held(sess, call, args):
+            vals = [_arg(args, param)] if param else [v for name, v in args if name not in ("sep", "collapse", "recycle0")]
+            # (only the room beyond a string's allowance, which the builtin's own reservation counts: none at the
+            # default scipen, so ordinary calls reserve what they did)
+            extra = sum(len(v.data) * (mem.element_bytes(mem.as_type(v, "character")) - mem.element_bytes("character"))
+                        for v in vals
+                        if isinstance(v, RVector) and v.type in ("double", "complex") and not has_class(v, "Date"))
+            if not extra:
+                return f(sess, call, args)
+            with mem.reserve(0, "character", extra_bytes=extra):
+                return f(sess, call, args)
+        return held
+    return wrap
+
+
 def _paste(sess, call, args, sep):
     collapse = None
     parts = []
@@ -201,11 +221,13 @@ def _paste(sess, call, args, sep):
         return RVector("character", [collapse.join(sep.join(p[i % len(p)] for p in parts) for i in range(n))])
 
 
+@_text_held()
 def paste(sess, call, args):
     sep = _arg(args, "sep", None)
     return _paste(sess, call, args, " " if sep is None else _string1(sep, "paste(sep =)", call))
 
 
+@_text_held()
 def paste0(sess, call, args):
     # (paste0 has no sep formal: a sep = argument is one of its strings, paste0("a", sep = "b") is "ab")
     return _paste(sess, call, args, None)
@@ -265,7 +287,7 @@ def _case(f):
         with mem.reserve(len(data), "character", extra_bytes=_chars_bytes(data)):
             return _keep_names("character", [None if s is None else "".join(map(f, s)) for s in data], x,
                                coerced=True)
-    return case
+    return _text_held("x")(case)
 
 
 toupper = _case(_upper1)
@@ -292,6 +314,7 @@ def _ints(v, what, sess, call):
     return out
 
 
+@_text_held("x")
 def substr(sess, call, args):
     x = _arg(args, "x")
     data = _as_chars(x, "substr()")
@@ -312,6 +335,7 @@ def substr(sess, call, args):
         return _keep_names("character", build(), x, coerced=True)
 
 
+@_text_held("text")
 def substring(sess, call, args):
     """substring(text, first, last = 1000000L): substr vectorised over all three, recycled to the longest (R 4.5.3:
     substring("abc", 1:3) is "abc" "bc" "c"); text's names are kept when the result is as long as text."""
@@ -343,6 +367,7 @@ def substring(sess, call, args):
 _WS = " \t\r\n"
 
 
+@_text_held("x")
 def trimws(sess, call, args):
     x = _arg(args, "x")
     which = _arg(args, "which")
