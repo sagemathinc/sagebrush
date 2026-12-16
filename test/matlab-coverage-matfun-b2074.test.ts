@@ -167,13 +167,71 @@ test("B2074 final round: funm never returns a silently wrong result on close, st
     "A = 4*diag(ones(13, 1), 1); A(14, 14) = 0.125; h = 1e-4; f = @(x, k) h^k*cos(h*x + k*pi/2);",
     "g = @(x, k) h^k*((mod(k, 2) == 0)*cosh(h*x) + (mod(k, 2) == 1)*sinh(h*x)); [F, k] = funm(A, f); [G, j] = funm(A, g);",
     "fprintf('%d %d %d\\n', abs(F(1, 14) + 9.622359e-61) < 1e-66 || k == 1, abs(G(1, 14) - 9.622359e-61) < 1e-66 || j == 1, k + j);",
+    // (sign-type callbacks, analytic on each half-plane, on 2-by-2 matrices: eigenvalues straddling 0 within the
+    // default TolBlk make one Taylor block about their mean, whose series isn't f at either eigenvalue; that gave
+    // F(1,2) = 1 for 1/3 with flag 0, master's divided difference being right.  Now the 6 straddling cases are
+    // flagged, and the other 12 exact with flag 0, Codex round 8)
+    "fa = @(x, k) sign(real(x)).*((k == 0)*x + (k == 1)); fs = @(x, k) (k == 0)*sign(real(x)) + 0*x;",
+    "P = [-0.01 0.02; -0.04 0.05; 0.03 -0.02; -0.2 0.3; 0.01 0.05; -0.05 -0.01; 1 1.05; -1 1; 0.5 0.52]; good = true; nf = 0; nx = 0;",
+    "for r = 1:9, a = P(r, 1); b = P(r, 2); for c = {fa, fs}, f = c{1}; [F, k] = funm([a 1; 0 b], f); e = (f(b, 0) - f(a, 0))/(b - a); ok = abs(F(1, 2) - e) <= 1e-12*max(1, abs(e)); good = good && (ok || k == 1); nf = nf + k; nx = nx + (ok && k == 0); end, end",
+    "fprintf('%d %d %d\\n', good, nf, nx);",
+    // (numeric review's family on #16548: callbacks analytic on each side of 0, abs, sign, max(x,0), x|x| and
+    // exp(x) for x > 0 (1 otherwise), eigenvalues straddling 0 inside one block at scales 1e-14 to 3e-2, couplings
+    // 1e-3 to 1e3, 2-by-2 and 3-by-3: each result is the divided difference or flagged.  Comparing the series'
+    // diagonal alone let funm([-1e-6 1000; 0 3e-6], abs) give 1000 for 500 with flag 0; the pairwise divided
+    // differences and the series' derivatives at the eigenvalues now decide it)
+    "fr = @(x, k) (real(x) > 0).*((k == 0)*x + (k == 1)); fq = @(x, k) sign(real(x)).*((k == 0)*x.^2 + (k == 1)*2*x + (k == 2)*2);",
+    "fe = @(x, k) (real(x) > 0).*exp(x) + (real(x) <= 0).*(k == 0); C = {fa, fs, fr, fq, fe}; nw = 0;",
+    "for s = [1e-14 1e-10 1e-6 1e-3 3e-2], for ab = [1 1; 1 3; 3 1; 1 1e-2; 1e-6 1]', for j = 1:5, f = C{j}; for c = [1 1e-3 1e3], a = -s*ab(1); b = s*ab(2); [F, k] = funm([a c; 0 b], f); e = c*(f(b, 0) - f(a, 0))/(b - a); nw = nw + (k == 0 && abs(F(1, 2) - e) > 1e-8*max(abs(e), max(abs([f(a, 0) f(b, 0)])))); end, end, end, end",
+    "for s = [1e-10 1e-3 1e-2], for tr = [-1 2 3; -2 1 -3; 1 -1 2]', for j = 1:5, f = C{j}; v = s*tr'; [F, k] = funm([v(1) 1 0; 0 v(2) 1; 0 0 v(3)], f); d1 = @(p, q) (f(q, 0) - f(p, 0))/(q - p); e = (d1(v(2), v(3)) - d1(v(1), v(2)))/(v(3) - v(1)); sc = max(abs([e d1(v(1), v(2)) d1(v(2), v(3)) f(v, 0)])); nw = nw + (k == 0 && (abs(F(1, 3) - e) > 1e-8*sc || abs(F(1, 2) - d1(v(1), v(2))) > 1e-8*sc)); end, end, end",
+    "[F, k] = funm([-1e-6 1000; 0 3e-6], fa); [G, j] = funm([-1e-9 1; 0 3e-9], fa); [H, i] = funm([-1e-16 1; 0 1e-14], fe);",
+    "fprintf('%d %d %d %d %d %d %d\\n', nw, abs(F(1, 2) - 500) < 1e-9 || k == 1, abs(G(1, 2) - 0.5) < 1e-12 || j == 1, k, j, i, abs(H(1, 2) - 1) > 1e-3 || i == 1);",
+    // (and analytic callbacks stay unflagged: x^3 on a conjugate pair on the imaginary axis, whose series at s = 0
+    // starts with zero terms, and cos(x + k*pi/2), whose f'(0) is cos(pi/2) = 6e-17, at spreads 1e-14 and 1e-10;
+    // numeric review's an.m on #16548 found them flagged by the derivative check)
+    "fp = @(x, k) (k == 0)*x.^3 + (k == 1)*3*x.^2 + (k == 2)*6*x + (k == 3)*6 + 0*x; fc = @(x, k) cos(x + k*pi/2); nk = 0; ne = 0;",
+    "for M = {[0.01i 1; 0 -0.01i], [1e-6i 1; 0 -1e-6i], [0 1; 0 1e-14], [0 1e3; 0 1e-10], [-1e-10 1 0; 0 1e-10 1; 0 0 3e-10]}, A = M{1}; [F, k] = funm(A, fp); [G, j] = funm(A, fc); C = (expm(1i*A) + expm(-1i*A))/2; nk = nk + k + j; ne = ne + (norm(F - A^3, 1) > 1e-12*max(norm(A^3, 1), 1e-300)) + (norm(G - C, 1) > 1e-12*norm(C, 1)); end",
+    "fprintf('%d %d\\n', nk, ne);",
+    // (x^p cut to 0 for |x| <= 0.001, on a Jordan chain of 4 at 0 beside an eigenvalue at 0.02..0.08: one Taylor
+    // block, whose series is x^p's; for p = 3 its third derivative at 0 is 6 where f's is 0, so f(A) is not A^3 and
+    // the result must be flagged, Codex on #16548 (orders 0..2 let it through with flag 0); for p = 4 and 5, f(A) is
+    // A^p, exact, but the cut callback is not one analytic function across the block, and checking orders 0..m+1
+    // at every eigenvalue flags it too: a false flag 1, which the ruling accepts; no case is wrong with flag 0)
+    "nb = 0; n3 = 0; n45 = 0; for p = 3:5, for e = [0.02 0.05 0.08], for c = [0.5 1 2], A = c*diag(ones(4, 1), 1); A(5, 5) = e;",
+    "  f = @(x, k) (abs(x) > 0.001).*(prod(p - k + 1:p)*x.^max(p - k, 0)*(k <= p)); [F, k] = funm(A, f); good = norm(F - A^p, 1) <= 1e-12*norm(A^p, 1);",
+    "  nb = nb + (k == 0 && ~(good && p > 3)); n3 = n3 + (p == 3 && k == 1); n45 = n45 + (p > 3 && (k == 1 || good)); end, end, end",
+    "fprintf('%d %d %d\\n', nb, n3, n45);",
+    // (1 + x plus x^d for x > 0 only, on a d-fold eigenvalue at -e beside e: the branch shows only in derivatives at
+    // the simple eigenvalue, so every order the block needs is checked there, and the rounding floor is not scaled
+    // by r^-k, which hid it with flag 0, Codex on #16548; reference c^d e^d / (2e)^d)
+    "nw = 0; for d = 2:7, for c = [1 2 4], for e = [1e-3 1e-2], n = d + 1; A = e*diag([-ones(1, d) 1]) + c*diag(ones(n - 1, 1), 1);",
+    "  f = @(x, k) (k == 0)*(1 + x) + (k == 1) + (real(x) > 0).*(prod(d - k + 1:d)*x.^max(d - k, 0)*(k <= d)); [F, k] = funm(A, f);",
+    "  x = c^d*e^d/(2*e)^d; nw = nw + (k == 0 && abs(F(1, n) - x) > 1e-8*max(1, abs(x))); end, end, end",
+    "fprintf('%d\\n', nw);",
+    // (x^q plus x^d for x > 0 only, on Jordan chains of 6..8 split between -0.002 and a repeated 0.001: the
+    // branch's mismatch hides at low orders behind the x^q term and shows at higher ones, so orders 0..m+1 are
+    // checked at every eigenvalue; Codex's spline5, q = 2, d = 5 on 4 + 2, gave 0 for 11 with flag 0 on #16548)
+    "nw = 0; for n = 6:8, for na = 2:n - 2, for q = 0:3, for d = q + [1 2 4], A = diag([-0.002*ones(1, na) 0.001*ones(1, n - na)]) + 3*diag(ones(n - 1, 1), 1);",
+    "  f = @(x, k) prod(q - k + 1:q)*x.^max(q - k, 0)*(k <= q) + (real(x) > 0).*(prod(d - k + 1:d)*x.^max(d - k, 0)*(k <= d));",
+    "  g = @(x, k) prod(q - k + 1:q)*x.^max(q - k, 0)*(k <= q) + prod(d - k + 1:d)*x.^max(d - k, 0)*(k <= d); [F, k] = funm(A, f); [G, j] = funm(A, g);",
+    "  nw = nw + (k == 0) + (j ~= 0) + (norm(G - (A^q + A^d), 1) > 1e-12*norm(A^q + A^d, 1)); end, end, end, end",
+    "fprintf('%d\\n', nw);",
+    // (a branch jump of relative 1e-9 between two analytic pieces, amplified by close eigenvalues and couplings:
+    // the exact F(1,5) is -1 and F(1,9) about -5e14, Codex round 12 on #16548, and a relative sqrt(eps) tolerance
+    // let both through as 0 and 256 with flag 0; the series is now held to rounding of its own sum; and jumps from
+    // 1e-6 down to 1e-12 with flag 0 must be exact, against the analytic twin)
+    "A = 0.001*diag([-1 -1 -1 1 1]) + 2*diag(ones(4, 1), 1); f = @(x, k) (1 + 1e-9*(real(x) > 0)).*((k == 0)*x + (k == 1)); [F, k] = funm(A, f);",
+    "A = 0.01*diag([-ones(1, 5) ones(1, 4)]) + 2*diag(ones(8, 1), 1); g = @(x, k) prod(9 - k:8)*(10 + x).^max(8 - k, 0)*(k <= 8) + (real(x) > 0).*((k == 0)*x + (k == 1)); [G, j] = funm(A, g);",
+    "nw = 0; for dl = [1e-6 1e-9 1e-12], for n = [5 7], A = 1e-3*diag([-ones(1, n - 2) 1 1]) + 2*diag(ones(n - 1, 1), 1);",
+    "  h = @(x, k) (1 + dl*(real(x) > 0)).*((k == 0)*x + (k == 1)); [H, i] = funm(A, h); nw = nw + (i == 0); end, end",
+    "fprintf('%d %d %d\\n', k, j, nw);",
     // (well-separated eigenvalues stay in their own blocks: a zero block next to 50, A^2 = 50 A, so sin(A) and
     // cos(A) have the entries sin(50) and cos(50)-1, exactly and unflagged, Codex round 3)
     "ok = true; for n = 8:12, A = zeros(n); A(:, n) = 50; [F, k] = funm(A, @sin); [G, j] = funm(A, @cos); ok = ok && abs(F(1, n) - sin(50)) < 1e-13 && abs(G(1, n) - (cos(50) - 1)) < 1e-13 && k == 0 && j == 0; end; fprintf('%d\\n', ok);",
     // (a strongly coupled, well separated matrix whose error bound is pessimistic stays unflagged and accurate)
     "C = diag(1:20) + 10*triu(ones(20), 1); [F, k] = funm(C, @exp); fprintf('%d %d\\n', norm(F - expm(C), 1) / norm(F, 1) < 1e-10, k);",
   ].join("\n"));
-  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1 1 2", "1", "1 0"]);
+  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1 1 2", "1 6 12", "0 1 1 1 1 1 1", "0 0", "0 9 18", "0", "0", "1 1 0", "1", "1 0"]);
 });
 
 test("B2074 round 5: the adjoint Sylvester solve against the dense Kronecker system (Codex round 5 on #16548)", () => {

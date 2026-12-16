@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const run = (code: string, env: Record<string, string> = {}) => {
+  const d = mkdtempSync(join(tmpdir(), "sb-cov-"));
+  try {
+    return execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--matlab", "-c", code],
+      { cwd: d, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } });
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+};
+// (the CLI's notes of the figures it draws are not MATLAB's output)
+const lines = (s: string) => s.split("\n").map((l) => l.trimEnd()).filter((l) => l.trim() !== "" && !/^(Plot: |Saved |\(figures are removed )/.test(l.trim()));
+
+test("sparse (audit B2063): a single solve that rounds to zero stores no entry; empty logical triplets stay logical; singular warning identifier; spdiags validation", () => {
+  const out = run([
+    "A = sparse(single(2^100*eye(2))); B = sparse(single([2^-100; 0])); X = A\\B;",
+    "[i, j, v] = find(X); fprintf('%d %d %s\\n', nnz(X), numel(i), class(X));",
+    "Y = sparse([], [], false(0, 1), 1, 1); fprintf('%s %d %d\\n', class(Y), islogical(Y), nnz(Y));",
+    "warning('off', 'MATLAB:singularMatrix'); lastwarn('', ''); X = sparse([1 0; 0 0])\\[1; 1]; [msg, id] = lastwarn; fprintf('[%s]\\n', id);",
+    "try, spdiags(1, 0, -1, 2); disp('accepted'), catch e, disp(e.message), end",
+    "try, spdiags(1, 0, -0.5, 2); disp('accepted'), catch e, disp(e.message), end",
+    "try, spdiags(1, 0, 2, -0.5); disp('accepted'), catch e, disp(e.message), end",
+    "try, spdiags(1, 0, 1.5, 2); disp('accepted'), catch e, disp(e.message), end",
+    "try, spdiags(1, 0, 2, 1.5); disp('accepted'), catch e, disp(e.message), end",
+    "fprintf('%d ', size(spdiags(1, 0, 0, 2)), size(spdiags(1, 0, 2, 0))); fprintf('\\n');",
+    "try, spdiags(1, 0, 1, 1, 2); disp('accepted'), catch e, disp(e.message), end",
+    "S = spdiags([1 2 3]', 0, 3, 3); fprintf('%g ', full(diag(S))); fprintf('\\n');",
+  ].join("\n"));
+  assert.deepEqual(lines(out), [
+    "0 0 single",
+    "logical 1 0",
+    "[MATLAB:singularMatrix]",
+    "Size inputs must be nonnegative integers.",
+    "Size inputs must be nonnegative integers.",
+    "Size inputs must be nonnegative integers.",
+    "Size inputs must be nonnegative integers.",
+    "Size inputs must be nonnegative integers.",
+    "0 2 2 0",
+    "Too many input arguments.",
+    "1 2 3",
+  ]);
+});
