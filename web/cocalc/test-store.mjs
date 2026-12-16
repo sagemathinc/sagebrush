@@ -1663,6 +1663,33 @@ for (const access of ["read-only", "caps only", "writable", "read-only with poll
     p.text.includes('"x = 2"') && await cleanAfterSave(t), `#15984 ${access}, late ${code ?? "success"}: verify again with write access`);
   store.close();
 }
+// #16579: the poll offers Reload while the only save is still on the wire.
+// Access may return before the old reply, even without a reconnect event.
+const lateReplies = [null, "OFFLINE", "AUTH_LAPSED", "ARCHIVED", ...delays];
+for (const access of ["after reply", "before reply", "caps only"]) {
+  for (const method of ["writeIfUnchanged", "read"]) for (const code of lateReplies) {
+    const { store, p, s, c, drafts, kv } = await writableStore();
+    if (method === "read") reconnect(s, true);
+    const release = delayReply(p, method, code);
+    store.markEdited();
+    const save = Promise.allSettled([store.save(docOf("discarded"))]);
+    if (access === "caps only") s.caps.write = false;
+    else reconnect(s, false);
+    p.edit(nb("outside")); await store.check();
+    const chosen = store.reload();
+    if (access === "before reply") reconnect(s, true);
+    if (access === "caps only") { s.caps.write = true; await store.check(); }
+    release(); await c.settle();
+    if (access === "after reply") reconnect(s, true);
+    await c.advance(60_000); await drafts.queue;
+    const sent = method === "read" ? 0 : 1;
+    ok(readOnlyRefusal((await pending(c, save))[0]) && chosen?.cells[0].code === "outside" &&
+      p.count("write") === sent && p.writes.length === (code ? 0 : sent) && p.text === nb("outside") &&
+      store.diskText === p.text && store.state === "clean" && !store.unsynced() && !store.waiters.length &&
+      !(await kv.get(drafts.key)), `#16579 Reload during ${method} ${code ?? "success"}, writable ${access}`);
+    store.close();
+  }
+}
 // The session opens read-only and later becomes writable, without browser drafts.
 {
   const { store, p, s, c } = await open(undefined, { writes: true, write: false });

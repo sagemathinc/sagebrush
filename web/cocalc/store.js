@@ -918,7 +918,11 @@ export class CocalcProjectStore {
     }
     return this.lastDoc ?? null;
   }
-  hasUnsaved() { return this.editGen > this.savedGen || this.running > 0 || !!this.typing || this.pending !== null || this.inflight !== null || this.refusedDoc != null; }
+  hasUnsaved() {
+    // Reload discarded this edit. Restoring write access before its reply must leave the page clean.
+    const writing = this.inflight !== null && !(this.writes && this.inflight.dropped);
+    return this.editGen > this.savedGen || this.running > 0 || !!this.typing || this.pending !== null || writing || this.refusedDoc != null;
+  }
   /** Whether an edit refused here differs from the refusal shown (#6279): its title, language or cells; an edit undone
    *  again (the editor as it was opened) holds nothing to keep. */
   refusedEdited() {
