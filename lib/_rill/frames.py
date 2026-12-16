@@ -13,7 +13,7 @@ import re
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector
+from .values import MISSING, NULL, REnv, RList, RVector
 
 
 def is_df(v):
@@ -173,7 +173,7 @@ def data_frame(sess, call, args):
             lengths.append(nrow_of(v))
             rn = v.attrs["row.names"]
             if first_names is None and not _is_auto_rows(rn):
-                # (kept as they are: made strings inside the reservation, below)
+                # (kept as they are, integer or character, and shared, R 4.5.3)
                 first_names = rn
             continue
         if not _column_ok(v):
@@ -203,11 +203,8 @@ def data_frame(sess, call, args):
     # (every column at n elements, a copy of each factor's levels, and the factors made from strings: the whole
     # peak, first)
     levels = sum(len(f.levels_of(c)) for c in cols if f.is_factor(c))
-    # (and the row names made strings, when they come from another frame's integer row names)
-    converted = n if row_names is None and first_names is not None and len(first_names.data) == n \
-        and first_names.type != "character" else 0
     # (and the result's column list and names, whatever its rows: 128 columns of no rows are 128 columns)
-    with mem.reserve(n * len(cols), "character", (n, "integer"), (levels, "list"), (converted, "character"),
+    with mem.reserve(n * len(cols), "character", (n, "integer"), (levels, "list"),
                      (len(cols), "list"), (len(cols), "character")):
         out = []
         for c, from_frame in zip(cols, framed):
@@ -227,7 +224,9 @@ def data_frame(sess, call, args):
         elif row_names is not None:
             rn = _row_names_arg(row_names, n, bool(lengths), call)
         elif first_names is not None and len(first_names.data) == n:
-            rn = RVector("character", [str(r) for r in first_names.data])
+            # (shared, and of their own type: a frame's integer row names stay integer, so a later filter() renumbers
+            # them, #14728; a vector's names are strings, R 4.5.3)
+            rn = first_names
         else:
             rn = _auto_rows(n)
         return make_df(out, names, rn)
@@ -391,6 +390,9 @@ def dollar_assign(sess, call, args):
     data frame's rows are a multiple of them, else R's "replacement has 2 rows, data has 3".  The value's names
     are dropped; a factor stays a factor."""
     x, name, value = args[0][1], args[1][1].data[0], args[2][1]
+    if isinstance(x, REnv):
+        from .envs import env_dollar_assign
+        return env_dollar_assign(sess, x, name, value, call)
     if not is_df(x):
         raise NotSupported("$<- on this kind of value")
     old = x.attrs["names"].data
@@ -401,7 +403,7 @@ def dollar_assign(sess, call, args):
             if name not in old:
                 return x
             at = old.index(name)
-            kept = old[:at] + old[at + 1:]
+            kept = list(old[:at]) + list(old[at + 1:])
             return RList(x.data[:at] + x.data[at + 1:], dict(x.attrs, names=RVector("character", kept)))
     if not _column_ok(value):
         raise NotSupported("$<- with this kind of value")
@@ -420,7 +422,7 @@ def dollar_assign(sess, call, args):
     # anything is copied)
     with mem.reserve(n if k != n else 0, value.type, (len(x.data) + 1, "list"), (len(old) + 1, "character")):
         attrs = {a: v for a, v in value.attrs.items() if a != "names"} if value.attrs else None
-        col = RVector(value.type, value.data if k == n else value.data * (n // k), attrs or None)
+        col = RVector(value.type, value.data if k == n else list(value.data) * (n // k), attrs or None)
         cols, names = list(x.data), list(old)
         if name in old:
             cols[old.index(name)] = col
@@ -544,10 +546,17 @@ def _rows_index(df, i, call):
     raise NotSupported("selecting rows with a %s index" % i.type)
 
 
-def _take(col, rows):
+def _take(col, rows, every=False):
+    # (every row of a column with no attributes to drop: the column itself, shared, as Rill never writes a vector in
+    # place; a selection of columns copies none of them)
     f = _factors()
-    data = [col.data[r] for r in rows]
-    if f.is_factor(col):
+    factor = f.is_factor(col)
+    if every and (not col.attrs or factor and set(col.attrs) == {"levels", "class"}
+                  and list(col.attrs["class"].data) in (["factor"], ["ordered", "factor"])):
+        return col
+    # (a packed column's rows, or a factor's packed codes, stay packed: packed.py)
+    data = col.data.take(rows) if hasattr(col.data, "take") else [col.data[r] for r in rows]
+    if factor:
         return f.make(data, list(f.levels_of(col)), "ordered" in col.attrs["class"].data)
     if _is_date_column(col):
         # (a Date column's rows stay Dates, with their names, R 4.5.3)
@@ -619,9 +628,10 @@ def _pick(df, i, j, drop, call):
     rows = _rows_index(df, i, call)
     if rows is None:
         raise NotSupported("selecting rows with a mask longer than the frame")
+    every = i is MISSING
     if len(cs) == 1 and drop is not False:
-        return _take(df.data[cs[0]], rows)
-    picked = [_take(df.data[c], rows) for c in cs]
+        return _take(df.data[cs[0]], rows, every)
+    picked = [_take(df.data[c], rows, every) for c in cs]
     if drop and len(rows) == 1 and cs:
         # (a list of the row's values under the columns' own names: repeated ones kept when a row subscript is
         # given, d[1, ] and d[1, j], made unique when it is omitted, d[, ] and d[, j], R 4.5.3)

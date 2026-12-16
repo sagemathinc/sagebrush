@@ -206,11 +206,17 @@
       {
         "code": "P<x> := PolynomialRing(Integers()); Evaluate(x^2 - 2, 3); Evaluate(x^2 - 2, 1/2);",
         "expected": "7\n-7/4\n"
+      },
+      {
+        "code": "F := GF(2); P<x> := PolynomialRing(F); Evaluate(x, Matrix(F,1,1,[1]));",
+        "expected": "[1]\n"
       }
     ],
-    "differs": [],
-    "status": "full",
-    "upstream_version": "Magma 2.18",
+    "differs": [
+      "Matrix evaluation over finite fields requires a square matrix over the coefficient field and is subject to the matrix work limit."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.30-1",
     "tags": [
       "polynomials"
     ]
@@ -349,17 +355,22 @@
     "kind": "function",
     "signature": "(<RngUPolElt> f, <RngUPolElt> g) -> RngElt",
     "summary": "The resultant of two polynomials.",
+    "doc": "For polynomials over finite fields of the same characteristic, the result belongs to the smallest field containing both coefficient fields.",
     "examples": [
       {
         "code": "P<x> := PolynomialRing(Integers()); Resultant(x^2 - 2, x^2 - 3);",
         "expected": "1\n"
+      },
+      {
+        "code": "P<x> := PolynomialRing(GF(2)); Resultant(x, x+1);",
+        "expected": "1\n"
       }
     ],
     "differs": [
-      "Refused for polynomials over a finite field."
+      "Over finite fields, the polynomial work limit applies. Combining different fields is also subject to the embedding limits."
     ],
     "status": "partial",
-    "upstream_version": "Magma 2.18",
+    "upstream_version": "Magma 2.30-1",
     "tags": [
       "polynomials"
     ]
