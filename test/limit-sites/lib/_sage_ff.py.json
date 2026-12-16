@@ -77,6 +77,16 @@
   "class": "3",
   "owner": "finite fields + configuration"
  },
+ "lib/_sage_ff.py :: _ff_over :: NotImplementedError: a generator of Finite Field in z of size 2^2 over Finite Field of size 2 other than z is not supported yet #0": {
+  "class": "none",
+  "owner": "finite fields",
+  "reason": "over(F, gen=...) with a generator other than the field's: an unsupported feature refused rather than ignored (audit B1903 P1 item 2); refuses nothing for size"
+ },
+ "lib/_sage_ff.py :: _ff_over :: raise NotImplementedError(\"a generator of %r over %r other than %r is not supported yet\" % (self, F, self.gen())) #0": {
+  "class": "none",
+  "owner": "finite fields",
+  "reason": "over(F, gen=...) with a generator other than the field's: an unsupported feature refused rather than ignored (audit B1903 P1 item 2); refuses nothing for size"
+ },
  "lib/_sage_ff.py :: _ff_subfields :: (the limits review LIMIT-PR53-1). A proper subfield is named as Sage names it #0": {
   "class": "none",
   "owner": "finite fields",

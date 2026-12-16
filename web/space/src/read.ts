@@ -148,5 +148,10 @@ export function checkSpace(s) {
   if ((s.nodes?.length ?? 0) > LIMITS.nodes) throw new Error(`it has more than ${LIMITS.nodes} objects`);
   if ((s.edges?.length ?? 0) > LIMITS.edges) throw new Error(`it has more than ${LIMITS.edges} links`);
   if (s.tree && !(Array.isArray(s.tree.files) && s.tree.files.length <= LIMITS.files)) throw new Error("its tree is too large");
+  for (const node of s.nodes ?? []) {
+    const p = node?.groundPosition;
+    if (p !== undefined && !(Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)))
+      throw new Error("groundPosition needs two finite numbers [x, z]");
+  }
   return s;
 }

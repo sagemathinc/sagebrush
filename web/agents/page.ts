@@ -10,6 +10,7 @@
 
 // (first: the pairing code leaves the address bar before anything else runs)
 import "../workspace/pair-link";
+import { spaceOffered } from "../workspace/space-gate";
 import { BlockEditor } from "../board/blocks";
 import { render as markdown } from "../markdown";
 import { blockLang, colorBlock } from "./code-color";
@@ -62,10 +63,9 @@ void mountVersionStamp(document.getElementById("sbversion"));
 declare const __SB_LATEX__: boolean | undefined;
 declare const __SB_LATEX_HOSTS__: string[];
 const LATEX_URL = new URL("../sagebrush-latex.js", import.meta.url).href;
-// (the 3D view, in builds that have it and on its listed hosts, matched exactly: web/build.ts's SPACE_DEFINE, DEV and
-//  PROD; its code is a chunk of its own, fetched when a .space.json is shown)
+// (the 3D view, in builds that have it and where ../workspace/space-gate.ts offers it (web/build.ts's SPACE_DEFINE and
+//  SPACE_HOSTS, never the desktop app); its code is a chunk of its own, fetched when a .space.json is shown)
 declare const __SB_SPACE__: boolean | undefined;
-declare const __SB_SPACE_HOSTS__: string[];
 
 const STORE = "sagebrush-agents-preview-v1";
 // (the log mirror's cursors, by conversation: local and non-secret, M2)
@@ -929,11 +929,16 @@ function mountHost(threadId: string, a: Artifact, h: Host) {
   }
   // (a .space.json, where this build and host offer the 3D view: the viewer in a frame, following the file as the agent
   //  writes it, and the person's selection written back to it; web/workspace/space3d.ts's mountSpace)
-  if (__SB_SPACE__ && a.path && workspace && __SB_SPACE_HOSTS__.includes(location.hostname) && /\.space\.json$/i.test(a.path)) {
+  if (__SB_SPACE__ && a.path && workspace && spaceOffered() && /\.space\.json$/i.test(a.path)) {
     const ws = workspace, path = a.path;
     let m: SpaceHost | null = null, gone = false;
     h.copy = () => m?.copy() ?? "";
     h.dispose = async () => { gone = true; await m?.dispose(); };
+    h.release = async () => {
+      if (m?.dirty()) return { ok: false, why: "Unsaved changes in the 3D view. Save the space before closing." };
+      await h.dispose();
+      return { ok: true };
+    };
     void (import(new URL("../sagebrush-space3d.js", import.meta.url).href) as Promise<typeof import("../workspace/space3d")>).then(
       (mod) => { if (!gone) m = mod.mountSpace(ws, path, h.el); },
       (e) => { if (!gone) h.el.replaceChildren(`Couldn't load the 3D view: ${String(e?.message ?? e)}`); });
