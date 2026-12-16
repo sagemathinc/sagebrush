@@ -928,7 +928,8 @@ def _coerces_into(S, R):
     names = list(R._names) if hasattr(R, "_names") else [R._name]
     if hasattr(S, "_names") and hasattr(S, "_dom"):
         snames = list(S._names)
-    elif hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)):
+    # (a univariate polynomial ring: its own base_ring, not the parent defaults' one, which GF(9, 'a') also has)
+    elif hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)) and getattr(S, "_own_", lambda m: True)("base_ring"):
         snames = [S._name]
     else:
         return _base_coerces(S, B)
