@@ -1965,7 +1965,15 @@ def _writable_in(v):
             ids.add(id(x))
         if isinstance(x, MSeq) and _PLAIN_UNIVERSES and isinstance(x.universe, _PLAIN_UNIVERSES):
             continue
-        stack.extend(y for y in _copied_parts(x) if _is_copied(y) and id(y) not in seen)
+        for y in _copied_parts(x):
+            if not _is_copied(y):
+                continue
+            # Even a temporary id for every scalar pair can exhaust the heap. Check its two slots directly;
+            # keep memoizing longer tuples so a large shared one isn't scanned for every occurrence.
+            if isinstance(y, MTuple) and len(y) == 2 and not _is_copied(y[0]) and not _is_copied(y[1]):
+                continue
+            if id(y) not in seen:
+                stack.append(y)
     return ids
 
 
