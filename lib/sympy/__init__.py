@@ -789,10 +789,31 @@ def _round_rational(f, n, approx=None):
     return Float(x, text=(m if "." in m else m + ".") + "e%d" % int(k))
 
 
+def _engine_number(e):
+    """The engine's own reading of numeric expression e, without the Sage layer: an int, an (n, d) pair for a
+    rational, a float for an RDF or RR float; None for anything else, whose Python value pyobject() builds.  (A
+    rational's pyobject() is a Sage Integer or Rational, which imports sage_all and with it _sage_poly and the rest
+    of the Sage layer: about 0.75 s in a fresh kernel on its first polynomial, #8522.)"""
+    r = _E._call("number", e._s)
+    if r[0] == "q":
+        p, q = r[1].split("/")
+        return int(p) if q == "1" else (int(p), int(q))
+    if r[0] == "f" and r[3:4] in (["RDF"], ["RR"], []):
+        return float(r[1])
+    return None
+
+
 def _wrap(e):
     """A SymPy value for engine expression e: an int or Float when it is a
     number, an Expr otherwise."""
     if e.is_numeric():
+        k = _engine_number(e)
+        if isinstance(k, int):
+            return Integer(k)
+        if isinstance(k, float):
+            return Integer(0) if k == 0 else Float(k)
+        if k is not None:
+            return Expr(e)  # (a rational, never complex)
         try:
             v = e.pyobject()
         except TypeError:
@@ -1116,6 +1137,9 @@ def _has_complex(e):
     """Whether a number in engine expression e is complex (a float one, or an
     exact one such as 2*I), anywhere in it."""
     if e.is_numeric():
+        # (the engine's own reading first: a rational or a real float is never complex, _engine_number)
+        if _engine_number(e) is not None:
+            return False
         try:
             v = e.pyobject()
         except TypeError:
@@ -2372,12 +2396,17 @@ def solve(*args, **kwds):
         cs.pop()
     if len(cs) < 2:
         return []
-    from _sage_poly import QQ, PolynomialRing
-    t = PolynomialRing(QQ, "t").gen()
-    p = sum(QQ(c.numerator) / c.denominator * t ** i for i, c in enumerate(cs) if c)
+    # (factored by the engine's polynomial binding, the integer coefficients after clearing the denominators: each
+    # factor irreducible over Q, primitive, positive leading coefficient. Not through the Sage layer's _sage_poly,
+    # whose load cost a fresh kernel's first solve() about 0.75 s, #8522)
+    import math
+    from _sagebrush_lib import poly as _poly
+    den = 1
+    for c in cs:
+        den = den * c.denominator // math.gcd(den, c.denominator)
     roots = []
-    for g, _ in p.factor():
-        gs = [Fraction(str(c)) for c in g.list()]
+    for g, _ in _poly.factor([int(c * den) for c in cs])[1]:
+        gs = [Fraction(c) for c in g]
         if len(gs) == 2:
             roots.append(-gs[0] / gs[1])
         elif not (real and _real_roots(gs) == 0):
@@ -2539,6 +2568,9 @@ def nsolve(*args, **kwargs):
 
 def _num(e):
     """The Python number of numeric engine expression e."""
+    k = _engine_number(e)
+    if k is not None:
+        return k
     v = e.pyobject()
     if isinstance(v, int):
         return v

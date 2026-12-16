@@ -342,6 +342,24 @@ export function createNotebook(root, opts = {}) {
   root.classList.toggle("runonly", !!opts.runOnly);
   // (nothing may be edited: read-only, or run-only)
   const locked = () => !!(opts.readOnly || opts.runOnly);
+  // (read-only as asked (setReadOnly), or while an edit lock is held (lockEdits))
+  let wantReadOnly = !!opts.readOnly, editLocks = 0, lockedBefore = false, reopen = false;
+  function applyReadOnly() {
+    const ro = wantReadOnly || editLocks > 0, held = editLocks > 0;
+    opts.readOnly = ro; root.classList.toggle("readonly", ro);
+    // (a Markdown cell being written as blocks, when the first edit lock is taken: its editor closed (the text is in
+    //  the cell's own, now read-only), and opened again once no lock is held and the notebook is editable, so nothing
+    //  can be typed while a reconnect reads or a sign-out runs. setReadOnly alone leaves an open editor as it is,
+    //  read-only (a notebook frozen after a failed close keeps it shown, its keys inert))
+    const close = held && !lockedBefore, open = reopen && !ro;
+    for (const c of cells()) {
+      c.ta.readOnly = locked();
+      if (close) closeBlocks(c); else if (open) ensureBlocks(c);
+    }
+    if (close) reopen = true; else if (open) reopen = false;
+    lockedBefore = held;
+    guard();
+  }
 
   const cells = () => [...cellsEl.children].map((el) => el.cell).filter(Boolean);
   const index = (cell) => cells().indexOf(cell);
@@ -707,11 +725,11 @@ export function createNotebook(root, opts = {}) {
   // (waiting(on): an input() field shown, then answered or gone; a run's
   // sink uses it to pause its timer)
   // (k: the kernel the output comes from, the run's own, never the one bound later)
-  function areaSink(box, waiting, k = null) {
+  function areaSink(box, waiting, k = null, beforeDisplay = null) {
     if (!box) return null;
     return {
       out: (text, isErr, kind) => appendText(box, text, isErr, kind),
-      display: (b, md, result) => appendDisplay(box, b, md, result, !!k?.remote),
+      display(b, md, result) { beforeDisplay?.(); return appendDisplay(box, b, md, result, !!k?.remote); },
       interact: (spec) => renderInteract(box, spec),
       clear: () => box.replaceChildren(),
       input: (prompt, reply) => askInput(box, prompt, reply, waiting),
@@ -1365,12 +1383,15 @@ export function createNotebook(root, opts = {}) {
       freshen(cell);
       cell.el.classList.remove("cancelled", "error", "edited");
     };
+    // A board replay may spend seconds loading a new fallback runtime.
+    // Keep the previous result until its first replacement, or a silent end.
+    const keep = opts.keepFallbackOutput && isFallback();
     // (a Run all's run (stopGroup) keeps the cell's outputs and count until it starts (start clears them): one the
     // interpreter skips, after an earlier cell of the Run all failed, ends as it was, as a cell Jupyter's Run all
     // doesn't reach keeps its saved outputs and execution count)
     const grouped = typeof extra?.stopGroup === "string";
     const before = cell.n.textContent, ranBefore = cell.ranText;
-    if (!viaWave && !grouped) clear();
+    if (!viaWave && !grouped && !keep) clear();
     else if (grouped && before !== "[*]") cell.nBefore = before;
     // (the code its output will be from: outside the reactive notebook, an edit after it marks the cell edited)
     cell.ranText = code;
@@ -1416,7 +1437,7 @@ export function createNotebook(root, opts = {}) {
     const unsent = () => { if (sent) { sent = false; k.cellsSent = Math.max(0, (k.cellsSent || 0) - 1); } };
     return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, count: countNow(), forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
-        clear();
+        if (!keep) clear();
         cell.el.classList.replace("queued", "running");
         const t0 = (cell.t0 = performance.now());
         cell.timer = setInterval(() => {
@@ -1433,10 +1454,11 @@ export function createNotebook(root, opts = {}) {
           waited += performance.now() - waitFrom;
           waitFrom = null;
         }
-      }, k),
-      out(text, isErr, kind) { failed ||= isErr; appendText(cell.out, text, isErr, kind); },
+      }, k, keep ? clear : null),
+      out(text, isErr, kind) { if (keep) clear(); failed ||= isErr; appendText(cell.out, text, isErr, kind); },
       done(ms, info) {
         unsent();
+        if (keep) clear();
         if (waitFrom !== null) waited += performance.now() - waitFrom;
         ms = Math.max(0, ms - waited);
         settle(cell);
@@ -2640,7 +2662,11 @@ export function createNotebook(root, opts = {}) {
       tabIndents: true,
       // (the person's own edit: the block editor's paste, a block split or joined, has no input event of its own, so it
       // counts as typed here, for the leave prompt)
-      onChange: (v) => { typed = true; cell.blocksText = v; setText(cell, v); cell.ta.dispatchEvent(new Event("input")); },
+      // (read-only (setReadOnly, an edit lock): nothing typed is taken, the blocks shown as the cell's text again)
+      onChange: (v) => {
+        if (locked()) { queueMicrotask(() => { if (cell.blocks && cell.blocks.value !== cell.ta.value) cell.blocks.value = cell.ta.value; }); return; }
+        typed = true; cell.blocksText = v; setText(cell, v); cell.ta.dispatchEvent(new Event("input"));
+      },
       onKey: (e) => mdKey(cell, e),
       onEdge: (up) => { const to = up ? prevCell(cell) : nextCell(cell); if (!to) return false; edit(to, up ? "end" : "start"); return true; },
     });
@@ -2700,6 +2726,8 @@ export function createNotebook(root, opts = {}) {
     next.el.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
   function move(cell, d) {
+    // (read-only or run-only: the cells stay in their order, whichever editor the keys came from)
+    if (locked()) return;
     const sib = d < 0 ? cell.el.previousElementSibling : cell.el.nextElementSibling;
     if (!sib) return;
     const hadFocus = cell.el.contains(document.activeElement) ? document.activeElement : null;
@@ -3749,7 +3777,10 @@ export function createNotebook(root, opts = {}) {
     discardUnsaved() { if (timer) { clearTimeout(timer); timer = null; } discarded.add(shown); for (const k of outstanding) discarded.add(k); failed.clear(); unkept.clear(); busy.clear(); outstanding.clear(); leftChanged(); guard(); },
     on(event, f) { (listeners[event] ??= []).push(f); return () => { listeners[event] = listeners[event].filter((g) => g !== f); }; },
     showKeys() { keysDlg.showModal(); },
-    setReadOnly(ro) { opts.readOnly = !!ro; root.classList.toggle("readonly", !!ro); for (const c of cells()) c.ta.readOnly = locked(); guard(); },
+    setReadOnly(ro) { wantReadOnly = !!ro; applyReadOnly(); },
+    /** Hold the editor read-only (on) or let one hold go (off), whatever setReadOnly asks meanwhile: read-only while any
+     *  hold is out, then as setReadOnly last asked (#6279: a reconnect's read and a sign-out each hold it). */
+    lockEdits(on) { editLocks = Math.max(0, editLocks + (on ? 1 : -1)); applyReadOnly(); },
     /** Lock the edits (cells' text, adding, moving, deleting, retyping cells) while every run goes on as ever (#6276). */
     // (changed, every field follows it; unchanged (the page calls it right after setReadOnly each time the writer
     //  changes), a field is only ever locked again, never unlocked: one held read-only since (a field that can't take
