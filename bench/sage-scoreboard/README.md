@@ -54,6 +54,9 @@ parents are older classes with their own partial parent API. The plan:
 A family owner finishes their open small cluster PRs before starting the
 family's migration PR, so the two don't conflict.
 
+Rows whose topic starts with `m3-`, `m4-`, ... are acceptance rows for that
+migration: its PR must make them pass.
+
 ## Rows
 
 A row is a block in `rows/<area>.sage`:

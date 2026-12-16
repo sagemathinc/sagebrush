@@ -323,3 +323,17 @@ Set([1, 2]).union(Set([2, 3]))
 list(xsrange(1, 10, 3))
 #@ structure zz-range-in
 [ZZ(i) for i in range(3)]
+#@ m4-aa-into-reals aa-into-rr
+RR.has_coerce_map_from(AA)
+#@ m4-aa-into-reals aa-into-realfield-100
+RealField(100).has_coerce_map_from(AA)
+#@ m4-aa-into-reals aa-into-realfield-20
+RealField(20).has_coerce_map_from(AA)
+#@ m4-aa-into-reals aa-into-realfield-53-rndd
+RealField(53, rnd='RNDD').has_coerce_map_from(AA)
+#@ m4-aa-into-reals aa-into-rdf
+RDF.has_coerce_map_from(AA)
+#@ m3-rounding-modes realfield-rndd-into-rr
+RR.has_coerce_map_from(RealField(53, rnd='RNDD'))
+#@ m3-rounding-modes realfield-rndd-into-rdf
+RDF.has_coerce_map_from(RealField(53, rnd='RNDD'))
