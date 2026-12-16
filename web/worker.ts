@@ -189,8 +189,8 @@ function noteSets() {
       reach = new Map();
       const queue: any[] = [];
       for (const [name, m] of workspace) { reach.set(m, name.split(".")[0]); queue.push(m); }
-      while (queue.length && !overflow) {
-        const v = queue.shift(), root = reach.get(v)!;
+      for (let at = 0; at < queue.length && !overflow; at++) {
+        const v = queue[at], root = reach.get(v)!;
         const kids: any[] = v instanceof PyDict ? [...v.$m.values()] : Array.isArray(v) ? v
           : typeof v === "function" ? [] : Object.keys(v).filter((k) => !k.startsWith("$")).map((k) => v[k]);
         for (const x of kids) {
