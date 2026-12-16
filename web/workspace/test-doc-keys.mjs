@@ -1,35 +1,25 @@
-// ci: web-runner order=357 runner=bun chrome
-// A page's notebook keys under end-to-end encryption (web/workspace/doc-keys.ts), in headless Chromium with its real
-// WebCrypto, against fixture epochs and a fixture declaration store: a document's first patch mints and declares one
-// generation (once, however many sealings ask at the same time), which another device of the account opens from the
-// declaration alone; the index asked once per chain head; a new epoch, or a retired generation, mints anew while older
-// patches still open; a declaration race settles on the index's answer, one refused as stale is minted again once, and
-// one confirmed after a new epoch began isn't sealed under, at most RESOLVES tries in all; a failure caches nothing;
-// and a page's keys come from its sync owner, refused once no client runs. (The wrapping itself, e2e/doc-cek.ts, is
-// test-e2e-doc-cek.mjs's.)
-//   CHROME=google-chrome bun web/workspace/test-doc-keys.mjs
-import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
-import { browser } from "../agents/a14-cases.mjs";
+// ci: web-runner order=357 runner=bun
+// A page's notebook keys under end-to-end encryption (web/workspace/doc-keys.ts), with the runtime's own WebCrypto (no
+// page: the code each row ran in the page runs unchanged here), against fixture epochs and a fixture declaration store:
+// a document's first patch mints and declares one generation (once, however many sealings ask at the same time), which
+// another device of the account opens from the declaration alone; the index asked once per chain head; a new epoch, or
+// a retired generation, mints anew while older patches still open; a declaration race settles on the index's answer,
+// one refused as stale is minted again once, and one confirmed after a new epoch began isn't sealed under, at most
+// RESOLVES tries in all; a failure caches nothing; and a page's keys come from its sync owner, refused once no client
+// runs. (The wrapping itself, e2e/doc-cek.ts, is test-e2e-doc-cek.mjs's.)
+//   bun web/workspace/test-doc-keys.mjs
 
 const here = new URL(".", import.meta.url).pathname;
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 const J = (v) => JSON.stringify(v);
 
-const dir = mkdtempSync(join(tmpdir(), "sb-doc-keys-"));
-const entry = join(dir, "entry.ts");
-writeFileSync(entry, [
-  `export * as K from ${J(join(here, "doc-keys.ts"))};`,
-  `export * as S from ${J(join(here, "doc-seal.ts"))};`,
-  `export * as C from ${J(join(here, "e2e", "doc-cek.ts"))};`,
-  `export * as e2e from ${J(join(here, "e2e", "index.ts"))};`,
-].join("\n"));
-const built = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm" });
-rmSync(dir, { recursive: true, force: true });
-if (!built.success) throw new Error("doc-keys didn't build: " + built.logs.join("\n"));
-const js = await built.outputs[0].text();
+// (what the page imported, imported here, as globals for the rows' code)
+const K$ = await import("./doc-keys.ts");
+const S$ = await import("./doc-seal.ts");
+const C$ = await import("./e2e/doc-cek.ts");
+const e2e$ = await import("./e2e/index.ts");
+Object.assign(globalThis, { K: K$, S: S$, C: C$, e2e: e2e$ });
 // (the page: an account's epochs (each epoch's secret a fill byte), and one declaration store the account's devices
 //  share, counting every call; `race` makes the next declare answer another device's generation first, `failOnce`
 //  rejects the next declare, `retired` lists generations the store no longer answers as current)
@@ -75,17 +65,12 @@ window.account = (fills, account = ACCT) => {
 };
 window.W = (doc, cseq) => ({ doc, epoch: 1, client: "c7xq", cseq, id: "000000173246640" + String(cseq).padStart(4, "0") + "_c7xq", parents: [] });
 window.ready = true;</script>`;
-const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => {
-  if (new URL(r.url).pathname === "/s.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
-  return new Response(html, { headers: { "content-type": "text/html" } });
-} });
-const B = await browser();
+// (the page's script after its import, run here: its window is this process's globalThis)
+(0, eval)(html.slice(html.indexOf("Object.assign(window, m);") + "Object.assign(window, m);".length, html.lastIndexOf("</script>")).replace(/\bwindow\./g, "globalThis."));
 const DOC = "6f1c2a9e-0d3b-4c1e-9a7f-2b8d4e6f0a11", DOC2 = "6f1c2a9e-0d3b-4c1e-9a7f-2b8d4e6f0a12";
 const FILLS = { 1: 0x11, 2: 0x22 };
 try {
-  const P = await B.tab();
-  { const n = P.loads; await P.send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` }); for (const t = Date.now(); P.loads === n && Date.now() - t < 10000; ) await new Promise((r) => setTimeout(r, 50)); await P.until(`window.ready === true`, 10000); }
-  console.log(`# in ${await P.ev(`navigator.userAgent`)}`);
+  const P = { ev: async (src) => (0, eval)(src) };
 
   // ---- K-1: the first patch mints and declares one generation; another device opens it from the declaration alone
   {
@@ -268,9 +253,6 @@ try {
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
-} finally {
-  await B.close();
-  server.stop(true);
 }
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

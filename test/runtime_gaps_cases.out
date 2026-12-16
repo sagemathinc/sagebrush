@@ -35,6 +35,13 @@ q 1 ('x',)
 set
 ('m',) x
 False 2
+{'q': 1} False 1
+5
+False 1
+AttributeError
+AttributeError
+42 {'tag': 7, '__dict__': 42}
+None False 3 False
 TypeError Cannot create a consistent method resolution order (MRO)
 (<class '__main__.MA'>,) (<class '__main__.MX'>, <class '__main__.MA'>, <class 'object'>) (<class '__main__.MY'>, <class '__main__.MB'>, <class '__main__.MX'>, <class '__main__.MA'>, <class 'object'>) [<class '__main__.MX'>] [<class '__main__.MY'>] False
 'del never_bound_1' NameError 'never_bound_1' name 'never_bound_1' is not defined
@@ -204,3 +211,7 @@ mro TypeError Cannot create a consistent method resolution order (MRO) for bases
 mro2 TypeError Cannot create a consistent method resolution order (MRO) for bases Renamed, NB
 mro2 TypeError Cannot create a consistent method resolution order (MRO) for bases PA, PBB
 mro2 False
+cc exec CC
+cc CC ('CC', ['__class__', 'k', 'self'], ['__class__', 'k', 'self'], ['__class__', 'k', 'self']) True False ['__class__'] ['self', 'k', '__class__'] [] (5, {'k': 5, '__class__': 5})
+cc2 ((('self', 'X', '__class__', '_b', 'a', 'z'), 'z'), ['self', 'super'], 'NameError', ('X', '_b', 'a', 'z'))
+cc3 (('z', '﨎', '𐐀'), 2, 2)

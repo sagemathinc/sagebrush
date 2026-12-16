@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 // scipy.stats' forms Sagebrush doesn't compute are refused, never answered with another computation (the Codex audit
 // R02b): spearmanr of two 2-d samples, which SciPy answers with the matrix of the variables' correlations, once
 // flattened both into one correlation.  1-d samples, the control, still give SciPy's correlation (scipy-tests compare
-// those values).
+// those values); so do the two columns of one 2-d sample (scipy-tests/test_stats_audit_b1408.py).
 const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
 
 test("spearmanr of two 2-d samples is refused, not two samples flattened; 1-d samples still answer", () => {
@@ -22,6 +22,6 @@ for x, y in ((a, b), (a, b[:, 0]), (a[:, 0], b)):
 r = stats.spearmanr(a[:, 0], b[:, 0])
 print(float(r.statistic), float(r.pvalue))
 `);
-  const refused = "NotImplementedError scipy.stats.spearmanr: 2-d samples (a matrix of the variables' correlations) are not supported in Sagebrush (give two 1-d samples)";
-  assert.equal(got, `${refused}\n${refused}\n${refused}\n-1.0 0.0\n`);
+  const refused = (k: number) => `NotImplementedError scipy.stats.spearmanr: ${k} variables (a matrix of their correlations) are not supported in Sagebrush (give two variables)`;
+  assert.equal(got, `${refused(4)}\n${refused(3)}\n${refused(3)}\n-1.0 0.0\n`);
 });

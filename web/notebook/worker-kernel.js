@@ -462,9 +462,12 @@ export class WorkerKernel {
    * for the journal), clock (TimeTravel replay: the clock values to replay),
    * forget (global names to delete first: the reactive notebook), mangle
    * (the cell's `_` names are its own: the reactive notebook), seed (64 hex
-   * digits: the run's entropy, the reactive notebook's per-cell seeds), explicit (the reactive
-   * notebook: a run the person started, not an automatic rerun; only those may run a workspace
-   * module no such run loaded: web/worker.ts's import rule; kept in the journal, for its replay), evict (the
+   * digits: the run's entropy, the reactive notebook's per-cell seeds), count (the
+   * number the cell's run will show, In[N], said by a syntax error of the cell), stopGroup
+   * (the Run all it is part of: the interpreter skips the group's runs after one of them
+   * fails, src/notebook-session.ts), explicit (the reactive notebook: a run the person
+   * started, not an automatic rerun; only those may run a workspace module no such run
+   * loaded: web/worker.ts's import rule; kept in the journal, for its replay), evict (the
    * workspace packages to load afresh first: an explicit run's, the reactive scheduler's)}
    * The sink's done(ms, {error, interrupted, exited, files}) says whether the code
    * raised (interrupted: KeyboardInterrupt from interrupt()), whether a repl
@@ -476,14 +479,14 @@ export class WorkerKernel {
     this.retryStart();
     const id = this.nextId++;
     this.pending.set(id, sink);
-    const forget = { ...(opts.forget?.length ? { forget: [...opts.forget] } : {}), ...(opts.mangle && opts.cell ? { mangle: String(opts.cell).replace(/[^A-Za-z0-9]/g, "") } : {}), ...(opts.seed ? { seed: opts.seed } : {}), ...(opts.scoped && Object.keys(opts.scoped).length ? { scoped: { ...opts.scoped } } : {}), ...(Array.isArray(opts.above) ? { above: [...opts.above] } : {}), ...(opts.mangle && opts.cell ? { explicit: opts.explicit === true } : {}), ...(Array.isArray(opts.evict) && opts.evict.length ? { evict: opts.evict.map(String) } : {}) };
+    const forget = { ...(opts.forget?.length ? { forget: [...opts.forget] } : {}), ...(opts.mangle && opts.cell ? { mangle: String(opts.cell).replace(/[^A-Za-z0-9]/g, "") } : {}), ...(opts.seed ? { seed: opts.seed } : {}), ...(opts.scoped && Object.keys(opts.scoped).length ? { scoped: { ...opts.scoped } } : {}), ...(Array.isArray(opts.above) ? { above: [...opts.above] } : {}), ...(typeof opts.stopGroup === "string" ? { stopGroup: opts.stopGroup } : {}), ...(opts.mangle && opts.cell ? { explicit: opts.explicit === true } : {}), ...(Array.isArray(opts.evict) && opts.evict.length ? { evict: opts.evict.map(String) } : {}) };
     const run = { kind: "code", code, mode: opts.mode, ...(opts.repl ? { repl: true } : {}), ...(opts.cell ? { cell: opts.cell } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...forget };
     // (what the run is, and the document version its code is from, are taken
     // now ("execute"); it goes to the worker once the start is done, and into
     // the journal when it is done ("run"))
     this.track(id, run);
     this.claim(id, opts.mode);
-    this.whenStarted(id, sink, () => this.worker.postMessage({ id, code, sage: opts.mode === "sage", magma: opts.mode === "magma", matlab: opts.mode === "matlab", r: opts.mode === "r", ...(opts.repl ? { repl: true } : {}), ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...forget }));
+    this.whenStarted(id, sink, () => this.worker.postMessage({ id, code, sage: opts.mode === "sage", magma: opts.mode === "magma", matlab: opts.mode === "matlab", r: opts.mode === "r", ...(opts.repl ? { repl: true } : {}), ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...(Number.isSafeInteger(opts.count) ? { count: opts.count } : {}), ...forget }));
   }
 
   // after the start, in the order asked, if this is still pending in the same worker
