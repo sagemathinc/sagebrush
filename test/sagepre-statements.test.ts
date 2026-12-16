@@ -37,27 +37,105 @@ const IMAGINARY: [string, string, string][] = [
   ["x = 1__2j", "x = 1__2j", "x = 1__2j"],
   ["x = 1_j", "x = 1_j", "x = 1_j"],
   ["x = 1_0j", "x = ComplexNumber(0, '1_0')", "x = ComplexNumber(0, '1_0')"],
+  // (a real keeps its underscores too, as Sage 10.10 writes RealNumber('1_000.5'), so a debug field shows them)
+  ['print(f"{1_000.5=}")', `print(f"{RealNumber('1_000.5')=}")`, `print(f"{RealNumber('1_000.5')=}")`],
+  ["x = 1_0e3 + .5_0", "x = RealNumber('1_0e3') + RealNumber('.5_0')", "x = RealNumber('1_0e3') + RealNumber('.5_0')"],
+  ["x = 1_000.5r", "x = 1_000.5", "x = 1_000.5"],
+  ["x = 1__0.5", "x = 1__0.5", "x = 1__0.5"],
+  ["x = 1_.5", "x = 1_.5", "x = 1_.5"],
+  ["x = 1.5_", "x = 1.5_", "x = 1.5_"],
+  ["x = 1_e5", "x = 1_e5", "x = 1_e5"],
+  ["x = 1e_5", "x = 1e_5", "x = 1e_5"],
 ];
 
-test("preparse: imaginary literals in f-string fields, and misplaced underscores, as Sage", () => {
+test("preparse: imaginary and real literals in f-string fields, and misplaced underscores, as Sage", () => {
   for (const [src, want] of IMAGINARY) assert.equal(preparse(src), want, src);
 });
 
-test("the CPython package's preparser agrees on those literals, and before Python 3.12 writes the other quotes", () => {
+// A string in an f-string field is part of its expression (#5423): a :, !, { or } in it doesn't end the field, so
+// the rest of the field is still preparsed, as Sage: f'{"a:b"+str(1.5r)=}' is "a:b"+str(1.5)='a:b1.5'.
+const FIELD_STRINGS: [string, string, string][] = [
+  // [source, from Python 3.12 on (and this preparser), before 3.12 (the CPython package's)]
+  [`f'{"a:b"+str(1.5r)=}'`, `f'{"a:b"+str(1.5)=}'`, `f'{"a:b"+str(1.5)=}'`],
+  [`f'{"a!b"+str(1j)}'`, `f'{"a!b"+str(ComplexNumber(0, '1'))}'`, `f'{"a!b"+str(ComplexNumber(0, "1"))}'`],
+  [`f'{"a}b"+str(1j)} {2j}'`, `f'{"a}b"+str(ComplexNumber(0, '1'))} {ComplexNumber(0, '2')}'`,
+    `f'{"a}b"+str(ComplexNumber(0, "1"))} {ComplexNumber(0, "2")}'`],
+  [`f'{"a{b"+str(1j)} {2j}'`, `f'{"a{b"+str(ComplexNumber(0, '1'))} {ComplexNumber(0, '2')}'`,
+    `f'{"a{b"+str(ComplexNumber(0, "1"))} {ComplexNumber(0, "2")}'`],
+  [`f"{d['a:b']+1j}"`, `f"{d['a:b']+ComplexNumber(0, '1')}"`, `f"{d['a:b']+ComplexNumber(0, '1')}"`],
+  [`f'''{"""a:b"""+str(1j):>9}'''`, `f'''{"""a:b"""+str(ComplexNumber(0, '1')):>9}'''`,
+    `f'''{"""a:b"""+str(ComplexNumber(0, '1')):>9}'''`],
+  // (an escaped quote doesn't end the field's string; an escaped backslash before one does)
+  [String.raw`f'{"a\":b"+str(1j)!r}'`, String.raw`f'{"a\":b"+str(ComplexNumber(0, '1'))!r}'`,
+    String.raw`f'{"a\":b"+str(ComplexNumber(0, "1"))!r}'`],
+  [String.raw`f'{"a\\":b"+str(1j)}'`, String.raw`f'{"a\\":b"+str(1j)}'`, String.raw`f'{"a\\":b"+str(1j)}'`],
+  // (a comment in a field runs to its line's end, a quote in it too (Codex review of #10356); an f-string in a field
+  // is preparsed too, a : in it or not)
+  [`f"""{1r # don't\n} 2.5"""`, `f"""{1 # don't\n} 2.5"""`, `f"""{1 # don't\n} 2.5"""`],
+  [`f'''{f"{2r:>{3r}}" # it's\n}'''`, `f'''{f"{2:>{3}}" # it's\n}'''`, `f'''{f"{2:>{3}}" # it's\n}'''`],
+  [`f'{f":{1r}"}'`, `f'{f":{1}"}'`, `f'{f":{1}"}'`],
+  [`f'{f"a{1r}"}'`, `f'{f"a{1}"}'`, `f'{f"a{1}"}'`],
+  // (a comment ends at \r too, as at \n and \r\n, and the fields after it are preparsed (Codex review of #10356,
+  // round 2); an f-string in a field whose preparsed fields need a quote both f-strings end with takes neither, as
+  // the f-strings-in-fields rule does (#5424), so the code is the same on every Python version)
+  [`f"""{1r # c\r} {2r}"""`, `f"""{1 # c\r} {2}"""`, `f"""{1 # c\r} {2}"""`],
+  [`f"""{1r # c\r\n} {2r}"""`, `f"""{1 # c\r\n} {2}"""`, `f"""{1 # c\r\n} {2}"""`],
+  [`f'{f"{1.5:.1f}"}'`, `f'{f"{RealNumber(str().join(map(chr, [49, 46, 53]))):.1f}"}'`,
+    `f'{f"{RealNumber(str().join(map(chr, [49, 46, 53]))):.1f}"}'`],
+  [`f'{f":{1j}"}'`, `f'{f":{ComplexNumber(0, str().join(map(chr, [49])))}"}'`,
+    `f'{f":{ComplexNumber(0, str().join(map(chr, [49])))}"}'`],
+  [`f"{f':{2.5j!r}'}"`, `f"{f':{ComplexNumber(0, str().join(map(chr, [50, 46, 53])))!r}'}"`,
+    `f"{f':{ComplexNumber(0, str().join(map(chr, [50, 46, 53])))!r}'}"`],
+];
+
+test("preparse: a string in an f-string field doesn't end the field (#5423)", () => {
+  for (const [src, want] of FIELD_STRINGS) assert.equal(preparse(src), want, src);
+});
+
+test("the CPython package's preparser agrees on those literals and field strings, and before Python 3.12 writes the other quotes", () => {
   const { spawnSync } = require("node:child_process") as typeof import("node:child_process");
   const { join } = require("node:path") as typeof import("node:path");
   const file = join(__dirname, "..", "..", "lib", "sagebrush", "preparse.py");
+  const ROWS = [...IMAGINARY, ...FIELD_STRINGS];
   // (the version the preparser sees: this Python's, or 3.11 set before it runs)
-  const run = (version: string) => {
+  const run = (version: string, rows: string[][] = ROWS) => {
     const script = "import importlib.util, json, sys\n" + version +
       "spec = importlib.util.spec_from_file_location('pp', sys.argv[1]); pp = importlib.util.module_from_spec(spec); spec.loader.exec_module(pp)\n" +
       "print(json.dumps([pp.preparse(s) for s in json.loads(sys.stdin.read())]))\n";
-    const r = spawnSync("python3", ["-I", "-c", script, file], { input: JSON.stringify(IMAGINARY.map(([s]) => s)), encoding: "utf8" });
+    const r = spawnSync("python3", ["-I", "-c", script, file], { input: JSON.stringify(rows.map(([s]) => s)), encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout);
   };
-  assert.deepEqual(run(""), IMAGINARY.map(([, now]) => now));
-  assert.deepEqual(run("sys.version_info = (3, 11, 0)\n"), IMAGINARY.map(([, , old]) => old));
+  assert.deepEqual(run(""), ROWS.map(([, now]) => now));
+  assert.deepEqual(run("sys.version_info = (3, 11, 0)\n"), ROWS.map(([, , old]) => old));
+});
+
+test("a real literal with underscores, run: the debug field shows them, and they count as digits for the precision, as Sage 10.10", () => {
+  const { spawnSync } = require("node:child_process") as typeof import("node:child_process");
+  const { join } = require("node:path") as typeof import("node:path");
+  const CLI = join(__dirname, "..", "src", "cli.js");
+  const sage = (code: string) => spawnSync(process.execPath, [CLI, "--sage", "-c", code], { encoding: "utf8", timeout: 120_000 });
+  const r = sage([
+    'print(f"{1_000.5=}", f"{1_0e3=}")',
+    // (an underscore counts as a digit, as Sage 10.10 counts it: 26 characters are 87 bits, 16 are 54; the value is
+    // the digits', and RealField(100)(0.000_1) is exact)
+    "x = 1_234_567.890_123_456_789_1",
+    "print(x.prec(), x == RealField(87)('1234567.8901234567891'), (1.234_56789012345).prec(), (1.23456789012345).prec())",
+    "print(RealField(100)(0.000_1) == RealField(100)('0.0001'), (1_000.5).prec())",
+    // (RealNumber of a string drops its underscores wherever they are, as Sage 10.10; a string it can't read is still
+    // a TypeError past 15 digits)
+    "print(RealNumber('1.000_000_000_000_000_000_1_').prec(), RealNumber('1__0.5'))",
+    // (underscores among a zero's leading zeros are not digits: it stays the double -0.0, its sign kept)
+    "print(1 / (-0.000_000_000_000_000), (-0.000_000_000_000_000).prec())",
+    "try: RealNumber('1_2345678901234567x')",
+    "except TypeError: print('TypeError')",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "RealNumber('1_000.5')=1000.50000000000 RealNumber('1_0e3')=10000.0000000000\n87 True 54 53\nTrue 53\n90 10.5000000000000\n-infinity 53\nTypeError\n");
+  // (a literal whose underscores Python refuses is its SyntaxError)
+  const bad = sage("x = 1__0.5");
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /SyntaxError/);
 });
 
 // A top-level : in an f-string field always starts its format spec (a walrus in a field has to be parenthesised), so

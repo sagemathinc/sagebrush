@@ -426,6 +426,16 @@ try {
   const edited = git("rev-parse", "HEAD");
   refused(() => pinCommit(artifact({ ...run, GITHUB_SHA: edited }), { root: repo, env: { ...run, GITHUB_SHA: edited }, gh }), /records this source with other bytes/, "pins of this source with other bytes: refused, not committed over");
   ok(git("rev-parse", "HEAD") === edited, "...and nothing committed");
+  // (and pins of this source that omit the module just added: the pins they have are still held to this build)
+  writeFileSync(join(repo, "wasm", "pins.json"), JSON.stringify({ v: 1, source: sourceOf(repo), modules: old }, null, 2) + "\n");
+  git("commit", "-qam", "pins of this source, without the new module, edited by hand");
+  git("push", "-q", "origin", "HEAD:refs/heads/master");
+  const editedPartial = git("rev-parse", "HEAD");
+  refused(() => pinCommit(artifact({ ...run, GITHUB_SHA: editedPartial }), { root: repo, env: { ...run, GITHUB_SHA: editedPartial }, gh }), /records this source with other bytes than this run's build for sagebrush-engine\.wasm.*it omits sagebrush-cloud-core\.wasm/, "pins of this source omitting the new module, the rest other bytes: refused (the pinned modules still held to the build)");
+  ok(git("rev-parse", "HEAD") === editedPartial, "...and nothing committed");
+  // (back to the previous row's commit, here and on the scratch origin, for the rows below)
+  git("reset", "-q", "--hard", edited);
+  git("push", "-q", "--force", "origin", "HEAD:refs/heads/master");
   // a checkout with another change: refused before writing
   writeFileSync(join(repo, "engine", "lib.rs"), "fn f() { 5; }\n");
   refused(() => pinCommit(artifact({ ...run, GITHUB_SHA: edited }), { root: repo, env: { ...run, GITHUB_SHA: edited }, gh }), /uncommitted changes/, "a checkout with another change: refused before writing");
