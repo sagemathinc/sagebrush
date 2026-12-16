@@ -494,20 +494,33 @@ pub fn ecm_until_found(n: &BigUint, seed: u64) -> Option<BigUint> {
 /// (B1 = 2000, 11000, 50000, 250000, 1000000; B2 = 50 B1 up to 10^7),
 /// or None.
 pub fn ecm(n: &BigUint, seed: u64) -> Option<BigUint> {
-    ecm_levels(n, seed, SCHEDULE.len())
+    ecm_curves(n, seed, &SCHEDULE.map(|(_, curves)| curves))
 }
 
-/// The first `levels` levels of SCHEDULE.
-pub fn ecm_levels(n: &BigUint, seed: u64, levels: usize) -> Option<BigUint> {
+/// The first `curves[i]` curves of SCHEDULE's level i (at most the level's
+/// own), for each i in turn.  A prefix of the schedule (whole levels, then
+/// part of one) runs the same curves as ecm does up to that point.
+///
+/// Returns a nontrivial factor of n, or None when no curve finds one.  The
+/// caller passes a composite odd n; an even n, or one beyond the Montgomery
+/// arithmetic (1024 bits), gets None.  Entries of `curves` past SCHEDULE's
+/// length are ignored.  Stop interrupts.  One level's prime table is live
+/// at a time.
+pub fn ecm_curves(n: &BigUint, seed: u64, curves: &[usize]) -> Option<BigUint> {
     let mut primes: Vec<u64> = vec![];
     let mut s = seed | 1;
-    for &(b1, curves) in SCHEDULE.iter().take(levels) {
+    for (&(b1, level), &curves) in SCHEDULE.iter().zip(curves) {
+        if curves == 0 {
+            continue;
+        }
         // B2 = 50 B1, at most 10^7 (the primes are sieved up to B2)
         let b2 = fixed_b2(b1);
         if primes.last().map_or(true, |&p| p < b2) {
-            primes = crate::arith::primes_up_to(b2 + 2310);
+            // (the earlier level's table is freed before this one is built)
+            drop(std::mem::take(&mut primes));
+            primes = crate::arith::primes_up_to(b2 + STAGE2_D);
         }
-        for _ in 0..curves {
+        for _ in 0..curves.min(level) {
             sagebrush_interrupt::check();
             let sigma = 6 + rng(&mut s) % (1 << 30);
             if let Some(g) = ecm_curve(n, sigma, b1, b2, &primes) {
@@ -561,5 +574,37 @@ mod tests {
         let n: BigUint = BigUint::from(4294967291u64) * BigUint::from(4294967279u64);
         let g = rho(&n, 1 << 22, 7).unwrap();
         assert!((&n % &g).is_zero() && !g.is_one() && g != n);
+    }
+
+    // A prefix of the schedule runs the schedule's own curves: the prefix
+    // that ends at the curve where ecm finds its factor finds the same one,
+    // and one curve fewer finds none.
+    #[test]
+    fn a_prefix_of_the_schedule_runs_its_curves() {
+        // the first t curves of the schedule, as counts by level
+        let prefix = |mut t: usize| -> Vec<usize> {
+            SCHEDULE.iter().map(|&(_, level)| {
+                let c = t.min(level);
+                t -= c;
+                c
+            }).collect()
+        };
+        let n: BigUint = "340282366920938463463374607431768211457".parse().unwrap(); // 2^128 + 1
+        let whole = ecm(&n, 1).expect("ECM finds a factor of 2^128 + 1");
+        // the shortest prefix that finds a factor, by bisection: lo curves
+        // find none, hi curves find one
+        let (mut lo, mut hi) = (0, SCHEDULE.iter().map(|&(_, level)| level).sum::<usize>());
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2;
+            if ecm_curves(&n, 1, &prefix(mid)).is_some() {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        assert_eq!(ecm_curves(&n, 1, &prefix(hi)), Some(whole));
+        assert_eq!(ecm_curves(&n, 1, &prefix(hi - 1)), None);
+        assert_eq!(ecm_curves(&n, 1, &[]), None);
+        assert_eq!(ecm_curves(&n, 1, &[0, 0, 0]), None);
     }
 }

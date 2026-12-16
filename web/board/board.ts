@@ -12,7 +12,7 @@
 
 import { InkCapture, inkHit, inkOutline, inkPath } from "./ink";
 import { iconEmoji } from "./stickers";
-import { ICON_NAME, GROUP_PAD, GROUP_TITLE, refLabel, askOptions, type AskAnswer, type DocAsk } from "./doc";
+import { LANGUAGE_NAMES as LANG_NAMES, ICON_NAME, GROUP_PAD, GROUP_TITLE, refLabel, askOptions, type AskAnswer, type DocAsk } from "./doc";
 import { answerProblem, scaleRange, ASK_LIMITS } from "./ask";
 import { INK, readPalette, type Palette } from "./palette";
 
@@ -77,7 +77,6 @@ export interface Item {
   image?: { key: string; w: number; h: number; src?: string };
 }
 
-const LANG_NAMES: Record<string, string> = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB" };
 /** What an item's element shows. */
 export type Content = Pick<Item, "kind" | "title" | "text" | "detail" | "ref" | "shape"> & Partial<Pick<Item, "id" | "code" | "order" | "hideCode" | "lang" | "image" | "inert" | "emoji" | "icon" | "color" | "ask">>;
 

@@ -211,3 +211,46 @@ def matmul(a, b):
     """The product of integer matrices."""
     a, b = _check(a), _check(b)
     return _dec(call("mat_mul", a=_enc(a), b=_enc(b), wire="csv"))
+
+
+def matmul_qq(a, b, limit=None):
+    """The product of rational matrices (rows of ints and Fractions), by the
+    engine's integer product: row i of a times d[i] and column j of b times
+    e[j] are integral, so entry (i, j) is the integer product's over
+    d[i] e[j].  With `limit`, None where the product's text would need more
+    than `limit` bytes (the caller then multiplies as before).
+
+    EXAMPLES::
+
+        sage: from sagebrush.linalg import matmul_qq  # sagebrush only
+        sage: matrix(QQ, matmul_qq([[QQ(1)/2, 1], [0, QQ(2)/3]], [[2, QQ(1)/3], [3, 0]]))
+        [  4 1/6]
+        [  2   0]
+    """
+    a, b = _check(a), _check(b)
+    n, m = len(a), len(b[0]) if b else 0
+    if not n or not m or not b:
+        return [[0] * m for _ in range(n)]
+    ta, ds = _scaled_rows(a)
+    tb, es = _scaled_rows([list(c) for c in zip(*b)])
+    if limit is not None:
+        # (entry (i, j) of the integer product has at most as many digits as
+        # the longest entry of a's scaled row i plus the longest of b's scaled
+        # column j, plus k's: summed over the entries, its text, the parsed
+        # integers and the quotients, three times over)
+        ra = [max(map(len, r.split(","))) for r in ta.split(";")]
+        cb = [max(map(len, r.split(","))) for r in tb.split(";")]
+        if 3 * (m * sum(ra) + n * sum(cb) + n * m * (len(str(len(b))) + 2)) > limit:
+            return None
+    cols = [list(map(int, r.split(","))) for r in tb.split(";")]
+    tb = ";".join(",".join(str(c[k]) for c in cols) for k in range(len(b)))
+    c = _dec(call("mat_mul", a=ta, b=tb, wire="csv"))
+    out = []
+    for i, r in enumerate(c):
+        d = ds[i]
+        row = []
+        for j, x in enumerate(r):
+            q = d * es[j]
+            row.append(x if q == 1 else x // q if x % q == 0 else _F(x, q))
+        out.append(row)
+    return out
