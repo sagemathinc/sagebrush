@@ -15003,6 +15003,7 @@ import _matlab_ode  # noqa: E402,F401  (odeset, odeget, ode45, ode23, deval)
 for _n in ("fminbnd", "fminsearch", "fzero", "integral", "integral2", "integral3", "lsqnonneg", "optimget",
            "optimset", "quad", "quadgk"):
     _B[_n] = _lazy_builtin("_matlab_funfun", _n)
-import _matlab_eigs  # noqa: E402,F401  (eigs)
+# (lib/_matlab_eigs.py, eigs: lazy, its own chunk matlab-eigs (web/lib-chunks.mts), imported by its first call)
+_B["eigs"] = _lazy_builtin("_matlab_eigs", "eigs")
 import _matlab_special  # noqa: E402,F401  (special functions)
 import _matlab_more  # noqa: E402,F401  (split, replace, dec2bin and the others, sub2ind, ind2sub, mat2cell)
