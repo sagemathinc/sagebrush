@@ -1222,11 +1222,27 @@ try {
     for (const p of ["/t14/charges.py", "/t14/__init__.py", "/t14", "/s14/prices.py", "/s14/__init__.py", "/s14", "/c14.py"]) await removed6(p);
   }
 
+  // 4. An importer above runs after it: its output, read from the package at run time, isn't Run all's (CPython: 2).
+  await fresh6();
+  await create("/o14/__init__.py", "rate = 1");
+  await set(["import o14\no14.rate = 2", "import o14\nprint(o14.rate)"]);
+  await runAll14();
+  ok((await out(1)) === "2", `run order: before the edit (${await out(1)})`);
+  await put("/o14/__init__.py", "rate = 1\nextra = 0");
+  await run(1);
+  await run(0);
+  const noteO = await ev("sagebrush.notebook.cells()[1].time.textContent");
+  ok((await has(1, "stale")) && noteO.includes("cell 1 ran after it"), `run order: cell 1 ran after cell 2, which shows ${await out(1)} marked stale (${noteO})`);
+  await freshOrRef("run order", { 1: "2" });
+  await runStale();
+  ok((await out(1)) === "2", `run order: Run stale gives Run all's 2 (${await out(1)})`);
+  await removed6("/o14/__init__.py", "/o14");
+
   // ---- round 14: the PROPERTY, on random action sequences (fixed seeds; a failing seed is printed): every cell shown
   // fresh has exactly the output a fresh Run all gives from the current files, and report.txt is written only by a cell
   // the person ran, or by Run stale running a stale cell that isn't manual. Two packages sharing a dependency, a
-  // re-export, a manual setter, a manual writer and a writer. (The reference: Run all runs every cell in page order,
-  // manual ones included: rp = 2 * F, fee = 3 * F + B.)
+  // re-export, a manual setter, a manual writer, a writer and a reader of package state at run time. (The reference:
+  // Run all runs every cell in page order, manual ones included: rp = 2 * F, fee = 3 * F + B, rate * 10 = 20.)
   const PROP_SEEDS = (process.env.PROP_SEEDS ?? "1-24").split(",").flatMap((r) => { const [a, b = a] = r.split("-").map(Number); return Array.from({ length: b - a + 1 }, (_, i) => a + i); });
   const PROP_STEPS = Number(process.env.PROP_STEPS ?? 10);
   const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -1248,6 +1264,7 @@ try {
       "from q14r import price as rp\nprint(rp)",
       "from q14t.charges import fee\nprint(fee)",
       'import q14c\nwith open("report.txt","w") as f:\n    f.write("W6:" + str(q14c.factor))',
+      "import q14s\nprint(q14s.rate * 10)",
     ]);
     await makeManual(1);
     await makeManual(2);
@@ -1262,7 +1279,7 @@ try {
       let action, legit;
       if (x < 0.2) { F = 40 + Math.floor(rand() * 10); action = `edit factor ${F}`; await put("/q14c.py", `factor = ${F}`); legit = () => false; }
       else if (x < 0.3) { B = Math.floor(rand() * 4); action = `edit bonus ${B}`; await put("/q14t/charges.py", `import q14t, q14c\nfee = q14t.rate * q14c.factor + ${B}`); legit = () => false; }
-      else if (x < 0.7) { const k = Math.floor(rand() * 6); action = `Run cell ${k + 1}`; await run(k); legit = (i) => i === k; }
+      else if (x < 0.7) { const k = Math.floor(rand() * 7); action = `Run cell ${k + 1}`; await run(k); legit = (i) => i === k; }
       else if (x < 0.9) {
         action = "Run stale";
         await runStaleNow();
@@ -1275,7 +1292,7 @@ try {
       if (wrong.length) failed = `cells ${wrong.map((i) => i + 1)} ran on "${action}" (ran ${ran.map((i) => i + 1)}; stale before ${[...staleBefore].map((i) => i + 1)})`;
       const reportAfter = await readText("/report.txt");
       if (!failed && reportAfter !== reportBefore && !action.startsWith("draft") && !ran.some((i) => writers.has(i) && legit(i))) failed = `report.txt changed on "${action}" with no legitimate writer (${reportBefore} -> ${reportAfter})`;
-      for (const [i, ref] of [[3, String(2 * F)], [4, String(3 * F + B)]]) {
+      for (const [i, ref] of [[3, String(2 * F)], [4, String(3 * F + B)], [6, "20"]]) {
         if (failed) break;
         const st = await has(i, "stale"), o = await out(i);
         if (!st && o !== ref) failed = `cell ${i + 1} shows ${o} unmarked; Run all gives ${ref}`;
