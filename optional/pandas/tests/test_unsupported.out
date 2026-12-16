@@ -445,7 +445,7 @@
 == param.DataFrame.mean-axis-none-object
 !! NotImplementedError: pandas.DataFrame.mean(axis=None) of a frame holding Decimal values is not in Sagebrush's pandas 0.x subset
 == param.DataFrame.T-category-missing-int
-!! NotImplementedError: pandas.DataFrame row (transpose, iloc) of a categorical column holding missing values with a common dtype of int64 (pandas casts them to it, with numpy's invalid-cast warning) is not in Sagebrush's pandas 0.x subset
+!! NotImplementedError: pandas.DataFrame.T (and .values) of a categorical column holding missing values with a common dtype of int64 (pandas casts them to it, with numpy's invalid-cast warning) is not in Sagebrush's pandas 0.x subset
 == param.sample-frac
 !! NotImplementedError: pandas.Series.sample(frac=, replace=, weights=, axis=, ignore_index=) is not in Sagebrush's pandas 0.x subset
 == param.sample-unseeded-random_state

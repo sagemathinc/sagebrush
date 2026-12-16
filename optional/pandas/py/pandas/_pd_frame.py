@@ -70,28 +70,41 @@ def _promoted(ds, floats_first=False):
     return r
 
 
-def _common_dtype(cols):
-    """The dtype of a row (or a transposed column) across columns."""
+def _common_dtype(cols, row=None):
+    """The dtype of a row (or a transposed column) across columns; row: the position of the one row read (iloc,
+    loc), else the whole frame's (transpose)."""
     ds = [c.dtype for c in cols]
     if not ds:
         return "object"
-    if all(d == ds[0] for d in ds):
-        return ds[0]
     from . import _pd_category as CT
+    cats = [c._pd_dtype.categories._pd_column().dtype if isinstance(c, CT.CatColumn) else c.dtype for c in cols]
+    if all(d == ds[0] for d in ds) and all(d == cats[0] for d in cats):
+        return ds[0]
     if any(CT.is_category(d) for d in ds):
         # (categories of differing dtypes, or with other columns: pandas' CategoricalDtype._get_common_dtype, the
         # common dtype of the categories' dtypes and the other columns' (issue #15481))
-        ds = [c._pd_dtype.categories._pd_column().dtype if isinstance(c, CT.CatColumn) else c.dtype for c in cols]
+        ds = cats
+        if all(d is STR for d in ds):
+            # (str categories with str columns: one row read is str; the transpose is object, pandas' values)
+            return STR if row is not None else "object"
         if all(d in INTS or d in FLOATS for d in ds) or all(d == "bool" for d in ds):
             d = ds[0] if all(d == ds[0] for d in ds) else str(np.result_type(*ds))
-            if d not in FLOATS and any(isinstance(c, CT.CatColumn) and c.isna().any() for c in cols):
-                if d == "bool":
-                    # (bool with a missing value: pandas' row of it is an object one, its NaN kept, as before)
-                    return "object"
-                # (pandas casts the categorical's missing values to the integer dtype, with numpy's invalid-cast
-                # warning: a value that isn't one, here refused)
-                raise _unsupported("DataFrame row (transpose, iloc) of a categorical column holding missing values with a common dtype of %s (pandas casts them to it, with numpy's invalid-cast warning)" % d)
-            return d
+            if d in FLOATS:
+                return d
+            gaps = [c for c in cols if isinstance(c, CT.CatColumn)
+                    and (c.isna().any() if row is None else bool(c.isna()[row]))]
+            if not gaps:
+                return d
+            if row is not None:
+                # (one row read, a categorical's value missing there: pandas' row is float64 for integers, object
+                # for bools, the NaN kept)
+                return "float64" if d in INTS else "object"
+            if d == "bool":
+                # (the whole frame, a bool categorical with a missing value: object, as before)
+                return "object"
+            # (the whole frame: pandas casts the categorical's missing values to the integer dtype, with numpy's
+            # invalid-cast warning, a value that isn't one: refused)
+            raise _unsupported("DataFrame.T (and .values) of a categorical column holding missing values with a common dtype of %s (pandas casts them to it, with numpy's invalid-cast warning)" % d)
         return "object"
     if all(d in INTS or d in FLOATS for d in ds):
         # (numpy's promotion: uint8 with int64 is int64, any integer with float64 float64, float32 with int16
@@ -188,10 +201,6 @@ def _column_of(values, dtype):
         return Column(dtype, np.array(values, dtype=dtype))
     if dtype is DT:
         return Column(DT, np.array([to_us(v) for v in values], dtype=np.int64))
-    from ._pd_category import is_category
-    if is_category(dtype):
-        # (a row across categoricals of one dtype: a categorical of it, its codes looked up (issue #15481))
-        return column_from(list(values), dtype)
     return Column(dtype, list(values))
 
 
@@ -1141,7 +1150,7 @@ class DataFrame(object):
     def _pd_row_series(self, i, cols=None):
         js = list(range(len(self._pd_cols))) if cols is None else cols
         sel = [self._pd_cols[j] for j in js]
-        d = _common_dtype(sel)
+        d = _common_dtype(sel, i)
         return Series._pd_new(_column_of(_row_values(sel, i, d), d), self._pd_columns._pd_take(js), self._pd_index[i])
 
     def _pd_select(self, rows, rscalar, cols, cscalar, rows_slice=False):

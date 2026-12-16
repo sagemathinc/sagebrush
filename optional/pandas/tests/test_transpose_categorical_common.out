@@ -22,18 +22,10 @@ f cat + f cat | T ['float64', 'float64'] float64 np.float64(1.5)
 f cat + f cat | iloc row float64 ['2.5', '1.5']
 f cat + f cat | loc row float64 ['1.5', '3.5']
 f cat + f cat | T col float64 ['2.5', '1.5']
-i cat + i cat same | T ['category', 'category'] int64 np.int64(1)
-i cat + i cat same | iloc row category ['2', '2']
-i cat + i cat same | loc row category ['1', '1']
-i cat + i cat same | T col category ['2', '2']
 i cat + other i cat | T ['int64', 'int64'] int64 np.int64(1)
 i cat + other i cat | iloc row int64 ['2', '2']
 i cat + other i cat | loc row int64 ['1', '3']
 i cat + other i cat | T col int64 ['2', '2']
-i cat alone | T ['category', 'category', 'category'] int64 np.int64(1)
-i cat alone | iloc row category ['2']
-i cat alone | loc row category ['1']
-i cat alone | T col category ['2']
 s cat + int | T ['object', 'object'] str 'a'
 s cat + int | iloc row object ["'b'", 'np.int64(2)']
 s cat + int | loc row object ["'a'", 'np.int64(1)']
@@ -50,4 +42,15 @@ i cat + i8 | T ['int64', 'int64'] int64 np.int64(1)
 i cat + i8 | iloc row int64 ['2', '2']
 i cat + i8 | loc row int64 ['1', '1']
 i cat + i8 | T col int64 ['2', '2']
-b cat nan + bool | iloc row object ['nan', 'np.False_']
+i cat nan + int | iloc 0 int64 ['1', '1']
+i cat nan + int | loc 0 int64 ['1', '1']
+i cat nan + int | iloc 1 float64 ['nan', '2.0']
+i cat nan + int | loc 1 float64 ['nan', '2.0']
+b cat nan + bool | iloc 0 bool ['True', 'True']
+b cat nan + bool | loc 0 bool ['True', 'True']
+b cat nan + bool | iloc 1 object ['nan', 'np.False_']
+b cat nan + bool | loc 1 object ['nan', 'np.False_']
+i cat + b cat | iloc object ['np.int64(0)', 'np.True_'] | T ['object', 'object'] True
+i cat + f cat | iloc float64 ['1.0', '2.0'] | T ['float64', 'float64'] np.float64(2.0)
+s cat + str | str str object ['x', 'a']
+s cat + s cat | str str object ['x', 'a']

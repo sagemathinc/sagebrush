@@ -663,8 +663,8 @@
     },
     {
       "case": "param.DataFrame.T-category-missing-int",
-      "message": "pandas.DataFrame row (transpose, iloc) of a categorical column holding missing values with a common dtype of int64 (pandas casts them to it, with numpy's invalid-cast warning) is not in Sagebrush's pandas 0.x subset",
-      "reason": "a row across an integer categorical with missing values and other columns: pandas' common dtype is the categories' integer or bool dtype, and it casts the missing values to it with numpy's invalid-cast warning, giving a value that isn't one; it raises before any work"
+      "message": "pandas.DataFrame.T (and .values) of a categorical column holding missing values with a common dtype of int64 (pandas casts them to it, with numpy's invalid-cast warning) is not in Sagebrush's pandas 0.x subset",
+      "reason": "the transpose of an integer categorical with missing values and other columns: pandas' common dtype is the categories' integer dtype, and it casts the missing values to it with numpy's invalid-cast warning, giving a value that isn't one; it raises before any work"
     },
     {
       "case": "param.sample-frac",
