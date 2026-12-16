@@ -253,7 +253,9 @@
       "id": "statistics",
       "title": "Statistics (scipy.stats)",
       "catalog": {
-        "files": [],
+        "files": [
+          "scipy-stats.json"
+        ],
         "tags": []
       },
       "suites": [
