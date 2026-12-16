@@ -186,13 +186,27 @@ test("B2074 final round: funm never returns a silently wrong result on close, st
     "for s = [1e-10 1e-3 1e-2], for tr = [-1 2 3; -2 1 -3; 1 -1 2]', for j = 1:5, f = C{j}; v = s*tr'; [F, k] = funm([v(1) 1 0; 0 v(2) 1; 0 0 v(3)], f); d1 = @(p, q) (f(q, 0) - f(p, 0))/(q - p); e = (d1(v(2), v(3)) - d1(v(1), v(2)))/(v(3) - v(1)); sc = max(abs([e d1(v(1), v(2)) d1(v(2), v(3)) f(v, 0)])); nw = nw + (k == 0 && (abs(F(1, 3) - e) > 1e-8*sc || abs(F(1, 2) - d1(v(1), v(2))) > 1e-8*sc)); end, end, end",
     "[F, k] = funm([-1e-6 1000; 0 3e-6], fa); [G, j] = funm([-1e-9 1; 0 3e-9], fa); [H, i] = funm([-1e-16 1; 0 1e-14], fe);",
     "fprintf('%d %d %d %d %d %d %d\\n', nw, abs(F(1, 2) - 500) < 1e-9 || k == 1, abs(G(1, 2) - 0.5) < 1e-12 || j == 1, k, j, i, abs(H(1, 2) - 1) > 1e-3 || i == 1);",
+    // (and analytic callbacks stay unflagged: x^3 on a conjugate pair on the imaginary axis, whose series at s = 0
+    // starts with zero terms, and cos(x + k*pi/2), whose f'(0) is cos(pi/2) = 6e-17, at spreads 1e-14 and 1e-10;
+    // numeric review's an.m on #16548 found them flagged by the derivative check)
+    "fp = @(x, k) (k == 0)*x.^3 + (k == 1)*3*x.^2 + (k == 2)*6*x + (k == 3)*6 + 0*x; fc = @(x, k) cos(x + k*pi/2); nk = 0; ne = 0;",
+    "for M = {[0.01i 1; 0 -0.01i], [1e-6i 1; 0 -1e-6i], [0 1; 0 1e-14], [0 1e3; 0 1e-10], [-1e-10 1 0; 0 1e-10 1; 0 0 3e-10]}, A = M{1}; [F, k] = funm(A, fp); [G, j] = funm(A, fc); C = (expm(1i*A) + expm(-1i*A))/2; nk = nk + k + j; ne = ne + (norm(F - A^3, 1) > 1e-12*max(norm(A^3, 1), 1e-300)) + (norm(G - C, 1) > 1e-12*norm(C, 1)); end",
+    "fprintf('%d %d\\n', nk, ne);",
+    // (x^p cut to 0 for |x| <= 0.001, on a Jordan chain of 4 at 0 beside an eigenvalue at 0.02..0.08: one Taylor
+    // block, whose series is x^p's; for p = 3 its third derivative at 0 is 6 where f's is 0, so f(A) is not A^3 and
+    // the result must be flagged, Codex on #16548 (orders 0..2 let it through with flag 0); for p = 4 and 5, f's
+    // derivatives up to the third at 0 are x^p's, f(A) is A^p, and the result is exact with flag 0)
+    "nb = 0; n3 = 0; n45 = 0; for p = 3:5, for e = [0.02 0.05 0.08], for c = [0.5 1 2], A = c*diag(ones(4, 1), 1); A(5, 5) = e;",
+    "  f = @(x, k) (abs(x) > 0.001).*(prod(p - k + 1:p)*x.^max(p - k, 0)*(k <= p)); [F, k] = funm(A, f); good = norm(F - A^p, 1) <= 1e-12*norm(A^p, 1);",
+    "  nb = nb + (k == 0 && ~(good && p > 3)); n3 = n3 + (p == 3 && k == 1); n45 = n45 + (p > 3 && k == 0 && good); end, end, end",
+    "fprintf('%d %d %d\\n', nb, n3, n45);",
     // (well-separated eigenvalues stay in their own blocks: a zero block next to 50, A^2 = 50 A, so sin(A) and
     // cos(A) have the entries sin(50) and cos(50)-1, exactly and unflagged, Codex round 3)
     "ok = true; for n = 8:12, A = zeros(n); A(:, n) = 50; [F, k] = funm(A, @sin); [G, j] = funm(A, @cos); ok = ok && abs(F(1, n) - sin(50)) < 1e-13 && abs(G(1, n) - (cos(50) - 1)) < 1e-13 && k == 0 && j == 0; end; fprintf('%d\\n', ok);",
     // (a strongly coupled, well separated matrix whose error bound is pessimistic stays unflagged and accurate)
     "C = diag(1:20) + 10*triu(ones(20), 1); [F, k] = funm(C, @exp); fprintf('%d %d\\n', norm(F - expm(C), 1) / norm(F, 1) < 1e-10, k);",
   ].join("\n"));
-  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1 1 2", "1 6 12", "0 1 1 1 1 1 1", "1", "1 0"]);
+  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1 1 2", "1 6 12", "0 1 1 1 1 1 1", "0 0", "0 9 18", "1", "1 0"]);
 });
 
 test("B2074 round 5: the adjoint Sylvester solve against the dense Kronecker system (Codex round 5 on #16548)", () => {

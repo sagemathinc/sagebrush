@@ -416,32 +416,67 @@ def _scalar_parlett(T, fd):
     return F, (float(np.max(np.triu(E, 1))) if n > 1 else 0.0)
 
 
-def _jet_agree(lam, deriv, maxterms, K=2):
-    """whether f's Taylor series at the mean s of a block's eigenvalues lam has f's own derivatives of orders
-    0..K at each of them, each order to sqrt(eps) of its largest value over the block: the series' k-th
-    derivative at l is the sum of f^(j)(s) (l - s)^(j-k) / (j-k)!, summed until its terms are below eps of it.
-    A callback analytic only on each side of a point inside the block (sign(real(x)) across 0) fails it even
-    where the eigenvalues are too close for divided differences of f's values to tell (exp(x) for x > 0, 1
-    otherwise, at -1e-16 and 1e-14: f' is 0 at the first, the series' about 1, numeric review on #16548)"""
+def _jet_agree(lam, deriv, maxterms):
+    """whether f's Taylor series at the mean s of a block's eigenvalues lam has f's own derivatives at each of them:
+    orders 0..2, and below its multiplicity at a repeated one (the Hermite conditions f(A) uses), each to sqrt(eps)
+    of that order's largest value plus a floor; catches a callback analytic only on each side of a point in the
+    block where the eigenvalues are too close for divided differences to (#16548)"""
     m = lam.shape[0]
     s = complex(np.sum(lam)) / m
     h = lam - s
+    # (equal eigenvalues: the series is evaluated at s itself, f's own derivatives, so nothing to check)
+    r0 = float(np.max(np.abs(h))) if m else 0.0
+    if not r0 > 0:
+        return True
+    # (multiplicity: the eigenvalues within sqrt(eps) r)
+    mult = np.sum(np.abs(lam.reshape((-1, 1)) - lam.reshape((1, -1))) <= _math.sqrt(_EPS) * r0, axis=1)
+    K = max(2, int(np.max(mult)) - 1)
+    at_l, at_s = {}, {}
+
+    def dl(j):
+        if j not in at_l:
+            at_l[j] = np.asarray(deriv(np.array(lam), j), dtype=np.complex128).reshape(-1)
+        return at_l[j]
+
+    def ds(j):
+        if j not in at_s:
+            at_s[j] = complex(deriv(s, j))
+        return at_s[j]
     with np.errstate(all="ignore"):
+        # (each order's floor: 8 eps max_j max|f^(j)| r^(j-k), so that a callback's own rounding, cos(pi/2) for
+        # f'(0), is not a mismatch)
+        mags = [float(np.max(np.abs(dl(j)))) for j in range(K + 2)]
         for k in range(K + 1):
-            fk = np.asarray(deriv(np.array(lam), k), dtype=np.complex128).reshape(-1)
+            fk = dl(k)
             pk = np.zeros(m, dtype=np.complex128)
             pw = np.ones(m, dtype=np.complex128)
             for j in range(k, k + maxterms):
                 if j > k:
                     pw = pw * h / (j - k)
-                t = complex(deriv(s, j)) * pw
+                t = ds(j) * pw
                 pk = pk + t
-                if j >= k + m and not np.any(np.abs(t) > _EPS * np.abs(pk)):
-                    break
+                # (done when this term and a remainder bound are below eps of the sum, so that zero derivatives
+                # at s don't end it early)
+                if j >= k + m - 1 and not np.any(np.abs(t) > _EPS * np.abs(pk)):
+                    w = max(float(np.max(np.abs(dl(j + 1)))), abs(ds(j + 1)))
+                    # (r^n / n! in logarithms: n! overflows a float)
+                    q = j + 1 - k
+                    lg = q * _math.log(r0) - _math.lgamma(q + 1)
+                    rem = w * (_math.exp(lg) if lg < 700 else _math.inf) if w > 0 else (0.0 if w == 0 else _math.nan)
+                    if rem <= _EPS * max(float(np.max(np.abs(pk))), _TINY):
+                        break
+            use = (mult > k) | (k <= 2)
+            fk, pk = fk[use], pk[use]
+            # (what can't be computed can't be checked: flagged)
             if not (np.all(np.isfinite(fk)) and np.all(np.isfinite(pk))):
-                continue
+                return False
             sc = max(float(np.max(np.abs(fk))), float(np.max(np.abs(pk))), _TINY)
-            if not (float(np.max(np.abs(pk - fk))) <= _math.sqrt(_EPS) * sc):
+            floor = 0.0
+            for j, mg in enumerate(mags):
+                if _math.isfinite(mg) and mg > 0:
+                    e = _math.log2(mg) + (j - k) * _math.log2(r0)
+                    floor = max(floor, _math.inf if e > 1000 else 8 * _EPS * 2.0 ** e)
+            if not (float(np.max(np.abs(pk - fk))) <= _math.sqrt(_EPS) * sc + floor):
                 return False
     return True
 
@@ -487,16 +522,8 @@ def _parlett(T, deriv, close, tol, maxterms, Q=None):
             Fb, conv = _taylor(np.array(T[i0:i1, i0:i1]), deriv, tol, maxterms)
             F[i0:i1, i0:i1] = Fb
             ok = ok and conv
-            # (the series about the block's mean assumes f analytic across the block; one that isn't, as a
-            # callback of sign(real(x)) across 0 isn't, makes a wrong result: A = [-0.01 1; 0 0.02] gave
-            # F(1,2) = 1 for 1/3 with flag 0, master's divided difference being right, Codex round 8 on #16548.
-            # So for each pair of distinct eigenvalues in the block, the series' first divided difference
-            # (p(l_i) - p(l_j))/(l_i - l_j), p(l_i) the series' own diagonal, is compared with f's, from the
-            # callback's values: a mismatch over sqrt(eps) of the latter, plus the rounding of both quotients,
-            # is flagged.  Scale-invariant in the coupling and the spread, unlike comparing the diagonal alone,
-            # which let 1000 for 500 through on [-1e-6 1000; 0 3e-6] (ruling).  And the series' derivatives of
-            # orders 0..2 at each eigenvalue must be the callback's (_jet_agree), which decides where the
-            # eigenvalues are too close for the divided differences to)
+            # (the series assumes f analytic across the block; a callback that isn't, sign(real(x)) across 0,
+            # is caught by divided differences and derivatives at the eigenvalues, and flagged; #16548)
             lb = np.array(np.diag(T[i0:i1, i0:i1]))
             if np.all(np.isfinite(fd[i0:i1])) and not (_dd_agree(lb, np.diag(Fb), fd[i0:i1]) and _jet_agree(lb, deriv, maxterms)):
                 ok = False
@@ -504,8 +531,7 @@ def _parlett(T, deriv, close, tol, maxterms, Q=None):
     nb = len(blocks)
     with np.errstate(all="ignore"):
         if nb == n:
-            # (every block 1-by-1: Parlett's scalar recurrence, which bypassed the error estimate before: wrong
-            # with flag 0 on diag(1:0.125:3.375)+4*diag(ones(19,1),1), Codex round 5 on #16548)
+            # (every block 1-by-1: Parlett's scalar recurrence, with the same error bound)
             F, worst = _scalar_parlett(T, F[idx, idx])
             top = float(np.max(np.abs(F))) if n else 0.0
             return F, Q, ok, not (n > 1 and _math.isfinite(top) and not (worst <= _math.sqrt(_EPS) * max(top, _TINY)))
@@ -531,10 +557,8 @@ def _parlett(T, deriv, close, tol, maxterms, Q=None):
                     return X
                 X = sylv(rhs)
                 F[i0:i1, j0:j1] = X
-                # (a first-order forward error estimate carried through the recurrence: each block's error is
-                # its own rounding (the terms of rhs) plus the errors of the blocks rhs is made of, divided by
-                # sep; close, non-normal blocks make errors compound along the chain, so that each step looks
-                # well conditioned while the result is lost: Codex rounds 2-4 on #16548)
+                # (a first-order forward error bound carried through the recurrence: each block's own rounding
+                # plus the errors of the blocks it is made of, over sep, so that compounding errors are seen)
                 nrm = lambda M: float(np.linalg.norm(M))
                 Tij = nrm(T[i0:i1, j0:j1])
                 terms = nrm(F[i0:i1, i0:i1]) * Tij + Tij * nrm(F[j0:j1, j0:j1])
@@ -554,16 +578,10 @@ def _parlett(T, deriv, close, tol, maxterms, Q=None):
 
 
 def _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms):
-    """f(A)'s triangular-form pieces (Q, F, Z, ok) by the Davies-Higham Schur-Parlett method as published, the
-    blocking tolerance TolBlk (MATLAB's default 0.1) as given; ok is False when a Taylor series did not converge
-    or a block Parlett step was too ill-conditioned to trust (_parlett), so funm reports exitflag 1 and warns
-    rather than returning an inaccurate result as a success (Codex rounds 2-5 on #16548).  No retry with a
-    wider TolBlk: merging blocks can cross a branch cut of f (sign(real(x)) on eigenvalues either side of 0, Codex
-    round 6), so a result the estimates don't trust is returned flagged, as with MATLAB's fixed TolBlk (ruling).
-    A result over the first-order forward error bound is flagged too: the bound is pessimistic, so some accurate
-    results get exitflag 1, but no other check is sound (a recomputation on a perturbed T agreed with a result
-    1809 off, the error stable under the perturbation, Codex round 7; ruling: false flag 1s are acceptable,
-    false flag 0s are not)"""
+    """f(A)'s triangular-form pieces (Q, F, Z, ok) by Davies-Higham Schur-Parlett at the given TolBlk; ok is False
+    (exitflag 1 and a warning) when a Taylor series did not converge or failed its checks, or the forward error
+    bound is over sqrt(eps): pessimistic, so some accurate results are flagged, never a wrong one accepted.  No
+    retry with a wider TolBlk (it can merge across a branch cut of f; #16548)"""
     Q, T = _triangular_form(A)
     close = lambda a, b, t=tol_blk: abs(a - b) <= t
     F, Z, ok, trusted = _parlett(np.array(T), deriv, close, tol_tay, maxterms)
