@@ -178,7 +178,7 @@ test("a for loop releases its pins on exhaustion, break, return and a function e
 
 test("a for loop over a finite field sequence inside a growing cat:= keeps the heap reading's credit", () => {
   const { spawnSync } = require("node:child_process");
-  // Reading the pinned sequence leaves the credit intact.
+  // Declare T's field explicitly. Copying an inferred-field sequence would leave the credit intact too.
   const py = [
     "import sys, _magma",
     "read = sys._sagebrush_heap_used",
@@ -190,7 +190,7 @@ test("a for loop over a finite field sequence inside a growing cat:= keeps the h
     "        return read()",
     "sys._sagebrush_heap_used = counted",
     magmaToPython([
-      "F := GF(4); S := [F|]; T := [F!1, F!2, F!3]; c := 0;",
+      "F := GF(4); S := [F|]; T := [F|1,2,3]; c := 0;",
       "for i in [1..60000] do for x in T do c +:= 1; end for; S cat:= [F!i]; end for;",
       "print #S, c, S[#S];",
     ].join("\n")),
