@@ -692,9 +692,8 @@ def crlf_records(enc):
 for enc in ("utf-8", "utf-16"):
     show("append a+ %s, a missing file: 5000 CRLF records, seek(0), readline(), truncate(); bytes kept" % enc, lambda: crlf_records(enc))
 def crlf_sized(enc, text, n):
-    # (an a+ appender of a missing file: a sized read across whole CRLF pairs, then readline(), then truncate(); the
-    # sized read counts the "\r"s CPython's translated read drops, so the appender cuts nothing, keeping what CPython's
-    # read-ahead keeps here, the whole file)
+    # (an a+ appender of a missing file: a sized read across whole CRLF pairs, then readline(), then truncate(): cut
+    # where CPython's read-ahead stops after its own translated reads, here the whole file)
     p = P("cs" + enc + str(n))
     with open(p, "a+", encoding=enc) as f:
         f.write(text); f.seek(0); f.read(n); f.readline(); r = f.truncate()
@@ -704,3 +703,23 @@ for enc in ("utf-8", "utf-16"):
          lambda: crlf_sized(enc, "ID\r\nDATA\r\n" + "x" * 9000 + "\r\n", 8))
     show("append a+ %s, a missing file: 2048 'foo\\r\\n' + 9000 x, read(8192), readline(), truncate(); bytes kept" % enc,
          lambda: crlf_sized(enc, "foo\r\n" * 2048 + "x" * 9000 + "\r\n", 8192))
+def cr_reads(enc, text, ops):
+    # (an a+ appender of a missing file holding bare "\r" or mixed newlines: truncate() after reads cuts where
+    # CPython's read-ahead stops after its own translated reads (#16886: the reads themselves still return the "\r")
+    p = P("cr2" + enc + str(len(text)) + ops)
+    with open(p, "a+", encoding=enc) as f:
+        f.write(text); f.seek(0)
+        for op in ops.split(","):
+            if op == "line":
+                f.readline()
+            else:
+                f.read(int(op))
+        r = f.truncate()
+    return r, len(got(p))
+for enc in ("utf-8", "utf-16"):
+    for label, text, ops in (("'item\\r' * 2000, read(8192)", "item\r" * 2000, "8192"),
+                             ("'item\\r' * 2000, read(5)", "item\r" * 2000, "5"),
+                             ("'item\\r' * 2000, readline()", "item\r" * 2000, "line"),
+                             ("'head\\r\\n' + 9000 x, read(5)", "head\r\n" + "x" * 9000 + "\r\n", "5"),
+                             ("'one\\r' + 8186 x + '\\r\\nend\\n', readline()", "one\r" + "x" * 8186 + "\r\nend\n", "line")):
+        show("append a+ %s, a missing file: %s, truncate(); bytes kept" % (enc, label), lambda: cr_reads(enc, text, ops))

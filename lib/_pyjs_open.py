@@ -843,17 +843,19 @@ class TextFile(_Mixin, _Tracked):
         else:
             self._ahead = [max(self._ahead[0], end[1](super().tell())), 0]
 
-    def _read_ahead(self, got, chunk=None, want=None):
+    def _read_ahead(self, got, chunk=None, want=None, start=None, need=None):
         # (got characters were returned: CPython's chunked reads to deliver them, counted as CPython reads them, newlines
-        # translated)
+        # translated. An appender's reads give start, where the read began, and need, the characters CPython's own read
+        # returned there, _cpy_read)
         end = self._end()
         if end is None:
             return
         n_src, pos_b, chars = end
         p = super().tell()
-        st = self._ahead or [pos_b(p - got), 0]
-        need = got
-        if not self._src_disk and self._nlnone:
+        st = self._ahead or [pos_b(p - got if start is None else start), 0]
+        if need is not None:
+            pass
+        elif not self._src_disk and self._nlnone:
             # (written text reads back here as written, where CPython's read translates it: read(size) asks for size
             # characters as CPython reads them; a line, for its own)
             # (counted in the text, not a slice of it: _BufIndex)
@@ -861,6 +863,8 @@ class TextFile(_Mixin, _Tracked):
             a = max(0, min(p - got, len(text)))
             b = max(a, min(p, len(text)))
             need = want if want is not None and text.find("\r", a, b) >= 0 else (b - a) - text.count("\r\n", a, b)
+        else:
+            need = got
         take = min(st[1], need)
         need -= take
         st[1] -= take
@@ -889,11 +893,8 @@ class TextFile(_Mixin, _Tracked):
     def read(self, size=-1):
         self._readcheck()
         self._text_pending()
+        cpy = self._cpy_read(size, False) if self._cpy_on() and size is not None and size >= 0 else None
         r = super().read(size)
-        if self._append and self._nlnone and size is not None and size >= 0 and "\r" in r:
-            # (a sized read returning a "\r": it counts the "\r" CPython's translated read drops, so it stops at another
-            # character than CPython's, and its later reads part from CPython's, _whole)
-            self._crread = True
         if not self._w():
             # (a handle that cannot write never truncates: no read-ahead to keep)
             return r
@@ -903,8 +904,11 @@ class TextFile(_Mixin, _Tracked):
             if end is not None:
                 self._ahead = [max(end[0], end[1](super().tell())), 0]
         elif size:
-            self._read_ahead(len(r), None, size)
-            if len(r) < size:
+            if cpy is not None:
+                self._read_ahead(len(r), None, size, cpy[0], cpy[1])
+            else:
+                self._read_ahead(len(r), None, size)
+            if (len(r) if cpy is None else cpy[1]) < size:
                 # (short of size, the read reached the end: CPython's last chunk read nothing, so its bytes per character
                 # is 0 and the next read's first chunk is the smallest, 8192 bytes)
                 self._b2c = 0.0
@@ -916,15 +920,17 @@ class TextFile(_Mixin, _Tracked):
     def readline(self, size=-1):
         self._readcheck()
         self._text_pending()
+        cpy = self._cpy_read(size, True) if self._cpy_on() else None
         r = super().readline(size)
-        if self._append and self._nlnone and "\r" in (r[:-2] if r.endswith("\r\n") else r):
-            # (a line holding a "\r" other than its "\r\n" end: a bare "\r" ends CPython's line there, and a line cut
-            # by size between the pair or before it reads on differently; whole CRLF lines are counted as CPython's)
-            self._crread = True
         if not self._w():
             return r
-        self._read_ahead(len(r), 8192)
-        if not r.endswith(("\n", "\r")) and (size is None or size < 0 or len(r) < size):
+        if cpy is not None:
+            self._read_ahead(len(r), 8192, None, cpy[0], cpy[1])
+            ended, n = cpy[2], cpy[1]
+        else:
+            self._read_ahead(len(r), 8192)
+            ended, n = r.endswith(("\n", "\r")), len(r)
+        if not ended and (size is None or size < 0 or n < size):
             # (a line without its end, not cut by size, reached the end of the file: as a short read)
             self._b2c = 0.0
         if not r and self._ahead is not None:
@@ -968,6 +974,7 @@ class TextFile(_Mixin, _Tracked):
         if not self._w():
             raise io.UnsupportedOperation("not writable")
         self._ahead = None
+        self._rp = None
         # (an empty write moves nothing, an appender's neither)
         self._wcut = True
         if s:
@@ -988,7 +995,7 @@ class TextFile(_Mixin, _Tracked):
         self._text_pending()
         self._ahead = None
         self._wrote = False
-        self._crread = False
+        self._rp = None
         return super().seek(pos, whence)
 
     def tell(self):
@@ -1093,11 +1100,6 @@ class TextFile(_Mixin, _Tracked):
             # (the file then holds nothing, or only what this appender wrote early, _text_pending)
             if self._wrote or self.getvalue() == "" or self._ino is None or _ident(self.name) != self._ino:
                 return False
-            # (nor once a read since its last seek, under newline=None, returned a "\r" CPython's translated read would
-            # not have counted as it does (read and readline): the buffer's reads return it as written, so where they
-            # stop is not where CPython's read-ahead stops; nothing is cut then)
-            if getattr(self, "_crread", False):
-                return False
             # (nothing written early is no bytes, not an encoded empty text: a utf-16, utf-32 or utf-8-sig encoder
             # gives a byte-order mark for "", and _text_pending never writes for those encodings)
             w = self.getvalue()[:self._tw]
@@ -1123,6 +1125,45 @@ class TextFile(_Mixin, _Tracked):
                 _fs.write(self.name, data[:m], False)
                 self._tw_end = m
         self._tw = min(self._tw, cut)
+
+    def _cpy_on(self):
+        # (an appender under newline=None: its reads return its buffer's "\r\n" and "\r" as written, where CPython's
+        # translate them, #16886; what CPython's own reads return is followed beside them, _cpy_read, for the read-ahead)
+        return self._append and self._nlnone
+
+    def _cpy_read(self, size, line):
+        # (what CPython's read(size) or readline(size) returns here, newlines translated, from where CPython's last read
+        # stopped (_rp, the buffer's position at the last seek or write): (where it began, its length, whether a line
+        # ended); _rp moves past it)
+        text = self.getvalue()
+        i = self._rp if getattr(self, "_rp", None) is not None else super().tell()
+        start, L = i, len(text)
+        lim = -1 if size is None or size < 0 else size
+        n, ended = 0, False
+        if line:
+            r, nl = text.find("\r", i), text.find("\n", i)
+            j = min(x for x in (r, nl, L) if x >= 0)
+            if lim >= 0 and j - i >= lim:
+                n, i = lim, i + lim
+            else:
+                n, i = j - i, j
+                if j < L:
+                    n += 1
+                    ended = True
+                    i = j + (2 if text.startswith("\r\n", j) else 1)
+        else:
+            while (lim < 0 or n < lim) and i < L:
+                room = L if lim < 0 else min(L, i + (lim - n))
+                j = text.find("\r", i, room)
+                if j < 0:
+                    n += room - i
+                    i = room
+                    continue
+                n += j - i
+                i = j + (2 if text.startswith("\r\n", j) else 1)
+                n += 1
+        self._rp = i
+        return start, n, ended
 
     def _same_text(self):
         fid = _fileid(self.name)
