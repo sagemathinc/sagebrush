@@ -499,6 +499,9 @@ class ParentMethods:
     def is_finite(self):
         if self.characteristic() == 0:
             return False
+        B = self.base_ring()
+        if B is not self and B != self and not self.is_field():
+            return False   # a polynomial or series ring over a nonzero ring
         from _sage_expr import Infinity
         return self.cardinality() is not Infinity
 
@@ -557,7 +560,27 @@ class ParentMethods:
             return B.is_integral_domain()
         return True
 
+    def _names_(self):
+        """The generator names of a polynomial-like ring (not a field): its variables."""
+        try:
+            if self.is_field():
+                return ()
+        except Exception:
+            return ()
+        for m in ("variable_names", "variable_name"):
+            if self._own_(m):
+                try:
+                    v = getattr(self, m)()
+                    return tuple(v) if isinstance(v, (tuple, list)) else (v,)
+                except Exception:
+                    pass
+        return ()
+
     def has_coerce_map_from(self, S):
+        """Whether S coerces into this parent, by rules that hold for every
+        ring (until its family is on the model, section 9): each rule either
+        decides or passes, and only the last falls back to the families' own
+        arithmetic."""
         S = _as_parent(S)
         if S is self:
             return True
@@ -566,23 +589,57 @@ class ParentMethods:
                 return True
         except Exception:
             pass
-        if isinstance(S, Parent):
-            # ZZ and QQ: ZZ coerces into every ring; QQ into those of characteristic 0 whose
-            # base ring takes it (a field of their own, or a ring over one)
-            if S is _ZZ[0]:
+        # Python's types: int and bool into every ring, float into the
+        # floating-point fields, complex into the complex ones, nothing else
+        if isinstance(S, type):
+            if S is int or S is bool:
                 return True
+            if S is float:
+                return self._real_or_complex_() is not None
+            if S is complex:
+                return self._real_or_complex_() == "complex"
+            return False
+        if S is _ZZ[0]:
+            return True
+        # a ring of characteristic p > 0 goes only into rings of characteristic p (ZZ-based ones, of
+        # characteristic 0, may go anywhere: ZZ['x'] into GF(5)['x']); an inexact ring never into an exact one
+        try:
+            c = S.characteristic()
+            if c != 0 and c != self.characteristic():
+                return False
+        except Exception:
+            pass
+        try:
+            if self.is_exact() and not S.is_exact():
+                return False
+        except Exception:
+            pass
+        # a ring's base ring, or a fraction field's ring, is inside it
+        B = self.base_ring()
+        if B is not self and B != self and B.has_coerce_map_from(S):
+            return True
+        if self._own_("ring"):
             try:
-                if self.characteristic() != 0:
-                    return False
+                if self.ring().has_coerce_map_from(S):
+                    return True
+            except Exception:
+                pass
+        if isinstance(S, Parent):
+            # QQ: into a field of characteristic 0 (the base ring declined above)
+            return self.is_field() and self.characteristic() == 0
+        # polynomial-like rings: their variables among ours, their base into ours
+        theirs = S._names_() if isinstance(S, ParentMethods) else ()
+        if theirs:
+            mine = self._names_()
+            if not mine or not set(theirs) <= set(mine):
+                return False
+            try:
+                return B.has_coerce_map_from(S.base_ring())
             except Exception:
                 return False
-            B = self.base_ring()
-            if B is not self and B != self:
-                return B.has_coerce_map_from(S)
-        # a parent not yet on the model: read the legacy arithmetic, an element of self plus one of S
+        # otherwise the legacy arithmetic: an element of self plus one of S lands in self
         try:
-            a = S(1) if isinstance(S, type) else S.one()
-            return parent_of(self.one() + a) == self
+            return parent_of(self.one() + S.one()) == self
         except Exception:
             return False
 
