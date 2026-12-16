@@ -1,12 +1,68 @@
-"""Built-in data frames, captured by dput() in R 4.5.3 (C.UTF-8).
+"""Built-in data frames, captured by dput() in R 4.5.3 (C.UTF-8), and the other datasets (rill-data: _rill/data/).
 
 The payload is imported on the first supported dataset lookup. Each entry
 keeps the row names, the recorded attribute order and typed column vectors.
 A signed row count is R's compact row-name form: negative means automatic.
+
+The sets in _rill/data/ are value trees recorded by scripts/rill-datasets.py: (type, values, attributes), the
+attributes in R's order and automatic row names as ("auto", n); stored() builds a fresh value from one, and data()
+copies sets into the global environment as R's data() does.  Each set's source is in DATASETS.md.
 """
 
 from . import factors, mem
-from .values import RVector
+from .eval import NotSupported
+from .values import NULL, RList, RVector
+
+# (data()'s files that hold several objects, as R 4.5.3's data() lists them: data(state) loads all seven, and
+# data(state.x77) or data(beaver1) finds no file of that name)
+FILES = {"BJsales": ("BJsales", "BJsales.lead"), "beavers": ("beaver1", "beaver2"), "euro": ("euro", "euro.cross"),
+         "freeny": ("freeny", "freeny.x", "freeny.y"), "penguins": ("penguins", "penguins_raw"),
+         "stackloss": ("stackloss", "stack.loss", "stack.x"),
+         "state": ("state.abb", "state.area", "state.center", "state.division", "state.name", "state.region",
+                   "state.x77"),
+         "sunspot.month": ("sunspot.month", "sunspot.m2014"),
+         "UKLungDeaths": ("ldeaths", "fdeaths", "mdeaths")}
+_IN_FILE = {m for name, members in FILES.items() for m in members if m != name}
+
+
+def _count(node, counts):
+    """The elements of each type a value tree builds (its reservation)."""
+    if node[0] == "auto":
+        counts["integer"] = counts.get("integer", 0) + node[1]
+        return
+    t, vals, attrs = node
+    counts[t] = counts.get(t, 0) + len(vals)
+    if t == "list":
+        for v in vals:
+            _count(v, counts)
+    for _, a in attrs:
+        _count(a, counts)
+
+
+def _build(node):
+    if node[0] == "auto":
+        from .frames import _auto_rows
+        return _auto_rows(node[1])
+    t, vals, attrs = node
+    built = {name: _build(a) for name, a in attrs} or None
+    if t == "list":
+        return RList([_build(v) for v in vals], built)
+    if t == "double":
+        return RVector(t, [None if v is None else float(v) for v in vals], built)
+    return RVector(t, list(vals), built)
+
+
+def stored(name):
+    """A fresh copy of the recorded set `name`, or None when it isn't one of rill-data's."""
+    from .data_index import SETS
+    if name not in SETS:
+        return None
+    from . import data
+    tree = data.tree(name)
+    counts = {}
+    _count(tree, counts)
+    with mem.reserve(0, "list", *[(n, t) for t, n in counts.items()]):
+        return _build(tree)
 
 
 def make_dataset(name, make_df, auto_rows):
@@ -330,3 +386,95 @@ _DATA = {
         ), None),
     )),
 }
+
+
+def value(name):
+    """The value of dataset `name`, or None when Rill doesn't hold it (DATASETS.md lists the deferred ones)."""
+    from . import frames
+    from .eval import FRAME_DATASETS
+    if name in FRAME_DATASETS:
+        return make_dataset(name, frames.make_df, frames._auto_rows)
+    return stored(name)
+
+
+_DATA_FORMALS = ("list", "package", "lib.loc", "verbose", "envir", "overwrite")
+
+
+def _name_of(sess, arg):
+    """A `...` argument of data() as R names it, never evaluated: a symbol's name, a string's value, otherwise the
+    expression's text (data(paste0("ca", "rs")) looks for a set of that name); through f(...) the caller's
+    expression."""
+    from .eval import LazyArg, _Promise
+    from .fmt import deparse
+    from .values import Sym
+    expr = arg.expr if isinstance(arg, LazyArg) else arg
+    while isinstance(expr, _Promise):
+        expr = expr.expr
+    if isinstance(expr, Sym):
+        return expr.name
+    if isinstance(expr, RVector) and expr.type == "character" and len(expr.data) == 1 and not expr.attrs:
+        if expr.data[0] is None:
+            raise NotSupported("data() of NA")
+        return expr.data[0]
+    if isinstance(expr, (RVector, RList)) and not isinstance(arg, LazyArg):
+        raise NotSupported("data() of a value rather than a name")
+    return deparse(expr)
+
+
+def data_(sess, call, args):
+    """data(..., list = character(), package = NULL): copies each named set into the global environment, returning
+    their names invisibly; a name no file has is a warning.  The `...` names come first, then list's; list is
+    forced before package, as R forces them.  data() alone lists R's sets with their titles, R's help text, which
+    Sagebrush doesn't hold: refused."""
+    from .eval import DATASETS, LazyArg, RError
+    names, given = [], {}
+    for formal, arg in args:
+        if formal in _DATA_FORMALS:
+            given[formal] = arg
+        else:
+            # (any other tag is part of `...`: data(x = cars) loads cars)
+            names.append(_name_of(sess, arg))
+
+    def forced(arg):
+        return sess.evaluate(arg.expr) if isinstance(arg, LazyArg) else arg
+
+    for formal in given:
+        if formal not in ("list", "package"):
+            raise NotSupported("data(%s =)" % formal)
+    if "list" in given:
+        v = forced(given["list"])
+        if not (isinstance(v, RVector) and v.type == "character"):
+            raise NotSupported("data(list =) other than a character vector")
+        # (an NA stays in its place: the sets before it are loaded, then R's own test of it fails)
+        names += list(v.data)
+    if "package" in given:
+        v = forced(given["package"])
+        if v is not NULL:
+            if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
+                raise NotSupported("data(package =) other than one package name")
+            if v.data[0] != "datasets":
+                # (R's answer depends on which packages are installed: one without that set warns it isn't found,
+                # one not installed is an error; Sagebrush holds only datasets', so any other is refused)
+                raise NotSupported("data(package =) other than \"datasets\"")
+    if not names:
+        raise NotSupported("data() listing the data sets (it shows R's help titles, which Sagebrush doesn't hold)")
+    # (each set is bound as it is built, in order, as R loads them: a value is never held past its reservation,
+    # and a name given again replaces the copy before it)
+    for name in names:
+        if name is None:
+            # (R's own test of the name fails on NA: its error, caught as any R error is, after the sets before it)
+            raise RError("missing value where TRUE/FALSE needed", None)
+        members = FILES.get(name, (name,))
+        if name in _IN_FILE or not all(m in DATASETS for m in members):
+            sess.warn("data set \u2018%s\u2019 not found" % name, call)
+            continue
+        for m in members:
+            v = value(m)
+            if v is None:
+                raise NotSupported("dataset '%s'" % m)
+            sess.globals[m] = v
+    sess.visible = False
+    return RVector("character", names)
+
+
+ENTRIES = {"data": data_}
