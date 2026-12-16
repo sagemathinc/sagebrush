@@ -1373,6 +1373,55 @@
    "sage": "[0, 1, 2]",
    "sagebrush": "[0, 1, 2]",
    "topic": "structure"
+  },
+  {
+   "id": "aa-into-rr",
+   "kind": "error AttributeError",
+   "sage": "True",
+   "sagebrush": "!AttributeError",
+   "topic": "m4-aa-into-reals"
+  },
+  {
+   "id": "aa-into-realfield-100",
+   "kind": "error AttributeError",
+   "sage": "True",
+   "sagebrush": "!AttributeError",
+   "topic": "m4-aa-into-reals"
+  },
+  {
+   "id": "aa-into-realfield-20",
+   "kind": "error AttributeError",
+   "sage": "True",
+   "sagebrush": "!AttributeError",
+   "topic": "m4-aa-into-reals"
+  },
+  {
+   "id": "aa-into-realfield-53-rndd",
+   "kind": "error AttributeError",
+   "sage": "True",
+   "sagebrush": "!AttributeError",
+   "topic": "m4-aa-into-reals"
+  },
+  {
+   "id": "aa-into-rdf",
+   "kind": "error AttributeError",
+   "sage": "True",
+   "sagebrush": "!AttributeError",
+   "topic": "m4-aa-into-reals"
+  },
+  {
+   "id": "realfield-rndd-into-rr",
+   "kind": "error AttributeError",
+   "sage": "True",
+   "sagebrush": "!AttributeError",
+   "topic": "m3-rounding-modes"
+  },
+  {
+   "id": "realfield-rndd-into-rdf",
+   "kind": "error AttributeError",
+   "sage": "True",
+   "sagebrush": "!AttributeError",
+   "topic": "m3-rounding-modes"
   }
  ],
  "ellcurves": [
@@ -1972,6 +2021,13 @@
    "topic": "finite-field"
   },
   {
+   "id": "ec-ff-point-order-exact",
+   "kind": null,
+   "sage": "(96, 12)",
+   "sagebrush": "(96, 12)",
+   "topic": "finite-field"
+  },
+  {
    "id": "ec-ff-random-element-order",
    "kind": null,
    "sage": "True",
@@ -2242,8 +2298,8 @@
   {
    "id": "mat-immutable-hash",
    "kind": null,
-   "sage": "True",
-   "sagebrush": "True",
+   "sage": "(True, 1)",
+   "sagebrush": "(True, 1)",
    "topic": "construct"
   },
   {

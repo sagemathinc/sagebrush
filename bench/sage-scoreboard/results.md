@@ -2,18 +2,18 @@
 
 Sagebrush's Sage mode (`sagebrush --sage`) against SageMath 10.10, one row at a time. Rows and the runner: see README.md. Regenerate with `python3 bench/sage-scoreboard/run.py`.
 
-Scored 2026-12-16 at commit 8ee48d8991.
+Scored 2026-12-16 at commit 4195d94262.
 
-**Overall: 648 / 822 rows pass (78.8%).**
+**Overall: 649 / 830 rows pass (78.2%).**
 
 | area | rows | pass | wrong value | error | other | pass rate |
 |---|---:|---:|---:|---:|---:|---:|
 | rings | 104 | 86 | 1 | 17 | 0 | 82.7% |
-| coercion | 137 | 108 | 3 | 26 | 0 | 78.8% |
+| coercion | 144 | 108 | 3 | 33 | 0 | 75.0% |
 | polynomials | 94 | 88 | 0 | 6 | 0 | 93.6% |
 | linalg | 93 | 79 | 4 | 10 | 0 | 84.9% |
 | numtheory | 114 | 86 | 2 | 26 | 0 | 75.4% |
-| ellcurves | 111 | 57 | 2 | 52 | 0 | 51.4% |
+| ellcurves | 112 | 58 | 2 | 52 | 0 | 51.8% |
 | symbolic | 69 | 56 | 8 | 5 | 0 | 81.2% |
 | calculus | 59 | 51 | 3 | 4 | 1 | 86.4% |
 | plotting | 41 | 37 | 1 | 3 | 0 | 90.2% |
@@ -24,7 +24,7 @@ A missing global gives NameError and a missing method AttributeError.
 
 | rows | kind | areas |
 |---:|---|---|
-| 67 | error AttributeError | ellcurves 22, rings 15, coercion 8, linalg 8, polynomials 6, numtheory 5, symbolic 1, calculus 1, plotting 1 |
+| 74 | error AttributeError | ellcurves 22, rings 15, coercion 15, linalg 8, polynomials 6, numtheory 5, symbolic 1, calculus 1, plotting 1 |
 | 32 | error NotImplementedError | ellcurves 25, coercion 4, linalg 2, numtheory 1 |
 | 27 | error NameError | numtheory 18, coercion 3, symbolic 3, rings 1, calculus 1, plotting 1 |
 | 24 | wrong | symbolic 8, linalg 4, coercion 3, calculus 3, numtheory 2, ellcurves 2, rings 1, plotting 1 |
@@ -43,6 +43,7 @@ A missing global gives NameError and a missing method AttributeError.
 | 20 | ellcurves | number-field | error NotImplementedError | ecnf-repr, ecnf-invariants, ecnf-conductor, ecnf-conductor-norm, ecnf-local-data-kodaira, ecnf-tamagawa, ... |
 | 6 | ellcurves | maps | error AttributeError | ec-isogeny, ec-division-polynomial, ec-change-weierstrass, ec-division-polynomial-2, ec-isogeny-degree, ec-two-torsion-poly |
 | 6 | rings | properties | error AttributeError | ring-properties, ring-zero-one, ring-cardinality, ring-category, ring-is-integral-domain, ring-gens |
+| 5 | coercion | m4-aa-into-reals | error AttributeError | aa-into-rr, aa-into-realfield-100, aa-into-realfield-20, aa-into-realfield-53-rndd, aa-into-rdf |
 | 5 | ellcurves | rational | error AttributeError | ec-integral-points, ec-isogeny-class, ec-isogeny-class-37, ec-reduction-good, ec-points-search |
 | 5 | numtheory | arithmetic-functions | error NameError | carmichael-lambda, squarefree, lucas, falling-factorial, multinomial |
 | 4 | coercion | coercion-maps | error AttributeError | has-coerce-map, has-coerce-map-poly, has-coerce-map-algebraic, convert-map-from |
@@ -60,6 +61,7 @@ A missing global gives NameError and a missing method AttributeError.
 | 3 | polynomials | misc | error AttributeError | poly-reverse, poly-truncate, poly-shift |
 | 3 | symbolic | solve | wrong | solve-quadratic, solve-trig, roots-ring |
 | 2 | coercion | conversion | error TypeError | conv-sr-to-poly, conv-qqbar-to-nf |
+| 2 | coercion | m3-rounding-modes | error AttributeError | realfield-rndd-into-rr, realfield-rndd-into-rdf |
 | 2 | coercion | parents | wrong | parent-of-i, element-in-gf |
 | 2 | ellcurves | construct | error NotImplementedError | ec-over-rr, ec-over-nf |
 | 2 | ellcurves | real | error AttributeError | ec-rr-period, ec-rr-real-period |
