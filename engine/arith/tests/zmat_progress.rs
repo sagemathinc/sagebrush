@@ -1,6 +1,7 @@
 //! A metered region's progress moves during zmat's and the Smith form's own
 //! work (published at their Stop checks), as it does for nmod's kernels: a
-//! watcher thread sees a value strictly between 0 and the final charge,
+//! watcher thread, handed the cell at a publish, reads a value strictly
+//! between 0 and the final charge,
 //! and the values recorded on the computing thread show a publish at each
 //! step, not one near the end only nor at some steps only.
 //! (A file of its own: zmat_meter's Stop-check counts are global.  Native
@@ -8,12 +9,13 @@
 
 #![cfg(not(target_arch = "wasm32"))]
 
-use sagebrush_arith::cost::{metered_with, with_publishes_recorded, Meter, Progress};
+use sagebrush_arith::cost::{metered_with, with_publish_hook, with_publishes_recorded, Meter, Progress, Units};
 use sagebrush_arith::snf;
 use sagebrush_arith::zmat::{self, ZMat};
 use sagebrush_bigint::BigInt;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::{Arc, Mutex};
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::mpsc::sync_channel;
 
 fn rng(s: &mut u64) -> u64 {
     *s ^= *s << 13;
@@ -41,33 +43,45 @@ fn big(rows: usize, cols: usize, bits: u32, seed: u64) -> ZMat {
     ZMat { rows, cols, d }
 }
 
-/// Whether a watcher saw progress strictly inside (floor, total) during
-/// `f`, trying up to 200 times (a loaded machine may delay the watcher).
-fn seen_mid(floor: u64, mut f: impl FnMut()) -> bool {
-    for _ in 0..200 {
-        let progress = Progress::new();
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let done = Arc::new(AtomicBool::new(false));
-        let watcher = {
-            let (p, seen, done) = (progress.clone(), seen.clone(), done.clone());
-            std::thread::spawn(move || {
-                while !done.load(Relaxed) {
-                    seen.lock().unwrap().push(p.units().total().unwrap_or(0));
-                    std::thread::yield_now();
+/// What a watcher thread read from the progress cell at the first value
+/// above `floor` published during `f`, compared with the final charge: true
+/// if that read is strictly inside (floor, total).  The computing thread
+/// blocks in a publish hook until the watcher has read the cell, so the
+/// watcher sees exactly the value just published, mid-call, on any machine
+/// however loaded (a watcher sampling on its own was left unscheduled for a
+/// whole call on a loaded 4-core runner, #15293).  If the only value above
+/// `floor` is the end's, the read equals the total and this is false.
+fn seen_mid(floor: u64, f: impl FnOnce()) -> bool {
+    let progress = Progress::new();
+    let (ask, asked) = sync_channel::<()>(0);
+    let (answer, answered) = sync_channel::<u64>(0);
+    let watcher = {
+        let p = progress.clone();
+        // (ends when the hook, and with it `ask`, is dropped)
+        std::thread::spawn(move || {
+            for () in asked {
+                if answer.send(p.units().total().unwrap_or(0)).is_err() {
+                    break;
                 }
-            })
-        };
-        let mut meter = Meter::accounting(u64::MAX);
-        metered_with(&mut meter, Some(progress.clone()), &mut f);
-        done.store(true, Relaxed);
-        watcher.join().unwrap();
-        let total = meter.used();
-        assert_eq!(progress.units().total(), Some(total), "the final publish equals the charge");
-        if seen.lock().unwrap().iter().any(|&t| floor < t && t < total) {
-            return true;
+            }
+        })
+    };
+    let read = Rc::new(Cell::new(None));
+    let hook = {
+        let read = read.clone();
+        move |u: &Units| {
+            if read.get().is_none() && u.total().unwrap_or(0) > floor {
+                ask.send(()).unwrap();
+                read.set(Some(answered.recv().unwrap()));
+            }
         }
-    }
-    false
+    };
+    let mut meter = Meter::accounting(u64::MAX);
+    with_publish_hook(hook, || metered_with(&mut meter, Some(progress.clone()), f));
+    watcher.join().unwrap();
+    let total = meter.used();
+    assert_eq!(progress.units().total(), Some(total), "the final publish equals the charge");
+    read.get().is_some_and(|t| floor < t && t < total)
 }
 
 /// How many values above `floor` were published during `f` before the
