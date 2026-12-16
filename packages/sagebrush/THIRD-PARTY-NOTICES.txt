@@ -224,6 +224,17 @@ University of Illinois/NCSA Open Source License and the BSD 3-Clause
 license. The MT19937 and PCG64 generators are by Makoto Matsumoto and
 Takuji Nishimura (BSD) and Melissa O'Neill (MIT OR Apache-2.0).
 
+`src/runtime/libm.ts`'s `numpyLogf` (the float32 log) ports `simd_log_FLOAT`, NumPy's AVX2/FMA3
+float32 log loop, from `numpy/_core/src/umath/loops_exponent_log.dispatch.c.src`, with its rational
+coefficients from `numpy/_core/src/umath/npy_simd_data.h`, step for step, so that float32 logs round
+as NumPy's.
+
+`lib/_scipy_stats_py.py`'s `_partition` and `_introselect` (the trimmed
+mean of `levene` and `fligner`) port `np.partition`'s selection with several
+kth, `introselect_` with its median-of-3 and median-of-medians pivots, from
+`numpy/_core/src/npysort/selection.cpp`, step for step, so that the
+elements are left in NumPy's order.
+
 ```
 Copyright (c) 2005-2025, NumPy Developers.
 All rights reserved.
@@ -358,8 +369,26 @@ take precedence where SciPy's wrapper differs.
 handling of `comb`, `perm` and `factorial` and the formula of `polygamma`
 (`_basic.py`), `logsumexp`, `softmax` and `log_softmax` (`_logsumexp.py`),
 and the formulas of `log_ndtr` (`_faddeeva.cxx`); its ufuncs' type
-resolution, poles and domains follow SciPy's behaviour. Two of its
+resolution, poles and domains follow SciPy's behaviour. Three of its
 functions are ported from xsf, SciPy's special-function library (below).
+
+`lib/_scipy_stats_py.py` follows SciPy 1.18's `scipy/stats`: the formulas
+and argument handling of its statistics functions (`_stats_py.py` and
+`_morestats.py`). `levene`, `bartlett` and `fligner` are ported step for
+step from `_morestats.py`, with `trim_mean` from `_stats_py.py`, under a
+port of the `_axis_nan_policy` decorator (`_axis_nan_policy.py`: sample
+promotion, `axis` as an int, a tuple or None, `nan_policy`, empty samples
+and `keepdims`). `fisher_exact` for 2x2 tables is ported from `_stats_py.py`,
+with its binary search from `_binomtest.py`. The hypergeometric distribution
+it uses is ported from Boost (below). `skew`, `kurtosis`, `sem`, `iqr`,
+`zscore` (with `_xp_mean`, `_xp_var`, `_demean` and `_moment`), `rankdata`,
+`pearsonr` (with its Fisher confidence interval), `spearmanr`, `kendalltau`
+(with `_kendall_dis` from `_stats.pyx`) and `linregress` are ported step for
+step from SciPy 1.18.1's `_stats_py.py`, under the same decorator (now with
+paired samples, `too_small` and its NaN-propagation override); `iqr`'s
+quantiles from `_quantile.py`; `spearmanr`'s `nan_policy='omit'` path and
+`kendalltau`'s exact p-value from `_mstats_basic.py`; the result objects from
+`scipy/_lib/_bunch.py`'s `_make_tuple_bunch`.
 
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite
