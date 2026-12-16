@@ -672,3 +672,32 @@ def dsq_row_written():
 
 
 case("r8.int-block-row-written.floats", after(dsq_row_written, "loc", [0, 1], S([8., 9.])))
+
+
+# (round 8: a write, then one or two more, the state after each. A float Series written into an int64 block in one go
+# (whole numbers, a value missing only by alignment) keeps one block, upcast as a whole; one refused (pandas'
+# TypeError for all the rows by ":") leaves it as it was: later Series are again one row per position, one value for
+# a column broadcast. A write column by column that upcasts splits the block: test_unsupported's setting.upcast-*)
+def steps(*writes):
+    def run():
+        g = D({"x": [1, 2, 3], "y": [4, 5, 6]})
+        out = []
+        for how, key, value in writes:
+            try:
+                put(g, how, key, value())
+                out.append(state(g))
+            except Exception as e:
+                out.append("%s: %s | %s" % (type(e).__name__, e, state(g)))
+        return " ;; ".join(out)
+    return run
+
+
+FIRSTS = [("one-go-aligned-nan", ("loc", [0, 1], lambda: S([8., 9.], index=[1, 2]))),
+          ("one-go-whole", ("loc", [0, 1], lambda: S([8., 9.]))),
+          ("refused-all-rows", ("loc", slice(None), lambda: S([8., np.nan, 9.])))]
+NEXTS = [("loc-rows", [("loc", [0, 1], lambda: S([5., 6.]))]),
+         ("iloc-one-value", [("iloc", (slice(None), 0), lambda: S([5]))]),
+         ("loc-rows-then-iloc-one-value", [("loc", [0, 1], lambda: S([5., 6.])), ("iloc", (slice(None), 0), lambda: S([5]))])]
+for fname, first in FIRSTS:
+    for nname, nexts in NEXTS:
+        case("r9.after.%s.%s" % (fname, nname), steps(first, *nexts))

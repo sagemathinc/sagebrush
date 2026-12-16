@@ -716,3 +716,28 @@ for _name, _keep, _cell, _value in _CELL:
     _run, _after = _derived(_cell_then(_keep, _cell), _rows(_value))
     case("setting.cell-written-%s" % _name, _run)
     case("setting.cell-written-%s.state" % _name, _after)
+
+
+# (round 8: a Series written column by column into an int64 block, upcasting it (a missing value or a fraction in the
+# Series sets it column by column): pandas splits the block, which blocks it then holds Sagebrush doesn't model, so a
+# later write whose answer depends on the layout refuses. The first write is pandas' (test_setting_hold_align's r8
+# rows); each .state row records the frame after the refused one)
+def _upcast(first):
+    def make():
+        g = pd.DataFrame({"x": [1, 2, 3], "y": [4, 5, 6]})
+        g.loc[first[0]] = first[1]()
+        return g
+    return make
+
+
+_UP = [("nan-all", ([0, 1, 2], lambda: pd.Series([8., np.nan, 9.]))),
+       ("nan-mask", ([True, True, True], lambda: pd.Series([8., np.nan, 9.]))),
+       ("nan-two", ([0, 1], lambda: pd.Series([8., np.nan]))),
+       ("fraction-dropped", ([0, 1], lambda: pd.Series([8., 9.5], index=[0, 2])))]
+_NEXT = [("loc-rows", lambda g: g.loc.__setitem__([0, 1], pd.Series([5., 6.]))),
+         ("iloc-one-value", lambda g: g.iloc.__setitem__((slice(None), 0), pd.Series([5])))]
+for _fname, _first in _UP:
+    for _nname, _write in _NEXT:
+        _run, _after = _derived(_upcast(_first), _write)
+        case("setting.upcast-%s.%s" % (_fname, _nname), _run)
+        case("setting.upcast-%s.%s.state" % (_fname, _nname), _after)

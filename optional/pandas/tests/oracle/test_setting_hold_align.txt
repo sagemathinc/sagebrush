@@ -1501,3 +1501,21 @@ dtype: object
 "{'x': [8.0, nan] float64, 'y': [8.0, nan] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
 == r8.int-block-row-written.floats
 "{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r9.after.one-go-aligned-nan.loc-rows
+"{'x': [nan, nan, 3.0] float64, 'y': [8.0, 8.0, 6.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str') ;; {'x': [5.0, 5.0, 3.0] float64, 'y': [6.0, 6.0, 6.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r9.after.one-go-aligned-nan.iloc-one-value
+"{'x': [nan, nan, 3.0] float64, 'y': [8.0, 8.0, 6.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str') ;; {'x': [5.0, 5.0, 5.0] float64, 'y': [8.0, 8.0, 6.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r9.after.one-go-aligned-nan.loc-rows-then-iloc-one-value
+"{'x': [nan, nan, 3.0] float64, 'y': [8.0, 8.0, 6.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str') ;; {'x': [5.0, 5.0, 3.0] float64, 'y': [6.0, 6.0, 6.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str') ;; {'x': [5.0, 5.0, 5.0] float64, 'y': [6.0, 6.0, 6.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r9.after.one-go-whole.loc-rows
+"{'x': [8, 8, 3] int64, 'y': [9, 9, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str') ;; {'x': [5, 5, 3] int64, 'y': [6, 6, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r9.after.one-go-whole.iloc-one-value
+"{'x': [8, 8, 3] int64, 'y': [9, 9, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str') ;; {'x': [5, 5, 5] int64, 'y': [9, 9, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r9.after.one-go-whole.loc-rows-then-iloc-one-value
+"{'x': [8, 8, 3] int64, 'y': [9, 9, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str') ;; {'x': [5, 5, 3] int64, 'y': [6, 6, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str') ;; {'x': [5, 5, 5] int64, 'y': [6, 6, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r9.after.refused-all-rows.loc-rows
+"TypeError: Invalid value '[ 8. nan  9.]' for dtype 'int64' | {'x': [1, 2, 3] int64, 'y': [4, 5, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str') ;; {'x': [5, 5, 3] int64, 'y': [6, 6, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r9.after.refused-all-rows.iloc-one-value
+"TypeError: Invalid value '[ 8. nan  9.]' for dtype 'int64' | {'x': [1, 2, 3] int64, 'y': [4, 5, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str') ;; {'x': [5, 5, 5] int64, 'y': [4, 5, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r9.after.refused-all-rows.loc-rows-then-iloc-one-value
+"TypeError: Invalid value '[ 8. nan  9.]' for dtype 'int64' | {'x': [1, 2, 3] int64, 'y': [4, 5, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str') ;; {'x': [5, 5, 3] int64, 'y': [6, 6, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str') ;; {'x': [5, 5, 5] int64, 'y': [6, 6, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"

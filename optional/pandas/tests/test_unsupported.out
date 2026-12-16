@@ -801,3 +801,35 @@ dtype: int64
 !! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
 == setting.cell-written-iloc-other-column-kept.state
 "refused | 'x': [7, 2] int64, 'y': [3, 4] int64"
+== setting.upcast-nan-all.loc-rows
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.upcast-nan-all.loc-rows.state
+"refused | 'x': [8.0, nan, 9.0] float64, 'y': [8.0, nan, 9.0] float64"
+== setting.upcast-nan-all.iloc-one-value
+!! NotImplementedError: pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.upcast-nan-all.iloc-one-value.state
+"refused | 'x': [8.0, nan, 9.0] float64, 'y': [8.0, nan, 9.0] float64"
+== setting.upcast-nan-mask.loc-rows
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.upcast-nan-mask.loc-rows.state
+"refused | 'x': [8.0, nan, 9.0] float64, 'y': [8.0, nan, 9.0] float64"
+== setting.upcast-nan-mask.iloc-one-value
+!! NotImplementedError: pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.upcast-nan-mask.iloc-one-value.state
+"refused | 'x': [8.0, nan, 9.0] float64, 'y': [8.0, nan, 9.0] float64"
+== setting.upcast-nan-two.loc-rows
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.upcast-nan-two.loc-rows.state
+"refused | 'x': [8.0, nan, 3.0] float64, 'y': [8.0, nan, 6.0] float64"
+== setting.upcast-nan-two.iloc-one-value
+!! NotImplementedError: pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.upcast-nan-two.iloc-one-value.state
+"refused | 'x': [8.0, nan, 3.0] float64, 'y': [8.0, nan, 6.0] float64"
+== setting.upcast-fraction-dropped.loc-rows
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.upcast-fraction-dropped.loc-rows.state
+"refused | 'x': [8.0, nan, 3.0] float64, 'y': [8.0, nan, 6.0] float64"
+== setting.upcast-fraction-dropped.iloc-one-value
+!! NotImplementedError: pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.upcast-fraction-dropped.iloc-one-value.state
+"refused | 'x': [8.0, nan, 3.0] float64, 'y': [8.0, nan, 6.0] float64"

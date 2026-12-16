@@ -2099,9 +2099,15 @@ class DataFrame(object):
         wrote = set(cols)
         held = {groups[j] for j in wrote}
         split = split or any(g in held for k, g in enumerate(groups) if k not in wrote)
+        # (a write that changes a column's dtype here sets it column by column, which pandas does by splitting the
+        # block, column by column or otherwise: which blocks it then holds Sagebrush doesn't model, so the layout is
+        # no longer known. A one-block write that upcasts the whole block casts it before, in _loc_series)
+        before = [self._pd_cols[j].dtype for j in wrote]
         try:
             return self._pd_set_cells(rows, cols, value, rs, cs, whole)
         finally:
+            if any(d is not self._pd_cols[j].dtype and d != self._pd_cols[j].dtype for d, j in zip(before, wrote)):
+                split = True
             if known and not split:
                 self._pd_mark_layout()
             elif split:
