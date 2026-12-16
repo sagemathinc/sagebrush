@@ -667,6 +667,11 @@
       "reason": "axis=None mean of object values: pandas converts them to float64, and Sagebrush converts only bool, int and float values (a str raises pandas' TypeError); other objects raise before any work"
     },
     {
+      "case": "param.DataFrame.T-category-missing-int",
+      "message": "pandas.DataFrame.T (and .values) of a categorical column holding missing values with a common dtype of int64 (pandas casts them to it, with numpy's invalid-cast warning) is not in Sagebrush's pandas 0.x subset",
+      "reason": "the transpose of an integer categorical with missing values and other columns: pandas' common dtype is the categories' integer dtype, and it casts the missing values to it with numpy's invalid-cast warning, giving a value that isn't one; it raises before any work"
+    },
+    {
       "case": "param.sample-frac",
       "message": "pandas.Series.sample(frac=, replace=, weights=, axis=, ignore_index=) is not in Sagebrush's pandas 0.x subset",
       "reason": "this argument of a supported method is outside M1's frozen support table (plan r7 C4); it raises before any work"
