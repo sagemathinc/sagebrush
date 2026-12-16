@@ -209,11 +209,17 @@ print("nf ok")
 from sagebrush.sage import ZZ, GF, TermOrder
 _R = PolynomialRing(ZZ, names=("x", "y")); _x, _y = _R.gens()
 assert not (2*_x).divides(_x) and str(_x.quo_rem(2*_x)) == "(0, x)"
-for _bad in [lambda: _R({(1, 0): QQ(1)/2}), lambda: _R({(-1, 0): 1})]:
+for _bad in [lambda: _R({(1, 0): QQ(1)/2})]:
     try:
         _bad(); assert False
     except (TypeError, ValueError):
         pass
+# (a negative exponent: Sage 10.10's OverflowError, "can't convert negative
+# value to unsigned long", as in the exponent-dict constructor since #15515)
+try:
+    _R({(-1, 0): 1}); assert False
+except OverflowError as _e:
+    assert "negative value" in str(_e)
 _S = PolynomialRing(QQ, names=("x", "y")); _X, _Y = _S.gens()
 _h = _X + (_Y - 1)*(_Y - 2)
 assert (_h*(_X + 3)).gcd(_h*(_X + 4)) == _h
