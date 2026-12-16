@@ -1005,10 +1005,11 @@ class DataFrame(object):
             else:
                 if not skipna or all(missing):
                     return float("nan")
-                # (pandas fills each missing value with the first other value, row after row, then compares them
-                # all, in the frame's order: a tie or an error comes out as with that value in place)
+                # (pandas fills each missing value with the first other value, row after row, in a new array
+                # numpy makes row after row, and compares them all in that order: a tie or an error comes out as
+                # with that value in place)
                 fill = next(v for v in rows if not is_missing(v))
-                vals = [fill if m else v for v, m in zip(vals, missing)]
+                vals = [fill if is_missing(v) else v for v in rows]
         if not vals:
             return 0 if op == "sum" else float("nan")
         r = vals[0]

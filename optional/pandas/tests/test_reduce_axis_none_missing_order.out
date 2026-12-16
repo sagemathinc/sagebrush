@@ -25,4 +25,8 @@ none none sum nf | float nan
 str none min | str 'a'
 str none sum | !! TypeError can only concatenate str (not "int") to str
 str none mean | !! TypeError Could not convert 'b' to numeric
+tie rows max | float 1.0
+tie rows min | float 0.0
+tie rows max obj | bool True
+tie rows min obj | int 0
 big mean | float64 np.float64(0.7272727272727273)
