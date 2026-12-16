@@ -136,8 +136,6 @@
 !! NotImplementedError: pandas.DataFrame.pivot is not in Sagebrush's pandas 0.x subset
 == name.DataFrame.merge
 !! NotImplementedError: pandas.DataFrame.merge is not in Sagebrush's pandas 0.x subset
-== name.DataFrame.rank
-!! NotImplementedError: pandas.DataFrame.rank is not in Sagebrush's pandas 0.x subset
 == name.DataFrame.query
 !! NotImplementedError: pandas.DataFrame.query is not in Sagebrush's pandas 0.x subset
 == name.DataFrame.pivot_table
@@ -162,8 +160,6 @@
 !! NotImplementedError: pandas.Series.cumsum is not in Sagebrush's pandas 0.x subset
 == name.Series.mode
 !! NotImplementedError: pandas.Series.mode is not in Sagebrush's pandas 0.x subset
-== name.Series.rank
-!! NotImplementedError: pandas.Series.rank is not in Sagebrush's pandas 0.x subset
 == name.Series.map
 !! NotImplementedError: pandas.Series.map is not in Sagebrush's pandas 0.x subset
 == name.Series.nlargest
@@ -375,6 +371,12 @@ Index: [a, b, b, b, c, c, c, c, d, d, d, d, d, d, d, x, x, x]
 !! NotImplementedError: pandas: this operation on a category column is not in Sagebrush's pandas 0.x subset
 == category.describe
 !! NotImplementedError: pandas: this operation on a category column is not in Sagebrush's pandas 0.x subset
+== category.rank
+!! NotImplementedError: pandas: Series.rank of a category column is not in Sagebrush's pandas 0.x subset
+== category.frame-rank
+!! NotImplementedError: pandas: DataFrame.rank of a category column is not in Sagebrush's pandas 0.x subset
+== category.groupby-rank
+!! NotImplementedError: pandas: DataFrameGroupBy.rank of a category column is not in Sagebrush's pandas 0.x subset
 == category.order-comparison-ordered
 !! NotImplementedError: pandas: an order comparison of an ordered category column is not in Sagebrush's pandas 0.x subset
 == category.cat-method
