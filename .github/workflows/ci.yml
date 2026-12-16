@@ -343,7 +343,7 @@ jobs:
       # (the CLI bundle: test/notebook-run.test.ts runs its Deno launch only with it)
       - run: node scripts/build-cli.mjs
       # (A1: the gains go to a directory of this run's own under the runner's temp, never the checkout's build/, so a
-      #  self-hosted runner can't carry a train's gains into another run; numeric-lead's note on #15357)
+      #  self-hosted runner can't carry a train's gains into another run; the review note on #15357)
       - name: numeric-corpus gains directory
         if: ${{ env.NUMERIC_CORPUS_GAINS == 'report' }}
         run: echo "NUMERIC_CORPUS_GAINS_DIR=$RUNNER_TEMP/numeric-gains-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}" >> "$GITHUB_ENV"
