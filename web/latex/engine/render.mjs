@@ -528,10 +528,12 @@ class Renderer {
   setTarget(text, id, kind) { this.target = { text: String(text), id, kind }; }
   // (\refstepcounter of a counter of the document's own: a \label after it is that counter's, its \the as LaTeX prints it;
   //  local, as LaTeX's \@currentlabel is, so a group or an environment ending gives the label before it back)
-  counterTarget(n) {
+  counterTarget(n) { this.setTarget(this.counterText(n.num), "", n.name); this.target.local = true; }
+  // (a counter's \the from the machine: each format's mark filled, its value the machine's or, named with @, the
+  //  renderer's own (an item's, a figure's, an equation's))
+  counterText(t) {
     const own = (c) => { const d = { enumi: 1, enumii: 2, enumiii: 3, enumiv: 4 }[c]; return d ? this.lists.filter((x) => x.kind === "enum")[d - 1]?.n ?? 0 : this.ctr[c] ?? 0; };
-    const text = n.num.replace(/\u0001(\w+):(-?\d+|@\w+)\u0002/g, (m, f, v) => { const k = v[0] === "@" ? own(v.slice(1)) : +v; return k < 0 && f !== "arabic" ? "" : labelFill("\\" + f + "*", k); });
-    this.setTarget(text, "", n.name); this.target.local = true;
+    return t.replace(/\u0001(\w+):(-?\d+|@\w+)\u0002/g, (m, f, v) => { const k = v[0] === "@" ? own(v.slice(1)) : +v; return k < 0 && f !== "arabic" ? "" : labelFill("\\" + f + "*", k); });
   }
   groupTarget(before) { if (this.target !== before && this.target.local) this.target = before; }
   // (a label: the current target, and the current label name, \nameref's: the last section's or caption's title)
@@ -840,7 +842,7 @@ class Renderer {
     let num = "";
     if (n.cmd === "part") { if (!n.star) { this.ctr.part = step(this.ctr.part); num = roman(this.ctr.part).toUpperCase(); } }
     // (a heading \@startsection numbers by a counter of its own: that number, the renderer's counters untouched)
-    else if (n.num !== undefined) num = n.num.replace(/\u0001(\w+):(\d+)\u0002/g, (m, f, v) => labelFill("\\" + f + "*", +v));
+    else if (n.num !== undefined) num = this.counterText(n.num);
     // (a numbered heading only to secnumdepth, as LaTeX's \@sect: past it, its counter not stepped either, so a
     //  \paragraph before \setcounter{secnumdepth}{4} doesn't count for the one after)
     // (\@startsection's own level, when it gives one, the level numbering goes by: \@startsection{paragraph}{2} numbered

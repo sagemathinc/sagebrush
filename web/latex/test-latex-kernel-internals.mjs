@@ -244,6 +244,9 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   check(pn.includes("[1a][1b]"), "\\stepcounter{figure} then panels: 1a, 1b", pn);
   const cp = sh(doc("", "\\begin{figure}A\\caption{One}\\end{figure}\\stepcounter{figure}\\begin{figure}B\\caption{Two}\\end{figure}"));
   check(cp.includes("Figure 1: One") && cp.includes("Figure 3: Two"), "a caption after \\stepcounter{figure} is the one after it: Figure 3", cp);
+  // (a heading of its own whose \the names \theequation: the renderer's equation number, no mark left in it)
+  const hq = sh(doc("\\newcounter{ex}\\renewcommand{\\theex}{\\theequation.\\arabic{ex}}\\makeatletter\\newcommand{\\exmark}[1]{}\\newcommand{\\ex}{\\@startsection{ex}{2}{0pt}{1ex}{1ex}{\\bfseries}}\\makeatother", "\\begin{equation}a=b\\end{equation}\\ex{Title}\\label{e}[\\ref{e}]"));
+  check(hq.includes("[1.1]") && !hq.includes("arabic"), "an \\@startsection heading over \\theequation: 1.1", hq);
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the kernel's internals in a preamble, ${checks} checks`);
