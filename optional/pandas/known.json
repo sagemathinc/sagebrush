@@ -642,6 +642,11 @@
       "reason": "pandas sums unsigned integer rows to uint64, a dtype outside the subset; it raises before any work"
     },
     {
+      "case": "param.DataFrame.mean-axis1-str",
+      "message": "pandas.DataFrame.mean(axis=1) of a frame with non-numeric columns is not in Sagebrush's pandas 0.x subset",
+      "reason": "the row-wise mean is of numeric and bool columns only; with a str, object, category or datetime column it raises before any work (pandas raises TypeError for a str one)"
+    },
+    {
       "case": "param.DataFrame.sum-axis-none-datetime",
       "message": "pandas.DataFrame.sum(axis=None) of a frame with a datetime or category column is not in Sagebrush's pandas 0.x subset",
       "reason": "axis=None over a datetime column: pandas reduces the frame's datetime64 values to a numpy datetime64 (or raises), and a category column through its Categorical; neither is written for both axes yet, so it raises before any work"

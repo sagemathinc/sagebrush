@@ -153,6 +153,9 @@ def with_(sess, call, args):
             err = RError("argument is missing, with no default", EVAL_CALL)
             err.frames = FRAMES
             raise err
+        if isinstance(scope, dict):
+            # (an element named like syntax is a binding R's call lookup sees: eval.SYNTAX_CALLS)
+            sess.note_bindings(scope)
         sess.scopes.append((scope, len(sess.stacks)))
         try:
             return sess.evaluate(expr)
