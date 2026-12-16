@@ -59,7 +59,7 @@ export async function exportNow(ws, { quota = 2 ** 34, noOpfs = false, hooks = {
     }
     const bytes = handed ? new Uint8Array(await handed.bytes) : null;
     await after;
-    return { stopped: null, plan, result, name: handed?.name ?? null, sink: handed?.sink ?? null, bytes, scratchLeft: scratchOf(root), root };
+    return { stopped: null, plan, result, name: handed?.name ?? null, sink: handed?.sink ?? null, bytes, handed: !!handed, scratchLeft: scratchOf(root), root };
   } catch (e) {
     // (a stopped export: what is left in the scratch folder once its own cleanup has run, and whether anything was handed)
     if (e instanceof zip.ExportStopped) { await after.catch(() => {}); return { stopped: e.why, plan, result, name: null, sink: null, bytes: null, handed: !!handed, scratchLeft: scratchOf(root), root }; }

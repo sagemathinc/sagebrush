@@ -115,6 +115,31 @@ try {
     await stops("a document grown past its cap after preflight stops the export", (w) => ({ caps: { doc: docCap }, beforeCapture: async (p) => { if (p === "/Small.ipynb") { const r = await w.read(p); await w.write(p, { ...r.content, cells: [...r.content.cells, { id: "big", code: "x".repeat(docCap) }] }, { base: r.rev }); } } }), /larger than/);
     await stops("the total grown past its cap after preflight stops the export", (w) => ({ onPlan: (plan) => { globalThis.__SB_EXPORT_TEST__.caps = { total: plan.bytes + 100 }; }, beforeCapture: async (p) => { if (p === "/data/primes.csv") await w.write(p, "y".repeat(50000)); } }), /passed .* GiB while it was written/);
     await stops("a manifest past a cap lowered after preflight (test-only) stops at its actual size", { onPlan: () => { globalThis.__SB_EXPORT_TEST__.caps = { manifest: 600 }; } }, /manifest/);
+
+    // (the total with the manifest counted: files that fit, one by one and together, but not with the manifest. In
+    // preflight, refused before a plan; while writing, a file grown to just under the total, so its own member fits and
+    // the manifest is what no longer does: stopped at the manifest, nothing handed over)
+    const one = async (content) => { const w = new FakeWorkspace(); await w.create("/t.txt", { content }); return w; };
+    {
+      const w = await one("x".repeat(1999));
+      const r = await exportNow(w, { hooks: { caps: { total: 2000 } } });
+      try {
+        check(!!r.stopped && /more than/.test(r.stopped) && r.plan === null && !r.handed && w.lastExport === null, "files under the total that only the manifest takes over it: refused in preflight, no plan, nothing handed over: " + (r.stopped ?? "not stopped").slice(-120) + (r.plan ? " (a plan was reached)" : ""));
+      } finally { cleanup(r); }
+    }
+    {
+      const w = await one("x");
+      const r = await exportNow(w, { hooks: { caps: { total: 2000 }, beforeCapture: async (p) => { if (p === "/t.txt") await w.write(p, "x".repeat(1999)); } } });
+      try {
+        check(!!r.stopped && /manifest/.test(r.stopped) && r.plan !== null && !r.handed && r.scratchLeft?.length === 0 && w.lastExport === null, "a file grown to just under the total, after preflight: the manifest no longer fits, stopped there, nothing handed over, no last export: " + (r.stopped ?? "not stopped (handed " + r.handed + ")").slice(-140));
+      } finally { cleanup(r); }
+    }
+    {
+      // (a document exactly at the cap is taken: the cap is "over", not "at")
+      const w = await seeded(), cap = Math.max(...Object.values(sizes));
+      const r = await exportNow(w, { hooks: { caps: { doc: cap } } });
+      try { check(!r.stopped && r.handed === true && r.sink === "opfs", "documents exactly at the document cap (" + cap + " bytes) are exported, and handed over: " + (r.stopped ?? "handed " + r.handed)); } finally { cleanup(r); }
+    }
   }
 
   // ---- the workspace in memory made as the real one, where the export reads it (the review backlog of Dec 14 2026)
