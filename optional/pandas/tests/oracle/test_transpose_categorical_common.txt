@@ -72,3 +72,7 @@ i cat + b cat | iloc object ['np.int64(0)', 'np.True_'] | T ['object', 'object']
 i cat + f cat | iloc float64 ['1.0', '2.0'] | T ['float64', 'float64'] np.float64(2.0)
 s cat + str | str str object ['x', 'a']
 s cat + s cat | str str object ['x', 'a']
+i cat nan + int | apply ['np.int64(10)', 'np.int64(20)']
+f cat nan + int | apply ['np.float64(10.0)', 'np.float64(20.0)']
+i cat + int | apply ['np.int64(10)', 'np.int64(20)']
+s cat + str | apply ["'a'", "'b'"]

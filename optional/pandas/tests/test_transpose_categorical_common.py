@@ -39,3 +39,10 @@ for name, df in {"i cat + b cat": pd.DataFrame({"a": pd.Categorical([0, 1]), "b"
 for name, df in {"s cat + str": pd.DataFrame({"c": pd.Categorical(["x", "y"]), "s": ["a", "b"]}),
                  "s cat + s cat": pd.DataFrame({"c": pd.Categorical(["x", "y"]), "s": pd.Categorical(["a", "b"])})}.items():
     print(name, "|", df.iloc[0].dtype, df.loc[1].dtype, df.T[0].dtype, df.iloc[0].tolist())
+# (apply's rows, which pandas takes from the whole frame's values: an integer categorical's missing value leaves
+# the other columns' integers as they are; pandas' row is int64 there, its NaN cast to an integer, Sagebrush's object)
+for name, df in {"i cat nan + int": pd.DataFrame({"c": pd.Categorical([1, None]), "id": [10, 20]}),
+                 "f cat nan + int": pd.DataFrame({"c": pd.Categorical([1.5, None]), "id": [10, 20]}),
+                 "i cat + int": pd.DataFrame({"c": pd.Categorical([1, 2]), "id": [10, 20]}),
+                 "s cat + str": pd.DataFrame({"c": pd.Categorical(["x", "y"]), "id": ["a", "b"]})}.items():
+    print(name, "| apply", df.apply(lambda r: repr(r["id"]), axis=1).tolist())

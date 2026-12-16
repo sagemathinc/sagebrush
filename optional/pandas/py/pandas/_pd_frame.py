@@ -70,9 +70,10 @@ def _promoted(ds, floats_first=False):
     return r
 
 
-def _common_dtype(cols, row=None):
+def _common_dtype(cols, row=None, refuse=True):
     """The dtype of a row (or a transposed column) across columns; row: the position of the one row read (iloc,
-    loc), else the whole frame's (transpose)."""
+    loc), else the whole frame's (transpose; refuse=False: apply's rows, which pandas takes from the whole frame's
+    values)."""
     ds = [c.dtype for c in cols]
     if not ds:
         return "object"
@@ -85,22 +86,23 @@ def _common_dtype(cols, row=None):
         # common dtype of the categories' dtypes and the other columns' (issue #15481))
         ds = cats
         if all(d is STR for d in ds):
-            # (str categories with str columns: one row read is str; the transpose is object, pandas' values)
-            return STR if row is not None else "object"
+            # (str categories with str columns: a row read (or apply's) is str; the transpose is object, pandas' values)
+            return STR if row is not None or not refuse else "object"
         if all(d in INTS or d in FLOATS for d in ds) or all(d == "bool" for d in ds):
             d = ds[0] if all(d == ds[0] for d in ds) else str(np.result_type(*ds))
             if d in FLOATS:
                 return d
             gaps = [c for c in cols if isinstance(c, CT.CatColumn)
-                    and (c.isna().any() if row is None else bool(c.isna()[row]))]
+                    and (c.isna().any() if row is None else int(c._pd_codes[row]) < 0)]
             if not gaps:
                 return d
             if row is not None:
                 # (one row read, a categorical's value missing there: pandas' row is float64 for integers, object
                 # for bools, the NaN kept)
                 return "float64" if d in INTS else "object"
-            if d == "bool":
-                # (the whole frame, a bool categorical with a missing value: object, as before)
+            if d == "bool" or not refuse:
+                # (the whole frame, a bool categorical with a missing value, or apply's rows with an integer one
+                # (pandas casts its NaN to the integer, the other columns' values kept): object, as before)
                 return "object"
             # (the whole frame: pandas casts the categorical's missing values to the integer dtype, with numpy's
             # invalid-cast warning, a value that isn't one: refused)
@@ -1147,10 +1149,11 @@ class DataFrame(object):
             self._pd_shared = out._pd_shared = _SHARED_LAYOUT_UNKNOWN if unknown else True
         return out
 
-    def _pd_row_series(self, i, cols=None):
+    def _pd_row_series(self, i, cols=None, d=None):
         js = list(range(len(self._pd_cols))) if cols is None else cols
         sel = [self._pd_cols[j] for j in js]
-        d = _common_dtype(sel, i)
+        if d is None:
+            d = _common_dtype(sel, i)
         return Series._pd_new(_column_of(_row_values(sel, i, d), d), self._pd_columns._pd_take(js), self._pd_index[i])
 
     def _pd_select(self, rows, rscalar, cols, cscalar, rows_slice=False):
@@ -1305,8 +1308,10 @@ class DataFrame(object):
             # (the check's common case inline, as there is a call per row: the same objects, names and writes)
             cols, each, writes, columns, cname, rows, rname = state
             results = []
+            # (each row in the whole frame's dtype, as pandas takes apply's rows from its values)
+            d = _common_dtype(self._pd_cols, None, refuse=False)
             for i in range(len(self)):
-                results.append(func(self._pd_row_series(i), *args, **kwargs))
+                results.append(func(self._pd_row_series(i, None, d), *args, **kwargs))
                 if not (self._pd_cols is cols and self._pd_columns is columns and self._pd_index is rows
                         and columns._pd_name is cname and rows._pd_name is rname and cols == each
                         and sum(map(_WRITES, cols)) == writes):
