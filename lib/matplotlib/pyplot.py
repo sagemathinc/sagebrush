@@ -20,6 +20,7 @@ Jupyter); on the command line show() writes an SVG file and prints its path.
 import math
 import operator
 import os
+import sys as _sys
 import re as _re
 from collections.abc import Sequence as _Sequence
 from _graphics import image_rgba as _image_rgba, png_url as _png_url, rgb_bytes as _rgb
@@ -515,22 +516,78 @@ def _list(v, keep_none=False):
         return [v]
     tolist = getattr(v, "tolist", None)
     if tolist is not None:
+        _object_elements(v)
         v = tolist()
         if not isinstance(v, list):
             # (a 0-d array: its one value)
             v = [v]
-    return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else _coord(t) for t in v]
+    return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else _one_float(t) for t in v]
 
 
-def _coord(t):
-    """a plotted coordinate as a float; a date or a datetime refused: matplotlib converts it on a date axis (days
-    since rcParams['date.epoch'], with date ticks and labels), which Sagebrush doesn't have yet, so a date's own
-    float() (a subclass's __float__) is never taken for its place"""
+def _object_elements(v):
+    # (an object array's elements as NumPy's cast to float takes them, float() of each, in order: an array of one
+    # or more dimensions among them, of one element too, is NumPy's 'setting an array element with a sequence', a
+    # Python complex float()'s TypeError; a 0-d array, or a NumPy complex scalar (its real part, with its
+    # ComplexWarning), is converted)
+    if getattr(getattr(v, "dtype", None), "kind", None) != "O":
+        return
+    import numpy as np
+    for t in v.ravel().tolist():
+        if isinstance(t, np.ndarray) and t.ndim:
+            raise ValueError("setting an array element with a sequence.")
+        if type(t) is complex:
+            raise TypeError("float() argument must be a string or a real number, not 'complex'")
+
+
+def _one_float(t):
+    # (a value as Matplotlib's asarray(..., float) takes it: a one-element NumPy array (only an ndarray: another
+    # object, one with ndim and size attributes, or one whose size raises, is an element of an object array there,
+    # which float() converts, never asked its size) as its one value, NumPy 2.5's float() refusing an array not
+    # 0-d; a complex value as its real part, with NumPy's ComplexWarning for the cast)
+    if type(t) is float:
+        return t
     import datetime as _dt
     if isinstance(t, _dt.date):
+        # (a date refused, never processed as its own float() (a subclass's __float__): matplotlib converts it on a
+        # date axis (days since rcParams['date.epoch'], with date ticks and labels), which Sagebrush doesn't have yet)
         raise NotImplementedError("dates as coordinates (matplotlib's date axes, matplotlib.dates) are not supported by "
                                   "Sagebrush's matplotlib yet")
+    np = _sys.modules.get("numpy")
+    if np is not None and isinstance(t, np.ndarray) and t.ndim and t.size == 1:
+        t = t.reshape(-1)[0]
+    if type(t) is complex:
+        import warnings
+        import numpy
+        warnings.warn("Casting complex values to real discards the imaginary part", numpy.exceptions.ComplexWarning,
+                      stacklevel=3)
+        return t.real
     return float(t)
+
+
+def _elem_float(v):
+    """float() of a value as matplotlib's float arrays take it: a one-element NumPy array (a row of a column array) as
+    its one value, since NumPy 2.5's float() refuses an array that isn't 0-d; anything else float() itself"""
+    np = _sys.modules.get("numpy")
+    if np is not None and isinstance(v, np.ndarray) and v.ndim and v.size == 1:
+        v = v.reshape(-1)[0]
+    return float(v)
+
+
+def _scatter_size(v):
+    """v's size as scatter's np.ma.ravel(v).size: an array's, a number's 1, a flat list's length; None where
+    unknown here (a list of rows or arrays, another object), which no size check refuses"""
+    np = _sys.modules.get("numpy")
+    if np is not None and isinstance(v, np.ndarray):
+        return v.size
+    if isinstance(v, (int, float)):
+        return 1
+    if isinstance(v, (list, tuple)) and not any(isinstance(t, (list, tuple)) or hasattr(t, "__len__") or hasattr(t, "ndim") for t in v):
+        return len(v)
+    return None
+
+
+def _finite_or_none(f):
+    return f if math.isfinite(f) else None
 
 
 def _given_values(v):
@@ -539,6 +596,7 @@ def _given_values(v):
         return [v]
     tolist = getattr(v, "tolist", None)
     if tolist is not None:
+        _object_elements(v)
         v = tolist()
         if not isinstance(v, list):
             return [v]
@@ -724,9 +782,9 @@ class Line2D:
         xg, yg = self.get_xdata(True), self.get_ydata(True)
         _homogeneous(xg)
         _homogeneous(yg)
-        # (a date refused, as _coord refuses one: never processed as its own float())
-        x = [math.nan if v is None else _coord(v) for v in _flat(xg)]
-        y = [math.nan if v is None else _coord(v) for v in _flat(yg)]
+        # (a date refused, as _one_float refuses one: never processed as its own float())
+        x = [math.nan if v is None else _one_float(v) for v in _flat(xg)]
+        y = [math.nan if v is None else _one_float(v) for v in _flat(yg)]
         _broadcast(len(x), len(y))
         if len(x) == 1:
             x = x * len(y)
@@ -770,7 +828,7 @@ class Line2D:
         had, before = "_xgiven" in p.__dict__, p.__dict__.get("_xgiven")
         p._xgiven = _given_values(x)
         try:
-            p.xs = [None if v is None or not math.isfinite(float(v)) else float(v) for v in _flat(p._xgiven)]
+            p.xs = [None if v is None else _finite_or_none(_one_float(v)) for v in _flat(p._xgiven)]
         except BaseException:
             if had:
                 p._xgiven = before
@@ -789,7 +847,7 @@ class Line2D:
         had, before = "_ygiven" in p.__dict__, p.__dict__.get("_ygiven")
         p._ygiven = _given_values(y)
         try:
-            p.ys = [None if v is None or not math.isfinite(float(v)) else float(v) for v in _flat(p._ygiven)]
+            p.ys = [None if v is None else _finite_or_none(_one_float(v)) for v in _flat(p._ygiven)]
         except BaseException:
             if had:
                 p._ygiven = before
@@ -3379,6 +3437,11 @@ class Axes:
 
     def scatter(self, x, y, s=None, c=None, marker=None, cmap=None, alpha=None, label=None,
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
+        # (Matplotlib's size check, before any value is converted: x and y of different sizes are refused, never
+        # truncated to the shorter)
+        nx, ny = _scatter_size(x), _scatter_size(y)
+        if nx is not None and ny is not None and nx != ny:
+            raise ValueError("x and y must be the same size")
         xs, ys = _list(x), _list(y)
         n = len(xs)
         from matplotlib.colors import _iterable
@@ -4152,7 +4215,7 @@ class Axes:
             raise ValueError("x and y can be no greater than 2D, but have shapes %s and %s" % (sx, sy))
         n = len(xv)
         every = _errorevery_mask(n, errorevery)
-        xs, ys = [float(v) for v in xv], [float(v) for v in yv]
+        xs, ys = [_elem_float(v) for v in xv], [_elem_float(v) for v in yv]
         none = isinstance(fmt, str) and fmt.lower() == "none"
         fcolor, marker, ls = _parse_fmt(fmt) if not none else (None, None, None)
         col = self._color(color or fcolor)
@@ -4265,8 +4328,10 @@ class Axes:
                 low = [add(d, -(1 - int(l)), a) for d, l, a in zip(dep, lo, elo)]
                 high = [add(d, 1 - int(u), b) for d, u, b in zip(dep, up, ehi)]
             idx = [i for i in range(n) if every[i]]
-            segs = [((float(indep[i]), float(low[i])), (float(indep[i]), float(high[i]))) if axis == "y" else
-                    ((float(low[i]), float(indep[i])), (float(high[i]), float(indep[i]))) for i in idx]
+            segs = [((_elem_float(indep[i]), _elem_float(low[i])), (_elem_float(indep[i]), _elem_float(high[i])))
+                    if axis == "y" else
+                    ((_elem_float(low[i]), _elem_float(indep[i])), (_elem_float(high[i]), _elem_float(indep[i])))
+                    for i in idx]
             # (an end not finite is left out of its bar, as matplotlib's masked vertex: one end left, or none)
             segs = [tuple(q for q in s if all(math.isfinite(v) for v in q)) for s in segs]
             sx, sy = [], []
