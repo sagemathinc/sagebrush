@@ -272,6 +272,7 @@ case("param.Series.sum-min_count", lambda: s.sum(min_count=1))
 case("param.Series.sum-axis", lambda: s.sum(axis=1))
 case("param.DataFrame.sum-axis1-str", lambda: dfs.sum(axis=1))
 case("param.DataFrame.sum-axis1-unsigned", lambda: pd.DataFrame({"a": np.array([255], dtype="uint8"), "b": np.array([2], dtype="uint8")}).sum(axis=1))
+case("param.DataFrame.mean-axis1-str", lambda: dfs.mean(axis=1))
 # (axis=None, over both axes: datetime and category columns, missing values among mixed dtypes, and the mean of
 # object values that are neither numbers nor str)
 case("param.DataFrame.sum-axis-none-datetime", lambda: pd.DataFrame({"a": [1, 2], "d": sdt}).sum(axis=None))
