@@ -6355,7 +6355,8 @@ def _axes_key(k):
         return ("b", bool(k))
     if isinstance(k, int):
         return ("i", int.__index__(k))
-    if isinstance(k, (list, tuple)) or getattr(k, "ndim", 0):
+    # (a list or tuple subclass with __index__ is that one index, as numpy reads it)
+    if isinstance(k, (list, tuple)) and not hasattr(type(k), "__index__") or getattr(k, "ndim", 0):
         raise TypeError("sagebrush: a subplots array is indexed only by integers, slices, booleans, '...' and None "
                         "here, not by %r (numpy's fancy indexing isn't supported)" % (k,))
     if hasattr(type(k), "__index__"):
@@ -6488,7 +6489,79 @@ class _AxesArray:
         single = not dims and not ell and not bools and all(k[0] == "i" for k in ks)
         return tuple(dims), cells, single, bool(bools)
 
+    @staticmethod
+    def _take(seq, i):
+        # (a list of indices picks those items in that order, negative ones from the end; a list of bools as long as
+        # seq picks where it is True, as numpy's integer and boolean array indexing; an index out of range is
+        # numpy's IndexError. The list is read as numpy.asarray reads it: bools (numpy's too) alone are a mask, with
+        # an int they are 0 and 1; a Python int from 2**63 to 2**64 - 1 or a numpy.uint64 makes the array uint64,
+        # whose indices wrap to intp (2**64 - 1 is -1), and uint64 with a signed int is float64; a float or any
+        # other object is no integer array, numpy's IndexError)
+        n = len(seq)
+        bad = IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or "
+                         "boolean arrays are valid indices")
+        import sys
+        np = sys.modules.get("numpy")  # (no numpy scalar can be in the list unless numpy was imported)
+        kinds, vals = set(), []
+        for j in i:
+            if isinstance(j, (list, tuple)) or getattr(j, "ndim", 0):
+                raise TypeError("a nested list or array as an index of a subplots array is not supported")
+            # (a numpy scalar's kind is its type's; a `dtype` attribute on anything else, an int subclass too, is
+            # not looked at, as numpy.asarray reads it)
+            if np is not None and isinstance(j, np.generic):
+                if isinstance(j, np.bool_):
+                    k = "b"
+                elif isinstance(j, np.uint64):
+                    k = "u64"
+                elif isinstance(j, np.unsignedinteger):
+                    k = "u"
+                elif isinstance(j, np.signedinteger):
+                    k = "i"
+                else:
+                    raise bad
+                v = int(j)
+            elif isinstance(j, bool):
+                k, v = "b", int(j)
+            elif isinstance(j, int):
+                v = int(j)
+                if -2**63 <= v < 2**63:
+                    k = "i"
+                elif 0 <= v < 2**64:
+                    k = "u64"
+                else:
+                    raise bad
+            else:
+                raise bad
+            kinds.add(k)
+            vals.append(v)
+        if kinds == {"b"}:
+            if len(vals) != n:
+                raise IndexError("boolean index did not match indexed array along axis 0; size of axis is %d but size "
+                                 "of corresponding boolean axis is %d" % (n, len(vals)))
+            return [x for x, b in zip(seq, vals) if b]
+        if "u64" in kinds and "i" in kinds:
+            raise bad
+        out = []
+        for j in vals:
+            if j >= 2**63:
+                j -= 2**64
+            if not -n <= j < n:
+                raise IndexError("index %d is out of bounds for axis 0 with size %d" % (j, n))
+            out.append(seq[j])
+        return out
+
     def __getitem__(self, i):
+        # (a list, one not an index itself, picks along the first axis by position or by a mask, numpy's integer or
+        # boolean array indexing: the picked blocks in that order, a copy as numpy's)
+        if isinstance(i, list) and not hasattr(type(i), "__index__"):
+            if not self._shape:
+                raise IndexError("too many indices for array: array is 0-dimensional, but 1 were indexed")
+            block = 1
+            for d in self._shape[1:]:
+                block *= d
+            picks = self._take(range(self._shape[0]), i)
+            vals = [r[c] for j in picks for r, c in self._cells[j * block:(j + 1) * block]]
+            return _AxesArray._of((len(picks),) + self._shape[1:], [(vals, k) for k in range(len(vals))])
         shape, cells, single, copy = self._select(i)
         if single:
             r, c = cells[0]
@@ -6548,6 +6621,41 @@ class _AxesArray:
         if not self._shape:
             raise TypeError("len() of unsized object")
         return self._shape[0]
+
+    def __str__(self):
+        # (as print shows numpy's object array of Axes, what matplotlib's subplots returns: each item's repr, an axis in
+        # brackets, rows wrapped at 75 columns, [] when empty; a 0-d one its item's str)
+        if not self._shape:
+            return str(self._flat()[0])
+        if not self._cells:
+            return "[]"
+        words = [repr(x) for x in self._flat()]
+        shape = self._shape
+
+        def fmt(pos, axis, indent, width):
+            left = len(shape) - axis
+            if not left:
+                return words[pos]
+            step = 1
+            for d in shape[axis + 1:]:
+                step *= d
+            inner, n = indent + " ", shape[axis]
+            if left == 1:
+                out, line = "", indent
+                for k in range(n):
+                    word = fmt(pos + k * step, axis + 1, inner, width - 1)
+                    # (each item leaves room for the ']' that closes its row)
+                    if len(line) + len(word) > width - 1 and len(line) > len(indent):
+                        out, line = out + line.rstrip() + "\n", indent
+                    line += word + (" " if k < n - 1 else "")
+                out += line
+            else:
+                out = (("\n" * (left - 1)) + indent).join(fmt(pos + k * step, axis + 1, inner, width - 1)
+                                                         for k in range(n))
+                out = indent + out
+            return "[" + out[len(indent):] + "]"
+
+        return fmt(0, 0, " ", 75)
 
     @property
     def flat(self):
