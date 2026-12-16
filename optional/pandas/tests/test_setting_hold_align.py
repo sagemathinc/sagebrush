@@ -580,3 +580,70 @@ for name, make, key in [
 # (by one label, rows that get no missing value: set as int64)
 case("r6.one-column.sub-label-no-missing.part", after(lambda: dsub()[["a"]], "loc", (["x", "y"], "a"),
                                                        S([5.0, 6.0], index=["x", "y"])))
+
+
+# (round 6, Codex's derived-frame search. A Series set by rows alone into a frame of int64 columns pandas holds in one
+# block: aligned on the rows, then each row of the block takes those values, one per column; a float Series is held
+# where its aligned values are whole numbers, the block becomes float64 for a missing one, and a fraction is refused,
+# nothing written. Witness 1's constructor frame; its derived frames refuse: test_unsupported's setting.derived-*)
+def dsq():
+    return D({"x": [1, 2], "y": [3, 4]})
+
+
+for vname, value in [("floats", lambda: S([8., 9.])), ("floats-shifted", lambda: S([8., 9.], index=[1, 2])),
+                     ("fraction", lambda: S([8.5, 9.])), ("nan-fraction", lambda: S([np.nan, 8.5])),
+                     ("one-float", lambda: S([8.])), ("ints-shifted", lambda: S([8, 9], index=[1, 2]))]:
+    for kname, key in [("loc-rows", [0, 1]), ("loc-all", slice(None)), ("loc-mask", [True, True])]:
+        case("r7.int-block-rows.%s.%s" % (vname, kname), after(dsq, "loc", key, value()))
+case("r7.int-block-rows.three-rows.floats", after(lambda: D({"x": [1, 2, 3], "y": [3, 4, 5]}), "loc", [0, 1], S([8., 9.])))
+case("r7.int-block-rows.three-rows.floats-shifted",
+     after(lambda: D({"x": [1, 2, 3], "y": [3, 4, 5]}), "loc", [0, 1], S([8., 9.], index=[1, 2])))
+case("r7.int-block-rows.three-columns.floats",
+     after(lambda: D({"x": [1, 2], "y": [3, 4], "z": [5, 6]}), "loc", [0, 1], S([8., 9.])))
+case("r7.int-block-rows.three-columns.fraction",
+     after(lambda: D({"x": [1, 2], "y": [3, 4], "z": [5, 6]}), "loc", [0, 1], S([8.5, 9.])))
+# (the block upcast to float64 stays one block: a second Series is again one row per position)
+def dsq_upcast():
+    f = dsq()
+    f.loc[[0, 1]] = S([8., 9.], index=[1, 2])
+    return f
+
+
+case("r7.int-block-rows.upcast-then-floats", after(dsq_upcast, "loc", [0, 1], S([5., 6.])))
+case("r7.int-block-rows.added.floats", after(dadded, "loc", [0, 1], S([8., 9.])))
+case("r7.int-block-rows.added.floats-shifted", after(dadded, "loc", [0, 1], S([8., 9.], index=[1, 2])))
+
+
+# (one value for both rows of one column by .iloc: broadcast where pandas holds the frame in one block, its ValueError
+# where it holds the columns in blocks of their own (a horizontal concat and what keeps its blocks: assign, an
+# operation, astype of a dict, a shallow copy, rename), nothing written. Witness 2; a frame whose layout Sagebrush
+# can't tell refuses: test_unsupported's setting.derived-*)
+def dconcat():
+    return pd.concat([D({"x": [1, 2]}), D({"y": [3, 4]})], axis=1)
+
+
+for name, make in [("ctor", dsq), ("added", dadded), ("concat", dconcat), ("concat-assign", lambda: dconcat().assign(y=[3, 4])),
+                   ("concat-plus-0", lambda: dconcat() + 0), ("concat-astype-dict", lambda: dconcat().astype({"x": "int64"})),
+                   ("concat-shallow-copy", lambda: dconcat().copy(deep=False)),
+                   ("concat-rename", lambda: dconcat().rename(columns={"x": "x"}))]:
+    case("r7.iloc-one-value.%s" % name, after(make, "iloc", (slice(None), 0), S([8])))
+
+
+# (a Series with a missing value set by one column label into some rows of a one-column int64 frame whose data no
+# other object holds: upcast to float64. Witness 3's frames built from fresh data; those holding another frame's
+# data refuse: test_unsupported's setting.derived-*)
+def fresh_one(make):
+    def run():
+        f = D({"x": [1, 2, 3], "y": [4, 5, 6]})
+        g = make(f)
+        try:
+            g.loc[[0, 1], "x"] = S([8., 9.], index=[1, 2])
+        except Exception as e:
+            return "%s: %s | %s | source %s" % (type(e).__name__, e, state(g), state(f))
+        return "%s | source %s" % (state(g), state(f))
+    return run
+
+
+case("r7.one-column-missing.ctor", fresh_one(lambda f: D({"x": [1, 2, 3]})))
+case("r7.one-column-missing.dict-of-series", fresh_one(lambda f: D({"x": f["x"]})))
+case("r7.one-column-missing.series-copied", fresh_one(lambda f: D(f["x"], copy=True)))

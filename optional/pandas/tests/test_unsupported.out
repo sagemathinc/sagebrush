@@ -727,3 +727,61 @@ dtype: int64
 !! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
 == setting.shared-one-column-missing
 !! NotImplementedError: pandas.DataFrame.loc[rows, column] = a Series with missing values into the int64 column of a one-column frame that shares its data with another (pandas' result depends on whether that frame is still alive) is not in Sagebrush's pandas 0.x subset
+== setting.derived-copy.rows-floats
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-copy.rows-floats.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-copy.rows-floats-shifted
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-copy.rows-floats-shifted.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-plus-0.rows-floats
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-plus-0.rows-floats.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-plus-0.rows-floats-shifted
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-plus-0.rows-floats-shifted.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-groupby-sum.rows-floats
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-groupby-sum.rows-floats.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-groupby-sum.rows-floats-shifted
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-groupby-sum.rows-floats-shifted.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-rename.rows-floats
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-rename.rows-floats.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-rename.rows-floats-shifted
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-rename.rows-floats-shifted.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-transpose.rows-floats
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-transpose.rows-floats.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-transpose.rows-floats-shifted
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-transpose.rows-floats-shifted.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-concat-groupby-sum.iloc-one-value
+!! NotImplementedError: pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-concat-groupby-sum.iloc-one-value.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-assign-live.one-column-missing
+!! NotImplementedError: pandas.DataFrame.loc[rows, column] = a Series with missing values into the int64 column of a one-column frame that shares its data with another (pandas' result depends on whether that frame is still alive) is not in Sagebrush's pandas 0.x subset
+== setting.derived-assign-live.one-column-missing.state
+"refused | 'x': [4, 5, 6] int64"
+== setting.derived-series-frame.one-column-missing
+!! NotImplementedError: pandas.DataFrame.loc[rows, column] = a Series with missing values into the int64 column of a one-column frame that shares its data with another (pandas' result depends on whether that frame is still alive) is not in Sagebrush's pandas 0.x subset
+== setting.derived-series-frame.one-column-missing.state
+"refused | 'x': [1, 2, 3] int64"
+== setting.derived-select-setitem.one-column-missing
+!! NotImplementedError: pandas.DataFrame.loc[rows, column] = a Series with missing values into the int64 column of a one-column frame that shares its data with another (pandas' result depends on whether that frame is still alive) is not in Sagebrush's pandas 0.x subset
+== setting.derived-select-setitem.one-column-missing.state
+"refused | 'x': [4, 5, 6] int64"
+== setting.derived-live-source.state
+"'x': [1, 2, 3] int64, 'y': [4, 5, 6] int64"

@@ -624,3 +624,70 @@ def _shared_one_column():
 
 
 case("setting.shared-one-column-missing", _shared_one_column)
+
+
+# (round 6, Codex's derived-frame search: a write whose answer in pandas depends on whether it holds the frame in
+# one block (or on another object holding its data), into a frame derived from another, where Sagebrush can't prove
+# the layout: refused, nothing written. Each refusal's .state row records the frame after it: values and dtypes kept)
+def _state(g):
+    return ", ".join("%r: %r %s" % (c, g[c].tolist(), g[c].dtype) for c in g.columns)
+
+
+def _derived(make, write):
+    def run():
+        g = make()
+        write(g)
+        return _state(g)
+
+    def after():
+        g = make()
+        try:
+            write(g)
+        except NotImplementedError:
+            return "refused | " + _state(g)
+        return "written | " + _state(g)
+    return run, after
+
+
+def _sq():
+    return pd.DataFrame({"x": [1, 2], "y": [3, 4]})
+
+
+def _concat():
+    return pd.concat([pd.DataFrame({"x": [1, 2]}), pd.DataFrame({"y": [3, 4]})], axis=1)
+
+
+def _rows(value):
+    return lambda g: g.loc.__setitem__([0, 1], value())
+
+
+_live = pd.DataFrame({"x": [1, 2, 3], "y": [4, 5, 6]})
+
+
+def _select_set():
+    g = _live[["x"]]
+    g["x"] = _live["y"]
+    return g
+
+
+_DERIVED = [("copy", lambda: _sq().copy()), ("plus-0", lambda: _sq() + 0),
+            ("groupby-sum", lambda: pd.DataFrame({"k": [0, 1], "x": [1, 2], "y": [3, 4]}).groupby("k").sum()),
+            ("rename", lambda: pd.DataFrame({"a": [1, 2], "b": [3, 4]}).rename(columns={"a": "x", "b": "y"})),
+            ("transpose", lambda: pd.DataFrame([[1, 2], [3, 4]], index=["x", "y"]).T)]
+_CASES = []
+for _name, _make in _DERIVED:
+    _CASES.append(("%s.rows-floats" % _name, _make, _rows(lambda: pd.Series([8., 9.]))))
+    _CASES.append(("%s.rows-floats-shifted" % _name, _make, _rows(lambda: pd.Series([8., 9.], index=[1, 2]))))
+_CASES += [("concat-groupby-sum.iloc-one-value", lambda: _concat().groupby(level=0).sum(),
+            lambda g: g.iloc.__setitem__((slice(None), 0), pd.Series([8]))),
+           ("assign-live.one-column-missing", lambda: _live[["x"]].assign(x=_live["y"]),
+            lambda g: g.loc.__setitem__(([0, 1], "x"), pd.Series([8., 9.], index=[1, 2]))),
+           ("series-frame.one-column-missing", lambda: pd.DataFrame(_live["x"]),
+            lambda g: g.loc.__setitem__(([0, 1], "x"), pd.Series([8., 9.], index=[1, 2]))),
+           ("select-setitem.one-column-missing", _select_set,
+            lambda g: g.loc.__setitem__(([0, 1], "x"), pd.Series([8., 9.], index=[1, 2])))]
+for _name, _make, _write in _CASES:
+    _run, _after = _derived(_make, _write)
+    case("setting.derived-%s" % _name, _run)
+    case("setting.derived-%s.state" % _name, _after)
+case("setting.derived-live-source.state", lambda: _state(_live))

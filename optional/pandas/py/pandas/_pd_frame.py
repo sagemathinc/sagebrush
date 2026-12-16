@@ -391,9 +391,11 @@ class DataFrame(object):
         else:
             one = not (isinstance(data, dict) and copy is False)
             if one:
-                # (built in one go and consolidated: one block per dtype, provably)
+                # (built in one go and consolidated: one block per dtype, provably; but a frame of a Series not
+                # copied holds the Series' data, which another object may share: layout not known)
                 self._pd_split = False
-                self._pd_mark_layout()
+                if not (isinstance(data, Series) and copy is not True):
+                    self._pd_mark_layout()
         if one:
             self._pd_block = tuple(self._pd_cols)
         elif isinstance(data, dict) and copy is False:
@@ -2019,8 +2021,9 @@ class DataFrame(object):
             p = self._pd_columns._pd_positions(label)
         except KeyError:
             p = None
-        # (the new column is a block of its own beside the others)
-        known = self._pd_layout_known()
+        # (the new column is a block of its own beside the others. The layout stays known only where it was: a
+        # frame derived from another, even of one column, stays not known)
+        known = self._pd_layout is not None and self._pd_layout_known()
         groups = list(self._pd_groups())
         fresh = max(groups) + 1 if groups else 0
         if p is None:
@@ -2071,6 +2074,19 @@ class DataFrame(object):
             return False
         return True
 
+    def _pd_in_one_go(self, value):
+        """Whether pandas sets value into this frame in one go (_pd_single_block) rather than column by column:
+        never where Sagebrush knows the frame is held in several blocks (_pd_split); refused where that depends on a
+        layout Sagebrush can't prove (a frame derived from another: _pd_layout_known)."""
+        if not self._pd_single_block(value) or self._pd_held_split():
+            return False
+        if not self._pd_layout_known():
+            raise _unsupported("setting a value into one column of a frame derived from another, where pandas sets it "
+                               "in one go only if it holds the frame in one block (pandas' result depends on its "
+                               "internal block layout, which Sagebrush knows only for a frame as the constructor "
+                               "built it, then columns set by df[label] = value)")
+        return True
+
     def _pd_set(self, rows, cols, value, rs=False, cs=False, whole=False):
         # (cells written in place keep a known layout, except one column of a frame that shares its blocks, which
         # pandas copies out into a block of its own)
@@ -2117,7 +2133,7 @@ class DataFrame(object):
             col = self._pd_cols[cols[0]]
             if (r, c) == (1, 1):
                 value, one = value[0], True
-            elif self._pd_single_block(value):
+            elif self._pd_in_one_go(value):
                 if cs and r == 1 and c == nr:
                     value = value[0]
                 elif not cs and c == 1 and r == nr:
@@ -2140,7 +2156,7 @@ class DataFrame(object):
                 # (one value for all the rows: numpy broadcasts it where the frame's one block holds it, and a
                 # frame of one str column for all its rows (":"); column by column, only at a list of columns)
                 if len(vals) == 1 and nr and (one or not cs or col.dtype is STR and whole and len(self._pd_cols) == 1
-                                              or self._pd_single_block(value)):
+                                              or self._pd_in_one_go(value)):
                     n = nr
                 else:
                     raise ValueError("Must have equal len keys and value when setting with an iterable")
@@ -2426,6 +2442,13 @@ def _loc_series(f, key, rows, rs, cols, cs, value):
         raise ValueError("Incompatible indexer with Series")
     # (a frame pandas holds in several blocks sets column by column, each column aligning the Series itself)
     single = f._pd_single_block(value) and not f._pd_held_split()
+    ints = len(f._pd_cols) > 1 and all(isinstance(c.dtype, str) and c.dtype == "int64" for c in f._pd_cols)
+    if not single and not rs and not isinstance(key, tuple) and ints and not f._pd_held_split() and \
+            _hold_value(value).dtype.kind == "f":
+        # (rows alone into int64 columns pandas holds in one block: it aligns a float Series on the rows first and
+        # checks those values, not the Series: held where they are whole numbers, the block upcast to float64 where
+        # one is missing, else refused)
+        single = True
     # (pandas' answer depends on its block layout only where the frame would be one block that holds the value:
     # there Sagebrush answers only for a layout it can prove, and refuses for frames other methods derived)
     unproved = single and not f._pd_layout_known()
@@ -2459,9 +2482,21 @@ def _loc_series(f, key, rows, rs, cols, cs, value):
     if unproved and nc:
         raise _layout_unknown()
     if not isinstance(key, tuple) and single:
-        # (numpy broadcasts the values into the block's rows: one per column, or one for all)
+        # (numpy broadcasts the values into the block's rows: one per column, or one for all. An int64 block takes
+        # whole numbers, and becomes float64 for a missing value)
+        nan = ints and v.dtype.kind == "f" and bool(np.isnan(v).any())
+        if ints and v.dtype.kind == "f":
+            w = v[~np.isnan(v)]
+            if not bool(np.isfinite(w).all()) or bool((w != np.floor(w)).any()):
+                raise TypeError("Invalid value '%s' for dtype 'int64'" % (v,))
         if len(v) != nc and len(v) != 1:
             raise ValueError("setting an array element with a sequence.")
+        if nan and nr:
+            # (the block cast as a whole: still one block, its layout as known as it was)
+            known = f._pd_layout is not None and f._pd_layout_known()
+            f._pd_cols = [Column("float64", c._pd_values.astype(np.float64)) for c in f._pd_cols]
+            if known:
+                f._pd_mark_layout()
         return np.tile(v if len(v) == nc else np.repeat(v, nc), (nr, 1))
     out = np.empty((nr, nc), dtype=v.dtype)
     for k in range(nc):

@@ -1377,3 +1377,75 @@ dtype: object
 "TypeError: Invalid value '[nan nan nan nan]' for dtype 'int64' | {'a': [1, 2, 3, 4] int64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"
 == r6.one-column.sub-label-no-missing.part
 "{'a': [1, 5, 6, 4] int64} index=Index(['w', 'x', 'y', 'z'], dtype='str') columns=Index(['a'], dtype='str')"
+== r7.int-block-rows.floats.loc-rows
+"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.floats.loc-all
+"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.floats.loc-mask
+"{'x': [8, 8] int64, 'y': [9, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.floats-shifted.loc-rows
+"{'x': [nan, nan] float64, 'y': [8.0, 8.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.floats-shifted.loc-all
+"{'x': [nan, nan] float64, 'y': [8.0, 8.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.floats-shifted.loc-mask
+"{'x': [nan, nan] float64, 'y': [8.0, 8.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.fraction.loc-rows
+"TypeError: Invalid value '[8.5 9. ]' for dtype 'int64' | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.fraction.loc-all
+"TypeError: Invalid value '[8.5 9. ]' for dtype 'int64' | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.fraction.loc-mask
+"TypeError: Invalid value '[8.5 9. ]' for dtype 'int64' | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.nan-fraction.loc-rows
+"TypeError: Invalid value '[nan 8.5]' for dtype 'int64' | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.nan-fraction.loc-all
+"TypeError: Invalid value '[nan 8.5]' for dtype 'int64' | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.nan-fraction.loc-mask
+"TypeError: Invalid value '[nan 8.5]' for dtype 'int64' | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.one-float.loc-rows
+"{'x': [8.0, 8.0] float64, 'y': [nan, nan] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.one-float.loc-all
+"{'x': [8.0, 8.0] float64, 'y': [nan, nan] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.one-float.loc-mask
+"{'x': [8.0, 8.0] float64, 'y': [nan, nan] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.ints-shifted.loc-rows
+"{'x': [nan, nan] float64, 'y': [8.0, 8.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.ints-shifted.loc-all
+"{'x': [nan, nan] float64, 'y': [8.0, 8.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.ints-shifted.loc-mask
+"{'x': [nan, nan] float64, 'y': [8.0, 8.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.three-rows.floats
+"{'x': [8, 8, 3] int64, 'y': [9, 9, 5] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.three-rows.floats-shifted
+"{'x': [nan, nan, 3.0] float64, 'y': [8.0, 8.0, 5.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.three-columns.floats
+"ValueError: setting an array element with a sequence. | {'x': [1, 2] int64, 'y': [3, 4] int64, 'z': [5, 6] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y', 'z'], dtype='str')"
+== r7.int-block-rows.three-columns.fraction
+"TypeError: Invalid value '[8.5 9. ]' for dtype 'int64' | {'x': [1, 2] int64, 'y': [3, 4] int64, 'z': [5, 6] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y', 'z'], dtype='str')"
+== r7.int-block-rows.upcast-then-floats
+"{'x': [5.0, 5.0] float64, 'y': [6.0, 6.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.added.floats
+"{'x': [8, 9] int64, 'y': [8, 9] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.int-block-rows.added.floats-shifted
+"{'x': [nan, 8.0] float64, 'y': [nan, 8.0] float64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.iloc-one-value.ctor
+"{'x': [8, 8] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.iloc-one-value.added
+"ValueError: Must have equal len keys and value when setting with an iterable | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.iloc-one-value.concat
+"ValueError: Must have equal len keys and value when setting with an iterable | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.iloc-one-value.concat-assign
+"ValueError: Must have equal len keys and value when setting with an iterable | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.iloc-one-value.concat-plus-0
+"ValueError: Must have equal len keys and value when setting with an iterable | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.iloc-one-value.concat-astype-dict
+"ValueError: Must have equal len keys and value when setting with an iterable | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.iloc-one-value.concat-shallow-copy
+"ValueError: Must have equal len keys and value when setting with an iterable | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.iloc-one-value.concat-rename
+"ValueError: Must have equal len keys and value when setting with an iterable | {'x': [1, 2] int64, 'y': [3, 4] int64} index=RangeIndex(start=0, stop=2, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.one-column-missing.ctor
+"{'x': [nan, 8.0, 3.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x'], dtype='str') | source {'x': [1, 2, 3] int64, 'y': [4, 5, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.one-column-missing.dict-of-series
+"{'x': [nan, 8.0, 3.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x'], dtype='str') | source {'x': [1, 2, 3] int64, 'y': [4, 5, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
+== r7.one-column-missing.series-copied
+"{'x': [nan, 8.0, 3.0] float64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x'], dtype='str') | source {'x': [1, 2, 3] int64, 'y': [4, 5, 6] int64} index=RangeIndex(start=0, stop=3, step=1) columns=Index(['x', 'y'], dtype='str')"
