@@ -541,7 +541,8 @@ def _sorted_roots(g, digits=40):
 
 # ------------------------------------------------------------------ the fields
 
-class _AlgebraicField:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class _AlgebraicField(_ParentMethods):
     """QQbar, the field of algebraic numbers.
 
     EXAMPLES::
@@ -628,6 +629,16 @@ class _AlgebraicField:
             0
         """
         return _sa().Integer(0)
+
+    def base_ring(self):
+        """AA, for both QQbar and AA.
+
+        EXAMPLES::
+
+            sage: QQbar.base_ring(), AA.base_ring()
+            (Algebraic Real Field, Algebraic Real Field)
+        """
+        return AA
 
     def is_field(self, proof=True):
         """True.

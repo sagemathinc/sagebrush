@@ -1199,7 +1199,8 @@ def RealField(prec=53, sci_not=False, rnd="RNDN"):
     return _FIELDS[key]
 
 
-class RealField_:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class RealField_(_ParentMethods):
     """A real field with a given precision and rounding mode.
 
     EXAMPLES::
@@ -4309,7 +4310,7 @@ def ComplexNumber(s_real, s_imag=None, pad=0, min_prec=53):
     return ComplexField(prec)(*parts)
 
 
-class ComplexField_:
+class ComplexField_(_ParentMethods):
     """A complex field of a given precision.
 
     EXAMPLES::

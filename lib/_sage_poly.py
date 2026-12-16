@@ -616,7 +616,8 @@ def _derivative_count(args, gen, name):
     return k
 
 
-class PolynomialRing_:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class PolynomialRing_(_ParentMethods):
     """Univariate Polynomial Ring in x over ZZ or QQ.
 
     EXAMPLES::

@@ -65,7 +65,8 @@ def _ipow(x, n):
 
 # ------------------------------------------------------------------ RDF
 
-class RealDoubleField_:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class RealDoubleField_(_ParentMethods):
     """RDF: real numbers as machine doubles.
 
     EXAMPLES::
@@ -721,7 +722,7 @@ RDF = RealDoubleField_()
 
 # ------------------------------------------------------------------ CDF
 
-class ComplexDoubleField_:
+class ComplexDoubleField_(_ParentMethods):
     """CDF: complex numbers as pairs of doubles.
 
     EXAMPLES::

@@ -443,7 +443,162 @@ class Action:
 
 # ------------------------------------------------------------------ parents
 
-class Parent:
+class ParentMethods:
+    """Sage's generic parent methods, as defaults for every parent: Parent
+    and the families not yet migrated onto the model (design section 9) take
+    them as their last base class, so a family's own method always wins.
+
+    Each default is derived from what a family already has: its conversion
+    (`self(x)`), `characteristic()`, `is_field()`, `order()`, `gen()`,
+    `base_ring()`, `prec()`.  Coercion between parents not yet on the model is
+    read from their arithmetic: S coerces into self when an element of self
+    plus one of S lands in self, the legacy cross-family rule.
+
+    EXAMPLES::
+
+        sage: [(R.is_exact(), R.zero(), R.one(), R.cardinality()) for R in [GF(5), RDF]]
+        [(True, 0, 1, 5), (False, 0.0, 1.0, +Infinity)]
+        sage: GF(5)['x'].is_integral_domain(), Zmod(6)['x'].is_integral_domain()
+        (True, False)
+        sage: RDF.has_coerce_map_from(QQ), QQ['x'].has_coerce_map_from(RDF)
+        (True, False)
+    """
+
+    def _own_(self, name):
+        """Whether the family itself (not these defaults) defines name."""
+        for k in type(self).__mro__:
+            if k is ParentMethods:
+                return False
+            if name in k.__dict__:
+                return True
+        return False
+
+    def is_exact(self):
+        return not (self._own_("prec") or self._own_("precision"))
+
+    def zero(self):
+        return self(0)
+
+    def one(self):
+        return self(1)
+
+    def cardinality(self):
+        if self._own_("order"):
+            return self.order()
+        from _sage_expr import Infinity
+        if self.characteristic() == 0:
+            return Infinity
+        B = self.base_ring() if self._own_("base_ring") else self
+        if B is not self and B != self:
+            return Infinity   # a polynomial, series or fraction ring over a finite ring
+        raise NotImplementedError("the cardinality of %s is not available in sagebrush yet" % (self,))
+
+    def order(self):
+        return self.cardinality()
+
+    def is_finite(self):
+        if self.characteristic() == 0:
+            return False
+        from _sage_expr import Infinity
+        return self.cardinality() is not Infinity
+
+    def _real_or_complex_(self):
+        """'real' or 'complex' for a family of floating-point fields (RR,
+        RealField(p), CC, ComplexField(p), RDF, CDF), else None: until M3 puts
+        them on the model, not all of them say their characteristic."""
+        if not self._own_("prec"):
+            return None
+        s = str(self)
+        if s.startswith(("Real Field", "Real Double Field")):
+            return "real"
+        if s.startswith(("Complex Field", "Complex Double Field")):
+            return "complex"
+        return None
+
+    def characteristic(self):
+        if self._real_or_complex_():
+            return 0
+        B = self.base_ring()
+        if B is not self and B != self:
+            return B.characteristic()
+        raise NotImplementedError("the characteristic of %s is not available in sagebrush yet" % (self,))
+
+    def is_field(self, proof=True):
+        if self._real_or_complex_():
+            return True
+        raise NotImplementedError("whether %s is a field is not available in sagebrush yet" % (self,))
+
+    def gens(self):
+        if self._own_("gen"):
+            return (self.gen(),)
+        return (self.one(),)
+
+    def ngens(self):
+        return len(self.gens())
+
+    def base_ring(self):
+        if self._own_("prime_subfield"):
+            try:
+                return self.prime_subfield()   # GF(p^n) is a vector space over GF(p)
+            except Exception:
+                pass
+        if self._real_or_complex_() == "complex" and str(self).startswith("Complex Field"):
+            from _sage_real import RealField
+            return RealField(self.prec())      # ComplexField(p) over RealField(p); CDF is its own
+        return self
+
+    def is_integral_domain(self, proof=True):
+        if self.is_field():
+            return True
+        if self.is_finite():
+            return False   # a finite domain is a field
+        B = self.base_ring()
+        if B is not self and B != self:
+            return B.is_integral_domain()
+        return True
+
+    def has_coerce_map_from(self, S):
+        S = _as_parent(S)
+        if S is self:
+            return True
+        try:
+            if S == self:
+                return True
+        except Exception:
+            pass
+        if isinstance(S, Parent):
+            # ZZ and QQ: ZZ coerces into every ring; QQ into those of characteristic 0 whose
+            # base ring takes it (a field of their own, or a ring over one)
+            if S is _ZZ[0]:
+                return True
+            try:
+                if self.characteristic() != 0:
+                    return False
+            except Exception:
+                return False
+            B = self.base_ring()
+            if B is not self and B != self:
+                return B.has_coerce_map_from(S)
+        # a parent not yet on the model: read the legacy arithmetic, an element of self plus one of S
+        try:
+            a = S(1) if isinstance(S, type) else S.one()
+            return parent_of(self.one() + a) == self
+        except Exception:
+            return False
+
+    def coerce(self, x):
+        S = parent_of(x)
+        if S is self:
+            return x
+        if not self.has_coerce_map_from(S):
+            raise TypeError("no canonical coercion from %s to %s" % (_name(S), _name(self)))
+        return self(x)
+
+    def convert_map_from(self, S):
+        return Map(_as_parent(S), self, lambda x: self(x), kind="Conversion map")
+
+
+class Parent(ParentMethods):
     """A set with structure, whose elements know it (design section 3).
 
     The coercion data, everything discovery reads (`_coerce_map_from_`, the

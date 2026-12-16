@@ -1576,7 +1576,8 @@ def _rr_literal_edge(lit, f):
     return b
 
 
-class _RealField:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class _RealField(_ParentMethods):
     """RR, the real field with 53 bits of precision (Python floats).
 
     EXAMPLES::

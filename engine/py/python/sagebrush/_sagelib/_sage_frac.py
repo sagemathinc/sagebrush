@@ -26,13 +26,17 @@ def FractionField_(R):
     """
     k = id(R)
     if k not in _FIELDS:
+        if R.base_ring() is R:
+            # (a ring over itself, QQ or GF(p), isn't a polynomial ring: its own fraction field is not this)
+            raise TypeError("%r is not a polynomial ring" % (R,))
         if not _base_is_domain(R.base_ring()):
             raise TypeError("the fraction field of %r is not defined: its coefficients are not an integral domain" % (R,))
         _FIELDS[k] = _FractionField(R)
     return _FIELDS[k]
 
 
-class _FractionField:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class _FractionField(_ParentMethods):
     """The field of fractions of a univariate polynomial ring.
 
     EXAMPLES::

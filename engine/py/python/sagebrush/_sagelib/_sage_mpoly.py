@@ -366,7 +366,8 @@ def MPolynomialRing(base, n=None, names=None, order="degrevlex"):
     return _RINGS[key]
 
 
-class MPolynomialRing_:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class MPolynomialRing_(_ParentMethods):
     """A multivariate polynomial ring.
 
     EXAMPLES::

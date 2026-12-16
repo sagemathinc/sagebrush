@@ -5648,7 +5648,8 @@ _cc_predicates()
 
 
 
-class ComplexField_:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class ComplexField_(_ParentMethods):
     """The complex field CC (53 bits).
 
     EXAMPLES::
