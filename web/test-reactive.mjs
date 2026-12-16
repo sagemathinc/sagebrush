@@ -850,6 +850,23 @@ try {
     await removed6(factoryPath, initPath, `/${pkg}`);
   }
 
+  // round 9: an alias bound in another cell (shop = s9e.settings["shop"]) and changed in this one: the worker finds the
+  // dict reachable from the package. CPython 3.14.10, fresh Run all: 86, 2 86.
+  await fresh6();
+  await create("/s9e/__init__.py", 'settings = {"shop": {"rate": 1}}');
+  await create("/s9e/factory.py", 'import s9e\nprice = s9e.settings["shop"]["rate"] * 42');
+  await set(['import s9e\nshop = s9e.settings["shop"]', 'shop["rate"] = 2', "from s9e.factory import price\nprint(price)", 'print(s9e.settings["shop"]["rate"], price)']);
+  await run([0, 1, 2, 3]);
+  ok(!(await put("/s9e/factory.py", 'import s9e\nprice = s9e.settings["shop"]["rate"] * 43')).some(e => e.ran.length), "an alias from another cell: the edit runs no cell");
+  await staleCells([0, 1, 2, 3], "an alias from another cell: all four are stale");
+  await ev("sagebrush.notebook.setBudget(0); true");
+  const r9a = await run(2);
+  ok(JSON.stringify(r9a.ran) === "[0,1,2]" && (await out(2)) === "86", `an alias from another cell: Run on the importer runs the alias and the setter first (${JSON.stringify({ ran: r9a.ran, out: await out(2) })}; CPython 86)`);
+  await ev("document.querySelector('#runstale').click(); true");
+  await until("document.querySelector('#runstale').hidden", 5000);
+  ok((await out(3)) === "2 86", `an alias from another cell: Run stale matches Run all (${await out(3)}; CPython 2 86)`);
+  await removed6("/s9e/factory.py", "/s9e/__init__.py", "/s9e");
+
   // round 9: a writer or reader that only reads immutable package values is never a setter, however it passes them on
   // (Codex's narrow at df6ab959: `f.write(helpers.title)` ran the writer and overwrote the person's report.txt).
   // Reference: CPython 3.14.10, both CLI backends, the worker before round 8: only cell 2 runs, prints 43, the draft kept.
