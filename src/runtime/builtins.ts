@@ -8,9 +8,10 @@ import {
 } from "./object";
 import * as O from "./ops";
 import { takeCtrlC } from "./interrupt";
-import { repr, str, format, formatFixed, roundToDecimalMultiple } from "./format";
+import { repr, reprValue, asciiValue, str, format, formatFixed, roundToDecimalMultiple } from "./format";
 import * as Ty from "./types";
 import { documentBuiltin } from "./builtin-docs";
+import { cpCount } from "./strpos";
 
 const isInt = Number.isInteger;
 
@@ -58,7 +59,9 @@ Ty.method(streamType, "write", (s: StdStream, x: any) => {
   if (typeof x !== "string" && !isinstance(x, T.str)) raise(T.TypeError, `write() argument must be str, not ${typeName(x)}`);
   const t: string = typeof x === "string" ? x : unbox(x);
   s.write(t);
-  return t.length;
+  // (the count of code points written, as len(): an astral character is one, not its two UTF-16 units;
+  // cpCount, not cpLen, whose cache would keep a large payload alive after it is flushed)
+  return cpCount(t);
 });
 Ty.method(streamType, "flush", (s: StdStream) => (s.flush(), null));
 Ty.getset(streamType, "name", (s) => s.name);
@@ -549,7 +552,8 @@ function iterImpl(x: any, sentinel: any = undefined): any {
   // CPython's: iter(it) is it, type(iter(d)) its type, not a wrapper)
   const it = O.iter(x);
   if (it instanceof O.GenIter && it !== x) return it.g; // (a generator __iter__ returned)
-  return it instanceof O.ProtoIter ? it.o : it;
+  // (a builtin iterator's subclass instance itself, not the SlotIter that steps it: iter(z) is z)
+  return it instanceof O.ProtoIter ? it.o : it instanceof O.SlotIter ? it.it : it;
 }
 
 class CallableIter {
@@ -579,13 +583,26 @@ const chr = (i: any) => {
   return String.fromCodePoint(n);
 };
 const ord = (c: any) => {
-  if (typeof c === "string") {
-    const cs = [...c];
+  const s = unbox(c);
+  if (typeof s === "string") {
+    const cs = [...s];
     if (cs.length !== 1) raise(T.TypeError, `ord() expected a character, but string of length ${cs.length} found`);
     return cs[0].codePointAt(0);
   }
-  if (c instanceof PyBytes && c.n === 1) return c.a[0];
-  raise(T.TypeError, `ord() expected string of length 1, but ${typeName(c)} found`);
+  if (c instanceof PyBytes) {
+    if (c.n === 1) return c.a[0];
+    raise(T.TypeError, `ord() expected a character, but string of length ${c.n} found`);
+  }
+  // CPython's diagnostic keeps at most 200 UTF-8 bytes of the type name,
+  // dropping a code point that would cross that boundary.
+  let name = "", bytes = 0;
+  for (const ch of typeName(c)) {
+    const cp = ch.codePointAt(0)!;
+    bytes += cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
+    if (bytes > 200) break;
+    name += ch;
+  }
+  raise(T.TypeError, `ord() expected string of length 1, but ${name} found`);
 };
 const radix = (prefix: string, base: number) => (x: any) => {
   const v = BigInt(O.index(x));
@@ -633,12 +650,6 @@ function powImpl(a: any, b: any, m: any = null): any {
 function formatImpl(v: any, spec: any = "") {
   return format(v, spec);
 }
-function asciiImpl(x: any): string {
-  return repr(x).replace(/[^\x00-\x7f]/gu, (c) => {
-    const n = c.codePointAt(0)!;
-    return n <= 0xff ? "\\x" + n.toString(16).padStart(2, "0") : n <= 0xffff ? "\\u" + n.toString(16).padStart(4, "0") : "\\U" + n.toString(16).padStart(8, "0");
-  });
-}
 
 // ------------------------------------------------------------------ the builtins module
 
@@ -665,8 +676,8 @@ define("Ellipsis", Ellipsis);
 define("__debug__", true);
 define("print", print);
 define("len", O.len, [1, 1]);
-define("repr", repr, [1, 1]);
-define("ascii", asciiImpl);
+define("repr", reprValue, [1, 1]);
+define("ascii", asciiValue);
 define("abs", absImpl);
 define("sum", sum, [1, 2]);
 define("min", (...a: any[]) => minmax("min", a, null, undefined, false));

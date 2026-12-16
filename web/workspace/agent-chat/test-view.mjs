@@ -53,11 +53,12 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
 // (a steer's line: what the agent said became of it; a hostile receipt or reason is never written into the page)
 {
   const tag = (e) => userNode({ kind: "user", id: "s", mode: "steer", text: "go", ...e }, hooks.md).innerHTML.match(/<div class="tag">(.*?)<\/div>/)?.[1];
-  check(tag({}) === "Steering: Claude reads it at its next step", "a steer, no receipt yet: steering", tag({}));
+  check(tag({}) === "Steering: the agent reads it at its next step", "a steer, no receipt yet: steering", tag({}));
   check(tag({ receipt: "delivered" }) === "Delivered to the running turn", "delivered", tag({ receipt: "delivered" }));
   check(tag({ receipt: "queued", receipt_reason: "ended" }) === "Queued, runs next: the turn ended first", "queued, the turn ended first");
-  check(tag({ receipt: "queued", receipt_reason: "codex" }) === "Queued, runs next: this agent takes it after the turn", "queued, Codex");
-  check(tag({ receipt: "queued", receipt_reason: HOSTILE }) === "Queued, runs next" && tag({ receipt: HOSTILE }) === "Steering: Claude reads it at its next step", "a hostile receipt or reason: fixed words only");
+  check(tag({ receipt: "queued", receipt_reason: "no_steer" }) === "Queued until this turn ends: this agent can't take guidance mid-turn" && tag({ receipt: "queued", receipt_reason: "codex" }) === "Queued until this turn ends: this agent can't take guidance mid-turn", "queued by an agent that can't take guidance mid-turn (no_steer, or codex from older agents): said so, naming no vendor");
+  check(tag({ receipt: "queued", receipt_reason: "not_steerable" }) === "Queued until this turn ends: this turn can't take guidance", "queued by a turn that refuses guidance (a review or a compaction): said so");
+  check(tag({ receipt: "queued", receipt_reason: HOSTILE }) === "Queued, runs next" && tag({ receipt: HOSTILE }) === "Steering: the agent reads it at its next step", "a hostile receipt or reason: fixed words only");
   check(userNode({ kind: "user", id: "s", mode: "steer", text: "go" }, hooks.md).className === "user steer", "class steer");
   check(tag({ receipt: "rejected" }) === "Not delivered: the agent dropped it when the turn ended", "rejected: fixed words", tag({ receipt: "rejected" }));
   check(tag({ receipt: "rejected", receipt_reason: "busy" }) === "Not delivered: the agent had too many messages waiting" && tag({ receipt: "rejected", receipt_reason: HOSTILE }) === "Not delivered: the agent dropped it when the turn ended", "rejected (busy), and a hostile reason: fixed words only");

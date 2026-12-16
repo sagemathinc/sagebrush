@@ -8,6 +8,8 @@ import { KEYWORDS, PYKW, PY_BUILTINS } from "./magma";
 
 /** A Python name back in Magma's spelling: pyName (src/magma.ts) adds a "_" to a
  * Magma name that is a Python keyword or builtin (abs -> abs_). */
+// (a session variable's: pyName adds it to every name ending in "_" too, list_ -> list__)
+const varSpelling = (py: string) => (py.endsWith("_") ? py.slice(0, -1) : py);
 const magmaSpelling = (py: string) => (py.endsWith("_") && (PYKW.has(py.slice(0, -1)) || PY_BUILTINS.has(py.slice(0, -1))) ? py.slice(0, -1) : py);
 
 // (the library's exports, which of them are classes, and the names Magma's Handbook documents
@@ -49,7 +51,7 @@ export function magmaCompletions(main: any, line: string): [string[], string] {
   const lib = intrinsics();
   // (the session's variables: what its Magma code bound in __main__, without the runtime's own _ names and
   // the library's exports)
-  const vars = Object.keys(main).filter((k) => k[0] !== "$" && k[0] !== "_" && !exported.has(k)).map(magmaSpelling);
+  const vars = Object.keys(main).filter((k) => k[0] !== "$" && k[0] !== "_" && !exported.has(k)).map(varSpelling);
   const names = [...lib, ...KEYWORDS, ...vars];
   const hits = [...new Set(names.filter((n) => n.startsWith(word) && (word.startsWith("_") || !n.startsWith("_"))))].sort();
   return [hits, word];

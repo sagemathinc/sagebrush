@@ -67,19 +67,19 @@
  },
  "engine/web/src/lib.rs :: host_map_room :: h.reserve_exact((new - cap) as usize); #0": {
   "class": "none",
-  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
+  "owner": "engine memory ledger, no-cliffs C-2b"
  },
  "engine/web/src/lib.rs :: host_map_room :: let cap = h.capacity() as u64; #0": {
   "class": "none",
-  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
+  "owner": "engine memory ledger, no-cliffs C-2b"
  },
  "engine/web/src/lib.rs :: host_map_room :: let new = (cap * 2).max(4); #0": {
   "class": "none",
-  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
+  "owner": "engine memory ledger, no-cliffs C-2b"
  },
  "engine/web/src/lib.rs :: internal_factoring_errors_are_flagged :: assert!(r[\"error\"].as_str().unwrap().contains(\"resource limit exceeded\") && r.get(\"internal\").is_none(), \"{}\", r); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/web/src/lib.rs :: internal_factoring_errors_are_flagged :: let m = sagebrush_poly::Budget::unlimited().internal(\"x divides the residual after the pre-pass\").to_string(); #0": {
   "class": "none",
@@ -88,7 +88,7 @@
  },
  "engine/web/src/lib.rs :: keeping_internal :: factor: &(dyn Fn(&[BigInt]) -> Result<Factored, sagebrush_poly::FactorLimit> + Sync), #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/web/src/lib.rs :: li_op :: if xs.len() > LI_MAX { #0": {
   "class": "1",
@@ -108,19 +108,19 @@
  },
  "engine/web/src/lib.rs :: newspace_keeps_an_internal_factor_error :: Err(sagebrush_poly::Budget::unlimited().internal(\"an injected invariant\")) #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/web/src/lib.rs :: newspace_keeps_an_internal_factor_error :: Err(sagebrush_poly::Budget::unlimited().refuse(\"work\", 2, 1)) #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/web/src/lib.rs :: newspace_keeps_an_internal_factor_error :: let internal = |_: &[BigInt]| -> Result<super::Factored, sagebrush_poly::FactorLimit> { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/web/src/lib.rs :: newspace_keeps_an_internal_factor_error :: let refusing = |_: &[BigInt]| -> Result<super::Factored, sagebrush_poly::FactorLimit> { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/web/src/lib.rs :: nmod_square :: if n > NMOD_MAX_N { #0": {
   "class": "1+3",

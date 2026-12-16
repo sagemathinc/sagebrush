@@ -203,7 +203,7 @@ export async function handleLti(req: Request, url: URL, env: { LTI_ADMIN?: LtiAd
         const forms = r.state === "pending" ? form(t, "approve", pre) + form(t, "staff-approve", { rid: pre.rid, policy_digest: pre.policy_digest }) : "";
         // (the whole policy staff are asked to approve, next to its digest: every field, escaped)
         const policy = `<pre>${esc(JSON.stringify(r.policy ?? null, null, 2))}</pre>`;
-        rows.push(`<tr><td class="l">${esc(r.rid)}</td><td class="l">${esc(r.state)}</td><td class="l">${esc(r.iss)}</td><td class="l">${esc(r.client_id)}</td><td class="l">${esc(r.preset)}</td><td>${esc(r.policy_version)}</td><td class="l">${esc(r.policy_digest)}${policy}</td><td class="l">${esc(r.staff_approved)}</td><td class="l">${forms}${r.state === "revoked" ? "" : form(t, "policy", { owner_ref: owner, rid: pre.rid }) + form(t, "revoke", { owner_ref: owner, rid: pre.rid })}</td></tr>`);
+        rows.push(`<tr><td class="l">${esc(r.rid)}</td><td class="l">${esc(r.state)}</td><td class="l">${esc(r.iss)}</td><td class="l">${esc(r.client_id)}</td><td class="l">${esc(r.preset)}</td><td>${esc(r.policy_version)}</td><td class="l">${esc(r.policy_digest)}${policy}</td><td class="l">${esc(r.staff_approved)}${r.token_aud_other_origin === true ? `<br><strong class="warn">Audience on another origin: ${esc(r.token_aud)}</strong>` : ""}</td><td class="l">${forms}${r.state === "revoked" ? "" : form(t, "policy", { owner_ref: owner, rid: pre.rid }) + form(t, "revoke", { owner_ref: owner, rid: pre.rid })}</td></tr>`);
       }
       await issue(g, t);
       const head = ["rid", "state", "issuer", "client id", "preset", "policy version", "policy digest and policy", "staff approved", ""].map((h) => `<th class="l">${esc(h)}</th>`).join("");

@@ -78,12 +78,17 @@ ok(!Object.keys(policies).some((k) => k.startsWith("signer/")), "the approvals w
     `the output shell's script hash on every app page, sorted in, not on "*"; without it each page's policy as before; a bad hash file refused: ${r ? pages.length + " pages" : probe.stderr.slice(0, 300)}`);
 }
 // (by the response's type, PageCsp::for_response: an HTML page its own policy; an SVG or XML document the one that runs
-// nothing; anything else none, lib.rs's own test covers each)
-const sendsCsp = (rs) => rs.includes(`if let Some(policy) = csp.for_response(&path, &asset.mime_type) {\n                headers.push(("Content-Security-Policy", policy.to_string()));`) &&
+// nothing; anything else none, lib.rs's own test covers each.  The type is served_type's, Tauri's guess with an XML
+// document's corrected (#4117): the response's Content-Type and its policy are both read from it, never Tauri's guess)
+const sendsCsp = (rs) => rs.includes(`let mime = served_type(&path, &asset.mime_type, &asset.bytes);\n            let mut headers = vec![("Content-Type", mime.clone())];`) &&
+  rs.includes(`if let Some(policy) = csp.for_response(&path, &mime) {\n                headers.push(("Content-Security-Policy", policy.to_string()));`) &&
   rs.includes(`if m == "text/html" {\n            Some(self.of(path))`) &&
   rs.includes(`let csp = PageCsp::from_json(&assets.get("/page-csp.json".into())`);
-ok(sendsCsp(libRs) && !sendsCsp(libRs.replace(`m == "text/html"`, `m == "text/plain"`)) && !sendsCsp(libRs.replace(`csp.for_response(&path, &asset.mime_type)`, `csp.for_response("/", &asset.mime_type)`)),
-  "the app's server sends each page its policy (lib.rs), and a change to it is seen");
+ok(sendsCsp(libRs) && !sendsCsp(libRs.replace(`m == "text/html"`, `m == "text/plain"`)) && !sendsCsp(libRs.replace(`csp.for_response(&path, &mime)`, `csp.for_response("/", &mime)`)) &&
+  !sendsCsp(libRs.replace(`csp.for_response(&path, &mime)`, `csp.for_response(&path, &asset.mime_type)`)) &&
+  !sendsCsp(libRs.replace(`vec![("Content-Type", mime.clone())]`, `vec![("Content-Type", asset.mime_type.clone())]`)) &&
+  !sendsCsp(libRs.replace(`served_type(&path, &asset.mime_type, &asset.bytes)`, `asset.mime_type.clone()`)),
+  "the app's server sends each page its policy (lib.rs), by the type served_type gives it, and a change to it is seen");
 const conf = (p) => JSON.parse(readFileSync(join(here, "..", "app", "src-tauri", p), "utf8"));
 ok(conf("tauri.conf.json").app.withGlobalTauri === false && conf("tauri.android.conf.json").app.withGlobalTauri === true && conf("tauri.ios.conf.json").app.withGlobalTauri === true,
   "no window.__TAURI__ in the desktop app's pages (tauri.conf.json); the phone apps keep it");

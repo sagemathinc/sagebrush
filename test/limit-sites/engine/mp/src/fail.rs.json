@@ -6,7 +6,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  }
 }

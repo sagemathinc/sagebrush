@@ -350,6 +350,10 @@ class Encoder:
         F = self._code.base_field()
         if not _in_vector_space(word, F, int(self._code.dimension())):
             raise ValueError("The value to encode must be in %s" % self.message_space())
+        if not int(self._code.dimension()):
+            # (the zero word of the code's length, as Sage's: a zero-dimensional BCH code's generator matrix
+            # is 0 x 0, and the product was the empty word; audit B1407)
+            return _vector(F, [F(0)] * int(self._code.length()))
         return _vector(F, _vector(F, word) * self.generator_matrix())
 
     def unencode_nocheck(self, c):
@@ -1807,16 +1811,39 @@ class GeneralizedReedSolomonCode(AbstractLinearCode):
 
     def __init__(self, evaluation_points, dimension, column_multipliers=None):
         pts = list(evaluation_points)
+        if column_multipliers is not None and not hasattr(column_multipliers, "__len__"):
+            # (a generator or another one-shot iterable is Sage's TypeError; it was consumed by the field
+            # search and the multipliers silently became 1s (Codex narrow check of #9918))
+            raise TypeError("the column multipliers must be a list, a tuple or a vector")
         # (the field of the points: the finite field any of them lies in, as Sage's; it was the first one's,
         # so [0, GF(5)(1)] was over GF(2); none, or integers only, is refused)
-        F = None
-        for a in pts:
+        # (the common field of the points and the column multipliers, as Sage's: GF(5) points with a GF(25)
+        # multiplier make a code over GF(25), GF(3) and GF(9) points one over GF(9); a ring that is not a
+        # field, Zmod(9), and parents with no common field, GF(2) and GF(3), are ValueErrors; audit B1407)
+        cands = []
+        for a in pts + ([] if column_multipliers is None else list(column_multipliers)):
             P = a.parent() if hasattr(a, "parent") and not isinstance(a, int) else None
             if P is not None and type(P).__name__ not in ("IntegerRing_", "IntegerRing") and hasattr(P, "order") and hasattr(P, "characteristic") and int(P.characteristic()) > 0:
-                F = P
-                break
-        if F is None:
+                if not any(P is Q for Q in cands):
+                    cands.append(P)
+        if not cands:
             raise ValueError("Evaluation points must be in a finite field (and Integer Ring is not one)")
+        F = None
+        for P in cands:
+            try:
+                if all(Q is P or P.has_coerce_map_from(Q) for Q in cands):
+                    F = P
+                    break
+            except (TypeError, NotImplementedError):
+                continue
+        if F is None:
+            raise ValueError("the evaluation points and column multipliers must lie in a common finite field")
+        try:
+            is_field = F.is_field()
+        except (AttributeError, NotImplementedError):
+            is_field = True
+        if not is_field:
+            raise ValueError("Evaluation points must be in a finite field, not in %s" % (F,))
         n = len(pts)
         # distinct in F, after conversion (0 and 5 are one point of GF(5):
         # the systematic review's R2-EXT-F3)
@@ -2552,7 +2579,12 @@ class LinearRankMetricCode(AbstractLinearCode):
             [0 0 0]
             [1 1 0]
         """
-        cols = [self._coords(x) for x in word]
+        # (relative to the word's own field, as Sage's: a word over the subfield is one row, its entries;
+        # over GF(q^m) it is m rows of coordinates; audit B1407)
+        base = getattr(word, "base_ring", lambda: self._base_field)()
+        if base is self._sub or (base is not self._base_field and int(base.order()) == int(self._sub.order())):
+            return _matrix(self._sub, [[self._sub(x) for x in word]])
+        cols = [self._coords(self._base_field(x)) for x in word]
         return _matrix(self._sub, [[c[i] for c in cols] for i in range(self._m)])
 
     def vector_form_of_matrix(self, M):
@@ -2564,7 +2596,22 @@ class LinearRankMetricCode(AbstractLinearCode):
             True
         """
         F = self._base_field
-        return _vector(F, [sum((F(M[i, j]) * self._basis[i] for i in range(self._m)), F(0)) for j in range(M.ncols())])
+        # (as Sage's: the matrix has as many rows as F's degree over the matrix's own field, so GF(q^m) is
+        # one row, the vector itself, the subfield m rows, and GF(4) under GF(16) two; any other number of
+        # rows is a TypeError (audit B1407; Codex narrow check of #9918: GF(4) rows were read as four))
+        R = M.base_ring()
+        q, Q = int(R.order()), int(F.order())
+        rows = 0
+        while q ** rows < Q:
+            rows += 1
+        if q ** rows != Q:
+            raise TypeError("%s is not a subfield of %s" % (R, F))
+        if M.nrows() != rows:
+            raise TypeError("the matrix must have %d rows over %s" % (rows, R))
+        if rows == 1:
+            return _vector(F, [F(M[0, j]) for j in range(M.ncols())])
+        basis = self._basis if rows == self._m else [F.gen() ** i for i in range(rows)]
+        return _vector(F, [sum((F(M[i, j]) * basis[i] for i in range(rows)), F(0)) for j in range(M.ncols())])
 
     def rank_weight_of_vector(self, word):
         """The rank of the matrix form.

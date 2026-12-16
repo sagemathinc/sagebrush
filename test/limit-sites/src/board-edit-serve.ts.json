@@ -1,86 +1,86 @@
 {
  "src/board-edit-serve.ts ::  :: import type { Limits } from \"./board-edit-limits\"; #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: boardEvent :: if (Buffer.byteLength(text) <= this.limits.PENDING_MAX / 4) return text; #0": {
   "class": "1",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: constructor :: constructor(readonly hub: EditHub, readonly limits: Limits, private api: Record<string, string>, private now: () => number) { #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: constructor :: this.gate = new Gate(limits, now); #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: early :: if (declared !== null && declared > this.limits.BODY_MAX) return early(413, { error: `the body is larger than BODY_MAX (${this.limits.BODY_MAX} bytes)` }); #0": {
   "class": "1",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: fail :: if (got > this.limits.BODY_MAX) { over = \"body\"; return fail(413, { error: `the body is larger than BODY_MAX (${this.limits.BODY_MAX} bytes)` }); } #0": {
   "class": "1",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: finish :: if (this.sending < this.limits.RESP_CONCURRENCY) go(); #0": {
   "class": "1",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: flush :: constructor(private hub: EditHub, private server: EditServer, private file: string, private fileMax: number, private quietMs: number, private stat: (p: string) => string | null) {} #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: free :: if (this.sending >= this.limits.RESP_CONCURRENCY && this.waiting.length >= this.limits.QUEUE_MAX) { #0": {
   "class": "1",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: int :: const int = (s: string | undefined) => (s !== undefined && INT.test(s) && Number(s) <= Number.MAX_SAFE_INTEGER ? Number(s) : null); #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: json :: if (this.streams.has(p.tab) || this.streams.size >= this.limits.MAX_CLIENTS) { #0": {
   "class": "1",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: json :: json(503, { error: `at most ${this.limits.MAX_CLIENTS} tabs edit a board at once, each with its own id` }); #0": {
   "class": "1",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: json :: res.writeHead(204, { ...this.api, \"Access-Control-Allow-Methods\": \"POST\", \"Access-Control-Allow-Headers\": \"Content-Type\", \"Access-Control-Max-Age\": \"600\" }).end(); #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: send :: if (Math.max(s.c.writableLength, s.charged) + n > this.limits.PENDING_MAX || !this.hub.ledger.admit(n)) { this.drop(tab, s.c, \"destroy\"); return; } #0": {
   "class": "1+2",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: startEdit :: const hub = new EditHub(path, limits, deps); #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: startEdit :: export async function startEdit(path: string, limits: Limits, deps: { now: () => number }): Promise<{ hub: EditHub } | { why: string }> { #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: startEdit :: if (bytes === null) return { why: `FILE is larger than FILE_MAX (${limits.FILE_MAX} bytes)` }; #0": {
   "class": "1",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: startEdit :: if (rec.over) return { why: `more than BACKUPS_MAX (${limits.BACKUPS_MAX}) files a save left beside FILE: ${rec.leftovers.join(\", \")}` }; #0": {
   "class": "1",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: startEdit :: try { bytes = readBounded(path, limits.FILE_MAX); } catch (e: any) { return { why: String(e?.message ?? e) }; } #0": {
   "class": "1",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: tick :: if (st !== null && bytes === null) this.hub.holdFile(\"invalid\", `FILE is larger than FILE_MAX (${this.fileMax} bytes)`); #0": {
   "class": "1",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-serve.ts :: tick :: try { bytes = st === null ? null : readBounded(this.file, this.fileMax); } catch { bytes = null; } #0": {
   "class": "1",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  }
 }

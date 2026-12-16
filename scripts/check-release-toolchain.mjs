@@ -92,7 +92,7 @@ export const REVIEWED = {
   "cdn/build.mjs": "bundles with the lockfile's tools",
   "cdn/smoke.mjs": "loads the bundle just built",
   "packages/sagebrush-board/build.mjs": "bundles with the lockfile's tsc",
-  "scripts/flake-quarantine.mjs": "flake-quarantine.yml: reads retry records, job logs and issues through gh api, and writes issues and test/quarantine.json's branch and pull request; runs nothing it reads (records and logs are parsed as text)",
+  "scripts/flake-quarantine.mjs": "flake-quarantine.yml: reads runs, jobs, commits, pull requests' files, job logs and issues through gh api, and writes issues and test/quarantine.json's branch and pull request; runs nothing it reads (logs are parsed as text)",
   "scripts/native-packages.mjs": "stages the native platform packages from addons this run built (native-addons' artifact), writes the pins and optional dependencies, and with --publish runs npm view and npm publish --provenance on them",
 };
 // steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
@@ -114,8 +114,8 @@ export const STEP_REVIEWED = {
     "release.yml release, require green full CI: gh api and [ only",
   "94a02dc26588be5cfba93a82a6a887f075194bf568d4b4f27a45875e602ceec9":
     "release.yml release, build the bundle and executables: node scripts/build-cli.mjs, bun web/build.ts, node web/test-cli-assets.mjs (REVIEWED), the executables just built (build/), and mkdir, cp, zip, unzip, grep, xz, sha256sum, ls",
-  "bce9b02efbe64e216db57f18e8a4468b10603262da5288d2dff9c160ca6f4f41":
-    "release.yml release, upload to R2: aws s3 (a shell function over it), curl of this release's own files from get.sagebrush.space, checked with sha256sum -c; awk only to list SHA256SUMS's names; nothing downloaded is run",
+  "60dfcae7164f42f426d04927085e2c700464235fd12b56c260f322655ca7a73e":
+    "release.yml release, upload to R2: aws s3 (a shell function over it), curl of this release's own files from get.sagebrush.space, checked with sha256sum -c; awk only to list SHA256SUMS's names; nothing downloaded is run; scripts/install.sh and scripts/remote.sh copied up as text",
   "1a2b4d72e63fb611d79ef7174731851d74b9c3f573aea713259f5153e5a2b8da":
     "release.yml release, publish to npm: node cdn/build.mjs and cdn/smoke.mjs, bun build.mjs in packages/sagebrush-board (REVIEWED), node -p reading package.json, npm view and npm publish --provenance (a shell function over it), grep",
   "2457163b9e5330f540ce8c948c26b7f03c029498debcb060c9a6a5fc9fa85f32":
@@ -244,7 +244,7 @@ export const ENV_REVIEWED = {
   CORE_SHA: "the DEV size probe: the core commit deployed, in its record",
   KEYS_NPM: "the cloud-dev.yml keys-dev: the cf CLI install step's outcome, read by keys-dev.mjs report",
   APP_SLUG: "flake-quarantine.yml: the pins App's slug, the list commit's author (scripts/flake-quarantine.mjs)",
-  HOURS: "flake-quarantine.yml: how far back the detector reads merge-group runs, checked to be 1 to 72 by scripts/flake-quarantine.mjs",
+  HOURS: "flake-quarantine.yml: how far back the detector reads ci.yml's runs, checked to be 1 to 72 by scripts/flake-quarantine.mjs",
   KEYS_DEPLOY: "the cloud-dev.yml keys-dev: the keys Worker's cf deploy step's outcome, read by keys-dev.mjs report",
   // (cloud-dev-rollback.yml: the dispatch's inputs and the rollback job's result, read only by dev-rollback.mjs, which
   // checks the inputs itself and prints them only as plain text)
