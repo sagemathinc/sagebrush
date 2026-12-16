@@ -279,12 +279,22 @@ pub const NTT_ALWAYS_WORDS: usize = 4000;
 #[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
 pub const NTT_LONG_RATIO: usize = 16;
 
+// A truncated transform still builds a power-of-two table. For 4096 and
+// 8192 points, use it when each input fills at least 3/8 of the table.
+// EPYC 9B14: at 1536 words about even cold and 0.72–0.78 of dashu warm.
+// Reset the decision after the table doubles, including for squares.
+#[inline]
+fn filled_transform(lo: usize, hi: usize) -> bool {
+    (lo >= 1536 && lo + hi <= 4097) || (lo >= 3072 && lo + hi <= 8193)
+}
+
 /// Whether a product of `la` by `lb` 64-bit words (not a square: see [`ntt_route_sqr`]) is the 3-prime NTT's
 /// (64-bit targets), chosen from the two lengths alone:
 /// - never below NTT_MIN_WORDS on the shorter side, and always from NTT_MUL_WORDS;
 /// - above NTT_ALWAYS_WORDS (dashu's own NTT), the NTT while its padded transform is at most 2 NTT_LONG_RATIO times
 ///   the shorter side;
-/// - from NTT_MIN_WORDS to NTT_ALWAYS_WORDS, by the two routes' cost models, with a margin.  dashu's route there is
+/// - from NTT_MIN_WORDS to NTT_ALWAYS_WORDS, on well-filled medium transforms (see `filled_transform`),
+///   then by the older cost model with a margin. The model approximates dashu's route as
 ///   Toom-3 on chunks of the shorter operand's length, about 10.2 lo^1.465 ns per chunk; the NTT's cost follows its
 ///   transform length n (the power of two at or above la + lb - 1), about 12.5 n log2 n ns.  The NTT is chosen only
 ///   when that is at most 0.65 of Toom-3's, so that a first product, whose transform tables are built inside it, is
@@ -305,6 +315,9 @@ pub fn ntt_route(la: usize, lb: usize) -> bool {
         // (the padded transform: a power of two, so on this band at most 65536 points)
         return (la + lb - 1).checked_next_power_of_two().is_some_and(|n| n <= 2 * NTT_LONG_RATIO * lo);
     }
+    if filled_transform(lo, hi) {
+        return true;
+    }
     // (lo <= 4000 and hi < 2^58 on any real input: these are exact enough in f64, and the choice depends on
     // the lengths only)
     let n = (la + lb - 1).next_power_of_two() as f64;
@@ -313,13 +326,11 @@ pub fn ntt_route(la: usize, lb: usize) -> bool {
     ntt <= 0.65 * toom
 }
 
-/// Whether the square of an `l`-word integer is the NTT's (64-bit targets): above NTT_ALWAYS_WORDS, where dashu's
-/// own square would be its NTT.  Below, dashu's Toom-3 square: a square takes two transforms per prime where a
-/// product takes three, so building the tables weighs more, and a first square at 3968-4000 words came out about
-/// 1.2 times Toom-3's (warm, 0.8).
+/// Native squares use the same well-filled medium transforms as products
+/// and always take the NTT above dashu's own transform crossover.
 #[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
 pub fn ntt_route_sqr(l: usize) -> bool {
-    l > NTT_ALWAYS_WORDS
+    l > NTT_ALWAYS_WORDS || filled_transform(l, l)
 }
 
 /// The wasm32 threshold is in 32-bit Dashu words.  It is kept separate
@@ -363,7 +374,7 @@ pub fn mul_ubig(a: &UBig, b: &UBig) -> UBig {
 #[inline(never)]
 pub fn sqr_ubig(a: &UBig) -> UBig {
     #[cfg(target_pointer_width = "64")]
-    if a.bit_len() <= NTT_ALWAYS_WORDS * 64 {
+    if a.bit_len() <= (NTT_MIN_WORDS - 1) * 64 {
         return a.sqr();
     }
     #[cfg(target_pointer_width = "32")]
@@ -388,11 +399,24 @@ pub fn sqr_ubig(a: &UBig) -> UBig {
 }
 
 /// a^2 for a signed integer (see [`sqr_ubig`]).
-#[inline(never)]
+#[inline(always)]
 pub fn sqr_ibig(a: &IBig) -> IBig {
+    #[cfg(target_pointer_width = "64")]
+    if let (_, [x]) = a.as_sign_words() {
+        return IBig::from_parts_const(dashu_int::Sign::Positive, *x as u128 * *x as u128);
+    }
+    sqr_large(a)
+}
+
+#[inline(never)]
+fn sqr_large(a: &IBig) -> IBig {
     // (fewer words than the NTT takes, exactly as mul_ibig counts them, straight to the kernel)
     #[cfg(target_pointer_width = "64")]
-    if a.bit_len() <= NTT_ALWAYS_WORDS * 64 {
+    if a.bit_len() <= (NTT_MIN_WORDS - 1) * 64 {
+        let (_, x) = a.as_sign_words();
+        if (3..=4).contains(&x.len()) {
+            return crate::short::mul(dashu_int::Sign::Positive, x, x);
+        }
         return IBig::from(a.sqr());
     }
     #[cfg(target_pointer_width = "32")]
@@ -415,7 +439,17 @@ pub fn sqr_ibig(a: &IBig) -> IBig {
 }
 
 /// a * b for signed integers (see [`mul_ubig`]); a * a (the same value by reference) by [`sqr_ibig`].
+#[inline(always)]
 pub fn mul_ibig(a: &IBig, b: &IBig) -> IBig {
+    #[cfg(target_pointer_width = "64")]
+    if let ((sa, [x]), (sb, [y])) = (a.as_sign_words(), b.as_sign_words()) {
+        return IBig::from_parts_const(sa * sb, *x as u128 * *y as u128);
+    }
+    mul_large(a, b)
+}
+
+#[inline(never)]
+fn mul_large(a: &IBig, b: &IBig) -> IBig {
     if std::ptr::eq(a, b) {
         return sqr_ibig(a);
     }
@@ -423,10 +457,11 @@ pub fn mul_ibig(a: &IBig, b: &IBig) -> IBig {
     {
         let (sa, wa) = a.as_sign_words();
         let (sb, wb) = b.as_sign_words();
+        if wa.len() == wb.len() && (3..=8).contains(&wa.len()) {
+            return crate::short::mul(sa * sb, wa, wb);
+        }
         if ntt_route(wa.len(), wb.len()) {
-            let mag = mul_ubig(&UBig::from_words(wa), &UBig::from_words(wb));
-            let neg = (sa == dashu_int::Sign::Negative) != (sb == dashu_int::Sign::Negative);
-            return IBig::from_parts(if neg { dashu_int::Sign::Negative } else { dashu_int::Sign::Positive }, mag);
+            return IBig::from_sign_words(sa * sb, &crate::ntt::mul_words(wa, wb));
         }
     }
     #[cfg(target_pointer_width = "32")]
@@ -536,6 +571,13 @@ macro_rules! ubinop_mul {
 
 
 
+#[cfg(target_pointer_width = "64")]
+macro_rules! borrowed {
+    ($a:expr, +, $b:expr) => { crate::short::add($a, $b, false) };
+    ($a:expr, -, $b:expr) => { crate::short::add($a, $b, true) };
+    ($a:expr, $op:tt, $b:expr) => { $a $op $b };
+}
+
 macro_rules! binop {
     ($tr:ident, $m:ident, $atr:ident, $am:ident, $op:tt) => {
         impl $tr<BigInt> for BigInt {
@@ -563,6 +605,9 @@ macro_rules! binop {
             type Output = BigInt;
             #[inline]
             fn $m(self, r: &BigInt) -> BigInt {
+                #[cfg(target_pointer_width = "64")]
+                return BigInt(borrowed!(&self.0, $op, &r.0));
+                #[cfg(not(target_pointer_width = "64"))]
                 BigInt(&self.0 $op &r.0)
             }
         }
@@ -1029,7 +1074,11 @@ impl num_integer::Integer for BigInt {
             (BigInt(q), BigInt(r))
         }
     }
+    #[inline]
     fn div_rem(&self, d: &Self) -> (Self, Self) {
+        #[cfg(target_pointer_width = "64")]
+        let (q, r) = crate::short::div_rem(&self.0, &d.0);
+        #[cfg(not(target_pointer_width = "64"))]
         let (q, r) = (&self.0).div_rem(&d.0);
         (BigInt(q), BigInt(r))
     }
