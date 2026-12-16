@@ -82,9 +82,22 @@ test("scatter facecolors are drawn: filled or hollow with visible edges (aliases
       "fig, ax = plt.subplots(); ax.scatter([1, 2, 3], [1, 2, 3], color='red', alpha=b); b[0] = 0.75",
       "buf = io.StringIO(); fig.savefig(buf, format='svg'); plt.close(fig)",
       "print(buf.getvalue().count('fill=\"rgba(255, 0, 0, 0.75)\"'))",
+      "s = svg(color=['r', 'g', 'b'], edgecolors='face', linewidths=6)",
+      "print(s.count('stroke=\"#008000\" stroke-width=\"6\"'))",
+      "s = svg(facecolors='r', edgecolors='face', alpha=[0.2, 0.4, 0.6], linewidths=6)",
+      "print(s.count('stroke=\"rgba(255, 0, 0, 0.4)\" stroke-width=\"6\"'))",
+      "import numpy as np",
+      "def saves(edit_at, alpha, **kw):",
+      "    fig, ax = plt.subplots(); ax.scatter([1, 2, 3], [1, 2, 3], alpha=alpha, **kw); out = []",
+      "    for i in range(2):",
+      "        if i == edit_at: alpha[0] = 0.75",
+      "        buf = io.StringIO(); fig.savefig(buf, format='svg'); out.append(buf.getvalue().count(', 0.75)\"'))",
+      "    plt.close(fig); return out",
+      "print(saves(0, [0.2, 0.4, 0.6], color='red', edgecolors='k'), saves(1, np.array([0.2, 0.4, 0.6]), color='red'),",
+      "      saves(0, np.array([0.2, 0.4, 0.6]), c=[1, 2, 3], edgecolors=['r', 'g', 'b']), saves(1, np.array([0.2, 0.4, 0.6]), c=[1, 2, 3]))",
     ].join("\n"));
     const got = execFileSync(process.execPath, [CLI, f], { encoding: "utf8" });
-    assert.equal(got, "3 3 0\n0\n3\n3\n3\n3\n3 True\n3\n3\n0 0\n0 0\n3\n3\n0 0 0 3\n1 3\n1 1 1\n1\n1\n1 0 1\n1\n1\n1\n");
+    assert.equal(got, "3 3 0\n0\n3\n3\n3\n3\n3 True\n3\n3\n0 0\n0 0\n3\n3\n0 0 0 3\n1 3\n1 1 1\n1\n1\n1 0 1\n1\n1\n1\n1\n1\n[0, 0] [0, 0] [2, 2] [0, 1]\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

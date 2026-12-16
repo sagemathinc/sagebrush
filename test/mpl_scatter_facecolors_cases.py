@@ -155,3 +155,25 @@ b[0] = 0.75
 fig.canvas.draw()
 print("buffer changed before drawing", rows(pc.get_facecolor()))
 plt.close("all")
+# (Codex final round on #17118: edges matching the faces with a width; a list alpha copied when the points are made,
+# an array or buffer read at the first drawing and kept; mapped colors read then too)
+show("face edges, color list, width 6", lambda ax: ax.scatter(x, y, color=rgb, edgecolors="face", linewidths=6))
+show("face edges, alpha per point, width 6", lambda ax: ax.scatter(x, y, facecolors="r", edgecolors="face", alpha=a3, linewidths=6))
+show("default edges, width 6", lambda ax: ax.scatter(x, y, color="r", linewidths=6))
+def changed(label, make, change, saves=1):
+    fig, ax = plt.subplots()
+    pc = make(ax)
+    for i in range(saves):
+        if i == change[1]:
+            change[0]()
+        fig.canvas.draw()
+    print(label, rows(pc.get_facecolor()), rows(pc.get_edgecolor()))
+    plt.close("all")
+al = [0.2, 0.4, 0.6]
+changed("list alpha changed after", lambda ax: ax.scatter(x, y, color="red", edgecolors="k", alpha=al), (lambda: al.__setitem__(0, 0.75), 0))
+an = np.array([0.2, 0.4, 0.6])
+changed("array alpha changed after the first drawing", lambda ax: ax.scatter(x, y, color="red", alpha=an), (lambda: an.__setitem__(0, 0.75), 1), 2)
+am = np.array([0.2, 0.4, 0.6])
+changed("mapped, array alpha changed before drawing", lambda ax: ax.scatter(x, y, c=x, edgecolors=rgb, alpha=am), (lambda: am.__setitem__(0, 0.75), 0))
+bm = np.array([0.2, 0.4, 0.6])
+changed("mapped, array alpha changed after the first drawing", lambda ax: ax.scatter(x, y, c=x, alpha=bm), (lambda: bm.__setitem__(0, 0.75), 1), 2)

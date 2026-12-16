@@ -1331,6 +1331,21 @@ def _edge_alpha_count(edgecolors, m):
         raise ValueError("could not broadcast input array from shape (%d,) into shape (%d,)" % (m, len(edgecolors)))
 
 
+def _drawn_once(read, fallback):
+    """the colors a drawing reads: read at the first drawing and kept (matplotlib converts an alpha array or buffer
+    then), the colors at creation if it can't be read"""
+    seen = []
+
+    def late():
+        if not seen:
+            try:
+                seen.append(read())
+            except Exception:
+                seen.append(fallback)
+        return seen[0]
+    return late
+
+
 def _css_with_alpha(css, a):
     """a drawn color ('#rrggbb', '#rrggbbaa', 'rgba(r, g, b, a)' or a name) with its alpha replaced by a"""
     import re
@@ -2477,10 +2492,16 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
     # (a buffer's alphas as the drawings read them: for given colors, for mapped ones; those it had when made before)
     seen = {"given": alpha, "mapped": alpha, "drawn": False}
 
+    nd = isinstance(alpha_given, np.ndarray)
+
     def alpha_now(kind="given"):
         if buf is not None:
             return seen[kind]
-        return flat(alpha_given) if isinstance(alpha_given, np.ndarray) else alpha
+        if nd:
+            # (an array: given colors read at the first drawing and kept, as matplotlib's; before it, and for mapped
+            # colors at every drawing, the array as it is now)
+            return seen["given"] if kind == "given" and seen["drawn"] else flat(alpha_given)
+        return alpha
     sizes = _scatter_sizes_given(s)
     unfilled = _unfilled(marker)
 
@@ -2541,6 +2562,11 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
 
     if buf is not None:
         art._prim._on_draw = on_draw
+    elif nd:
+        def on_draw_array():
+            if not seen["drawn"]:
+                seen["given"], seen["drawn"] = flat(alpha_given).copy(), True
+        art._prim._on_draw = on_draw_array
     art.get_offsets = lambda: art._offsets.copy()
     art.get_sizes = sizes
     art.get_array = lambda: None if values is None else np.asarray(values, dtype=float).ravel().copy()
@@ -3713,7 +3739,7 @@ class Axes:
                           "not necessarily 1 pixel in size. Use the square marker 's' instead to suppress this warning.",
                           UserWarning, stacklevel=2)
             marker = "s"
-        colors = clim = kept_idx = mapped_alpha = None
+        colors = clim = kept_idx = mapped_alpha = mapped_t = mapped_cm = None
         if c is not None and color is None:
             # (matplotlib's _parse_scatter_color_args and _combine_masks: numbers as many as the points are mapped
             # through the norm and colormap, anything else is colors; a point whose x, y, size or mapped value isn't
@@ -3768,6 +3794,7 @@ class Axes:
                 colors = _mapped_css(t if vals.size else vals, _cmap_object(cmap or _default_cmap()), alpha)
                 value_array, mapped_by = carr, (nrm, _cmap_object(cmap or _default_cmap()))
                 kept_idx = [i for i, k in enumerate(keep) if k]
+                mapped_t, mapped_cm = (t if vals.size else vals), _cmap_object(cmap or _default_cmap())
                 if per_point:
                     mapped_alpha, alpha = alpha, None
                 clim = (nrm.vmin, nrm.vmax)
@@ -3792,10 +3819,17 @@ class Axes:
         if isinstance(edge0, list) and kept_idx is not None:
             # (an edge per point stays with its point when points are left out, as matplotlib's)
             edge0 = [edge0[i % len(edge0)] for i in kept_idx]
+        # (edges matching the faces, drawn as strokes when asked for: edgecolors='face' given, or a width given with
+        # the default edges, as matplotlib strokes each marker in its face color)
+        lw_given = kw.get("linewidths", kw.get("linewidth")) is not None
+        face_edges = not _unfilled(marker) and edge0 is None and (
+            (isinstance(given_edgecolors, str) and given_edgecolors.lower() == "face")
+            or (given_edgecolors is None and lw_given and rcParams.get("scatter.edgecolors", "face") == "face"))
+        buffer_alpha = not isinstance(given_alpha, (list, tuple))  # (a list is copied when the points are made)
         if alpha is not None and not isinstance(alpha, (int, float)):
             # (an alpha per point with colors given: checked as matplotlib's set_alpha and to_rgba_array (the counts
-            # of faces, then of edges), then each point's face and edge drawn with its alpha, read when the figure is
-            # drawn, as matplotlib reads a buffer it was given)
+            # of faces, then of edges), then each point's face and edge drawn with its alpha; an array or buffer read
+            # at the first drawing and kept, as matplotlib reads it, a list as it was)
             import numpy as np
             a0 = _alpha_values(alpha)
             lo_a, hi_a = (math.nan, math.nan) if np.isnan(a0).any() else ((a0.min(), a0.max()) if a0.size else (0, 0))
@@ -3808,11 +3842,7 @@ class Axes:
             _edge_alpha_count(edgecolors, a0.size)
             src, base, edges0 = alpha, (colors if colors else [col]), edge0
 
-            def late():
-                try:
-                    a = _alpha_values(src)
-                except Exception:
-                    a = a0
+            def paint(a):
                 if not a.size:
                     return {}
                 cols = [v if v is None or v == "none" else _css_with_alpha(v, float(a[i % a.size]))
@@ -3821,17 +3851,39 @@ class Axes:
                 if edges0 is not None:
                     el = edges0 if isinstance(edges0, list) else [edges0]
                     out["edgecolor"] = [_css_with_alpha(el[i % len(el)], float(a[i % a.size])) for i in range(len(xs))]
+                elif face_edges:
+                    out["edgecolor"] = list(cols)
                 return out
-            first = late()
+            first = paint(a0)
             colors, per_point_edges = first.get("colors", colors), first.get("edgecolor")
+            late = _drawn_once(lambda: paint(_alpha_values(src)), first) if buffer_alpha else None
             alpha = None
-        elif mapped_alpha is not None and edge0 is not None:
-            # (mapped colors with an alpha per point: the edges take each point's alpha too)
-            ma = _alpha_values(mapped_alpha)
-            el = edge0 if isinstance(edge0, list) else [edge0]
-            per_point_edges = [_css_with_alpha(el[j % len(el)], float(ma[j % ma.size])) for j in range(len(xs))]
+        elif mapped_alpha is not None:
+            # (mapped colors with an alpha per point: faces and edges take each point's alpha, an array or buffer read
+            # at the first drawing)
+            keep_now = kept_idx if kept_idx is not None else list(range(len(xs)))
+            src_m, el = given_alpha, (None if edge0 is None else edge0 if isinstance(edge0, list) else [edge0])
+
+            def paint_m(ma):
+                cols = _mapped_css(mapped_t, mapped_cm, ma)
+                out = {"colors": cols}
+                if el is not None:
+                    out["edgecolor"] = [_css_with_alpha(el[j % len(el)], float(ma[j % ma.size])) for j in range(len(xs))]
+                elif face_edges:
+                    out["edgecolor"] = list(cols)
+                return out
+            first = paint_m(_alpha_values(mapped_alpha))
+            colors, per_point_edges = first["colors"], first.get("edgecolor")
+            if buffer_alpha:
+                def read_m():
+                    a_all = _alpha_values(src_m)
+                    return paint_m(a_all[keep_now] if a_all.size == len(keep) else _alpha_values(mapped_alpha))
+                late = read_m  # (mapped colors: the alphas read at every drawing, as matplotlib's)
         if alpha is not None:
             col, colors = _opaque(col), colors and [None if v is None else _opaque(v) for v in colors]
+        if per_point_edges is None and face_edges:
+            # (one alpha or none: the strokes are the faces' colors)
+            per_point_edges = list(colors) if colors else [col] * len(xs)
         sizes = None
         if s is not None and not isinstance(s, (int, float)):
             sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
