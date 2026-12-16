@@ -1690,6 +1690,48 @@ for (const access of ["after reply", "before reply", "caps only"]) {
     store.close();
   }
 }
+// #16580: a fresh push after sign-in sees the current access. A poll can
+// also observe the permission change before the failing reply arrives.
+for (const access of ["reconnect", "caps only", "poll before reply"]) {
+  const t = await writableStore(), { store, p, s, c, drafts, kv } = t;
+  const release = delayReply(p, "writeIfUnchanged", "AUTH_LAPSED");
+  store.markEdited();
+  const save = Promise.allSettled([store.save(docOf("mine"))]);
+  if (access === "poll before reply") { reconnect(s, false); await store.check(); }
+  release(); await c.settle();
+  const paused = store.paused;
+  if (access === "reconnect") reconnect(s, false);
+  if (access === "caps only") s.caps.write = false;
+  const push = await pending(c, Promise.allSettled([store.push()]));
+  await c.advance(60_000); await drafts.queue;
+  ok(paused === (access !== "poll before reply") && readOnlyRefusal((await pending(c, save))[0]) &&
+    readOnlyRefusal(push[0]) && push[0].reason.code !== "AUTH_LAPSED" && store.state === "readOnly" &&
+    !store.waiters.length && p.count("write") === 1 && !p.writes.length && (await kv.get(drafts.key))?.doc.cells[0].code === "mine",
+    `#16580 fresh push refuses read-only after AUTH_LAPSED (${access})`);
+  reconnect(s, true); await c.advance(60_000);
+  ok(p.writes.length === 1 && p.text.includes('"mine"') && await cleanAfterSave(t), `#16580 retained edit saves (${access})`);
+  store.close();
+}
+// A fresh push can also arrive during the retry, before a poll offers Reload.
+for (const method of ["read", "writeIfUnchanged"]) for (const code of lateReplies) {
+  const { store, p, s, c } = await writableStore();
+  p.fail.write = [{ err: { code: "AUTH_LAPSED" } }];
+  store.markEdited();
+  const save = Promise.allSettled([store.save(docOf("mine"))]);
+  await c.settle();
+  const release = delayReply(p, method, code);
+  reconnect(s, true); await c.settle();
+  reconnect(s, false);
+  const push = await pending(c, Promise.allSettled([store.push()]));
+  p.edit(nb("outside")); await store.check();
+  const chosen = store.reload();
+  release(); await c.settle();
+  reconnect(s, true); await c.advance(60_000);
+  ok(readOnlyRefusal((await pending(c, save))[0]) && readOnlyRefusal(push[0]) && push[0].reason.code !== "AUTH_LAPSED" &&
+    chosen?.cells[0].code === "outside" && p.text === nb("outside") && p.count("write") === (method === "read" ? 1 : 2) &&
+    !store.waiters.length && !store.unsynced(), `#16580 fresh push during retry, Reload before ${method} ${code ?? "success"}`);
+  store.close();
+}
 // The session opens read-only and later becomes writable, without browser drafts.
 {
   const { store, p, s, c } = await open(undefined, { writes: true, write: false });
