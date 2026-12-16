@@ -144,6 +144,9 @@ def _ufunc(name, nin, real, cplx=None, work=None):
 
     f.__name__ = name
     f.__qualname__ = name
+    # (the real loop's scalar function, float arguments to a float: the value f gives for float64 arguments (its 'd'
+    # loop), for a caller that has the floats already, as scipy.stats' fast paths)
+    f._real = real
     return f
 
 
