@@ -87,6 +87,7 @@ import { setStreamClock } from "../src/runtime/builtins";
 import { notebookSession } from "../src/notebook-session";
 import { affectedRoots, type CachedModule } from "../src/notebook-modules";
 import { sha256Hex } from "../src/runtime/sha256";
+import { moduleSetters } from "../src/module-setters";
 import { waitForLine } from "../src/stdin-wait";
 import { LIVE_DEADLINE_MS, LIVE_MAX_BYTES, waitForAnswer, type LiveAnswer } from "../src/live-data";
 import type { LiveRequest } from "../src/notebook-session";
@@ -154,29 +155,37 @@ R.loader.admit = (name: string, path: string, source: string) => {
   }
   if (!loadedExplicitly.has(key)) refuse(name, path, everLoaded.has(path));
 };
-// The plain attributes (no dunders, no submodule bindings) each workspace module had when it finished loading or the
-// last run ended. A run that changes them SETS state on that module's package (`config.rate = 2`, through any alias):
-// the scheduler makes such a cell, and only such a cell, a required predecessor of a manual importer of the package
-// once it is evicted (src/notebook-reactive.ts moduleParents); a cell that only reads from it is not.
-const moduleState = new WeakMap<object, Map<string, unknown>>();
+// The packages a run may have set state on (round 8): read from the cell's code (src/module-setters.ts), never from
+// whether a value changed (an in-place `p.settings["rate"] = 2`, or `p.rate = 2` when 2 is already there, changes
+// nothing visible). Each name the code may change state through is mapped by what it is bound to after the run: a
+// workspace module (the package, an alias of it or a submodule) or a mutable attribute of one. The scheduler makes
+// such a cell, and only such a cell, a required predecessor of a manual importer of an evicted package
+// (src/notebook-reactive.ts moduleParents); a cell that only imports or reads from it is not.
 let sets = new Set<string>();
-function stateOf(m: any): Map<string, unknown> {
-  const state = new Map<string, unknown>();
-  for (const k of Object.keys(m)) {
-    if (k.startsWith("$") || (k.startsWith("__") && k.endsWith("__"))) continue;
-    const v = m[k];
-    if (v !== null && typeof v === "object" && typeName(v) === "module") continue;
-    state.set(k, v);
-  }
-  return state;
-}
+let runCode: { code: string; sage: boolean; python: boolean; scoped: [string, string][] } | null = null;
+const IMMUTABLE = new Set(["str", "int", "float", "bool", "complex", "bytes", "tuple", "frozenset", "NoneType", "range"]);
 function noteSets() {
-  for (const [name, m] of R.sysModules.$m) {
-    if (typeof name !== "string" || !moduleSources.has(m)) continue;
-    const before = moduleState.get(m), now = stateOf(m);
-    moduleState.set(m, now);
-    if (before && (before.size !== now.size || [...now].some(([k, v]) => !before.has(k) || before.get(k) !== v))) sets.add(name.split(".")[0]);
+  if (!runCode) return;
+  const { names, all } = runCode.python ? moduleSetters(runCode.code, { sage: runCode.sage }) : { names: new Set<string>(), all: true };
+  const workspace: [string, any][] = [];
+  for (const [name, m] of R.sysModules.$m) if (typeof name === "string" && moduleSources.has(m)) workspace.push([name, m]);
+  if (!workspace.length) return;
+  const rootOf = (v: any): string | null => {
+    if (v === null || v === undefined || typeof v !== "object" && typeof v !== "function") return null;
+    if (moduleSources.has(v)) return String(v.__name__).split(".")[0];
+    if (IMMUTABLE.has(typeName(v))) return null;
+    for (const [name, m] of workspace) for (const k of Object.keys(m)) if (m[k] === v) return name.split(".")[0];
+    return null;
+  };
+  const main = R.sysModules.$m.get("__main__");
+  // (a name page-order scoping renamed runs under its new name: xʹ2 for x)
+  const spellings = (n: string) => [n, ...runCode!.scoped.filter(([, was]) => was === n).map(([now]) => now)];
+  for (const n of names) for (const g of spellings(n)) {
+    const r = main && Object.prototype.hasOwnProperty.call(main, g) ? rootOf(main[g]) : null;
+    if (r !== null) sets.add(r);
   }
+  // (code that may change anything: every package this run touched)
+  if (all) for (const r of roots) if (workspace.some(([name]) => name.split(".")[0] === r)) sets.add(r);
 }
 function admitCached(m: any, name: string) {
   const srcs = moduleSources.get(m);
@@ -223,10 +232,7 @@ R.loader.load = (name: string) => {
   loading.add(name);
   try {
     const m = loadModule(name);
-    if (m && found.size) {
-      moduleSources.set(m, new Set(found));
-      moduleState.set(m, stateOf(m));
-    }
+    if (m && found.size) moduleSources.set(m, new Set(found));
     // Only without a regular module can a directory alone supply a
     // namespace package, including a missing parent of a dotted import.
     if (m === null || m.$ns) for (const dir of namespaceDirs) imports.add(dir);
@@ -335,6 +341,7 @@ const session = notebookSession((m) => postMessage(m), {
       else if (!m.mangle && m.cell) changedModules.clear();
       refused = new Map();
       sets = new Set();
+      runCode = typeof m.code === "string" && m.mangle ? { code: m.code, sage: !!m.sage, python: !(m.magma || m.matlab || m.r), scoped: m.scoped && typeof m.scoped === "object" ? Object.entries(m.scoped).filter((e): e is [string, string] => typeof e[1] === "string") : [] } : null;
       found = new Set();
       imports = new Set();
       roots = new Set();

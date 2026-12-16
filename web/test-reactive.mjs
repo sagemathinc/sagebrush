@@ -810,6 +810,40 @@ try {
   await staleCells([], "then nothing is stale");
   await removed6("/dept/prices.py", "/dept/__init__.py", "/dept", "/tariff.py");
 
+  // ---- round 8 (Codex's narrow at f7a39904): a package-state setter is read from the code, never from whether a
+  // value changed. Each: [label, package, its initializer, the factory (FACTOR: 42, then 43), the setter cell, what the
+  // last cell prints, the edit ("factory", or the initializer's new text), Run's price, Run stale's result], the
+  // results CPython 3.14.10's fresh Run all (both CLI backends).
+  const settersRows = [
+    ["in place", "s8a", 'settings = {"rate": 1}', 'import s8a\nprice = s8a.settings["rate"] * FACTOR', 'import s8a\ns8a.settings["rate"] = 2', 's8a.settings["rate"]', "factory", "86", "2 86"],
+    ["the old default", "s8b", "rate = 2", "import s8b\nprice = s8b.rate * FACTOR", "import s8b\ns8b.rate = 2", "s8b.rate", "rate = 1", "84", "2 84"],
+    [".update()", "s8c", 'settings = {"rate": 1}', 'import s8c\nprice = s8c.settings["rate"] * FACTOR', "import s8c\ns8c.settings.update(rate=2)", 's8c.settings["rate"]', "factory", "86", "2 86"],
+    [".append()", "s8d", "rates = [1]", "import s8d\nprice = s8d.rates[-1] * FACTOR", "import s8d\ns8d.rates.append(2)", "s8d.rates[-1]", "factory", "86", "2 86"],
+    ["setattr", "s8e", "rate = 1", "import s8e\nprice = s8e.rate * FACTOR", 'import s8e\nsetattr(s8e, "rate", 2)', "s8e.rate", "factory", "86", "2 86"],
+    ["a function given the settings", "s8f", 'settings = {"rate": 1}', 'import s8f\nprice = s8f.settings["rate"] * FACTOR', 'import s8f\ndef bump(d):\n    d["rate"] = 2\nbump(s8f.settings)', 's8f.settings["rate"]', "factory", "86", "2 86"],
+    ["an aliased import", "s8g", 'settings = {"rate": 1}', 'import s8g\nprice = s8g.settings["rate"] * FACTOR', 'import s8g as s\ns.settings["rate"] = 2', 's.settings["rate"]', "factory", "86", "2 86"],
+    ["a nested attribute", "s8h", "class Cfg:\n    pass\ncfg = Cfg()\ncfg.inner = Cfg()\ncfg.inner.rate = 1", "import s8h\nprice = s8h.cfg.inner.rate * FACTOR", "import s8h\ns8h.cfg.inner.rate = 2", "s8h.cfg.inner.rate", "factory", "86", "2 86"],
+  ];
+  for (const [label, pkg, init, factory, setter, shown, edit, price, result] of settersRows) {
+    await fresh6();
+    const initPath = `/${pkg}/__init__.py`, factoryPath = `/${pkg}/factory.py`;
+    await create(initPath, init);
+    await create(factoryPath, factory.replace("FACTOR", "42"));
+    await set([setter, `from ${pkg}.factory import price\nprint(price)`, `print(${shown}, price)`]);
+    await run([0, 1, 2]);
+    const edited = edit === "factory" ? await put(factoryPath, factory.replace("FACTOR", "43")) : await put(initPath, edit);
+    ok(!edited.some(e => e.ran.length), `${label}: the edit runs no cell`);
+    await staleCells([0, 1, 2], `${label}: the setter, the importer and the reader are stale`);
+    await ev("sagebrush.notebook.setBudget(0); true");
+    const r8 = await run(1);
+    ok(JSON.stringify(r8.ran) === "[0,1]" && (await out(1)) === price, `${label}: Run on the importer runs the setter first (${JSON.stringify({ ran: r8.ran, out: await out(1) })}; CPython ${price})`);
+    await ev("document.querySelector('#runstale').click(); true");
+    await until("document.querySelector('#runstale').hidden", 5000);
+    ok((await out(2)) === result, `${label}: Run stale matches Run all (${await out(2)}; CPython ${result})`);
+    await staleCells([], `${label}: nothing is stale`);
+    await removed6(factoryPath, initPath, `/${pkg}`);
+  }
+
   // Apply a real confirmed page and install the bytes separately, as sync does. Bundle just the
   // test driver's imports for CDP, without exposing sync internals in the application.
   await fileNew();
