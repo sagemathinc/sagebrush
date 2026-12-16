@@ -12,7 +12,7 @@ Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
 name (design §8.1).
 """
 
-from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, Sym, RVector, chr_, has_class, lgl, sym
+from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, ShownCall, Sym, RVector, chr_, has_class, lgl, sym
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
@@ -124,9 +124,11 @@ class Callback:
         self.frame_names = frame_names
 
     @staticmethod
-    def call(target, args):
-        return Lang(target, [(tag, value if isinstance(value, _Promise) or value is MISSING else _Literal(value))
-                             for tag, value in args])
+    def call(target, args, shown=None):
+        """target applied to args; shown, the call R's own code makes instead, which names it (ShownCall)."""
+        args = [(tag, value if isinstance(value, _Promise) or value is MISSING else _Literal(value))
+                for tag, value in args]
+        return Lang(target, args) if shown is None else ShownCall(target, args, shown)
 
     @staticmethod
     def in_environment(expr, env):
@@ -611,7 +613,7 @@ class Session:
         if isinstance(target, RBuiltin):
             if target.name == "ifelse":
                 return self._closure_special(target.name, Lang(sym(target.name), call.args), konts)
-            return self._enter_builtin(target.name, Lang(sym(target.name), call.args), konts)
+            return self._enter_builtin(target.name, _named_call(target.name, call), konts)
         raise RError("attempt to apply non-function")
 
     def _enter_closure(self, closure, call, konts, recall=None):
@@ -843,9 +845,10 @@ class Session:
                 frame = k[1]
                 if frame.via_recall:
                     frames.append("Recall")
-                frames.append(getattr(frame.call.fn, "name", "<Anonymous>"))
+                frames.append(getattr((getattr(frame.call, "shown", None) or frame.call).fn, "name", "<Anonymous>"))
             elif k[0] == "callback" and k[1].frame_call is not None:
-                frames.extend(k[1].frame_names or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),))
+                frames.extend(_aliased(k[1].frame_call, k[1].frame_names
+                                       or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),)))
         if frames:
             err.frames = frames + list(err.frames or ())
 
@@ -1138,7 +1141,8 @@ class Session:
         written = e
         args = self._expand_dots(e.args, builtin=True)
         if args != e.args:
-            e = Lang(e.fn, args)
+            # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN")
+            e = _AliasCall(name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
         f = self.function(name, e)
         if name == "$":
             if len(args) != 2:
@@ -1167,6 +1171,7 @@ class Session:
                 check_required(e, sig, plan)
         except RError as err:
             _as_method(e, err)
+            _alias_frames(e, err)
             raise
         if not args:
             return self._apply_now(f, e, [], konts)
@@ -1347,6 +1352,7 @@ class Session:
             return f(self, e, args)
         except RError as err:
             _as_method(e, err)
+            _alias_frames(e, err)
             raise
         finally:
             method = _method_of(e)
@@ -1453,6 +1459,54 @@ def _method_of(e):
     fn = getattr(e, "fn", None)
     frames = METHODS.get(getattr(fn, "name", None))
     return frames[-1] if frames else None
+
+
+class Shortened(str):
+    """A frame of a "Calls:" line that the code raising the error has already shortened as R does,
+    "outermost ... inner", standing for the frames between them, which it knew (_calls_line).  A function's own
+    name may hold " ... " too (`a ... b`), and is a single frame."""
+    __slots__ = ()
+
+
+class _AliasCall(ShownCall):
+    """A builtin's call whose caller named it otherwise, as R's sys.call() names it: through another name (r <-
+    read.csv; r(text = "")), as an apply's FUN (lapply(1, lapply, f)), or by a function value rather than a name
+    (do.call(lapply, ...), Map's and mapply's f).  The builtin's own call, with alias, the name R writes for the
+    builtin's frame on the "Calls:" line ("r", "FUN", "<Anonymous>"), and shown, the call its caller made, which
+    an error's header names (r(text = ""), FUN(X[[i]], ...)), or None for the builtin's own call (R 4.5.3, a
+    black box: "Calls: r -> read.table", "Calls: lapply -> FUN -> FUN", "Calls: do.call -> <Anonymous> -> FUN",
+    d <- do.call; d("g", 1) is "Error in d("g", 1) : second argument must be a list")."""
+    __slots__ = ("alias",)
+
+    def __init__(self, name, args, alias, shown=None):
+        ShownCall.__init__(self, sym(name), args, shown)
+        self.alias = alias
+
+
+def _named_call(name, call):
+    """call, which reached builtin `name`, as the builtin's own call named as its caller named it (_AliasCall)."""
+    if isinstance(call, ShownCall):
+        alias, shown = call.shown.fn.name, call.shown
+    elif isinstance(call.fn, Sym):
+        alias, shown = call.fn.name, call
+    else:
+        alias, shown = "<Anonymous>", None
+    if alias == name and shown is call:
+        return Lang(sym(name), call.args)
+    return _AliasCall(name, call.args, alias, shown)
+
+
+def _aliased(e, names):
+    """names, a builtin's frames, with the builtin's own first one named as its call was (_AliasCall)."""
+    alias = getattr(e, "alias", None)
+    if alias is None or not names or names[0] != e.fn.name:
+        return names
+    return type(names)([alias, *names[1:]]) if isinstance(names, (list, tuple)) else names
+
+
+def _alias_frames(e, err):
+    if err.frames:
+        err.frames = _aliased(e, err.frames)
 
 
 def _method_call(e, method):
