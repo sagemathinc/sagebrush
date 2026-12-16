@@ -2509,7 +2509,7 @@ function renderHeader() {
   } else if (LINUX_PROTO && linuxOf(current().id)) {
     whoText(who, "on", linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude", "in your browser");
   } else if (LINUX_PROTO) {
-    who.innerHTML = `<span class="conn"></span>Choose an agent`;
+    whoText(who, "", "Choose an agent", "");
   } else {
     who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;
   }
