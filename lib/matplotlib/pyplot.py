@@ -916,6 +916,7 @@ class _LineCollection:
 
     def __init__(self, prims, n, label):
         self._prims, self._n, self._label = prims, n, label
+        self.axes = None
         self._c, self._alpha, self._lw, self._ls, self._visible = rcParams["lines.color"], None, None, ["solid"], True
 
     def _paint(self):
@@ -925,6 +926,10 @@ class _LineCollection:
         for i, p in enumerate(self._prims):
             css, a = _rgba_css(rows[i % len(rows)]) if rows else ("none", 0.0)
             lw, ls = float(lws[i % len(lws)]) * PT if len(lws) else 0.0, self._ls[i % len(self._ls)]
+            if _is_dash_pattern(ls):
+                p.options.update(color=css, alpha=a if a < 1 else None, thickness=lw, hidden=not self._visible or i >= self._n,
+                                 cap="butt", dash=_dash((float(ls[0] or 0), [float(x) for x in ls[1]]), lw) if ls[1] else None)
+                continue
             ls = _LS_LONG.get(ls, ls)
             p.options.update(color=css, alpha=a if a < 1 else None, thickness=lw, hidden=not self._visible or i >= self._n, cap="butt",
                              dash=_dash((0, rcParams["lines.%s_pattern" % ls]), lw) if ls in _LS_LONG.values() else None)
@@ -970,11 +975,14 @@ class _LineCollection:
     set_linewidths = set_lw = set_linewidth
 
     def set_linestyle(self, ls):
-        # (matplotlib's names and short forms, each checked; 'None' solid, as a collection's)
-        v = [ls] if isinstance(ls, str) else list(ls)
+        # (matplotlib's names and short forms, each checked; 'None' solid, as a collection's; a dash pattern
+        # (offset, (on, off, ...)) in points, scaled by the width)
+        v = [ls] if isinstance(ls, str) or _is_dash_pattern(ls) else list(ls)
         for s in v:
+            if _is_dash_pattern(s):
+                continue
             if not isinstance(s, str):
-                raise NotImplementedError("dash patterns (%r) are not supported by sagebrush's matplotlib" % (ls,))
+                raise ValueError("Do not know how to convert %r to dashes" % (ls,))
             if s not in DASHES and s not in ("none", " "):
                 raise ValueError("Do not know how to convert %r to dashes" % (ls,))
         self._ls = v or ["solid"]
@@ -1001,8 +1009,35 @@ class _LineCollection:
             p.options["clip"] = bool(b)
 
     def set_zorder(self, z):
-        if z != 2:
-            raise NotImplementedError("zorder=%r: sagebrush's matplotlib draws a LineCollection in the order it was added" % (z,))
+        # (drawn by it among the Axes' artists, as matplotlib's: _graphics._z_order; None the Artist class's 0)
+        self._z = 0 if z is None else z
+        for p in self._prims:
+            p.options["zorder"] = self._z
+
+    def get_zorder(self):
+        return getattr(self, "_z", 2)
+
+    def set_cmap(self, cmap):
+        # (a name looked up now, as matplotlib's: an unknown one its ValueError)
+        if isinstance(cmap, str):
+            try:
+                cmap = get_cmap(cmap)
+            except ValueError as e:
+                raise ValueError(str(e).replace("is not a valid value for name", "is not a valid value for cmap")) from None
+        self._cmap = cmap
+
+    def get_cmap(self):
+        return getattr(self, "_cmap", None)
+
+    def set_clim(self, vmin=None, vmax=None):
+        # (a limit not given keeps the one set before, as matplotlib's norm)
+        if vmax is None and vmin is not None and hasattr(vmin, "__len__") and len(vmin) == 2:
+            vmin, vmax = vmin
+        old = getattr(self, "_clim", (None, None))
+        self._clim = tuple(o if v is None else float(v) for v, o in zip((vmin, vmax), old))
+
+    def get_clim(self):
+        return getattr(self, "_clim", (None, None))
 
     def __repr__(self):
         return "<matplotlib.collections.LineCollection object at 0x%x>" % (id(self) & 0xffffffffffff)
@@ -1791,6 +1826,26 @@ def _handle_prim(h):
     return p
 
 
+class _DataLim(Line):
+    """What update_datalim adds to the data limits: drawn as nothing, counting on the axes it was given values for
+    (xs or ys empty: none on that axis)."""
+
+    def __init__(self, xs, ys):
+        super().__init__([], [], legend_role="none")
+        self.options["hidden"] = True
+        self._lim = (min(xs) if xs else None, max(xs) if xs else None, min(ys) if ys else None, max(ys) if ys else None)
+
+    def bbox(self):
+        return self._lim
+
+
+def _claim(artist, ax):
+    """An artist added to ax: matplotlib's ValueError when it is already in another Axes."""
+    if getattr(artist, "axes", None) is not None and artist.axes is not ax:
+        raise ValueError("Can not reset the Axes. You are probably trying to reuse an artist in more than one Axes which is not supported")
+    artist.axes = ax
+
+
 def _fill_between_given(v):
     """v as NumPy reads it: an array as it is, a buffer (array.array, memoryview) or any other sequence (a deque, a
     bytearray) as its items, a single value as it is"""
@@ -2015,6 +2070,18 @@ class _Artist:
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
         self._prim.options.pop("_hidden_blank", None)  # (its visibility set: kept, whatever text it gets)
+
+    def get_zorder(self):
+        from _graphics import _Z_DEFAULT
+        z = self._prim.options.get("zorder")
+        return z if z is not None else _Z_DEFAULT.get(self._prim.kind, 2)
+
+    def set_zorder(self, z):
+        # (drawn by it among the Axes' artists, as matplotlib's: _graphics._z_order; None its class's default)
+        if z is None:
+            from _graphics import _Z_DEFAULT
+            z = _Z_DEFAULT.get(self._prim.kind, 2)
+        self._prim.options["zorder"] = z
 
     def __repr__(self):
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
@@ -2683,6 +2750,12 @@ def _axes_style():
     return st
 
 
+def _is_dash_pattern(ls):
+    """Whether ls is a matplotlib dash pattern, (offset, (on, off, ...))."""
+    return isinstance(ls, tuple) and len(ls) == 2 and isinstance(ls[1], (tuple, list)) and \
+        all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in ls[1]) and (ls[0] is None or isinstance(ls[0], (int, float)))
+
+
 def _dash(ls, width):
     """an SVG dasharray for a matplotlib linestyle, or None for a solid line"""
     if isinstance(ls, tuple):
@@ -2954,6 +3027,13 @@ class Axes:
             self.__dict__["_areq_" + a] = self.__dict__.get("_areq_" + a, 0) + 1
 
     def _add(self, p, scalex=True, scaley=True, request=True):
+        if request and p.kind not in ("text", "arrow"):
+            self._flush_datalim(scalex, scaley)  # (new data asks to autoscale: update_datalim's limits seen then)
+            st = self.__dict__.setdefault("_stale_view", set())
+            if scalex:
+                st.add("x")
+            if scaley:
+                st.add("y")
         self._prims.append(p)
         # (request False, add_patch's: no autoscaling asked for, as matplotlib's; the limits take the shape at the next
         # request)
@@ -4365,12 +4445,117 @@ class Axes:
             sage: print(ax.add_patch(Circle((1, 1), 0.5, fill=False)))
             Circle(xy=(1, 1), radius=0.5)
         """
+        from matplotlib.patches import FancyArrowPatch
+        if isinstance(p, FancyArrowPatch):
+            return p._added(self)
         p._prim = self._add(_patch_prim(p, p._face_default), request=False)
         p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
         p.axes = self
         if hasattr(p, "_live"):
             p._live()
         return p
+
+    def add_artist(self, a):
+        """A matplotlib.text.Text drawn in this Axes, as ax.text draws one (its coordinates transData or transAxes,
+        its box, rotation, zorder, clipping), and drawn again as it is when the figure is (its draw(), which a subclass
+        may use to place it then, as networkx's edge labels do); returns it."""
+        from matplotlib.text import Text
+        if not isinstance(a, Text):
+            raise NotImplementedError("add_artist: Sagebrush's matplotlib adds a Text, not a %s" % type(a).__name__)
+        t = a._transform
+        if t is not None and t is not self.transData and not getattr(t, "_axes_fraction", False):
+            raise NotImplementedError("add_artist: a text in coordinates other than transData or transAxes is not in Sagebrush yet")
+        kw = {"bbox": a._bbox, "clip_on": a._clip_on, "zorder": a._zorder}
+        art = self.text(a._x, a._y, a.get_text(), fontsize=a._size, color=a._color, ha=a._ha, va=a._va, rotation=a._rotation,
+                        transform=t if t is not self.transData else None, **kw)
+        a._prim, a.axes = art._prim, self
+        a._prim.options["alpha"] = None if a._alpha is None else float(a._alpha)
+        a._prim.options["hidden"] = not a._visible
+        self.__dict__.setdefault("_live_artists", []).append(a)
+        return a
+
+    def get_figure(self, root=False):
+        """The figure this Axes is in, as matplotlib's Axes.get_figure."""
+        return self.figure
+
+    def add_collection(self, collection, autolim=True):
+        """A matplotlib.collections LineCollection drawn in this Axes, its segments counting for the data limits
+        unless autolim is False, labelled '_child<n>' if it has no label, as matplotlib's add_collection; returns it.
+        An artist already in another Axes is matplotlib's ValueError."""
+        from matplotlib.collections import LineCollection, PathCollection
+        if not isinstance(collection, (LineCollection, PathCollection)):
+            raise NotImplementedError("add_collection: Sagebrush's matplotlib adds a LineCollection, not a %s" % type(collection).__name__)
+        _claim(collection, self)
+        if not collection.get_label():
+            collection.set_label(self._child())
+        if isinstance(collection, PathCollection):
+            return collection  # (an empty one: nothing to draw)
+        if collection.axes is self and collection._prims and collection._prims[0] in self._prims:
+            return collection  # (added again to the same Axes: as matplotlib's, nothing new is drawn)
+        n, prims = collection._n, collection._prims
+        for p in prims[:n]:
+            if autolim:
+                self._add(p)
+            else:
+                p.options["nolimits"] = True  # (drawn, not in the data limits)
+                self._prims.append(p)
+        self._prims += prims[n:]
+        self._lcx += len(prims) - 1
+        return collection
+
+    def update_datalim(self, xys, updatex=True, updatey=True):
+        """The data limits widened to take in the points xys on the axes updatex and updatey name, as matplotlib's:
+        the view moves only when autoscaling is asked for (autoscale_view, or new data), on those axes."""
+        import numpy as np
+        a = np.asarray(xys, dtype=float).reshape(-1, 2)
+        pts = [(x, y) for x, y in a.tolist() if math.isfinite(x) and math.isfinite(y)]
+        if not pts or not (updatex or updatey):
+            return
+        pend = self.__dict__.setdefault("_pending_lim", {"x": [], "y": []})
+        if updatex:
+            pend["x"] += [x for x, _ in pts]
+        if updatey:
+            pend["y"] += [y for _, y in pts]
+        # (an axis still to autoscale from data added before (matplotlib's stale view) takes them in then)
+        stale = self.__dict__.get("_stale_view", set())
+        if stale:
+            self._flush_datalim("x" in stale, "y" in stale)
+
+    def _flush_datalim(self, scalex=True, scaley=True):
+        # (the data limits update_datalim widened, put where autoscaling sees them on the axes now asked to autoscale)
+        pend = self.__dict__.get("_pending_lim")
+        if not pend:
+            return
+        xs = pend["x"] if scalex else []
+        ys = pend["y"] if scaley else []
+        if xs or ys:
+            self._prims.append(_DataLim(xs, ys))
+            for a, vals in (("x", xs), ("y", ys)):
+                if vals:
+                    for ax in self._group(a):
+                        ax._opts.pop("_" + a + "view", None)
+                        ax._opts.pop("_" + a + "view_auto", None)
+        if scalex:
+            pend["x"] = []
+        if scaley:
+            pend["y"] = []
+
+    def autoscale_view(self, tight=None, scalex=True, scaley=True):
+        """As matplotlib's: the view autoscaled to the data limits on the axes scalex and scaley name (here when the
+        figure is drawn); limits set stay; tight= changes nothing here, as matplotlib's autoscaled view keeps its
+        margins."""
+        self._flush_datalim(scalex, scaley)
+        stale = self.__dict__.get("_stale_view", set())
+        if scalex:
+            stale.discard("x")
+        if scaley:
+            stale.discard("y")
+
+    @property
+    def axison(self):
+        """Whether the Axes' decorations are shown, as matplotlib's: False once set_axis_off (axis('off')), True again
+        after set_axis_on or cla, whatever a pie hid itself."""
+        return self._opts.get("_axison", True)
 
     def arrow(self, x, y, dx, dy, **kwargs):
         """An arrow from (x, y) to (x + dx, y + dy): a matplotlib.patches.FancyArrow
@@ -4440,11 +4625,11 @@ class Axes:
 
     @property
     def transData(self):
-        """Data to display coordinates: only transData - transData is in Sagebrush."""
+        """Data to display coordinates (matplotlib.transforms.CompositeGenericTransform: linear axes)."""
         t = self.__dict__.get("_trans_data")
         if t is None:
             from matplotlib.transforms import CompositeGenericTransform
-            t = self.__dict__["_trans_data"] = CompositeGenericTransform()
+            t = self.__dict__["_trans_data"] = CompositeGenericTransform(self)
         return t
 
     def _autoscale_on(self, a):
@@ -5714,11 +5899,13 @@ class Axes:
     def get_xlim(self):
         """The x limits (left, right), numpy floats as matplotlib's."""
         import numpy as np
+        self.__dict__.get("_stale_view", set()).discard("x")  # (the view made now, as matplotlib's unstale)
         return tuple(np.float64(v) for v in self._xlim())
 
     def get_ylim(self):
         """The y limits (bottom, top), numpy floats as matplotlib's."""
         import numpy as np
+        self.__dict__.get("_stale_view", set()).discard("y")
         return tuple(np.float64(v) for v in self._ylim())
 
     def _stale(self, a):
@@ -6011,9 +6198,11 @@ class Axes:
         children, containers = [], []
         for p in self._prims:
             role = p.options.get("legend_role", "child")
-            if p.kind in ("text", "arrow", "image") or role == "none":
+            # (a FancyArrowPatch's arrow, drawn as an annotation, is a patch here: option patch_label)
+            arrow_patch = p.kind == "text" and p.options.get("patch_label") is not None
+            if (p.kind in ("text", "arrow", "image") and not arrow_patch) or role == "none":
                 continue
-            label = p.options.get("label")
+            label = p.options["patch_label"] if arrow_patch else p.options.get("label")
             # (an artist labelled '_nolegend_' left out, an errorbar's data line's until relabelled, as matplotlib's
             # _get_legend_handles skips it)
             if role in ("child", "both") and p.options.get("label_given") != "_nolegend_":
@@ -6186,12 +6375,14 @@ class Axes:
     def set_axis_off(self):
         """matplotlib's Axes.set_axis_off (axis('off')): the axis lines, ticks, tick and axis labels and the frame
         hidden; what is plotted and the title still drawn."""
+        self._opts["_axison"] = False  # (axison, as matplotlib's, whatever a pie hid itself)
         if self._opts.get("axes", True) is not False or (self._opts.get("_frame_off") and not self._opts.get("_axis_off")):
             self._opts["axes"], self._opts["_axis_off"] = False, True
 
     def set_axis_on(self):
         """matplotlib's Axes.set_axis_on (axis('on')): what set_axis_off hid shown again; a pie's own hidden ticks
         and frame stay hidden, as matplotlib's."""
+        self._opts.pop("_axison", None)
         if self._opts.pop("_axis_off", False) and not self._opts.get("_frame_off"):
             self._opts.pop("axes", None)
 
@@ -6283,6 +6474,8 @@ class Axes:
                              if ax is not self and ax._opts.get(a + "scale") == "log"}
         # (the adjustable and the aspect kept, as matplotlib's)
         self._prims, self._ci, self._pi, self._lcx = [], 0, 0, 0
+        for a in self.__dict__.pop("_live_artists", ()):
+            a._prim, a.axes = None, None  # (cleared: no longer drawn, as matplotlib's cla removes its artists)
         self._opts = {k: v for k, v in self._opts.items() if k in ("_adjustable", "aspect_ratio", "fit_aspect")}
         _rc_margins(self._opts)
         self.__dict__.pop("_legend_obj", None)
@@ -7211,6 +7404,21 @@ class Figure:
                              % ("(" + ",".join(str(d) for d in size.shape) + ")"))
         self._size = (float(size[0]), float(size[1]))
 
+    def set_facecolor(self, color):
+        """The figure's facecolor, as matplotlib's Figure.set_facecolor: an invalid color is to_rgba's ValueError; the
+        figure is then drawn on it (as one given when it was made)."""
+        from matplotlib.colors import to_rgba
+        # (its RGBA now, as matplotlib's patch keeps it: a list changed later, or the color cycle, changes nothing;
+        # None is rcParams["patch.facecolor"])
+        self._facecolor = to_rgba(rcParams["patch.facecolor"] if color is None else color)
+        self._facecolor_given = True
+
+    def get_facecolor(self):
+        """The figure's facecolor as an RGBA tuple, as matplotlib's."""
+        from matplotlib.colors import to_rgba
+        f = self._facecolor
+        return f if isinstance(f, tuple) and len(f) == 4 and not isinstance(f[0], str) else to_rgba(f)
+
     def get_size_inches(self):
         import numpy as np
         return np.array(self._size)
@@ -7348,17 +7556,52 @@ class Figure:
         """This figure as one animation frame: (SVG body, description)."""
         return _drawn(False, lambda: render_frame(self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None)))
 
+    def _predraw(self, live=True, dpi=None):
+        """What matplotlib does as it draws, before the figure is: each FancyArrowPatch's points-to-pixels factor
+        set for the renderer drawing it (dpi / 72: 1 for an SVG, the PNG's dpi over 72, the figure's on screen),
+        then each text added with add_artist drawn (its draw(), which may place it now, the limits final) unless
+        live is False."""
+        k = (self.dpi if dpi is None else dpi) / 72.0
+        for ax in self.axes:
+            for p in ax._prims:
+                patch = p.__dict__.get("_patch")
+                if patch is not None and hasattr(patch, "_dpi_cor"):
+                    patch._dpi_cor = k
+        if live:
+            for ax in self.axes:
+                for a in ax.__dict__.get("_live_artists", ()):
+                    a.draw(None)
+
     def _patch_shown(self):
         # (Figure.patch.set_visible(False): no background, on screen or saved, as matplotlib's)
         p = self.__dict__.get("_patch_obj")
         return p is None or p.get_visible()
 
-    def _svg(self, background=True, grow=True, raster=False):
+    def _svg(self, background=True, grow=True, raster=False, dpi=None):
         # (grow: a legend outside the figure widens it, as a notebook's inline figure; savefig's doesn't; raster:
         # drawn for a PNG, _drawn's)
+        live = any(ax.__dict__.get("_live_artists") for ax in self.axes)
+        # (with texts placed as they are drawn, the first drawing only finds the Axes' boxes: their draw() runs once,
+        # in the second, as matplotlib draws each artist once a save)
+        self._predraw(live=not live, dpi=dpi)
         self._recache_lines()
-        svg = _drawn(raster, lambda: render_svg(
+        for ax in self.axes:
+            ax.__dict__.pop("_stale_view", None)  # (drawn: every view made, as matplotlib's draw)
+        render = lambda: _drawn(raster, lambda: render_svg(
             self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None), grow))
+        svg = render()
+        if live:
+            # (texts placed as they are drawn (add_artist): placed again in the boxes the Axes were drawn in, and
+            # the figure drawn again with them there)
+            boxes = _re.findall(r'<g class="sb-panel"[^>]*data-box="([^"]*)"', svg)
+            for ax, b in zip(self.axes, boxes):
+                ax.__dict__["_drawn_box"] = tuple(float(v) for v in b.split())
+            try:
+                self._predraw(dpi=dpi)
+                svg = render()
+            finally:
+                for ax in self.axes:
+                    ax.__dict__.pop("_drawn_box", None)
         # (a facecolor the program gave, or set in rcParams, colors the
         # figure as matplotlib's; otherwise it is the page's background)
         if background and self._facecolor_given and self._patch_shown():
@@ -7538,7 +7781,7 @@ class Figure:
             if metadata is not None:
                 raise NotImplementedError("savefig: metadata for SVG is not implemented in Sagebrush")
             # (savefig's own background: the one asked for, or none)
-            svg = self._svg(background=False, grow=tight)
+            svg = self._svg(background=False, grow=tight, dpi=72.0)  # (the SVG renderer's 72 dpi, as matplotlib's)
             w, h, x0, y0 = self._size[0] * 100, self._size[1] * 100, 0, 0
             if tight:
                 svg, (w, h), (x0, y0) = self._tight_svg(svg, self.dpi, pad_inches)
@@ -7555,7 +7798,7 @@ class Figure:
         # (the pixel marker ',' is one pixel of this PNG: 100 / dpi SVG units)
         old = _pixel_size(100.0 / dpi) if dpi > 0 and math.isfinite(dpi) else None
         try:
-            svg = self._svg(background=False, grow=tight, raster=True)
+            svg = self._svg(background=False, grow=tight, raster=True, dpi=dpi if dpi > 0 and math.isfinite(dpi) else None)
         finally:
             if old is not None:
                 _pixel_size(old)
@@ -8440,6 +8683,16 @@ def ioff():
     pass
 
 
+def draw_if_interactive():
+    """Nothing, as matplotlib's when not interactive: a figure is shown when the cell ends (or by show())."""
+    return None
+
+
+def draw():
+    """Nothing to redraw now: a figure is drawn when it is shown or saved."""
+    return None
+
+
 def _scale_lims_kind(scale):
     """the default limits (nonsingular(-inf, inf)) of a scale's major locator, by kind"""
     return scale if scale in ("log", "logit") else "linear"
@@ -9244,6 +9497,7 @@ def __getattr__(name):
         return _pie_wedge_class()
     msg = "module 'matplotlib.pyplot' has no attribute %r" % (name,)
     raise _missing(msg, name, __name__)
+
 
 
 try:
