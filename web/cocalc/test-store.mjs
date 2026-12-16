@@ -1480,6 +1480,34 @@ async function archivedUndo(choice, poll, code) {
   }
   store.close();
 }
+// #15984: the first reconnect's verification cannot authorize a write
+// after a second reconnect or a change in write access alone.
+for (const access of ["read-only", "caps only", "writable", "read-only with poll"]) for (const code of [null, "OFFLINE", "AUTH_LAPSED", "ARCHIVED", ...delays]) {
+  const t = await writableStore(), { store, p, s, c, kv, drafts } = t;
+  p.fail.write = [{ err: { code: "ARCHIVED" } }];
+  store.markEdited();
+  const archived = await store.save(docOf("x = 2")).catch((e) => e.code);
+  const release = delayReply(p, "read", code);
+  reconnect(s, true);
+  const push = store.push().catch((e) => e);
+  const verifying = archived === "ARCHIVED" && p.count("read") === 2 && p.count("write") === 1;
+  if (access === "caps only") s.caps.write = false;
+  else reconnect(s, access === "writable");
+  if (access === "read-only with poll") await c.advance(0);
+  release(); await c.settle();
+  const writable = access === "writable";
+  const blocked = writable || ((await pending(c, push))?.refused && !store.waiters.length &&
+    store.state === "readOnly" && store.savedGen === 0 && store.unsynced() && p.count("write") === 1 &&
+    p.text === nb("x = 1") && (await kv.get(drafts.key))?.doc.cells[0].code === "x = 2");
+  if (!writable) reconnect(s, true);
+  await c.advance(7999);
+  const waited = !delays.includes(code) || p.count("write") === 1;
+  await c.advance(1);
+  ok(verifying && blocked && waited && (!writable || await pending(c, push) === undefined) &&
+    p.calls.filter((op) => op !== "versions").join() === "read,write,read,read,write" &&
+    p.text.includes('"x = 2"') && await cleanAfterSave(t), `#15984 ${access}, late ${code ?? "success"}: verify again with write access`);
+  store.close();
+}
 // The session opens read-only and later becomes writable, without browser drafts.
 {
   const { store, p, s, c } = await open(undefined, { writes: true, write: false });
