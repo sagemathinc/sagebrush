@@ -368,6 +368,16 @@ export function typeName(x: any): string {
   return t.$tpName ?? t.$name;
 }
 
+// x's type as CPython's %T formats it (_PyType_GetFullyQualifiedName): a C type's tp_name, else the class's
+// module and qualified name, the module left out for builtins and __main__ ('mpmath.matrices.matrices.matrix')
+export function fullTypeName(x: any): string {
+  const t: any = typeOf(x);
+  if (t.$tpName !== undefined) return t.$tpName;
+  const dm = t.$dict?.get("__module__");
+  const m = typeof dm === "string" ? dm : t.$module;
+  return typeof m !== "string" || m === "builtins" || m === "__main__" ? t.$qualname ?? t.$name : `${m}.${t.$qualname ?? t.$name}`;
+}
+
 export function isinstance(x: any, cls: PyType): boolean {
   if (cls === T.object) return true;
   return typeOf(x).$mro.includes(cls);
@@ -1942,7 +1952,9 @@ export class AttrMap {
   // (the names taken when the iteration begins; each reached is passed over if it is gone by then, its value
   // read then; names added since follow, once, in their order: so an iteration ends, never yields a name twice
   // and never a deleted one, as CPython's over its table; a dict replaced since goes on in what it held)
-  private *walk(names: string[]): Generator<string> {
+  // (all three type arguments spelled out: Generator<string>'s defaulted TReturn and TNext are any, which makes each
+  //  call an opaque site in the js-arraybuffer census, and tsc 7's parity walk can't see type arguments: #15566)
+  private *walk(names: string[]): Generator<string, void, undefined> {
     const seen = new Set(names);
     const has = (k: string) => (this.frozen !== null ? this.frozen.has(k) : this.has(k));
     for (const k of names) if (has(k)) yield k;
@@ -1960,7 +1972,7 @@ export class AttrMap {
     }
   }
   // (the names taken at the call, not at the first next(): a generator's body starts lazily)
-  private started(): Generator<string> {
+  private started(): Generator<string, void, undefined> {
     return this.walk(this.names());
   }
   at(k: string): any {
