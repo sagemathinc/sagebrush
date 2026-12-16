@@ -20,8 +20,9 @@ test("polynomial powers over the integers check the degree before squaring, incl
 });
 
 test("dense polynomial powers check the coefficient sizes before squaring", () => {
-  const out = session(["(x+1)^(2^14);"]);
-  assert.match(out, /This computation is larger than Sagebrush allows\. A polynomial power of degree 16384 needs about 3\.3 GB/);
+  const out = session(["(x+1)^(2^14);", "Q<y> := PolynomialRing(Rationals());", "(y+1)^(2^14);"]);
+  const words = "This computation is larger than Sagebrush allows. A polynomial power of degree 16384 needs about 3.3 GB";
+  assert.equal(out.split(words).length - 1, 2, out);
 });
 
 test("rational polynomial power admission counts the common denominator and preserves the assignment target", () => {

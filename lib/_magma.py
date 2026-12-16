@@ -4135,7 +4135,9 @@ def _zq_power(f, e, op, pos):
             q = c.denominator
             if L % q:
                 L = L // _math.gcd(L, q) * q
-    bits = e * (nbits + L.bit_length() + (terms - 1).bit_length() + 1)
+    if L > 1:  # With integral coefficients, clearing costs no extra bits.
+        nbits += L.bit_length()
+    bits = e * (nbits + (terms - 1).bit_length() + 1)
     if terms == 1 and f._c[-1] in (1, -1):
         bits = 1  # +/- x^k stays a signed unit times a power of x
 
