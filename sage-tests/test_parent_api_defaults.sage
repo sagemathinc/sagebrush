@@ -89,3 +89,11 @@ MF = [QQ['x,y'].fraction_field(), GF(5)['x,y'].fraction_field(), PolynomialRing(
 for R in [RR, RealField(100), RDF, CC, ComplexField(100), CDF]:
     show("%s from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate)" % R, lambda: "".join("1" if R.has_coerce_map_from(S) else "0" for S in MF))
 show("CC.coerce(Frac(QQ[x,y])(3))", lambda: CC.coerce(MF[0](3)))
+print("--", "coerce between floating-point fields: values rounded to nearest whatever the source's rounding mode, and past the doubles' range")
+a, b = RealField(100, rnd='RNDD')('0.1'), RealField(100, rnd='RNDU')('0.1')
+show("RR.coerce of 0.1 rounded down and up at 100 bits (as floats)", lambda: (float(RR.coerce(a)), float(RR.coerce(b))))
+show("CC.coerce of 0.1 rounded down and up at 100 bits (real parts as floats)", lambda: (float(CC.coerce(a).real()), float(CC.coerce(b).real())))
+show("RDF.coerce, CDF.coerce of 0.1 rounded down at 100 bits (the source's rounding, as Sage)", lambda: (RDF.coerce(a), CDF.coerce(a)))
+show("RR.coerce(RealField(100, rnd='RNDD')('1e400'))", lambda: RR.coerce(RealField(100, rnd='RNDD')('1e400')))
+show("RR.coerce(RealField(100)('1e-320'))", lambda: RR.coerce(RealField(100)('1e-320')))
+show("RR.coerce(RealField(100)(1/3)), CC.coerce(ComplexField(100)(1/3, -2/7))", lambda: (RR.coerce(RealField(100)(1/3)), CC.coerce(ComplexField(100)(1/3, -2/7))))

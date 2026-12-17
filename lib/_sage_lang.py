@@ -1630,6 +1630,11 @@ class _RealField(_ParentMethods):
             f = float(x)
         except OverflowError:
             f = None
+        if f is not None and getattr(getattr(x, "_R", None), "_rnd", "RNDN") != "RNDN":
+            # (float() of a number of a field with directed rounding rounds in that
+            # mode, as Sage's mpfr_get_d; RR rounds to nearest: RR of 0.1 rounded down
+            # at 100 bits is 0.1, not the double below it, and 1e400 stays 1e400)
+            f = None
         if f is not None:
             # (strictly above 2^-1022: (2^53 - 1)/2^1075 is an RR number
             # whose double rounds up to 2^-1022)
