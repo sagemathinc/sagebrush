@@ -14990,7 +14990,13 @@ def _handle_blocks(v):
 
 import _matlab_sparse as _sp  # noqa: E402  (it registers its built-ins)
 import _matlab_numeric  # noqa: E402,F401  (more numerical built-ins)
-import _matlab_data  # noqa: E402,F401  (data analysis and signal functions)
+# (lib/_matlab_data.py, data analysis and signal functions: lazy, its own chunk matlab-data (web/lib-chunks.mts),
+# imported by the first call of one of its built-ins; design/matlab.md, one lazy group per family)
+for _n in ("filter", "conv2", "filter2", "gradient", "del2", "detrend", "cov", "corrcoef", "prctile", "quantile",
+           "normalize", "rescale", "zscore", "smoothdata", "fillmissing", "rmmissing", "curl", "divergence",
+           "writematrix", "movsum", "movmean", "movprod", "movmax", "movmin", "movmedian", "movvar", "movstd",
+           "maxk", "mink"):
+    _B[_n] = _lazy_builtin("_matlab_data", _n)
 import _matlab_ode  # noqa: E402,F401  (odeset, odeget, ode45, ode23, deval)
 import _matlab_funfun  # noqa: E402,F401  (function functions: optimization options and solvers)
 import _matlab_eigs  # noqa: E402,F401  (eigs)
