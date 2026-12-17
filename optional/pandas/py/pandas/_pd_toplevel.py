@@ -90,6 +90,15 @@ def concat(objs, *, axis=0, join="outer", ignore_index=False, keys=None, levels=
             _verify(out.index)
         return out
     out = _concat_columns(objs, join, ignore_index, sort)
+    if isinstance(out, DataFrame) and len(objs) > 1:
+        # (pandas puts the pieces side by side without consolidating them: each piece's blocks kept, a Series a
+        # block of its own)
+        groups, base = [], 0
+        for o in objs:
+            g = o._pd_groups() if isinstance(o, DataFrame) else (0,)
+            groups.extend(base + k for k in g)
+            base += max(g) + 1 if g else 0
+        out._pd_set_groups(groups)
     if verify_integrity:
         _verify(out.columns)
     return out

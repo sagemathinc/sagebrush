@@ -125,6 +125,22 @@ def _unique_columns(f, owner):
 
 
 def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level=None, method=False):
+    """f op other as pandas 3.1 computes it, block by block: the result keeps f's blocks (and, with another
+    frame, its too), so it is split where they are."""
+    from ._pd_frame import DataFrame
+    out = _binary(f, other, op, reflected, fill_value, axis, level, method)
+    if isinstance(out, DataFrame) and out is not f:
+        # (each result column in the block of the column it came from, where the columns are f's in f's order, or
+        # the other frame's in its; otherwise taken as consolidated)
+        src = f if f._pd_held_split() else other if isinstance(other, DataFrame) and other._pd_held_split() else None
+        if src is not None and len(out._pd_cols) == len(src._pd_cols) and out._pd_columns.equals(src._pd_columns):
+            src._pd_keep_split(out)
+        else:
+            out._pd_split = False
+    return out
+
+
+def _binary(f, other, op, reflected=False, fill_value=None, axis="columns", level=None, method=False):
     from . import _pd_arith as A
     from ._pd_frame import DataFrame
     from ._pd_series import Series
@@ -263,7 +279,7 @@ def _with_frame(f, g, op, reflected, fill_value, owner):
 
 def unary(f, op):
     from . import _pd_arith as A
-    return _frame([A.unary(c, op) for c in f._pd_cols], f._pd_columns.copy(), f._pd_index.copy())
+    return f._pd_keep_split(_frame([A.unary(c, op) for c in f._pd_cols], f._pd_columns.copy(), f._pd_index.copy()))
 
 
 # --- comparisons ---------------------------------------------------------------
