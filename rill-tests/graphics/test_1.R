@@ -63,3 +63,16 @@ plot(1:3, xlab = "$x$", main = "$test$")
 #-- plot-zero-cex-and-lwd-silent
 plot(1:3, type = "l", cex = 0); plot(1:3, type = "l", lwd = 0); plot(1:3, cex = 0); abline(h = 2, lwd = 0)
 plot(1:3, type = "o", cex = 0, lwd = 0, pch = 19)
+#-- plot-generic-then-default-matching
+plot(1:3, 4:6, "l"); plot(1:3, ty = "l"); plot(y = 4:6, x = 1:3, main = "t"); f <- function(...) plot(...); f(1:3, type = "b"); cat("ok\n")
+#-- plot-default-partial-match-error
+plot(1:3, pan = 1)
+#-- plot-default-partial-match-error-first
+plot(pan = 1, 1:3)
+#-- plot-generic-matches-before-forcing
+print(tryCatch(plot(x = stop("forced x"), y = 4:6, y = 7:9), error = conditionMessage))
+print(tryCatch(plot(x = {cat("forced x\n"); 1:3}, y = 4:6, y = 7:9), error = conditionMessage))
+print(tryCatch(plot(x = stop("X"), 1:3, y = 2, z = 1, z = 2), error = conditionMessage))
+#-- plot-asis
+plot(I(1:3)); cat("ok\n")
+plot(I(c(2, 5, 3)), I(1:3)); x <- I(1:3); plot(x, type = "l"); cat("ok2\n")
