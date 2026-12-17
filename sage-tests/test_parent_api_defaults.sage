@@ -111,3 +111,5 @@ show("float(CC(0.3333333333333333).real()), 3*CC(0.3333333333333333) == 1", lamb
 show("float(CC.coerce(0.3333333333333333).real()), float(CC(0, 0.3333333333333333).imag())", lambda: (float(CC.coerce(0.3333333333333333).real()), float(CC(0, 0.3333333333333333).imag())))
 show("float parts of CC(0.6666666666666666, 0.1000000000000000055511151231257827)", lambda: (float(CC(0.6666666666666666, 0.1000000000000000055511151231257827).real()), float(CC(0.6666666666666666, 0.1000000000000000055511151231257827).imag())))
 show("CC(RealField(100)(2^-1074)) == CC(2^-1074)", lambda: CC(RealField(100)(2^-1074)) == CC(2^-1074))
+print("--", "real interval fields: actual coercion of real algebraic numbers")
+show("RIF.coerce(AA(2).sqrt()), RealIntervalField(100).coerce(AA(2).sqrt()), RIF.coerce(AA(1/3))", lambda: (RIF.coerce(AA(2).sqrt()), RealIntervalField(100).coerce(AA(2).sqrt()), RIF.coerce(AA(1/3))))
