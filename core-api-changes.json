@@ -226,6 +226,13 @@
    "upstream": "SymPy 1.14.0",
    "reason": "SymPy Integer.n is an alias of evalf and takes decimal digits. The inherited integer method took a bit count as its first argument. The change is confined to the sympy facade (#16006).",
    "pr": 0
+  },
+  {
+   "name": "sage_all.primes",
+   "old": "(start, stop=)",
+   "new": "(*args=, **kwds=)",
+   "reason": "Sage's primes(start=2, stop=None, proof=None, step=None), read as Sage does (primes(n) and primes(n, None) are the primes below n, primes() is empty, a positional third argument is proof), plus the one documented deviation: a keyword start with no stop at all runs on from start. Telling a keyword start from a positional one needs *args/**kwds; every existing call keeps its meaning.",
+   "pr": 17481
   }
  ]
 }
