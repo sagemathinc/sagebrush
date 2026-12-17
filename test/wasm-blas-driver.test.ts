@@ -10,14 +10,20 @@ import { join } from "node:path";
 // Nov 4, a Chrome tree outlived its killed driver on VM1). A stand-in Chrome records its own pid, a child's (the
 // "renderer") and that of a crash-handler stand-in that, like chrome_crashpad_handler, daemonizes into a session
 // of its own with the profile dir in its arguments; then it waits. With FAKE_PORT=1 it announces a DevTools port
-// that refuses connections, so the driver takes its error path at once.
+// that refuses connections, so the driver takes its error path at once. With FAKE_LATE=S the crash handler gets
+// those arguments only S seconds after it starts, by an exec, as a real one forked just before the kill does when
+// its exec lands after one of the driver's scans.
 const ROOT = join(__dirname, "..", "..");
 const DRIVER = join(ROOT, "bench/wasm-blas/driver.mjs");
 const FAKE = `#!/bin/sh
 for a in "$@"; do case "$a" in --user-data-dir=*) U="\${a#--user-data-dir=}";; esac; done
 sleep 1000 &
 echo $! > "$FAKE_DIR/renderer.pid"
-setsid sh -c 'while :; do sleep 0.2; done' crashpad "--database=$U/Crash Reports" < /dev/null > /dev/null 2>&1 &
+if [ -n "$FAKE_LATE" ]; then
+  CRASHDB="$U/Crash Reports" LATE="$FAKE_LATE" setsid sh -c 'sleep "$LATE"; exec sh -c "while :; do sleep 0.2; done" crashpad "--database=$CRASHDB"' < /dev/null > /dev/null 2>&1 &
+else
+  setsid sh -c 'while :; do sleep 0.2; done' crashpad "--database=$U/Crash Reports" < /dev/null > /dev/null 2>&1 &
+fi
 echo $! > "$FAKE_DIR/crashpad.pid"
 printf '%s' "$U" > "$FAKE_DIR/profile.path"
 echo $$ > "$FAKE_DIR/chrome.pid"
@@ -69,6 +75,15 @@ async function run(ending: Ending, extraEnv: Record<string, string> = {}): Promi
     assert.ok(await until(() => !existsSync(profile)), `${ending}: the profile dir ${profile} is removed`);
     return { exit, out: existsSync(join(dir, "out.json")) ? readFileSync(join(dir, "out.json"), "utf8") : "" };
   } finally {
+    // (a failed run leaves no stand-in behind on the machine either: each recorded pid still running its
+    // stand-in's command, by its exact arguments: the chrome script, "sleep 1000" or the crashpad loop, is killed)
+    for (const [f, mine] of [["chrome.pid", (a: string[]) => a.includes(join(dir, "chrome"))],
+      ["renderer.pid", (a: string[]) => a.join(" ") === "sleep 1000"], ["crashpad.pid", (a: string[]) => a.includes("crashpad")]] as const) {
+      try {
+        const pid = Number(readFileSync(join(dir, f), "utf8"));
+        if (alive(pid) && mine(readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").filter(Boolean))) process.kill(pid, "SIGKILL");
+      } catch {}
+    }
     rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -84,6 +99,20 @@ for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]] a
     assert.equal((await run(sig)).exit, code);
   });
 }
+
+// (a crash handler that names the profile only once its exec lands, after the driver's first scan: one scan missed
+// it for good, as on Dec 14's master CI, where SIGTERM's cleanup left the stand-in running; the driver scans
+// again until SETTLE_MS after G is killed)
+test("wasm-blas driver: SIGTERM catches a crash handler whose exec lands after the first scan", { skip: !supported }, async () => {
+  assert.equal((await run("SIGTERM", { FAKE_LATE: "0.25" })).exit, 143);
+});
+
+// (scans made 300 ms long: the second begins at about 340 ms, before the 400 ms deadline, and ends after it; the
+// handler's exec lands at about 450 ms, inside it. Checking the deadline after each scan stopped there and missed
+// the handler; the last scan must begin at or after the deadline (Codex review of #15850))
+test("wasm-blas driver: SIGTERM catches a crash handler whose exec lands during a scan that straddles the deadline", { skip: !supported }, async () => {
+  assert.equal((await run("SIGTERM", { FAKE_LATE: "0.45", SBWR_TEST_SCAN_MS: "300" })).exit, 143);
+});
 
 // (the driver held just after it spawns Chrome: the signal lands where the handlers, if they came after the spawn,
 // would not be in place yet, and the default action would kill the driver unhandled, exit "SIGTERM"; Nov 5,

@@ -86,5 +86,25 @@
   },
   "owner": "univariate polynomials/runtime memory",
   "reason": "the resultant's admission: about three times Hadamard's bound on its bits, against the memory share of one polynomial computation (_capacity.poly_share, else the engine's 512 MiB default), refused through _memguard before the engine builds the output"
+ },
+ "lib/_sage_poly.py :: _resultant_pow_peak :: peak, j, cap = 0, 1, k #0": {
+  "class": "none",
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "the bytes a constant operand's resultant, c^e, holds in the engine (zpoly.rs const_pow), a derived size that _admit_resultant admits; refuses nothing"
+ },
+ "lib/_sage_poly.py :: _resultant_pow_peak :: return max(peak, 8 * (k + 2 * cap + cap // 8 + 2)) #0": {
+  "class": "none",
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "the bytes a constant operand's resultant, c^e, holds in the engine (zpoly.rs const_pow), a derived size that _admit_resultant admits; refuses nothing"
+ },
+ "lib/_sage_poly.py :: _resultant_pow_peak.product :: nonlocal peak, cap #0": {
+  "class": "none",
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "the bytes a constant operand's resultant, c^e, holds in the engine (zpoly.rs const_pow), a derived size that _admit_resultant admits; refuses nothing"
+ },
+ "lib/_sage_poly.py :: _resultant_pow_peak.product :: peak, cap = max(peak, 8 * (k + cap + m) + ntt), m #0": {
+  "class": "none",
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "the bytes a constant operand's resultant, c^e, holds in the engine (zpoly.rs const_pow), a derived size that _admit_resultant admits; refuses nothing"
  }
 }

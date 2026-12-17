@@ -81,6 +81,14 @@ function parseSnapshot(bytes: Bytes, id: string): Loaded {
       throw corrupt(`snapshots/${id}: a bad entry for ${JSON.stringify(path)}`);
     tree.set(path, { size: x.size, mtime_ms: x.mtime_ms, mode: x.mode, blobs: x.blobs });
   }
+  // (a path is a file or a directory, never both: an entry under another entry's path would list "f" as a file at the
+  // root and as a directory holding "g" when listed; the real core's trees can't say both, #13580.  Each path with a
+  // "/" appended, sorted: if p holds q then "p/" is a prefix of "q/", and everything sorted between them shares that
+  // prefix, so comparing neighbours finds it.  O(n log n), whatever the depth: never one ancestor at a time)
+  const ends = [...tree.keys()].map((p) => p + "/").sort();
+  for (let i = 1; i < ends.length; i++) {
+    if (ends[i].startsWith(ends[i - 1])) throw corrupt(`snapshots/${id}: ${JSON.stringify(ends[i - 1].slice(0, -1))} is a file and also holds ${JSON.stringify(ends[i].slice(0, -1))}`);
+  }
   return { time_ms: s.time_ms, ...(typeof s.parent === "string" ? { parent: s.parent } : {}), tree };
 }
 
@@ -178,11 +186,15 @@ class MockRepo implements Repo {
     const tree: Tree = base ? new Map([...(await this.load(base.id, fetch)).tree].map(([p, e]) => [p, { ...e, blobs: [...e.blobs] }])) : new Map();
     // (one final change per path: a write followed by a delete in the same batch stages nothing for it)
     const last = new Map<string, Change>();
+    // (paths this batch wrote before its final change to them: a final delete of one undoes the batch's own file, #13581)
+    const wroteBefore = new Set<string>();
     for (const c of changes) {
       if (!validPath(c.path)) throw new CoreError("Unsupported", `bad path ${JSON.stringify(c.path)}`);
       // (checked before anything is staged: a value the snapshot can't hold would make the committed snapshot unreadable)
       if (!isTime(c.mtime_ms)) throw new CoreError("Unsupported", `${c.path}: mtime_ms ${c.mtime_ms} isn't an integer time`);
       if (c.mode !== undefined && !isMode(c.mode)) throw new CoreError("Unsupported", `${c.path}: mode ${c.mode} isn't permission bits`);
+      const prev = last.get(c.path);
+      if (prev && prev.bytes !== null) wroteBefore.add(c.path);
       last.delete(c.path);
       last.set(c.path, c);
     }
@@ -190,10 +202,15 @@ class MockRepo implements Repo {
     const objects: StagedObject[] = [];
     const newBlobs = new Map<string, string>(); // blob id -> pack id
     const packs: string[] = [];
-    for (const c of last.values()) {
+    // (every delete before every write, so distinct paths never depend on their order)
+    for (const c of [...last.values()].sort((x, y) => Number(x.bytes !== null) - Number(y.bytes !== null))) {
       if (c.bytes === null) {
-        // (a directory is deleted file by file: deleting its path is refused, never a silent no-op)
-        if (isDir(c.path)) throw new CoreError("Unsupported", `${c.path} is a directory: delete its files`);
+        // (a directory is deleted file by file: deleting its path is refused, never a silent no-op.  Unless this batch
+        //  wrote a file there first: then the delete only undoes that file, and the directory stays, #13581)
+        if (isDir(c.path)) {
+          if (wroteBefore.has(c.path)) continue;
+          throw new CoreError("Unsupported", `${c.path} is a directory: delete its files`);
+        }
         tree.delete(c.path);
         continue;
       }

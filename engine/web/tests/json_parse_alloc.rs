@@ -68,6 +68,20 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static A: Counting = Counting;
 
+// This test binary owns the allocator. The wasm ledger must still see
+// page growth even though its own heap counter never starts.
+#[cfg(target_arch = "wasm32")]
+#[test]
+fn custom_allocator_charges_committed_pages() {
+    let pages = || core::arch::wasm32::memory_size::<0>() as u64 * sagebrush_ledger::PAGE;
+    let before = pages();
+    assert_eq!(sagebrush_ledger::live_estimate(), before);
+    let block = vec![0u8; before as usize];
+    assert!(pages() > before);
+    assert_eq!(sagebrush_ledger::live_estimate(), pages());
+    drop(std::hint::black_box(block));
+}
+
 fn repeat(open: &str, item: &str, close: &str, n: usize) -> String {
     let mut s = String::with_capacity(open.len() + n * (item.len() + 1) + close.len());
     s.push_str(open);
