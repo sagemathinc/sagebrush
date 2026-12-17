@@ -203,7 +203,8 @@ def structured():
     sc = call("sage", {"code": "1/0"}, "exception")
     assert sc["error"]["exception"] == "ZeroDivisionError" and "rational division by zero" in sc["error"]["message"] and "Traceback" in sc["error"]["traceback"], sc
     assert call("sage", {"code": "1 +"}, "syntax")["error"]["exception"] == "SyntaxError"
-    sc = call("sage", {"code": "is_prime(2^127 - 1, proof=True)"}, "unimplemented")
+    # (a refusal Sage shares, so it stays unimplemented: is_prime(2^127 - 1, proof=True) is proven now)
+    sc = call("sage", {"code": "QQ(3, 10)"}, "unimplemented")
     assert sc["error"]["exception"] == "NotImplementedError" and "not implemented" in sc["error"]["message"], sc
     sc = call("sage", {"code": "while True: pass", "run_deadline": 2}, "interrupted")
     assert sc["run"]["ended_by"] == "run_deadline" and sc["run"]["attribution"] == "correlated" and sc["runs"]["running"] == 0, sc
