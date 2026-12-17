@@ -2989,7 +2989,22 @@ def sigma(n, k=1):
 
         sage: sigma(28), sigma(10, 2), sigma(10, 0)
         (56, 130, 4)
+        sage: sigma(factorial(20)), sigma(factorial(20), 0), sigma(-12, 2)
+        (13891399238731734720, 41040, 210)
     """
+    # (an integer n != 0 and an integer k >= 0: the product over n's prime
+    # powers p^e of 1 + p^k + ... + p^(ek), not the sum over every divisor;
+    # sigma(20!) has 41040 divisors.  Any other input takes the sum as before)
+    if isinstance(n, (int, float)) and not isinstance(n, bool) and type(k) is int and k >= 0:
+        try:
+            m = int(n)
+        except (ValueError, OverflowError):
+            m = None
+        if m is not None and m == n and m != 0:
+            r = 1
+            for p, e in factor(abs(m)):
+                r *= (e + 1) if k == 0 else (p ** (k * (e + 1)) - 1) // (p ** k - 1)
+            return r
     return sum(d ** k for d in divisors(n))
 
 
