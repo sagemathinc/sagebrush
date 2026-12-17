@@ -11,7 +11,7 @@ from ._pd_column import Column, column_from, set_values, check_hold, astype_colu
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed
 from ._pd_datetime import DT, NaT, FIELDS
 from .errors import _INPLACE, inplace_given
-from ._pd_index import Index, RangeIndex, default_index, ensure_index, appended
+from ._pd_index import Index, RangeIndex, default_index, ensure_index, appended, indexer, unique_labels, same_labels
 from . import _pd_indexing as X
 from . import _pd_reduce as R
 from . import _pd_repr
@@ -782,16 +782,7 @@ class Series(object):
         return self._pd_take(positions)
 
     def _pd_reindex(self, index):
-        positions = []
-        for lab in index.tolist():
-            try:
-                p = self._pd_index._pd_positions(lab)
-            except KeyError:
-                positions.append(-1)
-                continue
-            if isinstance(p, list):
-                raise ValueError("cannot reindex on an axis with duplicate labels")
-            positions.append(p)
+        positions = _reindexer(self._pd_index, index)
         return Series._pd_new(self._pd_column_at(positions), index, self._pd_name)
 
     def _pd_column_at(self, positions):
@@ -822,16 +813,7 @@ class Series(object):
         d = col.dtype
         if isinstance(col, CT.CatColumn) or not (d == "object" or d == "bool" or d in INTS or d in FLOATS or d is STR or d is DT):
             return self._pd_reindex(index)._pd_col
-        positions = []
-        for lab in index.tolist():
-            try:
-                p = self._pd_index._pd_positions(lab)
-            except KeyError:
-                p = -1
-            if isinstance(p, list):
-                raise ValueError("cannot reindex on an axis with duplicate labels")
-            positions.append(p)
-        return self._pd_reindexed_column_at(positions)
+        return self._pd_reindexed_column_at(_reindexer(self._pd_index, index))
 
     def _pd_reindexed_column_at(self, positions):
         """The column's values at positions, -1 a missing value as pandas'
@@ -920,7 +902,7 @@ class Series(object):
             self._pd_set_positions(positions, value)
             return
         if isinstance(value, Series):
-            if not value._pd_index.equals(self._pd_index) and not value._pd_index.is_unique:
+            if not value._pd_index.equals(self._pd_index) and not unique_labels(value._pd_index):
                 # (pandas can't align on duplicate labels: it sets the values by position, as .iloc)
                 self._pd_set_positions(positions, value)
                 return
@@ -1766,6 +1748,15 @@ def _hold_value(value):
     return value
 
 
+def _reindexer(src, labels):
+    # (the positions in src of labels, as pandas' reindex finds them (indexer); its ValueError where a label src
+    # repeats is looked up)
+    positions = indexer(src, labels)
+    if any(isinstance(p, list) for p in positions):
+        raise ValueError("cannot reindex on an axis with duplicate labels")
+    return positions
+
+
 def aligned(value, labels):
     """The Series value on labels (an Index), as pandas' setting aligns one
     (its reindex): a label it lacks is missing (an int64 or bool Series
@@ -1774,24 +1765,20 @@ def aligned(value, labels):
     repeat."""
     from . import _pd_category as CT
     src = value._pd_index
-    if src.equals(labels):
+    if same_labels(src, labels):
         return value
-    if not src.is_unique:
+    if not unique_labels(src):
         raise ValueError("cannot reindex on an axis with duplicate labels")
+    positions = indexer(src, labels)
     d = value._pd_col.dtype
     if isinstance(value._pd_col, CT.CatColumn) or not (d == "object" or d == "bool" or d in INTS or d in FLOATS or
                                                         d is STR or d is DT):
-        return value._pd_reindex(labels)
+        return Series._pd_new(value._pd_column_at(positions), labels, value._pd_name)
     have = src.tolist()
-    positions = []
-    for lab in labels.tolist():
-        try:
-            p = src._pd_positions(lab)
-        except KeyError:
-            p = -1
-        if p >= 0 and isinstance(have[p], (bool, np.bool_)) != isinstance(lab, (bool, np.bool_)):
-            p = -1
-        positions.append(p)
+    want = labels.tolist()
+    for i, p in enumerate(positions):
+        if p >= 0 and isinstance(have[p], (bool, np.bool_)) != isinstance(want[i], (bool, np.bool_)):
+            positions[i] = -1
     return Series._pd_new(value._pd_reindexed_column_at(positions), labels, value._pd_name)
 
 

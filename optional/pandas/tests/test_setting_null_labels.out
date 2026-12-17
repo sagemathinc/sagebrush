@@ -1,0 +1,266 @@
+== issue.dt-nat-mid.all.loc.none
+'float64 2024-01-01 00:00:00:nan NaT:nan 2024-01-03 00:00:00:nan'
+== issue.dt-nat-mid.all.loc.nanlab
+'float64 2024-01-01 00:00:00:nan NaT:nan 2024-01-03 00:00:00:nan'
+== issue.dt-nat-mid.all.br.none
+'float64 2024-01-01 00:00:00:nan NaT:nan 2024-01-03 00:00:00:nan'
+== issue.dt-nat-mid.all.br.nanlab
+'float64 2024-01-01 00:00:00:nan NaT:nan 2024-01-03 00:00:00:nan'
+== issue.dt-nat-mid.mid.loc.none
+'float64 2024-01-01 00:00:00:1.0 NaT:nan 2024-01-03 00:00:00:3.0'
+== issue.dt-nat-mid.mid.loc.nanlab
+'float64 2024-01-01 00:00:00:1.0 NaT:nan 2024-01-03 00:00:00:3.0'
+== issue.dt-nat-mid.mid.br.none
+'float64 2024-01-01 00:00:00:1.0 NaT:nan 2024-01-03 00:00:00:3.0'
+== issue.dt-nat-mid.mid.br.nanlab
+'float64 2024-01-01 00:00:00:1.0 NaT:nan 2024-01-03 00:00:00:3.0'
+== issue.dt-nat-first.all.loc.none
+'float64 NaT:nan 2024-01-02 00:00:00:nan 2024-01-03 00:00:00:nan'
+== issue.dt-nat-first.all.loc.nanlab
+'float64 NaT:nan 2024-01-02 00:00:00:nan 2024-01-03 00:00:00:nan'
+== issue.dt-nat-first.all.br.none
+'float64 NaT:nan 2024-01-02 00:00:00:nan 2024-01-03 00:00:00:nan'
+== issue.dt-nat-first.all.br.nanlab
+'float64 NaT:nan 2024-01-02 00:00:00:nan 2024-01-03 00:00:00:nan'
+== issue.dt-nat-first.ends.loc.none
+'float64 NaT:nan 2024-01-02 00:00:00:2.0 2024-01-03 00:00:00:nan'
+== issue.dt-nat-first.ends.loc.nanlab
+'float64 NaT:nan 2024-01-02 00:00:00:2.0 2024-01-03 00:00:00:nan'
+== issue.dt-nat-first.ends.br.none
+'float64 NaT:nan 2024-01-02 00:00:00:2.0 2024-01-03 00:00:00:nan'
+== issue.dt-nat-first.ends.br.nanlab
+'float64 NaT:nan 2024-01-02 00:00:00:2.0 2024-01-03 00:00:00:nan'
+== issue.str-empty.all.loc.nat
+'float64 a:nan b:nan :nan'
+== issue.str-empty.ends.loc.nat
+'float64 a:nan b:2.0 :nan'
+== issue.obj-none.all.loc.nanlab
+'float64 a:nan None:nan 3:nan'
+== issue.obj-none.all.br.nanlab
+'float64 a:nan None:nan 3:nan'
+== issue.obj-none.mid.loc.nanlab
+'float64 a:1.0 None:nan 3:3.0'
+== issue.obj-none.mid.br.nanlab
+'float64 a:1.0 None:nan 3:3.0'
+== issue.obj-nan.all.loc.none
+'float64 a:6.0 nan:nan c:nan'
+== issue.obj-nan.all.br.none
+'float64 a:6.0 nan:nan c:nan'
+== issue.obj-nan.mid.loc.none
+'float64 a:1.0 nan:nan c:3.0'
+== issue.obj-nan.mid.br.none
+'float64 a:1.0 nan:nan c:3.0'
+== issue.flt-nan.all.loc.none
+'float64 1.5:nan nan:nan 3.5:nan'
+== issue.flt-nan.all.br.none
+'float64 1.5:nan nan:nan 3.5:nan'
+== issue.flt-nan.mid.loc.none
+'float64 1.5:1.0 nan:nan 3.5:3.0'
+== issue.flt-nan.mid.br.none
+'float64 1.5:1.0 nan:nan 3.5:3.0'
+== kin.dt-nat-mid.all.loc.nat
+'float64 2024-01-01 00:00:00:6.0 NaT:5.0 2024-01-03 00:00:00:nan'
+== kin.dt-nat-first.ends.br.nat
+'float64 NaT:5.0 2024-01-02 00:00:00:2.0 2024-01-03 00:00:00:nan'
+== kin.str-empty.all.br.nat
+'float64 a:nan b:nan :nan'
+== kin.obj-none.mid.loc.none
+'float64 a:1.0 None:5.0 3:3.0'
+== kin.obj-nan.all.br.nanlab
+'float64 a:nan nan:5.0 c:nan'
+== kin.flt-nan.mid.loc.nanlab
+'float64 1.5:1.0 nan:5.0 3.5:3.0'
+== grid.dt.dt
+'float64 2024-01-01 00:00:00:nan NaT:5.0'
+== grid.dt.obj-none
+'float64 2024-01-01 00:00:00:nan NaT:nan'
+== grid.dt.obj-nan
+'float64 2024-01-01 00:00:00:nan NaT:nan'
+== grid.dt.obj-nat
+'float64 2024-01-01 00:00:00:nan NaT:5.0'
+== grid.dt.obj-dec
+'float64 2024-01-01 00:00:00:nan NaT:nan'
+== grid.dt.flt
+'float64 2024-01-01 00:00:00:nan NaT:nan'
+== grid.dt.str
+'float64 2024-01-01 00:00:00:nan NaT:nan'
+== grid.obj-none.dt
+'float64 x:nan None:nan'
+== grid.obj-none.obj-none
+'float64 x:nan None:5.0'
+== grid.obj-none.obj-nan
+'float64 x:nan None:nan'
+== grid.obj-none.obj-nat
+'float64 x:nan None:nan'
+== grid.obj-none.obj-dec
+'float64 x:nan None:nan'
+== grid.obj-none.flt
+'float64 x:nan None:nan'
+== grid.obj-none.str
+'float64 x:nan None:nan'
+== grid.obj-nan.dt
+'float64 x:nan nan:nan'
+== grid.obj-nan.obj-none
+'float64 x:nan nan:nan'
+== grid.obj-nan.obj-nan
+'float64 x:nan nan:5.0'
+== grid.obj-nan.obj-nat
+'float64 x:nan nan:nan'
+== grid.obj-nan.obj-dec
+'float64 x:nan nan:nan'
+== grid.obj-nan.flt
+'float64 x:nan nan:5.0'
+== grid.obj-nan.str
+'float64 x:nan nan:5.0'
+== grid.obj-nat.dt
+'float64 x:nan NaT:5.0'
+== grid.obj-nat.obj-none
+'float64 x:nan NaT:nan'
+== grid.obj-nat.obj-nan
+'float64 x:nan NaT:nan'
+== grid.obj-nat.obj-nat
+'float64 x:nan NaT:5.0'
+== grid.obj-nat.obj-dec
+'float64 x:nan NaT:nan'
+== grid.obj-nat.flt
+'float64 x:nan NaT:nan'
+== grid.obj-nat.str
+'float64 x:nan NaT:nan'
+== grid.obj-dec.dt
+'float64 x:nan NaN:nan'
+== grid.obj-dec.obj-none
+'float64 x:nan NaN:nan'
+== grid.obj-dec.obj-nan
+'float64 x:nan NaN:nan'
+== grid.obj-dec.obj-nat
+'float64 x:nan NaN:nan'
+== grid.obj-dec.obj-dec
+'float64 x:nan NaN:nan'
+== grid.obj-dec.flt
+'float64 x:nan NaN:nan'
+== grid.obj-dec.str
+'float64 x:nan NaN:nan'
+== grid.flt.dt
+'float64 0.5:nan nan:nan'
+== grid.flt.obj-none
+'float64 0.5:nan nan:nan'
+== grid.flt.obj-nan
+'float64 0.5:nan nan:5.0'
+== grid.flt.obj-nat
+'float64 0.5:nan nan:nan'
+== grid.flt.obj-dec
+'float64 0.5:nan nan:nan'
+== grid.flt.flt
+'float64 0.5:nan nan:5.0'
+== grid.flt.str
+'float64 0.5:nan nan:5.0'
+== grid.str.dt
+'float64 x:nan nan:nan'
+== grid.str.obj-none
+'float64 x:nan nan:nan'
+== grid.str.obj-nan
+'float64 x:nan nan:5.0'
+== grid.str.obj-nat
+'float64 x:nan nan:nan'
+== grid.str.obj-dec
+'float64 x:nan nan:nan'
+== grid.str.flt
+'float64 x:nan nan:5.0'
+== grid.str.str
+'float64 x:nan nan:5.0'
+== grid.obj-times.dt
+'float64 2024-01-01 00:00:00:nan None:5.0'
+== grid.obj-times.obj-none
+'float64 2024-01-01 00:00:00:nan None:5.0'
+== grid.obj-times.obj-nan
+'float64 2024-01-01 00:00:00:nan None:nan'
+== grid.obj-times.obj-nat
+'float64 2024-01-01 00:00:00:nan None:nan'
+== grid.obj-times.obj-dec
+'float64 2024-01-01 00:00:00:nan None:nan'
+== grid.obj-times.flt
+'float64 2024-01-01 00:00:00:nan None:nan'
+== grid.obj-times.str
+'float64 2024-01-01 00:00:00:nan None:nan'
+== equal.none-nan
+'float64 None:5.0 a:6.0 b:7.0'
+== equal.none-nan-reordered
+'float64 None:nan a:7.0 b:6.0'
+== equal.str-none
+'float64 nan:5.0 a:6.0 b:7.0'
+== equal.str-none-other
+'float64 nan:nan a:6.0 b:nan'
+== equal.flt-none-ints
+'float64 nan:5.0 1.0:6.0 2.0:7.0'
+== equal.flt-none-reordered
+'float64 1.0:6.0 2.0:7.0 nan:nan'
+== equal.times-dt
+'float64 2024-01-01 00:00:00:5.0 nan:6.0'
+== equal.dt-times
+'float64 2024-01-01 00:00:00:5.0 NaT:6.0'
+== equal.dt-flt-nat-alone
+'float64 NaT:5.0'
+== equal.flt-dt-nat-alone
+'float64 nan:nan'
+== equal.dt-flt
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== lookup.times-in-dt
+'float64 2024-01-01 00:00:00:nan None:6.0'
+== lookup.dt-in-times
+'float64 2024-01-01 00:00:00:nan NaT:nan'
+== lookup.strings-in-dt
+'float64 2024-01-01:nan x:nan'
+== lookup.nat-string-in-dt
+'float64 NaT:nan x:nan'
+== lookup.none-and-nan-apart
+'float64 None:6.0 a:nan'
+== lookup.nan-and-none-apart
+'float64 nan:6.0 a:nan'
+== lookup.none-twice
+!! ValueError: cannot reindex on an axis with duplicate labels
+== lookup.decimal-itself
+'float64 x:nan NaN:5.0'
+== lookup.decimal-another
+'float64 x:nan NaN:nan'
+== lookup.complex-another
+'float64 x:nan (nan+0j):5.0'
+== lookup.complex-nan
+'float64 x:nan (nan+0j):nan'
+== equal.decimal-another
+'float64 x:5.0 NaN:6.0'
+== equal.decimal-none
+'float64 x:5.0 NaN:nan'
+== equal.complex-none
+'float64 x:5.0 (nan+0j):6.0'
+== equal.complex-nan
+'float64 x:5.0 (nan+0j):nan'
+== equal.nat-none
+'float64 x:5.0 NaT:nan'
+== paths.dt-none
+['float64 2024-01-01 00:00:00:nan NaT:nan', 'float64 2024-01-01 00:00:00:nan NaT:nan', 'float64 2024-01-01 00:00:00:nan NaT:nan', 'float64 2024-01-01 00:00:00:nan NaT:nan']
+== paths.dt-nan
+['float64 2024-01-01 00:00:00:nan NaT:nan', 'float64 2024-01-01 00:00:00:nan NaT:nan', 'float64 2024-01-01 00:00:00:nan NaT:nan', 'float64 2024-01-01 00:00:00:nan NaT:nan']
+== paths.dt-nat
+['float64 2024-01-01 00:00:00:6.0 NaT:5.0', 'float64 2024-01-01 00:00:00:6.0 NaT:5.0', 'float64 2024-01-01 00:00:00:6.0 NaT:5.0', 'float64 2024-01-01 00:00:00:6.0 NaT:5.0']
+== paths.obj-none-nan
+['float64 a:nan None:nan', 'float64 a:nan None:nan', 'float64 a:nan None:nan', 'float64 a:nan None:nan']
+== paths.obj-nan-none
+['float64 a:nan nan:nan', 'float64 a:nan nan:nan', 'float64 a:nan nan:nan', 'float64 a:nan nan:nan']
+== paths.flt-none
+['float64 1.5:nan nan:nan', 'float64 1.5:nan nan:nan', 'float64 1.5:nan nan:nan', 'float64 1.5:nan nan:nan']
+== paths.empty-str-nat
+['float64 :nan b:nan', 'float64 :nan b:nan', 'float64 :nan b:nan', 'float64 :nan b:nan']
+== paths.equal-none-nan
+['float64 None:5.0 a:6.0', 'float64 None:5.0 a:6.0', 'float64 None:5.0 a:6.0', 'float64 None:5.0 a:6.0']
+== paths.times-dt
+['float64 2024-01-01 00:00:00:nan None:6.0', 'float64 2024-01-01 00:00:00:nan None:6.0', 'float64 2024-01-01 00:00:00:nan None:6.0', 'float64 2024-01-01 00:00:00:nan None:6.0']
+== equal.ints-bools
+'float64 1:5.0 0:6.0'
+== equal.bools-ints
+'float64 True:5.0 False:6.0'
+== equal.repeated
+'float64 a:5.0 a:6.0'
+== equal.none-repeated
+'float64 None:5.0 None:6.0'
+== ctor.repeated
+'float64 None:5.0 None:6.0'
