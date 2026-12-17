@@ -61,6 +61,7 @@ recorded under its ruling below.
 | `format(3/7, '.3f')` | `TypeError` | `'0.429'` | agents expect Python's `format` to work on a rational; the exact value is formatted, as Python's `Fraction` does | `lib/sage_all.py` `Rational` doctest |
 | `QQ(GF(5)(4))`, `QQ(Zmod(6)(5))` | `4`, `5` | `TypeError` (use `.lift()`) | an element of Z/nZ or a finite field has no rational value: `GF(5)(4)` is also -1 and 9; `lift()` names the representative | `lib/_sage_poly.py` `RationalField` doctest |
 | `list(f)` for a p-adic power series with trailing zero coefficients, e.g. `PowerSeriesRing(Zp(3, 5), 't')([1, 0, 0])` | `[1 + O(3^5), 0, 0]` | `[1 + O(3^5)]` | Sage's list depends on how the series was built (two equal series can list differently); Sagebrush lists up to the last nonzero coefficient, as for every other power series | `lib/_sage_series.py` `Series.__iter__` doctest (#17554) |
+| `RIF.has_coerce_map_from(K)` for a number field K, e.g. `QuadraticField(2)`, `NumberField(t^2 - 2)`, `CyclotomicField(1)` | `True` for a real field, embedded or not; `False` for `CyclotomicField(1)` and `(2)` | `NotImplementedError` | RR's embedding rule gives wrong answers both ways for the interval fields, and RIF can't yet enclose a number field's elements (a coercion it couldn't perform); refuse until it can (coordinator ruling, Dec 17) | `lib/_sage_real.py` `RealIntervalField_.has_coerce_map_from` doctest (#17840) |
 
 ## Rulings and agent trials
 
