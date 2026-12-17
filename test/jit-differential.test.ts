@@ -133,6 +133,8 @@ function edges(): Row[] {
     ["for i in range(y):\n    x *= 3\nreturn x", "np.zeros(0), 1, 0", "small"],
     ["for i in range(y):\n    x *= 3\nreturn x", "np.zeros(0), 1, 20", "small"],
     ["for i in range(y):\n    x *= 3\nreturn x", "np.zeros(0), 1, 40", "wide"],
+    ["for i in range(len(a)):\n    x *= 3\n    a[i] = x\nreturn x, a", "np.zeros(4), 2**52, 0", "wide"],
+    ["for i in range(y):\n    x *= 3\nreturn x, x / 2., -x, abs(x), bool(x)", "np.zeros(0), -2**52, 5", "wide"],
     ["print(x, y)\nreturn x", "np.zeros(0), 1, 2", "refuse"],
   );
   // Every failing operation follows a visible store and a draw. Compare
