@@ -657,7 +657,7 @@ fn powmod_req(p: u64, a: &[u64], e: &[u64], f: &[u64]) -> Vec<u8> {
 fn powmod_agrees_with_the_reference() {
     let mut s = 0x5eed_0001u64;
     for &p in &[2u64, 3, 101, 65537, P63] {
-        for &(la, lf) in &[(1usize, 2usize), (3, 2), (5, 7), (20, 11), (40, 33)] {
+        for &(la, lf) in &[(1usize, 2usize), (3, 2), (5, 7), (20, 11), (40, 33), (119, 60), (299, 150)] {
             for e in [vec![0u64], vec![1], vec![2], vec![p], vec![u64::MAX], vec![123, 4567]] {
                 let a = poly(&mut s, la, p);
                 let f = poly(&mut s, lf, p);
@@ -667,7 +667,7 @@ fn powmod_agrees_with_the_reference() {
         }
     }
     // a constant modulus: everything is 0 modulo a unit
-    let got = results(&call_bin(&powmod_req(7, &[3, 1], &[5], &[2]))).expect("ok")[0].clone();
+    let got = results(&call_bin(&powmod_req(7, &[3], &[5], &[2]))).expect("ok")[0].clone();
     assert!(got.is_empty());
 }
 
@@ -779,6 +779,14 @@ fn powmod_and_irreducibility_refusals() {
     // a of 2 lf coefficients or more (a caller reduces a first); 2 lf - 1 is accepted
     assert_eq!(code(call_bin(&powmod_req(5, &[1, 2, 3, 4], &[1], &[1, 1]))), Code::Count as u16);
     assert!(results(&call_bin(&powmod_req(5, &[1, 2, 3], &[1], &[1, 1]))).is_ok());
+    // x^200 + 1 modulo x^59 + x^58 over GF(101): refused, not a panic on the division's transforms
+    let mut a200 = vec![0u64; 201];
+    a200[0] = 1;
+    a200[200] = 1;
+    let mut f59 = vec![0u64; 60];
+    f59[58] = 1;
+    f59[59] = 1;
+    assert_eq!(code(call_bin(&powmod_req(101, &a200, &[3], &f59))), Code::Count as u16);
     assert_eq!(code(call_bin(&req("nmod_poly_is_irreducible", 5, &[&[1, 0]]))), Code::Domain as u16);
     assert_eq!(code(call_bin(&req("nmod_poly_is_irreducible", 5, &[&vec![1; IRRED_MAX_LEN + 1]]))), Code::Count as u16);
     // the wrong argument counts
