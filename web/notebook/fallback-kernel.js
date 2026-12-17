@@ -5,7 +5,7 @@
 // Each runtime runs in its own sandboxed frame (web/fallback/index.html: an opaque origin, its own CSP, the runtime's
 // pinned files checked by hash), started on the first cell that needs it. The notebook keeps its reactive scheduling:
 // its own static analysis (the base language's, python or r) decides what runs, and this kernel only executes what it
-// is given. What a runtime can't do here (input(), interact, completion, keeping variables across Stop) isn't faked:
+// is given. What a runtime can't do here (input(), interact, keeping variables across Stop) isn't faked:
 // Stop restarts the runtime, so every output is stale and reruns.
 //
 // routeFallback(kernel, makeFallback) gives the notebook one kernel: cells of a fallback mode go to its own fallback
@@ -51,11 +51,12 @@ export const frameConnect = (src) => (runtime, opened) => {
 export class FallbackKernel {
   /** src: the frame page's URL (web/fallback/index.html, built to /fallback/); connect: how a runtime's page is reached
    *  (frameConnect(src); a test's own); silentMs: how long an opened page may say nothing before its cells fail;
-   *  stopMs: how long a Stop waits for the run to end before it restarts the runtime. */
-  constructor({ src = "/fallback/", connect = frameConnect(src), silentMs = 15000, stopMs = 2000 } = {}) {
+   *  stopMs: how long a Stop waits for the run to end before it restarts the runtime; completeMs: Tab deadline. */
+  constructor({ src = "/fallback/", connect = frameConnect(src), silentMs = 15000, stopMs = 2000, completeMs = 2000 } = {}) {
     this.connect = connect;
     this.silentMs = silentMs;
     this.stopMs = stopMs;
+    this.completeMs = completeMs;
     this.generation = 1;
     this.frames = new Map(); // runtime -> { iframe, port, runs: Map(id -> sink), failed: string|null, ready: boolean }
     this.listeners = new Map();
@@ -74,7 +75,7 @@ export class FallbackKernel {
   frame(runtime) {
     const have = this.frames.get(runtime);
     if (have) return have;
-    const f = { port: null, close: null, runs: new Map(), failed: null, ready: false, loading: "", silent: null };
+    const f = { port: null, close: null, runs: new Map(), questions: new Map(), asking: 0, failed: null, ready: false, loading: "", silent: null };
     this.frames.set(runtime, f);
     // (the page answers at once; one that doesn't (no /fallback/ page here, as in the desktop app, or one blocked)
     //  fails its cells, said, never leaves them running)
@@ -91,6 +92,11 @@ export class FallbackKernel {
   heard(runtime, f, d) {
     if (!d || typeof d !== "object") return;
     clearTimeout(f.silent);
+    if (d.t === "complete") {
+      if (f.asking === d.id) f.asking = 0;
+      f.questions.get(d.id)?.(d);
+      return;
+    }
     const sink = d.id !== undefined ? f.runs.get(d.id) : undefined;
     if (d.t === "loading") { f.loading = String(d.text ?? ""); this.emit("status", `loading ${runtime}: ${f.loading}`); return; }
     // (Stop reached a run its runtime can't interrupt (webR): restarted now, not after the wait)
@@ -103,6 +109,7 @@ export class FallbackKernel {
       if (f.failed) return;
       f.failed = String(d.text ?? "the runtime didn't load");
       this.emit("loading", null);
+      for (const finish of f.questions.values()) finish();
       for (const [id, s] of f.runs) { s.out(`${FALLBACK_LABEL[runtime]} couldn't start: ${f.failed}\n`, true); s.done(0, { error: true }); f.runs.delete(id); }
       return;
     }
@@ -167,7 +174,34 @@ export class FallbackKernel {
     const m = FALLBACK_MODES[mode];
     if (m) this.frame(m.runtime);
   }
-  ask(_msg, _mode, fallback) { return Promise.resolve(fallback); }
+  // Tab never opens a frame or queues behind a run or another question: while one is in the runtime (until its reply,
+  // even one past the deadline), the next is declined at once. Questions have their own deadline and don't count as
+  // runs for Stop. Late replies have no listener. msg: {complete: line, cell, mangle, above}, the cell's own run options.
+  async ask(msg, mode, fallback) {
+    const f = this.frames.get(FALLBACK_MODES[mode]?.runtime);
+    const line = msg?.complete;
+    if (typeof line !== "string" || !f?.ready || f.failed || f.runs.size || f.asking) return fallback;
+    const id = ++this.n;
+    f.asking = id;
+    const key = String(msg.cell ?? "").replace(/[^A-Za-z0-9]/g, "");
+    return new Promise((resolve) => {
+      const finish = (d = null) => {
+        clearTimeout(timer);
+        f.questions.delete(id);
+        if (typeof d?.prefix !== "string" || !line.endsWith(d.prefix) || !Array.isArray(d.matches)) return resolve(fallback);
+        const matches = d.matches.slice(0, 500);
+        if (!matches.every((x) => typeof x === "string" && x.startsWith(d.prefix))) return resolve(fallback);
+        // (the common prefix of all the runtime's matches, the 500 shown and the rest: what Tab may insert)
+        const common = typeof d.common === "string" && d.common.startsWith(d.prefix) && matches.every((x) => x.startsWith(d.common)) ? { common: d.common } : {};
+        resolve({ matches, prefix: d.prefix, ...common });
+      };
+      const timer = setTimeout(finish, this.completeMs);
+      f.questions.set(id, finish);
+      try {
+        f.port.postMessage({ op: "complete", id, line, key, mangle: !!msg.mangle && !!key, above: Array.isArray(msg.above) ? msg.above.map(String) : null });
+      } catch { f.asking = 0; finish(); }
+    });
+  }
   /** Stop, as Sagebrush's own kernel does it: the run going is interrupted (Python's KeyboardInterrupt, R's interrupt),
    *  every variable kept, and the runs queued behind it skipped; one that hasn't stopped 2 s later (deep in C, or a page
    *  that can't be interrupted) ends with its runtime, restarted (its variables gone, the notebook's outputs stale). */
@@ -199,6 +233,7 @@ export class FallbackKernel {
     this.frames.delete(runtime);
     clearTimeout(f.silent);
     f.failed ??= "stopped"; // (and nothing more is heard from it)
+    for (const finish of f.questions.values()) finish();
     for (const s of f.runs.values()) s.stopped(message);
     f.runs.clear();
     // (its runtime ended first (the worker that runs it), then its page: a run that never stops never outlives it)
