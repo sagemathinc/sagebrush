@@ -4129,6 +4129,9 @@ def var(*names, **kw):
         names = names[0].replace(",", " ").split()
     _check_var_names(names)
     vs = tuple(Expression(_sym_s(n)) for n in names)
+    # (a symbol the user makes is not a solve family's integer, even with its
+    # name: var('z1') after a solve that used z1)
+    _FAMILY_INTEGERS.difference_update(names)
     if kw.get("latex_name") is not None:
         for n in names:
             _LATEX_NAMES[n] = str(kw["latex_name"])
@@ -6487,9 +6490,13 @@ def solve(f, *args, **kw):
         # [] says there is no solution: refused when the kernel method finds
         # one that checks (the engine's [] for sin(sqrt(x)) == 1/2 was
         # wrong): the principal ones for 'maxima', else the equation unsolved
-        found = _verified(eq, x, _sage_kernel(eq, _expr(x)) or [])
-        if found:
-            new = [(s, _root_mult(eq, x, s) if mu else 1) for s in found] if alg == "maxima" else [(eq, 1)]
+        found, maybe = _verified(eq, x, _sage_kernel(eq, _expr(x)) or [])
+        if alg == "maxima" and found and not maybe:
+            new = [(s, _root_mult(eq, x, s) if mu else 1) for s in found]
+        elif found or maybe:
+            # (a root proved or not ruled out: the [] is refused, the equation
+            # stays unsolved)
+            new = [(eq, 1)]
         else:
             new = []
     elif all(_plain(s) and str(s.lhs()) == str(x) for s in out):
@@ -6543,21 +6550,80 @@ def _special_branch(c, params):
     return "F" not in c._s and "fun:" not in str(c._op())
 
 
+def _zero3(d):
+    """Whether d is zero: True (proved), False (proved nonzero), None
+    (undecided).  A constant by the exact test or certified signs of its
+    real and imaginary parts; an expression with variables is zero when the
+    exact test says so, nonzero when some rational point gives a proved
+    nonzero value (not zero identically), else undecided.
+
+    EXAMPLES::
+
+        sage: from _sage_expr import _zero3  # sagebrush only
+        sage: _zero3(sqrt(2)^2 - 2), _zero3(pi - 3), _zero3(sin(sqrt(pi^2)/6) - 1/2), _zero3(I + 0)  # sagebrush only
+        (True, False, None, False)
+    """
+    if _call("is_zero", d._s)[0] == "1":
+        return True
+    if not d.variables():
+        # the certified sign of the exact constant (real_part() of a symbolic
+        # constant is a double, whose sign certifies nothing): 0 zero, +-1
+        # nonzero, "c" not real (so nonzero), else undecided
+        try:
+            sg = _call("const_sign", d._s)[0]
+            if sg == "":
+                sg = _exact_sign(d)
+        except (ValueError, ArithmeticError, TypeError, NotImplementedError):
+            return None
+        if sg is None:
+            return None
+        if sg == "c":
+            return False
+        return int(sg) == 0
+    names = d.variables()
+    for pt in ((_Fraction(1, 3), _Fraction(2, 7), _Fraction(5, 11)), (_Fraction(3, 2), _Fraction(-4, 5), _Fraction(7, 3))):
+        try:
+            e = d.subs({v: pt[k % 3] + k for k, v in enumerate(names)})
+        except (ValueError, ZeroDivisionError, ArithmeticError):
+            continue
+        if not e.variables() and _zero3(e) is False:
+            return False
+    return None
+
+
 def _true_for_integers(c, params):
     """Whether a condition on a family's integer parameters holds for every
-    integer: imag_part(pi*n1) == 0 (a real assumption on x), checked at
-    a few integers with an exact zero test; else False (kept)."""
+    integer: imag_part(pi*n1) == 0 (a real assumption on x), proved when
+    the argument is affine in the parameters with real coefficients; else
+    False (the condition is kept).
+
+    EXAMPLES::
+
+        sage: from _sage_expr import _true_for_integers  # sagebrush only
+        sage: n1 = var('n1')  # sagebrush only
+        sage: [_true_for_integers(c, ['n1']) for c in (imag_part(pi*n1 + 1) == 0, imag_part(I*n1) == 0, imag_part(n1^2*I) == 0)]  # sagebrush only
+        [True, False, False]
+    """
     if c._op()[0] != "rel:Eq" or _call("is_zero", c.rhs()._s)[0] != "1":
         return False
     op = c.lhs()._op()
     if op[0] != "fun:imag_part" or len(op) != 2:
         return False
+    # proved, not sampled: u affine in the parameters, u = c0 + sum c_i*n_i,
+    # each c_i an exact constant proved real; then imag_part(u) == 0 for all
+    # integers exactly when imag_part(c0) == 0 (else the condition is kept)
     u = Expression(op[1])
-    for k in (0, 1, 2, -3, 7):
-        e = u.subs({Expression(_sym_s(p)): k for p in params})
-        if e.variables() or _call("is_zero", e.imag_part()._s)[0] != "1":
+    ns = [Expression(_sym_s(p)) for p in params]
+    c0 = u.subs({n: 0 for n in ns})
+    if c0.variables():
+        return False
+    for n in ns:
+        ci = u.diff(n)
+        if ci.variables() or _zero3(ci.imag_part()) is not True:
             return False
-    return True
+        if _zero3((u - c0 - sum(u.diff(m) * m for m in ns)).expand()) is not True:
+            return False
+    return _zero3(c0.imag_part()) is True
 
 
 def _generic(sols, eq, mults=None):
@@ -6568,7 +6634,10 @@ def _generic(sols, eq, mults=None):
     conditions on a family's integer variable kept (excluded members, the
     assumptions); a branch for a special parameter value (a == 0) left out;
     other conditions on the parameters (a != 0, imag_part(a) == 0) dropped,
-    the generic answer."""
+    the generic answer: the coordinator's ruling R1 (Dec 16 2026, with
+    William) has parametric equations return generic solutions without
+    conditions, as Sage and Mathematica's Solve do; conditions=True keeps
+    them."""
     taken = set(eq._names()) | _SYM_NAMES
     for r in _ASSUMPTIONS:
         taken |= set(r._names()) if isinstance(r, Expression) else {str(r._v)}
@@ -6599,7 +6668,21 @@ def _generic(sols, eq, mults=None):
 
 def _root_mult(eq, x, s):
     """The multiplicity of the root s.rhs() of eq in x (1 for an unresolved
-    equation)."""
+    equation): the derivatives are tested three-valued, a proved nonzero
+    one ends the count, and an undecided one (or past 1000) refuses with
+    NotImplementedError, rather than report a lower multiplicity.
+
+    EXAMPLES::
+
+        sage: from _sage_expr import _root_mult  # sagebrush only
+        sage: _root_mult((x - 1)^2*(x + 2) == 0, x, x == 1)  # sagebrush only
+        2
+        sage: c = sqrt(pi^2) - pi  # (0, which the exact test leaves open)  # sagebrush only
+        sage: _root_mult(x^2 - c*x == 0, x, x == 0)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: solve: the multiplicity of x == 0 is not determined
+    """
     if str(s.lhs()) != str(x):
         return 1
     z = eq.lhs() - eq.rhs()
@@ -6608,8 +6691,11 @@ def _root_mult(eq, x, s):
     while True:
         d = d.diff(v)
         m += 1
-        if _call("is_zero", d.subs({v: s.rhs()})._s)[0] != "1" or m > 1000:
+        t = _zero3(d.subs({v: s.rhs()}))
+        if t is False:
             return m
+        if t is None or m > 1000:
+            raise NotImplementedError("solve: the multiplicity of %s is not determined" % s)
 
 
 def _plain(s):
@@ -6708,27 +6794,24 @@ def _log_base(r, b):
 
 
 def _verified(eq, x, sols):
-    """The explicit solutions of sols that make eq hold (an exact zero test)."""
+    """The explicit solutions of sols checked in eq, three-valued: (proved
+    solutions, undecided ones).  A proved nonzero value rejects one; no
+    numerical tolerance decides."""
     z = eq.lhs() - eq.rhs()
     v = _expr(x)
-    out = []
+    yes, maybe = [], []
     for s in sols:
         if str(s.lhs()) != str(v) or s.rhs().variables():
             continue
         try:
-            d = z.subs({v: s.rhs()})
-            if _call("is_zero", d._s)[0] == "1":
-                out.append(s)
-                continue
-            # (or numerically, at 100 bits, for a constant the exact test
-            # leaves, sin(sqrt(1/36*pi^2)) - 1/2)
-            if not d.variables():
-                w = complex(d.n(prec=100))
-                if abs(w) < 1e-25:
-                    out.append(s)
+            t = _zero3(z.subs({v: s.rhs()}))
         except (ValueError, ZeroDivisionError, ArithmeticError, TypeError):
-            pass
-    return out
+            t = None
+        if t is True:
+            yes.append(s)
+        elif t is None:
+            maybe.append(s)
+    return yes, maybe
 
 
 def _sage_kernel(eq, v, complete=False):
@@ -7066,9 +7149,12 @@ def _solve_full(f, *args, **kw):
             while True:
                 d = d.diff(v)
                 m += 1
-                if _call("is_zero", d.subs({v: s.rhs()})._s)[0] != "1":
+                # (three-valued: an undecided derivative refuses rather than
+                # end the count, which reported a lower multiplicity)
+                t = _zero3(d.subs({v: s.rhs()}))
+                if t is False:
                     break
-                if m > 1000:
+                if t is None or m > 1000:
                     raise NotImplementedError("solve: the multiplicity of %s is not determined" % s)
             mults.append(m)
         return out, mults

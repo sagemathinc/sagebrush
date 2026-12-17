@@ -218,6 +218,21 @@
   "owner": "sage kernel",
   "reason": "an expression QQbar can't read (a variable, a transcendental constant, a failed identification) is not a non-real algebraic constant: the order stays SR's, it refuses nothing"
  },
+ "lib/_sage_expr.py :: _root_mult :: NotImplementedError, rather than report a lower multiplicity. #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: _root_mult :: NotImplementedError: solve: the multiplicity of x == 0 is not determined #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: _root_mult :: raise NotImplementedError(\"solve: the multiplicity of %s is not determined\" % s) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "solve refuses a multiplicity it can't determine (an unsupported case, not a cap)"
+ },
  "lib/_sage_expr.py :: _sage_kernel :: for s in solve(base == w, v, algorithm=\"maxima\"): #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -283,6 +298,11 @@
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
  },
+ "lib/_sage_expr.py :: _zero3 :: except (ValueError, ArithmeticError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
+ },
  "lib/_sage_expr.py :: inverse_laplace :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -318,12 +338,12 @@
   "owner": "Sage kernel",
   "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
  },
- "lib/_sage_expr.py :: solve :: if alg not in (None, \"maxima\"): #0": {
+ "lib/_sage_expr.py :: solve :: if alg == \"maxima\" and found and not maybe: #0": {
   "class": "none",
   "owner": "Sage kernel",
-  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
  },
- "lib/_sage_expr.py :: solve :: new = [(s, _root_mult(eq, x, s) if mu else 1) for s in found] if alg == \"maxima\" else [(eq, 1)] #0": {
+ "lib/_sage_expr.py :: solve :: if alg not in (None, \"maxima\"): #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"

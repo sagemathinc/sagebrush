@@ -343,6 +343,9 @@ _g = function("g")(_x); assert str(solve(sin(_g) == 0, _g, algorithm="maxima")) 
 assert str(solve(sin(_x) == 0, _x, algorithm="maxima", solution_dict=True, multiplicities=True)) == "([{x: 0}], [1])"
 assert str(solve(_a * sin(_x) == var("b"), _x, algorithm="maxima")) == "[x == arcsin(b/a)]"  # Sage: [x == arcsin(b/a)]
 assume(_x, "odd"); assert not _x.is_integer(); forget()  # Sage: False
+# the Sage lead's review: an undecided check refuses (Sage: [x == 1/36*pi^2], which the exact test can't confirm here)
+assert str(solve(sin(sqrt(_x)) == QQ(1) / 2, _x, algorithm="maxima")) == "[sin(sqrt(x)) == (1/2)]"
+_z = solve(sin(_x) == 0, _x)[0].rhs().variables()[0]; assert _z.is_integer() and not var(str(_z)).is_integer()  # a user's var('z<k>') is no integer
 # ... and conditions=True, the complete answer with its conditions, which the rows below test
 _solve_sage = solve
 def _solve_cond(*args, **kw):
