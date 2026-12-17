@@ -844,6 +844,7 @@ import "./active.ts";
 import { mountVersionStamp } from "./version.ts";
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1)))(() => void mountVersionStamp(document.getElementById("sbversion")));
 import { WorkerKernel } from "./notebook/worker-kernel.js";
+import { fallbackFiles } from "./notebook/fallback-files.js";
 import { FallbackKernel, FALLBACK_MODES, FALLBACK_TITLES, fallbackMenus, isFallbackMode, routeFallback, restartFallbacks } from "./notebook/fallback-kernel.js";
 import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
@@ -946,7 +947,7 @@ const MODE_TITLE = {
 //  explicitly, never switched to by themselves: web/notebook/fallback-kernel.js)
 const FALLBACK_ON = fallbackMenus();
 // (each interpreter's own fallback kernel, made when it first needs one: routeFallback)
-const makeFallback = () => new FallbackKernel({ src: "/fallback/" });
+const fallbackStores = new WeakMap();
 const offerFallbacks = () => {
   for (const [m, f] of Object.entries(FALLBACK_MODES)) if (!modeEl.querySelector(`option[value="${m}"]`)) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label }));
 };
@@ -1176,6 +1177,7 @@ function makeKernel(owner) {
   };
   // (inside a cocalc.ai project: each worker's file channel onto the project's files, S10; web/project/notebook-files.ts)
   const projectAt = new Map(); // worker -> its channel
+  const inProject = (f) => (f === "/" ? "the project" : `${f} in the project`);
   // (each worker's writes not in the project yet: while any are, leaving the page asks first, as for a notebook's saves)
   const pendingAt = new Map();
   const askProject = (ev) => { ev.preventDefault(); ev.returnValue = ""; };
@@ -1260,8 +1262,6 @@ function makeKernel(owner) {
       if (pf) {
         for (const [ow, a] of projectAt) if (ow !== w) { projectAt.delete(ow); void a.close(); }
         const name = (p) => p.slice(p.lastIndexOf("/") + 1);
-        // (where its files are, as the prompt says it: the project's, not this browser's workspace)
-        const inProject = (f) => (f === "/" ? "the project" : `${f} in the project`);
         projectAt.set(w, attachProjectFiles(w, {
           files: pf, gen: gens.get(w), folder,
           // (refused: a PermissionError, and the prompt for that path, for the document shown, as a refusal the
@@ -1385,6 +1385,34 @@ function makeKernel(owner) {
       return true;
     },
   });
+  // Bind the folder and authority to this notebook, never to whichever document happens
+  // to be showing when a frame answers. A project session cannot fall back to local files.
+  if (owner !== null && !LOCAL && !TAURI) {
+    const project = projectFiles();
+    fallbackStores.set(k, async (running) => {
+      const w = k.worker;
+      const live = () => running() && !entryGone && w && w === k.worker && kernels.get(owner)?.kernel === k && projectFiles() === project;
+      if (String(owner).startsWith("cocalc:") && !project) throw new Error("Project files unavailable");
+      if (fileDraining) await fileDraining;
+      const workspace = await wsNow();
+      if (!live()) throw new Error("Notebook session changed");
+      if (!workspace && !String(owner).startsWith("cocalc:")) throw new Error("Workspace unavailable");
+      return fallbackFiles({
+        workspace, project, owner, live,
+        allowed(path) {
+          if (!fsCanon(path) || replaying || /^\/(tmp|\$pyjs)(\/|$)/.test(path)) return false;
+          if (admit(w, path)) return true;
+          if (owner === current.id) filesPrompt(owner, gens.get(w), path, false, "write", null, project ? inProject : whereIs);
+          return false;
+        },
+        wrote(path, bytes) {
+          if (!project) tellOthers(null, path, bytes);
+          wsBrowser?.refresh();
+        },
+      });
+    });
+    k.on("restart", () => restartFallbacks(k));
+  }
   // (This browser's interpreter speaks on the status line only while it is where code runs: with a machine of the fleet
   //  chosen, the machine's state is said there, and a "ready" from this interpreter would say the opposite)
   k.on("status", (text) => { if (k === kernel && !kernelPick.value.startsWith("host:")) statusEl.textContent = text; });
@@ -2050,7 +2078,13 @@ const readImageFile = async (path) => {
 const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, cocalcBlobs: ENTRY?.hub ?? null, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook(), images: notebookImages() });
 // (every interpreter the page gives the notebook, routed: a fallback language's cells go to its runtime, the rest to
 //  Sagebrush, as before: fallback-kernel.js routeFallback)
-{ const set = nb.setKernel; nb.setKernel = (k, o) => set.call(nb, routeFallback(k, makeFallback), o); }
+{
+  const set = nb.setKernel;
+  nb.setKernel = (k, o) => {
+    const makeFallback = () => new FallbackKernel({ src: "/fallback/", files: fallbackStores.get(k) });
+    return set.call(nb, routeFallback(k, makeFallback), o);
+  };
+}
 // Where this browser's reader was in each notebook (design/view-state.md):
 // the top cell and its offset resist reflow; the fraction is a fallback if
 // that cell was deleted, and the selected cell comes back when it still
