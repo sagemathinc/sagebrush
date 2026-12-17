@@ -56,6 +56,14 @@ const MORE: [string, string][] = [
  [
   "library(tibble); t <- tibble(a=1:5); print(nrow(head(t, -2))); print(tail(t, -3)); print(head(t, Inf)$a); print(nrow(head(t, 2.7)))\n",
   "[1] 3\n# A tibble: 2 \u00d7 1\n      a\n  <int>\n1     4\n2     5\n[1] 1 2 3 4 5\n[1] 2\n"
+ ],
+ [
+  "suppressPackageStartupMessages(library(dplyr)); g <- group_by(tibble(k = c(1, 2, 2), z = c(1+1i, 2+2i, 3+3i)), k); print(summarise(head(g, 2), n = n())$n)\n",
+  "[1] 1 1\n"
+ ],
+ [
+  "suppressPackageStartupMessages(library(dplyr)); g <- group_by(as_tibble(list(k = c(1, 2, 2), l = list(1, 2, 3))), k); print(summarise(head(g, 2), n = n())$n); print(summarise(tail(g, 2), n = n())$n)\n",
+  "[1] 1 1\n[1] 2\n"
  ]
 ];
 const R_OUTPUT = "[1] \"tbl_df\"     \"tbl\"        \"data.frame\"\n# A tibble: 2 \u00d7 2\n      a     b\n  <int> <dbl>\n1     1   2.5\n2     2   3  \n# A tibble: 2 \u00d7 2\n      a     b\n  <int> <dbl>\n1     2     3\n2     3     4\n[1] \"grouped_df\" \"tbl_df\"     \"tbl\"        \"data.frame\"\n# A tibble: 2 \u00d7 2\n# Groups:   a [1]\n      a     b\n  <dbl> <int>\n1     1     1\n2     1     2\n# A tibble: 1 \u00d7 2\n# Groups:   a [1]\n      a     b\n  <dbl> <int>\n1     2     3\n# A tibble: 2 \u00d7 2\n      a     b\n  <int> <dbl>\n1     1   2.5\n2     2   3  \n# A tibble: 0 \u00d7 2\n# \u2139 2 variables: a <int>, b <dbl>\n[1] \"tbl_df\"     \"tbl\"        \"data.frame\"\n[1] \"data.frame\"\n  a\n3 3\n";

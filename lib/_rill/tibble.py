@@ -564,8 +564,12 @@ def _kept_tibble(sess, call, args, tail):
         n_arg = unnamed[:1]
     cols = list(zip(x.attrs["names"].data, x.data))
     # (a list or complex column: the data frame's head() as before, which Rill can print; a tibble of one it can't)
+    cls = x.attrs.get("class")
+    grouped = cls is not None and "grouped_df" in cls.data
     if any(isinstance(c, RList) or (isinstance(c, RVector) and c.type == "complex") for _, c in cols):
-        return (frames.tail if tail else frames.head)(sess, call, [(None, x)] + [(None, v) for v in n_arg])
+        out = (frames.tail if tail else frames.head)(sess, call, [(None, x)] + [(None, v) for v in n_arg])
+        # (a grouped tibble stays grouped even here: its groups decide what summarise() gives)
+        return _regrouped(x, out) if grouped else out
     n = frames._head_n([(None, x)] + [(None, v) for v in n_arg], call)
     total = frames.nrow_of(x)
     k = frames._head_count(n, total, tail)
@@ -573,12 +577,13 @@ def _kept_tibble(sess, call, args, tail):
     with frames._pick_reservation(x, k, len(x.data), (k, "integer"), (k, "integer")):
         rows = list(range(total - k, total)) if tail else list(range(k))
         out = tibble_of([(name, take(c, rows)) for name, c in cols], k)
-    cls = x.attrs.get("class")
-    if cls is not None and "grouped_df" in cls.data:
-        from .dplyr.groups import group_vars_of, regroup
-        # (only the grouping variables still among the columns: g$a <- NULL leaves a's grouping behind)
-        out = regroup(out, [g for g in group_vars_of(x) if g in x.attrs["names"].data])
-    return out
+    return _regrouped(x, out) if grouped else out
+
+
+def _regrouped(x, out):
+    """out grouped again by x's grouping variables that are still columns (g$a <- NULL leaves a's grouping behind)."""
+    from .dplyr.groups import group_vars_of, regroup
+    return regroup(out, [g for g in group_vars_of(x) if g in x.attrs["names"].data])
 
 
 def index_tbl_df(sess, call, args):
