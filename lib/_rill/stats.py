@@ -105,9 +105,11 @@ def _as_double(sess, x, call):
         return out
     if x.type == "complex":
         from .values import cplx_na
-        if any(not cplx_na(z) and z.imag != 0 for z in x.data):
+        # (only a value that isn't NA, by is.na(): one with a NaN part is NA, its imaginary part not "discarded")
+        if any(not cplx_na(z) and z.real == z.real and z.imag == z.imag and z.imag != 0 for z in x.data):
             sess.warn("imaginary parts discarded in coercion", call)
-        return [None if cplx_na(z) else z.real for z in x.data]
+        # (a NaN in either part is NA, as R's as.double: as.double(complex(real = 1, imaginary = NaN)) is NA)
+        return [None if cplx_na(z) or z.real != z.real or z.imag != z.imag else z.real for z in x.data]
     return _numeric_elements(x)
 
 
@@ -426,7 +428,9 @@ def _median_other(sess, x, na_rm):
     """median() of strings (in R's collation; an even count is mean's warning and NA) or complex numbers (ordered
     by real, then imaginary part; an even count's two middle ones averaged part by part)."""
     from .values import cplx_na, cplx_of
-    missing = (lambda e: e is None) if x.type == "character" else cplx_na
+    # (a complex number with a NaN part is missing too, as is.na() says: median(complex(real = 1, imaginary = NaN)) is NA)
+    missing = (lambda e: e is None) if x.type == "character" else \
+        (lambda z: cplx_na(z) or z.real != z.real or z.imag != z.imag)
     with mem.reserve(1, x.type, (len(x.data), x.type)):
         data = [e for e in x.data if not missing(e)] if na_rm else x.data
         if not data or any(missing(e) for e in data):
@@ -831,12 +835,13 @@ def fivenum(sess, call, args):
     names = x.attrs.get("names") if x.attrs else None
     with mem.reserve(5, "double", (len(vals), "double"), *([(5, "character")] if names is not None else [])):
         keep = [i for i, e in enumerate(vals) if not _missing(e)]
+        # (R 4.5.3's rep.int(NA, 5): logical, for a missing value kept or nothing left)
         if len(keep) < len(vals) and not na_rm:
-            return RVector("double", [None] * 5)
+            return RVector("logical", [None] * 5)
         order = sorted(keep, key=lambda i: vals[i])
         n = len(order)
         if n == 0:
-            return RVector("double", [None] * 5)
+            return RVector("logical", [None] * 5)
         n4 = math.floor((n + 3) / 2) / 2
         d = (1.0, n4, (n + 1) / 2, n + 1 - n4, float(n))
         out = []
@@ -901,8 +906,11 @@ def mad(sess, call, args):
             c = None if any(_missing(e) for e in vals) else _median_values(vals, "double")[1]
         else:
             c = _number(center, "mad(center =)")
-        if low and high:
+        # (low and high both TRUE is an error only where they apply, an even count, R 4.5.3)
+        if low and high and len(vals) % 2 == 0:
             raise RError("'low' and 'high' cannot be both TRUE", call)
+        if len(vals) % 2:
+            low = high = False
         if c is None or any(_missing(e) for e in vals):
             if low or high:
                 raise NotSupported("mad(low =, high =) with missing values")
@@ -912,8 +920,19 @@ def mad(sess, call, args):
         if n == 0:
             return RVector("double", [None])
         if low or high:
-            dev.sort()
-            m = dev[n // 2] if n % 2 or high else dev[n // 2 - 1]
+            # (an even count's low or high median: element n/2 or n/2 + 1 of the deviations sorted, a NaN one (Inf - Inf)
+            # dropped as sort() drops it; past their end, sort()'s error, R 4.5.3: mad(c(1, Inf), high = TRUE))
+            k = n // 2 + (1 if high else 0)
+            kept = sorted(e for e in dev if e == e)
+            if k > len(kept):
+                err = RError("'partial' index %d outside bounds" % k,
+                             _inner("sort.int(x, na.last = na.last, decreasing = decreasing, ...)"))
+                err.frames = ("mad", "sort", "sort.default", "sort.int")
+                raise err
+            m = kept[k - 1]
+        elif any(e != e for e in dev):
+            # (a NaN deviation makes median()'s anyNA true: NA, not NaN, R 4.5.3: mad(c(Inf, -Inf)) is NA)
+            return RVector("double", [None])
         else:
             m = _median_values(dev, "double")[1]
         return RVector("double", [constant * m])
