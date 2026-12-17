@@ -2577,8 +2577,9 @@ def primes(*args, **kwds):
     """Iterate over the primes in [start, stop).
 
     ``primes()`` is empty. Both ``primes(n)`` and ``primes(n, None)`` give
-    the primes below n. The third positional argument is proof. A keyword
-    step restricts the candidates to the progression starting at start.
+    the primes below n. The third argument is step: the primes among
+    start, start + step, ... before stop (a negative step counts down; a
+    bool there is read as proof, as Sage does).
     Only a keyword ``start`` with ``stop`` omitted (even an explicit None
     counts as supplied) requests an endless iterator, starting at start.
     (Sage 10.10 reads ``primes(start=25)`` as the primes below 25 and so
@@ -2590,6 +2591,8 @@ def primes(*args, **kwds):
         [11, 13, 17, 19, 23, 29, 31, 37]
         sage: list(primes(10)), list(primes(stop=10)), list(primes(start=5, stop=10))
         ([2, 3, 5, 7], [2, 3, 5, 7], [5, 7])
+        sage: list(primes(5, 25, 3)), list(primes(17, 2, -3)), list(primes(2, 11, False))
+        ([5, 11, 17, 23], [17, 11, 5], [2, 3, 5, 7])
         sage: it = primes(start=25)  # sagebrush only
         sage: [next(it) for _ in range(5)]  # sagebrush only
         [29, 31, 37, 41, 43]
@@ -2603,7 +2606,10 @@ def primes(*args, **kwds):
     return _prime_iterator(*args, **kwds)
 
 
-def _prime_iterator(start=2, stop=None, proof=None, *, step=None):
+def _prime_iterator(start=2, stop=None, step=None, *, proof=None):
+    if isinstance(step, bool):
+        # (a bool in step's place is a proof flag, as Sage reads it)
+        proof, step = step, None
     if stop is None:
         start, stop = 2, ZZ(start)
     elif stop is infinity:
