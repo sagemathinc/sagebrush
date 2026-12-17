@@ -141,7 +141,9 @@ export function buildTree(events, items = []) {
     if (e.k === "fpos") { fp = e.file ? { file: e.file, line: e.line } : null; continue; }
     switch (e.k) {
       case "o": { const g = { t: "g", kids: [] }; top().kids.push(g); st.push(g); break; }
-      case "c": if (st.length > 1 && top().t === "g") st.pop(); break;
+      // (a group's end closes it, and any environment begun in it and not ended: \author{A\begin{x} B}, as IEEEtran's
+      //  \linebreakand writes it, else the environment took the rest of the document into the group)
+      case "c": { let i = st.length - 1; while (i > 0 && st[i].t === "e") i--; if (i > 0 && st[i].t === "g") st.length = i; break; }
       case "be": { const n = { t: "e", env: e.env, user: !!e.user, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "ee": { let i = st.length - 1; while (i > 0 && !(st[i].t === "e" && st[i].env === e.env)) i--; if (i > 0) st.length = i; break; }
       case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, num: e.num, lvl: e.lvl, kids: [] }; top().kids.push(n); st.push(n); break; }

@@ -1830,6 +1830,18 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("caret-control-space-math-after-newline", /a ?\\ b/.test(nl) && !nl.includes("^^"), nl);
 }
 
+// ---- a group's end closes an environment begun in it and not ended (IEEEtran's \linebreakand in \author): the rest of
+//      the document stays the document's
+{
+  const D = (pre, b) => new Engine().update("\\documentclass{article}\n" + pre + "\n\\begin{document}\n" + b + "\n\\end{document}\n").chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const a = D("", "\\author{A\\begin{x} B}\\maketitle Body text.");
+  check("unended-env-in-author-keeps-the-body", a.includes("Body text."), a);
+  const b = D("\\makeatletter\\newcommand{\\lb}{\\end{@x}\\par\\begin{@x}}\\makeatother", "\\title{T}\\author{A\\lb B}\\maketitle Body text.");
+  check("ieee-linebreakand-keeps-the-body", b.includes("Body text.") && b.includes("T"), b);
+  const c = D("", "\\begin{center}{One\\end{center} Two} Three.");
+  check("an-end-inside-a-group-still-closes-its-env", c.includes("One") && c.includes("Two") && c.includes("Three."), c);
+}
+
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}: ${failed.join(", ")}` : `ok: the LaTeX editor's units, ${results.length} checks`);
 process.exit(failed.length ? 1 : 0);
