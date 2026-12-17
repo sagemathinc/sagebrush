@@ -153,7 +153,10 @@ def _p1(N):
     fix c, in increasing order; and the normalizer."""
     if N == 1:
         return [(0, 0)], lambda c, d: (0, 0)
-    units = [u for u in range(1, N) if _gcd(u, N) == 1]
+    # The units fixing g = gcd(c, N) are the units u = 1 (mod N/g): g
+    # candidates 1 + t N/g, kept per g.  A unit u0 with u0 c = g (mod N)
+    # is the inverse of c/g mod N/g, lifted to a unit mod N; which lift
+    # does not matter, since the minimum runs over the units fixing g.
     fix = {}
 
     def norm(c, d):
@@ -161,14 +164,19 @@ def _p1(N):
         g = _gcd(c, N)
         if g == N:
             return (0, 1)
+        M = N // g
         if g not in fix:
-            fix[g] = [u for u in units if (u * g) % N == g]
-        # u0 c = g for some unit u0; then the least d over the units fixing g
-        u0 = next(u for u in units if (u * c) % N == g)
+            fix[g] = [u for u in range(1, N, M) if _gcd(u, N) == 1]
+        u0 = pow(c // g, -1, M) if M > 1 else 0
+        while _gcd(u0, N) != 1:
+            u0 += M
         d0 = (u0 * d) % N
         return (g, min((u * d0) % N for u in fix[g]))
 
-    pts = {norm(c, d) for c in range(N) for d in range(N) if _gcd(_gcd(c, d), N) == 1}
+    # every point has a representative (g, d) with g = gcd(c, N) dividing N
+    pts = {norm(g, d) for g in range(1, N) if N % g == 0
+           for d in range(N) if _gcd(_gcd(g, d), N) == 1}
+    pts.add((0, 1))
     return sorted(pts, key=lambda t: (t != (0, 1), t)), norm
 
 
@@ -543,7 +551,13 @@ def _rref(rows, ncols):
     piv = []
     prow = 0
     for c in range(ncols):
-        sel = next((i for i in range(prow, len(A)) if A[i].get(c)), None)
+        # (the sparsest row with an entry in column c: the reduced echelon
+        # form does not depend on the choice, and short pivot rows keep the
+        # fill-in, and so the work, small)
+        sel = None
+        for i in range(prow, len(A)):
+            if A[i].get(c) and (sel is None or len(A[i]) < len(A[sel])):
+                sel = i
         if sel is None:
             continue
         A[prow], A[sel] = A[sel], A[prow]
@@ -1350,8 +1364,11 @@ class ModularSymbolsMethods:
             sage: ModularSymbols(1, 12).basis()
             ([X^8*Y^2,(0,0)], [X^9*Y,(0,0)], [X^10,(0,0)])
         """
-        sp = self._exact()
-        return tuple(_ManinSymbol(i, c, d, self._k) for i, (c, d) in sp.basis)
+        b = self.__dict__.get("_basis_syms")
+        if b is None:
+            sp = self._exact()
+            b = self._basis_syms = tuple(_ManinSymbol(i, c, d, self._k) for i, (c, d) in sp.basis)
+        return b
 
     def manin_symbols_basis(self):
         """The Manin symbols of the basis.
