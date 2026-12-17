@@ -504,3 +504,14 @@ cr name ! invalid syntax 2 641 '1111' 2
 cr paren ! '(' was never closed 3 1 '(' 3
 cr plus line ! invalid syntax 2 1 '+' 2
 cr list ! Exceeds the limit (640 digits) for integ 2 643 '11,\n' 2
+== _ast
+True True True ast (<class 'ast.Load'>, <class 'ast.expr_context'>, <class 'ast.AST'>, <class 'object'>)
+126 True ['AST', 'Add', 'And', 'AnnAssign'] ['type_ignore', 'type_param', 'unaryop', 'withitem']
+[] ast True
+True Load() _ast
+_ast nothing ! AttributeError module '_ast' has no attribute 'nothing'
+AttributeError module '_ast' has no attribute 'can't' can't True
+AttributeError module '_ast' has no attribute 'not_a_node' not_a_node True
+AttributeError module 'ast' has no attribute 'can't' can't True
+AttributeError module 'ast' has no attribute 'nothing' nothing True
+False default
