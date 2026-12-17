@@ -1,0 +1,69 @@
+var-declare	(a + b)^2
+var-function	(t |--> t^2 + 1, 10, a^2 + 1)
+sr-constants	(pi + e, -1, -golden_ratio + golden_ratio^2, euler_gamma > 0)
+sr-sqrt-simplify	(2*sqrt(2), 2, 2*I, 2)
+sr-rational-power	(8, 2*(-1)^(1/3), 2)
+sr-exact-trig	(1/2, 1/2*sqrt(2), sqrt(3), 0)
+sr-exact-log-exp	(3, 5, 3, 2)
+sr-infinity	(+Infinity, -Infinity, 0, True)
+sr-infinity-indeterminate	!SignError
+sr-division-by-zero	!ZeroDivisionError
+expand-binomial	x^5 + 5*x^4 + 10*x^3 + 10*x^2 + 5*x + 1
+expand-product	x^3 - 1
+expand-trig	2*cos(x)*sin(x)
+expand-log	2*log(x) + log(y)
+factor-poly-sr	(x^2 + 1)*(x + 1)*(x - 1)
+factor-multivar-sr	(x + y)*(x - y)
+factor-rational-function	(x - 1)/(x + 1)
+simplify-rational	x + 1
+simplify-full	1
+simplify-trig	2*sin(x)^2 - 1
+simplify-log	log(x*y)
+full-simplify-sqrt	sqrt(x^2)
+canonicalize-radical	x
+combine	1/2*x + 1/2*y
+partial-fraction	-1/2/(x + 1) + 1/2/(x - 1)
+collect	(y^2 + y + 2)*x
+subs-dict	7
+subs-keyword	(y + 1)^2 + 1
+call-expr	10
+substitute-function	sin(2*x) + sin(x)
+operands	[x^2, 3*x]
+operator	6
+variables	(x, y)
+degree-coefficients	[[1, 0], [3, 1], [3, 2], [1, 3]]
+coefficient	6*y^2
+is-numeric	(False, True, True)
+numerator-denominator	(x + 1, x^2 + 2)
+polynomial-conversion	x^3 + 2*x
+n-sqrt2	1.4142135623730950
+n-expr	1.64493406684823
+n-complex	0.500000000000000 + 0.866025403784439*I
+numerical-approx-digits	23.140692632779269006
+bool-equation	(True, True)
+bool-inequality-constants	(True, True, True)
+bool-symbolic-unknown	False
+assume-positive	x
+assume-integer	0
+solve-quadratic	[x == 3, x == 2]
+solve-complex-roots	[x == -I, x == I]
+solve-system	[[x == 2, y == 1]]
+solve-dict	[{x: -2}, {x: 2}]
+solve-cubic	[x == 1, x == 2, x == 3]
+solve-trig	[x == 1/6*pi]
+solve-no-solution	[]
+find-root	0.7390851332151559
+roots-multiplicity	[(-2, 1), (1, 2)]
+roots-ring	[(-1.41421356237310, 1), (1.41421356237310, 1)]
+equation-ops	(x + 1, 3, x == 2, 2*x + 2 == 6)
+equation-solve-for	[y == 4/x]
+symbolic-function-diff	2*f(x)*diff(f(x), x)
+piecewise	(1/2, 1/2)
+abs-sign	(abs(x), -1, 5)
+floor-ceil-sr	(3, -3, 3, 2)
+gamma-values	(24, sqrt(pi), 24)
+sum-symbolic	1/3*m^3 + 1/2*m^2 + 1/6*m
+sum-geometric	2
+product-symbolic	120
+latex-expr	\\frac{x^{2}}{\\sqrt{x} + 1}
+latex-matrix	\\left(\\begin{array}{rr}\n1 & x \\\\\n0 & 1\n\\end{array}\\right)
