@@ -12,7 +12,8 @@
 
 import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, rpo, tyKey, verify } from "./ir";
 import { type Contract, refuse } from "./infer";
-import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unbox } from "./rt";
+import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unboxValue } from "./rt";
+import { gather, median } from "./python-ops";
 import * as Obj from "../runtime/object";
 
 
@@ -30,6 +31,7 @@ const tagName = (v: Value) => `k${v.id}`;
 
 /** A JS literal for a constant of type `t`. */
 function lit(x: unknown, t: Ty): string {
+  if (t.k === "none" && x === null) return "null";
   if (t.k !== "scalar") return refuse(`a constant of a ${t.k}`);
   if (t.rep === "bool") {
     if (typeof x !== "boolean") return refuse("a bool constant that is not a boolean");
@@ -90,8 +92,9 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
     t.k === "tuple" ? t.els.some((e) => unionInTuple(e, true)) : t.k === "union" && inTuple;
   // (the function's own parameters and return type included: they are not in any block)
   for (const v of fn.params) if (v.ty && unionInTuple(v.ty, false)) refuse("a tuple holding a union (phase C)");
-  if (fn.ret && unionInTuple(fn.ret, false)) refuse("a tuple holding a union (phase C)");
-  for (const b of order) for (const v of [...b.params, ...b.insts]) if (v.ty && unionInTuple(v.ty, false)) refuse("a tuple holding a union (phase C)");
+  const taggedTuple = (v: Value | null) => (v as Inst)?.op === "tuple" && (v as Inst).flavor === "py";
+  if (fn.ret && unionInTuple(fn.ret, false) && order.some(b => b.term?.k === "ret" && !taggedTuple(b.term.value))) refuse("a tuple holding a union (phase C)");
+  for (const b of order) for (const v of [...b.params, ...b.insts]) if (v.ty && unionInTuple(v.ty, false) && !taggedTuple(v)) refuse("a tuple holding a union (phase C)");
   // (the arrays this call made: stores into them need no log)
   const fresh = new Set<number>();
   for (const b of order) for (const i of b.insts) if (i.op === "alloc" || i.op === "copy") fresh.add(i.id);
@@ -119,6 +122,12 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
   function inst(i: Inst, b: Block): string[] {
     const a = i.args, v = name(i);
     switch (i.op) {
+      case "call": case "callRuntime": case "rng": case "slice": {
+        if (typeof i.imm !== "function" || a.some(isU) || isU(i)) return refuse("unresolved " + i.op);
+        return [`${v} = ${konst(i.imm)}(c${a.map(x => ", " + name(x)).join("")});`];
+      }
+      case "gather":
+        return [`${v} = ${konst(gather)}(c, ${a.map(name).join(", ")});`];
       case "const":
         return [`${v} = ${lit(i.imm, tyOf(i))};`];
       case "add": case "sub": case "mul": case "div": case "fdiv": case "mod": case "pow":
@@ -174,7 +183,7 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
       }
       case "math": {
         const fnm = String(i.imm), [x] = a;
-        if (a.some(isU)) refuse(`${fnm} of a union (phase C)`);
+        if (a.some(isU) && fnm !== "sqrt") refuse(`${fnm} of a union (phase C)`);
         const rk = keyOf(i), np = i.flavor === "np";
         // (NumPy's functions of a bool give float16, which is not modelled: the interpreter's)
         if (np && a.some((x) => members(x).some((m) => m.rep === "bool"))) refuse(`np.${fnm} of a bool`);
@@ -212,7 +221,7 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
       case "store": {
         const arr = tyOf(a[0]), val = a[a.length - 1];
         if (arr.k !== "arr") return refuse("a store into a non-array");
-        if (isU(val)) refuse("storing a union (phase C)");
+        if (isU(val) && arr.el.rep !== "f64") refuse("storing a union into an integer or bool array");
         const vt = members(val)[0], el = arr.el.rep;
         const x = el === "bool"
           ? (vt.rep === "bool" ? `(${name(val)} ? 1 : 0)` : refuse(`storing a ${tyKey(vt)} into a bool array`))
@@ -223,26 +232,32 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
       case "alloc": {
         const t = tyOf(i);
         if (t.k !== "arr") return refuse("an alloc of a non-array");
-        return [`${v} = H.alloc(${JSON.stringify(tyKey(t.el))}, [${a.map(num).join(", ")}]);`];
+        const dims = tyOf(a[0]).k === "tuple" ? name(a[0]) : `[${a.map(num).join(", ")}]`;
+        const make = `H.alloc(${JSON.stringify(tyKey(t.el))}, ${dims})`;
+        return [`${v} = ${i.imm === "np.ones" ? `H.ones(${make})` : make};`];
       }
       case "copy":
+        if (tyOf(a[0]).k !== "arr") refuse("copy of a non-array");
         return [`${v} = H.copy(${name(a[0])});`];
       case "reduce": {
         const arr = tyOf(a[0]), how = String(i.imm);
         if (arr.k !== "arr") return refuse("a reduction of a non-array");
         // (Stop polled before a reduction, as the interpreter's own loops are; an int64 sum also inside)
         const poll = "if (INTR[0] & 17) H.intr(c);";
+        if (how === "median") return [poll, `${v} = ${konst(median)}(c, ${name(a[0])});`];
+        if (how === "mean" && arr.el.rep !== "f64") return [poll, `${v} = ${name(a[0])}.size ? H.sumI(c, ${name(a[0])}) / ${name(a[0])}.size : H.bail("mean of an empty array");`];
         if (how === "sum") return [poll, `${v} = ${arr.el.rep === "f64" ? `H.sumF(${name(a[0])})` : `H.sumI(c, ${name(a[0])})`};`];
         if (how === "mean" && arr.el.rep === "f64") return [poll, `${v} = H.meanF(${name(a[0])});`];
         return refuse(`np.${how} of an array of ${arr.el.rep} (phase C)`);
       }
       case "tuple":
-        if (a.some(isU)) refuse("a tuple holding a union (phase C)");
-        return [`${v} = [${a.map(name).join(", ")}];`];
+        return [`${v} = [${a.map(x => isU(x) ? `[${name(x)}, ${tag(x)}]` : name(x)).join(", ")}];`];
       case "item":
+        if (isU(i)) refuse("item with a union type");
         return [`${v} = ${name(a[0])}[${Number(i.imm)}];`];
       case "shape": {
         const t = tyOf(a[0]);
+        if (i.flavor === "py" && t.k !== "arr") refuse("shape of a non-array");
         return [`${v} = ${t.k === "arr" ? `${name(a[0])}.shape.map(H.safe)` : "[]"};`];
       }
       case "bshape": {
@@ -255,7 +270,7 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
     // (the element's place: offset plus each in-range index times its stride)
     function place(arr: Value, idx: Value[]): string {
       const A = name(arr);
-      return [`${A}.offset`, ...idx.map((x, d) => `H.bx(${num(x)}, ${A}.shape[${d}]) * ${A}.strides[${d}]`)].join(" + ");
+      return [`${A}.offset`, ...idx.map((x, d) => `H.${i.flavor === "py" ? "wrap" : "bx"}(${num(x)}, ${A}.shape[${d}]) * ${A}.strides[${d}]`)].join(" + ");
     }
   }
 
@@ -341,7 +356,7 @@ export type Outcome = { ok: true; value: any } | { ok: false; why: string };
 export function invoke(comp: Compiled, args: any[]): Outcome {
   const c = newCtx();
   try {
-    const xs = comp.fn.params.map((p, k) => unbox(tyKey(p.ty!), args[k]));
+    const xs = comp.fn.params.map((p, k) => unboxValue(p.ty!, args[k]));
     const r = comp.run(c, ...xs);
     return { ok: true, value: box(comp.fn.ret!, r, c.rk) };
   } catch (e) {

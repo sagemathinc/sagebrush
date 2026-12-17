@@ -1,0 +1,12 @@
+{
+ "src/jit/dispatch.ts ::  :: for (const k of [\"range\", \"abs\", \"len\", \"min\", \"max\", \"int\", \"float\", \"bool\"]) { #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "Names of Python builtins and compile report text, no resource limit"
+ },
+ "src/jit/dispatch.ts :: report :: lines.push(ok ? `  (${sig}) -> ${why}: compiled` : `  (${sig}): unsupported: ${why}`); #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "Names of Python builtins and compile report text, no resource limit"
+ }
+}
