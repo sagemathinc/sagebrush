@@ -404,3 +404,23 @@ inner = lambda x: x - 2
 print(outer(1), _njit.stats(outer))
 `).trim(), "91 3\n-1 (1, 1, 0)");
 });
+
+test("unreachable bindings and yield still affect the whole function", () => {
+  assert.equal(py(`
+import _njit
+x = 9
+@_njit.dispatcher
+def bad():
+    return x
+    import math as x
+@_njit.dispatcher
+def gen():
+    return 1
+    yield 0
+try:
+    print(bad())
+except UnboundLocalError:
+    print("unbound")
+print(type(gen()).__name__)
+`).trim(), "unbound\ngenerator");
+});
