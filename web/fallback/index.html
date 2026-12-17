@@ -9,8 +9,8 @@ taken by itself. A temporary crutch until Sagebrush's own engine covers a course
 A page loads this in <iframe sandbox="allow-scripts"> (no allow-same-origin): an opaque origin, so the runtimes'
 code, downloaded from a CDN, reaches no cookie, no IndexedDB, no localStorage and nothing of the page. By this page's
 Content-Security-Policy (web/csp-policy.mts fallbackPolicy) its scripts come only from the two pinned version
-directories below (and from blob: URLs this page makes of bytes it has checked), and it connects only to those two
-hosts.
+directories below (and from blob: URLs this page makes of bytes it has checked), and it connects only to those directories
+and https://repo.r-wasm.org/ for webR's binary add-on packages. These packages are trusted as served by the repository.
 
 Each runtime is fetched only when chosen, at an exact version. What is pinned: the entry module (pyodide.mjs,
 webr.mjs), checked against the SHA-384 here and imported from those checked bytes; and Pyodide's package list
@@ -573,9 +573,9 @@ def forget(names):
     };
   }
 
-  // GNU R: webR, in its own worker (webR's), on its SharedArrayBuffer channel here. Stop restarts R: after webR
-  // 0.6.1's interrupt() the run ends, but the next evaluation never answers (checked, Dec 11 2026), so the runs
-  // queued behind the Stop are skipped and the run going is left to the kernel's restart (2 s later).
+  // GNU R: webR, in its own worker (webR's), on its SharedArrayBuffer channel here. Stop restarts R immediately,
+  // including during an install. After webR 0.6.1's interrupt() the run ends, but the next evaluation never answers
+  // (checked, Dec 11 2026).
   // (a condition as R's console prints it: "Error in f(x) : ..." or "Error: ...", "Warning message: ...", a message as is)
   const R_CONDITION = `local({
     call <- conditionCall(c)
@@ -599,6 +599,13 @@ def forget(names):
       R = new WebR({ baseUrl: PIN.webr.base, channelType: self.crossOriginIsolated ? ChannelType.SharedArrayBuffer : ChannelType.PostMessage, interactive: false });
       say(`R channel: ${self.crossOriginIsolated ? "SharedArrayBuffer" : "PostMessage"}`);
       await R.init();
+      // webR 0.6.1 (help("shim_install")) routes install.packages to webr::install and makes library, require
+      // and requireNamespace try installing missing packages. webR has its own repository option beside R's.
+      await R.evalRVoid(`local({
+        repo <- "https://repo.r-wasm.org/"
+        options(repos = c(CRAN = repo), webr_pkg_repos = repo)
+        webr::shim_install()
+      })`);
       port.postMessage({ t: "ready", ms: Math.round(performance.now() - t0) });
     })();
     chain.catch((err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
@@ -616,6 +623,9 @@ def forget(names):
           else if (o.type === "message" || o.type === "warning" || o.type === "error") {
             if (o.type === "error") error = true;
             const text = await R.evalRString(R_CONDITION, { env: { c: o.data, kind: o.type } });
+            // A missing package (also after an inaccessible index) is only a warning in webR 0.6.1.
+            // Keep its diagnostic on stderr, but fail the cell. An ordinary warning still succeeds.
+            if (o.type === "warning" && /^Warning message in (?:install\.packages|webr::install)\(.*\): Requested package .* not found in webR binary repo\.$/.test(text)) error = true;
             port.postMessage({ t: "out", id, text: text.endsWith("\n") ? text : text + "\n", err: true });
           }
         }

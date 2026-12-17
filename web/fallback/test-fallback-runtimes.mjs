@@ -7,7 +7,8 @@
 //    page-order scoping's names shown as written; NumPy and a matplotlib figure; Stop: KeyboardInterrupt with every
 //    variable kept, the queued run skipped; a run that can't be interrupted (time.sleep) restarted.
 //  - R (GNU R): output before an error kept, the error failing the run; a message isn't an error; a warning as R says
-//    it; a base plot as PNG; Stop restarts R (webR 0.6.1 can't evaluate again after its interrupt).
+//    it; a base plot as PNG; add-on packages and the repository policy; Stop restarts R (webR 0.6.1 can't evaluate
+//    again after its interrupt).
 // Needs a built site (bun web/build.ts).  CHROME=google-chrome bun web/fallback/test-fallback-runtimes.mjs
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -52,10 +53,10 @@ window.ready = true;
   let n = 0;
   const pending = new Map();
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) pending.get(m.id)?.(m); };
-  const send = (method, params = {}, ms = 15000) => new Promise((ok, no) => {
+  const send = (method, params = {}, ms = 15000, sessionId) => new Promise((ok, no) => {
     const id = ++n, t = setTimeout(() => { pending.delete(id); no(new Error("CDP timeout " + method)); }, ms);
     pending.set(id, (m) => { clearTimeout(t); pending.delete(id); ok(m.result ?? m.error); });
-    ws.send(J({ id, method, params }));
+    ws.send(J({ id, method, params, sessionId }));
   });
   const ev = async (expression, ms = 300000) => { const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, ms); if (r.exceptionDetails) throw new Error(J(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
   // (localhost: a secure context, as the site is)
@@ -121,6 +122,35 @@ window.ready = true;
   check(r4.out === "[err]Warning message: careful\n[1] 1\n" && !r4.info?.error, "R: a warning as R says it", r4);
   const r5 = await R("y <- 5\nplot(1:3)");
   check(J(r5.disp) === J(["PNG"]), "R: a base plot as PNG", r5);
+  const repos = await R('identical(getOption("repos"), c(CRAN = "https://repo.r-wasm.org/")) && identical(getOption("webr_pkg_repos"), "https://repo.r-wasm.org/")');
+  check(repos.out === "[1] TRUE\n", "R: both repository options name only the webR binary repository", repos);
+  // Check before library(), which would itself try installing a missing package.
+  const install = await R('install.packages("glue")');
+  const installed = await R('length(find.package("glue", quiet = TRUE))');
+  const glue = await R('library(glue); glue("a{1+1}")');
+  check(install.info?.error === false && installed.out === "[1] 1\n" && glue.out === "a2\n", "R: install.packages installs glue, usable in the next cell", [install, installed, glue]);
+  const dplyr = await R("library(dplyr)");
+  const total = await R("data.frame(x = 1:3) |> mutate(y = x * 2) |> summarise(total = sum(y))");
+  check(dplyr.info?.error === false && total.out === "  total\n1    12\n", "R: library installs dplyr and its dependencies, mutate and summarise", [dplyr, total]);
+  const missing = await R("library(sagebrushNoSuchPkg)");
+  check(missing.info?.error === true && missing.out === "[err]Warning message in webr::install(package): Requested package sagebrushNoSuchPkg not found in webR binary repo.\n", "R: webR's missing-package warning on stderr fails the cell", missing);
+  const ordinary = await R('warning("Requested package example not found in webR binary repo.")');
+  check(ordinary.info?.error === false, "R: the same text outside the installer is still just a warning", ordinary);
+  const baseMissing = await R("base::library(sagebrushNoSuchPkg)");
+  check(baseMissing.info?.error === true && baseMissing.out === "[err]Error in base::library(sagebrushNoSuchPkg): there is no package called ‘sagebrushNoSuchPkg’\n", "R: explicit base::library keeps R's own missing-package error", baseMissing);
+  const blocked = await R('install.packages("digest", repos = "https://blocked.invalid/")');
+  check(blocked.info?.error === true && /\[err\].*Download failed/.test(blocked.out), "R: a blocked repository fails the cell visibly", blocked);
+
+  // Ask the sandboxed frame itself. A DNS or CORS failure wouldn't prove the policy refused the fetch.
+  const frame = (await send("Target.getTargets")).targetInfos.find(t => t.type === "iframe" && t.url.endsWith("/fallback/"));
+  const { sessionId } = await send("Target.attachToTarget", { targetId: frame.targetId, flatten: true });
+  const refused = await send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `new Promise(resolve => {
+    document.addEventListener("securitypolicyviolation", e => resolve([e.effectiveDirective, e.blockedURI]), { once: true });
+    fetch("https://blocked.invalid/").catch(() => {});
+    setTimeout(() => resolve(null), 3000);
+  })` }, 5000, sessionId);
+  check(J(refused.result?.value) === J(["connect-src", "https://blocked.invalid/"]), "fallback: connect-src refuses another HTTPS origin", refused);
+
   // (Stop during a short R call: restarted at once, so the call never finishes and sets nothing)
   const rs = await ev('(async () => { const a = exec("gnur", "Sys.sleep(1); x80 <- 80L; x80"); await new Promise((r) => setTimeout(r, 300)); K.interrupt(); return await a; })()');
   await new Promise((r) => setTimeout(r, 1500));
