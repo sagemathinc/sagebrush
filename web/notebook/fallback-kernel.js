@@ -12,6 +12,23 @@
 // kernel (one per notebook's interpreter: notebooks never share a runtime's variables), everything else to
 // Sagebrush's own, unchanged.
 
+import { imageSize } from "../image-size.ts";
+
+// The notebook saves and restores a pair of dimensions. IPython can supply just one.
+function pictureMetadata(b, md) {
+  for (const mime of ["image/png", "image/jpeg"]) {
+    const m = md?.[mime];
+    if (!m || typeof b[mime] !== "string") continue;
+    const { width, height } = m;
+    if ((width === undefined) === (height === undefined)) continue;
+    const size = imageSize(mime, b[mime]);
+    if (!size?.w || !size.h) continue;
+    if (typeof width === "number") return { ...md, [mime]: { ...m, height: width * size.h / size.w } };
+    if (typeof height === "number") return { ...md, [mime]: { ...m, width: height * size.w / size.h } };
+  }
+  return md;
+}
+
 export const FALLBACK_MODES = Object.freeze({
   cpython: Object.freeze({ runtime: "pyodide", base: "python", label: "Python (CPython)" }),
   gnur: Object.freeze({ runtime: "webr", base: "r", label: "R (GNU R)" }),
@@ -62,7 +79,9 @@ export class FallbackKernel {
   frame(runtime) {
     const have = this.frames.get(runtime);
     if (have) return have;
-    const f = { port: null, close: null, runs: new Map(), failed: null, ready: false, loading: "", silent: null };
+    // Keep the original short ids on first start. A replacement frame can reuse every local id.
+    const prefix = this.generation === 1 ? IID : IID + this.generation + "_";
+    const f = { prefix, port: null, close: null, runs: new Map(), failed: null, ready: false, loading: "", silent: null };
     this.frames.set(runtime, f);
     // (the page answers at once; one that doesn't (no /fallback/ page here, as in the desktop app, or one blocked)
     //  fails its cells, said, never leaves them running)
@@ -96,17 +115,17 @@ export class FallbackKernel {
     }
     if (!sink) return;
     // (an interact's function's output goes to its own area, as Sagebrush's own kernel routes it: targetSink)
-    const dest = d.target != null && Number.isSafeInteger(d.target) ? this.targetSink?.(IID + d.target) ?? null : sink;
+    const dest = d.target != null && Number.isSafeInteger(d.target) ? this.targetSink?.(f.prefix + d.target) ?? null : sink;
     // (widgets: Sagebrush's own, drawn by the page; their ids prefixed, never one of Sagebrush's own kernel's)
     if (d.t === "interact" && d.spec && typeof d.spec === "object" && Number.isSafeInteger(d.spec.id)) {
-      this.iids.set(IID + d.spec.id, runtime);
-      dest?.interact?.({ ...d.spec, id: IID + d.spec.id });
+      this.iids.set(f.prefix + d.spec.id, runtime);
+      dest?.interact?.({ ...d.spec, id: f.prefix + d.spec.id });
       return;
     }
     if (d.t === "clear") { dest?.clear?.(); return; }
     // (a widget changed from Python: its drawn controls redrawn (the notebook's interactUpdate), by the fallback's id)
     if (d.t === "update" && d.update && typeof d.update === "object" && Number.isSafeInteger(d.update.id)) {
-      this.interactUpdate?.({ id: IID + d.update.id, controls: d.update.controls });
+      this.interactUpdate?.({ id: f.prefix + d.update.id, controls: d.update.controls });
       return;
     }
     // (how the run ended, as Sagebrush's own kernel says it: an error fails the cell and cancels what depends on it;
@@ -119,7 +138,7 @@ export class FallbackKernel {
       return;
     }
     // (at most OUTPUT_CAP of a run's output shown; past it, one note and nothing more of that run)
-    const size = d.t === "out" ? String(d.text ?? "").length : d.t === "display" && d.bundle && typeof d.bundle === "object" ? JSON.stringify(d.bundle).length : 0;
+    const size = d.t === "out" ? String(d.text ?? "").length : d.t === "display" && d.bundle && typeof d.bundle === "object" ? JSON.stringify([d.bundle, d.metadata]).length : 0;
     f.sizes ??= new Map();
     const had = f.sizes.get(d.id) ?? 0;
     f.sizes.set(d.id, had + size);
@@ -128,7 +147,7 @@ export class FallbackKernel {
       return;
     }
     if (d.t === "out") dest?.out(String(d.text ?? ""), !!d.err);
-    else if (d.t === "display" && size) dest?.display(d.bundle);
+    else if (d.t === "display" && size) dest?.display(d.bundle, pictureMetadata(d.bundle, d.metadata));
   }
   execute(code, opts, sink) {
     const mode = FALLBACK_MODES[opts?.mode];
@@ -163,7 +182,7 @@ export class FallbackKernel {
     if (!f || f.failed) { sink.out("This interact is gone (the runtime restarted): run its cell again.\n", true); sink.done(0, {}); return; }
     const id = ++this.n;
     f.runs.set(id, sink);
-    f.port.postMessage({ op: "interact", id, iid: Number(String(iid).slice(IID.length)), values: values && typeof values === "object" ? values : {} });
+    f.port.postMessage({ op: "interact", id, iid: Number(String(iid).slice(f.prefix.length)), values: values && typeof values === "object" ? values : {} });
   }
   /** The language was chosen: its runtime starts loading now, before a cell runs. */
   warm(mode) {

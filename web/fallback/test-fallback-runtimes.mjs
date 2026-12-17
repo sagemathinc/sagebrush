@@ -121,9 +121,27 @@ window.ready = true;
   const [l1, l2] = await loop;
   const kept = await py("kept, n > 0");
   check(l1.info?.interrupted === true && /KeyboardInterrupt/.test(l1.out) && l2.info?.interrupted === true && l2.out === "" && J(kept.disp) === J(["(7, True)"]), "Python: Stop raises KeyboardInterrupt, the queued run skipped, every variable kept", [l1, l2, kept]);
+  // The notebook cancels a dirty interact on interrupted:true. Check the worker's flag
+  // separately from the page's pending change (test-widgets.mjs).
+  const spin = await py("history=[]\n@interact(n=(1,10))\ndef spin(n=1):\n    history.append(n)\n    print(n)\n    while n == 2: pass");
+  const spinId = spin.interacts?.[0]?.id;
+  const stopped = await ev(`(async () => {
+    const pending = move(${J(spinId)}, { n: 2 });
+    for (let i = 0; i < 100 && !areas[${J(spinId)}]?.out.includes("2"); i++) await new Promise(r => setTimeout(r, 30));
+    K.interrupt();
+    return pending;
+  })()`);
+  const history = await py("history");
+  check(stopped.info?.interrupted === true && !stopped.info.error && J(history.disp) === '["[1, 2]"]', "CPython 5: interrupted interact keeps history and reports Stop", { stopped, history });
   const slp = await ev('(async () => { const a = exec("cpython", "import time\\ntime.sleep(60)"); await new Promise((r) => setTimeout(r, 1500)); K.interrupt(); return await a; })()');
   const fresh = await py("'kept' in globals()");
   check(typeof slp.stopped === "string" && J(fresh.disp) === J(["False"]), "Python: a run Stop can't interrupt (time.sleep) is restarted 2 s later, the runtime fresh", [slp, fresh]);
+
+  // The old first id (ids[0]) and this slider both have runtime id 1.
+  const again = await py("from ipywidgets import IntSlider\nfresh_slider=IntSlider(3)\nfresh_slider");
+  const gone = await ev(`move(${J(ids[0])}, { _w0: 8 })`);
+  const current = await py("fresh_slider.value");
+  check(again.interacts?.length === 1 && again.interacts[0].id !== ids[0] && /gone/.test(gone.out) && J(current.disp) === '["3"]', "CPython 6: stale move says gone, restarted slider stays at 3", { gone, current });
 
   // ---- R (GNU R)
   const r1 = await R('print(1)\ncat("two\\n")\nstop("three")');

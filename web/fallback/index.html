@@ -69,7 +69,7 @@ out: {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "
   //  - page-order scoping's names (xʹ2, from the notebook) shown as written (scoped);
   //  - the output names _, __ and ___: the values shown by the nearest cells above that showed one (above), or, outside
   //    the reactive notebook, the last three values shown.
-  // run() gives ["value", repr] | ["", None] | ["error", traceback from the cell on] | ["interrupted", text] (Stop).
+  // run() gives ["value", None] | ["", None] | ["error", traceback from the cell on] | ["interrupted", text] (Stop).
   // (Sagebrush's widget modules, {path: text}: inlined here by web/build.ts from lib/; empty in the source, where
   //  widgets aren't available)
   const WIDGET_MODULES = /*SB:widget-modules*/{};
@@ -415,7 +415,7 @@ async def run(code, key, mangle, above, scoped):
         if disp:
             as_written(runner.ast, disp)
         set_outputs(above)
-        if "IPython" in code or "IPython" in sys.modules:
+        if "IPython" in code or "display_id" in code or "IPython" in sys.modules:
             patch_ipython()
         runner.compile()
         value = await runner.run_async(G)
@@ -423,11 +423,7 @@ async def run(code, key, mangle, above, scoped):
         if value is None:
             return ["", None]
         # (a widget, as a cell's value, draws itself; anything else is shown with its rich representations)
-        if hasattr(type(value), "_ipython_display_"):
-            value._ipython_display_()
-            return ["", None]
-        import json
-        return ["value", json.dumps(bundle(value))]
+        return ["value" if show(value) else "", None]
     except KeyboardInterrupt as e:
         record(key, None)
         return ["interrupted", unmangled("".join(traceback.format_exception(type(e), e, None)), disp)]
@@ -440,36 +436,59 @@ async def run(code, key, mangle, above, scoped):
     finally:
         flush()
 
-def figures():
+def figures(keep=()):
     out = []
     plt = sys.modules.get("matplotlib.pyplot")
     if plt is None:
         return out
     import io, base64, warnings
     for n in plt.get_fignums():
+        if n in keep:
+            continue
         buf = io.BytesIO()
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             plt.figure(n).savefig(buf, format="png", dpi=100, bbox_inches="tight")
         out.append(base64.b64encode(buf.getvalue()).decode())
-    plt.close("all")
+        plt.close(n)
     return out
 
 def forget(names):
     for n in names:
         G.pop(n, None)
 
-# Widgets: Sagebrush's own (lib/ipywidgets, lib/_interact.py, lib/_sage_interact.py, written to /sbw by the worker),
+# Widgets: Sagebrush's own (lib/ipywidgets and its helpers, written to /sbw by the worker),
 # drawn by the page through builtins.__pyjs_host__ (the worker's sbhost module), as Sagebrush's own Python draws them.
+targets = []
 def __pyjs_host__(op, *args):
     import sbhost
+    # A partial line belongs before the next display, clear or change of output area.
+    if op in ("display", "interact", "target", "clear_output"):
+        flush()
+    if op == "target":
+        # Draw new figures before leaving their area. An inner widget restores its parent.
+        if args[0] is not None:
+            plt = sys.modules.get("matplotlib.pyplot")
+            targets.append((args[0], plt.get_fignums() if plt is not None else ()))
+        elif targets:
+            _, keep = targets.pop()
+            try:
+                for png in figures(keep):
+                    display({"image/png": png}, raw=True)
+            finally:
+                sbhost.call("target", targets[-1][0] if targets else None)
+            return
     return sbhost.call(op, args[0] if args else None)
 builtins.__pyjs_host__ = __pyjs_host__
 
-def display(*objs):
-    # (IPython's display, as a notebook's code calls it: a widget draws itself, anything else is shown as its repr)
+def display(*objs, raw=False, include=None, exclude=None, metadata=None, display_id=None, clear=False, **kwargs):
+    if clear:
+        clear_output(wait=True)
     for o in objs:
-        show(o)
+        show(o, raw, include, exclude, metadata)
+    if display_id:
+        from IPython.display import DisplayHandle
+        return DisplayHandle(None if display_id is True else display_id)
 if not hasattr(builtins, "display"):
     builtins.display = display
 
@@ -477,49 +496,87 @@ REPRS = (("_repr_html_", "text/html"), ("_repr_markdown_", "text/markdown"), ("_
          ("_repr_svg_", "image/svg+xml"), ("_repr_png_", "image/png"), ("_repr_jpeg_", "image/jpeg"),
          ("_repr_json_", "application/json"))
 
-def bundle(o):
-    # (an object's rich representations, as IPython's display formatter finds them: _repr_mimebundle_, then each
-    #  _repr_*_; images as base64; text/plain its repr. The page draws them as any notebook output: HTML sanitized)
+def formatter(o, name):
+    # Optional methods can be missing even on a mapping whose __getattr__ raises KeyError.
+    try:
+        f = getattr(o, name, None)
+        if callable(f) and not isinstance(o, type):
+            return f
+    except Exception:
+        pass
+
+def bundle(o, include, exclude):
     import base64
-    b = {}
-    m = getattr(o, "_repr_mimebundle_", None)
-    if callable(m) and not isinstance(o, type):
+    b, md = {}, {}
+    m = formatter(o, "_repr_mimebundle_")
+    if m is not None:
         try:
-            r = m()
-            r = r[0] if isinstance(r, tuple) else r
-            if isinstance(r, dict):
-                b.update(r)
+            r = m(include=include, exclude=exclude)
+            if isinstance(r, tuple):
+                r, meta = r
+                md.update(meta or {})
+            b.update(r or {})
         except Exception:
             pass
+    def wanted(mime):
+        return (not include or mime in include) and (not exclude or mime not in exclude)
     for meth, mime in REPRS:
-        f = getattr(o, meth, None)
-        if mime in b or not callable(f) or isinstance(o, type):
+        if mime in b or not wanted(mime):
+            continue
+        f = formatter(o, meth)
+        if f is None:
             continue
         try:
             v = f()
+            if isinstance(v, tuple):
+                v, md[mime] = v
+            if v is not None:
+                b[mime] = v
         except Exception:
             continue
-        v = v[0] if isinstance(v, tuple) else v
-        if v is not None:
-            b[mime] = v
     for mime in ("image/png", "image/jpeg"):
         if isinstance(b.get(mime), (bytes, bytearray)):
-            b[mime] = base64.b64encode(bytes(b[mime])).decode()
-    b = {k: v for k, v in b.items() if isinstance(k, str) and isinstance(v, (str, dict, list))}
-    if not isinstance(b.get("text/plain"), str):
+            b[mime] = base64.b64encode(b[mime]).decode()
+    if wanted("text/plain") and not isinstance(b.get("text/plain"), str):
         b["text/plain"] = builtins.repr(o)
-    return b
+    return {k: v for k, v in b.items() if isinstance(k, str) and wanted(k) and isinstance(v, (str, dict, list))}, md
 
-def show(o):
-    # (displayed: a widget draws itself; anything else, its rich representations, where output goes now)
-    if hasattr(type(o), "_ipython_display_"):
-        o._ipython_display_()
-        return
+def show(o, raw=False, include=None, exclude=None, metadata=None):
     import json
-    __pyjs_host__("display", json.dumps(bundle(o)))
+    if raw:
+        b, md = dict(o), {}
+    else:
+        draw = formatter(o, "_ipython_display_")
+        if draw is not None:
+            try:
+                draw()
+                return False
+            except NotImplementedError:
+                pass
+        b, md = bundle(o, include, exclude)
+    md.update(metadata or {})
+    # Nested nonfinite numbers (or other unserializable values) invalidate only that representation.
+    try:
+        payload = json.dumps([b, md], allow_nan=False)
+    except (TypeError, ValueError, RecursionError):
+        for items in (b, md):
+            for k in list(items):
+                try:
+                    json.dumps({k: items[k]}, allow_nan=False)
+                except (TypeError, ValueError, RecursionError):
+                    del items[k]
+        payload = json.dumps([b, md], allow_nan=False)
+    if b:
+        __pyjs_host__("display", payload)
+    return bool(b)
+
+def host_display(o):
+    display(o)
+    return True
+builtins.__pyjs_display__ = host_display
 
 def clear_output(wait=False):
-    __pyjs_host__("clear_output")
+    __pyjs_host__("clear_output", wait)
 
 def patch_ipython():
     # (a cell using IPython: its display and clear_output are this page's, as a Jupyter kernel's are; without a kernel
@@ -533,33 +590,38 @@ def patch_ipython():
         mod.display = display
         mod.clear_output = clear_output
 
-def handlers():
+def handlers(changed):
     # (the functions widgets call when they move: observers, clicks, interactive_output's)
     out = []
     w = sys.modules.get("ipywidgets")
     if w is None:
         return out
-    for v in list(G.values()):
+    for name in changed:
+        v = G.get(name)
         for x in (v if isinstance(v, (list, tuple)) else [v]):
             if isinstance(x, getattr(w, "_Widget", ())):
                 out += [h for h, _ in getattr(x, "_observers", [])] + list(getattr(x, "_clicks", []))
                 out += [getattr(o, "f", None) for o in getattr(x, "_linked", [])]
     return [h for h in out if h is not None]
 
-def moved(iid, values_json):
+def moved(iid, values_json, changed):
     # (a control moved on the page: its function run again; and the globals it may have changed reported, so the cells
-    #  reading them rerun: every global rebound, and every global a widget's handler names (an in-place change too))
+    #  reading them rerun: every global rebound, and every global a moved widget's handler names (an in-place change too))
     before = {k: id(v) for k, v in G.items()}
     import _interact
     try:
         _interact._update(iid, values_json)
+    except KeyboardInterrupt:
+        return None
     finally:
         flush()
     names = {k for k, v in G.items() if before.get(k) != id(v)}
-    for h in handlers():
+    widget = getattr(sys.modules.get("ipywidgets"), "_Widget", ())
+    for h in handlers(changed):
         code = getattr(h, "__code__", None)
         if code is not None:
-            names.update(n for n in code.co_names if n in G)
+            # Widget names are reported by _report itself. Reading another widget isn't a move.
+            names.update(n for n in code.co_names if n in G and not isinstance(G[n], widget))
     return sorted(n for n in names if not n.startswith("__"))
 `;
 
@@ -569,14 +631,23 @@ def moved(iid, values_json):
   // cross-origin isolated), every variable kept; the runs queued behind it are skipped; a run that doesn't stop (deep
   // in C, as a long NumPy call can be) is ended with its worker by the kernel 2 s later, a restart.
   // (the worker is given the entry module's bytes, checked here: a worker of this frame has no crypto.subtle)
-  function pyWorker(PIN, PY_HELPER, MODULES) {
+  function pyWorker(PIN, PY_HELPER, MODULES, updateMax) {
     const say = (text) => postMessage({ t: "loading", text: String(text) });
     // (the runs: in order, behind the start, which init begins; `target`: an interact's output area its function's
     //  output goes to (__pyjs_host__("target", iid)); `names`: the globals widgets changed in this run)
     let begin, pyIntr = null, pyThrough = null, id = null, target = null, names = [];
+    const waiting = new Set(); // clear_output(wait=True), per area in this run
+    function output(msg) {
+      if (waiting.delete(msg.target)) postMessage({ t: "clear", id, target: msg.target });
+      postMessage(msg);
+    }
+    let oversized = false;
     const sentAt = new Map(), held = new Map(); // (widgets' redraws: when each was last sent, the latest held since)
     let chain = new Promise((r) => (begin = r));
     async function start(t0, entry) {
+      // Pyodide 314 requires dynamic imports. The sandbox can start a classic blob worker
+      // but cannot load a module worker from its opaque origin. Disable the classic loader.
+      self.importScripts = undefined;
       const { loadPyodide } = await import(URL.createObjectURL(new Blob([entry], { type: "text/javascript" })));
       say("starting Python (CPython)");
       const py = await loadPyodide({ indexURL: PIN.base, env: { MPLBACKEND: "Agg" } });
@@ -584,7 +655,7 @@ def moved(iid, values_json):
       // (each write as it is written, a partial line too: a run's output is that run's, never the next one's)
       const stream = (err) => {
         const dec = new TextDecoder();
-        return { write: (buf) => { const text = dec.decode(buf, { stream: true }); if (text) postMessage({ t: "out", id, text, err, target }); return buf.length; } };
+        return { write: (buf) => { const text = dec.decode(buf, { stream: true }); if (text) output({ t: "out", id, target, text, err }); return buf.length; } };
       };
       py.setStdout(stream(false));
       py.setStderr(stream(true));
@@ -597,13 +668,23 @@ def moved(iid, values_json):
       py.runPython("import sys; sys.path.insert(0, '/sbw')");
       py.registerJsModule("sbhost", {
         call(op, arg) {
-          if (op === "interact") { postMessage({ t: "interact", id, target, spec: JSON.parse(String(arg)) }); return true; }
+          if (op === "interact") { output({ t: "interact", id, target, spec: JSON.parse(String(arg)) }); return true; }
           if (op === "target") { target = arg ?? null; return null; }
           if (op === "changed_names") { for (const n of JSON.parse(String(arg))) if (typeof n === "string") names.push(n); return null; }
-          if (op === "clear_output") { postMessage({ t: "clear", id, target }); return null; }
+          if (op === "clear_output") {
+            if (arg) waiting.add(target);
+            else { waiting.delete(target); postMessage({ t: "clear", id, target }); }
+            return null;
+          }
           // (a widget's redraw: each control's sent at most every 30 ms, its latest at the run's end, as Sagebrush's own
           //  session does: a loop setting a progress bar a million times animates it without flooding the page)
           if (op === "update") {
+            // lib/ipywidgets sends ASCII JSON, one byte per character.
+            if (String(arg).length > updateMax) {
+              if (!oversized) output({ t: "out", id, target, text: `(widget redraw exceeds ${updateMax / 1024} KiB: keeping the previous view)\n`, err: true });
+              oversized = true;
+              return true;
+            }
             let u;
             try { u = JSON.parse(String(arg)); } catch { return null; }
             if (!u || typeof u !== "object" || !u.controls || typeof u.controls !== "object") return null;
@@ -615,7 +696,11 @@ def moved(iid, values_json):
             }
             return true;
           }
-          if (op === "display") { let b; try { b = JSON.parse(String(arg)); } catch { return null; } postMessage({ t: "display", id, bundle: b, target }); return null; }
+          if (op === "display") {
+            const [bundle, metadata] = JSON.parse(String(arg));
+            output({ t: "display", id, bundle, metadata, target });
+            return null;
+          }
           return null;
         },
       });
@@ -628,9 +713,13 @@ def moved(iid, values_json):
     async function run({ py, H }, o) {
       id = o.id;
       target = null;
+      waiting.clear();
+      oversized = false;
       // (numpy, pandas, matplotlib and the rest of Pyodide's own packages, loaded as the cell imports them)
       const t = performance.now();
-      await py.loadPackagesFromImports(o.code, { messageCallback: say, errorCallback: (m) => postMessage({ t: "out", id, text: `(loading packages: ${m})\n`, err: true }) });
+      // Even the built-in display needs IPython's DisplayHandle when an id is requested.
+      const imports = o.code.includes("display_id") ? o.code + "\nimport IPython" : o.code;
+      await py.loadPackagesFromImports(imports, { messageCallback: say, errorCallback: (m) => output({ t: "out", id, target, text: `(loading packages: ${m})\n`, err: true }) });
       if (performance.now() - t > 1000) say(`packages loaded in ${Math.round(performance.now() - t)} ms`);
       if (o.op === "interact") return moved({ py, H }, o);
       // (undefined, not null: Pyodide makes null JsNull, undefined None)
@@ -643,17 +732,16 @@ def moved(iid, values_json):
         const [k, text] = res.toJs();
         res.destroy();
         kind = k;
-        if (k === "value") { let b; try { b = JSON.parse(text); } catch { b = { "text/plain": String(text) }; } postMessage({ t: "display", id, bundle: b, target }); }
-        else if (k === "error" || k === "interrupted") postMessage({ t: "out", id, text, err: true });
+        if (k === "error" || k === "interrupted") output({ t: "out", id, target, text, err: true });
       } catch (e) {
-        postMessage({ t: "out", id, text: String(e?.message ?? e) + "\n", err: true });
+        output({ t: "out", id, target, text: String(e?.message ?? e) + "\n", err: true });
       }
       try {
         const figs = await py.runPythonAsync("figures()", { globals: H });
-        for (const png of figs.toJs()) postMessage({ t: "display", id, bundle: { "image/png": png } });
+        for (const png of figs.toJs()) output({ t: "display", id, target, bundle: { "image/png": png } });
         figs.destroy();
       } catch (e) {
-        postMessage({ t: "out", id, text: `(a figure couldn't be drawn: ${e?.message ?? e})\n`, err: true });
+        output({ t: "out", id, target, text: `(a figure couldn't be drawn: ${e?.message ?? e})\n`, err: true });
       }
       return { error: kind === "error", shown: kind === "value", interrupted: kind === "interrupted" };
     }
@@ -664,16 +752,21 @@ def moved(iid, values_json):
       H.set("__args", args);
       args.destroy();
       try {
-        const res = py.runPython("moved(*__args)", { globals: H });
+        H.set("__changed", names);
+        const res = py.runPython("moved(*__args, __changed)", { globals: H });
+        if (res == null) {
+          output({ t: "out", id, target, text: "KeyboardInterrupt\n", err: true });
+          return { interrupted: true };
+        }
         for (const n of res.toJs()) names.push(n);
         res.destroy();
       } catch (e) {
-        postMessage({ t: "out", id, text: String(e?.message ?? e) + "\n", err: true });
+        output({ t: "out", id, target, text: String(e?.message ?? e) + "\n", err: true });
         return { error: true };
       }
       try {
         const figs = await py.runPythonAsync("figures()", { globals: H });
-        for (const png of figs.toJs()) postMessage({ t: "display", id, bundle: { "image/png": png } });
+        for (const png of figs.toJs()) output({ t: "display", id, target, bundle: { "image/png": png } });
         figs.destroy();
       } catch { /* (no figure) */ }
       return { error: false };
@@ -695,9 +788,9 @@ def moved(iid, values_json):
           postMessage({ t: "done", id: msg.id, ms: 0 });
           return rt;
         }
+        if (pyIntr) Atomics.store(pyIntr, 0, 0);
         // (a run queued behind a Stop: skipped, as stopped)
         if (pyThrough && msg.id <= Atomics.load(pyThrough, 0)) { postMessage({ t: "done", id: msg.id, ms: 0, interrupted: true }); return rt; }
-        if (pyIntr) Atomics.store(pyIntr, 0, 0);
         const s = performance.now();
         names = [];
         let end = { error: true };
@@ -717,7 +810,7 @@ def moved(iid, values_json):
     const shared = self.crossOriginIsolated && typeof SharedArrayBuffer === "function";
     const pyIntr = shared ? new Int32Array(new SharedArrayBuffer(4)) : null;
     const pyThrough = shared ? new Int32Array(new SharedArrayBuffer(4)) : null;
-    const src = `(${pyWorker.toString()})(${JSON.stringify(PIN.pyodide)}, ${JSON.stringify(PY_HELPER)}, ${JSON.stringify(WIDGET_MODULES)});`;
+    const src = `(${pyWorker.toString()})(${JSON.stringify(PIN.pyodide)}, ${JSON.stringify(PY_HELPER)}, ${JSON.stringify(WIDGET_MODULES)}, /*SB:update-max*/0);`;
     const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
     w.onmessage = (e) => port.postMessage(e.data);
     w.onerror = (e) => { e.preventDefault?.(); port.postMessage({ t: "failed", text: `the Python worker failed: ${e.message ?? "unknown error"}` }); };

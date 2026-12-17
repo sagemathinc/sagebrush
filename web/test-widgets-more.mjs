@@ -282,10 +282,11 @@ try {
   ok(settled === "settled", "a change queued behind a rerun settles when its interact is forgotten: " + settled);
   // (a slider whose reader cell reruns as it moves: nothing below moves (the rerun's output is drawn in the place of
   // the one it replaces; every slider move used to drop it and put it back, the page below jumping up and down))
-  await ev(`(sagebrush.notebook.load(${JSON.stringify({ mode: "python", cells: [{ id: "j0", code: "import ipywidgets as w\nnj = w.IntSlider(value=5, min=0, max=20, description='nj')\nnj" }, { id: "j1", code: "print(f'nj = {nj.value}, squared = {nj.value ** 2}')\nprint('a second line, as a taller reader')" }, { id: "j2", type: "markdown", code: "## Below" }] })}), 1)`);
+  await ev(`(sagebrush.notebook.load(${JSON.stringify({ mode: MODE, cells: [{ id: "j0", code: "import ipywidgets as w\nnj = w.IntSlider(value=5, min=0, max=20, description='nj')\nnj" }, { id: "j1", code: "print(f'nj = {nj.value}, squared = {nj.value ** 2}')\nprint('a second line, as a taller reader')" }, { id: "j2", type: "markdown", code: "## Below" }] })}), 1)`);
   await ev("(async () => { const nb = sagebrush.notebook; for (const c of nb.cells()) if (c.type === 'code') await nb.run(c); return true; })()");
   await until(idleAll);
   await until("/squared = 25/.test(sagebrush.notebook.cells()[1].out.textContent)");
+  ok(await ev("sagebrush.notebook.mode") === MODE, "the slider and reader run in " + MODE);
   // (the heading's place read after every change to the page, before it is painted)
   await ev(`(() => { const head = sagebrush.notebook.cells()[2].el; globalThis.__tops = []; globalThis.__jumpObs = new MutationObserver(() => __tops.push(head.getBoundingClientRect().top)); __jumpObs.observe(sagebrush.notebook.root, { childList: true, subtree: true, characterData: true, attributes: true }); __tops.push(head.getBoundingClientRect().top); return 1; })()`);
   for (const v of [6, 7, 8, 9]) {
