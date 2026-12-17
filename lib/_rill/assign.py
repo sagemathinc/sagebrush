@@ -28,7 +28,7 @@ import math
 from . import mem
 from .access import _positions, names_or_1d
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RList, RVector, Sym, has_class, sym
+from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, has_class, sym
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 
@@ -40,7 +40,7 @@ def _higher(a, b):
 def _coerce(v, to):
     """v's elements as type `to` (base.coerce's rules)."""
     from .base import coerce
-    return v.data if v.type == to else coerce(v, to)
+    return coerce(v, to)
 
 
 def _target(x, call):
@@ -312,6 +312,9 @@ def subassign2(sess, call, args):
     """`[[<-`(x, i, value): one element."""
     if len(args) != 3:
         raise NotSupported("[[<- with these arguments")
+    if isinstance(args[0][1], REnv):
+        from .envs import env_subassign2
+        return env_subassign2(sess, args[0][1], args[1][1], args[2][1], call)
     x = _target(args[0][1], call)
     i, value = args[1][1], args[2][1]
     if value is NULL or (isinstance(value, RVector) and not value.data):
@@ -364,21 +367,29 @@ def _as_text(value):
 
 
 def names_assign(sess, call, args):
-    """`names<-`(x, value)."""
+    """`names<-`(x, value): of an atomic vector or a list (a data frame too), by the same rules, R 4.5.3 (x <-
+    list(1, 2); names(x) <- c("", "x") prints [[1]] and $x)."""
     x, value = args[0][1], args[1][1]
-    if not isinstance(x, RVector):
+    if not isinstance(x, (RVector, RList)):
         raise NotSupported("names<- of this kind of value")
+    rebuild = (lambda a: RList(x.data, a)) if isinstance(x, RList) else (lambda a: RVector(x.type, x.data, a))
     n = len(x.data)
     attrs = dict(x.attrs) if x.attrs else {}
     # (an array of one extent keeps its names as its dimnames, R 4.5.3: names(x) <- c("u", "v") replaces the
     # dimnames with list(c("u", "v")), and names(x) <- NULL removes them)
     one_extent = "dim" in attrs and len(attrs["dim"].data) == 1
+    # (a data frame keeps a name, NA excepted, for every column: R 4.5.3 lets names<- give it an NA name or none, but
+    # Rill's data frame code reads a column's name as a string, so those are refused rather than half-made)
+    from .frames import is_df
+    frame = is_df(x)
     if value is NULL:
+        if frame:
+            raise NotSupported("names<- removing a data frame's names")
         attrs.pop("names", None)
         if one_extent and n:
             # (an array of no elements keeps its list(NULL) dimnames, R 4.5.3)
             attrs.pop("dimnames", None)
-        return RVector(x.type, x.data, attrs or None)
+        return rebuild(attrs or None)
     if not isinstance(value, RVector):
         raise NotSupported("names<- with this kind of value")
     if len(value.data) > n:
@@ -387,10 +398,19 @@ def names_assign(sess, call, args):
     with mem.reserve(n, "character"):
         names = list(value.data) if value.type == "character" else _coerce(_as_text(value), "character")
         names.extend(itertools.repeat(None, n - len(value.data)))
+        if frame and None in names:
+            raise NotSupported("names<- giving a data frame an NA column name")
         if one_extent:
             attrs.pop("names", None)
             # (an array of no elements keeps list(NULL) as its dimnames, R 4.5.3: names(a) is still NULL)
             attrs["dimnames"] = RList([RVector("character", names) if n else NULL])
         else:
+            if frame and "groups" in attrs:
+                # (a grouped data frame's grouping variables are renamed with their columns: see renamed_groups)
+                from .dplyr.groups import renamed_groups
+                old = list(attrs["names"].data) if "names" in attrs else []
+                g = renamed_groups(x, old, names)
+                if g is not None:
+                    attrs["groups"] = g
             attrs["names"] = RVector("character", names)
-        return RVector(x.type, x.data, attrs)
+        return rebuild(attrs)

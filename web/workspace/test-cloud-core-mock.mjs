@@ -1,11 +1,18 @@
 // ci: web-runner order=607 runner=bun
+// ci: inline (ci.yml's cloud-core job runs it on both cores with the .wasm it builds)
 // The stand-in and optional Wasm core against their interface (cloud-core.ts): round trips through a fake
 // bucket, diffs, dedup, and the errors the sync adapter and the fault rows rely on.
-//   bun web/workspace/test-cloud-core-mock.mjs [--both]  (build-cloud-core.mjs first for --both)
+//   bun web/workspace/test-cloud-core-mock.mjs [--both | --mock]  (build-cloud-core.mjs first for --both)
+// With neither flag, both cores run when wasm/sagebrush-cloud-core.wasm is built (ci.yml's cloud-core job builds it),
+// else the stand-in alone; the first line says which ran.
+import { existsSync } from "node:fs";
 import { wasmCore } from "./cloud-core-wasm.ts";
 import { mockCore, sha256 } from "./cloud-core-mock.ts";
 import { CoreError, MIN_KDF, MAX_FILE_BYTES, MAX_STAGED_PACKS, MAX_INDEX_FILES } from "./cloud-core.ts";
 
+const BOTH = process.argv.includes("--both") ||
+  (!process.argv.includes("--mock") && existsSync(new URL("../../wasm/sagebrush-cloud-core.wasm", import.meta.url)));
+console.log(`cores: ${BOTH ? "mockCore and wasmCore" : process.argv.includes("--mock") ? "mockCore only (--mock)" : "mockCore only (no wasm/sagebrush-cloud-core.wasm)"}`);
 let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
 const enc = new TextEncoder();
@@ -31,7 +38,7 @@ function entries(staged, i) {
   return (new DataView(b.buffer, b.byteOffset).getUint32(b.length - 4, true) - 32) / 37;
 }
 
-for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [mockCore]) {
+for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
   const wasm = core === wasmCore;
   console.log(wasm ? "wasmCore" : "mockCore");
   const config = await core.createConfig();
@@ -164,7 +171,7 @@ for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [moc
 }
 
 // (Codex rounds on #13525 at 4f2e8e4 and #13552 at ccbdaf4) The same rows on each core.
-for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [mockCore]) {
+for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
   const name = core === wasmCore ? "wasmCore" : "mockCore";
   const config = await core.createConfig();
   // KDF parameters that aren't valid scrypt costs are WeakKey on both; a valid one over the memory budget is TooLarge
@@ -205,6 +212,22 @@ for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [moc
   ok(order === null, `${name}: write d before deleting d/a (distinct paths, either order) is accepted (got ${order})`);
   const over = await kindOf(r.edit(z5, [{ path: "f", bytes: new Uint8Array(MAX_FILE_BYTES + 1), mtime_ms: 1 }, { path: "f", bytes: enc.encode("1"), mtime_ms: 1 }], bk.fetch, o));
   ok(over === null, `${name}: an oversized write superseded by a small one is accepted (got ${over})`);
+  // (#13581) a directory into a file and back in one batch: delete d/a, write d, delete d, write d/a. Coalesced, that is
+  // "delete d" and "write d/a"; the delete only undoes the batch's own file d, so the directory stays, with the new d/a
+  const back = await r.edit(z5, [{ path: "d/a", bytes: null, mtime_ms: 1 }, { path: "d", bytes: enc.encode("x"), mtime_ms: 1 }, { path: "d", bytes: null, mtime_ms: 1 }, { path: "d/a", bytes: enc.encode("new"), mtime_ms: 2 }], bk.fetch, o).catch((e) => e);
+  const zb = back instanceof Error ? null : await commit(back);
+  ok(zb !== null && dec.decode(await r.read(zb, "d/a", bk.fetch)) === "new", `${name}: d/a -> file d -> d/a in one batch is accepted, d/a has its new bytes (#13581; got ${back instanceof Error ? back.kind ?? back : "ok"})`);
+  // ...and a file into a directory and back: delete e, write e/f, delete e/f, write e
+  const ze = await commit(await r.edit(z5, [{ path: "e", bytes: enc.encode("1"), mtime_ms: 1 }], bk.fetch, o));
+  const fileBack = await r.edit(ze, [{ path: "e", bytes: null, mtime_ms: 1 }, { path: "e/f", bytes: enc.encode("x"), mtime_ms: 1 }, { path: "e/f", bytes: null, mtime_ms: 1 }, { path: "e", bytes: enc.encode("2"), mtime_ms: 2 }], bk.fetch, o).catch((e) => e);
+  const zf = fileBack instanceof Error ? null : await commit(fileBack);
+  ok(zf !== null && dec.decode(await r.read(zf, "e", bk.fetch)) === "2", `${name}: e -> e/f -> e in one batch is accepted, e has its new bytes (got ${fileBack instanceof Error ? fileBack.kind ?? fileBack : "ok"})`);
+  // ...and a batch that writes d then deletes it, d a directory: the directory and its file stay as they were
+  const undo = await r.edit(z5, [{ path: "d", bytes: enc.encode("x"), mtime_ms: 1 }, { path: "d", bytes: null, mtime_ms: 1 }], bk.fetch, o).catch((e) => e);
+  const zu = undo instanceof Error ? null : await commit(undo);
+  ok(zu !== null && dec.decode(await r.read(zu, "d/a", bk.fetch)) === "1", `${name}: write d then delete d over a directory leaves the directory and d/a (got ${undo instanceof Error ? undo.kind ?? undo : "ok"})`);
+  // (deleting a directory's path the batch didn't write first is still refused)
+  ok((await kindOf(r.edit(z5, [{ path: "d", bytes: null, mtime_ms: 1 }], bk.fetch, o))) === "Unsupported", `${name}: deleting a directory's path, not written in the batch, is still Unsupported`);
   // the index-file limit, reached by pushes on one repo (each adds one index file)
   const rl = await open();
   await rl.loadIndex([], bk.fetch);
@@ -214,7 +237,7 @@ for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [moc
 }
 
 // A failed load of the Wasm module isn't kept: the next call loads it again.
-if (process.argv.includes("--both")) {
+if (BOTH) {
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("offline"); };
   const { wasmCore: again } = await import("./cloud-core-wasm.ts?retry");
@@ -335,10 +358,24 @@ if (process.argv.includes("--both")) {
   // 5. malformed objects are CorruptBlob or BadKey, never a raw exception
   for (const [label, body] of [["not JSON", "{"], ["null", "null"], ["tree: null", JSON.stringify({ v: 1, time_ms: 1, tree: null })],
     ["version only, no tree", JSON.stringify({ v: 1, time_ms: 1 })], ["tree, wrong version", JSON.stringify({ v: 2, time_ms: 1, tree: {} })],
-    ["a bad entry", JSON.stringify({ v: 1, time_ms: 1, tree: { f: { size: "1", mtime_ms: 1, mode: 420, blobs: [] } } })]]) {
+    ["a bad entry", JSON.stringify({ v: 1, time_ms: 1, tree: { f: { size: "1", mtime_ms: 1, mode: 420, blobs: [] } } })],
+    // (#13580: a path that is both a file and a directory, at the root and deeper; the file's entry first or last)
+    ["a file f and a file f/g under it", JSON.stringify({ v: 1, time_ms: 1, tree: { f: { size: 0, mtime_ms: 1, mode: 420, blobs: [] }, "f/g": { size: 0, mtime_ms: 1, mode: 420, blobs: [] } } })],
+    ["a file a/b and a file a/b/c/d under it, listed first", JSON.stringify({ v: 1, time_ms: 1, tree: { "a/b/c/d": { size: 0, mtime_ms: 1, mode: 420, blobs: [] }, "a/b": { size: 0, mtime_ms: 1, mode: 420, blobs: [] } } })]]) {
     const id = await putHashed("snapshots", enc.encode(body));
     const rr = await mockCore.open(config, keyFile, "pw");
     ok((await kindOf(rr.snapshot(id, bk.fetch))) === "CorruptBlob", `codex 5: a snapshot that is ${label} is CorruptBlob`);
+  }
+  // (#13580's check stays linear in a path's depth: a snapshot naming one file 65536 segments deep loads in
+  //  milliseconds, never one rebuilt ancestor at a time)
+  {
+    const deep = Array.from({ length: 65536 }, () => "a").join("/");
+    const deepId = await putHashed("snapshots", enc.encode(JSON.stringify({ v: 1, time_ms: 1, tree: { [deep]: { size: 0, mtime_ms: 1, mode: 420, blobs: [] }, x: { size: 0, mtime_ms: 1, mode: 420, blobs: [] } } })));
+    const rd = await mockCore.open(config, keyFile, "pw");
+    const t0 = performance.now();
+    const loaded = await kindOf(rd.snapshot(deepId, bk.fetch));
+    const ms = performance.now() - t0;
+    ok(loaded === null && ms < 1000, `#13580: a snapshot with a file 65536 segments deep loads in ${ms.toFixed(1)} ms (under 1 s)`);
   }
   const badIdx = await putHashed("index", enc.encode("{"));
   ok((await kindOf((await mockCore.open(config, keyFile, "pw")).loadIndex([badIdx], bk.fetch))) === "CorruptBlob", "codex 5: an index that isn't JSON is CorruptBlob");
@@ -420,6 +457,71 @@ if (process.argv.includes("--both")) {
   const arr = enc.encode(JSON.stringify({ blobs: [] })), arrId = await sha256(arr);
   b2.m.set(`index/${arrId}`, arr);
   ok((await kindOf((await mockCore.open(config, keyFile, "pw")).loadIndex([arrId], b2.fetch))) === "CorruptBlob", "r2 backlog: an index whose blobs is an array is CorruptBlob");
+}
+
+// The TESTS review of #13552, folded in, on each core: special mode bits, nested deletes and adds in either order,
+// an emptied nested ancestor replaced by a file (sagebrush#13615, fixed), and the index-file cap at its edge.
+for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
+  const name = core === wasmCore ? "wasmCore" : "mockCore";
+  const PW = "public-review-fixture-password";
+  const config = await core.createConfig(), keyFile = await core.createKey(PW);
+  const repo = await core.open(config, keyFile, PW);
+  const m = new Map();
+  const fetch = async (k) => { if (!m.has(k)) throw Object.assign(new Error("missing"), { status: 404 }); return m.get(k); };
+  const save = async (st) => { for (const o of st.objects) m.set(o.key, o.bytes); return repo.snapshot(st.snapshot, fetch); };
+  const opts = { device: "review", time_ms: 1 };
+  const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const modes = [0o4755, 0o2755, 0o1755, 0o7755];
+  const h = await save(await repo.edit(null, modes.map((mode, i) => ({ path: "m" + i, bytes: Uint8Array.of(i), mtime_ms: 1, mode })), fetch, opts));
+  ok(JSON.stringify((await repo.list(h, "", fetch)).map((n) => n.mode)) === JSON.stringify(modes), `review ${name}: setuid, setgid, sticky and all three round trip`);
+  const h2 = await save(await repo.edit(h, modes.map((_, i) => ({ path: "m" + i, bytes: Uint8Array.of(i), mtime_ms: 1, mode: 0o755 })), fetch, opts));
+  ok((await repo.diff(h, h2, fetch)).length === 4, `review ${name}: a mode-only change to each is in the diff`);
+  const ch = (path, bytes) => ({ path, bytes, mtime_ms: 1 });
+  const a = await save(await repo.edit(null, [ch("d/e/a", Uint8Array.of(1))], fetch, opts));
+  for (const changes of [[ch("d/e/a", null), ch("d/e/b", Uint8Array.of(2))], [ch("d/e/b", Uint8Array.of(2)), ch("d/e/a", null)]]) {
+    const b = await save(await repo.edit(a, changes, fetch, opts));
+    ok(same(await repo.read(b, "d/e/b", fetch), Uint8Array.of(2)) && JSON.stringify((await repo.list(b, "d/e", fetch)).map((n) => n.name)) === '["b"]',
+      `review ${name}: a nested delete and add, ${changes[0].bytes === null ? "delete" : "add"} first`);
+  }
+  let replaced = null;
+  try { replaced = await save(await repo.edit(a, [ch("d", Uint8Array.of(9)), ch("d/e/a", null)], fetch, opts)); } catch (e) { replaced = e?.kind ?? String(e); }
+  const replacedOk = typeof replaced === "object" && replaced !== null && same(await repo.read(replaced, "d", fetch), Uint8Array.of(9));
+  ok(replacedOk, `review ${name}: a file replaces d once deleting d/e/a empties it (sagebrush#13615; got ${typeof replaced === "string" ? replaced : "a snapshot"})`);
+  // (but never a directory that still holds something this batch didn't empty: d/f/x untouched keeps d a directory)
+  const two = await save(await repo.edit(null, [ch("d/e/a", Uint8Array.of(1)), ch("d/f/x", Uint8Array.of(7))], fetch, opts));
+  ok(await kindOf(repo.edit(two, [ch("d/e/a", null), ch("d", Uint8Array.of(9))], fetch, opts)) === "Unsupported" &&
+    same(await repo.read(two, "d/f/x", fetch), Uint8Array.of(7)), `review ${name}: a file never replaces a directory with untouched contents (d/f/x kept)`);
+  // (an emptied chain 65,536 directories deep replaced by a file: no trap or stack overflow, and the core keeps
+  //  answering, both snapshots readable; the rows after this one run on the same core)
+  const deep = "d/".repeat(65536) + "a";
+  let deepGot;
+  try {
+    const s1 = await save(await repo.edit(null, [ch(deep, Uint8Array.of(1))], fetch, opts));
+    const s2 = await save(await repo.edit(s1, [ch(deep, null), ch("d", Uint8Array.of(2))], fetch, opts));
+    deepGot = same(await repo.read(s2, "d", fetch), Uint8Array.of(2)) && same(await repo.read(s1, deep, fetch), Uint8Array.of(1));
+  } catch (e) { deepGot = e?.kind ?? String(e?.message ?? e); }
+  ok(deepGot === true, `review ${name}: an emptied chain 65,536 deep becomes a file, no trap (got ${deepGot})`);
+  // (the index-file cap: 1000 distinct loaded index files, then one edit more is TooLarge; 999 plus one fits, an edit
+  //  adding nothing writes no index file at the cap, and a refused edit leaves the committed data readable)
+  const ids = [];
+  for (let i = 0; i < MAX_INDEX_FILES; i++) {
+    await repo.loadIndex([], fetch);
+    const st = await repo.edit(null, [{ path: "p", bytes: Uint8Array.of(i & 255, i >> 8), mtime_ms: i }], fetch, opts);
+    for (const o of st.objects) m.set(o.key, o.bytes);
+    ids.push(st.index[0]);
+  }
+  ok(new Set(ids).size === MAX_INDEX_FILES, `review ${name}: ${MAX_INDEX_FILES} distinct index files`);
+  await repo.loadIndex(ids, fetch);
+  const change = { path: "new", bytes: Uint8Array.of(1, 2, 3, 4), mtime_ms: 0 };
+  ok(await kindOf(repo.edit(null, [change], fetch, opts)) === "TooLarge", `review ${name}: one edit past ${MAX_INDEX_FILES} index files is TooLarge`);
+  await repo.loadIndex(ids.slice(0, MAX_INDEX_FILES - 1), fetch);
+  const st = await repo.edit(null, [change], fetch, opts);
+  const hc = await save(st);
+  ok(st.index.length === MAX_INDEX_FILES, `review ${name}: ${MAX_INDEX_FILES - 1} plus one fits`);
+  const none = await repo.edit(hc, [], fetch, { ...opts, time_ms: 2 });
+  ok(none.index.length === MAX_INDEX_FILES && none.packs.length === 0 && none.objects.length === 1, `review ${name}: an edit adding nothing at the cap writes only its snapshot`);
+  ok(await kindOf(repo.edit(hc, [{ ...change, path: "next", bytes: Uint8Array.of(5) }], fetch, { ...opts, time_ms: 3 })) === "TooLarge" &&
+    same(await repo.read(hc, "new", fetch), change.bytes), `review ${name}: a refused edit at the cap leaves the committed data readable`);
 }
 
 console.log(failures ? `${failures} FAILED` : "all passed");
