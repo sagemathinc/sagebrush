@@ -960,6 +960,15 @@ class Series:
 
             sage: R.<t> = QQ[[]]; list(1 + 2*t + t^3 + O(t^5))
             [1, 2, 0, 1]
+
+        A deliberate divergence (a coordinator ruling): equal series give
+        equal lists, the coefficients up to the last nonzero one. Sage 10.10
+        lists a p-adic series' explicit trailing zeros, so its two equal
+        series below give [1 + O(3^5), 0, 0] and 0 in each is True::
+
+            sage: R.<t> = PowerSeriesRing(Qp(3, 5))  # sagebrush only
+            sage: [(list(f), 0 in f) for f in (R([1, 0, 0]), (1 + t^3).add_bigoh(3))]  # sagebrush only
+            [([1 + O(3^5)], False), ([1 + O(3^5)], False)]
         """
         start = self._v if (self._R._laurent or self._v < 0) and self._c else 0
         return (self[start + k] for k in range(len(self.list())))
