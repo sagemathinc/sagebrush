@@ -55,7 +55,9 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
 LAZY_DOTS = {"outer", "rm", "with", "transform", "det", "aggregate", "plot"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
-UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "data", "local", "delayedAssign"} | HELP_FORMS
+UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "data", "local", "delayedAssign",
+               # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
+               "colSums", "colMeans", "rowSums", "rowMeans"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
 
@@ -1214,8 +1216,8 @@ class Session:
     def _enter_builtin(self, name, e, konts):
         # Check the resolved builtin, not the source spelling: aliases and
         # do.call must not bypass the guard, nor local functions named with hit it.
-        if name == "with" and self.frame is not None:
-            raise NotSupported("with() called inside a user closure")
+        if name in ("with", "transform") and self.frame is not None:
+            raise NotSupported("%s() called inside a user closure" % name)
         written = e
         args = self._expand_dots(e.args, builtin=True)
         if args != e.args:

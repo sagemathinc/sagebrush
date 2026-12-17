@@ -14,51 +14,74 @@ from .values import NULL, RList, RVector
 from .summary import _LD
 
 
-def _flag(v, what):
-    if v is None or v is NULL:
-        return False
-    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None and not v.attrs:
-        return v.data[0]
-    raise NotSupported("%s(na.rm =) other than TRUE or FALSE" % what)
+def _err(message, call, what):
+    """R's error inside colSums and the rest: a closure, so a "Calls:" line inside a function names it."""
+    err = RError(message, call)
+    err.frames = (what,)
+    return err
+
+
+def _forced(sess, v):
+    from .eval import LazyArg
+    return sess.evaluate(v.expr) if isinstance(v, LazyArg) else v
 
 
 def _table(x, call, what):
-    """x as (columns, each a (type, values) pair; row names or None; column names or None; rows)."""
+    """x as (columns, each a (type, values) pair, read lazily from a matrix; row names or None; column names or
+    None; rows)."""
     from .frames import _is_auto_rows, is_df, nrow_of
     if is_df(x):
         n = nrow_of(x)
         cols = []
         for c in x.data:
-            if isinstance(c, RVector) and c.attrs and "class" in c.attrs and "factor" in c.attrs["class"].data:
-                raise RError("'x' must be numeric or complex", call)
-            if not isinstance(c, RVector) or (c.attrs and set(c.attrs) - {"names"}):
+            factor = isinstance(c, RVector) and c.attrs and "class" in c.attrs and "factor" in c.attrs["class"].data
+            if not factor and (not isinstance(c, RVector) or (c.attrs and set(c.attrs) - {"names"})):
                 raise NotSupported("%s() of a data frame with a column of this kind" % what)
             if c.type == "complex":
                 raise NotSupported("%s() of complex values" % what)
-            if c.type not in ("logical", "integer", "double"):
-                raise RError("'x' must be numeric or complex", call)
-            cols.append((c.type, c.data))
+            if factor or c.type not in ("logical", "integer", "double"):
+                if n:
+                    raise _err("'x' must be numeric or complex", call, what)
+                # (no rows: R's as.matrix() gives a matrix of nothing, summed as numbers)
+            cols.append(("double" if factor or c.type == "character" else c.type, c.data))
         rn = x.attrs["row.names"]
         rows = None if _is_auto_rows(rn) else [str(r) for r in rn.data]
-        return cols, rows, list(x.attrs["names"].data), n
+        return cols, rows, list(x.attrs["names"].data) or None, n
     from .mat import dimnames, dims
     if isinstance(x, RVector) and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) != 2:
         raise NotSupported("%s() of an array of other than two dimensions" % what)
     d = dims(x) if isinstance(x, RVector) else None
     if d is None:
         if isinstance(x, (RVector, RList)):
-            raise RError("'x' must be an array of at least two dimensions", call)
+            raise _err("'x' must be an array of at least two dimensions", call, what)
         raise NotSupported("%s() of this kind of value" % what)
     if x.attrs and set(x.attrs) - {"dim", "dimnames"}:
         raise NotSupported("%s() of a matrix with other attributes" % what)
     if x.type == "complex":
         raise NotSupported("%s() of complex values" % what)
     if x.type not in ("logical", "integer", "double"):
-        raise RError("'x' must be numeric or complex", call)
+        raise _err("'x' must be numeric or complex", call, what)
     nr, nc = d
     rn, cn = dimnames(x)
-    cols = [(x.type, x.data[j * nr:(j + 1) * nr]) for j in range(nc)]
+    cols = _MatrixColumns(x.type, x.data, nr, nc)
     return cols, (None if rn is None else list(rn.data)), (None if cn is None else list(cn.data)), nr
+
+
+class _MatrixColumns:
+    """A matrix's columns as (type, values) pairs, each sliced only when read: no copy of them all at once."""
+
+    def __init__(self, type, data, nr, nc):
+        self.type, self.data, self.nr, self.nc = type, data, nr, nc
+
+    def __len__(self):
+        return self.nc
+
+    def __iter__(self):
+        for j in range(self.nc):
+            yield self.type, self.data[j * self.nr:(j + 1) * self.nr]
+
+    def row(self, i):
+        return [self.data[j * self.nr + i] for j in range(self.nc)]
 
 
 def _reduce(kind, values, na_rm, mean):
@@ -77,26 +100,39 @@ def _reduce(kind, values, na_rm, mean):
 
 
 def _sums(sess, call, args, what, by_row, mean):
+    """x forced first, then (once x is an array) dims, then na.rm, as R's closures force them."""
     a = dict(args)
-    x = a.get("x")
-    na_rm = _flag(a.get("na.rm"), what)
-    dims_arg = a.get("dims")
-    if dims_arg is not None and dims_arg is not NULL:
-        if not (isinstance(dims_arg, RVector) and dims_arg.type in ("integer", "double") and len(dims_arg.data) == 1
-                and dims_arg.data[0] is not None):
-            raise NotSupported("%s(dims =) of this kind" % what)
-        if dims_arg.data[0] != 1:
-            raise RError("invalid 'dims'", call)
+    x = _forced(sess, a.get("x"))
     cols, rows, names, n = _table(x, call, what)
+    dims_arg = _forced(sess, a["dims"]) if "dims" in a else None
+    if dims_arg is NULL:
+        raise _err("invalid 'dims'", call, what)
+    if dims_arg is not None:
+        if not (isinstance(dims_arg, RVector) and dims_arg.type in ("integer", "double", "logical")
+                and not dims_arg.attrs):
+            raise NotSupported("%s(dims =) of this kind" % what)
+        if len(dims_arg.data) != 1 or dims_arg.data[0] is None or dims_arg.data[0] != 1:
+            raise _err("invalid 'dims'", call, what)
+    na_rm = False
+    if "na.rm" in a:
+        v = _forced(sess, a["na.rm"])
+        if v is NULL or (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is None):
+            raise _err("invalid 'na.rm' argument", call, what)
+        if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and not v.attrs):
+            raise NotSupported("%s(na.rm =) other than TRUE or FALSE" % what)
+        na_rm = v.data[0]
     count = n if by_row else len(cols)
     labels = rows if by_row else names
     with mem.reserve(count, "double", *([(count, "character")] if labels is not None else [])):
         if by_row:
-            out = [_reduce("double" if any(t == "double" for t, _ in cols) else "integer",
-                           [v[i] for _, v in cols], na_rm, mean) for i in range(n)]
+            kind = "double" if any(t == "double" for t, _ in cols) else "integer"
+            if isinstance(cols, _MatrixColumns):
+                out = [_reduce(kind, cols.row(i), na_rm, mean) for i in range(n)]
+            else:
+                out = [_reduce(kind, [v[i] for _, v in cols], na_rm, mean) for i in range(n)]
         else:
             out = [_reduce(t, v, na_rm, mean) for t, v in cols]
-        return RVector("double", out, {"names": RVector("character", list(labels))} if labels is not None else None)
+        return RVector("double", out, {"names": RVector("character", list(labels))} if labels else None)
 
 
 def col_sums(sess, call, args):
@@ -147,6 +183,9 @@ def rownames(sess, call, args):
 
 
 def _set_names(x, value, which, call):
+    if isinstance(value, RVector) and not value.data and not value.attrs:
+        # (no names at all: as NULL, R 4.5.3)
+        value = NULL
     from .frames import _auto_rows, is_df, nrow_of
     from .mat import dimnames, dims
     what = "colnames<-" if which == 1 else "rownames<-"
@@ -180,17 +219,31 @@ def _set_names(x, value, which, call):
     parts = list(dimnames(x))
     parts[which] = None if value is NULL else RVector("character", list(value.data))
     attrs = {k: v for k, v in x.attrs.items() if k != "dimnames"}
-    if parts[0] is not None or parts[1] is not None:
+    # (a matrix that had dimnames keeps the list, even of two NULLs, R 4.5.3)
+    if parts[0] is not None or parts[1] is not None or "dimnames" in x.attrs:
         attrs["dimnames"] = RList([NULL if p is None else p for p in parts])
     return RVector(x.type, x.data, attrs)
 
 
+def _assign_args(args, what):
+    """`colnames<-`(x, value) and `rownames<-`(x, value): exactly x and value, by name or in that order."""
+    named = dict((n, v) for n, v in args if n is not None)
+    unnamed = [v for n, v in args if n is None]
+    if len(args) != 2 or set(named) - {"x", "value"}:
+        raise NotSupported("%s with arguments other than x and value" % what)
+    x = named["x"] if "x" in named else unnamed.pop(0)
+    value = named["value"] if "value" in named else unnamed.pop(0)
+    return x, value
+
+
 def colnames_assign(sess, call, args):
-    return _set_names(args[0][1], args[-1][1], 1, call)
+    x, value = _assign_args(args, "colnames<-")
+    return _set_names(x, value, 1, call)
 
 
 def rownames_assign(sess, call, args):
-    return _set_names(args[0][1], args[-1][1], 0, call)
+    x, value = _assign_args(args, "rownames<-")
+    return _set_names(x, value, 0, call)
 
 
 ENTRIES = {"colSums": col_sums, "colMeans": col_means, "rowSums": row_sums, "rowMeans": row_means,
