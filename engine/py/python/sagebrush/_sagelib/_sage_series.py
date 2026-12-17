@@ -2243,27 +2243,34 @@ class Series:
         p = self._prec if self._prec is not None else (precision or R._dp)
         if precision is not None:
             p = min(p, int(precision))
-        # Newton-free: solve g(f) = x term by term
-        g = Series(R, 1, [R._div(1, self._c[0])], p)
-        for n in range(2, p):
-            comp = self._compose_into(g, p)
-            err = comp - R.gen()
-            e = err[n]
-            if not _is_zero(e):
-                g = g - Series(R, n, [R._div(e, self._c[0])], p)
-        return g
+        # Newton's iteration g <- g - (f(g) - x)/f'(g), which doubles the number of correct
+        # coefficients each step (f'(g) has the unit constant term of f's linear coefficient, so
+        # this holds over any base where that coefficient is invertible); f(g) and f'(g) by
+        # Horner's rule on f's coefficients below the working precision
+        if p <= 1:
+            return Series(R, 1, [], p)
+        f = self if self._prec is not None and self._prec <= p else self.add_bigoh(p)
+        df = f.derivative()
+        x = R.gen()
+        g = Series(R, 1, [R._div(1, self._c[0])], min(2, p))
+        k = min(2, p)
+        while k < p:
+            k = min(2 * k, p)
+            gk = g.add_bigoh(k)
+            g = (gk - (f._horner(gk, k) - x) / df._horner(gk, k)).add_bigoh(k)
+        return g.add_bigoh(p)
 
-    def _compose_into(self, g, p):
-        """self(g) to precision p (g of positive valuation)."""
+    def _horner(self, g, k):
+        """self(g) to precision k, by Horner's rule on self's coefficients of degree below k
+        (self of valuation at least 0, g of valuation at least 1)."""
         R = self._R
-        res = Series(R, 0, [], p)
-        pw = Series(R, 0, [R._one()], p)
-        for k in range(0, p):
-            if k >= self._v:
-                c = self._coef(k)
-                if not _is_zero(c):
-                    res = res + pw * R._base(c)
-            pw = (pw * g).add_bigoh(p)
+        top = min(self._v + len(self._c), k) - 1
+        res = Series(R, 0, [], k)
+        for n in range(top, -1, -1):
+            res = (res * g).add_bigoh(k)
+            c = self._coef(n)
+            if not _is_zero(c):
+                res = res + Series(R, 0, [c], k)
         return res
 
     def __call__(self, x):
