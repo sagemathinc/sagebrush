@@ -756,8 +756,19 @@ def _in_variables_(P):
     """Whether P is a ring in variables: a polynomial, series, Laurent series or fraction ring,
     by its parent defaults or, for a family not yet on them, by the names it gives itself (a
     field with a named algebraic generator was decided before this is asked)."""
+    if isinstance(P, ParentMethods) and P._variable_names_():
+        return True
+    # a fraction field is in its ring's variables (the multivariate one names none itself)
+    f = getattr(P, "ring", None)
+    if callable(f):
+        try:
+            R = f()
+            if R is not P and _in_variables_(R):
+                return True
+        except Exception:
+            pass
     if isinstance(P, ParentMethods):
-        return bool(P._variable_names_())
+        return False
     for m in ("variable_names", "variable_name"):
         f = getattr(P, m, None)
         if callable(f):
