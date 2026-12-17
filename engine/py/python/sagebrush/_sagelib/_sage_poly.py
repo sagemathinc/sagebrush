@@ -325,6 +325,13 @@ class IntegerRing_class(_Ring, _parents.Parent):
         4
     """
 
+    def ideal(self, *gens):
+        from _sage_frac import IntegerIdeal
+        import math
+        if len(gens) == 1 and isinstance(gens[0], (list, tuple)):
+            gens = gens[0]
+        return IntegerIdeal(self, self(math.gcd(*(int(self(g)) for g in gens))))
+
     def __reduce__(self):
         # (one ZZ: a pickle or a copy of it is ZZ itself, as in Sage)
         return "ZZ"

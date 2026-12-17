@@ -69,11 +69,6 @@
   "owner": "curves over QQ",
   "reason": "base_extend of a curve over QQ to a ring other than QQ, ZZ, GF(p), Zmod(p): not available yet (Sage has them)"
  },
- "lib/_sage_modular.py :: EllipticCurve_rational_field.division_polynomial :: raise NotImplementedError(\"division_polynomial: only univariate multiplicities 0 and 2\") #0": {
-  "class": "coverage",
-  "owner": "elliptic curves",
-  "reason": "Elliptic curve arithmetic for a model, field or algorithm outside the supported cases."
- },
  "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: def gens(self, height_limit=None, proof=None, max_prime=None): #0": {
   "class": "3",
   "owner": "elliptic curves/modular arithmetic",
@@ -134,21 +129,6 @@
   "owner": "elliptic curves/modular arithmetic",
   "row": "inv-29"
  },
- "lib/_sage_modular.py :: EllipticCurve_rational_field.integral_points :: raise NotImplementedError(\"integral_points requires a curve in the Cremona table\") #0": {
-  "class": "coverage",
-  "owner": "elliptic curves",
-  "reason": "Elliptic curve arithmetic for a model, field or algorithm outside the supported cases."
- },
- "lib/_sage_modular.py :: EllipticCurve_rational_field.integral_points :: raise NotImplementedError(\"integral_points requires a minimal model in positive rank\") #0": {
-  "class": "coverage",
-  "owner": "elliptic curves",
-  "reason": "Elliptic curve arithmetic for a model, field or algorithm outside the supported cases."
- },
- "lib/_sage_modular.py :: EllipticCurve_rational_field.isogeny_class :: raise NotImplementedError(\"isogeny_class requires a curve in the Cremona table\") #0": {
-  "class": "coverage",
-  "owner": "elliptic curves",
-  "reason": "Elliptic curve arithmetic for a model, field or algorithm outside the supported cases."
- },
  "lib/_sage_modular.py :: EllipticCurve_rational_field.plot :: def plot(self, xmin=None, xmax=None, components='both', **args): #0": {
   "class": "none",
   "owner": "curves over QQ",
@@ -183,11 +163,6 @@
   "class": "none",
   "owner": "Sage-mode modular forms",
   "reason": "Sage's own refusal of a weight below 1 (NotImplementedError: weight must be at least 1), input validation, not a cap"
- },
- "lib/_sage_modular.py :: _PeriodLattice.basis :: raise NotImplementedError(\"period_lattice().basis supports 53 bits\") #0": {
-  "class": "coverage",
-  "owner": "elliptic curves",
-  "reason": "Elliptic curve arithmetic for a model, field or algorithm outside the supported cases."
  },
  "lib/_sage_modular.py :: _QSpace._check_trivial :: raise NotImplementedError(_NONTRIVIAL) #0": {
   "class": "coverage",

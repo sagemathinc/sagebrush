@@ -624,6 +624,22 @@ def _trim(c, n):
     return c
 
 
+class IntegerIdeal(PrincipalIdeal):
+    """An ideal of ZZ with nonnegative generator."""
+    def __contains__(self, value):
+        try:
+            n = self._R(value)
+        except (ValueError, TypeError):
+            return False
+        return n % self._g == 0 if self._g else n == 0
+
+    def __eq__(self, other):
+        return isinstance(other, IntegerIdeal) and self._g == other._g
+
+    def __hash__(self):
+        return hash(self._g)
+
+
 def _zmod_ideal_eq(gc, hc, n, budget=None, ring=None):
     """(g) == (h) in Zmod(n)[t], g and h by their coefficients as stored.
 

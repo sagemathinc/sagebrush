@@ -18,6 +18,11 @@ def _is_RR(R):
     return type(R).__name__ == "_RealField"
 
 
+def _cube(x):
+    """Round a real cube just once, also outside the double range."""
+    return _RR()(x.exact_rational()**3)
+
+
 class EllipticCurve_real_field:
     """An elliptic curve over RR (Real Field with 53 bits of precision), as
     E.base_extend(RR) gives: its points, the group law, lift_x and plot,
@@ -48,7 +53,7 @@ class EllipticCurve_real_field:
             for c, mon in cs:
                 if c == 0:
                     continue
-                m = repr(R(abs(float(c))))
+                m = repr(abs(c))
                 s += (" - " if c < 0 else " + ") + (m + "*" + mon if mon else m)
             return s
         return terms("y^2", [(a1, "x*y"), (a3, "y")]) + " = " + terms("x^3", [(a2, "x^2"), (a4, "x"), (a6, "")])
@@ -85,10 +90,10 @@ class EllipticCurve_real_field:
     def _exact_model(self):
         """Use the exact binary coefficients for changes of variables and roots."""
         from _sage_modular import EllipticCurve_rational_field
-        return EllipticCurve_rational_field(tuple(float(c) for c in self._a))
+        return EllipticCurve_rational_field(tuple(c.exact_rational() for c in self._a))
 
     def period_lattice(self):
-        from _sage_modular import _PeriodLattice
+        from _sage_ec_qq import _PeriodLattice
         return _PeriodLattice(self)
 
     def real_components(self):
@@ -105,7 +110,11 @@ class EllipticCurve_real_field:
             return False
         c4, c6 = self.c_invariants()
         d4, d6 = other.c_invariants()
-        return (self.j_invariant() == other.j_invariant()
+        # A half-unit relative tolerance at 53 bits. Wider thresholds
+        # conflate neighbours that the real field distinguishes. Round
+        # each cube once, including those in the discriminant.
+        j, k = self.j_invariant(), other.j_invariant()
+        return (abs(j-k) <= max(abs(j), abs(k)) * 2.0**-54
                 and (c4 == d4 or c4*d4 > 0) and (c6 == d6 or c6*d6 > 0))
 
     def discriminant(self):
@@ -116,12 +125,12 @@ class EllipticCurve_real_field:
             (64.0000000000000, 1728.00000000000)
         """
         b2, b4, b6, b8 = self.b_invariants()
-        return -b2 * b2 * b8 - 8 * b4 * b4 * b4 - 27 * b6 * b6 + 9 * b2 * b4 * b6
+        return -b2 * b2 * b8 - 8 * _cube(b4) - 27 * (b6 * b6) + 9 * b2 * b4 * b6
 
     def j_invariant(self):
         b2, b4, b6, b8 = self.b_invariants()
         c4 = b2 * b2 - 24 * b4
-        return c4 * c4 * c4 / self.discriminant()
+        return _cube(c4) / self.discriminant()
 
     def base_extend(self, R):
         if _is_RR(R):

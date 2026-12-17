@@ -38,7 +38,13 @@ for p in [5,7,11,13]:
     f = C.isogeny(C(0,1))
     print(f.degree(), f.codomain())
 for l in ['432f2','912j2','618g1','410d2']:
-    print(EllipticCurve(l).period_lattice().basis())
+    # Round a higher-precision reference once and compare all 53 bits.
+    L = EllipticCurve(l).period_lattice()
+    try:
+        a,b = L.basis(prec=256)
+    except NotImplementedError:
+        a,b = L.basis()
+    print(RR(a).exact_rational(),RR(b.real()).exact_rational(),RR(b.imag()).exact_rational())
 C = EllipticCurve('11a1')
 print(C(5,5).height(), parent(C(5,5).height()), C(0).division_points(0))
 print(C(0).division_points(5))

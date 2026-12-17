@@ -2934,14 +2934,9 @@ class EllipticCurve_rational_field:
                                       -884736000, -147197952000, -262537412640768000)
 
     def division_polynomial(self, m, x=None, two_torsion_multiplicity=2):
-        """The univariate division polynomial, including the cubic for even m."""
-        import _sage_ec as ec
-        from sage_all import PolynomialRing, QQ
-        if two_torsion_multiplicity not in (0, 2):
-            raise NotImplementedError("division_polynomial: only univariate multiplicities 0 and 2")
-        g = ec.division_coefficients(self._a, _exact_int(m, "m"), two_torsion_multiplicity)
-        f = PolynomialRing(QQ, "x")([QQ(c) for c in g])
-        return f if x is None else f(x)
+        """Evaluate the division recurrence at x or return the polynomial."""
+        from _sage_ec_qq import division_polynomial
+        return division_polynomial(self, m, x, two_torsion_multiplicity)
 
     def two_division_polynomial(self):
         return self.division_polynomial(2)
@@ -2951,6 +2946,10 @@ class EllipticCurve_rational_field:
         from sage_all import is_prime
         if p is None:
             return [self.local_data(q) for q in self.bad_primes()]
+        from _sage_ec_qq import _LocalData
+        from _sage_frac import IntegerIdeal
+        if isinstance(p, IntegerIdeal):
+            p = p.gen()
         p = _exact_int(p, "p")
         if not is_prime(p):
             raise TypeError("the place must be a prime")
@@ -2960,41 +2959,12 @@ class EllipticCurve_rational_field:
         return self.local_data(p).has_good_reduction()
 
     def isogeny_class(self):
-        """Curves in the same Cremona class, starting with this minimal model."""
-        if hasattr(self, "_isogeny_class"):
-            return self._isogeny_class
-        m = self.minimal_model()
-        label = m._cremona_entry()
-        if label is None:
-            raise NotImplementedError("isogeny_class requires a curve in the Cremona table")
-        name = ("Elliptic curve isogeny class " + label.rstrip("0123456789")
-                if self._label else "Isogeny class of %s" % self)
-        self._isogeny_class = _IsogenyClass(name, [EllipticCurve(l) for l in _isogeny_members(label)])
-        return self._isogeny_class
+        from _sage_ec_qq import isogeny_class
+        return isogeny_class(self)
 
-    def integral_points(self, both_signs=False):
-        """Integral points on minimal models in Cremona's tables.
-
-        Integral translations between minimal equations preserve integrality.
-        On a rank-zero curve every point is torsion, even on a rescaled model.
-        """
-        if not self._integral:
-            raise ValueError("integral_points requires an integral equation")
-        m = self.minimal_model()
-        label = m._cremona_entry()
-        if label is None:
-            raise NotImplementedError("integral_points requires a curve in the Cremona table")
-        if _cremona()[0][label][1] == 0:
-            pts = [P for P in self.torsion_points() if P and all(t.denominator == 1 for t in P._P)]
-        elif self.is_minimal():
-            from _cremona_small import INTEGRAL_X
-            xs = next((line.split()[1] for line in INTEGRAL_X.splitlines()
-                       if line.startswith(label + " ")), "")
-            pts = [EllipticCurvePoint(self, self._to_min(P)) for x in xs.split(",") if x
-                   for P in m.lift_x(int(x), all=True)]
-        else:
-            raise NotImplementedError("integral_points requires a minimal model in positive rank")
-        return sorted(P for P in pts if both_signs or P <= -P)
+    def integral_points(self, mw_base=None, both_signs=False):
+        from _sage_ec_qq import integral_points
+        return integral_points(self, mw_base, both_signs)
 
     def _cremona_entry(self):
         if self._label is not None:
@@ -3065,7 +3035,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([0, 0, 0, 16, 64]).minimal_model().is_minimal()
             True
         """
-        return self._is_minimal()
+        return self == self.minimal_model()
 
     def conductor(self):
         """The conductor, by Tate's algorithm at the primes dividing the discriminant.
@@ -3106,7 +3076,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve('11a1').kodaira_symbol(11)
             I5
         """
-        return _Printed(self._ld().get(int(p), ("I0", 0, 1))[0])
+        return self.local_data(p).kodaira_symbol()
 
     def tamagawa_number(self, p):
         """The Tamagawa number c_p (Tate's algorithm).
@@ -3118,7 +3088,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([0, 0, 0, -192, 512]).tamagawa_number(2)
             1
         """
-        return self._ld().get(int(p), ("I0", 0, 1))[2]
+        return self.local_data(p).tamagawa_number()
 
     def tamagawa_numbers(self):
         """The Tamagawa numbers at the bad primes.
@@ -3175,6 +3145,7 @@ class EllipticCurve_rational_field:
             sage: L.omega()  # abs tol 1e-12
             5.98691729246392
         """
+        from _sage_ec_qq import _PeriodLattice
         return _PeriodLattice(self)
 
     def _ldata(self):
@@ -4259,151 +4230,6 @@ class EllipticCurve_rational_field:
         return "%s = %s " % (lhs, rhs)
 
 
-def _isogeny_members(label):
-    """Breadth-first order from the chosen curve in its prime-isogeny graph."""
-    from _cremona_small import ISOGENIES
-    name = label.rstrip("0123456789")
-    for line in ISOGENIES.splitlines():
-        graph, *classes = line.split()
-        if name in classes:
-            edges = graph.split(",")
-            order = [label[len(name):]]
-            for i in order:
-                for j in edges[int(i)-1]:
-                    if j not in order:
-                        order.append(j)
-            return [name + i for i in order]
-    return [label] + [l for l in (name + "1", name + "2") if l != label and l in _cremona()[0]]
-
-
-class _IsogenyClass:
-    def __init__(self, name, curves):
-        self._name = name
-        self.curves = tuple(curves)
-
-    def __repr__(self):
-        return self._name
-
-    def __len__(self):
-        return len(self.curves)
-
-    def __iter__(self):
-        return iter(self.curves)
-
-    def __getitem__(self, i):
-        return self.curves[i]
-
-
-class _LocalData:
-    """Tate, Algorithm for Determining the Type of a Singular Fiber in an
-    Elliptic Pencil; Cremona, Algorithms for Modular Elliptic Curves.
-    """
-    def __init__(self, E, p):
-        import _sage_ec as ec
-        from sage_all import Integer
-        self._p = Integer(p)
-        self._model = E.minimal_model()
-        a = self._model._a
-        kod, f, c = self._model._ld().get(p, ("I0", 0, 1))
-        self._symbol = _Printed(kod)
-        self._f = Integer(f)
-        self._c = Integer(c)
-        self._v = Integer(ec._v(ec._disc(a), p))
-
-    def prime(self):
-        from _sage_frac import PrincipalIdeal
-        from sage_all import ZZ
-        return PrincipalIdeal(ZZ, self._p)
-
-    def minimal_model(self):
-        return self._model
-
-    def kodaira_symbol(self):
-        return self._symbol
-
-    def conductor_valuation(self):
-        return self._f
-
-    def discriminant_valuation(self):
-        return self._v
-
-    def tamagawa_number(self):
-        return self._c
-
-    def tamagawa_exponent(self):
-        if self._c == 4 and self._symbol.endswith("*") and int(self._symbol[1:-1]) % 2 == 0:
-            return self._c // 2
-        return self._c
-
-    def has_good_reduction(self):
-        return self._f == 0
-
-    def has_bad_reduction(self):
-        return self._f != 0
-
-    def has_additive_reduction(self):
-        return self._f >= 2
-
-    def has_multiplicative_reduction(self):
-        return self._f == 1
-
-    def bad_reduction_type(self):
-        if self.has_good_reduction():
-            return None
-        if self.has_additive_reduction():
-            return 0
-        if self._p > 3:
-            return _legendre(-int(self._model.c6()), int(self._p))
-        return self._model.ap(self._p)
-
-    def has_split_multiplicative_reduction(self):
-        return self.bad_reduction_type() == 1
-
-    def has_nonsplit_multiplicative_reduction(self):
-        return self.bad_reduction_type() == -1
-
-    def __repr__(self):
-        kind = {None: "good", 0: "bad additive", 1: "bad split multiplicative",
-                -1: "bad non-split multiplicative"}[self.bad_reduction_type()]
-        return ("Local data at %s:\nReduction type: %s\nLocal minimal model: %s\n"
-                "Minimal discriminant valuation: %s\nConductor exponent: %s\n"
-                "Kodaira Symbol: %s\nTamagawa Number: %s"
-                % (self.prime(), kind, self._model, self._v, self._f, self._symbol, self._c))
-
-
-class _PeriodLattice:
-    def __init__(self, E):
-        self._E = E
-
-    def basis(self, prec=None):
-        """Real period first, second period in the upper half plane."""
-        import _sage_ec as ec
-        from sage_all import RR, CC
-        if prec not in (None, 53):
-            raise NotImplementedError("period_lattice().basis supports 53 bits")
-        E = self._E._exact_model() if _is_RR(self._E.base_ring()) else self._E
-        w, im = ec.period_basis(E._a)
-        return RR(w), CC(w/2 if self._E.real_components() == 1 else 0, im)
-
-    def real_period(self, prec=None):
-        return self.basis(prec)[0]
-
-    def omega(self, prec=None):
-        """The real period of this equation times the number of components of E(R).
-
-        EXAMPLES::
-
-            sage: EllipticCurve('11a1').period_lattice().omega()  # abs tol 1e-12
-            1.26920930427955
-            sage: EllipticCurve('37a1').period_lattice().omega()  # abs tol 1e-12
-            5.98691729246392
-        """
-        return self.real_period(prec) * self._E.real_components()
-
-    def __repr__(self):
-        return "Period lattice associated to %r" % (self._E,)
-
-
 def _iroot12(q):
     """The positive integer u with u^12 = q (a Fraction), or None."""
     if q.denominator != 1 or q <= 0:
@@ -5207,67 +5033,6 @@ def _coefficients(a):
     return tuple(a)
 
 
-class _FieldCurve:
-    """Weierstrass equations and invariants over an exact extension field."""
-    def __init__(self, R, a):
-        self._R = R
-        self._a = tuple(map(R, a))
-        if self.discriminant() == 0:
-            raise ArithmeticError("singular elliptic curve")
-
-    def __repr__(self):
-        def term(c, mon):
-            if c == 0:
-                return ""
-            v = repr(c)
-            if "+" in v or "-" in v[1:]:
-                v = "(" + v.replace(" ", "") + ")"
-            if mon:
-                v = ("" if v == "1" else "-" if v == "-1" else v + "*") + mon
-            return " - " + v[1:] if v.startswith("-") else " + " + v
-        a1, a2, a3, a4, a6 = self._a
-        lhs = "y^2" + term(a1, "x*y") + term(a3, "y")
-        rhs = "x^3" + term(a2, "x^2") + term(a4, "x") + term(a6, "")
-        return "Elliptic Curve defined by %s = %s over %s" % (lhs, rhs, self._R)
-
-    def base_ring(self):
-        return self._R
-
-    base_field = base_ring
-
-    def a_invariants(self):
-        return self._a
-
-    ainvs = a_invariants
-
-    def b_invariants(self):
-        import _sage_ec as ec
-        return ec._b(self._a)
-
-    def c_invariants(self):
-        import _sage_ec as ec
-        return ec._c(self._a)
-
-    def discriminant(self):
-        import _sage_ec as ec
-        return ec._disc(self._a)
-
-    def j_invariant(self):
-        return self.c4() ** 3 / self.discriminant()
-
-    a1 = EllipticCurve_rational_field.a1
-    a2 = EllipticCurve_rational_field.a2
-    a3 = EllipticCurve_rational_field.a3
-    a4 = EllipticCurve_rational_field.a4
-    a6 = EllipticCurve_rational_field.a6
-    b2 = EllipticCurve_rational_field.b2
-    b4 = EllipticCurve_rational_field.b4
-    b6 = EllipticCurve_rational_field.b6
-    b8 = EllipticCurve_rational_field.b8
-    c4 = EllipticCurve_rational_field.c4
-    c6 = EllipticCurve_rational_field.c6
-
-
 def EllipticCurve(x=None, y=None, j=None, minimal_twist=True):
     """Construct from two or five coefficients, a rational j-invariant,
     or a Cremona label of conductor below 1000. A coefficient list can
@@ -5293,54 +5058,8 @@ def EllipticCurve(x=None, y=None, j=None, minimal_twist=True):
         ...
         ValueError: unknown Cremona label '11z1'
     """
-    if j is not None:
-        import _sage_ec as ec
-        from _sage_poly import QQ
-        if (x is not None and x is not QQ) or y is not None:
-            raise TypeError("expected a rational j-invariant")
-        return EllipticCurve_rational_field(ec.from_j(_qfrac(j), minimal_twist))
-    if y is not None and isinstance(y, (list, tuple)) and not isinstance(x, (list, tuple, str)):
-        # EllipticCurve(R, [a1, ...]): over QQ/ZZ below, over GF(p)/Zmod(p) in _sage_ec_ff
-        from _sage_poly import QQ, ZZ
-        if _is_RR(x):
-            import _sage_ec_rr
-            return _sage_ec_rr.EllipticCurve_real_field(_coefficients(y))
-        if x is QQ or x is ZZ:
-            x, y = y, None
-        else:
-            import _sage_ec_ff
-            return _sage_ec_ff.elliptic_curve(x, y)
-    if y is not None:
-        x = [x, y]
-    if isinstance(x, (list, tuple)):
-        # coefficients in GF(p) or Zmod(p) (Mod(7, 11), GF(p)(3)): the curve over that ring
-        import _sage_ff
-        for t in x:
-            if isinstance(t, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement)):
-                import _sage_ec_ff
-                return _sage_ec_ff.elliptic_curve(t.parent(), x)
-    if isinstance(x, str):
-        lab = x.strip()
-        if _re.fullmatch(r"\d+[a-z]+", lab):
-            lab += "1"
-        by_label = _cremona()[0]
-        if lab not in by_label:
-            m = _re.fullmatch(r"(\d+)[a-z]+\d*", lab)
-            if m and int(m.group(1)) >= 1000:
-                # a curve Sage has (its database goes much further): a
-                # refusal, not an error
-                raise NotImplementedError("Cremona label %r: sagebrush's table has the curves of conductor < 1000; this one is not available in sagebrush yet" % x)
-            raise ValueError("unknown Cremona label %r" % x)
-        return EllipticCurve_rational_field(by_label[lab][0], lab)
-    import _sage_expr
-    if any(isinstance(t, _sage_expr.Expression) and t._s in ("c+", "c-") for t in x):
-        # (Sage's curve arithmetic meets oo*0 or oo - oo)
-        raise _sage_expr.SignError("cannot multiply infinity by zero")
-    a = _coefficients(x)
-    E = EllipticCurve_rational_field(a)
-    if E.discriminant() == 0:
-        raise ArithmeticError("invariants %s define a singular curve" % (tuple(a),))
-    return E
+    from _sage_ec_qq import construct
+    return construct(x, y, j, minimal_twist)
 
 
 # ------------------------------------------------------------------ newforms

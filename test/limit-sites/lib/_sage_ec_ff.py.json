@@ -64,6 +64,11 @@
   "owner": "elliptic curves/modular arithmetic",
   "reason": "abelian_group over GF(p): no Weil-pairing certificate of Z/d1 x Z/d2 among the first 4096 points taken in order of x (each certificate point is found with probability at least about 1/2 per point, so this is not met in practice); refuses rather than walk all p points, never a guessed structure"
  },
+ "lib/_sage_ec_ff.py :: _ExtensionCurve.abelian_group :: raise NotImplementedError(\"abelian_group over extension fields supports q <= 4096\") #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "Elliptic curve arithmetic for a model, field or algorithm outside the supported cases."
+ },
  "lib/_sage_ec_ff.py :: _ExtensionCurve.order :: raise NotImplementedError(\"order: extension-field point counting supports q <= 4096\") #0": {
   "class": "coverage",
   "owner": "elliptic curves",

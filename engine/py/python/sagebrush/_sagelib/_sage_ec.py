@@ -281,23 +281,13 @@ def from_j(j, minimal_twist=True):
         labels = _cremona()[1]
         if all(m in labels for a, m in tied):
             return min(tied, key=lambda pair: labels[pair[1]])[0]
+        # The reference label table runs through conductor 9999. Its
+        # remaining tie winners are indexed by reduced equation only.
+        from _sage_ec_qq import TWIST_MODELS
+        for a, m in tied:
+            if "\n" + ",".join(map(str, m)) + "\n" in TWIST_MODELS:
+                return a
     return min(tied)[0]
-
-
-def division_coefficients(a, n, multiplicity):
-    """Silverman, The Arithmetic of Elliptic Curves, III.2, exercise 3.7."""
-    b2, b4, b6, _ = _b(a)
-    F = [b6, 2*b4, b2, 4]
-    if n == -1:
-        return F
-    if n == -2:
-        return _polymul(F, _polymul(F, F))
-    if n < 1:
-        raise ValueError("division polynomial index must be positive")
-    g = _division_polys(a, n)[n]
-    if n % 2 == 0 and multiplicity == 2:
-        return _polymul(g, F)
-    return g
 
 
 def minimal_model(a):
@@ -527,44 +517,90 @@ def _fx(X):
 
 
 def period_basis(a):
-    """Real basis at 53 bits, by the AGM (Cremona, Algorithms for Modular
-    Elliptic Curves). For one real root the square roots of its differences
-    from the other two are h +/- ig. One AGM step on that conjugate pair
-    gives h and its modulus. The complementary AGM starts at g instead.
+    """Enclose both periods by bisection and the arithmetic-geometric mean.
 
-    Match the algebraic-to-real conversions observed at 53 bits: the
-    midpoint between adjacent enclosing doubles rounds to the even one.
-    Round each AGM once, before dividing pi by it.
+    Completing the square and translating gives y^2 = x^3 + A*x + B
+    with the same differential. Set x = u^2 X, y = u^3 Y with u = 2^m
+    so |A/u^4| < 16 and |B/u^6| < 64. All roots now have modulus < 16.
+    Work with outward-rounded integer intervals in units of 2^-200.
+    Only return a period when both bounds round to the same 53 bits.
     """
-    d, model = integral_scale(a)
-    kind, x, y, z = _roots_fixed(model)
-    one = 1 << _K
+    from sage_all import RR
+    c4, c6 = _c(a)
+    A, B = -_F(c4)/48, -_F(c6)/864
+    m = max((v.numerator.bit_length()-v.denominator.bit_length()) // w
+            for v, w in ((A, 4), (B, 6)) if v)
+    u = _F(2)**m
+    A, B = A/u**4, B/u**6
+    S = 1 << 200
+    # floor(pi * 2^200), from the hexadecimal expansion of pi.
+    pi = 0x3243f6a8885a308d313198a2e03707344a4093822299f31d008
+    den = _m.lcm(A.denominator, B.denominator)
+    ax, bx = int(A*den)*S*S, int(B*den)*S**3
 
-    def root(t):
-        # The roots are scaled by d^2 in the integral equation.
-        r = _m.isqrt(t * one) // d
-        shift = max(0, r.bit_length() - 52)
-        if shift:
-            r = ((r + (1 << (shift - 1))) >> shift) << shift
-        return _fx(r)
+    def sign(x):
+        return (den*x*x + ax)*x + bx
 
-    def quotient(a, b):
-        # Compute the AGM of the two rounded inputs with guard bits.
-        u, v = int(a * one), int(b * one)
-        if min(u, v) == 0:
+    def root(lo, hi):
+        left = sign(lo)
+        if left * sign(hi) >= 0:
             raise ArithmeticError("insufficient separation of the cubic roots")
-        while abs(u - v) > 1:
-            u, v = (u + v) // 2, _m.isqrt(u*v)
-        return _m.pi / _fx(u)
+        while hi-lo > 1:
+            mid = (hi+lo)//2
+            value = sign(mid)
+            if not value:
+                return mid, mid
+            if (value < 0) == (left < 0):
+                lo = mid
+            else:
+                hi = mid
+        return lo, hi
 
-    if kind == "3":
-        b = root(x-z)
-        return quotient(root(x-y), b), quotient(root(y-z), b)
-    r = _m.isqrt((x-y)**2 + z*z)
-    h = root((r+x-y) // 2)
-    g = root((r-x+y) // 2)
-    b = _m.sqrt(h*h + g*g)
-    return quotient(h, b), quotient(g, b) / 2
+    def sqrt(lo, hi):
+        if lo <= 0:
+            raise ArithmeticError("insufficient separation of the cubic roots")
+        return _m.isqrt(lo*S), _m.isqrt(hi*S)+1
+
+    def period(a, b, half=False):
+        # AGM lies between the geometric and arithmetic iterates.
+        lo, hi = min(a[0], b[0]), max(a[1], b[1])
+        x, y = a
+        v, w = b
+        for _ in range(32):
+            x, v = (x+v)//2, _m.isqrt(x*v)
+            y, w = (y+w+1)//2, _m.isqrt(y*w)+1
+            lo, hi = max(lo, min(x, v)), min(hi, max(y, w))
+            if hi-lo < 64:
+                break
+        # The differential scales by 1/u. Divide exactly before rounding.
+        scale = u * (2 if half else 1)
+        lower = RR(_F(pi, hi)/scale)
+        upper = RR(_F(pi+1, lo)/scale)
+        if lower != upper or not lower:
+            raise ArithmeticError("unable to round period at 53 bits")
+        return lower
+
+    if _disc(a) > 0:
+        t = _m.isqrt(-ax//(3*den))
+        z, y, x = root(-16*S, -t), root(-t, t), root(t, 16*S)
+
+        def gap(a, b):
+            return sqrt(a[0]-b[1], a[1]-b[0])
+
+        b = gap(x, z)
+        return period(gap(x, y), b), period(gap(y, z), b)
+
+    # One real root e. The other two have real part -e/2 and
+    # distance r = sqrt(3e^2 + A) from e. One AGM step on the
+    # conjugate square roots gives sqrt((r+3e/2)/2) and sqrt(r).
+    x, y = root(-16*S, 16*S)
+    lo = 0 if x <= 0 <= y else min(x*x, y*y)
+    hi = max(x*x, y*y)
+    r, t = sqrt((3*lo + ax//den)//S, (3*hi + ax//den)//S+2)
+    h = sqrt((2*r+3*x)//4, (2*t+3*y)//4+1)
+    g = sqrt((2*r-3*y)//4, (2*t-3*x)//4+1)
+    b = sqrt(r, t)
+    return period(h, b), period(g, b, True)
 
 
 def real_period(a):
