@@ -66,6 +66,11 @@ solution add_to_both_sides lt | x + y < 5
 solution + ne | !TypeError
 solution * eq | x*y == 6
 neg solution | -x == -2
+solution lt - 2 | x + y - 2 < 3
+solution lt * 2 | 2*x + 2*y < 10
+solution lt subtract_from_both_sides | y < 3
+solution lt chained truth | True
+solution lt + solution | 2*x + y < 7
 rel == rel | True
 rel != rel | True
 rel in list | True

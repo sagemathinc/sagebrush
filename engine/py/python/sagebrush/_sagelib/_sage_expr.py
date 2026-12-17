@@ -6855,11 +6855,20 @@ def _keep_conditions(name):
             # an inequality, + (y != 3) a TypeError, as Sage; it was always
             # an equation)
             kind = _SOLUTION_OPS.get(name)
-            if kind is not None and o._op()[0] != "rel:Eq":
+            if kind is not None and (o._op()[0] != "rel:Eq" or self._op()[0] != "rel:Eq"):
                 plain = _rel_arith(kind[0], Expression(self._s), Expression(o._s), kind[1])
                 if plain is None:
                     return base(Expression(self._s), Expression(o._s))
                 return Solution(_one("rel", _relop(plain._op()[0][4:]), nl._s, nr._s)._s, conds, params)
+        elif self._op()[0] != "rel:Eq":
+            # an inequality (a solution plus y < 3) stays one through any
+            # later operation, flipped or refused as a plain relation's is
+            # (t - 2 was rebuilt as an equation: Codex round 2 of #17378)
+            mine = Expression(_one("rel", _relop(self._op()[0][4:]), l._s, r._s)._s)
+            plain = base(mine, *args)
+            if not (isinstance(plain, Expression) and plain.is_relational()):
+                return plain
+            return Solution(plain._s, conds, params)
         else:
             nl, nr = base(l, *args), base(r, *args)
         rel = nl == nr
