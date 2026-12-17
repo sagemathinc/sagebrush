@@ -34,8 +34,6 @@ matplotlib.axes.Axes.plot
 matplotlib.axes.Axes.scatter
 matplotlib.axes.Axes.set
 matplotlib.axes.Axes.set_aspect
-matplotlib.axes.Axes.set_axis_off
-matplotlib.axes.Axes.set_axis_on
 matplotlib.axes.Axes.set_rasterization_zorder
 matplotlib.axes.Axes.set_title
 matplotlib.axes.Axes.set_xlabel
