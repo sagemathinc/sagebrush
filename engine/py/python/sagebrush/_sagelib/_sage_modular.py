@@ -2957,7 +2957,7 @@ class EllipticCurve_rational_field:
     # ---- local and global arithmetic (lib/_sage_ec.py)
     def _ld(self):
         if getattr(self, "_local", None) is None:
-            import _sage_ec as _ec
+            import _sage_ec_local as _ec
             self._local = _ec.local_data(self.minimal_model()._a if not self._is_minimal() else self._a)
         return self._local
 
@@ -2969,7 +2969,7 @@ class EllipticCurve_rational_field:
             if _minimal_by_gcd(self._a):
                 self._minimal = True
                 return True
-            import _sage_ec as _ec
+            import _sage_ec_local as _ec
             self._minimal = abs(_ec._disc(_ec.minimal_model(self._a))) == abs(_ec._disc(self._a))
         return self._minimal
 
@@ -2983,7 +2983,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([1, 2, 3, 4, 5]).minimal_model()
             Elliptic Curve defined by y^2 + x*y = x^3 - x^2 + 4*x + 3 over Rational Field
         """
-        import _sage_ec as _ec
+        import _sage_ec_local as _ec
         m = _ec.minimal_model(self._a)
         return self if m == self._a else EllipticCurve_rational_field(m)
 
@@ -3461,7 +3461,7 @@ class EllipticCurve_rational_field:
         return [EllipticCurvePoint(self, P) for P in _ec.point_search(self._a, float(height_limit))]
 
     def _bad(self):
-        import _sage_ec as _ec
+        import _sage_ec_local as _ec
         return [p for p, _ in _ec._factor_int(self.minimal_model().discriminant())]
 
     def height_pairing_matrix(self, points):
@@ -3931,7 +3931,7 @@ class EllipticCurve_rational_field:
             12
         """
         if getattr(self, "_tors", None) is None:
-            import _sage_ec as _ec
+            import _sage_ec_local as _ec
             # (the bound from the minimal model's a_p, which every model of the
             # curve shares: a translated model's coefficients can exceed the
             # engine's 64-bit integers, ECTORS-ENG-1)
