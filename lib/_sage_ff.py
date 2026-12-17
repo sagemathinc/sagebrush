@@ -171,6 +171,23 @@ def _has_coefficients(x):
             return True
     return False
 
+def _ring_exponent_error(e):
+    """The TypeError for an exponent that is an element of Z/nZ or of a
+    finite field: such an exponent has no well-defined integer value
+    (exponents of a unit act modulo its order, not modulo n), so the power
+    is refused rather than taken at one lift. A deviation from Sage 10.10,
+    which lifts it (GF(5)(3)^GF(5)(3) is 2 there)."""
+    if isinstance(e, RingExtensionElement_ff):
+        e = e.backend()
+    P = e.parent()
+    if isinstance(e, IntegerMod):
+        name = ("GF(%d)" % P._n) if P._is_gf else ("Integers(%d)" % P._n)
+    else:
+        q = P._q
+        name = "GF(%d)" % q
+    return TypeError("exponent in %s is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()" % name)
+
+
 class IntegerModRing_:
     """The ring Z/nZ: Integers(n), IntegerModRing(n), Zmod(n); GF(p) is the
     prime field (printed as a finite field).
@@ -1054,8 +1071,29 @@ class IntegerMod:
         return NotImplemented
 
     def __pow__(self, e, mod=None):
-        if isinstance(e, IntegerMod):
-            e = e._v
+        """A power with an integer exponent. An exponent in Z/nZ or a finite
+        field is refused: it has no well-defined integer value (a
+        deviation; Sage 10.10 gives GF(5)(3)^GF(5)(3) = 2).
+
+        EXAMPLES::
+
+            sage: GF(5)(3)^3, Mod(3, 7)^-1
+            (2, 5)
+            sage: GF(5)(3)^GF(5)(3)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            TypeError: exponent in GF(5) is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()
+            sage: GF(7)(2)^GF(5)(2)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            TypeError: exponent in GF(5) is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()
+            sage: Mod(3, 7)^Mod(2, 5)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            TypeError: exponent in Integers(5) is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()
+        """
+        if isinstance(e, (IntegerMod, FiniteFieldElement, RingExtensionElement_ff)):
+            raise _ring_exponent_error(e)
         if isinstance(e, _F) and e.denominator != 1:
             # (int() truncated it: pow(GF(5)(2), 3/2, 5) was 2), as Sage
             raise TypeError("no conversion of this rational to integer")
@@ -2981,7 +3019,16 @@ class FiniteFieldElement:
     def __invert__(self):
         return self._inverse()
 
+    def __rpow__(self, base):
+        if not isinstance(base, int):
+            return NotImplemented
+        if any(self._c[1:]):
+            raise TypeError("not in prime subfield")
+        return self._parent(base) ** self._c[0]
+
     def __pow__(self, e, mod=None):
+        if isinstance(e, (IntegerMod, FiniteFieldElement, RingExtensionElement_ff)):
+            raise _ring_exponent_error(e)
         e = int(e)
         K = self._parent
         if e < 0:
@@ -3742,7 +3789,7 @@ class RingExtensionElement_ff:
         return RingExtensionElement_ff(self._L, -self._x)
 
     def __pow__(self, e):
-        return RingExtensionElement_ff(self._L, self._x ** int(e))
+        return RingExtensionElement_ff(self._L, self._x ** e)
 
     def __eq__(self, o):
         y = self._L._lift(o)
