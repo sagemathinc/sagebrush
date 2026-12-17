@@ -321,6 +321,28 @@ assert str(solve(sin(_x) == cos(_x), _x, algorithm="maxima")) == "[sin(x) == cos
 assert str(solve(sin(_x) * cos(_x) == 0, _x, algorithm="maxima")) == "[x == 0, x == 1/2*pi]" and str(solve(2**_x == 8, _x, algorithm="maxima")) == "[x == 3]"
 assert str(solve(sin(_x) == QQ(1) / 2, _x, algorithm="maxima", solution_dict=True)) == "[{x: 1/6*pi}]"
 forget()
+# the review's witnesses on the default path (Sage 10.10's answer in each comment; ruling of Dec 17: where it
+# can't be sure, solve keeps conditions or refuses rather than guess)
+import __main__ as _m
+_m.z1 = 42; solve(sin(_x) == 0, _x); assert _m.z1 == 42; del _m.z1  # Sage: z1 stays 42
+_s = solve(sin(_x) / (_x - 2 * pi) == 0, _x); _z = _s[0].rhs().variables()[0]  # Sage: [x == 0]
+assert len(_s) == 1 and bool(_s[0].rhs() == pi * _z) and [str(c) for c in _s[0].conditions()] == ["%s != 2" % _z]
+assume(_x, "real")
+_s = solve(sin(_x) == 0, _x); assert len(_s) == 1 and bool(_s[0].rhs() == pi * _s[0].rhs().variables()[0])  # Sage: [x == 0]
+assert str(solve(_x == _a, _x)) == "[x == a]" and str(solve(_a * _x == 1, _x, algorithm="maxima")) == "[x == 1/a]"  # Sage: [x == a], [x == (1/a)]
+assert solve(sexp(_x) == -1, _x, algorithm="maxima") == []  # Sage: []
+forget()
+assume(_x > 0); assert str(solve(cos(_x)**2 == 1, _x, algorithm="maxima")) == "[x == pi]"; forget()  # Sage: [x == pi]
+assert str(solve((_a * _x - 1)**2 == 0, _x, multiplicities=True)) == "([x == 1/a], [2])"  # Sage: ([x == (1/a)], [2])
+assert str(solve(sin(_x)**2 == 0, _x, algorithm="maxima", multiplicities=True)) == "([x == 0], [2])"  # Sage: ([x == 0], [2])
+assert str(solve(sexp(2 * _x) - sexp(_x) == 0, _x, algorithm="maxima")) == "[x == 0]"  # Sage: [x == 0]
+assert str(solve(sin(sexp(_x)) == QQ(1) / 2, _x, algorithm="maxima")) == "[x == log(1/6*pi)]"  # Sage: [x == log(1/6*pi)]
+assert str(solve(sin(cos(_x)) == 0, _x, algorithm="maxima")) == "[x == 1/2*pi]"  # Sage: [x == 1/2*pi]
+assert solve(sin(sqrt(_x)) == QQ(1) / 2, _x) != []  # (the engine's complete solver gave [], which is wrong; refused)
+_g = function("g")(_x); assert str(solve(sin(_g) == 0, _g, algorithm="maxima")) == "[g(x) == 0]"  # Sage: [g(x) == 0]
+assert str(solve(sin(_x) == 0, _x, algorithm="maxima", solution_dict=True, multiplicities=True)) == "([{x: 0}], [1])"
+assert str(solve(_a * sin(_x) == var("b"), _x, algorithm="maxima")) == "[x == arcsin(b/a)]"  # Sage: [x == arcsin(b/a)]
+assume(_x, "odd"); assert not _x.is_integer(); forget()  # Sage: False
 # ... and conditions=True, the complete answer with its conditions, which the rows below test
 _solve_sage = solve
 def _solve_cond(*args, **kw):

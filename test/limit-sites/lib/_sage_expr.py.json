@@ -129,6 +129,11 @@
   "owner": "Sage kernel",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
  },
+ "lib/_sage_expr.py :: _log_base :: k = _Fraction(math.log(fr) / math.log(fb)).limit_denominator(64) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
  "lib/_sage_expr.py :: _mp_call_value :: or NotImplementedError.\"\"\" #0": {
   "class": "none",
   "owner": "sage kernel",
@@ -213,6 +218,46 @@
   "owner": "sage kernel",
   "reason": "an expression QQbar can't read (a variable, a transcendental constant, a failed identification) is not a non-real algebraic constant: the order stays SR's, it refuses nothing"
  },
+ "lib/_sage_expr.py :: _sage_kernel :: for s in solve(base == w, v, algorithm=\"maxima\"): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: _sage_kernel :: powers of t = b^v, as Maxima reads them, when there are several, or one #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: _sage_principal :: \"\"\"Sage's answer for one equation in x (algorithm='maxima') from #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: _sage_principal :: for t in solve(c == 0, v, algorithm=\"maxima\"): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: _solve_full :: raise NotImplementedError(\"solve: inequalities without an equation\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an unsupported solve feature (refused, not a cap)"
+ },
+ "lib/_sage_expr.py :: _solve_full :: raise NotImplementedError(\"solve: multiplicities=True for one equation in one variable\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an unsupported solve feature (refused, not a cap)"
+ },
+ "lib/_sage_expr.py :: _solve_full :: raise NotImplementedError(\"solve: the multiplicity of %s is not determined\" % s) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an unsupported solve feature (refused, not a cap)"
+ },
+ "lib/_sage_expr.py :: _solve_full :: raise NotImplementedError(\"solve: this system (%s) is not solved; it is not polynomial over QQ, or no equation can be solved for one of its variables\" % \", \".join(str(g) for g in eqs)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an unsupported solve feature (refused, not a cap)"
+ },
  "lib/_sage_expr.py :: _sum_signed_rational :: if sum(n for _, _, n, _ in shifts) > _SUM_SHIFT_LIMIT: # past the work limit: unevaluated #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -247,6 +292,56 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "catches the internal no-rule signal (or partial_fraction's refusal) to fall back to the unevaluated form or the per-term path; it refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: - algorithm='maxima': Sage's default answer, principal solutions (the #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: Maxima's factoring. #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: algorithm='maxima' (as in Sage); to_poly_solve=True is accepted. #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: elif alg != \"maxima\" and any(str(s.lhs()) != str(x) for s in out) and _sage_kernel(eq, _expr(x), complete=True): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: elif alg == \"maxima\": #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: if alg not in (None, \"maxima\"): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: new = [(s, _root_mult(eq, x, s) if mu else 1) for s in found] if alg == \"maxima\" else [(eq, 1)] #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: raise NotImplementedError(\"solve: algorithm=%r is not available in Sagebrush (None or 'maxima')\" % (alg,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an unsupported solve feature (refused, not a cap)"
+ },
+ "lib/_sage_expr.py :: solve :: raise NotImplementedError(\"solve: no explicit solution for %s (solution_dict needs one)\" % \", \".join(str(s) for s in bad)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an unsupported solve feature (refused, not a cap)"
+ },
+ "lib/_sage_expr.py :: solve :: sage: solve(sin(x) == 1/2, x, algorithm='maxima'), solve(sin(x) == cos(x), x, algorithm='maxima') #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
  },
  "lib/_sage_expr.py :: symbolic_sum :: NotImplementedError: the sum of an alternating series with a polynomial part is not available in sagebrush yet #0": {
   "class": "coverage",
