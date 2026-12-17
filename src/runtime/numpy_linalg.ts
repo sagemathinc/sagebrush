@@ -1661,7 +1661,9 @@ function genEigCore(A: Float64Array, n: number): [number[], number[], number[][]
       H[N - 1][N - 1] = H[N - 1][N - 1] + exshift;
       x = H[N][N];
       if (q >= 0) {
-        z = p >= 0 ? p + z : p - z;
+        // (z takes p's sign bit: p = -0, from a -0 diagonal entry before a +0 one as in np.roots' companion
+        // matrix for x^2 - c^2, gives -c first, NumPy's order; p >= 0 gave c first)
+        z = p > 0 || Object.is(p, 0) ? p + z : p - z;
         d[N - 1] = x + z;
         d[N] = d[N - 1];
         if (z !== 0) d[N] = x - w / z;

@@ -81,6 +81,7 @@
   "test_reshape_order_object.py",
   "test_reshape_shape_copy.py",
   "test_review.py",
+  "test_roots_order_2x2.py",
   "test_search_examples_fixes.py",
   "test_shape.py",
   "test_sklearn_draws.py",
