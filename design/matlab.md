@@ -50,7 +50,8 @@ and runs on a runtime library with MATLAB's semantics:
     cancel) and the warning when a step must be smaller, a plot after (not during) the
     integration when there is no output, and sol.idata's contents. Mass,
     NonNegative and the DAE options are refused;
-  - **lib/_matlab_funfun.py**: function functions: the optimization options
+  - **lib/_matlab_funfun.py** (lazy, its own chunk matlab-funfun: stubs in lib/_matlab.py
+    import it on the first call): function functions: the optimization options
     (optimset, optimget, from their documentation pages: the eight
     documented options, each solver's documented defaults, a default that
     depends on the problem left empty for the solver to apply) and the
