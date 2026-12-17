@@ -4172,15 +4172,8 @@ class Axes:
             if edge is not None and len(edge) == 1:
                 edge = edge[0]
         lw = _scatter_lw(kw.get("linewidths", kw.get("linewidth")))
-        # (one size that isn't finite or is negative: refused when drawn, as Matplotlib 3.11's drawing refuses it, only
-        # for a circle ('o', '.') of one face color, one edge (its own or the face's) and one width; another marker, a
-        # hollow one, no face, no edge, or several colors, edges or widths draw nothing instead (black-box))
-        faces = 0 if hollow else len(colors) if colors is not None else 0 if col in (None, "none") else 1
-        edges = (0 if (isinstance(edgecolors, str) and edgecolors == "none") or _one_none(edgecolors, n)
-                 or (edge is None and not _no_edge(edgecolors)) else len(edge) if isinstance(edge, list) else 1)
-        refuse = marker in ("o", ".") and faces == 1 and edges == 1 and not isinstance(lw, list)
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
-                   label=label, edgecolor=edge, finite_size=refuse, **count, linewidth=lw)
+                   label=label, edgecolor=edge, **count, linewidth=lw)
         art = _Artist(self._add(p), "collections.PathCollection")
         # (its alpha, a number, as a colorbar's extensions take it)
         art._alpha = alpha if isinstance(alpha, (int, float)) else None
@@ -4197,6 +4190,15 @@ class Axes:
         _scatter_getters(art, given_xy, given_s, value_array, mapped_by, spec, given_alpha, edgecolors, marker,
                          bool(kw.get("plotnonfinite", False)), flat_s)
         _scatter_watch(p, art, drawn)
+        # (one size that isn't finite or is negative: refused when drawn, as Matplotlib 3.11's drawing refuses it, only
+        # for a circle ('o', '.') of one face color, one edge color (the getters' counts: its own or the face's) and one
+        # width; another marker, a hollow one, no face, no edge, or several colors, edges or widths draw nothing instead
+        # (black-box))
+        if marker in ("o", ".") and not hollow and not isinstance(lw, list):
+            try:
+                p.options["finite_size"] = len(art.get_facecolors()) == 1 and len(art.get_edgecolors()) == 1
+            except Exception:
+                pass
         if clim is not None:
             # (colored by values: a mappable, for colorbar)
             art.cmap, art._clim, art._ax = (cmap or _default_cmap()), clim, self
