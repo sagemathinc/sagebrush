@@ -6,7 +6,7 @@ import { Builder, type Block, type Inst, type Op, type Ty, type Value, NONE, arr
 import { infer, refuse } from "./infer";
 import { PYTHON, PY_INT, PY_BOOL, PY_FLOAT, NP_FLOAT, NP_INT, NP_BOOL } from "./contract-python";
 import { bail, type Ctx } from "./rt";
-import { pythonIndex, runtimeCall, randomDraw } from "./python-ops";
+import { arrayOp, pythonIndex, runtimeCall, randomDraw } from "./python-ops";
 
 export type Def = Extract<Stmt, { k: "FunctionDef" }>;
 export interface Binding { kind: string; value: any }
@@ -65,8 +65,13 @@ export function lower(def: Def, types: Ty[], scope: Scope) {
   const len = (x: Value) => b.emit("len", [x, constant(0)]);
   const bin = (op: string, x: Value, y: Value) =>
     b.emit(binary[op] ?? refuse("operator " + op), [x, y], { flavor: "py", deopt: op });
-  const cmp = (op: string, x: Value, y: Value) =>
-    b.emit("cmp", [x, y], { imm: relations[op] ?? refuse("comparison " + op) });
+  const cmp = (op: string, x: Value, y: Value) => {
+    if (op === "is" || op === "is not") return defer([x, y], ([a, d]) => {
+      if (a.k !== "none" && d.k !== "none") return refuse("identity comparison");
+      return { ty: PY_BOOL, imm: (_: Ctx, left: any, right: any) => (left === right) === (op === "is") };
+    });
+    return b.emit("cmp", [x, y], { imm: relations[op] ?? refuse("comparison " + op) });
+  };
   function choose(test: Value, yes: () => Value, no: () => Value) {
     const l = b.newBlock(), r = b.newBlock(), end = b.newBlock(["result"]);
     b.cbr(test, l, r);
@@ -313,7 +318,11 @@ export function lower(def: Def, types: Ty[], scope: Scope) {
         case "AnnAssign": if (s.value) assign(s.target, expr(s.value)); break;
         case "AugAssign": {
           const t = s.target;
-          if (t.k === "Name") assign(t, bin(s.op, expr(t), expr(s.value)));
+          if (t.k === "Name") {
+            const v = bin(s.op, expr(t), expr(s.value));
+            v.flavor = "inplace";
+            assign(t, v);
+          }
           else if (t.k === "Subscript") {
             const addr = address(t);
             const x = b.emit("load", addr, { flavor: "py" });
@@ -329,6 +338,17 @@ export function lower(def: Def, types: Ty[], scope: Scope) {
   if (!b.block.term) b.ret(null);
   infer(b.fn, { ...PYTHON, result(i, ts) {
     const rule = rules.get(i);
+    if (!rule && ts.some(t => t.k === "arr") &&
+        ["neg", "cmp", "add", "sub", "mul", "div"].includes(i.op)) {
+      if (i.flavor === "inplace") return refuse("in-place array arithmetic");
+      const op = i.op === "cmp" ? String(i.imm) : i.op;
+      const resolve = (args: Ty[]) => arrayOp(op, args);
+      rules.set(i, resolve);
+      const r = resolve(ts);
+      i.op = r.op!;
+      i.imm = r.imm;
+      return r.ty;
+    }
     if (i.op === "pow" && ts.every(t => tyKey(t) === "int:py")) {
       const exponent = i.args[1] as Inst;
       if (exponent.op !== "const" || Number(exponent.imm) < 0) {
