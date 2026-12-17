@@ -120,11 +120,6 @@
    "reason": "Simplification of array-valued callback output (A3).",
    "sha256": "5014d2bd211fb19e5c605ca1f489cac54cb23f7440f486a0baf4efa626d9a521"
   },
-  "rill-tests/closures/test_1.R#fh-043-apply": {
-   "class": "not-implemented",
-   "reason": "The apply calls are exact; rowSums and colMeans are A3 matrix summaries.",
-   "sha256": "c32b22a182e426bcb7666948616788d7761ad3d8de892b149e3375624a8aa44b"
-  },
   "rill-tests/closures/test_1.R#trycatch-finally-handler": {
    "class": "not-implemented",
    "reason": "General condition handling and finally expressions (A1.4).",
@@ -152,8 +147,8 @@
   },
   "rill-tests/df/test_1.R#df-13": {
    "class": "not-implemented",
-   "reason": "colMeans() and sapply() (A3: apply family)",
-   "sha256": "6116c2852e6817d2488e5756dd6ae555498d3d7d60fc2082c14e66a11e913bb1"
+   "reason": "sapply() of a data frame (A3: apply family); colMeans() is exact",
+   "sha256": "c5bad640c130306fda100101279d4351985aa046404a4d7d05d75ea3911a4393"
   },
   "rill-tests/df/test_1.R#df-16": {
    "class": "not-implemented",

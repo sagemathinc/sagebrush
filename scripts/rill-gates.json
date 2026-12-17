@@ -994,6 +994,42 @@
    "decision": "internal",
    "why": "parses only its text = string; a file, connection or URL is refused before any argument runs (design §9)"
   },
+  "builtin:transform": {
+   "decision": "internal",
+   "why": "a data frame's named values evaluated in an environment of its columns, as with(); binds only there"
+  },
+  "builtin:colSums": {
+   "decision": "internal",
+   "why": "sums of a matrix's or data frame's columns, computed in R values only"
+  },
+  "builtin:colMeans": {
+   "decision": "internal",
+   "why": "means of a matrix's or data frame's columns, computed in R values only"
+  },
+  "builtin:rowSums": {
+   "decision": "internal",
+   "why": "sums of a matrix's or data frame's rows, computed in R values only"
+  },
+  "builtin:rowMeans": {
+   "decision": "internal",
+   "why": "means of a matrix's or data frame's rows, computed in R values only"
+  },
+  "builtin:colnames": {
+   "decision": "internal",
+   "why": "a matrix's or data frame's column names, read from the value"
+  },
+  "builtin:rownames": {
+   "decision": "internal",
+   "why": "a matrix's or data frame's row names, read from the value"
+  },
+  "builtin:colnames<-": {
+   "decision": "internal",
+   "why": "a copy of a matrix or data frame with new column names"
+  },
+  "builtin:rownames<-": {
+   "decision": "internal",
+   "why": "a copy of a matrix or data frame with new row names"
+  },
   "builtin:with": {
    "decision": "internal",
    "why": "evaluates R in an environment of the data's R values: binds only there, never the host's"

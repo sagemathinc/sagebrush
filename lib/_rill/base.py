@@ -1658,6 +1658,8 @@ def _lazy(module, name):
             from .readcsv import ENTRIES
         elif module == "withdata":
             from .withdata import ENTRIES
+        elif module == "rowcol":
+            from .rowcol import ENTRIES
         elif module == "mathfn":
             from .mathfn import ENTRIES
         elif module == "equal":
@@ -1704,6 +1706,16 @@ read_csv_ = _lazy("readcsv", "read.csv")
 aggregate_ = _lazy("aggregate", "aggregate")
 # (first-hour fh-053: withdata.py, loaded at the first call)
 with_ = _lazy("withdata", "with")
+transform_ = _lazy("withdata", "transform")
+# (rowcol.py, loaded at the first call: colSums and the rest, colnames and rownames)
+col_sums_ = _lazy("rowcol", "colSums")
+col_means_ = _lazy("rowcol", "colMeans")
+row_sums_ = _lazy("rowcol", "rowSums")
+row_means_ = _lazy("rowcol", "rowMeans")
+colnames_ = _lazy("rowcol", "colnames")
+rownames_ = _lazy("rowcol", "rownames")
+colnames_assign_ = _lazy("rowcol", "colnames<-")
+rownames_assign_ = _lazy("rowcol", "rownames<-")
 # (arrays.py, loaded at the first call: arrays of one dimension or of three and more)
 array_ = _lazy("arrays", "array")
 dim_assign_ = _lazy("arrays", "dim<-")
@@ -1985,6 +1997,12 @@ FORMALS = {
     "proportions": Closure("x", "margin", required=("x",)),
     "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
     "t": Closure("x", required=("x",)),
+    "colSums": Closure("x", "na.rm", "dims", required=("x",)),
+    "colMeans": Closure("x", "na.rm", "dims", required=("x",)),
+    "rowSums": Closure("x", "na.rm", "dims", required=("x",)),
+    "rowMeans": Closure("x", "na.rm", "dims", required=("x",)),
+    "colnames": Closure("x", "do.NULL", "prefix", required=("x",)),
+    "rownames": Closure("x", "do.NULL", "prefix", required=("x",)),
     "crossprod": Closure("x", "y", required=("x",)),
     "tcrossprod": Closure("x", "y", required=("x",)),
     "cbind": Closure(DOTS, "deparse.level"),
@@ -2001,6 +2019,7 @@ FORMALS = {
     "%o%": Closure("X", "Y"),
     "read.csv": Closure("file", "header", "sep", "quote", "dec", "fill", "comment.char", DOTS),
     "with": Closure("data", DOTS, required=("data",)),
+    "transform": Closure("_data", DOTS, required=("_data",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
     "pretty": Closure("x", "n", "min.n", "shrink.sml", "high.u.bias", "u5.bias", "eps.correct", "f.min", DOTS,
@@ -2223,6 +2242,15 @@ BUILTINS["outer"] = outer_
 BUILTINS["merge"] = merge_
 BUILTINS["read.csv"] = read_csv_
 BUILTINS["with"] = with_
+BUILTINS["transform"] = transform_
+BUILTINS["colSums"] = col_sums_
+BUILTINS["colMeans"] = col_means_
+BUILTINS["rowSums"] = row_sums_
+BUILTINS["rowMeans"] = row_means_
+BUILTINS["colnames"] = colnames_
+BUILTINS["rownames"] = rownames_
+BUILTINS["colnames<-"] = colnames_assign_
+BUILTINS["rownames<-"] = rownames_assign_
 BUILTINS["%o%"] = outer_op_
 BUILTINS["median"] = median_
 BUILTINS["quantile"] = quantile_
