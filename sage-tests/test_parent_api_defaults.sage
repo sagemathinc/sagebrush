@@ -97,3 +97,8 @@ show("RDF.coerce, CDF.coerce of 0.1 rounded down at 100 bits (the source's round
 show("RR.coerce(RealField(100, rnd='RNDD')('1e400'))", lambda: RR.coerce(RealField(100, rnd='RNDD')('1e400')))
 show("RR.coerce(RealField(100)('1e-320'))", lambda: RR.coerce(RealField(100)('1e-320')))
 show("RR.coerce(RealField(100)(1/3)), CC.coerce(ComplexField(100)(1/3, -2/7))", lambda: (RR.coerce(RealField(100)(1/3)), CC.coerce(ComplexField(100)(1/3, -2/7))))
+print("--", "decimal literals of more than 15 digits into CC: rounded once from their digits, both parts")
+show("float(CC(0.3333333333333333).real()), 3*CC(0.3333333333333333) == 1", lambda: (float(CC(0.3333333333333333).real()), 3*CC(0.3333333333333333) == 1))
+show("float(CC.coerce(0.3333333333333333).real()), float(CC(0, 0.3333333333333333).imag())", lambda: (float(CC.coerce(0.3333333333333333).real()), float(CC(0, 0.3333333333333333).imag())))
+show("float parts of CC(0.6666666666666666, 0.1000000000000000055511151231257827)", lambda: (float(CC(0.6666666666666666, 0.1000000000000000055511151231257827).real()), float(CC(0.6666666666666666, 0.1000000000000000055511151231257827).imag())))
+show("CC(RealField(100)(2^-1074)) == CC(2^-1074)", lambda: CC(RealField(100)(2^-1074)) == CC(2^-1074))
