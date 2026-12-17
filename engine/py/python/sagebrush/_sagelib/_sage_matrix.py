@@ -3452,6 +3452,17 @@ def _matrix_rows_read(rows, limit, loose):
     return out
 
 
+def _ring_scalar(e, base):
+    """(e, zero) for the scalar matrix of a ring element e (a polynomial or
+    series): converted into base when one is given (its refusal is the
+    caller's error), else in e's own ring, whose exact zero fills the rest
+    (e - e keeps a p-adic precision)."""
+    if base is not None:
+        return base(e), base(0)
+    P = e.parent()
+    return e, (P.zero() if hasattr(P, "zero") else P(0))
+
+
 def _is_matrix_row(x):
     # (a ring element is an entry even when iterable: a polynomial or series, as in Sage)
     return (hasattr(x, "__iter__") and not isinstance(x, (str, bytes)) and not getattr(x, "_sb_ring_element", False)
@@ -4145,8 +4156,9 @@ def matrix(*args, **kwds):
         elif getattr(ent, "_sb_ring_element", False):
             # (a polynomial or series is a scalar, not a list of entries: matrix(2, 2, p^3)
             # is p^3 times the identity, as Sage; its coefficients are never the entries)
-            P = ent.parent()
-            zero = P.zero() if hasattr(P, "zero") else P(0)   # (exact: p - p keeps p-adic precision)
+            # (with an explicit ring, converted into it first: matrix(QQ, 2, 2, x) over GF(5) is
+            # Sage's TypeError, never GF(5) entries under QQ)
+            ent, zero = _ring_scalar(ent, base)
             if ent != zero and r != c:
                 raise TypeError("nonzero scalar matrix must be square")
             _shape(r, c)
@@ -4177,6 +4189,12 @@ def matrix(*args, **kwds):
                 rows.append(row)
         else:
             rows = _matrix_data(ent, r, c, _shape)
+    elif len(args) == 2 and isinstance(args[0], int) and getattr(args[1], "_sb_ring_element", False):
+        # matrix(n, p) with a polynomial or series p: p times the n x n identity, as Sage
+        r = _dim(args[0])
+        _shape(r, r)
+        e, zero = _ring_scalar(args[1], base)
+        rows = [[e if i == j else zero for j in range(r)] for i in range(r)]
     elif len(args) == 2 and isinstance(args[0], int) and not isinstance(args[1], int):
         # matrix(QQ, nrows, entries): the number of columns from the entries
         ent = _bounded_list(args[1])

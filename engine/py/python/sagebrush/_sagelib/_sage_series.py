@@ -962,7 +962,11 @@ class Series:
             [1, 2, 0, 1]
         """
         start = self._v if (self._R._laurent or self._v < 0) and self._c else 0
-        return (self[start + k] for k in range(len(self.list())))
+        n = len(self.list())
+        if _is_padic(self._R._base) and self._prec is not None:
+            # (a p-adic series lists its coefficients up to its precision, zeros included, as Sage)
+            n = max(n, self._prec - start)
+        return (self[start + k] for k in range(n))
 
     def list(self):
         """The coefficients from x^0 (power series) or x^valuation.
