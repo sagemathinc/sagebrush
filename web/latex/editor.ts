@@ -8,7 +8,6 @@ import { mark } from "./marks";
 import { watchdog } from "./watchdog";
 import { autoClose } from "./envclose";
 import { safePreviewHtml } from "../safe-preview";
-import type { Placed } from "./diags";
 import { loadTools } from "./agent-tools";
 
 declare const __SB_LATEX_TEST__: boolean | undefined;
@@ -64,26 +63,17 @@ export function createEditor(o: EditorOpts) {
   src.addEventListener("scroll", () => { hl.scrollTop = src.scrollTop; hl.scrollLeft = src.scrollLeft; gut.style.transform = "translateY(" + -src.scrollTop + "px)"; });
   // (the source's diagnostics: a missing or unsupported package, an undefined control sequence, of the check of the
   //  text now in the editor; an edit clears them until the next reply)
-  //  The code that places and draws them is the tools' chunk's (diags.ts, /sagebrush-latex-tools.js), fetched only
-  //  when a check has one of their kinds: out of the page module every .tex open fetches (#15468). `seq` drops a
-  //  fetch's result once an edit or a later reply came; `dm` is the chunk, there whenever `placed` isn't empty.
-  let placed: Placed[] = [], starts: number[] = [], dm: Pick<typeof import("./diags"), "decorate" | "undecorate" | "markers"> | null = null, seq = 0;
-  const lineStart = (ln: number) => starts[ln] ?? 0;
-  highlighter.decorate = (ln, line) => { if (placed.length) dm!.decorate(line, lineStart(ln), placed.filter((p) => p.line === ln)); };
-  const setDiags = (next: Placed[]) => {
-    if (!placed.length && !next.length) return;
-    for (const p of placed) { const e = highlighter.els[p.line]; if (e) dm!.undecorate(e); }
-    placed = next;
-    starts = [0]; for (let k = src.value.indexOf("\n"); k >= 0; k = src.value.indexOf("\n", k + 1)) starts.push(k + 1);
-    for (const ln of new Set(placed.map((p) => p.line))) { const e = highlighter.els[ln]; if (e) dm!.decorate(e, lineStart(ln), placed.filter((p) => p.line === ln)); }
-    if (dm) dm.markers(highlighter.els, gut, placed);
-  };
+  //  The code that places and draws them, and their styles, are the tools' chunk's (diags.ts sourceMarks,
+  //  /sagebrush-latex-tools.js), fetched only when a check has one of their kinds: out of the page module every .tex
+  //  open fetches (#15468). `seq` drops a fetch's result once an edit or a later reply came; `marks` is there once a
+  //  check had one.
+  let marks: { set(text: string, next: any[]): void; fit(): void } | null = null, seq = 0;
   // (diags.ts's KINDS: the check's problems the source marks)
   const SOURCE_KINDS = new Set(["nopkg", "unsupported", "package", "undefined"]);
   const showDiags = (problems: any[] | undefined) => {
     const n = ++seq, text = src.value, ps = (problems ?? []).filter((p) => SOURCE_KINDS.has(p?.kind));
-    if (!ps.length) { setDiags([]); return; }
-    loadTools().then((m) => { if (n !== seq || destroyed || src.value !== text) return; dm = m; setDiags(m.place(text, ps)); }, (e) => console.warn("LaTeX source marks:", e));
+    if (!ps.length) { marks?.set(text, []); return; }
+    loadTools().then((m) => { if (n !== seq || destroyed || src.value !== text) return; marks ??= m.sourceMarks(highlighter, gut); marks.set(text, m.place(text, ps)); }, (e) => console.warn("LaTeX source marks:", e));
   };
   // long lines wrap (the textarea and the lines behind it alike), unless a line is over the highlighter's LONG_LINE
   // (16 KiB): then neither wraps, as before (a wrapped line of a MiB is laid out again on every keystroke)
@@ -95,7 +85,7 @@ export function createEditor(o: EditorOpts) {
   };
   setWrap();
   // (the lines behind are as wide and tall as the textarea's text, inside its scrollbars, so they wrap at the same width)
-  const fit = () => { hl.style.right = src.offsetWidth - src.clientWidth + "px"; hl.style.bottom = src.offsetHeight - src.clientHeight + "px"; if (placed.length) dm!.markers(highlighter.els, gut, placed); };
+  const fit = () => { hl.style.right = src.offsetWidth - src.clientWidth + "px"; hl.style.bottom = src.offsetHeight - src.clientHeight + "px"; marks?.fit(); };
   const fitObs = new ResizeObserver(fit); fitObs.observe(src);
 
   // ---- the preview: engine worker, gate, patching
@@ -259,7 +249,7 @@ export function createEditor(o: EditorOpts) {
   // ---- editing
   const edited = (byPerson: boolean) => {
     gate.edit(); mark("tex-input", { rev: gate.token().rev });
-    seq++; setDiags([]);
+    seq++; marks?.set(src.value, []);
     highlighter.update(src.value);
     setWrap();
     request();
@@ -364,7 +354,6 @@ export function createEditor(o: EditorOpts) {
     // the check data of the preview now shown, if it is of the source now in the editor (else null: one is coming)
     lastCheck: () => (lastCheck && lastCheck.text === src.value ? lastCheck.check : null),
     onRendered: (f: () => void) => { rendered.add(f); return () => { rendered.delete(f); }; },
-    diags: () => placed,
     destroy: () => { destroyed = true; dog.stop(); worker?.terminate(); worker = null; fitObs.disconnect(); rendered.clear(); },
   };
 }

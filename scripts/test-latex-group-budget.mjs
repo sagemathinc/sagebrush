@@ -81,7 +81,7 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (bib 14,158 / 5,765 B: Dec 15 2026, #5734 merged with master after #5733: 14,094 / 5,701 measured + 64; was 13,959 / 5,662)
 // (tools 18,682 / 7,776 B: Dec 16 2026, the TeX Live class names check (#10220) merged with master after #5907 and #5734:
 //  18,618 / 7,712 measured + 64; was 18,365 / 7,690)
-const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [41864, 16405], AGENT: [71819, 24544], TOOLS: [21318, 8852], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [12371, 5125], PYTHONTEX: [5120, 2304], BIB: [14158, 5765], NAMES: [96791, 36027], RUN: [20122, 7934], INTERACT: [9687, 3931], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
+const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [41864, 16405], AGENT: [71819, 24544], TOOLS: [22566, 9316], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [12371, 5125], PYTHONTEX: [5120, 2304], BIB: [14158, 5765], NAMES: [96791, 36027], RUN: [20122, 7934], INTERACT: [9687, 3931], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
 check(JSON.stringify(Object.fromEntries(Object.entries(LATEX_LAZY_CAPS).map(([k, c]) => [k, [c.raw, c.gzip]]))) === JSON.stringify(lazyPinned), "each lazy chunk's cap as ruled", LATEX_LAZY_CAPS);
 
 // ---- which build is measured: only the shipped LaTeX build (version.json's latexMode "shipped"); anything else is a

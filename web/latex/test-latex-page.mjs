@@ -2826,6 +2826,9 @@ try {
   await typeInto(await ev(`document.querySelector(".tex-src").value.replace("uspackage", "usepackage")`));
   const dg2 = await until(`document.querySelectorAll(".tex-gut .diag-mark").length === 3 && [...document.querySelectorAll(".tex-gut .diag-mark")].some((m) => /auto-pst-pdf/.test(m.title))`, 20000);
   check(dg2 && await ev(`!document.querySelector(".tex-hl .diag-err")?.textContent.includes("uspackage")`), "the misspelling fixed: its mark gone, auto-pst-pdf now said as unsupported at that line");
+  // (the marks' styles are the tools' chunk's (diags.ts), not the page's PAGE_CSS: added once, with the first marks)
+  const dgs = await ev(`(() => { const m = document.querySelector(".tex-gut .diag-mark"), w = document.querySelector(".tex-hl .diag-warn"); return { n: document.querySelectorAll("style[data-sb-diag]").length, pos: m && getComputedStyle(m).position, warn: w && getComputedStyle(w).textDecorationStyle }; })()`);
+  check(dgs.n === 1 && dgs.pos === "absolute" && dgs.warn === "wavy", "the marks' styles come with their chunk, added once however many replies marked the source", dgs);
 
   // TikZ in the browser (tikz.mjs): the picture's box is its span's, in the page's pt; every path lies in it (the box is
   // TeX's, with half the line and the tips); a node's text (KaTeX's) is where its box is; the text after it starts below

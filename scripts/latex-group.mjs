@@ -170,7 +170,10 @@ export const LATEX_LAZY_CAPS = {
   //  module, fetched when a check has a mark (#15468): 20,807 / 8,655 measured, + 64)
   // (21,318 / 8,852: Dec 17 2026, #5837 (the source's marks, diags.ts) merged with master after #10220 and #10779:
   //  21,254 / 8,788 measured on the shipped build, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 21318, gzip: 8852 },
+  // (22,566 / 9,316: Dec 17 2026, the source marks' styles and their drawing (diags.ts sourceMarks) here too, out of the
+  //  page module, to keep the LaTeX group within the +8% line (@sagebrush's ruling): +1,248 / +460 measured over the
+  //  pin's 21,254 / 8,788 at the same toolchain, so 22,502 / 9,252, + 64; the page module 1,070 / 304 less)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 22566, gzip: 9316 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';

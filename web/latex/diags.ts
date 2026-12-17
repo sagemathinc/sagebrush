@@ -60,6 +60,36 @@ export function place(text: string, diags: Diag[]): Placed[] {
   return out;
 }
 
+// (the marks' styles: here, out of the page's PAGE_CSS (style.ts), added once to the editor's document or shadow root
+//  when its first marks are drawn)
+const CSS = ".tex-page .tex-hl .diag-err { color: #b3261e; text-decoration: underline wavy #b3261e; text-decoration-skip-ink: none; }\n.tex-page .tex-hl .diag-warn { color: #8a5a00; text-decoration: underline wavy #c78a00; text-decoration-skip-ink: none; }\n.tex-page .tex-gut { position: absolute; left: 0; top: 0; width: 12px; height: 0; z-index: 2; pointer-events: none; }\n.tex-page .tex-gut .diag-mark { position: absolute; left: 1px; width: 10px; text-align: center; font: 9px/1.9 system-ui, sans-serif; pointer-events: auto; cursor: help; }\n.tex-page .tex-gut .diag-err { color: #b3261e; }\n.tex-page .tex-gut .diag-warn { color: #c78a00; }\n";
+function addStyle(at: Node) {
+  const doc = at.ownerDocument!, root = at.getRootNode(), host = root instanceof ShadowRoot ? root : doc.head;
+  if (host.querySelector("style[data-sb-diag]")) return;
+  const s = doc.createElement("style"); s.dataset.sbDiag = ""; s.textContent = CSS; host.appendChild(s);
+}
+
+type Hl = { els: HTMLElement[]; decorate: ((line: number, el: HTMLElement) => void) | null };
+/** An editor's source marks (editor.ts keeps only the hooks: its gutter, the check's problems, an edit, a resize):
+ * `set` draws the marks placed in `text` (none: cleared), `fit` places the gutter's markers again. */
+export function sourceMarks(hl: Hl, gutter: HTMLElement) {
+  addStyle(gutter);
+  let placed: Placed[] = [], starts: number[] = [];
+  const draw = (ln: number, e: HTMLElement) => decorate(e, starts[ln] ?? 0, placed.filter((p) => p.line === ln));
+  hl.decorate = (ln, e) => { if (placed.length) draw(ln, e); };
+  return {
+    set(text: string, next: Placed[]) {
+      if (!placed.length && !next.length) return;
+      for (const p of placed) { const e = hl.els[p.line]; if (e) undecorate(e); }
+      placed = next;
+      starts = [0]; for (let k = text.indexOf("\n"); k >= 0; k = text.indexOf("\n", k + 1)) starts.push(k + 1);
+      for (const ln of new Set(placed.map((p) => p.line))) { const e = hl.els[ln]; if (e) draw(ln, e); }
+      markers(hl.els, gutter, placed);
+    },
+    fit() { if (placed.length) markers(hl.els, gutter, placed); },
+  };
+}
+
 /** A line element without its marks (the highlighter's spans as they were). */
 export function undecorate(el: HTMLElement) {
   for (const s of [...el.querySelectorAll("span.diag-err, span.diag-warn")]) s.replaceWith(...s.childNodes);
