@@ -382,97 +382,122 @@ def _infinite_relation(kind, a, b):
     return {"<": sa < sb, "<=": sa < sb, ">": sa > sb, ">=": sa > sb}[kind]
 
 
-def _costly_const(v, _limit=200):
-    """Whether deciding the constant v's sign could expand it: its expanded
-    size, estimated (a sum adds its terms', a product multiplies its
-    factors', b^k raises b's to |k|; a function or a non-integer power is
-    one term, its argument checked as well), above _limit terms anywhere in
-    it (the whole power is handled by
-    its base), or more than _limit nodes; _nonzero_proved leaves it
-    undecided rather than wait (1 + (pi + 1/3)^2000, (1 + cos(y) +
-    I*sin(y))^12*(1 + cos(z) + I*sin(z))^12 - 1 at a point: const_sign's
-    fallback simplifies them in full)."""
-    if len(v._s) > 20 * _limit:
-        return True
-    seen, den = [0], set()
+def _struct_sign(s, _limit=200):
+    """The sign class of the constant s, by its structure alone: "+" or "-"
+    (a positive or negative real), "I+" or "I-" (a positive or negative
+    real times I), "nz" (nonzero, direction unknown), "0", or None
+    (undecided).  Rationals, floats and complex rationals exactly; pi and e
+    positive; a positive real to a real power positive; e^w nonzero;
+    products by their factors; a sum when its real terms share a sign (the
+    rest imaginary) or all its terms are one class.  No sign test, no
+    simplification, no expansion: one step a node, at most _limit nodes,
+    so it ends quickly whatever the constant (the review's hangs:
+    (y + pi)^2000, (...)^20 - 1, sums of reciprocals)."""
+    left = [_limit]
 
-    def size(s):
-        # the estimated number of terms of s expanded, or None past _limit
-        seen[0] += 1
-        if seen[0] > _limit:
+    def cls(s):
+        left[0] -= 1
+        if left[0] < 0:
             return None
+        if s[:1] == "n":
+            p = s[1:].split("/")[0]
+            return "0" if p in ("0", "-0") else ("-" if p.startswith("-") else "+")
+        if s[:1] == "f":
+            import struct
+            try:
+                f = struct.unpack(">d", struct.pack(">Q", int(s[1:].rstrip(";"), 16)))[0]
+            except Exception:
+                return None
+            return None if f != f else ("0" if f == 0 else ("+" if f > 0 else "-"))
+        if s[:1] == "z":
+            re_, im = s[1:].split(";")[:2]
+            rz, iz = re_.split("/")[0] in ("0", "-0"), im.split("/")[0] in ("0", "-0")
+            if rz and iz:
+                return "0"
+            if rz:
+                return "I-" if im.startswith("-") else "I+"
+            if iz:
+                return "-" if re_.startswith("-") else "+"
+            return "nz"
+        if s in ("cp", "ce"):
+            return "+"
         op = _call("operator", s)
         kids = [t for t in op[1:] if isinstance(t, str) and t]
-        if op[0] == "pow":
-            b = size(kids[0]) if kids else 1
-            if b is None or (len(kids) > 1 and size(kids[1]) is None):
+        if op[0] == "pow" and len(kids) == 2:
+            b, k = kids
+            if b == "ce":
+                return None if any(t in k for t in ("c+", "c-", "c?", "cz")) else "nz"   # (e^w, w finite: never 0)
+            cb, ck = cls(b), cls(k)
+            if cb is None or ck is None:
                 return None
-            m = _re.match(r"^n-?([0-9]+)/1;$", op[2]) if len(op) > 2 else None
-            if op[2].startswith("n-") or kids[0] in den:
-                den.add(s)   # (a denominator: 1/(1 + sqrt(2 - 2*y) + cos(y))^3)
-            if not m or b == 1:
-                return 1
-            k = int(m.group(1))
-            return None if k * (b - 1).bit_length() > 16 or b ** k > _limit else b ** k
-        sizes = [size(t) for t in kids]
-        if any(z is None for z in sizes):
+            m = _re.match(r"^n(-?[0-9]+)/1;$", k)
+            if cb == "0":
+                return "0" if m and int(m.group(1)) > 0 else None
+            if cb == "+" and ck in ("+", "-", "0"):
+                return "+"
+            if m and cb == "-":
+                return "+" if int(m.group(1)) % 2 == 0 else "-"
+            if m:
+                return "nz"   # (a nonzero base to an integer power)
             return None
-        if any(t in den for t in kids):
-            den.add(s)
-        if op[0] == "add" and sum(t in den for t in kids) > 1:
-            # terms over different denominators: brought to a common one,
-            # their sizes multiply (a sum of eight 1/(...)^3 is not 8*27 terms)
-            n = 1
-            for z in sizes:
-                n *= z
-                if n > _limit:
-                    break
-        elif op[0] == "add":
-            n = sum(sizes)
-        elif op[0] == "mul":
-            n = 1
-            for z in sizes:
-                n *= z
-        else:
-            n = 1   # (a function, a constant: one term; its argument was checked)
-        return None if n > _limit else n
+        if op[0] == "mul":
+            cs = [cls(t) for t in kids]
+            if None in cs:
+                return "0" if "0" in cs else None
+            if "0" in cs:
+                return "0"
+            if "nz" in cs:
+                return "nz"
+            neg = sum(c.endswith("-") for c in cs)
+            ims = sum(c.startswith("I") for c in cs)
+            neg += ims // 2   # (I*I = -1)
+            sign = "-" if neg % 2 else "+"
+            return ("I" + sign) if ims % 2 else sign
+        if op[0] == "add":
+            cs = [c for c in (cls(t) for t in kids) if c != "0"]
+            if None in cs or "nz" in cs:
+                return None
+            if not cs:
+                return "0"
+            reals = {c for c in cs if c in ("+", "-")}
+            imags = {c for c in cs if c.startswith("I")}
+            if len(reals) == 1 and not imags:
+                return reals.pop()
+            if not reals and len(imags) == 1:
+                return imags.pop()
+            if len(reals) == 1:
+                return "nz"   # (its real part a sum of one sign: not 0)
+            return None
+        if op[0] == "fun:abs" and len(kids) == 1:
+            c = cls(kids[0])
+            return None if c is None else ("0" if c == "0" else "+")
+        return None   # (any other function, a symbol: undecided)
 
-    return size(v._s) is None
+    return cls(s)
 
 
 def _nonzero_proved(v):
     """Whether v is proved nonzero, without expanding it: a power with a
-    positive integer exponent of a nonzero base, a constant (a product of
-    nonzero constant factors, or by its certified sign: +-1, or not real),
-    an expression with variables by a proved nonzero value of the whole at
-    one rational point (so it is not zero identically; a product's factors
-    are not witnessed separately, (abs(y) - y)*(abs(y) + y) is 0); False
-    when zero or undecided.
-    (The exact zero test expanded (y + 1)^2000, for minutes.)"""
+    positive integer exponent of a nonzero base, a constant by its
+    structure (_struct_sign: bounded by construction, no sign test that
+    could expand it), an expression with variables by a proved nonzero
+    value of the whole at one of two rational points (so it is not zero
+    identically; a product's factors are not witnessed separately,
+    (abs(y) - y)*(abs(y) + y) is 0); False when zero or undecided."""
+    if len(v._s) > 4000:
+        return False   # (a large value: undecided, as Sage leaves it)
     op = v._op()
     if op[0] == "pow" and _re.match(r"^n[0-9]+/1;$", op[2]) and op[2] != "n0/1;":
         return _nonzero_proved(Expression(op[1]))
-    if op[0] == "mul" and not v.variables():
-        return all(_nonzero_proved(Expression(t)) for t in op[1:])
     if not v.variables():
-        if "c?" in v._s or _costly_const(v):
-            return False   # (undecided: const_sign's fallback could expand it, for minutes)
-        try:
-            sg = _call("const_sign", v._s)[0]
-            if sg == "":
-                sg = _exact_sign(v)
-        except (ValueError, ArithmeticError, TypeError, NotImplementedError):
-            return False
-        return sg == "c" or (sg is not None and int(sg) != 0)
+        return _struct_sign(v._s) not in (None, "0")
     from fractions import Fraction as _F
     for pt in ((_F(1, 3), _F(2, 7), _F(5, 11)), (_F(3, 2), _F(-4, 5), _F(7, 3))):
         try:
             e = v.subs({w: pt[j % 3] + j for j, w in enumerate(v.variables())})
         except (ValueError, ZeroDivisionError, ArithmeticError):
             continue
-        if not e.variables() and _costly_const(e):
-            return False   # (undecided: the next point would only cost more, as the first did)
-        if not e.variables() and _nonzero_proved(e):
+        if not e.variables() and _struct_sign(e._s) not in (None, "0"):
             return True
     return False
 
@@ -1275,11 +1300,12 @@ class Expression:
             sage: v = (abs(y) - y)*(abs(y) + y); (1/x^2).subs({x^2: v})
             x^(-2)
 
-        Nor where proving the value nonzero would mean expanding it (left
-        undecided, as Sage leaves it, in milliseconds)::
+        Nor where the value's structure doesn't prove it nonzero (left
+        undecided, as Sage leaves it; the proof takes a step a node, never a
+        sign test that could expand the value)::
 
-            sage: ((1 + x^2)/x^2).subs({x^2: 1 + (y + pi)^2000})  # sagebrush only (Sage prints the sum pi + y)
-            ((y + pi)^2000 + 2)/x^2
+            sage: ((1 + x^2)/x^2).subs({x^2: 1 + (y + pi)^2000})  # sagebrush only (proved positive by its structure; Sage leaves 1/x^2)
+            ((y + pi)^2000 + 2)/((y + pi)^2000 + 1)
             sage: var('z'); (1/x^2).subs({x^2: (1 + cos(y) + I*sin(y) + cos(z) + I*sin(z))^20 - 1})
             z
             x^(-2)
@@ -1287,6 +1313,8 @@ class Expression:
             sage: (1/x^2).subs({x^2: w^12 - 1}), (1/x^2).subs({x^2: (1 + cos(y) + I*sin(y))^12*(1 + cos(z) + I*sin(z))^12 - 1})
             (x^(-2), x^(-2))
             sage: v = sum(1/(1 + sqrt(2 - 2*y) + cos(k*y))^3 for k in range(1, 9)); (1/x^2).subs({x^2: v})
+            x^(-2)
+            sage: (1/x^2).subs({x^2: (1 + 1/cos(y) + I/sin(y) + 1/cos(z) + I/sin(z))^20 - 1})
             x^(-2)
         """
         pairs = []

@@ -74,46 +74,6 @@
   "owner": "sage kernel",
   "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
  },
- "lib/_sage_expr.py :: _costly_const :: def _costly_const(v, _limit=200): #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "leaves the reciprocal unsubstituted, as Sage does, when proving the value nonzero would mean expanding it (const_sign's fallback); a bound on a proof, not a refusal of the user's computation"
- },
- "lib/_sage_expr.py :: _costly_const :: if len(v._s) > 20 * _limit: #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "leaves the reciprocal unsubstituted, as Sage does, when proving the value nonzero would mean expanding it (const_sign's fallback); a bound on a proof, not a refusal of the user's computation"
- },
- "lib/_sage_expr.py :: _costly_const :: its base), or more than _limit nodes; _nonzero_proved leaves it #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "docstring text that refuses nothing"
- },
- "lib/_sage_expr.py :: _costly_const :: one term, its argument checked as well), above _limit terms anywhere in #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "docstring text that refuses nothing"
- },
- "lib/_sage_expr.py :: _costly_const.size :: if n > _limit: #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "leaves the reciprocal unsubstituted, as Sage does, when proving the value nonzero would mean expanding it (const_sign's fallback); a bound on a proof, not a refusal of the user's computation"
- },
- "lib/_sage_expr.py :: _costly_const.size :: if seen[0] > _limit: #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "leaves the reciprocal unsubstituted, as Sage does, when proving the value nonzero would mean expanding it (const_sign's fallback); a bound on a proof, not a refusal of the user's computation"
- },
- "lib/_sage_expr.py :: _costly_const.size :: return None if k * (b - 1).bit_length() > 16 or b ** k > _limit else b ** k #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "leaves the reciprocal unsubstituted, as Sage does, when proving the value nonzero would mean expanding it (const_sign's fallback); a bound on a proof, not a refusal of the user's computation"
- },
- "lib/_sage_expr.py :: _costly_const.size :: return None if n > _limit else n #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "leaves the reciprocal unsubstituted, as Sage does, when proving the value nonzero would mean expanding it (const_sign's fallback); a bound on a proof, not a refusal of the user's computation"
- },
  "lib/_sage_expr.py :: _exact_values :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage-mode assumptions (implied relations)",
@@ -258,11 +218,6 @@
   "owner": "sage kernel",
   "reason": "an expression QQbar can't read (a variable, a transcendental constant, a failed identification) is not a non-real algebraic constant: the order stays SR's, it refuses nothing"
  },
- "lib/_sage_expr.py :: _nonzero_proved :: except (ValueError, ArithmeticError, TypeError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "an exception list, refuses nothing"
- },
  "lib/_sage_expr.py :: _ring_roots :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
   "class": "none",
   "owner": "symbolic engine",
@@ -282,6 +237,21 @@
   "class": "coverage",
   "owner": "sage",
   "reason": "the symbolic solve found fewer roots than the degree: refused rather than an incomplete list; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _struct_sign :: def _struct_sign(s, _limit=200): #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "leaves the reciprocal unsubstituted, as Sage does, when the value's structure doesn't prove it nonzero within the node bound; a bound on a proof, not a refusal of the user's computation"
+ },
+ "lib/_sage_expr.py :: _struct_sign :: left = [_limit] #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "leaves the reciprocal unsubstituted, as Sage does, when the value's structure doesn't prove it nonzero within the node bound; a bound on a proof, not a refusal of the user's computation"
+ },
+ "lib/_sage_expr.py :: _struct_sign :: simplification, no expansion: one step a node, at most _limit nodes, #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "docstring text that refuses nothing"
  },
  "lib/_sage_expr.py :: _sum_signed_rational :: if sum(n for _, _, n, _ in shifts) > _SUM_SHIFT_LIMIT: # past the work limit: unevaluated #0": {
   "class": "coverage",
