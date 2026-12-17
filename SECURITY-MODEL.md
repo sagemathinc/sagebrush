@@ -411,6 +411,9 @@ or substitute it without the receiving endpoint detecting that.
   - the person's browser or app, by its device key;
   - the person's own agent hosts, by their host keys;
   - nothing else.
+- **Content shared with someone else** stays end-to-end encrypted to the recipient's enrolled endpoints: an encrypted copy
+  for their key ([design/e2e-encryption.md](design/e2e-encryption.md)). A link share's key in the URL fragment counts as
+  an endpoint-held key. Publishing is a deliberate declassification by the person, outside G11.
 - **Not endpoints**, whatever they do with the data:
   - relays, Workers, Durable Objects, proxies and the CDN;
   - R2 and every other storage Sagebrush operates;
@@ -432,20 +435,41 @@ transit through, or at rest on, a Sagebrush-operated system, including in backup
 2. **Enrollment.** A new endpoint is admitted only through a channel the person verifies themself:
    - a pairing code they carry;
    - an ssh session to their own machine;
-   - approval from an endpoint they already enrolled.
+   - approval from an endpoint they already enrolled, where the person compares the new key's fingerprint or short code
+     (a QR code or a short authentication string), so a server that swaps the new key is caught.
 
    A Sagebrush server can never add an endpoint or a key, or swap one. A compromised server can at most deny service.
+   Trust on first use, with warnings when a known key changes, is weaker than this and must be listed as a gap where it
+   is used.
+   **Revocation:** removing an endpoint rotates every key it held, and a server can't hide or undo a removal.
 3. **Channels.** Live channels authenticate both ends against enrolled keys, give forward secrecy, and fail closed. A
    message that is altered, replayed, reordered or dropped ends the channel; it is never skipped. Today that means
    Noise IK, with the responder's key pinned from enrollment.
 4. **Stored objects** are sealed on the endpoint with an AEAD. The associated data binds the object to its owner, its
-   place and its version, so the server can't swap, roll back or move objects undetected.
+   place and its version, so the server can't swap or move objects undetected.
+   **Freshness:** an endpoint detects a rollback to an older, validly sealed version, or a stale head or latest
+   pointer. It keeps the highest version it has seen, or follows a signed, hash-chained head.
+   **Deletion:** deleting or withholding an object costs only availability, which G11 allows. Hiding a newer head, a
+   revocation or a key-chain entry must be detected.
 5. **What may be visible to Sagebrush**, and nothing more:
    - which endpoints and accounts communicate or store, and when;
    - sizes and counts;
-   - routing identifiers.
+   - opaque routing identifiers.
 
-   A change that exposes new metadata says so in its review.
+   File and folder names, paths, notebook and chat titles, handles and tags, and search terms are **content**, not
+   routing identifiers: storage keys, URLs and logs must not carry them in the clear. A change that exposes new metadata
+   says so in its review.
+6. **Processing.** Any processing of content on a Sagebrush system fails G11 unless that system is an enrolled
+   endpoint. That includes:
+   - server-side search or indexing;
+   - previews and thumbnails;
+   - rendering and publication builds;
+   - an AI or LLM call relayed through a Sagebrush proxy.
+
+   Content the person sends to a third party they chose (an LLM provider, GitHub) leaves G11 by their explicit action,
+   and must not pass through Sagebrush in plaintext on its way.
+7. **Recovery.** There is no server-held escrow or recovery. A recovery code is endpoint-equivalent and is held only by
+   the person. A path where "support can restore your keys" fails G11.
 
 **What does not count:**
 
@@ -476,7 +500,7 @@ is to encrypt it end to end or to remove the path, never to document an exceptio
 
 ## Status today
 
-This table describes the implementation as of November 16, 2026. **Partial**
+This table describes the implementation as of November 16, 2026, except where a row gives its own date. **Partial**
 means useful controls exist but the whole goal is not a supported guarantee.
 
 | Goal | Status | Evidence and gap |
@@ -491,7 +515,7 @@ means useful controls exist but the whole goal is not a supported guarantee.
 | G8 | **Partial** | Documents use a single-owner, copy-and-propose model; publication and sync have selection and secret-removal controls. Exact-snapshot, hidden-file, symlink, output, and cross-origin assertions are not yet one end-to-end acceptance gate for every disclosure path. |
 | G9 | **Partial** | Normal share and sync object derivation, document-owner equality, agent-token binding, LTI transaction binding, remote ownership checks, content-origin separation, signed admin routes, and audited admin reads provide substantial enforcement. Legacy CoCalc authentication, privileged integration keys, deployment and operator control, supply-chain compromise, self-hosted operator access, and deliberately granted remote and agent capabilities remain trust boundaries. A complete production object-lookup registry and shipped-deployment two-account adversarial suite do not yet exist. |
 | G10 | **Not yet** | Administrative actions use a fresh two-factor grant with a 5-minute lifetime. The other listed dangerous actions do not yet share a complete, tested fresh-authentication gate. |
-| G11 | **Partial** | Workspace sync has an end-to-end key chain and sealed objects ([design/e2e-encryption.md](design/e2e-encryption.md)), on DEV behind `SYNC_E2E`. The agent log mirror stores conversations under a key wrapped by a Worker secret. Sagebrush could read it, so it fails G11 and is being removed (December 17, 2026). The agent-host relay prototype carries every page-to-host and host-to-host message inside Noise IK, but it isn't shipped. No acceptance gate yet covers every path. |
+| G11 | **Partial** (as of December 17, 2026) | Workspace sync has an end-to-end key chain and sealed objects ([design/e2e-encryption.md](design/e2e-encryption.md)), on DEV behind `SYNC_E2E`. It uses trust on first use with key-change warnings in v1, not fingerprint verification. The agent log mirror is not end-to-end encrypted and is being removed. sb-cloud volumes (encrypted repositories on R2, and the GPU `/home` restores) are not yet classified: who holds each volume's key, whether a VM restoring `/home` is an enrolled endpoint, and how their search index is built. The agent-host relay prototype carries every page-to-host and host-to-host message inside Noise IK, but it isn't shipped and isn't in this repository. There is no inventory of content paths yet, so "every path" can't be checked. |
 
 No row is **met** today. The product must not advertise the unqualified claim
 that an unread malicious notebook is safe to run.
@@ -557,7 +581,7 @@ builds and signed native artifacts that ship.
 | G8 | sharing, folder-publication, copy, sync, and secret-removal tests | Publish and sync adversarial trees with outputs, secrets, hidden files, symlinks, traversal names, concurrent edits, and stale previews. Assert only the owner's exact previewed snapshot crosses the boundary and published content cannot act back on the account. |
 | G9 | `web/cloud/share/test-share.mjs`, `web/sync/test-sync.mjs`, `web/cloud/remote/test-remote.mjs`, `web/cloud/remote/test-relay.mjs`, hosted `web/lti/test-lti.mjs` launch, state/nonce-binding, and one-use ticket tests, agent-grant tests, and signed-admin audit tests | Create two unrelated accounts with documents, blobs, shares, grants, sessions, remotes, LTI state, and deletion records. Replay every ordinary route and socket frame from one account with every valid identifier from the other; require indistinguishable refusal and byte-for-byte unchanged state. Instrument every production object lookup and require an authenticated-identity, immutable-metadata, fixed, or named privileged/capability classification. Mutation-test every owner, session, hash, ticket, ACL, and request-id equality check. Prove public capabilities expose only committed public content; prove LTI subjects cannot mint Sagebrush sessions or collide across registrations, remote identifiers cannot cross accounts, and agent tokens cannot be retagged. Exercise revocation, deletion, and in-flight races, and run the suite against the built hosted Worker and supported self-host configuration. |
 | G10 | hosted admin tests for fresh two-factor expiry, session binding, replay refusal, and logout revocation | For every listed dangerous action, exercise an absent, expired, wrong-account, wrong-session, replayed, and revoked fresh proof. Require refusal before the first effect. Reauthenticate with each supported sign-in method, verify the approved N-minute boundary, and prove that ordinary requests do not extend it. Run the gate against the deployed Worker and supported self-host configuration. |
-| G11 | `web/sync/test-e2e-chain.mjs`, `web/sync/test-sealed-ops.mjs` | For every path that carries content through a Sagebrush system: run it with the relay, storage and site recorded byte for byte, and require that no plaintext, key or key-wrapping key appears there. Tamper with, replay, reorder and drop each message and object, and require detection. Attempt endpoint and key enrollment from the server side, and require refusal. |
+| G11 | `web/sync/test-e2e-chain.mjs`, `web/sync/test-sealed-ops.mjs` | (a) Keep an inventory of the paths that carry content, like G9's lookup registry, with a CI check that every new route, Worker and storage prefix is classified. (b) Run each path with the relay, storage and site recorded byte for byte, seeded with canary plaintexts and canary key bytes; search the recordings in raw, base64, base64url, hex, JSON-escaped and compressed forms, and require that none appear. (c) Tamper with, replay, reorder and drop each message and object, roll an object back to an older valid version, and swap a key during enrollment; require detection or refusal. (d) Cover sb-cloud and the managed-VM restore path once they're classified. |
 
 Security fixes add a regression test at the lowest useful layer and, when they
 cross a trust boundary, an end-to-end test at that boundary. Passing a mock or
