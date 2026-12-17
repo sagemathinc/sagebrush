@@ -4321,6 +4321,19 @@ class Axes:
         _scatter_getters(art, given_xy, given_s, value_array, mapped_by, spec, given_alpha, edgecolors, marker,
                          bool(kw.get("plotnonfinite", False)), flat_s)
         _scatter_watch(p, art, drawn, sizes_drawn)
+        if kept_idx is not None and len(kept_idx) < len(given_xy) and (
+                isinstance(p.options.get("edgecolor"), list) or late is not None or mapped_alpha is not None):
+            # (points left out of a mapped scatter, with an edge or an alpha per point: their colors are those of the
+            # kept points only, so new offsets, which draw every row, would give each point another's color; refused
+            # rather than drawn wrong)
+            made, inner = art._offsets, p._refresh
+
+            def refresh_kept_only():
+                if art._offsets is not made:
+                    raise NotImplementedError("scatter(): after set_offsets, a mapped scatter with points left out and "
+                                              "an edge color or alpha for each point isn't drawn by Sagebrush yet")
+                inner()
+            p._refresh = refresh_kept_only
         if clim is not None:
             # (colored by values: a mappable, for colorbar)
             art.cmap, art._clim, art._ax = (cmap or _default_cmap()), clim, self

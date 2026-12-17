@@ -18,6 +18,32 @@ test("scatter facecolors as matplotlib's (test/mpl_scatter_facecolors_cases.py)"
   assert.equal(got, oracle["mpl_scatter_facecolors_cases.py"]);
 });
 
+test("mapped scatter with a point left out: per-point edges drawn right, then refused after set_offsets (not drawn with shifted colors)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-scatter-so-"));
+  try {
+    const f = join(dir, "t.py");
+    writeFileSync(f, [
+      "import io",
+      "import matplotlib.pyplot as plt",
+      "for kw in (dict(edgecolors=['r', 'g', 'b']), dict(alpha=[0.2, 0.4, 0.6])):",
+      "    fig, ax = plt.subplots()",
+      "    p = ax.scatter([1, 2, 3], [1, 2, 3], c=[1, float('nan'), 3], **kw)",
+      "    buf = io.StringIO(); fig.savefig(buf, format='svg'); s = buf.getvalue()",
+      "    print(s.count('<circle'), s.count('stroke=\"#ff0000\"'), s.count('stroke=\"#0000ff\"'), s.count('stroke=\"#008000\"'))",
+      "    p.set_offsets([[1, 1], [2, 2], [3, 3]])",
+      "    try:",
+      "        fig.savefig(io.StringIO(), format='svg'); print('drawn')",
+      "    except NotImplementedError as e:",
+      "        print('NotImplementedError', str(e)[:40])",
+      "    plt.close(fig)",
+    ].join("\n"));
+    const got = execFileSync(process.execPath, [CLI, f], { encoding: "utf8" });
+    assert.equal(got, "2 1 1 0\nNotImplementedError scatter(): after set_offsets, a mapped s\n2 0 0 0\nNotImplementedError scatter(): after set_offsets, a mapped s\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("scatter facecolors are drawn: filled or hollow with visible edges (aliases, rcParams), alpha over a color's own, 'none' in a list, (color, alpha) pairs", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-scatter-fc-"));
   try {
