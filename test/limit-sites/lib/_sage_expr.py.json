@@ -328,6 +328,16 @@
   "owner": "Sage kernel",
   "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
  },
+ "lib/_sage_expr.py :: solve :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "catches the complete answer's multiplicity refusal (a family) to give each final root its own proved multiplicity, or refuse; refuses nothing itself"
+ },
+ "lib/_sage_expr.py :: solve :: except NotImplementedError: #1": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "catches the complete answer's multiplicity refusal (a family) to give each final root its own proved multiplicity, or refuse; refuses nothing itself"
+ },
  "lib/_sage_expr.py :: solve :: if alg == \"maxima\" and found and not maybe: #0": {
   "class": "none",
   "owner": "Sage kernel",

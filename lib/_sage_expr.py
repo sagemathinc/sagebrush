@@ -6777,7 +6777,13 @@ def solve(f, *args, **kw):
         _ASSUMPTIONS[:] = [r for r in saved if not any(r is q for q in mine)]
     try:
         if mu:
-            out, mults = _solve_full(f, *args, **dict(kw, multiplicities=True))
+            try:
+                out, mults = _solve_full(f, *args, **dict(kw, multiplicities=True))
+            except NotImplementedError:
+                # (a multiplicity not proved for the complete answer, a
+                # family: each final root gets its own below, proved or refused)
+                out = _solve_full(f, *args, **kw)
+                mults = [None] * len(out)
         else:
             out = _solve_full(f, *args, **kw)
             mults = [1] * len(out)
@@ -6788,9 +6794,11 @@ def solve(f, *args, **kw):
             _ASSUMPTIONS[:] = saved
             try:
                 again = _solve_full(f, *args, **(dict(kw, multiplicities=True) if mu else kw))
+            except NotImplementedError:
+                again = ([], []) if mu else []
             finally:
                 _ASSUMPTIONS[:] = [r for r in saved if not any(r is q for q in mine)]
-            sols2 = again[0] if mu else again
+            sols2 = again[0] if mu else again   # (unchanged: a refusal raised above is caught below)
             if sols2 and all(_plain(s) and str(s.lhs()) == str(x) and not (isinstance(s, Solution) and s._conds) for s in sols2):
                 out, mults = (again[0], again[1]) if mu else (again, [1] * len(again))
         kf = []
@@ -6833,6 +6841,8 @@ def solve(f, *args, **kw):
         # (a family's multiplicity is per member and isn't proved: refused,
         # the equation unsolved; sin(x)^2 == 0 has double roots: round 4)
         new = [(_one("rel", "==", _to_s(0), (eq.lhs() - eq.rhs())._s), 1)]
+    if mu:
+        new = [(s, _root_mult(eq, x, s) if m is None else m) for s, m in new]
     sols = [s for s, _ in new]
     if sd:
         bad = [s for s in sols if str(s.lhs()) != str(x)]
@@ -7290,9 +7300,51 @@ def _generic(sols, eq, mults=None):
     return out
 
 
+def _zero_at(d, conds=()):
+    """Whether d (a derivative at a root) is 0: True (proved: the exact
+    zero test), False (proved nonzero: a constant by certified signs, else
+    each factor proved nonzero: a nonzero constant, a power of a proved
+    nonzero base, a factor f with f != 0 among the root's conditions, or
+    one the assumptions put above or below 0), None (undecided).  Never
+    sampled (the coordinator: a sample shows a value nonzero at the sample,
+    not at the root)."""
+    if _call("is_zero", d._s)[0] == "1":
+        return True
+    if not d.variables():
+        return _zero3(d)
+    ne = set()
+    for c in conds:
+        try:
+            if c._op()[0] == "rel:Ne":
+                ne.add(str(c.lhs() - c.rhs()))
+                ne.add(str(c.rhs() - c.lhs()))
+        except Exception:
+            pass
+
+    def nonzero(f, depth=0):
+        if depth > 50:
+            return False
+        if not f.variables():
+            return _zero3(f) is False
+        if str(f) in ne:
+            return True
+        op = f._op()
+        if op[0] == "mul":
+            return all(nonzero(Expression(k), depth + 1) for k in op[1:] if isinstance(k, str) and k)
+        if op[0] == "pow" and _re.match(r"^n[0-9]+/1;$", op[2]):
+            return nonzero(Expression(op[1]), depth + 1)
+        try:
+            return bool(f > 0) or bool(f < 0)
+        except Exception:
+            return False
+
+    return False if nonzero(d) else None
+
+
 def _root_mult(eq, x, s):
     """The multiplicity of the root s.rhs() of eq in x (1 for an unresolved
-    equation): the derivatives are tested three-valued, a proved nonzero
+    equation): the derivatives are tested three-valued (_zero_at, never
+    sampled), a proved nonzero
     one ends the count, and an undecided one (or past 1000) refuses with
     NotImplementedError, rather than report a lower multiplicity.
     (Examples: engine/py/test_audit.py.)
@@ -7305,7 +7357,7 @@ def _root_mult(eq, x, s):
     while True:
         d = d.diff(v)
         m += 1
-        t = _zero3(d.subs({v: s.rhs()}))
+        t = _zero_at(d.subs({v: s.rhs()}), s._conds if isinstance(s, Solution) else ())
         if t is False:
             return m
         if t is None or m > 1000:
@@ -7549,7 +7601,7 @@ def _solve_full(f, *args, **kw):
                 m += 1
                 # (three-valued: an undecided derivative refuses rather than
                 # end the count, which reported a lower multiplicity)
-                t = _zero3(d.subs({v: s.rhs()}))
+                t = _zero_at(d.subs({v: s.rhs()}), s._conds if isinstance(s, Solution) else ())
                 if t is False:
                     break
                 if t is None or m > 1000:
