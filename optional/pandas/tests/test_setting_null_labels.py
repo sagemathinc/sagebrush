@@ -1,8 +1,11 @@
-# Missing labels when setting aligns a Series value on labels (pandas' reindex): a missing label finds only one of
-# its own kind (None, a float NaN, NaT, a Decimal NaN), a float or str index's missing labels being NaN and a
-# DatetimeIndex's NaT; equal indexes (pandas' equals: None and NaN alike) set by position; an object index of times
-# looked up in a DatetimeIndex has its missing labels NaT; a str label never finds a time.  Through .loc, a mask,
-# the Series and DataFrame constructors and DataFrame setting (issue #17832).
+# Missing labels when setting aligns a Series value on labels (issue #17832).  .loc, df[col] = and the constructors'
+# index= align as pandas' reindex: equal indexes (pandas' equals: None and a float NaN of any width alike) set by
+# position; else the value's labels must be unique, and each label is found as pandas' get_indexer finds it: None only
+# None, a Python float NaN (a float or str index's NaN) any Python float NaN, NaT only NaT, a complex NaN one with the
+# same parts, any other NaN (numpy's float64, float32, a Decimal NaN) only itself; a DatetimeIndex reads an object or
+# str index as times where pandas converts it (strings that all parse, or times and dates; None and NaN then NaT).
+# s[mask] = Series aligns as pandas' left join instead: with both indexes unique, by those keys with no conversion;
+# else every missing label alike, and where a label then finds two values pandas sets the values by position.
 import decimal
 import math
 
@@ -219,3 +222,177 @@ case("f64.same-object", lambda: f64([F64], O("x", F64)))
 case("f64.other-f64", lambda: f64([F64], O("x", np.float64("nan"))))
 case("f64.float-target-f64-src", lambda: f64([nan], O("x", F64)))
 case("f64.float-target-float-src", lambda: f64([nan], O("x", float("nan"))))
+
+
+
+# --- the reviews' reproductions: repeated labels under a mask, date strings, Decimal and float32 NaNs, a tuple that
+# looks like a missing label, all-missing time labels, complex NaNs, an all-missing result keeping its dtype
+TS = pd.Timestamp("2024-01-01")
+
+
+def put2(target, value, how="loc"):
+    s = S([1.] * len(target), index=target)
+    v = S([5., 6., 7.][:len(value)], index=value)
+    if how == "loc":
+        s.loc[:] = v
+    elif how == "mask":
+        s[np.array([True] * len(target))] = v
+    elif how == "first":
+        s[np.array([True] + [False] * (len(target) - 1))] = v
+    elif how == "last":
+        s[np.array([False] * (len(target) - 1) + [True])] = v
+    elif how == "ctor":
+        s = S(v, index=target)
+    elif how == "frame":
+        s = D({"a": v}, index=target)["a"]
+    elif how == "column":
+        f = D({"z": [1.] * len(target)}, index=target)
+        f["a"] = v
+        s = f["a"]
+    return shown(s)
+
+
+def mask_repeated_ordinary():
+    s = S([1., 2., 3.], index=[1, 1, np.nan])
+    s[s > 1] = S([5., 6.], index=pd.Index([1, np.float64("nan")], dtype=object))
+    return shown(s)
+
+
+case("review.mask-repeated-ordinary", mask_repeated_ordinary)
+case("review.date-strings-loc", lambda: put2(O("2024-01-01", "NaT"), DT(TS, None)))
+case("review.date-strings-ctor", lambda: put2(O("2024-01-01", "NaT"), DT(TS, None), "ctor"))
+case("review.date-strings-column", lambda: put2(O("2024-01-01", "NaT"), DT(TS, None), "column"))
+case("review.dup-source-ctor", lambda: put2(O(nan, "x"), O(None, None), "ctor"))
+case("review.dup-source-frame", lambda: put2(O(nan, "x"), O(None, None), "frame"))
+case("review.dup-source-column", lambda: put2(O(nan, "x"), O(None, None), "column"))
+case("review.repeated-target-mask", lambda: put2(O(None, None), O(nan, "x"), "mask"))
+case("review.repeated-target-mask-two", lambda: put2(O(None, None, "x"), O(nan, None), "mask"))
+case("review.mask-times", lambda: put2(O(TS, None), DT(None, TS), "mask"))
+case("review.loc-times", lambda: put2(O(TS, None), DT(None, TS), "loc"))
+case("review.decimal-not-nat", lambda: put2(O(TS, decimal.Decimal("NaN")), DT(TS, None)))
+case("review.float32-equal", lambda: put2(O(np.float32("nan"), "x"), O(None, "x")))
+case("review.tuple-mask", lambda: put2(O(None, "x"), O(("NaN", "None"), None), "mask"))
+case("review.tuple-loc", lambda: put2(O(None, "x"), O(("NaN", "None"), None)))
+case("review.nat-none-times", lambda: put2(O(NaT, None), DT(None, TS)))
+case("review.float-nan-mask-nat", lambda: put2(pd.Index([nan]), DT(None), "mask"))
+case("review.nan-f64", lambda: put2(O(nan, "y"), O(np.float64("nan"), "x")))
+case("review.complex-parts", lambda: put2(O(complex(nan, 1), "y"), O(complex(nan, 0), "x")))
+case("review.none-complex", lambda: put2(O(None, "x"), O(complex(nan, 0), "x")))
+case("review.partial-mask-equal-repeated", lambda: put2(O(None, None), O(nan, nan), "first"))
+case("review.bool-int-object", lambda: put2(O(1, nan, "b"), O(True, None)))
+case("review.bare-date", lambda: put2(O(__import__("datetime").date(2024, 1, 1), None), DT(None, TS)))
+case("review.mask-unrelated-dups", lambda: put2(O(None, "y"), O("x", "x", None), "mask"))
+
+
+def mask_ambiguous():
+    a = np.float64("nan")
+    s = S([1.] * 3, index=O(a, a, "y"))
+    s[np.array([True] * 3)] = S([5., 6.], index=O(np.nan, a))
+    return shown(s)
+
+
+case("review.mask-ambiguous-f64", mask_ambiguous)
+
+
+def scalar_label():
+    s = S([1., 1.], index=O("x", nan))
+    s.loc["x"] = S([5., 6.], index=O("x", None))
+    return shown(s)
+
+
+case("review.scalar-label-equal-index", scalar_label)
+
+
+def many_dups():
+    m = 3000
+    try:
+        S(S([5.] * m, index=O(*([None] * m))), index=O(*([None] * (m + 1))))
+    except ValueError as e:
+        return str(e)
+
+
+case("review.many-dups", many_dups)
+
+
+def kept(values, how, first):
+    src = S(values, index=O(first, "x"))
+    target = O(nan, "y")
+    if how == "ctor":
+        s = S(src, index=target)
+    elif how == "frame":
+        s = D({"a": src}, index=target)["a"]
+    else:
+        f = D({"z": [1., 1.]}, index=target)
+        f["a"] = src
+        s = f["a"]
+    return "%s %s" % (s.dtype, [lab(v) for v in s.tolist()])
+
+
+for vn, vals in [("times", [TS, TS]), ("str", ["a", "b"]), ("bool", [True, False]), ("int", [1, 2])]:
+    for how in ["ctor", "frame", "column"]:
+        for fn, first in [("none", None), ("f64", np.float64("nan"))]:
+            case("kept.%s.%s.%s" % (vn, how, fn), lambda vals=vals, how=how, first=first: kept(vals, how, first))
+
+
+# --- s[mask] = Series, pandas' left join: unique indexes by their keys (no conversion of times), else every missing
+# label alike; a label finding two values sets the values by position (or pandas' ValueError); an index of tuples
+# alone joins as a MultiIndex
+case("join.unique-none-nan-apart", lambda: put2(O(None, "y"), O(nan, None), "mask"))
+case("join.unique-reordered", lambda: put2(O(None, "y", "z"), O("z", nan, None), "mask"))
+case("join.target-repeats", lambda: put2(O("z", "y", "z"), O("z", "y"), "first"))
+case("join.source-repeats-unmatched", lambda: put2(O(None, "y", "z"), O("x", "x"), "first"))
+case("join.source-repeats-matched", lambda: put2(O(None, "y", "z"), O("z", "z"), "mask"))
+case("join.source-repeats-matched-part", lambda: put2(O(None, "y", "z"), O("z", "z"), "first"))
+case("join.int-repeats-by-position", lambda: put2(pd.Index([1, 2]), O(1., 1.), "mask"))
+case("join.nat-merged", lambda: put2(O(NaT, "y"), O(None, None), "mask"))
+case("join.decimal-merged", lambda: put2(O(decimal.Decimal("NaN"), "x"), O(nan, nan), "mask"))
+case("join.dt-target-merged", lambda: put2(DT(None, None, TS), O(nan, "x"), "mask"))
+case("join.strings-never-times", lambda: put2(DT(TS, None), O("2024-01-01", "NaT"), "mask"))
+case("join.float-nan-dt-nat-part", lambda: put2(pd.Index([nan, nan]), DT(None, None), "first"))
+case("join.float-nan-dt-nat-all", lambda: put2(pd.Index([nan, nan]), DT(None, None), "mask"))
+case("join.complex-none-part", lambda: put2(O(None, "x"), O(complex(nan, 0), "x"), "last"))
+case("join.tuples-reordered", lambda: put2(O(("a", 1), ("b", 2)), O(("b", 2), ("a", 1)), "mask"))
+case("join.tuples-target", lambda: put2(O(("a", 1), ("b", 2)), O(("a", 1), "y"), "mask"))
+case("join.tuples-value", lambda: put2(O("x", "y"), O(("a", 1), ("b", 2)), "mask"))
+case("join.tuples-value-repeats", lambda: put2(O("x", "y", "x"), O(("a", 1),), "mask"))
+case("join.bool-int-unique", lambda: put2(pd.Index([0, 1]), pd.Index([True, False]), "mask"))
+case("join.bool-int-merged", lambda: put2(pd.Index([3, 1]), pd.Index([True, True, True]), "mask"))
+case("loc.bool-int-apart", lambda: put2(pd.Index([0, 1]), pd.Index([True, False])))
+case("loc.bool-object-int", lambda: put2(pd.Index([True, False, True]), O(1.0, "y"), "ctor"))
+case("loc.str-index-times", lambda: put2(pd.Index([nan, "2024-01-01"], dtype="str"), DT(None, "2024-01-02"), "column"))
+case("loc.object-times-mixed", lambda: put2(O("2024-01-01", NaT), DT(TS, None)))
+case("loc.object-times-complex", lambda: put2(O(TS, complex(nan, 0)), DT(None, TS)))
+
+
+def mask_times(how):
+    # (a datetime Series under a mask aligns the same way)
+    s = S(pd.to_datetime(["2020-01-01", "2020-01-02", "2020-01-03"]), index=O(None, None, "x"))
+    v = S(pd.to_datetime(["2024-01-01", "2024-01-02"]), index=O(nan, "x"))
+    if how == "loc":
+        s.loc[:] = v
+    else:
+        s[np.array([True, False, True])] = v
+    return [str(t) for t in s.tolist()]
+
+
+case("join.datetime-values-mask", lambda: mask_times("mask"))
+case("join.datetime-values-loc", lambda: mask_times("loc"))
+
+
+# --- a grid: target and value indexes of each kind, by .loc[:], a whole and a partial mask, and the constructor
+F64 = np.float64("nan")
+GRID_T = {
+    "none-none": lambda: O(None, None), "none-x": lambda: O(None, "x"), "nan-y": lambda: O(nan, "y"),
+    "f64-y": lambda: O(F64, "y"), "nat-none": lambda: O(NaT, None), "ts-none": lambda: O(TS, None),
+    "str-nat": lambda: O("2024-01-01", "NaT"), "flt-rep": lambda: pd.Index([1., 1., nan]),
+    "dt-nat": lambda: DT(None, TS), "dt-nat-rep": lambda: DT(None, None, TS),
+}
+GRID_V = {
+    "nan-x": lambda: O(nan, "x"), "none-none": lambda: O(None, None), "x-x-none": lambda: O("x", "x", None),
+    "nan-none": lambda: O(nan, None), "nat-x": lambda: O(NaT, "x"), "dt-nat": lambda: DT(None, TS),
+    "one-f64": lambda: O(1, F64), "cplx-x": lambda: O(complex(nan, 0), "x"),
+}
+for t in GRID_T:
+    for v in GRID_V:
+        for how in ["loc", "mask", "first", "ctor"]:
+            case("g.%s.%s.%s" % (t, v, how), lambda t=t, v=v, how=how: put2(GRID_T[t](), GRID_V[v](), how))

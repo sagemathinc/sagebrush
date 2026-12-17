@@ -9,13 +9,14 @@ r7).
   read_csv budget charges it when built, r7 §E 1a.)
 """
 
+import datetime as _dt
 import math
 
 import numpy as np
 
 from ._pd_errors import unsupported_name, NotInSagebrushYet, context, hint
 from ._pd_column import Column, column_from
-from ._pd_dtypes import is_missing, infer
+from ._pd_dtypes import is_missing, infer, STR, INTS, FLOATS
 from ._pd_datetime import DT, NAT_INT, as_us, is_time, Timestamp, NaT
 
 __all__ = ["Index", "RangeIndex", "DatetimeIndex", "default_index", "ensure_index"]
@@ -335,118 +336,239 @@ def _key(v):
     return v
 
 
-def _miss_kind(v, equals=False, obj=False):
-    # (a missing label's kind, as pandas' indexer tells them apart: None, a float NaN, NaT, a complex NaN; any
-    # other NaN (a Decimal or a float32 one, or, in an object index (obj), a numpy float64 one) only itself, or, as
-    # pandas' equals compares them, one of its type. A float or str index's NaNs are all float NaNs)
+class _Key(object):
+    # (a lookup key of Sagebrush's own: no label equals it, so no label (a tuple ("NaN",) either) collides with it)
+    __slots__ = ("_pd_name",)
+
+    def __init__(self, name):
+        self._pd_name = name
+
+    def __repr__(self):
+        return "<%s>" % self._pd_name
+
+
+_NONE, _NAN, _NAT, _CNAN, _ID, _NA = (_Key(k) for k in ("None", "NaN", "NaT", "complex NaN", "itself", "missing"))
+
+
+def label_key(v):
+    """The key pandas' object hash table finds the label v by: None only
+    None, a Python float NaN any Python float NaN, NaT only NaT, a complex
+    NaN one with the same parts (NaN alike); any other NaN (numpy's
+    float64, float32, a Decimal NaN) only itself; other labels by == (1,
+    1.0 and True alike).  A numeric index's labels are Python floats."""
     if v is None:
-        return "None"
+        return _NONE
     if v is NaT:
-        return "NaT"
-    if type(v) is float or isinstance(v, np.float64) and (equals or not obj):
-        return "nan"
+        return _NAT
+    if isinstance(v, (float, np.floating)):
+        if v == v:
+            return v
+        return _NAN if type(v) is float else (_ID, id(v))
     if isinstance(v, (complex, np.complexfloating)):
-        return "complex"
-    return type(v) if equals else (type(v), id(v))
-
-
-def _times(labels):
-    # (an object index pandas reads as times: its labels, missing ones apart, all times, and at least one)
-    return any(not is_missing(v) for v in labels) and \
-        all(is_missing(v) or (is_time(v) and not isinstance(v, str)) for v in labels)
-
-
-def _alike(have, want, src, labels):
-    """Whether src (the value's index, its labels have) and labels (want)
-    are equal as pandas' Index.equals compares them before a reindex: the
-    same labels in order, None alike with a float or complex NaN, NaT alike with any
-    missing label of an object index of times, and a float index's NaNs
-    alike with a DatetimeIndex's NaTs."""
-    if len(have) != len(want):
-        return False
-    sd, ld = src._pd_column().dtype, labels._pd_column().dtype
-    if sd == ld and have == want:
-        return True
-    times = False
-    if sd is DT or ld is DT:
-        if sd in ("float64", "float32") and ld is DT:
-            # (pandas' float index equals a DatetimeIndex of NaTs alone)
-            return all(is_missing(v) for v in have) and all(v is NaT for v in want)
-        other = labels if sd is DT else src
-        od = other._pd_column().dtype
-        times = od is DT or (od == "object" and _times(other.tolist()))
-    for h, w in zip(have, want):
-        mh, mw = is_missing(h), is_missing(w)
-        if mh != mw:
-            return False
-        if mh:
-            kh, kw = _miss_kind(h, True), _miss_kind(w, True)
-            # (None alike with a float or complex NaN, never a float NaN with a complex one)
-            if not (kh == kw or times or "None" in (kh, kw) and (kh in ("nan", "complex") or kw in ("nan", "complex"))):
-                return False
-        elif isinstance(h, str) != isinstance(w, str) or not h == w:
-            # (a str never equal to a time; True equal to 1, as pandas' equals)
-            return False
-    return True
-
-
-def same_labels(src, labels):
-    """Whether src and labels (two indexes) are equal as pandas' equals
-    has them before a reindex (_alike)."""
-    return _alike(src.tolist(), labels.tolist(), src, labels)
-
-
-def indexer(src, labels):
-    """The positions in src of each of labels (an Index), as pandas'
-    reindex finds them (its get_indexer): an int, a list where src repeats
-    the label, -1 where src lacks it.  A missing label matches only one of
-    its own kind (None, a float NaN, NaT; a float or str index's missing
-    labels are NaN, a DatetimeIndex's NaT), except where the two indexes are
-    equal as pandas' equals has it (positions in order), and where labels is
-    an object index of times looked up in a DatetimeIndex (its missing
-    labels NaT there); a str label never finds a time in a DatetimeIndex."""
-    have = src.tolist()
-    want = labels.tolist()
-    if _alike(have, want, src, labels):
-        return list(range(len(want)))
-    sdt = src._pd_column().dtype is DT
-    as_times = sdt and labels._pd_column().dtype == "object" and _times(want)
-    sobj = src._pd_column().dtype == "object"
-    lobj = labels._pd_column().dtype == "object"
-    missing = None
-    out = []
-    for lab in want:
-        if is_missing(lab):
-            if missing is None:
-                missing = {}
-                for i, v in enumerate(have):
-                    if is_missing(v):
-                        missing.setdefault(_miss_kind(v, obj=sobj), []).append(i)
-            ps = missing.get("NaT" if as_times else _miss_kind(lab, obj=lobj), ())
-            out.append(-1 if not ps else ps[0] if len(ps) == 1 else list(ps))
-            continue
-        if sdt and isinstance(lab, str):
-            out.append(-1)
-            continue
-        try:
-            p = src._pd_positions(lab)
-        except KeyError:
-            p = -1
-        out.append(p)
-    return out
+        if v == v:
+            return v
+        re, im = float(v.real), float(v.imag)
+        return (_CNAN, _NAN if re != re else re, _NAN if im != im else im)
+    if is_missing(v):
+        return (_ID, id(v))
+    try:
+        hash(v)
+    except TypeError:
+        return (_ID, id(v))
+    return v
 
 
 def unique_labels(index):
-    """Whether the index's labels are unique as pandas' reindex reads them
-    (missing labels of different kinds apart)."""
+    """pandas' is_unique: no two labels with one key (label_key)."""
     seen = set()
-    obj = index._pd_column().dtype == "object"
     for v in index.tolist():
-        k = ("NaN", _miss_kind(v, obj=obj)) if is_missing(v) else v
+        k = label_key(v)
         if k in seen:
             return False
         seen.add(k)
     return True
+
+
+def _float_nan(v):
+    return isinstance(v, (float, np.floating)) and v != v
+
+
+def _complex_nan(v):
+    return isinstance(v, (complex, np.complexfloating)) and v != v
+
+
+def _na_equal(x, y):
+    # (two missing labels of object indexes, equal as pandas' x.equals(y) has them: None, a float NaN of any width and
+    # (None to the left alone) a complex NaN alike; a complex NaN any complex NaN; NaT, a Decimal NaN only one of their
+    # own)
+    if x is None:
+        return y is None or _float_nan(y) or _complex_nan(y)
+    if _float_nan(x):
+        return y is None or _float_nan(y)
+    if _complex_nan(x):
+        return _complex_nan(y)
+    if x is NaT:
+        return y is NaT
+    return type(x) is type(y)
+
+
+def _nat_like(v):
+    # (a missing label pandas reads as NaT where it reads an object index as times: None, a float or complex NaN,
+    # NaT; never a Decimal NaN)
+    return v is None or v is NaT or _float_nan(v) or _complex_nan(v)
+
+
+def _object_times(labels):
+    """An object index's labels as times, as pandas' equals reads them
+    against a DatetimeIndex (times, not dates nor strings, missing ones
+    as _nat_like, at least one time), or None."""
+    if not any(is_time(v) for v in labels):
+        return None
+    if not all(is_time(v) or _nat_like(v) for v in labels):
+        return None
+    return [NaT if _nat_like(v) else Timestamp(v) for v in labels]
+
+
+def _as_times(labels):
+    """An object (or str) index's labels as pandas' DatetimeIndex.get_indexer
+    converts them, or None where it compares them as objects: every label
+    not missing (None, a float or complex NaN) a string that parses (all
+    of them), or every one a time or a date (NaT one), and at least one;
+    the missing labels NaT."""
+    rest = [v for v in labels if not (v is None or _float_nan(v) or _complex_nan(v))]
+    if not rest:
+        return None
+    if all(isinstance(v, str) for v in rest):
+        out = []
+        for v in labels:
+            if isinstance(v, str):
+                try:
+                    t = Timestamp(v)
+                except Exception:
+                    return None
+                out.append(t)
+            else:
+                out.append(NaT)
+        return out
+    if all(v is NaT or isinstance(v, (Timestamp, _dt.date)) for v in rest):
+        try:
+            return [Timestamp(v) if isinstance(v, (Timestamp, _dt.date)) else NaT for v in labels]
+        except Exception:
+            return None
+    return None
+
+
+def same_labels(a, b):
+    """Whether index a equals index b as pandas' a.equals(b) has them:
+    the labels pairwise equal, missing ones as _na_equal (where one is a
+    DatetimeIndex and the other an object index of times, every missing
+    label NaT; a float index equals a DatetimeIndex of NaTs alone, not
+    the other way)."""
+    if len(a) != len(b):
+        return False
+    da, db = a._pd_column().dtype, b._pd_column().dtype
+    have, want = a.tolist(), b.tolist()
+    if da is DT or db is DT:
+        if da is DT and db is DT:
+            return all(x is y if x is NaT or y is NaT else x == y for x, y in zip(have, want))
+        if da in ("float64", "float32") and db is DT:
+            return all(_float_nan(x) for x in have) and all(y is NaT for y in want)
+        if (db if da is DT else da) != "object":
+            return False
+        other = _object_times(want if da is DT else have)
+        if other is None:
+            return False
+        times = have if da is DT else want
+        return all(x is y if x is NaT or y is NaT else x == y for x, y in zip(times, other))
+    for x, y in zip(have, want):
+        mx, my = is_missing(x), is_missing(y)
+        if mx != my:
+            return False
+        if mx:
+            if not _na_equal(x, y):
+                return False
+        elif isinstance(x, str) != isinstance(y, str) or not x == y:
+            return False
+    return True
+
+
+def _boolish(index, labels):
+    # (an index pandas reads as bools: of dtype bool, or of objects all bools)
+    d = index._pd_column().dtype
+    return d == "bool" or d == "object" and len(labels) > 0 and all(isinstance(v, (bool, np.bool_)) for v in labels)
+
+
+def _bools_apart(src, labels, out):
+    # (get_indexer's positions out, a bool label finding only a bool and another label only another where one index
+    # is of a numeric dtype and the other read as bools (_boolish); elsewhere True finds 1, as == has it)
+    have, want = src.tolist(), labels.tolist()
+    ds, dl = src._pd_column().dtype, labels._pd_column().dtype
+    if (ds in INTS or ds in FLOATS) and _boolish(labels, want) or (dl in INTS or dl in FLOATS) and _boolish(src, have):
+        for i, p in enumerate(out):
+            if p >= 0 and isinstance(have[p], (bool, np.bool_)) != isinstance(want[i], (bool, np.bool_)):
+                out[i] = -1
+    return out
+
+
+def get_indexer(src, labels):
+    """The position in src (an index with unique labels) of each of
+    labels, -1 where it lacks one, as pandas' src.get_indexer(labels)
+    (positions_of), bools and numbers apart as _bools_apart has them."""
+    return _bools_apart(src, labels, positions_of(src, labels))
+
+
+def reindexer(src, labels):
+    """The positions in src of labels as pandas' reindex takes them (for
+    .loc's and the constructors' alignment): None where src equals labels
+    (same_labels: the values as they are), else get_indexer's; its
+    ValueError where src repeats a label (unique_labels)."""
+    if same_labels(src, labels):
+        return None
+    if not unique_labels(src):
+        raise ValueError("cannot reindex on an axis with duplicate labels")
+    return get_indexer(src, labels)
+
+
+def join_positions(labels, src):
+    """For each of labels (the Series' index), the positions in src (the
+    value's) it finds as pandas' left join of the two finds them (the
+    alignment of s[mask] = Series): with both unique, by label_key alone
+    (a DatetimeIndex's times compared as objects, a string never one);
+    else every missing label alike, and a label repeated in src finds
+    each."""
+    have, want = src.tolist(), labels.tolist()
+    merged = not (unique_labels(labels) and unique_labels(src))
+    m = {}
+    for i, v in enumerate(have):
+        k = _NA if merged and is_missing(v) else label_key(v)
+        m.setdefault(k, []).append(i)
+    return [m.get(_NA if merged and is_missing(w) else label_key(w), []) for w in want]
+
+
+def all_tuples(index):
+    """Whether the index's labels are all tuples (pandas joins such an
+    index as a MultiIndex)."""
+    labels = index.tolist()
+    return len(labels) > 0 and all(isinstance(v, tuple) for v in labels)
+
+
+def positions_of(src, labels):
+    """The positions in src of each of labels as pandas' get_indexer finds
+    them: by label_key, except that a DatetimeIndex reads an object or str
+    index of labels as times where pandas converts them (_as_times); -1
+    where src lacks the label, a list where it repeats it (no ValueError:
+    for the callers that check that themselves)."""
+    have, want = src.tolist(), labels.tolist()
+    if src._pd_column().dtype is DT and (labels._pd_column().dtype == "object" or labels._pd_column().dtype is STR):
+        want = _as_times(want) or want
+    m = {}
+    for i, v in enumerate(have):
+        m.setdefault(label_key(v), []).append(i)
+    out = []
+    for w in want:
+        ps = m.get(label_key(w))
+        out.append(-1 if ps is None else ps[0] if len(ps) == 1 else ps)
+    return out
 
 
 class RangeIndex(Index):

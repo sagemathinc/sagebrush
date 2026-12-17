@@ -451,9 +451,10 @@ class DataFrame(object):
             return
         if isinstance(data, Series):
             label = 0 if data.name is None else data.name
-            s = data if index is None else data._pd_reindex(ensure_index(index))
+            idx = data._pd_index if index is None else ensure_index(index)
+            s = data if index is None else aligned(data, idx)
             col = _astype(s._pd_col, want) if want else s._pd_col.copy()
-            self._pd_init([col], Index([label]), s._pd_index.copy())
+            self._pd_init([col], Index([label]), idx.copy())
             if columns is not None:
                 raise _unsupported("DataFrame(Series, columns=)")
             return
@@ -566,10 +567,9 @@ class DataFrame(object):
                 # (cast, then aligned: a label it lacks is missing in the cast dtype's way, so bool becomes object,
                 # int64 float64, and an int cast to str stays '1')
                 v = Series._pd_new(_astype(v._pd_col, want), v._pd_index, v._pd_name)
-                cols.append(v._pd_col if v.index.equals(idx) else v._pd_reindexed_column(idx))
+                cols.append(aligned(v, idx)._pd_col)
             elif isinstance(v, Series):
-                s = v if v.index.equals(idx) else v._pd_reindex(idx)
-                col = s._pd_col.copy()
+                col = aligned(v, idx)._pd_col.copy()
                 if not want and isinstance(data.get(k), dict) and col.dtype == "object":
                     # (a nested dict's values as selected by the index, as pandas infers them)
                     pending.append(col._pd_values)
@@ -2084,8 +2084,7 @@ class DataFrame(object):
         if isinstance(value, DataFrame):
             raise _unsupported("DataFrame[label] = DataFrame")
         if isinstance(value, Series):
-            s = value if value.index.equals(self._pd_index) else value._pd_reindex(self._pd_index)
-            col = s._pd_col.copy()
+            col = aligned(value, self._pd_index)._pd_col.copy()
         elif _is_scalar(value):
             refuse_complex([value])
             col = column_from([value] * n)

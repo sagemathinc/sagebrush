@@ -11,7 +11,8 @@ from ._pd_column import Column, column_from, set_values, check_hold, astype_colu
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed
 from ._pd_datetime import DT, NaT, FIELDS
 from .errors import _INPLACE, inplace_given
-from ._pd_index import Index, RangeIndex, default_index, ensure_index, appended, indexer, unique_labels, same_labels
+from ._pd_index import Index, RangeIndex, default_index, ensure_index, appended, reindexer, join_positions, positions_of, same_labels, \
+    unique_labels, all_tuples
 from . import _pd_indexing as X
 from . import _pd_reduce as R
 from . import _pd_repr
@@ -118,8 +119,11 @@ class Series(object):
         data = listed(data)
         if isinstance(data, Series):
             if index is not None:
-                col = data._pd_reindex(ensure_index(index))._pd_col
+                # (aligned as pandas' reindex aligns it: a label it lacks missing, the dtype kept where it can hold
+                # that (an all-missing datetime or str Series stays one))
                 idx = ensure_index(index)
+                s = aligned(data, idx)
+                col = s._pd_col.copy() if s is data else s._pd_col
             else:
                 col, idx = data._pd_col.copy(), data._pd_index.copy()
             if dtype is not None:
@@ -890,7 +894,13 @@ class Series(object):
         col = self._pd_col
         d = col.dtype
         if isinstance(col, CT.CatColumn) or d is DT:
-            if isinstance(value, Series) or not _is_listlike(value) or len(value) != n:
+            if isinstance(value, Series):
+                al = _mask_aligned(value, self._pd_index, len(positions) < n)
+                if al is None:
+                    _by_position(positions, value, n)
+                self._pd_set_positions(positions, value if al is None else al._pd_take(positions))
+                return
+            if not _is_listlike(value) or len(value) != n:
                 self._pd_set_positions(positions, value, align=True)
                 return
             if len(positions) != n:
@@ -902,11 +912,12 @@ class Series(object):
             self._pd_set_positions(positions, value)
             return
         if isinstance(value, Series):
-            if not value._pd_index.equals(self._pd_index) and not unique_labels(value._pd_index):
-                # (pandas can't align on duplicate labels: it sets the values by position, as .iloc)
+            al = _mask_aligned(value, self._pd_index, len(positions) < n)
+            if al is None:
+                _by_position(positions, value, n)
                 self._pd_set_positions(positions, value)
                 return
-            new = _hold_value(aligned(value, self._pd_index))
+            new = _hold_value(al)
         elif isinstance(value, np.ndarray):
             new = value
         elif isinstance(value, Index):
@@ -971,7 +982,7 @@ class Series(object):
             elif col.dtype != "object":
                 # (at one label, pandas aligns it on all the labels and takes the value at that one; a Series on
                 # exactly the Series' own labels is taken whole: a sequence, unless one value into a numpy dtype)
-                if value._pd_index.equals(self._pd_index) and (len(value) != 1 or isinstance(col, CT.CatColumn) or
+                if same_labels(value._pd_index, self._pd_index) and (len(value) != 1 or isinstance(col, CT.CatColumn) or
                                                                col.dtype is STR):
                     raise ValueError("setting an array element with a sequence.")
                 value = aligned(value, self._pd_index)._pd_col.value(positions[0])
@@ -1749,37 +1760,73 @@ def _hold_value(value):
 
 
 def _reindexer(src, labels):
-    # (the positions in src of labels, as pandas' reindex finds them (indexer); its ValueError where a label src
-    # repeats is looked up)
-    positions = indexer(src, labels)
+    # (the positions in src of labels, as pandas' get_indexer finds them (positions_of); a ValueError where a label
+    # src repeats is looked up)
+    positions = positions_of(src, labels)
     if any(isinstance(p, list) for p in positions):
         raise ValueError("cannot reindex on an axis with duplicate labels")
     return positions
 
 
-def aligned(value, labels):
-    """The Series value on labels (an Index), as pandas' setting aligns one
-    (its reindex): a label it lacks is missing (an int64 or bool Series
-    becomes float64 or object, str, float and object keep their dtype); a
-    bool label matches only a bool; pandas' ValueError where its labels
-    repeat."""
+def _values_at(value, positions, labels):
+    # (value's values at positions (-1 a missing value) labelled by labels, missing in the dtype's way as pandas'
+    # reindex makes them: _pd_reindexed_column_at)
     from . import _pd_category as CT
-    src = value._pd_index
-    if same_labels(src, labels):
-        return value
-    if not unique_labels(src):
-        raise ValueError("cannot reindex on an axis with duplicate labels")
-    positions = indexer(src, labels)
     d = value._pd_col.dtype
     if isinstance(value._pd_col, CT.CatColumn) or not (d == "object" or d == "bool" or d in INTS or d in FLOATS or
                                                         d is STR or d is DT):
         return Series._pd_new(value._pd_column_at(positions), labels, value._pd_name)
-    have = src.tolist()
-    want = labels.tolist()
-    for i, p in enumerate(positions):
-        if p >= 0 and isinstance(have[p], (bool, np.bool_)) != isinstance(want[i], (bool, np.bool_)):
-            positions[i] = -1
     return Series._pd_new(value._pd_reindexed_column_at(positions), labels, value._pd_name)
+
+
+def aligned(value, labels):
+    """The Series value on labels (an Index), as pandas' setting with .loc
+    (df[col] =, and the constructors' index=) aligns one: its reindex.
+    The value as it is where its index equals labels (same_labels), else
+    each label found as get_indexer finds it, a label it lacks missing
+    (an int64 Series becomes float64, a bool one object; a datetime or
+    str one keeps its dtype); a ValueError where the value's labels
+    repeat."""
+    positions = reindexer(value._pd_index, labels)
+    if positions is None:
+        return value
+    return _values_at(value, positions, labels)
+
+
+def _by_position(positions, value, n):
+    # (pandas' errors where s[mask] = Series sets the values by position (_mask_aligned) and their number isn't the
+    # positions': numpy's where the value has the Series' length)
+    if len(value) != len(positions):
+        if len(value) == n:
+            raise ValueError("setting an array element with a sequence.")
+        raise ValueError("cannot set using a list-like indexer with a different length than the value")
+
+
+def _mask_aligned(value, labels, partial):
+    """The Series value on labels (the Series' whole index), as pandas'
+    s[mask] = value aligns it (a left join of labels with the value's
+    index, join_positions): the value as it is where labels equal its
+    index; None where the join repeats a label (pandas then sets the
+    values by position, as .iloc).  A float index of NaNs alone equals a
+    DatetimeIndex of NaTs, not the other way: there pandas sets a part of
+    the Series (of more than one value) only with numpy's ValueError.
+    Where one index is all tuples and the other not, pandas' MultiIndex
+    join (all_tuples)."""
+    if same_labels(labels, value._pd_index):
+        if partial and len(labels) > 1 and not same_labels(value._pd_index, labels):
+            raise ValueError("setting an array element with a sequence.")
+        return value
+    src = value._pd_index
+    if all_tuples(labels) != all_tuples(src):
+        # (pandas joins an index of tuples alone as a MultiIndex: against another index, its NotImplementedError where
+        # that one repeats a label; else on the Series' tuples nothing found, on the value's the values by position)
+        if not unique_labels(src if all_tuples(labels) else labels):
+            raise NotImplementedError("Index._join_level on non-unique index is not implemented")
+        return _values_at(value, [-1] * len(labels), labels) if all_tuples(labels) else None
+    rows = join_positions(labels, src)
+    if any(len(r) > 1 for r in rows):
+        return None
+    return _values_at(value, [r[0] if r else -1 for r in rows], labels)
 
 
 def _as_array(value):

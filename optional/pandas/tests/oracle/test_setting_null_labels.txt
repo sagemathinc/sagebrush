@@ -298,3 +298,799 @@ option display.max_colwidth 50
 'float64 nan:nan'
 == f64.float-target-float-src
 'float64 nan:2.0'
+== review.mask-repeated-ordinary
+'float64 1.0:1.0 1.0:5.0 nan:6.0'
+== review.date-strings-loc
+'float64 2024-01-01:5.0 NaT:6.0'
+== review.date-strings-ctor
+'float64 2024-01-01:5.0 NaT:6.0'
+== review.date-strings-column
+'float64 2024-01-01:5.0 NaT:6.0'
+== review.dup-source-ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== review.dup-source-frame
+!! ValueError: cannot reindex on an axis with duplicate labels
+== review.dup-source-column
+!! ValueError: cannot reindex on an axis with duplicate labels
+== review.repeated-target-mask
+'float64 None:5.0 None:5.0'
+== review.repeated-target-mask-two
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== review.mask-times
+'float64 2024-01-01 00:00:00:6.0 None:nan'
+== review.loc-times
+'float64 2024-01-01 00:00:00:6.0 None:5.0'
+== review.decimal-not-nat
+'float64 2024-01-01 00:00:00:5.0 NaN:nan'
+== review.float32-equal
+'float64 nan:5.0 x:6.0'
+== review.tuple-mask
+'float64 None:6.0 x:nan'
+== review.tuple-loc
+'float64 None:6.0 x:nan'
+== review.nat-none-times
+'float64 NaT:5.0 None:5.0'
+== review.float-nan-mask-nat
+'float64 nan:5.0'
+== review.nan-f64
+'float64 nan:nan y:nan'
+== review.complex-parts
+'float64 (nan+1j):nan y:nan'
+== review.none-complex
+'float64 None:nan x:6.0'
+== review.partial-mask-equal-repeated
+'float64 None:5.0 None:1.0'
+== review.bool-int-object
+'float64 1:5.0 nan:nan b:nan'
+== review.bare-date
+'float64 2024-01-01:6.0 None:5.0'
+== review.mask-unrelated-dups
+'float64 None:7.0 y:nan'
+== review.mask-ambiguous-f64
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== review.scalar-label-equal-index
+!! ValueError: setting an array element with a sequence.
+== review.many-dups
+'cannot reindex on an axis with duplicate labels'
+== kept.times.ctor.none
+"datetime64[us] ['NaT', 'NaT']"
+== kept.times.ctor.f64
+"datetime64[us] ['NaT', 'NaT']"
+== kept.times.frame.none
+"datetime64[us] ['NaT', 'NaT']"
+== kept.times.frame.f64
+"datetime64[us] ['NaT', 'NaT']"
+== kept.times.column.none
+"datetime64[us] ['NaT', 'NaT']"
+== kept.times.column.f64
+"datetime64[us] ['NaT', 'NaT']"
+== kept.str.ctor.none
+"str ['nan', 'nan']"
+== kept.str.ctor.f64
+"str ['nan', 'nan']"
+== kept.str.frame.none
+"str ['nan', 'nan']"
+== kept.str.frame.f64
+"str ['nan', 'nan']"
+== kept.str.column.none
+"str ['nan', 'nan']"
+== kept.str.column.f64
+"str ['nan', 'nan']"
+== kept.bool.ctor.none
+"object ['nan', 'nan']"
+== kept.bool.ctor.f64
+"object ['nan', 'nan']"
+== kept.bool.frame.none
+"object ['nan', 'nan']"
+== kept.bool.frame.f64
+"object ['nan', 'nan']"
+== kept.bool.column.none
+"object ['nan', 'nan']"
+== kept.bool.column.f64
+"object ['nan', 'nan']"
+== kept.int.ctor.none
+"float64 ['nan', 'nan']"
+== kept.int.ctor.f64
+"float64 ['nan', 'nan']"
+== kept.int.frame.none
+"float64 ['nan', 'nan']"
+== kept.int.frame.f64
+"float64 ['nan', 'nan']"
+== kept.int.column.none
+"float64 ['nan', 'nan']"
+== kept.int.column.f64
+"float64 ['nan', 'nan']"
+== join.unique-none-nan-apart
+'float64 None:6.0 y:nan'
+== join.unique-reordered
+'float64 None:7.0 y:nan z:5.0'
+== join.target-repeats
+'float64 z:5.0 y:1.0 z:1.0'
+== join.source-repeats-unmatched
+'float64 None:nan y:1.0 z:1.0'
+== join.source-repeats-matched
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== join.source-repeats-matched-part
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== join.int-repeats-by-position
+'float64 1:5.0 2:6.0'
+== join.nat-merged
+'float64 NaT:5.0 y:6.0'
+== join.decimal-merged
+'float64 NaN:5.0 x:6.0'
+== join.dt-target-merged
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:nan'
+== join.strings-never-times
+'float64 2024-01-01 00:00:00:nan NaT:nan'
+== join.float-nan-dt-nat-part
+!! ValueError: setting an array element with a sequence.
+== join.float-nan-dt-nat-all
+'float64 nan:5.0 nan:6.0'
+== join.complex-none-part
+!! ValueError: setting an array element with a sequence.
+== join.tuples-reordered
+"float64 ('a', 1):6.0 ('b', 2):5.0"
+== join.tuples-target
+"float64 ('a', 1):nan ('b', 2):nan"
+== join.tuples-value
+'float64 x:5.0 y:6.0'
+== join.tuples-value-repeats
+!! NotImplementedError: Index._join_level on non-unique index is not implemented
+== join.bool-int-unique
+'float64 0:6.0 1:5.0'
+== join.bool-int-merged
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== loc.bool-int-apart
+'float64 0:nan 1:nan'
+== loc.bool-object-int
+'float64 True:5.0 False:nan True:5.0'
+== loc.str-index-times
+'float64 nan:5.0 2024-01-01:nan'
+== loc.object-times-mixed
+'float64 2024-01-01:nan NaT:6.0'
+== loc.object-times-complex
+'float64 2024-01-01 00:00:00:6.0 (nan+0j):5.0'
+== join.datetime-values-mask
+['2024-01-01 00:00:00', '2020-01-02 00:00:00', '2024-01-02 00:00:00']
+== join.datetime-values-loc
+['NaT', 'NaT', '2024-01-02 00:00:00']
+== g.none-none.nan-x.loc
+'float64 None:nan None:nan'
+== g.none-none.nan-x.mask
+'float64 None:5.0 None:5.0'
+== g.none-none.nan-x.first
+'float64 None:5.0 None:1.0'
+== g.none-none.nan-x.ctor
+'float64 None:nan None:nan'
+== g.none-none.none-none.loc
+'float64 None:5.0 None:6.0'
+== g.none-none.none-none.mask
+'float64 None:5.0 None:6.0'
+== g.none-none.none-none.first
+'float64 None:5.0 None:1.0'
+== g.none-none.none-none.ctor
+'float64 None:5.0 None:6.0'
+== g.none-none.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.none-none.x-x-none.mask
+'float64 None:7.0 None:7.0'
+== g.none-none.x-x-none.first
+'float64 None:7.0 None:1.0'
+== g.none-none.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.none-none.nan-none.loc
+'float64 None:5.0 None:6.0'
+== g.none-none.nan-none.mask
+'float64 None:5.0 None:6.0'
+== g.none-none.nan-none.first
+'float64 None:5.0 None:1.0'
+== g.none-none.nan-none.ctor
+'float64 None:5.0 None:6.0'
+== g.none-none.nat-x.loc
+'float64 None:nan None:nan'
+== g.none-none.nat-x.mask
+'float64 None:5.0 None:5.0'
+== g.none-none.nat-x.first
+'float64 None:5.0 None:1.0'
+== g.none-none.nat-x.ctor
+'float64 None:nan None:nan'
+== g.none-none.dt-nat.loc
+'float64 None:nan None:nan'
+== g.none-none.dt-nat.mask
+'float64 None:5.0 None:5.0'
+== g.none-none.dt-nat.first
+'float64 None:5.0 None:1.0'
+== g.none-none.dt-nat.ctor
+'float64 None:nan None:nan'
+== g.none-none.one-f64.loc
+'float64 None:nan None:nan'
+== g.none-none.one-f64.mask
+'float64 None:6.0 None:6.0'
+== g.none-none.one-f64.first
+'float64 None:6.0 None:1.0'
+== g.none-none.one-f64.ctor
+'float64 None:nan None:nan'
+== g.none-none.cplx-x.loc
+'float64 None:nan None:nan'
+== g.none-none.cplx-x.mask
+'float64 None:5.0 None:5.0'
+== g.none-none.cplx-x.first
+'float64 None:5.0 None:1.0'
+== g.none-none.cplx-x.ctor
+'float64 None:nan None:nan'
+== g.none-x.nan-x.loc
+'float64 None:5.0 x:6.0'
+== g.none-x.nan-x.mask
+'float64 None:5.0 x:6.0'
+== g.none-x.nan-x.first
+'float64 None:5.0 x:1.0'
+== g.none-x.nan-x.ctor
+'float64 None:5.0 x:6.0'
+== g.none-x.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.none-x.none-none.mask
+'float64 None:5.0 x:6.0'
+== g.none-x.none-none.first
+!! ValueError: setting an array element with a sequence.
+== g.none-x.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.none-x.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.none-x.x-x-none.mask
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.none-x.x-x-none.first
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.none-x.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.none-x.nan-none.loc
+'float64 None:6.0 x:nan'
+== g.none-x.nan-none.mask
+'float64 None:6.0 x:nan'
+== g.none-x.nan-none.first
+'float64 None:6.0 x:1.0'
+== g.none-x.nan-none.ctor
+'float64 None:6.0 x:nan'
+== g.none-x.nat-x.loc
+'float64 None:nan x:6.0'
+== g.none-x.nat-x.mask
+'float64 None:nan x:6.0'
+== g.none-x.nat-x.first
+'float64 None:nan x:1.0'
+== g.none-x.nat-x.ctor
+'float64 None:nan x:6.0'
+== g.none-x.dt-nat.loc
+'float64 None:nan x:nan'
+== g.none-x.dt-nat.mask
+'float64 None:nan x:nan'
+== g.none-x.dt-nat.first
+'float64 None:nan x:1.0'
+== g.none-x.dt-nat.ctor
+'float64 None:nan x:nan'
+== g.none-x.one-f64.loc
+'float64 None:nan x:nan'
+== g.none-x.one-f64.mask
+'float64 None:nan x:nan'
+== g.none-x.one-f64.first
+'float64 None:nan x:1.0'
+== g.none-x.one-f64.ctor
+'float64 None:nan x:nan'
+== g.none-x.cplx-x.loc
+'float64 None:nan x:6.0'
+== g.none-x.cplx-x.mask
+'float64 None:5.0 x:6.0'
+== g.none-x.cplx-x.first
+!! ValueError: setting an array element with a sequence.
+== g.none-x.cplx-x.ctor
+'float64 None:nan x:6.0'
+== g.nan-y.nan-x.loc
+'float64 nan:5.0 y:nan'
+== g.nan-y.nan-x.mask
+'float64 nan:5.0 y:nan'
+== g.nan-y.nan-x.first
+'float64 nan:5.0 y:1.0'
+== g.nan-y.nan-x.ctor
+'float64 nan:5.0 y:nan'
+== g.nan-y.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.nan-y.none-none.mask
+'float64 nan:5.0 y:6.0'
+== g.nan-y.none-none.first
+!! ValueError: setting an array element with a sequence.
+== g.nan-y.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.nan-y.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.nan-y.x-x-none.mask
+'float64 nan:7.0 y:nan'
+== g.nan-y.x-x-none.first
+'float64 nan:7.0 y:1.0'
+== g.nan-y.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.nan-y.nan-none.loc
+'float64 nan:5.0 y:nan'
+== g.nan-y.nan-none.mask
+'float64 nan:5.0 y:nan'
+== g.nan-y.nan-none.first
+'float64 nan:5.0 y:1.0'
+== g.nan-y.nan-none.ctor
+'float64 nan:5.0 y:nan'
+== g.nan-y.nat-x.loc
+'float64 nan:nan y:nan'
+== g.nan-y.nat-x.mask
+'float64 nan:nan y:nan'
+== g.nan-y.nat-x.first
+'float64 nan:nan y:1.0'
+== g.nan-y.nat-x.ctor
+'float64 nan:nan y:nan'
+== g.nan-y.dt-nat.loc
+'float64 nan:nan y:nan'
+== g.nan-y.dt-nat.mask
+'float64 nan:nan y:nan'
+== g.nan-y.dt-nat.first
+'float64 nan:nan y:1.0'
+== g.nan-y.dt-nat.ctor
+'float64 nan:nan y:nan'
+== g.nan-y.one-f64.loc
+'float64 nan:nan y:nan'
+== g.nan-y.one-f64.mask
+'float64 nan:nan y:nan'
+== g.nan-y.one-f64.first
+'float64 nan:nan y:1.0'
+== g.nan-y.one-f64.ctor
+'float64 nan:nan y:nan'
+== g.nan-y.cplx-x.loc
+'float64 nan:nan y:nan'
+== g.nan-y.cplx-x.mask
+'float64 nan:nan y:nan'
+== g.nan-y.cplx-x.first
+'float64 nan:nan y:1.0'
+== g.nan-y.cplx-x.ctor
+'float64 nan:nan y:nan'
+== g.f64-y.nan-x.loc
+'float64 nan:nan y:nan'
+== g.f64-y.nan-x.mask
+'float64 nan:nan y:nan'
+== g.f64-y.nan-x.first
+'float64 nan:nan y:1.0'
+== g.f64-y.nan-x.ctor
+'float64 nan:nan y:nan'
+== g.f64-y.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.f64-y.none-none.mask
+'float64 nan:5.0 y:6.0'
+== g.f64-y.none-none.first
+!! ValueError: setting an array element with a sequence.
+== g.f64-y.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.f64-y.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.f64-y.x-x-none.mask
+'float64 nan:7.0 y:nan'
+== g.f64-y.x-x-none.first
+'float64 nan:7.0 y:1.0'
+== g.f64-y.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.f64-y.nan-none.loc
+'float64 nan:nan y:nan'
+== g.f64-y.nan-none.mask
+'float64 nan:nan y:nan'
+== g.f64-y.nan-none.first
+'float64 nan:nan y:1.0'
+== g.f64-y.nan-none.ctor
+'float64 nan:nan y:nan'
+== g.f64-y.nat-x.loc
+'float64 nan:nan y:nan'
+== g.f64-y.nat-x.mask
+'float64 nan:nan y:nan'
+== g.f64-y.nat-x.first
+'float64 nan:nan y:1.0'
+== g.f64-y.nat-x.ctor
+'float64 nan:nan y:nan'
+== g.f64-y.dt-nat.loc
+'float64 nan:nan y:nan'
+== g.f64-y.dt-nat.mask
+'float64 nan:nan y:nan'
+== g.f64-y.dt-nat.first
+'float64 nan:nan y:1.0'
+== g.f64-y.dt-nat.ctor
+'float64 nan:nan y:nan'
+== g.f64-y.one-f64.loc
+'float64 nan:6.0 y:nan'
+== g.f64-y.one-f64.mask
+'float64 nan:6.0 y:nan'
+== g.f64-y.one-f64.first
+'float64 nan:6.0 y:1.0'
+== g.f64-y.one-f64.ctor
+'float64 nan:6.0 y:nan'
+== g.f64-y.cplx-x.loc
+'float64 nan:nan y:nan'
+== g.f64-y.cplx-x.mask
+'float64 nan:nan y:nan'
+== g.f64-y.cplx-x.first
+'float64 nan:nan y:1.0'
+== g.f64-y.cplx-x.ctor
+'float64 nan:nan y:nan'
+== g.nat-none.nan-x.loc
+'float64 NaT:nan None:nan'
+== g.nat-none.nan-x.mask
+'float64 NaT:nan None:nan'
+== g.nat-none.nan-x.first
+'float64 NaT:nan None:1.0'
+== g.nat-none.nan-x.ctor
+'float64 NaT:nan None:nan'
+== g.nat-none.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.nat-none.none-none.mask
+'float64 NaT:5.0 None:6.0'
+== g.nat-none.none-none.first
+!! ValueError: setting an array element with a sequence.
+== g.nat-none.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.nat-none.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.nat-none.x-x-none.mask
+'float64 NaT:7.0 None:7.0'
+== g.nat-none.x-x-none.first
+'float64 NaT:7.0 None:1.0'
+== g.nat-none.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.nat-none.nan-none.loc
+'float64 NaT:nan None:6.0'
+== g.nat-none.nan-none.mask
+'float64 NaT:nan None:6.0'
+== g.nat-none.nan-none.first
+'float64 NaT:nan None:1.0'
+== g.nat-none.nan-none.ctor
+'float64 NaT:nan None:6.0'
+== g.nat-none.nat-x.loc
+'float64 NaT:5.0 None:nan'
+== g.nat-none.nat-x.mask
+'float64 NaT:5.0 None:nan'
+== g.nat-none.nat-x.first
+'float64 NaT:5.0 None:1.0'
+== g.nat-none.nat-x.ctor
+'float64 NaT:5.0 None:nan'
+== g.nat-none.dt-nat.loc
+'float64 NaT:5.0 None:5.0'
+== g.nat-none.dt-nat.mask
+'float64 NaT:5.0 None:nan'
+== g.nat-none.dt-nat.first
+'float64 NaT:5.0 None:1.0'
+== g.nat-none.dt-nat.ctor
+'float64 NaT:5.0 None:5.0'
+== g.nat-none.one-f64.loc
+'float64 NaT:nan None:nan'
+== g.nat-none.one-f64.mask
+'float64 NaT:nan None:nan'
+== g.nat-none.one-f64.first
+'float64 NaT:nan None:1.0'
+== g.nat-none.one-f64.ctor
+'float64 NaT:nan None:nan'
+== g.nat-none.cplx-x.loc
+'float64 NaT:nan None:nan'
+== g.nat-none.cplx-x.mask
+'float64 NaT:nan None:nan'
+== g.nat-none.cplx-x.first
+'float64 NaT:nan None:1.0'
+== g.nat-none.cplx-x.ctor
+'float64 NaT:nan None:nan'
+== g.ts-none.nan-x.loc
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.nan-x.mask
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.nan-x.first
+'float64 2024-01-01 00:00:00:nan None:1.0'
+== g.ts-none.nan-x.ctor
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.ts-none.none-none.mask
+'float64 2024-01-01 00:00:00:5.0 None:6.0'
+== g.ts-none.none-none.first
+!! ValueError: setting an array element with a sequence.
+== g.ts-none.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.ts-none.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.ts-none.x-x-none.mask
+'float64 2024-01-01 00:00:00:nan None:7.0'
+== g.ts-none.x-x-none.first
+'float64 2024-01-01 00:00:00:nan None:1.0'
+== g.ts-none.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.ts-none.nan-none.loc
+'float64 2024-01-01 00:00:00:nan None:6.0'
+== g.ts-none.nan-none.mask
+'float64 2024-01-01 00:00:00:nan None:6.0'
+== g.ts-none.nan-none.first
+'float64 2024-01-01 00:00:00:nan None:1.0'
+== g.ts-none.nan-none.ctor
+'float64 2024-01-01 00:00:00:nan None:6.0'
+== g.ts-none.nat-x.loc
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.nat-x.mask
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.nat-x.first
+'float64 2024-01-01 00:00:00:nan None:1.0'
+== g.ts-none.nat-x.ctor
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.dt-nat.loc
+'float64 2024-01-01 00:00:00:6.0 None:5.0'
+== g.ts-none.dt-nat.mask
+'float64 2024-01-01 00:00:00:6.0 None:nan'
+== g.ts-none.dt-nat.first
+'float64 2024-01-01 00:00:00:6.0 None:1.0'
+== g.ts-none.dt-nat.ctor
+'float64 2024-01-01 00:00:00:6.0 None:5.0'
+== g.ts-none.one-f64.loc
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.one-f64.mask
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.one-f64.first
+'float64 2024-01-01 00:00:00:nan None:1.0'
+== g.ts-none.one-f64.ctor
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.cplx-x.loc
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.cplx-x.mask
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.cplx-x.first
+'float64 2024-01-01 00:00:00:nan None:1.0'
+== g.ts-none.cplx-x.ctor
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.str-nat.nan-x.loc
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.nan-x.mask
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.nan-x.first
+'float64 2024-01-01:nan NaT:1.0'
+== g.str-nat.nan-x.ctor
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.str-nat.none-none.mask
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.none-none.first
+'float64 2024-01-01:nan NaT:1.0'
+== g.str-nat.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.str-nat.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.str-nat.x-x-none.mask
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.x-x-none.first
+'float64 2024-01-01:nan NaT:1.0'
+== g.str-nat.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.str-nat.nan-none.loc
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.nan-none.mask
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.nan-none.first
+'float64 2024-01-01:nan NaT:1.0'
+== g.str-nat.nan-none.ctor
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.nat-x.loc
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.nat-x.mask
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.nat-x.first
+'float64 2024-01-01:nan NaT:1.0'
+== g.str-nat.nat-x.ctor
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.dt-nat.loc
+'float64 2024-01-01:6.0 NaT:5.0'
+== g.str-nat.dt-nat.mask
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.dt-nat.first
+'float64 2024-01-01:nan NaT:1.0'
+== g.str-nat.dt-nat.ctor
+'float64 2024-01-01:6.0 NaT:5.0'
+== g.str-nat.one-f64.loc
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.one-f64.mask
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.one-f64.first
+'float64 2024-01-01:nan NaT:1.0'
+== g.str-nat.one-f64.ctor
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.cplx-x.loc
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.cplx-x.mask
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.cplx-x.first
+'float64 2024-01-01:nan NaT:1.0'
+== g.str-nat.cplx-x.ctor
+'float64 2024-01-01:nan NaT:nan'
+== g.flt-rep.nan-x.loc
+'float64 1.0:nan 1.0:nan nan:5.0'
+== g.flt-rep.nan-x.mask
+'float64 1.0:nan 1.0:nan nan:5.0'
+== g.flt-rep.nan-x.first
+'float64 1.0:nan 1.0:1.0 nan:1.0'
+== g.flt-rep.nan-x.ctor
+'float64 1.0:nan 1.0:nan nan:5.0'
+== g.flt-rep.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.flt-rep.none-none.mask
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.flt-rep.none-none.first
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.flt-rep.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.flt-rep.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.flt-rep.x-x-none.mask
+'float64 1.0:nan 1.0:nan nan:7.0'
+== g.flt-rep.x-x-none.first
+'float64 1.0:nan 1.0:1.0 nan:1.0'
+== g.flt-rep.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.flt-rep.nan-none.loc
+'float64 1.0:nan 1.0:nan nan:5.0'
+== g.flt-rep.nan-none.mask
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.flt-rep.nan-none.first
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.flt-rep.nan-none.ctor
+'float64 1.0:nan 1.0:nan nan:5.0'
+== g.flt-rep.nat-x.loc
+'float64 1.0:nan 1.0:nan nan:nan'
+== g.flt-rep.nat-x.mask
+'float64 1.0:nan 1.0:nan nan:5.0'
+== g.flt-rep.nat-x.first
+'float64 1.0:nan 1.0:1.0 nan:1.0'
+== g.flt-rep.nat-x.ctor
+'float64 1.0:nan 1.0:nan nan:nan'
+== g.flt-rep.dt-nat.loc
+'float64 1.0:nan 1.0:nan nan:nan'
+== g.flt-rep.dt-nat.mask
+'float64 1.0:nan 1.0:nan nan:5.0'
+== g.flt-rep.dt-nat.first
+'float64 1.0:nan 1.0:1.0 nan:1.0'
+== g.flt-rep.dt-nat.ctor
+'float64 1.0:nan 1.0:nan nan:nan'
+== g.flt-rep.one-f64.loc
+'float64 1.0:5.0 1.0:5.0 nan:nan'
+== g.flt-rep.one-f64.mask
+'float64 1.0:5.0 1.0:5.0 nan:6.0'
+== g.flt-rep.one-f64.first
+'float64 1.0:5.0 1.0:1.0 nan:1.0'
+== g.flt-rep.one-f64.ctor
+'float64 1.0:5.0 1.0:5.0 nan:nan'
+== g.flt-rep.cplx-x.loc
+'float64 1.0:nan 1.0:nan nan:nan'
+== g.flt-rep.cplx-x.mask
+'float64 1.0:nan 1.0:nan nan:5.0'
+== g.flt-rep.cplx-x.first
+'float64 1.0:nan 1.0:1.0 nan:1.0'
+== g.flt-rep.cplx-x.ctor
+'float64 1.0:nan 1.0:nan nan:nan'
+== g.dt-nat.nan-x.loc
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.nan-x.mask
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.nan-x.first
+'float64 NaT:nan 2024-01-01 00:00:00:1.0'
+== g.dt-nat.nan-x.ctor
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.dt-nat.none-none.mask
+'float64 NaT:5.0 2024-01-01 00:00:00:6.0'
+== g.dt-nat.none-none.first
+!! ValueError: setting an array element with a sequence.
+== g.dt-nat.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.dt-nat.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.dt-nat.x-x-none.mask
+'float64 NaT:7.0 2024-01-01 00:00:00:nan'
+== g.dt-nat.x-x-none.first
+'float64 NaT:7.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.dt-nat.nan-none.loc
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.nan-none.mask
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.nan-none.first
+'float64 NaT:nan 2024-01-01 00:00:00:1.0'
+== g.dt-nat.nan-none.ctor
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.nat-x.loc
+'float64 NaT:5.0 2024-01-01 00:00:00:nan'
+== g.dt-nat.nat-x.mask
+'float64 NaT:5.0 2024-01-01 00:00:00:nan'
+== g.dt-nat.nat-x.first
+'float64 NaT:5.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat.nat-x.ctor
+'float64 NaT:5.0 2024-01-01 00:00:00:nan'
+== g.dt-nat.dt-nat.loc
+'float64 NaT:5.0 2024-01-01 00:00:00:6.0'
+== g.dt-nat.dt-nat.mask
+'float64 NaT:5.0 2024-01-01 00:00:00:6.0'
+== g.dt-nat.dt-nat.first
+'float64 NaT:5.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat.dt-nat.ctor
+'float64 NaT:5.0 2024-01-01 00:00:00:6.0'
+== g.dt-nat.one-f64.loc
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.one-f64.mask
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.one-f64.first
+'float64 NaT:nan 2024-01-01 00:00:00:1.0'
+== g.dt-nat.one-f64.ctor
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.cplx-x.loc
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.cplx-x.mask
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.cplx-x.first
+'float64 NaT:nan 2024-01-01 00:00:00:1.0'
+== g.dt-nat.cplx-x.ctor
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.nan-x.loc
+'float64 NaT:nan NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.nan-x.mask
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.nan-x.first
+'float64 NaT:5.0 NaT:1.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat-rep.nan-x.ctor
+'float64 NaT:nan NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.dt-nat-rep.none-none.mask
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.dt-nat-rep.none-none.first
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.dt-nat-rep.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.dt-nat-rep.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.dt-nat-rep.x-x-none.mask
+'float64 NaT:7.0 NaT:7.0 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.x-x-none.first
+'float64 NaT:7.0 NaT:1.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat-rep.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.dt-nat-rep.nan-none.loc
+'float64 NaT:nan NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.nan-none.mask
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.dt-nat-rep.nan-none.first
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.dt-nat-rep.nan-none.ctor
+'float64 NaT:nan NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.nat-x.loc
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.nat-x.mask
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.nat-x.first
+'float64 NaT:5.0 NaT:1.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat-rep.nat-x.ctor
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.dt-nat.loc
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:6.0'
+== g.dt-nat-rep.dt-nat.mask
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:6.0'
+== g.dt-nat-rep.dt-nat.first
+'float64 NaT:5.0 NaT:1.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat-rep.dt-nat.ctor
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:6.0'
+== g.dt-nat-rep.one-f64.loc
+'float64 NaT:nan NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.one-f64.mask
+'float64 NaT:6.0 NaT:6.0 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.one-f64.first
+'float64 NaT:6.0 NaT:1.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat-rep.one-f64.ctor
+'float64 NaT:nan NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.cplx-x.loc
+'float64 NaT:nan NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.cplx-x.mask
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.cplx-x.first
+'float64 NaT:5.0 NaT:1.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat-rep.cplx-x.ctor
+'float64 NaT:nan NaT:nan 2024-01-01 00:00:00:nan'
