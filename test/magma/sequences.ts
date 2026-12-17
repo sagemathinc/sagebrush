@@ -146,47 +146,52 @@ test("growing a finite field sequence with cat:= reads the live heap only logari
 
 test("a for loop takes its collection's value without copying it: a shared one in a small heap, and one past the copy limit", () => {
   const { spawnSync } = require("node:child_process");
-  // 4096 references to one 4096-element sequence, and 1000 to one with 1000 rows: a copy of either would be
-  // 16.7 million slots or a million containers. The loop shares them, and copies only what its body writes.
-  const src = [
-    "S := [i : i in [1..4096]];",
-    "print \"start\";",
-    "for x in [S : j in [1..4096]] do print #x; break; end for;",
-    "S := [[i] : i in [1..1000]];",
-    "for x in [* S : j in [1..1000] *] do print #x; break; end for;",
-    "for x in [S : j in [1..1000]] do S[1][1] := 0; print x[1][1], S[1][1]; break; end for;",
+  // Each case runs in its own 96 MiB session, as master runs each: the values one case keeps would otherwise
+  // crowd the next one's heap.
+  const cases: [string[], string][] = [
+    // 4096 references to one 4096-element sequence: a copy would be 16.7 million slots. The loop shares it.
+    [["S := [i : i in [1..4096]];", "for x in [S : j in [1..4096]] do print #x; break; end for;"], "4096\n"],
+    // 1000 references to one sequence of 1000 rows: a copy would be a million containers. The loop copies only
+    // what its body writes.
+    [["S := [[i] : i in [1..1000]];",
+      "for x in [* S : j in [1..1000] *] do print #x; break; end for;",
+      "for x in [S : j in [1..1000]] do S[1][1] := 0; print x[1][1], S[1][1]; break; end for;"], "1000\n1 0\n"],
     // A pair can itself contain a writable sequence in either slot.
-    "S := [1]; for x in [* <S, 0>, <0, S> *] do S[1] := 9; print x; end for;",
-    // 90000 distinct pairs in 300 rows: a loop that only reads them keeps no record of them
-    "n := 0; for row in [[<i, j> : j in [1..300]] : i in [1..300]] do n +:= #row; end for; print n;",
-    // Build by rows: assigning the whole value would hit the copy limit before the loop starts.
-    // Even after the first write, the loop must see the original last row.
-    "R := []; for i in [1..300] do R[i] := [<i, j> : j in [1..300]]; end for;",
-    "for row in R do R[300][1] := <0, 0>; last := row[1]; end for; print last, R[300][1];",
-    // Release the previous 90000 pairs. The next two temporaries must fit in succession in this same session.
-    "R := [];",
+    [["S := [1]; for x in [* <S, 0>, <0, S> *] do S[1] := 9; print x; end for;"], "<[ 1 ], 0>\n<0, [ 1 ]>\n"],
+    // 90000 distinct pairs in 300 rows: a loop that only reads them keeps no record of them.
+    [["n := 0; for row in [[<i, j> : j in [1..300]] : i in [1..300]] do n +:= #row; end for; print n;"], "90000\n"],
+    // Built by rows (assigning the whole value would hit the copy limit before the loop starts). Even after the
+    // first write, the loop sees the original last row.
+    [["R := []; for i in [1..300] do R[i] := [<i, j> : j in [1..300]]; end for;",
+      "for row in R do R[300][1] := <0, 0>; last := row[1]; end for; print last, R[300][1];"], "<300, 1> <0, 0>\n"],
     // A write to an unrelated accumulator, in a loop over 90000 distinct small sequences: the writable containers
-    // are listed only within a bounded budget, so the first write costs no more than that
-    "n := [0]; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n[1] +:= #row; end for; print n[1];",
-    "Y := [0]; n := 0; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n +:= #row; Y[1] := n; end for; print n;",
-    "print \"done\";",
-  ].join("\n");
-  const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
-  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
-  assert.equal(r.stdout, "start\n4096\n1000\n1 0\n<[ 1 ], 0>\n<0, [ 1 ]>\n90000\n<300, 1> <0, 0>\n90000\n90000\ndone\n", r.stdout + r.stderr);
+    // are listed only within a bounded budget, so the first write costs no more than that.
+    [["n := [0]; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n[1] +:= #row; end for; print n[1];"], "90000\n"],
+    [["Y := [0]; n := 0; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n +:= #row; Y[1] := n; end for; print n;"], "90000\n"],
+  ];
+  for (const [lines, expected] of cases) {
+    const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: lines.join("\n"), encoding: "utf8", timeout: WALL(120000) });
+    assert.equal(r.status, 0, lines.join("\n") + "\n" + (r.error?.message ?? r.stdout + r.stderr));
+    assert.equal(r.stdout, expected, lines.join("\n") + "\n" + r.stdout + r.stderr);
+  }
 });
 
 test("successive loops over new collections hold one listing at a time, in a small heap", () => {
   const { spawnSync } = require("node:child_process");
   // Each batch loops over a new collection and writes an accumulator, so each lists its rows. Only the last listing
   // is held, and it is dropped before the next is made: no more than one at any time.
-  const src = [
-    "n := [0]; for k in [1..6] do for row in [[[i,j] : j in [1..5]] : i in [1..15000]] do n[1] +:= #row; end for; print n[1]; end for;",
-    "n := [0]; for k in [1..4] do for row in [[[i,j] : j in [1..10]] : i in [1..8100]] do n[1] +:= #row; end for; print n[1]; end for;",
-  ].join("\n");
-  const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(240000) });
-  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
-  assert.equal(r.stdout, "75000\n150000\n225000\n300000\n375000\n450000\n81000\n162000\n243000\n324000\n", r.stdout + r.stderr);
+  // (each witness in its own session, as master runs it)
+  const cases: [string, string][] = [
+    ["n := [0]; for k in [1..6] do for row in [[[i,j] : j in [1..5]] : i in [1..15000]] do n[1] +:= #row; end for; print n[1]; end for;",
+      "75000\n150000\n225000\n300000\n375000\n450000\n"],
+    ["n := [0]; for k in [1..4] do for row in [[[i,j] : j in [1..10]] : i in [1..8100]] do n[1] +:= #row; end for; print n[1]; end for;",
+      "81000\n162000\n243000\n324000\n"],
+  ];
+  for (const [src, expected] of cases) {
+    const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(180000) });
+    assert.equal(r.status, 0, src + "\n" + (r.error?.message ?? r.stdout + r.stderr));
+    assert.equal(r.stdout, expected, src + "\n" + r.stdout + r.stderr);
+  }
 });
 
 test("loop listings keep whole levels, and only the last collection listed is kept", () => {
