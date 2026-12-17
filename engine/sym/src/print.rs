@@ -761,9 +761,10 @@ fn sage(e: &Expr) -> (String, u8) {
 }
 
 /// A side of a relation as Sage prints it: in parentheses when it is a
-/// non-integer rational, a non-real number other than I and -I, or a
-/// reciprocal 1/u (x == (1/2), x == (3*I), x == (I + 1), (1/x) == 2; but
-/// x == 2/x, x == -1/x, x == e^(-1) and x == 1.50000000000000 bare).
+/// non-integer rational, a non-real number other than I and -I, a float with
+/// a signed exponent, or a single reciprocal 1/u (x == (1/2), x == (3*I),
+/// x == (I + 1), (1/x) == 2, x == (1e+20); but x == 2/x, x == -1/x,
+/// x == 1/(x*y), x == e^(-1) and x == 1.50000000000000 bare).
 fn rel_side(e: &Expr) -> String {
     use num_traits::{One, Zero};
     let s = to_string(e);
@@ -775,9 +776,21 @@ fn rel_side(e: &Expr) -> String {
                 !(re.is_zero() && (im.is_one() || *im == -crate::num::Q::one()))
             }
         }
-        Kind::Num(Num::Float(_, im, _)) => *im != 0.0,
+        // a float in scientific notation with a signed exponent (Sage:
+        // x == (1.00000000000000e-20), x == (1e+20); x == 1.00000000000000e20 bare)
+        Kind::Num(Num::Float(_, im, _)) => *im != 0.0 || s.contains("e-") || s.contains("e+"),
+        Kind::Num(Num::Mp(_)) => s.contains("e-") || s.contains("e+"),
         Kind::Num(Num::Mpc(x)) => !x.im.is_zero(),
-        Kind::Pow(_, x) => x.is_minus_one() && s.starts_with("1/"),
+        // a single reciprocal, but not e^(-1), which Sage prints e^(-1)
+        Kind::Pow(b, x) => x.is_minus_one() && !b.is_const(Const::E) && s.starts_with("1/"),
+        // -1/(1 - y), printed 1/(y - 1): Sage's form of it is the reciprocal
+        // (y - 1)^(-1), in parentheses
+        Kind::Mul(v) => {
+            v.len() == 2
+                && v[0].is_minus_one()
+                && matches!(&v[1].kind, Kind::Pow(b, x) if x.is_minus_one() && !b.is_const(Const::E))
+                && s.starts_with("1/(")
+        }
         _ => false,
     };
     if wrap {
