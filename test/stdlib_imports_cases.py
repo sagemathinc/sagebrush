@@ -185,6 +185,145 @@ for label, timeout in (("nan", float("nan")), ("inf", float("inf")), ("str", "1"
     show("SimpleQueue item " + label, lambda: sq.get(timeout=timeout))
     while not sq.empty():
         sq.get_nowait()
+# (the timeout's conversion takes a subclass's value, not its overrides, and refuses an __index__ that isn't an int's
+# before the item is taken)
+class IndexReturns:
+    def __init__(self, v):
+        self.v = v
+
+    def __index__(self):
+        return self.v
+
+
+class IndexRaises:
+    def __init__(self, e):
+        self.e = e
+
+    def __index__(self):
+        raise self.e
+
+
+class IntIndex(int):
+    def __index__(self):
+        return -5
+
+
+class FloatOverrides(float):
+    def __abs__(self):
+        raise RuntimeError("abs!")
+
+    def __ne__(self, other):
+        return False
+
+    def __lt__(self, other):
+        raise RuntimeError("lt!")
+
+    def __float__(self):
+        raise RuntimeError("float!")
+
+
+import warnings
+for label, timeout in (("index float", IndexReturns(3.0)), ("index str", IndexReturns("1")),
+                       ("index None", IndexReturns(None)), ("index bool", IndexReturns(True)),
+                       ("index neg", IndexReturns(-1)), ("index 2**70", IndexReturns(2 ** 70)),
+                       ("index TypeError", IndexRaises(TypeError("own"))),
+                       ("index AttributeError", IndexRaises(AttributeError("attr"))),
+                       ("index ValueError", IndexRaises(ValueError("val"))), ("int subclass", IntIndex(0)),
+                       ("int subclass neg", IntIndex(-1)), ("float subclass", FloatOverrides(0.0)),
+                       ("float subclass neg", FloatOverrides(-1.0)), ("float subclass nan", FloatOverrides("nan")),
+                       ("float subclass big", FloatOverrides(1e300)), ("complex", 1j)):
+    sq.put(1)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        show("SimpleQueue timeout " + label, lambda: sq.get(timeout=timeout))
+    print("  kept", sq.qsize(), [type(w.message).__name__ for w in caught])
+    while not sq.empty():
+        sq.get_nowait()
+# (the timeout's own type decides, not the __class__ it reports; the TypeError names the type by its own __module__
+# and __qualname__, not a metaclass's, and has no context; a strict int subclass from __index__ is the
+# DeprecationWarning at get's caller, shown under the default filters)
+class PretendsFloat(int):
+    @property
+    def __class__(self):
+        return float
+
+
+class PretendsInt:
+    @property
+    def __class__(self):
+        return int
+
+    def __index__(self):
+        return 0
+
+
+class NoModule:
+    __module__ = None
+
+
+class AdvertisingMeta(type):
+    def __getattribute__(cls, name):
+        if name == "__module__":
+            return "advertised"
+        if name == "__qualname__":
+            return "Advertised"
+        return type.__getattribute__(cls, name)
+
+
+class MetaNamed(metaclass=AdvertisingMeta):
+    pass
+
+
+type.__setattr__(MetaNamed, "__module__", "actual")
+
+
+class IndexNone:
+    __index__ = None
+
+
+instance_index = IndexNone()
+instance_index.__dict__["__index__"] = lambda: 0
+for label, timeout in (("pretends float", PretendsFloat(0)), ("pretends int", PretendsInt()),
+                       ("module None", NoModule()), ("metaclass names", MetaNamed()),
+                       ("index None", IndexNone()), ("instance index", instance_index),
+                       ("index returns float", IndexReturns(3.0)), ("index raises TypeError", IndexRaises(TypeError("own")))):
+    sq.put(1)
+    try:
+        print("SimpleQueue type " + label, "->", repr(sq.get(timeout=timeout)))
+    except TypeError as e:
+        print("SimpleQueue type " + label, "!", e, "| context", repr(e.__context__), e.__suppress_context__)
+    print("  kept", sq.qsize())
+    while not sq.empty():
+        sq.get_nowait()
+with warnings.catch_warnings(record=True) as caught:
+    sq.put(1)
+    sq.get(timeout=IndexReturns(True))
+print("SimpleQueue default filters", [(type(w.message).__name__, w.filename == __file__, w.lineno) for w in caught])
+with warnings.catch_warnings():
+    warnings.simplefilter("error")
+    sq.put(1)
+    show("SimpleQueue warning as error", lambda: sq.get(timeout=IndexReturns(True)))
+    print("  kept", sq.qsize())
+    sq.get_nowait()
+# (the warning names the int subclass by type's own __name__, not a metaclass's that fails)
+class NamelessMeta(type):
+    @property
+    def __name__(cls):
+        raise AttributeError("name unavailable")
+
+
+class NamelessInt(int, metaclass=NamelessMeta):
+    pass
+
+
+sq.put(1)
+sq.put(2)
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    show("SimpleQueue nameless int subclass", lambda: sq.get(timeout=IndexReturns(NamelessInt(0))))
+print("  kept", sq.qsize(), [str(w.message)[:45] for w in caught])
+while not sq.empty():
+    sq.get_nowait()
 # (an int subclass returned by __index__ is its own value, whatever it overrides; CPython also warns of it)
 with warnings.catch_warnings():
     warnings.simplefilter("ignore", DeprecationWarning)
@@ -357,6 +496,66 @@ show("blake2s last_node", lambda: hashlib.blake2s(last_node=BadBool()))
 show("blake2b key view", lambda: hashlib.blake2b(key=memoryview(b"abcdef")[::2]))
 show("blake2s person view", lambda: hashlib.blake2s(person=memoryview(b"abcdef")[::2]))
 show("blake2b conversion first", lambda: hashlib.blake2b(digest_size=0, depth=2.0))
+# (blake2's types are final, and their constructors' argument errors name blake2b() or blake2s(), as the C module's)
+_blake2_kw = {name: 0 for name in ("digest_size", "key", "salt", "person", "fanout", "depth", "leaf_size", "node_offset",
+                                   "node_depth", "inner_size", "last_node", "usedforsecurity", "string")}
+for alg in (hashlib.blake2b, hashlib.blake2s):
+    n = alg.__name__
+    show(n + " subclass", lambda: type("B", (alg,), {}))
+    show(n + " subclass kw", lambda: type("B", (alg,), {}, x=1))
+    show(n + " unknown", lambda: alg(unknown=4))
+    show(n + " unknown first", lambda: alg(digest_sise=2, zz=1))
+    show(n + " unknown first 2", lambda: alg(zz=1, digest_sise=2))
+    for name in ("dat", "strin", "DATA", "Digest_Size", "lastnode", "ke", "a", "usedforsecurityy", "x" * 41):
+        show(n + " suggest " + name, lambda: alg(**{name: 1}))
+    # (a change of case costs 1, not 2: Daa and KEy; of two equally close names the first wins: dpath is data, not
+    # depth; derta is data)
+    for name in ("Daa", "KEy", "dpath", "derta"):
+        show(n + " suggest " + name, lambda: alg(**{name: 1}))
+    show(n + " positional", lambda: alg(b"", b"x"))
+    show(n + " positional unknown", lambda: alg(b"", b"x", zz=1))
+    show(n + " name and position", lambda: alg(b"", data=b"", zz=1))
+    show(n + " too many", lambda: alg(b"", **_blake2_kw, zz=1))
+    show(n + " too many keyword", lambda: alg(data=b"", **_blake2_kw, zz=1))
+    show(n + " new unknown", lambda: hashlib.new(n, unknown=1))
+    show(n + " __new__()", lambda: alg.__new__())
+    show(n + " __new__(5)", lambda: alg.__new__(5))
+    show(n + " __new__(object)", lambda: alg.__new__(object))
+    show(n + " __new__(alg)", lambda: alg.__new__(alg, b"abc", digest_size=8).hexdigest())
+    show(n + " data keyword", lambda: alg(data=b"abc", digest_size=8).hexdigest())
+    # (review round 1: final however it is a base, its hook untouched, its signature, UTF-8 suggestions, tp_names)
+    _Mixin = type("M", (), {"__init_subclass__": classmethod(lambda cls: None)})
+    show(n + " mixin subclass", lambda: type("C", (_Mixin, alg), {}))
+    show(n + " both bases", lambda: type("C", (alg, hashlib.blake2b if alg is hashlib.blake2s else hashlib.blake2s), {}))
+    show(n + " __init_subclass__()", lambda: alg.__init_subclass__())
+    show(n + " own __init_subclass__", lambda: "__init_subclass__" in alg.__dict__)
+    import inspect, types
+    show(n + " signature", lambda: str(inspect.signature(alg)))
+    show(n + " signature bind", lambda: list(inspect.signature(alg).bind(b"abc", digest_size=8).arguments))
+    show(n + " signature bind unknown", lambda: inspect.signature(alg).bind(unknown=1))
+    for name in ("kéy", "dÄta", "datä", "keé", "\ud800", "dat\ud800", "é" * 20, "x" * 20 + "é" * 11):
+        try:
+            alg(**{name: 1})
+        except TypeError as e:
+            print(n, "suggest", ascii(str(e)))
+    show(n + " __new__(other)", lambda: alg.__new__(hashlib.blake2b if alg is hashlib.blake2s else hashlib.blake2s))
+    show(n + " __new__(namespace)", lambda: alg.__new__(types.SimpleNamespace()))
+    show(n + " __new__(SimpleNamespace)", lambda: alg.__new__(types.SimpleNamespace))
+    _proxy = type("Proxy", (), {"__class__": property(lambda self: type)})()
+    show(n + " __new__(proxy)", lambda: alg.__new__(_proxy))
+    show(n + " instance attribute", lambda: alg().nope)
+    # (review round 2: the signature without following __wrapped__, getfullargspec, __new__ unwrapped and its own)
+    show(n + " signature nofollow", lambda: str(inspect.signature(alg, follow_wrapped=False)))
+    show(n + " signature nofollow bind", lambda: list(inspect.signature(alg, follow_wrapped=False).bind(b"abc", digest_size=8).arguments))
+    show(n + " signature nofollow bind unknown", lambda: inspect.signature(alg, follow_wrapped=False).bind(unknown=1))
+    show(n + " getfullargspec", lambda: inspect.getfullargspec(alg))
+    show(n + " unwrap __new__", lambda: inspect.unwrap(alg.__new__)(alg, b"abc", digest_size=8).hexdigest())
+    show(n + " __new__ signature", lambda: str(inspect.signature(alg.__new__)))
+    show(n + " __new__ type", lambda: type(alg.__new__).__name__)
+# (review round 2: each base in turn, a layout conflict before a later base that is no base type)
+for _bases in ((list, dict, types.UnionType), (list, tuple, types.UnionType), (list, types.UnionType, dict),
+               (list, dict, hashlib.blake2b), (list, hashlib.blake2b, dict), (dict, set, hashlib.blake2s)):
+    show("bases " + ", ".join(b.__name__ for b in _bases), lambda: type("C", _bases, {}))
 print(hashlib.blake2b(b"abc").hexdigest())
 # (ast's constructors: defaults, a field given twice, too many)
 show("List", lambda: ast.literal_eval(ast.List()))

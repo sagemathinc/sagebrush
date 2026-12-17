@@ -207,6 +207,19 @@ try {
       await d.removeEntry("g");
       err = await fails(() => later.arrayBuffer());
       check(err?.name === "NotFoundError" && later.size === 4, "…read after its entry is removed: NotFoundError, its size kept: " + err?.name + ", " + later.size);
+      {
+        // (a slice put into a new Blob gives its bytes and keeps its content type)
+        const p = await d.getFileHandle("p", { create: true });
+        { const w = await p.createSyncAccessHandle(); w.write(new Uint8Array([1, 2, 3, 4, 5]), { at: 0 }); w.close(); }
+        const sl = (await p.getFile()).slice(1, 4, "text/plain"), got = [...new Uint8Array(await new Blob([sl]).arrayBuffer())];
+        check(JSON.stringify(got) === "[2,3,4]" && sl.type === "text/plain", "a slice put into a new Blob: its bytes, and the slice keeps its content type: " + JSON.stringify(got) + " " + JSON.stringify(sl.type));
+        const whole = await p.getFile(), zipSlice = whole.slice(0, 5, "application/zip");
+        check(new Blob([zipSlice]).type === "" && new Blob([sl]).type === "", "…but a Blob made of a slice has no type of its own (\"\", as Chromium's): " + JSON.stringify(new Blob([zipSlice]).type));
+        check(whole.slice(0, 2, "text/\u00e9").type === "" && whole.slice(0, 2, "text/plain\n").type === "" && whole.slice(0, 2, "TEXT/Plain").type === "text/plain", "a slice's type: one with characters outside printable ASCII is \"\", the rest lowercased");
+        const frac = whole.slice(1.5, 3.8);
+        check(frac.size === 2 && JSON.stringify([...new Uint8Array(await frac.arrayBuffer())]) === "[3,4]", "slice offsets as Web IDL converts them (rounded half to even): slice(1.5, 3.8) is [3,4], size 2: " + frac.size + " " + JSON.stringify([...new Uint8Array(await frac.arrayBuffer())]));
+        await d.removeEntry("p");
+      }
       err = await fails(() => laterPart.arrayBuffer());
       check(err?.name === "NotFoundError" && laterPart.size === 3, "…and a slice taken before the removal, read after it: NotFoundError: " + err?.name);
 
@@ -230,6 +243,18 @@ try {
         w1.terminate(); w2.terminate();
       }
       check(exactlyOne === TRIALS, "two workers asking for one file's handle at once: exactly one gets it, the other NoModificationAllowedError, " + exactlyOne + " of " + TRIALS);
+      // (a worker busy with its own handle keeps it: 650 ms of synchronous writes, another handle asked for at 310 ms)
+      {
+        const busy = await spawn();
+        const opened = await ask(busy, { op: "open", name: "race" });
+        const done = ask(busy, { op: "busy", ms: 650 });
+        await new Promise((r) => setTimeout(r, 310));
+        err = await fails(async () => (await (await d.getFileHandle("race")).createSyncAccessHandle()).close());
+        const r = await done;
+        check(opened.ok && r.ok && r.writes > 0 && err?.name === "NoModificationAllowedError", "a worker writing synchronously on its handle for 650 ms keeps it: another asked at 310 ms gets NoModificationAllowedError: " + (err?.name ?? "granted") + " (" + r.writes + " writes)");
+        await ask(busy, { op: "close" });
+        busy.terminate();
+      }
       // (a worker terminated while holding a handle: released, so the file can be opened and removed again)
       const holder = await spawn();
       const held = await ask(holder, { op: "open", name: "race" });

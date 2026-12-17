@@ -4,6 +4,16 @@
   "owner": "finite fields + configuration",
   "row": "inv-1"
  },
+ "lib/_sage_ff.py ::  :: _DEC_EXP_MAX = 10**6 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "polynomial strings",
+  "reason": "a decimal literal's exponent in a polynomial string is bounded (10^6) before any number is made: 1e-999999999 built a 3.3-Gbit power; refused through the memory guard (ENGINE review of #11295)"
+ },
  "lib/_sage_ff.py ::  :: import _limits #0": {
   "class": "3",
   "owner": "finite fields + configuration",
@@ -72,6 +82,36 @@
  "lib/_sage_ff.py :: Polynomial_ff.splitting_field :: most EMBED_MAX elements (ff.embed_max, unlimited by default) checked on #0": {
   "class": "none",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ff.py :: _eval_str.dec :: _DEC_EXP_MAX // 2, \"a decimal in a polynomial string\", fixed=True) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "polynomial strings",
+  "reason": "a decimal literal's exponent in a polynomial string is bounded (10^6) before any number is made: 1e-999999999 built a 3.3-Gbit power; refused through the memory guard (ENGINE review of #11295)"
+ },
+ "lib/_sage_ff.py :: _eval_str.dec :: m.group(2) is not None and abs(int(m.group(2))) > _DEC_EXP_MAX): #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "polynomial strings",
+  "reason": "a decimal literal's exponent in a polynomial string is bounded (10^6) before any number is made: 1e-999999999 built a 3.3-Gbit power; refused through the memory guard (ENGINE review of #11295)"
+ },
+ "lib/_sage_ff.py :: _eval_str.power :: except (ValueError, ArithmeticError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "polynomial strings",
+  "reason": "a fractional power of a constant without an exact root in the ring falls through to Sage's TypeError; refuses nothing for size"
+ },
+ "lib/_sage_ff.py :: _eval_str.power :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "polynomial strings",
+  "reason": "a fractional power of a constant without an exact root in the ring falls through to Sage's TypeError; refuses nothing for size"
  },
  "lib/_sage_ff.py :: _ff_bounded :: return lambda: NotImplementedError(\"%s of elements of %r and %r is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, A, B, _ffsub().embed_max_text(), _ffsub().work_clause())) #0": {
   "class": "3",
