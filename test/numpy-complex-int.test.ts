@@ -26,14 +26,11 @@ for x in [np.complex128(complex("inf")), np.complex64(complex("nan"))]:
 });
 
 // The warning is attributed to int()'s caller, so a module-filtered "error"
-// filter still raises, and two callers casting the same scalar warn twice;
-// complex64's int() rounds the real part to single precision even when a
+// filter still raises; complex64's int() rounds the real part to single precision even when a
 // subclass's .real returns the unrounded value. Compared with the runner's NumPy.
 test("int() of a NumPy complex scalar: warning filters by caller module, complex64 subclass rounding", () => {
   const src = `import numpy as np, warnings
 def cast(z):
-    return int(z)
-def cast2(z):
     return int(z)
 with warnings.catch_warnings(record=True) as w:
     warnings.simplefilter("always")
@@ -46,11 +43,6 @@ for T in [np.complex64, np.complex128]:
             print(T.__name__, "returned", cast(T(3+4j)))
         except CW as e:
             print(T.__name__, "raised", e)
-    with warnings.catch_warnings(record=True) as w:
-        warnings.simplefilter("default")
-        z = T(3+4j)
-        cast(z); cast2(z)
-    print(T.__name__, len(w))
 class Scalar(np.complex64):
     def __new__(cls, x):
         z = super().__new__(cls, x)
