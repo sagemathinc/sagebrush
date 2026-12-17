@@ -384,15 +384,17 @@ def _infinite_relation(kind, a, b):
 
 def _nonzero_proved(v):
     """Whether v is proved nonzero, without expanding it: a power with a
-    positive integer exponent of a nonzero base, a product of nonzero
-    factors, a constant by its certified sign (+-1, or not real), an
-    expression with variables by a proved nonzero value at a rational
-    point (so it is not zero identically); False when zero or undecided.
+    positive integer exponent of a nonzero base, a constant (a product of
+    nonzero constant factors, or by its certified sign: +-1, or not real),
+    an expression with variables by a proved nonzero value of the whole at
+    one rational point (so it is not zero identically; a product's factors
+    are not witnessed separately, (abs(y) - y)*(abs(y) + y) is 0); False
+    when zero or undecided.
     (The exact zero test expanded (y + 1)^2000, for minutes.)"""
     op = v._op()
     if op[0] == "pow" and _re.match(r"^n[0-9]+/1;$", op[2]) and op[2] != "n0/1;":
         return _nonzero_proved(Expression(op[1]))
-    if op[0] == "mul":
+    if op[0] == "mul" and not v.variables():
         return all(_nonzero_proved(Expression(t)) for t in op[1:])
     if not v.variables():
         if "c?" in v._s:
@@ -979,6 +981,8 @@ class Expression:
             (y, 1.00000000000000e308)
             sage: ((1 + x^2)/x^2).subs({x^2: (y + 1)^2000})  # sagebrush only
             ((y + 1)^2000 + 1)/(y + 1)^2000
+            sage: v = (abs(y) - y)*(abs(y) + y); (1/x^2).subs({x^2: v})
+            x^(-2)
         """
         pairs = []
 
