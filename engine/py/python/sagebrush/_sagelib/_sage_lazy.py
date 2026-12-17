@@ -12,8 +12,9 @@ where that slot still holds this stub: a user's own assignment is never
 overwritten.  A stub saved under another name before that (P = Partitions)
 stays a stub that delegates, so `P is Partitions` is False afterwards.
 
-Before resolution type(stub) is LazyImport, and a stub as the first
-argument of issubclass is not a class (TypeError).  A failed import or
+Before resolution type(stub) is LazyImport.  A stub as the first argument
+of issubclass is taken through its target's __bases__ (CPython's class-like
+rule), which resolves it.  A failed import or
 attribute raises its own error and caches nothing; the next use tries
 again.  bind() keeps the newest _KEEP session namespaces (a dict can't be
 weakly referenced); an older session's stubs still work, by delegation."""

@@ -2,6 +2,7 @@
 // nodes (textures, cached file contents and cyclic links never go through JSON).
 import * as THREE from "three";
 import { render as markdown } from "../../markdown.ts";
+import { cayley } from "./cayley.ts";
 import { editor } from "./code.ts";
 import { copyOwn, type WriteSpace } from "./files.ts";
 import { checkSpace, jsonSize, LIMITS } from "./read.ts";
@@ -113,7 +114,7 @@ export function editSpace(root: HTMLElement, view) {
     if (!active) return;
     menu(false);
     const n = node(), e = edges()[edge];
-    part("text").disabled = !n || !["note", "code", "plot3d"].includes(n.kind) || !!n.cell;
+    part("text").disabled = !n || !["note", "code", "plot3d", "math"].includes(n.kind) || !!n.cell;
     part("link").disabled = !n || doc.nodes.length < 2;
     part("link").setAttribute("aria-pressed", String(linking));
     part("link").textContent = linking ? "Cancel link" : "Link";
@@ -175,7 +176,7 @@ export function editSpace(root: HTMLElement, view) {
     let carried = false;
     const nodes = next.nodes.map(n => {
       const same = current.get(n.id);
-      const candidates = [runs.get(n), same && same.text === n.text && same.lang === n.lang ? runs.get(same) : undefined];
+      const candidates = [runs.get(n), same && same.text === n.text && same.lang === n.lang && same.code === n.code && same.mode === n.mode ? runs.get(same) : undefined];
       const run = candidates.reduce((a, c) => c && (!a || c.ranAt > a.ranAt) ? c : a, undefined);
       if (!run || (n.ranAt != null && run.ranAt <= n.ranAt)) return n;
       const saved = { ...n };
@@ -230,7 +231,9 @@ export function editSpace(root: HTMLElement, view) {
     // Discard old displays before merging any output computed for the new program.
     const old = nodes[i];
     nodes[i] = { ...old };
-    const changed = ("text" in patch && patch.text !== old.text) || ("lang" in patch && patch.lang !== old.lang);
+    const changed = old.kind === "math"
+      ? ("code" in patch && patch.code !== old.code) || ("mode" in patch && patch.mode !== old.mode)
+      : ("text" in patch && patch.text !== old.text) || ("lang" in patch && patch.lang !== old.lang);
     if (view.runnable(old) && (changed || "output" in patch)) clearOutput(nodes[i]);
     Object.assign(nodes[i], patch);
     return commit({ ...doc, nodes }, i, message, draw, request);
@@ -279,7 +282,9 @@ export function editSpace(root: HTMLElement, view) {
     const prefix = kind === "note" ? "Note " : "Code ";
     const titles = new Set(doc.nodes.map((n) => n.title));
     while (titles.has(prefix + k)) k++;
-    const n = { id: newId(kind), kind, title: prefix + k, text: "", ...(kind === "code" ? { lang: "python" } : {}) };
+    const n = kind === "math"
+      ? { id: newId(kind), kind, title: "Cayley cubic", code: cayley, mode: "sage", resolution: 40, budget: 20 }
+      : { id: newId(kind), kind, title: prefix + k, text: "", ...(kind === "code" ? { lang: "python" } : {}) };
     placeNew(n);
   }
   function placeNew(n, position?: [number, number, number], request?: symbol) {
@@ -304,6 +309,7 @@ export function editSpace(root: HTMLElement, view) {
   }
   part("add").onclick = () => menu(!!kinds.hidden);
   part("note").onclick = () => add("note");
+  part("math").onclick = () => add("math");
   part("code").onclick = () => add("code");
 
   function move([x, z]: Point) {
@@ -392,7 +398,7 @@ export function editSpace(root: HTMLElement, view) {
   dialog.addEventListener("keydown", (e) => e.stopPropagation());
   dialog.oninput = () => { changed = true; status(); };
   function compose(copy = false) {
-    const n = node(), note = n?.kind === "note", shown = view.nodes[index];
+    const n = node(), note = n?.kind === "note", math = n?.kind === "math", shown = view.nodes[index];
     part("kind").textContent = copy ? "Save a copy in your files" : note ? "Markdown" : "Code";
     name.setAttribute("aria-label", copy ? "File name" : "Title");
     name.value = copy ? (file.split("/").pop() || "My space").replace(/\.space\.json$/i, "") + " copy" : n.title ?? n.id;
@@ -418,9 +424,9 @@ export function editSpace(root: HTMLElement, view) {
       value = () => ta.value;
       ta.focus();
     } else if (!copy) {
-      lang.replaceChildren(...view.languages.map((l) => new Option(l, l)));
+      lang.replaceChildren(...(math ? ["sage", "python"] : view.languages).map((l) => new Option(l, l)));
       lang.value = view.language(shown);
-      const ed = editor(draft, { value: shown.text, lang: lang.value, onRun: () => form.requestSubmit(), onChange: () => { changed = true; status(); } });
+      const ed = editor(draft, { value: math ? shown.code : shown.text, lang: lang.value, onRun: () => form.requestSubmit(), onChange: () => { changed = true; status(); } });
       draft.querySelector("textarea")!.setAttribute("aria-label", "Code");
       lang.onchange = () => { ed.lang = lang.value; };
       value = () => ed.value;
@@ -431,8 +437,8 @@ export function editSpace(root: HTMLElement, view) {
       if (loading) return;
       if (copy) { void persist(name.value.trim()); return; }
       const patch = { title: name.value,
-        ...(value() !== (shown.text ?? "") ? { text: value() } : {}),
-        ...(!note && lang.value !== view.language(shown) ? { lang: lang.value } : {}) };
+        ...(value() !== ((math ? shown.code : shown.text) ?? "") ? { [math ? "code" : "text"]: value() } : {}),
+        ...(!note && lang.value !== view.language(shown) ? { [math ? "mode" : "lang"]: lang.value } : {}) };
       if (Object.entries(patch).every(([key, v]) => n[key] === v) || replace(index, patch, "Text updated")) dismiss();
     };
   }
@@ -563,7 +569,7 @@ export function editSpace(root: HTMLElement, view) {
       loading = on;
       if (on) stopDrag(false);
       tools.inert = dialog.inert = part("overlay").inert = part("patterns").inert = on;
-      toggle.disabled = part("add").disabled = part("note").disabled = part("code").disabled = apply.disabled = on;
+      toggle.disabled = part("add").disabled = part("note").disabled = part("code").disabled = part("math").disabled = apply.disabled = on;
       part("add").textContent = on ? "loading…" : "+ Add";
       apply.textContent = on ? "loading…" : preview.hidden && lang.hidden ? "Create" : "Apply";
       status();
@@ -618,6 +624,9 @@ export function editSpace(root: HTMLElement, view) {
     code(i, n, modeChanged = false) {
       if (loading) return false;
       if (!doc || toggle.hidden) return;
+      if (doc.nodes[i]?.kind === "math") {
+        return replace(i, modeChanged ? { mode: n.mode } : { code: n.code }, "", false);
+      }
       const patch = modeChanged ? { lang: n.lang } : { text: n.text };
       if (i < 0) {
         const j = doc[programs]?.findIndex(p => p.id === n.id) ?? -1;

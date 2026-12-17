@@ -13,6 +13,26 @@ _LISTED_BUILTINS = frozenset(n + r for n in (
     "vanimo", "viridis") for r in ("", "_r"))
 
 
+_forward_seen = None
+
+
+class _watch_forward:
+    """while a colormap's own call runs on scatter's stand-in values: .hit, whether it reached Colormap's call"""
+
+    def __init__(self):
+        self.hit = False
+
+    def __enter__(self):
+        global _forward_seen
+        self.prev, _forward_seen = _forward_seen, self
+        return self
+
+    def __exit__(self, *exc):
+        global _forward_seen
+        _forward_seen = self.prev
+        return False
+
+
 class Colormap:
     # (the colors set for NaN ("bad"), below the range ("under") and above it ("over"); None: matplotlib's defaults,
     # the first entry and the last; and the table with its extremes, made at the first use (None: not yet))
@@ -44,6 +64,8 @@ class Colormap:
 
     def __call__(self, x, alpha=None, bytes=False):
         import numpy as np
+        if _forward_seen is not None:
+            _forward_seen.hit = True
         tab = self._exact()
         if tab is None:
             tab = self._table()
@@ -974,6 +996,10 @@ def to_rgba_array(c, alpha=None):
     else:
         rgba = np.array([to_rgba(cc) for cc in c])
     if alpha is not None:
+        al = np.asarray(alpha, dtype=float)
+        if al.ndim == 1 and al.size not in (1, len(rgba)):
+            # (NumPy's own message for this assignment, as matplotlib's to_rgba_array raises it)
+            raise ValueError("could not broadcast input array from shape (%d,) into shape (%d,)" % (al.size, len(rgba)))
         rgba[:, 3] = alpha
         if seq:  # (an explicit alpha does not make 'none' visible)
             for i, cc in enumerate(c):
