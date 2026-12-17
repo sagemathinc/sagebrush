@@ -526,6 +526,18 @@ class RationalField(_Ring, _parents.Parent):
         Traceback (most recent call last):
         ...
         TypeError: unable to convert '1/0' to a rational
+
+    Known difference from Sage, by ruling: an element of Z/nZ or of a finite
+    field has no rational value (GF(5)(4) is also -1 and 9), so QQ refuses it
+    where Sage 10.10 gives its representative 4; lift() gives that integer::
+
+        sage: try:  # sagebrush only
+        ....:     QQ(GF(5)(4))
+        ....: except TypeError:
+        ....:     print("TypeError")
+        TypeError
+        sage: QQ(GF(5)(4).lift()), QQ(Zmod(6)(5).lift())
+        (4, 5)
     """
 
     def __reduce__(self):

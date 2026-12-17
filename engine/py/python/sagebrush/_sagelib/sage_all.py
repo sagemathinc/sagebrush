@@ -815,6 +815,13 @@ class Rational(_Fraction):
         sage: import math; q = QQ(2^53 + 1)
         sage: math.floor(q) == math.ceil(q) == q.floor() == 2^53 + 1
         True
+
+    Python's format() of a rational formats its exact value, as Python's
+    Fraction does. Known difference from Sage, by ruling (agents expect
+    Python's format to work on a rational): Sage 10.10 raises TypeError::
+
+        sage: format(3/7, '.3f'), f"{-2/3:.2%}"  # sagebrush only
+        ('0.429', '-66.67%')
     """
 
     __slots__ = ()
