@@ -124,3 +124,218 @@ def _exact_sign_capped(d):
         return None
     finally:
         _sage_qqbar._degree_cap = old
+
+# ------------------------------------------------------------------ solve's kernel method
+# (solve(..., algorithm='maxima') and the refusal of a wrong []: lib/_sage_expr.py's solve imports this module
+# lazily, so this code is outside Sage mode's start)
+
+import re as _re
+from fractions import Fraction as _Fraction
+import _sage_expr as _E
+from _sage_expr import (Solution, _var_name, _sym_s, _one, _to_s, _call, _decide, _expr, _solve_full, solve,
+                        _generic, _assume_on, _satisfies, _special_branch, _fresh_family_name, _zero3)
+
+
+_SAGE_INVERSE = {"fun:sin": "arcsin", "fun:cos": "arccos", "fun:tan": "arctan",
+                 "fun:sinh": "arcsinh", "fun:cosh": "arccosh", "fun:tanh": "arctanh",
+                 "fun:arcsin": "sin", "fun:arccos": "cos", "fun:arctan": "tan"}
+
+
+def _sage_principal(eq, x, sols):
+    """algorithm='maxima': Sage's answer from the complete one: generic
+    solutions, or principal ones by the kernel method (_sage_kernel), a
+    product factor by factor, else the equation; roots ruled out by the
+    assumptions dropped."""
+    v = Expression(_sym_s(_var_name(x))) if isinstance(x, str) else x
+    unresolved = any(str(s.lhs()) != str(v) for s in sols)
+    if not unresolved and not any(isinstance(s, Solution) and s._params for s in sols):
+        return [s for s, _ in _generic(sols, eq)]
+    r = _sage_kernel(eq, v)
+    if r is None and eq.rhs()._s == _to_s(0) and eq.lhs()._op()[0] == "mul":
+        r, seen = [], set()
+        for c in eq.lhs()._op()[1:]:
+            c = Expression(c)
+            if _var_name(v) not in c._names():
+                continue
+            for t in solve(c == 0, v, algorithm="maxima"):
+                if str(t) not in seen:
+                    seen.add(str(t))
+                    r.append(t)
+    if r is None:
+        return [eq]
+    if _E._ASSUMPTIONS:
+        names = [_var_name(v)]
+        kept = []
+        for t in r:
+            if str(t.lhs()) != str(v):
+                kept.append(t)
+                continue
+            a = _assume_on([Solution(t._s)], names)
+            if a is not None and _satisfies(a):
+                kept.append(t)
+        r = kept
+    return r
+
+
+def _log_principal(r):
+    """log(r) as Sage's solve prints it: q*log(b) for a rational power b^q,
+    I*pi + log(-r) for a negative rational, k*log(b) for an integer b^k."""
+    op = r._op()
+    if op[0] == "rational":
+        try:
+            q = _Fraction(str(r))
+        except (ValueError, ZeroDivisionError):
+            q = None
+        if q is not None and q < 0:
+            return Expression("z0/1;1/1;") * Expression("cp") + _log_principal(Expression(_to_s(-q)))
+        if q is not None and q.denominator == 1 and q > 3:
+            n = int(q)
+            for k in range(n.bit_length(), 1, -1):
+                b = round(n ** (1.0 / k))
+                for c in (b - 1, b, b + 1):
+                    if c > 1 and c ** k == n:
+                        return Expression(_to_s(k)) * _one("fun", "log", _to_s(c))
+    if op[0] == "pow":
+        b, q = Expression(op[1]), Expression(op[2])
+        if b._op()[0] == "rational" and q._op()[0] == "rational" and _decide(b > 0) is True:
+            return q * _one("fun", "log", b._s)
+    return _one("fun", "log", r._s)
+
+
+def _log_base(r, b):
+    """log(r)/log(b), exact where r is a rational power of b (8 and 2: 3)."""
+    if b._s == "ce":
+        return _log_principal(r)
+    w = _log_principal(r) / _one("fun", "log", b._s)
+    if r._op()[0] == "rational" and b._op()[0] == "rational":
+        try:
+            fr, fb = _Fraction(str(r)), _Fraction(str(b))
+        except (ValueError, ZeroDivisionError):
+            return w
+        if fr > 0 and fb > 0 and fb != 1:
+            import math
+            k = _Fraction(math.log(fr) / math.log(fb)).limit_denominator(64)
+            if _call("is_zero", (b ** k - r)._s)[0] == "1":
+                return Expression(_to_s(k))
+    return w
+
+
+def _verified(eq, x, sols):
+    """(proved, undecided) explicit solutions of eq, three-valued (_zero3)."""
+    z = eq.lhs() - eq.rhs()
+    v = _expr(x)
+    yes, maybe = [], []
+    for s in sols:
+        if str(s.lhs()) != str(v) or s.rhs().variables():
+            continue
+        try:
+            t = _zero3(z.subs({v: s.rhs()}))
+        except (ValueError, ZeroDivisionError, ArithmeticError, TypeError):
+            t = None
+        if t is True:
+            yes.append(s)
+        elif t is None:
+            maybe.append(s)
+    return yes, maybe
+
+
+def _sage_kernel(eq, v, complete=False):
+    """Principal solutions of eq as a polynomial in one kernel h(u) of v (sin,
+    exp, b^u, ...), or None; powers b^(k*v + c) as t = b^v (several, or one
+    with c = 0 and k > 1); u == h^-1(root) solved recursively; a root 0 of
+    b^v skipped; complete=True: every branch of the logarithm."""
+    xn = _var_name(v)
+    z = eq.lhs() - eq.rhs()
+    kern = []
+
+    def walk(e):
+        op = e._op()
+        if xn not in e._names():
+            return True
+        k = op[0]
+        if k in _SAGE_INVERSE and len(op) == 2:
+            kern.append(e)
+            return True
+        if k == "pow" and xn in Expression(op[2])._names() and xn not in Expression(op[1])._names():
+            kern.append(e)
+            return True
+        if k in ("add", "mul") or (k == "pow" and xn not in Expression(op[2])._names()):
+            return all(walk(Expression(c)) for c in op[1:])
+        return False
+
+    if not walk(z) or not kern:
+        return None
+    taken = set(eq._names()) | _E._SYM_NAMES
+    tn = "_sage_kernel_t"
+    while tn in taken:
+        tn += "_"
+    t = Expression(_sym_s(tn))
+    ops = [k._op() for k in kern]
+    rep, base, inv, power = None, None, None, False
+    if all(o[0] == "pow" for o in ops) and len(set(o[1] for o in ops)) == 1:
+        # powers of one base b: t = b^v when every exponent is k*v + c, k an integer
+        b = Expression(ops[0][1])
+        lin = []
+        for o in ops:
+            u = Expression(o[2])
+            a = u.diff(v)
+            c = u - a * v
+            if xn in a._names() or xn in c._names() or not str(a).lstrip("-").isdigit() or str(a) == "0":
+                lin = None
+                break
+            lin.append((a, c))
+        distinct = len(set(k._s for k in kern)) > 1
+        if lin is not None and (distinct or (str(lin[0][1]) == "0" and int(str(lin[0][0])) > 1)):
+            rep = {k: _one("pow", b._s, c._s) * t ** a for k, (a, c) in zip(kern, lin)}
+            base, power = v, True
+            inv = lambda r, b=b: _log_base(r, b)
+    if rep is None:
+        if len(set(k._s for k in kern)) != 1:
+            return None
+        k, o = kern[0], ops[0]
+        rep = {k: t}
+        if o[0] == "pow":
+            base, b = Expression(o[2]), Expression(o[1])
+            inv = lambda r, b=b: _log_base(r, b)
+            power = True
+        else:
+            base = Expression(o[1])
+            inv = lambda r, f=_SAGE_INVERSE[o[0]]: _one("fun", f, r._s)
+    p = z.subs(rep)
+    if xn in p._names():
+        return None
+    roots = []
+    for s in _solve_full(p == 0, t):
+        # a root valid for generic parameters (t == b/a if a != 0) counts; a
+        # branch for a special parameter value (a == 0) is left out
+        if isinstance(s, Solution) and any(_special_branch(c, s._params) for c in s._conds):
+            continue
+        if str(s.lhs()) != str(t) or (isinstance(s, Solution) and (s._params or any(c._op()[0] != "rel:Ne" for c in s._conds))):
+            return None
+        roots.append(s.rhs())
+    if complete and not (power and str(base) == xn):
+        return None
+    out = []
+    for r in roots:
+        if power and _call("is_zero", r._s)[0] == "1":
+            continue
+        w = inv(r)
+        if complete:
+            # every branch of the logarithm: + 2*pi*I*z/log(b), z an integer
+            # (exp(x) == 2: x == 2*I*pi*z1 + log(2), as Sage's to_poly_solve)
+            taken = set(eq._names()) | _E._SYM_NAMES
+            zn = _fresh_family_name(taken)
+            _E._FAMILY_INTEGERS.add(zn)
+            _E._SYM_NAMES.add(zn)
+            zz = Expression(_sym_s(zn))
+            step = 2 * Expression("z0/1;1/1;") * Expression("cp") * zz
+            if b._s != "ce":
+                step = step / _one("fun", "log", b._s)
+            w = w + step
+        if str(base) == xn:
+            out.append(_one("rel", "==", v._s, w._s))
+            continue
+        for s in solve(base == w, v, algorithm="maxima"):
+            if str(s) not in {str(o) for o in out}:
+                out.append(s)
+    return out

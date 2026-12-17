@@ -129,11 +129,6 @@
   "owner": "Sage kernel",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
  },
- "lib/_sage_expr.py :: _log_base :: k = _Fraction(math.log(fr) / math.log(fb)).limit_denominator(64) #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
- },
  "lib/_sage_expr.py :: _mp_call_value :: or NotImplementedError.\"\"\" #0": {
   "class": "none",
   "owner": "sage kernel",
@@ -223,35 +218,10 @@
   "owner": "Sage kernel",
   "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
  },
- "lib/_sage_expr.py :: _root_mult :: NotImplementedError: solve: the multiplicity of x == 0 is not determined #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
- },
  "lib/_sage_expr.py :: _root_mult :: raise NotImplementedError(\"solve: the multiplicity of %s is not determined\" % s) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "solve refuses a multiplicity it can't determine (an unsupported case, not a cap)"
- },
- "lib/_sage_expr.py :: _sage_kernel :: for s in solve(base == w, v, algorithm=\"maxima\"): #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
- },
- "lib/_sage_expr.py :: _sage_kernel :: powers of t = b^v, as Maxima reads them, when there are several, or one #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
- },
- "lib/_sage_expr.py :: _sage_principal :: \"\"\"Sage's answer for one equation in x (algorithm='maxima') from #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
- },
- "lib/_sage_expr.py :: _sage_principal :: for t in solve(c == 0, v, algorithm=\"maxima\"): #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
  },
  "lib/_sage_expr.py :: _solve_full :: raise NotImplementedError(\"solve: inequalities without an equation\") #0": {
   "class": "coverage",
@@ -328,10 +298,10 @@
   "owner": "Sage kernel",
   "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
  },
- "lib/_sage_expr.py :: solve :: elif alg != \"maxima\" and any(str(s.lhs()) != str(x) for s in out) and _sage_kernel(eq, _expr(x), complete=True): #0": {
+ "lib/_sage_expr.py :: solve :: elif alg != \"maxima\" and any(str(s.lhs()) != str(x) for s in out) and _sage_expr_more._sage_kernel(eq, _expr(x), complete=True): #0": {
   "class": "none",
   "owner": "Sage kernel",
-  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+  "reason": "matched text (Maxima, limit_denominator, algorithm=maxima) that refuses nothing"
  },
  "lib/_sage_expr.py :: solve :: elif alg == \"maxima\": #0": {
   "class": "none",

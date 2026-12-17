@@ -6450,6 +6450,7 @@ def solve(f, *args, **kw):
         sage: solve(x*y + 3 == 7, y, conditions=True)  # sagebrush only
         [y == 4/x if x != 0]
     """
+    import _sage_expr_more   # (the kernel method, lazily: it is outside Sage mode's start)
     alg = kw.pop("algorithm", None)
     if kw.pop("to_poly_solve", None) == "force":
         alg = None
@@ -6490,7 +6491,7 @@ def solve(f, *args, **kw):
         # [] says there is no solution: refused when the kernel method finds
         # one that checks (the engine's [] for sin(sqrt(x)) == 1/2 was
         # wrong): the principal ones for 'maxima', else the equation unsolved
-        found, maybe = _verified(eq, x, _sage_kernel(eq, _expr(x)) or [])
+        found, maybe = _sage_expr_more._verified(eq, x, _sage_expr_more._sage_kernel(eq, _expr(x)) or [])
         if alg == "maxima" and found and not maybe:
             new = [(s, _root_mult(eq, x, s) if mu else 1) for s in found]
         elif found or maybe:
@@ -6501,11 +6502,11 @@ def solve(f, *args, **kw):
             new = []
     elif all(_plain(s) and str(s.lhs()) == str(x) for s in out):
         new = [(s, m) for s, m in zip(out, mults)]
-    elif alg != "maxima" and any(str(s.lhs()) != str(x) for s in out) and _sage_kernel(eq, _expr(x), complete=True):
+    elif alg != "maxima" and any(str(s.lhs()) != str(x) for s in out) and _sage_expr_more._sage_kernel(eq, _expr(x), complete=True):
         # unresolved, but a polynomial in b^x: every branch of the logarithm
-        new = [(s, 1) for s in _sage_kernel(eq, _expr(x), complete=True)]
+        new = [(s, 1) for s in _sage_expr_more._sage_kernel(eq, _expr(x), complete=True)]
     elif alg == "maxima":
-        new = [(s, _root_mult(eq, x, s) if mu else 1) for s in _sage_principal(eq, x, out)]
+        new = [(s, _root_mult(eq, x, s) if mu else 1) for s in _sage_expr_more._sage_principal(eq, x, out)]
     else:
         new = _generic(out, eq, mults)
     sols = [s for s, _ in new]
@@ -6524,9 +6525,7 @@ _FAMILY_INTEGERS = set()   # the names of those variables, integers (is_integer)
 
 
 def _fresh_family_name(taken):
-    """A new name z<k>: not a name of the equation, the assumptions or the
-    session's symbols, nor a name bound in the session's namespace (z1 = 42
-    stays 42: the variable is not injected there)."""
+    """A new z<k> free in taken and not bound in __main__ (not injected)."""
     try:
         import __main__
         bound = set(vars(__main__))
@@ -6541,8 +6540,7 @@ def _fresh_family_name(taken):
 
 
 def _special_branch(c, params):
-    """Whether condition c pins a parameter to a special value (a == 0): an
-    equation without functions and without the family's integer parameters."""
+    """Whether c pins a parameter (an == without functions or family parameters)."""
     if c._op()[0] != "rel:Eq":
         return False
     if set(c._names()) & set(params):
@@ -6556,12 +6554,7 @@ def _zero3(d):
     real and imaginary parts; an expression with variables is zero when the
     exact test says so, nonzero when some rational point gives a proved
     nonzero value (not zero identically), else undecided.
-
-    EXAMPLES::
-
-        sage: from _sage_expr import _zero3  # sagebrush only
-        sage: _zero3(sqrt(2)^2 - 2), _zero3(pi - 3), _zero3(sin(sqrt(pi^2)/6) - 1/2), _zero3(I + 0)  # sagebrush only
-        (True, False, None, False)
+    (Examples: engine/py/test_audit.py.)
     """
     if _call("is_zero", d._s)[0] == "1":
         return True
@@ -6596,13 +6589,7 @@ def _true_for_integers(c, params):
     integer: imag_part(pi*n1) == 0 (a real assumption on x), proved when
     the argument is affine in the parameters with real coefficients; else
     False (the condition is kept).
-
-    EXAMPLES::
-
-        sage: from _sage_expr import _true_for_integers  # sagebrush only
-        sage: n1 = var('n1')  # sagebrush only
-        sage: [_true_for_integers(c, ['n1']) for c in (imag_part(pi*n1 + 1) == 0, imag_part(I*n1) == 0, imag_part(n1^2*I) == 0)]  # sagebrush only
-        [True, False, False]
+    (Examples: engine/py/test_audit.py.)
     """
     if c._op()[0] != "rel:Eq" or _call("is_zero", c.rhs()._s)[0] != "1":
         return False
@@ -6627,17 +6614,9 @@ def _true_for_integers(c, params):
 
 
 def _generic(sols, eq, mults=None):
-    """Sagebrush's complete solutions as the default gives them, with their
-    multiplicities: each family's integer parameters as new variables z1,
-    z2, ... (integers for is_integer(), without an assumption and without a
-    binding in the session), as in Sage's to_poly_solve answers; the
-    conditions on a family's integer variable kept (excluded members, the
-    assumptions); a branch for a special parameter value (a == 0) left out;
-    other conditions on the parameters (a != 0, imag_part(a) == 0) dropped,
-    the generic answer: the coordinator's ruling R1 (Dec 16 2026, with
-    William) has parametric equations return generic solutions without
-    conditions, as Sage and Mathematica's Solve do; conditions=True keeps
-    them."""
+    """Default-path solutions: families in fresh integer z<k> (conditions on them
+    kept), special-parameter branches (a == 0) dropped, other parameter
+    conditions dropped (ruling R1, Dec 16 2026: generic, as Sage)."""
     taken = set(eq._names()) | _SYM_NAMES
     for r in _ASSUMPTIONS:
         taken |= set(r._names()) if isinstance(r, Expression) else {str(r._v)}
@@ -6671,17 +6650,7 @@ def _root_mult(eq, x, s):
     equation): the derivatives are tested three-valued, a proved nonzero
     one ends the count, and an undecided one (or past 1000) refuses with
     NotImplementedError, rather than report a lower multiplicity.
-
-    EXAMPLES::
-
-        sage: from _sage_expr import _root_mult  # sagebrush only
-        sage: _root_mult((x - 1)^2*(x + 2) == 0, x, x == 1)  # sagebrush only
-        2
-        sage: c = sqrt(pi^2) - pi  # (0, which the exact test leaves open)  # sagebrush only
-        sage: _root_mult(x^2 - c*x == 0, x, x == 0)  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: solve: the multiplicity of x == 0 is not determined
+    (Examples: engine/py/test_audit.py.)
     """
     if str(s.lhs()) != str(x):
         return 1
@@ -6701,222 +6670,6 @@ def _root_mult(eq, x, s):
 def _plain(s):
     """Whether a solution is a plain equation: no conditions, no families."""
     return not isinstance(s, Solution) or (not s._params and not s._conds)
-
-
-_SAGE_INVERSE = {"fun:sin": "arcsin", "fun:cos": "arccos", "fun:tan": "arctan",
-                 "fun:sinh": "arcsinh", "fun:cosh": "arccosh", "fun:tanh": "arctanh",
-                 "fun:arcsin": "sin", "fun:arccos": "cos", "fun:arctan": "tan"}
-
-
-def _sage_principal(eq, x, sols):
-    """Sage's answer for one equation in x (algorithm='maxima') from
-    Sagebrush's complete one, sols: without families, the generic solutions
-    (no special-parameter branch, no conditions) as plain equations; with
-    families or unresolved, the principal ones (the equation as a polynomial
-    in one sin(u), exp(u), ... of x, each root inverted by arcsin, log, ...,
-    and u == root solved the same way; a product solved factor by factor),
-    else the equation unsolved, as Sage gives it.  Roots the assumptions
-    on x rule out are left out, as in Sage."""
-    v = Expression(_sym_s(_var_name(x))) if isinstance(x, str) else x
-    unresolved = any(str(s.lhs()) != str(v) for s in sols)
-    if not unresolved and not any(isinstance(s, Solution) and s._params for s in sols):
-        return [s for s, _ in _generic(sols, eq)]
-    r = _sage_kernel(eq, v)
-    if r is None and eq.rhs()._s == _to_s(0) and eq.lhs()._op()[0] == "mul":
-        r, seen = [], set()
-        for c in eq.lhs()._op()[1:]:
-            c = Expression(c)
-            if _var_name(v) not in c._names():
-                continue
-            for t in solve(c == 0, v, algorithm="maxima"):
-                if str(t) not in seen:
-                    seen.add(str(t))
-                    r.append(t)
-    if r is None:
-        return [eq]
-    if _ASSUMPTIONS:
-        names = [_var_name(v)]
-        kept = []
-        for t in r:
-            if str(t.lhs()) != str(v):
-                kept.append(t)
-                continue
-            a = _assume_on([Solution(t._s)], names)
-            if a is not None and _satisfies(a):
-                kept.append(t)
-        r = kept
-    return r
-
-
-def _log_principal(r):
-    """log(r), with a rational power of a positive rational as a multiple
-    (log(sqrt(3)) is 1/2*log(3), as in Sage's solve), a negative rational as
-    I*pi + log(-r) and an integer power of an integer as a multiple
-    (log(-4) is I*pi + 2*log(2), as Sage's solve prints it)."""
-    op = r._op()
-    if op[0] == "rational":
-        try:
-            q = _Fraction(str(r))
-        except (ValueError, ZeroDivisionError):
-            q = None
-        if q is not None and q < 0:
-            return Expression("z0/1;1/1;") * Expression("cp") + _log_principal(Expression(_to_s(-q)))
-        if q is not None and q.denominator == 1 and q > 3:
-            n = int(q)
-            for k in range(n.bit_length(), 1, -1):
-                b = round(n ** (1.0 / k))
-                for c in (b - 1, b, b + 1):
-                    if c > 1 and c ** k == n:
-                        return Expression(_to_s(k)) * _one("fun", "log", _to_s(c))
-    if op[0] == "pow":
-        b, q = Expression(op[1]), Expression(op[2])
-        if b._op()[0] == "rational" and q._op()[0] == "rational" and _decide(b > 0) is True:
-            return q * _one("fun", "log", b._s)
-    return _one("fun", "log", r._s)
-
-
-def _log_base(r, b):
-    """log(r)/log(b), exact where r is a rational power of b (8 and 2: 3)."""
-    if b._s == "ce":
-        return _log_principal(r)
-    w = _log_principal(r) / _one("fun", "log", b._s)
-    if r._op()[0] == "rational" and b._op()[0] == "rational":
-        try:
-            fr, fb = _Fraction(str(r)), _Fraction(str(b))
-        except (ValueError, ZeroDivisionError):
-            return w
-        if fr > 0 and fb > 0 and fb != 1:
-            import math
-            k = _Fraction(math.log(fr) / math.log(fb)).limit_denominator(64)
-            if _call("is_zero", (b ** k - r)._s)[0] == "1":
-                return Expression(_to_s(k))
-    return w
-
-
-def _verified(eq, x, sols):
-    """The explicit solutions of sols checked in eq, three-valued: (proved
-    solutions, undecided ones).  A proved nonzero value rejects one; no
-    numerical tolerance decides."""
-    z = eq.lhs() - eq.rhs()
-    v = _expr(x)
-    yes, maybe = [], []
-    for s in sols:
-        if str(s.lhs()) != str(v) or s.rhs().variables():
-            continue
-        try:
-            t = _zero3(z.subs({v: s.rhs()}))
-        except (ValueError, ZeroDivisionError, ArithmeticError, TypeError):
-            t = None
-        if t is True:
-            yes.append(s)
-        elif t is None:
-            maybe.append(s)
-    return yes, maybe
-
-
-def _sage_kernel(eq, v, complete=False):
-    """The principal solutions of eq, a polynomial equation in one kernel
-    h(u) of v (sin(2*x), sin(exp(x)), exp(x^2), 2^x), or None when it is not
-    one.  Powers of one base b with exponents k*v + c, k integers, are
-    powers of t = b^v, as Maxima reads them, when there are several, or one
-    with no constant term and k > 1 (exp(2*x) == 3 has the roots of
-    t^2 == 3); otherwise u == h^-1(root) is solved for v the same way
-    (exp(x/2) == 2: x/2 == log(2)).  A root 0 of t = b^v is no solution."""
-    xn = _var_name(v)
-    z = eq.lhs() - eq.rhs()
-    kern = []
-
-    def walk(e):
-        op = e._op()
-        if xn not in e._names():
-            return True
-        k = op[0]
-        if k in _SAGE_INVERSE and len(op) == 2:
-            kern.append(e)
-            return True
-        if k == "pow" and xn in Expression(op[2])._names() and xn not in Expression(op[1])._names():
-            kern.append(e)
-            return True
-        if k in ("add", "mul") or (k == "pow" and xn not in Expression(op[2])._names()):
-            return all(walk(Expression(c)) for c in op[1:])
-        return False
-
-    if not walk(z) or not kern:
-        return None
-    taken = set(eq._names()) | _SYM_NAMES
-    tn = "_sage_kernel_t"
-    while tn in taken:
-        tn += "_"
-    t = Expression(_sym_s(tn))
-    ops = [k._op() for k in kern]
-    rep, base, inv, power = None, None, None, False
-    if all(o[0] == "pow" for o in ops) and len(set(o[1] for o in ops)) == 1:
-        # powers of one base b: t = b^v when every exponent is k*v + c, k an integer
-        b = Expression(ops[0][1])
-        lin = []
-        for o in ops:
-            u = Expression(o[2])
-            a = u.diff(v)
-            c = u - a * v
-            if xn in a._names() or xn in c._names() or not str(a).lstrip("-").isdigit() or str(a) == "0":
-                lin = None
-                break
-            lin.append((a, c))
-        distinct = len(set(k._s for k in kern)) > 1
-        if lin is not None and (distinct or (str(lin[0][1]) == "0" and int(str(lin[0][0])) > 1)):
-            rep = {k: _one("pow", b._s, c._s) * t ** a for k, (a, c) in zip(kern, lin)}
-            base, power = v, True
-            inv = lambda r, b=b: _log_base(r, b)
-    if rep is None:
-        if len(set(k._s for k in kern)) != 1:
-            return None
-        k, o = kern[0], ops[0]
-        rep = {k: t}
-        if o[0] == "pow":
-            base, b = Expression(o[2]), Expression(o[1])
-            inv = lambda r, b=b: _log_base(r, b)
-            power = True
-        else:
-            base = Expression(o[1])
-            inv = lambda r, f=_SAGE_INVERSE[o[0]]: _one("fun", f, r._s)
-    p = z.subs(rep)
-    if xn in p._names():
-        return None
-    roots = []
-    for s in _solve_full(p == 0, t):
-        # a root valid for generic parameters (t == b/a if a != 0) counts; a
-        # branch for a special parameter value (a == 0) is left out
-        if isinstance(s, Solution) and any(_special_branch(c, s._params) for c in s._conds):
-            continue
-        if str(s.lhs()) != str(t) or (isinstance(s, Solution) and (s._params or any(c._op()[0] != "rel:Ne" for c in s._conds))):
-            return None
-        roots.append(s.rhs())
-    if complete and not (power and str(base) == xn):
-        return None
-    out = []
-    for r in roots:
-        if power and _call("is_zero", r._s)[0] == "1":
-            continue
-        w = inv(r)
-        if complete:
-            # every branch of the logarithm: + 2*pi*I*z/log(b), z an integer
-            # (exp(x) == 2: x == 2*I*pi*z1 + log(2), as Sage's to_poly_solve)
-            taken = set(eq._names()) | _SYM_NAMES
-            zn = _fresh_family_name(taken)
-            _FAMILY_INTEGERS.add(zn)
-            _SYM_NAMES.add(zn)
-            zz = Expression(_sym_s(zn))
-            step = 2 * Expression("z0/1;1/1;") * Expression("cp") * zz
-            if b._s != "ce":
-                step = step / _one("fun", "log", b._s)
-            w = w + step
-        if str(base) == xn:
-            out.append(_one("rel", "==", v._s, w._s))
-            continue
-        for s in solve(base == w, v, algorithm="maxima"):
-            if str(s) not in {str(o) for o in out}:
-                out.append(s)
-    return out
 
 
 def _solve_full(f, *args, **kw):
