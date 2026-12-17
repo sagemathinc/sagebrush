@@ -4,6 +4,9 @@ const FLUSH_MS = 120_000, SEAL_MS = 300_000;
 const MiB = 1024 * 1024;
 const SEAL_BYTES = 64 * 1024, MAX_GZIP = 4 * MiB, MAX_JSON = 32 * MiB;
 const MAX_FOLDER = 20 * MiB, MAX_FILES = 256, MAX_UNPACKED = 64 * MiB;
+const ORPHAN_MS = 10 * 60_000;
+const SKIPPED = "An older edit history file couldn't be read and was left unchanged";
+const scanBudget = () => ({ left: MAX_UNPACKED, bytes: MAX_FOLDER, files: MAX_FILES });
 const FULL = "Edit history isn't being saved to the project: disk full";
 const LIMIT = "Edit history isn't being saved to the project: history folder limit reached";
 const LARGE = "Edit history isn't being saved to the project: one change exceeds the segment limit";
@@ -11,6 +14,11 @@ const enc = new TextEncoder();
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 const sha = async (bytes) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
 const ms = (e) => e?.wall ?? e?.at ?? null;
+const undated = (e) => e?.meta?.journal === true && ms(e) === null;
+const endpoint = (e, value) => value === ms(e) || (undated(e) && Number.isSafeInteger(value));
+const sameEnvelope = (a, b) => a?.time === b?.time && JSON.stringify(a) === JSON.stringify(b);
+const suffixOf = (part, all) => part.length <= all.length &&
+  part.every((e, i) => sameEnvelope(e, all[all.length - part.length + i]));
 
 // Charge even malformed files against the scan budget. Stop inflating before
 // parsing if either the per-file or the remaining folder allowance runs out.
@@ -50,7 +58,7 @@ export class HistoryRecorder {
     this.files = files; this.session = session; this.path = path; this.history = history;
     this.env = env; this.store = store; this.onNotice = onNotice;
     this.writer = hex(crypto.getRandomValues(new Uint8Array(4)));
-    this.seq = 0; this.prev = null; this.open = []; this.openSha = null;
+    this.seq = 0; this.prev = null; this.open = []; this.openFile = null;
     this.queue = folderQueue(files, path);
     this.notice = null; this.closed = false;
     this.page = env.page ?? globalThis;
@@ -71,9 +79,9 @@ export class HistoryRecorder {
   changed() {
     if (this.closed || this.finalPatches || this.overLimit) return;
     this.schedule();
-    if (this.checkTimer == null && !this.notice) this.checkTimer = this.env.setTimeout(() => {
+    if (this.checkTimer == null && (!this.notice || this.notice === SKIPPED)) this.checkTimer = this.env.setTimeout(() => {
       this.checkTimer = null;
-      if (!this.notice) return this.run("size");
+      if (!this.notice || this.notice === SKIPPED) return this.run("size");
     }, 0);
   }
   schedule() {
@@ -159,8 +167,16 @@ export class HistoryRecorder {
       try {
         // Leave the notebook's own write first in line, including a coalesced save.
         if (!this.available()) return this.schedule();
-        await this.record(reason);
-        this.notice = null;
+        try { await this.record(reason); }
+        catch (e) {
+          if (!["EEXIST", "CONFLICT"].includes(e?.code) || !await this.resumeChain()) throw e;
+          await this.record(reason);
+        }
+        if (this.wrote && !this.checkedOrphans && this.available()) {
+          await this.checkOrphans();
+          this.checkedOrphans = true;
+        }
+        this.notice = this.orphanNotice ?? null;
       } catch (e) {
         if (e?.code === "PAUSED") { if (!this.closed) this.schedule(); return; }
         this.notice = ["DISK_FULL", "ENOSPC", "EDQUOT"].includes(e?.code) ? FULL :
@@ -178,7 +194,12 @@ export class HistoryRecorder {
     const found = new Map();
     for (const e of this.finalPatches ?? this.history.patches()) {
       if (this.queue.ids.has(e.time) || found.has(e.time)) continue;
-      found.set(e.time, e.meta?.journal ? { ...e } : { ...e, author: accountOf(this.session), at: e.wall ?? this.now() });
+      // Imported patches may omit wall. Give the project copy a numeric
+      // range even when an undated journal starts or ends a segment.
+      const copy = { ...e };
+      copy.wall ??= this.now();
+      if (!e.meta?.journal) Object.assign(copy, { author: accountOf(this.session), at: copy.wall });
+      found.set(e.time, copy);
     }
     return [...found.values()];
   }
@@ -199,38 +220,232 @@ export class HistoryRecorder {
       candidates.length = 4 * MAX_FILES;
     }
     const paths = candidates.map((e) => `${dir}/${e.name}`);
+    const versions = await this.versions(paths);
+    const newest = versions.filter((v) => !v.missing).sort((a, b) => Number(BigInt(b.mtime_ns) - BigInt(a.mtime_ns)));
+    const budget = scanBudget();
+    const remember = async (path, size) => {
+      let data;
+      try { ({ data } = await this.readHistory(path, size, budget)); }
+      catch (e) { if (["NOT_FOUND", "BAD_HISTORY"].includes(e?.code)) return; throw e; }
+      for (const e of data.envs) if (typeof e?.time === "string") this.queue.ids.add(e.time);
+    };
+    for (const v of newest.slice(0, MAX_FILES)) {
+      if (budget.left <= 0 || budget.bytes <= 0) break;
+      await remember(v.path, v.size);
+    }
+    // A seal creates its segment before clearing the open. List again
+    // after reading the opens to cover a handoff during this scan.
+    if (candidates.some((e) => e.name.startsWith("open-")) && budget.files > 0) {
+      if (!this.available()) throw { code: "PAUSED" };
+      const known = new Set(candidates.map((e) => e.name));
+      for (const e of await this.files.list(dir)) {
+        if (budget.files <= 0 || budget.left <= 0 || budget.bytes <= 0) break;
+        if (!known.has(e.name) && !e.isDir && !e.isSymlink && /^seg-[^/]+\.json\.gz$/.test(e.name))
+          await remember(`${dir}/${e.name}`, e.size);
+      }
+    }
+    this.dir = dir;
+  }
+
+  async versions(paths) {
     const versions = [];
     for (let i = 0; i < paths.length; i += 64) {
       if (!this.available()) throw { code: "PAUSED" };
       versions.push(...await this.files.versions(paths.slice(i, i + 64)));
     }
-    const newest = versions.filter((v) => !v.missing).sort((a, b) => Number(BigInt(b.mtime_ns) - BigInt(a.mtime_ns)));
-    const budget = { left: MAX_UNPACKED };
-    let remaining = MAX_FOLDER;
-    for (const v of newest.slice(0, MAX_FILES)) {
-      if (budget.left <= 0 || remaining <= 0) break;
-      if (v.size > MAX_GZIP || v.size > remaining) continue;
-      if (!this.available()) throw { code: "PAUSED" };
-      let bytes;
-      try { ({ bytes } = await this.files.read(v.path)); }
-      catch (e) { if (e?.code === "NOT_FOUND") continue; throw e; }
-      remaining -= bytes.length;
-      if (bytes.length > MAX_GZIP || remaining < 0) continue;
-      const data = await unpack(bytes, budget).catch(() => null);
-      if (data?.format !== "sagebrush-history-segment" || data.v !== 1 || data.path !== this.path ||
-          data.project_id !== this.session.projectId || !Array.isArray(data.envs)) continue;
-      for (const e of data.envs) if (typeof e?.time === "string") this.queue.ids.add(e.time);
-    }
-    this.dir = dir;
+    return versions;
   }
 
-  async pack(envs, sealed) {
+  // Walk in sequence order, checking each link against the stored gzip
+  // bytes. An uncleared open can be older than the most recent segment.
+  async chain(writer, budget, visit, seq = 0, prev = null) {
+    const entries = await this.files.list(this.dir);
+    if (entries.length > MAX_FILES) throw { code: "FOLDER_LIMIT" };
+    const segments = [];
+    for (const entry of entries) {
+      const match = /^seg-(-?\d+|null)-([a-zA-Z0-9]{8})-(\d+)\.json\.gz$/.exec(entry.name);
+      if (match?.[2] === writer && Number(match[3]) >= seq) segments.push({ ...entry, seq: Number(match[3]) });
+    }
+    for (const entry of segments.sort((a, b) => a.seq - b.seq)) {
+      if (entry.isDir || entry.isSymlink || entry.seq !== seq) throw { code: "BAD_HISTORY" };
+      const { data, sha256 } = await this.segment(entry.name, entry.size, writer, budget);
+      if (data.seq !== seq || data.prev !== prev || !data.envs.length ||
+          entry.name !== `seg-${data.from}-${writer}-${seq}.json.gz`) throw { code: "BAD_HISTORY" };
+      visit(data);
+      seq++;
+      prev = sha256;
+    }
+    return { seq, prev };
+  }
+
+  async readHistory(path, size, budget) {
+    if (!this.available()) throw { code: "PAUSED" };
+    if (size > MAX_GZIP || size > budget.bytes || budget.left <= 0 || budget.files-- <= 0)
+      throw { code: "BAD_HISTORY" };
+    const file = await this.files.read(path);
+    budget.bytes -= file.bytes.length;
+    if (file.bytes.length > MAX_GZIP || budget.bytes < 0) throw { code: "BAD_HISTORY" };
+    const data = await unpack(file.bytes, budget).catch(() => null);
+    if (data?.format !== "sagebrush-history-segment" || data.v !== 1 || data.path !== this.path ||
+        data.project_id !== this.session.projectId || !Array.isArray(data.envs)) throw { code: "BAD_HISTORY" };
+    return { ...file, data };
+  }
+
+  async segment(name, size, writer, budget) {
+    const file = await this.readHistory(`${this.dir}/${name}`, size, budget);
+    const { data } = file;
+    if (data.writer !== writer || !data.envs.every((e) => typeof e?.time === "string" &&
+        (Number.isSafeInteger(ms(e)) || undated(e))) ||
+        !endpoint(data.envs[0], data.from) || !endpoint(data.envs.at(-1), data.to) ||
+        (name.startsWith("open-") && ("seq" in data || "prev" in data))) throw { code: "BAD_HISTORY" };
+    return file;
+  }
+
+  async currentOpen(writer, budget) {
+    const name = `open-${writer}.json.gz`;
+    const [v] = await this.versions([`${this.dir}/${name}`]);
+    if (v.missing) throw { code: "NOT_FOUND" };
+    return this.segment(name, v.size, writer, budget);
+  }
+
+  // A sleeping writer may still have the sealed prefix in memory. Only adopt
+  // a matching continuation of our chain. Keep edits made since that flush.
+  async resumeChain(pending = this.open) {
+    const budget = scanBudget();
+    let consumed = 0;
+    const { seq, prev } = await this.chain(this.writer, budget, (data) => {
+      if (!data.sealedLate) throw { code: "BAD_HISTORY" };
+      for (const e of data.envs) {
+        if (!sameEnvelope(e, pending[consumed++])) throw { code: "BAD_HISTORY" };
+      }
+    }, this.seq, this.prev);
+    if (!consumed) return false;
+    // Cleanup may have removed any number of the sealed envelopes. Only
+    // accept the exact suffix of the flush we sent (including a lost reply).
+    const current = await this.currentOpen(this.writer, budget);
+    const disk = current.data.envs;
+    // OFFLINE may also mean the append never landed. In that case the
+    // earlier open accounts for the entire disk state and the rest is fresh.
+    const matches = (batch) => consumed <= batch.length && disk.length >= batch.length - consumed && suffixOf(disk, batch);
+    if (!matches(pending)) {
+      if (!matches(this.open)) throw { code: "BAD_HISTORY" };
+      pending = this.open;
+    }
+    for (const e of pending) this.queue.ids.add(e.time);
+    this.seq = seq;
+    this.prev = prev;
+    this.open = pending.slice(consumed);
+    this.openFile = { sha256: current.sha256, envs: disk };
+    this.clearOpen = !this.open.length && disk.length > 0;
+    this.uncertain = null;
+    this.wrote = true;
+    return true;
+  }
+
+  async checkOrphans() {
+    // Keep the original cutoff, candidates and eight-writer allowance on
+    // pause. A validation write can itself have refreshed the mtime.
+    const scan = this.orphans ??= { cutoff: BigInt(Math.trunc(this.now()) - ORPHAN_MS) * 1_000_000n,
+      budget: scanBudget(), remaining: 8 };
+    if (!scan.todo) {
+      const entries = await this.files.list(this.dir);
+      if (entries.length > MAX_FILES) throw { code: "FOLDER_LIMIT" };
+      const candidates = new Map();
+      for (const e of entries) {
+        const writer = /^open-([a-zA-Z0-9]{8})\.json\.gz$/.exec(e.name)?.[1];
+        if (writer && writer !== this.writer && !e.isDir && !e.isSymlink)
+          candidates.set(`${this.dir}/${e.name}`, { ...e, writer });
+      }
+      scan.todo = (await this.versions([...candidates.keys()])).filter((v) => !v.missing && BigInt(v.mtime_ns) < scan.cutoff)
+        .sort((a, b) => Number(BigInt(a.mtime_ns) - BigInt(b.mtime_ns)))
+        .map((v) => ({ ...candidates.get(v.path), ...v }));
+    }
+    while (scan.todo.length && scan.remaining) {
+      const v = scan.todo[0];
+      try {
+        if (v.cleanup) await v.cleanup();
+        else await this.recoverOrphan(v, scan.budget);
+      } catch (e) {
+        if (e?.code === "BAD_HISTORY") this.orphanNotice = SKIPPED;
+        else if (!["NOT_FOUND", "CONFLICT", "EEXIST"].includes(e?.code)) throw e;
+      }
+      if (v.attempted) scan.remaining--;
+      scan.todo.shift();
+    }
+    this.orphans = null;
+  }
+
+  async recoverOrphan(v, budget) {
+    const open = await this.segment(v.name, v.size, v.writer, budget);
+    // Some clients return a stamp in read(), others an opaque list token.
+    const unchanged = v.validated ? open.sha256 === v.validated : open.version?.mtime_ns != null ?
+      open.version.mtime_ns === v.mtime_ns : open.version === v.version;
+    if (!open.data.envs.length || !unchanged) return;
+    v.attempted = true;
+    const { path, writer } = v, { envs } = open.data;
+    const saved = new Map(envs.map((e) => [e.time, e]));
+    if (saved.size !== envs.length) throw { code: "BAD_HISTORY" };
+    let consumed = 0;
+    const { seq, prev } = await this.chain(writer, budget, (data) => {
+      for (const e of data.envs) {
+        if (saved.has(e.time) && !sameEnvelope(e, envs[consumed++])) throw { code: "BAD_HISTORY" };
+      }
+    });
+    const rest = envs.slice(consumed);
+    if (!rest.length) return this.trimOpen(path, open, saved);
+    // Legacy journals may have no timestamp. Preserve their envelopes
+    // and use the original file time for a missing range endpoint.
+    const fallback = Number(BigInt(v.mtime_ns) / 1_000_000n);
+    const name = `seg-${ms(rest[0]) ?? fallback}-${writer}-${seq}.json.gz`;
+    const sealedLate = { by: this.writer, at: new Date(this.now()).toISOString().replace(/\.\d{3}Z$/, "Z") };
+    const bytes = await this.pack(rest, true, { writer, seq, prev, sealedLate, fallback });
+    if (!bytes) throw { code: "BAD_HISTORY" };
+    await this.preflight(name, bytes, true);
+    // Validate the snapshot by CAS immediately before the irreversible create.
+    // Keep the original bytes durable until the new file exists.
+    await this.files.writeIfUnchanged(path, open.bytes, open.sha256);
+    v.validated = open.sha256;
+    if (!this.available()) throw { code: "PAUSED" };
+    await this.files.create(`${this.dir}/${name}`, bytes);
+    for (const id of saved.keys()) this.queue.ids.add(id);
+    // If a save interrupts cleanup, resume this CAS even when an append
+    // has since changed the open. Never try another create for this item.
+    v.cleanup = () => this.finishOrphan(path, open, saved, budget);
+    await v.cleanup();
+  }
+
+  async finishOrphan(path, open, saved, budget) {
+    try { await this.trimOpen(path, open, saved); }
+    catch (e) {
+      if (e?.code !== "CONFLICT") throw e;
+      // A flush landed after validation. Preserve any appended envelopes.
+      const current = await this.currentOpen(open.data.writer, budget);
+      await this.trimOpen(path, current, saved);
+    }
+    await this.checkCreated();
+  }
+
+  async trimOpen(path, open, saved) {
+    const { writer, envs } = open.data;
+    const rest = envs.filter((e) => {
+      if (!saved.has(e.time)) return true;
+      if (!sameEnvelope(e, saved.get(e.time))) throw { code: "BAD_HISTORY" };
+      return false;
+    });
+    if (rest.length === envs.length) return;
+    const bytes = await this.pack(rest, false, { writer });
+    if (!bytes) throw { code: "BAD_HISTORY" };
+    if (!this.available()) throw { code: "PAUSED" };
+    await this.files.writeIfUnchanged(path, bytes, open.sha256);
+  }
+
+  async pack(envs, sealed, { writer = this.writer, seq = this.seq, prev = this.prev, sealedLate, fallback = null } = {}) {
     const header = {
       format: "sagebrush-history-segment", v: 1, project_id: this.session.projectId,
-      path: this.path, writer: this.writer,
+      path: this.path, writer,
     };
-    const range = { from: ms(envs[0]), to: ms(envs.at(-1)) };
-    const chain = { seq: this.seq, prev: this.prev };
+    const range = { from: ms(envs[0]) ?? fallback, to: ms(envs.at(-1)) ?? fallback };
+    const chain = { seq, prev, sealedLate };
     // Reserve room for the chain fields even in the open file, so it can always
     // be sealed. Stop encoding at the byte limit, even for a long initial history.
     const prefix = JSON.stringify({ ...header, ...(sealed ? chain : {}), ...range }).slice(0, -1) + ',"envs":[';
@@ -260,7 +475,7 @@ export class HistoryRecorder {
         landed();
         if (created) await this.checkCreated();
       } else if (retry) await retry();
-      else this.uncertain = null;
+      else if (!await this.resumeChain(this.uncertain.batch)) this.uncertain = null;
     }
     let envs = this.open.concat(this.fresh());
     const due = this.sealDue || (this.started != null && this.now() - this.started >= SEAL_MS);
@@ -307,20 +522,29 @@ export class HistoryRecorder {
     }
   }
 
+  async preflight(name, bytes, creating) {
+    const entries = await this.files.list(this.dir);
+    const size = entries.reduce((n, e) => n + (e.name === name ? 0 : e.size), 0);
+    if (entries.length + (creating ? 1 : 0) > MAX_FILES || size + bytes.length > MAX_FOLDER)
+      throw { code: "FOLDER_LIMIT" };
+    if (!this.available()) throw { code: "PAUSED" };
+  }
+
   async publish(batch, bytes, sealed) {
     const name = sealed ? `seg-${ms(batch[0])}-${this.writer}-${this.seq}.json.gz` : `open-${this.writer}.json.gz`;
-    const base = sealed ? null : this.openSha;
+    const base = sealed ? null : this.openFile?.sha256;
     const digest = await sha(bytes);
     const landed = () => {
+      this.wrote = true;
       this.uncertain = null;
       for (const e of batch) this.queue.ids.add(e.time);
       if (sealed) {
         this.prev = digest;
         this.seq++;
         this.open = [];
-        this.clearOpen = this.openSha != null;
+        this.clearOpen = this.openFile != null;
       } else {
-        this.openSha = digest;
+        this.openFile = { sha256: digest, envs: batch };
         this.open = batch;
         this.clearOpen = false;
       }
@@ -330,18 +554,25 @@ export class HistoryRecorder {
       await this.files.mkdir(this.dir);
       this.createdDir = true;
     }
-    const entries = await this.files.list(this.dir);
-    const size = entries.reduce((n, e) => n + (e.name === name ? 0 : e.size), 0);
-    if (entries.length + (base == null ? 1 : 0) > MAX_FILES || size + bytes.length > MAX_FOLDER)
-      throw { code: "FOLDER_LIMIT" };
-    if (!this.available()) throw { code: "PAUSED" };
+    await this.preflight(name, bytes, base == null);
     const path = `${this.dir}/${name}`;
     try {
       if (base == null) await this.files.create(path, bytes);
       else await this.files.writeIfUnchanged(path, bytes, base);
     } catch (e) {
+      // The late sealer may have finished clearing the very same prefix.
+      if (!sealed && this.clearOpen && e?.code === "CONFLICT") {
+        const current = await this.currentOpen(this.writer, scanBudget());
+        const disk = current.data.envs;
+        if (disk.length < this.openFile.envs.length && suffixOf(disk, this.openFile.envs)) {
+          this.openFile = { sha256: current.sha256, envs: disk };
+          if (disk.length || batch.length) return this.publish(batch, bytes, false);
+          this.clearOpen = false;
+          return;
+        }
+      }
       if (e?.code === "OFFLINE") this.uncertain = {
-        path, size: bytes.length, digest, landed, created: base == null,
+        path, batch, size: bytes.length, digest, landed, created: base == null,
         retry: sealed ? () => this.publish(batch, bytes, true) : null,
       };
       throw e;
