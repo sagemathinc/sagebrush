@@ -424,3 +424,27 @@ except UnboundLocalError:
 print(type(gen()).__name__)
 `).trim(), "unbound\ngenerator");
 });
+
+test("an observable copy survives direct and nested calls on fresh or retained gathers", () => {
+  assert.equal(py(`
+import numpy as np, _njit
+@_njit.dispatcher
+def head(x):
+    y = x.copy()
+    y[0] = 42
+    return y[0]
+@_njit.dispatcher
+def both(x):
+    y = x.copy()
+    y[0] = 42
+    return y[0] + x[0]
+@_njit.dispatcher
+def caller(a):
+    t = a[np.random.randint(0,1,2)]
+    r = head(t)
+    s = both(a[np.random.randint(0,1,2)])
+    return r, s, t[0], head(a[np.random.randint(0,1,2)])
+a = np.ones(3)
+print(head(a), repr(caller(a)), a.tolist(), _njit.stats(caller))
+`).trim(), "42.0 (np.float64(42.0), np.float64(43.0), np.float64(1.0), np.float64(42.0)) [1.0, 1.0, 1.0] (1, 0, 0)");
+});
