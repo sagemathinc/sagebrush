@@ -144,8 +144,6 @@ export interface Thread {
   /** #1792: the artifacts whose tabs the person closed (their ids): kept with the chat; opening one again brings its tab
    *  back */
   closed?: string[];
-  /** a conversation read back from the account's mirror (M2): shown, read-only; nothing in it is ever sent to an agent */
-  source?: "mirror";
 }
 
 export function newThread(id: string, title: string): Thread {
