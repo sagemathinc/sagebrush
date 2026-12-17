@@ -487,9 +487,15 @@ def print_tbl_df(sess, call, args):
     getOption("width")."""
     from .eval import NotSupported
     from .values import NULL, RVector
-    df, width = args[0][1], None
+    df = next((a for name, a in args if name == "x"), None)
+    if df is None:
+        df = next(a for name, a in args if name is None)
+    width = None
     for name, a in args:
         if name in (None, "x") and a is df:
+            continue
+        if name == "digits":
+            # (print.tbl_df passes digits on through ..., where pillar doesn't read it: ignored, R 4.5.3)
             continue
         if name != "width":
             raise NotSupported("print() of a tibble with arguments other than width")
@@ -531,30 +537,47 @@ def tbl_header(df):
 
 
 def head_tbl_df(sess, call, args):
-    """head.tbl_df: the rows a data frame's head() keeps, still a tibble with automatic row names (a grouped
-    tibble grouped again by its variables), as tibble 3.3.1 and dplyr 1.2.1 give it."""
-    from .frames import head
-    return _kept_tibble(args, head(sess, call, args))
+    """head.tbl_df: the rows a data frame's head() keeps, still a tibble with automatic row names, its columns'
+    classes kept (a Date stays a Date) and a grouped tibble grouped again by its variables that are still columns,
+    as tibble 3.3.1 and dplyr 1.2.1 give it.  x is named x or the first unnamed argument, n named n or the next."""
+    return _kept_tibble(sess, call, args, False)
 
 
 def tail_tbl_df(sess, call, args):
     """tail.tbl_df: as head.tbl_df, the last rows; numbered from 1, never by their place in x."""
-    from .frames import tail
-    return _kept_tibble(args, tail(sess, call, args))
+    return _kept_tibble(sess, call, args, True)
 
 
-def _kept_tibble(args, out):
-    from .frames import _auto_rows, is_df
-    from .values import RVector
-    x = next(v for n, v in args if n in (None, "x"))
-    cls = x.attrs.get("class") if x.attrs else None
-    if not is_df(out):
-        return out
-    out.attrs["class"] = RVector("character", list(TBL_CLASS))
-    out.attrs["row.names"] = _auto_rows(len(out.attrs["row.names"].data))
+def _kept_tibble(sess, call, args, tail):
+    from .eval import NotSupported
+    from . import frames
+    from .values import RList, RVector
+    named = [(n, v) for n, v in args if n is not None]
+    unnamed = [v for n, v in args if n is None]
+    if any(n not in ("x", "n") for n, _ in named):
+        raise NotSupported("head()/tail() of a tibble with arguments other than x and n")
+    d = dict(named)
+    x = d["x"] if "x" in d else unnamed.pop(0)
+    if "n" in d:
+        n_arg = [d["n"]]
+    else:
+        n_arg = unnamed[:1]
+    cols = list(zip(x.attrs["names"].data, x.data))
+    # (a list or complex column: the data frame's head() as before, which Rill can print; a tibble of one it can't)
+    if any(isinstance(c, RList) or (isinstance(c, RVector) and c.type == "complex") for _, c in cols):
+        return (frames.tail if tail else frames.head)(sess, call, [(None, x)] + [(None, v) for v in n_arg])
+    n = frames._head_n([(None, x)] + [(None, v) for v in n_arg], call)
+    total = frames.nrow_of(x)
+    k = frames._head_count(n, total, tail)
+    from .dplyr.frame import take, tibble_of
+    with frames._pick_reservation(x, k, len(x.data), (k, "integer"), (k, "integer")):
+        rows = list(range(total - k, total)) if tail else list(range(k))
+        out = tibble_of([(name, take(c, rows)) for name, c in cols], k)
+    cls = x.attrs.get("class")
     if cls is not None and "grouped_df" in cls.data:
-        from .dplyr.groups import regroup_like
-        out = regroup_like(x, out)
+        from .dplyr.groups import group_vars_of, regroup
+        # (only the grouping variables still among the columns: g$a <- NULL leaves a's grouping behind)
+        out = regroup(out, [g for g in group_vars_of(x) if g in x.attrs["names"].data])
     return out
 
 
