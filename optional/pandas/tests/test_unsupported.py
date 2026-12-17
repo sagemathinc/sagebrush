@@ -121,7 +121,6 @@ case("cast.astype-float-below-int8", lambda: pd.Series([-200.0]).astype("int8"))
 case("cast.astype-float32-below-int32", lambda: pd.Series([-3e9], dtype="float32").astype("int32"))
 case("cast.astype-float-beyond-uint8", lambda: pd.Series([300.0]).astype("uint8"))
 case("d1.astype-errors", lambda: s.astype("float64", errors="ignore"))
-case("d1.small-int-from-values", lambda: pd.Series([1, 2], dtype="uint8"))
 case("d1.small-int-setitem", lambda: su.__setitem__(0, 5))
 case("d1.sort_values-key", lambda: s.sort_values(key=lambda v: v))
 case("d1.apply-func-name", lambda: s.apply("sum"))
@@ -279,6 +278,8 @@ case("param.DataFrame.sum-axis-none-datetime", lambda: pd.DataFrame({"a": [1, 2]
 case("param.DataFrame.min-axis-none-category", lambda: pd.DataFrame({"c": pd.Categorical(["a", "b"])}).min(axis=None))
 case("param.DataFrame.sum-axis-none-mixed-missing", lambda: pd.DataFrame({"a": [1, 2], "s": ["x", None]}).sum(axis=None))
 case("param.DataFrame.mean-axis-none-object", lambda: pd.DataFrame({"a": [1, 2], "o": pd.Series([__import__("decimal").Decimal(1), __import__("decimal").Decimal(2)], dtype=object)}).mean(axis=None))
+# (a row across a categorical holding missing values whose common dtype is an integer or bool: pandas casts them to it)
+case("param.DataFrame.T-category-missing-int", lambda: pd.DataFrame({"c": pd.Categorical([1, None]), "n": [1, 2]}).T)
 case("param.sample-frac", lambda: s.sample(frac=0.5))
 case("param.sample-unseeded-random_state", lambda: s.sample(1, random_state=np.random.RandomState(0)))
 case("param.to_string", lambda: df.to_string(index=False))
@@ -544,3 +545,201 @@ case("interval.timestamp-ends", lambda: pd.Interval(pd.Timestamp("2020-01-01"), 
 case("interval.dtype-new", lambda: pd.IntervalDtype("float64", "right"))
 case("interval.index-new", lambda: pd.IntervalIndex([pd.Interval(0, 1)]))
 case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])
+
+
+# (a Series set through .loc across the columns of a frame derived from another: pandas' answer depends on its
+# internal block layout (one block takes the Series as one row per position, several align it in each column),
+# which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value;
+# elsewhere it refuses, nothing written. Round 5 of the setting fix: the derived frames of rounds 3 and 4)
+def _layout_set(make):
+    def run():
+        g = make()
+        g.loc[:] = pd.Series([8, 9])
+        return g
+    return run
+
+
+def _added():
+    f = pd.DataFrame({"x": [1, 2]})
+    f["y"] = [3, 4]
+    return f
+
+
+def _added3():
+    f = pd.DataFrame({"x": [1, 2], "y": [3, 4]})
+    f["z"] = [5, 6]
+    return f
+
+
+def _replaced_middle():
+    f = pd.DataFrame({"x": [1, 2], "y": [3, 4], "z": [5, 6]})
+    f["y"] = [7, 8]
+    return f[["x", "z"]]
+
+
+def _block_bounds():
+    a = pd.DataFrame({"x": [1, 2], "y": [3, 4]})
+    a["z"] = [5, 6]
+    b = pd.DataFrame({"x": [1, 2], "y": [3, 4], "z": [5, 6]})
+    b["x"] = [7, 8]
+    return (a + b)[["x", "y"]]
+
+
+def _reordered():
+    f = pd.DataFrame({"y": [3, 4]})
+    f["x"] = [1, 2]
+    return f + pd.DataFrame({"x": [1, 2], "y": [3, 4]})
+
+
+def _cast_mixed():
+    f = pd.DataFrame({"x": [1, 2]})
+    f["y"] = [3., 4.]
+    return pd.DataFrame(f, dtype="float64")
+
+
+def _aggregated():
+    f = pd.DataFrame({"k": [0, 0, 1], "x": [1, 2, 3], "y": [4, 5, 6]}).groupby("k").agg({"x": "sum", "y": "sum"})
+    return f.assign(z=[5, 6])[["x", "y"]]
+
+
+for _name, _make in [("deep-copy", lambda: _added().copy()), ("head", lambda: _added().head(2)),
+                     ("frame-copy", lambda: pd.DataFrame(_added(), copy=True)),
+                     ("frame-dtype-float", lambda: pd.DataFrame(_added(), dtype="float64")),
+                     ("frame-dtype-int", lambda: pd.DataFrame(_added(), dtype="int64")),
+                     ("ctor-plus-0", lambda: pd.DataFrame({"x": [1, 2], "y": [3, 4]}) + 0),
+                     ("select", lambda: _added3()[["x", "y"]]), ("select-loc", lambda: _added3().loc[:, ["x", "y"]]),
+                     ("select-iloc", lambda: _added3().iloc[:, [0, 1]]), ("drop", lambda: _added3().drop(columns="z")),
+                     ("replaced-middle", _replaced_middle), ("cast-mixed", _cast_mixed), ("reordered-sum", _reordered),
+                     ("block-bounds-sum", _block_bounds), ("aggregated-assign", _aggregated)]:
+    case("setting.layout-%s" % _name, _layout_set(_make))
+
+
+# (a Series with missing values set by one column label into some rows of the int64 column of a one-column frame
+# derived from another: pandas copies the column out to upcast it, and loses the write while the frame it shares
+# its data with is alive (the column unchanged), or upcasts once it isn't; Sagebrush can't tell which)
+def _shared_one_column():
+    f = pd.DataFrame({"a": [1, 2, 3, 4], "b": [1.5, 2.5, 3.5, 4.5]}, index=list("wxyz"))
+    f["e"] = [7, 8, 9, 10]
+    g = f[["a"]]
+    g.loc[[True, False, True, True], "a"] = pd.Series([5.0, 6.0], index=["x", "y"])
+    return g
+
+
+case("setting.shared-one-column-missing", _shared_one_column)
+
+
+# (round 6, Codex's derived-frame search: a write whose answer in pandas depends on whether it holds the frame in
+# one block (or on another object holding its data), into a frame derived from another, where Sagebrush can't prove
+# the layout: refused, nothing written. Each refusal's .state row records the frame after it: values and dtypes kept)
+def _state(g):
+    return ", ".join("%r: %r %s" % (c, g[c].tolist(), g[c].dtype) for c in g.columns)
+
+
+def _derived(make, write):
+    def run():
+        g = make()
+        write(g)
+        return _state(g)
+
+    def after():
+        g = make()
+        try:
+            write(g)
+        except NotImplementedError:
+            return "refused | " + _state(g)
+        return "written | " + _state(g)
+    return run, after
+
+
+def _sq():
+    return pd.DataFrame({"x": [1, 2], "y": [3, 4]})
+
+
+def _concat():
+    return pd.concat([pd.DataFrame({"x": [1, 2]}), pd.DataFrame({"y": [3, 4]})], axis=1)
+
+
+def _rows(value):
+    return lambda g: g.loc.__setitem__([0, 1], value())
+
+
+_live = pd.DataFrame({"x": [1, 2, 3], "y": [4, 5, 6]})
+
+
+def _select_set():
+    g = _live[["x"]]
+    g["x"] = _live["y"]
+    return g
+
+
+_DERIVED = [("copy", lambda: _sq().copy()), ("plus-0", lambda: _sq() + 0),
+            ("groupby-sum", lambda: pd.DataFrame({"k": [0, 1], "x": [1, 2], "y": [3, 4]}).groupby("k").sum()),
+            ("rename", lambda: pd.DataFrame({"a": [1, 2], "b": [3, 4]}).rename(columns={"a": "x", "b": "y"})),
+            ("transpose", lambda: pd.DataFrame([[1, 2], [3, 4]], index=["x", "y"]).T)]
+_CASES = []
+for _name, _make in _DERIVED:
+    _CASES.append(("%s.rows-floats" % _name, _make, _rows(lambda: pd.Series([8., 9.]))))
+    _CASES.append(("%s.rows-floats-shifted" % _name, _make, _rows(lambda: pd.Series([8., 9.], index=[1, 2]))))
+_CASES += [("concat-groupby-sum.iloc-one-value", lambda: _concat().groupby(level=0).sum(),
+            lambda g: g.iloc.__setitem__((slice(None), 0), pd.Series([8]))),
+           ("assign-live.one-column-missing", lambda: _live[["x"]].assign(x=_live["y"]),
+            lambda g: g.loc.__setitem__(([0, 1], "x"), pd.Series([8., 9.], index=[1, 2]))),
+           ("series-frame.one-column-missing", lambda: pd.DataFrame(_live["x"]),
+            lambda g: g.loc.__setitem__(([0, 1], "x"), pd.Series([8., 9.], index=[1, 2]))),
+           ("select-setitem.one-column-missing", _select_set,
+            lambda g: g.loc.__setitem__(([0, 1], "x"), pd.Series([8., 9.], index=[1, 2])))]
+for _name, _make, _write in _CASES:
+    _run, _after = _derived(_make, _write)
+    case("setting.derived-%s" % _name, _run)
+    case("setting.derived-%s.state" % _name, _after)
+case("setting.derived-live-source.state", lambda: _state(_live))
+
+
+# (round 7: cells written into some of the columns of a one-block frame. pandas writes them in place, or, while
+# another object still holds the block (a column taken as a Series, a view), copies those columns out into a block
+# of their own; Sagebrush can't tell which, so a later write whose answer depends on the layout refuses)
+_KEPT = []
+
+
+def _cell_then(keep, write_cell):
+    def make():
+        g = _sq()
+        _KEPT.append(keep(g))
+        write_cell(g)
+        return g
+    return make
+
+
+_CELL = [("column-kept", lambda g: g["x"], lambda g: g.loc.__setitem__((0, "x"), 7), lambda: pd.Series([8., 9.])),
+         ("view-kept", lambda g: g.loc[:, :], lambda g: g.loc.__setitem__((0, "x"), 7), lambda: pd.Series([8., 9.])),
+         ("nothing-kept", lambda g: None, lambda g: g.loc.__setitem__((0, "x"), 7), lambda: pd.Series([8., 9.])),
+         ("iloc-other-column-kept", lambda g: g["y"], lambda g: g.iloc.__setitem__((0, 0), 7), lambda: pd.Series([8, 9]))]
+for _name, _keep, _cell, _value in _CELL:
+    _run, _after = _derived(_cell_then(_keep, _cell), _rows(_value))
+    case("setting.cell-written-%s" % _name, _run)
+    case("setting.cell-written-%s.state" % _name, _after)
+
+
+# (round 8: a Series written column by column into an int64 block, upcasting it (a missing value or a fraction in the
+# Series sets it column by column): pandas splits the block, which blocks it then holds Sagebrush doesn't model, so a
+# later write whose answer depends on the layout refuses. The first write is pandas' (test_setting_hold_align's r8
+# rows); each .state row records the frame after the refused one)
+def _upcast(first):
+    def make():
+        g = pd.DataFrame({"x": [1, 2, 3], "y": [4, 5, 6]})
+        g.loc[first[0]] = first[1]()
+        return g
+    return make
+
+
+_UP = [("nan-all", ([0, 1, 2], lambda: pd.Series([8., np.nan, 9.]))),
+       ("nan-mask", ([True, True, True], lambda: pd.Series([8., np.nan, 9.]))),
+       ("nan-two", ([0, 1], lambda: pd.Series([8., np.nan]))),
+       ("fraction-dropped", ([0, 1], lambda: pd.Series([8., 9.5], index=[0, 2])))]
+_NEXT = [("loc-rows", lambda g: g.loc.__setitem__([0, 1], pd.Series([5., 6.]))),
+         ("iloc-one-value", lambda g: g.iloc.__setitem__((slice(None), 0), pd.Series([5])))]
+for _fname, _first in _UP:
+    for _nname, _write in _NEXT:
+        _run, _after = _derived(_upcast(_first), _write)
+        case("setting.upcast-%s.%s" % (_fname, _nname), _run)
+        case("setting.upcast-%s.%s.state" % (_fname, _nname), _after)
