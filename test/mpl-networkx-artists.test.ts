@@ -52,3 +52,27 @@ test("Codex final round 2: an arrow's 'none' and RGBA colors as drawn (fill, str
   // (each arrow path's paint, read from the SVG and normalized the same way for both: matplotlib's verbatim)
   assert.equal(run("import io, re\nimport matplotlib.pyplot as plt\nimport matplotlib.colors as mc\nfrom matplotlib.patches import FancyArrowPatch\ndef paint(s):\n    # (each of the arrow's two paths as its paint: fill, stroke and their opacities, SVG's default fill black)\n    out = []\n    for p in s:\n        d = {}\n        for k, v in p:\n            if k in (\"fill\", \"fill-opacity\", \"stroke\", \"stroke-opacity\", \"opacity\"):\n                d[k] = v.lower()\n        d.setdefault(\"fill\", \"#000000\")\n        out.append(\",\".join(\"%s:%s\" % kv for kv in sorted(d.items())))\n    return out\ndef arrow(fig):\n    b = io.StringIO(); fig.savefig(b, format=\"svg\"); s = b.getvalue()\n    g = re.search(r'<g id=\"patch_3\">(.*?)</g>', s, re.S)\n    if g:  # (matplotlib's: style attributes)\n        return [[tuple(kv.split(\":\", 1)) for kv in st.replace(\" \", \"\").split(\";\") if \":\" in kv] for st in re.findall(r'style=\"([^\"]*)\"', g.group(1))]\n    return [re.findall(r'\\b(fill|fill-opacity|stroke|stroke-opacity|opacity)=\"([^\"]*)\"', p) for p in re.findall(r'<path d=\"M[^\"]*\"[^>]*>', s)[-2:]]\nrows = [dict(facecolor=\"none\"), dict(color=\"none\"), dict(color=(1, 0, 0, .5)), dict(color=(0, 0, 0, 0), alpha=.5), dict(color=\"red\", alpha=.5)]\n# (networkx's directed edges: each arrow's color a row of to_rgba_array(edge_color, alpha))\nrows += [dict(color=tuple(float(v) for v in c)) for c in mc.to_rgba_array([\"none\", \"red\"], .5)]\nfor kw in rows:\n    fig, ax = plt.subplots(); ax.add_patch(FancyArrowPatch((.2, .2), (.8, .8), arrowstyle=\"-|>\", mutation_scale=20, **kw))\n    print(kw, paint(arrow(fig)))\n    plt.close(fig)\n"), "{'facecolor': 'none'} ['fill:none,stroke:#000000', 'fill:none,stroke:#000000']\n{'color': 'none'} ['fill:none', 'fill:none']\n{'color': (1, 0, 0, 0.5)} ['fill:none,stroke:#ff0000,stroke-opacity:0.5', 'fill:#ff0000,fill-opacity:0.5,stroke:#ff0000,stroke-opacity:0.5']\n{'color': (0, 0, 0, 0), 'alpha': 0.5} ['fill:none,opacity:0.5,stroke:#000000', 'fill:#000000,opacity:0.5,stroke:#000000']\n{'color': 'red', 'alpha': 0.5} ['fill:none,opacity:0.5,stroke:#ff0000', 'fill:#ff0000,opacity:0.5,stroke:#ff0000']\n{'color': (0.0, 0.0, 0.0, 0.0)} ['fill:none', 'fill:none']\n{'color': (1.0, 0.0, 0.0, 0.5)} ['fill:none,stroke:#ff0000,stroke-opacity:0.5', 'fill:#ff0000,fill-opacity:0.5,stroke:#ff0000,stroke-opacity:0.5']\n");
 });
+
+test("#17541: a FancyArrowPatch with no edge given draws in rcParams' patch.edgecolor (force_edgecolor, set_edgecolor(None)), as its getter and legend say, as matplotlib 3.11's", () => {
+  assert.equal(run([
+    "import io, re",
+    "import matplotlib as mpl, matplotlib.pyplot as plt",
+    "from matplotlib.patches import FancyArrowPatch",
+    "fig, ax = plt.subplots()",
+    "with mpl.rc_context({'patch.force_edgecolor': True, 'patch.edgecolor': 'red'}):",
+    "    a = FancyArrowPatch((.2, .5), (.8, .5), arrowstyle='-', fill=False, label='link')",
+    "    ax.add_patch(a)",
+    "    a.set_edgecolor(None)",
+    "ax.legend()",
+    "print(a.get_edgecolor())",
+    "buf = io.StringIO(); fig.savefig(buf, format='svg')",
+    "print(sorted(set(re.findall(r'stroke\\W{1,2}(#[0-9a-f]{6})', buf.getvalue()))))",
+    "plt.close('all')",
+    // (no edge given: patch.edgecolor as it is when made, filled or not, as matplotlib's _edge_default)
+    "print(FancyArrowPatch((0, 0), (1, 1)).get_edgecolor())",
+    "with mpl.rc_context({'patch.edgecolor': 'blue'}):",
+    "    c = FancyArrowPatch((0, 0), (1, 1))",
+    "print(c.get_edgecolor())",
+    "d = FancyArrowPatch((0, 0), (1, 1), edgecolor='g'); d.set_edgecolor(None); print(d.get_edgecolor())",
+  ].join("\n")), "(1.0, 0.0, 0.0, 1.0)\n['#ff0000']\n(0.0, 0.0, 0.0, 1.0)\n(0.0, 0.0, 1.0, 1.0)\n(0.0, 0.0, 0.0, 1.0)\n");
+});

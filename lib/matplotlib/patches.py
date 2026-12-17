@@ -771,6 +771,8 @@ class FancyArrowPatch(Patch):
     mutation_scale points across (matplotlib._annotations, annotate's arrows); its styles, colors, width, linestyle,
     visibility and clipping as matplotlib's, changes after it is added drawn. zorder 1 unless given."""
 
+    _edge_default = True  # (no edge given: rcParams' patch.edgecolor, black by default, filled or not, as matplotlib's)
+
     def __init__(self, posA=None, posB=None, *, path=None, arrowstyle="simple", connectionstyle="arc3", patchA=None,
                  patchB=None, shrinkA=2.0, shrinkB=2.0, mutation_scale=1.0, mutation_aspect=1.0, zorder=None, **kw):
         if path is not None or posA is None or posB is None:
@@ -800,8 +802,6 @@ class FancyArrowPatch(Patch):
         super().__init__(**kw)
         if color is not None:
             self._face = self._edge = _rgba_now(color)
-        if self._edge is None:
-            self._edge = "black"  # (a FancyArrowPatch's edge, black, as matplotlib's patch.edgecolor)
         if self._face is None:
             self._face = rcParams_get("patch.facecolor", "C0")  # (rcParams', 'C0' read now from the cycle)
         self._face, self._edge = _rgba_now(self._face), _rgba_now(self._edge)
@@ -876,7 +876,10 @@ class FancyArrowPatch(Patch):
     def _arrowprops(self):
         props = {"arrowstyle": self._arrowstyle._spec, "connectionstyle": self._cs._spec, "shrinkA": self._shrink[0],
                  "shrinkB": self._shrink[1], "mutation_scale": float(self._ms)}
-        face, edge = _plain_color(self._face), _plain_color(self._edge)
+        # (no edge given: the default get_edgecolor reads, rcParams' patch.edgecolor as it was when the edge, fill or
+        # alpha was last set; the arrow and its legend swatch drawn in it, #17541)
+        face = _plain_color(self._face)
+        edge = _plain_color(self._edge if self._edge is not None else _rgba_now(getattr(self, "_edge_rc", None)))
         if face is not None:
             props["facecolor"] = face
         if edge is not None:
