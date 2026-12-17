@@ -133,7 +133,7 @@ import re as _re
 from fractions import Fraction as _Fraction
 import _sage_expr as _E
 from _sage_expr import (Solution, _var_name, _sym_s, _one, _to_s, _call, _decide, _expr, _solve_full, solve,
-                        _generic, _assume_on, _satisfies, _special_branch, _fresh_family_name, _zero3)
+                        _generic, _assume_on, _satisfies, _fresh_family_name, _zero3, _tri)
 
 
 _SAGE_INVERSE = {"fun:sin": "arcsin", "fun:cos": "arccos", "fun:tan": "arctan",
@@ -307,9 +307,14 @@ def _sage_kernel(eq, v, complete=False):
     roots = []
     for s in _solve_full(p == 0, t):
         # a root valid for generic parameters (t == b/a if a != 0) counts; a
-        # branch for a special parameter value (a == 0) is left out
-        if isinstance(s, Solution) and any(_special_branch(c, s._params) for c in s._conds):
-            continue
+        # branch on an == of the parameters (a == 0) isn't decided by
+        # sampling: proved, it counts; else the kernel method gives up (the
+        # equation is left to the other paths: the coordinator's round 5)
+        if isinstance(s, Solution) and any(c._op()[0] == "rel:Eq" for c in s._conds):
+            if all(_tri(c) is True for c in s._conds if c._op()[0] == "rel:Eq"):
+                s = Solution(s._s, [c for c in s._conds if c._op()[0] != "rel:Eq"], s._params)
+            else:
+                return None
         if str(s.lhs()) != str(t) or (isinstance(s, Solution) and (s._params or any(c._op()[0] != "rel:Ne" for c in s._conds))):
             return None
         roots.append(s.rhs())

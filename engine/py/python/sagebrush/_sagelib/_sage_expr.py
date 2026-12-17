@@ -6698,14 +6698,15 @@ def solve(f, *args, **kw):
         sage: solve(x*y + 3 == 7, y, conditions=True)  # sagebrush only
         [y == 4/x if x != 0]
 
-    A special case of the parameters is not a solution by default, a pole
-    stays excluded in a dictionary, and the assumptions hold on every path;
+    A special case of the parameters is kept with its exact condition (it
+    is never decided by sampling), a pole stays excluded in a dictionary,
+    and the assumptions hold on every path;
     where a family's realness or multiplicity isn't proved, the equation
     stays unsolved (Codex round 2)::
 
-        sage: var('a'); solve(x*sin(a) == 0, x), solve(sin(a)*x^2 + x == 1, x)
+        sage: var('a'); solve(x*sin(a) == 0, x), solve(sin(a)*x^2 + x == 1, x)  # sagebrush only (Sage: [x == 0] and the two generic roots)
         a
-        ([x == 0], [x == -1/2*sqrt(4*sin(a) + 1)/sin(a) - 1/2/sin(a), x == 1/2*sqrt(4*sin(a) + 1)/sin(a) - 1/2/sin(a)])
+        ([x == 0, x == r1 if sin(a) == 0], [x == -1/2*sqrt(4*sin(a) + 1)/sin(a) - 1/2/sin(a), x == 1/2*sqrt(4*sin(a) + 1)/sin(a) - 1/2/sin(a), x == 1 if sin(a) == 0])
         sage: d = solve(sin(x)/(x - 2*pi) == 0, x, solution_dict=True)[0]  # sagebrush only
         sage: z = d[x].variables()[0]; bool(d[x] == pi*z), d.conditions() == [z != 2]  # sagebrush only
         (True, True)
@@ -6724,8 +6725,8 @@ def solve(f, *args, **kw):
 
         sage: assume(x, 'real'); assume(a > 0); assume(x > 0); solve(x^2 == a, x), solve(x == -pi*a, x); forget()
         ([x == sqrt(a)], [])
-        sage: solve(SR('x*real_part(a)') == 0, x)
-        [x == 0]
+        sage: solve(SR('x*real_part(a)') == 0, x)  # sagebrush only (Sage: [x == 0])
+        [x == 0, x == r1 if real_part(a) == 0]
         sage: assume(x, 'real'); assume(a > 0); solve(sqrt(x) == -pi*a, x); forget()  # sagebrush only (Sage: unsolved)
         []
         sage: assume(x, 'real'); assume(a < 0); solve(x^2 == a, x); forget()  # sagebrush only (Sage: both imaginary roots)
@@ -6885,56 +6886,6 @@ def _nonanalytic(c):
     return False
 
 
-def _compound_part(c):
-    """Whether c has arg, real_part or imag_part of anything but a symbol
-    (arg(b - a)): its zero set isn't found by sampling, so such a condition
-    is kept exactly, never decided at points (the coordinator's round 4)."""
-    todo, seen = [c._s], 0
-    while todo and seen < 200:
-        t = todo.pop()
-        seen += 1
-        op = _call("operator", t)
-        kids = [k for k in op[1:] if isinstance(k, str) and k]
-        if op[0] in _NONANALYTIC and kids and _call("operator", kids[0])[0] != "symbol":
-            return True
-        todo.extend(kids)
-    return False
-
-
-def _special_branch(c, params):
-    """Whether c pins a parameter: an == on the parameters (no family
-    parameters) that fails at a generic point, a == 0, sin(a) == 0 (a
-    special case of them), not one that holds there, (2^(1/a))^a == 2 (a
-    validity condition: the solution is generic).  Proved false at one of
-    two rational points: special; proved true at both: generic; undecided:
-    special (the branch is dropped, never kept without its condition:
-    Codex round 2 of the solve PR, x == r1 for x*sin(a) == 0)."""
-    if c._op()[0] != "rel:Eq":
-        return False
-    if set(c._names()) & set(params):
-        return False
-    if _compound_part(c):
-        return False   # (kept exactly on the root instead: _generic)
-    d = c.lhs() - c.rhs()
-    names = d.variables()
-    if not names:
-        return _zero3(d) is not True
-    from fractions import Fraction as _F
-    I_ = Expression("z0/1;1/1;")
-    for pt in ((_F(1, 3), _F(2, 7), _F(5, 11)), (_F(3, 2), _F(4, 5), _F(7, 3)), (_F(-3, 2), _F(-4, 5), _F(-7, 3)), "c"):
-        try:
-            if pt == "c":
-                # (a complex point: imag_part(a) == 0 holds at every real one)
-                v = d.subs({w: _F(1, 3) + j + _F(2, 7) * I_ for j, w in enumerate(names)})
-            else:
-                v = d.subs({w: pt[j % 3] + j for j, w in enumerate(names)})
-        except (ValueError, ZeroDivisionError, ArithmeticError):
-            return True
-        if v.variables() or _zero3(v) is not True:
-            return True
-    return False
-
-
 def _zero3(d):
     """Whether d is zero: True (proved), False (proved nonzero), None
     (undecided).  A constant by the exact test or certified signs of its
@@ -7066,6 +7017,8 @@ def _real_proved(w, _left=None):
         if not (_real_proved(b, left) and _real_proved(k, left)):
             return False
         return bool(_re.match(r"^n-?[0-9]+/1;$", k._s)) or bool(b > 0)
+    if op[0] in ("fun:real_part", "fun:imag_part", "fun:abs", "fun:arg"):
+        return True   # (real for any argument)
     if op[0] in _REAL_FUNS:
         return all(_real_proved(k, left) for k in kids)
     if op[0] == "fun:log" and kids:
@@ -7286,24 +7239,30 @@ def _generic(sols, eq, mults=None):
             out.append((s, m))
             continue
         params = list(s._params)
-        if any(_special_branch(c, params) and _tri(c) is not True for c in s._conds):
-            continue
         keep, out_of = [], False
         for c in s._conds:
             tag = c._op()[0]
             if set(c._names()) & set(params):
                 if not _true_for_integers(c, params):
                     keep.append(c)   # (a family's own condition: n1 != 2)
-            elif tag == "rel:Eq" and _compound_part(c):
-                keep.append(c)   # (x == r1 if arg(b - a) == 0: exactly, never sampled)
-            elif tag in ("rel:Ne", "rel:Eq"):
+            elif tag == "rel:Eq":
+                # (no sampling: an == on the parameters is proved, disproved,
+                # or kept exactly; x == r1 if a == 0 and b == 0 keeps both:
+                # the coordinator's round 5)
+                t = _tri(c)
+                if t is False:
+                    out_of = True
+                    break
+                if t is None:
+                    keep.append(c)
+            elif tag == "rel:Ne":
                 t = _tri(c)
                 if t is False:
                     out_of = True   # (a != 0 disproved by the assumptions: arg(a) != 0 with a > 0)
                     break
-                if t is None and tag == "rel:Ne" and _nonanalytic(c):
+                if t is None and _nonanalytic(c):
                     keep.append(c)   # (arg(a) != 0 fails for all a > 0: kept, not generic)
-                continue   # (a != 0, and an == that holds generically: R1, generic)
+                # (else a != 0: R1, generic)
             else:
                 # (a branch or realness inequality, -pi/2 < arg(a) <= pi/2: it
                 # fails on a region, so it is decided under the assumptions,

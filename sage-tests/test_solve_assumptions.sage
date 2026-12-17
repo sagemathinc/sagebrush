@@ -1441,3 +1441,17 @@ def _c326():
     assume(a**2<0)
     return solve(x==a,x)
 show("rfour326", _c326)
+def _c327():
+    assume(x,'real')
+    return solve(SR('real_part(b-a)')*x==SR('imag_part(b)-imag_part(a)'),x)
+show("rfive327", _c327)
+def _c328():
+    assume(x,'real')
+    assume(a,'real')
+    return solve(sin(x)*(SR('imag_part(b)')-SR('imag_part(a)'))==0,x)
+show("rfive328", _c328)
+def _c329():
+    assume(x,'real')
+    assume(a,'real')
+    return solve(sin(x)*(b-SR('conjugate(b)'))==0,x)
+show("rfive329", _c329)
