@@ -1,8 +1,8 @@
 # test_solve_assumptions: recorded deviations from Sage 10.10
-The default-path `solve` under assumptions: Codex's grid from the final-round review of the solve PR (its 64 cases, rebuilt from its case generator), plus the coordinator's round-2 cases, two generic ones, and the 38 rows of the coordinator's round-3 check (109 in all). Each case starts from `forget()` and prints the `repr` of the result (Sage's `solve` returns a `Sequence`, whose `str` spans lines; the `repr` is one line, as Sagebrush's). test_solve_assumptions.out is the local Sage 10.10's output, with each line listed below replaced by Sagebrush's; every other line is Sage's, verbatim.
+The default-path `solve` under assumptions: Codex's grid from the final-round review of the solve PR (64 cases, rebuilt from its case generator), the coordinator's round-2 cases, two generic ones, the 38 rows of the round-3 check and the 217 rows of the round-4 check (326 in all). Each case starts from `forget()` and prints the `repr` of the result (Sage's `solve` returns a `Sequence`, whose `str` spans lines; the `repr` is one line, as Sagebrush's). test_solve_assumptions.out is the local Sage 10.10's output, with each line listed below replaced by Sagebrush's; every other line is Sage's, verbatim. Every listed line was checked to hold no false solution.
 
-## Roots checked against the assumptions (ruling, @sagebrush, Dec 17 2026: approved)
-Under `assume(x, 'real')` (or `x > 0`), a root that is not real is not a solution; Sage returns it anyway, which is false under the assumption. Sagebrush checks every root against the assumptions on x: a root proved non-real (or failing `x > 0`) is dropped, so `x^2 == a` with `a < 0` is `[]`, and `x^3 == a` with `a > 0` keeps the real root only.
+## Roots dropped: they fail the assumptions (ruling, @sagebrush, Dec 17 2026: approved)
+Every root is checked against the assumptions on x. A root proved not real under `x` real (or `x` positive), or failing `x > 0`, is no solution; Sage returns it anyway. So `x^2 == a` with `a < 0` and `x` real is `[]`, and `x^3 == a` keeps the real root only. Where Sage raises (ValueError under `x` positive), Sagebrush answers.
 - Line 11 (`neg11`), `assume(x,'real'); assume(a>0); solve(x**2==-a,x)`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a)]`; Sagebrush `[]`.
 - Line 12 (`neg12`), `assume(x,'real'); assume(a>0); solve(x**2==-a,x,algorithm='maxima')`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a)]`; Sagebrush `[]`.
 - Line 13 (`neg13`), `assume(x,'real'); assume(a>0); solve(x==I*a,x)`: Sage 10.10 `[x == I*a]`; Sagebrush `[]`.
@@ -16,8 +16,6 @@ Under `assume(x, 'real')` (or `x > 0`), a root that is not real is not a solutio
 - Line 22 (`sign22`), `assume(x,'real'); assume(a<0); solve(x**2==a,x)`: Sage 10.10 `[x == -sqrt(a), x == sqrt(a)]`; Sagebrush `[]`.
 - Line 23 (`sign23`), `assume(x,'real'); assume(a<0); solve(x==sqrt(a),x)`: Sage 10.10 `[x == sqrt(a)]`; Sagebrush `[]`.
 - Line 25 (`sign25`), `assume(x,'real'); assume(a<0); solve(x==log(a),x)`: Sage 10.10 `[x == log(a)]`; Sagebrush `[]`.
-- Line 26 (`roots26`), `assume(x,'real'); assume(a>0); solve(x**3==a,x)`: Sage 10.10 `[x == 1/2*a^(1/3)*(I*sqrt(3) - 1), x == -1/2*a^(1/3)*(I*sqrt(3) + 1), x == a^(1/3)]`; Sagebrush `[x == a^(1/3)]`.
-- Line 27 (`roots27`), `assume(x,'real'); assume(a>0); solve(x**4==a,x)`: Sage 10.10 `[x == I*a^(1/4), x == -a^(1/4), x == -I*a^(1/4), x == a^(1/4)]`; Sagebrush `[x == -a^(1/4), x == a^(1/4)]`.
 - Line 32 (`roots32`), `assume(x,'real'); assume(a>0); solve(x==sqrt(-a),x)`: Sage 10.10 `[x == sqrt(-a)]`; Sagebrush `[]`.
 - Line 35 (`reals35`), `assume(x,'real'); assume(a,'real'); solve(x==a+I,x)`: Sage 10.10 `[x == a + I]`; Sagebrush `[]`.
 - Line 36 (`reals36`), `assume(x,'real'); assume(a,'real'); solve(x**2==-a**2-1,x)`: Sage 10.10 `[x == -sqrt(-a^2 - 1), x == sqrt(-a^2 - 1)]`; Sagebrush `[]`.
@@ -30,14 +28,47 @@ Under `assume(x, 'real')` (or `x > 0`), a root that is not real is not a solutio
 - Line 86 (`round86`), `assume(x,'real'); assume(a>0); solve(sqrt(x)==-pi*a,x)`: Sage 10.10 `[sqrt(x) == -pi*a]`; Sagebrush `[]`.
 - Line 87 (`round87`), `assume(x,'real'); assume(a>0); solve(sqrt(x)==-pi*a,x,algorithm='maxima')`: Sage 10.10 `[sqrt(x) == -pi*a]`; Sagebrush `[]`.
 - Line 89 (`round89`), `assume(x,'real'); assume(a<0); solve(x**2==a,x)`: Sage 10.10 `[x == -sqrt(a), x == sqrt(a)]`; Sagebrush `[]`.
-- Line 90 (`round90`), `assume(x,'real'); assume(a>0); solve(x**3==a,x)`: Sage 10.10 `[x == 1/2*a^(1/3)*(I*sqrt(3) - 1), x == -1/2*a^(1/3)*(I*sqrt(3) + 1), x == a^(1/3)]`; Sagebrush `[x == a^(1/3)]`.
 - Line 99 (`round99`), `assume(x,'real'); assume(SR('imag_part(a)')>0); solve(x==a,x)`: Sage 10.10 `ValueError`; Sagebrush `[]`.
 - Line 100 (`round100`), `assume(x>0); solve(x**2==-1,x)`: Sage 10.10 `[x == I]`; Sagebrush `[]`.
+- Line 191 (`rfour191`), `assume(x,'real'); assume(a>0); solve(x**2==-a,x)`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a)]`; Sagebrush `[]`.
+- Line 192 (`rfour192`), `assume(x,'real'); assume(a>0); solve(x**2==-a,x,algorithm='maxima')`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a)]`; Sagebrush `[]`.
+- Line 193 (`rfour193`), `assume(x,'real'); assume(a>0); solve(x==I*a,x)`: Sage 10.10 `[x == I*a]`; Sagebrush `[]`.
+- Line 194 (`rfour194`), `assume(x,'real'); assume(a>0); solve(x==I*a,x,algorithm='maxima')`: Sage 10.10 `[x == I*a]`; Sagebrush `[]`.
+- Line 195 (`rfour195`), `assume(x,'real'); assume(a>0); solve(x**2+a**2==0,x)`: Sage 10.10 `[x == -I*a, x == I*a]`; Sagebrush `[]`.
+- Line 196 (`rfour196`), `assume(x,'real'); assume(a>0); solve(x**2+a**2==0,x,algorithm='maxima')`: Sage 10.10 `[x == -I*a, x == I*a]`; Sagebrush `[]`.
+- Line 197 (`rfour197`), `assume(x,'real'); assume(a>0); solve(x**2+1+a**2==0,x)`: Sage 10.10 `[x == -sqrt(-a^2 - 1), x == sqrt(-a^2 - 1)]`; Sagebrush `[]`.
+- Line 198 (`rfour198`), `assume(x,'real'); assume(a>0); solve(x==a+I,x)`: Sage 10.10 `[x == a + I]`; Sagebrush `[]`.
+- Line 199 (`rfour199`), `assume(x,'real'); assume(a>0); solve(x**2==-a,x,solution_dict=True)`: Sage 10.10 `[{x: -sqrt(-a)}, {x: sqrt(-a)}]`; Sagebrush `[]`.
+- Line 201 (`rfour201`), `assume(x,'real'); assume(a>0); solve(x**2+2*a*x+2*a**2==0,x)`: Sage 10.10 `[x == -(I + 1)*a, x == (I - 1)*a]`; Sagebrush `[]`.
+- Line 208 (`rfour208`), `assume(x,'real'); assume(a>0); solve(x==sqrt(-a),x)`: Sage 10.10 `[x == sqrt(-a)]`; Sagebrush `[]`.
+- Line 211 (`rfour211`), `assume(x,'real'); assume(a>0); solve(sqrt(x)==-pi*a,x)`: Sage 10.10 `[sqrt(x) == -pi*a]`; Sagebrush `[]`.
+- Line 212 (`rfour212`), `assume(x,'real'); assume(a>0); solve(sqrt(x)==-pi*a,x,algorithm='maxima')`: Sage 10.10 `[sqrt(x) == -pi*a]`; Sagebrush `[]`.
+- Line 214 (`rfour214`), `assume(x,'real'); assume(a>0); solve(x==log(-a),x)`: Sage 10.10 `[x == log(-a)]`; Sagebrush `[]`.
+- Line 221 (`rfour221`), `assume(x,'real'); assume(a>0); solve(x==log(a)-I*pi,x)`: Sage 10.10 `[x == -I*pi + log(a)]`; Sagebrush `[]`.
+- Line 224 (`rfour224`), `assume(x,'real'); assume(a<0); solve(x**2==a,x)`: Sage 10.10 `[x == -sqrt(a), x == sqrt(a)]`; Sagebrush `[]`.
+- Line 225 (`rfour225`), `assume(x,'real'); assume(a<0); solve(x==sqrt(a),x)`: Sage 10.10 `[x == sqrt(a)]`; Sagebrush `[]`.
+- Line 227 (`rfour227`), `assume(x,'real'); assume(a<0); solve(x==log(a),x)`: Sage 10.10 `[x == log(a)]`; Sagebrush `[]`.
+- Line 229 (`rfour229`), `assume(x,'real'); assume(a,'real'); solve(x==a+I,x)`: Sage 10.10 `[x == a + I]`; Sagebrush `[]`.
+- Line 230 (`rfour230`), `assume(x,'real'); assume(a,'real'); solve(x**2==-a**2-1,x)`: Sage 10.10 `[x == -sqrt(-a^2 - 1), x == sqrt(-a^2 - 1)]`; Sagebrush `[]`.
+- Line 239 (`rfour239`), `assume(x,'real'); assume(a,'integer'); solve(x==I+a,x)`: Sage 10.10 `[x == a + I]`; Sagebrush `[]`.
+- Line 241 (`rfour241`), `assume(x,'real'); assume(a,'integer'); solve(x**2==-a**2-1,x)`: Sage 10.10 `[x == -sqrt(-a^2 - 1), x == sqrt(-a^2 - 1)]`; Sagebrush `[]`.
+- Line 245 (`rfour245`), `assume(x>0); solve(x**2==-1,x)`: Sage 10.10 `[x == I]`; Sagebrush `[]`.
+- Line 251 (`rfour251`), `assume(x>0); assume(a>0); solve(x**2==-a,x)`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a)]`; Sagebrush `[]`.
+- Line 254 (`rfour254`), `assume(x>0); assume(a>0); solve(x==I*a,x)`: Sage 10.10 `[x == I*a]`; Sagebrush `[]`.
+- Line 255 (`rfour255`), `assume(x>0); assume(a>0); solve(x==log(-a),x)`: Sage 10.10 `[x == log(-a)]`; Sagebrush `[]`.
+- Line 258 (`rfour258`), `assume(x,'real'); assume(a>0); assume(x>0); solve(x**2==-a,x)`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a)]`; Sagebrush `[]`.
+- Line 286 (`rfour286`), `assume(x,'positive'); solve(x**2==-1,x)`: Sage 10.10 `ValueError`; Sagebrush `[]`.
+- Line 308 (`rfour308`), `assume(x,'positive'); assume(a>0); solve(x==I*a,x)`: Sage 10.10 `ValueError`; Sagebrush `[]`.
+- Line 309 (`rfour309`), `assume(x,'positive'); assume(a>0); solve(x**2==-a,x)`: Sage 10.10 `ValueError`; Sagebrush `[]`.
+- Line 310 (`rfour310`), `assume(x,'positive'); assume(a>0); solve(x==log(-a),x)`: Sage 10.10 `ValueError`; Sagebrush `[]`.
+- Line 325 (`rfour325`), `assume(x,'real'); assume(SR('imag_part(a)')>0); solve(x==a,x)`: Sage 10.10 `ValueError`; Sagebrush `[]`.
 
 ## Conditions kept exactly (ruling, @sagebrush, Dec 17 2026: approved)
-An undecided branch condition stays on the default path (dropping it, as Sage's answer does, can give a false root); a family under `x > 0` keeps that condition (Sage's principal answer is `[]`, incomplete). An assumption `x != c` stays as a condition on a family (`x == pi*z1 if pi*z1 != 0`), and a realness condition that is undecided stays too (`x == a if imag_part(a) == 0` under `x` real).
+A condition that can't be decided stays on the root, exactly: a branch condition (`x == a^2 if -1/2*pi < arg(a) <= 1/2*pi`), an exclusion assumed on `x` (`x == pi*z1 if pi*z1 != 0`), a realness condition (`x == a if imag_part(a) == 0`), a pole or zero of a denominator in a family (`x == pi*z1 if z1 != 2`), and a condition in `arg`, `abs`, `real_part` or `imag_part` of a compound expression (`x == r1 if arg(-a + b) == 0`), which is never decided by sampling (the coordinator's round 4).
+- Line 6 (`pole6`), `solve(sin(x)/(x-2*pi)==0,x,solution_dict=True)`: Sage 10.10 `[{x: 0}]`; Sagebrush `[{x: pi*z1} if z1 != 2]`.
 - Line 69 (`coordsin69`), `assume(x>0); solve(sin(x)==0,x)`: Sage 10.10 `[]`; Sagebrush `[x == pi*z4 if pi*z4 > 0]`.
 - Line 70 (`generic70`), `solve(sqrt(x)==a,x)`: Sage 10.10 `TypeError`; Sagebrush `[x == a^2 if -1/2*pi < arg(a) <= 1/2*pi]`.
+- Line 77 (`round77`), `solve(sin(x)/(x-2*pi)==0,x,solution_dict=True)`: Sage 10.10 `[{x: 0}]`; Sagebrush `[{x: pi*z5} if z5 != 2]`.
 - Line 91 (`round91`), `assume(x>0); solve(sin(x)==0,x)`: Sage 10.10 `[]`; Sagebrush `[x == pi*z8 if pi*z8 > 0]`.
 - Line 92 (`round92`), `solve(sqrt(x)==a,x)`: Sage 10.10 `TypeError`; Sagebrush `[x == a^2 if -1/2*pi < arg(a) <= 1/2*pi]`.
 - Line 94 (`round94`), `assume(x,'real'); solve(x==a,x)`: Sage 10.10 `[x == a]`; Sagebrush `[x == a if imag_part(a) == 0]`.
@@ -46,28 +77,147 @@ An undecided branch condition stays on the default path (dropping it, as Sage's 
 - Line 104 (`round104`), `assume(x!=0); solve(sin(x)==0,x)`: Sage 10.10 `[]`; Sagebrush `[x == pi*z11 if pi*z11 != 0]`.
 - Line 105 (`round105`), `assume(x!=2*pi); solve(sin(x)==0,x,solution_dict=True)`: Sage 10.10 `[{x: 0}]`; Sagebrush `[{x: pi*z12} if pi*z12 != 2*pi]`.
 - Line 106 (`round106`), `assume(x!=0); solve(exp(x)==1,x)`: Sage 10.10 `[]`; Sagebrush `[x == 2*I*pi*z13 if 2*I*pi*z13 != 0]`.
+- Line 109 (`round109`), `solve(sin(x)/(x-2*pi)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z14 if z14 != 2]`.
+- Line 112 (`rfour112`), `solve(sin(x)/(x-2*pi)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z15 if z15 != 2]`.
+- Line 113 (`rfour113`), `solve(sin(x)/(x-2*pi)==0,x,solution_dict=True)`: Sage 10.10 `[{x: 0}]`; Sagebrush `[{x: pi*z16} if z16 != 2]`.
+- Line 115 (`rfour115`), `solve(sqrt(x)==a,x)`: Sage 10.10 `TypeError`; Sagebrush `[x == a^2 if -1/2*pi < arg(a) <= 1/2*pi]`.
+- Line 126 (`rfour126`), `solve(SR('x*imag_part(a-b)')==0,x)`: Sage 10.10 `[x == r1]`; Sagebrush `[x == 0, x == r1 if imag_part(a - b) == 0]`.
+- Line 127 (`rfour127`), `solve(SR('x*arg(a**2)')==0,x)`: Sage 10.10 `[x == r1]`; Sagebrush `[x == 0, x == r1 if arg(a^2) == 0]`.
+- Line 128 (`rfour128`), `solve(SR('sin(x)*arg(b-a)')==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z18, x == r1 if arg(-a + b) == 0]`.
+- Line 129 (`rfour129`), `solve(SR('x*arg(b-a)')==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == 0, x == r1 if arg(-a + b) == 0]`.
+- Line 130 (`rfour130`), `solve(SR('x*arg(b-a)')==0,x,solution_dict=True)`: Sage 10.10 `[{x: 0}]`; Sagebrush `[{x: 0}, {x: r1} if arg(-a + b) == 0]`.
+- Line 136 (`rfour136`), `assume(x,'real'); solve(x==a,x)`: Sage 10.10 `[x == a]`; Sagebrush `[x == a if imag_part(a) == 0]`.
+- Line 137 (`rfour137`), `assume(x,'real'); solve(a*x==1,x,algorithm='maxima')`: Sage 10.10 `[x == (1/a)]`; Sagebrush `[x == 1/a if imag_part(1/a) == 0]`.
+- Line 156 (`rfour156`), `assume(x,'real'); solve(sin(x)/x==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z39 if z39 != 0]`.
+- Line 157 (`rfour157`), `assume(x,'real'); solve(sin(x)/(x-pi)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z40 if z40 != 1]`.
+- Line 168 (`rfour168`), `assume(x,'real'); solve(sin(sqrt(x))==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi^2*z52^2 if -1/2*pi < arg(pi*z52) <= 1/2*pi]`.
+- Line 169 (`rfour169`), `assume(x,'real'); solve(sin(2*x)/sin(x)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == 1/2*pi*z53 if sin(1/2*pi*z53) != 0]`.
+- Line 170 (`rfour170`), `assume(x,'real'); solve(sin(x)/(cos(x)-1)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z54 if cos(pi*z54) - 1 != 0]`.
+- Line 182 (`rfour182`), `assume(x,'real'); solve(SR('sin(x)*arg(b-a)')==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z58, x == r1 if arg(-a + b) == 0 and imag_part(r1) == 0]`.
+- Line 183 (`rfour183`), `assume(x,'real'); solve(SR('sin(x)*imag_part(b-a)')==0,x)`: Sage 10.10 `[x == r1]`; Sagebrush `[x == pi*z59, x == r1 if imag_part(-a + b) == 0 and imag_part(r1) == 0]`.
+- Line 184 (`rfour184`), `assume(x,'real'); solve(SR('x*arg(b-a)')==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == 0, x == r1 if arg(-a + b) == 0 and imag_part(r1) == 0]`.
+- Line 185 (`rfour185`), `assume(x,'real'); solve(SR('x*arg(b-a)')==0,x,solution_dict=True)`: Sage 10.10 `[{x: 0}]`; Sagebrush `[{x: 0}, {x: r1} if arg(-a + b) == 0 and imag_part(r1) == 0]`.
+- Line 186 (`rfour186`), `assume(x,'real'); solve((abs(b-a)-(b-a))*sin(x)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z60, x == r1 if a - b + abs(-a + b) == 0 and imag_part(r1) == 0]`.
+- Line 228 (`rfour228`), `assume(x,'real'); assume(a<0); solve(x==log(a)-I*pi,x)`: Sage 10.10 `[x == -I*pi + log(a)]`; Sagebrush `[x == log(a) - I*pi if imag_part(log(a) - I*pi) == 0]`.
+- Line 236 (`rfour236`), `assume(x,'real'); assume(a,'real'); solve(SR('x*arg(a)')==1,x)`: Sage 10.10 `[x == (1/arctan2(0, a))]`; Sagebrush `[x == 1/arg(a) if arg(a) != 0 and imag_part(1/arg(a)) == 0]`.
+- Line 244 (`rfour244`), `assume(x>0); solve(sin(x)==0,x)`: Sage 10.10 `[]`; Sagebrush `[x == pi*z63 if pi*z63 > 0]`.
+- Line 246 (`rfour246`), `assume(x>0); solve(sin(x)/(x-2*pi)==0,x,solution_dict=True)`: Sage 10.10 `[]`; Sagebrush `[{x: pi*z64} if z64 != 2 and pi*z64 > 0]`.
+- Line 249 (`rfour249`), `assume(x>0); solve(exp(x)==1,x)`: Sage 10.10 `[]`; Sagebrush `[x == 2*I*pi*z65 if 2*I*pi*z65 > 0]`.
+- Line 267 (`rfour267`), `assume(x!=0); solve(sin(x)==0,x)`: Sage 10.10 `[]`; Sagebrush `[x == pi*z66 if pi*z66 != 0]`.
+- Line 268 (`rfour268`), `assume(x!=0); solve(exp(x)==1,x)`: Sage 10.10 `[]`; Sagebrush `[x == 2*I*pi*z67 if 2*I*pi*z67 != 0]`.
+- Line 270 (`rfour270`), `assume(x!=0); solve(x==a,x)`: Sage 10.10 `[x == a]`; Sagebrush `[x == a if a != 0]`.
+- Line 271 (`rfour271`), `assume(x!=0); solve(x**2==a,x)`: Sage 10.10 `[x == -sqrt(a), x == sqrt(a)]`; Sagebrush `[x == -sqrt(a) if -sqrt(a) != 0, x == sqrt(a) if sqrt(a) != 0]`.
+- Line 273 (`rfour273`), `assume(x!=2*pi); solve(sin(x)==0,x,solution_dict=True)`: Sage 10.10 `[{x: 0}]`; Sagebrush `[{x: pi*z68} if pi*z68 != 2*pi]`.
+- Line 274 (`rfour274`), `assume(x,'real'); assume(x>0); solve(sin(x)==0,x)`: Sage 10.10 `[]`; Sagebrush `[x == pi*z69 if pi*z69 > 0]`.
+- Line 275 (`rfour275`), `assume(x,'real'); assume(x>0); solve(sin(x)/(x-2*pi)==0,x,solution_dict=True)`: Sage 10.10 `[]`; Sagebrush `[{x: pi*z70} if z70 != 2 and pi*z70 > 0]`.
+- Line 278 (`rfour278`), `assume(x,'real'); assume(x!=0); solve(sin(x)==0,x)`: Sage 10.10 `[]`; Sagebrush `[x == pi*z71 if pi*z71 != 0]`.
+- Line 279 (`rfour279`), `assume(x,'real'); assume(x!=0); solve(sin(x)/(x-2*pi)==0,x,solution_dict=True)`: Sage 10.10 `[]`; Sagebrush `[{x: pi*z72} if z72 != 2 and pi*z72 != 0]`.
+- Line 282 (`rfour282`), `assume(x,'real'); assume(x!=pi); solve(sin(x)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z73 if pi*z73 != pi]`.
+- Line 283 (`rfour283`), `assume(x,'real'); assume(x!=pi); solve(sin(x)/(x-2*pi)==0,x,solution_dict=True)`: Sage 10.10 `[{x: 0}]`; Sagebrush `[{x: pi*z74} if z74 != 2 and pi*z74 != pi]`.
+- Line 303 (`rfour303`), `assume(x!=a); solve(x**2==a**2,x)`: Sage 10.10 `[x == -a]`; Sagebrush `[x == -a if -a != a]`.
+- Line 304 (`rfour304`), `assume(x!=a); solve(x==1,x)`: Sage 10.10 `[x == 1]`; Sagebrush `[x == 1 if 1 != a]`.
+- Line 306 (`rfour306`), `assume(x>a); solve(x**2==a**2,x)`: Sage 10.10 `[x == -a]`; Sagebrush `[x == -a if -a > a]`.
+- Line 307 (`rfour307`), `assume(x>a); solve(x==1,x)`: Sage 10.10 `[x == 1]`; Sagebrush `[x == 1 if 1 > a]`.
+- Line 319 (`rfour319`), `assume(a,'real'); solve(SR('x*arg(a)')==1,x)`: Sage 10.10 `[x == (1/arctan2(0, a))]`; Sagebrush `[x == 1/arg(a) if arg(a) != 0]`.
+- Line 323 (`rfour323`), `assume(x!=pi/2); solve(cos(x)==0,x,solution_dict=True)`: Sage 10.10 `[]`; Sagebrush `[{x: pi*z79 + 1/2*pi} if pi*z79 + 1/2*pi != 1/2*pi]`.
+- Line 324 (`rfour324`), `assume(x!=pi/2); solve(sin(x)==1,x)`: Sage 10.10 `[]`; Sagebrush `[x == 2*pi*z80 + 1/2*pi if 2*pi*z80 + 1/2*pi != 1/2*pi]`.
 
-## Refusals (Codex round 2 of the solve PR, Dec 17 2026)
-Where a family's realness or multiplicity isn't proved, the equation stays unsolved (never a wrong family or multiplicity).
+## Left unsolved (refused rather than guessed)
+Where a root or family can't be verified, the equation stays unsolved: a family's multiplicity (round 4: `sin(x)^2 == 0` has double roots), a family under a property of `x` that isn't proved (`x` positive or integer), the exponential families under `x` real (Codex round 2), and equations the solver doesn't resolve (`sin(x) == a` under `x` real, `abs(x) == a`, `x^a == 2`; Sage often gives a principal or false root there, e.g. `x == arccos(2)` under `x` real).
 - Line 9 (`realexp9`), `assume(x,'real'); solve(exp(2*x)+exp(x)==0,x)`: Sage 10.10 `[]`; Sagebrush `[0 == e^(2*x) + e^x]`.
 - Line 10 (`mult10`), `solve((exp(x)-1)**2==0,x,multiplicities=True)`: Sage 10.10 `([x == 0], [2])`; Sagebrush `([0 == e^(2*x) - 2*e^x + 1], [1])`.
 - Line 80 (`round80`), `assume(x,'real'); solve(exp(2*x)+exp(x)==0,x)`: Sage 10.10 `[]`; Sagebrush `[0 == e^(2*x) + e^x]`.
 - Line 81 (`round81`), `solve((exp(x)-1)**2==0,x,multiplicities=True)`: Sage 10.10 `([x == 0], [2])`; Sagebrush `([0 == e^(2*x) - 2*e^x + 1], [1])`.
+- Line 114 (`rfour114`), `solve((exp(x)-1)**2==0,x,multiplicities=True)`: Sage 10.10 `([x == 0], [2])`; Sagebrush `([0 == e^(2*x) - 2*e^x + 1], [1])`.
+- Line 117 (`rfour117`), `solve(x**a==2,x)`: Sage 10.10 `TypeError`; Sagebrush `[0 == x^a - 2]`.
+- Line 118 (`rfour118`), `solve(x**a==1,x)`: Sage 10.10 `TypeError`; Sagebrush `[x == 1, 0 == x^a - 1]`.
+- Line 131 (`rfour131`), `assume(x,'real'); solve(exp(2*x)+exp(x)==0,x)`: Sage 10.10 `[]`; Sagebrush `[0 == e^(2*x) + e^x]`.
+- Line 140 (`rfour140`), `assume(x,'real'); solve(sin(x)**2==0,x,multiplicities=True)`: Sage 10.10 `([x == 0], [2])`; Sagebrush `([0 == sin(x)^2], [1])`.
+- Line 141 (`rfour141`), `assume(x,'real'); solve(cos(x)**2==0,x,multiplicities=True)`: Sage 10.10 `([x == 1/2*pi], [2])`; Sagebrush `([0 == cos(x)^2], [1])`.
+- Line 142 (`rfour142`), `assume(x,'real'); solve(sin(x)==1,x,multiplicities=True)`: Sage 10.10 `([x == 1/2*pi], [1])`; Sagebrush `([0 == sin(x) - 1], [1])`.
+- Line 143 (`rfour143`), `assume(x,'real'); solve(cos(x)==1,x,multiplicities=True)`: Sage 10.10 `([x == 0], [1])`; Sagebrush `([0 == cos(x) - 1], [1])`.
+- Line 144 (`rfour144`), `assume(x,'real'); solve(sin(x)==0,x,multiplicities=True)`: Sage 10.10 `([x == 0], [1])`; Sagebrush `([0 == sin(x)], [1])`.
+- Line 145 (`rfour145`), `assume(x,'real'); solve(sin(x)**3==0,x,multiplicities=True)`: Sage 10.10 `([x == 0], [3])`; Sagebrush `([0 == sin(x)^3], [1])`.
+- Line 146 (`rfour146`), `assume(x,'real'); solve(cos(x)**4==0,x,multiplicities=True)`: Sage 10.10 `([x == 1/2*pi], [4])`; Sagebrush `([0 == cos(x)^4], [1])`.
+- Line 147 (`rfour147`), `assume(x,'real'); solve((exp(I*x)-1)**2==0,x,multiplicities=True)`: Sage 10.10 `([x == 0], [2])`; Sagebrush `([0 == e^(2*I*x) - 2*e^(I*x) + 1], [1])`.
+- Line 148 (`rfour148`), `assume(x,'real'); solve(sin(x)==1/2,x,multiplicities=True)`: Sage 10.10 `([x == 1/6*pi], [1])`; Sagebrush `([0 == sin(x) - 1/2], [1])`.
+- Line 149 (`rfour149`), `assume(x,'real'); solve((sin(x)-1/2)**2==0,x,multiplicities=True)`: Sage 10.10 `([x == 1/6*pi], [2])`; Sagebrush `([0 == (sin(x) - 1/2)^2], [1])`.
+- Line 154 (`rfour154`), `assume(x,'real'); solve(exp(x)==1,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[0 == e^x - 1]`.
+- Line 162 (`rfour162`), `assume(x,'real'); solve(sin(x)==2,x)`: Sage 10.10 `[]`; Sagebrush `[0 == sin(x) - 2]`.
+- Line 163 (`rfour163`), `assume(x,'real'); solve(cos(x)==2,x)`: Sage 10.10 `[x == arccos(2)]`; Sagebrush `[0 == cos(x) - 2]`.
+- Line 164 (`rfour164`), `assume(x,'real'); solve(sin(x)==a,x)`: Sage 10.10 `[x == arcsin(a)]`; Sagebrush `[0 == -a + sin(x)]`.
+- Line 165 (`rfour165`), `assume(x,'real'); solve(sin(x)==sin(a),x)`: Sage 10.10 `[x == arcsin(sin(a))]`; Sagebrush `[0 == -sin(a) + sin(x)]`.
+- Line 166 (`rfour166`), `assume(x,'real'); solve(sin(a*x)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[0 == sin(a*x)]`.
+- Line 167 (`rfour167`), `assume(x,'real'); solve(sin(x**2)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[0 == sin(x^2)]`.
+- Line 172 (`rfour172`), `assume(x,'real'); solve(cos(x)*tan(x)==0,x)`: Sage 10.10 `[x == 0, x == 1/2*pi]`; Sagebrush `[x == pi*z56, 0 == cos(x)*tan(x)]`.
+- Line 175 (`rfour175`), `assume(x,'real'); solve(abs(x)==a,x)`: Sage 10.10 `[abs(x) == a]`; Sagebrush `[0 == a - abs(x)]`.
+- Line 176 (`rfour176`), `assume(x,'real'); solve(abs(x)==x,x)`: Sage 10.10 `[x == abs(x)]`; Sagebrush `[0 == x - abs(x)]`.
+- Line 177 (`rfour177`), `assume(x,'real'); solve(abs(x)==-x,x)`: Sage 10.10 `[x == -abs(x)]`; Sagebrush `[0 == x + abs(x)]`.
+- Line 215 (`rfour215`), `assume(x,'real'); assume(a>0); solve(x**a==2,x)`: Sage 10.10 `TypeError`; Sagebrush `[0 == x^a - 2]`.
+- Line 216 (`rfour216`), `assume(x,'real'); assume(a>0); solve(x**a==1,x)`: Sage 10.10 `TypeError`; Sagebrush `[x == 1, 0 == x^a - 1]`.
+- Line 218 (`rfour218`), `assume(x,'real'); assume(a>0); solve(sin(x)==sin(a),x)`: Sage 10.10 `[x == arcsin(sin(a))]`; Sagebrush `[0 == -sin(a) + sin(x)]`.
+- Line 219 (`rfour219`), `assume(x,'real'); assume(a>0); solve(abs(x)==a,x)`: Sage 10.10 `[abs(x) == a]`; Sagebrush `[0 == a - abs(x)]`.
+- Line 220 (`rfour220`), `assume(x,'real'); assume(a>0); solve(abs(x)==-a,x)`: Sage 10.10 `[abs(x) == -a]`; Sagebrush `[0 == a + abs(x)]`.
+- Line 287 (`rfour287`), `assume(x,'positive'); solve(sin(x)==0,x)`: Sage 10.10 `ValueError`; Sagebrush `[0 == sin(x)]`.
+- Line 288 (`rfour288`), `assume(x,'positive'); solve(exp(x)==1,x)`: Sage 10.10 `ValueError`; Sagebrush `[0 == e^x - 1]`.
+- Line 295 (`rfour295`), `assume(x,'integer'); solve(sin(x)==0,x)`: Sage 10.10 `TypeError`; Sagebrush `[0 == sin(x)]`.
+- Line 296 (`rfour296`), `assume(x,'integer'); solve(exp(x)==1,x)`: Sage 10.10 `TypeError`; Sagebrush `[0 == e^x - 1]`.
+- Line 298 (`rfour298`), `assume(x,'integer'); solve(abs(x)==1/2,x)`: Sage 10.10 `TypeError`; Sagebrush `[0 == 2*abs(x) - 1]`.
+- Line 299 (`rfour299`), `assume(x,'integer'); solve(abs(x)==sqrt(2),x)`: Sage 10.10 `TypeError`; Sagebrush `[0 == abs(x) - sqrt(2)]`.
+- Line 301 (`rfour301`), `assume(x!=2); solve(abs(x)==2,x)`: Sage 10.10 `[abs(x) == 2]`; Sagebrush `[0 == abs(x) - 2]`.
+- Line 321 (`rfour321`), `assume(a>0); solve(x**a==2,x)`: Sage 10.10 `TypeError`; Sagebrush `[0 == x^a - 2]`.
+- Line 322 (`rfour322`), `assume(a>0); solve(x**a==1,x)`: Sage 10.10 `TypeError`; Sagebrush `[x == 1, 0 == x^a - 1]`.
 
-## Form, families and dictionaries (rulings R1 and the solve PR)
-The same solutions in another form (Sage's factored form; `(1/a)`, the relation-print PR's parentheses), and a family with its pole excluded in the dictionary (R1: complete families; Sage gives the principal `x == 0`). Also: Sage's principal answers where Sagebrush gives the family (R1), `abs(x) == 2` under `x` real solved (Sage leaves it unsolved), and `x*imag_part(a) == 0` read for a generic complex `a` (Sage's `x == r1` assumes `a` real).
+## Families, forms and fuller answers (R1 and the solve PR)
+The complete families by default (R1; Sage gives the principal solution), the same solutions in another form (Sage's factored forms; `(1/a)`, the relation-print PR's parentheses), `abs` equations solved under `x` real where Sage leaves them unsolved, and an equation that reduces to `0 == 0` under the assumptions solved by every `x` (`x*arg(a) == 0` with `a > 0`).
 - Line 5 (`special5`), `solve(sin(a)*x**2+x==1,x)`: Sage 10.10 `[x == -1/2*(sqrt(4*sin(a) + 1) + 1)/sin(a), x == 1/2*(sqrt(4*sin(a) + 1) - 1)/sin(a)]`; Sagebrush `[x == -1/2*sqrt(4*sin(a) + 1)/sin(a) - 1/2/sin(a), x == 1/2*sqrt(4*sin(a) + 1)/sin(a) - 1/2/sin(a)]`.
-- Line 6 (`pole6`), `solve(sin(x)/(x-2*pi)==0,x,solution_dict=True)`: Sage 10.10 `[{x: 0}]`; Sagebrush `[{x: pi*z1} if z1 != 2]`.
+- Line 26 (`roots26`), `assume(x,'real'); assume(a>0); solve(x**3==a,x)`: Sage 10.10 `[x == 1/2*a^(1/3)*(I*sqrt(3) - 1), x == -1/2*a^(1/3)*(I*sqrt(3) + 1), x == a^(1/3)]`; Sagebrush `[x == a^(1/3)]`.
+- Line 27 (`roots27`), `assume(x,'real'); assume(a>0); solve(x**4==a,x)`: Sage 10.10 `[x == I*a^(1/4), x == -a^(1/4), x == -I*a^(1/4), x == a^(1/4)]`; Sagebrush `[x == -a^(1/4), x == a^(1/4)]`.
 - Line 71 (`generic71`), `solve(a*x==1,x)`: Sage 10.10 `[x == (1/a)]`; Sagebrush `[x == 1/a]`.
 - Line 76 (`round76`), `solve(sin(a)*x**2+x==1,x)`: Sage 10.10 `[x == -1/2*(sqrt(4*sin(a) + 1) + 1)/sin(a), x == 1/2*(sqrt(4*sin(a) + 1) - 1)/sin(a)]`; Sagebrush `[x == -1/2*sqrt(4*sin(a) + 1)/sin(a) - 1/2/sin(a), x == 1/2*sqrt(4*sin(a) + 1)/sin(a) - 1/2/sin(a)]`.
-- Line 77 (`round77`), `solve(sin(x)/(x-2*pi)==0,x,solution_dict=True)`: Sage 10.10 `[{x: 0}]`; Sagebrush `[{x: pi*z5} if z5 != 2]`.
+- Line 90 (`round90`), `assume(x,'real'); assume(a>0); solve(x**3==a,x)`: Sage 10.10 `[x == 1/2*a^(1/3)*(I*sqrt(3) - 1), x == -1/2*a^(1/3)*(I*sqrt(3) + 1), x == a^(1/3)]`; Sagebrush `[x == a^(1/3)]`.
 - Line 93 (`round93`), `assume(x,'real'); solve(sin(x)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z9]`.
 - Line 96 (`round96`), `assume(x,'real'); solve(abs(x)==2,x)`: Sage 10.10 `[abs(x) == 2]`; Sagebrush `[x == 2, x == -2]`.
 - Line 97 (`round97`), `solve(SR('x*imag_part(a)')==0,x)`: Sage 10.10 `[x == r1]`; Sagebrush `[x == 0]`.
-- Line 109 (`round109`), `solve(sin(x)/(x-2*pi)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z14 if z14 != 2]`.
+- Line 111 (`rfour111`), `solve(sin(a)*x**2+x==1,x)`: Sage 10.10 `[x == -1/2*(sqrt(4*sin(a) + 1) + 1)/sin(a), x == 1/2*(sqrt(4*sin(a) + 1) - 1)/sin(a)]`; Sagebrush `[x == -1/2*sqrt(4*sin(a) + 1)/sin(a) - 1/2/sin(a), x == 1/2*sqrt(4*sin(a) + 1)/sin(a) - 1/2/sin(a)]`.
+- Line 116 (`rfour116`), `solve(a*x==1,x)`: Sage 10.10 `[x == (1/a)]`; Sagebrush `[x == 1/a]`.
+- Line 124 (`rfour124`), `solve(SR('x*imag_part(a)')==0,x)`: Sage 10.10 `[x == r1]`; Sagebrush `[x == 0]`.
+- Line 135 (`rfour135`), `assume(x,'real'); solve(sin(x)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z20]`.
+- Line 138 (`rfour138`), `assume(x,'real'); solve(abs(x)==2,x)`: Sage 10.10 `[abs(x) == 2]`; Sagebrush `[x == 2, x == -2]`.
+- Line 151 (`rfour151`), `assume(x,'real'); solve(sin(x)==1/2,x)`: Sage 10.10 `[x == 1/6*pi]`; Sagebrush `[x == 2*pi*z33 + 1/6*pi, x == 2*pi*z34 + 5/6*pi]`.
+- Line 152 (`rfour152`), `assume(x,'real'); solve(cos(x)==0,x)`: Sage 10.10 `[x == 1/2*pi]`; Sagebrush `[x == pi*z35 + 1/2*pi]`.
+- Line 153 (`rfour153`), `assume(x,'real'); solve(tan(x)==1,x)`: Sage 10.10 `[x == 1/4*pi]`; Sagebrush `[x == pi*z36 + 1/4*pi]`.
+- Line 155 (`rfour155`), `assume(x,'real'); solve(exp(I*x)==1,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == 2*pi*z38]`.
+- Line 158 (`rfour158`), `assume(x,'real'); solve(sin(x)**2==1,x)`: Sage 10.10 `[x == -1/2*pi, x == 1/2*pi]`; Sagebrush `[x == pi*z41 + 1/2*pi]`.
+- Line 159 (`rfour159`), `assume(x,'real'); solve(cos(x)**2==1,x)`: Sage 10.10 `[x == pi, x == 0]`; Sagebrush `[x == pi*z42]`.
+- Line 160 (`rfour160`), `assume(x,'real'); solve(sin(x)*cos(x)==0,x)`: Sage 10.10 `[x == 0, x == 1/2*pi]`; Sagebrush `[x == 1/2*pi*z43]`.
+- Line 161 (`rfour161`), `assume(x,'real'); solve(sin(x)==cos(x),x)`: Sage 10.10 `[sin(x) == cos(x)]`; Sagebrush `[x == pi*z44 + 1/4*pi]`.
+- Line 171 (`rfour171`), `assume(x,'real'); solve(sin(x)/cos(x)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z55]`.
+- Line 173 (`rfour173`), `assume(x,'real'); solve(sin(x)*tan(x)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z57]`.
+- Line 174 (`rfour174`), `assume(x,'real'); solve(abs(x-1)==2,x)`: Sage 10.10 `[abs(x - 1) == 2]`; Sagebrush `[x == 3, x == -1]`.
+- Line 178 (`rfour178`), `assume(x,'real'); solve(abs(x)==x+1,x)`: Sage 10.10 `[x == abs(x) - 1]`; Sagebrush `[x == -1/2]`.
+- Line 179 (`rfour179`), `assume(x,'real'); solve(abs(x-1)==x,x)`: Sage 10.10 `[x == abs(x - 1)]`; Sagebrush `[x == 1/2]`.
+- Line 181 (`rfour181`), `assume(x,'real'); solve(abs(x**2-1)==1,x)`: Sage 10.10 `[abs(x^2 - 1) == 1]`; Sagebrush `[x == -sqrt(2), x == sqrt(2), x == 0]`.
+- Line 187 (`rfour187`), `assume(x,'real'); solve((abs(a)-a)*sin(x)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z61]`.
+- Line 202 (`rfour202`), `assume(x,'real'); assume(a>0); solve(x**3==a,x)`: Sage 10.10 `[x == 1/2*a^(1/3)*(I*sqrt(3) - 1), x == -1/2*a^(1/3)*(I*sqrt(3) + 1), x == a^(1/3)]`; Sagebrush `[x == a^(1/3)]`.
+- Line 203 (`rfour203`), `assume(x,'real'); assume(a>0); solve(x**4==a,x)`: Sage 10.10 `[x == I*a^(1/4), x == -a^(1/4), x == -I*a^(1/4), x == a^(1/4)]`; Sagebrush `[x == -a^(1/4), x == a^(1/4)]`.
+- Line 217 (`rfour217`), `assume(x,'real'); assume(a>0); solve(sin(a*x)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z62/a]`.
+- Line 276 (`rfour276`), `assume(x,'real'); assume(x>0); solve(abs(x-1)==1,x)`: Sage 10.10 `[abs(x - 1) == 1]`; Sagebrush `[x == 2]`.
+- Line 280 (`rfour280`), `assume(x,'real'); assume(x!=0); solve(abs(x-1)==1,x)`: Sage 10.10 `[abs(x - 1) == 1]`; Sagebrush `[x == 2]`.
+- Line 284 (`rfour284`), `assume(x,'positive'); solve(abs(x)==2,x)`: Sage 10.10 `ValueError`; Sagebrush `[x == 2]`.
+- Line 285 (`rfour285`), `assume(x,'positive'); solve(x**2==4,x)`: Sage 10.10 `ValueError`; Sagebrush `[x == 2]`.
+- Line 289 (`rfour289`), `assume(x,'positive'); solve(abs(x-1)==2,x)`: Sage 10.10 `ValueError`; Sagebrush `[x == 3]`.
+- Line 290 (`rfour290`), `assume(x,'positive'); solve(abs(x)==1/2,x)`: Sage 10.10 `ValueError`; Sagebrush `[x == 1/2]`.
+- Line 291 (`rfour291`), `assume(x,'positive'); solve(abs(x)==sqrt(2),x)`: Sage 10.10 `ValueError`; Sagebrush `[x == sqrt(2)]`.
+- Line 292 (`rfour292`), `assume(x,'integer'); solve(abs(x)==2,x)`: Sage 10.10 `TypeError`; Sagebrush `[x == 2, x == -2]`.
+- Line 297 (`rfour297`), `assume(x,'integer'); solve(abs(x-1)==2,x)`: Sage 10.10 `TypeError`; Sagebrush `[x == 3, x == -1]`.
+- Line 311 (`rfour311`), `assume(a>0); solve(SR('x*arg(a)')==0,x)`: Sage 10.10 `[x == r1]`; Sagebrush `[x == 0, x == r1]`.
+- Line 312 (`rfour312`), `assume(a>0); solve(SR('x*imag_part(a)')==0,x)`: Sage 10.10 `[x == r1]`; Sagebrush `[x == 0, x == r1]`.
+- Line 314 (`rfour314`), `assume(a,'real'); solve(SR('x*imag_part(a)')==0,x)`: Sage 10.10 `[x == r1]`; Sagebrush `[x == 0, x == r1]`.
+- Line 316 (`rfour316`), `assume(a<0); solve(SR('x*imag_part(a)')==0,x)`: Sage 10.10 `[x == r1]`; Sagebrush `[x == 0, x == r1]`.
 
 ## Unchanged by the solve PR (Sagebrush gaps, backlog)
-These give the same output at the PR's base: `arg` is not defined in Sage mode, `real_part`/`imag_part` of a symbolic expression with variables raise NotImplementedError, `integer` on a symbolic solution is refused, a cubic factor is left unsolved after its rational root, the roots of `x^2 == -a` print as `1/2*sqrt(-4*a)`, and a list of integer roots prints as equations. Each is a backlog item.
+The same output at the PR's base: `arg` is not defined in Sage mode (#17867), `real_part`/`imag_part` of a symbolic expression with variables raise (#17868), `integer` on a symbolic solution is refused (#17869), a cubic factor is left unsolved after its rational root (#17870), and root forms (#17871).
 - Line 20 (`neg20`), `assume(x,'real'); assume(a>0); solve((x-1)*(x**2+a)==0,x)`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a), x == 1]`; Sagebrush `[x == 1, 0 == x^3 + a*x - x^2 - a]`.
 - Line 24 (`sign24`), `assume(x,'real'); assume(a<0); solve(x**2==-a,x)`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a)]`; Sagebrush `[x == -1/2*sqrt(-4*a), x == 1/2*sqrt(-4*a)]`.
 - Line 50 (`ints50`), `assume(x,'integer'); assume(a>0); solve(x**2==a,x)`: Sage 10.10 `[x == -sqrt(a), x == sqrt(a)]`; Sagebrush `NotImplementedError`.
@@ -79,3 +229,16 @@ These give the same output at the PR's base: `arg` is not defined in Sage mode, 
 - Line 61 (`coef61`), `solve(x*imag_part(a)==0,x)`: Sage 10.10 `[x == r1]`; Sagebrush `NotImplementedError`.
 - Line 62 (`coefreal62`), `assume(x,'real'); solve(arg(a)*x==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `NameError`.
 - Line 63 (`coefreal63`), `assume(x,'real'); solve(arg(a)*x**2+x==1,x)`: Sage 10.10 `[x == -1/2*(sqrt(4*arctan2(0, a) + 1) + 1)/arctan2(0, a), x == 1/2*(sqrt(4*arctan2(0, a) + 1) - 1)/arctan2(0, a)]`; Sagebrush `NameError`.
+- Line 119 (`rfour119`), `solve(arg(a)*x==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `NameError`.
+- Line 120 (`rfour120`), `solve(arg(a)*x**2+x==1,x)`: Sage 10.10 `[x == -1/2*(sqrt(4*arctan2(0, a) + 1) + 1)/arctan2(0, a), x == 1/2*(sqrt(4*arctan2(0, a) + 1) - 1)/arctan2(0, a)]`; Sagebrush `NameError`.
+- Line 121 (`rfour121`), `solve(x*real_part(a)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `NotImplementedError`.
+- Line 122 (`rfour122`), `solve(x*imag_part(a)==0,x)`: Sage 10.10 `[x == r1]`; Sagebrush `NotImplementedError`.
+- Line 132 (`rfour132`), `assume(x,'real'); solve(arg(a)*x==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `NameError`.
+- Line 133 (`rfour133`), `assume(x,'real'); solve(arg(a)*x**2+x==1,x)`: Sage 10.10 `[x == -1/2*(sqrt(4*arctan2(0, a) + 1) + 1)/arctan2(0, a), x == 1/2*(sqrt(4*arctan2(0, a) + 1) - 1)/arctan2(0, a)]`; Sagebrush `NameError`.
+- Line 150 (`rfour150`), `assume(x,'real'); solve(sin(x)**2==0,x,solution_dict=True,multiplicities=True)`: Sage 10.10 `([{x: 0}], [2])`; Sagebrush `NotImplementedError`.
+- Line 200 (`rfour200`), `assume(x,'real'); assume(a>0); solve((x-1)*(x**2+a)==0,x)`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a), x == 1]`; Sagebrush `[x == 1, 0 == x^3 + a*x - x^2 - a]`.
+- Line 226 (`rfour226`), `assume(x,'real'); assume(a<0); solve(x**2==-a,x)`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a)]`; Sagebrush `[x == -1/2*sqrt(-4*a), x == 1/2*sqrt(-4*a)]`.
+- Line 263 (`rfour263`), `assume(x,'integer'); assume(a>0); solve(x**2==a,x)`: Sage 10.10 `[x == -sqrt(a), x == sqrt(a)]`; Sagebrush `NotImplementedError`.
+- Line 264 (`rfour264`), `assume(x,'integer'); assume(a>0); solve(x**2==4,x)`: Sage 10.10 `[-2, 2]`; Sagebrush `[x == -2, x == 2]`.
+- Line 266 (`rfour266`), `assume(x,'integer'); assume(a>0); solve(x==pi*a,x)`: Sage 10.10 `[x == pi*a]`; Sagebrush `NotImplementedError`.
+- Line 293 (`rfour293`), `assume(x,'integer'); solve(x**2==4,x)`: Sage 10.10 `[-2, 2]`; Sagebrush `[x == -2, x == 2]`.

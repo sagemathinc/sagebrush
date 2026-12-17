@@ -6828,6 +6828,10 @@ def solve(f, *args, **kw):
         _ASSUMPTIONS[:] = saved
     if mine:
         new = _checked_roots(new, eq, x, mine)
+    if mu and any(isinstance(s, Expression) and set(s._names()) & _FAMILY_INTEGERS for s, _ in new):
+        # (a family's multiplicity is per member and isn't proved: refused,
+        # the equation unsolved; sin(x)^2 == 0 has double roots: round 4)
+        new = [(_one("rel", "==", _to_s(0), (eq.lhs() - eq.rhs())._s), 1)]
     sols = [s for s, _ in new]
     if sd:
         bad = [s for s in sols if str(s.lhs()) != str(x)]
@@ -6861,6 +6865,42 @@ def _fresh_family_name(taken):
             return n
 
 
+_NONANALYTIC = ("fun:arg", "fun:real_part", "fun:imag_part", "fun:abs", "fun:conjugate", "fun:sign", "fun:sgn",
+                "fun:csgn", "fun:floor", "fun:ceil")
+
+
+def _nonanalytic(c):
+    """Whether c involves arg, real_part, imag_part, abs, conjugate, sign,
+    floor or ceil: a condition in them can fail on a region of the
+    parameters (arg(a) != 0 fails for every a > 0), so it is never dropped
+    as generic."""
+    todo, seen = [c._s], 0
+    while todo and seen < 200:
+        t = todo.pop()
+        seen += 1
+        op = _call("operator", t)
+        if op[0] in _NONANALYTIC:
+            return True
+        todo.extend(k for k in op[1:] if isinstance(k, str) and k)
+    return False
+
+
+def _compound_part(c):
+    """Whether c has arg, real_part or imag_part of anything but a symbol
+    (arg(b - a)): its zero set isn't found by sampling, so such a condition
+    is kept exactly, never decided at points (the coordinator's round 4)."""
+    todo, seen = [c._s], 0
+    while todo and seen < 200:
+        t = todo.pop()
+        seen += 1
+        op = _call("operator", t)
+        kids = [k for k in op[1:] if isinstance(k, str) and k]
+        if op[0] in _NONANALYTIC and kids and _call("operator", kids[0])[0] != "symbol":
+            return True
+        todo.extend(kids)
+    return False
+
+
 def _special_branch(c, params):
     """Whether c pins a parameter: an == on the parameters (no family
     parameters) that fails at a generic point, a == 0, sin(a) == 0 (a
@@ -6873,6 +6913,8 @@ def _special_branch(c, params):
         return False
     if set(c._names()) & set(params):
         return False
+    if _compound_part(c):
+        return False   # (kept exactly on the root instead: _generic)
     d = c.lhs() - c.rhs()
     names = d.variables()
     if not names:
@@ -7252,7 +7294,15 @@ def _generic(sols, eq, mults=None):
             if set(c._names()) & set(params):
                 if not _true_for_integers(c, params):
                     keep.append(c)   # (a family's own condition: n1 != 2)
+            elif tag == "rel:Eq" and _compound_part(c):
+                keep.append(c)   # (x == r1 if arg(b - a) == 0: exactly, never sampled)
             elif tag in ("rel:Ne", "rel:Eq"):
+                t = _tri(c)
+                if t is False:
+                    out_of = True   # (a != 0 disproved by the assumptions: arg(a) != 0 with a > 0)
+                    break
+                if t is None and tag == "rel:Ne" and _nonanalytic(c):
+                    keep.append(c)   # (arg(a) != 0 fails for all a > 0: kept, not generic)
                 continue   # (a != 0, and an == that holds generically: R1, generic)
             else:
                 # (a branch or realness inequality, -pi/2 < arg(a) <= pi/2: it
