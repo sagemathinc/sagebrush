@@ -125,7 +125,19 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  on the shipped build of its merge with master 7052dae8 (after #7878) + 64 (the cap before: 173,961 / 63,693))
 // (176,559 / 64,323: Dec 14 2026, notebook HTML's integer attributes in safe-markup.ts merged with master (beamer's metropolis theme above): 176,495 / 64,259
 //  measured on the shipped build, + 64)
-const AGG_RAW = 176559, AGG_GZIP = 64323;
+// (174,467 / 63,818: Dec 13 2026, a control sequence KaTeX doesn't know in math said at its line (#5907, render.mjs and
+//  latex_check's message): 174,403 / 63,754 measured on the shipped build of its merge with master (+130 / +44 over
+//  174,273 / 63,710), + 64)
+// (176,689 / 64,323: Dec 15 2026, a control sequence KaTeX doesn't know in math said at its line merged with master (after
+//  the parser change and notebook HTML's integer attributes above): 176,625 / 64,303 measured on the shipped build, + 64 raw;
+//  the gzip fits master's cap)
+// (176,734 / 64,395: Dec 15 2026, a control sequence KaTeX doesn't know in math said at its line merged with master after
+//  the .bib stop after its last line (#5734): 176,670 / 64,331 measured on the shipped build, + 64)
+// (174,943 / 63,977: Dec 13 2026, the TeX Live class names a \documentclass is checked against (#10220): 174,879 /
+//  63,913 measured on the shipped build (+542 / +139 over 174,337 / 63,774), + 64)
+// (177,193 / 64,605: Dec 16 2026, the TeX Live class names a \documentclass is checked against merged with master after
+//  #5907 and #5734: 177,129 / 64,541 measured on the shipped build (master 321d08ee: 176,523 / 64,353), + 64)
+const AGG_RAW = 177193, AGG_GZIP = 64605;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

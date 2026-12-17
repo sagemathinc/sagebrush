@@ -694,6 +694,7 @@ _np.register_scalar("complex64", complex64)
 _np.register_str(str_)
 
 
+
 class object_(generic):
     """NumPy's scalar type of the object dtype (np.dtype(object).type): np.object_(x) is x itself; a sequence or a
     nonzero-dimensional array gives an object array, and a 0-d array gives its element."""
@@ -1237,8 +1238,170 @@ def fromfunction(function, shape, *, dtype=float, **kwargs):
     return function(*grids, **kwargs)
 
 
-def fromiter(iterable, dtype, count=-1):
-    return array(list(iterable), dtype=dtype)
+def _fromiter_item_error(d, v):
+    """NumPy's error for an item of fromiter that is a sequence, where dtype d
+    takes scalars only"""
+    if d.kind in "iu":
+        if isinstance(v, ndarray):
+            return ValueError("setting an array element with a sequence.")
+        return TypeError(f"int() argument must be a string, a bytes-like object or a real number, not '{type(v).__name__}'")
+    if d.kind == "c":
+        if isinstance(v, ndarray):
+            return TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        return TypeError(f"must be real number, not {type(v).__name__}")
+    if d.kind == "U":
+        return ValueError("setting an array element with a sequence")
+    return ValueError("setting an array element with a sequence.")
+
+
+def _fromiter_item(d, v):
+    """Item v of fromiter as an element of dtype d (neither object nor bool), converted as it is pulled, before the
+    next is (a later change to v doesn't reach the result, and a bad item stops the pulling there, with its error):
+    a value array(values, d) takes as it is, or NumPy's error for v. (The items _fromiter_fast lets through need
+    nothing; anything else is converted alone)"""
+    k = d.kind
+    # (a sequence is no dimension: NumPy's error for it, not one for its contents)
+    if isinstance(v, (list, tuple, range)) or (isinstance(v, ndarray) and v.ndim > 0):
+        raise _fromiter_item_error(d, v)
+    if isinstance(v, ndarray):
+        v = v[()]
+    if isinstance(v, (str, bytes)) and k in "iufc":
+        # (a string into a number: Python's int, float or complex of it, and its error, as NumPy's; bytes decoded
+        # for complex, and for float, its error still the bytes')
+        if k == "c":
+            v = _builtins.complex(v.decode() if isinstance(v, bytes) else v)
+        elif k in "iu":
+            v = _builtins.int(v)
+        elif isinstance(v, bytes):
+            try:
+                v = _builtins.float(v.decode("latin-1"))
+            except ValueError:
+                raise ValueError(f"could not convert string to float: {v!r}") from None
+        else:
+            v = _builtins.float(v)
+    elif k == "U" and not isinstance(v, generic):
+        # (into a string type: Python's str of it, bytes decoded as ASCII, but a sequence's NumPy error (a mapping
+        # is no sequence))
+        t = type(v)
+        if (not isinstance(v, (str, bytes, dict)) and _builtins.hasattr(t, "__len__")
+                and _builtins.hasattr(t, "__getitem__")):
+            raise _fromiter_item_error(d, v)
+        return v.decode("ascii") if isinstance(v, bytes) else _builtins.str(v)
+    a = array([v], dtype=d)
+    if a.shape != (1,):
+        raise _fromiter_item_error(d, v)
+    return a[0]
+
+
+_FROMITER_NO_ARG = object()
+
+
+def _fromiter_like(like, args):
+    """NumPy's like= of fromiter: NotImplemented to go on as without it (an ndarray), else the result of like's
+    __array_function__, or NumPy's TypeError for a like without one"""
+    f = getattr(type(like), "__array_function__", None)
+    if f is None:
+        if isinstance(like, ndarray):
+            return NotImplemented
+        raise TypeError("The `like` argument must be an array-like that implements the `__array_function__` protocol.")
+    r = f(like, fromiter, (type(like),), args, {})
+    if r is NotImplemented:
+        raise TypeError("no implementation found for 'numpy.fromiter' on types that implement __array_function__: "
+                        f"[{type(like)!r}]")
+    return r
+
+
+def fromiter(iter=_FROMITER_NO_ARG, dtype=_FROMITER_NO_ARG, count=_FROMITER_NO_ARG, *, like=None):
+    """A new 1-D array of dtype from the items of an iterable, as NumPy's:
+    count -1 (the default) takes every item; count n >= 0 takes exactly the
+    first n (pulling no more from the iterator), a ValueError if it has fewer;
+    any other negative count an empty array, nothing pulled. Each item is one
+    element, converted as it is pulled (a sequence item is an error but for
+    the object and bool types)."""
+    # (iter and dtype are required: the defaults only give NumPy's words for a missing one; count's tells a count
+    # given, passed on to like's __array_function__, from none)
+    for pos, (name, v) in enumerate((("iter", iter), ("dtype", dtype))):
+        if v is _FROMITER_NO_ARG:
+            raise TypeError(f"fromiter() missing required argument '{name}' (pos {pos + 1})")
+    # (NumPy's order: the dtype, count, like, the iterator, an unsized string type, the array's size, the items)
+    d = _np_dtype(dtype)
+    n = -1 if count is _FROMITER_NO_ARG else count
+    if isinstance(n, ndarray) and n.ndim != 0:
+        raise TypeError("only integer scalar arrays can be converted to a scalar index")
+    n = _operator.index(n)
+    if not -(1 << 63) <= n < (1 << 63):
+        raise OverflowError("Python int too large to convert to C ssize_t")
+    if like is not None:
+        r = _fromiter_like(like, (iter, dtype) + (() if count is _FROMITER_NO_ARG else (count,)))
+        if r is not NotImplemented:
+            return r
+    # (the iterator made once, and only its __next__ used after)
+    it = _builtins.iter(iter)
+    if d.kind == "U" and d.itemsize == 0:
+        raise ValueError("Must specify length when using variable-size data-type.")
+    # (the array NumPy makes first: count elements, or for a negative count as many as the iterable's length hint,
+    # its errors NumPy's)
+    size = n if n >= 0 else _operator.length_hint(iter)
+    if size >= (1 << 63):
+        raise OverflowError("Python int too large to convert to C ssize_t")
+    if size * d.itemsize > (1 << 63) - 1:
+        raise ValueError("array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.")
+    k = d.kind
+    f1, f2, f3, lo, hi = _fromiter_fast(d)
+    f4 = d.type
+    values = []
+    append = values.append
+    pulled = 0
+    while n == -1 or pulled < n:
+        try:
+            v = _builtins.next(it)
+        except StopIteration:
+            if n >= 0:
+                raise ValueError(f"iterator too short: Expected {n} but iterator had only {pulled} items.") from None
+            break
+        pulled += 1
+        t = type(v)
+        if (t is int and lo <= v <= hi) or t is f1 or t is f2 or t is f3 or t is f4 or k == "O":
+            # (as it is: a scalar of d's own type too; for the object type, lists or tuples of equal lengths too,
+            # never a dimension)
+            append(v)
+        elif k == "b":
+            # (its truth, as NumPy's bool, but for an array of other than one element)
+            if isinstance(v, ndarray) and v.size != 1:
+                raise ValueError("setting an array element with a sequence.")
+            append(_builtins.bool(v))
+        else:
+            append(_fromiter_item(d, v))
+    if k == "O" and not _builtins.all(type(v) in _FROMITER_PLAIN for v in values):
+        out = empty(len(values), dtype=d)
+        for i, v in enumerate(values):
+            out[i] = v
+        return out
+    return array(values, dtype=d)
+
+
+# (the types of items an object array takes from array(values, object) as they are, none of them a sequence)
+_FROMITER_PLAIN = frozenset((int, float, complex, str, bytes, _builtins.bool, type(None)))
+
+
+class _FROMITER_NO_TYPE:
+    """(no item's type: a place of _fromiter_fast's three left empty)"""
+
+
+def _fromiter_fast(d):
+    """The items fromiter stores for dtype d as they are, array(values, d) converting them as NumPy would have
+    each: three types of them, and the bounds of a Python int among them (within d's and +-2**53, the bounds of a
+    Python int Sagebrush's int64 and float64 hold exactly)"""
+    k = d.kind
+    b, none = _builtins.bool, _FROMITER_NO_TYPE
+    fast = {"i": (b, none, none), "u": (b, none, none), "f": (b, float, none), "c": (b, float, complex),
+            "b": (b, none, none), "U": (str, none, none)}.get(k, (none, none, none))
+    if k in "iu":
+        info = iinfo(d)
+        return fast + (_builtins.max(info.min, -2 ** 53), _builtins.min(info.max, 2 ** 53))
+    if k in "fc":
+        return fast + (-2 ** 53, 2 ** 53)
+    return fast + (1, 0)
 
 
 # ------------------------------------------------------------------ ufuncs
@@ -4810,7 +4973,10 @@ def searchsorted(a, v, side="left", sorter=None):
     if vv is None:
         vv = asarray(v)
     res = [f(a, x) for x in vv.ravel().tolist()]
-    return array(res, dtype=int64).reshape(vv.shape) if vv.ndim else int64(res[0])
+    if not vv.ndim:
+        return int64(res[0])
+    # (an empty v: a new empty array, NumPy's all-zero strides, not reshape's)
+    return array(res, dtype=int64).reshape(vv.shape) if res else empty(vv.shape, int64)
 
 
 def _unique_axis(ar, axis, return_index, return_inverse, return_counts):
@@ -4831,7 +4997,9 @@ def _unique_axis(ar, axis, return_index, return_inverse, return_counts):
         order = order[argsort(rows[order, j])]
     s = rows[order]
     flags = concatenate([ones(_builtins.min(n, 1), bool_), (s[1:] != s[:-1]).any(axis=1)]) if n else zeros(0, bool_)
-    u = moveaxis(a[order[flags]].reshape((int(flags.sum()),) + shape[1:]), 0, axis)
+    # (through the flat rows, as NumPy's: an empty result has reshape's strides, np.unique(np.empty((0, 3)), axis=0)'s
+    # (24, 8), not a new empty array's (0, 0))
+    u = moveaxis(a[order[flags]].ravel().reshape((int(flags.sum()),) + shape[1:]), 0, axis)
     if not (return_index or return_inverse or return_counts):
         return u
     res = [u]
@@ -5158,7 +5326,9 @@ def interp(x, xp, fp, left=None, right=None, period=None):
                                    _interp_part(v, xp_l[j], xp_l[j + 1], y0.imag, y1.imag, True)))
             else:
                 res.append(_interp_part(v, xp_l[j], xp_l[j + 1], fp_l[j], fp_l[j + 1]))
-    r = array(res, dtype=complex128 if cplx else float64).reshape(xs.shape)
+    # (an empty x: a new empty array, NumPy's all-zero strides, not reshape's)
+    dt = complex128 if cplx else float64
+    r = array(res, dtype=dt).reshape(xs.shape) if res else empty(xs.shape, dt)
     return r if r.ndim else r[()]
 
 
@@ -7352,6 +7522,128 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
     if a.ndim < ndmin:
         a = atleast_1d(a) if ndmin == 1 else atleast_2d(a)
     return a.T if unpack else a
+
+# (NumPy's scalars have the ndarray reductions and round, as a 0-d array of their value: np.int64(10).sum(),
+# x.mean(), x.round(1), and T, nbytes, itemsize; an integer's real, imag and conjugate exact; set on each concrete
+# class; a 0-d result is the scalar, as NumPy's. Here, once ndarray has all its methods. The other ndarray methods
+# (take, clip, ravel, repeat, ...) answer differently on a 0-d array here and are left out.
+# Each method takes the positional arguments and keywords checked against NumPy's (_SCALAR_METHODS); out= and where=
+# and the rest are refused by name rather than answered differently)
+def _errstate_raises():
+    """Whether np.errstate has any mode 'raise' or 'call', or one that isn't a plain str (whose comparisons could run
+    user code): the scalar methods refuse then"""
+    return _builtins.any(type(v) is not str or str.__eq__(v, "raise") or str.__eq__(v, "call") for v in geterr().values())
+
+
+def _plain_arg(v):
+    """Whether a scalar method's axis, keepdims, ddof or decimals argument is of a builtin or NumPy scalar type by
+    exact type (or a tuple of such ints): no user hook (__index__, __ge__, ...) can run while the method computes, so
+    the error state checked before it holds throughout"""
+    t = type(v)
+    if v is None or _builtins.any(t is k for k in _DTYPE_TYPES):
+        return True
+    return t is tuple and _builtins.all(_builtins.any(type(e) is k for k in (_builtins.int,) + _INT_SCALARS) for e in v)
+
+
+def _scalar_via_0d(name, npos, kws):
+    def f(self, *args, **kwargs):
+        if len(args) > npos or _builtins.any(k not in kws for k in kwargs):
+            raise NotImplementedError("numpy: %s.%s() with %s is not supported yet" % (
+                type(self).__name__, name, "these arguments" if len(args) > npos else ", ".join(k + "=" for k in kwargs if k not in kws)))
+        pos = len(args) > 1 and name in ("mean", "prod", "std", "sum", "var")
+        # (the messages name no argument's type: its __name__ could run user code)
+        for i, v in enumerate(args):
+            if not (pos and i == 1) and not _plain_arg(v):
+                raise NotImplementedError("numpy: %s.%s() with this argument is not supported yet (None, a bool, int or "
+                                          "float, or a tuple of ints is)" % (type(self).__name__, name))
+        for k, v in kwargs.items():
+            if k != "dtype" and not _plain_arg(v):
+                raise NotImplementedError("numpy: %s.%s(%s=) of this value is not supported yet (None, a bool, int or "
+                                          "float, or a tuple of ints is)" % (type(self).__name__, name, k))
+        if "keepdims" in kwargs and type(kwargs["keepdims"]) is not _builtins.bool:
+            # (NumPy's TypeError for None or np.bool_ as keepdims; refused here, not answered)
+            raise NotImplementedError("numpy: %s.%s(keepdims=) other than True or False is not supported yet"
+                                      % (type(self).__name__, name))
+        if "ddof" in kwargs and type(kwargs["ddof"]) is not _builtins.int and _builtins.any(
+                type(kwargs["ddof"]) is k for k in _INT_SCALARS):
+            # (a NumPy integer ddof as its int: the 0-d array's var would promote a float32's result to float64)
+            kwargs["ddof"] = _builtins.int(kwargs["ddof"])
+        if _errstate_raises():
+            # (NumPy raises FloatingPointError, or calls the handler, on an overflow or invalid value here; the 0-d
+            # array's reductions don't follow np.errstate yet, so refused by name rather than a silent inf or nan)
+            raise NotImplementedError("numpy: %s.%s() under np.errstate(...='raise') or 'call' is not supported yet"
+                                      % (type(self).__name__, name))
+        dt = kwargs.get("dtype", args[1] if pos else None)
+        if dt is not None:
+            t = type(dt)
+            if not (t is str or _builtins.any(t is k for k in _DTYPE_CLASSES) or
+                    _builtins.any(dt is k for k in _DTYPE_TYPES)):
+                # (a str or dtype by exact type, or one of the scalar types by identity: anything else may carry a
+                # .dtype, which NumPy reads once or twice by the method (a str subclass's, a class's through its
+                # metaclass, a user's scalar subclass's): refused by name)
+                raise NotImplementedError("numpy: %s.%s(dtype=) of a %s is not supported yet (a dtype, type or str "
+                                          "is)" % (type(self).__name__, name, type(dt).__name__))
+            # (resolved once and passed on resolved)
+            dt = dtype(dt)
+            if dt.kind == "c":
+                # (a complex dtype: NumPy's complex product and sums of an infinity differ from a 0-d array's here)
+                raise NotImplementedError("numpy: %s.%s() with a complex dtype is not supported yet" % (type(self).__name__, name))
+            if "dtype" in kwargs:
+                kwargs["dtype"] = dt
+            else:
+                args = args[:1] + (dt,) + args[2:]
+        r = getattr(array(self), name)(*args, **kwargs)
+        if _errstate_raises():
+            # (again after the call: an argument's __index__ or __float__ may have changed the error state)
+            raise NotImplementedError("numpy: %s.%s() under np.errstate(...='raise') or 'call' is not supported yet"
+                                      % (type(self).__name__, name))
+        return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
+    f.__name__ = name
+    return f
+
+
+def _scalar_attr_0d(name):
+    def g(self):
+        r = getattr(array(self), name)
+        return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
+    return property(g)
+
+
+# (name: positional arguments taken, keywords taken)
+_RED = ("axis", "dtype", "keepdims")
+_SCALAR_METHODS = {
+    "all": (1, ("axis", "keepdims")), "any": (1, ("axis", "keepdims")), "argmax": (1, ("axis", "keepdims")),
+    "argmin": (1, ("axis", "keepdims")), "max": (1, ("axis", "keepdims")), "mean": (2, _RED),
+    "min": (1, ("axis", "keepdims")), "prod": (2, _RED), "round": (1, ("decimals",)), "std": (2, _RED + ("ddof",)),
+    "sum": (2, _RED), "var": (2, _RED + ("ddof",))}
+_INT_SCALARS = tuple(_g[_n] for _n in _INT_NAMES)
+_DTYPE_TYPES = (_builtins.float, _builtins.int, _builtins.complex, _builtins.bool, float64, float32, complex128,
+                complex64, bool_) + _INT_SCALARS
+# (the classes of NumPy's own dtype objects, by identity: np.dtype itself, or one class per dtype as NumPy 2's)
+_DTYPE_CLASSES = tuple({type(dtype(_k)) for _k in _DTYPE_TYPES[4:]} | {dtype})
+for _cls in (float64, float32, complex128, complex64, bool_) + _INT_SCALARS:
+    for _m, (_npos, _kws) in _SCALAR_METHODS.items():
+        if not hasattr(ndarray, _m):
+            continue
+        # (left out where NumPy's result differs from a 0-d array's here: np.bool_'s round (float16), a complex prod of
+        # an infinity (NumPy multiplies by 1+0j); an integer's conj and conjugate are exact, below)
+        if (_cls is bool_ and _m == "round") or (_cls in (complex128, complex64) and _m in ("prod", "cumprod")):
+            continue
+        setattr(_cls, _m, _scalar_via_0d(_m, _npos, _kws))
+    if _cls is bool_ or _cls in _INT_SCALARS:
+        # (exact, past 2**53 too, where a 0-d int64 array (doubles here) can't hold the value: the value itself, and
+        # a zero of its type)
+        _cls.real = property(lambda self: self)
+        _cls.imag = property(lambda self: type(self)(0))
+        _cls.conj = _cls.conjugate = lambda self: self
+        _attrs = ("T", "nbytes", "itemsize")
+    else:
+        # (a float or complex scalar keeps its builtin base's real, imag and conjugate, as on master)
+        _attrs = ("T", "nbytes", "itemsize")
+    for _a in _attrs:
+        if hasattr(ndarray, _a):
+            setattr(_cls, _a, _scalar_attr_0d(_a))
+
 
 from numpy import linalg, random, fft, testing  # noqa: E402
 
