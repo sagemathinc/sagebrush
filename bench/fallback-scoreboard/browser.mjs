@@ -1,0 +1,121 @@
+import { startChrome, startSite } from "../../web/agent-flows/harness.mjs";
+import { allowFiles } from "../../web/test-allow.mjs";
+
+// These two functions run in the real notebook page via DevTools.
+async function prepare(row) {
+  const w = window.sagebrush.workspace, folder = "/" + row.id;
+  await w.mkdir(folder);
+  for (const [name, text] of Object.entries(row.files ?? {}))
+    await w.create(folder + "/" + name, { content: new TextEncoder().encode(text) });
+  const cells = row.code.map((code, i) => ({ id: "c" + i, code }));
+  const file = await w.create(folder + "/" + row.id + ".ipynb", { content: { name: row.id, mode: "python", cells } });
+  return file.ref;
+}
+
+async function runNotebook(row) {
+  const { notebook: nb, workspace } = window.sagebrush;
+  // Explicit, sequential runs, like Jupyter. Include language selection in first output.
+  nb.setReactive(false);
+  const start = performance.now();
+  nb.setMode("cpython");
+  const cells = [], elapsed_ms = [];
+  let stop, first, interrupted = false;
+  async function image(bytes) {
+    const bmp = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const { width, height } = bmp, ctx = new OffscreenCanvas(width, height).getContext("2d");
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(bmp, 0, 0);
+    bmp.close();
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    return { width, height, nonblank: pixels.some((v, i) => v !== pixels[i % 4]) };
+  }
+  for (const [i, code] of row.code.entries()) {
+    const cell = nb.cells()[i];
+    if (cell.ta.value !== code || nb.mode !== "cpython") throw Error("Wrong notebook or language");
+    const observer = new MutationObserver(() => {
+      if (cell.out.textContent || cell.out.querySelector("img")) first ??= performance.now();
+      if (row.stop && !stop && cell.out.textContent.includes("running")) {
+        stop = setTimeout(() => {
+          stopAt = performance.now();
+          document.querySelector("#stop").click();
+        }, 250);
+      }
+    });
+    let stopAt;
+    observer.observe(cell.out, { childList: true, characterData: true, subtree: true });
+    const before = performance.now();
+    const result = await nb.run(cell);
+    elapsed_ms.push(performance.now() - (stopAt ?? before));
+    observer.disconnect();
+    clearTimeout(stop);
+    interrupted = !!result?.interrupted && stopAt !== undefined;
+    const out = [];
+    for (const o of nb.snapshot().cells[i].outputs) {
+      if (o.output_type === "stream") out.push({ [o.name]: o.text });
+      else if (o.output_type === "error") out.push({ error: o.ename, message: o.evalue });
+      else if (o.data?.["image/png"]) out.push({ image: await image(Uint8Array.fromBase64(o.data["image/png"])) });
+      else out.push(o.data);
+    }
+    if (!result?.ok || result.interrupted) {
+      const text = out.at(-1)?.stderr;
+      const match = text?.trimEnd().split("\n").at(-1).match(/^(?:[\w.]+\.)?(\w+)(?:: (.*))?$/);
+      if (match) out.splice(-1, 1, { error: match[1], message: match[2] ?? "" });
+      else if (!out.at(-1)?.error) out.push({ error: "RunFailed" });
+    }
+    cells.push(out);
+    if (!result?.ok || result.interrupted) break;
+  }
+  const writes = {};
+  for (const name of row.writes ?? []) {
+    const path = "/" + row.id + "/" + name;
+    if (!await workspace.stat(path)) { writes[name] = null; continue; }
+    const { content } = await workspace.read(path);
+    const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
+    writes[name] = name.endsWith(".png") ? await image(bytes)
+      : new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).toHex();
+  }
+  const ms = n => Math.round(n * 1000) / 1000;
+  return { cells, writes, elapsed_ms: elapsed_ms.map(ms), first_ms: first == null ? null : ms(first - start),
+    ...(row.stop ? { interrupted } : {}) };
+}
+
+export async function measure(corpus, visit) {
+  const site = await startSite();
+  let page;
+  try {
+    page = await startChrome();
+    const { ev, send, navigate, until } = page;
+    const url = site.origin + "/?fallback-runtimes";
+    const ready = "window.sagebrush?.kernel?.ready && !!sagebrush.workspace";
+    if (!await navigate(url) || !await until(ready)) throw Error("Notebook unavailable");
+    const refs = await ev(`(async () => {
+      const refs = {};
+      for (const row of ${JSON.stringify(corpus)}) refs[row.id] = await (${prepare})(row);
+      return refs;
+    })()`, 60000);
+    await send("Network.enable");
+    await send("Network.setBypassServiceWorker", { bypass: true });
+    await send("Network.clearBrowserCache");
+    // The first two fresh pages share a new profile. Let the first fill the HTTP cache.
+    const cold = r => r.category === "cold-start";
+    for (const row of [...corpus.filter(cold), ...corpus.filter(r => !cold(r))]) {
+      let actual;
+      try {
+        if (!await navigate(url + "&nb=" + encodeURIComponent(refs[row.id])) ||
+            !await until(ready + " && document.querySelector('#nbname').value === " + JSON.stringify(row.id)))
+          throw Error("Notebook unavailable");
+        if (row.writes) await allowFiles(send, ev);
+        actual = await ev(`(${runNotebook})(${JSON.stringify(row)})`, row.stop ? 30000 : 120000);
+      } catch (e) {
+        console.error(row.id, e.message);
+        actual = { issue: e.message.includes("no answer") ? "timeout" : "notebook setup or capture failed" };
+      }
+      visit(row, actual);
+    }
+    return (await send("Browser.getVersion")).result.product;
+  } finally {
+    site.close();
+    await page?.close();
+  }
+}
