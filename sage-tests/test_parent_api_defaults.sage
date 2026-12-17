@@ -49,3 +49,12 @@ show("QQbar.has_coerce_map_from(QuadraticField(2, 'a'))", lambda: QQbar.has_coer
 show("CC.has_coerce_map_from(QQbar)", lambda: CC.has_coerce_map_from(QQbar))
 show("RR.has_coerce_map_from(float), QQ['x'].has_coerce_map_from(float)", lambda: (RR.has_coerce_map_from(float), QQ['x'].has_coerce_map_from(float)))
 show("CDF.has_coerce_map_from(complex), RR.has_coerce_map_from(complex)", lambda: (CDF.has_coerce_map_from(complex), RR.has_coerce_map_from(complex)))
+print("--", "characteristic 0 into characteristic p, fields into non-fields, Laurent series")
+K2 = QuadraticField(2, 'a')
+for R in [GF(5)['x'], Zmod(6)['x'], PowerSeriesRing(GF(5), 't')]:
+    for S in [QQbar, AA, K2, RR, RDF, QQ['x'].fraction_field(), ZZ['x']]:
+        show("%s from %s" % (R, S), lambda: R.has_coerce_map_from(S))
+for R in [PowerSeriesRing(QQ, 't'), LaurentSeriesRing(QQ, 't')]:
+    show("%s from Frac(QQ[x])" % R, lambda: R.has_coerce_map_from(QQ['x'].fraction_field()))
+for R in [QQ['x,y'], GF(3)['a,b'], ZZ['x,y']]:
+    show("%s from LaurentSeriesRing(QQ)" % R, lambda: R.has_coerce_map_from(LaurentSeriesRing(QQ, 't')))

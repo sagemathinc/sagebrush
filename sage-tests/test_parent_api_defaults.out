@@ -316,3 +316,30 @@ QQbar.has_coerce_map_from(QuadraticField(2, 'a')) True
 CC.has_coerce_map_from(QQbar) True
 RR.has_coerce_map_from(float), QQ['x'].has_coerce_map_from(float) (True, False)
 CDF.has_coerce_map_from(complex), RR.has_coerce_map_from(complex) (True, False)
+-- characteristic 0 into characteristic p, fields into non-fields, Laurent series
+Univariate Polynomial Ring in x over Finite Field of size 5 from Algebraic Field False
+Univariate Polynomial Ring in x over Finite Field of size 5 from Algebraic Real Field False
+Univariate Polynomial Ring in x over Finite Field of size 5 from Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? False
+Univariate Polynomial Ring in x over Finite Field of size 5 from Real Field with 53 bits of precision False
+Univariate Polynomial Ring in x over Finite Field of size 5 from Real Double Field False
+Univariate Polynomial Ring in x over Finite Field of size 5 from Fraction Field of Univariate Polynomial Ring in x over Rational Field False
+Univariate Polynomial Ring in x over Finite Field of size 5 from Univariate Polynomial Ring in x over Integer Ring True
+Univariate Polynomial Ring in x over Ring of integers modulo 6 from Algebraic Field False
+Univariate Polynomial Ring in x over Ring of integers modulo 6 from Algebraic Real Field False
+Univariate Polynomial Ring in x over Ring of integers modulo 6 from Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? False
+Univariate Polynomial Ring in x over Ring of integers modulo 6 from Real Field with 53 bits of precision False
+Univariate Polynomial Ring in x over Ring of integers modulo 6 from Real Double Field False
+Univariate Polynomial Ring in x over Ring of integers modulo 6 from Fraction Field of Univariate Polynomial Ring in x over Rational Field False
+Univariate Polynomial Ring in x over Ring of integers modulo 6 from Univariate Polynomial Ring in x over Integer Ring True
+Power Series Ring in t over Finite Field of size 5 from Algebraic Field False
+Power Series Ring in t over Finite Field of size 5 from Algebraic Real Field False
+Power Series Ring in t over Finite Field of size 5 from Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? False
+Power Series Ring in t over Finite Field of size 5 from Real Field with 53 bits of precision False
+Power Series Ring in t over Finite Field of size 5 from Real Double Field False
+Power Series Ring in t over Finite Field of size 5 from Fraction Field of Univariate Polynomial Ring in x over Rational Field False
+Power Series Ring in t over Finite Field of size 5 from Univariate Polynomial Ring in x over Integer Ring False
+Power Series Ring in t over Rational Field from Frac(QQ[x]) False
+Laurent Series Ring in t over Rational Field from Frac(QQ[x]) False
+Multivariate Polynomial Ring in x, y over Rational Field from LaurentSeriesRing(QQ) False
+Multivariate Polynomial Ring in a, b over Finite Field of size 3 from LaurentSeriesRing(QQ) False
+Multivariate Polynomial Ring in x, y over Integer Ring from LaurentSeriesRing(QQ) False
