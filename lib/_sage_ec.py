@@ -231,6 +231,65 @@ def tate(a, p):
         k += 1
 
 
+def integral_scale(a):
+    """Clear denominators by x -> d^2 x, y -> d^3 y."""
+    d = 1
+    for t, w in zip(a, (1, 2, 3, 4, 6)):
+        if t.denominator != 1:
+            for p, e in _factor_int(t.denominator):
+                d = _m.lcm(d, p ** ((e + w - 1) // w))
+    return d, tuple(int(t * d ** w) for t, w in zip(a, (1, 2, 3, 4, 6)))
+
+
+def from_j(j, minimal_twist=True):
+    """Silverman, The Arithmetic of Elliptic Curves, III.1 and X.5.
+
+    For j = n/d put m = n - 1728d. The short equation with coefficients
+    -3nm, -2nm^2 has c4 = 144nm and discriminant 1728^2 n^2 m^3 d.
+    At p >= 5 remove sixth powers from n and fourth powers from m,
+    then twist out the remaining factors p^3 in n or p^2 in m. This
+    minimizes the local discriminant among twists there. Only the eight
+    square classes supported at 2, 3 and infinity remain to compare.
+    """
+    if j == 0:
+        return (0, 0, 1, 0, 0)
+    if j == 1728:
+        return (0, 0, 0, -1, 0)
+    if not minimal_twist:
+        return (0, 0, 0, -3*j*(j-1728), -2*j*(j-1728)**2)
+    n = j.numerator
+    m = n - 1728 * j.denominator
+    A, B = -3*n*m, -2*n*m*m
+    for p, e in _factor_int(A):
+        r = p ** min(e // 2, _v(B, p) // 3)
+        A //= r ** 2
+        B //= r ** 3
+
+    def candidate(t):
+        a = (0, 0, 0, A*t*t, B*t**3)
+        _, f2, _, k2 = tate(a, 2)
+        _, f3, _, k3 = tate(a, 3)
+        reduced = reduced_model(a, 2**k2 * 3**k3)
+        # Keep the original primitive short equation for the trivial twist.
+        return 2**f2 * 3**f3, a if t == 1 else reduced, reduced
+
+    choices = [candidate(t) for t in (1, -1, 2, -2, 3, -3, 6, -6)]
+    best = min(choices)[0]
+    tied = [(a, m) for N, a, m in choices if N == best]
+    if len(tied) > 1:
+        from _sage_modular import _cremona
+        labels = _cremona()[1]
+        if all(m in labels for a, m in tied):
+            return min(tied, key=lambda pair: labels[pair[1]])[0]
+        # The reference label table runs through conductor 9999. Its
+        # remaining tie winners are indexed by reduced equation only.
+        from _sage_ec_qq import TWIST_MODELS
+        for a, m in tied:
+            if "\n" + ",".join(map(str, m)) + "\n" in TWIST_MODELS:
+                return a
+    return min(tied)[0]
+
+
 def minimal_model(a):
     """A global minimal model, reduced as in Cremona (a1, a3 in {0, 1},
     a2 in {-1, 0, 1}), and its local data {p: (kodaira, f_p, c_p)}."""
@@ -240,6 +299,11 @@ def minimal_model(a):
     for p, _ in _factor_int(D):
         k = tate(a, p)[3]
         u *= p ** k
+    return reduced_model(a, u)
+
+
+def reduced_model(a, u):
+    """Cremona, Algorithms for Modular Elliptic Curves, reduced equation."""
     c4, c6 = _c(a)
     c4, c6 = c4 // u ** 4, c6 // u ** 6
     # Cremona's reduced model from (c4, c6)
@@ -450,6 +514,93 @@ def _real_roots_fixed(coeffs):
 def _fx(X):
     """X / 2^K as a float."""
     return X / (1 << _K) if abs(X) < (1 << 900) else float(_F(X, 1 << _K))
+
+
+def period_basis(a):
+    """Enclose both periods by bisection and the arithmetic-geometric mean.
+
+    Completing the square and translating gives y^2 = x^3 + A*x + B
+    with the same differential. Set x = u^2 X, y = u^3 Y with u = 2^m
+    so |A/u^4| < 16 and |B/u^6| < 64. All roots now have modulus < 16.
+    Work with outward-rounded integer intervals in units of 2^-200.
+    Only return a period when both bounds round to the same 53 bits.
+    """
+    from sage_all import RR
+    c4, c6 = _c(a)
+    A, B = -_F(c4)/48, -_F(c6)/864
+    m = max((v.numerator.bit_length()-v.denominator.bit_length()) // w
+            for v, w in ((A, 4), (B, 6)) if v)
+    u = _F(2)**m
+    A, B = A/u**4, B/u**6
+    S = 1 << 200
+    # floor(pi * 2^200), from the hexadecimal expansion of pi.
+    pi = 0x3243f6a8885a308d313198a2e03707344a4093822299f31d008
+    den = _m.lcm(A.denominator, B.denominator)
+    ax, bx = int(A*den)*S*S, int(B*den)*S**3
+
+    def sign(x):
+        return (den*x*x + ax)*x + bx
+
+    def root(lo, hi):
+        left = sign(lo)
+        if left * sign(hi) >= 0:
+            raise ArithmeticError("insufficient separation of the cubic roots")
+        while hi-lo > 1:
+            mid = (hi+lo)//2
+            value = sign(mid)
+            if not value:
+                return mid, mid
+            if (value < 0) == (left < 0):
+                lo = mid
+            else:
+                hi = mid
+        return lo, hi
+
+    def sqrt(lo, hi):
+        if lo <= 0:
+            raise ArithmeticError("insufficient separation of the cubic roots")
+        return _m.isqrt(lo*S), _m.isqrt(hi*S)+1
+
+    def period(a, b, half=False):
+        # AGM lies between the geometric and arithmetic iterates.
+        lo, hi = min(a[0], b[0]), max(a[1], b[1])
+        x, y = a
+        v, w = b
+        for _ in range(32):
+            x, v = (x+v)//2, _m.isqrt(x*v)
+            y, w = (y+w+1)//2, _m.isqrt(y*w)+1
+            lo, hi = max(lo, min(x, v)), min(hi, max(y, w))
+            if hi-lo < 64:
+                break
+        # The differential scales by 1/u. Divide exactly before rounding.
+        scale = u * (2 if half else 1)
+        lower = RR(_F(pi, hi)/scale)
+        upper = RR(_F(pi+1, lo)/scale)
+        if lower != upper or not lower:
+            raise ArithmeticError("unable to round period at 53 bits")
+        return lower
+
+    if _disc(a) > 0:
+        t = _m.isqrt(-ax//(3*den))
+        z, y, x = root(-16*S, -t), root(-t, t), root(t, 16*S)
+
+        def gap(a, b):
+            return sqrt(a[0]-b[1], a[1]-b[0])
+
+        b = gap(x, z)
+        return period(gap(x, y), b), period(gap(y, z), b)
+
+    # One real root e. The other two have real part -e/2 and
+    # distance r = sqrt(3e^2 + A) from e. One AGM step on the
+    # conjugate square roots gives sqrt((r+3e/2)/2) and sqrt(r).
+    x, y = root(-16*S, 16*S)
+    lo = 0 if x <= 0 <= y else min(x*x, y*y)
+    hi = max(x*x, y*y)
+    r, t = sqrt((3*lo + ax//den)//S, (3*hi + ax//den)//S+2)
+    h = sqrt((2*r+3*x)//4, (2*t+3*y)//4+1)
+    g = sqrt((2*r-3*y)//4, (2*t-3*x)//4+1)
+    b = sqrt(r, t)
+    return period(h, b), period(g, b, True)
 
 
 def real_period(a):
