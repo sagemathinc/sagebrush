@@ -24,6 +24,11 @@
   "owner": "polynomials over inexact fields",
   "reason": "Sage's coercion refusal (TypeError) for polynomials over an inexact field with another ring or a Python complex, in Sage's text; refuses nothing for size"
  },
+ "lib/_sage_rpoly.py :: PolynomialInexact.roots :: raise NotImplementedError(\"roots of inexact polynomials are available only over RR and CC\") #0": {
+  "class": "coverage",
+  "owner": "polynomials over inexact fields",
+  "reason": "The roots method supports RR and CC as coefficient fields and target fields."
+ },
  "lib/_sage_rpoly.py :: PolynomialRingInexact.__call__ :: Converting an expression of degree 1048577 to a dense polynomial needs about 8.4 MB, but Sagebrush has a fixed limit of about 8.3 MB for one polynomial. #0": {
   "class": "none",
   "owner": "polynomials over inexact fields",
