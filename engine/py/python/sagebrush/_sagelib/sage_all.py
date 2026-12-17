@@ -4107,10 +4107,29 @@ def multinomial(*ks):
     return _impl(*ks)
 
 
-def QuadraticForm(*args, **kwds):
-    """Sage's QuadraticForm (the implementation lives in _sage_nt_more, loaded on first use)."""
-    from _sage_nt_more import QuadraticForm as _impl
-    return _impl(*args, **kwds)
+class _LazyQuadraticFormType(type):
+    # isinstance(Q, QuadraticForm) asks the implementation class
+    def __instancecheck__(cls, obj):
+        from _sage_nt_more import QuadraticForm as _impl
+        return isinstance(obj, _impl)
+
+    def __subclasscheck__(cls, sub):
+        from _sage_nt_more import QuadraticForm as _impl
+        return issubclass(sub, _impl)
+
+
+class QuadraticForm(metaclass=_LazyQuadraticFormType):
+    """Sage's QuadraticForm (the implementation lives in _sage_nt_more, loaded on first use).
+
+    EXAMPLES::
+
+        sage: Q = QuadraticForm(ZZ, 2, [1, 0, 1]); isinstance(Q, QuadraticForm)
+        True
+    """
+
+    def __new__(cls, *args, **kwds):
+        from _sage_nt_more import QuadraticForm as _impl
+        return _impl(*args, **kwds)
 
 
 def binomial(n, k):
