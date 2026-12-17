@@ -4486,6 +4486,22 @@ def _cc_complex(z):
     return complex(z) if isinstance(z, ComplexNumberMP) else complex(float(z), 0.0)
 
 
+def _nearest_double(x, what="CC"):
+    """x, a RealNumberMP of any precision and rounding mode, as the double nearest to
+    it (mpfr_get_d with RNDN): for CC, whose numbers are doubles. A part that a
+    double can't hold at 53 bits (past 2^1024, or a subnormal that would lose bits)
+    is refused, not rounded off: Sage's CC holds it (MPFR's exponents)."""
+    if x._special:
+        return {"+inf": float("inf"), "-inf": float("-inf"), "nan": float("nan")}[x._special]
+    if not x._m:
+        return -0.0 if x._neg else 0.0
+    m, e = _round_int(x._m, x._e, 53, "RNDN")
+    t = e + abs(m).bit_length()
+    if t > 1024 or (t - 1 < -1022 and e < -1074):
+        raise NotImplementedError("%s of a number beyond the range of doubles is not available in sagebrush yet" % what)
+    return math.ldexp(m, e)
+
+
 def _sgn(x):
     """-1, 0 or 1 for a RealNumberMP (0 for a zero or NaN), as mpfr_sgn."""
     if x._special:

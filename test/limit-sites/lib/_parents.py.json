@@ -80,6 +80,11 @@
   "owner": "coercion model",
   "reason": "coercion between parents not yet on the model that no sound rule decides: refused, never guessed (migrations M2 to M9)"
  },
+ "lib/_parents.py :: ParentMethods.is_exact :: raise NotImplementedError(\"whether %s is exact is not known in sagebrush yet\" % (self,)) #0": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "Sage's generic parent methods (defaults for parents not yet on the coercion model): a ring whose base ring can't say whether it is exact"
+ },
  "lib/_parents.py :: ParentMethods.is_field :: raise NotImplementedError(\"whether %s is a field is not available in sagebrush yet\" % (self,)) #0": {
   "class": "coverage",
   "owner": "coercion model",
