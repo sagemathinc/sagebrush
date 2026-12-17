@@ -263,3 +263,289 @@ show("an unknown type name", lambda: np.add(i8, i8, signature=("f4", "f4", "xyz"
 show("a non-native byte order", lambda: np.add(i8, i8, signature=(None, None, ">f8")))
 show("a non-native byte order as dtype", lambda: np.add(i8, i8, dtype=">f8"))
 show("a native byte order", lambda: np.add(i8, i8, signature=(None, None, "<f8")))
+
+print("== a comparison's Python int against an integer array, by value under dtype=bool and bool signatures (#14689)")
+# (the int's type not given and the other operand's an integer type: compared by value, as without dtype=, even out of
+# the loop type's range or past 2**53; its type given, or beside a bool array, it is cast into the loop: OverflowError
+# out of range, its class only where NumPy's message is the C conversion's)
+
+
+def show_class(label, f):
+    try:
+        r = f()
+        res = "ok %r %s" % (r, getattr(r, "dtype", type(r).__name__))
+    except Exception as e:
+        res = type(e).__name__
+    print(label, "->", res)
+
+
+u8r = np.array([0, 1, 7, 3, 100], np.uint8)
+i8r = np.array([0, 1, 7, -2, 100], np.int8)
+u64r = np.array([0, 1, 2**53, 5], np.uint64)
+i64r = np.array([0, 1, -2**53, 5])
+for name in ("equal", "not_equal", "less", "less_equal", "greater", "greater_equal"):
+    f = getattr(np, name)
+    for x in (-2, -1, 256, 300, -129, 128, 2**64, -2**64, 2**70, -2**70):
+        show("%s(%d, uint8, dtype=bool)" % (name, x), lambda: f(x, u8r, dtype=bool))
+        show("%s(uint8, %d, dtype=bool)" % (name, x), lambda: f(u8r, x, dtype=bool))
+        show("%s(int8, %d, (None, None, bool))" % (name, x), lambda: f(i8r, x, signature=(None, None, np.bool_)))
+        show("%s(%d, int8, (None, 'b', '?'))" % (name, x), lambda: f(x, i8r, signature=(None, "b", "?")))
+        show("%s(uint8, %d, ('B', None, '?'))" % (name, x), lambda: f(u8r, x, signature=("B", None, "?")))
+        show("%s(%d, uint8, (None, 'l', '?'))" % (name, x), lambda: f(x, u8r, signature=(None, "l", "?")))
+    for x in (-2, -2**63 - 1, 2**64, 2**53 + 1):
+        show("%s(%d, uint64, dtype=bool)" % (name, x), lambda: f(x, u64r, dtype=bool))
+        show("%s(int64, %d, dtype=bool)" % (name, x), lambda: f(i64r, x, dtype=bool))
+    for x in (2**53 + 1, 2**63 - 1, -2**63):
+        show("%s(int8, %d, 'll->?')" % (name, x), lambda: f(i8r, x, signature="ll->?"))
+        show("%s(%d, int64, (None, None, bool))" % (name, x), lambda: f(x, i64r, signature=(None, None, np.bool_)))
+        show("%s(bool, %d, dtype=bool)" % (name, x), lambda: f(b, x, dtype=bool))
+    for x in (2**53 + 1, 2**63, 2**64 - 1):
+        show("%s(uint8, %d, 'LL->?')" % (name, x), lambda: f(u8r, x, signature="LL->?"))
+        show("%s(int8, %d, 'LL->?') unsafe" % (name, x), lambda: f(i8r, x, signature="LL->?", casting="unsafe"))
+    show("%s(-2, uint8 scalar, dtype=bool)" % name, lambda: f(-2, np.uint8(3), dtype=bool))
+    show("%s(int8 scalar, 300, (None, None, bool))" % name, lambda: f(np.int8(-1), 300, signature=(None, None, np.bool_)))
+    show("%s(list, 2**64, dtype=bool)" % name, lambda: f([1, 2], 2**64, dtype=bool))
+    show("%s(uint8, 300, dtype=bool) into int8" % name, lambda: f(u8r, 300, dtype=bool, out=filled(5, np.int8)))
+    show("%s(-2, uint8, dtype=bool) casting no" % name, lambda: f(-2, u8r, dtype=bool, casting="no"))
+    show("%s(uint8, -2, 'BB->?')" % name, lambda: f(u8r, -2, signature="BB->?"))
+    show("%s(-2, uint8, ('B', None, '?'))" % name, lambda: f(-2, u8r, signature=("B", None, "?")))
+    show_class("%s(bool, 2**70, dtype=bool)" % name, lambda: f(b, 2**70, dtype=bool))
+    show_class("%s(bool, 2**63, (None, None, bool))" % name, lambda: f(b, 2**63, signature=(None, None, np.bool_)))
+    show_class("%s(int8, 2**70, 'll->?')" % name, lambda: f(i8r, 2**70, signature="ll->?"))
+
+print("== an integer power's negative exponent: NumPy's ValueError in every integer loop (#14689)")
+show("power(3, int8 [100, 0, -2, 7], 'll->l')", lambda: np.power(3, np.array([100, 0, -2, 7], np.int8), signature="ll->l"))
+show("power(3, int32 [100, 0, -2, 7], 'll->l')", lambda: np.power(3, np.array([100, 0, -2, 7], np.int32), signature="ll->l"))
+show("power(255, int16 [0, 1, 7, -2, 100], (None, 'l', 'l'))", lambda: np.power(255, np.array([0, 1, 7, -2, 100], np.int16), signature=(None, "l", "l")))
+show("power(255, int16 [0, 1, 7, -2, 100], (None, None, 'l'))", lambda: np.power(255, np.array([0, 1, 7, -2, 100], np.int16), signature=(None, None, "l")))
+show("power(255, int16 [0, 1, 7, -2, 100], ('l', None, 'l'))", lambda: np.power(255, np.array([0, 1, 7, -2, 100], np.int16), signature=("l", None, "l")))
+show("power(255, int16 [0, 1, 7, -2, 100], 'll->l' unsafe)", lambda: np.power(255, np.array([0, 1, 7, -2, 100], np.int16), signature="ll->l", casting="unsafe"))
+show("power(3, int8 [100, 0, -2, 7], dtype=int64)", lambda: np.power(3, np.array([100, 0, -2, 7], np.int8), dtype=np.int64))
+show("power(int8, -2, 'll->l')", lambda: np.power(i8r, -2, signature="ll->l"))
+print("== a partial signature whose output is its given input's type: that type throughout (#14689)")
+show("power(int64, int8 [1, -2], (None, 'b', 'b'))", lambda: np.power(np.array([2, 3]), np.array([1, -2], np.int8), signature=(None, "b", "b")))
+show("power(int64, int8 [1, 2], (None, 'b', 'b'))", lambda: np.power(np.array([2, 3]), np.array([1, 2], np.int8), signature=(None, "b", "b")))
+show("power(int8, int64 [1, -2], ('b', None, 'b'))", lambda: np.power(np.array([2, 3], np.int8), np.array([1, -2]), signature=("b", None, "b")))
+show("power(uint8, int8 [1, -2], (None, 'b', 'b'))", lambda: np.power(np.array([2, 3], np.uint8), np.array([1, -2], np.int8), signature=(None, "b", "b")))
+show("add(int64, int8, (None, 'h', 'h'))", lambda: np.add(np.array([2, 3]), np.array([1, 2], np.int8), signature=(None, "h", "h")))
+show("add(float64, int8, (None, 'b', 'b'))", lambda: np.add(f64, np.array([1, 2], np.int8), signature=(None, "b", "b")))
+show("add(int8, float32, ('d', None, 'd'))", lambda: np.add(np.array([1, 2], np.int8), f32, signature=("d", None, "d")))
+show_class("power(-2**70, uint64, (None, 'l', 'l'))", lambda: np.power(-2**70, np.array([0, 1, 3], np.uint64), signature=(None, "l", "l")))
+show_class("power(uint64, -2**70, ('l', None, 'l'))", lambda: np.power(np.array([0, 1, 3], np.uint64), -2**70, signature=("l", None, "l")))
+
+print("== review of #14674: float16 loops round a float64 once, Python scalars too")
+show("equal(1 + 2**-11 + 2**-30, [1.], 'ee->?')", lambda: np.equal(1 + 2**-11 + 2**-30, [1.], signature="ee->?"))
+show("equal(float64 scalar 1 + 2**-11 + 2**-30, [1.], 'ee->?')", lambda: np.equal(np.float64(1 + 2**-11 + 2**-30), [1.], signature="ee->?"))
+show("isinf(65519.99999, 'e->?')", lambda: np.isinf(65519.99999, signature="e->?"))
+show("equal(1.00048828125001, 1, 'ee->?')", lambda: np.equal(1.00048828125001, 1, signature="ee->?"))
+show("equal(0.5 + 2**-12 + 2**-40, 0.5, 'ee->?')", lambda: np.equal(0.5 + 2**-12 + 2**-40, 0.5, signature="ee->?"))
+
+print("== review of #14674: a one-byte type's byte order")
+show("add int8 dtype '>i1'", lambda: np.add(i8, i8, dtype=">i1"))
+show("add int8 dtype '>u1'", lambda: np.add(i8, i8, dtype=">u1"))
+show("add int8 signature ('>i1', None, None)", lambda: np.add(i8, i8, signature=(">i1", None, None)))
+show("add int8 dtype '>?'", lambda: np.add(i8, i8, dtype=">?"))
+show("add int8 dtype '>int8'", lambda: np.add(i8, i8, dtype=">int8"))
+
+
+class Counted:
+    """an array-like whose __array__ gives a new value each call"""
+    def __init__(self):
+        self.calls = 0
+
+    def __array__(self, dtype=None, copy=None):
+        self.calls += 1
+        return np.array([float(self.calls)], dtype=dtype)
+
+
+print("== review of #14674: an array-like converted once")
+for label, f in (("add(src, 1, dtype=float)", lambda s: np.add(s, 1, dtype=float)),
+                 ("add(src, 1, casting='no')", lambda s: np.add(s, 1, casting="no")),
+                 ("add(src, 1, signature='dd->d')", lambda s: np.add(s, 1, signature="dd->d")),
+                 ("less(src, 2, dtype=bool)", lambda s: np.less(s, 2, dtype=bool))):
+    src = Counted()
+    show(label, lambda: (f(src), src.calls)[0])
+    print("   __array__ calls:", src.calls)
+
+
+def show_raise(label, f, out=None):
+    with np.errstate(all="raise"):
+        show(label, f, out)
+
+
+def show_warns(label, f):
+    """each warning, as many times as it is given"""
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            r = f()
+            res = "ok %r %s" % (r, getattr(r, "dtype", type(r).__name__))
+        except Exception as e:
+            res = "%s: %s" % (type(e).__name__, e)
+    print(label, "->", res, [str(x.message) for x in w])
+
+
+print("== review of #14674: a float16 cast's overflow and underflow, where= lanes")
+show_raise("isinf([1e5, 1.], 'e->?', where=[False, True])", lambda: np.isinf([1e5, 1.], signature="e->?", where=[False, True], out=np.zeros(2, bool)))
+show_raise("isinf([1e5, 1.], 'e->?', where=[True, True])", lambda: np.isinf([1e5, 1.], signature="e->?", where=[True, True], out=np.zeros(2, bool)))
+show_raise("less([1e5, 1.], 2., 'ee->?', where=[False, True])", lambda: np.less([1e5, 1.], 2., signature="ee->?", where=[False, True], out=np.zeros(2, bool)))
+show_raise("equal([1e-9, 1.], 0., 'ee->?', where=[False, True])", lambda: np.equal([1e-9, 1.], 0., signature="ee->?", where=[False, True], out=np.zeros(2, bool)))
+show_raise("equal([1e-9], 0., 'ee->?')", lambda: np.equal([1e-9], 0., signature="ee->?"))
+show_raise("equal([2**-20 + 2**-30], 0., 'ee->?')", lambda: np.equal([2**-20 + 2**-30], 0., signature="ee->?"))
+show_raise("equal([2**-14 - 2**-30], 0., 'ee->?')", lambda: np.equal([2**-14 - 2**-30], 0., signature="ee->?"))
+show_raise("equal(float32 [1e-9], 0., 'ee->?')", lambda: np.equal(np.array([1e-9], np.float32), 0., signature="ee->?"))
+show_raise("isnan([1e-9], 'e->?')", lambda: np.isnan([1e-9], signature="e->?"))
+
+print("== review of #14674: a partial signature's other input beside a Python scalar")
+show("add(int8, 1., ('f', None, None))", lambda: np.add(i8, 1., signature=("f", None, None)))
+show("add(1., int8, (None, 'f', None))", lambda: np.add(1., i8, signature=(None, "f", None)))
+show("less(int8, 1., ('f', None, None))", lambda: np.less(i8, 1., signature=("f", None, None)))
+show("less(int8, 1., ('f', None, '?'))", lambda: np.less(i8, 1., signature=("f", None, "?")))
+
+print("== review of #14674: casting='no' and 'equiv' with Python scalars")
+show("add(int8, True, 'bb->b', casting='no')", lambda: np.add(i8, True, signature="bb->b", casting="no"))
+show("add(int8, True, 'bb->b', casting='equiv')", lambda: np.add(i8, True, signature="bb->b", casting="equiv"))
+show("add(int8, 1, 'bb->b', casting='equiv')", lambda: np.add(i8, 1, signature="bb->b", casting="equiv"))
+show("add(int8, 1, dtype='b', casting='equiv')", lambda: np.add(i8, 1, dtype="b", casting="equiv"))
+show("add(int8, 1.5, 'bb->b', casting='equiv')", lambda: np.add(i8, 1.5, signature="bb->b", casting="equiv"))
+show("add(float32, 1., 'ff->f', casting='equiv')", lambda: np.add(f32, 1., signature="ff->f", casting="equiv"))
+show("add(float64, 1, 'dd->d', casting='equiv')", lambda: np.add(f64, 1, signature="dd->d", casting="equiv"))
+show("less(int8, True, 'bb->?', casting='no')", lambda: np.less(i8, True, signature="bb->?", casting="no"))
+show("add(int8, 1.5, casting='no')", lambda: np.add(i8, 1.5, casting="no"))
+show("add(int8, 1, casting='equiv')", lambda: np.add(i8, 1, casting="equiv"))
+show("add(int8, True, casting='no')", lambda: np.add(i8, True, casting="no"))
+show("add(uint8, 1, casting='equiv')", lambda: np.add(u8, 1, casting="equiv"))
+show("add(bool, 1, casting='no')", lambda: np.add(b, 1, casting="no"))
+show("less(int8, 1.5, casting='no')", lambda: np.less(i8, 1.5, casting="no"))
+show("add(float64, 1j, casting='no')", lambda: np.add(f64, 1j, casting="no"))
+show("add(1, 2., casting='equiv')", lambda: np.add(1, 2., casting="equiv"))
+
+print("== review of #14674: 'q' and 'Q' loops are not 'l' and 'L' ones")
+i64m = np.array([-1, 5])
+u64m = np.array([2, 3], np.uint64)
+show("less(int64, uint64, 'lL->?')", lambda: np.less(i64m, u64m, signature="lL->?"))
+show("less(int64, uint64, 'Ll->?')", lambda: np.less(i64m, u64m, signature="Ll->?"))
+show("less(int64, uint64, (int64, uint64, bool))", lambda: np.less(i64m, u64m, signature=(np.int64, np.uint64, np.bool_)))
+show("less(int64, int64, 'lL->?') unsafe", lambda: np.less(i64m, i64m, signature="lL->?", casting="unsafe"))
+show("less(int64, uint64, ('q', None, None))", lambda: np.less(i64m, u64m, signature=("q", None, None)))
+show("less(int64, uint64, (None, 'Q', None))", lambda: np.less(i64m, u64m, signature=(None, "Q", None)))
+
+print("== review of #14674: a scalar cast into a uint64 loop past 2**53")
+show("greater(int64 -1, [1], 'LL->?') unsafe", lambda: np.greater(np.int64(-1), [1], signature="LL->?", casting="unsafe"))
+show("equal(int8 -1, [1], 'LL->?') unsafe", lambda: np.equal(np.int8(-1), [1], signature="LL->?", casting="unsafe"))
+show("logical_and(int64 -1, [1], 'LL->?') unsafe", lambda: np.logical_and(np.int64(-1), [1], signature="LL->?", casting="unsafe"))
+
+print("== review of #14674: a complex ordering's invalid value only where it compares a NaN")
+show_raise("less([complex(0, nan)], 1, 'DD->?')", lambda: np.less([complex(0, np.nan)], 1, signature="DD->?"))
+show_raise("less([1j], [complex(1, nan)], 'DD->?')", lambda: np.less([1j], [complex(1, np.nan)], signature="DD->?"))
+show_raise("less([complex(1, nan)], [2.], 'DD->?')", lambda: np.less(np.array([complex(1, np.nan)]), np.array([2.]), signature="DD->?"))
+show_raise("less([1j, complex(nan, 0)], 0, 'DD->?', where=[True, False])",
+           lambda: np.less([1j, complex(np.nan, 0)], 0, signature="DD->?", where=[True, False], out=np.zeros(2, bool)))
+
+print("== review of #14674: signature= and dtype= given as None")
+show("add(int8, int8, dtype=None, signature='ff->f')", lambda: np.add(i8, i8, dtype=None, signature="ff->f"))
+show("add(int8, int8, signature=None)", lambda: np.add(i8, i8, signature=None))
+show("add(int8, int8, dtype=float32, signature=None)", lambda: np.add(i8, i8, dtype=np.float32, signature=None))
+show("negative(int8, signature=None)", lambda: np.negative(i8, signature=None))
+
+print("== review of #14674: a type string's character that is no type code")
+show("add(int8, int8, signature='xx->i')", lambda: np.add(i8, i8, signature="xx->i"))
+show("add(1, 2, signature='zz->z')", lambda: np.add(1, 2, signature="zz->z"))
+show("add(int8, int8, signature='b1->b')", lambda: np.add(i8, i8, signature="b1->b"))
+show("negative(int8, signature='x->b')", lambda: np.negative(i8, signature="x->b"))
+
+print("== review of #14674: a Python int past 2**53 into an integer loop of a unary ufunc, a logical one's bool loop")
+show("isfinite(2**53 + 1, dtype=bool)", lambda: np.isfinite(2**53 + 1, dtype=bool))
+show("isnan(2**53 + 1, dtype=bool)", lambda: np.isnan(2**53 + 1, dtype=bool))
+show("logical_not(2**53 + 1, dtype=bool)", lambda: np.logical_not(2**53 + 1, dtype=bool))
+show("isinf(2**64 - 1, dtype=bool)", lambda: np.isinf(2**64 - 1, dtype=bool))
+show("logical_and(uint8, 2**63, dtype=bool)", lambda: np.logical_and(np.array([1], np.uint8), 2**63, dtype=bool))
+show("logical_and(uint8, -2**63 - 1, dtype=bool)", lambda: np.logical_and(np.array([1], np.uint8), -2**63 - 1, dtype=bool))
+show("logical_and(uint8, 2**63 - 1, dtype=bool)", lambda: np.logical_and(np.array([1], np.uint8), 2**63 - 1, dtype=bool))
+
+print("== review of #14674: a Python int out of an explicit integer loop's range, NumPy's message")
+show("add(uint8, 2**63, 'll->l')", lambda: np.add(u8, 2**63, signature="ll->l"))
+show("add(uint8, 2**64, 'LL->L')", lambda: np.add(u8, 2**64, signature="LL->L"))
+show("add(uint8, 2**64, 'hh->h')", lambda: np.add(u8, 2**64, signature="hh->h"))
+show("add(uint8, 2**63, (None, 'l', None))", lambda: np.add(u8, 2**63, signature=(None, "l", None)))
+show("less(uint8, 2**63, 'll->?')", lambda: np.less(u8, 2**63, signature="ll->?"))
+show("add(uint8, 2**63, dtype='l')", lambda: np.add(u8, 2**63, dtype="l"))
+
+print("== review of #14674: a float32 loop's cast overflow and underflow")
+show_raise("add([1.], 1e40, 'ff->f')", lambda: np.add(np.array([1.]), 1e40, signature="ff->f"))
+show_raise("add([1.], 1e40, dtype=float32)", lambda: np.add(np.array([1.]), 1e40, dtype=np.float32))
+show_raise("add([1.], 1e40j, 'FF->F')", lambda: np.add(np.array([1.]), 1e40j, signature="FF->F"))
+show_raise("add([1.], float64 1e40, 'ff->f')", lambda: np.add(np.array([1.]), np.float64(1e40), signature="ff->f"))
+show_raise("add([1.], [1e40], 'ff->f')", lambda: np.add(np.array([1.]), np.array([1e40]), signature="ff->f"))
+show_raise("add([1.], [1e-50], 'ff->f')", lambda: np.add(np.array([1.]), np.array([1e-50]), signature="ff->f"))
+show_raise("add([1e40, 1.], 1., 'ff->f', where=[False, True])",
+           lambda: np.add(np.array([1e40, 1.]), 1., signature="ff->f", where=[False, True], out=np.zeros(2, np.float32)))
+show_warns("add([1.], 1e40, 'ff->f') warns once", lambda: np.add(np.array([1.]), 1e40, signature="ff->f"))
+show_warns("add([1e40, 1e40], [1e40, 1.], 'ff->f') warns once per operand", lambda: np.add(np.array([1e40, 1e40]), np.array([1e40, 1.]), signature="ff->f"))
+show_warns("equal([1e5], 1e5, 'ee->?') warns once per operand", lambda: np.equal(np.array([1e5]), 1e5, signature="ee->?"))
+
+print("== review of #14674: found by its sweep (true_divide's 'q', a Python int past 2**53 into a float or int64 loop)")
+show("true_divide(int8, 1, (None, 'q', None))", lambda: np.true_divide(i8, 1, signature=(None, "q", None)))
+show("true_divide(int8, int8, (None, 'q', None)) unsafe", lambda: np.true_divide(i8, i8, signature=(None, "q", None), casting="unsafe"))
+show("add(float32, 2**53 + 1, ('f', None, None))", lambda: np.add(f32, 2**53 + 1, signature=("f", None, None)))
+show("less(int8, 2**53 + 1, ('f', None, None))", lambda: np.less(i8, 2**53 + 1, signature=("f", None, None)))
+show("isnan(2**53 + 1, 'd->?')", lambda: np.isnan(2**53 + 1, signature="d->?"))
+show("isinf(2**53 + 1, 'l->?')", lambda: np.isinf(2**53 + 1, signature="l->?"))
+show("logical_and(complex128, 2**53 + 1, ('l', None, None))", lambda: np.logical_and(c128, 2**53 + 1, signature=("l", None, None)))
+
+print("== review of #14731: a comparison of a wide integer array with a Python int past 2**53, by its values")
+# (an int64 or uint64 array holding integers past 2**53 (each a double's), compared with a Python int near 2**53,
+# 2**54, 2**55, 2**63 and 2**64, of either sign, on either side, under dtype=bool and bool signatures)
+i64w = np.array([-2**63, -2**55, -2**54, -2**53, 0, 2**53, 2**54, 2**55, 2**62, 2**63 - 1024])
+u64w = np.array([0, 2**53, 2**54, 2**55, 2**62, 2**63, 2**64 - 2048], np.uint64)
+f64w = np.array([2.0**54, -2.0**54, 2.0**62])
+show("less([0, 2**54, 2**55], 2**54, dtype=bool)", lambda: np.less(np.array([0, 2**54, 2**55]), 2**54, dtype=bool))
+for name in ("equal", "not_equal", "less", "less_equal", "greater", "greater_equal"):
+    f = getattr(np, name)
+    for x in (2**53 + 1, 2**54 - 1, 2**54, 2**54 + 1, 2**55, 2**62 + 1, 2**63 - 1024, 2**63 - 1023, 2**63 - 1, 2**63,
+              2**64 - 2048, 2**64 - 1, -2**53 - 1, -2**54, -2**54 - 1, -2**63, -2**63 + 1):
+        show("%s(int64 wide, %d, dtype=bool)" % (name, x), lambda: f(i64w, x, dtype=bool))
+        show("%s(%d, uint64 wide, dtype=bool)" % (name, x), lambda: f(x, u64w, dtype=bool))
+        show("%s(%d, int64 wide, (None, None, '?'))" % (name, x), lambda: f(x, i64w, signature=(None, None, "?")))
+        show("%s(uint64 wide, %d, (None, None, '?'))" % (name, x), lambda: f(u64w, x, signature=(None, None, "?")))
+        show("%s(float64 wide, %d, ('l', None, '?')) unsafe" % (name, x), lambda: f(f64w, x, signature=("l", None, "?"), casting="unsafe"))
+
+print("== review of #14731: a NumPy integer scalar past 2**53 in a loop")
+show("equal(int64 2**53 + 1, 2**53 + 1, dtype=bool)", lambda: np.equal(np.int64(2**53 + 1), 2**53 + 1, dtype=bool))
+show("less(int64 2**53 + 1, 2**53 + 2, dtype=bool)", lambda: np.less(np.int64(2**53 + 1), 2**53 + 2, dtype=bool))
+show("less([1, 2], int64 2**53 + 1, dtype=bool)", lambda: np.less(np.array([1, 2]), np.int64(2**53 + 1), dtype=bool))
+show("greater_equal(int64 wide, uint64 2**64 - 1, dtype=bool)", lambda: np.greater_equal(i64w, np.uint64(2**64 - 1), dtype=bool))
+show("equal(uint64 2**63 + 1, int64 wide, 'qQ'?)", lambda: np.equal(i64w, np.uint64(2**63 + 1), signature=(None, None, "?")))
+show("power(3, int64 -2**53 - 1, 'll->l')", lambda: np.power(3, np.int64(-2**53 - 1), signature="ll->l"))
+show("power(3, -2**53 - 1, dtype=int64)", lambda: np.power(3, -2**53 - 1, dtype=np.int64))
+show("power([3], -2**53 - 1, dtype=int64)", lambda: np.power(np.array([3]), -2**53 - 1, dtype=np.int64))
+
+print("== review of #14731: a comparison with an int out of the loop's range still casts the other input")
+with np.errstate(invalid="raise"):
+    show("equal([nan], 300, ('b', None, '?')) unsafe, invalid='raise'",
+         lambda: np.equal(np.array([np.nan]), 300, signature=("b", None, "?"), casting="unsafe"))
+show("equal([1+1j], 300, ('b', None, '?')) unsafe", lambda: np.equal(np.array([1 + 1j]), 300, signature=("b", None, "?"), casting="unsafe"))
+show("less([1.5, -1e30], 2**53 + 1, ('l', None, '?')) unsafe",
+     lambda: np.less(np.array([1.5, -1e30]), 2**53 + 1, signature=("l", None, "?"), casting="unsafe"))
+
+print("== review of #14731: a unary call's Python int past uint64's range is an object operand")
+for x in (2**70, 2**64, -2**63 - 1):
+    for name in ("logical_not", "isnan", "isfinite", "absolute"):
+        show("%s(%d, dtype=bool)" % (name, x), lambda: getattr(np, name)(x, dtype=bool))
+        show("%s(%d, dtype=bool) unsafe" % (name, x), lambda: getattr(np, name)(x, dtype=bool, casting="unsafe"))
+    show("negative(%d, dtype=int64)" % x, lambda: np.negative(x, dtype=np.int64))
+    show("isnan(%d, 'd->?')" % x, lambda: np.isnan(x, signature="d->?"))
+    show("isnan(%d, 'd->?') unsafe" % x, lambda: np.isnan(x, signature="d->?", casting="unsafe"))
+
+print("== review of #14731: scalars past 2**53 computed in their loop (found by the widened sweep)")
+show("power(3, int64 2**53 + 1, 'll->l')", lambda: np.power(3, np.int64(2**53 + 1), signature="ll->l"))
+show("power(3, int64 2**53 + 1, (None, 'l', None))", lambda: np.power(3, np.int64(2**53 + 1), signature=(None, "l", None)))
+for x in (2**53 + 1, -2**53 - 1, 2**64 - 1):
+    for name in ("isnan", "isinf", "isfinite", "logical_not"):
+        show("%s(%d, '?->?') unsafe" % (name, x), lambda: getattr(np, name)(x, signature="?->?", casting="unsafe"))
+show("negative(2**63, 'l->l')", lambda: np.negative(2**63, signature="l->l"))
+show("negative(2**63, 'l->l') unsafe", lambda: np.negative(2**63, signature="l->l", casting="unsafe"))
+show("power(3, -2**53 - 1, 'll->l')", lambda: np.power(3, -2**53 - 1, signature="ll->l"))
+show("power([3], -2**53 - 1, (None, 'l', None))", lambda: np.power(np.array([3]), -2**53 - 1, signature=(None, "l", None)))
+show("add(3, 2**53 + 1, 'll->l')", lambda: np.add(3, 2**53 + 1, signature="ll->l"))
+show("logical_and([1, 0], 2**53 + 1, ('l', 'l', '?'))", lambda: np.logical_and(np.array([1, 0]), 2**53 + 1, signature=("l", "l", "?")))

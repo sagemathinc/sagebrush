@@ -279,8 +279,10 @@ def preflight(call, plan):
 
 
 def _flag(v, what):
-    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None and not v.attrs:
-        return v.data[0]
+    # (a length-1 integer or double flag is coerced as R's as.logical does: nonzero is TRUE; NA and NaN stay refused)
+    if (isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1
+            and v.data[0] is not None and v.data[0] == v.data[0] and not v.attrs):
+        return bool(v.data[0])
     raise NotSupported("read.csv() with this %s" % what)
 
 

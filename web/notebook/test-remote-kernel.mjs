@@ -863,7 +863,7 @@ check(sinks.every((s) => s.terminals === 1), `every request had exactly one term
   const { runWaveTests } = await import("./test-remote-wave.mjs");
   const ran = await runWaveTests(check);
   console.log(`remote-wave: ${ran} controls ran`);
-  check(ran === 32, `remote-wave: every control ran (${ran} of 32)`);
+  check(ran === 38, `remote-wave: every control ran (${ran} of 38)`);
   // (the loss recovery, plan r8: C2-C9, and C1's seeded loss)
   const { runRecoveryTests } = await import("./test-remote-recovery.mjs");
   const rran = await runRecoveryTests(check);

@@ -95,11 +95,13 @@ export function makeVerifier(c = globalThis.crypto) {
 /**
  * Lands the page and opens its session. o: { hub (cocalc.ai's origin), location, history, storage (sessionStorage),
  * fetch, channel (name -> a BroadcastChannel), connect ({host, token: () => string, projectId}) -> the service's
- * methods and close(), openWindow (url -> a window or null), now (ms), setTimer/clearTimer, crypto, shared (this
+ * methods and close(), openWindow (url -> a window or null), now (ms), elapsed (a monotonic ms clock for the calls'
+ * deadlines, which a wall-clock step must not move; default: now when given, else performance.now), setTimer/clearTimer, crypto, shared (this
  * origin's storage shared by its tabs, localStorage: where a sign-out is recorded for tabs that missed it; optional) }.
  */
 export async function openSession(o) {
   const now = o.now ?? (() => Date.now());
+  const elapsed = o.elapsed ?? o.now ?? (() => globalThis.performance?.now?.() ?? Date.now());
   const setTimer = o.setTimer ?? ((f, ms) => setTimeout(f, ms));
   const clearTimer = o.clearTimer ?? ((t) => clearTimeout(t));
   const hub = o.hub ?? "https://cocalc.ai";
@@ -154,6 +156,11 @@ export async function openSession(o) {
 
   // (what one exchange or renew gives; the token itself only in `cur` and sessionStorage)
   let cur = null; // {token, exp_ms, sid, project, account, host, path, caps}
+  // (the host the last adopt that stored reported: when storing threw (a quota error) after `cur` had changed, the
+  //  next adopt that stores reports the move, and its caller reconnects and emits placementChanged; a move there and
+  //  back before then is none: a Codex review of #10113 (a store waits for that event before a read confirms a recovery
+  //  copy))
+  let reported = null, hasReported = false;
   // (exchanged: the answer is an exchange's (the first, or a re-auth's), a new session whose caps are its own)
   const adopt = (r, first, exchanged = first) => {
     if (!r || typeof r.token !== "string" || !Number.isFinite(r.exp)) throw fault("OFFLINE", "malformed answer");
@@ -166,9 +173,10 @@ export async function openSession(o) {
       caps: r.caps && typeof r.caps === "object" ? { write: r.caps.write } : exchanged ? undefined : cur?.caps,
       // (when this session began: a sign-out recorded after it ends it, in whichever tab)
       since: first ? now() : cur?.since ?? 0 };
-    const hostMoved = cur && next.host?.id !== cur.host?.id;
+    const hostMoved = !!cur && next.host?.id !== (hasReported ? reported : cur.host?.id);
     cur = next;
     o.storage.setItem(STORE_KEY, JSON.stringify(cur));
+    reported = cur.host?.id; hasReported = true;
     return hostMoved;
   };
 
@@ -243,13 +251,22 @@ export async function openSession(o) {
   //  lands after a sign-out or a re-auth is dropped)
   let renewing = null;
   const refresh = () => (renewing ??= (async () => {
+    const g = gen; // (the generation it was queued under, taken before the await below)
     await null; // (so the finally below runs after `renewing` is assigned, even when the first check throws)
-    const g = gen;
     try {
+      // (a sign-out or re-auth between this renew's queueing and its request: nothing sent (after a sign-out it would go
+      //  without a bearer), superseded)
+      if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
       if (now() < pausedUntil) throw fault("OFFLINE", "the kill switch is on", { reason: "SAGEBRUSH_OFF", retryMs: pausedUntil - now() });
       let r;
       try { r = await post("/api/sagebrush/renew", {}, cur.token); } catch (e) {
-        if (e.reason === "SAGEBRUSH_OFF") pausedUntil = now() + KILL_SWITCH_RETRY_MS;
+        // (the kill switch is the service's, not a session's: it pauses renewing whichever token heard it)
+        if (e.reason === "SAGEBRUSH_OFF") { pausedUntil = now() + KILL_SWITCH_RETRY_MS; throw e; }
+        // (so is a rate limit: its retry delay holds whichever token was refused, so it isn't superseded)
+        if (e.code === "RATE_LIMITED") throw e;
+        // (any other refusal for an older generation's token says nothing about the current session: superseded, never
+        //  a lapse)
+        if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
         throw e;
       }
       if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
@@ -264,7 +281,9 @@ export async function openSession(o) {
     if (signedOut || lapsed || outElsewhere()) return;
     const g = gen;
     try { await refresh(); } catch (e) {
-      if (e.superseded || !live(g) || lapsed) return;
+      if (!live(g) || lapsed) return;
+      // (the timer's renew joined one begun under an older generation: renew again at once, for the current session)
+      if (e.superseded) { if (timer) clearTimer(timer); timer = setTimer(renewNow, 0); return; } // (one schedule, not two)
       if (needsPerson(e)) return lapse(lapseReasonOf(e));
       // (no answer, rate-limited, moving or switched off: try again later)
       const wait = e.retryMs ?? RENEW_RETRY_MS[Math.min(retry++, RENEW_RETRY_MS.length - 1)];
@@ -284,7 +303,11 @@ export async function openSession(o) {
   const RETRIED = new Set(["TOKEN_EXPIRED", "PLACEMENT_STALE"]);
   const call = (name, args) => {
     // (past the deadline nothing more is sent: a retry after it could still act, an unlink after the caller saw OFFLINE)
+    // (the clock decides, not only the timeout's callback: a refusal or a renew landing after the deadline but before
+    //  that callback has run sends nothing more either, #6209; a monotonic clock, so a wall-clock step doesn't cut it short)
     let over = false;
+    // (and the old renew's own timeout firing at the deadline, before the call's, mustn't let a renew or retry out after it)
+    const end = elapsed() + CALL_TIMEOUT_MS, past = () => over || elapsed() >= end;
     return bounded((async () => {
     const g = gen;
     try {
@@ -292,9 +315,18 @@ export async function openSession(o) {
       try { return await attempt(name, args); } catch (e) {
         if (!RETRIED.has(e.reason)) throw e;
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out"); // (no renew after a sign-out)
-        await refresh();
+        if (past()) throw fault("OFFLINE", "past the call's deadline"); // (nor after the caller saw OFFLINE, #6209)
+        // (a renew begun before a re-auth and joined here is superseded: renew again, for the current session, once;
+        //  not when the session has lapsed or been signed out meanwhile, here or in another tab (refused as attempt()
+        //  refuses), and not past the deadline)
+        try { await refresh(); } catch (r) {
+          if (!r.superseded || !live(g)) throw r;
+          if (signedOut || lapsed || outElsewhere()) throw fault("AUTH_LAPSED", undefined, { reason: lapseReason });
+          if (past()) throw fault("OFFLINE", "past the call's deadline");
+          await refresh();
+        }
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
-        if (over) throw fault("OFFLINE", "past the call's deadline");
+        if (past()) throw fault("OFFLINE", "past the call's deadline");
         if (connN === n) connectNow(); // (the renew kept the host: a fresh connection all the same)
         try { return await attempt(name, args); } catch (e2) {
           if (!RETRIED.has(e2.reason)) throw e2;
@@ -312,6 +344,7 @@ export async function openSession(o) {
   };
   const conflict = (r) => { if (r?.ok === false) throw fault("CONFLICT", undefined, { version: r.conflict?.version ?? null }); return r; };
   const files = {
+    projectId,
     read: (path) => call("read", [path]),
     versions: (paths) => call("versions", [paths]),
     async writeIfUnchanged(path, bytes, baseSha) { const r = conflict(await call("writeIfUnchanged", [path, bytes, baseSha])); return { version: r.version, sha256: r.sha256 }; },
