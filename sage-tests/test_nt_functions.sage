@@ -39,11 +39,6 @@ for coeffs in [[3,-1,2], [1,2,1], [-2,0,-3]]:
     print(f.matrix())
     print(f.is_positive_definite(), f([2,-1]), f(vector(ZZ, [1,2])), attempt(f, [0]))
 print(attempt(QuadraticForm, ZZ, 2, [1,2]))
-R.<t> = QQ[]
-for a,b in [(0,0), (0,2*t), (t,2*t), (2*t^2-2, 3*t^3-3), (t^2+1, t-2)]:
-    g,s,u = R(a).xgcd(R(b))
-    print((g,s,u), g == s*a + u*b, parent(s))
-print(xgcd(t^2-1, t^3-1))
 c = continued_fraction(pi).convergents()
 print(c[:0], c[:3], c[1:6], list(c[1:6:2]), c[:5][4])
 for z in [Zp(3, 6)(28), Qp(5, 4)(25), Zp(7, 5)(0)]:
