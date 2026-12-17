@@ -4381,22 +4381,6 @@
 "triage": "untriaged"
 },
 {
-"issue": 4621,
-"id": "i4621_1",
-"area": "polynomials",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 5544,
-"id": "i5544_1",
-"area": "polynomials",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
 "issue": 6366,
 "id": "i6366_1",
 "area": "numtheory",
@@ -4477,14 +4461,6 @@
 "triage": "untriaged"
 },
 {
-"issue": 11671,
-"id": "i11671_1",
-"area": "polynomials",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
 "issue": 11889,
 "id": "i11889_1",
 "area": "polynomials",
@@ -4509,22 +4485,6 @@
 "triage": "untriaged"
 },
 {
-"issue": 12514,
-"id": "i12514_2",
-"area": "linalg",
-"sage_still_wrong": true,
-"error": true,
-"triage": "untriaged"
-},
-{
-"issue": 12514,
-"id": "i12514_4",
-"area": "linalg",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
 "issue": 13110,
 "id": "i13110_1",
 "area": "symbolic",
@@ -4538,36 +4498,12 @@
 "area": "polynomials",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "ruling"
 },
 {
 "issue": 13221,
 "id": "i13221_1",
 "area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 13360,
-"id": "i13360_1",
-"area": "polynomials",
-"sage_still_wrong": true,
-"error": true,
-"triage": "untriaged"
-},
-{
-"issue": 13360,
-"id": "i13360_2",
-"area": "polynomials",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 13360,
-"id": "i13360_3",
-"area": "polynomials",
 "sage_still_wrong": true,
 "error": false,
 "triage": "untriaged"
@@ -4586,14 +4522,6 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": true,
-"triage": "untriaged"
-},
-{
-"issue": 14889,
-"id": "i14889_1",
-"area": "polynomials",
-"sage_still_wrong": true,
-"error": false,
 "triage": "untriaged"
 },
 {
@@ -4618,7 +4546,7 @@
 "area": "polynomials",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "ruling"
 },
 {
 "issue": 15709,
@@ -4634,7 +4562,7 @@
 "area": "polynomials",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "ruling"
 },
 {
 "issue": 16468,
@@ -4669,14 +4597,6 @@
 "triage": "untriaged"
 },
 {
-"issue": 18111,
-"id": "i18111_1",
-"area": "polynomials",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
 "issue": 18259,
 "id": "i18259_1",
 "area": "symbolic",
@@ -4688,14 +4608,6 @@
 "issue": 18259,
 "id": "i18259_2",
 "area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 18595,
-"id": "i18595_1",
-"area": "polynomials",
 "sage_still_wrong": true,
 "error": false,
 "triage": "untriaged"
@@ -4733,35 +4645,11 @@
 "triage": "untriaged"
 },
 {
-"issue": 20091,
-"id": "i20091_1",
-"area": "polynomials",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
 "issue": 21071,
 "id": "i21071_1",
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
-},
-{
-"issue": 21283,
-"id": "i21283_1",
-"area": "polynomials",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 21283,
-"id": "i21283_2",
-"area": "polynomials",
-"sage_still_wrong": true,
-"error": true,
 "triage": "untriaged"
 },
 {
@@ -4816,14 +4704,6 @@
 "issue": 22920,
 "id": "i22920_1",
 "area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 23436,
-"id": "i23436_1",
-"area": "linalg",
 "sage_still_wrong": true,
 "error": false,
 "triage": "untriaged"
@@ -4952,14 +4832,6 @@
 "issue": 26229,
 "id": "i26229_1",
 "area": "coercion",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 26318,
-"id": "i26318_1",
-"area": "polynomials",
 "sage_still_wrong": true,
 "error": false,
 "triage": "untriaged"
@@ -5149,22 +5021,6 @@
 "triage": "untriaged"
 },
 {
-"issue": 31217,
-"id": "i31217_1",
-"area": "polynomials",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 31437,
-"id": "i31437_2",
-"area": "polynomials",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
 "issue": 31544,
 "id": "i31544_1",
 "area": "numtheory",
@@ -5250,22 +5106,6 @@
 "area": "combinatorics",
 "sage_still_wrong": true,
 "error": true,
-"triage": "untriaged"
-},
-{
-"issue": 34024,
-"id": "i34024_1",
-"area": "polynomials",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 35693,
-"id": "i35693_4",
-"area": "linalg",
-"sage_still_wrong": true,
-"error": false,
 "triage": "untriaged"
 },
 {
@@ -7174,9 +7014,149 @@
 "error": false
 },
 {
+"issue": 4621,
+"id": "i4621_1",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
 "issue": 4656,
 "id": "i4656_1",
 "area": "numtheory",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 5544,
+"id": "i5544_1",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 11671,
+"id": "i11671_1",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 12514,
+"id": "i12514_2",
+"area": "linalg",
+"sage_still_wrong": true,
+"error": true
+},
+{
+"issue": 12514,
+"id": "i12514_4",
+"area": "linalg",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 13360,
+"id": "i13360_1",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": true
+},
+{
+"issue": 13360,
+"id": "i13360_2",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 13360,
+"id": "i13360_3",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 14889,
+"id": "i14889_1",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 18111,
+"id": "i18111_1",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 18595,
+"id": "i18595_1",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 20091,
+"id": "i20091_1",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 21283,
+"id": "i21283_1",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 21283,
+"id": "i21283_2",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": true
+},
+{
+"issue": 23436,
+"id": "i23436_1",
+"area": "linalg",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 26318,
+"id": "i26318_1",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 31217,
+"id": "i31217_1",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 31437,
+"id": "i31437_2",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 34024,
+"id": "i34024_1",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 35693,
+"id": "i35693_4",
+"area": "linalg",
 "sage_still_wrong": true,
 "error": false
 },

@@ -32,6 +32,11 @@ reporter calls wrong. This folder turns those into checks of Sagebrush:
    each issue with its verdict and drop not_wrong cases from the copied-bug list, so a daily pull never resurfaces
    them.
 
+   **Known limitation of the extraction**: a case ends at the last prompt that shows output, which is often not the
+   line the issue is about (an issue may show a correct last line, with its bug in an earlier line or in a different
+   input). Owners' first triage found about 20 of 27 candidates were like that. Read each candidate against the issue's
+   own claim, never just its last line.
+
 5. **`run_issues.py rows`** writes `rows.sage` and `expected.out`: the fixed-in-10.10 cases where Sage now prints a
    plain value, in the scoreboard's row format. Each row cites its issue (`#@ <area> i<issue>_<n>`), and its expected
    output is Sage 10.10's. **`run_issues.py score`** writes `scores.md`: Sagebrush against those rows, with the

@@ -1,10 +1,114 @@
 {
   "_doc": "Area owners' verdicts on candidates, by issue number: real (fixed or to fix), backlog (real, deferred), ruling (waiting on a coordinator ruling), not_wrong (the shown output is correct). run_issues.py lists annotates with these and drops not_wrong from the copied-bug list.",
-  "31544": {"verdict": "real", "owner": "sagebrush-math1", "note": "fixed (primes with only start=)"},
-  "14425": {"verdict": "backlog", "owner": "sagebrush-math1", "note": "inexact zero coefficient dropped as exact zero"},
-  "28609": {"verdict": "backlog", "owner": "sagebrush-math1", "note": "inexact zero coefficient dropped as exact zero"},
-  "38403": {"verdict": "ruling", "owner": "sagebrush-math1", "note": "exponent in GF(p): asked the coordinator"},
-  "1848": {"verdict": "not_wrong", "owner": "sagebrush-math1"},
-  "43361": {"verdict": "not_wrong", "owner": "sagebrush-math1"},
-  "4656": {"verdict": "not_wrong", "owner": "sagebrush-math1"}
+  "31544": {
+    "verdict": "real",
+    "owner": "sagebrush-math1",
+    "note": "fixed (primes with only start=)"
+  },
+  "14425": {
+    "verdict": "backlog",
+    "owner": "sagebrush-math1",
+    "note": "inexact zero coefficient dropped as exact zero"
+  },
+  "28609": {
+    "verdict": "backlog",
+    "owner": "sagebrush-math1",
+    "note": "inexact zero coefficient dropped as exact zero"
+  },
+  "38403": {
+    "verdict": "ruling",
+    "owner": "sagebrush-math1",
+    "note": "exponent in GF(p): asked the coordinator"
+  },
+  "1848": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-math1"
+  },
+  "43361": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-math1"
+  },
+  "4656": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-math1"
+  },
+  "12514": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage2"
+  },
+  "23436": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage2"
+  },
+  "35693": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage2"
+  },
+  "4621": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage2"
+  },
+  "5544": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage2"
+  },
+  "11671": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage2"
+  },
+  "13360": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage2"
+  },
+  "14889": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage2"
+  },
+  "18111": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage2"
+  },
+  "18595": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage2"
+  },
+  "20091": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage2"
+  },
+  "21283": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage2"
+  },
+  "26318": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage2"
+  },
+  "31217": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage2"
+  },
+  "31437": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage2"
+  },
+  "34024": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage2"
+  },
+  "16095": {
+    "verdict": "ruling",
+    "owner": "sagebrush-sage2",
+    "note": "printed line correct; the earlier line's 1/2*X in a lex ZZ ring lands in a QQ ring without the lex order (silent parent-property change)"
+  },
+  "13186": {
+    "verdict": "ruling",
+    "owner": "sagebrush-sage2",
+    "note": "Factorization == its product is False"
+  },
+  "15470": {
+    "verdict": "ruling",
+    "owner": "sagebrush-sage2",
+    "note": "Frac(QQ[x,y]) doesn't cancel unit content (presentation only)"
+  }
 }
