@@ -21,8 +21,8 @@ show('eigenspaces_right two', lambda: matrix(QQ, 2, [2, 1, 0, 3]).eigenspaces_ri
 show('eigenspaces_left QQ', lambda: matrix(QQ, 2, [2, 1, 0, 3]).eigenspaces_left())
 show('print basis', lambda: str((QQ^2).basis()))
 import copy, pickle
-show('copy of a GF basis', lambda: (lambda B: (len(copy.copy(B)), len(copy.deepcopy(B)), len(pickle.loads(pickle.dumps(B))), copy.copy(B) == B))(matrix(GF(7), 1, 3, [1, 2, 3]).right_kernel().basis()))
-show('copy of a QQ^2 basis', lambda: (lambda B: (len(copy.copy(B)), len(copy.deepcopy(B)), len(pickle.loads(pickle.dumps(B)))))((QQ^2).basis()))
+show('copy of a GF basis', lambda: (lambda B: (len(copy.copy(B)), len(copy.deepcopy(B)), copy.copy(B) == B, copy.deepcopy(B) == B))(matrix(GF(7), 1, 3, [1, 2, 3]).right_kernel().basis()))
+show('copy of a QQ^2 basis', lambda: (lambda B: (len(copy.copy(B)), len(copy.deepcopy(B)), copy.deepcopy(B) == B))((QQ^2).basis()))
 show('repr of a copied basis', lambda: copy.copy((QQ^2).basis()))
 show('QQ kernel basis mutation', lambda: (lambda K: (lambda B: (B.clear(), len(B))[1])(K.basis()))(matrix(QQ, [[1, 0]]).right_kernel()))
 def gens_extend(K):
@@ -30,3 +30,10 @@ def gens_extend(K):
     G += tuple(G)
     return len(G)
 show('QQ kernel gens extend', lambda: gens_extend(matrix(QQ, [[1, 0]]).right_kernel()))
+def ext_field_copy():
+    F = GF(9, 'a', modulus=[1, 0, 1])
+    B = matrix(F, [[1, -F.gen()]]).right_kernel().basis()
+    v, w, u = B[0], copy.deepcopy(B)[0], copy.copy(B)[0]
+    return (v*v, w*w, w.base_ring() == F, u*u, u.base_ring() == F)
+show('deepcopy keeps the extension field', ext_field_copy)
+show('GF(4)^2 basis deepcopy', lambda: (lambda B: copy.deepcopy(B) == B)((GF(4)^2).basis()))

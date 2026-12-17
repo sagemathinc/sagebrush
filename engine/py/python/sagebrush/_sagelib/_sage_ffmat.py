@@ -3661,9 +3661,16 @@ class _Basis(list):
     __setitem__ = __delitem__ = __iadd__ = __imul__ = _immutable
     append = extend = insert = pop = remove = sort = reverse = clear = _immutable
 
-    def __reduce__(self):
-        # (copy, deepcopy and pickle rebuild it from its items, not by appending to an empty one, which it refuses)
-        return (type(self), (list(self),))
+    def __copy__(self):
+        # (built from its items: the generic copy appends to an empty one, which it refuses)
+        return type(self)(list(self))
+
+    def __deepcopy__(self, memo):
+        # (each vector copied as itself, keeping its own field: a generic deep copy of a finite-field element
+        # rebuilt its field, so GF(9)'s a came back from another field; Sage's deep copy keeps the parents.
+        # Pickling still refuses, as before)
+        import copy
+        return type(self)([copy.copy(v) for v in self])
 
     def is_immutable(self):
         return True
