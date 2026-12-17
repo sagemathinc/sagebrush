@@ -268,6 +268,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         const vt = members(val)[0], el = arr.el.rep;
         const x = el === "bool"
           ? `(${num(val)} !== 0 ? 1 : 0)`
+          : slow && el === "f64" ? `H.asFloat(${num(val)})`
           : el === "i64" && vt.rep === "f64" ? refuse("storing a float into an int64 array (NumPy's cast: phase C)") : num(val);
         const p = place(a[0], a.slice(1, -1));
         return [fresh.has(a[0].id) ? `${name(a[0])}.data[${p}] = ${x};` : `H.st(c, ${name(a[0])}.data, ${p}, ${x});`];
