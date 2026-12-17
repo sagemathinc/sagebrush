@@ -343,3 +343,23 @@ print(power(2, -1), power(3, 40), _njit.stats(power))
     "0.5 12157665459056928801 (2, 0, 0)",
   ]);
 });
+
+test("draw fusion preserves the stream, repeated values, retained results and negative indices", () => {
+  assert.equal(py(`
+import _njit, numpy as np
+@_njit.dispatcher
+def draw(a, lo, hi, n):
+    p = a[np.random.randint(lo, hi, n)]
+    return np.median(p), p, np.median(a[np.random.randint(lo, hi, n)])
+a = np.arange(1., 8.)[::-1]
+for lo, hi in ((0, 7), (2, 3), (-7, 6)):
+    for n in (1, 2, 7, 17, 20, 101):
+        np.random.seed(n)
+        x, p, y = draw(a, lo, hi, n)
+        tail = np.random.randint(100)
+        np.random.seed(n)
+        u, q, v = draw.py_func(a, lo, hi, n)
+        assert (x, p.tolist(), y, tail) == (u, q.tolist(), v, np.random.randint(100))
+print(_njit.stats(draw))
+`).trim(), "(18, 0, 0)");
+});
