@@ -1590,6 +1590,27 @@ def _parse(R, s, base=10):
     return _to_real(R, q)
 
 
+def _simplest_real(x):
+    """Search at the field's precision, even outside the double range."""
+    v = x if isinstance(x, RealNumberMP) else x._as_mp()
+    if v._special:
+        raise ValueError("cannot convert NaN or infinity to rational number")
+    if not v._m:
+        return _sa().QQ(0)
+    # Admit the endpoints and continued fraction workspace before making
+    # the power of two, as for conversion to a p-adic in sage_all.
+    import _capacity
+    p = v._R._prec
+    # Directed underflow can leave a one-bit significand after rescaling.
+    m, e = v._normal()
+    need = 48 * ((p + abs(e) + 7) // 8)
+    allowance = _capacity.heap_figure() // 4
+    if need > allowance:
+        import _memguard
+        raise _memguard.memory_guard("simplest_rational", need, allowance, "one number")
+    return _sa()._simplest_dyadic(m, e, p, v._R._rnd, _lit_of(x))
+
+
 class RealNumberMP:
     """A real number of a RealField(prec).
 
@@ -1705,6 +1726,19 @@ class RealNumberMP:
         """
         from _sage_poly import _norm
         return _norm(self._q())
+
+    def simplest_rational(self):
+        """Return the rational rounding to this value with the smallest
+        denominator, breaking ties by the smallest absolute numerator.
+
+        EXAMPLES::
+
+            sage: RealField(2)(8).simplest_rational()
+            7
+            sage: RealField(5, rnd='RNDU')(31/32).simplest_rational()
+            16/17
+        """
+        return _simplest_real(self)
 
     def is_zero(self):
         """Whether 0.
