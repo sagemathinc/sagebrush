@@ -28,7 +28,7 @@ import math
 from . import mem
 from .access import _positions, names_or_1d
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RList, RVector, Sym, has_class, sym
+from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, has_class, sym
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 
@@ -40,7 +40,7 @@ def _higher(a, b):
 def _coerce(v, to):
     """v's elements as type `to` (base.coerce's rules)."""
     from .base import coerce
-    return v.data if v.type == to else coerce(v, to)
+    return coerce(v, to)
 
 
 def _target(x, call):
@@ -312,6 +312,9 @@ def subassign2(sess, call, args):
     """`[[<-`(x, i, value): one element."""
     if len(args) != 3:
         raise NotSupported("[[<- with these arguments")
+    if isinstance(args[0][1], REnv):
+        from .envs import env_subassign2
+        return env_subassign2(sess, args[0][1], args[1][1], args[2][1], call)
     x = _target(args[0][1], call)
     i, value = args[1][1], args[2][1]
     if value is NULL or (isinstance(value, RVector) and not value.data):
