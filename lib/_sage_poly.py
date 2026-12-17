@@ -1962,30 +1962,6 @@ class Polynomial:
         from _sagebrush_lib import poly
         return poly.qclear(self._c)
 
-    def xgcd(self, other):
-        """The monic gcd and its two Bezout coefficients over QQ.
-
-        EXAMPLES::
-
-            sage: R.<t> = QQ[]
-            sage: (t^2+1).xgcd(t-2)
-            (1, 1/5, -1/5*t - 2/5)
-        """
-        R = self._ring
-        if R._base is not QQ:
-            raise NotImplementedError("polynomial xgcd requires QQ")
-        a, b = self, R(other)
-        s, u, t, v = R(1), R(0), R(0), R(1)
-        while b:
-            q, r = a.quo_rem(b)
-            a, b = b, r
-            s, u = u, s - q*u
-            t, v = v, t - q*v
-        if not a:
-            return a, a, a
-        scale = _F(1, a.leading_coefficient())
-        return a*scale, s*scale, t*scale
-
     def gcd(self, other):
         """The gcd: monic over QQ; over ZZ with positive leading coefficient
         and the gcd of the contents (as Sage).  Modular, in the engine
