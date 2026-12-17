@@ -401,6 +401,14 @@ for shade in np.array(["0.25", "0.75"]):
     fig.canvas.draw()
     print("c np.str_ gray", gs.get_array(), rows(gs.get_facecolors()))
 print("c np.str_ name, 2 points", rows(ax.scatter([0, 1], [0, 1], c=np.str_("red")).get_facecolors()))
+# a negative size: the points made, their sizes as given, the negative one not drawn (drawing warns, sqrt's)
+fig, ax = plt.subplots()
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    neg = ax.scatter([1, 2], [3, 4], s=[1, -1], color="r")
+    fig.canvas.draw()
+show("s negative", neg)
+show("s negative scalar", ax.scatter([1, 2], [3, 4], s=-1, color="b"))
 # a NumPy array of gray-level strings: colors one by one, not numbers
 fig, ax = plt.subplots()
 ga = ax.scatter([0, 1], [0, 1], c=np.array(["0.2", "0.8"]))
