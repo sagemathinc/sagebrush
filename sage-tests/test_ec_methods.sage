@@ -44,3 +44,5 @@ print(C(5,5).height(), parent(C(5,5).height()), C(0).division_points(0))
 print(C(0).division_points(5))
 C = EllipticCurve(GF(2),[0,0,1,1,1])
 print(C.abelian_group(), C.abelian_group().invariants())
+for p, v in [(1000000009, [-1, 0]), (998244353, [-25, 0]), (65537, [-1, 0]), (1009, [-4, 0])]:
+    print(EllipticCurve(GF(p), v).abelian_group().invariants())

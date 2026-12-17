@@ -875,19 +875,105 @@ def _rebuild_point(E, P):
     return EllipticCurvePoint_finite_field(E, P)
 
 
+_GROUP_POINT_CAP = 4096
+
+
+def _prime_factors(m):
+    return [int(q) for q, _ in _sa().factor(m)] if m > 1 else []
+
+
+def _vq(m, q):
+    k = 0
+    while m % q == 0:
+        m //= q
+        k += 1
+    return k
+
+
+def _point_of_lcm_order(C, P1, e1, P2, e2):
+    """A point of order lcm(e1, e2), from points P1, P2 of orders e1, e2:
+    the sum over primes q of the q-primary part of whichever has more q."""
+    L = e1 * e2 // _m.gcd(e1, e2)
+    R = None
+    for q in _prime_factors(L):
+        a, b = _vq(e1, q), _vq(e2, q)
+        if a >= b:
+            R = C.add(R, C.mul(e1 // q ** a, P1))
+        else:
+            R = C.add(R, C.mul(e2 // q ** b, P2))
+    return R, L
+
+
+def _weil_value(C, n, P, Q):
+    """e_n(P, Q) as an integer mod p, for n-torsion points P, Q on C (Miller's
+    algorithm, as EllipticCurvePoint_finite_field.weil_pairing)."""
+    p = int(C.p)
+    if P is None or Q is None or P == Q:
+        return 1
+    fp = C.miller(n, P, Q)
+    fq = C.miller(n, Q, P)
+    if fp is None or fq is None:
+        return 1  # a line of the loop vanishes at Q or P: dependent
+    return (-1) ** n * fp * pow(fq, -1, p) % p
+
+
 class _EmbeddedGroup:
-    """Invariant factors of E(F_p), a group of rank at most two."""
+    """Invariant factors of E(F_p) = Z/d1 x Z/d2 with d1 | d2 and d1 | p - 1.
+
+    A point P1 of order e and, for each prime l dividing d1 = #E/e (l^a
+    exactly, l^b exactly dividing e), a point R in E[l^oo] whose Weil
+    pairing e_{l^b}(P1_l, R) with the l-part P1_l of P1 has order l^a,
+    prove the structure Z/d1 x Z/e: the pairing's order bounds the smaller
+    l-invariant from below, and the orders multiply to #E.  So the answer
+    is never a guess.  Points come in order of x; when they run out (a small
+    field), the walk has met every point up to sign and its exponent is
+    exact.  Past _GROUP_POINT_CAP points with no certificate, the call
+    refuses rather than run on.
+    """
     def __init__(self, E):
         self._E = E
+        C = E._C
         n = int(E.order())
-        exponent = 1
-        for P in E._C.points_from():
-            if E._C.mul(exponent, P) is not None:
-                o = _order_from_multiple(E._C, P, n)
-                exponent = exponent * o // _m.gcd(exponent, o)
-                if exponent == n:
-                    break
-        self._inv = tuple(_sa().Integer(v) for v in (n // exponent, exponent) if v > 1)
+        p = int(C.p)
+        if _m.gcd(n, p - 1) == 1:
+            self._set(1, n)  # d1 divides gcd(n, p - 1): cyclic
+            return
+        P1, e1 = None, 1
+        done = {}
+        seen = 0
+        for P in C.points_from():
+            seen += 1
+            if seen > _GROUP_POINT_CAP:
+                raise NotImplementedError("abelian_group: no certificate of the group structure after %d points" % _GROUP_POINT_CAP)
+            if C.mul(e1, P) is not None:
+                o = _order_from_multiple(C, P, n)
+                P1, e1 = _point_of_lcm_order(C, P1, e1, P, o) if P1 is not None else (P, o)
+                done = {}
+            if e1 == n:
+                self._set(1, n)
+                return
+            d1 = n // e1
+            if n % e1 or e1 % d1 or (p - 1) % d1:
+                continue
+            for l in _prime_factors(d1):
+                if l in done:
+                    continue
+                a, b = _vq(d1, l), _vq(e1, l)
+                R = C.mul(n // l ** (a + b), P)
+                if R is None or C.mul(l ** b, R) is not None:
+                    continue
+                Pl = C.mul(e1 // l ** b, P1)
+                z = _weil_value(C, l ** b, Pl, R)
+                if pow(z, l ** (a - 1), p) != 1:
+                    done[l] = True
+            if all(l in done for l in _prime_factors(d1)):
+                self._set(d1, e1)
+                return
+        # every point (up to sign) met: e1 is the exponent
+        self._set(n // e1, e1)
+
+    def _set(self, d1, d2):
+        self._inv = tuple(_sa().Integer(v) for v in (d1, d2) if v > 1)
 
     def __repr__(self):
         g = " + ".join("Z/%s" % d for d in reversed(self._inv))
