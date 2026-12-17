@@ -569,6 +569,10 @@ def multinomial(*ks):
             value *= binomial(total, k)
     return value
 
+def _is_matrix(m):
+    return hasattr(m, "nrows") and hasattr(m, "ncols") and hasattr(m, "base_ring")
+
+
 class QuadraticForm:
     """A quadratic form with upper triangular coefficients in row order.
 
@@ -581,6 +585,39 @@ class QuadraticForm:
 
     def __init__(self, R, n=None, entries=None, unsafe_initialization=False,
                  number_of_automorphisms=None, determinant=None):
+        """QuadraticForm(R, n, entries), or from the symmetric matrix M of
+        2Q (the Hessian): QuadraticForm(M) or QuadraticForm(R, M), as Sage.
+        Over ZZ the diagonal of M must be even.
+
+        EXAMPLES::
+
+            sage: M = matrix(ZZ, 2, [2, 1, 1, 2]); Q = QuadraticForm(M); Q
+            Quadratic form in 2 variables over Integer Ring with coefficients: 
+            [ 1 1 ]
+            [ * 1 ]
+            sage: Q([1, 1]), QuadraticForm(ZZ, M)([1, 2]), Q == QuadraticForm(ZZ, 2, [1, 1, 1])
+            (3, 7, True)
+            sage: QuadraticForm(matrix(ZZ, 2, [1, 1, 1, 2]))
+            Traceback (most recent call last):
+            ...
+            TypeError: the matrix is not a symmetric with even diagonal
+        """
+        M = None
+        if n is None and entries is None and _is_matrix(R):
+            M, R = R, R.base_ring()
+        elif entries is None and _is_matrix(n):
+            M = n
+        if M is not None:
+            k = M.nrows()
+            rows = [[R(M[i, j]) for j in range(M.ncols())] for i in range(k)]
+            if M.ncols() != k or any(rows[i][j] != rows[j][i] for i in range(k) for j in range(i)):
+                raise TypeError("the matrix is not a symmetric with even diagonal")
+            if R is ZZ and any(rows[i][i] % 2 for i in range(k)):
+                raise TypeError("the matrix is not a symmetric with even diagonal")
+            n = k
+            entries = [rows[i][i] / R(2) if i == j else rows[i][j] for i in range(k) for j in range(i, k)]
+            if R is ZZ:
+                entries = [ZZ(e) for e in entries]
         n = ZZ(n)
         if n < 0:
             raise ValueError("the size must be a nonnegative integer")
@@ -612,6 +649,27 @@ class QuadraticForm:
         entries = [self._coeffs[min(i, j), max(i, j)] * (2 if i == j else 1)
                    for i in range(n) for j in range(n)]
         return matrix(self._ring, n, n, entries)
+
+    def Gram_matrix(self):
+        """The Gram matrix, half the Hessian: over ZZ only when it is integral.
+
+        EXAMPLES::
+
+            sage: QuadraticForm(ZZ, 2, [1, 2, 3]).Gram_matrix()
+            [1 1]
+            [1 3]
+            sage: QuadraticForm(ZZ, 2, [1, 1, 1]).Gram_matrix()
+            Traceback (most recent call last):
+            ...
+            TypeError: this form does not have an integral Gram matrix
+        """
+        H = self.matrix()
+        n = self._n
+        if self._ring is ZZ:
+            if any(H[i, j] % 2 for i in range(n) for j in range(n)):
+                raise TypeError("this form does not have an integral Gram matrix")
+            return matrix(ZZ, n, n, [ZZ(H[i, j]) // 2 for i in range(n) for j in range(n)])
+        return matrix(self._ring, n, n, [H[i, j] / self._ring(2) for i in range(n) for j in range(n)])
 
     def is_positive_definite(self):
         """Test positivity by Sylvester's criterion on the leading principal minors.

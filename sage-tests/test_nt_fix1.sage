@@ -88,3 +88,17 @@ try:
     print(GF(9,'a').over(GF(3)).gen()^GF(3)(2))
 except TypeError as err:
     print(type(err).__name__, str(err))
+
+# QuadraticForm from the matrix of 2Q (Sage 10.10).
+M = matrix(ZZ, 2, [2, 1, 1, 2])
+check(lambda: QuadraticForm(M))
+check(lambda: QuadraticForm(M)([1, 1]))
+check(lambda: QuadraticForm(ZZ, M)([1, 2]))
+check(lambda: QuadraticForm(matrix(ZZ, 2, [1, 1, 1, 2])))
+check(lambda: QuadraticForm(matrix(ZZ, 2, [2, 1, 0, 2])))
+check(lambda: QuadraticForm(QQ, matrix(QQ, 2, [1, 1, 1, 2])))
+check(lambda: QuadraticForm(matrix(GF(5), 2, [2, 1, 1, 2])))
+check(lambda: QuadraticForm(M) == QuadraticForm(ZZ, 2, [1, 1, 1]))
+check(lambda: isinstance(QuadraticForm(M), QuadraticForm))
+check(lambda: QuadraticForm(ZZ, 2, [1, 2, 3]).Gram_matrix())
+check(lambda: QuadraticForm(M).Gram_matrix())

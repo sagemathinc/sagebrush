@@ -71,3 +71,21 @@ t^2 + 1 1
 !NotImplementedError
 !NotImplementedError
 TypeError exponent in GF(3) is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()
+Quadratic form in 2 variables over Integer Ring with coefficients: 
+[ 1 1 ]
+[ * 1 ]
+3
+7
+!TypeError
+!TypeError
+Quadratic form in 2 variables over Rational Field with coefficients: 
+[ 1/2 1 ]
+[ * 1 ]
+Quadratic form in 2 variables over Finite Field of size 5 with coefficients: 
+[ 1 1 ]
+[ * 1 ]
+True
+True
+[1 1]
+[1 3]
+!TypeError
