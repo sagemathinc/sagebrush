@@ -889,7 +889,9 @@ class Rational(_Fraction):
             raise TypeError("the 3-argument version of pow() is not supported")
         if isinstance(e, _Fraction) and e.denominator != 1:
             return _rational_power(self, e)
-        if _real_kind(e) in ("rr", "rdf"):
+        # Fraction may otherwise dispatch to the reflected power with a
+        # float base. Preserve the exact rational for modular exponents.
+        if _real_kind(e) in ("rr", "rdf") or isinstance(e, _sage_ff_mod().IntegerMod):
             return NotImplemented
         return Rational._pow(self, e)
 
@@ -1974,8 +1976,8 @@ def _int_value(x=0, base=0):
     raise TypeError("unable to coerce %s to an integer" % type(x))
 
 
-def _int_base(base):
-    """A base as Sage takes it: a number truncated toward zero (2.5 and 7/3
+def _c_long(base):
+    """A signed C long: a number truncated toward zero (2.5 and 7/3
     are 2, 1/2 is 0), else a TypeError (a string, None); one beyond a C
     long is an OverflowError."""
     if base is None or type(base) is complex or isinstance(base, (str, bytes, bytearray, memoryview, list, tuple, dict, set, frozenset)):
@@ -1991,6 +1993,11 @@ def _int_base(base):
         raise TypeError("an integer is required") from None
     if not -2 ** 63 <= b < 2 ** 63:
         raise OverflowError("Python int too large to convert to C long")
+    return b
+
+
+def _int_base(base):
+    b = _c_long(base)
     if b != 0 and not 2 <= b <= 36:
         raise ValueError("base (=%d) must be 0 or between 2 and 36" % b)
     return b
@@ -2548,15 +2555,14 @@ def _nth_prime_bound(k):
     return int(k * (_math.log(k) + _math.log(_math.log(k)))) + 1
 
 
-_PRIMES_NO_ARG = object()
-
-
-def primes(*args, start=_PRIMES_NO_ARG, stop=None, proof=None):
+def primes(*args, **kwds):
     """Iterate over the primes in [start, stop).
 
-    ``primes(n)`` gives the primes below n and ``primes(a, b)`` the primes
-    in [a, b), as in Sage. Given by keyword, ``start`` is a start: with no
-    ``stop`` the iterator is endless, beginning at the first prime >= start.
+    ``primes()`` is empty. Both ``primes(n)`` and ``primes(n, None)`` give
+    the primes below n. The third positional argument is proof. A keyword
+    step restricts the candidates to the progression starting at start.
+    Only a keyword ``start`` with ``stop`` omitted (even an explicit None
+    counts as supplied) requests an endless iterator, starting at start.
     (Sage 10.10 reads ``primes(start=25)`` as the primes below 25 and so
     yields 2, 3, 5, ...; sagebrush gives 29, 31, ....)
 
@@ -2572,25 +2578,52 @@ def primes(*args, start=_PRIMES_NO_ARG, stop=None, proof=None):
         sage: next(primes(start=5))  # sagebrush only
         5
     """
-    if len(args) > 2:
-        raise TypeError("primes() takes at most 2 positional arguments (%d given)" % len(args))
-    if args and start is not _PRIMES_NO_ARG:
-        raise TypeError("primes() got multiple values for argument 'start'")
-    if len(args) == 2:
-        if stop is not None:
-            raise TypeError("primes() got multiple values for argument 'stop'")
-        start, stop = args
-    elif len(args) == 1:
-        if stop is None:
-            start, stop = 2, args[0]
-        else:
-            start = args[0]
-    elif start is _PRIMES_NO_ARG:
-        start = 2
-    p = next_prime(int(start) - 1)
-    while stop is None or p < stop:
-        yield p
-        p = next_prime(p)
+    # Preserve the distinction between an omitted stop and explicit None.
+    # Let ordinary argument binding reject duplicate and unknown arguments.
+    if "start" in kwds and "stop" not in kwds:
+        kwds["stop"] = infinity
+    return _prime_iterator(*args, **kwds)
+
+
+def _prime_iterator(start=2, stop=None, proof=None, *, step=None):
+    if stop is None:
+        start, stop = 2, ZZ(start)
+    elif stop is infinity:
+        stop = None
+    else:
+        stop = ZZ(stop)
+    start = ZZ(start)
+    if step is None or isinstance(step, bool):
+        step = 1
+    if not isinstance(step, int):
+        raise TypeError("step must be an integer or None")
+    if step == 0:
+        raise ValueError("step must not be zero")
+    if step < 0:
+        stop = 1 if stop is None else max(1, stop)
+        for p in range(start, stop, step):
+            if is_prime(p, proof=proof):
+                yield Integer(p)
+        return
+    if start < 2:
+        start += ((2-start + step-1) // step) * step
+    # With a common factor only that factor itself could be prime.
+    g = _math.gcd(start, step)
+    if g > 1:
+        if start == g and (stop is None or start < stop) and is_prime(g, proof=proof):
+            yield Integer(g)
+        return
+    if start == 2 and (stop is None or stop > 2):
+        yield Integer(2)
+        start += step
+    if step % 2:
+        if start % 2 == 0:
+            start += step
+        step *= 2
+    while stop is None or start < stop:
+        if is_prime(start, proof=proof):
+            yield Integer(start)
+        start += step
 
 
 def primes_first_n(k):
@@ -3054,7 +3087,7 @@ def moebius(n):
 moebius.range = _LazyImport("_sage_numfun", "moebius_range", {})
 
 
-def is_prime_power(n):
+def is_prime_power(n, get_data=False):
     """Whether n is a prime power p^k with k >= 1.
 
     EXAMPLES::
@@ -3062,7 +3095,14 @@ def is_prime_power(n):
         sage: is_prime_power(8), is_prime_power(12), is_prime_power(1)
         (True, False, False)
     """
-    return int(n) > 1 and len(factor(n)) == 1
+    n = ZZ(n)
+    factors = list(factor(n)) if n > 1 else []
+    if get_data:
+        if len(factors) == 1:
+            p, e = factors[0]
+            return Integer(p), Integer(e)
+        return n, Integer(0)
+    return len(factors) == 1
 
 
 def is_squarefree(n):
@@ -3089,6 +3129,20 @@ def is_square(n, root=False):
         sage: is_square(4/9, root=True), is_square(-1, root=True)
         ((True, 2/3), (False, None))
     """
+    if _real_kind(n):
+        ok = n >= 0
+        if not root:
+            return ok
+        return ok, (n.sqrt() if hasattr(n, "sqrt") else _math.sqrt(n)) if ok else None
+    if isinstance(n, _Polynomial) and n.base_ring() is QQ:
+        if not n:
+            return (True, n) if root else True
+        parts = n.squarefree_decomposition()
+        ok, r = is_square(parts.unit(), True)
+        ok = ok and all(e % 2 == 0 for _, e in parts)
+        if not root:
+            return ok
+        return ok, n.parent()(r) * prod(f**(e//2) for f, e in parts) if ok else None
     if isinstance(n, _Fraction):
         ok = is_square(n.numerator) and is_square(n.denominator)
         if not root:
@@ -3730,14 +3784,32 @@ def crt(a, b, m=None, n=None):
             raise ValueError("arguments to CRT must be lists of the same length")
     else:
         rs, ms = [a, b], [m, n]
+    if len(rs) == 1:
+        return parent(ms[0])(rs[0])
+    if ms and isinstance(ms[0], _Polynomial) and ms[0].base_ring() is QQ:
+        from _sage_frac import _inverse_mod
+        R = ms[0].parent()
+        x, M = R(rs[0]), ms[0]
+        for r, mi in zip(rs[1:], ms[1:]):
+            mi = R(mi)
+            g = M.gcd(mi)
+            delta, rem = (R(r) - x).quo_rem(g)
+            if rem:
+                raise ValueError("incompatible polynomial congruences")
+            N = mi // g
+            x += M * (delta * _inverse_mod(M // g, N) % N)
+            M *= N
+            x %= M
+        return x
     if not all(isinstance(v, int) for v in rs + ms):
-        x, M = 0, 1
-        for r, mi in zip(rs, ms):
+        x, M = rs[0], ms[0]
+        for r, mi in zip(rs[1:], ms[1:]):
             g, s, _ = xgcd(M, mi)
-            if (r - x) % g:
+            delta, rem = (r - x).quo_rem(g)
+            if rem:
                 raise ValueError("no solution to crt problem since gcd(%s,%s) does not divide %s-%s" % (M, mi, x, r))
-            x += M * ((r - x) // g * s % (mi // g))
-            M = M * mi // g
+            x += M * delta * s
+            M = abs(M * mi // g)
             x %= M
         return x
     # (integers, as Sage: from the first congruence as given, each next one
@@ -3829,6 +3901,8 @@ def squarefree_part(x):
     """
     if isinstance(x, int):
         x = ZZ(x)
+    if isinstance(x, _Polynomial) and x.base_ring() is QQ:
+        return prod(f for f, e in x.squarefree_decomposition() if e % 2)
     return x.squarefree_part()
 
 
@@ -3842,6 +3916,10 @@ def radical(n, *args, **kwds):
     """
     if not n:
         return Integer(0) if isinstance(n, int) else n
+    if _real_kind(n):
+        return Integer(1)
+    if kwds.get("algorithm") not in (None, "pari", "flint", "qsieve", "kash", "magma", "ecm"):
+        raise ValueError("algorithm is not known")
     result = Integer(1)
     for p, e in factor(n, *args, **kwds):
         if e < 1:
@@ -3868,6 +3946,8 @@ def CRT_list(values, moduli=None):
     from _sage_ff import IntegerMod, Mod
     if not all(isinstance(v, IntegerMod) for v in values):
         raise TypeError("expected a list of modular integers")
+    if len(values) == 1:
+        return values[0]
     moduli = [v.modulus() for v in values]
     return Mod(crt([v.lift() for v in values], moduli), lcm(moduli) if moduli else 1)
 
@@ -3880,7 +3960,7 @@ def quadratic_residues(n):
         sage: quadratic_residues(-12)
         [0, 1, 4, 9]
     """
-    n = abs(ZZ(n))
+    n = abs(int(n))
     return sorted({Integer(a*a % n) for a in range(n//2 + 1)})
 
 
@@ -3969,10 +4049,19 @@ def solve_mod(eqns, modulus, solution_dict=False):
     ring = Zmod(modulus)
     if modulus == 1:
         return [(ring(0),) * len(variables)]
-    polys = [_mod_polynomial(f.lhs() - f.rhs() if f.is_relational() else f, variables, modulus)
-             for f in eqns]
+    import operator
+    equations = []
+    for f in eqns:
+        if f.is_relational():
+            if f.operator() != operator.eq:
+                raise ValueError("expected an equality")
+            f = f.lhs() - f.rhs()
+        equations.append(f)
     parts, weights = [], []
     for p, e in factor(modulus):
+        # An impossible component ends the search before any denominator
+        # needs to be inverted in the remaining components.
+        polys = [_mod_polynomial(f, variables, p**e) for f in equations]
         roots = _mod_roots(polys, len(variables), p, e)
         if not roots:
             return []
@@ -4022,6 +4111,11 @@ def hilbert_symbol(a, b, p, algorithm='pari'):
     p = ZZ(p)
     if p != -1 and not is_prime(p):
         raise ValueError("p must be prime or -1")
+    if algorithm == 'all':
+        symbol = hilbert_symbol(a, b, p, 'pari')
+        if symbol != hilbert_symbol(a, b, p, 'direct'):
+            raise ArithmeticError("Hilbert symbol algorithms disagree")
+        return symbol
     if algorithm not in ('pari', 'direct'):
         raise ValueError("algorithm %s not defined" % algorithm)
     a, b = QQ(a), QQ(b)
@@ -4033,6 +4127,24 @@ def hilbert_symbol(a, b, p, algorithm='pari'):
     a, b = a.numerator*a.denominator, b.numerator*b.denominator
     i, j = valuation(a, p), valuation(b, p)
     u, v = a // p**i, b // p**j
+    if algorithm == 'direct':
+        # Test isotropy of a X^2 + b Y^2 = Z^2 after removing squares.
+        # If both valuations are odd, replace a by -ab (up to squares).
+        if i % 2 and j % 2:
+            u, i = -u*v, 0
+        if i % 2:
+            u, v, j = v, u, i
+        if p == 2:
+            # A primitive solution modulo 8 lifts. Squares of odd entries
+            # are 1 and those of even entries are 0 or 4.
+            w = v * 2**(j % 2)
+            for x in (0, 1, 4):
+                for y in (0, 1, 4):
+                    z = (u*x + w*y) % 8
+                    if z in (0, 1, 4) and 1 in (x, y, z):
+                        return Integer(1)
+            return Integer(-1)
+        return Integer(1 if j % 2 == 0 or pow(u, (p-1)//2, p) == 1 else -1)
     if p == 2:
         parity = (u-1)//2 * ((v-1)//2) + i*((v*v-1)//8) + j*((u*u-1)//8)
         return Integer(-1 if parity % 2 else 1)
@@ -4152,7 +4264,7 @@ def sum_of_k_squares(k, n):
         sage: sum_of_k_squares(5, 12), sum_of_k_squares(0, 0)
         ((0, 1, 1, 1, 3), ())
     """
-    k, n = ZZ(k), ZZ(n)
+    k, n = _c_long(k), ZZ(n)
     if k < 0:
         raise ValueError("k = %s must be nonnegative" % k)
     roots = _squares(k, n)
@@ -4201,6 +4313,11 @@ class GAPError(ValueError):
 def _lucas(n, P, Q, second):
     # Binary doubling of the adjacent terms U_k, U_(k+1).
     n = ZZ(n)
+    from _sage_ff import IntegerMod
+    # Both parameters are lifted to QQ before the recurrence, including
+    # modular representatives and the simplest rationals for real inputs.
+    P, Q = (a if isinstance(a, int) else QQ(a.lift() if isinstance(a, IntegerMod) else a)
+            for a in (P, Q))
     u, v = 0, 1
     for bit in bin(abs(n))[2:]:
         a = u * (2*v - P*u)
@@ -4239,20 +4356,34 @@ def lucas_number2(n, P, Q):
 
 
 def _step_factorial(x, a, step):
-    integral = isinstance(x, int) or (isinstance(x, _Fraction) and x.denominator == 1)
-    if not isinstance(a, int) or (a < 0 and not integral):
-        if step == 1:
-            return gamma(x+a) / gamma(x)
-        return gamma(x+1) / gamma(x-a+1)
-    if a >= 0:
+    if isinstance(a, int) and a >= 0:
         if a == 0:
             return x**0
-        if integral and ((step < 0 and 0 <= x < a) or (step > 0 and 1-a <= x <= 0)):
+        if isinstance(x, (int, _Fraction)) and x == int(x) and 0 <= -step*x < a:
             return x*0
         return prod(x + step*i for i in range(a))
-    if x < 0 or (step == 1 and x <= -a):
+
+    # For other orders the quotient of gamma functions determines which
+    # poles are zeros and which are undefined, even for integral QQ orders.
+    num, den = (x+a, x) if step == 1 else (x+1, x-a+1)
+    if _real_kind(x) or _real_kind(a):
+        if (num <= 0 and num == int(num)) or (den <= 0 and den == int(den)):
+            return RR("NaN")
+        # Round each gamma value before division. Cancelling terms first
+        # can change the final displayed digit.
+        from _sage_lang import _rr_mp, _rr_from_mp
+        R = _rr_mp()
+        return _rr_from_mp(R(num).gamma() / R(den).gamma())
+    if isinstance(num, (int, _Fraction)) and num <= 0 and num == int(num):
         raise ValueError("factorial quotient has a pole")
-    return _QQ(1, prod(x - step*i for i in range(1, 1-a)))
+    if isinstance(den, (int, _Fraction)) and den <= 0 and den == int(den):
+        return Integer(0)
+    if isinstance(x, (int, _Fraction)) and x == int(x) and isinstance(a, (int, _Fraction)) and a == int(a):
+        a = int(a)
+        if a >= 0:
+            return _QQ(prod(x + step*i for i in range(a)))
+        return _QQ(1) / prod(x - step*i for i in range(1, 1-a))
+    return gamma(num) / gamma(den)
 
 
 def falling_factorial(x, a):
@@ -4285,16 +4416,25 @@ def multinomial(*ks):
         sage: multinomial([2, 1, 3]), multinomial(2, 1, 3)
         (60, 60)
     """
-    if len(ks) == 1 and isinstance(ks[0], (tuple, list)):
-        ks = ks[0]
+    if len(ks) == 1:
+        try:
+            ks = iter(ks[0])
+        except TypeError:
+            pass
     elif not ks:
         raise IndexError("tuple index out of range")
     total, value = 0, Integer(1)
     for k in ks:
         if isinstance(k, int) and k < 0:
             return Integer(0)
+        if _symbolic(k) and isinstance(total, int):
+            total, k = k, total
         total += k
-        value *= binomial(total, k)
+        if _symbolic(total) and isinstance(k, int):
+            # The empty product must also support symbolic substitution.
+            value *= prod(total-i for i in range(k)) / factorial(k) if k else SR(1)
+        else:
+            value *= binomial(total, k)
     return value
 
 
@@ -4350,12 +4490,45 @@ class QuadraticForm:
             sage: QuadraticForm(ZZ, 2, [1, 2, 1]).is_positive_definite()
             False
         """
+        if self._ring.characteristic():
+            raise NotImplementedError("positivity requires an ordered base ring")
         H = self.matrix()
         return all(H[:i, :i].determinant() > 0 for i in range(1, self._n+1))
 
+    def __eq__(self, other):
+        return (isinstance(other, QuadraticForm) and self._ring == other._ring
+                and self._coeffs == other._coeffs)
+
+    def __hash__(self):
+        return hash(tuple(self._coeffs.values()))
+
+    def det(self):
+        """Determinant of the symmetric matrix of the form."""
+        return self.matrix().determinant()
+
+    determinant = det
+
     def __call__(self, v):
+        if hasattr(v, "ncols"):
+            if v.nrows() != self._n:
+                raise TypeError("the matrix must have one row per variable")
+            # Polarization avoids dividing the transformed Hessian by two
+            # and also works in characteristic two.
+            cols = [[self._ring(v[i, j]) for i in range(self._n)] for j in range(v.ncols())]
+            diag = [self(col) for col in cols]
+            entries = []
+            for i, a in enumerate(cols):
+                entries.append(diag[i])
+                for j in range(i+1, len(cols)):
+                    entries.append(self([u+w for u, w in zip(a, cols[j])]) - diag[i] - diag[j])
+            return QuadraticForm(self._ring, len(cols), entries)
         if len(v) != self._n:
             raise TypeError("your vector needs to have length %s" % self._n)
+        if hasattr(self._ring, "has_coerce_map_from"):
+            for a in v:
+                if not self._ring.has_coerce_map_from(parent(a)):
+                    raise TypeError("no canonical coercion from %s to %s" % (parent(a), self._ring))
+        v = [self._ring(a) for a in v]
         return sum(c*v[i]*v[j] for (i, j), c in self._coeffs.items())
 
 

@@ -59,6 +59,11 @@
   "owner": "Sage kernel",
   "reason": "Primes()[a:b] of an open-ended or negative slice: an unsupported form (an infinite list), not a cap"
  },
+ "lib/sage_all.py :: QuadraticForm.is_positive_definite :: raise NotImplementedError(\"positivity requires an ordered base ring\") #0": {
+  "class": "coverage",
+  "owner": "number theory",
+  "reason": "Positive definiteness is undefined over finite fields."
+ },
  "lib/sage_all.py :: Rational._sqrt_prec :: if prec > _SQRT_MAX_PREC: #0": {
   "class": "3",
   "owner": "real/rational arithmetic",
@@ -238,6 +243,14 @@
   "owner": "combinatorics",
   "reason": "binomial's exact reflection for a negative integral real n (about m log2((k + m) / m) bits for m = -n - 1), admitted against a quarter of the memory figure before the integer is made"
  },
+ "lib/sage_all.py :: _c_long :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage kernel",
+  "reason": "Sage raises OverflowError outside the signed C long range for integer bases, trial bounds and expansion indices."
+ },
  "lib/sage_all.py :: _cf_admit :: if n > _CF_MAX_INDEX: #0": {
   "class": "2+3",
   "owner": "continued fractions",
@@ -312,14 +325,6 @@
   "class": "2+3",
   "owner": "continued fractions",
   "row": "inv-16"
- },
- "lib/sage_all.py :: _int_base :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "Sage kernel",
-  "reason": "Integer(s, base): a base beyond a C long is Sage's OverflowError (parser protection, as Sage refuses it; not a user work limit)"
  },
  "lib/sage_all.py :: _load_file :: raise NotImplementedError(\"load() of a Cython file (%s) is not available in Sagebrush\" % ext) #0": {
   "class": "coverage",

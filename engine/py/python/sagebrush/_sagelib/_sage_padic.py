@@ -669,7 +669,7 @@ class _PadicExpansion:
         if isinstance(i, slice):
             from itertools import islice
             return islice(self, i.start, i.stop, i.step)
-        i = _operator.index(i)
+        i = _sa()._c_long(i)
         if i < 0:
             raise ValueError("negative indices not supported")
         if i >= len(self._digits):

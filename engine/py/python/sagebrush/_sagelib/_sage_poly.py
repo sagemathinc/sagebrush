@@ -364,7 +364,9 @@ class IntegerRing_class(_Ring, _parents.Parent):
         from _sage_frac import PrincipalIdeal
         if len(gens) == 1 and isinstance(gens[0], (list, tuple)):
             gens = gens[0]
-        return PrincipalIdeal(self, self(gcd(*(self(g) for g in gens))))
+        values = (g.gen() if isinstance(g, PrincipalIdeal) and g.ring() is self else self(g)
+                  for g in gens)
+        return PrincipalIdeal(self, self(gcd(*values)))
 
     def construction(self):
         """None: ZZ is a base, built from nothing.

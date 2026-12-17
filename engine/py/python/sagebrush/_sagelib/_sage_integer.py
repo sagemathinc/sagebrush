@@ -70,7 +70,7 @@ def is_irreducible(n):
     return _sa().is_prime(_b.abs(n))
 
 
-def is_prime_power(n):
+def is_prime_power(n, get_data=False):
     """Whether n is p^k for a prime p and some k >= 1.
 
     EXAMPLES::
@@ -78,7 +78,7 @@ def is_prime_power(n):
         sage: ZZ(81).is_prime_power(), ZZ(7).is_prime_power(), ZZ(12).is_prime_power(), ZZ(1).is_prime_power()
         (True, True, False, False)
     """
-    return _sa().is_prime_power(n)
+    return _sa().is_prime_power(n, get_data=get_data)
 
 
 def perfect_power(n):
@@ -151,7 +151,7 @@ def rational_reconstruction(n, m):
 
 
 def trial_division(n, bound=2**63-1, start=2):
-    """First prime divisor in the trial range, or the absolute value of n.
+    """First trial divisor in the trial range, or the absolute value of n.
 
     EXAMPLES::
 
@@ -159,7 +159,7 @@ def trial_division(n, bound=2**63-1, start=2):
         (143, 11)
     """
     sa = _sa()
-    n, bound, start = _b.abs(n), sa.ZZ(bound), sa.ZZ(start)
+    n, bound, start = _b.abs(n), sa._c_long(bound), sa._c_long(start)
     if not n:
         raise ValueError("self must be nonzero")
     if bound < 1:
@@ -172,7 +172,9 @@ def trial_division(n, bound=2**63-1, start=2):
     if end > 10000 and sa.is_prime(n):
         return sa.Integer(n)
     for d in range(max(7, start | 1), end + 1, 2):
-        if n % d == 0 and (start <= 3 or sa.is_prime(d)):
+        # The wheel skips multiples of 2, 3 and 5, but includes composite
+        # candidates such as 49 when the start skipped their factors.
+        if d % 3 and d % 5 and n % d == 0:
             return sa.Integer(d)
     return sa.Integer(n)
 
@@ -274,7 +276,7 @@ def number_of_divisors(n):
     return _sa().number_of_divisors(n)
 
 
-def squarefree_part(n):
+def squarefree_part(n, bound=-1):
     """The squarefree part of n: n divided by its largest square factor, with n's sign.
 
     EXAMPLES::
@@ -285,6 +287,16 @@ def squarefree_part(n):
     sa = _sa()
     if not n:
         return sa.Integer(0)
+    bound = sa._c_long(bound)
+    if bound < -1:
+        raise ValueError("bound must be positive")
+    if bound >= 0:
+        for p in sa.primes(min(bound, _m.isqrt(_b.abs(n))) + 1):
+            if p*p > _b.abs(n):
+                break
+            while n % (p*p) == 0:
+                n //= p*p
+        return sa.Integer(n)
     part = _m.prod(p for p, e in sa.factor(_b.abs(n)) if e % 2)
     return sa.Integer(part if n > 0 else -part)
 

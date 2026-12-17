@@ -510,6 +510,8 @@ class PrincipalIdeal:
             sage: R.<x> = QQ[]; R.ideal(x^2 - 1).gen()
             x^2 - 1
         """
+        if isinstance(self._g, int) and i != 0:
+            raise ValueError("i (=%s) must be 0" % i)
         return self._g
 
     def gens(self):
@@ -533,14 +535,16 @@ class PrincipalIdeal:
         return self._R
 
     def __contains__(self, f):
+        if isinstance(self._g, int):
+            if not self._g:
+                return f == 0
+            return self._R(f) % self._g == 0
         try:
             f = self._R(f)
         except (TypeError, ValueError):
             return False
         if not self._g:
             return not f  # the zero ideal
-        if isinstance(self._g, int):
-            return f % self._g == 0
         if not self._R.base_ring().is_field() and abs(int(self._g.leading_coefficient())) != 1:
             raise NotImplementedError("membership in (%s) over %r: the generator is not monic" % (self._g, self._R.base_ring()))
         return not (f % self._g)
@@ -553,7 +557,8 @@ class PrincipalIdeal:
             sage: R.<x> = QQ[]; R.ideal(x^2 + 1).reduce(x^3)
             -x
         """
-        return self._R(f) % self._g
+        f = self._R(f)
+        return f if isinstance(self._g, int) and not self._g else f % self._g
 
     def __eq__(self, o):
         """Equality of ideals: their generators are associates (over a
@@ -575,6 +580,8 @@ class PrincipalIdeal:
             (False, False, True, True)
         """
         if not isinstance(o, PrincipalIdeal):
+            if isinstance(self._g, int):
+                return isinstance(o, int) and self._g == abs(o)
             # (built by the ring's own ideal(), as R.ideal(f) is: its
             # admission first; then compared as ideals, below)
             f = _ideal_operand(self._R, o)
