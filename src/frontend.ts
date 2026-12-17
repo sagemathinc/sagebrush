@@ -34,15 +34,18 @@ const CMP: Record<string, string> = {
 };
 
 /** CPython's own AST of `source` (pyparse's tree, as ast.parse gives it, no Sage syntax), or its PySyntaxError.
- *  `warn` is told the parser's SyntaxWarnings. */
-export function rawTree(source: string, filename: string, mode: "exec" | "eval", warn?: (w: ParseWarning) => void): any {
+ *  `warn` is told the parser's SyntaxWarnings; intMaxStrDigits: sys.get_int_max_str_digits(), the limit on a
+ *  decimal int literal's digits. */
+export function rawTree(source: string, filename: string, mode: "exec" | "eval", warn?: (w: ParseWarning) => void,
+                        intMaxStrDigits = 0): any {
   try {
-    return pyparse(source, mode, { warn });
+    return pyparse(source, mode, { warn, intMaxStrDigits });
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;
-      // (the line's text with its newline only if the source has one after it, as CPython's for a str source)
-      const lines = source.split("\n");
+      // (the line's text with its newline only if the source has one after it, as CPython's for a str source; the
+      // lines end where the tokenizer's do, at \r\n, \n or a lone \r)
+      const lines = source.split(/\r\n?|\n/);
       let text: string = i.text ?? lines[i.lineno - 1] ?? "";
       if (i.lineno === lines.length && text === lines[i.lineno - 1] + "\n") text = lines[i.lineno - 1];
       throw new PySyntaxError(i.msg, filename, i.lineno, text, i.offset, i.end_lineno, i.end_offset, i.type);
