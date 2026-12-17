@@ -166,3 +166,21 @@ test("the tree's own ledger: core-api-changes.json's removals are core-api-surfa
   assert.deepEqual(C.ledgerErrors(surface, changes), []);
   assert.ok(Object.keys(surface.removed ?? {}).length >= 2, "the 3.14.10 pathlib removals are recorded");
 });
+
+test("an opaque signature made explicit: its parameters are recorded at the new level, not the name's (Codex on #17301)", () => {
+  // (np.int64.conjugate went from opaque to (self, /): an engine at the old level raises on conjugate(self=...), so a
+  //  package using it must require the new level)
+  const before = surface("opaque" as unknown as object[]);
+  const after = surface([P("self", "posonly", false, 6)]);
+  const r = C.merge(before, after, 6, []);
+  assert.deepEqual(r.problems, []);
+  assert.equal(r.api.modules.m.names.f.since, 1);
+  assert.deepEqual(r.api.modules.m.names.f.params.map((p: { since: number }) => p.since), [6]);
+  assert.ok(r.added > 0);
+  // (unchanged explicit parameters keep their recorded level)
+  const again = C.merge(r.api, after, 7, []);
+  assert.deepEqual(again.api.modules.m.names.f.params.map((p: { since: number }) => p.since), [6]);
+  // (an existing name that had no recorded parameters is treated the same way)
+  const noParams = { ...before, modules: { m: { since: 1, names: { f: { kind: "function", since: 1 }, g: before.modules.m.names.g } } } };
+  assert.deepEqual(C.merge(noParams, after, 6, []).api.modules.m.names.f.params.map((p: { since: number }) => p.since), [6]);
+});
