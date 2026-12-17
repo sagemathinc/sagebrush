@@ -6428,6 +6428,8 @@ def solve(f, *args, **kw):
 
         sage: solve(x^2 == 4, x)
         [x == -2, x == 2]
+        sage: solve([x^2 - 2*x - 2 == 0], x), solve([x^2 - 2*x - 2 == 0], x, solution_dict=True)
+        ([x == -sqrt(3) + 1, x == sqrt(3) + 1], [{x: -sqrt(3) + 1}, {x: sqrt(3) + 1}])
         sage: g = function('g')(x); solve(g^2 == 4, g), solve((x - 1)^2 == 8, x)
         ([g(x) == -2, g(x) == 2], [x == -2*sqrt(2) + 1, x == 2*sqrt(2) + 1])
         sage: var('y')
