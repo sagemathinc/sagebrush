@@ -363,3 +363,44 @@ for lo, hi in ((0, 7), (2, 3), (-7, 6)):
 print(_njit.stats(draw))
 `).trim(), "(18, 0, 0)");
 });
+
+test("array expressions, negative shape indices, bool stores and None tests", () => {
+  assert.equal(py(`
+import numpy as np, _njit
+@_njit.dispatcher
+def f(a, b, mask, extra):
+    x = np.sqrt(a + b * b)
+    for i in range(a.shape[-1]):
+        mask[i] = a[0,i]
+    if extra is None:
+        return x, x > 2
+    return -x, x < 2
+a = np.arange(6.).reshape(2,3)
+b = np.arange(3.)
+mask = np.zeros(3, dtype=bool)
+for v in (None, 3):
+    r = f(a, b, mask, v)
+    p = f.py_func(a, b, mask.copy(), v)
+    assert r[0].tolist() == p[0].tolist() and r[1].tolist() == p[1].tolist()
+print(mask.tolist(), _njit.stats(f))
+`).trim(), "[False, True, True] (2, 0, 0)");
+});
+
+test("a module patched before compilation and a rebound callee both use Python", () => {
+  assert.equal(py(`
+import _njit, numpy as np
+@_njit.dispatcher
+def inner(x):
+    return x + 2
+@_njit.dispatcher
+def outer(x):
+    return inner(x)
+@_njit.dispatcher
+def med(x):
+    return np.median(x)
+np.median = lambda a: 91
+print(med(np.arange(3.)), outer(1))
+inner = lambda x: x - 2
+print(outer(1), _njit.stats(outer))
+`).trim(), "91 3\n-1 (1, 1, 0)");
+});
