@@ -365,6 +365,21 @@ def _show(widgets):
             pass
 
     def widgets_changed(**values):
+        # (regular Python: this event records every widget it writes, as CPython's moved() does, so a link's target
+        # is reported too, not only the control moved on the page)
+        global _moving
+        own = _moving is None and not first[0]
+        if own:
+            _moving = {}
+        try:
+            changed = _apply(values)
+        finally:
+            touched, _moving = (_moving, None) if own else (None, _moving)
+        if own:
+            _report(changed + [x for x, old in touched.values()
+                               if id(x) not in {id(c) for c in changed} and x._value is not old and not _same(old, x._value)])
+
+    def _apply(values):
         changed = []
         # (what the page held when it sent this event: a handler run below may set another control, which isn't a
         # change of the page's)
@@ -400,8 +415,7 @@ def _show(widgets):
             first[0] = False
             for o in linked:
                 o._run()
-        elif _moving is None:
-            _report(changed)
+        return changed
 
     _interact.interact(widgets_changed, **controls)
 
