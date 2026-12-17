@@ -14,6 +14,11 @@
   "owner": "Sage kernel",
   "reason": "the closed-form strategy's cutoff (symbolic_sum's direct-sum bound, 2000 prefix terms of shifts in all): past it the exact unevaluated sum is returned; not an error, a truncation or a limit on what can be represented (ruling LIMIT-1, #781)"
  },
+ "lib/_sage_expr.py :: Expression._rel :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "A certified logarithm can compare with a finite complex key outside the symbolic exponent range. Other serialization errors propagate."
+ },
  "lib/_sage_expr.py :: Expression.diff :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
   "class": "none",
   "owner": "symbolic engine",
@@ -43,6 +48,11 @@
   "class": "none",
   "owner": "visualization/display",
   "reason": "records the display depth of a _latex_ being run, so its own latex() calls are not charged twice (the limit is _display_budget's, class 1)"
+ },
+ "lib/_sage_expr.py :: _SymbolicRing.__call__ :: raise NotImplementedError(\"%r, an algebraic number that is not rational or a Gaussian rational, \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "SR() of an irrational algebraic number (QQbar, AA): Sage keeps it as a numeric constant printed as its interval, which sagebrush's symbolic numbers can't represent yet; refused as not available, never a wrong value; not a resource cap"
  },
  "lib/_sage_expr.py :: _assume_simplify :: \"\"\"The assumptions' simplifications, applied through e (Maxima's simplify #0": {
   "class": "none",
@@ -98,6 +108,11 @@
   "class": "none",
   "owner": "Sage-mode assumptions (implied relations)",
   "reason": "_implied_offset skips an assumption it cannot compare (an operation refused or undefined): it refuses nothing, not a limit"
+ },
+ "lib/_sage_expr.py :: _integer_if_constant :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a constant with no real interval (a non-real one: floor(4*I + 3)) keeps the symbolic floor or ceil, as Sage; it refuses nothing"
  },
  "lib/_sage_expr.py :: _inverse_laplace :: except (NotImplementedError, ValueError, TypeError): #0": {
   "class": "none",
@@ -198,6 +213,26 @@
   "class": "coverage",
   "owner": "sage"
  },
+ "lib/_sage_expr.py :: _nonreal_algebraic :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "an expression QQbar can't read (a variable, a transcendental constant, a failed identification) is not a non-real algebraic constant: the order stays SR's, it refuses nothing"
+ },
+ "lib/_sage_expr.py :: _ring_roots :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a coefficient the target field can't take falls back to the symbolic solve (or Sage's TypeError over RR); refuses nothing for size"
+ },
+ "lib/_sage_expr.py :: _ring_roots :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #1": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a coefficient the target field can't take falls back to the symbolic solve (or Sage's TypeError over RR); refuses nothing for size"
+ },
+ "lib/_sage_expr.py :: _ring_roots :: raise NotImplementedError(\"roots in QQbar of a polynomial with non-rational algebraic \" #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "the symbolic solve found fewer roots than the degree: refused rather than an incomplete list; not a resource cap"
+ },
  "lib/_sage_expr.py :: _sum_signed_rational :: if sum(n for _, _, n, _ in shifts) > _SUM_SHIFT_LIMIT: # past the work limit: unevaluated #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -257,5 +292,10 @@
   "class": "coverage",
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
+ },
+ "lib/_sage_expr.py :: _ring_roots :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #2": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a QQbar root from the symbolic solve that can't be converted keeps the symbolic solve; refuses nothing for size"
  }
 }

@@ -21,6 +21,7 @@
 // lapses the bar offers Download (the page's own, o.onDownload) and "Sign out and discard what isn't saved", which
 // asks once more, then deletes every draft and copy in this origin, unconfirmed ones included, the local history, and
 // the session (#5969). Notebooks kept only in this browser's own workspace are never touched, and the bar says so.
+import { ENTRY_WRITES } from "./entry-boot.js";
 import { Drafts, idbKv } from "./drafts.js";
 
 /** Whether this page is the per-project CoCalc entry. */
@@ -41,7 +42,7 @@ export const trustText = (title, name, { historyInProject = false } = {}) =>
 //  none, is taken as an ended sign-in. An archived project comes as ARCHIVED, or as the service's PROJECT_ARCHIVED)
 const ARCHIVED = { text: "Not saved to CoCalc: this project is archived. Restore the project in CoCalc, then reload this page.", reconnect: false };
 const LAPSES = Object.freeze({
-  SID_DEAD: { text: "Not saved to CoCalc: your CoCalc sign-in ended. Editing and running go on here.", reconnect: true },
+  SID_DEAD: { text: "Not saved to CoCalc: your CoCalc sign-in ended. Editing and running go on here.", runOnlyText: "Not saved to CoCalc: your CoCalc sign-in ended. Running goes on here.", reconnect: true },
   NOT_COLLABORATOR: { text: "Not saved to CoCalc: you are no longer a collaborator on this project.", reconnect: false },
   EXAM_MODE: { text: "Not saved to CoCalc: this project is in exam mode, so Sagebrush can't reach its files.", reconnect: false },
   ARCHIVED,
@@ -108,13 +109,33 @@ const SIGNED_OUT = "Signed out of Sagebrush on this computer. Your files stay in
  * o.onDownload() the open notebook's download (offered with the discard path; none: not offered)
  * @returns {el, destroy()}
  */
-export function trustBar({ session, store = null, drafts = null, clearLocal = () => deleteLocalHistory(), root, doc = globalThis.document, path = "", onSignedOut = () => {}, onDownload = null, flushEdits = null, lockEdits = () => {}, historyInProject = false }) {
+export function trustBar({ session, store = null, drafts = null, clearLocal = () => deleteLocalHistory(), root, doc = globalThis.document, path = "", onSignedOut = () => {}, onDownload = null, flushEdits = null, lockEdits = () => {}, shared = null, historyInProject = false }) {
   const el = doc.createElement("div");
   el.className = "sb-trust-bar";
   el.setAttribute?.("role", "region");
   el.setAttribute?.("aria-label", "Sagebrush in CoCalc");
   const text = doc.createElement("span");
-  text.textContent = trustText(String(session.project?.title ?? ""), String(session.account?.name ?? ""), { historyInProject });
+  const noticeKey = "sb-cocalc-input-notice-v1";
+  let checked = false, student = "";
+  const setHistory = (inProject, notice) => {
+    // This entry has a project origin of its own. If storage is unavailable,
+    // show the notice again on the next open. Keep it through status updates.
+    let showing = false;
+    if (!inProject) student = "";
+    if (inProject && store?.recorder?.input && !checked) {
+      checked = true;
+      if (!shared?.getItem(noticeKey)) {
+        showing = true;
+        student = " Sagebrush records your edit history, including how and when text was typed or pasted. Your instructor can see it." +
+          " It's kept in this project's hidden folder .local/share/sagebrush, readable by anyone with access to the project." +
+          " CoCalc's own TimeTravel separately keeps the edits made in CoCalc.";
+      }
+    }
+    text.textContent = trustText(String(session.project?.title ?? ""), String(session.account?.name ?? ""), { historyInProject: inProject })
+      + student + (notice ? " " + notice : "");
+    if (showing) shared?.setItem(noticeKey, "1");
+  };
+  setHistory(historyInProject);
   const open = doc.createElement("a");
   open.textContent = "Open in CoCalc";
   open.href = session.cocalcUrl(path);
@@ -147,7 +168,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     const l = lapseFor(reason);
     lapsed = true;
     lapseGen++;
-    lapse.textContent = l.text;
+    // (a file that can't be written here has its edits locked (store.runOnly, #6276): only running is said to go on)
+    lapse.textContent = (store?.runOnly && l.runOnlyText) || l.text;
     lapse.hidden = false;
     reconnect.hidden = !l.reconnect;
     // (whether or not it can come back: Download and discard are offered beside Reconnect, never Reconnect alone, so
@@ -199,6 +221,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   async function signedOutElsewhere() {
     if (gone || signedOut) return;
     lock(true);
+    if (store?.historyReady) store.detachHistory();
     const unsaved = (await editsPending()) || !!store?.unsynced?.();
     if (gone || signedOut) return;
     signOut.hidden = true; reconnect.hidden = true; lapse.hidden = true;
@@ -233,6 +256,10 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     //  "discarded" discarded every stored draft)
     let ended = false, stage = "start";
     try {
+      // Save any history still in memory before the confirmed discard.
+      if (store?.historyReady && !session.lapsed && session.caps?.write !== false) await store.sealHistory();
+      // A timed-out seal may still be preparing a write, or history may open during cleanup.
+      if (store?.writes) store.discardingHistory = true;
       // (the session marker first (web/cocalc/drafts.js): from then on no tab of this project keeps a draft, not even
       //  an autosave already queued, so the one scan after it finds every draft there is; nothing after the session
       //  goes touches this computer's storage, so a done sign-out is never reported as not done)
@@ -258,6 +285,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       //  discard is enabled again, for when this tab keeps edits not saved)
       if (outElsewhere && !outBefore) { discard.disabled = false; return; }
       // (not signed out: drafts may be kept again, and the editor edited again, as before)
+      if (store?.writes) store.discardingHistory = false;
       if (ended) d.startSession().catch(() => {});
       lock(false);
       if (!gone) {
@@ -337,11 +365,12 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       if (await step(editsPending())) { pendingEdits = true; throw fault("UNSYNCED", "not everything is saved to CoCalc yet"); }
       if (store) {
         await step(store.push());
+        if (store.historyReady) await step(store.sealHistory({ strict: true }));
         stage = "clear";
         await step(store.clearOrigin());
       } else {
         // (nothing open: the same clearing as store.clearOrigin, over the whole origin's drafts)
-        d = drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "", account: session.account?.account_id });
+        d = drafts ?? new Drafts({ clearPlaceholders: ENTRY_WRITES, kv: idbKv(), project: session.projectId, path: "", tab: "", account: session.account?.account_id });
         stage = "check";
         if (await step(d.unconfirmed(placement()))) throw unconfirmed();
         stage = "clear";
@@ -381,6 +410,11 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
           e.late.then((r) => { if (r === "failed" && attempt === attempts && status.textContent === said) status.textContent = historyFailedLate("cleared"); }, () => {});
         }
         signOut.disabled = false;
+        if (e?.code === "HISTORY_UNSAVED") {
+          status.textContent += " Try again, or sign out and discard unsaved history.";
+          discard.hidden = false;
+          disarm();
+        }
         // (the open notebook has edits that aren't saved (read-only here, they can't be): the way out is to download
         //  them, or to sign out and discard them, confirmed; else nothing changes and the edits stay)
         if (stage === "save" && e?.code !== "AUTH_LAPSED" && (pendingEdits || ((e?.code === "UNSYNCED" || store?.refusedDoc != null) && store?.unsynced?.()))) offerDiscard();
@@ -399,7 +433,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   };
 
   return {
-    el,
+    el, setHistory,
     /** The page's current document: its project path (Open in CoCalc goes to that file), or "" for a document not
      *  from the project (Open in CoCalc goes to the project). */
     setPath(p) { open.href = session.cocalcUrl(typeof p === "string" ? p : ""); },

@@ -34,6 +34,11 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: an entry's size (max_bits after an outside width write, against a fresh scan); refuses nothing"
  },
+ "engine/poly/src/limbs.rs :: entry_abs_bits :: let b = (0..c.len()).rev().find(|&i| c[i] != u64::MAX).map_or(0, |i| 64 * i as u64 + (64 - (!c[i]).leading_zeros()) as u64); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "an entry's size in bits, its absolute value's (a negative entry's all-ones limbs read as its magnitude), for the exact check's reservation; refuses nothing itself"
+ },
  "engine/poly/src/limbs.rs :: entry_bits :: let m = if (c[c.len() - 1] as i64) < 0 { u64::MAX } else { 0 }; #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
@@ -93,6 +98,26 @@
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/limbs.rs :: max_abs_bits :: pub fn max_abs_bits(&self) -> u64 { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "an entry's size in bits, its absolute value's (a negative entry's all-ones limbs read as its magnitude), for the exact check's reservation; refuses nothing itself"
+ },
+ "engine/poly/src/limbs.rs :: max_abs_bits_is_exact_for_negative_entries :: assert_eq!(r.max_abs_bits(), x.bits(), \"{x} in {} limbs\", r.w); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals; refuses nothing itself"
+ },
+ "engine/poly/src/limbs.rs :: max_abs_bits_is_exact_for_negative_entries :: assert_eq!(r.max_abs_bits(), xs.iter().map(|x| x.bits()).max().unwrap()); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals; refuses nothing itself"
+ },
+ "engine/poly/src/limbs.rs :: max_abs_bits_is_exact_for_negative_entries :: fn max_abs_bits_is_exact_for_negative_entries() { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals; refuses nothing itself"
  },
  "engine/poly/src/limbs.rs :: max_bits :: Src::W(r) => r.max_bits(), #0": {
   "class": "none",

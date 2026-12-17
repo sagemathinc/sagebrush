@@ -1,7 +1,8 @@
 // Read one notebook's history export. All paths are keys in the supplied map.
 // Hash the files as received, before interpreting their contents.
 const MiB = 2 ** 20;
-const PACKED = 4 * MiB, UNPACKED = 32 * MiB;
+export const PACKED = 4 * MiB, NOTEBOOK_PACKED = 20 * MiB;
+const UNPACKED = 32 * MiB;
 const encoder = new TextEncoder();
 const string = (x) => typeof x === "string";
 const object = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -9,7 +10,7 @@ const count = (x) => Number.isSafeInteger(x) && x >= 0;
 const hash = (x) => string(x) && /^[0-9a-f]{64}$/.test(x);
 const arrayOf = (xs, test) => Array.isArray(xs) && xs.every(test);
 
-async function sha256(bytes) {
+export async function sha256(bytes) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -49,7 +50,7 @@ export async function checkLastSaved(meta) {
   }
 }
 
-function fileInfo(name) {
+export function fileInfo(name) {
   const seg = /^seg-(\d+)-([^/]{8})-(\d+)\.json\.gz$/u.exec(name);
   const base = /^base-(\d+)-([^/]{8})\.json\.gz$/u.exec(name);
   const open = /^open-([^/]{8})\.json\.gz$/u.exec(name);
@@ -178,6 +179,16 @@ function readSegment(text, info, budget, notices) {
       inputs.push(decodeRecord(rec));
     } else if (env.meta.input !== undefined && env.meta.input !== false) throw new Error("invalid journal type");
     envs.push(env);
+  }
+  if (s.sealedLate !== undefined) {
+    const late = s.sealedLate;
+    // (only a sealed file, sealed by another tab: never an open file, nor its own writer, nor an unnamed one)
+    if (!info.open && object(late) && string(late.by) && /^[A-Za-z0-9]{8}$/.test(late.by) && late.by !== s.writer && utc(late.at))
+      s.sealedLate = { by: late.by, at: late.at };
+    else {
+      delete s.sealedLate;
+      notices.push(info.name + ": invalid sealedLate");
+    }
   }
   budget.envelopes -= s.envs.length;
   return { ...s, name: info.name, envs, inputs };
@@ -314,7 +325,7 @@ export async function readExport(files) {
     actual.set(name, { name, bytes, ...fileInfo(name) });
   }
   const newest = [...actual.values()].sort((a, b) => (b.ms ?? -1) - (a.ms ?? -1));
-  const budget = { packed: 20 * MiB, unpacked: 64 * MiB, envelopes: 200_000 };
+  const budget = { packed: NOTEBOOK_PACKED, unpacked: 64 * MiB, envelopes: 200_000 };
   for (const file of newest) {
     const { name, bytes } = file;
     const entry = listed.get(name);
@@ -360,6 +371,8 @@ export async function readExport(files) {
       if (env.meta?.journal) continue;
       const version = { ...env, segment: name, status };
       delete version.recordedAs;
+      delete version.sealedLate;
+      if (data.sealedLate) version.sealedLate = data.sealedLate;
       const record = !open && records.get(name);
       if (record && record.account_id !== env.author.account_id) version.recordedAs = record.account_id;
       versions.push(version);
