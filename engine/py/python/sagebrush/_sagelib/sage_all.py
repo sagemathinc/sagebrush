@@ -822,6 +822,12 @@ class Rational(_Fraction):
 
         sage: format(3/7, '.3f'), f"{-2/3:.2%}"  # sagebrush only
         ('0.429', '-66.67%')
+
+    The exact value rounds half to even, as Python's Fraction does (1/40 is
+    exactly 0.025)::
+
+        sage: format(1/40, '.2f'), format(3/40, '.2f')  # sagebrush only
+        ('0.02', '0.08')
     """
 
     __slots__ = ()

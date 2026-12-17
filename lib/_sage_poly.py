@@ -536,6 +536,11 @@ class RationalField(_Ring, _parents.Parent):
         ....: except TypeError:
         ....:     print("TypeError")
         TypeError
+        sage: try:  # sagebrush only
+        ....:     QQ(Zmod(6)(5))
+        ....: except TypeError:
+        ....:     print("TypeError")
+        TypeError
         sage: QQ(GF(5)(4).lift()), QQ(Zmod(6)(5).lift())
         (4, 5)
     """
