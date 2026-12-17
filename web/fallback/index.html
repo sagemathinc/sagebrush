@@ -641,6 +641,8 @@ def forget(names):
               py.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
               py.FS.writeFile(path, source + (file === "numba/__init__.py" ? `
 __doc__ = "Sagebrush compatibility shim for numba (pure Python, no JIT)"
+import sys as _nb_sys
+print("numba: this is Sagebrush's compatibility shim: plain Python, no JIT compilation, so decorated code runs unaccelerated.", file=_nb_sys.stderr)
 def vectorize(signature=None, **kwargs):
     return _nb_np.vectorize(signature) if callable(signature) else _nb_np.vectorize
 ` : ""));
