@@ -203,13 +203,19 @@ test("loop listings keep whole levels, and only the last collection listed is ke
     "print(m._listing(rows) == {id(rows), id(a), id(b)})",
     "first = m._listing(rows)",
     "print(m._listing(rows) is first)",
+    // Check at walk entry: clearing just after the walk leaves the same final cache but raises peak usage.
+    "walk = m._writable_in",
+    "def checked(v):",
+    "    print(not m._LISTED)",
+    "    return walk(v)",
+    "m._writable_in = checked",
     "x = m.MSeq([3])",
     "m._listing(x)",
     "print([e[0] for e in m._LISTED] == [id(x)])",
   ].join("\n");
   const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
-  assert.equal(r.stdout, "True\nTrue\nTrue\nTrue\n", r.stdout + r.stderr);
+  assert.equal(r.stdout, "True\nTrue\nTrue\nTrue\nTrue\n", r.stdout + r.stderr);
 });
 
 test("an inner loop that writes and breaks early lists its collection once, not on every entry", () => {
