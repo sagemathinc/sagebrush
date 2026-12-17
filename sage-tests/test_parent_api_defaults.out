@@ -352,3 +352,8 @@ Real Field with 100 bits of precision from Algebraic Real Field, Algebraic Field
 RealField(100), ComplexField(100) from float, complex (False, False)
 GF(5)['x'].has_coerce_map_from(Zmod(10)) True
 LaurentSeriesRing(QQ, 'x') from QQ['x'], PowerSeriesRing(QQ, 'x') (True, True)
+-- series rings into polynomial and fraction rings with the same variable names; exactness of polynomial rings over floating-point fields
+QQ['x,y'], GF(5)['x,y'] from LaurentSeriesRing in x (False, False)
+QQ['x,y'], QQ['x'], Frac(QQ['x']) from PowerSeriesRing(QQ, 'x') (False, False, False)
+PowerSeriesRing(QQ, 'x') from LaurentSeriesRing(QQ, 'x') False
+is_exact of RR['x,y'], CC['x,y'], RR['x'], CDF['x'], RealField(100)['x,y'], QQ['x,y'], GF(5)['x,y'] [False, False, False, False, False, True, True]

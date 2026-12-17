@@ -67,3 +67,8 @@ for R in [RR, CC, RDF, CDF, RealField(100)]:
 show("RealField(100), ComplexField(100) from float, complex", lambda: (RealField(100).has_coerce_map_from(float), ComplexField(100).has_coerce_map_from(complex)))
 show("GF(5)['x'].has_coerce_map_from(Zmod(10))", lambda: GF(5)['x'].has_coerce_map_from(Zmod(10)))
 show("LaurentSeriesRing(QQ, 'x') from QQ['x'], PowerSeriesRing(QQ, 'x')", lambda: (LaurentSeriesRing(QQ, 'x').has_coerce_map_from(QQ['x']), LaurentSeriesRing(QQ, 'x').has_coerce_map_from(PowerSeriesRing(QQ, 'x'))))
+print("--", "series rings into polynomial and fraction rings with the same variable names; exactness of polynomial rings over floating-point fields")
+show("QQ['x,y'], GF(5)['x,y'] from LaurentSeriesRing in x", lambda: (QQ['x,y'].has_coerce_map_from(LaurentSeriesRing(QQ, 'x')), GF(5)['x,y'].has_coerce_map_from(LaurentSeriesRing(GF(5), 'x'))))
+show("QQ['x,y'], QQ['x'], Frac(QQ['x']) from PowerSeriesRing(QQ, 'x')", lambda: (QQ['x,y'].has_coerce_map_from(PowerSeriesRing(QQ, 'x')), QQ['x'].has_coerce_map_from(PowerSeriesRing(QQ, 'x')), QQ['x'].fraction_field().has_coerce_map_from(PowerSeriesRing(QQ, 'x'))))
+show("PowerSeriesRing(QQ, 'x') from LaurentSeriesRing(QQ, 'x')", lambda: PowerSeriesRing(QQ, 'x').has_coerce_map_from(LaurentSeriesRing(QQ, 'x')))
+show("is_exact of RR['x,y'], CC['x,y'], RR['x'], CDF['x'], RealField(100)['x,y'], QQ['x,y'], GF(5)['x,y']", lambda: [R.is_exact() for R in [RR['x,y'], CC['x,y'], RR['x'], CDF['x'], RealField(100)['x,y'], QQ['x,y'], GF(5)['x,y']]])
