@@ -89,3 +89,12 @@ MF = [QQ['x,y'].fraction_field(), GF(5)['x,y'].fraction_field(), PolynomialRing(
 for R in [RR, RealField(100), RDF, CC, ComplexField(100), CDF]:
     show("%s from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate)" % R, lambda: "".join("1" if R.has_coerce_map_from(S) else "0" for S in MF))
 show("CC.coerce(Frac(QQ[x,y])(3))", lambda: CC.coerce(MF[0](3)))
+print("--", "real interval fields: from the floating-point fields, other interval fields, exact rings and Python types")
+FP = [RR, RealField(20), RealField(100), RDF, CC, ComplexField(20), ComplexField(100), CDF, RIF]
+show("RIF from RR, RF20, RF100, RDF, CC, CF20, CF100, CDF, RIF", lambda: "".join("1" if RIF.has_coerce_map_from(S) else "0" for S in FP))
+SI = [ZZ, QQ, int, bool, float, complex, AA, QQbar, QuadraticField(2, 'a'), SR, QQ['x'], GF(5), RealIntervalField(30), RealIntervalField(100)]
+for R in [RIF, RealIntervalField(100)]:
+    show("%s from ZZ, QQ, int, bool, float, complex, AA, QQbar, Q(sqrt2), SR, QQ[x], GF(5), RIF30, RIF100" % R, lambda: "".join("1" if R.has_coerce_map_from(S) else "0" for S in SI))
+show("RIF.coerce(2), RIF.coerce(1/3), RealIntervalField(30).coerce(RIF(1/3))", lambda: (RIF.coerce(2), RIF.coerce(1/3), RealIntervalField(30).coerce(RIF(1/3))))
+show("RIF.coerce(RR(1))", lambda: RIF.coerce(RR(1)))
+show("RealIntervalField(100).coerce(RIF(1))", lambda: RealIntervalField(100).coerce(RIF(1)))

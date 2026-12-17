@@ -385,3 +385,10 @@ Complex Field with 53 bits of precision from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Fr
 Complex Field with 100 bits of precision from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate) '000'
 Complex Double Field from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate) '000'
 CC.coerce(Frac(QQ[x,y])(3)) !TypeError
+-- real interval fields: from the floating-point fields, other interval fields, exact rings and Python types
+RIF from RR, RF20, RF100, RDF, CC, CF20, CF100, CDF, RIF '000000001'
+Real Interval Field with 53 bits of precision from ZZ, QQ, int, bool, float, complex, AA, QQbar, Q(sqrt2), SR, QQ[x], GF(5), RIF30, RIF100 '11100010100001'
+Real Interval Field with 100 bits of precision from ZZ, QQ, int, bool, float, complex, AA, QQbar, Q(sqrt2), SR, QQ[x], GF(5), RIF30, RIF100 '11100010100001'
+RIF.coerce(2), RIF.coerce(1/3), RealIntervalField(30).coerce(RIF(1/3)) (2, 0.3333333333333334?, 0.333333334?)
+RIF.coerce(RR(1)) !TypeError
+RealIntervalField(100).coerce(RIF(1)) !TypeError
