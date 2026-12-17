@@ -1,26 +1,26 @@
 # LaTeX preview scoreboard (2026-12-17)
 
-109 documents; TeX Live typeset 108 (the others are left out of the rates). Commit c43e5d7f39, pdfTeX 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian).
+109 documents; TeX Live typeset 108 (the others are left out of the rates: 0 timed out, 0 not run (none)); 7 of the typeset ones with a nonzero TeX exit. Commit 90e165892b, pdfTeX 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian).
 A document passes when the preview renders, text Dice >= 0.85, structure >= 0.9 and visual >= 0.8. Medians below.
 
 | group | docs | pass | renders | text | struct | visual |
 |---|---|---|---|---|---|---|
-| **all** | 108 | 18.5% | 100.0% | 0.78 | 1.00 | 1.00 |
-| astro-ph | 8 | 0.0% | 100.0% | 0.80 | 1.00 | 1.00 |
-| cond-mat | 8 | 12.5% | 100.0% | 0.77 | 1.00 | 1.00 |
+| **all** | 108 | 19.4% | 100.0% | 0.78 | 1.00 | 1.00 |
+| astro-ph | 8 | 0.0% | 100.0% | 0.79 | 1.00 | 1.00 |
+| cond-mat | 8 | 25.0% | 100.0% | 0.76 | 1.00 | 1.00 |
 | cs | 20 | 45.0% | 100.0% | 0.89 | 1.00 | 1.00 |
-| econ | 4 | 25.0% | 100.0% | 0.85 | 1.00 | 1.00 |
-| eess | 6 | 50.0% | 100.0% | 0.87 | 1.00 | 1.00 |
-| hep-th | 8 | 12.5% | 100.0% | 0.80 | 1.00 | 0.46 |
+| econ | 4 | 25.0% | 100.0% | 0.76 | 1.00 | 0.50 |
+| eess | 6 | 50.0% | 100.0% | 0.80 | 1.00 | 0.95 |
+| hep-th | 8 | 12.5% | 100.0% | 0.78 | 1.00 | 0.23 |
 | math | 24 | 0.0% | 100.0% | 0.74 | 1.00 | 1.00 |
-| q-bio | 6 | 16.7% | 100.0% | 0.84 | 1.00 | 1.00 |
+| q-bio | 6 | 16.7% | 100.0% | 0.84 | 1.00 | 0.97 |
 | quant-ph | 8 | 0.0% | 100.0% | 0.77 | 1.00 | 0.50 |
 | stat | 8 | 37.5% | 100.0% | 0.85 | 1.00 | 1.00 |
-| talks | 8 | 12.5% | 100.0% | 0.83 | 0.96 | 0.50 |
-| tag: beamer | 8 | 12.5% | 100.0% | 0.83 | 0.96 | 0.50 |
-| tag: tikz | 29 | 0.0% | 100.0% | 0.77 | 1.00 | 0.33 |
+| talks | 8 | 12.5% | 100.0% | 0.79 | 1.00 | 0.25 |
+| tag: beamer | 8 | 12.5% | 100.0% | 0.79 | 1.00 | 0.25 |
+| tag: tikz | 29 | 0.0% | 100.0% | 0.77 | 1.00 | 0.46 |
 | tag: pgfplots | 7 | 0.0% | 100.0% | 0.79 | 1.00 | 0.00 |
-| tag: xelatex | 6 | 33.3% | 100.0% | 0.91 | 1.00 | 1.00 |
+| tag: xelatex | 6 | 33.3% | 100.0% | 0.84 | 1.00 | 0.89 |
 
 ## Every document
 
@@ -30,10 +30,10 @@ A document passes when the preview renders, text Dice >= 0.85, structure >= 0.9 
 | A002 | 2610.07442 | math | amsart | no | yes | 0.76 | 1.00 | 0.33 | 62 |
 | A003 | 2607.23107 | math | amsart | no | yes | 0.85 | 1.00 | 0.50 | 32 |
 | A004 | 2407.20215 | math | article | no | yes | 0.68 | 1.00 | 0.00 | 97 |
-| A005 | 2605.09952 | math | article | no | yes | 0.74 | 0.99 | 0.50 | 107 |
+| A005 | 2605.09952 | math | article | no | yes | 0.74 | 1.00 | 0.50 | 107 |
 | A006 | 2610.11596 | math | article | no | yes | 0.84 | 1.00 | 0.00 | 5 |
 | A007 | 2610.03272 | math | sn-jnl | no | yes | 0.78 | 1.00 | 0.00 | 21 |
-| A008 | 2610.04189 | math | elsarticle | no | yes | 0.79 | 1.00 | 0.17 | 19 |
+| A008 | 2610.04189 | math | elsarticle | no | yes | 0.79 | 1.00 | 1.00 | 19 |
 | A009 | 2610.11455 | math | article | no | yes | 0.75 | 1.00 | 1.00 | 33 |
 | A010 | 2610.06872 | math | amsart | no | yes | 0.65 | 1.00 | 1.00 | 0 |
 | A011 | 2507.06150 | math | amsart | no | yes | 0.52 | 1.00 | 1.00 | 2 |
@@ -42,10 +42,10 @@ A document passes when the preview renders, text Dice >= 0.85, structure >= 0.9 
 | A014 | 2608.04162 | math | article | no | yes | 0.70 | 1.00 | 1.00 | 33 |
 | A015 | 2610.06321 | math | article | no | yes | 0.66 | 1.00 | 1.00 | 42 |
 | A016 | 2610.05188 | math | elsarticle | no | yes | 0.83 | 1.00 | 1.00 | 6 |
-| A017 | 2610.03354 | math | amsart | no | yes | 0.65 | 0.92 | 1.00 | 683 |
-| A018 | 2410.04394 | math | amsart | no | yes | 0.65 | 0.99 | 1.00 | 23 |
+| A017 | 2610.03354 | math | amsart | no | yes | 0.65 | 0.97 | 1.00 | 683 |
+| A018 | 2410.04394 | math | amsart | no | yes | 0.65 | 1.00 | 1.00 | 23 |
 | A019 | 2610.02721 | math | elsarticle | no | yes | 0.62 | 1.00 | 1.00 | 14 |
-| A020 | 2610.10840 | math | article | no | yes | 0.52 | 0.99 | 1.00 | 135 |
+| A020 | 2610.10840 | math | article | no | yes | 0.52 | 1.00 | 1.00 | 135 |
 | A021 | 2610.04835 | math | amsart | no | yes | 0.75 | 1.00 | 1.00 | 2 |
 | A022 | 2610.10107 | math | article | no | yes | 0.73 | 1.00 | 1.00 | 8 |
 | A023 | 2609.28677 | math | amsart | no | yes | 0.63 | 1.00 | 1.00 | 6 |
@@ -53,7 +53,7 @@ A document passes when the preview renders, text Dice >= 0.85, structure >= 0.9 
 | A025 | 2610.05577 | cs | article | no | yes | 0.91 | 1.00 | 0.00 | 53 |
 | A026 | 2610.10795 | cs | article | no | yes | 0.74 | 1.00 | 0.50 | 25 |
 | A027 | 2610.02749 | cs | article | no | yes | 0.87 | 0.98 | 0.50 | 24 |
-| A028 | 2610.05794 | cs | article | no | yes | 0.76 | 0.99 | 0.26 | 129 |
+| A028 | 2610.05794 | cs | article | no | yes | 0.76 | 1.00 | 0.26 | 129 |
 | A029 | 2610.08929 | cs | revtex4-1 | no | yes | 0.76 | 0.72 | 0.94 | 461 |
 | A030 | 2610.09818 | cs | acmart | yes | yes | 0.97 | 1.00 | 1.00 | 22 |
 | A031 | 2608.15469 | cs | llncs | yes | yes | 0.89 | 0.93 | 1.00 | 229 |
@@ -70,17 +70,17 @@ A document passes when the preview renders, text Dice >= 0.85, structure >= 0.9 
 | A042 | 2610.12207 | cs | article | no | yes | 0.83 | 0.69 | 1.00 | 58 |
 | A043 | 2610.02468 | cs | acmart | no | yes | 0.91 | 0.92 | 0.78 | 74 |
 | A044 | 2412.13074 | cs | sn-jnl | yes | yes | 0.91 | 1.00 | 1.00 | 49 |
-| A045 | 2608.29213 | hep-th | article | no | yes | 0.68 | 0.99 | 0.00 | 49 |
+| A045 | 2608.29213 | hep-th | article | no | yes | 0.68 | 1.00 | 0.00 | 49 |
 | A046 | 2610.07439 | hep-th | article | no | yes | 0.82 | 1.00 | 0.50 | 10 |
 | A047 | 2610.07353 | hep-th | revtex4-2 | no | yes | 0.80 | 1.00 | 0.46 | 11 |
-| A048 | 2610.10745 | hep-th | article | no | yes | 0.65 | 0.66 | 0.00 | 749 |
+| A048 | 2610.10745 | hep-th | article | no | yes | 0.65 | 0.67 | 0.00 | 749 |
 | A049 | 2506.12431 | hep-th | article | no | yes | 0.69 | 1.00 | 0.00 | 7 |
 | A050 | 2102.03205 | hep-th | article | no | yes | 0.84 | 1.00 | 0.00 | 753 |
 | A051 | 2609.26831 | hep-th | revtex4-2 | no | yes | 0.77 | 0.51 | 1.00 | 30 |
 | A052 | 2512.20754 | hep-th | revtex4-2 | yes | yes | 0.86 | 1.00 | 1.00 | 30 |
-| A053 | 2601.14496 | cond-mat | revtex4-2 | no | yes | 0.77 | 0.99 | 0.50 | 536 |
+| A053 | 2601.14496 | cond-mat | revtex4-2 | no | yes | 0.77 | 1.00 | 0.50 | 536 |
 | A054 | 2602.12141 | cond-mat | revtex4-2 | no | yes | 0.74 | 1.00 | 1.00 | 96 |
-| A055 | 2610.06172 | cond-mat | revtex4-2 | no | yes | 0.87 | 0.13 | 0.14 | 5 |
+| A055 | 2610.06172 | cond-mat | revtex4-2 | yes | yes | 0.87 | 1.00 | 1.00 | 5 |
 | A056 | 2602.21455 | cond-mat | revtex4-1 | yes | yes | 0.87 | 1.00 | 1.00 | 26 |
 | A057 | 2610.10171 | cond-mat | revtex4-2 | no | yes | 0.66 | 0.83 | 0.50 | 148 |
 | A058 | 2603.11539 | cond-mat | revtex4-2 | no | yes | 0.71 | 1.00 | 1.00 | 602 |
@@ -97,13 +97,13 @@ A document passes when the preview renders, text Dice >= 0.85, structure >= 0.9 
 | A069 | 2610.03161 | quant-ph | article | no | yes | 0.94 | 1.00 | 0.00 | 39 |
 | A070 | 2606.19180 | quant-ph | revtex4-2 | no | yes | 0.77 | 1.00 | 0.50 | 16 |
 | A071 | 2405.19252 | quant-ph | revtex4-2 | no | yes | 0.78 | 0.98 | 0.00 | 191 |
-| A072 | 2610.03279 | quant-ph | stylesheet | no | yes | 0.80 | 0.99 | 0.50 | 358 |
+| A072 | 2610.03279 | quant-ph | stylesheet | no | yes | 0.80 | 1.00 | 0.50 | 358 |
 | A073 | 2602.02698 | quant-ph | revtex4-2 | no | yes | 0.66 | 1.00 | 0.50 | 143 |
 | A074 | 2610.04648 | quant-ph | revtex4-2 | no | yes | 0.77 | 1.00 | 0.00 | 159 |
 | A075 | 2509.03375 | quant-ph | revtex4-2 | no | yes | 0.67 | 1.00 | 1.00 | 132 |
 | A076 | 2610.11225 | quant-ph | revtex4-1 | no | yes | 0.74 | 1.00 | 1.00 | 125 |
 | A077 | 2209.13918 | stat | article | no | yes | 0.84 | 1.00 | 0.50 | 56 |
-| A078 | 2605.23537 | stat | IEEEtran | no | yes | 0.84 | 1.00 | 0.50 | 219 |
+| A078 | 2605.23537 | stat | IEEEtran | no | yes | 0.84 | 0.68 | 0.50 | 219 |
 | A079 | 2601.04913 | stat | article | no | yes | 0.83 | 1.00 | 1.00 | 99 |
 | A080 | 2610.08317 | stat | elsarticle | yes | yes | 0.85 | 1.00 | 1.00 | 59 |
 | A081 | 2510.23500 | stat | article | no | yes | 0.86 | 0.90 | 1.00 | 93 |
@@ -128,10 +128,10 @@ A document passes when the preview renders, text Dice >= 0.85, structure >= 0.9 
 | A100 | 2610.03157 | econ | article | no | yes | 0.68 | 1.00 | 1.00 | 0 |
 | B001 | anishathalye/auriga | talks | beamer | no | yes | 0.72 | 1.00 | 0.50 | 1 |
 | B002 | pcafrica/focus-beamertheme | talks | beamer | no | yes | 0.83 | 1.00 | 0.50 | 1 |
-| B003 | piazzai/arguelles | talks | beamer | no | yes | 0.85 | 0.95 | 0.00 | 18 |
-| B004 | pm25/SimplePlus-BeamerTheme | talks | beamer | yes | yes | 0.93 | 0.92 | 1.00 | 2 |
-| B005 | hamaluik/Beamer-Theme-Execushares | talks | beamer | no | yes | 0.00 | 0.96 | 1.00 | 6 |
-| B006 | edasubert/beamerMaterialDesign | talks | beamer | no | yes | 0.95 | 0.92 | 0.00 | 29 |
+| B003 | piazzai/arguelles | talks | beamer | no | yes | 0.85 | 1.00 | 0.00 | 18 |
+| B004 | pm25/SimplePlus-BeamerTheme | talks | beamer | yes | yes | 0.93 | 1.00 | 1.00 | 2 |
+| B005 | hamaluik/Beamer-Theme-Execushares | talks | beamer | no | yes | 0.00 | 1.00 | 1.00 | 6 |
+| B006 | edasubert/beamerMaterialDesign | talks | beamer | no | yes | 0.95 | 1.00 | 0.00 | 29 |
 | B007 | nschloe/ua-beamer | talks | beamer | no | (TeX failed) | - | - | - | 4 |
 | B008 | kailashbuki/beamerthemesaarland | talks | beamer | no | yes | 0.76 | 1.00 | 0.00 | 0 |
-| B009 | malramsay64/usyd-beamer-theme | talks | beamer | no | yes | 0.65 | 0.23 | 0.00 | 0 |
+| B009 | malramsay64/usyd-beamer-theme | talks | beamer | no | yes | 0.65 | 1.00 | 0.00 | 0 |

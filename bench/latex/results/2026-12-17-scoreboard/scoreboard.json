@@ -1,12 +1,12 @@
 {
- "started": "2026-12-17T21:44:22.495Z",
- "minutes": 4.130866666666667,
+ "started": "2026-12-17T22:27:08.203Z",
+ "minutes": 4.797783333333333,
  "host": {
   "cpus": 16,
   "cpu": "Intel(R) Xeon(R) CPU @ 2.80GHz",
   "node": "v24.21.0",
   "tex": "pdfTeX 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian)",
-  "commit": "c43e5d7f399c3727b233e9147d2b0433d6cb93d7"
+  "commit": "90e165892bf16350f939fabd0674f3df63d244f8"
  },
  "bar": {
   "text": 0.85,
@@ -24,14 +24,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 9332,
+    "ms": 9236,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 36
    },
    "preview": {
-    "ms": 1202,
+    "ms": 1646,
     "rc": 0,
     "timeout": false,
     "bytes": 2028370
@@ -874,14 +874,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 10283,
+    "ms": 10264,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 25
    },
    "preview": {
-    "ms": 1688,
+    "ms": 1673,
     "rc": 0,
     "timeout": false,
     "bytes": 1730326
@@ -1191,14 +1191,14 @@
     "tikz"
    ],
    "tex": {
-    "ms": 5088,
+    "ms": 4542,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 28
    },
    "preview": {
-    "ms": 1123,
+    "ms": 1164,
     "rc": 0,
     "timeout": false,
     "bytes": 1600654
@@ -1389,14 +1389,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 8806,
+    "ms": 8380,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 33
    },
    "preview": {
-    "ms": 1407,
+    "ms": 1491,
     "rc": 0,
     "timeout": false,
     "bytes": 2658980
@@ -1847,14 +1847,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 7288,
+    "ms": 6702,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 32
    },
    "preview": {
-    "ms": 2024,
+    "ms": 1981,
     "rc": 0,
     "timeout": false,
     "bytes": 4639996
@@ -2306,7 +2306,7 @@
      "graphics": 16
     },
     "preview": {
-     "headings": 32,
+     "headings": 31,
      "displays": 78,
      "captions": 36,
      "items": 0,
@@ -2318,9 +2318,9 @@
     "pdf_images": 2
    },
    "struct": {
-    "score": 0.9895833333333334,
+    "score": 1,
     "parts": {
-     "headings": 0.96875,
+     "headings": 1,
      "displays": 1,
      "captions": 1,
      "items": null
@@ -2345,14 +2345,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 4861,
+    "ms": 5121,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 14
    },
    "preview": {
-    "ms": 1044,
+    "ms": 1127,
     "rc": 0,
     "timeout": false,
     "bytes": 1410685
@@ -2434,14 +2434,14 @@
     "tikz"
    ],
    "tex": {
-    "ms": 4271,
+    "ms": 3380,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 18
    },
    "preview": {
-    "ms": 1200,
+    "ms": 1320,
     "rc": 0,
     "timeout": false,
     "bytes": 1561975
@@ -2587,14 +2587,14 @@
     "tikz"
    ],
    "tex": {
-    "ms": 4487,
+    "ms": 5275,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 34
    },
    "preview": {
-    "ms": 1259,
+    "ms": 2461,
     "rc": 0,
     "timeout": false,
     "bytes": 2129400
@@ -2699,7 +2699,7 @@
      "captions": 4,
      "items": 0,
      "frames": 0,
-     "tikz": 12,
+     "tikz": 2,
      "graphics": 0,
      "placeholders": 0
     },
@@ -2715,9 +2715,9 @@
     }
    },
    "visual": {
-    "score": 0.16666666666666666,
+    "score": 1,
     "parts": {
-     "tikz": 0.16666666666666666,
+     "tikz": 1,
      "graphics": null
     }
    },
@@ -2730,14 +2730,14 @@
    "cls": "article",
    "tags": [],
    "tex": {
-    "ms": 1593,
+    "ms": 1252,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 34
    },
    "preview": {
-    "ms": 1277,
+    "ms": 1318,
     "rc": 0,
     "timeout": false,
     "bytes": 2424608
@@ -2929,14 +2929,14 @@
    "cls": "amsart",
    "tags": [],
    "tex": {
-    "ms": 1428,
+    "ms": 1535,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 14
    },
    "preview": {
-    "ms": 965,
+    "ms": 1033,
     "rc": 0,
     "timeout": false,
     "bytes": 1525762
@@ -2997,14 +2997,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 8523,
+    "ms": 7942,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 26
    },
    "preview": {
-    "ms": 1703,
+    "ms": 1836,
     "rc": 0,
     "timeout": false,
     "bytes": 4573178
@@ -3074,14 +3074,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 6557,
+    "ms": 6914,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 40
    },
    "preview": {
-    "ms": 2320,
+    "ms": 2764,
     "rc": 0,
     "timeout": false,
     "bytes": 4557606
@@ -3140,14 +3140,14 @@
    "cls": "article",
    "tags": [],
    "tex": {
-    "ms": 3670,
+    "ms": 2930,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 8
    },
    "preview": {
-    "ms": 1915,
+    "ms": 931,
     "rc": 0,
     "timeout": false,
     "bytes": 1100915
@@ -3208,14 +3208,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 5448,
+    "ms": 5805,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 45
    },
    "preview": {
-    "ms": 1579,
+    "ms": 1967,
     "rc": 0,
     "timeout": false,
     "bytes": 4217570
@@ -3409,14 +3409,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 8151,
+    "ms": 9452,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 51
    },
    "preview": {
-    "ms": 1821,
+    "ms": 1905,
     "rc": 0,
     "timeout": false,
     "bytes": 5359231
@@ -3646,14 +3646,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 14855,
+    "ms": 15321,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 23
    },
    "preview": {
-    "ms": 1212,
+    "ms": 1442,
     "rc": 0,
     "timeout": false,
     "bytes": 10155442
@@ -3737,14 +3737,14 @@
    "cls": "amsart",
    "tags": [],
    "tex": {
-    "ms": 3513,
+    "ms": 3922,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 20
    },
    "preview": {
-    "ms": 1270,
+    "ms": 1443,
     "rc": 0,
     "timeout": false,
     "bytes": 2122109
@@ -6500,7 +6500,7 @@
      "graphics": 0
     },
     "preview": {
-     "headings": 11,
+     "headings": 10,
      "displays": 14,
      "captions": 0,
      "items": 0,
@@ -6512,9 +6512,9 @@
     "pdf_images": 0
    },
    "struct": {
-    "score": 0.9212121212121211,
+    "score": 0.9666666666666667,
     "parts": {
-     "headings": 0.9090909090909091,
+     "headings": 1,
      "displays": 0.9333333333333333,
      "captions": null,
      "items": null
@@ -6536,14 +6536,14 @@
    "cls": "amsart",
    "tags": [],
    "tex": {
-    "ms": 5194,
+    "ms": 7061,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 38
    },
    "preview": {
-    "ms": 1650,
+    "ms": 1722,
     "rc": 0,
     "timeout": false,
     "bytes": 4777988
@@ -6659,7 +6659,7 @@
      "graphics": 0
     },
     "preview": {
-     "headings": 30,
+     "headings": 29,
      "displays": 233,
      "captions": 0,
      "items": 22,
@@ -6671,9 +6671,9 @@
     "pdf_images": 0
    },
    "struct": {
-    "score": 0.9888888888888889,
+    "score": 1,
     "parts": {
-     "headings": 0.9666666666666667,
+     "headings": 1,
      "displays": 1,
      "captions": null,
      "items": 1
@@ -6695,14 +6695,14 @@
    "cls": "elsarticle",
    "tags": [],
    "tex": {
-    "ms": 4057,
+    "ms": 3668,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 36
    },
    "preview": {
-    "ms": 1252,
+    "ms": 1895,
     "rc": 0,
     "timeout": false,
     "bytes": 3769135
@@ -6820,14 +6820,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 11936,
+    "ms": 13441,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 50
    },
    "preview": {
-    "ms": 2304,
+    "ms": 1982,
     "rc": 0,
     "timeout": false,
     "bytes": 5384682
@@ -7391,7 +7391,7 @@
      "graphics": 0
     },
     "preview": {
-     "headings": 26,
+     "headings": 25,
      "displays": 214,
      "captions": 2,
      "items": 41,
@@ -7403,9 +7403,9 @@
     "pdf_images": 0
    },
    "struct": {
-    "score": 0.9903846153846154,
+    "score": 1,
     "parts": {
-     "headings": 0.9615384615384616,
+     "headings": 1,
      "displays": 1,
      "captions": 1,
      "items": 1
@@ -7427,14 +7427,14 @@
    "cls": "amsart",
    "tags": [],
    "tex": {
-    "ms": 4813,
+    "ms": 3586,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 16
    },
    "preview": {
-    "ms": 977,
+    "ms": 974,
     "rc": 0,
     "timeout": false,
     "bytes": 1368885
@@ -7504,14 +7504,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 4425,
+    "ms": 4866,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 11
    },
    "preview": {
-    "ms": 1038,
+    "ms": 1135,
     "rc": 0,
     "timeout": false,
     "bytes": 1723176
@@ -7603,14 +7603,14 @@
    "cls": "amsart",
    "tags": [],
    "tex": {
-    "ms": 4726,
+    "ms": 5234,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 19
    },
    "preview": {
-    "ms": 886,
+    "ms": 1025,
     "rc": 0,
     "timeout": false,
     "bytes": 1923336
@@ -7696,14 +7696,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 5158,
+    "ms": 5414,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 28
    },
    "preview": {
-    "ms": 1489,
+    "ms": 1324,
     "rc": 0,
     "timeout": false,
     "bytes": 2243930
@@ -7775,14 +7775,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 11160,
+    "ms": 10906,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 22
    },
    "preview": {
-    "ms": 1260,
+    "ms": 1454,
     "rc": 0,
     "timeout": false,
     "bytes": 679622
@@ -8058,14 +8058,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 27033,
+    "ms": 27940,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 53
    },
    "preview": {
-    "ms": 1857,
+    "ms": 1930,
     "rc": 0,
     "timeout": false,
     "bytes": 5341740
@@ -8228,14 +8228,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 8437,
+    "ms": 8227,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 19
    },
    "preview": {
-    "ms": 1151,
+    "ms": 1158,
     "rc": 0,
     "timeout": false,
     "bytes": 1095639
@@ -8394,14 +8394,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 16168,
+    "ms": 17622,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 81
    },
    "preview": {
-    "ms": 2889,
+    "ms": 2986,
     "rc": 0,
     "timeout": false,
     "bytes": 4909576
@@ -8941,7 +8941,7 @@
      "graphics": 89
     },
     "preview": {
-     "headings": 46,
+     "headings": 45,
      "displays": 70,
      "captions": 57,
      "items": 22,
@@ -8953,9 +8953,9 @@
     "pdf_images": 60
    },
    "struct": {
-    "score": 0.9945652173913043,
+    "score": 1,
     "parts": {
-     "headings": 0.9782608695652174,
+     "headings": 1,
      "displays": 1,
      "captions": 1,
      "items": 1
@@ -8979,14 +8979,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 14177,
+    "ms": 16203,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 18
    },
    "preview": {
-    "ms": 2234,
+    "ms": 1794,
     "rc": 0,
     "timeout": false,
     "bytes": 2421673
@@ -10892,14 +10892,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 6902,
+    "ms": 6856,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 20
    },
    "preview": {
-    "ms": 1217,
+    "ms": 1246,
     "rc": 0,
     "timeout": false,
     "bytes": 860640
@@ -11049,14 +11049,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 4781,
+    "ms": 5078,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 23
    },
    "preview": {
-    "ms": 1353,
+    "ms": 1337,
     "rc": 0,
     "timeout": false,
     "bytes": 1721750
@@ -12034,14 +12034,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 5240,
+    "ms": 5565,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 4
    },
    "preview": {
-    "ms": 991,
+    "ms": 846,
     "rc": 0,
     "timeout": false,
     "bytes": 2220026
@@ -12145,14 +12145,14 @@
    "cls": "article",
    "tags": [],
    "tex": {
-    "ms": 7208,
+    "ms": 8024,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 42
    },
    "preview": {
-    "ms": 1221,
+    "ms": 2743,
     "rc": 0,
     "timeout": false,
     "bytes": 966327
@@ -13322,14 +13322,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 9292,
+    "ms": 10424,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 41
    },
    "preview": {
-    "ms": 1736,
+    "ms": 2254,
     "rc": 0,
     "timeout": false,
     "bytes": 6991425
@@ -13399,14 +13399,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 4318,
+    "ms": 3694,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 7
    },
    "preview": {
-    "ms": 796,
+    "ms": 848,
     "rc": 0,
     "timeout": false,
     "bytes": 2824509
@@ -13488,14 +13488,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 9475,
+    "ms": 10359,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 15
    },
    "preview": {
-    "ms": 1419,
+    "ms": 1449,
     "rc": 0,
     "timeout": false,
     "bytes": 1383110
@@ -13725,14 +13725,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 8658,
+    "ms": 9105,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 9
    },
    "preview": {
-    "ms": 978,
+    "ms": 1203,
     "rc": 0,
     "timeout": false,
     "bytes": 392967
@@ -13854,14 +13854,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 8101,
+    "ms": 6544,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 25
    },
    "preview": {
-    "ms": 1434,
+    "ms": 1456,
     "rc": 0,
     "timeout": false,
     "bytes": 1765947
@@ -14031,14 +14031,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 7850,
+    "ms": 9199,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 21
    },
    "preview": {
-    "ms": 1324,
+    "ms": 1170,
     "rc": 0,
     "timeout": false,
     "bytes": 3790564
@@ -14148,14 +14148,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 6036,
+    "ms": 5981,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 18
    },
    "preview": {
-    "ms": 1109,
+    "ms": 1499,
     "rc": 0,
     "timeout": false,
     "bytes": 792542
@@ -14330,14 +14330,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 17339,
+    "ms": 17982,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 6
    },
    "preview": {
-    "ms": 880,
+    "ms": 917,
     "rc": 0,
     "timeout": false,
     "bytes": 436250
@@ -14535,14 +14535,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 7951,
+    "ms": 8919,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 27
    },
    "preview": {
-    "ms": 1731,
+    "ms": 1665,
     "rc": 0,
     "timeout": false,
     "bytes": 747469
@@ -14838,14 +14838,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 21937,
+    "ms": 23389,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 8
    },
    "preview": {
-    "ms": 1170,
+    "ms": 1291,
     "rc": 0,
     "timeout": false,
     "bytes": 1417691
@@ -15204,14 +15204,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 4814,
+    "ms": 5428,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 22
    },
    "preview": {
-    "ms": 1528,
+    "ms": 1706,
     "rc": 0,
     "timeout": false,
     "bytes": 4058378
@@ -15470,14 +15470,14 @@
     "pgfplots"
    ],
    "tex": {
-    "ms": 43196,
+    "ms": 41936,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 36
    },
    "preview": {
-    "ms": 1614,
+    "ms": 1422,
     "rc": 0,
     "timeout": false,
     "bytes": 3655188
@@ -15697,7 +15697,7 @@
      "graphics": 0
     },
     "preview": {
-     "headings": 39,
+     "headings": 38,
      "displays": 125,
      "captions": 10,
      "items": 9,
@@ -15709,9 +15709,9 @@
     "pdf_images": 0
    },
    "struct": {
-    "score": 0.9935897435897436,
+    "score": 1,
     "parts": {
-     "headings": 0.9743589743589743,
+     "headings": 1,
      "displays": 1,
      "captions": 1,
      "items": 1
@@ -15736,14 +15736,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 7570,
+    "ms": 8553,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 18
    },
    "preview": {
-    "ms": 2048,
+    "ms": 1111,
     "rc": 0,
     "timeout": false,
     "bytes": 1341346
@@ -15846,14 +15846,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 13154,
+    "ms": 14273,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 17
    },
    "preview": {
-    "ms": 2476,
+    "ms": 1442,
     "rc": 0,
     "timeout": false,
     "bytes": 2663346
@@ -15960,14 +15960,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 8674,
+    "ms": 7730,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 75
    },
    "preview": {
-    "ms": 2876,
+    "ms": 4746,
     "rc": 0,
     "timeout": false,
     "bytes": 6408393
@@ -18987,7 +18987,7 @@
      "graphics": 0
     },
     "preview": {
-     "headings": 39,
+     "headings": 38,
      "displays": 335,
      "captions": 10,
      "items": 0,
@@ -18999,9 +18999,9 @@
     "pdf_images": 0
    },
    "struct": {
-    "score": 0.6602564102564102,
+    "score": 0.6666666666666666,
     "parts": {
-     "headings": 0.9743589743589743,
+     "headings": 1,
      "displays": 1,
      "captions": 0.6666666666666666,
      "items": 0
@@ -19027,14 +19027,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 5812,
+    "ms": 5172,
     "rc": 12,
     "timeout": false,
     "pdf": true,
     "pages": 43
    },
    "preview": {
-    "ms": 1873,
+    "ms": 2011,
     "rc": 0,
     "timeout": false,
     "bytes": 3632294
@@ -19122,14 +19122,14 @@
    "cls": "article",
    "tags": [],
    "tex": {
-    "ms": 7555,
+    "ms": 6943,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 80
    },
    "preview": {
-    "ms": 2265,
+    "ms": 1547,
     "rc": 0,
     "timeout": false,
     "bytes": 3225671
@@ -22165,7 +22165,7 @@
      "graphics": 0
     },
     "preview": {
-     "headings": 56,
+     "headings": 55,
      "displays": 18,
      "captions": 2,
      "items": 42,
@@ -22177,9 +22177,9 @@
     "pdf_images": 0
    },
    "struct": {
-    "score": 0.9955357142857143,
+    "score": 1,
     "parts": {
-     "headings": 0.9821428571428571,
+     "headings": 1,
      "displays": 1,
      "captions": 1,
      "items": 1
@@ -22201,14 +22201,14 @@
    "cls": "revtex4-2",
    "tags": [],
    "tex": {
-    "ms": 2729,
+    "ms": 3363,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 30
    },
    "preview": {
-    "ms": 1589,
+    "ms": 1743,
     "rc": 0,
     "timeout": false,
     "bytes": 3880197
@@ -22390,14 +22390,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 9655,
+    "ms": 13966,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 32
    },
    "preview": {
-    "ms": 1856,
+    "ms": 1693,
     "rc": 0,
     "timeout": false,
     "bytes": 2567665
@@ -22581,14 +22581,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 24012,
+    "ms": 25343,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 58
    },
    "preview": {
-    "ms": 2369,
+    "ms": 2668,
     "rc": 0,
     "timeout": false,
     "bytes": 8089858
@@ -24748,15 +24748,15 @@
    "counts": {
     "source": {
      "headings": 38,
-     "displays": 76,
+     "displays": 74,
      "captions": 33,
      "items": 4,
      "frames": 0,
-     "tikz": 2,
+     "tikz": 1,
      "graphics": 29
     },
     "preview": {
-     "headings": 39,
+     "headings": 38,
      "displays": 74,
      "captions": 33,
      "items": 4,
@@ -24768,10 +24768,10 @@
     "pdf_images": 51
    },
    "struct": {
-    "score": 0.9870107962213226,
+    "score": 1,
     "parts": {
-     "headings": 0.9743589743589743,
-     "displays": 0.9736842105263158,
+     "headings": 1,
+     "displays": 1,
      "captions": 1,
      "items": 1
     }
@@ -24794,14 +24794,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 6220,
+    "ms": 6347,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 15
    },
    "preview": {
-    "ms": 1547,
+    "ms": 1391,
     "rc": 0,
     "timeout": false,
     "bytes": 10893912
@@ -25248,14 +25248,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 3122,
+    "ms": 3964,
     "rc": 12,
     "timeout": false,
     "pdf": true,
     "pages": 5
    },
    "preview": {
-    "ms": 1332,
+    "ms": 953,
     "rc": 0,
     "timeout": false,
     "bytes": 555851
@@ -25290,13 +25290,13 @@
    },
    "counts": {
     "source": {
-     "headings": 5,
-     "displays": 4,
-     "captions": 30,
+     "headings": 0,
+     "displays": 1,
+     "captions": 4,
      "items": 0,
      "frames": 0,
      "tikz": 0,
-     "graphics": 28
+     "graphics": 4
     },
     "preview": {
      "headings": 0,
@@ -25311,22 +25311,22 @@
     "pdf_images": 3
    },
    "struct": {
-    "score": 0.12777777777777777,
+    "score": 1,
     "parts": {
-     "headings": 0,
-     "displays": 0.25,
-     "captions": 0.13333333333333333,
+     "headings": null,
+     "displays": 1,
+     "captions": 1,
      "items": null
     }
    },
    "visual": {
-    "score": 0.14285714285714285,
+    "score": 1,
     "parts": {
      "tikz": null,
-     "graphics": 0.14285714285714285
+     "graphics": 1
     }
    },
-   "pass": false
+   "pass": true
   },
   {
    "id": "A056",
@@ -25337,14 +25337,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 4391,
+    "ms": 4824,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 8
    },
    "preview": {
-    "ms": 1242,
+    "ms": 1192,
     "rc": 0,
     "timeout": false,
     "bytes": 602785
@@ -25508,14 +25508,14 @@
    "cls": "revtex4-2",
    "tags": [],
    "tex": {
-    "ms": 3413,
+    "ms": 2950,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 13
    },
    "preview": {
-    "ms": 1303,
+    "ms": 1257,
     "rc": 0,
     "timeout": false,
     "bytes": 1456690
@@ -26169,14 +26169,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 4342,
+    "ms": 5188,
     "rc": 12,
     "timeout": false,
     "pdf": true,
     "pages": 15
    },
    "preview": {
-    "ms": 1350,
+    "ms": 1098,
     "rc": 0,
     "timeout": false,
     "bytes": 844401
@@ -28644,14 +28644,14 @@
    "cls": "revtex4-2",
    "tags": [],
    "tex": {
-    "ms": 1972,
+    "ms": 1941,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 11
    },
    "preview": {
-    "ms": 996,
+    "ms": 995,
     "rc": 0,
     "timeout": false,
     "bytes": 535761
@@ -28958,14 +28958,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 8137,
+    "ms": 7702,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 31
    },
    "preview": {
-    "ms": 1296,
+    "ms": 1552,
     "rc": 0,
     "timeout": false,
     "bytes": 4356690
@@ -29151,14 +29151,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 7598,
+    "ms": 7997,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 23
    },
    "preview": {
-    "ms": 1849,
+    "ms": 1851,
     "rc": 0,
     "timeout": false,
     "bytes": 1492802
@@ -29714,14 +29714,14 @@
    "cls": "aastex631",
    "tags": [],
    "tex": {
-    "ms": 2710,
+    "ms": 2919,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 76
    },
    "preview": {
-    "ms": 1537,
+    "ms": 1983,
     "rc": 0,
     "timeout": false,
     "bytes": 3969211
@@ -30455,14 +30455,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 5646,
+    "ms": 5965,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 9
    },
    "preview": {
-    "ms": 1449,
+    "ms": 1594,
     "rc": 0,
     "timeout": false,
     "bytes": 653608
@@ -30748,14 +30748,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 7356,
+    "ms": 8109,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 6
    },
    "preview": {
-    "ms": 1155,
+    "ms": 1276,
     "rc": 0,
     "timeout": false,
     "bytes": 658709
@@ -31101,14 +31101,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 7658,
+    "ms": 7711,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 20
    },
    "preview": {
-    "ms": 1575,
+    "ms": 1519,
     "rc": 0,
     "timeout": false,
     "bytes": 1220475
@@ -31534,14 +31534,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 6749,
+    "ms": 7207,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 12
    },
    "preview": {
-    "ms": 1631,
+    "ms": 1512,
     "rc": 0,
     "timeout": false,
     "bytes": 1124540
@@ -32037,14 +32037,14 @@
    "cls": "cas-sc",
    "tags": [],
    "tex": {
-    "ms": 16421,
+    "ms": 16123,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 29
    },
    "preview": {
-    "ms": 1326,
+    "ms": 1534,
     "rc": 0,
     "timeout": false,
     "bytes": 3077276
@@ -32182,14 +32182,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 3454,
+    "ms": 4348,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 3
    },
    "preview": {
-    "ms": 823,
+    "ms": 2145,
     "rc": 0,
     "timeout": false,
     "bytes": 414373
@@ -32305,14 +32305,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 8026,
+    "ms": 9047,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 39
    },
    "preview": {
-    "ms": 1748,
+    "ms": 1920,
     "rc": 0,
     "timeout": false,
     "bytes": 1257400
@@ -32531,14 +32531,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 5746,
+    "ms": 5612,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 8
    },
    "preview": {
-    "ms": 968,
+    "ms": 1316,
     "rc": 0,
     "timeout": false,
     "bytes": 1148827
@@ -32665,14 +32665,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 10903,
+    "ms": 11040,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 21
    },
    "preview": {
-    "ms": 1674,
+    "ms": 1847,
     "rc": 0,
     "timeout": false,
     "bytes": 2628748
@@ -33499,14 +33499,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 16672,
+    "ms": 17223,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 48
    },
    "preview": {
-    "ms": 1850,
+    "ms": 1924,
     "rc": 0,
     "timeout": false,
     "bytes": 2073300
@@ -34962,7 +34962,7 @@
      "graphics": 2
     },
     "preview": {
-     "headings": 29,
+     "headings": 28,
      "displays": 104,
      "captions": 6,
      "items": 17,
@@ -34974,9 +34974,9 @@
     "pdf_images": 0
    },
    "struct": {
-    "score": 0.9913793103448276,
+    "score": 1,
     "parts": {
-     "headings": 0.9655172413793104,
+     "headings": 1,
      "displays": 1,
      "captions": 1,
      "items": 1
@@ -35001,14 +35001,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 12016,
+    "ms": 11687,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 21
    },
    "preview": {
-    "ms": 1914,
+    "ms": 1397,
     "rc": 0,
     "timeout": false,
     "bytes": 1278294
@@ -35642,14 +35642,14 @@
     "tikz"
    ],
    "tex": {
-    "ms": 5023,
+    "ms": 4932,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 20
    },
    "preview": {
-    "ms": 1630,
+    "ms": 1496,
     "rc": 0,
     "timeout": false,
     "bytes": 2282734
@@ -36347,14 +36347,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 4554,
+    "ms": 3959,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 12
    },
    "preview": {
-    "ms": 1274,
+    "ms": 1175,
     "rc": 0,
     "timeout": false,
     "bytes": 1257434
@@ -36942,14 +36942,14 @@
    "cls": "revtex4-1",
    "tags": [],
    "tex": {
-    "ms": 2781,
+    "ms": 2773,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 11
    },
    "preview": {
-    "ms": 1001,
+    "ms": 1408,
     "rc": 0,
     "timeout": false,
     "bytes": 1317851
@@ -37512,14 +37512,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 6459,
+    "ms": 6830,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 32
    },
    "preview": {
-    "ms": 1439,
+    "ms": 1369,
     "rc": 0,
     "timeout": false,
     "bytes": 1552863
@@ -37806,14 +37806,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 5853,
+    "ms": 6889,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 26
    },
    "preview": {
-    "ms": 1603,
+    "ms": 2043,
     "rc": 0,
     "timeout": false,
     "bytes": 1218746
@@ -38705,9 +38705,9 @@
    "counts": {
     "source": {
      "headings": 21,
-     "displays": 21,
+     "displays": 29,
      "captions": 7,
-     "items": 0,
+     "items": 2,
      "frames": 0,
      "tikz": 3,
      "graphics": 9
@@ -38725,12 +38725,12 @@
     "pdf_images": 1
    },
    "struct": {
-    "score": 1,
+    "score": 0.6810344827586207,
     "parts": {
      "headings": 1,
-     "displays": 1,
+     "displays": 0.7241379310344828,
      "captions": 1,
-     "items": null
+     "items": 0
     }
    },
    "visual": {
@@ -38751,14 +38751,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 8344,
+    "ms": 8009,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 37
    },
    "preview": {
-    "ms": 1498,
+    "ms": 1717,
     "rc": 0,
     "timeout": false,
     "bytes": 1851020
@@ -39214,14 +39214,14 @@
    "cls": "elsarticle",
    "tags": [],
    "tex": {
-    "ms": 4418,
+    "ms": 4401,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 55
    },
    "preview": {
-    "ms": 1678,
+    "ms": 1374,
     "rc": 0,
     "timeout": false,
     "bytes": 2332680
@@ -39519,14 +39519,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 21549,
+    "ms": 21124,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 33
    },
    "preview": {
-    "ms": 1013,
+    "ms": 1238,
     "rc": 0,
     "timeout": false,
     "bytes": 741058
@@ -39960,14 +39960,14 @@
     "xelatex"
    ],
    "tex": {
-    "ms": 9015,
+    "ms": 8653,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 30
    },
    "preview": {
-    "ms": 1009,
+    "ms": 1384,
     "rc": 0,
     "timeout": false,
     "bytes": 2298709
@@ -40154,14 +40154,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 6942,
+    "ms": 6607,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 13
    },
    "preview": {
-    "ms": 928,
+    "ms": 968,
     "rc": 0,
     "timeout": false,
     "bytes": 1298182
@@ -40222,14 +40222,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 5767,
+    "ms": 7346,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 39
    },
    "preview": {
-    "ms": 2091,
+    "ms": 1814,
     "rc": 0,
     "timeout": false,
     "bytes": 4267354
@@ -40483,14 +40483,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 75774,
+    "ms": 76963,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 30
    },
    "preview": {
-    "ms": 1596,
+    "ms": 1668,
     "rc": 0,
     "timeout": false,
     "bytes": 7621137
@@ -40584,14 +40584,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 4824,
+    "ms": 5057,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 23
    },
    "preview": {
-    "ms": 1220,
+    "ms": 1447,
     "rc": 0,
     "timeout": false,
     "bytes": 1463453
@@ -40937,14 +40937,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 8684,
+    "ms": 9099,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 36
    },
    "preview": {
-    "ms": 1702,
+    "ms": 1824,
     "rc": 0,
     "timeout": false,
     "bytes": 1565307
@@ -41231,14 +41231,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 4580,
+    "ms": 4650,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 36
    },
    "preview": {
-    "ms": 1170,
+    "ms": 1145,
     "rc": 0,
     "timeout": false,
     "bytes": 574312
@@ -41400,14 +41400,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 34090,
+    "ms": 35625,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 42
    },
    "preview": {
-    "ms": 1410,
+    "ms": 1562,
     "rc": 0,
     "timeout": false,
     "bytes": 13703586
@@ -41447,7 +41447,7 @@
      "graphics": 20
     },
     "preview": {
-     "headings": 46,
+     "headings": 45,
      "displays": 133,
      "captions": 19,
      "items": 0,
@@ -41459,9 +41459,9 @@
     "pdf_images": 20
    },
    "struct": {
-    "score": 0.976086956521739,
+    "score": 0.9833333333333334,
     "parts": {
-     "headings": 0.9782608695652174,
+     "headings": 1,
      "displays": 1,
      "captions": 0.95,
      "items": null
@@ -41485,14 +41485,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 5166,
+    "ms": 7257,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 7
    },
    "preview": {
-    "ms": 1706,
+    "ms": 1109,
     "rc": 0,
     "timeout": false,
     "bytes": 660535
@@ -41608,14 +41608,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 26968,
+    "ms": 30741,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 16
    },
    "preview": {
-    "ms": 1385,
+    "ms": 1571,
     "rc": 0,
     "timeout": false,
     "bytes": 3590852
@@ -43555,7 +43555,7 @@
      "captions": 13,
      "items": 7,
      "frames": 0,
-     "tikz": 19,
+     "tikz": 12,
      "graphics": 3
     },
     "preview": {
@@ -43599,14 +43599,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 7520,
+    "ms": 8204,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 46
    },
    "preview": {
-    "ms": 2542,
+    "ms": 1996,
     "rc": 0,
     "timeout": false,
     "bytes": 4730137
@@ -43852,14 +43852,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 4386,
+    "ms": 5164,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 6
    },
    "preview": {
-    "ms": 876,
+    "ms": 1356,
     "rc": 0,
     "timeout": false,
     "bytes": 685421
@@ -43975,14 +43975,14 @@
    "cls": "article",
    "tags": [],
    "tex": {
-    "ms": 2897,
+    "ms": 3206,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 19
    },
    "preview": {
-    "ms": 903,
+    "ms": 896,
     "rc": 0,
     "timeout": false,
     "bytes": 708822
@@ -44057,14 +44057,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 3899,
+    "ms": 3777,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 13
    },
    "preview": {
-    "ms": 1326,
+    "ms": 1182,
     "rc": 0,
     "timeout": false,
     "bytes": 1174622
@@ -44366,14 +44366,14 @@
     "bib"
    ],
    "tex": {
-    "ms": 3919,
+    "ms": 4436,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 7
    },
    "preview": {
-    "ms": 1037,
+    "ms": 977,
     "rc": 0,
     "timeout": false,
     "bytes": 1221561
@@ -44572,14 +44572,14 @@
     "pgfplots"
    ],
    "tex": {
-    "ms": 4947,
+    "ms": 4853,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 22
    },
    "preview": {
-    "ms": 1501,
+    "ms": 1270,
     "rc": 0,
     "timeout": false,
     "bytes": 1203935
@@ -44714,14 +44714,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 27166,
+    "ms": 27527,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 73
    },
    "preview": {
-    "ms": 3266,
+    "ms": 3432,
     "rc": 0,
     "timeout": false,
     "bytes": 6633846
@@ -47603,14 +47603,14 @@
     "bbl"
    ],
    "tex": {
-    "ms": 4877,
+    "ms": 4978,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 109
    },
    "preview": {
-    "ms": 1818,
+    "ms": 1956,
     "rc": 0,
     "timeout": false,
     "bytes": 972977
@@ -49670,14 +49670,14 @@
    "cls": "article",
    "tags": [],
    "tex": {
-    "ms": 3077,
+    "ms": 3384,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 61
    },
    "preview": {
-    "ms": 1285,
+    "ms": 1833,
     "rc": 0,
     "timeout": false,
     "bytes": 4423937
@@ -49739,14 +49739,14 @@
     "xelatex"
    ],
    "tex": {
-    "ms": 133974,
+    "ms": 169381,
     "rc": 12,
     "timeout": false,
     "pdf": true,
     "pages": 8
    },
    "preview": {
-    "ms": 587,
+    "ms": 622,
     "rc": 0,
     "timeout": false,
     "bytes": 401828
@@ -49813,14 +49813,14 @@
     "beamer"
    ],
    "tex": {
-    "ms": 7953,
+    "ms": 8363,
     "rc": 12,
     "timeout": false,
     "pdf": true,
     "pages": 18
    },
    "preview": {
-    "ms": 642,
+    "ms": 889,
     "rc": 0,
     "timeout": false,
     "bytes": 413751
@@ -49887,14 +49887,14 @@
     "beamer"
    ],
    "tex": {
-    "ms": 4289,
+    "ms": 4997,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 7
    },
    "preview": {
-    "ms": 610,
+    "ms": 664,
     "rc": 0,
     "timeout": false,
     "bytes": 408875
@@ -49985,7 +49985,7 @@
      "displays": 3,
      "captions": 0,
      "items": 8,
-     "frames": 6,
+     "frames": 7,
      "tikz": 0,
      "graphics": 0
     },
@@ -50002,13 +50002,13 @@
     "pdf_images": 1
    },
    "struct": {
-    "score": 0.9523809523809524,
+    "score": 1,
     "parts": {
      "headings": null,
      "displays": 1,
      "captions": null,
      "items": 1,
-     "frames": 0.8571428571428571
+     "frames": 1
     }
    },
    "visual": {
@@ -50029,14 +50029,14 @@
     "beamer"
    ],
    "tex": {
-    "ms": 4699,
+    "ms": 5478,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 11
    },
    "preview": {
-    "ms": 698,
+    "ms": 655,
     "rc": 0,
     "timeout": false,
     "bytes": 400493
@@ -50068,7 +50068,7 @@
      "graphics": 0
     },
     "preview": {
-     "headings": 3,
+     "headings": 2,
      "displays": 0,
      "captions": 1,
      "items": 8,
@@ -50080,9 +50080,9 @@
     "pdf_images": 0
    },
    "struct": {
-    "score": 0.9166666666666666,
+    "score": 1,
     "parts": {
-     "headings": 0.6666666666666666,
+     "headings": 1,
      "displays": null,
      "captions": 1,
      "items": 1,
@@ -50108,14 +50108,14 @@
     "xelatex"
    ],
    "tex": {
-    "ms": 4031,
+    "ms": 6174,
     "rc": 12,
     "timeout": false,
     "pdf": true,
     "pages": 12
    },
    "preview": {
-    "ms": 610,
+    "ms": 599,
     "rc": 0,
     "timeout": false,
     "bytes": 397265
@@ -50158,7 +50158,7 @@
      "displays": 0,
      "captions": 0,
      "items": 10,
-     "frames": 8,
+     "frames": 9,
      "tikz": 0,
      "graphics": 0
     },
@@ -50175,13 +50175,13 @@
     "pdf_images": 0
    },
    "struct": {
-    "score": 0.9629629629629629,
+    "score": 1,
     "parts": {
      "headings": 1,
      "displays": null,
      "captions": null,
      "items": 1,
-     "frames": 0.8888888888888888
+     "frames": 1
     }
    },
    "visual": {
@@ -50202,14 +50202,14 @@
     "beamer"
    ],
    "tex": {
-    "ms": 11960,
+    "ms": 12149,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 15
    },
    "preview": {
-    "ms": 584,
+    "ms": 657,
     "rc": 0,
     "timeout": false,
     "bytes": 407820
@@ -50349,7 +50349,7 @@
      "graphics": 0
     },
     "preview": {
-     "headings": 4,
+     "headings": 3,
      "displays": 0,
      "captions": 0,
      "items": 4,
@@ -50361,9 +50361,9 @@
     "pdf_images": 5
    },
    "struct": {
-    "score": 0.9166666666666666,
+    "score": 1,
     "parts": {
-     "headings": 0.75,
+     "headings": 1,
      "displays": null,
      "captions": null,
      "items": 1,
@@ -50389,13 +50389,13 @@
     "xelatex"
    ],
    "tex": {
-    "ms": 904,
+    "ms": 1179,
     "rc": 12,
     "timeout": false,
     "pdf": false
    },
    "preview": {
-    "ms": 651,
+    "ms": 646,
     "rc": 0,
     "timeout": false,
     "bytes": 400959
@@ -50431,14 +50431,14 @@
     "xelatex"
    ],
    "tex": {
-    "ms": 111336,
+    "ms": 141989,
     "rc": 12,
     "timeout": false,
     "pdf": true,
     "pages": 6
    },
    "preview": {
-    "ms": 585,
+    "ms": 613,
     "rc": 0,
     "timeout": false,
     "bytes": 415798
@@ -50500,14 +50500,14 @@
     "beamer"
    ],
    "tex": {
-    "ms": 2282,
+    "ms": 2774,
     "rc": 0,
     "timeout": false,
     "pdf": true,
     "pages": 4
    },
    "preview": {
-    "ms": 577,
+    "ms": 617,
     "rc": 0,
     "timeout": false,
     "bytes": 404568
@@ -50521,13 +50521,13 @@
    },
    "counts": {
     "source": {
-     "headings": 8,
-     "displays": 6,
-     "captions": 9,
-     "items": 10,
-     "frames": 11,
+     "headings": 2,
+     "displays": 2,
+     "captions": 0,
+     "items": 3,
+     "frames": 3,
      "tikz": 0,
-     "graphics": 7
+     "graphics": 0
     },
     "preview": {
      "headings": 2,
@@ -50542,13 +50542,13 @@
     "pdf_images": 1
    },
    "struct": {
-    "score": 0.2312121212121212,
+    "score": 1,
     "parts": {
-     "headings": 0.25,
-     "displays": 0.3333333333333333,
-     "captions": 0,
-     "items": 0.3,
-     "frames": 0.2727272727272727
+     "headings": 1,
+     "displays": 1,
+     "captions": null,
+     "items": 1,
+     "frames": 1
     }
    },
    "visual": {

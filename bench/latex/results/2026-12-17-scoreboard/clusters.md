@@ -1,29 +1,29 @@
 # Failure clusters (2026-12-17)
 
-88 of 108 typeset documents fail. Each cluster: how many failing documents have it, and a few examples. A document is in several.
+87 of 108 typeset documents fail. Each cluster: how many failing documents have it, and a few examples. A document is in several.
 
 | cluster | failing docs | examples |
 |---|---|---|
 | text below bar | 79 | A001: dice 0.79, missing 6 gnsl ref nsf 8; A002: dice 0.76, missing sr schi figure m2 schn; A004: dice 0.68, missing xi di ln π04 rn; A005: dice 0.74, missing gm γ1 γ2 gk tm |
-| visual: tikz | 32 | A002: 57 pictures, 19 in the preview; A003: 1 pictures, 0 in the preview; A004: 11 pictures, 0 in the preview; A005: 1 pictures, 0 in the preview |
-| command: affiliation | 24 | A019; A029; A043; A047 |
+| visual: tikz | 31 | A002: 57 pictures, 19 in the preview; A003: 1 pictures, 0 in the preview; A004: 11 pictures, 0 in the preview; A005: 1 pictures, 0 in the preview |
+| command: affiliation | 23 | A019; A029; A043; A047 |
 | not-rendered: tikzpicture (\par isn't drawn by the preview yet) | 13 | A002; A003; A005; A006 |
 | command: resizebox | 12 | A001; A026; A028; A036 |
 | math: (KaTeX) | 12 | A002:  \begin{array}{c@{\quad }l} \begin{array}{c} 3 \\ 1 \\ 2 \\ ; A002:  \begin{array}{c@{\quad }l} \begin{array}{c} 1 \\ 3 \\ 2 \\ ; A002:  \begin{array}{c@{\quad }l} \begin{array}{c} 2 \\ 1 \\ 3 \\ ; A002:  \begin{array}{c@{\quad }l} \begin{array}{c} 2 \\ 3 \\ 1 \\  |
 | command: space | 12 | A003; A009; A029; A053 |
 | environment: subfigure | 11 | A001; A002; A005; A026 |
-| visual: graphics | 11 | A028: 89 graphics (60 PDF images), 46 in the preview; A037: 6 graphics (6 PDF images), 0 in the preview; A043: 27 graphics (45 PDF images), 21 in the preview; A055: 28 graphics (3 PDF images), 4 in the preview |
+| visual: graphics | 10 | A028: 89 graphics (60 PDF images), 46 in the preview; A037: 6 graphics (6 PDF images), 0 in the preview; A043: 27 graphics (45 PDF images), 21 in the preview; A057: 2 graphics (3 PDF images), 1 in the preview |
 | command: spacefactor | 10 | A029; A053; A054; A057 |
 | command: multirow | 9 | A001; A027; A028; A036 |
-| struct: captions | 9 | A037: 10 in the source, 0 in the preview; A042: 17 in the source, 13 in the preview; A043: 6 in the source, 4 in the preview; A048: 15 in the source, 10 in the preview |
 | environment: algorithm | 8 | A001; A003; A005; A020 |
 | command: addlinespace | 8 | A025; A026; A028; A038 |
 | mathcommand: mbox | 7 | A005; A009; A015; A020 |
-| struct: displays | 7 | A012: 170 in the source, 189 in the preview; A037: 1 in the source, 0 in the preview; A051: 2 in the source, 198 in the preview; A055: 4 in the source, 1 in the preview |
 | command: multicolumn | 7 | A025; A043; A061; A065 |
+| struct: captions | 7 | A037: 10 in the source, 0 in the preview; A042: 17 in the source, 13 in the preview; A043: 6 in the source, 4 in the preview; A048: 15 in the source, 10 in the preview |
 | environment: subequations | 7 | A045; A047; A049; A074 |
 | environment: acknowledgments | 7 | A047; A061; A063; A065 |
 | environment: algorithmic | 6 | A001; A005; A020; A029 |
+| struct: displays | 6 | A012: 170 in the source, 189 in the preview; A037: 1 in the source, 0 in the preview; A051: 2 in the source, 198 in the preview; A061: 21 in the source, 17 in the preview |
 | struct: items | 6 | A029: 1 in the source, 0 in the preview; A037: 8 in the source, 0 in the preview; A042: 1 in the source, 0 in the preview; A048: 1 in the source, 0 in the preview |
 | mathcommand: ensuremath | 6 | A049; A053; A064; A066 |
 | mathcommand: node | 5 | A004; A028; A045; A053 |
@@ -44,7 +44,6 @@
 | environment: keyword | 4 | A008; A019; A060; A088 |
 | command: sep | 4 | A008; A019; A060; A088 |
 | command: text | 4 | A017; A050; A079; A089 |
-| struct: headings | 4 | A037: 25 in the source, 0 in the preview; A055: 5 in the source, 0 in the preview; B006: 3 in the source, 4 in the preview; B009: 8 in the source, 2 in the preview |
 | environment: widetext | 4 | A047; A057; A070; A071 |
 | command: mnras | 4 | A061; A064; A065; A066 |
 | command: nat | 4 | A061; A063; A065; A066 |
@@ -79,7 +78,6 @@
 | command: araa | 3 | A064; A065; A066 |
 | command: apjs | 3 | A064; A065; A066 |
 | environment: theorem | 3 | A092; B003; B006 |
-| struct: frames | 3 | B003: 6 in the source, 7 in the preview; B005: 8 in the source, 9 in the preview; B009: 11 in the source, 3 in the preview |
 | not-rendered: tikzpicture (an option the preview doesn't draw: baseline) | 2 | A002; A028 |
 | mathcommand: xspace | 2 | A004; A076 |
 | command: xspace | 2 | A004; A073 |
@@ -461,6 +459,7 @@
 | command: IEEEauthorblockA | 1 | A037 |
 | environment: @IEEEauthorhalign | 1 | A037 |
 | command: and | 1 | A037 |
+| struct: headings | 1 | A037: 25 in the source, 0 in the preview |
 | image: figures/scheme.pdf | 1 | A038 |
 | image: figures/traffic_decorr.pdf | 1 | A038 |
 | image: figures/loss_etth_combined.pdf | 1 | A038 |
@@ -635,10 +634,6 @@
 | command: acute | 1 | A053 |
 | command: textasciiacute | 1 | A053 |
 | command: imath | 1 | A053 |
-| image: Figures/fig1final.pdf | 1 | A055 |
-| image: Figures/3DDiffusion.pdf | 1 | A055 |
-| image: Figures/Combined-Diffusion.pdf | 1 | A055 |
-| image: Figures/figure-3-revised.pdf | 1 | A055 |
 | toolarge: this block is too large (2217 KiB, over 2048 KiB) | 1 | A057 |
 | image: Fig_2.pdf | 1 | A057 |
 | command: citenum | 1 | A057 |
