@@ -59,11 +59,6 @@
   "owner": "Sage kernel",
   "reason": "Primes()[a:b] of an open-ended or negative slice: an unsupported form (an infinite list), not a cap"
  },
- "lib/sage_all.py :: QuadraticForm.is_positive_definite :: raise NotImplementedError(\"positivity requires an ordered base ring\") #0": {
-  "class": "coverage",
-  "owner": "number theory",
-  "reason": "Positive definiteness is undefined over finite fields."
- },
  "lib/sage_all.py :: Rational._sqrt_prec :: if prec > _SQRT_MAX_PREC: #0": {
   "class": "3",
   "owner": "real/rational arithmetic",
