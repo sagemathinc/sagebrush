@@ -93,14 +93,15 @@ export class HistoryRecorder {
   close() {
     if (this.closed) return;
     this.closed = true;
+    this.input?.close();
     this.reset();
     this.off?.();
     this.afterSave?.();
     this.page.removeEventListener?.("pagehide", this.hide);
   }
   flush() { return this.run("flush"); }
-  seal() { return this.run("seal"); }
-  hasUnsealed() { return this.open.length > 0 || this.fresh().length > 0; }
+  seal() { this.input?.flush(); return this.run("seal"); }
+  hasUnsealed() { return !!this.input?.rec || this.open.length > 0 || this.fresh().length > 0; }
   // Discard supplies its existing deadline. A switch has its own save allowance.
   async waitForSave(deadline) {
     const s = this.store;
@@ -117,6 +118,8 @@ export class HistoryRecorder {
   async retire() {
     if (this.closed) return;
     if (!this.writable()) return this.close();
+    this.input?.flush();
+    this.input?.close();
     this.off?.(); this.off = null;
     this.page.removeEventListener?.("pagehide", this.hide);
     this.reset();
