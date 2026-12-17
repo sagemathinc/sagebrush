@@ -5828,6 +5828,76 @@ class RealIntervalField_:
         """
         return False
 
+    def has_coerce_map_from(self, S):
+        """Whether S coerces into this interval field, as Sage 10.10 decides it: an
+        interval field of at least this precision, ZZ, QQ, Python's int, AA and number
+        fields embedded in the reals; never a floating-point field (its elements are not
+        intervals), Python's float, complex or bool, or a ring in variables. What these
+        rules don't decide is refused (NotImplementedError), never guessed.
+
+        EXAMPLES::
+
+            sage: RIF.has_coerce_map_from(RealIntervalField(100)), RIF.has_coerce_map_from(RealIntervalField(30))
+            (True, False)
+            sage: RIF.has_coerce_map_from(QQ), RIF.has_coerce_map_from(RR), RIF.has_coerce_map_from(AA)
+            (True, False, True)
+
+        A number field is refused for now (Sage: True for QuadraticField(2) and for a real
+        field without an embedding, False for CyclotomicField(1) and (2))::
+
+            sage: try:  # sagebrush only
+            ....:     RIF.has_coerce_map_from(QuadraticField(2, 'a'))
+            ....: except NotImplementedError:
+            ....:     print("refused")
+            refused
+        """
+        sa = _sa()
+        if isinstance(S, RealIntervalField_):
+            return S._prec >= self._prec
+        if isinstance(S, type):
+            return S is int
+        if S is sa.ZZ or S is sa.QQ:
+            return True
+        t = type(S).__name__
+        if t == "_AlgebraicRealField":
+            return True
+        if t == "_AlgebraicField":
+            return False
+        if t == "NumberField_absolute":
+            # (Sage's rule for number fields into the interval fields isn't RR's: a real field
+            # without an embedding coerces, the cyclotomic fields of order 1 and 2 don't, and
+            # the elements need a certified enclosure this field's constructor doesn't give)
+            raise NotImplementedError("whether %s coerces into %s is not known in sagebrush yet" % (S, self))
+        r = str(S)
+        if r.startswith(("Real Field", "Real Double Field", "Complex Field", "Complex Double Field",
+                         "Complex Interval Field", "Symbolic Ring")):
+            return False
+        try:
+            if S.characteristic() != 0:
+                return False
+        except Exception:
+            pass
+        import _parents
+        if _parents._in_variables_(S):
+            return False
+        raise NotImplementedError("whether %s coerces into %s is not known in sagebrush yet" % (S, self))
+
+    def coerce(self, x):
+        """x in this interval field when its parent coerces in, else TypeError.
+
+        EXAMPLES::
+
+            sage: RIF.coerce(1/3)
+            0.3333333333333334?
+        """
+        import _parents
+        P = _parents.parent_of(x)
+        if P is self or self == P:
+            return x
+        if not self.has_coerce_map_from(P):
+            raise TypeError("no canonical coercion from %s to %s" % (P, self))
+        return self(x)
+
     def pi(self):
         """An interval containing pi.
 
