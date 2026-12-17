@@ -382,6 +382,29 @@ def _infinite_relation(kind, a, b):
     return {"<": sa < sb, "<=": sa < sb, ">": sa > sb, ">=": sa > sb}[kind]
 
 
+def _costly_const(v, _limit=200):
+    """Whether deciding the constant v's sign could expand it: a power with
+    an integer exponent above 12 inside it (the whole power is handled by
+    its base), or more than _limit nodes; _nonzero_proved leaves it
+    undecided rather than wait (1 + (pi + 1/3)^2000, ((1 + cos(1/3) +
+    I*sin(1/3))^20 - 1: const_sign's fallback simplifies them in full)."""
+    if len(v._s) > 20 * _limit:
+        return True
+    todo, seen = [v._s], 0
+    while todo:
+        s = todo.pop()
+        seen += 1
+        if seen > _limit:
+            return True
+        op = _call("operator", s)
+        if op[0] == "pow":
+            m = _re.match(r"^n-?([0-9]+)/1;$", op[2])
+            if m and int(m.group(1)) > 12:
+                return True
+        todo.extend(t for t in op[1:] if isinstance(t, str) and t)
+    return False
+
+
 def _nonzero_proved(v):
     """Whether v is proved nonzero, without expanding it: a power with a
     positive integer exponent of a nonzero base, a constant (a product of
@@ -397,8 +420,8 @@ def _nonzero_proved(v):
     if op[0] == "mul" and not v.variables():
         return all(_nonzero_proved(Expression(t)) for t in op[1:])
     if not v.variables():
-        if "c?" in v._s:
-            return False
+        if "c?" in v._s or _costly_const(v):
+            return False   # (undecided: const_sign's fallback could expand it, for minutes)
         try:
             sg = _call("const_sign", v._s)[0]
             if sg == "":
@@ -1213,6 +1236,15 @@ class Expression:
             sage: ((1 + x^2)/x^2).subs({x^2: (y + 1)^2000})  # sagebrush only
             ((y + 1)^2000 + 1)/(y + 1)^2000
             sage: v = (abs(y) - y)*(abs(y) + y); (1/x^2).subs({x^2: v})
+            x^(-2)
+
+        Nor where proving the value nonzero would mean expanding it (left
+        undecided, as Sage leaves it, in milliseconds)::
+
+            sage: ((1 + x^2)/x^2).subs({x^2: 1 + (y + pi)^2000})  # sagebrush only (Sage prints the sum pi + y)
+            ((y + pi)^2000 + 2)/x^2
+            sage: var('z'); (1/x^2).subs({x^2: (1 + cos(y) + I*sin(y) + cos(z) + I*sin(z))^20 - 1})
+            z
             x^(-2)
         """
         pairs = []
