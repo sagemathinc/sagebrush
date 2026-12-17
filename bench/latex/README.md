@@ -136,10 +136,11 @@ A corpus entry's forms (`run.mjs`, `source()`):
 - **struct**: headings, displays (environments, `\[`, `$$`), captions, list items and beamer frames, counted in the source and in the preview;
 - **visual**: TikZ pictures and included graphics (the CLI shows an image file as a placeholder, counted as present and reported apart).
 
-A document passes with all four (text >= 0.85, struct >= 0.9, visual >= 0.8). `clusters.md` groups the failures by check's problems and by the parts below their bar; `clusters-by-slice.md` sorts them by owner. Run it on a spot VM (`--jobs 10` on 16 cores takes about 4 minutes), not on a shared host:
+Each cached archive is checked against its pinned sha256 first, and a TeX run that times out or makes no fresh PDF leaves the document out of the rates. A document passes with all four (text >= 0.85, struct >= 0.9, visual >= 0.8). `clusters.md` groups the failures by check's problems and by the parts below their bar; `clusters-by-slice.md` sorts them by owner. Run it on a spot VM (`--jobs 10` on 16 cores takes about 4 minutes), not on a shared host:
 
 ```sh
 node bench/latex/corpus-build.mjs --from 2026-10-05 --until 2026-10-09   # the arXiv part, into corpus-cache/arxiv
 node bench/latex/scoreboard.mjs --jobs 10 --out bench/latex/results/<date>-scoreboard
+node bench/latex/scoreboard.mjs --self-test     # its counting rules on small cases
 ```
 

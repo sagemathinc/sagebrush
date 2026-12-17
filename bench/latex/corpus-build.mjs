@@ -37,10 +37,11 @@ const OK_LICENSES = new Map([
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let last = 0;
-async function polite(url) {
-  const wait = last + 3000 - Date.now(); if (wait > 0) await sleep(wait);
-  last = Date.now();
+// (every request, a retry too, at least `gap` ms after the one before: 3 s for arXiv)
+async function polite(url, gap = 3000) {
   for (let k = 0; k < 4; k++) {
+    const wait = last + gap - Date.now(); if (wait > 0) await sleep(wait);
+    last = Date.now();
     const r = await fetch(url, { headers: { "User-Agent": UA } });
     if (r.status === 503) { await sleep(Number(r.headers.get("retry-after") ?? 10) * 1000); continue; }
     if (!r.ok) throw new Error(`${r.status} ${url}`);
@@ -133,13 +134,22 @@ for (const [field, , , n] of FIELDS) {
   mine.sort((a, b) => pri(a) - pri(b) || order(a.id).localeCompare(order(b.id)));
   picked.push(...mine.slice(0, n));
 }
+// (the talks and any other non-arXiv entries of the existing manifest are kept as they are, their archives fetched into the
+//  cache if missing and checked against their pins: GitHub's codeload, one request a second)
+const prev = existsSync(join(here, "corpus-large.json")) ? JSON.parse(readFileSync(join(here, "corpus-large.json"), "utf8")).docs.filter((d) => !d.id.startsWith("A")) : [];
+for (const d of prev) {
+  const dir = join(CACHE, d.dir), tgz = dir + ".tgz";
+  if (!existsSync(tgz)) writeFileSync(tgz, await polite(d.archive.url, 1000));
+  if (sha256(readFileSync(tgz)) !== d.archive.sha256) throw new Error(`${d.id}: ${d.archive.url} isn't its pinned sha256`);
+  if (!existsSync(dir)) { mkdirSync(dir, { recursive: true }); spawnSync("tar", ["-xzf", tgz, "-C", dir, "--strip-components=1"]); }
+}
 const docs = picked.map((p, k) => ({
   id: "A" + String(k + 1).padStart(3, "0"), name: p.id, field: p.field, main: p.main,
   archive: { url: `https://export.arxiv.org/e-print/${p.id}${p.version}`, sha256: p.sha256 },
   engine: p.tags.includes("xelatex") ? "xelatex" : "pdf", cls: p.cls, tags: p.tags, packages: p.pkgs,
   license: OK_LICENSES.get(p.license), abs: `https://arxiv.org/abs/${p.id}${p.version}`, title: p.title, authors: p.authors,
 }));
-writeFileSync(join(here, "corpus-large.json"), JSON.stringify({ _: "The scoreboard's arXiv corpus (corpus-build.mjs): sources whose license allows redistribution, pinned by version and sha256, fetched from export.arxiv.org into corpus-cache/. LICENSES.md has each one's license.", from: FROM, until: UNTIL, docs }, null, 1) + "\n");
+writeFileSync(join(here, "corpus-large.json"), JSON.stringify({ _: "The scoreboard's corpus (corpus-build.mjs): arXiv sources whose license allows redistribution, pinned by version and sha256, fetched from export.arxiv.org into corpus-cache/, and talks pinned by commit (kept from the manifest before). LICENSES.md has each one's license.", from: FROM, until: UNTIL, docs: docs.concat(prev) }, null, 1) + "\n");
 const rows = docs.map((d) => `| ${d.id} | ${d.title.replace(/\|/g, "\\|")} (${d.authors.split(",").length > 3 ? d.authors.split(",")[0].trim() + " et al." : d.authors}) | [arXiv:${d.name}](${d.abs}) | ${d.license} (arXiv's license field) |`);
 writeFileSync(join(here, "corpus-large.licenses.md"), rows.join("\n") + "\n");
 const by = (k) => Object.entries(docs.reduce((m, d) => ((m[k(d)] = (m[k(d)] ?? 0) + 1), m), {})).map(([a, b]) => a + " " + b).join(", ");
