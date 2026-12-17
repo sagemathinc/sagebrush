@@ -496,6 +496,66 @@ show("blake2s last_node", lambda: hashlib.blake2s(last_node=BadBool()))
 show("blake2b key view", lambda: hashlib.blake2b(key=memoryview(b"abcdef")[::2]))
 show("blake2s person view", lambda: hashlib.blake2s(person=memoryview(b"abcdef")[::2]))
 show("blake2b conversion first", lambda: hashlib.blake2b(digest_size=0, depth=2.0))
+# (blake2's types are final, and their constructors' argument errors name blake2b() or blake2s(), as the C module's)
+_blake2_kw = {name: 0 for name in ("digest_size", "key", "salt", "person", "fanout", "depth", "leaf_size", "node_offset",
+                                   "node_depth", "inner_size", "last_node", "usedforsecurity", "string")}
+for alg in (hashlib.blake2b, hashlib.blake2s):
+    n = alg.__name__
+    show(n + " subclass", lambda: type("B", (alg,), {}))
+    show(n + " subclass kw", lambda: type("B", (alg,), {}, x=1))
+    show(n + " unknown", lambda: alg(unknown=4))
+    show(n + " unknown first", lambda: alg(digest_sise=2, zz=1))
+    show(n + " unknown first 2", lambda: alg(zz=1, digest_sise=2))
+    for name in ("dat", "strin", "DATA", "Digest_Size", "lastnode", "ke", "a", "usedforsecurityy", "x" * 41):
+        show(n + " suggest " + name, lambda: alg(**{name: 1}))
+    # (a change of case costs 1, not 2: Daa and KEy; of two equally close names the first wins: dpath is data, not
+    # depth; derta is data)
+    for name in ("Daa", "KEy", "dpath", "derta"):
+        show(n + " suggest " + name, lambda: alg(**{name: 1}))
+    show(n + " positional", lambda: alg(b"", b"x"))
+    show(n + " positional unknown", lambda: alg(b"", b"x", zz=1))
+    show(n + " name and position", lambda: alg(b"", data=b"", zz=1))
+    show(n + " too many", lambda: alg(b"", **_blake2_kw, zz=1))
+    show(n + " too many keyword", lambda: alg(data=b"", **_blake2_kw, zz=1))
+    show(n + " new unknown", lambda: hashlib.new(n, unknown=1))
+    show(n + " __new__()", lambda: alg.__new__())
+    show(n + " __new__(5)", lambda: alg.__new__(5))
+    show(n + " __new__(object)", lambda: alg.__new__(object))
+    show(n + " __new__(alg)", lambda: alg.__new__(alg, b"abc", digest_size=8).hexdigest())
+    show(n + " data keyword", lambda: alg(data=b"abc", digest_size=8).hexdigest())
+    # (review round 1: final however it is a base, its hook untouched, its signature, UTF-8 suggestions, tp_names)
+    _Mixin = type("M", (), {"__init_subclass__": classmethod(lambda cls: None)})
+    show(n + " mixin subclass", lambda: type("C", (_Mixin, alg), {}))
+    show(n + " both bases", lambda: type("C", (alg, hashlib.blake2b if alg is hashlib.blake2s else hashlib.blake2s), {}))
+    show(n + " __init_subclass__()", lambda: alg.__init_subclass__())
+    show(n + " own __init_subclass__", lambda: "__init_subclass__" in alg.__dict__)
+    import inspect, types
+    show(n + " signature", lambda: str(inspect.signature(alg)))
+    show(n + " signature bind", lambda: list(inspect.signature(alg).bind(b"abc", digest_size=8).arguments))
+    show(n + " signature bind unknown", lambda: inspect.signature(alg).bind(unknown=1))
+    for name in ("kéy", "dÄta", "datä", "keé", "\ud800", "dat\ud800", "é" * 20, "x" * 20 + "é" * 11):
+        try:
+            alg(**{name: 1})
+        except TypeError as e:
+            print(n, "suggest", ascii(str(e)))
+    show(n + " __new__(other)", lambda: alg.__new__(hashlib.blake2b if alg is hashlib.blake2s else hashlib.blake2s))
+    show(n + " __new__(namespace)", lambda: alg.__new__(types.SimpleNamespace()))
+    show(n + " __new__(SimpleNamespace)", lambda: alg.__new__(types.SimpleNamespace))
+    _proxy = type("Proxy", (), {"__class__": property(lambda self: type)})()
+    show(n + " __new__(proxy)", lambda: alg.__new__(_proxy))
+    show(n + " instance attribute", lambda: alg().nope)
+    # (review round 2: the signature without following __wrapped__, getfullargspec, __new__ unwrapped and its own)
+    show(n + " signature nofollow", lambda: str(inspect.signature(alg, follow_wrapped=False)))
+    show(n + " signature nofollow bind", lambda: list(inspect.signature(alg, follow_wrapped=False).bind(b"abc", digest_size=8).arguments))
+    show(n + " signature nofollow bind unknown", lambda: inspect.signature(alg, follow_wrapped=False).bind(unknown=1))
+    show(n + " getfullargspec", lambda: inspect.getfullargspec(alg))
+    show(n + " unwrap __new__", lambda: inspect.unwrap(alg.__new__)(alg, b"abc", digest_size=8).hexdigest())
+    show(n + " __new__ signature", lambda: str(inspect.signature(alg.__new__)))
+    show(n + " __new__ type", lambda: type(alg.__new__).__name__)
+# (review round 2: each base in turn, a layout conflict before a later base that is no base type)
+for _bases in ((list, dict, types.UnionType), (list, tuple, types.UnionType), (list, types.UnionType, dict),
+               (list, dict, hashlib.blake2b), (list, hashlib.blake2b, dict), (dict, set, hashlib.blake2s)):
+    show("bases " + ", ".join(b.__name__ for b in _bases), lambda: type("C", _bases, {}))
 print(hashlib.blake2b(b"abc").hexdigest())
 # (ast's constructors: defaults, a field given twice, too many)
 show("List", lambda: ast.literal_eval(ast.List()))
@@ -580,3 +640,21 @@ for mode in ("rb", "r"):
     print(mode, f.readable(), f.writable())
     show("write " + mode, lambda: f.write(b"x" if mode == "rb" else "x"))
     f.close()
+print("== _ast")
+# (CPython's C module: the node classes are ast's own; the classes Lib/ast.py adds for old code are not _ast's)
+import _ast
+from _ast import AST, Name, expr
+print(_ast.AST is ast.AST, Name is ast.Name, expr is ast.expr, _ast.Constant.__module__, _ast.Load.__mro__)
+names = sorted(n for n in dir(_ast) if not n.startswith("_") and isinstance(getattr(_ast, n), type))
+print(len(names), all(getattr(_ast, n) is getattr(ast, n) for n in names), names[:4], names[-4:])
+print([n for n in ("slice", "Index", "ExtSlice", "Suite", "AugLoad", "AugStore", "Param") if hasattr(_ast, n)],
+      ast.Index.__module__, hasattr(ast, "Param"))
+print(isinstance(ast.Constant(1), _ast.expr), _ast.Name("x").ctx, _ast.__name__)
+show("_ast nothing", lambda: _ast.nothing)
+# (a missing name: CPython's message, quoted as is, with the error's name and obj; ast's the same)
+for m, n in ((_ast, "can't"), (_ast, "not_a_node"), (ast, "can't"), (ast, "nothing")):
+    try:
+        getattr(m, n)
+    except AttributeError as e:
+        print(type(e).__name__, e, e.name, e.obj is m)
+print(hasattr(_ast, "not_a_node"), getattr(_ast, "not_a_node", "default"))
