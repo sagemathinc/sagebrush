@@ -329,7 +329,8 @@ _s = solve(sin(_x) / (_x - 2 * pi) == 0, _x); _z = _s[0].rhs().variables()[0]  #
 assert len(_s) == 1 and bool(_s[0].rhs() == pi * _z) and [str(c) for c in _s[0].conditions()] == ["%s != 2" % _z]
 assume(_x, "real")
 _s = solve(sin(_x) == 0, _x); assert len(_s) == 1 and bool(_s[0].rhs() == pi * _s[0].rhs().variables()[0])  # Sage: [x == 0]
-assert str(solve(_x == _a, _x)) == "[x == a]" and str(solve(_a * _x == 1, _x, algorithm="maxima")) == "[x == 1/a]"  # Sage: [x == a], [x == (1/a)]
+# x real, a not known real: the root keeps its realness condition (ruling Dec 17: an undecided condition stays, kept exactly)
+assert str(solve(_x == _a, _x)) == "[x == a if imag_part(a) == 0]" and str(solve(_a * _x == 1, _x, algorithm="maxima")) == "[x == 1/a if imag_part(1/a) == 0]"  # Sage: [x == a], [x == (1/a)]
 assert solve(sexp(_x) == -1, _x, algorithm="maxima") == []  # Sage: []
 forget()
 assume(_x > 0); assert str(solve(cos(_x)**2 == 1, _x, algorithm="maxima")) == "[x == pi]"; forget()  # Sage: [x == pi]

@@ -341,3 +341,163 @@ show("generic70", _c70)
 def _c71():
     return solve(a*x==1,x)
 show("generic71", _c71)
+def _c72():
+    assume(x,'real')
+    assume(a>0)
+    return solve(x**2==a,x)
+show("round72", _c72)
+def _c73():
+    assume(x,'real')
+    assume(a>0)
+    return solve(x**2==a,x,algorithm='maxima')
+show("round73", _c73)
+def _c74():
+    assume(x,'real')
+    assume(a>0)
+    return solve(x==pi*a,x)
+show("round74", _c74)
+def _c75():
+    return solve(x*sin(a)==0,x)
+show("round75", _c75)
+def _c76():
+    return solve(sin(a)*x**2+x==1,x)
+show("round76", _c76)
+def _c77():
+    return solve(sin(x)/(x-2*pi)==0,x,solution_dict=True)
+show("round77", _c77)
+def _c78():
+    assume(x>0)
+    return solve(arctan(x)==0,x,algorithm='maxima')
+show("round78", _c78)
+def _c79():
+    assume(x>0)
+    return solve(arcsin(x)==0,x,algorithm='maxima')
+show("round79", _c79)
+def _c80():
+    assume(x,'real')
+    return solve(exp(2*x)+exp(x)==0,x)
+show("round80", _c80)
+def _c81():
+    return solve((exp(x)-1)**2==0,x,multiplicities=True)
+show("round81", _c81)
+def _c82():
+    assume(x,'real')
+    assume(a>0)
+    assume(x>0)
+    return solve(x**2==a,x)
+show("round82", _c82)
+def _c83():
+    assume(x,'real')
+    assume(a>0)
+    assume(x>0)
+    return solve(x**2==a,x,algorithm='maxima')
+show("round83", _c83)
+def _c84():
+    assume(x,'real')
+    assume(a>0)
+    assume(x>0)
+    return solve(x==-pi*a,x)
+show("round84", _c84)
+def _c85():
+    assume(x,'real')
+    assume(a>0)
+    assume(x>0)
+    return solve(x==-pi*a,x,algorithm='maxima')
+show("round85", _c85)
+def _c86():
+    assume(x,'real')
+    assume(a>0)
+    return solve(sqrt(x)==-pi*a,x)
+show("round86", _c86)
+def _c87():
+    assume(x,'real')
+    assume(a>0)
+    return solve(sqrt(x)==-pi*a,x,algorithm='maxima')
+show("round87", _c87)
+def _c88():
+    return solve(SR('x*real_part(a)')==0,x)
+show("round88", _c88)
+def _c89():
+    assume(x,'real')
+    assume(a<0)
+    return solve(x**2==a,x)
+show("round89", _c89)
+def _c90():
+    assume(x,'real')
+    assume(a>0)
+    return solve(x**3==a,x)
+show("round90", _c90)
+def _c91():
+    assume(x>0)
+    return solve(sin(x)==0,x)
+show("round91", _c91)
+def _c92():
+    return solve(sqrt(x)==a,x)
+show("round92", _c92)
+def _c93():
+    assume(x,'real')
+    return solve(sin(x)==0,x)
+show("round93", _c93)
+def _c94():
+    assume(x,'real')
+    return solve(x==a,x)
+show("round94", _c94)
+def _c95():
+    assume(x,'real')
+    return solve(a*x==1,x,algorithm='maxima')
+show("round95", _c95)
+def _c96():
+    assume(x,'real')
+    return solve(abs(x)==2,x)
+show("round96", _c96)
+def _c97():
+    return solve(SR('x*imag_part(a)')==0,x)
+show("round97", _c97)
+def _c98():
+    return solve(SR('x*arg(a)')==0,x)
+show("round98", _c98)
+def _c99():
+    assume(x,'real')
+    assume(SR('imag_part(a)')>0)
+    return solve(x==a,x)
+show("round99", _c99)
+def _c100():
+    assume(x>0)
+    return solve(x**2==-1,x)
+show("round100", _c100)
+def _c101():
+    assume(x,'real')
+    return solve(exp(x)==-1,x,algorithm='maxima')
+show("round101", _c101)
+def _c102():
+    assume(x>0)
+    return solve(sin(x)/(x-2*pi)==0,x,solution_dict=True)
+show("round102", _c102)
+def _c103():
+    assume(x,'real')
+    assume(a>0)
+    return solve(sqrt(x)==a,x)
+show("round103", _c103)
+def _c104():
+    assume(x!=0)
+    return solve(sin(x)==0,x)
+show("round104", _c104)
+def _c105():
+    assume(x!=2*pi)
+    return solve(sin(x)==0,x,solution_dict=True)
+show("round105", _c105)
+def _c106():
+    assume(x!=0)
+    return solve(exp(x)==1,x)
+show("round106", _c106)
+def _c107():
+    assume(x,'real')
+    assume(a**2<0)
+    return solve(x==a,x)
+show("round107", _c107)
+def _c108():
+    return SR('x*arg(a)').subs({x:1,a:-1})
+show("round108", _c108)
+def _c109():
+    return solve(sin(x)/(x-2*pi)==0,x)
+show("round109", _c109)

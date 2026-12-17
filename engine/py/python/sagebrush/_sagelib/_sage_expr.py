@@ -6780,6 +6780,18 @@ def solve(f, *args, **kw):
         else:
             out = _solve_full(f, *args, **kw)
             mults = [1] * len(out)
+        if mine and any(not (s.is_relational() and s.lhs()._op()[0] == "symbol" and str(s.lhs()) == str(x)) for s in out):
+            # (unresolved without the assumptions on x, abs(x) == 2: solved
+            # with them, if every root comes back explicit and unconditioned;
+            # the roots are checked against them below all the same)
+            _ASSUMPTIONS[:] = saved
+            try:
+                again = _solve_full(f, *args, **(dict(kw, multiplicities=True) if mu else kw))
+            finally:
+                _ASSUMPTIONS[:] = [r for r in saved if not any(r is q for q in mine)]
+            sols2 = again[0] if mu else again
+            if sols2 and all(_plain(s) and str(s.lhs()) == str(x) and not (isinstance(s, Solution) and s._conds) for s in sols2):
+                out, mults = (again[0], again[1]) if mu else (again, [1] * len(again))
         kf = []
         if out and alg != "maxima" and not all(_plain(s) and str(s.lhs()) == str(x) for s in out) \
                 and any(str(s.lhs()) != str(x) for s in out):
@@ -6866,9 +6878,14 @@ def _special_branch(c, params):
     if not names:
         return _zero3(d) is not True
     from fractions import Fraction as _F
-    for pt in ((_F(1, 3), _F(2, 7), _F(5, 11)), (_F(3, 2), _F(4, 5), _F(7, 3))):
+    I_ = Expression("z0/1;1/1;")
+    for pt in ((_F(1, 3), _F(2, 7), _F(5, 11)), (_F(3, 2), _F(4, 5), _F(7, 3)), (_F(-3, 2), _F(-4, 5), _F(-7, 3)), "c"):
         try:
-            v = d.subs({w: pt[j % 3] + j for j, w in enumerate(names)})
+            if pt == "c":
+                # (a complex point: imag_part(a) == 0 holds at every real one)
+                v = d.subs({w: _F(1, 3) + j + _F(2, 7) * I_ for j, w in enumerate(names)})
+            else:
+                v = d.subs({w: pt[j % 3] + j for j, w in enumerate(names)})
         except (ValueError, ZeroDivisionError, ArithmeticError):
             return True
         if v.variables() or _zero3(v) is not True:
@@ -6991,12 +7008,14 @@ def _real_proved(w, _left=None):
     kids = [Expression(k) for k in op[1:] if isinstance(k, str) and k]
     if op[0] == "symbol":
         n = str(w)
+        if n in _FAMILY_INTEGERS:
+            return True   # (a family's integer parameter z1)
         for r in _ASSUMPTIONS:
             if isinstance(r, _Feature):
                 if str(r._v) == n and r._kind in ("real", "integer", "rational", "even", "odd", "positive", "negative"):
                     return True
-            elif n in r._names() and r._op()[0] in ("rel:Lt", "rel:Le", "rel:Gt", "rel:Ge"):
-                return True
+            elif r._op()[0] in ("rel:Lt", "rel:Le", "rel:Gt", "rel:Ge") and (str(r.lhs()) == n or str(r.rhs()) == n):
+                return True   # (a > 0 bounds a itself; imag_part(a) > 0 says nothing of the kind)
         return False
     if op[0] in ("add", "mul"):
         return all(_real_proved(k, left) for k in kids)
@@ -7112,6 +7131,12 @@ def _tri(c):
     c = _resolved_parts(c)
     try:
         tag = c._op()[0]
+        if tag == "rel:Ne":
+            # (bool(a != b) is True unless a == b is proved: never a proof)
+            d = c.lhs() - c.rhs()
+            if bool(d > 0) or bool(d < 0) or (not d.variables() and _zero3(d) is False):
+                return True
+            return False if bool(Expression(_one("rel", "==", c.lhs()._s, c.rhs()._s)._s)) else None
         if bool(c):
             return True
         if tag == "rel:Eq":
@@ -7157,7 +7182,11 @@ def _checked_roots(new, eq, x, mine):
             continue
         v = s.rhs()
         if feats and set(v._names()) & _FAMILY_INTEGERS:
-            return [(_one("rel", "==", _to_s(0), (eq.lhs() - eq.rhs())._s), 1)]
+            kinds = {f._kind for f in feats}
+            if kinds <= {"real"} and _nonreal_proved(v):
+                continue   # (x real, x == 2*I*pi*z1 + I*pi: no member is real)
+            if not (kinds <= {"real"} and _real_proved(v)):
+                return [(_one("rel", "==", _to_s(0), (eq.lhs() - eq.rhs())._s), 1)]
         a = _assume_on([s if isinstance(s, Solution) else Solution(s._s)], [xn])
         if a is None or not _satisfies(a):
             continue
@@ -7173,6 +7202,23 @@ def _checked_roots(new, eq, x, mine):
                 gone = True
                 break
             if t is None:
+                keep.append(c)
+        if gone:
+            continue
+        for r in mine:
+            # (each assumption on x at the root, numeric roots too: _assume_on
+            # leaves those to _satisfies, which can't decide x > 0 at x == I)
+            if isinstance(r, _Feature):
+                if r._kind == "real" and _nonreal_proved(v):
+                    gone = True
+                continue
+            c = r.subs({x: v})
+            if not c.is_relational():
+                continue
+            t = _tri(c)
+            if t is False:
+                gone = True
+            elif t is None and str(c) not in {str(k) for k in keep}:
                 keep.append(c)
         if gone:
             continue
@@ -7198,7 +7244,7 @@ def _generic(sols, eq, mults=None):
             out.append((s, m))
             continue
         params = list(s._params)
-        if any(_special_branch(c, params) for c in s._conds):
+        if any(_special_branch(c, params) and _tri(c) is not True for c in s._conds):
             continue
         keep, out_of = [], False
         for c in s._conds:
