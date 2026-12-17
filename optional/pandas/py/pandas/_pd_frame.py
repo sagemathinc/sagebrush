@@ -11,7 +11,7 @@ import operator
 import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
-from ._pd_column import Column, column_from, refuse_complex_column, set_values, check_hold, enlarge_column, enlarge_empty, enlarge_warn
+from ._pd_column import Column, column_from, column_of_rows, refuse_complex_column, set_values, check_hold, enlarge_column, enlarge_empty, enlarge_warn
 from ._pd_dtypes import STR, INTS, SMALL_INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed
 from ._pd_index import Index, RangeIndex, default_index, ensure_index, appended
 from ._pd_series import Series, aligned, _hold_value, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
@@ -139,13 +139,6 @@ def _row_values(cols, i, dtype, python=False):
     return [c.value(i) for c in cols]
 
 
-def _fits(a, want):
-    # (every value of the array a within the integer dtype want's range)
-    from ._pd_column import _int_range
-    lo, hi = _int_range(want)
-    return not len(a) or (int(a.min()) >= lo and int(a.max()) <= hi)
-
-
 def _rows_column(values, want):
     """One column of records or rows: pandas makes the rows an object
     array, infers each column's dtype, then casts it to the dtype given (so
@@ -153,6 +146,10 @@ def _rows_column(values, want):
     from ._pd_category import is_category
     if want is None or want == "object" or is_category(want):
         return column_from(values, want)
+    if want in INTS:
+        # (an integer dtype: the inferred array's cast, with pandas' rules for an array (column_of_rows): its
+        # errors in pandas' order, a NaN or None, an object array's values, a negative into an unsigned dtype)
+        return column_of_rows(values, want)
     try:
         col = column_from(values)
     except NotImplementedError:
@@ -160,27 +157,6 @@ def _rows_column(values, want):
         # column is int64, whose cast is the values' own)
         if any(is_missing(v) for v in values):
             raise
-        return column_from(values, want)
-    if want in SMALL_INTS and want.startswith("u") and (col.dtype in INTS or col.dtype in FLOATS) \
-            and bool((col._pd_values < 0).any()):
-        # (pandas' cast to an unsigned dtype checks the sign first, before NaN, inf or a fraction)
-        raise OverflowError("Trying to coerce negative values to unsigned integers")
-    if want in INTS and col.dtype in FLOATS:
-        if not bool(np.isfinite(col._pd_values).all()):
-            from .errors import IntCastingNaNError
-            raise IntCastingNaNError("Cannot convert non-finite values (NA or inf) to integer")
-        if not bool((col._pd_values == np.floor(col._pd_values)).all()):
-            # (pandas' cast of a fractional float: no truncation)
-            raise ValueError("Trying to coerce float values to integers")
-        if want in SMALL_INTS and not _fits(col._pd_values, want):
-            # (an integral float outside the dtype: the same error, never wrapped)
-            raise ValueError("Trying to coerce float values to integers")
-    if want in SMALL_INTS and col.dtype in INTS and not _fits(col._pd_values, want):
-        # (an integer outside a smaller integer dtype: pandas' error, never wrapped)
-        raise ValueError("Values are too large to be losslessly converted to %s. To cast anyway, use "
-                         "pd.Series(values).astype(%s)" % (want, want))
-    if want == "int64" and col.dtype not in INTS and col.dtype not in FLOATS:
-        # (an object column (None): the values' own cast, with its errors, as before inference)
         return column_from(values, want)
     return _astype(col, want)
 
@@ -642,7 +618,7 @@ class DataFrame(object):
             return
         if any(isinstance(r, (list, tuple, dict, Series, np.ndarray)) for r in rows):
             raise _unsupported("DataFrame of a list mixing rows and values")
-        cols = [column_from(rows, want)]
+        cols = [column_of_rows(rows, want)]
         self._pd_init_checked(cols, columns, index, len(rows))
         _refuse_complex_columns(cols, want)
 
