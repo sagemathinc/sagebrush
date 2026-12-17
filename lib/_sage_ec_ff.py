@@ -875,6 +875,70 @@ def _rebuild_point(E, P):
     return EllipticCurvePoint_finite_field(E, P)
 
 
+class _EmbeddedGroup:
+    """Invariant factors of E(F_p), a group of rank at most two."""
+    def __init__(self, E):
+        self._E = E
+        n = int(E.order())
+        exponent = 1
+        for P in E._C.points_from():
+            if E._C.mul(exponent, P) is not None:
+                o = _order_from_multiple(E._C, P, n)
+                exponent = exponent * o // _m.gcd(exponent, o)
+                if exponent == n:
+                    break
+        self._inv = tuple(_sa().Integer(v) for v in (n // exponent, exponent) if v > 1)
+
+    def __repr__(self):
+        g = " + ".join("Z/%s" % d for d in reversed(self._inv))
+        name = "Additive abelian group isomorphic to " + g if g else "Trivial group"
+        return "%s embedded in Abelian group of points on %s" % (name, self._E)
+
+    def invariants(self):
+        return self._inv
+
+    def order(self):
+        return self._E.order()
+
+    cardinality = order
+
+
+class _VeluIsogeny:
+    """Vélu, Isogénies entre courbes elliptiques.
+
+    Accumulate one term per pair {Q,-Q}, including a singleton when
+    the kernel has even order. These formulas also work in characteristic 2.
+    """
+    def __init__(self, E, P):
+        if not isinstance(P, EllipticCurvePoint_finite_field) or P.curve() != E:
+            raise ValueError("expected a kernel point on the domain curve")
+        self._domain = E
+        self._degree = P.order()
+        C = E._C
+        a1, a2, a3, a4, a6 = C.a
+        v = w = 0
+        Q = P._P
+        for _ in range(int(self._degree) // 2):
+            x, y = Q
+            gx = 3*x*x + 2*a2*x + a4 - a1*y
+            gy = -(2*y + a1*x + a3)
+            t = gx if gy % C.p == 0 else 2*gx - a1*gy
+            v += t
+            w += gy*gy + x*t
+            Q = C.add(Q, P._P)
+        self._target = EllipticCurve_finite_field(E.base_ring(),
+            (a1, a2, a3, a4 - 5*v, a6 - (a1*a1 + 4*a2)*v - 7*w))
+
+    def domain(self):
+        return self._domain
+
+    def codomain(self):
+        return self._target
+
+    def degree(self):
+        return self._degree
+
+
 class EllipticCurve_finite_field:
     """An elliptic curve over a prime field GF(p) or Zmod(p).
 
@@ -1106,6 +1170,18 @@ class EllipticCurve_finite_field:
     def trace_of_frobenius(self):
         return _sa().Integer(self._p + 1 - int(self.order()))
 
+    def abelian_group(self):
+        return _EmbeddedGroup(self)
+
+    def is_supersingular(self):
+        return self.trace_of_frobenius() % self._p == 0
+
+    def is_ordinary(self):
+        return not self.is_supersingular()
+
+    def isogeny(self, kernel):
+        return _VeluIsogeny(self, kernel)
+
     def frobenius_polynomial(self):
         """The characteristic polynomial x^2 - t x + p of Frobenius, t its
         trace (B26-F6).
@@ -1172,9 +1248,49 @@ class EllipticCurve_finite_field:
         return iter(self.points())
 
 
+from _sage_modular import _FieldCurve
+
+
+class _ExtensionCurve(_FieldCurve):
+    """Count affine fibres over a small extension and add the origin."""
+    def order(self):
+        if hasattr(self, "_order"):
+            return self._order
+        R = self._R
+        if R.order() > 4096:
+            raise NotImplementedError("order: extension-field point counting supports q <= 4096")
+        binary = R.characteristic() == 2
+        a1, a2, a3, a4, a6 = self._a
+        n = 1
+        for x in R:
+            h = a1*x + a3
+            f = ((x + a2)*x + a4)*x + a6
+            if binary:
+                # y^2 + h*y = f reduces to the Artin-Schreier equation.
+                n += 1 if not h else 2 * int((f / (h*h)).trace() == 0)
+            else:
+                d = h*h + 4*f
+                n += 1 if not d else 2 * int(d.is_square())
+        self._order = _sa().Integer(n)
+        return self._order
+
+    cardinality = order
+
+    def trace_of_frobenius(self):
+        return self._R.order() + 1 - self.order()
+
+    def is_supersingular(self):
+        return self.trace_of_frobenius() % self._R.characteristic() == 0
+
+    def is_ordinary(self):
+        return not self.is_supersingular()
+
+
 def elliptic_curve(R, ainvs):
-    """The curve over the prime field (or Zmod(p)) R; any other ring is
-    refused as not available yet."""
+    """A curve over a finite field, including prime residue rings."""
+    if isinstance(R, _ff().FiniteField_ext):
+        from _sage_modular import _coefficients
+        return _ExtensionCurve(R, _coefficients(ainvs))
     if not _is_modp_ring(R):
         raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (R,))
     if not _sa().is_prime(R._n):

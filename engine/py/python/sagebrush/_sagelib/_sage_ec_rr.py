@@ -36,6 +36,8 @@ class EllipticCurve_real_field:
     def __init__(self, ainvs):
         R = _RR()
         self._a = tuple(R(a) for a in ainvs)
+        if self.discriminant() == 0:
+            raise ArithmeticError("singular elliptic curve")
 
     def _equation(self):
         R = _RR()
@@ -76,6 +78,36 @@ class EllipticCurve_real_field:
         return (a1 * a1 + 4 * a2, 2 * a4 + a1 * a3, a3 * a3 + 4 * a6,
                 a1 * a1 * a6 + 4 * a2 * a6 - a1 * a3 * a4 + a2 * a3 * a3 - a4 * a4)
 
+    def c_invariants(self):
+        b2, b4, b6, _ = self.b_invariants()
+        return b2*b2 - 24*b4, -b2*b2*b2 + 36*b2*b4 - 216*b6
+
+    def _exact_model(self):
+        """Use the exact binary coefficients for changes of variables and roots."""
+        from _sage_modular import EllipticCurve_rational_field
+        return EllipticCurve_rational_field(tuple(float(c) for c in self._a))
+
+    def period_lattice(self):
+        from _sage_modular import _PeriodLattice
+        return _PeriodLattice(self)
+
+    def real_components(self):
+        return 2 if self.discriminant() > 0 else 1
+
+    def short_weierstrass_model(self, complete_cube=True):
+        return self._exact_model().short_weierstrass_model(complete_cube).base_extend(_RR())
+
+    def change_weierstrass_model(self, u, r, s, t):
+        return self._exact_model().change_weierstrass_model(u, r, s, t).base_extend(_RR())
+
+    def is_isomorphic(self, other):
+        if not isinstance(other, EllipticCurve_real_field):
+            return False
+        c4, c6 = self.c_invariants()
+        d4, d6 = other.c_invariants()
+        return (self.j_invariant() == other.j_invariant()
+                and (c4 == d4 or c4*d4 > 0) and (c6 == d6 or c6*d6 > 0))
+
     def discriminant(self):
         """
         EXAMPLES::
@@ -96,7 +128,13 @@ class EllipticCurve_real_field:
             return EllipticCurve_real_field(self._a)
         raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (R,))
 
-    change_ring = base_extend
+    def change_ring(self, R):
+        import _sage_ec_ff
+        if _sage_ec_ff._is_modp_ring(R):
+            return _sage_ec_ff.elliptic_curve(R, [R(c) for c in self._a])
+        if isinstance(R, _sage_ec_ff._ff().FiniteField_ext):
+            raise TypeError("cannot convert real coefficients to an extension field")
+        return self.base_extend(R)
 
     def __call__(self, *args):
         """E(0), E(x, y), E((x, y)), E((x, y, z)) or a point of E; coordinates
@@ -226,6 +264,15 @@ class EllipticCurvePoint_real_field:
 
     def __repr__(self):
         return "(%r : %r : %r)" % self._c
+
+    def division_points(self, n):
+        from _sage_modular import _exact_int
+        n = _exact_int(n, "n")
+        if n == 0:
+            return [self] if self.is_zero() else []
+        if abs(n) == 1:
+            return [self if n > 0 else -self]
+        raise NotImplementedError("division_points over RR supports only multiplication by 0 or a unit")
 
     def is_zero(self):
         return self._c[2] == 0
