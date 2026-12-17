@@ -135,6 +135,15 @@ function edges(): Row[] {
   // exceptions too, including the argument state at the point of failure.
   const prefix = "a[0] += 1.0\nr = np.random.random()\n";
   const risks = [
+    ["return x + y", "np.arange(2.), np.arange(3.)"],
+    ["return x[np.random.randint(2, 2, 3)]", "np.arange(2.), 0"],
+    ["return x[np.random.randint(0, 2, -1)]", "np.arange(2.), 0"],
+    ["return np.median(x[np.random.randint(0,1,3)])", "np.array([np.nan]), 0"],
+    ["return float(x)", "2**1100, 0"],
+    ["return x << y", "2**52, 2"],
+    ["return ~x", "2**53-1, 0"],
+    ["return x + y", "np.int64(2**52), 2**52"],
+    ["return np.abs(x)", "True, 0"],
     ["return a[x]", "9, 0"], ["raise ValueError('bad')", "0, 0"],
     ["for i in range(0, 5, y):\n    pass\nreturn x", "1, 0"],
     ["return np.zeros(x)", "-1, 3"], ["return np.random.randint(x, y)", "4, 2"],
@@ -208,7 +217,24 @@ def identity(x):
 a = np.arange(65538.)
 `);
   compare(nested, nested.outer, [nested.a], "undo");
-  compare(nested, nested.identity, [new Obj.FloatBox(NaN, 0x7ff8000000000042n)], "refuse");
+  const nan = new Obj.FloatBox(NaN, 0x7ff8000000000042n);
+  compare(nested, nested.identity, [nan], "undo");
+  const scalar = Obj.callObj(nested.np.float64, [1.5]);
+  scalar.$v = nan;
+  compare(nested, nested.identity, [scalar], "undo");
+  const changed = moduleOf(`
+scale = 2.0
+@njit
+def scaled(a):
+    a[0] += np.random.random()
+    return scale * a[0]
+a = np.ones(1)
+`);
+  compare(changed, changed.scaled, [changed.a]);
+  changed.scale = 3;
+  compare(changed, changed.scaled, [changed.a], "undo");
+  const reasons = new Set([...String(changed._njit.report()).matchAll(/deopt x\d+: (.+)/g)].map(m => m[1]));
+  console.log("rollback reasons", [...reasons].sort().join(", "));
   const hits = compiled, undos = deopts, skips = refused;
   const source = readFileSync("numpy-tests/test_njit.py", "utf8");
   const corpus = moduleOf(source.slice(0, source.indexOf("def run(f, args)")) +
