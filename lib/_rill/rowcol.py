@@ -194,6 +194,9 @@ def _set_names(x, value, which, call):
                                   and all(v is not None for v in value.data)):
         raise NotSupported("%s with a value other than strings or NULL" % what)
     if is_df(x):
+        if "groups" in x.attrs:
+            # (a grouped tibble's grouping metadata names its columns: not renamed with them here yet)
+            raise NotSupported("%s of a grouped tibble" % what)
         out = RList(list(x.data), dict(x.attrs))
         if which == 1:
             if value is NULL or len(value.data) != len(x.data):
