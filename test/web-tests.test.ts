@@ -572,24 +572,6 @@ test("web-tests run: a SIGTERM during a quarantined suite ends it, its group too
   assert.equal(alive(Number(readFileSync(pidFile, "utf8"))), false, "its group is ended");
 });
 
-// (an expired entry is inert, the coordinator's ruling of Dec 15 2026: the gate runs its suite, and in CI outside the gate
-// its failure is the job's, not a report)
-test("web-tests run: an expired web entry skips nothing and reports nothing; its failure is the run's", () => {
-  const dir = repo({
-    "web/test-1.mjs": suite("// ci: web order=10"),
-    "web/test-2.mjs": suite("// ci: web order=20", 4),
-    ".github/workflows/ci.yml": workflow("web"),
-    "q.json": JSON.stringify([{ suite: "web", name: "web/test-2.mjs", issue: 7, since: "2026-11-20", expires: "2026-11-25", evidence: [1] }]),
-  });
-  for (const extra of [{ GITHUB_EVENT_NAME: "merge_group" }, { GITHUB_EVENT_NAME: "workflow_dispatch" }]) {
-    rmSync(join(dir, "log.txt"), { force: true });
-    const r = spawnSync(process.execPath, [script, "run", "web"], { cwd: dir, encoding: "utf8", env: ciEnv(dir, extra) });
-    assert.equal(r.status, 4, `${extra.GITHUB_EVENT_NAME}: ${r.stdout}${r.stderr}`);
-    assert.deepEqual(readFileSync(join(dir, "log.txt"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]), ["test-1.mjs", "test-2.mjs"]);
-    assert.doesNotMatch(r.stdout, /quarantine: skipped|::warning::quarantine/);
-  }
-});
-
 // (a Codex review of #15803: a report-only suite's own exit is its result whatever holds its output; what it started is
 // ended, the marked and the unmarked; no report-only suite starts beside an ordinary one; its warning starts a line;
 // and a job's cancellation doesn't wait for its timeout)
@@ -652,6 +634,24 @@ test("web-tests run: a cancelled report-only suite that ignores SIGTERM is kille
   assert.equal(code, 143);
   assert.ok(Date.now() - t0 < 15_000, `ended after the grace (${Date.now() - t0} ms)`);
   assert.equal(alive(Number(readFileSync(join(dir, "started"), "utf8"))), false);
+});
+
+// (an expired entry is inert, the coordinator's ruling of Dec 15 2026: the gate runs its suite, and in CI outside the gate
+// its failure is the job's, not a report)
+test("web-tests run: an expired web entry skips nothing and reports nothing; its failure is the run's", () => {
+  const dir = repo({
+    "web/test-1.mjs": suite("// ci: web order=10"),
+    "web/test-2.mjs": suite("// ci: web order=20", 4),
+    ".github/workflows/ci.yml": workflow("web"),
+    "q.json": JSON.stringify([{ suite: "web", name: "web/test-2.mjs", issue: 7, since: "2026-11-20", expires: "2026-11-25", evidence: [1] }]),
+  });
+  for (const extra of [{ GITHUB_EVENT_NAME: "merge_group" }, { GITHUB_EVENT_NAME: "workflow_dispatch" }]) {
+    rmSync(join(dir, "log.txt"), { force: true });
+    const r = spawnSync(process.execPath, [script, "run", "web"], { cwd: dir, encoding: "utf8", env: ciEnv(dir, extra) });
+    assert.equal(r.status, 4, `${extra.GITHUB_EVENT_NAME}: ${r.stdout}${r.stderr}`);
+    assert.deepEqual(readFileSync(join(dir, "log.txt"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]), ["test-1.mjs", "test-2.mjs"]);
+    assert.doesNotMatch(r.stdout, /quarantine: skipped|::warning::quarantine/);
+  }
 });
 
 test("web-tests run: an entry whose since is still to come skips nothing", () => {
