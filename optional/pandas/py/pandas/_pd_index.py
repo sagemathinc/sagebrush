@@ -427,6 +427,49 @@ def default_index(n):
     return RangeIndex(0, n)
 
 
+def _is_number(label):
+    return isinstance(label, (int, float, np.integer, np.floating)) and not isinstance(label, (bool, np.bool_))
+
+
+def appended(index, label, how):
+    """index with label appended, as pandas 3.1 enlarges an axis (the name
+    kept). how "insert" is its Index.insert (a Series' new label, a frame's
+    new column, a frame's new row by .loc[label, columns] or with no
+    columns): a RangeIndex stays one when label is its next value (an
+    integral float too: its stop grows by the step), or when it is empty and
+    label an int; an integer index casts an integral float label to int; a
+    non-empty object index stays object. "concat" is a frame's new row,
+    concatenated as pandas appends one: the values' dtype inferred (an
+    object index of ints becomes int64), and a RangeIndex's result a
+    RangeIndex wherever its ints are equally spaced. "new" is a frame of no
+    rows: Index([label])."""
+    name = index.name
+    if how == "new":
+        return Index([label], name=name)
+    vals = index.tolist()
+    if how == "insert":
+        if isinstance(index, RangeIndex) and _is_number(label):
+            n, step = len(index), index._pd_step
+            if not n and isinstance(label, (int, np.integer)):
+                return RangeIndex(int(label), int(label) + step, step, name=name)
+            if n and label == index._pd_start + n * step:
+                return RangeIndex(index._pd_start, index._pd_stop + step, step, name=name)
+        d = "int64" if isinstance(index, RangeIndex) else index._pd_column().dtype if len(index) else None
+        if isinstance(d, str) and d.startswith(("int", "uint")) and isinstance(label, (float, np.floating)) and \
+                math.isfinite(label) and float(label).is_integer():
+            label = int(label)
+        return Index(vals + [label], dtype="object" if d == "object" else None, name=name)
+    res = Index(vals + [label], name=name)
+    if isinstance(index, RangeIndex) and res._pd_column().dtype == "int64":
+        v = res.tolist()
+        if len(v) == 1:
+            return RangeIndex(v[0], v[0] + index._pd_step, index._pd_step, name=name)
+        diff = v[1] - v[0]
+        if diff and all(v[i + 1] - v[i] == diff for i in range(len(v) - 1)):
+            return RangeIndex(v[0], v[-1] + diff, diff, name=name)
+    return res
+
+
 def ensure_index(data, n=None):
     if data is None:
         return default_index(n or 0)

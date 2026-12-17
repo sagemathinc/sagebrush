@@ -609,11 +609,26 @@ def _tex_svg(tex):
     return run({"it": True})
 
 
+def _kept(t, first=True, last=True):
+    """Escaped text t with the spaces an SVG text drops kept, as no-break spaces: runs of them, and those at the
+    text's start (first) and end (last). Matplotlib draws every space written; an SVG text collapses a run to one
+    and drops them at its ends (#13693). A single space within the text is left as it is."""
+    if "  " not in t and not (first and t.startswith(" ")) and not (last and t.endswith(" ")):
+        return t
+    import re
+    n = len(t)
+    return re.sub(r" +", lambda m: m.group() if len(m.group()) == 1 and (m.start() or not first)
+                  and (m.end() < n or not last) else "\u00a0" * len(m.group()), t)
+
+
 def _rich(s):
-    """Text for SVG, its $...$ parts typeset (as matplotlib does)."""
+    """Text for SVG, its $...$ parts typeset (as matplotlib does), the spaces outside them all kept (in one line:
+    several lines in one SVG text, a title's, are drawn as one line, where kept spaces would widen it past
+    matplotlib's lines)."""
     s = str(s)
+    _kept = globals()["_kept"] if "\n" not in s else (lambda t, first=True, last=True: t)
     if "$" not in s:
-        return _esc(s)
+        return _kept(_esc(s))
     parts, out, i = [], [], 0
     # split on unescaped $
     buf, math = "", False
@@ -630,10 +645,10 @@ def _rich(s):
             buf += c
         i += 1
     if math:  # an unbalanced $: plain text
-        return _esc(s)
+        return _kept(_esc(s))
     parts.append((buf, False))
-    for text, m in parts:
-        out.append(_tex_svg(text) if m else _esc(text))
+    for k, (text, m) in enumerate(parts):
+        out.append(_tex_svg(text) if m else _kept(_esc(text), k == 0, k == len(parts) - 1))
     return "".join(out)
 
 
@@ -738,6 +753,20 @@ def _coords(points):
         xs.append(_finite(x))
         ys.append(_finite(y))
     return xs, ys
+
+
+# (matplotlib's default zorder of each kind of artist, for a panel where one was given: an image 0; a patch, a
+# scatter's points, bars and a quiver 1; a line and a line collection 2; a text 3)
+_Z_DEFAULT = {"image": 0, "table": 0, "points": 1, "polygon": 1, "bars": 1, "patches": 1, "quiver": 1, "arrow": 1, "line": 2,
+              "segments": 2, "axline": 2, "text": 3}
+
+
+def _z_order(prims):
+    """The order a panel's primitives are drawn in: as they were added, or, when one has a zorder given (its
+    "zorder" option), by zorder, matplotlib's default for the others (_Z_DEFAULT), ties as added."""
+    if not any(p.options.get("zorder") is not None for p in prims):
+        return prims
+    return sorted(prims, key=lambda p: p.options["zorder"] if p.options.get("zorder") is not None else _Z_DEFAULT.get(p.kind, 2))
 
 
 class Line(Primitive):
@@ -872,6 +901,8 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
     ew = 0.8 if ew is None else abs(ew)
     out = []
     many = isinstance(color, list)
+    if marker != "," and sizes is None and isinstance(r, (int, float)) and not math.isfinite(r):
+        return ""  # (markers of a NaN or infinite size: not drawn, as matplotlib draws none)
     plain = not many and sizes is None and marker in (",", "o", ".", None, True, "circle", "s", "square")
     # (circles: their centers' text in one loop, _mapped_text, where it applies)
     sx, sy = _mapped_text(P, xs, ys) if plain and marker not in (",", "s", "square") else (None, None)
@@ -925,6 +956,8 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
             if p is None:
                 continue
             rr = sizes[i] if sizes is not None else r
+            if marker != "," and isinstance(rr, (int, float)) and not math.isfinite(rr):
+                continue  # (a NaN or infinite size: not drawn)
             c = color[i % len(color)] if many else color
             if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
                 continue
@@ -1141,13 +1174,19 @@ class Polygon(Primitive):
         # painted twice, never cancelled by the other's winding)
         return "".join(self._svg_ring(P, xs, ys) for xs, ys in self.rings())
 
-    def _svg_ring(self, P, xs, ys):
-        o = self.options
+    def _svg_ring(self, P, xs, ys, o=None, close=True):
+        if o is None:
+            o = self.options
+            if o.get("open") and to_color(o.get("edgecolor")):
+                # (an open outline (matplotlib's Polygon(closed=False)): the face filled as closed, the edge stroked
+                # without its closing segment)
+                face = "" if not o.get("fill", True) else self._svg_ring(P, xs, ys, dict(o, edgecolor=None))
+                return face + self._svg_ring(P, xs, ys, dict(o, fill=False), close=False)
         pts = [P.map(x, y) for x, y in zip(xs, ys)]
         pts = [p for p in pts if p is not None]
         if len(pts) < 2:
             return ""
-        d = "M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in pts) + "Z"
+        d = "M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in pts) + ("Z" if close else "")
         fill = to_color(o.get("color"), "#1f77b4") if o.get("fill", True) else "none"
         edge = to_color(o.get("edgecolor"))
         a = o.get("alpha")
@@ -1548,7 +1587,8 @@ class Text(Primitive):
         return (self.x, self.x, self.y, self.y)
 
     def legend(self):
-        return None
+        # (an arrow drawn for a labelled FancyArrowPatch: its legend entry, a patch's swatch; option patch_label)
+        return self.options.get("patch_label")
 
     def svg(self, P):
         o = self.options
@@ -1562,6 +1602,8 @@ class Text(Primitive):
                 return ""
         if o.get("error") is not None:
             raise o["error"][0](*o["error"][1:])
+        if o.get("hidden"):
+            return ""  # (an artist set not visible: nothing drawn, as matplotlib's)
         if o.get("only_inside") is not None and not _inside(P, _anchor(P, *o["only_inside"])):
             return ""  # (an annotation of a point outside the axes, as matplotlib's annotation_clip)
         if o.get("later") is not None:
@@ -1662,7 +1704,8 @@ class Text(Primitive):
                 ' transform="rotate(%s %s %s)"' % (_fmt(-float(rot)), _fmt(p[0]), _fmt(p[1])) if rot else "")
         return box + "".join('<text x="%s" y="%s" font-size="%s" text-anchor="%s" dominant-baseline="%s"%s%s>%s</text>' % (
             _fmt(x), _fmt(y), _fmt(fs), a, base,
-            ' fill="%s"' % _esc(color) if color else "",
+            (' fill="%s"' % _esc(color) if color else "") + (
+                ' opacity="%s"' % _fmt(float(o["alpha"])) if o.get("alpha") is not None else ""),
             ' transform="rotate(%s %s %s)"' % (_fmt(-float(rot)), _fmt(p[0]), _fmt(p[1])) if rot else "", body)
             for x, y, body, base, a in texts)
 
@@ -2534,7 +2577,8 @@ class Panel:
     def _data_prims(self):
         # (the primitives drawn, and those not drawn that still count for the data limits: invisible artists, as
         # matplotlib's data limits keep them; option undrawn_prims)
-        return list(self.primitives) + list(self.options.get("undrawn_prims") or ())
+        # (a collection added with autolim=False: drawn, not in the data limits; option nolimits)
+        return [p for p in list(self.primitives) + list(self.options.get("undrawn_prims") or ()) if not p.options.get("nolimits")]
 
     def ranges(self, w, h):
         o = self.options
@@ -3217,7 +3261,9 @@ class Panel:
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s" stroke="none"/>' % (
                 _fmt(P.left), _fmt(P.top), _fmt(pw), _fmt(ph), _esc(o["facecolor"])))
         # (what draws under the rest, unclipped: matplotlib's tables, zorder 0)
-        out += [p.svg(P) for p in self.primitives if p.options.get("under")]
+        z_mode = _z_order(self.primitives) is not self.primitives
+        if not z_mode:
+            out += [p.svg(P) for p in self.primitives if p.options.get("under")]
         grid = ""
         if o.get("grid"):
             g = []
@@ -3241,24 +3287,35 @@ class Panel:
                 out.append(grid)
         if show_axes:
             out.append(self._axes_svg(P, xt, yt, frame))
-        out.append('<g clip-path="url(#%s)">' % cid)
-        free = []  # (what is drawn unclipped: matplotlib's text, unless clip_on=True)
-        for p in self.primitives:
-            if not p.options.get("under"):
-                body = p.svg(P)
-                if p.options.get("no_layout") and body:
-                    # (in_layout=False: drawn, but marked so a tight bounding box leaves it out, as matplotlib's)
-                    body = '<g data-nolayout="1">' + body + '<!--/nolayout--></g>'
-                if p.options.get("clip") is False:
-                    free.append((p, body))
-                else:
-                    out.append(body)
-        out.append("</g>")
-        if any(p.options.get("zorder") is not None for p, _ in free):
-            # (an annotation's zorder: drawn in zorder order, the rest as added (text's default 3), as matplotlib's)
-            free.sort(key=lambda v: (3 if v[0].kind == "text" else 2) if v[0].options.get("zorder") is None
-                      else float(v[0].options["zorder"]))
-        out += [v for _, v in free]
+        def body(p):
+            b = p.svg(P)
+            if p.options.get("no_layout") and b:
+                # (in_layout=False: drawn, but marked so a tight bounding box leaves it out, as matplotlib's)
+                b = '<g data-nolayout="1">' + b + '<!--/nolayout--></g>'
+            return b
+
+        order = _z_order(self.primitives)
+        if order is self.primitives:
+            out.append('<g clip-path="url(#%s)">' % cid)
+            free = []  # (what is drawn unclipped: matplotlib's text, unless clip_on=True)
+            for p in order:
+                if not p.options.get("under"):
+                    (free if p.options.get("clip") is False else out).append(body(p))
+            out.append("</g>")
+            out += free
+        else:
+            # (by zorder: the clipped and the unclipped in that one order, each run of clipped ones in a clipped group;
+            # an annotation's zorder among them, text's default 3, as matplotlib's)
+            # (what is drawn under the rest (a table) taking its place by its zorder, unclipped)
+            clipped = False
+            for p in order:
+                c = p.options.get("clip") is not False and not p.options.get("under")
+                if c != clipped:
+                    out.append('<g clip-path="url(#%s)">' % cid if c else "</g>")
+                    clipped = c
+                out.append(body(p))
+            if clipped:
+                out.append("</g>")
         if grid and o.get("grid_above"):
             out.append(grid)
         if show_axes and frame and any(isinstance(p, Patches) for p in self.primitives):
