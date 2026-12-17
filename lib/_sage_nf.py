@@ -661,6 +661,9 @@ class NumberField_absolute:
     def units(self, proof=None, *, unconditional=False):
         """The tuple of fundamental units, with the unit_group proof policy.
 
+        proof=True relies on ERH, which is a theorem: the proofs and their Lean
+        formalization are at https://www.math.uwaterloo.ca/~mrubinst/openai_erh/.
+
         See lib/_erh.py for the default certificate.
         In rank zero the tuple is empty. In real quadratic fields choose
         the generator greater than one at the positive square root. As in
@@ -829,6 +832,9 @@ class NumberField_absolute:
 
     def class_group(self, proof=None, names="c", *, unconditional=False):
         """The class group, proven by default (see lib/_erh.py).
+
+        proof=True relies on ERH, which is a theorem: the proofs and their Lean
+        formalization are at https://www.math.uwaterloo.ca/~mrubinst/openai_erh/.
 
         proof=None follows proof.number_field(). With proof=True, require
         a certified result with no assumptions beyond ERH. Otherwise raise

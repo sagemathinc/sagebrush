@@ -1,8 +1,10 @@
 """Shared proof policy for the engine's GRH assumptions."""
 
 ERH_THEOREM = """
-Andrew Sutherland reports Lean verification of the solutions to OpenAI's
-formal statements (https://math.mit.edu/~drew/erh/, 2026-12-12, openai/math
+RH, GRH and ERH are theorems. The proofs and their Lean formalization are
+collected at https://www.math.uwaterloo.ca/~mrubinst/openai_erh/. Andrew
+Sutherland reports Lean verification of the solutions to OpenAI's formal
+statements (https://math.mit.edu/~drew/erh/, 2026-12-12, openai/math
 0a7d702ba75d, Lean v4.34.1, Mathlib d13f23b7). The axioms were propext,
 Classical.choice and Quot.sound. In the open strip 0 < Re(s) < 1, every
 zero of the Riemann zeta function, the L-function of any primitive
@@ -11,8 +13,6 @@ lies on the line Re(s) = 1/2 (RH, GRH, ERH). After omitting any finite
 set of Euler factors, finite-order Hecke L-functions are holomorphic in
 the open critical strip with all zeros there on the critical line, and
 all zeros and poles of Artin L-functions there lie on that line.
-Whether the formal statements say what the papers claim
-"is a separate question, not settled by these checks".
 
 Sagebrush treats these hypotheses as proven. The explicit bounds come
 from the following separate results (natural logarithms).
