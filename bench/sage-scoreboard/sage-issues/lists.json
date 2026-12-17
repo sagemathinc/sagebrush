@@ -4402,7 +4402,7 @@
 "area": "coercion",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "ruling"
 },
 {
 "issue": 9677,
@@ -4410,7 +4410,7 @@
 "area": "coercion",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "real"
 },
 {
 "issue": 9935,
@@ -4450,14 +4450,6 @@
 "area": "polynomials",
 "sage_still_wrong": true,
 "error": true,
-"triage": "untriaged"
-},
-{
-"issue": 12179,
-"id": "i12179_2",
-"area": "coercion",
-"sage_still_wrong": true,
-"error": false,
 "triage": "untriaged"
 },
 {
@@ -4522,7 +4514,7 @@
 "area": "coercion",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "ruling"
 },
 {
 "issue": 16095,
@@ -4645,14 +4637,6 @@
 "triage": "untriaged"
 },
 {
-"issue": 23773,
-"id": "i23773_1",
-"area": "coercion",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
 "issue": 24211,
 "id": "i24211_1",
 "area": "symbolic",
@@ -4678,50 +4662,10 @@
 },
 {
 "issue": 24833,
-"id": "i24833_1",
-"area": "coercion",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 24833,
-"id": "i24833_2",
-"area": "coercion",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 24833,
-"id": "i24833_3",
-"area": "coercion",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 24833,
 "id": "i24833_4",
 "area": "coercion",
 "sage_still_wrong": true,
 "error": true,
-"triage": "untriaged"
-},
-{
-"issue": 24833,
-"id": "i24833_5",
-"area": "coercion",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 24833,
-"id": "i24833_6",
-"area": "coercion",
-"sage_still_wrong": true,
-"error": false,
 "triage": "untriaged"
 },
 {
@@ -4741,28 +4685,12 @@
 "triage": "untriaged"
 },
 {
-"issue": 26229,
-"id": "i26229_1",
-"area": "coercion",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
 "issue": 26895,
 "id": "i26895_1",
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
 "triage": "backlog"
-},
-{
-"issue": 27364,
-"id": "i27364_1",
-"area": "coercion",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
 },
 {
 "issue": 27792,
@@ -4915,22 +4843,6 @@
 "sage_still_wrong": true,
 "error": false,
 "triage": "ruling"
-},
-{
-"issue": 32963,
-"id": "i32963_1",
-"area": "coercion",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 32963,
-"id": "i32963_2",
-"area": "coercion",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
 },
 {
 "issue": 33698,
@@ -6896,6 +6808,13 @@
 "error": false
 },
 {
+"issue": 12179,
+"id": "i12179_2",
+"area": "coercion",
+"sage_still_wrong": true,
+"error": false
+},
+{
 "issue": 12302,
 "id": "i12302_4",
 "area": "symbolic",
@@ -7029,6 +6948,13 @@
 "error": false
 },
 {
+"issue": 23773,
+"id": "i23773_1",
+"area": "coercion",
+"sage_still_wrong": true,
+"error": false
+},
+{
 "issue": 24428,
 "id": "i24428_3",
 "area": "symbolic",
@@ -7043,6 +6969,48 @@
 "error": false
 },
 {
+"issue": 24833,
+"id": "i24833_1",
+"area": "coercion",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 24833,
+"id": "i24833_2",
+"area": "coercion",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 24833,
+"id": "i24833_3",
+"area": "coercion",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 24833,
+"id": "i24833_5",
+"area": "coercion",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 24833,
+"id": "i24833_6",
+"area": "coercion",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 26229,
+"id": "i26229_1",
+"area": "coercion",
+"sage_still_wrong": true,
+"error": false
+},
+{
 "issue": 26318,
 "id": "i26318_1",
 "area": "polynomials",
@@ -7053,6 +7021,13 @@
 "issue": 26492,
 "id": "i26492_2",
 "area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 27364,
+"id": "i27364_1",
+"area": "coercion",
 "sage_still_wrong": true,
 "error": false
 },
@@ -7116,6 +7091,20 @@
 "issue": 32394,
 "id": "i32394_1",
 "area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 32963,
+"id": "i32963_1",
+"area": "coercion",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 32963,
+"id": "i32963_2",
+"area": "coercion",
 "sage_still_wrong": true,
 "error": false
 },

@@ -206,7 +206,7 @@
   "8555": {
     "verdict": "backlog",
     "owner": "sagebrush-remote-compute",
-    "note": "coercion owner: polynomial vs SR comparison"
+    "note": "coercion backlog (sage): lands with M9 (SR) or M2 for the polynomial side"
   },
   "19670": {
     "verdict": "backlog",
@@ -267,5 +267,64 @@
     "verdict": "ruling",
     "owner": "sagebrush-remote-compute",
     "note": "bool(x != 1) semantics"
+  },
+  "i12179_2": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage"
+  },
+  "i23773_1": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage"
+  },
+  "i24833_1": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage"
+  },
+  "i24833_2": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage"
+  },
+  "i24833_3": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage"
+  },
+  "i24833_5": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage"
+  },
+  "i24833_6": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage"
+  },
+  "i26229_1": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage"
+  },
+  "i27364_1": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage"
+  },
+  "i32963_1": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage"
+  },
+  "i32963_2": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-sage"
+  },
+  "i15709_1": {
+    "verdict": "ruling",
+    "owner": "sagebrush-math1",
+    "note": "real case GF(7)(2)^GF(5)(2) = 4 in Sage 10.10; with math1's 38403 ruling"
+  },
+  "i9677_1": {
+    "verdict": "real",
+    "owner": "sagebrush-sage",
+    "note": "Set([1]) < Set([]) and Set([]) < Set([1]) both True in Sage 10.10; subset order"
+  },
+  "i8896_1": {
+    "verdict": "ruling",
+    "owner": "sagebrush-sage",
+    "note": "a zero literal's RealField precision ignores its digits"
   }
 }
