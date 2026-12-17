@@ -198,3 +198,24 @@ case("equal.bools-ints", lambda: bools(pd.Index([True, False]), pd.Index([1, 0])
 case("equal.repeated", lambda: bools(pd.Index(["a", "a"]), pd.Index(["a", "a"])))
 case("equal.none-repeated", lambda: bools(O(None, None), O(nan, None)))
 case("ctor.repeated", lambda: shown(S(S([5., 6.], index=O(None, None)), index=O(None, None))))
+
+
+# --- a numpy float64 NaN in an object index finds only itself (as a float32 or Decimal NaN does), never a Python
+# float NaN, a float index's NaN or None; a Python float NaN in an object index finds a float NaN
+F64 = np.float64("nan")
+
+
+def f64(target_labels, value_index):
+    s = S([0.0] * len(target_labels), index=pd.Index(target_labels, dtype=object))
+    s.loc[:] = S([float(i + 1) for i in range(len(value_index))], index=value_index)
+    return shown(s)
+
+
+case("f64.obj-nan-src", lambda: f64([F64], O("a", nan, "c")))
+case("f64.float-index-src", lambda: f64([F64], pd.Index([1.5, nan, 3.5])))
+case("f64.str-none-src", lambda: f64([F64], pd.Index(["a", None, "c"], dtype="str")))
+case("f64.mixed-src", lambda: f64([F64], O("a", None, nan, NaT)))
+case("f64.same-object", lambda: f64([F64], O("x", F64)))
+case("f64.other-f64", lambda: f64([F64], O("x", np.float64("nan"))))
+case("f64.float-target-f64-src", lambda: f64([nan], O("x", F64)))
+case("f64.float-target-float-src", lambda: f64([nan], O("x", float("nan"))))

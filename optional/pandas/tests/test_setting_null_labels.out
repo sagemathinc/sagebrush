@@ -264,3 +264,19 @@
 'float64 None:5.0 None:6.0'
 == ctor.repeated
 'float64 None:5.0 None:6.0'
+== f64.obj-nan-src
+'float64 nan:nan'
+== f64.float-index-src
+'float64 nan:nan'
+== f64.str-none-src
+'float64 nan:nan'
+== f64.mixed-src
+'float64 nan:nan'
+== f64.same-object
+'float64 nan:2.0'
+== f64.other-f64
+'float64 nan:nan'
+== f64.float-target-f64-src
+'float64 nan:nan'
+== f64.float-target-float-src
+'float64 nan:2.0'

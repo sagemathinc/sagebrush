@@ -335,15 +335,15 @@ def _key(v):
     return v
 
 
-def _miss_kind(v, equals=False):
-    # (a missing label's kind, as pandas' indexer tells them apart: None, a float NaN (numpy's float64 one too),
-    # NaT, a complex NaN; any other NaN (a Decimal or a float32 one) only itself, or, as pandas' equals compares
-    # them, one of its type)
+def _miss_kind(v, equals=False, obj=False):
+    # (a missing label's kind, as pandas' indexer tells them apart: None, a float NaN, NaT, a complex NaN; any
+    # other NaN (a Decimal or a float32 one, or, in an object index (obj), a numpy float64 one) only itself, or, as
+    # pandas' equals compares them, one of its type. A float or str index's NaNs are all float NaNs)
     if v is None:
         return "None"
     if v is NaT:
         return "NaT"
-    if type(v) is float or isinstance(v, np.float64):
+    if type(v) is float or isinstance(v, np.float64) and (equals or not obj):
         return "nan"
     if isinstance(v, (complex, np.complexfloating)):
         return "complex"
@@ -411,6 +411,8 @@ def indexer(src, labels):
         return list(range(len(want)))
     sdt = src._pd_column().dtype is DT
     as_times = sdt and labels._pd_column().dtype == "object" and _times(want)
+    sobj = src._pd_column().dtype == "object"
+    lobj = labels._pd_column().dtype == "object"
     missing = None
     out = []
     for lab in want:
@@ -419,8 +421,8 @@ def indexer(src, labels):
                 missing = {}
                 for i, v in enumerate(have):
                     if is_missing(v):
-                        missing.setdefault(_miss_kind(v), []).append(i)
-            ps = missing.get("NaT" if as_times else _miss_kind(lab), ())
+                        missing.setdefault(_miss_kind(v, obj=sobj), []).append(i)
+            ps = missing.get("NaT" if as_times else _miss_kind(lab, obj=lobj), ())
             out.append(-1 if not ps else ps[0] if len(ps) == 1 else list(ps))
             continue
         if sdt and isinstance(lab, str):
@@ -438,8 +440,9 @@ def unique_labels(index):
     """Whether the index's labels are unique as pandas' reindex reads them
     (missing labels of different kinds apart)."""
     seen = set()
+    obj = index._pd_column().dtype == "object"
     for v in index.tolist():
-        k = ("NaN", _miss_kind(v)) if is_missing(v) else v
+        k = ("NaN", _miss_kind(v, obj=obj)) if is_missing(v) else v
         if k in seen:
             return False
         seen.add(k)
