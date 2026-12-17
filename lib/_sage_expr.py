@@ -382,6 +382,22 @@ def _infinite_relation(kind, a, b):
     return {"<": sa < sb, "<=": sa < sb, ">": sa > sb, ">=": sa > sb}[kind]
 
 
+def _log_form(e, hashing=False):
+    s = e._s
+    logs = "F3:log" in s or "cp" in s or "P{ce}" in s
+    if hashing and s == "ce":
+        return hash(_hash_form(s))  # exp(1)
+    # Even a radical far from zero can equal a reduced constant. Only
+    # the zero test can take the cheap separation shortcut.
+    if not logs and not (hashing and s.startswith("z")):
+        if "P{" not in s or "F" in s:
+            return None
+    if e.is_relational() or e.variables() or (not hashing and not logs and _call("const_sign", s)[0]):
+        return None
+    import _sage_logforms
+    return _sage_logforms.decide(e, hashing=hashing)
+
+
 def _exact_sign(d):
     """The exact sign of a constant relation's difference, for when the
     engine and the double enclosure cannot decide it: 0, 1, -1, "c" (not
@@ -513,7 +529,7 @@ class Expression:
         ((x + 1)^2, 2*x + 2, 1/3*x^3 + x^2 + x, 16)
     """
 
-    __slots__ = ("_s", "_repr", "_fast", "_h", "__weakref__")
+    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "__weakref__")
 
     def __init__(self, s):
         if _SPECIAL_RE.search(s) and _FLOAT_RE.search(s):
@@ -598,10 +614,28 @@ class Expression:
             c = _cc_of_nonreal_number(self)
             if c is not None:
                 return (c == complex(other)) == (op == "==")
-        o = _to_s(other)
+        try:
+            o = _to_s(other)
+        except NotImplementedError:
+            # A finite complex component can exceed the symbolic wire range.
+            if op in ("==", "!=") and type(other).__name__ == "ComplexNumberMP":
+                equal = self._mp_log_equal(other)
+                if equal is not None:
+                    return equal == (op == "==")
+            raise
         if o is None:
+            # A non-Gaussian QQbar element has no SR serialization.
+            if op in ("==", "!=") and _algebraic(other) and "F3:log" in self._s:
+                equal = self._log_equal(self, other)
+                if equal is not None:
+                    return equal == (op == "==")
             return NotImplemented
-        return _one("rel", op, self._s, o)
+        relation = _one("rel", op, self._s, o)
+        if op in ("==", "!="):
+            # Keep the actual keys, including any cached hash from before
+            # a change in the available number-field budget.
+            relation._sides = self, other
+        return relation
 
     def __eq__(self, o): return self._rel("==", o)
     def __ne__(self, o): return self._rel("!=", o)
@@ -615,17 +649,22 @@ class Expression:
         # hashes broke dictionaries and sets: the systematic review's API-F2),
         # and a polynomial with rational coefficients as the polynomial does
         # (t == SR(t): R2-API-F1); cached
-        h = self._h
-        if h is not None:
-            return h
+        if self._h is not None:
+            return self._h[0]
         s = self._s
-        h = None
+        h = value = None
         if s.startswith("n") and s.endswith(";") and "/" in s:
             try:
                 num, den = s[1:-1].split("/")
-                h = hash(_Fraction(int(num), int(den)))
+                value = _Fraction(int(num), int(den))
+                h = hash(value)
             except ValueError:
                 pass
+        if h is None:
+            h = _log_form(self, hashing=True)
+            if isinstance(h, tuple):
+                h, value = h
+        certified = h is not None
         if h is None and not self.is_relational():
             terms = _sr_poly_terms(self, sorted(self._names()))
             if terms is not None:
@@ -633,8 +672,73 @@ class Expression:
                 h = poly_hash(terms)
         if h is None:
             h = hash(_hash_form(s))
-        self._h = h
+        # value is an exact scalar or a certified linear representative,
+        # never an approximation or the grid coordinates.
+        self._h = h, certified, value
         return h
+
+    def _compatible_keys(self, a, b):
+        # Subtracting can cancel unsupported or over-budget subtrees.
+        # A certificate for the difference alone therefore cannot justify
+        # a new dictionary equality. Require each SR key's own reduction
+        # (cached with its hash, including refusals) and compare the actual
+        # hashes, also for non-SR numbers. A collision never proves equality.
+        left, right = getattr(self, "_sides", (a, b))
+        try:
+            same = hash(left) == hash(right)
+        except TypeError:
+            return None
+        if all(not isinstance(v, Expression) or v._h[1] for v in (left, right)):
+            return same
+
+    def _mp_log_equal(self, z):
+        # The field normally rounds its other operand. Only a certified
+        # logarithm can override that comparison, in either order.
+        if ("F3:log" in self._s or "cp" in self._s or "P{ce}" in self._s) and not self.is_relational():
+            return self._log_equal(self, z)
+
+    def _log_equal(self, a, b):
+        # Use the values certified independently for the actual keys.
+        # A pair of quotients may have no *linear* common denominator.
+        left, right = getattr(self, "_sides", (a, b))
+        compatible = self._compatible_keys(a, b)
+        if compatible is None:
+            return None
+        # Reject a different hash before expanding a possibly huge dyadic.
+        if not compatible and type(right).__name__ == "ComplexNumberMP":
+            if not right.real()._special and not right.imag()._special:
+                return False
+
+        def value(v):
+            if isinstance(v, Expression):
+                return v._h[2] if v._h[2] is not None else v
+            if isinstance(v, (int, _Fraction)) or _algebraic(v):
+                return v
+            if isinstance(v, complex) or type(v).__name__ in ("ComplexDoubleElement", "ComplexNumberMP"):
+                # Only reached after the SR operand's own log certificate
+                # was checked. Ordinary algebraic comparisons keep their
+                # field's coercions in both operand orders.
+                import _sage_logforms
+                return _sage_logforms._complex_value(v)
+            import _sage_qqbar
+            if isinstance(v, float) or type(v).__name__ in _sage_qqbar._INEXACT_REAL:
+                q = _sage_qqbar._exact_of_inexact(v)
+                if q is not None and q is not False:
+                    return q._q()
+
+        x, y = value(left), value(right)
+        if x is None or y is None:
+            return None
+        if not compatible:
+            return False
+        if not isinstance(x, Expression) and not isinstance(y, Expression):
+            return x == y
+        if isinstance(x, Expression) and isinstance(y, Expression):
+            d = x - y
+            return d.is_trivial_zero() or _log_form(d)
+        if isinstance(b, Expression):
+            return _log_form(a - b)
+        return None
 
     def __bool__(self):
         op = self._op()
@@ -645,14 +749,20 @@ class Expression:
             if inf is not None:
                 return inf
             if kind in ("==", "!="):
+                if "F3:log" in self._s or "cp" in self._s or "P{ce}" in self._s:
+                    equal = self._log_equal(a, b)
+                else:
+                    equal = _log_form(a - b)
+                    if equal is True and not self._compatible_keys(a, b):
+                        equal = None
+                if equal is not None:
+                    return equal if kind == "==" else not equal
                 z = _call("is_zero", (a - b)._s)[0] == "1"
                 # (a constant the enclosure cannot separate from 0: exactly,
                 # when it is algebraic)
                 xs = _exact_sign(a - b) if not z and not (a - b).variables() and _call("const_sign", (a - b)._s)[0] == "" else None
                 if xs is not None:
                     z = xs == 0
-                # (other constants the enclosure cannot separate stay
-                # undecided, as Sage: log(6) == log(2) + log(3) is False)
                 if not z and _ASSUMPTIONS and (a - b).variables() and _implied("==", a - b) is True:
                     # (the assumptions pin a - b to 0: x >= 0 and x <= 0)
                     z = True
@@ -685,7 +795,7 @@ class Expression:
                     return False
             sg = int(sg)
             return {"<": sg < 0, "<=": sg <= 0, ">": sg > 0, ">=": sg >= 0}[kind]
-        return _call("is_zero", self._s)[0] != "1"
+        return not self.is_zero()
 
     def lhs(self):
         """The left-hand side of an equation (also left()).
@@ -851,7 +961,8 @@ class Expression:
             sage: (x - x).is_zero(), (sin(x)^2 + cos(x)^2 - 1).is_zero()
             (True, True)
         """
-        return _call("is_zero", self._s)[0] == "1"
+        proved = _log_form(self)
+        return proved if proved is not None else _call("is_zero", self._s)[0] == "1"
 
     def is_trivial_zero(self):
         """Whether the expression is literally 0.
@@ -1446,6 +1557,8 @@ class Expression:
             sage: assume(x > 0); sqrt(x^2).simplify(), sqrt(x^3).simplify(); forget()
             (x, x^(3/2))
         """
+        if _log_form(self) is True:
+            return _expr(0)
         # (Sage's simplify() only applies Maxima's simplification, which uses
         # the assumptions: sqrt(x^2) is x under assume(x > 0))
         return _assume_simplify(self) if _ASSUMPTIONS else self
@@ -1488,7 +1601,7 @@ class Expression:
         if self.is_relational():
             r = self._map_rel("simplify_full")
         else:
-            r = _one("simplify_full", self._s)
+            r = _expr(0) if _log_form(self) is True else _one("simplify_full", self._s)
         return _assume_simplify(r) if _ASSUMPTIONS else r
 
     full_simplify = simplify_full
