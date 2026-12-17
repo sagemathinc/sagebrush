@@ -475,6 +475,7 @@ jobs:
           SAGEBRUSH_TIME_SCALE: "2"
           ENGINE_FULL: ${{ needs.changes.outputs.engine_full }}
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
           if [ "$ENGINE_FULL" = true ]; then export SAGEBRUSH_TIME_SCALE=3; fi
           node scripts/test-name-shard.mjs test/magma.test.ts dist/test/magma.test.js ${{ matrix.shard }}/3
@@ -2569,6 +2570,10 @@ jobs:
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
       - run: pnpm install --frozen-lockfile
+      - name: check web tests with their own global allocators
+        working-directory: engine
+        run: |
+          cargo check --target wasm32-unknown-unknown -p sagebrush-web --tests
       - name: build and smoke-test a fresh WebAssembly engine
         env:
           PRODUCED: ${{ needs.wasm-modules.result == 'success' }}
