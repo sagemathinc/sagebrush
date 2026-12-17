@@ -1434,7 +1434,7 @@ export function createNotebook(root, opts = {}) {
     const send = viaWave ?? ((c, o, sink) => k.execute(c, o, sink));
     // (a run of this cell is on its way: unqueue() leaves its marks and Stop alone until it ends)
     // (the cell object counted, not `cell` as done() may rebind it to the one a reopened notebook shows)
-    const counted = cell;
+    const counted = cell, input = store?.recorder?.input;
     counted.execs = (counted.execs || 0) + 1;
     const ended = () => { counted.execs = Math.max(0, (counted.execs || 0) - 1); };
     // (the number its run will show, [N], for a syntax error of the cell said as IPython says it, Cell In[N]: the
@@ -1468,6 +1468,7 @@ export function createNotebook(root, opts = {}) {
         unsent();
         if (keep) clear();
         if (waitFrom !== null) waited += performance.now() - waitFrom;
+        input?.run(cell, failed || info?.error);
         ms = Math.max(0, ms - waited);
         settle(cell);
         // (the notebook was switched away from while this ran: its output went to
@@ -1542,6 +1543,7 @@ export function createNotebook(root, opts = {}) {
         if (message) clear();
         settle(cell);
         setPrompt(cell, "[ ]");
+        if (ran != null) input?.run(cell, failed);
         cell.stoppedAfter = ran;
         cell.time.textContent = ran != null ? stoppedText(ran) : "";
         if (ran != null) cell.time.title = STOPPED_TITLE;
@@ -1977,11 +1979,18 @@ export function createNotebook(root, opts = {}) {
     cell.ta.setAttribute("aria-activedescendant", "sbnb-comp" + sel);
     completer.children[sel]?.scrollIntoView({ block: "nearest" });
   }
+  // execCommand sends its input event synchronously, with type insertText.
+  function insertCompletion(cell, text) {
+    const input = store?.recorder?.input;
+    if (input) input.completing = cell.ta;
+    try { document.execCommand("insertText", false, text); }
+    finally { if (input) input.completing = null; }
+  }
   function acceptCompletion(i = comp.sel) {
     const { cell, start, matches } = comp;
     const word = cell.ta.value.slice(start, cell.ta.selectionStart);
     closeCompleter();
-    if (matches[i]?.startsWith(word)) document.execCommand("insertText", false, matches[i].slice(word.length));
+    if (matches[i]?.startsWith(word)) insertCompletion(cell, matches[i].slice(word.length));
   }
   // Re-filter the list as the word under the caret changes.
   function refilter(cell) {
@@ -2020,7 +2029,7 @@ export function createNotebook(root, opts = {}) {
     if (!matches.length) return true;
     let common = matches[0];
     for (const x of matches) while (!x.startsWith(common)) common = common.slice(0, -1);
-    if (common.length > prefix.length) document.execCommand("insertText", false, common.slice(prefix.length));
+    if (common.length > prefix.length) insertCompletion(cell, common.slice(prefix.length));
     if (matches.length > 1) {
       comp = { cell, start: pos - prefix.length, all: matches, matches, sel: 0, dot: prefix.lastIndexOf(".") };
       showCompleter();
@@ -3484,7 +3493,8 @@ export function createNotebook(root, opts = {}) {
     setSynced(doc.rev, doc.cells, doc.mode ?? mode);
   }
   // Set a cell's text, keeping the caret where it was if it is being edited.
-  function setInput(cell, text) {
+  function setInput(cell, text, agent) {
+    if (agent && cell.ta.value !== text) store?.recorder?.input?.agent(agent, cell.id, cell.ta.value, text);
     const focused = document.activeElement === cell.ta, s0 = cell.ta.selectionStart, s1 = cell.ta.selectionEnd;
     setText(cell, text);
     if (focused) cell.ta.setSelectionRange(Math.min(s0, text.length), Math.min(s1, text.length));
@@ -3520,13 +3530,16 @@ export function createNotebook(root, opts = {}) {
   // reactive notebook: what they affect reruns, in graph order):
   //   {set: [{id, code?, type?}], insert: [{code, type?, after?: id | null (first), id?}], remove: [id]}
   // Resolves to {ids (of inserted cells), report (the run's), outputs (id -> text of the cells that ran)}.
-  async function applyEdits(changes = {}, { run: doRun = true, budget: b } = {}) {
+  async function applyEdits(changes = {}, { run: doRun = true, budget: b, agent } = {}) {
     const changed = [];
     for (const c of changes.set ?? []) {
       const cell = cellById(c.id);
       if (!cell) throw new Error(`no cell ${c.id}`);
-      if (c.type && c.type !== cell.type) setType(cell, c.type);
-      if (typeof c.code === "string" && c.code !== cell.ta.value) setInput(cell, c.code);
+      if (c.type && c.type !== cell.type) {
+        if (agent && (c.code == null || c.code === cell.ta.value)) store?.recorder?.input?.agent(agent, cell.id, "", "");
+        setType(cell, c.type);
+      }
+      if (typeof c.code === "string" && c.code !== cell.ta.value) setInput(cell, c.code, agent);
       if (cell.type === "markdown") renderMd(cell);
       else if (cell.type === "code") changed.push(cell.id);
     }
@@ -3535,6 +3548,7 @@ export function createNotebook(root, opts = {}) {
       const after = c.after === null ? null : c.after !== undefined ? cellById(c.after) : cells().at(-1);
       if (c.after && !after) throw new Error(`no cell ${c.after}`);
       const cell = addCell(c.code ?? "", after ? { after: after.el } : { first: true }, false, c.type ?? "code", c.id ?? null);
+      if (agent) store?.recorder?.input?.agent(agent, cell.id, "", cell.ta.value);
       ids.push(cell.id);
       if (cell.type === "markdown") renderMd(cell);
       else if (cell.type === "code") changed.push(cell.id);
@@ -3543,6 +3557,7 @@ export function createNotebook(root, opts = {}) {
     for (const id of changes.remove ?? []) {
       const cell = cellById(id);
       if (!cell) continue;
+      if (agent) store?.recorder?.input?.agent(agent, cell.id, cell.ta.value, "");
       if (active === cell) activate(null);
       cell.el.remove();
       runOver(cell);
