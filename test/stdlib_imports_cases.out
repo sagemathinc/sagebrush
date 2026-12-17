@@ -494,3 +494,14 @@ shadow False ['added.txt', 'shared.txt'] new
 shadow sub 1
 dir_mod None dir
 dir_pkg None dir
+== _ast
+True True True ast (<class 'ast.Load'>, <class 'ast.expr_context'>, <class 'ast.AST'>, <class 'object'>)
+126 True ['AST', 'Add', 'And', 'AnnAssign'] ['type_ignore', 'type_param', 'unaryop', 'withitem']
+[] ast True
+True Load() _ast
+_ast nothing ! AttributeError module '_ast' has no attribute 'nothing'
+AttributeError module '_ast' has no attribute 'can't' can't True
+AttributeError module '_ast' has no attribute 'not_a_node' not_a_node True
+AttributeError module 'ast' has no attribute 'can't' can't True
+AttributeError module 'ast' has no attribute 'nothing' nothing True
+False default

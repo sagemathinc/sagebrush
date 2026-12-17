@@ -32,6 +32,62 @@ for g in [(1, 1), (3, 2), (1, 3)]:
     "(1, 3) (0, 3) (0, 3) (1, 3) (1, 3) (0, 3) (0, 3) 0 []\n");
 });
 
+// (expected: what Matplotlib 3.11.1 prints for the same program: a bool is numpy's 0-d mask, a[True] of a 3x2 grid has
+// shape (1, 3, 2), a[False] is empty, as print shows numpy's object arrays of Axes)
+test("a bool key is numpy's 0-d mask, not read as row 0 or 1 (matplotlib's a[True] has shape (1, 3, 2))", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+import numpy as np
+_, a = plt.subplots(3, 2, squeeze=False)
+_, b = plt.subplots(1, 3)
+for g, k in [(a, True), (a, False), (a, (True, 0)), (a, (0, False)), (b, True), (a, np.True_)]:
+    try:
+        print(g[k])
+    except IndexError as e:
+        print("IndexError")
+print(a[1].shape, a[1, 0] is a[1][0], b[2] is b[-1], a[0:2].shape)`);
+  assert.equal(out,
+    "[[[<Axes: > <Axes: >]\n  [<Axes: > <Axes: >]\n  [<Axes: > <Axes: >]]]\n" +
+    "[]\n" +
+    "[[<Axes: > <Axes: >]]\n" +
+    "[]\n" +
+    "[[<Axes: > <Axes: > <Axes: >]]\n" +
+    "[[[<Axes: > <Axes: >]\n  [<Axes: > <Axes: >]\n  [<Axes: > <Axes: >]]]\n" +
+    "(2,) True True (2, 2)\n");
+});
+
+test("an int subclass or __index__ object named bool or bool_ is still an index, as matplotlib's (only real bools are masks)", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+_, a = plt.subplots(3, 2, squeeze=False)
+class bool(int): pass
+class bool_:
+    def __index__(self): return 1
+print(a[bool(1)].shape, a[bool(1), 0] is a[1][0], a[bool_()].shape, a[bool_(), 0] is a[1][0])`);
+  assert.equal(out, "(2,) True (2,) True\n");
+});
+
+test("an __index__ key whose class has no __module__ is still an index, as matplotlib's (bools are found by identity)", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+import numpy as np
+class PrivateType(type):
+    @property
+    def __module__(cls):
+        raise AttributeError("__module__")
+class Index(metaclass=PrivateType):
+    def __index__(self): return 1
+_, a = plt.subplots(3, 2, squeeze=False)
+k = Index()
+print(a[k].shape, a[k, 0] is a[1][0])
+for key in [np.True_, (np.False_, 0)]:
+    try:
+        print(a[key])
+    except IndexError:
+        print("IndexError")`);
+  assert.equal(out, "(2,) True\n[[[<Axes: > <Axes: >]\n  [<Axes: > <Axes: >]\n  [<Axes: > <Axes: >]]]\n[]\n");
+});
+
 test("a list of row indices (or a boolean mask) picks those rows of a subplots(squeeze=False) grid, as matplotlib's", () => {
   // (the expected lines are what NumPy 2.5.1 prints for the same program on a 3x2 object array, which is what
   // Matplotlib's subplots returns)
