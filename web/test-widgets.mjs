@@ -175,6 +175,33 @@ Image(data=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUl
       return [!!before && reader.out.firstChild === before, reader.out.textContent.trim(), nb.cells()[2].out.textContent.trim()];
     })()`);
     ok(J(unchanged) === '[true,"1","8"]', "CPython 7: moving b reruns only its reader: " + J(unchanged));
+    // ipywidgets 8.1.8 values. Put a's reader last so its new output also tells us when
+    // to check that an unchanged b kept its original output node.
+    const readers = async (label, setup, expected, { interact = false, initialB = 2 } = {}) => {
+      const initial = await run("import ipywidgets as w\na=w.IntSlider(1)\nb=w.IntSlider(2)\nc=w.IntSlider(3)\n" +
+        setup + (interact ? "" : "\ndisplay(a,b,c)"), "print(b.value)", "print(c.value)", "print(a.value)");
+      const after = await ev(`(async () => {
+        const nb = sagebrush.notebook, [owner, b, c, a] = nb.cells();
+        const readers = [a, b, c], old = readers.map(r => r.out.firstChild);
+        await nb.setInteract(owner.out.querySelector('.interact').dataset.key, ${interact ? "{ n: 7 }" : "{ _w0: 7 }"});
+        for (let i = 0; i < 100 && a.out.textContent.trim() !== "7"; i++) await new Promise(r => setTimeout(r, 50));
+        return readers.map((r, i) => [r.out.textContent.trim(), r.out.firstChild !== old[i]]);
+      })()`);
+      const before = [initial[3], initial[1], initial[2]];
+      ok(J(before) === J(["1", String(initialB), "3"]) && J(after) === J(expected.map((v, i) => [String(v), String(v) !== before[i]])),
+        "CPython readers " + label + ": " + J({ before, after }));
+    };
+    const twice = "a.observe(lambda change: setattr(b, 'value', 2*change['new']), names='value')";
+    const next = "b.observe(lambda change: setattr(c, 'value', change['new']+1), names='value')";
+    await readers("observer", twice, [7, 14, 3]);
+    await readers("observer chain", twice + "\n" + next, [7, 14, 15]);
+    await readers("same value", "a.observe(lambda change: setattr(b, 'value', b.value), names='value')", [7, 2, 3]);
+    await readers("restored value", "a.observe(lambda change: (setattr(b, 'value', 5), setattr(b, 'value', 2)), names='value')", [7, 2, 3]);
+    await readers("selection", "b=w.Dropdown(options=[2,14])\na.observe(lambda change: setattr(b, 'index', 1), names='value')", [7, 14, 3]);
+    await readers("interact chain", next + "\n@w.interact(n=a)\ndef update(n): b.value = 2*n", [7, 14, 15], { interact: true });
+    for (const kind of ["link", "dlink", "jslink"]) {
+      await readers(kind, `binding = w.${kind}((a, 'value'), (b, 'value'))`, [7, 7, 3], { initialB: kind === "jslink" ? 2 : 1 });
+    }
   }
 } catch (e) {
   ok(false, String(e?.stack ?? e));

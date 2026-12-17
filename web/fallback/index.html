@@ -608,13 +608,18 @@ def moved(iid, values_json, changed):
     # (a control moved on the page: its function run again; and the globals it may have changed reported, so the cells
     #  reading them rerun: every global rebound, and every global a moved widget's handler names (an in-place change too))
     before = {k: id(v) for k, v in G.items()}
-    import _interact
+    import _interact, ipywidgets as w
+    # Observers, links and interact functions can write other widgets, even ones with no view.
+    # Compare only after the whole chain has run, including any corrections back to the old value.
+    w._moving = touched = {}
     try:
         _interact._update(iid, values_json)
     except KeyboardInterrupt:
         return None
     finally:
+        w._moving = None
         flush()
+    w._report([x for x, old in touched.values() if x._value is not old and not w._same(old, x._value)])
     names = {k for k, v in G.items() if before.get(k) != id(v)}
     widget = getattr(sys.modules.get("ipywidgets"), "_Widget", ())
     for h in handlers(changed):
