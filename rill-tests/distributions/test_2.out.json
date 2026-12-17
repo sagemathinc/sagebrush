@@ -299,6 +299,12 @@
    "status": 0,
    "stderr": "Warning message:\nIn Ops.factor(1, rate) : ‘/’ not meaningful for factors\n",
    "stdout": "[1] NA NA NA\n"
+  },
+  {
+   "id": "qnorm-tail-last-bit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.bcb48b1b0f406p+0\n0x1.ce2584882a359p+0\n0x1.b7170a489c02ap+0\n0x1.09758e5d14f14p+1\n-0x1.bcb48b1b0f406p+0\n-0x1.ce2584882a359p+0\n-0x1.b7170a489c02ap+0\n-0x1.09758e5d14f14p+1\n-0x1.bcb48b1b0f406p+0\n-0x1.ce2584882a359p+0\n-0x1.b7170a489c02ap+0\n-0x1.09758e5d14f14p+1\n0x1.9e5a458d87a03p+2\n0x1.a712c244151acp+2\n0x1.9b8b85244e015p+2\n0x1.c9758e5d14f14p+2\n0x1.f32099fd33d41p-2\n-0x1.6a3cce22761d1p-1\n-0x1.211df09af9ef7p+0\n0x1.336835f56e2dep+1\n0x1.43a496ca6b948p-3\n-0x1.2d51de5df4efep-4\n0x1.09a1a0e1aca58p+1\n"
   }
  ],
  "file": "rill-tests/distributions/test_2.R",
