@@ -194,6 +194,80 @@ show("feature_version 14", lambda: ast.parse("x", feature_version=14))
 show("feature_version (2, 7)", lambda: ast.parse("x", feature_version=(2, 7)))
 show("optimize 0", lambda: ast.parse("1 + 2", optimize=0))
 
+print("== parse of an AST: a new, validated tree")
+t = ast.parse("x = [1, 2]\nprint(x)")
+u = ast.parse(t)
+print(u is t, u.body[0] is t.body[0], u.body[0].value is t.body[0].value, u.body[0].targets is t.body[0].targets,
+      ast.compare(t, u, compare_attributes=True))
+u.body[0].targets[0].id = "y"
+u.body.append(ast.Pass())
+print(ast.unparse(t))
+t.body[0].note = "mine"
+print(hasattr(ast.parse(t).body[0], "note"))
+print(ast.parse(ast.Expression(ast.Constant(1, lineno=1, col_offset=0)), mode="eval") is not None)
+fx = ast.fix_missing_locations
+M = lambda *s: ast.Module(list(s), [])
+TREES = [
+    ("missing lineno", lambda: M(ast.Expr(ast.Name("x", ast.Load())))),
+    ("child missing lineno", lambda: ast.Module([ast.Expr(ast.Name("x", ast.Load()), lineno=1, col_offset=0)], [])),
+    ("fixed", lambda: fx(M(ast.Expr(ast.Name("x", ast.Load()))))),
+    ("Store where Load", lambda: fx(M(ast.Expr(ast.Name("x", ast.Store()))))),
+    ("Load where Store", lambda: fx(M(ast.Assign([ast.Name("x", ast.Load())], ast.Constant(1))))),
+    ("Load where Del", lambda: fx(M(ast.Delete([ast.Name("x")])))),
+    ("assign to a call", lambda: fx(M(ast.Assign([ast.Call(ast.Name("f"), [], [])], ast.Constant(1))))),
+    ("starred in a store tuple", lambda: fx(M(ast.Assign([ast.Tuple([ast.Starred(ast.Name("x", ast.Store()), ast.Store())], ast.Store())], ast.Name("y"))))),
+    ("field missing", lambda: fx(M(ast.Expr()))),
+    ("field None", lambda: fx(M(ast.Expr(None)))),
+    ("not a node", lambda: fx(M(ast.Expr(5)))),
+    ("stmt for expr", lambda: fx(M(ast.Expr(ast.Pass())))),
+    ("ctx None", lambda: fx(M(ast.Expr(ast.Name("x", None))))),
+    ("operator 5", lambda: fx(M(ast.Expr(ast.BinOp(ast.Constant(1), 5, ast.Constant(2)))))),
+    ("lineno None", lambda: ast.Module([ast.Expr(ast.Constant(1, lineno=None, col_offset=0), lineno=1, col_offset=0)], [])),
+    ("lineno '1'", lambda: ast.Module([ast.Pass(lineno="1", col_offset=0)], [])),
+    ("lineno True", lambda: ast.Module([ast.Pass(lineno=True, col_offset=0)], [])),
+    ("end_lineno only", lambda: ast.Module([ast.Pass(lineno=1, col_offset=0, end_lineno=2)], [])),
+    ("body None", lambda: fx(ast.Module(None, []))),
+    ("body a tuple", lambda: fx(ast.Module((ast.Pass(),), []))),
+    ("bare Module", lambda: ast.Module.__new__(ast.Module)),
+    ("Name id None", lambda: fx(M(ast.Expr(ast.Name(None))))),
+    ("Name id 5", lambda: fx(M(ast.Expr(ast.Name(5))))),
+    ("Name 'None'", lambda: fx(M(ast.Expr(ast.Name("None"))))),
+    ("def named True", lambda: fx(M(ast.FunctionDef("True", ast.arguments(), [ast.Pass()])))),
+    ("import False", lambda: fx(M(ast.Import([ast.alias("False")])))),
+    ("Constant list", lambda: fx(M(ast.Expr(ast.Constant([1]))))),
+    ("Constant tuple with a list", lambda: fx(M(ast.Expr(ast.Constant((1, [2])))))),
+    ("Constant tuple", lambda: fx(M(ast.Expr(ast.Constant((1, (2.5, None), frozenset({b"y"}))))))),
+    ("empty Assign", lambda: fx(M(ast.Assign([], ast.Constant(1))))),
+    ("empty If", lambda: fx(M(ast.If(ast.Name("x"), [], [])))),
+    ("empty def", lambda: fx(M(ast.FunctionDef("f", ast.arguments(), [], [])))),
+    ("def args None", lambda: fx(M(ast.FunctionDef("f", None, [ast.Pass()])))),
+    ("With no items", lambda: fx(M(ast.With([], [ast.Pass()])))),
+    ("Try alone", lambda: fx(M(ast.Try([ast.Pass()], [], [], [])))),
+    ("Try orelse alone", lambda: fx(M(ast.Try([ast.Pass()], [], [ast.Pass()], [ast.Pass()])))),
+    ("BoolOp of one", lambda: fx(M(ast.Expr(ast.BoolOp(ast.And(), [ast.Name("x")]))))),
+    ("Dict keys and values", lambda: fx(M(ast.Expr(ast.Dict([ast.Name("x")], []))))),
+    ("Dict None key", lambda: fx(M(ast.Expr(ast.Dict([None], [ast.Name("d")]))))),
+    ("Compare without comparators", lambda: fx(M(ast.Expr(ast.Compare(ast.Name("x"), [], []))))),
+    ("Compare ops and comparators", lambda: fx(M(ast.Expr(ast.Compare(ast.Name("x"), [ast.Lt(), ast.Gt()], [ast.Name("y")]))))),
+    ("ListComp without generators", lambda: fx(M(ast.Expr(ast.ListComp(ast.Name("x"), []))))),
+    ("Raise cause alone", lambda: fx(M(ast.Raise(None, ast.Name("x"))))),
+    ("too many defaults", lambda: fx(M(ast.FunctionDef("f", ast.arguments(defaults=[ast.Constant(1)]), [ast.Pass()])))),
+    ("kw_defaults length", lambda: fx(M(ast.FunctionDef("f", ast.arguments(kwonlyargs=[ast.arg("a")], kw_defaults=[]), [ast.Pass()])))),
+    ("AnnAssign simple attribute", lambda: fx(M(ast.AnnAssign(ast.Attribute(ast.Name("a"), "b", ast.Store()), ast.Name("int"), None, 1)))),
+    ("ImportFrom -1", lambda: fx(M(ast.ImportFrom("a", [ast.alias("b")], -1)))),
+    ("ImportFrom level None", lambda: fx(M(ast.ImportFrom("a", [ast.alias("b")], None)))),
+    ("Import nothing", lambda: fx(M(ast.Import([])))),
+    ("Match no cases", lambda: fx(M(ast.Match(ast.Name("x"), [])))),
+    ("None statement", lambda: fx(M(None))),
+    ("None element", lambda: fx(M(ast.Expr(ast.List([None]))))),
+    ("arg named 5", lambda: fx(M(ast.FunctionDef("f", ast.arguments(args=[ast.arg(5)]), [ast.Pass()])))),
+    ("subclass node", lambda: fx(M(ast.Expr(type("MyName", (ast.Name,), {})("x"))))),
+]
+for label, make in TREES:
+    show("tree: " + label, lambda: ast.parse(make()))
+show("tree: Expression for exec", lambda: ast.parse(ast.Expression(ast.Constant(1))))
+show("tree: Module for eval", lambda: ast.parse(ast.parse("x"), mode="eval"))
+
 print("== library files: dump and unparse digests")
 LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib")
 for name in ["queue.py", "contextlib.py", "_ast_unparse.py", "difflib.py", "fractions.py"]:

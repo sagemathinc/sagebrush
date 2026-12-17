@@ -455,9 +455,11 @@ def parse(source, filename='<unknown>', mode='exec', *,
         raise ValueError("compile() mode must be 'exec', 'eval', 'single' or 'func_type'")
     if isinstance(source, AST):
         want = _MODE_NODES[mode]
-        if type(source).__name__ != want or not isinstance(source, _CLASSES[want]):
+        if not isinstance(source, _CLASSES[want]):
             raise TypeError(f"expected {want} node, got {type(source).__name__}")
-        return source
+        # (as CPython's compile: the tree converted (its types, required fields and positions), validated, and given
+        # back as new nodes, so the result never shares a node with the tree given)
+        return _rebuild(source)
     if mode not in ("exec", "eval"):
         raise NotImplementedError(f"ast.parse's mode {mode!r} is not supported yet: Sagebrush's ast parses 'exec' "
                                   "and 'eval'")
@@ -483,6 +485,441 @@ def parse(source, filename='<unknown>', mode='exec', *,
         source += "\n"
     # (the parser applies sys.get_int_max_str_digits() to a decimal int literal as it reads it, as CPython's does)
     return _build(_tree(source, filename, mode))
+
+
+# (CPython 3.14's ASDL types of each node's fields, in _fields' order: pyparse/vendor/cpython/Python.asdl)
+_FIELD_TYPES = {
+    'Module': 'stmt type_ignore', 'Interactive': 'stmt', 'Expression': 'expr', 'FunctionType': 'expr expr',
+    'FunctionDef': 'identifier arguments stmt expr expr string type_param',
+    'AsyncFunctionDef': 'identifier arguments stmt expr expr string type_param',
+    'ClassDef': 'identifier expr keyword stmt expr type_param', 'Return': 'expr', 'Delete': 'expr',
+    'Assign': 'expr expr string', 'TypeAlias': 'expr type_param expr', 'AugAssign': 'expr operator expr',
+    'AnnAssign': 'expr expr expr int', 'For': 'expr expr stmt stmt string', 'AsyncFor': 'expr expr stmt stmt string',
+    'While': 'expr stmt stmt', 'If': 'expr stmt stmt', 'With': 'withitem stmt string',
+    'AsyncWith': 'withitem stmt string', 'Match': 'expr match_case', 'Raise': 'expr expr',
+    'Try': 'stmt excepthandler stmt stmt', 'TryStar': 'stmt excepthandler stmt stmt', 'Assert': 'expr expr',
+    'Import': 'alias', 'ImportFrom': 'identifier alias int', 'Global': 'identifier', 'Nonlocal': 'identifier',
+    'Expr': 'expr', 'Pass': '', 'Break': '', 'Continue': '', 'BoolOp': 'boolop expr', 'NamedExpr': 'expr expr',
+    'BinOp': 'expr operator expr', 'UnaryOp': 'unaryop expr', 'Lambda': 'arguments expr', 'IfExp': 'expr expr expr',
+    'Dict': 'expr expr', 'Set': 'expr', 'ListComp': 'expr comprehension', 'SetComp': 'expr comprehension',
+    'DictComp': 'expr expr comprehension', 'GeneratorExp': 'expr comprehension', 'Await': 'expr', 'Yield': 'expr',
+    'YieldFrom': 'expr', 'Compare': 'expr cmpop expr', 'Call': 'expr expr keyword', 'FormattedValue': 'expr int expr',
+    'Interpolation': 'expr constant int expr', 'JoinedStr': 'expr', 'TemplateStr': 'expr',
+    'Constant': 'constant string', 'Attribute': 'expr identifier expr_context', 'Subscript': 'expr expr expr_context',
+    'Starred': 'expr expr_context', 'Name': 'identifier expr_context', 'List': 'expr expr_context',
+    'Tuple': 'expr expr_context', 'Slice': 'expr expr expr', 'Load': '', 'Store': '', 'Del': '', 'And': '', 'Or': '',
+    'Add': '', 'Sub': '', 'Mult': '', 'MatMult': '', 'Div': '', 'Mod': '', 'Pow': '', 'LShift': '', 'RShift': '',
+    'BitOr': '', 'BitXor': '', 'BitAnd': '', 'FloorDiv': '', 'Invert': '', 'Not': '', 'UAdd': '', 'USub': '',
+    'Eq': '', 'NotEq': '', 'Lt': '', 'LtE': '', 'Gt': '', 'GtE': '', 'Is': '', 'IsNot': '', 'In': '', 'NotIn': '',
+    'comprehension': 'expr expr expr int', 'ExceptHandler': 'expr identifier stmt',
+    'arguments': 'arg arg arg arg expr arg expr', 'arg': 'identifier expr string', 'keyword': 'identifier expr',
+    'alias': 'identifier identifier', 'withitem': 'expr expr', 'match_case': 'pattern expr stmt',
+    'MatchValue': 'expr', 'MatchSingleton': 'constant', 'MatchSequence': 'pattern',
+    'MatchMapping': 'expr pattern identifier', 'MatchClass': 'expr pattern identifier pattern',
+    'MatchStar': 'identifier', 'MatchAs': 'pattern identifier', 'MatchOr': 'pattern', 'TypeIgnore': 'int string',
+    'TypeVar': 'identifier expr expr', 'ParamSpec': 'identifier expr', 'TypeVarTuple': 'identifier expr',
+}
+
+# (the sum types whose nodes carry positions, read before the node's fields; the product types that carry them read
+# them after the fields; the simple sums, whose nodes are their class's one instance)
+_SUM_ATTRS = {"stmt", "expr", "excepthandler", "pattern", "type_param"}
+_PRODUCT_ATTRS = {"arg", "keyword", "alias"}
+_SIMPLE = {"expr_context", "boolop", "operator", "unaryop", "cmpop"}
+_MISSING = object()
+
+
+# ---- ast-validate: CPython 3.14's compile of an AST (Python/Python-ast.c's obj2ast, Python/ast.c's validator) ----
+def _rebuild(tree):
+    """The tree as CPython's compile(tree, ..., PyCF_ONLY_AST) gives it back: converted as obj2ast converts it (a
+    TypeError or ValueError for a wrong type, a missing field or position), validated as PyAST_Validate validates it
+    (a ValueError, or AnnAssign's TypeError), and built anew (ast2obj): new nodes, only their fields and positions."""
+    new = _conv(tree, "mod")
+    _Validator().mod(new)
+    return new
+
+
+def _sum_of(name):
+    # (the abstract class a node class is a constructor of, or the product class itself)
+    base = _NODES[name][0]
+    return name if base == "AST" else base
+
+
+_SUM_MEMBERS = {}
+for _n in _NODES:
+    if _n in _FIELD_TYPES and _NODES[_n][0] != "AST":
+        _SUM_MEMBERS.setdefault(_NODES[_n][0], []).append(_n)
+_SINGLETONS = {}
+
+
+def _int(v):
+    # (a C int: True is 1)
+    if not isinstance(v, int):
+        raise ValueError(f"invalid integer value: {v!r}")
+    return int(v)
+
+
+def _constant(v):
+    bad = _invalid_constant(v)
+    if bad is not None:
+        raise TypeError(f"got an invalid type in Constant: {type(bad).__name__}")
+    return v
+
+
+def _invalid_constant(v):
+    # (the first value a Constant can't hold, inside its tuples and frozensets too, or None)
+    if v is None or v is ... or type(v) in (int, float, complex, bool, str, bytes):
+        return None
+    if type(v) in (tuple, frozenset):
+        for x in v:
+            bad = _invalid_constant(x)
+            if bad is not None:
+                return bad
+        return None
+    return v
+
+
+def _positions(obj, node, owner):
+    # (lineno and col_offset required; end_lineno and end_col_offset optional, lineno's and col_offset's if not given:
+    # CPython's obj2ast)
+    got = {}
+    for attr in ("lineno", "col_offset", "end_lineno", "end_col_offset"):
+        v = getattr(obj, attr, _MISSING)
+        if v is _MISSING or (v is None and attr.startswith("end_")):
+            if not attr.startswith("end_"):
+                raise TypeError(f'required field "{attr}" missing from {owner}')
+            v = got[attr[4:]]
+        else:
+            v = _int(v)
+        got[attr] = v
+        setattr(node, attr, v)
+
+
+def _fields(obj, node, name):
+    _, fields, _, kinds = _NODES[name]
+    for field, kind, typ in zip(fields, kinds, _FIELD_TYPES[name].split()):
+        v = getattr(obj, field, _MISSING)
+        if kind == "l":
+            if v is _MISSING:
+                v = []
+            if not isinstance(v, list):
+                raise TypeError(f'{name} field "{field}" must be a list, not a {type(v).__name__}')
+            v = [_conv(x, typ) for x in v]
+        elif kind == "o":
+            # (an optional int not given is 0: ImportFrom's level)
+            v = (0 if typ == "int" else None) if v is _MISSING or v is None else _conv(v, typ)
+        else:
+            if v is _MISSING:
+                raise TypeError(f'required field "{field}" missing from {name}')
+            v = _conv(v, typ)
+            if v is None and typ not in _SIMPLE and typ != "constant":
+                raise ValueError(f"field '{field}' is required for {name}")
+        setattr(node, field, v)
+
+
+def _conv(obj, typ):
+    """obj as a value of the ASDL type typ, as CPython's obj2ast_<typ> converts it (None stays None: the field's
+    owner decides whether it may be)."""
+    if typ == "identifier" or typ == "string":
+        if obj is not None and type(obj) is not str:
+            raise TypeError(f"AST {typ} must be of type str")
+        return obj
+    if typ == "constant":
+        return _constant(obj)
+    if typ == "int":
+        return _int(obj)
+    if typ in _SIMPLE:
+        for name in _SUM_MEMBERS[typ]:
+            if isinstance(obj, _CLASSES[name]):
+                if name not in _SINGLETONS:
+                    _SINGLETONS[name] = _CLASSES[name]()
+                return _SINGLETONS[name]
+        raise TypeError(f"expected some sort of {typ}, but got {obj!r}")
+    if typ in _SUM_MEMBERS:
+        if obj is None:
+            return None
+        # (a sum: its positions first, then the constructor the object is an instance of, then its fields)
+        pos = {}
+        if typ in _SUM_ATTRS:
+            holder = _Holder()
+            _positions(obj, holder, typ)
+            pos = holder.__dict__
+        for name in _SUM_MEMBERS[typ]:
+            cls = _CLASSES[name]
+            if isinstance(obj, cls):
+                node = cls.__new__(cls)
+                _fields(obj, node, name)
+                for k, v in pos.items():
+                    setattr(node, k, v)
+                return node
+        raise TypeError(f"expected some sort of {typ}, but got {obj!r}")
+    # (a product: its fields, then its positions if it has them; None is read as an object with none of them)
+    cls = _CLASSES[typ]
+    node = cls.__new__(cls)
+    _fields(obj, node, typ)
+    if typ in _PRODUCT_ATTRS:
+        _positions(obj, node, typ)
+    return node
+
+
+class _Holder:
+    pass
+
+
+class _Validator:
+    """CPython 3.14's PyAST_Validate (Python/ast.c), for the rules most trees meet: lists without None, the bodies,
+    targets and names that must not be empty, each expression's context, BoolOp, Dict, Compare and comprehension
+    shapes, Raise, Try, arguments' defaults, AnnAssign's simple target, ImportFrom's level and names that spell
+    None, True or False. Not here yet (#17758): the rules for the patterns of match statements, and any others of
+    the validator's not listed here; a tree they would refuse is given back."""
+
+    def mod(self, m):
+        name = type(m).__name__
+        if name in ("Module", "Interactive"):
+            self.stmts(m.body)
+        elif name == "Expression":
+            self.expr(m.body, "Load")
+        elif name == "FunctionType":
+            self.exprs(m.argtypes, "Load", False)
+            self.expr(m.returns, "Load")
+
+    def stmts(self, seq):
+        for s in seq:
+            if s is None:
+                raise ValueError("None disallowed in statement list")
+            self.stmt(s)
+
+    def body(self, seq, owner):
+        if not seq:
+            raise ValueError(f"empty body on {owner}")
+        self.stmts(seq)
+
+    def exprs(self, seq, ctx, null_ok):
+        for e in seq:
+            if e is None:
+                if not null_ok:
+                    raise ValueError("None disallowed in expression list")
+                continue
+            self.expr(e, ctx)
+
+    def nonempty(self, seq, what, owner):
+        if not seq:
+            raise ValueError(f"empty {what} on {owner}")
+
+    def name(self, ident):
+        if ident in ("None", "True", "False"):
+            raise ValueError(f"identifier field can't represent '{ident}' constant")
+
+    def type_params(self, params):
+        for p in params:
+            self.name(p.name)
+            k = type(p).__name__
+            if k == "TypeVar" and p.bound is not None:
+                self.expr(p.bound, "Load")
+            if getattr(p, "default_value", None) is not None:
+                self.expr(p.default_value, "Load")
+
+    def arguments(self, a):
+        for arg in (*a.posonlyargs, *a.args, *a.kwonlyargs, *(x for x in (a.vararg, a.kwarg) if x is not None)):
+            if arg.annotation is not None:
+                self.expr(arg.annotation, "Load")
+        if len(a.defaults) > len(a.posonlyargs) + len(a.args):
+            raise ValueError("more positional defaults than args on arguments")
+        if len(a.kw_defaults) != len(a.kwonlyargs):
+            raise ValueError("length of kwonlyargs is not the same as kw_defaults on arguments")
+        self.exprs(a.defaults, "Load", False)
+        self.exprs(a.kw_defaults, "Load", True)
+
+    def comprehensions(self, gens):
+        if not gens:
+            raise ValueError("comprehension with no generators")
+        for g in gens:
+            self.expr(g.target, "Store")
+            self.expr(g.iter, "Load")
+            self.exprs(g.ifs, "Load", False)
+
+    def stmt(self, s):
+        k = type(s).__name__
+        if k in ("FunctionDef", "AsyncFunctionDef"):
+            self.body(s.body, k)
+            self.name(s.name)
+            self.type_params(s.type_params)
+            self.arguments(s.args)
+            self.exprs(s.decorator_list, "Load", False)
+            if s.returns is not None:
+                self.expr(s.returns, "Load")
+        elif k == "ClassDef":
+            self.body(s.body, k)
+            self.name(s.name)
+            self.type_params(s.type_params)
+            self.exprs(s.bases, "Load", False)
+            for kw in s.keywords:
+                self.expr(kw.value, "Load")
+            self.exprs(s.decorator_list, "Load", False)
+        elif k == "Return":
+            if s.value is not None:
+                self.expr(s.value, "Load")
+        elif k == "Delete":
+            self.nonempty(s.targets, "targets", "Delete")
+            self.exprs(s.targets, "Del", False)
+        elif k == "Assign":
+            self.nonempty(s.targets, "targets", "Assign")
+            self.exprs(s.targets, "Store", False)
+            self.expr(s.value, "Load")
+        elif k == "AugAssign":
+            self.expr(s.target, "Store")
+            self.expr(s.value, "Load")
+        elif k == "AnnAssign":
+            if s.simple and type(s.target).__name__ != "Name":
+                raise TypeError("AnnAssign with simple non-Name target")
+            self.expr(s.target, "Store")
+            if s.value is not None:
+                self.expr(s.value, "Load")
+            self.expr(s.annotation, "Load")
+        elif k == "TypeAlias":
+            self.expr(s.name, "Store")
+            self.type_params(s.type_params)
+            self.expr(s.value, "Load")
+        elif k in ("For", "AsyncFor"):
+            self.expr(s.target, "Store")
+            self.expr(s.iter, "Load")
+            self.body(s.body, k)
+            self.stmts(s.orelse)
+        elif k in ("While", "If"):
+            self.expr(s.test, "Load")
+            self.body(s.body, k)
+            self.stmts(s.orelse)
+        elif k in ("With", "AsyncWith"):
+            self.nonempty(s.items, "items", k)
+            for item in s.items:
+                self.expr(item.context_expr, "Load")
+                if item.optional_vars is not None:
+                    self.expr(item.optional_vars, "Store")
+            self.body(s.body, k)
+        elif k == "Match":
+            self.expr(s.subject, "Load")
+            self.nonempty(s.cases, "cases", "Match")
+            for case in s.cases:
+                if case.guard is not None:
+                    self.expr(case.guard, "Load")
+                self.body(case.body, "match_case")
+        elif k == "Raise":
+            if s.exc is not None:
+                self.expr(s.exc, "Load")
+                if s.cause is not None:
+                    self.expr(s.cause, "Load")
+            elif s.cause is not None:
+                raise ValueError("Raise with cause but no exception")
+        elif k in ("Try", "TryStar"):
+            self.body(s.body, k)
+            if not s.handlers and not s.finalbody:
+                raise ValueError(f"{k} has neither except handlers nor finalbody")
+            if not s.handlers and s.orelse:
+                raise ValueError(f"{k} has orelse but no except handlers")
+            for h in s.handlers:
+                if h.type is not None:
+                    self.expr(h.type, "Load")
+                self.body(h.body, "ExceptHandler")
+            self.stmts(s.finalbody)
+            self.stmts(s.orelse)
+        elif k == "Assert":
+            self.expr(s.test, "Load")
+            if s.msg is not None:
+                self.expr(s.msg, "Load")
+        elif k == "Import":
+            self.nonempty(s.names, "names", "Import")
+            for a in s.names:
+                self.name(a.name)
+        elif k == "ImportFrom":
+            if s.level is not None and s.level < 0:
+                raise ValueError("Negative ImportFrom level")
+            self.nonempty(s.names, "names", "ImportFrom")
+            for a in s.names:
+                self.name(a.name)
+        elif k in ("Global", "Nonlocal"):
+            self.nonempty(s.names, "names", k)
+        elif k == "Expr":
+            self.expr(s.value, "Load")
+
+    def expr(self, e, ctx):
+        k = type(e).__name__
+        actual = getattr(e, "ctx", None) if k in ("Attribute", "Subscript", "Starred", "Name", "List", "Tuple") else None
+        if actual is not None:
+            have = type(actual).__name__
+            if have != ctx:
+                raise ValueError(f"expression must have {ctx} context but has {have} instead")
+        elif ctx != "Load":
+            raise ValueError(f"expression which can't be assigned to in {ctx} context")
+        if k == "BoolOp":
+            if len(e.values) < 2:
+                raise ValueError("BoolOp with less than 2 values")
+            self.exprs(e.values, "Load", False)
+        elif k == "BinOp":
+            self.expr(e.left, "Load")
+            self.expr(e.right, "Load")
+        elif k == "UnaryOp":
+            self.expr(e.operand, "Load")
+        elif k == "Lambda":
+            self.arguments(e.args)
+            self.expr(e.body, "Load")
+        elif k == "IfExp":
+            self.expr(e.test, "Load")
+            self.expr(e.body, "Load")
+            self.expr(e.orelse, "Load")
+        elif k == "Dict":
+            if len(e.keys) != len(e.values):
+                raise ValueError("Dict doesn't have the same number of keys as values")
+            self.exprs(e.keys, "Load", True)
+            self.exprs(e.values, "Load", False)
+        elif k == "Set":
+            self.exprs(e.elts, "Load", False)
+        elif k in ("ListComp", "SetComp", "GeneratorExp"):
+            self.comprehensions(e.generators)
+            self.expr(e.elt, "Load")
+        elif k == "DictComp":
+            self.comprehensions(e.generators)
+            self.expr(e.key, "Load")
+            self.expr(e.value, "Load")
+        elif k in ("Yield", "Await", "YieldFrom"):
+            if e.value is not None:
+                self.expr(e.value, "Load")
+        elif k == "Compare":
+            if not e.comparators:
+                raise ValueError("Compare with no comparators")
+            if len(e.comparators) != len(e.ops):
+                raise ValueError("Compare has a different number of comparators and operands")
+            self.exprs(e.comparators, "Load", False)
+            self.expr(e.left, "Load")
+        elif k == "Call":
+            self.expr(e.func, "Load")
+            self.exprs(e.args, "Load", False)
+            for kw in e.keywords:
+                self.expr(kw.value, "Load")
+        elif k == "Attribute":
+            self.expr(e.value, "Load")
+        elif k == "Subscript":
+            self.expr(e.slice, "Load")
+            self.expr(e.value, "Load")
+        elif k == "Starred":
+            self.expr(e.value, ctx)
+        elif k == "Slice":
+            for part in (e.lower, e.upper, e.step):
+                if part is not None:
+                    self.expr(part, "Load")
+        elif k in ("List", "Tuple"):
+            self.exprs(e.elts, ctx, False)
+        elif k == "NamedExpr":
+            if type(e.target).__name__ != "Name":
+                raise TypeError("NamedExpr target must be a Name")
+            self.expr(e.value, "Load")
+        elif k == "Name":
+            self.name(e.id)
+        elif k == "FormattedValue":
+            self.expr(e.value, "Load")
+        elif k in ("JoinedStr", "TemplateStr"):
+            self.exprs(e.values, "Load", False)
+        elif k == "Interpolation":
+            self.expr(e.value, "Load")
+# ---- end ast-validate ----
 
 
 def _is_list_field(cls, name):

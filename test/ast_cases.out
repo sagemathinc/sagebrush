@@ -283,6 +283,68 @@ feature_version (3, 14) -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
 feature_version 14 -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
 feature_version (2, 7) !! ValueError Unsupported major version: 2
 optimize 0 -> Module(body=[Expr(value=BinOp(left=Constant(value=1), op=Add(), right=Constant(value=2)))])
+== parse of an AST: a new, validated tree
+False False False False True
+x = [1, 2]
+print(x)
+False
+True
+tree: missing lineno !! TypeError required field "lineno" missing from stmt
+tree: child missing lineno !! TypeError required field "lineno" missing from expr
+tree: fixed -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+tree: Store where Load !! ValueError expression must have Load context but has Store instead
+tree: Load where Store !! ValueError expression must have Store context but has Load instead
+tree: Load where Del !! ValueError expression must have Del context but has Load instead
+tree: assign to a call !! ValueError expression which can't be assigned to in Store context
+tree: starred in a store tuple -> Module(body=[Assign(targets=[Tuple(elts=[Starred(value=Name(id='x', ctx=Store()), ctx=Store())], ctx=Store())], value=Name(id='y', ctx=Load()))])
+tree: field missing !! TypeError required field "value" missing from Expr
+tree: field None !! ValueError field 'value' is required for Expr
+tree: not a node !! TypeError required field "lineno" missing from expr
+tree: stmt for expr !! TypeError expected some sort of expr, but got Pass()
+tree: ctx None !! TypeError expected some sort of expr_context, but got None
+tree: operator 5 !! TypeError expected some sort of operator, but got 5
+tree: lineno None !! ValueError invalid integer value: None
+tree: lineno '1' !! ValueError invalid integer value: '1'
+tree: lineno True -> Module(body=[Pass()])
+tree: end_lineno only -> Module(body=[Pass()])
+tree: body None !! TypeError Module field "body" must be a list, not a NoneType
+tree: body a tuple !! TypeError Module field "body" must be a list, not a tuple
+tree: bare Module -> Module()
+tree: Name id None !! ValueError field 'id' is required for Name
+tree: Name id 5 !! TypeError AST identifier must be of type str
+tree: Name 'None' !! ValueError identifier field can't represent 'None' constant
+tree: def named True !! ValueError identifier field can't represent 'True' constant
+tree: import False !! ValueError identifier field can't represent 'False' constant
+tree: Constant list !! TypeError got an invalid type in Constant: list
+tree: Constant tuple with a list !! TypeError got an invalid type in Constant: list
+tree: Constant tuple -> Module(body=[Expr(value=Constant(value=(1, (2.5, None), frozenset({b'y'}))))])
+tree: empty Assign !! ValueError empty targets on Assign
+tree: empty If !! ValueError empty body on If
+tree: empty def !! ValueError empty body on FunctionDef
+tree: def args None -> Module(body=[FunctionDef(name='f', args=arguments(), body=[Pass()])])
+tree: With no items !! ValueError empty items on With
+tree: Try alone !! ValueError Try has neither except handlers nor finalbody
+tree: Try orelse alone !! ValueError Try has orelse but no except handlers
+tree: BoolOp of one !! ValueError BoolOp with less than 2 values
+tree: Dict keys and values !! ValueError Dict doesn't have the same number of keys as values
+tree: Dict None key -> Module(body=[Expr(value=Dict(keys=[None], values=[Name(id='d', ctx=Load())]))])
+tree: Compare without comparators !! ValueError Compare with no comparators
+tree: Compare ops and comparators !! ValueError Compare has a different number of comparators and operands
+tree: ListComp without generators !! ValueError comprehension with no generators
+tree: Raise cause alone !! ValueError Raise with cause but no exception
+tree: too many defaults !! ValueError more positional defaults than args on arguments
+tree: kw_defaults length !! ValueError length of kwonlyargs is not the same as kw_defaults on arguments
+tree: AnnAssign simple attribute !! TypeError AnnAssign with simple non-Name target
+tree: ImportFrom -1 !! ValueError Negative ImportFrom level
+tree: ImportFrom level None -> Module(body=[ImportFrom(module='a', names=[alias(name='b')], level=0)])
+tree: Import nothing !! ValueError empty names on Import
+tree: Match no cases !! ValueError empty cases on Match
+tree: None statement !! ValueError None disallowed in statement list
+tree: None element !! ValueError None disallowed in expression list
+tree: arg named 5 !! TypeError AST identifier must be of type str
+tree: subclass node -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+tree: Expression for exec !! TypeError expected Module node, got Expression
+tree: Module for eval !! TypeError expected Expression node, got Module
 == library files: dump and unparse digests
 queue.py f50284e4f9201d61 54b03b99557c1ee4 True
 contextlib.py 86a8ccfc7dfda8e3 63c7fc597d519cd5 True
