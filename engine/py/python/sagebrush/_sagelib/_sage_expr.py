@@ -6715,6 +6715,8 @@ def solve(f, *args, **kw):
         [0 == e^(2*x) + e^x]
         sage: solve((exp(x) - 1)^2 == 0, x, multiplicities=True)  # sagebrush only
         ([0 == e^(2*x) - 2*e^x + 1], [1])
+        sage: assume(x, 'real'); assume(a > 0); solve(x^2 == a, x), solve(x^2 == a, x, algorithm='maxima'), solve(x == pi*a, x); forget()
+        ([x == -sqrt(a), x == sqrt(a)], [x == -sqrt(a), x == sqrt(a)], [x == pi*a])
     """
     import _sage_expr_more   # (the kernel method, lazily: it is outside Sage mode's start)
     alg = kw.pop("algorithm", None)
@@ -6829,6 +6831,11 @@ def _special_branch(c, params):
     if c._op()[0] != "rel:Eq":
         return False
     if set(c._names()) & set(params):
+        return False
+    if any(t in c._s for t in ("F9:imag_part", "F9:real_part", "F3:arg")):
+        # (a realness or branch condition, imag_part(sqrt(a)) == 0 under
+        # assume(x, 'real'): it holds on a region of the parameters, never
+        # only at special values, so the solution is generic)
         return False
     d = c.lhs() - c.rhs()
     names = d.variables()

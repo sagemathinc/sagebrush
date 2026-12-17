@@ -358,6 +358,11 @@
   "owner": "Sage kernel",
   "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
  },
+ "lib/_sage_expr.py :: solve :: sage: assume(x, 'real'); assume(a > 0); solve(x^2 == a, x), solve(x^2 == a, x, algorithm='maxima'), solve(x == pi*a, x); forget() #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
+ },
  "lib/_sage_expr.py :: solve :: sage: solve(sin(x) == 1/2, x, algorithm='maxima'), solve(sin(x) == cos(x), x, algorithm='maxima') #0": {
   "class": "none",
   "owner": "Sage kernel",
