@@ -581,10 +581,18 @@ def autoscale(ax, enable, axis, tight=None):
     # (reads matplotlib's autoscale doesn't make: a sibling's limits set apart left as they are, Axes._settle)
     from matplotlib.pyplot import _SETTLE_OFF
     _SETTLE_OFF[0] += 1
+    # (and not a read: matplotlib's autoscale reads no limits, so an autoscale pending on either axis stays pending,
+    # for a later join to see)
+    marks = {(id(g), k): (g, g.__dict__.get(k)) for b in ("x", "y") for g in ax._group(b) for k in ("_aread_x", "_aread_y")}
     try:
         views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
     finally:
         _SETTLE_OFF[0] -= 1
+        for (_, k), (g, v) in marks.items():
+            if v is None:
+                g.__dict__.pop(k, None)
+            else:
+                g.__dict__[k] = v
     for a in ("x", "y"):
         # (enable None: both axes, whatever axis says, as matplotlib's)
         if axis not in ("both", a) and enable is not None:
@@ -643,12 +651,19 @@ def autoscale(ax, enable, axis, tight=None):
                 ax._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
         elif enable is False:
             # (the view as it is, its direction in the limits: no invert flag
-            # left to turn them again)
+            # left to turn them again; not a read either, as above)
             _SETTLE_OFF[0] += 1
+            marks = {(id(g), k): (g, g.__dict__.get(k)) for b in ("x", "y") for g in ax._group(b)
+                     for k in ("_aread_x", "_aread_y")}
             try:
                 lo, hi = ax._xlim() if a == "x" else ax._ylim()
             finally:
                 _SETTLE_OFF[0] -= 1
+                for (_, k), (g, v) in marks.items():
+                    if v is None:
+                        g.__dict__.pop(k, None)
+                    else:
+                        g.__dict__[k] = v
             ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
             ax._opts["_" + a + "fixed"] = True
             ax._opts.pop(a + "invert", None)

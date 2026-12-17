@@ -8,7 +8,8 @@ gzip.compress and GzipFile's writes). At level 0
 a stream of one block (its data at most 65,531 bytes, zlib's first block) is CPython's byte for byte; past that, zlib
 splits its stored blocks by its output buffer's room, which these follow only for a second block. A zlib header gives the window wbits asks for and zlib's
 FLEVEL for the level and strategy (78 01 at level 0 or 1, 78 5e at 2 to 5, 78 9c at 6 and the default, 78 da at 7 to 9,
-for a wbits of 15), as CPython's; a gzip header is zlib's for the level asked for (XFL 2 at
+for a wbits of 15), as CPython's, with FDICT and the dictionary's Adler-32 after it when compressobj has a non-empty zdict
+(stored blocks never refer back into the dictionary); a gzip header is zlib's for the level asked for (XFL 2 at
 level 9, 4 at level 0 or 1 or with the Huffman-only, RLE or fixed strategy, else 0; MTIME 0 and OS 3, Unix), as
 CPython's zlib.compress(wbits=31) writes it on Linux.
 
@@ -25,6 +26,8 @@ __all__ = ["Compress", "compressobj", "compress", "_ZlibDecompressor"]
 
 # (zlib's first stored block at level 0: 65,531 bytes, its pending buffer's room)
 _STORED_MAX = 65531
+# (compressobj's zdict not given: CPython's is a Py_buffer with no default, so None is a TypeError)
+_NODICT = object()
 
 
 def _framing(wbits):
@@ -39,8 +42,51 @@ def _framing(wbits):
     return None
 
 
+def _special(obj, name):
+    # (a special method as CPython looks one up: on the type, bound by its descriptor, so a staticmethod isn't given obj;
+    # None when no class defines it)
+    for klass in type(obj).__mro__:
+        if name in klass.__dict__:
+            attr = klass.__dict__[name]
+            get = getattr(type(attr), "__get__", None)
+            return attr if get is None else get(attr, obj, type(obj))
+    return None
+
+
 def _buffer(data):
-    # (a C-contiguous bytes-like object's bytes, as zlib's Py_buffer argument takes it, or CPython's errors)
+    # (a C-contiguous bytes-like object's bytes, as zlib's Py_buffer argument takes it, or CPython's errors; a
+    # Python-level exporter (PEP 688, a bytes subclass's own too) through its __buffer__(0), the view released after
+    # with __release_buffer__)
+    export = _special(data, "__buffer__")
+    if export is not None:
+        try:
+            view = export(0)
+        except AttributeError as e:
+            # (Sagebrush's bytes, bytearray and memoryview have no __buffer__ of their own, so a subclass's delegation
+            # to it, super().__buffer__(flags), fails here: CPython's gives the object's own buffer, which memoryview()
+            # below takes)
+            if not isinstance(data, (bytes, bytearray, memoryview)) \
+                    or str(e) != "'super' object has no attribute '__buffer__'":
+                raise
+            export = None
+    if export is not None:
+        if type(view) is not memoryview:
+            raise TypeError("__buffer__ returned non-memoryview object")
+        try:
+            if not view.c_contiguous:
+                raise BufferError("memoryview: underlying buffer is not C-contiguous")
+            return view.tobytes()
+        finally:
+            release = _special(data, "__release_buffer__")
+            if release is not None:
+                # (an exception from it is CPython's unraisable one: reported there, the result kept; Sagebrush has no
+                # unraisable hook, so it is dropped, as the runtime's own buffer reads do; a KeyboardInterrupt goes on)
+                try:
+                    release(view)
+                except KeyboardInterrupt:
+                    raise
+                except BaseException:
+                    pass
     if isinstance(data, str):
         raise TypeError("a bytes-like object is required, not 'str'")
     try:
@@ -50,6 +96,34 @@ def _buffer(data):
     if not view.c_contiguous:
         raise BufferError("memoryview: underlying buffer is not C-contiguous")
     return view.tobytes()
+
+
+def _int(x):
+    # (an integer by __index__ that fits a C int, as zlib's int arguments take it)
+    x = _index(x)
+    if not -0x80000000 <= x <= 0x7FFFFFFF:
+        raise OverflowError("Python int too large to convert to C int")
+    return x
+
+
+def _zdict(zdict):
+    # (zdict's bytes, as zlib's dictionary reads its buffer when it needs it: a class's __buffer__ (PEP 688) too, then
+    # _buffer's errors, and a released memoryview's ValueError)
+    exporter = getattr(type(zdict), "__buffer__", None)
+    if exporter is not None and type(zdict) not in (bytes, bytearray, memoryview):
+        zdict = exporter(zdict, 0)
+    return _buffer(zdict)
+
+
+def _zdict_ok(zdict):
+    # (CPython's PyObject_CheckBuffer: a type that exports a buffer, whatever its layout or state)
+    if isinstance(zdict, memoryview) or getattr(type(zdict), "__buffer__", None) is not None:
+        return True
+    try:
+        memoryview(zdict)
+    except TypeError:
+        return False
+    return True
 
 
 def _rank(flush):
@@ -79,25 +153,35 @@ class Compress:
     the rest (Z_FINISH ends the stream; Z_SYNC_FLUSH and Z_FULL_FLUSH end it at a byte boundary, with an empty
     stored block)."""
 
-    def __init__(self, level=-1, method=8, wbits=15, memLevel=8, strategy=0, zdict=None):
-        # (each an integer, by __index__, as zlib's C arguments; then deflateInit2's checks)
-        level, method, wbits, memLevel, strategy = _index(level), _index(method), _index(wbits), _index(memLevel), \
-            _index(strategy)
+    def __init__(self, level=-1, method=8, wbits=15, memLevel=8, strategy=0, zdict=_NODICT):
+        # (each an integer, by __index__, that fits a C int, as zlib's C arguments, and zdict a bytes-like object (None
+        # too is refused); then deflateInit2's checks)
+        level, method, wbits, memLevel, strategy = _int(level), _int(method), _int(wbits), _int(memLevel), _int(strategy)
+        zdict = None if zdict is _NODICT else _buffer(zdict)
         kind = _framing(wbits)
         if kind is None or method != zlib.DEFLATED or not 1 <= memLevel <= 9 or not 0 <= strategy <= 4 \
                 or not -1 <= level <= 9:
             raise ValueError("Invalid initialization option")
-        if zdict is not None and len(_buffer(zdict)):
-            raise NotImplementedError("zlib: compressobj(zdict=) is not in Sagebrush's zlib")
+        # (a preset dictionary, as zlib's deflateSetDictionary: none for a gzip stream, even an empty one; the stored
+        # blocks written here never refer back into it, so it changes only a zlib header: FDICT and the dictionary's
+        # Adler-32 after it, when the dictionary is not empty. A raw stream takes it with no mark.)
+        if zdict is not None and kind == "gzip":
+            raise ValueError("Invalid dictionary")
         self._kind = kind
         # (a zlib header's CMF: deflate with the window wbits asks for, as zlib's (8 is 9); FLG's FLEVEL as zlib's
         # deflate.c sets it (RFC 1950: 0 for levels 0 and 1 and the Huffman-only, RLE and fixed strategies, 1 for 2..5, 2
-        # for 6 and the default, 3 for 7..9), and its FCHECK bits make the pair a multiple of 31)
+        # for 6 and the default, 3 for 7..9), FDICT with a non-empty dictionary, and its FCHECK bits make the pair a
+        # multiple of 31)
         w = max(abs(wbits) & 15, 9)
         cmf = ((w - 8) << 4) | 8
         lv = 6 if level == -1 else level
         flg = (0 if (lv < 2 or strategy >= 2) else 1 if lv < 6 else 2 if lv == 6 else 3) << 6
-        self._zhead = bytes((cmf, flg | (31 - (cmf * 256 + flg) % 31) % 31))
+        if zdict:
+            flg |= 0x20
+        # (FCHECK as zlib's deflate.c computes it, 31 - header % 31 with no outer % 31: a pair that is already a
+        # multiple of 31 gets 31, 0x3f with FDICT and FLEVEL 0)
+        flg |= 31 - (cmf * 256 + flg) % 31
+        self._zhead = bytes((cmf, flg)) + (zlib.adler32(zdict).to_bytes(4, "big") if zdict else b"")
         # (zlib's deflate.c: XFL 2 for level 9, 4 for the fastest levels and strategies, else 0)
         self._xfl = 2 if level == 9 else 4 if (0 <= level <= 1 or strategy >= 2) else 0
         self._pending = bytearray()
@@ -149,7 +233,7 @@ class Compress:
             raise TypeError("flush() got an unexpected keyword argument '%s'" % next(iter(kwargs)))
         if len(args) > 1:
             raise TypeError("flush expected at most 1 argument, got %d" % len(args))
-        mode = _index(args[0]) if args else zlib.Z_FINISH
+        mode = _int(args[0]) if args else zlib.Z_FINISH
         if mode == zlib.Z_NO_FLUSH:
             return b""
         # (deflate's flush modes: Z_PARTIAL_FLUSH, Z_SYNC_FLUSH, Z_FULL_FLUSH, Z_FINISH and Z_BLOCK; any other is
@@ -214,35 +298,25 @@ class Compress:
         if memo is None:
             new = copy._reconstruct(self, None, *self.__reduce_ex__(4))
         else:
-            # (the memo maps self to the copy only while it is made (a reference cycle back to self); a direct
-            # __deepcopy__ call leaves no entry for self, as CPython's, so a later copy.deepcopy with that memo makes
-            # the then-current state, and copy.deepcopy records its own)
-            key = id(self)
-            before = memo.get(key, _NONE)
-            try:
-                new = copy._reconstruct(self, memo, *self.__reduce_ex__(4))
-            finally:
-                if before is _NONE:
-                    memo.pop(key, None)
-                else:
-                    memo[key] = before
+            # (deep-copied through a copy of the memo: CPython's __deepcopy__ adds nothing to the caller's memo, so a
+            # later copy.deepcopy with that memo makes the then-current state (an entry for self's __dict__ left by an
+            # earlier copy would hand back that copy's old state), and copy.deepcopy records its own; the caller's
+            # entries are still used)
+            new = copy._reconstruct(self, dict(memo) if isinstance(memo, dict) else memo, *self.__reduce_ex__(4))
         new._pending = bytearray(self._pending)
         return new
-
-
-_NONE = object()
 
 
 Compress.__module__ = "zlib"
 
 
-def compressobj(level=-1, method=8, wbits=15, memLevel=8, strategy=0, zdict=None):
+def compressobj(level=-1, method=8, wbits=15, memLevel=8, strategy=0, zdict=_NODICT):
     return Compress(level, method, wbits, memLevel, strategy, zdict)
 
 
 def compress(data, level=-1, wbits=15):
     data = _buffer(data)
-    level, wbits = _index(level), _index(wbits)
+    level, wbits = _int(level), _int(wbits)
     if not -1 <= level <= 9 or _framing(wbits) is None:
         raise zlib.error("Bad compression level")
     c = Compress(level, zlib.DEFLATED, wbits)
@@ -266,7 +340,15 @@ class _ZlibDecompressor:
 
     def __init__(self, wbits=15, zdict=b""):
         wbits = _index(wbits)
-        d = zlib.decompressobj(wbits, zdict)
+        # (as CPython's: raw deflate's zdict read at once, as a bytes-like object; any other stream's only if it is a
+        # buffer, unchecked here; the default, b"", or one that isn't a buffer, is no dictionary: a zlib stream that asks
+        # for one is then zlib's Error 2, as decompressobj()'s)
+        if -15 <= wbits <= -8:
+            d = zlib.decompressobj(wbits, _zdict(zdict))
+        elif (type(zdict) is bytes and not zdict) or not _zdict_ok(zdict):
+            d = zlib.decompressobj(wbits)
+        else:
+            d = zlib.decompressobj(wbits, zdict)
         for name, value in (("_d", d), ("_tail", b""), ("_eof", False), ("_unused", b""), ("_needs", True)):
             object.__setattr__(self, name, value)
 
