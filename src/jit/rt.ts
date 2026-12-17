@@ -86,7 +86,11 @@ export function typeOf(x: any): Ty | null {
     case "boolean":
       return PY_BOOL;
     case "object": {
-      if (x === null) return null;
+      if (x === null) return { k: "none" };
+      if (Array.isArray(x) && (x as any).$t && Obj.typeOf(x) === Obj.T.tuple) {
+        const els = x.map(typeOf);
+        return els.every((t): t is Ty => t !== null) ? { k: "tuple", els } : null;
+      }
       if (x instanceof NDArray) {
         if ((x as any).$cls !== (NDArray.prototype as any).$cls || x.ro) return null;
         const nd = x.shape.length;
@@ -119,6 +123,9 @@ const NP_BOOL: ScalarTy = { k: "scalar", rep: "bool", box: "np" };
  * An interpreter value of the type keyed `k` (typeOf's) as compiled code holds it: a number, a boolean, an NDArray.
  * A float NaN with a payload deopts (design/jit.md §2.1): compiled code would quiet it.
  */
+export function unboxValue(t: Ty, x: any): any {
+  return t.k === "tuple" ? t.els.map((e, i) => unboxValue(e, x[i])) : unbox(tyKey(t), x);
+}
 export function unbox(k: string, x: any): any {
   switch (k) {
     case "int:py":
@@ -156,7 +163,7 @@ export function box(t: Ty, v: any, k = ""): any {
     case "none":
       return null;
     case "tuple":
-      return Obj.tuple(t.els.map((e, i) => box(e, v[i])));
+      return Obj.tuple(t.els.map((e, i) => e.k === "union" ? box(e, v[i][0], v[i][1]) : box(e, v[i])));
     case "arr":
       return v;
   }
@@ -296,6 +303,9 @@ export const H = {
     return x >= 0 ? Math.sqrt(x) : bail("sqrt of a negative number or NaN");
   },
   /** A 0-based index within [0, n): the lowering has applied its language's base and wrapping. */
+  wrap(i: number, n: number): number {
+    return H.bx(i < 0 ? i + n : i, n);
+  },
   bx(i: number, n: number): number {
     return i >= 0 && i < n ? i : bail("index out of range");
   },
@@ -333,6 +343,10 @@ export const H = {
   alloc(el: string, shape: number[]): NDArray {
     for (const n of shape) if (!(Number.isInteger(n) && n >= 0)) bail("negative dimensions");
     return empty(shape, el === "f64:np" ? D.float64 : el === "i64:np" ? D.int64 : D.bool);
+  },
+  ones(a: NDArray): NDArray {
+    a.data.fill(1);
+    return a;
   },
   copy(a: NDArray): NDArray {
     return ndCopy(a);
