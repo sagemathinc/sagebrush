@@ -6697,6 +6697,24 @@ def solve(f, *args, **kw):
         (True, True)
         sage: solve(x*y + 3 == 7, y, conditions=True)  # sagebrush only
         [y == 4/x if x != 0]
+
+    A special case of the parameters is not a solution by default, a pole
+    stays excluded in a dictionary, and the assumptions hold on every path;
+    where a family's realness or multiplicity isn't proved, the equation
+    stays unsolved (Codex round 2)::
+
+        sage: var('a'); solve(x*sin(a) == 0, x), solve(sin(a)*x^2 + x == 1, x)
+        a
+        ([x == 0], [x == -1/2*sqrt(4*sin(a) + 1)/sin(a) - 1/2/sin(a), x == 1/2*sqrt(4*sin(a) + 1)/sin(a) - 1/2/sin(a)])
+        sage: d = solve(sin(x)/(x - 2*pi) == 0, x, solution_dict=True)[0]  # sagebrush only
+        sage: z = d[x].variables()[0]; bool(d[x] == pi*z), d.conditions() == [z != 2]  # sagebrush only
+        (True, True)
+        sage: assume(x > 0); solve(arctan(x) == 0, x, algorithm='maxima'), solve(arcsin(x) == 0, x, algorithm='maxima'); forget()
+        ([], [])
+        sage: assume(x, 'real'); solve(exp(2*x) + exp(x) == 0, x); forget()  # sagebrush only
+        [0 == e^(2*x) + e^x]
+        sage: solve((exp(x) - 1)^2 == 0, x, multiplicities=True)  # sagebrush only
+        ([0 == e^(2*x) - 2*e^x + 1], [1])
     """
     import _sage_expr_more   # (the kernel method, lazily: it is outside Sage mode's start)
     alg = kw.pop("algorithm", None)
@@ -6735,11 +6753,18 @@ def solve(f, *args, **kw):
     else:
         out = _solve_full(f, *args, **kw)
         mults = [1] * len(out)
+    kf = []
+    if out and alg != "maxima" and not all(_plain(s) and str(s.lhs()) == str(x) for s in out) \
+            and any(str(s.lhs()) != str(x) for s in out):
+        kf = _kernel_families(eq, x, mu)   # (computed once: each call takes new family names)
     if not out:
         # [] says there is no solution: refused when the kernel method finds
         # one that checks (the engine's [] for sin(sqrt(x)) == 1/2 was
         # wrong): the principal ones for 'maxima', else the equation unsolved
         found, maybe = _sage_expr_more._verified(eq, x, _sage_expr_more._sage_kernel(eq, _expr(x)) or [])
+        # (roots the assumptions rule out stay out: assume(x > 0);
+        # arctan(x) == 0 is [], as Sage)
+        found = _assumed(found, x)
         if alg == "maxima" and found and not maybe:
             new = [(s, _root_mult(eq, x, s) if mu else 1) for s in found]
         elif found or maybe:
@@ -6750,9 +6775,12 @@ def solve(f, *args, **kw):
             new = []
     elif all(_plain(s) and str(s.lhs()) == str(x) for s in out):
         new = [(s, m) for s, m in zip(out, mults)]
-    elif alg != "maxima" and any(str(s.lhs()) != str(x) for s in out) and _sage_expr_more._sage_kernel(eq, _expr(x), complete=True):
-        # unresolved, but a polynomial in b^x: every branch of the logarithm
-        new = [(s, 1) for s in _sage_expr_more._sage_kernel(eq, _expr(x), complete=True)]
+    elif kf:
+        # unresolved, but a polynomial in b^x: every branch of the logarithm,
+        # when each family is proved under the assumptions (and no family's
+        # multiplicity is asked for: (exp(x) - 1)^2 == 0 has double roots,
+        # not proved per member); else the equation stays unsolved, as before
+        new = [(s, 1) for s in kf]
     elif alg == "maxima":
         new = [(s, _root_mult(eq, x, s) if mu else 1) for s in _sage_expr_more._sage_principal(eq, x, out)]
     else:
@@ -6762,7 +6790,10 @@ def solve(f, *args, **kw):
         bad = [s for s in sols if str(s.lhs()) != str(x)]
         if bad:
             raise NotImplementedError("solve: no explicit solution for %s (solution_dict needs one)" % ", ".join(str(s) for s in bad))
-        sols = [{s.lhs(): s.rhs()} for s in sols]
+        # (a solution's conditions stay with its dictionary: {x: pi*z1} if
+        # z1 != 2 kept the pole out; a plain dict dropped it)
+        sols = [_SolutionDict({s.lhs(): s.rhs()}, s._conds, []) if isinstance(s, Solution) and s._conds
+                else {s.lhs(): s.rhs()} for s in sols]
     if mu:
         return sols, [m for _, m in new]
     return sols
@@ -6788,12 +6819,30 @@ def _fresh_family_name(taken):
 
 
 def _special_branch(c, params):
-    """Whether c pins a parameter (an == without functions or family parameters)."""
+    """Whether c pins a parameter: an == on the parameters (no family
+    parameters) that fails at a generic point, a == 0, sin(a) == 0 (a
+    special case of them), not one that holds there, (2^(1/a))^a == 2 (a
+    validity condition: the solution is generic).  Proved false at one of
+    two rational points: special; proved true at both: generic; undecided:
+    special (the branch is dropped, never kept without its condition:
+    Codex round 2 of the solve PR, x == r1 for x*sin(a) == 0)."""
     if c._op()[0] != "rel:Eq":
         return False
     if set(c._names()) & set(params):
         return False
-    return "F" not in c._s and "fun:" not in str(c._op())
+    d = c.lhs() - c.rhs()
+    names = d.variables()
+    if not names:
+        return _zero3(d) is not True
+    from fractions import Fraction as _F
+    for pt in ((_F(1, 3), _F(2, 7), _F(5, 11)), (_F(3, 2), _F(4, 5), _F(7, 3))):
+        try:
+            v = d.subs({w: pt[j % 3] + j for j, w in enumerate(names)})
+        except (ValueError, ZeroDivisionError, ArithmeticError):
+            return True
+        if v.variables() or _zero3(v) is not True:
+            return True
+    return False
 
 
 def _zero3(d):
@@ -6859,6 +6908,35 @@ def _true_for_integers(c, params):
         if _zero3((u - c0 - sum(u.diff(m) * m for m in ns)).expand()) is not True:
             return False
     return _zero3(c0.imag_part()) is True
+
+
+def _assumed(sols, x):
+    """The solutions x == v compatible with the assumptions (a family gets
+    them as conditions; one they rule out is dropped), as _solve_full
+    filters its own (the fallbacks of the default path skipped this)."""
+    out = []
+    feats = [r for r in _ASSUMPTIONS if isinstance(r, _Feature) and str(r._v) == str(x)]
+    for s in sols:
+        if feats and isinstance(s, Expression) and s.is_relational() and s.rhs().variables():
+            continue   # (x real, x == 2*I*pi*z1 + I*pi: not proved, so not given)
+        a = _assume_on([s], [str(x)])
+        if a is not None and _satisfies(a):
+            out.append(a[0])
+    return out
+
+
+def _kernel_families(eq, x, mu):
+    """The kernel method's complete families for eq in x when all of them
+    hold under the assumptions and, with multiplicities asked for, none is a
+    family (whose members' multiplicities aren't proved); else []."""
+    import _sage_expr_more
+    ks = _sage_expr_more._sage_kernel(eq, _expr(x), complete=True) or []
+    ka = _assumed(ks, x)
+    if not ks or len(ka) != len(ks):
+        return []
+    if mu and any(set(s.rhs()._names()) & _FAMILY_INTEGERS for s in ka):
+        return []
+    return ka
 
 
 def _generic(sols, eq, mults=None):
