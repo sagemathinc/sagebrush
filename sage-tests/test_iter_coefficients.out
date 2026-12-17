@@ -9,18 +9,18 @@ list(1/(1 - t)) [1, 1, 1, 1, 1]
 list(u^-1 + 1 + O(u^2)) [1, 1]
 list(1 + s^2 + O(s^4)) [1, 0, 1]
 -- ring elements stay entries: iterable, but never a matrix or vector row
-matrix([g, g]) over Univariate Polynomial Ring in x over Finite Field of size 5 ((1, 2), Univariate Polynomial Ring in x over Finite Field of size 5)
+matrix([g, g]) over Univariate Polynomial Ring in x over Finite Field of size 5 ((1, 2), '[x x]')
 matrix([[g, 1], [0, g]]) over Univariate Polynomial Ring in x over Finite Field of size 5 (2, 2)
-vector([g, g]) over Univariate Polynomial Ring in x over Finite Field of size 5 (2, Univariate Polynomial Ring in x over Finite Field of size 5)
-matrix([g, g]) over Univariate Polynomial Ring in x over Rational Field ((1, 2), Univariate Polynomial Ring in x over Rational Field)
+vector([g, g]) over Univariate Polynomial Ring in x over Finite Field of size 5 (2, '(x, x)')
+matrix([g, g]) over Univariate Polynomial Ring in x over Rational Field ((1, 2), '[x x]')
 matrix([[g, 1], [0, g]]) over Univariate Polynomial Ring in x over Rational Field (2, 2)
-vector([g, g]) over Univariate Polynomial Ring in x over Rational Field (2, Univariate Polynomial Ring in x over Rational Field)
-matrix([g, g]) over Power Series Ring in t over Rational Field ((1, 2), Power Series Ring in t over Rational Field)
+vector([g, g]) over Univariate Polynomial Ring in x over Rational Field (2, '(x, x)')
+matrix([g, g]) over Power Series Ring in t over Rational Field ((1, 2), '[t t]')
 matrix([[g, 1], [0, g]]) over Power Series Ring in t over Rational Field (2, 2)
-vector([g, g]) over Power Series Ring in t over Rational Field (2, Power Series Ring in t over Rational Field)
-matrix([g, g]) over Univariate Polynomial Ring in x over 3-adic Field with capped relative precision 6 ((1, 2), Univariate Polynomial Ring in x over 3-adic Field with capped relative precision 6)
+vector([g, g]) over Power Series Ring in t over Rational Field (2, '(t, t)')
+matrix([g, g]) over Univariate Polynomial Ring in x over 3-adic Field with capped relative precision 6 ((1, 2), '[(1 + O(3^6))*x (1 + O(3^6))*x]')
 matrix([[g, 1], [0, g]]) over Univariate Polynomial Ring in x over 3-adic Field with capped relative precision 6 (2, 2)
-vector([g, g]) over Univariate Polynomial Ring in x over 3-adic Field with capped relative precision 6 (2, Univariate Polynomial Ring in x over 3-adic Field with capped relative precision 6)
+vector([g, g]) over Univariate Polynomial Ring in x over 3-adic Field with capped relative precision 6 (2, '((1 + O(3^6))*x, (1 + O(3^6))*x)')
 matrix(GF(5), 1, 2, GF(5)['x'].gen()) !TypeError
 -- coefficients keep their parent
 [c.parent() for c in f], sum(f).parent() ([Rational Field, Rational Field], Rational Field)
