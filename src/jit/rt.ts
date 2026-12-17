@@ -109,7 +109,7 @@ export function typeOf(x: any): Ty | null {
         const v = x.$v;
         return typeof v === "number" || v instanceof Obj.FloatBox ? NP_FLOAT : null;
       }
-      if (c === NS.scalarClass("int64")) return typeof x.$v === "number" ? NP_INT : null;
+      if (c === NS.scalarClass("int64")) return typeof x.$v === "number" || typeof x.$v === "bigint" ? NP_INT : null;
       if (c === NS.scalarClass("bool")) return NP_BOOL;
       return null;
     }
