@@ -124,7 +124,7 @@ export function drawPlan(blocks: Block[]) {
     omit.add(rng);
     fused.set(i, { state, reuse: median || (next?.op === "call" && next.ty?.k === "scalar") });
   });
-  return { omit, partition, fused };
+  return { omit, partition, fused, uses };
 }
 
 export function sample(c: Ctx, state: any, a: NDArray, lo: number, hi: number, n: number, reuse: NDArray | null) {

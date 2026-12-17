@@ -75,6 +75,12 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   if (errs.length) throw new Error(`emitJs of an IR function that does not verify: ${errs.join("; ")}`);
   const order = rpo(fn);
   const plan = drawPlan(order);
+  // A caller can transfer a disposable contiguous gather to a one-argument
+  // helper. Only consume it if the parameter is used exactly once, for a
+  // copy in the entry block. Ordinary calls leave the flag undefined.
+  const param = fn.params.length === 1 ? fn.params[0] : null;
+  const refs = param && plan.uses.get(param);
+  const take = refs?.length === 1 && refs[0]?.op === "copy" && fn.entry.insts.includes(refs[0]) ? refs[0] : null;
   const K: unknown[] = [];
   const konst = (x: unknown) => `K[${K.push(x) - 1}]`;
   const tyOf = (v: Value): Ty => v.ty ?? refuse(`%${v.id} has no type`);
@@ -142,7 +148,8 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         if (i.op === "callRuntime" && i.imm === "power")
           return [`${v} = H.power(c, ${a.map(name).join(", ")});`, `${tagName(i)} = c.rk;`];
         if (typeof i.imm !== "function" || a.some(isU) || isU(i)) return refuse("unresolved " + i.op);
-        return [`${v} = ${konst(i.imm)}(c${a.map(x => ", " + name(x)).join("")});`];
+        const owned = i.op === "call" && a.length === 1 && plan.fused.get(a[0] as Inst)?.reuse;
+        return [`${v} = ${konst(i.imm)}(c${a.map(x => ", " + name(x)).join("")}${owned ? ", true" : ""});`];
       }
       case "gather":
         return [`${v} = ${konst(gather)}(c, ${a.map(name).join(", ")});`];
@@ -274,6 +281,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       }
       case "copy":
         if (tyOf(a[0]).k !== "arr") refuse("copy of a non-array");
+        if (i === take) return [`${v} = $owned ? ${name(a[0])} : H.copy(${name(a[0])});`];
         return [`${v} = H.copy(${name(a[0])});`];
       case "reduce": {
         const arr = tyOf(a[0]), how = String(i.imm);
@@ -383,6 +391,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
     }
   }
   const params = fn.params.map(name);
+  if (take) params.push("$owned");
   const large = fn.params.filter(p => keyOf(p) === "int:py").map(p => `typeof ${name(p)} === "bigint"`).join(" || ");
   const fname = fn.name.replace(/[^A-Za-z0-9_$]/g, "_");
   const src = [
