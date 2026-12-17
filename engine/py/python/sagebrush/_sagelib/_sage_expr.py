@@ -370,6 +370,16 @@ def _infinite_relation(kind, a, b):
             return False
         return {"<": ia < ib, "<=": ia <= ib, ">": ia > ib, ">=": ia >= ib}[kind]
     c = b if ia is not None else a
+    if c.variables() and kind not in ("==", "!=") and repr(c) != "NaN" and _ASSUMPTIONS and _real_given(c, None):
+        # an expression real by the assumptions is a finite real number, so
+        # strictly between -oo and +oo: assume(x < 1); bool(x < oo) is True
+        # (it was False, as in Sage 10.10, which decides nothing against an
+        # infinity with variables)
+        s = ia if ia is not None else ib
+        if s == 0:
+            return False
+        sa, sb = (s, 0) if ia is not None else (0, s)
+        return {"<": sa < sb, "<=": sa < sb, ">": sa > sb, ">=": sa > sb}[kind]
     if c.variables() or repr(c) == "NaN":
         return None if kind in ("==", "!=") else False
     if kind in ("==", "!="):
@@ -637,6 +647,23 @@ class Expression:
         return h
 
     def __bool__(self):
+        """Whether a relation holds (False when it cannot be decided), or
+        whether an expression is nonzero.
+
+        EXAMPLES::
+
+            sage: bool(x^2 - 1 == (x - 1)*(x + 1)), bool(x < x + 1), bool(x == 1)
+            (True, True, False)
+
+        A relation with an infinity: an expression real by the assumptions
+        is finite, so between -oo and oo (Sage 10.10 decides nothing here,
+        and gives False)::
+
+            sage: assume(x < 1)
+            sage: bool(x < oo), bool(2*x + 1 > -oo), bool(x > oo)  # sagebrush only
+            (True, True, False)
+            sage: forget()
+        """
         op = self._op()
         if op[0].startswith("rel:"):
             kind = _relop(op[0][4:])
