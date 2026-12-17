@@ -168,7 +168,9 @@ export const LATEX_LAZY_CAPS = {
   //  measured on the shipped build, + 64)
   // (20,871 / 8,719: Dec 14 2026, the source's marks (diags.ts's place, decorate and markers) here, out of the page
   //  module, fetched when a check has a mark (#15468): 20,807 / 8,655 measured, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 999999, gzip: 999999 },
+  // (21,318 / 8,852: Dec 17 2026, #5837 (the source's marks, diags.ts) merged with master after #10220 and #10779:
+  //  21,254 / 8,788 measured on the shipped build, + 64)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 21318, gzip: 8852 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';
