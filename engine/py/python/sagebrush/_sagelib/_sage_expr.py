@@ -394,7 +394,7 @@ def _costly_const(v, _limit=200):
     fallback simplifies them in full)."""
     if len(v._s) > 20 * _limit:
         return True
-    seen = [0]
+    seen, den = [0], set()
 
     def size(s):
         # the estimated number of terms of s expanded, or None past _limit
@@ -408,6 +408,8 @@ def _costly_const(v, _limit=200):
             if b is None or (len(kids) > 1 and size(kids[1]) is None):
                 return None
             m = _re.match(r"^n-?([0-9]+)/1;$", op[2]) if len(op) > 2 else None
+            if op[2].startswith("n-") or kids[0] in den:
+                den.add(s)   # (a denominator: 1/(1 + sqrt(2 - 2*y) + cos(y))^3)
             if not m or b == 1:
                 return 1
             k = int(m.group(1))
@@ -415,7 +417,17 @@ def _costly_const(v, _limit=200):
         sizes = [size(t) for t in kids]
         if any(z is None for z in sizes):
             return None
-        if op[0] == "add":
+        if any(t in den for t in kids):
+            den.add(s)
+        if op[0] == "add" and sum(t in den for t in kids) > 1:
+            # terms over different denominators: brought to a common one,
+            # their sizes multiply (a sum of eight 1/(...)^3 is not 8*27 terms)
+            n = 1
+            for z in sizes:
+                n *= z
+                if n > _limit:
+                    break
+        elif op[0] == "add":
             n = sum(sizes)
         elif op[0] == "mul":
             n = 1
@@ -458,6 +470,8 @@ def _nonzero_proved(v):
             e = v.subs({w: pt[j % 3] + j for j, w in enumerate(v.variables())})
         except (ValueError, ZeroDivisionError, ArithmeticError):
             continue
+        if not e.variables() and _costly_const(e):
+            return False   # (undecided: the next point would only cost more, as the first did)
         if not e.variables() and _nonzero_proved(e):
             return True
     return False
@@ -1272,6 +1286,8 @@ class Expression:
             sage: w = 1 + cos(y) + sin(y) + cos(2*y) + sin(2*y) + cos(3*y) + I*sin(3*y)
             sage: (1/x^2).subs({x^2: w^12 - 1}), (1/x^2).subs({x^2: (1 + cos(y) + I*sin(y))^12*(1 + cos(z) + I*sin(z))^12 - 1})
             (x^(-2), x^(-2))
+            sage: v = sum(1/(1 + sqrt(2 - 2*y) + cos(k*y))^3 for k in range(1, 9)); (1/x^2).subs({x^2: v})
+            x^(-2)
         """
         pairs = []
 

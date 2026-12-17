@@ -94,6 +94,11 @@
   "owner": "Sage kernel",
   "reason": "docstring text that refuses nothing"
  },
+ "lib/_sage_expr.py :: _costly_const.size :: if n > _limit: #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "leaves the reciprocal unsubstituted, as Sage does, when proving the value nonzero would mean expanding it (const_sign's fallback); a bound on a proof, not a refusal of the user's computation"
+ },
  "lib/_sage_expr.py :: _costly_const.size :: if seen[0] > _limit: #0": {
   "class": "coverage",
   "owner": "Sage kernel",
