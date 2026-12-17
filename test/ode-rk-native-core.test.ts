@@ -22,7 +22,8 @@ test("ode: the native core and the Python solver agree bit for bit on every case
   for (const name of ["decay 300 steps", "vdp dop853", "budget nsteps=3", "huge nsteps", "blow-up fails", "overflow to inf",
     "raises at call 7, then continues", "np.float64 list return", "short return (error)", "complex return (error)",
     "first_step exceeds bounds", "non-finite y at restart", "rtol array changed in place", "atol 0, y 0: division by zero",
-    "re-entrant f", "delay with growing history", "complex y (python solver)"]) {
+    "re-entrant f", "delay with growing history", "complex y (python solver)", "infinite derivative", "NaN derivative",
+    "atol 0, y 0, dop853"]) {
     assert.ok(lines.some((l) => l.startsWith("same " + name + " ")), name);
   }
 });

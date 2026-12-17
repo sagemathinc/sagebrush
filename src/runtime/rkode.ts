@@ -41,6 +41,10 @@ function pow(a: number, b: number): number {
 // Python's min(a, b) and max(a, b): the first unless the second compares below (above) it
 const min2 = (a: number, b: number): number => (b < a ? b : a);
 const max2 = (a: number, b: number): number => (b > a ? b : a);
+// Mirrors _nanmax: np.maximum of two floats, NaN if either is
+const nanmax2 = (a: number, b: number): number => (b > a || b !== b ? b : a);
+// Mirrors _absdiv: abs(a / s) with NumPy's division by a zero weight (inf, or NaN for 0 or NaN), which is IEEE's
+const absdiv = (a: number, s: number): number => Math.abs(a / s);
 const bitsF = new Float64Array(1), bitsU = new Uint32Array(bitsF.buffer);
 // math.nextafter(a, b), one step (modules.ts's order of the doubles)
 function nextafter(a: number, b: number): number {
@@ -239,10 +243,16 @@ function initialStep(S: State, t0: number, y0: Float64Array, f0: Float64Array, d
   for (let j = 0; j < n; j++) y1[j] = y0[j] + h0 * direction * f0[j];
   const f1 = fun(S, t0 + h0 * direction, y1);
   for (let j = 0; j < n; j++) v[j] = div(f1[j] - f0[j], scale[j]);
-  const d2 = div(rms(v), h0);
+  let d2 = rms(v);
+  // (NumPy's division, as SciPy's: an infinite derivative makes h0 zero, and x / 0 is inf, or NaN for 0 or NaN;
+  // h0 and m tested as Python's truth, so a NaN one is true)
+  d2 = h0 !== 0 ? d2 / h0 : d2 > 0 ? Infinity : NaN;
   let h1: number;
   if (d1 <= 1e-15 && d2 <= 1e-15) h1 = max2(1e-6, h0 * 1e-3);
-  else h1 = pow(div(0.01, max2(d1, d2)), 1 / (order + 1));
+  else {
+    const m = max2(d1, d2);
+    h1 = m !== 0 ? pow(0.01 / m, 1 / (order + 1)) : Infinity;
+  }
   // (min(100 * h0, h1, interval_length, max_step): each in turn replaces the least so far when it compares below it)
   let m = 100 * h0;
   if (h1 < m) m = h1;
@@ -294,8 +304,8 @@ function errorNorm(S: State, h: number, scale: Float64Array): number {
     // (DOP853: the 5th- and 3rd-order estimates combined (Hairer))
     let e5 = 0.0, e3 = 0.0;
     for (let j = 0; j < n; j++) {
-      const a = Math.abs(div(comb(K, tab.E5, j), scale[j]));
-      const b = Math.abs(div(comb(K, tab.E3!, j), scale[j]));
+      const a = absdiv(comb(K, tab.E5, j), scale[j]);
+      const b = absdiv(comb(K, tab.E3!, j), scale[j]);
       e5 += a * a;
       e3 += b * b;
     }
@@ -304,7 +314,7 @@ function errorNorm(S: State, h: number, scale: Float64Array): number {
   }
   let s = 0.0;
   for (let j = 0; j < n; j++) {
-    const e = Math.abs(div(comb(K, tab.E!, j) * h, scale[j]));
+    const e = absdiv(comb(K, tab.E!, j) * h, scale[j]);
     s += e * e;
   }
   return Math.sqrt(s / n);
@@ -328,9 +338,9 @@ function stepImpl(S: State): boolean {
     h = tNew - t;
     hAbs = Math.abs(h);
     yNew = rkStep(S, t, y, S.fy, h);
-    // (_rk_weights: atol[j] + max(abs(y[j]), abs(y_new[j])) * rtol[j])
+    // (_rk_weights: atol[j] + _nanmax(abs(y[j]), abs(y_new[j])) * rtol[j])
     const scale = new Float64Array(S.n);
-    for (let j = 0; j < S.n; j++) scale[j] = S.atol[j] + max2(Math.abs(y[j]), Math.abs(yNew[j])) * S.rtol[j];
+    for (let j = 0; j < S.n; j++) scale[j] = S.atol[j] + nanmax2(Math.abs(y[j]), Math.abs(yNew[j])) * S.rtol[j];
     const err = errorNorm(S, h, scale);
     if (err < 1) {
       let factor = err === 0 ? MAX_FACTOR : min2(MAX_FACTOR, SAFETY * pow(err, S.errExp));

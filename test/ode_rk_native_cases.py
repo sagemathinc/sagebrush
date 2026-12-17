@@ -157,6 +157,15 @@ CASES = [
     C("same t, then on", lambda t, y: -y, [1.0], 0.0, [0.0, 0.5, 0.5, 1.0]),
     C("np.float64 times", lambda t, y: -y, [1.0], np.float64(0.0), [np.float64(0.5), np.float64(1.0)]),
     C("rtol below 100 eps (not kept)", lambda t, y: -y, [1.0], 0.0, [0.5, 1.0], "dopri5", {"rtol": 1e-20}),
+    # (master's #8516 semantics: an infinite or NaN derivative and a zero weight are NumPy's division, not a
+    # ZeroDivisionError; np.maximum's NaN in the weights; a list holding an array; an empty state's any return)
+    C("infinite derivative", lambda t, y: np.array([np.inf]), [1.0], 0.0, [0.5, 1.0]),
+    C("infinite derivative dop853", lambda t, y: np.array([np.inf, -y[1]]), [1.0, 1.0], 0.0, [0.5], "dop853"),
+    C("NaN derivative", lambda t, y: np.array([np.nan]), [1.0], 0.0, [0.5, 1.0]),
+    C("NaN after t 0.3", lambda t, y: -y if t < 0.3 else np.array([np.nan]), [1.0], 0.0, [0.2, 0.5, 1.0]),
+    C("atol 0, y 0, dop853", lambda t, y: y, [0.0], 0.0, [0.5, 1.0], "dop853", {"atol": 0.0}),
+    C("list holding a 1-d array", lambda t, y: [np.array([-y[0]])], [1.0], 0.0, [0.5, 1.0]),
+    C("empty state, any return", lambda t, y: np.zeros((2, 2)), np.zeros(0), 0.0, [0.5]),
     C("dop853 n=3 lorenz", lorenz, [1.0, 0.0, 20.0], 0.0, [0.2 * k for k in range(1, 20)], "dop853", {},
       args=(10.0, 28.0, 8 / 3)),
 ]
