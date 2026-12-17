@@ -1081,6 +1081,10 @@ class IntegerMod:
             Traceback (most recent call last):
             ...
             TypeError: exponent in GF(5) is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()
+            sage: GF(7)(2)^GF(5)(2)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            TypeError: exponent in GF(5) is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()
             sage: Mod(3, 7)^Mod(2, 5)  # sagebrush only
             Traceback (most recent call last):
             ...
