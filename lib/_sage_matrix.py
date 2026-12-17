@@ -4142,6 +4142,15 @@ def matrix(*args, **kwds):
                 raise TypeError("nonzero scalar matrix must be square")
             _shape(r, c)
             rows = [[ent if i == j else 0 for j in range(c)] for i in range(r)]
+        elif getattr(ent, "_sb_ring_element", False):
+            # (a polynomial or series is a scalar, not a list of entries: matrix(2, 2, p^3)
+            # is p^3 times the identity, as Sage; its coefficients are never the entries)
+            P = ent.parent()
+            zero = P.zero() if hasattr(P, "zero") else P(0)   # (exact: p - p keeps p-adic precision)
+            if ent != zero and r != c:
+                raise TypeError("nonzero scalar matrix must be square")
+            _shape(r, c)
+            rows = [[ent if i == j else zero for j in range(c)] for i in range(r)]
         elif callable(ent) and not hasattr(ent, "__iter__") and not hasattr(ent, "__len__") and not hasattr(ent, "__getitem__"):
             # matrix(QQ, 2, 2, lambda i, j: i + j): the entries f(i, j), as
             # Sage (the shape is checked above, before any call).  Each value
