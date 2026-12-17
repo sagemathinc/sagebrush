@@ -161,7 +161,11 @@ export const LATEX_LAZY_CAPS = {
   //  #5907): 18,295 / 7,621 measured over master 40059c08's 18,171 / 7,582, + 64)
   // (18,365 / 7,690: Dec 15 2026, that change merged with master after #5734: 18,301 / 7,626 measured on the shipped
   //  build, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18365, gzip: 7690 },
+  // (18,552 / 7,734: Dec 13 2026, the TeX Live class names check.ts warns against (#10220): 18,488 / 7,670 measured,
+  //  + 64)
+  // (18,682 / 7,776: Dec 16 2026, the TeX Live class names check merged with master after #5907 and #5734: 18,618 / 7,712
+  //  measured on the shipped build, + 64)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18682, gzip: 7776 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';

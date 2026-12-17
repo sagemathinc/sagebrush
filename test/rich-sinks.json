@@ -1,5 +1,9 @@
 {
  "readers": {
+  "web/cocalc/input-journal.js :: run :: if (failed) for (const el of cell.out.querySelectorAll(\"pre.txt\")) { #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
   "web/notebook/notebook.js :: offerDefiner :: if (opts.readOnly || cell.out.querySelector(\".definer\")) return; #0": {
    "owner": "phase-2",
    "role": "host"
