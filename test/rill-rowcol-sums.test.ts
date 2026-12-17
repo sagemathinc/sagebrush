@@ -77,6 +77,12 @@ const MORE: [string, string, string, number][] = [
   "[1]  3  7 11\n[1] 2 4\n",
   "",
   0
+ ],
+ [
+  "m <- matrix(1:4, 2); rownames(m) <- character(0); print(is.null(rownames(m)))\n",
+  "[1] TRUE\n",
+  "",
+  0
  ]
 ];
 const REFUSED: [string, string][] = [
@@ -87,6 +93,14 @@ const REFUSED: [string, string][] = [
  [
   "m <- matrix(1:4,2); colnames(m,foo=1) <- c(\"a\",\"b\")\n",
   "colnames<- with arguments other than x and value"
+ ],
+ [
+  "d <- data.frame(x = 1:2); rownames(d) <- character(0); print(rownames(d))\n",
+  "rownames<- of a data frame with a value of another length, or repeated"
+ ],
+ [
+  "d <- data.frame(x = 1:2); colnames(d) <- character(0); print(names(d))\n",
+  "colnames<- of a data frame with a value of another length"
  ]
 ];
 const R_OUTPUT = " a  b  c \nNA  7 11 \n a  b  c \n 1  7 11 \nr1 r2 \n 9 NA \nr1 r2 \n 9 10 \n  a   b   c \n NA 3.5 5.5 \n  a   b   c \n1.0 3.5 5.5 \nr1 r2 \n 3  5 \n[1]  1 NA\n[1] 1 1\n[1] 1.0 0.5\n[1] NaN  NA  NA\n[1] 1.5 2.0 0.0\n[1] 1.5 2.0 NaN\n[1]  NA NaN\n[1] 0 0\n[1] NaN NaN\nnumeric(0)\n x  y  z \nNA 15  2 \n        x         y         z \n1.5000000 5.0000000 0.6666667 \n[1]  6  7 NA\n[1] 2.000000 2.333333 3.500000\n  u   v \n1.5 3.0 \n   p    q \n1.50 0.75 \n[1] \"a\" \"b\" \"c\"\n[1] \"r1\" \"r2\"\n[1] \"x\" \"y\" \"z\"\n[1] \"1\" \"2\" \"3\"\n[1] \"u\" \"v\"\nNULL\nNULL\n     x y\n[1,] 1 3\n[2,] 2 4\n       x y\nfirst  1 3\nsecond 2 4\nx y \n3 7 \n       [,1] [,2]\nfirst     1    3\nsecond    2    4\n  A B\n1 1 3\n2 2 4\n    A B\none 1 3\ntwo 2 4\none two \n  4   6 \n";

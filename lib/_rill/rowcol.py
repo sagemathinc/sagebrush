@@ -183,8 +183,9 @@ def rownames(sess, call, args):
 
 
 def _set_names(x, value, which, call):
-    if isinstance(value, RVector) and not value.data and not value.attrs:
-        # (no names at all: as NULL, R 4.5.3)
+    from . import frames
+    if not frames.is_df(x) and isinstance(value, RVector) and not value.data and not value.attrs:
+        # (no names at all, on a matrix: as NULL, R 4.5.3; a data frame's is a length error there)
         value = NULL
     from .frames import _auto_rows, is_df, nrow_of
     from .mat import dimnames, dims
