@@ -28,6 +28,9 @@ reporter calls wrong. This folder turns those into checks of Sagebrush:
 
    Every list is a list of candidates: an issue sometimes shows a correct output beside the wrong one, so the area
    owner confirms each case before acting on it.
+   Owners' verdicts go in **`triage.json`** (real, backlog, ruling, not_wrong, by issue number). The lists annotate
+   each issue with its verdict and drop not_wrong cases from the copied-bug list, so a daily pull never resurfaces
+   them.
 
 5. **`run_issues.py rows`** writes `rows.sage` and `expected.out`: the fixed-in-10.10 cases where Sage now prints a
    plain value, in the scoreboard's row format. Each row cites its issue (`#@ <area> i<issue>_<n>`), and its expected

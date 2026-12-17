@@ -4365,893 +4365,996 @@
 ],
 "sagebrush_also_wrong": [
 {
-"issue": 1848,
-"id": "i1848_1",
-"area": "ellcurves",
-"sage_still_wrong": true,
-"error": false
-},
-{
 "issue": 3745,
 "id": "i3745_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 3745,
 "id": "i3745_3",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 4621,
 "id": "i4621_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
-},
-{
-"issue": 4656,
-"id": "i4656_1",
-"area": "numtheory",
-"sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 5544,
 "id": "i5544_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 6366,
 "id": "i6366_1",
 "area": "numtheory",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 8340,
 "id": "i8340_1",
 "area": "numtheory",
 "sage_still_wrong": false,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 8555,
 "id": "i8555_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 8751,
 "id": "i8751_1",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 8896,
 "id": "i8896_1",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 9677,
 "id": "i9677_1",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 9935,
 "id": "i9935_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 10169,
 "id": "i10169_2",
 "area": "symbolic",
 "sage_still_wrong": false,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 11355,
 "id": "i11355_1",
 "area": "other",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 11361,
 "id": "i11361_1",
 "area": "groups",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 11671,
 "id": "i11671_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 11889,
 "id": "i11889_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 12179,
 "id": "i12179_2",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 12302,
 "id": "i12302_4",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 12514,
 "id": "i12514_2",
 "area": "linalg",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 12514,
 "id": "i12514_4",
 "area": "linalg",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 13110,
 "id": "i13110_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 13186,
 "id": "i13186_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 13221,
 "id": "i13221_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 13360,
 "id": "i13360_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 13360,
 "id": "i13360_2",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 13360,
 "id": "i13360_3",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 14425,
 "id": "i14425_3",
 "area": "numtheory",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "backlog"
 },
 {
 "issue": 14504,
 "id": "i14504_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 14889,
 "id": "i14889_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 15060,
 "id": "i15060_1",
 "area": "combinatorics",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 15344,
 "id": "i15344_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 15470,
 "id": "i15470_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 15709,
 "id": "i15709_1",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 16095,
 "id": "i16095_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 16468,
 "id": "i16468_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 16468,
 "id": "i16468_2",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 17109,
 "id": "i17109_2",
 "area": "symbolic",
 "sage_still_wrong": false,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 17891,
 "id": "i17891_2",
 "area": "other",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 18111,
 "id": "i18111_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 18259,
 "id": "i18259_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 18259,
 "id": "i18259_2",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 18595,
 "id": "i18595_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 18697,
 "id": "i18697_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 18822,
 "id": "i18822_1",
 "area": "symbolic",
 "sage_still_wrong": false,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 19670,
 "id": "i19670_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 19998,
 "id": "i19998_1",
 "area": "symbolic",
 "sage_still_wrong": false,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 20091,
 "id": "i20091_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 21071,
 "id": "i21071_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 21283,
 "id": "i21283_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 21283,
 "id": "i21283_2",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 21560,
 "id": "i21560_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 21629,
 "id": "i21629_1",
 "area": "linalg",
 "sage_still_wrong": false,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 21862,
 "id": "i21862_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 21862,
 "id": "i21862_2",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 21862,
 "id": "i21862_5",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 22027,
 "id": "i22027_2",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 22920,
 "id": "i22920_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 23436,
 "id": "i23436_1",
 "area": "linalg",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 23577,
 "id": "i23577_1",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 23773,
 "id": "i23773_1",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 24211,
 "id": "i24211_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 24211,
 "id": "i24211_2",
 "area": "symbolic",
 "sage_still_wrong": false,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 24428,
 "id": "i24428_3",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 24428,
 "id": "i24428_4",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 24535,
 "id": "i24535_1",
 "area": "groups",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 24833,
 "id": "i24833_1",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 24833,
 "id": "i24833_2",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 24833,
 "id": "i24833_3",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 24833,
 "id": "i24833_4",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 24833,
 "id": "i24833_5",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 24833,
 "id": "i24833_6",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 24950,
 "id": "i24950_2",
 "area": "polynomials",
 "sage_still_wrong": false,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 24965,
 "id": "i24965_4",
 "area": "polynomials",
 "sage_still_wrong": false,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 26229,
 "id": "i26229_1",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 26318,
 "id": "i26318_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 26492,
 "id": "i26492_2",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 26895,
 "id": "i26895_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 27364,
 "id": "i27364_1",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 27792,
 "id": "i27792_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 27869,
 "id": "i27869_1",
 "area": "polynomials",
 "sage_still_wrong": false,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 28362,
 "id": "i28362_2",
 "area": "polynomials",
 "sage_still_wrong": false,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 28434,
 "id": "i28434_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 28434,
 "id": "i28434_2",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 28434,
 "id": "i28434_4",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 28434,
 "id": "i28434_5",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 28434,
 "id": "i28434_6",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 28581,
 "id": "i28581_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 28609,
 "id": "i28609_1",
 "area": "numtheory",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "backlog"
 },
 {
 "issue": 28638,
 "id": "i28638_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 28806,
 "id": "i28806_2",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 28912,
 "id": "i28912_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 29037,
 "id": "i29037_1",
 "area": "other",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 29212,
 "id": "i29212_2",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 29783,
 "id": "i29783_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 29802,
 "id": "i29802_1",
 "area": "other",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 29938,
 "id": "i29938_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 30059,
 "id": "i30059_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 30434,
 "id": "i30434_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 31217,
 "id": "i31217_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 31437,
 "id": "i31437_2",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 31544,
 "id": "i31544_1",
 "area": "numtheory",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "real"
 },
 {
 "issue": 31932,
 "id": "i31932_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 32161,
 "id": "i32161_1",
 "area": "symbolic",
 "sage_still_wrong": false,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 32232,
 "id": "i32232_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 32259,
 "id": "i32259_2",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 32394,
 "id": "i32394_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 32963,
 "id": "i32963_1",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 32963,
 "id": "i32963_2",
 "area": "coercion",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 33698,
 "id": "i33698_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 33698,
 "id": "i33698_2",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 33997,
 "id": "i33997_1",
 "area": "combinatorics",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 34024,
 "id": "i34024_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 35693,
 "id": "i35693_4",
 "area": "linalg",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 36222,
 "id": "i36222_1",
 "area": "symbolic",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 38403,
 "id": "i38403_1",
 "area": "numtheory",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "ruling"
 },
 {
 "issue": 38768,
 "id": "i38768_1",
 "area": "combinatorics",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 38768,
 "id": "i38768_2",
 "area": "combinatorics",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 38768,
 "id": "i38768_3",
 "area": "combinatorics",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 38768,
 "id": "i38768_4",
 "area": "combinatorics",
 "sage_still_wrong": true,
-"error": false
+"error": false,
+"triage": "untriaged"
 },
 {
 "issue": 39126,
 "id": "i39126_1",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 39350,
 "id": "i39350_2",
 "area": "polynomials",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 39411,
 "id": "i39411_2",
 "area": "combinatorics",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 41317,
 "id": "i41317_1",
 "area": "linalg",
 "sage_still_wrong": false,
-"error": true
-},
-{
-"issue": 43361,
-"id": "i43361_2",
-"area": "ellcurves",
-"sage_still_wrong": true,
-"error": false
+"error": true,
+"triage": "untriaged"
 },
 {
 "issue": 43362,
 "id": "i43362_1",
 "area": "ellcurves",
 "sage_still_wrong": true,
-"error": true
+"error": true,
+"triage": "untriaged"
 }
 ],
 "sage_cannot_run": [
@@ -7060,6 +7163,29 @@
 "id": "i43295_3",
 "area": "other",
 "sage": "!NameError"
+}
+],
+"triaged_not_wrong": [
+{
+"issue": 1848,
+"id": "i1848_1",
+"area": "ellcurves",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 4656,
+"id": "i4656_1",
+"area": "numtheory",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 43361,
+"id": "i43361_2",
+"area": "ellcurves",
+"sage_still_wrong": true,
+"error": false
 }
 ]
 }

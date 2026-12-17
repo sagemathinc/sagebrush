@@ -96,6 +96,15 @@ def lists():
             for area in sorted(by):
                 f.write("- %s: %s\n" % (area, ", ".join("#%d" % i for i in sorted({e["issue"] for e in by[area]}))))
             f.write("\n")
+    tri_path = os.path.join(HERE, "triage.json")
+    triage = {k: v for k, v in json.load(open(tri_path)).items() if not k.startswith("_")} if os.path.exists(
+        tri_path) else {}
+    out["triaged_not_wrong"] = [e for e in out["sagebrush_also_wrong"] if
+                                triage.get(str(e["issue"]), {}).get("verdict") == "not_wrong"]
+    out["sagebrush_also_wrong"] = [dict(e, triage=triage.get(str(e["issue"]), {}).get("verdict", "untriaged"))
+                                   for e in out["sagebrush_also_wrong"]
+                                   if triage.get(str(e["issue"]), {}).get("verdict") != "not_wrong"]
+    json.dump(out, open(os.path.join(HERE, "lists.json"), "w"), indent=0)
     aw = out["sagebrush_also_wrong"]
     split = [("Sagebrush prints the same WRONG VALUE that Sage 10.10 still prints (copied bugs: fix in Sagebrush, "
               "document the divergence)", [e for e in aw if e["sage_still_wrong"] and not e["error"]]),
@@ -110,7 +119,15 @@ def lists():
             for e in v:
                 by.setdefault(e["area"], set()).add(e["issue"])
             for area in sorted(by):
-                f.write("- %s: %s\n" % (area, ", ".join("#%d" % i for i in sorted(by[area]))))
+                f.write("- %s: %s\n" % (area, ", ".join(
+                    "#%d%s" % (i, "" if str(i) not in triage else " (%s)" % triage[str(i)]["verdict"])
+                    for i in sorted(by[area]))))
+            f.write("\n")
+        if triage:
+            f.write("## Owner triage (triage.json)\n\n")
+            for i in sorted(triage, key=int):
+                t = triage[i]
+                f.write("- #%s: %s (%s)%s\n" % (i, t["verdict"], t["owner"], ": " + t["note"] if t.get("note") else ""))
             f.write("\n")
     for k, v in out.items():
         print("%s: %d cases, %d issues" % (k, len(v), len({e["issue"] for e in v})))
