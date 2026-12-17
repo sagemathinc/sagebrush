@@ -629,6 +629,8 @@ class EllipticCurvePoint_finite_field:
     def __eq__(self, Q):
         if isinstance(Q, EllipticCurvePoint_finite_field):
             return Q._E == self._E and Q._P == self._P
+        if isinstance(Q, _EmbeddedGroupElement):
+            return self == Q._pt
         if isinstance(Q, int) and Q == 0:
             return self._P is None
         if isinstance(Q, (tuple, list)):
@@ -1022,6 +1024,8 @@ class _EmbeddedGroupElement:
     def __eq__(self, other):
         if isinstance(other, int) and other == 0:
             return not any(self._c)
+        if isinstance(other, EllipticCurvePoint_finite_field):
+            return self._pt == other
         return isinstance(other, _EmbeddedGroupElement) and other._G == self._G and self._c == other._c
 
     def __ne__(self, other):
@@ -1151,17 +1155,37 @@ class _EmbeddedGroup:
                for i, g in enumerate(self._gen_points())]
         return tuple(reversed(els))  # (largest order first, as Sage lists them)
 
+    def _zero_point(self):
+        return EllipticCurvePoint_finite_field(self._E, None)
+
     def zero(self):
-        return _EmbeddedGroupElement(self, self._E(0), (0,) * len(self._inv))
+        return _EmbeddedGroupElement(self, self._zero_point(), (0,) * len(self._inv))
 
     def __call__(self, x):
-        """The group element of a point of the curve (or of 0)."""
+        """The group element of a point of the curve, of 0, or of a list of
+        integers: the combination of gens() with those coefficients, as Sage.
+
+        EXAMPLES::
+
+            sage: G = EllipticCurve(GF(5), [1, 0]).abelian_group()
+            sage: G([0, 0]).is_zero(), G([1, 1]).order(), G(G.gens()[0].element()) == G.gens()[0]
+            (True, 2, True)
+        """
         if isinstance(x, _EmbeddedGroupElement) and x._G == self:
             return x
         if isinstance(x, int) and x == 0:
             return self.zero()
-        pt = x if isinstance(x, EllipticCurvePoint_finite_field) else self._E(x)
-        return _EmbeddedGroupElement(self, pt, self._coordinates(pt))
+        if isinstance(x, (list, tuple)):
+            gens = self.gens()
+            if len(x) != len(gens):
+                raise ValueError("need %d coordinates on the generators" % len(gens))
+            out = self.zero()
+            for c, g in zip(x, gens):
+                out = out + int(_sa().ZZ(c)) * g
+            return out
+        if not isinstance(x, EllipticCurvePoint_finite_field):
+            raise TypeError("expected a point of the curve, 0, or coordinates on the generators")
+        return _EmbeddedGroupElement(self, x, self._coordinates(x))
 
     def _coordinates(self, pt):
         """(c_1, ..., c_k) with pt = sum c_i g_i, by baby-step giant-step on
@@ -1175,7 +1199,7 @@ class _EmbeddedGroup:
         if m > _COORD_TABLE_CAP or m * (d[0] if len(d) == 2 else 1) > _COORD_WORK_CAP:
             raise NotImplementedError("abelian_group coordinates: the group is too large for this search (table cap %d, work cap %d)" % (_COORD_TABLE_CAP, _COORD_WORK_CAP))
         baby = {}
-        T = self._E(0)
+        T = self._zero_point()
         for j in range(m):
             baby.setdefault(_point_key(T), j)
             T = T + big
