@@ -84,15 +84,30 @@
   "owner": "Sage kernel",
   "reason": "leaves the reciprocal unsubstituted, as Sage does, when proving the value nonzero would mean expanding it (const_sign's fallback); a bound on a proof, not a refusal of the user's computation"
  },
- "lib/_sage_expr.py :: _costly_const :: if seen > _limit: #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "leaves the reciprocal unsubstituted, as Sage does, when proving the value nonzero would mean expanding it (const_sign's fallback); a bound on a proof, not a refusal of the user's computation"
- },
  "lib/_sage_expr.py :: _costly_const :: its base), or more than _limit nodes; _nonzero_proved leaves it #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "docstring text that refuses nothing"
+ },
+ "lib/_sage_expr.py :: _costly_const :: one term, its argument checked as well), above _limit terms anywhere in #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "docstring text that refuses nothing"
+ },
+ "lib/_sage_expr.py :: _costly_const.size :: if seen[0] > _limit: #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "leaves the reciprocal unsubstituted, as Sage does, when proving the value nonzero would mean expanding it (const_sign's fallback); a bound on a proof, not a refusal of the user's computation"
+ },
+ "lib/_sage_expr.py :: _costly_const.size :: return None if k * (b - 1).bit_length() > 16 or b ** k > _limit else b ** k #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "leaves the reciprocal unsubstituted, as Sage does, when proving the value nonzero would mean expanding it (const_sign's fallback); a bound on a proof, not a refusal of the user's computation"
+ },
+ "lib/_sage_expr.py :: _costly_const.size :: return None if n > _limit else n #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "leaves the reciprocal unsubstituted, as Sage does, when proving the value nonzero would mean expanding it (const_sign's fallback); a bound on a proof, not a refusal of the user's computation"
  },
  "lib/_sage_expr.py :: _exact_values :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",

@@ -383,30 +383,49 @@ def _infinite_relation(kind, a, b):
 
 
 def _costly_const(v, _limit=200):
-    """Whether deciding the constant v's sign could expand it: powers with
-    integer exponents whose product along a path is above 12 inside it (the whole power is handled by
+    """Whether deciding the constant v's sign could expand it: its expanded
+    size, estimated (a sum adds its terms', a product multiplies its
+    factors', b^k raises b's to |k|; a function or a non-integer power is
+    one term, its argument checked as well), above _limit terms anywhere in
+    it (the whole power is handled by
     its base), or more than _limit nodes; _nonzero_proved leaves it
-    undecided rather than wait (1 + (pi + 1/3)^2000, ((1 + cos(1/3) +
-    I*sin(1/3))^20 - 1: const_sign's fallback simplifies them in full)."""
+    undecided rather than wait (1 + (pi + 1/3)^2000, (1 + cos(y) +
+    I*sin(y))^12*(1 + cos(z) + I*sin(z))^12 - 1 at a point: const_sign's
+    fallback simplifies them in full)."""
     if len(v._s) > 20 * _limit:
         return True
-    todo, seen = [(v._s, 1)], 0
-    while todo:
-        s, deg = todo.pop()
-        seen += 1
-        if seen > _limit:
-            return True
+    seen = [0]
+
+    def size(s):
+        # the estimated number of terms of s expanded, or None past _limit
+        seen[0] += 1
+        if seen[0] > _limit:
+            return None
         op = _call("operator", s)
+        kids = [t for t in op[1:] if isinstance(t, str) and t]
         if op[0] == "pow":
-            m = _re.match(r"^n-?([0-9]+)/1;$", op[2])
-            if m:
-                # (the exponents multiply along a path: ((a^12 + 1)^12 + 1)^12
-                # expands to degree 1728)
-                deg *= max(int(m.group(1)), 1)
-                if deg > 12:
-                    return True
-        todo.extend((t, deg) for t in op[1:] if isinstance(t, str) and t)
-    return False
+            b = size(kids[0]) if kids else 1
+            if b is None or (len(kids) > 1 and size(kids[1]) is None):
+                return None
+            m = _re.match(r"^n-?([0-9]+)/1;$", op[2]) if len(op) > 2 else None
+            if not m or b == 1:
+                return 1
+            k = int(m.group(1))
+            return None if k * (b - 1).bit_length() > 16 or b ** k > _limit else b ** k
+        sizes = [size(t) for t in kids]
+        if any(z is None for z in sizes):
+            return None
+        if op[0] == "add":
+            n = sum(sizes)
+        elif op[0] == "mul":
+            n = 1
+            for z in sizes:
+                n *= z
+        else:
+            n = 1   # (a function, a constant: one term; its argument was checked)
+        return None if n > _limit else n
+
+    return size(v._s) is None
 
 
 def _nonzero_proved(v):
@@ -1250,6 +1269,9 @@ class Expression:
             sage: var('z'); (1/x^2).subs({x^2: (1 + cos(y) + I*sin(y) + cos(z) + I*sin(z))^20 - 1})
             z
             x^(-2)
+            sage: w = 1 + cos(y) + sin(y) + cos(2*y) + sin(2*y) + cos(3*y) + I*sin(3*y)
+            sage: (1/x^2).subs({x^2: w^12 - 1}), (1/x^2).subs({x^2: (1 + cos(y) + I*sin(y))^12*(1 + cos(z) + I*sin(z))^12 - 1})
+            (x^(-2), x^(-2))
         """
         pairs = []
 
