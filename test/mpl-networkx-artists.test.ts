@@ -54,19 +54,21 @@ test("Codex final round 2: an arrow's 'none' and RGBA colors as drawn (fill, str
 });
 
 test("#17541: a FancyArrowPatch with no edge given draws in rcParams' patch.edgecolor (force_edgecolor, set_edgecolor(None)), as its getter and legend say, as matplotlib 3.11's", () => {
+  // (the arrow's strokes with the axes off and no legend: matplotlib 3.11.1 saves only '#ff0000'; the legend
+  // swatch's edge apart, red as matplotlib's legend handle's get_edgecolor())
   assert.equal(run([
     "import io, re",
     "import matplotlib as mpl, matplotlib.pyplot as plt",
     "from matplotlib.patches import FancyArrowPatch",
-    "fig, ax = plt.subplots()",
+    "fig, ax = plt.subplots(); ax.set_axis_off()",
     "with mpl.rc_context({'patch.force_edgecolor': True, 'patch.edgecolor': 'red'}):",
     "    a = FancyArrowPatch((.2, .5), (.8, .5), arrowstyle='-', fill=False, label='link')",
     "    ax.add_patch(a)",
     "    a.set_edgecolor(None)",
-    "ax.legend()",
     "print(a.get_edgecolor())",
     "buf = io.StringIO(); fig.savefig(buf, format='svg')",
     "print(sorted(set(re.findall(r'stroke\\W{1,2}(#[0-9a-f]{6})', buf.getvalue()))))",
+    "ax.legend(); print(a._prim.options.get('legend_edge'))",
     "plt.close('all')",
     // (no edge given: patch.edgecolor as it is when made, filled or not, as matplotlib's _edge_default)
     "print(FancyArrowPatch((0, 0), (1, 1)).get_edgecolor())",
@@ -74,5 +76,32 @@ test("#17541: a FancyArrowPatch with no edge given draws in rcParams' patch.edge
     "    c = FancyArrowPatch((0, 0), (1, 1))",
     "print(c.get_edgecolor())",
     "d = FancyArrowPatch((0, 0), (1, 1), edgecolor='g'); d.set_edgecolor(None); print(d.get_edgecolor())",
-  ].join("\n")), "(1.0, 0.0, 0.0, 1.0)\n['#ff0000']\n(0.0, 0.0, 0.0, 1.0)\n(0.0, 0.0, 1.0, 1.0)\n(0.0, 0.0, 0.0, 1.0)\n");
+  ].join("\n")), "(1.0, 0.0, 0.0, 1.0)\n['#ff0000']\n#ff0000\n(0.0, 0.0, 0.0, 1.0)\n(0.0, 0.0, 1.0, 1.0)\n(0.0, 0.0, 0.0, 1.0)\n");
+});
+
+test("#17541 Codex round 1: the default edge resolved once, as matplotlib's setters: a one-row array, an unused edge, set_color(None), 'none' under alpha, a (color, alpha) pair read when made", () => {
+  // (each arrow's strokes and opacities with the axes off, as matplotlib 3.11.1 saves them)
+  assert.equal(run([
+    "import io, re",
+    "import numpy as np",
+    "import matplotlib as mpl, matplotlib.pyplot as plt",
+    "from matplotlib.patches import FancyArrowPatch as F",
+    "def drawn(label, rc, after=None, **kw):",
+    "    fig, ax = plt.subplots(); ax.set_axis_off()",
+    "    with mpl.rc_context(rc):",
+    "        a = F((.2, .5), (.8, .5), arrowstyle='-', fill=False, **kw)",
+    "    if after: after(a)",
+    "    ax.add_patch(a)",
+    "    buf = io.StringIO(); fig.savefig(buf, format='svg'); s = buf.getvalue()",
+    "    print(label, sorted(set(re.findall(r'stroke\\W{1,2}(#[0-9a-f]{6}|none)', s))), sorted(set(re.findall(r'(?:stroke-)?opacity\\W{1,2}([0-9.]+)', s))))",
+    "    plt.close('all')",
+    "drawn('np-row', {'patch.edgecolor': np.array([[0., 0., 0.]])})",
+    "drawn('unused', {'patch.edgecolor': 'xkcd:sky blue'}, linewidth=0)",
+    "drawn('set_color(None)', {'patch.edgecolor': 'red'}, after=lambda a: a.set_color(None))",
+    "drawn('none-alpha', {'patch.edgecolor': 'none'}, alpha=.5)",
+    "with mpl.rc_context({'axes.prop_cycle': mpl.cycler(color=['magenta'])}):",
+    "    drawn('C0-pair', {'patch.edgecolor': ('C0', .3)})",
+    "rgb = [1., 0., 0.]",
+    "drawn('list-pair', {'patch.edgecolor': (rgb, .4)}, after=lambda a: rgb.__setitem__(0, 0.))",
+  ].join("\n")), "np-row ['#000000'] []\nunused [] []\nset_color(None) ['#000000'] []\nnone-alpha [] ['0.5']\nC0-pair ['#ff00ff'] ['0.3']\nlist-pair ['#ff0000'] ['0.4']\n");
 });
