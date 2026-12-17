@@ -101,7 +101,9 @@ test("#17541 Codex round 1: the default edge resolved once, as matplotlib's sett
     "drawn('none-alpha', {'patch.edgecolor': 'none'}, alpha=.5)",
     "with mpl.rc_context({'axes.prop_cycle': mpl.cycler(color=['magenta'])}):",
     "    drawn('C0-pair', {'patch.edgecolor': ('C0', .3)})",
+    // (Codex final round: the cycle set in the same context as the pair, drawn after leaving it: still magenta)
+    "drawn('C0-pair-ctx', {'axes.prop_cycle': mpl.cycler(color=['magenta']), 'patch.edgecolor': ('C0', .3)})",
     "rgb = [1., 0., 0.]",
     "drawn('list-pair', {'patch.edgecolor': (rgb, .4)}, after=lambda a: rgb.__setitem__(0, 0.))",
-  ].join("\n")), "np-row ['#000000'] []\nunused [] []\nset_color(None) ['#000000'] []\nnone-alpha [] ['0.5']\nC0-pair ['#ff00ff'] ['0.3']\nlist-pair ['#ff0000'] ['0.4']\n");
+  ].join("\n")), "np-row ['#000000'] []\nunused [] []\nset_color(None) ['#000000'] []\nnone-alpha [] ['0.5']\nC0-pair ['#ff00ff'] ['0.3']\nC0-pair-ctx ['#ff00ff'] ['0.3']\nlist-pair ['#ff0000'] ['0.4']\n");
 });

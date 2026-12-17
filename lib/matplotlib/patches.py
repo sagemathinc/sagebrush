@@ -633,6 +633,12 @@ def _frozen_color(c):
               and getattr(x, "ndim", 0) else x for x in c)
     if len(c) == 1 and isinstance(c[0], tuple) and len(c[0]) in (3, 4):
         c = c[0]
+    # (a (color, alpha) pair's 'C<n>' read now, from the color cycle in force as the patch is made, as matplotlib
+    # resolves it then; its alpha kept apart)
+    import re
+    if len(c) == 2 and isinstance(c[0], str) and re.fullmatch(r"C[0-9]+", c[0]):
+        from matplotlib.colors import to_rgba
+        c = (to_rgba(c[0]), c[1])
     return c
 
 
