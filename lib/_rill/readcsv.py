@@ -46,6 +46,8 @@ INT_MAX = 2147483647
 LOGICAL = {"T": True, "F": False, "TRUE": True, "FALSE": False}
 _INT = re.compile(r"[+-]?[0-9]+\Z")
 _NUM = re.compile(r"([+-]?)([0-9]*)(?:\.([0-9]*))?(?:[eE]([+-]?[0-9]+))?\Z")
+# (a hexadecimal integer, which R reads as a double: "0x1A" is 26 and "-0x10" is -16, R 4.5.3)
+_HEX = re.compile(r"([+-]?)0[xX]([0-9a-fA-F]+)\Z")
 _SPECIAL = {"inf": math.inf, "infinity": math.inf, "nan": math.nan}
 RESERVED = frozenset("""if else repeat while function for next break TRUE FALSE NULL Inf NaN NA NA_integer_ NA_real_
 NA_character_ NA_complex_ in""".split())
@@ -64,6 +66,14 @@ def _number(s):
     if low and low[sign:] in _SPECIAL:
         v = _SPECIAL[low[sign:]]
         return -v if low[0] == "-" and v == v else v
+    h = _HEX.match(s) if len(s) <= 16 else None
+    if h is not None:
+        # (up to 13 digits, below 2 ** 53: exactly the double; a longer one isn't read here, below)
+        if len(h.group(2)) > 13:
+            return None
+        v = float(int(h.group(2), 16))
+        return -v if h.group(1) == "-" else v
+    # (a dangling exponent, "9E" or "1e+", isn't a number: R keeps such a column as text, R 4.5.3)
     m = _NUM.match(s)
     if m is None or not (m.group(2) or m.group(3)):
         return None
@@ -176,9 +186,11 @@ def _convert(fields):
     elif all(_number(v) is not None for v in present):
         kind = "double"
     else:
+        # (only a hexadecimal number Rill doesn't read (a fraction or binary exponent, "0x1.8p3", or more than 13
+        # digits) is refused: R reads it as a number, which could make the column numeric)
         for v in present:
-            if v[:3].lower().startswith(("0x", "+0x", "-0x")) or re.match(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)[eE][+-]?\Z", v):
-                raise NotSupported("read.csv() of a hexadecimal number or a dangling exponent")
+            if re.match(r"[+-]?0[xX][0-9a-fA-F]*([.pP]|[0-9a-fA-F]{14})", v):
+                raise NotSupported("read.csv() of a hexadecimal fraction or a hexadecimal number of more than 13 digits")
         out = []
         for f in fields:
             if f is None:
