@@ -55,7 +55,7 @@ function sourceCounts(dir) {
   const t = files(dir).filter((f) => /\.tex$/i.test(f)).map((f) => readFileSync(join(dir, f), "utf8")).join("\n").replace(/(^|[^\\])%.*$/gm, "$1");
   return {
     headings: count(t, /\\(chapter|section|subsection|subsubsection)\*?\s*(\[[^\]]*\])?\s*\{/g),
-    displays: count(t, /\\begin\{(equation|align|gather|multline|eqnarray)\}/g),
+    displays: count(t, /\\begin\{(equation|align|gather|multline|eqnarray|displaymath|flalign|alignat)\*?\}/g) + count(t, /(^|[^\\])\\\[/g) + Math.floor(count(t, /\$\$/g) / 2),
     captions: count(t, /\\caption\s*(\[[^\]]*\])?\s*\{/g),
     items: count(t, /\\item\b/g),
     frames: count(t, /\\begin\{frame\}/g),
@@ -71,7 +71,9 @@ function previewCounts(html) {
     items: count(html, /<li\b(?![^>]*id="bib-)/g),
     frames: count(html, /<section [^>]*data-frame="/g),
     tikz: count(html, /class="tikz\b/g),
-    graphics: count(html, /<img\b/g),
+    // (an image the CLI doesn't load is a placeholder, class imgph: counted as there, and apart, as "placeholders")
+    graphics: count(html, /<img\b/g) + count(html, /class="imgph\b/g),
+    placeholders: count(html, /class="imgph\b/g),
   };
 }
 
