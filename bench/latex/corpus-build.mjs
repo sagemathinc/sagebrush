@@ -71,10 +71,19 @@ function windows(spec) {
   });
 }
 
-// A single harvest per window covers all primary categories, including cross-listed records.
+// One harvest per field's OAI set and window (an unfiltered week is too heavy: the service answers it only with 503s);
+// a record is kept under its primary category, once, whichever set listed it.
+const SETS = (field) => ["math", "cs", "stat", "q-bio", "eess", "econ", "q-fin"].includes(field) ? field : "physics:" + field;
 async function records({ from, until }) {
+  const out = [], ids = new Set();
+  for (const field of Object.keys(FIELDS)) {
+    for (const r of await recordsOf(SETS(field), from, until)) if (!ids.has(r.id)) { ids.add(r.id); out.push(r); }
+  }
+  return out;
+}
+async function recordsOf(set, from, until) {
   const out = [];
-  let url = `https://oaipmh.arxiv.org/oai?verb=ListRecords&metadataPrefix=arXivRaw&from=${from}&until=${until}`;
+  let url = `https://oaipmh.arxiv.org/oai?verb=ListRecords&metadataPrefix=arXivRaw&set=${encodeURIComponent(set)}&from=${from}&until=${until}`;
   while (url) {
     const x = (await polite(url)).toString("utf8");
     if (/<error code="noRecordsMatch"/.test(x)) break;
