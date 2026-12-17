@@ -2252,12 +2252,15 @@ class Series:
         f = self if self._prec is not None and self._prec <= p else self.add_bigoh(p)
         df = f.derivative()
         x = R.gen()
-        g = Series(R, 1, [R._div(1, self._c[0])], min(2, p))
+        # (g is kept exact, its coefficients below the working precision k: add_bigoh only
+        # lowers a precision, so an approximation carrying O(x^k) could not be refined)
+        g = Series(R, 1, [R._div(1, self._c[0])], None)
         k = min(2, p)
         while k < p:
             k = min(2 * k, p)
-            gk = g.add_bigoh(k)
-            g = (gk - (f._horner(gk, k) - x) / df._horner(gk, k)).add_bigoh(k)
+            new = g - (f._horner(g, k) - x) / df._horner(g, k)
+            g = Series(R, 1, [new._c[n - new._v] if 0 <= n - new._v < len(new._c) else R._zero()
+                              for n in range(1, k)], None)
         return g.add_bigoh(p)
 
     def _horner(self, g, k):
@@ -2268,8 +2271,9 @@ class Series:
         res = Series(R, 0, [], k)
         for n in range(top, -1, -1):
             res = (res * g).add_bigoh(k)
-            c = self._coef(n)
-            if not _is_zero(c):
+            i = n - self._v
+            c = self._c[i] if 0 <= i < len(self._c) else None
+            if c is not None and not _is_zero(c):
                 res = res + Series(R, 0, [c], k)
         return res
 
