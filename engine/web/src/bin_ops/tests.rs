@@ -776,6 +776,9 @@ fn powmod_and_irreducibility_refusals() {
     assert_eq!(code(call_bin(&powmod_req(5, &[1], &vec![1; POWMOD_MAX_EXP + 1], &[1, 1]))), Code::Count as u16);
     assert_eq!(code(call_bin(&powmod_req(5, &[1], &[1], &[1, 0]))), Code::Domain as u16);
     assert_eq!(code(call_bin(&powmod_req(5, &[7], &[1], &[1, 1]))), Code::Domain as u16);
+    // a of 2 lf coefficients or more (a caller reduces a first); 2 lf - 1 is accepted
+    assert_eq!(code(call_bin(&powmod_req(5, &[1, 2, 3, 4], &[1], &[1, 1]))), Code::Count as u16);
+    assert!(results(&call_bin(&powmod_req(5, &[1, 2, 3], &[1], &[1, 1]))).is_ok());
     assert_eq!(code(call_bin(&req("nmod_poly_is_irreducible", 5, &[&[1, 0]]))), Code::Domain as u16);
     assert_eq!(code(call_bin(&req("nmod_poly_is_irreducible", 5, &[&vec![1; IRRED_MAX_LEN + 1]]))), Code::Count as u16);
     // the wrong argument counts

@@ -630,6 +630,12 @@ fn powmod(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
         return Err(fail(Code::Count, at, "an exponent length out of the op's range"));
     }
     let fv = poly_view(arg(3)?, POWMOD_MAX_LEN, p)?;
+    // a is shorter than 2 lf, like a product, so its first reduction stays
+    // within the reservation (a longer a would build an la-sized quotient)
+    if a.count >= fv.count.saturating_mul(2) {
+        let at = arg(1)?.offset.checked_add(4).ok_or(fail(Code::Internal, 0, "an offset past u64"))?;
+        return Err(fail(Code::Count, at, "a must have fewer than 2 len(f) coefficients"));
+    }
     let _r = reserve(POWMOD, powmod_reservation(a.count, e.count, fv.count))?;
     let m = Modulus::new(p);
     let (a, e, fd) = (decode(&a), decode(&e), decode(&fv));

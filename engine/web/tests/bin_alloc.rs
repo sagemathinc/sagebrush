@@ -242,7 +242,10 @@ fn powmod_and_irreducibility_allocate_only_within_their_reservations() {
     let held = sagebrush_web::sb_outstanding_bytes();
     let cases: Vec<(u64, usize, Vec<u64>, usize)> = vec![
         (P, 1, vec![5], 1),
-        (101, 50, vec![12345], 7),
+        (101, 13, vec![12345], 7),
+        (P, 3, vec![7], 2),
+        (101, 117, vec![u64::MAX; 4], 59),
+        (NTT_P, 2 * 2048 - 1, vec![P], 2048),
         (101, 10, vec![u64::MAX; POWMOD_MAX_EXP], 9),
         (P, 1000, vec![3], 999),
         (NTT_P, 3000, vec![P], 2048),
