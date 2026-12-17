@@ -96,7 +96,7 @@ async function one(d) {
   const r = { id: d.id, name: d.name, field: d.field, cls: d.cls, tags: d.tags };
   if (!existsSync(src)) return { ...r, error: "not in the cache (run corpus-build.mjs)", pass: false };
   // (the cached archive must be the pinned one: its sha256 against corpus-large.json's)
-  const arch = [src + ".eprint", src + ".tgz"].find((f) => existsSync(f));
+  const arch = [src + ".eprint", src + ".tar.gz", src + ".tgz"].find((f) => existsSync(f));
   if (!arch) return { ...r, error: "the cached archive is missing, so its pin can't be checked", pass: false };
   const got = createHash("sha256").update(readFileSync(arch)).digest("hex");
   if (got !== d.archive.sha256) return { ...r, error: `the cached archive's sha256 ${got.slice(0, 12)} isn't the pinned ${d.archive.sha256.slice(0, 12)}`, pass: false };
