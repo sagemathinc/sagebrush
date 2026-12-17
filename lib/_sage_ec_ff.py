@@ -442,7 +442,7 @@ def point_set(E):
 
 
 class EllipticCurvePointSet:
-    """The group of points of an elliptic curve over GF(p).
+    """The group of points of an elliptic curve over a finite field.
 
     EXAMPLES::
 
@@ -495,7 +495,7 @@ class EllipticCurvePointSet:
 
 
 class EllipticCurvePoint_finite_field:
-    """A point of an elliptic curve over GF(p), printed in projective
+    """A point of an elliptic curve over a finite field, printed in projective
     coordinates as Sage does.
 
     EXAMPLES::
@@ -535,6 +535,10 @@ class EllipticCurvePoint_finite_field:
     def scheme(self):
         return self._E
 
+    def change_ring(self, R):
+        """Map the curve and the projective coordinates into R."""
+        return self._E.change_ring(R)(self)
+
     def __iter__(self):
         return iter(self._coords())
 
@@ -563,6 +567,8 @@ class EllipticCurvePoint_finite_field:
             ZeroDivisionError: inverse of Mod(0, 11) does not exist
         """
         if self._P is None:
+            if isinstance(self._E._C, _ExtensionLaw):
+                raise ZeroDivisionError("division by zero in finite field")
             raise ZeroDivisionError("inverse of Mod(0, %d) does not exist" % self._E._p)
         R = self._E._R
         return (R(self._P[0]), R(self._P[1]))
@@ -1004,6 +1010,12 @@ class _EmbeddedGroupElement:
             return NotImplemented
         return self._new(self._pt + other._pt, [a + b for a, b in zip(self._c, other._c)])
 
+    def __radd__(self, other):
+        # 0 + g, so that sum() of elements works as in Sage.
+        if isinstance(other, int) and other == 0:
+            return self
+        return NotImplemented
+
     def __sub__(self, other):
         if not isinstance(other, _EmbeddedGroupElement) or other._G != self._G:
             return NotImplemented
@@ -1393,8 +1405,12 @@ class EllipticCurve_finite_field:
     base_field = base_ring
 
     def change_ring(self, R):
-        if _is_modp_ring(R) and R._n == self._p:
-            return EllipticCurve_finite_field(R, [_v(c) for c in self._a])
+        if isinstance(R, _ff().FiniteField_ext):
+            # Convert the residues themselves. Lifting to integers here
+            # would silently allow an incompatible characteristic.
+            return _ExtensionCurve(R, self._a)
+        if _is_modp_ring(R) and (R._n == self._p or R._is_gf):
+            return EllipticCurve_finite_field(R, self._a)
         raise NotImplementedError("change_ring of an elliptic curve over %s to %s is not available in Sagebrush yet"
                                   % (self._R, R))
 
@@ -1424,17 +1440,16 @@ class EllipticCurve_finite_field:
         R = self._R
         x, y = R(args[0]), R(args[1])
         z = R(args[2]) if len(args) == 3 else R(1)
-        p = self._p
-        if _v(z) == 0:
-            if _v(x) == 0 and _v(y) != 0:
+        if not z:
+            if not x and y:
                 return self.zero()
             raise TypeError("Coordinates %s do not define a point on %s" % ([x, y, z], self))
-        if _v(z) != 1:
-            iz = pow(_v(z), -1, p)
-            x, y, z = R(_v(x) * iz), R(_v(y) * iz), R(1)
-        if not self._C.on_curve(_v(x), _v(y)):
+        if z != 1:
+            x, y, z = x/z, y/z, R(1)
+        P = (x, y) if isinstance(self._C, _ExtensionLaw) else (_v(x), _v(y))
+        if not self._C.on_curve(*P):
             raise TypeError("Coordinates %s do not define a point on %s" % ([x, y, z], self))
-        return EllipticCurvePoint_finite_field(self, (_v(x), _v(y)))
+        return EllipticCurvePoint_finite_field(self, P)
 
     def point(self, *args):
         return self(*args)
@@ -1450,6 +1465,8 @@ class EllipticCurve_finite_field:
 
     def is_on_curve(self, x, y):
         R = self._R
+        if isinstance(self._C, _ExtensionLaw):
+            return self._C.on_curve(R(x), R(y))
         return self._C.on_curve(_v(R(x)), _v(R(y)))
 
     def is_x_coord(self, x):
@@ -1533,6 +1550,19 @@ class EllipticCurve_finite_field:
 
     def abelian_group(self):
         return _EmbeddedGroup(self)
+
+    def gens(self):
+        """Generators in decreasing order of the invariant factors.
+
+        The certified group supplies a deterministic basis. Its points
+        can differ from Sage's, even up to sign.
+
+        EXAMPLES::
+
+            sage: EllipticCurve(GF(5), [2, 1]).gens()  # sagebrush only
+            ((0 : 4 : 1),)
+        """
+        return tuple(g.element() for g in self.abelian_group().gens())
 
     def is_supersingular(self):
         return self.trace_of_frobenius() % self._p == 0
@@ -1687,6 +1717,10 @@ class _ExtensionLaw:
         self.F, self.a = E._R, E._a
         self.p = int(self.F.order())
 
+    def on_curve(self, x, y):
+        a1, a2, a3, a4, a6 = self.a
+        return y*(y+a1*x+a3) == ((x+a2)*x+a4)*x+a6
+
     def neg(self, P):
         if P is None:
             return None
@@ -1738,12 +1772,21 @@ class _ExtensionCurve(_FieldCurve):
         self._p = int(R.order())
         self._C = _ExtensionLaw(self)
 
+    __call__ = EllipticCurve_finite_field.__call__
+    __contains__ = EllipticCurve_finite_field.__contains__
+    point = EllipticCurve_finite_field.point
+    zero = point_at_infinity = EllipticCurve_finite_field.zero
+    is_on_curve = EllipticCurve_finite_field.is_on_curve
+    change_ring = base_extend = EllipticCurve_finite_field.change_ring
     count_points = EllipticCurve_finite_field.count_points
+    gens = EllipticCurve_finite_field.gens
 
     def abelian_group(self):
         if self._p > 4096:
             raise NotImplementedError("abelian_group over extension fields supports q <= 4096")
-        return _EmbeddedGroup(self)
+        if not hasattr(self, "_group"):
+            self._group = _EmbeddedGroup(self)
+        return self._group
 
     def order(self):
         if hasattr(self, "_order"):
