@@ -344,8 +344,16 @@ assert str(solve(sin(_x) == 0, _x, algorithm="maxima", solution_dict=True, multi
 assert str(solve(_a * sin(_x) == var("b"), _x, algorithm="maxima")) == "[x == arcsin(b/a)]"  # Sage: [x == arcsin(b/a)]
 assume(_x, "odd"); assert not _x.is_integer(); forget()  # Sage: False
 # the Sage lead's review: an undecided check refuses (Sage: [x == 1/36*pi^2], which the exact test can't confirm here)
-assert str(solve(sin(sqrt(_x)) == QQ(1) / 2, _x, algorithm="maxima")) == "[sin(sqrt(x)) == (1/2)]"
+assert str(solve(sin(sqrt(_x)) == QQ(1) / 2, _x, algorithm="maxima")).replace("(1/2)", "1/2") == "[sin(sqrt(x)) == 1/2]"
 _z = solve(sin(_x) == 0, _x)[0].rhs().variables()[0]; assert _z.is_integer() and not var(str(_z)).is_integer()  # a user's var('z<k>') is no integer
+# the Sage lead's points, each a refusal: a condition kept unless proved for every integer; an undecided zero
+# test is None; an undecided derivative refuses the multiplicity
+from _sage_expr import _zero3, _true_for_integers, _root_mult
+_n1 = var("n1"); _im = lambda u: SR("imag_part(%s)" % u) == 0
+assert [_true_for_integers(c, ["n1"]) for c in (_im(pi * _n1 + 1), _im(I * _n1), _im(_n1**2 * I))] == [True, False, False]
+assert (_zero3(sqrt(2)**2 - 2), _zero3(pi - 3), _zero3(sin(sqrt(pi**2) / 6) - QQ(1) / 2), _zero3(I + 0)) == (True, False, None, False)
+assert _root_mult((_x - 1)**2 * (_x + 2) == 0, _x, _x == 1) == 2
+raises(NotImplementedError, _root_mult, _x**2 - (sqrt(pi**2) - pi) * _x == 0, _x, _x == 0)
 # ... and conditions=True, the complete answer with its conditions, which the rows below test
 _solve_sage = solve
 def _solve_cond(*args, **kw):
