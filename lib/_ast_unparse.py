@@ -1,8 +1,9 @@
-# Copied unchanged from CPython 3.14 Lib/_ast_unparse.py (PSF License; see cdn/LICENSE-CPython.txt).
+# CPython 3.14's Lib/_ast_unparse.py (PSF License; see cdn/LICENSE-CPython.txt), one line changed: the node classes
+# come from ast, as `from _ast import *` here would ask for compile()'s PyCF_* flags, which Sagebrush refuses.
 # This module contains ``ast.unparse()``, defined here
 # to improve the import time for the ``ast`` module.
 import sys
-from _ast import *
+from ast import *  # (CPython's: from _ast import *)
 from ast import NodeVisitor
 from contextlib import contextmanager, nullcontext
 from enum import IntEnum, auto, _simple_enum
