@@ -27,6 +27,9 @@ Licenses: Pyodide is MPL-2.0 and webR ships GNU R (GPL), both as separate, unmod
 Protocol: the page posts {sagebrushFallback: 1, runtime: "pyodide" | "webr"} with one MessagePort. Then, on the port:
 in: {op: "run", id, code, key, seed, mangle, above, scoped} | {op: "forget", id, names} | {op: "interrupt", through}
     (Stop: the run going and every run up to `through` stopped) | {op: "close"} (the runtime ended, before the frame goes)
+packages (CPython only): out: {t: "package", id, request, action, args?, url?}
+in: {op: "package", request, bytes?, type?, error?}. A pip request asks the notebook for explicit consent
+for this install and its dependencies. Only then does it forward PyPI downloads, until finish or the run ends.
 out: {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "display", id, bundle}
      | {t: "done", id, ms, error, shown, interrupted} | {t: "failed", text}
      | {t: "uninterruptible"} (Stop reached a run this runtime can't interrupt: restart it now) (the runtime didn't load)
@@ -82,6 +85,117 @@ OUT = ("_", "__", "___")
 shown = {}
 recent = []
 keys = set()
+
+def setup():
+    import warnings
+    from IPython.core.inputtransformer2 import TransformerManager
+    global transform, available
+    available = set(available)
+    transform = TransformerManager().transform_cell
+    G["get_ipython"] = lambda: shell
+    builtins.input = no_input
+    warnings.filterwarnings("ignore", message="FigureCanvasAgg is non-interactive", category=UserWarning)
+    builtins.__import__ = auto_import
+
+def no_input(prompt="", /):
+    raise RuntimeError("input() is unavailable in the CPython fallback: this notebook kernel has no stdin channel. Assign the value in a cell instead.")
+
+# Retry the failing import only, even inside a workspace module. Let installed
+# packages catch their optional imports first (pandas probes pyarrow, etc.).
+# If the error propagates to a workspace import we can load that dependency too.
+original_import = builtins.__import__
+
+def auto_import(name, globals=None, locals=None, fromlist=(), level=0):
+    tried = ()
+    while True:
+        try:
+            return original_import(name, globals, locals, fromlist, level)
+        except ModuleNotFoundError as e:
+            if (e.name not in available or e.name in tried or
+                    str((globals or {}).get("__file__", "")).startswith(site_dir)):
+                raise
+            from pyodide.ffi import can_run_sync, run_sync
+            if not can_run_sync():
+                raise
+            tried += (e.name,)
+            run_sync(load_package(e.name))
+
+# Browsers without WebAssembly stack switching cannot suspend an import.
+# Preload static imports from the cell and its workspace helpers there.
+async def preload(code, seen):
+    from pathlib import Path
+    from pyodide.code import find_imports
+    for name in find_imports(code):
+        name = name.partition(".")[0]
+        if name in seen or name in sys.modules:
+            continue
+        seen.add(name)
+        module = Path(name + ".py")
+        if module.is_file():
+            await preload(module.read_text(), seen)
+        elif name in available:
+            await load_package(name)
+
+class Shell:
+    @property
+    def user_ns(self):
+        return G
+
+    def run_line_magic(self, name, line):
+        """Plots are already inline. Autoreload commands are accepted as no-ops.
+        Reload edited modules explicitly with importlib.reload(module).
+        """
+        arg = line.strip()
+        if name == "matplotlib" and arg in ("", "inline"):
+            return
+        if (name in ("load_ext", "reload_ext") and arg == "autoreload") or (name == "autoreload" and arg == "2"):
+            return
+        if name in ("pinfo", "pinfo2"):
+            from IPython.core.oinspect import Inspector
+            obj = eval(arg, G)
+            info = Inspector(theme_name="nocolor").info(obj, arg, detail_level=int(name == "pinfo2"))
+            for label, field in (("Signature", "definition"), ("Docstring", "docstring"), ("Source", "source"), ("Type", "type_name")):
+                if info.get(field):
+                    print(label + ":", info[field])
+            return
+        if name == "pip":
+            import shlex
+            from pyodide.ffi import can_run_sync, run_sync
+            args = shlex.split(line)
+            if args[:1] != ["install"] or len(args) < 2:
+                raise ValueError("Use %pip install package")
+            if not can_run_sync():
+                return install(args[1:])
+            run_sync(install(args[1:]))
+            return
+        raise RuntimeError(f"magic %{name} isn't available in this runtime")
+
+    def system(self, command):
+        parts = command.split(maxsplit=1)
+        if parts[:1] == ["pip"]:
+            return self.run_line_magic("pip", parts[1] if len(parts) > 1 else "")
+        raise RuntimeError("Shell commands aren't available in this runtime")
+
+    def run_cell_magic(self, name, line, cell):
+        if name in ("matplotlib", "load_ext", "reload_ext", "autoreload", "pip", "pinfo", "pinfo2"):
+            pending = self.run_line_magic(name, line)
+            if pending is not None:
+                async def after_install():
+                    await pending
+                    exec(cell, G)
+                return after_install()
+            return exec(cell, G)
+        raise RuntimeError(f"magic %%{name} isn't available in this runtime")
+
+shell = Shell()
+
+async def install(args):
+    try:
+        await allow_pip("pip install " + " ".join(args))
+        import micropip
+        await micropip.install(args)
+    finally:
+        finish_pip()
 
 def is_local(n):
     return n == "__" or (n.startswith("_") and not n.startswith("__"))
@@ -404,13 +518,23 @@ def flush():
 async def run(code, key, mangle, above, scoped, seed):
     disp = dict(scoped or {})
     try:
+        from pyodide.ffi import can_run_sync
+        if not can_run_sync():
+            await preload(code, set())
         if seed:
             import random, importlib.util
             random.seed(int(seed, 16))
             if importlib.util.find_spec("numpy") is not None:
                 import numpy.random
                 numpy.random.seed([int(seed[i:i+8], 16) for i in range(0, len(seed), 8)])
-        runner = CodeRunner(code, filename="<cell>")
+        runner = CodeRunner(code, filename="<cell>", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+        if not can_run_sync():
+            # Await IPython's top-level pip calls on browsers that cannot suspend Python.
+            for stmt in runner.ast.body:
+                match stmt:
+                    case ast.Expr(value=ast.Call(func=ast.Attribute(value=ast.Call(func=ast.Name(id="get_ipython")), attr=method), args=args) as call):
+                        if method == "system" or (method in ("run_line_magic", "run_cell_magic") and args and isinstance(args[0], ast.Constant) and args[0].value == "pip"):
+                            stmt.value = ast.copy_location(ast.Await(call), call)
         keys.add(key)
         if mangle:
             v = Names()
@@ -466,10 +590,23 @@ def forget(names):
   // in C, as a long NumPy call can be) is ended with its worker by the kernel 2 s later, a restart.
   // (the worker is given the entry module's bytes, checked here: a worker of this frame has no crypto.subtle)
   function pyWorker(PIN, PY_HELPER) {
+    // Chromium rejects a module blob worker in this opaque frame. Use dynamic import
+    // exclusively, with the same importScripts behaviour as a module worker.
+    self.importScripts = () => { throw new TypeError("Only module imports are available"); };
     const say = (text) => postMessage({ t: "loading", text: String(text) });
     // (the runs: in order, behind the start, which init begins)
     let begin, pyIntr = null, pyThrough = null, id = null;
     let chain = new Promise((r) => (begin = r));
+    // Requests to the notebook, answered even while a Python import is suspended.
+    let next = 0;
+    const pending = new Map();
+    function request(action, fields = {}) {
+      return new Promise((resolve, reject) => {
+        const request = ++next;
+        pending.set(request, { resolve, reject });
+        postMessage({ t: "package", id, request, action, ...fields });
+      });
+    }
     async function start(t0, entry, lock) {
       const { loadPyodide } = await import(URL.createObjectURL(new Blob([entry], { type: "text/javascript" })));
       say("starting Python (CPython)");
@@ -486,13 +623,61 @@ def forget(names):
       const H = py.runPython("dict()");
       H.set("G", py.globals);
       py.runPython(PY_HELPER, { globals: H });
+      await py.loadPackage("ipython", { messageCallback: say });
+      const imports = new Map();
+      for (const [name, pkg] of Object.entries(JSON.parse(new TextDecoder().decode(lock)).packages))
+        for (const mod of pkg.imports ?? []) imports.set(mod, name);
+      const extra = { numba: ["numpy"], seaborn: ["numpy", "pandas", "matplotlib"], plotly: ["narwhals", "packaging", "pandas", "numpy"] };
+      const site = py.runPython("import site; site.getsitepackages()[0]", { globals: H });
+      async function loadPackage(name) {
+        if (Object.hasOwn(extra, name)) {
+          await py.loadPackage(extra[name], { messageCallback: say });
+          const { bytes } = await request(name);
+          if (name === "numba") {
+            // Reuse the engine's disabled-JIT compatibility shim. In this runtime NumPy
+            // can also vectorize Python functions (without compiling a ufunc).
+            for (const [file, source] of Object.entries(JSON.parse(new TextDecoder().decode(bytes)))) {
+              const path = site + "/" + file;
+              py.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+              py.FS.writeFile(path, source + (file === "numba/__init__.py" ? `
+__doc__ = "Sagebrush compatibility shim for numba (pure Python, no JIT)"
+def vectorize(signature=None, **kwargs):
+    return _nb_np.vectorize(signature) if callable(signature) else _nb_np.vectorize
+` : ""));
+            }
+          } else py.unpackArchive(bytes, "zip", { extractDir: site });
+        } else if (imports.has(name)) await py.loadPackage(imports.get(name), { messageCallback: say });
+      }
+      H.set("site_dir", site);
+      const names = py.toPy([...imports.keys(), ...Object.keys(extra)]);
+      H.set("available", names);
+      names.destroy();
+      H.set("load_package", loadPackage);
+      const direct = self.fetch;
+      H.set("allow_pip", async (args) => {
+        await request("pip", { args });
+        await py.loadPackage("micropip", { messageCallback: say });
+        // micropip uses fetch for its index and wheel requests. Leave lock downloads alone.
+        self.fetch = async (url, options) => {
+          const href = url instanceof Request ? url.url : String(url);
+          if (href.startsWith(PIN.base)) return direct(url, options);
+          const { bytes, type } = await request("download", { url: href });
+          return new Response(bytes, { headers: { "Content-Type": type } });
+        };
+      });
+      H.set("finish_pip", () => {
+        self.fetch = direct;
+        postMessage({ t: "package", id, action: "finish" });
+      });
+      py.runPython("setup()", { globals: H });
       postMessage({ t: "ready", ms: Math.round(performance.now() - t0) });
-      return { py, H };
+      return { py, H, transform: H.get("transform") };
     }
-    async function run({ py, H }, o) {
+    async function run({ py, H, transform }, o) {
       id = o.id;
-      // (numpy, pandas, matplotlib and the rest of Pyodide's own packages, loaded as the cell imports them)
+      // Transform first so that magics do not prevent scanning the cell's imports.
       const t = performance.now();
+      o.code = transform(o.code);
       await py.loadPackagesFromImports(o.code, { messageCallback: say, errorCallback: (m) => postMessage({ t: "out", id, text: `(loading packages: ${m})\n`, err: true }) });
       if (performance.now() - t > 1000) say(`packages loaded in ${Math.round(performance.now() - t)} ms`);
       // (undefined, not null: Pyodide makes null JsNull, undefined None)
@@ -521,6 +706,13 @@ def forget(names):
     }
     onmessage = (e) => {
       const msg = e.data;
+      if (msg.op === "package") {
+        const p = pending.get(msg.request);
+        pending.delete(msg.request);
+        if (msg.error) p?.reject(new Error(msg.error));
+        else p?.resolve(msg);
+        return;
+      }
       if (msg.op === "init") {
         pyIntr = msg.intr ?? null;
         pyThrough = msg.through ?? null;
@@ -687,7 +879,8 @@ def forget(names):
           // (an empty name is no name: dropped, never replaced everywhere in a traceback)
           scoped: msg.scoped && typeof msg.scoped === "object" ? Object.fromEntries(Object.entries(msg.scoped).map(([k, v]) => [String(k), String(v)]).filter(([k]) => k)) : null,
         });
-      } else if (msg.op === "forget" && Array.isArray(msg.names)) rt.send({ op: "forget", id: msg.id, names: msg.names.filter((n) => typeof n === "string") });
+      } else if (msg.op === "package" && e.data.runtime === "pyodide") rt.send(msg);
+      else if (msg.op === "forget" && Array.isArray(msg.names)) rt.send({ op: "forget", id: msg.id, names: msg.names.filter((n) => typeof n === "string") });
       else if (msg.op === "interrupt" && Number.isSafeInteger(msg.through)) rt.interrupt(msg.through);
       else if (msg.op === "close") rt.close();
     };
