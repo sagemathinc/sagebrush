@@ -4292,9 +4292,9 @@ def block_matrix(*args, **kwds):
     if ragged and subdivide:
         # (rows of different numbers of blocks have no common columns to subdivide)
         raise ValueError("list of rows is not valid (rows are wrong types or lengths)")
-    if any(is_m(b) and b.nrows() != heights[i] for i, r in enumerate(grid) for b in r):
-        raise ValueError("incompatible submatrix heights")
     if ragged:
+        if any(is_m(b) and b.nrows() != heights[i] for i, r in enumerate(grid) for b in r):
+            raise ValueError("incompatible submatrix heights")
         # Without subdivisions (as Sage) each block row is built by itself.
         # In a row of known height a nonzero scalar is c times the square
         # identity and a zero is the rest of its row's width (one per row),
@@ -4329,14 +4329,38 @@ def block_matrix(*args, **kwds):
         widths = [total]
     else:
         row_widths = None
-        widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]))]
+        widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]) if grid else 0)]
         for i, h in enumerate(heights):
             if h is None:
                 heights[i] = widths[i] if i < len(widths) and widths[i] is not None else 1
         for j, w in enumerate(widths):
             if w is None:
                 widths[j] = heights[j] if j < len(heights) else 1
-    _shape(sum(heights), sum(widths))
+        # (the sizes above come from the first matrix in each block row and
+        # column.  As in Sage, even when the shared dimension is 0: every matrix
+        # block has its row's height; with subdivide, every matrix block also
+        # has its column's width (a block wrong both ways is reported as a
+        # width), and without it the columns need not line up, only the block
+        # rows' total widths must agree (checked after that row's heights).)
+        # A scalar in a block row of height 0 adds no entries, so without
+        # subdivide it takes whatever width fills the row, as in Sage: such a
+        # row only needs its matrices to fit in the others' total.
+        row_w = [sum(b.ncols() if is_m(b) else widths[j] for j, b in enumerate(r)) for r in grid]
+        flex = [heights[i] == 0 and not all(is_m(b) for b in r) for i, r in enumerate(grid)]
+        total = next((w for w, f in zip(row_w, flex) if not f), row_w[0] if grid else 0)
+        for i, r in enumerate(grid):
+            for j, b in enumerate(r):
+                if is_m(b):
+                    if subdivide and b.ncols() != widths[j]:
+                        raise ValueError("incompatible submatrix widths")
+                    if b.nrows() != heights[i]:
+                        raise ValueError("incompatible submatrix heights")
+            if not subdivide:
+                if (sum(b.ncols() for b in r if is_m(b)) > total) if flex[i] else row_w[i] != total:
+                    raise ValueError("incompatible submatrix widths")
+        if subdivide:
+            total = sum(widths)
+    _shape(sum(heights), total)
     if base is None:
         base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
             not is_m(b) and _F(b).denominator != 1 for r in grid for b in r) else sa.ZZ
@@ -4345,7 +4369,7 @@ def block_matrix(*args, **kwds):
         bs = [_block(b, heights[i], (row_widths[i] if row_widths else widths)[j], base) for j, b in enumerate(r)]
         for t in range(heights[i]):
             rows.append([x for b in bs for x in b._rows[t]])
-    m = Matrix(base, rows, sum(widths))
+    m = Matrix(base, rows, total)
     if subdivide:
         rc, cc, acc = [], [], 0
         for h in heights[:-1]:
@@ -4380,7 +4404,7 @@ def block_diagonal_matrix(*blocks, **kwds):
     # the k^2 blocks and the output, before building them
     _shape(k, k)
     _shape(sum(b.nrows() for b in blocks), sum(b.ncols() for b in blocks))
-    grid = [[blocks[i] if i == j else Matrix(blocks[i]._base, [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())]) for j in range(k)] for i in range(k)]
+    grid = [[blocks[i] if i == j else Matrix(blocks[i]._base, [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())], blocks[j].ncols()) for j in range(k)] for i in range(k)]
     return block_matrix(grid, subdivide=kwds.get("subdivide", True))
 
 
@@ -5417,7 +5441,11 @@ class ComplexNumber(complex):
             if c is not None:
                 return complex.__eq__(self, c)
             # (the relation in Sage's order, this number first: SR's reflected == would put o first)
-            return _sa().SR(self) == o
+            relation = _sa().SR(self) == o
+            # Keep the original CC key for certified comparisons, as
+            # Expression._rel does when the operands are reversed.
+            relation._sides = self, o
+            return relation
         return complex.__eq__(self, o)
 
     def __abs__(self):
@@ -5438,7 +5466,9 @@ class ComplexNumber(complex):
         r = self.__eq__(o)
         if type(r).__name__ == "Expression":
             # (a relation: CC(2) != pi is 2.00000000000000 != pi)
-            return _sa().SR(self) != o
+            relation = _sa().SR(self) != o
+            relation._sides = self, o
+            return relation
         return r if r is NotImplemented else not r
 
     __hash__ = complex.__hash__
@@ -5713,6 +5743,10 @@ class ComplexField_:
             ...
             NotImplementedError: CC('1e-400j'): complex numbers beyond the range of doubles are not available in sagebrush yet
         """
+        if im is None and type(re).__name__ == "_WideComplex":
+            from _sage_real import _WideComplex
+            if type(re) is _WideComplex:
+                return re
         one = im is None
         if one:
             im = 0
@@ -5802,31 +5836,170 @@ def _numeric_field_kind(ring):
     return None
 
 
-def numeric_roots(coeffs, ring):
-    """The roots of a polynomial with rational coefficients (constant first)
-    in RR or CC, as Sage lists them: [(root, multiplicity)].
+def numeric_roots(coeffs, ring, imaginary=()):
+    """The roots in RR or CC, as Sage lists them: [(root, multiplicity)].
+    Coefficients are rational, constant first, with optional imaginary parts.
 
     EXAMPLES::
 
         sage: from _sage_matrix import numeric_roots  # sagebrush only
         sage: numeric_roots([1, 0, 1], CC)  # sagebrush only
         [(-1.00000000000000*I, 1), (1.00000000000000*I, 1)]
+
+    A known difference by the correctness rule (audit B1540): Sage 10.10
+    rounds a tiny constant of a monic binomial to zero, so its root of
+    x - 2^-125 is 0; the exact root is kept here::
+
+        sage: x = polygen(QQ); (x - QQ(1)/2^125).roots(ring=RR)  # sagebrush only
+        [(2.35098870164458e-38, 1)]
     """
-    import math
-    den = 1
-    for c in coeffs:
-        den = den * _F(c).denominator // math.gcd(den, _F(c).denominator)
-    f = [int(_F(c) * den) for c in coeffs]
-    from _sagebrush_lib import nf
-    # 25 digits, so that float() rounds the exact root correctly
-    rts = nf.complex_roots(f, 25)
-    RN = _sa().RealNumber
-    if ring is CC:
-        # Sage's order: the real roots, then the others (by real, imaginary part)
-        return [(ComplexNumber(complex(float(re), float(im))), m) for re, im, m in rts]
-    out = [(RN(float(re)), m) for re, im, m in rts if im == "0"]
-    out.sort(key=lambda t: float(t[0]))
+    from _sage_lang import _rr_mp
+    R = _rr_mp()
+    # Convert the coefficients to 53 bits first. Rounding can split an
+    # exact multiple root, or make distinct roots coincide.
+    re = [R(c)._q() for c in coeffs]
+    im = [R(c)._q() for c in imaginary]
+    if any(im):
+        from _sage_qqbar import _gaussian_parts
+        common, a, b = _gaussian_parts(re, im)
+        roots = _real_factors(common.list(), ring)
+        if ring is CC:
+            roots += _real_factors((a * a + b * b).list(), ring, (a.list(), b.list()))
+    else:
+        # (no numerical zero test: Sage 10.10 rounds a tiny constant term of
+        # a monic binomial to zero, so x - 2^-130 has the root 0 there and
+        # x^2 - 2^-2200 a double zero; the exact roots are kept here, a
+        # known difference by the correctness rule)
+        roots = _real_factors(re, ring)
+    return _collect_roots(roots, ring)
+
+
+def _collect_roots(roots, ring):
+    """Sort and merge in the target precision, before exporting to RR or CC."""
+    from _sage_lang import _rr_from_mp
+    from _sage_real import _cc_mp, _cc_from_mp, ComplexNumberMP
+    roots.sort(key=lambda t: (bool(t[1]), t[0], t[1]))
+    out = []
+    last = None
+    for x, y, e in roots:
+        if last == (x, y):
+            out[-1] = (out[-1][0], out[-1][1] + e)
+            continue
+        last = (x, y)
+        if ring is CC:
+            v = _cc_from_mp(ComplexNumberMP(_cc_mp(), x, y), allow_wide=True)
+        else:
+            v = _rr_from_mp(x)
+        out.append((v, e))
     return out
+
+
+def _real_factors(coeffs, ring, parts=None):
+    """Linear factors are exact. Isolate the rest numerically, once per factor."""
+    from _sage_lang import _rr_mp
+    from _sagebrush_lib import poly
+    R = _rr_mp()
+    k = 0
+    while k < len(coeffs) and not coeffs[k]:
+        k += 1
+    if k == len(coeffs):
+        raise ValueError("every value is a root of 0")
+    out = [(R(0), R(0), k)] if k else []
+    if len(coeffs) == k + 1:
+        return out
+    _, f = poly.qclear(coeffs[k:])
+    for g, e in ([(f, 1)] if len(f) == 2 else poly.factor(f)[1]):
+        if len(g) == 2:
+            out.append((R(_F(-g[0], g[1])), R(0), e))
+        else:
+            out.extend((x, y, e) for x, y in _factor_roots(g, ring, parts))
+    return out
+
+
+def _root_part(q, scale, bits, shift):
+    """Round a decimal component only if its error interval rounds alike."""
+    from _sage_real import _round_q, _round_int, RealNumberMP
+    from _sage_lang import _rr_mp
+    n, d = q.numerator, q.denominator
+    # One decimal ulp, plus the fixed-point isolation and truncation
+    # error (complex_roots uses coefficient bits + 40 guard bits).
+    err = 10 * abs(n) + (d >> bits) + 1
+    # Sage 10.10's numerical roots round as 64-bit significands
+    # converted to 53 bits (try sqrt(1 + 3/2^52) as a polynomial root).
+    # Certify the intermediate rounding too. Exact rationals bypass it.
+    lo = _round_q(n * scale - err, d * scale, 64, shift=shift)
+    hi = _round_q(n * scale + err, d * scale, 64, shift=shift)
+    if lo == hi:
+        return RealNumberMP(_rr_mp(), *_round_int(lo[0], lo[1], 53))
+    return None
+
+
+def _factor_roots(g, ring, parts):
+    """Round the roots of one irreducible nonlinear factor, refining as needed."""
+    from _sage_lang import _rr_mp
+    from _sage_qqbar import _rational_sqrt
+    from _sagebrush_lib import nf
+    R = _rr_mp()
+    shift = 0
+    if not any(g[1:-1]) and not parts:
+        # Balance a binomial before the solver chooses its starting
+        # values. Undo the power of two exactly in the final rounding.
+        n = len(g) - 1
+        shift = (abs(g[0]).bit_length() - abs(g[-1]).bit_length()) // n
+        q = _F(g[0] << max(0, -n * shift), g[-1] << max(0, n * shift))
+        g = [q.numerator] + g[1:-1] + [q.denominator]
+    bits = max(abs(c).bit_length() for c in g)
+    digits = 25
+    while True:
+        rs = [(_F(x), _F(y)) for x, y, _ in nf.complex_roots(g, digits)
+              if ring is CC or y == "0"]
+        scale = 10**digits
+        out = []
+        for x, y in rs:
+            if parts:
+                take = _norm_member(parts, x, y, scale)
+                if take is None:
+                    break
+                if not take:
+                    continue
+            re = _root_part(x, scale, bits, shift)
+            im = _root_part(y, scale, bits, shift) if y else R(0)
+            if y and len(g) == 3:
+                # A rational coordinate can be exactly on a midpoint.
+                c, b, a = g
+                re = R(_F(-b, 2 * a))
+                s = _rational_sqrt(_F(4 * a * c - b * b, 4 * a * a))
+                if s is not None:
+                    im = R((s if y > 0 else -s) * _F(2)**shift)
+            elif re is None and y and not any(g[1::2]):
+                # Reflection across the imaginary axis preserves an even
+                # factor. A unique root near its reflection is on the axis.
+                tol = 40 * max(1, abs(y)) / _F(scale)
+                if abs(x) < tol and sum(abs(u) < 2 * tol and abs(v - y) < tol for u, v in rs) == 1:
+                    re = R(0)
+            if re is None or im is None:
+                break
+            out.append((re, im))
+        else:
+            return out
+        digits *= 2
+
+
+def _norm_member(parts, x, y, scale):
+    """Which of A + I*B and A - I*B vanishes? Exclude one by Horner's
+    rule with an error bound, requesting more digits if inconclusive."""
+    a, b = parts
+    delta = 20 * max(1, abs(x), abs(y)) / _F(scale)
+    radius = abs(x) + abs(y) + delta
+    for sign in (1, -1):
+        re = im = err = _F(0)
+        for j in reversed(range(max(len(a), len(b)))):
+            err = err * radius + (abs(re) + abs(im)) * delta
+            re, im = (re * x - im * y + (a[j] if j < len(a) else 0),
+                      re * y + im * x + (sign * b[j] if j < len(b) else 0))
+        if abs(re) + abs(im) > err:
+            return sign < 0
+    return None
 
 
 _matrix_constructors()

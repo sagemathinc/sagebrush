@@ -21,6 +21,7 @@ import { INTR, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
+import { intDigits } from "./runtime/format";
 import { sourceText } from "./runtime/source-coding";
 
 const builtinNames = new Set(Object.keys(R.builtins));
@@ -128,16 +129,20 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
   }
   if (closers) {
     // (a bracket left open may also be missing its last value, a header after it its body: `x = (1 +`, `def f(x=`,
-    //  `class A(B`; a value is never supplied with nothing open, so `x = 1 +` stays the cell's own error)
+    //  `class A(B`; a value is never supplied with nothing open, so `x = 1 +` stays the cell's own error.  On a line
+    //  of its own, as a line break inside brackets is only a space: the last line may end in a comment, `x = (1  # c`,
+    //  or a backslash, `x = (1 + \`, that the same line would put it in or after)
     const ind = indent(lastText);
     for (const more of ["", " 0"]) {
-      const c = openBrackets(body + more);
-      tries.push(body + more + c, body + more + c + ":\n" + ind + "    pass");
+      const c = openBrackets(body + "\n" + more);
+      tries.push(body + "\n" + more + c, body + "\n" + more + c + ":\n" + ind + "    pass");
     }
   }
-  // (an f-string's replacement field left open: `x = f"{1 +`)
-  const fq = /[fFtT][rR]?(["'])[^"'\n]*\{[^}"'\n]*$/.exec(lastText);
-  if (fq) for (const more of ["", " 0"]) { const b = body + more + "}" + fq[1]; tries.push(b + openBrackets(b)); }
+  // (an f-string's replacement field left open, `x = f"{1 +`, perhaps ending in a comment, `x = f"{1 +  # c}"`: the
+  //  field ended on a line of its own, as CPython 3.12+ reads one; the brackets around the f-string, `print(f"{1 +`,
+  //  closed after it, as the body leaves them: openBrackets reads no further than a one-quote string's line)
+  const fq = /[fFtT][rR]?(["'])[^"'\n]*\{[^}"'\n#]*(?:#[^\n]*)?$/.exec(lastText);
+  if (fq) for (const more of ["", " 0"]) tries.push(body + "\n" + more + "}" + fq[1] + openBrackets(body));
   if (cont !== null) for (const more of ["0", "+0", ".real"]) tries.push(cont + "\n" + more);
   if (!closers && !triple) {
     const ind = indent(lastText);
@@ -152,7 +157,7 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
       if (!code(l)) continue;
       const w = indent(l).length;
       if (w < deepest) {
-        if (/^[ \t]*try\s*:\s*(#.*)?$/.test(l)) open.push(l);
+        if (/^[ \t]*try\s*:\s*(#[^\n]*)?$/.test(l)) open.push(l);
         deepest = w;
       }
       if (w === 0) break;
@@ -413,7 +418,7 @@ const pyEntry: (code: any, g: any, R: any, state: typeof frameState) => any = ru
 // the module is already known as what it is: execFile's optional-set tag)
 let moduleRuns = 0;
 // (keys: the sys.modules names it is kept under, `name` unless given; pkg: its __package__, which relative imports read,
-// when that isn't its name's: the library's own sagebrush package, libraryPackage)
+// when that isn't its name's: the library's own sagebrush package, libraryPackage; `-m`'s __main__, runpy's)
 export function execModule(source: string, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string): any {
   const m = R.newModule(name);
   made?.(m);
@@ -562,7 +567,7 @@ R.loader.resourceNames = (dir: string): string[] | null => {
 // CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
 R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval") => {
   try {
-    return astValue(rawTree(src, filename, mode));
+    return astValue(rawTree(src, filename, mode, intDigits.max));
   } catch (e) {
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
@@ -974,6 +979,14 @@ export function packageModuleNames(): string[] {
   const reg = packageRegistry();
   return reg === null ? [] : Object.keys(reg.modules).filter((m) => !m.includes("."));
 }
+// The __main__ modules `-m` ran (src/cli.ts execModuleAsMain): CPython gives those a spec, so importlib.resources.files()
+// resolves them to their directory, where a script's __main__ (no spec) raises. Kept here, not in the module's own
+// mutable globals, which a script may set as it likes (PEP 366's __package__).
+const ranByDashM = new WeakSet<object>();
+export function markRunByDashM(m: object): void {
+  ranByDashM.add(m);
+}
+R.builtins.__pyjs_run_by_m__ = (m: any) => m !== null && typeof m === "object" && ranByDashM.has(m);
 // (the catalog's source links, lib/_catalog.py: JSON of a mounted file's
 // path in the repository and its text, or null)
 R.builtins.__pyjs_package_file__ = (p: any) => {
@@ -1093,6 +1106,30 @@ export function optionalModuleNames(): string[] {
 /** This runtime's package set id, or null. */
 export function packageSetId(): string | null {
   return optional === null ? null : optional.plan.S;
+}
+// The optional packages (optional/<name>/sagebrush.json), by the top-level module each provides, for the hint after
+// an import no loader satisfied (#3719).  Written here, not read from optional/, which is no input of the core's
+// build; test/optional-hint.test.ts keeps it in step with the manifests.
+const OPTIONAL_PACKAGES: ReadonlyMap<string, string> = new Map([
+  ["PIL", "@sagebrush/pil"],
+  ["numba", "@sagebrush/numba"],
+  ["pandas", "@sagebrush/pandas"],
+  ["sklearn", "@sagebrush/sklearn"],
+  ["sklearn_datasets", "@sagebrush/sklearn-datasets"],
+  ["torch", "@sagebrush/torch"],
+]);
+/**
+ * The hint after a ModuleNotFoundError for `name` (its exception's .name), when `name` is the top-level module of an
+ * optional package this runtime's package set doesn't provide: which package it is, and `how` to load it (the
+ * host's own words).  A line ending in "\n", or null.  (.name is set only where no loader found the module, so a
+ * user's own module of the name still wins; a dotted name, a missing submodule, has no hint.)
+ */
+export function optionalPackageHint(name: unknown, how: string): string | null {
+  if (typeof name !== "string") return null;
+  const pkg = OPTIONAL_PACKAGES.get(name);
+  if (pkg === undefined || (optional !== null && optional.plan.modules.has(name))) return null;
+  const why = optional === null ? "no package set is loaded" : `the package set in use (${optional.plan.S.slice(0, 12)}) does not include it`;
+  return `'${name}' is in Sagebrush's optional package ${pkg}, and ${why}: ${how}.\n`;
 }
 // An ImportError for `name` if package `id` or any of its dependencies is one
 // no grade may use yet (src/pkgset.ts gradingExcluded); the caller has seen
