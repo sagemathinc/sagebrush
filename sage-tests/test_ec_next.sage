@@ -67,3 +67,11 @@ for q,a in [(25,[1,1]),(8,[1,0,0,0,1]),(9,[1,1]),(49,[1,1]),(16,[1,0,0,0,1]),(9,
     v = [1]*n
     g = G(v)
     print(q, G.invariants(), g.order(), g == sum(G.gens()), G(g.element()) == g, all(G(list(x)) == x for x in G) if G.invariants() and len(set(G.invariants()))==1 else '-', [P.order() for P in E.gens()])
+
+# E.point(P, check): the second argument is the check flag, not a coordinate.
+for F in [GF(49,'u'), GF(7)]:
+    E = EllipticCurve(F,[1,1])
+    print(E.point(0,True), E.point([0,1],True), E.point((0,1,1)), E.point([0,1]), E.point(0))
+    for a in [([0,2],True)]:
+        try: print(E.point(*a))
+        except Exception as e: print(type(e).__name__)

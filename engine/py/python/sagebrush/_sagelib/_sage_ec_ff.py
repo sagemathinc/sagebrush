@@ -1451,8 +1451,20 @@ class EllipticCurve_finite_field:
             raise TypeError("Coordinates %s do not define a point on %s" % ([x, y, z], self))
         return EllipticCurvePoint_finite_field(self, P)
 
-    def point(self, *args):
-        return self(*args)
+    def point(self, P, check=True):
+        """The point P (coordinates as a list or tuple, or 0), as Sage:
+        the second argument is the check flag, never a coordinate.
+        Points are always checked here.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(GF(49, 'u'), [1, 1])
+            sage: E.point(0, True), E.point([0, 1], True)
+            ((0 : 1 : 0), (0 : 1 : 1))
+        """
+        if isinstance(P, (list, tuple)):
+            return self(*P)
+        return self(P)
 
     def __contains__(self, t):
         if isinstance(t, EllipticCurvePoint_finite_field):

@@ -48,3 +48,7 @@ True True
 16 (16,) 16 True True True [16]
 9 (2, 2) 2 True True True [2, 2]
 4 (3, 3) 3 True True True [3, 3]
+(0 : 1 : 0) (0 : 1 : 1) (0 : 1 : 1) (0 : 1 : 1) (0 : 1 : 0)
+TypeError
+(0 : 1 : 0) (0 : 1 : 1) (0 : 1 : 1) (0 : 1 : 1) (0 : 1 : 0)
+TypeError
