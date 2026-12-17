@@ -24,6 +24,42 @@ One owner per area: rows and fixes in an area go through its owner. Modular
 forms (`_sage_modsym.py`, `_sage_hmf.py`) belong to the number theory owner;
 number fields stay with the coercion/structure lead.
 
+## The frame: Sage for agents
+
+William (Dec 16 2026): this is "sage for agents", where sagemath is "sage for
+people", and "the constraints are different so we can deviate". So:
+
+- **Keep Sage's surface.** Names, signatures and idioms stay Sage's, because
+  agents learned them from Sage.
+- **Change the semantics where Sage is wrong, ambiguous or silent.** Refuse
+  rather than guess, `Unknown` rather than `False`, complete solutions, proven
+  results by default.
+- **Document every deviation here**, with Sage's behaviour beside ours (below).
+  A deviation's rows don't record Sage's output as expected. Its behaviour is
+  pinned in a Sagebrush test instead.
+- **New affordances** for agents: structured results (value, parent,
+  assumptions, proof status, certificate), actionable error messages,
+  deterministic output, and interruptible heavy calls.
+
+Semantics and API questions in Sage mode are ours to decide (William, Dec 16):
+bring them to the coordinator for a ruling. When a choice is contested,
+agent-usability evidence decides, through an **agent trial**: two or three
+fresh agents do a small task under each candidate design, and the design they
+use correctly on the first try, without reading our docs, wins. Each trial is
+recorded under its ruling below.
+
+## Deviations from Sage 10.10
+
+| input | Sage 10.10 | Sagebrush | why | pinned in |
+|---|---|---|---|---|
+| `GF(5)['x'].fraction_field().has_coerce_map_from(QQ)` | `True` | `False` | QQ has no ring map into characteristic 5 | `lib/_parents.py` doctest (#17373) |
+| `Zmod(5).coerce(GF(5)(2))` | `TypeError` | `2` | GF(5) and Zmod(5) are one parent in Sagebrush (before M5); the value is right | M5 decides |
+| coercion between parents not yet on the model that no sound rule decides | an answer | `NotImplementedError` | refuse rather than guess, until the family's migration (M2 to M9) | `lib/_parents.py` (#17373) |
+
+## Rulings and agent trials
+
+None yet.
+
 ## Coercion plan
 
 Most structural failures share one cause: only ZZ and QQ are on the
