@@ -54,3 +54,20 @@ def masked_after_enlarging(lab):
     return [str(v) for v in s.index.tolist()],s.tolist()
 for lab in ('NaT', ''):
     show('masked-after-enlarging '+repr(lab),lambda:masked_after_enlarging(lab))
+
+# (masked assignment from a Series with a NaT label: a None or NaN target label takes no value from it,
+# nor from a replacement's missing label of another kind)
+def masked_from_dated():
+    dates=['2024-01-01',None]
+    s=pd.Series([1.0,-1.0],index=dates)
+    r=pd.Series([8.0,9.0],index=pd.to_datetime(dates))
+    s[s<0]=r
+    return s.tolist()
+show('masked-from-dated',masked_from_dated)
+def masked_loc_missing(target,source):
+    s=pd.Series([1.0,-1.0],index=pd.Index(['a',target],dtype=object))
+    r=pd.Series([8.0,9.0],index=pd.Index(['a',source],dtype=object) if source is not pd.NaT else pd.DatetimeIndex(['2024-01-01',source]))
+    s.loc[s<0]=r
+    return s.tolist()
+for target,source in ((None,pd.NaT),(float('nan'),pd.NaT),(None,None),(float('nan'),float('nan'))):
+    show('masked-loc-missing '+repr(target)+' from '+repr(source),lambda:masked_loc_missing(target,source))

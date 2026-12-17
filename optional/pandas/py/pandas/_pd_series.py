@@ -1798,14 +1798,15 @@ def aligned(value, labels):
                                                         d is STR or d is DT):
         return value._pd_reindex(labels)
     have = src.tolist()
-    # (pandas' get_indexer matches a missing label with a missing one: NaT with NaT, NaN with NaN)
-    missing_at = next((i for i, h in enumerate(have) if is_missing(h)), -1)
+    # (a NaT label missed by the lookup still matches a NaT label, as in pandas' get_indexer;
+    # a None or NaN label never matches NaT, nor a missing label of another kind)
+    nat_at = next((i for i, h in enumerate(have) if h is NaT), -1)
     positions = []
     for lab in labels.tolist():
         try:
             p = src._pd_positions(lab)
         except KeyError:
-            p = missing_at if missing_at >= 0 and is_missing(lab) else -1
+            p = nat_at if lab is NaT else -1
         if p >= 0 and isinstance(have[p], (bool, np.bool_)) != isinstance(lab, (bool, np.bool_)):
             p = -1
         positions.append(p)

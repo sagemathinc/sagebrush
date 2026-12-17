@@ -55,3 +55,8 @@ column-calls ([0, 0], [2])
 row-calls ([0, 0], [2, 2])
 masked-after-enlarging 'NaT' (['2024-01-01 00:00:00', 'NaT'], [1.0, 9.0])
 masked-after-enlarging '' (['2024-01-01 00:00:00', 'NaT'], [1.0, 9.0])
+masked-from-dated [1.0, nan]
+masked-loc-missing None from NaT [1.0, nan]
+masked-loc-missing nan from NaT [1.0, nan]
+masked-loc-missing None from None [1.0, 9.0]
+masked-loc-missing nan from nan [1.0, 9.0]
