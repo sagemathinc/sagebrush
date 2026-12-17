@@ -1,0 +1,112 @@
+ec-ainvs	Elliptic Curve defined by y^2 + y = x^3 - x over Rational Field
+ec-short-weierstrass	Elliptic Curve defined by y^2 = x^3 - 2*x + 3 over Rational Field
+ec-from-label	Elliptic Curve defined by y^2 + y = x^3 - x^2 - 10*x - 20 over Rational Field
+ec-singular	!ArithmeticError
+ec-from-j	1728
+ec-over-gf	Elliptic Curve defined by y^2 = x^3 + 2*x + 3 over Finite Field of size 101
+ec-over-rr	Elliptic Curve defined by y^2 = x^3 + 1.00000000000000*x + 1.00000000000000 over Real Field with 53 bits of precision
+ec-over-nf	Elliptic Curve defined by y^2 = x^3 + a over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ec-discriminant	(37, 110592/37, 37)
+ec-a-invariants	(1, 2, 3, 4, 5)
+ec-b-c-invariants	((9, 11, 29, 35), (-183, -3429))
+ec-minimal-model	Elliptic Curve defined by y^2 = x^3 - 27*x + 81 over Rational Field
+ec-short-weierstrass-model	Elliptic Curve defined by y^2 = x^3 + 4941*x + 185166 over Rational Field
+ec-isomorphic	True
+ec-bad-primes	[37]
+ec-local-data	I5
+ec-tamagawa	5
+ec-point	(0 : 0 : 1)
+ec-point-not-on	!TypeError
+ec-point-zero	(0 : 1 : 0)
+ec-point-add	((1 : 0 : 1), (1 : 0 : 1), (-1 : -1 : 1))
+ec-point-neg	(0 : -1 : 1)
+ec-point-xy	((1/4, -5/8), 1/4, -5/8)
+ec-point-order-torsion	5
+ec-point-order-infinite	+Infinity
+ec-point-height	0.0511114082399688
+ec-lift-x	(1 : -1 : 1)
+ec-lift-x-fail	!ValueError
+ec-division-points	[(0 : 0 : 1)]
+ec-torsion-subgroup	Torsion Subgroup isomorphic to Z/5 associated to the Elliptic Curve defined by y^2 + y = x^3 - x^2 - 10*x - 20 over Rational Field
+ec-torsion-points	[(0 : 1 : 0), (-1 : 0 : 1), (0 : -1 : 1), (0 : 1 : 1), (2 : -3 : 1), (2 : 3 : 1)]
+ec-rank	1
+ec-gens	[(0 : -1 : 1)]
+ec-integral-points	[(-1 : -1 : 1), (0 : -1 : 1), (1 : -1 : 1), (2 : -3 : 1), (6 : -15 : 1)]
+ec-an	[0, 1, -2, -1, 2, 1, 2, -2, 0, -2, -2, 1, -2]
+ec-ap	[-2, -3, -2, -1, -5, -2, 0, 0]
+ec-analytic-rank	1
+ec-isogeny-class	3
+ec-cremona-label	'11a1'
+ec-ff-order	96
+ec-ff-points	18
+ec-ff-abelian-group	Additive abelian group isomorphic to Z/96 embedded in Abelian group of points on Elliptic Curve defined by y^2 = x^3 + 2*x + 3 over Finite Field of size 101
+ec-ff-frobenius-trace	6
+ec-ff-point-order	96
+ec-ff-extension	27
+ec-ff-reduction	10
+ec-ff-is-supersingular	True
+ec-rr-period	(1.26920930427955, 0.634604652139777 + 1.45881661693850*I)
+ec-rr-points	(1.00000000000000 : -1.73205080756888 : 1.00000000000000)
+ec-rr-add	(-1.00000000000000 : -1.00000000000000 : 1.00000000000000)
+ec-isogeny	Elliptic Curve defined by y^2 = x^3 + 7*x over Finite Field of size 11
+ec-division-polynomial	3*x^4 - 6*x^2 + 3*x - 1
+ec-change-weierstrass	Elliptic Curve defined by y^2 + 7*x*y + 13*y = x^3 - 4*x^2 - 19*x - 7 over Rational Field
+ec-from-coeffs-qq	Elliptic Curve defined by y^2 = x^3 + 1/2*x + 3 over Rational Field
+ec-label-cremona-big	Elliptic Curve defined by y^2 + y = x^3 + x^2 - 2*x over Rational Field
+ec-from-j-zero	Elliptic Curve defined by y^2 + y = x^3 over Rational Field
+ec-from-j-rational	Elliptic Curve defined by y^2 + x*y = x^3 + 108*x + 31101 over Rational Field
+ec-over-zmod-prime	Elliptic Curve defined by y^2 = x^3 + x + 1 over Ring of integers modulo 7
+ec-conductor-389	389
+ec-is-minimal	False
+ec-has-cm	(True, False)
+ec-weierstrass-model-c4c6	(-183, -3429, True)
+ec-local-data-all	[(37, I1)]
+ec-tamagawa-product	5
+ec-real-components	(2, 1)
+ec-point-projective	(0, 0, 1)
+ec-point-is-zero	(True, False)
+ec-point-scalar-neg	(-1 : 0 : 1)
+ec-point-eq	(True, False)
+ec-point-from-list	(1 : 0 : 1)
+ec-point-rational-coords	(2, -3)
+ec-lift-x-all	[(1 : -1 : 1), (1 : 0 : 1)]
+ec-torsion-order	[5, 6, 8, 1]
+ec-rank-zero	0
+ec-rank-two	2
+ec-root-number	(1, -1)
+ec-aplist	[-2, -1, 1, -2, 1, 4, -2, 0, -1, 0]
+ec-isogeny-class-37	3
+ec-quadratic-twist	Elliptic Curve defined by y^2 = x^3 + x^2 - 165*x + 1427 over Rational Field
+ec-reduction-good	True
+ec-points-search	[(-1, -1), (0, -1), (1, -1), (2, -3), (6, -15)]
+ec-ff-cardinality-big	1000727
+ec-ff-j	74
+ec-ff-gens-orders	(96,)
+ec-ff-point-add	((10 : 7 : 1), (7 : 0 : 1), 6)
+ec-ff-point-order-exact	(96, 12)
+ec-ff-random-element-order	True
+ec-ff-is-ordinary	True
+ec-rr-real-period	2.99345864623196
+ec-division-polynomial-2	4*x^3 + 4*x + 4
+ec-isogeny-degree	2
+ec-two-torsion-poly	4*x^3 - 4*x
+ecnf-repr	Elliptic Curve defined by y^2 = x^3 + i*x + 1 over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+ecnf-invariants	(64*i - 432, -186624/745*i + 27648/745)
+ecnf-conductor	Fractional ideal (-64*i + 432)
+ecnf-conductor-norm	16152209
+ecnf-local-data-kodaira	[(2, II), (5, I1), (149, I1)]
+ecnf-tamagawa	[1, 1, 1]
+ecnf-bad-reduction-type	[(31, 1), (521039, 1)]
+ecnf-base-change-conductor	Fractional ideal (11)
+ecnf-base-change-cm	(1728, True)
+ecnf-point-add	((0 : 0 : 1), True)
+ecnf-is-global-minimal	False
+ecnf-global-minimal-model	Elliptic Curve defined by y^2 = x^3 + x + 1 over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+ecnf-has-global-minimal	True
+ecnf-torsion-order	8
+ecnf-torsion-structure	(3, 3)
+ecnf-torsion-cubic	6
+ecnf-reduction	Elliptic Curve defined by y^2 = x^3 + ibar*x + 1 over Residue field in ibar of Fractional ideal (3)
+ecnf-good-reduction	[True, False, True, True]
+ecnf-wild-two	(III, 11, 2)
+ecnf-wild-three	(IV*, 3, 1)

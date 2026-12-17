@@ -7,7 +7,7 @@ import { DECIMAL_SUPPLEMENT } from "./str-unicode-data";
 import {
   checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isOwnSlot, isType, raise, pyfn, builtin, sig, tuple,
-  isinstance, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
+  isinstance, attrName, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, setDictClearedOf, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords, adoptInstanceDict, dictDeleteEntry, strBucket,
   dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
@@ -107,22 +107,19 @@ method(object, "__format__", (self: any, spec: string) => {
   if (formatSpecText(spec, "__format__") !== "") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`);
   return S(self);
 });
-// (the name of type.__getattribute__ and object.__getattribute__ checked
-// first: an exact str; a str subclass refused, not looked up by a payload
-// its own __hash__ or __eq__ might disagree with; anything else CPython's
-// TypeError, before any lookup)
+// Explicit type.__getattribute__ still requires an exact str.
 function exactAttrName(name: any): string {
   if (typeof name === "string") return name;
   if (typeof unbox(name) === "string") raise(T.NotImplementedError, `attribute names of str subclasses ('${typeName(name)}') are not supported yet`);
   return raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
 }
-method(object, "__getattribute__", (self: any, name: any) => genericGetattr(self, exactAttrName(name), typeOf(self), undefined, false));
+method(object, "__getattribute__", (self: any, name: any) => genericGetattr(self, attrName(name), typeOf(self), undefined, false, name));
 // (its arguments as a slot wrapper's: slotArgs)
 {
   const od: any = noKeywords(pyfn(function __delattr__(self: any, name: string) {
     slotArgs("__delattr__", "object", arguments, 1);
     notForType(self, "__delattr__");
-    genericDelattr(self, name, typeOf(self));
+    genericDelattr(self, attrName(name), typeOf(self), name);
     return null;
   }, "__delattr__"));
   od.$builtinMethod = true;
@@ -193,6 +190,23 @@ export function typeModule(c: PyType): any {
 }
 getset(type, "__module__", typeModule, (c, v) => c.$dict.set("__module__", v));
 getset(type, "__mro__", (c) => tuple(c.$mro.slice()));
+// (a class's own __abstractmethods__, never inherited, type's itself none: CPython's type_abstractmethods; setting it
+// sets the class abstract by its truth, as type_set_abstractmethods sets Py_TPFLAGS_IS_ABSTRACT)
+getset(type, "__abstractmethods__", (c) => {
+  const v = c === type ? undefined : c.$dict.get("__abstractmethods__");
+  if (v === undefined) raise(T.AttributeError, "__abstractmethods__");
+  return v;
+}, (c, v) => {
+  const abstract = O.truth(v);
+  c.$dict.set("__abstractmethods__", v);
+  (c as any).$abstract = abstract;
+  bumpVersion(c);
+}, (c) => {
+  if (!c.$dict.has("__abstractmethods__")) raise(T.AttributeError, "__abstractmethods__");
+  c.$dict.delete("__abstractmethods__");
+  (c as any).$abstract = false;
+  bumpVersion(c);
+});
 // (assignable on a class a class statement made, as CPython's type_set_bases: a tuple of classes, none of them below
 // it, whose best base has the old one's instance layout)
 // (assignable on a class a class statement made, as CPython's type_set_bases: a tuple of classes (its own, kept as
@@ -378,6 +392,7 @@ export const mappingproxy = builtinType("mappingproxy", [object], (m: any) => {
   return new MappingProxy(m);
 });
 bindClass(MappingProxy, mappingproxy);
+(mappingproxy as any).$collFlag = "map"; // (Py_TPFLAGS_MAPPING, finishType)
 const viaMapping = (name: string) => (p: MappingProxy, ...a: any[]) => callObj(getattr(p.m, name), a);
 method(mappingproxy, "__getitem__", (p: MappingProxy, k: any) => O.getitem(p.m, k));
 method(mappingproxy, "__contains__", (p: MappingProxy, k: any) => O.contains(p.m, k));
@@ -480,8 +495,9 @@ function dropAnnotate(c: any): void {
 method(type, "__repr__", (c: any) => repr(c));
 method(type, "mro", (c: any) => c.$mro.slice());
 method(type, "__subclasses__", (c: any) => c.$subclasses.slice());
-method(type, "__instancecheck__", (c: any, x: any) => isinstance(x, c));
-method(type, "__subclasscheck__", (c: any, x: any) => x.$mro.includes(c));
+// (type's own: the real checks, CPython's _PyObject_RealIsInstance and _PyObject_RealIsSubclass, never a hook again)
+method(type, "__instancecheck__", (c: any, x: any) => hooks.realIsinstance(x, c));
+method(type, "__subclasscheck__", (c: any, x: any) => hooks.realIssubclass(x, c));
 T.type = type;
 type.$jsBase = TypeLayout;
 // type.__call__ creates an instance without consulting the metaclass again,
@@ -672,6 +688,8 @@ method(property, "getter", (p: PyProperty, f: any) => propCopy(p, f ?? p.fget, p
 method(property, "setter", (p: PyProperty, f: any) => propCopy(p, p.fget, f ?? p.fset, p.fdel));
 method(property, "deleter", (p: PyProperty, f: any) => propCopy(p, p.fget, p.fset, f ?? p.fdel));
 getset(property, "fget", (p) => p.fget);
+// (abstract if any accessor is, as CPython's property_get___isabstractmethod__)
+getset(property, "__isabstractmethod__", (p: PyProperty) => [p.fget, p.fset, p.fdel].some((f) => f !== null && O.truth(getattr(f, "__isabstractmethod__", false))));
 getset(property, "fset", (p) => p.fset);
 getset(property, "fdel", (p) => p.fdel);
 getset(property, "__doc__", (p) => p.doc ?? (p.fget !== null ? p.fget.__doc__ ?? null : null), (p, v) => void (p.doc = v));
@@ -699,6 +717,9 @@ method(staticmethod, "__get__", (s: PyStaticMethod, _o: any, _t: any) => s.f);
 const staticCall = method(staticmethod, "__call__", (s: PyStaticMethod, ...a: any[]) => callObj(s.f, a));
 staticCall.$kw = (pos: any[], names: string[], values: any[]) => callKw(pos[0].f, pos.slice(1), names, values);
 getset(staticmethod, "__func__", (s) => s.f);
+// (whether the wrapped function is abstract, as CPython's sm_get___isabstractmethod__: abc counts the wrapper)
+const isAbstractAttr = (f: any): boolean => f !== null && f !== undefined && O.truth(getattr(f, "__isabstractmethod__", false));
+getset(staticmethod, "__isabstractmethod__", (s: PyStaticMethod) => isAbstractAttr(s.f));
 const classmethod = builtinType("classmethod", [object], (f: any) => new PyClassMethod(f));
 bindClass(PyClassMethod, classmethod);
 {
@@ -720,6 +741,7 @@ bindClass(PyClassMethod, classmethod);
 }
 method(classmethod, "__get__", (s: PyClassMethod, o: any, t: any) => bindMethod(s.f, t === null || t === undefined ? typeOf(o) : t));
 getset(classmethod, "__func__", (s) => s.f);
+getset(classmethod, "__isabstractmethod__", (s: PyClassMethod) => isAbstractAttr(s.f));
 
 export class PySuper {
   constructor(public cls: PyType, public obj: any) {}
@@ -3100,14 +3122,18 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
 
 // ------------------------------------------------------------------ list, tuple
 
-// (listOf: through its iterator, then its length hint)
+// (listOf: through its iterator, then its length hint; PySequence_List too, which object_new's abstract names take
+// through hooks.toList)
+hooks.toList = listOf;
 const list = builtinType("list", [object], (x: any = undefined) => (x === undefined ? [] : listOf(x)));
+(list as any).$collFlag = "seq"; // (Py_TPFLAGS_SEQUENCE, finishType)
 // (tuple(x) is x itself only for an exact tuple: a subclass's instance is
 // copied into a new exact tuple through its iterator, its own __iter__ if
 // it has one, as CPython's tuple_new does)
 const tupleType = builtinType("tuple", [object], (x: any = undefined) =>
   x === undefined ? tuple([]) : Array.isArray(x) && (x as any).$t === true && typeOf(x) === tupleType ? x : tuple(O.toArray(Array.isArray(x) ? O.iter(x) : x)),
 );
+(tupleType as any).$collFlag = "seq";
 
 // list.sort as CPython 3.14's listsort: reverse read as a truth value once (sorted()'s and sort()'s argument
 // parsing); the list empty while it sorts, so a key or a comparison sees [] and a mutation of the list is its
@@ -3218,6 +3244,9 @@ export function listOf(x: any): any[] {
   O.lengthHint(x);
   return O.toArray(it);
 }
+
+// (the sort object_new uses for an abstract class's names, object.ts)
+hooks.sortList = (a: any[]) => sortList(a, null, false);
 
 method(list, "append", (a: any[], x: any) => {
   a.push(x);
@@ -3337,6 +3366,7 @@ function dictCall(x: any = undefined): PyDict {
   return d;
 }
 const dict = builtinType("dict", [object], dictCall);
+(dict as any).$collFlag = "map"; // (Py_TPFLAGS_MAPPING, finishType)
 dict.$kw = (pos, names, values) => {
   if (pos.length > 1) raise(T.TypeError, `dict expected at most 1 argument, got ${pos.length}`);
   const d = dictCall(pos[0]);
@@ -3952,6 +3982,7 @@ const bigRangeMethods: Record<string, (r: PyBigRange, ...a: any[]) => any> = {
   __hash__: (r) => rangeHash(O.normBig(r.length), O.normBig(r.start), O.normBig(r.step)),
 };
 const range = builtinType("range", [object], makeRange);
+(range as any).$collFlag = "seq";
 bindClass(PyRange, range);
 bindClass(PyBigRange, range);
 getset(range, "start", (r) => (typeof r.start === "bigint" ? O.normBig(r.start) : r.start));
@@ -5828,11 +5859,13 @@ export class PyGenericAlias {
 }
 // (the __class_getitem__ of the builtins that are generic, as CPython 3.14's:
 // it makes the alias; memoryview's set by src/runtime/memoryview.ts)
-export const genericClassGetitem = new PyClassMethod(builtin((cls: any, item: any) => new PyGenericAlias(cls, isinstance(item, T.tuple) ? [...item] : [item]), "__class_getitem__"));
+// (a tuple of arguments kept as given, so __args__ is that tuple, as CPython's Py_GenericAlias)
+export const genericClassGetitem = new PyClassMethod(builtin((cls: any, item: any) => new PyGenericAlias(cls, isinstance(item, T.tuple) ? item : [item]), "__class_getitem__"));
 export const genericAliasType = builtinTypeFor("GenericAlias", PyGenericAlias, "types", (...a: any[]) => {
   if (a.length !== 2) raise(T.TypeError, `GenericAlias expected 2 arguments, got ${a.length}`);
   const [origin, args] = a;
-  return new PyGenericAlias(origin, isinstance(args, T.tuple) ? [...args] : [args]);
+  // (a tuple kept as given, so __args__ is that tuple, as CPython's ga_new)
+  return new PyGenericAlias(origin, isinstance(args, T.tuple) ? args : [args]);
 });
 T.GenericAlias = genericAliasType;
 {
@@ -5924,10 +5957,8 @@ T.GenericAlias = genericAliasType;
   method(object, "__getstate__", (self: any) => {
     let state: any = null;
     if (hasInstanceDict(self)) {
-      const d = new PyDict();
-      // (the attribute dict: never a layout's own storage, as a bytes
-      // subclass's buffer, which a pickle would restore as attributes)
-      for (const k of attrNames(self)) dictSet(d, k, self[k]);
+      // The live attribute dict keeps the original key objects and excludes layout fields.
+      const d = instanceDict(self);
       if (d.$m.size) state = d;
     }
     // (__slots__' values as CPython's object_getstate_default: those set,

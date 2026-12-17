@@ -452,6 +452,89 @@ test("text multialignment and rotation edge cases as matplotlib's (Codex on #162
   assert.equal(out, "multialignment=top multiline png save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nmultialignment=top oneline png save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nannotate multialignment=top png save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nrotation inf png save !! ValueError cannot convert float NaN to integer\nrotation -inf png save !! ValueError cannot convert float NaN to integer\nrotation nan png save !! ValueError cannot convert float NaN to integer\nmultialignment=top multiline svg save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nmultialignment=top oneline svg save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nannotate multialignment=top svg save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nrotation inf svg saved\nrotation -inf svg saved\nrotation nan svg saved\nma=None make !! ValueError None is not a valid value for align. Supported values are 'center', 'right', 'left'\nmultialignment=None png saved\nma=UserString png saved\nma=np.array png saved\nma=UserString multiline png saved\nrotation np.bool_ make !! ValueError rotation must be 'vertical', 'horizontal' or a number, not True\nrotation True png saved\nrotation np.float32 png saved\nannotate ma=None make !! ValueError None is not a valid value for align. Supported values are 'center', 'right', 'left'\n");
 });
 
+test("spaces kept as matplotlib draws them: runs of spaces and spaces at a text's ends, in every text (issue #13693)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, axes off: the columns of the drawn lettering. Before, an SVG text
+  // collapsed the run of five spaces to one and dropped those at the ends: "text" ended at 241 and "lead" began at
+  // 201. Within 2 px)
+  const want: Record<string, [number, number]> = { text: [201, 257], lead: [213, 229], trail: [169, 185], lines: [201, 257], title: [165, 233], math: [201, 246] };
+  const out = run(["-c", `import io
+import matplotlib.pyplot as plt
+import numpy as np
+def png(f):
+    fig = plt.figure(figsize=(4, 4), dpi=100)
+    ax = fig.add_axes([.125, .125, .75, .75])
+    ax.axis("off")
+    f(ax)
+    b = io.BytesIO()
+    fig.savefig(b, format="png", dpi=100)
+    plt.close(fig)
+    b.seek(0)
+    return plt.imread(b)[..., :3]
+cases = [
+    ("text", lambda ax: ax.text(.5, .5, "Q1     Q2", ha="left")),
+    ("lead", lambda ax: ax.text(.5, .5, "   Q1", ha="left")),
+    ("trail", lambda ax: ax.text(.5, .5, "Q1   ", ha="right")),
+    ("lines", lambda ax: ax.text(.5, .5, "Q1     Q2\\nQ", ha="left")),
+    ("title", lambda ax: ax.set_title("Q1     Q2")),
+    ("math", lambda ax: ax.text(.5, .5, "Q  $x$  Q", ha="left")),
+]
+for name, f in cases:
+    r, c = np.nonzero(png(f).sum(axis=2) < 0.9)
+    print(name, int(c.min()), int(c.max()))`]);
+  for (const line of out.trim().split("\n")) {
+    const [name, a, b] = line.split(" ");
+    const [wa, wb] = want[name];
+    assert.ok(Math.abs(+a - wa) <= 2 && Math.abs(+b - wb) <= 2, line + " (Matplotlib: " + wa + " " + wb + ")");
+  }
+  assert.equal(out.trim().split("\n").length, 6);
+  // (the SVG: tick labels and legend entries too; a single space within a text stays a plain space, and mathtext's
+  // own spacing is its own)
+  const svg = run(["-c", fig + `ax.set_xticks([0.25, 0.75], ["a   b", "c d"])
+ax.plot([0, 1], label="  L  ")
+ax.legend()
+ax.text(.5, .5, "$x$ and $y$")
+for t in re.findall(r'<text[^>]*>(.*?)</text>', f._svg(background=False)):
+    if any(k in t for k in "abcdLxy"):
+        print(ascii(t))`]);
+  assert.equal(svg, "'a\\xa0\\xa0\\xa0b'\n'c d'\n" +
+    "'<tspan font-style=\"italic\">x</tspan> and <tspan font-style=\"italic\">y</tspan>'\n'\\xa0\\xa0L\\xa0\\xa0'\n");
+});
+
+test("spaces kept for drawing only: measured as spaces (tick labels, legend 'best'), a multiline title's kept as before (Codex on #16944)", () => {
+  // (Matplotlib 3.11.1 places the legend upper right in both cases, as before the kept spaces; a no-break space is
+  // measured as a space, which DejaVu Sans makes it; a title of several lines, drawn as one SVG text, keeps its plain
+  // spaces, else its lettering runs past the figure's edges)
+  const out = run(["-c", `import io, re
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib._tight_layout import text_metrics
+print(text_metrics("Q1" + "\\u00a0" * 8 + "Q2", 10, 100) == text_metrics("Q1" + " " * 8 + "Q2", 10, 100))
+for x, n in ((.43, 7), (.36, 10)):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+    ax.plot([.5], [.5], "ro", label="Series")
+    ax.text(x, .92, "Q1" + " " * n + "Q2")
+    ax.legend(loc="best")
+    b = io.BytesIO(); f.savefig(b, format="png", dpi=100); plt.close(f); b.seek(0)
+    im = plt.imread(b)[..., :3]
+    r, c = np.nonzero((im[..., 0] > 0.8) & (im[..., 1] < 0.3) & (im[..., 2] < 0.3))
+    far = [(rr, cc) for rr, cc in zip(r, c) if abs(rr - 200) > 15 or abs(cc - 200) > 15]
+    print("upper" if np.mean([p[0] for p in far]) < 200 else "lower", "left" if np.mean([p[1] for p in far]) < 200 else "right")
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.3, .15, .6, .55])
+ax.set_xticks([.5], ["Q1" + " " * 8 + "Q2"], rotation=90)
+ax.tick_params(axis="x", labeltop=True, labelbottom=False)
+ax.set_title("TITLE")
+ax.set_yticks([])
+print([float(y) > 0 for y in re.findall(r'<text x="[^"]*" y="([^"]*)"[^>]*>TITLE<', f._svg(background=False))])
+f = plt.figure(figsize=(2.6, 4), dpi=100)
+ax = f.add_axes([.25, .25, .5, .5]); ax.axis("off")
+ax.set_title("Revenue      2025\\nExpenses    2026")
+print([("\\xa0" in t) for t in re.findall(r'<text[^>]*>([^<]*Revenue[^<]*)<', f._svg(background=False))])`]);
+  assert.equal(out, "True\nupper right\nupper right\n[True]\n[False]\n");
+});
+
 test("Annotation.set_position in textcoords' units, as matplotlib's: points scaled to pixels (issue #13518, item 1)", () => {
   // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, axes off: the rows and columns of a "Q" annotated at (.5, .5) from
   // xytext (0, 0), then moved by set_position. Before, "axes points" and "figure points" took the position as
