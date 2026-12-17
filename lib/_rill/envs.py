@@ -373,10 +373,13 @@ def _named_list(x, call):
     return names
 
 
+_NEW_ENV_CALL = Lang(sym("new.env"), [(n, sym(n)) for n in ("hash", "parent", "size")])
+
+
 def list2env(sess, call, args):
     """list2env(x, envir = NULL, parent, hash, size).  Eval's argument order (list2env) forces only envir; the
     others arrive as LazyArg and are forced here in R 4.5.3's order: hash, parent and size only to make a new
-    environment, when envir is NULL, then x (#16133, #16642)."""
+    environment, when envir is NULL, then x; an omitted hash or size forces x in its place (#16133, #16642)."""
     nul = _arg(args, "envir") in (None, NULL)
     given = dict(args)
     forced = {"envir": given.get("envir")}
@@ -385,6 +388,18 @@ def list2env(sess, call, args):
     konts.append(("callback", Callback(iter(()), frame_call=call)))
     try:
         for f in ("hash", "parent", "size", "x") if nul else ("x",):
+            if f in ("hash", "size") and f not in given and "x" not in forced:
+                # (an omitted hash or size defaults to a length of x, which forces x then: R 4.5.3,
+                # list2env(x, NULL, parent = {x <- ...; globalenv()}) binds x's first value)
+                # (inside new.env's frame: a call-less warning names new.env(hash = hash, ...), R 4.5.3)
+                konts.append(("callback", Callback(iter(()), frame_call=_NEW_ENV_CALL)))
+                try:
+                    f2 = given.get("x")
+                    forced["x"] = force_arg(sess, f2) if isinstance(f2, LazyArg) else f2
+                finally:
+                    konts.pop()
+            if f == "x" and "x" in forced:
+                continue
             v = given.get(f)
             forced[f] = force_arg(sess, v) if isinstance(v, LazyArg) else v
     finally:
