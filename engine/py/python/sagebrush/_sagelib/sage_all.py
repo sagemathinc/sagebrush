@@ -2548,18 +2548,47 @@ def _nth_prime_bound(k):
     return int(k * (_math.log(k) + _math.log(_math.log(k)))) + 1
 
 
-def primes(start, stop=None):
-    """Iterate over the primes in [start, stop) (or [2, start)).
+_PRIMES_NO_ARG = object()
+
+
+def primes(*args, start=_PRIMES_NO_ARG, stop=None, proof=None):
+    """Iterate over the primes in [start, stop).
+
+    ``primes(n)`` gives the primes below n and ``primes(a, b)`` the primes
+    in [a, b), as in Sage. Given by keyword, ``start`` is a start: with no
+    ``stop`` the iterator is endless, beginning at the first prime >= start.
+    (Sage 10.10 reads ``primes(start=25)`` as the primes below 25 and so
+    yields 2, 3, 5, ...; sagebrush gives 29, 31, ....)
 
     EXAMPLES::
 
         sage: list(primes(10, 40))
         [11, 13, 17, 19, 23, 29, 31, 37]
+        sage: list(primes(10)), list(primes(stop=10)), list(primes(start=5, stop=10))
+        ([2, 3, 5, 7], [2, 3, 5, 7], [5, 7])
+        sage: it = primes(start=25)  # sagebrush only
+        sage: [next(it) for _ in range(5)]  # sagebrush only
+        [29, 31, 37, 41, 43]
+        sage: next(primes(start=5))  # sagebrush only
+        5
     """
-    if stop is None:
-        start, stop = 2, start
+    if len(args) > 2:
+        raise TypeError("primes() takes at most 2 positional arguments (%d given)" % len(args))
+    if args and start is not _PRIMES_NO_ARG:
+        raise TypeError("primes() got multiple values for argument 'start'")
+    if len(args) == 2:
+        if stop is not None:
+            raise TypeError("primes() got multiple values for argument 'stop'")
+        start, stop = args
+    elif len(args) == 1:
+        if stop is None:
+            start, stop = 2, args[0]
+        else:
+            start = args[0]
+    elif start is _PRIMES_NO_ARG:
+        start = 2
     p = next_prime(int(start) - 1)
-    while p < stop:
+    while stop is None or p < stop:
         yield p
         p = next_prime(p)
 
