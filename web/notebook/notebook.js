@@ -1367,12 +1367,13 @@ export function createNotebook(root, opts = {}) {
   function execCell(cell, code, forget = [], scoped = null, extra = null, viaWave = null, runK = kernel) {
     // (the document the run is for, by its id: a run that ends while another one is shown on this interpreter is kept
     //  for it, never given to the document shown)
-    const docAtStart = meta.id ?? null;
+    const docAtStart = meta.id ?? null, owner = shown;
     let cleared = false;
     // (an R cell whose run ended in R's error (stop(), a runtime error, a function not implemented yet; Sagebrush's R or
     // GNU R, reactive or not) is marked failed, as a cell with an error is, and kept so across a reopen: whoever checks
     // the notebook, a person or an agent, sees it (graph()'s "failed"); a warning isn't an error, nor is a Stop)
-    const rFailed = (info) => (runMode === "r" || runMode === "gnur") && !!info?.error && !info?.interrupted;
+    const rRun = mode === "r" || mode === "gnur";
+    const rFailed = (info) => rRun && !!info?.error && !info?.interrupted;
     const clear = () => {
       if (cleared) return;
       cleared = true;
@@ -1475,7 +1476,9 @@ export function createNotebook(root, opts = {}) {
         // before its document is loaded): the run is kept for its own document as when the notebook is away, never put
         // in the shown document's cell of that id; and it counts as stopped, so a Run all goes no further in the
         // document shown. A document reloaded (the same id) is not another one: a cell deleted there counts as stopped)
-        if (!cell.el.isConnected) {
+        // File > New detaches the store and switches interpreters before replacing the old cells.
+        // A cell still connected in that gap has no store left to observe its output.
+        if (!cell.el.isConnected || (owner !== shown && kernel !== k)) {
           const elsewhere = kernel === k && docAtStart !== null && (meta.id ?? null) !== docAtStart;
           const live = kernel === k && !elsewhere ? cellById(cell.id) : null;
           if (!live && (kernel !== k || elsewhere)) {
@@ -1485,6 +1488,8 @@ export function createNotebook(root, opts = {}) {
             k.ended?.set(cell.id, ending(info));
             (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, doc: docAtStart, host: !!k?.remote });
             k.parked.get(cell.id).failed = rFailed(info);
+            // Keep the live result for showParked (elapsed time and controls). R also saves it while away.
+            if (rRun && owner.left && owner.left.doc.id === docAtStart && attaching?.id !== docAtStart) saveParked(owner, cell, k.parked.get(cell.id));
             return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(elsewhere ? { stopped: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
           }
           // (a cell deleted while it ran: its run still counts, as a Jupyter kernel's does and as TimeTravel's replay of
@@ -2906,6 +2911,36 @@ export function createNotebook(root, opts = {}) {
     gateCfg = null;
     schedule();
   }
+  // A browser notebook left while a cell ran. Keep the snapshot taken on departure, replacing only the
+  // completed cell. The ordinary save queue orders this after the departure save and checks its revision.
+  const lateSaves = new Map();
+  function saveParked(mine, cell, result) {
+    const { st, doc } = mine.left;
+    const i = doc.cells.findIndex((c) => c.id === cell.id && cellType(c) === "code");
+    if (i < 0 || discarded.has(mine)) return;
+    setFailed(cell, result.failed);
+    if (!result.interrupted) rememberTime(cell, result.ms);
+    const updated = { ...doc.cells[i], outputs: saveOutputs(cell.out, result.n), n: String(result.n) };
+    if (cell.ms != null) updated.ms = cell.ms;
+    if (cell.metadata) updated.metadata = cell.metadata;
+    else delete updated.metadata;
+    const next = mine.left.doc = { ...doc, cells: doc.cells.map((c, j) => j === i ? updated : c) };
+    const destination = { async save(value, opts) {
+      // A journal writer released on switch needs its lock and recovery again. Never recreate a deleted notebook.
+      if (!await st.loadRecord()) return "not saved: the notebook was removed";
+      const reopen = st.journaled && st.released;
+      try {
+        if (reopen) { await st.draining; await st.load(); }
+        return await st.save(value, opts);
+      } finally {
+        if (reopen) await st.release();
+      }
+    } };
+    queueSave(mine, destination, next, JSON.stringify(next), mine.remoteSeen);
+    const pending = saveChain;
+    lateSaves.set(doc.id, pending);
+    pending.then(() => { if (lateSaves.get(doc.id) === pending) lateSaves.delete(doc.id); });
+  }
   function snapshot() {
     return {
       ...meta, mode,
@@ -3706,6 +3741,8 @@ export function createNotebook(root, opts = {}) {
       const my = ++attachSeq;
       attaching = s;
       if (timer) flush();
+      // A result already queued for this notebook must land before the read (and release its journal lock).
+      if (lateSaves.has(s.id)) await lateSaves.get(s.id);
       // (while the next document loads, the one shown stays shown, editable, and attached to its own store: an edit typed
       //  meanwhile is saved to it, never dropped (a Codex review: a keystroke in B lost mid-switch))
       const doc = await s.load();
@@ -3780,7 +3817,14 @@ export function createNotebook(root, opts = {}) {
       return unkept.get(key)?.error ?? null;
     },
     onDetachedConflict(f) { const was = detachedConflict; detachedConflict = f; return was; },
-    detach() { attachSeq++; attaching = null; if (timer) flush(); unsubscribe?.(); unsubscribe = null; if (store?.journaled) store.onremote = null; store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard(); },
+    detach() {
+      attachSeq++; attaching = null;
+      if (timer) flush();
+      if (store?.loadRecord && store.id === meta.id && [...runsUnderWay.values()].includes(store)) shown.left = { st: store, doc: snapshot() };
+      unsubscribe?.(); unsubscribe = null;
+      if (store?.journaled) store.onremote = null;
+      store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard();
+    },
     get store() { return store; },
     /** Forget every unsaved document, shown or left, and what its failed saves sent (a confirmed discard: signing out
      *  of a CoCalc project): nothing of it is kept, sent again or asked about before leaving. */
