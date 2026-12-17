@@ -343,3 +343,12 @@ Laurent Series Ring in t over Rational Field from Frac(QQ[x]) False
 Multivariate Polynomial Ring in x, y over Rational Field from LaurentSeriesRing(QQ) False
 Multivariate Polynomial Ring in a, b over Finite Field of size 3 from LaurentSeriesRing(QQ) False
 Multivariate Polynomial Ring in x, y over Integer Ring from LaurentSeriesRing(QQ) False
+-- exact algebraic fields into the floating-point fields; Python floats by precision
+Real Field with 53 bits of precision from Algebraic Real Field, Algebraic Field, Number Field in a wi, Number Field in i wi, Number Field in b wi, Cyclotomic Field of  [True, False, True, False, False, False]
+Complex Field with 53 bits of precision from Algebraic Real Field, Algebraic Field, Number Field in a wi, Number Field in i wi, Number Field in b wi, Cyclotomic Field of  [True, True, True, True, False, True]
+Real Double Field from Algebraic Real Field, Algebraic Field, Number Field in a wi, Number Field in i wi, Number Field in b wi, Cyclotomic Field of  [True, False, True, False, False, False]
+Complex Double Field from Algebraic Real Field, Algebraic Field, Number Field in a wi, Number Field in i wi, Number Field in b wi, Cyclotomic Field of  [True, True, True, True, False, True]
+Real Field with 100 bits of precision from Algebraic Real Field, Algebraic Field, Number Field in a wi, Number Field in i wi, Number Field in b wi, Cyclotomic Field of  [True, False, True, False, False, False]
+RealField(100), ComplexField(100) from float, complex (False, False)
+GF(5)['x'].has_coerce_map_from(Zmod(10)) True
+LaurentSeriesRing(QQ, 'x') from QQ['x'], PowerSeriesRing(QQ, 'x') (True, True)

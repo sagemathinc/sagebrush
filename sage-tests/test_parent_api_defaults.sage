@@ -58,3 +58,12 @@ for R in [PowerSeriesRing(QQ, 't'), LaurentSeriesRing(QQ, 't')]:
     show("%s from Frac(QQ[x])" % R, lambda: R.has_coerce_map_from(QQ['x'].fraction_field()))
 for R in [QQ['x,y'], GF(3)['a,b'], ZZ['x,y']]:
     show("%s from LaurentSeriesRing(QQ)" % R, lambda: R.has_coerce_map_from(LaurentSeriesRing(QQ, 't')))
+# (two deliberate divergences are pinned in lib/_parents.py, not here: Frac(GF(5)[x]) from QQ, and
+# Zmod(5) and GF(5), one parent in Sagebrush)
+print("--", "exact algebraic fields into the floating-point fields; Python floats by precision")
+KL = [AA, QQbar, QuadraticField(2, 'a'), QuadraticField(-1, 'i'), NumberField(x^2 - 2, 'b'), CyclotomicField(5)]
+for R in [RR, CC, RDF, CDF, RealField(100)]:
+    show("%s from %s" % (R, ", ".join(str(S)[:20] for S in KL)), lambda: [R.has_coerce_map_from(S) for S in KL])
+show("RealField(100), ComplexField(100) from float, complex", lambda: (RealField(100).has_coerce_map_from(float), ComplexField(100).has_coerce_map_from(complex)))
+show("GF(5)['x'].has_coerce_map_from(Zmod(10))", lambda: GF(5)['x'].has_coerce_map_from(Zmod(10)))
+show("LaurentSeriesRing(QQ, 'x') from QQ['x'], PowerSeriesRing(QQ, 'x')", lambda: (LaurentSeriesRing(QQ, 'x').has_coerce_map_from(QQ['x']), LaurentSeriesRing(QQ, 'x').has_coerce_map_from(PowerSeriesRing(QQ, 'x'))))
