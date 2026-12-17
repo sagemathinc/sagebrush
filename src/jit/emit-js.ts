@@ -407,7 +407,7 @@ export type Outcome = { ok: true; value: any } | { ok: false; why: string };
 /**
  * Calls `comp` with interpreter values `args`, of the types its parameters were specialised to: unboxed, run, the
  * result boxed.  On a deopt, or any exception other than the interrupt, the call is rolled back and the reason
- * returned: the caller runs the interpreter (src/jit's dispatcher, phase C).
+ * returned: the caller runs the interpreter.
  */
 export function invoke(comp: Compiled, args: any[], counters?: { bigints: number }): Outcome {
   const c = newCtx();
@@ -416,7 +416,7 @@ export function invoke(comp: Compiled, args: any[], counters?: { bigints: number
     const r = comp.run(c, ...xs);
     return { ok: true, value: box(comp.fn.ret!, r, c.rk) };
   } catch (e) {
-    if (c.intr) throw e;
+    if (c.intr || Obj.isinstance(e, Obj.T.KeyboardInterrupt)) throw e;
     rollback(c);
     const why = e instanceof Deopt ? e.why : `exception: ${e instanceof Error ? e.message : Obj.isinstance(e, Obj.T.BaseException) ? Obj.typeName(e) : String(e)}`;
     return { ok: false, why };

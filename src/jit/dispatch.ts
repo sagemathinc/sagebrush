@@ -1,5 +1,6 @@
 // Only explicit decorators enter this compiler. Cache successes and refusals
 // alike. A direct compiled call borrows the outer invocation's Ctx and guards.
+import { analyze, type Scope } from "../scope";
 import { parse } from "../parse";
 import type { Expr, Module } from "../ast";
 import { R, scripts } from "../runtime/index";
@@ -33,21 +34,23 @@ export function rememberNumpy(m: any, path: string | null) {
   }
 }
 
-const parsed = new WeakMap<object, Module>();
-function definition(f: any): Def {
-  let found: Def | undefined;
+const parsed = new WeakMap<object, { mod: Module; scope: Scope }>();
+function definition(f: any) {
+  let found: { def: Def; bound: Set<string> } | undefined;
+  if (f.$isGen || f.$isCoro) return refuse("generator or coroutine");
   if (f.__qualname__ !== f.__name__ || !f.$globals) return refuse("not a module-level function");
   for (const info of scripts.values()) {
     if (info.globals?.deref() !== f.$globals) continue;
-    let mod = parsed.get(info);
-    if (!mod) {
-      mod = parse(info.lines.join("\n"), info.filename, "exec", { sage: info.sage });
-      parsed.set(info, mod);
+    let entry = parsed.get(info);
+    if (!entry) {
+      const mod = parse(info.lines.join("\n"), info.filename, "exec", { sage: info.sage });
+      entry = { mod, scope: analyze(mod) };
+      parsed.set(info, entry);
     }
-    for (const s of mod.body) {
+    for (const s of entry.mod.body) {
       if (s.k !== "FunctionDef" || s.name !== f.__name__ || s.line !== f.$line) continue;
       if (found) return refuse("ambiguous function source");
-      found = s;
+      found = { def: s, bound: entry.scope.child(s).bound };
     }
   }
   return found ?? refuse("function source unavailable");
@@ -96,7 +99,8 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
     return { kind, value };
   }
   try {
-    const fn = lower(definition(d.py), types, {
+    const { def, bound } = definition(d.py);
+    const fn = lower(def, types, bound, {
       lookup: e => resolve(e, true),
       global(e) {
         const { value } = resolve(e, e.k !== "Name");

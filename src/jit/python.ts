@@ -40,12 +40,12 @@ function bindings(body: Stmt[], names = new Set<string>()) {
 
 type Env = Map<string, Value>;
 type Rule = (args: Ty[]) => { ty: Ty; op?: Op; imm?: unknown };
-export function lower(def: Def, types: Ty[], scope: Scope) {
+export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
   const p = def.args;
   if (def.isAsync || p.vararg || p.kwarg || p.kwonly.length || types.length !== p.args.length) refuse("this parameter list");
   const b = new Builder(def.name, PYTHON.name, p.args.map(({ name }, i) => ({ name, ty: types[i] })));
   let env: Env = new Map(b.fn.params.map(v => [v.name, v]));
-  const locals = bindings(def.body, new Set(env.keys()));
+  const locals = new Set([...bound, ...env.keys()]);
   const constant = (n: number) => b.const(n, PY_INT);
   const none = () => b.const(null, NONE);
   const resolve = (e: Expr) => {
