@@ -85,7 +85,7 @@ row("tight", boxes())
   assert.equal(out[3], "tight 3 True True True");
 });
 
-test("hlines styles: dashes scaled by the width, butt caps, 'None' solid, clip_on=False drawn past the Axes, zorder refused", () => {
+test("hlines styles: dashes scaled by the width, butt caps, 'None' solid, clip_on=False drawn past the Axes, zorder drawn by", () => {
   const out = run(["-c", `
 import matplotlib.pyplot as plt
 fig, ax = plt.subplots()
@@ -94,10 +94,12 @@ ax.hlines(0.5, 0.15, 0.85, colors="red", linestyles="None")
 ax.hlines([0.2, 0.3], 0, 1, linestyles="dashed", linewidths=[1, 4])
 ax.hlines(0.9, -0.08, 1.08, colors="g", clip_on=False)
 print(fig._svg())
-try:
-    ax.hlines(1, 0, 1, zorder=10)
-except NotImplementedError as e:
-    print("refused", e)
+# (zorder: a collection at 1 drawn under a line added before it, at its default 2, as matplotlib draws them)
+fig2, ax2 = plt.subplots()
+ax2.plot([0, 1], [1, 1], color="b")
+ax2.hlines(0.5, 0, 1, colors="r", zorder=1)
+s = fig2._svg()
+print("zorder", s.index('stroke="#ff0000"') < s.index('stroke="#0000ff"'))
 `]);
   const paths = [...out.matchAll(/<path d="M[^"]*" fill="none"[^>]*>/g)].map((m) => m[0]);
   assert.equal(paths.length, 4);
@@ -107,7 +109,7 @@ except NotImplementedError as e:
   assert.match(paths[2], /stroke-width="5\.56"[^>]*stroke-dasharray="20\.56,8\.89"/);
   // (the unclipped line after the Axes' clipped group)
   assert.ok(out.indexOf(paths[3]) > out.indexOf("</g>", out.indexOf("<g clip-path")), paths[3]);
-  assert.match(out, /refused zorder=10/);
+  assert.match(out, /zorder True/);
 });
 
 test("a twin's hidden right tick labels are not drawn and take no room; its label's pad keeps it on the canvas", () => {
