@@ -7905,7 +7905,9 @@ class Figure:
         if format not in _SAVE_FORMATS:
             raise ValueError("Format %r is not supported (supported formats: %s)" % (format, ", ".join(sorted(_SAVE_FORMATS))))
         if format not in ("png", "svg"):
-            raise NotImplementedError("savefig: Sagebrush saves PNG and SVG files, not %s" % format)
+            # (the file name's suffix says which format: name the two that work, so the fix is one edit)
+            raise NotImplementedError("savefig: Sagebrush saves PNG and SVG files, not %s; save it as .png or .svg "
+                                      "instead (for example savefig('figure.png'))" % format)
         # the background, as matplotlib's: transparent=True makes the figure's
         # default facecolor "none" (an explicit one still applies) and leaves
         # the axes without their (white) patches
