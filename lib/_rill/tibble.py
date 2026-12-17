@@ -530,6 +530,34 @@ def tbl_header(df):
     return lines
 
 
+def head_tbl_df(sess, call, args):
+    """head.tbl_df: the rows a data frame's head() keeps, still a tibble with automatic row names (a grouped
+    tibble grouped again by its variables), as tibble 3.3.1 and dplyr 1.2.1 give it."""
+    from .frames import head
+    return _kept_tibble(args, head(sess, call, args))
+
+
+def tail_tbl_df(sess, call, args):
+    """tail.tbl_df: as head.tbl_df, the last rows; numbered from 1, never by their place in x."""
+    from .frames import tail
+    return _kept_tibble(args, tail(sess, call, args))
+
+
+def _kept_tibble(args, out):
+    from .frames import _auto_rows, is_df
+    from .values import RVector
+    x = next(v for n, v in args if n in (None, "x"))
+    cls = x.attrs.get("class") if x.attrs else None
+    if not is_df(out):
+        return out
+    out.attrs["class"] = RVector("character", list(TBL_CLASS))
+    out.attrs["row.names"] = _auto_rows(len(out.attrs["row.names"].data))
+    if cls is not None and "grouped_df" in cls.data:
+        from .dplyr.groups import regroup_like
+        out = regroup_like(x, out)
+    return out
+
+
 def index_tbl_df(sess, call, args):
     """`[.tbl_df`: a data frame's `[`, its result kept a tibble.  x[i, j] keeps even one column a tibble, as tibble
     3.3.1 does (a data frame's drop = TRUE default doesn't apply), unless drop = TRUE is given."""
