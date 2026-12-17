@@ -75,5 +75,9 @@ e <- list2env(p("x", list(a = 1)), envir = NULL, parent = p("p", globalenv())); 
 e <- list2env(p("x", list(a = 1)), parent = p("p", globalenv()), size = p("s", 29L)); cat("\n")
 e <- list2env(p("x", list(a = 1)), hash = p("h", TRUE), parent = p("p", globalenv())); cat("\n")
 x <- list(v = 1); e <- list2env(x, envir = NULL, parent = {x <- list(v = 5); globalenv()}); e$v
+x <- 1; e <- list2env(list(v = x), parent = {x <- 2; globalenv()}); e$v
+x <- 1; e <- list2env(list(v = x), hash = TRUE, parent = {x <- 2; globalenv()}); e$v
+x <- 1; e <- list2env(list(v = x), size = {x <- 2; 29L}); e$v
+x <- 1; e <- list2env(list(v = x), hash = TRUE, size = {x <- 2; 29L}); e$v
 #-- ls-word-boundaries-unicode
 assign("\u00b2", 1); assign("\u00e9", 2); ls(pattern = "\\<", sorted = FALSE); ls(pattern = "\\>", sorted = FALSE)
