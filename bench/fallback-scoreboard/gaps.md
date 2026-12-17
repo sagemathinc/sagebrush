@@ -2,6 +2,8 @@
 
 Ranked by impact on a notebook user. [Table](results/2026-12-17/table.md) · [Inputs](rows/python/) · [Native outputs](rows/python/ORACLE.json) · [Browser outputs](results/2026-12-17/python.json)
 
+Sagebrush ships Pyodide unmodified. The repeat downloads and oversized allocation error below document limits of that fallback configuration.
+
 ## 1. Writes can appear successful and then disappear
 
 Each row allows file changes, writes in one cell, reads in the next and checks the project separately. A successful read in the worker can hide a missing or unchanged project file.
@@ -27,12 +29,18 @@ For **singular**, `np.linalg.inv(np.zeros((2, 2)))` raises `LinAlgError` nativel
 | path-read · read input.txt with pathlib | `sample` | `FileNotFoundError` |
 | listdir · select files ending in .dat | `['a.dat', 'b.dat']` | `[]` |
 
-## 4. Array width and allocation errors differ
+## 4. Repeat visits can download Pyodide again
+
+**perf-cached** · A fresh notebook page in the same Chrome profile transferred 6,506,299 bytes after a 6,510,746-byte cold load. The target is zero repeat bytes. With the HTTP cache primed and the service worker bypassed, first output still took 2.30 seconds. Both fresh-profile runs missed this target. See the [performance rows](results/2026-12-17/perf/table.md).
+
+A separate DevTools trace of the same pinned [Pyodide CDN directory](https://cdn.jsdelivr.net/pyodide/v314.0.8/full/) showed repeat transfers of `pyodide.asm.wasm` (3.44 MB), `python_stdlib.zip` (2.51 MB), `pyodide.asm.mjs` (twice), `pyodide.mjs` and `pyodide-lock.json`. The trace does not establish whether sandbox cache partitioning or response headers caused the misses.
+
+## 5. Array width and allocation errors differ
 
 - **int-width** · `np.asarray([1]).dtype.name` returns `int64` natively and `int32` in the notebook. The explicit 64-bit row passes.
-- **huge-array** · `np.empty((2**25, 2**25), dtype=np.uint8)` raises `MemoryError` natively. The notebook raises `ValueError` within budget. This checks an impossible allocation, without filling memory or measuring how much RAM is available.
+- **huge-array** · `np.empty((2**25, 2**25), dtype=np.uint8)` raises `MemoryError` natively. The notebook raised `ValueError` in 8.5 ms in the [performance run](results/2026-12-17/perf/table.md). Code catching only `MemoryError` will miss it. This checks an impossible allocation, without filling memory or measuring how much RAM is available.
 
-## 5. Rich display formats are missing
+## 6. Rich display formats are missing
 
 - **dict-frame** · Displaying the DataFrame built from a dictionary produces text and an HTML table in ipykernel. The notebook returns only the text.
 - **integral**, **definite**, **factor**, **derivative**, **matrix**, **limit** · The native SymPy results include a LaTeX representation alongside plain text. The notebook returns plain text alone. Explicitly printing `sp.latex(...)` passes.

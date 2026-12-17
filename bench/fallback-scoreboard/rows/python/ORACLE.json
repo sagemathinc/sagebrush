@@ -10,7 +10,7 @@
     "scipy": "1.18.0",
     "sympy": "1.14.0"
   },
-  "corpus_sha256": "2f669f70e7542d90ee5f742ee231a72223e6862eb847ca3d022941f0b1b77d3c",
+  "corpus_sha256": "7bdf92d6d185d1e3aa911b59d47d186823ed41ea22f5345026b0475f9b6fcad8",
   "python": "3.14.10",
   "ipykernel": "7.4.0",
   "jupyter_client": "8.10.0",

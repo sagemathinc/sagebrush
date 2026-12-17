@@ -26,7 +26,7 @@ node bench/fallback-scoreboard/test.mjs
 node bench/fallback-scoreboard/test.mjs bench/fallback-scoreboard/results/2026-12-17/python.json
 ```
 
-The offline test mutates recorded outputs. With a results file it also verifies every verdict against the same oracle and prints the table.
+The offline test mutates recorded outputs. With a results file it also checks the selected rows against the oracle and prints the table. The first performance snapshot retained only aggregates. For that snapshot the test verifies the saved measurements against their budgets and checks Stop. It cannot replay cell contents or the reported NumPy exception class.
 
 ## Adding a row
 
@@ -46,7 +46,7 @@ The two startup rows run first. Chrome bypasses the service worker and clears th
 
 ## CPython performance
 
-Run `CHROME=google-chrome node bench/fallback-scoreboard/run.mjs --runtime python --built --perf` on a fresh web build. This selects [performance](rows/python/perf.json), [interrupt](rows/python/interrupt.json) and [memory](rows/python/memory.json). The command writes aggregate rows under `results/YYYY-MM-DD/perf/` and exits nonzero on any failure or skip. The full run still retains the outputs needed for offline scoring.
+Run `CHROME=google-chrome node bench/fallback-scoreboard/run.mjs --runtime python --built --perf` on a fresh web build. This selects [performance](rows/python/perf.json), [interrupt](rows/python/interrupt.json) and [memory](rows/python/memory.json). The command retains the synthetic cell outputs for offline scoring under `results/YYYY-MM-DD/perf/` and exits nonzero on any failure or skip.
 
 The first two performance rows use fresh pages in one profile with service worker bypass. Chrome clears its HTTP cache immediately before the first row. Both start at language selection. Ready uses the Pyodide kernel event and first output uses a notebook DOM observer. The download budget counts DevTools encoded bytes from the pinned Pyodide base URL through the first cell, including the frame and workers. A missing Wasm response fails capture. The proposed 8 MB cold limit allows some growth over the initial 6.5 MB sample. The zero repeat-transfer target intentionally flags cache misses. These are single observations, sensitive to network conditions.
 

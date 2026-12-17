@@ -1,8 +1,8 @@
 // Offline checks using native outputs. Optionally re-score a saved python.json.
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { dir, hash, json, pin, rows } from "./common.mjs";
-import { score, table } from "./score.mjs";
+import { dir, hash, json, pin, rows, perfRow } from "./common.mjs";
+import { budgetFailure, score, table } from "./score.mjs";
 
 const corpus = rows(), { expected, ...oracle } = json(join(dir, "ORACLE.json"));
 assert.equal(oracle.integrity, pin().integrity);
@@ -26,6 +26,9 @@ function probe(id, mutate, status = "fail") {
 }
 probe("perf-cold", a => a.bytes++);
 probe("perf-cold", a => a.bytes = 0);
+probe("perf-cold", a => a.bytes = 1, "pass");
+check({ ...corpus.find(r => r.id === "perf-cached"), min_bytes: 2, budget_bytes: 5 }, a => a.bytes = 1, "fail");
+probe("perf-cached", a => a.bytes = 0, "pass");
 probe("perf-cached", a => a.bytes = 1);
 probe("perf-cached", a => delete a.bytes);
 probe("perf-restart", a => a.ready_ms = null);
@@ -52,17 +55,44 @@ probe("savefig", a => a.writes["plot.png"].nonblank = false);
 probe("cached", a => a.first_ms = null, "skip");
 console.log(`ok: ${corpus.length} native outputs, missing outputs and targeted mutations`);
 
-if (process.argv[2]) {
-  const run = json(process.argv[2]);
-  // The original snapshot predates perf. Check its exact corpus and pins.
-  const recorded = run.oracle.corpus_sha256 === oracle.corpus_sha256
-    ? corpus : corpus.filter(r => r.category !== "perf");
+function replay(run) {
+  // Only this immutable first perf snapshot lacks cell outputs. Its exception
+  // class was recorded at run time and cannot be independently re-scored.
+  const aggregate = hash(JSON.stringify(run)) === "40960eee92211f2c950b0dab247c73bc45bce1aa8eaac5e0df342e5c5c1f7547";
+  const inputs = aggregate ? corpus.map(({ min_bytes, ...row }) => row)
+    : run.perf || run.oracle.corpus_sha256 === oracle.corpus_sha256
+      ? corpus : corpus.filter(r => r.category !== "perf");
   assert.deepEqual(run.oracle, { ...oracle, generated: run.oracle.generated,
-    corpus_sha256: hash(JSON.stringify(recorded)) });
+    corpus_sha256: hash(JSON.stringify(inputs)) });
+  const recorded = run.perf ? corpus.filter(perfRow) : inputs;
   assert.equal(run.rows.length, recorded.length);
   for (const [i, { actual, ...record }] of run.rows.entries()) {
     const row = recorded[i], { id, category } = row;
-    assert.deepEqual(record, { id, category, ...score(row, expected[id], actual) });
+    if (aggregate) {
+      assert.equal(record.id, id);
+      assert.equal(record.category, category);
+      const reason = budgetFailure(row, actual);
+      if (reason || record.status === "pass") assert.equal(reason, record.reason);
+    } else {
+      assert.deepEqual(record, { id, category, ...score(row, expected[id], actual) });
+    }
   }
+  if (aggregate) console.log("Historical aggregate only. Checked budgets and Stop, no saved cell outputs.");
+}
+
+const sample = { perf: true, oracle, rows: corpus.filter(perfRow).map(row => ({
+  id: row.id, category: row.category, status: "pass",
+  actual: { ...expected[row.id], first_ms: 2, ready_ms: 1, bytes: row.budget_bytes,
+    elapsed_ms: row.code.map(() => 1), interrupted: !!row.stop },
+})) };
+replay(sample);
+assert.throws(() => replay({ ...sample, rows: sample.rows.slice(1) }));
+const wrong = structuredClone(sample);
+wrong.rows.find(r => r.id === "perf-restart").actual.cells[1][0].stdout = "wrong";
+assert.throws(() => replay(wrong));
+
+if (process.argv[2]) {
+  const run = json(process.argv[2]);
+  replay(run);
   console.log(table(run));
 }

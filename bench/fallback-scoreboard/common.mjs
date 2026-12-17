@@ -14,6 +14,8 @@ export function pin() {
   return { base, file, integrity };
 }
 
+export const perfRow = row => ["perf", "interrupt", "memory"].includes(row.category);
+
 export function rows() {
   const order = ["imports", "numpy", "pandas", "matplotlib", "scipy", "sympy", "files", "interrupt", "memory", "cold-start", "perf"];
   const categories = readdirSync(dir).filter(f => f.endsWith(".json") && f !== "ORACLE.json").map(f => f.slice(0, -5));
@@ -24,9 +26,12 @@ export function rows() {
           !row.code.length || !row.code.every(c => typeof c === "string" && c.trim())) throw Error("Bad row " + row.id);
       if (row.budget_ms != null && (!Number.isFinite(row.budget_ms) || row.budget_ms < 0))
         throw Error("Invalid timing budget for " + row.id);
-      for (const key of ["budget_bytes", "ready_budget_ms"])
+      for (const key of ["budget_bytes", "min_bytes", "ready_budget_ms"])
         if (row[key] != null && (!Number.isSafeInteger(row[key]) || row[key] < 0))
           throw Error("Invalid " + key + " for " + row.id);
+      if ("min_bytes" in row && (!Number.isSafeInteger(row.min_bytes) ||
+          row.budget_bytes == null || row.min_bytes > row.budget_bytes))
+        throw Error("Invalid download range for " + row.id);
       seen.add(row.id);
       for (const path of [...Object.keys(row.files ?? {}), ...(row.writes ?? [])])
         if (!/^[\w-][\w.-]*$/.test(path)) throw Error("Expected a project filename");

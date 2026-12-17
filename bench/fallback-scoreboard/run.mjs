@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { dir, here, root, rows, hash, pin, json } from "./common.mjs";
+import { dir, here, root, rows, perfRow, hash, pin, json } from "./common.mjs";
 import { measure } from "./browser.mjs";
 import { score, table } from "./score.mjs";
 
@@ -21,7 +21,7 @@ if (!builtPage.equals(readFileSync(join(root, "web/fallback/index.html"))) || pr
   throw Error("Run against the current web build with SB_DIST unset");
 const started = new Date().toISOString(), out = join(here, "results", started.slice(0, 10));
 const sagebrush = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
-const selected = values.perf ? corpus.filter(r => ["perf", "interrupt", "memory"].includes(r.category)) : corpus;
+const selected = values.perf ? corpus.filter(perfRow) : corpus;
 const results = new Map();
 const chrome = await measure(selected, (row, actual) => {
   const verdict = score(row, expected[row.id], actual);
@@ -29,14 +29,7 @@ const chrome = await measure(selected, (row, actual) => {
   results.set(row.id, { id: row.id, category: row.category, ...verdict, actual });
 });
 const run = { perf: !!values.perf, started, sagebrush, chrome, oracle, rows: selected.map(r => results.get(r.id)) };
-if (values.perf) {
-  // Store only timings, aggregate bytes and verdicts for the dedicated perf run.
-  for (const { actual } of run.rows) {
-    delete actual.cells;
-    delete actual.writes;
-  }
-  if (run.rows.some(r => r.status !== "pass")) process.exitCode = 1;
-}
+if (values.perf && run.rows.some(r => r.status !== "pass")) process.exitCode = 1;
 const destination = values.perf ? join(out, "perf") : out;
 mkdirSync(destination, { recursive: true });
 writeFileSync(join(destination, "python.json"), JSON.stringify(run, null, 2) + "\n");

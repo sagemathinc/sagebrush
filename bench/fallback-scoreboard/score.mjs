@@ -6,6 +6,18 @@ function close(want, got, rtol, atol) {
   return Number.isFinite(want) && Number.isFinite(got) && Math.abs(want - got) <= atol + rtol * Math.abs(want);
 }
 
+export function budgetFailure(row, actual) {
+  const ms = row.compare === "timing(budget_ms)" ? actual.first_ms : actual.elapsed_ms.at(-1);
+  if (row.budget_ms != null && (!Number.isFinite(ms) || ms < 0 || ms > row.budget_ms)) return "over time budget";
+  if (row.budget_bytes != null && (!Number.isSafeInteger(actual.bytes) || actual.bytes < 0 ||
+      actual.bytes < (row.min_bytes ?? 0) || actual.bytes > row.budget_bytes)) return "download budget";
+  if (row.ready_budget_ms != null || row.restart) {
+    if (!Number.isFinite(actual.ready_ms) || actual.ready_ms < 0 ||
+        actual.ready_ms > Math.min(ms, row.ready_budget_ms ?? ms)) return "runtime ready time";
+  }
+  if (row.stop && !actual.interrupted) return "Stop did not interrupt";
+}
+
 export function score(row, expected, actual) {
   const timing = row.compare === "timing(budget_ms)";
   const reportOnly = timing && row.budget_ms == null;
@@ -18,15 +30,8 @@ export function score(row, expected, actual) {
   const image = row.compare === "image(width, height, nonblank)";
   if (!numeric && !image && !timing && !["exact-text", "error-class"].includes(row.compare))
     throw Error("Unknown comparison for " + row.id);
-  const ms = timing ? actual.first_ms : actual.elapsed_ms.at(-1);
-  if (row.budget_ms != null && (!Number.isFinite(ms) || ms < 0 || ms > row.budget_ms)) return fail("over time budget");
-  if (row.budget_bytes != null && (!Number.isSafeInteger(actual.bytes) || actual.bytes < 0 ||
-      (row.id === "perf-cold" && !actual.bytes) || actual.bytes > row.budget_bytes)) return fail("download budget");
-  if (row.ready_budget_ms != null || row.restart) {
-    if (!Number.isFinite(actual.ready_ms) || actual.ready_ms < 0 ||
-        actual.ready_ms > Math.min(ms, row.ready_budget_ms ?? ms)) return fail("runtime ready time");
-  }
-  if (row.stop && !actual.interrupted) return fail("Stop did not interrupt");
+  const reason = budgetFailure(row, actual);
+  if (reason) return fail(reason);
   if (actual.cells.length !== expected.cells.length) return fail("incomplete run");
   for (const [i, cell] of expected.cells.entries()) {
     const got = actual.cells[i];
@@ -52,7 +57,7 @@ export function score(row, expected, actual) {
     if (actual.writes[name] == null) return fail("missing project file");
     if (!same(content, actual.writes[name])) return fail("project file differs");
   }
-  if (timing && !Number.isFinite(ms)) return { status: "skip", reason: "no first output time" };
+  if (timing && !Number.isFinite(actual.first_ms)) return { status: "skip", reason: "no first output time" };
   return { status: reportOnly ? "report" : "pass" };
 }
 
