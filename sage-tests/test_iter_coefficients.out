@@ -29,3 +29,8 @@ matrix(GF(5), 1, 2, GF(5)['x'].gen()) !TypeError
 -- p-adic polynomials
 list(Qp(3, 6)['x'].gen()) [0, 1 + O(3^6)]
 list(Zp(3, 6)['x']([1, 0, 2])) [1 + O(3^6), 0, 2 + O(3^6)]
+-- a p-adic polynomial is a scalar to the matrix constructors
+matrix(2, 2, p^3) '[(1 + O(3^5))*x^3                0]\n[               0 (1 + O(3^5))*x^3]'
+matrix(K, 1, 2, p) !TypeError
+MatrixSpace(K, 1, 2)(p) !TypeError
+matrix(K, 2, 2, K(3)) '[3 + O(3^6)          0]\n[         0 3 + O(3^6)]'
