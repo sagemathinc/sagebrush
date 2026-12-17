@@ -1,0 +1,137 @@
+mat-construct-qq	[1 2]\n[3 4]
+mat-construct-zz-rows	[ 1 -1  0]\n[ 2  5  7]
+mat-construct-gf	[1 2 3]\n[4 0 1]
+mat-construct-parent	Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+mat-identity	[1 0 0]\n[0 1 0]\n[0 0 1]
+mat-zero	[0 0 0 0]\n[0 0 0 0]
+mat-diagonal	[  2   0   0]\n[  0  -1   0]\n[  0   0 1/3]
+mat-infer-ring	Rational Field
+mat-dims	(3, 5, (3, 5))
+mat-entry-access	(6, (7, 8, 9), (1, 4, 7))
+mat-submatrix-slice	[ 5  6]\n[ 9 10]
+mat-set-entry	[  1 7/2]\n[  3   4]
+mat-immutable-hash	(True, 1)
+mat-block	[1 2|1 0]\n[3 4|0 1]\n[---+---]\n[0 0|1 2]\n[0 0|3 4]
+vec-construct	(1, -2, 1/2)
+vec-parent	Ambient free module of rank 3 over the principal ideal domain Integer Ring
+mat-add	[1 3]\n[4 4]
+mat-mul	[5 1]\n[4 2]
+mat-mul-dimension-mismatch	!TypeError
+mat-scalar-mul	[1 2]\n[3 4]
+mat-pow	[89 55]\n[55 34]
+mat-pow-negative	[ 2 -3]\n[-3  5]
+mat-vec-mul	(-1, -1)
+vec-mat-mul	(-2, -2)
+mat-transpose	[1 4]\n[2 5]\n[3 6]
+mat-trace	4
+vec-dot-cross	(11, (8, -7, 2))
+vec-norm	5
+mat-gf-mul	[4 4]\n[2 6]
+mat-equality	True
+mat-det-qq	-54
+mat-det-zz-large-entries	999999997993000000026
+mat-det-gf	8
+mat-det-singular	0
+mat-det-non-square	!ValueError
+mat-det-symbolic-free-poly	x^2 - 1
+mat-det-rdf	8.0
+mat-rank-qq	2
+mat-rank-gf	2
+mat-rank-zz-zero	0
+mat-nullity	2
+mat-echelon-qq	[1 2 0]\n[0 0 1]\n[0 0 0]
+mat-echelon-zz-hermite	[ 2  8]\n[ 0 10]
+mat-rref	[ 1  2  0  1]\n[ 0  0  1 -2]\n[ 0  0  0  0]
+mat-echelon-gf	[1 2 0]\n[0 0 1]\n[0 0 0]
+mat-pivots	(0, 2)
+mat-echelon-rdf	[1.0 0.0]\n[0.0 1.0]
+mat-inverse-qq	[ 2 -1]\n[-5  3]
+mat-inverse-zz-to-qq	(Full MatrixSpace of 2 by 2 dense matrices over Rational Field, [1/2   0]\n[  0   1])
+mat-inverse-tilde	[-1 -2  2]\n[ 0  1  0]\n[ 1  1 -1]
+mat-inverse-singular	!ZeroDivisionError
+mat-inverse-gf	[1 3]\n[5 5]
+mat-is-invertible	(True, False)
+mat-solve-right-qq	(-4, 9/2)
+mat-solve-right-matrix	[ 3/5 -1/5]\n[-1/5  2/5]
+mat-solve-right-3x3	(5, 3, -2)
+mat-solve-left	(-1/2, 1/2)
+mat-solve-inconsistent	!ValueError
+mat-solve-underdetermined	(6, 0, 0)
+mat-solve-gf	(4, 1)
+mat-solve-zz-needs-rational	(1/2, 1/2)
+mat-right-kernel-qq	Vector space of degree 3 and dimension 2 over Rational Field\nBasis matrix:\n[   1    0 -1/3]\n[   0    1 -2/3]
+mat-kernel-is-left	Vector space of degree 3 and dimension 1 over Rational Field\nBasis matrix:\n[   1 -1/2    0]
+mat-right-kernel-matrix	[   1    0 -1/3  1/3]\n[   0    1 -1/3 -2/3]
+mat-kernel-zz	Free module of degree 3 and rank 1 over Integer Ring\nEchelon basis matrix:\n[ 1 -2  1]
+mat-kernel-gf	[\n(1, 1, 1)\n]
+mat-image-column-space	Vector space of degree 3 and dimension 2 over Rational Field\nBasis matrix:\n[1 2 0]\n[0 0 1]
+mat-charpoly-qq	x^3 - 16*x^2 - 12*x + 3
+mat-charpoly-var	t^2 + 1
+mat-charpoly-gf	x^3
+mat-minpoly	x^2 - 5*x + 6
+mat-charpoly-factor	(x + 1) * (x - 2)^2
+mat-eigenvalues-qq-rational	[3, 1]
+mat-eigenvalues-irrational	[-0.618033988749895?, 1.618033988749895?]
+mat-eigenvalues-complex	[-1*I, 1*I]
+mat-eigenvectors-right	[(5, [\n(1, 1)\n], 1), (2, [\n(1, -2)\n], 1)]
+mat-eigenvalues-repeated	[2, 1, 1]
+mat-eigenvalues-qqbar	[5.372281323269015?, -0.3722813232690144?]
+mat-eigenvalues-rdf-sorted	[-1.0, 2.0]
+mat-is-diagonalizable	(False, True)
+mat-jordan-form	[3|0 0]\n[-+---]\n[0|2 1]\n[0|0 2]
+mat-eigenspaces-right	[\n(1, Vector space of degree 2 and dimension 2 over Rational Field\nUser basis matrix:\n[1 0]\n[0 1])\n]
+mat-change-ring-gf	[1 2]\n[0 1]
+mat-change-ring-qq-to-zz-fails	!TypeError
+mat-change-ring-rdf	[0.25  0.5]\n[0.75  1.0]
+mat-coerce-sum	Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+mat-is-symmetric	(True, False)
+mat-is-square	(False, True)
+mat-is-zero	(True, False)
+mat-lu-qq	([0 1]\n[1 0], [1 0]\n[0 1], [2 3]\n[0 1])
+mat-smith-form	[2 0]\n[0 4]
+mat-elementary-divisors	[2, 2, 12]
+mat-hermite-form	[1 1 2]\n[0 3 3]
+mat-gf-det-inverse	(3, [2 5 6]\n[1 5 2]\n[6 2 6])
+mat-gf-solve	(4, 0, 2)
+mat-gf-rank-echelon	(2, [1 0 1 1]\n[0 1 1 0]\n[0 0 0 0])
+mat-gf-charpoly-factor	(x + 3) * (x^2 + 2*x + 3)
+mat-gf-power	[1 1]\n[0 1]
+mat-gf-kernel	Vector space of degree 3 and dimension 1 over Finite Field of size 3\nBasis matrix:\n[1 1 2]
+mat-hadamard-elementwise	[ 1  4]\n[ 9 16]
+mat-commutator	[-1 -3]\n[ 3  1]
+mat-scalar-add	[6 2]\n[3 9]
+mat-negation	[-1  2]\n[-3  0]
+mat-kronecker	[0 1|0 2]\n[1 0|2 0]\n[---+---]\n[0 3|0 4]\n[3 0|4 0]
+mat-augment-stack	([1 2 5]\n[3 4 6], [1 2]\n[3 4]\n[7 8])
+mat-columns-rows	([(0, 1, 2), (3, 4, 5)], [(0, 3), (1, 4), (2, 5)])
+mat-apply-map	[ 1  4]\n[ 9 16]
+vec-arith	((2, 4, 6), (2, 4, 6), (0, 1, 2), 14)
+vec-pairwise-product	(4, 10, 18)
+mat-det-zz-4x4	5
+mat-det-identity-large	1
+mat-adjugate	[ 4 -2]\n[-3  1]
+mat-minors	[-3, -6, -3, -6, -11, -4, -3, -2, 2]
+mat-rank-rectangular	1
+mat-nullity-left	2
+mat-echelon-rational-entries	[1 0]\n[0 1]
+mat-rref-zero-rows	[1 2 3]\n[0 0 0]\n[0 0 0]
+mat-inverse-3x3-qq	[ 1/5  3/5 -1/5]\n[-1/5  2/5  1/5]\n[ 3/5 -6/5  2/5]
+mat-inverse-check	True
+mat-solve-many-rhs	[1 2 3]\n[1 1 1]
+mat-solve-zz-integral	(2, 1)
+mat-kernel-basis-matrix	[ 1 -2  1]
+mat-kernel-dimension	3
+mat-image-dimension	2
+mat-charpoly-companion	[ 0  0 -1]\n[ 1  0  0]\n[ 0  1 -2]
+mat-trace-power	11
+mat-eigenvalues-symmetric	[3, 1]
+mat-eigenvectors-left	[(3, [\n(1, 1)\n], 1), (2, [\n(1, 0)\n], 1)]
+mat-eigenvalues-rdf-symmetric	[1.0, 3.0]
+mat-diagonalization	([3 0]\n[0 1], [ 1  1]\n[ 1 -1])
+mat-is-diagonal-triangular	(True, False)
+mat-is-one-is-scalar	(True, True)
+mat-is-skew-symmetric	True
+mat-cholesky-qq	[                 2                  0]\n[                 1 1.414213562373095?]
+mat-qr-rdf	(2, 2)
+mat-norm-frobenius	5.0
+vec-norms	(5, 7, 4)

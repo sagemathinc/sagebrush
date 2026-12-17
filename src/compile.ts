@@ -128,16 +128,20 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
   }
   if (closers) {
     // (a bracket left open may also be missing its last value, a header after it its body: `x = (1 +`, `def f(x=`,
-    //  `class A(B`; a value is never supplied with nothing open, so `x = 1 +` stays the cell's own error)
+    //  `class A(B`; a value is never supplied with nothing open, so `x = 1 +` stays the cell's own error.  On a line
+    //  of its own, as a line break inside brackets is only a space: the last line may end in a comment, `x = (1  # c`,
+    //  or a backslash, `x = (1 + \`, that the same line would put it in or after)
     const ind = indent(lastText);
     for (const more of ["", " 0"]) {
-      const c = openBrackets(body + more);
-      tries.push(body + more + c, body + more + c + ":\n" + ind + "    pass");
+      const c = openBrackets(body + "\n" + more);
+      tries.push(body + "\n" + more + c, body + "\n" + more + c + ":\n" + ind + "    pass");
     }
   }
-  // (an f-string's replacement field left open: `x = f"{1 +`)
-  const fq = /[fFtT][rR]?(["'])[^"'\n]*\{[^}"'\n]*$/.exec(lastText);
-  if (fq) for (const more of ["", " 0"]) { const b = body + more + "}" + fq[1]; tries.push(b + openBrackets(b)); }
+  // (an f-string's replacement field left open, `x = f"{1 +`, perhaps ending in a comment, `x = f"{1 +  # c}"`: the
+  //  field ended on a line of its own, as CPython 3.12+ reads one; the brackets around the f-string, `print(f"{1 +`,
+  //  closed after it, as the body leaves them: openBrackets reads no further than a one-quote string's line)
+  const fq = /[fFtT][rR]?(["'])[^"'\n]*\{[^}"'\n#]*(?:#[^\n]*)?$/.exec(lastText);
+  if (fq) for (const more of ["", " 0"]) tries.push(body + "\n" + more + "}" + fq[1] + openBrackets(body));
   if (cont !== null) for (const more of ["0", "+0", ".real"]) tries.push(cont + "\n" + more);
   if (!closers && !triple) {
     const ind = indent(lastText);
@@ -152,7 +156,7 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
       if (!code(l)) continue;
       const w = indent(l).length;
       if (w < deepest) {
-        if (/^[ \t]*try\s*:\s*(#.*)?$/.test(l)) open.push(l);
+        if (/^[ \t]*try\s*:\s*(#[^\n]*)?$/.test(l)) open.push(l);
         deepest = w;
       }
       if (w === 0) break;
@@ -413,7 +417,7 @@ const pyEntry: (code: any, g: any, R: any, state: typeof frameState) => any = ru
 // the module is already known as what it is: execFile's optional-set tag)
 let moduleRuns = 0;
 // (keys: the sys.modules names it is kept under, `name` unless given; pkg: its __package__, which relative imports read,
-// when that isn't its name's: the library's own sagebrush package, libraryPackage)
+// when that isn't its name's: the library's own sagebrush package, libraryPackage; `-m`'s __main__, runpy's)
 export function execModule(source: string, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string): any {
   const m = R.newModule(name);
   made?.(m);
@@ -974,6 +978,14 @@ export function packageModuleNames(): string[] {
   const reg = packageRegistry();
   return reg === null ? [] : Object.keys(reg.modules).filter((m) => !m.includes("."));
 }
+// The __main__ modules `-m` ran (src/cli.ts execModuleAsMain): CPython gives those a spec, so importlib.resources.files()
+// resolves them to their directory, where a script's __main__ (no spec) raises. Kept here, not in the module's own
+// mutable globals, which a script may set as it likes (PEP 366's __package__).
+const ranByDashM = new WeakSet<object>();
+export function markRunByDashM(m: object): void {
+  ranByDashM.add(m);
+}
+R.builtins.__pyjs_run_by_m__ = (m: any) => m !== null && typeof m === "object" && ranByDashM.has(m);
 // (the catalog's source links, lib/_catalog.py: JSON of a mounted file's
 // path in the repository and its text, or null)
 R.builtins.__pyjs_package_file__ = (p: any) => {

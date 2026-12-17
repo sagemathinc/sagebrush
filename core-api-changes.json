@@ -241,6 +241,14 @@
    "pr": 7024
   },
   {
+   "name": "sympy.Rational",
+   "kind": true,
+   "old": "(function)",
+   "new": "(class)",
+   "reason": "SymPy 1.14.0's Rational is a class: isinstance(x, Rational) and Rational(2, 3).p work there, and raised TypeError and AttributeError here (backlog #5172). The factory became its class with the same calls, Rational(p, q=None), and the same results: an integral value is still an Integer, and the TypeError, nan and zero-denominator refusals are unchanged.",
+   "pr": 11091
+  },
+  {
    "name": "matplotlib.pyplot.Axes.axis",
    "old": "(self, arg=, **kw=)",
    "new": "(self, arg=, /, *, emit=, **kwargs=)",
@@ -269,11 +277,26 @@
    "pr": 6831
   },
   {
+   "name": "numpy.fromiter",
+   "old": "(iterable, dtype, count=)",
+   "new": "(iter=, dtype=, count=, *, like=)",
+   "reason": "NumPy's own fromiter signature (NumPy 2.5.1): the iterable is named iter (np.fromiter(iter=range(3), dtype=int) is NumPy's keyword call; iterable= is refused by NumPy), and like is keyword-only. iter and dtype are still required: their defaults are a sentinel only, so a missing one raises NumPy's TypeError, 'fromiter() missing required argument 'dtype' (pos 2)'. count's default is the same sentinel, standing for -1, so that a count given is passed on to like's __array_function__ as NumPy passes it (Codex review of fb649c5e). Every positional call keeps its meaning, and count is now honoured (#14614).",
+   "pr": 14624
+  },
+  {
    "name": "sage_all.function",
    "old": "(name, nargs=, latex_name=, **kwds=)",
    "new": "(name, *, nargs=, latex_name=, **kwds=)",
    "reason": "Sage's own function(): its options (nargs, latex_name, ...) are keyword-only, so function('f', 2) is refused there; positional options were accepted only here.",
    "pr": 10009
+  },
+  {
+   "name": "sympy.Integer.n",
+   "old": "(n, prec=, digits=)",
+   "new": "(self, n=, subs=, maxn=, chop=, strict=, quad=, verbose=)",
+   "upstream": "SymPy 1.14.0",
+   "reason": "SymPy Integer.n is an alias of evalf and takes decimal digits. The inherited integer method took a bit count as its first argument. The change is confined to the sympy facade (#16006).",
+   "pr": 0
   }
  ]
 }
