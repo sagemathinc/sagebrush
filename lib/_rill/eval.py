@@ -46,7 +46,8 @@ FORMAL_ORDER = {"outer", "%o%", "array", "matrix", "runif", "rnorm"} | _T_F_DIST
 # takes an empty one, help(, package = "stats") or help(mean, ), as R 4.5.3 does, and the session goes on. `??` is
 # not one: R has no function of that name, ??x is ? of ?x)
 HELP_FORMS = {"help", "?", "example", "demo", "help.start", "help.search"}
-EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require"} | _T_F_DISTRIBUTIONS | HELP_FORMS
+# (array(, 2) is array(NA, 2): R 4.5.3)
+EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "array"} | _T_F_DISTRIBUTIONS | HELP_FORMS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
@@ -964,7 +965,16 @@ class Session:
         return None
 
     def stop_call(self):
-        return self._callback_call() or (self.frame.call if self.frame is not None else None)
+        """The call stop() names: as R's sys.call(-1), the innermost function running, a promise's forcing included,
+        so g <- function(x) x; g(stop("boom")) is "Error in g(stop(\"boom\"))", not the frame the promise is
+        evaluated in (R 4.5.3, #16776)."""
+        c = self._callback_call()
+        if c is not None:
+            return c
+        c = self._context_call()
+        if c is not None:
+            return c
+        return self.frame.call if self.frame is not None else None
 
     def _context_call(self):
         """The call a builtin's call-less warning is under, as R names it (R 4.5.3, rill-tests/errfmt/test_3.R): the
@@ -1219,7 +1229,10 @@ class Session:
         written = e
         args = self._expand_dots(e.args, builtin=True)
         if args != e.args:
-            e = Lang(e.fn, args)
+            # (the expanded call keeps the call as written, m(...) through an alias too, which an error raised while
+            # its arguments run names: f <- function(...) {m <- mean; m(...)}; f(stop("x")) is "Error in m(...)",
+            # never the expanded promises, R 4.5.3)
+            e = _AliasCall(e.fn, args, getattr(written, "written", written))
         f = self.function(name, e)
         if name == "$":
             if len(args) != 2:

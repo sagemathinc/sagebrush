@@ -1,0 +1,115 @@
+{
+ "cases": [
+  {
+   "id": "array-extent-product-negative",
+   "status": 1,
+   "stderr": "Error in array(0, rep(1e+09, 500)) : \n  negative length vectors are not allowed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "array-extent-product-too-large",
+   "status": 1,
+   "stderr": "Error in array(0, rep(2, 53)) : vector is too large\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "array-extents-two-missing",
+   "status": 1,
+   "stderr": "Error in array(1:4, c(\"bad\", \"worse\")) : vector is too large\nIn addition: Warning message:\nIn array(1:4, c(\"bad\", \"worse\")) : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "array-extents-missing-then-negative",
+   "status": 1,
+   "stderr": "Error in array(1, c(NA, -1)) : the dims contain missing values\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "array-extents-both-negative",
+   "status": 1,
+   "stderr": "Error in array(0, c(-1, -1)) : the dims contain negative values\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "array-extent-one-missing",
+   "status": 1,
+   "stderr": "Error in array(1, c(NA, 2)) : negative length vectors are not allowed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "array-dim-hex-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 3 2\n"
+  },
+  {
+   "id": "array-dim-underscore-string",
+   "status": 1,
+   "stderr": "Error in array(1:3, \"1_0\") : negative length vectors are not allowed\nIn addition: Warning message:\nIn array(1:3, \"1_0\") : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "array-null-data",
+   "status": 1,
+   "stderr": "Error in array(NULL, 2) : 'data' must be of a vector type, was 'NULL'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "array-empty-data-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA NA\n     [,1] [,2]\n[1,]   NA   NA\n[2,]   NA   NA\n"
+  },
+  {
+   "id": "array-empty-slices-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n    \n\n, , 2\n\n    \n\n, , 1, 1\n\n    \n\n, , 1, 2\n\n    \n\n, , 1\n\n     [,1] [,2] [,3]\n\n, , 2\n\n     [,1] [,2] [,3]\n\n"
+  },
+  {
+   "id": "dim-assign-one-argument",
+   "status": 1,
+   "stderr": "Error in `dim<-`(1:2) : 1 argument passed to 'dim<-' which requires 2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dim-assign-three-arguments",
+   "status": 1,
+   "stderr": "Error in `dim<-`(1:2, 2, 3) : \n  3 arguments passed to 'dim<-' which requires 2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dim-assign-negative-before-missing",
+   "status": 1,
+   "stderr": "Error in dim(x) <- c(-2, NA) : the dims contain negative values\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dim-assign-missing-before-negative",
+   "status": 1,
+   "stderr": "Error in dim(x) <- c(NA, -2) : the dims contain missing values\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "is-array-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "array-overflow-then-zero-is-negative-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"negative length vectors are not allowed\"\n[1] \"negative length vectors are not allowed\"\n"
+  },
+  {
+   "id": "dim-hex-extent-long-exponent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n"
+  }
+ ],
+ "file": "rill-tests/arr/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}
