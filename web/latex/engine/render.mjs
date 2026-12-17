@@ -148,6 +148,8 @@ export function buildTree(events, items = []) {
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s") i--; if (i > 0) st.length = i; break; }
       case "verb": top().kids.push({ t: "v", text: e.text }); break;
       case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v }); break;
+      case "rsc": top().kids.push({ t: "K", name: e.name, num: e.num }); break;
+      case "ctrstep": top().kids.push({ t: "C+", name: e.name }); break;
       case "verbenv": {
         const v = { t: "V", env: e.env, text: e.text };
         if (isCodeEnv(e.env)) { v.n = items.length; v.it = itemOf(e); v.it.at = last; items.push(v.it); }
@@ -541,6 +543,16 @@ class Renderer {
   //  saved box never used takes no name)
   htTarget(name) { return '<span id="' + htId(name) + '"></span>'; }
   setTarget(text, id, kind) { this.target = { text: String(text), id, kind }; }
+  // (\refstepcounter of a counter of the document's own: a \label after it is that counter's, its \the as LaTeX prints it;
+  //  local, as LaTeX's \@currentlabel is, so a group or an environment ending gives the label before it back)
+  counterTarget(n) { this.setTarget(this.counterText(n.num), "", n.name); this.target.local = true; }
+  // (a counter's \the from the machine: each format's mark filled, its value the machine's or, named with @, the
+  //  renderer's own (an item's, a figure's, an equation's))
+  counterText(t) {
+    const own = (c) => { const d = { enumi: 1, enumii: 2, enumiii: 3, enumiv: 4 }[c]; return d ? this.lists.filter((x) => x.kind === "enum")[d - 1]?.n ?? 0 : this.ctr[c] ?? 0; };
+    return t.replace(/\u0001(\w+):(-?\d+|@\w+)\u0002/g, (m, f, v) => { const k = v[0] === "@" ? own(v.slice(1)) : +v; return k < 0 && f !== "arabic" ? "" : labelFill("\\" + f + "*", k); });
+  }
+  groupTarget(before) { if (this.target !== before && this.target.local) this.target = before; }
   // (a label: the current target, and the current label name, \nameref's: the last section's or caption's title)
   label(key) { if (!this.labels.has(key)) this.labels.set(key, Object.assign({ name: this.labelName ?? "" }, this.target)); }
   refPh(n) { this.refs.push(n); return "\u0001R" + (this.refs.length - 1) + "\u0002"; }
@@ -616,7 +628,13 @@ class Renderer {
   inline(nodes, ctx) { const f = new Flow(true); this.walk(nodes, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), f); return f.inlineHtml(); }
 
   // ---- math source from nodes (expanded tokens back to TeX for KaTeX)
+  // (a formula is a group: a \refstepcounter's target set in it ends with it)
   mathStr(nodes, row) {
+    if (this.inMathStr) return this.mathStr1(nodes, row);
+    const t0 = this.target; this.inMathStr = true;
+    try { return this.mathStr1(nodes, row); } finally { this.inMathStr = false; this.groupTarget(t0); }
+  }
+  mathStr1(nodes, row) {
     let s = "";
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
@@ -654,6 +672,7 @@ class Renderer {
         }
         case "s": s += this.mathStr(n.kids, row); break;
         case "v": s += "\\texttt{" + n.text.replace(/[\\{}$&#^_%~]/g, (c) => "\\" + (c === "\\" ? "backslash " : c === "~" ? "textasciitilde " : c === "^" ? "textasciicircum " : c)) + "}"; break;
+        case "K": this.counterTarget(n); break;
         case "L": this.label(n.key); break;
         case "R": { this.cited(n); const ref = this.resolveRef(n, true); s += "\\text{" + ref.replace(/[\\{}$&#^_%~]/g, "") + "}"; break; }
         case "S": {
@@ -700,7 +719,13 @@ class Renderer {
   }
 
   // ---- the walk
+  // (each walk is a group in TeX's sense, an argument, a cell, an environment, the body: a \refstepcounter's target set
+  //  in it ends with it)
   walk(nodes, ctx, flow) {
+    const t0 = this.target;
+    try { this.walk1(nodes, ctx, flow); } finally { this.groupTarget(t0); }
+  }
+  walk1(nodes, ctx, flow) {
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
       this.mCur = this.mCs = null;
@@ -708,10 +733,15 @@ class Renderer {
       if (n.fp !== undefined) this.lastFile = n.fp;
       switch (n.t) {
         case "x": i = this.tok(nodes, i, ctx, flow); break;
-        case "g": this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); break;
-        case "e":
+        case "g": { const t0 = this.target; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); break; }
+        case "K": this.counterTarget(n); break;
+        case "C+": if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = step(this.ctr[n.name]); break;
+        case "e": {
+          const t0e = this.target;
           try { this.env(n, ctx, flow); } catch (err) { this.stats.renderErrors = (this.stats.renderErrors || 0) + 1; flow.block('<div class="placeholder">[could not render this ' + esc(n.env) + " environment: " + esc(String((err && err.message) || err).slice(0, 120)) + "]</div>"); }
+          this.groupTarget(t0e);
           break;
+        }
         case "s": this.sec(n, ctx, flow); break;
         case "v": flow.html('<code class="verb">' + esc(n.text) + "</code>", ctx.st); break;
         // (a counter set or added to (\setcounter, \addtocounter): the renderer's own numbering follows it; enumi..enumiv,
@@ -742,6 +772,8 @@ class Renderer {
             else flow.html('<span class="unk errchip" title="\\input or \\include: the file is not in the preview">[input: ' + esc(n.name) + ": " + esc(n.text || "not found") + "]</span>", ctx.st);
             break;
           }
+          // (a \documentclass whose class is neither TeX Live's nor a file beside the .tex: said, in the preamble too)
+          if (n.code === "class") { if (this.problems.length < 500) this.problems.push({ kind: "class", name: String(n.name), ...this.where(), why: String(n.text || "") }); break; }
           // (a half-typed argument: what was read, then a note; LaTeX would say "Paragraph ended before \x was complete")
           this.problem(n.code === "runaway" ? "runaway" : "redefined", n.name);
           if (n.code === "runaway") { const tx = String(n.text || "").replace(/\s+$/, ""); flow.html('<span class="unk errchip" title="LaTeX: Paragraph ended before \\' + esc(n.name) + ' was complete">\\' + esc(n.name) + esc(tx.length > 40 ? tx.slice(0, 40) + "…" : tx) + " not finished</span>", ctx.st); break; }
@@ -857,7 +889,7 @@ class Renderer {
     let num = "";
     if (n.cmd === "part") { if (!n.star) { this.ctr.part = step(this.ctr.part); num = roman(this.ctr.part).toUpperCase(); } }
     // (a heading \@startsection numbers by a counter of its own: that number, the renderer's counters untouched)
-    else if (n.num !== undefined) num = n.num.replace(/\u0001(\w+):(\d+)\u0002/g, (m, f, v) => labelFill("\\" + f + "*", +v));
+    else if (n.num !== undefined) num = this.counterText(n.num);
     // (a numbered heading only to secnumdepth, as LaTeX's \@sect: past it, its counter not stepped either, so a
     //  \paragraph before \setcounter{secnumdepth}{4} doesn't count for the one after)
     // (\@startsection's own level, when it gives one, the level numbering goes by: \@startsection{paragraph}{2} numbered
@@ -1705,9 +1737,10 @@ const CMDS = {
   tableofcontents: function (nodes, i, ctx, flow) { flow.block("\u0001TOC\u0002"); return i; },
   // (\begingroup ... \endgroup: a group as braces are: what is set in it (the style, beamer's colours and templates) is
   //  restored at its end)
-  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl }); return i; },
+  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, target: this.target }); return i; },
   endgroup: function (nodes, i, ctx) {
     const g = this.semi?.pop();
+    if (g) this.groupTarget(g.target);
     if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; }
     return i;
   },
