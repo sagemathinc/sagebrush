@@ -6718,10 +6718,10 @@ def solve(f, *args, **kw):
         ([0 == e^(2*x) - 2*e^x + 1], [1])
         sage: solve((a*x - 1)^2 == 0, x, multiplicities=True)  # sagebrush only (Sage prints (1/a)); proved: 2*a^2 != 0, as a != 0 for the root
         ([x == 1/a], [2])
-        sage: solve(x^2 + a*x == 0, x, multiplicities=True)  # sagebrush only (Sage: ([x == -a, x == 0], [1, 1]); 2 when a == 0)
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: solve: the multiplicity of x == -a is not determined
+        sage: solve(x^2 + a*x == 0, x, multiplicities=True)  # proved by counting: x^2 + a*x == (x + a)*x exactly
+        ([x == -a, x == 0], [1, 1])
+        sage: solve(sin(x)^2 == 0, x, multiplicities=True)  # sagebrush only (Sage: ([x == 0], [2]))
+        ([0 == sin(x)^2], [1])
         sage: assume(x, 'real'); assume(a > 0); solve(x^2 == a, x), solve(x^2 == a, x, algorithm='maxima'), solve(x == pi*a, x); forget()
         ([x == -sqrt(a), x == sqrt(a)], [x == -sqrt(a), x == sqrt(a)], [x == pi*a])
 
@@ -6848,6 +6848,10 @@ def solve(f, *args, **kw):
         # the equation unsolved; sin(x)^2 == 0 has double roots: round 4)
         new = [(_one("rel", "==", _to_s(0), (eq.lhs() - eq.rhs())._s), 1)]
     if mu:
+        if any(m is None for _, m in new):
+            counted = _mults_by_count(eq.lhs() - eq.rhs(), _expr(x), [s for s, _ in new])
+            if counted is not None:
+                new = [(s, k) for (s, _), k in zip(new, counted)]
         new = [(s, _root_mult(eq, x, s) if m is None else m) for s, m in new]
     sols = [s for s, _ in new]
     if sd:
@@ -7358,6 +7362,43 @@ def _zero_at(d, conds=()):
     return False if nonzero(d) else None
 
 
+def _mults_by_count(z, v, roots):
+    """The multiplicities k of the explicit roots r of the polynomial z in v
+    when z == c*prod((v - r)^k) exactly (the exact zero test, c the leading
+    coefficient), each k a lower bound proved by exact zero derivatives at
+    r and their sum the degree: each root has exactly that multiplicity, as
+    listed; a special
+    parameter that makes two of them equal makes them equal in the list too,
+    so nothing is overstated (eigenvalues of [[a, b], [b, a]]: a - b and
+    a + b).  Else None (the derivative test decides).  Never sampled."""
+    try:
+        if not roots or any(not isinstance(r, Expression) or str(r.lhs()) != str(v) or
+                            (isinstance(r, Solution) and (r._conds or r._params)) for r in roots):
+            return None
+        n = int(z.degree(v))
+        if n < len(roots) or n < 1:
+            return None
+        # (each root's lower bound: 1 + the derivatives proved exactly 0 there)
+        ks = []
+        for r in roots:
+            k, d = 1, z.diff(v)
+            while k < n and _call("is_zero", d.subs({v: r.rhs()})._s)[0] == "1":
+                k += 1
+                d = d.diff(v)
+            ks.append(k)
+        if sum(ks) != n:
+            return None
+        c = z.coefficient(v, n)
+        prod = c
+        for r, k in zip(roots, ks):
+            prod = prod * (v - r.rhs()) ** k
+        if _call("is_zero", (z - prod).expand()._s)[0] == "1":
+            return ks
+    except Exception:
+        pass
+    return None
+
+
 def _root_mult(eq, x, s):
     """The multiplicity of the root s.rhs() of eq in x (1 for an unresolved
     equation): the derivatives are tested three-valued (_zero_at, never
@@ -7608,6 +7649,9 @@ def _solve_full(f, *args, **kw):
         # an identity (x == x: every x, the solution x == r1) has multiplicity
         # 1, as in Sage, not the loop's cap 1001 (R2-SYMALG-F3)
         identity = _call("is_zero", z._s)[0] == "1" or bool(z.simplify_full() == 0)
+        counted = None if identity else _mults_by_count(z, v, out)
+        if counted is not None:
+            return out, counted
         for s in out:
             if s.lhs()._op()[0] != "symbol" or identity:
                 mults.append(1)

@@ -318,11 +318,6 @@
   "owner": "Sage kernel",
   "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
  },
- "lib/_sage_expr.py :: solve :: NotImplementedError: solve: the multiplicity of x == -a is not determined #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
- },
  "lib/_sage_expr.py :: solve :: algorithm='maxima' (as in Sage); to_poly_solve=True is accepted. #0": {
   "class": "none",
   "owner": "Sage kernel",
