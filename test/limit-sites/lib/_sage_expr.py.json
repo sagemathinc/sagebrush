@@ -79,6 +79,11 @@
   "owner": "Sage-mode assumptions (implied relations)",
   "reason": "_exact_values gives None for a number with no exact real value (complex, infinite, NaN): the offset rule then infers nothing, it refuses nothing, not a limit"
  },
+ "lib/_sage_expr.py :: _finite_real :: except (ValueError, ArithmeticError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "an exception list, refuses nothing"
+ },
  "lib/_sage_expr.py :: _function.f :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage kernel",
