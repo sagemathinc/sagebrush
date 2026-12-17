@@ -6716,6 +6716,12 @@ def solve(f, *args, **kw):
         [0 == e^(2*x) + e^x]
         sage: solve((exp(x) - 1)^2 == 0, x, multiplicities=True)  # sagebrush only
         ([0 == e^(2*x) - 2*e^x + 1], [1])
+        sage: solve((a*x - 1)^2 == 0, x, multiplicities=True)  # sagebrush only (Sage prints (1/a)); proved: 2*a^2 != 0, as a != 0 for the root
+        ([x == 1/a], [2])
+        sage: solve(x^2 + a*x == 0, x, multiplicities=True)  # sagebrush only (Sage: ([x == -a, x == 0], [1, 1]); 2 when a == 0)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: solve: the multiplicity of x == -a is not determined
         sage: assume(x, 'real'); assume(a > 0); solve(x^2 == a, x), solve(x^2 == a, x, algorithm='maxima'), solve(x == pi*a, x); forget()
         ([x == -sqrt(a), x == sqrt(a)], [x == -sqrt(a), x == sqrt(a)], [x == pi*a])
 
