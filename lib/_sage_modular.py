@@ -2947,8 +2947,9 @@ class EllipticCurve_rational_field:
         if p is None:
             return [self.local_data(q) for q in self.bad_primes()]
         from _sage_ec_qq import _LocalData
-        from _sage_frac import IntegerIdeal
-        if isinstance(p, IntegerIdeal):
+        from _sage_frac import PrincipalIdeal
+        from _sage_poly import ZZ
+        if isinstance(p, PrincipalIdeal) and p.ring() is ZZ:
             p = p.gen()
         p = _exact_int(p, "p")
         if not is_prime(p):
