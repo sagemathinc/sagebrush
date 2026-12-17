@@ -4495,9 +4495,20 @@ def _nearest_double(x, what="CC"):
         return {"+inf": float("inf"), "-inf": float("-inf"), "nan": float("nan")}[x._special]
     if not x._m:
         return -0.0 if x._neg else 0.0
-    m, e = _round_int(x._m, x._e, 53, "RNDN")
+    lit = _lit_of(x)
+    if lit is not None:
+        # (a decimal literal of more than 15 digits rounds once, from its digits, as every
+        # conversion of it to another precision does: rounding its p-bit value again made
+        # CC(0.3333333333333333) the double below 1/3's)
+        q = _F(lit)
+        m, e = _round_q(q.numerator, q.denominator, 53, "RNDN")
+    else:
+        m, e = _round_int(x._m, x._e, 53, "RNDN")
+    if m:
+        while not m & 1:
+            m, e = m >> 1, e + 1   # (2^-1074 is a double: compare its least bit, not 53 bits' worth)
     t = e + abs(m).bit_length()
-    if t > 1024 or (t - 1 < -1022 and e < -1074):
+    if t > 1024 or e < -1074:
         raise NotImplementedError("%s of a number beyond the range of doubles is not available in sagebrush yet" % what)
     return math.ldexp(m, e)
 
