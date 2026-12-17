@@ -1835,11 +1835,18 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
 {
   const D = (pre, b) => new Engine().update("\\documentclass{article}\n" + pre + "\n\\begin{document}\n" + b + "\n\\end{document}\n").chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   const a = D("", "\\author{A\\begin{x} B}\\maketitle Body text.");
-  check("unended-env-in-author-keeps-the-body", a.includes("Body text."), a);
+  check("unended-env-in-author-keeps-the-body", a.includes("Body text.") && /\bA\b/.test(a) && /\bB\b/.test(a), a);
   const b = D("\\makeatletter\\newcommand{\\lb}{\\end{@x}\\par\\begin{@x}}\\makeatother", "\\title{T}\\author{A\\lb B}\\maketitle Body text.");
   check("ieee-linebreakand-keeps-the-body", b.includes("Body text.") && b.includes("T"), b);
-  const c = D("", "\\begin{center}{One\\end{center} Two} Three.");
-  check("an-end-inside-a-group-still-closes-its-env", c.includes("One") && c.includes("Two") && c.includes("Three."), c);
+  const ch = new Engine().update("\\documentclass{article}\n\\begin{document}\n\\begin{center}{One\\end{center} Two} Three.\n\\end{document}\n").chunks.join("");
+  const cen = /<div class="center">([\s\S]*?)<\/div><\/div>/.exec(ch)?.[1] ?? "";
+  check("an-end-inside-a-group-still-closes-its-env", cen.includes("One") && !cen.includes("Two") && ch.includes("Two") && ch.includes("Three."), ch.slice(0, 300));
+  // (review round 1: an environment begun in one argument and ended later stays open, as LaTeX keeps it)
+  const B = (b) => new Engine().update("\\documentclass{beamer}\n\\begin{document}\n" + b + "\n\\end{document}\n").chunks.join("");
+  const o1 = B("\\begin{frame}\n\\only<1>{\\begin{description}}\n\\item[Cat] Fluffy\\item[Dog] Spot\n\\only<1>{\\end{description}}\n\\end{frame}");
+  check("env-begun-in-an-overlay-argument-keeps-its-items", /class="dlabel">Cat</.test(o1) && /class="dlabel">Dog</.test(o1), o1.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200));
+  const o2 = B("\\begin{frame}Intro.\n{\\small\\begin{description}\n\\item[Cat] Fluffy\\begin{center}Mid\\only<1>{\\end{center}}\n\\item[Dog] Spot\\end{description}} After.\n\\end{frame}");
+  check("env-ended-in-an-argument-leaves-the-outer-list-open", /class="dlabel">(<span class="sz-small">)?Cat</.test(o2) && /class="dlabel">(<span class="sz-small">)?Dog</.test(o2) && /<span class="sz-small">Spot</.test(o2) && o2.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").includes("Spot"), o2.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200));
 }
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
