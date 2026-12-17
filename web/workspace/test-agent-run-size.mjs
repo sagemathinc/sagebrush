@@ -133,7 +133,11 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  the gzip fits master's cap)
 // (176,734 / 64,395: Dec 15 2026, a control sequence KaTeX doesn't know in math said at its line merged with master after
 //  the .bib stop after its last line (#5734): 176,670 / 64,331 measured on the shipped build, + 64)
-const AGG_RAW = 176734, AGG_GZIP = 64395;
+// (174,943 / 63,977: Dec 13 2026, the TeX Live class names a \documentclass is checked against (#10220): 174,879 /
+//  63,913 measured on the shipped build (+542 / +139 over 174,337 / 63,774), + 64)
+// (177,193 / 64,605: Dec 16 2026, the TeX Live class names a \documentclass is checked against merged with master after
+//  #5907 and #5734: 177,129 / 64,541 measured on the shipped build (master 321d08ee: 176,523 / 64,353), + 64)
+const AGG_RAW = 177193, AGG_GZIP = 64605;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

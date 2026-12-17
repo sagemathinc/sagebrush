@@ -1817,9 +1817,24 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
             e += 1
         else:
             break
-    m = int(m)
+    return _simplest_dyadic(int(-m if neg else m), e, p, rnd, lit, conversion=True)
+
+
+def _simplest_dyadic(m, e, p, rnd, lit, conversion=False):
+    """Search the rounding interval of m * 2^e, m a nonzero p-bit significand."""
+    neg = m < 0
+    m = abs(m)
     ulp = QQ(2) ** e
+    A = m * ulp
     below = ulp / 2 if m == 2 ** (p - 1) else ulp  # the gap under A
+    # Sage 10.10 includes the ends when the lower signed midpoint
+    # rounds back to x. At one bit this holds only for positive x.
+    # (closed when the p-bit mantissa is even. Some literals of 16 to 18
+    # digits differ from Sage under this rule, QQ(5000000000000000.1)
+    # among them; a half-open variant fixed those and broke ordinary
+    # ones, QQ(89.99999999999999) (Codex's final round on #12814), so
+    # those stay a backlog item)
+    closed = m % 2 == 0 if p > 1 else not neg
     if lit is not None:
         # A decimal literal not yet used in arithmetic (QQ(1e-20)), as Sage
         # converts one (found by experiment, not from its source): the
@@ -1834,14 +1849,18 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
         except (ValueError, ZeroDivisionError):
             D = None
         if D:
-            A = _round_to_bits(D, p + 1)
+            centre = _round_to_bits(D, p + 1)
+            if centre != A:
+                # A shift upward in signed order puts the lower endpoint
+                # at x itself, a shift downward at its neighbour.
+                closed = (centre > A) != neg
+                if not conversion:
+                    # The shifted centre is halfway to one neighbour.
+                    # Use that side's spacing at both ends, even at a
+                    # power of two. Leave QQ conversion unchanged.
+                    below = ulp = below if centre < A else ulp
+            A = centre
     if rnd == "RNDN":
-        # (closed when the p-bit mantissa is even. Some literals of 16 to 18
-        # digits differ from Sage under this rule, QQ(5000000000000000.1)
-        # among them; a half-open variant fixed those and broke ordinary
-        # ones, QQ(89.99999999999999) (Codex's final round on #12814), so
-        # those stay a backlog item)
-        closed = m % 2 == 0
         r = _simplest_in(A - below / 2, A + ulp / 2, closed, closed)
     elif rnd == "RNDZ" or (rnd == "RNDD" and not neg) or (rnd == "RNDU" and neg):
         # toward zero in magnitude: [A, A + ulp)
