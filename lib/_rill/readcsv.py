@@ -97,7 +97,8 @@ def _unread(v):
     if t != v and (t in LOGICAL or t == "NA" or _number(t) is not None or _HEX_FORM.match(t)
                    or _COMPLEX_FORM.match(t)):
         return True
-    return (_HEX_FORM.match(t) is not None and _number(t) is None) or _COMPLEX_FORM.match(t) is not None
+    # (a complex number may have spaces inside too: " 2 -3i")
+    return (_HEX_FORM.match(t) is not None and _number(t) is None) or _COMPLEX_FORM.match(re.sub(r"\s", "", t)) is not None
 
 
 # ---------------------------------------------------------------- the text's records

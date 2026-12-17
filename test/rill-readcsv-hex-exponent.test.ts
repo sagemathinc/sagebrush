@@ -86,6 +86,10 @@ const ROWS: [string, string][] = [
  [
   "x <- read.csv(text = \"h\\nHi\\n4i\")$h; print(typeof(x)); print(x)\n",
   "[1] \"character\"\n[1] \"Hi\" \"4i\"\n"
+ ],
+ [
+  "x <- read.csv(text = \"h\\n 2 -3i\\nAA\")$h; print(typeof(x)); print(x)\n",
+  "[1] \"character\"\n[1] \" 2 -3i\" \"AA\"    \n"
  ]
 ];
 const REFUSED: string[] = [
@@ -99,7 +103,9 @@ const REFUSED: string[] = [
  "x <- read.csv(text = \"h\\n 1\\n2\")$h; print(typeof(x)); print(x)\n",
  "x <- read.csv(text = \"h\\n0x\\n1\")$h; print(typeof(x)); print(x)\n",
  "read.csv(text = \"h\\n0x1p3\\n1\")\n",
- "read.csv(text = \"h\\n0x123456789ABCDE\\n1\")\n"
+ "read.csv(text = \"h\\n0x123456789ABCDE\\n1\")\n",
+ "x <- read.csv(text = \"h\\n 2 -3i\\n1\")$h; print(typeof(x)); print(x)\n",
+ "x <- read.csv(text = \"h\\n2 -3i\\n1\")$h; print(typeof(x)); print(x)\n"
 ];
 
 test("read.csv() reads a hexadecimal integer as a number and a dangling exponent as text, as R", { timeout: 300000 }, () => {
