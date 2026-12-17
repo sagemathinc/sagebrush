@@ -4576,6 +4576,9 @@ class Polynomial_ff:
         ((x + 2)^2 * (x^4 + 3*x^3 + 5*x^2 + 3*x + 3), [(5, 2)])
     """
 
+    # (an element of a ring: iterable, as Sage's, but an entry, never a matrix or vector row)
+    _sb_ring_element = True
+
     # _raw: the coefficients as an array('Q') of words, when the engine made
     # the polynomial; _c is then unset until something asks for it
     # (__getattr__), so a chain of engine operations makes no coefficient
@@ -4671,6 +4674,17 @@ class Polynomial_ff:
             1
         """
         return self._c[0] if self._c else self._ring._base.zero()
+
+    def __iter__(self):
+        """The coefficients, constant first, as list() (iteration by index
+        alone would never end: a coefficient past the degree is 0).
+
+        EXAMPLES::
+
+            sage: list(Zmod(2)['a'].gen()), [c for c in GF(5)['x']([4, 0, 2])]
+            ([0, 1], [4, 0, 2])
+        """
+        return iter(self.list())
 
     def __getitem__(self, i):
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base.zero()
