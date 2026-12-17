@@ -11,7 +11,7 @@ export async function transfers(port) {
   const socket = new WebSocket(tabs.find(t => t.type === "page").webSocketDebuggerUrl);
   await once(socket, "open", { signal });
   const attach = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true };
-  let error, bytes, wasm;
+  let error, bytes = 0, wasm = false;
   const requests = new Map();
   async function command(method, params, session) {
     const reply = await client.send(method, params, 10000, session);
@@ -40,7 +40,6 @@ export async function transfers(port) {
   });
   try { await enable(); } catch (e) { socket.close(); throw e; }
   return {
-    reset() { bytes = 0; wasm = false; requests.clear(); },
     read() {
       if (error) throw error;
       if (!wasm || requests.size || socket.readyState !== WebSocket.OPEN) throw Error("Incomplete transfer capture");

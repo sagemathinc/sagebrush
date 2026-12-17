@@ -117,14 +117,13 @@ export async function measure(corpus, visit) {
     for (const row of [...corpus.filter(cold), ...perf, ...corpus.filter(r => !cold(r) && r.category !== "perf")]) {
       let actual;
       try {
-        if (row === downloads[0]) {
-          await send("Network.clearBrowserCache");
-          meter = await transfers(page.cdp);
-        }
-        meter?.reset();
+        if (row === downloads[0]) await send("Network.clearBrowserCache");
         if (!await navigate(url + "&nb=" + encodeURIComponent(refs[row.id])) ||
             !await until(ready + " && document.querySelector('#nbname').value === " + JSON.stringify(row.id)))
           throw Error("Notebook unavailable");
+        // Attach after navigation so workers leaving the previous page cannot
+        // invalidate this sample as their DevTools sessions disappear.
+        if (row.budget_bytes != null) meter = await transfers(page.cdp);
         if (row.writes) await allowFiles(send, ev);
         actual = await ev(`(${runNotebook})(${JSON.stringify(row)})`, row.stop || row.warm ? 30000 : 120000);
         if (row.budget_bytes != null) actual.bytes = meter.read();
@@ -132,7 +131,8 @@ export async function measure(corpus, visit) {
         console.error(row.id, e.message);
         actual = { issue: e.message.includes("no answer") ? "timeout" : "notebook setup or capture failed" };
       }
-      if (row === downloads.at(-1)) { meter?.close(); meter = null; }
+      meter?.close();
+      meter = null;
       visit(row, actual);
     }
     return (await send("Browser.getVersion")).result.product;
