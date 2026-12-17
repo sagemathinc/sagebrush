@@ -79,7 +79,7 @@ class Runner:
 ns["CodeRunner"] = Runner
 ns["G"] = {}
 def reactive_run(code, key):
-    return asyncio.run(ns["run"](code, key, bool(key), [], {}))
+    return asyncio.run(ns["run"](code, key, bool(key), [], {}, None))
 hint = "a reactive notebook has no Out[]/_N"
 assert reactive_run("def f(): return _i2", "c1")[0] == ""
 kind, text = reactive_run("f()", "c2")
