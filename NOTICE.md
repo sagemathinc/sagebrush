@@ -74,7 +74,7 @@ Copyright (c) 2001 Python Software Foundation. See
 - `lib/ast.py`: CPython 3.14.10's `Lib/ast.py` (`literal_eval`, `dump`, `walk`, `NodeVisitor`, `NodeTransformer`,
   `unparse` and the location and docstring helpers; `parse` written over Sagebrush's parser), over node classes with
   the names, bases, `_fields`, `_attributes`, `__match_args__` and repr of CPython's `_ast` (`Python/Python-ast.c`);
-  `lib/_ast_unparse.py`: CPython 3.14.10's `Lib/_ast_unparse.py`, with the node classes imported from `ast`.
+  `lib/_ast_unparse.py`: CPython 3.14.10's `Lib/_ast_unparse.py`, with the node classes imported from `ast` and a character's escape taken from its repr.
 - `lib/_queue.py`: CPython 3.14's `_queue` C module's `Empty` and `SimpleQueue`, with the logic of
   `Lib/queue.py`'s `_PySimpleQueue`; `lib/_bz2.py`: the names of CPython's `_bz2` C module.
 - `lib/hashlib.py`'s `blake2b` and `blake2s`: the parameters, checks and messages of CPython 3.14's `_blake2` C

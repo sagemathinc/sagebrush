@@ -258,6 +258,16 @@ cookie after code !! SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 3
 non-UTF-8 !! SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details" <unknown> 2 6 "y = '�'" 2 6
 unknown encoding !! SyntaxError 'unknown encoding: nope' <unknown> 0 -1 None None None
 BOM and latin-1 !! SyntaxError 'encoding problem: iso-8859-1 with BOM' <unknown> 1 0 '# coding: latin-1' 1 17
+BOM and LATIN_1 !! SyntaxError 'encoding problem: iso-8859-1 with BOM' <unknown> 1 0 '# coding: LATIN_1' 1 17
+BOM and iso-latin-1-x !! SyntaxError 'encoding problem: iso-8859-1 with BOM' <unknown> 1 0 '# coding: iso-latin-1-x' 1 23
+BOM and utf8 !! SyntaxError 'encoding problem: utf8 with BOM' <unknown> 1 0 '# coding: utf8' 1 14
+BOM and UTF-8 -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value=1))])
+BOM and utf-8-sig -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value=1))])
+BOM and cp1252 !! SyntaxError 'encoding problem: cp1252 with BOM' <unknown> 1 0 '# coding: cp1252' 1 16
+BOM and Latin1 !! SyntaxError 'encoding problem: Latin1 with BOM' <unknown> 1 0 '# coding: Latin1' 1 16
+cp1252 cookie -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value='€'))])
+no final newline !! SyntaxError 'invalid syntax' <unknown> 1 8 'x = 1 +\n' 1 9
+no final newline, eval !! SyntaxError 'invalid syntax' <unknown> 1 0 '1 +' 1 0
 str BOM !! SyntaxError 'invalid non-printable character U+FEFF' <unknown> 1 1 '\ufeffx = 1' 1 1
 str NUL !! SyntaxError 'source code string cannot contain null bytes' None None None None None None
 bytes NUL !! SyntaxError 'source code string cannot contain null bytes' None None None None None None
@@ -277,6 +287,6 @@ optimize 0 -> Module(body=[Expr(value=BinOp(left=Constant(value=1), op=Add(), ri
 == library files: dump and unparse digests
 queue.py f50284e4f9201d61 54b03b99557c1ee4 True
 contextlib.py 86a8ccfc7dfda8e3 63c7fc597d519cd5 True
-_ast_unparse.py 6e78a4700f098143 a79dc1570f02c177 True
+_ast_unparse.py 540d7568be85b9d6 0bc8ee7923b90855 True
 difflib.py f01607163884ba4b 4d38ca2f2b72c363 True
 fractions.py 14e887467b5d7559 bfb59bf8e20d4380 True

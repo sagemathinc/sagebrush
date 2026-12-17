@@ -367,6 +367,17 @@ def _cookie(line):
     return m.group(1).decode("ascii") if m else None
 
 
+def _normal_name(name):
+    # (CPython's tokenizer's get_normal_name: its first 12 characters lowercased, '_' as '-'; UTF-8's and Latin-1's
+    # spellings named as the tokenizer names them, any other name as written)
+    buf = "".join("-" if c == "_" else c.lower() for c in name[:12])
+    if buf == "utf-8" or buf.startswith("utf-8-"):
+        return "utf-8"
+    if buf in ("latin-1", "iso-8859-1", "iso-latin-1") or buf.startswith(("latin-1-", "iso-8859-1-", "iso-latin-1-")):
+        return "iso-8859-1"
+    return name
+
+
 def _decode(data, filename):
     """A bytes source as CPython's compile reads it: a UTF-8 BOM, then a coding declaration on the first or second
     line (the second only after a blank or comment-only first line), else UTF-8."""
@@ -384,8 +395,9 @@ def _decode(data, filename):
         if line.strip(b" \t\f\r") not in (b"",) and not line.lstrip(b" \t\f").startswith(b"#"):
             break
     if name is not None:
+        enc = _normal_name(name)
         try:
-            enc = codecs.lookup(name).name
+            codecs.lookup(enc)
         except LookupError:
             raise SyntaxError(f"unknown encoding: {name}", (filename, 0, -1, None, None, None)) from None
         if bom and enc != "utf-8":
@@ -464,6 +476,10 @@ def parse(source, filename='<unknown>', mode='exec', *,
             raise SyntaxError("source code string cannot contain null bytes")
     if source.startswith("﻿"):
         raise SyntaxError("invalid non-printable character U+FEFF", (filename, 1, 1, _line(source, 1), 1, 1))
+    # (exec mode's tokenizer ends the last line with a newline, as CPython's and Sagebrush's compile do: a SyntaxError's
+    # text on it ends with one too)
+    if mode == "exec" and not source.endswith("\n"):
+        source += "\n"
     # (the parser applies sys.get_int_max_str_digits() to a decimal int literal as it reads it, as CPython's does)
     return _build(_tree(source, filename, mode))
 

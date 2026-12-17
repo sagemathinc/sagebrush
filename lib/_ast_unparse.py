@@ -1,5 +1,7 @@
-# CPython 3.14's Lib/_ast_unparse.py (PSF License; see cdn/LICENSE-CPython.txt), one line changed: the node classes
-# come from ast, as `from _ast import *` here would ask for compile()'s PyCF_* flags, which Sagebrush refuses.
+# CPython 3.14's Lib/_ast_unparse.py (PSF License; see cdn/LICENSE-CPython.txt), two lines changed: the node classes
+# come from ast, as `from _ast import *` here would ask for compile()'s PyCF_* flags, which Sagebrush refuses; and a
+# character's escape is its repr's, as Sagebrush has no unicode_escape codec (the same text for every character escaped
+# here, a backslash or one not printable: checked over all of Unicode against CPython 3.14).
 # This module contains ``ast.unparse()``, defined here
 # to improve the import time for the ``ast`` module.
 import sys
@@ -544,7 +546,7 @@ class Unparser(NodeVisitor):
                 return c
             # Always escape backslashes and other non-printable characters
             if c == "\\" or not c.isprintable():
-                return c.encode("unicode_escape").decode("ascii")
+                return repr(c)[1:-1]  # (CPython's: c.encode("unicode_escape").decode("ascii"))
             return c
 
         escaped_string = "".join(map(escape_char, string))
