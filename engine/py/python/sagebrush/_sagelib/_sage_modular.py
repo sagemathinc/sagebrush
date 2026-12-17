@@ -2703,6 +2703,43 @@ def _legendre(a, p):
     return 1 if pow(a, (p - 1) // 2, p) == 1 else -1
 
 
+def _minimal_by_gcd(a):
+    """A sufficient test that an integral model is minimal, without loading
+    the elliptic-curve module: a model that is not minimal at p scales by
+    u = p to an integral model, so p^4 divides both c4 and c6.  When
+    0 < |gcd(c4, c6)| < 16 no fourth power of a prime divides it, and the
+    model is minimal at every prime.  The primes below 100 are divided out
+    and checked; a cofactor below 100^4 has no fourth power of a larger
+    prime in it.  False means "not decided here".
+
+    EXAMPLES::
+
+        sage: import _sage_modular  # sagebrush only
+        sage: _sage_modular._minimal_by_gcd([0, 1, 1, -2, 0]), _sage_modular._minimal_by_gcd([0, 0, 1, -1, 0]), _sage_modular._minimal_by_gcd([0, 0, 0, -432*16, 0])  # sagebrush only
+        (True, True, False)
+    """
+    try:
+        a1, a2, a3, a4, a6 = (int(x) for x in a)
+        if any(int(x) != x for x in a):
+            return False
+    except (TypeError, ValueError):
+        return False
+    b2, b4, b6 = a1 * a1 + 4 * a2, 2 * a4 + a1 * a3, a3 * a3 + 4 * a6
+    c4 = b2 * b2 - 24 * b4
+    c6 = -b2 ** 3 + 36 * b2 * b4 - 216 * b6
+    g = abs(_gcd(c4, c6))
+    if g == 0:
+        return False
+    for q in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97):
+        e = 0
+        while g % q == 0:
+            g //= q
+            e += 1
+        if e >= 4:
+            return False
+    return g < 100 ** 4
+
+
 class EllipticCurve_rational_field:
     """y^2 + a1 xy + a3 y = x^3 + a2 x^2 + a4 x + a6 over QQ.  a_p at good
     primes comes from the engine; at bad primes a_p = p - #{affine points
@@ -2929,6 +2966,9 @@ class EllipticCurve_rational_field:
         # a model that is not the reduced representative can still be minimal
         # ([1, 2, 3, 4, 5]: the systematic review's EC-F5)
         if getattr(self, "_minimal", None) is None:
+            if _minimal_by_gcd(self._a):
+                self._minimal = True
+                return True
             import _sage_ec as _ec
             self._minimal = abs(_ec._disc(_ec.minimal_model(self._a))) == abs(_ec._disc(self._a))
         return self._minimal
