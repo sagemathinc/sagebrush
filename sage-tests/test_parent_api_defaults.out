@@ -378,3 +378,10 @@ Complex Field with 100 bits of precision from QQ[x], ZZ[x], RR[x], CC[x], QQ[x,y
 Complex Double Field from QQ[x], ZZ[x], RR[x], CC[x], QQ[x,y], RR[x,y], GF(5)[x], QQ[[t]], RR((t)), QQ(x), SR '00000000000'
 RR.coerce(QQ['x'](3)) !TypeError
 CC.coerce(SR(2)) !TypeError
+Real Field with 53 bits of precision from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate) '000'
+Real Field with 100 bits of precision from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate) '000'
+Real Double Field from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate) '000'
+Complex Field with 53 bits of precision from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate) '000'
+Complex Field with 100 bits of precision from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate) '000'
+Complex Double Field from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate) '000'
+CC.coerce(Frac(QQ[x,y])(3)) !TypeError
