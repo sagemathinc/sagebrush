@@ -474,7 +474,20 @@ class ParentMethods:
         return False
 
     def is_exact(self):
-        return not (self._own_("prec") or self._own_("precision"))
+        """Whether elements are exact: a floating-point field isn't, and a ring over a base
+        ring (RR['x,y'], CC['x']) is exact when its base ring is.
+
+        EXAMPLES::
+
+            sage: RR['x,y'].is_exact(), CC['x'].is_exact(), QQ['x,y'].is_exact()
+            (False, False, True)
+        """
+        if self._own_("prec") or self._own_("precision"):
+            return False
+        B = self.base_ring()
+        if B is not self and B != self:
+            return B.is_exact()
+        return True
 
     def zero(self):
         return self(0)
@@ -646,6 +659,10 @@ class ParentMethods:
                 return False
         except Exception:
             pass
+        # a power or Laurent series ring goes only into series rings: its elements are not
+        # polynomials or fractions, whatever the variable names
+        if isinstance(S, ParentMethods) and S._own_("default_prec") and not self._own_("default_prec"):
+            return False
         # a ring's base ring, or a fraction field's ring, is inside it
         B = self.base_ring()
         if B is not self and B != self and _decides_(B, S):
@@ -691,6 +708,14 @@ class ParentMethods:
         raise NotImplementedError("whether %s coerces into %s is not known in sagebrush yet" % (_name(S), _name(self)))
 
     def coerce(self, x):
+        """x as an element of this parent, when its parent coerces in (else TypeError).
+
+        Where Sage 10.10 raises, this differs: GF(5) and Zmod(5) are one parent in
+        sagebrush until their family is on the model (M5), and the value is right::
+
+            sage: Zmod(5).coerce(GF(5)(2))  # sagebrush only
+            2
+        """
         S = parent_of(x)
         if S is self:
             return x
