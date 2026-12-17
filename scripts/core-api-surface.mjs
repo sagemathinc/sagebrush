@@ -442,7 +442,15 @@ export function merge(recorded, gen, newLevel, changes = []) {
     if (!r) added++;
     const e = { kind: g.kind, since };
     // (a kind change's parameters are new, at the new level, though the name keeps its own)
-    if (g.params !== undefined) e.params = mergeParams(where, r?.params, g.params, r || !prev ? since : newLevel);
+    let pSince = r || !prev ? since : newLevel;
+    // (a recorded name whose signature was opaque (or not recorded) and is explicit now: its parameters are newly
+    //  addressable (np.int64.conjugate(self=...) raises TypeError on an engine without them), so they get the new
+    //  level, not the name's own; else an older engine admits a package that uses them, Codex on #17301)
+    if (r && Array.isArray(g.params) && !Array.isArray(r.params)) {
+      pSince = newLevel;
+      added++;
+    }
+    if (g.params !== undefined) e.params = mergeParams(where, r?.params, g.params, pSince);
     if (g.members !== undefined) {
       e.members = {};
       for (const [n, gm] of Object.entries(g.members)) e.members[n] = mergeEntry(`${where}.${n}`, r?.members?.[n], gm);
