@@ -395,14 +395,15 @@ def _decode(data, filename):
         if line.strip(b" \t\f\r") not in (b"",) and not line.lstrip(b" \t\f").startswith(b"#"):
             break
     if name is not None:
+        # (a BOM with another declared encoding is refused before the declared one is looked up, as CPython's)
         enc = _normal_name(name)
+        if bom and enc != "utf-8":
+            text = lines[where - 1].rstrip(b"\r").decode("latin-1")
+            raise SyntaxError(f"encoding problem: {enc} with BOM", (filename, where, 0, text, where, len(text)))
         try:
             codecs.lookup(enc)
         except LookupError:
             raise SyntaxError(f"unknown encoding: {name}", (filename, 0, -1, None, None, None)) from None
-        if bom and enc != "utf-8":
-            text = lines[where - 1].rstrip(b"\r").decode("latin-1")
-            raise SyntaxError(f"encoding problem: {enc} with BOM", (filename, where, 0, text, where, len(text)))
         try:
             return data.decode(enc)
         except UnicodeDecodeError as e:

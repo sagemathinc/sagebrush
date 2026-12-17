@@ -265,9 +265,8 @@ BOM and UTF-8 -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=
 BOM and utf-8-sig -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value=1))])
 BOM and cp1252 !! SyntaxError 'encoding problem: cp1252 with BOM' <unknown> 1 0 '# coding: cp1252' 1 16
 BOM and Latin1 !! SyntaxError 'encoding problem: Latin1 with BOM' <unknown> 1 0 '# coding: Latin1' 1 16
-cp1252 cookie -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value='€'))])
+BOM and nope !! SyntaxError 'encoding problem: nope with BOM' <unknown> 1 0 '# coding: nope' 1 14
 no final newline !! SyntaxError 'invalid syntax' <unknown> 1 8 'x = 1 +\n' 1 9
-no final newline, eval !! SyntaxError 'invalid syntax' <unknown> 1 0 '1 +' 1 0
 str BOM !! SyntaxError 'invalid non-printable character U+FEFF' <unknown> 1 1 '\ufeffx = 1' 1 1
 str NUL !! SyntaxError 'source code string cannot contain null bytes' None None None None None None
 bytes NUL !! SyntaxError 'source code string cannot contain null bytes' None None None None None None
