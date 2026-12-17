@@ -38,6 +38,10 @@ __all__ = [
     "block_matrix", "block_diagonal_matrix", "column_matrix", "kernel",
     "Rational", "Integer", "ZZ", "QQ", "RR", "factor", "Factorization",
     "PolynomialRing", "polygen", "parent", "copy", "deepcopy",
+    "is_pseudoprime", "next_probable_prime", "trial_division", "carmichael_lambda", "squarefree_part",
+    "radical", "CRT", "CRT_list", "quadratic_residues", "solve_mod", "rational_reconstruction", "hilbert_symbol",
+    "two_squares", "three_squares", "four_squares", "sum_of_k_squares", "lucas_number1", "lucas_number2",
+    "falling_factorial", "rising_factorial", "multinomial", "QuadraticForm",
     "is_prime", "is_prime_power", "is_square", "is_squarefree", "next_prime", "previous_prime", "nth_prime",
     "prime_range", "prime_powers", "primes", "primes_first_n", "prime_pi", "divisors", "number_of_divisors",
     "sigma", "euler_phi", "moebius", "gcd", "lcm", "xgcd", "inverse_mod", "power_mod", "crt",
@@ -1379,6 +1383,16 @@ class Rational(_Fraction):
             False
         """
         return False
+
+    def height(self):
+        """Maximum of the absolute numerator and the positive denominator.
+
+        EXAMPLES::
+
+            sage: (-5/7).height(), (-11/2).height()
+            (7, 11)
+        """
+        return Integer(max(abs(self._numerator), self._denominator))
 
     def is_square(self):
         """Whether it is the square of a rational.
@@ -3036,18 +3050,28 @@ def is_squarefree(n):
     return all(e == 1 for _, e in factor(n))
 
 
-def is_square(n):
-    """Whether n is a perfect square.
+def is_square(n, root=False):
+    """Whether n is a perfect square. With root=True also return a root or None.
 
     EXAMPLES::
 
         sage: is_square(144), is_square(145), is_square(9/4)
         (True, False, True)
+        sage: is_square(4/9, root=True), is_square(-1, root=True)
+        ((True, 2/3), (False, None))
     """
-    if isinstance(n, _Fraction) and n.denominator != 1:
-        return is_square(n.numerator) and is_square(n.denominator)
-    n = int(n)
-    return n >= 0 and isqrt(n) ** 2 == n
+    if isinstance(n, _Fraction):
+        ok = is_square(n.numerator) and is_square(n.denominator)
+        if not root:
+            return ok
+        return ok, _QQ(_math.isqrt(n.numerator), _math.isqrt(n.denominator)) if ok else None
+    if not isinstance(n, int) and hasattr(n, "is_square"):
+        ok = n.is_square()
+        return (ok, n.sqrt() if ok else None) if root else ok
+    n = ZZ(n)
+    r = _math.isqrt(n) if n >= 0 else None
+    ok = r is not None and r*r == n
+    return (ok, Integer(r) if ok else None) if root else ok
 
 
 def _valuation_base(p):
@@ -3668,7 +3692,11 @@ def crt(a, b, m=None, n=None):
         262
     """
     if m is None:
-        rs, ms = list(a), list(b)
+        if not isinstance(a, list):
+            raise TypeError("expected a list of residues")
+        if not isinstance(b, list):
+            raise ValueError("expected a list of moduli")
+        rs, ms = a, b
         if len(rs) != len(ms):
             raise ValueError("arguments to CRT must be lists of the same length")
     else:
@@ -3690,7 +3718,7 @@ def crt(a, b, m=None, n=None):
     # moduli and residues so far), then a zero modulus a modulo by zero,
     # CORR-BCC-1)
     if not rs:
-        return 0
+        return Integer(0)
     x, M = rs[0], ms[0]
     for r, mi in zip(rs[1:], ms[1:]):
         A, B = abs(M), abs(mi)
@@ -3705,7 +3733,601 @@ def crt(a, b, m=None, n=None):
         x += A * ((r - x) // g * s % (B // g))
         M = A * B // g
         x %= M
-    return x
+    return Integer(x)
+
+
+def is_pseudoprime(n):
+    """Whether n passes the probable prime test.
+
+    EXAMPLES::
+
+        sage: is_pseudoprime(2^89-1), is_pseudoprime(2047)
+        (True, False)
+    """
+    return is_prime(ZZ(n), proof=False)
+
+
+def next_probable_prime(n):
+    """Least probable prime strictly greater than n.
+
+    EXAMPLES::
+
+        sage: next_probable_prime(-7), next_probable_prime(13)
+        (2, 17)
+    """
+    return Integer(next_prime(ZZ(n), proof=False))
+
+
+def trial_division(n, bound=None):
+    """Least prime factor up to bound, or abs(n) if none was found.
+
+    EXAMPLES::
+
+        sage: trial_division(-91), trial_division(91, 5)
+        (7, 91)
+    """
+    n = ZZ(n)
+    return n.trial_division() if bound is None else n.trial_division(bound)
+
+
+def carmichael_lambda(n):
+    """Exponent of the multiplicative group of units modulo n.
+
+    EXAMPLES::
+
+        sage: carmichael_lambda(16), carmichael_lambda(45)
+        (4, 12)
+    """
+    n = ZZ(n)
+    if n <= 0:
+        raise ValueError("Input n must be a positive integer.")
+    result = 1
+    for p, e in factor(n):
+        order = (p - 1) * p**(e - 1)
+        if p == 2 and e >= 3:
+            order //= 2
+        result = _math.lcm(result, order)
+    return Integer(result)
+
+
+def squarefree_part(x):
+    """Squarefree representative of the square class of x.
+
+    EXAMPLES::
+
+        sage: squarefree_part(0), squarefree_part(-12/5)
+        (0, -15)
+    """
+    if isinstance(x, int):
+        x = ZZ(x)
+    return x.squarefree_part()
+
+
+def radical(n, *args, **kwds):
+    """Product of distinct prime factors, with radical(0) = 0.
+
+    EXAMPLES::
+
+        sage: radical(-72), radical(1)
+        (6, 1)
+    """
+    if not n:
+        return Integer(0) if isinstance(n, int) else n
+    result = Integer(1)
+    for p, e in factor(n, *args, **kwds):
+        if e < 1:
+            raise ValueError("all exponents in the factorization must be positive")
+        result *= p
+    return result
+
+
+CRT = crt
+
+
+def CRT_list(values, moduli=None):
+    """Simultaneous congruences, given residues and moduli or modular elements.
+
+    EXAMPLES::
+
+        sage: CRT_list([1, 3], [4, 6]), CRT_list([Mod(1, 4), Mod(3, 6)])
+        (9, 9)
+    """
+    if not isinstance(values, list) or (moduli is not None and not isinstance(moduli, list)):
+        raise ValueError("arguments to CRT_list should be lists")
+    if moduli is not None:
+        return crt(values, moduli)
+    from _sage_ff import IntegerMod, Mod
+    if not all(isinstance(v, IntegerMod) for v in values):
+        raise TypeError("expected a list of modular integers")
+    moduli = [v.modulus() for v in values]
+    return Mod(crt([v.lift() for v in values], moduli), lcm(moduli) if moduli else 1)
+
+
+def quadratic_residues(n):
+    """Sorted squares modulo the absolute value of n, including zero.
+
+    EXAMPLES::
+
+        sage: quadratic_residues(-12)
+        [0, 1, 4, 9]
+    """
+    n = abs(ZZ(n))
+    return sorted({Integer(a*a % n) for a in range(n//2 + 1)})
+
+
+def _mod_polynomial(f, variables, modulus):
+    # Expand once into integer monomials, so candidate testing does not
+    # need symbolic substitutions or construction of a new polynomial ring.
+    terms = [(f, ())]
+    for v in variables:
+        terms = [(c, powers + (k,)) for g, powers in terms for c, k in g.coefficients(v)]
+    result = []
+    for c, powers in terms:
+        value = QQ(c)
+        if value.denominator != 1:
+            value = value.numerator * inverse_mod(value.denominator, modulus)
+        result.append((ZZ(value) % modulus, powers))
+    return result
+
+
+def _mod_roots(polys, dim, p, e):
+    from itertools import product
+    if dim == 1 and e == 1 and p > 2:
+        # One nonconstant equation of degree at most two suffices to
+        # restrict the candidates, even over a very large prime field.
+        from _sage_ff import _sqrt_mod_prime
+        for f in polys:
+            cs = {k: c % p for c, (k,) in f if c % p}
+            if not cs or max(cs) > 2:
+                continue
+            a, b, c = (cs.get(i, 0) for i in (2, 1, 0))
+            if a:
+                den = inverse_mod(2*a, p)
+                candidates = sorted((d-b)*den % p for d in _sqrt_mod_prime(b*b-4*a*c, p))
+            elif b:
+                candidates = [-c*inverse_mod(b, p) % p]
+            else:
+                return []
+            return [(x,) for x in candidates if all(_mod_zero(g, (x,), p) for g in polys)]
+    roots, q = [(0,) * dim], 1
+    for _ in range(e):
+        # Lift all solutions one base-p digit at a time. The high digits
+        # vary slowest, including when a singular root has several lifts.
+        modulus = q * p
+        lifted = []
+        for digits in product(range(p), repeat=dim):
+            for root in roots:
+                point = tuple(a + q*d for a, d in zip(root, digits))
+                if all(_mod_zero(f, point, modulus) for f in polys):
+                    lifted.append(point)
+        roots, q = lifted, modulus
+        if not roots:
+            break
+    return roots
+
+
+def _mod_zero(terms, point, modulus):
+    total = 0
+    for c, powers in terms:
+        for a, k in zip(point, powers):
+            if k:
+                c = c * pow(a, k, modulus) % modulus
+        total += c
+    return total % modulus == 0
+
+
+def solve_mod(eqns, modulus, solution_dict=False):
+    """Solutions of polynomial congruences modulo a positive integer.
+
+    Coordinates are modular integers in alphabetical variable order.
+    With solution_dict=True each solution maps the variables to their values.
+
+    EXAMPLES::
+
+        sage: solve_mod([x^2 == 1], 8)
+        [(1,), (3,), (5,), (7,)]
+        sage: solve_mod([x^2 - 2], 7, solution_dict=True)
+        [{x: 3}, {x: 4}]
+    """
+    from itertools import product
+    modulus = ZZ(modulus)
+    if modulus < 1:
+        raise ValueError("the modulus must be a positive integer")
+    if not isinstance(eqns, (tuple, list)):
+        eqns = [eqns]
+    variables = sorted({v for f in eqns for v in f.variables()}, key=str)
+    from _sage_ff import Zmod
+    ring = Zmod(modulus)
+    if modulus == 1:
+        return [(ring(0),) * len(variables)]
+    polys = [_mod_polynomial(f.lhs() - f.rhs() if f.is_relational() else f, variables, modulus)
+             for f in eqns]
+    parts, weights = [], []
+    for p, e in factor(modulus):
+        roots = _mod_roots(polys, len(variables), p, e)
+        if not roots:
+            return []
+        parts.append(roots)
+        m = modulus // p**e
+        weights.append(m * inverse_mod(m, p**e))
+    result = []
+    for roots in product(*parts):
+        coords = tuple(ring(sum(w*r[i] for w, r in zip(weights, roots))) for i in range(len(variables)))
+        result.append(dict(zip(variables, coords)) if solution_dict else coords)
+    return result
+
+
+def rational_reconstruction(a, m, algorithm='fast'):
+    """Recover a reduced fraction congruent to a modulo m with numerator
+    and denominator bounded in absolute value by sqrt(abs(m)/2).
+
+    EXAMPLES::
+
+        sage: rational_reconstruction(26, 101)
+        3/4
+    """
+    if algorithm != 'fast':
+        raise ValueError("unknown algorithm %r" % algorithm)
+    a, m = ZZ(a), abs(ZZ(m))
+    if not m:
+        raise ZeroDivisionError("rational reconstruction with zero modulus")
+    # Each Euclidean remainder is congruent to a times its cofactor.
+    bound = _math.isqrt(m // 2)
+    r, s, u, v = m, a % m, 0, 1
+    while s > bound:
+        q, t = divmod(r, s)
+        r, s, u, v = s, t, v, u - q*v
+    if abs(v) > bound or _math.gcd(s, v) != 1:
+        raise ArithmeticError("rational reconstruction of %s (mod %s) does not exist" % (a % m, m))
+    return _QQ(s, v)
+
+
+def hilbert_symbol(a, b, p, algorithm='pari'):
+    """Hilbert symbol of two rationals at a prime, or at infinity for p=-1.
+
+    EXAMPLES::
+
+        sage: hilbert_symbol(-3, -2, -1), hilbert_symbol(2, 3, 2)
+        (-1, -1)
+    """
+    p = ZZ(p)
+    if p != -1 and not is_prime(p):
+        raise ValueError("p must be prime or -1")
+    if algorithm not in ('pari', 'direct'):
+        raise ValueError("algorithm %s not defined" % algorithm)
+    a, b = QQ(a), QQ(b)
+    if not a or not b:
+        return Integer(0)
+    if p == -1:
+        return Integer(-1 if a < 0 and b < 0 else 1)
+    # Multiplying by a denominator squared leaves the square class alone.
+    a, b = a.numerator*a.denominator, b.numerator*b.denominator
+    i, j = valuation(a, p), valuation(b, p)
+    u, v = a // p**i, b // p**j
+    if p == 2:
+        parity = (u-1)//2 * ((v-1)//2) + i*((v*v-1)//8) + j*((u*u-1)//8)
+        return Integer(-1 if parity % 2 else 1)
+    sign = -1 if i*j % 2 and p % 4 == 3 else 1
+    if i % 2:
+        sign *= legendre_symbol(v, p)
+    if j % 2:
+        sign *= legendre_symbol(u, p)
+    return Integer(sign)
+
+
+def _prime_squares(p):
+    # Cornacchia's algorithm for a prime congruent to 1 modulo 4.
+    from _sage_ff import _sqrt_mod_prime
+    a, b = p, _sqrt_mod_prime(-1, p)[0]
+    while b*b > p:
+        a, b = b, a % b
+    return _math.isqrt(p - b*b), b
+
+
+def _two_squares(n):
+    if n % 4 == 3:
+        return None
+    if n < 2**32:
+        for b in range(_math.isqrt(n), -1, -1):
+            r = n - b*b
+            if r > b*b:
+                break
+            a = _math.isqrt(r)
+            if a*a == r:
+                return a, b
+        return None
+    # Absorb squares into the scale. Multiply the remaining representations
+    # as Gaussian integers, taking absolute values only at the end.
+    a, b, scale = 1, 0, 1
+    for p, e in factor(n):
+        scale *= p**(e//2)
+        if e % 2:
+            if p % 4 == 3:
+                return None
+            u, v = (1, 1) if p == 2 else _prime_squares(p)
+            a, b = a*u - b*v, a*v + b*u
+    return tuple(sorted((abs(a)*scale, abs(b)*scale)))
+
+
+def _three_squares(n, large):
+    if n % 8 == 7:
+        return None
+    top = _math.isqrt(n)
+    if top*top == n:
+        return 0, 0, top
+    if large:
+        # Search for a prime remainder (twice a prime for n = 3 mod 4).
+        # The general search below also handles exceptions to this shortcut.
+        twice = n % 4 == 3
+        parity = 0 if n % 4 == 1 else 1
+        c = top if top % 2 == parity else top - 1
+        for z in range(c, max(-1, c - 20*n.bit_length()**2), -2):
+            p = (n - z*z) // (2 if twice else 1)
+            if p % 4 == 1 and is_pseudoprime(p):
+                a, b = _prime_squares(p)
+                if twice:
+                    a, b = b - a, b + a
+                return tuple(sorted((a, b, z)))
+    for z in range(top, -1, -1):
+        pair = _two_squares(n - z*z)
+        if pair is not None:
+            return tuple(sorted(pair + (z,)))
+
+
+def _squares(k, n):
+    if k == 0:
+        return () if not n else None
+    if n < 0:
+        return None
+    if not n:
+        return (0,) * k
+    if k == 1:
+        a = _math.isqrt(n)
+        return (a,) if a*a == n else None
+    if k == 2:
+        return _two_squares(n)
+    if k > 4:
+        extra = []
+        while k > 4 and n:
+            z = _math.isqrt(n)
+            extra.append(z)
+            n -= z*z
+            k -= 1
+        return _squares(k, n) + tuple(reversed(extra))
+    # Strip powers of four before choosing the largest summand.
+    scale = 1 << (((n & -n).bit_length()-1)//2)
+    m = n // (scale*scale)
+    if k == 3:
+        roots = _three_squares(m, n >= 2**32)
+        if roots is None:
+            return None
+    else:
+        for z in range(_math.isqrt(m), -1, -1):
+            remainder = m - z*z
+            # For large inputs Sage also skips nontrivial multiples
+            # of four, for which all three remaining roots must be even.
+            if n >= 2**32 and remainder > 4 and remainder % 4 == 0:
+                continue
+            triple = _squares(3, remainder)
+            if triple is not None:
+                roots = tuple(sorted(triple + (z,)))
+                break
+    return tuple(scale*x for x in roots)
+
+
+def sum_of_k_squares(k, n):
+    """Represent n by k nonnegative squares in increasing order, or raise ValueError.
+
+    EXAMPLES::
+
+        sage: sum_of_k_squares(5, 12), sum_of_k_squares(0, 0)
+        ((0, 1, 1, 1, 3), ())
+    """
+    k, n = ZZ(k), ZZ(n)
+    if k < 0:
+        raise ValueError("k = %s must be nonnegative" % k)
+    roots = _squares(k, n)
+    if roots is None:
+        raise ValueError("%s is not a sum of %s squares" % (n, k))
+    return tuple(Integer(x) for x in roots)
+
+
+def two_squares(n):
+    """A pair (a, b) with a^2 + b^2 = n.
+
+    EXAMPLES::
+
+        sage: two_squares(65)
+        (1, 8)
+    """
+    return sum_of_k_squares(2, n)
+
+
+def three_squares(n):
+    """Three nonnegative square roots representing n.
+
+    EXAMPLES::
+
+        sage: three_squares(42)
+        (1, 4, 5)
+    """
+    return sum_of_k_squares(3, n)
+
+
+def four_squares(n):
+    """Four nonnegative square roots representing n.
+
+    EXAMPLES::
+
+        sage: four_squares(42)
+        (1, 1, 2, 6)
+    """
+    return sum_of_k_squares(4, n)
+
+
+class GAPError(ValueError):
+    """Undefined rational operation in a Lucas sequence."""
+
+
+def _lucas(n, P, Q, second):
+    # Binary doubling of the adjacent terms U_k, U_(k+1).
+    n = ZZ(n)
+    u, v = 0, 1
+    for bit in bin(abs(n))[2:]:
+        a = u * (2*v - P*u)
+        b = v*v - Q*u*u
+        u, v = (a, b) if bit == '0' else (b, P*b - Q*a)
+    result = 2*v - P*u if second else u
+    if n < 0:
+        if not Q:
+            raise GAPError("division by zero")
+        result = _QQ(result if second else -result) / Q**(-n)
+    if isinstance(result, _Fraction) and result.denominator != 1:
+        return _q(result)
+    return Integer(result)
+
+
+def lucas_number1(n, P, Q):
+    """First Lucas sequence with initial terms 0, 1 and recurrence P*u - Q*v.
+
+    EXAMPLES::
+
+        sage: lucas_number1(10, 1, -1), lucas_number1(-2, 3, 2)
+        (55, -3/4)
+    """
+    return _lucas(n, P, Q, False)
+
+
+def lucas_number2(n, P, Q):
+    """Second Lucas sequence with initial terms 2, P.
+
+    EXAMPLES::
+
+        sage: lucas_number2(5, 3, 2)
+        33
+    """
+    return _lucas(n, P, Q, True)
+
+
+def _step_factorial(x, a, step):
+    integral = isinstance(x, int) or (isinstance(x, _Fraction) and x.denominator == 1)
+    if not isinstance(a, int) or (a < 0 and not integral):
+        if step == 1:
+            return gamma(x+a) / gamma(x)
+        return gamma(x+1) / gamma(x-a+1)
+    if a >= 0:
+        if a == 0:
+            return x**0
+        if integral and ((step < 0 and 0 <= x < a) or (step > 0 and 1-a <= x <= 0)):
+            return x*0
+        return prod(x + step*i for i in range(a))
+    if x < 0 or (step == 1 and x <= -a):
+        raise ValueError("factorial quotient has a pole")
+    return _QQ(1, prod(x - step*i for i in range(1, 1-a)))
+
+
+def falling_factorial(x, a):
+    """Product of a consecutive terms starting at x and decreasing by one.
+
+    EXAMPLES::
+
+        sage: falling_factorial(-3, 4)
+        360
+    """
+    return _step_factorial(x, a, -1)
+
+
+def rising_factorial(x, a):
+    """Product of a consecutive terms starting at x and increasing by one.
+
+    EXAMPLES::
+
+        sage: rising_factorial(3, 4)
+        360
+    """
+    return _step_factorial(x, a, 1)
+
+
+def multinomial(*ks):
+    """Multinomial coefficient for a list of counts or separate arguments.
+
+    EXAMPLES::
+
+        sage: multinomial([2, 1, 3]), multinomial(2, 1, 3)
+        (60, 60)
+    """
+    if len(ks) == 1 and isinstance(ks[0], (tuple, list)):
+        ks = ks[0]
+    elif not ks:
+        raise IndexError("tuple index out of range")
+    total, value = 0, Integer(1)
+    for k in ks:
+        if isinstance(k, int) and k < 0:
+            return Integer(0)
+        total += k
+        value *= binomial(total, k)
+    return value
+
+
+class QuadraticForm:
+    """A quadratic form with upper triangular coefficients in row order.
+
+    EXAMPLES::
+
+        sage: q = QuadraticForm(ZZ, 2, [3, -1, 2])
+        sage: q([2, -1]), q.is_positive_definite()
+        (16, True)
+    """
+
+    def __init__(self, R, n=None, entries=None, unsafe_initialization=False,
+                 number_of_automorphisms=None, determinant=None):
+        n = ZZ(n)
+        if n < 0:
+            raise ValueError("the size must be a nonnegative integer")
+        size = n*(n+1)//2
+        if entries is None:
+            entries = [0]*size
+        if not isinstance(entries, (list, tuple)) or len(entries) != size:
+            raise TypeError("the entries must be a list of size n(n+1)/2")
+        self._ring, self._n = R, n
+        pairs = ((i, j) for i in range(n) for j in range(i, n))
+        self._coeffs = dict(zip(pairs, map(R, entries)))
+
+    def __repr__(self):
+        rows = ["[ " + " ".join(str(self._coeffs.get((i, j), "*")) for j in range(self._n)) + " ]"
+                for i in range(self._n)]
+        return "Quadratic form in %s variables over %s with coefficients: \n%s" % (
+            self._n, self._ring, "\n".join(rows))
+
+    def matrix(self):
+        """The symmetric Hessian, with doubled diagonal entries.
+
+        EXAMPLES::
+
+            sage: QuadraticForm(ZZ, 2, [3, -1, 2]).matrix()
+            [ 6 -1]
+            [-1  4]
+        """
+        n = self._n
+        entries = [self._coeffs[min(i, j), max(i, j)] * (2 if i == j else 1)
+                   for i in range(n) for j in range(n)]
+        return matrix(self._ring, n, n, entries)
+
+    def is_positive_definite(self):
+        """Test positivity by Sylvester's criterion on the leading principal minors.
+
+        EXAMPLES::
+
+            sage: QuadraticForm(ZZ, 2, [1, 2, 1]).is_positive_definite()
+            False
+        """
+        H = self.matrix()
+        return all(H[:i, :i].determinant() > 0 for i in range(1, self._n+1))
+
+    def __call__(self, v):
+        if len(v) != self._n:
+            raise TypeError("your vector needs to have length %s" % self._n)
+        return sum(c*v[i]*v[j] for (i, j), c in self._coeffs.items())
 
 
 def binomial(n, k):
@@ -4776,6 +5398,8 @@ class _ContinuedFractionReal:
 
             sage: continued_fraction(sqrt(17)).convergents()
             lazy list [4, 33/8, 268/65, ...]
+            sage: continued_fraction(pi).convergents()[:5]
+            lazy list [3, 22/7, 333/106, ...]
         """
         return _LazyConvergents(self)
 
@@ -4823,49 +5447,65 @@ class _ContinuedFractionReal:
 
 
 class _LazyConvergents:
-    """The convergents of an infinite continued fraction, as a lazy list."""
+    """A lazy arithmetic progression of indices into an infinite continued fraction."""
 
-    def __init__(self, cf):
-        self._cf = cf
+    def __init__(self, cf, start=0, stop=None, step=1):
+        self._cf, self._start, self._stop, self._step = cf, start, stop, step
 
     def __iter__(self):
-        h0, h1, k0, k1 = 1, self._cf.quotient(0), 0, 1
-        yield _q(_Fraction(h1, k1))
-        n = 1
-        while True:
+        h0, h1, k0, k1 = 0, 1, 1, 0
+        n, total, work = 0, 0, 0
+        while self._stop is None or n < self._stop:
             a = self._cf.quotient(n)
             h0, h1, k0, k1 = h1, a * h1 + h0, k1, a * k1 + k0
             _cf_bits(h1, k1, "a convergent")
-            yield _q(_Fraction(h1, k1))
+            bits = h1.bit_length() + k1.bit_length()
+            work += bits
+            if work > _CF_MAX_WORK:
+                raise NotImplementedError("a slice of convergents: more than %d bit operations" % _CF_MAX_WORK)
+            if n >= self._start and (n - self._start) % self._step == 0:
+                total += bits
+                if self._stop is not None and total > _CF_MAX_TOTAL_BITS:
+                    raise NotImplementedError("a slice of convergents of more than %d bits in all" % _CF_MAX_TOTAL_BITS)
+                yield _q(_Fraction(h1, k1))
             n += 1
 
     def __getitem__(self, i):
         if isinstance(i, slice):
-            if i.stop is None or i.stop < 0 or (i.start or 0) < 0:
-                raise NotImplementedError("only finite slices of an infinite list")
-            _cf_admit(_cf_int(i.stop), "a slice to index")
-            want = set(range(*i.indices(_cf_int(i.stop))))
-            out, total, work = [], 0, 0
-            for k, v in enumerate(self):  # one pass, not each from the start
-                if k >= _cf_int(i.stop):
-                    break
-                b = v.numerator().bit_length() + v.denominator().bit_length()
-                work += b
-                if work > _CF_MAX_WORK:
-                    raise NotImplementedError("a slice of convergents: more than %d bit operations" % _CF_MAX_WORK)
-                if k in want:
-                    total += b
-                    if total > _CF_MAX_TOTAL_BITS:
-                        raise NotImplementedError("a slice of convergents of more than %d bits in all" % _CF_MAX_TOTAL_BITS)
-                    out.append(v)
-            return out if (i.step or 1) > 0 else out[::-1]
-        return self._cf.convergent(_cf_int(i))
-
-    def __len__(self):
-        raise ValueError("the length is infinite!")
+            start = 0 if i.start is None else _cf_int(i.start)
+            step = 1 if i.step is None else _cf_int(i.step)
+            stop = None if i.stop is None else _cf_int(i.stop)
+            if step == 0:
+                raise TypeError("step may not be 0")
+            if start < 0 or step < 0 or (stop is not None and stop < 0):
+                raise ValueError("slice indices must be nonnegative")
+            # Sage rounds a non-aligned stop up to the next step even
+            # for a backwards gap of less than one step.
+            if stop is not None and 0 < start - stop < step:
+                stop = start + 1
+            start = self._start + self._step * start
+            if stop is None:
+                stop = self._stop
+            else:
+                stop = self._start + self._step * stop
+                if self._stop is not None:
+                    stop = min(stop, self._stop)
+                _cf_admit(stop, "a slice to index")
+            return _LazyConvergents(self._cf, start, stop, step * self._step)
+        i = _cf_int(i)
+        if i < 0:
+            raise ValueError("indices must be nonnegative")
+        n = self._start + i * self._step
+        if self._stop is not None and n >= self._stop:
+            raise IndexError("lazy list index out of range")
+        return self._cf.convergent(n)
 
     def __repr__(self):
-        return "lazy list [%s, ...]" % ", ".join(str(self._cf.convergent(k)) for k in range(3))
+        more = self._stop is None or self._start + 3*self._step < self._stop
+        items = [str(x) for x in self[:3]]
+        if more:
+            items.append("...")
+        return "lazy list [%s]" % ", ".join(items)
 
 
 def _cf_quadratic(a, m):

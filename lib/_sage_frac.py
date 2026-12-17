@@ -539,6 +539,8 @@ class PrincipalIdeal:
             return False
         if not self._g:
             return not f  # the zero ideal
+        if isinstance(self._g, int):
+            return f % self._g == 0
         if not self._R.base_ring().is_field() and abs(int(self._g.leading_coefficient())) != 1:
             raise NotImplementedError("membership in (%s) over %r: the generator is not monic" % (self._g, self._R.base_ring()))
         return not (f % self._g)
@@ -582,6 +584,8 @@ class PrincipalIdeal:
         if o._R != self._R:
             return False
         g, h = self._g, o._g
+        if isinstance(g, int):
+            return g == h
         if not g or not h:
             return not g and not h  # (the zero ideal is (0) only)
         # (over a field and over ZZ: associates, compared coefficient by

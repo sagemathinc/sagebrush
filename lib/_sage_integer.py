@@ -81,6 +81,102 @@ def is_prime_power(n):
     return _sa().is_prime_power(n)
 
 
+def perfect_power(n):
+    """A pair (b, e) with n = b^e and e maximal, taking e = 1 for 0 and units.
+
+    EXAMPLES::
+
+        sage: ZZ(-729).perfect_power(), ZZ(4096).perfect_power()
+        ((-9, 3), (2, 12))
+    """
+    # Extract prime exponents successively, without factoring n. Negative
+    # bases admit only odd exponents. A base of magnitude >= 2 bounds e.
+    sa = _sa()
+    b, e = _b.abs(int(n)), 1
+    if b > 1:
+        for p in sa.prime_range(3 if n < 0 else 2, b.bit_length()):
+            if p >= b.bit_length():
+                break
+            while p < b.bit_length():
+                root, exact = nth_root(b, p, truncate_mode=True)
+                if not exact:
+                    break
+                b, e = root, e * p
+    return sa.Integer(-b if n < 0 else b), sa.Integer(e)
+
+
+def is_perfect_power(n):
+    """Whether n is an integer power of exponent at least two.
+
+    EXAMPLES::
+
+        sage: ZZ(-8).is_perfect_power(), ZZ(-4).is_perfect_power()
+        (True, False)
+    """
+    return -1 <= n <= 1 or perfect_power(n)[1] > 1
+
+
+def divides(self, n):
+    """Whether n is a multiple of self in ZZ.
+
+    EXAMPLES::
+
+        sage: ZZ(0).divides(0), ZZ(-5).divides(13)
+        (True, False)
+    """
+    n = _sa().ZZ(n)
+    return n == 0 if not self else n % self == 0
+
+
+def radical(n, *args, **kwds):
+    """Product of the distinct prime divisors, or zero for zero.
+
+    EXAMPLES::
+
+        sage: ZZ(-200).radical()
+        10
+    """
+    return _sa().radical(n, *args, **kwds)
+
+
+def rational_reconstruction(n, m):
+    """A small rational congruent to n modulo m.
+
+    EXAMPLES::
+
+        sage: ZZ(6).rational_reconstruction(11)
+        1/2
+    """
+    return _sa().rational_reconstruction(n, m)
+
+
+def trial_division(n, bound=2**63-1, start=2):
+    """First prime divisor in the trial range, or the absolute value of n.
+
+    EXAMPLES::
+
+        sage: ZZ(-143).trial_division(10), ZZ(-143).trial_division(11)
+        (143, 11)
+    """
+    sa = _sa()
+    n, bound, start = _b.abs(n), sa.ZZ(bound), sa.ZZ(start)
+    if not n:
+        raise ValueError("self must be nonzero")
+    if bound < 1:
+        raise ValueError("bound must be positive")
+    end = min(bound, _m.isqrt(n))
+    # The initial divisibility checks precede application of the bound.
+    for p in (2, 3, 5):
+        if start <= p and n % p == 0:
+            return sa.Integer(p)
+    if end > 10000 and sa.is_prime(n):
+        return sa.Integer(n)
+    for d in range(max(7, start | 1), end + 1, 2):
+        if n % d == 0 and (start <= 3 or sa.is_prime(d)):
+            return sa.Integer(d)
+    return sa.Integer(n)
+
+
 def is_square(n):
     """Whether n is the square of an integer.
 
@@ -187,7 +283,10 @@ def squarefree_part(n):
         (3, -2, 7)
     """
     sa = _sa()
-    return sa.prod([p for p, e in sa.factor(_b.abs(n)) if e % 2]) * (1 if n > 0 else -1)
+    if not n:
+        return sa.Integer(0)
+    part = _m.prod(p for p, e in sa.factor(_b.abs(n)) if e % 2)
+    return sa.Integer(part if n > 0 else -part)
 
 
 def valuation(n, p):
@@ -678,4 +777,5 @@ METHODS = {name: globals()[name] for name in (
     "binomial", "factorial", "binary", "str", "nbits", "bits", "popcount", "abs",
     "inverse_mod", "powermod", "gcd", "lcm", "xgcd", "mod", "quo_rem", "valuation",
     "euler_phi", "sigma", "moebius", "n", "N", "numerical_approx", "parent",
+    "perfect_power", "is_perfect_power", "divides", "radical", "trial_division", "rational_reconstruction",
     "floor", "ceil", "round", "squarefree_part", "kronecker")}

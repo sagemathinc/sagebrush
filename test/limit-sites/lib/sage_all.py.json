@@ -69,6 +69,11 @@
   "owner": "real/rational arithmetic",
   "row": "inv-15"
  },
+ "lib/sage_all.py :: Rational.height :: \"\"\"Maximum of the absolute numerator and the positive denominator. #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "The docstring defines a mathematical extremum."
+ },
  "lib/sage_all.py :: _ContinuedFractionReal :: NotImplementedError: convergent 1000000000 of an infinite continued fraction: the limit is 100000 #0": {
   "class": "2+3",
   "owner": "continued fractions",
@@ -99,28 +104,55 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
- "lib/sage_all.py :: _LazyConvergents.__getitem__ :: if total > _CF_MAX_TOTAL_BITS: #0": {
+ "lib/sage_all.py :: _LazyConvergents.__iter__ :: if self._stop is not None and total > _CF_MAX_TOTAL_BITS: #0": {
   "class": "2+3",
+  "disposition": {
+   "2": {
+    "followup": "FU-B5-4"
+   },
+   "3": {
+    "followup": "FU-B5-4"
+   }
+  },
   "owner": "continued fractions",
   "row": "inv-16"
  },
- "lib/sage_all.py :: _LazyConvergents.__getitem__ :: if work > _CF_MAX_WORK: #0": {
+ "lib/sage_all.py :: _LazyConvergents.__iter__ :: if work > _CF_MAX_WORK: #0": {
   "class": "2+3",
+  "disposition": {
+   "2": {
+    "followup": "FU-B5-4"
+   },
+   "3": {
+    "followup": "FU-B5-4"
+   }
+  },
   "owner": "continued fractions",
   "row": "inv-16"
  },
- "lib/sage_all.py :: _LazyConvergents.__getitem__ :: raise NotImplementedError(\"a slice of convergents of more than %d bits in all\" % _CF_MAX_TOTAL_BITS) #0": {
+ "lib/sage_all.py :: _LazyConvergents.__iter__ :: raise NotImplementedError(\"a slice of convergents of more than %d bits in all\" % _CF_MAX_TOTAL_BITS) #0": {
   "class": "2+3",
+  "disposition": {
+   "2": {
+    "followup": "FU-B5-4"
+   },
+   "3": {
+    "followup": "FU-B5-4"
+   }
+  },
   "owner": "continued fractions",
   "row": "inv-16"
  },
- "lib/sage_all.py :: _LazyConvergents.__getitem__ :: raise NotImplementedError(\"a slice of convergents: more than %d bit operations\" % _CF_MAX_WORK) #0": {
+ "lib/sage_all.py :: _LazyConvergents.__iter__ :: raise NotImplementedError(\"a slice of convergents: more than %d bit operations\" % _CF_MAX_WORK) #0": {
   "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
- },
- "lib/sage_all.py :: _LazyConvergents.__getitem__ :: raise NotImplementedError(\"only finite slices of an infinite list\") #0": {
-  "class": "2+3",
+  "disposition": {
+   "2": {
+    "followup": "FU-B5-4"
+   },
+   "3": {
+    "followup": "FU-B5-4"
+   }
+  },
   "owner": "continued fractions",
   "row": "inv-16"
  },
