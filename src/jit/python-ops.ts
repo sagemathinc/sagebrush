@@ -3,7 +3,7 @@
 import * as Obj from "../runtime/object";
 import * as O from "../runtime/ops";
 import { NDArray, empty, admitWork } from "../runtime/numpy";
-import { MT19937, maskedBounded } from "../runtime/numpy_random";
+import { MT19937, maskedBounded, mask32 } from "../runtime/numpy_random";
 import { type Ty, type Inst, type Value, type Op, type Block, arr, tyKey } from "./ir";
 import { PYTHON, PY_BOOL, PY_FLOAT, PY_INT, NP_BOOL, NP_FLOAT, NP_INT } from "./contract-python";
 import { refuse } from "./infer";
@@ -132,6 +132,18 @@ export function sample(c: Ctx, state: any, a: NDArray, lo: number, hi: number, n
   const g = generator(c, state);
   const out = reuse && reuse.shape[0] === n ? reuse : empty([n], a.dt);
   const d = a.data, dest = out.data, off = a.offset, stride = a.strides[0], len = a.shape[0];
+  // Hoist maskedBounded's mask and the bounds check out of the inner loop.
+  // Width zero consumes no draw, so it stays on the general path.
+  if (lo >= 0 && hi <= len && width > 0 && width <= 0xffffffff) {
+    const mask = mask32(width);
+    for (let k = 0; k < n; k++) {
+      if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
+      let ix: number;
+      do { ix = (g.next32() & mask) >>> 0; } while (ix > width);
+      dest[k] = d[off + (lo + ix) * stride];
+    }
+    return out;
+  }
   for (let k = 0; k < n; k++) {
     if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
     const ix = lo + maskedBounded(g, width);
@@ -153,7 +165,7 @@ export function gather(c: Ctx, a: NDArray, idx: NDArray) {
 // Selection as in the resampling prototype. Keep scratch private to the
 // reduction and account for it even when it can be reused.
 export function median(c: Ctx, a: NDArray, inplace: boolean): number {
-  const n = a.size;
+  const n = inplace ? a.shape[0] : a.size;
   if (!n || a.dt.kind === "b") return bail("empty or boolean median");
   if (!inplace) admitWork(n * 8, "median scratch");
   const buf = inplace ? a.data : new Float64Array(n);
@@ -173,7 +185,7 @@ export function median(c: Ctx, a: NDArray, inplace: boolean): number {
   if (hi === 0) return bail("zero median element");
   if (n % 2) return hi;
   let lo = buf[0];
-  for (let i = 1; i < h; i++) if (buf[i] > lo) lo = buf[i];
+  for (let i = 1; i < h; i++) lo = Math.max(lo, buf[i]);
   return lo === 0 ? bail("zero median element") : (hi + lo) / 2;
 }
 function select(ctx: Ctx, buf: Float64Array, lo: number, hi: number, k: number): void {
@@ -191,27 +203,30 @@ function select(ctx: Ctx, buf: Float64Array, lo: number, hi: number, k: number):
       }
       return;
     }
-    const mid = Math.floor((lo + hi) / 2);
-    // (median of three as the pivot)
-    let a = buf[lo], b = buf[mid], c = buf[hi];
-    if (a > b) [a, b] = [b, a];
-    if (b > c) [b, c] = [c, b];
-    if (a > b) [a, b] = [b, a];
-    const p = b;
-    let i = lo, j = hi;
-    while (i <= j) {
-      while (buf[i] < p) i++;
-      while (buf[j] > p) j--;
-      if (i <= j) {
-        const t = buf[i];
-        buf[i] = buf[j];
-        buf[j] = t;
-        i++;
-        j--;
-      }
+    // Put the pivot at lo+1 and order the sentinels. Neither scan
+    // needs an end test, even if all the keys compare equal.
+    const mid = lo + Math.floor((hi - lo) / 2);
+    let a = buf[lo], pivot = buf[mid], b = buf[hi];
+    if (a > pivot) { const t = a; a = pivot; pivot = t; }
+    if (pivot > b) { const t = b; b = pivot; pivot = t; }
+    if (a > pivot) { const t = a; a = pivot; pivot = t; }
+    buf[lo] = a;
+    buf[hi] = b;
+    buf[mid] = buf[lo + 1];
+    buf[lo + 1] = pivot;
+    let i = lo + 1, j = hi;
+    for (;;) {
+      while (buf[++i] < pivot);
+      while (buf[--j] > pivot);
+      if (i >= j) break;
+      const t = buf[i];
+      buf[i] = buf[j];
+      buf[j] = t;
     }
-    if (k <= j) hi = j;
-    else if (k >= i) lo = i;
-    else return;
+    buf[lo + 1] = buf[j];
+    buf[j] = pivot;
+    if (k === j) return;
+    if (k < j) hi = j - 1;
+    else lo = j + 1;
   }
 }
