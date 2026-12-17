@@ -31,14 +31,17 @@ const OK_LICENSES = new Map([
 let next = 0;
 async function polite(url) {
   const origin = new URL(url).origin;
-  for (let k = 0; k < 4; k++) {
+  for (let k = 0; k < 8; k++) {
     while (next > Date.now()) await sleep(next - Date.now());
     next = Date.now() + 3000;
-    const r = await fetch(url, { headers: { "User-Agent": UA }, redirect: "manual" });
+    let r;
+    try { r = await fetch(url, { headers: { "User-Agent": UA }, redirect: "manual", signal: AbortSignal.timeout(600000) }); }
+    catch (e) { if (k === 7) throw e; next = Date.now() + Math.min(120000, 10000 * 2 ** k); continue; }
     const retry = r.headers.get("retry-after");
     if (retry) next = Math.max(next, /^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry) || 0);
     if (r.status === 503 || r.status === 429) {
-      if (!retry) next = Date.now() + 10000;
+      // (the OAI service answers a busy harvest with 503s; back off up to about ten minutes in all)
+      if (!retry) next = Date.now() + Math.min(120000, 10000 * 2 ** k);
       continue;
     }
     if ([301, 302, 307, 308].includes(r.status)) {
@@ -46,6 +49,7 @@ async function polite(url) {
       if (url.origin !== origin) throw new Error("Unexpected redirect");
       continue;
     }
+    if (r.status >= 500 && k < 7) { next = Date.now() + Math.min(120000, 10000 * 2 ** k); continue; }
     if (!r.ok) throw new Error(`${r.status} ${url}`);
     return Buffer.from(await r.arrayBuffer());
   }
