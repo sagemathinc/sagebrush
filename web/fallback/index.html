@@ -78,11 +78,29 @@ out: {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "
   // run() gives ["value", repr] | ["", None] | ["error", traceback from the cell on] | ["interrupted", text] (Stop).
   const PY_HELPER = String.raw`
 import ast, builtins, re, sys, types, traceback
+from importlib import machinery
+from importlib.util import source_hash
 from pyodide.code import CodeRunner
 OUT = ("_", "__", "___")
 shown = {}
 recent = []
 keys = set()
+
+# Fingerprint the bytes Python actually compiles. A cell can create, import
+# and even rewrite a module between two snapshots.
+class ProjectLoader(machinery.SourceFileLoader):
+    def source_to_code(self, data, path, **kwargs):
+        self.source_hash = source_hash(data)
+        return super().source_to_code(data, path, **kwargs)
+
+def project_finder(path):
+    if path != "/project" and not path.startswith("/project/"):
+        raise ImportError
+    return machinery.FileFinder.path_hook(
+        (machinery.ExtensionFileLoader, machinery.EXTENSION_SUFFIXES),
+        (ProjectLoader, machinery.SOURCE_SUFFIXES),
+        (machinery.SourcelessFileLoader, machinery.BYTECODE_SUFFIXES),
+    )(path)
 
 def reset_project():
     import os, shutil
@@ -95,28 +113,34 @@ def reset_project():
     os.mkdir(root)
     os.chdir(root)
     sys.dont_write_bytecode = True
+    if project_finder not in sys.path_hooks:
+        sys.path_hooks.insert(0, project_finder)
     if root not in sys.path:
         sys.path.insert(0, root)
 
-project_sources = {}
-
 def refresh_imports():
-    # Keep module state across cells unless the project sources changed.
-    # The copy is fresh every time, so timestamps cannot tell us this.
+    # Only read the fresh snapshot, never a path supplied by a module.
     import os, importlib
-    global project_sources
     sources = {}
     for folder, _, files in os.walk("/project"):
         for leaf in files:
             if leaf.endswith(".py"):
                 path = os.path.join(folder, leaf)
                 with open(path, "rb") as f:
-                    sources[path] = hash(f.read())
-    if sources != project_sources:
-        for name, module in list(sys.modules.items()):
-            if str(getattr(module, "__file__", "")).startswith("/project/"):
-                sys.modules.pop(name, None)
-        project_sources = sources
+                    sources[path] = source_hash(f.read())
+    for name, module in list(sys.modules.items()):
+        loader = getattr(module, "__loader__", None)
+        if not isinstance(loader, ProjectLoader):
+            continue
+        if loader.path in sources and sources[loader.path] == getattr(loader, "source_hash", None):
+            continue
+        sys.modules.pop(name, None)
+        # "from pkg import child" looks on pkg first, even when pkg is
+        # a namespace package with no source of its own.
+        parent, _, child = name.rpartition(".")
+        package = sys.modules.get(parent)
+        if package is not None and vars(package).get(child) is module:
+            delattr(package, child)
     importlib.invalidate_caches()
 
 def is_local(n):
@@ -512,6 +536,7 @@ def forget(names):
     let room = snapshot.budget, left = snapshot.count;
     for (const dir of dirs) {
       for (const [leaf, kind, size] of await fs.list(root + dir)) {
+        if (leaf.startsWith(".")) continue;
         const rel = dir + "/" + leaf, name = rel.slice(1);
         if (--left < 0) throw new Error(`Too many fallback files (limit ${snapshot.count})`);
         if (kind === "dir") { dirs.push(rel); continue; }
@@ -660,7 +685,7 @@ def forget(names):
   // 0.6.1's interrupt() the run ends, but the next evaluation never answers (checked, Dec 11 2026), so the runs
   // queued behind the Stop are skipped and the run going is left to the kernel's restart (2 s later).
   // (a condition as R's console prints it: "Error in f(x) : ..." or "Error: ...", "Warning message: ...", a message as is)
-  const R_CONDITION = `local({
+  const R_CONDITION = `base::local({
     call <- conditionCall(c)
     # (webR's own top-level evaluation isn't the person's call)
     if (!is.null(call) && identical(deparse(call)[1], "eval(ei, envir)")) call <- NULL
@@ -670,7 +695,7 @@ def forget(names):
       head <- if (kind == "error") "Error" else "Warning message"
       if (is.null(call)) paste0(head, ": ", msg) else paste0(head, " in ", paste(deparse(call), collapse = " "), ": ", msg)
     }
-  })`;
+  }, envir = base::list2env(base::list(c = c, kind = kind), parent = base::baseenv()))`;
 
   function webr(port, say, t0) {
     let R = null, through = 0, current = null;
@@ -701,15 +726,16 @@ def forget(names):
       async list(p) {
         // Names are data, never interpolated into code. Check a single level
         // before descending, including a link replacing the working directory.
-        const result = await R.evalR(`(function(dir) {
+        const result = await R.evalR(`base::local({
           if (nzchar(Sys.readlink(dir))) stop("Cannot save through a symbolic link")
           n <- list.files(dir, all.files = TRUE, no.. = TRUE)
-          if (!length(n)) return(character())
-          f <- file.path(dir, n)
-          if (any(nzchar(Sys.readlink(f)))) stop("Cannot save a symbolic link")
-          info <- file.info(f)
-          as.vector(rbind(n, ifelse(info$isdir, "dir", "file"), as.character(info$size)))
-        })(dir)`, { env: { dir: p } });
+          if (!length(n)) character() else {
+            f <- file.path(dir, n)
+            if (any(nzchar(Sys.readlink(f)))) stop("Cannot save a symbolic link")
+            info <- file.info(f)
+            as.vector(rbind(n, ifelse(info$isdir, "dir", "file"), as.character(info$size)))
+          }
+        }, envir = base::list2env(base::list(dir = dir), parent = base::baseenv()))`, { env: { dir: p } });
         try {
           const rows = await result.toArray(), entries = [];
           for (let i = 0; i < rows.length; i += 3) entries.push([rows[i], rows[i + 1], Number(rows[i + 2])]);
@@ -755,7 +781,8 @@ def forget(names):
       send(msg) {
         chain = chain.then(async () => {
           if (msg.op === "forget") {
-            try { await R.evalRVoid(`rm(list = intersect(${JSON.stringify(msg.names).replace(/^\[/, "c(").replace(/\]$/, ")")}, ls(globalenv())), envir = globalenv())`); } catch { /* (nothing to remove) */ }
+            const names = msg.names.map((n) => JSON.stringify(n)).join(",");
+            try { await R.evalRVoid(`base::rm(list = base::intersect(base::c(${names}), base::ls(base::globalenv())), envir = base::globalenv())`); } catch { /* (nothing to remove) */ }
             port.postMessage({ t: "done", id: msg.id, ms: 0 });
             return;
           }

@@ -277,6 +277,14 @@ export function restartFallbacks(k, message = "Restarted") {
   const r = isRouter.has(k) ? k : routers.get(k);
   (r && fallbacks.get(r))?.restart(message);
 }
+
+// A remote selection changes the interpreter, but fallback cells still
+// run here. Capture the notebook's file authority now, before lazy startup.
+export function routeNotebookKernel(inner, local, stores) {
+  const files = stores.get(inner) ?? stores.get(local);
+  return routeFallback(inner, () => new FallbackKernel({ files }));
+}
+
 export function routeFallback(inner, makeFallback) {
   if (!inner || isRouter.has(inner)) return inner;
   const had = routers.get(inner);

@@ -845,7 +845,7 @@ import { mountVersionStamp } from "./version.ts";
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1)))(() => void mountVersionStamp(document.getElementById("sbversion")));
 import { WorkerKernel } from "./notebook/worker-kernel.js";
 import { fallbackFiles } from "./notebook/fallback-files.js";
-import { FallbackKernel, FALLBACK_MODES, FALLBACK_TITLES, fallbackMenus, isFallbackMode, routeFallback, restartFallbacks } from "./notebook/fallback-kernel.js";
+import { FALLBACK_MODES, FALLBACK_TITLES, fallbackMenus, isFallbackMode, routeNotebookKernel, restartFallbacks } from "./notebook/fallback-kernel.js";
 import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
@@ -2080,10 +2080,7 @@ const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyz
 //  Sagebrush, as before: fallback-kernel.js routeFallback)
 {
   const set = nb.setKernel;
-  nb.setKernel = (k, o) => {
-    const makeFallback = () => new FallbackKernel({ src: "/fallback/", files: fallbackStores.get(k) });
-    return set.call(nb, routeFallback(k, makeFallback), o);
-  };
+  nb.setKernel = (k, o) => set.call(nb, routeNotebookKernel(k, kernel, fallbackStores), o);
 }
 // Where this browser's reader was in each notebook (design/view-state.md):
 // the top cell and its offset resist reflow; the fraction is a fallback if

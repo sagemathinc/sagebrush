@@ -12,6 +12,13 @@ function pathIn(folder, name) {
   return path;
 }
 
+// Exclude entries that cannot be represented in a snapshot before
+// validating paths. The page still rejects such names in a save batch.
+function excluded(path) {
+  return within(path, TRASH) || path.includes(":") || path.includes("\\") ||
+    path.split("/").some((s) => s.startsWith(".")) || /\.(ipynb|board\.json)$/i.test(path);
+}
+
 // FileSync lists one directory at a time. Check the notebook folder's ancestors too.
 // The service enforces project confinement on each operation, including races with a move.
 async function* projectEntries(project, folder, live) {
@@ -26,7 +33,7 @@ async function* projectEntries(project, folder, live) {
   for (const parent of queue) {
     if (!live()) throw new Error("Notebook closed");
     for (const e of await project.list(parent.slice(1))) {
-      if (e.isSymlink || e.name.startsWith(".") || e.name.includes("/") || /\.(ipynb|board\.json)$/i.test(e.name)) continue;
+      if (e.isSymlink || e.name.includes("/") || excluded(join(parent, e.name))) continue;
       const path = pathIn(parent, e.name);
       yield { path, kind: e.isDir ? "folder" : "file", size: e.size };
       if (e.isDir) queue.push(path);
@@ -51,7 +58,7 @@ export async function fallbackFiles({ workspace, project, owner, live, allowed, 
     if (!live()) throw new Error("Notebook closed");
     if (e.kind !== "file" && e.kind !== "folder") continue;
     const name = e.path.slice(prefix.length);
-    if (!name || name.split("/").some((s) => s.startsWith("."))) continue;
+    if (!name || excluded(e.path)) continue;
     if (pathIn(folder, name) !== e.path) throw new Error("Invalid notebook listing");
     if (files.length + dirs.size >= count) throw new Error(`Too many fallback files (limit ${count})`);
     if (e.kind === "folder") { dirs.add(name); continue; }
