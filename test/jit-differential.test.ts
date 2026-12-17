@@ -15,6 +15,9 @@ def run(f, args, on):
     _njit.enable(on)
     np.random.seed(17)
     np.random.standard_normal()
+    stream = np.random._global._g
+    if f.__name__ == "other_stream":
+        np.random._global._g = np.random.default_rng(7)._g
     old = sys.stdout
     capture = io.StringIO()
     sys.stdout = capture
@@ -23,6 +26,7 @@ def run(f, args, on):
     except Exception as e:
         value, err = None, (type(e).__name__, str(e))
     finally:
+        np.random._global._g = stream
         sys.stdout = old
         _njit.enable(True)
     return value, err, capture.getvalue(), np.random.get_state()
@@ -144,6 +148,7 @@ function edges(): Row[] {
     ["return ~x", "2**53-1, 0"],
     ["return x + y", "np.int64(2**52), 2**52"],
     ["return np.abs(x)", "True, 0"],
+    ["return math.frexp(x)", "1.5, 0"],
     ["return a[x]", "9, 0"], ["raise ValueError('bad')", "0, 0"],
     ["for i in range(0, 5, y):\n    pass\nreturn x", "1, 0"],
     ["return np.zeros(x)", "-1, 3"], ["return np.random.randint(x, y)", "4, 2"],
@@ -214,9 +219,17 @@ def outer(a):
 @njit
 def identity(x):
     return x
+@njit
+def other_stream(a):
+    a[0] += 1
+    return np.random.random()
+big = np.int64(2**53)
+short = np.ones(1)
 a = np.arange(65538.)
 `);
   compare(nested, nested.outer, [nested.a], "undo");
+  compare(nested, nested.other_stream, [nested.short], "undo");
+  compare(nested, nested.identity, [nested.big], "undo");
   const nan = new Obj.FloatBox(NaN, 0x7ff8000000000042n);
   compare(nested, nested.identity, [nan], "undo");
   const scalar = Obj.callObj(nested.np.float64, [1.5]);
@@ -234,7 +247,50 @@ a = np.ones(1)
   changed.scale = 3;
   compare(changed, changed.scaled, [changed.a], "undo");
   const reasons = new Set([...String(changed._njit.report()).matchAll(/deopt x\d+: (.+)/g)].map(m => m[1]));
-  console.log("rollback reasons", [...reasons].sort().join(", "));
+  assert.deepEqual([...reasons].sort(), [
+    "NaN in a median",
+    "a bitwise operation past 32 bits",
+    "a complex power",
+    "a float NaN with a payload",
+    "a float power out of range",
+    "a negative shift count",
+    "a non-finite float power",
+    "a strided sum",
+    "an np.float64 NaN with a payload",
+    "an np.float64 power that is NaN",
+    "an np.float64 power the interpreter answers",
+    "an np.int64 past 2**53",
+    "empty or boolean median",
+    "expected MT19937",
+    "float division by zero",
+    "float floor division by zero",
+    "float modulo by zero",
+    "global changed type",
+    "index out of range",
+    "int past 2**53",
+    "int too large for float",
+    "int() of a non-finite float",
+    "int64 sum past 2**53",
+    "int64 value past 2**53",
+    "integer division by zero",
+    "integer modulo by zero",
+    "mean of an empty array",
+    "negative dimensions",
+    "np.float64 division by zero",
+    "np.float64 floor division by zero",
+    "np.float64 modulo by zero",
+    "np.float64 result not finite",
+    "possible ufunc warning",
+    "raise",
+    "randint bounds",
+    "shapes that do not broadcast",
+    "sqrt of a negative number or NaN",
+    "unexpected runtime result",
+    "zero median element",
+    "zero range step",
+    "zero to a negative power",
+  ]);
+  console.log(`rollback reasons reached and checked: ${reasons.size}`);
   const hits = compiled, undos = deopts, skips = refused;
   const source = readFileSync("numpy-tests/test_njit.py", "utf8");
   const corpus = moduleOf(source.slice(0, source.indexOf("def run(f, args)")) +
