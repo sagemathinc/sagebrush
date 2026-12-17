@@ -2570,6 +2570,10 @@ jobs:
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
       - run: pnpm install --frozen-lockfile
+      - name: check web tests with their own global allocators
+        working-directory: engine
+        run: |
+          cargo check --target wasm32-unknown-unknown -p sagebrush-web --tests
       - name: build and smoke-test a fresh WebAssembly engine
         env:
           PRODUCED: ${{ needs.wasm-modules.result == 'success' }}
