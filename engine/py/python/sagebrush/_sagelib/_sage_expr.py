@@ -928,6 +928,12 @@ class Expression:
             sage: f = x^2 + 1
             sage: f.subs(x=2), f.subs({x: x + 1}), f.subs(x == 3)
             (5, (x + 1)^2 + 1, 10)
+
+        A power is replaced in a denominator too, where it is the
+        reciprocal power (Sage 10.10 leaves it, 43/x^2)::
+
+            sage: ((1 + x^2)/x^2).subs({x^2: 42}), (1/sqrt(x)).subs({sqrt(x): 2})  # sagebrush only
+            (43/42, 1/2)
         """
         pairs = []
 
@@ -948,7 +954,20 @@ class Expression:
             pairs.extend((_sym_s(k), _expr(v)._s))
         if not pairs:
             return self
-        return _one("subs", self._s, *pairs)
+        # a power's reciprocal too: x^2 -> 42 also replaces x^(-2) by 1/42, the
+        # form a denominator x^2 takes ((1 + x^2)/x^2 gave 43/x^2, as Sage
+        # 10.10, which is the issue's wrong answer; it is 43/42)
+        keys = set(pairs[0::2])
+        extra = []
+        for i in range(0, len(pairs), 2):
+            k = Expression(pairs[i])
+            op = k._op()
+            if op[0] == "pow" and Expression(op[2])._op()[0] == "rational" and _call("is_zero", pairs[i + 1])[0] != "1":
+                rk = _one("pow", op[1], _to_s(-Expression(op[2])))
+                if rk._s not in keys and rk._op()[0] == "pow":
+                    keys.add(rk._s)
+                    extra.extend((rk._s, _one("pow", pairs[i + 1], _to_s(-1))._s))
+        return _one("subs", self._s, *(pairs + extra))
 
     substitute = subs
 
