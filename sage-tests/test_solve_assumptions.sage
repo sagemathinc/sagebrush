@@ -1477,3 +1477,20 @@ show("rsix335", _c335)
 def _c336():
     return solve(a*sin(x)==b,x,algorithm='maxima')
 show("rsix336", _c336)
+def _c337():
+    return solve((sqrt(a**2)-a)*sin(x)==b,x,algorithm='maxima')
+show("rseven337", _c337)
+def _c338():
+    return solve((abs(a+1)-a-1)*sin(x)==b,x,algorithm='maxima')
+show("rseven338", _c338)
+def _c339():
+    return solve((abs(a+1)-a-1)*sin(x)**2+sin(x)==1,x,algorithm='maxima')
+show("rseven339", _c339)
+def _c340():
+    return solve(a*arcsin(x)==b,x,algorithm='maxima')
+show("rseven340", _c340)
+def _c341():
+    assume(a>0)
+    assume(x,'real')
+    return solve(SR('arg(a)')*sin(x)==b,x,algorithm='maxima')
+show("rseven341", _c341)
