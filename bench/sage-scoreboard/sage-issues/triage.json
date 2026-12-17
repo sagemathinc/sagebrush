@@ -313,9 +313,9 @@
     "owner": "sagebrush-sage"
   },
   "i15709_1": {
-    "verdict": "ruling",
+    "verdict": "real",
     "owner": "sagebrush-math1",
-    "note": "real case GF(7)(2)^GF(5)(2) = 4 in Sage 10.10; with math1's 38403 ruling"
+    "note": "decided: GF(7)(2)^GF(5)(2) raises in Sagebrush (Sage 10.10 gives 4); documented deviation with #38403, doctest in math1's NT PR"
   },
   "i9677_1": {
     "verdict": "real",
