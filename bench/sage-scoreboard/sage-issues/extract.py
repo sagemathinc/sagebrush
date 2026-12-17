@@ -1,0 +1,210 @@
+"""Classify the cached sagemath/sage bug issues by area and extract self-contained cases.
+
+    python3 extract.py          # writes cases.json (cache) and index.json (here: numbers, areas, verdicts only)
+
+A case is one `sage:` session from an issue body: setup prompts, then ONE final one-line expression whose output the
+issue reports. Kept only if it is self-contained and deterministic:
+- no files, network, timing, randomness, magics or display (plot/show/view);
+- the final prompt is an expression (not an assignment, def, loop or import);
+- the issue isn't mostly source code (diffs, several def/class lines outside the prompts).
+
+Clean room: only the user-visible input (the `sage:` lines) and the reported behaviour are used. A reported traceback
+is reduced to its exception type: traceback lines quote Sage's source, which is never read or stored. Linked PRs,
+comments and diffs are never fetched (see fetch.py).
+"""
+import json, os, re, sys
+
+CACHE = os.environ.get("SAGE_ISSUES_CACHE", os.path.expanduser("~/.cache/sagebrush-sage-issues"))
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+AREAS = {  # component label -> area
+    "c: coercion": "coercion", "c: categories": "coercion", "c: basic arithmetic": "coercion",
+    "c: commutative algebra": "polynomials", "c: algebra": "polynomials",
+    "c: linear algebra": "linalg",
+    "c: number theory": "numtheory", "c: number fields": "numtheory", "c: padics": "numtheory",
+    "c: finite rings": "numtheory", "c: modular forms": "numtheory", "c: cryptography": "numtheory",
+    "c: elliptic curves": "ellcurves", "c: algebraic geometry": "ellcurves",
+    "c: symbolics": "symbolic", "c: calculus": "symbolic", "c: asymptotic expansions": "symbolic",
+    "c: numerical": "symbolic",
+    "c: group theory": "groups",
+    "c: combinatorics": "combinatorics", "c: graph theory": "combinatorics",
+    "c: graphics": "plotting",
+}
+KEYWORDS = [  # (title regex, area), when no component label decides
+    (r"polynomial|ideal|groebner|gröbner|resultant|factor", "polynomials"),
+    (r"matri|vector|determinant|eigen|kernel|rank\b", "linalg"),
+    (r"elliptic|curve|isogen", "ellcurves"),
+    (r"prime|number field|p-adic|padic|modular|mod\(|gcd|lcm|quadratic form|class group", "numtheory"),
+    (r"integra|limit|deriv|diff\(|series|simplif|solve|symbolic|expand|sqrt|exp\(|log\(|sin|cos", "symbolic"),
+    (r"coerc|parent|convert|conversion", "coercion"),
+    (r"group|permutation", "groups"),
+    (r"partition|tableau|graph|poset|combinat|word", "combinatorics"),
+    (r"plot|graphics|show\(", "plotting"),
+]
+UNSAFE = re.compile(r"\b(load|attach|open|save|loads|dumps|random|randint|set_random_seed|walltime|cputime|timeit|"
+                    r"time\.|sleep|plot|plot3d|show|view|animate|browse|urlopen|requests|os\.|sys\.|subprocess|"
+                    r"tmp_filename|tmp_dir|interact|alarm|cython|lazy_import|get_memory_usage|hash|test_executable|"
+                    r"cmdline|install_package|installed_packages|is_package_installed|optional_packages|"
+                    r"set_verbose|get_verbose|sage_getsource|sage_getfile|edit|search_src|search_def|"
+                    # (external programs: not self-contained)
+                    r"maxima|mathematica|maple|magma|macaulay2|octave|giac|gp|gap|gap3|version|banner|copying|license|kash|lie|matlab|mupad|qepcad|"
+                    r"scilab|singular|polymake|frobby|four_ti_2|latte|qsieve|ecm|maxima_calculus|axiom|fricas)\b|"
+                    r"^\s*%|\bid\(|"
+                    r"\._")
+NOT_EXPR = re.compile(r"^(\w[\w\.]*(\[[^\]]*\])?\s*(,\s*\w+\s*)*=[^=]|def |class |for |while |if |with |try:|import |"
+                      r"from |del |print\b|assert |return |@)")
+EXC = re.compile(r"^(\w+(?:Error|Exception|Warning)|KeyboardInterrupt|StopIteration)\b")
+
+
+def area_of(issue):
+    for l in issue["labels"]:
+        if l in AREAS:
+            return AREAS[l]
+    t = issue["title"].lower()
+    for rx, area in KEYWORDS:
+        if re.search(rx, t):
+            return area
+    return "other"
+
+
+def mostly_source(body):
+    if re.search(r"^(diff --git|@@ -\d|\+\+\+ b/|--- a/)", body, re.M):
+        return True
+    outside = [l for l in body.splitlines() if not re.match(r"\s*(sage:|\.\.\.\.:)", l)]
+    return sum(1 for l in outside if re.match(r"\s*(c?p?def |class )", l)) >= 2
+
+
+def sessions(body):
+    """[(prompts, reported)] per session: a fenced code block, or a run of prompt/output lines outside fences.
+    Continuation lines (....:) join their prompt. The session's case ends at its LAST prompt that shows output."""
+    blocks, cur, fenced = [], [], False
+    for line in body.replace("\r\n", "\n").split("\n"):
+        if line.strip().startswith("```") or line.strip() in ("{{{", "}}}"):
+            if cur:
+                blocks.append(cur)
+            cur, fenced = [], not fenced
+        elif not fenced and not line.strip():
+            if cur:
+                blocks.append(cur)
+            cur = []
+        else:
+            cur.append(line)
+    if cur:
+        blocks.append(cur)
+    out = []
+    for block in blocks:
+        steps = []  # [prompt, [output lines]]
+        for line in block:
+            m = re.match(r"\s*sage:\s?(.*)$", line)
+            c = re.match(r"\s*\.\.\.\.:\s?(.*)$", line)
+            if m:
+                steps.append([m.group(1), []])
+            elif c and steps:
+                steps[-1][0] += "\n" + c.group(1)
+            elif steps:
+                steps[-1][1].append(line.rstrip())
+        last = max((i for i, (_, o) in enumerate(steps) if any(l.strip() for l in o)), default=None)
+        if last is not None:
+            out.append(([p for p, _ in steps[:last + 1]], steps[last][1]))
+    return out
+
+
+def reported_value(rep):
+    """The reported output of the final prompt: a traceback becomes '!<Type>' (its lines quote source: dropped)."""
+    rep = [l for l in rep if l.strip()]
+    if not rep:
+        return None
+    tail = EXC.match(rep[-1].strip())
+    if tail and (len(rep) > 1 or ":" in rep[-1]):
+        # (a traceback, whole or snipped: only its exception type is kept; its other lines quote source)
+        return "!" + tail.group(1)
+    if any(l.lstrip().startswith("Traceback") or l.startswith("-----") for l in rep):
+        for l in reversed(rep):
+            m = EXC.match(l.strip())
+            if m:
+                return "!" + m.group(1)
+        return None
+    if len(rep) > 40:
+        return None
+    text = "\n".join(rep)
+    # (a crash dump, an IPython or tokenizer error, or a local path: not a value a row can compare)
+    if re.search(r"^(ERROR:|;;;|\*\*\*)|/home/|/Users/|site-packages|Segmentation fault|Unhandled SIG", text, re.M):
+        return None
+    return "\n".join(l.rstrip() for l in rep)
+
+
+def split_comment(line):
+    """(code, comment) of one line: the comment starts at the first # outside a string."""
+    quote, i = None, 0
+    while i < len(line):
+        ch = line[i]
+        if quote:
+            if ch == "\\":
+                i += 1
+            elif line.startswith(quote, i):
+                i += len(quote) - 1
+                quote = None
+        elif line[i:i + 3] in ('"""', "\'\'\'"):
+            quote = line[i:i + 3]
+            i += 2
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "#":
+            return line[:i].rstrip(), line[i + 1:].strip()
+        i += 1
+    return line, ""
+
+
+def case_of(prompts, rep):
+    """A row (setup lines, final expression, reported) or None if not self-contained."""
+    if not prompts or len(prompts) > 25:
+        return None
+    final, comment = split_comment(prompts[-1].strip())
+    if re.search(r"\b(correct|right|expected|works|fine|ok|good)\b", comment, re.I) and not re.search(
+            r"\b(incorrect|wrong|not|bug|should)\b", comment, re.I):
+        return None
+    if "\n" in final or not final or NOT_EXPR.match(final) or final.endswith(";") or final.endswith(":"):
+        return None
+    if any(UNSAFE.search(p) for p in prompts):
+        return None
+    setup = []
+    for p in prompts[:-1]:
+        setup += p.split("\n")
+    if any(l[:1].isspace() for l in setup if l.strip()) and not all(
+            re.match(r"(def |for |while |if |class |with |try)", p.strip()) or "\n" not in p for p in prompts[:-1]):
+        return None
+    value = reported_value(rep)
+    if value is None:
+        return None
+    return {"setup": setup, "final": final, "reported": value}
+
+
+def main():
+    idir = os.path.join(CACHE, "issues")
+    cases, index = [], []
+    for name in sorted(os.listdir(idir), key=lambda n: int(n[:-5])):
+        iss = json.load(open(os.path.join(idir, name)))
+        area = area_of(iss)
+        entry = {"number": iss["number"], "area": area, "updatedAt": iss["updatedAt"], "cases": 0}
+        if mostly_source(iss["body"]):
+            entry["skipped"] = "mostly source"
+        else:
+            k = 0
+            for prompts, rep in sessions(iss["body"]):
+                c = case_of(prompts, rep)
+                if c:
+                    k += 1
+                    cases.append(dict(c, number=iss["number"], area=area, id="i%d_%d" % (iss["number"], k)))
+            entry["cases"] = k
+        index.append(entry)
+    json.dump(cases, open(os.path.join(CACHE, "cases.json"), "w"), indent=0)
+    json.dump(index, open(os.path.join(HERE, "index.json"), "w"), indent=0)
+    by = {}
+    for c in cases:
+        by[c["area"]] = by.get(c["area"], 0) + 1
+    print("%d issues, %d with cases, %d cases: %s" % (len(index), sum(1 for e in index if e["cases"]), len(cases),
+                                                      ", ".join("%s %d" % kv for kv in sorted(by.items()))))
+
+
+if __name__ == "__main__":
+    main()

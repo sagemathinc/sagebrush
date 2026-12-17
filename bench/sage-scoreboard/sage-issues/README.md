@@ -1,0 +1,42 @@
+# Sage's own bug tracker, mined for scoreboard rows
+
+sagemath/sage has about 2,000 open issues labelled `t: bug`. Many show a short `sage:` session and the output the
+reporter calls wrong. This folder turns those into checks of Sagebrush:
+
+1. **`fetch.py`** pulls the open `t: bug` issues (number, title, labels, body, updated time) into a local cache
+   (`SAGE_ISSUES_CACHE`, default `~/.cache/sagebrush-sage-issues`), never into this repository. It uses GraphQL
+   through `gh`, 100 issues a call and at most 40 calls a run. The first pull is full (21 calls for 2,067 issues); later
+   pulls are incremental (`since=` the last pull). `--full` re-syncs and drops issues closed since.
+2. **`extract.py`** classifies every issue by area (its `c:` component label, else keywords in its title) and extracts
+   **cases**: one `sage:` session ending in a one-line expression whose output the issue shows. A case is kept only
+   if it's self-contained and deterministic: no files, network, timing, randomness, magics, display or private
+   (`._`) methods, and a reported output that is a value or an exception (not a crash dump or a path). It writes
+   `index.json` here: per issue, its number, area and case count, or why it was skipped.
+3. **`run_issues.py sage`** runs each case through Sage 10.10 (`SAGE_ORACLE`), and **`run_issues.py sagebrush`**
+   through `sagebrush --sage`. Both use the scoreboard's own row runner (`../run.py`), in chunks, so a hang costs only
+   its case.
+4. **`run_issues.py lists`** writes `lists.md` and `lists.json`:
+   - **still wrong in Sage 10.10**: Sage still prints the reported output. Sagebrush must NOT copy these. Each is a
+     candidate documented divergence where we're right, decided by the area's owner.
+   - **fixed in Sage 10.10**: Sage now prints something else. Usually the fix; reviewed before becoming a row.
+   - **Sagebrush also wrong**: Sagebrush prints the reported output.
+   - **Sage can't run it**: the input errors or times out in Sage 10.10 (it may need an older Sage).
+
+The good cases become scoreboard rows that cite their issue (`#@ <topic> i<issue>_<n>`).
+
+## Clean room
+
+Only the user-visible input (the `sage:` lines) and the reported behaviour are used. A reported traceback is reduced
+to its exception type: traceback lines quote Sage's source, which is never read or stored. Linked PRs, diffs,
+comments and source excerpts are never fetched. Issues whose body is mostly source code (diffs, several `def`/`class`
+lines) are skipped. Nothing is ever posted to sagemath/sage.
+
+## Running
+
+```sh
+export SAGE_ISSUES_CACHE=/path/to/cache SAGE_ORACLE=/path/to/sage-10.10/sage
+python3 fetch.py && python3 extract.py
+python3 run_issues.py sage          # about 1,250 cases; run it on a spot VM, not in a busy shared project
+python3 run_issues.py sagebrush     # needs a built CLI (dist/src/cli.js)
+python3 run_issues.py lists
+```

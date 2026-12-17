@@ -1,0 +1,6175 @@
+{
+"still_wrong_in_sage": [
+{
+"issue": 1848,
+"id": "i1848_1",
+"area": "ellcurves"
+},
+{
+"issue": 2617,
+"id": "i2617_1",
+"area": "symbolic"
+},
+{
+"issue": 3354,
+"id": "i3354_1",
+"area": "polynomials"
+},
+{
+"issue": 3745,
+"id": "i3745_1",
+"area": "symbolic"
+},
+{
+"issue": 3745,
+"id": "i3745_3",
+"area": "symbolic"
+},
+{
+"issue": 4621,
+"id": "i4621_1",
+"area": "polynomials"
+},
+{
+"issue": 4621,
+"id": "i4621_3",
+"area": "polynomials"
+},
+{
+"issue": 4656,
+"id": "i4656_1",
+"area": "numtheory"
+},
+{
+"issue": 4738,
+"id": "i4738_1",
+"area": "numtheory"
+},
+{
+"issue": 4748,
+"id": "i4748_1",
+"area": "coercion"
+},
+{
+"issue": 4748,
+"id": "i4748_2",
+"area": "coercion"
+},
+{
+"issue": 4940,
+"id": "i4940_1",
+"area": "numtheory"
+},
+{
+"issue": 5075,
+"id": "i5075_1",
+"area": "polynomials"
+},
+{
+"issue": 5544,
+"id": "i5544_1",
+"area": "polynomials"
+},
+{
+"issue": 6366,
+"id": "i6366_1",
+"area": "numtheory"
+},
+{
+"issue": 7596,
+"id": "i7596_1",
+"area": "numtheory"
+},
+{
+"issue": 8555,
+"id": "i8555_1",
+"area": "symbolic"
+},
+{
+"issue": 8751,
+"id": "i8751_1",
+"area": "coercion"
+},
+{
+"issue": 8822,
+"id": "i8822_1",
+"area": "combinatorics"
+},
+{
+"issue": 8862,
+"id": "i8862_1",
+"area": "symbolic"
+},
+{
+"issue": 8896,
+"id": "i8896_1",
+"area": "coercion"
+},
+{
+"issue": 8945,
+"id": "i8945_1",
+"area": "numtheory"
+},
+{
+"issue": 9677,
+"id": "i9677_1",
+"area": "coercion"
+},
+{
+"issue": 9807,
+"id": "i9807_1",
+"area": "combinatorics"
+},
+{
+"issue": 9935,
+"id": "i9935_1",
+"area": "symbolic"
+},
+{
+"issue": 10254,
+"id": "i10254_1",
+"area": "polynomials"
+},
+{
+"issue": 10510,
+"id": "i10510_1",
+"area": "numtheory"
+},
+{
+"issue": 10946,
+"id": "i10946_1",
+"area": "polynomials"
+},
+{
+"issue": 11126,
+"id": "i11126_1",
+"area": "symbolic"
+},
+{
+"issue": 11126,
+"id": "i11126_2",
+"area": "symbolic"
+},
+{
+"issue": 11126,
+"id": "i11126_3",
+"area": "symbolic"
+},
+{
+"issue": 11355,
+"id": "i11355_1",
+"area": "other"
+},
+{
+"issue": 11361,
+"id": "i11361_1",
+"area": "groups"
+},
+{
+"issue": 11537,
+"id": "i11537_1",
+"area": "polynomials"
+},
+{
+"issue": 11613,
+"id": "i11613_1",
+"area": "symbolic"
+},
+{
+"issue": 11651,
+"id": "i11651_1",
+"area": "symbolic"
+},
+{
+"issue": 11671,
+"id": "i11671_1",
+"area": "polynomials"
+},
+{
+"issue": 11808,
+"id": "i11808_1",
+"area": "coercion"
+},
+{
+"issue": 11808,
+"id": "i11808_2",
+"area": "coercion"
+},
+{
+"issue": 11889,
+"id": "i11889_1",
+"area": "polynomials"
+},
+{
+"issue": 11941,
+"id": "i11941_1",
+"area": "symbolic"
+},
+{
+"issue": 12179,
+"id": "i12179_2",
+"area": "coercion"
+},
+{
+"issue": 12240,
+"id": "i12240_1",
+"area": "polynomials"
+},
+{
+"issue": 12242,
+"id": "i12242_1",
+"area": "numtheory"
+},
+{
+"issue": 12302,
+"id": "i12302_4",
+"area": "symbolic"
+},
+{
+"issue": 12514,
+"id": "i12514_2",
+"area": "linalg"
+},
+{
+"issue": 12514,
+"id": "i12514_4",
+"area": "linalg"
+},
+{
+"issue": 12646,
+"id": "i12646_1",
+"area": "linalg"
+},
+{
+"issue": 12733,
+"id": "i12733_1",
+"area": "linalg"
+},
+{
+"issue": 12745,
+"id": "i12745_1",
+"area": "symbolic"
+},
+{
+"issue": 13110,
+"id": "i13110_1",
+"area": "symbolic"
+},
+{
+"issue": 13186,
+"id": "i13186_1",
+"area": "polynomials"
+},
+{
+"issue": 13221,
+"id": "i13221_1",
+"area": "symbolic"
+},
+{
+"issue": 13360,
+"id": "i13360_1",
+"area": "polynomials"
+},
+{
+"issue": 13360,
+"id": "i13360_2",
+"area": "polynomials"
+},
+{
+"issue": 13360,
+"id": "i13360_3",
+"area": "polynomials"
+},
+{
+"issue": 13659,
+"id": "i13659_1",
+"area": "numtheory"
+},
+{
+"issue": 13700,
+"id": "i13700_1",
+"area": "combinatorics"
+},
+{
+"issue": 13758,
+"id": "i13758_1",
+"area": "numtheory"
+},
+{
+"issue": 13773,
+"id": "i13773_1",
+"area": "symbolic"
+},
+{
+"issue": 13833,
+"id": "i13833_1",
+"area": "coercion"
+},
+{
+"issue": 13999,
+"id": "i13999_1",
+"area": "polynomials"
+},
+{
+"issue": 14069,
+"id": "i14069_1",
+"area": "numtheory"
+},
+{
+"issue": 14088,
+"id": "i14088_2",
+"area": "coercion"
+},
+{
+"issue": 14274,
+"id": "i14274_2",
+"area": "symbolic"
+},
+{
+"issue": 14274,
+"id": "i14274_3",
+"area": "symbolic"
+},
+{
+"issue": 14345,
+"id": "i14345_1",
+"area": "numtheory"
+},
+{
+"issue": 14422,
+"id": "i14422_1",
+"area": "symbolic"
+},
+{
+"issue": 14425,
+"id": "i14425_1",
+"area": "numtheory"
+},
+{
+"issue": 14425,
+"id": "i14425_2",
+"area": "numtheory"
+},
+{
+"issue": 14425,
+"id": "i14425_3",
+"area": "numtheory"
+},
+{
+"issue": 14504,
+"id": "i14504_1",
+"area": "symbolic"
+},
+{
+"issue": 14628,
+"id": "i14628_1",
+"area": "symbolic"
+},
+{
+"issue": 14779,
+"id": "i14779_1",
+"area": "groups"
+},
+{
+"issue": 14889,
+"id": "i14889_1",
+"area": "polynomials"
+},
+{
+"issue": 14972,
+"id": "i14972_1",
+"area": "linalg"
+},
+{
+"issue": 15012,
+"id": "i15012_1",
+"area": "symbolic"
+},
+{
+"issue": 15060,
+"id": "i15060_1",
+"area": "combinatorics"
+},
+{
+"issue": 15153,
+"id": "i15153_1",
+"area": "ellcurves"
+},
+{
+"issue": 15163,
+"id": "i15163_1",
+"area": "symbolic"
+},
+{
+"issue": 15325,
+"id": "i15325_2",
+"area": "combinatorics"
+},
+{
+"issue": 15325,
+"id": "i15325_3",
+"area": "combinatorics"
+},
+{
+"issue": 15344,
+"id": "i15344_1",
+"area": "symbolic"
+},
+{
+"issue": 15360,
+"id": "i15360_1",
+"area": "symbolic"
+},
+{
+"issue": 15381,
+"id": "i15381_1",
+"area": "coercion"
+},
+{
+"issue": 15395,
+"id": "i15395_1",
+"area": "symbolic"
+},
+{
+"issue": 15470,
+"id": "i15470_1",
+"area": "polynomials"
+},
+{
+"issue": 15644,
+"id": "i15644_1",
+"area": "ellcurves"
+},
+{
+"issue": 15709,
+"id": "i15709_1",
+"area": "coercion"
+},
+{
+"issue": 15739,
+"id": "i15739_1",
+"area": "combinatorics"
+},
+{
+"issue": 15747,
+"id": "i15747_1",
+"area": "symbolic"
+},
+{
+"issue": 15830,
+"id": "i15830_2",
+"area": "symbolic"
+},
+{
+"issue": 15830,
+"id": "i15830_3",
+"area": "symbolic"
+},
+{
+"issue": 15854,
+"id": "i15854_1",
+"area": "symbolic"
+},
+{
+"issue": 16092,
+"id": "i16092_1",
+"area": "other"
+},
+{
+"issue": 16095,
+"id": "i16095_1",
+"area": "polynomials"
+},
+{
+"issue": 16163,
+"id": "i16163_1",
+"area": "symbolic"
+},
+{
+"issue": 16264,
+"id": "i16264_1",
+"area": "combinatorics"
+},
+{
+"issue": 16334,
+"id": "i16334_1",
+"area": "ellcurves"
+},
+{
+"issue": 16334,
+"id": "i16334_2",
+"area": "ellcurves"
+},
+{
+"issue": 16422,
+"id": "i16422_1",
+"area": "symbolic"
+},
+{
+"issue": 16422,
+"id": "i16422_2",
+"area": "symbolic"
+},
+{
+"issue": 16468,
+"id": "i16468_1",
+"area": "symbolic"
+},
+{
+"issue": 16468,
+"id": "i16468_2",
+"area": "symbolic"
+},
+{
+"issue": 16753,
+"id": "i16753_1",
+"area": "symbolic"
+},
+{
+"issue": 16769,
+"id": "i16769_2",
+"area": "coercion"
+},
+{
+"issue": 17109,
+"id": "i17109_1",
+"area": "symbolic"
+},
+{
+"issue": 17183,
+"id": "i17183_1",
+"area": "symbolic"
+},
+{
+"issue": 17197,
+"id": "i17197_3",
+"area": "numtheory"
+},
+{
+"issue": 17400,
+"id": "i17400_2",
+"area": "symbolic"
+},
+{
+"issue": 17524,
+"id": "i17524_1",
+"area": "numtheory"
+},
+{
+"issue": 17530,
+"id": "i17530_1",
+"area": "numtheory"
+},
+{
+"issue": 17674,
+"id": "i17674_1",
+"area": "coercion"
+},
+{
+"issue": 17791,
+"id": "i17791_1",
+"area": "coercion"
+},
+{
+"issue": 17878,
+"id": "i17878_1",
+"area": "symbolic"
+},
+{
+"issue": 17891,
+"id": "i17891_1",
+"area": "other"
+},
+{
+"issue": 17891,
+"id": "i17891_2",
+"area": "other"
+},
+{
+"issue": 17891,
+"id": "i17891_4",
+"area": "other"
+},
+{
+"issue": 17891,
+"id": "i17891_5",
+"area": "other"
+},
+{
+"issue": 17891,
+"id": "i17891_6",
+"area": "other"
+},
+{
+"issue": 18034,
+"id": "i18034_1",
+"area": "combinatorics"
+},
+{
+"issue": 18034,
+"id": "i18034_2",
+"area": "combinatorics"
+},
+{
+"issue": 18071,
+"id": "i18071_1",
+"area": "linalg"
+},
+{
+"issue": 18081,
+"id": "i18081_2",
+"area": "symbolic"
+},
+{
+"issue": 18082,
+"id": "i18082_1",
+"area": "polynomials"
+},
+{
+"issue": 18111,
+"id": "i18111_1",
+"area": "polynomials"
+},
+{
+"issue": 18130,
+"id": "i18130_1",
+"area": "coercion"
+},
+{
+"issue": 18192,
+"id": "i18192_1",
+"area": "other"
+},
+{
+"issue": 18251,
+"id": "i18251_1",
+"area": "coercion"
+},
+{
+"issue": 18251,
+"id": "i18251_2",
+"area": "coercion"
+},
+{
+"issue": 18259,
+"id": "i18259_1",
+"area": "symbolic"
+},
+{
+"issue": 18259,
+"id": "i18259_2",
+"area": "symbolic"
+},
+{
+"issue": 18328,
+"id": "i18328_1",
+"area": "other"
+},
+{
+"issue": 18349,
+"id": "i18349_1",
+"area": "coercion"
+},
+{
+"issue": 18368,
+"id": "i18368_1",
+"area": "plotting"
+},
+{
+"issue": 18413,
+"id": "i18413_1",
+"area": "numtheory"
+},
+{
+"issue": 18595,
+"id": "i18595_1",
+"area": "polynomials"
+},
+{
+"issue": 18599,
+"id": "i18599_1",
+"area": "symbolic"
+},
+{
+"issue": 18614,
+"id": "i18614_1",
+"area": "numtheory"
+},
+{
+"issue": 18614,
+"id": "i18614_3",
+"area": "numtheory"
+},
+{
+"issue": 18644,
+"id": "i18644_1",
+"area": "combinatorics"
+},
+{
+"issue": 18644,
+"id": "i18644_2",
+"area": "combinatorics"
+},
+{
+"issue": 18672,
+"id": "i18672_1",
+"area": "numtheory"
+},
+{
+"issue": 18694,
+"id": "i18694_1",
+"area": "symbolic"
+},
+{
+"issue": 18697,
+"id": "i18697_1",
+"area": "symbolic"
+},
+{
+"issue": 18750,
+"id": "i18750_1",
+"area": "combinatorics"
+},
+{
+"issue": 18883,
+"id": "i18883_1",
+"area": "symbolic"
+},
+{
+"issue": 19130,
+"id": "i19130_1",
+"area": "polynomials"
+},
+{
+"issue": 19130,
+"id": "i19130_2",
+"area": "polynomials"
+},
+{
+"issue": 19268,
+"id": "i19268_1",
+"area": "coercion"
+},
+{
+"issue": 19412,
+"id": "i19412_1",
+"area": "symbolic"
+},
+{
+"issue": 19562,
+"id": "i19562_1",
+"area": "combinatorics"
+},
+{
+"issue": 19568,
+"id": "i19568_1",
+"area": "other"
+},
+{
+"issue": 19670,
+"id": "i19670_1",
+"area": "symbolic"
+},
+{
+"issue": 19813,
+"id": "i19813_1",
+"area": "linalg"
+},
+{
+"issue": 19830,
+"id": "i19830_1",
+"area": "combinatorics"
+},
+{
+"issue": 19830,
+"id": "i19830_2",
+"area": "combinatorics"
+},
+{
+"issue": 19989,
+"id": "i19989_1",
+"area": "symbolic"
+},
+{
+"issue": 20028,
+"id": "i20028_1",
+"area": "numtheory"
+},
+{
+"issue": 20091,
+"id": "i20091_1",
+"area": "polynomials"
+},
+{
+"issue": 20115,
+"id": "i20115_1",
+"area": "plotting"
+},
+{
+"issue": 20214,
+"id": "i20214_1",
+"area": "polynomials"
+},
+{
+"issue": 20282,
+"id": "i20282_1",
+"area": "polynomials"
+},
+{
+"issue": 20383,
+"id": "i20383_1",
+"area": "other"
+},
+{
+"issue": 20390,
+"id": "i20390_1",
+"area": "polynomials"
+},
+{
+"issue": 20432,
+"id": "i20432_1",
+"area": "combinatorics"
+},
+{
+"issue": 20434,
+"id": "i20434_1",
+"area": "combinatorics"
+},
+{
+"issue": 20493,
+"id": "i20493_1",
+"area": "linalg"
+},
+{
+"issue": 20493,
+"id": "i20493_2",
+"area": "linalg"
+},
+{
+"issue": 20511,
+"id": "i20511_1",
+"area": "ellcurves"
+},
+{
+"issue": 20666,
+"id": "i20666_1",
+"area": "polynomials"
+},
+{
+"issue": 20954,
+"id": "i20954_1",
+"area": "coercion"
+},
+{
+"issue": 21067,
+"id": "i21067_1",
+"area": "symbolic"
+},
+{
+"issue": 21071,
+"id": "i21071_1",
+"area": "symbolic"
+},
+{
+"issue": 21071,
+"id": "i21071_2",
+"area": "symbolic"
+},
+{
+"issue": 21217,
+"id": "i21217_1",
+"area": "linalg"
+},
+{
+"issue": 21217,
+"id": "i21217_2",
+"area": "linalg"
+},
+{
+"issue": 21219,
+"id": "i21219_1",
+"area": "combinatorics"
+},
+{
+"issue": 21283,
+"id": "i21283_1",
+"area": "polynomials"
+},
+{
+"issue": 21283,
+"id": "i21283_2",
+"area": "polynomials"
+},
+{
+"issue": 21362,
+"id": "i21362_1",
+"area": "polynomials"
+},
+{
+"issue": 21556,
+"id": "i21556_1",
+"area": "numtheory"
+},
+{
+"issue": 21560,
+"id": "i21560_1",
+"area": "symbolic"
+},
+{
+"issue": 21659,
+"id": "i21659_1",
+"area": "symbolic"
+},
+{
+"issue": 21777,
+"id": "i21777_1",
+"area": "linalg"
+},
+{
+"issue": 21786,
+"id": "i21786_1",
+"area": "coercion"
+},
+{
+"issue": 21788,
+"id": "i21788_1",
+"area": "symbolic"
+},
+{
+"issue": 21788,
+"id": "i21788_2",
+"area": "symbolic"
+},
+{
+"issue": 21862,
+"id": "i21862_1",
+"area": "symbolic"
+},
+{
+"issue": 21862,
+"id": "i21862_2",
+"area": "symbolic"
+},
+{
+"issue": 21862,
+"id": "i21862_5",
+"area": "symbolic"
+},
+{
+"issue": 21897,
+"id": "i21897_1",
+"area": "polynomials"
+},
+{
+"issue": 21939,
+"id": "i21939_1",
+"area": "symbolic"
+},
+{
+"issue": 21945,
+"id": "i21945_1",
+"area": "symbolic"
+},
+{
+"issue": 22027,
+"id": "i22027_1",
+"area": "symbolic"
+},
+{
+"issue": 22027,
+"id": "i22027_2",
+"area": "symbolic"
+},
+{
+"issue": 22075,
+"id": "i22075_1",
+"area": "linalg"
+},
+{
+"issue": 22314,
+"id": "i22314_1",
+"area": "symbolic"
+},
+{
+"issue": 22381,
+"id": "i22381_2",
+"area": "combinatorics"
+},
+{
+"issue": 22495,
+"id": "i22495_1",
+"area": "symbolic"
+},
+{
+"issue": 22873,
+"id": "i22873_1",
+"area": "symbolic"
+},
+{
+"issue": 22920,
+"id": "i22920_1",
+"area": "symbolic"
+},
+{
+"issue": 23281,
+"id": "i23281_1",
+"area": "numtheory"
+},
+{
+"issue": 23299,
+"id": "i23299_1",
+"area": "combinatorics"
+},
+{
+"issue": 23310,
+"id": "i23310_1",
+"area": "polynomials"
+},
+{
+"issue": 23312,
+"id": "i23312_2",
+"area": "polynomials"
+},
+{
+"issue": 23312,
+"id": "i23312_3",
+"area": "polynomials"
+},
+{
+"issue": 23324,
+"id": "i23324_1",
+"area": "symbolic"
+},
+{
+"issue": 23328,
+"id": "i23328_1",
+"area": "symbolic"
+},
+{
+"issue": 23371,
+"id": "i23371_1",
+"area": "coercion"
+},
+{
+"issue": 23412,
+"id": "i23412_1",
+"area": "numtheory"
+},
+{
+"issue": 23436,
+"id": "i23436_1",
+"area": "linalg"
+},
+{
+"issue": 23445,
+"id": "i23445_1",
+"area": "other"
+},
+{
+"issue": 23506,
+"id": "i23506_1",
+"area": "other"
+},
+{
+"issue": 23576,
+"id": "i23576_1",
+"area": "linalg"
+},
+{
+"issue": 23577,
+"id": "i23577_1",
+"area": "coercion"
+},
+{
+"issue": 23621,
+"id": "i23621_1",
+"area": "polynomials"
+},
+{
+"issue": 23621,
+"id": "i23621_2",
+"area": "polynomials"
+},
+{
+"issue": 23632,
+"id": "i23632_1",
+"area": "coercion"
+},
+{
+"issue": 23715,
+"id": "i23715_2",
+"area": "linalg"
+},
+{
+"issue": 23773,
+"id": "i23773_1",
+"area": "coercion"
+},
+{
+"issue": 23798,
+"id": "i23798_1",
+"area": "combinatorics"
+},
+{
+"issue": 23906,
+"id": "i23906_2",
+"area": "coercion"
+},
+{
+"issue": 24008,
+"id": "i24008_1",
+"area": "symbolic"
+},
+{
+"issue": 24010,
+"id": "i24010_1",
+"area": "polynomials"
+},
+{
+"issue": 24102,
+"id": "i24102_1",
+"area": "symbolic"
+},
+{
+"issue": 24149,
+"id": "i24149_1",
+"area": "numtheory"
+},
+{
+"issue": 24149,
+"id": "i24149_2",
+"area": "numtheory"
+},
+{
+"issue": 24211,
+"id": "i24211_1",
+"area": "symbolic"
+},
+{
+"issue": 24255,
+"id": "i24255_1",
+"area": "symbolic"
+},
+{
+"issue": 24301,
+"id": "i24301_1",
+"area": "groups"
+},
+{
+"issue": 24309,
+"id": "i24309_1",
+"area": "polynomials"
+},
+{
+"issue": 24319,
+"id": "i24319_1",
+"area": "coercion"
+},
+{
+"issue": 24321,
+"id": "i24321_1",
+"area": "ellcurves"
+},
+{
+"issue": 24334,
+"id": "i24334_1",
+"area": "symbolic"
+},
+{
+"issue": 24428,
+"id": "i24428_1",
+"area": "symbolic"
+},
+{
+"issue": 24428,
+"id": "i24428_2",
+"area": "symbolic"
+},
+{
+"issue": 24428,
+"id": "i24428_3",
+"area": "symbolic"
+},
+{
+"issue": 24428,
+"id": "i24428_4",
+"area": "symbolic"
+},
+{
+"issue": 24454,
+"id": "i24454_1",
+"area": "numtheory"
+},
+{
+"issue": 24492,
+"id": "i24492_1",
+"area": "coercion"
+},
+{
+"issue": 24535,
+"id": "i24535_1",
+"area": "groups"
+},
+{
+"issue": 24543,
+"id": "i24543_1",
+"area": "other"
+},
+{
+"issue": 24587,
+"id": "i24587_1",
+"area": "symbolic"
+},
+{
+"issue": 24603,
+"id": "i24603_1",
+"area": "symbolic"
+},
+{
+"issue": 24604,
+"id": "i24604_1",
+"area": "symbolic"
+},
+{
+"issue": 24808,
+"id": "i24808_1",
+"area": "polynomials"
+},
+{
+"issue": 24808,
+"id": "i24808_2",
+"area": "polynomials"
+},
+{
+"issue": 24833,
+"id": "i24833_1",
+"area": "coercion"
+},
+{
+"issue": 24833,
+"id": "i24833_2",
+"area": "coercion"
+},
+{
+"issue": 24833,
+"id": "i24833_3",
+"area": "coercion"
+},
+{
+"issue": 24833,
+"id": "i24833_4",
+"area": "coercion"
+},
+{
+"issue": 24833,
+"id": "i24833_5",
+"area": "coercion"
+},
+{
+"issue": 24833,
+"id": "i24833_6",
+"area": "coercion"
+},
+{
+"issue": 24869,
+"id": "i24869_1",
+"area": "numtheory"
+},
+{
+"issue": 24928,
+"id": "i24928_1",
+"area": "coercion"
+},
+{
+"issue": 24937,
+"id": "i24937_1",
+"area": "other"
+},
+{
+"issue": 24939,
+"id": "i24939_1",
+"area": "coercion"
+},
+{
+"issue": 24939,
+"id": "i24939_2",
+"area": "coercion"
+},
+{
+"issue": 24944,
+"id": "i24944_1",
+"area": "coercion"
+},
+{
+"issue": 24962,
+"id": "i24962_1",
+"area": "numtheory"
+},
+{
+"issue": 24965,
+"id": "i24965_1",
+"area": "polynomials"
+},
+{
+"issue": 24965,
+"id": "i24965_3",
+"area": "polynomials"
+},
+{
+"issue": 24971,
+"id": "i24971_1",
+"area": "other"
+},
+{
+"issue": 24988,
+"id": "i24988_1",
+"area": "coercion"
+},
+{
+"issue": 24989,
+"id": "i24989_1",
+"area": "combinatorics"
+},
+{
+"issue": 25178,
+"id": "i25178_1",
+"area": "symbolic"
+},
+{
+"issue": 25282,
+"id": "i25282_1",
+"area": "symbolic"
+},
+{
+"issue": 25367,
+"id": "i25367_1",
+"area": "combinatorics"
+},
+{
+"issue": 25447,
+"id": "i25447_1",
+"area": "symbolic"
+},
+{
+"issue": 25484,
+"id": "i25484_1",
+"area": "coercion"
+},
+{
+"issue": 25568,
+"id": "i25568_1",
+"area": "symbolic"
+},
+{
+"issue": 25577,
+"id": "i25577_1",
+"area": "combinatorics"
+},
+{
+"issue": 25639,
+"id": "i25639_1",
+"area": "symbolic"
+},
+{
+"issue": 25639,
+"id": "i25639_2",
+"area": "symbolic"
+},
+{
+"issue": 25662,
+"id": "i25662_1",
+"area": "combinatorics"
+},
+{
+"issue": 25709,
+"id": "i25709_1",
+"area": "coercion"
+},
+{
+"issue": 25753,
+"id": "i25753_1",
+"area": "coercion"
+},
+{
+"issue": 25762,
+"id": "i25762_1",
+"area": "polynomials"
+},
+{
+"issue": 25836,
+"id": "i25836_1",
+"area": "polynomials"
+},
+{
+"issue": 25836,
+"id": "i25836_2",
+"area": "polynomials"
+},
+{
+"issue": 25896,
+"id": "i25896_2",
+"area": "other"
+},
+{
+"issue": 25941,
+"id": "i25941_1",
+"area": "numtheory"
+},
+{
+"issue": 25944,
+"id": "i25944_1",
+"area": "numtheory"
+},
+{
+"issue": 25972,
+"id": "i25972_1",
+"area": "polynomials"
+},
+{
+"issue": 26086,
+"id": "i26086_1",
+"area": "numtheory"
+},
+{
+"issue": 26138,
+"id": "i26138_1",
+"area": "symbolic"
+},
+{
+"issue": 26155,
+"id": "i26155_1",
+"area": "coercion"
+},
+{
+"issue": 26229,
+"id": "i26229_1",
+"area": "coercion"
+},
+{
+"issue": 26229,
+"id": "i26229_2",
+"area": "coercion"
+},
+{
+"issue": 26265,
+"id": "i26265_1",
+"area": "coercion"
+},
+{
+"issue": 26292,
+"id": "i26292_1",
+"area": "combinatorics"
+},
+{
+"issue": 26297,
+"id": "i26297_1",
+"area": "symbolic"
+},
+{
+"issue": 26318,
+"id": "i26318_1",
+"area": "polynomials"
+},
+{
+"issue": 26364,
+"id": "i26364_1",
+"area": "numtheory"
+},
+{
+"issue": 26492,
+"id": "i26492_1",
+"area": "symbolic"
+},
+{
+"issue": 26492,
+"id": "i26492_2",
+"area": "symbolic"
+},
+{
+"issue": 26537,
+"id": "i26537_1",
+"area": "numtheory"
+},
+{
+"issue": 26895,
+"id": "i26895_1",
+"area": "symbolic"
+},
+{
+"issue": 27015,
+"id": "i27015_1",
+"area": "ellcurves"
+},
+{
+"issue": 27019,
+"id": "i27019_2",
+"area": "polynomials"
+},
+{
+"issue": 27111,
+"id": "i27111_1",
+"area": "numtheory"
+},
+{
+"issue": 27174,
+"id": "i27174_1",
+"area": "symbolic"
+},
+{
+"issue": 27174,
+"id": "i27174_2",
+"area": "symbolic"
+},
+{
+"issue": 27274,
+"id": "i27274_2",
+"area": "symbolic"
+},
+{
+"issue": 27280,
+"id": "i27280_2",
+"area": "other"
+},
+{
+"issue": 27364,
+"id": "i27364_1",
+"area": "coercion"
+},
+{
+"issue": 27364,
+"id": "i27364_2",
+"area": "coercion"
+},
+{
+"issue": 27792,
+"id": "i27792_1",
+"area": "symbolic"
+},
+{
+"issue": 27792,
+"id": "i27792_2",
+"area": "symbolic"
+},
+{
+"issue": 28223,
+"id": "i28223_1",
+"area": "symbolic"
+},
+{
+"issue": 28234,
+"id": "i28234_2",
+"area": "coercion"
+},
+{
+"issue": 28272,
+"id": "i28272_1",
+"area": "linalg"
+},
+{
+"issue": 28362,
+"id": "i28362_1",
+"area": "polynomials"
+},
+{
+"issue": 28390,
+"id": "i28390_1",
+"area": "symbolic"
+},
+{
+"issue": 28434,
+"id": "i28434_1",
+"area": "symbolic"
+},
+{
+"issue": 28434,
+"id": "i28434_2",
+"area": "symbolic"
+},
+{
+"issue": 28434,
+"id": "i28434_4",
+"area": "symbolic"
+},
+{
+"issue": 28434,
+"id": "i28434_5",
+"area": "symbolic"
+},
+{
+"issue": 28434,
+"id": "i28434_6",
+"area": "symbolic"
+},
+{
+"issue": 28434,
+"id": "i28434_7",
+"area": "symbolic"
+},
+{
+"issue": 28434,
+"id": "i28434_9",
+"area": "symbolic"
+},
+{
+"issue": 28460,
+"id": "i28460_1",
+"area": "numtheory"
+},
+{
+"issue": 28486,
+"id": "i28486_1",
+"area": "numtheory"
+},
+{
+"issue": 28544,
+"id": "i28544_2",
+"area": "coercion"
+},
+{
+"issue": 28552,
+"id": "i28552_1",
+"area": "numtheory"
+},
+{
+"issue": 28575,
+"id": "i28575_4",
+"area": "polynomials"
+},
+{
+"issue": 28580,
+"id": "i28580_1",
+"area": "polynomials"
+},
+{
+"issue": 28581,
+"id": "i28581_1",
+"area": "polynomials"
+},
+{
+"issue": 28581,
+"id": "i28581_2",
+"area": "polynomials"
+},
+{
+"issue": 28599,
+"id": "i28599_1",
+"area": "other"
+},
+{
+"issue": 28599,
+"id": "i28599_2",
+"area": "other"
+},
+{
+"issue": 28609,
+"id": "i28609_1",
+"area": "numtheory"
+},
+{
+"issue": 28618,
+"id": "i28618_2",
+"area": "polynomials"
+},
+{
+"issue": 28635,
+"id": "i28635_1",
+"area": "numtheory"
+},
+{
+"issue": 28638,
+"id": "i28638_1",
+"area": "symbolic"
+},
+{
+"issue": 28701,
+"id": "i28701_1",
+"area": "ellcurves"
+},
+{
+"issue": 28701,
+"id": "i28701_2",
+"area": "ellcurves"
+},
+{
+"issue": 28706,
+"id": "i28706_1",
+"area": "numtheory"
+},
+{
+"issue": 28806,
+"id": "i28806_1",
+"area": "symbolic"
+},
+{
+"issue": 28806,
+"id": "i28806_2",
+"area": "symbolic"
+},
+{
+"issue": 28912,
+"id": "i28912_1",
+"area": "symbolic"
+},
+{
+"issue": 29037,
+"id": "i29037_1",
+"area": "other"
+},
+{
+"issue": 29059,
+"id": "i29059_1",
+"area": "symbolic"
+},
+{
+"issue": 29059,
+"id": "i29059_3",
+"area": "symbolic"
+},
+{
+"issue": 29101,
+"id": "i29101_1",
+"area": "other"
+},
+{
+"issue": 29142,
+"id": "i29142_1",
+"area": "symbolic"
+},
+{
+"issue": 29177,
+"id": "i29177_1",
+"area": "linalg"
+},
+{
+"issue": 29210,
+"id": "i29210_1",
+"area": "other"
+},
+{
+"issue": 29212,
+"id": "i29212_1",
+"area": "symbolic"
+},
+{
+"issue": 29212,
+"id": "i29212_2",
+"area": "symbolic"
+},
+{
+"issue": 29218,
+"id": "i29218_1",
+"area": "linalg"
+},
+{
+"issue": 29374,
+"id": "i29374_1",
+"area": "coercion"
+},
+{
+"issue": 29374,
+"id": "i29374_2",
+"area": "coercion"
+},
+{
+"issue": 29691,
+"id": "i29691_1",
+"area": "ellcurves"
+},
+{
+"issue": 29783,
+"id": "i29783_1",
+"area": "symbolic"
+},
+{
+"issue": 29802,
+"id": "i29802_1",
+"area": "other"
+},
+{
+"issue": 29938,
+"id": "i29938_1",
+"area": "symbolic"
+},
+{
+"issue": 30056,
+"id": "i30056_1",
+"area": "numtheory"
+},
+{
+"issue": 30059,
+"id": "i30059_1",
+"area": "symbolic"
+},
+{
+"issue": 30083,
+"id": "i30083_1",
+"area": "coercion"
+},
+{
+"issue": 30171,
+"id": "i30171_1",
+"area": "polynomials"
+},
+{
+"issue": 30192,
+"id": "i30192_1",
+"area": "coercion"
+},
+{
+"issue": 30326,
+"id": "i30326_1",
+"area": "symbolic"
+},
+{
+"issue": 30373,
+"id": "i30373_1",
+"area": "linalg"
+},
+{
+"issue": 30373,
+"id": "i30373_2",
+"area": "linalg"
+},
+{
+"issue": 30373,
+"id": "i30373_3",
+"area": "linalg"
+},
+{
+"issue": 30373,
+"id": "i30373_4",
+"area": "linalg"
+},
+{
+"issue": 30373,
+"id": "i30373_5",
+"area": "linalg"
+},
+{
+"issue": 30385,
+"id": "i30385_1",
+"area": "linalg"
+},
+{
+"issue": 30385,
+"id": "i30385_2",
+"area": "linalg"
+},
+{
+"issue": 30421,
+"id": "i30421_1",
+"area": "coercion"
+},
+{
+"issue": 30434,
+"id": "i30434_1",
+"area": "symbolic"
+},
+{
+"issue": 30521,
+"id": "i30521_1",
+"area": "numtheory"
+},
+{
+"issue": 30584,
+"id": "i30584_1",
+"area": "symbolic"
+},
+{
+"issue": 30696,
+"id": "i30696_1",
+"area": "symbolic"
+},
+{
+"issue": 30816,
+"id": "i30816_1",
+"area": "symbolic"
+},
+{
+"issue": 30853,
+"id": "i30853_1",
+"area": "symbolic"
+},
+{
+"issue": 31086,
+"id": "i31086_1",
+"area": "linalg"
+},
+{
+"issue": 31105,
+"id": "i31105_1",
+"area": "polynomials"
+},
+{
+"issue": 31105,
+"id": "i31105_2",
+"area": "polynomials"
+},
+{
+"issue": 31188,
+"id": "i31188_1",
+"area": "other"
+},
+{
+"issue": 31198,
+"id": "i31198_1",
+"area": "polynomials"
+},
+{
+"issue": 31198,
+"id": "i31198_3",
+"area": "polynomials"
+},
+{
+"issue": 31217,
+"id": "i31217_1",
+"area": "polynomials"
+},
+{
+"issue": 31247,
+"id": "i31247_1",
+"area": "coercion"
+},
+{
+"issue": 31247,
+"id": "i31247_2",
+"area": "coercion"
+},
+{
+"issue": 31282,
+"id": "i31282_1",
+"area": "symbolic"
+},
+{
+"issue": 31316,
+"id": "i31316_1",
+"area": "other"
+},
+{
+"issue": 31435,
+"id": "i31435_1",
+"area": "linalg"
+},
+{
+"issue": 31437,
+"id": "i31437_1",
+"area": "polynomials"
+},
+{
+"issue": 31437,
+"id": "i31437_2",
+"area": "polynomials"
+},
+{
+"issue": 31508,
+"id": "i31508_1",
+"area": "combinatorics"
+},
+{
+"issue": 31544,
+"id": "i31544_1",
+"area": "numtheory"
+},
+{
+"issue": 31557,
+"id": "i31557_1",
+"area": "symbolic"
+},
+{
+"issue": 31557,
+"id": "i31557_2",
+"area": "symbolic"
+},
+{
+"issue": 31604,
+"id": "i31604_1",
+"area": "numtheory"
+},
+{
+"issue": 31652,
+"id": "i31652_1",
+"area": "other"
+},
+{
+"issue": 31713,
+"id": "i31713_1",
+"area": "coercion"
+},
+{
+"issue": 31783,
+"id": "i31783_1",
+"area": "polynomials"
+},
+{
+"issue": 31812,
+"id": "i31812_1",
+"area": "plotting"
+},
+{
+"issue": 31844,
+"id": "i31844_1",
+"area": "symbolic"
+},
+{
+"issue": 31884,
+"id": "i31884_1",
+"area": "symbolic"
+},
+{
+"issue": 31884,
+"id": "i31884_2",
+"area": "symbolic"
+},
+{
+"issue": 31932,
+"id": "i31932_1",
+"area": "symbolic"
+},
+{
+"issue": 31989,
+"id": "i31989_1",
+"area": "polynomials"
+},
+{
+"issue": 32023,
+"id": "i32023_1",
+"area": "symbolic"
+},
+{
+"issue": 32111,
+"id": "i32111_1",
+"area": "numtheory"
+},
+{
+"issue": 32127,
+"id": "i32127_1",
+"area": "numtheory"
+},
+{
+"issue": 32184,
+"id": "i32184_1",
+"area": "symbolic"
+},
+{
+"issue": 32232,
+"id": "i32232_1",
+"area": "symbolic"
+},
+{
+"issue": 32255,
+"id": "i32255_1",
+"area": "symbolic"
+},
+{
+"issue": 32256,
+"id": "i32256_2",
+"area": "symbolic"
+},
+{
+"issue": 32259,
+"id": "i32259_2",
+"area": "symbolic"
+},
+{
+"issue": 32285,
+"id": "i32285_1",
+"area": "polynomials"
+},
+{
+"issue": 32286,
+"id": "i32286_1",
+"area": "polynomials"
+},
+{
+"issue": 32286,
+"id": "i32286_2",
+"area": "polynomials"
+},
+{
+"issue": 32327,
+"id": "i32327_2",
+"area": "polynomials"
+},
+{
+"issue": 32327,
+"id": "i32327_3",
+"area": "polynomials"
+},
+{
+"issue": 32327,
+"id": "i32327_4",
+"area": "polynomials"
+},
+{
+"issue": 32394,
+"id": "i32394_1",
+"area": "symbolic"
+},
+{
+"issue": 32452,
+"id": "i32452_1",
+"area": "symbolic"
+},
+{
+"issue": 32484,
+"id": "i32484_1",
+"area": "ellcurves"
+},
+{
+"issue": 32787,
+"id": "i32787_1",
+"area": "linalg"
+},
+{
+"issue": 32963,
+"id": "i32963_1",
+"area": "coercion"
+},
+{
+"issue": 32963,
+"id": "i32963_2",
+"area": "coercion"
+},
+{
+"issue": 32983,
+"id": "i32983_1",
+"area": "numtheory"
+},
+{
+"issue": 32983,
+"id": "i32983_2",
+"area": "numtheory"
+},
+{
+"issue": 33126,
+"id": "i33126_1",
+"area": "symbolic"
+},
+{
+"issue": 33126,
+"id": "i33126_2",
+"area": "symbolic"
+},
+{
+"issue": 33242,
+"id": "i33242_1",
+"area": "polynomials"
+},
+{
+"issue": 33499,
+"id": "i33499_1",
+"area": "polynomials"
+},
+{
+"issue": 33509,
+"id": "i33509_1",
+"area": "symbolic"
+},
+{
+"issue": 33614,
+"id": "i33614_1",
+"area": "polynomials"
+},
+{
+"issue": 33622,
+"id": "i33622_1",
+"area": "ellcurves"
+},
+{
+"issue": 33681,
+"id": "i33681_1",
+"area": "other"
+},
+{
+"issue": 33692,
+"id": "i33692_1",
+"area": "coercion"
+},
+{
+"issue": 33698,
+"id": "i33698_1",
+"area": "symbolic"
+},
+{
+"issue": 33698,
+"id": "i33698_2",
+"area": "symbolic"
+},
+{
+"issue": 33807,
+"id": "i33807_1",
+"area": "numtheory"
+},
+{
+"issue": 33938,
+"id": "i33938_1",
+"area": "other"
+},
+{
+"issue": 33982,
+"id": "i33982_1",
+"area": "polynomials"
+},
+{
+"issue": 33997,
+"id": "i33997_1",
+"area": "combinatorics"
+},
+{
+"issue": 34024,
+"id": "i34024_1",
+"area": "polynomials"
+},
+{
+"issue": 34024,
+"id": "i34024_2",
+"area": "polynomials"
+},
+{
+"issue": 34028,
+"id": "i34028_1",
+"area": "symbolic"
+},
+{
+"issue": 34438,
+"id": "i34438_1",
+"area": "numtheory"
+},
+{
+"issue": 34476,
+"id": "i34476_1",
+"area": "linalg"
+},
+{
+"issue": 34481,
+"id": "i34481_1",
+"area": "numtheory"
+},
+{
+"issue": 34481,
+"id": "i34481_2",
+"area": "numtheory"
+},
+{
+"issue": 34757,
+"id": "i34757_1",
+"area": "symbolic"
+},
+{
+"issue": 34907,
+"id": "i34907_1",
+"area": "polynomials"
+},
+{
+"issue": 34907,
+"id": "i34907_2",
+"area": "polynomials"
+},
+{
+"issue": 34939,
+"id": "i34939_1",
+"area": "combinatorics"
+},
+{
+"issue": 34939,
+"id": "i34939_2",
+"area": "combinatorics"
+},
+{
+"issue": 34969,
+"id": "i34969_1",
+"area": "combinatorics"
+},
+{
+"issue": 34969,
+"id": "i34969_2",
+"area": "combinatorics"
+},
+{
+"issue": 34969,
+"id": "i34969_3",
+"area": "combinatorics"
+},
+{
+"issue": 34969,
+"id": "i34969_4",
+"area": "combinatorics"
+},
+{
+"issue": 34969,
+"id": "i34969_5",
+"area": "combinatorics"
+},
+{
+"issue": 35047,
+"id": "i35047_1",
+"area": "coercion"
+},
+{
+"issue": 35154,
+"id": "i35154_1",
+"area": "polynomials"
+},
+{
+"issue": 35227,
+"id": "i35227_2",
+"area": "combinatorics"
+},
+{
+"issue": 35428,
+"id": "i35428_1",
+"area": "polynomials"
+},
+{
+"issue": 35428,
+"id": "i35428_2",
+"area": "polynomials"
+},
+{
+"issue": 35613,
+"id": "i35613_1",
+"area": "numtheory"
+},
+{
+"issue": 35616,
+"id": "i35616_1",
+"area": "ellcurves"
+},
+{
+"issue": 35693,
+"id": "i35693_1",
+"area": "linalg"
+},
+{
+"issue": 35693,
+"id": "i35693_4",
+"area": "linalg"
+},
+{
+"issue": 35883,
+"id": "i35883_1",
+"area": "symbolic"
+},
+{
+"issue": 36091,
+"id": "i36091_1",
+"area": "symbolic"
+},
+{
+"issue": 36091,
+"id": "i36091_2",
+"area": "symbolic"
+},
+{
+"issue": 36091,
+"id": "i36091_3",
+"area": "symbolic"
+},
+{
+"issue": 36189,
+"id": "i36189_1",
+"area": "ellcurves"
+},
+{
+"issue": 36222,
+"id": "i36222_1",
+"area": "symbolic"
+},
+{
+"issue": 36287,
+"id": "i36287_1",
+"area": "combinatorics"
+},
+{
+"issue": 36406,
+"id": "i36406_1",
+"area": "polynomials"
+},
+{
+"issue": 36410,
+"id": "i36410_1",
+"area": "symbolic"
+},
+{
+"issue": 36441,
+"id": "i36441_1",
+"area": "groups"
+},
+{
+"issue": 36458,
+"id": "i36458_1",
+"area": "polynomials"
+},
+{
+"issue": 36458,
+"id": "i36458_3",
+"area": "polynomials"
+},
+{
+"issue": 36575,
+"id": "i36575_1",
+"area": "polynomials"
+},
+{
+"issue": 37167,
+"id": "i37167_1",
+"area": "other"
+},
+{
+"issue": 37427,
+"id": "i37427_1",
+"area": "ellcurves"
+},
+{
+"issue": 37480,
+"id": "i37480_1",
+"area": "linalg"
+},
+{
+"issue": 37544,
+"id": "i37544_1",
+"area": "polynomials"
+},
+{
+"issue": 37565,
+"id": "i37565_1",
+"area": "combinatorics"
+},
+{
+"issue": 37633,
+"id": "i37633_1",
+"area": "polynomials"
+},
+{
+"issue": 37730,
+"id": "i37730_1",
+"area": "ellcurves"
+},
+{
+"issue": 37730,
+"id": "i37730_2",
+"area": "ellcurves"
+},
+{
+"issue": 37730,
+"id": "i37730_3",
+"area": "ellcurves"
+},
+{
+"issue": 37969,
+"id": "i37969_1",
+"area": "symbolic"
+},
+{
+"issue": 38383,
+"id": "i38383_1",
+"area": "polynomials"
+},
+{
+"issue": 38403,
+"id": "i38403_1",
+"area": "numtheory"
+},
+{
+"issue": 38413,
+"id": "i38413_1",
+"area": "polynomials"
+},
+{
+"issue": 38526,
+"id": "i38526_1",
+"area": "combinatorics"
+},
+{
+"issue": 38746,
+"id": "i38746_1",
+"area": "linalg"
+},
+{
+"issue": 38768,
+"id": "i38768_1",
+"area": "combinatorics"
+},
+{
+"issue": 38768,
+"id": "i38768_2",
+"area": "combinatorics"
+},
+{
+"issue": 38768,
+"id": "i38768_3",
+"area": "combinatorics"
+},
+{
+"issue": 38768,
+"id": "i38768_4",
+"area": "combinatorics"
+},
+{
+"issue": 38868,
+"id": "i38868_1",
+"area": "symbolic"
+},
+{
+"issue": 38971,
+"id": "i38971_1",
+"area": "symbolic"
+},
+{
+"issue": 38988,
+"id": "i38988_1",
+"area": "other"
+},
+{
+"issue": 39126,
+"id": "i39126_1",
+"area": "polynomials"
+},
+{
+"issue": 39126,
+"id": "i39126_3",
+"area": "polynomials"
+},
+{
+"issue": 39126,
+"id": "i39126_4",
+"area": "polynomials"
+},
+{
+"issue": 39345,
+"id": "i39345_1",
+"area": "numtheory"
+},
+{
+"issue": 39350,
+"id": "i39350_1",
+"area": "polynomials"
+},
+{
+"issue": 39350,
+"id": "i39350_2",
+"area": "polynomials"
+},
+{
+"issue": 39372,
+"id": "i39372_1",
+"area": "numtheory"
+},
+{
+"issue": 39406,
+"id": "i39406_1",
+"area": "polynomials"
+},
+{
+"issue": 39411,
+"id": "i39411_2",
+"area": "combinatorics"
+},
+{
+"issue": 39447,
+"id": "i39447_1",
+"area": "other"
+},
+{
+"issue": 39840,
+"id": "i39840_1",
+"area": "symbolic"
+},
+{
+"issue": 39890,
+"id": "i39890_1",
+"area": "groups"
+},
+{
+"issue": 39893,
+"id": "i39893_1",
+"area": "groups"
+},
+{
+"issue": 40399,
+"id": "i40399_1",
+"area": "polynomials"
+},
+{
+"issue": 40399,
+"id": "i40399_2",
+"area": "polynomials"
+},
+{
+"issue": 40418,
+"id": "i40418_1",
+"area": "symbolic"
+},
+{
+"issue": 40418,
+"id": "i40418_2",
+"area": "symbolic"
+},
+{
+"issue": 40499,
+"id": "i40499_1",
+"area": "other"
+},
+{
+"issue": 40499,
+"id": "i40499_2",
+"area": "other"
+},
+{
+"issue": 40525,
+"id": "i40525_1",
+"area": "other"
+},
+{
+"issue": 41704,
+"id": "i41704_1",
+"area": "symbolic"
+},
+{
+"issue": 42033,
+"id": "i42033_2",
+"area": "other"
+},
+{
+"issue": 42033,
+"id": "i42033_3",
+"area": "other"
+},
+{
+"issue": 42531,
+"id": "i42531_2",
+"area": "other"
+},
+{
+"issue": 42789,
+"id": "i42789_1",
+"area": "ellcurves"
+},
+{
+"issue": 42789,
+"id": "i42789_2",
+"area": "ellcurves"
+},
+{
+"issue": 42951,
+"id": "i42951_1",
+"area": "other"
+},
+{
+"issue": 43212,
+"id": "i43212_1",
+"area": "coercion"
+},
+{
+"issue": 43288,
+"id": "i43288_1",
+"area": "combinatorics"
+},
+{
+"issue": 43295,
+"id": "i43295_1",
+"area": "other"
+},
+{
+"issue": 43324,
+"id": "i43324_1",
+"area": "polynomials"
+},
+{
+"issue": 43342,
+"id": "i43342_1",
+"area": "combinatorics"
+},
+{
+"issue": 43361,
+"id": "i43361_1",
+"area": "ellcurves"
+},
+{
+"issue": 43361,
+"id": "i43361_2",
+"area": "ellcurves"
+},
+{
+"issue": 43361,
+"id": "i43361_3",
+"area": "ellcurves"
+},
+{
+"issue": 43362,
+"id": "i43362_1",
+"area": "ellcurves"
+},
+{
+"issue": 43362,
+"id": "i43362_2",
+"area": "ellcurves"
+},
+{
+"issue": 43362,
+"id": "i43362_3",
+"area": "ellcurves"
+}
+],
+"fixed_in_sage": [
+{
+"issue": 4795,
+"id": "i4795_1",
+"area": "numtheory"
+},
+{
+"issue": 5075,
+"id": "i5075_2",
+"area": "polynomials"
+},
+{
+"issue": 6473,
+"id": "i6473_1",
+"area": "polynomials"
+},
+{
+"issue": 6480,
+"id": "i6480_1",
+"area": "symbolic"
+},
+{
+"issue": 6862,
+"id": "i6862_2",
+"area": "symbolic"
+},
+{
+"issue": 8040,
+"id": "i8040_1",
+"area": "coercion"
+},
+{
+"issue": 8072,
+"id": "i8072_1",
+"area": "linalg"
+},
+{
+"issue": 8139,
+"id": "i8139_1",
+"area": "combinatorics"
+},
+{
+"issue": 8252,
+"id": "i8252_1",
+"area": "numtheory"
+},
+{
+"issue": 8340,
+"id": "i8340_1",
+"area": "numtheory"
+},
+{
+"issue": 8530,
+"id": "i8530_1",
+"area": "ellcurves"
+},
+{
+"issue": 8857,
+"id": "i8857_1",
+"area": "coercion"
+},
+{
+"issue": 8873,
+"id": "i8873_1",
+"area": "coercion"
+},
+{
+"issue": 9548,
+"id": "i9548_1",
+"area": "polynomials"
+},
+{
+"issue": 9555,
+"id": "i9555_1",
+"area": "symbolic"
+},
+{
+"issue": 9555,
+"id": "i9555_2",
+"area": "symbolic"
+},
+{
+"issue": 9555,
+"id": "i9555_3",
+"area": "symbolic"
+},
+{
+"issue": 9611,
+"id": "i9611_1",
+"area": "plotting"
+},
+{
+"issue": 9935,
+"id": "i9935_2",
+"area": "symbolic"
+},
+{
+"issue": 10069,
+"id": "i10069_1",
+"area": "symbolic"
+},
+{
+"issue": 10073,
+"id": "i10073_1",
+"area": "symbolic"
+},
+{
+"issue": 10117,
+"id": "i10117_1",
+"area": "other"
+},
+{
+"issue": 10117,
+"id": "i10117_2",
+"area": "other"
+},
+{
+"issue": 10169,
+"id": "i10169_2",
+"area": "symbolic"
+},
+{
+"issue": 10311,
+"id": "i10311_1",
+"area": "symbolic"
+},
+{
+"issue": 10474,
+"id": "i10474_1",
+"area": "other"
+},
+{
+"issue": 10698,
+"id": "i10698_1",
+"area": "numtheory"
+},
+{
+"issue": 10708,
+"id": "i10708_1",
+"area": "polynomials"
+},
+{
+"issue": 10897,
+"id": "i10897_1",
+"area": "symbolic"
+},
+{
+"issue": 10982,
+"id": "i10982_1",
+"area": "symbolic"
+},
+{
+"issue": 11394,
+"id": "i11394_1",
+"area": "ellcurves"
+},
+{
+"issue": 11493,
+"id": "i11493_1",
+"area": "symbolic"
+},
+{
+"issue": 11612,
+"id": "i11612_1",
+"area": "linalg"
+},
+{
+"issue": 11643,
+"id": "i11643_1",
+"area": "other"
+},
+{
+"issue": 11858,
+"id": "i11858_1",
+"area": "polynomials"
+},
+{
+"issue": 11860,
+"id": "i11860_1",
+"area": "polynomials"
+},
+{
+"issue": 11983,
+"id": "i11983_1",
+"area": "polynomials"
+},
+{
+"issue": 12145,
+"id": "i12145_1",
+"area": "symbolic"
+},
+{
+"issue": 12145,
+"id": "i12145_2",
+"area": "symbolic"
+},
+{
+"issue": 12152,
+"id": "i12152_1",
+"area": "symbolic"
+},
+{
+"issue": 12160,
+"id": "i12160_1",
+"area": "coercion"
+},
+{
+"issue": 12179,
+"id": "i12179_1",
+"area": "coercion"
+},
+{
+"issue": 12300,
+"id": "i12300_1",
+"area": "other"
+},
+{
+"issue": 12514,
+"id": "i12514_1",
+"area": "linalg"
+},
+{
+"issue": 12514,
+"id": "i12514_3",
+"area": "linalg"
+},
+{
+"issue": 12683,
+"id": "i12683_1",
+"area": "coercion"
+},
+{
+"issue": 12715,
+"id": "i12715_1",
+"area": "coercion"
+},
+{
+"issue": 12809,
+"id": "i12809_1",
+"area": "symbolic"
+},
+{
+"issue": 12979,
+"id": "i12979_2",
+"area": "other"
+},
+{
+"issue": 13071,
+"id": "i13071_1",
+"area": "symbolic"
+},
+{
+"issue": 13153,
+"id": "i13153_1",
+"area": "polynomials"
+},
+{
+"issue": 13227,
+"id": "i13227_1",
+"area": "polynomials"
+},
+{
+"issue": 13345,
+"id": "i13345_1",
+"area": "polynomials"
+},
+{
+"issue": 13439,
+"id": "i13439_1",
+"area": "numtheory"
+},
+{
+"issue": 13662,
+"id": "i13662_1",
+"area": "numtheory"
+},
+{
+"issue": 13662,
+"id": "i13662_2",
+"area": "numtheory"
+},
+{
+"issue": 13662,
+"id": "i13662_3",
+"area": "numtheory"
+},
+{
+"issue": 13776,
+"id": "i13776_1",
+"area": "combinatorics"
+},
+{
+"issue": 13811,
+"id": "i13811_1",
+"area": "other"
+},
+{
+"issue": 13853,
+"id": "i13853_1",
+"area": "linalg"
+},
+{
+"issue": 13853,
+"id": "i13853_2",
+"area": "linalg"
+},
+{
+"issue": 13980,
+"id": "i13980_1",
+"area": "coercion"
+},
+{
+"issue": 14088,
+"id": "i14088_1",
+"area": "coercion"
+},
+{
+"issue": 14274,
+"id": "i14274_1",
+"area": "symbolic"
+},
+{
+"issue": 14277,
+"id": "i14277_1",
+"area": "symbolic"
+},
+{
+"issue": 14293,
+"id": "i14293_1",
+"area": "groups"
+},
+{
+"issue": 14420,
+"id": "i14420_1",
+"area": "combinatorics"
+},
+{
+"issue": 14590,
+"id": "i14590_1",
+"area": "symbolic"
+},
+{
+"issue": 14624,
+"id": "i14624_1",
+"area": "polynomials"
+},
+{
+"issue": 14693,
+"id": "i14693_1",
+"area": "symbolic"
+},
+{
+"issue": 14738,
+"id": "i14738_1",
+"area": "symbolic"
+},
+{
+"issue": 14738,
+"id": "i14738_2",
+"area": "symbolic"
+},
+{
+"issue": 14743,
+"id": "i14743_1",
+"area": "symbolic"
+},
+{
+"issue": 14743,
+"id": "i14743_2",
+"area": "symbolic"
+},
+{
+"issue": 14836,
+"id": "i14836_1",
+"area": "coercion"
+},
+{
+"issue": 14972,
+"id": "i14972_2",
+"area": "linalg"
+},
+{
+"issue": 14976,
+"id": "i14976_1",
+"area": "symbolic"
+},
+{
+"issue": 15006,
+"id": "i15006_1",
+"area": "other"
+},
+{
+"issue": 15115,
+"id": "i15115_1",
+"area": "ellcurves"
+},
+{
+"issue": 15260,
+"id": "i15260_1",
+"area": "coercion"
+},
+{
+"issue": 15325,
+"id": "i15325_1",
+"area": "combinatorics"
+},
+{
+"issue": 15395,
+"id": "i15395_3",
+"area": "symbolic"
+},
+{
+"issue": 15487,
+"id": "i15487_1",
+"area": "symbolic"
+},
+{
+"issue": 15565,
+"id": "i15565_1",
+"area": "linalg"
+},
+{
+"issue": 15647,
+"id": "i15647_1",
+"area": "coercion"
+},
+{
+"issue": 15733,
+"id": "i15733_1",
+"area": "symbolic"
+},
+{
+"issue": 15733,
+"id": "i15733_2",
+"area": "symbolic"
+},
+{
+"issue": 15830,
+"id": "i15830_1",
+"area": "symbolic"
+},
+{
+"issue": 15865,
+"id": "i15865_1",
+"area": "polynomials"
+},
+{
+"issue": 15867,
+"id": "i15867_1",
+"area": "polynomials"
+},
+{
+"issue": 15954,
+"id": "i15954_1",
+"area": "coercion"
+},
+{
+"issue": 16342,
+"id": "i16342_1",
+"area": "numtheory"
+},
+{
+"issue": 16584,
+"id": "i16584_1",
+"area": "coercion"
+},
+{
+"issue": 16586,
+"id": "i16586_1",
+"area": "numtheory"
+},
+{
+"issue": 16748,
+"id": "i16748_1",
+"area": "combinatorics"
+},
+{
+"issue": 16769,
+"id": "i16769_1",
+"area": "coercion"
+},
+{
+"issue": 16793,
+"id": "i16793_1",
+"area": "symbolic"
+},
+{
+"issue": 16848,
+"id": "i16848_1",
+"area": "polynomials"
+},
+{
+"issue": 16848,
+"id": "i16848_2",
+"area": "polynomials"
+},
+{
+"issue": 17109,
+"id": "i17109_2",
+"area": "symbolic"
+},
+{
+"issue": 17116,
+"id": "i17116_1",
+"area": "numtheory"
+},
+{
+"issue": 17177,
+"id": "i17177_1",
+"area": "polynomials"
+},
+{
+"issue": 17197,
+"id": "i17197_1",
+"area": "numtheory"
+},
+{
+"issue": 17197,
+"id": "i17197_2",
+"area": "numtheory"
+},
+{
+"issue": 17197,
+"id": "i17197_4",
+"area": "numtheory"
+},
+{
+"issue": 17400,
+"id": "i17400_1",
+"area": "symbolic"
+},
+{
+"issue": 17428,
+"id": "i17428_1",
+"area": "symbolic"
+},
+{
+"issue": 17504,
+"id": "i17504_1",
+"area": "symbolic"
+},
+{
+"issue": 17608,
+"id": "i17608_1",
+"area": "symbolic"
+},
+{
+"issue": 17620,
+"id": "i17620_1",
+"area": "groups"
+},
+{
+"issue": 17764,
+"id": "i17764_1",
+"area": "other"
+},
+{
+"issue": 17825,
+"id": "i17825_1",
+"area": "coercion"
+},
+{
+"issue": 17891,
+"id": "i17891_3",
+"area": "other"
+},
+{
+"issue": 17892,
+"id": "i17892_1",
+"area": "symbolic"
+},
+{
+"issue": 17903,
+"id": "i17903_1",
+"area": "ellcurves"
+},
+{
+"issue": 18006,
+"id": "i18006_1",
+"area": "symbolic"
+},
+{
+"issue": 18071,
+"id": "i18071_2",
+"area": "linalg"
+},
+{
+"issue": 18106,
+"id": "i18106_1",
+"area": "numtheory"
+},
+{
+"issue": 18111,
+"id": "i18111_2",
+"area": "polynomials"
+},
+{
+"issue": 18400,
+"id": "i18400_1",
+"area": "ellcurves"
+},
+{
+"issue": 18462,
+"id": "i18462_1",
+"area": "groups"
+},
+{
+"issue": 18520,
+"id": "i18520_1",
+"area": "linalg"
+},
+{
+"issue": 18614,
+"id": "i18614_2",
+"area": "numtheory"
+},
+{
+"issue": 18639,
+"id": "i18639_1",
+"area": "numtheory"
+},
+{
+"issue": 18821,
+"id": "i18821_1",
+"area": "symbolic"
+},
+{
+"issue": 18822,
+"id": "i18822_1",
+"area": "symbolic"
+},
+{
+"issue": 18849,
+"id": "i18849_1",
+"area": "coercion"
+},
+{
+"issue": 18902,
+"id": "i18902_1",
+"area": "symbolic"
+},
+{
+"issue": 19087,
+"id": "i19087_1",
+"area": "plotting"
+},
+{
+"issue": 19130,
+"id": "i19130_3",
+"area": "polynomials"
+},
+{
+"issue": 19365,
+"id": "i19365_1",
+"area": "other"
+},
+{
+"issue": 19375,
+"id": "i19375_1",
+"area": "coercion"
+},
+{
+"issue": 19411,
+"id": "i19411_1",
+"area": "symbolic"
+},
+{
+"issue": 19523,
+"id": "i19523_1",
+"area": "other"
+},
+{
+"issue": 19669,
+"id": "i19669_1",
+"area": "coercion"
+},
+{
+"issue": 19947,
+"id": "i19947_1",
+"area": "symbolic"
+},
+{
+"issue": 19965,
+"id": "i19965_1",
+"area": "symbolic"
+},
+{
+"issue": 19995,
+"id": "i19995_1",
+"area": "symbolic"
+},
+{
+"issue": 19998,
+"id": "i19998_1",
+"area": "symbolic"
+},
+{
+"issue": 19998,
+"id": "i19998_2",
+"area": "symbolic"
+},
+{
+"issue": 20076,
+"id": "i20076_1",
+"area": "symbolic"
+},
+{
+"issue": 20097,
+"id": "i20097_1",
+"area": "symbolic"
+},
+{
+"issue": 20105,
+"id": "i20105_1",
+"area": "symbolic"
+},
+{
+"issue": 20261,
+"id": "i20261_1",
+"area": "coercion"
+},
+{
+"issue": 20282,
+"id": "i20282_2",
+"area": "polynomials"
+},
+{
+"issue": 20436,
+"id": "i20436_1",
+"area": "symbolic"
+},
+{
+"issue": 20493,
+"id": "i20493_3",
+"area": "linalg"
+},
+{
+"issue": 20722,
+"id": "i20722_1",
+"area": "polynomials"
+},
+{
+"issue": 20743,
+"id": "i20743_1",
+"area": "coercion"
+},
+{
+"issue": 20919,
+"id": "i20919_2",
+"area": "other"
+},
+{
+"issue": 21009,
+"id": "i21009_1",
+"area": "symbolic"
+},
+{
+"issue": 21057,
+"id": "i21057_1",
+"area": "symbolic"
+},
+{
+"issue": 21307,
+"id": "i21307_1",
+"area": "symbolic"
+},
+{
+"issue": 21317,
+"id": "i21317_1",
+"area": "linalg"
+},
+{
+"issue": 21387,
+"id": "i21387_1",
+"area": "combinatorics"
+},
+{
+"issue": 21440,
+"id": "i21440_1",
+"area": "symbolic"
+},
+{
+"issue": 21617,
+"id": "i21617_1",
+"area": "numtheory"
+},
+{
+"issue": 21629,
+"id": "i21629_1",
+"area": "linalg"
+},
+{
+"issue": 21629,
+"id": "i21629_2",
+"area": "linalg"
+},
+{
+"issue": 21665,
+"id": "i21665_1",
+"area": "symbolic"
+},
+{
+"issue": 21788,
+"id": "i21788_3",
+"area": "symbolic"
+},
+{
+"issue": 21794,
+"id": "i21794_1",
+"area": "groups"
+},
+{
+"issue": 21862,
+"id": "i21862_3",
+"area": "symbolic"
+},
+{
+"issue": 21862,
+"id": "i21862_4",
+"area": "symbolic"
+},
+{
+"issue": 21897,
+"id": "i21897_2",
+"area": "polynomials"
+},
+{
+"issue": 22018,
+"id": "i22018_1",
+"area": "symbolic"
+},
+{
+"issue": 22184,
+"id": "i22184_1",
+"area": "combinatorics"
+},
+{
+"issue": 22204,
+"id": "i22204_1",
+"area": "symbolic"
+},
+{
+"issue": 22237,
+"id": "i22237_1",
+"area": "polynomials"
+},
+{
+"issue": 22237,
+"id": "i22237_2",
+"area": "polynomials"
+},
+{
+"issue": 22314,
+"id": "i22314_2",
+"area": "symbolic"
+},
+{
+"issue": 22361,
+"id": "i22361_1",
+"area": "combinatorics"
+},
+{
+"issue": 22374,
+"id": "i22374_1",
+"area": "combinatorics"
+},
+{
+"issue": 22381,
+"id": "i22381_1",
+"area": "combinatorics"
+},
+{
+"issue": 22395,
+"id": "i22395_1",
+"area": "symbolic"
+},
+{
+"issue": 22395,
+"id": "i22395_2",
+"area": "symbolic"
+},
+{
+"issue": 22399,
+"id": "i22399_1",
+"area": "symbolic"
+},
+{
+"issue": 22399,
+"id": "i22399_2",
+"area": "symbolic"
+},
+{
+"issue": 22401,
+"id": "i22401_1",
+"area": "symbolic"
+},
+{
+"issue": 22414,
+"id": "i22414_2",
+"area": "symbolic"
+},
+{
+"issue": 22763,
+"id": "i22763_1",
+"area": "symbolic"
+},
+{
+"issue": 22834,
+"id": "i22834_1",
+"area": "coercion"
+},
+{
+"issue": 23260,
+"id": "i23260_1",
+"area": "linalg"
+},
+{
+"issue": 23274,
+"id": "i23274_1",
+"area": "numtheory"
+},
+{
+"issue": 23304,
+"id": "i23304_1",
+"area": "symbolic"
+},
+{
+"issue": 23576,
+"id": "i23576_2",
+"area": "linalg"
+},
+{
+"issue": 23715,
+"id": "i23715_1",
+"area": "linalg"
+},
+{
+"issue": 23906,
+"id": "i23906_1",
+"area": "coercion"
+},
+{
+"issue": 23964,
+"id": "i23964_1",
+"area": "symbolic"
+},
+{
+"issue": 23964,
+"id": "i23964_2",
+"area": "symbolic"
+},
+{
+"issue": 23971,
+"id": "i23971_1",
+"area": "numtheory"
+},
+{
+"issue": 24000,
+"id": "i24000_1",
+"area": "combinatorics"
+},
+{
+"issue": 24031,
+"id": "i24031_1",
+"area": "coercion"
+},
+{
+"issue": 24193,
+"id": "i24193_1",
+"area": "numtheory"
+},
+{
+"issue": 24211,
+"id": "i24211_2",
+"area": "symbolic"
+},
+{
+"issue": 24296,
+"id": "i24296_1",
+"area": "coercion"
+},
+{
+"issue": 24299,
+"id": "i24299_1",
+"area": "symbolic"
+},
+{
+"issue": 24299,
+"id": "i24299_2",
+"area": "symbolic"
+},
+{
+"issue": 24730,
+"id": "i24730_1",
+"area": "symbolic"
+},
+{
+"issue": 24866,
+"id": "i24866_1",
+"area": "other"
+},
+{
+"issue": 24928,
+"id": "i24928_3",
+"area": "coercion"
+},
+{
+"issue": 24950,
+"id": "i24950_1",
+"area": "polynomials"
+},
+{
+"issue": 24950,
+"id": "i24950_2",
+"area": "polynomials"
+},
+{
+"issue": 24965,
+"id": "i24965_4",
+"area": "polynomials"
+},
+{
+"issue": 25340,
+"id": "i25340_1",
+"area": "symbolic"
+},
+{
+"issue": 25340,
+"id": "i25340_2",
+"area": "symbolic"
+},
+{
+"issue": 25340,
+"id": "i25340_3",
+"area": "symbolic"
+},
+{
+"issue": 25520,
+"id": "i25520_1",
+"area": "symbolic"
+},
+{
+"issue": 25527,
+"id": "i25527_1",
+"area": "coercion"
+},
+{
+"issue": 25575,
+"id": "i25575_1",
+"area": "combinatorics"
+},
+{
+"issue": 25762,
+"id": "i25762_2",
+"area": "polynomials"
+},
+{
+"issue": 25798,
+"id": "i25798_1",
+"area": "other"
+},
+{
+"issue": 25801,
+"id": "i25801_1",
+"area": "combinatorics"
+},
+{
+"issue": 25896,
+"id": "i25896_1",
+"area": "other"
+},
+{
+"issue": 26149,
+"id": "i26149_1",
+"area": "coercion"
+},
+{
+"issue": 26297,
+"id": "i26297_2",
+"area": "symbolic"
+},
+{
+"issue": 26318,
+"id": "i26318_2",
+"area": "polynomials"
+},
+{
+"issue": 26408,
+"id": "i26408_1",
+"area": "numtheory"
+},
+{
+"issue": 26650,
+"id": "i26650_1",
+"area": "symbolic"
+},
+{
+"issue": 26727,
+"id": "i26727_2",
+"area": "symbolic"
+},
+{
+"issue": 27274,
+"id": "i27274_1",
+"area": "symbolic"
+},
+{
+"issue": 27475,
+"id": "i27475_1",
+"area": "symbolic"
+},
+{
+"issue": 27869,
+"id": "i27869_1",
+"area": "polynomials"
+},
+{
+"issue": 27897,
+"id": "i27897_1",
+"area": "symbolic"
+},
+{
+"issue": 27933,
+"id": "i27933_1",
+"area": "coercion"
+},
+{
+"issue": 27959,
+"id": "i27959_1",
+"area": "symbolic"
+},
+{
+"issue": 28238,
+"id": "i28238_1",
+"area": "coercion"
+},
+{
+"issue": 28241,
+"id": "i28241_1",
+"area": "numtheory"
+},
+{
+"issue": 28319,
+"id": "i28319_1",
+"area": "other"
+},
+{
+"issue": 28336,
+"id": "i28336_1",
+"area": "ellcurves"
+},
+{
+"issue": 28362,
+"id": "i28362_2",
+"area": "polynomials"
+},
+{
+"issue": 28434,
+"id": "i28434_3",
+"area": "symbolic"
+},
+{
+"issue": 28486,
+"id": "i28486_2",
+"area": "numtheory"
+},
+{
+"issue": 28575,
+"id": "i28575_1",
+"area": "polynomials"
+},
+{
+"issue": 28575,
+"id": "i28575_2",
+"area": "polynomials"
+},
+{
+"issue": 28580,
+"id": "i28580_2",
+"area": "polynomials"
+},
+{
+"issue": 28609,
+"id": "i28609_2",
+"area": "numtheory"
+},
+{
+"issue": 28610,
+"id": "i28610_1",
+"area": "coercion"
+},
+{
+"issue": 28618,
+"id": "i28618_1",
+"area": "polynomials"
+},
+{
+"issue": 29059,
+"id": "i29059_2",
+"area": "symbolic"
+},
+{
+"issue": 29075,
+"id": "i29075_1",
+"area": "symbolic"
+},
+{
+"issue": 29156,
+"id": "i29156_1",
+"area": "coercion"
+},
+{
+"issue": 29277,
+"id": "i29277_1",
+"area": "combinatorics"
+},
+{
+"issue": 29616,
+"id": "i29616_1",
+"area": "symbolic"
+},
+{
+"issue": 30239,
+"id": "i30239_1",
+"area": "other"
+},
+{
+"issue": 30326,
+"id": "i30326_3",
+"area": "symbolic"
+},
+{
+"issue": 30468,
+"id": "i30468_1",
+"area": "linalg"
+},
+{
+"issue": 30498,
+"id": "i30498_1",
+"area": "other"
+},
+{
+"issue": 31309,
+"id": "i31309_1",
+"area": "combinatorics"
+},
+{
+"issue": 31411,
+"id": "i31411_1",
+"area": "symbolic"
+},
+{
+"issue": 31418,
+"id": "i31418_1",
+"area": "symbolic"
+},
+{
+"issue": 31418,
+"id": "i31418_2",
+"area": "symbolic"
+},
+{
+"issue": 31435,
+"id": "i31435_2",
+"area": "linalg"
+},
+{
+"issue": 31557,
+"id": "i31557_3",
+"area": "symbolic"
+},
+{
+"issue": 31711,
+"id": "i31711_1",
+"area": "polynomials"
+},
+{
+"issue": 32138,
+"id": "i32138_1",
+"area": "polynomials"
+},
+{
+"issue": 32154,
+"id": "i32154_1",
+"area": "numtheory"
+},
+{
+"issue": 32161,
+"id": "i32161_1",
+"area": "symbolic"
+},
+{
+"issue": 32255,
+"id": "i32255_2",
+"area": "symbolic"
+},
+{
+"issue": 32255,
+"id": "i32255_3",
+"area": "symbolic"
+},
+{
+"issue": 32255,
+"id": "i32255_4",
+"area": "symbolic"
+},
+{
+"issue": 32256,
+"id": "i32256_1",
+"area": "symbolic"
+},
+{
+"issue": 32259,
+"id": "i32259_1",
+"area": "symbolic"
+},
+{
+"issue": 32259,
+"id": "i32259_3",
+"area": "symbolic"
+},
+{
+"issue": 32327,
+"id": "i32327_1",
+"area": "polynomials"
+},
+{
+"issue": 32820,
+"id": "i32820_1",
+"area": "symbolic"
+},
+{
+"issue": 33245,
+"id": "i33245_1",
+"area": "symbolic"
+},
+{
+"issue": 33245,
+"id": "i33245_2",
+"area": "symbolic"
+},
+{
+"issue": 33281,
+"id": "i33281_1",
+"area": "symbolic"
+},
+{
+"issue": 33766,
+"id": "i33766_1",
+"area": "combinatorics"
+},
+{
+"issue": 33986,
+"id": "i33986_1",
+"area": "polynomials"
+},
+{
+"issue": 33994,
+"id": "i33994_1",
+"area": "symbolic"
+},
+{
+"issue": 34140,
+"id": "i34140_1",
+"area": "symbolic"
+},
+{
+"issue": 34140,
+"id": "i34140_2",
+"area": "symbolic"
+},
+{
+"issue": 34225,
+"id": "i34225_1",
+"area": "polynomials"
+},
+{
+"issue": 34247,
+"id": "i34247_1",
+"area": "linalg"
+},
+{
+"issue": 34300,
+"id": "i34300_1",
+"area": "symbolic"
+},
+{
+"issue": 34418,
+"id": "i34418_1",
+"area": "combinatorics"
+},
+{
+"issue": 34550,
+"id": "i34550_1",
+"area": "ellcurves"
+},
+{
+"issue": 35339,
+"id": "i35339_1",
+"area": "numtheory"
+},
+{
+"issue": 35995,
+"id": "i35995_1",
+"area": "symbolic"
+},
+{
+"issue": 35995,
+"id": "i35995_2",
+"area": "symbolic"
+},
+{
+"issue": 36222,
+"id": "i36222_2",
+"area": "symbolic"
+},
+{
+"issue": 36222,
+"id": "i36222_3",
+"area": "symbolic"
+},
+{
+"issue": 36287,
+"id": "i36287_2",
+"area": "combinatorics"
+},
+{
+"issue": 36425,
+"id": "i36425_1",
+"area": "other"
+},
+{
+"issue": 36458,
+"id": "i36458_2",
+"area": "polynomials"
+},
+{
+"issue": 36494,
+"id": "i36494_1",
+"area": "symbolic"
+},
+{
+"issue": 36575,
+"id": "i36575_2",
+"area": "polynomials"
+},
+{
+"issue": 36675,
+"id": "i36675_1",
+"area": "symbolic"
+},
+{
+"issue": 36875,
+"id": "i36875_1",
+"area": "symbolic"
+},
+{
+"issue": 37047,
+"id": "i37047_1",
+"area": "polynomials"
+},
+{
+"issue": 37109,
+"id": "i37109_1",
+"area": "ellcurves"
+},
+{
+"issue": 37109,
+"id": "i37109_2",
+"area": "ellcurves"
+},
+{
+"issue": 37370,
+"id": "i37370_1",
+"area": "polynomials"
+},
+{
+"issue": 37427,
+"id": "i37427_2",
+"area": "ellcurves"
+},
+{
+"issue": 37849,
+"id": "i37849_1",
+"area": "symbolic"
+},
+{
+"issue": 37849,
+"id": "i37849_2",
+"area": "symbolic"
+},
+{
+"issue": 38262,
+"id": "i38262_1",
+"area": "symbolic"
+},
+{
+"issue": 38295,
+"id": "i38295_1",
+"area": "other"
+},
+{
+"issue": 38295,
+"id": "i38295_2",
+"area": "other"
+},
+{
+"issue": 38364,
+"id": "i38364_1",
+"area": "ellcurves"
+},
+{
+"issue": 38413,
+"id": "i38413_2",
+"area": "polynomials"
+},
+{
+"issue": 38520,
+"id": "i38520_1",
+"area": "polynomials"
+},
+{
+"issue": 38526,
+"id": "i38526_2",
+"area": "combinatorics"
+},
+{
+"issue": 38768,
+"id": "i38768_5",
+"area": "combinatorics"
+},
+{
+"issue": 38768,
+"id": "i38768_6",
+"area": "combinatorics"
+},
+{
+"issue": 38768,
+"id": "i38768_7",
+"area": "combinatorics"
+},
+{
+"issue": 38768,
+"id": "i38768_8",
+"area": "combinatorics"
+},
+{
+"issue": 39126,
+"id": "i39126_2",
+"area": "polynomials"
+},
+{
+"issue": 39328,
+"id": "i39328_1",
+"area": "other"
+},
+{
+"issue": 39345,
+"id": "i39345_2",
+"area": "numtheory"
+},
+{
+"issue": 39345,
+"id": "i39345_3",
+"area": "numtheory"
+},
+{
+"issue": 39404,
+"id": "i39404_1",
+"area": "combinatorics"
+},
+{
+"issue": 39404,
+"id": "i39404_2",
+"area": "combinatorics"
+},
+{
+"issue": 39411,
+"id": "i39411_1",
+"area": "combinatorics"
+},
+{
+"issue": 39689,
+"id": "i39689_1",
+"area": "other"
+},
+{
+"issue": 39731,
+"id": "i39731_1",
+"area": "other"
+},
+{
+"issue": 39750,
+"id": "i39750_1",
+"area": "symbolic"
+},
+{
+"issue": 39834,
+"id": "i39834_1",
+"area": "polynomials"
+},
+{
+"issue": 40301,
+"id": "i40301_1",
+"area": "polynomials"
+},
+{
+"issue": 40626,
+"id": "i40626_1",
+"area": "linalg"
+},
+{
+"issue": 41317,
+"id": "i41317_1",
+"area": "linalg"
+},
+{
+"issue": 42029,
+"id": "i42029_1",
+"area": "polynomials"
+},
+{
+"issue": 42033,
+"id": "i42033_1",
+"area": "other"
+},
+{
+"issue": 42045,
+"id": "i42045_1",
+"area": "ellcurves"
+},
+{
+"issue": 42045,
+"id": "i42045_2",
+"area": "ellcurves"
+},
+{
+"issue": 42045,
+"id": "i42045_3",
+"area": "ellcurves"
+},
+{
+"issue": 42531,
+"id": "i42531_1",
+"area": "other"
+},
+{
+"issue": 43342,
+"id": "i43342_2",
+"area": "combinatorics"
+}
+],
+"sagebrush_also_wrong": [],
+"sage_cannot_run": [
+{
+"issue": 3424,
+"id": "i3424_1",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 3745,
+"id": "i3745_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 3999,
+"id": "i3999_1",
+"area": "coercion",
+"sage": "!ModuleNotFoundError"
+},
+{
+"issue": 4621,
+"id": "i4621_2",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 4621,
+"id": "i4621_4",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 4621,
+"id": "i4621_5",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 4656,
+"id": "i4656_2",
+"area": "numtheory",
+"sage": "!NameError"
+},
+{
+"issue": 5544,
+"id": "i5544_2",
+"area": "polynomials",
+"sage": "?crash"
+},
+{
+"issue": 5667,
+"id": "i5667_1",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 5679,
+"id": "i5679_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 6480,
+"id": "i6480_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 6862,
+"id": "i6862_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 7681,
+"id": "i7681_1",
+"area": "other",
+"sage": "!ModuleNotFoundError"
+},
+{
+"issue": 7771,
+"id": "i7771_1",
+"area": "other",
+"sage": "!ModuleNotFoundError"
+},
+{
+"issue": 8501,
+"id": "i8501_1",
+"area": "symbolic",
+"sage": "?crash"
+},
+{
+"issue": 8530,
+"id": "i8530_2",
+"area": "ellcurves",
+"sage": "!NameError"
+},
+{
+"issue": 8571,
+"id": "i8571_1",
+"area": "other",
+"sage": "?crash"
+},
+{
+"issue": 8751,
+"id": "i8751_2",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 9011,
+"id": "i9011_1",
+"area": "linalg",
+"sage": "?crash"
+},
+{
+"issue": 9416,
+"id": "i9416_1",
+"area": "ellcurves",
+"sage": "?crash"
+},
+{
+"issue": 9645,
+"id": "i9645_1",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 9645,
+"id": "i9645_2",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 9645,
+"id": "i9645_3",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 9902,
+"id": "i9902_1",
+"area": "polynomials",
+"sage": "?crash"
+},
+{
+"issue": 10169,
+"id": "i10169_1",
+"area": "symbolic",
+"sage": "?crash"
+},
+{
+"issue": 10294,
+"id": "i10294_1",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 10294,
+"id": "i10294_2",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 10365,
+"id": "i10365_1",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 10510,
+"id": "i10510_2",
+"area": "numtheory",
+"sage": "!NameError"
+},
+{
+"issue": 10611,
+"id": "i10611_1",
+"area": "other",
+"sage": "?crash"
+},
+{
+"issue": 10698,
+"id": "i10698_2",
+"area": "numtheory",
+"sage": "!NameError"
+},
+{
+"issue": 10982,
+"id": "i10982_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 11206,
+"id": "i11206_1",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 11248,
+"id": "i11248_1",
+"area": "linalg",
+"sage": "?crash"
+},
+{
+"issue": 11362,
+"id": "i11362_1",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 11436,
+"id": "i11436_1",
+"area": "other",
+"sage": "!ModuleNotFoundError"
+},
+{
+"issue": 11537,
+"id": "i11537_2",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 11537,
+"id": "i11537_3",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 11808,
+"id": "i11808_3",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 11892,
+"id": "i11892_1",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 11978,
+"id": "i11978_1",
+"area": "plotting",
+"sage": "!NameError"
+},
+{
+"issue": 11983,
+"id": "i11983_2",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 12032,
+"id": "i12032_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 12121,
+"id": "i12121_1",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 12121,
+"id": "i12121_2",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 12240,
+"id": "i12240_2",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 12240,
+"id": "i12240_3",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 12302,
+"id": "i12302_1",
+"area": "symbolic",
+"sage": "?crash"
+},
+{
+"issue": 12302,
+"id": "i12302_2",
+"area": "symbolic",
+"sage": "?crash"
+},
+{
+"issue": 12302,
+"id": "i12302_3",
+"area": "symbolic",
+"sage": "<class 'sage.modules.free_module.FreeModule_ambient_field_with_category.element_class'>"
+},
+{
+"issue": 12302,
+"id": "i12302_5",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 12589,
+"id": "i12589_1",
+"area": "symbolic",
+"sage": "?crash"
+},
+{
+"issue": 12809,
+"id": "i12809_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 12809,
+"id": "i12809_3",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 12868,
+"id": "i12868_1",
+"area": "other",
+"sage": "!ModuleNotFoundError"
+},
+{
+"issue": 12979,
+"id": "i12979_1",
+"area": "other",
+"sage": "?crash"
+},
+{
+"issue": 13039,
+"id": "i13039_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 13179,
+"id": "i13179_1",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 13179,
+"id": "i13179_2",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 13179,
+"id": "i13179_3",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 13269,
+"id": "i13269_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 13749,
+"id": "i13749_1",
+"area": "combinatorics",
+"sage": "?crash"
+},
+{
+"issue": 13811,
+"id": "i13811_2",
+"area": "other",
+"sage": "?crash"
+},
+{
+"issue": 13925,
+"id": "i13925_1",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 13999,
+"id": "i13999_2",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 14367,
+"id": "i14367_1",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 14367,
+"id": "i14367_2",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 14608,
+"id": "i14608_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 14693,
+"id": "i14693_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 14736,
+"id": "i14736_1",
+"area": "symbolic",
+"sage": "?crash"
+},
+{
+"issue": 14779,
+"id": "i14779_2",
+"area": "groups",
+"sage": "?timeout"
+},
+{
+"issue": 15031,
+"id": "i15031_1",
+"area": "combinatorics",
+"sage": "!NameError"
+},
+{
+"issue": 15068,
+"id": "i15068_1",
+"area": "other",
+"sage": "!ModuleNotFoundError"
+},
+{
+"issue": 15068,
+"id": "i15068_2",
+"area": "other",
+"sage": "!ModuleNotFoundError"
+},
+{
+"issue": 15295,
+"id": "i15295_1",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 15381,
+"id": "i15381_2",
+"area": "coercion",
+"sage": "?crash"
+},
+{
+"issue": 15395,
+"id": "i15395_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 15395,
+"id": "i15395_4",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 15395,
+"id": "i15395_5",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 15395,
+"id": "i15395_6",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 15395,
+"id": "i15395_7",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 15470,
+"id": "i15470_2",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 15481,
+"id": "i15481_1",
+"area": "combinatorics",
+"sage": "?timeout"
+},
+{
+"issue": 15499,
+"id": "i15499_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 15499,
+"id": "i15499_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 15709,
+"id": "i15709_2",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 15709,
+"id": "i15709_3",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 15712,
+"id": "i15712_1",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 15789,
+"id": "i15789_1",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 15789,
+"id": "i15789_2",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 15927,
+"id": "i15927_1",
+"area": "coercion",
+"sage": "?crash"
+},
+{
+"issue": 16753,
+"id": "i16753_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 16830,
+"id": "i16830_1",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 16830,
+"id": "i16830_2",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 16830,
+"id": "i16830_3",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 16905,
+"id": "i16905_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 17098,
+"id": "i17098_1",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 17183,
+"id": "i17183_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 17183,
+"id": "i17183_3",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 17239,
+"id": "i17239_1",
+"area": "other",
+"sage": "?crash"
+},
+{
+"issue": 17515,
+"id": "i17515_1",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 17547,
+"id": "i17547_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 17620,
+"id": "i17620_2",
+"area": "groups",
+"sage": "!NameError"
+},
+{
+"issue": 17872,
+"id": "i17872_1",
+"area": "linalg",
+"sage": "!ImportError"
+},
+{
+"issue": 17878,
+"id": "i17878_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 17903,
+"id": "i17903_2",
+"area": "ellcurves",
+"sage": "!NameError"
+},
+{
+"issue": 17903,
+"id": "i17903_3",
+"area": "ellcurves",
+"sage": "!NameError"
+},
+{
+"issue": 17970,
+"id": "i17970_1",
+"area": "symbolic",
+"sage": "?crash"
+},
+{
+"issue": 18034,
+"id": "i18034_3",
+"area": "combinatorics",
+"sage": "!NameError"
+},
+{
+"issue": 18081,
+"id": "i18081_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 18309,
+"id": "i18309_1",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 18309,
+"id": "i18309_2",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 18487,
+"id": "i18487_1",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 18488,
+"id": "i18488_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 18488,
+"id": "i18488_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 18488,
+"id": "i18488_3",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 18500,
+"id": "i18500_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 19138,
+"id": "i19138_1",
+"area": "other",
+"sage": "?crash"
+},
+{
+"issue": 19365,
+"id": "i19365_2",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 19420,
+"id": "i19420_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 19523,
+"id": "i19523_2",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 19669,
+"id": "i19669_2",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 19669,
+"id": "i19669_3",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 19669,
+"id": "i19669_4",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 19995,
+"id": "i19995_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 20261,
+"id": "i20261_2",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 20261,
+"id": "i20261_3",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 20447,
+"id": "i20447_1",
+"area": "other",
+"sage": "?crash"
+},
+{
+"issue": 20493,
+"id": "i20493_4",
+"area": "linalg",
+"sage": "?timeout"
+},
+{
+"issue": 20626,
+"id": "i20626_1",
+"area": "other",
+"sage": "?crash"
+},
+{
+"issue": 20919,
+"id": "i20919_1",
+"area": "other",
+"sage": "<class 'list'>"
+},
+{
+"issue": 21038,
+"id": "i21038_1",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 21317,
+"id": "i21317_2",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 21440,
+"id": "i21440_2",
+"area": "symbolic",
+"sage": "?crash"
+},
+{
+"issue": 21440,
+"id": "i21440_3",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 21550,
+"id": "i21550_1",
+"area": "symbolic",
+"sage": "!ModuleNotFoundError"
+},
+{
+"issue": 21574,
+"id": "i21574_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 21754,
+"id": "i21754_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 21786,
+"id": "i21786_2",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 22204,
+"id": "i22204_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 22401,
+"id": "i22401_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 22401,
+"id": "i22401_3",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 22414,
+"id": "i22414_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 22475,
+"id": "i22475_1",
+"area": "other",
+"sage": "?crash"
+},
+{
+"issue": 22676,
+"id": "i22676_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 22920,
+"id": "i22920_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 23212,
+"id": "i23212_1",
+"area": "coercion",
+"sage": "<class 'sage.structure.coerce_maps.DefaultConvertMap_unique'>"
+},
+{
+"issue": 23212,
+"id": "i23212_2",
+"area": "coercion",
+"sage": "<class 'sage.modules.vector_space_morphism.VectorSpaceMorphism'>"
+},
+{
+"issue": 23249,
+"id": "i23249_1",
+"area": "combinatorics",
+"sage": "?crash"
+},
+{
+"issue": 23312,
+"id": "i23312_1",
+"area": "polynomials",
+"sage": "?crash"
+},
+{
+"issue": 23412,
+"id": "i23412_2",
+"area": "numtheory",
+"sage": "!NameError"
+},
+{
+"issue": 23632,
+"id": "i23632_2",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 23806,
+"id": "i23806_1",
+"area": "ellcurves",
+"sage": "!NameError"
+},
+{
+"issue": 23938,
+"id": "i23938_1",
+"area": "coercion",
+"sage": "?crash"
+},
+{
+"issue": 24255,
+"id": "i24255_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 24333,
+"id": "i24333_1",
+"area": "combinatorics",
+"sage": "!ImportError"
+},
+{
+"issue": 24526,
+"id": "i24526_1",
+"area": "numtheory",
+"sage": "?crash"
+},
+{
+"issue": 24928,
+"id": "i24928_2",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 24934,
+"id": "i24934_1",
+"area": "numtheory",
+"sage": "!NameError"
+},
+{
+"issue": 24965,
+"id": "i24965_2",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 25168,
+"id": "i25168_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 25458,
+"id": "i25458_1",
+"area": "numtheory",
+"sage": "!NameError"
+},
+{
+"issue": 25491,
+"id": "i25491_1",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 25491,
+"id": "i25491_2",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 25527,
+"id": "i25527_2",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 25568,
+"id": "i25568_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 25789,
+"id": "i25789_1",
+"area": "symbolic",
+"sage": "?timeout"
+},
+{
+"issue": 25860,
+"id": "i25860_1",
+"area": "other",
+"sage": "?timeout"
+},
+{
+"issue": 26014,
+"id": "i26014_1",
+"area": "polynomials",
+"sage": "?crash"
+},
+{
+"issue": 26229,
+"id": "i26229_3",
+"area": "coercion",
+"sage": "<class 'sage.symbolic.expression.Expression'>"
+},
+{
+"issue": 26375,
+"id": "i26375_1",
+"area": "symbolic",
+"sage": "?crash"
+},
+{
+"issue": 26497,
+"id": "i26497_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 26727,
+"id": "i26727_1",
+"area": "symbolic",
+"sage": "?crash"
+},
+{
+"issue": 26788,
+"id": "i26788_1",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 26788,
+"id": "i26788_2",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 26876,
+"id": "i26876_1",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 26885,
+"id": "i26885_1",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 26946,
+"id": "i26946_1",
+"area": "polynomials",
+"sage": "?crash"
+},
+{
+"issue": 26970,
+"id": "i26970_1",
+"area": "coercion",
+"sage": "?crash"
+},
+{
+"issue": 27019,
+"id": "i27019_1",
+"area": "polynomials",
+"sage": "<class 'sage.rings.polynomial.pbori.pbori.BooleanMonomial'>"
+},
+{
+"issue": 27025,
+"id": "i27025_1",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 27280,
+"id": "i27280_1",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 27401,
+"id": "i27401_1",
+"area": "symbolic",
+"sage": "?crash"
+},
+{
+"issue": 27816,
+"id": "i27816_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 28234,
+"id": "i28234_1",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 28272,
+"id": "i28272_2",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 28362,
+"id": "i28362_3",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 28434,
+"id": "i28434_8",
+"area": "symbolic",
+"sage": "?crash"
+},
+{
+"issue": 28437,
+"id": "i28437_1",
+"area": "other",
+"sage": "!ModuleNotFoundError"
+},
+{
+"issue": 28437,
+"id": "i28437_2",
+"area": "other",
+"sage": "!ModuleNotFoundError"
+},
+{
+"issue": 28437,
+"id": "i28437_3",
+"area": "other",
+"sage": "!ModuleNotFoundError"
+},
+{
+"issue": 28544,
+"id": "i28544_1",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 28544,
+"id": "i28544_3",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 28544,
+"id": "i28544_4",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 28552,
+"id": "i28552_2",
+"area": "numtheory",
+"sage": "!NameError"
+},
+{
+"issue": 28575,
+"id": "i28575_3",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 28609,
+"id": "i28609_3",
+"area": "numtheory",
+"sage": "!NameError"
+},
+{
+"issue": 28618,
+"id": "i28618_3",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 28618,
+"id": "i28618_4",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 28786,
+"id": "i28786_1",
+"area": "numtheory",
+"sage": "?crash"
+},
+{
+"issue": 29142,
+"id": "i29142_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 29210,
+"id": "i29210_2",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 29608,
+"id": "i29608_1",
+"area": "other",
+"sage": "?crash"
+},
+{
+"issue": 29998,
+"id": "i29998_1",
+"area": "numtheory",
+"sage": "!NameError"
+},
+{
+"issue": 30083,
+"id": "i30083_2",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 30232,
+"id": "i30232_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 30290,
+"id": "i30290_1",
+"area": "ellcurves",
+"sage": "!NameError"
+},
+{
+"issue": 30326,
+"id": "i30326_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 30326,
+"id": "i30326_4",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 30333,
+"id": "i30333_1",
+"area": "numtheory",
+"sage": "?crash"
+},
+{
+"issue": 30468,
+"id": "i30468_2",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 30793,
+"id": "i30793_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 31077,
+"id": "i31077_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 31198,
+"id": "i31198_2",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 31217,
+"id": "i31217_2",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 31217,
+"id": "i31217_3",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 31217,
+"id": "i31217_4",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 31217,
+"id": "i31217_5",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 31316,
+"id": "i31316_2",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 31351,
+"id": "i31351_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 31411,
+"id": "i31411_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 31421,
+"id": "i31421_1",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 31435,
+"id": "i31435_3",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 31506,
+"id": "i31506_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 31603,
+"id": "i31603_1",
+"area": "numtheory",
+"sage": "?crash"
+},
+{
+"issue": 31643,
+"id": "i31643_1",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 31643,
+"id": "i31643_2",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 31713,
+"id": "i31713_2",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 31812,
+"id": "i31812_2",
+"area": "plotting",
+"sage": "!NameError"
+},
+{
+"issue": 31844,
+"id": "i31844_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 31887,
+"id": "i31887_1",
+"area": "symbolic",
+"sage": "!ModuleNotFoundError"
+},
+{
+"issue": 31902,
+"id": "i31902_1",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 31989,
+"id": "i31989_2",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 32020,
+"id": "i32020_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 32020,
+"id": "i32020_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 32085,
+"id": "i32085_1",
+"area": "numtheory",
+"sage": "!NameError"
+},
+{
+"issue": 32146,
+"id": "i32146_1",
+"area": "symbolic",
+"sage": "!SyntaxError"
+},
+{
+"issue": 32160,
+"id": "i32160_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 32160,
+"id": "i32160_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 32820,
+"id": "i32820_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 32820,
+"id": "i32820_3",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 33509,
+"id": "i33509_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 33509,
+"id": "i33509_3",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 33681,
+"id": "i33681_2",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 33807,
+"id": "i33807_2",
+"area": "numtheory",
+"sage": "!NameError"
+},
+{
+"issue": 34003,
+"id": "i34003_1",
+"area": "symbolic",
+"sage": "?timeout"
+},
+{
+"issue": 34064,
+"id": "i34064_1",
+"area": "symbolic",
+"sage": "?crash"
+},
+{
+"issue": 34378,
+"id": "i34378_1",
+"area": "other",
+"sage": "!ModuleNotFoundError"
+},
+{
+"issue": 34438,
+"id": "i34438_2",
+"area": "numtheory",
+"sage": "!NameError"
+},
+{
+"issue": 34457,
+"id": "i34457_1",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 34457,
+"id": "i34457_2",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 34457,
+"id": "i34457_3",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 34457,
+"id": "i34457_4",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 34457,
+"id": "i34457_5",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 34457,
+"id": "i34457_6",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 34650,
+"id": "i34650_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 34650,
+"id": "i34650_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 35154,
+"id": "i35154_2",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 35227,
+"id": "i35227_1",
+"area": "combinatorics",
+"sage": "!NameError"
+},
+{
+"issue": 35339,
+"id": "i35339_2",
+"area": "numtheory",
+"sage": "!NameError"
+},
+{
+"issue": 35339,
+"id": "i35339_3",
+"area": "numtheory",
+"sage": "!NameError"
+},
+{
+"issue": 35541,
+"id": "i35541_1",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 35541,
+"id": "i35541_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 35541,
+"id": "i35541_3",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 35541,
+"id": "i35541_4",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 35541,
+"id": "i35541_5",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 35541,
+"id": "i35541_6",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 35693,
+"id": "i35693_2",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 35693,
+"id": "i35693_3",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 35883,
+"id": "i35883_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 35883,
+"id": "i35883_3",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 36417,
+"id": "i36417_1",
+"area": "numtheory",
+"sage": "!NameError"
+},
+{
+"issue": 37565,
+"id": "i37565_2",
+"area": "combinatorics",
+"sage": "!NameError"
+},
+{
+"issue": 37631,
+"id": "i37631_1",
+"area": "combinatorics",
+"sage": "!NameError"
+},
+{
+"issue": 37969,
+"id": "i37969_2",
+"area": "symbolic",
+"sage": "!NameError"
+},
+{
+"issue": 37983,
+"id": "i37983_1",
+"area": "numtheory",
+"sage": "!NameError"
+},
+{
+"issue": 38245,
+"id": "i38245_1",
+"area": "other",
+"sage": "<html>\\\\[\\\\verb|y|\\\\verb| |\\\\verb|=|\\\\verb| |\\\\verb|x^2|\\\\verb| |\\\\verb|+|\\\\verb| |\\\\verb|2^(x*y)|\\\\verb| |\\\\verb|+|\\\\verb| |\\\\verb|y^2|\\\\]</html>"
+},
+{
+"issue": 38245,
+"id": "i38245_2",
+"area": "other",
+"sage": "<html>\\\\[\\\\verb|y|\\\\verb| |\\\\verb|=|\\\\verb| |\\\\verb|x^2|\\\\verb| |\\\\verb|+|\\\\verb| |\\\\verb|2^(x*y)|\\\\verb| |\\\\verb|+|\\\\verb| |\\\\verb|y^2|\\\\]</html>"
+},
+{
+"issue": 38651,
+"id": "i38651_1",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 38670,
+"id": "i38670_1",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 38746,
+"id": "i38746_2",
+"area": "linalg",
+"sage": "!NameError"
+},
+{
+"issue": 39442,
+"id": "i39442_1",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 39814,
+"id": "i39814_1",
+"area": "polynomials",
+"sage": "!SyntaxError"
+},
+{
+"issue": 39834,
+"id": "i39834_2",
+"area": "polynomials",
+"sage": "<class 'sage.rings.polynomial.polynomial_complex_arb.Polynomial_complex_arb'>"
+},
+{
+"issue": 39849,
+"id": "i39849_1",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 39849,
+"id": "i39849_2",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 39849,
+"id": "i39849_3",
+"area": "coercion",
+"sage": "!NameError"
+},
+{
+"issue": 39893,
+"id": "i39893_2",
+"area": "groups",
+"sage": "!NameError"
+},
+{
+"issue": 40301,
+"id": "i40301_2",
+"area": "polynomials",
+"sage": "!NameError"
+},
+{
+"issue": 40366,
+"id": "i40366_1",
+"area": "polynomials",
+"sage": "<class 'sage.symbolic.expression.Expression'>"
+},
+{
+"issue": 40403,
+"id": "i40403_1",
+"area": "ellcurves",
+"sage": "!NameError"
+},
+{
+"issue": 42142,
+"id": "i42142_1",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 43282,
+"id": "i43282_1",
+"area": "plotting",
+"sage": "<class 'sage.plot.graphics.Graphics'>"
+},
+{
+"issue": 43282,
+"id": "i43282_2",
+"area": "plotting",
+"sage": "!NameError"
+},
+{
+"issue": 43282,
+"id": "i43282_3",
+"area": "plotting",
+"sage": "!NameError"
+},
+{
+"issue": 43282,
+"id": "i43282_4",
+"area": "plotting",
+"sage": "<class 'sage.plot.plot3d.base.Graphics3dGroup'>"
+},
+{
+"issue": 43282,
+"id": "i43282_5",
+"area": "plotting",
+"sage": "!NameError"
+},
+{
+"issue": 43282,
+"id": "i43282_6",
+"area": "plotting",
+"sage": "<class 'sage.plot.plot3d.base.Graphics3dGroup'>"
+},
+{
+"issue": 43282,
+"id": "i43282_7",
+"area": "plotting",
+"sage": "!NameError"
+},
+{
+"issue": 43295,
+"id": "i43295_2",
+"area": "other",
+"sage": "!NameError"
+},
+{
+"issue": 43295,
+"id": "i43295_3",
+"area": "other",
+"sage": "!NameError"
+}
+]
+}
