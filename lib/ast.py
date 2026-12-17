@@ -457,8 +457,11 @@ def parse(source, filename='<unknown>', mode='exec', *,
             source = bytes(memoryview(source))
         except TypeError:
             raise TypeError("compile() arg 1 must be a string, bytes or AST object") from None
-    import os
-    filename = os.fsdecode(filename)
+    # (os.fsdecode only for a bytes or path-like filename: a str is its own, and importing os's lazy half here would
+    # make it part of every start that calls literal_eval)
+    if type(filename) is not str:
+        import os
+        filename = os.fsdecode(filename)
     if mode not in _MODE_NODES:
         raise ValueError("compile() mode must be 'exec', 'eval', 'single' or 'func_type'")
     if isinstance(source, AST):
