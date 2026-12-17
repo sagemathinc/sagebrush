@@ -268,6 +268,38 @@ for label, make in TREES:
 show("tree: Expression for exec", lambda: ast.parse(ast.Expression(ast.Constant(1))))
 show("tree: Module for eval", lambda: ast.parse(ast.parse("x"), mode="eval"))
 
+print("== shared context and operator instances")
+t = ast.parse("a + b + c", mode="eval")
+u = ast.parse(t, mode="eval")
+ops = lambda tree: {n.op for n in ast.walk(tree) if isinstance(n, ast.BinOp)}
+print(ops(t) == ops(u), len(ops(t) | ops(u)))
+t = ast.parse("x = 1; y = x + x - 2; del z; w = not (a and b or c < d)")
+ctx = [n.ctx for n in ast.walk(t) if hasattr(n, "ctx")]
+stores = [c for c in ctx if isinstance(c, ast.Store)]
+loads = [c for c in ctx if isinstance(c, ast.Load)]
+print(stores[0] is stores[-1], loads[0] is loads[-1], ast.Name("q").ctx is loads[0], ast.Load() is loads[0],
+      ast.Load() is ast.Load())
+u = ast.parse(t)
+print([n.ctx for n in ast.walk(u) if hasattr(n, "ctx")][0] is ctx[0],
+      all(a is b for a, b in zip((n for n in ast.walk(t) if not n._fields and not n._attributes),
+                                 (n for n in ast.walk(u) if not n._fields and not n._attributes))))
+custom = ast.fix_missing_locations(ast.Module([ast.Expr(ast.BinOp(ast.Name("a"), ast.Add(), ast.Name("b")))], []))
+print(ast.parse(custom).body[0].value.op is t.body[1].value.left.op)
+
+print("== match arguments and a program's own node classes")
+print(ast.AST.__match_args__, ast.expr.__match_args__, ast.Name.__match_args__)
+
+
+class C(ast.AST):
+    _fields = ("children", "label")
+    _field_types = {"children": list[ast.expr]}
+
+
+c = C()
+c.children = []
+c.label = []
+print(ast.dump(c), ast.dump(c, show_empty=True))
+
 print("== library files: dump and unparse digests")
 LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib")
 for name in ["queue.py", "contextlib.py", "_ast_unparse.py", "difflib.py", "fractions.py"]:

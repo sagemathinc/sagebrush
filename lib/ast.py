@@ -155,6 +155,7 @@ class AST:
     _fields = ()
     _attributes = ()
     _kinds = ""
+    __match_args__ = ()
 
     # (CPython 3.14's ast_type_init: positional arguments in _fields' order, then keywords (one given twice refused,
     # one that is neither a field nor an attribute warned of); a field not given: a list [], an expression's context
@@ -249,7 +250,11 @@ _CLASSES = _make_classes()
 globals().update(_CLASSES)
 __all__ += list(_NODES)
 AST.__module__ = "ast"
-_LOAD = Load()
+# (the one instance of each context and operator class that every tree shares, parsed or rebuilt, and a node's default
+# ctx, as CPython's: a code-analysis tool may compare them by identity; calling Load() still makes a new one)
+_SIMPLE_NAMES = {n for n, v in _NODES.items() if v[0] in ("expr_context", "boolop", "operator", "unaryop", "cmpop")}
+_SINGLETONS = {n: _CLASSES[n]() for n in _SIMPLE_NAMES}
+_LOAD = _SINGLETONS["Load"]
 
 
 def _build(value):
@@ -265,6 +270,9 @@ def _build(value):
             todo.extend((v, j) for j in range(len(v)))
         elif isinstance(v, tuple):
             name, fields = v
+            if name in _SINGLETONS:
+                holder[i] = _SINGLETONS[name]
+                continue
             cls = _CLASSES[name]
             node = holder[i] = cls.__new__(cls)
             keys = list(fields)
@@ -548,7 +556,6 @@ _SUM_MEMBERS = {}
 for _n in _NODES:
     if _n in _FIELD_TYPES and _NODES[_n][0] != "AST":
         _SUM_MEMBERS.setdefault(_NODES[_n][0], []).append(_n)
-_SINGLETONS = {}
 
 
 def _int(v):
@@ -630,8 +637,6 @@ def _conv(obj, typ):
     if typ in _SIMPLE:
         for name in _SUM_MEMBERS[typ]:
             if isinstance(obj, _CLASSES[name]):
-                if name not in _SINGLETONS:
-                    _SINGLETONS[name] = _CLASSES[name]()
                 return _SINGLETONS[name]
         raise TypeError(f"expected some sort of {typ}, but got {obj!r}")
     if typ in _SUM_MEMBERS:
@@ -923,7 +928,11 @@ class _Validator:
 
 
 def _is_list_field(cls, name):
-    # (a field CPython's _field_types types list[...]: here the class's kind for it, 'l')
+    # (a field CPython's _field_types types list[...]: a class's own _field_types (one a program defines) if it has
+    # one, else the class's kind for it, 'l')
+    types = getattr(cls, "_field_types", None)
+    if isinstance(types, dict):
+        return getattr(types.get(name, object), "__origin__", ...) is list
     for field, kind in zip(cls._fields, getattr(cls, "_kinds", "")):
         if field == name:
             return kind == "l"

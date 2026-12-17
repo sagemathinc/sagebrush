@@ -345,6 +345,14 @@ tree: arg named 5 !! TypeError AST identifier must be of type str
 tree: subclass node -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
 tree: Expression for exec !! TypeError expected Module node, got Expression
 tree: Module for eval !! TypeError expected Expression node, got Module
+== shared context and operator instances
+True 1
+True True True False False
+True True
+True
+== match arguments and a program's own node classes
+() () ('id', 'ctx')
+C(label=[]) C(children=[], label=[])
 == library files: dump and unparse digests
 queue.py f50284e4f9201d61 54b03b99557c1ee4 True
 contextlib.py 86a8ccfc7dfda8e3 63c7fc597d519cd5 True
