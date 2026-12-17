@@ -307,3 +307,60 @@ def r9_set_lim_then_join(auto, emit):
 for auto in (False, True):
     for emit in (False, True):
         case("r9 set_xlim(emit=%s, auto=%s), then a join" % (emit, auto), r9_set_lim_then_join(auto, emit))
+def r10_autoscale_keeps_pending(axis, how):
+    # (Codex on #16267: autoscale(axis=...) or autoscale(False) reads no limits, so the joiner's data still pending
+    # makes the join autoscale over both, as matplotlib's)
+    def f():
+        fig, (a, b) = plt.subplots(2)
+        b.plot([2, 6], [2, 6])
+        if how == "other axis":
+            b.autoscale(axis="y" if axis == "x" else "x")
+        else:
+            b.autoscale(False)
+        (b.sharex if axis == "x" else b.sharey)(a)
+        g = (lambda ax: ax.get_xlim()) if axis == "x" else (lambda ax: ax.get_ylim())
+        return r(g(b)), r(g(a))
+    return f
+for axis in ("x", "y"):
+    for how in ("other axis", "off"):
+        case("r10 autoscale %s, then a join, %s" % (how, axis), r10_autoscale_keeps_pending(axis, how))
+def r11_decreasing_target():
+    # (a target's decreasing view taken by the joiner in its direction)
+    fig, (c, a, b) = plt.subplots(3)
+    a.sharex(c); c.set_xscale("log"); c.set_xlim(2, 50); c.clear(); b.imshow([[1]]); a.get_xlim(); b.get_xlim()
+    b.sharex(a)
+    return r(a.get_xlim()), r(b.get_xlim())
+case("r11 a decreasing target view, joined", r11_decreasing_target)
+def r12_log_joiner():
+    # (a log joiner takes the target's limits as set_xlim does before the scale: a nonpositive one ignored, warned)
+    fig, (a, b) = plt.subplots(2)
+    b.set_xscale("log"); b.plot([2, 6], [2, 6]); b.get_xlim()
+    b.sharex(a)
+    return r(b.get_xlim())
+case("r12 a log joiner of a linear target", r12_log_joiner)
+def r13_scale_change_then_join(axis, how):
+    # (Codex on #16267: a scale change that changes the default limits reads the view (matplotlib's autoscale_view on
+    # set_yscale), so nothing is pending at the join: the target keeps its view)
+    def f():
+        fig, (a, b) = plt.subplots(2)
+        a.plot([0, 10], [1, 3]) if axis == "x" else a.plot([1, 3], [0, 10])
+        (a.set_xlim if axis == "x" else a.set_ylim)(1, 10, auto=True)
+        b.plot([2, 6], [1, 3]) if axis == "x" else b.plot([1, 3], [2, 6])
+        (b.set_yscale if axis == "x" else b.set_xscale)("log")
+        if how == "off":
+            b.autoscale(False)
+        else:
+            b.autoscale(axis="y" if axis == "x" else "x", tight=True)
+        (b.sharex if axis == "x" else b.sharey)(a)
+        g = (lambda ax: ax.get_xlim()) if axis == "x" else (lambda ax: ax.get_ylim())
+        return r(g(a)), r(g(b))
+    return f
+for axis in ("x", "y"):
+    for how in ("tight", "off"):
+        case("r13 a scale change, autoscale %s, then a join, %s" % (how, axis), r13_scale_change_then_join(axis, how))
+def r14_empty_joiner():
+    # (a pending autoscale over no data keeps the view, as matplotlib's autoscale_view)
+    fig, (a, b) = plt.subplots(2)
+    a.set_xlim(10, 20, auto=True); b.plot([], []); b.autoscale(axis="y"); b.sharex(a)
+    return r(a.get_xlim()), r(b.get_xlim())
+case("r14 an empty joiner, autoscale of the other axis, then a join", r14_empty_joiner)
