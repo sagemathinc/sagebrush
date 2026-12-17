@@ -214,23 +214,13 @@ class Compress:
         if memo is None:
             new = copy._reconstruct(self, None, *self.__reduce_ex__(4))
         else:
-            # (the memo maps self to the copy only while it is made (a reference cycle back to self); a direct
-            # __deepcopy__ call leaves no entry for self, as CPython's, so a later copy.deepcopy with that memo makes
-            # the then-current state, and copy.deepcopy records its own)
-            key = id(self)
-            before = memo.get(key, _NONE)
-            try:
-                new = copy._reconstruct(self, memo, *self.__reduce_ex__(4))
-            finally:
-                if before is _NONE:
-                    memo.pop(key, None)
-                else:
-                    memo[key] = before
+            # (deep-copied through a copy of the memo: CPython's __deepcopy__ adds nothing to the caller's memo, so a
+            # later copy.deepcopy with that memo makes the then-current state (an entry for self's __dict__ left by an
+            # earlier copy would hand back that copy's old state), and copy.deepcopy records its own; the caller's
+            # entries are still used)
+            new = copy._reconstruct(self, dict(memo) if isinstance(memo, dict) else memo, *self.__reduce_ex__(4))
         new._pending = bytearray(self._pending)
         return new
-
-
-_NONE = object()
 
 
 Compress.__module__ = "zlib"
