@@ -33,8 +33,9 @@ test("each kernel route gives what the Python path gives", { timeout: 300000 }, 
     "on = [R(p) for p in progs]\nk.ON = False\noff = [R(p) for p in progs]\nprint(json.dumps([on, off]))\n");
   const [on, off] = JSON.parse(out);
   for (let i = 0; i < PROGRAMS.length; i++) assert.deepEqual(on[i], off[i], PROGRAMS[i]);
-  // (mad(center = Inf) stays the Python path's NaN, not the kernel's NaN-last order's Inf)
-  assert.match(on[0][0], /^\[1\] NaN\n\[1\] TRUE\n$/);
+  // (mad(center = Inf) is R 4.5.3's NA on both paths: Inf - Inf is a NaN deviation, and the median of deviations with
+  // a NaN is NA; never the kernel's NaN-last order's Inf)
+  assert.match(on[0][0], /^\[1\] NA\n\[1\] TRUE\n$/);
 });
 
 // (the memory figure patched down to 1,200,000 bytes, as a tight allowance)
