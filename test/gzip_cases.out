@@ -2,6 +2,9 @@ z1 ['DEF_BUF_SIZE', 'DEF_MEM_LEVEL', 'Z_BEST_COMPRESSION', 'Z_BEST_SPEED', 'Z_BL
 z1 2 3 4 0 8 16384
 z2 1f8b0800000000000403010300fcff616263c241243503000000 010300fcff616263
 z2 010000ffff 284861c570110100
+z2h ['789c', '7801', '7801', '785e', '785e', '785e', '785e', '789c', '78da', '78da', '78da'] 789c 789c 1895
+z2h ['789c', '7801', '7801', '785e', '785e', '785e', '785e', '789c', '78da', '78da', '78da']
+z2h ['1895', '1895', '1819', '1819', '1819', '4889', '4889', '480d', '480d', '480d', '789c', '789c', '7801', '7801', '7801', '1819', '1819', '1819', '1819', '1819', '480d', '480d', '480d', '480d', '480d', '7801', '7801', '7801', '7801', '7801', '1857', '1857', '1819', '1819', '1819', '484b', '484b', '480d', '480d', '480d', '785e', '785e', '7801', '7801', '7801', '1895', '1895', '1819', '1819', '1819', '4889', '4889', '480d', '480d', '480d', '789c', '789c', '7801', '7801', '7801', '18d3', '18d3', '1819', '1819', '1819', '48c7', '48c7', '480d', '480d', '480d', '78da', '78da', '7801', '7801', '7801']
 z3 9 -1 True
 z3 9 0 True
 z3 9 1 True
@@ -297,6 +300,170 @@ f9 EOFError Compressed file ended before the end-of-stream marker was reached
 (b'', True, False, b'x')
 (b'', True, False, b'rest')
 (b'', False, True, b'') (b'', True, False, b'')
+zd1 15 3 783f024d0127010000ffff00000001
+zd1 15 0 7801010000ffff00000001
+zd1 15 40000 783f57c04248010000ffff00000001
+zd1 15 4 783f040901a5010000ffff00000001
+zd1 9 3 1838024d0127010000ffff00000001
+zd1 9 0 1819010000ffff00000001
+zd1 9 40000 183857c04248010000ffff00000001
+zd1 9 4 1838040901a5010000ffff00000001
+zd1 8 3 1838024d0127010000ffff00000001
+zd1 8 0 1819010000ffff00000001
+zd1 8 40000 183857c04248010000ffff00000001
+zd1 8 4 1838040901a5010000ffff00000001
+zd1 -15 3 010000ffff
+zd1 -15 0 010000ffff
+zd1 -15 40000 010000ffff
+zd1 -15 4 010000ffff
+zd1 -9 3 010000ffff
+zd1 -9 0 010000ffff
+zd1 -9 40000 010000ffff
+zd1 -9 4 010000ffff
+zd2 783f00650065000200fdff6162000000ffff010100feff63024d0127
+zd2 783f024d0127 010500faff68656c6c6f062c0215
+zd3 3 ValueError Invalid dictionary
+zd3 0 ValueError Invalid dictionary
+zd4 'NoneType' TypeError a bytes-like object is required, not 'NoneType'
+zd4 'str' TypeError a bytes-like object is required, not 'str'
+zd4 'int' TypeError a bytes-like object is required, not 'int'
+zd4 'memoryview' BufferError memoryview: underlying buffer is not C-contiguous
+zd5 TypeError a bytes-like object is required, not 'str'
+zd5 ValueError Invalid initialization option
+zd5 TypeError 'str' object cannot be interpreted as an integer
+zd6 024d0127
+zb buffer 0
+zb release
+zb1 783f024d0127010000ffff00000001
+zb1 783f024d0127010000ffff00000001
+zb2 TypeError __buffer__ returned non-memoryview object
+zb2 BufferError memoryview: underlying buffer is not C-contiguous
+zb buffer 0
+zb release
+zb3 7801010600f9ff616263616263080c024d
+zb buffer 0
+zb release
+zb4 7801010300fcff616263024d0127
+zb4 010300fcff616263
+zb buffer 0
+zb release
+zb4 b'abc'
+zi1 level 2147483648 OverflowError Python int too large to convert to C int
+zi1 level -2147483649 OverflowError Python int too large to convert to C int
+zi1 level 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 level -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 level 18446744073709551616 OverflowError Python int too large to convert to C int
+zi1 method 2147483648 OverflowError Python int too large to convert to C int
+zi1 method -2147483649 OverflowError Python int too large to convert to C int
+zi1 method 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 method -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 method 18446744073709551616 OverflowError Python int too large to convert to C int
+zi1 wbits 2147483648 OverflowError Python int too large to convert to C int
+zi1 wbits -2147483649 OverflowError Python int too large to convert to C int
+zi1 wbits 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 wbits -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 wbits 18446744073709551616 OverflowError Python int too large to convert to C int
+zi1 memLevel 2147483648 OverflowError Python int too large to convert to C int
+zi1 memLevel -2147483649 OverflowError Python int too large to convert to C int
+zi1 memLevel 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 memLevel -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 memLevel 18446744073709551616 OverflowError Python int too large to convert to C int
+zi1 strategy 2147483648 OverflowError Python int too large to convert to C int
+zi1 strategy -2147483649 OverflowError Python int too large to convert to C int
+zi1 strategy 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 strategy -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 strategy 18446744073709551616 OverflowError Python int too large to convert to C int
+zi2 OverflowError Python int too large to convert to C int
+zi2 OverflowError Python int too large to convert to C int
+zi2 OverflowError Python int too large to convert to C int
+zi2 error Bad compression level
+zi3 OverflowError Python int too large to convert to C int
+zi3 error Error -2 while flushing: inconsistent stream state
+zr1 D1 b'abc'
+zr2 D1 7801010300fcff78797a02d7016c
+zr3 D1 7801010300fcff78797a02d7016c
+zr4 D1 783f02d7016c010000ffff00000001
+zr1 D2 b'abc'
+zr2 D2 7801010300fcff616263024d0127
+zr3 D2 7801010300fcff616263024d0127
+zr4 D2 783f024d0127010000ffff00000001
+zr release memoryview
+zr1 D3 b'abc'
+zr release memoryview
+zr2 D3 7801010300fcff616263024d0127
+zr release memoryview
+zr3 D3 7801010300fcff616263024d0127
+zr release memoryview
+zr4 D3 783f024d0127010000ffff00000001
+zr1 D4 b'abc'
+zr2 D4 7801010300fcff616263024d0127
+zr3 D4 7801010300fcff616263024d0127
+zr4 D4 783f024d0127010000ffff00000001
+6401 read((), {'size': 2}) TypeError BufferedReader.read() takes no keyword arguments
+6401 read((1,), {'size': 2}) TypeError BufferedReader.read() takes no keyword arguments
+6401 read((), {'n': 2}) TypeError BufferedReader.read() takes no keyword arguments
+6401 peek((), {'size': 1}) TypeError BufferedReader.peek() takes no keyword arguments
+6401 read1((), {'size': 1}) TypeError BufferedReader.read1() takes no keyword arguments
+6401 readline((), {'size': 1}) TypeError BufferedReader.readline() takes no keyword arguments
+6401 seek((0,), {'whence': 0}) TypeError BufferedReader.seek() takes no keyword arguments
+6401 seek((), {'pos': 0}) TypeError BufferedReader.seek() takes no keyword arguments
+6401 seek((), {}) TypeError seek expected at least 1 argument, got 0
+6401 truncate((), {'pos': 0}) TypeError truncate() got an unexpected keyword argument 'pos'
+6401 truncate((0,), {'pos': 0}) TypeError truncate() takes at most 1 argument (2 given)
+6401 truncate((), {'x': 1, 'y': 2}) TypeError truncate() takes at most 1 keyword argument (2 given)
+6401 read((2,), {}) b'ab'
+6401 peek((1,), {}) b'abc\ndef'
+6401 read1((1,), {}) b'a'
+6401 readline((1,), {}) b'a'
+6401 seek((1, 0), {}) 1
+6401 subclass TypeError BufferedReader.read() takes no keyword arguments
+6401 subclass seek TypeError BufferedReader.seek() takes no keyword arguments
+6401b read(1, 2, size=3) TypeError BufferedReader.read() takes no keyword arguments
+6401b seek(1, 2, 3, whence=0) TypeError BufferedReader.seek() takes no keyword arguments
+6401b read(1, 2) TypeError read expected at most 1 argument, got 2
+6401b seek(1, 2, 3) TypeError seek expected at most 2 arguments, got 3
+6401b truncate(self=0) TypeError truncate() got an unexpected keyword argument 'self'
+6401b truncate(0, self=0) TypeError truncate() takes at most 1 argument (2 given)
+6401b readinto(b=) TypeError BufferedReader.readinto() takes no keyword arguments
+6401b readinto bytearray(b'\x00\x00') 0
+6401b readinto() TypeError BufferedReader.readinto() takes exactly one argument (0 given)
+6401b readinto(buf, buf) TypeError BufferedReader.readinto() takes exactly one argument (2 given)
+6401b readinto(buf) (2, b'ab')
+6401b readinto1(b=) TypeError BufferedReader.readinto1() takes no keyword arguments
+6401b readinto1 bytearray(b'\x00\x00') 0
+6401b readinto1() TypeError BufferedReader.readinto1() takes exactly one argument (0 given)
+6401b readinto1(buf, buf) TypeError BufferedReader.readinto1() takes exactly one argument (2 given)
+6401b readinto1(buf) (2, b'ab')
+6401b bind TypeError TypeError 1 TypeError TypeError TypeError
+6401b unbound TypeError unbound method BufferedReader.read() needs an argument
+c1 True False 7801010300fcff616263024d0127 7801010600f9ff616263646566081e0256
+c2 b'abc' b'abcdef'
+c3 15 7801010000ffff00000001 7801 010200fdff7879016b00f2
+c3 -15 010000ffff  010200fdff7879
+c3 31 1f8b0800000000000403010000ffff0000000000000000 1f8b0800000000000403 010200fdff78799928e68f02000000
+c4 True True b'' 000000ffff
+c4 True True b' hello world 3'
+c5 65536 True
+c6a TypeError copy() takes no arguments
+c6b TypeError __copy__() takes no arguments
+c6c TypeError __deepcopy__() takes exactly 1 positional argument (0 given)
+c6d TypeError copy() takes no arguments
+c6e <class 'zlib.Compress'>
+c7a <class 'zlib.Compress'>
+c7b ValueError Inconsistent stream state
+c7c ValueError Inconsistent stream state
+c7d ValueError Inconsistent stream state
+c8 Return a copy of the compression object. Compress zlib
+c9a 1f8b0800000000000403010600f9ff7072656669788e86b19306000000 b'prefix-copy'
+c9b 1f8b0800000000000403010600f9ff7072656669788e86b19306000000 b'prefix-copy'
+c9c 1f8b0800000000000403010600f9ff7072656669788e86b19306000000 b'prefix-copy'
+c10a TypeError __deepcopy__() takes at most 1 argument (2 given)
+c10b TypeError __deepcopy__() takes at most 1 argument (2 given)
+c10c TypeError __deepcopy__() takes exactly 1 positional argument (0 given)
+c10d TypeError copy() takes no arguments
+c10e TypeError __copy__() takes no arguments
+c11 () () (memo, /)
+c12 False b'prefix-later' b'prefix' True
 c1 gzip [::2] BufferError memoryview: underlying buffer is not C-contiguous
 c1 gzip [::2] b''
 c2 BufferedWriter [::2] BufferError memoryview: underlying buffer is not C-contiguous
