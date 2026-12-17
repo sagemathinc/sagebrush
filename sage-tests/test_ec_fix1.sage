@@ -141,3 +141,8 @@ F8 = GF(8,'c'); L = EllipticCurve(F8,[1,0,0,0,1]).abelian_group()
 t(lambda: L.invariants(), "L inv")
 t(lambda: list(L.zero()), "L zero")
 t(lambda: L.gens()[0].order(), "L gen order")
+for _F, _a in [(GF(5),[1,0]), (GF(17),[1,0]), (GF(4,'z'),[0,0,1,0,0]), (GF(9,'z'),[GF(9,'z').gen()+1,0]), (GF(9,'z'),[1,0])]:
+    _G = EllipticCurve(_F, _a).abelian_group()
+    t(lambda: (_G.invariants(), [list(x) for x in _G.gens()]), "equal inv gens coords q=%s" % _F.order())
+    t(lambda: all(_G(list(x)) == x for x in _G), "G(list(g))==g q=%s" % _F.order())
+    t(lambda: len(list(_G)) == _G.order(), "iter count q=%s" % _F.order())

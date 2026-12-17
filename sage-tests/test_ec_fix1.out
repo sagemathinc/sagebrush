@@ -291,3 +291,18 @@ K 2Q order -> 9
 L inv -> (4,)
 L zero -> [0]
 L gen order -> 4
+equal inv gens coords q=5 -> ((2, 2), [[1, 0], [0, 1]])
+G(list(g))==g q=5 -> True
+iter count q=5 -> True
+equal inv gens coords q=17 -> ((4, 4), [[1, 0], [0, 1]])
+G(list(g))==g q=17 -> True
+iter count q=17 -> True
+equal inv gens coords q=4 -> ((3, 3), [[1, 0], [0, 1]])
+G(list(g))==g q=4 -> True
+iter count q=4 -> True
+equal inv gens coords q=9 -> ((2, 2), [[1, 0], [0, 1]])
+G(list(g))==g q=9 -> True
+iter count q=9 -> True
+equal inv gens coords q=9 -> ((4, 4), [[1, 0], [0, 1]])
+G(list(g))==g q=9 -> True
+iter count q=9 -> True

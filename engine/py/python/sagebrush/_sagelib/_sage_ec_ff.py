@@ -1153,6 +1153,10 @@ class _EmbeddedGroup:
         n = len(self._inv)
         els = [_EmbeddedGroupElement(self, g, tuple(1 if j == i else 0 for j in range(n)))
                for i, g in enumerate(self._gen_points())]
+        if n == 2 and self._inv[0] == self._inv[1]:
+            # Equal orders: as in Sage, list(gens()[i]) is the i-th unit
+            # vector, so G(list(g)) == g for every element g.
+            return tuple(els)
         return tuple(reversed(els))  # (largest order first, as Sage lists them)
 
     def _zero_point(self):
@@ -1186,6 +1190,19 @@ class _EmbeddedGroup:
         if not isinstance(x, EllipticCurvePoint_finite_field):
             raise TypeError("expected a point of the curve, 0, or coordinates on the generators")
         return _EmbeddedGroupElement(self, x, self._coordinates(x))
+
+    def __iter__(self):
+        """Every element once, as combinations of gens() (lazily)."""
+        gens = self.gens()
+        orders = [int(g.order()) for g in gens]
+        def walk(i, acc):
+            if i == len(gens):
+                yield acc
+                return
+            for _ in range(orders[i]):
+                yield from walk(i + 1, acc)
+                acc = acc + gens[i]
+        return walk(0, self.zero())
 
     def _coordinates(self, pt):
         """(c_1, ..., c_k) with pt = sum c_i g_i, by baby-step giant-step on
