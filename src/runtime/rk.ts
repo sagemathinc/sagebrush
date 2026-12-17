@@ -133,7 +133,8 @@ export function rkScale(atol: any, rtol: any, y: any, yNew: any): any {
   const o = new Float64Array(n);
   for (let j = 0; j < n; j++) {
     const a = Math.abs(yv[j]), b = Math.abs(zv[j]);
-    o[j] = av[j] + (b > a ? b : a) * rv[j];
+    // (np.maximum's: a NaN either side is NaN, as SciPy's weights after an infinite derivative's step)
+    o[j] = av[j] + (b > a || b !== b ? b : a) * rv[j];
   }
   return rkOut(o);
 }
