@@ -346,6 +346,22 @@
   .bind { margin: 10px 0; flex-wrap: wrap; }
   .bind select { min-width: 0; max-width: 100%; background: var(--ctl); }
   .bind .use { background: #6241b1; color: white; font-weight: 600; }
+  [data-c="chat"][hidden], [data-c="chatfab"][hidden] { display: none; }
+  [data-c="chat"] { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); box-sizing: border-box; width: min(620px, 94vw); z-index: 5; display: flex; flex-direction: column; gap: 6px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; backdrop-filter: blur(6px); box-shadow: var(--ov-shadow); }
+  [data-c="chatlog"] { max-height: 26vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+  [data-c="chatlog"] .msg { padding: 5px 9px; border-radius: 8px; background: var(--ctl2); } [data-c="chatlog"] .msg.you { align-self: flex-end; background: color-mix(in srgb, #1f6feb 14%, var(--ctl)); }
+  [data-c="chatlog"] .msg b { font-size: 11.5px; color: var(--muted); margin-right: 4px; } [data-c="chatlog"] .md p { display: inline; margin: 0; }
+  [data-c="chatchips"] { display: flex; gap: 6px; flex-wrap: wrap; } [data-c="chatchips"] button { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; }
+  [data-c="chatform"] { display: flex; gap: 6px; } [data-c="chatin"] { flex: 1; min-width: 0; } [data-c="chatform"] button:first-of-type { background: #1f6feb; color: #fff; border-color: #1f6feb; }
+  [data-c="chatmic"].on { background: #b42318; color: #fff; }
+  [data-c="chathead"] { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); font-weight: 600; }
+  [data-c="chathead"] button { padding: 0 8px; font-size: 13px; }
+  [data-c="chatfab"] { position: fixed; right: 16px; bottom: 16px; z-index: 5; padding: 9px 16px; border-radius: 999px; font-weight: 600; background: #1f6feb; color: #fff; border-color: #1f6feb; box-shadow: var(--ov-shadow); }
+  [data-c="chatfab"].new::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-left: 8px; border-radius: 50%; background: #ffd33d; vertical-align: 1px; }
+  [data-c="chatlog"] { overflow-wrap: anywhere; }
+  .space3d:has([data-c="chat"]:not([hidden])) [data-c="walkhint"], .editing [data-c="chatfab"], .locked [data-c="chatfab"] { display: none; }
+  @media (max-width: 700px) { [data-c="chatlog"] { max-height: 18vh; } }
 </style>
 </head>
 <body>
@@ -376,6 +392,7 @@
     <button data-c="fs" title="Full screen">Full screen</button>
     <button data-c="vr" hidden title="Into the space, in a headset (Meta Quest and others)">Enter VR</button>
     <button data-c="ar" hidden title="The space in your room, through the headset's passthrough">Enter AR</button>
+    <button data-c="agent" aria-expanded="false" disabled>Agent</button>
     <button data-c="runall" title="Run every object's code, one after another">Run all</button>
   </div>
   <details data-c="settings">
@@ -436,6 +453,7 @@
   </div>
   <div data-c="kinds" hidden>
     <button data-c="note"><b>#</b> Note <small>Markdown</small></button>
+    <button data-c="math"><b>∑</b> Math object <small>3D surface</small></button>
     <button data-c="code"><b>&lt;/&gt;</b> Code <small>Runnable</small></button>
   </div>
 </div>
@@ -481,6 +499,13 @@
 </div>
 <div data-c="overlay" hidden></div>
 <div data-c="fade"></div>
+<button data-c="chatfab" hidden title="Talk to the agent; clicking the agent opens this too">💬 Talk to the agent</button>
+<div data-c="chat" hidden>
+  <div data-c="chathead"><span data-c="chatstate" role="status">Agent</span><button type="button" data-c="chatfold" title="Fold the chat away">▾</button></div>
+  <div data-c="chatlog"></div>
+  <div data-c="chatchips"></div>
+  <form data-c="chatform"><input aria-label="Message to the agent" data-c="chatin" autocomplete="off" placeholder="Ask the agent"><button>Send</button><button type="button" data-c="chatmic" hidden title="Speak to the agent">🎤</button></form>
+</div>
 <div data-c="helpcard" hidden role="dialog" aria-label="Help">
   <button type="button" class="close" title="Close (Esc)">×</button>
   <h3>Controls</h3>

@@ -1559,6 +1559,9 @@ def sc(v):
         return v != 0.0
     if _isnumlike(v) and _numel(v) == 1:
         return bool(_logical_arr(v, "sc").reshape(-1)[0])
+    if isinstance(v, Undef):
+        # (a cleared variable in a function: MATLAB's undefined-name error)
+        raise _undefined(v.name)
     raise _err("Operands to the logical AND (&&) and OR (||) operators must be convertible to logical scalar values. Use the ANY or ALL functions to reduce operands to logical scalar values.", "MATLAB:nonLogicalConditional")
 
 
@@ -3133,6 +3136,27 @@ def field(obj, name):
 
 def cs_list(*vals):
     return list(vals)
+
+
+def cs_one(vals, kind):
+    """the one value of c{...} or s.f where only one is allowed (an operand of && or ||);
+    a list of several values is MATLAB's error, as its comma-separated-lists page words
+    it for a brace list, not the list's first value"""
+    if len(vals) == 1:
+        return vals[0]
+    if not vals:
+        raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
+    raise _err("A %s indexing expression produced a comma-separated list with %d values where only a single "
+               "value is allowed." % ("brace '{}'" if kind == "brace" else "dot '.'", len(vals)))
+
+
+def field_one(obj, name, ctx=None):
+    """obj.name where only one value is allowed (an operand of && or ||): a property of an
+    object or struct array is a comma-separated list, one value an element (cs_one), but a
+    method of an object array is called once, with the whole array, as obj.name is anywhere"""
+    if type(obj) is ObjArr and name not in obj.cls.props and name not in obj.cls.consts:
+        return _cd().get_array(obj, name, ctx, True)
+    return cs_one(field_cs(obj, name, ctx), "dot")
 
 # ------------------------------------------------------------------ assignment
 
@@ -4782,6 +4806,9 @@ _lastwarn = ["", ""]
 
 # the warnings' states, as warning's page describes them: "all", then the identifiers set since
 _warn_all = ["on"]
+# (the identifier of the last warning displayed, which warning(state, 'last') names;
+# None before any is)
+_warn_last_shown = [None]
 _warn_ids = {}
 # (and the display modes, their defaults as warning's page gives them)
 _warn_modes = {"backtrace": "on", "verbose": "off"}
@@ -4816,6 +4843,7 @@ def warning_(msg, ident="", note=False):
     _lastwarn[0], _lastwarn[1] = msg, ident
     if not _warn_enabled(ident):
         return
+    _warn_last_shown[0] = ident
     # (on stderr, as MATLAB's -batch mode writes them; in the documentation's layout
     # in line with the output, as the Command Window and the documentation show them)
     (_write if _doc_layout() else _write_err)("Warning: %s\n" % msg)
@@ -5943,7 +5971,10 @@ def round_(nargout, x, n=None, kind=None):
         # (round(x, 'TieBreaker', ...) and other name-value options: not supported)
         raise _err("round: the option '%s' is not supported in Sagebrush." % _text(n))
     d = _int_arg(n)
-    t = _text(kind).lower() if kind is not None and _istext(kind) else ("decimals" if kind is None else None)
+    # (the rounding type is one text: a character row or a string scalar, not a
+    # character matrix such as ['deci'; 'mals'])
+    one_text = kind is not None and _istext(kind) and (_dims(kind)[0] <= 1 if type(kind) is Char else _numel(kind) == 1)
+    t = _text(kind).lower() if one_text else ("decimals" if kind is None else None)
     if t not in ("decimals", "significant"):
         raise _err("round: the rounding type must be 'decimals' or 'significant'.")
     cls = class_(x)
@@ -5951,19 +5982,126 @@ def round_(nargout, x, n=None, kind=None):
         # (round's page: with N, X is single or double)
         raise _err("round: with a number of digits, X must be single or double, not %s." % cls)
     A = _farr(x)
-    if t == "significant":
-        with np.errstate(divide="ignore"):
-            e = np.floor(np.log10(np.abs(np.where(A == 0, 1, A)))) + 1
-        s = 10.0 ** (d - e)
-        r = _round_c(A * s) / s
-    elif d >= 0:
-        s = 10.0 ** d
-        r = _round_c(A * s) / s
+    sig = t == "significant"
+    if A.dtype.kind == "c":
+        # (each part rounded on its own, as the real path rounds it, its own decade for
+        # 'significant', as round's page says complex parts are rounded independently)
+        r = _cplx(_round_digits(_contig(A.real), d, sig), _round_digits(_contig(A.imag), d, sig))
     else:
-        s = 10.0 ** (-d)
-        r = _round_c(A / s) * s
+        r = _round_digits(A, d, sig)
     # (the input's class, as round's page says: single stays single)
     return _finish(r, cls)
+
+
+def _round_shortest(x, k, significant):
+    """round(x, k) (round(x, k, 'significant')) of one finite nonzero double x, the slow path of
+    _round_digits: x's shortest decimal representation (repr, the shortest that reads back as x)
+    rounded at 10^-k, half away from zero, in exact integer arithmetic, then read back as the
+    nearest double (float of the decimal string: Inf beyond the largest double)"""
+    from decimal import Decimal
+    sign, digits, e = Decimal(repr(x)).as_tuple()
+    if significant:
+        # (the decade of the decimal MATLAB displays: 10^(k-1) <= |x| < 10^k)
+        k = k - (len(digits) + e)
+    if e >= -k:
+        return x  # (all its digits are kept: round(0.375, 27), round(2^50 - 0.5, 1))
+    c = int("".join(map(str, digits)))
+    shift = -k - e
+    if shift > len(digits) + 1:
+        return 0.0 * x  # (|x| below a tenth of 10^-k)
+    m = (c + 5 * 10 ** (shift - 1)) // 10 ** shift
+    if abs(k) <= 22:
+        # (round's page: a tie is x*10^k "within roundoff error" of a half-integer; its
+        # 1.015:5.015 has 2.0149999999999997, whose x*100 is one unit in the last place below
+        # 201.5, rounded to 2.02; 2.05 - eps(2.05), two units below 20.5, rounds to 2)
+        a = abs(x) * 10.0 ** k if k >= 0 else abs(x) / 10.0 ** -k
+        h = _math.floor(a) + 0.5
+        if a < 2.0 ** 52 and abs(a - h) <= _math.ulp(h):
+            m = max(m, int(h + 0.5))
+    if m == 0:
+        return 0.0 * x
+    return float(("-" if sign else "") + "%de%d" % (m, -k))
+
+
+def _round_digits(A, d, significant):
+    """round(A, d) or round(A, d, 'significant') of a real double array: x rounded to a multiple of
+    10^-k (k = d, or d - e with e x's decade, 10^(e-1) <= |x| < 10^e), half away from zero.
+
+    The x rounded is x's shortest decimal representation, not its exact binary value, and a
+    tie is "within roundoff error": round's page rounds round(1.015:5.015, 2) to [1.02 2.02
+    3.02 4.02 5.02], although every element is a double below its tie (1.015 is
+    1.01499999999999990230..., the colon's second element 2.0149999999999997), says a tie is
+    a fractional part of 0.5 "within roundoff error" in decimal, and rounds 2.05 (the double
+    below 2.05) to 2.1; so 1.015, 4.015 and 5.015 are ties as written, and 2.0149999999999997
+    one whose x*100 is one unit in the last place from 201.5.  Likewise round(1.5e-35, 35) is
+    2e-35 though 1.5e-35 is not exactly 1.5*10^-35.  The page's 2.05 - eps(2.05) (x*10 two
+    units below 20.5) and 112.05 - 110 = 2.049999999999997 round to 2: no ties.
+
+    Three paths, the decimal rule on each (vectorized where it can be):
+    - all of x's digits fit (k >= 17 - floor(log10|x|): repr has at most 17 significant
+      digits): x is kept;
+    - 10^|k| exact (|k| <= 22), s = x*10^k (x/10^-k) below 2^26 and |s| not within 1e-6 of a
+      tie: s's one rounding moves it less than that, so floor(|s| + 0.5) is the decimal rule's
+      multiple, and dividing it by (multiplying it by) the exact power is correctly rounded;
+    - the rest (ties, large or tiny scales, and, for 'significant', |x| within 1e-12 of a power
+      of ten, where log10's decade may be off): one at a time, _round_shortest."""
+    A = np.asarray(A, dtype=np.float64)
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        if not significant:
+            # (one k for all: the scaling and the kept-digits test without log10)
+            r, rest = _round_scaled(A, d)
+            # (floor(log10|x|) >= 17 - k, all of x's digits fit, for every |x| >= 10^(18-k))
+            slow = rest & (np.abs(A) < (10.0 ** (18 - d) if 18 - d <= 308 else _math.inf))
+            for j in np.flatnonzero(slow):
+                r.flat[j] = _round_shortest(float(A.flat[j]), d, False)
+            return r
+        r = A.copy()
+        fin = np.isfinite(A) & (A != 0)
+        if not np.any(fin):
+            return r
+        X = A[fin]
+        L = np.log10(np.abs(X))
+        F = np.floor(L)
+        K = d - (F.astype(np.int64) + 1)
+        # (near a power of ten, the decade from the decimal representation)
+        slow = np.abs(L - np.round(L)) < 1e-12
+        # (x kept where its digits fit, else scaled by the exact 10^|k| where |k| <= 22)
+        keep = slow | (K >= 17 - F)
+        aK = np.abs(K)
+        P = _P10[np.minimum(aK, 22)]
+        up = K >= 0
+        S = np.where(up, X * P, X / P)
+        aS = np.abs(S)
+        t = np.floor(aS + 0.5)
+        fast = ~keep & (aK <= 22) & (aS < 2.0 ** 26) & (np.abs(aS - t) < 0.5 - 1e-6)
+        t = np.copysign(t, S)
+        out = np.where(fast, np.where(up, t / P, t * P), X)
+        slow |= ~keep & ~fast
+        for j in np.flatnonzero(slow):
+            out[j] = _round_shortest(float(X[j]), d, True)
+        r[fin] = out
+        return r
+
+
+# (10^0, ..., 10^22: the powers of ten that are doubles, exactly)
+_P10 = np.array([float(10 ** i) for i in range(23)])
+
+
+def _round_scaled(X, k):
+    """(r, rest) for the doubles X rounded at 10^-k, the fast path of _round_digits: where 10^|k|
+    is exact (|k| <= 22), s = x*10^k (x/10^-k) is below 2^26 and not within 1e-6 of a tie,
+    floor(|s| + 0.5) scaled back (a correctly rounded division or product); there, and at 0, Inf
+    and NaN, r is the result; rest marks the other elements, r there being x"""
+    if abs(k) > 22:
+        return X.copy(), np.isfinite(X) & (X != 0)
+    P = 10.0 ** abs(k)
+    S = X * P if k >= 0 else X / P
+    aS = np.abs(S)
+    t = np.floor(aS + 0.5)
+    fast = (aS < 2.0 ** 26) & (np.abs(aS - t) < 0.5 - 1e-6)
+    t = np.copysign(t, S)
+    r = np.where(fast, t / P if k >= 0 else t * P, X)
+    return r, ~fast & np.isfinite(X) & (X != 0)
 
 
 @_bi("abs")
@@ -8076,6 +8214,22 @@ def _basis_spacing(s, cls):
     return _math.ldexp(1.0, exponent)
 
 
+def _svd_count(s, shape, cls, tol=None):
+    """the number of singular values s of an A of this shape and class above tol, for rank, null and orth: their
+    pages' default tolerance is max(size(A))*eps(norm(A)), eps of the largest singular value in A's class (finite
+    for 2^1023*eye(2)); a single A's values are compared in single, as svd gives them, with an explicit tol as its
+    own value (so single values equal to a single tol are not above it)"""
+    if cls == "single":
+        s = _single_values(s)
+    if tol is None:
+        t = max(shape) * _basis_spacing(s, cls)
+        if cls == "single":
+            t = _single_scalar(t)
+    else:
+        t = _scalar(tol)
+    return int(np.sum(s > t))
+
+
 @_bs("pinv")
 def pinv_(x):
     M = _mat(x)
@@ -8148,8 +8302,7 @@ def rank_(x, tol=None):
     if M.size == 0:
         return 0.0
     s = np.linalg.svd(M, compute_uv=False)
-    t = _scalar(tol) if tol is not None else max(M.shape) * s[0] * 2.220446049250313e-16
-    return float(np.sum(s > t))
+    return float(_svd_count(s, M.shape, _float_class(x), tol))
 
 
 @_bs("norm")
@@ -8160,7 +8313,12 @@ def norm_(x, p=None):
     if p is not None and _istext(p):
         ps = _text(p)
         if ps == "fro":
-            return float(np.sqrt(np.sum(np.abs(M) ** 2)))
+            # (scaled by the largest magnitude, so that norm(2^540,'fro') neither overflows nor 2^-540's underflows)
+            v = np.abs(M.reshape(-1))
+            sc = float(np.max(v)) if v.size else 0.0
+            if sc == 0 or not _math.isfinite(sc):
+                return sc
+            return float(sc * np.sqrt(np.sum((v / sc) ** 2)))
         if ps.lower() == "inf":
             p = _math.inf
         else:
@@ -8546,26 +8704,72 @@ def chol_(nargout, x, *args):
     return [_unmat(L if lower else np.conj(L.T)), float(flag)]
 
 
+def _basis_tol(tol, name):
+    """null's or orth's tol argument, which their pages require to be a real numeric scalar: anything else (a
+    vector, a complex, logical or text value) is refused rather than reduced to its first element or real part"""
+    if tol is None:
+        return None
+    if not _isnumlike(tol) or type(tol) is Char or class_(tol) == "logical":
+        raise _err("%s: the tolerance must be a real numeric scalar, not %s." % (name, class_(tol)))
+    a = _arr(tol)
+    if a.size != 1:
+        raise _err("%s: the tolerance must be a real numeric scalar, not a %s array." % (name, "x".join(str(d) for d in _dims(tol))))
+    if a.dtype.kind == "c":
+        raise _err("%s: the tolerance must be a real numeric scalar, not a complex one." % name)
+    return tol
+
+
+def _null_rational(x, M):
+    """null(A, 'rational'): the page's rational basis from R = rref(A), one column per free (non-pivot) column j
+    of R, with 1 in position j, 0 in the other free positions and -R(k, j) in the k-th pivot position; A*Z is
+    then exactly zero for a small-integer A (null(ones(3),'r') is [-1 -1;1 0;0 1])"""
+    cls = _float_class(x)
+    m, n = M.shape
+    R, p = _B["rref"].call(2, [x]) if M.size else (None, None)
+    piv = [int(v) - 1 for v in _arr(p).reshape(-1)] if M.size else []
+    R = _mat(R) if M.size else np.zeros((m, n))
+    free = [j for j in range(n) if j not in piv]
+    Z = np.zeros((n, len(free)), dtype=R.dtype)
+    for c, j in enumerate(free):
+        Z[j, c] = 1
+        for k, pj in enumerate(piv):
+            Z[pj, c] = -R[k, j]
+    return _finish(np.ascontiguousarray(Z.T), cls)
+
+
 @_bs("null")
-def null_(x):
+def null_(x, tol=None):
     M = _svd_finite(_mat(x), "null")
+    if tol is not None and _istext(tol):
+        if _text(tol) not in ("r", "rational"):
+            raise _err("null: the option must be 'rational' (or 'r') or a numeric tolerance, not '%s'." % _text(tol))
+        return _null_rational(x, M)
+    tol = _basis_tol(tol, "null")
     U, s, Vh = np.linalg.svd(M)
     cls = _float_class(x)
-    tol = max(M.shape) * _basis_spacing(s, cls)
-    if cls == "single":
-        s = _single_values(s)
-        tol = _single_scalar(tol)
-    r = int(np.sum(s > tol))
+    # (the page's tol: singular values at or below it count as zero)
+    r = _svd_count(s, M.shape, cls, tol)
     return _finish(np.array(np.conj(Vh[r:])), cls)
 
 
 @_bs("expm")
 def expm_(x):
+    """exp(A) by scaling and squaring: the Taylor series of A / 2^s (norm at most 1/2), squared s times;
+    a triangular A (upper, or a permutation of one, lower through its reversal J A J: lib/_matlab_matfun._tri_perm)
+    with the diagonal and first superdiagonal of each square recomputed exactly (lib/_matlab_matfun._expm_tri)"""
     M = _mat(x)
     n = M.shape[0]
+    import _matlab_matfun as mn
+    if n and M.shape[1] == n and np.all(np.isfinite(M)):
+        p = mn._tri_perm(M)
+        if p is not None:
+            if np.array_equal(p, np.arange(n)):
+                return _unmat(mn._expm_tri(M))
+            return _unmat(mn._unperm(mn._expm_tri(np.array(np.array(M[p])[:, p])), p))
     nrm = float(np.max(np.sum(np.abs(M), axis=0))) if n else 0.0
     s = max(0, int(_math.ceil(_math.log2(nrm))) + 1) if nrm > 0.5 else 0
-    A = M / (2.0 ** s)
+    # (2^s itself may be out of range, A / 2^s not)
+    A = mn._scaled(M, s)
     E = np.eye(n)
     term = np.eye(n)
     for k in range(1, 25):
@@ -11234,6 +11438,11 @@ def _warn_mode(mode, st):
 
 
 def _warn_set(st):
+    # (warning's page: the structure's state field is "on" or "off"; checked before any is set)
+    for e in st.a:
+        v = e.get("state", Char("on"))
+        if not _istext(v) or _text(v).lower() not in ("on", "off"):
+            raise _err("warning: the state field of a warning structure must be 'on' or 'off'.")
     for e in st.a:
         i, v = _text(e.get("identifier", Char(""))), _text(e.get("state", Char("on"))).lower()
         if i == "all":
@@ -11263,6 +11472,15 @@ def warning_b(nargout, *args):
     if _istext(args[0]) and _text(args[0]).lower() in ("on", "off", "query"):
         st = _text(args[0]).lower()
         ident = _text(args[1]) if len(args) > 1 else "all"
+        if ident.lower() == "last":
+            # (warning's page: "last" is the last warning issued; the suppress-warnings page's
+            # example takes it from the warning just displayed, not one a disabled state hid)
+            ident = _warn_last_shown[0] or ""
+            if not ident:
+                prev = _warn_struct([("", _warn_all[0])])
+                if st == "query" and nargout < 1:
+                    _write('The state of warning \'\' is \'%s\'.\n' % _warn_all[0])
+                return prev if nargout >= 1 else NOVAL
         if ident.lower() in _warn_modes:
             mode = ident.lower()
             prev = Struct([{"identifier": Char(mode), "state": Char(_warn_modes[mode])}], (1, 1), ["identifier", "state"])
@@ -11296,6 +11514,9 @@ def warning_b(nargout, *args):
     ident, msg = _error_args(args)
     if msg:
         warning_(msg, ident)
+    elif len(args) == 1:
+        # (warning's page: warning("") resets lastwarn without displaying any text)
+        _lastwarn[0], _lastwarn[1] = "", ""
     return NOVAL
 
 
@@ -13705,10 +13926,33 @@ def interp1_n(*args):
 
 @_bs("cond")
 def cond_n(x, p=None):
-    if p is None or (not _istext(p) and _scalar(p) == 2):
-        M = _mat(x)
+    """cond(A) and cond(A, p) as the page describes them: the ratio of the extreme singular values for p = 2,
+    norm(A,p)*norm(inv(A),p) for p = 1, Inf and 'fro'; 0 for an empty matrix, NaN for one with an Inf or NaN, Inf
+    for a singular one (a sparse A: condest, in _matlab_sparse)"""
+    two = p is None or (not _istext(p) and _scalar(p) == 2)
+    M = _mat(x)
+    if not two:
+        known = _text(p).lower() in ("fro", "inf") if _istext(p) else _scalar(p) in (1.0, _math.inf)
+        if not known:
+            return norm_(x, p) * norm_(inv_(x), p)
+        _square(M)
+    if M.size == 0:
+        return 0.0
+    if not np.all(np.isfinite(M)):
+        return _math.nan
+    if two:
         s = np.linalg.svd(M, compute_uv=False)
         return float(s[0] / s[-1]) if s[-1] != 0 else _math.inf
+    big = float(np.max(np.abs(M)))
+    if big == 0:
+        return _math.inf
+    e = _math.frexp(big)[1]
+    if abs(e) > 500:
+        # (cond is scale-invariant: A scaled by a power of two, exactly, so that neither norm overflows to Inf
+        # nor underflows to 0, whose product would be NaN: cond(2^540,'fro') is 1)
+        # (in two factors: 2^-e alone overflows for a subnormal A)
+        h = -e // 2
+        x = _unmat(M * _math.ldexp(1.0, h) * _math.ldexp(1.0, -e - h))
     return norm_(x, p) * norm_(inv_(x), p)
 
 
@@ -14602,6 +14846,7 @@ def fresh_session():
     if "_rng_seed" in globals():
         globals()["_rng_seed"][0] = 0.0
     _lastwarn[:] = ["", ""]
+    _warn_last_shown[0] = None
     _warn_all[0] = "on"
     _warn_ids.clear()
     _warn_once.clear()
@@ -14745,7 +14990,13 @@ def _handle_blocks(v):
 
 import _matlab_sparse as _sp  # noqa: E402  (it registers its built-ins)
 import _matlab_numeric  # noqa: E402,F401  (more numerical built-ins)
-import _matlab_data  # noqa: E402,F401  (data analysis and signal functions)
+# (lib/_matlab_data.py, data analysis and signal functions: lazy, its own chunk matlab-data (web/lib-chunks.mts),
+# imported by the first call of one of its built-ins; design/matlab.md, one lazy group per family)
+for _n in ("filter", "conv2", "filter2", "gradient", "del2", "detrend", "cov", "corrcoef", "prctile", "quantile",
+           "normalize", "rescale", "zscore", "smoothdata", "fillmissing", "rmmissing", "curl", "divergence",
+           "writematrix", "movsum", "movmean", "movprod", "movmax", "movmin", "movmedian", "movvar", "movstd",
+           "maxk", "mink"):
+    _B[_n] = _lazy_builtin("_matlab_data", _n)
 import _matlab_ode  # noqa: E402,F401  (odeset, odeget, ode45, ode23, deval)
 import _matlab_funfun  # noqa: E402,F401  (function functions: optimization options and solvers)
 import _matlab_eigs  # noqa: E402,F401  (eigs)
