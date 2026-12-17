@@ -82,7 +82,7 @@
    "id": "mget-modes-checked-per-name",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] \"invalid 'mode' argument 'call'\"\n[1] \"invalid 'mode' argument 'call'\"\n[1] \"invalid 'mode' argument 'bogus'\"\nnamed list()\n[1] 9\n"
+   "stdout": "[1] \"invalid 'mode' argument 'call'\"\n[1] \"invalid 'mode' argument 'call'\"\n[1] \"invalid 'mode' argument 'bogus'\"\nnamed list()\n[1] 9\n[1] 6\n[1] 9\n[1] 9\nu + v\nz\nx x x x x x \n0 0 0 0 0 0 \n"
   },
   {
    "id": "mget-mode-na-after-missing-name",
@@ -95,6 +95,12 @@
    "status": 1,
    "stderr": "Warning message:\nIn list2env(list(x = as.integer(\"a\")), e) : NAs introduced by coercion\nWarning message:\nIn list2env(list(x = as.integer(\"a\")), new.env()) :\n  NAs introduced by coercion\nWarning message:\nIn new.env(hash = hash, parent = parent, size = size) :\n  NAs introduced by coercion\nError in list2env(break, new.env()) : \n  no loop for break/next, jumping to top level\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "list2env-next-in-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n[1] 1\n[1] 3\n[1] 1\n"
   },
   {
    "id": "list2env-forcing-order",

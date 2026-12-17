@@ -1420,7 +1420,13 @@ class Session:
         return branch
 
     def _apply_now(self, f, e, done, konts):
-        v = self._apply(f, e, done)
+        try:
+            v = self._apply(f, e, done)
+        except _LoopJump as jump:
+            # (a builtin given no argument to force first, list2env(x) forcing x itself: a break or next in x
+            # goes on to the loop as one from an argument would, R 4.5.3)
+            closure, sequence, _, uncalled = jump.state or (None, False, False, False)
+            return self._loop_jump(jump.call, konts, jump.scope, (closure or e, sequence, True, uncalled))
         if isinstance(v, Callback):
             return self._resume(v, None, konts)
         self.depth -= 1

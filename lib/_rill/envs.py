@@ -203,8 +203,9 @@ def _matches(sess, v, mode):
         mode = "numeric"
     elif mode == "symbol":
         mode = "name"
-    if mode == "closure":
-        return isinstance(_value(sess, v), RClosure)
+    if mode in ("closure", "builtin", "special"):
+        # (each matches any function, a builtin's too: mget("sum", mode = "closure", inherits = TRUE), R 4.5.3)
+        mode = "function"
     return _mode_of(_value(sess, v)) == mode
 
 
@@ -629,8 +630,10 @@ def mget(sess, call, args):
 
 # (the modes mget() takes, R 4.5.3: a type's name or "any", "numeric", "function", "closure", "name"; "call" isn't
 # one, and an invalid one is an error only when its name is looked up)
-_MGET_MODES = {"any", "numeric", "function", "closure", "name", "symbol", "logical", "integer", "double", "complex",
-               "character", "list", "environment"}
+# (R 4.5.3's: the type names, with "numeric", "function", "name" and "symbol"; "call" is refused)
+_MGET_MODES = {"any", "numeric", "function", "closure", "builtin", "special", "name", "symbol", "language", "logical",
+               "integer", "double", "complex", "character", "list", "environment", "S4", "expression", "raw",
+               "pairlist", "NULL", "externalptr", "weakref", "bytecode", "promise", "char", "...", "object"}
 
 
 def _mget_modes(m, n, call):

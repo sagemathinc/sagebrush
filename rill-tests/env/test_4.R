@@ -51,6 +51,9 @@ g(length(mget(c("x", "y"), mode = c("any", "call"), ifnotfound = 0)))
 g(mget("x", mode = "call", ifnotfound = 0)); g(mget(c("x", "y"), mode = c("numeric", "bogus"), ifnotfound = 0))
 mget(character(), mode = character())
 y <- function() 9; mget(c("x", "y"), mode = c("numeric", "closure"))[[2]]()
+mget("sum", mode = "closure", inherits = TRUE)[[1]](1:3); mget("y", mode = "builtin")[[1]](); mget("y", mode = "special")[[1]]()
+a <- quote(u + v); s <- quote(z); m <- mget(c("a", "s"), mode = c("language", "symbol")); m[[1]]; m[[2]]
+unlist(mget(rep("x", 6), mode = c("S4", "expression", "raw", "pairlist", "NULL", "object"), ifnotfound = 0))
 #-- mget-mode-na-after-missing-name
 mget(c("x", "y"), mode = c("any", NA_character_))
 #-- list2env-break-and-warning
@@ -58,6 +61,10 @@ e <- new.env(); invisible(list2env(list(x = as.integer("a")), e))
 f <- function() invisible(list2env(list(x = as.integer("a")), new.env())); f()
 g <- function() invisible(list2env(list(x = as.integer("a")))); g()
 for (i in 1:3) for (j in list2env(break, new.env())) 1
+#-- list2env-next-in-loop
+for (row in list(list(x = 1), NULL, list(x = 3))) { e <- list2env(if (is.null(row)) next else row); print(e$x) }
+for (row in list(list(x = 1), NULL, list(x = 3))) { e <- list2env(if (is.null(row)) next else row, envir = NULL); print(e$x) }
+for (i in 1:3) { list2env(break); print(i) }; i
 #-- list2env-forcing-order
 x <- 1; e <- list2env(list(v = x), envir = {x <- 3; new.env()}); e$v
 p <- function(s, v) {cat(s, ""); v}
