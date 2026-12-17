@@ -128,7 +128,14 @@ The remaining tail, from the spike report's held-out misses, is scheduled in A1/
 
 ### 5.4 Random numbers
 
-- `set.seed` + `runif`/`rnorm` are already bit-identical (LCG seeding fitted from `.Random.seed`; the Mersenne Twister; two-uniform inversion).
+- `set.seed`, `runif` and `rnorm` are bit-identical to R's default kinds (`lib/_rill/rng.py`, `rill-tests/rng/test_2.R`), fitted from `.Random.seed` and the draws:
+  - **Seeding:** $s \equiv$ seed mod $2^{32}$, 50 rounds of $s \leftarrow 69069\,s + 1$, then 625 more, each giving a word; the first word is replaced by the position 624. `.Random.seed` is `c(10403, position, 624 words)`.
+  - **Uniforms:** a 32-bit Mersenne-Twister output times $2^{-32}$, on the runtime's MT19937 (`src/runtime/numpy_random.ts`, NumPy's legacy generator). A 0 is moved to half of $1/(2^{32}-1)$, as R rounds it.
+  - **Normals (Inversion):** $\Phi^{-1}(u/2^{27})$ with $u = \lfloor 2^{27} u_1 \rfloor + u_2$, through Rill's `qnorm`.
+  - **State:** read from the global environment's `.Random.seed` before each call's draws and written back after, so saving and restoring it replays a stream. R's warnings for an invalid `.Random.seed` are kept. Another kind's code is refused, and so is a position R reads outside the state.
+  - **`sample` and `sample.int` (Rejection):** an index below $n$ takes $\lfloor b/16 \rfloor + 1$ uniforms for $b = \lceil \log_2 n \rceil$ bits, each giving 16 bits ($\lfloor 65536\,u \rfloor$), masked to $b$ bits and drawn again while not below $n$. Without replacement, each draw is from the population left, and the last element moves into the drawn one's place. A population over $10^7$ with at most half drawn draws indices again while already taken. Under the Rounding sample kind (kept from `.Random.seed`), the index is $\lfloor n\,u \rfloor$. `prob =` is the next PR.
+  - **Kinds:** `RNGkind()` reports the session's kinds, which are kept when `.Random.seed` is removed and reset by an ignored one. Changing a kind is refused.
+  - **Unseeded streams** are seeded from 32 bits of Sagebrush's `random` module (the gate `import:random`): true entropy, or a reactive notebook cell's seed, so a rerun repeats. R seeds from the clock, which Rill doesn't read.
 - Per William's decision 1, `sample` (rejection sampling), `rbinom`, `rpois`, `rexp`, `rgamma`, `rbeta`, `rt` and `rchisq` are fitted to R's outputs where we can. Where a generator isn't matched yet, it is a correct generator of the right distribution, and the PR says it isn't R's stream.
 - Each generator lists its status in `rill-tests/RNG.md`.
 - Draws are Python today, about 17 µs each; §10 moves them to a native generator.
@@ -187,6 +194,36 @@ knitr's exact output text (the `##` prefixes, code fences, figure markup) is rec
 - A dependency that isn't registered gives R's `required by` error. A package whose startup fails is left unattached.
 - `library()` and `require()` force each argument only when R does. They run as evaluator callbacks, never as a nested evaluation.
 - R's default packages are attached from the start. `library()` of one of R's other base packages (`tools`, `grid` and the rest) is refused, not given R's missing-package error. `install.packages` explains that Rill provides base, stats, graphics, utils, datasets, ggplot2 and dplyr built in.
+
+### 5.9 Environments (R-80 item 1)
+
+Rill's environments (the best-80% plan's R item 1, part 1): new.env, local, assign, get, get0, mget, exists' and
+ls' and rm's envir, delayedAssign, list2env, as.environment, as.list and eapply of an environment, parent.env,
+parent.frame, environmentName, is.environment, globalenv, emptyenv, baseenv, topenv, nargs, and $ and [[ on an
+environment, as R 4.5.3 gives them (rill-tests/env/test_3.R).  Recorded from R as a black box.
+
+An environment is an REnv: the global one has no frame; new.env() and the others make an eval.EnvFrame, in a
+closure frame's shape, so lookup, <- and <<- inside local() and closures made there walk it as they walk a
+function's frame.  base's environment and the empty one are values.SpecialFrame singletons: names can be looked up
+through them here (the empty one has none), but no code is evaluated in an environment whose parents end at one.
+
+The order of an environment's names, which as.list(), eapply(), names() and ls(sorted = FALSE) give:
+- A function's frame and an environment that isn't hashed (new.env(hash = FALSE), and list2env() of 100 elements or
+  fewer) list the newest binding first; a function's formals come last, in their order.
+- A hashed environment (new.env(), the global environment) lists its hash table's chains in order, each newest
+  first.  A name's chain is its PJW hash, over its bytes read as signed chars, modulo the table's size (29 unless
+  new.env(size =) says).  Each new binding counts one; when the count passes 0.85 of the size, the table grows to
+  floor(1.2 * size) + 1 and every chain, in order, is put again at the front of its new chain; the count is then
+  the number of chains in use.  rm() lowers the count when it empties a chain.  This was fitted from env.profile()
+  and checked against R on random names, insertions and removals; Rill replays it from the bindings' order, so
+  after rm() has taken a binding out of a hashed environment the order is refused.
+
+Refused, among others: the search path (attach(), pos and where other than the current or the global
+environment; part 2), environments that aren't new.env()'s, the global one, base's, the empty one or a
+function's, printing an environment R prints by its address, and code evaluated in an environment whose parents
+end at base or the empty environment.
+
+Memory (design section 8.5): every result that holds one element per binding is reserved before it is built.
 
 ## 6. Lazy loading and size (daybreak2)
 
