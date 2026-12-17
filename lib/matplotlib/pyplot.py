@@ -1647,6 +1647,11 @@ def _handle_artist(p):
                    label=o.get("label_given", o.get("label")))
         # (the colors set as the patch had them, not checked again: one past 1 under its alpha stays as given)
         r._face, r._edge = face, edge
+        # (the defaults the patch had when drawn, not those in rcParams now: a shape drawn without an edge has none)
+        if edge is None:
+            r._edge_rc = None
+        if o.get("lw_rc") is not None:
+            r._lw_rc = o["lw_rc"]
         r._prim = p
         return r
     if p.kind == "axline":
@@ -1691,8 +1696,9 @@ def _patches_mod():
 
 def _patch_prim(p, face_default, proxy=False):
     """the filled polygon a matplotlib.patches shape draws, as add_patch draws it: its face (face_default without
-    one), no edge unless one is given or it isn't filled (then black).  proxy: a plain Patch, which has no shape,
-    as a legend handle: a unit square no Axes draws"""
+    one), no edge unless one is given, patch.force_edgecolor is set or it isn't filled (then rcParams'
+    patch.edgecolor, black by default).  proxy: a plain Patch, which has no shape, as a legend handle: a unit
+    square no Axes draws"""
     from matplotlib.patches import Rectangle as _PRect
     vs = [(0, 0), (1, 0), (1, 1), (0, 1)] if proxy else p.get_verts()
     def css(c):
@@ -1714,17 +1720,28 @@ def _patch_prim(p, face_default, proxy=False):
                     c = tuple(c[i] for i in range(3))
         return to_color(c)
     face = css(p._face if p._face is not None else face_default)
-    edge = css(p._edge) if p._edge is not None else (to_color("black") if not p._fill else None)
+    rc_edge = getattr(p, "_edge_rc", None if p._fill else "black")
+    edge = css(p._edge) if p._edge is not None else (css(rc_edge) if rc_edge is not None else None)
+    # (the outline's linestyle: 'none' draws none, a dashed one dashed, as matplotlib's; solid otherwise)
+    ls = getattr(p, "_ls", None)
+    if isinstance(ls, str) and ls in ("none", "None", " ", ""):
+        edge = None
     lab = p._label
     # (a patch's label is '' when not set, so a legend of explicit handles shows it with no text, as matplotlib's)
     opts = {"color": face, "fill": p._fill, "alpha": p._alpha, "label_given": "" if lab is None else lab,
             "linewidth": p._lw, "face_given": _given_rgba(p._face) if p._face is not None else face_default, "edge_given": _given_rgba(p._edge),
             "label": None if lab is None or str(lab).startswith("_") else str(lab),
             # (a rectangle counts as its box for loc='best', another shape as its outline, as matplotlib's)
-            "box_patch": isinstance(p, _PRect)}
+            "box_patch": isinstance(p, _PRect), "lw_rc": getattr(p, "_lw_rc", None)}
+    if not getattr(p, "_closed", True) and not proxy:
+        # (an open Polygon's outline not closed back to its start, as matplotlib's: its face filled as closed)
+        opts["open"] = True
     if edge is not None:
         opts["edgecolor"] = edge
-        opts["thickness"] = float(p._lw) if p._lw is not None else 1.0
+        if isinstance(ls, str) and ls in ("--", "dashed", ":", "dotted", "-.", "dashdot"):
+            opts["linestyle"] = ls
+        # (a negative width drawn as its size, as matplotlib's renderers draw it)
+        opts["thickness"] = abs(p.get_linewidth())
         if p._alpha is not None:
             opts["edge_alpha"] = p._alpha
     return Polygon([v[0] for v in vs], [v[1] for v in vs], **opts)
@@ -1800,9 +1817,10 @@ def _handle_prim(h):
     if p is None and hasattr(h, "get_verts") and hasattr(h, "_face"):
         # (a plain Patch, a legend proxy with no shape of its own: its swatch alone, as matplotlib's legend draws it)
         proxy = type(h).get_verts is _patches_mod().Patch.get_verts
-        # (a plain Patch's defaults patch.edgecolor when patch.force_edgecolor, and patch.linewidth, as they were
-        # when it was made; any patch's face its default from rcParams' patch.facecolor, read as RGBA when it was made
-        # and again when its face, alpha or fill was set, as matplotlib's)
+        # (a plain Patch's edge (patch.edgecolor when patch.force_edgecolor) and width (patch.linewidth) the patch's own
+        # defaults, read when it was made and again when its edge, fill, alpha or width was set; any patch's face its
+        # default from rcParams' patch.facecolor, read as RGBA when it was made and again when its face, alpha or fill
+        # was set, as matplotlib's: _patch_prim draws them)
         rc = getattr(h, "_rc_made", None) or (rcParams["patch.facecolor"], rcParams["patch.edgecolor"],
                                               rcParams["patch.force_edgecolor"], rcParams["patch.linewidth"])
         fd = getattr(h, "_face_default", None) or "#1f77b4"
@@ -1816,11 +1834,7 @@ def _handle_prim(h):
             except (ValueError, NotImplementedError):
                 pass
         if proxy:
-            lw = float(h._lw) if h._lw is not None else float(rc[3])
-            p.options["linewidth"] = lw
-            if h._edge is None and rc[2]:
-                p.options["edgecolor"] = _resolved_color(rc[1])
-                p.options["thickness"] = lw
+            p.options["linewidth"] = float(h._lw) if h._lw is not None else float(getattr(h, "_lw_rc", rc[3]))
     if p is None:
         raise NotImplementedError("legend handles of type %s are not supported by sagebrush's matplotlib" % type(h).__name__)
     return p

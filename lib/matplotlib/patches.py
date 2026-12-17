@@ -107,6 +107,8 @@ class Patch:
         self._alpha, self._label = alpha, label
         # (no width given: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
         self._lw = _default_lw() if linewidth is None and lw is None else linewidth if linewidth is not None else lw
+        # (the outline's linestyle, as drawn: 'none' no outline, '--' dashed, as matplotlib's)
+        self._ls = linestyle if linestyle is not None else ls
         self._face_default = None
         self._rc_face()
         self.axes = None
@@ -114,6 +116,33 @@ class Patch:
         from matplotlib import rcParams as _rc
         self._rc_made = (_rc["patch.facecolor"], _rc["patch.edgecolor"], _rc["patch.force_edgecolor"],
                          _rc["patch.linewidth"])
+        self._edge_rc_now()
+        self._lw_rc_now()
+
+    # (a FancyArrow takes rcParams' patch.edgecolor whether filled or not, as matplotlib's _edge_default)
+    _edge_default = False
+
+    def _edge_rc_now(self):
+        # (the edge used when none is given: rcParams["patch.edgecolor"] when patch.force_edgecolor is set or the
+        # patch isn't filled, else none; read when the edge, fill or alpha is set, as matplotlib's _set_edgecolor,
+        # and kept as it was then: a name as given, a 'C0' as its RGBA then (from the color cycle of the time), a
+        # sequence copied as a tuple (a ('none', alpha) pair still none under the patch's alpha))
+        import re
+        from matplotlib import rcParams
+        from matplotlib.colors import to_rgba
+        force = rcParams["patch.force_edgecolor"] or self._edge_default or not self._fill
+        e = rcParams["patch.edgecolor"] if force else None
+        if isinstance(e, str) and re.fullmatch(r"C[0-9]+", e):
+            e = to_rgba(e)
+        elif e is not None and not isinstance(e, str):
+            e = tuple(e.tolist() if hasattr(e, "tolist") else e)
+        self._edge_rc = e
+
+    def _lw_rc_now(self):
+        # (the width used when none is given: rcParams["patch.linewidth"] when the patch is made or its width set
+        # to None, as matplotlib's set_linewidth)
+        from matplotlib import rcParams
+        self._lw_rc = float(rcParams["patch.linewidth"])
 
     def _rc_face(self):
         # (matplotlib's patch.facecolor, read as RGBA when the patch is made without a face, and again when its face
@@ -171,7 +200,7 @@ class Patch:
         from matplotlib.pyplot import _patch_prim
         o = _patch_prim(self, getattr(self, "_face_default", "#1f77b4")).options
         for k in ("color", "fill", "alpha", "edgecolor", "thickness", "linewidth", "face_given", "edge_given",
-                  "edge_alpha"):
+                  "edge_alpha", "lw_rc"):
             pr.options.pop(k, None)
             if k in o:
                 pr.options[k] = o[k]
@@ -187,6 +216,7 @@ class Patch:
     def set_edgecolor(self, c):
         _check_color(c, self._alpha)
         self._edge = _frozen(c)
+        self._edge_rc_now()
         self._restyle()
 
     def set_color(self, c):
@@ -200,11 +230,13 @@ class Patch:
         _check_color(self._face, a)
         _check_color(self._edge, a)
         self._alpha = a
+        self._edge_rc_now()
         self._rc_face()
         self._restyle()
 
     def set_fill(self, b):
         self._fill = bool(b)
+        self._edge_rc_now()
         self._rc_face()
         self._restyle()
 
@@ -214,10 +246,11 @@ class Patch:
     def set_linewidth(self, w):
         # (None: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
         self._lw = _default_lw() if w is None else float(w)
+        self._lw_rc_now()
         self._restyle()
 
     def get_linewidth(self):
-        return 1.0 if self._lw is None else float(self._lw)
+        return getattr(self, "_lw_rc", 1.0) if self._lw is None else float(self._lw)
 
     def get_facecolor(self):
         """The face as RGBA, as matplotlib's: transparent when not filled, alpha (if set) replacing the color's."""
@@ -228,10 +261,15 @@ class Patch:
         return c[:3] + (0,) if not self._fill else c  # (an int 0, as matplotlib's)
 
     def get_edgecolor(self):
-        """The edge as RGBA, as matplotlib's: none ((0, 0, 0, 0)) unless given or the patch isn't filled (black)."""
+        """The edge as RGBA, as matplotlib's: none ((0, 0, 0, 0)) unless given, patch.force_edgecolor is set or the
+        patch isn't filled (then rcParams["patch.edgecolor"], black by default)."""
         from matplotlib.colors import to_rgba
         if self._edge is None:
-            return (0.0, 0.0, 0.0, 0.0) if self._fill else to_rgba("black", self._alpha)
+            rc = getattr(self, "_edge_rc", None if self._fill else "black")
+            if rc is None:
+                return (0.0, 0.0, 0.0, 0.0)
+            # (an RGBA kept as read when the patch was made ('C0' with its int 1), as matplotlib keeps it)
+            return rc if isinstance(rc, tuple) and len(rc) == 4 and self._alpha is None else to_rgba(rc, self._alpha)
         e = self._edge
         return e if isinstance(e, tuple) and len(e) == 4 and self._alpha is None else to_rgba(e, self._alpha)
 
@@ -412,6 +450,7 @@ class FancyArrow(Polygon):
     overhang the fraction its head's back is swept; head_starts_at_zero."""
 
     _KW = {"color", "facecolor", "fc", "edgecolor", "ec", "fill", "alpha", "linewidth", "lw", "label"}
+    _edge_default = True  # (no edge given: rcParams' patch.edgecolor, black by default, filled or not)
 
     def __init__(self, x, y, dx, dy, *, width=0.001, length_includes_head=False, head_width=None,
                  head_length=None, shape="full", overhang=0, head_starts_at_zero=False, **kw):
@@ -429,13 +468,11 @@ class FancyArrow(Polygon):
                               UserWarning, stacklevel=3)
             face = edge = color
         lw = kw.pop("linewidth", None)
-        # (an alias given, even None, set after: ec=None the default black edge, fc=None the default face, over
+        # (an alias given, even None, set after: ec=None the default edge, fc=None the default face, over
         # color, as matplotlib's **kwargs update; facecolor=None and edgecolor=None are the parameters' defaults)
         for a, v in (("fc", face), ("ec", edge), ("lw", lw)):
             if a not in kw:
                 kw[a] = v
-        if kw["ec"] is None:
-            kw["ec"] = (0.0, 0.0, 0.0, 1.0)  # (matplotlib's FancyArrow: a black edge by default)
         Patch.__init__(self, **kw)
         self._closed = True
         self._x, self._y, self._dx, self._dy = x, y, dx, dy
@@ -443,10 +480,6 @@ class FancyArrow(Polygon):
         self._head_width, self._head_length = head_width, head_length
         self._overhang, self._hsaz = overhang, head_starts_at_zero
         self._make()
-
-    def set_edgecolor(self, c):
-        # (None: black again, as matplotlib's FancyArrow (_edge_default))
-        Patch.set_edgecolor(self, (0.0, 0.0, 0.0, 1.0) if c is None else c)
 
     def _make(self):
         width = self._width
