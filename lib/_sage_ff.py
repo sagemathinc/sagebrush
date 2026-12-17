@@ -1389,6 +1389,9 @@ def _sbw1_reply(r):
     # the same checks, goes to _sbw1_parse, which raises as before)
     n = len(r)
     if n >= 10 and r[:6] == b"SBW1ok":
+        # (the payloads are read through a view: no copy of the reply's words
+        # before the array's own)
+        mv = memoryview(r)
         count = int.from_bytes(r[6:10], "little")
         if count <= 8:
             out, i = [], 10
@@ -1399,7 +1402,7 @@ def _sbw1_reply(r):
                 if tag != b"U641" or m != 12 + 8 * words or i + 4 + m > n:
                     break
                 a = _array.array("Q")
-                a.frombytes(r[i + 16:i + 4 + m])
+                a.frombytes(mv[i + 16:i + 4 + m])
                 out.append(a)
                 i += 4 + m
             else:
@@ -1468,18 +1471,22 @@ def _engine_bin(op, p, *polys):
     from _sagebrush_lib._engine import call_bin
     # (the header, the op's name, the argument count and the scalar p are the
     # same for every call of an op over one field: made once)
-    # (keyed by op, then p and the count: a dict of str and of int keys, as
-    # a tuple key's hash costs more than the rest of the request)
-    by_p = _SBW1_HEAD.get(op)
+    # (keyed by op, then the argument count, then p: nested dicts of str and
+    # int keys, each level exact, so no two requests share an entry; a tuple
+    # key's hash costs more than the rest of the request)
+    by_count = _SBW1_HEAD.get(op)
+    if by_count is None:
+        by_count = _SBW1_HEAD[op] = {}
+    by_p = by_count.get(len(polys))
     if by_p is None:
-        by_p = _SBW1_HEAD[op] = {}
-    head = by_p.get(p * 8 + len(polys))
+        by_p = by_count[len(polys)] = {}
+    head = by_p.get(p)
     if head is None:
         o = op.encode()
         head = b"".join([b"SBW1", len(o).to_bytes(4, "little"), o, (1 + len(polys)).to_bytes(4, "little"),
                          _sbw1_u641(_array.array("Q", (p,)))])
         if len(by_p) < 64:
-            by_p[p * 8 + len(polys)] = head
+            by_p[p] = head
     parts = [head]
     for f in polys:
         parts.append(_sbw1_u641(_words(f)))
