@@ -948,6 +948,94 @@ def _complement(C, l, P, R, a, b):
     return R
 
 
+_COORD_WORK_CAP = 1 << 22
+
+
+def _point_key(P):
+    return P._P if P._P is None else tuple(P._P) if isinstance(P._P, (tuple, list)) else P._P
+
+
+class _EmbeddedGroupElement:
+    """An element of E(F_q) as an abstract group: prints as its point,
+    iterates as its coordinates on the group's generators."""
+
+    def __init__(self, G, point, coords):
+        self._G, self._pt = G, point
+        self._c = tuple(_sa().Integer(int(c) % int(d)) for c, d in zip(coords, G._inv))
+
+    def __repr__(self):
+        return repr(self._pt)
+
+    __str__ = __repr__
+
+    def parent(self):
+        return self._G
+
+    def element(self):
+        return self._pt
+
+    def __iter__(self):
+        return iter(self._c)
+
+    def __len__(self):
+        return len(self._c)
+
+    def __getitem__(self, i):
+        return self._c[i]
+
+    def vector(self):
+        return _sa().vector(_sa().ZZ, list(self._c))
+
+    def order(self):
+        o = 1
+        for c, d in zip(self._c, self._G._inv):
+            k = int(d) // _m.gcd(int(c), int(d))
+            o = o * k // _m.gcd(o, k)
+        return _sa().Integer(o)
+
+    def _new(self, pt, coords):
+        return _EmbeddedGroupElement(self._G, pt, coords)
+
+    def __add__(self, other):
+        if not isinstance(other, _EmbeddedGroupElement) or other._G != self._G:
+            return NotImplemented
+        return self._new(self._pt + other._pt, [a + b for a, b in zip(self._c, other._c)])
+
+    def __sub__(self, other):
+        if not isinstance(other, _EmbeddedGroupElement) or other._G != self._G:
+            return NotImplemented
+        return self._new(self._pt - other._pt, [a - b for a, b in zip(self._c, other._c)])
+
+    def __neg__(self):
+        return self._new(-self._pt, [-a for a in self._c])
+
+    def __mul__(self, n):
+        try:
+            k = int(_sa().ZZ(n))
+        except (TypeError, ValueError):
+            return NotImplemented
+        return self._new(k * self._pt, [k * a for a in self._c])
+
+    __rmul__ = __mul__
+
+    def __eq__(self, other):
+        if isinstance(other, int) and other == 0:
+            return not any(self._c)
+        return isinstance(other, _EmbeddedGroupElement) and other._G == self._G and self._c == other._c
+
+    def __ne__(self, other):
+        return not self.__eq__(other)
+
+    def __hash__(self):
+        return hash(self._c)
+
+    def is_zero(self):
+        return not any(self._c)
+
+    def __bool__(self):
+        return any(self._c)
+
+
 class _EmbeddedGroup:
     """Invariant factors of E(F_p) = Z/d1 x Z/d2 with d1 | d2 and d1 | p - 1.
 
@@ -1014,12 +1102,12 @@ class _EmbeddedGroup:
     def __hash__(self):
         return hash(self._E)
 
-    def gens(self):
-        """A point of largest order and an independent complement."""
+    def _gen_points(self):
+        """The generating points, in the order of invariants()."""
         if not self._inv:
             return ()
         if self._generator is None:  # cyclicity was immediate from the order
-            return _EmbeddedGroup(self._E, True).gens()
+            return _EmbeddedGroup(self._E, True)._gen_points()
         C = self._E._C
         P = self._generator
         gens = [EllipticCurvePoint_finite_field(self._E, P)]
@@ -1041,8 +1129,65 @@ class _EmbeddedGroup:
                     else:
                         raise ArithmeticError("missing independent torsion point")
                 Q = C.add(Q, R)
-            gens.append(EllipticCurvePoint_finite_field(self._E, Q))
+            gens.insert(0, EllipticCurvePoint_finite_field(self._E, Q))
         return tuple(gens)
+
+    def gens(self):
+        """Generators of the group, as its elements: one per invariant
+        factor, largest order first. Each prints as its point;
+        list(g) gives its coordinates. (The points are generators of the
+        right orders; they need not be the ones Sage picks, so coordinates
+        can differ from Sage's.)
+
+        EXAMPLES::
+
+            sage: G = EllipticCurve(GF(5), [1, 1]).abelian_group(); P = G.gens()[0]
+            sage: P.order(), P.parent() == G, list(9*P), matrix([P, -P]).rank()
+            (9, True, [0], 1)
+        """
+        n = len(self._inv)
+        els = [_EmbeddedGroupElement(self, g, tuple(1 if j == i else 0 for j in range(n)))
+               for i, g in enumerate(self._gen_points())]
+        return tuple(reversed(els))  # (largest order first, as Sage lists them)
+
+    def zero(self):
+        return _EmbeddedGroupElement(self, self._E(0), (0,) * len(self._inv))
+
+    def __call__(self, x):
+        """The group element of a point of the curve (or of 0)."""
+        if isinstance(x, _EmbeddedGroupElement) and x._G == self:
+            return x
+        if isinstance(x, int) and x == 0:
+            return self.zero()
+        pt = x if isinstance(x, EllipticCurvePoint_finite_field) else self._E(x)
+        return _EmbeddedGroupElement(self, pt, self._coordinates(pt))
+
+    def _coordinates(self, pt):
+        """(c_1, ..., c_k) with pt = sum c_i g_i, by baby-step giant-step on
+        the largest generator for each multiple of the others."""
+        gens = self._gen_points()
+        if not gens:
+            return ()
+        d = [int(v) for v in self._inv]
+        big = gens[-1]
+        m = _m.isqrt(d[-1]) + 1
+        if m * (d[0] if len(d) == 2 else 1) > _COORD_WORK_CAP:
+            raise NotImplementedError("abelian_group coordinates: the group is too large for this search (work cap %d)" % _COORD_WORK_CAP)
+        baby = {}
+        T = self._E(0)
+        for j in range(m):
+            baby.setdefault(_point_key(T), j)
+            T = T + big
+        giant = -(m * big)
+        for c1 in range(d[0] if len(d) == 2 else 1):
+            S = pt - c1 * gens[0] if len(d) == 2 else pt
+            for i in range(m + 1):
+                j = baby.get(_point_key(S))
+                if j is not None:
+                    c2 = (i * m + j) % d[-1]
+                    return (c1, c2) if len(d) == 2 else (c2,)
+                S = S + giant
+        raise ValueError("the point is not in the group")
 
     def __repr__(self):
         g = " + ".join("Z/%s" % d for d in reversed(self._inv))

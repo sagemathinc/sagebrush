@@ -97,3 +97,14 @@ for R in [GF(11),Zmod(11),GF(121,'b')]:
         print(EllipticCurve([R(1),1/2]).ainvs())
     except Exception as err:
         print(type(err).__name__)
+
+# abelian_group() elements: order, parent, coordinates, matrix rank (Sage 10.10).
+G = EllipticCurve(GF(5), [1,1]).abelian_group()
+P = G.gens()[0]
+M = matrix([P, -P])
+print(P.order(), P.parent() == G, list(9*P))
+print(M.dimensions(), M.base_ring(), M.rank())
+H = EllipticCurve(GF(7),[0,1]).abelian_group()
+print(sorted(g.order() for g in H.gens()), len(EllipticCurve(GF(11),[1,0]).abelian_group().gens()))
+F = GF(25,'b'); K = EllipticCurve(F,[1,1]).abelian_group()
+print(K.invariants(), [g.order() for g in K.gens()])
