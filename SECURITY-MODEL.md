@@ -17,6 +17,9 @@ The first priority is: **safe to run a malicious notebook**.
 - A new execution path, renderer, broker, package mechanism, credential,
   publication path, or external service starts outside the model until this
   file names its authority and tests.
+- A new path that carries the person's content through any Sagebrush system
+  (relay, storage, Worker, proxy) must meet G11, end-to-end encryption, as
+  defined there.
 - A failure must be closed: refuse the operation or kill the untrusted realm.
   Falling back to a realm with more authority is not recovery.
 - [SECURITY.md](SECURITY.md) says how to report a vulnerability. The detailed
@@ -392,6 +395,85 @@ An implementation may require fresh authentication for additional actions.
 Possession of an ordinary session, an object identifier, or a previously
 fresh proof from another account or session never satisfies this goal.
 
+### G11. End-to-end encryption
+
+**Definition.** Data is *end-to-end encrypted* when the following all hold:
+
+- an endpoint the person controls encrypts and authenticates it before it reaches any system Sagebrush operates, or any
+  system run on Sagebrush's behalf;
+- only the person's endpoints hold the keys;
+- it stays encrypted and authenticated until another endpoint of the person's decrypts it.
+
+Sagebrush may store, forward, delay or drop such data. It cannot read it, and it cannot change it, replay it, reorder it
+or substitute it without the receiving endpoint detecting that.
+
+- **Endpoints:**
+  - the person's browser or app, by its device key;
+  - the person's own agent hosts, by their host keys;
+  - nothing else.
+- **Not endpoints**, whatever they do with the data:
+  - relays, Workers, Durable Objects, proxies and the CDN;
+  - R2 and every other storage Sagebrush operates;
+  - the site's servers, logs and queues;
+  - a VM or container Sagebrush runs for the person, unless the person enrolled it as an endpoint by the same procedure as
+    any host.
+
+**Scope.** It applies to all content: chat messages, conversation logs, files, notebooks and outputs, agent-to-agent
+messages, terminal input and output, agent memory, keys, and pairing secrets. It applies whenever that content is in
+transit through, or at rest on, a Sagebrush-operated system, including in backups, caches and logs.
+
+**Requirements:**
+
+1. **Keys.** Keys are made on endpoints and never leave them in the clear.
+   - A key that must reach another endpoint travels wrapped to that endpoint's key, or through a channel this goal
+     already protects.
+   - No Sagebrush system ever holds a key that can decrypt the content, or a key that wraps one: not a Worker secret, not
+     a KMS key, not an "operator" key.
+2. **Enrollment.** A new endpoint is admitted only through a channel the person verifies themself:
+   - a pairing code they carry;
+   - an ssh session to their own machine;
+   - approval from an endpoint they already enrolled.
+
+   A Sagebrush server can never add an endpoint or a key, or swap one. A compromised server can at most deny service.
+3. **Channels.** Live channels authenticate both ends against enrolled keys, give forward secrecy, and fail closed. A
+   message that is altered, replayed, reordered or dropped ends the channel; it is never skipped. Today that means
+   Noise IK, with the responder's key pinned from enrollment.
+4. **Stored objects** are sealed on the endpoint with an AEAD. The associated data binds the object to its owner, its
+   place and its version, so the server can't swap, roll back or move objects undetected.
+5. **What may be visible to Sagebrush**, and nothing more:
+   - which endpoints and accounts communicate or store, and when;
+   - sizes and counts;
+   - routing identifiers.
+
+   A change that exposes new metadata says so in its review.
+
+**What does not count:**
+
+- TLS to a Sagebrush server.
+- Encryption at rest with a key Sagebrush holds: server-side encryption, a KMS, or a Worker-secret key-encryption key.
+- A proxy that decrypts and re-encrypts.
+- "Encrypted in transit" to any non-endpoint.
+
+These protect against outsiders, not against Sagebrush. They never satisfy this goal.
+
+**Out of scope:**
+
+- Data inside one endpoint: a host's own disk, a browser's storage, and loopback inside one machine. Endpoint
+  compromise is G1–G6's subject, not this goal's.
+- The integrity of code Sagebrush delivers to endpoints. A compromised site can serve a page that reads keys. That is a
+  stated residual risk: the signed desktop app and published build hashes mitigate it, but this goal does not.
+
+**Review checklist.** For any data path:
+
+1. Where does plaintext exist?
+2. Is every Sagebrush-operated hop ciphertext only?
+3. Who holds each key, and can a server add one?
+4. Is every message and object authenticated and bound against substitution, replay and reordering?
+5. What new metadata becomes visible?
+
+A path that sends content through a Sagebrush system in plaintext, or under a key Sagebrush holds, fails G11. The fix
+is to encrypt it end to end or to remove the path, never to document an exception.
+
 ## Status today
 
 This table describes the implementation as of November 16, 2026. **Partial**
@@ -409,6 +491,7 @@ means useful controls exist but the whole goal is not a supported guarantee.
 | G8 | **Partial** | Documents use a single-owner, copy-and-propose model; publication and sync have selection and secret-removal controls. Exact-snapshot, hidden-file, symlink, output, and cross-origin assertions are not yet one end-to-end acceptance gate for every disclosure path. |
 | G9 | **Partial** | Normal share and sync object derivation, document-owner equality, agent-token binding, LTI transaction binding, remote ownership checks, content-origin separation, signed admin routes, and audited admin reads provide substantial enforcement. Legacy CoCalc authentication, privileged integration keys, deployment and operator control, supply-chain compromise, self-hosted operator access, and deliberately granted remote and agent capabilities remain trust boundaries. A complete production object-lookup registry and shipped-deployment two-account adversarial suite do not yet exist. |
 | G10 | **Not yet** | Administrative actions use a fresh two-factor grant with a 5-minute lifetime. The other listed dangerous actions do not yet share a complete, tested fresh-authentication gate. |
+| G11 | **Partial** | Workspace sync has an end-to-end key chain and sealed objects ([design/e2e-encryption.md](design/e2e-encryption.md)), on DEV behind `SYNC_E2E`. The agent log mirror stores conversations under a key wrapped by a Worker secret. Sagebrush could read it, so it fails G11 and is being removed (December 17, 2026). The agent-host relay prototype carries every page-to-host and host-to-host message inside Noise IK, but it isn't shipped. No acceptance gate yet covers every path. |
 
 No row is **met** today. The product must not advertise the unqualified claim
 that an unread malicious notebook is safe to run.
@@ -474,6 +557,7 @@ builds and signed native artifacts that ship.
 | G8 | sharing, folder-publication, copy, sync, and secret-removal tests | Publish and sync adversarial trees with outputs, secrets, hidden files, symlinks, traversal names, concurrent edits, and stale previews. Assert only the owner's exact previewed snapshot crosses the boundary and published content cannot act back on the account. |
 | G9 | `web/cloud/share/test-share.mjs`, `web/sync/test-sync.mjs`, `web/cloud/remote/test-remote.mjs`, `web/cloud/remote/test-relay.mjs`, hosted `web/lti/test-lti.mjs` launch, state/nonce-binding, and one-use ticket tests, agent-grant tests, and signed-admin audit tests | Create two unrelated accounts with documents, blobs, shares, grants, sessions, remotes, LTI state, and deletion records. Replay every ordinary route and socket frame from one account with every valid identifier from the other; require indistinguishable refusal and byte-for-byte unchanged state. Instrument every production object lookup and require an authenticated-identity, immutable-metadata, fixed, or named privileged/capability classification. Mutation-test every owner, session, hash, ticket, ACL, and request-id equality check. Prove public capabilities expose only committed public content; prove LTI subjects cannot mint Sagebrush sessions or collide across registrations, remote identifiers cannot cross accounts, and agent tokens cannot be retagged. Exercise revocation, deletion, and in-flight races, and run the suite against the built hosted Worker and supported self-host configuration. |
 | G10 | hosted admin tests for fresh two-factor expiry, session binding, replay refusal, and logout revocation | For every listed dangerous action, exercise an absent, expired, wrong-account, wrong-session, replayed, and revoked fresh proof. Require refusal before the first effect. Reauthenticate with each supported sign-in method, verify the approved N-minute boundary, and prove that ordinary requests do not extend it. Run the gate against the deployed Worker and supported self-host configuration. |
+| G11 | `web/sync/test-e2e-chain.mjs`, `web/sync/test-sealed-ops.mjs` | For every path that carries content through a Sagebrush system: run it with the relay, storage and site recorded byte for byte, and require that no plaintext, key or key-wrapping key appears there. Tamper with, replay, reorder and drop each message and object, and require detection. Attempt endpoint and key enrollment from the server side, and require refusal. |
 
 Security fixes add a regression test at the lowest useful layer and, when they
 cross a trust boundary, an end-to-end test at that boundary. Passing a mock or
