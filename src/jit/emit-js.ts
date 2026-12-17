@@ -9,6 +9,7 @@
 import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, rpo, tyKey, verify } from "./ir";
 import { type Contract, refuse } from "./infer";
 import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unboxValue } from "./rt";
+import { structured } from "./structured";
 import { drawPlan, gather, median, sample } from "./python-ops";
 import * as Obj from "../runtime/object";
 
@@ -324,7 +325,8 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       });
       out.push("}");
     }
-    out.push(`$b = ${to.id + (slow ? offset : 0)}; continue;`);
+    if (!slow && exactInts) out.push(visited.has(to) ? `continue l${to.id};` : `break f${to.id};`);
+    else out.push(`$b = ${to.id + (slow ? offset : 0)}; continue;`);
     return out;
   }
 
@@ -344,22 +346,26 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       if (isU(i)) decl.push(`${tagName(i)} = ""`);
     }
   }
+  const visited = new Set<Block>();
+  const fast = new Map<Block, string[]>();
   const retU = fn.ret?.k === "union";
   for (const wide of exactInts ? [false, true] : [false]) {
     slow = wide;
     for (const b of order) {
-      lines.push(`case ${b.id + (slow ? offset : 0)}:`);
+      visited.add(b);
+      const from = lines.length;
+      if (slow || !exactInts) lines.push(`case ${b.id + (slow ? offset : 0)}:`);
       if (b.poll) lines.push("if (INTR[0] & 17) H.intr(c);");
       for (const i of b.insts) {
         if (slow && checked(i)) lines.push(`case ${resume(i)}:`);
         lines.push(...inst(i, b));
         if (!slow && checked(i)) {
           const guard = isU(i) ? `${tag(i)} === "int:py" && ` : "";
-          const jump = exactInts ? `$b = ${resume(i)}; continue;` : 'H.bail("int past 2**53");';
+          const jump = exactInts ? `$b = ${resume(i)}; break fast;` : 'H.bail("int past 2**53");';
           lines.push(`if (${guard}Math.abs(${name(i)}) > ${SAFE_LIT}) { ${jump} }`);
         }
         if (exactInts && external(i)) lines.push(slow ? `case ${resume(i)}:` :
-          `if (typeof ${name(i)} === "bigint") { $b = ${resume(i)}; continue; }`);
+          `if (typeof ${name(i)} === "bigint") { $b = ${resume(i)}; break fast; }`);
       }
       const t = b.term!;
       if (t.k === "br") lines.push(...edge(t.to, t.args));
@@ -373,6 +379,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
           lines.push(`return ${name(t.value)};`);
         }
       } else lines.push(`H.bail(${JSON.stringify(t.reason)});`);
+      if (!slow && exactInts) fast.set(b, lines.splice(from));
     }
   }
   const params = fn.params.map(name);
@@ -382,6 +389,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
     `return function ${fname}$jit(c${params.map((p) => `, ${p}`).join("")}) {`,
     ...(decl.length ? [`let ${decl.join(", ")};`] : []),
     `let $b = ${exactInts && large ? `(${large}) ? ${fn.entry.id + offset} : ` : ""}${fn.entry.id};`,
+    ...(exactInts ? [`fast: if ($b === ${fn.entry.id}) {`, ...structured(order, fast), "}"] : []),
     "for (;;) switch ($b) {",
     ...lines,
     `default: H.bail("no block " + $b);`,
