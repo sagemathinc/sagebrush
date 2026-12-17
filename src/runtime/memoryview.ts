@@ -140,6 +140,9 @@ function release(m: PyMemoryView): null {
   return null;
 }
 
+// (a view of a bytes' or bytearray's own storage, a subclass's too)
+const ownView = (b: PyBytes): PyMemoryView => new PyMemoryView(b, "B", 1, 0, b.n, 1, !(b instanceof PyByteArray));
+
 function make(x: any): PyMemoryView {
   if (x instanceof PyMemoryView) {
     x.raw();
@@ -157,7 +160,7 @@ function make(x: any): PyMemoryView {
     m.mbuf = { exp: x, view: v, views: 1 };
     return m;
   }
-  if (x instanceof PyBytes) return new PyMemoryView(x, "B", 1, 0, x.n, 1, !(x instanceof PyByteArray));
+  if (x instanceof PyBytes) return ownView(x);
   if (x instanceof PyArray) return new PyMemoryView(x, x.tc, x.itemsize, 0, x.n, 1, false);
   raise(T.TypeError, `memoryview: a bytes-like object is required, not '${typeName(x)}'`);
 }
@@ -173,6 +176,10 @@ function otherItems(o: any): [string, any[]] | undefined {
 const MV = Ty.builtinTypeFor("memoryview", PyMemoryView, "builtins", make);
 (MV as any).$collFlag = "seq"; // (Py_TPFLAGS_SEQUENCE, finishType)
 const M = (name: string, f: any) => Ty.method(MV, name, f);
+// (bytes' and bytearray's own __buffer__, as CPython 3.12+'s: a view of the object's own storage, never the type's
+// __buffer__ again, so a subclass's __buffer__ may call super().__buffer__(flags), as bytearray_getbuffer)
+Ty.method(T.bytes, "__buffer__", (b: PyBytes, _flags: any) => ownView(b));
+Ty.method(T.bytearray, "__buffer__", (b: PyByteArray, _flags: any) => ownView(b));
 M("__len__", (m: PyMemoryView) => (m.raw(), m.n));
 M("__getitem__", (m: PyMemoryView, k: any) => {
   m.raw();
