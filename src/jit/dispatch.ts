@@ -5,7 +5,7 @@ import type { Expr, Module } from "../ast";
 import { R, scripts } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import { truth } from "../runtime/ops";
-import { mathIntrinsics, newBuiltinModule } from "../runtime/modules";
+import { mathIntrinsics, newBuiltinModule, sysExtras } from "../runtime/modules";
 import { type Ty, tyKey } from "./ir";
 import { PYTHON } from "./contract-python";
 import { Refusal, refuse } from "./infer";
@@ -181,6 +181,14 @@ function report() {
   return lines.join("\n");
 }
 newBuiltinModule("_njit", m => {
+  m.jit_module = Obj.builtin(() => {
+    const ns: Obj.PyDict = Obj.getattr(sysExtras._getframe(1), "f_globals");
+    for (const [name, f] of [...ns.$m]) {
+      if (typeof f === "function" && f.$pyfn && f.$globals && Obj.globalsDict(f.$globals) === ns && !dispatchers.has(f))
+        Obj.dictSet(ns, name, dispatcher(f));
+    }
+    return null;
+  }, "jit_module");
   m.dispatcher = Obj.builtin(dispatcher, "dispatcher");
   m.enable = Obj.builtin((on: any) => { const old = enabled; enabled = truth(on); return old; }, "enable");
   m.register_range = Obj.builtin((r: any) => { known.set(r, "range"); return null; }, "register_range");
