@@ -23,9 +23,11 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
   for example, is one unit in the last place above); the corpus records those as r-inexact KNOWN rows.
 - Refused: other arguments than header, sep (one ASCII character) and stringsAsFactors = FALSE; a record with more
   fields than the header (R then reads row names, or wraps); a quote inside an unquoted field or text after a
-  closing one; an unterminated quote; carriage returns; a line of only an empty quoted field; hexadecimal numbers
-  and a dangling exponent ("1e"); a number, logical value or NA with spaces around it (R reads " 1" as an integer
-  and "1 " as a double); non-ASCII column names.
+  closing one; an unterminated quote; carriage returns; a line of only an empty quoted field; a column with a
+  value R may read as a number that Rill doesn't (a complex number, a hexadecimal fraction or binary exponent or one
+  of more than 13 digits, a number, logical value or NA with spaces around it: R reads " 1" as an integer and "1 "
+  as a double) and no value that is certainly text; non-ASCII column names.
+- A hexadecimal integer ("0x1A", "-0x10") is a double, as R reads it; a dangling exponent ("9E", "1e+") is text.
 
 Memory (design section 8.5): before the text is joined or split, read.csv reserves its whole peak, measured on the
 text's elements: a string and a column entry per field (the fields are at most its separators and newlines, plus
@@ -80,6 +82,22 @@ def _number(s):
     # (correctly rounded, as Rill's literals and as.numeric are: design/rill.md section 14; where R's own reading
     # is inexact the corpus records an r-inexact KNOWN row)
     return float(s)
+
+
+# (a complete hexadecimal number, any form R reads: digits, a fraction, a binary exponent)
+_HEX_FORM = re.compile(r"[+-]?0[xX][0-9a-fA-F]*(\.[0-9a-fA-F]*)?([pP][+-]?[0-9]+)?\Z")
+# (what may be a complex number to R: number characters with a digit, ending in i)
+_COMPLEX_FORM = re.compile(r"[0-9a-fA-FxX.eEpP+-]*[0-9][0-9a-fA-FxX.eEpP+-]*i\Z")
+
+
+def _unread(v):
+    """Whether R may read field v as a number (or a logical value, or NA) that Rill doesn't: a complex number, a
+    hexadecimal number _number doesn't read, or a number, logical value or NA with whitespace around it."""
+    t = v.strip()
+    if t != v and (t in LOGICAL or t == "NA" or _number(t) is not None or _HEX_FORM.match(t)
+                   or _COMPLEX_FORM.match(t)):
+        return True
+    return (_HEX_FORM.match(t) is not None and _number(t) is None) or _COMPLEX_FORM.match(t) is not None
 
 
 # ---------------------------------------------------------------- the text's records
@@ -186,11 +204,13 @@ def _convert(fields):
     elif all(_number(v) is not None for v in present):
         kind = "double"
     else:
-        # (only a hexadecimal number Rill doesn't read (a fraction or binary exponent, "0x1.8p3", or more than 13
-        # digits) is refused: R reads it as a number, which could make the column numeric)
-        for v in present:
-            if re.match(r"[+-]?0[xX][0-9a-fA-F]*([.pP]|[0-9a-fA-F]{14})", v):
-                raise NotSupported("read.csv() of a hexadecimal fraction or a hexadecimal number of more than 13 digits")
+        # (a value R may read as a number that Rill doesn't (a complex number, a hexadecimal fraction, exponent or
+        # more than 13 digits, a number with spaces or newlines around it) is refused only when no value of the
+        # column is certainly text: with one that is ("AA", "9E", "0xPHONE"), R keeps the column as text, as written)
+        if any(_unread(v) for v in present) and all(_unread(v) or _number(v) is not None or v in LOGICAL
+                                                    for v in present):
+            raise NotSupported("read.csv() of a column of numbers Rill doesn't read (complex, a hexadecimal fraction "
+                               "or more than 13 digits, or with spaces around)")
         out = []
         for f in fields:
             if f is None:
@@ -199,11 +219,7 @@ def _convert(fields):
             elif missing(f):
                 out.append(None)
             else:
-                v = f[0]
-                if _spaced(v) and (v.strip(" \t") in LOGICAL or v.strip(" \t") == "NA"
-                                   or _number(v.strip(" \t")) is not None):
-                    raise NotSupported("read.csv() of a value with spaces around it")
-                out.append(v)
+                out.append(f[0])
         return RVector("character", out)
     for v in present:
         if _spaced(v):
