@@ -9,7 +9,7 @@
 import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, rpo, tyKey, verify } from "./ir";
 import { type Contract, refuse } from "./infer";
 import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unboxValue } from "./rt";
-import { gather, median } from "./python-ops";
+import { drawPlan, gather, median, sample } from "./python-ops";
 import * as Obj from "../runtime/object";
 
 
@@ -73,6 +73,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   const errs = verify(fn);
   if (errs.length) throw new Error(`emitJs of an IR function that does not verify: ${errs.join("; ")}`);
   const order = rpo(fn);
+  const plan = drawPlan(order);
   const K: unknown[] = [];
   const konst = (x: unknown) => `K[${K.push(x) - 1}]`;
   const tyOf = (v: Value): Ty => v.ty ?? refuse(`%${v.id} has no type`);
@@ -129,6 +130,12 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   let slow = false;
   function inst(i: Inst, b: Block): string[] {
     const a = i.args, v = name(i);
+    if (plan.omit.has(i)) return [];
+    const fused = plan.fused.get(i);
+    if (fused) {
+      const args = (a[1] as Inst).args.map(name).join(", ");
+      return [`${v} = ${konst(sample)}(c, ${konst(fused.state)}, ${name(a[0])}, ${args}, ${fused.reuse ? v : "null"});`];
+    }
     switch (i.op) {
       case "call": case "callRuntime": case "rng": case "slice": {
         if (i.op === "callRuntime" && i.imm === "power")
@@ -272,7 +279,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         if (arr.k !== "arr") return refuse("a reduction of a non-array");
         // (Stop polled before a reduction, as the interpreter's own loops are; an int64 sum also inside)
         const poll = "if (INTR[0] & 17) H.intr(c);";
-        if (how === "median") return [poll, `${v} = ${konst(median)}(c, ${name(a[0])});`];
+        if (how === "median") return [poll, `${v} = ${konst(median)}(c, ${name(a[0])}, ${plan.partition.has(i)});`];
         if (how === "mean" && arr.el.rep !== "f64") return [poll, `${v} = ${name(a[0])}.size ? H.sumI(c, ${name(a[0])}) / ${name(a[0])}.size : H.bail("mean of an empty array");`];
         if (how === "sum") return [poll, `${v} = ${arr.el.rep === "f64" ? `H.sumF(${name(a[0])})` : `H.sumI(c, ${name(a[0])})`};`];
         if (how === "mean" && arr.el.rep === "f64") return [poll, `${v} = H.meanF(${name(a[0])});`];

@@ -4,7 +4,7 @@ import * as Obj from "../runtime/object";
 import * as O from "../runtime/ops";
 import { NDArray, empty, admitWork } from "../runtime/numpy";
 import { MT19937, maskedBounded } from "../runtime/numpy_random";
-import { type Ty, type Inst, type Value, type Op, arr, tyKey } from "./ir";
+import { type Ty, type Inst, type Value, type Op, type Block, arr, tyKey } from "./ir";
 import { PYTHON, PY_BOOL, PY_FLOAT, PY_INT, NP_BOOL, NP_FLOAT, NP_INT } from "./contract-python";
 import { refuse } from "./infer";
 import { type Ctx, bail, box, typeOf, unbox, H, INTR } from "./rt";
@@ -67,12 +67,13 @@ function generator(c: Ctx, state: any): MT19937 {
   H.gen(c, g);
   return g;
 }
+const streams = new WeakMap<Function, any>();
 export function randomDraw(kind: string, value: any, n: number): Resolution {
   const state = value.$self;
   const int = kind === "np.random.randint", dims = n - (int ? 2 : 0);
   if (!state || (dims !== 0 && dims !== 1)) return refuse("random draw arguments");
   const ty = int ? dims ? arr(NP_INT, 1) : PY_INT : dims ? arr(NP_FLOAT, 1) : PY_FLOAT;
-  return { ty, imm: (c: Ctx, ...args: number[]) => {
+  const run = (c: Ctx, ...args: number[]) => {
     const g = generator(c, state);
     const [lo, hi] = args;
     if (int && (!(hi > lo) || !Number.isSafeInteger(hi - lo))) bail("randint bounds");
@@ -84,7 +85,59 @@ export function randomDraw(kind: string, value: any, n: number): Resolution {
       a.data[k] = draw();
     }
     return a;
-  } };
+  };
+  if (int && dims) streams.set(run, state);
+  return { ty, imm: run };
+}
+
+// Fuse adjacent draws and gathers only if no other instruction or edge
+// observes the indices. Refill a temporary across iterations only if it is
+// consumed once in this block, by a scalar call or a whole-array median.
+// In the latter case selection can also partition the temporary in place.
+export function drawPlan(blocks: Block[]) {
+  const uses = new Map<Value, (Inst | null)[]>();
+  const add = (x: Value, i: Inst | null) => {
+    const u = uses.get(x) ?? [];
+    u.push(i);
+    uses.set(x, u);
+  };
+  for (const b of blocks) {
+    for (const i of b.insts) for (const x of i.args) add(x, i);
+    const t = b.term!;
+    if (t.k === "br") t.args.forEach(x => add(x, null));
+    if (t.k === "cbr") [t.cond, ...t.thenArgs, ...t.elseArgs].forEach(x => add(x, null));
+    if (t.k === "ret" && t.value) add(t.value, null);
+  }
+  const omit = new Set<Inst>(), partition = new Set<Inst>();
+  const fused = new Map<Inst, { state: any; reuse: boolean }>();
+  for (const b of blocks) b.insts.forEach((i, k) => {
+    if (i.op !== "gather") return;
+    const rng = b.insts[k - 1];
+    if (!rng || rng !== i.args[1] || rng.op !== "rng" || uses.get(rng)?.length !== 1) return;
+    const state = streams.get(rng.imm as Function);
+    if (!state) return;
+    const u = uses.get(i), next = u?.length === 1 && u[0] && b.insts.includes(u[0]) ? u[0] : null;
+    const median = next?.op === "reduce" && next.imm === "median";
+    if (median) partition.add(next);
+    omit.add(rng);
+    fused.set(i, { state, reuse: median || (next?.op === "call" && next.ty?.k === "scalar") });
+  });
+  return { omit, partition, fused };
+}
+
+export function sample(c: Ctx, state: any, a: NDArray, lo: number, hi: number, n: number, reuse: NDArray | null) {
+  const width = hi - lo - 1;
+  if (!Number.isSafeInteger(hi - lo) || width < 0) return bail("randint bounds");
+  if (n < 0 || !Number.isSafeInteger(n)) return bail("negative dimensions");
+  const g = generator(c, state);
+  const out = reuse && reuse.shape[0] === n ? reuse : empty([n], a.dt);
+  const d = a.data, dest = out.data, off = a.offset, stride = a.strides[0], len = a.shape[0];
+  for (let k = 0; k < n; k++) {
+    if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
+    const ix = lo + maskedBounded(g, width);
+    dest[k] = d[off + H.wrap(ix, len) * stride];
+  }
+  return out;
 }
 
 export function gather(c: Ctx, a: NDArray, idx: NDArray) {
@@ -99,14 +152,15 @@ export function gather(c: Ctx, a: NDArray, idx: NDArray) {
 
 // Selection as in the resampling prototype. Keep scratch private to the
 // reduction and account for it even when it can be reused.
-let scratch: Float64Array | undefined;
-export function median(c: Ctx, a: NDArray): number {
+export function median(c: Ctx, a: NDArray, inplace: boolean): number {
   const n = a.size;
   if (!n || a.dt.kind === "b") return bail("empty or boolean median");
-  admitWork(n * 8, "median scratch");
-  const buf = scratch?.length === n ? scratch : (scratch = new Float64Array(n));
+  if (!inplace) admitWork(n * 8, "median scratch");
+  const buf = inplace ? a.data : new Float64Array(n);
   const stride = a.strides[0], data = a.data;
-  for (let k = 0; k < n; k++) {
+  if (inplace) {
+    for (let i = 0; i < n; i++) if (buf[i] !== buf[i]) bail("NaN in a median");
+  } else for (let k = 0; k < n; k++) {
     if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
     const p = a.ndim === 1 ? k * stride : Math.floor(k / a.shape[1]) * stride + k % a.shape[1] * a.strides[1];
     const v = data[a.offset + p];
@@ -114,7 +168,7 @@ export function median(c: Ctx, a: NDArray): number {
     buf[k] = v;
   }
   const h = Math.floor(n / 2);
-  select(buf, 0, n - 1, h);
+  select(c, buf, 0, n - 1, h);
   const hi = buf[h];
   if (hi === 0) return bail("zero median element");
   if (n % 2) return hi;
@@ -122,8 +176,9 @@ export function median(c: Ctx, a: NDArray): number {
   for (let i = 1; i < h; i++) if (buf[i] > lo) lo = buf[i];
   return lo === 0 ? bail("zero median element") : (hi + lo) / 2;
 }
-function select(buf: Float64Array, lo: number, hi: number, k: number): void {
+function select(ctx: Ctx, buf: Float64Array, lo: number, hi: number, k: number): void {
   while (hi > lo) {
+    if (INTR[0] & 17) H.intr(ctx);
     if (hi - lo < 16) {
       for (let i = lo + 1; i <= hi; i++) {
         const v = buf[i];
