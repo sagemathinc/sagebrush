@@ -1426,8 +1426,8 @@ class HeckeOperator:
 # The bases of M_k(Gamma0(N)), its cuspidal and Eisenstein subspaces and their
 # new parts, as q-expansions over QQ, in Sage's convention: each part (cusp
 # forms, Eisenstein series) in reduced echelon form, the cusp forms first.
-# Built from the engine's newform orbits (sagebrush.mf: each orbit's trace
-# form): an orbit's span over QQ is a simple module over the Hecke algebra
+# Built from plus modular symbols or from the engine's newform orbits
+# (sagebrush.mf: each orbit's trace form): an orbit's span over QQ is a simple module over the Hecke algebra
 # and its trace form is not 0, so the Hecke translates T_m of the trace form
 # span it; old forms are f(q^d); the Eisenstein series are the E_k^(chi,
 # chibar)(q^t), split into their components over QQ(chi).  Every part's rank
@@ -1605,25 +1605,68 @@ def _mf_engine_dims(N, k):
 _NEWROWS = {}
 
 
+def _cusp_echelon(rows):
+    """Admit the rational result and the engine's row-scaled inputs.
+    Clearing denominators costs at most the sum of their bits per row.
+    By the determinant expansion a minor uses at most the sum of the
+    resulting row bounds plus log2(d!) bits. RREF entries are ratios
+    of two such minors. The engine meters its own working storage.
+    """
+    if not rows:
+        return []
+    import _sage_modsym as ms
+    ch = ms._charge()
+    d, n = len(rows), len(rows[0])
+    bits = d * d.bit_length()
+    for r in rows:
+        bits += max(abs(x.numerator).bit_length() for x in r)
+        bits += sum(x.denominator.bit_length() for x in r if x.denominator != 1)
+    ms._reserve(ch, 3*d*n, 2*bits)
+    return _rref_exact(rows)
+
+
 def _new_cusp_rows(M, k, prec):
-    """A basis over QQ of S_k^new(Gamma0(M)) to precision prec (not echelon):
-    for each newform orbit, the Hecke translates of its trace form until
-    their rank is the orbit's dimension."""
+    """Echelon basis over QQ of S_k^new(Gamma0(M)) to precision prec."""
+    import _sage_modsym as ms
     key = (M, k)
     have = _NEWROWS.get(key)
     if have is not None and have[0] >= prec:
+        ms._charge().take(sum(ms._row_bytes(r) for r in have[1]))
         return [r[:prec] for r in have[1]]
-    if k % 2 or k < 2 or _mf_engine_dims(M, k)["new"] == 0:
-        _NEWROWS[key] = (prec, [])
+    dims = _mf_engine_dims(M, k)
+    dim = dims["new"]
+    if not dim:
         return []
+    # Merel's sum grows quadratically with precision. For long tails in
+    # higher weight (polynomial action per matrix), use the trace route.
+    # A one-dimensional new space already has its normalized trace form.
+    ch = ms._charge()
+    if dim > 1 and (k == 2 or prec <= _sturm_bound(M, k) * dim):
+        start = ch.used
+        rows = ms._symbol_basis(M, k, prec, dim, dim != dims["cusp"])
+        # Only the result survives into the next divisor's computation.
+        ms._settle_bytes(ch, ch.used - start, sum(ms._row_bytes(r) for r in rows) if rows else 0)
+        if rows is not None:
+            _NEWROWS[key] = (prec, rows)
+            return rows
+    # |a_n| <= tau(n) n^((k-1)/2) for each normalized eigenform.
+    # Allow for all conjugates in the traces, and for their translates.
+    ms._reserve(ch, 2 * dim * prec, k * prec.bit_length() + dim.bit_length())
     data = _mf.newforms(M, k, None, bound=prec)
     orbits = data["newforms"] if isinstance(data, dict) else data
+    if dim == 1:
+        rows = [[_Fr(0)] + [_Fr(x) for x in orbits[0]["traces"][:prec-1]]]
+        if len(rows[0]) != prec or rows[0][1] != 1:
+            raise ArithmeticError("incomplete normalized newform")
+        _NEWROWS[key] = (prec, rows)
+        return rows
     # (the translates T_1, ..., T_m of an orbit of dimension r reached rank r
     # by m = 1.3 r at most on levels 23, 37, 389, weights 2 and 4; the bound
     # doubles when they don't)
     r_max = max(int(o["dim"]) for o in orbits)
     bound = (prec - 1) * (r_max + r_max // 4 + 8) + 1
     while True:
+        ms._reserve(ch, 3 * dim * bound, 2*k*bound.bit_length() + dim.bit_length())
         data = _mf.newforms(M, k, None, bound=bound)
         orbits = data["newforms"] if isinstance(data, dict) else data
         rows, short = [], False
@@ -1649,8 +1692,11 @@ def _new_cusp_rows(M, k, prec):
         if not short:
             break
         bound *= 2
+    rows = _cusp_echelon(rows)
+    if len(rows) != dim:
+        raise ArithmeticError("unexpected dimension of the new cusp forms")
     _NEWROWS[key] = (prec, rows)
-    return [r[:prec] for r in rows]
+    return rows
 
 
 def _char_table(L):
@@ -1803,24 +1849,32 @@ def _qbasis(N, k, which, prec):
     key = (N, k, which)
     have = _QBASIS.get(key)
     if have is not None and have[0] >= prec:
+        if which in ("cusp", "cusp_new"):
+            import _sage_modsym as ms
+            ms._charge().take(len(have[1]) * (prec+1) * ms._SLOT)
         return [r[:prec] for r in have[1]]
     work = max(prec, _sturm_bound(N, k) + 2)
     d = _mf_engine_dims(N, k)
-    if which == "cusp":
-        rows, want = [], d["cusp"]
-        for M in _divisors(N):
-            new = _new_cusp_rows(M, k, work)
-            for t in _divisors(N // M):
-                rows += [_subs_qd(v, t, work) for v in new]
-    elif which == "cusp_new":
-        rows, want = _new_cusp_rows(N, k, work), d["new"]
+    if which in ("cusp", "cusp_new"):
+        import _sage_modsym as ms
+        with ms._Charging(ms._Charge("The cuspidal q-expansion basis")) as ch:
+            want = d["cusp"] if which == "cusp" else d["new"]
+            ms._reserve(ch, want * (work+1), k * work.bit_length())
+            if want == d["new"]:
+                basis = _new_cusp_rows(N, k, work)
+            else:
+                rows = []
+                for M in _divisors(N):
+                    new = _new_cusp_rows(M, k, work)
+                    for t in _divisors(N // M):
+                        rows += [_subs_qd(v, t, work) for v in new]
+                basis = _cusp_echelon(rows)
     elif which == "eis":
-        rows, want = _eis_rows(N, k, work), d["eisenstein"]
+        basis, want = _rref_exact(_eis_rows(N, k, work)), d["eisenstein"]
     elif which == "eis_new":
-        rows, want = _eis_rows(N, k, work, new=True), _part_dim(N, k, "eis_new")
+        basis, want = _rref_exact(_eis_rows(N, k, work, new=True)), _part_dim(N, k, "eis_new")
     else:
         raise ValueError(which)
-    basis = _rref_exact(rows)
     if want is not None and len(basis) != want:
         raise RuntimeError("internal error: the q-expansion basis of %s of weight %d level %d has rank %d, the dimension is %d"
                            % (which, k, N, len(basis), want))
@@ -1839,10 +1893,12 @@ class _Basis(list):
 
 
 def _series(coeffs, prec):
-    from sage_all import QQ
+    from sage_all import QQ, Rational
     from _sage_series import PowerSeriesRing, Series
     v = next((i for i, x in enumerate(coeffs[:prec]) if x), prec)
-    return Series(PowerSeriesRing(QQ, "q"), v, [QQ(x) for x in coeffs[v:prec]], prec)
+    # The rows already consist of reduced Fractions.
+    return Series(PowerSeriesRing(QQ, "q"), v,
+                  [Rational._from_coprime_ints(x.numerator, x.denominator) for x in coeffs[v:prec]], prec)
 
 
 def _prec_arg(prec):
@@ -2111,7 +2167,13 @@ class _QSpace:
             ...
             NotImplementedError: spaces with a nontrivial character need the engine's forms over Q(chi); not yet
         """
-        n = len(self._qrows(1))
+        # These are coordinate vectors. Only expanding an element needs
+        # the actual q-series, at the precision requested there.
+        self._check_trivial()
+        n = self.dimension()
+        if n:
+            import _sage_modsym as ms
+            ms._reserve(ms._charge(), n*(n+1), 1)
         return _Basis(ModularFormElement(self, [1 if j == i else 0 for j in range(n)]) for i in range(n))
 
     def gens(self):

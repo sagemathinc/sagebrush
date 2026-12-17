@@ -1018,6 +1018,161 @@ def _degeneracy_rows(src, target, t):
     return rows
 
 
+def _cuspidal_vectors(sp, want, new=False):
+    """Echelon basis of the kernel of the boundary on plus symbols.
+    Optionally impose both degeneracy maps at each prime as well.
+
+    For g = [a,b;c,d], the cusp a/c has invariants h = gcd(c,N)
+    and a(c/h) mod gcd(h,N/h), up to sign on the plus space. Since
+    ad-bc = 1 we can use 1/d for a there. Swap c,d for the other
+    endpoint. Only the value of the monomial at the endpoint survives
+    in the coinvariants, i.e. its X^w or Y^w coefficient.
+    """
+    ch = _charge()
+    n, N, w = sp.dimension(), sp.N, sp.k - 2
+    ch.take(n * (12 * _SLOT + 6 * _INT + 2 * _FRAC))
+
+    def cusp(c, d):
+        h = _gcd(c, N)
+        m = _gcd(h, N // h)
+        x = (c // h * pow(d, -1, m)) % m if m > 1 else 0
+        return h, min(x, m-x)
+
+    # Pivot from the right so the free columns are precisely the leading
+    # ones of the kernel. Keep vectors sparse for the Hecke action.
+    boundary = {}
+    one = _Fr(1)
+    for j, (i, (c, d)) in enumerate(reversed(sp.basis)):
+        if i == w:
+            boundary.setdefault(cusp(c, d), {})[j] = one
+        if i == 0:
+            row = boundary.setdefault(cusp(d, c), {})
+            if j in row:
+                del row[j]
+            else:
+                row[j] = -one
+    equations = list(boundary.values())
+    if new:
+        # Only the kernels matter. Omit the lower levels with no
+        # cuspidal symbols, since degeneracy maps preserve cuspidality.
+        for p, _ in _factor(N):
+            if not Gamma0(N // p).dimension_cusp_forms(sp.k):
+                continue
+            low = Space(N // p, sp.k, 1)
+            for t in (1, p):
+                ch.take((n + 2) * low.dimension() * _SLOT)
+                cols = [{} for _ in low.basis]
+                for j, image in enumerate(_degeneracy_rows(sp, low, t)):
+                    for l, a in enumerate(image):
+                        if a:
+                            cols[l][n-1-j] = a
+                equations.extend(cols)
+    piv, eq = _rref(equations, n)
+    if n - len(piv) != want:
+        raise ArithmeticError("unexpected dimension of the cuspidal symbols")
+    ch.take(n * 3 * _SLOT)
+    free = set(range(n)).difference(piv)
+    out = []
+    for j in reversed(range(n)):
+        if j in free:
+            v = {n-1-j: one}
+            for p, r in zip(piv, eq):
+                if j in r:
+                    ch.take(_SLOT + _nbytes(r[j]))
+                    v[n-1-p] = -r[j]
+            out.append(v)
+    return out
+
+
+def _merel_images(sp, vector, prec):
+    """The coordinates of T_n e for 1 <= n < prec, one vector e.
+    Write a=b+u, d=c+v. Merel's determinant is uv+bv+cu, so enumerate
+    all the matrices together, visiting each exactly once.
+    """
+    ch = _charge()
+    N, w = sp.N, sp.k - 2
+    # Clear the vector's denominators once. At most prec^4 matrices,
+    # each monomial image bounded by (2 prec)^w in absolute value.
+    bits = sum(_bits(a) for a in vector.values()) + 1
+    _reserve(ch, len(vector)+1, 2*bits, False)
+    den = 1
+    for a in vector.values():
+        den = _lcm(den, a.denominator)
+    bits += (w+4)*(2*prec).bit_length() + len(vector).bit_length()
+    _reserve(ch, prec*(len(sp.syms)+2) + 2*(w+1), bits, False)
+    images = [{} for _ in range(prec)]
+    if not w:
+        # For each first coordinate r choose a unit taking r to
+        # g=gcd(r,N), then look up the normalized second coordinate.
+        # The table has one row per divisor, not per residue.
+        _reserve(ch, N*(len(_divisors(N))+3), N.bit_length()+2, False)
+        table, index, unit = {}, [], []
+        for r in range(N):
+            g = _gcd(r, N)
+            m = N // g
+            if g not in table:
+                table[g] = [sp._pidx[sp._norm(r, t)] if _gcd(g, t) == 1 else None
+                            for t in range(N)]
+            z = pow(r//g, -1, m) if m > 1 else 1
+            while _gcd(z, N) != 1:
+                z += m
+            index.append(table[g])
+            unit.append(z)
+    for j, coeff in vector.items():
+        scale = int(coeff * den)
+        i, (x, y) = sp.basis[j]
+        for u in range(1, prec):
+            for v in range(1, (prec-1)//u + 1):
+                for b in range((prec-1-u*v)//v + 1):
+                    a = u+b
+                    c = 0
+                    for n in range(a*v, prec, u):
+                        row = images[n]
+                        if not w:
+                            r = (x*a + y*c) % N
+                            s = index[r][(x*b + y*(c+v))*unit[r] % N]
+                            if s is not None:
+                                row[s] = row.get(s, 0) + scale
+                        else:
+                            for s, z in sp._act(i, x, y, (a, b, c, c+v)).items():
+                                row[s] = row.get(s, 0) + scale*z
+                        c += 1
+    return [sp.coordinates(images[n]) for n in range(1, prec)]
+
+
+def _symbol_basis(N, k, prec, dim, new):
+    """Stein's Hecke pairing on the plus new cuspidal symbols. A
+    functional psi gives the form with coefficients psi(T_n e). Test
+    generation over QQ beyond the Sturm bound. A single symbol often
+    suffices. Try a linear combination too before reverting to traces.
+    """
+    from _sage_modular import _cusp_echelon
+    ch = _charge()
+    sp = Space(N, k, 1)
+    vectors = _cuspidal_vectors(sp, dim, new)
+    # Prefer a short vector away from the endpoints of the Manin list.
+    first = min(vectors, key=lambda v: (len(v), abs(2*min(v)-sp.dimension())))
+    for retry in (False, True):
+        e = first
+        if retry:
+            e = {}
+            for j, v in enumerate(vectors):
+                for i, x in v.items():
+                    _reserve(ch, 1, 2*(_bits(e.get(i, 0)) + _bits(x) + (j+1).bit_length()+1))
+                    e[i] = e.get(i, 0) + (j+1)*x
+        start = ch.used
+        cols = _merel_images(sp, e, prec)
+        # The pivot coordinates restrict to a dual basis.
+        ch.take(dim * (prec+1) * _SLOT)
+        rows = [[0] + [c[j] for c in cols] for j in map(min, vectors)]
+        basis = _cusp_echelon(rows)
+        if len(basis) == dim:
+            return basis
+        del rows, cols, basis
+        ch.give(ch.used - start)
+    return None
+
+
 def _left_kernel(rows, ncols):
     """An echelon basis of {v : v A = 0}, A given by its rows."""
     n = len(rows)
@@ -1615,7 +1770,17 @@ class ModularSymbolsMethods:
             sage: ModularSymbols(11, 2).cuspidal_submodule()
             Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field
         """
-        return _ModularSymbolsSubspace(self, self._split()[0], "cuspidal")
+        if self._sign != 1 or self._k % 2 or getattr(self, "_parts", None) is not None:
+            return _ModularSymbolsSubspace(self, self._split()[0], "cuspidal")
+        import _sage_modsym as ms
+        sp = self._exact()
+        want = Gamma0(self._N).dimension_cusp_forms(self._k)
+        with sp.work("The cuspidal subspace of %r" % (self,)) as ch:
+            vectors = ms._cuspidal_vectors(sp, want)
+            ch.take(want * (1 + sp.dimension()) * ms._SLOT)
+            zero = _Fr(0)
+            basis = [[v.get(j, zero) for j in range(sp.dimension())] for v in vectors]
+        return _ModularSymbolsSubspace(self, basis, "cuspidal")
 
     def eisenstein_submodule(self):
         """The Eisenstein subspace.
