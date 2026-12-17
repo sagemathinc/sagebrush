@@ -7053,7 +7053,14 @@ def _nonreal_proved(w):
         si = _imag_sign(t)
         if si is not None:
             signs.add(si)
-        elif not _real_proved(t):
+            continue
+        top = t._op()
+        if top[0] == "fun:log" and len(top) == 2:
+            b = Expression(top[1])
+            if _real_proved(b) and bool(b < 0):
+                signs.add(1)   # (log of a negative: its imaginary part is pi)
+                continue
+        if not _real_proved(t):
             return False
     return len(signs) == 1
 
@@ -7110,6 +7117,8 @@ def _tri(c):
         if tag == "rel:Eq":
             d = c.lhs() - c.rhs()
             return False if (bool(d > 0) or bool(d < 0)) else None
+        if tag in ("rel:Lt", "rel:Le", "rel:Gt", "rel:Ge") and _nonreal_proved(c.lhs() - c.rhs()):
+            return False   # (a value proved not real satisfies no inequality: x > 0 under x == I*sqrt(a))
         neg = {"rel:Lt": ">=", "rel:Le": ">", "rel:Gt": "<=", "rel:Ge": "<"}.get(tag)
         if neg and bool(Expression(_one("rel", neg, c.lhs()._s, c.rhs()._s)._s)):
             return False
