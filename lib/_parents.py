@@ -486,7 +486,10 @@ class ParentMethods:
             return False
         B = self.base_ring()
         if B is not self and B != self:
-            return B.is_exact()
+            f = getattr(B, "is_exact", None)
+            if f is None:
+                raise NotImplementedError("whether %s is exact is not known in sagebrush yet" % (self,))
+            return f()
         return True
 
     def zero(self):
@@ -522,7 +525,7 @@ class ParentMethods:
         """'real' or 'complex' for a family of floating-point fields (RR,
         RealField(p), CC, ComplexField(p), RDF, CDF), else None: until M3 puts
         them on the model, not all of them say their characteristic."""
-        if not self._own_("prec"):
+        if not (self._own_("prec") or self._own_("precision")):
             return None
         s = str(self)
         if s.startswith(("Real Field", "Real Double Field")):
@@ -588,10 +591,12 @@ class ParentMethods:
         """The precision of a floating-point field (RR, RealField(p), CC, ComplexField(p), RDF, CDF), else None."""
         if not self._real_or_complex_():
             return None
-        try:
-            return int(self.prec())
-        except Exception:
-            return None
+        for m in ("prec", "precision"):
+            try:
+                return int(getattr(self, m)())
+            except Exception:
+                pass
+        return None
 
     def _variable_names_(self):
         """The names of a ring in variables: a polynomial, series, Laurent series or fraction ring
@@ -674,6 +679,14 @@ class ParentMethods:
         # embedded in the reals, into real and complex ones; QQbar, or one embedded off the
         # real line, into complex ones; a number field without an embedding into none
         if self._floating_prec_() is not None:
+            # another floating-point field: one of at least this precision, a real one into a
+            # real or complex one, a complex one only into a complex one; an interval field
+            # into none (its elements are intervals, not numbers)
+            if isinstance(S, ParentMethods) and S._floating_prec_() is not None:
+                return S._floating_prec_() >= self._floating_prec_() and (
+                    S._real_or_complex_() == "real" or self._real_or_complex_() == "complex")
+            if str(S).startswith(("Real Interval Field", "Complex Interval Field")):
+                return False
             t = type(S).__name__
             real = None
             if t == "_AlgebraicRealField":
