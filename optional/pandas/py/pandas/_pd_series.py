@@ -909,7 +909,7 @@ class Series(object):
         d = col.dtype
         if isinstance(col, CT.CatColumn) or d is DT:
             if isinstance(value, Series) or not _is_listlike(value) or len(value) != n:
-                self._pd_set_positions(positions, value, align=True)
+                self._pd_set_positions(positions, value, align=True, bracket=True)
                 return
             if len(positions) != n:
                 value = value[np.asarray(positions, dtype=np.int64)] if isinstance(value, np.ndarray) else \
@@ -924,7 +924,7 @@ class Series(object):
                 # (pandas can't align on duplicate labels: it sets the values by position, as .iloc)
                 self._pd_set_positions(positions, value)
                 return
-            new = _hold_value(aligned(value, self._pd_index))
+            new = _hold_value(aligned(value, self._pd_index, loc=False))
         elif isinstance(value, np.ndarray):
             new = value
         elif isinstance(value, Index):
@@ -994,13 +994,13 @@ class Series(object):
         if warn:
             enlarge_warn(str(dtype_object(old)), warn)
 
-    def _pd_set_positions(self, positions, value, align=False, scalar=False):
+    def _pd_set_positions(self, positions, value, align=False, scalar=False, bracket=False):
         from . import _pd_category as CT
         col = self._pd_col
         if align and isinstance(value, Series):
             if not scalar:
                 # (.loc aligns a Series on the labels set: a label it lacks is missing, as pandas' reindex)
-                value = aligned(value, self._pd_index._pd_take(positions))
+                value = aligned(value, self._pd_index._pd_take(positions), loc=not bracket)
             elif col.dtype != "object":
                 # (at one label, pandas aligns it on all the labels and takes the value at that one; a Series on
                 # exactly the Series' own labels is taken whole: a sequence, unless one value into a numpy dtype)
@@ -1781,7 +1781,7 @@ def _hold_value(value):
     return value
 
 
-def aligned(value, labels):
+def aligned(value, labels, loc=True):
     """The Series value on labels (an Index), as pandas' setting aligns one
     (its reindex): a label it lacks is missing (an int64 or bool Series
     becomes float64 or object, str, float and object keep their dtype); a
@@ -1801,10 +1801,21 @@ def aligned(value, labels):
     # (a NaT label missed by the lookup still matches a NaT label, as in pandas' get_indexer;
     # a None or NaN label never matches NaT, nor a missing label of another kind)
     nat_at = next((i for i, h in enumerate(have) if h is NaT), -1)
-    positions = []
-    for lab in labels.tolist():
+    labs = labels.tolist()
+    if loc and isinstance(src, DatetimeIndex) and not isinstance(labels, DatetimeIndex) and labels.dtype is STR:
+        # (.loc reindexes the Series at the labels set, and pandas first parses string labels as dates on a
+        # DatetimeIndex: all of them or none, a missing one NaT, so it takes the value at NaT; s[mask] = value
+        # aligns without parsing)
         try:
-            p = src._pd_positions(lab)
+            labs = DatetimeIndex(labs).tolist()
+        except (TypeError, ValueError):
+            pass
+    # (s[mask] = value joins the two indexes as they are: a string label never matches a date)
+    strict = not loc and isinstance(src, DatetimeIndex)
+    positions = []
+    for lab in labs:
+        try:
+            p = -1 if strict and isinstance(lab, str) else src._pd_positions(lab)
         except KeyError:
             p = nat_at if lab is NaT else -1
         if p >= 0 and isinstance(have[p], (bool, np.bool_)) != isinstance(lab, (bool, np.bool_)):

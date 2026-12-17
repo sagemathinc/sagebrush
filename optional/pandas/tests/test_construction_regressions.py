@@ -71,3 +71,23 @@ def masked_loc_missing(target,source):
     return s.tolist()
 for target,source in ((None,pd.NaT),(float('nan'),pd.NaT),(None,None),(float('nan'),float('nan'))):
     show('masked-loc-missing '+repr(target)+' from '+repr(source),lambda:masked_loc_missing(target,source))
+
+# (the same alignment through .loc: pandas parses the string labels as dates on the replacement's DatetimeIndex,
+# a missing one NaT, so the NaT value fills it; s[mask] = r above doesn't parse them)
+def masked_dated(dates,neg,how,reverse):
+    s=pd.Series([1.0]*len(dates),index=dates)
+    s.iloc[neg]=-1.0
+    d=pd.to_datetime(dates)
+    v=[8.0+i for i in range(len(dates))]
+    r=pd.Series(v[::-1] if reverse else v,index=d[::-1] if reverse else d)
+    if how=='loc':
+        s.loc[s<0]=r
+    else:
+        s[s<0]=r
+    return s.tolist()
+for dates,neg in ((['2024-01-01',None],1),(['2024-01-01',None,'2024-01-03'],1),([None,'2024-01-01','2024-01-03'],0),
+                  (['2024-01-01','2024-01-03',None],2),(['2024-01-01','2024-01-03',None],0)):
+    for how in ('loc','bracket'):
+        for reverse in (False,True):
+            show('masked-dated '+how+' '+repr(dates)+' at '+str(neg)+(' reversed' if reverse else ''),
+                 lambda:masked_dated(dates,neg,how,reverse))
