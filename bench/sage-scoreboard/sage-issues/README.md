@@ -28,7 +28,7 @@ reporter calls wrong. This folder turns those into checks of Sagebrush:
 
    Every list is a list of candidates: an issue sometimes shows a correct output beside the wrong one, so the area
    owner confirms each case before acting on it.
-   Owners' verdicts go in **`triage.json`** (real, backlog, ruling, not_wrong, by issue number). The lists annotate
+   Owners' verdicts go in **`triage.json`** (real, backlog, ruling, not_wrong; keyed by issue number, or by case id i<issue>_<n> when one issue has cases with different verdicts). The lists annotate
    each issue with its verdict and drop not_wrong cases from the copied-bug list, so a daily pull never resurfaces
    them.
 

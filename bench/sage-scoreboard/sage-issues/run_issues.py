@@ -99,11 +99,13 @@ def lists():
     tri_path = os.path.join(HERE, "triage.json")
     triage = {k: v for k, v in json.load(open(tri_path)).items() if not k.startswith("_")} if os.path.exists(
         tri_path) else {}
-    out["triaged_not_wrong"] = [e for e in out["sagebrush_also_wrong"] if
-                                triage.get(str(e["issue"]), {}).get("verdict") == "not_wrong"]
-    out["sagebrush_also_wrong"] = [dict(e, triage=triage.get(str(e["issue"]), {}).get("verdict", "untriaged"))
-                                   for e in out["sagebrush_also_wrong"]
-                                   if triage.get(str(e["issue"]), {}).get("verdict") != "not_wrong"]
+    def verdict(e):
+        """A case's verdict: by its case id (i<issue>_<n>) first, else by its issue number."""
+        return (triage.get(e["id"]) or triage.get(str(e["issue"])) or {}).get("verdict", "untriaged")
+
+    out["triaged_not_wrong"] = [e for e in out["sagebrush_also_wrong"] if verdict(e) == "not_wrong"]
+    out["sagebrush_also_wrong"] = [dict(e, triage=verdict(e)) for e in out["sagebrush_also_wrong"]
+                                   if verdict(e) != "not_wrong"]
     json.dump(out, open(os.path.join(HERE, "lists.json"), "w"), indent=0)
     aw = out["sagebrush_also_wrong"]
     split = [("Sagebrush prints the same WRONG VALUE that Sage 10.10 still prints (copied bugs: fix in Sagebrush, "
@@ -125,9 +127,10 @@ def lists():
             f.write("\n")
         if triage:
             f.write("## Owner triage (triage.json)\n\n")
-            for i in sorted(triage, key=int):
+            for i in sorted(triage, key=lambda k: (int(k.lstrip("i").split("_")[0]), k)):
                 t = triage[i]
-                f.write("- #%s: %s (%s)%s\n" % (i, t["verdict"], t["owner"], ": " + t["note"] if t.get("note") else ""))
+                f.write("- %s: %s (%s)%s\n" % (i if i.startswith("i") else "#" + i, t["verdict"], t["owner"],
+                                                ": " + t["note"] if t.get("note") else ""))
             f.write("\n")
     for k, v in out.items():
         print("%s: %d cases, %d issues" % (k, len(v), len({e["issue"] for e in v})))

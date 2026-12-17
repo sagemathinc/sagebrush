@@ -110,5 +110,162 @@
     "verdict": "ruling",
     "owner": "sagebrush-sage2",
     "note": "Frac(QQ[x,y]) doesn't cancel unit content (presentation only)"
+  },
+  "21071": {
+    "verdict": "real",
+    "owner": "sagebrush-remote-compute",
+    "note": "subs({x^2: 42}) on (1+x^2)/x^2 gives 43/x^2, should be 43/42"
+  },
+  "29938": {
+    "verdict": "real",
+    "owner": "sagebrush-remote-compute",
+    "note": "assume(x < 1); bool(x < oo) is False, should be True"
+  },
+  "3745": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute",
+    "note": "Sagebrush-correct deviation: Sage's solve returns the non-solution x == pi/2"
+  },
+  "12302": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute"
+  },
+  "15344": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute",
+    "note": "Sagebrush-correct deviation: asin(2.0) NaN in Sage, complex in Sagebrush"
+  },
+  "18697": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute",
+    "note": "feature request"
+  },
+  "i21862_1": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute"
+  },
+  "i21862_2": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute"
+  },
+  "22027": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute",
+    "note": "Sagebrush-correct deviation: simplify(0^x) is 0 in Sage"
+  },
+  "22920": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute"
+  },
+  "24428": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute",
+    "note": "Sagebrush-correct deviation: arccosh(0.9) NaN in Sage, complex in Sagebrush"
+  },
+  "26492": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute",
+    "note": "Sagebrush-correct deviation: Sage reverses x == e"
+  },
+  "i28434_4": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute"
+  },
+  "i28434_5": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute"
+  },
+  "28806": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute",
+    "note": "backlog: bessel_Y missing in Sagebrush"
+  },
+  "28912": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute",
+    "note": "Sagebrush-correct deviation: math.log10 of a Sage Integer is inf in Sage"
+  },
+  "29783": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute",
+    "note": "Sagebrush-correct deviation: x^2 in NumberField(...) raises in Sage"
+  },
+  "32259": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute",
+    "note": "fixed upstream"
+  },
+  "32394": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute"
+  },
+  "36222": {
+    "verdict": "not_wrong",
+    "owner": "sagebrush-remote-compute"
+  },
+  "8555": {
+    "verdict": "backlog",
+    "owner": "sagebrush-remote-compute",
+    "note": "coercion owner: polynomial vs SR comparison"
+  },
+  "19670": {
+    "verdict": "backlog",
+    "owner": "sagebrush-remote-compute",
+    "note": "no assumption consistency check"
+  },
+  "24211": {
+    "verdict": "backlog",
+    "owner": "sagebrush-remote-compute",
+    "note": "arctan(sin/cos) not simplified under assumptions"
+  },
+  "26895": {
+    "verdict": "backlog",
+    "owner": "sagebrush-remote-compute",
+    "note": "simplify_full on equations"
+  },
+  "28638": {
+    "verdict": "backlog",
+    "owner": "sagebrush-remote-compute",
+    "note": "taylor display in powers of (x-2)"
+  },
+  "30434": {
+    "verdict": "backlog",
+    "owner": "sagebrush-remote-compute",
+    "note": "factor over C"
+  },
+  "13221": {
+    "verdict": "ruling",
+    "owner": "sagebrush-remote-compute",
+    "note": "limit of a callable"
+  },
+  "16468": {
+    "verdict": "ruling",
+    "owner": "sagebrush-remote-compute",
+    "note": "generic cancellation under assume(x == 0)"
+  },
+  "18259": {
+    "verdict": "ruling",
+    "owner": "sagebrush-remote-compute",
+    "note": "equality of callables"
+  },
+  "i21862_5": {
+    "verdict": "ruling",
+    "owner": "sagebrush-remote-compute",
+    "note": "functions applied to relations"
+  },
+  "i28434_1": {
+    "verdict": "ruling",
+    "owner": "sagebrush-remote-compute",
+    "note": "f(2).factor() is 4"
+  },
+  "32232": {
+    "verdict": "ruling",
+    "owner": "sagebrush-remote-compute",
+    "note": "callables don't check arity"
+  },
+  "33698": {
+    "verdict": "ruling",
+    "owner": "sagebrush-remote-compute",
+    "note": "bool(x != 1) semantics"
   }
 }

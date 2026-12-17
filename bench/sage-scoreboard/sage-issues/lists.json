@@ -4365,22 +4365,6 @@
 ],
 "sagebrush_also_wrong": [
 {
-"issue": 3745,
-"id": "i3745_1",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 3745,
-"id": "i3745_3",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
 "issue": 6366,
 "id": "i6366_1",
 "area": "numtheory",
@@ -4402,7 +4386,7 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "backlog"
 },
 {
 "issue": 8751,
@@ -4477,14 +4461,6 @@
 "triage": "untriaged"
 },
 {
-"issue": 12302,
-"id": "i12302_4",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
 "issue": 13110,
 "id": "i13110_1",
 "area": "symbolic",
@@ -4506,7 +4482,7 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "ruling"
 },
 {
 "issue": 14425,
@@ -4528,14 +4504,6 @@
 "issue": 15060,
 "id": "i15060_1",
 "area": "combinatorics",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 15344,
-"id": "i15344_1",
-"area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
 "triage": "untriaged"
@@ -4570,7 +4538,7 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "ruling"
 },
 {
 "issue": 16468,
@@ -4578,7 +4546,7 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "ruling"
 },
 {
 "issue": 17109,
@@ -4602,7 +4570,7 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "ruling"
 },
 {
 "issue": 18259,
@@ -4610,15 +4578,7 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
-},
-{
-"issue": 18697,
-"id": "i18697_1",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
+"triage": "ruling"
 },
 {
 "issue": 18822,
@@ -4634,7 +4594,7 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "backlog"
 },
 {
 "issue": 19998,
@@ -4650,7 +4610,7 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "real"
 },
 {
 "issue": 21560,
@@ -4670,43 +4630,11 @@
 },
 {
 "issue": 21862,
-"id": "i21862_1",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 21862,
-"id": "i21862_2",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 21862,
 "id": "i21862_5",
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
-},
-{
-"issue": 22027,
-"id": "i22027_2",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 22920,
-"id": "i22920_1",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
+"triage": "ruling"
 },
 {
 "issue": 23577,
@@ -4730,7 +4658,7 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "backlog"
 },
 {
 "issue": 24211,
@@ -4738,23 +4666,7 @@
 "area": "symbolic",
 "sage_still_wrong": false,
 "error": false,
-"triage": "untriaged"
-},
-{
-"issue": 24428,
-"id": "i24428_3",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 24428,
-"id": "i24428_4",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
+"triage": "backlog"
 },
 {
 "issue": 24535,
@@ -4837,20 +4749,12 @@
 "triage": "untriaged"
 },
 {
-"issue": 26492,
-"id": "i26492_2",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
 "issue": 26895,
 "id": "i26895_1",
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "backlog"
 },
 {
 "issue": 27364,
@@ -4890,7 +4794,7 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "ruling"
 },
 {
 "issue": 28434,
@@ -4898,22 +4802,6 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": true,
-"triage": "untriaged"
-},
-{
-"issue": 28434,
-"id": "i28434_4",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 28434,
-"id": "i28434_5",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
 "triage": "untriaged"
 },
 {
@@ -4946,23 +4834,7 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
-},
-{
-"issue": 28806,
-"id": "i28806_2",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 28912,
-"id": "i28912_1",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
+"triage": "backlog"
 },
 {
 "issue": 29037,
@@ -4981,14 +4853,6 @@
 "triage": "untriaged"
 },
 {
-"issue": 29783,
-"id": "i29783_1",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
 "issue": 29802,
 "id": "i29802_1",
 "area": "other",
@@ -5002,7 +4866,7 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "real"
 },
 {
 "issue": 30059,
@@ -5018,7 +4882,7 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "backlog"
 },
 {
 "issue": 31544,
@@ -5050,23 +4914,7 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
-},
-{
-"issue": 32259,
-"id": "i32259_2",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
-"issue": 32394,
-"id": "i32394_1",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
+"triage": "ruling"
 },
 {
 "issue": 32963,
@@ -5090,7 +4938,7 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "ruling"
 },
 {
 "issue": 33698,
@@ -5098,7 +4946,7 @@
 "area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
-"triage": "untriaged"
+"triage": "ruling"
 },
 {
 "issue": 33997,
@@ -5106,14 +4954,6 @@
 "area": "combinatorics",
 "sage_still_wrong": true,
 "error": true,
-"triage": "untriaged"
-},
-{
-"issue": 36222,
-"id": "i36222_1",
-"area": "symbolic",
-"sage_still_wrong": true,
-"error": false,
 "triage": "untriaged"
 },
 {
@@ -7014,6 +6854,20 @@
 "error": false
 },
 {
+"issue": 3745,
+"id": "i3745_1",
+"area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 3745,
+"id": "i3745_3",
+"area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
 "issue": 4621,
 "id": "i4621_1",
 "area": "polynomials",
@@ -7038,6 +6892,13 @@
 "issue": 11671,
 "id": "i11671_1",
 "area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 12302,
+"id": "i12302_4",
+"area": "symbolic",
 "sage_still_wrong": true,
 "error": false
 },
@@ -7084,6 +6945,13 @@
 "error": false
 },
 {
+"issue": 15344,
+"id": "i15344_1",
+"area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
 "issue": 18111,
 "id": "i18111_1",
 "area": "polynomials",
@@ -7094,6 +6962,13 @@
 "issue": 18595,
 "id": "i18595_1",
 "area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 18697,
+"id": "i18697_1",
+"area": "symbolic",
 "sage_still_wrong": true,
 "error": false
 },
@@ -7119,6 +6994,34 @@
 "error": true
 },
 {
+"issue": 21862,
+"id": "i21862_1",
+"area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 21862,
+"id": "i21862_2",
+"area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 22027,
+"id": "i22027_2",
+"area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 22920,
+"id": "i22920_1",
+"area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
 "issue": 23436,
 "id": "i23436_1",
 "area": "linalg",
@@ -7126,9 +7029,65 @@
 "error": false
 },
 {
+"issue": 24428,
+"id": "i24428_3",
+"area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 24428,
+"id": "i24428_4",
+"area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
 "issue": 26318,
 "id": "i26318_1",
 "area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 26492,
+"id": "i26492_2",
+"area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 28434,
+"id": "i28434_4",
+"area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 28434,
+"id": "i28434_5",
+"area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 28806,
+"id": "i28806_2",
+"area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 28912,
+"id": "i28912_1",
+"area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 29783,
+"id": "i29783_1",
+"area": "symbolic",
 "sage_still_wrong": true,
 "error": false
 },
@@ -7147,6 +7106,20 @@
 "error": false
 },
 {
+"issue": 32259,
+"id": "i32259_2",
+"area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 32394,
+"id": "i32394_1",
+"area": "symbolic",
+"sage_still_wrong": true,
+"error": false
+},
+{
 "issue": 34024,
 "id": "i34024_1",
 "area": "polynomials",
@@ -7157,6 +7130,13 @@
 "issue": 35693,
 "id": "i35693_4",
 "area": "linalg",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 36222,
+"id": "i36222_1",
+"area": "symbolic",
 "sage_still_wrong": true,
 "error": false
 },
