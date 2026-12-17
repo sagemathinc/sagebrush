@@ -1,3 +1,4 @@
+import { transfers } from "./transfers.mjs";
 import { startChrome, startSite } from "../../web/agent-flows/harness.mjs";
 import { allowFiles } from "../../web/test-allow.mjs";
 
@@ -16,7 +17,10 @@ async function runNotebook(row) {
   const { notebook: nb, workspace } = window.sagebrush;
   // Explicit, sequential runs, like Jupyter. Include language selection in first output.
   nb.setReactive(false);
-  const start = performance.now();
+  let start = performance.now(), ready;
+  if (row.category === "perf") nb.kernel.on("ready", runtime => {
+    if (runtime === "pyodide") ready = performance.now();
+  });
   nb.setMode("cpython");
   const cells = [], elapsed_ms = [];
   let stop, first, interrupted = false;
@@ -31,6 +35,14 @@ async function runNotebook(row) {
     return { width, height, nonblank: pixels.some((v, i) => v !== pixels[i % 4]) };
   }
   for (const [i, code] of row.code.entries()) {
+    if (i === 1 && (row.restart || row.warm)) {
+      first = undefined;
+      start = performance.now();
+      if (row.restart) {
+        ready = undefined;
+        nb.kernel.restart();
+      }
+    }
     const cell = nb.cells()[i];
     if (cell.ta.value !== code || nb.mode !== "cpython") throw Error("Wrong notebook or language");
     const observer = new MutationObserver(() => {
@@ -77,12 +89,13 @@ async function runNotebook(row) {
   }
   const ms = n => Math.round(n * 1000) / 1000;
   return { cells, writes, elapsed_ms: elapsed_ms.map(ms), first_ms: first == null ? null : ms(first - start),
+    ...(row.category === "perf" && !row.warm ? { ready_ms: ready == null ? null : ms(ready - start) } : {}),
     ...(row.stop ? { interrupted } : {}) };
 }
 
 export async function measure(corpus, visit) {
   const site = await startSite();
-  let page;
+  let page, meter;
   try {
     page = await startChrome();
     const { ev, send, navigate, until } = page;
@@ -99,22 +112,32 @@ export async function measure(corpus, visit) {
     await send("Network.clearBrowserCache");
     // The first two fresh pages share a new profile. Let the first fill the HTTP cache.
     const cold = r => r.category === "cold-start";
-    for (const row of [...corpus.filter(cold), ...corpus.filter(r => !cold(r))]) {
+    const perf = corpus.filter(r => r.category === "perf");
+    const downloads = perf.filter(r => r.budget_bytes != null);
+    for (const row of [...corpus.filter(cold), ...perf, ...corpus.filter(r => !cold(r) && r.category !== "perf")]) {
       let actual;
       try {
+        if (row === downloads[0]) {
+          await send("Network.clearBrowserCache");
+          meter = await transfers(page.cdp);
+        }
+        meter?.reset();
         if (!await navigate(url + "&nb=" + encodeURIComponent(refs[row.id])) ||
             !await until(ready + " && document.querySelector('#nbname').value === " + JSON.stringify(row.id)))
           throw Error("Notebook unavailable");
         if (row.writes) await allowFiles(send, ev);
-        actual = await ev(`(${runNotebook})(${JSON.stringify(row)})`, row.stop ? 30000 : 120000);
+        actual = await ev(`(${runNotebook})(${JSON.stringify(row)})`, row.stop || row.warm ? 30000 : 120000);
+        if (row.budget_bytes != null) actual.bytes = meter.read();
       } catch (e) {
         console.error(row.id, e.message);
         actual = { issue: e.message.includes("no answer") ? "timeout" : "notebook setup or capture failed" };
       }
+      if (row === downloads.at(-1)) { meter?.close(); meter = null; }
       visit(row, actual);
     }
     return (await send("Browser.getVersion")).result.product;
   } finally {
+    meter?.close();
     site.close();
     await page?.close();
   }

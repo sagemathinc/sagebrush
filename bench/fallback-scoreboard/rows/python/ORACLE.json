@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-17T00:10:38.636Z",
+  "generated": "2026-12-17T06:17:29.340Z",
   "integrity": "sha384-o8SQQvpVlZnOl04+3dFTJipKxul9GbViVusA379wlOrfHSgxbzt0yPiqCTxOiYES",
   "pyodide": "v314.0.8",
   "browser_python": "3.14.2",
@@ -10,7 +10,7 @@
     "scipy": "1.18.0",
     "sympy": "1.14.0"
   },
-  "corpus_sha256": "90b62ad09e707ce248acc90e98ecf83d0da3f759c295c5c2a782f55f082712d1",
+  "corpus_sha256": "2f669f70e7542d90ee5f742ee231a72223e6862eb847ca3d022941f0b1b77d3c",
   "python": "3.14.10",
   "ipykernel": "7.4.0",
   "jupyter_client": "8.10.0",
@@ -668,6 +668,61 @@
     },
     "cached": {
       "cells": [
+        [
+          {
+            "stdout": "42\n"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "perf-cold": {
+      "cells": [
+        [
+          {
+            "stdout": "42\n"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "perf-cached": {
+      "cells": [
+        [
+          {
+            "stdout": "42\n"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "perf-restart": {
+      "cells": [
+        [
+          {
+            "stdout": "42\n"
+          }
+        ],
+        [
+          {
+            "stdout": "42\n"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "perf-refusal": {
+      "cells": [
+        [
+          {
+            "stdout": "42\n"
+          }
+        ],
+        [
+          {
+            "stdout": "refused\n"
+          }
+        ],
         [
           {
             "stdout": "42\n"
