@@ -66,6 +66,9 @@ const RECHECKS = new Map([
   ["web/cloud/share/server.ts:touchIdle", 1],
   // (the relay token: the authenticated session's identity's verified address)
   ["web/cloud/site/src/relay-token.ts:verifiedEmail", 1],
+  // (an attested pairing approve's person: the authenticated session's own identity row, its issuer and subject, by
+  // the session's hash and its account together; fleet person.ts shareSession, read only for P1''s approve)
+  ["web/cloud/fleet/person.ts:session", 1],
   // (the grant writes' fence: the acting admin's exact session, for its account, unexpired, inside every grant, revoke
   // and rate write, and actorLive's read of the same condition after a fenced write wrote nothing)
   ["web/cloud/share/grants.ts:ACTOR_LIVE", 1],

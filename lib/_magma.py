@@ -52,15 +52,23 @@ class _UserError(MagmaError):
     """Raised by Magma's `error` statement: reported without the source line."""
 
 
+class _UserErrorAt(MagmaError):
+    """A runtime error Magma reports as "User error: ..." (not "Runtime
+    error"), at its source line, as a collection literal with no valid
+    universe is: a file stops there, as at a runtime error."""
+
+
 _pos = [0, 0]
 
 
 def _here(line, col):
+    global _cat_credit
     _pos[0], _pos[1] = line, col
     # (each top-level statement starts outside any permutation group's context: one an interrupt (Ctrl-C, not an
     # Exception, so not _report's) left during the last statement doesn't make a later bare (1, 2) a cycle)
     del _CYCLE_CTX[:]
     del _UNIVS[:]
+    _cat_credit = None
 
 
 _src = ["<magma>", [], None]  # name, lines, mode
@@ -77,12 +85,227 @@ def _source(name, text, mode=None):
     _src[0], _src[1], _src[2] = name, text.split("\n"), mode
 
 
-def _where(line, col):
+def _where(line, col, frames="", lines=None):
     """The source line with a caret under column `col`, after Magma's
-    'In file' header (which a session leaves out)."""
-    text = _src[1][line - 1] if 0 < line <= len(_src[1]) else ""
+    'In file' header (which a session leaves out), and before both the
+    frames of the user calls an error ended (_frames_text).  lines: the
+    source the line is in (a function's body, defined at an earlier
+    prompt), else the current one."""
+    lines = _src[1] if lines is None else lines
+    text = lines[line - 1] if 0 < line <= len(lines) else ""
     head = "" if _src[2] == "session" else 'In file "%s", line %d, column %d:\n' % (_src[0], line, col)
-    return "\n%s>> %s\n%s^\n" % (head, text, " " * (col + 2))
+    return "\n%s%s>> %s\n%s^\n" % (frames, head, text, " " * (col + 2))
+
+
+# ------------------------------------------------------------------ call frames
+
+# Magma 2.18-5 lists the user calls a runtime error ends before its source line, outermost first: each as name(,
+# a line "    p: value" per parameter (comma-separated; its value then, printed at Magma's Minimal level on one line,
+# at most 60 characters and then "..."), and ")"; the source line is then the one in the innermost body where the
+# error happened.  An error statement's (error "...") lists none.  A function's name is the variable an
+# assignment of it named (h := function ...), or the name it was defined with; one never named is [file:line],
+# the line its definition starts on (in a session, <main> and that line counted without the empty ones).
+
+def _names(names):
+    """a function's parameters, given as one string "a,~b,c=c_" (the translator's form: ~ a reference parameter,
+    =py its Python name where it differs), as (Magma name, Python name, reference) each"""
+    out = []
+    for n in names.split(",") if names else ():
+        ref = n.startswith("~")
+        m, _, py = n[ref:].partition("=")
+        out.append((m, py or m, ref))
+    return tuple(out)
+
+
+def _fninfo(f, label, line, names, procedure, opts=None):
+    """A user function made (a function or procedure's def, or _func's wrapper of a func< >): what its frame shows
+    (its label, the line its definition starts on, the source that line is in, its parameters) and how it prints,
+    as Magma's Minimal level does (function(x) ... end function)."""
+    params = _names(names)
+    f._mframe = (label, line, _src[1], params)
+    f._mparams = tuple(("~" if r else "") + m for m, _, r in params)
+    f._mproc = procedure
+    if opts is not None:
+        # (the parameters it declares, Python names: a call's others are refused before it starts, _kw_check)
+        f._mopts = frozenset(opts.split(",")) if opts else frozenset()
+    return f
+
+
+def _program_of(f):
+    """The function a call reaches through f: past bound parameters (_KwBound) and a filled forward cell."""
+    if isinstance(f, _KwBound):
+        f = f.f
+    if isinstance(f, _CellCall):
+        f = f.cell
+    if isinstance(f, _Cell) and f.value is not None:
+        f = f.value
+    return f
+
+
+def _opts_ok(f, names, pos, nargs):
+    """f, about to be called directly (a program's function by its name) with `nargs` arguments and the parameters
+    `names` (Python's), inside an expression: _kw_check's checks, at the call's "(", before anything of the call is
+    evaluated.  (A direct call, not through _call: a recursion takes no more stack than before.)"""
+    _kw_check(f, nargs, dict.fromkeys(names), pos, False)
+    return f
+
+
+def _opts_ok_stmt(f, names, pos, nargs):
+    """_opts_ok, the call being a whole statement (a procedure call): Magma says "in procedure call"."""
+    _kw_check(f, nargs, dict.fromkeys(names), pos)
+    return f
+
+
+def _kw_refuse(f, kw):
+    """A user program called with parameters it doesn't declare (its signature gathered them, so none was bound to
+    an argument or a captured name): Magma 2.18-5's refusal before the program runs (#7438)."""
+    opts = getattr(f, "_mopts", None) or frozenset()
+    k = next(iter(kw))
+    if not opts:
+        raise MagmaError("No parameters are possible", "procedure call", False)
+    name = _spelled(k)
+    raise MagmaError("Parameter '%s' is not defined for this function" % name, "procedure call", False)
+
+
+def _kw_check(f, nargs, kw, pos=None, stmt=True):
+    """A call of a user program with parameters, checked as Magma 2.18-5 checks it before the program starts: its
+    arguments' count first, then each parameter one it declares ("No parameters are possible" when it declares
+    none).  A parameter it doesn't declare is never bound to an argument or a name it captured (#7438).  A call
+    that is a whole statement (stmt) says "in procedure call", and no empty line follows a parameter's error; one
+    inside an expression (_call; _call_bare makes its own a statement's) says neither."""
+    target = _program_of(f)
+    params = getattr(target, "_mparams", None)
+    opts = getattr(target, "_mopts", None)
+    if params is None or opts is None or not kw:
+        return
+    where = "procedure call" if stmt else None
+    if nargs != len(params):
+        raise MagmaError("Number of arguments (%d) does not equal expected number of arguments (%d)" % (nargs, len(params)),
+                         where, False, pos)
+    for k in kw:
+        if k not in opts:
+            if not opts:
+                raise MagmaError("No parameters are possible", where, not stmt, pos)
+            raise MagmaError("Parameter '%s' is not defined for this function" % _spelled(k), where, not stmt, pos)
+
+
+_UNASSIGNED = object()  # (a parameter deleted in the body: <unassigned>, as Magma's frame shows it)
+
+
+def _frame(e, f, loc, pos):
+    """e leaving a call of the user function f (its body's handler): its frame put first among those e has met
+    (the innermost met first, so outermost first in the end), its parameters' values those of the body's locals
+    then (loc); the innermost also gives where in its body the error happened (pos: the statement's start, for an
+    error without a place of its own).  An error statement's (error "...") lists none, as Magma's."""
+    info = getattr(f, "_mframe", None)
+    if info is None or isinstance(e, _UserError):
+        return
+    label, line, lines, params = info
+    _frame_put(e, label, line, lines, [(m, loc.get(py, _UNASSIGNED)) for m, py, _ in params], pos)
+
+
+def _frame_put(e, label, line, lines, values, pos):
+    frames = getattr(e, "_mframes", None)
+    if frames is None:
+        frames = []
+        try:
+            e._mframes = frames
+            e._mbody = (pos, lines)
+        except AttributeError:
+            return  # (an exception that takes no attributes: no frames)
+    frames.insert(0, (label, line, lines, values))
+
+
+def _func(f, label, line, names, body_line, body_col, opts):
+    """func< params | body >: the lambda, its calls' frames given as a function's are; an error in its body with
+    no place of its own is said at the body's start.  A call with other arguments than its parameters, or a
+    keyword that isn't one of its optional parameters, never starts (no frame)."""
+    params = _names(names)
+    n, keys = len(params), frozenset(opts.split(",")) if opts else frozenset()
+
+    def call(*args, **kw):
+        if kw and not keys.issuperset(kw):
+            # (a parameter it doesn't declare: refused before the lambda binds it to an argument or a captured
+            # name, its arguments' count first, as Magma's, #7438)
+            _kw_check(call, len(args), kw)
+        if len(args) != n or not keys.issuperset(kw):
+            return f(*args, **kw)
+        try:
+            return f(*args, **kw)
+        except Exception as e:
+            _func_frame(call, e, args)
+            raise
+    # (what _call needs to call the lambda itself, its frame put by _call's handler: a call through _call, as $$'s,
+    # adds no frame of the wrapper's to the stack, so recursion goes as deep as before frames)
+    call._mfunc = (f, n, keys, params, (body_line, body_col))
+    call._mfunc_raw = f
+    return _fninfo(call, label, line, names, False, opts or "")
+
+
+def _call_frame(f, e, args, kw):
+    """e leaving _call's call of f: if f is a func< > whose call started (its arguments its parameters), its frame."""
+    if type(f) is _FUNCTION:
+        inner = f.__dict__.get("_mfunc")
+        if inner is not None and len(args) == inner[1] and inner[2].issuperset(kw):
+            _func_frame(f, e, args)
+
+
+def _func_frame(call, e, args):
+    """e leaving a call of the func< > call (_func's wrapper) with arguments args: its frame (_frame_put)."""
+    if not isinstance(e, _UserError):
+        _, _, _, params, at = call._mfunc
+        label, line, lines, _ = call._mframe
+        _frame_put(e, label, line, lines, [(m, v) for (m, _, _), v in zip(params, args)], at)
+
+
+def _frames(e):
+    """The calls of user functions an error ended (_frame), outermost first: each (label, line, source lines,
+    [(name, value)]); and where in the innermost body it happened, (line, col) or None, with that body's source
+    lines."""
+    frames = getattr(e, "_mframes", None)
+    if not frames:
+        return [], None, None
+    pos, lines = e._mbody
+    return frames, pos, lines
+
+
+def _frame_value(v):
+    """v as a frame shows it: Magma's Minimal printing, its lines joined, cut at 60 characters."""
+    if v is _UNASSIGNED:
+        return "<unassigned>"
+    try:
+        if isinstance(v, _MFinField):
+            q = int(v.K.order())
+            p = int(v.K.characteristic())
+            k = 0
+            while p ** k < q:
+                k += 1
+            s = "GF(%d)" % q if k == 1 else "GF(%d^%d)" % (p, k)
+        elif callable(v) and getattr(v, "__wrapped__", None) is not None and globals().get(getattr(v, "__name__", None)) is v:
+            s = "Intrinsic '%s'\n" % v.__name__
+        elif isinstance(v, str):
+            s = v
+        else:
+            # (a value printed over several lines is one line here: [ [ 1, 2 ], [ 3, 4 ] ])
+            s = _re.sub(r"\n\s*", " ", _str(v))
+    except Exception:
+        s = "<value>"
+    s = s.replace("\n", " ")
+    return s if len(s) <= 60 else s[:60] + "..."
+
+
+def _frames_text(frames):
+    """The frames an error ended (_frames), as Magma prints them before its source line, or ""."""
+    out = []
+    for label, line, lines, params in frames:
+        if label is None:
+            if _src[2] == "session":
+                label = "[<main>:%d]" % sum(1 for t in lines[:line] if t.strip())
+            else:
+                label = "[%s:%d]" % (_src[0], line)
+        text = ",\n".join("    %s: %s" % (n, _frame_value(v)) for n, v in params)
+        out.append("%s(\n%s%s)\n" % (label, text, "\n" if text else ""))
+    return "".join(out)
 
 
 def _undeclared(name, line, col):
@@ -157,6 +380,9 @@ def _report(e, line, col):
     session goes on."""
     if isinstance(e, SystemExit):
         raise e
+    if isinstance(e, _Rejected):
+        _compile_error(e.line, e.col, e.msg)
+        return
     # (no permutation group's context outlives the statement an error ends: _ctx_enter's, and _univ_enter's
     # universes)
     del _CYCLE_CTX[:]
@@ -166,10 +392,8 @@ def _report(e, line, col):
         # Magma rejects a statement that uses an undeclared identifier
         # (before running it) and goes on, in a file too
         name = m.group(1)
-        # (the Magma name: the translator's pyName adds _ only to a Python keyword or builtin, a name starting _m,
-        # or one starting __; GrpPC_ is Magma's own name, never GrpPC)
-        if name.endswith("_") and (name[:-1] in _PYKW or name.startswith("_m") or name.startswith("__")):
-            name = name[:-1]
+        # (the Magma name: _spelled, so GrpPC__ is Magma's GrpPC_, never GrpPC)
+        name = _spelled(name)
         line, col = getattr(e, "_mpos", None) or _undeclared(name, line, col)
         if name in ("SetSeed", "GetSeed"):
             _SEEDED.append(True)
@@ -210,15 +434,19 @@ def _report(e, line, col):
         if um:
             # a function's local read before it is assigned: Magma's words
             v = um.group(1)
-            msg = "Variable '%s' has not been initialized" % (v[:-1] if v.endswith("_") and v[:-1] in _PYKW else v)
+            msg = "Variable '%s' has not been initialized" % _spelled(v)
         else:
             msg = str(e) if isinstance(e, MagmaError) else _unsupported_call(e) or "%s: %s" % (type(e).__name__, e)
         where = getattr(e, "where", None)
         blank = "\n" if getattr(e, "blank", True) else ""
-        line, col = getattr(e, "pos", None) or (line, col)
+        # (an error inside a user function: the calls it ended, and where in the innermost body, the error's own
+        # place or its statement's, in the source that body is in)
+        frames, body, lines = _frames(e)
+        line, col = getattr(e, "pos", None) or body or (line, col)
         # Magma wraps the message at 80 columns, as it prints values
-        text = "Runtime error%s: %s" % (" in " + where if where else "", msg)
-        _sys.stdout.write("%s%s\n%s" % (_where(line, col), _wrap(text, 0, 0), blank))
+        text = ("User error: %s" % msg if isinstance(e, _UserErrorAt)
+                else "Runtime error%s: %s" % (" in " + where if where else "", msg))
+        _sys.stdout.write("%s%s\n%s" % (_where(line, col, _frames_text(frames), lines if frames else None), _wrap(text, 0, 0), blank))
     if _src[2] != "session":
         raise SystemExit(1)
 
@@ -275,6 +503,19 @@ def _multi(vals, show=None):
     return m
 
 
+class _Default:
+    """An optional parameter not given: the function reads its default itself, when called (src/magma.ts
+    optionalDefaults)."""
+
+    __slots__ = ()
+
+    def __repr__(self):
+        return "<default>"
+
+
+_DFLT = _Default()
+
+
 class Ref1:
     __slots__ = ("v",)
 
@@ -326,6 +567,50 @@ def _values(v, n, pos=None, skip=()):
                 x._refuse()
         return list(v[:n])
     return [v]
+
+
+class _Rejected(Exception):
+    """A definition Magma rejects before running it, found where it is made: reported as Magma's "User error" at
+    (line, col) (_report)."""
+
+    def __init__(self, line, col, msg):
+        super().__init__(msg)
+        self.line, self.col, self.msg = line, col, msg
+
+
+def _redeclared(read, name, at, decl):
+    """A default that reads an optional parameter declared after it (src/magma.ts readCheck): the name undeclared
+    where the function is defined is Magma's error at the read; declared, the parameter is its redeclaration."""
+    try:
+        read()
+    except NameError:
+        e = NameError("name '%s' is not defined" % name)
+        e._mpos = at
+        raise e
+    raise _Rejected(decl[0], decl[1], "Illegal redeclaration of variable '%s'" % _spelled(name))
+
+
+def _fill(given, defaults):
+    """func< >'s optional parameters: each one given, or its default (defaults[k], called with those before it,
+    already filled), in order."""
+    out = []
+    for v, d in zip(given, defaults):
+        out.append(d(*out) if v is _DFLT else v)
+    return out
+
+
+def _ref_groups(keys):
+    """A call's reference arguments as variables (src/magma.ts: a name, or a procedure's own reference parameter's
+    variable): each one's first position among them, or None when all are different."""
+    ids = tuple(keys.index(k) for k in keys)
+    return ids if len(set(ids)) < len(ids) else None
+
+
+def _aliased(mal, k, refs):
+    """A procedure's reference parameters after a write to the k-th (src/magma.ts syncAliases): those the call
+    passed the same variable at (mal: each one's first position) take its value; the others keep theirs (every one
+    but the k-th, in order)."""
+    return [refs[k] if mal[j] == mal[k] else v for j, v in enumerate(refs) if j != k]
 
 
 def _ref1(r):
@@ -439,7 +724,7 @@ def _capture(read, name, pos=None):
             return v
         v = _own(v)
     except NameError:
-        if _is_intrinsic_name(name[:-1] if name.endswith("_") and name[:-1] in _PYKW else name) or _is_type_name(name):
+        if _is_intrinsic_name(_spelled(name)) or _is_type_name(name):
             return _UNDECLARED
         e = NameError("name '%s' is not defined" % name)
         e._mpos = pos
@@ -930,7 +1215,7 @@ def _ff_universe(items, where):
     return items if r is None else r
 
 
-def _ff_into(U, x, budget=None):
+def _ff_into(U, x, budget=None, where="'!'"):
     """x coerced into the finite field U (a declared universe), or None
     where Magma's coercion fails: an integer, a rational with a denominator
     prime to p, an element of U, of a subfield of U, or of a field over U
@@ -954,7 +1239,7 @@ def _ff_into(U, x, budget=None):
             return U.K(int(x))
         # (as U!x: up from a subfield, down by value, else none, even an
         # element of the prime field from a field neither in the other)
-        refuse = _ff_refuse("coercion", Kx, U, "'!'")
+        refuse = _ff_refuse("coercion", Kx, U, where)
         if budget is None:
             budget = [_ffsub.WORK]
         if U.n % Kx.n == 0:
@@ -1117,9 +1402,30 @@ def _cyc_items(items, where):
     return _nf_items(items, c.parent(), "seq")
 
 
+def _no_common_universe(items, kind):
+    """Magma refuses a collection literal (or comprehension) written without
+    a universe whose elements have none in common (#2961): strings,
+    categories, booleans and sequences (ranges among them) coerce into
+    nothing else, so one of them beside an element of another kind has no
+    universe ([3, "4"], [3, true], [3, [4]], [3, [4..5]], ["a", Type(3)])."""
+    seen = None
+    for x in items:
+        if x is _UNDEF:
+            continue
+        # (a range is a sequence of integers, SeqEnum[RngIntElt] as Magma has it; a category, Type(3), is no
+        # string, though Sagebrush keeps its name as one)
+        f = ("str" if type(x) is str else "cat" if isinstance(x, _Cat) else "bool" if isinstance(x, bool)
+             else "seq" if isinstance(x, (MSeq, MRange)) else "other")
+        if seen is None:
+            seen = f
+        elif f != seen:
+            raise _UserErrorAt("Could not find a valid universe for the %s" % kind)
+
+
 def _seq(items, universe=None):
     items = list(items)
     if universe is None:
+        _no_common_universe(items, "sequence")
         items = _cyc_items(items, "[ ... ]")
     if universe is None and any(isinstance(x, _MResElt) for x in items):
         items = _res_items(items, None, "seq")
@@ -1162,6 +1468,7 @@ def _set_universe(items):
 def _set(items, universe=None, derived=False):
     items = list(items)
     if universe is None:
+        _no_common_universe(items, "set")
         items = _zq_items(_cyc_items(items, "{ ... }"), "{ ... }")
     items = _into_universe(list(items), universe, "set")
     inf = _infer_from(items) if universe is None else None
@@ -1176,6 +1483,7 @@ def _set(items, universe=None, derived=False):
 def _iset(items, universe=None, derived=False):
     items = list(items)
     if universe is None:
+        _no_common_universe(items, "indexed set")
         items = _zq_items(_cyc_items(items, "{@ ... @}"), "{@ ... @}")
     items = _into_universe(list(items), universe, "indexed")
     inf = _infer_from(items) if universe is None else None
@@ -1190,6 +1498,7 @@ def _iset(items, universe=None, derived=False):
 def _mset(items, universe=None, derived=False):
     items = list(items)
     if universe is None:
+        _no_common_universe(items, "multiset")
         items = _zq_items(_cyc_items(items, "{* ... *}"), "{* ... *}")
     items = _into_universe(list(items), universe, "multi")
     inf = _infer_from(items) if universe is None else None
@@ -1252,6 +1561,31 @@ def _collect_max():
     mib = 1 << 20
     used = _COLLECT_RESERVE if raw is None else -(-int(raw) // mib) * mib
     return min(10 ** 6, limit // 2048, max(0, limit - used) // _COLLECT_COST), (None if raw is None else int(raw))
+
+
+_HEAP_CHECK_BYTES = 1 << 20
+
+
+def _heap_admit(need, what):
+    """Admit need against the heap free now and return the measured free
+    bytes. Where the host can't say, return None: the collection allowance
+    alone decides. A refusal in words rather than the host's abort."""
+    global _cat_credit
+    _cat_credit = None  # a new reading, including one for cyclic classes, supersedes the old one
+    import _capacity
+    f = getattr(_sys, "_sagebrush_heap_used", None)
+    try:
+        used = f() if callable(f) else None
+    except Exception:
+        used = None
+    if used is None:
+        return
+    free = max(0, _capacity.heap_figure() - int(used))
+    if need > free:
+        e = _memory_error(_memguard.memory_guard(what, need, free, "one collection"))
+        e.capacity = _capacity.capacity()
+        raise e
+    return free
 
 
 def _collect_refusal():
@@ -1455,15 +1789,24 @@ def _own_size(v, memo, depth=0):
     return n
 
 
-def _own(v, name=None, depth=0):
+def _own(v, name=None, depth=0, cat=False):
     """Value semantics: an assigned (or passed) container is a copy.  The
     name of the variable assigned lets some structures print it (2*C.1 = 0)."""
+    global _cat_credit
     if v is _UNDECLARED:
         v._fail()
     if name is not None and hasattr(v, "_magma_assigned"):
         v._magma_assigned(name)
     if _is_copied(v) and depth >= _NEST_MAX:
         raise MagmaError("a value nested more than %d deep is not supported yet" % _NEST_MAX)
+    if type(v) is MSeq and isinstance(v.universe, _MFinField):
+        # A name's cat:= already has fresh slots from _cat, and the
+        # declared field's elements and holes are immutable.
+        if cat:
+            return v
+        # A separate copy (history[i] := S) can outlive the next append.
+        # Its slots were not reserved by the growth charge.
+        _cat_credit = None
     if depth == 0 and _is_copied(v) and any(_is_copied(x) for x in _copied_parts(v)):
         # (a value with containers in it: the size of its copy first)
         if _own_size(v, {}) > _OWN_CONTAINERS_MAX:
@@ -2235,13 +2578,93 @@ def _assigned(x, name):
     raise _no_attributes(name)
 
 
-def _assigned_name(read):
+def _spelled(py):
+    """A variable's Magma name from its Python one (src/magma.ts pyName): a Python name ending in "_" is the
+    Magma name with one "_" more (abs_ is abs, list__ is list_, _mx_ is _mx)."""
+    return py[:-1] if py.endswith("_") else py
+
+
+def _assigned_name(read, name=None, session=None):
     """assigned x, for a variable x (unassigned too when a witness search
-    found none: _NOVAL)."""
+    found none: _NOVAL).  At the top level `name` is x's Python name: one
+    that still holds the library's own binding (an intrinsic or a type
+    name, GrpPC, Sqrt) is not assigned, as in Magma, until the session
+    assigns it (session: the names it assigned, _session; Sqrt := Sqrt
+    too)."""
     try:
-        return read() is not _NOVAL
+        v = read()
     except NameError:
         return False
+    if v is _NOVAL:
+        return False
+    if name is None or (session is not None and name in session):
+        return True
+    # (only an intrinsic, a category, a type or another of the library's functions or classes counts as its own binding: a
+    # session value that happens to be the same object as a library constant (a small int, an interned string:
+    # WIDTH := 80) is the session's)
+    lib = globals().get(name, _NOVAL)
+    if v is not lib:
+        return True
+    return not (callable(lib) or isinstance(lib, _Cat) or _is_intrinsic_name(_spelled(name)) or _is_type_name(_spelled(name)))
+
+
+def _session(g):
+    """The names (Python's) the session's top-level code assigned, with their values (src/magma.ts wrote), kept in
+    its globals g from one input to the next; each input's `from _magma import *` binds the library's names again
+    first, so one the session assigned (GrpPC := 9) is given its value back here."""
+    s = g.get("_magma_session")
+    if not isinstance(s, dict):
+        s = g["_magma_session"] = {}
+    lib = _LIB_NAMES()
+    for k, v in s.items():
+        if k in lib:
+            g[k] = v
+    return s
+
+
+def _forget(g, name):
+    """The top-level variable `name` (Python's) deleted or left unassigned: no longer the session's; a name the
+    library binds too is the library's again (delete Sqrt; Sqrt(16))."""
+    s = g.get("_magma_session")
+    if isinstance(s, dict):
+        s.pop(name, None)
+    if name in _LIB_NAMES():
+        g[name] = globals()[name]
+
+
+def _loop_save(g, name):
+    """Before a top-level for loop: what its variable's name holds (its value or none, and whether it is the
+    session's), given back by _loop_restore after the loop."""
+    s = g.get("_magma_session")
+    return (g.get(name, _NOVAL), isinstance(s, dict) and name in s)
+
+
+def _loop_restore(g, name, saved):
+    """After a top-level for loop, run or not: its variable's name as before it (Magma 2.18-5: the loop's variable
+    is the loop's own; Sqrt := 9; for Sqrt in [1, 2] do ... end for; leaves Sqrt 9, and a name unassigned before is
+    unassigned after, the library's again if the library binds it)."""
+    v, own = saved
+    s = g.get("_magma_session")
+    if v is _NOVAL:
+        g.pop(name, None)
+        _forget(g, name)
+        return
+    g[name] = v
+    if isinstance(s, dict):
+        if own:
+            s[name] = v
+        else:
+            s.pop(name, None)
+
+
+_LIB = []
+
+
+def _LIB_NAMES():
+    """The names `from _magma import *` binds."""
+    if not _LIB:
+        _LIB.append(frozenset(globals().get("__all__") or (k for k in globals() if not k.startswith("_"))))
+    return _LIB[0]
 
 
 def _unset(g, names):
@@ -2252,6 +2675,12 @@ def _unset(g, names):
     for n in names:
         if g.get(n) is _NOVAL:
             del g[n]
+            _forget(g, n)
+        elif n in g:
+            # (a witness found: assigned by the statement, the session's, as an assignment's)
+            s = g.get("_magma_session")
+            if isinstance(s, dict):
+                s[n] = g[n]
 
 
 def _wread(v, name, pos, local):
@@ -2325,9 +2754,7 @@ def _global_name(obj):
         # (a Magma name may begin with _, as _local or __ring; the translator's own names are _m..., unless a
         # user's escaped one (_mx is _mx_, __ring is __ring_), and Python's __x__; _ alone discards, _<x> := ...)
         if v is obj and k != "_" and k not in _PY_MODULE_DUNDERS and not (k.startswith("_m") and not k.endswith("_")):
-            if k.endswith("_") and (k[:-1] in _PYKW or k.startswith("_m") or k.startswith("__")):
-                return k[:-1]
-            return k
+            return _spelled(k)
     return None
 
 
@@ -2617,6 +3044,9 @@ class MMap:
     def __call__(self, x):
         # A set that is itself in dom is one scalar argument. Otherwise
         # lift the map over its elements, including for an empty set.
+        if isinstance(self.inverse_of, _MCoercionMap):
+            # (a coercion map's inverse: its preimage, which takes a sequence or set itself)
+            return self.inverse_of._preimage(x, "map application")
         if isinstance(x, MSet) and not _in(x, self.dom):
             return _map_set_image(self, x)
         if _is_perm_group(x) or _is_struct(x):
@@ -2771,8 +3201,12 @@ class _MCoercionMap(MMap):
     """Coercion(D, C): the map x :-> C!(D!x), as Magma 2.18-5's (checked
     against it): an argument D doesn't take is "Could not coerce into
     map's domain", an image C doesn't is "Application of map failed"; a
-    preimage is D!y; a sequence or set is mapped element by element; two
-    with the same domain and codomain are equal."""
+    preimage is D!(C!y) (y @@ Coercion(Integers(), GF(2)) is 0 for y = 2):
+    a y C doesn't take is "Could not lift into map's codomain", one D
+    doesn't then is "Application of map failed"; a sequence, range or set
+    is first one argument (GF(5)![1] is 1, Rationals()![1, 2] is 1/2),
+    else mapped element by element; two with the same domain and codomain
+    are equal."""
 
     def __init__(self, dom, cod):
         MMap.__init__(self, dom, cod, rule=lambda x: x)
@@ -2784,41 +3218,89 @@ class _MCoercionMap(MMap):
 
     @staticmethod
     def _into(S, x):
+        """S!x, or a MagmaError: only a coercion into S itself (an element whose parent is S), never a Python error
+        (a structure, or an element S!x doesn't take, as Magma's "Illegal coercion")."""
         if isinstance(S, (MSeq, MSet, MRange)):
             if not _in(x, S):
                 raise MagmaError("not an element")
             return x
-        return _coerce(S, x)
+        if _is_struct(x) or _is_perm_group(x):
+            raise MagmaError("not an element")
+        try:
+            y = _coerce(S, x)
+        except (TypeError, ValueError, AttributeError):
+            raise MagmaError("Illegal coercion")
+        # (S!x landing in another ring, as a constant of a polynomial ring over the rationals for 1/2 into one over
+        # the integers, is no coercion into S; an element whose parent Sagebrush doesn't name is taken as S!x gave it)
+        try:
+            P = Parent(y)
+        except (MagmaError, TypeError, ValueError, AttributeError):
+            P = S
+        try:
+            same = P is S or bool(_eq(P, S))
+        except (MagmaError, TypeError, ValueError, AttributeError):
+            same = False  # (two structures eq can't compare, as two polynomial rings over different rings)
+        if not same:
+            raise MagmaError("Illegal coercion")
+        return y
 
-    def __call__(self, x):
+    def _through(self, x, A, B, missA, missB, where):
+        """B!(A!x): a map's application (A its domain, B its codomain) or a preimage (A its codomain, B its domain)."""
         if isinstance(x, MSet) and x.kind == "multi":
             # (Magma's for a multiset)
-            raise MagmaError("Could not coerce into map's domain", "map application")
-        if isinstance(x, (MSeq, MSet)):
-            # (element by element, one level deep, as Magma's: an element the map doesn't take, at either step, is
-            # "Element is not in the domain of the map" there, a sequence or set in it too; a sequence, set or
-            # indexed set of the images, in its order)
-            ys = []
-            for y in x:
-                try:
-                    ys.append(self._into(self.cod, self._into(self.dom, y)))
-                except MagmaError:
-                    raise MagmaError("Element is not in the domain of the map", "map application")
-            return MSeq(ys) if isinstance(x, MSeq) else _iset(ys) if x.kind == "indexed" else _set(ys)
+            raise MagmaError(missA, where)
+        many = isinstance(x, (MSeq, MSet, MRange))
+        if isinstance(x, MRange) and x.size() > _COLLECT_MAX:
+            # (a range is a sequence of its elements, at either step: bounded first)
+            raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX, where)
+        # (a sequence or range: first one argument, as A!x takes it (a set only into a collection domain: a ring
+        # takes none); else, or if B doesn't take A!x, element by element below)
+        whole = not isinstance(x, MSet) or isinstance(A, (MSeq, MSet, MRange))
         try:
-            y = self._into(self.dom, x)
+            if not whole:
+                raise MagmaError("a set")
+            y = self._into(A, x)
         except MagmaError:
-            raise MagmaError("Could not coerce into map's domain", "map application")
-        try:
-            return self._into(self.cod, y)
-        except MagmaError:
-            raise MagmaError("Application of map failed", "map application")
+            if not many:
+                raise MagmaError(missA, where)
+        else:
+            try:
+                return self._into(B, y)
+            except MagmaError:
+                if not many:
+                    raise MagmaError(missB, where)
+        # (element by element, one level deep, as Magma's: an element the map doesn't take, at either step, is
+        # "Element is not in the domain of the map" there, a sequence or set in it too; a sequence, set or
+        # indexed set of the images, in its order, a set's over B as f(S)'s; a range's a sequence. The elements
+        # that are collections themselves (ranges, sequences, sets) are bounded together, before any is coerced)
+        inner = 0
+        for e in x:
+            if isinstance(e, (MSeq, MSet, MRange)):
+                inner += e.size() if isinstance(e, MRange) else len(e)
+                if inner > _COLLECT_MAX:
+                    raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX, where)
+        ys = []
+        for e in x:
+            try:
+                ys.append(self._into(B, self._into(A, e)))
+            except MagmaError:
+                raise MagmaError("Element is not in the domain of the map", where)
+        if not isinstance(x, MSet):
+            return MSeq(ys)
+        u = _image_universe(B, not ys)
+        if u is not None:
+            zs = [_coerce_struct(y, u) for y in ys]
+            if all(z is not None and z is not _NOCOERCE for z in zs):
+                image = _iset(zs, derived=True) if x.kind == "indexed" else _set(zs, derived=True)
+                image.universe = u
+                return image
+        return _iset(ys) if x.kind == "indexed" else _set(ys)
+
+    def __call__(self, x):
+        return self._through(x, self.dom, self.cod, "Could not coerce into map's domain", "Application of map failed", "map application")
 
     def _preimage(self, y, where):
-        try:
-            return self._into(self.dom, y)
-        except MagmaError:
-            raise MagmaError("Application of map failed", where)
+        return self._through(y, self.cod, self.dom, "Could not lift into map's codomain", "Application of map failed", where)
 
     def __eq__(self, o):
         return isinstance(o, _MCoercionMap) and _eq(self.dom, o.dom) and _eq(self.cod, o.cod)
@@ -2865,7 +3347,7 @@ def _val(v, name, pos=None):
     """A captured variable read in a map rule: an error (as Magma's) only
     if it was not assigned when the map was made."""
     if v is _UNSET:
-        raise MagmaError("Variable '%s' has not been initialized" % (name[:-1] if name.endswith("_") and name[:-1] in _PYKW else name))
+        raise MagmaError("Variable '%s' has not been initialized" % _spelled(name))
     if v is _UNDECLARED:
         _missing(name, pos)
     return v
@@ -2876,7 +3358,36 @@ def _enclosing_unset(name):
     the enclosing rule (tested there by `assigned` first), never assigned:
     Magma's error when the inner map is made."""
     raise MagmaError("Variable '%s' in enclosing environment has not been assigned to"
-                     % (name[:-1] if name.endswith("_") and name[:-1] in _PYKW else name))
+                     % _spelled(name))
+
+
+def _short_self(make):
+    """A func< > whose body has $$: made given a cell, which then holds the function itself ($$ reads it)."""
+    cell = [None]
+    cell[0] = make(cell)
+    return cell[0]
+
+
+# a call's parameters evaluated before its arguments (Parser.args): _kwc(f, "P", v, ...)(x, ...) evaluates f, then
+# them, in order, then the arguments; the first of a name given twice is kept.  _call and _refcall see f itself
+class _KwBound:
+    __slots__ = ("f", "kw", "pos")
+
+    def __init__(self, f, kw, pos=None):
+        self.f, self.kw, self.pos = f, kw, pos
+
+    def __call__(self, *args):
+        _kw_check(self.f, len(args), self.kw, self.pos)
+        return self.f(*args, **self.kw)
+
+
+def _kwc(f, line, col, *flat):
+    """f bound to a call's parameters (names and values in turn, the first of a name given twice kept, as Magma's),
+    the call's "(" at (line, col)."""
+    d = {}
+    for i in range(0, len(flat), 2):
+        d.setdefault(flat[i], flat[i + 1])
+    return _KwBound(f, d, (line, col))
 
 
 def _not_supported(what, pos=None):
@@ -3872,13 +4383,28 @@ def _struct_eq(a, b, op, pos):
     raise _bad_types(op, (a, b), pos)
 
 
+def _is_curve(x):
+    """An elliptic curve over the rationals, or a curve ChangeRing made over a finite field (lib/_magma_classes.py)."""
+    return isinstance(x, _smod.EllipticCurve_rational_field) or getattr(type(x), "_lazy_magma_type", None) in ("CrvEll", "CrvPln")
+
+
+def _resolved(x):
+    """A forward's cell, once its definition filled it, stands for that function (G := F; after F is defined, G is F)."""
+    c = x.cell if isinstance(x, _CellCall) else x
+    return c.value if isinstance(c, _Cell) and c.value is not None else x
+
+
 def _eq(a, b, pos=None, op="eq"):
+    a, b = _resolved(a), _resolved(b)
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         return _fun_equal(a, b, pos)
     if _cyc_elt(a) or _cyc_elt(b):
         _cyc_check(op, a, b, pos)
     if isinstance(a, _MModSpace) or isinstance(b, _MModSpace):
         raise MagmaError("comparison of a module of matrices is not supported yet", "'%s'" % op, True, pos)
+    if _is_curve(a) and _is_curve(b) and type(a) is not type(b):
+        # (curves over two fields, or of two kinds: never equal, as Magma's, which says false, not an error)
+        return False
     pg = (_MSymGroup, _MDihedralGroup)
     if isinstance(a, pg) and isinstance(b, pg):
         # (permutation groups: of two degrees Magma's error; DihedralGroup(3)
@@ -4665,11 +5191,58 @@ def _card(s, pos=None):
     return len(s)
 
 
-def _cat(a, b, pos=None):
+# A finite-field cat keeps the field's own elements, but still copies
+# references. Allow for the operand lists, their concatenation and the
+# result (8 bytes a slot on Node), with room for list growth and GC.
+_CAT_SLOT_BYTES = 48
+_cat_credit = None
+
+
+def _admit_field_cat(n, replacing=0):
+    global _cat_credit
+    need = n * _CAT_SLOT_BYTES
+    allow = _COLLECT_MAX * _COLLECT_COST
+    what = "A concatenation of %d finite field entries" % n
+    if need > allow:
+        import _capacity
+        e = _memory_error(_memguard.memory_guard(what, need, allow, "one collection", fixed=_COLLECT_MAX == 10 ** 6))
+        e.capacity = _capacity.capacity()
+        raise e
+    if need < _HEAP_CHECK_BYTES:
+        return
+    # A heap reading forces two full collections. Within one top-level
+    # statement, charge each copy against the last reading, refreshing
+    # when the need more than doubles or the remaining space runs out.
+    # In a growing cat:= the previous result is replaced: keep its peak
+    # reserved and charge the new elements, not all the old slots again.
+    if _cat_credit is not None:
+        twice, left, last = _cat_credit
+        growth = replacing and replacing == last and n > last
+        extra = (n - last) * _COLLECT_COST if growth else 0
+        if need <= twice and need + extra <= left:
+            _cat_credit = twice, left - (extra if growth else need), n if replacing else 0
+            return
+    free = _heap_admit(need, what)
+    if free is not None:
+        _cat_credit = 2 * need, free - need, n if replacing else 0
+
+
+def _cat(a, b, pos=None, replacing=False):
     if isinstance(a, str) and isinstance(b, str):
         return a + b
     if isinstance(a, (MSeq, MRange)) and isinstance(b, (MSeq, MRange)):
-        U = _cat_field(a, b, pos)
+        old = len(a) if replacing and isinstance(a, MSeq) else 0
+        # S cat:= [F!i] needs no coercions or scan of S: its declared
+        # universe is enforced on every write. Keep the operands intact.
+        if isinstance(a, MSeq) and isinstance(a.universe, _MFinField) and isinstance(b, MSeq):
+            if b.universe is a.universe or (b.universe is None and len(b) == 1 and _is_ff(b[0])
+                                            and b[0].parent() is a.universe.K):
+                _admit_field_cat(len(a) + len(b), old)
+                t = MSeq((), a.universe, a[0] if a else b[0] if b else None)
+                t.extend(a)
+                t.extend(b)
+                return _carry(t, a, b)
+        U = _cat_field(a, b, pos, old)
         if U is not None:
             # (the entries made here, integers and other fields' elements
             # going into U, refused as a comprehension's are, before any is
@@ -4679,6 +5252,7 @@ def _cat(a, b, pos=None):
                    sum(1 for x in s if x is not _UNDEF and not (_is_ff(x) and x.parent() is U.K))
                    for s in (a, b)) > _COLLECT_MAX:
                 raise _collect_refusal()
+            _admit_field_cat(len(a) + len(b))
             # (only the entries made here go through the coercion, put back
             # in place: a cat of U's own elements copies no more than before)
             items = list(a) + list(b)
@@ -4708,7 +5282,7 @@ def _cat(a, b, pos=None):
     raise _bad_types("cat", (a, b), pos)
 
 
-def _cat_field(a, b, pos):
+def _cat_field(a, b, pos, old=0):
     """The finite field a cat b is over, as Magma 2.18-5's: the smallest
     field containing both sides' fields (a side's universe, or its
     elements'), the integers going in ([GF(4) | ] cat [1, 2] is [ 1, 0 ],
@@ -4759,6 +5333,8 @@ def _cat_field(a, b, pos):
         except MagmaError as e:
             raise MagmaError(str(e), "'cat'", True, pos)
     elif not declared and all(F.q == U.q for F in fields) and all(x is _UNDEF or _is_ff(x) for s in (a, b) for x in s):
+        # (an inferred field takes the ordinary sequence path, with the same copies)
+        _admit_field_cat(len(a) + len(b), old)
         return None
     return U
 
@@ -4766,8 +5342,27 @@ def _cat_field(a, b, pos):
 def _join(a, b, pos=None):
     _set_pair("join", a, b, pos, "No valid universe containing all elements")
     a, b = _ff_sets(a, b, "join", pos, "No valid universe containing all elements")
-    k = a.kind if a.kind == b.kind else "set"
+    k = _set_kind(a, b)
     return _set_result(MSet(list(a) + list(b), k), "join", a, b, pos, "No valid universe containing all elements")
+
+
+def _set_kind(a, b):
+    """The kind of a join, meet, diff or sdiff of a and b, as Magma 2.18-5's: an indexed set's with an indexed or an
+    enumerated set second, its own kind; any other mix, an enumerated set."""
+    if a.kind == b.kind or (a.kind == "indexed" and b.kind == "set"):
+        return a.kind
+    return "set"
+
+
+def _set_order(r):
+    """An indexed set made by meet, diff or sdiff, in the order Magma 2.18-5 gives it: its elements' order as an
+    enumerated set's ({@ 2, 1 @} diff {@ @} is {@ 1, 2 @}), not the operands' (join keeps them in order)."""
+    if r.kind == "indexed":
+        try:
+            r.items = MSet(r.items, "set").ordered()
+        except MagmaError:
+            pass  # (elements whose set order is Magma's own, not modelled (vectors, groups): the operands' order, as before)
+    return r
 
 
 def _multiplicity(x, s):
@@ -4793,8 +5388,8 @@ def _meet(a, b, pos=None):
     if a.kind == b.kind == "multi":
         r = _multi_counts(a, b, min)
     else:
-        r = MSet((x for x in a if _cmpeq_in(x, b)), a.kind if a.kind == b.kind else "set")
-    return _set_result(r, "meet", a, b, pos, "No valid universe containing all elements", mode="meet")
+        r = MSet((x for x in a if _cmpeq_in(x, b)), _set_kind(a, b))
+    return _set_order(_set_result(r, "meet", a, b, pos, "No valid universe containing all elements", mode="meet"))
 
 
 def _diff(a, b, pos=None):
@@ -4803,15 +5398,15 @@ def _diff(a, b, pos=None):
     if a.kind == b.kind == "multi":
         r = _multi_counts(a, b, lambda m, n: max(m - n, 0))
     else:
-        r = MSet((x for x in a if not _cmpeq_in(x, b)), a.kind if a.kind == b.kind else "set")
-    return _set_result(r, "diff", a, b, pos, "No valid universe containing all elements", mode="first")
+        r = MSet((x for x in a if not _cmpeq_in(x, b)), _set_kind(a, b))
+    return _set_order(_set_result(r, "diff", a, b, pos, "No valid universe containing all elements", mode="first"))
 
 
 def _sdiff(a, b, pos=None):
     _set_pair("sdiff", a, b, pos, "No valid universe containing all elements")
     a, b = _ff_sets(a, b, "sdiff", pos, "No valid universe containing all elements")
-    return _set_result(MSet([x for x in a if not _cmpeq_in(x, b)] + [x for x in b if not _cmpeq_in(x, a)],
-                            a.kind if a.kind == b.kind else "set"), "sdiff", a, b, pos, "No valid universe containing all elements")
+    return _set_order(_set_result(MSet([x for x in a if not _cmpeq_in(x, b)] + [x for x in b if not _cmpeq_in(x, a)],
+                                       _set_kind(a, b)), "sdiff", a, b, pos, "No valid universe containing all elements"))
 
 
 def _opassign(f, a, b, pos, name):
@@ -4820,6 +5415,8 @@ def _opassign(f, a, b, pos, name):
     says it: "Runtime error in 'div:=': Division by zero"; a bad argument
     with no types listed, as for x +:= y (_bad_types)."""
     try:
+        if f is _cat:
+            return _cat(a, b, pos, replacing=True)
         return f(a, b, pos)
     except MagmaError as e:
         if e.where == "'%s'" % name[:-2]:
@@ -4936,7 +5533,41 @@ def _empty_identity(op, s, pos):
     raise unsupported()
 
 
+def _gen_word(R, word, pos=None):
+    """S.[i, j, ...]: the word (monomial) in S's generators, as Magma's free
+    algebras and Lie algebras have it: not modelled."""
+    raise MagmaError("a word in the generators, S.[i, j, ...], is not supported yet", "'.'", True, pos)
+
+
+def _gen_name(R, k, pos):
+    """The k-th name of R<x, ...> := value bound: Name(R, k) where Magma names that structure one generator at
+    a time (_NAMED_ONE_BY_ONE), its refusal at the k-th name (pos), the earlier names bound; else R.k."""
+    head = _ext_type(R).split("[")[0]
+    if head in _NAMED_ONE_BY_ONE:
+        n = (None if head in ("FldRat", "FldRe", "RngIntRes") else 1 if head == "RngInt" else
+             _ngens(R) if head == "GrpPerm" else R.n if isinstance(R, _MVectorSpace) else Dimension(R))
+        if n is None:
+            raise MagmaError("Bad argument types", "'Name'", True, pos)
+        if k > n:
+            raise MagmaError("Argument 2 (%d) should be in the range [%d .. %d]" % (k, -n if head == "GrpPerm" else 1, n),
+                             "'Name'", True, pos)
+        if head == "RngInt":
+            return 1  # (Name(Integers(), 1), as Magma's)
+    return _gen(R, k, pos)
+
+
 def _gen(R, i, pos=None):
+    if isinstance(R, (_MFinField, _snf.NumberField_absolute, _MFFPolyRing, _MFunRat)):
+        # (one generator: an index that isn't an integer is Bad argument types, another integer Magma's own
+        # words for the structure, checked against Magma 2.18)
+        if isinstance(i, bool) or not isinstance(i, int):
+            raise _bad_types(".", (R, i), pos)
+        if abs(i) >= 1 << 30 and isinstance(R, _MFinField):
+            raise MagmaError("Argument 2 (%d) is too large" % i, "'.'", True, pos)
+        if i != 1 and isinstance(R, _MFinField):
+            raise MagmaError("Argument 2 (%d) should be in the range [1 .. 1]" % i, "'.'", True, pos)
+        if i != 1 and isinstance(R, _snf.NumberField_absolute):
+            raise MagmaError("Value for name index (%d) should be in the range [1..1]" % i, "'.'", True, pos)
     if hasattr(R, "_magma_gen"):
         try:
             return R._magma_gen(i)
@@ -4947,6 +5578,11 @@ def _gen(R, i, pos=None):
     if not callable(getattr(R, "gen", None)):
         # (not a Python AttributeError)
         raise MagmaError("generators of this structure (its .i) are not supported yet")
+    if isinstance(i, bool) or not isinstance(i, int):
+        raise _bad_types(".", (R, i), pos)  # (R.m of a string m: Magma's)
+    n = R.ngens() if callable(getattr(R, "ngens", None)) else 1
+    if not 1 <= i <= n:
+        raise MagmaError("Value for name index (%d) should be in the range [1..%d]" % (i, n), "'.'", True, pos)
     return R.gen(i - 1)
 
 
@@ -5367,12 +6003,22 @@ def _nested(v, f, *args):
         _print_depth[0], _print_at[0] = d, at
 
 
+def _user_fn(v):
+    return callable(v) and getattr(v, "_mparams", None) is not None
+
+
+def _fn_text(f):
+    """One of the program's own functions, as Magma prints one, anywhere: function(x, y) ... end function (_fninfo)."""
+    kind = "procedure" if f._mproc else "function"
+    return "%s(%s) ... end %s" % (kind, ", ".join(f._mparams), kind)
+
+
 def _container(v):
     return isinstance(v, (MTuple, MSeq, MSet, MRec)) or type(v).__name__ == "MList"
 
 
 def _atomic(v):
-    if isinstance(v, (bool, int, str, _Fraction, MReal, _MResElt)) or _is_ff(v):
+    if isinstance(v, (bool, int, str, _Fraction, MReal, _MResElt)) or _is_ff(v) or _user_fn(v):
         return True
     if isinstance(v, _MNFElt) and v.parent()._quadratic:
         # (a quadratic field's, as Magma prints them: [ 1, K.1 ]; another
@@ -5420,6 +6066,8 @@ def _inline1(v, in_tuple):
         return "None"
     if _is_ff(v):
         return _ff_str(v)
+    if _user_fn(v):
+        return _fn_text(v)
     return repr(v)
 
 
@@ -5492,6 +6140,8 @@ def _str(v, indent=0, col=None, tail=""):
 
 def _str1(v, indent, col, tail):
     col = indent if col is None else col
+    if _user_fn(v):
+        return _fn_text(v), False
     if callable(v) and getattr(v, "__wrapped__", None) is not None and globals().get(getattr(v, "__name__", None)) is v:
         # an intrinsic, as Magma prints one: its signatures, each with
         # Sagebrush's summary (not a Python function's repr)
@@ -5594,6 +6244,10 @@ def _str1(v, indent, col, tail):
         raise MagmaError("printing a tuple or record holding a matrix over a finite field is not supported yet")
     if isinstance(v, _MOrder):
         return v._str(col, indent, tail), True
+    if type(v) is _MNumberField and _SPRINT[0] is None:
+        return _defining_poly_str(v, col, indent, tail), True
+    if isinstance(v, MTuple) and not _making_string() and not _IN_REC[0] and _SPRINT[0] is None and _order_tuple(v):
+        return _order_tuple_str(v, col, indent, tail), True
     if getattr(v, "_magma_nowrap", False):
         return _inline(v), False
     if isinstance(v, MTuple) and any(_multiline(p) for p in v):
@@ -5686,9 +6340,9 @@ def _tuple_str(v, indent, col, tail, cont=None):
 
 
 def _extra(v):
-    """Continuation indent of a wrapped value: polynomials (and tuples
-    holding one) indent 4 more, as Magma's polynomial printer does."""
-    if isinstance(v, (_sp.Polynomial, _MFFPoly, _MFunRatElt)):
+    """Continuation indent of a wrapped value: polynomials and permutations
+    (and tuples holding one) indent 4 more, as Magma's printers do."""
+    if isinstance(v, (_sp.Polynomial, _MFFPoly, _MFunRatElt, _MPerm)):
         return 4
     if isinstance(v, MTuple):
         return max([_extra(x) for x in v] + [0])
@@ -5712,6 +6366,120 @@ def _cont_words(pieces):
     return words
 
 
+def _order_tuple(v, depth=0):
+    """Whether the tuple v (its tuples too) holds a maximal order, laid out by _order_tuple_str; None where it holds
+    what that layout doesn't model (kept on the general path): a value printed over several lines, a polynomial or
+    permutation of its own (its printer's continuation, _extra), or a string with a newline."""
+    if depth >= _PRINT_DEPTH_MAX:
+        return None  # (past the printing depth: the general path, which refuses it)
+    found = False
+    for p in v:
+        if isinstance(p, MTuple):
+            sub = _order_tuple(p, depth + 1)
+            if sub is None:
+                return None
+            found = found or sub
+        elif isinstance(p, _MOrder) and not p.K._quadratic:
+            found = True
+        elif _multiline(p) or _extra(p) or "\n" in _inline(p, True):
+            return None
+    return found
+
+
+def _order_tuple_tokens(v, out):
+    """The tuple's text as tokens (text, kind): "w" a word the output stream lays out (_flow), "p0" and "p" an
+    equation order's polynomial's first and later terms, "r0" and "r" an order of index > 1's; "<", ">" and ", "
+    stuck to the words they follow or precede ("<" put on the next token, after this returns). An order alone
+    (not a tuple): its tokens without the brackets."""
+    alone = isinstance(v, _MOrder)
+    if not alone:
+        out.append(["<", "<"])
+    for k, p in enumerate([v] if alone else v):
+        if isinstance(p, MTuple) and _order_tuple(p):
+            _order_tuple_tokens(p, out)
+        elif isinstance(p, _MOrder) and not p.K._quadratic:
+            head, f, rest = p._parts()
+            out.extend([w, "w"] for w in head.split(" "))
+            if p._is_equation_order():
+                terms = f.split(" ")
+                out.append([terms[0], "p0"])
+                out.extend([t, "p"] for t in terms[1:])
+            else:
+                terms = f.split(" ")
+                out.append([terms[0], "r0"])
+                out.extend([t, "r"] for t in terms[1:])
+            out.extend([w, "w"] for w in rest.split(" "))
+        else:
+            out.extend([w, "w"] for w in _inline(p, True).split(" "))
+        if not alone and k < len(v) - 1:
+            out.append([",", ","])
+    if not alone:
+        out.append([">", ">"])
+
+
+def _order_tuple_str(v, col, indent, tail):
+    """A tuple holding maximal orders laid out as Magma 2.18-5 prints it (#1760): its words by the output stream
+    (_flow: a word that would cross column WIDTH starts a new line at the tuple's indentation), an equation
+    order's polynomial by its own printer, which continues a term that doesn't fit 4 further in (and starts its
+    first term at the indentation when the line before it is full), and an order of index > 1's polynomial
+    written where it falls, the stream's column counted again from its end (Magma's line counter restarts
+    there). Measured against Magma 2.18-5 as a black box: strings, integers and orders before an order, nested
+    tuples and sequences of tuples."""
+    raw = []
+    _order_tuple_tokens(v, raw)
+    toks, glue = [], ""
+    for text, kind in raw:
+        if kind == "<":
+            glue += "<"
+        elif kind in (",", ">"):
+            toks[-1][0] += text
+        else:
+            toks.append([glue + text, kind])
+            glue = ""
+    toks[-1][0] += tail
+    out, c, off, space = [], indent if col is None else col, 0, False
+    for k, (text, kind) in enumerate(toks):
+        s = c - off
+        last = k == len(toks) - 1
+        if kind == "w":
+            if space and s < WIDTH:
+                out.append(" ")
+                c, s = c + 1, s + 1
+            t = _flow([(text, False)], s, indent, indent)
+            out.append(t)
+            c, off = (len(t) - t.rfind("\n") - 1, 0) if "\n" in t else (c + len(t), off)
+        elif kind in ("r0", "r"):
+            # (an order of index > 1's polynomial: written where it falls, counted from its first term; a term that
+            # doesn't fit continues 4 further in; the stream counts from its end)
+            if space:
+                out.append(" ")
+                c += 1
+            if kind == "r0":
+                off = c
+            elif c - off + len(text) > WIDTH:
+                out.append("\n" + " " * (indent + 4))
+                c, off = indent + 4, 0
+            out.append(text)
+            c += len(text)
+            if last or toks[k + 1][1] != "r":
+                off = c
+        else:
+            # (a term: the space before it where the line has room, kept at the line's end when it moves)
+            if space and s < WIDTH:
+                out.append(" ")
+                c, s = c + 1, s + 1
+            if kind == "p0" and s >= WIDTH:
+                out.append("\n" + " " * indent)
+                c, off = indent, 0
+            elif s + len(text) > WIDTH:
+                out.append("\n" + " " * (indent + 4))
+                c, off = indent + 4, 0
+            out.append(text)
+            c += len(text)
+        space = not last
+    return "".join(out)
+
+
 def _flow(chunks, first_col, cont, indent=None):
     """Magma's layout of chunks (text, space after it) on lines of WIDTH
     columns, the first starting at first_col (its text already written),
@@ -5728,8 +6496,7 @@ def _flow(chunks, first_col, cont, indent=None):
     indent = cont if indent is None else indent
     out, c = [], first_col
     for chunk in chunks:
-        # (a chunk may carry its own continuation column, a third element: a maximal order's polynomial,
-        # _MOrder._pieces)
+        # (a chunk may carry its own continuation column, a third element: see _defining_poly_str)
         text, space = chunk[0], chunk[1]
         cc = chunk[2] if len(chunk) > 2 else cont
         # (the first chunk of a value printf writes after its own text is
@@ -6441,20 +7208,35 @@ def _map_name(x):
     return named[id(x)]
 
 
+_TYPE_MEMO = []
+
+
 def _ext_type(x):
     """x's type as Magma's "Argument types given" shows it: a sequence or
     set with the type of its elements (SeqEnum[RngIntElt], SeqEnum[Any]
     when empty), a polynomial with its coefficient ring."""
     if isinstance(x, (MSeq, MRange, MSet)):
-        return "%s[%s]" % (_type(x), _elt_type(x))
+        # (while one value is typed for a message, _TYPE_MEMO: a collection held many times, at any depth, is typed
+        # once, by its identity; the value keeps every one alive meanwhile)
+        memo = _TYPE_MEMO[-1] if _TYPE_MEMO else None
+        if memo is not None and id(x) in memo:
+            return memo[id(x)]
+        t = "%s[%s]" % (_type(x), _elt_type(x))
+        if memo is not None:
+            memo[id(x)] = t
+        return t
     if isinstance(x, _sp.Polynomial):
         return "RngUPolElt[%s]" % _ring_cat(x.parent().base_ring())
+    if isinstance(x, _MOrder):
+        return "%s[RngInt]" % _type_name(x)  # (RngOrd[RngInt], RngQuad[RngInt])
     if isinstance(x, _MFFPoly):
         return "RngUPolElt[FldFin]"
     if isinstance(x, _MFFPolyRing):
         return "RngUPol[FldFin]"
     if isinstance(x, _MFunRat):
-        return "FldFunRat"
+        # (with its ground, as Magma lists it: FldFunRat[FldRat])
+        g = x._ground
+        return "FldFunRat[%s]" % ("FldRat" if g is _QQ else "RngInt" if g is _ZZ else "FldFin")
     if isinstance(x, _MFunRatElt):
         return "FldFunRatUElt[%s]" % ("RngInt" if x.F._ground is _ZZ else "FldRat" if x.F._ground is _QQ else "FldFin")
     if isinstance(x, (_MFFMat, _MFFVec)):
@@ -6507,7 +7289,13 @@ def _elt_type(s):
     if u is _QQ:
         return "FldRatElt"
     types = []
+    seen = set()
     for y in _iter(s):
+        # (one element held many times, a shared inner sequence, is typed once: its type is the same each time)
+        if not isinstance(y, (int, str, float, bool)):
+            if id(y) in seen:
+                continue
+            seen.add(id(y))
         # (a category in a sequence is Cat, its own type Cat[RngIntElt]:
         # SeqEnum[Cat], as Magma's)
         t = "Cat" if isinstance(y, _Cat) else _ext_type(y)
@@ -6860,10 +7648,12 @@ class _MFunRat:
         self._name = "$.1"
         if ground is _ZZ:
             self._backend_ring = _sp.PolynomialRing_(_sp.QQ, self._name)
-            self._integer_ring = source or _sp.PolynomialRing_(_sp.ZZ, "$.1")
+            # (the session's one polynomial ring over the integers, _zq_ring, as Magma has one: its names are
+            # the ring's wherever it was named, PolynomialRing, IntegerRing(F) or ChangeRing)
+            self._integer_ring = source or _zq_ring(_sp.ZZ)
         elif ground is _QQ:
             self._backend_ring = _sp.PolynomialRing_(_sp.QQ, self._name)
-            self._integer_ring = source or _sp.PolynomialRing_(_sp.QQ, "$.1")
+            self._integer_ring = source or _zq_ring(_sp.QQ)
         else:
             self._backend_ring = _sff.PolynomialRing_ff(ground.K, self._name)
             self._integer_ring = source or _MFFPolyRing(ground)
@@ -7324,9 +8114,22 @@ class _MPolyRingZQ(_sp.PolynomialRing_):
 _REFCALL = [None]
 
 
-def _refcall(f, refs, *args, **kw):
+def _refcall(*args, **kw):
     """f(*args) called as a procedure statement, the arguments at refs by
-    reference."""
+    reference: _refcall(f, refs, *args, **kw), f and refs taken from args so
+    that no name of this function's meets a parameter of the call's
+    (P(~y : f := 10), #6793)."""
+    f, refs, args = args[0], args[1], args[2:]
+    at = None
+    if isinstance(f, _KwBound):
+        f, kw, at = f.f, {**f.kw, **kw}, f.pos
+    # (one variable at several reference positions: told to a program's procedure, which keeps them one
+    # variable, _aliased; an intrinsic's are never one another's; never one of the call's parameters)
+    mal = kw.pop("_mal", None)
+    if kw:
+        _kw_check(f, len(args), kw, at)
+    if mal is not None and getattr(_program_of(f), "_mal_ok", False):
+        kw["_mal"] = mal
     old = _REFCALL[0]
     _REFCALL[0] = (f, tuple(refs))
     try:
@@ -7335,8 +8138,41 @@ def _refcall(f, refs, *args, **kw):
         _REFCALL[0] = old
 
 
-def _assign_gen_names(R, names):
-    """R<x, ...> := ...: the generators' names (a list of strings)."""
+# (the elements R<x> := value takes without naming anything, as Magma 2.18-5's AssignNames: a polynomial or a
+# rational function; any other element, a collection, a map or a program is its Bad argument types)
+_NAMES_TAKEN = frozenset("RngUPolElt RngMPolElt FldFunRatUElt FldFunRatMElt".split())
+_NOT_NAMEABLE = frozenset("SeqEnum SetEnum SetIndx SetMulti Tup List Map UserProgram Intrinsic Rec".split())
+# (the structures whose names Magma gives through Name, one generator at a time, R<x> := value binding x to
+# Name(R, 1) and so on: those with no AssignNames of their own)
+_NAMED_ONE_BY_ONE = frozenset("FldRat FldRe RngIntRes RngInt ModTupFld ModTupRng GrpPerm".split())
+
+
+def _assign_gen_names(R, names, pos=None):
+    """R<x, ...> := ...: the generators' names (a list of strings), checked as Magma 2.18-5's AssignNames
+    checks them before any is given, its error at the target's < (pos): a value that is no structure is Bad
+    argument types; too many names for the structure, its count.  (A structure named one generator at a
+    time is checked by _gen_name instead.)"""
+    _TYPE_MEMO.append({})
+    try:
+        t = _ext_type(R)
+    finally:
+        _TYPE_MEMO.pop()
+    if t == type(R).__name__ and isinstance(R, (type(lambda: 0), type(len))):
+        # (a function, which Magma mode has no type name for: an intrinsic, or one of the program's own; another
+        # value without a Magma type, a rational function over Q, keeps the refusal below)
+        # (_m._func's wrapper of a func< > is defined here but is the program's: _fninfo marks it with _mparams)
+        t = "Intrinsic" if str(getattr(R, "__module__", "")).startswith("_magma") and getattr(R, "_mparams", None) is None \
+            else "UserProgram"
+    head = t.split("[")[0]
+    if (head.endswith("Elt") and head not in _NAMES_TAKEN) or head in _NOT_NAMEABLE:
+        raise MagmaError("Bad argument types\nArgument types given: %s ~, SeqEnum[MonStgElt]" % t, "'AssignNames'",
+                         True, pos)
+    if len(names) > 1:
+        count = ("must have length 1" if head in ("FldFin", "RngUPol", "FldCom") else
+                 "should have length at most 1" if head == "FldFunRat" else
+                 "must have length 2" if head in ("FldNum", "FldQuad", "FldCyc") else None)
+        if count is not None:
+            raise MagmaError("Argument 2 " + count, "'AssignNames'", True, pos)
     if isinstance(R, _MPolyRingZQ) and names:
         # (the session's shared ring: renamed for printing only, _shown)
         R._shown = names[0]
@@ -7438,7 +8274,16 @@ def LeadingCoefficient(f):
     return _poly_coeff(f, f.leading_coefficient()) if isinstance(f, _sp.Polynomial) else f
 
 
-def Evaluate(f, x):
+def Evaluate(*args):
+    # (fewer than two arguments, or a first one that isn't a function, a
+    # map or a polynomial: Magma's "Bad argument types", said at the call)
+    if len(args) > 2:
+        raise TypeError("Evaluate() takes 2 positional arguments but %d were given" % len(args))
+    if len(args) < 2 or not (isinstance(args[0], (_MFunRatElt, _MFFPoly)) or callable(args[0]) and not isinstance(args[0], type)):
+        raise _bad_types("Evaluate", args)
+    f, x = args
+    if isinstance(f, (_sp.Polynomial, _MFFPoly)) and isinstance(x, (MSeq, MRange)):
+        raise _bad_types("Evaluate", args)
     if isinstance(f, _MFunRatElt):
         budget = _FunBudget()
         D = _fun_admit_fraction(f.F, f.v, False, budget, "evaluation input", normalize=False)
@@ -7464,9 +8309,13 @@ def Evaluate(f, x):
     return f(x)
 
 
-def Derivative(f, k=1):
+def Derivative(f, k=None):
     """The k-th derivative of a polynomial (the first by default)."""
-    if not isinstance(k, int) or isinstance(k, bool):
+    if not isinstance(f, (_sp.Polynomial, _MFFPoly, _MFunRatElt)):
+        raise _bad_types("Derivative", [f] if k is None else [f, k])
+    if k is None:
+        k = 1
+    if not _int(k):
         raise _bad_types("Derivative", [f, k])
     if k < 0:
         raise _arg_error("Derivative", "Argument 2 (%d) should be >= 0" % k)
@@ -7625,7 +8474,11 @@ def IsIrreducible(f):
         return _ffp_is_irreducible(f)
     _nonzero_poly("IsIrreducible", f)
     if isinstance(f, _sp.Polynomial) and f.degree() < 1:
-        return False  # (a constant polynomial is not, as Magma has it)
+        # (a constant: over the integers a prime p or -p is a prime element of Z[x], so irreducible, as Magma 2.30
+        # has it (2.18-5 says false); a unit or a composite is not; over a field every nonzero constant is a unit)
+        if f.parent().base_ring() == _sp.ZZ:
+            return bool(_sa.is_prime(abs(int(f[0]))))
+        return False
     return f.is_irreducible()
 
 
@@ -7905,6 +8758,15 @@ def _ffp_admit(work, R, what, op):
                          % (what, _FFPOLY_WORK), "'%s'" % op, True)
 
 
+def _ffp_engine(f, cap, *lens):
+    """Whether f's ring takes the engine's nmod_poly for polynomials of
+    these lengths (lib/_sage_ff.py's routes: a prime field below 2^63, each
+    length at most cap), so that _FFPOLY_WORK, which bounds the Python
+    loops, does not apply: the engine's own limits and memory ledger do."""
+    B = f._ring._base
+    return isinstance(B, _sff.IntegerModRing_) and bool(_sff._engine_prime(B)) and max(lens) <= cap
+
+
 class _MFFPoly:
     """An element of PolynomialRing(GF(q)): Magma's printing and rules over
     a polynomial of lib/_sage_ff.py (_ffpoly_check decides what meets it)."""
@@ -8011,6 +8873,12 @@ def _ffpoly_check(op, a, b, pos):
                 raise MagmaError("Bad argument types\nArgument types given: RngUPolElt[FldFin], RngUPolElt[FldFin]", "'%s'" % o, True, pos)
             raise _bad_types(op, (a, b), pos)
         if _int(y):
+            if y < 0 and op == "^:=" and x.p.degree() != 0:
+                # (f ^:= -1 asks for an inverse, which a polynomial of
+                # positive degree (or 0) doesn't have: Magma's words there
+                # differ from f^-1's, #2961; a nonzero constant's stay
+                # f^-1's below)
+                raise MagmaError("Argument 1 is not invertible", "'^:='", True, pos)
             if y < 0:
                 raise MagmaError("Argument 2 (%d) should be >= 0" % y, "'%s'" % o, True, pos)
             return
@@ -8063,7 +8931,14 @@ def _ffpoly_op(o, a, b, pos):
             # (a monomial c*x^k: c^e x^(k e), made directly)
             z = R.F.K(0)
             return _MFFPoly(R, R.P([z] * d + [f._c[-1] ** e]))
-        _ffp_admit(d * d // 2, R, "a power", "^")
+        # (by squarings and products, Polynomial_ff.__pow__'s: the longest
+        # operand is the last square, f^(2^k) for 2^k the top bit of e, of
+        # deg f 2^k + 1 coefficients (the partial products are shorter): the
+        # engine's when that is within its length, so f^3 of degree 32769 is
+        # too, its operands f and f^2)
+        top = f.degree() * (1 << max(e.bit_length() - 1, 0)) + 1  # (e = 0: f^0 is 1, no product at all)
+        if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, top):
+            _ffp_admit(d * d // 2, R, "a power", "^")
         return _MFFPoly(R, f ** e)
     f, g = R._lift(a), R._lift(b)
     if o == "+":
@@ -8071,7 +8946,8 @@ def _ffpoly_op(o, a, b, pos):
     if o == "-":
         return _MFFPoly(R, f - g)
     if o == "*":
-        _ffp_admit(max(f.degree(), 0) * max(g.degree(), 0), R, "a product", "*")
+        if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, f.degree() + 1, g.degree() + 1):
+            _ffp_admit(max(f.degree(), 0) * max(g.degree(), 0), R, "a product", "*")
         return _MFFPoly(R, f * g)
     if not g._c:
         if o == "/":
@@ -8080,7 +8956,9 @@ def _ffpoly_op(o, a, b, pos):
     if o == "/":
         # (by a scalar only: _ffpoly_check refuses rational functions)
         return _MFFPoly(R, f * R.P([1 / g._c[0]]))
-    _ffp_admit(max(f.degree() - g.degree() + 1, 0) * max(g.degree(), 1), R, "a division", o)
+    # (a dividend shorter than g: no step, the quotient 0)
+    if not _ffp_engine(f, _sff._ENGINE_POLY_DIV_MAX, f.degree() + 1):
+        _ffp_admit(max(f.degree() - g.degree() + 1, 0) * max(g.degree(), 1), R, "a division", o)
     q, r = f.quo_rem(g)
     return _MFFPoly(R, q if o == "div" else r)
 
@@ -8105,9 +8983,23 @@ def _ffpoly_eq(a, b, op, pos):
 
 def _ffp_eval(f, x, where):
     """Evaluate(f, x): x an integer, an element of f's field (or its prime
-    field), or a polynomial of f's ring (f composed with it); a rational or
-    another field's element is Magma's "Incompatible rings"."""
+    field), a square matrix, or a polynomial of f's ring (composition)."""
     R = f.R
+    if isinstance(x, _MFFMat):
+        if not x.is_square() or x.F is not R.F:
+            raise MagmaError("evaluation requires a square matrix over the polynomial's coefficient field here", where, True)
+        # Horner's rule in the matrix algebra: a constant is a scalar
+        # matrix, including for the zero polynomial. Admit all products
+        # before the first one, starting with a scalar multiplication.
+        n, d = x.nrows(), f.p.degree()
+        _ffm_admit(n * n + max(d - 1, 0) * n ** 3, x.F, "evaluation", where)
+        cs = f.p._c
+        if d < 1:
+            return _ffm_like(x, cs[0] if cs else 0)
+        y = x.M * cs[-1] + cs[-2]
+        for c in reversed(cs[:-2]):
+            y = y * x.M + c
+        return _MFFMat(x.F, y)
     if isinstance(x, _MFFPoly):
         if x.R is not R:
             raise MagmaError("composition of polynomials of two polynomial rings is not supported yet", where, True)
@@ -8239,7 +9131,7 @@ def _ffp_gcd(args, lcm=False, name=None):
 
 
 def _ffp_resultant(f, g):
-    """Resultant of polynomials of one ring over a finite field (integers
+    """Resultant of polynomials over a common finite field (integers
     and the field's elements among them, as constants), an element of the
     field: by the Euclidean algorithm, Res(a, b) = (-1)^(deg a deg b)
     lc(b)^(deg a - deg r) Res(b, r) with r = a mod b, admitted before it
@@ -8257,7 +9149,16 @@ def _ffp_resultant(f, g):
                     raise  # (a bound's refusal, ff.embed_max or the work: said as it is)
                 return None  # (no embedding: Magma's Bad argument types)
         return p
-    a, b = lift(f), lift(g)
+    if isinstance(f, _MFFPoly) and isinstance(g, _MFFPoly) and f.R is not g.R and f.R.F.p == g.R.F.p:
+        # Promote both coefficient lists together, under one embedding
+        # budget. Include both fields even for a zero polynomial.
+        xs = [f.R.F.K(0), g.R.F.K(0)] + list(f.p._c) + list(g.p._c)
+        cs, U = _ff_promote(xs, "a resultant", "'Resultant'")
+        R = _ffpoly_ring(U)
+        split = 2 + len(f.p._c)
+        a, b = R.P(cs[2:split]), R.P(cs[split:])
+    else:
+        a, b = lift(f), lift(g)
     if a is None or b is None:
         raise _bad_types("Resultant", (f, g), _located("Resultant"))
     F = a.base_ring()
@@ -8335,37 +9236,112 @@ def PreviousPrime(n, *, Proof=None):
     return _sa.previous_prime(n, proof=Proof)
 
 
-# Prime enumeration is admitted before any sieve is made, by the heap the
-# shared sieve may take (sage_all.prime_range, segmented: a narrow window
-# near 10^12 is cheap; HARD-3BE-1)
+# Prime enumeration is the engine's sieve (engine/primes sieve.rs, the
+# "primes" op) in windows of _PRIMES_WINDOW integers, with stops below
+# _PRIMES_ENGINE_STOP; NthPrime counts with its prime_pi (prime_pi.rs,
+# up to 10^16; NthPrime stays far below) and sieves one window.  An enumeration is admitted
+# before it starts by its result, at most _PRIME_BYTES bytes a prime (an int
+# and its list slot) for a bound on how many there are, within the heap's
+# share _PRIME_RESULT_SHARE.  Past the engine's stop, sage_all.prime_range
+# and its own admission by the sieve (HARD-3BE-1).
+_PRIMES_WINDOW = 1 << 20
+_PRIMES_ENGINE_STOP = 1 << 53
+_PRIME_BYTES = 48
+_PRIME_RESULT_SHARE = 8
+# Magma 2.18's own limits: NthPrime(n) for n at most pi(10^10), and
+# PrimesInInterval's upper limit below 2^49 ("Integer is too large",
+# "Limits are too large")
+_NTHPRIME_MAX = 455052511
+_PRIMES_INTERVAL_STOP = 1 << 49
+
+
+def _prime_count_bound(start, stop):
+    """At least the number of primes in [start, stop): pi(x) < 1.25506 x /
+    log x for x > 1 (Rosser and Schoenfeld), and at most 2 h / log h primes
+    in any h > 1 consecutive integers (Montgomery and Vaughan); in integers,
+    each logarithm rounded down (a larger bound), so a stop of any size has
+    one (10^400 too)."""
+    import math
+    h = stop - start
+    if h <= 16:
+        return max(h, 0)
+    return min(stop * 125507 // (100000 * int(math.log(stop))), 2 * h // int(math.log(h)))
+
+
 def _admit_primes(name, start, stop, what=None):
-    if not _sa._prime_sieve_admits(start, stop):
+    """An enumeration admitted by its result (at most _PRIME_BYTES a prime, a bound on their number, within the
+    heap's share _PRIME_RESULT_SHARE), or by the shared sieve's own admission (sage_all, HARD-3BE-1), as before
+    the engine's sieve took it: neither refuses what the other admits."""
+    import _capacity
+    if _sa._prime_sieve_admits(start, stop):
+        return
+    need = _PRIME_BYTES * _prime_count_bound(start, stop)
+    if stop > _PRIMES_ENGINE_STOP or need > _capacity.heap_figure() // _PRIME_RESULT_SHARE:
         raise MagmaError("%s needs more memory than Sagebrush has: not supported yet" % (what or "%s up to %d" % (name, stop - 1)), "'%s'" % name)
 
 
+def _primes_in(start, stop):
+    """The primes p with start <= p < stop, in increasing order (admitted)."""
+    start = max(start, 2)
+    if stop > _PRIMES_ENGINE_STOP:
+        return _sa.prime_range(start, stop)
+    from _sagebrush_lib._engine import call
+    out = []
+    while start < stop:
+        end = min(stop, start + _PRIMES_WINDOW)
+        out.extend(call("primes", start=start, stop=end))
+        start = end
+    return out
+
+
 def PrimesUpTo(n):
+    if not isinstance(n, int) or isinstance(n, bool):
+        raise _bad_types("PrimesUpTo", (n,))
     if n < 1:
         raise _arg_error("PrimesUpTo", "Limit must be positive")
     _admit_primes("PrimesUpTo", 2, n + 1)
-    return MSeq(_sa.prime_range(n + 1))
+    return MSeq(_primes_in(2, n + 1))
 
 
 def PrimesInInterval(a, b):
+    if any(not isinstance(v, int) or isinstance(v, bool) for v in (a, b)):
+        raise _bad_types("PrimesInInterval", (a, b))
     if a < 1:
         raise _arg_error("PrimesInInterval", "Lower limit must be positive")
     if b < a:
         raise _arg_error("PrimesInInterval", "Upper limit < Lower Limit !")
+    if b >= _PRIMES_INTERVAL_STOP:
+        raise _arg_error("PrimesInInterval", "Limits are too large")
     _admit_primes("PrimesInInterval", a, b + 1)
-    return MSeq(_sa.prime_range(a, b + 1))
+    return MSeq(_primes_in(a, b + 1))
 
 
 def NthPrime(n):
+    if not isinstance(n, int) or isinstance(n, bool):
+        raise _bad_types("NthPrime", (n,))
     if n < 0:
         raise _arg_error("NthPrime", "Argument 1 (%d) should be >= 0" % n)
     if n == 0:
         return 1  # (Magma's NthPrime(0) is 1)
-    _admit_primes("NthPrime", 2, _sa._nth_prime_bound(n) + 1, "NthPrime(%d)" % n)
-    return _sa.nth_prime(n)
+    if n > _NTHPRIME_MAX:
+        raise _arg_error("NthPrime", "Integer is too large")
+    from _sagebrush_lib._engine import call
+    import math
+    # pi(lo) < n <= pi(hi): lo below n (log n + log log n - 1), hi above
+    # n (log n + log log n) (Rosser; Dusart), narrowed by bisection on the
+    # engine's pi to one window
+    lo, hi = 1, _sa._nth_prime_bound(n)
+    if n >= 6:
+        lo = max(int(n * (math.log(n) + math.log(math.log(n)) - 1)) - 1, 1)
+    c = int(call("prime_pi", x=str(lo))) if lo > 1 else 0
+    while hi - lo > _PRIMES_WINDOW:
+        mid = (lo + hi) // 2
+        m = int(call("prime_pi", x=str(mid)))
+        if m >= n:
+            hi = mid
+        else:
+            lo, c = mid, m
+    return _primes_in(lo + 1, hi + 1)[n - c - 1]
 
 
 def _int_arg(name, n):
@@ -8555,7 +9531,7 @@ def _gcd(name, args):
     # Python error, as Magma's)
     g = 0
     for a in args:
-        g = _math.gcd(g, int(a))
+        g = int(_sa.gcd(g, int(a)))      # (the engine's from its crossover)
     return g
 
 
@@ -8610,7 +9586,10 @@ def _lcm(name, args):
         args = tuple(args[0])
     if any(isinstance(a, _MFFPoly) for a in args):
         return _ffp_gcd(args, lcm=True, name=name)
-    if not all(_int(a) or isinstance(a, _sp.Polynomial) for a in args):
+    # (a rational beside a polynomial over the rationals is the ring's
+    # constant: LCM(z, 1/2) is z, as Magma's, #2961)
+    qx = any(isinstance(a, _sp.Polynomial) and a.parent().base_ring() == _sp.QQ for a in args)
+    if not all(_int(a) or isinstance(a, _sp.Polynomial) or (qx and isinstance(a, (_Fraction, _sa.Rational))) for a in args):
         raise _bad_types(name, given)
     if any(isinstance(a, _sp.Polynomial) for a in args):
         args = _zq_lift(_zq_items(list(args), "'%s'" % name))  # (Z[x]'s with Q[x]'s: in Q[x])
@@ -8715,6 +9694,13 @@ def Modinv(a, m):
         raise _arg_error("Modinv", "Argument 2 (%d) should be >= 1" % m)
     if m == 1:
         return 0
+    if _sa._exact_int(a) and _sa._exact_int(m):
+        # (integers: the engine's gcd and inverse from their crossovers; the
+        # unit check first, so a huge non-unit is Magma's error, never a
+        # message printed in decimal)
+        if _sa.gcd(a, m) != 1:
+            raise _arg_error("Modinv", "Argument 1 is not a unit mod argument 2")
+        return _sa.inverse_mod(a, m)
     if _math.gcd(a, m) != 1:
         raise _arg_error("Modinv", "Argument 1 is not a unit mod argument 2")
     return pow(a, -1, m)
@@ -8753,7 +9739,238 @@ def IsSquare(n):
         return _no_root()
     if isinstance(n, _snf.NumberFieldElement):
         return _nf_is_square(n)
+    if isinstance(n, _MResElt):
+        r = _res_sqrt(n.v, n.R.m)
+        return _no_root() if r is None else _multi([True, _MResElt(r, n.R)])
     return _no_root()
+
+
+# A residue's square root's 2-part is Magma's own past 2^5 (its choice of the four roots is not modelled)
+_RES_SQRT_2_BITS = 5
+
+
+def _res_sqrt(a, m):
+    """A square root of a modulo m, the one Magma 2.18-5 gives, or None if a is not a square: a itself a square of
+    integers, its integer root; else, for each prime power p^e of m, the residue's integer root if it has one, else
+    (a = p^v u, v even) the root of u modulo p by Tonelli-Shanks with the least non-residue, lifted by Hensel to
+    p^(e - v/2) and times p^(v/2); the roots put together by the Chinese remainder theorem (checked against Magma
+    2.18-5 for every residue modulo 1 .. 130 and others to 65537).  m is factored, so bounded; a 2-part whose root
+    must be lifted past 2^5 bits is refused (Magma's choice there is its own)."""
+    s = _math.isqrt(a)
+    if s * s == a:
+        return s
+    # (whether a is a square is decided first, at every prime power: a non-square is false, whatever root a
+    # square would have had, and never refused for its root)
+    if m.bit_length() > _RES_ORDER_BITS:
+        # (m not factored in full: the primes of m that can be found are (_res_partial_factor); any prime power
+        # found showing a non-square is false, as is a Jacobi symbol -1 at a base left unfactored; m found in full
+        # is answered as a smaller one is; anything else is refused)
+        parts, rest = _res_partial_factor(m)
+        if not all(_res_square_pp(a % p ** e, p, e) for p, e in parts):
+            return None
+        if rest:
+            if any(_math.gcd(a, b) == 1 and int(_sa.jacobi_symbol(a, b)) == -1 for b in rest):
+                return None
+            raise MagmaError("IsSquare in Integers(m) for m of more than %d bits is not supported yet" % _RES_ORDER_BITS, "'IsSquare'")
+    else:
+        parts = [(int(p), int(e)) for p, e in _sa.factor(m)]
+        if not all(_res_square_pp(a % p ** e, p, e) for p, e in parts):
+            return None
+    x, M = 0, 1
+    for p, e in parts:
+        q = p ** e
+        r = _res_sqrt_pp(a % q, p, e)
+        x += M * ((r - x) * pow(M, -1, q) % q)
+        M *= q
+    # (past _RES_ORDER_BITS the primes found above 3.3e24 are BPSW probable primes, not proved: the root is checked,
+    # and one that doesn't square to a is refused, never given)
+    if m.bit_length() > _RES_ORDER_BITS and (x * x - a) % m:
+        raise MagmaError("IsSquare in Integers(m) for m of more than %d bits is not supported yet" % _RES_ORDER_BITS, "'IsSquare'")
+    return x % m
+
+
+# (IsSquare in Integers(m) for m past _RES_ORDER_BITS: the primes of m that can be found, by the fixed limits of
+# _res_partial_factor)
+_RES_TRIAL_BOUND = 1 << 16
+_RES_POWER_BITS = 4096
+_RES_PRIME_BITS = 2048
+_RES_RHO_BITS = 4096
+_RES_RHO_STEPS = 1 << 16
+
+
+def _iroot(n, k):
+    """The integer k-th root of n >= 0 (the largest r with r^k <= n)."""
+    if n < 2:
+        return n
+    r = 1 << -(-n.bit_length() // k)
+    while True:
+        s = ((k - 1) * r + n // r ** (k - 1)) // k
+        if s >= r:
+            break
+        r = s
+    while r ** k > n:
+        r -= 1
+    return r
+
+
+def _res_partial_factor(m):
+    """m's prime powers that can be found, and the bases left unfactored (b for a part b^k of m; a non-square
+    modulo b is one modulo m): primes below _RES_TRIAL_BOUND by trial division; then each cofactor as a perfect
+    power (while of at most _RES_POWER_BITS bits: about 0.1 s there), a prime (a BPSW probable prime while of at most
+    _RES_PRIME_BITS bits: no proof above 3.3e24, milliseconds; a Jacobi symbol -1 is a proof whatever b is),
+    factored in full (at most _RES_ORDER_BITS bits), or split by Brent's rho in at most _RES_RHO_STEPS steps
+    (while of at most _RES_RHO_BITS bits); what none of these splits is left."""
+    found, c = {}, m
+    for p in _sa.primes(2, _RES_TRIAL_BOUND):
+        p = int(p)
+        if c % p == 0:
+            e = 0
+            while c % p == 0:
+                c //= p
+                e += 1
+            found[p] = e
+        if p * p > c:
+            break
+    rest, work = [], ([(c, 1)] if c > 1 else [])
+    while work:
+        b, k = work.pop()
+        if b < _RES_TRIAL_BOUND ** 2:
+            found[b] = found.get(b, 0) + k  # (no prime below the trial bound divides it: a prime)
+            continue
+        if b.bit_length() <= _RES_POWER_BITS:
+            r, j = _perfect_power(b)
+            b, k = r, k * j
+        if b.bit_length() <= _RES_PRIME_BITS and _sa.is_prime(b):
+            found[b] = found.get(b, 0) + k
+            continue
+        if b.bit_length() <= _RES_ORDER_BITS:
+            for p, e in _sa.factor(b):
+                found[int(p)] = found.get(int(p), 0) + int(e) * k
+            continue
+        d = _rho(b) if b.bit_length() <= _RES_RHO_BITS else None
+        if d is None:
+            rest.append(b)
+            continue
+        # (d and b / d need not be coprime: each is split in turn, the exponents of a prime summed)
+        work += [(d, k), (b // d, k)]
+    return sorted(found.items()), rest
+
+
+def _perfect_power(b):
+    """(r, j) with b = r^j and j the largest such exponent."""
+    k = 1
+    changed = True
+    while changed:
+        changed = False
+        for q in _sa.primes(2, b.bit_length() + 1):
+            q = int(q)
+            r = _iroot(b, q)
+            if r ** q == b:
+                b, k, changed = r, k * q, True
+                break
+    return b, k
+
+
+def _rho(n):
+    """A proper factor of the odd composite n found by Brent's rho (x^2 + c, for c = 1, 2, 3 in turn) in at most
+    _RES_RHO_STEPS steps in all, or None."""
+    steps = 0
+    for c in (1, 2, 3):
+        y, r, q, g, x, ys = 2, 1, 1, 1, 2, 2
+        while g == 1:
+            x = y
+            for _ in range(r):
+                y = (y * y + c) % n
+            k = 0
+            while k < r and g == 1:
+                ys = y
+                for _ in range(min(128, r - k)):
+                    y = (y * y + c) % n
+                    q = q * abs(x - y) % n
+                g = _math.gcd(q, n)
+                k += 128
+            steps += r
+            r *= 2
+            if steps > _RES_RHO_STEPS:
+                break
+        if g == n:
+            g = 1
+            while g == 1:
+                ys = (ys * ys + c) % n
+                g = _math.gcd(abs(x - ys), n)
+        if 1 < g < n:
+            return g
+        if steps > _RES_RHO_STEPS:
+            return None
+    return None
+
+
+def _res_square_pp(a, p, e):
+    """Whether a (0 <= a < p^e) is a square modulo the prime power p^e."""
+    if a == 0:
+        return True
+    v = 0
+    while a % p == 0:
+        a //= p
+        v += 1
+    if v % 2:
+        return False
+    k = e - v
+    if p == 2:
+        return not ((k >= 3 and a % 8 != 1) or (k == 2 and a % 4 != 1))
+    return pow(a, (p - 1) // 2, p) == 1
+
+
+def _res_sqrt_pp(a, p, e):
+    """_res_sqrt's root of a (0 <= a < p^e) modulo the prime power p^e, or None."""
+    if a == 0:
+        return 0
+    s = _math.isqrt(a)
+    if s * s == a:
+        return s
+    v = 0
+    while a % p == 0:
+        a //= p
+        v += 1
+    if v % 2:
+        return None
+    k, top = e - v, e - v // 2
+    if p == 2:
+        if (k >= 3 and a % 8 != 1) or (k == 2 and a % 4 != 1):
+            return None
+        if top > _RES_SQRT_2_BITS:
+            raise MagmaError("IsSquare's root in Integers(m) for m divisible by 2^%d is not supported yet" % (_RES_SQRT_2_BITS + 1), "'IsSquare'")
+        # (a root modulo 2^j made one modulo 2^(j + 1), from 1 modulo 8)
+        r, j = 1, 3
+        while j < top:
+            if (r * r - a) % 2 ** (j + 1):
+                r += 2 ** (j - 1)
+            j += 1
+        return r * 2 ** (v // 2) % 2 ** e
+    if pow(a, (p - 1) // 2, p) != 1:
+        return None
+    # (Tonelli-Shanks modulo p, with the least non-residue)
+    t, c = p - 1, 0
+    while t % 2 == 0:
+        t //= 2
+        c += 1
+    z = 2
+    while pow(z, (p - 1) // 2, p) != p - 1:
+        z += 1
+    mm, cc, tt, r = c, pow(z, t, p), pow(a, t, p), pow(a, (t + 1) // 2, p)
+    while tt != 1:
+        i, w = 0, tt
+        while w != 1:
+            w = w * w % p
+            i += 1
+        b = pow(cc, 1 << (mm - i - 1), p)
+        mm, cc, tt, r = i, b * b % p, tt * b * b % p, r * b % p
+    # (Hensel: a root modulo p^j made one modulo p^(j + 1))
+    j = 1
+    while j < top:
+        r = (r + ((a - r * r) // p ** j) * pow(2 * r, -1, p) % p * p ** j) % p ** (j + 1)
+        j += 1
+    return r * p ** (v // 2) % p ** e
 
 
 def _no_root():
@@ -8839,21 +10056,24 @@ def Sqrt(x):
 # objects.
 
 # The intrinsics whose errors Magma points at the "(" of the failing call;
-# the translator emits their calls as _call((line, col), f, args) (src/
+# the translator emits their calls as _call(line, col, f, args) (src/
 # magma.ts CALL_POS, kept equal to this by a test), and _CALLPOS holds the
 # calls being made, innermost last: an argument's call has returned before
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
-    "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed "
+    "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
-    "Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
-    "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
-    "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup").split())
+    "NthPrime PrimesInInterval PrimesUpTo "
+    "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
+    "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
+    "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate NumberField").split())
 _CALLPOS = []
 
 
-def _call(pos, f, *args, **kw):
-    """f(*args, **kw), made at pos (the "(" of the call in the source).  Only
+def _call(*args, **kw):
+    """f(*args, **kw), made at (line, col), the "(" of the call in the
+    source (two arguments, not a tuple: the translation of nested calls
+    keeps a plain call's brackets, src/magma.ts MAX_PY_NEST).  Only
     what Magma can call is called: a function or procedure (the user's or an
     intrinsic), a map, and a cycle as a product of cycles, (1, 2)(3, 4)
     (_magma_callable); anything else (an integer, a sequence, a matrix, a
@@ -8861,6 +10081,13 @@ def _call(pos, f, *args, **kw):
     refused there, in Magma 2.18-5's words: with one argument "Bad argument
     types" and its types (the argument's, then the value's), else "Attempting
     to call something that is not callable"."""
+    # (the position and the callee taken from args, so that no name of this
+    # function's can meet a parameter of the call's, f(1 : line := 6))
+    pos, f, args = (args[0], args[1]), args[2], args[3:]
+    if isinstance(f, _KwBound):
+        f, kw = f.f, {**f.kw, **kw}
+    if kw:
+        _kw_check(f, len(args), kw, pos, False)
     if isinstance(f, _IsoNotModelled):
         f._refuse()  # (a value Sagebrush doesn't model, as TorsionSubgroup's map: refused in words where it is called)
     if not _magma_callable(f):
@@ -8869,11 +10096,18 @@ def _call(pos, f, *args, **kw):
         raise MagmaError("Attempting to call something that is not callable", None, True, pos)
     _CALLPOS.append((pos, getattr(f, "__name__", None)))
     try:
-        return f(*args, **kw)
+        # (a func< >: its lambda called here, not through its wrapper (_func), and its frame put by this handler, so a
+        # recursion through $$ takes no more stack than before frames)
+        return (f.__dict__.get("_mfunc_raw", f) if type(f) is _FUNCTION else f)(*args, **kw)
     except MagmaError as e:
-        if isinstance(f, (_MCoercionMap, _MInclusion)):
-            # (a coercion map's and an inclusion's application error is said at the call's "(", as Magma's)
+        if isinstance(f, (_MCoercionMap, _MInclusion)) or isinstance(getattr(f, "inverse_of", None), _MCoercionMap):
+            # (a coercion map's, its inverse's and an inclusion's application error is said at the call's "(", as
+            # Magma's)
             e.pos = e.pos or pos
+        _call_frame(f, e, args, kw)
+        raise
+    except Exception as e:
+        _call_frame(f, e, args, kw)
         raise
     finally:
         _CALLPOS.pop()
@@ -8884,25 +10118,32 @@ def _call(pos, f, *args, **kw):
 _CALLABLE_TYPES = (type(lambda: 0), type(len), type(_Cell("f").get), type, _Cell, _CellCall, MMap, _MCycle, _MCycles)
 
 
+_FUNCTION = type(lambda: 0)
+
+
 def _magma_callable(f):
     return isinstance(f, _CALLABLE_TYPES)
 
 
-def _call_bare(pos, f, *args, **kw):
+def _call_bare(*args, **kw):
     """_call, the call being a whole expression statement, f(3);, where Magma
     2.18-5 names its errors: "Runtime error in '@': Bad argument types", and
     "Runtime error in procedure call: Attempting to call something that is
     not callable" (inside anything else, no name)."""
+    pos = (args[0], args[1])
     try:
-        return _call(pos, f, *args, **kw)
+        return _call(*args, **kw)
     except MagmaError as e:
         if e.pos == pos and e.where is None:
             if str(e).startswith("Bad argument types"):
                 e.where = "'@'"
-            elif str(e) == "Attempting to call something that is not callable":
-                # (with no empty line after it, as Magma's)
+            elif str(e) == "Attempting to call something that is not callable" or str(e).startswith(_PARAM_ERRORS):
+                # (with no empty line after it, as Magma's; a parameter's or the arguments' count, _kw_check, too)
                 e.where, e.blank = "procedure call", False
         raise
+
+
+_PARAM_ERRORS = ("Parameter '", "No parameters are possible", "Number of arguments (")
 
 
 def _located(name):
@@ -9005,11 +10246,9 @@ def _cr_ring(R):
     """Magma's univariate polynomial ring over R (Z, Q or a finite field)."""
     if isinstance(R, _MFinField):
         return _ffpoly_ring(R)
-    key = _fun_base_key(R)
-    S = _FUN_POLY_BY_BASE.get(key)
-    if S is None:
-        S = _sp.PolynomialRing_(_sp.ZZ if R is _ZZ else _sp.QQ, "$.1")
-        _fun_remember_poly(key, S)
+    # (over Z or Q the session's one ring, _zq_ring, as Magma has one: never a copy with its own names)
+    S = _zq_ring(_sp.ZZ if R is _ZZ else _sp.QQ)
+    _fun_remember_poly(_fun_base_key(R), S)
     return S
 
 
@@ -9212,7 +10451,17 @@ def DefiningPolynomial(F, sub=None):
     """The defining polynomial of F over GF(p): its Conway polynomial, and
     X - 1 for GF(p) itself ($.1 + (p - 1), as Magma's, whose generator
     there is 1); with sub, a subfield of F (Magma's error otherwise), the
-    minimal polynomial of F.1 over sub."""
+    minimal polynomial of F.1 over sub.  A number field's is its defining
+    polynomial in the ring it was given in (a quadratic field's in the
+    session's ring over the integers).  NumberField of a linear polynomial
+    gives the rational field, with defining polynomial X - 1 (Magma 2.18-5)."""
+    if isinstance(F, _MNumberField) and sub is None:
+        if F.degree() == 1 and not isinstance(F, _MCycField):
+            return _zq_ring(_sp.QQ)([-1, 1])
+        # (the ring: the session's one ring over the integers for a quadratic field (_fring "ZZ", named as it prints
+        # now), else the ring the polynomial was given in; the polynomial as the field holds it, _uf)
+        R = _zz_poly_ring_named() if isinstance(F._fring, str) else (F._fring if F._fring is not None else PolynomialRing(_ZZ))
+        return R(list(F._uf))
     if not isinstance(F, _MFinField) or (sub is not None and not isinstance(sub, _MFinField)):
         raise _fferr("DefiningPolynomial of this argument is not supported yet", "DefiningPolynomial")
     P = _sff.GF(F.p)
@@ -9322,11 +10571,17 @@ class _MExtMap(MMap):
         return "Mapping from: %s to %s" % (name(self.dom), name(self.cod))
 
 
-def _ext(F, args, pos):
+def _ext(F, args, pos, params=()):
     """ext<F | k>: GF(p^(m k)) (its Conway field, as Magma's), and the
     embedding of F; the construction bounded as GF's (its bit size, then the
-    shared Conway budget).  ext<F | f> by a polynomial is refused."""
+    shared Conway budget).  ext<F | > is the polynomial ring over F, as
+    Magma's (PolynomialRing(F) itself).  ext<F | f> by a polynomial, and
+    any parameter (: Check := false), are refused."""
     where = "ext< ... >"
+    if params:
+        raise MagmaError("ext< ... > with the parameter %s is not supported yet" % params[0], where, True, pos)
+    if not args:
+        return PolynomialRing(F)
     if len(args) != 1:
         raise MagmaError("Rhs arity (%d) should be 1" % len(args), where, True, pos)
     k = args[0]
@@ -9398,21 +10653,19 @@ def Log(x, b=None):
         except ValueError:
             return -1  # as Magma: Log(w^2, w) is -1 in GF(9)
     if b is not None:
-        # Log(b, x): the logarithm of x to the base b (Magma's order), with
-        # guard digits before the one rounding
+        # Log(b, x): different precisions meet in the default field, even
+        # for the test that the base is 1.
         base, y = MReal.of(x), MReal.of(b)
+        if base.prec != y.prec:
+            base, y = MReal.of(base, 30), MReal.of(y, 30)
         if base.m <= 0:
             raise _arg_error("Log", "Argument 1 is not positive")
         if y.m <= 0:
             raise _arg_error("Log", "Argument 2 is not positive")
         if base.frac() == 1:
             raise _arg_error("Log", "Base for logarithm should not be 1")
-        # (two reals of different precisions meet in the default field, as
-        # Magma's Log(b, x) does: Log(RealField(10)!2, RealField(40)!32) has
-        # 30 digits)
-        p = base.prec if base.prec == y.prec else 30
-        g = p + min(10, _REAL_PREC_MAX - p)
-        return MReal.of(Log(MReal.of(y, g)) / Log(MReal.of(base, g)), p)
+        # Magma rounds each logarithm in that field before dividing there.
+        return Log(y) / Log(base)
     x = MReal.of(x)
     p = x.prec
     f = x.frac()
@@ -9426,30 +10679,39 @@ def Log(x, b=None):
     while f < _Fraction(1, 2):
         f *= 2
         k -= 1
-    z = (f - 1) / (f + 1)
-    z2 = z * z
-    eps = _Fraction(1, 10 ** (p + 10))
-    term, total, n = z, z, 1
-    while abs(term) > eps:
-        term = _Fraction(_iround(term * z2 * 10 ** (p + 15)), 10 ** (p + 15))
-        n += 2
-        total += term / n
-    total *= 2
-    if k:
-        total += k * _log2(p)
-    return MReal._frac(total, p)
+    if f == 1:
+        return MReal(0, 0, p)
+    # The reduced log and k*log(2) have the same sign. Near 1 the
+    # result is about 2*z, so keep the field's bits *after* z's leading
+    # zeros. Refine if the bounds straddle a rounding midpoint.
+    z = abs(f - 1) / (f + 1)
+    work = _bits(p) + 16 + z.denominator.bit_length() - z.numerator.bit_length()
+    while True:
+        scale = 1 << work
+        lo, hi = _atanh_bounds(z, scale)
+        if k:
+            a, b = _atanh_bounds(_Fraction(1, 3), scale)
+            lo += abs(k) * a
+            hi += abs(k) * b
+        r = MReal._frac(_Fraction(2 * lo, scale), p)
+        if r == MReal._frac(_Fraction(2 * hi, scale), p):
+            return -r if f < 1 else r
+        work *= 2
 
 
-def _log2(p):
-    z = _Fraction(1, 3)
-    z2 = z * z
-    eps = _Fraction(1, 10 ** (p + 10))
-    term, total, n = z, z, 1
-    while abs(term) > eps:
-        term = term * z2
+def _atanh_bounds(z, scale):
+    """Bound scale * atanh(z) for 0 < z <= 1/3 by its odd power series."""
+    a, b = z.numerator, z.denominator
+    term = scale * a // b
+    a, b = a * a, b * b
+    total, n = 0, 1
+    while term:
+        total += term // n
+        term = term * a // b
         n += 2
-        total += term / n
-    return 2 * total
+    # Each power is low by < 1 + 1/9 + ... = 9/8 units. Including
+    # division, each summand loses < 3 units and the tail < (9/8)^2.
+    return total, total + 3 * (n // 2) + 2
 
 
 def Pi(R=None):
@@ -10221,6 +11483,8 @@ def Order(x):
         return x._order()
     if isinstance(x, (_MSymGroup, _MDihedralGroup)) or _is_perm_group(x):
         return x._magma_card()  # (a group's order, #G)
+    if getattr(type(x), "_lazy_magma_type", None) == "CrvEll":
+        return x._magma_card()  # (an elliptic curve over GF(q): its order, #E)
     raise MagmaError("Order of this argument is not supported yet", "'Order'")
 
 
@@ -10242,6 +11506,9 @@ def Append(s, x):
         t = _own(s)
         t.append(_own(x))
         return t
+    if type(s) is MTuple:
+        # (a tuple stays a tuple, of the product with x's parent as one more factor: any value goes in, as Magma's)
+        return MTuple(tuple(s) + (_own(x),))
     x = _lift("Append", s, x, "Cannot coerce element into the universe")
     s = _own(s) if isinstance(s, MSeq) else _as_seq(s)
     s.append(x)
@@ -10499,6 +11766,10 @@ def _index_of(name, s, x):
 
 
 def Index(s, x):
+    # (of two permutation groups: the subgroup's index, lib/_magma_groups.py)
+    pg = (_MSymGroup, _MDihedralGroup)
+    if (isinstance(s, pg) or _is_perm_group(s)) and (isinstance(x, pg) or _is_perm_group(x)):
+        return _groups().index(s, x)
     return _index_of("Index", s, x)
 
 
@@ -10604,6 +11875,9 @@ def Eltseq(x):
     if isinstance(x, _smat.Matrix):
         # (its entries, row by row, in its ring, as Magma's; not its rows)
         return MSeq([c for row in x.rows() for c in row], BaseRing(x))
+    if isinstance(x, _MPerm):
+        # (a permutation's images of 1 .. n, as Magma's)
+        return MSeq(list(x.images), _ZZ)
     return MSeq(x)
 
 
@@ -11139,7 +12413,8 @@ class _MNFElt(_snf.NumberFieldElement):
 
 class _MNumberField(_snf.NumberField_absolute):
     _element_class = _MNFElt
-    _magma_block = True
+    # (not a block: after other values it prints on their line, print 1, K; is "1 Quadratic Field with ...", as
+    # Magma 2.18-5 prints it; a value after it starts a new line, as after any structure)
 
     def __init__(self, f, quadratic=False, irreducible=False):
         super().__init__(f, "$.1", irreducible=irreducible)
@@ -11216,9 +12491,12 @@ class _MNumberField(_snf.NumberField_absolute):
                 raise MagmaError("Arguments are not compatible\nLHS: %s\nRHS: %s" % (_type_of(self), _type_of(x)), "'!'", False)
             raise MagmaError("coercion of a %s into this number field is not supported yet" % _type_of(x), "'!'", False)
 
-    def __repr__(self):
+    def _parts(self):
         kind = "Quadratic Field" if self._quadratic else "Number Field"
-        return "%s with defining polynomial %s over the Rational Field" % (kind, _snf._repr_poly(self._uf, self._fvar()))
+        return kind + " with defining polynomial", _snf._repr_poly(self._uf, self._fvar()), "over the Rational Field"
+
+    def __repr__(self):
+        return "%s %s %s" % self._parts()
 
     def _maximal_order(self):
         if self._order is None:
@@ -11226,9 +12504,22 @@ class _MNumberField(_snf.NumberField_absolute):
         return self._order
 
 
-class _MOrder:
-    _magma_block = True
+def _defining_poly_str(v, col, indent, tail):
+    """A polynomial continues four spaces deeper, even on its first term.
+    On an already full line it starts afresh at the base indentation.
+    Under printf's %o all terms keep the base indentation."""
+    head, f, rest = v._parts()
+    prefix = _flow([(w, True) for w in head.split(" ")], col, indent)
+    col = len(prefix) - prefix.rfind("\n") - 1 if "\n" in prefix else col + len(prefix)
+    if col >= WIDTH:
+        prefix += "\n" + " " * indent
+        col = indent
+    plus = 0 if _SPRINT[0] is not None else 4
+    pieces = [(f, indent + plus), (" " + rest + tail, indent)]
+    return prefix + _flow(_cont_words(pieces), col, indent, indent)
 
+
+class _MOrder:
     def __init__(self, K):
         self.K = K
 
@@ -11246,24 +12537,26 @@ class _MOrder:
         return head + " with defining polynomial", f, "over its ground order"
 
     def __repr__(self):
+        K = self.K
+        if K._quadratic:
+            # (a quadratic field's: by the global variable holding the field now, else the field in full, as Magma
+            # 2.18-5 prints it; "Maximal Equation Order of" where it is Z[sqrt(d)], index 1)
+            head = "Maximal Equation Order of " if self._is_equation_order() else "Maximal Order of "
+            return head + (_global_name(K) or repr(K))
         return "%s %s %s" % self._parts()
-
-    def _pieces(self, indent, plus):
-        """The order's text in pieces with the column a line broken in each
-        continues at (_cont_words): the polynomial's terms after its first
-        `plus` more in, as a polynomial is; the description, the first term
-        and what follows at the indentation (Magma 2.18-5)."""
-        head, f, rest = self._parts()
-        first = f.split(" ")[0]
-        return [(head + " " + first, indent), (f[len(first):], indent + plus), (" " + rest, indent)]
 
     def _str(self, col, indent, tail):
         """Laid out as Magma prints a maximal equation order past WIDTH
-        columns (_pieces); under printf's %o without the polynomial's 4."""
-        if _making_string() or not self._is_equation_order() or _IN_REC[0]:
+        columns (_defining_poly_str); under printf's %o without the polynomial's 4."""
+        if self.K._quadratic:
+            # (a quadratic field's order wraps as text, as Magma's)
+            return repr(self) + tail if _making_string() or _IN_REC[0] else _wrap(repr(self) + tail, col, indent, indent)
+        if _making_string() or _IN_REC[0] or (not self._is_equation_order() and _SPRINT[0] is not None):
             return repr(self) + tail
-        plus = 0 if _SPRINT[0] is not None else 4
-        return _flow(_cont_words(self._pieces(indent, plus) + [(tail, indent)]), col, indent, indent)
+        if not self._is_equation_order() and _SPRINT[0] is None:
+            # (an order of index > 1: its polynomial written where it falls, _order_tuple_str)
+            return _order_tuple_str(self, col, indent, tail)
+        return _defining_poly_str(self, col, indent, tail)
 
     def _magma_degree(self):
         return self.K.degree()
@@ -11282,8 +12575,19 @@ def _field(x):
 
 
 def NumberField(f, *, Check=True):
+    if isinstance(f, _MOrder) or isinstance(f, _MNumberField) or f is _ZZ:
+        # (an order's field, a field itself, and Z's field of fractions, as Magma's; these take no parameters,
+        # _check_params)
+        return f.K if isinstance(f, _MOrder) else _QQ if f is _ZZ else f
+    if isinstance(f, _MFFPoly):
+        raise MagmaError("Polynomial must be over Z, Q, an order or a number field", "'NumberField'", True)
+    if isinstance(f, MSeq):
+        if not len(f):
+            raise MagmaError("Sequence argument 1 must be non-empty", "'NumberField'", True)
+        if all(isinstance(g, _sp.Polynomial) for g in f):
+            raise MagmaError("NumberField of a sequence of polynomials is not supported yet", "'NumberField'")
     if not isinstance(f, _sp.Polynomial):
-        raise MagmaError("NumberField: a polynomial is expected")
+        raise _bad_types("NumberField", (f,))
     try:
         return _MNumberField(f)
     except (ValueError, NotImplementedError) as e:
@@ -11332,6 +12636,10 @@ def _squarefree_part(d):
     raise MagmaError("QuadraticField: the squarefree part of %d was not found within the limit (its prime factors above %d are not known); this is not supported yet" % (d, _SQUAREFREE_TRIAL), "'QuadraticField'")
 
 
+# QuadraticField(d) for the session, by d's squarefree part (s -> field)
+_QUADRATIC_FIELDS = {}
+
+
 def QuadraticField(d):
     # (an integer only: int() would take 25/7 as 3)
     if isinstance(d, bool) or not isinstance(d, int):
@@ -11340,27 +12648,23 @@ def QuadraticField(d):
     s = _squarefree_part(d)
     if s in (0, 1):
         raise MagmaError("QuadraticField of a square (Magma's rational field) is not supported yet")
-    K = _MNumberField([-s, 0, 1], quadratic=True)
+    # (one field for each squarefree part, as Magma's: QuadraticField(12) is QuadraticField(3))
+    K = _QUADRATIC_FIELDS.get(s)
+    if K is not None:
+        return K
+    K = _QUADRATIC_FIELDS[s] = _MNumberField([-s, 0, 1], quadratic=True)
     # (its defining polynomial is in the session's polynomial ring over the integers, as Magma 2.18-5 has it: it
     # prints as $.1^2 - 5, P.1^2 - 5 for an unnamed ring a global P holds, w^2 - 5 once the ring is named w, even
-    # later: the ring is found when it prints, _zz_poly_ring_named, and never remembered here, so a function
-    # field made later keeps its own polynomial ring's names)
+    # later: the ring is found when it prints, _zz_poly_ring_named, and never remembered here; a function
+    # field's IntegerRing and ChangeRing to the integers are that same ring, so naming either names it)
     K._fring = "ZZ"
     return K
 
 
 def _zz_poly_ring_named():
-    """The polynomial ring over the integers as it prints now.  Magma has one;
-    Sagebrush has the session's (_zq_ring), a function field's over the
-    integers and one ChangeRing made: the first whose variable has a name
-    (or a global holding it, P.1), else the session's, $.1."""
-    key = _fun_base_key(_ZZ)
-    F = _FUN_LIVE.get(key)
-    zq = _zq_ring(_sp.ZZ)
-    for r in (zq, _FUN_POLY_BY_BASE.get(key), F._integer_ring if F is not None else None):
-        if r is not None and hasattr(r, "_repr_name") and r._repr_name() != "$.1":
-            return r
-    return zq
+    """The polynomial ring over the integers as it prints now: the session's one ring (_zq_ring), which a
+    function field over the integers (IntegerRing) and ChangeRing to the integers share, as Magma has one."""
+    return _zq_ring(_sp.ZZ)
 
 
 # (the degree of a cyclotomic field built: Phi_n is made in O(2^k d) steps
@@ -12319,6 +13623,8 @@ def _matrix_fits(R, x):
 
 def Matrix(*args):
     R = None
+    if len(args) == 1 and isinstance(args[0], MSeq) and args[0] and isinstance(args[0][0], _MFFVec):
+        return _ffm_matrix(args[0][0].F, args)
     if args and isinstance(args[0], _MFinField):
         return _ffm_matrix(args[0], args[1:])
     if args and args[0] in (_ZZ, _QQ):
@@ -12842,6 +14148,10 @@ def _ffm_matrix(F, args):
     """Matrix(F, m, n, Q) and Matrix(F, Q) (Q a sequence of rows), F a
     finite field: each entry coerced into F, as Magma's (its words)."""
     err = lambda msg: MagmaError(msg, "'Matrix'", True)
+    # The argument guard admits vector rows only as a sequence of
+    # vectors. Share their entry lists until the shape has been checked.
+    if args and isinstance(args[-1], MSeq) and args[-1] and isinstance(args[-1][0], _MFFVec):
+        args = args[:-1] + ([r.v for r in args[-1]],)
     if F.n > 1 and F.q > _FF_POWERS_MAX:
         # (Magma prints their entries as polynomials in the generator, in
         # widths not modelled)
@@ -12886,14 +14196,23 @@ def _ffm_matrix(F, args):
         raise MagmaError("Matrix over a finite field with these arguments is not supported yet", "'Matrix'")
     if m == 0 or n == 0:
         raise MagmaError("a matrix with no rows or no columns is not supported yet", "'Matrix'")
+    # As for V!v, share one budget across all entries, including across
+    # vector rows. Only a failed coercion (None) gets the indexed error.
+    budget = [_ffsub.WORK]
     out = []
     for i, r in enumerate(rows):
         row = []
         for j, c in enumerate(r):
-            try:
-                row.append(F._magma_coerce(c))
-            except MagmaError:
+            if _is_ff(c):
+                y = _ff_into(F, c, budget, "'Matrix'")
+            else:
+                try:
+                    y = F._magma_coerce(c)
+                except MagmaError:
+                    y = None
+            if y is None:
                 raise err("Cannot coerce sequence element %d into the coefficient ring" % (i * n + j + 1))
+            row.append(y)
         out.append(row)
     return _ffm_new(F, out)
 
@@ -13014,7 +14333,11 @@ def _ffmat_op(o, a, b, pos):
         return _MFFMat(F, x.M ** e)
     if isinstance(a, _MFFMat) and isinstance(b, _MFFMat):
         if o == "*":
-            _ffm_admit(a.nrows() * a.ncols() * b.ncols(), F, "a product", "'*'")
+            # (over a prime field the engine's nmod_mat_mul, under the
+            # binary route's memory admission, its refusal the memory
+            # guards' error; the loop's work admitted otherwise)
+            if _sffmat._mul_bin(a.M._base, a.nrows(), a.ncols(), b.ncols()) is None:
+                _ffm_admit(a.nrows() * a.ncols() * b.ncols(), F, "a product", "'*'")
             if a.nrows() == b.ncols() and (a.nrows() != a.ncols() or b.nrows() != b.ncols()):
                 # (Magma's is a square matrix of a KMatrixSpace, ModMatFldElt,
                 # not of the matrix algebra: not modelled over a finite
@@ -13099,7 +14422,18 @@ def _ffm_square(A, name):
 
 
 def _ffm_elim(A, name):
+    """The admission of an elimination of A (name its intrinsic): over a
+    prime field the engine's (lib/_sage_ffmat.py: nmod_charpoly up to its
+    dimension, else the binary nmod_echelon under its memory admission,
+    whose refusal is the memory guards' error), so the Python loops' work
+    bound _FFMAT_WORK applies to the rest."""
     n, m = A.nrows(), A.ncols()
+    base = A.M._base
+    if name == "CharacteristicPolynomial":
+        if _sff._engine_prime(base) and 0 < n <= _sffmat._ENGINE_CHARPOLY_MAX_N:
+            return
+    elif _sffmat._ech_bin(base, n, m) is not None:
+        return
     _ffm_admit(n * m * min(n, m), A.F, name, "'%s'" % name)
 
 
@@ -13192,6 +14526,18 @@ def _ff_collection(args):
     return bool(args) and (isinstance(args[0], (MSeq, MSet, MRange)) or type(args[0]).__name__ == "MList")
 
 
+def _ff_matrix_sig(args):
+    # Magma 2.18-5 takes vector rows with both dimensions or with
+    # the field and dimensions all inferred, but not with just the field.
+    if not args or not isinstance(args[-1], MSeq) or not all(isinstance(r, _MFFVec) for r in args[-1]):
+        return None
+    if len(args) == 1:
+        return True
+    if len(args) in (2, 4) and isinstance(args[0], _MFinField) and all(_int(k) for k in args[1:-1]):
+        return len(args) == 4
+    return None
+
+
 _P1 = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly)
 # (a vector given where a matrix goes: Magma reads it as a matrix of one
 # row, Determinant(A[1]) is "not square", not modelled: refused in words)
@@ -13201,13 +14547,16 @@ _M1 = lambda a: (len(a) == 1 and isinstance(a[0], _MFFMat)) or (None if any(isin
 # ("Bad argument types"), None if Magma has one Sagebrush doesn't (refused
 # in words).  An intrinsic not listed refuses them in words.
 _FF_SIGS = {
+    # (a polynomial over a finite field: NumberField's own message; anything else over one: Bad argument types)
+    "NumberField": lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly),
     "Dimension": lambda a: (len(a) == 1 and isinstance(a[0], _MFFVecSpace)) or None,
     "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFVecSpace)), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1,
     "Factorization": _P1, "Factorisation": _P1,
     "Coefficient": lambda a: len(a) == 2 and isinstance(a[0], _MFFPoly) and _int(a[1]),
     "Derivative": lambda a: 1 <= len(a) <= 2 and isinstance(a[0], _MFFPoly) and (len(a) == 1 or _int(a[1])),
     "Integral": _P1,  # (refused in Magma's words: the characteristic is not 0)
-    "Evaluate": lambda a: (len(a) == 2 and isinstance(a[0], _MFFPoly) and (isinstance(a[1], _MFFPoly) or _held(1) is None)) or None,
+    "Evaluate": lambda a: (len(a) == 2 and isinstance(a[0], _MFFPoly) and (isinstance(a[1], (_MFFPoly, _MFFMat)) or _held(1) is None)) or None,
+    "Matrix": _ff_matrix_sig,
     "Roots": lambda a: (1 <= len(a) <= 2 and isinstance(a[0], _MFFPoly) and (len(a) == 1 or _held(1) is None)) or None,
     "Quotrem": _ff_poly_or_scalars, "Resultant": lambda a: len(a) == 2 and _ff_poly_or_scalars(a),
     # (of a matrix, or of a sequence of them, Magma has these: refused in words)
@@ -13413,6 +14762,46 @@ def _no_covering_group():
     return MagmaError("Could not find a covering group\nLHS: GrpPerm\nRHS: GrpPermElt", "'!'", False)
 
 
+def _sym_transversal(n, k):
+    """Representatives (image tuples) for the orbit of k under the pointwise
+    stabilizer of 1 .. k-1 in Sym(n), in Magma's order: breadth first from k,
+    each generator followed by its inverse, a new point's representative the
+    previous one times that generator. The generators are (1, 2, .., n) and
+    (1, 2) at k = 1, and (k, k+1), .., (n-1, n) after."""
+    def perm(*cycles):
+        p = list(range(1, n + 1))
+        for c in cycles:
+            for a, b in zip(c, c[1:] + c[:1]):
+                p[a - 1] = b
+        return tuple(p)
+    gens = [perm(tuple(range(1, n + 1))), perm((1, 2))] if k == 1 else [perm((j, j + 1)) for j in range(k, n)]
+    moves = []
+    for g in gens:
+        inv = [0] * n
+        for i, x in enumerate(g):
+            inv[x - 1] = i + 1
+        moves += [g, tuple(inv)]
+    reps, order = {k: tuple(range(1, n + 1))}, [k]
+    for a in order:
+        for g in moves:
+            b = g[a - 1]
+            if b not in reps:
+                reps[b] = tuple(g[x - 1] for x in reps[a])  # reps[a], then g
+                order.append(b)
+    return [reps[b] for b in order]
+
+
+def _sym_elements(n, k):
+    """Sym(n)'s elements fixing 1 .. k-1, as image tuples, in Magma's order."""
+    if k >= n:
+        yield tuple(range(1, n + 1))
+        return
+    us = _sym_transversal(n, k)
+    for h in _sym_elements(n, k + 1):
+        for u in us:
+            yield tuple(u[x - 1] for x in h)  # h, then u
+
+
 class _MSymGroup:
     """Sym(n): the symmetric group on 1 .. n (GrpPerm), its elements the
     permutations, composed left to right as Magma's: i^(p*q) = (i^p)^q."""
@@ -13437,11 +14826,12 @@ class _MSymGroup:
         return _math.factorial(self.n)
 
     def __iter__(self):
-        # (every permutation, in a fixed order of Sagebrush's: lexicographic
-        # in the images, which is not Magma's order)
+        # Every permutation in Magma's order: h*u, with h over the stabilizer
+        # of 1 (outer, in this same order) and u over the coset
+        # representatives for the image of 1 (inner).
         if _math.factorial(self.n) > _COLLECT_MAX:
             raise MagmaError("iterating over a group of more than %d elements is not supported yet" % _COLLECT_MAX)
-        for images in _itertools.permutations(range(1, self.n + 1)):
+        for images in _sym_elements(self.n, 1):
             yield _MPerm(self, images)
 
     def _identity(self):
@@ -13541,7 +14931,11 @@ class _MPerm:
         if not isinstance(o, _MPerm):
             raise _bad_types("*", (self, o))
         G = self.G
-        if o.G != G:
+        # (two groups, not two equal ones: DihedralGroup(4) made twice gives
+        # two groups that are eq, and their elements' product is Sym(4)'s,
+        # as Magma's; of a Sym(n) and a group eq to it, Sym(n) made twice
+        # or DihedralGroup(3), which is Sym(3), it stays in the first)
+        if o.G is not G and not (_is_sym(G) and o.G == G):
             if o.G.n != G.n:
                 raise MagmaError("Arguments are not compatible\nArgument types given: GrpPermElt, GrpPermElt", "'*'", True)
             # (of two groups on one set, a dihedral group's and Sym(n)'s: in
@@ -13749,6 +15143,12 @@ def _perm_subgroup(H, G):
         return True
 
 
+def _is_sym(G):
+    """Whether the permutation group G is a Sym(n) object: Sym(n), or
+    DihedralGroup(3), which is Magma's Sym(3)."""
+    return isinstance(G, _MSymGroup) or (isinstance(G, _MDihedralGroup) and G.n == 3)
+
+
 def _is_perm_group(x):
     """A permutation group: Sym(n), DihedralGroup(n), or one of
     lib/_magma_groups.py's (not imported here)."""
@@ -13861,6 +15261,12 @@ def _orbit(G, x):
 def _stabilizer(G, x):
     """The stabilizer of a point (its generators Sagebrush's own)."""
     return _groups().stabilizer(G, x)
+
+
+@_signature("Stabiliser", "GrpPerm", "RngIntElt", ret="GrpPerm")
+def _stabiliser(G, x):
+    """Stabilizer's other spelling, as Magma has both."""
+    return _groups().stabilizer(G, x, "Stabiliser")
 
 
 @_signature("IsTransitive", "GrpPerm", ret="BoolElt")
@@ -14045,6 +15451,11 @@ def _param_undefined(name, p, args):
 
 
 def _check_params(name, f, args, kw):
+    if name == "NumberField" and len(args) == 1 and (isinstance(args[0], (_MOrder, _MNumberField)) or args[0] is _ZZ):
+        # (NumberField of an order, a field or Z takes no parameters, whatever they are: an order's message lists its
+        # type, a field's and Z's don't, as Magma's)
+        types = "\nArgument types given: %s" % _ext_type(args[0]) if isinstance(args[0], _MOrder) else ""
+        raise MagmaError("No parameters are possible" + types, "'NumberField'", True)
     known = f.__code__.co_varnames[f.__code__.co_argcount:f.__code__.co_argcount + f.__code__.co_kwonlyargcount]
     types = ", ".join(_ext_type(a) for a in args)
     for p, v in kw.items():
@@ -14068,6 +15479,7 @@ _ARGS_FIRST = {
     "Roots": lambda a: 1 <= len(a) <= 2 and isinstance(a[0], (_sp.Polynomial, _MFFPoly)),
     "Factorization": lambda a: len(a) == 1 and (_int(a[0]) or isinstance(a[0], (_sp.Polynomial, _MFFPoly))),
     "Factorisation": lambda a: len(a) == 1 and (_int(a[0]) or isinstance(a[0], (_sp.Polynomial, _MFFPoly))),
+    "NumberField": lambda a: len(a) == 1 and isinstance(a[0], (_sp.Polynomial, _MFFPoly, MSeq)),
 }
 
 

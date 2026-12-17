@@ -53,7 +53,7 @@ checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 [[package]]
 name = "dashu-base"
 version = "0.6.1"
-source = "git+https://github.com/sagemathinc/dashu?rev=36ff7ad5b9225198bf6a322a70f0947e9376cece#36ff7ad5b9225198bf6a322a70f0947e9376cece"
+source = "git+https://github.com/sagemathinc/dashu?rev=64e453aad193604d80e16cd20a812c31ba982735#64e453aad193604d80e16cd20a812c31ba982735"
 dependencies = [
  "num-modular",
 ]
@@ -61,7 +61,7 @@ dependencies = [
 [[package]]
 name = "dashu-int"
 version = "0.6.2"
-source = "git+https://github.com/sagemathinc/dashu?rev=36ff7ad5b9225198bf6a322a70f0947e9376cece#36ff7ad5b9225198bf6a322a70f0947e9376cece"
+source = "git+https://github.com/sagemathinc/dashu?rev=64e453aad193604d80e16cd20a812c31ba982735#64e453aad193604d80e16cd20a812c31ba982735"
 dependencies = [
  "cfg-if",
  "dashu-base",
@@ -163,6 +163,7 @@ dependencies = [
  "dashu-int",
  "num-integer",
  "num-traits",
+ "sagebrush-ball",
  "sagebrush-bigint",
  "sagebrush-interrupt",
  "sagebrush-par",
@@ -201,6 +202,7 @@ dependencies = [
  "sagebrush-ball",
  "sagebrush-bigint",
  "sagebrush-interrupt",
+ "sagebrush-ledger",
  "sagebrush-poly",
 ]
 

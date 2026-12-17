@@ -55,6 +55,11 @@ const TEX = [
   ["plot-samples-at-units", "\\draw[x=2cm,samples at={1cm,2cm}] plot (\\x,0);", [28.25275, -0.2, 57.1055, 0.2]],
   ["plot-local-shift", "\\draw (0,0) -- (0,0.1); \\draw plot[yshift=1cm] coordinates {(0,0) (1,0)};", [-0.2, -0.2, 28.65274, 28.65274]],
   ["plot-relative", "\\draw (3,2) -- plot coordinates {+(1,0) +(0,1)};", [85.15823, 56.70549, 114.01097, 85.55823]],
+  // (an empty plot: the current point kept, + and ++ after it from the origin (#3587))
+  ["plot-empty-then-rel", "\\draw (0,0) -- (1,0) plot coordinates {} -- +(0,1);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["plot-empty-then-rel-off-origin", "\\draw (2,3) -- (1,1) plot coordinates {} -- +(0,1);", [-0.2, 28.25275, 57.10548, 85.55823]],
+  ["plot-empty-then-rel-endpoint", "\\draw (1,0) -- (2,0) plot coordinates {} -- +(0,1);", [-0.2, -0.2, 57.10548, 28.65274]],
+  ["plot-empty-then-relrel", "\\draw (2,3) -- (1,1) -- plot coordinates {} ++(1,0) -- +(0,1);", [28.25275, -0.2, 57.10548, 85.55823]],
   ["plot-stray-paren-x", "\\draw[domain=1:2,samples=2] plot ({1+2)*\\x},\\x);", [85.15823, 28.25275, 170.91646, 57.10548]],
   ["plot-samples-at-range", "\\draw[samples at={0,0.125,...,0.5}] plot ({8*\\x},0);", [-0.2, -0.2, 114.01097, 0.2]],
   ["thickline", "\\draw[line width=4pt] (0,0) -- (2,0);", [-2.0, -2.0, 58.90549, 2.0]],
@@ -102,6 +107,13 @@ const TEX = [
   ["fillnoline", "\\fill (0,0) rectangle (1,1);", [0.0, 0.0, 28.45274, 28.45274]],
   ["gridcorner", "\\draw[step=1] (0.2,0.2) grid (0.8,0.8);", [5.49046, 5.49046, 28.65274, 28.65274]],
 ];
+// (an empty plot that starts the path leaves no point: a relative point, a curve or a bend after it is said, as master
+//  says it, not drawn from a guess (the review of #16295: TikZ goes on from the origin there; the preview doesn't yet))
+section("empty-plot-first", () => {
+  const said = ["\\draw plot coordinates {} +(1,0) -- +(0,1);", "\\draw plot coordinates {} .. controls +(1,0) and +(0,1) .. +(2,1) (3,3) -- (4,4);", "\\draw plot coordinates {} |- +(1,2);", "\\draw plot coordinates {} -| +(1,2);"]
+    .map((src) => { try { draw(src); return [src, "drawn"]; } catch (e) { return [src, e instanceof TikzError && !/internal/.test(e.message) ? "said" : "INTERNAL " + e.message]; } });
+  check("empty-plot-first-then-relative-said", said.every(([, r]) => r === "said"), said);
+});
 section("tex-boxes", () => {
   const bad = [];
   for (const [name, src, t] of TEX) {
@@ -109,7 +121,7 @@ section("tex-boxes", () => {
     const d = Math.max(...b.map((v, q) => Math.abs(v - t[q])));
     if (!(d <= 0.05)) bad.push([name, b, t, +d.toFixed(3)]);
   }
-  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 57, bad);
+  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 61, bad);
   // (the transform order TeX applies: the last option first. shift then rotate is not rotate then shift)
   const tb = (n) => TEX.find((r) => r[0] === n)[2];
   check("transform-order-pinned", tb("shift-rotate")[1] > 28 && tb("rotate-shift")[1] > 56 && tb("scale-xshift")[0] > 113 && tb("xshift-scale")[0] < 86, null);
@@ -321,7 +333,7 @@ section("bounds", () => {
     "a later variable in a value (2)": "\\foreach \\a/\\b in {" + "\\b".repeat(300) + "/" + "red ".repeat(300).trim() + "} {\\draw[\\a](0,0)--(1,1);}",
     "a later variable in a value (3)": "\\foreach \\a/\\b in {\\b/" + "Z".repeat(100) + "} {" + "\\a ".repeat(10000) + "}",
     "picture text read past its total": "\\foreach \\x in {1,...,9999} {%" + "c".repeat(200000) + "\n}",
-    "a range that never ends": "\\foreach \\a in {1,0,...,5} \\draw (0,0) -- (1,0);",
+    "a range that never ends": "\\foreach \\a in {1,1,...,5} \\draw (0,0) -- (1,0);",
     "a grid past its lines": "\\draw[step=0.001] (0,0) grid (10,10);",
     "a grid step of 0": "\\draw[step=0] (0,0) grid (1,1);",
     "a point too far": "\\draw (0,0) -- (1000000,0);",
@@ -453,9 +465,8 @@ section("engine", () => {
   check("marker-ids-unique-after-edits", a.ok && b.ok && b.defs.length >= 6, { a, b });
 });
 
-// ---- plot (Nov 27 2026): pgfmath's stray ) (TeX Live 2025's pgfmath: (2)^2) is 4.0, 1+2)*3 is 9.0, 2*3)+4 is 10.0),
-//      pgf's curveto handler (pgflibraryplothandlers.code.tex: support points at 0.2775 x tension (0.5) of the neighbours'
-//      difference; the first and last support points the ends themselves), the variable's samples, and what isn't drawn
+// ---- plot: pgfmath's stray ), smooth controls (clean-room corpus coords-three-tdefault), the variable's
+//      samples, and what the preview can't draw
 section("plot", () => {
   // (pgfmath's ^ left to right: 2^3^2 is 64, 2)^3^2 too (TeX Live 2025); \foreach's "..." as pgffor's: {0,0.1,...,1}
   //  is ten items, 0.20001 the third, 1 not reached (TeX Live 2025's own list)

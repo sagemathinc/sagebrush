@@ -149,5 +149,45 @@ if record:
     got = [int(R((n, 3))) for n in (7, -7, 1, -1, 6, -6)]
     assert got == [2, -2, 0, 0, 2, -2] and all(type(v) is int for v in got), got
     print("python floor: after import sagebrush, int(ExactFraction(3, 2)) is %r; int(Rational(-7/3)) is %d" % (int_of(ExactFraction(3, 2)), int(R((-7, 3)))))
+# 6. the Sage preparser's f-string debug fields: before Python 3.12 a field can't reuse its string's quote, yet
+# f'{1j=}' shows the field's text, which must be Sage's (ComplexNumber(0, '1')=) whichever quote the string uses
+# (v0.10.6's floor run: test_preparser_lines printed False on 3.10 and 3.11)
+import importlib.util as _iu
+_spec = _iu.spec_from_file_location("_sb_preparse", os.path.join(HERE, "..", "..", "lib", "sagebrush", "preparse.py"))
+_pp = _iu.module_from_spec(_spec)
+_spec.loader.exec_module(_pp)
+
+
+class _Stubs(dict):
+    # (every name a callable giving its own text, so a field's value shows what was called)
+    def __missing__(self, k):
+        return lambda *a: "%s%r" % (k, a)
+
+
+for _src, _want in [("f'{1j=}'", "ComplexNumber(0, '1')="), ('f"{1j=}"', "ComplexNumber(0, '1')="),
+                     ("f'{1.5=}'", "RealNumber('1.5')="), ("f'{ 1j = }'", " ComplexNumber(0, '1') = "),
+                     ("f'{1j=!s}'", "ComplexNumber(0, '1')="), ("f'{1j=:>4}'", "ComplexNumber(0, '1')="),
+                     # (#5420: a triple-quoted string's field may use ', so it keeps Sage's text)
+                     ("f'''{1j=}'''", "ComplexNumber(0, '1')="), ("rf'''{ 1j = }'''", " ComplexNumber(0, '1') = ")]:
+    _got = eval(compile(_pp.preparse(_src), "<f>", "eval"), _Stubs())
+    assert _got.startswith(_want), (_src, _pp.preparse(_src), _got)
+_both = eval(compile(_pp.preparse("""(f'{1j=}' == f"{1j=}", f'{1.5=}' == f"{1.5=}", f'''{1j=}''' == f"{1j=}")"""),
+                     "<f>", "eval"), _Stubs())
+assert _both == (True,) * 3, _both
+# (a raw '-string stays one literal, as Sage's preparse() writes it, rf'{ComplexNumber(0, "1")=}' before 3.12, a
+# debug field nested in a format spec included, which compiles)
+_raw = _pp.preparse("rf'{1j=}'")
+assert _raw == ("rf'{ComplexNumber(0, \"1\")=}'" if sys.version_info < (3, 12) else "rf'{ComplexNumber(0, '1')=}'"), _raw
+
+
+class _Spec:
+    def __format__(self, spec):
+        return spec
+
+
+if sys.version_info[:2] != (3, 12):  # (3.12 itself can't compile a debug field in a format spec: field 'value')
+    _got = eval(compile(_pp.preparse("rf'{x:{1j=}}'"), "<f>", "eval"), _Stubs(x=_Spec()))
+    assert _got.startswith("ComplexNumber(0, ") and "=\"ComplexNumber(0, " in _got, (_pp.preparse("rf'{x:{1j=}}'"), _got)
+print("python floor: on %d.%d the preparser's f-string debug fields show Sage's text in either quote" % sys.version_info[:2])
 assert sys.version_info[:2] >= FLOOR
 print("python floor: ok")

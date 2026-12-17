@@ -61,6 +61,10 @@ const mf = new Miniflare(convertV4MiniflareOptions({
 const db = await mf.getD1Database("SHARE_DB");
 for (const { path: m } of migrations())
   for (const s of readFileSync(m, "utf8").replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(s).run();
+// (the accounts' plans, through the test entry's plan seam (web/cloud/share/test-plans.ts): DEV's fixed limits for every
+// account (1 GiB, as a deployment with SHARE_DEV "1" gives), until a case sets its own (limitsRow, below))
+await db.prepare("CREATE TABLE test_plans (account_id TEXT PRIMARY KEY, plan TEXT, held INTEGER NOT NULL DEFAULT 0)").run();
+for (const a of [A, B, C, D, E, F, G, H, I]) await db.prepare("INSERT INTO test_plans (account_id, plan) VALUES (?1, ?2)").bind(a, JSON.stringify({ tier: "dev", storage_bytes: 1 << 30, max_file_bytes: 95 * 1024 * 1024, private_links: false })).run();
 const bucket = await mf.getR2Bucket("MIRROR_BUCKET");
 
 const T0 = Date.now();
@@ -479,8 +483,13 @@ lap('S4: bounds');
 
 lap('A2 and S4c');
 // ---- A2 and S4c: the one storage budget
-const limitsRow = (account, storage_bytes) => db.prepare("INSERT INTO limits_cache (account_id, limits, fetched) VALUES (?1, ?2, ?3) ON CONFLICT(account_id) DO UPDATE SET limits = ?2, fetched = ?3")
-  .bind(account, JSON.stringify({ tier: "member", storage_bytes, max_file_bytes: 1 << 20, private_links: false }), Math.floor(Date.now() / 1000)).run();
+// (the account's plan: through the test entry's plan seam for this directory's sharing, and as a fresh limits_cache row
+// for core's sharing (web/share/server.ts, the MIT copy, x-test-core), which still reads its plan there)
+const limitsRow = async (account, storage_bytes) => {
+  const l = JSON.stringify({ tier: "member", storage_bytes, max_file_bytes: 1 << 20, private_links: false });
+  await db.prepare("INSERT INTO test_plans (account_id, plan) VALUES (?1, ?2) ON CONFLICT(account_id) DO UPDATE SET plan = ?2").bind(account, l).run();
+  await db.prepare("INSERT INTO limits_cache (account_id, limits, fetched) VALUES (?1, ?2, ?3) ON CONFLICT(account_id) DO UPDATE SET limits = ?2, fetched = ?3").bind(account, l, Math.floor(Date.now() / 1000)).run();
+};
 const RES = 256 * 1024 + 2072; // (what one append reserves: a segment's cap, sealed)
 async function invariant(p, L, what) {
   const st = await state(p.hash);

@@ -80,6 +80,12 @@ export function route(input) {
   return { name, path };
 }
 
+// The agents host's sagebrush-agent release tarballs: from sagebrush-releases (RELEASES, agent/<file>), a bucket with no
+// expiry kept by scripts/agent-releases.mjs, before the preview bucket, whose 14-day lifecycle expires them (Dec 7 2026:
+// the desktop app's pinned 0.8.16); the preview copy only when the release isn't there. No other host or path reads
+// RELEASES.
+export const AGENT_RELEASE = /^agents\/(sagebrush-agent-\d+\.\d+\.\d+\.tgz)$/;
+
 export default {
   async fetch(request, env) {
     const target = route(request.url);
@@ -89,7 +95,9 @@ export default {
     try {
       // Exact file or a directory index only. Missing API routes never fall back to the app.
       let key = path;
-      let object = await env.PREVIEWS.get(`${name}/${key}`);
+      const release = name === 'agents' && env.RELEASES ? AGENT_RELEASE.exec(path)?.[1] : undefined;
+      let object = release ? await env.RELEASES.get(`agent/${release}`) : null;
+      object ??= await env.PREVIEWS.get(`${name}/${key}`);
       if (!object && !path.split('/').at(-1).includes('.')) {
         key = `${path}/index.html`;
         object = await env.PREVIEWS.get(`${name}/${key}`);

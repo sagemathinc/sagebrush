@@ -170,7 +170,7 @@ pub fn check_part(desc: u64, d: &[u32; DESC_WORDS], pool: Option<&Pool>, id: u64
 /// The solve descriptor (`nd_solve`), u32s at `desc` (4-aligned):
 /// [a, b, ipiv, work, report, n, nrhs, lda, ldb, work_len, arena_lo, arena_hi, mode] (byte addresses; A n x n
 /// with leading dimension lda and B n x nrhs with ldb, f64; ipiv n usizes; work work_len f64s; report
-/// [`REPORT_WORDS`] u32s; mode 1 gesv, 2 MATLAB ([`crate::solve::Mode`]), any other value refused).
+/// [`REPORT_WORDS`] u32s; mode 1 gesv, 2 MATLAB, 3 upper inverse ([`crate::solve::Mode`]), any other value refused).
 pub const SOLVE_DESC_WORDS: usize = 13;
 /// The solve's report: [status, first zero diagonal or pivot column, kernel name address, kernel name length,
 /// structure, rcond's f64 bits low word, high word].
@@ -194,7 +194,7 @@ pub struct SolveJob {
 /// Every boundary rule for a solve, from the descriptor's address and words. All five regions are written, so
 /// each lies in the arena, aligned to its element, above the floor, within memory and at most `max_len` bytes,
 /// and they are pairwise disjoint; the descriptor lies outside the arena and the caller's frame below it; the
-/// layouts are consistent (lda, ldb >= max(n, 1)), the mode is 1 or 2, the work is at least the mode's
+/// layouts are consistent (lda, ldb >= max(n, 1)), the mode is 1, 2 or 3, the work is at least the mode's
 /// `solve_work_len(mode, n, nrhs)`, and every size is computed without overflow.
 pub fn check_solve(desc: u64, d: &[u32; SOLVE_DESC_WORDS], l: &Facts) -> Option<SolveJob> {
     let rd = desc_region_of(desc, SOLVE_DESC_WORDS, l)?;
@@ -202,6 +202,7 @@ pub fn check_solve(desc: u64, d: &[u32; SOLVE_DESC_WORDS], l: &Facts) -> Option<
     let mode = match mode {
         1 => crate::solve::Mode::Gesv,
         2 => crate::solve::Mode::Matlab,
+        3 => crate::solve::Mode::UpperInverse,
         _ => return None,
     };
     let us = core::mem::size_of::<usize>() as u64;
@@ -332,9 +333,9 @@ mod tests {
         refused("ldb < n", 8, 9);
         refused("work one short", 9, g[9] - 1);
         refused("n overflowing", 5, u32::MAX);
-        // (the mode: only 1 (gesv) and 2 (MATLAB); gesv's smaller work is enough for gesv only)
+        // (the mode: only 1 (gesv), 2 (MATLAB) and 3 (upper inverse); gesv's smaller work is enough for gesv only)
         refused("mode 0", 12, 0);
-        refused("mode 3", 12, 3);
+        refused("mode 4", 12, 4);
         refused("mode u32::MAX", 12, u32::MAX);
         let gl = crate::solve::solve_work_len(crate::solve::Mode::Gesv, 10, 2).unwrap() as u32;
         let mut gm = g;

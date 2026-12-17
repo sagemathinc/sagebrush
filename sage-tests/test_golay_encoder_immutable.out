@@ -1,0 +1,16 @@
+Finite Field of size 2 True encoder matrix immutable | True
+Finite Field of size 2 True set encoder entry | ERR ValueError
+Finite Field of size 2 True generator_matrix mutable | True
+Finite Field of size 2 True encoding after mutation | (8, True, True, True)
+Finite Field of size 2 False encoder matrix immutable | True
+Finite Field of size 2 False set encoder entry | ERR ValueError
+Finite Field of size 2 False generator_matrix mutable | True
+Finite Field of size 2 False encoding after mutation | (7, True, True, True)
+Finite Field of size 3 True encoder matrix immutable | True
+Finite Field of size 3 True set encoder entry | ERR ValueError
+Finite Field of size 3 True generator_matrix mutable | True
+Finite Field of size 3 True encoding after mutation | (6, True, True, True)
+Finite Field of size 3 False encoder matrix immutable | True
+Finite Field of size 3 False set encoder entry | ERR ValueError
+Finite Field of size 3 False generator_matrix mutable | True
+Finite Field of size 3 False encoding after mutation | (5, True, True, True)

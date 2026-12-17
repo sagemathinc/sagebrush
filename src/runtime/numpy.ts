@@ -19,7 +19,7 @@ import * as F from "./format";
 import * as Ty from "./types";
 import { PyComplex } from "./complex";
 import { newBuiltinModule } from "./modules";
-import { glibcLog, glibcExp, glibcExp2, glibcLog1p, EXP_TABLES, LOG_TABLES, glibcPow, glibcPowf } from "./libm";
+import { glibcLog, glibcExp, glibcExp2, glibcLog1p, EXP_TABLES, LOG_TABLES, glibcPow, glibcPowf, numpyLogf } from "./libm";
 import { gemmBuffers, wasmUnary, wasmSinCos, wasmSort, wasmArgsort } from "./kernels";
 import { ND_MATMUL_MIN, ndMatmul, useNd } from "./nd";
 import * as FD from "./fdlibm";
@@ -193,9 +193,21 @@ function promote(a: DType, b: DType): DType {
   return a; // int with bool
 }
 
+// The common type of several dtypes, as NumPy's PyArray_PromoteDTypeSequence: not a pairwise fold (int8, uint16
+// and float32 is float32, where (int8 + uint16) + float32 would be float64) but the dtype NumPy numbers last
+// (bool, int8, uint8, ..., uint64, float32, float64, complex64, complex128) promoted with each of the others, then
+// those results promoted together; the same in any order
+const TYPE_NUM = ["bool", "int8", "uint8", "int16", "uint16", "int32", "uint32", "int64", "uint64", "float32", "float64", "complex64", "complex128"];
+function promoteSeq(dts: DType[]): DType {
+  const num = (d: DType) => TYPE_NUM.indexOf(d.name);
+  if (dts.length < 3 || dts.some((d) => num(d) < 0)) return dts.reduce((r, d) => promote(r, d));
+  const main = dts.reduce((m, d) => (num(d) > num(m) ? d : m));
+  return dts.map((d) => promote(main, d)).reduce((r, d) => promote(r, d));
+}
+
 // A Python scalar's dtype and value, if x is one ("weak": it adapts to arrays).
 // (big: a Python int's exact value, when it is a bigint)
-type Weak = { kind: "b" | "i" | "f" | "c"; v: number; im?: number; dt: DType | null; inexact?: boolean; big?: bigint };
+type Weak = { kind: "b" | "i" | "f" | "c"; v: number; im?: number; dt: DType | null; inexact?: boolean; big?: bigint; f32?: number };
 function pyScalar(x: any, exactWide = false): Weak | null {
   if (typeof x === "boolean") return { kind: "b", v: +x, dt: null };
   if (typeof x === "number") return Number.isInteger(x) ? { kind: "i", v: x, dt: null } : { kind: "f", v: x, dt: null };
@@ -214,6 +226,8 @@ function pyScalar(x: any, exactWide = false): Weak | null {
     // does not hold enters no array, refused, never rounded)
     if (s && dt && isWide(dt) && s.inexact && !exactWide) wideRefuse(dt);
     if (s && dt) s.dt = dt;
+    // (a float32 NaN's bits, pyScalarOf's)
+    if (s && (x as any).$f32 !== undefined) s.f32 = (x as any).$f32;
     return s;
   }
   if (x !== null && typeof x === "object" && x.$npscalar !== undefined) {
@@ -302,6 +316,12 @@ const cStrides = (shape: number[]): number[] => {
   }
   return keepExact(st, shape, false, false);
 };
+// (a freshly allocated array's strides: C order, or all 0 when it has no elements, as NumPy's np.empty(0) and
+// np.zeros((0, 3)); a view or a reshape keeps its own)
+const allocStrides = (shape: number[]): number[] => (prod(shape) === 0 ? shape.map(() => 0) : cStrides(shape));
+// (a result NumPy allocates in its final shape, which the runtime made by reshaping its own: a reduction's keepdims
+// result, a matrix product's squeezed one; an empty one gets a fresh array's all-zero strides, not the reshape's)
+const freshResult = (r: NDArray): NDArray => (r.size === 0 && r.ndim ? new NDArray(r.dt, r.data, r.shape.slice(), allocStrides(r.shape)) : r);
 // Strides past 2**53 (an array with no elements can have them: np.zeros(0).reshape((0, d, d)) has d * d) may not be a
 // double's integers: their exact values, in BigInt, are kept on the strides array (its `exact`) for the strides
 // attribute, which refuses a stride past 2**53 without them, never rounding it. f: Fortran order; skipZero: a
@@ -375,6 +395,20 @@ function arrayTooBig(shape: readonly (number | bigint)[], itemsize: number): voi
 export function admitArray(shape: readonly (number | bigint)[], dt: DType, scratch = 0): void {
   // (NumPy's limit of 64 dimensions first, before any storage is asked for; then its dimensions' loop, arrayTooBig)
   if (shape.length > MAX_DIMS) tooManyDims(shape.length);
+  // (the common case in plain numbers, exactly: every dimension a non-negative integer whose nonzero ones' product
+  // in bytes, and the elements' with the scratch, stay below 2**53, within the limits; anything else, its message
+  // included, is the exact BigInt path below)
+  let nz = 1, cnt = 1, plain = true;
+  for (const d of shape) {
+    if (typeof d !== "number" || !Number.isInteger(d) || d < 0) {
+      plain = false;
+      break;
+    }
+    if (d) nz *= d;
+    cnt *= d;
+  }
+  if (plain && nz * dt.itemsize < 2 ** 53 && cnt * dt.itemsize + scratch < 2 ** 53 && cnt <= ARRAY_LIMITS.elements
+    && cnt * dt.itemsize + scratch <= ARRAY_LIMITS.bytes) return;
   arrayTooBig(shape, dt.itemsize);
   let n = 1n;
   for (const d of shape) n *= typeof d === "bigint" ? d : BigInt(d);
@@ -419,8 +453,13 @@ function sizeString(bytes: bigint): string {
 
 export function empty(shape: number[], dt: DType): NDArray {
   admitArray(shape, dt);
+  // (a 1-D array, the common small one: its strides made directly)
+  if (shape.length === 1) {
+    const n = shape[0];
+    return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), [n], [n === 0 ? 0 : 1]);
+  }
   const n = prod(shape);
-  return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), shape.slice(), cStrides(shape));
+  return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), shape.slice(), allocStrides(shape));
 }
 
 // Store a JS number into an array of dtype dt (truncating and wrapping as C does).
@@ -810,12 +849,57 @@ function warnInvalidReduce(): void {
   }
 }
 
+// A float32 array's data as its bits (any other data as it is): copied element by element, a float32 read as a number
+// would quiet a signaling NaN
+function f32Bits(d: any): any {
+  return d instanceof Float32Array ? new Uint32Array(d.buffer, d.byteOffset, d.length) : d;
+}
+// A float or complex array's storage as its raw bits, so a copy through it keeps every bit (a signalling NaN stays
+// signalling: a float32 read as a JS number is quieted): float32 as one Uint32 word an element, float64 as two;
+// [the words, the words an element]. Integer and bool storage holds no NaN, so it is copied as numbers, exactly, as
+// it is (int64 and uint64 in their Float64Array too), one an element
+function rawWords(dt: DType, d: any): [any, number] {
+  if (dt.kind !== "f" && dt.kind !== "c") return [d, 1];
+  if (d instanceof Float32Array) return [new Uint32Array(d.buffer, d.byteOffset, d.length), 1];
+  if (d instanceof Float64Array) return [new Uint32Array(d.buffer, d.byteOffset, 2 * d.length), 2];
+  return [d, 1];
+}
 function assign(out: NDArray, src: NDArray) {
   writable(out);
   // overlapping storage (a[1:] = a[:-1], a[:] = a[::-1]): read from a copy
   if (src.data.buffer === out.data.buffer) src = copy(src);
+  // (a float or complex array into one of its dtype and shape, both C-contiguous: the loop below's element-for-element
+  // copy, as one copy of the buffer)
+  if (src.dt === out.dt && (out.dt.kind === "f" || out.dt.cplx) && src.data.constructor === out.data.constructor
+      && src.size > 0 && src.isC() && out.isC() && src.shape.length === out.shape.length && src.shape.every((d, i) => d === out.shape[i])) {
+    const k = out.dt.cplx ? 2 : 1;
+    out.data.set(src.data.subarray(k * src.offset, k * (src.offset + src.size)), k * out.offset);
+    return;
+  }
   const sb = bstrides(src, out.shape);
-  const od = out.data, sd = src.data;
+  // (float32 into float32 by its bits: a float32 read as a number would quiet a signaling NaN, which NumPy copies as
+  // it is)
+  const same32 = src.dt === out.dt && out.data instanceof Float32Array && src.data instanceof Float32Array;
+  const od = same32 ? f32Bits(out.data) : out.data, sd = same32 ? f32Bits(src.data) : src.data;
+  // (a float array into one of its dtype, in one or two dimensions, any strides (a transposed one's copy): the
+  // general loop's element-for-element copy, without its call per element)
+  if (src.dt === out.dt && out.dt.kind === "f" && !out.dt.cplx && sd.constructor === od.constructor && out.shape.length <= 2) {
+    const os = out.strides, nd = out.shape.length;
+    // (nothing to copy: no walk along a long dimension beside an empty one)
+    if (out.shape.includes(0)) return;
+    if (nd === 1) {
+      for (let i = 0, p = out.offset, q = src.offset; i < out.shape[0]; i++, p += os[0], q += sb[0]) od[p] = sd[q];
+      return;
+    }
+    if (nd === 2) {
+      const [n0, n1] = out.shape;
+      for (let i = 0; i < n0; i++) {
+        let p = out.offset + i * os[0], q = src.offset + i * sb[0];
+        for (let j = 0; j < n1; j++, p += os[1], q += sb[1]) od[p] = sd[q];
+      }
+      return;
+    }
+  }
   if (out.dt.cplx) {
     if (src.dt.cplx) loop2(out.shape, out.strides, out.offset, sb, src.offset, (p, q) => ((od[2 * p] = sd[2 * q]), (od[2 * p + 1] = sd[2 * q + 1])));
     else loop2(out.shape, out.strides, out.offset, sb, src.offset, (p, q) => ((od[2 * p] = sd[q]), (od[2 * p + 1] = 0)));
@@ -869,6 +953,12 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
     const s = x.shape;
     if (depth + s.length > MAX_DIMS) nestedTooDeep();
     for (let i = 0; i < s.length; i++) setDim(shape, depth + i, s[i]);
+    // (its values are leaves at depth + ndim, as a scalar's at depth: an element of another rank beside it, an
+    // array or a scalar, is NumPy's inhomogeneous shape, never broadcast)
+    const end = depth + s.length;
+    if (shape.length > end) inhomogeneous(end, shape);
+    shape.leaf ??= end;
+    if (shape.leaf !== end) inhomogeneous(Math.min(end, shape.leaf), shape);
     kinds.dt = kinds.dt ? promote(kinds.dt, x.dt) : x.dt;
     return;
   }
@@ -960,7 +1050,8 @@ function fill(out: NDArray, x: any) {
       const c = toC(v);
       d[2 * k] = c[0];
       d[2 * k + 1] = c[1];
-    } else d[k] = castNum(dt, toNum(v, dt));
+    } else if (v !== null && typeof v === "object" && v.$f32 !== undefined && d instanceof Float32Array) f32Bits(d)[k] = v.$f32; // (a float32 NaN scalar's bits, pyScalarOf's)
+    else d[k] = castNum(dt, toNum(v, dt));
     k++;
   };
   put(x);
@@ -1370,6 +1461,9 @@ function pyScalarOf(dt: DType, data: any, p: number): any {
     const o = new ctor.$ctor();
     const x = data[p];
     o.$v = dt.kind === "f" ? O.mkfloat(x) : dt.kind === "b" ? (x !== 0 ? 1 : 0) : intOf(x);
+    // (a float32 NaN keeps its bits, as NumPy's scalar holds them: a signaling one read as a number would be quieted;
+    // operand puts them back into a float32 array)
+    if (x !== x && data instanceof Float32Array) o.$f32 = f32Bits(data)[p];
     return o;
   }
   let v: any;
@@ -1378,6 +1472,15 @@ function pyScalarOf(dt: DType, data: any, p: number): any {
   else if (dt.kind === "f") v = O.mkfloat(data[p]);
   else v = intOf(data[p]);
   return ctor ? Obj.callObj(ctor, [v]) : v;
+}
+// (src/jit/rt.ts, the JIT's runtime: compiled code reads and makes arrays and scalars with these)
+export function jitSupport() {
+  return {
+    D,
+    pairwise: (d: any, off: number, n: number, st: number): number => pairwise(d, off, n, st),
+    scalar: (name: string, x: number): any => pyScalarOf(D[name], [x], 0),
+    scalarClass: (name: string): any => scalarCtors[name]?.$ctor,
+  };
 }
 const intOf = (x: number | bigint) => (typeof x === "number" && Number.isSafeInteger(x) ? x : O.normBig(BigInt(x)));
 // (NumPy's limits on a view (broadcast_to's): its iterator's first, the running product of the dimensions, first to
@@ -1798,6 +1901,87 @@ function itemPos(a: { shape: number[]; strides: number[]; offset: number; size: 
   return p;
 }
 
+// A 1-D gather's plain run, out[k] = a[idx[k]] while each index is non-negative and below n: getitem's and
+// strGetitem's fast paths. Each loop sees one pair of storage types only (an int64 index's Float64Array, and int64 or
+// uint64 storage's Float64Array as numbers, float64 storage as its raw words (a Uint32Array, two words an element,
+// rawWords), or a string array's JS array), so its element accesses stay monomorphic, and the loop is kept to the
+// shape V8 compiles tightest (a negative index, which wraps, or one out of bounds ends the run: the caller's general
+// loop goes on from the k returned, m when every element is gathered; Stop polled between runs of 1024 elements, as
+// loop1 polls, outside the inner loop, where a call would halve its speed). n is below 2**31 here.
+function gatherF64(kd: Float64Array, ko: number, ks: number, m: number, ad: Float64Array, ao: number, as: number, n: number, od: Float64Array): number {
+  for (let k0 = 0; k0 < m; k0 += 1024) {
+    const e = Math.min(m, k0 + 1024);
+    for (let k = k0; k < e; k++) {
+      const raw = kd[ko + k * ks];
+      if (raw >= 0 && raw < n) od[k] = ad[ao + (raw | 0) * as];
+      else return k;
+    }
+    O.pollInterrupt();
+  }
+  return m;
+}
+function gatherW2(kd: Float64Array, ko: number, ks: number, m: number, ad: Uint32Array, ao: number, as: number, n: number, od: Uint32Array): number {
+  for (let k0 = 0; k0 < m; k0 += 1024) {
+    const e = Math.min(m, k0 + 1024);
+    for (let k = k0; k < e; k++) {
+      const raw = kd[ko + k * ks];
+      if (raw >= 0 && raw < n) {
+        const q = 2 * (ao + (raw | 0) * as);
+        od[2 * k] = ad[q];
+        od[2 * k + 1] = ad[q + 1];
+      } else return k;
+    }
+    O.pollInterrupt();
+  }
+  return m;
+}
+function gatherStr(kd: Float64Array, ko: number, ks: number, m: number, ad: string[], ao: number, as: number, n: number, od: string[]): number {
+  for (let k0 = 0; k0 < m; k0 += 1024) {
+    const e = Math.min(m, k0 + 1024);
+    for (let k = k0; k < e; k++) {
+      const raw = kd[ko + k * ks];
+      if (raw >= 0 && raw < n) od[k] = ad[ao + (raw | 0) * as];
+      else return k;
+    }
+    O.pollInterrupt();
+  }
+  return m;
+}
+
+// a[idx] for choice's draws: a 1-D array (real numeric or string) and indices already in [0, n), in a Float64Array
+// that may be a scratch buffer; the output, of the given shape (idx's length of elements), admitted before it is made
+export function take1d(a: NDArray | StrArray, kd: Float64Array, shape: number[]): NDArray | StrArray {
+  const m = kd.length, n = a.shape[0], ao = a.offset, as = a.strides[0];
+  if (a instanceof StrArray) {
+    admitArray(shape, a.dt as unknown as DType);
+    const od: string[] = new Array(m), ad = a.data;
+    for (let k = n < 2 ** 31 ? gatherStr(kd, 0, 1, m, ad, ao, as, n, od) : 0; k < m; k++) od[k] = ad[ao + kd[k] * as];
+    O.pollInterrupt();
+    return new StrArray(a.dt, od, shape.slice(), allocStrides(shape));
+  }
+  // (float values copied as their raw bits, integers and bools as numbers: rawWords)
+  const out = empty(shape, a.dt), [od, w] = rawWords(a.dt, out.data), [ad] = rawWords(a.dt, a.data);
+  if (w === 1 && ad instanceof Float64Array && n < 2 ** 31) {
+    for (let k = gatherF64(kd, 0, 1, m, ad, ao, as, n, od); k < m; k++) od[k] = ad[ao + kd[k] * as];
+  } else if (w === 2) {
+    for (let k = n < 2 ** 31 ? gatherW2(kd, 0, 1, m, ad, ao, as, n, od) : 0; k < m; k++) {
+      const q = 2 * (ao + kd[k] * as);
+      od[2 * k] = ad[q];
+      od[2 * k + 1] = ad[q + 1];
+    }
+  } else {
+    // (Stop polled every 1,024 elements, as the gathers above poll)
+    for (let k0 = 0; k0 < m; k0 += 1024) {
+      const e = Math.min(m, k0 + 1024);
+      for (let k = k0; k < e; k++) od[k] = ad[ao + kd[k] * as];
+      O.pollInterrupt();
+    }
+  }
+  // (and once the output is made, whatever its length, as base's gather polls: a Stop never left pending)
+  O.pollInterrupt();
+  return out;
+}
+
 function getitem(a: NDArray, key: any): any {
   // a[i] on a 1-D array
   if (typeof key === "number" && a.ndim === 1 && Number.isInteger(key)) {
@@ -1805,14 +1989,41 @@ function getitem(a: NDArray, key: any): any {
     const i = key < 0 ? key + n : key;
     if (i >= 0 && i < n) return pyScalarOf(a.dt, a.data, a.offset + i * a.strides[0]);
   }
+  // a[idx] on a 1-D array with an integer index array (a resampling loop's gather): each index wrapped once and
+  // bounded, with resolveIndex's error, the values copied as their raw bits (rawWords)
+  if (key instanceof NDArray && a.ndim === 1 && key.dt.isInt && key.dt.name !== "uint64" && !a.dt.cplx
+      && a.shape[0] <= Number.MAX_SAFE_INTEGER && key.size > 0 && (key.ndim === 1 || key.isC())) {
+    const n = a.shape[0], kd = key.data, [ad, w] = rawWords(a.dt, a.data), ao = a.offset, as = a.strides[0];
+    const out = empty(key.shape.slice(), a.dt), [od] = rawWords(a.dt, out.data);
+    // (a 1-D index read through its stride, a C-ordered one in order; Stop polled every 1024 elements, as loop1)
+    // (the count read once: size is a getter, a product over the shape, too dear to run every element)
+    const ks = key.ndim === 1 ? key.strides[0] : 1, m = out.data.length;
+    O.pollInterrupt();
+    // (an int64 index into 64-bit integer storage (numbers) or float64 storage (raw words), the common pairs: the
+    // run loop first)
+    const k0 = !(kd instanceof Float64Array) || n >= 2 ** 31 ? 0 : w === 2 ? gatherW2(kd, key.offset, ks, m, ad, ao, as, n, od)
+      : ad instanceof Float64Array ? gatherF64(kd, key.offset, ks, m, ad, ao, as, n, od) : 0;
+    for (let k = k0, p = key.offset + k0 * ks; k < m; k++, p += ks) {
+      const raw = kd[p], v = raw < 0 ? raw + n : raw;
+      if (v < 0 || v >= n) raise(T.IndexError, `index ${raw} is out of bounds for axis 0 with size ${n}`);
+      if (w === 2) {
+        const q = 2 * (ao + v * as);
+        od[2 * k] = ad[q];
+        od[2 * k + 1] = ad[q + 1];
+      } else od[k] = ad[ao + v * as];
+      if (((k + 1) & 1023) === 0) O.pollInterrupt();
+    }
+    return out;
+  }
   // a[mask] with a boolean mask of a's shape
   if (key instanceof NDArray && key.dt.kind === "b" && key.ndim === a.ndim && key.shape.every((v, i) => v === a.shape[i]) && !a.dt.cplx) {
-    const ad = a.data, kd = key.data;
+    // (float32 by its bits, as assign's)
+    const ad = f32Bits(a.data), kd = key.data;
     if (a.isC() && key.isC()) {
       const n = a.size, ao = a.offset, ko = key.offset;
       let cnt = 0;
       for (let i = 0; i < n; i++) if (kd[ko + i]) cnt++;
-      const res = empty([cnt], a.dt), rd = res.data;
+      const res = empty([cnt], a.dt), rd = f32Bits(res.data);
       for (let i = 0, j = 0; i < n; i++) if (kd[ko + i]) rd[j++] = ad[ao + i];
       return res;
     }
@@ -1821,7 +2032,7 @@ function getitem(a: NDArray, key: any): any {
       if (kd[q]) vals.push(ad[p]);
     });
     const res = empty([vals.length], a.dt);
-    res.data.set(vals);
+    f32Bits(res.data).set(vals);
     return res;
   }
   const r = resolveIndex(a, key);
@@ -1830,7 +2041,8 @@ function getitem(a: NDArray, key: any): any {
     return v.ndim === 0 ? pyScalarOf(v.dt, v.data, v.offset) : v;
   }
   const out = empty(r.shape, a.dt);
-  const od = out.data, ad = a.data;
+  // (float32 by its bits, as assign's)
+  const od = f32Bits(out.data), ad = f32Bits(a.data);
   if (a.dt.cplx) r.offsets.forEach((p, k) => ((od[2 * k] = ad[2 * p]), (od[2 * k + 1] = ad[2 * p + 1])));
   else r.offsets.forEach((p, k) => (od[k] = ad[p]));
   return out;
@@ -1838,6 +2050,17 @@ function getitem(a: NDArray, key: any): any {
 
 function setitem(a: NDArray, key: any, value: any) {
   writable(a);
+  // (a[i] = x on a 1-D float64 array, x a Python or NumPy float or a small Python int: one store, as the general
+  // path's cast gives it)
+  if (typeof key === "number" && Number.isInteger(key) && a.ndim === 1 && a.dt === D.float64
+      && (typeof value === "number" || (value instanceof Obj.FloatBox && Obj.typeOf(value) === T.float)
+        || (scalarCtors.float64 !== undefined && Obj.typeOf(value) === scalarCtors.float64))) {
+    const n = a.shape[0], i = key < 0 ? key + n : key;
+    if (i >= 0 && i < n) {
+      a.data[a.offset + i * a.strides[0]] = toNum(value, D.float64);
+      return;
+    }
+  }
   const r = resolveIndex(a, key);
   // (a Python or NumPy float into an integer array as NumPy packs it, by int(), #2149: toNum's checks; a sequence
   // stays an array, cast)
@@ -1847,7 +2070,8 @@ function setitem(a: NDArray, key: any, value: any) {
   if ("view" in r) return assign(r.view, src);
   const tmp = empty(r.shape, a.dt);
   assign(tmp, src);
-  const ad = a.data, td = tmp.data;
+  // (float32 by its bits, as assign's)
+  const ad = f32Bits(a.data), td = f32Bits(tmp.data);
   if (a.dt.cplx) r.offsets.forEach((p, k) => ((ad[2 * p] = td[2 * k]), (ad[2 * p + 1] = td[2 * k + 1])));
   else r.offsets.forEach((p, k) => (ad[p] = td[k]));
 }
@@ -1945,9 +2169,12 @@ function reshapeCheck(shape: readonly number[], itemsize: number, dims: readonly
 }
 // (checked: the shape is reshapeCheck's, its unknown dimension solved and its size matched exactly, so the size is not
 // compared again here in doubles, which round past 2**53)
-function reshapeNp(a: NDArray, shape: number[], order: string, copyMode: number, copyC: (x: NDArray) => NDArray = (x) => copy(x), checked = false): NDArray {
+// asked: the dimensions as given, before the unknown one was solved; NumPy compares those with the array's, so an array
+// reshaped with -1 into its own shape gets reshape's strides, not its own: np.empty(0).reshape(-1) has (8,), not its
+// own (0,), and np.zeros((4, 3))[::2, :1].reshape(2, -1) has (48, 48), not (48, 8)
+function reshapeNp(a: NDArray, shape: number[], order: string, copyMode: number, copyC: (x: NDArray) => NDArray = (x) => copy(x), checked = false, asked: bigint[] | null = null): NDArray {
   const f = order === "F";
-  if (copyMode !== 1 && shape.length === a.ndim && shape.every((d, i) => d === a.shape[i]))
+  if (copyMode !== 1 && shape.length === a.ndim && shape.every((d, i) => d === a.shape[i]) && !asked?.some((d) => d < 0n))
     return viewOf(new NDArray(a.dt, a.data, a.shape.slice(), keepStrides(a.strides), a.offset, a.base ?? a), a);
   const n = a.size, dims = shape.slice();
   if (!checked) {
@@ -1999,6 +2226,17 @@ function transpose(a: NDArray, axes: number[] | null): NDArray {
   return viewOf(new NDArray(a.dt, a.data, norm.map((i) => a.shape[i]), st, a.offset, a.base ?? a), a);
 }
 
+// (einsum's repeated index, as NumPy's: axes i and j of equal length joined into one, last, of stride
+// strides[i] + strides[j]; a view, read-only where the array is; exact strides kept past 2**53)
+function diagView(a: NDArray, i: number, j: number): NDArray {
+  const keep = a.shape.map((_, d) => d).filter((d) => d !== i && d !== j);
+  const ex = exStrides(a);
+  let st: number[];
+  if (ex === null) st = keep.map((d) => a.strides[d]).concat([a.strides[i] + a.strides[j]]);
+  else st = fromExact(keep.map((d) => ex[d]).concat([ex[i] + ex[j]]));
+  return viewOf(new NDArray(a.dt, a.data, keep.map((d) => a.shape[d]).concat([a.shape[i]]), st, a.offset, a.base ?? a), a);
+}
+
 // ------------------------------------------------------------------ elementwise operations
 
 type Bin = (x: number, y: number) => number;
@@ -2047,8 +2285,9 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   floor_divide: { f: (x, y) => fdivmod(x, y)[0], int: (x, y) => (y === 0 ? 0 : Math.floor(x / y)) },
   remainder: { f: (x, y) => fdivmod(x, y)[1], int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
   power: { f: glibcPow, c: cpow, int: ipow },
-  maximum: { f: (x, y) => (x !== x || y !== y ? NaN : Math.max(x, y)), c: cmaxmin(true, false) },
-  minimum: { f: (x, y) => (x !== x || y !== y ? NaN : Math.min(x, y)), c: cmaxmin(false, false) },
+  // (maximum and minimum give the NaN operand itself, its sign kept, the first's if both are NaN, as NumPy's loops)
+  maximum: { f: (x, y) => (x !== x ? x : y !== y ? y : Math.max(x, y)), c: cmaxmin(true, false) },
+  minimum: { f: (x, y) => (x !== x ? x : y !== y ? y : Math.min(x, y)), c: cmaxmin(false, false) },
   fmax: { f: (x, y) => (x !== x ? y : y !== y ? x : Math.max(x, y)), c: cmaxmin(true, true) },
   fmin: { f: (x, y) => (x !== x ? y : y !== y ? x : Math.min(x, y)), c: cmaxmin(false, true) },
   arctan2: { f: CR.atan2, out: "float" },
@@ -2086,37 +2325,484 @@ function cdiv(a: number, b: number, c: number, d: number): [number, number] {
 }
 // NumPy's cmul: the product as written, no fused multiply-add
 const cmul = (ar: number, ai: number, br: number, bi: number): [number, number] => [ar * br - ai * bi, ar * bi + ai * br];
+// The same in float32, each operation rounded to it, as NumPy's complex64 scalar math computes them (its scalar
+// division calls the CFLOAT divide loop, its product and integer powers nc_prod and nc_pow in float): the
+// double-precision formula rounded once to complex64 differed in the last bits (0.5 / np.complex64(3+2j) is
+// 0.11538461-0.07692307j in NumPy; once rounded it was 0.11538462-0.07692308j; f32 is Math.fround, below)
+function cdiv32(a: number, b: number, c: number, d: number): [number, number] {
+  const ac = Math.abs(c), ad = Math.abs(d);
+  if (ac >= ad) {
+    if (ac === 0 && ad === 0) return [f32(a / ac), f32(b / ad)];
+    const rat = f32(d / c), scl = f32(1 / f32(c + f32(d * rat)));
+    return [f32(f32(a + f32(b * rat)) * scl), f32(f32(b - f32(a * rat)) * scl)];
+  }
+  const rat = f32(c / d), scl = f32(1 / f32(d + f32(c * rat)));
+  return [f32(f32(f32(a * rat) + b) * scl), f32(f32(f32(b * rat) - a) * scl)];
+}
+const cmul32 = (ar: number, ai: number, br: number, bi: number): [number, number] =>
+  [f32(f32(ar * br) - f32(ai * bi)), f32(f32(ar * bi) + f32(ai * br))];
+// x + y rounded once to float, for x the exact product of two floats (48 bits, exact in double) and y a float: the
+// sum in double (s + e exactly, TwoSum) is rounded to float correctly where s lies exactly halfway between two
+// floats and e, the part a double could not hold, decides the side (elsewhere rounding s is rounding s + e)
+function fusedSum32(x: number, y: number): number {
+  const [s, e] = twoSum(x, y);
+  const fs = f32(s);
+  if (e === 0 || !Number.isFinite(s) || fs === s) return fs;
+  const r = s - fs, g = fs + 2 * r;
+  if (f32(g) !== g) return fs;
+  return (e > 0) === (r > 0) ? g : fs;
+}
+// complex64 products as NumPy 2.5.1's multiply loop computes them on x86-64 with FMA (its ufunc, np.multiply of two
+// scalars included; the operator is cmul32): each part one fused multiply-add of the first product onto the second,
+// rounded to float, re = fma(ar, br, -(ai bi)), im = fma(ar, bi, ai br). Bit for bit NumPy's on 200,000 random
+// products with parts from 1e-25 to 1e25; np.multiply(np.complex64(1e20+1e20j), same) is -inf+inf j (1e40 - inf).
+const cmulFused32 = (ar: number, ai: number, br: number, bi: number): [number, number] =>
+  [fusedSum32(ar * br, -f32(ai * bi)), fusedSum32(ar * bi, f32(ai * br))];
+// The complex64 multiply loop's kernel by the operands' and the output's layout, as NumPy 2.5.1 on x86-64 with FMA was
+// observed to choose (1,500 random layouts of 1 to 3 dimensions, and 1-d lengths 1 to 64 with forward, reversed,
+// strided and scalar inputs into a fresh, forward, reversed or strided out=, each classified by which formula gave
+// every element). One-dimensional, n elements, strides sa and sb of the inputs (0 broadcast) and so of the output:
+// for n >= 2 with none of the three positive, all three negated first (a reversed out= with reversed inputs is read
+// forward); then fused (cmulFused32) where neither input's stride is negative and, for n = 1, the output's isn't
+// either, else each operation rounded to float (cmul32). np.multiply(a, a[::-1]) for a = np.full(3, 1e19+1e19j,
+// np.complex64) is 1.9999999e38j, for 1e20+1e20j nan+inf j; np.multiply(a[::-1], a[::-1], out=o[::-1]) for a of
+// 2^64+2^62 j is 3.1901472e38+1.7014118e38j (fused; rounded per operation, 2^128 would overflow). More dimensions:
+// fused where no stride is negative, inputs and output; else, a layout NumPy computes one way or the other, the
+// double formula rounded once, as before. The output is out= (or an in-place operator's array) where there is one,
+// its layout given by mulOutHint when the result is stored into it afterwards. A where= mask (mulMaskHint) is one
+// more 1-d operand of the loop, as NumPy's was observed (lengths 1 to 16, five input layouts, four masks, out=
+// fresh, forward and reversed): its stride (0 for a scalar mask) must also not be positive for the flip, and a
+// masked length-1 product is rounded per operation; so np.multiply(a[::-1], a[::-1], out=o[::-1], where=[True,
+// False, True]) for a of 1e19+1e19j gives 1.9999999e38j (the list mask is forward: no flip). With more dimensions the
+// mask changed nothing observed.
+let mulOutHint: NDArray | null = null, mulMaskHint: NDArray | null = null;
+function c64MultiplyKernel(a: NDArray, b: NDArray, res: NDArray, shape: number[]): CBin {
+  const hint = mulOutHint;
+  const out = hint !== null && hint.ndim === shape.length && hint.shape.every((v, i) => v === shape[i]) ? hint : res;
+  let k: ((ar: number, ai: number, br: number, bi: number) => [number, number]) | null;
+  if (shape.length === 1) {
+    const n = shape[0];
+    // (n = 1: the strides as they are, NumPy's for a length-1 view too; else broadcast, 0 for a length-1 input)
+    const st = (x: NDArray) => (x.ndim === 0 ? 0 : n === 1 ? x.strides[0] : bstrides(x, shape)[0]);
+    const m = mulMaskHint;
+    let sa = st(a), sb = st(b), so = out.strides[0];
+    const sm = m === null ? 0 : st(m);
+    if (n >= 2 && sa <= 0 && sb <= 0 && so <= 0 && sm <= 0) [sa, sb, so] = [-sa, -sb, -so];
+    k = sa >= 0 && sb >= 0 && (n >= 2 || (so >= 0 && m === null)) ? cmulFused32 : cmul32;
+  } else {
+    const neg = (x: NDArray) => x.strides.some((s) => s < 0);
+    k = !neg(a) && !neg(b) && !neg(out) ? cmulFused32 : null;
+  }
+  if (k === null) return BIN.multiply.c!;
+  const kk = k;
+  return (p, q, u, v) => kk(f32(p), f32(q), f32(u), f32(v));
+}
+// cmul for complex64 arrays: NumPy's single-precision multiply loop (and square, and power 2) on hosts with fused
+// multiply-add (its reference build, x86-64 v3): re = fma(ar, br, -round(ai bi)), im = fma(ar, bi, round(ai br)),
+// each rounded once (fma32, below)
+function cmul32fma(ar: number, ai: number, br: number, bi: number): [number, number] {
+  const f = Math.fround;
+  ar = f(ar), ai = f(ai), br = f(br), bi = f(bi);
+  return [fma32(ar, br, -f(ai * bi)), fma32(ar, bi, f(ai * br))];
+}
 // a ** b as NumPy's npy_cpow (npymath/npy_math_complex.c.src): 0 ** b is 0
 // for b with a positive real part, else NaN; an integer exponent below 100
 // in magnitude by its unrolled 1, 2 and 3 (which keep infinities and signed
 // zeros: no product with 1 + 0j), else binary powering from 1 with cmul,
 // and Smith's cdiv for a negative one
-function cpow(a: number, b: number, c: number, d: number): [number, number] {
+function cpow(a: number, b: number, c: number, d: number, mul = cmul, div = cdiv, single = false): [number, number] {
   if (c === 0 && d === 0) return [1, 0];
   if (a === 0 && b === 0) return c > 0 ? [0, 0] : [NaN, NaN];
   if (d === 0 && Number.isInteger(c) && c > -100 && c < 100) {
     if (c === 1) return [a, b];
-    if (c === 2) return cmul(a, b, a, b);
+    if (c === 2) return mul(a, b, a, b);
     if (c === 3) {
-      const [sr, si] = cmul(a, b, a, b);
-      return cmul(a, b, sr, si);
+      const [sr, si] = mul(a, b, a, b);
+      return mul(a, b, sr, si);
     }
     let n = Math.abs(c), mask = 1, rr = 1, ri = 0, pr = a, pi = b;
     for (;;) {
-      if (n & mask) [rr, ri] = cmul(rr, ri, pr, pi);
+      if (n & mask) [rr, ri] = mul(rr, ri, pr, pi);
       mask <<= 1;
       if (n < mask) break;
-      [pr, pi] = cmul(pr, pi, pr, pi);
+      [pr, pi] = mul(pr, pi, pr, pi);
     }
-    return c < 0 ? cdiv(1, 0, rr, ri) : [rr, ri];
+    return c < 0 ? div(1, 0, rr, ri) : [rr, ri];
   }
-  // (other exponents: NumPy calls the C library's cpow, glibc's on Linux,
-  // which is not ported here; this agrees with it but for the last bit or
-  // so of some results)
-  const logr = glibcLog(FD.v8hypot(a, b)), th = FD.atan2(b, a);
-  const mr = glibcExp(c * logr - d * th), ang = d * logr + c * th;
-  return [mr * FD.cos(ang), mr * FD.sin(ang)];
+  return cpowGeneral(a, b, c, d, single);
 }
+// (a + ib) ** (c + id) for an exponent other than an integer below 100 in magnitude, a base not 0, as C11 G.6.4.1
+// notes cpow may be computed: cexp(w * clog z), w = c + id, in up to three evaluations:
+// - the fast one, in double whatever the dtype, for a finite base and an exponent whose parts are below 2^100
+//   (complex64) or 2^960 (complex128): log|z| (clogRealPart near the unit circle, where the plain formula would
+//   cancel; log(a^2 + b^2) / 2 elsewhere for complex128), arg z = atan2(b, a), the products c log|z| - d arg z and
+//   c arg z + d log|z| error-free (x = xh + xl, y = yh + yl), then e^xh (cos yh + i sin yh) with xl and yl as
+//   first-order corrections, rounded once to float for complex64. Taken where xh keeps the result finite and nonzero
+//   or nearly (complex64: -110 < xh < 95, float's range being e^-103.3 .. e^88.7; complex128: -708 < xh < 709) and
+//   |yh| < 2^40. Its error is a few double roundings plus log z's (an ulp of log|z| and of arg z, times |w|): for
+//   complex64 the correctly rounded float but within about |w log z| 2^-29 of a float ulp of a midpoint (every row of
+//   a 14,928-row grid; NumPy 2.5.1 rounds w log z to float, 1.1e6 ulps at most there: np.complex64(1+1j) ** 100,
+//   exactly -2^50, is -1.1259011e+15-1.655428e+09j in NumPy, -1.1258999e+15+3.4470742j here);
+// - complex128's accurate one, where a part's error bound in ulps, |w| |log z| / |cos y| (or / |sin y|), passes
+//   2^14 (a part small beside the other, its relative error amplified): cpowAccurate, from log z in double-double;
+// - the first evaluation (cpowFirst), the formula as written in the result's precision, for everything else: clog z
+//   = log|z| + i arg z (C11 G.6.3.2: an infinite part makes log|z| +inf, a NaN part with no infinite one NaN; arg z
+//   is atan2(b, a), correctly rounded, whose C special values give G.6.3.2's imaginary parts); log|z| for complex64
+//   the correctly rounded float, for complex128 clogRealPart's double where |z|^2 is in [1/2, 2] and log(hypot(a,
+//   b)) elsewhere; each part rounded to float for complex64; the product by C11 G.5.1's multiplication, each
+//   operation rounded likewise, so that a complex64 product past float's range is infinite (and inf - inf NaN); then
+//   cexp, G.6.3.1's special values for a non-finite product. It gives every result that is NaN or infinite or zero
+//   by far, and any whose angle is too large to mean anything: their classes and signs. Where that angle is past
+//   double precision, its bits (and so the signs) follow log|z|'s last bit: on 2,000 random bases with |z| in
+//   [0.05, 20] and six exponents of parts 1e38 and 1.7e38, NumPy 2.5.1's signs were this log|z|'s on 97% (the
+//   correctly rounded log|z|'s on 83%, log(hypot)'s alone on 93%).
+// Where the fast or accurate result's part rounds to zero it is the first evaluation's part instead (a zero's sign,
+// or, where the exact part is 0 or far below the other, NumPy's tiny nonzero rounding residue: (0.5+0.5j) ** 100.0
+// in complex64 is -2^-50 exactly, NumPy's imaginary part -1.3e-21), so that the result's class is NumPy's. On the
+// real axis (b = +-0) arg z is the double nearest 0 or +-pi (a half-integer power of a negative real is tiny, not 0,
+// in its real part, as in NumPy's).
+function cpowGeneral(a: number, b: number, c: number, d: number, single: boolean): [number, number] {
+  const lim = single ? 2 ** 100 : 2 ** 960;
+  if (!(Number.isFinite(a) && Number.isFinite(b) && Math.abs(c) < lim && Math.abs(d) < lim)) return cpowFirst(a, b, c, d, single);
+  let lr: number;
+  if (single) lr = clogRealPart(a, b, true);
+  else {
+    const s = a * a + b * b;
+    lr = s > 2 ** -1000 && s < 2 ** 1000 && (s < 0.5 || s > 2) ? glibcLog(s) / 2 : clogRealPart(a, b, false);
+  }
+  const li = FD.atan2(b, a);
+  const [ph, pl] = twoProd(c, lr), [qh, ql] = twoProd(d, li), [uh, ul] = twoProd(c, li), [vh, vl] = twoProd(d, lr);
+  const [xh, xe] = twoSum(ph, -qh), [yh, ye] = twoSum(uh, vh);
+  const xl = xe + (pl - ql), yl = ye + (ul + vl);
+  if (!(xh > (single ? -110 : -760) && xh < (single ? 95 : 760) && Math.abs(yh) < 2 ** 40)) return cpowFirst(a, b, c, d, single);
+  // (complex128 past e^+-700: e^x = 2^k e^t, t = x - k log 2 in [-0.35, 0.35], k log 2 subtracted in two pieces
+  // (k LN2_HI exact, its rounding error kept by TwoSum and moved to xl), and the result scaled by 2^k last, in two
+  // exact factors, so that neither e^x's overflow nor its underflow is an intermediate one: |z| near the largest
+  // double has log|z| up to 710.1, and (1.7e308+1.7e308j) ** (1+1j) is about 7.2e307+8.3e307j)
+  let k = 0, t = xh, tl = xl;
+  if (xh > 700 || xh < -700) {
+    k = Math.round(xh / Math.LN2);
+    const [th, te] = twoSum(xh, -k * LN2_HI);
+    t = th;
+    tl = xl + (te - k * LN2_LO);
+  }
+  const e = glibcExp(t), co = FD.cos(yh), si = FD.sin(yh);
+  // (complex128: a part whose error bound in ulps, |w| |log z| / |cos y| or / |sin y|, passes 2^14 is recomputed
+  // from log z in double-double; 2^14, not lower, keeps the cost within 1.3x the plain formula's on bench/cpow)
+  if (!single && (Math.abs(c) + Math.abs(d)) * (Math.abs(lr) + Math.abs(li)) > 2 ** 14 * Math.min(Math.abs(co), Math.abs(si))) {
+    return cpowAccurate(a, b, c, d);
+  }
+  let re = e * (co + (tl * co - yl * si)), im = e * (si + (tl * si + yl * co));
+  if (k !== 0) {
+    const s1 = 2 ** (k - (k >> 1)), s2 = 2 ** (k >> 1);
+    re = re * s1 * s2;
+    im = im * s1 * s2;
+  }
+  if (single) {
+    re = f32(re);
+    im = f32(im);
+  }
+  if (re === 0 || im === 0) {
+    const [fr, fi] = cpowFirst(a, b, c, d, single);
+    if (re === 0 && Number.isFinite(fr)) re = fr;
+    if (im === 0 && Number.isFinite(fi)) im = fi;
+  }
+  return [re, im];
+}
+// complex128's accurate evaluation (above): log z in double-double (clogDD), the products error-free, e^x = 2^k
+// (1 + expm1(t)) in double-double, cos and sin of y = yh + yl to first order in yl.
+function cpowAccurate(a: number, b: number, c: number, d: number): [number, number] {
+  const [lh, ll, ah, al] = clogDD(a, b);
+  const [xh, xl] = distill([...twoProd(c, lh), c * ll, ...twoProd(-d, ah), -d * al]);
+  const [yh, yl] = distill([...twoProd(c, ah), c * al, ...twoProd(d, lh), d * ll]);
+  const k = Math.round(xh / Math.LN2);
+  const [th, tl] = twoSum(xh - k * LN2_HI, xl - k * LN2_LO);
+  const [mh, ml] = expm1DD(th, tl);
+  const [eh, el] = twoSum(1, mh);
+  const e1 = el + ml, s1 = 2 ** (k - (k >> 1)), s2 = 2 ** (k >> 1);
+  const times = (v: number) => {
+    const [p, q] = twoProd(eh, v);
+    return (p + (q + e1 * v)) * s1 * s2;
+  };
+  const co = CR.cos(yh), si = CR.sin(yh);
+  let re = times(co - yl * si), im = times(si + yl * co);
+  if (re === 0 || im === 0) {
+    const [fr, fi] = cpowFirst(a, b, c, d, false);
+    if (re === 0 && Number.isFinite(fr)) re = fr;
+    if (im === 0 && Number.isFinite(fi)) im = fi;
+  }
+  return [re, im];
+}
+// The first evaluation (above): the formula as written in the result's precision, its special values C11's.
+function cpowFirst(a: number, b: number, c: number, d: number, single: boolean): [number, number] {
+  const r = single ? f32 : (v: number) => v;
+  const isInf = (v: number) => v === Infinity || v === -Infinity;
+  let lr = isInf(a) || isInf(b) ? Infinity : NaN;
+  if (Number.isFinite(a) && Number.isFinite(b)) {
+    const s = a * a + b * b;
+    const h = single || (s >= 0.5 && s <= 2) ? 0 : CR.hypot(a, b);
+    // (complex128: hypot overflows past the largest double, |z| up to its sqrt(2) times, and is subnormal, so
+    // short of precision, below 2^-1022; clogRealPart scales the parts instead)
+    lr = h === 0 || h === Infinity || h < 2 ** -1022 ? clogRealPart(a, b, single) : glibcLog(h);
+  }
+  const [pr, pi] = cmulAnnexG(c, d, r(lr), r(CR.atan2(b, a)), r);
+  if (!Number.isFinite(pr) || !Number.isFinite(pi)) {
+    const [x, y] = cexpNonFinite(pr, pi);
+    return [r(x), r(y)];
+  }
+  return single ? cexpFinite32(pr, pi) : cexp(pr, pi);
+}
+
+// ---- double-double pieces for cpowAccurate (a value h + l, |l| <= ulp(h); about 2^-104 relative)
+const fastTwoSum = (p: number, q: number): [number, number] => {
+  const s = p + q;
+  return [s, q - (s - p)];
+};
+// (h + l)(u + v), and (h + l) / n for a small integer n
+function ddMul(h: number, l: number, u: number, v: number): [number, number] {
+  const [p, e] = twoProd(h, u);
+  return fastTwoSum(p, e + (h * v + l * u));
+}
+function ddDivInt(h: number, l: number, n: number): [number, number] {
+  const q = h / n, [p, e] = twoProd(q, n);
+  return fastTwoSum(q, (h - p - e + l) / n);
+}
+// expm1(h + l) for |h + l| <= 0.36: its Taylor series t + t^2/2! + ... to t^24/24! (the next term below 2^-110
+// relative), in Horner's form t (1 + t/2 (1 + t/3 (...))), in double-double
+function expm1DD(h: number, l: number): [number, number] {
+  let qh = 1, ql = 0;
+  for (let n = 24; n >= 2; n--) {
+    [qh, ql] = ddDivInt(...ddMul(h, l, qh, ql), n);
+    [qh, ql] = ddAdd(1, 0, qh, ql);
+  }
+  return ddMul(h, l, qh, ql);
+}
+// sin and cos of h + l for |h + l| <= pi/4 + 2^-50: their Taylor series to the 29th and 28th powers (the next terms
+// below 2^-110 relative), Horner's form in t^2, in double-double
+function sinCosDD(h: number, l: number): [number, number, number, number] {
+  const [t2h, t2l] = ddMul(h, l, h, l);
+  let sh = 1, sl = 0, ch = 1, cl = 0;
+  for (let n = 28; n >= 2; n -= 2) {
+    // (sin: 1 - t^2/(n(n+1)) (...), cos: 1 - t^2/((n-1)n) (...))
+    [sh, sl] = ddDivInt(...ddMul(t2h, t2l, sh, sl), n * (n + 1));
+    [sh, sl] = ddAdd(1, 0, -sh, -sl);
+    [ch, cl] = ddDivInt(...ddMul(t2h, t2l, ch, cl), (n - 1) * n);
+    [ch, cl] = ddAdd(1, 0, -ch, -cl);
+  }
+  [sh, sl] = ddMul(h, l, sh, sl);
+  return [sh, sl, ch, cl];
+}
+function ddAdd(h: number, l: number, u: number, v: number): [number, number] {
+  const [s, e] = twoSum(h, u);
+  return fastTwoSum(s, e + (l + v));
+}
+// pi/2 as three doubles (from mpmath): PIO2_1 + PIO2_2 + PIO2_3 is pi/2 to about 2^-160
+const PIO2_1 = 1.5707963267948966, PIO2_2 = 6.123233995736766e-17, PIO2_3 = -1.4973849048591698e-33;
+
+// log z = log|z| + i arg z of a finite nonzero z = a + ib to double-double precision, as [log|z| high, low, arg z
+// high, low]. Both start from a double within an ulp and take one Newton step:
+// - log|z|: from l0 = clogRealPart's double, u = 2 l0 and an integer j with |u - 2j log 2| <= log 2 / 2 (z scaled by
+//   2^-j, exact, so that |z'| is near 1, and v = u - 2j log 2 in double-double), log|z|^2 = u + log(|z'|^2 e^-v)
+//   and |z'|^2 e^-v - 1 = ((|z'|^2 - 1) - expm1(v)) / (1 + expm1(v)) =: eps, |eps| about 2^-52: |z'|^2 - 1 is exact
+//   from error-free squares (distilled), and the difference keeps its relative accuracy however small u is (near
+//   the unit circle |z'|^2 - 1 and expm1(u) are small together); log1p(eps) = eps to 2^-104 relative of log|z|^2;
+// - arg z: from t0 = atan2(b, a) (a double within an ulp), arg z = t0 + atan(delta) with delta = (b cos t0 - a sin
+//   t0) / (a cos t0 + b sin t0), the numerator from double-double cos t0, sin t0 and error-free products (|delta|
+//   about 2^-52, so atan(delta) = delta); t0 is reduced by pi/2 (three pieces, exact subtraction for |t0| <= pi) to
+//   |r| <= pi/4 first. On the real axis (b = +-0) arg z is t0 alone (above).
+function clogDD(a: number, b: number): [number, number, number, number] {
+  const l0 = clogRealPart(a, b, false), u = 2 * l0;
+  const j = Math.round(u / (2 * Math.LN2));
+  const sc = (v: number) => v * 2 ** -(j >> 1) * 2 ** -(j - (j >> 1));
+  const x = sc(a), y = sc(b);
+  const [ph, pl] = twoProd(x, x), [qh, ql] = Math.abs(y) < 2 ** -480 ? [y * y, 0] : twoProd(y, y);
+  const [sh, sl] = distill([-1, ph, pl, qh, ql]);
+  const [nh, nl] = twoProd(-2 * j, LN2_LO);
+  const [vh, vl] = twoSum(u - 2 * j * LN2_HI, nh);
+  const [eh, el] = expm1DD(vh, vl + nl);
+  const [dh] = ddAdd(sh, sl, -eh, -el);
+  const lr = fastTwoSum(l0, dh / (2 * (1 + eh)));
+  const t0 = CR.atan2(b, a);
+  if (b === 0) return [lr[0], lr[1], t0, 0];
+  const n = Math.round(t0 / PIO2_1);
+  const [r1, r2] = twoSum(t0 - n * PIO2_1, -n * PIO2_2);
+  const [rh, rl] = fastTwoSum(r1, r2 - n * PIO2_3);
+  const [s0h, s0l, c0h, c0l] = sinCosDD(rh, rl);
+  const q = n & 3;
+  const [snh, snl, csh, csl] = q === 0 ? [s0h, s0l, c0h, c0l] : q === 1 ? [c0h, c0l, -s0h, -s0l]
+    : q === 2 ? [-s0h, -s0l, -c0h, -c0l] : [-c0h, -c0l, s0h, s0l];
+  const [numh] = distill([...twoProd(y, csh), y * csl, ...twoProd(-x, snh), -x * snl]);
+  const delta = numh / (x * csh + y * snh);
+  const li = fastTwoSum(t0, delta);
+  return [lr[0], lr[1], li[0], li[1]];
+}
+
+// ---- helpers for a complex power computed as cexp(w * clog(z)) (C11 G.6.4.1's note), written from the C11
+// standard's Annex G and the mathematics below; their results were compared with NumPy 2.5.1's and mpmath's.
+
+// Error-free transformations: twoSum, s + e === p + q exactly (Knuth's TwoSum, no ordering needed), and this
+// file's twoProd (below; Dekker's product with Veltkamp's splitting), exact while no partial product underflows
+// or overflows: for operands' magnitudes in [2^-480, 2^480], as clogRealPart keeps them.
+function twoSum(p: number, q: number): [number, number] {
+  const s = p + q, qq = s - p;
+  return [s, (p - (s - qq)) + (q - qq)];
+}
+// The exact sum of a few doubles, distilled: TwoSum passes over adjacent terms (each pass keeps the sum exactly)
+// repeated until a pass changes nothing; then each term is at most half an ulp of the next, so the last term is the
+// sum's rounding to within the terms below it. Returned as [that term, the rest summed]. (The pass bound is only a
+// guard; a handful of terms settles in a few passes.)
+function distill(v: number[]): [number, number] {
+  const n = v.length;
+  for (let pass = 0; pass < 4 * n; pass++) {
+    let changed = false;
+    for (let i = 0; i + 1 < n; i++) {
+      const [s, e] = twoSum(v[i], v[i + 1]);
+      if (s !== v[i + 1] || e !== v[i]) changed = true;
+      v[i] = e;
+      v[i + 1] = s;
+    }
+    if (!changed) break;
+  }
+  let rest = 0;
+  for (let i = 0; i + 1 < n; i++) rest += v[i];
+  return [v[n - 1], rest];
+}
+// ln 2 in three pieces: LN2_HI has 40 fraction bits, so k * LN2_HI is exact for the k = +-600 below; LN2_TAIL is
+// ln 2 - Math.LN2 to double precision (from mpmath), so LN2_LO = ln 2 - LN2_HI to about 2^-100.
+const LN2_TAIL = 2.3190468138462996e-17;
+const LN2_HI = Math.round(Math.LN2 * 2 ** 40) / 2 ** 40, LN2_LO = Math.LN2 - LN2_HI + LN2_TAIL;
+
+// log|x + i*y| of a finite x + i*y. With a >= b the parts' magnitudes, log|z| = log(a^2 + b^2) / 2:
+// - parts with a outside [2^-300, 2^300] are first scaled by 2^-600 or 2^600 (exact, but for a b below 2^-700
+//   times a, negligible in a^2 + b^2), so the squares neither overflow nor underflow, and 600 log 2 is added back
+//   from the pieces above, the leading sum by TwoSum;
+// - each square is an exact two-term product (a b below 2^-480 is squared once, rounded: there a >= 2^-474, so b^2
+//   is below a^2's last bit, or a = 1 exactly in the case below and b^2 is the whole sum);
+// - near |z| = 1 (a^2 + b^2 in (1/2, 2), unscaled) log(a^2 + b^2) would lose the small result to cancellation, so it
+//   is log1p(s) / 2 with s = sh + sl = a^2 + b^2 - 1 distilled from 1 and the squares' four terms (s is exact to
+//   about 2^-106 relative however much cancels: exp(0.7j)'s s is about 1e-17, not 0), as log1p(sh) + sl / (1 + sh),
+//   or for |s| < 2^-20 by log1p's series s - s^2/2 + s^3/3 so that sl isn't lost to a second rounding;
+// - elsewhere log(sh) / 2 + sl / (2 sh), sh + sl being a^2 + b^2 distilled; |log| >= (log 2) / 2 there.
+// Either way the error is log1p's or log's own rounding, halved exactly, and the final addition's: under an ulp
+// (0.97 at most on test/numpy-cpow-helpers.test.ts's sweep against mpmath).
+// single (complex64 parts, floats): the squares, and a^2 - 1 for a^2 in [1/4, 2] (Sterbenz's lemma), are exact in
+// double, so s takes one rounding; the result is within about an ulp of double precision, 2^-29 of a float's ulp,
+// and its rounding to float is the correctly rounded log|z| except within that distance of a midpoint.
+function clogRealPart(x: number, y: number, single: boolean): number {
+  let a = Math.abs(x), b = Math.abs(y);
+  if (a < b) [a, b] = [b, a];
+  if (a === 0) return -Infinity;
+  if (single) {
+    const s = a * a + b * b;
+    return s > 0.5 && s < 2 ? glibcLog1p((a * a - 1) + b * b) / 2 : glibcLog(s) / 2;
+  }
+  const k = a > 2 ** 300 ? 600 : a < 2 ** -300 ? -600 : 0;
+  if (k !== 0) {
+    a *= 2 ** -k;
+    b *= 2 ** -k;
+  }
+  const [ph, pl] = twoProd(a, a);
+  const [qh, ql] = b < 2 ** -480 ? [b * b, 0] : twoProd(b, b);
+  const rough = ph + qh;
+  if (k === 0 && rough > 0.5 && rough < 2) {
+    const [sh, sl] = distill([-1, ph, pl, qh, ql]);
+    // (|s| < 2^-20: log1p's series to its cube, the rest below 2^-62 relative, summed onto sh in one rounding)
+    if (Math.abs(sh) < 2 ** -20) return (sh + (sl - (sh * sh) / 2 + (sh * sh * sh) / 3)) / 2;
+    return (glibcLog1p(sh) + sl / (1 + sh)) / 2;
+  }
+  const [sh, sl] = distill([ph, pl, qh, ql]);
+  const hi = glibcLog(sh) / 2, lo = sl / (2 * sh);
+  if (k === 0) return hi + lo;
+  const [h2, e] = twoSum(k * LN2_HI, hi);
+  return h2 + (e + lo + k * LN2_LO);
+}
+
+// exp(x + i*y) of a finite x + i*y, rounded to complex64. Computed in double: exp(x) is finite there up to x = 709.78
+// (and exp(x / 2) squared, below, to 1419), far past float's overflow at x = 88.72, so a result float can hold, a
+// large exp(x) times a small cos y or sin y, is not lost to an intermediate overflow; and x + 0i (y zero, either
+// sign) is exp(x) + y*i, so an infinite exp(x) isn't multiplied by sin 0. Each part takes three or four roundings
+// in double (exp, cos or sin correctly rounded, the products), about 2^-51 relative, so its rounding to float is the
+// correctly rounded value except within about 2^-27 of a float ulp from a midpoint.
+function cexpFinite32(x: number, y: number): [number, number] {
+  if (y === 0) return [f32(glibcExp(x)), y];
+  const co = CR.cos(y), si = CR.sin(y);
+  if (x > 700 || x < -700) {
+    const h = glibcExp(x / 2);
+    return [f32(h * co * h), f32(h * si * h)];
+  }
+  const e = glibcExp(x);
+  return [f32(e * co), f32(e * si)];
+}
+
+// (a + i*b) * (c + i*d) as C11's G.5.1 example multiplication computes it: the four products and the two sums as
+// written (no fused multiply-add), then, only where both parts came out NaN, its recovery of infinities: an infinite
+// factor is "boxed" (each infinite part to +-1, each finite one to +-0, NaNs in the other factor to +-0), or, with
+// neither factor infinite, a product that overflowed has the NaNs changed to +-0; then both parts are recomputed and
+// scaled by infinity. r rounds each operation (f32 for complex64, the identity for complex128). JavaScript cannot see
+// a NaN's sign, so copysign(0, NaN) is +0 here.
+function cmulAnnexG(a: number, b: number, c: number, d: number, r: (v: number) => number): [number, number] {
+  const ac = r(a * c), bd = r(b * d), ad = r(a * d), bc = r(b * c);
+  const x = r(ac - bd), y = r(ad + bc);
+  if (x === x || y === y) return [x, y];
+  const isInf = (v: number) => v === Infinity || v === -Infinity;
+  const box = (v: number) => (v < 0 || Object.is(v, -0) ? -1 : 1) * (isInf(v) ? 1 : 0);
+  const nanToZero = (v: number) => (v !== v ? 0 : v);
+  let recalc = false;
+  if (isInf(a) || isInf(b)) {
+    a = box(a);
+    b = box(b);
+    c = nanToZero(c);
+    d = nanToZero(d);
+    recalc = true;
+  }
+  if (isInf(c) || isInf(d)) {
+    c = box(c);
+    d = box(d);
+    a = nanToZero(a);
+    b = nanToZero(b);
+    recalc = true;
+  }
+  if (!recalc && (isInf(ac) || isInf(bd) || isInf(ad) || isInf(bc))) {
+    a = nanToZero(a);
+    b = nanToZero(b);
+    c = nanToZero(c);
+    d = nanToZero(d);
+    recalc = true;
+  }
+  if (!recalc) return [x, y];
+  return [r(Infinity * r(r(a * c) - r(b * d))), r(Infinity * r(r(a * d) + r(b * c)))];
+}
+
+// cexp(x + i*y) where x or y is not finite, C11 G.6.3.1's special values (with cexp(conj z) = conj(cexp z)):
+// a finite x with an infinite or NaN y: NaN + NaN*i; +inf + 0i: +inf + 0i (the zero's sign kept); +inf + iy, finite
+// y not 0: +inf * cis(y); -inf + iy, finite y: +0 * cis(y); -inf + i*inf or -inf + i*NaN: +-0 +- 0i, signs
+// unspecified (+0, and the imaginary zero takes an infinite y's sign, by the conjugate symmetry; NumPy's agree);
+// +inf + i*inf or +inf + i*NaN: +-inf + NaN*i, the real sign unspecified (+inf, NumPy's); NaN + 0i: NaN + 0i; NaN +
+// iy for y not 0: NaN + NaN*i.
+function cexpNonFinite(x: number, y: number): [number, number] {
+  if (x !== x) return y === 0 ? [NaN, y] : [NaN, NaN];
+  if (x === Infinity) {
+    if (y === 0) return [Infinity, y];
+    return Number.isFinite(y) ? [Infinity * CR.cos(y), Infinity * CR.sin(y)] : [Infinity, NaN];
+  }
+  if (x === -Infinity) {
+    if (Number.isFinite(y)) return [0 * CR.cos(y), 0 * CR.sin(y)];
+    return [0, y === -Infinity ? -0 : 0];
+  }
+  return [NaN, NaN];
+}
+// (exported for test/numpy-cpow-helpers.test.ts only)
+export const cpowHelpersForTests = { clogRealPart, cexpFinite32, cmulAnnexG, cexpNonFinite };
+// (complex64 scalar math's kernels, by ufunc: those whose formula takes more than one rounding; a power other than
+// a small integer one is NumPy's cpowf: cpow's single path)
+const C32: Record<string, CBin> = {
+  multiply: cmul32,
+  true_divide: cdiv32,
+  power: (a, b, c, d) => {
+    const [r, i] = cpow(a, b, c, d, cmul32, cdiv32, true);
+    return [f32(r), f32(i)];
+  },
+};
 // 1 / z as NumPy's complex reciprocal loop (umath/loops.c.src), which is
 // not cdiv(1, z): the larger part's ratio, and 1 / d and -r / d
 // a ** o and a **= o as NumPy's array_power (multiarray/number.c,
@@ -2132,6 +2818,17 @@ function fastScalarPower(a: NDArray, o: any): string | null {
     if (v == -1 && (a.dt.kind === "f" || a.dt.cplx)) return "reciprocal";
   } else if (t === T.float && Obj.unbox(o) === 0.5 && (a.dt.kind === "f" || a.dt.cplx)) return "sqrt";
   return null;
+}
+// crecip for complex64: each step rounded to float32, as NumPy's single-precision reciprocal loop
+function crecip32(a: number, b: number): [number, number] {
+  const f = Math.fround;
+  a = f(a), b = f(b);
+  if (Math.abs(b) <= Math.abs(a)) {
+    const r = f(b / a), d = f(a + f(b * r));
+    return [f(1 / d), f(-r / d)];
+  }
+  const r = f(a / b), d = f(f(a * r) + b);
+  return [f(r / d), f(-1 / d)];
 }
 function crecip(a: number, b: number): [number, number] {
   if (Math.abs(b) <= Math.abs(a)) {
@@ -2193,7 +2890,8 @@ function operand(x: any): { arr: NDArray; weak: Weak | null } {
       // (a Python int no int64 holds exactly: its double here, an operand;
       // checkWeak refuses it, or its range check names it, in an operation)
       a.data[0] = w.v;
-    } else a.data[0] = castNum(a.dt, w.v);
+    } else if (w.f32 !== undefined && a.data instanceof Float32Array) f32Bits(a.data)[0] = w.f32;
+    else a.data[0] = castNum(a.dt, w.v);
     return { arr: a, weak: w.dt ? null : w };
   }
   return { arr: fromPy(x), weak: null };
@@ -2213,8 +2911,8 @@ const FAST_EXPR: Record<string, (x: string, y: string) => string> = {
   add: (x, y) => `${x} + ${y}`, subtract: (x, y) => `${x} - ${y}`, multiply: (x, y) => `${x} * ${y}`, true_divide: (x, y) => `${x} / ${y}`,
   equal: (x, y) => `+(${x} === ${y})`, not_equal: (x, y) => `+(${x} !== ${y})`, less: (x, y) => `+(${x} < ${y})`,
   less_equal: (x, y) => `+(${x} <= ${y})`, greater: (x, y) => `+(${x} > ${y})`, greater_equal: (x, y) => `+(${x} >= ${y})`,
-  maximum: (x, y) => `(${x} !== ${x} || ${y} !== ${y} ? NaN : ${x} > ${y} ? ${x} : ${y})`,
-  minimum: (x, y) => `(${x} !== ${x} || ${y} !== ${y} ? NaN : ${x} < ${y} ? ${x} : ${y})`,
+  maximum: (x, y) => `(${x} !== ${x} ? ${x} : ${y} !== ${y} ? ${y} : ${x} > ${y} ? ${x} : ${y})`,
+  minimum: (x, y) => `(${x} !== ${x} ? ${x} : ${y} !== ${y} ? ${y} : ${x} < ${y} ? ${x} : ${y})`,
   power: (x, y) => `POW(${x}, ${y})`,
   // (the power of one exponent for the whole loop, as NumPy's: powerExponent)
   "power -1": (x) => `1 / ${x}`,
@@ -2378,7 +3076,14 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const ad = a.data, bd = b.data, od = res.data, ost = res.strides, oo = res.offset;
   const contigOut = res.isC() && oo === 0;
   if (ct.cplx) {
-    const fc = spec.c;
+    // (complex64 division as NumPy's CFLOAT divide loop, in float32, each operand cast to complex64 first)
+    // (and its powers as its scalar math's, C32's: an integer exponent's products and quotient each operation in
+    // float, the rest cpow's single; NumPy 2.5.1's complex64 power loop and scalar power agreed bit for bit on 20,000
+    // bases with |z| from 1e-41 to 1e30 and eleven integer exponents; 1e-40 to the power -1 is inf+nanj in both)
+    const fc = ct === D.complex64 && op === "true_divide" ? (p: number, q: number, u: number, v: number) => cdiv32(f32(p), f32(q), f32(u), f32(v))
+      : ct === D.complex64 && op === "multiply" ? c64MultiplyKernel(a, b, res, shape)
+      : ct === D.complex64 && op === "power" ? (p: number, q: number, u: number, v: number) => C32.power(f32(p), f32(q), f32(u), f32(v))
+      : spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
     const ac = a.dt.cplx, bc = b.dt.cplx;
     loop2(shape, sa, a.offset, sb, b.offset, (p, q, k) => {
@@ -2438,14 +3143,14 @@ function withSign(x: number, negative: number): number {
 
 type Un = (x: number) => number;
 type CUn = (re: number, im: number) => [number, number];
-const UN: Record<string, { f: Un; c?: CUn; float?: boolean; keepInt?: boolean; out?: "bool" }> = Obj.table({
+const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; c32s?: CUn; float?: boolean; keepInt?: boolean; out?: "bool" }> = Obj.table({
   negative: { f: (x) => -x, c: (a, b) => [-a, -b], keepInt: true },
   positive: { f: (x) => x, c: (a, b) => [a, b], keepInt: true },
   absolute: { f: Math.abs, keepInt: true },
   sign: { f: (x) => (x !== x ? NaN : x > 0 ? 1 : x < 0 ? -1 : 0), keepInt: true },
   // (complex: NumPy's loop as written, a a - b b and a b + b a; on hardware
   // with fused multiply-add NumPy's SIMD loop fuses them, in the last bit)
-  square: { f: (x) => x * x, c: (a, b) => [a * a - b * b, a * b + b * a], keepInt: true },
+  square: { f: (x) => x * x, c: (a, b) => [a * a - b * b, a * b + b * a], c32: (a, b) => cmul32fma(a, b, a, b), c32s: (a, b) => cmul32(a, b, a, b), keepInt: true },
   sqrt: { f: Math.sqrt, c: csqrt, float: true },
   cbrt: { f: FD.cbrt, float: true },
   // (a real argument keeps its zero imaginary part: exp(inf+0j) = inf+0j)
@@ -2476,7 +3181,7 @@ const UN: Record<string, { f: Un; c?: CUn; float?: boolean; keepInt?: boolean; o
   trunc: { f: Math.trunc, keepInt: true },
   rint: { f: roundHalfEven, float: true }, // (of ints: float16, float32 or float64, as NumPy's)
   fabs: { f: Math.abs, float: true },
-  reciprocal: { f: (x) => 1 / x, c: crecip, keepInt: true },
+  reciprocal: { f: (x) => 1 / x, c: crecip, c32: crecip32, keepInt: true },
   isnan: { f: (x) => +(x !== x), out: "bool", c: (a, b) => [+(a !== a || b !== b), 0] },
   isinf: { f: (x) => +(x === Infinity || x === -Infinity), out: "bool" },
   isfinite: { f: (x) => +Number.isFinite(x), out: "bool", c: (a, b) => [+(Number.isFinite(a) && Number.isFinite(b)), 0] },
@@ -2724,7 +3429,9 @@ function unaryRaw(op: string, x: any): any {
   const out = empty(a.shape, rt);
   const od = out.data, ad = a.data;
   if (a.dt.cplx) {
-    const fc = spec.c;
+    // (complex64's own kernel where it has one, as in binary: a scalar or a negative stride, NumPy's unfused loop)
+    const step = a.ndim === 0 || a.strides.some((v: number) => v < 0);
+    const fc = (a.dt === D.complex64 && ((step && spec.c32s) || spec.c32)) || spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
     loop1(a.shape, a.strides, a.offset, (p, k) => {
       const r = fc(ad[2 * p], ad[2 * p + 1]);
@@ -2739,6 +3446,11 @@ function unaryRaw(op: string, x: any): any {
       && wasmUnary(op === "exp" ? "vexp" : "vlog", op === "exp" ? EXP_TABLES : LOG_TABLES, ad as Float64Array, a.offset, a.size, od as Float64Array)) return out;
   if ((op === "sin" || op === "cos") && a.dt === D.float64 && rt === D.float64 && a.isC()
       && wasmSinCos(op === "cos", CR.SINCOS_TABLE, ad as Float64Array, a.offset, a.size, od as Float64Array, op === "cos" ? CR.cos : CR.sin)) return out;
+  // (a float32 log, of float32 or 16-bit integers: NumPy's own float32 loop, not glibc's log rounded)
+  if (op === "log" && rt === D.float32) {
+    loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = numpyLogf(Math.fround(ad[p]))));
+    return out;
+  }
   // (an int32 or uint32 square modulo 2^32, as NumPy's wraps it: v * v past 2^53 loses its low bits)
   if (op === "square" && (rt === D.int32 || rt === D.uint32)) {
     loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = Math.imul(ad[p], ad[p])));
@@ -3129,6 +3841,47 @@ function maskedSum(a: NDArray, mask: NDArray, ax: number[], keepdims: boolean, r
   return shaped(out);
 }
 
+// A contiguous run's sum and its count of nonzero values: a bool (or uint8) array's Uint8Array in loops of their own,
+// so their element reads stay monomorphic, any other storage in the general ones; Stop polled after each 1024
+// elements (a pending one taken before any is read, at the caller)
+function sumU8(d: Uint8Array, o: number, m: number): number {
+  let t = 0;
+  for (let k0 = 0; k0 < m; k0 += 1024) {
+    const e = Math.min(m, k0 + 1024);
+    for (let k = k0; k < e; k++) t += d[o + k];
+    O.pollInterrupt();
+  }
+  return t;
+}
+function sumRun(d: any, o: number, m: number): number {
+  let t = 0;
+  for (let k0 = 0; k0 < m; k0 += 1024) {
+    const e = Math.min(m, k0 + 1024);
+    for (let k = k0; k < e; k++) t += d[o + k];
+    O.pollInterrupt();
+  }
+  return t;
+}
+function nonzeroU8(d: Uint8Array, o: number, m: number): number {
+  let t = 0;
+  for (let k0 = 0; k0 < m; k0 += 1024) {
+    const e = Math.min(m, k0 + 1024);
+    // (branch-free: (b + 255) >> 8 is 1 for each byte 1..255 and 0 for 0, so a random mask costs no mispredictions)
+    for (let k = k0; k < e; k++) t += (d[o + k] + 255) >> 8;
+    O.pollInterrupt();
+  }
+  return t;
+}
+function nonzeroRun(d: any, o: number, m: number): number {
+  let t = 0;
+  for (let k0 = 0; k0 < m; k0 += 1024) {
+    const e = Math.min(m, k0 + 1024);
+    for (let k = k0; k < e; k++) t += d[o + k] !== 0 ? 1 : 0;
+    O.pollInterrupt();
+  }
+  return t;
+}
+
 // (first: no identity, NumPy's initial=None: each result starts from its first element; see reduceAxes. mask: a
 // where= mask of a's shape, maskedSum. part: a complex array's real or imaginary part, summed pairwise as NumPy sums
 // the complex array, pairwiseCplx)
@@ -3137,6 +3890,20 @@ function maskedSum(a: NDArray, mask: NDArray, ax: number[], keepdims: boolean, r
 function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first = false, mask: NDArray | null = null, part = false, cast = false): any {
   const rt = dtype !== null ? toDtype(dtype) : sumType(a.dt);
   const axs = axesArg(axis, a.ndim);
+  // (the whole of a C-ordered bool or narrow integer array summed in its default int64 or uint64 (np.sum(s == "b"),
+  // a resampling loop's count): one loop over the stored values, exact in doubles where every partial sum stays below
+  // 2**53, as the fold below adds them; any order of exact integer additions gives the same total)
+  if (axs === null && mask === null && !part && !cast && !keepdims && a.ndim > 0 && rt === sumType(a.dt) && rt !== a.dt
+      && a.size > 0 && a.size * 2 ** (8 * a.dt.itemsize) <= 2 ** 53 && a.isC()) {
+    // (a bool element counts 1 whatever nonzero byte it holds (one from frombuffer of raw bytes, say), as NumPy's cast
+    // to int64 reads it)
+    const d = a.data, o = a.offset, m = a.size;
+    O.pollInterrupt();
+    const t = a.dt.kind === "b" ? nonzeroU8(d, o, m) : d instanceof Uint8Array ? sumU8(d, o, m) : sumRun(d, o, m);
+    const out = empty([], rt);
+    out.data[0] = t;
+    return finish(out, axis, keepdims);
+  }
   const outN = axs === null ? 1 : prod(a.shape.filter((_, i) => !axs.includes(i)));
   if (a.dt.cplx && !rt.cplx && !part) {
     // (a complex operand in a real dtype: its real parts, converted as NumPy's cast converts them, with its
@@ -3270,7 +4037,7 @@ function complexProd(a: NDArray, axes: number[] | null, keepdims: boolean, rt: D
 }
 function finish(r: NDArray, axis: any, keepdims: boolean): any {
   // (a 0-d result is NumPy's scalar, keepdims or not: a 0-d array's reduction kept as 0-d, #1907)
-  return r.ndim === 0 ? pyScalarOf(r.dt, r.data, r.offset) : r;
+  return r.ndim === 0 ? pyScalarOf(r.dt, r.data, r.offset) : freshResult(r);
 }
 // (a complex array's components are views of it, read-only where it is,
 // as NumPy's; a real array's imag is a new read-only array of zeros)
@@ -3936,7 +4703,12 @@ export function nonzero(a: NDArray): NDArray[] {
     if (isNz(p)) count++;
   });
   admitWork(nd * count * 8, "nonzero");
-  const outs = Array.from({ length: nd }, () => empty([count], D.int64));
+  // (NumPy's index arrays are views of its (count, nd) result: their stride is never 0, even with no matches)
+  const outs = Array.from({ length: nd }, () => {
+    const o = empty([count], D.int64);
+    o.strides = [1];
+    return o;
+  });
   let j = 0;
   loop1(shape, strides, a.offset, (p, k) => {
     if (isNz(p)) {
@@ -3954,7 +4726,254 @@ export function nonzero(a: NDArray): NDArray[] {
 
 // ------------------------------------------------------------------ linear algebra basics
 
-function matmul(x: any, y: any): any {
+// ---- OpenBLAS's gemv, as NumPy's matmul and dot call it for a matrix times a vector
+// (NumPy 2.5.1's wheels bundle scipy-openblas 0.3.33, which runs its Haswell kernels on AVX2 machines, Zen included:
+// kernel/x86_64/[ds]gemv_[tn]_4.c and their Haswell microkernels, BSD-3-Clause, OpenBLAS (c) 2014.) Each output's sum
+// in the kernels' order: their blocks of the summed axis, their SIMD lanes and fused multiply-adds, and the C tails'
+// sums as GCC compiled them (fused or not: measured against the wheel)
+const gvF = new Float64Array(1), gvU = new Uint32Array(gvF.buffer); // (little-endian: gvU[0] the low word)
+// x + y rounded to odd: exact, else the neighbour of the sum whose last bit is 1 (Boldo and Melquiond)
+function addOdd(x: number, y: number): number {
+  const s = x + y;
+  if (!Number.isFinite(s)) return s;
+  const bb = s - x, e = x - (s - bb) + (y - bb);
+  if (e === 0) return s;
+  gvF[0] = s;
+  if ((gvU[0] & 1) === 0) {
+    // (s is not zero, x + y not exact: one step away from zero where the error has s's sign, else toward it)
+    if (e > 0 === s > 0) gvU[0]++;
+    else if (gvU[0] === 0) {
+      gvU[0] = 0xffffffff;
+      gvU[1]--;
+    } else gvU[0]--;
+  }
+  return gvF[0];
+}
+// a*b + c rounded once, as a hardware FMA. Where |a|, |b| <= 2^995, 2^-900 <= |a*b| <= 2^1000 and |c| <= 2^1000:
+// Dekker's exact product, its sum with c (TwoSum), the two errors' sum rounded to odd, then the whole rounded to nearest
+// (Boldo and Melquiond's emulated FMA; in that range the split and the partial products neither overflow nor lose
+// bits, ulp(a) ulp(b) >= 2^-1006, and the sum stays below 2^1002). Elsewhere (a product that overflows or underflows,
+// a sum near the overflow threshold, a sum among the subnormals of a tiny product, infinities, NaN) fmaWide
+function fma64(a: number, b: number, c: number): number {
+  const p = a * b, ap = Math.abs(p);
+  if (!(ap >= 2 ** -900 && ap <= 2 ** 1000 && Math.abs(c) <= 2 ** 1000 && Math.abs(a) <= 2 ** 995 && Math.abs(b) <= 2 ** 995))
+    return fmaWide(a, b, c, p);
+  const ca = 134217729 * a, ah = ca - (ca - a), al = a - ah;
+  const cb = 134217729 * b, bh = cb - (cb - b), bl = b - bh;
+  const e = ah * bh - p + ah * bl + al * bh + al * bl;
+  const s = p + c, bb = s - p, t = p - (s - bb) + (c - bb);
+  return s + addOdd(t, e);
+}
+// (a non-finite or zero factor: the product is exact, inf, NaN or a signed zero, and IEEE's sum of it with c is the
+// FMA's; a finite product and a non-finite c: c; c zero and a nonzero product: the product rounded once, its sign kept
+// when it underflows to zero. Otherwise the exact sum in integers, rounded to nearest even once, with gradual underflow
+// and overflow to infinity as IEEE 754's fusedMultiplyAdd)
+function fmaWide(a: number, b: number, c: number, p: number): number {
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a === 0 || b === 0) return p + c;
+  if (!Number.isFinite(c)) return c;
+  if (c === 0) return p;
+  const [ma, ea] = fmaParts(a), [mb, eb] = fmaParts(b), [mc, ec] = fmaParts(c);
+  const ep = ea + eb, e0 = Math.min(ep, ec);
+  const m = ((ma * mb) << BigInt(ep - e0)) + (mc << BigInt(ec - e0));
+  if (m === 0n) return 0; // (an exact zero sum of nonzero terms: +0 when rounding to nearest)
+  const neg = m < 0n, am = neg ? -m : m, len = am.toString(2).length;
+  const q = Math.max(e0 + len - 53, -1074); // (the result's last place: 53 bits, or the subnormals' 2^-1074)
+  let keep = am;
+  if (q > e0) {
+    const sh = BigInt(q - e0), rem = am & ((1n << sh) - 1n), half = 1n << (sh - 1n);
+    keep = am >> sh;
+    if (rem > half || (rem === half && (keep & 1n) === 1n)) keep++;
+  }
+  // keep * 2^max(q, e0), exact (keep <= 2^53), or infinity past the largest double
+  let k = Math.max(q, e0), r = Number(keep);
+  if (k > 0) {
+    r *= 2 ** Math.min(k, 1023);
+    k -= Math.min(k, 1023);
+    r *= 2 ** k;
+  } else if (k < 0) {
+    r *= 2 ** Math.max(k, -1022);
+    r *= 2 ** (k - Math.max(k, -1022));
+  }
+  return neg ? -r : r;
+}
+// a finite nonzero double as m * 2^e, m a signed integer
+function fmaParts(x: number): [bigint, number] {
+  gvF[0] = x;
+  const hi = gvU[1], bexp = (hi >>> 20) & 0x7ff;
+  let m = (BigInt(hi & 0xfffff) << 32n) | BigInt(gvU[0]);
+  if (bexp !== 0) m |= 1n << 52n;
+  return [hi >>> 31 ? -m : m, (bexp === 0 ? 1 : bexp) - 1075];
+}
+// float32 operands: a*b is exact in a double, its sum with c rounded to odd, then once to float32
+const fma32 = (a: number, b: number, c: number): number => Math.fround(addOdd(a * b, c));
+const fr = Math.fround;
+
+// y[j] = the sum over k < K of A[j, k] x[k], j < N, as dgemv_t (f32: sgemv_t): A[j, k] at ad[pa + j*sj + k*sk], x[k]
+// at xd[px + k*sx]. The summed axis in blocks of NBK (OpenBLAS's block length: 2048 doubles, 4096 floats) and a last
+// of a multiple of 4, each block's sum added to y; then the last K mod 4 terms
+function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: number, sk: number, xd: any, px: number, sx: number, y: Float64Array): void {
+  const NBK = f32 ? 4096 : 2048, m3 = K & 3, m2 = (K & (NBK - 1)) - m3, n4 = N & -4;
+  const acc = new Float64Array(8), a9 = new Float64Array(4);
+  let m1 = K & -4, NB = NBK, o = 0;
+  y.fill(0, 0, N);
+  while (NB === NBK) {
+    m1 -= NB;
+    if (m1 < 0) {
+      if (m2 === 0) break;
+      NB = m2;
+    }
+    const s4 = NB & 4 ? 4 : 0;
+    for (let j = 0; j < N; j++) {
+      const r = pa + j * sj + o * sk, xr = px + o * sx;
+      let t: number;
+      acc.fill(0);
+      if (j < n4) {
+        // (four outputs at a time, the Haswell microkernel: a vfmadd231 into each lane's accumulator, four lanes of
+        // doubles, eight of floats (the first four alone where the block has a 4 over a multiple of 8); the upper
+        // half added to the lower, then pairs (vhadd))
+        if (f32) {
+          for (let i = 0; i < NB; i++) {
+            const l = i < s4 ? i : (i - s4) & 7;
+            acc[l] = fma32(ad[r + i * sk], xd[xr + i * sx], acc[l]);
+          }
+          t = fr(fr(fr(acc[0] + acc[4]) + fr(acc[1] + acc[5])) + fr(fr(acc[2] + acc[6]) + fr(acc[3] + acc[7])));
+        } else {
+          for (let i = 0; i < NB; i++) acc[i & 3] = fma64(ad[r + i * sk], xd[xr + i * sx], acc[i & 3]);
+          t = acc[0] + acc[2] + (acc[1] + acc[3]);
+        }
+      } else if (N & 2 && j < n4 + 2) {
+        // (the next two: SSE, a product then a sum, two lanes of doubles, four of floats, then pairs)
+        if (f32) {
+          for (let i = 0; i < NB; i++) acc[i & 3] = fr(acc[i & 3] + fr(ad[r + i * sk] * xd[xr + i * sx]));
+          t = fr(fr(acc[0] + acc[1]) + fr(acc[2] + acc[3]));
+        } else {
+          for (let i = 0; i < NB; i++) acc[i & 1] += ad[r + i * sk] * xd[xr + i * sx];
+          t = acc[0] + acc[1];
+        }
+      } else if (f32) {
+        // (the last: SSE, two accumulators of four floats, the second taking the second four of each eight)
+        a9.fill(0);
+        for (let i = 0; i < NB; i++) {
+          const q = fr(ad[r + i * sk] * xd[xr + i * sx]);
+          if (i < s4) acc[i] = fr(acc[i] + q);
+          else {
+            const l = (i - s4) & 7;
+            if (l < 4) acc[l] = fr(acc[l] + q);
+            else a9[l - 4] = fr(a9[l - 4] + q);
+          }
+        }
+        t = fr(fr(fr(acc[0] + a9[0]) + fr(acc[1] + a9[1])) + fr(fr(acc[2] + a9[2]) + fr(acc[3] + a9[3])));
+      } else {
+        // (the last: SSE, two accumulators of two doubles, the second taking the second two of each four)
+        for (let i = 0; i < NB; i++) acc[i & 3] += ad[r + i * sk] * xd[xr + i * sx];
+        t = acc[0] + acc[2] + (acc[1] + acc[3]);
+      }
+      y[j] = f32 ? fr(y[j] + t) : y[j] + t;
+    }
+    o += NB;
+  }
+  if (m3 === 0) return;
+  // (the last K mod 4 terms, C: y += a0*x0 + a1*x1 + a2*x2. GCC fuses the first product into the second's sum, and
+  // that into the third's, for doubles, and a lone term into y; for floats, nothing)
+  for (let j = 0; j < N; j++) {
+    const r = pa + j * sj + o * sk, xr = px + o * sx, a0 = ad[r], x0 = xd[xr];
+    if (f32) {
+      let s = fr(a0 * x0);
+      if (m3 > 1) s = fr(s + fr(ad[r + sk] * xd[xr + sx]));
+      if (m3 > 2) s = fr(s + fr(ad[r + 2 * sk] * xd[xr + 2 * sx]));
+      y[j] = fr(y[j] + s);
+    } else if (m3 === 1) y[j] = fma64(a0, x0, y[j]);
+    else {
+      let s = fma64(a0, x0, ad[r + sk] * xd[xr + sx]);
+      if (m3 === 3) s = fma64(ad[r + 2 * sk], xd[xr + 2 * sx], s);
+      y[j] += s;
+    }
+  }
+}
+
+// y[i] = the sum over k < K of A[i, k] x[k], i < M, as dgemv_n (f32: sgemv_n): A[i, k] at ad[pa + i*si + k*sk], the
+// kernels' leading dimension lda, x[k] at xd[px + k*sx], ux: x unit-strided. The outputs in blocks of NBK and a last
+// of a multiple of 4, each output a sum over the columns in groups; then the last M mod 4 outputs, each a plain sum
+function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: number, sk: number, lda: number, xd: any, px: number, sx: number, ux: boolean, y: Float64Array): void {
+  const NBK = f32 ? 4096 : 2048, m3 = M & 3, m2 = (M & (NBK - 1)) - m3;
+  let m1 = M & -4, NB = NBK, o = 0;
+  while (NB === NBK) {
+    m1 -= NB;
+    if (m1 < 0) {
+      if (m2 === 0) break;
+      NB = m2;
+    }
+    // (floats: the microkernels take a block's first 4 rows (where it has a 4) and next 8 (where what is left has an
+    // 8) apart, two accumulators of alternate columns; the rest sixteen rows at a time, one accumulator in order)
+    const s4 = NB & 4 ? 4 : 0, s12 = s4 + ((NB - s4) & 8 ? 8 : 0);
+    for (let i = o; i < o + NB; i++) {
+      const r = pa + i * si, pre = i - o < s12;
+      let yi = 0, k = 0;
+      if (f32) {
+        const g = ux ? 8 : 4;
+        // (columns g at a time (8 by 4x8, where x is unit-strided; 4 by 4x4), then 4 by 4x4, then 2 and 1 by SSE)
+        const grp = (c: number) => {
+          if (pre) {
+            let a4 = 0, a5 = 0;
+            for (let q = 0; q < c; q += 2) {
+              a4 = fma32(ad[r + (k + q) * sk], xd[px + (k + q) * sx], a4);
+              a5 = fma32(ad[r + (k + q + 1) * sk], xd[px + (k + q + 1) * sx], a5);
+            }
+            yi = fr(yi + fr(a4 + a5));
+          } else {
+            let s = 0;
+            for (let q = 0; q < c; q++) s = fma32(ad[r + (k + q) * sk], xd[px + (k + q) * sx], s);
+            yi = fr(yi + s);
+          }
+          k += c;
+        };
+        for (let n = K - (K % g); k < n; ) grp(g);
+        if (ux) {
+          if (K & 4) grp(4);
+          if (K & 2) {
+            yi = fr(fr(yi + fr(ad[r + k * sk] * xd[px + k * sx])) + fr(ad[r + (k + 1) * sk] * xd[px + (k + 1) * sx]));
+            k += 2;
+          }
+        }
+        for (; k < K; k++) yi = fr(yi + fr(ad[r + k * sk] * xd[px + k * sx]));
+      } else {
+        // (columns 4 at a time: (a0 x0 + a2 x2 fused) + (a1 x1 + a3 x3 fused), added to y; then 2 (their sum, where x
+        // is unit-strided) and 1)
+        for (; k + 3 < K; k += 4) {
+          const t = fma64(ad[r + (k + 2) * sk], xd[px + (k + 2) * sx], ad[r + k * sk] * xd[px + k * sx]);
+          const u = fma64(ad[r + (k + 3) * sk], xd[px + (k + 3) * sx], ad[r + (k + 1) * sk] * xd[px + (k + 1) * sx]);
+          yi += t + u;
+        }
+        if (ux && K - k >= 2) {
+          yi += ad[r + k * sk] * xd[px + k * sx] + ad[r + (k + 1) * sk] * xd[px + (k + 1) * sx];
+          k += 2;
+        }
+        for (; k < K; k++) yi += ad[r + k * sk] * xd[px + k * sx];
+      }
+      y[i] = yi;
+    }
+    o += NB;
+  }
+  // (the last M mod 4 outputs: a plain sum each, in pairs of columns where those rows are the whole matrix (lda 2 or
+  // 3) and x is unit-strided)
+  for (let i = o; i < M; i++) {
+    const r = pa + i * si;
+    let t = 0, k = 0;
+    if (lda === m3 && ux)
+      for (; k + 3 < K; k += 4)
+        for (const q of [k, k + 2]) {
+          const s = ad[r + q * sk] * xd[px + q * sx], u = ad[r + (q + 1) * sk] * xd[px + (q + 1) * sx];
+          t = f32 ? fr(t + fr(fr(s) + fr(u))) : t + (s + u);
+        }
+    for (; k < K; k++) t = f32 ? fr(t + fr(ad[r + k * sk] * xd[px + k * sx])) : t + ad[r + k * sk] * xd[px + k * sx];
+    y[i] = 0 + t;
+  }
+}
+
+// matmul(x, y): mode "matmul", NumPy's matmul; "dot", the 1-D and 2-D products of NumPy's dot (cblas_matrixproduct:
+// a matrix neither C- nor F-contiguous is copied C-contiguous); "none", neither's gemv, each sum in order (NumPy's
+// dot of more than two dimensions, MATLAB's mtimes, the complex parts below)
+function matmul(x: any, y: any, laid = true, mode: "matmul" | "dot" | "none" = "matmul"): any {
   const a = operand(x).arr, b = operand(y).arr;
   if (a.ndim === 0 || b.ndim === 0) raise(T.ValueError, "matmul: Input operand does not have enough dimensions");
   const A = a.ndim === 1 ? reshape(a, [1, a.shape[0]]) : a;
@@ -3966,18 +4985,29 @@ function matmul(x: any, y: any): any {
   const ct = rt.kind === "b" ? D.bool : rt;
   // (the output, the row buffers or WebAssembly's GEMM buffers, and for
   // complex two copies of each operand in its complex dtype, four real
-  // products, their two sums and the combined result; LIMIT-PR55-3)
+  // products, each with its own buffers, their two sums and the combined result; LIMIT-PR55-3)
   const outN = prod(batch) * n * p;
   admitWork(ct.cplx
-    ? 2 * (A.size + B.size) * ct.itemsize + 6 * outN * 8 + outN * ct.itemsize + 8 * (n * m + m * p + n * p + 5 * p)
+    ? 2 * (A.size + B.size) * ct.itemsize + 6 * outN * 8 + outN * ct.itemsize + 4 * 8 * (n * m + m * p + n * p + 5 * p)
     : outN * ct.itemsize + 8 * (n * m + m * p + n * p + 5 * p), "matmul");
+  // (the output in the layout NumPy's gufunc iterator gives it (laid; else C-contiguous, as NumPy's dot of more than
+  // two dimensions allocates it), written there directly: ob(bk), the offset of the bk-th batch in C order)
+  const { out, ob } = matmulOut(batch, n, p, ct, laid ? a : null, b);
   if (ct.cplx) {
     // via real arithmetic on the parts
     const ar = realPart(copy(A, ct)), ai = imagPart(copy(A, ct)), br = realPart(copy(B, ct)), bi = imagPart(copy(B, ct));
-    const rr = binary("subtract", matmul(ar, br), matmul(ai, bi)), ii = binary("add", matmul(ar, bi), matmul(ai, br));
-    return squeezeMatmul(combineComplex(rr, ii, ct), a, b, ct);
+    const rr = binary("subtract", matmul(ar, br, false, "none"), matmul(ai, bi, false, "none"));
+    const ii = binary("add", matmul(ar, bi, false, "none"), matmul(ai, br, false, "none"));
+    const rc: NDArray = rr.isC() ? rr : copy(rr), ic: NDArray = ii.isC() ? ii : copy(ii), od = out.data, np_ = n * p;
+    for (let bk = 0, nb = prod(batch); bk < nb; bk++) {
+      const o = ob(bk);
+      for (let t = 0; t < np_; t++) {
+        od[2 * (o + t)] = rc.data[rc.offset + bk * np_ + t];
+        od[2 * (o + t) + 1] = ic.data[ic.offset + bk * np_ + t];
+      }
+    }
+    return squeezeMatmul(out, a, b, ct);
   }
-  const out = empty([...batch, n, p], ct);
   const Ab = bstrides(new NDArray(A.dt, A.data, A.shape.slice(0, -2), A.strides.slice(0, -2), A.offset), batch);
   const Bb = bstrides(new NDArray(B.dt, B.data, B.shape.slice(0, -2), B.strides.slice(0, -2), B.offset), batch);
   const as0 = A.strides[A.ndim - 2], as1 = A.strides[A.ndim - 1], bs0 = B.strides[B.ndim - 2], bs1 = B.strides[B.ndim - 1];
@@ -3993,7 +5023,58 @@ function matmul(x: any, y: any): any {
             const q = wideExact(ct, "multiply", x * y, x, y);
             sum = wideExact(ct, "add", sum + q, sum, q);
           }
-          od[bk * n * p + i * p + j] = sum;
+          od[ob(bk) + i * p + j] = sum;
+        }
+    });
+    return squeezeMatmul(out, a, b, ct);
+  }
+  // (float32 and float64, a matrix times a vector or a vector times a matrix, summed over at least two: OpenBLAS's
+  // gemv, as NumPy calls it. matmul: where the matrix has a unit stride and the other at least the length that
+  // takes, and the vector a positive stride (an operand of another dtype is cast first, C-contiguous): gemv_t where
+  // the summed axis is the unit-strided one, else gemv_n; otherwise its own loop, the sums in order, below. dot: the
+  // matrix F-contiguous, or else C-contiguous, as it is or copied)
+  if (mode !== "none" && (ct === D.float64 || ct === D.float32) && m >= 2 && n > 0 && p > 0 && (n === 1) !== (p === 1)) {
+    const f32 = ct === D.float32, mv = p === 1, cA = a.dt !== ct, cB = b.dt !== ct;
+    // (the matrix's strides along its outputs and the summed axis, the vector's, as NumPy's loop sees them)
+    const vs = mv ? (cB ? 1 : b.ndim === 1 ? b.strides[0] : bs0) : cA ? 1 : a.ndim === 1 ? a.strides[0] : as1;
+    const so = mv ? (cA ? m : as0) : cB ? 1 : bs1, sk = mv ? (cA ? 1 : as1) : cB ? p : bs0, outs = mv ? n : p;
+    let route = 0, lda = 0, ux = vs === 1;
+    if (mode === "dot") {
+      // (the matrix F-contiguous, else C-contiguous (as it is, or copied): a matrix times a vector gemv_n, else gemv_t;
+      // a vector times a matrix gemv_t, else gemv_n. A matrix of another dtype is cast first in its strides' order)
+      const F = mv ? (cA ? Math.abs(as0) < Math.abs(as1) : as0 === 1 && as1 === n) : cB ? Math.abs(bs0) < Math.abs(bs1) : bs0 === 1 && bs1 === m;
+      route = mv === F ? 2 : 1;
+      lda = outs;
+      // (a vector of another dtype, or strided backwards or not at all, copied contiguous)
+      ux = (mv ? cB : cA) || vs <= 0 || vs === 1;
+    } else if (vs >= 1) {
+      if (sk === 1 && so >= m) route = 1;
+      else if (so === 1 && sk >= outs) {
+        route = 2;
+        lda = sk;
+      }
+    }
+    if (route) {
+      const yb = new Float64Array(outs), od = out.data;
+      loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
+        const [md, pm, sm0, sm1, xd, px, sx] = mv ? [ad, pa, as0, as1, bd, pb, bs0] : [bd, pb, bs1, bs0, ad, pa, as1];
+        if (route === 1) gemvT(f32, outs, m, md, pm, sm0, sm1, xd, px, sx, yb);
+        else gemvN(f32, outs, m, md, pm, sm0, sm1, lda, xd, px, sx, ux, yb);
+        const o = ob(bk);
+        for (let j = 0; j < outs; j++) od[o + j] = castNum(ct, yb[j]);
+      });
+      return squeezeMatmul(out, a, b, ct);
+    }
+  }
+  // (float32, a matrix times a vector or a vector times a matrix that gemv does not take: NumPy's own loop, each sum
+  // in order in float32, a product then a sum)
+  if (mode === "matmul" && ct === D.float32 && (n === 1) !== (p === 1)) {
+    loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < p; j++) {
+          let sum = 0;
+          for (let k = 0, x = pa + i * as0, y = pb + j * bs1; k < m; k++, x += as1, y += bs0) sum = fr(sum + fr(ad[x] * bd[y]));
+          od[ob(bk) + i * p + j] = sum;
         }
     });
     return squeezeMatmul(out, a, b, ct);
@@ -4004,7 +5085,7 @@ function matmul(x: any, y: any): any {
       for (let i = 0; i < n; i++) {
         let sum = 0;
         for (let k = 0, x = pa + i * as0, y = pb; k < m; k++, x += as1, y += bs0) sum += ad[x] * bd[y];
-        od[bk * n + i] = castNum(ct, sum);
+        od[ob(bk) + i] = castNum(ct, sum);
       }
     });
     return squeezeMatmul(out, a, b, ct);
@@ -4021,9 +5102,9 @@ function matmul(x: any, y: any): any {
       else for (let i = 0, t = 0; i < n; i++) for (let k = 0, x = pa + i * as0; k < m; k++, x += as1) wa[t++] = ad[x];
       if (bs1 === 1 && bs0 === p) wb.set(bd.subarray(pb, pb + m * p) as any);
       else for (let k = 0, t = 0; k < m; k++) for (let j = 0, y = pb + k * bs0; j < p; j++, y += bs1) wb[t++] = bd[y];
-      const wc = ndMatmul(wa, wb, n, m, p), ob = bk * n * p;
-      if (f64out) (od as Float64Array).set(wc, ob);
-      else for (let t = 0; t < n * p; t++) od[ob + t] = castNum(ct, wc[t]);
+      const wc = ndMatmul(wa, wb, n, m, p), o = ob(bk);
+      if (f64out) (od as Float64Array).set(wc, o);
+      else for (let t = 0; t < n * p; t++) od[o + t] = castNum(ct, wc[t]);
     });
     return squeezeMatmul(out, a, b, ct);
   }
@@ -4038,9 +5119,9 @@ function matmul(x: any, y: any): any {
       if (bs1 === 1 && bs0 === p) wb.set(bd.subarray(pb, pb + m * p) as any);
       else for (let k = 0, t = 0; k < m; k++) for (let j = 0, y = pb + k * bs0; j < p; j++, y += bs1) wb[t++] = bd[y];
       W.run();
-      const ob = bk * n * p;
-      if (f64out) (od as Float64Array).set(wc, ob);
-      else for (let t = 0; t < n * p; t++) od[ob + t] = castNum(ct, wc[t]);
+      const o = ob(bk);
+      if (f64out) (od as Float64Array).set(wc, o);
+      else for (let t = 0; t < n * p; t++) od[o + t] = castNum(ct, wc[t]);
     });
     return squeezeMatmul(out, a, b, ct);
   }
@@ -4052,7 +5133,7 @@ function matmul(x: any, y: any): any {
     for (let j = 0; j < p; j++) od[ob + i * p + j] = castNum(ct, r[j]);
   };
   loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
-    const ob = bk * n * p;
+    const o = ob(bk);
     let i = 0;
     for (; i + 3 < n; i += 4) {
       r0.fill(0);
@@ -4073,10 +5154,10 @@ function matmul(x: any, y: any): any {
           r3[j] += a3 * b;
         }
       }
-      store(ob, i, r0);
-      store(ob, i + 1, r1);
-      store(ob, i + 2, r2);
-      store(ob, i + 3, r3);
+      store(o, i, r0);
+      store(o, i + 1, r1);
+      store(o, i + 2, r2);
+      store(o, i + 3, r3);
     }
     for (; i < n; i++) {
       r0.fill(0);
@@ -4085,17 +5166,374 @@ function matmul(x: any, y: any): any {
         const bk0 = pb + k * bs0;
         for (let j = 0; j < p; j++) r0[j] += aik * bd[bk0 + j * bs1];
       }
-      store(ob, i, r0);
+      store(o, i, r0);
     }
   });
   return squeezeMatmul(out, a, b, ct);
 }
+// matmul's output, [...batch, n, p] of dtype ct, in the layout NumPy's gufunc iterator gives it (a given; else, a null,
+// C-contiguous): its batch axes in the order iterAxisOrder takes them for the operands (a length-1 or broadcast axis a
+// zero stride, saying nothing; the result not yet allocated, all zeros), the core axes innermost, C-contiguous;
+// strides positive, whatever the operands' signs. ob(bk): the offset of the bk-th batch, counted in C order
+function matmulOut(batch: number[], n: number, p: number, ct: DType, a: NDArray | null, b: NDArray): { out: NDArray; ob: (bk: number) => number } {
+  const out = empty([...batch, n, p], ct), L = batch.length, np_ = n * p;
+  const plain = { out, ob: (bk: number) => bk * np_ };
+  if (a === null || L < 2 || out.size === 0) return plain;
+  const bst = (x: NDArray) => {
+    const nb = Math.max(x.ndim - 2, 0);
+    return batch.map((_, i) => {
+      const j = i - (L - nb);
+      return j >= 0 && x.shape[j] !== 1 ? x.strides[j] : 0;
+    });
+  };
+  const order = iterAxisOrder(L, [bst(a), bst(b)]); // innermost first
+  if (order.every((ax, i) => ax === L - 1 - i)) return plain;
+  const st = new Array(L);
+  let s = np_;
+  for (const ax of order) {
+    st[ax] = s;
+    s *= batch[ax];
+  }
+  out.strides = [...st, p, 1];
+  return {
+    out,
+    ob: (bk: number) => {
+      let o = 0;
+      for (let d = L - 1; d >= 0; d--) {
+        o += (bk % batch[d]) * st[d];
+        bk = Math.floor(bk / batch[d]);
+      }
+      return o;
+    },
+  };
+}
+// A fresh copy of out, owning its data, its axes laid out in `order` (innermost first), strides positive
+function copyLaid(out: NDArray, order: number[]): NDArray {
+  const st = new Array(out.ndim);
+  let s = 1;
+  for (const ax of order) {
+    st[ax] = s;
+    s *= out.shape[ax];
+  }
+  const w = out.dt.cplx ? 2 : 1;
+  const r = empty(out.shape, out.dt);
+  r.strides = st;
+  const sd = out.data, rd = r.data;
+  loop2(out.shape, out.strides, out.offset, st, 0, (p, q) => {
+    rd[q * w] = sd[p * w];
+    if (w === 2) rd[q * w + 1] = sd[p * w + 1];
+  });
+  return r;
+}
+// np.copy(a, order='K') of a numeric array: its axes in the order NumPy's iterator takes them (a length-1 axis
+// saying nothing), a fresh array owning its data
+function copyK(a: NDArray): NDArray {
+  if (a.size === 0) return copy(a);
+  return copyLaid(a, iterAxisOrder(a.ndim, [a.strides.map((x, i) => (a.shape[i] === 1 ? 0 : x))]));
+}
+
+// ------------------------------------------------------------------ einsum's sums of products
+//
+// NumPy's unoptimized einsum (PyArray_EinsteinSum, numpy/_core/src/multiarray/einsum.cpp, its kernels in
+// einsum_sumprod.c.src, and the iterator it runs them on, nditer_constr.c and nditer_api.c; NumPy 2.5.1,
+// BSD-3-Clause), for float and complex dtypes, where the order of the sums is the result: the iterator's axes are
+// the output's labels then the summed ones in label order; it orders them by the operands' strides
+// (iterAxisOrder), allocates the output in that order, coalesces what it can, then either runs the hand-coded
+// unbuffered loops (no cast, one or two operands, two or three axes left) or its buffered iteration (cores and
+// chunks of at most NPY_BUFSIZE elements, npyiter_find_buffering_setup); each inner loop is a kernel chosen by the
+// strides fixed for it. The kernels as x86-64's baseline (SSE3, no FMA) builds them: a contiguous reduction sums in
+// SIMD lanes (2 of float64, 4 of float32, blocks of four vectors) and adds the lanes last; the rest in order.
+// The output starts at zeros and each kernel adds into it.
+const NPY_BUFSIZE = 8192;
+// (the iterator's axes, innermost first, for operands with these labels: the output's then the summed ones in label
+// order, sorted by the operands' strides)
+function einsumOrder(ops: NDArray[], specs: string[], outSpec: string) {
+  const dims = new Map<string, number>();
+  specs.forEach((s, o) => [...s].forEach((c, i) => {
+    const m = ops[o].shape[i];
+    if ((dims.get(c) ?? 1) === 1) dims.set(c, m);
+  }));
+  const summed = [...dims.keys()].filter((c) => !outSpec.includes(c)).sort();
+  const labels = [...outSpec, ...summed];
+  // (each operand's stride for each iterator axis: 0 where it lacks the label or has length 1 there)
+  const st = ops.map((x, o) => labels.map((c) => {
+    const i = specs[o].indexOf(c);
+    return i < 0 || x.shape[i] === 1 ? 0 : x.strides[i];
+  }));
+  const perm = labels.length > 1 ? iterAxisOrder(labels.length, st) : labels.map((_, i) => i);
+  return { dims, summed, labels, st, perm };
+}
+// (a result computed some other way laid out as NumPy's einsum allocates it: its axes in the iterator's order)
+function einsumLaid(r: NDArray, ops: NDArray[], specs: string[], outSpec: string): NDArray {
+  if (r.ndim < 2 || r.size === 0) return r;
+  const order = einsumOrder(ops, specs, outSpec).perm.filter((ax) => ax < outSpec.length);
+  return copyLaid(r, order);
+}
+// (the zeros of an einsum whose summed letters are empty, allocated as NumPy's einsum allocates its output: its axes in
+// the iterator's order)
+function einsumZeros(ops: NDArray[], specs: string[], outSpec: string, ct: DType): NDArray {
+  const { dims, perm } = einsumOrder(ops, specs, outSpec);
+  const shape = [...outSpec].map((c) => dims.get(c)!);
+  const out = empty(shape, ct);
+  if (out.ndim < 2 || out.size === 0) return out;
+  const st = new Array(shape.length).fill(0);
+  let s = 1;
+  for (const ax of perm) if (ax < shape.length) {
+    st[ax] = s;
+    s *= shape[ax];
+  }
+  out.strides = st;
+  return out;
+}
+function einsumSop(ops: NDArray[], specs: string[], outSpec: string, ct: DType): NDArray {
+  const nop = ops.length, cplx = ct.cplx, R = ct === D.float32 || ct === D.complex64 ? Math.fround : (x: number) => x;
+  const vstep = ct === D.float32 ? 4 : 2;
+  const { dims, summed, labels, st, perm } = einsumOrder(ops, specs, outSpec);
+  const nOut = outSpec.length, shape = labels.map((c) => dims.get(c)!);
+  // (conv: an operand's values converted to ct; cast: those the iterator buffers to convert. A 0-d operand of another
+  // dtype is not: NumPy's iterator copies it into ct once, before iterating (npyiter_allocate_arrays), so it needs
+  // no cast, and the unbuffered loops may run)
+  const conv = ops.map((x) => x.dt !== ct);
+  const cast = ops.map((x, o) => conv[o] && x.ndim > 0);
+  // (the output, allocated in the iterator's order, a summed axis a zero stride: the only typed buffer made here,
+  // admitted by empty; the operands are read where they are)
+  const oSt = new Array(nOut).fill(0);
+  let size1 = 1;
+  for (const ax of perm) if (ax < nOut) {
+    oSt[ax] = size1;
+    size1 *= shape[ax];
+  }
+  const out = empty(shape.slice(0, nOut), ct);
+  if (nOut && size1 !== 0) out.strides = oSt;
+  const od = out.data;
+  // (the axes innermost first, each with every operand's stride and the output's last; then coalesced)
+  type Ax = { n: number; s: number[] };
+  let axes: Ax[] = perm.map((ax) => ({ n: shape[ax], s: [...st.map((x) => x[ax]), ax < nOut && shape[ax] !== 1 ? oSt[ax] : 0] }));
+  if (!axes.length) axes = [{ n: 1, s: new Array(nop + 1).fill(0) }];
+  const co: Ax[] = [{ n: axes[0].n, s: axes[0].s.slice() }];
+  for (let i = 1; i < axes.length; i++) {
+    const a0 = co[co.length - 1], a1 = axes[i];
+    if (a0.s.every((s0, k) => (a0.n === 1 && s0 === 0) || (a1.n === 1 && a1.s[k] === 0) || s0 * a0.n === a1.s[k])) {
+      a0.n *= a1.n;
+      a0.s = a0.s.map((s0, k) => (s0 === 0 ? a1.s[k] : s0));
+    } else co.push({ n: a1.n, s: a1.s.slice() });
+  }
+  const n = co.length, S = co.map((a) => a.n);
+  if (S.some((x) => x === 0)) return out;
+  const reduce = summed.some((c) => dims.get(c)! > 1);
+  // (every index of the axes above `hi`, the lowest fastest)
+  const odo = (hi: number, f: (idx: number[]) => void) => {
+    const idx = new Array(n).fill(0);
+    for (;;) {
+      f(idx);
+      let d = hi + 1;
+      while (d < n && ++idx[d] === S[d]) idx[d++] = 0;
+      if (d >= n) return;
+    }
+  };
+  // (the calls: each its start, its count, the axes it runs over (innermost first); kst, the strides that choose
+  // the kernel)
+  let kst: number[];
+  let calls: (emit: (start: number[], count: number, nax: number) => void) => void;
+  if (!cast.some((c) => c) && nop <= 2 && (n === 2 || n === 3)) {
+    // (the hand-coded loops: the inner axis whole, the outer ones in Fortran order)
+    kst = co[0].s;
+    calls = (emit) => odo(0, (idx) => emit(idx, S[0], 1));
+  } else {
+    // (npyiter_find_buffering_setup: the outer dimension and core size, which operands are buffered)
+    const nio = nop + 1, isRed = (k: number) => k === nop && reduce;
+    const single = new Array(nio).fill(1), redOuter = new Array(nio).fill(0);
+    let cost = 1 + cast.filter((c) => c).length, outerRed = 0, size = S[0];
+    let bestDim = 0, bestCost = cost, bestSize = size, bestCore = 1;
+    for (let d = 1; d < n; d++) {
+      if (outerRed || size >= NPY_BUFSIZE) break;
+      const prev = co[d - 1], cur = co[d];
+      for (let k = 0; k < nio; k++) {
+        if (single[k] === d) {
+          if (prev.s[k] * prev.n === cur.s[k]) {
+            single[k]++;
+            continue;
+          }
+          if (!(k < nop && cast[k])) cost++;
+        }
+        if (isRed(k) && (cur.s[k] === 0 || prev.s[k] === 0)) redOuter[k] = outerRed = d;
+      }
+      const core = size;
+      size *= cur.n;
+      const bufsize = size > NPY_BUFSIZE ? NPY_BUFSIZE : size;
+      if (cost * bestSize <= bestCost * bufsize) {
+        bestCost = cost;
+        bestCore = core;
+        bestSize = size;
+        bestDim = d;
+      }
+    }
+    const usingReduce = outerRed !== 0 && bestDim === outerRed;
+    kst = co[0].s.map((s0, k) => {
+      const castOp = k < nop && cast[k];
+      const isReduceOp = usingReduce && (redOuter[k] === bestDim || (single[k] === bestDim && !castOp) || (co[outerRed].s[k] === 0 && single[k] <= bestDim));
+      const singleStride = single[k] + (isReduceOp ? 1 : 0) > bestDim;
+      if (!castOp && singleStride) return s0;
+      if (isReduceOp) return co[outerRed].s[k] === 0 ? 1 : 0;
+      return singleStride && s0 === 0 ? 0 : 1;
+    });
+    const bufSize = bestSize > NPY_BUFSIZE ? bestCore * Math.floor(NPY_BUFSIZE / bestCore) : bestSize;
+    calls = (emit) => odo(bestDim, (idx) => {
+      for (let j = 0; j < S[bestDim];) {
+        const m = Math.min(bufSize / bestCore, S[bestDim] - j);
+        const start = idx.slice();
+        start[bestDim] = j;
+        if (usingReduce && m > 1) {
+          for (let jj = 0; jj < m; jj++) {
+            const s2 = start.slice();
+            s2[bestDim] = j + jj;
+            emit(s2, bestCore, bestDim);
+          }
+        } else emit(start, m * bestCore, bestDim + 1);
+        j += m;
+      }
+    });
+  }
+  // (the kernel, as get_sum_of_products_function picks it: 0 a zero stride, 1 contiguous, 2 any other)
+  const cls = kst.map((s) => (s === 0 ? 0 : s === 1 ? 1 : 2));
+  const code = nop === 2 && !cplx ? [4, 2, 1].reduce((t, w, k) => t + (cls[k] === 0 ? 0 : cls[k] === 1 ? w : 8), 0) : -1;
+  const kind = nop === 1 && cls[0] === 1 && cls[1] === 0 ? "sum1" : code === 2 || code === 4 || code === 6 ? `b${code}` : cls[nop] === 0 ? "acc" : "each";
+  // (a call's values, read where they are, in its order: pos(o, k) the k-th element's offset in operand o (o = nop:
+  // the output); re and im its real and imaginary parts, converted to ct)
+  const castv = (v: number) => (cplx ? R(v) : castNum(ct, v));
+  const lanes = (lane: number[]) => (vstep === 2 ? lane[0] + lane[1] : R(R(lane[0] + lane[1]) + R(lane[2] + lane[3])));
+  // (sum_of_arr: blocks of four vectors summed pairwise into the lanes, then the rest a vector at a time)
+  const sumArr = (x: (k: number) => number, cnt: number): number => {
+    const lane = new Array(vstep).fill(0);
+    let i = 0, c = cnt;
+    for (; c >= 4 * vstep; c -= 4 * vstep, i += 4 * vstep) {
+      for (let l = 0; l < vstep; l++) {
+        const a01 = R(x(i + l) + x(i + vstep + l)), a23 = R(x(i + 2 * vstep + l) + x(i + 3 * vstep + l));
+        lane[l] = R(R(a01 + a23) + lane[l]);
+      }
+    }
+    for (; c > 0; c -= vstep, i += vstep) for (let l = 0; l < vstep; l++) lane[l] = R((l < c ? x(i + l) : 0) + lane[l]);
+    return lanes(lane);
+  };
+  // (contig_contig_outstride0_two: each block of four vectors multiplied into the lanes last vector first)
+  const dotArr = (a: (k: number) => number, b: (k: number) => number, cnt: number): number => {
+    const lane = new Array(vstep).fill(0);
+    let i = 0, c = cnt;
+    for (; c >= 4 * vstep; c -= 4 * vstep, i += 4 * vstep) {
+      for (let l = 0; l < vstep; l++) {
+        let t = lane[l];
+        for (let q = 3; q >= 0; q--) t = R(R(a(i + q * vstep + l) * b(i + q * vstep + l)) + t);
+        lane[l] = t;
+      }
+    }
+    for (; c > 0; c -= vstep, i += vstep) for (let l = 0; l < vstep; l++) lane[l] = R((l < c ? R(a(i + l) * b(i + l)) : 0) + lane[l]);
+    return lanes(lane);
+  };
+  // (P[d]: the count of elements of the axes below d)
+  const P: number[] = [1];
+  for (let d = 1; d < n; d++) P.push(P[d - 1] * S[d - 1]);
+  const base = new Array(nop + 1).fill(0);
+  let lin0 = 0, nx = 1;
+  const pos = (o: number, k: number): number => {
+    if (nx === 1) return base[o] + k * co[0].s[o];
+    const L = lin0 + k;
+    let p = base[o];
+    for (let d = 0; d < nx; d++) p += (Math.floor(L / P[d]) % S[d]) * co[d].s[o];
+    return p;
+  };
+  const re = (o: number, k: number): number => {
+    const x = ops[o], p = pos(o, k);
+    return x.dt.cplx ? x.data[2 * p] : conv[o] ? castv(x.data[p]) : x.data[p];
+  };
+  const im = (o: number, k: number): number => (ops[o].dt.cplx ? ops[o].data[2 * pos(o, k) + 1] : 0);
+  const re0 = (k: number) => re(0, k), re1 = (k: number) => re(1, k);
+  calls((start, count, nax) => {
+    // (a call over one axis: each offset from its start; over several: from the start of the lowest ones, the
+    // element's place in them decomposed axis by axis)
+    nx = nax;
+    lin0 = 0;
+    for (let d = 0; d < nax; d++) lin0 += start[d] * P[d];
+    for (let o = 0; o <= nop; o++) {
+      let b = o < nop ? ops[o].offset : 0;
+      for (let d = nax === 1 ? 0 : nax; d < n; d++) b += start[d] * co[d].s[o];
+      base[o] = b;
+    }
+    const o0 = pos(nop, 0);
+    if (!cplx) {
+      if (kind === "sum1") od[o0] = R(sumArr(re0, count) + od[o0]);
+      else if (kind === "b2") od[o0] = R(od[o0] + R(re(0, 0) * sumArr(re1, count)));
+      else if (kind === "b4") od[o0] = R(od[o0] + R(re(1, 0) * sumArr(re0, count)));
+      else if (kind === "b6") od[o0] = R(od[o0] + dotArr(re0, re1, count));
+      else {
+        let a = 0;
+        for (let k = 0; k < count; k++) {
+          let p = re(0, k);
+          for (let o = 1; o < nop; o++) p = R(p * re(o, k));
+          if (kind === "acc") a = R(a + p);
+          else {
+            const q = pos(nop, k);
+            od[q] = R(p + od[q]);
+          }
+        }
+        if (kind === "acc") od[o0] = R(a + od[o0]);
+      }
+      return;
+    }
+    if (kind === "sum1") {
+      // (the complex contiguous reduction: four elements at a time, in pairs)
+      const xr = re0, xi = (k: number) => im(0, k);
+      let ar = 0, ai = 0, k = 0, c = count;
+      for (; c > 4; c -= 4, k += 4) {
+        ar = R(ar + R(R(xr(k) + xr(k + 1)) + R(xr(k + 2) + xr(k + 3))));
+        ai = R(ai + R(R(xi(k) + xi(k + 1)) + R(xi(k + 2) + xi(k + 3))));
+      }
+      for (; c > 0; c--, k++) {
+        ar = R(ar + xr(k));
+        ai = R(ai + xi(k));
+      }
+      od[2 * o0] = R(od[2 * o0] + ar);
+      od[2 * o0 + 1] = R(od[2 * o0 + 1] + ai);
+      return;
+    }
+    let ar = 0, ai = 0;
+    for (let k = 0; k < count; k++) {
+      let r = re(0, k), i = im(0, k);
+      for (let o = 1; o < nop; o++) {
+        const yr = re(o, k), yi = im(o, k);
+        const t = R(R(r * yr) - R(i * yi));
+        i = R(R(r * yi) + R(i * yr));
+        r = t;
+      }
+      if (kind === "acc") {
+        ar = R(ar + r);
+        ai = R(ai + i);
+      } else {
+        const q = pos(nop, k);
+        od[2 * q] = R(r + od[2 * q]);
+        od[2 * q + 1] = R(i + od[2 * q + 1]);
+      }
+    }
+    if (kind === "acc") {
+      od[2 * o0] = R(od[2 * o0] + ar);
+      od[2 * o0 + 1] = R(od[2 * o0 + 1] + ai);
+    }
+  });
+  return out;
+}
 // matmul with a 1-D operand drops the axis it added
 function squeezeMatmul(out: NDArray, a: NDArray, b: NDArray, ct: DType): any {
-  const rs = out.shape.slice();
-  if (a.ndim === 1) rs.splice(rs.length - 2, 1);
-  if (b.ndim === 1) rs.splice(rs.length - 1, 1);
-  const res = reshape(out, rs);
+  const rs = out.shape.slice(), st = out.strides.slice();
+  if (a.ndim === 1) {
+    rs.splice(rs.length - 2, 1);
+    st.splice(st.length - 2, 1);
+  }
+  if (b.ndim === 1) {
+    rs.splice(rs.length - 1, 1);
+    st.splice(st.length - 1, 1);
+  }
+  // (the product's own array, not a view of the runtime's: NumPy's result owns its data; a dropped axis has length 1,
+  // so the others keep their strides)
+  const res = freshResult(new NDArray(out.dt, out.data, rs, out.isC() ? cStrides(rs) : st, out.offset));
   return res.ndim === 0 ? pyScalarOf(ct, res.data, res.offset) : res;
 }
 
@@ -4997,7 +6435,7 @@ function numStr(dt: DType, data: any, p: number): string {
 export function strEmpty(shape: number[], dt: StrDType): StrArray {
   // (admitArray refuses more than 64 dimensions before the strings are made)
   admitArray(shape, dt as unknown as DType);
-  return new StrArray(dt, new Array(prod(shape)).fill(""), shape.slice(), cStrides(shape));
+  return new StrArray(dt, new Array(prod(shape)).fill(""), shape.slice(), allocStrides(shape));
 }
 // a C-ordered copy
 export function strCopy(a: StrArray, dt: StrDType = a.dt): StrArray {
@@ -5074,7 +6512,7 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
   };
   walk(x, 0);
   const n = sized ? sd.n : Math.max(1, len);
-  const out = new StrArray(strDtype(n), vals.map((s) => strStore(s, n)), shape.slice(), cStrides(shape));
+  const out = new StrArray(strDtype(n), vals.map((s) => strStore(s, n)), shape.slice(), allocStrides(shape));
   admitArray(shape, out.dt as unknown as DType);
   return given || dtype === null || dtype === undefined ? out : strAstype(out, dtype);
 }
@@ -5108,6 +6546,23 @@ function strAstype(a: StrArray, dtype: any): StrArray | NDArray {
 }
 
 function strGetitem(a: StrArray, key: any): any {
+  // a[idx] on a 1-D string array with an integer index array (a resampling loop's gather, choice's): getitem's
+  // fast path, each element's string copied by reference, the output admitted before it is made
+  if (key instanceof NDArray && a.ndim === 1 && key.dt.isInt && key.dt.name !== "uint64" && key.ndim >= 1 && key.size > 0 && (key.ndim === 1 || key.isC())) {
+    const n = a.shape[0], kd = key.data, ad = a.data, ao = a.offset, as = a.strides[0];
+    admitArray(key.shape, a.dt as unknown as DType);
+    const m = key.size, od: string[] = new Array(m);
+    const ks = key.ndim === 1 ? key.strides[0] : 1;
+    O.pollInterrupt();
+    const k0 = kd instanceof Float64Array && n < 2 ** 31 ? gatherStr(kd, key.offset, ks, m, ad, ao, as, n, od) : 0;
+    for (let k = k0, p = key.offset + k0 * ks; k < m; k++, p += ks) {
+      const raw = kd[p], v = raw < 0 ? raw + n : raw;
+      if (v < 0 || v >= n) raise(T.IndexError, `index ${raw} is out of bounds for axis 0 with size ${n}`);
+      od[k] = ad[ao + v * as];
+      if (((k + 1) & 1023) === 0) O.pollInterrupt();
+    }
+    return new StrArray(a.dt, od, key.shape.slice(), allocStrides(key.shape));
+  }
   const r = resolveIndex(N(a), key);
   if ("view" in r) {
     // (an element is the np.str_; a[...] stays an array, 0-d too, as NumPy's)
@@ -5163,6 +6618,14 @@ function strCompare(op: string, a: StrArray, o: any, ufunc = false): NDArray {
     if (op !== "equal" && op !== "not_equal") raise(T.TypeError, `'${{ less: "<", less_equal: "<=", greater: ">", greater_equal: ">=" }[op]}' not supported between a string array and '${typeName(o)}'`);
     const out = empty(broadcastShapes(a.shape, other), D.bool);
     if (op === "not_equal") out.data.fill(1);
+    return out;
+  }
+  // (== and != against one string over a C-ordered array (a resampling loop's count of a label): each element
+  // against it by JS string equality, the same as a code-point comparison's 0, without the per-element comparator)
+  if (b.ndim === 0 && (op === "equal" || op === "not_equal") && a.isC()) {
+    const out = empty(a.shape.slice(), D.bool), od = out.data, ad = a.data, m = od.length, ao = a.offset;
+    const sv: string = b.data[b.offset], eq = op === "equal" ? 1 : 0, ne = 1 - eq;
+    for (let k = 0; k < m; k++) od[k] = ad[ao + k] === sv ? eq : ne;
     return out;
   }
   const shape = broadcastShapes(a.shape, b.shape);
@@ -5390,7 +6853,7 @@ function objRefs(shape: number[]): any[] {
 }
 export function objEmpty(shape: number[]): ObjArray {
   admitObjects(shape);
-  return new ObjArray(OBJ_DT, objRefs(shape), shape.slice(), cStrides(shape));
+  return new ObjArray(OBJ_DT, objRefs(shape), shape.slice(), allocStrides(shape));
 }
 // a C-ordered copy (of the references: the objects are shared, as NumPy's)
 export function objCopy(a: ObjArray): ObjArray {
@@ -5965,7 +7428,7 @@ newBuiltinModule("_numpy", (m) => {
   Ty.getset(A, "shape", (a: NDArray) => tuple(a.shape.map(intOf)), (a: NDArray, v: any) => {
     const dims = shapeBig(v);
     const noCopy = (): NDArray => raise(T.AttributeError, "Incompatible shape for in-place modification. Use `.reshape()` to make a copy with the desired shape.");
-    const r = reshapeNp(a, reshapeCheck(a.shape, a.dt.itemsize, dims), "C", 0, noCopy, true);
+    const r = reshapeNp(a, reshapeCheck(a.shape, a.dt.itemsize, dims), "C", 0, noCopy, true, dims);
     a.shape = r.shape;
     a.strides = r.strides;
   });
@@ -6093,9 +7556,12 @@ newBuiltinModule("_numpy", (m) => {
     return a.dt.cplx ? a.data[2 * a.offset] !== 0 || a.data[2 * a.offset + 1] !== 0 : a.data[a.offset] !== 0;
   });
   const scalarOf = (a: NDArray) => {
+    // (NumPy 2.5's rule: only a 0-d array converts, a one-element array of more dimensions too refused (deprecated
+    // since NumPy 1.25), each in these words, whatever its dtype: float(np.array(['1'])) too, before a string or
+    // object array's own refusal)
+    if (a.ndim !== 0) raise(T.TypeError, "only 0-dimensional arrays can be converted to Python scalars");
     if (isS(a)) strRefuse();
     if (isO(a)) objRefuse();
-    if (a.size !== 1) raise(T.TypeError, "only length-1 arrays can be converted to Python scalars");
     const c = ascontig(a);
     return pyPlain(a.dt, c.data, 0);
   };
@@ -6105,14 +7571,20 @@ newBuiltinModule("_numpy", (m) => {
     if (a.ndim !== 0) raise(T.TypeError, "only 0-dimensional arrays can be converted to Python scalars");
     return a.data[a.offset];
   };
-  M("__float__", (a: NDArray) => (isO(a) ? Obj.callObj(T.float, [objOneElem(a)]) : O.mkfloat(toNum(scalarOf(a)))));
-  M("__int__", (a: NDArray) => (isO(a) ? Obj.callObj(T.int, [objOneElem(a)]) : Math.trunc(toNum(scalarOf(a)))));
+  // (a complex one: Python's float() and int() of its element, a Python complex, which they refuse, as NumPy's)
+  const realOf = (a: NDArray, what: string) => {
+    const v = scalarOf(a);
+    if (a.dt.cplx) raise(T.TypeError, what === "float" ? "float() argument must be a string or a real number, not 'complex'" : "int() argument must be a string, a bytes-like object or a real number, not 'complex'");
+    return toNum(v);
+  };
+  M("__float__", (a: NDArray) => (isO(a) ? Obj.callObj(T.float, [objOneElem(a)]) : O.mkfloat(realOf(a, "float"))));
+  M("__int__", (a: NDArray) => (isO(a) ? Obj.callObj(T.int, [objOneElem(a)]) : Math.trunc(realOf(a, "int"))));
   M("__complex__", (a: NDArray) => {
     const v = scalarOf(a);
     return v instanceof PyComplex ? v : new PyComplex(toNum(v), 0);
   });
   M("__index__", (a: NDArray) => {
-    if (!a.dt.isInt || a.size !== 1) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
+    if (!a.dt.isInt || a.ndim !== 0) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
     return scalarOf(a);
   });
   M("__hash__", () => raise(T.TypeError, "unhashable type: 'numpy.ndarray'"));
@@ -6151,7 +7623,13 @@ newBuiltinModule("_numpy", (m) => {
       // in place when the result has a's dtype and shape and o is a itself or
       // shares no memory with it
       if ((o === a || !(o instanceof NDArray && o.data.buffer === a.data.buffer)) && binary(pick(a, o), a, o, a, true) !== undefined) return a;
-      const r = binary(pick(a, o), a, o);
+      let r: NDArray;
+      mulOutHint = a;
+      try {
+        r = binary(pick(a, o), a, o);
+      } finally {
+        mulOutHint = null;
+      }
       const rt = r.dt;
       if (rt !== a.dt && !sameKind(rt, a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${op}' output from dtype('${rt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
       assign(a, r);
@@ -6354,6 +7832,14 @@ newBuiltinModule("_numpy", (m) => {
       admitArray([nb < 0n ? 0n : nb], dt);
       const N = Number(nb < 0n ? 0n : nb);
       const out = empty([N], dt);
+      // (every value a safe integer (the first and the last are, the rest lie between; so is every offset i * step from
+      // the first, and the step itself, so a huge step of a one-element range is never Infinity times 0), and none negative for uint64: each one exactly in doubles, as admitWide admits it, without a BigInt an element)
+      const SAFE = 2n ** 53n - 1n, bl = N > 0 ? b0 + BigInt(N - 1) * bs : b0;
+      if (N > 0 && b0 <= SAFE && b0 >= -SAFE && bl <= SAFE && bl >= -SAFE && bl - b0 <= SAFE && b0 - bl <= SAFE && bs <= SAFE && bs >= -SAFE && (dt.kind === "i" || (b0 >= 0n && bl >= 0n))) {
+        const d = out.data, x0 = Number(b0), xs = Number(bs);
+        for (let i = 0; i < N; i++) d[i] = x0 + i * xs;
+        return out;
+      }
       for (let i = 0; i < N; i++) out.data[i] = admitWide(b0 + BigInt(i) * bs, dt);
       return out;
     }
@@ -6507,8 +7993,28 @@ newBuiltinModule("_numpy", (m) => {
         }
       }
     }
+    // (two scalars whose loop is complex64: NumPy's scalar math, in float32, each operand cast to complex64 first.
+    // Its product is the operator's alone: np.multiply of two scalars runs the array loop, its parts fused
+    // multiply-adds (cmulFused32), np.multiply(np.complex64(1e19+1e19j), np.complex64(2-3j)).imag
+    // -9.999999980506448e18 where the operator's is -9.99999888099482e18; its quotient and powers are the same
+    // kernel either way)
+    const k32 = op === "multiply" && !operator ? undefined : C32[op];
+    if (k32 !== undefined && !isArrayLike(x) && !isArrayLike(y)) {
+      const A = operand(x), B = operand(y);
+      if (resultType(A, B) === D.complex64) {
+        const a = A.arr, b = B.arr;
+        return pyScalarOf(D.complex64, k32(f32(a.data[0]), a.dt.cplx ? f32(a.data[1]) : 0, f32(b.data[0]), b.dt.cplx ? f32(b.data[1]) : 0), 0);
+      }
+    }
     const r = binary(op, x, y);
     return isArrayLike(x) || isArrayLike(y) ? r : pyScalarOf(r.dt, r.data, 0);
+  });
+  // (the out= array a ufunc's result is stored into afterwards and its where= mask, or None: their layouts choose
+  // complex64 multiply's kernel)
+  fn("out_hint", (o: any, mask: any = null) => {
+    mulOutHint = o instanceof NDArray ? o : null;
+    mulMaskHint = mask instanceof NDArray ? mask : null;
+    return null;
   });
   fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null, start: any = null) => {
     [maskedStart, maskedStartIm] = opt(start) === null ? [0, 0] : toC(start);
@@ -6520,6 +8026,63 @@ newBuiltinModule("_numpy", (m) => {
     } finally {
       maskedStart = maskedStartIm = 0;
     }
+  });
+  // np.count_nonzero(a) of a whole real numeric array (a bool mask's count, say), as sum(a != 0) gives it: an
+  // np.int64, the stored values tested directly, without the mask; None for any other operand
+  fn("count_nonzero_all", (x: any) => {
+    if (!(x instanceof NDArray) || x.dt.cplx) return null;
+    const d = x.data;
+    let t = 0;
+    O.pollInterrupt();
+    if (x.isC()) t = d instanceof Uint8Array ? nonzeroU8(d, x.offset, x.size) : nonzeroRun(d, x.offset, x.size);
+    else loop1(x.shape, x.strides, x.offset, (p) => {
+      if (d[p] !== 0) t++;
+    });
+    return pyScalarOf(D.int64, [t], 0);
+  });
+  // searchsorted(a, v, side) of a 1-D real numeric array a and a real numeric array v (choice's cdf and its uniforms,
+  // say): lib/numpy's bisection over a.tolist() for each element of v (bisect_left or bisect_right), its very probes
+  // and comparisons, in doubles, which hold every stored value exactly as Python's int or float compare them (a NaN
+  // compares false either way, as there), over a's values copied once; an int64 array of v's shape. None
+  // for any other operand, a 0-d v, or an a of 2**31 knots or more (a broadcast view, say: lib/numpy's path, whose
+  // a.tolist() refuses one past a JS array's length with its MemoryError)
+  fn("searchsorted_real", (a: any, v: any, left: any) => {
+    const real = (x: any) => x instanceof NDArray && (x.dt.kind === "i" || x.dt.kind === "u" || x.dt.kind === "f");
+    if (!real(a) || !real(v) || a.ndim !== 1 || v.ndim === 0 || !(a.shape[0] < 2 ** 31) || (a.strides as any).exact !== undefined) return null;
+    // (as much as lib/numpy's a.tolist() would take, at least: past what is admitted, that path and its MemoryError)
+    try {
+      admitWork(a.size * 8 + v.size * 16, "searchsorted");
+    } catch {
+      return null;
+    }
+    const n: number = a.shape[0], vd = ascontig(v), out = empty(v.shape.slice(), D.int64), od = out.data;
+    const src = a.data, ao: number = a.offset, as: number = a.strides[0], ad = new Float64Array(n);
+    O.pollInterrupt();
+    for (let i = 0; i < n; i++) {
+      ad[i] = src[ao + i * as];
+      if ((i & 1023) === 1023) O.pollInterrupt();
+    }
+    const xd = vd.data, xo = vd.offset, lft = !!left;
+    for (let k = 0, m = od.length; k < m; k++) {
+      const x = xd[xo + k];
+      let lo = 0, hi = n;
+      if (lft) {
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (ad[mid] < x) lo = mid + 1;
+          else hi = mid;
+        }
+      } else {
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (x < ad[mid]) hi = mid;
+          else lo = mid + 1;
+        }
+      }
+      od[k] = lo;
+      if ((k & 1023) === 1023) O.pollInterrupt();
+    }
+    return out;
   });
   // sum((a - m)**2) over a whole C-contiguous float64 array, or None
   fn("sqdev_sum", (x: any, m: any) => {
@@ -6585,14 +8148,32 @@ newBuiltinModule("_numpy", (m) => {
   fn("reshape", (a: any, shape: any, order: any = "C", copyMode: any = 0) => {
     const o = String(order), c = Number(copyMode);
     const dims = shapeBig(shape);
-    if (a instanceof StrArray) return strView(reshapeNp(N(a), reshapeCheck(a.shape, a.dt.itemsize, dims), o, c, (x) => N(strCopy(strView(x))), true));
-    if (a instanceof ObjArray) return objView(reshapeNp(NO(a), reshapeCheck(a.shape, a.dt.itemsize, dims), o, c, (x) => NO(objCopy(objView(x))), true));
+    if (a instanceof StrArray) return strView(reshapeNp(N(a), reshapeCheck(a.shape, a.dt.itemsize, dims), o, c, (x) => N(strCopy(strView(x))), true, dims));
+    if (a instanceof ObjArray) return objView(reshapeNp(NO(a), reshapeCheck(a.shape, a.dt.itemsize, dims), o, c, (x) => NO(objCopy(objView(x))), true, dims));
     const x = asarray(a);
-    return reshapeNp(x, reshapeCheck(x.shape, x.dt.itemsize, dims), o, c, undefined, true);
+    return reshapeNp(x, reshapeCheck(x.shape, x.dt.itemsize, dims), o, c, undefined, true, dims);
   });
   fn("transpose", (a: any, axes: any = null) => tr(a instanceof StrArray || a instanceof ObjArray ? a : asarray(a), axes === null ? null : permArg(axes)));
+  fn("diagonal_view", (a: any, i: any, j: any) => (isS(a) ? strView(diagView(N(a), Number(i), Number(j))) : isO(a) ? objView(diagView(NO(a), Number(i), Number(j))) : diagView(asarray(a), Number(i), Number(j))));
   fn("ravel", (a: any) => (a instanceof StrArray ? strReshape(a, [a.size]) : a instanceof ObjArray ? objReshape(a, [a.size]) : ravel(asarray(a))));
   fn("copy", (a: any) => (a instanceof StrArray ? strCopy(a) : a instanceof ObjArray ? objCopy(a) : copy(asarray(a))));
+  // (einsum's sums of products, NumPy's order, for float and complex dtypes: einsumSop)
+  fn("einsum_sop", (ops: any, spec: any, dt: any) => {
+    const xs = O.toArray(ops).map((x: any) => asarray(x));
+    const [ins, outSpec] = String(spec).split("->");
+    const r = einsumSop(xs, ins.split(","), outSpec, toDtype(dt));
+    return r.ndim === 0 ? pyScalarOf(r.dt, r.data, r.offset) : r;
+  });
+  fn("einsum_laid", (r: any, ops: any, spec: any) => {
+    const [ins, outSpec] = String(spec).split("->");
+    return einsumLaid(asarray(r), O.toArray(ops).map((x: any) => asarray(x)), ins.split(","), outSpec);
+  });
+  fn("einsum_zeros", (ops: any, spec: any, dt: any) => {
+    const [ins, outSpec] = String(spec).split("->");
+    const r = einsumZeros(O.toArray(ops).map((x: any) => asarray(x)), ins.split(","), outSpec, toDtype(dt));
+    return r.ndim === 0 ? pyScalarOf(r.dt, r.data, r.offset) : r;
+  });
+  fn("copy_k", (a: any) => (a instanceof StrArray ? strCopy(a) : a instanceof ObjArray ? objCopy(a) : copyK(asarray(a))));
   // raw bytes in and out (little-endian, or '>' dtypes byte-swapped)
   fn("frombuffer", (buffer: any, dtype: any = null, count: any = -1, offset: any = 0) => {
     const spec = typeof dtype === "string" ? dtype : null;
@@ -6637,6 +8218,8 @@ newBuiltinModule("_numpy", (m) => {
     // exactly (admitWide), never rounded)
     if (isWide(dt)) {
       const out = empty([n], dt);
+      // (an array over the buffer: its stride the itemsize, even with no elements, as NumPy's; not a fresh array's 0)
+      out.strides = [1];
       const dv = new DataView(raw.buffer, raw.byteOffset + off, n * isz);
       for (let i = 0; i < n; i++) out.data[i] = admitWide(dt.name === "int64" ? dv.getBigInt64(8 * i, !big) : dv.getBigUint64(8 * i, !big), dt);
       return fromBytes(out, buffer);
@@ -6673,7 +8256,12 @@ newBuiltinModule("_numpy", (m) => {
     return sd !== null ? numToStr(asarray(a), sd) : copy(asarray(a), toDtype(dtype));
   });
   fn("nonzero", (a: any) => tuple(nonzero(asarray(a))));
-  fn("matmul", (a: any, b: any) => matmul(a, b));
+  // (c: the result C-contiguous, as NumPy's dot of more than two dimensions allocates it, its sums not gemv's; d:
+  // "dot", the 1-D and 2-D products of NumPy's dot; "plain", each sum in order, not gemv's (MATLAB's mtimes))
+  fn("matmul", (a: any, b: any, c: any = false, d: any = null) => {
+    const k = d === null ? "" : String(d);
+    return matmul(a, b, !c, k === "dot" ? "dot" : c || k === "plain" ? "none" : "matmul");
+  });
   fn("concatenate", (arrays: any, axis: any = 0) => {
     const xs = O.toArray(arrays);
     // (an object array among them: an object array of every element, as NumPy's)
@@ -6744,9 +8332,11 @@ newBuiltinModule("_numpy", (m) => {
     const xa = copy(X.arr, rt), ya = copy(Y.arr, rt);
     const out = empty(shape, rt);
     const w = rt.cplx ? 2 : 1;
+    // (float32 by its bits, as assign's)
+    const od = f32Bits(out.data), xd = f32Bits(xa.data), yd = f32Bits(ya.data);
     loop3(shape, bstrides(C, shape), C.offset, bstrides(xa, shape), xa.offset, bstrides(ya, shape), ya.offset, (pc, px, py, k) => {
-      const src = C.data[pc] !== 0 ? xa : ya, p = C.data[pc] !== 0 ? px : py;
-      for (let j = 0; j < w; j++) out.data[w * k + j] = src.data[w * p + j];
+      const src = C.data[pc] !== 0 ? xd : yd, p = C.data[pc] !== 0 ? px : py;
+      for (let j = 0; j < w; j++) od[w * k + j] = src[w * p + j];
     });
     return out;
   });
@@ -6768,15 +8358,16 @@ newBuiltinModule("_numpy", (m) => {
   });
   fn("result_type", (...xs: any[]) => {
     // (a Python scalar is weak, NEP 50: np.result_type(1, 'i1') is int8)
-    let r: DType | null = null;
+    const dts: DType[] = [];
     const weak: Weak[] = [];
     // (an object array or the object dtype among them: object, as NumPy's)
     if (xs.some((x) => x instanceof ObjArray || objSpec(x))) return OBJ_DT;
     for (const x of xs) {
       const dt = x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === "string" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError)
  const w = pyScalar(x); if (w && !w.dt) { weak.push(w); return null; } return w ? scalarDtype(w) : D.float64; } })();
-      if (dt !== null) r = r ? promote(r, dt) : dt;
+      if (dt !== null) dts.push(dt);
     }
+    let r: DType | null = dts.length ? promoteSeq(dts) : null;
     for (const w of weak) r = r ? weakType(r, w) : scalarDtype(w);
     return r ?? D.float64;
   });
@@ -6819,6 +8410,51 @@ newBuiltinModule("_numpy", (m) => {
     out.data.set(counts);
     return out;
   });
+  // (lib/scipy's interp1d: whether a float64 1-d array is ascending, x[1:] >= x[:-1] at every place, so false at a NaN;
+  // the comparison's n - 1 bools admitted first, so that what it refused (a broadcast view too big to compare) is
+  // refused here too, with its error, before any scan)
+  // (np.median of a whole numeric array, as lib/numpy's median computes it, without its sort and mean: the middle
+  // value, or the mean of the two middle ones in float64; null where that path must answer: an empty array, a NaN,
+  // a middle value that is a zero (its sign is the sort's), another dtype)
+  fn("median_flat", (x: any) => {
+    const a = x as NDArray, dt = a.dt;
+    if (!(a instanceof NDArray) || dt.cplx || dt.kind === "b" || !(dt === D.float64 || (dt.isInt && dt.name !== "uint64"))) return null;
+    // (small arrays only, where a call's overhead is the cost; a 1-D one read through its stride or a C-ordered one
+    // in order, its scratch admitted first; Stop polled every 1024 elements, as loop1)
+    const n = a.size;
+    if (n === 0 || n > 1024 || !(a.ndim === 1 || a.isC())) return null;
+    admitArray([n], D.float64);
+    // (a pending Stop is taken once per call, as the general path's sort takes it whatever the size)
+    O.pollInterrupt();
+    const buf = new Float64Array(n), d = a.data, st = a.ndim === 1 ? a.strides[0] : 1;
+    for (let k = 0, p = a.offset; k < n; k++, p += st) buf[k] = d[p];
+    for (let i = 0; i < n; i++) if (buf[i] !== buf[i]) return null;
+    buf.sort();
+    const h = n >> 1;
+    const m = n % 2 ? buf[h] : (buf[h - 1] + buf[h]) / 2;
+    if (buf[h] === 0 || (n % 2 === 0 && buf[h - 1] === 0)) return null;
+    return pyScalarOf(D.float64, [m], 0);
+  });
+  fn("ascending_f64", (x: any) => {
+    const a = x as NDArray, d = a.data, n = a.shape[0], s = a.strides[0];
+    if (n > 1) admitArray([n - 1], D.bool);
+    for (let i = 1, p = a.offset; i < n; i++, p += s) if (!(d[p + s] >= d[p])) return false;
+    return true;
+  });
+  // (lib/scipy's integrators: what a right-hand side returned, when it is exactly a float64 ndarray of the state's n
+  // values or a 0-d one, as the list of Python floats asarray, the broadcast of a 0-d one (odeint: its reshape, n = 1)
+  // and tolist give; anything else null, for the general path's conversions and errors)
+  fn("rhs_floats", (r: any, n: any, odeint: any) => {
+    if (!(r instanceof NDArray) || Obj.typeOf(r) !== A || r.dt !== D.float64 || typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) return null;
+    const vec = r.shape.length === 1 && r.shape[0] === n;
+    if (!vec && (r.shape.length !== 0 || (odeint === true && n !== 1))) return null;
+    // (a list whose elements stay boxed: filled with null first, so that V8 never keeps it as an array of doubles,
+    // which may canonicalize a NaN's payload as it stores it)
+    const out = new Array(n).fill(null);
+    const s = vec ? r.strides[0] : 0;
+    for (let i = 0; i < n; i++) out[i] = pyPlain(D.float64, r.data, r.offset + i * s);
+    return out;
+  });
   // np.interp of real values, period None (lib/numpy's, which checks the arguments: xs float64 of any shape; xp
   // float64 and fp of a real dtype, both 1-d of one length n >= 1; lo and hi left and right, real or None).  xp and fp
   // read in place through their strides (every real dtype's data holds its values as numbers), never copied, so that
@@ -6843,7 +8479,7 @@ newBuiltinModule("_numpy", (m) => {
       else {
         let l = 0, h = n;
         while (l < h) {
-          const m = (l + h) >>> 1;
+          const m = l + Math.floor((h - l) / 2);
           if (v < ad[ao + m * as]) h = m;
           else l = m + 1;
         }
@@ -6865,6 +8501,191 @@ newBuiltinModule("_numpy", (m) => {
       }
     }
     return out;
+  });
+  // np.interp(x, xp, fp) of one Python float x, left, right and period None (lib/numpy's first check): its float64
+  // scalar, as interp_f64 of the 0-d array then r[()] give it; or null where lib/numpy would not take that path or
+  // would convert first: xp not exactly a float64 1-d ndarray, fp not exactly a real-float 1-d ndarray of the same
+  // length n, 0 < n < 2**31
+  fn("interp_float", (x: any, xp: any, fp: any) => {
+    let v: number;
+    if (typeof x === "number" && !Number.isInteger(x)) v = x;
+    else if (x instanceof Obj.FloatBox && Obj.typeOf(x) === T.float) v = x.v;
+    else return null;
+    if (!(xp instanceof NDArray) || Obj.typeOf(xp) !== A || xp.dt !== D.float64 || xp.shape.length !== 1) return null;
+    if (!(fp instanceof NDArray) || Obj.typeOf(fp) !== A || fp.dt.kind !== "f" || fp.dt.cplx || fp.shape.length !== 1) return null;
+    const n = xp.shape[0];
+    if (n === 0 || fp.shape[0] !== n || n >= 2 ** 31) return null;
+    const ad = xp.data, fd = fp.data, ao = xp.offset, as = xp.strides[0], fo = fp.offset, fs = fp.strides[0];
+    const first = ad[ao], last = ad[ao + (n - 1) * as];
+    // (interp_f64's steps for one value, lo and hi fp's ends)
+    let r: number;
+    if (v !== v) r = NaN;
+    else if (v < first) r = fd[fo];
+    else if (v > last) r = fd[fo + (n - 1) * fs];
+    else {
+      let l = 0, h = n;
+      while (l < h) {
+        const m = l + Math.floor((h - l) / 2);
+        if (v < ad[ao + m * as]) h = m;
+        else l = m + 1;
+      }
+      const j = l - 1;
+      const x0 = ad[ao + j * as], y0 = fd[fo + j * fs];
+      if (j >= n - 1 || v === x0) r = y0;
+      else {
+        const x1 = ad[ao + (j + 1) * as], y1 = fd[fo + (j + 1) * fs];
+        const slope = (y1 - y0) / (x1 - x0);
+        r = slope * (v - x0) + y0;
+        if (r !== r) {
+          r = slope * (v - x1) + y1;
+          if (r !== r && y0 === y1) r = y0;
+        }
+      }
+    }
+    // (stored in a float64 buffer and read back as r[()] reads its 0-d result)
+    const buf = new Float64Array(1);
+    buf[0] = r;
+    return pyScalarOf(D.float64, buf, 0);
+  });
+  // interp1d's point-by-point linear path (lib/scipy's _evaluate_points for kind 'linear' on 1-d data): vs a list of
+  // Python floats, x and y the interpolator's, ext whether it extrapolates, else be its bounds_error and below and
+  // above its fill values; shape, where not null, _finish_y's for the points.  Each point by np.interp's steps (as
+  // interp_f64's), then the fill above, else below, as _evaluate assigns them; the result a view of its rows of one
+  // column, as the Python loop's array.  Null where the loop would not give it: x or y not exactly float64 1-d
+  // ndarrays of one length n >= 2; a point not a float; be not a bool, or true with a point out of range; a fill not
+  // exactly a 1-element float64 1-d ndarray
+  // interp1d's point-by-point linear path on 2-d data (lib/scipy's _evaluate_points for _call_linear): vs a list of at
+  // most 16 Python floats, x the interpolator's, y its _y (n rows of at most 16 columns), ext whether it
+  // extrapolates, else be its bounds_error and below and above its fill values.  Each point as the Python loop's:
+  // bisect_left over x, the interval clipped to the inner ones, its weights a and b and the row a * y[hi] + b * y[lo];
+  // then the fills, above before below.  The rows, a new C-order (k, ncols) float64 array; null wherever the loop
+  // returns None (a zero-width interval, a NaN in any row, be not a bool or true with a point out of range, a fill
+  // not exactly a float64 1-d ndarray of 1 or ncols values) or would not run (x or y not exactly float64 ndarrays of
+  // those shapes, a point not a float).
+  fn("interp1d_linear_rows", (vs: any, xp: any, yp: any, ext: any, be: any, below: any, above: any) => {
+    if (!(xp instanceof NDArray && Obj.typeOf(xp) === A && xp.dt === D.float64 && xp.shape.length === 1)) return null;
+    if (!(yp instanceof NDArray && Obj.typeOf(yp) === A && yp.dt === D.float64 && yp.shape.length === 2)) return null;
+    const n = xp.shape[0], ncols = yp.shape[1];
+    // (more knots than a double counts exactly, a broadcast view's: the Python path, whose lists refuse it)
+    if (n < 2 || n > Number.MAX_SAFE_INTEGER || yp.shape[0] !== n || ncols > 16) return null;
+    if (!Array.isArray(vs) || Obj.typeOf(vs) !== T.list || vs.length === 0 || vs.length > 16) return null;
+    const k = vs.length, pts = new Float64Array(k);
+    for (let i = 0; i < k; i++) {
+      const v = vs[i];
+      if (typeof v === "number" && !Number.isInteger(v)) pts[i] = v;
+      else if (v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float) pts[i] = v.v;
+      else return null;
+    }
+    const fills = ext !== true;
+    if (fills && typeof be !== "boolean") return null;
+    const ad = xp.data, ao = xp.offset, as = xp.strides[0];
+    const yd = yp.data, yo = yp.offset, rs = yp.strides[0], cs = yp.strides[1];
+    const out = empty([k, ncols], D.float64);
+    const od = out.data as Float64Array;
+    for (let i = 0; i < k; i++) {
+      const v = pts[i];
+      // (bisect_left: a[mid] < v moves right, as the bisect module's)
+      let l = 0, h = n;
+      while (l < h) {
+        const m = l + Math.floor((h - l) / 2);
+        if (ad[ao + m * as] < v) l = m + 1;
+        else h = m;
+      }
+      const hi = Math.min(Math.max(l, 1), n - 1), lo = hi - 1;
+      const xlo = ad[ao + lo * as], xhi = ad[ao + hi * as];
+      const dx = xhi - xlo;
+      if (dx === 0) return null;
+      const a = (v - xlo) / dx, b = (xhi - v) / dx;
+      for (let c = 0; c < ncols; c++) {
+        const r = a * yd[yo + hi * rs + c * cs] + b * yd[yo + lo * rs + c * cs];
+        if (r !== r) return null;
+        od[i * ncols + c] = r;
+      }
+    }
+    if (fills) {
+      const x0 = ad[ao], x1 = ad[ao + (n - 1) * as];
+      let out_ = false;
+      for (let i = 0; i < k; i++) if (pts[i] < x0 || pts[i] > x1) out_ = true;
+      if (out_ && be) return null;
+      // (_fill_row's: a float64 1-d ndarray of ncols values, or of 1 repeated)
+      const rows: Float64Array[] = [];
+      for (const f of [below, above]) {
+        if (!(f instanceof NDArray && Obj.typeOf(f) === A && f.dt === D.float64 && f.shape.length === 1)) return null;
+        const m = f.shape[0];
+        if (m !== ncols && m !== 1) return null;
+        const r = new Float64Array(ncols);
+        for (let c = 0; c < ncols; c++) r[c] = f.data[f.offset + (m === 1 ? 0 : c * f.strides[0])];
+        rows.push(r);
+      }
+      const [fb, fa] = rows;
+      for (let i = 0; i < k; i++) {
+        const f = pts[i] > x1 ? fa : pts[i] < x0 ? fb : null;
+        if (f !== null) od.set(f, i * ncols);
+      }
+    }
+    return out;
+  });
+  fn("interp1d_linear_points", (vs: any, xp: any, fp: any, ext: any, be: any, below: any, above: any, shape: any) => {
+    for (const a of [xp, fp]) if (!(a instanceof NDArray && Obj.typeOf(a) === A && a.dt === D.float64 && a.shape.length === 1)) return null;
+    // (more knots than a double counts exactly, a broadcast view's: the Python path, whose lists refuse it)
+    if (xp.shape[0] < 2 || xp.shape[0] > Number.MAX_SAFE_INTEGER || fp.shape[0] !== xp.shape[0]) return null;
+    if (!Array.isArray(vs) || Obj.typeOf(vs) !== T.list || vs.length === 0 || vs.length > 16) return null;
+    const k = vs.length, pts = new Float64Array(k);
+    for (let i = 0; i < k; i++) {
+      const v = vs[i];
+      if (typeof v === "number" && !Number.isInteger(v)) pts[i] = v;
+      else if (v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float) pts[i] = v.v;
+      else return null;
+    }
+    const n = xp.shape[0], ad = xp.data, fd = fp.data;
+    const ao = xp.offset, as = xp.strides[0], fo = fp.offset, fs = fp.strides[0];
+    const first = ad[ao], last = ad[ao + (n - 1) * as];
+    const fills = ext !== true;
+    let lo = 0, hi = 0;
+    if (fills) {
+      if (typeof be !== "boolean") return null;
+      for (const a of [below, above]) if (!(a instanceof NDArray && Obj.typeOf(a) === A && a.dt === D.float64 && a.shape.length === 1 && a.shape[0] === 1)) return null;
+      if (be) for (let i = 0; i < k; i++) if (pts[i] < first || pts[i] > last) return null;
+      lo = below.data[below.offset];
+      hi = above.data[above.offset];
+    }
+    const out = empty([k, 1], D.float64);
+    const od = out.data as Float64Array;
+    for (let i = 0; i < k; i++) {
+      const v = pts[i];
+      let r: number;
+      if (fills && v > last) r = hi;
+      else if (fills && v < first) r = lo;
+      else if (v !== v) r = NaN;
+      else if (v < first) r = fd[fo];
+      else if (v > last) r = fd[fo + (n - 1) * fs];
+      else {
+        let l = 0, h = n;
+        while (l < h) {
+          const m = l + Math.floor((h - l) / 2);
+          if (v < ad[ao + m * as]) h = m;
+          else l = m + 1;
+        }
+        const j = l - 1;
+        const x0 = ad[ao + j * as], y0 = fd[fo + j * fs];
+        if (j >= n - 1 || v === x0) r = y0;
+        else {
+          const x1 = ad[ao + (j + 1) * as], y1 = fd[fo + (j + 1) * fs];
+          const slope = (y1 - y0) / (x1 - x0);
+          r = slope * (v - x0) + y0;
+          if (r !== r) {
+            r = slope * (v - x1) + y1;
+            if (r !== r && y0 === y1) r = y0;
+          }
+        }
+      }
+      od[i] = r;
+    }
+    if (shape === null) return reshape(out, [k]);
+    // (the points' shape, a tuple of non-negative ints of product k; anything else refused)
+    if (!Array.isArray(shape) || Obj.typeOf(shape) !== T.tuple) return null;
+    for (const d of shape) if (typeof d !== "number" || !Number.isSafeInteger(d) || d < 0) return null;
+    return prod(shape) === k ? reshape(out, shape) : null;
   });
   fn("dtype_of_scalar", (x: any) => {
     const w = pyScalar(x);
@@ -6942,6 +8763,8 @@ newBuiltinModule("_numpy", (m) => {
   fn("format_float", (x: any) => positional(toNum(x), printopts.precision, true));
   // (a float32 scalar's repr and str: f32Text)
   fn("format_f32", (x: any) => f32Text(toNum(x)));
+  // (a double rounded to the nearest float32, as a cast to float32 rounds it: a complex64 scalar's parts)
+  fn("fround", (x: any) => O.mkfloat(Math.fround(toNum(x))));
   fn("from_flat", (data: any, shape: any, dtype: any) => {
     // a Python list of numbers -> array (fast path for lib code)
     const sh = shapeArg(shape);
@@ -6964,6 +8787,35 @@ function concat(arrs: NDArray[], axis: number): NDArray {
   const shape = arrs[0].shape.slice();
   shape[ax] = arrs.reduce((s, a) => s + a.shape[ax], 0);
   const out = empty(shape, dt);
+  // (every input of the result's dtype and in C order: the result is each input's block along the axis, in turn,
+  // for each index before the axis, copied whole; the same values the general copy below gives, a solver's history
+  // grown by np.hstack every step among them)
+  // (not bools, whose stored bytes the general copy makes 0 and 1; an empty result, nothing to walk)
+  if (arrs.every((a) => a.dt === dt && !dt.cplx && dt.kind !== "b" && a.data.constructor === out.data.constructor && a.isC())) {
+    if (shape.includes(0)) return out;
+    let inner = 1;
+    for (let d = ax + 1; d < shape.length; d++) inner *= shape[d];
+    let outer = 1;
+    for (let d = 0; d < ax; d++) outer *= shape[d];
+    const od = out.data as any;
+    // (float32's short blocks by their bits: a float32 read as a number would quiet a signaling NaN, which set()
+    // and NumPy copy as they are)
+    const odBits = f32Bits(od), adBits = arrs.map((a) => f32Bits(a.data));
+    let dst = 0;
+    for (let o = 0; o < outer; o++)
+      for (let j = 0; j < arrs.length; j++) {
+        const a = arrs[j];
+        const chunk = a.shape[ax] * inner, from = a.offset + o * chunk;
+        // (a short block element by element: a typed-array view per block costs more than its copy)
+        if (chunk >= 32) od.set((a.data as any).subarray(from, from + chunk), dst);
+        else {
+          const ad = adBits[j];
+          for (let k = 0; k < chunk; k++) odBits[dst + k] = ad[from + k];
+        }
+        dst += chunk;
+      }
+    return out;
+  }
   let at = 0;
   for (const a of arrs) {
     const key = out.shape.map((_, d) => (d === ax ? new O.PySlice(at, at + a.shape[ax], null) : new O.PySlice(null, null, null)));

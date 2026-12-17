@@ -6,6 +6,8 @@ import { runInThisContext, Script } from "vm";
 import { createHash } from "crypto";
 import { homedir } from "os";
 import { initParser, parse, PySyntaxError } from "./parse";
+import { rawTree } from "./frontend";
+import { astValue } from "./ast-tree";
 import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { analyze, SyntaxErr } from "./scope";
@@ -19,6 +21,8 @@ import { INTR, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
+import { intDigits } from "./runtime/format";
+import { sourceText } from "./runtime/source-coding";
 
 const builtinNames = new Set(Object.keys(R.builtins));
 
@@ -63,6 +67,132 @@ export function compile(source: string, filename: string, moduleName: string, ev
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;
   }
+}
+
+/** A notebook cell's syntax error that says only that its input stopped too soon (IPython 9 on CPython 3.14 compiles a
+ * cell with incomplete input allowed): CPython's _IncompleteInputError, "incomplete input".  The cell is incomplete
+ * when one of the shortest ways to go on makes it valid Python, or ends inside a line continued by its backslash: the brackets left open closed, a triple-quoted string
+ * ended, a block given its body (`pass`), a decorator given its `def`, a `try` its `finally`, a line continued after
+ * its backslash.  Code wrong in itself (`x = 1 +`,
+ * `x = (1 2`, `@`) stays the cell's own error.  Reported on the cell's last line (one line break dropped, as IPython
+ * reads a cell) one past its end in code points, an unterminated string at its start.  Null for any other error. */
+export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptions = {}): PySyntaxError | null {
+  const norm = src.replace(/\r\n?/g, "\n");
+  const body = norm.replace(/\n$/, "");
+  const parses = (s: string) => {
+    try {
+      parse(s + "\n", "<incomplete>", "exec", opts);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  // (the cell as IPython reads it, without its last line break: IPython adds one only to a cell that doesn't end in
+  //  LF, where the session adds one to every cell; a cell ending in a bare CR (`print(1) \` then LF CR) keeps it)
+  const ipy = /\n\n$/.test(src) ? body.replace(/\n$/, "") : body;
+  // (a cell that parses is complete: its error is the compiler's, `return` outside a function say, and stays; read
+  //  as IPython reads it: `print(1) \` and a line break isn't)
+  if (parses(ipy)) return null;
+  const lines = body.replace(/\n$/, "").split("\n");
+  const lastText = [...lines].reverse().find((l) => l.trim() !== "") ?? "";
+  const indent = (l: string) => /^[ \t]*/.exec(l)![0];
+  const closers = openBrackets(body);
+  const tries: string[] = [];
+  const triple = /^unterminated triple-quoted (f-|t-)?string literal/.test(e.msg);
+  if (triple) {
+    for (const q of ["\'\'\'", '"""']) tries.push(body + q + closers);
+    // (the string, from where it starts, as a plain value: a prefix this parser doesn't close (t\'\'\') still tells
+    //  an unfinished string from code wrong before it)
+    const ls = body.split("\n"), at = e.lineno - 1, col = [...(ls[at] ?? "")].slice(0, Math.max(0, (e.offset ?? 1) - 1)).join("");
+    if (at >= 0 && at < ls.length) tries.push([...ls.slice(0, at), col + "0"].join("\n") + openBrackets([...ls.slice(0, at), col].join("\n")));
+  }
+  // (a line ended by a backslash goes on at the next one: the cell's own last line break dropped too, as IPython
+  //  reads `x = 1 + \` typed with a line break after it)
+  const cont = /\\$/.test(ipy) ? ipy : null;
+  // (so does a single-quoted string, `s = 'abc\`, as CPython's tokenizer reads it; an f- or t-string so left stays
+  //  CPython's SyntaxError)
+  const single = /^unterminated string literal/.test(e.msg) && cont !== null;
+  let continued = false;
+  if (cont !== null) {
+    const at = body.split("\n")[e.lineno - 1] ?? "";
+    const q = single ? /^[A-Za-z]*(['"])/.exec([...at].slice(Math.max(0, (e.offset ?? 1) - 1)).join("")) : null;
+    // (CPython's tokenizer meets the input's end inside the continued line, so the input is incomplete when the parser
+    //  took everything before it, whatever it still lacks (`if True \`, `def f(x='a\`): the line ended there, the
+    //  string closed and the brackets left open closed, the parser stops only past the continued line)
+    const b = cont + "\n" + (q ? q[1] : ""), n = cont.split("\n").length;
+    try {
+      parse(b + openBrackets(b) + "\n", "<incomplete>", "exec", opts);
+      continued = true;
+    } catch (x) {
+      continued = x instanceof PySyntaxError && x.lineno > n;
+    }
+  }
+  if (closers) {
+    // (a bracket left open may also be missing its last value, a header after it its body: `x = (1 +`, `def f(x=`,
+    //  `class A(B`; a value is never supplied with nothing open, so `x = 1 +` stays the cell's own error.  On a line
+    //  of its own, as a line break inside brackets is only a space: the last line may end in a comment, `x = (1  # c`,
+    //  or a backslash, `x = (1 + \`, that the same line would put it in or after)
+    const ind = indent(lastText);
+    for (const more of ["", " 0"]) {
+      const c = openBrackets(body + "\n" + more);
+      tries.push(body + "\n" + more + c, body + "\n" + more + c + ":\n" + ind + "    pass");
+    }
+  }
+  // (an f-string's replacement field left open, `x = f"{1 +`, perhaps ending in a comment, `x = f"{1 +  # c}"`: the
+  //  field ended on a line of its own, as CPython 3.12+ reads one; the brackets around the f-string, `print(f"{1 +`,
+  //  closed after it, as the body leaves them: openBrackets reads no further than a one-quote string's line)
+  const fq = /[fFtT][rR]?(["'])[^"'\n]*\{[^}"'\n#]*(?:#[^\n]*)?$/.exec(lastText);
+  if (fq) for (const more of ["", " 0"]) tries.push(body + "\n" + more + "}" + fq[1] + openBrackets(body));
+  if (cont !== null) for (const more of ["0", "+0", ".real"]) tries.push(cont + "\n" + more);
+  if (!closers && !triple) {
+    const ind = indent(lastText);
+    tries.push(body + "\n" + ind + "    pass", body + "\n" + ind + "def _f(): pass");
+    // (only a try whose block goes on to the cell's end, every later line of code indented past it, may be the one
+    //  left without its handler: a cell of many finished try blocks isn't reparsed for each)
+    const code = (l: string) => l.trim() !== "" && !/^\s*#/.test(l);
+    let deepest = Infinity;
+    const open: string[] = [];
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const l = lines[i];
+      if (!code(l)) continue;
+      const w = indent(l).length;
+      if (w < deepest) {
+        if (/^[ \t]*try\s*:\s*(#[^\n]*)?$/.test(l)) open.push(l);
+        deepest = w;
+      }
+      if (w === 0) break;
+    }
+    for (const l of open) tries.push(body + "\n" + indent(l) + "finally:\n" + indent(l) + "    pass", body + "\n" + ind + "    pass\n" + indent(l) + "finally:\n" + indent(l) + "    pass");
+  }
+  if (!continued && !tries.some(parses)) return null;
+  const cp = (s: string) => [...s].length;
+  if ((triple || single) && e.lineno >= 1) {
+    const line = norm.split("\n")[e.lineno - 1] ?? "";
+    return new PySyntaxError("incomplete input", e.filename, e.lineno, line + "\n", e.offset ?? 1, e.lineno, -1, "_IncompleteInputError");
+  }
+  const lineno = lines.length;
+  const text = lines[lineno - 1];
+  return new PySyntaxError("incomplete input", e.filename, lineno, text + "\n", cp(text) + 1, lineno, -1, "_IncompleteInputError");
+}
+
+/** The brackets a source leaves open, as the text that closes them (strings and comments skipped). */
+function openBrackets(src: string): string {
+  const stack: string[] = [];
+  const pairs: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === "#") { while (i < src.length && src[i] !== "\n") i++; continue; }
+    if (c === "'" || c === '"') {
+      const q = src.startsWith(c.repeat(3), i) ? c.repeat(3) : c;
+      i += q.length;
+      while (i < src.length && !src.startsWith(q, i)) { if (src[i] === "\\") i++; else if (q.length === 1 && src[i] === "\n") break; i++; }
+      i += q.length - 1;
+      continue;
+    }
+    if (pairs[c]) stack.push(pairs[c]);
+    else if (c === ")" || c === "]" || c === "}") { if (stack[stack.length - 1] === c) stack.pop(); else return ""; }
+  }
+  return stack.reverse().join("");
 }
 
 function syntaxError(e: PySyntaxError): any {
@@ -288,7 +418,7 @@ const pyEntry: (code: any, g: any, R: any, state: typeof frameState) => any = ru
 // the module is already known as what it is: execFile's optional-set tag)
 let moduleRuns = 0;
 // (keys: the sys.modules names it is kept under, `name` unless given; pkg: its __package__, which relative imports read,
-// when that isn't its name's: the library's own sagebrush package, libraryPackage)
+// when that isn't its name's: the library's own sagebrush package, libraryPackage; `-m`'s __main__, runpy's)
 export function execModule(source: string, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string): any {
   const m = R.newModule(name);
   made?.(m);
@@ -306,6 +436,9 @@ export function execModule(source: string, filename: string, name: string, isPac
   try {
     ({ compiled, script } = compileCached(source, filename, name, sage, jsName));
   } catch (e) {
+    // (a module that doesn't compile leaves sys.modules too, as one whose exec raised: else the next import
+    // returns the empty module instead of raising the SyntaxError again)
+    for (const k of keys) dictDelete(R.sysModules, k);
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
   }
@@ -391,15 +524,54 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   let compiled: Compiled;
   try {
     compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single", opts);
+    // (a cell typed with a line break after its last backslash, `print(1) \` and a line break, is read as IPython reads
+    //  it, its line break not doubled: the continued line never ends, and the cell is incomplete input)
+    //  (only a cell whose own last character is LF: one ending in CR, LF CR say, is a line break the session's LF
+    //  completes, as IPython's added LF does)
+    if (mode === "cell" && /\\\r?\n\n$/.test(src)) parse(src.slice(0, -1), filename, "exec", opts);
     if (mode === "check-single") checkSingle(src, filename, opts);
   } catch (e) {
-    if (e instanceof PySyntaxError) throw syntaxError(e);
+    if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && incompleteCell(e, src, opts)) || e);
     throw e;
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
   R.scripts.set(jsName, { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns) });
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState);
+};
+
+// importlib.resources over the files Sagebrush carries (lib/importlib/resources): a file of the embedded library or of
+// a mounted package, by its virtual path, its text, or null; a virtual directory's entries, or null if none is there
+R.loader.resource = (p: string): string | null => {
+  if (!isVirtual(p)) return null;
+  const m = mounted.get(p);
+  if (m !== undefined) return m;
+  if (embedded !== undefined && p.startsWith(LIB_VIRTUAL + "/")) {
+    const rel = p.slice(LIB_VIRTUAL.length + 1);
+    if (Object.hasOwn(embedded, rel)) return fileRead(p);
+  }
+  return null;
+};
+R.loader.resourceNames = (dir: string): string[] | null => {
+  if (!isVirtual(dir)) return null;
+  const pre = dir.endsWith("/") ? dir : dir + "/";
+  const names = new Set<string>();
+  for (const k of mounted.keys()) if (k.startsWith(pre)) names.add(k.slice(pre.length).split("/")[0]);
+  if (embedded !== undefined && pre.startsWith(LIB_VIRTUAL + "/")) {
+    const rel = pre.slice(LIB_VIRTUAL.length + 1);
+    for (const k of Object.keys(embedded)) if (k.startsWith(rel)) names.add(k.slice(rel.length).split("/")[0]);
+  }
+  return names.size ? [...names].sort() : null;
+};
+
+// CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
+R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval") => {
+  try {
+    return astValue(rawTree(src, filename, mode, intDigits.max));
+  } catch (e) {
+    if (e instanceof PySyntaxError) throw syntaxError(e);
+    throw e;
+  }
 };
 
 // The pure-Python library (../lib) can be embedded in a single-file build:
@@ -486,11 +658,15 @@ const fileRead = (p: string) => {
   if (embedded === undefined || !p.startsWith(LIB_VIRTUAL + "/")) {
     // (a file there that can't be read, a shared file whose bytes are not the ones shared say: the OSError open()
     // raises on it, as CPython's loader does, not an internal error)
+    let bytes: Uint8Array;
     try {
-      return readFileSync(cwdPath(p), "utf8");
+      bytes = readFileSync(cwdPath(p));
     } catch (e) {
       return fsOSError(e, p);
     }
+    // (in the codec a coding declaration names, PEP 263, else UTF-8; a Buffer in Node, a plain Uint8Array from the
+    // browser's fs, web/shims/fs.ts, so decoded with TextDecoder, never Buffer's toString)
+    return sourceText(bytes);
   }
   try {
     return embedded[p.slice(LIB_VIRTUAL.length + 1)];
@@ -803,6 +979,14 @@ export function packageModuleNames(): string[] {
   const reg = packageRegistry();
   return reg === null ? [] : Object.keys(reg.modules).filter((m) => !m.includes("."));
 }
+// The __main__ modules `-m` ran (src/cli.ts execModuleAsMain): CPython gives those a spec, so importlib.resources.files()
+// resolves them to their directory, where a script's __main__ (no spec) raises. Kept here, not in the module's own
+// mutable globals, which a script may set as it likes (PEP 366's __package__).
+const ranByDashM = new WeakSet<object>();
+export function markRunByDashM(m: object): void {
+  ranByDashM.add(m);
+}
+R.builtins.__pyjs_run_by_m__ = (m: any) => m !== null && typeof m === "object" && ranByDashM.has(m);
 // (the catalog's source links, lib/_catalog.py: JSON of a mounted file's
 // path in the repository and its text, or null)
 R.builtins.__pyjs_package_file__ = (p: any) => {

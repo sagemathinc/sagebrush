@@ -1,0 +1,163 @@
+{
+ "cases": [
+  {
+   "id": "library-attached-quietly-unforced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "library-attached-quietly-stop-unforced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "after\n"
+  },
+  {
+   "id": "library-attached-warn-conflicts-unforced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "after\n"
+  },
+  {
+   "id": "library-missing-quietly-unforced",
+   "status": 1,
+   "stderr": "Error in library(nopkg, quietly = stop(\"q\")) : \n  there is no package called ‘nopkg’\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-missing-warn-conflicts-unforced",
+   "status": 1,
+   "stderr": "Error in library(nopkg, warn.conflicts = stop(\"w\")) : \n  there is no package called ‘nopkg’\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-logical-return-forced",
+   "status": 1,
+   "stderr": "Error in library(stats, logical.return = stop(\"l\")) : l\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-logical-return-forced-missing",
+   "status": 1,
+   "stderr": "Error in library(nopkg, logical.return = stop(\"l\")) : l\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-logical-return-forced-in-function",
+   "status": 1,
+   "stderr": "Error in library(stats, logical.return = stop(\"l\")) : l\nCalls: f -> library\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-character-only-forced-first",
+   "status": 1,
+   "stderr": "Error in library(stats, logical.return = stop(\"l\"), character.only = stop(\"c\")) : \n  c\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-character-only-stop",
+   "status": 1,
+   "stderr": "Error in library(stop(\"x\"), character.only = TRUE) : x\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-logical-return-unbound",
+   "status": 1,
+   "stderr": "Error: object 'undefined_var' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-logical-return-unbound-in-function",
+   "status": 1,
+   "stderr": "Error in f() : object 'undefined_var' not found\nCalls: f -> library\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-logical-return-error-in-closure",
+   "status": 1,
+   "stderr": "Error in g() : in g\nCalls: library -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-logical-return-warning",
+   "status": 1,
+   "stderr": "Error in -1:\"a\" : NA/NaN argument\nCalls: library\nIn addition: Warning message:\nIn library(stats, logical.return = log(-1:\"a\")) :\n  NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-logical-return-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "caught: l \n"
+  },
+  {
+   "id": "require-attached-quietly-unforced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "require-attached-warn-conflicts-unforced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "after\n"
+  },
+  {
+   "id": "require-missing-quietly-forced",
+   "status": 1,
+   "stderr": "Error in require(nopkg, quietly = stop(\"q\")) : q\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "require-missing-quietly-forced-in-function",
+   "status": 1,
+   "stderr": "Error in require(nopkg, quietly = stop(\"q\")) : q\nCalls: f -> require\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "require-missing-warn-conflicts-unforced",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stdout": ""
+  },
+  {
+   "id": "require-empty-quietly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "require-na-quietly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "require-na",
+   "status": 0,
+   "stderr": "Loading required package: NA\nFailed with error:  ‘invalid package name’\n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "do-call-library-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "after\n"
+  },
+  {
+   "id": "do-call-library-symbol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "after\n"
+  },
+  {
+   "id": "do-call-require-missing",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stdout": "[1] FALSE\n"
+  }
+ ],
+ "file": "rill-tests/pkgs/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

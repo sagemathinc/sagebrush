@@ -61,6 +61,14 @@ def signature(obj):
     """The signature "(a, b=1, *c, d, **e)", or None if unknown."""
     f, drop = _function(obj)
     if f is None:
+        # Native functions have no code object. Read their public text signature with the same parser as
+        # inspect.signature; a builtin without one stays unknown (for example math.log and min/max).
+        if isinstance(obj, type(len)) and getattr(obj, "__text_signature__", None):
+            from inspect import signature as builtin_signature
+            try:
+                return str(builtin_signature(obj))
+            except (TypeError, ValueError):
+                pass
         return None
     c = f.__code__
     names = list(c.co_varnames)

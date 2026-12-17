@@ -27,7 +27,6 @@ Misc variables:
 from types import FunctionType
 from copyreg import dispatch_table
 from copyreg import _extension_registry, _inverted_registry, _extension_cache
-from copyreg import _typing_union_unavailable
 from itertools import batched
 from functools import partial
 from operator import index as _index
@@ -1718,8 +1717,6 @@ class _Unpickler:
                 module, name = _compat_pickle.NAME_MAPPING[(module, name)]
             elif module in _compat_pickle.IMPORT_MAPPING:
                 module = _compat_pickle.IMPORT_MAPPING[module]
-        if (module, name) == ("typing", "Union"):
-            _typing_union_unavailable()
         __import__(module, level=0)
         if self.proto >= 4 and '.' in name:
             dotted_path = name.split('.')

@@ -34,6 +34,7 @@ TABLE = {
     "Orbits": (["structures"], "The orbits of a permutation group on its points, smallest first."),
     "Orbit": (["structures"], "The orbit of a point under a permutation group."),
     "Stabilizer": (["structures"], "The subgroup of a permutation group fixing a point."),
+    "Stabiliser": (["structures"], "Stabilizer's other spelling: the subgroup of a permutation group fixing a point."),
     "IsTransitive": (["structures"], "Whether a permutation group is transitive on its points."),
     "IsAbelian": (["structures"], "Whether a permutation group is abelian."),
     "IsSolvable": (["structures"], "Whether a permutation group is solvable."),
@@ -938,6 +939,9 @@ GSet{@ 3, 4, 5, 1, 2 @}""",
     "Stabilizer": """\
 > #Stabilizer(Sym(6), 2);
 120""",
+    "Stabiliser": """\
+> #Stabiliser(Sym(6), 2);
+120""",
     "IsTransitive": """\
 > IsTransitive(sub<Sym(5) | (1,2), (3,4,5)>);
 false""",
@@ -1211,6 +1215,9 @@ SIGNATURES = {
     },
     "Stabilizer": {
         "GrpPerm, RngIntElt": ("The subgroup fixing the point x (its generators are Sagebrush's own).", "> #Stabilizer(Alt(5), 5);\n12"),
+    },
+    "Stabiliser": {
+        "GrpPerm, RngIntElt": ("Stabilizer's other spelling: the subgroup fixing the point x.", "> #Stabiliser(Alt(5), 5);\n12"),
     },
     "IsTransitive": {
         "GrpPerm": ("Whether the group has one orbit on 1 .. n.", "> IsTransitive(Sym(5));\ntrue"),

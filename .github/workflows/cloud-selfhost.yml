@@ -25,10 +25,12 @@ on:
       - .github/workflows/cloud-selfhost.yml
   push:
     branches: [master]
+    # (wasm/pins.json: master's pin commit, the first pin-current commit after a packaging change, which the gate builds)
     paths:
       - web/cloud/portable/**
       - web/cloud/deploy/build-release.sh
       - .github/workflows/cloud-selfhost.yml
+      - wasm/pins.json
   workflow_dispatch:
     inputs:
       ref:
@@ -41,7 +43,52 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Whether to build (web/cloud/portable/build/gate.mjs): the release build refuses a commit whose wasm pins are pending
+  # (under batch merging, a master commit's pins land in the pin commit after it) and a commit off master's first-parent
+  # line (no release n); those two exact states skip the builds with a notice, and every other state builds, so any
+  # other failure stays red.  A pin commit builds when the packaging changed since the pin commit before it.  A
+  # dispatch always builds.
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # (actions: read: the gate reads this workflow's own successful master runs, for a pin commit's checkpoint)
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      build: ${{ steps.gate.outputs.build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          path: cloud
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: build or skip
+        id: gate
+        env:
+          EVENT: ${{ github.event_name }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = workflow_dispatch ]; then echo "build=yes" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # (the answer from its file; anything but a JSON object whose build is exactly true or false fails this job)
+          node cloud/web/cloud/portable/build/gate.mjs cloud "$EVENT" "$RUNNER_TEMP/gate.json"
+          cat "$RUNNER_TEMP/gate.json"
+          build=$(jq -er 'if type == "object" and (.build | type) == "boolean" then (.build | tostring) else error("no boolean build") end' "$RUNNER_TEMP/gate.json")
+          reason=$(jq -r '.reason // ""' "$RUNNER_TEMP/gate.json")
+          case "$build" in
+            true) echo "build=yes" >> "$GITHUB_OUTPUT" ;;
+            false) echo "build=no" >> "$GITHUB_OUTPUT"; echo "::notice::not built: $reason" ;;
+            *) echo "::error::the gate's answer isn't readable: $build"; exit 1 ;;
+          esac
+
   build:
+    needs: gate
+    if: needs.gate.outputs.build == 'yes'
     strategy:
       matrix:
         copy: [a, b]

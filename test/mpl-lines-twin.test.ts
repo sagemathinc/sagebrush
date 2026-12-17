@@ -85,7 +85,7 @@ row("tight", boxes())
   assert.equal(out[3], "tight 3 True True True");
 });
 
-test("hlines styles: dashes scaled by the width, butt caps, 'None' solid, clip_on=False drawn past the Axes, zorder refused", () => {
+test("hlines styles: dashes scaled by the width, butt caps, 'None' solid, clip_on=False drawn past the Axes, zorder drawn by", () => {
   const out = run(["-c", `
 import matplotlib.pyplot as plt
 fig, ax = plt.subplots()
@@ -94,10 +94,12 @@ ax.hlines(0.5, 0.15, 0.85, colors="red", linestyles="None")
 ax.hlines([0.2, 0.3], 0, 1, linestyles="dashed", linewidths=[1, 4])
 ax.hlines(0.9, -0.08, 1.08, colors="g", clip_on=False)
 print(fig._svg())
-try:
-    ax.hlines(1, 0, 1, zorder=10)
-except NotImplementedError as e:
-    print("refused", e)
+# (zorder: a collection at 1 drawn under a line added before it, at its default 2, as matplotlib draws them)
+fig2, ax2 = plt.subplots()
+ax2.plot([0, 1], [1, 1], color="b")
+ax2.hlines(0.5, 0, 1, colors="r", zorder=1)
+s = fig2._svg()
+print("zorder", s.index('stroke="#ff0000"') < s.index('stroke="#0000ff"'))
 `]);
   const paths = [...out.matchAll(/<path d="M[^"]*" fill="none"[^>]*>/g)].map((m) => m[0]);
   assert.equal(paths.length, 4);
@@ -107,7 +109,7 @@ except NotImplementedError as e:
   assert.match(paths[2], /stroke-width="5\.56"[^>]*stroke-dasharray="20\.56,8\.89"/);
   // (the unclipped line after the Axes' clipped group)
   assert.ok(out.indexOf(paths[3]) > out.indexOf("</g>", out.indexOf("<g clip-path")), paths[3]);
-  assert.match(out, /refused zorder=10/);
+  assert.match(out, /zorder True/);
 });
 
 test("a twin's hidden right tick labels are not drawn and take no room; its label's pad keeps it on the canvas", () => {
@@ -147,21 +149,25 @@ print(ax.get_xticklabels())
   assert.deepEqual(out.trim().split("\n"), ["['A', 'B'] ['C', 'D']", "[]"]);
 });
 
-test("a rotation of a twin's y tick labels is refused by name (not drawn yet), and an ordinary Axes' is still taken", () => {
+test("a twin's y tick labels turned as asked (set_yticks, tick_params, minor, pyplot.yticks) and drawn turned on the right; an ordinary Axes' too", () => {
   const out = run(["-c", `
-import matplotlib.pyplot as plt
+import re, matplotlib.pyplot as plt
 fig, ax = plt.subplots()
 t = ax.twinx()
-for f in (lambda: t.set_yticks([0.2], ["a"], rotation=45), lambda: t.tick_params(axis="y", labelrotation=30),
-          lambda: t.set_yticks([0.4], ["b"], minor=True, rotation=10), lambda: (plt.sca(t), plt.yticks(rotation=20))):
-    try:
-        f()
-        print("taken")
-    except NotImplementedError as e:
-        print(type(e).__name__)
+t.set_yticks([0.2], ["a"], rotation=45)
+t.set_yticks([0.4], ["b"], minor=True, rotation=10)
+print([x.get_rotation() for x in t.get_yticklabels()], [x.get_rotation() for x in t.get_yticklabels(minor=True)])
+t.tick_params(axis="y", labelrotation=30)
+plt.sca(t)
+plt.yticks(rotation=20)
 ax.set_yticks([0.5], ["c"], rotation=45)
-t.set_yticks([0.3], ["d"], rotation=0)
-print([x.get_rotation() for x in ax.get_yticklabels()])
+print([x.get_rotation() for x in t.get_yticklabels()], [x.get_rotation() for x in ax.get_yticklabels()])
+svg = fig._svg()
+twin = svg[svg.rindex('<g class="sb-panel"'):]
+turned = lambda s, lab: re.findall(r'text-anchor="(\\w+)" transform="rotate\\((-?[\\d.]+) [^"]*"[^>]*>%s</text>' % lab, s)
+print(turned(twin, "a"), turned(twin, "b"), turned(svg[:svg.rindex('<g class="sb-panel"')], "c"))
 `]);
-  assert.deepEqual(out.trim().split("\n"), ["NotImplementedError", "NotImplementedError", "NotImplementedError", "NotImplementedError", "[45.0]"]);
+  // (on the right the turned label is drawn from its start, nearer the axis; on the left from its end)
+  assert.deepEqual(out.trim().split("\n"), ["[45.0] [10.0]", "[20.0] [45.0]",
+    "[('start', '-20')] [('start', '-10')] [('end', '-45')]"]);
 });

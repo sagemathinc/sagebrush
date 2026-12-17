@@ -46,10 +46,10 @@ version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "31f6dc24668cbbc8bf423317d90978fdab0eef54130db10eaf01acd20ca74d23"
 dependencies = [
- "dashu-base",
+ "dashu-base 0.6.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "dashu-cmplx",
  "dashu-float",
- "dashu-int",
+ "dashu-int 0.6.2 (registry+https://github.com/rust-lang/crates.io-index)",
  "dashu-macros",
  "dashu-ratio",
 ]
@@ -64,14 +64,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "dashu-base"
+version = "0.6.1"
+source = "git+https://github.com/sagemathinc/dashu?rev=64e453aad193604d80e16cd20a812c31ba982735#64e453aad193604d80e16cd20a812c31ba982735"
+dependencies = [
+ "num-modular",
+]
+
+[[package]]
 name = "dashu-cmplx"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "afb1039d10a717fa2584d8428596cf23d9be49be743362d7478b5b2637ca8cb5"
 dependencies = [
- "dashu-base",
+ "dashu-base 0.6.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "dashu-float",
- "dashu-int",
+ "dashu-int 0.6.2 (registry+https://github.com/rust-lang/crates.io-index)",
  "num-modular",
  "num-order",
 ]
@@ -82,8 +90,8 @@ version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4be5a53987dee3a7e9e874aad24cd42cf074f0aa1e6b4d1230189837ea672a49"
 dependencies = [
- "dashu-base",
- "dashu-int",
+ "dashu-base 0.6.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "dashu-int 0.6.2 (registry+https://github.com/rust-lang/crates.io-index)",
  "num-modular",
  "num-order",
  "static_assertions",
@@ -96,7 +104,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "64a0490b40a6a3f6427970035f17f76fd59c01d3cd9f9140809672863a0d64c8"
 dependencies = [
  "cfg-if",
- "dashu-base",
+ "dashu-base 0.6.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "num-modular",
+ "num-order",
+ "static_assertions",
+]
+
+[[package]]
+name = "dashu-int"
+version = "0.6.2"
+source = "git+https://github.com/sagemathinc/dashu?rev=64e453aad193604d80e16cd20a812c31ba982735#64e453aad193604d80e16cd20a812c31ba982735"
+dependencies = [
+ "cfg-if",
+ "dashu-base 0.6.1 (git+https://github.com/sagemathinc/dashu?rev=64e453aad193604d80e16cd20a812c31ba982735)",
  "num-modular",
  "num-order",
  "static_assertions",
@@ -108,10 +128,10 @@ version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "91bcbb4860c5b0c8a953b07b2fbb9dec68f7b286938f6670058867d2a38af166"
 dependencies = [
- "dashu-base",
+ "dashu-base 0.6.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "dashu-cmplx",
  "dashu-float",
- "dashu-int",
+ "dashu-int 0.6.2 (registry+https://github.com/rust-lang/crates.io-index)",
  "dashu-ratio",
  "pastey",
  "proc-macro2",
@@ -124,9 +144,9 @@ version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eb0b7e2610ae7f28b2ab8b09229afedc9cbc7a32e7c647b916a3a49ca00123c1"
 dependencies = [
- "dashu-base",
+ "dashu-base 0.6.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "dashu-float",
- "dashu-int",
+ "dashu-int 0.6.2 (registry+https://github.com/rust-lang/crates.io-index)",
  "num-modular",
  "num-order",
 ]
@@ -362,8 +382,8 @@ dependencies = [
 name = "sagebrush-bigint"
 version = "0.1.0"
 dependencies = [
- "dashu-base",
- "dashu-int",
+ "dashu-base 0.6.1 (git+https://github.com/sagemathinc/dashu?rev=64e453aad193604d80e16cd20a812c31ba982735)",
+ "dashu-int 0.6.2 (git+https://github.com/sagemathinc/dashu?rev=64e453aad193604d80e16cd20a812c31ba982735)",
  "num-bigint 0.4.8",
  "num-integer",
  "num-rational",

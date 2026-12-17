@@ -1,0 +1,49 @@
+\begin{thebibliography}{10}
+
+\bibitem{lower-tie}
+John a~B.
+\newblock T.
+
+\bibitem{lower}
+John~Van de~Berg.
+\newblock T.
+
+\bibitem{empty-name}
+Ann Doe, , and John Poe.
+\newblock T.
+
+\bibitem{extra}
+John-Paul Doe, Jr.
+\newblock T.
+
+\bibitem{trailing}
+Jr~Doe.
+\newblock T.
+
+\bibitem{brace-tie}
+{\v C}~Smith and {C} Smith.
+\newblock T.
+
+\bibitem{upper}
+John Van-Dyke.
+\newblock T.
+
+\bibitem{fits}
+Long Word.
+\newblock Wrap.
+\newblock b xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.
+
+\bibitem{breaks}
+Long Word.
+\newblock Wrap.
+\newblock b
+  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.
+
+\bibitem{long-word}
+Long Word.
+\newblock Wrap.
+\newblock b
+  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  tail.
+
+\end{thebibliography}

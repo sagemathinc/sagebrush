@@ -210,6 +210,15 @@ window.run = async () => {
   await sleep(300);
   const keptLive = { same: nb2.cells()[0].out.firstElementChild === drawn && !!drawn, pic: !!drawn?.querySelector?.("img"), mark: nb2.snapshot().cells[0].metadata?.sagebrush?.hostOutputs ?? null,
     tex: tex(), n: nb2.cells()[0].out.childElementCount, saved: J(nb2.snapshot().cells[0].outputs) === J(plainOuts) };
+  // (outputText, the text API: a host's math output with no text/plain reads as its TeX, as a page-drawn one's did
+  //  before math moved into its frame, #3601)
+  const mathBox = document.createElement("div");
+  const mathEl = document.createElement("sb-host-output");
+  mathEl.className = "host-out";
+  mathEl.sbBundle = { "text/latex": "$\\frac{1}{2}$", "application/vnd.sagebrush.typeset": "1" };
+  mathEl.sbOutputs = [{ id: "o1", kind: "math", body: "\\frac{1}{2}" }];
+  mathBox.append(mathEl);
+  const mathText = nb2.outputText(mathBox);
   nb2.destroy?.();
   root2.remove();
   k.close();
@@ -217,6 +226,6 @@ window.run = async () => {
   w.close();
   hdb.close();
   const outs = (doc) => doc.cells.map((c) => c.outputs ?? []);
-  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened, rerunHere, rerunHereReopened, receivedTagged, receivedBare, keptLive, markedHere, big3dMarked, lag, lagReopened };
+  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened, rerunHere, rerunHereReopened, receivedTagged, receivedBare, keptLive, markedHere, big3dMarked, lag, lagReopened, mathText };
 };
 window.ready = true;

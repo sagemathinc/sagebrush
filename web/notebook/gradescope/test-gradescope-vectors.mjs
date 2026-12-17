@@ -53,8 +53,11 @@ const run = {
 
 let checks = 0;
 const fails = [];
-// (every group has cases, and every group in the file is run, in both modes)
-for (const k of Object.keys(V)) if (!["version", "about"].includes(k) && !(k in run)) fails.push(`vectors.json has a group this runner doesn't know: ${k}`);
+// (every group has cases, and every group in the file is run, in both modes; a group is one of run's own keys, so a name
+// run only inherits (toString, constructor, __proto__, ...) is an unknown group too, and the check itself is checked)
+const known = (k) => ["version", "about"].includes(k) || Object.hasOwn(run, k);
+for (const k of ["toString", "constructor", "hasOwnProperty", "valueOf", "__proto__"]) if (known(k)) fails.push(`the runner takes the inherited name ${k} for a group`);
+for (const k of Object.keys(V)) if (!known(k)) fails.push(`vectors.json has a group this runner doesn't know: ${k}`);
 for (const [section, f] of Object.entries(run)) {
   if (!Array.isArray(V[section]) || !V[section].length) { fails.push(`vectors.json has no ${section} cases`); continue; }
   V[section].forEach((c, i) => {

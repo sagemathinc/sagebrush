@@ -8,7 +8,7 @@ H=/home/user/lti/vmtest
 NET=lti-vmtest
 case "${1:-}" in
 up)
-  [ -f secrets.env ] || { umask 077; printf 'LTI_KEY=%s\nMAPPING_BACKUP_KEY=%s\nSEED_PW=Syn-%sA1!\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 8)" > secrets.env; }
+  [ -f secrets.env ] || { umask 077; printf 'MAPPING_BACKUP_KEY=%s\nSEED_PW=Syn-%sA1!\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 8)" > secrets.env; }
   docker network inspect $NET >/dev/null 2>&1 || docker network create --internal $NET >/dev/null
   docker network connect $NET moodle-moodle-1 2>/dev/null || true
   docker network connect $NET canvas-lms-web-1 2>/dev/null || true

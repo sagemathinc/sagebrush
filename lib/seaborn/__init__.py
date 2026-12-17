@@ -450,16 +450,73 @@ def _labels(ax, xlabel=None, ylabel=None):
 
 def _vector(data, x, name="x"):
     """The values to plot: data itself (a sequence or an array), or data's column x."""
+    a = _values(data, x)
+    return a[np.isfinite(a)]
+
+
+def _values(data, x):
+    """_vector's values before its missing ones are left out."""
     if x is None:
         v = data
     elif data is None:
         v = x
-    elif isinstance(x, str):
+    elif isinstance(x, str) or (isinstance(x, (int, np.integer)) and not isinstance(x, bool) and _is_frame(data)
+                                and x in data.columns):
+        # (a frame's column by its name, an integer one too, as a pandas column can be named)
         v = data[x]
     else:
         v = x
-    a = np.asarray(v, dtype=float).ravel()
-    return a[np.isfinite(a)]
+    return np.asarray(v, dtype=float).ravel()
+
+
+def _weighted(data, x, weights):
+    """histplot's x values and weights, as seaborn pairs them in a frame: weights a column of data by its key or a
+    vector; two Series by their labels (a label one lacks missing), else by position, of the same length."""
+    if x is None:
+        raise ValueError("The following variable cannot be assigned with wide-form data: `weights`")
+    xo = data[x] if data is not None and (isinstance(x, str) or _is_key(data, x)) else x
+    if isinstance(weights, str) or (data is not None and _is_key(data, weights)):
+        if data is None:
+            raise ValueError("Could not interpret value `%s` for `weights`. Value is a string, but `data` was not "
+                             "passed." % weights)
+        if not _is_key(data, weights):
+            raise ValueError("Could not interpret value `%s` for `weights`. An entry with this name does not appear in "
+                             "`data`." % weights)
+        wo = data[weights]
+    else:
+        wo = weights
+    if np.ndim(wo) > 1:
+        raise ValueError("Per-column arrays must each be 1-dimensional")
+    wa = np.asarray(wo)
+    if wa.dtype.kind == "O":
+        # (a list holding None: missing, as in pandas' float column)
+        wa = np.asarray([np.nan if e is None else e for e in wa.tolist()])
+    if wa.dtype.kind in "USO":
+        raise TypeError("unsupported operand type(s) for +: 'int' and 'str'")
+    v = np.asarray(xo, dtype=float).ravel()
+    if _is_series(xo) and _is_series(wo) and list(xo.index) != list(wo.index):
+        xl, wl = list(xo.index), list(wo.index)
+        if len(_builtins.set(xl)) < len(xl) or len(_builtins.set(wl)) < len(wl):
+            raise ValueError("cannot reindex on an axis with duplicate labels")
+        at = {k: i for i, k in enumerate(wl)}
+        if all(k in at for k in xl):
+            # (every label found: pandas' reindex keeps the weights' dtype, int64 exact)
+            return v, wa[np.array([at[k] for k in xl], dtype=int)]
+        wv = wa.tolist()
+        return v, np.array([float(wv[at[k]]) if k in at else np.nan for k in xl])
+    if v.size != wa.size:
+        raise ValueError("All arrays must be of the same length")
+    return v, wa
+
+
+def _is_key(data, k):
+    # (k names an entry of data: a frame's column or a dict's key)
+    if not (isinstance(data, dict) or _is_frame(data)):
+        return False
+    try:
+        return k in (data.columns if _is_frame(data) else data)
+    except TypeError:  # (an unhashable value, a vector rather than a key)
+        return False
 
 
 def _label(data, x):
@@ -496,7 +553,13 @@ def _auto_edges(x, lo, hi):
 def _edges(x, bins, binwidth, binrange, discrete):
     """seaborn 0.13's histogram bins (its Hist statistic): discrete values' unit bins; a binwidth as the nearest
     number of bins over the range; NumPy's edges for a number of bins or "auto"; edges as given."""
-    lo, hi = (float(x.min()), float(x.max())) if binrange is None else (float(binrange[0]), float(binrange[1]))
+    # (no values: NumPy's range 0 to 1, one bin for "auto", as seaborn's histogram of an empty or all-NaN column)
+    if x.size == 0 and binrange is None:
+        if isinstance(bins, str) and bins == "auto" and binwidth is None and not discrete:
+            return np.array([0.0, 1.0])
+        lo, hi = 0.0, 1.0
+    else:
+        lo, hi = (float(x.min()), float(x.max())) if binrange is None else (float(binrange[0]), float(binrange[1]))
     if discrete:
         return np.arange(lo - 0.5, hi + 1.5)
     if binwidth is not None:
@@ -512,24 +575,40 @@ def _edges(x, bins, binwidth, binrange, discrete):
     return np.asarray(bins, dtype=float)
 
 
-def _hist(x, edges, stat):
-    counts = np.histogram(x, bins=edges)[0].astype(float)
+def _hist(x, edges, stat, weights=None, cumulative=False, uniform=False, wnorm=1.0):
+    # (seaborn hands NumPy a number of bins and their range for bins given as a number or a rule, else the edges)
+    if uniform:
+        counts = np.histogram(x, bins=edges.size - 1, range=(float(edges[0]), float(edges[-1])), weights=weights)[0]
+    else:
+        counts = np.histogram(x, bins=edges, weights=weights)[0]
+    counts = counts.astype(float)
     widths = np.diff(edges)
     # (seaborn normalizes by the values the bins count: those outside a binrange or explicit bins are left out; none
-    # counted, NaN)
+    # counted, or weights cancelling, NaN or infinite as NumPy divides)
     n = counts.sum()
     if stat == "count":
         h = counts
     elif stat == "frequency":
         h = counts / widths
     elif stat in ("probability", "proportion"):
-        h = counts / n if n else np.full(counts.size, np.nan)
+        h = counts / n
     elif stat == "percent":
-        h = counts / n * 100 if n else np.full(counts.size, np.nan)
+        h = counts / n * 100
     elif stat == "density":
-        h = counts / n / widths if n else np.full(counts.size, np.nan)
+        h = counts / widths / n  # (NumPy's density=True, in its order)
     else:
         raise ValueError("stat must be one of count, frequency, probability, proportion, percent, density")
+    if cumulative:
+        # (seaborn's running total after the normalization: of the bars' areas for density and frequency; a NaN bar
+        # stays NaN and is skipped, as pandas' cumsum)
+        a = h * widths if stat in ("density", "frequency") else h
+        gap = np.isnan(a)
+        h = np.cumsum(np.where(gap, 0.0, a))
+        h[gap] = np.nan
+    if stat != "count":
+        # (common_norm: seaborn scales each group by its share of the weights, here the total over itself: NaN
+        # when the weights cancel or are infinite)
+        h = h * wnorm
     return h, widths
 
 
@@ -541,18 +620,40 @@ def _singular(x):
 _SINGULAR = "Dataset has 0 variance; skipping density estimate. Pass `warn_singular=False` to disable this warning."
 
 
-def _kde(x, gridsize=200, cut=3, bw_adjust=1.0, clip=None):
-    """seaborn's KDE: scipy.stats.gaussian_kde with Scott's factor n ** (-1/5) times bw_adjust, on gridsize points
-    reaching cut bandwidths past the data: (support, density)."""
-    n = x.size
-    factor = n ** (-1.0 / 5.0) * bw_adjust
-    bw = float(np.std(x, ddof=1)) * factor
+def _kde_support(x, bw, gridsize=200, cut=3, clip=None):
+    """seaborn's KDE grid: gridsize points from cut bandwidths below x's least to cut above its greatest, within clip."""
     lo, hi = float(x.min()) - bw * cut, float(x.max()) + bw * cut
     if clip is not None:
         lo, hi = max(lo, clip[0] if clip[0] is not None else -np.inf), min(hi, clip[1] if clip[1] is not None else np.inf)
-    support = np.linspace(lo, hi, gridsize)
+    return np.linspace(lo, hi, gridsize)
+
+
+def _kde_bandwidth(x, bw_method=None, bw_adjust=1.0):
+    """The bandwidth seaborn's KDE gives x: scipy.stats.gaussian_kde's factor for bw_method ("scott", the default:
+    n ** (-1/5); "silverman": (3n/4) ** (-1/5); a number: itself) times bw_adjust, times x's standard deviation."""
+    n = x.size
+    if bw_method is None or (isinstance(bw_method, str) and bw_method == "scott"):
+        factor = n ** (-1.0 / 5.0)
+    elif isinstance(bw_method, str) and bw_method == "silverman":
+        factor = (n * 3.0 / 4.0) ** (-1.0 / 5.0)
+    elif _is_number(bw_method) and not isinstance(bw_method, bool):
+        factor = float(bw_method)
+    elif callable(bw_method):
+        raise NotImplementedError("bw_method as a function: Sagebrush's seaborn takes 'scott', 'silverman' or a number")
+    else:
+        raise ValueError("`bw_method` should be 'scott', 'silverman', a scalar or a callable.")
+    return float(np.std(x, ddof=1)) * factor * bw_adjust
+
+
+def _kde(x, gridsize=200, cut=3, bw_adjust=1.0, clip=None, bw_method=None, support=None):
+    """seaborn's KDE: scipy.stats.gaussian_kde (bandwidth as _kde_bandwidth), on gridsize points reaching cut
+    bandwidths past the data, or on a support given (seaborn's common_grid): (support, density)."""
+    n = x.size
+    bw = _kde_bandwidth(x, bw_method, bw_adjust)
+    if support is None:
+        support = _kde_support(x, bw, gridsize, cut, clip)
     if bw == 0:
-        return support, np.zeros(gridsize)
+        return support, np.zeros(len(support))
     z = (support[:, None] - x[None, :]) / bw
     density = np.exp(-0.5 * z * z).sum(axis=1) / (n * bw * _math.sqrt(2 * _math.pi))
     return support, density
@@ -565,17 +666,44 @@ def histplot(data=None, *, x=None, y=None, hue=None, weights=None, stat="count",
              element="bars", fill=True, shrink=1, kde=False, kde_kws=None, line_kws=None, thresh=0, pthresh=None,
              pmax=None, cbar=False, cbar_ax=None, cbar_kws=None, palette=None, hue_order=None, hue_norm=None,
              color=None, log_scale=None, legend=True, ax=None, **kwargs):
-    for name, value in (("y", y), ("hue", hue), ("weights", weights), ("log_scale", log_scale)):
+    for name, value in (("y", y), ("hue", hue), ("log_scale", log_scale)):
         if value is not None:
             raise _unsupported("histplot(%s=...)" % name)
-    if cumulative or element != "bars" or not fill or multiple != "layer":
-        raise _unsupported("histplot's cumulative, element, fill and multiple options")
-    v = _vector(data, x)
+    if element != "bars" or not fill or multiple != "layer":
+        raise _unsupported("histplot's element, fill and multiple options")
+    if kde and (weights is not None or cumulative):
+        raise _unsupported("histplot(kde=True) with weights or cumulative")
+    wnorm = 1.0
+    if weights is None:
+        v, wv = _vector(data, x), None
+        empty = np.size(_values(data, x)) == 0
+    else:
+        v, wv = _weighted(data, x, weights)
+        empty = v.size == 0
+        # (seaborn leaves out the rows missing x or a weight)
+        keep = np.isfinite(v) & (~np.isnan(wv) if wv.dtype.kind in "fc" else True)
+        v, wv = v[keep], wv[keep]
+        if common_norm:
+            # (pandas' sum: exact for int64 weights, in the weights' own dtype for floats, float32 rounding)
+            t = float(_builtins.sum(wv.tolist()) if wv.dtype.kind in "iu" else wv.sum())
+            wnorm = 1.0 if t != 0 and _math.isfinite(t) else np.nan
     if ax is None:
         ax = plt.gca()
     color = _DEEP[0] if color is None else color
+    if empty:
+        # (no values: seaborn draws no bars)
+        _labels(ax, _label(data, x), {"count": "Count", "frequency": "Frequency", "probability": "Probability",
+                                      "proportion": "Proportion", "percent": "Percent", "density": "Density"}[stat])
+        return ax
+    if wv is not None and isinstance(bins, str) and bins == "auto" and binwidth is None and not discrete:
+        import warnings
+        warnings.warn("`bins` cannot be 'auto' when using weights. Setting `bins=10`, but you will likely want to "
+                      "adjust.", UserWarning, stacklevel=2)
+        bins = 10
+    # (seaborn decides by bins alone: a binwidth or discrete bins with bins a rule go to NumPy as a count and range)
+    uniform = isinstance(bins, str) or np.ndim(bins) == 0
     edges = _edges(v, bins, binwidth, binrange, bool(discrete))
-    h, widths = _hist(v, edges, stat)
+    h, widths = _hist(v, edges, stat, wv, bool(cumulative), uniform, wnorm)
     left = edges[:-1] + (1 - shrink) / 2 * widths
     bar_kw = {"alpha": kwargs.pop("alpha", 0.75), "edgecolor": kwargs.pop("edgecolor", kwargs.pop("ec", "white"))}
     lw = kwargs.pop("linewidth", kwargs.pop("lw", None))
@@ -1313,6 +1441,9 @@ def _ax(ax):
 
 def _hue_title(data, hue):
     """The legend's title, as seaborn's: the hue variable's name (a column's, or a Series'), if it has one."""
+    # (a frame's column named by a number, as pandas allows: that name, written, as seaborn's "2")
+    if isinstance(hue, (int, np.integer)) and not isinstance(hue, bool) and _is_frame(data) and hue in data.columns:
+        return {"title": str(hue)}
     name = hue if isinstance(hue, str) else _name(hue) if hue is not None else None
     return {"title": name} if name else {}
 
@@ -1973,30 +2104,57 @@ _DATASET_SOURCE = "https://raw.githubusercontent.com/mwaskom/seaborn-data/master
 
 def load_dataset(name, cache=True, data_home=None, **kws):
     """One of seaborn's example datasets ("tips", "titanic", "mpg", ...) as a DataFrame, read as seaborn reads it:
-    from seaborn's data repository online, <name>.csv. Sagebrush's Python reaches the network only through the
-    folder's data snapshot (urllib.request), so a dataset that isn't in it raises URLError saying the download
-    couldn't be made. seaborn also makes some columns ordered categoricals (tips' day, for one); here the columns
-    stay strings, and barplot and scatterplot take seaborn's ordered levels for tips, titanic, diamonds and exercise
-    when given the frame returned."""
+    from seaborn's data repository online, <name>.csv, fetched by the page (on the command line, with this
+    computer's network) and kept for the session; a dataset pinned in the folder's data snapshot (urllib.request's)
+    is read from it instead, as seaborn reads its local cache (cache=True); data_home has nothing to keep on disk
+    here. Offline, or where the page can't reach the repository, it raises URLError saying so. seaborn also makes some columns ordered
+    categoricals (tips' day, for one); here the columns stay strings, and barplot and scatterplot take seaborn's
+    ordered levels for tips, titanic, diamonds and exercise when given the frame returned."""
     if _is_frame(name):
         raise TypeError("This function accepts only strings (the name of an example dataset). You passed a pandas "
                         "DataFrame. If you have your own dataset, it is not necessary to use this function before "
                         "plotting.")
     import io
+    import re
     import pandas as pd
-    from urllib.request import urlopen
+    import _sbdata_live
     from urllib.error import URLError
-    url = "%s/%s.csv" % (_DATASET_SOURCE, name)
+    # (the name as seaborn writes it into the URL, an f-string: a str subclass's own __str__ too)
+    key = f"{name}"
+    url = "%s/%s.csv" % (_DATASET_SOURCE, key)
+    # (seaborn's own check: a name that isn't one of the repository's datasets; here a name no file could have is
+    # refused before anything is asked)
+    unknown = ValueError("'%s' is not one of the example datasets." % (key,))
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", key):
+        raise unknown
+    text = None
+    if cache:
+        # (the folder's snapshot first, as urlopen replays it, never the network: what it pins, a failure too, is
+        # the answer; only no snapshot, or none pinning the URL, leaves it to the live fetch)
+        from urllib.request import urlopen
+        try:
+            with urlopen(url) as r:
+                text = r.read().decode("utf-8")
+        except URLError as e:
+            reason = str(getattr(e, "reason", e))
+            if reason.split(":")[0] not in ("no-snapshot", "outside-root", "not-pinned"):
+                raise URLError("seaborn's example dataset %r is downloaded from %s, which Sagebrush can't do here (%s)"
+                               % (key, url, reason)) from None
     try:
-        with urlopen(url) as r:
-            text = r.read().decode("utf-8")
-    except URLError as e:
-        raise URLError("seaborn's example dataset %r is downloaded from %s, which Sagebrush can't do here (%s)"
-                       % (name, url, getattr(e, "reason", e))) from None
+        if text is None:
+            text = _sbdata_live.seaborn_dataset(key)
+    except _sbdata_live.LiveDataError as e:
+        if e.code == "not_found":
+            raise unknown from None
+        if e.code == "timeout":
+            raise URLError("seaborn's example dataset %r needs a download from %s, which didn't finish in time"
+                           % (key, url)) from None
+        raise URLError("seaborn's example dataset %r needs a download from %s; this session has no network"
+                       % (key, url)) from None
     df = pd.read_csv(io.StringIO(text), **kws)
     if len(df) and all(_missing_value(v) for v in df.iloc[-1].tolist()):  # (a last row of nothing, dropped)
         df = df.iloc[:-1]
-    orders = _DATASET_ORDERS.get(name)
+    orders = _DATASET_ORDERS.get(key)
     if orders:
         import weakref
         _LOADED.append((weakref.ref(df), orders))
@@ -2202,6 +2360,279 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
         (fig if fig is not None else plt.gcf()).colorbar(art, cax=cbar_ax, ax=None if cbar_ax is not None else ax,
                                                           **(cbar_kws or {}))
     return ax
+
+
+def _order(values, given=None):
+    """seaborn's categorical order: the given order, else the levels as they first appear, sorted when they are
+    all numbers"""
+    if given is not None:
+        return list(given)
+    out = []
+    for v in values:
+        if not _missing_value(v) and v not in out:
+            out.append(v)
+    if out and all(_is_number(v) for v in out):
+        out.sort()
+    return out
+
+
+class _Grid:
+    """a grid of Axes as seaborn's numpy array of them: grid[i, j], grid[i] (a row), its rows when iterated,
+    shape, flat and ravel()"""
+
+    def __init__(self, nr, nc):
+        self._rows = [[None] * nc for _ in range(nr)]
+        self.shape = (nr, nc)
+
+    def __getitem__(self, k):
+        if isinstance(k, tuple):
+            return self._rows[k[0]][k[1]]
+        return self._rows[k]
+
+    def __setitem__(self, k, v):
+        self._rows[k[0]][k[1]] = v
+
+    def __iter__(self):
+        return iter(self._rows)
+
+    def __len__(self):
+        return len(self._rows)
+
+    @property
+    def flat(self):
+        return iter([a for r in self._rows for a in r])
+
+    def ravel(self):
+        return [a for r in self._rows for a in r]
+
+    def __repr__(self):
+        return "array(%r, dtype=object)" % (self._rows,)
+
+
+class PairGrid:
+    """pairplot's grid: axes (rows the y variables, columns the x variables; None where corner=True leaves a
+    cell out), diag_axes, figure, x_vars, y_vars"""
+
+    def __init__(self, figure, axes, diag_axes, x_vars, y_vars):
+        self.figure = self.fig = figure
+        self.axes, self.diag_axes = axes, diag_axes
+        self.x_vars, self.y_vars = list(x_vars), list(y_vars)
+        self._legend = None
+
+    def set(self, **kwargs):
+        for row in self.axes:
+            for ax in row:
+                if ax is not None:
+                    for k, v in kwargs.items():
+                        getattr(ax, "set_" + k)(v)
+        return self
+
+    def savefig(self, *args, **kwargs):
+        self.figure.savefig(*args, **kwargs)
+
+
+def _pair_densities(ax, data, x, hue, levels, look, kws):
+    """pairplot's diagonal with hue: a Gaussian density of x per hue level shown, drawn last level first in the
+    level's color, filled at alpha 0.25 unless fill=False, as seaborn's kdeplot draws them on the grid's diagonal.
+    As kdeplot's: common_norm (default) scales each by its share of all the rows with an x and a hue, the levels
+    hue_order leaves out included; common_grid evaluates all on one support, fitted to all those rows; bw_method,
+    bw_adjust, gridsize, cut and clip as its KDE's; a level of fewer than 2 values or none apart is skipped."""
+    xs, hs = data[x].tolist(), data[hue].tolist()
+    rows = [(float(a), h) for a, h in zip(xs, hs) if not _missing_value(a) and not _missing_value(h) and _math.isfinite(float(a))]
+    gridsize, cut, clip = int(kws.get("gridsize", 200)), kws.get("cut", 3), kws.get("clip")
+    bw_method, bw_adjust = kws.get("bw_method", "scott"), kws.get("bw_adjust", 1.0)
+    support = None
+    if kws.get("common_grid", False) and len(rows) > 1:
+        every = np.asarray([a for a, _ in rows], dtype=float)
+        support = _kde_support(every, _kde_bandwidth(every, bw_method, bw_adjust), gridsize, cut, clip)
+    for lev in levels[::-1]:
+        v = np.asarray([a for a, h in rows if h == lev], dtype=float)
+        if v.size < 2 or _math.isclose(float(np.var(v, ddof=1)), 0):
+            continue
+        gx, gy = _kde(v, gridsize, cut, bw_adjust, clip, bw_method, support)
+        if kws.get("common_norm", True):
+            gy = gy * (v.size / len(rows))
+        gx, gy = gx.tolist(), gy.tolist()
+        col = look[lev]
+        if kws.get("fill", True):
+            ax.fill_between(gx, gy, 0, color=col, alpha=kws.get("alpha", 0.25))
+        ax.plot(gx, gy, color=col, linewidth=kws.get("linewidth", kws.get("lw", 1.5)))
+    ax.set_ylabel("Density")
+    # (the densities' axis starts at 0, a fill's sticky base, as kdeplot's)
+    ax._opts.setdefault("_bars", True)
+    ax._opts.setdefault("_ysticky", []).append(0.0)
+
+
+def pairplot(data, *, hue=None, hue_order=None, palette=None, vars=None, x_vars=None, y_vars=None, kind="scatter",
+             diag_kind="auto", markers=None, height=2.5, aspect=1, corner=False, dropna=False, plot_kws=None,
+             diag_kws=None, grid_kws=None, size=None):
+    """Each pair of a frame's numeric columns as a scatter plot, in a grid with each column's distribution on
+    the diagonal (a histogram, or a density per hue level, on a twin of the cell's Axes with its axis hidden),
+    as seaborn's pairplot. Returns a PairGrid."""
+    if not _is_frame(data):
+        raise TypeError("'data' must be pandas DataFrame object, not: %s" % type(data))
+    if kind != "scatter":
+        raise NotImplementedError("pairplot(kind=%r): Sagebrush's seaborn draws kind='scatter'" % (kind,))
+    if markers is not None or grid_kws:
+        raise NotImplementedError("pairplot(markers=, grid_kws=): not in Sagebrush's seaborn")
+    if size is not None:
+        height = size
+    # (the frame's own column keys, an integer label included; only what's shown is a string)
+    cols = list(data.columns)
+
+    # (seaborn's variable_type: a categorical column is not numeric; one of only missing values, or none, is)
+    def numeric(c):
+        if str(getattr(data[c], "dtype", "")) == "category":
+            return False
+        return all(_is_number(v) or _missing_value(v) for v in data[c].tolist())
+    # (a single name is one variable, before the other side's default)
+    if x_vars is not None and np.isscalar(x_vars):
+        x_vars = [x_vars]
+    if y_vars is not None and np.isscalar(y_vars):
+        y_vars = [y_vars]
+    if vars is not None:
+        x_vars = y_vars = list(vars)
+    if x_vars is None or y_vars is None:
+        found = [c for c in cols if c != hue and numeric(c)]
+        x_vars = list(x_vars) if x_vars is not None else found
+        y_vars = list(y_vars) if y_vars is not None else found
+    x_vars, y_vars = list(x_vars), list(y_vars)
+    if diag_kind == "auto":
+        diag_kind = "hist" if hue is None else "kde"
+    # the hue levels and their colors, from the whole frame once, for every cell and the legend: as seaborn's
+    # PairGrid, a categorical order (sorted numbers, else as they first appear)
+    hue_kw = {}
+    if hue is not None:
+        hs = _column(data, hue)
+        hs = hs.tolist() if hasattr(hs, "tolist") else list(hs)
+        levels, look, _, _ = _hue_mapping(hs, palette, _order(hs, hue_order if hue_order is not None else _known_order(data, hue)))
+        hue_kw = {"hue_order": levels, "palette": look}
+    nr, nc = len(y_vars), len(x_vars)
+    fig = plt.figure(figsize=(nc * height * aspect, nr * height))
+    axes = _Grid(nr, nc)
+    diag, twin = [], {}
+    scattered = []
+    for i, yv in enumerate(y_vars):
+        for j, xv in enumerate(x_vars):
+            if corner and j > i:
+                axes[i, j] = None
+                continue
+            ax = fig.add_subplot(nr, nc, i * nc + j + 1)
+            axes[i, j] = ax
+            # (a cell whose x and y are the same variable, wherever it is, gets that variable's distribution, as
+            #  seaborn's map_diag; with diag_kind=None every cell is a scatter plot)
+            if diag_kind is not None and xv == yv:
+                # (on a twin of the cell's Axes, its own axis hidden: the cell keeps the row variable's y
+                #  scale, as seaborn's)
+                dax = ax.twinx()
+                dax.axis("off")
+                # (legend= is pairplot's own: the grid has one legend, its hue's; one in diag_kws is accepted, as seaborn's)
+                dk = dict(diag_kws or {})
+                dk.pop("legend", None)
+                if diag_kind == "hist":
+                    histplot(data=data, x=xv, hue=hue, ax=dax, legend=False, **hue_kw, **dk)
+                else:
+                    dk.setdefault("fill", True)
+                    if hue is None:
+                        drawn = len(dax._prims)
+                        kdeplot(data=data, x=xv, ax=dax, legend=False, **hue_kw, **dk)
+                        # (its axis from 0, a fill's sticky base, as seaborn's; none for a density skipped)
+                        if len(dax._prims) > drawn:
+                            dax._opts.setdefault("_ysticky", []).append(0.0)
+                    else:
+                        _pair_densities(dax, data, xv, hue, levels, look, dk)
+                diag.append(dax)
+                twin[(i, j)] = dax
+            else:
+                pk = dict(plot_kws or {})
+                scatterplot(data=data, x=xv, y=yv, hue=hue, ax=ax, legend=False, **hue_kw, **pk)
+                scattered.append((i, j))
+    # each column's x and each row's y shared, as seaborn's grid (sharex="col", sharey="row"): the data's range
+    # over the column's (or row's) cells, the diagonal's twin included for x, with matplotlib's margins
+    from _graphics import Panel
+
+    def bounds(a):
+        return Panel(a._prims).data_bbox() if a is not None and a._prims else None
+
+    # (matplotlib's nonsingular: an infinite range, or values all near zero, to (-expander, expander); a range too
+    #  narrow for its values widened by expander of each)
+    def nonsingular(lo, hi, expander, tiny):
+        if not (_math.isfinite(lo) and _math.isfinite(hi)):
+            return -expander, expander
+        big = max(abs(lo), abs(hi))
+        if big < (1e6 / tiny) * 2.2250738585072014e-308:
+            return -expander, expander
+        if hi - lo <= big * tiny:
+            return (-expander, expander) if lo == 0 and hi == 0 else (lo - expander * abs(lo), hi + expander * abs(hi))
+        return lo, hi
+
+    # (the data's range as matplotlib's autoscale gives it: made nonsingular, the margins added, then the view
+    #  limits made nonsingular again, as its locator's: (-1e-12, 1e-12) when the margins overflow)
+    def spread(lo, hi, m):
+        lo, hi = nonsingular(lo, hi, 0.05, 1e-15)
+        return nonsingular(lo - m * (hi - lo), hi + m * (hi - lo), 1e-12, 1e-13)
+    xm, ym = float(_mpl.rcParams["axes.xmargin"]), float(_mpl.rcParams["axes.ymargin"])
+    for j in range(nc):
+        tw = [d for (_, c), d in twin.items() if c == j]
+        bb = [b for b in [bounds(axes[i, j]) for i in range(nr)] + [bounds(d) for d in tw] if b]
+        if bb:
+            lim = spread(min(b[0] for b in bb), max(b[1] for b in bb), xm)
+            for i in range(nr):
+                if axes[i, j] is not None:
+                    axes[i, j].set_xlim(*lim)
+            for d in tw:
+                d.set_xlim(*lim)
+    for i in range(nr):
+        bb = [b for b in [bounds(axes[i, j]) for j in range(nc)] if b]
+        # (a row with no data at all: every cell as its scatter plots' empty view, the row's axis being shared)
+        empty = [axes[i, j].get_ylim() for j in range(nc) if (i, j) in scattered] if not bb else []
+        if bb or empty:
+            lim = spread(min(b[2] for b in bb), max(b[3] for b in bb), ym) if bb else empty[0]
+            for j in range(nc):
+                if axes[i, j] is not None:
+                    axes[i, j].set_ylim(*lim)
+    if diag_kind == "hist" and len(diag) > 1:
+        # (the histograms' y axes shared, as seaborn's diag_sharey for hist: over the ones with bars of some height,
+        #  an empty column's single empty bin adding nothing to the shared view)
+        tall = [d for d in diag if (lambda b: b and b[3] > b[2])(bounds(d))] or diag
+        lo = min(d.get_ylim()[0] for d in tall)
+        hi = max(d.get_ylim()[1] for d in tall)
+        for d in diag:
+            d.set_ylim(lo, hi)
+    # labels on the outer Axes only: x on the bottom row, y on the left column, as seaborn's
+    for i in range(nr):
+        for j in range(nc):
+            ax = axes[i, j]
+            if ax is None:
+                continue
+            bottom = i == nr - 1
+            # (a corner plot hides its diagonal cells' own y axes, the densities' scale being the only one there, as
+            #  seaborn's: their labels blanked, their tick positions kept, so set_yticklabels still works; their tick
+            #  marks still drawn, Sagebrush's Axes having no way to hide them alone)
+            hidden_y = corner and (i, j) in twin
+            ax.set_xlabel(str(x_vars[j]) if bottom else "")
+            ax.set_ylabel(str(y_vars[i]) if j == 0 and not hidden_y else "")
+            # (the inner tick labels blanked; setting ticks widens the view to them, so the limits are kept)
+            if not bottom:
+                t, lim = ax.get_xticks(), ax.get_xlim()
+                ax.set_xticks(t, [""] * len(t))
+                ax.set_xlim(*lim)
+            if j != 0 or hidden_y:
+                t, lim = ax.get_yticks(), ax.get_ylim()
+                ax.set_yticks(t, [""] * len(t))
+                ax.set_ylim(*lim)
+    g = PairGrid(fig, axes, diag, x_vars, y_vars)
+    if hue is not None:
+        # the hue legend, titled with the hue variable, on the top right Axes (seaborn puts it beside the grid)
+        from _graphics import Points
+        r = 6 * (100 / 72) / 2
+        # (its entries from the scatter plots, as seaborn's legend data: a grid of only the diagonal, none, its title kept)
+        shown = levels if scattered else []
+        handles = [_Handle(Points([], [], marker="o", size=r, color=_mpl.colors.to_hex(look[v]))) for v in shown]
+        target = axes[0, nc - 1] if axes[0, nc - 1] is not None else axes[nr - 1, nc - 1]
+        target.legend(handles, [str(v) for v in shown], **_hue_title(data, hue))
+        g._legend = target.get_legend()
+    return g
 
 
 # (a FacetGrid's or JointGrid's missing public attribute says it is not in Sagebrush yet; a name the module lacks keeps

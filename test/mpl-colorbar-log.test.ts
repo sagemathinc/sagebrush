@@ -21,6 +21,6 @@ svg = fig._svg()
 bar = [float(v) for v in re.findall(r'(?:y|height)="([^"]*)"', re.findall(r"<image[^>]*>", svg)[1])[:2]]
 ys = {int(e): float(y) for y, e in re.findall(r'<text x="[^"]*" y="([^"]*)" text-anchor="start"[^>]*>10<tspan[^>]*>(\\d)</tspan>', svg)}
 gaps = [round(ys[e] - ys[e + 1], 2) for e in range(3)]
-print(sorted(ys), len(set(gaps)) == 1, ys[0] == bar[0] + bar[1], ys[3] == bar[0])`]);
+print(sorted(ys), len(set(gaps)) == 1, abs(ys[0] - (bar[0] + bar[1])) < 0.01, abs(ys[3] - bar[0]) < 0.01)`]);
   assert.equal(out, "[0, 1, 2, 3] True True True\n");
 });

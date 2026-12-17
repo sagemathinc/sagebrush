@@ -1,6 +1,6 @@
 # NumPy scalar and zero-dimensional conformance 003
 
-48 independently written acceptance rows exercise the public scalar methods
+49 independently written acceptance rows exercise the public scalar methods
 sum, mean, max, round, astype and item, reduction-result chaining, method
 arguments, original scalar boxing, zero-dimensional array/indexing distinctions,
 and four mixed int64/float64 scalar or zero-dimensional results. This is the
@@ -12,7 +12,7 @@ were inventoried. Setup and expression ASTs, including alpha-renamed local
 variables, have no identical programs. Feature review excludes another broad
 promotion/casting lattice: the four mixed rows observe receiver/result boxing,
 while astype rows use scalar or zero-dimensional receivers and actual method
-arguments. The useful inventory is 48 rows, below the requested limit of 60.
+arguments. The useful inventory is 49 rows, below the requested limit of 60.
 
 ## Original observations
 
@@ -56,7 +56,7 @@ part of this packet. Public CI and independent final review remain required.
 
 ## Current disposition
 
-19 rows are exact complete observations. 26 rows are capability gaps: missing
+20 rows are exact complete observations. 26 rows are capability gaps: missing
 scalar methods or unsupported required scalar method arguments. These provide
 ZERO numerical agreement. Three additional rows return the same encoded number
 with wrong scalar versus zero-dimensional ndarray boxing; these are behavior
@@ -93,8 +93,18 @@ The normal test also runs guard_checks.py: 204 simulations across normal Python,
 -O, PYTHONOPTIMIZE=1 and PYTHONOPTIMIZE=2. Explicitly fake external modules and
 canned reference-shaped child bytes cover valid acceptance, wrong pins/profile,
 malformed/missing/short observations, failed children and existing-output
-sentinels. These are guard controls, not fresh reference/target executions or
-numerical agreement. They require only stdlib Python, not installed NumPy.
+sentinels. Each mode runs in one Python child started with that mode's flags
+(the child reports its sys.flags.optimize and the parent refuses a mismatch);
+the child loads the production entry point afresh for each of its 51 checks,
+restores every fake after each one, and reports per-check exit and stdout for
+the parent to judge (issue #15594: one child per check could exceed the CI
+timeout on loaded runners). Its streams are byte-backed like a piped child's,
+and SystemExit maps to the status CPython would give. guard_checks.py
+--self-test compares the worker with fresh interpreters (exit statuses,
+messages, binary and mixed stream writes) in all four modes, and the node
+test runs the 204 checks against mutated recorder/observer copies that must be
+caught. These are guard controls, not fresh
+reference/target executions or numerical agreement. They require only stdlib Python, not installed NumPy.
 The expanded controls fail against the original assertion-based sources and
 pass against the repaired sources. Cases, encoding, golden bytes and KNOWN
 policy are unchanged.

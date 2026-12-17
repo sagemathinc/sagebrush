@@ -1,0 +1,12 @@
+{
+ "lib/ast.py ::  :: NotImplementedError naming it, never something that looks like an answer. #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "ast's parse, dump, NodeVisitor and the rest are not here yet (literal_eval is): an unsupported feature, refused with NotImplementedError naming it"
+ },
+ "lib/ast.py :: __getattr__ :: raise NotImplementedError(f\"ast.{name} is not supported yet: Sagebrush's ast has literal_eval and the node \" #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "ast's parse, dump, NodeVisitor and the rest are not here yet (literal_eval is): an unsupported feature, refused with NotImplementedError naming it"
+ }
+}

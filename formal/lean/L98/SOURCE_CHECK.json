@@ -1,0 +1,116 @@
+{
+  "source_commit": "8e1ef22864c9a80256643ece8d41a3753d32910b",
+  "source_files": [
+    {
+      "path": "engine/arith/src/nmod_poly.rs",
+      "git_blob": "7465165320765b774ad08bfffb62bae72dfda8fc",
+      "sha256": "14a849451aa8c633b1cf80221a9786fda67218557a07febc4396d66c4940b3a6",
+      "identical_to_previous_survey": true
+    }
+  ],
+  "extraction_tools": {
+    "charon": "d8d7ce8db0d39b017f79d139ecf838134e22c14e",
+    "aeneas": "b434e6e83413c88a359dd15a2068885ccc4744c2",
+    "rustc": "nightly-2026-11-25 (739adecd444342128b4ef32cbbd8352856cb1651)"
+  },
+  "extraction_roots": [
+    "sagebrush_arith::nmod_poly::gcd_frame_bytes"
+  ],
+  "profiles": {
+    "dev": {
+      "llbc_sha256": "2ef36f63d6f876295bf926baf4a497ba2c62d572a9bb80c17450bf4f57dff0ef"
+    },
+    "release": {
+      "llbc_sha256": "971b7be685763c685674595cd802743b3923e1c18c70868878b44a000823fe14"
+    }
+  },
+  "accepted_packet_archive_sha256": "b32fca42612feb461875402e6c12f77d3df2f5c485252a1be274ff4a3c6bbc35",
+  "independent_rebuild": {
+    "verdict": "CLEAR",
+    "reviewer": "sagebrush-cx1",
+    "source_tools_rebuilt": false,
+    "fresh_tool_binary_sha256": {
+      "charon": "8eab97c99ac3763900c9bb74c3751e24ec9a6b8a8937987cde0806679866fa7d",
+      "charon-driver": "f3ec155a595f07b7632aeca02e467c8d7638c074dd305e106a841e6d26ef1daf",
+      "main.exe": "4262d9a6a35f18234e81bb4aee233ec6ad948d9ceffd14efa0d6f46dde55ab92"
+    },
+    "generated_lean_and_llbc_byte_identical": true,
+    "comparison_scope": "dev and release separately; both match original LLBC and generated Lean; dev/release Lean also match each other",
+    "plain_lake_build": "PASS",
+    "theorems_audited": 27,
+    "required_types_matched": 16,
+    "approved_required_sha256": "ac747d8dc70d211a2647535c52f56bdb046341afbc27a5b93babbc1e7574c490",
+    "axioms": "Subsets of propext, Classical.choice, Quot.sound only",
+    "started_at": "2026-12-09T09:12:07Z",
+    "finished_at": "2026-12-09T09:13:01Z",
+    "evidence_manifest_sha256": "5d1bd0702975734cd83303c91efdcfb0ac4448751f7e444b0de8c167370f39cb",
+    "publication_rebuild": "PASS; 27 printed theorem inventories and 16 exact required types",
+    "publication_evidence_manifest_sha256": "da89ba0af368917d48f5d9533fb6075e65635e083b0582b35b3fc136a93012b4",
+    "tool_provenance": "Reused the reviewer-owned tools freshly source-built for L86 at identical pins, verified by SHA256 before L99; no author tool or proof cache used."
+  },
+  "statement_acceptance": {
+    "lead": "CLEAR",
+    "independent_opus": "ACCEPT-WITH-CHANGES; revised headers implement the requested boundary statements; lead and coordinator accepted the revision",
+    "coordinator": "ACCEPTED, headers unchanged",
+    "theorem_headers_sha256": "e00980e971f0e44c59167cfcad66462e18701c2314c7e184b664a6cf62afcafd"
+  },
+  "trusted_primitives": [],
+  "trust_boundary": "Pinned Charon/Aeneas translation, unchanged published Aeneas backend models, Lean kernel and the listed standard axioms. No new External model.",
+  "publication_changes": {
+    "generated_sources": "Unchanged",
+    "proof_terms": "Proofs/Frame.lean unchanged",
+    "axiom_inventory": "Print all 27 theorem dependencies, including the 11 support lemmas",
+    "documentation": "Replace draft status with accepted/proved status; keep reviewed contract headers",
+    "extraction_artifacts": "LLBC and extraction logs retained in the frozen original packet and independent evidence; omitted from source-only publication"
+  },
+  "lean_source_bindings": {
+    "Engine/Funs.lean": {
+      "accepted_sha256": "d714d05a6801fb9aaad5c5f9ec0b69db0cfef93ffe6973d977e7ec5ac1087aed",
+      "published_sha256": "d714d05a6801fb9aaad5c5f9ec0b69db0cfef93ffe6973d977e7ec5ac1087aed"
+    },
+    "Engine/Types.lean": {
+      "accepted_sha256": "e9e459ffe7f99d7c4ad8d74fd7233e96d914028def495c6972e9ce2f277d261e",
+      "published_sha256": "e9e459ffe7f99d7c4ad8d74fd7233e96d914028def495c6972e9ce2f277d261e"
+    },
+    "Proofs/Axioms.lean": {
+      "accepted_sha256": "1b18a648048afd77cdbd20ee3f5e8e518175ed25824618417a58ad326be42386",
+      "published_sha256": "dbf8ff561a3c5617fd735b37806333904bb1567f3dc9bd5a286afd1b2737bbd7"
+    },
+    "Proofs/Frame.lean": {
+      "accepted_sha256": "64c883de21af332f5614f90b36661ebe4e8e8f38df93bac964e74878ee9b7138",
+      "published_sha256": "64c883de21af332f5614f90b36661ebe4e8e8f38df93bac964e74878ee9b7138"
+    },
+    "REQUIRED_THEOREMS.lean": {
+      "accepted_sha256": null,
+      "published_sha256": "ac747d8dc70d211a2647535c52f56bdb046341afbc27a5b93babbc1e7574c490"
+    },
+    "lakefile.lean": {
+      "accepted_sha256": "f6462fa6e72f9eec85a2d12b46c9dac47b9b6f6c242ab288d7e15d3d26784fbf",
+      "published_sha256": "f6462fa6e72f9eec85a2d12b46c9dac47b9b6f6c242ab288d7e15d3d26784fbf"
+    }
+  },
+  "extraction_target": {
+    "rust_target": "x86_64-unknown-linux-gnu",
+    "cfg": "Default host library build; no additional --features or --target flags",
+    "profiles": [
+      "dev",
+      "release"
+    ],
+    "wasm32_extraction_performed": false
+  },
+  "extraction_commands": {
+    "charon": "$CHARON cargo --preset aeneas --start-from sagebrush_arith::nmod_poly::gcd_frame_bytes --dest-file <profile>/source.llbc --format json -- --lib --locked --offline -p sagebrush-arith --profile <dev|release>",
+    "aeneas": "$AENEAS -backend lean -namespace L98 -dest <profile> -subdir Engine -split-files -emit-json <profile>/source.llbc"
+  },
+  "emitted_program_items": [
+    "nmod_poly.GCD_CUTOFF",
+    "nmod_poly.gcd_frame_bytes"
+  ],
+  "external_templates": [],
+  "existing_backend_models_used": [
+    "Usize comparisons and supported 32/64-bit bounds",
+    "UScalar.cast .U64",
+    "U64.checked_mul",
+    "Result total WP"
+  ]
+}

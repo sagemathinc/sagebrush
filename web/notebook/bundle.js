@@ -54,6 +54,8 @@ export async function readBundle(bytes, limits = BUNDLE_LIMITS) {
   const raw = await unpack(bytes, limits.unpacked);
   const b = JSON.parse(new TextDecoder().decode(raw));
   if (b?.format !== BUNDLE || !Array.isArray(b.history) || !b.notebook) throw new Error("not a Sagebrush notebook with history");
+  // (a later bundle format is refused, never read as this one; a bundle without a version is the first's)
+  if (b.version !== undefined && b.version !== 1) throw new Error(`a Sagebrush notebook with history of a version this page can't read (${JSON.stringify(b.version).slice(0, 20)}): open it in a newer Sagebrush`);
   if (b.history.length > limits.history) throw new Error(`a notebook with history has at most ${limits.history} changes in it`);
   const blobs = b.blobs ?? {};
   if (!blobs || typeof blobs !== "object" || Array.isArray(blobs)) throw new Error("not a Sagebrush notebook with history: its files aren't a map");

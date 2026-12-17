@@ -24,6 +24,8 @@ ledger-audit = ["sagebrush-ledger/ledger-audit"]
 sagebrush-ledger = { path = "../ledger", features = ["test-hooks"] }
 # (the LLL benchmark examples drive the unbudgeted L^2 entries)
 sagebrush-poly = { path = "../poly", features = ["bench"] }
+# (tests/hermite_progress.rs records the progress values published on the computing thread)
+sagebrush-arith = { path = "../arith", features = ["test-hooks"] }
 # (the hermite meter test counts the Stop checks; tests/nf_order_stop.rs traces and arms Stop at a chosen check)
 sagebrush-interrupt = { path = "../interrupt", features = ["test-hooks"] }
 # (hnf_mod's extended gcd with the fallback forced, tests/hnf_mod_xgcd_charge.rs)

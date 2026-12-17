@@ -1,0 +1,13 @@
+S True ('a', 'b', 'c')
+S True ('a', 'b', 'c')
+S True ('a', 'b', 'c')
+S True ('a', 'b', 'c')
+S True ('a', 'b', 'c')
+S True ('a', 'b', 'c')
+['S', 'S', 'S']
+['str', 'str', 'str'] ('abc', '', '')
+['str', 'str', 'S'] ('', '', 'abc')
+['str', 'str', 'str'] ('a', 'b', 'c')
+empty empty separator
+type must be str, not int
+receiver itself True True True ['S', 'str', 'str']

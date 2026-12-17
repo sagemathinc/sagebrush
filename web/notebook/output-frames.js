@@ -49,6 +49,35 @@ export const HEIGHT_HZ = FRAME_LIMITS.heightHz;
 // (the packaged shell page, web/output-shell/build.mts: every bundle's __SB_OUTPUT_SHELL__, web/build.ts, packed by
 // packShell so no script tag is in a bundle: each NUL before "script" or "/script" its "<" again)
 export const PACKAGED_SHELL = typeof __SB_OUTPUT_SHELL__ === "string" ? __SB_OUTPUT_SHELL__.replace(/\u0000(\/?script)/gi, "<$1") : "";
+// (math in the frame, issue #3601: KaTeX's script and stylesheet, web/build.ts's __SB_OUTPUT_MATH__: their file names and
+// their sha-256 as the fetch's integrity)
+export const OUTPUT_MATH = typeof __SB_OUTPUT_MATH__ === "object" && __SB_OUTPUT_MATH__ ? __SB_OUTPUT_MATH__ : null;
+
+/**
+ * A math frame's srcdoc (issue #3601): the shell page `shell` with KaTeX's stylesheet and script inlined before its
+ * </head>, both fetched as text from this site (`base`) with their pinned hashes as the fetch's integrity, so a changed
+ * file is refused here (and its hash wouldn't match the frame's policy either). Never run on this page. Null when they
+ * can't be had: the caller shows the math as text.
+ */
+export async function mathSrcdoc(shell, math = OUTPUT_MATH, base = location.href, fetcher = fetch) {
+  if (!shell || !math) return null;
+  try {
+    const get = async (f, integrity) => {
+      const r = await fetcher(new URL("/" + f, base), { integrity, credentials: "same-origin" });
+      if (!r.ok) throw new Error(`${f}: ${r.status}`);
+      return r.text();
+    };
+    const [js, css] = await Promise.all([get(math.js, math.jsIntegrity), get(math.css, math.cssIntegrity)]);
+    const at = shell.indexOf("</head>");
+    if (at < 0 || /<\/(script|style)/i.test(js + css)) return null;
+    // (the script tags with their "<" as a NUL put back here, as PACKAGED_SHELL's are: no script tag is ever in a bundle,
+    //  the notebook page's being inlined in index.html, and a minifier would join "<" + "script>" back into one)
+    const tag = (t) => t.replace("\u0000", "<");
+    return shell.slice(0, at) + "<style>" + css + "</style>" + tag("\u0000script>") + js + tag("\u0000/script>") + shell.slice(at);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * `srcdoc`: the packaged shell page (or null); `url`: the hosted shell's pinned URL (or null): exactly one.

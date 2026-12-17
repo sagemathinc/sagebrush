@@ -4,11 +4,10 @@
 import { handleLti, ltiScheduled } from "./worker.ts";
 import { setTestFault, setTestGate, testGateParked } from "./util.ts";
 import { confirmedRefusal } from "./db.ts";
-import { readCapped } from "./mapping.ts";
 import type { Env } from "./env.ts";
 import { contentWake, type WakeOptions } from "./content-wake.ts";
 import { bundleKey } from "./bundle.ts";
-export { LtiReg, LtiLaunchShard, LtiCourse, LtiFleet, LtiContentGate } from "./worker.ts";
+export { LtiReg, LtiLaunchShard, LtiCourse, LtiFleet, LtiContentGate, LtiAdmin } from "./worker.ts";
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -105,15 +104,6 @@ export default {
       let last: unknown = null;
       for (let i = 0; i < n; i++) last = await sh.begin({ state: "f" + crypto.randomUUID().replace(/-/g, "").padEnd(63, "0").slice(0, 63), nonce: "0".repeat(64), rid, iss: "x", client_id: "x", deployment: null, target: "x", login_hint: "x", message_hint: null, mode: "cookie", storage_target: null, created: Date.now() });
       return Response.json({ last, stats: await sh.stats() });
-    }
-    // (tests only: readCapped on a 1 MiB stream whose pulls and cancellation it can see)
-    if (url.pathname === "/__test/read-capped") {
-      let pulled = 0, cancelled = false;
-      const chunk = new TextEncoder().encode(" ".repeat(4096));
-      const big = new ReadableStream({ pull(c) { if (pulled >= 1 << 20) return c.close(); pulled += chunk.length; c.enqueue(chunk); }, cancel() { cancelled = true; } }, { highWaterMark: 0 });
-      const result = await readCapped(new Response(big), 16 * 1024);
-      const small = await readCapped(new Response("x".repeat(16384)), 16 * 1024);
-      return Response.json({ result, pulled, cancelled, small });
     }
     // (tests only: Reg's recovery page, as cocalc.ai's reported handles would arrive)
     if (url.pathname === "/__test/reconcile") {

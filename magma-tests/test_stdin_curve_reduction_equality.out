@@ -1,0 +1,13 @@
+false 2
+Curve over GF(2) defined by
+$.1^3 + $.2^2*$.3 + $.3^3
+CrvPln
+true 1
+9
+false
+false false false false true false
+false
+false true
+5 5 27 27
+3
+1 true false

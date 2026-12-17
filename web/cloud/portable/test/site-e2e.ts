@@ -162,8 +162,7 @@ ok(seen.every((q) => new URL(q.url).origin === filesOrigin), "…and sees its ow
     ok(res.status === 403, `${what} with Origin: the files origin is refused, 403 (${res.status})`);
     ok(changes() === c0, `…and changed nothing in the database`);
   }
-  // (sync's admin routes need an admin grant (a verified second factor), which a self-hosted site never issues: they
-  // are unreachable here, 404 before any check, from the files origin and from the site's own alike)
+  // (sync's former CoCalc-signed admin routes are removed: 404 here, from the files origin and from the site's own alike)
   for (const p of ["/api/admin/limits", "/api/admin/purge", "/api/admin/sync-reset"]) {
     const c0 = changes();
     const a = await json(p, {});

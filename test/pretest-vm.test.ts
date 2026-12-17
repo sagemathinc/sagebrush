@@ -67,7 +67,9 @@ function fakeGcp(o: { refuse?: (zone: string, type: string) => number; tamper?: 
       return i ? { status: 200, json: i } : { status: 404, json: {} };
     }
     if (method === "DELETE" && (m = path.match(/^\/zones\/([^/]+)\/instances\/([^/?]+)$/))) {
-      return inst.delete(m[2]) ? { status: 200, json: {} } : { status: 404, json: {} };
+      // (this fake removes the instance at once, so its operation is already DONE: destroy() closes the run then.
+      //  A PENDING delete keeps the run billed until a listing shows it gone (#6309); scripts/test-pretest.mjs has those rows)
+      return inst.delete(m[2]) ? { status: 200, json: { name: "op", status: "DONE" } } : { status: 404, json: {} };
     }
     return { status: 400, json: {} };
   };
@@ -136,6 +138,33 @@ test("pretest vm: create names pretest-w-<run>-<shard>, no service account or ex
   for (const bad of [{ run: "R1" }, { run: "a b" }, { run: "x".repeat(32) }, { run: "-r" }, { run: "r-" }, { run: "r", shard: -1 }, { run: "r", shard: 1000 }, { run: "r", shard: "r" }, { run: "r", shard: "1rr" }]) {
     await assert.rejects(s.vm.create(bad), /bad_form/, JSON.stringify(bad));
   }
+});
+
+test("pretest vm: a pinned image (a replay): the newest must be exactly it, else no VM is made; newestImage is read the same way", async () => {
+  const ok = await setup({}, undefined, { pinImage: "pretest-img-20261204-abcdef12" });
+  assert.equal(await ok.vm.newestImage(), "pretest-img-20261204-abcdef12");
+  const { name } = await ok.vm.create({ run: "p1", shard: 0 });
+  assert.ok(ok.gcp.inst.has(name), "the pinned image is the newest: the VM is made");
+  const other = await setup({}, undefined, { pinImage: "pretest-img-20261203-00000000" });
+  await assert.rejects(other.vm.create({ run: "p2", shard: 0 }), /image.*not the pinned pretest-img-20261203-00000000/);
+  assert.equal(other.gcp.inst.size, 0, "no VM when the newest isn't the pinned one");
+});
+
+test("pretest vm: spentSince counts the workers' spend from a moment across a UTC midnight (a replay's window cap)", async () => {
+  const s = await setup();
+  // (setup's clock is 2026-12-04T12:00Z; a 1-hour worker from 23:30 Dec 3 to 00:30 Dec 4, and a 30-min one this morning)
+  const H = 3_600_000, t = (iso: string) => Date.parse(iso);
+  const lines = [
+    { op: "create", name: "pretest-w-a-0", type: "c2d-standard-4", at: t("2026-12-03T23:30:00Z") },
+    { op: "delete", name: "pretest-w-a-0", at: t("2026-12-04T00:30:00Z") },
+    { op: "create", name: "pretest-w-b-0", type: "c2d-standard-4", at: t("2026-12-04T09:00:00Z") },
+    { op: "delete", name: "pretest-w-b-0", at: t("2026-12-04T09:30:00Z") },
+  ];
+  writeFileSync(join(s.dir, "ledger.jsonl"), lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+  const all = s.vm.spentSince(t("2026-12-03T23:00:00Z")), today = s.vm.spentSince(t("2026-12-04T00:00:00Z"));
+  assert.ok(all > today && today > 0, `the window from before midnight keeps the pre-midnight half hour (${all} > ${today})`);
+  assert.ok(Math.abs(all / today - 1.5 / 1.0) < 1e-9, "1.5 worker-hours against 1.0");
+  void H;
 });
 
 test("pretest vm: the re-read deletes and throws on any mismatch (subnet, external address, service account, tags, scheduling, metadata, the boot disk's image)", async () => {
@@ -221,10 +250,19 @@ test("pretest vm: ready refuses a host key that isn't one ed25519 line, and a VM
 });
 
 test("pretest vm: a zone or type without capacity moves on to the next; none anywhere is capacity", async () => {
-  const s = await setup({ refuse: (zone: string, type: string) => (type === "n2d-standard-4" || zone !== "us-central1-c" ? 503 : 200) });
+  // (the types in DEFAULTS order, c2d, n2d, c3d: c2d and n2d out of capacity everywhere, c3d only in zone c -> c3d in c)
+  const s = await setup({ refuse: (zone: string, type: string) => (type === "c2d-standard-4" || type === "n2d-standard-4" || zone !== "us-central1-c" ? 503 : 200) });
   const { name } = await s.vm.create({ run: "r1" });
   assert.match(s.gcp.inst.get(name).machineType, /c3d-standard-4$/);
   assert.equal(s.gcp.inst.get(name).zone, "us-central1-c");
+  // (c2d out of capacity everywhere: the next type, n2d, before c3d (#6508: a c2d stockout falls back, never stops))
+  const s2 = await setup({ refuse: (zone: string, type: string) => (type === "c2d-standard-4" ? 503 : 200) });
+  const second = await s2.vm.create({ run: "r1" });
+  assert.match(s2.gcp.inst.get(second.name).machineType, /n2d-standard-4$/);
+  // (the first preference is c2d when it has capacity)
+  const s3 = await setup({});
+  const first = await s3.vm.create({ run: "r1" });
+  assert.match(s3.gcp.inst.get(first.name).machineType, /c2d-standard-4$/);
   // (quota: on to the next, then capacity, never a PR's failure; a refusal of rights stops at once)
   const quota = await setup({ refuse: () => 403 }, undefined, {});
   const qapi = quota.gcp.api;
@@ -295,6 +333,21 @@ test("pretest vm: fetch returns at most maxBytes, null when larger, on a failure
   for (const bad of ["../etc/passwd", "/var/lib/pretest/result.json", "a b", ".hidden"]) assert.equal(await s.vm.fetch(name, bad, 10), null, bad);
 });
 
+test("pretest vm: check answers the primitive true or false, and relays the failed checks' names from ssh's stdout (Codex on #6509)", async () => {
+  const s = await setup({}, (args: string[]) => (args.includes("check") ? { code: 1, out: "check-rules: v4 reject missing\nnot an item\ncheck-rules: resolver query failed\n" } : { code: 0 }));
+  const { name, ready } = await s.vm.create({ run: "r1" });
+  await ready;
+  let items: Any = null;
+  const r = await s.vm.check(name, { onItems: (x: Any) => { items = x; } });
+  assert.equal(r, false);
+  assert.equal(typeof r, "boolean");
+  assert.deepEqual(items, ["v4 reject missing", "resolver query failed"]);
+  const ok = await setup({}, () => ({ code: 0 }));
+  const o = await ok.vm.create({ run: "r1" });
+  await o.ready;
+  assert.equal(await ok.vm.check(o.name), true);
+});
+
 test("pretest vm: capacity counts live pretest-w-* VMs from the API and the day's spend from the ledger; create refuses at either bound", async () => {
   const s = await setup({}, undefined, { workers: 2, dayUsd: 1 });
   assert.deepEqual(await s.vm.capacity(), { free: 2, dayUsdLeft: 1 });
@@ -303,12 +356,33 @@ test("pretest vm: capacity counts live pretest-w-* VMs from the API and the day'
   assert.equal((await s.vm.capacity()).free, 0);
   await assert.rejects(s.vm.create({ run: "r1", shard: 2 }), /capacity: no free worker/);
   await s.vm.destroy(a.name);
-  s.advance(6 * 3_600_000); // (18:00 UTC: the live one counts to its 3 h lifetime limit at most, 3 x 0.045 = 0.135)
+  s.advance(6 * 3_600_000); // (18:00 UTC: the live one counts to its 3 h lifetime limit at most, 3 h at its type's rate)
   const left = (await s.vm.capacity()).dayUsdLeft;
-  assert.ok(left > 0.86 && left < 0.87, String(left));
+  // (the default type's rate (c2d-standard-4 since #6508: 3 x 0.06 = 0.18), plus the destroyed one's few minutes)
+  const { DEFAULTS, SPOT_USD_PER_HOUR } = await load();
+  const live3h = 3 * SPOT_USD_PER_HOUR[DEFAULTS.types[0]];
+  assert.ok(left > 1 - live3h - 0.01 && left < 1 - live3h, String(left));
   s.advance(7 * 3_600_000); // (01:00 the next UTC day: GCP deleted it yesterday, nothing counts today)
   const next = (await s.vm.capacity()).dayUsdLeft;
   assert.ok(next > 0.999, String(next));
+});
+
+test("pretest vm: a day's own cap (dayUsdByDay) holds only on its UTC day; the defaults approve $80 on Dec 10 and 11 2026 only", async () => {
+  const { DEFAULTS } = await load();
+  assert.deepEqual({ ...DEFAULTS.dayUsdByDay }, { "2026-12-10": 80, "2026-12-11": 80 });
+  assert.equal(DEFAULTS.dayUsd, 40);
+  assert.equal(DEFAULTS.workers, 32);
+  // (setup's clock is Dec 4 12:00Z: a cap named for that day is used, the next day is dayUsd's again)
+  const s = await setup({}, undefined, { dayUsd: 1, dayUsdByDay: { "2026-12-04": 5 } });
+  assert.equal((await s.vm.capacity()).dayUsdLeft, 5);
+  s.advance(24 * 3_600_000);
+  assert.equal((await s.vm.capacity()).dayUsdLeft, 1);
+  // (the defaults on Dec 4: dayUsd's, not $80)
+  const d = await setup({}, undefined, { dayUsd: 1 });
+  assert.equal((await d.vm.capacity()).dayUsdLeft, 1);
+  // (and on Dec 10: the approved $80)
+  d.advance(6 * 24 * 3_600_000);
+  assert.equal((await d.vm.capacity()).dayUsdLeft, 80);
 });
 
 test("pretest vm (SEC C2): DAY_USD fails closed: no ledger refuses to start, and a ledger that can't be read or parsed is no budget", async () => {

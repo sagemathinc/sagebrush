@@ -13,6 +13,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/workspace/test-notebook-images.mjs
 import { spawn } from "node:child_process";
 import { join } from "node:path";
+import { deflateSync } from "node:zlib";
 import { startServe } from "../test-port.mjs";
 import { browser } from "../agents/a14-cases.mjs";
 
@@ -21,6 +22,24 @@ let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 800) : "")); if (!c) failures++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = JSON.stringify;
+// (a w x h PNG, 1-bit grayscale, all black, whole: its rows deflated, so a large one is a few kilobytes; base64;
+//  phys: a pHYs chunk's [x, y, unit], its density; turn: an eXIf chunk's orientation, 1 to 8)
+function grayPng(w, h, phys, turn) {
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (buf) => { let c = 0xffffffff; for (const v of buf) c = crcTable[(c ^ v) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(4); head.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]), sum = Buffer.alloc(4); sum.writeUInt32BE(crc(body));
+    return Buffer.concat([head, body, sum]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 1; ihdr[9] = 0;
+  const raw = Buffer.alloc(h * (1 + Math.ceil(w / 8)));
+  const ph = Buffer.alloc(9);
+  if (phys) { ph.writeUInt32BE(phys[0], 0); ph.writeUInt32BE(phys[1], 4); ph[8] = phys[2]; }
+  // (EXIF, big-endian: its header, then one entry, the orientation (0112), a short)
+  const exif = Buffer.from([0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, turn ?? 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), ...(phys ? [chunk("pHYs", ph)] : []), ...(turn ? [chunk("eXIf", exif)] : []), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]).toString("base64");
+}
 
 let server;
 const sitePort = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
@@ -245,6 +264,130 @@ try {
   const shown13 = await decoded(P, "#cells .cell img");
   const ex13 = JSON.parse(await P.ev(`${T}.exportIpynb()`));
   ok(shown13.filter((w) => w > 0).length >= 2 && J(ex13.cells[0].attachments) === J(src.cells[0].attachments), "N13: …opened, the copy shows them, and its export has the same attachments, byte for byte", { shown13, att: ex13.cells[0].attachments });
+  // ---- N2b (last, so the extra cell and file change no other case): a paste on a HiDPI screen (devicePixelRatio 2, a 6x4 PNG): its width over the ratio recorded
+  const PNG2X_JS = `Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAYAAAAECAIAAAAiZtkUAAAAOklEQVR4nBXKQQ0AMAwDscApiIAonMApiIA4WNOeliwkRqyIOPEtM2ZNzBksFCZsSLjws8qULSlX6APR0CSRaRi1VgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0))`;
+  await P.ev(`(Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true }), true)`);
+  const at2 = await P.ev(`(() => { const c = ${NB}.addCell("Retina:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  const cell2Js = `${NB}.cells()[${at2}]`;
+  await give(at2, `[[${PNG2X_JS}, "hi.png", "image/png"]]`);
+  await P.until(`/attachment:/.test(${cell2Js}.ta.value)`, 10000).catch(() => {});
+  const t2 = await P.ev(`${cell2Js}.ta.value`);
+  ok(/^Retina:\n\n<img src="attachment:[0-9a-f]{24}\.png" alt="image" width="3">$/.test(t2), "N2b: a paste at devicePixelRatio 2: the cell records the image's width over the ratio, 6 / 2 = 3", { t2 });
+  await P.ev(`(${NB}.run(${cell2Js}), true)`).catch(() => {});
+  await P.until(`!!${cell2Js}.md.querySelector('img[src^="blob:"]')`, 10000).catch(() => {});
+  const s2 = await P.ev(`(() => { const i = ${cell2Js}.md.querySelector("img"); return i ? i.decode().then(() => ({ shown: i.getBoundingClientRect().width, natural: [i.naturalWidth, i.naturalHeight] }), () => null) : null; })()`);
+  ok(s2?.shown === 3 && J(s2.natural) === J([6, 4]), "N2b: …shown 3 CSS pixels wide (the size copied), decoding as the 6x4 image pasted", { s2 });
+  // (a drop at ratio 2 keeps the plain form: a dropped file is not a screenshot of this screen)
+  const at2d = await P.ev(`(() => { const c = ${NB}.addCell("Dropped:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  await give(at2d, `[[${PNG2X_JS}, "file.png", "image/png"]]`, { drop: true });
+  await P.until(`/attachment:/.test(${NB}.cells()[${at2d}].ta.value)`, 10000).catch(() => {});
+  const t2d = await P.ev(`${NB}.cells()[${at2d}].ta.value`);
+  ok(/^Dropped:\n\n!\[image\]\(attachment:[0-9a-f]{24}\.png\)$/.test(t2d), "N2b: a drop at devicePixelRatio 2 keeps the plain form (its pixel size)", { t2d });
+  // (the ratio is the one when pasted: changed to 1 at once after the paste, the width is still 6 / 2)
+  const at2s = await P.ev(`(() => { const c = ${NB}.addCell("Switched:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  await P.ev(`(() => { const dt = new DataTransfer(); dt.items.add(new File([${PNG2X_JS}], "s.png", { type: "image/png" })); const el = ${NB}.cells()[${at2s}].el.querySelector("textarea") ?? ${NB}.cells()[${at2s}].el; el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); Object.defineProperty(window, "devicePixelRatio", { value: 1, configurable: true }); return true; })()`);
+  await P.until(`/attachment:/.test(${NB}.cells()[${at2s}].ta.value)`, 10000).catch(() => {});
+  const t2s = await P.ev(`${NB}.cells()[${at2s}].ta.value`);
+  ok(/width="3">$/.test(t2s), "N2b: the ratio is read when the paste is made (2), not after the save (1)", { t2s });
+  // (a 9000-pixel-wide PNG pasted at ratio 2: its width read from the header, never decoded: width 4500)
+  await P.ev(`(Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true }), true)`);
+  const at2w = await P.ev(`(() => { const c = ${NB}.addCell("Wide:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  // (every way the page could decode a picture, counted while the paste is made: createImageBitmap, an <img>'s
+  //  decode(), an <img>'s src set)
+  await P.ev(`(() => {
+    window.__decodes = 0;
+    const cib = window.createImageBitmap, dec = HTMLImageElement.prototype.decode, src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+    window.__undecode = () => { window.createImageBitmap = cib; HTMLImageElement.prototype.decode = dec; Object.defineProperty(HTMLImageElement.prototype, "src", src); };
+    window.createImageBitmap = function (...a) { window.__decodes++; return cib.apply(this, a); };
+    HTMLImageElement.prototype.decode = function () { window.__decodes++; return dec.call(this); };
+    Object.defineProperty(HTMLImageElement.prototype, "src", { ...src, set(v) { window.__decodes++; src.set.call(this, v); } });
+    return true;
+  })()`);
+  await give(at2w, `[[Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAIygAAAACCAIAAAC61eC8AAAAVklEQVR4nO3OMQkAAAgAMKMYxWhGt4KfCIMFWHQlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMALcT4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFga1mGJlEkvntEAAAAASUVORK5CYII="), (c) => c.charCodeAt(0)), "wide.png", "image/png"]]`);
+  await P.until(`/attachment:/.test(${NB}.cells()[${at2w}].ta.value)`, 10000).catch(() => {});
+  const t2w = await P.ev(`${NB}.cells()[${at2w}].ta.value`);
+  const decodes = await P.ev(`(() => { const n = window.__decodes; window.__undecode(); return n; })()`);
+  ok(/width="4500">$/.test(t2w) && decodes === 0, "N2b: a 9000-pixel-wide paste at ratio 2: width 4500 from its header, no picture decoded", { t2w, decodes });
+  // (a 240x80 JPEG with EXIF orientation 6, shown a quarter turn round as 80x240, pasted at ratio 2: width 80 / 2 = 40;
+  //  the same with a fill byte (FF) before its APP1 marker, then before its APP0 one, as JPEG allows)
+  const TURNED_JPG = `Uint8Array.from(atob("/9j/4AAQSkZJRgABAQAAAQABAAD/4QAiRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCABQAPADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDIooorlPrQooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/2Q=="), (c) => c.charCodeAt(0))`;
+  const padded = (k) => `((b) => Uint8Array.from([...b.slice(0, ${k}), 0xff, ...b.slice(${k})]))(${TURNED_JPG})`;
+  // (bytes put in just after a JPEG's frame header (SOF0-2), found by walking its segments in the page)
+  const afterSof = (jpg, ins) => `((b) => { let i = 2; while (![0xc0, 0xc1, 0xc2].includes(b[i + 1])) i += 2 + ((b[i + 2] << 8) | b[i + 3]); const e = i + 2 + ((b[i + 2] << 8) | b[i + 3]); return Uint8Array.from([...b.slice(0, e), ...${J(ins)}, ...b.slice(e)]); })(${jpg})`;
+  // (and with 4000 bytes after its end of image, as a phone's motion photo has its video: whole, its width kept)
+  for (const [label, bytes] of [["Turned:", TURNED_JPG], ["Padded APP1:", padded(20)], ["Padded APP0:", padded(2)],
+    ["Trailing:", `((b) => Uint8Array.from([...b, ...new Uint8Array(4000).fill(7)]))(${TURNED_JPG})`],
+    // (a stray 00 byte, then a standalone FF 01 marker, after its frame header: browsers pass over both, whole)
+    ["Stray byte:", afterSof(TURNED_JPG, [0x00])], ["Standalone marker:", afterSof(TURNED_JPG, [0xff, 0x01])]]) {
+    const at2j = await P.ev(`(() => { const c = ${NB}.addCell(${J(label)}, null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+    await give(at2j, `[[${bytes}, "turned.jpg", "image/jpeg"]]`);
+    await P.until(`/attachment:/.test(${NB}.cells()[${at2j}].ta.value)`, 10000).catch(() => {});
+    const t2j = await P.ev(`${NB}.cells()[${at2j}].ta.value`);
+    ok(/width="40">$/.test(t2j), `N2b: ${label} a JPEG turned by its EXIF orientation: the width as shown (80) over the ratio, 40`, { t2j });
+  }
+  // (a PNG with 100 bytes after its IEND, pasted at ratio 2: whole, so its width, 6 / 2 = 3)
+  const at2t = await P.ev(`(() => { const c = ${NB}.addCell("After:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  await give(at2t, `[[Uint8Array.from([...${PNG2X_JS}, ...new Uint8Array(100)]), "after.png", "image/png"]]`);
+  await P.until(`/attachment:/.test(${NB}.cells()[${at2t}].ta.value)`, 10000).catch(() => {});
+  const t2t = await P.ev(`${NB}.cells()[${at2t}].ta.value`);
+  ok(/width="3">$/.test(t2t), "N2b: a PNG with bytes after its end: whole, width 3", { t2t });
+  // (a PNG cut short after its header, pasted at ratio 2: it can't be shown, so the plain form, no width)
+  const at2c = await P.ev(`(() => { const c = ${NB}.addCell("Cut:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  await give(at2c, `[[${PNG2X_JS}.subarray(0, 24), "cut.png", "image/png"]]`);
+  await P.until(`/attachment:/.test(${NB}.cells()[${at2c}].ta.value)`, 10000).catch(() => {});
+  const t2c = await P.ev(`${NB}.cells()[${at2c}].ta.value`);
+  ok(/^Cut:\n\n!\[image\]\(attachment:[0-9a-f]{24}\.png\)$/.test(t2c), "N2b: a PNG cut short after its header: the plain form, no width", { t2c });
+  // (two pastes, a 3800x3000 PNG then a 48x30 one, one right after the other: in the order pasted, 1900 then 24)
+  const at2o = await P.ev(`(() => { const c = ${NB}.addCell("Two:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  await give(at2o, `[[Uint8Array.from(atob(${J(grayPng(3800, 3000))}), (c) => c.charCodeAt(0)), "big.png", "image/png"]]`);
+  await give(at2o, `[[Uint8Array.from(atob(${J(grayPng(48, 30))}), (c) => c.charCodeAt(0)), "small.png", "image/png"]]`);
+  await P.until(`(${NB}.cells()[${at2o}].ta.value.match(/attachment:/g) || []).length === 2`, 15000).catch(() => {});
+  const t2o = await P.ev(`${NB}.cells()[${at2o}].ta.value`);
+  ok(/width="1900">[\s\S]*width="24">$/.test(t2o), "N2b: two pastes, a large picture then a small one: in the order pasted (1900, then 24)", { t2o });
+  // ---- N2c: a PNG whose density says the screen it was captured on (pHYs: 5669 pixels a meter is 144 dpi, a
+  // Retina screenshot's), pasted at ratios 1, 2 and 3: scaled by the larger of the two; any other density, a JPEG's,
+  // or a drop: as before
+  const paste = async (label, bytes, name, o) => {
+    const at = await P.ev(`(() => { const c = ${NB}.addCell(${J(label)}, null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+    await give(at, `[[${bytes}, ${J(name)}, ${J(name.endsWith(".png") ? "image/png" : "image/jpeg")}]]`, o);
+    await P.until(`/attachment:/.test(${NB}.cells()[${at}].ta.value)`, 10000).catch(() => {});
+    return P.ev(`${NB}.cells()[${at}].ta.value`);
+  };
+  const dpiPng = (phys, turn) => `Uint8Array.from(atob(${J(grayPng(432, 120, phys, turn))}), (c) => c.charCodeAt(0))`;
+  const plain = (t) => /\n!\[image\]\(attachment:[0-9a-f]{24}\.(png|jpg)\)$/.test(t);
+  await P.ev(`(Object.defineProperty(window, "devicePixelRatio", { value: 1, configurable: true }), true)`);
+  for (const [label, phys, want] of [["144 dpi:", [5669, 5669, 1], 216], ["144 dpi, rounded up:", [5670, 5670, 1], 216], ["216 dpi:", [8504, 8504, 1], 144], ["288 dpi:", [11339, 11339, 1], 108]]) {
+    const t = await paste(label, dpiPng(phys), "s.png");
+    ok(new RegExp(`width="${want}">$`).test(t), `N2c: a ${label.slice(0, -1)} PNG pasted at ratio 1: its density's scale, 432 / ${432 / want} = ${want}`, { t });
+  }
+  for (const [label, phys] of [["72 dpi:", [2835, 2835, 1]], ["96 dpi:", [3780, 3780, 1]], ["150 dpi:", [5906, 5906, 1]], ["Near 144 dpi, 5650:", [5650, 5650, 1]], ["Near 144 dpi, 5671:", [5671, 5671, 1]], ["Not square:", [5669, 2835, 1]], ["No unit:", [5669, 5669, 0]], ["No density:", undefined]]) {
+    const t = await paste(label, dpiPng(phys), "s.png");
+    ok(plain(t), `N2c: ${label.slice(0, -1)}: a PNG pasted at ratio 1 keeps the plain form`, { t });
+  }
+  // (a JPEG whose JFIF density says 144 dpi: only a PNG's is read)
+  const jfif144 = `((b) => { b = Uint8Array.from(b); b[13] = 1; b[14] = 0; b[15] = 144; b[16] = 0; b[17] = 144; return b; })(${TURNED_JPG})`;
+  ok(plain(await paste("JPEG 144 dpi:", jfif144, "s.jpg")), "N2c: a JPEG at 144 dpi pasted at ratio 1 keeps the plain form");
+  ok(plain(await paste("Dropped 144 dpi:", dpiPng([5669, 5669, 1]), "s.png", { drop: true })), "N2c: a 144-dpi PNG dropped keeps the plain form (its pixel size)");
+  ok(/width="60">$/.test(await paste("Turned 144 dpi:", dpiPng([5669, 5669, 1], 6), "s.png")), "N2c: a 144-dpi PNG turned by its EXIF orientation pasted at ratio 1: the width shown (120) over 2, 60");
+  await P.ev(`(Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true }), true)`);
+  ok(/width="216">$/.test(await paste("2x, 144 dpi:", dpiPng([5669, 5669, 1]), "s.png")), "N2c: a 144-dpi PNG pasted at ratio 2: 432 / 2, as before");
+  ok(/width="216">$/.test(await paste("2x, 72 dpi:", dpiPng([2835, 2835, 1]), "s.png")), "N2c: a 72-dpi PNG pasted at ratio 2: 432 / 2, as before (a density never scales less than the screen)");
+  ok(/width="144">$/.test(await paste("2x, 216 dpi:", dpiPng([8504, 8504, 1]), "s.png")), "N2c: a 216-dpi PNG (a 3x screen's) pasted at ratio 2: the larger scale, 432 / 3");
+  ok(/width="108">$/.test(await paste("2x, 288 dpi:", dpiPng([11339, 11339, 1]), "s.png")), "N2c: a 288-dpi PNG (a 4x screen's) pasted at ratio 2: the larger scale, 432 / 4");
+  // (a PNG turned a quarter turn by its EXIF orientation (6) is shown 120 wide: that over the scale, at 2x as at 1x
+  //  with 144 dpi; orientation 1 isn't turned)
+  ok(/width="60">$/.test(await paste("2x, turned:", dpiPng([2835, 2835, 1], 6), "s.png")), "N2c: a PNG turned by its EXIF orientation pasted at ratio 2: the width shown (120) over 2, 60");
+  ok(/width="216">$/.test(await paste("2x, not turned:", dpiPng([2835, 2835, 1], 1), "s.png")), "N2c: a PNG with EXIF orientation 1 pasted at ratio 2: 432 / 2");
+  // (an orientation a browser passes over, the picture shown as stored, 432 wide: its eXIf chunk's CRC damaged, its
+  //  TIFF header not one, or the orientation of the wrong type (LONG): not turned, 432 / 2 as on master)
+  const damaged = (f) => { const b = Buffer.from(grayPng(432, 120, [2835, 2835, 1], 6), "base64"), x = b.indexOf("eXIf"); f(b, x + 4, x + 4 + b.readUInt32BE(x - 4)); return `Uint8Array.from(atob(${J(b.toString("base64"))}), (c) => c.charCodeAt(0))`; };
+  for (const [label, f] of [["bad CRC", (b, d, end) => { b[end] ^= 1; }], ["no TIFF header", (b, d) => { b[d + 2] = 43; }], ["orientation a LONG", (b, d) => { b[d + 13] = 4; }]]) {
+    ok(/width="216">$/.test(await paste(`2x, turned, ${label}:`, damaged(f), "s.png")), `N2c: a PNG whose EXIF orientation a browser passes over (${label}) pasted at ratio 2: as stored, 432 / 2`);
+  }
+  await P.ev(`(Object.defineProperty(window, "devicePixelRatio", { value: 3, configurable: true }), true)`);
+  ok(/width="144">$/.test(await paste("3x, 144 dpi:", dpiPng([5669, 5669, 1]), "s.png")), "N2c: a 144-dpi PNG pasted at ratio 3: the larger scale, 432 / 3");
+  await P.ev(`(delete window.devicePixelRatio, true)`);
+
   ok(P.errors.length === 0, "no page errors", P.errors);
 } catch (e) {
   ok(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

@@ -1,0 +1,62 @@
+
+>> print Evaluate(x + a, b);
+                 ^
+Runtime error in 'Evaluate': Incompatible rings
+
+after1
+
+>> print Evaluate(x + a, 1/2);
+                 ^
+Runtime error in 'Evaluate': Incompatible rings
+
+after2
+
+>> print Evaluate(1/s, 0);
+                 ^
+Runtime error in 'Evaluate': Evaluated denominator is not invertible
+
+after3
+
+>> print Evaluate(x + a, "abc");
+                 ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngUPolElt[FldFin], MonStgElt
+
+after4
+
+>> print   Evaluate(x^2+1,   Evaluate(x + a, b));
+                                     ^
+Runtime error in 'Evaluate': Incompatible rings
+
+after5
+
+>> print Evaluate(1, 1);
+                 ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+
+>> print Evaluate();
+                 ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given:
+
+
+>> x := Evaluate(1, 1);
+                ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+
+>> Evaluate(2);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngIntElt
+
+
+>> Evaluate(1/2, 3);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: FldRatElt, RngIntElt
+
+24

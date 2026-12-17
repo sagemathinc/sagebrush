@@ -12,7 +12,7 @@
 
 import { InkCapture, inkHit, inkOutline, inkPath } from "./ink";
 import { iconEmoji } from "./stickers";
-import { ICON_NAME, GROUP_PAD, GROUP_TITLE, refLabel, askOptions, type AskAnswer, type DocAsk } from "./doc";
+import { LANGUAGE_NAMES as LANG_NAMES, ICON_NAME, GROUP_PAD, GROUP_TITLE, refLabel, askOptions, type AskAnswer, type DocAsk } from "./doc";
 import { answerProblem, scaleRange, ASK_LIMITS } from "./ask";
 import { INK, readPalette, type Palette } from "./palette";
 
@@ -63,6 +63,8 @@ export interface Item {
   parent?: string;
   /** notes: an outline other than a rectangle (doc.ts's NoteShape) */
   shape?: string;
+  /** notes: a stadium's or circle's side padding, when the layout sized it to fit its text within its ends (doc.ts roundPad) */
+  pad?: number;
   /** code items (notes with code): the code, and where it is in the board's reading order (1, 2, ...) */
   code?: string;
   order?: number;
@@ -75,7 +77,6 @@ export interface Item {
   image?: { key: string; w: number; h: number; src?: string };
 }
 
-const LANG_NAMES: Record<string, string> = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB" };
 /** What an item's element shows. */
 export type Content = Pick<Item, "kind" | "title" | "text" | "detail" | "ref" | "shape"> & Partial<Pick<Item, "id" | "code" | "order" | "hideCode" | "lang" | "image" | "inert" | "emoji" | "icon" | "color" | "ask">>;
 
@@ -1994,7 +1995,8 @@ export class Board {
 
 // An element's position and size, and its color.
 // (numbers, and a color checked when the document was read: doc.ts cleanDoc; checked again, as items also come from elsewhere)
-const placement = (it: Item) => `left:${+it.x}px;top:${+it.y}px;width:${+it.w}px;height:${+it.h}px;` + (it.color && it.kind !== "group" && /^[#\w(),.%\s-]+$/.test(it.color) ? `--c:${it.color};` : "");
+// (a stadium or circle the layout sized to fit its text: the side padding it was sized at, doc.ts's roundPad)
+const placement = (it: Item) => `left:${+it.x}px;top:${+it.y}px;width:${+it.w}px;height:${+it.h}px;` + (it.kind === "note" && it.pad ? `padding-left:${+it.pad}px;padding-right:${+it.pad}px;` : "") + (it.color && it.kind !== "group" && /^[#\w(),.%\s-]+$/.test(it.color) ? `--c:${it.color};` : "");
 // (a note that is only a picture: shown as the picture alone; as doc.ts's onlyImage)
 const onlyImage = (it: Content) => !!it.image && !it.title && !it.text && it.code === undefined && !it.detail && !it.ref;
 // What an element shows (kept when this is unchanged).

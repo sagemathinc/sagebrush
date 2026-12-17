@@ -6,7 +6,9 @@
 // force-update, auto-merge on (an older pin already in a group included); and refuses another event, another
 // checkout, another run's artifact, pins of this source with other bytes, two pin pull requests, a branch that doesn't
 // read back, and a refused queueing (the job fails); and replaces a pin with this build's pins cut before master's
-// pins last changed (it conflicts with master).
+// pins last changed (it conflicts with master).  Newest for the pin is master's head having this commit's wasm source
+// (scripts/master-newest.mjs, Dec 9 2026): a head with the same source pins, one with another source supersedes, a
+// head that already pins this build commits nothing, and a head missing here is fetched.
 //   node scripts/test-wasm-pin-commit.mjs
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -15,7 +17,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pack } from "./wasm-artifact.mjs";
 import { pinCommit } from "./wasm-pin-commit.mjs";
-import { MODULES, formatPins, loadPinsSource, sha256, sourceOf } from "./wasm-modules.mjs";
+import { sameSourceAsHead } from "./master-newest.mjs";
+import { MODULES, SOURCE_PATHS, formatPins, loadPinsSource, sha256, sourceOf } from "./wasm-modules.mjs";
 
 let failures = 0;
 const ok = (c, what) => (c ? console.log("ok  ", what) : (failures++, console.log("FAIL", what)));
@@ -41,10 +44,15 @@ try {
   git("config", "user.name", "pins");
   git("config", "user.email", "pins@example.invalid");
   git("remote", "add", "origin", remote);
-  const old = Object.fromEntries(MODULES.map((n) => [n, { sha256: "0".repeat(64), bytes: 1 }]));
+  // (master's pins as the merge of a module new in MODULES leaves them: pending, and without that module's pin, which
+  // no pull request writes, design/wasm-artifacts.md section 13 "Adding a module": the first pin commit must pin it)
+  const added = MODULES[MODULES.length - 1];
+  const old = Object.fromEntries(MODULES.filter((n) => n !== added).map((n) => [n, { sha256: "0".repeat(64), bytes: 1 }]));
+  // (an older pin of every module, for the later rows' older pins)
+  const oldFull = Object.fromEntries(MODULES.map((n) => [n, { sha256: "0".repeat(64), bytes: 1 }]));
   writeFileSync(join(repo, "engine", "lib.rs"), "fn f() {}\n");
   writeFileSync(join(repo, ".gitignore"), "wasm/*.wasm\n");
-  writeFileSync(join(repo, "wasm", "pins.json"), formatPins(old, "f".repeat(64)));
+  writeFileSync(join(repo, "wasm", "pins.json"), JSON.stringify({ v: 1, source: "f".repeat(64), modules: old }, null, 2) + "\n");
   git("add", "-A");
   git("commit", "-qm", "an engine change, its pins pending");
   git("push", "-q", "origin", "HEAD:refs/heads/master");
@@ -127,6 +135,7 @@ try {
   ok(gitIn(remote)("rev-parse", "master") === sha, "...never to master (master moves only through the queue)");
   ok(git("rev-parse", "HEAD^") === sha && git("diff", "--name-only", "HEAD^", "HEAD") === "wasm/pins.json", "...a commit on the run's commit, changing exactly wasm/pins.json");
   ok(readFileSync(join(repo, "wasm", "pins.json"), "utf8") === formatPins(want, source) && loadPinsSource(repo) === sourceOf(repo), "...whose pins are this run's build, recording this source (unchanged by the commit)");
+  ok(added === "sagebrush-cloud-core.wasm" && JSON.parse(readFileSync(join(repo, "wasm", "pins.json"), "utf8")).modules[added]?.sha256 === want[added].sha256, "...and the module master's pins didn't have yet (the browser cloud core) is pinned by this first pin commit");
   ok(hub.prs.length === 1 && hub.prs[0].queued === pin && JSON.stringify(mutations()) === JSON.stringify(["enablePullRequestAutoMerge"]), "...a pull request opened from pins/auto and queued with expectedHeadOid = the pin commit");
 
   // a re-run on the same commit, the same build (another run id, so another pin commit with the same pins): the open
@@ -361,7 +370,7 @@ try {
   // the open pull request has this build's pins but conflicts with master, so it gets no checks and is never queued;
   // the next run replaces it with a pin commit on master, never "already has this build's pins" (#3596)
   git("reset", "-q", "--hard", sha4);
-  writeFileSync(join(repo, "wasm", "pins.json"), formatPins(old, "e".repeat(64)));
+  writeFileSync(join(repo, "wasm", "pins.json"), formatPins(oldFull, "e".repeat(64)));
   git("commit", "-qam", "an older pin lands on master");
   git("push", "-q", "origin", "HEAD:refs/heads/master");
   const sha6 = git("rev-parse", "HEAD");
@@ -411,15 +420,107 @@ try {
 
   // pins of this source with other bytes: never committed over
   git("reset", "-q", "--hard", gitIn(remote)("rev-parse", "master"));
-  writeFileSync(join(repo, "wasm", "pins.json"), formatPins(old, sourceOf(repo)));
+  writeFileSync(join(repo, "wasm", "pins.json"), formatPins(oldFull, sourceOf(repo)));
   git("commit", "-qam", "pins of this source edited by hand");
   git("push", "-q", "origin", "HEAD:refs/heads/master");
   const edited = git("rev-parse", "HEAD");
   refused(() => pinCommit(artifact({ ...run, GITHUB_SHA: edited }), { root: repo, env: { ...run, GITHUB_SHA: edited }, gh }), /records this source with other bytes/, "pins of this source with other bytes: refused, not committed over");
   ok(git("rev-parse", "HEAD") === edited, "...and nothing committed");
+  // (and pins of this source that omit the module just added: the pins they have are still held to this build)
+  writeFileSync(join(repo, "wasm", "pins.json"), JSON.stringify({ v: 1, source: sourceOf(repo), modules: old }, null, 2) + "\n");
+  git("commit", "-qam", "pins of this source, without the new module, edited by hand");
+  git("push", "-q", "origin", "HEAD:refs/heads/master");
+  const editedPartial = git("rev-parse", "HEAD");
+  refused(() => pinCommit(artifact({ ...run, GITHUB_SHA: editedPartial }), { root: repo, env: { ...run, GITHUB_SHA: editedPartial }, gh }), /records this source with other bytes than this run's build for sagebrush-engine\.wasm.*it omits sagebrush-cloud-core\.wasm/, "pins of this source omitting the new module, the rest other bytes: refused (the pinned modules still held to the build)");
+  ok(git("rev-parse", "HEAD") === editedPartial, "...and nothing committed");
+  // (back to the previous row's commit, here and on the scratch origin, for the rows below)
+  git("reset", "-q", "--hard", edited);
+  git("push", "-q", "--force", "origin", "HEAD:refs/heads/master");
   // a checkout with another change: refused before writing
   writeFileSync(join(repo, "engine", "lib.rs"), "fn f() { 5; }\n");
   refused(() => pinCommit(artifact({ ...run, GITHUB_SHA: edited }), { root: repo, env: { ...run, GITHUB_SHA: edited }, gh }), /uncommitted changes/, "a checkout with another change: refused before writing");
+
+  // (#5763: each master push's run is its own, so an older run's wasm-pins can overlap a newer one's)
+  writeFileSync(join(repo, "engine", "lib.rs"), "fn f() { 35; }\n");
+  git("commit", "-qam", "an engine change, run 5");
+  git("push", "-q", "origin", "HEAD:refs/heads/master");
+  const shaL = git("rev-parse", "HEAD"), NEWER = "9".repeat(40);
+  const runL = { ...run, GITHUB_SHA: shaL, GITHUB_RUN_ID: "45" };
+  // (its commit no longer master's head at the start: superseded, nothing committed, called or pushed)
+  hub.calls = [];
+  hub.enableFails = false;
+  const branchBefore = gitIn(remote)("rev-parse", "refs/heads/pins/auto");
+  const s1 = pinCommit(artifact(runL), { root: repo, env: runL, gh, master: () => NEWER });
+  ok(s1.action === "superseded" && s1.lines.some((l) => /has another wasm source/.test(l)) && hub.calls.length === 0 && git("rev-parse", "HEAD") === shaL && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === branchBefore, "no longer master's head at the start: superseded, nothing committed, no GitHub call, pins/auto untouched");
+  // (a newer run writes pins/auto between this run's lease and its push; this run's commit is then no longer the head:
+  // its leased push fails, it stops as superseded, and the newer write stays)
+  const moveOnce = (to) => { let moved = false; return (args) => { if (!moved && args[0] === "push" && args.some((a) => a.startsWith("--force-with-lease="))) { moved = true; gitIn(repo)("push", "-q", "--force", "origin", `${to}:refs/heads/pins/auto`); } return gitIn(repo)(...args); }; };
+  let heads = 0;
+  const s2 = pinCommit(artifact(runL), { root: repo, env: runL, gh, git: moveOnce(sha3), master: () => (heads++ < 2 ? shaL : NEWER) });
+  ok(s2.action === "superseded" && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === sha3 && s2.lines.some((l) => /moved and master's head has another wasm source.*superseded/.test(l)), "the lease lost to a newer run: superseded, the newer write stays on pins/auto");
+  git("reset", "-q", "--hard", shaL);
+  // (an older run moved pins/auto, and this run is still master's head: it reads the branch again and pushes again)
+  const s3 = pinCommit(artifact(runL), { root: repo, env: runL, gh, git: moveOnce(pin3), master: () => shaL });
+  const pinL = git("rev-parse", "HEAD");
+  ok(s3.action === "queued" && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === pinL && hub.prs[0].queued === pinL, "the lease lost to an older run while still the head: pushed again, this run's pin stays and is queued");
+  // (the head unreadable: proceeds as master did, its push still leased)
+  ok(String(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "master-newest.mjs"), "utf8")).includes("--force-with-lease=refs/heads/${branch}:${lease}"), "the push holds a lease on the branch head read at the check");
+
+  // (Dec 9 2026: newest for the pin is master's head having this commit's wasm source, not only being this commit)
+  // (no loop: a pin commit changes only wasm/pins.json, which no SOURCE_PATHS entry covers)
+  ok(!SOURCE_PATHS.some((p) => p === "wasm/pins.json" || p === "wasm" || "wasm/pins.json".startsWith(p + "/")), "wasm/pins.json isn't in SOURCE_PATHS: a pin commit has its parent's source");
+  // (a merge after this commit that changes no source path: still newest, the pin is pushed and queued)
+  const runX = engineChange("fn f() { 61; }\n", "61");
+  writeFileSync(join(repo, "README.md"), "a merge outside the source\n");
+  git("add", "README.md");
+  git("commit", "-qm", "a merge outside the wasm source");
+  git("push", "-q", "origin", "HEAD:refs/heads/master");
+  const headX = git("rev-parse", "HEAD");
+  git("reset", "-q", "--hard", runX.GITHUB_SHA);
+  ok(sameSourceAsHead({ root: repo, sha: runX.GITHUB_SHA, head: headX }) && sameSourceAsHead({ root: repo, sha: headX, head: headX }), "sameSourceAsHead: a head that differs outside SOURCE_PATHS, and the same commit, are the same source");
+  hub.calls = [];
+  const a1 = pinCommit(artifact(runX), { root: repo, env: runX, gh, master: () => headX });
+  const pinX = git("rev-parse", "HEAD");
+  ok(a1.action === "queued" && pinX !== runX.GITHUB_SHA && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === pinX && hub.prs[0].queued === pinX, `master moved to a commit with the same source: the pin is still pushed and queued (${a1.action})`);
+  // (the same, with the head missing from this checkout: fetched from origin by its sha, then compared)
+  const clone = join(dir, "clone");
+  execFileSync("git", ["clone", "-q", "--no-local", "--single-branch", "-b", "master", remote, clone]);
+  gitIn(clone)("reset", "-q", "--hard", runX.GITHUB_SHA);
+  gitIn(clone)("update-ref", "-d", "refs/remotes/origin/master");
+  gitIn(clone)("reflog", "expire", "--expire=now", "--all");
+  gitIn(clone)("gc", "-q", "--prune=now");
+  const missing = sourceOf(clone, headX) === null;
+  ok(missing && sameSourceAsHead({ root: clone, sha: runX.GITHUB_SHA, head: headX }) && sourceOf(clone, headX) !== null, "sameSourceAsHead: a head missing here is fetched from origin, then the same source");
+  ok(!sameSourceAsHead({ root: clone, sha: runX.GITHUB_SHA, head: NEWER }), "sameSourceAsHead: a head that can't be fetched is never the same source");
+  // (a merge after this commit that changes the source: superseded, nothing committed, called or pushed)
+  const runY = engineChange("fn f() { 62; }\n", "62");
+  const runY2 = engineChange("fn f() { 63; }\n", "63");
+  git("reset", "-q", "--hard", runY.GITHUB_SHA);
+  hub.calls = [];
+  const pinsBefore = gitIn(remote)("rev-parse", "refs/heads/pins/auto");
+  ok(!sameSourceAsHead({ root: repo, sha: runY.GITHUB_SHA, head: runY2.GITHUB_SHA }), "sameSourceAsHead: a head with an engine change is another source");
+  const b1 = pinCommit(artifact(runY), { root: repo, env: runY, gh, master: () => runY2.GITHUB_SHA });
+  ok(b1.action === "superseded" && hub.calls.length === 0 && git("rev-parse", "HEAD") === runY.GITHUB_SHA && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === pinsBefore, "master moved to a commit with another source: superseded, nothing committed, no GitHub call, pins/auto untouched");
+  // (the rule is injectable, and asked with this run's commit and the head it read)
+  const asked = [];
+  const b2 = pinCommit(artifact(runY), { root: repo, env: runY, gh, master: () => NEWER, sameSource: (a) => (asked.push([a.sha, a.head]), false) });
+  ok(b2.action === "superseded" && asked.length === 1 && asked[0][0] === runY.GITHUB_SHA && asked[0][1] === NEWER, "the same-source rule is asked with this run's commit and master's head");
+  // (master's head, of this source, already records this build (a pin landed since this commit): nothing to commit)
+  git("reset", "-q", "--hard", runY2.GITHUB_SHA);
+  const built = Object.fromEntries(MODULES.map((n) => [n, { sha256: sha256(mods[n]), bytes: mods[n].length }]));
+  writeFileSync(join(repo, "wasm", "pins.json"), formatPins(built, sourceOf(repo)));
+  git("commit", "-qam", "master's pin of this source, landed");
+  git("push", "-q", "origin", "HEAD:refs/heads/master");
+  const landed = git("rev-parse", "HEAD");
+  git("reset", "-q", "--hard", runY2.GITHUB_SHA);
+  hub.calls = [];
+  const c1 = pinCommit(artifact(runY2), { root: repo, env: runY2, gh, master: () => landed });
+  ok(c1.action === "current" && hub.calls.length === 0 && git("rev-parse", "HEAD") === runY2.GITHUB_SHA && c1.lines.some((l) => /already records this source's build/.test(l)), "master's head already pins this source's build: nothing to commit, no GitHub call (a pin commit's run never pins again)");
+  // (and that pin commit's own run: its pins record its source with its build, nothing to commit)
+  git("reset", "-q", "--hard", landed);
+  const runP = { ...run, GITHUB_SHA: landed, GITHUB_RUN_ID: "64" };
+  const c2 = pinCommit(artifact(runP), { root: repo, env: runP, gh, master: () => landed });
+  ok(c2.action === "current" && hub.calls.length === 0 && git("rev-parse", "HEAD") === landed, "a pin commit's own run: nothing to commit");
 
   // master is never pushed: neither this script nor the wasm-pins job has a push to master (C2)
   const here = dirname(fileURLToPath(import.meta.url));

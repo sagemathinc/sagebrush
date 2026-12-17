@@ -2,8 +2,8 @@
 // off, what the sync left aside, and "Delete my synced data…".
 //
 // - GET /api/sync/v1/status decides the switch; the page never probes with POST enable.  not_allowlisted: hidden, unless
-//   this browser synced before (then said, with the account signed in); plan_has_no_sync, cocalc_unreachable, deleted:
-//   shown disabled with the server's sentence, else the code in plain words (REASON_WORDS), never the code itself;
+//   this browser synced before (then said, with the account signed in); plan_has_no_sync, plan_unavailable (or its older
+//   name, cocalc_unreachable: the same, asked again), deleted: shown disabled with the server's sentence, else the code in plain words (REASON_WORDS), never the code itself;
 //   deleting: "Deleting…"; a status that can't be read: "unknown", never taken as off or on.
 // - One PanelPoll per open panel: at most one request in flight and one timer; the server's delay clamped to
 //   [PANEL.minMs, PANEL.maxMs], else a backoff of 2 s doubling to 60 s, ±20 %; closing aborts the request, clears the
@@ -117,7 +117,8 @@ type Fetch = typeof fetch;
 export const REASON_WORDS: Record<string, string> = {
   not_allowlisted: "not available for this account",
   plan_has_no_sync: "your plan doesn't include sync",
-  cocalc_unreachable: "CoCalc can't be reached right now",
+  plan_unavailable: "this account's plan can't be checked right now",
+  cocalc_unreachable: "this account's plan can't be checked right now",
   deleted: "this account was deleted",
   unavailable: "not available right now",
 };
@@ -276,7 +277,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     }
     draw();
     if (deleting || st.state === "deleting") poll.later(st.retry_after);
-    else if (!st.available && st.reason === "cocalc_unreachable") poll.later(st.retry_after);
+    else if (!st.available && (st.reason === "plan_unavailable" || st.reason === "cocalc_unreachable")) poll.later(st.retry_after);
   }
 
   function draw() {

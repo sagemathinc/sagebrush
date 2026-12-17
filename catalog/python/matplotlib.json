@@ -267,7 +267,7 @@
       }
     ],
     "differs": [
-      "Rectilinear and 3-D Axes: projection='3d' makes mpl_toolkits.mplot3d's Axes3D, which draws plot_surface and plot_wireframe (its other plotting methods raise NotImplementedError); 'polar' and the map projections raise NotImplementedError.",
+      "Rectilinear and 3-D Axes: projection='3d' makes mpl_toolkits.mplot3d's Axes3D, which draws plot_surface and plot_wireframe and their legend (its other plotting methods raise NotImplementedError); 'polar' and the map projections raise NotImplementedError.",
       "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
     ],
     "status": "partial",
@@ -493,7 +493,8 @@
     ],
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
-      "units= is 'width' only, scale_units= 'width' or 'xy' (with scale= given); angles='xy' or scale_units='xy' without the other on a log axis, a norm other than Normalize or 'linear', category or date X and Y, complex U and V, data=, and the Collection properties (edgecolor, linewidth, facecolors, visible, zorder, transform, ...) raise NotImplementedError. quiverkey, set_UVC and masked arrays are not here yet.",
+      "units= is 'width' only, scale_units= 'width' or 'xy' (with scale= given); angles='xy' or scale_units='xy' without the other on a log axis, a norm other than Normalize or 'linear', category or date X and Y, data=, and the Collection properties (edgecolor, linewidth, facecolors, visible, zorder, transform, ...) raise NotImplementedError. quiverkey, set_UVC and masked arrays are not here yet.",
+      "Complex U and V draw the arrows U + V*1j, as matplotlib's; complex C, complex U or V with a nonzero imaginary part and angles or scale_units 'xy', and complex U and V whose arrows U + V*1j overflow raise NotImplementedError.",
       "q.scale and q.width are set when quiver is called; matplotlib's are None until the figure is first drawn."
     ],
     "status": "partial",
@@ -512,7 +513,8 @@
     ],
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
-      "units= is 'width' only, scale_units= 'width' or 'xy' (with scale= given); angles='xy' or scale_units='xy' without the other on a log axis, a norm other than Normalize or 'linear', category or date X and Y, complex U and V, data=, and the Collection properties (edgecolor, linewidth, facecolors, visible, zorder, transform, ...) raise NotImplementedError. quiverkey, set_UVC and masked arrays are not here yet.",
+      "units= is 'width' only, scale_units= 'width' or 'xy' (with scale= given); angles='xy' or scale_units='xy' without the other on a log axis, a norm other than Normalize or 'linear', category or date X and Y, data=, and the Collection properties (edgecolor, linewidth, facecolors, visible, zorder, transform, ...) raise NotImplementedError. quiverkey, set_UVC and masked arrays are not here yet.",
+      "Complex U and V draw the arrows U + V*1j, as matplotlib's; complex C, complex U or V with a nonzero imaginary part and angles or scale_units 'xy', and complex U and V whose arrows U + V*1j overflow raise NotImplementedError.",
       "q.scale and q.width are set when quiver is called; matplotlib's are None until the figure is first drawn."
     ],
     "status": "partial",
@@ -532,7 +534,7 @@
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.2: the signature shown and the examples are what is tested.",
       "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture.",
-      "The Legend has get_texts, get_title, set_title, get_visible, set_visible, remove and legend_handles; Matplotlib's other Legend methods are not in Sagebrush yet."
+      "The Legend has get_texts, get_title, set_title, get_visible, set_visible, remove, legend_handles, axes, figure, get_figure, parent and isaxes; Matplotlib's other Legend methods are not in Sagebrush yet."
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.2"
@@ -1030,6 +1032,325 @@
     ],
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.legend",
+    "kind": "method",
+    "signature": "(self, *args, **kw)",
+    "summary": "A legend of the whole figure: the labelled artists of all its Axes, or the labels or handles given; each call adds one to fig.legends.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, (a, b) = plt.subplots(1, 2)\na.plot([0, 1], label='a')\nb.plot([1, 0], label='b')\nleg = fig.legend(loc='upper right')\nprint([t.get_text() for t in leg.get_texts()], len(fig.legends))",
+        "expected": "['a', 'b'] 1\n[figure 1: Figure with 2 plots: line \"a\" through 2 points; x from -0.05 to 1.05, y from -0.05 to 1.05 | line \"b\" through 2 points; x from -0.05 to 1.05, y from -0.05 to 1.05]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.2: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture.",
+      "Takes Axes.legend's options (loc, bbox_to_anchor, title, fontsize, prop's size, borderaxespad), loc and bbox_to_anchor in figure fractions; others raise NotImplementedError.",
+      "loc='best' raises ValueError, as Matplotlib's figure legend does."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.2"
+  },
+  {
+    "name": "matplotlib.pyplot.figlegend",
+    "kind": "function",
+    "signature": "(*args, **kwargs)",
+    "summary": "A legend of the current figure, Figure.legend.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.plot([0, 1], label='up')\nleg = plt.figlegend()\nprint([t.get_text() for t in leg.get_texts()])",
+        "expected": "['up']\n[figure 1: Plot: line \"up\" through 2 points; x from -0.05 to 1.05, y from -0.05 to 1.05]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.2: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture.",
+      "As Figure.legend."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.2"
+  },
+  {
+    "name": "matplotlib.axes.Axes.add_collection",
+    "kind": "method",
+    "signature": "(self, collection, autolim=True)",
+    "summary": "A matplotlib.collections.LineCollection drawn in the Axes, its segments counting for the data limits (autolim); returns it.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfrom matplotlib.collections import LineCollection\nfig, ax = plt.subplots()\nlc = ax.add_collection(LineCollection([[(0, 0), (1, 2)], [(1, 0), (3, 1)]], colors='k'))\nprint(type(lc).__name__, [round(v, 2) for v in ax.get_xlim() + ax.get_ylim()])\nplt.close('all')",
+        "expected": "LineCollection [np.float64(-0.15), np.float64(3.15), np.float64(-0.1), np.float64(2.1)]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Only a LineCollection (or an empty PathCollection) is added; other collections raise NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.add_artist",
+    "kind": "method",
+    "signature": "(self, a)",
+    "summary": "A matplotlib.text.Text drawn in the Axes as ax.text draws one, drawn again (its draw()) as it is when the figure is; returns it.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfrom matplotlib.text import Text\nfig, ax = plt.subplots()\nt = ax.add_artist(Text(0.5, 0.5, 'hi', rotation=30))\nprint(t.get_text(), t.get_rotation())\nplt.close('all')",
+        "expected": "hi 30.0\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Only a Text, in data (transData) or axes (transAxes) coordinates, is added; other artists raise NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.update_datalim",
+    "kind": "method",
+    "signature": "(self, xys, updatex=True, updatey=True)",
+    "summary": "The data limits widened to take in the points xys.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.plot([0, 1], [0, 1])\nax.update_datalim([(-1, -2), (4, 5)])\nax.autoscale_view()\nprint([round(v, 2) for v in ax.get_xlim() + ax.get_ylim()])\nplt.close('all')",
+        "expected": "[np.float64(-1.25), np.float64(4.25), np.float64(-2.35), np.float64(5.35)]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.autoscale_view",
+    "kind": "method",
+    "signature": "(self, tight=None, scalex=True, scaley=True)",
+    "summary": "The view autoscaled to the data limits (here when the figure is drawn; tight= as autoscale's).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.plot([0, 2], [0, 4])\nax.autoscale_view()\nprint([round(v, 2) for v in ax.get_xlim()])\nplt.close('all')",
+        "expected": "[np.float64(-0.1), np.float64(2.1)]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_figure",
+    "kind": "method",
+    "signature": "(self, root=False)",
+    "summary": "The figure the Axes is in.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nprint(ax.get_figure() is fig)\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_axis_off",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The Axes' frame, ticks and labels hidden, as axis('off').",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_axis_off()\nprint(ax.axison)\nplt.close('all')",
+        "expected": "False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_axis_on",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The Axes' frame, ticks and labels shown again, as axis('on').",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_axis_off()\nax.set_axis_on()\nprint(ax.axison)\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.set_facecolor",
+    "kind": "method",
+    "signature": "(self, color)",
+    "summary": "The figure's background color; the figure is then drawn on it.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig = plt.figure()\nfig.set_facecolor('w')\nprint(fig.get_facecolor())\nplt.close('all')",
+        "expected": "(1.0, 1.0, 1.0, 1)\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.get_facecolor",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The figure's background color as an RGBA tuple.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig = plt.figure(facecolor='red')\nprint(fig.get_facecolor())\nplt.close('all')",
+        "expected": "(1.0, 0.0, 0.0, 1.0)\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.draw",
+    "kind": "function",
+    "signature": "()",
+    "summary": "Nothing to redraw now: a figure is drawn when it is shown or saved.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.plot([0, 1])\nprint(plt.draw())\nplt.close('all')",
+        "expected": "None\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Nothing is drawn by it: in matplotlib it redraws the current figure."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.draw_if_interactive",
+    "kind": "function",
+    "signature": "()",
+    "summary": "Nothing, as matplotlib's when not in interactive mode.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nprint(plt.draw_if_interactive())",
+        "expected": "None\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_facecolor",
+    "kind": "method",
+    "signature": "(self, color)",
+    "summary": "Set the Axes' background color (any matplotlib color); an invalid color is ValueError.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_facecolor('black')\nprint(ax.get_facecolor())",
+        "expected": "(0.0, 0.0, 0.0, 1.0)\n[figure 1: Plot: empty; x from 0 to 1, y from 0 to 1]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_fc",
+    "kind": "method",
+    "signature": "(self, color)",
+    "summary": "Alias of set_facecolor: the Axes' background color.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_fc('black')\nprint(ax.get_facecolor())",
+        "expected": "(0.0, 0.0, 0.0, 1.0)\n[figure 1: Plot: empty; x from 0 to 1, y from 0 to 1]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_facecolor",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The Axes' background color as an RGBA tuple: set_facecolor's, else rcParams['axes.facecolor'] as the Axes was made.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_facecolor('black')\nprint(ax.get_facecolor())",
+        "expected": "(0.0, 0.0, 0.0, 1.0)\n[figure 1: Plot: empty; x from 0 to 1, y from 0 to 1]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_fc",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Alias of get_facecolor.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_facecolor('black')\nprint(ax.get_fc())",
+        "expected": "(0.0, 0.0, 0.0, 1.0)\n[figure 1: Plot: empty; x from 0 to 1, y from 0 to 1]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.imsave",
+    "kind": "function",
+    "signature": "(fname, arr, **kwargs)",
+    "summary": "Save an array as a PNG image: a 2-D array through a colormap (vmin, vmax, cmap, origin), or an (h, w, 3|4) array of colors.",
+    "examples": [
+      {
+        "code": "import numpy as np, matplotlib.pyplot as plt, matplotlib.image as mpimg\nplt.imsave('gradient.png', np.arange(12.0).reshape(3, 4), cmap='gray')\nimg = mpimg.imread('gradient.png')\nprint(img.shape, img[0, 0].tolist(), img[-1, -1].tolist())",
+        "expected": "(3, 4, 4) [0.0, 0.0, 0.0, 1.0] [1.0, 1.0, 1.0, 1.0]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "PNG only: another format, metadata= or pil_kwargs= is NotImplementedError."
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"

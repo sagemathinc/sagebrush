@@ -2,7 +2,7 @@
 // generic dunder path: int/float return NotImplemented for complex operands
 // and complex.__radd__ etc. take over.
 
-import { T, FloatBox, NotImplemented, PyBytes, raise, typeName, tuple, unbox, typeOf, lookupType, bindArgs, sig, pyfn, callObj } from "./object";
+import { T, FloatBox, NotImplemented, PyBytes, raise, typeName, fullTypeName, tuple, unbox, typeOf, lookupType, bindArgs, sig, pyfn, callObj } from "./object";
 import * as O from "./ops";
 import * as Ty from "./types";
 import { floatRepr, formatComplex, formatSpecText, repr } from "./format";
@@ -290,7 +290,8 @@ function complexCall(real: any = undefined, imag: any = undefined): PyComplex {
   if (typeof real === "string") return parseComplex(real);
   if (complexHook(real)) return new PyComplex(...complexResult(O.lookupSpecial(real, "__complex__")(real)));
   const v = isNumberLike(real) ? Ty.asDouble(real) : undefined;
-  if (v === undefined) raise(T.TypeError, `complex() argument must be a string or a number, not ${typeName(real)}`);
+  // (named as CPython 3.14 names it, %T: the module too, for a class not a builtin)
+  if (v === undefined) raise(T.TypeError, `complex() argument must be a string or a number, not ${fullTypeName(real)}`);
   return new PyComplex(v, 0);
 }
 // (a __complex__ hook as CPython's types have it: float's here, which
@@ -348,7 +349,7 @@ complexType.$kw = (pos: any[], names: string[], values: any[]) => {
   // (a keyword takes complex_new_impl's way, as CPython's: complex(real=x))
   return names.length ? complexParts(b[0], b[1]) : complexCall(b[0], b[1]);
 };
-Ty.subclassable(complexType, PyComplex, ["re", "im"]);
+Ty.subclassable(complexType, PyComplex, ["re", "im"], true);
 {
   const M = (name: string, f: any) => Ty.method(complexType, name, f);
   // (complex with a real operand, as CPython 3.14's mixed-mode arithmetic:
