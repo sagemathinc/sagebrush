@@ -5841,6 +5841,15 @@ class RealIntervalField_:
             (True, False)
             sage: RIF.has_coerce_map_from(QQ), RIF.has_coerce_map_from(RR), RIF.has_coerce_map_from(AA)
             (True, False, True)
+
+        A number field is refused for now (Sage: True for QuadraticField(2) and for a real
+        field without an embedding, False for CyclotomicField(1) and (2))::
+
+            sage: try:  # sagebrush only
+            ....:     RIF.has_coerce_map_from(QuadraticField(2, 'a'))
+            ....: except NotImplementedError:
+            ....:     print("refused")
+            refused
         """
         sa = _sa()
         if isinstance(S, RealIntervalField_):
@@ -5855,10 +5864,10 @@ class RealIntervalField_:
         if t == "_AlgebraicField":
             return False
         if t == "NumberField_absolute":
-            emb, n = getattr(S, "_emb", None), getattr(S, "_cyclotomic_order", None)
-            if emb is None and n is None:
-                return False
-            return (n is not None and n <= 2) or (n is None and "I" not in str(emb))
+            # (Sage's rule for number fields into the interval fields isn't RR's: a real field
+            # without an embedding coerces, the cyclotomic fields of order 1 and 2 don't, and
+            # the elements need a certified enclosure this field's constructor doesn't give)
+            raise NotImplementedError("whether %s coerces into %s is not known in sagebrush yet" % (S, self))
         r = str(S)
         if r.startswith(("Real Field", "Real Double Field", "Complex Field", "Complex Double Field",
                          "Complex Interval Field", "Symbolic Ring")):
