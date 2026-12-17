@@ -14,13 +14,7 @@ integer matrices [a, b; c, d] of determinant n with a > b >= 0 and
 d > c >= 0, and its matrix's rows are the images of the basis (Sage's
 matrices act on the right)."""
 from fractions import Fraction as _Fr
-from math import gcd as _gcd, comb as _comb
-
-_S = (0, -1, 1, 0)
-_T = (0, -1, 1, -1)
-_T2 = (-1, 1, -1, 0)
-_I = (-1, 0, 0, 1)
-
+from math import gcd as _gcd, comb as _comb, lcm as _lcm
 
 # ---- admission: every container this module builds is charged, in
 # conservative bytes, before or as it is built, against one computation's
@@ -75,7 +69,11 @@ def _settle(ch, reserved, row):
     """Release what a reservation took beyond the row it was for; a row
     larger than its reservation is admitted for the excess (refused past
     the allowance), never added silently."""
-    d = reserved - _row_bytes(row)
+    _settle_bytes(ch, reserved, _row_bytes(row))
+
+
+def _settle_bytes(ch, reserved, used):
+    d = reserved - used
     if d >= 0:
         ch.give(d)
     else:
@@ -162,6 +160,8 @@ def _p1(N):
     def norm(c, d):
         c, d = c % N, d % N
         g = _gcd(c, N)
+        if g == 1:
+            return (1, pow(c, -1, N) * d % N)
         if g == N:
             return (0, 1)
         M = N // g
@@ -174,10 +174,11 @@ def _p1(N):
         return (g, min((u * d0) % N for u in fix[g]))
 
     # every point has a representative (g, d) with g = gcd(c, N) dividing N
-    pts = {norm(g, d) for g in range(1, N) if N % g == 0
-           for d in range(N) if _gcd(_gcd(g, d), N) == 1}
-    pts.add((0, 1))
-    return sorted(pts, key=lambda t: (t != (0, 1), t)), norm
+    pts = [(0, 1)] + [(1, d) for d in range(N)]
+    for g in range(2, N):
+        if N % g == 0:
+            pts.extend(sorted({norm(g, d) for d in range(N) if _gcd(g, d) == 1}))
+    return pts, norm
 
 
 class Space:
@@ -326,7 +327,7 @@ class Space:
         with _Charging(ch):
             self._build(N, k, sign)
         # (what the space keeps: its tables and the pivot rows)
-        self._held = npts * (4 * _SLOT + 2 * _INT) + m * (5 * _SLOT + 2 * _INT + _FRAC) + sum(_row_bytes(r) for r in self._pivrow.values())
+        self._held = npts * (4 * _SLOT + 2 * _INT) + m * (5 * _SLOT + 2 * _INT + _FRAC) + self._pivot_bytes
 
     @staticmethod
     def _tables(N, k):
@@ -343,30 +344,23 @@ class Space:
         self._np = len(L)
         self.syms = [(i, p) for i in range(k - 1) for p in L]
         m = len(self.syms)
-        parent, coef, zero = list(range(m)), [_Fr(1)] * m, [False] * m
+        # S and I are signed permutations of the monomials. Keep the
+        # original symbol order for the unions (it determines the basis).
+        parent, coef, zero = list(range(m)), [1] * m, [False] * m
 
         def find(x):
-            path = []
-            while parent[x] != x:
-                path.append(x)
-                x = parent[x]
-            # (compress: each on the path points at the root, coefficients composed)
-            c = _Fr(1)
-            for y in reversed(path):
-                c = c * coef[y]
-                coef[y] = c
-                parent[y] = x
-            return x
-
-        def value(x):
-            r = find(x)
-            return r, (coef[x] if x != r else _Fr(1))
+            r = x
+            while parent[r] != r:
+                r = parent[r]
+            while parent[x] != r:
+                y = parent[x]
+                coef[x] *= coef[y]
+                parent[x] = parent[y]
+            return r
 
         def union(x, c, y):
-            # x = c y; the class of the later root keeps its representative
-            rx, cx = value(x)
-            ry, cy = value(y)
-            f = c * cy / cx  # rx = f ry
+            rx, ry = find(x), find(y)
+            f = c * coef[y] * coef[x]  # all coefficients are their own inverse
             if rx == ry:
                 if f != 1:
                     zero[rx] = True
@@ -374,39 +368,77 @@ class Space:
             parent[rx], coef[rx] = ry, f
             zero[ry] = zero[ry] or zero[rx]
 
-        for x in range(m):
-            (y, v), = self._image(x, _S).items()
-            union(x, _Fr(-v), y)
-            if sign:
-                (y, v), = self._image(x, _I).items()
-                union(x, _Fr(sign * v), y)
-        self._value = value
-        self._coefbits = max((_bits(c) for c in coef), default=0)
-        self._zero = zero
-        roots = sorted({find(x) for x in range(m) if not zero[find(x)]})
-        self._col = {r: j for j, r in enumerate(roots)}
-        rows = []
-        ch = _charge()
-        for x in range(m):
-            tot = {x: _Fr(1)}
-            for g in (_T, _T2):
-                for y, v in self._image(x, g).items():
-                    tot[y] = tot.get(y, 0) + v
-            r = self._free(tot)
-            if r:
-                ch.take(_row_bytes(r))
-                rows.append(r)
-        piv, A = _rref(rows, len(roots))
-        self._pivrow = {c: A[i] for i, c in enumerate(piv)}
-        pset = set(piv)
-        self._bcols = [c for c in range(len(roots)) if c not in pset]
-        self.basis = [self.syms[roots[c]] for c in self._bcols]
+        n, w = len(L), k - 2
+        S = [self._pidx[self._norm(d, -c)] for c, d in L]
+        if sign:
+            I = [self._pidx[self._norm(-c, d)] for c, d in L]
+        for i in range(w + 1):
+            u = -1 if i % 2 else 1
+            for j in range(n):
+                x = i * n + j
+                y = (w - i) * n + S[j]
+                if sign:
+                    union(x, -u, y)
+                    union(x, sign * u, i * n + I[j])
+                elif x < y:
+                    # Without I these are disjoint pairs, S^2 = 1.
+                    parent[x], coef[x] = y, -u
+                elif x == y and u == 1:
+                    zero[x] = True
+        roots = [x for x in range(m) if parent[x] == x and not zero[x]]
+        col = {r: j for j, r in enumerate(roots)}
+        if sign:
+            for x in range(m):
+                find(x)
+        self._cols = [col.get(r) for r in parent]
+        self._coef = coef
 
-    def _image(self, j, g):
-        """The Manin symbol j times g, as {symbol index: coefficient} (empty
-        when (c, d) g is not a point of P^1(Z/N))."""
-        i, (c, d) = self.syms[j]
-        return self._act(i, c, d, g)
+        # T permutes the points in orbits of size 1 or 3. Since T^3 = 1
+        # and the polynomial action is invertible, the relations at one
+        # point of each orbit span those at all three. On the monomials
+        # the two images are (-Y)^i (X-Y)^(w-i) and (Y-X)^i (-X)^(w-i).
+        T = [self._pidx[self._norm(d, -c-d)] for c, d in L]
+        ch = _charge()
+        # Buckets and pivot index. Each row also reserves three slots
+        # for its dictionary reference, bit bound and byte count.
+        ch.take(len(roots) * 3 * _SLOT)
+        buckets = [[] for _ in roots]
+        for i in range(w + 1):
+            # A binomial coefficient is at most 2^w. Allow also for
+            # merging terms at the same representative.
+            bits = w + (w + 3).bit_length() + 1
+            temp = _reserve(ch, w + 3, bits, False)
+            terms = [(0, i*n, 1)]
+            for t in range(w - i + 1):
+                terms.append((1, t*n, (-1)**t * _comb(w-i, t)))
+            for t in range(i + 1):
+                terms.append((2, (w-i+t)*n, (-1)**(i+t) * _comb(i, t)))
+            for j, y in enumerate(T):
+                z = T[y]
+                if j > y or j > z:
+                    continue
+                points = (j, y, z)
+                ch.take(3 * _SLOT)
+                size = 3 * _SLOT + _reserve(ch, w + 3, bits, False)
+                row = {}
+                for h, offset, a in terms:
+                    x = offset + points[h]
+                    c = self._cols[x]
+                    if c is not None:
+                        v = row.get(c, 0) + a * coef[x]
+                        if v:
+                            row[c] = v
+                        elif c in row:
+                            del row[c]
+                if row:
+                    buckets[min(row)].append((row, bits, size))
+                else:
+                    ch.give(size)
+            ch.give(temp)
+        self._pivrow, self._pivot_bytes = _relations(buckets, ch)
+        self._bcols = [c for c in range(len(roots)) if c not in self._pivrow]
+        self._index = {c: j for j, c in enumerate(self._bcols)}
+        self.basis = [self.syms[roots[c]] for c in self._bcols]
 
     def _act(self, i, c, d, g):
         a, b, gc, gd = g
@@ -429,43 +461,49 @@ class Space:
                     out[key] = out.get(key, 0) + v
         return {key: v for key, v in out.items() if v}
 
-    def _free(self, vec):
-        out = {}
-        for x, v in vec.items():
-            r, c = self._value(x)
-            if self._zero[r]:
-                continue
-            j = self._col[r]
-            out[j] = out.get(j, 0) + v * c
-        return {j: w for j, w in out.items() if w}
-
     def coordinates(self, vec):
-        """The coordinates on the basis of a combination of Manin symbols
-        (reserved, from the bits of vec and of the pivot rows, before they
-        are computed, when a computation is being charged)."""
-        ch = _CUR[0]
-        if ch is not None:
-            if getattr(self, "_pivbits", None) is None:
-                self._pivbits = {p: _maxbits(r) for p, r in self._pivrow.items()}
-            # (the free vector: each entry a sum of the vector's entries times
-            # the union-find coefficients; the coordinates: an entry minus
-            # the sum over the pivots of products; bits added over terms)
-            fb = _sum_bits([(_bits(v), self._coefbits) for v in vec.values()], len(vec))
-            ch.take(len(vec) * (_SLOT + _FRAC + fb // 8 + 8))
-            terms = [(fb, self._pivbits[p]) for p in self._pivrow] + [(fb, 0)]
-            reserved = _reserve(ch, len(self._bcols), _sum_bits(terms, len(terms)))
-        f = self._free(vec)
-        res = []
-        for j in self._bcols:
-            t = f.get(j, 0)
-            for p, row in self._pivrow.items():
-                if f.get(p):
-                    t -= f[p] * row.get(j, 0)
-            res.append(_Fr(t))
-        if ch is not None:
-            ch.give(len(vec) * (_SLOT + _FRAC + fb // 8 + 8))
-            _settle(ch, reserved, res)
-        return res
+        """Reduce just the symbols present in vec. Clear denominators
+        once, then accumulate on the free columns of their pivot rows."""
+        ch = _charge()
+        bits = count = 0
+        for x, v in vec.items():
+            c = self._cols[x]
+            if c is not None:
+                count += 1
+                bits += _bits(v) + (self._pivrow[c][1] if c in self._pivrow else 0)
+        bits += count.bit_length() + 1
+        size = _reserve(ch, len(self.basis), 2 * bits)
+        den = 1
+        for x in vec:
+            c = self._cols[x]
+            if c in self._pivrow:
+                den = _lcm(den, self._pivrow[c][0][c])
+        out = [0] * len(self.basis)
+        index = self._index
+        for x, v in vec.items():
+            c = self._cols[x]
+            if c is None:
+                continue
+            t = self._coef[x] * v
+            if c in self._pivrow:
+                row = self._pivrow[c][0]
+                t *= den // row[c]
+                for j, a in row.items():
+                    if j != c:
+                        out[index[j]] -= t * a
+            else:
+                out[index[c]] += t * den
+        zero = _Fr(0)
+        used = len(out) * (_SLOT + _FRAC)
+        for i, v in enumerate(out):
+            if v:
+                f = _Fr(v, den)
+                used += (f.numerator.bit_length() + f.denominator.bit_length()) // 8
+                out[i] = f
+            else:
+                out[i] = zero
+        _settle_bytes(ch, size, used)
+        return out
 
     def dimension(self):
         return len(self.basis)
@@ -518,23 +556,131 @@ class Space:
                         if e % b == 0 and e // b < d:
                             ch.take(_SLOT + 4 * _INT)
                             H.append((a, b, e // b, d))
+            # An entry of a polynomial image is bounded by (2n)^w
+            # (the products of the row sums), summed over H for vec.
+            bits = (self.k - 2) * (2*n).bit_length() + len(H).bit_length() + 1
+            entry = _SLOT + _INT + (bits + 7) // 8
+            ch.take((self.k - 1) * 2 * entry)  # _act and its filtered copy
             M = []
+            start = ch.used
             for i, (c, d) in self.basis:
                 vec = {}
                 for h in H:
                     for key, v in self._act(i, c, d, h).items():
                         if key not in vec:
-                            ch.take(_SLOT + _INT + 64)
+                            ch.take(entry)
                         vec[key] = vec.get(key, 0) + v
                 M.append(self.coordinates(vec))
-                ch.give(len(vec) * (_SLOT + _INT + 64))
-        size = sum(_row_bytes(r) for r in M)
+                ch.give(len(vec) * entry)
+        size = ch.used - start
         # (the cache: the oldest evicted while the space and its cache would
         # pass half the allowance with this one)
         self._evict(ch.limit // 2 - size)
         self._hecke[n] = M
         self._hecke_bytes[n] = size
         return M
+
+
+def _relations(buckets, ch):
+    """Exact integer echelon form, with each pivot row divided implicitly
+    by its pivot. No modular lift or rank guess. Each bucket holds the rows
+    whose first nonzero is that column. A row carries its bit bound and
+    byte reservation, so elimination never scans it for the ledger."""
+    pivots = {}
+    for c, group in enumerate(buckets):
+        if not group:
+            continue
+        pivot = min(group, key=lambda item: len(item[0]))
+        P, pb, _ = pivot
+        pivots[c] = pivot
+        pc = P[c]
+        # Keep non-unit pivots primitive to limit coefficient growth.
+        if abs(pc) > 1:
+            g = abs(pc)
+            for x in P.values():
+                g = _gcd(g, x)
+                if g == 1:
+                    break
+            if g > 1:
+                for j in P:
+                    P[j] //= g
+                pc = P[c]
+        while group:
+            item = group.pop()
+            if item is pivot:
+                continue
+            row, rb, old = item
+            a = row[c]
+            g = _gcd(pc, a)
+            u, v = pc // g, a // g
+            bits = max(rb + u.bit_length(), pb + v.bit_length()) + 1
+            ch.take(3 * _SLOT)
+            size = 3 * _SLOT + _reserve(ch, len(row) + len(P), bits, False)
+            new = {j: u*x for j, x in row.items()}
+            for j, x in P.items():
+                y = new.get(j, 0) - v*x
+                if y:
+                    new[j] = y
+                else:
+                    del new[j]
+            del item, row
+            ch.give(old)
+            if new:
+                buckets[min(new)].append((new, bits, size))
+            else:
+                ch.give(size)
+
+    # Back substitution. All later pivot rows already have only free
+    # entries besides their pivot. Clear their denominators with one lcm.
+    held = 0
+    for c in range(len(buckets) - 1, -1, -1):
+        if c not in pivots:
+            continue
+        row, rb, old = pivots[c]
+        bits, entries = rb, len(row)
+        for j in row:
+            if j != c and j in pivots:
+                P, pb, _ = pivots[j]
+                bits += pb
+                entries += len(P)
+        bits += len(row).bit_length()
+        # Include the keys used when removing zero entries.
+        entries = min(entries, len(buckets))
+        ch.take(entries * _SLOT)
+        size = entries * _SLOT + _reserve(ch, entries, bits, False)
+        den = 1
+        for j in row:
+            if j != c and j in pivots:
+                den = _lcm(den, pivots[j][0][j])
+        new = {}
+        for j, x in row.items():
+            if j != c and j in pivots:
+                P = pivots[j][0]
+                t = x * (den // P[j])
+                for h, y in P.items():
+                    if h != j:
+                        new[h] = new.get(h, 0) - t*y
+            else:
+                new[j] = new.get(j, 0) + x*den
+        # Remove content so shared factors do not accumulate down a chain.
+        g = abs(new[c])
+        if g > 1:
+            for x in new.values():
+                g = _gcd(g, x)
+                if g == 1:
+                    break
+        for j in list(new):
+            if not new[j]:
+                del new[j]
+            elif g > 1:
+                new[j] //= g
+        bits = max(x.bit_length() for x in new.values())
+        used = 3 * _SLOT + len(new) * (_SLOT + _INT + (bits + 7) // 8)
+        pivots[c] = (new, bits, used)
+        del row
+        _settle_bytes(ch, old + size, used)
+        held += used
+    return pivots, held
 
 
 def _rref(rows, ncols):
@@ -922,7 +1068,7 @@ def _intersect(B1, B2, n):
 # ---- the Sage-mode surface loaded on first use (lib/_sage_modular.py's
 # Gamma0 and ModularSymbols resolve these names here; Cusp is built here)
 
-from _sage_modular import (Gamma0, ModularSymbols, _factor, _gamma0_index, _gcd, _divisors, _phi,
+from _sage_modular import (Gamma0, ModularSymbols, _factor, _gamma0_index, _divisors, _phi,
                            _positive_level)
 
 class _Cusp:
@@ -1147,9 +1293,16 @@ class _ModularSymbolsSubspace:
 
 
 def _qq_matrix(rows):
-    from sage_all import matrix, QQ
+    # These are already rectangular rows of reduced Fractions. Copy into
+    # Matrix's normal form directly, keeping mutable rows off the cache.
+    from sage_all import QQ, Rational
+    from _sage_matrix import Matrix, _shape
     n = len(rows[0]) if rows else 0
-    return matrix(QQ, len(rows), n, [QQ(x.numerator) / QQ(x.denominator) for r in rows for x in r])
+    _shape(len(rows), n)
+    M = Matrix(QQ, [], n)
+    M._rows = [[x.numerator if x.denominator == 1 else Rational._from_coprime_ints(x.numerator, x.denominator)
+                for x in row] for row in rows]
+    return M
 
 
 def _poly_mul(a, b):
