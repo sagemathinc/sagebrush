@@ -1150,11 +1150,16 @@ def _real_values(v):
 def _rhs_values(r, n):
     _safe_float(r)
     # The common small-RHS list and scalar cases need no temporary
-    # ndarray. Convert each original result after checking its container;
-    # the general path retains shape and safe-scalar error behavior.
-    # (not a NumPy complex element: its subclass's __float__ is not its
-    # value)
-    if type(r) is list and len(r) == n and not any(isinstance(v, np.complexfloating) for v in r):
+    # ndarray. Only a list of real scalars (or zero-dimensional real arrays): one
+    # holding an array of values takes the general path, which checks the
+    # rank as SciPy's conversion does; so does a NumPy complex element (its
+    # subclass's __float__ is not its value), with the general path's
+    # safe-scalar error behavior.  A Python complex subclass is tried as a
+    # scalar (its __float__ may give its value, as SciPy reads it); a plain
+    # complex fails float() and takes the general path.
+    if type(r) is list and len(r) == n and all(
+            (isinstance(v, (float, int, complex)) and not isinstance(v, np.complexfloating))
+            or (isinstance(v, np.ndarray) and v.ndim == 0 and v.dtype.kind != "c") for v in r):
         try:
             values = [float(v) for v in r]
         except (TypeError, ValueError):
