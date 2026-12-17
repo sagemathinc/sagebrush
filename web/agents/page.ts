@@ -19,8 +19,7 @@ import { langOf } from "../code/langs";
 import { modeKey, modeOf, rememberMode, type DocMode } from "../doc-mode";
 import { runningTurn, type Artifact, type Thread, type Turn, type UserEntry } from "../workspace/agent-chat/events";
 import { ChatSession } from "../workspace/agent-chat/session";
-import { userNode as viewUserNode, turnNode as viewTurnNode, artifactIcon, artifactLabel, diffHtml, mirrorSectionNode } from "../workspace/agent-chat/view";
-import { Mirror, MIRROR_COPY, mirrorTitle, type RemoteConversation, type Section } from "../workspace/agent-chat/mirror";
+import { userNode as viewUserNode, turnNode as viewTurnNode, artifactIcon, artifactLabel, diffHtml } from "../workspace/agent-chat/view";
 import { mountDictation } from "./dictation";
 import { startFakeTurn } from "./fake-agent";
 import { AgentError, RELOAD_KEY, RUN_VERBS, type AgentPairing, type Created, type Kept, type PairState, type RunSide } from "../workspace/agent-pair";
@@ -91,8 +90,6 @@ const LATEX_URL = new URL("../sagebrush-latex.js", import.meta.url).href;
 declare const __SB_SPACE__: boolean | undefined;
 
 const STORE = "sagebrush-agents-preview-v1";
-// (the log mirror's cursors, by conversation: local and non-secret, M2)
-const MIRROR_CURSORS = "sagebrush-agents-mirror-v1";
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
 // shown again (after another chat, Files or a reload), gone once sent. One localStorage record; each chat's draft is
 // written alone into the record as read then, so another tab's drafts of other chats stay. Bounded, so the chats' own
@@ -241,13 +238,9 @@ const session = new ChatSession({
         );
       }
     }
-    // (a turn of the agent's that ended live: the log mirror uploads what it has)
-    if (d.type === "turn_finished" && !replayed && !session.readOnly(thread)) void mirror.kick(thread.id);
     if (thread.id === state.current) schedule();
   },
   changed: (all) => (all ? renderAll() : renderComposer()),
-  // (a replay with a tag is the log mirror's, never the display's)
-  tagged: (params, from) => { mirror.onReplay(params, from); },
   notSent(why) {
     // (over a runner, each cause in its own words: a queue that's full now, or a message over the connection's limit)
     if (why === "full") toast(NOT_SENT.full(agentName()), 6000);
@@ -263,57 +256,6 @@ const queues = session.queues;
 const cards = session.cards;
 const current = () => session.current();
 const interrupt = (thread: Thread) => session.interrupt(thread);
-
-// ---------------------------------------------------------------------------
-// The log mirror (M2, agent-chat/mirror.ts): with it on, this page uploads its agent's log to the person's account,
-// and lists and shows (read-only) what the account holds that this browser doesn't. Nothing of it shows where the
-// site's mirror isn't available to the person.
-
-const mirror = new Mirror({
-  fetch: (path, init) => fetch(path, init),
-  pairing: () => pairing,
-  loadCursors() {
-    try {
-      return JSON.parse(localStorage.getItem(MIRROR_CURSORS) ?? "");
-    } catch {
-      return null;
-    }
-  },
-  storeCursors(c) {
-    try {
-      localStorage.setItem(MIRROR_CURSORS, JSON.stringify(c));
-    } catch {}
-  },
-  changed: () => {
-    renderSidebar();
-    renderMirrorSettings();
-    renderHeader(); // (the status's popover says where the chats are kept)
-  },
-});
-/** The mirrored conversation shown instead of a thread of this browser's, or null. */
-let mirrorOpen: { conversation: string; locator: string; title: string; sections: Section[] } | null = null;
-const mirrorTitles = new Map<string, string>();
-let mirrorDeleting = false;
-
-async function openMirror(c: RemoteConversation) {
-  // (a task's view shown: it gives the main pane to the mirrored conversation, closed first, as a thread's click does)
-  if (delegateUi.showing() !== null) delegateUi.close();
-  if (!mirrorOpen && !(await mayLeaveThread())) return;
-  const r = await mirror.readConversation(c.conversation).catch(() => null);
-  // (a task opened while the conversation was read: the person's later choice stands)
-  if (delegateUi.showing() !== null) return;
-  if (!r) return toast(MIRROR_COPY.gap);
-  const title = mirrorTitle(r.sections);
-  mirrorTitles.set(c.conversation, title);
-  mirrorOpen = { conversation: c.conversation, locator: r.locator, title, sections: r.sections };
-  openArtifact = null;
-  $("#mirror-log").dataset.conv = ""; // (drawn again, as read now: new sections, new marks)
-  renderAll();
-  document.body.classList.remove("nav-open");
-}
-function closeMirror() {
-  mirrorOpen = null;
-}
 
 // ---------------------------------------------------------------------------
 // Sending
@@ -403,8 +345,6 @@ async function chooseLinuxAgent(sendAfter = false) {
 }
 
 function submit(mode: UserEntry["mode"]) {
-  // (a mirrored conversation is read-only: nothing is sent from it)
-  if (mirrorOpen) return;
   if (LINUX_PROTO && !live() && mode !== "note" && !linuxOf(current().id)) {
     pendingFirst = editor.value.trim() || null;
     void chooseLinuxAgent(true);
@@ -414,7 +354,6 @@ function submit(mode: UserEntry["mode"]) {
   // (dictating stops as the message or note goes, its words heard so far in it: none is added after it)
   dictation.finish();
   if (!session.submit(editor.value, mode)) return;
-  if (mode !== "note") void mirror.kick(current().id);
   editor.value = "";
   putDraft(draftOf || current().id, "", true);
   renderAll();
@@ -456,7 +395,6 @@ function md(src: string): string {
 
 function renderAll() {
   renderSidebar();
-  renderMirrorView();
   renderThread();
   renderArtifacts();
   renderComposer();
@@ -528,15 +466,14 @@ function renderSidebar() {
   function row(t: Thread) {
     const wrap = Object.assign(document.createElement("div"), { className: "trow" });
     const a = document.createElement("button");
-    a.className = "thread" + (t.id === state.current && !mirrorOpen ? " on" : "");
+    a.className = "thread" + (t.id === state.current ? " on" : "");
     a.textContent = t.title;
     if (isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
     a.onclick = async () => {
       // (a task's view shown: back to the chats, this one)
       if (delegateUi.showing() !== null) delegateUi.close();
-      if (t.id === state.current && !mirrorOpen) return;
-      if (!mirrorOpen && !(await mayLeaveThread())) return;
-      closeMirror();
+      if (t.id === state.current) return;
+      if (!(await mayLeaveThread())) return;
       state.current = t.id;
       // (the chat's latest artifact the person hasn't closed: a closed tab stays closed when the chat is shown again)
       openArtifact = lastOpen(t);
@@ -553,37 +490,6 @@ function renderSidebar() {
     wrap.append(more);
     list.append(wrap);
   }
-  // (a chat of this browser's that the account also holds: its mirrored copy stays readable, apart, never merged)
-  const copy = mirror.cached().find((c) => c.conversation === current().id && c.streams.some((x) => x.next_n > 1));
-  const cb = $("#mirror-copy");
-  cb.hidden = !copy || !!mirrorOpen;
-  setText(cb, MIRROR_COPY.viewCopy);
-  cb.onclick = () => { if (copy) void openMirror(copy); };
-  // (the account's mirrored conversations this browser doesn't have: the same list, each with a small badge, Q2)
-  const here = new Set(state.threads.map((t) => t.id));
-  for (const c of mirror.cached()) {
-    if (here.has(c.conversation) || !c.streams.some((x) => x.next_n > 1)) continue;
-    const a = document.createElement("button");
-    a.className = "thread mirror" + (mirrorOpen?.conversation === c.conversation ? " on" : "");
-    a.textContent = mirrorTitles.get(c.conversation) ?? MIRROR_COPY.untitled;
-    a.append(Object.assign(document.createElement("span"), { className: "badge", textContent: MIRROR_COPY.badge }));
-    a.onclick = () => void openMirror(c);
-    list.append(a);
-  }
-}
-
-/** A mirrored conversation, in place of the thread: its sections, read-only, with no composer. */
-function renderMirrorView() {
-  const m = mirrorOpen;
-  const view = $("#mirror-log");
-  $("#log").hidden = !!m;
-  view.hidden = !m;
-  $(".composer-wrap").hidden = !!m;
-  $("#mirror-readonly").hidden = !m;
-  if (!m) return void (view.dataset.conv = "");
-  if (view.dataset.conv === m.conversation) return;
-  view.dataset.conv = m.conversation;
-  view.replaceChildren(...m.sections.map((sec) => mirrorSectionNode(sec, agentName())));
 }
 
 // What's in the DOM, by entry, so a streaming turn re-renders alone.
@@ -954,8 +860,7 @@ function artifactBrowser() {
 function renderArtifacts() {
   const thread = current();
   const pane = $("#artifacts");
-  // (a mirrored conversation shown: no pane, not even the hidden chat's)
-  const a = mirrorOpen ? undefined : thread.artifacts.find((x) => x.id === openArtifact);
+  const a = thread.artifacts.find((x) => x.id === openArtifact);
   applyPaneClasses(a, fullscreen);
   relayout(); // (the columns re-clamped for the pane now shown or gone: an agent's own open too)
   if (paneThread !== thread.id) {
@@ -1823,10 +1728,8 @@ const delegateUi = mountDelegate({
   },
   // (a task's turns are the paired agent's, on this computer: never shown as the scripted demo's)
   turnNode: (thread, turn) => viewTurnNode(thread, { ...turn, agent: turn.agent ?? agentName() }, { answer: () => {}, openArtifact: () => {}, md }),
-  // (a task shown takes the main pane from a mirrored conversation too: the mirror closes, as when a thread is opened)
   shown: (on) => {
     document.body.classList.toggle("task-shown", on);
-    if (on && mirrorOpen) { closeMirror(); renderAll(); }
     if (!on) renderAll();
   },
   site: new URL("../", import.meta.url),
@@ -1955,14 +1858,12 @@ $("#files-big").onclick = () => void toFiles();
 //  own fresh chat, say, with no draft in its composer), rather than a second empty one beside it)
 const newFromFiles = () => {
   const id = current().id, draft = editor.value.trim() || (draftsPending.get(id) ?? readDrafts()[id] ?? "").trim();
-  if (!mirrorOpen && delegateUi.showing() === null && current().entries.length === 0 && !draft) { openArtifact = null; renderAll(); editor.focus(); return; }
+  if (delegateUi.showing() === null && current().entries.length === 0 && !draft) { openArtifact = null; renderAll(); editor.focus(); return; }
   $("#new").click();
 };
 $("#new").onclick = async () => {
   if (delegateUi.showing() !== null) delegateUi.close();
-  // (from a mirrored conversation: nothing of this browser's to leave; it closes)
-  if (!mirrorOpen && !(await mayLeaveThread())) return;
-  closeMirror();
+  if (!(await mayLeaveThread())) return;
   session.newThread();
   openArtifact = null;
   renderAll();
@@ -2005,8 +1906,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && fullscreen) {
     fullscreen = false;
     renderArtifacts();
-  } else if (e.key === "Escape" && !mirrorOpen && isRunning(current()) && !editor.field) {
-    // (never while a mirrored conversation is shown over the chat: Escape there stops nothing of the hidden chat's)
+  } else if (e.key === "Escape" && isRunning(current()) && !editor.field) {
     interrupt(current());
   }
 });
@@ -2300,13 +2200,6 @@ function mountPairing(ws: Workspace) {
           granted = true;
           // (what this page missed while it was away, from the agent's log; an agent without one: away turns end)
           session.resume();
-          // (the log mirror: the runner's log checked against what the account holds (the runner wins), then what the
-          //  account doesn't have yet uploaded)
-          void mirror.refresh().then(async () => {
-            if (pairing !== p) return;
-            await mirror.reconcile().catch(() => {});
-            for (const t of state.threads) if (session.marked(t) && !session.readOnly(t)) void mirror.kick(t.id);
-          });
           if (connBar) setConn(null);
           if (connectFrom) {
             connectFrom = null;
@@ -2408,89 +2301,6 @@ $("#howto").onclick = () => ($("#help").hidden = !$("#help").hidden);
 //  origin by default, as on a DEV or preview site (#1604))
 { const pre = document.querySelector<HTMLElement>("#help pre"); if (pre) pre.textContent = ownClaudeCommand(pre.textContent?.trim() ?? "", location.origin); }
 
-// ---- the log mirror's settings (design §5): the switch, what it means, the storage line; turning it off deletes
-let mirrorConfirm = false;
-function fmtBytes(n: number): string {
-  const u = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  while (n >= 1000 && i < u.length - 1) (n /= 1000), i++;
-  return `${i === 0 ? n : n < 10 ? n.toFixed(1) : Math.round(n)} ${u[i]}`;
-}
-function renderMirrorSettings() {
-  const st = mirror.status;
-  $("#mirror-btn").hidden = !st.available;
-  const box = $("#mirror-settings");
-  const on = mirror.on();
-  const sw = $<HTMLInputElement>("#mirror-switch");
-  sw.checked = on;
-  setText($("#mirror-about"), on ? MIRROR_COPY.on : MIRROR_COPY.off);
-  const lines: string[] = [];
-  if (on) lines.push(MIRROR_COPY.storage(fmtBytes(st.bytes ?? 0), st.quota !== undefined ? fmtBytes(st.quota) : null));
-  if (on && mirror.full) lines.push(MIRROR_COPY.full);
-  if (on && live() && !mirror.agentCan()) lines.push(MIRROR_COPY.updateAgent);
-  // ("deleted" only from a status read that says nothing is pending; one that couldn't be read says nothing more)
-  if (!on && mirrorDeleting) lines.push(st.available && st.pending === 0 ? MIRROR_COPY.deleted : MIRROR_COPY.deleting);
-  $("#mirror-lines").replaceChildren(...lines.map((t) => Object.assign(document.createElement("div"), { textContent: t })));
-  $("#mirror-confirm").hidden = !mirrorConfirm;
-  box.toggleAttribute("data-on", on);
-}
-$("#mirror-btn").onclick = () => {
-  mirrorConfirm = false;
-  void mirror.refresh();
-  renderMirrorSettings();
-  $<HTMLDialogElement>("#mirror-dlg").showModal();
-};
-$("#mirror-close").onclick = () => $<HTMLDialogElement>("#mirror-dlg").close();
-$<HTMLInputElement>("#mirror-switch").onchange = async (e) => {
-  const sw = e.target as HTMLInputElement;
-  if (sw.checked) {
-    mirrorDeleting = false;
-    await mirror.enable();
-    await mirror.remote(true).catch(() => []);
-    if (live()) for (const t of state.threads) if (session.marked(t)) void mirror.kick(t.id);
-  } else {
-    // (turning it off deletes the copy: asked first, in the panel's own words)
-    sw.checked = true;
-    mirrorConfirm = true;
-  }
-  renderMirrorSettings();
-};
-$("#mirror-confirm-no").onclick = () => {
-  mirrorConfirm = false;
-  renderMirrorSettings();
-};
-$("#mirror-confirm-yes").onclick = async () => {
-  mirrorConfirm = false;
-  mirrorDeleting = true;
-  if (await mirror.disable()) {
-    closeMirror();
-    renderAll();
-    // ("deleted" only once the account's object says nothing is pending)
-    for (let i = 0; i < 100 && !(mirror.status.available && mirror.status.pending === 0) && !mirror.on(); i++) {
-      await new Promise((r) => setTimeout(r, 3000));
-      await mirror.refresh();
-    }
-  }
-  renderMirrorSettings();
-};
-$("#mirror-delete-one").textContent = MIRROR_COPY.deleteOne;
-$("#mirror-delete-one").onclick = async () => {
-  const m = mirrorOpen;
-  if (!m) return;
-  if (await mirror.deleteConversation(m.locator)) {
-    closeMirror();
-    renderAll();
-  }
-};
-setText($("#mirror-readonly-text"), MIRROR_COPY.readOnly);
-setText($("#mirror-switch-label"), MIRROR_COPY.switch);
-setText($("#mirror-confirm-text"), MIRROR_COPY.confirmOff);
-setText($("#mirror-confirm-yes"), MIRROR_COPY.confirmOffButton);
-// (every 30 s of a running turn, the mirror uploads what the log has so far)
-setInterval(() => {
-  for (const t of state.threads) if (isRunning(t)) void mirror.kick(t.id);
-}, 30_000);
-void mirror.refresh().then(() => mirror.remote()).catch(() => {});
 $("#all-arts-chat").onclick = () => artifactBrowser();
 $("#copychat").onclick = () => { const t = current(); void copyText(async () => threadMarkdown(t, { agent: agentName(), link: await fileLinks(t) }), "Copied the chat"); };
 
@@ -2503,9 +2313,9 @@ function whoText(who: HTMLElement, dot: string, name: string, small: string) {
   who.replaceChildren(d, ...(name ? [document.createTextNode(name + " ")] : []), s);
 }
 
-/** Where the chats are kept, for the status's popover: "mirrored" only while uploads are actually under way (mirror.ts). */
+/** Where the chats are kept, for the status's popover. */
 function keptWhere() {
-  return mirror.keptLine();
+  return "Chats are kept in this browser only.";
 }
 
 function renderHeader() {
@@ -2543,7 +2353,7 @@ function renderHeader() {
   $("#stop").textContent = stopLabel(agentName());
   $("#connect").toggleAttribute("disabled", live());
   $("#who-info").innerHTML = live()
-    ? `Connected to ${esc(agentName())} on your computer (your own login). Its files are in this browser's workspace; ${mirror.uploading() ? "chats are kept in this browser and mirrored to your Sagebrush account" : "chats are kept in this browser"}.`
+    ? `Connected to ${esc(agentName())} on your computer (your own login). Its files are in this browser's workspace; chats are kept in this browser.`
     : connBar?.kind === "restoring"
     ? "Reconnecting to Claude on your computer…"
     : pairing && pairing.state === "paired" && connectingTo === null
