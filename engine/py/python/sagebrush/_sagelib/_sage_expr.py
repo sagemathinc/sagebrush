@@ -518,6 +518,126 @@ def _relop(sym):
 
 # ------------------------------------------------------------------ Expression
 
+def _ring_poly(f, x, ring):
+    """The polynomial expression f in x evaluated in ring[x] as written: each subexpression free of x
+    as a number of the ring, then sums, products and powers there, as Sage does, so (x - sqrt(3))^2
+    has the constant term RR(sqrt(3))^2 (rounded), not 3 (Codex round-2 review of #13442).  None
+    for a form other than sums, products and integer powers."""
+    import sage_all as sa
+    import operator as o
+    R = sa.PolynomialRing(ring, "x")
+    n = x._names()[0]
+
+    def ev(e):
+        if n not in e._names():
+            return R(ring(e))
+        if e.is_symbol():
+            return R.gen()
+        op, args = e.operator(), e.operands()
+        if op is o.add or op is o.mul:
+            out = ev(args[0])
+            for a in args[1:]:
+                out = out + ev(a) if op is o.add else out * ev(a)
+            return out
+        if op is o.pow and args[1].is_constant() and args[1].is_integer() and int(args[1]) >= 0:
+            return ev(args[0]) ** int(args[1])
+        raise LookupError
+
+    try:
+        return ev(f)
+    except LookupError:
+        return None
+
+
+_ALGEBRAIC_TRIG = ("sin", "cos", "tan")
+
+
+def _rational_pi(e):
+    """Whether e is pi times a rational (pi, 1/7*pi)."""
+    import operator as o
+    if e._s == "cp":
+        return True
+    if e.operator() is o.mul:
+        a = e.operands()
+        return len(a) == 2 and sorted(x._s == "cp" for x in a) == [False, True] and \
+            any(x._s.startswith("n") for x in a)
+    return False
+
+
+def _algebraic_constant(c):
+    """Whether the constant c is provably an algebraic number: a rational or Gaussian rational, a sum or
+    product of algebraic numbers, an algebraic number to a rational power, or sin, cos or tan of a
+    rational multiple of pi.  Anything else (log(2), sin(1), e, pi, a float) is not taken as algebraic,
+    so roots over QQbar refuse it as Sage does (Codex round-4 review of #13442: a list of transcendental
+    constants missed log and sin)."""
+    import operator as o
+    t = c._s
+    if t.startswith("n") or t.startswith("z"):
+        return True
+    op, a = c.operator(), c.operands()
+    if op is o.add or op is o.mul:
+        return all(_algebraic_constant(x) for x in a)
+    if op is o.pow:
+        return _algebraic_constant(a[0]) and a[1]._s.startswith("n")
+    if getattr(op, "__name__", None) in _ALGEBRAIC_TRIG and len(a) == 1:
+        return _rational_pi(a[0])
+    return False
+
+
+def _ring_roots(f, x, ring):
+    """The roots of the polynomial expression f in x in RR, CC or QQbar, or None when they can't be
+    computed there (the symbolic solve is used then)."""
+    import sage_all as sa
+    from _sage_qqbar import _polynomial_roots
+    coeffs = f.list(x)
+    try:
+        q = [sa.QQbar(c) for c in coeffs]
+    except (TypeError, ValueError, NotImplementedError, ArithmeticError):
+        if ring is sa.QQbar:
+            # (pi or RR(0.5) is not algebraic: Sage's TypeError, or its ValueError for e, not the
+            # symbolic root (Codex round-2 review of #13442); a coefficient that is provably algebraic
+            # but isn't convertible here, cos(pi/7), keeps the symbolic solve (Codex round-3 review),
+            # anything else is refused (log(2), sin(1): Codex round-4 review))
+            if not all(_algebraic_constant(c) for c in coeffs):
+                raise
+            return None
+        q = None
+    if q is not None:
+        re, im = [c.real() for c in q], [c.imag() for c in q]
+        if ring is sa.RR and any(im):
+            raise TypeError("unable to convert a non-real coefficient to a real number")
+        if all(c._is_rational() for c in re + im):
+            re, im = [c._q() for c in re], [c._q() for c in im]
+            if ring is sa.QQbar:
+                return _polynomial_roots(re, ring, im)
+            from _sage_matrix import numeric_roots
+            return numeric_roots(re, ring, im if any(im) else ())
+    if ring is sa.QQbar:
+        # (algebraic coefficients, sqrt(2): the exact roots of a linear or quadratic polynomial by the
+        # symbolic solve, as elements of QQbar; a higher degree keeps the symbolic solve, as before
+        # (Codex round-3 review: sqrt(2)*s^3 has the root 0 of multiplicity 3))
+        if len(coeffs) > 3:
+            return None
+        out = f.roots(x, multiplicities=True)
+        if sum(m for _, m in out) != len(coeffs) - 1:
+            raise NotImplementedError("roots in QQbar of a polynomial with non-rational algebraic "
+                                      "coefficients that the symbolic solve doesn't find")
+        try:
+            return [(sa.QQbar(r), m) for r, m in out]
+        except (TypeError, ValueError, NotImplementedError, ArithmeticError):
+            return None
+    # (other numeric coefficients, sqrt(2), pi, RR(0.5): as numbers of the field, as Sage)
+    try:
+        p = _ring_poly(f, x, ring)
+        if p is None:
+            p = sa.PolynomialRing(ring, "x")([ring(c) for c in coeffs])
+    except (TypeError, ValueError, NotImplementedError, ArithmeticError):
+        if ring is sa.RR:
+            raise TypeError("unable to convert a coefficient to a real number") from None
+        return None
+    return p.roots()
+
+
 class Expression:
     """An element of Sage's symbolic ring.
 
@@ -1452,10 +1572,23 @@ class Expression:
             ([(-1, 1), (1, 1)], [(-2, 1), (1, 2)])
         """
         x = x if x is not None else self.variables()[0]
+        if isinstance(x, str):
+            # (the variable by name, roots('s', ring=RR): its symbol (Codex round-3 review of #13442))
+            x = next((v for v in self.variables() if str(v) == x), None) or Expression(_sym_s(x))
         f = self.lhs() - self.rhs() if self.is_relational() else self
         if _call("is_zero", f._s)[0] == "1":
             # (the multiplicity loop differentiated 0 forever: CSOL-F12)
             raise ValueError("every value is a root of 0")
+        if ring is not None and f.is_polynomial(x):
+            import sage_all as sa
+            if ring is sa.RR or ring is sa.CC or ring is sa.QQbar:
+                # (a polynomial expression in the target ring, as Sage: RR and CC take the
+                # coefficients rounded to the field, so (x + I/10)^2 has two distinct CC roots, and
+                # sqrt(2) or pi as numbers; QQbar takes Gaussian rational coefficients exactly.
+                # Anything else keeps the symbolic solve below, as before (Codex review of #13442))
+                out = _ring_roots(f, x, ring)
+                if out is not None:
+                    return out if multiplicities else [r for r, _ in out]
         out = []
         sols = solve(f == 0, x)
         # roots are values: a family or a solution valid only under
