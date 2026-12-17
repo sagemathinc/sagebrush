@@ -21,6 +21,7 @@ import { INTR, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
+import { intDigits } from "./runtime/format";
 import { sourceText } from "./runtime/source-coding";
 
 const builtinNames = new Set(Object.keys(R.builtins));
@@ -566,7 +567,7 @@ R.loader.resourceNames = (dir: string): string[] | null => {
 // CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
 R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval") => {
   try {
-    return astValue(rawTree(src, filename, mode));
+    return astValue(rawTree(src, filename, mode, intDigits.max));
   } catch (e) {
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
@@ -1105,6 +1106,30 @@ export function optionalModuleNames(): string[] {
 /** This runtime's package set id, or null. */
 export function packageSetId(): string | null {
   return optional === null ? null : optional.plan.S;
+}
+// The optional packages (optional/<name>/sagebrush.json), by the top-level module each provides, for the hint after
+// an import no loader satisfied (#3719).  Written here, not read from optional/, which is no input of the core's
+// build; test/optional-hint.test.ts keeps it in step with the manifests.
+const OPTIONAL_PACKAGES: ReadonlyMap<string, string> = new Map([
+  ["PIL", "@sagebrush/pil"],
+  ["numba", "@sagebrush/numba"],
+  ["pandas", "@sagebrush/pandas"],
+  ["sklearn", "@sagebrush/sklearn"],
+  ["sklearn_datasets", "@sagebrush/sklearn-datasets"],
+  ["torch", "@sagebrush/torch"],
+]);
+/**
+ * The hint after a ModuleNotFoundError for `name` (its exception's .name), when `name` is the top-level module of an
+ * optional package this runtime's package set doesn't provide: which package it is, and `how` to load it (the
+ * host's own words).  A line ending in "\n", or null.  (.name is set only where no loader found the module, so a
+ * user's own module of the name still wins; a dotted name, a missing submodule, has no hint.)
+ */
+export function optionalPackageHint(name: unknown, how: string): string | null {
+  if (typeof name !== "string") return null;
+  const pkg = OPTIONAL_PACKAGES.get(name);
+  if (pkg === undefined || (optional !== null && optional.plan.modules.has(name))) return null;
+  const why = optional === null ? "no package set is loaded" : `the package set in use (${optional.plan.S.slice(0, 12)}) does not include it`;
+  return `'${name}' is in Sagebrush's optional package ${pkg}, and ${why}: ${how}.\n`;
 }
 // An ImportError for `name` if package `id` or any of its dependencies is one
 // no grade may use yet (src/pkgset.ts gradingExcluded); the caller has seen

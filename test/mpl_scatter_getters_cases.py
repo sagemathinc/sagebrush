@@ -479,6 +479,14 @@ kc.append(("mapped", ax.scatter([1, 2, 3], [1, 2, 3], c=[1, 2, 3])))
 fig.canvas.draw()
 for label, s in kc:
     print("kinds drawn", label, kinds(s))
+# a negative size: the points made, their sizes as given, the negative one not drawn (drawing warns, sqrt's)
+fig, ax = plt.subplots()
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    neg = ax.scatter([1, 2], [3, 4], s=[1, -1], color="r")
+    fig.canvas.draw()
+show("s negative", neg)
+show("s negative scalar", ax.scatter([1, 2], [3, 4], s=-1, color="b"))
 # a NumPy array of gray-level strings: colors one by one, not numbers
 fig, ax = plt.subplots()
 ga = ax.scatter([0, 1], [0, 1], c=np.array(["0.2", "0.8"]))

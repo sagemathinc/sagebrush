@@ -908,6 +908,8 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
     ew = 0.8 if ew is None else abs(ew)
     out = []
     many = isinstance(color, list)
+    if marker != "," and sizes is None and isinstance(r, (int, float)) and not math.isfinite(r):
+        return ""  # (markers of a NaN or infinite size: not drawn, as matplotlib draws none)
     edges = edge if isinstance(edge, list) else None
     plain = not many and edges is None and sizes is None and marker in (",", "o", ".", None, True, "circle", "s",
                                                                           "square")
@@ -963,6 +965,8 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
             if p is None:
                 continue
             rr = sizes[i] if sizes is not None else r
+            if marker != "," and isinstance(rr, (int, float)) and not math.isfinite(rr):
+                continue  # (a NaN or infinite size: not drawn)
             c = color[i % len(color)] if many else color
             if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
                 continue

@@ -27,7 +27,8 @@ and runs on a runtime library with MATLAB's semantics:
     case (the complex Schur form, the Bjorck-Hammarling square root, inverse scaling
     and squaring, Schur-Parlett), imported inside those built-ins' bodies on the first
     call, so it is in its own lazy chunk, matlab-matfun, not MATLAB mode's start;
-  - **lib/_matlab_data.py**: data analysis and signals (filter, conv2,
+  - **lib/_matlab_data.py** (lazy, its own chunk matlab-data: stubs in lib/_matlab.py
+    import it on the first call): data analysis and signals (filter, conv2,
     gradient, del2, detrend, cov, corrcoef, prctile, quantile and the
     moving statistics). The moving statistics' `'Endpoints'` value or
     `'fill'` supplies the nonexisting elements, which take part in each
