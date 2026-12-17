@@ -146,9 +146,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // (176,574 / 64,429: Dec 16 2026, PR #15106 (reactive notebooks numbered by position) on its merge with master ee55da45,
 //  f774eed970: 176,510 / 64,365 measured on the shipped build (bun web/build.ts on a VM; +15 / +106 over master's 176,495 /
 //  64,259 above), + 64)
-// (177,208 / 64,711: Dec 17 2026, PR #15106 (reactive notebooks numbered by position) merged with master 44abe8fe after
-//  #10220 above: master's cap 177,193 / 64,605 plus this PR's measured delta (+15 / +106 at ee55da45, above))
-const AGG_RAW = 177208, AGG_GZIP = 64711;
+// (177,310 / 64,661: Dec 17 2026, PR #15106 (reactive notebooks numbered by position) merged with master 0aa95005 after
+//  #10220 above: 177,246 / 64,597 measured by CI on the shipped build (checks job 154117439703), + 64)
+const AGG_RAW = 177310, AGG_GZIP = 64661;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
