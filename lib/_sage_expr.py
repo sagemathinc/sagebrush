@@ -7256,8 +7256,19 @@ def _generic(sols, eq, mults=None):
             continue
         params = list(s._params)
         keep, out_of = [], False
+        # (the root's own fresh variables, r1 of an arbitrary root: a
+        # condition on them, r1 != 1 at a pole, is the root's, never generic)
+        fresh = set(s.rhs()._names()) - set(eq._names()) - set(params)
         for c in s._conds:
             tag = c._op()[0]
+            if fresh and set(c._names()) & fresh:
+                t = _tri(c)
+                if t is False:
+                    out_of = True
+                    break
+                if t is None:
+                    keep.append(c)
+                continue
             if set(c._names()) & set(params):
                 if not _true_for_integers(c, params):
                     keep.append(c)   # (a family's own condition: n1 != 2)

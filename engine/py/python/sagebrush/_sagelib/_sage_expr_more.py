@@ -313,8 +313,10 @@ def _sage_kernel(eq, v, complete=False):
         if isinstance(s, Solution) and any(c._op()[0] == "rel:Eq" for c in s._conds):
             if all(_tri(c) is True for c in s._conds if c._op()[0] == "rel:Eq"):
                 s = Solution(s._s, [c for c in s._conds if c._op()[0] != "rel:Eq"], s._params)
-            else:
+            elif complete:
                 return None
+            else:
+                continue   # (principal answers, algorithm='maxima': the special branch is no principal root; nothing is decided)
         if str(s.lhs()) != str(t) or (isinstance(s, Solution) and (s._params or any(c._op()[0] != "rel:Ne" for c in s._conds))):
             return None
         roots.append(s.rhs())

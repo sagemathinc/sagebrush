@@ -1455,3 +1455,25 @@ def _c329():
     assume(a,'real')
     return solve(sin(x)*(b-SR('conjugate(b)'))==0,x)
 show("rfive329", _c329)
+def _c330():
+    return solve(1/(x-1)==a/(x-1),x)
+show("rsix330", _c330)
+def _c331():
+    return solve(a/x==0,x)
+show("rsix331", _c331)
+def _c332():
+    return solve(1/(x-1)==a/(x-1),x,algorithm='maxima')
+show("rsix332", _c332)
+def _c333():
+    return solve(1/(x-1)==a/(x-1),x,solution_dict=True)
+show("rsix333", _c333)
+def _c334():
+    assume(x>0)
+    return solve(1/(x-1)==a/(x-1),x)
+show("rsix334", _c334)
+def _c335():
+    return solve(a/x==0,x,algorithm='maxima')
+show("rsix335", _c335)
+def _c336():
+    return solve(a*sin(x)==b,x,algorithm='maxima')
+show("rsix336", _c336)
