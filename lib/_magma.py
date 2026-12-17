@@ -2017,33 +2017,26 @@ def _loop_iter(s):
                 break
 
 
-# The last few collections listed by _writable_in, most recent first: [its id, its writable ids]. A loop entered
-# again over the same collection (an inner loop, each pass of an outer one) reuses its list. An entry goes when a
-# write lands in place in one of its listed containers (_listed_write), the only way what it lists can change.
+# The last collection listed by _writable_in, as [its id, its writable ids], or nothing. A loop entered again over
+# the same collection (an inner loop, each pass of an outer one) reuses its list. It goes when a write lands in
+# place in one of its listed containers (_listed_write), the only way what it lists can change, and before another
+# collection is listed: no more than one listing is ever held, the one being made included.
 _LISTED = []
-_LISTED_MAX = 8
 
 
 def _listing(v):
-    """_writable_in(v), from _LISTED when v was listed and nothing listed in it has been written into since."""
+    """_writable_in(v), from _LISTED when v was the last collection listed and nothing listed in it has been written
+    into since."""
     # The runtime gives objects monotonically increasing ids (src/runtime/ops.ts). Holding v itself here
     # would keep whole temporary collections alive after their loops. Elsewhere ids may be reused.
     if _sys.implementation.name != "pyjs":
         return _writable_in(v)
     key = id(v)
-    for k, e in enumerate(_LISTED):
-        if e[0] == key:
-            if k:
-                _LISTED.insert(0, _LISTED.pop(k))
-            return e[1]
+    if _LISTED and _LISTED[0][0] == key:
+        return _LISTED[0][1]
+    _LISTED.clear()  # (before the new listing is made: one at a time)
     ids = _writable_in(v)
-    _LISTED.insert(0, [key, ids])
-    del _LISTED[_LISTED_MAX:]
-    # (and no more ids in all than one listing may hold: the oldest go first, the newest stays; a listing of a
-    # temporary collection, never looked up again, then holds no more than a budget's worth for long)
-    total = sum(len(e[1]) for e in _LISTED)
-    while len(_LISTED) > 1 and total > _WRITABLE_BUDGET:
-        total -= len(_LISTED.pop()[1])
+    _LISTED.append([key, ids])
     return ids
 
 

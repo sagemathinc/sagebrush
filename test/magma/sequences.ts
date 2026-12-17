@@ -176,17 +176,20 @@ test("a for loop takes its collection's value without copying it: a shared one i
   assert.equal(r.stdout, "start\n4096\n1000\n1 0\n<[ 1 ], 0>\n<0, [ 1 ]>\n90000\n<300, 1> <0, 0>\n90000\n90000\ndone\n", r.stdout + r.stderr);
 });
 
-test("successive loops over new collections keep no more listings than one budget's worth, in a small heap", () => {
+test("successive loops over new collections hold one listing at a time, in a small heap", () => {
   const { spawnSync } = require("node:child_process");
-  // Each batch loops over a new 15000-row collection and writes an accumulator, so each lists its rows. The
-  // listings of collections already gone are dropped, oldest first, past one budget's worth of ids in all.
-  const src = "n := [0]; for k in [1..6] do for row in [[[i,j] : j in [1..5]] : i in [1..15000]] do n[1] +:= #row; end for; print n[1]; end for;";
-  const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(180000) });
+  // Each batch loops over a new collection and writes an accumulator, so each lists its rows. Only the last listing
+  // is held, and it is dropped before the next is made: no more than one at any time.
+  const src = [
+    "n := [0]; for k in [1..6] do for row in [[[i,j] : j in [1..5]] : i in [1..15000]] do n[1] +:= #row; end for; print n[1]; end for;",
+    "n := [0]; for k in [1..4] do for row in [[[i,j] : j in [1..10]] : i in [1..8100]] do n[1] +:= #row; end for; print n[1]; end for;",
+  ].join("\n");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(240000) });
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
-  assert.equal(r.stdout, "75000\n150000\n225000\n300000\n375000\n450000\n", r.stdout + r.stderr);
+  assert.equal(r.stdout, "75000\n150000\n225000\n300000\n375000\n450000\n81000\n162000\n243000\n324000\n", r.stdout + r.stderr);
 });
 
-test("loop listings keep whole levels and evict the least recently used listing only past the total allowance", () => {
+test("loop listings keep whole levels, and only the last collection listed is kept", () => {
   const { spawnSync } = require("node:child_process");
   // The tuple counts once towards the walk but is never writable. Its children fit together or neither does.
   const py = [
@@ -198,12 +201,11 @@ test("loop listings keep whole levels and evict the least recently used listing 
     "print(m._writable_in(rows) == {id(rows)})",
     "m._WRITABLE_BUDGET = 4",
     "print(m._listing(rows) == {id(rows), id(a), id(b)})",
-    "x, y = m.MSeq([3]), m.MSeq([4])",
+    "first = m._listing(rows)",
+    "print(m._listing(rows) is first)",
+    "x = m.MSeq([3])",
     "m._listing(x)",
-    "print([e[0] for e in m._LISTED] == [id(x), id(rows)])",
-    "m._listing(rows)",
-    "m._listing(y)",
-    "print([e[0] for e in m._LISTED] == [id(y), id(rows)])",
+    "print([e[0] for e in m._LISTED] == [id(x)])",
   ].join("\n");
   const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
