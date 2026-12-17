@@ -4129,10 +4129,15 @@ class Axes:
         alpha = check_alpha(alpha)
         if alpha is not None:
             col, colors = _opaque(col), colors and [None if v is None else _opaque(v) for v in colors]
+        # (a negative size is kept as given (get_sizes) but its point not drawn: its radius NaN, as numpy's sqrt
+        # gives matplotlib)
+        def rad(v):
+            v = float(v)
+            return math.sqrt(v) * PT / 2 if v >= 0 else math.nan
         sizes = None
         if s is not None and not isinstance(s, (int, float)):
-            sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
-        r = math.sqrt(36 if s is None or sizes is not None else float(s)) * PT / 2
+            sizes = [rad(v) for v in _list(s)]
+        r = rad(36 if s is None or sizes is not None else s)
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
                    label=label, edgecolor=_scatter_edge(edgecolors, alpha, n),
                    linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
@@ -5688,9 +5693,10 @@ class Axes:
 
     get_fc = get_facecolor
 
-    def set_title(self, s, fontsize=None, **kw):
+    def set_title(self, label, fontsize=None, **kw):
         # (the title at loc, rcParams['axes.titlelocation'] by default, kept for get_title; None is '', as
-        # matplotlib's Text)
+        # matplotlib's Text; label= by keyword too, as matplotlib's first parameter)
+        s = label
         loc = kw.pop("loc", None)
         loc = rcParams["axes.titlelocation"] if loc is None else loc
         loc = _check_title_loc(loc)
@@ -5698,6 +5704,9 @@ class Axes:
         # (in the options, so clearing the Axes clears them)
         self._opts.setdefault("_titles", {})[loc] = s
         self._opts["title"] = s
+        if "s" in kw:
+            # (s= is not a Text property: matplotlib's error after the title is set, not a second value for the text)
+            raise AttributeError("Text.set() got an unexpected keyword argument 's'")
         size = kw.get("size", (fontsize or {}).get("fontsize") if isinstance(fontsize, dict) else fontsize)
         self._opts["title_size"] = _size_px(size, 12) if size is not None else _rc_size("axes.titlesize", "large")
         # (the title's distance from the Axes, in points, as matplotlib's pad=; tight_layout measures it)
@@ -5708,8 +5717,11 @@ class Axes:
         """the title at loc ('left', 'center' or 'right'), '' when none was set there, as matplotlib's"""
         return self._opts.get("_titles", {}).get(_check_title_loc(loc), "")
 
-    def set_xlabel(self, s, fontsize=None, **kw):
-        self._opts["xlabel"] = "" if s is None else str(s)
+    def set_xlabel(self, xlabel, fontsize=None, **kw):
+        self._opts["xlabel"] = "" if xlabel is None else str(xlabel)
+        if "s" in kw:
+            # (s= is not a Text property: matplotlib's error after the label is set, not a second value for the text)
+            raise AttributeError("'Text' object has no property 's'")
         if (fontsize or kw.get("size")) is not None:
             self._opts["label_size"] = self._opts["_xlabel_size"] = _size_px(fontsize or kw.get("size"), 10)
 
@@ -5719,8 +5731,11 @@ class Axes:
     def get_ylabel(self):
         return self._opts.get("ylabel", "")
 
-    def set_ylabel(self, s, fontsize=None, labelpad=None, **kw):
-        self._opts["ylabel"] = "" if s is None else str(s)
+    def set_ylabel(self, ylabel, fontsize=None, labelpad=None, **kw):
+        self._opts["ylabel"] = "" if ylabel is None else str(ylabel)
+        if "s" in kw:
+            # (s= is not a Text property: matplotlib's error after the label is set, not a second value for the text)
+            raise AttributeError("'Text' object has no property 's'")
         if (fontsize or kw.get("size")) is not None:
             self._opts["label_size"] = self._opts["_ylabel_size"] = _size_px(fontsize or kw.get("size"), 10)
         if labelpad is not None:
