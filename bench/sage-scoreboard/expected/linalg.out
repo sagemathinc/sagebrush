@@ -91,3 +91,47 @@ mat-lu-qq	([0 1]\n[1 0], [1 0]\n[0 1], [2 3]\n[0 1])
 mat-smith-form	[2 0]\n[0 4]
 mat-elementary-divisors	[2, 2, 12]
 mat-hermite-form	[1 1 2]\n[0 3 3]
+mat-gf-det-inverse	(3, [2 5 6]\n[1 5 2]\n[6 2 6])
+mat-gf-solve	(4, 0, 2)
+mat-gf-rank-echelon	(2, [1 0 1 1]\n[0 1 1 0]\n[0 0 0 0])
+mat-gf-charpoly-factor	(x + 3) * (x^2 + 2*x + 3)
+mat-gf-power	[1 1]\n[0 1]
+mat-gf-kernel	Vector space of degree 3 and dimension 1 over Finite Field of size 3\nBasis matrix:\n[1 1 2]
+mat-hadamard-elementwise	[ 1  4]\n[ 9 16]
+mat-commutator	[-1 -3]\n[ 3  1]
+mat-scalar-add	[6 2]\n[3 9]
+mat-negation	[-1  2]\n[-3  0]
+mat-kronecker	[0 1|0 2]\n[1 0|2 0]\n[---+---]\n[0 3|0 4]\n[3 0|4 0]
+mat-augment-stack	([1 2 5]\n[3 4 6], [1 2]\n[3 4]\n[7 8])
+mat-columns-rows	([(0, 1, 2), (3, 4, 5)], [(0, 3), (1, 4), (2, 5)])
+mat-apply-map	[ 1  4]\n[ 9 16]
+vec-arith	((2, 4, 6), (2, 4, 6), (0, 1, 2), 14)
+vec-pairwise-product	(4, 10, 18)
+mat-det-zz-4x4	5
+mat-det-identity-large	1
+mat-adjugate	[ 4 -2]\n[-3  1]
+mat-minors	[-3, -6, -3, -6, -11, -4, -3, -2, 2]
+mat-rank-rectangular	1
+mat-nullity-left	2
+mat-echelon-rational-entries	[1 0]\n[0 1]
+mat-rref-zero-rows	[1 2 3]\n[0 0 0]\n[0 0 0]
+mat-inverse-3x3-qq	[ 1/5  3/5 -1/5]\n[-1/5  2/5  1/5]\n[ 3/5 -6/5  2/5]
+mat-inverse-check	True
+mat-solve-many-rhs	[1 2 3]\n[1 1 1]
+mat-solve-zz-integral	(2, 1)
+mat-kernel-basis-matrix	[ 1 -2  1]
+mat-kernel-dimension	3
+mat-image-dimension	2
+mat-charpoly-companion	[ 0  0 -1]\n[ 1  0  0]\n[ 0  1 -2]
+mat-trace-power	11
+mat-eigenvalues-symmetric	[3, 1]
+mat-eigenvectors-left	[(3, [\n(1, 1)\n], 1), (2, [\n(1, 0)\n], 1)]
+mat-eigenvalues-rdf-symmetric	[1.0, 3.0]
+mat-diagonalization	([3 0]\n[0 1], [ 1  1]\n[ 1 -1])
+mat-is-diagonal-triangular	(True, False)
+mat-is-one-is-scalar	(True, True)
+mat-is-skew-symmetric	True
+mat-cholesky-qq	[                 2                  0]\n[                 1 1.414213562373095?]
+mat-qr-rdf	(2, 2)
+mat-norm-frobenius	5.0
+vec-norms	(5, 7, 4)

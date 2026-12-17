@@ -386,3 +386,169 @@ I = R.ideal([a - 1, b - 2])
 #@ multivariate mpoly-reduce
 R.<a,b> = QQ[]
 (a^3 + b).reduce([a^2 - b])
+
+#@ gf-poly poly-gf-gcd-lcm
+R.<x> = GF(5)[]
+(gcd(x^3 - 1, x^2 - 1), lcm(x + 1, x^2 - 1))
+
+#@ gf-poly poly-gf-quo-rem
+R.<x> = GF(7)[]
+(x^5 + 3*x + 2).quo_rem(x^2 + 1)
+
+#@ gf-poly poly-gf-irreducible-count
+R.<x> = GF(2)[]
+len([f for f in R.polynomials(of_degree=4) if f.is_irreducible()])
+
+#@ gf-poly poly-gf-roots-multiplicity
+R.<x> = GF(3)[]
+((x - 1)^3 * (x + 1)).roots()
+
+#@ gf-poly poly-gf-derivative-char-p
+R.<x> = GF(3)[]
+(x^6 + x^3 + 1).derivative()
+
+#@ gf-poly poly-gf-monic-inverse
+R.<x> = GF(11)[]
+(3*x^2 + 5).monic()
+
+#@ nf-poly poly-nf-roots
+K.<a> = NumberField(x^2 - 2)
+R.<t> = K[]
+(t^2 - 2).roots()
+
+#@ nf-poly poly-nf-factor
+K.<a> = NumberField(x^2 + 1)
+R.<t> = K[]
+(t^2 + 1).factor()
+
+#@ nf-poly poly-nf-gcd
+K.<a> = NumberField(x^2 - 3)
+R.<t> = K[]
+gcd(t^2 - 3, t - a)
+
+#@ construct poly-from-roots
+R.<x> = QQ[]
+prod(x - r for r in [1, 2, 3])
+
+#@ construct poly-cyclotomic
+R.<x> = ZZ[]
+R.cyclotomic_polynomial(12)
+
+#@ construct poly-random-free-lagrange
+R = PolynomialRing(QQ, 'x')
+R.lagrange_polynomial([(0, 1), (1, 2), (2, 5)])
+
+#@ arithmetic poly-power-mod
+R.<x> = QQ[]
+(x^10) % (x^2 + 1)
+
+#@ arithmetic poly-mod-ideal
+R.<x> = QQ[]
+S = R.quotient(x^2 + 1, 'i')
+S.gen()^2
+
+#@ arithmetic poly-compose-variable
+R.<x> = QQ[]
+(x^2 + x)(x + 1)
+
+#@ arithmetic poly-evaluate-list
+R.<x> = ZZ[]
+[(x^2 - 2*x)(k) for k in [-1, 0, 3]]
+
+#@ arithmetic poly-mul-mixed-rings
+R.<x> = ZZ[]
+S.<y> = QQ[]
+(x + 1) * (1/2)
+
+#@ factor poly-factor-content-negative
+R.<x> = ZZ[]
+(-2*x^2 + 2).factor()
+
+#@ factor poly-factor-degree-2-gf
+R.<x> = GF(13)[]
+(x^2 + 1).factor()
+
+#@ factor poly-factor-large-integer-coeffs
+R.<x> = ZZ[]
+(x^2 - 1000001*x + 1000000).factor()
+
+#@ factor poly-factor-unit
+R.<x> = QQ[]
+R(5).factor()
+
+#@ roots poly-roots-cubic-qqbar
+R.<x> = QQ[]
+(x^3 - 2).roots(QQbar)
+
+#@ roots poly-roots-multiple-rr
+R.<x> = QQ[]
+((x - 1)^2 * (x^2 - 2)).roots(RR)
+
+#@ roots poly-roots-zz-ring
+R.<x> = QQ[]
+(2*x^2 - x - 1).roots(ZZ)
+
+#@ roots poly-real-roots
+R.<x> = QQ[]
+(x^3 - x).real_roots()
+
+#@ roots poly-complex-roots
+R.<x> = QQ[]
+(x^2 + 1).complex_roots()
+
+#@ misc poly-valuation
+R.<x> = QQ[]
+(x^5 + x^3).valuation()
+
+#@ misc poly-padded-list
+R.<x> = ZZ[]
+(x^2 + 1).padded_list(5)
+
+#@ misc poly-constant-coefficient
+R.<x> = QQ[]
+(3*x^4 - 2*x + 7).constant_coefficient()
+
+#@ misc poly-number-of-terms
+R.<x> = ZZ[]
+(x^10 + x^5 + 1).number_of_terms()
+
+#@ misc poly-is-square
+R.<x> = QQ[]
+((x + 1)^2).is_square(), (x^2 + 1).is_square()
+
+#@ misc poly-sqrt
+R.<x> = QQ[]
+(x^2 + 2*x + 1).sqrt()
+
+#@ misc poly-nth-root
+R.<x> = QQ[]
+((x - 1)^3).nth_root(3)
+
+#@ misc poly-hash-dict-key
+R.<x> = QQ[]
+d = {x^2: 'a', x + 1: 'b'}
+d[x^2]
+
+#@ misc poly-sorting
+R.<x> = QQ[]
+sorted([x^2, x, R(3), x^3 - 1])
+
+#@ multivariate mpoly-lex-groebner-elimination
+R.<a,b,c> = PolynomialRing(QQ, order='lex')
+R.ideal([a + b + c - 1, a - b, b - c]).groebner_basis()
+
+#@ multivariate mpoly-variety
+R.<a,b> = QQ[]
+sorted(R.ideal([a^2 - 1, b - a]).variety(), key=str)
+
+#@ multivariate mpoly-resultant
+R.<a,b> = QQ[]
+(a^2 + b^2 - 1).resultant(a - b, a)
+
+#@ multivariate mpoly-total-degree
+R.<a,b,c> = ZZ[]
+(a^2*b + c^4 - a*b*c).total_degree()
+
+#@ multivariate mpoly-coefficient
+R.<a,b> = QQ[]
+(3*a^2*b + 5*a*b - b).coefficient({a: 1})

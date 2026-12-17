@@ -92,3 +92,43 @@ mpoly-gf	a^3 + b^3
 mpoly-ideal-groebner	[b^2 - 1/2, a - b]
 mpoly-ideal-membership	True
 mpoly-reduce	a*b + b
+poly-gf-gcd-lcm	(x + 4, x^2 + 4)
+poly-gf-quo-rem	(x^3 + 6*x, 4*x + 2)
+poly-gf-irreducible-count	3
+poly-gf-roots-multiplicity	[(2, 1), (1, 3)]
+poly-gf-derivative-char-p	0
+poly-gf-monic-inverse	x^2 + 9
+poly-nf-roots	[(a, 1), (-a, 1)]
+poly-nf-factor	(t - a) * (t + a)
+poly-nf-gcd	t - a
+poly-from-roots	x^3 - 6*x^2 + 11*x - 6
+poly-cyclotomic	x^4 - x^2 + 1
+poly-random-free-lagrange	x^2 + 1
+poly-power-mod	-1
+poly-mod-ideal	-1
+poly-compose-variable	x^2 + 3*x + 2
+poly-evaluate-list	[3, 0, 3]
+poly-mul-mixed-rings	1/2*x + 1/2
+poly-factor-content-negative	(-1) * 2 * (x - 1) * (x + 1)
+poly-factor-degree-2-gf	(x + 5) * (x + 8)
+poly-factor-large-integer-coeffs	(x - 1000000) * (x - 1)
+poly-factor-unit	5
+poly-roots-cubic-qqbar	[(1.259921049894873?, 1), (-0.6299605249474365? - 1.091123635971722?*I, 1), (-0.6299605249474365? + 1.091123635971722?*I, 1)]
+poly-roots-multiple-rr	[(-1.41421356237310, 1), (1.00000000000000, 2), (1.41421356237310, 1)]
+poly-roots-zz-ring	[(1, 1)]
+poly-real-roots	[-1.00000000000000, 0.000000000000000, 1.00000000000000]
+poly-complex-roots	[-1.00000000000000*I, 1.00000000000000*I]
+poly-valuation	3
+poly-padded-list	[1, 0, 1, 0, 0]
+poly-constant-coefficient	7
+poly-number-of-terms	3
+poly-is-square	(True, False)
+poly-sqrt	x + 1
+poly-nth-root	x - 1
+poly-hash-dict-key	'a'
+poly-sorting	[3, x, x^2, x^3 - 1]
+mpoly-lex-groebner-elimination	[a - 1/3, b - 1/3, c - 1/3]
+mpoly-variety	[{b: -1, a: -1}, {b: 1, a: 1}]
+mpoly-resultant	2*b^2 - 1
+mpoly-total-degree	4
+mpoly-coefficient	5*b
