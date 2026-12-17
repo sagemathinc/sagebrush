@@ -69,14 +69,14 @@ function previewCounts(html) {
     displays: count(html, /class="dmath\b/g),
     captions: count(html, /class="caption\b/g),
     items: count(html, /<li\b(?![^>]*id="bib-)/g),
-    frames: count(html, /class="[^"]*\bframe\b/g),
+    frames: count(html, /<section [^>]*data-frame="/g),
     tikz: count(html, /class="tikz\b/g),
     graphics: count(html, /<img\b/g),
   };
 }
 
 async function one(d) {
-  const src = join(CACHE, d.name.replace("/", "_") + /v\d+$/.exec(d.archive.url)[0]);
+  const src = join(CACHE, d.dir ?? d.name.replace("/", "_") + /v\d+$/.exec(d.archive.url)[0]);
   const r = { id: d.id, name: d.name, field: d.field, cls: d.cls, tags: d.tags };
   if (!existsSync(src)) return { ...r, error: "not in the cache (run corpus-build.mjs)" };
   const tmp = mkdtempSync(join(tmpdir(), "sb-score-"));
