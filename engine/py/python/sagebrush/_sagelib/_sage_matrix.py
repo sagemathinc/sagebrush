@@ -5441,7 +5441,11 @@ class ComplexNumber(complex):
             if c is not None:
                 return complex.__eq__(self, c)
             # (the relation in Sage's order, this number first: SR's reflected == would put o first)
-            return _sa().SR(self) == o
+            relation = _sa().SR(self) == o
+            # Keep the original CC key for certified comparisons, as
+            # Expression._rel does when the operands are reversed.
+            relation._sides = self, o
+            return relation
         return complex.__eq__(self, o)
 
     def __abs__(self):
@@ -5462,7 +5466,9 @@ class ComplexNumber(complex):
         r = self.__eq__(o)
         if type(r).__name__ == "Expression":
             # (a relation: CC(2) != pi is 2.00000000000000 != pi)
-            return _sa().SR(self) != o
+            relation = _sa().SR(self) != o
+            relation._sides = self, o
+            return relation
         return r if r is NotImplemented else not r
 
     __hash__ = complex.__hash__
