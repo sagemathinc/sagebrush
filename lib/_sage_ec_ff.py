@@ -949,6 +949,7 @@ def _complement(C, l, P, R, a, b):
 
 
 _COORD_WORK_CAP = 1 << 22
+_COORD_TABLE_CAP = 1 << 18  # baby-step table entries (memory)
 
 
 def _point_key(P):
@@ -1171,8 +1172,8 @@ class _EmbeddedGroup:
         d = [int(v) for v in self._inv]
         big = gens[-1]
         m = _m.isqrt(d[-1]) + 1
-        if m * (d[0] if len(d) == 2 else 1) > _COORD_WORK_CAP:
-            raise NotImplementedError("abelian_group coordinates: the group is too large for this search (work cap %d)" % _COORD_WORK_CAP)
+        if m > _COORD_TABLE_CAP or m * (d[0] if len(d) == 2 else 1) > _COORD_WORK_CAP:
+            raise NotImplementedError("abelian_group coordinates: the group is too large for this search (table cap %d, work cap %d)" % (_COORD_TABLE_CAP, _COORD_WORK_CAP))
         baby = {}
         T = self._E(0)
         for j in range(m):

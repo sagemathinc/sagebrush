@@ -64,10 +64,10 @@
   "owner": "elliptic curves/modular arithmetic",
   "reason": "abelian_group over GF(p): no Weil-pairing certificate of Z/d1 x Z/d2 among the first 4096 points taken in order of x (each certificate point is found with probability at least about 1/2 per point, so this is not met in practice); refuses rather than walk all p points, never a guessed structure"
  },
- "lib/_sage_ec_ff.py :: _EmbeddedGroup._coordinates :: raise NotImplementedError(\"abelian_group coordinates: the group is too large for this search (work cap %d)\" % _COORD_WORK_CAP) #0": {
+ "lib/_sage_ec_ff.py :: _EmbeddedGroup._coordinates :: raise NotImplementedError(\"abelian_group coordinates: the group is too large for this search (table cap %d, work cap %d)\" % (_COORD_TABLE_CAP, _COORD_WORK_CAP)) #0": {
   "class": "coverage",
   "owner": "elliptic curves/modular arithmetic",
-  "reason": "coordinates of a point on the abelian_group generators by baby-step giant-step: past 2^22 baby steps times the smaller invariant (groups far beyond q ~ 10^12) it refuses rather than run a long search; group structure, generators and arithmetic on their multiples need no search"
+  "reason": "coordinates on the abelian_group generators by baby-step giant-step refuse past 2^18 baby-table entries or 2^22 steps times the smaller invariant, rather than allocate or search at length; structure, generators and their arithmetic need no search"
  },
  "lib/_sage_ec_ff.py :: _ExtensionCurve.abelian_group :: raise NotImplementedError(\"abelian_group over extension fields supports q <= 4096\") #0": {
   "class": "coverage",
