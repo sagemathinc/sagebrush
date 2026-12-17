@@ -17,6 +17,7 @@
 // becomes "diskChanged" and the page asks (S3).  A version is compared only for equality: size, mtime and inode.
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { accountOf, HistoryRecorder } from "./history-recorder.js";
+import { InputJournal } from "./input-journal.js";
 import { placeholderShape, RECOVERY_KEEP_MS } from "./drafts.js";
 
 /** Sagebrush's own limit on a notebook it opens from a project (the service reads any size). */
@@ -112,7 +113,7 @@ export class CocalcProjectStore {
   }
 
   // The page opens TimeTravel asynchronously. A switch or sign-out can win that race.
-  attachHistory(ready) {
+  attachHistory(ready, root) {
     if (!this.writes || this.closed) return;
     this.detachHistory();
     this.historyReady = ready;
@@ -124,12 +125,30 @@ export class CocalcProjectStore {
         onNotice: (notice) => { if (this.recorder === recorder) this.historyStatus?.(true, notice); },
       });
       this.recorder = recorder;
+      // History can finish opening during a lapse. Start with the notice
+      // once this notebook is writable, including on a later reconnect.
+      if (root) {
+        if (recorder.writable()) recorder.input = new InputJournal(recorder, root);
+        this.offInput = this.onState(() => {
+          const active = recorder.writable();
+          if (active === !!recorder.input) return;
+          if (active) {
+            recorder.input = new InputJournal(recorder, root);
+            this.historyStatus?.(true, recorder.notice);
+          } else {
+            recorder.input.flush();
+            recorder.input.close();
+            recorder.input = null;
+          }
+        });
+      }
       this.historyStatus?.(true);
     }).catch(() => {});
   }
   detachHistory() {
     this.historyReady = null;
     // A switch never waits for the background seal.
+    this.offInput?.(); this.offInput = null;
     this.recorder?.retire();
     this.recorder = null;
     this.historyStatus?.(false);
@@ -146,7 +165,7 @@ export class CocalcProjectStore {
     let timer, recorder;
     const deadline = (ms) => new Promise((_, reject) => { timer = this.env.setTimeout(reject, ms); });
     try {
-      // Discard spends one short allowance on both opening and sealing history.
+      // Opening history, waiting for the notebook and sealing share one discard deadline.
       let timeout = deadline((strict ? this.env.historyReadyMs : this.env.historyDiscardMs) ?? 3000);
       await Promise.race([this.historyReady, timeout]);
       recorder = this.recorder;
@@ -154,6 +173,10 @@ export class CocalcProjectStore {
       if (strict) {
         this.env.clearTimeout(timer);
         timeout = deadline(this.env.historySealMs ?? 10_000);
+      } else if (this.pending || this.inflight) {
+        if (!recorder.writable()) return;
+        await recorder.waitForSave(timeout);
+        if (!recorder.writable() || this.pending || this.inflight) return;
       }
       await Promise.race([recorder.seal(), timeout]);
     } catch { return unsaved(); }
@@ -1119,6 +1142,9 @@ export class CocalcProjectStore {
     if (this.asking) {
       let d = null;
       try { d = fromFile(this.name, text); } catch {}
+      if (d && text !== this.lastDisk?.text && text !== this.inflight?.text) {
+        this.recorder?.input?.outside(this.lastDisk?.text ?? this.diskText, text);
+      }
       if (text === this.diskText) this.diskKey = key;
       this.lastDisk = { text, key, sha256, doc: d };
       if (this.asking === "diskChanged") this.askProblem = "This file changed on disk again.";
@@ -1134,6 +1160,7 @@ export class CocalcProjectStore {
       // (never a silent reload of a file that isn't a notebook any more; M2's dialog offers Overwrite or a copy)
       return this.ask("diskChanged", "The file on disk can't be read as a notebook (changed in another program?).", { text, key, sha256, doc: null });
     }
+    this.recorder?.input?.outside(this.diskText, text);
     const hostChanged = this.hostChanged || (this.readPlacement !== null && this.placement() !== this.readPlacement);
     if (!this.hasUnsaved() && !hostChanged) {
       this.diskText = text; this.diskKey = key; this.diskSha = sha256; this.readPlacement = this.placement(); this.wrote = false;
