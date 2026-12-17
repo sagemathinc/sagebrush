@@ -222,20 +222,20 @@ test("deopts: an int past 2**53, exceptions, stores and draws undone, other type
   const out = py(DEOPT).trim().split("\n");
   assert.deepEqual(out, [
     "small 3486784401 (1, 0, 0)",
-    // (3**40 > 2**53: handed back, the Python run's exact int)
-    "big 12157665459056928801 (1, 1, 1)",
+    // (3**40 > 2**53: compiled to the Python run's exact int)
+    "big 12157665459056928801 (2, 0, 0)",
     // (the store and the draw undone, then the Python run's: its store, its one draw, its IndexError)
     "fail IndexError: index 5 is out of bounds for axis 0 with size 3 (0, 1, 1)",
     "after [99.0, 0.0, 0.0] 235",
     "plain [99.0, 0.0, 0.0] 235",
-    // (stores and draws made in a loop before the overflow: all undone, then done once by the Python run)
-    "late 1208925819614629174706176 (0, 1, 1)",
+    // (stores and draws made in a loop before the overflow: each performed once)
+    "late 1208925819614629174706176 (1, 0, 0)",
     "after [99.0, 78.0, 61.0, 16.0] 73",
     "plain [99.0, 78.0, 61.0, 16.0] 73",
-    // (each element bumped once: the compiled pass's stores undone, logged (10) or copied past the log's bound (100000))
-    "bump 12157665459056928801 (0, 1, 1)",
+    // (each element bumped once: log entries retained, logged (10) or copied past the log's bound (100000))
+    "bump 12157665459056928801 (1, 0, 0)",
     "bumped once 1.0 1.0",
-    "bump 12157665459056928801 (0, 2, 2)",
+    "bump 12157665459056928801 (2, 0, 0)",
     "bumped once 1.0 1.0",
     "div ZeroDivisionError: division by zero (0, 1, 1)",
     "idiv ZeroDivisionError: division by zero (0, 2, 2)",
@@ -317,4 +317,29 @@ v, x = scan(a, (1, 4), None)
 v[-1, 0] = 42
 print(a.tolist(), x, _njit.stats(scan))
 `).trim(), "[[0, 42, 4], [3, 4, 5]] None (1, 0, 0)");
+});
+
+test("overflow resumes at the original operands, preserves stores and reboxes small results", () => {
+  assert.deepEqual(py(`
+import numpy as np, _njit
+@_njit.dispatcher
+def f(a, x, n):
+    for i in range(n):
+        a[0] += 1
+        x = x * 3 + 1
+    return x, x // -7, x % -7, x - x, x ** 2
+a = np.zeros(1)
+for x in (1, 2**53 - 1, -2**53):
+    r = f(a, x, 4)
+    print(r == f.py_func(np.zeros(1), x, 4), type(r[3]).__name__, a[0], _njit.stats(f), _njit.bigints(f) > 0)
+@_njit.dispatcher
+def power(x, y):
+    return x ** y
+print(power(2, -1), power(3, 40), _njit.stats(power))
+`).trim().split("\n"), [
+    "True int 4.0 (1, 0, 0) False",
+    "True int 8.0 (2, 0, 0) True",
+    "True int 12.0 (3, 0, 0) True",
+    "0.5 12157665459056928801 (2, 0, 0)",
+  ]);
 });
