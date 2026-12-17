@@ -53,3 +53,5 @@ named-shape ('DataFrame', (0, 1))
 inference-value [0, 0]
 column-calls ([0, 0], [2])
 row-calls ([0, 0], [2, 2])
+masked-after-enlarging 'NaT' (['2024-01-01 00:00:00', 'NaT'], [1.0, 9.0])
+masked-after-enlarging '' (['2024-01-01 00:00:00', 'NaT'], [1.0, 9.0])

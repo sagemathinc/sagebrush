@@ -44,3 +44,13 @@ def calls(axis):
     return seen,out.tolist()
 show('column-calls',lambda:calls(0))
 show('row-calls',lambda:calls(1))
+
+# (a Series enlarged at a missing label of a DatetimeIndex, then set through a mask: the aligned values keep that label)
+def masked_after_enlarging(lab):
+    s=pd.Series([1.0],index=pd.DatetimeIndex(['2024-01-01']))
+    s.loc[lab]=-9.0
+    m=s<0
+    s[m]=-s[m]
+    return [str(v) for v in s.index.tolist()],s.tolist()
+for lab in ('NaT', ''):
+    show('masked-after-enlarging '+repr(lab),lambda:masked_after_enlarging(lab))
