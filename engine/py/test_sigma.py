@@ -11,9 +11,12 @@
   limit, answers: sigma(2, 2^29) >> 2^29 is 1, as in Sage 10.10.
 
     python engine/py/test_sigma.py
+    node dist/src/cli.js engine/py/test_sigma.py
 """
-import sagebrush
-import sagebrush.sage  # noqa: F401  (the Sage layer's names: sage_all)
+try:
+    import sagebrush.sage  # noqa: F401  (the native wheel: the Sage layer's names)
+except ImportError:
+    pass  # (pyjs, through the CLI: node dist/src/cli.js engine/py/test_sigma.py)
 import sage_all as S
 
 Integer = S.Integer
