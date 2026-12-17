@@ -1149,8 +1149,17 @@ class _CuspsSet:
 class _ManinSymbol:
     """A Manin symbol [X^i Y^(k-2-i), (c, d)], printed as Sage prints it."""
 
-    def __init__(self, i, c, d, k):
+    def __init__(self, i, c, d, k, frozen=False):
         self.i, self.u, self.v, self._k = i, c, d, k
+        # (the symbols of a space's cached basis are frozen, so changing one
+        # cannot change the space; manin_symbols_basis() hands out fresh,
+        # mutable copies, as Sage does)
+        self.__dict__["_frozen"] = frozen
+
+    def __setattr__(self, name, value):
+        if self.__dict__.get("_frozen"):
+            raise AttributeError("the symbols of a space's basis are immutable; use manin_symbols_basis() for copies")
+        object.__setattr__(self, name, value)
 
     def __repr__(self):
         if self._k == 2:
@@ -1520,7 +1529,7 @@ class ModularSymbolsMethods:
         b = self.__dict__.get("_basis_syms")
         if b is None:
             sp = self._exact()
-            b = self._basis_syms = tuple(_ManinSymbol(i, c, d, self._k) for i, (c, d) in sp.basis)
+            b = self._basis_syms = tuple(_ManinSymbol(i, c, d, self._k, True) for i, (c, d) in sp.basis)
         return b
 
     def manin_symbols_basis(self):
@@ -1530,8 +1539,15 @@ class ModularSymbolsMethods:
 
             sage: ModularSymbols(11, 2, sign=-1).manin_symbols_basis()
             [(1,8)]
+
+        The symbols are fresh copies: changing one leaves the space as it
+        was, as in Sage::
+
+            sage: m = ModularSymbols(11); s = m.manin_symbols_basis()[0]; s.u = 2
+            sage: s, m.basis(), m.manin_symbols_basis()
+            ((2,0), ((1,0), (1,8), (1,9)), [(1,0), (1,8), (1,9)])
         """
-        return list(self.basis())
+        return [_ManinSymbol(x.i, x.u, x.v, x._k) for x in self.basis()]
 
     def sturm_bound(self):
         """The Sturm bound of the space: ceil(k index / 12).
