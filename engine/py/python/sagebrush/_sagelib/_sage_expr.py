@@ -383,25 +383,29 @@ def _infinite_relation(kind, a, b):
 
 
 def _costly_const(v, _limit=200):
-    """Whether deciding the constant v's sign could expand it: a power with
-    an integer exponent above 12 inside it (the whole power is handled by
+    """Whether deciding the constant v's sign could expand it: powers with
+    integer exponents whose product along a path is above 12 inside it (the whole power is handled by
     its base), or more than _limit nodes; _nonzero_proved leaves it
     undecided rather than wait (1 + (pi + 1/3)^2000, ((1 + cos(1/3) +
     I*sin(1/3))^20 - 1: const_sign's fallback simplifies them in full)."""
     if len(v._s) > 20 * _limit:
         return True
-    todo, seen = [v._s], 0
+    todo, seen = [(v._s, 1)], 0
     while todo:
-        s = todo.pop()
+        s, deg = todo.pop()
         seen += 1
         if seen > _limit:
             return True
         op = _call("operator", s)
         if op[0] == "pow":
             m = _re.match(r"^n-?([0-9]+)/1;$", op[2])
-            if m and int(m.group(1)) > 12:
-                return True
-        todo.extend(t for t in op[1:] if isinstance(t, str) and t)
+            if m:
+                # (the exponents multiply along a path: ((a^12 + 1)^12 + 1)^12
+                # expands to degree 1728)
+                deg *= max(int(m.group(1)), 1)
+                if deg > 12:
+                    return True
+        todo.extend((t, deg) for t in op[1:] if isinstance(t, str) and t)
     return False
 
 
