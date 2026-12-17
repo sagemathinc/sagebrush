@@ -1142,3 +1142,75 @@ RangeIndex(start=0, stop=2, step=1, name='nm')
 [4.0, 11.0]
 == concat1.nat-repeated-rev
 [11.0, 4.0]
+== frame-dates.hold-fill
+np.float64(1.0)
+== frame-dates.hold-add
+((2, 1), np.int64(21), np.int64(21))
+== frame-dates.add dates
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')], [[12, 34], [21, 43]], [21.0, 43.0])
+== frame-dates.radd dates
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')], [[12], [21]], [21.0])
+== frame-dates.add-fill dates
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')], [[12, 34], [21, 43]], [21.0, 43.0])
+== frame-dates.radd-fill dates
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')], [[12], [21]], [21.0])
+== frame-dates.rsub-fill dates
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')], [[8, 26], [19, 37]], [19.0, 37.0])
+== frame-dates.rrsub-fill dates
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')], [[-8], [-19]], [-19.0])
+== frame-dates.mul dates
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')], [[20, 120], [20, 120]], [20.0, 120.0])
+== frame-dates.rmul dates
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')], [[20], [20]], [20.0])
+== frame-dates.add dates-other
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[12.0, 34.0], [nan, nan], [nan, nan]], [nan, nan])
+== frame-dates.radd dates-other
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[12.0], [nan], [nan]], [nan])
+== frame-dates.add-fill dates-other
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[12.0, 34.0], [1.0, 3.0], [20.0, 40.0]], [1.0, 3.0])
+== frame-dates.radd-fill dates-other
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[12.0], [1.0], [20.0]], [1.0])
+== frame-dates.rsub-fill dates-other
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[8.0, 26.0], [-1.0, -3.0], [20.0, 40.0]], [-1.0, -3.0])
+== frame-dates.rrsub-fill dates-other
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[-8.0], [1.0], [-20.0]], [1.0])
+== frame-dates.mul dates-other
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[20.0, 120.0], [nan, nan], [nan, nan]], [nan, nan])
+== frame-dates.rmul dates-other
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[20.0], [nan], [nan]], [nan])
+== frame-dates.add times-obj
+('Index', 'object', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan, nan], [11.0, 33.0], [nan, nan]], 'KeyError')
+== frame-dates.radd times-obj
+('Index', 'object', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [11.0], [nan]], 'KeyError')
+== frame-dates.add-fill times-obj
+('Index', 'object', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[2.0, 4.0], [11.0, 33.0], [20.0, 40.0]], 'KeyError')
+== frame-dates.radd-fill times-obj
+('Index', 'object', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[2.0], [11.0], [20.0]], 'KeyError')
+== frame-dates.rsub-fill times-obj
+('Index', 'object', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[-2.0, -4.0], [9.0, 27.0], [20.0, 40.0]], 'KeyError')
+== frame-dates.rrsub-fill times-obj
+('Index', 'object', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[2.0], [-9.0], [-20.0]], 'KeyError')
+== frame-dates.mul times-obj
+('Index', 'object', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan, nan], [10.0, 90.0], [nan, nan]], 'KeyError')
+== frame-dates.rmul times-obj
+('Index', 'object', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [10.0], [nan]], 'KeyError')
+== frame-dates.add datetimes
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[22.0, 44.0], [nan, nan], [nan, nan]], [nan, nan])
+== frame-dates.radd datetimes
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[22.0], [nan], [nan]], [nan])
+== frame-dates.add-fill datetimes
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[22.0, 44.0], [1.0, 3.0], [10.0, 30.0]], [1.0, 3.0])
+== frame-dates.radd-fill datetimes
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[22.0], [1.0], [10.0]], [1.0])
+== frame-dates.rsub-fill datetimes
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[18.0, 36.0], [-1.0, -3.0], [10.0, 30.0]], [-1.0, -3.0])
+== frame-dates.rrsub-fill datetimes
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[-18.0], [1.0], [-10.0]], [1.0])
+== frame-dates.mul datetimes
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[40.0, 160.0], [nan, nan], [nan, nan]], [nan, nan])
+== frame-dates.rmul datetimes
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[40.0], [nan], [nan]], [nan])
+== frame-dates.nat
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), NaT], [[-10.0], [-19.0], [2.0]], [-19.0])
+== frame-dates.ints
+('Index', 'int64', [1, 2, 3], [[12.0], [nan], [nan]], 'KeyError')

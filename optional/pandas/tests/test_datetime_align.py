@@ -336,3 +336,25 @@ REP = lambda: pd.Series([4.0, 5.0, 6.0], index=pd.DatetimeIndex(["2024-01-01", N
 ONE = lambda: pd.Series([11.0], index=pd.DatetimeIndex(["2024-01-01"]))
 case("concat1.nat-repeated", lambda: pd.concat([REP(), ONE()], axis=1).loc["2024-01-01"].tolist())
 case("concat1.nat-repeated-rev", lambda: pd.concat([ONE(), REP()], axis=1).loc["2024-01-01"].tolist())
+# Frame arithmetic with a DatetimeIndex and dates: the rows and the values from one alignment
+DLAB = lambda: pd.DatetimeIndex(["2024-01-02", "2024-01-01"])
+DOBJ = [("dates", lambda: [dt.date(2024, 1, 1), dt.date(2024, 1, 2)]),
+        ("dates-other", lambda: [dt.date(2024, 1, 1), dt.date(2024, 1, 3)]),
+        ("times-obj", lambda: pd.Index([T("2024-01-02"), T("2024-01-03")], dtype=object)),
+        ("datetimes", lambda: [dt.datetime(2024, 1, 3), dt.datetime(2024, 1, 1)])]
+case("frame-dates.hold-fill", lambda: pd.DataFrame({"v": [1]}, index=pd.DatetimeIndex(["2024-01-02"])).add(
+    pd.DataFrame({"v": [10]}, index=[dt.date(2024, 1, 1)]), fill_value=0).loc[T("2024-01-02"), "v"])
+def hold_add():
+    r = pd.DataFrame({"v": [1, 2]}, index=DLAB()) + pd.DataFrame({"v": [10, 20]}, index=DOBJ[0][1]())
+    return r.shape, r.loc[T("2024-01-02"), "v"], r.iloc[-1, 0]
+case("frame-dates.hold-add", hold_add)
+for dn, d in DOBJ:
+    for oname, op in [("add", lambda a, b: a + b), ("add-fill", lambda a, b: a.add(b, fill_value=0)),
+                      ("rsub-fill", lambda a, b: a.rsub(b, fill_value=0)), ("mul", lambda a, b: a * b)]:
+        case("frame-dates.%s %s" % (oname, dn), lambda: shown(op(pd.DataFrame({"v": [1, 2], "w": [3, 4]}, index=DLAB()),
+                                                                  pd.DataFrame({"w": [30, 40], "v": [10, 20]}, index=d()))))
+        case("frame-dates.r%s %s" % (oname, dn), lambda: shown(op(pd.DataFrame({"v": [10, 20]}, index=d()),
+                                                                   pd.DataFrame({"v": [1, 2]}, index=DLAB()))))
+case("frame-dates.nat", lambda: shown(pd.DataFrame({"v": [1, 2]}, index=pd.DatetimeIndex(["2024-01-02", None])).sub(
+    pd.DataFrame({"v": [10, 20]}, index=DOBJ[0][1]()), fill_value=0)))
+case("frame-dates.ints", lambda: shown(pd.DataFrame({"v": [1, 2]}, index=[2, 1]) + pd.DataFrame({"v": [10, 20]}, index=[1, 3])))
