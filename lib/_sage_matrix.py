@@ -3453,7 +3453,8 @@ def _matrix_rows_read(rows, limit, loose):
 
 
 def _is_matrix_row(x):
-    return (hasattr(x, "__iter__") and not isinstance(x, (str, bytes))
+    # (a ring element is an entry even when iterable: a polynomial or series, as in Sage)
+    return (hasattr(x, "__iter__") and not isinstance(x, (str, bytes)) and not getattr(x, "_sb_ring_element", False)
             or type(x).__name__ == "FFVector")
 
 

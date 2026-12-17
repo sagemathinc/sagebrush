@@ -4529,6 +4529,9 @@ class Polynomial_ff:
         ((x + 2)^2 * (x^4 + 3*x^3 + 5*x^2 + 3*x + 3), [(5, 2)])
     """
 
+    # (an element of a ring: iterable, as Sage's, but an entry, never a matrix or vector row)
+    _sb_ring_element = True
+
     # _raw: the coefficients as an array('Q') of words, when the engine made
     # the polynomial; _c is then unset until something asks for it
     # (__getattr__), so a chain of engine operations makes no coefficient

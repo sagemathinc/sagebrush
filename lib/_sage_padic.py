@@ -1999,7 +1999,7 @@ def padic_matrix(base, *args):
         n, ent = None, args[1]
     if n is not None:
         _check_entries(m, n)
-    if isinstance(ent, (list, tuple, range)) or (hasattr(ent, "__iter__") and not isinstance(ent, (str, pAdicCappedRelativeElement))) \
+    if isinstance(ent, (list, tuple, range)) or (hasattr(ent, "__iter__") and not isinstance(ent, (str, pAdicCappedRelativeElement)) and not getattr(ent, "_sb_ring_element", False)) \
             or (hasattr(ent, "__getitem__") and not isinstance(ent, (str, pAdicCappedRelativeElement))):
         e = _bounded_list(ent, max(m * n, m) if n is not None else lim)
         if e and isinstance(e[0], (list, tuple)):

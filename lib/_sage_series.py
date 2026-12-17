@@ -827,6 +827,8 @@ class Series:
         (True, True, True)
     """
 
+    # (an element of a ring: iterable, as Sage's, but an entry, never a matrix or vector row)
+    _sb_ring_element = True
     __slots__ = ("_R", "_v", "_c", "_prec")
 
     def __init__(self, R, v, c, prec):
@@ -959,7 +961,8 @@ class Series:
             sage: R.<t> = QQ[[]]; list(1 + 2*t + t^3 + O(t^5))
             [1, 2, 0, 1]
         """
-        return iter(self.list())
+        start = self._v if (self._R._laurent or self._v < 0) and self._c else 0
+        return (self[start + k] for k in range(len(self.list())))
 
     def list(self):
         """The coefficients from x^0 (power series) or x^valuation.
