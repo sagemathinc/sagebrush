@@ -66,6 +66,7 @@ interface Dispatcher {
   jit: number;
   python: number;
   deopts: number;
+  bigints: number;
   why: Map<string, number>;
 }
 const all: Dispatcher[] = [];
@@ -120,7 +121,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
         return { ty: s.code.fn.ret!, run: s.code.run };
       },
     });
-    spec.code = emitJs(fn, PYTHON);
+    spec.code = emitJs(fn, PYTHON, true);
     if (typeof process !== "undefined" && process.env.SAGEBRUSH_JIT_DUMP) console.error(spec.code.src);
   } catch (e) {
     spec.reason = e instanceof Refusal ? e.message : "compiler: " + (e as Error).message;
@@ -135,7 +136,7 @@ let enabled = typeof process === "undefined" || process.env.SAGEBRUSH_NJIT !== "
 function dispatcher(py: any) {
   if (typeof py !== "function" || !py.$pyfn || py.$self !== undefined)
     return Obj.raise(Obj.T.TypeError, "njit() takes a Python function");
-  const d: Dispatcher = { py, specs: new Map(), jit: 0, python: 0, deopts: 0, why: new Map() };
+  const d: Dispatcher = { py, specs: new Map(), jit: 0, python: 0, deopts: 0, bigints: 0, why: new Map() };
   all.push(d);
   const f: any = (...args: any[]) => {
     if (enabled && args.length === py.$sig?.args.length) {
@@ -143,7 +144,7 @@ function dispatcher(py: any) {
       if (ts.every((t): t is Ty => t !== null && !(t.k === "arr" && t.rank > 2))) {
         const s = specialize(d, ts);
         if (s.code && s.guards.every(check => check())) {
-          const r = invoke(s.code, args);
+          const r = invoke(s.code, args, d);
           if (r.ok) { d.jit++; return r.value; }
           d.deopts++;
           d.why.set(r.why, 1 + (d.why.get(r.why) ?? 0));
@@ -193,6 +194,7 @@ newBuiltinModule("_njit", m => {
   m.enable = Obj.builtin((on: any) => { const old = enabled; enabled = truth(on); return old; }, "enable");
   m.register_range = Obj.builtin((r: any) => { known.set(r, "range"); return null; }, "register_range");
   m.signatures = Obj.builtin((f: any) => signatures(get(f)), "signatures");
+  m.bigints = Obj.builtin((f: any) => get(f).bigints, "bigints");
   m.stats = Obj.builtin((f: any) => {
     const d = get(f);
     return Obj.tuple([d.jit, d.python, d.deopts]);

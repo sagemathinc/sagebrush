@@ -6,10 +6,6 @@
 // rule).  Every operation is the interpreter's, exactly, or a deopt (src/jit/rt.ts): the emitter never answers
 // differently from the interpreter, it declines to answer.
 //
-// Phase 1 B covers the scalar, checked-int, comparison, cast, array (len, load, store, alloc, copy, shape) and tuple
-// operations, the exact intrinsics and the sums; an op it does not cover (a call, a draw, a slice, an intrinsic
-// that needs the runtime's kernel) is a refusal, and the function runs in the interpreter.
-
 import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, rpo, tyKey, verify } from "./ir";
 import { type Contract, refuse } from "./infer";
 import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unboxValue } from "./rt";
@@ -19,6 +15,7 @@ import * as Obj from "../runtime/object";
 
 export interface Compiled {
   fn: Fn;
+  exactInts: boolean;
   /** The generated source, for tests and `SAGEBRUSH_JIT_DUMP`. */
   src: string;
   /** The compiled function: the context, then the parameters unboxed. */
@@ -37,6 +34,7 @@ function lit(x: unknown, t: Ty): string {
     if (typeof x !== "boolean") return refuse("a bool constant that is not a boolean");
     return String(x);
   }
+  if (typeof x === "bigint" && t.rep === "int") return String(x) + "n";
   if (typeof x !== "number") return refuse(`a ${tyKey(t)} constant that is not a JS number (the BigInt path is the lowering's)`);
   if ((t.rep === "int" || t.rep === "i64") && !(Number.isSafeInteger(x) && !Object.is(x, -0))) return refuse(`the int constant ${x} past 2**53`);
   return Object.is(x, -0) ? "-0" : String(x);
@@ -52,7 +50,7 @@ const ARITH: Record<string, Record<string, Bin>> = {
   div: { "f64:py": (x, y) => `H.fdiv(${x}, ${y})`, "f64:np": (x, y) => `H.Fdiv(${x}, ${y})` },
   fdiv: { "int:py": (x, y) => `H.ifd(${x}, ${y})`, "i64:np": (x, y) => `H.safe(H.ifd(${x}, ${y}))`, "f64:py": (x, y) => `H.ffd(${x}, ${y})`, "f64:np": (x, y) => `H.Ffd(${x}, ${y})` },
   mod: { "int:py": (x, y) => `H.imod(${x}, ${y})`, "i64:np": (x, y) => `H.imod(${x}, ${y})`, "f64:py": (x, y) => `H.fmod(${x}, ${y})`, "f64:np": (x, y) => `H.Fmod(${x}, ${y})` },
-  pow: { "int:py": (x, y) => `H.ipow(${x}, ${y})`, "f64:py": (x, y) => `H.fpow(${x}, ${y})`, "f64:np": (x, y) => `H.Fpow(${x}, ${y})` },
+  pow: { "f64:py": (x, y) => `H.fpow(${x}, ${y})`, "f64:np": (x, y) => `H.Fpow(${x}, ${y})` },
   band: { "int:py": (x, y) => `H.bit("band", ${x}, ${y})` },
   bor: { "int:py": (x, y) => `H.bit("bor", ${x}, ${y})` },
   bxor: { "int:py": (x, y) => `H.bit("bxor", ${x}, ${y})` },
@@ -71,7 +69,7 @@ const CMP: Record<string, string> = { lt: "<", le: "<=", eq: "===", ne: "!==", g
  * The JavaScript for `fn`, typed by inference under `contract`, and the function made from it.  A refusal (an op
  * this backend does not cover) throws a Refusal, as inference's do.
  */
-export function emitJs(fn: Fn, contract: Contract): Compiled {
+export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled {
   const errs = verify(fn);
   if (errs.length) throw new Error(`emitJs of an IR function that does not verify: ${errs.join("; ")}`);
   const order = rpo(fn);
@@ -87,7 +85,7 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
   // (a scalar operand as a number: a bool coerced, as Python's bools are ints)
   const num = (v: Value) => (members(v).some((m) => m.rep === "bool") ? `(+${name(v)})` : name(v));
   const tag = (v: Value) => (isU(v) ? tagName(v) : JSON.stringify(keyOf(v)));
-  // (a tuple holds its elements' values without their tags: a tuple type with a union in it is refused)
+  // Lowered tuple literals can carry tags. A join of separately built tuples cannot.
   const unionInTuple = (t: Ty, inTuple: boolean): boolean =>
     t.k === "tuple" ? t.els.some((e) => unionInTuple(e, true)) : t.k === "union" && inTuple;
   // (the function's own parameters and return type included: they are not in any block)
@@ -119,10 +117,22 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
     return lines;
   };
 
+  // Each slow block has its own switch label. Additional labels *inside*
+  // those blocks mark the instruction to retry (or the continuation of a
+  // call that returned a wide integer). Fall-through emits each suffix once.
+  const offset = fn.blocks.length;
+  const resume = (i: Inst) => 2 * offset + i.id;
+  const checked = (i: Inst) => ["add", "sub", "mul", "pow"].includes(i.op) &&
+    (keyOf(i) === "int:py" || (isU(i) && members(i).some(t => t.rep === "int")));
+  const external = (i: Inst) => (typeof i.imm === "bigint" || ["item", "callRuntime", "call"].includes(i.op)) &&
+    (keyOf(i) === "int:py" || (isU(i) && members(i).some(t => t.rep === "int")));
+  let slow = false;
   function inst(i: Inst, b: Block): string[] {
     const a = i.args, v = name(i);
     switch (i.op) {
       case "call": case "callRuntime": case "rng": case "slice": {
+        if (i.op === "callRuntime" && i.imm === "power")
+          return [`${v} = H.power(c, ${a.map(name).join(", ")});`, `${tagName(i)} = c.rk;`];
         if (typeof i.imm !== "function" || a.some(isU) || isU(i)) return refuse("unresolved " + i.op);
         return [`${v} = ${konst(i.imm)}(c${a.map(x => ", " + name(x)).join("")});`];
       }
@@ -133,15 +143,30 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
       case "add": case "sub": case "mul": case "div": case "fdiv": case "mod": case "pow":
       case "band": case "bor": case "bxor": case "shl": case "shr": {
         const [x, y] = a;
+        const binary = (rk: string) => {
+          const l = num(x), r = num(y);
+          if (rk === "int:py") {
+            if (slow && ["add", "sub", "mul", "pow", "mod", "fdiv"].includes(i.op))
+              return `H.wide(c, "${i.op}", ${l}, ${r})`;
+            const op = ({ add: "+", sub: "-", mul: "*" } as Record<string, string>)[i.op];
+            if (exactInts && op) return `(${l} ${op} ${r}) + 0`;
+            if (i.op === "pow") return `Math.pow(${l}, ${r}) + 0`;
+          }
+          const f = ARITH[i.op]?.[rk] ?? refuse(`${i.op} giving ${rk} in the JS backend`);
+          if (slow && rk === "f64:py") {
+            if (i.op === "div" && keyOf(x) === "int:py" && keyOf(y) === "int:py") return `H.intDiv(${l}, ${r})`;
+            return f(`H.asFloat(${l})`, `H.asFloat(${r})`);
+          }
+          return f(l, r);
+        };
         if (isU(x) || isU(y) || isU(i)) {
           if (i.op === "pow" || i.op === "fdiv" || i.op === "mod" || BOOL_BIT[i.op] || i.op === "shl" || i.op === "shr") refuse(`${i.op} of a union (phase C)`);
           const tbl = konst(table2(i, x, y));
-          return byResult(i, `${tbl}[${tag(x)} + "|" + ${tag(y)}]`, (rk) => (ARITH[i.op][rk] ?? refuse(`${i.op} giving ${rk}`))(num(x), num(y)));
+          return byResult(i, `${tbl}[${tag(x)} + "|" + ${tag(y)}]`, binary);
         }
         const rk = keyOf(i);
         if (rk === "bool:py" && BOOL_BIT[i.op]) return [`${v} = (${name(x)} ${BOOL_BIT[i.op]} ${name(y)}) !== 0;`];
-        const f = ARITH[i.op]?.[rk] ?? refuse(`${i.op} giving ${rk} in the JS backend`);
-        return [`${v} = ${f(num(x), num(y))};`];
+        return [`${v} = ${binary(rk)};`];
       }
       case "addc": case "subc": case "mulc": {
         // (the result, or the overflow edge: the overflow block re-does the op on the BigInt path, from values before it)
@@ -153,7 +178,9 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
       }
       case "neg": case "abs": {
         const [x] = a;
-        const f = (rk: string) => (UNARY[i.op][rk] ?? refuse(`${i.op} giving ${rk}`))(num(x));
+        const f = (rk: string) => slow && rk === "int:py"
+          ? (i.op === "neg" ? `H.wide(c, "sub", 0, ${num(x)})` : `(${num(x)} < 0 ? -${num(x)} : ${num(x)})`)
+          : (UNARY[i.op][rk] ?? refuse(`${i.op} giving ${rk}`))(num(x));
         if (isU(x) || isU(i)) return byResult(i, `${konst(table1(i, x))}[${tag(x)}]`, f);
         return [`${v} = ${f(keyOf(i))};`];
       }
@@ -167,7 +194,8 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
         return [`${v} = ${num(a[0])} === 0;`];
       case "cmp": {
         const [x, y] = a, op = CMP[String(i.imm)] ?? refuse(`the comparison ${String(i.imm)}`);
-        const e = `${num(x)} ${op} ${num(y)}`;
+        // Only numbers and BigInts here. Numeric equality also handles 2**53 == float(2**53).
+        const e = `${num(x)} ${slow ? op.replace("===", "==").replace("!==", "!=") : op} ${num(y)}`;
         if (isU(i)) return [`${tagName(i)} = ${konst(table2(i, x, y))}[${tag(x)} + "|" + ${tag(y)}];`, `${v} = ${e};`];
         return [`${v} = ${e};`];
       }
@@ -177,7 +205,7 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
         const from = members(x)[0], to = tyOf(i);
         if (to.k !== "scalar") return refuse(`a cast to a ${to.k}`);
         if (to.rep === "bool") return [`${v} = ${from.rep === "bool" ? name(x) : `${name(x)} !== 0`};`];
-        if (to.rep === "f64") return [`${v} = ${num(x)};`];
+        if (to.rep === "f64") return [`${v} = H.asFloat(${num(x)});`];
         if (to.rep === "int" || to.rep === "i64") return [`${v} = ${from.rep === "f64" ? `H.trunc(${name(x)})` : num(x)};`];
         return refuse(`a cast to ${tyKey(to)}`);
       }
@@ -289,7 +317,7 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
       });
       out.push("}");
     }
-    out.push(`$b = ${to.id}; continue;`);
+    out.push(`$b = ${to.id + (slow ? offset : 0)}; continue;`);
     return out;
   }
 
@@ -310,30 +338,43 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
     }
   }
   const retU = fn.ret?.k === "union";
-  for (const b of order) {
-    lines.push(`case ${b.id}: {`);
-    if (b.poll) lines.push("if (INTR[0] & 17) H.intr(c);");
-    for (const i of b.insts) lines.push(...inst(i, b));
-    const t = b.term!;
-    if (t.k === "br") lines.push(...edge(t.to, t.args));
-    else if (t.k === "cbr") {
-      const cv = members(t.cond).every((m) => m.rep === "bool") ? name(t.cond) : `${num(t.cond)} !== 0`;
-      lines.push(`if (${cv}) {`, ...edge(t.then, t.thenArgs), "} else {", ...edge(t.else, t.elseArgs), "}");
-    } else if (t.k === "ret") {
-      if (t.value === null) lines.push("return null;");
-      else {
-        if (retU) lines.push(`c.rk = ${tag(t.value)};`);
-        lines.push(`return ${name(t.value)};`);
+  for (const wide of exactInts ? [false, true] : [false]) {
+    slow = wide;
+    for (const b of order) {
+      lines.push(`case ${b.id + (slow ? offset : 0)}:`);
+      if (b.poll) lines.push("if (INTR[0] & 17) H.intr(c);");
+      for (const i of b.insts) {
+        if (slow && checked(i)) lines.push(`case ${resume(i)}:`);
+        lines.push(...inst(i, b));
+        if (!slow && checked(i)) {
+          const guard = isU(i) ? `${tag(i)} === "int:py" && ` : "";
+          const jump = exactInts ? `$b = ${resume(i)}; continue;` : 'H.bail("int past 2**53");';
+          lines.push(`if (${guard}Math.abs(${name(i)}) > ${SAFE_LIT}) { ${jump} }`);
+        }
+        if (exactInts && external(i)) lines.push(slow ? `case ${resume(i)}:` :
+          `if (typeof ${name(i)} === "bigint") { $b = ${resume(i)}; continue; }`);
       }
-    } else lines.push(`H.bail(${JSON.stringify(t.reason)});`);
-    lines.push("}");
+      const t = b.term!;
+      if (t.k === "br") lines.push(...edge(t.to, t.args));
+      else if (t.k === "cbr") {
+        const cv = members(t.cond).every((m) => m.rep === "bool") ? name(t.cond) : `${num(t.cond)} !== 0`;
+        lines.push(`if (${cv}) {`, ...edge(t.then, t.thenArgs), "} else {", ...edge(t.else, t.elseArgs), "}");
+      } else if (t.k === "ret") {
+        if (t.value === null) lines.push("return null;");
+        else {
+          if (retU) lines.push(`c.rk = ${tag(t.value)};`);
+          lines.push(`return ${name(t.value)};`);
+        }
+      } else lines.push(`H.bail(${JSON.stringify(t.reason)});`);
+    }
   }
   const params = fn.params.map(name);
+  const large = fn.params.filter(p => keyOf(p) === "int:py").map(p => `typeof ${name(p)} === "bigint"`).join(" || ");
   const fname = fn.name.replace(/[^A-Za-z0-9_$]/g, "_");
   const src = [
     `return function ${fname}$jit(c${params.map((p) => `, ${p}`).join("")}) {`,
     ...(decl.length ? [`let ${decl.join(", ")};`] : []),
-    `let $b = ${fn.entry.id};`,
+    `let $b = ${exactInts && large ? `(${large}) ? ${fn.entry.id + offset} : ` : ""}${fn.entry.id};`,
     "for (;;) switch ($b) {",
     ...lines,
     `default: H.bail("no block " + $b);`,
@@ -342,7 +383,7 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
   ].join("\n");
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
   const run = new Function("H", "INTR", "K", src)(H, INTR, K);
-  return { fn, src, run };
+  return { fn, src, run, exactInts };
 }
 
 /** The outcome of a compiled call: its value boxed for the interpreter, or the deopt's reason (the call undone). */
@@ -353,10 +394,10 @@ export type Outcome = { ok: true; value: any } | { ok: false; why: string };
  * result boxed.  On a deopt, or any exception other than the interrupt, the call is rolled back and the reason
  * returned: the caller runs the interpreter (src/jit's dispatcher, phase C).
  */
-export function invoke(comp: Compiled, args: any[]): Outcome {
+export function invoke(comp: Compiled, args: any[], counters?: { bigints: number }): Outcome {
   const c = newCtx();
   try {
-    const xs = comp.fn.params.map((p, k) => unboxValue(p.ty!, args[k]));
+    const xs = comp.fn.params.map((p, k) => unboxValue(p.ty!, args[k], comp.exactInts));
     const r = comp.run(c, ...xs);
     return { ok: true, value: box(comp.fn.ret!, r, c.rk) };
   } catch (e) {
@@ -364,5 +405,7 @@ export function invoke(comp: Compiled, args: any[]): Outcome {
     rollback(c);
     const why = e instanceof Deopt ? e.why : `exception: ${e instanceof Error ? e.message : Obj.isinstance(e, Obj.T.BaseException) ? Obj.typeName(e) : String(e)}`;
     return { ok: false, why };
+  } finally {
+    if (counters) counters.bigints += c.bigints;
   }
 }

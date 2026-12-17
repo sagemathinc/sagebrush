@@ -49,8 +49,9 @@ export interface Ctx {
   intr: boolean;
   /** The tag (a type key) of a union-typed return value. */
   rk: string;
+  bigints: number;
 }
-export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "" });
+export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "", bigints: 0 });
 
 export function rollback(c: Ctx): void {
   if (c.snaps !== null) for (const [d, copy] of c.snaps) d.set(copy);
@@ -76,11 +77,12 @@ export const LOG_LIMIT = 65536;
 /**
  * An interpreter value's IR type, or null where compiled code does not take it.  The scalars and arrays the Python
  * contract models (src/jit/contract-python.ts): int, float, bool; np.int64, np.float64, np.bool_; numpy.ndarray of
- * float64, int64 or bool, rank 1-3, writable, numpy.ndarray itself (no subclass).  An int past 2^53 and a float NaN
- * with a payload are not taken (null): the interpreter answers.
+ * float64, int64 or bool, rank 1-3, writable, numpy.ndarray itself (no subclass).  A float NaN
+ * with a payload is not taken (null): the interpreter answers.
  */
 export function typeOf(x: any): Ty | null {
   switch (typeof x) {
+    case "bigint": return PY_INT;
     case "number":
       return Number.isInteger(x) ? PY_INT : PY_FLOAT;
     case "boolean":
@@ -123,8 +125,9 @@ const NP_BOOL: ScalarTy = { k: "scalar", rep: "bool", box: "np" };
  * An interpreter value of the type keyed `k` (typeOf's) as compiled code holds it: a number, a boolean, an NDArray.
  * A float NaN with a payload deopts (design/jit.md §2.1): compiled code would quiet it.
  */
-export function unboxValue(t: Ty, x: any): any {
-  return t.k === "tuple" ? t.els.map((e, i) => unboxValue(e, x[i])) : unbox(tyKey(t), x);
+export function unboxValue(t: Ty, x: any, wide = true): any {
+  if (wide && typeof x === "bigint" && tyKey(t) === "int:py") return x;
+  return t.k === "tuple" ? t.els.map((e, i) => unboxValue(e, x[i], wide)) : unbox(tyKey(t), x);
 }
 export function unbox(k: string, x: any): any {
   switch (k) {
@@ -172,7 +175,7 @@ export function box(t: Ty, v: any, k = ""): any {
 function boxScalar(k: string, v: any): any {
   switch (k) {
     case "int:py":
-      return v + 0;
+      return typeof v === "bigint" ? O.normBig(v) : v + 0;
     case "bool:py":
       return v;
     case "f64:py":
@@ -204,6 +207,37 @@ export const H = {
     R.interrupted();
     c.intr = false;
   },
+  // Integer continuation. Operands can be from either copy, including
+  // constants and values that dominated the failing instruction.
+  wide(c: Ctx, op: string, a: number | bigint, b: number | bigint) {
+    c.bigints++;
+    const x = BigInt(a), y = BigInt(b);
+    switch (op) {
+      case "add": return O.normBig(x + y);
+      case "sub": return O.normBig(x - y);
+      case "mul": return O.normBig(x * y);
+      case "fdiv": return y === 0n ? bail("integer division by zero") : O.floordiv(x, y);
+      case "mod": return y === 0n ? bail("integer modulo by zero") : O.mod(x, y);
+      case "pow": return O.pow(x, y);
+      default: return bail("unknown integer operation");
+    }
+  },
+  power(c: Ctx, x: number | bigint, y: number | bigint) {
+    const r = O.pow(x, y);
+    if (typeof r === "bigint") c.bigints++;
+    c.rk = y < 0 ? "f64:py" : "int:py";
+    return r instanceof Obj.FloatBox ? r.v : r;
+  },
+  asFloat(x: number | bigint): number {
+    if (typeof x === "number") return x;
+    const f = Number(x);
+    return Number.isFinite(f) ? f : bail("int too large for float");
+  },
+  intDiv(a: any, b: any): number {
+    if (b === 0) return bail("float division by zero");
+    const r = O.truediv(a, b);
+    return r instanceof Obj.FloatBox ? r.v : r;
+  },
   // Python ints: exact within ±(2^53-1); past it the interpreter answers (its BigInt)
   ia(a: number, b: number): number {
     const r = a + b;
@@ -227,10 +261,7 @@ export const H = {
   imod(a: number, b: number): number {
     return b === 0 ? bail("integer modulo by zero") : O.mod(a, b);
   },
-  ipow(a: number, b: number): number {
-    const r = O.pow(a, b);
-    return typeof r === "number" ? r + 0 : bail("int past 2**53");
-  },
+
   /** ~x: -x - 1, exact. */
   inv(a: number): number {
     return H.ia(0 - a, -1);

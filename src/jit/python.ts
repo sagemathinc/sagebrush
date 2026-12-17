@@ -2,7 +2,7 @@
 // names defined on every incoming edge are readable at a join. A loop carries
 // the entry bindings it can change, with a private induction variable for for.
 import type { Expr, Stmt } from "../ast";
-import { Builder, type Block, type Inst, type Op, type Ty, type Value, NONE, arr, tyKey } from "./ir";
+import { Builder, type Block, type Inst, type Op, type Ty, type Value, NONE, arr, tyKey, union } from "./ir";
 import { infer, refuse } from "./infer";
 import { PYTHON, PY_INT, PY_BOOL, PY_FLOAT, NP_FLOAT, NP_INT, NP_BOOL } from "./contract-python";
 import { bail, type Ctx } from "./rt";
@@ -93,7 +93,7 @@ export function lower(def: Def, types: Ty[], scope: Scope) {
       }
       case "Const": {
         const v = e.value;
-        if (v.t === "int") return constant(Number(v.v));
+        if (v.t === "int") return Number.isSafeInteger(Number(v.v)) ? constant(Number(v.v)) : b.const(v.v, PY_INT);
         if (v.t === "float") return b.const(v.v, PY_FLOAT);
         if (v.t === "bool") return b.const(v.v, PY_BOOL);
         if (v.t === "None") return none();
@@ -329,6 +329,16 @@ export function lower(def: Def, types: Ty[], scope: Scope) {
   if (!b.block.term) b.ret(null);
   infer(b.fn, { ...PYTHON, result(i, ts) {
     const rule = rules.get(i);
+    if (i.op === "pow" && ts.every(t => tyKey(t) === "int:py")) {
+      const exponent = i.args[1] as Inst;
+      if (exponent.op !== "const" || Number(exponent.imm) < 0) {
+        // Dynamic powers need the runtime: the result can be an int or float.
+        rules.set(i, () => ({ op: "callRuntime", imm: "power", ty: union([PY_INT, PY_FLOAT]) }));
+        i.op = "callRuntime";
+        i.imm = "power";
+        return union([PY_INT, PY_FLOAT]);
+      }
+    }
     if (!rule) return PYTHON.result(i, ts);
     const r = rule(ts);
     if (r.op) i.op = r.op;
