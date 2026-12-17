@@ -950,6 +950,17 @@ class Series:
             return _sa().Integer(-1)
         return _sa().Integer(self._v + len(self._c) - 1)
 
+    def __iter__(self):
+        """The coefficients, as list() (iteration by index alone would never
+        end: a coefficient past the precision is 0).
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ[[]]; list(1 + 2*t + t^3 + O(t^5))
+            [1, 2, 0, 1]
+        """
+        return iter(self.list())
+
     def list(self):
         """The coefficients from x^0 (power series) or x^valuation.
 
