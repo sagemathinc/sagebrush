@@ -49,6 +49,16 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
+ "lib/_sage_real.py :: RealIntervalField_.has_coerce_map_from :: raise NotImplementedError(\"whether %s coerces into %s is not known in sagebrush yet\" % (S, self)) #0": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "coercion into a real interval field from a parent no sound rule decides: refused, never guessed (migration M3)"
+ },
+ "lib/_sage_real.py :: RealIntervalField_.has_coerce_map_from :: rules don't decide is refused (NotImplementedError), never guessed. #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "documentation of the refusal above: no cap"
+ },
  "lib/_sage_real.py :: RealNumberMP.__float__ :: r = float(\"inf\") if mode != \"Z\" else _sys.float_info.max #0": {
   "class": "none",
   "owner": "real/complex arithmetic",
