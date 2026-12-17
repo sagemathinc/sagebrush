@@ -24,10 +24,10 @@ reporter calls wrong. This folder turns those into checks of Sagebrush:
        divergence);
      - it raises the same error Sage still raises (often a missing feature, not a copy);
      - it still has a bug Sage 10.10 has fixed.
+   - **Sage can't run it**: the input errors or times out in Sage 10.10 (it may need an older Sage).
 
    Every list is a list of candidates: an issue sometimes shows a correct output beside the wrong one, so the area
    owner confirms each case before acting on it.
-   - **Sage can't run it**: the input errors or times out in Sage 10.10 (it may need an older Sage).
 
 5. **`run_issues.py rows`** writes `rows.sage` and `expected.out`: the fixed-in-10.10 cases where Sage now prints a
    plain value, in the scoreboard's row format. Each row cites its issue (`#@ <area> i<issue>_<n>`), and its expected
