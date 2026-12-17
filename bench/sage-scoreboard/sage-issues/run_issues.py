@@ -3,6 +3,7 @@
     python3 run_issues.py sage          # Sage 10.10's output per case -> cache/sage.json (resumable)
     python3 run_issues.py sagebrush     # Sagebrush's (`node dist/src/cli.js --sage`) -> cache/sagebrush.json
     python3 run_issues.py lists         # lists.json and lists.md here
+    python3 run_issues.py score         # scores.md: Sagebrush against Sage 10.10 on rows.sage
     python3 run_issues.py rows          # rows.sage and expected.out: the fixed-in-Sage cases with a plain value
 
 Each case runs as a scoreboard row (run.py's program: every case in its own function, the final expression's repr,
@@ -82,7 +83,7 @@ def lists():
         out["still_wrong_in_sage" if same else "fixed_in_sage"].append(entry)
         b = sb.get(key(c))
         if b is not None and b[:1] not in "<?" and norm(unescape(b)) == norm(rep):
-            out["sagebrush_also_wrong"].append(dict(entry, sage_still_wrong=same))
+            out["sagebrush_also_wrong"].append(dict(entry, sage_still_wrong=same, error=rep.startswith("!")))
     json.dump(out, open(os.path.join(HERE, "lists.json"), "w"), indent=0)
     with open(os.path.join(HERE, "lists.md"), "w") as f:
         f.write("# sagemath/sage open bug issues, run against Sage 10.10 and Sagebrush\n\n")
@@ -95,8 +96,26 @@ def lists():
             for area in sorted(by):
                 f.write("- %s: %s\n" % (area, ", ".join("#%d" % i for i in sorted({e["issue"] for e in by[area]}))))
             f.write("\n")
+    aw = out["sagebrush_also_wrong"]
+    split = [("Sagebrush prints the same WRONG VALUE that Sage 10.10 still prints (copied bugs: fix in Sagebrush, "
+              "document the divergence)", [e for e in aw if e["sage_still_wrong"] and not e["error"]]),
+             ("Sagebrush raises the same error Sage 10.10 still raises (often a missing feature, not a copy)",
+              [e for e in aw if e["sage_still_wrong"] and e["error"]]),
+             ("Sagebrush still has a bug Sage 10.10 has fixed", [e for e in aw if not e["sage_still_wrong"]])]
+    with open(os.path.join(HERE, "lists.md"), "a") as f:
+        f.write("## sagebrush_also_wrong, split\n\n")
+        for title, v in split:
+            f.write("### %s: %d cases from %d issues\n\n" % (title, len(v), len({e["issue"] for e in v})))
+            by = {}
+            for e in v:
+                by.setdefault(e["area"], set()).add(e["issue"])
+            for area in sorted(by):
+                f.write("- %s: %s\n" % (area, ", ".join("#%d" % i for i in sorted(by[area]))))
+            f.write("\n")
     for k, v in out.items():
         print("%s: %d cases, %d issues" % (k, len(v), len({e["issue"] for e in v})))
+    for title, v in split:
+        print("  %s: %d cases, %d issues" % (title.split(" (")[0], len(v), len({e["issue"] for e in v})))
 
 
 def main():
@@ -109,6 +128,8 @@ def main():
         lists()
     elif what == "rows":
         make_rows()
+    elif what == "score":
+        score_rows()
     else:
         sys.exit(__doc__)
 
@@ -141,6 +162,38 @@ def make_rows():
         for c, v in picked:
             f.write("%s\t%s\n" % (c["id"], v))
     print("%d rows from %d issues" % (len(picked), len({c["number"] for c, _ in picked})))
+
+
+def score_rows():
+    """scores.md here: Sagebrush against Sage 10.10 on rows.sage, with the scoreboard's failure kinds (run.kind)."""
+    cases = {c["id"]: c for c in json.load(open(os.path.join(CACHE, "cases.json")))}
+    sb = load("sagebrush.json")
+    exp = {}
+    for line in open(os.path.join(HERE, "expected.out")):
+        rid, v = line.rstrip("\n").split("\t", 1)
+        exp[rid] = v
+    per, fails = {}, {}
+    for rid, want in exp.items():
+        c = cases[rid]
+        got = sb.get(key(c))
+        k = "timeout" if got is None or got.startswith("<") else run.kind(want, got)
+        a = per.setdefault(c["area"], [0, 0])
+        a[1] += 1
+        if k is None:
+            a[0] += 1
+        else:
+            fails.setdefault((c["area"], k), []).append(c["number"])
+    total = sum(v[0] for v in per.values()), sum(v[1] for v in per.values())
+    with open(os.path.join(HERE, "scores.md"), "w") as f:
+        f.write("# Sagebrush on the sage-issues rows (expected: Sage 10.10)\n\n")
+        f.write("%d / %d rows pass (%.0f%%).\n\n| area | pass | rows |\n|---|---|---|\n"
+                % (total[0], total[1], 100.0 * total[0] / max(total[1], 1)))
+        for area in sorted(per):
+            f.write("| %s | %d | %d |\n" % (area, per[area][0], per[area][1]))
+        f.write("\n## Failures by area and kind (issue numbers)\n\n")
+        for (area, k), nums in sorted(fails.items(), key=lambda kv: -len(kv[1])):
+            f.write("- %s, %s (%d): %s\n" % (area, k, len(nums), ", ".join("#%d" % n for n in sorted(set(nums)))))
+    print("rows: %d / %d pass" % total)
 
 
 if __name__ == "__main__":

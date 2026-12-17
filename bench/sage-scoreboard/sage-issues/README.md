@@ -19,10 +19,25 @@ reporter calls wrong. This folder turns those into checks of Sagebrush:
    - **still wrong in Sage 10.10**: Sage still prints the reported output. Sagebrush must NOT copy these. Each is a
      candidate documented divergence where we're right, decided by the area's owner.
    - **fixed in Sage 10.10**: Sage now prints something else. Usually the fix; reviewed before becoming a row.
-   - **Sagebrush also wrong**: Sagebrush prints the reported output.
+   - **Sagebrush also wrong**: Sagebrush prints the reported output. Split three ways:
+     - it prints the same **wrong value** Sage 10.10 still prints (a copied bug: fix it in Sagebrush and document the
+       divergence);
+     - it raises the same error Sage still raises (often a missing feature, not a copy);
+     - it still has a bug Sage 10.10 has fixed.
+
+   Every list is a list of candidates: an issue sometimes shows a correct output beside the wrong one, so the area
+   owner confirms each case before acting on it.
    - **Sage can't run it**: the input errors or times out in Sage 10.10 (it may need an older Sage).
 
-The good cases become scoreboard rows that cite their issue (`#@ <topic> i<issue>_<n>`).
+5. **`run_issues.py rows`** writes `rows.sage` and `expected.out`: the fixed-in-10.10 cases where Sage now prints a
+   plain value, in the scoreboard's row format. Each row cites its issue (`#@ <area> i<issue>_<n>`), and its expected
+   output is Sage 10.10's. **`run_issues.py score`** writes `scores.md`: Sagebrush against those rows, with the
+   scoreboard's failure kinds, clustered by area.
+
+These rows are a separate source. Area owners promote the rows they've checked into `../rows/<area>.sage`, keeping
+the `i<issue>_<n>` ids. A promoted row must stand alone (no `var()` leakage, no rebinding `n`, `e` or `i`) and be
+deterministic. **A case still wrong in Sage 10.10 never becomes a row recording Sage's output**: it goes on the
+area owner's documented-divergence list instead.
 
 ## Clean room
 
@@ -37,6 +52,6 @@ lines) are skipped. Nothing is ever posted to sagemath/sage.
 export SAGE_ISSUES_CACHE=/path/to/cache SAGE_ORACLE=/path/to/sage-10.10/sage
 python3 fetch.py && python3 extract.py
 python3 run_issues.py sage          # about 1,250 cases; run it on a spot VM, not in a busy shared project
-python3 run_issues.py sagebrush     # needs a built CLI (dist/src/cli.js)
-python3 run_issues.py lists
+python3 run_issues.py sagebrush     # needs a built CLI (dist/src/cli.js); on a spot VM
+python3 run_issues.py lists && python3 run_issues.py rows && python3 run_issues.py score
 ```
