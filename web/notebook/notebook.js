@@ -1365,6 +1365,9 @@ export function createNotebook(root, opts = {}) {
   // (runK: the kernel this run is on, as the caller saw it: its outputs and the cell's mark follow it, not the page's
   //  kernel when they arrive)
   function execCell(cell, code, forget = [], scoped = null, extra = null, viaWave = null, runK = kernel) {
+    // (the document the run is for, by its id: a run that ends while another one is shown on this interpreter is kept
+    //  for it, never given to the document shown)
+    const docAtStart = meta.id ?? null;
     let cleared = false;
     // (an R cell whose run ended in R's error (stop(), a runtime error, a function not implemented yet; Sagebrush's R or
     // GNU R, reactive or not) is marked failed, as a cell with an error is, and kept so across a reopen: whoever checks
@@ -1430,7 +1433,12 @@ export function createNotebook(root, opts = {}) {
     const counted = cell;
     counted.execs = (counted.execs || 0) + 1;
     const ended = () => { counted.execs = Math.max(0, (counted.execs || 0) - 1); };
-    return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
+    // (the number its run will show, [N], for a syntax error of the cell said as IPython says it, Cell In[N]: the
+    // kernel's count after the runs sent to it before this one, which end first; taken as it is sent)
+    let sent = false;
+    const countNow = () => { sent = true; k.cellsSent = (k.cellsSent || 0) + 1; return (k.execCount || 0) + k.cellsSent; };
+    const unsent = () => { if (sent) { sent = false; k.cellsSent = Math.max(0, (k.cellsSent || 0) - 1); } };
+    return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, count: countNow(), forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
         if (!keep) clear();
         cell.el.classList.replace("queued", "running");
@@ -1452,6 +1460,7 @@ export function createNotebook(root, opts = {}) {
       }, k, keep ? clear : null),
       out(text, isErr, kind) { if (keep) clear(); failed ||= isErr; appendText(cell.out, text, isErr, kind); },
       done(ms, info) {
+        unsent();
         if (keep) clear();
         if (waitFrom !== null) waited += performance.now() - waitFrom;
         ms = Math.max(0, ms - waited);
@@ -1462,18 +1471,28 @@ export function createNotebook(root, opts = {}) {
         // the cell when the notebook is shown again (load), so a run that outlives
         // the time away ends as it ended, not lost; a cell gone meanwhile from the
         // notebook shown: its run counts as stopped)
+        // (another document shown on this same interpreter (a switch half done: the notebook's interpreter bound again
+        // before its document is loaded): the run is kept for its own document as when the notebook is away, never put
+        // in the shown document's cell of that id; and it counts as stopped, so a Run all goes no further in the
+        // document shown. A document reloaded (the same id) is not another one: a cell deleted there counts as stopped)
         if (!cell.el.isConnected) {
-          const live = kernel === k ? cellById(cell.id) : null;
-          if (!live && kernel !== k) {
+          const elsewhere = kernel === k && docAtStart !== null && (meta.id ?? null) !== docAtStart;
+          const live = kernel === k && !elsewhere ? cellById(cell.id) : null;
+          if (!live && (kernel !== k || elsewhere)) {
             settle(cell);
             const n = ++k.execCount;
             k.ran?.add(cell.id);
             k.ended?.set(cell.id, ending(info));
-            (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, host: !!k?.remote });
+            (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, doc: docAtStart, host: !!k?.remote });
             k.parked.get(cell.id).failed = rFailed(info);
-            return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
+            return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(elsewhere ? { stopped: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
           }
-          if (!live) return resolve({ ok: false, ms, stopped: true });
+          // (a cell deleted while it ran: its run still counts, as a Jupyter kernel's does and as TimeTravel's replay of
+          // it does, so the runs sent after it show the numbers they were sent with, a syntax error's Cell In[N])
+          if (!live) {
+            k.execCount = (k.execCount || 0) + 1;
+            return resolve({ ok: false, ms, stopped: true });
+          }
           forgetInteracts(live.out);
           live.out.replaceChildren(...cell.out.childNodes);
           setHostOutputs(live, !!k?.remote); // (the outputs moved here are the run's: its kernel's mark with them)
@@ -1508,6 +1527,7 @@ export function createNotebook(root, opts = {}) {
         resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
       },
       stopped(message) {
+        unsent();
         // (a running cell whose interpreter was ended, Stop's last resort:
         // how long it ran, and why it stopped, rather than no time at all)
         // (less any wait for a person at input(), as for a finished run)
@@ -1524,6 +1544,7 @@ export function createNotebook(root, opts = {}) {
         resolve({ ok: false, ms: 0, stopped: true });
       },
       skipped(info) {
+        unsent();
         settle(cell);
         if (grouped && !cleared) {
           cell.n.textContent = before === "[*]" ? cell.nBefore ?? "[ ]" : before;
@@ -3161,7 +3182,10 @@ export function createNotebook(root, opts = {}) {
   function showParked() {
     const p = kernel?.parked;
     if (!p?.size) return;
+    // (only this document's: a run kept for another document shown on the same interpreter waits for that one)
     for (const [id, r] of p) {
+      if (r.doc !== null && r.doc !== (meta.id ?? null)) continue;
+      p.delete(id);
       const c = cellById(id);
       if (!c) continue;
       forgetInteracts(c.out);
@@ -3177,7 +3201,6 @@ export function createNotebook(root, opts = {}) {
       if (!r.interrupted) rememberTime(c, r.ms);
       c.time.textContent = `${r.ms < 10 ? r.ms.toFixed(1) : Math.round(r.ms)} ms`;
     }
-    p.clear();
   }
   // The reactive notebook takes the document's cells as they are: their
   // code registered, stale unless this interpreter computed them.
