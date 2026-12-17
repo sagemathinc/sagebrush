@@ -95,6 +95,16 @@ class _FractionField(_ParentMethods):
         """
         return self._R
 
+    def variable_names(self):
+        """Its ring's variable names.
+
+        EXAMPLES::
+
+            sage: QQ['x'].fraction_field().variable_names()
+            ('x',)
+        """
+        return self._R.variable_names()
+
     def base_ring(self):
         """The base field.
 
