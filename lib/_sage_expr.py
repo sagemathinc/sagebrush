@@ -383,14 +383,19 @@ def _infinite_relation(kind, a, b):
 
 
 def _nonzero_proved(v):
-    """Whether v is proved nonzero: a constant by its certified sign (+-1,
-    or not real), an expression with variables when it is not zero
-    identically (a rational point gives a proved nonzero value); False when
-    zero or undecided."""
-    if _call("is_zero", v._s)[0] == "1":
-        return False
+    """Whether v is proved nonzero, without expanding it: a power with a
+    positive integer exponent of a nonzero base, a product of nonzero
+    factors, a constant by its certified sign (+-1, or not real), an
+    expression with variables by a proved nonzero value at a rational
+    point (so it is not zero identically); False when zero or undecided.
+    (The exact zero test expanded (y + 1)^2000, for minutes.)"""
+    op = v._op()
+    if op[0] == "pow" and _re.match(r"^n[0-9]+/1;$", op[2]) and op[2] != "n0/1;":
+        return _nonzero_proved(Expression(op[1]))
+    if op[0] == "mul":
+        return all(_nonzero_proved(Expression(t)) for t in op[1:])
     if not v.variables():
-        if any(t in v._s for t in ("c?",)):
+        if "c?" in v._s:
             return False
         try:
             sg = _call("const_sign", v._s)[0]
@@ -400,7 +405,7 @@ def _nonzero_proved(v):
             return False
         return sg == "c" or (sg is not None and int(sg) != 0)
     from fractions import Fraction as _F
-    for k, pt in enumerate(((_F(1, 3), _F(2, 7), _F(5, 11)), (_F(3, 2), _F(-4, 5), _F(7, 3)))):
+    for pt in ((_F(1, 3), _F(2, 7), _F(5, 11)), (_F(3, 2), _F(-4, 5), _F(7, 3))):
         try:
             e = v.subs({w: pt[j % 3] + j for j, w in enumerate(v.variables())})
         except (ValueError, ZeroDivisionError, ArithmeticError):
@@ -972,6 +977,8 @@ class Expression:
             sage: var('y'); y.subs({x^2: 1.0e308}), (x^2).subs({x^2: 1.0e308})
             y
             (y, 1.00000000000000e308)
+            sage: ((1 + x^2)/x^2).subs({x^2: (y + 1)^2000})  # sagebrush only
+            ((y + 1)^2000 + 1)/(y + 1)^2000
         """
         pairs = []
 
