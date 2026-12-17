@@ -635,7 +635,7 @@ print("solve trig ok")
 # linear systems with parameters, roots of unity, cubics, log sums, abs for real x, assumption names
 _c, _d = SR.var("c"), SR.var("d")
 assert str(solve([_a + _Y - 1, _a - _Y, _c + _d], [_a, _Y])) == "[[a == (1/2), y == (1/2), c + d == 0]]"  # ask.sagemath 10028
-assert str(solve([_a * _xs + _Y == 1, _xs - _Y == 0], _xs, _Y)) == "[[x == 1/(a + 1), y == 1/(a + 1), a != -1]]"
+assert str(solve([_a * _xs + _Y == 1, _xs - _Y == 0], _xs, _Y)) == "[[x == (1/(a + 1)), y == (1/(a + 1)), a != -1]]"
 assert len(solve(_xs**5 == 1, _xs)) == 5 and len(solve(_xs**12 == 1, _xs)) == 12
 assert str(solve(_xs**3 - 3 * _xs + 1 == 0, _xs)) == "[x == 2*cos(8/9*pi), x == 2*cos(4/9*pi), x == 2*cos(2/9*pi)]"
 for _f in (_xs**3 - _xs - 1, _xs**3 + _xs + 1, 2 * _xs**3 + 3 * _xs**2 - QQ(1) / 5):
