@@ -78,7 +78,7 @@ export const LOG_LIMIT = 65536;
  * An interpreter value's IR type, or null where compiled code does not take it.  The scalars and arrays the Python
  * contract models (src/jit/contract-python.ts): int, float, bool; np.int64, np.float64, np.bool_; numpy.ndarray of
  * float64, int64 or bool, rank 1-3, writable, numpy.ndarray itself (no subclass).  A float NaN
- * with a payload is not taken (null): the interpreter answers.
+ * with a payload deopts in unbox, before any arithmetic.
  */
 export function typeOf(x: any): Ty | null {
   switch (typeof x) {
@@ -101,13 +101,13 @@ export function typeOf(x: any): Ty | null {
         // (the layout is a hint to the code generator; loads and stores always use the strides)
         return el === null ? null : { k: "arr", el, rank: nd as 1 | 2 | 3, layout: "C" };
       }
-      if (x instanceof Obj.FloatBox) return x.nanBits === undefined ? PY_FLOAT : null;
+      if (x instanceof Obj.FloatBox) return PY_FLOAT;
       const c = x.constructor;
       if (c === undefined) return null;
       if (c === O.f64Class()) {
         if (!O.f64FastOk()) return null;
         const v = x.$v;
-        return typeof v === "number" || (v instanceof Obj.FloatBox && v.nanBits === undefined) ? NP_FLOAT : null;
+        return typeof v === "number" || v instanceof Obj.FloatBox ? NP_FLOAT : null;
       }
       if (c === NS.scalarClass("int64")) return typeof x.$v === "number" ? NP_INT : null;
       if (c === NS.scalarClass("bool")) return NP_BOOL;
