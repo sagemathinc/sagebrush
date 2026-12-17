@@ -382,6 +382,34 @@ def _infinite_relation(kind, a, b):
     return {"<": sa < sb, "<=": sa < sb, ">": sa > sb, ">=": sa > sb}[kind]
 
 
+def _nonzero_proved(v):
+    """Whether v is proved nonzero: a constant by its certified sign (+-1,
+    or not real), an expression with variables when it is not zero
+    identically (a rational point gives a proved nonzero value); False when
+    zero or undecided."""
+    if _call("is_zero", v._s)[0] == "1":
+        return False
+    if not v.variables():
+        if any(t in v._s for t in ("c?",)):
+            return False
+        try:
+            sg = _call("const_sign", v._s)[0]
+            if sg == "":
+                sg = _exact_sign(v)
+        except (ValueError, ArithmeticError, TypeError, NotImplementedError):
+            return False
+        return sg == "c" or (sg is not None and int(sg) != 0)
+    from fractions import Fraction as _F
+    for k, pt in enumerate(((_F(1, 3), _F(2, 7), _F(5, 11)), (_F(3, 2), _F(-4, 5), _F(7, 3)))):
+        try:
+            e = v.subs({w: pt[j % 3] + j for j, w in enumerate(v.variables())})
+        except (ValueError, ZeroDivisionError, ArithmeticError):
+            continue
+        if not e.variables() and _nonzero_proved(e):
+            return True
+    return False
+
+
 def _exact_sign(d):
     """The exact sign of a constant relation's difference, for when the
     engine and the double enclosure cannot decide it: 0, 1, -1, "c" (not
@@ -934,6 +962,16 @@ class Expression:
 
             sage: ((1 + x^2)/x^2).subs({x^2: 42}), (1/sqrt(x)).subs({sqrt(x): 2})  # sagebrush only
             (43/42, 1/2)
+
+        Not for a value that is or may be 0, nor where the reciprocal has
+        its own rule, nor where it doesn't occur::
+
+            sage: v = sqrt(3 + 2*sqrt(2)) - 1 - sqrt(2)
+            sage: (1/x^2).subs({x^2: v}), (1/x^2).subs({x^2: 0}), (1/x^2).subs({x^2: 4, 1/x^2: 3})
+            (x^(-2), x^(-2), 3)
+            sage: var('y'); y.subs({x^2: 1.0e308}), (x^2).subs({x^2: 1.0e308})
+            y
+            (y, 1.00000000000000e308)
         """
         pairs = []
 
@@ -957,16 +995,23 @@ class Expression:
         # a power's reciprocal too: x^2 -> 42 also replaces x^(-2) by 1/42, the
         # form a denominator x^2 takes ((1 + x^2)/x^2 gave 43/x^2, as Sage
         # 10.10, which is the issue's wrong answer; it is 43/42)
+        # (only a reciprocal that occurs in the expression and has no rule of
+        # its own, and only a value proved nonzero: the inverse isn't built
+        # otherwise, so y.subs({x^2: 1e308}) and a huge replacement stay as
+        # cheap as before, and an exact zero isn't inverted)
         keys = set(pairs[0::2])
         extra = []
         for i in range(0, len(pairs), 2):
             k = Expression(pairs[i])
             op = k._op()
-            if op[0] == "pow" and Expression(op[2])._op()[0] == "rational" and _call("is_zero", pairs[i + 1])[0] != "1":
-                rk = _one("pow", op[1], _to_s(-Expression(op[2])))
-                if rk._s not in keys and rk._op()[0] == "pow":
-                    keys.add(rk._s)
-                    extra.extend((rk._s, _one("pow", pairs[i + 1], _to_s(-1))._s))
+            if op[0] != "pow" or Expression(op[2])._op()[0] != "rational":
+                continue
+            rk = _one("pow", op[1], _to_s(-Expression(op[2])))
+            if rk._s in keys or rk._op()[0] != "pow" or rk._s not in self._s:
+                continue
+            if _nonzero_proved(Expression(pairs[i + 1])):
+                keys.add(rk._s)
+                extra.extend((rk._s, _one("pow", pairs[i + 1], _to_s(-1))._s))
         return _one("subs", self._s, *(pairs + extra))
 
     substitute = subs
