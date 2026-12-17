@@ -148,6 +148,8 @@ export function buildTree(events, items = []) {
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s") i--; if (i > 0) st.length = i; break; }
       case "verb": top().kids.push({ t: "v", text: e.text }); break;
       case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v }); break;
+      case "rsc": top().kids.push({ t: "K", name: e.name, num: e.num }); break;
+      case "ctrstep": top().kids.push({ t: "C+", name: e.name }); break;
       case "verbenv": {
         const v = { t: "V", env: e.env, text: e.text };
         if (isCodeEnv(e.env)) { v.n = items.length; v.it = itemOf(e); v.it.at = last; items.push(v.it); }
@@ -307,8 +309,8 @@ export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = {
   }
   flushText();
   if (!src) return { html: "", w: 0, h: 0, d: 0 };
-  const html = texMath(src, false, macros, macroSig, stats);
-  if (html.includes("katex-error")) throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60));
+  const { html, undef } = texMath(src, false, macros, macroSig, stats);
+  if (undef.length || html.includes("katex-error")) throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60));
   if (!renderToHTMLTree) {
     // (no layout tree: an estimate that errs large, half an em a character, a full line's height and depth)
     return { html, w: 5.5 * [...text.replace(/[$\\{}]/g, "")].length, h: 7.5, d: 2.5 };
@@ -407,20 +409,37 @@ export function braceAccentFonts(src, depth = 0) {
   }
   return at ? out + src.slice(at) : src;
 }
+// (-> { html, undef }: undef, the control sequences KaTeX doesn't know (at most UNDEF_MAX), which with throwOnError: false it shows as
+//  its name in errorColor without a katex-error (pdfLaTeX: "! Undefined control sequence."); named from the ParseError
+//  of a render with throwOnError: true, the formula then rendered as before. A katex-error: KaTeX can't typeset it)
+export const UNDEF_MAX = 8;
 function texMath(src, display, macros, macroSig, stats) {
   src = braceAccentFonts(src);
   const key = (display ? "D" : "I") + macroSig + "\u0000" + src;
-  const hit = KCACHE.get(key);
-  if (hit !== undefined) { if (hit.includes("katex-error")) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); } return hit; }
-  let html;
-  try {
-    html = renderToString(src, { displayMode: display, throwOnError: false, trust: false, maxSize: 20, maxExpand: 1000,
-      strict: () => { stats.katexWarnings++; return "ignore"; }, macros: Object.assign({}, macros), output: "htmlAndMathml" });
-  } catch (e) { html = '<span class="katex-error">' + esc(String(e && e.message || e).slice(0, 200)) + "</span>"; }
-  if (html.includes("katex-error")) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); }
-  if (KCACHE.size > 20000) KCACHE.clear();
-  KCACHE.set(key, html);
-  return html;
+  let hit = KCACHE.get(key);
+  if (hit === undefined) {
+    let warnings = 0, html, undef = [];
+    const opts = (throwOnError) => ({ displayMode: display, throwOnError, trust: false, maxSize: 20, maxExpand: 1000,
+      strict: () => { warnings++; return "ignore"; }, macros: Object.assign({}, macros), output: "htmlAndMathml" });
+    try { html = renderToString(src, opts(true)); }
+    catch (e0) {
+      // (the others after the first: each named in turn, made known as KaTeX shows it, text, at most UNDEF_MAX)
+      const found = [], more = Object.assign({}, macros), U = "Undefined control sequence: ";
+      for (let e = e0; e && String(e.rawMessage).startsWith(U) && found.length < UNDEF_MAX; ) {
+        const u = String(e.rawMessage).slice(U.length); found.push(u); more[u] = "\\text{}"; e = null;
+        try { renderToString(src, { ...opts(true), macros: Object.assign({}, more) }); } catch (e1) { e = e1; }
+      }
+      warnings = 0;
+      try { html = renderToString(src, opts(false)); } catch (e) { html = '<span class="katex-error">' + esc(String(e && e.message || e).slice(0, 200)) + "</span>"; }
+      if (!html.includes("katex-error")) undef = found;
+    }
+    stats.katexWarnings += warnings;
+    hit = { html, undef };
+    if (KCACHE.size > 20000) KCACHE.clear();
+    KCACHE.set(key, hit);
+  }
+  if (hit.html.includes("katex-error")) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); }
+  return hit;
 }
 
 // ------------------------------------------------------------------ the renderer
@@ -524,6 +543,16 @@ class Renderer {
   //  saved box never used takes no name)
   htTarget(name) { return '<span id="' + htId(name) + '"></span>'; }
   setTarget(text, id, kind) { this.target = { text: String(text), id, kind }; }
+  // (\refstepcounter of a counter of the document's own: a \label after it is that counter's, its \the as LaTeX prints it;
+  //  local, as LaTeX's \@currentlabel is, so a group or an environment ending gives the label before it back)
+  counterTarget(n) { this.setTarget(this.counterText(n.num), "", n.name); this.target.local = true; }
+  // (a counter's \the from the machine: each format's mark filled, its value the machine's or, named with @, the
+  //  renderer's own (an item's, a figure's, an equation's))
+  counterText(t) {
+    const own = (c) => { const d = { enumi: 1, enumii: 2, enumiii: 3, enumiv: 4 }[c]; return d ? this.lists.filter((x) => x.kind === "enum")[d - 1]?.n ?? 0 : this.ctr[c] ?? 0; };
+    return t.replace(/\u0001(\w+):(-?\d+|@\w+)\u0002/g, (m, f, v) => { const k = v[0] === "@" ? own(v.slice(1)) : +v; return k < 0 && f !== "arabic" ? "" : labelFill("\\" + f + "*", k); });
+  }
+  groupTarget(before) { if (this.target !== before && this.target.local) this.target = before; }
   // (a label: the current target, and the current label name, \nameref's: the last section's or caption's title)
   label(key) { if (!this.labels.has(key)) this.labels.set(key, Object.assign({ name: this.labelName ?? "" }, this.target)); }
   refPh(n) { this.refs.push(n); return "\u0001R" + (this.refs.length - 1) + "\u0002"; }
@@ -537,7 +566,14 @@ class Renderer {
 
   // (where a problem is: the main file's offset, and, inside an \input file, that file and its line)
   where() { return this.lastFile ? { at: this.lastPos, file: this.lastFile.file, fline: this.lastFile.line } : { at: this.lastPos }; }
-  problem(kind, name) { if (!this.inPreamble && this.problems.length < 500) this.problems.push({ kind, name: String(name), ...this.where() }); }
+  // (at most 500 problems, and apart from them at most 500 mathcommand warnings, so those never crowd out an error)
+  problem(kind, name, w = this.where()) {
+    if (this.inPreamble) return;
+    const mc = kind === "mathcommand", n = this.nMathCmd || 0;
+    if (mc ? n >= 500 : this.problems.length - n >= 500) return;
+    if (mc) this.nMathCmd = n + 1;
+    this.problems.push({ kind, name: String(name), ...w });
+  }
 
   // ---- argument readers over a sibling list
   isSp(n) { return n && n.t === "x" && !isCs(n.v) && catOf(n.v) === CAT.SPACE; }
@@ -592,14 +628,29 @@ class Renderer {
   inline(nodes, ctx) { const f = new Flow(true); this.walk(nodes, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), f); return f.inlineHtml(); }
 
   // ---- math source from nodes (expanded tokens back to TeX for KaTeX)
+  // (a formula is a group: a \refstepcounter's target set in it ends with it)
   mathStr(nodes, row) {
+    if (this.inMathStr) return this.mathStr1(nodes, row);
+    const t0 = this.target; this.inMathStr = true;
+    try { return this.mathStr1(nodes, row); } finally { this.inMathStr = false; this.groupTarget(t0); }
+  }
+  mathStr1(nodes, row) {
     let s = "";
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
+      // (the line a token is on: its line's marker, or the formula's start; each control sequence's first, so a
+      //  mathcommand warning is at the line of the command itself (mCur, mCs: read and cleared by math, cleared by walk))
+      if (n.p !== undefined || n.fp !== undefined) {
+        const c = (this.mCur ??= { at: this.lastPos, file: this.lastFile });
+        if (n.p !== undefined) c.at = n.p;
+        if (n.fp !== undefined) c.file = n.fp;
+      }
       switch (n.t) {
         case "x":
           if (isCs(n.v)) {
             const nm = this.I.name(n.v);
+            const cs = (this.mCs ??= new Map()), c = this.mCur;
+            if (!cs.has(nm)) cs.set(nm, c ? (c.file ? { at: c.at, file: c.file.file, fline: c.file.line } : { at: c.at }) : null);
             if (nm.startsWith("\u0001")) { s += nm.slice(1); break; }
             if (nm === "nonumber" || nm === "notag") { if (row) row.nonum = true; break; }
             if (nm === "tag" && row) row.tag = true;
@@ -621,6 +672,7 @@ class Renderer {
         }
         case "s": s += this.mathStr(n.kids, row); break;
         case "v": s += "\\texttt{" + n.text.replace(/[\\{}$&#^_%~]/g, (c) => "\\" + (c === "\\" ? "backslash " : c === "~" ? "textasciitilde " : c === "^" ? "textasciicircum " : c)) + "}"; break;
+        case "K": this.counterTarget(n); break;
         case "L": this.label(n.key); break;
         case "R": { this.cited(n); const ref = this.resolveRef(n, true); s += "\\text{" + ref.replace(/[\\{}$&#^_%~]/g, "") + "}"; break; }
         case "S": {
@@ -651,8 +703,13 @@ class Renderer {
       else { let first = true; src = src.replace(re, () => (first ? ((first = false), "\\tag*{$\\blacksquare$}") : "")); this.qed.here = true; }
     }
     if (after) return this.math(src, display) + after;
-    const h = texMath(src, display, this.macros, this.macroSig, this.stats);
+    const { html: h, undef } = texMath(src, display, this.macros, this.macroSig, this.stats);
+    const cs = this.mCs; this.mCur = this.mCs = null;
     if (h.includes("katex-error")) this.problem("math", String(src).slice(0, 120));
+    // (each control sequence KaTeX doesn't know: shown in red, and said as text mode says one, at its own line; a typo
+    //  to pdfLaTeX, or a command the preview doesn't have, so a warning; a character that doesn't show, as U+hex)
+    else for (const u of undef) this.problem("mathcommand", u.slice(1).replace(/[^\p{L}\p{N}\p{P}\p{S}]/gu, (c) => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")),
+      cs?.get(u.slice(1)) ?? undefined);
     // (a region holding a stale \sage value: the whole of it marked stale, as one value can't be marked inside KaTeX)
     const marked = this.mathStale ? '<span class="sagestale" title="' + esc(this.mathStale) + '">' + h + "</span>" : h;
     this.mathStale = false;
@@ -662,17 +719,29 @@ class Renderer {
   }
 
   // ---- the walk
+  // (each walk is a group in TeX's sense, an argument, a cell, an environment, the body: a \refstepcounter's target set
+  //  in it ends with it)
   walk(nodes, ctx, flow) {
+    const t0 = this.target;
+    try { this.walk1(nodes, ctx, flow); } finally { this.groupTarget(t0); }
+  }
+  walk1(nodes, ctx, flow) {
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
+      this.mCur = this.mCs = null;
       if (n.p !== undefined) { this.lastPos = n.p; if (!flow.inline) flow.pos = n.p; }
       if (n.fp !== undefined) this.lastFile = n.fp;
       switch (n.t) {
         case "x": i = this.tok(nodes, i, ctx, flow); break;
-        case "g": this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); break;
-        case "e":
+        case "g": { const t0 = this.target; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); break; }
+        case "K": this.counterTarget(n); break;
+        case "C+": if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = step(this.ctr[n.name]); break;
+        case "e": {
+          const t0e = this.target;
           try { this.env(n, ctx, flow); } catch (err) { this.stats.renderErrors = (this.stats.renderErrors || 0) + 1; flow.block('<div class="placeholder">[could not render this ' + esc(n.env) + " environment: " + esc(String((err && err.message) || err).slice(0, 120)) + "]</div>"); }
+          this.groupTarget(t0e);
           break;
+        }
         case "s": this.sec(n, ctx, flow); break;
         case "v": flow.html('<code class="verb">' + esc(n.text) + "</code>", ctx.st); break;
         // (a counter set or added to (\setcounter, \addtocounter): the renderer's own numbering follows it; enumi..enumiv,
@@ -698,7 +767,7 @@ class Renderer {
         case "err":
           // (an \input or \include not read: its name and why, never silent; in the preamble too, listed for the page's note)
           if (n.code === "input") {
-            if (this.problems.length < 500) this.problems.push({ kind: "input", name: String(n.name), ...this.where(), why: String(n.text || "") });
+            if (this.problems.length - (this.nMathCmd || 0) < 500) this.problems.push({ kind: "input", name: String(n.name), ...this.where(), why: String(n.text || "") });
             if (this.inPreamble) { if (this.inputMisses.length < 50) this.inputMisses.push({ name: String(n.name), why: String(n.text || "") }); }
             else flow.html('<span class="unk errchip" title="\\input or \\include: the file is not in the preview">[input: ' + esc(n.name) + ": " + esc(n.text || "not found") + "]</span>", ctx.st);
             break;
@@ -818,7 +887,7 @@ class Renderer {
     let num = "";
     if (n.cmd === "part") { if (!n.star) { this.ctr.part = step(this.ctr.part); num = roman(this.ctr.part).toUpperCase(); } }
     // (a heading \@startsection numbers by a counter of its own: that number, the renderer's counters untouched)
-    else if (n.num !== undefined) num = n.num.replace(/\u0001(\w+):(\d+)\u0002/g, (m, f, v) => labelFill("\\" + f + "*", +v));
+    else if (n.num !== undefined) num = this.counterText(n.num);
     // (a numbered heading only to secnumdepth, as LaTeX's \@sect: past it, its counter not stepped either, so a
     //  \paragraph before \setcounter{secnumdepth}{4} doesn't count for the one after)
     // (\@startsection's own level, when it gives one, the level numbering goes by: \@startsection{paragraph}{2} numbered
@@ -1666,9 +1735,10 @@ const CMDS = {
   tableofcontents: function (nodes, i, ctx, flow) { flow.block("\u0001TOC\u0002"); return i; },
   // (\begingroup ... \endgroup: a group as braces are: what is set in it (the style, beamer's colours and templates) is
   //  restored at its end)
-  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl }); return i; },
+  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, target: this.target }); return i; },
   endgroup: function (nodes, i, ctx) {
     const g = this.semi?.pop();
+    if (g) this.groupTarget(g.target);
     if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; }
     return i;
   },
