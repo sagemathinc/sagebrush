@@ -28,6 +28,7 @@ A space is a board in 3D: notes, code with its output, files and 3D plots, place
   - `note`: a thick board; `text` is Markdown, with math.
   - `file`: a source file; `text` is its code, highlighted by `lang` (`rust`, `python`, `typescript`, `javascript`, `json`, `matlab`); `lines` is its length.
   - `code`: code the person can edit and run in the browser; `lang` is the language it runs in: `python`, `sage`, `matlab` or `magma`. Give `output` (text) if you know it; otherwise the person presses Run.
+  - `math` displays a progressively refined surface. See [Math objects](#math-objects).
   - `plot3d`: a 3D plot shown as a real object. Give `text` (Sage code making a 3D plot, which runs and replaces the object) and, so something shows before it runs, an optional `surface`: `x` and `y` are the grid's values, and `z[j][i]` is the height over `x[i]`, `y[j]`.
 - `src`: for a `file`, where its whole text is: a path on the same site, such as `/files/lib.rs` (files of other sites aren't read). Then `text` can be just its first lines: the whole file is read when it is opened. A file can be entered when its language has a parser here (Python and Sage, `.py` and `.sage`; JavaScript and TypeScript), or when its name ends in `.space.json`: it opens as a room of its own, and Back leaves it. A Python or JavaScript file's room holds its functions, classes (entered in turn: their methods) and imports; an import of a file in the same tree leads there (Go there). At most 1 MiB of a file (in UTF-8) is parsed, and a room has at most as many parts and links as a space may have objects and links.
 - `group`: objects of a group cluster together, in one color, with the group's name above them from afar. Use groups for directories, crates, modules or topics.
@@ -44,9 +45,40 @@ Sage 3D graphics that run in the space (checked Nov 20 2026; each becomes the ob
 
 Notes are Markdown with math (`$...$`, `$$...$$`) typeset by KaTeX; raw HTML is limited to formatting, and pictures from other sites aren't shown.
 
+## Math objects
+
+Choose **Edit → Add → Math object** to place a Cayley cubic. Drag it or use the arrow keys.
+Choose **Done**, open the object, edit its code and press **Run** or Shift+Enter.
+Use **Save** to keep the program and position in the file. Here is a sphere for the `nodes` array.
+
+```json
+{
+  "id": "sphere", "kind": "math", "title": "Unit sphere",
+  "code": "x,y,z = var('x y z')\nimplicit_plot3d(x^2+y^2+z^2 == 1, (x,-2,2), (y,-2,2), (z,-2,2))",
+  "mode": "sage", "resolution": 40, "budget": 20, "position": [3,0,2]
+}
+```
+
+- `code` must finish with a surface such as `implicit_plot3d`, `plot3d` or a two-parameter
+  `parametric_plot3d`. The viewer centres it at the object's position with mathematical z up.
+  `mode` defaults to `sage`. In `python` mode use Python syntax and import any additional names you need.
+- `resolution` is the final grid size, an integer of at least 3, default 40. Each Run gets its own worker.
+  The program runs again in that worker at 10, 20, 40 and so on, ending exactly at the target.
+  Each pass supplies `plot_points` and overrides that argument on the three plotting functions.
+  Avoid side effects. A finer surface fades in over the previous one.
+- `budget` is positive wall-clock seconds for the entire Run including startup and all passes.
+  The default is 20 and the site maximum is 60. At the deadline the worker stops and the best
+  surface stays visible. **Stop**, editing the program or leaving the space cancels the job.
+- Opening restores the finest cached grid. Only the exact starter runs automatically, resuming
+  refinement under the budget if the grid is below the target. Its first grid ships with the site.
+  Custom code always needs **Run** or **Run all** to compute a new grid.
+  Cache keys include the engine build, code, mode and target resolution. Browser storage shares
+  the edit limits (200 entries and 4 MiB total), evicting least recently used entries first.
+  Oversized meshes or unavailable storage can prevent reuse. Scenes in a space share an 8 MiB budget.
+
 ## Editing
 
-Press **I** or choose **Edit** to work on the ground. This releases mouse look and parks the drone. **M** focuses the map while exploring. Add (N) a note or code at the sight, drag a board by its face or nudge it with the arrow keys. Choose an object in the list or tap it. Use **Text** to edit, **Link** then another object to join them, and **Delete** to remove a selected object or link. Undo with Ctrl or Cmd + Z, redo with Shift added. **Done** returns to exploring and keeps the changes in memory.
+Press **I** or choose **Edit** to work on the ground. This releases mouse look and parks the drone. **M** focuses the map while exploring. Add (N) a note, code or a math object at the sight, drag a board by its face or nudge it with the arrow keys. Choose an object in the list or tap it. Use **Text** to edit, **Link** then another object to join them, and **Delete** to remove a selected object or link. Undo with Ctrl or Cmd + Z, redo with Shift added. **Done** returns to exploring and keeps the changes in memory.
 
 **Save a copy** puts an example in your files. Open a `.space.json` from the file browser with **Open in 3D**. **Save** updates that file, or the file shown in a chat. Generated rooms inside a space are for exploring. In a tree space, `nodes` and `edges` hold your additions alongside the generated top directory. The generated files, folders and import links stay out of the saved document.
 
