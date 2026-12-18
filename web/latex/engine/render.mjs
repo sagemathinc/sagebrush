@@ -88,6 +88,17 @@ export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV
 // tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
 let figures = false;
 export function installFigures(m) { m.install(Renderer.prototype); figures = true; }
+// journal classes' front matter (revtex, aastex, elsarticle) is engine/frontmatter.mjs, installed as beamer's is: until
+// then such a document's title block is the article's, and the render says it needs it (needFrontmatter)
+const FM_CLASS = /^(revtex4-[12]|aastex\d*|elsarticle)$/;
+let frontmatter = false;
+// table packages beyond the common tabular (multirow, booktabs' \addlinespace, \shortstack, makecell, longtable's
+// parts) are engine/tables.mjs, installed as beamer's is: until then their commands are unknown, and the render says it
+// needs them (needTables) when it meets one
+const TABLE_CMDS = new Set(["multirow", "addlinespace", "shortstack", "makecell", "thead", "endfirsthead", "endhead", "endfoot", "endlastfoot"]);
+let tables = false;
+export function installTables(m) { m.install(Renderer.prototype, CMDS, { Flow }); tables = true; }
+export function installFrontmatter(m) { m.install(Renderer.prototype, CMDS, { esc, Flow }); frontmatter = true; }
 // (a preamble as LaTeX reads it: the spaces between its entries dropped (inside braces they are the entries' own),
 //  then each *{n}{cols} at brace depth 0 repeated, nested ones too, n at most 50, in at most 4,000 characters)
 function expandStars(s) {
@@ -603,6 +614,7 @@ class Renderer {
   refPh(n) { this.refs.push(n); return "\u0001R" + (this.refs.length - 1) + "\u0002"; }
   unk(name, flow, st) {
     if (BEAMER_CMDS.has(name)) this.needBeamer = true;
+    if (!tables && TABLE_CMDS.has(name)) this.needTables = true;
     if (this.inPreamble) return;
     this.stats.unknownCommands++; this.unknown.set(name, (this.unknown.get(name) || 0) + 1);
     this.problem("command", name);
@@ -828,7 +840,7 @@ class Renderer {
         // (natbib's options: numbers (its entries numbered, whatever label BibTeX gave), sort and compress (a citation's
         //  numbers in order, and a run of three or more as a range))
         case "natbib": { const o = String(n.opt || "").split(",").map((x) => x.trim()); this.nat = { numbers: o.includes("numbers"), sort: o.includes("sort") || o.includes("sort&compress"), compress: o.includes("compress") || o.includes("sort&compress") }; break; }
-        case "cls": this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.book = /^(book|report|memoir|scrbook|scrreprt)$/.test(n.cls); this.secnumdepth = depthOf(n.cls); break;
+        case "cls": if (FM_CLASS.test(n.cls)) { if (frontmatter) this.fm = this.fmKind(n.cls); else this.needFrontmatter = true; } this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.book = /^(book|report|memoir|scrbook|scrreprt)$/.test(n.cls); this.secnumdepth = depthOf(n.cls); break;
         default: break;
       }
     }
@@ -928,6 +940,7 @@ class Renderer {
 
   // ---- sectioning, captions, footnotes
   sec(n, ctx, flow) {
+    if (this.fm && this.fmSec(n, ctx, flow)) return;
     if (n.cmd === "footnote") return this.footnote(n, ctx, flow);
     if (n.cmd === "caption") return this.caption(n, ctx, flow);
     if (n.cmd === "thanks") { const [h, ks] = this.captured(() => this.inline(n.kids, ctx)); this.meta.thanks.push(h); this.metaSage.thanks.push(...ks); flow.html("<sup>*</sup>", ctx.st); return; }
@@ -986,7 +999,7 @@ class Renderer {
   }
   caption(n, ctx, flow) {
     const fl = this.floatKind || "figure";
-    this.ctr[fl] = step(this.ctr[fl]);
+    if (this.ltNum == null || fl !== "table") this.ctr[fl] = step(this.ctr[fl]);
     const num = (this.book ? this.chapNum() + "." : "") + this.ctr[fl];
     const id = this.nid(fl);
     this.setTarget(num, id, fl);
@@ -999,6 +1012,7 @@ class Renderer {
   env(n, ctx, flow) {
     const env = n.env;
     const c2 = Object.assign({}, ctx, { st: Object.assign({}, ctx.st) });
+    if (this.fm && !n.user && this.fmEnv(env, n, c2, flow)) return;
     if (MATH_ENVS.has(env)) return this.mathEnv(n, ctx, flow);
     if (LIST_ENVS.has(env)) return this.list(n, c2, flow);
     if (Object.hasOwn(this.thms, env)) return this.theorem(n, c2, flow);
@@ -1077,7 +1091,11 @@ class Renderer {
         const b = flow.open("div", ' class="' + cls + '"' + (c2.wrapW ? ' style="width:' + c2.wrapW + '"' : ""));
         this.walk(kids, c2, flow); flow.close(b); this.floatKind = save; return;
       }
-      case "tabular": case "tabular*": case "tabularx": case "array": case "longtable": return this.tabular(n, c2, flow);
+      case "tabular": case "tabular*": case "tabularx": case "array": return this.tabular(n, c2, flow);
+      // (a longtable's \caption is a table's, numbered and named as one)
+      // (a longtable is a table, numbered as one whether captioned or not; its \caption, and a continuation \caption[] on a
+      //  later page, show that number)
+      case "longtable": { const fk = this.floatKind, ln = this.ltNum; this.floatKind = "table"; this.ctr.table = step(this.ctr.table); this.ltNum = this.ctr.table; this.tabular(n, c2, flow); this.floatKind = fk; this.ltNum = ln; return; }
       case "thebibliography": return this.bibliography(n, c2, flow);
       case "picture": return this.picture(n, c2, flow);
       case "titlepage": case "document": case "itshape": case "bfseries": case "small": case "footnotesize": case "large": case "scope": {
@@ -1314,15 +1332,41 @@ class Renderer {
     };
     if (n.env === "array") return this.arrayEnv(n, ctx, flow);
     const rows = [{ cells: [[]], top: false }];
+    // (a longtable's part markers: the tables chunk's (engine/tables.mjs ltCut); an ordinary table pays nothing per token)
+    const lt = n.env === "longtable" && this.ltCut;
     for (let k = 0; k < kids.length; k++) {
       const x = kids[k];
       if (x.t === "x" && !isCs(x.v) && catOf(x.v) === CAT.ALIGN) { rows[rows.length - 1].cells.push([]); continue; }
       const nm = this.csName(x);
-      if (nm === "\\" || nm === "tabularnewline") { const [, k2] = this.opt(kids, k); k = k2; rows.push({ cells: [[]], top: false }); continue; }
+      if (lt && nm && lt.call(this, nm, rows, n.env)) continue;
+      // (a row's end: \\, its * (no page break here) and [space] read, or \tabularnewline)
+      if (nm === "\\" || nm === "tabularnewline") { let q = k + 1; while (q < kids.length && this.isSp(kids[q])) q++; if (nm === "\\" && kids[q] && kids[q].t === "x" && this.str([kids[q]]) === "*") k = q; const [, k2] = this.opt(kids, k); k = k2; rows.push({ cells: [[]], top: false }); continue; }
+      // (booktabs' \addlinespace[length] between rows: space only, read with the rows (a \multicolumn after it starts its row))
+      if (nm === "addlinespace") { k = this.opt(kids, k)[1]; continue; }
       if (nm === "hline" || nm === "toprule" || nm === "midrule" || nm === "bottomrule") { const r = rows[rows.length - 1]; if (r.cells.length === 1 && r.cells[0].every((y) => this.isSp(y))) r.top = true; else r.bottom = true; continue; }
-      if (nm === "cline" || nm === "cmidrule") { const [, k2] = this.arg(kids, k); k = k2; continue; }
+      // (booktabs' \cmidrule[width](trim){a-b}: its width and (lr) trim read and dropped with it)
+      if (nm === "cline" || nm === "cmidrule") {
+        let k1 = nm === "cmidrule" ? this.opt(kids, k)[1] : k;
+        // (a trim: ( then l and r, each with an optional {width}, spaces allowed, then ); anything else leaves it as written,
+        //  as TeX would stop there, so an unclosed one doesn't swallow the rows after it)
+        if (nm === "cmidrule") {
+          let q = k1 + 1; while (q < kids.length && this.isSp(kids[q])) q++;
+          if (kids[q] && kids[q].t === "x" && this.str([kids[q]]) === "(") {
+            let e = q + 1;
+            for (;;) {
+              while (e < kids.length && this.isSp(kids[e])) e++;
+              const c = kids[e] && kids[e].t === "x" ? this.str([kids[e]]) : "";
+              if (c === "l" || c === "r") { e++; if (kids[e] && kids[e].t === "g") e++; continue; }
+              break;
+            }
+            if (kids[e] && kids[e].t === "x" && this.str([kids[e]]) === ")") k1 = e;
+          }
+        }
+        const [, k2] = this.arg(kids, k1); k = k2; continue;
+      }
       rows[rows.length - 1].cells[rows[rows.length - 1].cells.length - 1].push(x);
     }
+    if (rows.lt) this.ltEnd(rows);
     if (rows.length && rows[rows.length - 1].cells.length === 1 && rows[rows.length - 1].cells[0].every((y) => this.isSp(y))) {
       const last = rows.pop(); if (last.top && rows.length) rows[rows.length - 1].bottom = true;
     }
@@ -1684,6 +1728,7 @@ class Renderer {
   //  still run, as before: a hidden item stops the runners, so hiding it would block the body's items, issue #3594)
   noDate() { return /^(acmart|IEEEtran)$/.test(this.cls || ""); }
   titleHtml() {
+    const fh = this.fmTitle?.(); if (fh != null) return fh;
     const m = this.meta;
     if (!m.title && !m.author && !m.subtitle) return "";
     const date = this.noDate() ? "" : m.date !== null ? m.date : this.ams() ? "" : esc(new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }));
@@ -2221,5 +2266,5 @@ export function render(events, intern, opts) {
   for (let k = 0; k < chunks.length; k++) if (chunks[k].includes('<span id="h')) chunks[k] = chunks[k].replace(HT_SPAN, (m) => (seen.has(m) ? "" : (seen.add(m), m)));
   const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys.values()], over: R.cites.over, ...(R.cites.allAt !== undefined ? { allAt: R.cites.allAt } : {}) } : { all: false, keys: [], over: false };
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
-  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), needFigures: !figures && !!R.needFigures, stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
+  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), needFigures: !figures && !!R.needFigures, needFrontmatter: !frontmatter && !!R.needFrontmatter, needTables: !tables && !!R.needTables, stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }
