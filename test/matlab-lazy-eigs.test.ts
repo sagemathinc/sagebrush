@@ -19,9 +19,9 @@ const CODES: Record<string, string> = {
   "a sparse A and B": "disp(eigs(sparse(6), sparse(2)))",
   "a full A and a sparse B": "disp(eigs(diag(1:4), sparse(2))')",
   "single sparse A and B with a shift": "A = sparse(single(diag(1:4))); B = sparse(single(eye(4))); disp(eigs(A, B, 1, 1 + 1e-8))",
-  // (activation leaves the stubs unwrapped, so an argument-count error comes before a huge sparse argument is
-  // expanded, through the stub as directly; Codex on #17202)
-  "an argument count with a huge sparse argument": "s = sparse(1000000, 100000); try, eigs(s, 1, 'lm', 1, 2, 3, 4), catch e, disp(e.identifier), end",
+  // (a saved handle through the stub, with sparse matrices active; the seven-input eigs row this replaces hit the size
+  // limit before any argument count, so it checked size protection rather than argument-count order; #17260)
+  "a saved handle with a sparse argument": "s = sparse(diag([5 4 9])); f = @eigs; disp(f(s, 1))",
   "a handle to a built-in": "f = @eigs; disp(func2str(f)); disp(f(diag([5 4 9]), 1))",
 };
 
@@ -36,14 +36,18 @@ for (const [name, code] of Object.entries(CODES)) {
 test("matlab-eigs: _matlab's stubs are exactly the built-ins _matlab_eigs registers", () => {
   const r = spawnSync(process.execPath, [CLI, "-c", [
     "import _matlab as m",
-    "stubs = {k for k, v in m._B.items() if getattr(v.f, '__qualname__', '').startswith('_lazy_builtin')}",
+    // (#17090, and the Codex review of #18219: the names _lazy_family declared for this module, the stubs for it
+    // actually in _B before the import, and what the import registers must be the same set; each difference, in both
+    // directions, is a stub filed under another family, a declared name left without a stub, or one the module lacks)
+    "fam = set(m._LAZY_FAMILIES['_matlab_eigs'])",
+    "live = {k for k, v in m._B.items() if getattr(v.f, '_lazy_module', None) == '_matlab_eigs'}",
     "before = {k: v.f for k, v in m._B.items()}",
     "import _matlab_eigs",
     "real = {k for k, v in m._B.items() if before.get(k) is not v.f}",
-    "print(sorted(real - stubs), len(real & stubs), len(real))",
+    "print(sorted(fam ^ live), sorted(fam ^ real), len(real))",
   ].join("\n")], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout.trim(), "[] 1 1");
+  assert.equal(r.stdout.trim(), "[] [] 1");
 });
 
 test("matlab-eigs: the function search still finds eigs, with its documentation", () => {

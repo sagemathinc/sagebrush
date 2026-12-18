@@ -1,0 +1,17 @@
+{
+ "engine/modsym/src/p1.rs :: index :: assert_ne!(i, u32::MAX, \"not in P^1(Z/NZ)\"); #0": {
+  "class": "none",
+  "owner": "modular symbols",
+  "reason": "The sentinel marks a residue with no primitive lift in this divisor table."
+ },
+ "engine/modsym/src/p1.rs :: new :: if *slot == u32::MAX && gcd(g, v) == 1 { #0": {
+  "class": "none",
+  "owner": "modular symbols",
+  "reason": "The sentinel marks a residue with no primitive lift in this divisor table."
+ },
+ "engine/modsym/src/p1.rs :: new :: let mut table = vec![u32::MAX; h as usize]; #0": {
+  "class": "none",
+  "owner": "modular symbols",
+  "reason": "The sentinel marks a residue with no primitive lift in this divisor table."
+ }
+}

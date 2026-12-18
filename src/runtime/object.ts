@@ -537,7 +537,8 @@ export function bindArgs(name: string, s: Signature, pos: any[], names: string[]
       kwonly[m] = values[i];
       continue;
     }
-    if (kwdict !== undefined) dictSet(kwdict, k, values[i]);
+    // (a str subclass's key as the call was given it, index.ts's kwDone)
+    if (kwdict !== undefined) dictSet(kwdict, (names as any).$keys?.[i] ?? k, values[i]);
     else {
       // (a keyword no parameter takes: CPython's error names every positional-only parameter passed as a keyword, in
       // the parameters' order, whichever keyword it met first; only where there are none, this one)
@@ -1245,7 +1246,7 @@ export function unboundFunction(d: any): any {
 // vectorcall_method: a function (or a builtin type's method) with self
 // first; another object with a __get__ (staticmethod, classmethod, a
 // descriptor) bound by it to self and owner, then called with the rest; any
-// other callable with the rest (astra CORR-96B-1)
+// other callable with the rest (the correctness review CORR-96B-1)
 function callSpecial(f: any, self: any, owner: any, args: any[]): any {
   if (typeof f === "function" && !isType(f) && f.$self === undefined && (typeOf(f) === T.function || f.$builtinMethod === true)) return f(self, ...args);
   const get = lookupType(typeOf(f), "__get__");
@@ -1322,7 +1323,7 @@ export function notForType(o: any, fn: string): void {
   if (isType(o)) raise(T.TypeError, `can't apply this ${fn} to ${typeName(o)} object`);
 }
 // (a slot wrapper's arguments, as CPython's: the receiver, then exactly n
-// more, checked before anything is read or changed, astra CORR-96B-2)
+// more, checked before anything is read or changed, the correctness review CORR-96B-2)
 export function slotArgs(fn: string, owner: string, a: ArrayLike<any>, n: number, receiver?: (x: any) => void): void {
   if (a.length === 0) raise(T.TypeError, `descriptor '${fn}' of '${owner}' object needs an argument`);
   receiver?.(a[0]);
@@ -2271,7 +2272,7 @@ function bucketEntry(d: PyDict, k: any, create: boolean, h: number = keyHash(d, 
 
 // A dict over a class namespace (index.ts's ClassMap) takes str keys
 // only: any other is refused here, before its hash, its __eq__ or any of
-// the dict's own state is touched (daybreak2's HARD-E4A-1)
+// the dict's own state is touched (the hardening review's HARD-E4A-1)
 function strOnly(d: PyDict, k: any): void {
   if ((d as any).$strOnly === true && typeof k !== "string") raise(T.NotImplementedError, "a key other than a str in a class's __classdict__ is not supported yet");
 }
@@ -2286,10 +2287,11 @@ export function dictKeyHash(d: PyDict, k: any): number | undefined {
   return primitiveKey(k) !== undefined ? undefined : keyHash(d, k);
 }
 
-// (a str key not stored as such may be stored as a str subclass key with its own __hash__ and __eq__ that hashes
-// and compares as it: S('x') is found by 'x', as CPython's lookup compares them)
-export function strBucket(d: PyDict, k: string): any {
-  return d.$buckets === null ? undefined : bucketEntry(d, k, false, hooks.hash(k));
+// (a str key, or one that is the key of its str (k, s by default), not stored as such: a key held by its hash (a str
+// subclass with its own __eq__ or __hash__) that hashes as it and compares equal to it, as CPython's lookup compares
+// any key of the same hash: S('x') is found by 'x', and K('ab') whose __eq__ declines by 'ab' through str's reflected ==)
+export function strBucket(d: PyDict, s: string, k: any = s): any {
+  return d.$buckets === null ? undefined : bucketEntry(d, k, false, hooks.hash(s));
 }
 
 export function dictGet(d: PyDict, k: any, kh?: number): any {
@@ -2306,7 +2308,7 @@ export function dictGet(d: PyDict, k: any, kh?: number): any {
   if (p !== undefined) {
     const v = d.$m.get(p);
     if (v !== undefined || d.$buckets === null || p === null) return v;
-    const e = bucketEntry(d, k, false);
+    const e = typeof p === "string" ? strBucket(d, p, k) : bucketEntry(d, k, false);
     return e === undefined ? undefined : d.$m.get(e);
   }
   const h = kh ?? keyHash(d, k); // (unhashable keys raise even on a miss)
@@ -2353,7 +2355,7 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   const p = primitiveKey(k);
   if (p !== undefined) {
     if (p !== null && d.$buckets !== null && !d.$m.has(p)) {
-      const e = bucketEntry(d, k, false);
+      const e = typeof p === "string" ? strBucket(d, p, k) : bucketEntry(d, k, false);
       if (e !== undefined) {
         const x = d.$it;
         if (x === null) d.$m.set(e, v);
@@ -2414,6 +2416,15 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
       return true;
     }
     if (p === null || d.$buckets === null) return false;
+    if (typeof p === "string") {
+      const e = strBucket(d, p, k);
+      if (e === undefined) return false;
+      // (an entry the key's __eq__ removed meanwhile, the dict cleared or the key re-inserted: restarted, as below)
+      const list = d.$buckets?.get(e.h);
+      if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
+      list.splice(list.indexOf(e), 1);
+      return d.$m.delete(e);
+    }
   }
   const h = kh ?? keyHash(d, k);
   const e = d.$buckets === null ? undefined : bucketEntry(d, k, false, h);

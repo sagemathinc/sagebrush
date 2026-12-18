@@ -118,7 +118,7 @@ for (const f of readdirSync(join(out, "lib"))) {
 // sagebrush-*.js and *.wasm, the documentation indexes, and the math frame's
 // output-shell-*.js and .css, web/build.ts's __SB_OUTPUT_MATH__) in app/dist:
 // one left off the list above failed only where it was used (graph output's
-// sagebrush-graphview.js: astra's PKG-70B-1; the math assets, #4884: a remote
+// sagebrush-graphview.js: the security review's PKG-70B-1; the math assets, #4884: a remote
 // kernel's math quietly shown as its text)
 const pageFiles = [...readdirSync(out).filter((f) => /\.(html|m?js)$/.test(f)), ...(existsSync(join(out, "board")) ? readdirSync(join(out, "board")).filter((f) => /\.(html|m?js)$/.test(f)).map((f) => join("board", f)) : [])];
 const refs = new Set();

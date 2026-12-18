@@ -102,7 +102,7 @@ const NO_SYNC = typeof __SB_NO_SYNC__ !== "undefined" && __SB_NO_SYNC__;
 declare const __SB_SHIPPED_BOARDS__: Record<string, string> | undefined;
 const SHIPPED: Record<string, string> = typeof __SB_SHIPPED_BOARDS__ !== "undefined" ? __SB_SHIPPED_BOARDS__ : {};
 import { within } from "./idb-open";
-import { latexHereFor } from "../latex/boot";
+declare const __SB_TEX_EDITOR__: boolean;
 import { modeOf, modeKey, rememberMode } from "../doc-mode";
 import { tauri } from "../tauri-ipc";
 // (the app's IPC: the desktop app has no window.__TAURI__ global, web/tauri-ipc.ts)
@@ -1118,14 +1118,13 @@ const engineRecovery = new EngineRecovery();
 let publicEngine = false;
 // (a document opened from the file browser or the File menu: a board here, a notebook on its page; this board's saves made first)
 // (U1, William Nov 2: a .tex file clicked in the board's file panel did nothing. It opens in the LaTeX editor, on the
-// notebook page's /?tex=<fid>, where the editor is on (the build's hosts, and the desktop app: latexHereFor, as the notebook
-// page decides it, #18283); this board left the way every
+// notebook page's /?tex=<fid>, where the editor is on (every build that has it: __SB_TEX_EDITOR__); this board left the way every
 // open leaves it (leaveFor: what is being written kept first). Elsewhere, or a file without a stable id: its preview)
 // (the LaTeX editor's module, from the site's root: a variable, so the bundler leaves it to the browser)
 const TEX_PAGE = "/sagebrush-latex.js";
 // New ▸ LaTeX document in `folder` (the File menu's and the file panel's, where the editor is on: U0): made by the
 // editor's own newTex in this workspace, then opened there, this board left as New notebook leaves it
-const newLatexHere = ws && !file && latexHereFor(location.hostname, desktopApp) ? (folder = "/") => departFor("A new LaTeX document", async () => {
+const newLatexHere = ws && !file && __SB_TEX_EDITOR__ ? (folder = "/") => departFor("A new LaTeX document", async () => {
   let url: string | undefined;
   await (await import(TEX_PAGE)).newTex(ws!, (e: Entry) => { url = "/?tex=" + e.fid; }, folder);
   return url;
@@ -1140,7 +1139,7 @@ function openCode(e: Entry, tab: boolean, anyText = false): boolean {
   return true;
 }
 function openTex(e: Entry, tab: boolean): boolean {
-  if (!/\.tex$/i.test(e.path) || !e.fid || !latexHereFor(location.hostname, desktopApp)) return false;
+  if (!/\.tex$/i.test(e.path) || !e.fid || !__SB_TEX_EDITOR__) return false;
   const url = "/?tex=" + e.fid;
   if (tab) window.open(url, "_blank", "noopener");
   else void leaveFor(url, nameOf(e.path));
