@@ -276,12 +276,23 @@ function inert(file: string, html: string): string {
   return html;
 }
 
+// (each example's last change, from one walk of examples/' history, newest first: one git call for the whole corpus,
+//  not one per example, which took about two minutes in a large clone; a path git doesn't know is today)
+let dates: Map<string, string> | null = null;
 function gitDate(rel: string): string {
-  try {
-    return execFileSync("git", ["log", "-1", "--format=%cs", "--", rel], { cwd: root }).toString().trim() || new Date().toISOString().slice(0, 10);
-  } catch {
-    return new Date().toISOString().slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
+  if (!dates) {
+    dates = new Map();
+    try {
+      let at = "";
+      for (const line of execFileSync("git", ["log", "--format=%x00%cs", "--name-only", "--", "examples/"], { cwd: root, maxBuffer: 256 << 20 }).toString().split("\n")) {
+        if (line.startsWith("\0")) { at = line.slice(1); continue; }
+        // (every folder above the file: an example's own folder is one of them)
+        for (let p = line, k = p.lastIndexOf("/"); k > 0; p = p.slice(0, k), k = p.lastIndexOf("/")) if (!dates.has(p.slice(0, k))) dates.set(p.slice(0, k), at);
+      }
+    } catch {}
   }
+  return dates.get(rel.replace(/\/+$/, "")) || today;
 }
 
 function facts(e: Example): string[] {
