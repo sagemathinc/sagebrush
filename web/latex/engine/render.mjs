@@ -358,7 +358,8 @@ export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = {
     return { html, w: 5.5 * [...text.replace(/[$\\{}]/g, "")].length, h: 7.5, d: 2.5 };
   }
   let tree;
-  try { tree = renderToHTMLTree(src, { displayMode: false, throwOnError: true, trust: false, maxSize: 20, maxExpand: 1000, strict: "ignore", macros: Object.assign({}, macros) }); }
+  // (laid out as texMath drew it: with the math fix-ups, when installed, as there)
+  try { tree = renderToHTMLTree(mathfix ? mathfix.fix(braceAccentFonts(src), macros) : src, { displayMode: false, throwOnError: true, trust: false, maxSize: 20, maxExpand: 1000, strict: "ignore", macros: Object.assign({}, mathfix?.MACROS, macros) }); }
   catch { throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60)); }
   return { html, w: 10 * treeWidth(tree), h: 10 * Math.max(0, tree.height), d: 10 * Math.max(0, tree.depth) };
 }
@@ -465,7 +466,7 @@ function texMath(src, display, macros, macroSig, stats) {
   // (with the math fix-ups (installMathfix): the source made one KaTeX reads, and the key marked, so a formula cached
   //  before they came is drawn again; their macros go under the document's own where KaTeX's copy of them is made, on a
   //  miss only, so a definition made in the body after the signature is still seen)
-  if (mathfix) src = mathfix.fix(src);
+  if (mathfix) src = mathfix.fix(src, macros);
   const key = (mathfix ? "M" : "") + (display ? "D" : "I") + macroSig + "\u0000" + src;
   let hit = KCACHE.get(key);
   if (hit === undefined) {

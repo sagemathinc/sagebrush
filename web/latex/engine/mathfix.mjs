@@ -3,26 +3,28 @@
 // document with a formula KaTeX failed on or with a command it doesn't know (render.mjs needMath), installed by the
 // host (render.mjs installMathfix) and then rendered again; the CLI and the tests install it at once.
 // What each does is what the package's documentation and TeX Live's output show (clean room: docs and output only).
+// A fix-up is made only where it keeps the formula's meaning; anything else is left as written, so KaTeX's error, and
+// check's problem, still say it.
 
 /** KaTeX macros for commands KaTeX doesn't have. The document's own definitions win over these (render.mjs). */
 export const MACROS = {
   // (LaTeX's \mbox: its argument as text, as KaTeX's \text, which also takes $...$ inside)
   "\\mbox": "\\text{#1}",
-  // (\ensuremath{x} in a formula is x)
+  // (\ensuremath{x} in a formula is x; in a formula's text it is made $x$ by fix() below)
   "\\ensuremath": "#1",
-  // (dsfont's and bbm's double-struck letters: KaTeX's \mathbb)
+  // (dsfont's and bbm's double-struck letters: KaTeX's \mathbb; a digit, which \mathbb doesn't have, is fix()'s)
   "\\mathds": "\\mathbb{#1}",
   "\\mathbbm": "\\mathbb{#1}",
   // (amsxtra's and mathabx's \Tilde, a tilde accent)
   "\\Tilde": "\\tilde{#1}",
-  // (font resets and xspace's spacing: nothing to draw in a formula)
+  // (a font reset and xspace's spacing: nothing to draw in a formula)
   "\\normalfont": "",
   "\\xspace": "",
   // (amsmath's \intertext and mathtools' \shortintertext: a line of text between the rows of an alignment, here a row
-  //  of its own holding the text)
-  "\\intertext": "\\text{#1}\\\\",
-  "\\shortintertext": "\\text{#1}\\\\",
-  // (booktabs' rules in an array: KaTeX's \hline; \addlinespace's space: none)
+  //  of its own holding the text; \relax ends the row break, so a [ after it is the next row's, not a spacing)
+  "\\intertext": "\\text{#1}\\\\\\relax",
+  "\\shortintertext": "\\text{#1}\\\\\\relax",
+  // (booktabs' rules in an array: KaTeX's \hline; their [width] and \addlinespace are fix()'s)
   "\\toprule": "\\hline",
   "\\midrule": "\\hline",
   "\\bottomrule": "\\hline",
@@ -39,48 +41,102 @@ function close(s, i) {
   }
   return -1;
 }
+// (the backslash at i starts a control sequence: not the second half of a \\)
+const cs = (s, i) => { let n = 0; for (let j = i - 1; j >= 0 && s[j] === "\\"; j--) n++; return n % 2 === 0; };
 
-/** An array column specification KaTeX can read: the array package's @{..}, !{..}, >{..} and <{..} dropped (the
- * text or spacing they put between or around columns), p{w}, m{w} and b{w} as l, and *{n}{cols} written out (n at
- * most 64). Anything else as it was. */
+// (what an inter-column insert may hold and still be dropped: spacing only, nothing that prints)
+const SPACING = /\\(?:q?quad|[,;:! ]|enspace|thinspace|negthinspace|hfill?|hspace\*?\s*\{[^{}]*\}|kern\s*-?[\d.]+\s*[a-z]{2}|hskip\s*-?[\d.]+\s*[a-z]{2})(?![A-Za-z@])|~|\s/g;
+// (what a cell's >{...} or <{...} may hold and still be dropped: spacing, and a style that changes no symbol)
+const STYLE = /\\(?:displaystyle|textstyle|scriptstyle|scriptscriptstyle)(?![A-Za-z@])/g;
+/** The most columns a written-out *{n}{...} may make. */
+export const COLS_MAX = 256;
+
+/** An array column specification KaTeX can read, or null when it can't be made one without changing the formula:
+ * an @{..} or !{..} of spacing only, and a >{..} or <{..} of spacing or a math style, dropped; *{n}{cols} (or *n{cols})
+ * written out, to at most COLS_MAX columns. An insert that prints (@{=}), a p, m or b column (its cells are text) and
+ * anything larger: null. */
 export function colspec(spec) {
   let out = "";
   for (let i = 0; i < spec.length; i++) {
     const c = spec[i];
-    if ("@!><".includes(c) || "pmb".includes(c)) {
+    if ("@!<>".includes(c)) {
       let j = i + 1;
       while (spec[j] === " ") j++;
       const e = spec[j] === "{" ? close(spec, j) : -1;
-      if (e < 0) { out += c; continue; }
-      if ("pmb".includes(c)) out += "l";
+      if (e < 0) return null;
+      const body = spec.slice(j + 1, e).replace(SPACING, "");
+      if ((c === "<" || c === ">" ? body.replace(STYLE, "") : body) !== "") return null;
       i = e;
     } else if (c === "*") {
       let j = i + 1;
       while (spec[j] === " ") j++;
-      const e1 = spec[j] === "{" ? close(spec, j) : -1;
-      let k = e1 + 1;
+      let n, k;
+      if (spec[j] === "{") { const e1 = close(spec, j); if (e1 < 0) return null; n = Number(spec.slice(j + 1, e1).trim()); k = e1 + 1; }
+      else { const m = /^\d+/.exec(spec.slice(j)); if (!m) return null; n = Number(m[0]); k = j + m[0].length; }
       while (spec[k] === " ") k++;
-      const e2 = e1 >= 0 && spec[k] === "{" ? close(spec, k) : -1;
-      const n = e2 >= 0 ? Number(spec.slice(j + 1, e1).trim()) : NaN;
-      if (!(Number.isInteger(n) && n >= 0 && n <= 64)) { out += c; continue; }
-      out += colspec(spec.slice(k + 1, e2)).repeat(n);
+      const e2 = spec[k] === "{" ? close(spec, k) : -1;
+      if (e2 < 0 || !Number.isInteger(n) || n < 0) return null;
+      const inner = colspec(spec.slice(k + 1, e2));
+      if (inner === null || out.length + inner.length * n > COLS_MAX) return null;
+      out += inner.repeat(n);
       i = e2;
-    } else out += c;
+    } else if ("pmb".includes(c)) return null;
+    else out += c;
+    if (out.length > COLS_MAX) return null;
   }
   return out;
 }
 
-/** The formula's source with each array-like environment's column specification made one KaTeX can read. */
-export function fix(src) {
-  // (booktabs: a rule's [width] dropped, as \hline takes none; \cmidrule(trim){a-b}, a partial rule: none)
-  if (src.includes("rule")) src = src.replace(/\\(toprule|midrule|bottomrule)(?![A-Za-z@])\s*\[[^\]]*\]/g, "\\$1 ").replace(/\\cmidrule(?![A-Za-z@])\s*(\([^)]*\))?\s*(\[[^\]]*\])?\s*\{[^}]*\}/g, "");
+// (text-mode commands whose argument is text, where \ensuremath{x} is $x$)
+const TEXT_CMD = /\\(?:text|mbox|textrm|textbf|textit|textsf|texttt|textnormal|textup|textmd|emph|hbox|intertext|shortintertext)(?![A-Za-z@])\s*\{/g;
+
+/** The formula's source made one KaTeX reads, where that keeps its meaning. `macros`: the document's own; a command
+ * the document defines is its own and left alone. */
+export function fix(src, macros = {}) {
+  const own = (name) => Object.hasOwn(macros, "\\" + name);
+  // (booktabs: a rule's [width] dropped, as \hline takes none; \addlinespace[w]: none; \cmidrule[w](trim){a-b}, a
+  //  partial rule: none. Only a command, not the letters after a \\, and not one the document defines)
+  if (src.includes("rule") || src.includes("addlinespace")) {
+    src = src.replace(/\\(toprule|midrule|bottomrule|addlinespace)(?![A-Za-z@])(\s*\[[^\]]*\])?/g, (m, name, opt, at, s) => (!opt || !cs(s, at) || own(name) ? m : "\\" + name + " "))
+      .replace(/\\cmidrule(?![A-Za-z@])\s*(\[[^\]]*\]\s*)?(\([^)]*\)\s*)?\{[^{}]*\}/g, (m, w, t, at, s) => (!cs(s, at) || own("cmidrule") ? m : ""));
+  }
+  // (dsfont's and bbm's double-struck digit, \mathds{1} the indicator function: Unicode's double-struck digit, as
+  //  \mathbb has no digits)
+  if (src.includes("\\mathds") || src.includes("\\mathbbm")) {
+    src = src.replace(/\\(mathds|mathbbm)(?![A-Za-z@])\s*\{\s*([0-9])\s*\}/g, (m, name, d, at, s) => (!cs(s, at) || own(name) ? m : "\\mathrm{" + String.fromCodePoint(0x1d7d8 + Number(d)) + "}"));
+  }
+  // (\ensuremath{x} in a text argument, outside its $...$: $x$, a formula in the text)
+  if (src.includes("\\ensuremath") && !own("ensuremath")) {
+    const edits = [];
+    for (let m; (m = TEXT_CMD.exec(src)); ) {
+      const open = m.index + m[0].length - 1, end = close(src, open);
+      if (!cs(src, m.index) || end < 0) continue;
+      const re = /\\ensuremath(?![A-Za-z@])\s*\{/g;
+      re.lastIndex = open + 1;
+      for (let e; (e = re.exec(src)) && e.index < end; ) {
+        const o = e.index + e[0].length - 1, c = close(src, o);
+        if (c < 0 || c > end || !cs(src, e.index)) continue;
+        let dollars = 0;
+        for (let q = open + 1; q < e.index; q++) if (src[q] === "$" && cs(src, q)) dollars++;
+        if (dollars % 2 === 0) edits.push([e.index, c + 1, "$" + src.slice(o + 1, c) + "$"]);
+        re.lastIndex = c + 1;
+      }
+    }
+    TEXT_CMD.lastIndex = 0;
+    for (const [a, b, t] of edits.sort((x, y) => y[0] - x[0])) src = src.slice(0, a) + t + src.slice(b);
+  }
   if (!src.includes("{array}") && !src.includes("{darray}") && !src.includes("{subarray}")) return src;
-  const re = /\\begin\s*\{(array|darray|subarray)\}\s*(\[[^\]]*\]\s*)?\{/g;
+  // (an array's column specification: made one KaTeX reads, or left as written; its [t]/[b] position, which KaTeX
+  //  doesn't take and which moves only the array, dropped)
+  const re = /\\begin\s*\{(array|darray|subarray)\}(\s*\[[^\]]*\])?\s*\{/g;
   let out = "", at = 0;
   for (let m; (m = re.exec(src)); ) {
+    if (!cs(src, m.index)) continue;
     const open = m.index + m[0].length - 1, e = close(src, open);
     if (e < 0) break;
-    out += src.slice(at, open + 1) + colspec(src.slice(open + 1, e)) + "}";
+    const spec = colspec(src.slice(open + 1, e));
+    if (spec === null) { re.lastIndex = open + 1; continue; }
+    out += src.slice(at, m.index) + "\\begin{" + m[1] + "}{" + spec + "}";
     at = e + 1;
     re.lastIndex = at;
   }

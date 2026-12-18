@@ -7,7 +7,8 @@
 //   bun web/latex/test-latex-math.mjs
 import katex from "katex";
 import { Engine, withChunks, declaresMath } from "./engine/pipeline.mjs";
-import { setKatex, installMathfix } from "./engine/render.mjs";
+import { setKatex, installMathfix, installFigures } from "./engine/render.mjs";
+import * as figures from "./engine/figures.mjs";
 import * as mathfix from "./engine/mathfix.mjs";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
@@ -30,8 +31,8 @@ const CASES = {
   "\\mbox with $...$ in cases": "Words. \\[ f = \\left\\{ \\begin{array}{ll} 1 & \\mbox{ for $x<1$} \\\\ 2 & \\mbox{ otherwise} \\end{array} \\right. \\]",
   // (A091: \mbox{$\mathbb R$} as a set's name)
   "\\mbox{$\\mathbb R$}": "Words. $x \\in \\mbox{$\\mathbb{R}$}^2$ and more words.",
-  // (A024-like: p{} and *{}{} in a specification)
-  "p{w} and *{n}{c} columns": "Words. \\[ \\begin{array}{*{3}{c}|p{2cm}} 1 & 2 & 3 & x \\end{array} \\]",
+  // (*{n}{cols}, its count braced or not, and a spacing insert)
+  "*{n}{c} and *n{c} columns": "Words. \\[ \\begin{array}{*{3}{c}|*2{c@{\\,}}} 1 & 2 & 3 & x & y \\end{array} \\]",
 };
 // commands KaTeX doesn't know (the mathcommand clusters: mbox 7 docs, ensuremath 6, mathds 5, Tilde 4, ...)
 const COMMANDS = "Words. $\\mathds{1} + \\mathbbm{1} + \\Tilde{H} + \\ensuremath{x}\\xspace + \\mbox{a} + {\\normalfont b}$ more.";
@@ -75,18 +76,27 @@ for (const [name, body] of Object.entries(CASES)) {
   check(order.join() === "math" && r3.problems.some((p) => p.kind === "mathfix") && r3.chunks[0].includes("The math fix-ups could not be loaded"), "a failed math chunk: the formulas as before, with the notice and its problem", { order, p: r3.problems });
 }
 
-// ---- fix(): only an array's column specification is touched
+// ---- fix(): only what keeps the formula's meaning; anything else as written, so KaTeX and check still say it
 {
   const same = ["a@b + c", "\\begin{array}{c} a@{b} & !{c} \\end{array}", "\\text{p{2cm}} \\mathbf{x}", "x_{*{2}{c}}"];
-  const fixed = same.map(mathfix.fix);
-  check(fixed[0] === same[0] && fixed[2] === same[2] && fixed[3] === same[3] && fixed[1] === same[1], "fix(): an @, !, p or * outside an array's column specification stays as written", fixed);
-  check(mathfix.fix("\\begin{array}{c@{\\quad}l} a@{b} \\end{array}") === "\\begin{array}{cl} a@{b} \\end{array}", "fix(): the specification's @{} dropped, the body's untouched", mathfix.fix("\\begin{array}{c@{\\quad}l} a@{b} \\end{array}"));
-  check(mathfix.colspec("*{3}{c}|>{\\bfseries}p{2cm}!{:}r") === "ccc|lr" && mathfix.colspec("*{100}{c}") === "*{100}{c}" && mathfix.colspec("lcr") === "lcr", "colspec(): *{n}{} written out (n at most 64), >{} and !{} dropped, p{w} as l", [mathfix.colspec("*{3}{c}|>{\\bfseries}p{2cm}!{:}r"), mathfix.colspec("*{100}{c}")]);
-  check(mathfix.fix("\\begin{array}{cc} \\toprule[1pt] a & b \\\\ \\cmidrule(lr){1-2} c & d \\end{array}") === "\\begin{array}{cc} \\toprule  a & b \\\\  c & d \\end{array}", "fix(): a booktabs rule's [width] dropped, \\cmidrule's partial rule none", mathfix.fix("\\begin{array}{cc} \\toprule[1pt] a & b \\\\ \\cmidrule(lr){1-2} c & d \\end{array}"));
+  const fixed = same.map((x) => mathfix.fix(x));
+  check(fixed.every((f, k) => f === same[k]), "fix(): an @, !, p or * outside an array's column specification stays as written", fixed);
+  check(mathfix.fix("\\begin{array}{c@{\\quad}l} a@{b} \\end{array}") === "\\begin{array}{cl} a@{b} \\end{array}", "fix(): a spacing @{} dropped from the specification, the body's untouched", mathfix.fix("\\begin{array}{c@{\\quad}l} a@{b} \\end{array}"));
+  check(mathfix.colspec("*{3}{c}|>{\\displaystyle}c!{\\,}r") === "ccc|cr" && mathfix.colspec("*2{l}") === "ll" && mathfix.colspec("lcr") === "lcr", "colspec(): *{n}{} and *n{} written out; spacing and a math style dropped", [mathfix.colspec("*{3}{c}|>{\\displaystyle}c!{\\,}r"), mathfix.colspec("*2{l}")]);
+  // (Codex on #18087, round 1: what would change the formula, or grow without bound, is left as written)
+  check(mathfix.colspec("c@{=}c") === null && mathfix.colspec("c@{\\,+\\,}c") === null && mathfix.colspec(">{\\bfseries}c") === null && mathfix.colspec("p{2cm}l") === null, "colspec(): an insert that prints (@{=}, @{+}), a cell's font, a text column: not made (null), so KaTeX says it", [mathfix.colspec("c@{=}c"), mathfix.colspec("p{2cm}l")]);
+  check(mathfix.colspec("*{64}{*{64}{*{64}{c}}}") === null && mathfix.colspec("*{256}{c}").length === 256 && mathfix.colspec("*{257}{c}") === null, "colspec(): a written-out specification at most COLS_MAX (256) columns, nested repeats included", mathfix.colspec("*{257}{c}"));
+  check(mathfix.fix("\\begin{array}{cc} \\toprule[1pt] a & b \\\\ \\cmidrule[1pt](lr){1-2} c & d \\\\ \\addlinespace[2pt] e & f \\end{array}") === "\\begin{array}{cc} \\toprule  a & b \\\\  c & d \\\\ \\addlinespace  e & f \\end{array}", "fix(): a booktabs rule's [width] and \\addlinespace's dropped, \\cmidrule[w](trim){a-b} none", mathfix.fix("\\begin{array}{cc} \\toprule[1pt] a & b \\\\ \\cmidrule[1pt](lr){1-2} c & d \\\\ \\addlinespace[2pt] e & f \\end{array}"));
+  check(mathfix.fix("a\\\\toprule[4]c \\\\cmidrule{42}d") === "a\\\\toprule[4]c \\\\cmidrule{42}d", "fix(): the letters after a \\\\ are not a command", mathfix.fix("a\\\\toprule[4]c \\\\cmidrule{42}d"));
+  check(mathfix.fix("a+\\cmidrule{x}+\\toprule[2]", { "\\cmidrule": "\\operatorname{avg}", "\\toprule": "t" }) === "a+\\cmidrule{x}+\\toprule[2]", "fix(): a command the document defines is its own", mathfix.fix("a+\\cmidrule{x}+\\toprule[2]", { "\\cmidrule": "x" }));
+  check(mathfix.fix("\\begin{array}[t]{c@{}r}1&2\\end{array}") === "\\begin{array}{cr}1&2\\end{array}", "fix(): an array's [t] position dropped (KaTeX takes none)", mathfix.fix("\\begin{array}[t]{c@{}r}1&2\\end{array}"));
+  check(mathfix.fix("\\mbox{for \\ensuremath{x^2} and $\\ensuremath{y}$} + \\ensuremath{z}") === "\\mbox{for $x^2$ and $\\ensuremath{y}$} + \\ensuremath{z}", "fix(): \\ensuremath in a text argument, outside its $...$, made $...$", mathfix.fix("\\mbox{for \\ensuremath{x^2} and $\\ensuremath{y}$} + \\ensuremath{z}"));
+  check(mathfix.fix("\\mathds{1}+\\mathbbm{ 2 }+\\mathds{R}") === "\\mathrm{\u{1d7d9}}+\\mathrm{\u{1d7da}}+\\mathds{R}", "fix(): a double-struck digit as Unicode's (KaTeX's \\mathbb has none), a letter left to the macro", mathfix.fix("\\mathds{1}+\\mathbbm{ 2 }+\\mathds{R}"));
 }
 
 // ---- the chunk installed: the same formulas drawn (the cache marked, so the earlier failure isn't reused)
 installMathfix(mathfix);
+installFigures(figures);
 for (const [name, body] of Object.entries(CASES)) {
   const r = doc(body);
   const h = html(r);
@@ -94,9 +104,29 @@ for (const [name, body] of Object.entries(CASES)) {
 }
 {
   const r = doc(COMMANDS), h = html(r);
-  check(!r.problems.length && !h.includes("katex-error") && /mathbb/.test(h) && !/class="[^"]*mathbf/.test(h), "with the fix-ups: \\mathds and \\mathbbm double-struck, \\Tilde an accent, \\ensuremath, \\mbox, \\normalfont and \\xspace drawn, nothing said", kinds(r));
+  check(!r.problems.length && !h.includes("katex-error") && (h.replace(/<math[\s\S]*?<\/math>/g, "").match(/\u{1d7d9}/gu) ?? []).length === 2 && !/class="[^"]*mathbf/.test(h), "with the fix-ups: \\mathds{1} and \\mathbbm{1} the double-struck one, \\Tilde an accent, \\ensuremath, \\mbox, \\normalfont and \\xspace drawn, nothing said", kinds(r));
   const ti = html(doc("Words. \\begin{align*} a &= b \\\\ \\intertext{since $b$ is small} c &= d \\end{align*}"));
   check(/since/.test(ti) && /small/.test(ti), "\\intertext's text is in the display", ti.slice(0, 300));
+  // (Codex on #18087, round 1, end to end)
+  const vis = (h) => h.replace(/<math[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, "");
+  const big = doc("Before $\\begin{array}{*{64}{*{64}{*{64}{*{64}{*{64}{c}}}}}}x\\end{array}$ After");
+  check(vis(html(big)).includes("After") && big.problems.some((p) => p.kind === "math"), "nested *{64}: a local math error, the rest of the document drawn", kinds(big));
+  const avg = doc("$a+\\cmidrule{x}+b$", "\\usepackage{amsmath}\\DeclareMathOperator{\\cmidrule}{avg}\n");
+  check(/avg/.test(vis(html(avg))) && !avg.problems.length, "a document's own \\cmidrule (\\DeclareMathOperator) is drawn as its own", vis(html(avg)).slice(0, 200));
+  const rb = doc("$\\begin{array}{cc}a&b\\\\toprule[4]c&d\\end{array}$");
+  check(/toprule\[4\]c/.test(vis(html(rb))), "\\\\toprule[4]: a row break and text, kept", vis(html(rb)).slice(0, 200));
+  const eq = doc("$\\begin{array}{c@{=}c}a&b\\end{array}$");
+  check(eq.problems.some((p) => p.kind === "math"), "@{=}: not silently dropped; KaTeX's error, said", kinds(eq));
+  const one = vis(html(doc("$\\mathds{1}+\\mathbbm{1}+1$")));
+  check((one.match(/\u{1d7d9}/gu) ?? []).length === 2, "\\mathds{1} and \\mathbbm{1}: the double-struck one, visibly not 1", one.slice(0, 200));
+  const sp = vis(html(doc("$\\begin{array}{cc}a&b\\\\\\addlinespace[2pt]c&d\\end{array}$ and $\\begin{array}{cc}a&b\\\\\\cmidrule[1pt](lr){1-2}c&d\\end{array}$")));
+  check(!/2pt|1pt|lr|1-2/.test(sp), "\\addlinespace[w] and \\cmidrule[w](trim){a-b}: nothing of their arguments shown", sp.slice(0, 200));
+  const it = doc("\\begin{align*}a&=b\\\\\\intertext{if $x$ is odd}[x]&=a\\end{align*}");
+  check(!it.problems.length && /\[x\]/.test(vis(html(it))), "\\intertext then [x]: the next row's, not a row spacing", { p: kinds(it), h: vis(html(it)).slice(0, 200) });
+  const ens = doc("$\\mbox{for \\ensuremath{x^2}}$");
+  check(!ens.problems.length, "\\mbox{for \\ensuremath{x^2}}: the formula in the text drawn", kinds(ens));
+  const tk = doc("\\begin{tikzpicture}\\node at (0,0) {$\\ensuremath{x}$};\\end{tikzpicture}");
+  check(!tk.problems.length || tk.problems.every((p) => p.kind !== "not-rendered"), "a TikZ node's formula: laid out with the fix-ups too", kinds(tk));
   // (the document's own definition wins over the fix-ups' macro)
   const own = doc("Words. $\\mathds{1}$ more.", "\\newcommand{\\mathds}[1]{\\mathbf{#1}}\n");
   check(/mathbf/.test(html(own)) && !/mathbb/.test(html(own)), "a document's own \\mathds is its own, not the fix-ups'", html(own).slice(0, 300));
