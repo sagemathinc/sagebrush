@@ -19,9 +19,13 @@ import { EXAMPLES } from "../../scripts/latex-examples.mjs";
 import { makeAnchor, locate } from "./comments.ts";
 import { Engine, withBeamer, once, declaresBeamer } from "./engine/pipeline.mjs";
 import { coldRun, incremental } from "./engine/incremental-demo.mjs";
-import { setKatex, render, installBeamer, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes, NAME_MAX, NAME_TOTAL } from "./engine/render.mjs";
+import { setKatex, render, installBeamer, installFigures, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes, NAME_MAX, NAME_TOTAL } from "./engine/render.mjs";
 import { itemKey } from "./engine/sagetex.mjs";
 import * as beamerCode from "./engine/beamer.mjs";
+import * as figuresCode from "./engine/figures.mjs";
+// (TikZ's drawing, a lazy chunk in the browser: installed here from the start, as the CLI does; its laziness is
+//  test-latex-tikz.mjs's)
+installFigures(figuresCode);
 
 const results = [];
 const check = (name, ok, detail) => { results.push([name, !!ok]); if (!ok) console.log("FAIL", name, JSON.stringify(detail)?.slice(0, 600)); };
@@ -867,6 +871,41 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   const hw = new Engine().update("\\documentclass{article}\n\\begin{document}\n\\cite{a}\n\\begin{thebibliography}{abcd999}\n\\bibitem{a} A.\n\\end{thebibliography}\n\\end{document}\n").chunks.join("");
   const pw = /<ol class="bib" style="padding-left:(\d+\.\d+)em">/.exec(hw);
   check("bib-label-column-widest-argument", pw && +pw[1] >= 4.5, /<ol class="bib"[^>]*>/.exec(hw)?.[0]);
+  // (a \cite in math before the bibliography, and a \ref in math before its \label: their numbers, as in text (#3607))
+  const cm = new Engine().update("\\documentclass{article}\n\\begin{document}\nSee $x\\cite{tr}$ and \\cite{tr}.\n\\begin{thebibliography}{9}\n\\bibitem{tr} T. R.\n\\end{thebibliography}\n\\end{document}\n").chunks.join("");
+  check("cite-in-math-before-bibliography", cm.includes("x\\text{[1]}") && !/\[\?\]/.test(cm), cm.slice(0, 400));
+  const rm = new Engine().update("\\documentclass{article}\n\\begin{document}\nBy $\\ref{s}+\\eqref{e}$.\n\\section{Two}\\label{s}\n\\begin{equation}a\\label{e}\\end{equation}\n\\end{document}\n").chunks.join("");
+  check("ref-in-math-before-label", rm.includes("\\text{1}+\\text{(1)}") && !/\?\?/.test(rm), rm.slice(0, 400));
+  // (one in a section title: its number in \nameref's copy too)
+  const nm = new Engine().update("\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\section{On $x\\cite{tr}$}\\label{s}\nSee \\nameref{s}.\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join("");
+  check("cite-in-math-in-a-nameref-title", (nm.match(/x\\text\{\[1\]\}/g) || []).length === 2 && !/\[\?\]/.test(nm), nm.slice(0, 600));
+  // (real KaTeX from here: its macros and its text as shown)
+  const katexReal = (await import("katex")).default;
+  setKatex(katexReal.renderToString, katexReal.__renderToHTMLTree);
+  const shown = (h) => h.replace(/<span class="katex-mathml">[\s\S]*?<\/span>(?=<span class="katex-html")/g, "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&");
+  // (an edit that reorders them: the numbers stay the bibliography's, the same engine reused)
+  const ed = new Engine(), bibAB = "\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\bibitem{b} B.\n\\end{thebibliography}\n\\end{document}\n";
+  const opDoc = (one, two) => "\\documentclass{article}\n\\usepackage{amsmath}\n" + one + "\n" + two + "\n\\begin{document}\n$\\foo+\\barq$\n" + bibAB;
+  const opA = "\\DeclareMathOperator{\\foo}{A\\cite{tr}}", opB = "\\DeclareMathOperator{\\barq}{B\\cite{b}}";
+  const e1 = ed.update(opDoc(opA, opB)).chunks.join(""), e2 = ed.update(opDoc(opB, opA)).chunks.join("");
+  check("cite-in-math-after-an-edit", [e1, e2].every((h) => shown(h).includes("A[1]+B[2]")), [shown(e1).slice(0, 120), shown(e2).slice(0, 120)]);
+  // (a label's text as text in math: & and markup as the label shows them)
+  const lb = (o) => new Engine().update("\\documentclass{article}\n\\begin{document}\n$x\\cite{tr}$\n\\begin{thebibliography}{9}\n\\bibitem[" + o + "]{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join("");
+  const la = lb("A\\&B"), lt = lb("\\textbf{A}");
+  check("cite-in-math-label-as-text", shown(la).startsWith("x[A&B]") && shown(lt).startsWith("x[A]"), [shown(la).slice(0, 80), shown(lt).slice(0, 80)]);
+  // (round 2: a label with math in it, as alpha's [ABC$^{+}$23]; a list with a missing key; a \ref key with a comma; a
+  //  declared operator in the title)
+  const lm = lb("ABC$^{+}$23");
+  check("cite-in-math-label-with-math", shown(lm).startsWith("x[ABC+23]") && (shown(lm).match(/\+/g) || []).length === 2, shown(lm).slice(0, 80));
+  const pl = shown(new Engine().update("\\documentclass{article}\n\\begin{document}\n$x\\cite{tr,missing}$ and \\cite{tr,missing}.\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join(""));
+  check("cite-in-math-list-with-a-missing-key", /^x\[1,\s?\?\] and \[1,\s?\?\]/.test(pl), pl.slice(0, 80));
+  const ck = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nSee $\\eqref{eq:x,y}$ and \\eqref{eq:x,y}.\n\\begin{equation}x=y\\label{eq:x,y}\\end{equation}\n\\end{document}\n").chunks.join(""));
+  check("ref-in-math-key-with-a-comma", ck.startsWith("See (1) and (1)."), ck.slice(0, 80));
+  const tt = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\DeclareMathOperator{\\foo}{A\\cite{tr}}\n\\title{On $\\foo$}\\author{A}\\date{}\n\\begin{document}\n\\maketitle\n$\\foo$\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join(""));
+  check("cite-in-declared-operator-in-title", tt.includes("On A[1]") && !tt.includes("[?]"), tt.slice(0, 120));
+  // (a title that names itself through math: rendered, ?? as LaTeX's first run)
+  let cy = null; try { cy = new Engine().update("\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\section{Loop $\\nameref{c}$}\\label{c}X \\nameref{c} Y\n\\end{document}\n").chunks.join(""); } catch (e) { cy = "THREW " + e.message; }
+  check("nameref-cycle-in-math-title", !cy.startsWith("THREW") && cy.includes("Loop") && cy.includes("X "), cy.slice(0, 300));
 }
 
 // ---- source position markers: each main-file line is marked at most once (a resume inside an \input that a main
@@ -1828,6 +1867,35 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("caret-notation-where-tex-reads-it", bad.length === 0, bad);
   const nl = D("$a\n\\^^Ib$");
   check("caret-control-space-math-after-newline", /a ?\\ b/.test(nl) && !nl.includes("^^"), nl);
+}
+
+// ---- a group's end closes an environment begun in it and not ended (IEEEtran's \linebreakand in \author): the rest of
+//      the document stays the document's
+{
+  const D = (pre, b) => new Engine().update("\\documentclass{article}\n" + pre + "\n\\begin{document}\n" + b + "\n\\end{document}\n").chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const a = D("", "\\author{A\\begin{x} B}\\maketitle Body text.");
+  check("unended-env-in-author-keeps-the-body", a.includes("Body text.") && /\bA\b/.test(a) && /\bB\b/.test(a), a);
+  const b = D("\\makeatletter\\newcommand{\\lb}{\\end{@x}\\par\\begin{@x}}\\makeatother", "\\title{T}\\author{A\\lb B}\\maketitle Body text.");
+  check("ieee-linebreakand-keeps-the-body", b.includes("Body text.") && b.includes("T"), b);
+  const ch = new Engine().update("\\documentclass{article}\n\\begin{document}\n\\begin{center}{One\\end{center} Two} Three.\n\\end{document}\n").chunks.join("");
+  const cen = /<div class="center">([\s\S]*?)<\/div><\/div>/.exec(ch)?.[1] ?? "";
+  check("an-end-inside-a-group-still-closes-its-env", cen.includes("One") && !cen.includes("Two") && ch.includes("Two") && ch.includes("Three."), ch.slice(0, 300));
+  // (review round 1: an environment begun in one argument and ended later stays open, as LaTeX keeps it)
+  const B = (b) => new Engine().update("\\documentclass{beamer}\n\\begin{document}\n" + b + "\n\\end{document}\n").chunks.join("");
+  const o1 = B("\\begin{frame}\n\\only<1>{\\begin{description}}\n\\item[Cat] Fluffy\\item[Dog] Spot\n\\only<1>{\\end{description}}\n\\end{frame}");
+  check("env-begun-in-an-overlay-argument-keeps-its-items", /class="dlabel">Cat</.test(o1) && /class="dlabel">Dog</.test(o1), o1.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200));
+  const o2 = B("\\begin{frame}Intro.\n{\\small\\begin{description}\n\\item[Cat] Fluffy\\begin{center}Mid\\only<1>{\\end{center}}\n\\item[Dog] Spot\\end{description}} After.\n\\end{frame}");
+  check("env-ended-in-an-argument-leaves-the-outer-list-open", /class="dlabel">(<span class="sz-small">)?Cat</.test(o2) && /class="dlabel">(<span class="sz-small">)?Dog</.test(o2) && /<span class="sz-small">Spot</.test(o2) && o2.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").includes("Spot"), o2.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200));
+}
+
+// (#10927: a formula whose text says "katex-error" is no KaTeX error; a real one still is)
+{
+  const { default: katex } = await import("katex");
+  setKatex((src, o) => katex.renderToString(src, o), katex.__renderToHTMLTree);
+  const lit = new Engine().update("\\documentclass{article}\n\\begin{document}\nWords $\\texttt{katex-error}$ and $x$.\n\\end{document}\n");
+  check("math-literal-katex-error-text-is-no-error", !lit.problems.some((p) => p.kind === "math") && lit.chunks.join("").includes("katex-error"), lit.problems);
+  const bad = new Engine().update("\\documentclass{article}\n\\begin{document}\nWords $\\left( x$ more.\n\\end{document}\n");
+  check("math-real-katex-error-still-said", bad.problems.some((p) => p.kind === "math"), bad.problems);
 }
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);

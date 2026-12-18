@@ -94,7 +94,7 @@ const call = (s, path = "/labs/n.ipynb", params = {}) => run("workspace.run_note
   const { r, e } = await call(s);
   const want = await inputHash([{ view: "/labs/n.ipynb", kind: "notebook", sha256: createHash("sha256").update(notebookInputs(s.page.doc)).digest("hex") }]);
   check(!e && r.ok === true && r.ended === "done" && r.saved === "saved", `done and saved: ${JSON.stringify(r ?? e?.message)}`);
-  check(JSON.stringify(r?.cells) === JSON.stringify([{ index: 1, status: "ok", out: "out a\n", images: { count: 0, bytes: 0 } }, { index: 2, status: "ok", out: "out b\n", images: { count: 0, bytes: 0 } }]), "each code cell, by its index, with its output");
+  check(JSON.stringify(r?.cells) === JSON.stringify([{ index: 1, n: 1, status: "ok", out: "out a\n", images: { count: 0, bytes: 0 } }, { index: 2, n: 2, status: "ok", out: "out b\n", images: { count: 0, bytes: 0 } }]), "each code cell, by its index, with its output");
   check(r?.inputHash === want, "inputHash from the notebook as shown, not as stored");
   check(JSON.stringify(r?.refused) === JSON.stringify({ paths: [] }), "refused: none");
   check(s.log.fallback === 0 && s.holder.current === null && s.log.closed === 1 && s.holder.shown === 1, "today's run never started; the run's line shown, then let go");
