@@ -541,7 +541,8 @@ def _sorted_roots(g, digits=40):
 
 # ------------------------------------------------------------------ the fields
 
-class _AlgebraicField:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class _AlgebraicField(_ParentMethods):
     """QQbar, the field of algebraic numbers.
 
     EXAMPLES::
@@ -628,6 +629,36 @@ class _AlgebraicField:
             0
         """
         return _sa().Integer(0)
+
+    def has_coerce_map_from(self, S):
+        """Whether S coerces in: as the parent defaults decide, and a number
+        field with an embedding (QuadraticField, CyclotomicField) too, into
+        QQbar always and into AA when the embedding is real.
+
+        EXAMPLES::
+
+            sage: QQbar.has_coerce_map_from(QuadraticField(-1, 'i')), AA.has_coerce_map_from(QuadraticField(-1, 'i'))
+            (True, False)
+            sage: AA.has_coerce_map_from(QuadraticField(2, 'a')), QQbar.has_coerce_map_from(NumberField(x^2 - 2, 'b'))
+            (True, False)
+        """
+        from _sage_nf import NumberField_absolute
+        if isinstance(S, NumberField_absolute):
+            emb, n = getattr(S, "_emb", None), getattr(S, "_cyclotomic_order", None)
+            if emb is None and n is None:
+                return False
+            return self is QQbar or (n is not None and n <= 2) or (n is None and "I" not in str(emb))
+        return _ParentMethods.has_coerce_map_from(self, S)
+
+    def base_ring(self):
+        """AA, for both QQbar and AA.
+
+        EXAMPLES::
+
+            sage: QQbar.base_ring(), AA.base_ring()
+            (Algebraic Real Field, Algebraic Real Field)
+        """
+        return AA
 
     def is_field(self, proof=True):
         """True.

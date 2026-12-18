@@ -1,6 +1,6 @@
 # Where you were in a document (per-file view state)
 
-Status: r2 (astra's SEC review of #964: the shape checked on read and write; many tabs best effort), r1 approved by @sagebrush on 2026-11-10 (William's H7, generalized: "this is a general problem for other editors too, e.g., notebook, maybe the whiteboard position and scroll and page, the pdf preview").
+Status: r2 (the correctness review's SEC review of #964: the shape checked on read and write; many tabs best effort), r1 approved by the coordinator on 2026-11-10 (William's H7, generalized: "this is a general problem for other editors too, e.g., notebook, maybe the whiteboard position and scroll and page, the pdf preview").
 
 When you go from a document to another one and back, reload it, or open it in a new tab, you are where you were.
 
@@ -10,7 +10,7 @@ Opening another document loads a new page (`location.assign`), so memory can't c
 
 - **Per browser, never synced, never sent anywhere.** A scroll position depends on the window, so another device's would be wrong. Nothing goes in the workspace: no IndexedDB, Web Lock or sync row.
 - **Ids and numbers only, never content, checked on every write and every read.** The key is `<kind>:<id>`; a rename keeps the id (a notebook's or board's ref, a tex file's fid).
-  - The kind is notebook, board, tex or code (r3: the code page, astra's SEC design review).
+  - The kind is notebook, board, tex or code (r3: the code page, the correctness review's SEC design review).
   - An id matches `[\w.:-]{1,64}`.
   - A view is an object of at most 16 fields, named `[A-Za-z][A-Za-z0-9_]{0,31}`. Each field is a finite number, an id, or such an object again, at most 3 deep.
 - **Bounded.**
