@@ -1,0 +1,50 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+1 sum | float 1.0
+1 mean | float64 np.float64(0.3333333333333333)
+2 mean | float64 np.float64(0.0)
+3 min | int 1
+3 max | int 1
+3 min0 | float 0.0
+3 max0 | float 0.0
+4 none | NoneType None
+4 f32 | float32 np.float32(nan)
+4 complex | complex (nan+2j)
+4 none 1 | float nan
+4 nan 1 | float nan
+5 sum | !! OverflowError int too large to convert to float
+5 mean | !! OverflowError int too large to convert to float
+5 mean skip | !! OverflowError int too large to convert to float
+6 min | !! TypeError '<=' not supported between instances of 'complex' and 'complex'
+6 max | !! TypeError '>=' not supported between instances of 'complex' and 'complex'
+mix rows sum | float 5.0
+mix rows mean | float64 np.float64(1.0)
+mix min | int 1
+allna min | float nan
+allna mean | float nan
+allna sum | int 0
+none none sum nf | float nan
+str none min | str 'a'
+str none sum | !! TypeError can only concatenate str (not "int") to str
+str none mean | !! TypeError Could not convert 'b' to numeric
+tie rows max | float 1.0
+tie rows min | float 0.0
+tie rows max obj | bool True
+tie rows min obj | int 0
+big mean | float64 np.float64(0.7272727272727273)
