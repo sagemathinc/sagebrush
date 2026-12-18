@@ -20,8 +20,8 @@ num-bigint = "0.4"
 num-integer = "0.1"
 num-traits = "0.2"
 num-rational = "0.4"
-dashu-int = { git = "https://github.com/sagemathinc/dashu", rev = "36ff7ad5b9225198bf6a322a70f0947e9376cece" }
-dashu-base = { git = "https://github.com/sagemathinc/dashu", rev = "36ff7ad5b9225198bf6a322a70f0947e9376cece" }
+dashu-int = { git = "https://github.com/sagemathinc/dashu", rev = "64e453aad193604d80e16cd20a812c31ba982735" }
+dashu-base = { git = "https://github.com/sagemathinc/dashu", rev = "64e453aad193604d80e16cd20a812c31ba982735" }
 
 [dev-dependencies]
 # (tests only: Stop at a chosen check, tests/exact_stop.rs)

@@ -147,12 +147,13 @@ def test_settings():
     C = _capacity_module()
     d = tempfile.mkdtemp(prefix="sb-runs-")
     try:
-        C._set_sources(root=d + "/nonexistent", rlimits={}, runtime=lambda: [])
+        # (platform "linux": the made-up /proc is what's read, on any host; macOS's own reads hw.memsize otherwise)
+        C._set_sources(platform="linux", root=d + "/nonexistent", rlimits={}, runtime=lambda: [])
         assert R.session_ceiling(cpus=8, total=None) == 1  # (T unknown: one session)
         os.makedirs(d + "/proc")
         with open(d + "/proc/meminfo", "w") as f:
             f.write("MemTotal:       %d kB\nMemAvailable:   %d kB\n" % (2 * R.GiB // 1024, R.GiB // 1024))
-        C._set_sources(root=d, rlimits={}, runtime=lambda: [])
+        C._set_sources(platform="linux", root=d, rlimits={}, runtime=lambda: [])
         assert R.session_ceiling(cpus=8, total=None) == 4  # (T = 2 GiB, D0's figure: 4 sessions)
     finally:
         C._set_sources()

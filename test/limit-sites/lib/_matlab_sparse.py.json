@@ -22,7 +22,7 @@
  },
  "lib/_matlab_sparse.py :: _big_triangular :: \"\"\"the triangular route of mldivide above MAX_DENSE_SOLVE, offered by _matlab_lu.solve for every triangular A once #0": {
   "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing: the census matches 'MAX' in MAX_DENSE_SOLVE, the existing switch between the dense and sparse routes this docstring names; the triangular route's need is admitted or refused by the ledger's guard"
  },
  "lib/_matlab_sparse.py :: _condest_b :: if type(A) is Sparse and n > MAX_DENSE_SOLVE: #0": {
@@ -104,7 +104,7 @@
  },
  "lib/_matlab_sparse.py :: _small_triangular :: \"\"\"A \\\\ b for a triangular (or diagonal) sparse A of order at most MAX_DENSE_SOLVE, by substitution: O(nnz) #0": {
   "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing: the census matches 'MAX' in MAX_DENSE_SOLVE, the existing switch between the dense and sparse routes this docstring names; the triangular route admits its need by the ledger's guard"
  },
  "lib/_matlab_sparse.py :: _sparse_lu :: before each step, Stop interrupts it, and the opt-in limit #0": {
@@ -117,7 +117,7 @@
  },
  "lib/_matlab_sparse.py :: big_triangular_need :: \"\"\"the bytes the triangular route above MAX_DENSE_SOLVE holds at once, from its choice (before any copy of b) to #0": {
   "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing: the census matches 'MAX' in MAX_DENSE_SOLVE, the existing switch between the dense and sparse routes this docstring names; the triangular route's need is admitted or refused by the ledger's guard"
  },
  "lib/_matlab_sparse.py :: full_arr :: e.record, e.need_bytes, e.limit_bytes = g.record, g.need_bytes, g.limit_bytes #0": {

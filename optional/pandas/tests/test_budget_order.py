@@ -9,12 +9,18 @@
 #   - the header's labels (_mangle): not one label read before the output's
 #     charge, and every renamed label (empty, repeated) charged before it is
 #     made; at the least budget that admits it, the result, and one byte less
-#     refused with nothing left charged.
+#     refused with nothing left charged;
+#   - the index cast by a dict dtype (_cast_index): no label read or copied before
+#     its charge (a fourth review's finding);
+#   - the index's numeric missing-value check (_index_column): no label read and
+#     no float or mask array made before its charge (a fifth review's finding),
+#     the markers' float array charged with it (a sixth review's finding), and the
+#     markers' sorted list too (a seventh review's finding).
 # The oracle has no budget, so this test's .out is Sagebrush's.
 import numpy as np
 import pandas as pd
 from pandas._pd_column import Column
-from pandas._pd_csv import _Budget, _mangle, _range_or_index
+from pandas._pd_csv import STR, _Budget, _Builder, _cast_index, _index_column, _mangle, _range_or_index
 from _cases import case
 
 
@@ -185,3 +191,143 @@ case("chain.one-short", lambda: chain_at(chain_least(CHAIN) - 1, CHAIN))
 # its collisions)
 case("chain.least-minus-kept", lambda: chain_least(CHAIN) - chain_at(chain_least(CHAIN), CHAIN)[1])
 case("short.least-minus-kept", lambda: chain_least(short) - chain_at(chain_least(short), short)[1])
+
+
+# the index cast by a dict dtype: an index column whose storage records each label read and each copy; at zero
+# headroom nothing is read or copied before the refusal
+class Labels(Storage):
+    def __init__(self, values, dtype="int64"):
+        self.a = np.array(values, dtype=dtype) if dtype != "list" else list(values)
+        self.copies = 0
+        self.reads = 0
+
+    def __getitem__(self, i):
+        self.reads += 1
+        return self.a[i]
+
+
+def cast_at(values, kind, d, limit):
+    st = Labels(values, "list" if kind in (STR, "object") else kind)
+    col = Column(kind, st)
+    b = _Budget(limit)
+    try:
+        out = _cast_index(col, d, b).tolist()
+    except Exception as e:
+        if not refused(e):
+            raise
+        out = "refused"
+    return out, st.reads, st.copies, b.used
+
+
+for kind, values, d in (("int64", [9, 1234567890123456], STR), ("int64", [1, 2], "object"), ("float64", [1.5, 2.0], STR),
+                        (STR, ["1", "2"], "float64"), (STR, ["1", ""], "bool"), (STR, ["1", "2"], "object")):
+    case("cast.zero %s %s" % (kind, d), lambda: cast_at(values, kind, d, 0))
+    case("cast.enough %s %s" % (kind, d), lambda: cast_at(values, kind, d, 1 << 20)[:3])
+
+
+# the index's numeric missing-value check: a boolean, integer or float index column whose storage records each read;
+# at zero headroom nothing is read before the refusal, and with room the check's arrays are all returned
+class Array(object):
+    def __init__(self, values, dtype):
+        self.a = np.array(values, dtype=dtype)
+        self.reads = 0
+
+    def __len__(self):
+        return len(self.a)
+
+    def __array__(self, dtype=None, copy=None):
+        self.reads += 1
+        return self.a if dtype is None else self.a.astype(dtype)
+
+    def astype(self, dtype):
+        self.reads += 1
+        return self.a.astype(dtype)
+
+    @property
+    def dtype(self):
+        return self.a.dtype
+
+    def copy(self):
+        self.reads += 1
+        return self.a.copy()
+
+
+def na_check_at(values, kind, na_f, limit):
+    st = Array(values, kind)
+    col = Column(kind, st)
+    b = _Budget(limit)
+    try:
+        out = _index_column(col, True, frozenset(na_f), b)
+        out = (out.dtype, np.asarray(out._pd_values).tolist())
+    except Exception as e:
+        if not refused(e):
+            raise
+        out = "refused"
+    return out, st.reads, b.used
+
+
+for kind, values, na_f in (("bool", [True, False], [2.0]), ("bool", [True, False], [0.0]), ("int64", [1, 2], [5.0]),
+                           ("float64", [1.5, 2.0], [2.0])):
+    case("na-check.zero %s %r" % (kind, na_f), lambda: na_check_at(values, kind, na_f, 0))
+    case("na-check.enough %s %r" % (kind, na_f), lambda: na_check_at(values, kind, na_f, 1 << 20)[0::2])
+
+
+# nothing in proportion to the markers is made: 1,024 numeric markers against a two-label boolean index (the sixth,
+# seventh and eighth reviews' findings).  The least budget that admits the check holds the labels as a list of Python
+# numbers (64 + 64 bytes), the list of hits (64) and the mask (2), 194 bytes, the same as for one marker; one
+# byte less is refused with nothing read or left charged.  (With room, two reads: the check's view of the labels and
+# this test's own view of the result.)
+MARKERS = [float(k) for k in range(2, 1026)]
+
+
+def na_least(markers=MARKERS):
+    lo, hi = 0, 1 << 20
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if na_check_at([True, False], "bool", markers, mid)[0] == "refused":
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
+
+
+NL = na_least()
+case("na-check.markers least", lambda: NL)
+case("na-check.markers least as one marker's", lambda: NL == na_least([2.0]))
+case("na-check.markers at-least", lambda: na_check_at([True, False], "bool", MARKERS, NL))
+case("na-check.markers one-short", lambda: na_check_at([True, False], "bool", MARKERS, NL - 1))
+
+
+# a float column's missing-value check (_Builder._masked) makes nothing in proportion to the markers either (an
+# eighth review's follow-up): 1,024 markers against a two-value float column, one of them a marker.  The least budget
+# holds the values as a list of Python floats (64 + 64 bytes), the list of hits (64) and the mask (2), 194 bytes, the
+# same as for one marker; one byte less is refused with the values unchanged and nothing left charged.
+def mask_at(na_f, limit):
+    arr = np.array([1.5, 2.0])
+    b = _Budget(limit)
+    try:
+        _Builder(b, None, 0, frozenset(na_f))._masked(Column("float64", arr))
+        out = "ok"
+    except Exception as e:
+        if not refused(e):
+            raise
+        out = "refused"
+    return out, arr.tolist(), b.used
+
+
+def mask_least(na_f):
+    lo, hi = 0, 1 << 20
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if mask_at(na_f, mid)[0] == "refused":
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
+
+
+ML = mask_least(MARKERS)
+case("mask.markers least", lambda: ML)
+case("mask.markers least as one marker's", lambda: ML == mask_least([2.0]))
+case("mask.markers at-least", lambda: mask_at(MARKERS, ML))
+case("mask.markers one-short", lambda: mask_at(MARKERS, ML - 1))

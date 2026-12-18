@@ -1,0 +1,1166 @@
+{
+  "format": 1,
+  "cases": [
+    {
+      "id": "integer-00",
+      "preparse": {
+        "value": "ans = Integer(1)/Integer(2)"
+      },
+      "result": {
+        "value": "1/2"
+      }
+    },
+    {
+      "id": "integer-01",
+      "preparse": {
+        "value": "ans = Integer(1)/Integer(3)+Integer(1)/Integer(6)"
+      },
+      "result": {
+        "value": "1/2"
+      }
+    },
+    {
+      "id": "integer-02",
+      "preparse": {
+        "value": "ans = Integer(2)**Integer(10)"
+      },
+      "result": {
+        "value": "1024"
+      }
+    },
+    {
+      "id": "integer-03",
+      "preparse": {
+        "value": "ans = Integer(2)**Integer(10)"
+      },
+      "result": {
+        "value": "1024"
+      }
+    },
+    {
+      "id": "integer-04",
+      "preparse": {
+        "value": "ans = Integer(6)^Integer(3)"
+      },
+      "result": {
+        "value": "5"
+      }
+    },
+    {
+      "id": "integer-05",
+      "preparse": {
+        "value": "ans = -Integer(2)**Integer(2)"
+      },
+      "result": {
+        "value": "-4"
+      }
+    },
+    {
+      "id": "integer-06",
+      "preparse": {
+        "value": "ans = (-Integer(2))**Integer(2)"
+      },
+      "result": {
+        "value": "4"
+      }
+    },
+    {
+      "id": "integer-07",
+      "preparse": {
+        "value": "ans = Integer(2)**-Integer(3)"
+      },
+      "result": {
+        "value": "1/8"
+      }
+    },
+    {
+      "id": "integer-08",
+      "preparse": {
+        "value": "ans = Integer(2)**Integer(3)**Integer(2)"
+      },
+      "result": {
+        "value": "512"
+      }
+    },
+    {
+      "id": "integer-09",
+      "preparse": {
+        "value": "ans = Integer(2)**Integer(3)**Integer(2)"
+      },
+      "result": {
+        "value": "512"
+      }
+    },
+    {
+      "id": "integer-10",
+      "preparse": {
+        "value": "ans = Integer(0xff) + Integer(0o17) + Integer(0b101)"
+      },
+      "result": {
+        "value": "275"
+      }
+    },
+    {
+      "id": "integer-11",
+      "preparse": {
+        "value": "ans = Integer(0xF_F)"
+      },
+      "result": {
+        "value": "255"
+      }
+    },
+    {
+      "id": "integer-12",
+      "preparse": {
+        "value": "ans = Integer(1_000) + Integer(23)"
+      },
+      "result": {
+        "value": "1023"
+      }
+    },
+    {
+      "id": "integer-13",
+      "preparse": {
+        "value": "ans = (Integer(2)**Integer(100)+Integer(1))/Integer(3)"
+      },
+      "result": {
+        "value": "1267650600228229401496703205377/3"
+      }
+    },
+    {
+      "id": "integer-14",
+      "preparse": {
+        "value": "ans = Integer(7)"
+      },
+      "result": {
+        "value": "7"
+      }
+    },
+    {
+      "id": "integer-15",
+      "preparse": {
+        "value": "ans = Integer(12)"
+      },
+      "result": {
+        "value": "12"
+      }
+    },
+    {
+      "id": "integer-16",
+      "preparse": {
+        "value": "ans = 1/2"
+      },
+      "result": {
+        "value": "0.5"
+      }
+    },
+    {
+      "id": "integer-17",
+      "preparse": {
+        "value": "ans = (1/10)+(2/10)==(3/10)"
+      },
+      "result": {
+        "value": "False"
+      }
+    },
+    {
+      "id": "integer-18",
+      "preparse": {
+        "value": "ans = 0xdead"
+      },
+      "result": {
+        "value": "57005"
+      }
+    },
+    {
+      "id": "integer-19",
+      "preparse": {
+        "value": "ans = 0b101"
+      },
+      "result": {
+        "value": "5"
+      }
+    },
+    {
+      "id": "integer-20",
+      "preparse": {
+        "value": "ans = 0o77"
+      },
+      "result": {
+        "value": "63"
+      }
+    },
+    {
+      "id": "integer-21",
+      "preparse": {
+        "value": "ans = (Integer(2)/Integer(3))**-Integer(2)"
+      },
+      "result": {
+        "value": "9/4"
+      }
+    },
+    {
+      "id": "integer-22",
+      "preparse": {
+        "value": "ans = Integer(12).factor()"
+      },
+      "result": {
+        "value": "2^2 * 3"
+      }
+    },
+    {
+      "id": "integer-23",
+      "preparse": {
+        "value": "ans = 0x_10"
+      },
+      "result": {
+        "value": "16"
+      }
+    },
+    {
+      "id": "real-00",
+      "preparse": {
+        "value": "ans = RealNumber('1.5')"
+      },
+      "result": {
+        "value": "1.50000000000000"
+      }
+    },
+    {
+      "id": "real-01",
+      "preparse": {
+        "value": "ans = RealNumber('1e3')"
+      },
+      "result": {
+        "value": "1000.00000000000"
+      }
+    },
+    {
+      "id": "real-02",
+      "preparse": {
+        "value": "ans = RealNumber('.5')"
+      },
+      "result": {
+        "value": "0.500000000000000"
+      }
+    },
+    {
+      "id": "real-03",
+      "preparse": {
+        "value": "ans = RealNumber('1.')"
+      },
+      "result": {
+        "value": "1.00000000000000"
+      }
+    },
+    {
+      "id": "real-04",
+      "preparse": {
+        "value": "ans = RealNumber('1.e3')"
+      },
+      "result": {
+        "value": "1000.00000000000"
+      }
+    },
+    {
+      "id": "real-05",
+      "preparse": {
+        "value": "ans = RealNumber('1E-3')"
+      },
+      "result": {
+        "value": "0.00100000000000000"
+      }
+    },
+    {
+      "id": "real-06",
+      "preparse": {
+        "value": "ans = RealNumber('1_000.5_0')"
+      },
+      "result": {
+        "value": "1000.50000000000"
+      }
+    },
+    {
+      "id": "real-07",
+      "preparse": {
+        "value": "ans = RealNumber('1e-400') == Integer(0)"
+      },
+      "result": {
+        "value": "False"
+      }
+    },
+    {
+      "id": "real-08",
+      "preparse": {
+        "value": "ans = RealNumber('1e400') == infinity"
+      },
+      "result": {
+        "value": "False"
+      }
+    },
+    {
+      "id": "real-09",
+      "preparse": {
+        "value": "ans = 1.5"
+      },
+      "result": {
+        "value": "1.5"
+      }
+    },
+    {
+      "id": "real-10",
+      "preparse": {
+        "value": "ans = 1e-400 == Integer(0)"
+      },
+      "result": {
+        "value": "True"
+      }
+    },
+    {
+      "id": "real-11",
+      "preparse": {
+        "value": "ans = RealNumber('1.25') + RealNumber('.5')"
+      },
+      "result": {
+        "value": "1.75000000000000"
+      }
+    },
+    {
+      "id": "real-12",
+      "preparse": {
+        "value": "ans = RealNumber('1.5')/Integer(2)"
+      },
+      "result": {
+        "value": "0.750000000000000"
+      }
+    },
+    {
+      "id": "real-13",
+      "preparse": {
+        "value": "ans = -RealNumber('0.0')"
+      },
+      "result": {
+        "value": "-0.000000000000000"
+      }
+    },
+    {
+      "id": "real-14",
+      "preparse": {
+        "value": "ans = RealNumber('1.23456789012345')"
+      },
+      "result": {
+        "value": "1.23456789012345"
+      }
+    },
+    {
+      "id": "real-15",
+      "preparse": {
+        "value": "ans = RealNumber('1.5')**Integer(3)"
+      },
+      "result": {
+        "value": "3.37500000000000"
+      }
+    },
+    {
+      "id": "real-16",
+      "preparse": {
+        "value": "ans = RealNumber('2.0')**-Integer(3)"
+      },
+      "result": {
+        "value": "0.125000000000000"
+      }
+    },
+    {
+      "id": "real-17",
+      "preparse": {
+        "value": "ans = parent(RealNumber('1.5'))"
+      },
+      "result": {
+        "value": "Real Field with 53 bits of precision"
+      }
+    },
+    {
+      "id": "real-18",
+      "preparse": {
+        "value": "ans = parent(RealNumber('1e3'))"
+      },
+      "result": {
+        "value": "Real Field with 53 bits of precision"
+      }
+    },
+    {
+      "id": "real-19",
+      "preparse": {
+        "value": "ans = parent(1.5)"
+      },
+      "result": {
+        "value": "<class 'float'>"
+      }
+    },
+    {
+      "id": "fstring-00",
+      "preparse": {
+        "value": "ans = f\"{Integer(1)/Integer(2)}\""
+      },
+      "result": {
+        "value": "1/2"
+      }
+    },
+    {
+      "id": "fstring-01",
+      "preparse": {
+        "value": "ans = f\"{Integer(2)**Integer(3)}\""
+      },
+      "result": {
+        "value": "8"
+      }
+    },
+    {
+      "id": "fstring-02",
+      "preparse": {
+        "value": "ans = f\"{RealNumber('1.5')}\""
+      },
+      "result": {
+        "value": "1.50000000000000"
+      }
+    },
+    {
+      "id": "fstring-03",
+      "preparse": {
+        "value": "ans = f\"{Integer(0xff)}\""
+      },
+      "result": {
+        "value": "255"
+      }
+    },
+    {
+      "id": "fstring-04",
+      "preparse": {
+        "value": "ans = f\"{(ellipsis_range(Integer(1),Ellipsis,Integer(3)))}\""
+      },
+      "result": {
+        "value": "[1, 2, 3]"
+      }
+    },
+    {
+      "id": "fstring-05",
+      "preparse": {
+        "value": "ans = f\"{sum((ellipsis_range(Integer(1),Ellipsis,Integer(3))))}\""
+      },
+      "result": {
+        "value": "6"
+      }
+    },
+    {
+      "id": "fstring-06",
+      "preparse": {
+        "value": "ans = f\"{Integer(1)/Integer(2)=}\""
+      },
+      "result": {
+        "value": "Integer(1)/Integer(2)=1/2"
+      }
+    },
+    {
+      "id": "fstring-07",
+      "preparse": {
+        "value": "ans = f\"{RealNumber('1.5'):>20}\""
+      },
+      "result": {
+        "value": "    1.50000000000000"
+      }
+    },
+    {
+      "id": "fstring-08",
+      "preparse": {
+        "value": "ans = f\"{RealNumber('1e3'):>20}\""
+      },
+      "result": {
+        "value": "    1000.00000000000"
+      }
+    },
+    {
+      "id": "fstring-09",
+      "preparse": {
+        "value": "ans = f\"{Integer(2)**Integer(3):04d}\""
+      },
+      "result": {
+        "value": "0008"
+      }
+    },
+    {
+      "id": "fstring-10",
+      "preparse": {
+        "value": "ans = f\"{'!'+str(Integer(2)**Integer(3))}\""
+      },
+      "result": {
+        "value": "!8"
+      }
+    },
+    {
+      "id": "fstring-11",
+      "preparse": {
+        "value": "ans = f\"{'}'+str(Integer(1)/Integer(2))}\""
+      },
+      "result": {
+        "value": "}1/2"
+      }
+    },
+    {
+      "id": "fstring-12",
+      "preparse": {
+        "value": "ans = f\"{':'+str(RealNumber('1.5'))}\""
+      },
+      "result": {
+        "value": ":1.50000000000000"
+      }
+    },
+    {
+      "id": "fstring-13",
+      "preparse": {
+        "value": "ans = f'''{f\"{Integer(1)/Integer(2)}\"}'''"
+      },
+      "result": {
+        "value": "1/2"
+      }
+    },
+    {
+      "id": "fstring-14",
+      "preparse": {
+        "value": "ans = f\"{\"[1..3]\"}\""
+      },
+      "result": {
+        "value": "[1..3]"
+      }
+    },
+    {
+      "id": "fstring-15",
+      "preparse": {
+        "value": "ans = f'{'2^3'}'"
+      },
+      "result": {
+        "value": "2^3"
+      }
+    },
+    {
+      "id": "fstring-16",
+      "preparse": {
+        "value": "ans = f\"{'{':>20}\""
+      },
+      "result": {
+        "value": "                   {"
+      }
+    },
+    {
+      "id": "fstring-17",
+      "preparse": {
+        "value": "ans = f\"{{literal [1..3] ^ 2}} {Integer(1)/Integer(2)}\""
+      },
+      "result": {
+        "value": "{literal [1..3] ^ 2} 1/2"
+      }
+    },
+    {
+      "id": "fstring-18",
+      "preparse": {
+        "value": "ans = rf\"text {Integer(2)**Integer(3)}\""
+      },
+      "result": {
+        "value": "text 8"
+      }
+    },
+    {
+      "id": "fstring-19",
+      "preparse": {
+        "value": "ans = f\"{(lambda t:t**Integer(2))(Integer(3))}\""
+      },
+      "result": {
+        "value": "9"
+      }
+    },
+    {
+      "id": "fstring-20",
+      "preparse": {
+        "value": "ans = f\"{'a:b'}\""
+      },
+      "result": {
+        "value": "a:b"
+      }
+    },
+    {
+      "id": "fstring-21",
+      "preparse": {
+        "value": "ans = f\"{'a!b'}\""
+      },
+      "result": {
+        "value": "a!b"
+      }
+    },
+    {
+      "id": "fstring-22",
+      "preparse": {
+        "value": "ans = f\"{Integer(1)/Integer(2)!s}\""
+      },
+      "result": {
+        "value": "1/2"
+      }
+    },
+    {
+      "id": "fstring-23",
+      "preparse": {
+        "value": "ans = f\"{Integer(1)/Integer(2)!r}\""
+      },
+      "result": {
+        "value": "1/2"
+      }
+    },
+    {
+      "id": "generator-short",
+      "preparse": {
+        "value": "R = QQ['t']; (t,) = R._first_ngens(1)\nans = t**Integer(2)+Integer(1)"
+      },
+      "result": {
+        "value": "t^2 + 1"
+      }
+    },
+    {
+      "id": "generator-constructor",
+      "preparse": {
+        "value": "R = PolynomialRing(QQ, names=('t',)); (t,) = R._first_ngens(1)\nans = t**Integer(2)+Integer(1)"
+      },
+      "result": {
+        "value": "t^2 + 1"
+      }
+    },
+    {
+      "id": "generator-two-short",
+      "preparse": {
+        "value": "R = QQ['u, v']; (u, v,) = R._first_ngens(2)\nans = (u+v)**Integer(2)"
+      },
+      "result": {
+        "value": "u^2 + 2*u*v + v^2"
+      }
+    },
+    {
+      "id": "generator-two-constructor",
+      "preparse": {
+        "value": "R = PolynomialRing(QQ, names=('u', 'v',)); (u, v,) = R._first_ngens(2)\nans = (u+v)**Integer(2)"
+      },
+      "result": {
+        "value": "u^2 + 2*u*v + v^2"
+      }
+    },
+    {
+      "id": "generator-series",
+      "preparse": {
+        "value": "R = QQ[['t']]; (t,) = R._first_ngens(1)\nans = t**Integer(2)"
+      },
+      "result": {
+        "value": "t^2"
+      }
+    },
+    {
+      "id": "generator-indented",
+      "preparse": {
+        "value": "if True:\n    R = QQ['t']; (t,) = R._first_ngens(1)\nans = t**Integer(2)"
+      },
+      "result": {
+        "value": "t^2"
+      }
+    },
+    {
+      "id": "generator-multiline",
+      "preparse": {
+        "value": "R = PolynomialRing(\n QQ\n, names=('t',)); (t,) = R._first_ngens(1)\nans = t**Integer(2)"
+      },
+      "result": {
+        "value": "t^2"
+      }
+    },
+    {
+      "id": "generator-continued",
+      "preparse": {
+        "value": "R = PolynomialRing(QQ, names=('t',)); (t,) = R._first_ngens(1)\nans = t**Integer(2)"
+      },
+      "result": {
+        "value": "t^2"
+      }
+    },
+    {
+      "id": "generator-chained",
+      "preparse": {
+        "value": "R = QQ['u']; (u,) = R._first_ngens(1)\nS = R['v']; (v,) = S._first_ngens(1)\nans = (u+v)**Integer(2)"
+      },
+      "result": {
+        "value": "v^2 + 2*u*v + u^2"
+      }
+    },
+    {
+      "id": "generator-two-statements",
+      "preparse": {
+        "value": "R = QQ['u']; (u,) = R._first_ngens(1); S = QQ['v']; (v,) = S._first_ngens(1)\nans = (u**Integer(2), v**Integer(2))"
+      },
+      "result": {
+        "value": "(u^2, v^2)"
+      }
+    },
+    {
+      "id": "generator-comment",
+      "preparse": {
+        "value": "R = QQ['t']; (t,) = R._first_ngens(1)# generator\nans = t**Integer(2)"
+      },
+      "result": {
+        "value": "t^2"
+      }
+    },
+    {
+      "id": "generator-prior-statement",
+      "preparse": {
+        "value": "a = Integer(2); R = QQ['t']; (t,) = R._first_ngens(1)\nans = a*t"
+      },
+      "result": {
+        "value": "2*t"
+      }
+    },
+    {
+      "id": "generator-unicode",
+      "preparse": {
+        "value": "R = QQ['α']; (α,) = R._first_ngens(1)\nans = α**Integer(2)"
+      },
+      "result": {
+        "value": "α^2"
+      }
+    },
+    {
+      "id": "generator-prebound-parent",
+      "preparse": {
+        "value": "R = QQ['original']; (t,) = R._first_ngens(1)\nans = t**Integer(2)"
+      },
+      "result": {
+        "value": "original^2"
+      }
+    },
+    {
+      "id": "generator-paren",
+      "preparse": {
+        "value": "R = (QQ[], names=('t',)); (t,) = R._first_ngens(1)\nans = t**Integer(2)"
+      },
+      "result": {
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "id": "generator-gen-index",
+      "preparse": {
+        "value": "R = QQ['t']; (t,) = R._first_ngens(1)\nans = R.gen(0) == t"
+      },
+      "result": {
+        "value": "True"
+      }
+    },
+    {
+      "id": "range-00",
+      "preparse": {
+        "value": "ans = (ellipsis_range(Integer(1),Ellipsis,Integer(10)))"
+      },
+      "result": {
+        "value": "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]"
+      }
+    },
+    {
+      "id": "range-01",
+      "preparse": {
+        "value": "ans = (ellipsis_range(Integer(1),Integer(3),Ellipsis,Integer(11)))"
+      },
+      "result": {
+        "value": "[1, 3, 5, 7, 9, 11]"
+      }
+    },
+    {
+      "id": "range-02",
+      "preparse": {
+        "value": "ans = (ellipsis_range(Integer(10),Integer(8),Ellipsis,Integer(0)))"
+      },
+      "result": {
+        "value": "[10, 8, 6, 4, 2, 0]"
+      }
+    },
+    {
+      "id": "range-03",
+      "preparse": {
+        "value": "ans = (ellipsis_range(-Integer(3),Ellipsis,Integer(3)))"
+      },
+      "result": {
+        "value": "[-3, -2, -1, 0, 1, 2, 3]"
+      }
+    },
+    {
+      "id": "range-04",
+      "preparse": {
+        "value": "ans = (ellipsis_range(Integer(3),Ellipsis,-Integer(3)))"
+      },
+      "result": {
+        "value": "[]"
+      }
+    },
+    {
+      "id": "range-05",
+      "preparse": {
+        "value": "ans = (ellipsis_range(Integer(1),Ellipsis,Integer(1)))"
+      },
+      "result": {
+        "value": "[1]"
+      }
+    },
+    {
+      "id": "range-06",
+      "preparse": {
+        "value": "ans = (ellipsis_range(Integer(0),Ellipsis,Integer(0)))"
+      },
+      "result": {
+        "value": "[0]"
+      }
+    },
+    {
+      "id": "range-07",
+      "preparse": {
+        "value": "ans = (ellipsis_range(Integer(2),Integer(5),Ellipsis,Integer(14)))"
+      },
+      "result": {
+        "value": "[2, 5, 8, 11, 14]"
+      }
+    },
+    {
+      "id": "range-08",
+      "preparse": {
+        "value": "ans = (ellipsis_range(Integer(1),Integer(3),Ellipsis,Integer(10)))"
+      },
+      "result": {
+        "value": "[1, 3, 5, 7, 9]"
+      }
+    },
+    {
+      "id": "range-09",
+      "preparse": {
+        "value": "ans = list((ellipsis_iter(Integer(1),Ellipsis,Integer(4))))"
+      },
+      "result": {
+        "value": "[1, 2, 3, 4]"
+      }
+    },
+    {
+      "id": "range-10",
+      "preparse": {
+        "value": "ans = ((ellipsis_range(Integer(1),Ellipsis,Integer(3))), (ellipsis_range(Integer(5),Ellipsis,Integer(7))))"
+      },
+      "result": {
+        "value": "([1, 2, 3], [5, 6, 7])"
+      }
+    },
+    {
+      "id": "range-11",
+      "preparse": {
+        "value": "ans = [(ellipsis_range(Integer(1),Ellipsis,Integer(3))), (ellipsis_range(Integer(5),Ellipsis,Integer(7)))]"
+      },
+      "result": {
+        "value": "[[1, 2, 3], [5, 6, 7]]"
+      }
+    },
+    {
+      "id": "range-12",
+      "preparse": {
+        "value": "ans = (ellipsis_range(Integer(1),Ellipsis,Integer(3), Integer(5),Ellipsis,Integer(7)))"
+      },
+      "result": {
+        "value": "[1, 2, 3, 5, 6, 7]"
+      }
+    },
+    {
+      "id": "range-13",
+      "preparse": {
+        "value": "ans = sum((ellipsis_range(Integer(1),Integer(3),Ellipsis,Integer(11))))"
+      },
+      "result": {
+        "value": "36"
+      }
+    },
+    {
+      "id": "range-14",
+      "preparse": {
+        "value": "ans = len((ellipsis_range(Integer(1),Ellipsis,Integer(10))))"
+      },
+      "result": {
+        "value": "10"
+      }
+    },
+    {
+      "id": "range-15",
+      "preparse": {
+        "value": "ans = (ellipsis_range(RealNumber('.5'),Integer(1),Ellipsis,Integer(2)))"
+      },
+      "result": {
+        "value": "[0.500000000000000, 1.00000000000000, 1.50000000000000, 2.00000000000000]"
+      }
+    },
+    {
+      "id": "protected-literal-0",
+      "preparse": {
+        "value": "ans = 'R.<t> = QQ[]'"
+      },
+      "result": {
+        "value": "R.<t> = QQ[]"
+      }
+    },
+    {
+      "id": "protected-comment-0",
+      "preparse": {
+        "value": "ans = 'R.<t> = QQ[]' # R.<x> = QQ[]; [1..10] ^ 1.5"
+      },
+      "result": {
+        "value": "R.<t> = QQ[]"
+      }
+    },
+    {
+      "id": "protected-literal-1",
+      "preparse": {
+        "value": "ans = '[1,3..11]'"
+      },
+      "result": {
+        "value": "[1,3..11]"
+      }
+    },
+    {
+      "id": "protected-comment-1",
+      "preparse": {
+        "value": "ans = '[1,3..11]' # R.<x> = QQ[]; [1..10] ^ 1.5"
+      },
+      "result": {
+        "value": "[1,3..11]"
+      }
+    },
+    {
+      "id": "protected-literal-2",
+      "preparse": {
+        "value": "ans = '2^3'"
+      },
+      "result": {
+        "value": "2^3"
+      }
+    },
+    {
+      "id": "protected-comment-2",
+      "preparse": {
+        "value": "ans = '2^3' # R.<x> = QQ[]; [1..10] ^ 1.5"
+      },
+      "result": {
+        "value": "2^3"
+      }
+    },
+    {
+      "id": "protected-literal-3",
+      "preparse": {
+        "value": "ans = '1/2'"
+      },
+      "result": {
+        "value": "1/2"
+      }
+    },
+    {
+      "id": "protected-comment-3",
+      "preparse": {
+        "value": "ans = '1/2' # R.<x> = QQ[]; [1..10] ^ 1.5"
+      },
+      "result": {
+        "value": "1/2"
+      }
+    },
+    {
+      "id": "protected-literal-4",
+      "preparse": {
+        "value": "ans = '1.5 + 0x10'"
+      },
+      "result": {
+        "value": "1.5 + 0x10"
+      }
+    },
+    {
+      "id": "protected-comment-4",
+      "preparse": {
+        "value": "ans = '1.5 + 0x10' # R.<x> = QQ[]; [1..10] ^ 1.5"
+      },
+      "result": {
+        "value": "1.5 + 0x10"
+      }
+    },
+    {
+      "id": "protected-literal-5",
+      "preparse": {
+        "value": "ans = 'a \\\\ b'"
+      },
+      "result": {
+        "value": "a \\ b"
+      }
+    },
+    {
+      "id": "protected-comment-5",
+      "preparse": {
+        "value": "ans = 'a \\\\ b' # R.<x> = QQ[]; [1..10] ^ 1.5"
+      },
+      "result": {
+        "value": "a \\ b"
+      }
+    },
+    {
+      "id": "protected-literal-6",
+      "preparse": {
+        "value": "ans = 'f(t) = t^2'"
+      },
+      "result": {
+        "value": "f(t) = t^2"
+      }
+    },
+    {
+      "id": "protected-comment-6",
+      "preparse": {
+        "value": "ans = 'f(t) = t^2' # R.<x> = QQ[]; [1..10] ^ 1.5"
+      },
+      "result": {
+        "value": "f(t) = t^2"
+      }
+    },
+    {
+      "id": "protected-literal-7",
+      "preparse": {
+        "value": "ans = '{1/2}'"
+      },
+      "result": {
+        "value": "{1/2}"
+      }
+    },
+    {
+      "id": "protected-comment-7",
+      "preparse": {
+        "value": "ans = '{1/2}' # R.<x> = QQ[]; [1..10] ^ 1.5"
+      },
+      "result": {
+        "value": "{1/2}"
+      }
+    },
+    {
+      "id": "boundary-00",
+      "preparse": {
+        "value": "ans = Integer(2) + Integer(3)"
+      },
+      "result": {
+        "value": "5"
+      }
+    },
+    {
+      "id": "boundary-01",
+      "preparse": {
+        "value": "ans = Integer(2)  ** Integer(3)"
+      },
+      "result": {
+        "value": "8"
+      }
+    },
+    {
+      "id": "boundary-02",
+      "preparse": {
+        "value": "ans = (Integer(2) +\nInteger(3))"
+      },
+      "result": {
+        "value": "5"
+      }
+    },
+    {
+      "id": "boundary-03",
+      "preparse": {
+        "value": "ans = [Integer(1),\nInteger(2),\nInteger(3)]"
+      },
+      "result": {
+        "value": "[1, 2, 3]"
+      }
+    },
+    {
+      "id": "boundary-04",
+      "preparse": {
+        "value": "ans = \"12\\\n34\""
+      },
+      "result": {
+        "value": "1234"
+      }
+    },
+    {
+      "id": "boundary-05",
+      "preparse": {
+        "value": "ans = Integer(2)\\Integer(3)"
+      },
+      "result": {
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "id": "boundary-06",
+      "preparse": {
+        "value": "a=Integer(3)\nans=2a"
+      },
+      "result": {
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "id": "boundary-07",
+      "preparse": {
+        "value": "ans = Integer(2)(Integer(3))"
+      },
+      "result": {
+        "error": "TypeError"
+      }
+    },
+    {
+      "id": "boundary-08",
+      "preparse": {
+        "value": "a=Integer(3)\nans=Integer(2)(a)"
+      },
+      "result": {
+        "error": "TypeError"
+      }
+    },
+    {
+      "id": "boundary-09",
+      "preparse": {
+        "value": "ans = Integer(3) Integer(4)"
+      },
+      "result": {
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "id": "boundary-10",
+      "preparse": {
+        "value": "ans = 2sin(Integer(1))"
+      },
+      "result": {
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "id": "boundary-11",
+      "preparse": {
+        "value": "x=var(\"x\")\nans = Integer(2)*x"
+      },
+      "result": {
+        "value": "2*x"
+      }
+    }
+  ],
+  "oracle": {
+    "system": "SageMath",
+    "version": "10.10",
+    "python": "3.14.10",
+    "recorded_utc": "2026-11-30T16:14:01.662063+00:00",
+    "method": "Public preparse() then compile/exec in a fresh Sage namespace for each input; implicit multiplication disabled.",
+    "cases_sha256": "c0350ea64598e76bb08e7fd7dfc219cc01221572f817650cfba4087ebd6886e1",
+    "driver_sha256": "20b41ed3c50d7f5cdef57fde516bb12c38bb09d2df8b0b5bb5a17b2f9ab49406"
+  }
+}

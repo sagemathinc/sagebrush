@@ -366,6 +366,16 @@ try {
     await e.wait(from("nb1", (m) => m.id === 7 && m.done), 30000, "run 7");
     const out7 = e.msgs.filter((x) => x.from === "nb1" && x.m.id === 7 && x.m.stream).map((x) => x.m.text).join("");
     ok(out7.trim().split("\n").pop() === "hi Ada", `input(): the answer with its key is the line (another key's is not): ${out7.trim()}`);
+    // live data: the worker's buffer is the size this engine takes (src/live-data.ts's 8 + LIVE_MAX_BYTES), so the
+    // request reaches the page without its buffer, and a dataset at the byte cap, every byte escaped in its JSON,
+    // comes back whole (#5822)
+    e.send({ to: "nb1", m: { id: 77, code: "import _sbdata_live\nt = _sbdata_live.seaborn_dataset('quotes')\nprint(len(t), t.count('\"'))" } });
+    const live = (await e.wait(from("nb1", (m) => m.id === 77 && m.liveData), 30000, "live data")).m;
+    ok(live.buffer === null && live.liveData.op === "seaborn.dataset" && typeof live.liveData.key === "string", "live data: the page is asked, with a key, and no shared buffer");
+    e.send({ to: "nb1", m: { runnerLive: 77, key: live.liveData.key, answer: { ok: { text: "x\n" + '"'.repeat((4 << 20) - 2) } } } });
+    await e.wait(from("nb1", (m) => m.id === 77 && m.done), 60000, "run 77");
+    const out77 = e.msgs.filter((x) => x.from === "nb1" && x.m.id === 77 && x.m.stream).map((x) => x.m.text).join("");
+    ok(out77.trim() === `${4 << 20} ${(4 << 20) - 2}`, `live data: a dataset at the byte cap, all quotes, answered whole (${out77.trim().slice(0, 200)})`);
     // the permission epoch: a narrowing reaches a run in flight
     e.send({ to: "nb1", m: { id: 8, code: "import time\ntime.sleep(1.0)\ntry:\n    open('/late.txt', 'w').write('x')\n    print('wrote')\nexcept OSError as e:\n    print('refused')" } });
     await e.wait(from("nb1", (m) => m.id === 8 && m.start), 30000, "run 8's start");

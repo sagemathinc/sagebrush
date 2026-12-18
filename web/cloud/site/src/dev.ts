@@ -7,10 +7,11 @@
 // bindings.  The test seams stay off: only web/cloud/sync/test-entry.ts sets them.
 // The databaseSize probe (web/cloud/sync/dev-probe.ts) answers its own path first,
 // and its class is exported here only: production imports none of it.  So does the network relay's token route
-// (./relay-token.ts, POST /api/relay/token), for verified RELAY_EMAIL_DOMAIN addresses only, and Linux in a tab (./linux.ts,
-// /linux/: its page, with its own policy, and its assets from LINUX_ASSETS), for the same people.
+// (./relay-token.ts, POST /api/relay/token), for verified RELAY_EMAIL_DOMAIN addresses only, and the old /linux/ disk cleanup (./linux.ts).
 import { env } from "cloudflare:workers";
 import { handleSync, type Env as SyncSiteEnv } from "../../sync/server.ts";
+// (cloud volumes, DEV only: 404 unless CLOUD_VOLUMES and its bindings are set, web/cloud/sync/cloud-route.ts)
+import { handleCloud, type CloudEnv } from "../../sync/cloud-route.ts";
 import { handleSizeProbe, type ProbeEnv } from "../../sync/dev-probe.ts";
 import { handleRelayToken, type RelayTokenEnv } from "./relay-token.ts";
 import { handleLinux, type LinuxEnv } from "./linux.ts";
@@ -20,6 +21,7 @@ import { publicSignedWriteRefusal } from "../../share/signer.ts";
 export { SyncAccount } from "../../sync/account.ts";
 export { SyncDoc } from "../../sync/doc.ts";
 export { SyncDocProbe } from "../../sync/dev-probe.ts";
+export { SyncVolume } from "../../sync/volume.ts";
 // (the remotes' two object classes (b4a), for the dev config's bindings; production exports neither)
 export { RemoteRelay } from "../../remote/relay.ts";
 export { RemoteAccount } from "../../remote/account.ts";
@@ -33,10 +35,10 @@ export default {
     const signedWrite = publicSignedWriteRefusal(request);
     if (signedWrite) return signedWrite;
     // (POST /api/relay/token: a token for the DEV network relay, for verified RELAY_EMAIL_DOMAIN addresses only: ./relay-token.ts;
-    // /linux/: Linux in a tab, for the same people: ./linux.ts)
+    // /linux/: the old origin's cleanup and redirect: ./linux.ts)
     // (POST /api/fund-dev/admin/<op>: the fund ledger's DEV ops route, signed with FUND_ADMIN_KEY; nothing unless its
     // key, object and database are bound: web/cloud/fund/dev-admin.ts)
-    return (await handleFundDevAdmin(request, env as unknown as FundDevEnv)) ?? (await handleSizeProbe(request, env as unknown as ProbeEnv)) ?? (await handleRelayToken(request, env as unknown as RelayTokenEnv, ctx)) ?? (await handleLinux(request, env as unknown as LinuxEnv, ctx)) ?? (await handleSync(request, env as unknown as SyncSiteEnv, ctx)) ?? site.fetch!(request, e, ctx);
+    return (await handleFundDevAdmin(request, env as unknown as FundDevEnv)) ?? (await handleSizeProbe(request, env as unknown as ProbeEnv)) ?? (await handleRelayToken(request, env as unknown as RelayTokenEnv, ctx)) ?? handleLinux(request, env as unknown as LinuxEnv) ?? (await handleCloud(request, env as unknown as CloudEnv)) ?? (await handleSync(request, env as unknown as SyncSiteEnv, ctx)) ?? site.fetch!(request, e, ctx);
   },
   scheduled: site.scheduled,
 } satisfies ExportedHandler;

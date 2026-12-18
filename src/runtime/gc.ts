@@ -5,7 +5,7 @@
 // gc comes from a fresh context: a host started with --expose-gc already has
 // it there, and its setting is left alone; otherwise the flag is set for that
 // one context and cleared again, whatever happens, so no context made later
-// gets gc (astra CORR-341-1).
+// gets gc (the correctness review CORR-341-1).
 export function fullGc(): boolean {
   try {
     const p = (globalThis as any).process;

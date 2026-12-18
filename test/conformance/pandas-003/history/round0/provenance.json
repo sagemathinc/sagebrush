@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "case_count": 34,
+  "reference": {
+    "implementation": "CPython",
+    "python": "3.14.10",
+    "pandas": "3.1.0",
+    "numpy": "2.5.1"
+  },
+  "input_sha256": "1594f92f0736c3366dbdd1f9f3ce4fd5879c0eabc74d0cdefb6740a049748569",
+  "golden_sha256": "dd3a01c4f917300238392e0ebf53fce00cf3d8dfccfd76340b9eb75dbc693a84",
+  "generating_recorder_sha256": "e983816ddd902e35f26da8510db474d4c7e6dabdd1a51250fde8dd06b82eaf63",
+  "current_recorder_sha256": "e983816ddd902e35f26da8510db474d4c7e6dabdd1a51250fde8dd06b82eaf63",
+  "preflight_commit": "81c35e8e76e8967c0de3e67d8c1fd51f4e8a9551",
+  "source_base": "8c6b15a7e11c6d759fa05a983414da89c9ca3f81",
+  "classification": "34 blocked rows; one qcut capability gap; no target numerical agreement",
+  "superseded_diagnostic_golden_sha256": "2fe64e18e92e2a53981a0066595076e72ad6661bedba02cdc2db1384a15cd92a",
+  "superseded_diagnostic_generator_sha256": "cab3bff9e27b36078b31f1e4924515c2f7bef76f5c743773ec493c3ea8fb285d",
+  "supersession_reason": "closed own recorder file handles; all34 case answers/metadata unchanged; recorder-owned ResourceWarnings removed; original captures retained unchanged privately"
+}

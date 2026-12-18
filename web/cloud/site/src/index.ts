@@ -5,6 +5,7 @@ import { syncScheduled, type Env as SyncSiteEnv } from "../../sync/server.ts";
 import { BUILD } from "./build-id.ts";
 import * as BUILD_ID from "./build-id.ts";
 import { handleVersion } from "../../../version.ts";
+import { handleChanges } from "../../../changes.ts";
 import { setServed } from "../../sync/floors.ts";
 
 // (the release this Worker serves (force-reload r7.2 §1; cloud PR A census r3 §5): build-release.sh appends
@@ -40,6 +41,9 @@ export default {
     // build-release.sh appends; first, before the admin page and every other route)
     const version = handleVersion(request, BUILD_ID);
     if (version) return version;
+    // ("What changed": the deploys, from the site's /deploys.json, as a page: web/changes.ts)
+    const changes = await handleChanges(request, () => (env as any).ASSETS.fetch(new Request(new URL("/deploys.json", request.url))));
+    if (changes) return changes;
     const admin = await handleAdmin(request, env as AdminEnv, ctx, { build: BUILD });
     if (admin) return admin;
     // (first-party active-user counts, POST /api/active: ./active.ts, before the share API)

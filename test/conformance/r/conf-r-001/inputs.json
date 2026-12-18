@@ -1,0 +1,806 @@
+{
+  "batch": "conf-r-001",
+  "seed": 260113,
+  "cases": [
+    {
+      "id": "conf-r-001/promotion-logical-int-add",
+      "family": "promotion",
+      "code": "x <- (c(TRUE,FALSE,NA)) + (c(2L,-3L,4L)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-logical-int-sub",
+      "family": "promotion",
+      "code": "x <- (c(TRUE,FALSE,NA)) - (c(2L,-3L,4L)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-logical-int-mul",
+      "family": "promotion",
+      "code": "x <- (c(TRUE,FALSE,NA)) * (c(2L,-3L,4L)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-logical-int-div",
+      "family": "promotion",
+      "code": "x <- (c(TRUE,FALSE,NA)) / (c(2L,-3L,4L)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-int-double-add",
+      "family": "promotion",
+      "code": "x <- (c(7L,-4L,NA_integer_)) + (c(0.5,2,-0)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-int-double-sub",
+      "family": "promotion",
+      "code": "x <- (c(7L,-4L,NA_integer_)) - (c(0.5,2,-0)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-int-double-mul",
+      "family": "promotion",
+      "code": "x <- (c(7L,-4L,NA_integer_)) * (c(0.5,2,-0)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-int-double-div",
+      "family": "promotion",
+      "code": "x <- (c(7L,-4L,NA_integer_)) / (c(0.5,2,-0)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-int-overflow-add",
+      "family": "promotion",
+      "code": "x <- (c(2147483647L,2L)) + (c(1L,-3L)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-int-overflow-sub",
+      "family": "promotion",
+      "code": "x <- (c(2147483647L,2L)) - (c(1L,-3L)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-int-overflow-mul",
+      "family": "promotion",
+      "code": "x <- (c(2147483647L,2L)) * (c(1L,-3L)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-int-overflow-div",
+      "family": "promotion",
+      "code": "x <- (c(2147483647L,2L)) / (c(1L,-3L)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-logical-double-add",
+      "family": "promotion",
+      "code": "x <- (c(TRUE,FALSE,NA)) + (c(-0,Inf,NaN)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-logical-double-sub",
+      "family": "promotion",
+      "code": "x <- (c(TRUE,FALSE,NA)) - (c(-0,Inf,NaN)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-logical-double-mul",
+      "family": "promotion",
+      "code": "x <- (c(TRUE,FALSE,NA)) * (c(-0,Inf,NaN)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-logical-double-div",
+      "family": "promotion",
+      "code": "x <- (c(TRUE,FALSE,NA)) / (c(-0,Inf,NaN)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-integer-min-add",
+      "family": "promotion",
+      "code": "x <- (c(-2147483647L,0L)) + (c(-1L,0L)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-integer-min-sub",
+      "family": "promotion",
+      "code": "x <- (c(-2147483647L,0L)) - (c(-1L,0L)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-integer-min-mul",
+      "family": "promotion",
+      "code": "x <- (c(-2147483647L,0L)) * (c(-1L,0L)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/promotion-integer-min-div",
+      "family": "promotion",
+      "code": "x <- (c(-2147483647L,0L)) / (c(-1L,0L)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/recycle-1-by-3-add",
+      "family": "recycling",
+      "code": "x <- c(1L) + c(-1,1,3); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/recycle-1-by-3-mul",
+      "family": "recycling",
+      "code": "x <- c(1L) * c(-1,1,3); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/recycle-2-by-3-add",
+      "family": "recycling",
+      "code": "x <- c(1L,2L) + c(-1,1,3); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/recycle-2-by-3-mul",
+      "family": "recycling",
+      "code": "x <- c(1L,2L) * c(-1,1,3); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/recycle-3-by-2-add",
+      "family": "recycling",
+      "code": "x <- c(1L,2L,3L) + c(-1,1); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/recycle-3-by-2-mul",
+      "family": "recycling",
+      "code": "x <- c(1L,2L,3L) * c(-1,1); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/recycle-2-by-5-add",
+      "family": "recycling",
+      "code": "x <- c(1L,2L) + c(-1,1,3,5,7); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/recycle-2-by-5-mul",
+      "family": "recycling",
+      "code": "x <- c(1L,2L) * c(-1,1,3,5,7); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/recycle-4-by-2-add",
+      "family": "recycling",
+      "code": "x <- c(1L,2L,3L,4L) + c(-1,1); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/recycle-4-by-2-mul",
+      "family": "recycling",
+      "code": "x <- c(1L,2L,3L,4L) * c(-1,1); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/recycle-5-by-3-add",
+      "family": "recycling",
+      "code": "x <- c(1L,2L,3L,4L,5L) + c(-1,1,3); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/recycle-5-by-3-mul",
+      "family": "recycling",
+      "code": "x <- c(1L,2L,3L,4L,5L) * c(-1,1,3); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/recycle-0-by-3-add",
+      "family": "recycling",
+      "code": "x <- integer(0) + c(-1,1,3); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/recycle-0-by-3-mul",
+      "family": "recycling",
+      "code": "x <- integer(0) * c(-1,1,3); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/recycle-3-by-0-add",
+      "family": "recycling",
+      "code": "x <- c(1L,2L,3L) + double(0); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/recycle-3-by-0-mul",
+      "family": "recycling",
+      "code": "x <- c(1L,2L,3L) * double(0); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/empty-logical-int-add",
+      "family": "empty",
+      "code": "x <- logical(0) + c(NA_integer_,3L); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/empty-logical-int-mul",
+      "family": "empty",
+      "code": "x <- logical(0) * c(NA_integer_,3L); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/empty-int-double-add",
+      "family": "empty",
+      "code": "x <- integer(0) + c(NaN,-0); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/empty-int-double-mul",
+      "family": "empty",
+      "code": "x <- integer(0) * c(NaN,-0); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/empty-double-logical-add",
+      "family": "empty",
+      "code": "x <- double(0) + c(TRUE,NA); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/empty-double-logical-mul",
+      "family": "empty",
+      "code": "x <- double(0) * c(TRUE,NA); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/empty-null-int-add",
+      "family": "empty",
+      "code": "x <- NULL + c(2L,NA_integer_); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/empty-null-int-mul",
+      "family": "empty",
+      "code": "x <- NULL * c(2L,NA_integer_); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/empty-int-character-add",
+      "family": "empty",
+      "code": "x <- integer(0) + \"x\"; typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/empty-int-character-mul",
+      "family": "empty",
+      "code": "x <- integer(0) * \"x\"; typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/empty-null-null-add",
+      "family": "empty",
+      "code": "x <- NULL + NULL; typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/empty-null-null-mul",
+      "family": "empty",
+      "code": "x <- NULL * NULL; typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-na-na-add",
+      "family": "missing-order",
+      "code": "x <- c(NA_real_,1) + c(NA_real_,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-na-na-mul",
+      "family": "missing-order",
+      "code": "x <- c(NA_real_,1) * c(NA_real_,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-na-nan-add",
+      "family": "missing-order",
+      "code": "x <- c(NA_real_,1) + c(NaN,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-na-nan-mul",
+      "family": "missing-order",
+      "code": "x <- c(NA_real_,1) * c(NaN,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-na-zero-add",
+      "family": "missing-order",
+      "code": "x <- c(NA_real_,1) + c(0,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-na-zero-mul",
+      "family": "missing-order",
+      "code": "x <- c(NA_real_,1) * c(0,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-nan-na-add",
+      "family": "missing-order",
+      "code": "x <- c(NaN,1) + c(NA_real_,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-nan-na-mul",
+      "family": "missing-order",
+      "code": "x <- c(NaN,1) * c(NA_real_,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-nan-nan-add",
+      "family": "missing-order",
+      "code": "x <- c(NaN,1) + c(NaN,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-nan-nan-mul",
+      "family": "missing-order",
+      "code": "x <- c(NaN,1) * c(NaN,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-nan-zero-add",
+      "family": "missing-order",
+      "code": "x <- c(NaN,1) + c(0,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-nan-zero-mul",
+      "family": "missing-order",
+      "code": "x <- c(NaN,1) * c(0,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-inf-na-add",
+      "family": "missing-order",
+      "code": "x <- c(Inf,1) + c(NA_real_,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-inf-na-mul",
+      "family": "missing-order",
+      "code": "x <- c(Inf,1) * c(NA_real_,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-inf-nan-add",
+      "family": "missing-order",
+      "code": "x <- c(Inf,1) + c(NaN,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-inf-nan-mul",
+      "family": "missing-order",
+      "code": "x <- c(Inf,1) * c(NaN,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-inf-zero-add",
+      "family": "missing-order",
+      "code": "x <- c(Inf,1) + c(0,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-inf-zero-mul",
+      "family": "missing-order",
+      "code": "x <- c(Inf,1) * c(0,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-neg-inf-na-add",
+      "family": "missing-order",
+      "code": "x <- c(-Inf,1) + c(NA_real_,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-neg-inf-na-mul",
+      "family": "missing-order",
+      "code": "x <- c(-Inf,1) * c(NA_real_,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-neg-inf-nan-add",
+      "family": "missing-order",
+      "code": "x <- c(-Inf,1) + c(NaN,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-neg-inf-nan-mul",
+      "family": "missing-order",
+      "code": "x <- c(-Inf,1) * c(NaN,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-neg-inf-zero-add",
+      "family": "missing-order",
+      "code": "x <- c(-Inf,1) + c(0,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/missing-neg-inf-zero-mul",
+      "family": "missing-order",
+      "code": "x <- c(-Inf,1) * c(0,2); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/zero-plus-zero",
+      "family": "signed-zero",
+      "code": "x <- c(-0,0)+c(0,-0); typeof(x); x; names(x)\n1 / x\n"
+    },
+    {
+      "id": "conf-r-001/zero-minus-zero",
+      "family": "signed-zero",
+      "code": "x <- c(-0,0)-c(0,-0); typeof(x); x; names(x)\n1 / x\n"
+    },
+    {
+      "id": "conf-r-001/zero-multiply",
+      "family": "signed-zero",
+      "code": "x <- c(-0,0)*c(1,-1); typeof(x); x; names(x)\n1 / x\n"
+    },
+    {
+      "id": "conf-r-001/zero-divide",
+      "family": "signed-zero",
+      "code": "x <- c(-0,0)/c(-1,1); typeof(x); x; names(x)\n1 / x\n"
+    },
+    {
+      "id": "conf-r-001/zero-negative",
+      "family": "signed-zero",
+      "code": "x <- -c(-0,0); typeof(x); x; names(x)\n1 / x\n"
+    },
+    {
+      "id": "conf-r-001/zero-sort",
+      "family": "signed-zero",
+      "code": "x <- sort(c(-0,0,-0)); typeof(x); x; names(x)\n1 / x\n"
+    },
+    {
+      "id": "conf-r-001/zero-subset",
+      "family": "signed-zero",
+      "code": "x <- c(-0,0,-0)[c(3L,1L)]; typeof(x); x; names(x)\n1 / x\n"
+    },
+    {
+      "id": "conf-r-001/zero-sum",
+      "family": "signed-zero",
+      "code": "x <- sum(c(-0,-0)); typeof(x); x; names(x)\n1 / x\n"
+    },
+    {
+      "id": "conf-r-001/zero-prod",
+      "family": "signed-zero",
+      "code": "x <- prod(c(-0,2)); typeof(x); x; names(x)\n1 / x\n"
+    },
+    {
+      "id": "conf-r-001/zero-min",
+      "family": "signed-zero",
+      "code": "x <- min(c(-0,0)); typeof(x); x; names(x)\n1 / x\n"
+    },
+    {
+      "id": "conf-r-001/zero-max",
+      "family": "signed-zero",
+      "code": "x <- max(c(-0,0)); typeof(x); x; names(x)\n1 / x\n"
+    },
+    {
+      "id": "conf-r-001/zero-abs",
+      "family": "signed-zero",
+      "code": "x <- abs(c(-0,0)); typeof(x); x; names(x)\n1 / x\n"
+    },
+    {
+      "id": "conf-r-001/reduce-sum-empty-int",
+      "family": "reductions",
+      "code": "x <- sum(integer(0)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-sum-empty-logical",
+      "family": "reductions",
+      "code": "x <- sum(logical(0)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-sum-missing-na-first",
+      "family": "reductions",
+      "code": "x <- sum(c(NA_real_,NaN,2)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-sum-missing-nan-first",
+      "family": "reductions",
+      "code": "x <- sum(c(NaN,NA_real_,2)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-sum-remove-all",
+      "family": "reductions",
+      "code": "x <- sum(c(NA_real_,NaN),na.rm=TRUE); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-sum-mixed-infinity",
+      "family": "reductions",
+      "code": "x <- sum(c(-Inf,Inf,0)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-sum-int-range",
+      "family": "reductions",
+      "code": "x <- sum(c(2147483647L,1L,-1L)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-sum-logical",
+      "family": "reductions",
+      "code": "x <- sum(c(TRUE,FALSE,TRUE)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-prod-empty-int",
+      "family": "reductions",
+      "code": "x <- prod(integer(0)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-prod-empty-logical",
+      "family": "reductions",
+      "code": "x <- prod(logical(0)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-prod-missing-na-first",
+      "family": "reductions",
+      "code": "x <- prod(c(NA_real_,NaN,2)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-prod-missing-nan-first",
+      "family": "reductions",
+      "code": "x <- prod(c(NaN,NA_real_,2)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-prod-remove-all",
+      "family": "reductions",
+      "code": "x <- prod(c(NA_real_,NaN),na.rm=TRUE); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-prod-mixed-infinity",
+      "family": "reductions",
+      "code": "x <- prod(c(-Inf,Inf,0)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-prod-int-range",
+      "family": "reductions",
+      "code": "x <- prod(c(2147483647L,1L,-1L)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-prod-logical",
+      "family": "reductions",
+      "code": "x <- prod(c(TRUE,FALSE,TRUE)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-min-empty-int",
+      "family": "reductions",
+      "code": "x <- min(integer(0)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-min-empty-logical",
+      "family": "reductions",
+      "code": "x <- min(logical(0)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-min-missing-na-first",
+      "family": "reductions",
+      "code": "x <- min(c(NA_real_,NaN,2)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-min-missing-nan-first",
+      "family": "reductions",
+      "code": "x <- min(c(NaN,NA_real_,2)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-min-remove-all",
+      "family": "reductions",
+      "code": "x <- min(c(NA_real_,NaN),na.rm=TRUE); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-min-mixed-infinity",
+      "family": "reductions",
+      "code": "x <- min(c(-Inf,Inf,0)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-min-int-range",
+      "family": "reductions",
+      "code": "x <- min(c(2147483647L,1L,-1L)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-min-logical",
+      "family": "reductions",
+      "code": "x <- min(c(TRUE,FALSE,TRUE)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-max-empty-int",
+      "family": "reductions",
+      "code": "x <- max(integer(0)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-max-empty-logical",
+      "family": "reductions",
+      "code": "x <- max(logical(0)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-max-missing-na-first",
+      "family": "reductions",
+      "code": "x <- max(c(NA_real_,NaN,2)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-max-missing-nan-first",
+      "family": "reductions",
+      "code": "x <- max(c(NaN,NA_real_,2)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-max-remove-all",
+      "family": "reductions",
+      "code": "x <- max(c(NA_real_,NaN),na.rm=TRUE); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-max-mixed-infinity",
+      "family": "reductions",
+      "code": "x <- max(c(-Inf,Inf,0)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-max-int-range",
+      "family": "reductions",
+      "code": "x <- max(c(2147483647L,1L,-1L)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/reduce-max-logical",
+      "family": "reductions",
+      "code": "x <- max(c(TRUE,FALSE,TRUE)); typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-zero",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[0L]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-zeros",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[c(0L,0L)]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-negative",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[c(-1L,-3L)]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-neg-duplicate",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[c(-2L,-2L)]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-neg-far",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[-8L]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-zero-negative",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[c(0L,-2L)]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-missing",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[NA_integer_]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-missing-positive",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[c(NA_integer_,2L)]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-far-positive",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[c(5L,2L,0L)]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-mixed-sign",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[c(-1L,2L)]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-negative-missing",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[c(-1L,NA_integer_)]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-fractional",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[c(1.9,3.1)]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-nan",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[c(NaN,2)]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-inf",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[c(Inf,2)]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-logical-short",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[c(TRUE,FALSE)]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-logical-long",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[c(TRUE,FALSE,NA,TRUE,FALSE,TRUE)]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-character",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[c(\"d\",\"a\",\"z\",NA_character_)]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/index-empty",
+      "family": "indexing",
+      "code": "x <- c(a=11L,b=22L,c=33L,d=44L)[integer(0)]; typeof(x); x; names(x)\nis.na(x); is.nan(x)\n"
+    },
+    {
+      "id": "conf-r-001/names-left",
+      "family": "names",
+      "code": "x <- c(a=1L,b=2L)+3L; typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/names-right",
+      "family": "names",
+      "code": "x <- 3L+c(a=1L,b=2L); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/names-equal",
+      "family": "names",
+      "code": "x <- c(a=1L,b=2L)+c(x=3L,y=4L); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/names-long-right",
+      "family": "names",
+      "code": "x <- c(a=1L)+c(x=3L,y=4L); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/names-zero",
+      "family": "names",
+      "code": "x <- c(a=1L,b=2L)+integer(0); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/names-reduce",
+      "family": "names",
+      "code": "x <- sum(c(a=1L,b=2L)); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/names-subset-repeat",
+      "family": "names",
+      "code": "x <- c(a=1L,b=2L)[c(2L,2L,1L)]; typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/names-coerce",
+      "family": "names",
+      "code": "x <- as.double(c(a=1L,b=2L)); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/dimension-add-left",
+      "family": "dimensions",
+      "code": "x <- matrix(c(1L,2L,3L,4L),2)+1L; typeof(x); x; names(x)\ndim(x); dimnames(x)\n"
+    },
+    {
+      "id": "conf-r-001/dimension-add-right",
+      "family": "dimensions",
+      "code": "x <- 1L+matrix(c(1L,2L,3L,4L),2); typeof(x); x; names(x)\ndim(x); dimnames(x)\n"
+    },
+    {
+      "id": "conf-r-001/dimension-logical",
+      "family": "dimensions",
+      "code": "x <- is.na(matrix(c(1,NA,NaN,Inf),2)); typeof(x); x; names(x)\ndim(x); dimnames(x)\n"
+    },
+    {
+      "id": "conf-r-001/dimension-nan",
+      "family": "dimensions",
+      "code": "x <- is.nan(matrix(c(1,NA,NaN,Inf),2)); typeof(x); x; names(x)\ndim(x); dimnames(x)\n"
+    },
+    {
+      "id": "conf-r-001/dimension-empty",
+      "family": "dimensions",
+      "code": "x <- matrix(integer(0),0,3)+1L; typeof(x); x; names(x)\ndim(x); dimnames(x)\n"
+    },
+    {
+      "id": "conf-r-001/dimension-vector-recycle",
+      "family": "dimensions",
+      "code": "x <- matrix(1:6,2)+c(1L,2L); typeof(x); x; names(x)\ndim(x); dimnames(x)\n"
+    },
+    {
+      "id": "conf-r-001/seeded-00",
+      "family": "seeded-integer-control",
+      "code": "x <- (c(0L,-5L,-14L,-12L,-2L))[c(5L,0L,2L,2L)] + c(3L,-2L,0L); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/seeded-01",
+      "family": "seeded-integer-control",
+      "code": "x <- (c(4L,-14L,0L,-2L,-6L))[c(5L,0L,2L,2L)] + c(3L,-2L,0L); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/seeded-02",
+      "family": "seeded-integer-control",
+      "code": "x <- (c(-17L,10L,-13L,11L,4L))[c(5L,0L,2L,2L)] + c(3L,-2L,0L); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/seeded-03",
+      "family": "seeded-integer-control",
+      "code": "x <- (c(15L,17L,11L,-8L,16L))[c(5L,0L,2L,2L)] + c(3L,-2L,0L); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/seeded-04",
+      "family": "seeded-integer-control",
+      "code": "x <- (c(16L,7L,-17L,3L,-14L))[c(5L,0L,2L,2L)] + c(3L,-2L,0L); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/seeded-05",
+      "family": "seeded-integer-control",
+      "code": "x <- (c(-2L,11L,-5L,-9L,-2L))[c(5L,0L,2L,2L)] + c(3L,-2L,0L); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/seeded-06",
+      "family": "seeded-integer-control",
+      "code": "x <- (c(-7L,11L,-17L,5L,-16L))[c(5L,0L,2L,2L)] + c(3L,-2L,0L); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/seeded-07",
+      "family": "seeded-integer-control",
+      "code": "x <- (c(-15L,-7L,-15L,-12L,-4L))[c(5L,0L,2L,2L)] + c(3L,-2L,0L); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/seeded-08",
+      "family": "seeded-integer-control",
+      "code": "x <- (c(6L,5L,-4L,10L,-15L))[c(5L,0L,2L,2L)] + c(3L,-2L,0L); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/seeded-09",
+      "family": "seeded-integer-control",
+      "code": "x <- (c(-3L,7L,-9L,-5L,-12L))[c(5L,0L,2L,2L)] + c(3L,-2L,0L); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/seeded-10",
+      "family": "seeded-integer-control",
+      "code": "x <- (c(-16L,-4L,-12L,4L,16L))[c(5L,0L,2L,2L)] + c(3L,-2L,0L); typeof(x); x; names(x)\n"
+    },
+    {
+      "id": "conf-r-001/seeded-11",
+      "family": "seeded-integer-control",
+      "code": "x <- (c(17L,12L,-15L,-6L,-8L))[c(5L,0L,2L,2L)] + c(3L,-2L,0L); typeof(x); x; names(x)\n"
+    }
+  ]
+}

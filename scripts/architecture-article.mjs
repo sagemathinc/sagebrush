@@ -151,6 +151,7 @@ export function pages(doc, { commit, date }) {
     `**[Open the map as an interactive board](${VIEWER})**: pan, zoom in for details, and press Play for a guided tour. It works on a phone too.`,
     "",
     `1. [The map](01-the-map.md): the board's text, region by region, for reading without the board.`,
+    `2. [Implementation strategy](02-implementation-strategy.md): why Sagebrush is a JavaScript system, and what runs as TypeScript, as Rust compiled to WebAssembly, or stays in Python, with the measurements behind each choice.`,
     "",
     stamp,
     "The map is refreshed when the architecture changes, and every link in it is checked against the repository at that commit.",

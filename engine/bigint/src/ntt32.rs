@@ -55,13 +55,9 @@ impl NttWord for u32 {
     fn mul_mod(a: Self, b: Self, p: Self::Modulus) -> Self {
         mul_mod(a, b, p)
     }
-    #[inline(always)]
-    fn inv_mod(a: Self, p: Self::Modulus) -> Self {
-        pow_mod(a, p as u64 - 2, p)
-    }
-    #[inline(always)]
-    fn pointwise(a: Self, b: Self, ninv: Self, _ninvp: Self, _p: Self, m: Self::Modulus) -> Self {
-        mul_mod(mul_mod(a, b, m), ninv, m)
+    fn pointwise(n: usize, p: u32) -> impl Fn(u32, u32) -> u32 {
+        let ninv = pow_mod(n as u32, p as u64 - 2, p);
+        move |a, b| mul_mod(mul_mod(a, b, p), ninv, p)
     }
     fn root(p: Self::Modulus, primitive_root: Self, log: u32) -> (Self, Self) {
         let root = pow_mod(primitive_root, (p as u64 - 1) >> log, p);
@@ -79,6 +75,13 @@ impl NttWord for u32 {
 }
 
 static CACHE: Mutex<Vec<Arc<Table<u32>>>> = Mutex::new(Vec::new());
+
+/// Empty the 32-bit path's table cache (tests: to measure a product, or a
+/// gcd, with its tables built inside it).
+#[doc(hidden)]
+pub fn cache_clear() {
+    CACHE.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
 
 fn table(prime: usize, log: u32) -> Arc<Table<u32>> {
     let (p, g, max_log) = PRIMES[prime];
@@ -201,8 +204,9 @@ pub(crate) fn mul_words_local(a: &[u64], b: &[u64]) -> Vec<u64> {
     let mut mark = now();
     let (x, y) = {
         let _phase = sagebrush_interrupt::enter("ntt32.split");
-        (split(a), split(b))
+        (split(a), (!std::ptr::eq(a, b)).then(|| split(b)))
     };
+    let rhs = y.as_deref().unwrap_or(&x);
     tally(SPLIT, &mut mark);
     // (2N points, N the 64-bit path's: the digit product has 2m - 1
     // coefficients, at most 2N + 1; the last one wraps and is added back)
@@ -210,7 +214,7 @@ pub(crate) fn mul_words_local(a: &[u64], b: &[u64]) -> Vec<u64> {
     let log = (m - 1).next_power_of_two().trailing_zeros() + 1;
     assert!(log <= MAX_LOG, "transform too long");
     let wraps = 2 * m - 1 > 1usize << log;
-    let top = (*x.last().unwrap_or(&0) as u64) * (*y.last().unwrap_or(&0) as u64);
+    let top = (*x.last().unwrap_or(&0) as u64) * (*rhs.last().unwrap_or(&0) as u64);
     let mut r: [Vec<u32>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     for (i, slot) in r.iter_mut().enumerate() {
         let (p, g, order) = PRIMES[i];
@@ -219,7 +223,7 @@ pub(crate) fn mul_words_local(a: &[u64], b: &[u64]) -> Vec<u64> {
             Table::new(p, g, order, log)
         };
         tally(TABLES, &mut mark);
-        *slot = conv_table_cyclic(&x, &y, &t);
+        *slot = conv_table_cyclic(&x, rhs, &t);
         tally(CONVS, &mut mark);
     }
     drop((x, y));
@@ -410,8 +414,8 @@ mod tests {
         assert_eq!(tables, 3);
         assert_eq!(bytes, 3 * 16 * (1 << 15));
         assert!(bytes <= 1 << 28); // retained tables only
-                                   // Three 4-vector tables, three n-word residue allocations and two
-                                   // n-word transform buffers. truncate keeps each residue's capacity n.
+        // Three tables of four words per point, three n-word residues and two
+        // n-word transform buffers. truncate keeps each residue's capacity n.
         let fresh_peak_bound = |a: usize, b: usize| {
             let n = (a + b - 1).next_power_of_two();
             64 * n + 4 * (a + b)

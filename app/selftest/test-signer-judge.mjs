@@ -58,7 +58,7 @@ ok(!v([d(1, "signer"), s(1, 1, "signer")], { control: "nonsense" }).ok, "an unkn
   const SFW = [...SF.filter((x) => !x.startsWith("sforge: signer")), "sforge: refused: (no answer)", "sforge: signer refused: (no answer)"];
   ok(v([d(1, "signer"), s(1, 1, "signer"), ...framed(2)], { control: "frame+cap", seen: SFW }).ok, "frame+cap, Windows: /sframe refused at the command, /sforge's forged call never answered: passes");
   // (as on macOS and Linux: a frame of another origin has no IPC bridge, so nothing of either frame reaches the command)
-  const NOB = ["sframe: loaded", "sframe: signer refused: undefined is not an object (evaluating 'window.__TAURI__.core')", "sforge: loaded", "sforge: signer refused: undefined is not an object (evaluating 'window.__TAURI__.core')"];
+  const NOB = ["sframe: loaded", "sframe: signer refused: undefined is not an object (evaluating 'window.__TAURI_INTERNALS__.invoke')", "sforge: loaded", "sforge: signer refused: undefined is not an object (evaluating 'window.__TAURI_INTERNALS__.invoke')"];
   ok(v([d(1, "signer"), s(1, 1, "signer")], { control: "frame+cap", seen: NOB, platform: "darwin" }).ok && v([d(1, "signer"), s(1, 1, "signer")], { control: "frame+cap", seen: NOB, platform: "linux" }).ok, "frame+cap, macOS and Linux: both frames loaded, no bridge, nothing reached the command: passes");
   ok(!v([d(1, "signer"), s(1, 1, "signer")], { control: "frame+cap", seen: NOB }).ok, "frame+cap, Windows: no frame's call reaching the command fails (there the frame has the bridge)");
   ok(!v([d(1, "signer"), s(1, 1, "signer"), d(2, "signer")], { control: "frame+cap", seen: NOB, platform: "darwin" }).ok, "frame+cap: a second dispatch the check took as local fails, on any platform");

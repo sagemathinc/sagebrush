@@ -1,7 +1,9 @@
 """pandas.errors: the exceptions Sagebrush's pandas raises (pandas 3.1.0's
 names and bases)."""
 
-__all__ = ["OptionError", "ParserError", "EmptyDataError", "IndexingError", "IntCastingNaNError", "InvalidIndexError", "PandasChangeWarning", "PandasDeprecationWarning", "Pandas4Warning"]
+from ._pd_errors import hint as _hint
+
+__all__ = ["OptionError", "ParserError", "EmptyDataError", "IndexingError", "IntCastingNaNError", "InvalidIndexError", "PandasChangeWarning", "PandasDeprecationWarning", "Pandas4Warning", "DtypeWarning", "ParserWarning"]
 
 
 class OptionError(AttributeError, KeyError):
@@ -26,6 +28,14 @@ class IntCastingNaNError(ValueError):
 
 class InvalidIndexError(Exception):
     """An operation that needs unique labels on an index with repeated ones."""
+
+
+class DtypeWarning(Warning):
+    """read_csv inferred different dtypes for one column's blocks of rows."""
+
+
+class ParserWarning(Warning):
+    """read_csv dropped or changed data to follow its arguments."""
 
 
 class PandasChangeWarning(Warning):
@@ -53,3 +63,7 @@ def inplace_given(inplace, owner):
                   "See https://pandas.pydata.org/docs/dev/whatsnew/v3.1.0.html#deprecation-inplace for more details." % owner,
                   Pandas4Warning, stacklevel=3)
     return bool(inplace)
+
+
+# (a public name it lacks: an AttributeError that says it is not in Sagebrush yet)
+__sagebrush_missing__ = _hint("pandas.errors")

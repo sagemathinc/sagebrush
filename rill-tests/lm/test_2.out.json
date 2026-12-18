@@ -1,0 +1,13 @@
+{
+ "cases": [
+  {
+   "id": "lm-formula-environment-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Intercept)           x \n          0          10 \n(Intercept)           x \n          3           2 \n(Intercept)           x \n         -1           2 \n"
+  }
+ ],
+ "file": "rill-tests/lm/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

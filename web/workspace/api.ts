@@ -30,10 +30,11 @@ import { TERM_KEPT_KEY, keepable, termKeptOf, type TermKept } from "./term-kept"
 import { inTx, req, hex, openWorkspaceDb, WS_DB, type JournalState, type OpenInfo } from "./db";
 import { best, decide, newer, placeOf, readLocal, readOpfs, resolveReset, writeLocal, writeOpfs, type Held, type Place, type ResetKind, type State, type Witness } from "./witness";
 import { TRASH, PathError, freePath, join, kindOf, nameOf, normPath, parentOf, splitExt, within, type Kind } from "./paths";
-import { IdbStore, bytesHash, openDb as openMainDb, openHistoryDb, openBoardHistoryDb, FENCE, deleteNotebookRecord } from "../notebook/stores.js";
+import { IdbStore, bytesHash, openDb as openMainDb, openHistoryDb, openBoardHistoryDb, FENCE, deleteNotebookRecord, tellAcked } from "../notebook/stores.js";
 import { dropRows } from "../notebook/journal-rows.js";
 import { SYNC_NB } from "../notebook/sync-rows.js";
 import { isBoard } from "../board/doc";
+import { copyBoardPictures, filePictureNames, type PictureFile, type PictureKeep } from "./board-pictures";
 import { fromNbformat, kernelMode, withCellIds } from "../notebook/nbformat.js";
 import { reserve, tryReserve, type Release } from "./reserve";
 import { lowestWatermark } from "./sync-outbox";
@@ -2025,9 +2026,23 @@ export class Workspace {
   /** `opts.expect`: the source as the caller measured it, by its identity and revision (rename's `expect`): checked
    * holding the lock, on the very record being copied, before the destination is admitted or anything is made; another
    * entry there, or another revision of it, a WorkspaceError("conflict") and nothing copied. */
-  async duplicate(p: string, to?: string, opts: Collect & Admitted & { expect?: RenameExpect } = {}): Promise<Entry> {
+  /** A board's copy also gets copies of its picture files, in its own folder (board-pictures.ts), made as the copy
+   * was, each admitted on its own: by `pictures.admit(bytes)` (a fresh check for that picture and its size: the
+   * shell's charge), else by `admit` (a check that keeps no state). A picture not copied is offered to
+   * `pictures.keep`; `picturesLeft`, how many were neither copied nor kept (the copy shows those as missing). */
+  /** `pictures.expect` (the shell's: the picture files as it measured them): only those copied, each only as it was
+   * then, else a WorkspaceError("conflict"). An admit's refusal of a picture (a limit, a revoked grant) is thrown as
+   * it is, after the board's copy is made: never counted as a picture that couldn't be copied. */
+  async duplicate(p: string, to?: string, opts: Collect & Admitted & { expect?: RenameExpect; pictures?: { admit?: (bytes: number) => (c: AdmitCheck) => void; keep?: PictureKeep; expect?: PictureFile[] } } = {}): Promise<Entry & { picturesLeft?: number }> {
     const collect = sinkOf(opts?.collect), admit = admitOf(opts?.admit);
-    return this.locked(async () => {
+    let pictures: { from: Entry; names: string[] } | undefined;
+    // (the picture files as measured: each still that file at that size, before anything is made; changed since, a
+    // conflict and nothing copied (each is held to it again as it is copied))
+    for (const f of opts.pictures?.expect ?? []) {
+      const st = await this.stat(f.path);
+      if (!st || st.kind !== "file" || (st.size ?? 0) !== f.size || (f.fid !== undefined && st.fid !== f.fid) || (f.rev !== undefined && st.rev !== f.rev)) throw new WorkspaceError("conflict", `${f.path} was changed since it was measured`);
+    }
+    const made = await this.locked(async () => {
       await this.admitAt(admit, "duplicate", "source", path(p));
       const e = await this.mustStat(p);
       if (e.kind === "folder") throw new WorkspaceError("invalid", "a folder can't be duplicated yet");
@@ -2065,9 +2080,23 @@ export class Workspace {
         return this.make(dest, "notebook", copy, (copy as { mode?: string }).mode ?? e.mode, undefined, e.made);
       }
       // (a copy has its source's provenance: a copy of something from elsewhere is still from elsewhere)
-      if (e.kind === "board") return this.make(dest, "board", structuredClone((c as BoardRecord).doc), e.mode, (c as BoardRecord).origin, e.made);
+      if (e.kind === "board") {
+        const doc = (c as BoardRecord).doc as { images?: Record<string, unknown> };
+        if (doc?.images && typeof doc.images === "object") pictures = { from: e, names: filePictureNames(doc.images) };
+        return this.make(dest, "board", structuredClone((c as BoardRecord).doc), e.mode, (c as BoardRecord).origin, e.made);
+      }
       return this.make(dest, "file", c);
     }, undefined, { collect });
+    if (!pictures || !pictures.names.length || !pictures.from.ref || !made.ref) return made;
+    const src = pictures.from;
+    const pa = opts.pictures?.admit;
+    // (an admit's own refusal, kept to be thrown as it is: saveImage takes any failed create as a picture not saved)
+    let refused: unknown;
+    const held = (a?: (c: AdmitCheck) => void) => a && ((c: AdmitCheck) => { try { a(c); } catch (err) { refused ??= err; throw err; } });
+    const left = await copyBoardPictures(this, src.ref!, made.ref, pictures.names,
+      (q, content) => this.createAs(q, { content, collect: opts.collect, admit: held(pa ? pa(content.length) : opts.admit) }, src.made), opts.pictures?.keep,
+      { expect: opts.pictures?.expect, stale: (q) => new WorkspaceError("conflict", `${q} was changed since it was measured`), stopped: () => refused });
+    return left.length ? { ...made, picturesLeft: left.length } : made;
   }
 
   /** `p` (and what's in it) put in Trash, as `/Trash/<its name>` (or the
@@ -2577,6 +2606,9 @@ export class Workspace {
   /** The contents and histories of entries removed for good (emptying Trash; a forget from the server, C3), after
    * their entries' transaction: a failure part way leaves contents without entries, never the reverse. */
   async dropContents(gone: Entry[]) {
+    // (debt a removal frees is told to the writers waiting on it, not awaited: the caller may hold the workspace lock
+    // that a resuming writer's queued ack needs, and waiting here would close that circle)
+    const released = (db: IDBDatabase, freed: boolean) => { if (freed) void tellAcked(null, db.name).catch((e) => console.warn("history:", e)); };
     const hdb = gone.some((e) => e.kind === "notebook") ? await openHistoryDb() : null;
     const bdb = gone.some((e) => e.kind === "board") ? await openBoardHistoryDb() : null;
     const fids = new Set(gone.filter((e) => e.kind === "file" && e.fid).map((e) => e.fid!));
@@ -2589,13 +2621,13 @@ export class Workspace {
           // Its versions' keys are [id, patch id], a string: [id, -Infinity] up to [id, []] takes every key of its whose
           // second part is a number, a date, a string or binary (they sort in that order, below every array); no
           // array is ever written there)
-          if (hdb) await inTx(hdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([e.ref, -Infinity], [e.ref, []])); await dropRows(st, e.ref!); });
+          if (hdb) released(hdb, await inTx(hdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([e.ref, -Infinity], [e.ref, []])); return await dropRows(st, e.ref!); }));
         } else if (e.kind === "board") {
           await inTx(this.ws, withBoard(), "readwrite", async (tx) => { await boardRowWrite(tx, e.ref!, null, 0); });
           // (its TimeTravel: by the board's source, "board:local:<id>", with its name in this browser after it)
           const pre = "board:local:" + e.ref;
           // (and its journal's rows, keyed by the same name, the board journal's store's id)
-          if (bdb) await inTx(bdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([pre, -Infinity], [pre + ":\uffff", Infinity])); await dropRows(st, pre); });
+          if (bdb) released(bdb, await inTx(bdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([pre, -Infinity], [pre + ":\uffff", Infinity])); return await dropRows(st, pre); }));
           // (and what the board page keeps of it in localStorage: the copy
           // from before the workspace, its mark as written here, a closed
           // page's changes; none of them bring it back, or vouch for a

@@ -1,12 +1,23 @@
 # Coding theory as Sage 10.10: Reed-Solomon evaluation points, information-set decoding intervals, systematic
 # positions, the GRS field and equality, immutable matrices, the distance hint, Guruswami-Sudan list decoding
 # and its parameters, codeword order over GF(p^k) (default field), zero-dimensional random codes.
+import sys
+sys.tracebacklimit = int(0)
+
 F7 = GF(7); F5 = GF(5); F2 = GF(2)
 F9 = GF(9, 'a'); a = F9.gen()
 def full(F, n): return LinearCode(identity_matrix(F, n))
 def set00(M):
     M[0, 0] = int(0)
     return M
+def encoder_mutation():
+    C = full(F2, 1)
+    try:
+        set00(C.encoder().generator_matrix())
+    except ValueError as e:
+        print(type(e).__name__, str(e))
+    return C.encode(vector(F2, (1,)))
+
 rep3 = LinearCode(matrix(F2, [[1, 1, 1]]))
 ISD = codes.decoders.LinearCodeInformationSetDecoder
 GS = codes.decoders.GRSGuruswamiSudanDecoder
@@ -102,6 +113,9 @@ rows = [
     ("GF7 in", lambda: [vector(F7, [1, 1]) in LinearCode(matrix(F7, [[1, 1]])), [1, 1] in LinearCode(matrix(F7, [[1, 1]])), vector(QQ, [1, 1]) in LinearCode(matrix(F7, [[1, 1]])), vector(ZZ, [1, 1]) in LinearCode(matrix(F7, [[1, 1]])), vector(F7, [1, 2]) in LinearCode(matrix(F7, [[1, 1]]))]),
     ("GF7 rank basis", lambda: [codes.LinearRankMetricCode(matrix(GF(4, 'c'), [[1]]), basis=[GF(4, 'c').gen(), 1]).matrix_form_of_vector(vector(GF(4, 'c'), [x])) for x in (1, GF(4, 'c').gen())]),
     ("GF7 random (3,0)", lambda: codes.random_linear_code(F7, 3, 0).length()),
+    ("linear encoder mutation and encode", encoder_mutation),
+    ("GRS encoder systematic positions", lambda: codes.GeneralizedReedSolomonCode([F5(0), 1, 2], 2, [1, 2, 3]).encoder("Systematic", systematic_positions=(1, 2)).generator_matrix()),
+    ("GRS evaluation matrix immutable", lambda: C61.encoder("EvaluationVector").generator_matrix().is_immutable()),
 ]
 for label, fn in rows:
     try:

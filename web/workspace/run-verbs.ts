@@ -805,11 +805,11 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
     // (outputs kept for a save only where there will be one: a worktree notebook (astra's RUN-BOUND-3))
     const saving = !!doc && !!root;
     const exec = (src: string, mode: string, cell?: string) => new Promise<{ status: "ok" | "error" | "stopped"; out: Kept; err: Kept; images: { count: number; bytes: number }; saved: any[] }>((resolve) => {
-      const out = new Kept(method === "workspace.run_file" ? RUN_LIMITS.streamHead : RUN_LIMITS.cellHead, method === "workspace.run_file" ? RUN_LIMITS.streamTail : RUN_LIMITS.cellTail);
-      const err = method === "workspace.run_file" ? new Kept(RUN_LIMITS.streamHead, RUN_LIMITS.streamTail) : out;
+      const stream = () => new Kept(RUN_LIMITS.streamHead, RUN_LIMITS.streamTail);
+      const out = doc ? new Kept(RUN_LIMITS.cellHead, RUN_LIMITS.cellTail) : stream();
+      const err = doc ? out : stream();
       // (images as their count and bytes only, never their bytes kept)
       const images = { count: 0, bytes: 0 }, saved: any[] = [];
-      const savedOut = saving ? new Kept(RUN_LIMITS.streamHead, RUN_LIMITS.streamTail) : null, savedErr = saving ? new Kept(RUN_LIMITS.streamHead, RUN_LIMITS.streamTail) : null;
       // (one charge against what's left of the notebook's 8 MiB: kept if it fits, else one note and nothing more)
       const keepSaved = (o: any) => {
         if (savedLeft <= 0) return;
@@ -817,24 +817,39 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
         if (n <= savedLeft) { saved.push(o); savedLeft -= n; savedKept += n; }
         else { saved.push({ output_type: "stream", name: "stderr", text: RUN_TEXT.notKept }); savedLeft = 0; }
       };
+      // Coalesce adjacent writes only. Close the stream before saving a display or switching streams.
+      let pending: Kept | undefined, name: string;
+      const flush = () => {
+        if (pending) keepSaved({ output_type: "stream", name, text: pending.text() });
+        pending = undefined;
+      };
       // (a run closed meanwhile asks nothing more of its interpreter: an execute would start a new one)
       if (phase !== "open" || stopped) return resolve({ status: "stopped", out, err, images, saved });
       kernel.execute(src, { mode, ...(cell ? { cell } : {}) }, {
         start() {},
-        out(t: string, isErr: boolean) { (isErr ? err : out).add(t); (isErr ? savedErr : savedOut)?.add(t); },
+        out(t: string, isErr: boolean) {
+          (isErr ? err : out).add(t);
+          if (saving && savedLeft && t) {
+            const next = isErr ? "stderr" : "stdout";
+            if (name !== next) flush();
+            name = next;
+            (pending ??= stream()).add(t);
+          }
+        },
         display(b: any) {
           for (const [k, v] of Object.entries(b ?? {})) if (k.startsWith("image/") && typeof v === "string") { images.count++; images.bytes += v.length; }
           // (charged as it comes (daybreak2's SIZE-OUTPUT-6, astra's RUN-BOUND-3))
-          if (saving) keepSaved({ output_type: "display_data", data: b ?? null, metadata: {} });
+          const text = b?.["text/plain"];
+          if (doc && typeof text === "string") out.add(text + "\n");
+          if (saving) {
+            flush();
+            keepSaved({ output_type: "display_data", data: b ?? null, metadata: {} });
+          }
         },
         interact() {}, clear() {},
         input(_p: string, reply: (t: string | null) => void) { reply(null); },
         done(_ms: number, r: any) {
-          if (saving) {
-            const o = savedOut!.text(), e = savedErr!.text();
-            if (o) { const before = saved.length; keepSaved({ output_type: "stream", name: "stdout", text: o }); if (saved.length > before) saved.unshift(saved.pop()); }
-            if (e) keepSaved({ output_type: "stream", name: "stderr", text: e });
-          }
+          flush();
           resolve({ status: r?.error ? "error" : "ok", out, err, images, saved });
         },
         stopped() { resolve({ status: "stopped", out, err, images, saved }); },
@@ -846,19 +861,19 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
     //  (RUN-BOUND-3); bounded() still decides the whole)
     let resultLeft = RUN_LIMITS.result, resultCut = 0;
     let fileOut: Awaited<ReturnType<typeof exec>> | null = null;
-    const ran = new Map<string, any[]>();
+    const ran = new Map<number, any[]>();
     if (doc) {
       const mode = typeof doc.mode === "string" ? doc.mode : "python";
       let failed = false;
-      (doc.cells ?? []).forEach((c: any, i: number) => { if ((c?.type ?? "code") === "code") cellsOut.push({ index: i, status: "skipped", c }); });
+      (doc.cells ?? []).forEach((c: any, i: number) => { if ((c?.type ?? "code") === "code") cellsOut.push({ index: i, n: cellsOut.length + 1, status: "skipped", c }); });
       for (const co of cellsOut) {
         if (phase !== "open" || failed) break;
         const r = await exec(String(co.c.code ?? ""), mode, co.c.id);
         if (phase !== "open") break;
         co.status = r.status === "stopped" ? "skipped" : r.status;
-        const o = r.out.text(), n = enc.encode(JSON.stringify({ index: co.index, status: co.status, out: o, images: r.images })).length;
+        const o = r.out.text(), n = enc.encode(JSON.stringify({ index: co.index, n: co.n, status: co.status, out: o, images: r.images })).length;
         if (n <= resultLeft) { co.out = o; co.images = r.images; resultLeft -= n; } else resultCut++;
-        if (saving) ran.set(String(co.c.id ?? co.index), r.saved);
+        if (saving) ran.set(co.index, r.saved);
         if (r.status === "error") failed = true;
       }
       if (phase === "open") cause = failed ? "error" : "done";
@@ -878,10 +893,13 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
     let saved: string | undefined;
     if (doc) saved = root ? "conflict" : "not saved: main";
     if (finished && !stopped && doc && root && ctx.live()) {
-      const cells = (doc.cells ?? []).map((c: any) => {
-        const o = ran.get(String(c?.id ?? ""));
-        return o ? { ...c, outputs: o } : c;
-      });
+      const cells = [...(doc.cells ?? [])];
+      for (const { index, n, c } of cellsOut) {
+        // Skipped cells keep their outputs, but their positions change just as for cells that ran.
+        const outputs = ran.get(index) ?? c.outputs?.map((o: any) =>
+          o.output_type === "execute_result" ? { ...o, execution_count: n } : o);
+        cells[index] = { ...c, n: String(n), outputs };
+      }
       await host.hold?.("save");
       try {
         if (stopped) throw new RunError("fenced", "the run ended");
@@ -998,7 +1016,7 @@ function runInPage(params: { timeout_s?: number }, ctx: RunCtx, host: RunHost, h
       const hash = await inputHash([{ view: real, kind: "notebook", sha256: await sha(notebookInputs(doc)) }]);
       await host.hold?.("page");
       const cellsOut: any[] = [];
-      doc.cells.forEach((c, i) => { if ((c.type ?? "code") === "code") cellsOut.push({ index: i, status: "skipped", id: c.id }); });
+      doc.cells.forEach((c, i) => { if ((c.type ?? "code") === "code") cellsOut.push({ index: i, n: cellsOut.length + 1, status: "skipped", id: c.id }); });
       let failed = false, resultLeft = RUN_LIMITS.result, resultCut = 0;
       for (const co of cellsOut) {
         lapsed();
@@ -1009,7 +1027,7 @@ function runInPage(params: { timeout_s?: number }, ctx: RunCtx, host: RunHost, h
         lapsed();
         if (stopped || !r) break;
         co.status = r.status === "stopped" ? "skipped" : r.status;
-        const o = out.text(), n = enc.encode(JSON.stringify({ index: co.index, status: co.status, out: o, images: r.images })).length;
+        const o = out.text(), n = enc.encode(JSON.stringify({ index: co.index, n: co.n, status: co.status, out: o, images: r.images })).length;
         if (n <= resultLeft) { co.out = o; co.images = r.images; resultLeft -= n; } else resultCut++;
         if (r.status !== "ok") failed = true;
       }

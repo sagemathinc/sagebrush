@@ -194,6 +194,20 @@ class RealNumber(float):
         ...
         TypeError: unsupported operand parent(s) for //: 'Real Field with 53 bits of precision' and 'Real Field with 53 bits of precision'
 
+    format(x, spec) formats the printed digits as a Decimal (the decimal
+    module's rules and current context), not the double's digits::
+
+        sage: x = RR('2.5')
+        sage: format(x, '>20'), format(x, 'e'), format(x, '.3f'), f"{RR(0.1):g}"
+        ('    2.50000000000000', '2.50000000000000e+0', '2.500', '0.100000000000000')
+        sage: format(RR(2.675), '.2f'), format(-RR(oo), '+'), format(RR('NaN'), '08')
+        ('2.68', '-Infinity', '     NaN')
+        sage: format(RR('99.9995'), '.3n'), format(RR(-0.0), 'z.2f'), len(format(RR('12.5'), '08192,.2f'))
+        ('100', '0.00', 8192)
+        sage: from decimal import localcontext, ROUND_DOWN
+        sage: with localcontext(rounding=ROUND_DOWN, capitals=0): print(format(RR(2.675), '.2f'), format(RR('1e-25'), '.1'))
+        2.67 1e-25
+
     Where sagebrush has no MP value, an error, never a double's infinity or
     zero (Sage has values for these)::
 
@@ -269,7 +283,12 @@ class RealNumber(float):
             # higher precision: RealField(100)(0.1) = 0.1000...0.  One of
             # more than 15 significant digits has more than 53 bits, as in
             # Sage: the bits of 10^digits (1.2345678901234567: 57)
+            # (an underscore, the preparser's RealNumber('1_000.5'), counts
+            # as a digit there, and is then dropped wherever it is, as in
+            # Sage 10.10: 1.234_56789012345 has 54 bits, RealNumber('1__0.5')
+            # is 10.5)
             d = _literal_digit_count(x)
+            x = x.replace("_", "")
             if d > 15:
                 import _sage_real
                 return _sage_real._literal_mp(x, (10 ** d).bit_length())
@@ -316,8 +335,15 @@ class RealNumber(float):
     __str__ = __repr__
 
     def __format__(self, spec):
-        # f"{x}" prints as Sage does; f"{x:.3f}" formats the float
-        return repr(self) if spec == "" else float.__format__(float(self), spec)
+        """format(x, spec): Sage's printed digits formatted as a Decimal
+        (Python's decimal module, with its current context), not the
+        double's; the examples are in the class's docstring."""
+        if spec == "":
+            return repr(self)
+        # (as Sage: Decimal(repr(x)), so a repr that is not a number raises
+        # and a subclass's repr gives the digits)
+        from decimal import Decimal
+        return format(Decimal(repr(self)), spec)
 
     def _repr_latex_(self):
         return "$" + repr(self) + "$"
@@ -482,7 +508,62 @@ class RealNumber(float):
             sage: RR(2).sqrt()
             1.41421356237310
         """
-        return RealNumber(_m.sqrt(self)) if self >= 0 else complex(0, _m.sqrt(-self))
+        if self >= 0:
+            return RealNumber(_m.sqrt(self))
+        # (a number of CC, as Sage's, not a Python complex; sqrt(-infinity) is +infinity*I)
+        import _sage_real
+        return _sage_real.RealField_(53)(self).sqrt()
+
+    def _as_mp(self):
+        # (a number past the doubles is its MP value, not the float's infinity or zero)
+        mp = getattr(self, "_mp", None)
+        if mp is not None:
+            return mp
+        import _sage_real
+        return _sage_real.RealField_(53)(self)
+
+    def sign_mantissa_exponent(self):
+        """(sign, mantissa, exponent) with self = sign * mantissa * 2^exponent, the mantissa of 53 bits.
+
+        EXAMPLES::
+
+            sage: RR(3).sign_mantissa_exponent(), RR(0).nextabove().sign_mantissa_exponent()
+            ((1, 6755399441055744, -51), (1, 4503599627370496, -4611686018427387956))
+        """
+        return self._as_mp().sign_mantissa_exponent()
+
+    def nextabove(self):
+        """The next number of RR above, as MPFR's (above 0 the smallest positive number, past the doubles).
+
+        EXAMPLES::
+
+            sage: RR(1).nextabove(), RR(-1).nextabove() == -(1 - 2^-53)
+            (1.00000000000000, True)
+        """
+        import sage_all
+        return sage_all.RR(self._as_mp().nextabove())
+
+    def nextbelow(self):
+        """The next number of RR below, as MPFR's.
+
+        EXAMPLES::
+
+            sage: RR(1).nextbelow() == 1 - 2^-53
+            True
+        """
+        import sage_all
+        return sage_all.RR(self._as_mp().nextbelow())
+
+    def ulp(self):
+        """The unit in the last place, as MPFR's (for 0 the smallest positive number, +infinity for an infinity).
+
+        EXAMPLES::
+
+            sage: RR(1).ulp() == 2^-52, RR('-infinity').ulp()
+            (True, +infinity)
+        """
+        import sage_all
+        return sage_all.RR(self._as_mp().ulp())
 
     def exp(self):
         """The exponential.
@@ -518,6 +599,14 @@ class RealNumber(float):
         if base is None and float.__float__(self) == 0:
             # (log(+-0) is -infinity, as MPFR's)
             return RealNumber(-_INF)
+        if float.__float__(self) < 0:
+            # (a negative number's is complex, as Sage's: RR(-1).log() is 3.14159265358979*I, log(-infinity)
+            # +infinity + 3.14159265358979*I; to a base, CC's: RR(-1).log(SR(2)) is 4.53236014182719*I, while
+            # RR(-1).log(e) is refused, as in Sage)
+            if base is not None:
+                from _sage_matrix import ComplexNumber
+                return ComplexNumber(complex(float.__float__(self))).log(base)
+            return self._as_mp().log(base)
         return RealNumber(_m.log(self) if base is None else _m.log(self, base))
 
     def floor(self):
@@ -774,6 +863,19 @@ class RealNumber(float):
         from _sage_poly import _norm
         return _norm(Fraction(float(self)))
 
+    def simplest_rational(self):
+        """Return the simplest rational that rounds to this real number.
+
+        EXAMPLES::
+
+            sage: RR(0).simplest_rational().parent()
+            Rational Field
+            sage: RR(1/3).simplest_rational(), RR(0.1).simplest_rational()
+            (1/3, 1/10)
+        """
+        from _sage_real import _simplest_real
+        return _simplest_real(self)
+
     def prec(self):
         """53.
 
@@ -803,8 +905,14 @@ class RealNumber(float):
 
             sage: RR(1).is_infinity(), RR('-inf').is_infinity(), RR('nan').is_infinity()
             (False, True, False)
+
+        A finite number past the doubles is not infinite (its float is), as Sage's::
+
+            sage: RealField(53)('+infinity').nextbelow().is_infinity(), RR('-infinity').nextabove().is_negative_infinity()
+            (False, False)
         """
-        return _m.isinf(self)
+        mp = getattr(self, "_mp", None)
+        return mp.is_infinity() if mp is not None else _m.isinf(self)
 
     def is_positive_infinity(self):
         """Whether +infinity.
@@ -814,7 +922,8 @@ class RealNumber(float):
             sage: RR('inf').is_positive_infinity(), RR('-inf').is_positive_infinity(), RR(1).is_positive_infinity()
             (True, False, False)
         """
-        return float(self) == _m.inf
+        mp = getattr(self, "_mp", None)
+        return mp._special == "+inf" if mp is not None else float(self) == _m.inf
 
     def is_negative_infinity(self):
         """Whether -infinity.
@@ -824,7 +933,8 @@ class RealNumber(float):
             sage: RR('-inf').is_negative_infinity(), RR('inf').is_negative_infinity()
             (True, False)
         """
-        return float(self) == -_m.inf
+        mp = getattr(self, "_mp", None)
+        return mp._special == "-inf" if mp is not None else float(self) == -_m.inf
 
     def is_NaN(self):
         """Whether NaN.
@@ -855,11 +965,14 @@ class RealNumber(float):
 def _literal_digit_count(lit):
     """The significant digits of a decimal literal as Sage counts them for
     its precision: the digits before any exponent, without the point and
-    the leading zeros (trailing zeros count)."""
-    s = lit.strip().lstrip("+-").replace("_", "")
+    the leading zeros (trailing zeros count, and so do underscores, as Sage
+    10.10 counts them: 1_234_567.890_123_456_789_1 has 87 bits; those
+    among the leading zeros don't, so -0.000_000_000_000_000 is the double
+    -0.0, its sign kept)."""
+    s = lit.strip().lstrip("+-")
     for c in "eE":
         s = s.split(c)[0]
-    return len(s.replace(".", "").lstrip("0"))
+    return len(s.replace(".", "").lstrip("0_"))
 
 
 def _negated_literal(lit):
@@ -1476,7 +1589,8 @@ def _rr_literal_edge(lit, f):
     return b
 
 
-class _RealField:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class _RealField(_ParentMethods):
     """RR, the real field with 53 bits of precision (Python floats).
 
     EXAMPLES::
@@ -1528,6 +1642,11 @@ class _RealField:
         try:
             f = float(x)
         except OverflowError:
+            f = None
+        if f is not None and getattr(getattr(x, "_R", None), "_rnd", "RNDN") != "RNDN":
+            # (float() of a number of a field with directed rounding rounds in that
+            # mode, as Sage's mpfr_get_d; RR rounds to nearest: RR of 0.1 rounded down
+            # at 100 bits is 0.1, not the double below it, and 1e400 stays 1e400)
             f = None
         if f is not None:
             # (strictly above 2^-1022: (2^53 - 1)/2^1075 is an RR number
@@ -1685,6 +1804,9 @@ class _RealField:
 
 # ------------------------------------------------------------------ f(x) = ...
 
+_NO_VAR = object()  # (SymbolicFunction.gradient: no variable read)
+
+
 class SymbolicFunction:
     """f(x) = x^2: a callable expression, printed x |--> x^2.  Calling it
     substitutes; its methods (diff, taylor, ...) give callable results.
@@ -1734,17 +1856,19 @@ class SymbolicFunction:
             sage: f(x, y) = x^2 + y
             sage: f(1, 2), f(x, 3)
             (3, x^2 + 3)
+            sage: f(2), f.gradient()(2)
+            (y + 4, (4, 1))
+            sage: f(1, 2, 3), f(2, y=5), f(1, 2, y=0), f(x=3)
+            (3, 9, 1, y + 9)
         """
-        if kw and not vals:
-            sub = {a: kw[str(a)] for a in self._args if str(a) in kw}
-        else:
-            if len(vals) != len(self._args):
-                raise ValueError("the number of arguments must be less than or equal to %d" % len(self._args))
-            sub = dict(zip(self._args, vals))
+        # (as in Sage: the values substitute the first arguments, values past
+        # the last argument are not used, and a keyword substitutes the
+        # variable of its name, over a value given for that argument)
+        sub = {a: v for a, v in zip(self._args, vals) if str(a) not in kw}
         if self._vec:
             from _sage_matrix import Vector
-            return Vector(e.subs(sub) for e in self._expr)
-        return self._expr.subs(sub)
+            return Vector(e.subs(sub, **kw) for e in self._expr)
+        return self._expr.subs(sub, **kw)
 
     def variables(self):
         """The variables of the expression (not the arguments: g(x) = 1
@@ -1798,8 +1922,13 @@ class SymbolicFunction:
 
             sage: f(x, y) = x*y; f.parent()
             Callable function ring with arguments (x, y)
+            sage: x.function().parent()
+            Callable function ring with no named arguments
         """
-        ring = "Callable function ring with argument%s %s" % ("" if len(self._args) == 1 else "s", self._argstr())
+        if not self._args:
+            ring = "Callable function ring with no named arguments"
+        else:
+            ring = "Callable function ring with argument%s %s" % ("" if len(self._args) == 1 else "s", self._argstr())
         if self._vec:
             return _Text("Vector space of dimension %d over %s" % (len(self._expr), ring))
         return _Text(ring)
@@ -1837,11 +1966,15 @@ class SymbolicFunction:
             sage: g(x, y) = x^2*y
             sage: g.diff()
             (x, y) |--> (2*x*y, x^2)
+            sage: f.diff(0), (x^2).function(y).diff(0)
+            (x |--> x^3, y |--> x^2)
         """
         import sage_all as _sa
         n = None
         if len(args) == 1 and isinstance(args[0], int) and not isinstance(args[0], bool):
             n, args = int(args[0]), ()
+            if n == 0:
+                return self  # (differentiated zero times: the function itself, as in Sage)
         if self._vec:
             if args:
                 return self._each(lambda e: e.diff(*args))
@@ -1860,7 +1993,7 @@ class SymbolicFunction:
 
     derivative = differentiate = diff
 
-    def gradient(self, vars=None):
+    def gradient(self, vars=None, *, variables=None):
         """The gradient, as a callable vector.
 
         EXAMPLES::
@@ -1870,9 +2003,31 @@ class SymbolicFunction:
             sage: f(x, y) = x^2 + x*y
             sage: f.gradient()
             (x, y) |--> (2*x + y, x)
+            sage: f.gradient([y]), f.gradient(variables=[x])
+            ((x, y) |--> (x), (x, y) |--> (2*x + y))
+            sage: g = f.gradient([]); g, g.parent()
+            ((), Ambient free module of rank 0 over the principal ideal domain Integer Ring)
         """
+        import itertools
         from _sage_matrix import Vector
-        return SymbolicFunction(Vector(self._expr.diff(v) for v in (vars or self._args)), self._args)
+        # (Sage's keyword is variables=; the earlier name vars stays, the first positional, for calls made with it)
+        if variables is None:
+            variables = vars
+        elif vars is not None:
+            raise TypeError("gradient() got values for both 'vars' and 'variables'")
+        if self._vec:
+            # (a callable vector has no gradient in Sage)
+            raise AttributeError("'FreeModule_ambient_field_with_category.element_class' object has no attribute 'gradient'")
+        # (only None means all the arguments: an empty list or iterator asks for no
+        # derivatives, a plain vector of rank 0 over ZZ, as Expression.gradient gives;
+        # else each variable differentiated as it is read, the vector's bounded read)
+        it = iter(self._args if variables is None else variables)
+        first = next(it, _NO_VAR)
+        if first is _NO_VAR:
+            from _sage_matrix import vector
+            from _sage_poly import ZZ
+            return vector(ZZ, [])
+        return SymbolicFunction(Vector(self._expr.diff(v) for v in itertools.chain((first,), it)), self._args)
 
     def hessian(self):
         """The Hessian, a matrix of callable expressions.

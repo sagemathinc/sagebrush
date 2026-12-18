@@ -24,6 +24,10 @@ export function ghPolicy(policy) {
     return name === 'connect-src' ? [name, ...sources.filter(s => s !== 'https:' && s !== 'http:'), ...GITHUB_CONNECT].join(' ') : d;
   }).join('; ');
 }
+// The non-page files that carry a policy of their own from the build's _headers, published beside them as a page's
+// is (scripts/preview/prepare.mjs): the examples gallery's JSON and ZIPs, sandboxed as production serves them
+// (web/csp.ts examplesRules); every other file keeps DENY (or a script's SCRIPT_POLICY)
+export const FILE_POLICY = /^examples\/.+\.(?:json|zip)$/;
 export const SCRIPT_POLICY = "default-src 'none'; script-src 'self' blob: 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'";
 
 // A file's Cache-Control: production's, which the publisher signed into the object's metadata (prepare.mjs, from the
@@ -80,6 +84,12 @@ export function route(input) {
   return { name, path };
 }
 
+// The agents host's sagebrush-agent release tarballs: from sagebrush-releases (RELEASES, agent/<file>), a bucket with no
+// expiry kept by scripts/agent-releases.mjs, before the preview bucket, whose 14-day lifecycle expires them (Dec 7 2026:
+// the desktop app's pinned 0.8.16); the preview copy only when the release isn't there. No other host or path reads
+// RELEASES.
+export const AGENT_RELEASE = /^agents\/(sagebrush-agent-\d+\.\d+\.\d+\.tgz)$/;
+
 export default {
   async fetch(request, env) {
     const target = route(request.url);
@@ -89,7 +99,9 @@ export default {
     try {
       // Exact file or a directory index only. Missing API routes never fall back to the app.
       let key = path;
-      let object = await env.PREVIEWS.get(`${name}/${key}`);
+      const release = name === 'agents' && env.RELEASES ? AGENT_RELEASE.exec(path)?.[1] : undefined;
+      let object = release ? await env.RELEASES.get(`agent/${release}`) : null;
+      object ??= await env.PREVIEWS.get(`${name}/${key}`);
       if (!object && !path.split('/').at(-1).includes('.')) {
         key = `${path}/index.html`;
         object = await env.PREVIEWS.get(`${name}/${key}`);
@@ -99,7 +111,7 @@ export default {
       const extension = key.split('.').at(-1).toLowerCase();
       headers.set('Content-Type', MIME[extension] ?? 'application/octet-stream');
       if (extension === 'js' || extension === 'mjs') headers.set('Content-Security-Policy', SCRIPT_POLICY);
-      if (extension === 'html' || key === 'shell/worker-boot.js') {
+      if (extension === 'html' || key === 'shell/worker-boot.js' || FILE_POLICY.test(key)) {
         const policy = await env.PREVIEWS.get(`${name}/.preview/headers/${key}.json`);
         if (!policy || policy.size > 32768) return error(503);
         const { csp } = await policy.json();

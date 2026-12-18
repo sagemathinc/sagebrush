@@ -8,6 +8,7 @@ module supplies Rational and a handful of Sage's number theory functions.
 
 import math as _math
 import operator as _operator
+import _parents
 import sys as _sys_limit
 
 # (as Sage: not CPython's 4300-digit limit on an int's decimal conversions;
@@ -33,7 +34,7 @@ __all__ = [
     "Sandpile", "SandpileConfig", "SandpileDivisor", "sandpiles", "firing_graph", "parallel_firing_graph", "numerical_approx", "CartanType", "RootSystem", "DynkinDiagram", "WeylGroup", "WeylCharacterRing", "WeightRing", "branching_rule", "branching_rule_from_plethysm", "BranchingRule", "crystals", "Tableau", "Word", "CartanMatrix", "Polyhedron", "polytopes", "EuclideanSpace", "FiniteRankFreeModule", "rank", "dim", "MixedIntegerLinearProgram", "codes", "channels", "LinearCode", "lfsr_sequence", "lfsr_autocorrelation", "lfsr_connection_polynomial", "IndexedSequence", "AlphabeticStrings", "SubstitutionCryptosystem", "TranspositionCryptosystem", "random_vector", "ideal", "Ideal", "TermOrder", "GF", "FiniteField", "IntegerModRing", "Integers", "Zmod", "Mod", "mod", "primitive_root",
     "conway_polynomial", "Hom", "VectorSpace", "random_matrix", "jacobian",
     "RationalField", "IntegerRing", "randint", "random", "bernoulli", "zeta", "symbolic_sum", "sum", "assume", "forget", "assumptions", "assuming", "hue", "norm", "timeit", "set_random_seed", "initial_seed",
-    "matrix", "Matrix", "MatrixSpace", "identity_matrix", "zero_matrix", "diagonal_matrix", "CC", "vector",
+    "matrix", "Matrix", "MatrixSpace", "identity_matrix", "zero_matrix", "diagonal_matrix", "CC", "ComplexNumber", "vector",
     "block_matrix", "block_diagonal_matrix", "column_matrix", "kernel",
     "Rational", "Integer", "ZZ", "QQ", "RR", "factor", "Factorization",
     "PolynomialRing", "polygen", "parent", "copy", "deepcopy",
@@ -44,7 +45,7 @@ __all__ = [
     "kronecker_symbol", "kronecker", "legendre_symbol", "jacobi_symbol",
     "binomial", "factorial", "fibonacci", "catalan_number",
     # enumerative combinatorics (lib/_sage_combinat.py)
-    "Partition", "Partitions", "Compositions", "Set", "Subsets", "Combinations", "Permutation", "Permutations",
+    "Partition", "Partitions", "Compositions", "Set", "Subsets", "Combinations", "Permutation", "Permutations", "Poset",
     "number_of_partitions", "stirling_number1", "stirling_number2", "bell_number", "tmp_filename", "tmp_dir", "isqrt", "sqrt", "srange", "xsrange", "prod", "continued_fraction",
     "numerator", "denominator", "valuation", "digits", "n", "N", "pi", "e",
     # the language: [a..b], 1.5, f(x) = ...
@@ -54,7 +55,7 @@ __all__ = [
     "sin", "cos", "tan", "cot", "sec", "csc", "asin", "acos", "atan", "arcsin", "arccos", "arctan",
     "arccot", "arcsec", "arccsc", "atan2", "arctan2", "sinh", "cosh", "tanh", "coth", "sech", "csch",
     "arcsinh", "arccosh", "arctanh", "asinh", "acosh", "atanh", "exp", "log", "ln", "floor", "ceil",
-    "ceiling", "gamma", "erf", "sgn", "sign", "heaviside", "laplace", "inverse_laplace", "real", "imag", "real_part", "imag_part", "conjugate",
+    "ceiling", "gamma", "erf", "sgn", "sign", "heaviside", "dirac_delta", "laplace", "inverse_laplace", "real", "imag", "real_part", "imag_part", "conjugate", "arg",
     "psi", "log_gamma", "zetaderiv", "hurwitz_zeta", "beta", "erfc", "erfi", "erfinv", "exp_integral_e1", "Ei",
     "exp_integral_ei", "dilog", "polylog", "lambert_w", "elliptic_kc", "elliptic_ec", "legendre_P", "gen_legendre_P",
     "diff", "derivative", "integrate", "integral", "integrate_steps", "numerical_integral",
@@ -89,7 +90,7 @@ from _sage_expr import (Expression as _Expr, _expr, var, x, pi, e, I, oo, infini
                         euler_gamma, SR, function, sin, cos, tan, cot, sec, csc, asin, acos, atan,
                         arcsin, arccos, arctan, arccot, arcsec, arccsc, atan2, arctan2, sinh, cosh,
                         tanh, coth, sech, csch, arcsinh, arccosh, arctanh, asinh, acosh, atanh, exp,
-                        log, ln, floor, ceil, ceiling, gamma, erf, sgn, sign, heaviside, laplace, inverse_laplace, diff,
+                        log, ln, floor, ceil, ceiling, gamma, erf, sgn, sign, heaviside, dirac_delta, laplace, inverse_laplace, diff,
                         psi, log_gamma, zeta, zetaderiv, hurwitz_zeta, beta, erfc, erfi, erfinv, exp_integral_e1,
                         Ei, exp_integral_ei, dilog, polylog, lambert_w, elliptic_kc, elliptic_ec, legendre_P,
                         gen_legendre_P,
@@ -131,7 +132,7 @@ def show(obj, *more, **options):
 
 _RICH_DISPLAY = ("_repr_svg_", "_repr_png_", "_repr_html_", "_repr_mimebundle_", "_ipython_display_")
 from _sage_poly import ZZ, QQ, PolynomialRing, polygen, Polynomial as _Polynomial
-from _sage_real import RealField, ComplexField, RealIntervalField, RIF
+from _sage_real import RealField, ComplexField, ComplexNumber, RealIntervalField, RIF
 true, false = True, False
 
 
@@ -486,22 +487,26 @@ def parent(x):
 
         sage: parent(2), parent(2/3), parent(1.5)
         (Integer Ring, Rational Field, Real Field with 53 bits of precision)
-        sage: parent(True), parent([1, 2])
-        (<class 'bool'>, <class 'list'>)
+        sage: parent(True), parent([1, 2]), parent(float(1)), parent(complex(1))
+        (<class 'bool'>, <class 'list'>, <class 'float'>, <class 'complex'>)
+        sage: import numpy
+        sage: parent(numpy.int64(2)), parent(numpy.float64(1))
+        (<class 'numpy.int64'>, <class 'numpy.float64'>)
     """
-    if isinstance(x, bool):
-        return type(x)  # (before .parent(): bools are ints, which carry Integer's methods here)
+    T = type(x)
+    if T is bool or T is float or T.__module__ == "numpy":
+        # (a bool, a float and NumPy's scalars are their own parents, as in
+        # Sage; before .parent(): bools and NumPy's integers are ints here,
+        # which carry Integer's methods)
+        return T
     if hasattr(x, "parent"):
         return x.parent()
     if isinstance(x, int):
         return ZZ
     if isinstance(x, _Fraction):
         return QQ
-    if isinstance(x, float):
-        from _sage_lang import _RealField
-        return _RealField()
     # anything else (a list, a str, ...): its Python type, as Sage's parent() gives
-    return type(x)
+    return T
 
 
 from _pyjs_docsearch import search_doc
@@ -529,7 +534,12 @@ def _q(x):
     # QQ(1/3)*3 is 1 in QQ (an int there made (q*3)/3 a float in ordinary
     # Python under pyjs: the systematic review's API-F7).
     if type(x) is _Fraction:
-        return Rational._from_coprime_ints(x._numerator, x._denominator)
+        n, d = x._numerator, x._denominator
+        if type(n) is not int or type(d) is not int:
+            # (plain ints: Python's fractions keep a numbers.Rational's own numerator, so QQ of a NumPy uint64
+            # held one, and adding QQ(np.int64(1)) promoted it to float64, 2^53 + 1 read as 2^53; audit B1404)
+            n, d = int(n), int(d)
+        return Rational._from_coprime_ints(n, d)
     return x
 
 
@@ -537,15 +547,76 @@ def _lift(name):
     # Do the arithmetic on a plain Fraction: with a Rational operand, Python
     # would try Rational's reflected method first and recurse.
     op = getattr(_Fraction, name)
+    reflected = name.startswith("__r")
+    base = name.strip("_")[1:] if reflected else name.strip("_")
+    # (the four operators the coercion model answers for a Python object;
+    # a power keeps Python's error, as Sage's)
+    binop = getattr(_operator, base) if base in ("add", "sub", "mul", "truediv") else None
 
     def f(a, b):
         if _real_kind(b) in ("rr", "rdf"):
             # (RR and RDF convert the rational: Fraction would use a float)
             return NotImplemented
         try:
-            return _q(op(_Fraction._from_coprime_ints(a._numerator, a._denominator), b))
+            r = _q(op(_Fraction._from_coprime_ints(a._numerator, a._denominator), b))
         except ZeroDivisionError:
             raise ZeroDivisionError("rational division by zero") from None
+        if r is NotImplemented and binop is not None and _plain(b):
+            # (a Python object that isn't a number, a str, a list, None, a
+            # NumPy array: the coercion model, which gives Sage's answer or
+            # its TypeError; another family's element keeps its own code)
+            return _parents.coercion_model.bin_op(b, a, binop, reflected=True) if reflected \
+                else _parents.coercion_model.bin_op(a, b, binop)
+        return r
+    f.__name__ = name
+    return f
+
+
+def _plain(b):
+    """Whether b is a Python object the coercion model decides for (its parent
+    is its type: no parent(), or a NumPy scalar), not another family's
+    element, which keeps its own code (cheap: no parent() call)."""
+    return getattr(b, "parent", None) is None or type(b).__module__ == "numpy"
+
+
+def _q_double(q):
+    """The double nearest the rational q (past the doubles: an infinity), as
+    Sage's RDF(q)."""
+    try:
+        return float(q)
+    except OverflowError:
+        return float("inf") if q > 0 else float("-inf")
+
+
+def _rational_cmp(name):
+    # Rational's comparisons: exact with an integer or a rational; with a
+    # float in RDF, the pushout of QQ and float (QQ(1/3) == float(1/3) is
+    # True, as in Sage), with a complex in CDF; a Python object that isn't a
+    # number through the coercion model (None is below everything; any other
+    # order is Sage's TypeError)
+    cmp = getattr(_operator, name.strip("_"))
+    negate = cmp is _operator.ne
+    fop = getattr(_Fraction, "__eq__" if negate else name)
+
+    def f(a, b):
+        t = type(b)
+        if t is Rational or t is int or t is bool:
+            r = fop(a, b)
+            return not r if negate else r
+        # (a float or complex, or a subclass as the value it stores, never its own __float__ or
+        # __complex__: its reflected method never sees a converted operand, as both are compared in RDF
+        # or CDF in Sage; an object that only reports float or complex as its __class__ takes the exact
+        # comparison below, as on master, never a rounded rational)
+        if issubclass(t, float) and _real_kind(b) == "float":
+            return cmp(_q_double(a), b if t is float else float.__float__(b))
+        if issubclass(t, complex):
+            return cmp(complex(_q_double(a)), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
+        r = fop(a, b)
+        if r is not NotImplemented:
+            return not r if negate else r
+        if _plain(b):
+            return _parents.coercion_model.richcmp(a, b, cmp)
+        return r
     f.__name__ = name
     return f
 
@@ -638,10 +709,13 @@ def _rational_from_str(s, base):
         raise OverflowError("Python int too large to convert to C unsigned long")
     if b >= 2 ** 32:
         raise OverflowError("value too large to convert to unsigned int")
-    t = s
+    # (a subclass by its characters, as Sage reads it: its own translate,
+    # split or decode are not called; QQ(S('1/2')) was 2/3 for an S whose
+    # translate gives '2/3', audit B1910)
+    t = str.__str__(s) if isinstance(s, str) else s
     if isinstance(s, bytes):
         try:
-            t = s.decode()
+            t = bytes.decode(s)
         except UnicodeDecodeError:
             raise TypeError("unable to convert %s to a rational" % _str_preview(s)) from None
     # (only C's whitespace is ignored: a no-break space is refused)
@@ -732,6 +806,28 @@ class Rational(_Fraction):
 
         sage: Rational('1/ff', 16), Rational('-0x1f'), Rational((6, -4)), Rational(1, 3)
         (1/255, -31, -3/2, 1)
+
+    Python's math.floor and math.ceil of a rational are its exact floor and
+    ceiling, as its floor() and ceil() methods are. Known difference from
+    Sage, by ruling (correctness over bug-compatibility, #9814): Sage's go
+    through float(q), so for q = 2^53 + 1 it gives 2^53 for both::
+
+        sage: import math; q = QQ(2^53 + 1)
+        sage: math.floor(q) == math.ceil(q) == q.floor() == 2^53 + 1
+        True
+
+    Python's format() of a rational formats its exact value, as Python's
+    Fraction does. Known difference from Sage, by ruling (agents expect
+    Python's format to work on a rational): Sage 10.10 raises TypeError::
+
+        sage: format(3/7, '.3f'), f"{-2/3:.2%}"  # sagebrush only
+        ('0.429', '-66.67%')
+
+    The exact value rounds half to even, as Python's Fraction does (1/40 is
+    exactly 0.025)::
+
+        sage: format(1/40, '.2f'), format(3/40, '.2f')  # sagebrush only
+        ('0.02', '0.08')
     """
 
     __slots__ = ()
@@ -756,6 +852,13 @@ class Rational(_Fraction):
             return _simplest_rational(x, "Rational of a real number", literal=True)
         if isinstance(x, (tuple, list, complex)):
             raise TypeError("unable to convert %r to a rational" % (x,))
+        if not isinstance(x, (int, _Fraction)):
+            import numbers
+            if isinstance(x, numbers.Rational):
+                # (plain ints: Python's fractions keep a numbers.Rational's own numerator, so QQ of a NumPy
+                # uint64 held one, and adding QQ(np.int64(1)) promoted it to float64, 2^53 + 1 read as 2^53;
+                # audit B1404)
+                return _Fraction.__new__(cls, int(x.numerator), int(x.denominator))
         return _Fraction.__new__(cls, x)
 
     def __repr__(self):
@@ -778,6 +881,14 @@ class Rational(_Fraction):
     __rmul__ = _lift("__rmul__")
     __truediv__ = _lift("__truediv__")
     __rtruediv__ = _lift("__rtruediv__")
+    __eq__ = _rational_cmp("__eq__")
+    __ne__ = _rational_cmp("__ne__")
+    __lt__ = _rational_cmp("__lt__")
+    __le__ = _rational_cmp("__le__")
+    __gt__ = _rational_cmp("__gt__")
+    __ge__ = _rational_cmp("__ge__")
+    __hash__ = _Fraction.__hash__
+
     _pow = _lift("__pow__")
     _rpow = _lift("__rpow__")
 
@@ -967,6 +1078,21 @@ class Rational(_Fraction):
         if self._denominator != 1:
             raise TypeError("unable to convert rational %s to an integer" % self)
         return int(self._numerator)
+
+    def __int__(self):
+        """int() truncates toward zero, as Fraction.__int__ of Python 3.11+
+        (defined here so that 3.10, whose Fraction has no __int__ and whose
+        int() would take __index__, which refuses a non-integer, agrees).
+
+        EXAMPLES::
+
+            sage: int(7/3), int(-7/3), int(1/3), int(6/3)
+            (2, -2, 0, 2)
+        """
+        n, d = self._numerator, self._denominator
+        if n < 0:
+            return int(-(-n // d))
+        return int(n // d)
 
     @staticmethod
     def _shift_count(n):
@@ -1670,7 +1796,7 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
         m, e = mp._m, mp._e
         bits = max(p, abs(m).bit_length() + abs(e))
         admit(what, 48 * ((bits + 7) // 8))
-        X = QQ(m << e) if e >= 0 else QQ(m, 1 << -e)
+        X = QQ(m << e) if e >= 0 else QQ((m, 1 << -e))
     else:
         X = _real_qq(x)
     if X.denominator == 1:
@@ -1688,9 +1814,24 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
             e += 1
         else:
             break
-    m = int(m)
+    return _simplest_dyadic(int(-m if neg else m), e, p, rnd, lit, conversion=True)
+
+
+def _simplest_dyadic(m, e, p, rnd, lit, conversion=False):
+    """Search the rounding interval of m * 2^e, m a nonzero p-bit significand."""
+    neg = m < 0
+    m = abs(m)
     ulp = QQ(2) ** e
+    A = m * ulp
     below = ulp / 2 if m == 2 ** (p - 1) else ulp  # the gap under A
+    # Sage 10.10 includes the ends when the lower signed midpoint
+    # rounds back to x. At one bit this holds only for positive x.
+    # (closed when the p-bit mantissa is even. Some literals of 16 to 18
+    # digits differ from Sage under this rule, QQ(5000000000000000.1)
+    # among them; a half-open variant fixed those and broke ordinary
+    # ones, QQ(89.99999999999999) (Codex's final round on #12814), so
+    # those stay a backlog item)
+    closed = m % 2 == 0 if p > 1 else not neg
     if lit is not None:
         # A decimal literal not yet used in arithmetic (QQ(1e-20)), as Sage
         # converts one (found by experiment, not from its source): the
@@ -1705,9 +1846,18 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
         except (ValueError, ZeroDivisionError):
             D = None
         if D:
-            A = _round_to_bits(D, p + 1)
+            centre = _round_to_bits(D, p + 1)
+            if centre != A:
+                # A shift upward in signed order puts the lower endpoint
+                # at x itself, a shift downward at its neighbour.
+                closed = (centre > A) != neg
+                if not conversion:
+                    # The shifted centre is halfway to one neighbour.
+                    # Use that side's spacing at both ends, even at a
+                    # power of two. Leave QQ conversion unchanged.
+                    below = ulp = below if centre < A else ulp
+            A = centre
     if rnd == "RNDN":
-        closed = m % 2 == 0
         r = _simplest_in(A - below / 2, A + ulp / 2, closed, closed)
     elif rnd == "RNDZ" or (rnd == "RNDD" and not neg) or (rnd == "RNDU" and neg):
         # toward zero in magnitude: [A, A + ulp)
@@ -1801,6 +1951,8 @@ def Integer(x=0, base=0):
 
 def _int_value(x=0, base=0):
     """Integer(x, base) as a Python int (also CPython's Integer class's)."""
+    if type(x) is int:
+        return x
     if isinstance(x, bytes):
         x = x.decode()
     if isinstance(x, str):
@@ -1809,14 +1961,25 @@ def _int_value(x=0, base=0):
         return 0
     if isinstance(x, bool):
         return int(x)
+    if type(x).__module__ == "numpy" and _parents._numpy_kind(type(x)) == "bool":
+        # (Sage refuses NumPy's bool, which doesn't coerce into ZZ either)
+        raise TypeError("unable to coerce %s to an integer" % type(x))
     if isinstance(x, int):
-        return x
+        # (an int subclass, NumPy's integers: its value, in ZZ; the value
+        # itself, as Sage reads it, not what an overriding __int__ says:
+        # QQ((I(2), 1)) was 3 for an I whose __int__ gives 3, audit B1910)
+        return x if type(x) is int else int.__int__(x)
     if _real_kind(x) is not None:
         return _integral_real(x)
     if isinstance(x, _Fraction):
         if x.denominator != 1:
             raise TypeError("no conversion of this rational to integer")
         return int(x.numerator)
+    if __import__("_sage_real")._is_algebraic(x):
+        # (an algebraic integer that is rational, or Sage's ValueError: int() truncated AA(3/2) to 1, audit B1876)
+        if x._is_rational() and x._q().denominator == 1:
+            return int(x._q().numerator)
+        raise ValueError("Cannot coerce algebraic number with non-zero fractional part to Integer")
     if isinstance(x, complex):
         # (Sage's own names for the classes it refuses)
         cls = "<class 'complex'>" if type(x) is complex else "<class 'sage.rings.complex_mpfr.ComplexNumber'>"
@@ -1899,13 +2062,95 @@ def _integral_real(x):
 
 
 def _QQ(x, d=None):
-    """QQ(2, 3) or QQ("2/3") or QQ(0.75).  A real number (a float, RDF or RR
+    """_QQ(2, 3) is 2/3 (internal; the user's QQ(x, base) is _QQ_call), or
+    QQ("2/3") or QQ(0.75).  A real number (a float, RDF or RR
     element) becomes the simplest rational that rounds to it, an integral
     one itself, as in Sage: QQ(0.1) is 1/10, not the double's exact value
     3602879701896397/36028797018963968 (that is x.exact_rational())."""
     if d is None and _real_kind(x) is not None:
         return _simplest_rational(x, "QQ of a real number", literal=True)
     return _QQ_exact(x, d)
+
+
+def _qq_base(b):
+    """A base for QQ(x, base) as Sage checks one: an integer (None or a string
+    is a TypeError), a C unsigned int (negative or past 2^32 an
+    OverflowError)."""
+    if b is None or isinstance(b, (str, bytes)):
+        raise TypeError("an integer is required")
+    v = _int_value(b)
+    if v < 0:
+        raise OverflowError("can't convert negative value to unsigned int")
+    if v >= 2 ** 64:
+        raise OverflowError("Python int too large to convert to C unsigned long")
+    if v >= 2 ** 32:
+        raise OverflowError("value too large to convert to unsigned int")
+    return v
+
+
+def _QQ_call(x=0, *base):
+    """QQ(x) and QQ(x, base), as Sage converts: the base reads a string
+    (QQ('12', 5) is 7); after another x it is not a denominator (it was:
+    QQ(QQ('1/2'), 2) was 1/4, audit B1910). A rational, None or a real
+    number with base 0 converts as without it (QQ(1/2, 2) is 1/2, QQ(0.5,
+    0) is 1/2); an integer with a base is not implemented in Sage either;
+    a real number in a base other than 0 is read from its digits in that
+    base in Sage, not implemented here.  A NumPy float other than float64
+    converts from its printed value, as in Sage: QQ(np.float32('0.1')) is
+    1/10, not the float32's own 13421773/134217728.
+
+    EXAMPLES::
+
+        sage: QQ(1/2, 2), QQ(0.5, 0), QQ('10', base=2), QQ((2, 3))
+        (1/2, 1/2, 2, 2/3)
+        sage: QQ(2, 3)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: QQ(x, base) for an integer x is not implemented, as in Sage: QQ((x, d)) is x/d
+        sage: QQ(0.25, 5)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: QQ(x, base) for a real number x and a base other than 0 is not implemented: Sage reads x's digits in that base
+    """
+    if len(base) > 1:
+        return _QQ(x, *base)  # (Python's TypeError for the count)
+    tn = type(x).__name__
+    if type(x).__module__ == "numpy" and tn != "float64" and (
+            _parents._numpy_kind(type(x)) == "float" or "longdouble" in tn or "float128" in tn or "float96" in tn):
+        # (Sage reads a float32 or a longdouble from its printed digits: the
+        # double nearest them, then as a float; np.float32(1/3) prints
+        # 0.33333334, np.longdouble('0.1') 0.1 (Codex's review of #12814))
+        x = float(str(x))
+    if not base:
+        return _QQ(x)
+    b = base[0]
+    if not isinstance(x, (str, bytes)):
+        # (the base is checked as Sage checks it, a C unsigned int, also
+        # where it is then unused: QQ(1/2, '2') is a TypeError and QQ(1/2,
+        # -2) an OverflowError (Codex's review of #12814))
+        _qq_base(b)
+    if isinstance(x, (str, bytes, tuple, list)):
+        if b is None:
+            raise TypeError("an integer is required")
+        return _QQ_exact(x, b)
+    if x is None:
+        return _QQ(0)
+    if type(x) is int or tn == "Integer" or (type(x).__module__ == "numpy" and _parents._numpy_kind(type(x)) == "int"):
+        raise NotImplementedError("QQ(x, base) for an integer x is not implemented, as in Sage: QQ((x, d)) is x/d")
+    if isinstance(x, int):
+        # (a subclass of int converts by its value, as Sage: QQ(J(2), 2) is 2)
+        return _QQ(int.__int__(x))
+    if isinstance(x, _Fraction):
+        return _QQ(x)
+    if _real_kind(x) is not None:
+        if _int_value(b) == 0:
+            return _QQ(x)
+        raise NotImplementedError("QQ(x, base) for a real number x and a base other than 0 is not implemented: Sage reads x's digits in that base")
+    if isinstance(x, complex) or tn in ("ComplexNumber", "ComplexDoubleElement") or (
+            type(x).__module__ == "numpy" and _parents._numpy_kind(type(x)) in ("bool", "complex")):
+        # (Sage's TypeError, as without a base)
+        raise TypeError("unable to convert %r to a rational" % (x,))
+    raise NotImplementedError("QQ(x, base) for %s is not implemented" % type(x).__name__)
 
 
 def _QQ_exact(x, d=None):
@@ -1927,6 +2172,8 @@ def _QQ_exact(x, d=None):
     if d is None and x is None:
         # (QQ(None) is 0, as in Sage)
         x = 0
+    if d is None and type(x).__module__ == "numpy" and _parents._numpy_kind(type(x)) == "bool":
+        raise TypeError("unable to convert %r to a rational" % (x,))
     if d is None and hasattr(x, "_rational_"):
         x = x._rational_()
     try:
@@ -1975,6 +2222,12 @@ def n(x, prec=None, digits=None, algorithm=None):
     """The numerical approximation of x: an element of RR, or of
     RealField(prec) / ComplexField(prec) for prec bits or digits decimal
     digits.
+
+    For constant symbolic expressions built from supported ball operations,
+    N certifies rounding in each component or raises if refinement fails.
+    If any function lacks an enclosure (for example erf or zeta), N uses
+    the original numerical evaluator for the entire expression. Its digits
+    have no rounding guarantee.
 
     EXAMPLES::
 
@@ -2124,8 +2377,9 @@ def is_prime(n, proof=None):
     """Whether n is prime: proven below 3.3e24 (Miller-Rabin to the first 13
     prime bases is deterministic there), by BPSW above (no counterexample is
     known, but it is not a proof).  "Composite" is always proven.  With
-    proof=True, a prime above 3.3e24 is NotImplementedError: no primality
-    proof (ECPP, APR-CL) is implemented yet.
+    proof=True, a prime above 3.3e24 is proved by Pocklington's criterion
+    when n - 1 factors far enough (_pocklington); otherwise it is
+    NotImplementedError (no ECPP or APR-CL yet).
 
     EXAMPLES::
 
@@ -2135,15 +2389,39 @@ def is_prime(n, proof=None):
         [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
         sage: ZZ(2^61 - 1).is_prime(proof=True), ZZ(2^127 - 3).is_prime(proof=True)
         (True, False)
-        sage: factor(QQ(2^127 - 1)/2, proof=True)  # sagebrush only
+        sage: ZZ(2^89 - 1).is_prime(proof=True), ZZ(2^127 - 1).is_prime(proof=True)
+        (True, True)
+        sage: factor(QQ(2^127 - 1)/2, proof=True)
+        2^-1 * 170141183460469231731687303715884105727
+        sage: ZZ(2722258935367507707706996859454145693607).is_prime(proof=True)  # 2 q + 1, q a 131-bit prime proved in turn
+        True
+        sage: ZZ(46111359278910368495062042946635121401).is_prime(proof=True)  # no witness needed for 2: (n - 1)/8 is enough
+        True
+        sage: import sage_all  # sagebrush only
+        sage: n = 1296005097246682578520326409  # a Carmichael number (6k+1)(12k+1)(18k+1), k = 100000131
+        sage: sage_all._pocklington(n) is None  # sagebrush only: its n - 1 factors in full, no a passes the gcd condition
+        True
+        sage: from decimal import Decimal
+        sage: is_prime(Decimal("618970019642690137449562111.5"))
         Traceback (most recent call last):
         ...
-        NotImplementedError: a primality proof above 3.3e24 is not implemented: n passes BPSW, which is not a proof (call is_prime with proof=False)
-        sage: ZZ(2^127 - 1).is_prime(proof=True)  # sagebrush only
+        TypeError: unable to coerce <class 'decimal.Decimal'> to an integer
+        sage: class Measurement(Decimal): pass
+        sage: is_prime(Measurement("618970019642690137449562111.5"), proof=True)
         Traceback (most recent call last):
         ...
-        NotImplementedError: a primality proof above 3.3e24 is not implemented: n passes BPSW, which is not a proof (call is_prime with proof=False)
+        TypeError: unable to coerce <class 'decimal.Decimal'> to an integer
+        sage: n = 174 * next_prime(2^100) * next_prime(2^101) + 1; is_prime(n)
+        True
+        sage: is_prime(n, proof=True)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does not factor far enough here, or no witness was found, for Pocklington's criterion (call is_prime with proof=False)
     """
+    if any(c.__name__ == "Decimal" and c.__module__ in ("decimal", "_decimal", "_pydecimal") for c in type(n).__mro__):
+        # (Sage's: a Decimal, or an instance of a subclass, is no integer,
+        # integral or not; int() would truncate one)
+        raise TypeError("unable to coerce <class 'decimal.Decimal'> to an integer")
     if isinstance(n, _Fraction):
         import warnings
         warnings.warn("Testing primality in Rational Field, which is a field, hence the result will always be False. To test whether n is a prime integer, use is_prime(ZZ(n)) or ZZ(n).is_prime(). Using n.is_prime() instead will silence this warning.", UserWarning)
@@ -2171,8 +2449,75 @@ def is_prime(n, proof=None):
     if not (_sprp(n, 2) and _lucas_prp(n)):
         return False
     if proof:
-        raise NotImplementedError("a primality proof above 3.3e24 is not implemented: n passes BPSW, which is not a proof (call is_prime with proof=False)")
+        r = _pocklington(n)
+        if r is None:
+            raise NotImplementedError("a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does "
+                                      "not factor far enough here, or no witness was found, for Pocklington's criterion (call is_prime with proof=False)")
+        return r
     return True
+
+
+# (the cofactor of n - 1, past the primes below 2^16, that _pocklington factors in full: 192 bits take about a second)
+_POCKLINGTON_FACTOR_BITS = 192
+
+
+def _pocklington(n):
+    """A primality proof of n (above 3.3e24, passing BPSW) by Pocklington's
+    criterion (H. C. Pocklington, 1914; Brillhart, Lehmer
+    and Selfridge, Math. Comp. 29 (1975) 620-647, Theorem 4): if F divides
+    n - 1, F^2 > n, and for each prime q dividing F some a has a^(n-1) = 1 and
+    gcd(a^((n-1)/q) - 1, n) = 1 (mod n), then n is prime.  F is n - 1's part
+    over the primes below 2^16, times its cofactor's prime factors when the
+    cofactor has at most _POCKLINGTON_FACTOR_BITS bits (or is a probable
+    prime), each of them proved in turn; the criterion is applied to the part
+    of F whose primes have a witness among the primes below 100, largest
+    first.  True: proved prime; False: a witness a^(n-1) != 1 shows n
+    composite; None: n - 1 did not factor far enough, or no witnesses were
+    found for enough of it."""
+    m = n - 1
+    # (F's primes, each with its exponent in F)
+    F, R, qs = 1, m, {}
+    for p in prime_range(1 << 16):
+        if R % p == 0:
+            e = 0
+            while R % p == 0:
+                R //= p
+                e += 1
+            qs[p] = e
+            F *= p ** e
+    if R > 1 and F * F <= n:
+        if R.bit_length() <= _POCKLINGTON_FACTOR_BITS:
+            parts = [int(q) for q, _ in factor(R, proof=False)]
+        else:
+            parts = [R] if is_prime(R, proof=False) else []
+        for q in parts:
+            try:
+                proved = is_prime(q, proof=True)
+            except NotImplementedError:
+                proved = False
+            if proved:
+                # (the exponent by division, not as the factorization reports it)
+                e = 0
+                while R % q == 0:
+                    R //= q
+                    e += 1
+                qs[q] = e
+                F *= q ** e
+    if F * F <= n:
+        return None
+    # (a witness for each prime of F, largest first; only the primes whose
+    # witnesses were found count, and enough of them for G^2 > n prove n)
+    G = 1
+    for q in sorted(qs, reverse=True):
+        for a in _SMALL:
+            if pow(a, m, n) != 1:
+                return False
+            if _math.gcd(pow(a, m // q, n) - 1, n) == 1:
+                G *= q ** qs[q]
+                break
+        if G * G > n:
+            return True
+    return None
 
 
 def next_prime(n, proof=None):
@@ -2392,13 +2737,13 @@ def _padic_left(a, b):
     return None
 
 
-def _rational_cmp(name, op):
+def _padic_rational_cmp(name, op):
     # a rational on the left of a p-adic comparison: Sage answers by the
     # operand order at unequal precisions, so the p-adic is asked with the
     # rational first (in pyjs an Integer is Python's int, and stays
     # reflected until it is a type of its own: design/integer.md, M1b;
     # CPython's Integer asks the same way, _sage_lang)
-    base = getattr(_Fraction, name)
+    base = getattr(Rational, name)
 
     def f(self, b):
         c = _padic_left(self, b)
@@ -2411,7 +2756,7 @@ def _rational_cmp(name, op):
 
 import operator as _op_cmp
 for _n, _o in (("__lt__", _op_cmp.lt), ("__le__", _op_cmp.le), ("__gt__", _op_cmp.gt), ("__ge__", _op_cmp.ge)):
-    setattr(Rational, _n, _rational_cmp(_n, _o))
+    setattr(Rational, _n, _padic_rational_cmp(_n, _o))
 del _n, _o
 
 class Primes:
@@ -2476,8 +2821,46 @@ def prime_pi(x):
 
         sage: prime_pi(100), prime_pi(10^6)
         (25, 78498)
+        sage: prime_pi(10^12)
+        37607912018
+        sage: [prime_pi(n) for n in (0, 1, 2, 999, 1000, 1001, 7919, 7920, 1000.5)]
+        [0, 0, 1, 168, 168, 168, 1000, 1000, 168]
+        sage: prime_pi(10^14)  # long time
+        3204941750802
     """
-    return len(prime_range(int(x) + 1))
+    n = int(x)
+    # (from _PRIME_PI_ENGINE_MIN to 10^16: engine/primes prime_pi.rs, the
+    # Meissel-Lehmer-Lagarias-Miller-Odlyzko count, polling Stop, when its
+    # sieve and tables fit the prime sieve's share of the heap; otherwise,
+    # below, and past its range, the sieve, with its own admission: the
+    # route never refuses what the sieve answers)
+    if _PRIME_PI_ENGINE_MIN <= n <= _PRIME_PI_ENGINE_MAX and _prime_pi_engine_bytes(n) <= _prime_cells():
+        from _sagebrush_lib._engine import call
+        return int(call("prime_pi", x=str(n)))
+    return len(prime_range(n + 1))
+
+
+# (prime_pi's engine range: from 1000, where the engine is already 2.5x the
+# sieve (audit engine-bypass-A #3), to the engine's 10^16)
+_PRIME_PI_ENGINE_MIN, _PRIME_PI_ENGINE_MAX = 1000, 10**16
+
+
+def _prime_pi_engine_bytes(n):
+    """An upper bound for the memory engine/primes prime_pi(n) holds: the
+    sieve (a bit per odd number) and the u32 primes up to m = max(sqrt n, y)
+    (at most 1.26 m / log m of them, Rosser and Schoenfeld), the Moebius and
+    least-prime-factor tables up to y (5 bytes each), and a segment, with
+    y = alpha n^(1/3) as prime_pi.rs chooses it."""
+    r = _math.isqrt(n)
+    c = round(n ** (1 / 3))
+    while c ** 3 > n:
+        c -= 1
+    while (c + 1) ** 3 <= n:
+        c += 1
+    alpha = max(_math.log10(n) ** 2 / 24, 1.0)
+    y = min(max(int(alpha * c), c), r)
+    m = max(r, y)
+    return m // 16 + 4 * (int(1.26 * m / _math.log(m)) + 1) + 5 * (y + 1) + (1 << 21)
 
 
 # (Sage's prime_pi.plot, from a lazy module)
@@ -2717,7 +3100,35 @@ def sigma(n, k=1):
 
         sage: sigma(28), sigma(10, 2), sigma(10, 0)
         (56, 130, 4)
+        sage: sigma(factorial(20)), sigma(factorial(20), 0), sigma(-12, 2)
+        (13891399238731734720, 41040, 210)
     """
+    # (an integer n != 0 and an integer k >= 0, the package's Integer and
+    # bool included: the product over n's prime powers p^e of
+    # 1 + q + ... + q^e with q = p^k, not the sum over every divisor; sigma(20!)
+    # has 41040 divisors.  Each factor is t + (t - 1)/(q - 1) with t = q^e, so
+    # nothing larger than the result is formed: q^(e+1) could pass the integer
+    # limit where the result doesn't, sigma(2, 2^29).  n == 0 with an integer
+    # k raises as Sage does.  Any other input takes the sum as before)
+    if isinstance(n, (int, float)) and isinstance(k, int):
+        try:
+            m = int(n)
+        except (ValueError, OverflowError):
+            m = None
+        if m is not None and m == n:
+            if m == 0:
+                # (Sage factors n: its error, not divisors' "n must be nonzero")
+                raise ArithmeticError("factorization of 0 is not defined")
+            if k >= 0:
+                r = 1
+                for p, e in factor(abs(m)):
+                    if k == 0:
+                        r *= e + 1
+                    else:
+                        q = p ** k
+                        t = q ** e
+                        r *= t + (t - 1) // (q - 1)
+                return r
     return sum(d ** k for d in divisors(n))
 
 
@@ -2875,6 +3286,12 @@ def gcd(*args):
 
         sage: gcd(12, 18), gcd([12, 18, 27]), gcd(2/3, 4/9)
         (6, 3, 2/9)
+
+    Two large integers go to the engine (its half-gcd; from 2^15 bits under
+    CPython, 2^11 in the browser)::
+
+        sage: gcd(3^50000 * 2^10, 6^41300) == 2^10 * 3^41300
+        True
     """
     if len(args) == 1:
         args = tuple(args[0])
@@ -2889,6 +3306,10 @@ def gcd(*args):
             a = _Fraction(a)
             r = _Fraction(_math.gcd(r.numerator, a.numerator), _math.lcm(r.denominator, a.denominator))
         return _q(r)
+    if len(args) == 2 and _exact_int(args[0]) and _exact_int(args[1]) and _engine_size(*args, _ENGINE_GCD_MIN_BITS):
+        # (the arguments' own values, as math.gcd reads them: no __int__ or
+        # __abs__ of a subclass)
+        return int(_zz("zz_gcd", args[0], args[1])["g"], 16)
     return _math.gcd(*args)
 
 
@@ -2915,6 +3336,45 @@ def lcm(*args):
     return _math.lcm(*args)
 
 
+# Integer gcd, xgcd and inverse_mod in the engine (engine/bigint: its
+# half-gcd, dashu's Lehmer below it) once the smaller operand has this many
+# bits: the crossovers measured through the engine's JSON call (its own cost
+# included) against the pure-Python Euclid of _xgcd_int, pow(a, -1, m) and
+# math.gcd.  CPython: xgcd and inverse_mod from 2^9 bits (2^9: 105 against
+# 43 us, 43 against 36 us), gcd from 2^15 (CPython's math.gcd is C: 1.29
+# against 1.02 ms, slower at 2^14); pyjs, whose call costs more and whose
+# math.gcd is slower: xgcd and inverse_mod from 2^10, gcd from 2^11 (it ties
+# at 2^10, 4 times faster at 2^12).  Python's own math.gcd and pow stay as
+# they are.
+_PYJS = _sys0.implementation.name == "pyjs"
+_ENGINE_XGCD_MIN_BITS = 1 << (10 if _PYJS else 9)       # xgcd and inverse_mod
+_ENGINE_GCD_MIN_BITS = 1 << (11 if _PYJS else 15)
+
+
+def _exact_int(x):
+    """Whether x is exactly an int or Sage's Integer: only those take the
+    engine's route, so a subclass of int keeps the Python route, with
+    every hook of its own (its __pow__, __bool__, __abs__) as before."""
+    return type(x) is int or (_Integer is not None and type(x) is _Integer)
+
+
+def _engine_size(a, b, bits):
+    """Whether both of the ints a and b have at least `bits` bits (int's own
+    bit_length, |x|'s for a negative x: never a subclass's __abs__)."""
+    return min(int.bit_length(a), int.bit_length(b)) >= bits
+
+
+def _zz(fn, a, b):
+    """The engine's integer op fn ("zz_gcd", "zz_xgcd" or "zz_invmod") on the
+    ints a and b: its reply, every integer in hexadecimal (never decimal:
+    linear on both sides, whatever the size).  Its memory reservation
+    refused, SagebrushMemoryError (a MemoryError)."""
+    from _sagebrush_lib._engine import call
+    # (int.__index__: the ints' own values, whatever a subclass overrides)
+    a, b = int.__index__(a), int.__index__(b)
+    return call(fn, **{"a": "%x" % a, ("m" if fn == "zz_invmod" else "b"): "%x" % b})
+
+
 def _sgn(n):
     return (n > 0) - (n < 0)
 
@@ -2926,14 +3386,20 @@ def _xgcd_int(a, b):
     t = sgn(b) when a = 0 or |a| = 2g)."""
     if a == 0 and b == 0:
         return (0, 0, 0)
-    x0, x1, y0, y1 = 1, 0, 0, 1
-    u, v = a, b
-    while v:
-        q = u // v
-        u, v = v, u - q * v
-        x0, x1 = x1, x0 - q * x1
-        y0, y1 = y1, y0 - q * y1
-    g, s = abs(u), (x0 if u > 0 else -x0)
+    if _engine_size(a, b, _ENGINE_XGCD_MIN_BITS):
+        # (the engine's half-gcd: Euclid's cofactors, normalized below as
+        # the loop's are)
+        r = _zz("zz_xgcd", a, b)
+        g, s = int(r["g"], 16), int(r["s"], 16)
+    else:
+        x0, x1, y0, y1 = 1, 0, 0, 1
+        u, v = a, b
+        while v:
+            q = u // v
+            u, v = v, u - q * v
+            x0, x1 = x1, x0 - q * x1
+            y0, y1 = y1, y0 - q * y1
+        g, s = abs(u), (x0 if u > 0 else -x0)
     if abs(a) == abs(b) or a == 0:
         return (g, 0, _sgn(b))
     if b == 0 or abs(b) == 2 * g:
@@ -2959,6 +3425,15 @@ def xgcd(a, b=None):
         ((2, -9, 47), (1/3, 1, 0))
         sage: xgcd([30, 42, 70]), xgcd([12, 18]), xgcd([6])
         ((2, 36, -24, -1), (6, -1, 1), (6, 1))
+
+    Large integers (from 2^9 bits of the smaller one under CPython, 2^10
+    in the browser) go to the engine (its half-gcd), with the same
+    cofactors::
+
+        sage: g, s, t = xgcd(3^700, 2^1200 + 1); g, s % 10^9, t % 10^9
+        (1, 443480982, 105071947)
+        sage: g, s, t = xgcd(-3^700 * 5^9, (2^1200 + 1) * 5^9); g, s % 10^9, t % 10^9
+        (1953125, 556519018, 105071947)
     """
     if b is None:
         v = list(a)
@@ -3202,10 +3677,24 @@ def inverse_mod(a, m):
 
         sage: inverse_mod(3, -7), inverse_mod(5, -1)
         (5, 0)
+
+    For large integers (from 2^9 bits of the smaller of a and m under
+    CPython, 2^10 in the browser), the engine's::
+
+        sage: inverse_mod(3^700, 2^1200 + 1) % 10^9
+        443480982
     """
     if isinstance(a, int) and isinstance(m, int):
         if abs(m) == 1:
             return 0
+        if _exact_int(a) and _exact_int(m) and m != 0 and _engine_size(a, m, _ENGINE_XGCD_MIN_BITS):
+            x = _zz("zz_invmod", a, abs(m))["inv"]
+            if x is None:
+                raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m))
+            # (the type pow(a, -1, |m|) gives: an Integer for an Integer a,
+            # whose __pow__ wraps its result, else int)
+            x = int(x, 16)
+            return _Integer(x) if type(a) is not int else x
         try:
             return pow(a, -1, abs(m))
         except ValueError:
@@ -3385,11 +3874,54 @@ def binomial(n, k):
         sage: binomial(10, 3), binomial(-3, 2), binomial(1/2, 2)
         (120, 6, -1/8)
     """
+    from _sage_ff import IntegerMod, FiniteFieldElement
+    if isinstance(n, (IntegerMod, FiniteFieldElement)):
+        raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
-    if isinstance(n, int) and n >= 0 and k >= 0:
-        return _math.comb(n, k)
+    if isinstance(n, int) and type(n) not in (int, _Integer):
+        # (a Python int subclass, bool: an int with a Python k, an int, float
+        # or text, else an Integer, as Sage's binomial(True, -1),
+        # binomial(True, '2') and binomial(True, Integer(-1)), binomial(True,
+        # RR(2)); RR and RDF elements are float subclasses, told from a
+        # Python one, whatever its name or methods, by their classes)
+        from _sage_rdf import RealDoubleElement
+        from _sage_real import RealNumberMP
+        sage_real = isinstance(k, (RealNumber, RealDoubleElement, RealNumberMP))
+        python_k = (isinstance(k, int) and type(k) is not _Integer) or isinstance(k, str) or (isinstance(k, float) and not sage_real)
+        kind = type(n)
+        n = int(n) if python_k else Integer(n)
+        if sage_real:
+            # (a fractional real k whose complement n - k rounds to an
+            # integer: the result in n's own type, as Sage's binomial(True,
+            # RR(2^-54)) is True and binomial(True, RR(-1 - 2^-52)) False)
+            # (0 < |k| < 1 is fractional without its exact rational, which
+            # is refused past an exponent limit: binomial(True, RR(2)^-2097152)
+            # is True; a |k| >= 1 past that limit is an integer)
+            fractional = False
+            if k == k and abs(k) != float("inf"):
+                if abs(k) < 1:
+                    fractional = k != 0
+                else:
+                    try:
+                        kq = _Fraction(k.exact_rational()) if callable(getattr(k, "exact_rational", None)) else _Fraction(k)
+                        fractional = kq.denominator != 1
+                    except (TypeError, ValueError, OverflowError, NotImplementedError):
+                        pass
+            if fractional:
+                return kind(_binom_general(n, k))
+    # (integer text for k reaches _binom_general's int(k), as Sage's
+    # binomial(3, '2') is 3; a real n refuses text there)
+    if isinstance(n, int) and isinstance(k, int) and n >= 0 and k >= 0:
+        return _int_kind(n, k)(_math.comb(n, k))
     return _binom_general(n, k)
+
+
+def _int_kind(n, k=None):
+    """The type of an integer result from an integer n and k: Python ints
+    give an int, an Integer n or k an Integer, as Sage's binomial(int(5),
+    Integer(2)) is Integer(10) (#4673)."""
+    return int if type(n) is int and type(k) is not _Integer else Integer
 
 
 def _symbolic(a):
@@ -3403,14 +3935,205 @@ def _symbolic_fun(name, *args):
     return Expression(_call("fun", name, *[_expr(a)._s for a in args])[0])
 
 
+def _comb_bits(N, m):
+    """An upper bound on the bits of binomial(N, m), 0 <= m <= N: from
+    binomial(N, m) <= (e N / m)^m, and a margin."""
+    if m == 0:
+        return 64
+    return int(m * (_math.log2(N) - _math.log2(m) + 1.4427)) + 128
+
+
+def _real_of(one, v):
+    # (an exact integer in n's field: a float or RDF past its range is an
+    # infinity, as Sage's)
+    try:
+        return one * v
+    except OverflowError:
+        return one * (float("inf") if v > 0 else float("-inf"))
+
+
 def _binom_general(n, k):
+    # (k as given, for the result's type: k is made an int below)
+    k0 = k
+    # (a residue or a finite-field element is refused, as Sage refuses it
+    # in its symbolic binomial; a real n keeps a real result, even at k = 0:
+    # binomial(0.5, 0) is 1.00000000000000, B71-F25/F26)
+    par = getattr(n, "parent", None)
+    if callable(par) and not _real_kind(n):
+        ch = getattr(par(), "characteristic", None)
+        if callable(ch) and ch() > 0:
+            raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
+    if isinstance(k, bytearray):
+        # (a bytearray is no integer, as Sage's binomial(5, bytearray(b'2')))
+        raise TypeError("unable to convert %r to an integer" % (k,))
+    if isinstance(k, bytes):
+        # (bytes as their text, as Sage's Integer reads them: binomial(5,
+        # b'0x2') is 10)
+        k = k.decode("ascii", "replace")
+    if isinstance(k, str):
+        # (integer text is its integer, read as Integer reads it, with an
+        # integer n: Sage's binomial(3, '0x2') is 3; with a real or rational
+        # n, and other text, Sage's TypeError)
+        try:
+            if not isinstance(n, int):
+                raise TypeError
+            k = _int_value(k)
+        except (TypeError, ValueError):
+            raise TypeError("cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring") from None
+    if _real_kind(n):
+        # (a real n: either k or n - k must be an integer, as Sage's
+        # binomial(0.5, 1.5) is binomial(0.5, -1) = 0; an infinite n is
+        # refused, B71-F25)
+        par = getattr(n, "parent", None)
+        one = par()(1) if callable(par) else 1.0
+        if n in (float("inf"), float("-inf")):
+            raise ValueError("cannot convert NaN or infinity to Pari float")
+        if _real_kind(k) and (k != k or k in (float("inf"), float("-inf"))):
+            # (an infinite or NaN real k: Sage's TypeError when both are RR's,
+            # else int()'s error, an RDF's or float's infinity OverflowError
+            # and NaN ValueError, as Sage's binomial(RealField(80)(5), RDF('inf')))
+            if _real_kind(n) == "rr" and _real_kind(k) == "rr":
+                raise TypeError("either m or x-m must be an integer")
+            int(float(k))
+        # (k's exact value: a RealField(80) k too, as Sage's binomial(RR(5),
+        # RealField(80)(2)) is 10.0000000000000)
+        kq = _Fraction(k.exact_rational()) if callable(getattr(k, "exact_rational", None)) else _Fraction(k)
+        if kq.denominator != 1:
+            # (the complement d = n - k, in n's field: binomial(n, d); with
+            # e = n - d integral too, the shorter product of the two, as
+            # Sage: binomial(RealField(8)(2048), 1/2) is binomial(n, n) = 1)
+            d = n - k
+            if d != d or d != int(d):
+                raise TypeError("either m or x-m must be an integer")
+            e = n - d
+            k = int(e) if e == e and e == int(e) and 0 <= int(e) < int(d) else int(d)
+        k = int(k)
+        if k < 0:
+            return one - one
+        # (k = 0: one of n's field, a NaN n too, as Sage's binomial(NaN, 0))
+        if n == n and n == int(n):
+            # (an integral n, as Sage: a factor n - i is 0 when 0 <= n < k;
+            # then k past an unsigned long is Sage's OverflowError; the
+            # shorter product n - k when that is shorter; for n < 0 the sign
+            # times binomial(k - n - 1, -n - 1), exactly: binomial(RDF(2^24
+            # + 1), 2^24 + 1) is 1.0, binomial(RR(2), 2^24 + 1) is 0 and
+            # binomial(RR(-2), 2^25) is 2^25 + 1)
+            ni = int(n)
+            if 0 <= ni < k:
+                return one - one
+            exact, reflection = None, False
+            if 0 <= ni - k < k:
+                k = ni - k
+            if k >= 1 << 64:
+                # (after the shorter product: binomial(RR(2)^64, 2^64) is 1)
+                raise OverflowError("m must fit in an unsigned long")
+            if ni < 0 and -ni - 1 < k:
+                exact, reflection = (k - ni - 1, -ni - 1, (-1) ** (k & 1)), True
+            if exact is None and 0 <= k <= ni:
+                # (from the exact integer, rounded once into n's field: the
+                # product's intermediates overflow or round, binomial(RDF(400),
+                # 235) is 2.2160491725671934e+116 and binomial(RealField(4)(11),
+                # 7) is 320, as Sage's)
+                exact = (ni, k, 1)
+            if exact is not None:
+                N, m, sign = exact
+                bits = _comb_bits(N, m)
+                # (the exact integer admitted against a quarter of the
+                # memory figure before it is made, and bounded by work: one
+                # comb() past about 2^20 bits takes seconds to minutes in a
+                # single call, deaf to Stop)
+                import _capacity
+                limit = _capacity.heap_figure() // 4
+                if bits // 8 > limit:
+                    import _memguard
+                    raise _memguard.memory_guard("binomial(%d, %d)" % (N, m), bits // 8, limit, "one number")
+                if bits <= 1 << 20:
+                    return _real_of(one, sign * _math.comb(N, m))
+                if reflection:
+                    raise NotImplementedError("binomial(n, k) with n = %s and k = %d is not available in Sagebrush yet (its exact value has about %d bits)" % (n, k, bits))
+        if k > 1 << 24:
+            # (a product of more than 2^24 factors: through RR's Gamma
+            # instead; not available for RDF's or a float n)
+            if _real_kind(n) != "rr":
+                raise NotImplementedError("binomial(n, k) with %s n and k > 2^24 is not available in Sagebrush yet (n in RR is)" % ("an RDF" if _real_kind(n) == "rdf" else "a float"))
+            return (n + 1).gamma() / ((one * (k + 1)).gamma() * (n - k + 1).gamma())
+        r = one
+        for i in range(k):
+            r = r * (n - i)
+        return r / _math.factorial(k)
+    # (an exact k; a non-integral one, of any field, through the complement
+    # n - k, as Sage's binomial(3/2, 1/2) is binomial(3/2, 1), and otherwise
+    # Sage's TypeError: binomial(3, 3/2), binomial(3, 1.5) and binomial(3,
+    # RealField(80)(1.5)) were truncated to 3)
+    if not isinstance(k, int) and isinstance(n, (int, _Fraction)) and (_real_kind(k) or type(k).__name__ in ("RealNumberMP", "_RealLiteralMP")):
+        # (a real k with an exact n: the complement as Sage takes it, d in
+        # k's field, then the shorter of d and n - d, n - d exact, and the
+        # product exact: binomial(7/2, RR(0.5)) is binomial(7/2, 3),
+        # binomial(1/3, RealField(80)(1)/3) is 1, binomial(2^53 + 1, RR(0.5))
+        # is binomial(n, 1) and binomial(39/5, RealField(4)(-1/5)) is
+        # binomial(39/5, 8))
+        import _sage_lang
+        par = getattr(k, "parent", None)
+        F = par() if callable(par) else float
+        kr = F(k)
+        finite = kr == kr and kr not in (float("inf"), float("-inf"))
+        if not finite and isinstance(kr, float) and not isinstance(kr, _sage_lang.RealNumber):
+            # (an RDF's or a float's infinity or NaN: int()'s error, as Sage's)
+            int(kr)
+        if not finite or kr != int(kr):
+            d = F(_Fraction(n)) - kr
+            if d != d or d in (float("inf"), float("-inf")) or d != int(d):
+                raise TypeError("either m or x-m must be an integer")
+            d = int(d)
+            e = _Fraction(n) - d
+            k = int(e) if e.denominator == 1 and 0 <= e < d else d
+    if not isinstance(k, int):
+        try:
+            kq = _Fraction(k.exact_rational()) if callable(getattr(k, "exact_rational", None)) else _Fraction(k)
+        except (TypeError, ValueError):
+            kq = None
+        if kq is not None and kq.denominator != 1:
+            d = _Fraction(n) - kq if isinstance(n, (int, _Fraction)) else None
+            if d is None or d.denominator != 1:
+                raise TypeError("either m or x-m must be an integer")
+            kq = d
+        k = int(k) if kq is None else int(kq)
     k = int(k)
+    # (0 and the result in n's ring: binomial(QQ(3)/2, 0) is a rational 1,
+    # binomial(3, '2') an Integer)
+    rational = isinstance(n, _Fraction) and not isinstance(n, int)
+    if k <= 0 and not rational and not isinstance(n, int):
+        # (0 and 1 in n's own ring: binomial(CC(2), 0) is a complex 1 and
+        # binomial(SR(5), 0) a symbolic one, as Sage's)
+        par = getattr(n, "parent", None)
+        value = int(k == 0)
+        if callable(par):
+            return par()(value)
+        return type(n)(value) if isinstance(n, (float, complex)) else value
     if k < 0:
-        return 0
+        return _q(_Fraction(0)) if rational else _int_kind(n, k0)(0)
+    if isinstance(n, int) and 0 <= n < k:
+        # (a factor n - i is 0, before any product or bound: a complement
+        # rounded to n + 1 or past it, as binomial(999999, RealField(16)(-1.5))
+        # and binomial(2^55 - 1, RR(-1.5)), is 0, as Sage's)
+        return _int_kind(n, k0)(0)
+    if isinstance(n, int) and n >= 0 and n - k < k:
+        # (the shorter product n - k: binomial(2^25, RR(2^25)) is 1 and
+        # binomial(2^25, RDF(2^25 - 1)) is 2^25, as Sage's, not past the
+        # 2^24-factor refusal below)
+        k = n - k
+    if k > 1 << 24 and isinstance(n, (int, _Fraction)):
+        # (a product of more than 2^24 factors, from a complement: refused,
+        # never a loop that long)
+        raise NotImplementedError("binomial(n, k) with k = %d (through n - k) is not available in Sagebrush yet" % k)
     r = 1
     for i in range(k):
         r = r * (n - i)
-    if isinstance(r, (int, _Fraction)):
+    if isinstance(n, int):
+        # (an integer n: an Integer, as Sage's binomial(3, '2') and
+        # binomial(-3, 2) are; Python ints an int, as _int_kind)
+        return _int_kind(n, k0)(r // _math.factorial(k))
+    if rational:
         return _q(_Fraction(r) / _math.factorial(k))
     return r / _math.factorial(k)
 
@@ -3474,10 +4197,15 @@ def catalan_number(n):
         sage: [catalan_number(k) for k in [1..10]]
         [1, 2, 5, 14, 42, 132, 429, 1430, 4862, 16796]
     """
-    n = int(n)
+    # (n converted as Integer(n) converts it: 1/2 and 0.5 are refused, not
+    # truncated; binomial(2n, n)/(n + 1) is -1/2 at n = -1 and 0 below, as
+    # Sage's, B71-F1/F23)
+    n = _int_value(n)
+    if n == -1:
+        return QQ(-1) / 2
     if n < 0:
-        return 0
-    return _math.comb(2 * n, n) // (n + 1)
+        return Integer(0)
+    return Integer(_math.comb(2 * n, n) // (n + 1))
 
 
 def sum(*args, **kw):
@@ -3497,6 +4225,14 @@ def sum(*args, **kw):
     return builtins.sum(*args, **kw)
 
 
+# bernoulli(n) from the engine (engine/bigint exact.rs, the table its zeta
+# values share) from this even n on: measured through the engine's JSON call
+# against the Akiyama-Tanigawa loop below (TIMING in the PR); the loop is
+# quadratic in n on numbers of n log n bits, the table's per-call cost is the
+# reply once made.
+_ENGINE_BERNOULLI_MIN = 32
+
+
 def bernoulli(n):
     """The Bernoulli number B_n (B_1 = -1/2).
 
@@ -3504,6 +4240,11 @@ def bernoulli(n):
 
         sage: [bernoulli(n) for n in range(7)]
         [1, -1/2, 1/6, 0, -1/30, 0, 1/42]
+
+    From n = 32 on, the engine's (its Bernoulli table, made once)::
+
+        sage: bernoulli(100).denominator(), bernoulli(1000).denominator()
+        (33330, 342999030)
     """
     n = int(n)
     if n < 0:
@@ -3512,6 +4253,12 @@ def bernoulli(n):
         return _q(_Fraction(-1, 2))
     if n % 2:
         return Integer(0)
+    if n >= _ENGINE_BERNOULLI_MIN:
+        # (the engine's table: Brent and Harvey's tangent numbers, made once per
+        # thread and admitted; B_n in hexadecimal, lowest terms already)
+        from _sagebrush_lib._engine import call
+        r = call("bernoulli", n=n)
+        return _q(_Fraction(int(r["num"], 16), int(r["den"], 16)))
     # Akiyama-Tanigawa (gives B_1 = +1/2; only even n reach here)
     a = [_Fraction(1, m + 1) for m in range(n + 1)]
     for m in range(n + 1):
@@ -3730,7 +4477,8 @@ def sqrt(x):
         return x.sqrt()
     if hasattr(x, "sqrt") and not isinstance(x, (int, _Fraction, _Expr)):
         return x.sqrt()
-    r = _expr(x) ** _Fraction(1, 2)
+    # (Expression.sqrt: of a relation it stays sqrt(x == 4), as Sage)
+    r = x.sqrt() if isinstance(x, _Expr) else _expr(x) ** _Fraction(1, 2)
     if not isinstance(x, _Expr):
         v = _py_number(r._s)
         if v is not None:
@@ -4374,24 +5122,37 @@ if isinstance(Integer, type):
 #   [0 1 0]  [1 0]
 #   [0 0 1], [0 1]
 #   )
-def _has_sequence(v, depth=0):
-    # (a Sage sequence, one that prints one item per line, inside lists and
-    # tuples: lib/_sage_ffmat_more.py's _Sequence marks itself)
+def _has_sequence(v, depth=0, seen=()):
+    # (a Sage sequence, one that prints one item per line, inside lists,
+    # tuples and dict values: lib/_sage_ffmat_more.py's _Sequence marks
+    # itself; a container inside itself is looked into once)
     if getattr(v, "_display_as_list", False):
         return True
-    if type(v) in (list, tuple) and depth < 8:
-        return any(_has_sequence(x, depth + 1) for x in v)
+    if type(v) in (list, tuple, dict) and depth < 8 and id(v) not in seen:
+        seen = seen + (id(v),)
+        return any(_has_sequence(x, depth + 1, seen) for x in (v.values() if type(v) is dict else v))
     return False
 
 
-def _pretty(v, indent):
-    # IPython's pretty printing, as Sage's display: a list or tuple on one
-    # line when it fits in 79 columns and its items are one line each, else
-    # one item per line, indented by the nesting depth
+def _pretty(v, indent, seen=()):
+    # IPython's pretty printing, as Sage's display: a list, tuple or dict
+    # (its keys sorted) on one line when it fits in 79 columns and its items
+    # are one line each, else one item per line, indented by the nesting
+    # depth; one inside itself as [...], (...) or {...}, as IPython shows it
     seq = getattr(v, "_display_as_list", False)
-    if seq or type(v) in (list, tuple):
-        o, c = ("(", ")") if type(v) is tuple else ("[", "]")
-        parts = [_pretty(x, indent + 1) for x in v]
+    if seq or type(v) in (list, tuple, dict):
+        o, c = ("(", ")") if type(v) is tuple else ("{", "}") if type(v) is dict else ("[", "]")
+        if id(v) in seen:
+            return o + "..." + c
+        seen = seen + (id(v),)
+        if type(v) is dict:
+            try:
+                keys = sorted(v)
+            except TypeError:
+                keys = list(v)
+            parts = ["%r: %s" % (k, _pretty(v[k], indent + 1, seen)) for k in keys]
+        else:
+            parts = [_pretty(x, indent + 1, seen) for x in v]
         tail = "," if type(v) is tuple and len(v) == 1 else ""
         flat = o + ", ".join(parts) + tail + c
         if "\n" not in flat and indent + len(flat) <= 79:

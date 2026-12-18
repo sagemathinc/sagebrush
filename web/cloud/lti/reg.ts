@@ -15,7 +15,9 @@ export const KINDS: Record<string, { capacity?: number; perMs?: number; concurre
   launch: { capacity: 600, perMs: 60_000 / 600 },
   jwks: { capacity: 1, perMs: 60_000 },
   dynreg: { concurrent: 1 },
-  // cocalc.ai calls: entitlements and amendment 1's purge and re-issue pages share it (§15.4: 60 a minute)
+  // cocalc.ai calls (§15.4: 60 a minute).  Nothing in this tree reserves it since erasure stopped calling
+  // cocalc.ai's purge-person; it stays so a stored bucket row or lease of this kind still expires and gives back
+  // (release and giveBack read KINDS[kind])
   entitlement: { capacity: 60, perMs: 1000 },
   // AGS: ≤ 10/s and ≤ 4 at once per registration, tokens and score posts alike (§15.2, §15.4)
   ags: { capacity: 10, perMs: 100, concurrent: 4 },
@@ -40,7 +42,7 @@ export class LtiReg extends DurableObject<RegEnv> {
       CREATE TABLE IF NOT EXISTS jwks (one INTEGER PRIMARY KEY CHECK (one = 1), uri TEXT NOT NULL, keys TEXT NOT NULL, fetched INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS outbound_day (day INTEGER PRIMARY KEY, n INTEGER NOT NULL);`);
-    this.map = new Mapping(this.sql, env, () => this.ridOf(), (at) => this.armAt(at), () => this.reserveOut());
+    this.map = new Mapping(this.sql, env, () => this.ridOf(), (at) => this.armAt(at));
     this.ags = new AgsReg(this.sql, env, (k) => this.reserve(k), (l) => this.commit(l), () => this.outUnit());
   }
 
@@ -119,7 +121,7 @@ export class LtiReg extends DurableObject<RegEnv> {
   }
 
   /** (tests only; off outside the test entry) */
-  testSeam(rid: string, op: Parameters<Mapping["testSeam"]>[0]): boolean {
+  testSeam(rid: string, op: Parameters<Mapping["testSeam"]>[0]): Promise<boolean> {
     this.bindRid(rid);
     return this.map.testSeam(op);
   }
@@ -144,21 +146,6 @@ export class LtiReg extends DurableObject<RegEnv> {
     this.sql.exec("INSERT INTO outbound_day (day, n) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET n = n + 1", day);
     this.sql.exec("DELETE FROM outbound_day WHERE day < ?", day - 2);
     return await fleet.get(fleet.idFromName("fleet")).reserve();
-  }
-
-  /**
-   * The entitlement envelope for one cocalc.ai call (amendment 1 r6 §4.3): the
-   * shared bucket, then the day's outbound budget, then Fleet.  All or nothing;
-   * null means no fetch is made.
-   */
-  async reserveOut(): Promise<{ release(): void } | null> {
-    const lease = this.reserve("entitlement");
-    if (!lease) return null;
-    if (!(await this.outUnit())) {
-      this.release(lease);
-      return null;
-    }
-    return { release: () => this.commit(lease) };
   }
 
   /** Tests only: set today's outbound count (to exhaust or restore the daily budget). */

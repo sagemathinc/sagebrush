@@ -1,0 +1,58 @@
+\begin{thebibliography}{10}
+
+\bibitem{n6}
+The {TeX} book and {LaTeX}: Case, 6.
+
+\bibitem{n5}
+One Author.
+\newblock Both, 5.
+
+\bibitem{n7}
+Two Authors and Second Person.
+\newblock Ends with a question?, 7.
+
+\bibitem{n13}
+String Macro.
+\newblock With @string.
+\newblock {\em My Journal}, 2000.
+
+\bibitem{n10}
+Vol Num.
+\newblock {\em Vol and Num}, volume~3 of {\em S}.
+\newblock P, 2000.
+
+\bibitem{n3}
+A.~One, B.~Two, C.~Three, et~al.
+\newblock Others, 3.
+
+\bibitem{n12}
+Pages Plus.
+\newblock Pages plus.
+\newblock {\em J}, pages~7+, 2000.
+
+\bibitem{n8}
+Sam Same.
+\newblock First, 2000.
+
+\bibitem{n9}
+Sam Same.
+\newblock Second, 2000.
+
+\bibitem{n4}
+Jean-Paul Sartre and {\'E}mile Zola.
+\newblock Accents {\'e}, 4.
+
+\bibitem{n11}
+Pages Single.
+\newblock Single page.
+\newblock {\em J}, page~7, 2000.
+
+\bibitem{n2}
+{The Big Committee}.
+\newblock Corporate, 2.
+
+\bibitem{n1}
+John von Neumann, Ludwig van Beethoven, and John Smith, Jr.
+\newblock Names, 1.
+
+\end{thebibliography}

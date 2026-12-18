@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "historical_recorder_sha256": "367c570ba2ceeb62b82a6e6874412dca2967817ee4ded19b5db5aa67c16565f7",
+  "historical_provenance_sha256": "268bb5d4b6591eca815cd0fe60bface2fc882a1a4c83b778e748b7e36a551409",
+  "current_recorder_sha256": "4b8c94a59e226f19ebf677bea757f342bb5008ba32594e0127b8b68fdd743282",
+  "policy": "provenance.json and record.generating.txt retain immutable generating bytes; current recorder integrity is separate"
+}

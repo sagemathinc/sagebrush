@@ -148,7 +148,7 @@ function account(id) {
   };
   W.genesis = async () => {
     const d = await W.device("laptop");
-    const rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+    const rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
     const ep = await W.epoch(null);
     const entry = await E.sealEntry(d.signer, E.nextBody(null, ctx, "genesis", { device: d.rec, recovery: { sign: b64(rk.sign.raw), kem: b64(rk.kem.publicRaw) }, epoch: ep.epoch }), d.sign, { recovery: rk.sign });
     const p = await W.pack(null, entry, d, [{ kind: "device", id: d.id }, { kind: "recovery", id: ctx.account }], ep.S, 0);
@@ -178,7 +178,7 @@ function account(id) {
   };
   W.recover = async (state) => {
     const nd = await W.device("new laptop");
-    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
     const ep = await W.epoch(state);
     const body = E.nextBody(state, ctx, "recover", { device: nd.rec, recovery: { sign: b64(rk2.sign.raw), kem: b64(rk2.kem.publicRaw) }, epoch: ep.epoch });
     const entry = await E.sealEntry(E.recoverySigner(ctx.account, W.rk.sign), body, W.rk.sign, { device: nd.sign, recovery: rk2.sign });
@@ -192,7 +192,7 @@ function account(id) {
    * epoch; wrappers to the new device and the new recovery key, made by the new device. */
   W.reset = async (state, opts = {}) => {
     const nd = await W.device("recovered");
-    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
     const generation = newId();
     W.nextGeneration = generation;
     const ep = await W.epoch(state);
@@ -322,7 +322,7 @@ await section("concurrency and restart", async () => {
   const k2 = await answer(await get(sA, A, "/api/sync/v1/e2e/keyring/2"));
   ok(k1again.status === 200 && k2.prev_ring === createHash("sha256").update(Buffer.from(k1again.keyring, "base64url")).digest("base64url"), "the earlier epoch's keyring is served, and the next one names its hash");
   // (replacing the recovery code: its new wrapper replaces the old key's, for the same recipient)
-  const rk2 = await E.recoveryKeys(E.newRecoverySeed(), WA.ctx.account);
+  const rk2 = await E.recoveryKeys(E.newRecoverySeed(), WA.ctx.account, WA.ctx.aud);
   const draft = E.nextBody(stA, WA.ctx, "replace-recovery", { recovery: { sign: b64(rk2.sign.raw), kem: b64(rk2.kem.publicRaw) }, pop: null });
   const pre = await E.preEntryHash(draft);
   const chg = await E.challenge(hpke, rk2.kem.publicRaw, pre);
@@ -459,7 +459,7 @@ await section("a reset: recovery at the hard bound, compacting the chain", async
   const same = async () => JSON.stringify(await seam(X, {})) === JSON.stringify(before);
   const byDevice = await W.reset(st, { signWith: bad.nd.sign, signer: bad.nd.signer });
   ok((await post(s, X, "/api/sync/v1/e2e/chain", byDevice.body)).status === 400 && (await same()), "a reset signed by a device is refused, nothing stored");
-  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account);
+  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account, W.ctx.aud);
   const byOld = await W.reset(st, { signWith: oldRk.sign });
   ok((await post(s, X, "/api/sync/v1/e2e/chain", byOld.body)).status === 400 && (await same()), "a reset under another recovery key is refused, nothing stored");
   const offBase = await W.reset(st, { body: { prev: g.next.head } });
@@ -510,7 +510,7 @@ await section("a reset never draws on the appends' bucket, and only verified res
   for (let i = 0; i < 31; i++) await post(s, V, "/api/sync/v1/e2e/chain", { ...junk.body, wrappers: [] });
   ok((await post(s, V, "/api/sync/v1/e2e/chain", junk.body)).status === 429, "(the appends' bucket is drained)");
   // (five invalid resets: refused, and they spend nothing of the reset bucket, which holds four)
-  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account);
+  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account, W.ctx.aud);
   const byOld = await W.reset(g.next, { signWith: oldRk.sign });
   for (let i = 0; i < 5; i++) ok((await post(s, V, "/api/sync/v1/e2e/chain", byOld.body)).status === 400, `(an invalid reset, refused ${i + 1})`);
   const good = await W.reset(g.next);
@@ -600,7 +600,7 @@ await section("a claimed reset's preflight: one signature check before any packa
   await until(async () => (await get(s, O, "/api/sync/v1/e2e/chain")).status === 200);
   const c0 = await seamAll(O, {});
   // (a) a claimed reset under another key: refused at the preflight, with no transition (package) check at all
-  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account);
+  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account, W.ctx.aud);
   const forged = await W.reset(g.next, { signWith: oldRk.sign });
   for (let i = 0; i < 40; i++) ok((await post(s, O, "/api/sync/v1/e2e/chain", forged.body)).status === 400, `(a claimed reset under another key, refused ${i + 1})`);
   const c1 = await seamAll(O, {});
@@ -629,7 +629,7 @@ await section("many invalid resets don't stop the next valid one", async () => {
   ok((await get(s, Q, "/api/sync/v1/e2e/chain")).status === 200, "(the store is made)");
   const g = await W.genesis();
   ok((await post(s, Q, "/api/sync/v1/e2e/chain", g.body)).status === 201, "(genesis)");
-  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account);
+  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account, W.ctx.aud);
   const forged = await W.reset(g.next, { signWith: oldRk.sign });
   for (let i = 0; i < 60; i++) await post(s, Q, "/api/sync/v1/e2e/chain", forged.body);
   const good = await W.reset(g.next);

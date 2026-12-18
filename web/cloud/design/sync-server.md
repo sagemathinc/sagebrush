@@ -28,13 +28,13 @@ This is the server side of design/workspace-files.md §7 (backup and sync) and �
 - the sign-in and session: CoCalc OAuth with PKCE, and a `__Host-` cookie stored only as its SHA-256;
 - the account hash, `sha256("sagebrush-account\n" + account_id)`, which names things without naming the account;
 - the R2 bucket, and the rules for writing to it: one object per upload, deletes through an outbox, and the purge;
-- the limits from CoCalc, and the HMAC scheme of the signed purge request.
+- the limits from CoCalc, and the HMAC scheme of the signed purge request (both since removed, Dec 2026: §6, §7.1).
 
 **What is new:**
 - one Durable Object per account and one per document;
 - the patch and batch protocol;
 - snapshots;
-- signed plan notices.
+- signed plan notices (since removed, Dec 2026: §6).
 
 ---
 
@@ -471,17 +471,15 @@ A client's `blobs/check` and `PUT` carry `x-sync-account` (the account's hash) a
 
 ## 6. Limits from cocalc.ai, and the plan notice
 
-**The limits** are sharing's call, `GET /api/v2/sagebrush/limits?account_id=…`, with one more field for sync: `{storage_bytes, max_file_bytes, private_links, sync: {enabled, version_bytes, read_bytes_per_day, retention_days, doc_fence_rows, snapshots_kept}}`. `retention_days` is optional, 90 if absent (§6.2). The last two are optional per-tier parameters, each with a default when absent (charge.ts): `doc_fence_rows` (LIMIT-PR13-1) and `snapshots_kept` (K, plan 2b r4 §5). K's default, 3, is a DEV default: the numeric K per tier is William's decision, still to come. `storage_bytes` is the one budget for sharing and sync together (§6.1). A `sync.storage_bytes` CoCalc may still send is ignored.
+**Status (Dec 2026): no plan is fetched from cocalc.ai any more.** That call went with CoCalc's sign-in mode. A plan now comes from DEV's fixed plan (`SHARE_DEV=1`, DEV's test accounts included), the interim plan (`SYNC_EMAILS` and classes), or a "local" deployment's `SYNC_PLAN`. The plan notice below is removed too (Dec 2026), with its key `LIMITS_KEY` and the admin rate limit `SYNC_ADMIN_LIMIT`. What follows describes the record every source gives, and how the fetch from cocalc.ai and the notice behaved.
+
+**The limits** were sharing's call to cocalc.ai, with one more field for sync: `{storage_bytes, max_file_bytes, private_links, sync: {enabled, version_bytes, read_bytes_per_day, retention_days, doc_fence_rows, snapshots_kept}}`. `retention_days` is optional, 90 if absent (§6.2). The last two are optional per-tier parameters, each with a default when absent (charge.ts): `doc_fence_rows` (LIMIT-PR13-1) and `snapshots_kept` (K, plan 2b r4 §5). K's default, 3, is a DEV default: the numeric K per tier is William's decision, still to come. `storage_bytes` is the one budget for sharing and sync together (§6.1). A `sync.storage_bytes` CoCalc may still send is ignored.
 - **Whether a plan includes sync** is `sync.enabled`, a boolean in CoCalc's editable membership tiers, not a constant here. By default the free tier has it off (abuse risk) and every other tier on. It is CoCalc's config; this server only reads it. CoCalc decides the numbers per membership; they are not in this repository (sagebrush/business-material-out-of-repo).
 - **They are cached in the account object for 6 hours,** not 10 minutes (§7.3). With 100,000 accounts active, that is about 5 requests a second to cocalc.ai.
 - **When the cache is old,** the limits are fetched again, and the cached value is used while the fetch runs.
 - **If CoCalc can't be reached,** the cached value is kept, however old. With nothing cached, uploads are refused and document batches are still accepted (below). An outage is never read as zero, or as no limit.
 
-**The plan notice:** `POST /api/admin/limits`, from cocalc.ai, when an account's plan changes.
-- The body is `{request_id, account_id, issued, limits}`.
-- It is signed the way the purge request is: HMAC-SHA256 over the timestamp, method, path and body, at most 5 minutes old. The key is a separate one, `LIMITS_KEY`, so a leaked limits key can't purge, and the reverse.
-- **It is applied only if `issued` is newer** than the cached value's. So a notice that is replayed, or arrives late, can never undo a newer one. A fetch also records the issue time CoCalc returns.
-- **For an account that never turned on sync,** the notice is a no-op: 200 with `{applied: false}`. Nothing is created for it.
+**The plan notice (removed, Dec 2026):** `POST /api/admin/limits` was cocalc.ai's signed notice (HMAC with its own key, `LIMITS_KEY`) when an account's plan changed, applied only if its `issued` was newer than the stored plan's. The route, the key and that newer-`issued` rule are gone: the route is not found now, and a plan changes only when the account object asks its plan source again (its cache's TTL, or enable and status). The stored plan's source is recorded as `limits_source`: new writes say `plan` for a plan source's plan; an older stored `cocalc` is read exactly as before (only `test`, `email` and `local` are ever compared).
 
 **What the limits do:**
 - **Over `storage_bytes`** (sharing and sync together, §6.1):
@@ -506,14 +504,14 @@ where only sync's document batches ever use the ceiling. Sharing, and every file
 - D1's `sync_accounts.claim_bytes` is the most sync may use. Only the account object changes it.
   - **Raise:** one conditional statement per cap. The claim grows by $\min(\text{whole chunks}, \text{cap} - \text{claim} - \text{sharing})$, where `sharing` is sharing's own SQL for the account's bytes, as long as that covers what is short. So the last part below a cap is taken in one write, never one an edit (LIMIT-97A-1). $C = \min(\text{clamp}(\text{storage\_bytes}/64,\ 4\ \text{MiB},\ 64\ \text{MiB}),\ \text{storage\_bytes})$. A file raise uses `cap = storage_bytes`; a document raise tries that first, then `storage_bytes + ceiling`.
   - **Full:** a raise refused for space isn't asked of D1 again, for that kind, for 60 s, or until the limits change. Meanwhile the refusal is `storage_full` with `retry_after`, the time left, so a client can tell "full, try again shortly" from "full". A full budget costs at most one D1 statement a minute per cap: one for files, up to two for documents (`storage_bytes`, then the ceiling). Never one an edit.
-  - **Unusable grants are given back:** a raise D1 granted, answered after new limits, installs D1's claim but no caps, and arms the alarm. So does a new limit from a notice or a fetch. The alarm gives back slack beyond $2C$, with no further request needed (CORR-BDA-1).
+  - **Unusable grants are given back:** a raise D1 granted, answered after new limits, installs D1's claim but no caps, and arms the alarm. So does a new limit from a fetch. The alarm gives back slack beyond $2C$, with no further request needed (CORR-BDA-1).
   - **After every await:** nothing D1 answered is installed unless the account is still the same generation, not deleting (CORR-97A-1). The caps aren't restored if the limits changed meanwhile, a revision counted with every new `storage_bytes` (CORR-97A-2). A queued raise reads the current limit when it runs, not the one it was queued with.
   - The raise names the account's generation and requires `state = 'active'`, so a dead or deleting generation can't raise.
 - **Sharing's check counts the whole claim:** its reservation is one INSERT with `sharing + claim + new ≤ storage_bytes`. Once documents have taken sync into the ceiling, `sharing + claim > storage_bytes` already, so sharing refuses even one byte. It is a plain integer comparison in SQLite, with no wrap and no clamp to zero.
 - **Sync's check is local:** `files + documents + held + new ≤ cap`.
   - `cap` for files is `blob_cap`: the claim as of the last time D1 found `sharing + claim ≤ storage_bytes`, lowered by every release. So files stop at `storage_bytes` even when documents hold claim in the ceiling.
   - `cap` for documents is `doc_cap`, the same, as of the last raise.
-  - A new `storage_bytes` (a fetch or a notice) sets both caps to 0, so the next write has D1 check the claim against it again. A downgrade takes effect at once.
+  - A new `storage_bytes` (a fetch) sets both caps to 0, so the next write has D1 check the claim against it again. A downgrade takes effect at once.
 - **Batches are held:**
   - a batch's body is exactly what its document's total can grow by (a resend grows it by less), so its bytes are held, `batch_holds`, from admission until the document answers;
   - at most 200 holds are open per account, as many as a document's live batches. Past that, a new batch gets `busy` with `retry_after`, so a stream of lost answers can't grow the table (LIMIT-97A-2);
@@ -550,12 +548,12 @@ William's decision (Oct 19): read-only, then deleted after a retention period, w
 - **The plan is read before sync is turned on** (CORR-445-2, and the enable change of Oct 19, from the dev smoke test).
   - `POST /api/sync/v1/enable` asks CoCalc for the plan first:
     - a plan without sync gets 403 "sync isn't available for this account", with nothing registered;
-    - CoCalc unreachable, or answering without the `sync` block, gets 503 `busy` "CoCalc can't be reached to check this account's plan; try again", with nothing registered;
+    - the plan source unable to answer, or answering without the `sync` block, gets 503 `busy` "this account's plan can't be checked right now; try again", with nothing registered (until Dec 2026 the text named CoCalc);
     - otherwise the account registers, keeping that plan.
   - An account already on refreshes its plan first, so enable answers `readonly` once the plan has ended, and `busy` while nothing is known. It never answers `active` for an account whose plan isn't known.
   - **`GET /api/sync/v1/status`** is the page's question before it shows its switch. It answers `{available, reason?, state, generation?}` and never creates or registers anything:
     - off the allowlist: `available: false`, reason `not_allowlisted`, answered by the Worker without asking the account object. The page hides its switch then; the reason is for the page's logic, not to show;
-    - an account never synced: answered from CoCalc's plan, asked and stored nowhere. The answers are `available: true` with `state: "off"`, or `available: false` with reason `plan_has_no_sync` or `cocalc_unreachable` (with `retry_after` 5000);
+    - an account never synced: answered from CoCalc's plan, asked and stored nowhere. The answers are `available: true` with `state: "off"`, or `available: false` with reason `plan_has_no_sync` or `plan_unavailable` (with `retry_after` 5000). `plan_unavailable` was `cocalc_unreachable` until Dec 2026; MIT core's own server still says `cocalc_unreachable`, so the workspace client and the remote relay treat both alike;
     - **CoCalc is asked at most once at a time per account object** (LIMIT-SYNC-STATUS-1). Concurrent statuses and an enable share one in-flight fetch. A plan CoCalc gave is kept in memory for a minute, for status only. After CoCalc couldn't answer, it isn't asked again for that account for 5 s, and an enable in that time is `busy` at once. So polling through an outage costs CoCalc one request per account per 5 s;
     - CoCalc deleted the account: reason `deleted`;
     - an account on: `available: true` with its `state` (`registering`, `active`, `readonly`, `deleting`) and `generation`.
@@ -564,7 +562,7 @@ William's decision (Oct 19): read-only, then deleted after a retention period, w
     - `used_bytes` is what that budget has in use, settled only: sharing's accounted usage (`SHARING_USED`: its holdings, its versions' manifests and its live reservations) plus sync's settled bytes (its files, with their live upload reservations, and its documents).
       - Not counted: a batch in flight (an open hold), the claim, or the caps.
       - So while a sync hold is open, it can differ from the share page's breakdown, which counts the hold; they agree once it settles.
-    - **Both known, or both `null`.** Both are `null` when no plan is known (off the allowlist, deleted, `cocalc_unreachable`), or when the read of sharing's bytes fails.
+    - **Both known, or both `null`.** Both are `null` when no plan is known (off the allowlist, deleted, `plan_unavailable`), or when the read of sharing's bytes fails.
       - In that case the limit is withheld with the usage, for that answer only. The stored plan isn't changed, and the rest of the answer is as ever.
       - The read isn't made when no plan is known.
       - A page never shows a known limit beside an unknown use: core's panel would draw that as zero used.
@@ -574,12 +572,12 @@ William's decision (Oct 19): read-only, then deleted after a retention period, w
     - **Order:** both are answered right after authentication, before the allowlist, and before any object, D1 row or purge is touched, so nothing changes.
     - **Absent** (an empty, non-JSON, or non-object body, or one without the key) is exactly the answer before this check.
     - So a confirmation bound to one account can't act for another whose session replaced the cookie meanwhile.
-  - The confirm applies the plan enable kept (fetched again only if it's old). A plan that ends in between arrives as CoCalc's notice, and makes the account `readonly` before any write. A batch or a clear checks the account again after every wait (the room for it, which may fetch the plan), before anything is held or sent. If CoCalc can't be reached at enable, the plan is fetched before the first write that needs room.
-- **When a plan stops including sync** (a notice, or a fetch, saying `sync.enabled: false`):
+  - The confirm applies the plan enable kept (fetched again only if it's old). A plan that ends in between, read at the confirm (once CoCalc's notice), makes the account `readonly` before any write. A batch or a clear checks the account again after every wait (the room for it, which may fetch the plan), before anything is held or sent. If CoCalc can't be reached at enable, the plan is fetched before the first write that needs room.
+- **When a plan stops including sync** (a fetch saying `sync.enabled: false`; once also CoCalc's notice, removed):
   - the account becomes `readonly`, and every write is refused with `readonly`;
-  - it records, once: `readonly_since`, the time CoCalc says the plan changed (the notice's `issued`, never later than now); the time sync learned of it; and **the deadline, fixed then** (CORR-445-1):
+  - it records, once: `readonly_since`, the time the plan says it changed (its `issued`, else when it was read; never later than now); the time sync learned of it; and **the deadline, fixed then** (CORR-445-1):
     $$\text{purge\_after} = \max(\text{readonly\_since} + \text{retention\_days},\ \text{received} + 14\ \text{days})$$
-    CoCalc's time is authoritative, but a late notice never deletes without warning: there are always 14 days for the two emails (the coordinator's rule, Oct 19). Later limits, a longer or omitted `retention_days` included, never move it;
+    The plan's time is authoritative, but a late one never deletes without warning: there are always 14 days for the two emails (the coordinator's rule, Oct 19). Later limits, a longer or omitted `retention_days` included, never move it;
   - its sockets are told, with the deadline.
 - **Renewed before the deadline** (`sync.enabled: true` again, judged against the stored deadline, not one recomputed from the new plan): the clock is cleared, and the account is `active` again. A renewal at or after the deadline doesn't stop the deletion.
 - **At `readonly_since + retention_days`,** plus a delay of 0 to an hour fixed per account by its hash (never before the deadline), the account object's alarm, armed for that time, runs the same purge as "Delete my synced data", with the same steps, fences and D1 record.
@@ -588,12 +586,9 @@ William's decision (Oct 19): read-only, then deleted after a retention period, w
 - **Every purge step is bounded** (LIMIT-445-1): at most 200 expired reservations, 500 holdings and 1,000 pins a step, as well as the existing 50 documents, 500 outbox keys and 1,000 listed R2 keys.
   - A step that stops at a full page runs again after 250 ms at the least, so one account's purge makes at most 4 steps a second: 800 reservations, 2,000 holdings or 4,000 pins a second (a reviewer, the coordinator's pace).
   - Otherwise the alarm waits its usual 30 s.
-- **Late and repeated notices:** limits apply only if newer than those held (`issued`). So a repeated notice never resets the clock (`readonly_since` is set once), and a late one never ends it.
+- **Repeated plans:** a plan without sync read again never resets the clock (`readonly_since` is set once). (The rule that a late notice, by its older `issued`, never ended it went with CoCalc's notice, Dec 2026.)
 - **What the person sees:** `/api/share/me` has `sync_retention: {state, readonly_since, purge_after}`, and the Sync panel says it (the help line in web/drafts/faq-sync.md). The FAQ entry is drafted there too, unpublished until sync opens beyond its test accounts.
-- **Emails are CoCalc's** (it has the address and the mail system). This server sends none. The hook:
-  - `GET /api/admin/sync-retention/<account_id>`, signed with LIMITS_KEY, answers `{state, readonly_since, purge_after, now}`. `purge_after` is the stored deadline above. A 404 means the account holds no synced data now: it never synced, or it was purged (a tombstone);
-  - after sending the notice that ends a plan's sync, CoCalc reads it, sends the first email with `purge_after`'s date, and schedules a second for about 14 days before `purge_after`;
-  - before sending each, it asks again, and sends nothing if `readonly_since` is null (renewed) or the state is no longer `readonly`.
+- **Emails:** this server sends none. **Removed (Dec 2026):** CoCalc's signed question, `GET /api/admin/sync-retention/<account_id>` (signed with LIMITS_KEY, answering `{state, readonly_since, purge_after, now}`), from which CoCalc sent its two emails. The route is not found now; `/api/share/me`'s `sync_retention` above is what remains.
 
 ## 7. Deleting
 
@@ -603,8 +598,8 @@ William's decision (Oct 19): read-only, then deleted after a retention period, w
 | **Old versions of a data file** | only the person | Their blobs lose a reference. |
 | **A document's history** ("Clear history") | only the person | The epoch (§4). |
 | **"Delete my synced data"** | the person, from the Sync panel, with a confirmation | The account object goes through the steps below. Sharing's data and the session stay. |
-| **Deleting the CoCalc account** | CoCalc's signed purge (sharing.md) | Sharing's purge, and in the same purge record, the account object's purge. Then the tombstone, as now. |
-| **An operators' sync reset** (the exact-only cutover) | the operators: `POST /api/admin/sync-reset {"account_id", "generation"}`, signed with PURGE_KEY over its own path (as the purge is signed), one account a call | Exactly "Delete my synced data" for that account and generation (purge kind `self`): sharing's data and the sessions stay, and the account is not marked deleted, so turning sync on again starts empty, as the next generation. It is answered by sync alone, never by sharing's purge. Another generation: 409 `stale`, nothing deleted. An account CoCalc's purge deleted: 409 `deleted`. Nothing synced of that generation: 404 `unknown_account`, nothing written. Already done: 200 `purged`. It logs the account id and the outcome. Never use CoCalc's purge (`/api/admin/purge`) for a reset: it deletes the shared data and leaves the account deleted for good. |
+| ~~**Deleting the CoCalc account**~~ | **Removed (Dec 2026):** CoCalc's signed purge, `POST /api/admin/purge` (PURGE_KEY; sharing.md) | It ran sharing's purge and the account object's purge (kind `admin`). The route is not found now. An account object already in that state (kind `admin`, `deleted`) still finishes and stays deleted (§7.1). |
+| ~~**An operators' sync reset**~~ | **Removed (Dec 2026):** `POST /api/admin/sync-reset`, signed with PURGE_KEY | It ran exactly "Delete my synced data" (purge kind `self`) for one account and generation. The route is not found now. |
 
 **A document object deletes itself in two phases** (stage 2b-5, plan 2b r4 §2.5):
 1. Its owner's account object marks the `docs` row deleting (`deleted`), in a transaction of its own, before it first calls the document's `purge({expires})`. A deleting row refuses every forward to that document.
@@ -641,7 +636,7 @@ Turning sync on, and both kinds of deletion, are each decided in one transaction
 | **Turn sync on** | No account (or a tombstone): `generation = retired + 1`, `state = registering`, which takes nothing (no socket, op, batch or upload). Registering or on: answers its own generation. Deleting: refused, 409 `deleting`. | The row is upserted to `(generation, active)` only if its generation is lower: the row only moves forward. Then it is read back. If the read shows this generation active, the Worker calls `confirm(generation)`. |
 | **`confirm(g)`** | Registering at `g`: now `active`. Already active at `g`: unchanged. `g ≤ retired`: refused as `retired`. Any other generation, or deleting: refused. | If refused as `retired`: that generation's row, if active, is marked purged. No storage can hold it again. |
 | **Delete my synced data** `(g)` | At `g`, registering or on: `deleting`, and its sockets close. Already deleting: joins. Another generation: `stale`, nothing changes. No account: `none`. | `deleting`: the row of `g`, unless it is already purged. |
-| **CoCalc's purge** | First, in its own transaction, the object is marked `deleted`, for good, whether or not it has storage (CORR-B92-1). Then whatever generation is held goes, as above. No account: `none`, with `retired`. | `deleting`: as above, under CoCalc's request id. `none`: every row of a generation `≤ retired` that isn't purged yet is marked purged. |
+| **CoCalc's purge** (kind `admin`; its route removed Dec 2026: nothing starts one now, and an object already in it finishes as here) | First, in its own transaction, the object is marked `deleted`, for good, whether or not it has storage (CORR-B92-1). Then whatever generation is held goes, as above. No account: `none`, with `retired`. | `deleting`: as above, under CoCalc's request id. `none`: every row of a generation `≤ retired` that isn't purged yet is marked purged. |
 | **The purge finishes** (alarm) | Everything is dropped. In the same transaction, the tombstone keeps `retired = max(retired, g)`, `deleted` if it was set, and one D1 record still to write. That record replaces any earlier one not yet written, so the tombstone is three rows at most, however many purges D1 missed (LIMIT-B92-1). | One D1 batch: the row of `g` is marked purged with its counts and request id, whatever its state; the row of any older generation, all retired, that isn't purged yet is marked purged, keeping the request id its deletion wrote. For CoCalc's purge, the same batch completes every receipt of that account still `deleting` (below). A `none` answer to CoCalc's purge completes its receipt at once. If D1 fails, or isn't bound at all (LIMIT-BF3-1), the record waits a capped exponential backoff with jitter (1 to 10 minutes, ×0.5-1), and the alarm is armed for that. Each alarm makes one D1 call at most (LIMIT-B92-2). |
 
 **Why this is enough.** Every D1 write names one generation, or the generations up to `retired`, and the object has already decided that generation's fate:
@@ -653,14 +648,14 @@ Turning sync on, and both kinds of deletion, are each decided in one transaction
 - two enables at once (both get the same generation; the second confirm is a no-op);
 - an enable during a deletion (refused by the object, with no generation made in it or in D1: a reviewer's 02C trace);
 - a registration held before D1, then a deletion of it, then the registration resumes (refused as retired; the row it made is marked purged);
-- a registration held before D1, CoCalc's purge, then the registration resumed during the purge (refused, `deleting`) and again after it (D1 stays purged);
+- a registration held before D1, a deletion of it ("Delete my synced data"; until Dec 2026, CoCalc's purge), then the registration resumed during the deletion (refused, `deleting`) and again after it (D1 stays purged);
 - a registration of an older generation resumed after newer ones (D1's row doesn't move back; refused);
 - a late `confirm` of every retired generation, after one or two cycles; and a `confirm` of a generation never made, or naming another account;
 - a deletion naming an older generation, a newer one, or none (stale, stale, 400);
 - a purge whose D1 record fails, then sync turned on again (the record, written later from the alarm, touches only its own row), or nothing more happening (the alarm stays armed through failed retries, and the record is written later);
 - two purges' records pending at once, the second for a generation that never reached D1 (both kept, each written for its own row);
-- CoCalc's purge of an account with no storage, with a stray row left active (marked purged, under CoCalc's request id);
-- an enable and an upload arriving after CoCalc's purge of an account that never synced, and a late enable or confirm after CoCalc's purge of one with storage (all refused, a reviewer's probe of CORR-B92-1);
+- a deletion of an account with no storage, with a stray row left active (marked purged, under that request's id; until Dec 2026 shown with CoCalc's purge);
+- an enable and an upload arriving after an admin purge (made through the account object's RPC since CoCalc's route was removed) of an account that never synced, and a late enable or confirm after one of an account with storage (all refused, a reviewer's probe of CORR-B92-1);
 - six cycles while D1's records fail (the tombstone stays at two rows); retries backing off with jitter up to the cap, one D1 call each, then recovering (LIMIT-B92-1/2).
 
 Staged with D1 answers held at the Worker (test gates, after a reviewer's staging):
@@ -671,7 +666,7 @@ Staged with D1 answers held at the Worker (test gates, after a reviewer's stagin
 By reasoning only:
 - the Worker stopping between any two of its steps. Before D1: the object stays registering, and the next enable goes on from there. Between the upsert and `confirm`: a row is left active for a generation the object may have retired. Nothing is wrong with it: the daily job asks the object, which knows no keys, and the next enable or CoCalc purge moves the row on.
 
-**CoCalc's status: the receipt, then the account object** (CORR-BF3-1, CORR-1C2-1, CORR-5D0-1).
+**Removed (Dec 2026): CoCalc's status, the receipt, then the account object** (CORR-BF3-1, CORR-1C2-1, CORR-5D0-1). CoCalc's signed purge and its status call (`GET /api/admin/sync-purge/...`) are gone: no request id is bound and no receipt is written any more, and the routes are not found. Receipts already in `sync_admin_requests` are still pruned by the daily job (below), and one whose admin purge is still running in its account object is still completed when that purge's record lands. The rest of this subsection is how it worked:
 - Each CoCalc purge request gets its own row in `sync_admin_requests`, keyed by its request id.
 - **The request id is bound to its account before any account object is asked** (CORR-E9C-1, LIMIT-5DC-1).
   - The binding is the purge's own record, sharing's `purges` row: made at most once for the id (`ON CONFLICT DO NOTHING`), and checked against the account. Sharing's part of the same request makes that row anyway, and a pending one is finished by sharing's scheduled job whatever becomes of the request.
@@ -692,9 +687,9 @@ By reasoning only:
   - an account that never synced (the object answers `none`, nothing retired) gets no receipt. Its status, from the object, is `never_synced`. Neither does a purge whose object can't be reached;
   - CoCalc's purge fences an account for good. So the table never holds more than $8A$ receipts, where $A$ is the number of accounts that ever had sync state, whatever the rate of requests, and whatever point a Worker stops at;
   - 30 days after finishing, a receipt is pruned.
-- **The prune keeps up:** each kind (finished, never finished) uses its own partial index, a page of 1,000 at a time, until none is left or 10 pages are done. That is 10,000 a run for each kind, so any backlog, at most $8A$, drains in $\lceil 8A / 10{,}000 \rceil$ runs. The prune makes at most 20 calls, inside the run's 400-call budget.
+- **The prune keeps up** (still running, for the receipts already stored): each kind (finished, never finished) uses its own partial index, a page of 1,000 at a time, until none is left or 10 pages are done. That is 10,000 a run for each kind, so any backlog, at most $8A$, drains in $\lceil 8A / 10{,}000 \rceil$ runs. The prune makes at most 20 calls, inside the run's 400-call budget.
 
-**An account CoCalc deleted stays deleted** (CORR-B92-1). Deleting a session doesn't stop a request that already read it: an enable or an upload past its session check can arrive at the account object after the purge. So CoCalc's purge marks the object `deleted` first, in a transaction of its own, even when it holds nothing, and the tombstone keeps the mark. From then on `enable` and `confirm` are refused, and nothing else can make storage. CoCalc never reuses an account id, so the mark is permanent and costs one row.
+**An account CoCalc deleted stays deleted** (CORR-B92-1; the purge that made one is removed, Dec 2026, and an object already marked stays so). Deleting a session doesn't stop a request that already read it: an enable or an upload past its session check can arrive at the account object after the purge. So CoCalc's purge marks the object `deleted` first, in a transaction of its own, even when it holds nothing, and the tombstone keeps the mark. From then on `enable` and `confirm` are refused, and nothing else can make storage. CoCalc never reuses an account id, so the mark is permanent and costs one row.
 
 ## 8. Limits, sizes and rates
 
@@ -735,8 +730,8 @@ For a reviewer's review. Each is enforced by the server, and each has a test. Th
 
 - **`sync_accounts(account_hash PRIMARY KEY, prefix, state, created, generation, request_id, kind, finished, docs, bytes)`:**
   - it is written when sync is turned on, after the account object has made the generation, and before the object takes any write (§7.1);
-  - `sync_admin_requests(request_id PRIMARY KEY, account_hash, state, created, finished, docs, bytes)`: one receipt per CoCalc purge request, which its status call reads (§7.1);
-  - it is how the daily job finds an account's objects. It follows the account object, and never decides anything: CoCalc's purge goes to the account object whatever the row says, since an account still registering has no row yet;
+  - `sync_admin_requests(request_id PRIMARY KEY, account_hash, state, created, finished, docs, bytes)`: one receipt per CoCalc purge request, which its status call read (§7.1). Both are removed (Dec 2026): no receipt is written now, and the table stays (no migration) only so the receipts already in it are pruned;
+  - it is how the daily job finds an account's objects. It follows the account object, and never decides anything: a purge goes to the account object whatever the row says, since an account still registering has no row yet;
   - the hash alone names the object, so the row needs no account id.
 - **The purge** (sharing's `purgeAccount`): if the account has a `sync_accounts` row, the purge record also waits for the account object's purge. The purge's `files` step then covers both prefixes.
 - **The off-site copy** (planned): William's office rclone mirror, which snapshots R2 and drops snapshots after about a month, is to cover the sync prefix too, as sharing's "Backups" says. It reads with a read-only R2 token from William's side. So a deletion leaves the off-site copy within about 31 days.
@@ -775,7 +770,7 @@ For a reviewer's review. Each is enforced by the server, and each has a test. Th
   - The classes are compiled into the site's Worker either way. Without a binding, nothing can reach them.
 - **On dev, only allowlisted accounts may sync,** because dev.sagebrush.space is public and anyone can sign in there (the coordinator, Oct 19).
   - The list is config, not code: `SYNC_ACCOUNTS`, a binding of comma-separated account ids (a secret). Unset means nobody.
-  - DEV also has `SYNC_TEST_ACCOUNTS`: synthetic accounts, a reviewed text binding in `web/cloud/site/cloudflare.config.ts`'s dev branch. They are the end-to-end check's, and the sync fuzz harness's two scratch accounts (plan-fuzz-F3b: fixed for the fuzz programme, their data wiped after each campaign, removed when it ends). An id in either list may sync. An id in the test list alone, and only with `SHARE_DEV=1`, gets DEV's fixed plan without asking CoCalc (`web/cloud/sync/test-plan.ts`); an id in `SYNC_ACCOUNTS` always asks CoCalc. The fixed plan is stored marked as the test list's (`limits_source`) and is dropped once that no longer holds, so it never outlives its guard (`web/cloud/sync/test-sync-guard.mjs`). Dropping it removes the plan's authority, not the account: what needs room in the budget (uploads, new documents, batches) is refused and a blob read above zero bytes finds a zero budget, while operations that don't consult the plan (metadata and index operations, document pulls) still run; the claim stays held until a plan or a purge, and a release D1 missed is still written, on the usual backoff. Production binds neither list (`web/cloud/site/test-no-test-accounts-in-prod.mjs`).
+  - DEV also has `SYNC_TEST_ACCOUNTS`: synthetic accounts, a reviewed text binding in `web/cloud/site/cloudflare.config.ts`'s dev branch. They are the end-to-end check's, and the sync fuzz harness's two scratch accounts (plan-fuzz-F3b: fixed for the fuzz programme, their data wiped after each campaign, removed when it ends). An id in either list may sync. An id in the test list alone, and only with `SHARE_DEV=1`, gets DEV's fixed plan (`web/cloud/sync/test-plan.ts`). An id in `SYNC_ACCOUNTS` gets DEV's fixed plan too, with `SHARE_DEV=1`: no external request is made for any plan (the plan source CoCalc once was is retired, and a plan stored from it is treated as absent: `account.ts` dropLegacyPlan). The fixed plan is stored marked as the test list's (`limits_source`) and is dropped once that no longer holds, so it never outlives its guard (`web/cloud/sync/test-sync-guard.mjs`). Dropping it removes the plan's authority, not the account: what needs room in the budget (uploads, new documents, batches) is refused and a blob read above zero bytes finds a zero budget, while operations that don't consult the plan (metadata and index operations, document pulls) still run; the claim stays held until a plan or a purge, and a release D1 missed is still written, on the usual backoff. Production binds neither list (`web/cloud/site/test-no-test-accounts-in-prod.mjs`).
   - Every sync and agent route checks it after authenticating, with 403 "sync isn't enabled for this account".
   - So does every object, on each request. A test account removed from the list is refused at once, its sockets included, at their next message.
 - **Turning it on in production** is a change to `web/cloud/site/cloudflare.config.ts`, and only William makes it (§7.4: no production storage of private user data until he says so).
@@ -783,7 +778,7 @@ For a reviewer's review. Each is enforced by the server, and each has a test. Th
 
 ## 12. Tests
 
-The tests run in Miniflare, as `web/share/test-share.mjs` does, with Durable Objects, D1, R2 and a fake CoCalc.
+The tests run in Miniflare, as `web/share/test-share.mjs` does, with Durable Objects, D1 and R2; accounts' plans come from the test entry's plan seam (`web/cloud/share/test-plans.ts`).
 
 **Tests of the server:**
 - **Isolation:**
@@ -822,9 +817,9 @@ The tests run in Miniflare, as `web/share/test-share.mjs` does, with Durable Obj
   - concurrent uploads can't all pass one check;
   - edits are accepted over the limit up to the ceiling, and not beyond it;
   - an outage keeps the cached limits.
-- **The plan notice:** signed, too old, replayed, older than the cached limits, and for an account that never synced.
+- ~~**The plan notice**~~ (removed, Dec 2026, with its tests): a changed plan is shown through the plan seam, asked again at once.
 - **Deleting:**
-  - a document, an epoch, "Delete my synced data" and CoCalc's purge each leave no row and no R2 object;
+  - a document, an epoch, "Delete my synced data" and an admin purge already in an account object (CoCalc's purge route is removed) each leave no row and no R2 object;
   - each still works if R2 or a document object fails mid-way, then recovers;
   - sharing's data survives "Delete my synced data", and synced data survives "Delete my shared data".
 - **Compaction and snapshots:**
@@ -844,7 +839,7 @@ The tests run in Miniflare, as `web/share/test-share.mjs` does, with Durable Obj
   - the tag check before any object;
   - the epoch check;
   - the `Origin` check on the upgrade;
-  - the order of the plan notice;
+  - ~~the order of the plan notice~~ (removed with the notice, Dec 2026);
   - the outbox.
 
 **The client's tests are the coordinator-board's.** Two are shared:

@@ -1,0 +1,17 @@
+{
+ "lib/_pyjs_magic.py :: _pip_args.use :: raise NotImplementedError(\"pip install %s: pip's help is not available in Sagebrush\" % given) #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "pip lines: a pip feature Sagebrush can't reproduce (pip's help, environment markers, IPython's and the shell's expansions) is refused in words, never answered otherwise; not a cap"
+ },
+ "lib/_pyjs_magic.py :: _requirement :: raise NotImplementedError(\"pip install %r: environment markers (after ;) are not evaluated in Sagebrush\" #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "pip lines: a pip feature Sagebrush can't reproduce (pip's help, environment markers, IPython's and the shell's expansions) is refused in words, never answered otherwise; not a cap"
+ },
+ "lib/_pyjs_magic.py :: _sh_words.refuse :: raise NotImplementedError(\"pip in Sagebrush: $name, {expression} and `command` in a pip line are not \" #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "pip lines: a pip feature Sagebrush can't reproduce (pip's help, environment markers, IPython's and the shell's expansions) is refused in words, never answered otherwise; not a cap"
+ }
+}

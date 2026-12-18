@@ -1,0 +1,36 @@
+{
+  "reference": {
+    "python": "3.14.10",
+    "matplotlib": "3.11.1",
+    "numpy": "2.5.1",
+    "backend": "Agg"
+  },
+  "platform": "Linux-7.0.0-1018-gcp-x86_64-with-glibc2.43",
+  "libc": [
+    "glibc",
+    "2.43"
+  ],
+  "distributions": {
+    "matplotlib": "3.11.1",
+    "numpy": "2.5.1",
+    "contourpy": "1.4.0",
+    "cycler": "0.12.1",
+    "fonttools": "4.69.1",
+    "kiwisolver": "1.5.1",
+    "packaging": "26.4",
+    "pillow": "13.0.0",
+    "pyparsing": "3.3.3",
+    "python-dateutil": "4.0.0",
+    "tzdata": "2026.6"
+  },
+  "thread_controls": {
+    "OPENBLAS_CORETYPE": null,
+    "OPENBLAS_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "NPY_DISABLE_CPU_FEATURES": null
+  },
+  "raw_runtime_metadata_sha256": "e4bf25088c729c0f2268f5584a9431b09d043a0abb8e4e55b16a5884efcf55f4",
+  "helper": "Read-only independently version-verified retained binary-wheel reference environment; installation attested by independent TESTS. No dependency source inspected.",
+  "raw_redactions": "CPU feature maps, full BLAS configuration and private installation paths retained privately only.",
+  "historical_runtime": "history/original-32/runtime-environment.json"
+}

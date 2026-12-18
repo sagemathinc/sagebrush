@@ -1,0 +1,645 @@
+{
+  "format": 1,
+  "cases": [
+    {
+      "id": "integer-00",
+      "category": "integer",
+      "source": "ans = 1/2"
+    },
+    {
+      "id": "integer-01",
+      "category": "integer",
+      "source": "ans = 1/3+1/6"
+    },
+    {
+      "id": "integer-02",
+      "category": "integer",
+      "source": "ans = 2^10"
+    },
+    {
+      "id": "integer-03",
+      "category": "integer",
+      "source": "ans = 2**10"
+    },
+    {
+      "id": "integer-04",
+      "category": "integer",
+      "source": "ans = 6^^3"
+    },
+    {
+      "id": "integer-05",
+      "category": "integer",
+      "source": "ans = -2^2"
+    },
+    {
+      "id": "integer-06",
+      "category": "integer",
+      "source": "ans = (-2)^2"
+    },
+    {
+      "id": "integer-07",
+      "category": "integer",
+      "source": "ans = 2^-3"
+    },
+    {
+      "id": "integer-08",
+      "category": "integer",
+      "source": "ans = 2^3^2"
+    },
+    {
+      "id": "integer-09",
+      "category": "integer",
+      "source": "ans = 2**3**2"
+    },
+    {
+      "id": "integer-10",
+      "category": "integer",
+      "source": "ans = 0xff + 0o17 + 0b101"
+    },
+    {
+      "id": "integer-11",
+      "category": "integer",
+      "source": "ans = 0xF_F"
+    },
+    {
+      "id": "integer-12",
+      "category": "integer",
+      "source": "ans = 1_000 + 23"
+    },
+    {
+      "id": "integer-13",
+      "category": "integer",
+      "source": "ans = (2^100+1)/3"
+    },
+    {
+      "id": "integer-14",
+      "category": "integer",
+      "source": "ans = 007"
+    },
+    {
+      "id": "integer-15",
+      "category": "integer",
+      "source": "ans = 00012"
+    },
+    {
+      "id": "integer-16",
+      "category": "integer",
+      "source": "ans = 1r/2r"
+    },
+    {
+      "id": "integer-17",
+      "category": "integer",
+      "source": "ans = (1r/10r)+(2r/10r)==(3r/10r)"
+    },
+    {
+      "id": "integer-18",
+      "category": "integer",
+      "source": "ans = 0xdeadR"
+    },
+    {
+      "id": "integer-19",
+      "category": "integer",
+      "source": "ans = 0b101r"
+    },
+    {
+      "id": "integer-20",
+      "category": "integer",
+      "source": "ans = 0o77R"
+    },
+    {
+      "id": "integer-21",
+      "category": "integer",
+      "source": "ans = (2/3)^-2"
+    },
+    {
+      "id": "integer-22",
+      "category": "integer",
+      "source": "ans = 12.factor()"
+    },
+    {
+      "id": "integer-23",
+      "category": "integer",
+      "source": "ans = 0x_10"
+    },
+    {
+      "id": "real-00",
+      "category": "real",
+      "source": "ans = 1.5"
+    },
+    {
+      "id": "real-01",
+      "category": "real",
+      "source": "ans = 1e3"
+    },
+    {
+      "id": "real-02",
+      "category": "real",
+      "source": "ans = .5"
+    },
+    {
+      "id": "real-03",
+      "category": "real",
+      "source": "ans = 1."
+    },
+    {
+      "id": "real-04",
+      "category": "real",
+      "source": "ans = 1.e3"
+    },
+    {
+      "id": "real-05",
+      "category": "real",
+      "source": "ans = 1E-3"
+    },
+    {
+      "id": "real-06",
+      "category": "real",
+      "source": "ans = 1_000.5_0"
+    },
+    {
+      "id": "real-07",
+      "category": "real",
+      "source": "ans = 1e-400 == 0"
+    },
+    {
+      "id": "real-08",
+      "category": "real",
+      "source": "ans = 1e400 == infinity"
+    },
+    {
+      "id": "real-09",
+      "category": "real",
+      "source": "ans = 1.5r"
+    },
+    {
+      "id": "real-10",
+      "category": "real",
+      "source": "ans = 1e-400r == 0"
+    },
+    {
+      "id": "real-11",
+      "category": "real",
+      "source": "ans = 1.25 + .5"
+    },
+    {
+      "id": "real-12",
+      "category": "real",
+      "source": "ans = 1.5/2"
+    },
+    {
+      "id": "real-13",
+      "category": "real",
+      "source": "ans = -0.0"
+    },
+    {
+      "id": "real-14",
+      "category": "real",
+      "source": "ans = 1.23456789012345"
+    },
+    {
+      "id": "real-15",
+      "category": "real",
+      "source": "ans = 1.5^3"
+    },
+    {
+      "id": "real-16",
+      "category": "real",
+      "source": "ans = 2.0^-3"
+    },
+    {
+      "id": "real-17",
+      "category": "real",
+      "source": "ans = parent(1.5)"
+    },
+    {
+      "id": "real-18",
+      "category": "real",
+      "source": "ans = parent(1e3)"
+    },
+    {
+      "id": "real-19",
+      "category": "real",
+      "source": "ans = parent(1.5r)"
+    },
+    {
+      "id": "fstring-00",
+      "category": "fstring",
+      "source": "ans = f\"{1/2}\""
+    },
+    {
+      "id": "fstring-01",
+      "category": "fstring",
+      "source": "ans = f\"{2^3}\""
+    },
+    {
+      "id": "fstring-02",
+      "category": "fstring",
+      "source": "ans = f\"{1.5}\""
+    },
+    {
+      "id": "fstring-03",
+      "category": "fstring",
+      "source": "ans = f\"{0xff}\""
+    },
+    {
+      "id": "fstring-04",
+      "category": "fstring",
+      "source": "ans = f\"{[1..3]}\""
+    },
+    {
+      "id": "fstring-05",
+      "category": "fstring",
+      "source": "ans = f\"{sum([1..3])}\""
+    },
+    {
+      "id": "fstring-06",
+      "category": "fstring",
+      "source": "ans = f\"{1/2=}\""
+    },
+    {
+      "id": "fstring-07",
+      "category": "fstring",
+      "source": "ans = f\"{1.5:>20}\""
+    },
+    {
+      "id": "fstring-08",
+      "category": "fstring",
+      "source": "ans = f\"{1e3:>20}\""
+    },
+    {
+      "id": "fstring-09",
+      "category": "fstring",
+      "source": "ans = f\"{2^3:04d}\""
+    },
+    {
+      "id": "fstring-10",
+      "category": "fstring",
+      "source": "ans = f\"{'!'+str(2^3)}\""
+    },
+    {
+      "id": "fstring-11",
+      "category": "fstring",
+      "source": "ans = f\"{'}'+str(1/2)}\""
+    },
+    {
+      "id": "fstring-12",
+      "category": "fstring",
+      "source": "ans = f\"{':'+str(1.5)}\""
+    },
+    {
+      "id": "fstring-13",
+      "category": "fstring",
+      "source": "ans = f'''{f\"{1/2}\"}'''"
+    },
+    {
+      "id": "fstring-14",
+      "category": "fstring",
+      "source": "ans = f\"{\"[1..3]\"}\""
+    },
+    {
+      "id": "fstring-15",
+      "category": "fstring",
+      "source": "ans = f'{'2^3'}'"
+    },
+    {
+      "id": "fstring-16",
+      "category": "fstring",
+      "source": "ans = f\"{'{':>20}\""
+    },
+    {
+      "id": "fstring-17",
+      "category": "fstring",
+      "source": "ans = f\"{{literal [1..3] ^ 2}} {1/2}\""
+    },
+    {
+      "id": "fstring-18",
+      "category": "fstring",
+      "source": "ans = rf\"text {2^3}\""
+    },
+    {
+      "id": "fstring-19",
+      "category": "fstring",
+      "source": "ans = f\"{(lambda t:t^2)(3)}\""
+    },
+    {
+      "id": "fstring-20",
+      "category": "fstring",
+      "source": "ans = f\"{'a:b'}\""
+    },
+    {
+      "id": "fstring-21",
+      "category": "fstring",
+      "source": "ans = f\"{'a!b'}\""
+    },
+    {
+      "id": "fstring-22",
+      "category": "fstring",
+      "source": "ans = f\"{1/2!s}\""
+    },
+    {
+      "id": "fstring-23",
+      "category": "fstring",
+      "source": "ans = f\"{1/2!r}\""
+    },
+    {
+      "id": "generator-short",
+      "category": "generator",
+      "source": "R.<t> = QQ[]\nans = t^2+1"
+    },
+    {
+      "id": "generator-constructor",
+      "category": "generator",
+      "source": "R.<t> = PolynomialRing(QQ)\nans = t^2+1"
+    },
+    {
+      "id": "generator-two-short",
+      "category": "generator",
+      "source": "R.<u,v> = QQ[]\nans = (u+v)^2"
+    },
+    {
+      "id": "generator-two-constructor",
+      "category": "generator",
+      "source": "R.<u,v> = PolynomialRing(QQ)\nans = (u+v)^2"
+    },
+    {
+      "id": "generator-series",
+      "category": "generator",
+      "source": "R.<t> = QQ[[]]\nans = t^2"
+    },
+    {
+      "id": "generator-indented",
+      "category": "generator",
+      "source": "if True:\n    R.<t> = QQ[]\nans = t^2"
+    },
+    {
+      "id": "generator-multiline",
+      "category": "generator",
+      "source": "R.<t> = PolynomialRing(\n QQ\n)\nans = t^2"
+    },
+    {
+      "id": "generator-continued",
+      "category": "generator",
+      "source": "R.<t> = PolynomialRing(\\\nQQ)\nans = t^2"
+    },
+    {
+      "id": "generator-chained",
+      "category": "generator",
+      "source": "R.<u> = QQ[]\nS.<v> = R[]\nans = (u+v)^2"
+    },
+    {
+      "id": "generator-two-statements",
+      "category": "generator",
+      "source": "R.<u> = QQ[]; S.<v> = QQ[]\nans = (u^2, v^2)"
+    },
+    {
+      "id": "generator-comment",
+      "category": "generator",
+      "source": "R.<t> = QQ[] # generator\nans = t^2"
+    },
+    {
+      "id": "generator-prior-statement",
+      "category": "generator",
+      "source": "a = 2; R.<t> = QQ[]\nans = a*t"
+    },
+    {
+      "id": "generator-unicode",
+      "category": "generator",
+      "source": "R.<α> = QQ[]\nans = α^2"
+    },
+    {
+      "id": "generator-prebound-parent",
+      "category": "generator",
+      "source": "R.<t> = QQ['original']\nans = t^2"
+    },
+    {
+      "id": "generator-paren",
+      "category": "generator",
+      "source": "R.<t> = (QQ[])\nans = t^2"
+    },
+    {
+      "id": "generator-gen-index",
+      "category": "generator",
+      "source": "R.<t> = QQ[]\nans = R.0 == t"
+    },
+    {
+      "id": "range-00",
+      "category": "range",
+      "source": "ans = [1..10]"
+    },
+    {
+      "id": "range-01",
+      "category": "range",
+      "source": "ans = [1,3..11]"
+    },
+    {
+      "id": "range-02",
+      "category": "range",
+      "source": "ans = [10,8..0]"
+    },
+    {
+      "id": "range-03",
+      "category": "range",
+      "source": "ans = [-3..3]"
+    },
+    {
+      "id": "range-04",
+      "category": "range",
+      "source": "ans = [3..-3]"
+    },
+    {
+      "id": "range-05",
+      "category": "range",
+      "source": "ans = [1..1]"
+    },
+    {
+      "id": "range-06",
+      "category": "range",
+      "source": "ans = [0..0]"
+    },
+    {
+      "id": "range-07",
+      "category": "range",
+      "source": "ans = [2,5..14]"
+    },
+    {
+      "id": "range-08",
+      "category": "range",
+      "source": "ans = [1,3..10]"
+    },
+    {
+      "id": "range-09",
+      "category": "range",
+      "source": "ans = list((1..4))"
+    },
+    {
+      "id": "range-10",
+      "category": "range",
+      "source": "ans = ([1..3], [5..7])"
+    },
+    {
+      "id": "range-11",
+      "category": "range",
+      "source": "ans = [[1..3], [5..7]]"
+    },
+    {
+      "id": "range-12",
+      "category": "range",
+      "source": "ans = [1..3, 5..7]"
+    },
+    {
+      "id": "range-13",
+      "category": "range",
+      "source": "ans = sum([1,3..11])"
+    },
+    {
+      "id": "range-14",
+      "category": "range",
+      "source": "ans = len([1..10])"
+    },
+    {
+      "id": "range-15",
+      "category": "range",
+      "source": "ans = [.5,1..2]"
+    },
+    {
+      "id": "protected-literal-0",
+      "category": "protected",
+      "source": "ans = 'R.<t> = QQ[]'"
+    },
+    {
+      "id": "protected-comment-0",
+      "category": "protected",
+      "source": "ans = 'R.<t> = QQ[]' # R.<x> = QQ[]; [1..10] ^ 1.5"
+    },
+    {
+      "id": "protected-literal-1",
+      "category": "protected",
+      "source": "ans = '[1,3..11]'"
+    },
+    {
+      "id": "protected-comment-1",
+      "category": "protected",
+      "source": "ans = '[1,3..11]' # R.<x> = QQ[]; [1..10] ^ 1.5"
+    },
+    {
+      "id": "protected-literal-2",
+      "category": "protected",
+      "source": "ans = '2^3'"
+    },
+    {
+      "id": "protected-comment-2",
+      "category": "protected",
+      "source": "ans = '2^3' # R.<x> = QQ[]; [1..10] ^ 1.5"
+    },
+    {
+      "id": "protected-literal-3",
+      "category": "protected",
+      "source": "ans = '1/2'"
+    },
+    {
+      "id": "protected-comment-3",
+      "category": "protected",
+      "source": "ans = '1/2' # R.<x> = QQ[]; [1..10] ^ 1.5"
+    },
+    {
+      "id": "protected-literal-4",
+      "category": "protected",
+      "source": "ans = '1.5 + 0x10'"
+    },
+    {
+      "id": "protected-comment-4",
+      "category": "protected",
+      "source": "ans = '1.5 + 0x10' # R.<x> = QQ[]; [1..10] ^ 1.5"
+    },
+    {
+      "id": "protected-literal-5",
+      "category": "protected",
+      "source": "ans = 'a \\\\ b'"
+    },
+    {
+      "id": "protected-comment-5",
+      "category": "protected",
+      "source": "ans = 'a \\\\ b' # R.<x> = QQ[]; [1..10] ^ 1.5"
+    },
+    {
+      "id": "protected-literal-6",
+      "category": "protected",
+      "source": "ans = 'f(t) = t^2'"
+    },
+    {
+      "id": "protected-comment-6",
+      "category": "protected",
+      "source": "ans = 'f(t) = t^2' # R.<x> = QQ[]; [1..10] ^ 1.5"
+    },
+    {
+      "id": "protected-literal-7",
+      "category": "protected",
+      "source": "ans = '{1/2}'"
+    },
+    {
+      "id": "protected-comment-7",
+      "category": "protected",
+      "source": "ans = '{1/2}' # R.<x> = QQ[]; [1..10] ^ 1.5"
+    },
+    {
+      "id": "boundary-00",
+      "category": "boundary",
+      "source": "ans = 2 + \\\n3"
+    },
+    {
+      "id": "boundary-01",
+      "category": "boundary",
+      "source": "ans = 2 \\\n ^ 3"
+    },
+    {
+      "id": "boundary-02",
+      "category": "boundary",
+      "source": "ans = (2 +\n3)"
+    },
+    {
+      "id": "boundary-03",
+      "category": "boundary",
+      "source": "ans = [1,\n2,\n3]"
+    },
+    {
+      "id": "boundary-04",
+      "category": "boundary",
+      "source": "ans = \"12\\\n34\""
+    },
+    {
+      "id": "boundary-05",
+      "category": "boundary",
+      "source": "ans = 2\\3"
+    },
+    {
+      "id": "boundary-06",
+      "category": "boundary",
+      "source": "a=3\nans=2a"
+    },
+    {
+      "id": "boundary-07",
+      "category": "boundary",
+      "source": "ans = 2(3)"
+    },
+    {
+      "id": "boundary-08",
+      "category": "boundary",
+      "source": "a=3\nans=2(a)"
+    },
+    {
+      "id": "boundary-09",
+      "category": "boundary",
+      "source": "ans = 3 4"
+    },
+    {
+      "id": "boundary-10",
+      "category": "boundary",
+      "source": "ans = 2sin(1)"
+    },
+    {
+      "id": "boundary-11",
+      "category": "boundary",
+      "source": "x=var(\"x\")\nans = 2*x"
+    }
+  ]
+}

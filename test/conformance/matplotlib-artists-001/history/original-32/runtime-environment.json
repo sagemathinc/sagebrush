@@ -1,0 +1,49 @@
+{
+  "reference": {
+    "python": "3.14.10",
+    "matplotlib": "3.11.1",
+    "numpy": "2.5.1",
+    "backend": "Agg"
+  },
+  "platform": "Linux-7.0.0-1017-gcp-x86_64-with-glibc2.39",
+  "libc": [
+    "glibc",
+    "2.39"
+  ],
+  "thread_controls": {
+    "OPENBLAS_CORETYPE": "Haswell",
+    "OPENBLAS_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1"
+  },
+  "cpu_summary": [
+    {
+      "field": "Architecture:",
+      "data": "x86_64"
+    },
+    {
+      "field": "CPU(s):",
+      "data": "16"
+    },
+    {
+      "field": "Model name:",
+      "data": "Intel(R) Xeon(R) CPU @ 2.80GHz"
+    }
+  ],
+  "installed_distributions": {
+    "matplotlib": "3.11.1",
+    "tzdata": "2026.6",
+    "contourpy": "1.4.0",
+    "kiwisolver": "1.5.1",
+    "python-dateutil": "4.0.0",
+    "numpy": "2.5.1",
+    "pip": "26.3",
+    "pillow": "13.0.0",
+    "packaging": "26.4",
+    "pyparsing": "3.3.3",
+    "fonttools": "4.69.1",
+    "cycler": "0.12.1"
+  },
+  "raw_runtime_metadata_sha256": "72c82d07f2e7bb694d802167d7d77502f20e273ed145fedab9cd29ad377ddded",
+  "raw_runtime_redactions": "Private raw record includes BLAS/dispatch configuration and CPU details. Public record omits raw feature maps, flag lists and private installation paths.",
+  "dispatch_policy": "AVX-512 dispatch disabled before import; Haswell BLAS, one thread; raw measurement retained privately."
+}

@@ -3,12 +3,14 @@
 // and the real WorkerKernel (a stand-in worker): as in Jupyter, a blank cell runs nothing and gets no execution count, so
 // the cells after it are numbered as if it weren't there (Codex B21 F9: 1+1, a blank, an empty cell, print were [1] [2]
 // [3] [4], Jupyter's 1, none, none, 2); its old output is cleared; Run all the same; a cell of a comment still counts.
-// In the reactive notebook a blank cell is still run: its run is what forgets the names it defined.
+// In the reactive notebook a blank cell is still run: its run is what forgets the names it defined.  Each run is sent
+// with the count it will show (a cell's syntax error says it, Cell In[N], as IPython's).
 //   CHROME=google-chrome bun web/notebook/test-blank-cells.mjs
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CHROME_START_MS, devtoolsPort } from "../test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname, web = join(here, "..");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -27,6 +29,7 @@ try {
     `export { WorkerKernel } from ${J(join(web, "notebook/worker-kernel.js"))};`,
     // (the reactive notebook's analyzer, src/dataflow.ts, in the page: web/analyze-worker.ts's answer)
     `export { analyzeCell } from ${J(join(web, "../src/dataflow.ts"))};`,
+    `export { analysisToWire } from ${J(join(web, "../src/analysis-wire.ts"))};`,
   ].join("\n"));
   const b = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm" });
   if (!b.success) throw new Error(String(b.logs));
@@ -38,9 +41,7 @@ try {
     return f ? new Response(Bun.file(join(site, f)), { headers: { "content-type": f.endsWith(".html") ? "text/html" : f.endsWith(".css") ? "text/css" : "text/javascript" } }) : new Response(null, { status: 404 });
   } });
   chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", detached: true });
-  let port;
-  for (let i = 0; i < 200 && !port; i++) { try { port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch { await sleep(50); } }
-  if (!port) throw new Error("no DevTools port");
+  const port = await devtoolsPort(profile, CHROME_START_MS, { child: chrome });
   const targets = await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json();
   ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await Promise.race([new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; }), sleep(5000).then(() => { throw new Error("DevTools socket timeout"); })]);
@@ -68,6 +69,9 @@ try {
   check(r?.reactive?.[0]?.code === "" && J(r.reactive[0].forget) === J(["x"]), "the reactive notebook: a cell that defined x, cleared to blank and run: x forgotten", { r: r?.reactive, all: r?.rall });
   check(r?.reactive?.filter((m) => !m.code.trim()).length === 2, "…and the blank cell's own run sent as the engine planned it, not skipped", r?.reactive);
   check(J(r?.allShown) === J(["[4]", "[ ]", "[ ]", "[5]", "[6]"]), "Run all: the blanks no count, the others numbered on", r?.allShown);
+  // (each run sent with the number it shows, a syntax error's Cell In[N]: Run all's three queued at once too)
+  check(J(r?.counts) === J([1, 2, 3, 4, 5, 6]), "each run sent with the count it shows, In[N], queued runs too", r?.counts);
+  check(J(r?.deleted) === J({ counts: [1, 2], ids: ["b"], shown: ["[2]"] }), "a cell deleted while it runs: its run counts, and the run queued behind it shows the count it was sent with", r?.deleted);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

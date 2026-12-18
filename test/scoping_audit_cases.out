@@ -1,0 +1,32 @@
+annotation-only [1] (1,)
+{'x': <class 'int'>} False
+prepared nonlocal [1] (1,)
+after (3,) (1,)
+class locals [[['i', 'j']]] [[1]]
+function locals [[['b', 'i', 'j']]] [['b', 'i']]
+qualnames ['<lambda>'] {'<lambda>'} {0: '<lambda>'} <genexpr>.<lambda>
+function qualnames (['q.<locals>.<lambda>'], [['q.<locals>.<lambda>']], 'q.<locals>.<genexpr>.<lambda>')
+class qualnames ['Q.<lambda>'] [['Q.<lambda>']]
+method qualnames ['Q.m.<locals>.<lambda>']
+SyntaxError no binding for nonlocal 'x' found
+SyntaxError no binding for nonlocal 'x' found
+SyntaxError no binding for nonlocal 'a' found
+free in locals ([['i', 'y', 'z']], [7])
+1 del twice 'NameError'
+2 locals dict
+2 eval 5
+2 exec 6
+3 captured ([(2, 2)], [(2, 2)])
+4 shadowed [['i']]
+5 class annot '<listcomp>'
+6 order ([['flag', 'args', 'i']], ['flag', 'args'])
+8 class nonlocal 4
+9 annot read 'global'
+11 annot locals [['format', 'i']]
+nested reader [(42, 42, [0])]
+middle comprehension [(42, [(None, [0])])] [(42, [(42, [0])])]
+sibling comprehensions [([(42, 42)], [1])] [([None], [1])]
+later sibling read [([1], [2], None)] [({1}, {2}, None)] [({1: 1}, {2: 2}, None)]
+dict comprehension value before key {1: [(42, 42)]} [{1: (42, 42)}] [{0: ([(42, 42)], [1])}] {1: None}
+capture order ([['i', 'x']], {('i', 'x')}, {0: ['k', 'x']})
+shadowed [['i']]

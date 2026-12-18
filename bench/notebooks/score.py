@@ -74,6 +74,10 @@ WIDGETS = {"ipywidgets", "plotly", "bokeh", "k3d", "ipyvolume", "pythreejs", "ng
 CLASSES = ["ok", "missing-package", "unsupported-feature", "kernel", "data-file", "permission", "display", "timeout", "crash",
            "wrong-output", "error", "after-failure", "not-run", "unreadable"]
 DETAIL_MAX = 160
+# (the page runner's own {page: "error"} detail, a harness failure's why, as browser.mjs's STARTUP_DETAIL_MAX)
+HARNESS_DETAIL_MAX = 8000
+# (after a worker's deadline: SIGTERM to its process group, then this long for its cleanups before SIGKILL)
+TERM_GRACE_S = 10
 
 
 def optional_modules():
@@ -381,21 +385,24 @@ def page_error(outputs):
     return None
 
 
-def run_page(path, cell_timeout, budget, classic=False):
+def run_page(path, cell_timeout, budget, classic=False, deadline=None):
     """The browser level's worker: the notebook on the notebook page (browser.mjs), one JSON line per cell."""
     info = census(path)
     nb = json.load(open(path, encoding="utf-8"))
     published = {i: c.get("outputs", []) for i, c in enumerate(nb.get("cells", []))}
     all_code = "\n".join(cell_source(c) for c in nb.get("cells", []) if c.get("cell_type") == "code")
     p = subprocess.run(["node", os.path.join(HERE, "browser.mjs"), os.path.abspath(path), "--cell-timeout", str(cell_timeout),
-                        "--timeout", str(budget)] + (["--classic"] if classic else []), capture_output=True, text=True, timeout=budget + 300)
+                        "--timeout", str(budget)] + (["--deadline", repr(deadline)] if deadline else []) + (["--classic"] if classic else []),
+                       capture_output=True, text=True, timeout=budget + 300)
     if not any(l.startswith('{"cell"') for l in p.stdout.split("\n")):
-        # (the runner's own word on why, {page: "error"}, before its last stderr line)
+        # (the runner's own word on why, {page: "error"}, before its last stderr line; kept up to HARNESS_DETAIL_MAX, not
+        # DETAIL_MAX: a Chrome that can't start is explained by its stderr tail and profile, after the first 160
+        # characters, and the Dec 3 flake's record was cut before them)
         said = [json.loads(l) for l in p.stdout.split("\n") if l.startswith('{"page"')]
         why = next(("the page: %s" % r.get("detail") for r in said if r.get("page") == "error"), None)
         tail = [l for l in (p.stderr or "").strip().split("\n") if l.strip()]
-        print(json.dumps({"harness_error": (why or "the page runner: %s" % (tail[-1] if tail else "exit %d" % p.returncode))[:DETAIL_MAX]}),
-              flush=True)
+        print(json.dumps({"harness_error": why[:HARNESS_DETAIL_MAX] if why else
+                          ("the page runner: %s" % (tail[-1] if tail else "exit %d" % p.returncode))[:DETAIL_MAX]}), flush=True)
         return
     failed = False
     for line in p.stdout.split("\n"):
@@ -491,21 +498,33 @@ def score(path, a):
         rec.update(cls="kernel", detail=c["kernel"] or c["language"],
                    cells=[{"cell": None, "status": "not-run"}] * c["code_cells"])
     else:
+        # (the worker keeps to the notebook's time itself; this deadline, --timeout and a.grace seconds more, is in case it
+        # can't.  The browser level's runner is told it, and ends, its Chrome cleaned up, CLEANUP_MS before it)
+        deadline = time.time() + a.timeout + a.grace
         cmd = [sys.executable, os.path.abspath(__file__), "--worker", path, "--cell-timeout", str(a.cell_timeout),
-               "--timeout", str(a.timeout), "--cli", a.cli] + (["--browser"] if a.browser else []) + (["--classic"] if a.classic else [])
+               "--timeout", str(a.timeout), "--deadline", repr(deadline), "--cli", a.cli] + (["--browser"] if a.browser else []) + \
+            (["--classic"] if a.classic else [])
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
         try:
-            # (the worker keeps to the notebook's time itself; this is in case it can't)
-            out, err = p.communicate(timeout=a.timeout + 120)
+            out, err = p.communicate(timeout=max(0, deadline - time.time()))
         except subprocess.TimeoutExpired:
-            os.killpg(p.pid, 9)
-            out, err = p.communicate()
+            # (its own process group, by its recorded PID: SIGTERM first, so the page runner's cleanups run (its Chrome's
+            # process groups killed, its profiles removed), then SIGKILL to what is left)
+            try:
+                os.killpg(p.pid, 15)
+                out, err = p.communicate(timeout=TERM_GRACE_S)
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, 9)
+                out, err = p.communicate()
+            except ProcessLookupError:
+                out, err = p.communicate()
             rec["timedout"] = True
         cells = [json.loads(l) for l in out.split("\n") if l.startswith("{")]
         rec.update(next((x for x in cells if "harness_error" in x), {}))
         cells = [x for x in cells if "harness_error" not in x]
         cells += [{"cell": None, "status": "not-run"}] * max(0, c["code_cells"] - len(cells))
-        if p.returncode not in (0, None) and not rec.get("timedout") and not any(x["status"] != "not-run" for x in cells):
+        if p.returncode not in (0, None) and not rec.get("timedout") and not rec.get("harness_error") and \
+                not any(x["status"] != "not-run" for x in cells):
             rec["harness_error"] = (err.strip().split("\n") or [""])[-1][:DETAIL_MAX]
         rec["cells"] = cells
         first = next((x for x in cells if x["status"] != "ok"), None)
@@ -571,11 +590,14 @@ def main():
     ap.add_argument("--browser", action="store_true", help="run on the notebook page in headless Chromium (browser.mjs)")
     ap.add_argument("--classic", action="store_true", help="with --browser: run top to bottom, as Jupyter does, not reactively")
     ap.add_argument("--worker", help=argparse.SUPPRESS)
+    ap.add_argument("--deadline", type=float, help=argparse.SUPPRESS)
+    # (seconds past --timeout before a worker is stopped; smaller only in the tests)
+    ap.add_argument("--grace", type=int, default=120, help=argparse.SUPPRESS)
     a = ap.parse_args()
     a.cli = os.path.abspath(a.cli)
     if a.worker:
         if a.browser:
-            run_page(a.worker, a.cell_timeout, a.timeout, a.classic)
+            run_page(a.worker, a.cell_timeout, a.timeout, a.classic, a.deadline)
         else:
             run_cells(a.worker, a.cell_timeout, a.cli, a.timeout)
         return

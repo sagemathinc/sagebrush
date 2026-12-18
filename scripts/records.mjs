@@ -4,7 +4,7 @@
 // Each record is made by its own tree's generator, so a diff between two trees shows a change of the source or of the
 // generator's policy alike.
 //
-//   node scripts/records.mjs build [--root DIR] [--out DIR]   every record, into DIR (build/records)
+//   node scripts/records.mjs build [--root DIR] [--out DIR] [--only NAME,...]   the records, into DIR (build/records)
 //   node scripts/records.mjs diff --base REV [--accepted FILE] [--report-only]
 //        the records of REV (its own generators, from git archive) and of this tree, compared: a summary of every
 //        change, and the changes that need a reviewer's sign-off.  Exit 1 if a sign-off class is not accepted:
@@ -18,12 +18,16 @@
 //                             engine entry point and non-polling wasm module.  Sign-off: a name newly without a case
 //                             (planned or a cheap candidate), a case lost, the compiler's back-edge check invalid or
 //                             fewer of its sites, fewer poll sites in a runtime file.
+//   arraybuffer-sites.json    scripts/arraybuffer-sites-check.mjs record(): the js-arraybuffer census's records by kind
+//                             and the derived per-declaration entries (the reviewed classes stay committed, in
+//                             test/arraybuffer-sites.json).  Sign-off: a record whose kind changed, a declaration
+//                             newly allocating.  (Its census needs the TypeScript API devDependency: node_modules.)
 // And for every record: a change to its generator, or to this gate's own files (records:generator-changed).
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MAX_ITEMS = 40;
@@ -44,6 +48,14 @@ function interruptMatrix(root, tmp) {
   return JSON.parse(readFileSync(existsSync(out) ? out : join(root, "web", "interrupt-matrix.json"), "utf8"));
 }
 
+async function arraybuffer(root) {
+  const check = await import(pathToFileURL(join(root, "scripts", "arraybuffer-sites-check.mjs")).href);
+  if (check.record) return check.record(root);
+  // (a tree from before Dec 1 2026: its gate computes the same, beside its committed copy)
+  const g = check.gate(root, { table: check.readTable(root) });
+  return (await import("./arraybuffer-sites-check.mjs")).recordOf(g.cur, g.derived);
+}
+
 // (generators: the files that decide a record, besides its sources; a change to one is a sign-off class of its own,
 // records:generator-changed, since a generator that skips a pattern or calls a name a case shows only as mechanical
 // removals or status changes)
@@ -56,15 +68,22 @@ export const RECORDS = {
     // e.g. engine/web/src/series_ops.rs, must find it in the base tree too)
     paths: ["lib", "src", "engine/web/src", "engine/sym/src", "engine/mpoly/src", "web/interrupt-census.mjs", "web/interrupt-matrix-gen.py"],
   },
+  // (the census's tsconfig and scanned directories, its scripts and a reviewed generator's input closure, its table)
+  "arraybuffer-sites.json": {
+    make: (root) => arraybuffer(root),
+    paths: ["tsconfig.json", "pyparse", "src", "web", "scripts", "test/arraybuffer-sites.json"],
+    generators: ["scripts/arraybuffer-sites.mjs", "scripts/arraybuffer-sites-check.mjs"],
+  },
 };
 
-export function buildAll(root, out) {
+export async function buildAll(root, out, only = null) {
   mkdirSync(out, { recursive: true });
   const tmp = mkdtempSync(join(tmpdir(), "records-"));
   try {
     const got = {};
     for (const [name, r] of Object.entries(RECORDS)) {
-      got[name] = r.make(root, tmp);
+      if (only && !only.includes(name)) continue;
+      got[name] = await r.make(root, tmp);
       writeFileSync(join(out, name), JSON.stringify(got[name], null, 1) + "\n");
     }
     return got;
@@ -115,21 +134,41 @@ export function compareInterrupt(base, head) {
 }
 
 // the gate's own files: a change to the comparison or the acceptance is a generator change too
-export const GATE_FILES = ["scripts/records.mjs", "scripts/accepted.mjs"];
+// (and ci.yml's records job, by its text alone: "FILE#job" names a workflow's job; an edit elsewhere in ci.yml is not one)
+export const GATE_FILES = ["scripts/records.mjs", "scripts/accepted.mjs", ".github/workflows/ci.yml#records"];
+
+// a workflow job's lines, from "  NAME:" to the next job (or null when there is none)
+export function jobText(text, name) {
+  const lines = text.split("\n");
+  const i = lines.indexOf(`  ${name}:`);
+  if (i < 0) return null;
+  let j = i + 1;
+  while (j < lines.length && !/^  [A-Za-z0-9_-]+:\s*$/.test(lines[j]) && !/^[^\s#]/.test(lines[j])) j++;
+  return lines.slice(i, j).join("\n").replace(/\s+$/, "");
+}
 
 export function generatorChanges(baseRoot, headRoot) {
   const files = [...new Set([...GATE_FILES, ...Object.values(RECORDS).flatMap((r) => r.generators)])];
-  const read = (root, f) => (existsSync(join(root, f)) ? readFileSync(join(root, f), "utf8") : null);
+  const read = (root, f) => {
+    const [path, job] = f.split("#");
+    const text = existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : null;
+    return job && text !== null ? jobText(text, job) : text;
+  };
   return files.filter((f) => read(baseRoot, f) !== read(headRoot, f)).map((f) => (read(baseRoot, f) === null ? `new: ${f}` : read(headRoot, f) === null ? `removed: ${f}` : `changed: ${f}`));
 }
 
-const COMPARE = { "matrix-alloc-sites.json": compareMatrixAlloc, "interrupt-matrix.json": compareInterrupt };
+const COMPARE = {
+  "matrix-alloc-sites.json": compareMatrixAlloc,
+  "interrupt-matrix.json": compareInterrupt,
+  "arraybuffer-sites.json": async (base, head) => (await import("./arraybuffer-sites-check.mjs")).compareRecords(base, head),
+};
 
 // The classes needing a sign-off, each with its items; and the mechanical changes, per record.
-export function compareAll(base, head) {
+export async function compareAll(base, head) {
   const signoff = {}, mechanical = {};
   for (const name of Object.keys(RECORDS)) {
-    const { mechanical: m, ...classes } = COMPARE[name](base[name], head[name]);
+    if (!(name in head)) continue;
+    const { mechanical: m, ...classes } = await COMPARE[name](base[name], head[name]);
     mechanical[name] = m;
     for (const [c, items] of Object.entries(classes)) if (items.length) signoff[c] = items;
   }
@@ -168,18 +207,20 @@ export function report({ signoff, mechanical }, missing, accepted) {
 // ---- the base tree: the record generators' inputs, from git archive
 
 function extract(rev, dir) {
-  const paths = [...new Set([...GATE_FILES, ...Object.values(RECORDS).flatMap((r) => [...r.paths, ...r.generators])])];
+  const paths = [...new Set([...GATE_FILES, ...Object.values(RECORDS).flatMap((r) => [...r.paths, ...r.generators])].map((p) => p.split("#")[0]))];
   const present = paths.filter((p) => execFileSync("git", ["-C", ROOT, "ls-tree", "--name-only", rev, "--", p], { encoding: "utf8" }).trim());
   const tar = execFileSync("git", ["-C", ROOT, "archive", "--format=tar", rev, "--", ...present], { maxBuffer: 1 << 30 });
   execFileSync("tar", ["-x", "-C", dir], { input: tar });
+  // (the census's TypeScript API: this tree's devDependencies)
+  if (existsSync(join(ROOT, "node_modules"))) symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"));
 }
 
-function main(argv) {
+async function main(argv) {
   const [cmd, ...rest] = argv;
   const opt = (k, d) => (rest.includes(k) ? rest[rest.indexOf(k) + 1] : d);
   if (cmd === "build") {
     const root = resolve(opt("--root", ROOT)), out = resolve(opt("--out", join(ROOT, "build", "records")));
-    const got = buildAll(root, out);
+    const got = await buildAll(root, out, opt("--only")?.split(","));
     console.log(`records: ${Object.keys(got).join(", ")} in ${out}`);
     return 0;
   }
@@ -193,9 +234,9 @@ function main(argv) {
       const baseRoot = join(work, "tree");
       mkdirSync(baseRoot);
       extract(rev, baseRoot);
-      const base = buildAll(baseRoot, join(work, "out"));
-      const head = buildAll(ROOT, join(ROOT, "build", "records"));
-      const cmp = compareAll(base, head);
+      const base = await buildAll(baseRoot, join(work, "out"));
+      const head = await buildAll(ROOT, join(ROOT, "build", "records"));
+      const cmp = await compareAll(base, head);
       const gen = generatorChanges(baseRoot, ROOT);
       if (gen.length) cmp.signoff["records:generator-changed"] = gen;
       const missing = rest.includes("--report-only") ? [] : verdict(cmp, accepted);
@@ -207,8 +248,8 @@ function main(argv) {
       rmSync(work, { recursive: true, force: true });
     }
   }
-  console.error("usage: node scripts/records.mjs build [--root DIR] [--out DIR] | diff --base REV [--accepted FILE] [--report-only]");
+  console.error("usage: node scripts/records.mjs build [--root DIR] [--out DIR] [--only NAME,...] | diff --base REV [--accepted FILE] [--report-only]");
   return 2;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(main(process.argv.slice(2)));
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await main(process.argv.slice(2)));

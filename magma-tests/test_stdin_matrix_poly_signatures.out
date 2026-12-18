@@ -1,0 +1,268 @@
+
+>> Rank(1);
+       ^
+Runtime error in 'Rank': Bad argument types
+Argument types given: RngIntElt
+
+
+>> Resultant(1,2);
+            ^
+Runtime error in 'Resultant': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+
+>> Determinant(Matrix(Integers(),2,3,[1,2,3,4,5,6]));
+              ^
+Runtime error in 'Determinant': Argument 1 is not square
+
+
+>> Determinant(Matrix(Rationals(),1,2,[1,2]));
+              ^
+Runtime error in 'Determinant': Argument 1 is not square
+
+[]
+[ <-1, 1>, <1, 1> ]
+[ <-1, 1>, <1, 1> ]
+[
+    <t + 2, 1>,
+    <t + 3, 1>
+]
+1
+[]
+2
+2
+2
+1
+[0 5]
+[0 0]
+[1 2]
+[3 4]
+[  7   0   0]
+[  0   0 1/2]
+[1 2]
+[3 4]
+2 2
+
+>> Resultant(x, 1/2);
+            ^
+Runtime error in 'Resultant': Bad argument types
+Argument types given: RngUPolElt[RngInt], FldRatElt
+
+
+>> Roots(x-1 : Max := -1);
+        ^
+Runtime error in 'Roots': Bad value for parameter 'Max': value not small 
+non-negative
+
+
+>> Roots(x-1 : Max := 2^30);
+        ^
+Runtime error in 'Roots': Bad value for parameter 'Max': value not small 
+non-negative
+
+
+>> Roots(x-1 : Max := 1/1);
+        ^
+Runtime error in 'Roots': Bad type for parameter 'Max'
+Argument types given: RngUPolElt[RngInt]
+
+
+>> Factorization(x+1 : Al := "Default");
+                ^
+Runtime error in 'Factorization': Invalid parameter lhs 'Al'
+
+
+>> Factorization(t^2+1 : Al := "Nonsense");
+                ^
+Runtime error in 'Factorization': Bad value for parameter 'Al' (Nonsense)
+Argument types given: RngUPolElt[FldFin]
+
+[
+    <t + 2, 1>,
+    <t + 3, 1>
+]
+[
+    <t + 2, 1>,
+    <t + 3, 1>
+]
+[
+    <t + 2, 1>,
+    <t + 3, 1>
+]
+
+>> Factorization(t^2+1 : Al := "gks");
+                ^
+Runtime error in 'Factorization': Bad value for parameter 'Al' (gks)
+Argument types given: RngUPolElt[FldFin]
+
+
+>> Factorization(12 : Al := "Default");
+                ^
+Runtime error in 'Factorization': Parameter 'Al' is not defined for this 
+function
+Argument types given: RngIntElt
+
+[ <2, 2>, <3, 1> ]
+
+>> Factorization(12 : Proof := 1);
+                ^
+Runtime error in 'Factorization': Bad type for parameter 'Proof'
+Argument types given: RngIntElt
+
+
+>> Factorization(x+1 : Proof := false);
+                ^
+Runtime error in 'Factorization': Parameter 'Proof' is not defined for this 
+function
+Argument types given: RngUPolElt[RngInt]
+
+
+>> Determinant(Matrix(GF(5),1,1,[2]) : Divisor := 2);
+              ^
+Runtime error in 'Determinant': Coefficient ring must be Z
+
+
+>> Determinant(Matrix(Rationals(),1,1,[2]) : Divisor := 2);
+              ^
+Runtime error in 'Determinant': Coefficient ring must be Z
+
+
+>> Determinant(Matrix(Integers(),1,1,[2]) : Divisor := 1/2);
+              ^
+Runtime error in 'Determinant': Bad type for parameter 'Divisor'
+Argument types given: AlgMatElt[RngInt]
+
+2
+2
+1
+
+>> Rank(Matrix(Integers(),1,1,[2]) : Proof := 1);
+       ^
+Runtime error in 'Rank': Bad type for parameter 'Proof'
+Argument types given: AlgMatElt[RngInt]
+
+
+>> Matrix(Integers(),1,1,[1..200000]);
+         ^
+Runtime error in 'Matrix': Sequence should have length 1
+
+[1 2]
+[3 4]
+[1 2]
+[3 4]
+
+>> Matrix(GF(5),2,2,[[1,2],[3]]);
+         ^
+Runtime error in 'Matrix': Element 2 of sequence does not have length 2
+
+
+>> Matrix(Integers(),2,2,[[1,2],[3]]);
+         ^
+Runtime error in 'Matrix': Element 2 of sequence does not have length 2
+
+
+>> Matrix(Integers(),2,2,[<2,1,1/2>,<2,1,4>]);
+         ^
+Runtime error in 'Matrix': Component 3 of sequence entry 1 not coercible into 
+ring
+
+
+>> Matrix(Integers(),2,2,[<0,1,1>]);
+         ^
+Runtime error in 'Matrix': Component 1 of sequence entry 1 (0) is not in range 
+[1 .. 2]
+
+
+>> Matrix(Integers(),2,2,[<1,3,1>]);
+         ^
+Runtime error in 'Matrix': Component 2 of sequence entry 1 (3) is not in range 
+[1 .. 2]
+
+
+>> Matrix(Integers(),2,2,[<1,1,1>,<3,1,1>]);
+         ^
+Runtime error in 'Matrix': Component 1 of sequence entry 2 (3) is not in range 
+[1 .. 2]
+
+
+>> Matrix(Rationals(),1,1,["4"]);
+         ^
+Runtime error in 'Matrix': Bad argument types
+Argument types given: FldRat, RngIntElt, RngIntElt, SeqEnum[MonStgElt]
+
+
+>> Matrix(Integers(),1,1,["4"]);
+         ^
+Runtime error in 'Matrix': Bad argument types
+Argument types given: RngInt, RngIntElt, RngIntElt, SeqEnum[MonStgElt]
+
+2
+2
+2
+
+>> Determinant(Matrix(Integers(),2,3,[1..6]) : Divisor := 2);
+              ^
+Runtime error in 'Determinant': Argument 1 is not square
+
+
+>> Rank(1 : Proof := 0);
+       ^
+Runtime error in 'Rank': Bad argument types
+Argument types given: RngIntElt
+
+
+>> Determinant(1 : Divisor := 1/2);
+              ^
+Runtime error in 'Determinant': Bad argument types
+Argument types given: RngIntElt
+
+
+>> Factorization(t+1 : Proof := false);
+                ^
+Runtime error in 'Factorization': Parameter 'Proof' is not defined for this 
+function
+Argument types given: RngUPolElt[FldFin]
+
+
+>> Factorisation(t+1 : Al := "Nonsense");
+                ^
+Runtime error in 'Factorisation': Bad value for parameter 'Al' (Nonsense)
+Argument types given: RngUPolElt[FldFin]
+
+
+>> Factorisation(Rationals()!2 : Proof := false);
+                ^
+Runtime error in 'Factorisation': Bad argument types
+Argument types given: FldRatElt
+
+
+>> Factorization(1, 2 : Proof := false);
+                ^
+Runtime error in 'Factorization': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+[]
+
+>> Matrix(F,1,1,[<1,1,[1..2^63]>,<1,1,[2..2]>]);
+         ^
+Runtime error in 'Matrix': Universe of sequence must be car<Z, Z, R> for some 
+ring R
+
+
+>> Matrix(F,1,1,[<1,1,[2..2]>]);
+         ^
+Runtime error in 'Matrix': Universe of sequence must be car<Z, Z, R> for some 
+ring R
+
+
+>> Matrix(Integers(),1,1,[<1,1,[1..2^63]>]);
+         ^
+Runtime error in 'Matrix': Universe of sequence must be car<Z, Z, R> for some 
+ring R
+
+
+>> Matrix(Rationals(),1,1,[<1,1,{1}>]);
+         ^
+Runtime error in 'Matrix': Universe of sequence must be car<Z, Z, R> for some 
+ring R
+

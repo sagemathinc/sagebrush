@@ -6,8 +6,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildAll, compareAll, compareInterrupt, compareMatrixAlloc, generatorChanges, report, verdict } from "./records.mjs";
+import { buildAll, compareAll, compareInterrupt, compareMatrixAlloc, generatorChanges, jobText, report, verdict } from "./records.mjs";
 import { collect, parseAcceptance } from "./accepted.mjs";
+import { compareRecords } from "./arraybuffer-sites-check.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 let n = 0;
@@ -48,6 +49,46 @@ const E = (transport, status, family) => ({ transport, status, family });
   assert.equal(text["interrupt:backedges"].length, 1);
   assert.deepEqual(compareInterrupt({ fingerprints: fp(), entries: [] }, { fingerprints: fp(), entries: [] })["interrupt:backedges"], []);
   n += 10;
+}
+
+// ---- the js-arraybuffer record: a kind changed, a risky record gone (not merely edited) and a declaration newly
+// allocating need a sign-off
+{
+  const D = (decl, cls, via) => ({ decl, class: cls, ...(via ? { via } : {}) });
+  const K = (decl, text, n = 0) => `a.ts :: ${decl} :: ${text} #${n}`;
+  const base = {
+    records: { [K("f", "g ( )")]: "opaque", [K("f", "new U ( )")]: "store", [K("f", "h ( )")]: "opaque", [K("s", "new V ( )")]: "store", [K("d", "x [ k ] ( )")]: "delegating" },
+    derived: { f1: D("a.ts :: f", "no-new-store"), f2: D("a.ts :: g", "allocates", "x"), f3: D("a.ts :: h", "allocates", "y"), f5: D("a.ts :: e", "allocates", "u") },
+  };
+  const head = {
+    // (s's store edited: new V ( 2 ), the same declaration and kind; d's delegating record deleted)
+    records: { [K("f", "g ( )")]: "delegating", [K("f", "new U ( )")]: "store", [K("s", "new V ( 2 )")]: "store", [K("n", "new W ( )")]: "store" },
+    // (f1 newly allocating; f2 unchanged; f3 no longer; e's body edited (a new fingerprint, allocating before and
+    // after); m a new declaration that allocates)
+    derived: { f1: D("a.ts :: f", "allocates", "z"), f2: D("a.ts :: g", "allocates", "x"), f3: D("a.ts :: h", "no-new-store"), f6: D("a.ts :: e", "allocates", "u"), f4: D("b.ts :: m", "allocates", "w") },
+  };
+  const c = compareRecords(base, head);
+  assert.deepEqual(c["arraybuffer:kind-changed"], [`opaque -> delegating: ${K("f", "g ( )")}`]);
+  assert.deepEqual(c["arraybuffer:store-gone"], [`delegating: ${K("d", "x [ k ] ( )")}`]);
+  assert.deepEqual(c["arraybuffer:allocates"], ["a.ts :: f, via z"]);
+  assert.ok(c.mechanical.includes(`record gone: ${K("s", "new V ( )")}`) && c.mechanical.includes(`record gone: ${K("f", "h ( )")}`), "an edited store and an opaque record gone are reported");
+  assert.ok(c.mechanical.includes("new declaration (allocates): b.ts :: m") && c.mechanical.includes("a.ts :: h: allocates -> no-new-store"), "a new allocating declaration is reported");
+  assert.ok(!c.mechanical.some((m) => m.includes(":: e")), "an edited allocating declaration is no change at all");
+  // (the mutant the review named: a fingerprint not in the base read as new would sign off every edited allocating declaration)
+  const edited = compareRecords({ records: {}, derived: { f5: D("a.ts :: e", "allocates", "u") } }, { records: {}, derived: { f6: D("a.ts :: e", "allocates", "u") } });
+  assert.deepEqual(edited["arraybuffer:allocates"], []);
+  // (two declarations sharing a name, one allocating and one not: the edited non-allocating one that now allocates,
+  // under a new fingerprint, is signed off, never masked by its twin)
+  const twins = { records: {}, derived: { t1: D("a.ts :: helper", "no-new-store"), t2: D("a.ts :: helper", "allocates", "v") } };
+  assert.deepEqual(compareRecords(twins, { records: {}, derived: { t3: D("a.ts :: helper", "allocates", "w"), t2: D("a.ts :: helper", "allocates", "v") } })["arraybuffer:allocates"], ["a.ts :: helper, via w"]);
+  // (a record gone while its declaration's body is unchanged: made clean by a type elsewhere; deleted code is not)
+  const cleanBase = { records: { [K("f", "g ( )")]: "opaque", [K("q", "h ( )")]: "opaque" }, declOf: { [K("f", "g ( )")]: "F", [K("q", "h ( )")]: "Q" }, fps: ["F", "Q"], derived: {} };
+  const cleaned = compareRecords(cleanBase, { records: {}, declOf: {}, fps: ["F"], derived: {} });
+  assert.deepEqual(cleaned["arraybuffer:made-clean"], [`opaque: ${K("f", "g ( )")}`]);
+  assert.ok(cleaned.mechanical.includes(`record gone: ${K("q", "h ( )")}`), "a record of a changed or deleted declaration is reported");
+  // (a store record deleted outright, nothing new in its declaration, still needs one)
+  assert.deepEqual(compareRecords({ records: { [K("s", "new V ( )")]: "store" }, derived: {} }, { records: {}, derived: {} })["arraybuffer:store-gone"], [`store: ${K("s", "new V ( )")}`]);
+  n += 11;
 }
 
 // ---- the acceptance: exactly one form, bound to the head, from an allowed account
@@ -110,7 +151,17 @@ const E = (transport, status, family) => ({ transport, status, family });
     writeFileSync(join(t2, "web/interrupt-census.mjs"), "new\n");
     rmSync(join(t2, "scripts/records.mjs"));
     assert.deepEqual(generatorChanges(t1, t2), ["removed: scripts/records.mjs", "changed: test/matrix_alloc_sites.py", "new: web/interrupt-census.mjs"]);
-    n += 2;
+    // (ci.yml counts by its records job's text alone)
+    const wf = (records, other) => `on: push\njobs:\n  changes:\n    runs-on: x\n  records:\n    steps:\n      - run: ${records}\n\n  other:\n    steps:\n      - run: ${other}\n`;
+    for (const t of [t1, t2]) mkdirSync(join(t, ".github/workflows"), { recursive: true });
+    writeFileSync(join(t1, ".github/workflows/ci.yml"), wf("gate", "a"));
+    writeFileSync(join(t2, ".github/workflows/ci.yml"), wf("gate", "b"));
+    assert.ok(!generatorChanges(t1, t2).some((x) => x.includes("ci.yml")));
+    writeFileSync(join(t2, ".github/workflows/ci.yml"), wf("true", "b"));
+    assert.ok(generatorChanges(t1, t2).includes("changed: .github/workflows/ci.yml#records"));
+    assert.equal(jobText(wf("gate", "a"), "records"), "  records:\n    steps:\n      - run: gate");
+    assert.equal(jobText(wf("gate", "a"), "nope"), null);
+    n += 6;
   } finally {
     rmSync(t1, { recursive: true, force: true });
     rmSync(t2, { recursive: true, force: true });
@@ -121,13 +172,14 @@ const E = (transport, status, family) => ({ transport, status, family });
 {
   const t1 = mkdtempSync(join(tmpdir(), "records-t1-")), t2 = mkdtempSync(join(tmpdir(), "records-t2-"));
   try {
-    const a = buildAll(root, t1), b = buildAll(root, t2);
+    const fast = ["matrix-alloc-sites.json", "interrupt-matrix.json"];
+    const a = await buildAll(root, t1, fast), b = await buildAll(root, t2, fast);
     for (const name of ["matrix-alloc-sites.json", "interrupt-matrix.json"]) {
       assert.equal(readFileSync(join(t1, name), "utf8"), readFileSync(join(t2, name), "utf8"), name);
     }
     assert.ok(Object.keys(a["matrix-alloc-sites.json"]).length > 100);
     assert.ok(a["interrupt-matrix.json"].entries.length > 100);
-    assert.deepEqual(compareAll(a, b).signoff, {});
+    assert.deepEqual((await compareAll(a, b)).signoff, {});
     n += 5;
   } finally {
     rmSync(t1, { recursive: true, force: true });

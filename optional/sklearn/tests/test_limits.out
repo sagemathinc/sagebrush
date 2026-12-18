@@ -42,3 +42,19 @@
 ('MemoryError', "DummyRegressor.predict's 4611686018427387904 x 2 predictions needs 9223372036854775808 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
 == budget-int64-factors
 !! MemoryError: two NumPy integer factors needs 18446744073709551616 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== poly-5x20
+(5, 20)
+== poly-6x20
+!! MemoryError: PolynomialFeatures output needs 120 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== poly-powers-35x3
+!! MemoryError: PolynomialFeatures.powers_ needs 105 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== poly-trimmed
+!! MemoryError: PolynomialFeatures output needs 114 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== onehot-10x10
+(10, 10)
+== onehot-11x10
+!! MemoryError: OneHotEncoder output needs 110 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== onehot-string-dtype
+('NotImplementedError', "sklearn.preprocessing.OneHotEncoder(dtype=dtype('<U1000')) is not in Sagebrush's sklearn 0.x subset: use a numeric dtype such as np.float64", [])
+== onehot-shaped-dtype
+('TypeError', "Cannot interpret '(<class 'numpy.float64'>, (1000,))' as a data type", [])

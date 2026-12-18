@@ -1,0 +1,48 @@
+== vectorize-bare
+!! NotImplementedError: numba.vectorize is not supported by Sagebrush's numba: Sagebrush runs numba code without compiling it, and can't reproduce vectorize's compiled ufuncs (their loop selection, typing and casting); write the loop over the array elements, or a NumPy expression, and decorate it with @njit
+== vectorize-no-arguments
+!! NotImplementedError: numba.vectorize is not supported by Sagebrush's numba: Sagebrush runs numba code without compiling it, and can't reproduce vectorize's compiled ufuncs (their loop selection, typing and casting); write the loop over the array elements, or a NumPy expression, and decorate it with @njit
+== vectorize-signatures
+!! NotImplementedError: numba.vectorize is not supported by Sagebrush's numba: Sagebrush runs numba code without compiling it, and can't reproduce vectorize's compiled ufuncs (their loop selection, typing and casting); write the loop over the array elements, or a NumPy expression, and decorate it with @njit
+== vectorize-signature-text
+!! NotImplementedError: numba.vectorize is not supported by Sagebrush's numba: Sagebrush runs numba code without compiling it, and can't reproduce vectorize's compiled ufuncs (their loop selection, typing and casting); write the loop over the array elements, or a NumPy expression, and decorate it with @njit
+== vectorize-parallel
+!! NotImplementedError: numba.vectorize is not supported by Sagebrush's numba: Sagebrush runs numba code without compiling it, and can't reproduce vectorize's compiled ufuncs (their loop selection, typing and casting); write the loop over the array elements, or a NumPy expression, and decorate it with @njit
+== vectorize-gpu
+!! NotImplementedError: numba.vectorize is not supported by Sagebrush's numba: Sagebrush runs numba code without compiling it, and can't reproduce vectorize's compiled ufuncs (their loop selection, typing and casting); write the loop over the array elements, or a NumPy expression, and decorate it with @njit
+== vectorize-decorator
+!! NotImplementedError: numba.vectorize is not supported by Sagebrush's numba: Sagebrush runs numba code without compiling it, and can't reproduce vectorize's compiled ufuncs (their loop selection, typing and casting); write the loop over the array elements, or a NumPy expression, and decorate it with @njit
+== vectorize-attribute
+!! NotImplementedError: numba.vectorize is not supported by Sagebrush's numba: Sagebrush runs numba code without compiling it, and can't reproduce vectorize's compiled ufuncs (their loop selection, typing and casting); write the loop over the array elements, or a NumPy expression, and decorate it with @njit
+== jit-gpu
+!! NotImplementedError: jit(_target='cuda') is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; leave _target out to run the function as Python
+== cfunc
+!! NotImplementedError: numba.cfunc is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; a C callback needs a compiled function's address
+== guvectorize
+!! NotImplementedError: numba.guvectorize is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; call the function with its output array as the last argument, looping over the leading dimensions in Python, or write it with NumPy
+== stencil
+!! NotImplementedError: numba.stencil is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; write the neighborhood computation with array slices
+== typeof
+!! NotImplementedError: numba.typeof is not supported by Sagebrush's numba, which has no JIT compiler (its decorators run as numba's with NUMBA_DISABLE_JIT=1)
+== from-dtype
+!! NotImplementedError: numba.from_dtype is not supported by Sagebrush's numba, which has no JIT compiler (its decorators run as numba's with NUMBA_DISABLE_JIT=1)
+== parallel-chunksize
+!! NotImplementedError: numba.set_parallel_chunksize is not supported by Sagebrush's numba, which has no JIT compiler (its decorators run as numba's with NUMBA_DISABLE_JIT=1)
+== gdb
+!! NotImplementedError: numba.gdb is not supported by Sagebrush's numba, which has no JIT compiler (its decorators run as numba's with NUMBA_DISABLE_JIT=1)
+== types-optional
+!! NotImplementedError: numba.types.optional is not supported by Sagebrush's numba, which has numba's scalar and array types only
+== types-deferred
+!! NotImplementedError: numba.types.deferred_type is not supported by Sagebrush's numba, which has numba's scalar and array types only
+== from-import-refused
+<numba.typeof: not supported by Sagebrush's numba>
+== numba-np
+!! NotImplementedError: numba.np is not in Sagebrush's numba 0.x, which has numba's decorators as they run with NUMBA_DISABLE_JIT=1 (Sagebrush has no JIT compiler)
+== numba-misc
+!! NotImplementedError: numba.misc is not in Sagebrush's numba 0.x, which has numba's decorators as they run with NUMBA_DISABLE_JIT=1 (Sagebrush has no JIT compiler)
+== numba-extending
+!! NotImplementedError: numba.extending is not in Sagebrush's numba 0.x, which has numba's decorators as they run with NUMBA_DISABLE_JIT=1 (Sagebrush has no JIT compiler)
+== version-info
+!! NotImplementedError: numba.version_info is not in Sagebrush's numba 0.x, which has numba's decorators as they run with NUMBA_DISABLE_JIT=1 (Sagebrush has no JIT compiler)
+== cuda-jit
+!! NotImplementedError: numba.cuda.jit is not supported by Sagebrush's numba: Sagebrush has no GPU (numba.cuda.is_available() is False); write the computation with NumPy
