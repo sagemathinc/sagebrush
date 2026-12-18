@@ -760,7 +760,7 @@ async function purgeStatus(rid) {
     ok(wrong.status === 400 && (await rows(R2)) === n, "S6 a first upload's form sent to the older path is refused (400), making no collection: " + wrong.status);
   }
 
-  // S9 (daybreak3's S1): deleted shares' receipts are bounded per account, however fast shares are made and deleted
+  // S9 (the hardening review's S1): deleted shares' receipts are bounded per account, however fast shares are made and deleted
   {
     const X = owner("7");
     await plan(X, { tier: "member", storage_bytes: 1_000_000, max_file_bytes: 50_000, private_links: false });
@@ -802,7 +802,7 @@ async function purgeStatus(rid) {
     ok(JSON.stringify(views) === JSON.stringify([v2]) && JSON.stringify(targets) === JSON.stringify(["h3"]), `S12 the admin log past 365 days goes with its targets; a younger view keeps its own (${JSON.stringify({ views, targets })})`);
   }
 
-  // S11 (daybreak3's S2): a Worker rolled back to before this change (07b50cf5's share server, from git history),
+  // S11 (the hardening review's S2): a Worker rolled back to before this change (07b50cf5's share server, from git history),
   // and this change's page client (uploadCollection, bundled as the page is): the upload fails, and the old server
   // never makes an empty collection, as nothing reaches the path that would.  Without that history (a shallow
   // clone, as in CI) it is skipped, saying so; test-upload.mjs's U5 checks the same against the old routes' answers.
