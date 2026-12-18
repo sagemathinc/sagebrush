@@ -84,8 +84,8 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (tools 18,682 / 7,776 B: Dec 16 2026, the TeX Live class names check (#10220) merged with master after #5907 and #5734:
 //  18,618 / 7,712 measured + 64; was 18,365 / 7,690)
 // (figures 50,991 / 19,423 B: Dec 18 2026, TikZ's drawing moved to a lazy chunk of its own: 50,927 / 19,359 measured + 64)
-// (math 3,363 / 1,511 B: Dec 18 2026, the math fix-ups, a lazy chunk of their own: 3,299 / 1,447 measured + 64)
-const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [41864, 16405], AGENT: [71996, 24544], TOOLS: [18682, 7776], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [12371, 5125], FIGURES: [50991, 19423], MATH: [3363, 1511], PYTHONTEX: [5120, 2304], BIB: [14158, 5765], RUN: [20122, 7934], INTERACT: [9687, 3931], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
+// (math 7,243 / 2,844 B: Dec 18 2026, the math fix-ups, a lazy chunk of their own: 7,179 / 2,780 measured + 64)
+const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [41864, 16405], AGENT: [71996, 24544], TOOLS: [18682, 7776], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [12371, 5125], FIGURES: [50991, 19423], MATH: [7243, 2844], PYTHONTEX: [5120, 2304], BIB: [14158, 5765], RUN: [20122, 7934], INTERACT: [9687, 3931], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
 check(JSON.stringify(Object.fromEntries(Object.entries(LATEX_LAZY_CAPS).map(([k, c]) => [k, [c.raw, c.gzip]]))) === JSON.stringify(lazyPinned), "each lazy chunk's cap as ruled", LATEX_LAZY_CAPS);
 
 // ---- which build is measured: only the shipped LaTeX build (version.json's latexMode "shipped"); anything else is a
@@ -146,7 +146,7 @@ try {
   const tAt = lazyTree("tools-at", zeros(LATEX_LAZY_CAPS.TOOLS.raw)), tOver = lazyTree("tools-over", zeros(LATEX_LAZY_CAPS.TOOLS.raw + 1)), tNone = lazyTree("tools-none", null);
   check(tAt.ok && !tOver.ok && tOver.raw === LATEX_LAZY_CAPS.TOOLS.raw + 1 && !tNone.present && !tNone.ok, "a lazy chunk at its cap passes, one byte over fails, a missing one is not a pass", { at: tAt.raw, over: tOver.raw, missing: tNone.present });
   // (each chunk measured from its own file: all sixteen at distinct sizes, each row's name and raw its own)
-  // (under the smallest cap, the math fix-ups' 3,363: 500 + 37 i for the sixteen is at most 1,055)
+  // (under the smallest cap, the view chunk's 3,378: 500 + 37 i for the sixteen is at most 1,055)
   const sizes = Object.fromEntries(Object.keys(LATEX_LAZY).map((k, i) => [k, 500 + 37 * i]));
   const allWeb = join(tmp, "lazy-all");
   mkdirSync(join(allWeb, "dist"), { recursive: true });

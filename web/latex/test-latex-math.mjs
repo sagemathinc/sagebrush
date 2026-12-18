@@ -32,6 +32,10 @@ const CASES = {
   // (A091: \mbox{$\mathbb R$} as a set's name)
   "\\mbox{$\\mathbb R$}": "Words. $x \\in \\mbox{$\\mathbb{R}$}^2$ and more words.",
   // (*{n}{cols}, its count braced or not, and a spacing insert)
+  // (A062, A072, A075, A048: the physics package; A031, A062: \\textsc; A087, A090: \\nicefrac; A020: \\uppercase; A098:
+  //  \\mathcal\\mathbb)
+  "physics: \\dv \\pdv \\dd \\comm \\abs \\expval \\qty \\order \\vb": "Words. \\[ \\dv[2]{f}{x} + \\pdv{f}{x}{y} + \\int g \\dd x + \\comm{A}{B} + \\abs{\\dv{f}{t}} + \\expval{A}{\\Psi} + \\qty(\\frac{a}{b}) + \\order{x^2} + \\vb{v} \\]",
+  "\\textsc, \\nicefrac, \\uppercase, \\mathcal\\mathbb": "Words. $\\textsc{Abc} + \\nicefrac{1}{2} + \\operatorname{\\uppercase{ii\\relax}} + \\mathcal \\mathbb N_+$ more.",
   "*{n}{c} and *n{c} columns": "Words. \\[ \\begin{array}{*{3}{c}|*2{c@{\\,}}} 1 & 2 & 3 & x & y \\end{array} \\]",
 };
 // commands KaTeX doesn't know (the mathcommand clusters: mbox 7 docs, ensuremath 6, mathds 5, Tilde 4, ...)
@@ -92,6 +96,36 @@ for (const [name, body] of Object.entries(CASES)) {
   check(mathfix.fix("\\begin{array}[t]{c@{}r}1&2\\end{array}") === "\\begin{array}{cr}1&2\\end{array}", "fix(): an array's [t] position dropped (KaTeX takes none)", mathfix.fix("\\begin{array}[t]{c@{}r}1&2\\end{array}"));
   check(mathfix.fix("\\mbox{for \\ensuremath{x^2} and $\\ensuremath{y}$} + \\ensuremath{z}") === "\\mbox{for $x^2$ and $\\ensuremath{y}$} + \\ensuremath{z}", "fix(): \\ensuremath in a text argument, outside its $...$, made $...$", mathfix.fix("\\mbox{for \\ensuremath{x^2} and $\\ensuremath{y}$} + \\ensuremath{z}"));
   check(mathfix.fix("\\mathds{1}+\\mathbbm{ 2 }+\\mathds{R}") === "\\mathrm{\u{1d7d9}}+\\mathrm{\u{1d7da}}+\\mathds{R}", "fix(): a double-struck digit as Unicode's (KaTeX's \\mathbb has none), a letter left to the macro", mathfix.fix("\\mathds{1}+\\mathbbm{ 2 }+\\mathds{R}"));
+}
+
+// ---- the physics package and the others of PR 2: TeX Live 2023's output of each (physics, nicefrac: output only)
+{
+  const F = (x) => mathfix.fix(x);
+  const rows = [
+    ["\\dv[2]{f}{x}", "\\frac{\\mathrm{d}^{2} f}{\\mathrm{d} {x}^{2}}"],
+    ["\\dv{x}", "\\frac{\\mathrm{d}}{\\mathrm{d} {x}}"],
+    ["\\dv*{f}{x}", "\\mathrm{d} f/\\mathrm{d} {x}"],
+    ["\\pdv{f}{x}{y}", "\\frac{\\partial^{2} f}{\\partial x \\partial y}"],
+    ["\\pdv[2]{f}{x}", "\\frac{\\partial^{2} f}{\\partial {x}^{2}}"],
+    ["\\dd x", "\\mathop{}\\!\\mathrm{d}x"],
+    ["\\dd[3]{x}", "\\mathop{}\\!\\mathrm{d}^{3}{x}"],
+    ["\\comm{A}{B}", "\\left[A,B\\right]"],
+    ["\\abs*{x}", "\\lvert x\\rvert "],
+    ["\\abs{\\dv{f}{x}}", "\\left\\lvert \\frac{\\mathrm{d} f}{\\mathrm{d} {x}}\\right\\rvert "],
+    ["\\expval{A}{\\Psi}", "\\left\\langle \\Psi\\middle|A\\middle|\\Psi\\right\\rangle "],
+    ["\\mel{a}{O}{b}", "\\left\\langle a\\middle|O\\middle|b\\right\\rangle "],
+    ["\\qty(\\frac{a}{b})", "\\left(\\frac{a}{b}\\right)"],
+    ["\\qty[x]", "\\left[x\\right]"],
+    ["\\order{x^2}", "\\mathcal{O}\\left(x^2\\right)"],
+    ["\\vb{v} \\vb*{\\alpha}", "\\mathbf{v} \\boldsymbol{\\alpha}"],
+    ["\\operatorname{\\uppercase{ii\\relax}}", "\\operatorname{II}"],
+    ["\\mathcal \\mathbb N_+", "\\mathbb N_+"],
+  ];
+  const bad = rows.filter(([a, b]) => F(a) !== b).map(([a, b]) => [a, F(a), b]);
+  check(!bad.length, "fix(): the physics package's commands, \\uppercase of letters and an alphabet inside another, as TeX Live draws them", bad);
+  // (not a command, or the document's own: left as written)
+  check(F("a\\\\dv{x}") === "a\\\\dv{x}" && mathfix.fix("\\abs{x}", { "\\abs": "|#1|" }) === "\\abs{x}" && F("\\uppercase{\\foo}") === "\\uppercase{\\foo}", "fix(): the letters after a \\\\, a document's own \\abs, \\uppercase of a command: as written", [F("a\\\\dv{x}"), mathfix.fix("\\abs{x}", { "\\abs": "|#1|" })]);
+  check(declaresMath("$\\dv{f}{x}$") && declaresMath("\\textsc{a}") && declaresMath("$\\nicefrac{1}{2}$"), "declaresMath: the physics package's commands, \\textsc and \\nicefrac fetch the chunk early", 0);
 }
 
 // ---- the chunk installed: the same formulas drawn (the cache marked, so the earlier failure isn't reused)
