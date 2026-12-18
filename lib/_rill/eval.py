@@ -56,8 +56,10 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "array"} | _T_F
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
-# (sample and sample.int force their arguments in R's order, which depends on the population: rng.py)
-CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int"}
+# (sample and sample.int force their arguments in R's order, which depends on the population: rng.py; pretty and
+# .pretty force x first, and with no finite value nothing else: .pretty(NA, n = stop("x")) is NULL, pretty.py)
+CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int",
+                 "pretty", ".pretty"}
 LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate", "plot"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
