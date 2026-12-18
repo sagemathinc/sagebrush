@@ -3630,9 +3630,11 @@ def _mp_call_value(c, sr):
             # arg is 0 or pi in the field, factorial is gamma(x + 1) there)
             x = vals[0]
             if name == "arg" and x._special is not None:
-                # (Sage's RealField: arg(NaN) is NaN, arg(-oo) pi, arg(+oo) 0)
-                R = x.parent()
-                return _mp_s(x if x._special == "nan" else (R.pi() if x._special == "-inf" else R(0)))
+                # (Sage's symbolic arg of a RealField(p) special: arg(NaN) unevaluated, arg(-oo) pi in the field,
+                # arg(+oo) the exact 0)
+                if x._special == "nan":
+                    raise unavailable
+                return _mp_s(x.parent().pi()) if x._special == "-inf" else "n0/1;"
             if x._special is not None or (name == "heaviside" and x == 0):
                 raise unavailable
             return _MP_EXACT[name](x, x.parent())
@@ -3763,6 +3765,9 @@ def _mpc_call_value(op, args, tags, name, sr):
             elif name in _MPC_HYPERBOLIC:
                 E, F = sr._cexp_cr(z), sr._cexp_cr(-z)
                 v = _MPC_HYPERBOLIC[name](E, F)
+            elif name == "arg" and z._im == 0 and z._re > 0:
+                # (a positive real in ComplexField(p): Sage's symbolic arg is the exact 0)
+                return "n0/1;"
             elif name in ("abs", "arg"):
                 v = getattr(z, name)()
             elif name == "sqrt":
@@ -3810,7 +3815,9 @@ _MP_EXACT = {
     "floor": lambda x, R: _rat_s(int(x.floor())),
     "ceil": lambda x, R: _rat_s(int(x.ceil())),
     "heaviside": lambda x, R: _rat_s(1 if x > 0 else 0),
-    "arg": lambda x, R: _mp_s(R.pi() if x._signbit() else R(0)),   # (-0.0: pi, as Sage's RealField)
+    # (Sage's symbolic arg in RealField(p): the exact 0 for a positive x, pi for a negative sign, -0.0 included, and
+    # a +0 zero in the field)
+    "arg": lambda x, R: "n0/1;" if x > 0 else _mp_s(R.pi() if x._signbit() else R(0)),
     "factorial": lambda x, R: _mp_s((x + 1).gamma()),
 }
 
