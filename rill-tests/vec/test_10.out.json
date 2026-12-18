@@ -1,0 +1,85 @@
+{
+ "cases": [
+  {
+   "id": "seq-by-tiny-span",
+   "status": 1,
+   "stderr": "Error in seq.default(1, 1 + 2^-50, by = -1) : wrong sign in 'by' argument\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": "[1] 1\n[1] 1\n[1] 1\n[1] NaN\n"
+  },
+  {
+   "id": "seq-by-tiny-span-zero",
+   "status": 1,
+   "stderr": "Error in seq.default(1, 1 + 2^-50, by = 0) : invalid '(to - from)/by'\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-by-na",
+   "status": 1,
+   "stderr": "Error in seq.default(1, 2, by = NA) : invalid '(to - from)/by'\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-length-out-null",
+   "status": 1,
+   "stderr": "Error in seq.default(1, 5, length.out = NULL) : \n  'length.out' must be of length 1\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": "integer(0)\n[1] 1 2\n"
+  },
+  {
+   "id": "seq-length-out-zero-checks-ends",
+   "status": 1,
+   "stderr": "Error in seq.default(NA, 1, length.out = 0) : \n  'from' must be a finite number\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": "integer(0)\ninteger(0)\n"
+  },
+  {
+   "id": "seq-length-out-zero-to",
+   "status": 1,
+   "stderr": "Error in seq.default(to = NA, length.out = 0) : \n  'to' must be a finite number\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-length-out-factor",
+   "status": 1,
+   "stderr": "Error in Math.factor(length.out) : ‘ceiling’ not meaningful for factors\nCalls: seq -> seq.default -> Math.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-len-strings",
+   "status": 1,
+   "stderr": "Error in seq_len(\"1_0\") : \n  argument must be coercible to non-negative integer\nIn addition: Warning message:\nNAs introduced by coercion \nExecution halted\n",
+   "stdout": "[1] 1 2\n[1] 1 2\n [1]  1  2  3  4  5  6  7  8  9 10\n"
+  },
+  {
+   "id": "seq-len-string-suffix",
+   "status": 1,
+   "stderr": "Error in seq_len(\"2L\") : \n  argument must be coercible to non-negative integer\nIn addition: Warning message:\nNAs introduced by coercion \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sort-decreasing-checked",
+   "status": 1,
+   "stderr": "Error in sort(NULL, decreasing = 1) : \n  'decreasing' must be a length-1 logical vector.\nDid you intend to set 'partial'?\nExecution halted\n",
+   "stdout": "NULL\nNULL\n"
+  },
+  {
+   "id": "sort-decreasing-length",
+   "status": 1,
+   "stderr": "Error in sort(1:2, decreasing = c(TRUE, FALSE)) : \n  'decreasing' must be a length-1 logical vector.\nDid you intend to set 'partial'?\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-radix-complex",
+   "status": 1,
+   "stderr": "Error in order(0+1i, method = \"radix\") : \n  First arg is type 'complex', not yet supported\nExecution halted\n",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "order-radix-list",
+   "status": 1,
+   "stderr": "Error in order(list(1), method = \"radix\") : \n  First arg is type 'list', not yet supported\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/vec/test_10.R",
+ "format": "rill-out",
+ "v": 1
+}

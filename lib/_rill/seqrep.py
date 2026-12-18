@@ -76,6 +76,14 @@ def _scalar(v, what, call):
     raise NotSupported("seq() with a %s of this type" % what)
 
 
+def _by(v, call):
+    """seq's by: one number, NA or NaN as NaN (the caller's "invalid '(to - from)/by'"), infinities kept."""
+    if isinstance(v, RVector) and v.type in ORDER and len(v.data) == 1:
+        e = v.data[0]
+        return math.nan if e is None else float(e)
+    return _scalar(v, "by", call)
+
+
 def _int_like(v):
     return isinstance(v, RVector) and v.type in ("integer", "logical")
 
@@ -129,7 +137,14 @@ def seq(sess, call, args):
         n = _len_of(along)
         if n is None:
             raise NotSupported("seq(along.with =) of this kind of value")
-    elif lo is not None and lo is not NULL:
+    elif lo is NULL:
+        # (an explicit length.out = NULL without along.with, R 4.5.3: seq(1, 5, length.out = NULL) is an error)
+        raise _seq_error("'length.out' must be of length 1", call)
+    elif lo is not None:
+        if has_class(lo, "factor"):
+            err = RError("\u2018ceiling\u2019 not meaningful for factors", Lang(sym("Math.factor"), [(None, sym("length.out"))]))
+            err.frames = ("seq", "seq.default", "Math.factor")
+            raise err
         n = _length_out(sess, lo, call)
     given = [x is not None for x in (from_, to, by)]
     if all(given) and n is not None:
@@ -190,14 +205,19 @@ def _seq_by(from_, to, by, call):
             if e is None or e != e:
                 raise _seq_error("invalid '(to - from)/by'", call)
             return _end(from_) if from_ is not None else _one("double", a)
-    s = _scalar(by, "by", mc)
+    s = _by(by, mc)
     as_int = _int_like(from_) and _int_like(to) and _int_like(by)
     delta = b - a
     half = math.isinf(delta)
-    if not half and abs(delta) < TINY_SPAN * max(abs(a), abs(b)):
-        return _one("double", a)
-    if s == 0:
+    if s != s or s == 0:
+        # (an NA, NaN or zero by: R 4.5.3's "invalid '(to - from)/by'", ends a tiny span apart too)
         raise _seq_error("invalid '(to - from)/by'", call)
+    if not half and abs(delta) < TINY_SPAN * max(abs(a), abs(b)):
+        # (ends a tiny span apart: `from`, once by's sign is right, R 4.5.3: seq(1, 1 + 2^-50, by = -1) is
+        # "wrong sign in 'by' argument", by = Inf gives 1)
+        if (delta > 0) != (s > 0):
+            raise _seq_error("wrong sign in 'by' argument", call)
+        return _one("double", a)
     # (where to - from overflows, at half scale: exact, as halving a double is)
     q = 2 * ((b / 2 - a / 2) / s) if half else delta / s
     if q != q or math.isinf(q):
@@ -245,6 +265,10 @@ def _seq_length(from_, to, by, lo, n, call):
     """seq with n elements (length.out or along.with); lo is length.out's value, None for along.with."""
     mc = _method_call(call, "seq.default")
     if n == 0:
+        # (the ends are checked first, R 4.5.3: seq(NA, 1, length.out = 0) is "'from' must be a finite number")
+        for v, what in ((from_, "from"), (to, "to")):
+            if v is not None:
+                _scalar(v, what, mc)
         return _ints(1, 0)
     has_from, has_to, has_by = from_ is not None, to is not None, by is not None
     if not (has_from or has_to or has_by):
@@ -309,14 +333,17 @@ def _seq_length(from_, to, by, lo, n, call):
         return RVector("double", [a] + [a + i * s for i in range(1, n)])
 
 
-def _count(v):
+def _count(v, warn=None):
     """seq_len's length: the first element (a warning when there are more), at least 0."""
     if isinstance(v, RVector) and v.type in ("logical", "integer", "double", "character") and v.data:
         e = v.data[0]
         if v.type == "character":
-            try:
-                e = float(e) if e is not None else None
-            except ValueError:
+            # (read as R reads a number: "0x2" is 2, "1_0" and "2L" are NA with the coercion warning)
+            from .access import _parse_number
+            e = _parse_number(e)
+            if e is False:
+                if warn is not None:
+                    warn("NAs introduced by coercion", None)
                 e = None
         if e is not None and e == e and not math.isinf(e) and e >= 0:
             return int(e)
@@ -325,7 +352,7 @@ def _count(v):
 
 def seq_len(sess, call, args):
     v = args[0][1]
-    n = _count(v)
+    n = _count(v, sess.warn)
     if n is None:
         raise RError("argument must be coercible to non-negative integer", call)
     if len(v.data) > 1:

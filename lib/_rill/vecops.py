@@ -816,6 +816,10 @@ def sort(sess, call, args):
             # (R passes the rest to sort.int: method, partial, or R's "unused argument" error)
             raise NotSupported("sort() with %s" % ("%s =" % name if name else "more arguments"))
     x = _arg(args, "x")
+    d = _arg(args, "decreasing")
+    if d is not None and not (isinstance(d, RVector) and d.type == "logical" and len(d.data) == 1):
+        # (checked first, NULL x too, R 4.5.3: sort(NULL, decreasing = 1))
+        raise RError("'decreasing' must be a length-1 logical vector.\nDid you intend to set 'partial'?", call)
     if x is NULL:
         return NULL
     x = _vec(x, "sort")
@@ -904,6 +908,11 @@ def order(sess, call, args):
     else:
         raise NotSupported("order(na.last =) of this kind")
     method = _order_method(sess, _arg(args, "method"), call)
+    if method == "radix" and keys and (isinstance(keys[0], RList) or isinstance(keys[0], RVector)
+                                       and keys[0].type == "complex"):
+        # (R 4.5.3's radix sort takes no complex or list first key: order(1i, method = "radix"))
+        raise RError("First arg is type '%s', not yet supported" % ("list" if isinstance(keys[0], RList)
+                                                                    else "complex"), call)
     if method == "radix" and any(isinstance(v, RVector) and v.type == "character" for v in keys):
         # (R's radix method sorts strings in the C locale's order)
         raise NotSupported("order(method = \"radix\") of strings")
