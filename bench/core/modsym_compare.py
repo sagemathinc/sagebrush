@@ -8,7 +8,7 @@ from fractions import Fraction
 from math import isqrt
 
 sys.tracebacklimit = 0
-SAMPLE = [4, 6, 8, 9, 10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 25, 26, 27,
+SAMPLE = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 25, 26, 27,
           30, 32, 33, 35, 36, 37, 39, 45, 49, 50, 60, 65, 91, 325, 1729]
 
 
@@ -82,6 +82,18 @@ def decomposition(m):
     return sorted(map(len, spaces))
 
 
+def product(a, b):
+    # Both factors are sparse and the entries here are rational.
+    rows = [[(j, x) for j, x in enumerate(row) if x] for row in b]
+    for r in a:
+        out = [0] * len(rows)
+        for k, x in enumerate(r):
+            if x:
+                for j, y in rows[k]:
+                    out[j] += x*y
+        yield out
+
+
 def compare(path):
     pending = {(n, s) for n in levels() for s in (0, 1, -1)}
     counts = [0]*5
@@ -89,17 +101,28 @@ def compare(path):
         n, s, basis, indices, *sample = json.loads(line)
         pending.remove((n, s))
         assert bool(sample) == (n in SAMPLE), (n, s)
-        m = ModularSymbols(n, 2, s)
+        m = ModularSymbols(n, 2, s, sagemath_basis=True)
         sp = m._exact()
         assert str(m.basis()) == basis, (n, s, basis, m.basis())
         assert sp._farey['kept'] == indices, (n, s)
         counts[0] += 1
         if not sample:
             continue
+        default = ModularSymbols(n, 2, s)
+        gen = default._exact()
+        assert gen._farey and gen.syms == sp.syms
+        # Rows of the reference basis in the default basis. Compare
+        # exact products including for large U_p, without a charpoly.
+        change = [gen.coordinates({i: 1}) for i in indices]
+        assert len(change) == gen.dimension()
         assert len(matrix_indices(n)) == len(sample[0])
         for p, expected in zip(matrix_indices(n), sample[0]):
             actual = list(map(str, m.hecke_matrix(p).list()))
             assert actual == expected, (n, s, p, expected, actual)
+            left = product(sp.hecke_matrix(p), change)
+            right = product(change, default.hecke_matrix(p)._rows)
+            assert all(x == y for x, y in zip(left, right, strict=True)), (n, s, p)
+            assert gen._inverse is None
             counts[1] += 1
         values = [element(sp, {sp._pidx[sp._norm(c, d)]: 1}) for c, d in [(1, 2), (2, 3)]]
         for a, b in [(0, Fraction(2, 5)), (Fraction(-1, 3), Fraction(5, 7))]:
@@ -110,11 +133,13 @@ def compare(path):
         assert values == sample[1], (n, s, sample[1], values)
         counts[2] += len(values)
         if len(sample) > 2:
-            dims = [x.dimension() for x in (m.cuspidal_submodule(), m.eisenstein_submodule(), m.new_submodule())]
-            assert dims == sample[2], (n, s, sample[2], dims)
+            for space in (default, m):
+                dims = [x.dimension() for x in (space.cuspidal_submodule(),
+                        space.eisenstein_submodule(), space.new_submodule())]
+                assert dims == sample[2], (n, s, sample[2], dims)
+                parts = decomposition(space)
+                assert parts == sample[3], (n, s, sample[3], parts)
             counts[3] += 1
-            parts = decomposition(m)
-            assert parts == sample[3], (n, s, sample[3], parts)
             counts[4] += 1
     assert not pending, sorted(pending)[:5]
     print('bases, matrices, elements, subspace triples, decompositions:', counts)
@@ -125,7 +150,7 @@ def routes():
     for n in [*range(1, 63), 65, 91, 169, 325, 389, 512, 997, 1500]:
         for s in (0, 1, -1):
             old = ms.Space(n, 2, s, _eliminate=True)
-            new = ms.Space(n, 2, s)
+            new = ms.Space(n, 2, s, sagemath_basis=True)
             assert new._farey and new.basis == old.basis, (n, s)
             for i in range(len(old.syms)):
                 assert new.coordinates({i: 1}) == old.coordinates({i: 1}), (n, s, i)
@@ -151,7 +176,7 @@ if __name__ == '__main__':
             routes()
         elif sys.argv[1] == 'orders':
             for n in range(1, 3001):
-                assert ms.Space(n, 2, 1)._farey['points'] == ms._p1(n)[0], n
+                assert ms.Space(n, 2, 1, sagemath_basis=True)._farey['points'] == ms._p1(n)[0], n
             print('orders: 3000')
         else:
             compare(sys.argv[1])

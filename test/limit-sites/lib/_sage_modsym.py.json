@@ -29,12 +29,12 @@
   "owner": "modular symbols/runtime memory",
   "reason": "doctests that lower the heap figure to show the admission's refusal, reuse and cache eviction"
  },
- "lib/_sage_modsym.py :: Space :: sage: L = ms.Space(389, 2, 1); sys._sagebrush_heap_limit = 3200000; _ = L.hecke_matrix(2) # sagebrush only #0": {
+ "lib/_sage_modsym.py :: Space :: sage: L = ms.Space(389, 2, 1, sagemath_basis=True); sys._sagebrush_heap_limit = 3200000; _ = L.hecke_matrix(2) # sagebrush only #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
   "reason": "doctests that lower the heap figure or the allowance to show the admission's edges: growth admitted at settle, live inputs, the inclusive allowance, pins and the half-allowance cache"
  },
- "lib/_sage_modsym.py :: Space :: sage: L = ms.Space(389, 2, 1); sys._sagebrush_heap_limit = 4 * 800000 # sagebrush only #0": {
+ "lib/_sage_modsym.py :: Space :: sage: L = ms.Space(389, 2, 1, sagemath_basis=True); sys._sagebrush_heap_limit = 4 * 800000 # sagebrush only #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
   "reason": "doctests that lower the heap figure to show the admission's refusal, reuse and cache eviction"
@@ -84,7 +84,7 @@
   "owner": "modular symbols/runtime memory",
   "reason": "doctests that lower the heap figure or the allowance to show the admission's edges: growth admitted at settle, live inputs, the inclusive allowance, pins and the half-allowance cache"
  },
- "lib/_sage_modsym.py :: Space :: sage: sys._sagebrush_heap_limit = old; L = ms.Space(389, 2, 1); sys._sagebrush_heap_limit = 3600000 # sagebrush only #0": {
+ "lib/_sage_modsym.py :: Space :: sage: sys._sagebrush_heap_limit = old; L = ms.Space(389, 2, 1, sagemath_basis=True); sys._sagebrush_heap_limit = 3600000 # sagebrush only #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
   "reason": "doctests that lower the heap figure or the allowance to show the admission's edges: growth admitted at settle, live inputs, the inclusive allowance, pins and the half-allowance cache"

@@ -1,8 +1,8 @@
 """VM timings, from the installed wheel. Run with the name of one
-benchmark and optionally N and sign, e.g. 'new 3000 0'. Repeat in fresh
+benchmark and optionally N and sign, e.g. 'default 3000 0'. Repeat in fresh
 processes. 'old' uses the elimination switch and the original dimension
-and split computations. 'lazy' measures the operator polynomial before
-any request for a Manin basis. 'sage' and 'js' use the reference CLIs.
+and split computations. 'default' uses the sorted Farey generators,
+'compat' requests the Sage basis. '_poly' times the matrix polynomial. 'sage' and 'js' use the reference CLIs.
 """
 import os
 from pathlib import Path
@@ -15,17 +15,14 @@ LEVELS = [(n, 1) for n in (389, 997, 3000, 3002, 4002, 5000, 8000, 2310, 4096, 2
 # Separate the potentially expensive operations so that a long polynomial
 # does not hide the time to construct a matrix.
 STEPS = {
-    "old": ["m = ModularSymbols(n,2,s)", "m.basis()", "h = m.hecke_matrix(2)"],
-    "new": ["m = ModularSymbols(n,2,s)", "m.basis()", "h = m.hecke_matrix(2)"],
-    "old_dim": ["m = ModularSymbols(n,2,s)", "m.dimension()"],
-    "new_dim": ["m = ModularSymbols(n,2,s)", "m.dimension()"],
-    "old_cusp": ["m = ModularSymbols(n,2,s)", "len(m._split()[0])"],
-    "new_cusp": ["m = ModularSymbols(n,2,s)", "m.cuspidal_submodule().dimension()"],
-    "lazy": ["m = ModularSymbols(n,2,s)", "m.T(2).charpoly()", "m.basis()", "h = m.hecke_matrix(2)"],
     "js": ["m = ModularSymbols(n,2,s)", "h = m.hecke_matrix(2)"],
     "sage": ["m = ModularSymbols(n,2,s,use_cache=False)", "m.basis()", "h = m.hecke_matrix(2)"],
 }
-for route in ("old", "new"):
+for route in ("old", "default", "compat"):
+    construct = "m = ModularSymbols(n,2,s,sagemath_basis=True)" if route == "compat" else "m = ModularSymbols(n,2,s)"
+    STEPS[route] = [construct, "m.basis()", "h = m.hecke_matrix(2)"]
+    STEPS[route+"_dim"] = [construct, "m.dimension()"]
+    STEPS[route+"_cusp"] = [construct, "len(m._split()[0])" if route == "old" else "m.cuspidal_submodule().dimension()"]
     STEPS[route+"_poly"] = STEPS[route] + ["h.charpoly()"]
 
 
@@ -36,7 +33,7 @@ def measure(name, levels):
         setup += """
     import _sage_modsym as ms
     init = ms.Space.__init__
-    def old(self, n, k, s):
+    def old(self, n, k, s, **kw):
         init(self, n, k, s, _eliminate=True)
     ms.Space.__init__ = old
     def dimension(self):

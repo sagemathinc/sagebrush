@@ -1,9 +1,11 @@
 # Sage 10.10, weight two. The order of the involutions matters at 169.
+# Request the reference basis only in Sagebrush.
+options = {"sagemath_basis": True} if hasattr(ModularSymbols, "_key") else {}
 import sys
 sys.tracebacklimit = 0
 for n, s, p in [(11, 0, 11), (25, -1, 5), (37, 1, 37), (49, 1, 7), (65, -1, 5), (91, 1, 7), (169, 1, 13)]:
     try:
-        M = ModularSymbols(n, 2, s)
+        M = ModularSymbols(n, 2, s, **options)
         print(n, s, M.basis())
         print(M.hecke_matrix(p).charpoly())
         if n < 70:

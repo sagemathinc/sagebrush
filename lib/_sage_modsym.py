@@ -1,4 +1,4 @@
-"""Exact modular symbols for Gamma0(N) over QQ, on Sage's basis (loaded on
+"""Exact modular symbols for Gamma0(N) over QQ (loaded on
 first use by lib/_sage_modular.py).
 
 The space is the quotient of the Manin symbols [X^i Y^(k-2-i), (c, d)],
@@ -9,10 +9,10 @@ P(X, Y) g = P(a X + b Y, c X + d Y)).  Sage's basis, as observed of Sage
 10.10: the two-term relations (S, then I, symbol by symbol) merge classes
 keeping the later one's representative; the three-term relations, written
 on those representatives, are put in reduced echelon form; the basis is the
-representatives whose columns are not pivots. In weight two we obtain the
-same nonpivots directly by choosing independent Farey paths from the right.
-T_n is Merel's sum over the
-integer matrices [a, b; c, d] of determinant n with a > b >= 0 and
+representatives whose columns are not pivots. In weight two the Farey
+engine defaults to its generator basis in symbol order. With
+sagemath_basis=True we obtain Sage's nonpivots by choosing independent
+Farey paths from the right. T_n is Merel's sum over the integer matrices [a, b; c, d] of determinant n with a > b >= 0 and
 d > c >= 0, and its matrix's rows are the images of the basis (Sage's
 matrices act on the right)."""
 from fractions import Fraction as _Fr
@@ -186,7 +186,17 @@ def _p1(N):
     pts = [(0, 1)] + [(1, d) for d in range(N)]
     for g in range(2, N):
         if N % g == 0:
-            pts.extend(sorted({norm(g, d) for d in range(N) if _gcd(g, d) == 1}))
+            # Units fixing g are 1 modulo h. For each eligible residue
+            # modulo h take its least lift coprime to g (as in P1List).
+            h = N // g
+            common = _gcd(g, h)
+            lifts = []
+            for d in range(h):
+                if _gcd(d, common) == 1:
+                    while _gcd(d, g) != 1:
+                        d += h
+                    lifts.append((g, d))
+            pts.extend(sorted(lifts))
     return pts, norm
 
 
@@ -197,7 +207,7 @@ class _HeckeRows(list):
 
 class Space:
     """The modular symbols of weight k >= 2 and sign 0, 1 or -1 for
-    Gamma0(N), with Sage's basis.
+    Gamma0(N), with a basis of Manin symbols.
 
     EXAMPLES::
 
@@ -219,7 +229,7 @@ class Space:
         ....: except MemoryError as e:
         ....:     print(type(e).__name__, e.need_bytes > e.limit_bytes)
         SagebrushMemoryError True
-        sage: S = ms.Space(11, 2, 0)  # sagebrush only
+        sage: S = ms.Space(11, 2, 0, sagemath_basis=True)  # sagebrush only
         sage: sys._sagebrush_heap_limit = 4 * (S.held() + 500)  # sagebrush only
         sage: try:  # sagebrush only
         ....:     S.hecke_matrix(997)
@@ -229,7 +239,7 @@ class Space:
         sage: sys._sagebrush_heap_limit = 4 * 10**6  # sagebrush only
         sage: S.hecke_matrix(2)[0]  # sagebrush only
         [Fraction(3, 1), Fraction(0, 1), Fraction(-1, 1)]
-        sage: L = ms.Space(389, 2, 1); sys._sagebrush_heap_limit = 4 * 800000  # sagebrush only
+        sage: L = ms.Space(389, 2, 1, sagemath_basis=True); sys._sagebrush_heap_limit = 4 * 800000  # sagebrush only
         sage: for n in (2, 3, 5): _ = L.hecke_matrix(n)  # sagebrush only
         sage: sorted(L._hecke), sum(L._hecke_bytes.values()) <= 800000  # sagebrush only
         ([5], True)
@@ -314,17 +324,17 @@ class Space:
         ....: except MemoryError:
         ....:     print("refused")
         refused
-        sage: L = ms.Space(389, 2, 1); sys._sagebrush_heap_limit = 3200000; _ = L.hecke_matrix(2)  # sagebrush only
+        sage: L = ms.Space(389, 2, 1, sagemath_basis=True); sys._sagebrush_heap_limit = 3200000; _ = L.hecke_matrix(2)  # sagebrush only
         sage: with L.work("A computation", pin=(2,)):  # sagebrush only
         ....:     print(2 in L._hecke)
         True
-        sage: sys._sagebrush_heap_limit = old; L = ms.Space(389, 2, 1); sys._sagebrush_heap_limit = 3600000  # sagebrush only
+        sage: sys._sagebrush_heap_limit = old; L = ms.Space(389, 2, 1, sagemath_basis=True); sys._sagebrush_heap_limit = 3600000  # sagebrush only
         sage: _ = L.hecke_matrix(2); _ = L.hecke_matrix(3); sorted(L._hecke), L.held() <= 3600000 // 4 // 2  # sagebrush only
         ([3], True)
         sage: sys._sagebrush_heap_limit = old  # sagebrush only
     """
 
-    def __init__(self, N, k, sign, *, _eliminate=False):
+    def __init__(self, N, k, sign, *, sagemath_basis=False, _eliminate=False):
         self._farey = self._inverse = None
         self.N, self.k, self.sign = N, k, sign
         self._hecke, self._hecke_bytes, self._held = {}, {}, 0
@@ -342,7 +352,7 @@ class Space:
         ch = _CUR[0] or _Charge("The modular symbols of level %d and weight %d" % (N, k))
         if k == 2 and not _eliminate:
             from _sagebrush_lib import modsym
-            build = getattr(modsym, "_farey_sage", None)
+            build = getattr(modsym, "_farey_sage" if sagemath_basis else "farey_coordinates", None)
             if build is not None:
                 size = self._tables(N, k)
                 ch.take(size)
@@ -353,11 +363,25 @@ class Space:
                 else:
                     self._farey = f
                     self._np = npts
-                    self._norm = _normalizer(N)
+                    self._columns = None
+                    if sagemath_basis:
+                        # B is the view paths[kept] into the shared terms.
+                        self._norm = _normalizer(N)
+                        kept = f["kept"]
+                    else:
+                        f["points"], self._norm = _p1(N)
+                        # Paths and Hecke rows use traversal order. Record
+                        # the column of each generator in symbol order.
+                        gens = f.pop("basis")
+                        order = sorted(range(len(gens)), key=gens.__getitem__)
+                        self._columns = [0] * len(gens)
+                        for j, i in enumerate(order):
+                            self._columns[i] = j
+                        kept = [gens[i] for i in order]
                     self._pidx = {p: j for j, p in enumerate(f["points"])}
                     self.syms = [(0, p) for p in f["points"]]
-                    self.basis = [self.syms[i] for i in f["kept"]]
-                    # B is the view paths[kept] into the shared term array.
+                    self.basis = [self.syms[i] for i in kept]
+                    # One retained index per basis vector (column or root).
                     self._held = npts * 512 + len(f["terms"]) * 144 + len(self.basis) * 112
                     _settle_bytes(ch, size, self._held)
                     return
@@ -375,7 +399,8 @@ class Space:
         npts = _gamma0_index(N)
         if k == 2 and not eliminate:
             # Points and index, symbols, path triples, term pairs,
-            # basis indices and space for conversion of the wire reply.
+            # basis indices, the generator permutation and temporary
+            # lists for sorting or converting the wire reply.
             return npts * 896
         m = (k - 1) * npts
         return npts * (6 * _SLOT + 3 * _INT) + N * (2 * _SLOT + _INT) + m * (5 * _SLOT + 2 * _INT + _FRAC)
@@ -555,28 +580,36 @@ class Space:
         return self._inverse
 
     def _farey_coordinates(self, vec, ch):
-        _, inv, den = self._translation(ch)
+        if self._columns is None:
+            _, inv, den = self._translation(ch)
         d = self.dimension()
         bits = sum(_bits(v) + 4 for v in vec.values()) + len(vec).bit_length()
         scratch = _reserve(ch, d, 2*bits)
         g = {}
         for i, v in vec.items():
             self._path(i, g, v)
-        size = _reserve(ch, d, 2*(bits + den.bit_length() + 64 + d.bit_length()))
-        row = [0] * d
-        for i, v in g.items():
-            for j, a in inv[i]:
-                row[j] += v*a
         zero = _Fr(0)
-        for j, x in enumerate(row):
-            row[j] = _Fr(x, den) if x else zero
+        if self._columns is not None:
+            size = _reserve(ch, d, 2*(bits + d.bit_length()))
+            row = [zero] * d
+            for i, v in g.items():
+                row[self._columns[i]] = _Fr(v)
+        else:
+            size = _reserve(ch, d, 2*(bits + den.bit_length() + 64 + d.bit_length()))
+            row = [0] * d
+            for i, v in g.items():
+                for j, a in inv[i]:
+                    row[j] += v*a
+            for j, x in enumerate(row):
+                row[j] = _Fr(x, den) if x else zero
         _settle(ch, size, row)
         ch.give(scratch)
         return row
 
     def coordinates(self, vec):
-        """Reduce just the symbols present in vec. Clear denominators
-        once, then accumulate on the free columns of their pivot rows."""
+        """Reduce the symbols present in vec in the chosen basis.
+        The elimination route clears denominators once, then accumulates
+        on the free columns of the pivot rows."""
         if self._farey is not None:
             ch = _CUR[0] or _Charge("Modular symbol coordinates", self.held())
             return self._farey_coordinates(vec, ch)
@@ -646,6 +679,36 @@ class Space:
         self._evict(_capacity.heap_figure() // _SHARE // 2, pin)
         return _Charging(_Charge(what, self.held() + sum(live)))
 
+    def _generator_matrix(self, T, size, ch):
+        """Reindex both axes by the same permutation. Consume integer
+        rows as we go, sharing the few distinct Fraction entries."""
+        from itertools import compress
+        pos = self._columns
+        d = len(pos)
+        ch.take(d * 2 * _SLOT)
+        out = _HeckeRows([None] * d)
+        out.support = [None] * d
+        values = {0: _Fr(0)}
+        for i, j in enumerate(pos):
+            ch.take(d * _SLOT)
+            row = [values[0]] * d
+            src = T[i]
+            cols = []
+            for k in compress(range(d), src):
+                x = src[k]
+                if x not in values:
+                    ch.take(_FRAC + 2*_SLOT + abs(x).bit_length()//8 + 1)
+                    values[x] = _Fr(x)
+                col = pos[k]
+                row[col] = values[x]
+                ch.take(_SLOT)
+                cols.append(col)
+            out[j], out.support[j] = row, cols
+            T[i] = None
+            del src
+            ch.give(size // d)
+        return out
+
     def _farey_matrix(self, n, ch):
         from _sagebrush_lib import modsym
         d = self.dimension()
@@ -689,6 +752,8 @@ class Space:
             prev = P = U = None
         if steps > 1:
             ch.give(3*size)
+        if self._columns is not None:
+            return self._generator_matrix(T, size, ch)
         B, inv, den = self._translation(ch)
         # Sparse products, with a separate exact check H B = B T.
         # T consists of integers. Compress each row after its last use
@@ -1887,20 +1952,20 @@ class ModularSymbolsMethods:
             raise NotImplementedError("Hecke matrices and subspaces of modular symbols with a nontrivial character are not supported yet")
         if getattr(self, "_space", None) is None:
             import _sage_modsym
-            self._space = _sage_modsym.Space(self._N, self._k, self._sign)
+            self._space = _sage_modsym.Space(self._N, self._k, self._sign, sagemath_basis=self._sagemath_basis)
         return self._space
 
     def hecke_matrix(self, n):
-        """The matrix of T_n on Sage's basis (rows: the images of the basis
+        """The matrix of T_n on the chosen basis (rows: the images of the basis
         vectors, as Sage's matrices act on the right).
 
         EXAMPLES::
 
-            sage: ModularSymbols(11, 2).hecke_matrix(2)
+            sage: ModularSymbols(11, 2, sagemath_basis=True).hecke_matrix(2)  # sagebrush only
             [ 3  0 -1]
             [ 0 -2  0]
             [ 0  0 -2]
-            sage: ModularSymbols(37, 2, sign=1).hecke_matrix(2)
+            sage: ModularSymbols(37, 2, sign=1, sagemath_basis=True).hecke_matrix(2)  # sagebrush only
             [ 3  2 -2]
             [ 0 -2  0]
             [ 0 -2  0]
@@ -1923,11 +1988,13 @@ class ModularSymbolsMethods:
         return M
 
     def basis(self):
-        """The basis, as Sage's: Manin symbols.
+        """The chosen Manin symbols. The weight-two Farey generators differ
+        from Sage's basis. Use sagemath_basis=True for Sage's order and
+        choice of representatives.
 
         EXAMPLES::
 
-            sage: ModularSymbols(11, 2).basis()
+            sage: ModularSymbols(11, 2, sagemath_basis=True).basis()  # sagebrush only
             ((1,0), (1,8), (1,9))
             sage: ModularSymbols(1, 12).basis()
             ([X^8*Y^2,(0,0)], [X^9*Y,(0,0)], [X^10,(0,0)])
@@ -1943,14 +2010,14 @@ class ModularSymbolsMethods:
 
         EXAMPLES::
 
-            sage: ModularSymbols(11, 2, sign=-1).manin_symbols_basis()
+            sage: ModularSymbols(11, 2, sign=-1, sagemath_basis=True).manin_symbols_basis()  # sagebrush only
             [(1,8)]
 
         The symbols are fresh copies: changing one leaves the space as it
         was, as in Sage::
 
-            sage: m = ModularSymbols(11); s = m.manin_symbols_basis()[0]; s.u = 2
-            sage: s, m.basis(), m.manin_symbols_basis()
+            sage: m = ModularSymbols(11, sagemath_basis=True); s = m.manin_symbols_basis()[0]; s.u = 2  # sagebrush only
+            sage: s, m.basis(), m.manin_symbols_basis()  # sagebrush only
             ((2,0), ((1,0), (1,8), (1,9)), [(1,0), (1,8), (1,9)])
         """
         return [_ManinSymbol(x.i, x.u, x.v, x._k) for x in self.basis()]

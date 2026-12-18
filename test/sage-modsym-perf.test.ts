@@ -102,7 +102,7 @@ test("plus boundary, new and old forms, and a nongenerating Hecke vector", () =>
     "md._SYMBOL_ORBIT = 9",
     "md._mf.newforms = saved",
     "print([str(f) for f in CuspForms(54).q_expansion_basis(8)])",
-    "print(ModularSymbols(33, sign=1).cuspidal_submodule().hecke_matrix(2).list())",
+    "print(ModularSymbols(33, sign=1, sagemath_basis=True).cuspidal_submodule().hecke_matrix(2).list())",
     "print(ModularSymbols(1,24,sign=1).cuspidal_submodule().hecke_matrix(2).list())",
     // Refuse before allocating the images.
     "ch = ms._Charge('test')",
@@ -210,7 +210,7 @@ test("Farey coordinates translate once and only an unavailable operation falls b
   const code = [
     "from _sagebrush_lib import modsym",
     "import _sage_modsym as ms",
-    "m = ModularSymbols(37, 2, 1)",
+    "m = ModularSymbols(37, 2, 1, sagemath_basis=True)",
     "print(m.dimension(), m.cuspidal_submodule().dimension(), m.T(2).charpoly(), hasattr(m, '_space'))",
     "s = m._exact()",
     "print(s._farey['kept'], s._inverse is None)",
@@ -223,7 +223,7 @@ test("Farey coordinates translate once and only an unavailable operation falls b
     "modsym._farey_sage = stop",
     "for failure in [NotImplementedError, MemoryError, KeyboardInterrupt, RuntimeError, ValueError]:",
     "    try:",
-    "        print(ModularSymbols(11, 2, 1).basis())",
+    "        print(ModularSymbols(11, 2, 1, sagemath_basis=True).basis())",
     "    except BaseException as exc:",
     "        print(type(exc).__name__)",
   ].join("\n");
@@ -234,5 +234,40 @@ test("Farey coordinates translate once and only an unavailable operation falls b
     "[3, 2, -2, 0, -2, 0, 0, -2, 0] True",
     "((1,0), (1,8))",
     "MemoryError", "KeyboardInterrupt", "RuntimeError", "ValueError",
+  ]);
+});
+
+test("weight two defaults to the ordered Farey generators, without the Sage basis solve", () => {
+  const code = [
+    "from _sagebrush_lib import modsym",
+    "m = ModularSymbols(37, 2, 1)",
+    "ref = ModularSymbols(37, 2, 1, sagemath_basis=True)",
+    "print(m == ModularSymbols(37, 2, 1, sagemath_basis=False), len({m, ref}), m.T(2) is ref.T(2))",
+    "print(ref.basis(), ref.hecke_matrix(2).list())",
+    "def unexpected(*args):",
+    "    raise AssertionError('unexpected Sage basis computation')",
+    "modsym._farey_sage = modsym._farey_inverse = unexpected",
+    "gens = sorted(modsym.farey_coordinates(37, 1)['basis'])",
+    "sp = m._exact()",
+    "print(m.basis(), sp.basis == [sp.syms[i] for i in gens])",
+    "print(sp.coordinates({sp._pidx[1, 2]: 1}))",
+    "print(m.T(2).matrix().list(), m.hecke_matrix(6).charpoly())",
+    "print(m.cuspidal_submodule().hecke_matrix(2).charpoly(), sp._inverse is None)",
+    "print(ModularSymbols(25, 2, -1).hecke_matrix(5).charpoly())",
+    "print(ModularSymbols(65, 2, -1).hecke_matrix(5).charpoly())",
+    "for g, k in [(1, 12), (DirichletGroup(13).gen()**2, 2)]:",
+    "    a, b = ModularSymbols(g, k), ModularSymbols(g, k, sagemath_basis=True)",
+    "    print(a != b, a.dimension(), b.dimension())",
+    "print(ModularSymbols(1, 12).basis() == ModularSymbols(1, 12, sagemath_basis=True).basis())",
+  ].join("\n");
+  assert.deepEqual(cli("--sage", "-c", code).trim().split("\n"), [
+    "True 2 False",
+    "((1,0), (1,29), (1,32)) [3, 2, -2, 0, -2, 0, 0, -2, 0]",
+    "((0,1), (1,8), (1,22)) True",
+    "[Fraction(0, 1), Fraction(-2, 1), Fraction(-2, 1)]",
+    "[3, -2, -2, 0, -2, 0, 0, 2, 0] x^3 - 18*x^2 + 72*x",
+    "x^2 + 2*x True",
+    "x^2", "x^5 + x^4 - 2*x^3 - 2*x^2 + x + 1",
+    "True 3 3", "True 4 4", "True",
   ]);
 });
