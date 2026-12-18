@@ -80,6 +80,20 @@ const TEX = [
   //  the preview stopped on for it))
   ["par-blank-line", "\\draw (0,0) -- (2,1);\n\n\\draw (3,0) -- (4,2);", [-0.2, -0.2, 114.01097, 57.10548]],
   ["par-written", "\\par\\draw (0,0) -- (1,1);\\par\\par", [-0.2, -0.2, 28.65274, 28.65274]],
+  // (#18035: \par or a blank line where the path reads its next operation: after a point, between operations, before
+  //  a node or the ;, after the options. pdflatex 3.1.11a's boxes)
+  ["par-in-path", "\\draw (0,0) \\par -- (1,1);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["par-in-path-blank-line", "\\draw (0,0)\n\n-- (1,1);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["par-in-path-between", "\\draw (0,0) -- (1,1) \\par -- (2,0) \\par\\par -- (2,2);", [-0.2, -0.2, 57.10548, 57.10548]],
+  ["par-in-path-before-end", "\\draw (0,0) -- (1,1) \\par;", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["par-in-path-after-options", "\\draw[thick] \\par\\par (0,0) circle (1);", [-28.85274, -28.85274, 28.85274, 28.85274]],
+  ["par-in-path-before-node", "\\draw (0,0) rectangle (1,1) \\par node[above] {x};", [-0.2, -0.2, 34.42462, 39.62424]],
+  // (Codex on #18562: a braced \foreach body may hold a \par in its path; a \par between the path's option groups is
+  //  skipped too)
+  ["par-in-path-foreach-braced", "\\foreach \\x in {1,2} {\\draw (\\x,0) \\par -- (\\x,1);}", [28.25275, -0.2, 57.10548, 28.65274]],
+  ["par-in-path-foreach-braced-blank-line", "\\foreach \\x in {1,2} {\\draw (\\x,0)\n\n-- (\\x,1);}", [28.25275, -0.2, 57.10548, 28.65274]],
+  ["par-between-option-groups", "\\draw[red] \\par [thick] (0,0) -- (1,1);", [-0.4, -0.4, 28.85274, 28.85274]],
+  ["par-between-option-groups-blank-line", "\\draw[red]\n\n[thick] (0,0) -- (1,1);", [-0.4, -0.4, 28.85274, 28.85274]],
   // (#18040: with arrows.meta loaded, the legacy tips (to, stealth, latex) still add nothing to the box)
   ["legacy-to-meta", "\\draw[-to] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
   ["legacy-stealth-meta", "\\draw[-stealth] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
@@ -206,7 +220,14 @@ section("tex-boxes", () => {
     const d = Math.max(...b.map((v, q) => Math.abs(v - t[q])));
     if (!(d <= 0.05)) bad.push([name, b, t, +d.toFixed(3)]);
   }
-  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 97, bad);
+  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 107, bad);
+  // (#18035: a \par inside an operation, after -- before its point, is TeX's error ("Cannot parse this coordinate"):
+  //  named, not drawn)
+  // (Codex on #18562: an UNBRACED \foreach body is \pgffor@next's argument, which can't hold a paragraph: TeX stops,
+  //  "Paragraph ended before \pgffor@next was complete"; the preview names it, as master did, never draws it)
+  for (const [n, src] of [["par", "\\foreach \\x in {1,2} \\draw (\\x,0) \\par -- (\\x,1);"], ["blank-line", "\\foreach \\x in {1,2} \\draw (\\x,0)\n\n-- (\\x,1);"]])
+    check("par-in-unbraced-foreach-named-" + n, /unbraced \\foreach body/.test(named(src) ?? ""), named(src));
+  check("par-inside-operation-named", typeof named("\\draw (0,0) -- \\par (1,1);") === "string", named("\\draw (0,0) -- \\par (1,1);"));
   // (Codex on #18630: a doubled tip is painted as two heads whatever the default tip, as master paints it and TeX does:
   //  ->> under >=Stealth, >=stealth, >=Latex, >=latex or >=| draws the same markers as plain ->>, never ->'s one head)
   const markers = (src) => (draw(src).match(/<marker[\s\S]*?<\/marker>/g) || []).map((m) => m.replace(/id="[^"]+"/, "")).join("");
