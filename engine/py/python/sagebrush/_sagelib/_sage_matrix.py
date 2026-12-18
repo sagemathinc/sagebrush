@@ -4645,18 +4645,26 @@ def block_matrix(*args, **kwds):
     else:
         row_widths = None
         widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]) if grid else 0)]
-        for i, h in enumerate(heights):
-            if h is None:
-                # (a row or column with no matrix takes the other's size, its
-                # scalar blocks being square; with neither, Sage refuses)
-                if not (i < len(widths) and widths[i] is not None):
-                    raise ValueError("insufficient information to determine submatrix widths")
-                heights[i] = widths[i]
-        for j, w in enumerate(widths):
-            if w is None:
-                if not (j < len(heights) and heights[j] is not None):
-                    raise ValueError("insufficient information to determine submatrix widths")
-                widths[j] = heights[j]
+        # (a nonzero scalar is a multiple of the identity, a square block: a
+        # block row or column with no matrix takes its size from one, across
+        # from a known size, as Sage sizes it; with none, Sage refuses)
+        grown = True
+        while grown:
+            grown = False
+            for i, r in enumerate(grid):
+                for j, b in enumerate(r):
+                    if is_m(b) or b == 0 or (heights[i] is None) == (widths[j] is None):
+                        continue
+                    if heights[i] is None:
+                        heights[i] = widths[j]
+                    else:
+                        widths[j] = heights[i]
+                    grown = True
+        if None in heights or None in widths:
+            # (Sage's words for it: with subdivisions, the dimensions; without,
+            # the widths when one is unknown, else the heights)
+            raise ValueError("insufficient information to determine dimensions." if subdivide else
+                             "insufficient information to determine submatrix %s" % ("widths" if None in widths else "heights"))
         # (the sizes above come from the first matrix in each block row and
         # column.  As in Sage, even when the shared dimension is 0: every matrix
         # block has its row's height; with subdivide, every matrix block also
