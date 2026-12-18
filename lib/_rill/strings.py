@@ -1178,7 +1178,20 @@ def formatC(sess, call, args):
         e = RError("invalid argument to unary operator", Lang(sym("-"), [(None, sym("width"))]))
         e.frames = ("formatC", "format.char")
         raise e
+    raw_width = None
+    if isinstance(width, RVector) and len(width.data) == 1 and width.data[0] is not None:
+        if width.type == "double":
+            raw_width = width.data[0]
+        elif width.type == "character":
+            try:
+                raw_width = float(width.data[0].strip())
+            except ValueError:
+                raw_width = None
     width = _from_string(width, sess, call, first=False)
+    if x.type != "character" and raw_width is not None and raw_width != 0 and abs(raw_width) < 1:
+        # (a nonzero width that truncates to 0 is no width, whatever the digits: R 4.5.3, formatC(5L, width = 0.5)
+        # and formatC(5L, width = -0.5, digits = 3) are "width cannot be zero"; 1.5 is 1, -2.7 is -2)
+        raise RError("width cannot be zero", call)
     width = None if width is MISSING or width is NULL else _int1(width, "formatC(width =)")
     digits = _arg(args, "digits")
     # (a negative fraction isn't digits = 0 for the cut below: R 4.5.3, formatC(-1234567890L, digits = -0.5) is
@@ -1206,6 +1219,10 @@ def formatC(sess, call, args):
     if form not in ("s", "d") and digits is None:
         # (an integer's too: R 4.5.3, formatC(12345L, format = "g") is "1.234e+04", format = "f" "12345.0000")
         digits = 4
+    if digits_negative and digits == 0 and form != "fg":
+        # (a negative fraction is negative digits, C's default precision: R 4.5.3, formatC(5L, format = "d",
+        # digits = -0.5) is "      5" and formatC(1/3, digits = -0.5) "0.333333"; "fg" keeps reading it as 0)
+        digits = -1
     if digits is not None and digits < 0:
         # (a negative digits is C's default precision, 6: R 4.5.3, formatC(1/3, digits = -1) is "0.333333", and
         # the width digits + 1 below is 7, formatC(2, digits = -1) "      2")
