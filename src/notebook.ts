@@ -13,7 +13,7 @@ import { readFileSync, existsSync, readdirSync, statSync, mkdirSync, realpathSyn
 import { moveNoReplace, MoveError, isLink } from "./fs-move";
 import { writeReplacing } from "./fs-write";
 import { join, resolve, relative, dirname, basename, sep } from "path";
-import { randomBytes } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import { requestCtrlC } from "./runtime/interrupt";
 import { Worker, parentPort, workerData } from "worker_threads";
 import { sessionLimits } from "./limits";
@@ -33,6 +33,62 @@ function asset(name: string): Buffer | null {
   }
   return null;
 }
+// ---- the page's sidecar (#18145, scripts/cli-sidecar.mjs): the LaTeX editor's modules and the examples gallery's
+// files, as plain files in page-sidecar/ beside the bundle, each under its sha256; the bundle embeds the manifest
+// (served name -> sha256, kind, type), built by scripts/build-cli.mjs. A name is served only if it is exactly one of the
+// manifest's, and only with bytes whose sha256 is the manifest's: a file missing or changed is a 404, and said on
+// stderr. The folder is found beside this bundle's real path (never the working directory), as sagebrush-latex.cjs is
+// (src/cli.ts loadLatex). A build without it (a checkout's tsc, a single executable) serves none of it, and the page
+// says the editor and the examples are coming there.
+type SideEntry = { sha256: string; kind: "module" | "page" | "data"; type: string; join?: string[] };
+const SIDE: { dir: string; files: Record<string, SideEntry> } | null = (globalThis as any).__SAGEBRUSH_WEB_SIDE__ ?? null;
+let sideRoot: string | null | undefined;
+function sideDir(): string | null {
+  if (sideRoot !== undefined) return sideRoot;
+  sideRoot = null;
+  if (!SIDE || !/^[A-Za-z0-9-]+$/.test(SIDE.dir)) return null;
+  const dirs: string[] = [];
+  try { const at = dirname(realpathSync(workerData?.sagebrushCli?.entry ?? require.main?.filename ?? process.argv[1])); dirs.push(at, join(at, "..", "dist")); } catch {}
+  if (typeof __dirname === "string") dirs.push(__dirname);
+  for (const d of dirs) {
+    const p = join(d, SIDE.dir);
+    try { if (statSync(p).isDirectory()) return (sideRoot = realpathSync(p)); } catch {}
+  }
+  return null;
+}
+/** A sidecar file by its served name: its manifest entry and its bytes, checked; null if it isn't one, or isn't right. */
+// (a LaTeX preview is stored as two files, `join`: the preview as committed and the stylesheet its one marker names by
+//  sha256 (scripts/cli-sidecar.mjs joinPreview), put together here; each part checked, and the whole by the entry's)
+const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+function sideRead(name: string): { entry: SideEntry; bytes: Buffer } | null {
+  if (!SIDE || !Object.hasOwn(SIDE.files, name)) return null;
+  const entry = SIDE.files[name], root = sideDir();
+  const parts = entry.join ?? [entry.sha256];
+  if (!root || ![entry.sha256, ...parts].every((h) => /^[0-9a-f]{64}$/.test(h)) || parts.length > 2) return null;
+  const read: Buffer[] = [];
+  for (const h of parts) {
+    let b: Buffer;
+    try { b = readFileSync(join(root, h)); } catch { process.stderr.write(`sagebrush notebook: ${name}: its file isn't in ${root}\n`); return null; }
+    if (sha(b) !== h) { process.stderr.write(`sagebrush notebook: ${name}: its file in ${root} isn't the one this build made; not served\n`); return null; }
+    read.push(b);
+  }
+  let bytes = read[0];
+  if (read.length === 2) {
+    const mark = Buffer.from(`<style data-sagebrush-shared="katex" data-sha256="${parts[1]}"></style>`), at = read[0].indexOf(mark);
+    if (at < 0 || read[0].indexOf(mark, at + 1) >= 0) { process.stderr.write(`sagebrush notebook: ${name}: its parts don't make it; not served\n`); return null; }
+    bytes = Buffer.concat([read[0].subarray(0, at), Buffer.from("<style>"), read[1], Buffer.from("</style>"), read[0].subarray(at + mark.length)]);
+  }
+  if (sha(bytes) !== entry.sha256) { process.stderr.write(`sagebrush notebook: ${name}: its file in ${root} isn't the one this build made; not served\n`); return null; }
+  return { entry, bytes };
+}
+/** Whether this page can have the LaTeX editor and the examples: its sidecar is here. */
+const sideHere = () => !!SIDE && !!sideDir();
+// (a generated example page: data, never code: sandboxed (an origin of its own, no scripts), only inline styles and
+//  data: images and fonts (a LaTeX preview's KaTeX fonts are data: URIs); framed only by this server's pages (the security review's
+//  rule). Its KaTeX paths are the rule as agreed for the site too; here the gate above refuses a sandboxed page's every
+//  request, so each page is self-contained (scripts/cli-sidecar.mjs))
+const examplePageCsp = (host: string) => `sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline' http://${host}/katex/katex.min.css; font-src data: http://${host}/katex/fonts/; frame-ancestors 'self'; base-uri 'none'; form-action 'none'`;
+
 const TYPES: Record<string, string> = {
   html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8",
   woff2: "font/woff2", woff: "font/woff", ttf: "font/ttf", json: "application/json", svg: "image/svg+xml", png: "image/png", txt: "text/plain; charset=utf-8",
@@ -314,12 +370,25 @@ const p=${htmlJson(rel)}?${htmlJson(rel)}+"/"+n:n;location.href="/nb/"+encodeURI
       const rest = nbm ? nbm[2].slice(1) : path.slice(1);
       if (nbm && rest === "") {
         if (!inside(nbm[1])) { res.writeHead(400).end("bad path"); return; }
-        const local = { path: nbm[1], name: basename(nbm[1]), dir: relative(dir, dirname(inside(nbm[1])!)) };
+        // (extras: the LaTeX editor and the examples gallery, where this build's sidecar is here)
+        const local = { path: nbm[1], name: basename(nbm[1]), dir: relative(dir, dirname(inside(nbm[1])!)), extras: sideHere() };
         // (without the site's web app manifest: this page is no app to install, and a browser fetches a manifest
         // without its cookie, so it would only be refused)
         const page = asset("index.html")!.toString("utf8").replace("<head>", `<head><script>window.__SAGEBRUSH_LOCAL__=${htmlJson(local)};</script>`)
           .replace(/<link rel="manifest"[^>]*>\n?/, "");
         res.writeHead(200, { "Content-Type": TYPES.html, "Cache-Control": "no-store" }).end(page);
+        return;
+      }
+      // (the sidecar's names, exactly: GET and HEAD only; each with its type, never sniffed)
+      if (SIDE && Object.hasOwn(SIDE.files, rest)) {
+        // (GET and HEAD only; anything else is no file of this server's: 404, the security review's rule)
+        if (method !== "GET" && method !== "HEAD") { res.writeHead(404).end("not found"); return; }
+        const r = sideRead(rest);
+        if (!r) { res.writeHead(404).end("not found"); return; }
+        const h: Record<string, string> = { "Content-Type": r.entry.type, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache" };
+        if (r.entry.kind === "page") Object.assign(h, { "Content-Security-Policy": examplePageCsp(host), "X-Frame-Options": "SAMEORIGIN" });
+        else if (r.entry.kind === "data") h["Content-Security-Policy"] = "sandbox; default-src 'none'";
+        res.writeHead(200, h).end(method === "HEAD" ? undefined : r.bytes);
         return;
       }
       if (ASSETS.includes(rest) || /^katex\/[\w.\-\/]+$/.test(rest)) {
