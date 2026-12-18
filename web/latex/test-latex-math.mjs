@@ -139,6 +139,9 @@ for (const [name, body] of Object.entries(CASES)) {
   check(thrown === null && deep.length < 1 << 17, "fix(): nested \\dyad and \\qty( bounded (depth and length), never a RangeError", thrown ?? deep.length);
   check(mathfix.fix("\\mathscr \\mathbb N", { "\\mathscr": "\\operatorname{avg}" }) === "\\mathscr \\mathbb N", "fix(): an alphabet the document defines (\\DeclareMathOperator{\\mathscr}) is its own", mathfix.fix("\\mathscr \\mathbb N", { "\\mathscr": "x" }));
   check(F("\\qty{5}{m}") === "\\qty{5}{m}" && F("\\qty(x)") === "\\left(x\\right)", "fix(): a braced \\qty (siunitx's quantity) left as written; physics' \\qty(..) rewritten", F("\\qty{5}{m}"));
+  // (Codex on #18132, round 2: siunitx's \qty[options]{..}{..}; \nicefrac's font argument)
+  check(F("\\qty[round-mode=places,round-precision=2]{1.234}{m}") === "\\qty[round-mode=places,round-precision=2]{1.234}{m}" && F("\\qty[x]+y") === "\\left[x\\right]+y", "fix(): \\qty[options]{..} (siunitx) left as written; physics' \\qty[..] without a brace after it rewritten", F("\\qty[round-mode=places,round-precision=2]{1.234}{m}"));
+  check(F("\\nicefrac[\\mathbb]{R}{Z}") === "{{}^{\\mathbb{R}}\\!/{}_{\\mathbb{Z}}}", "fix(): \\nicefrac[\\mathbb]{R}{Z}: the font on both", F("\\nicefrac[\\mathbb]{R}{Z}"));
   check(F("\\textsc{if \\ensuremath{x^2}}") === "\\textsc{if $x^2$}", "fix(): \\textsc's argument is text: an \\ensuremath in it made $...$", F("\\textsc{if \\ensuremath{x^2}}"));
   check(declaresMath("$\\dv{f}{x}$") && declaresMath("\\textsc{a}") && declaresMath("$\\nicefrac{1}{2}$"), "declaresMath: the physics package's commands, \\textsc and \\nicefrac fetch the chunk early", 0);
 }

@@ -197,7 +197,8 @@ function physics(src, own, depth = 0) {
       // (only physics' own delimiters: \qty(..), [..], |..|; a braced \qty is also siunitx's quantity, \qty{5}{m}, so it
       //  is left as written)
       const r = delimited(src, after);
-      if (r && r.o !== "{") { rep = LEFT[r.o] + fx(r.body) + RIGHT[r.c]; end = r.end; }
+      // (and \qty[options]{..}: siunitx's options before its number, a [..] followed by a brace, left as written too)
+      if (r && r.o !== "{" && !(r.o === "[" && /^\s*\{/.test(src.slice(r.end)))) { rep = LEFT[r.o] + fx(r.body) + RIGHT[r.c]; end = r.end; }
     } else if (name === "order") {
       const r = args(src, after, 1, 1, true, false);
       if (r) { rep = "\\mathcal{O}" + pair(r.star, "(", ")", fx(r.args[0])); end = r.end; }
@@ -210,10 +211,10 @@ function physics(src, own, depth = 0) {
       const r = args(src, after, 1, 1, false, false);
       if (r && /^[A-Za-z0-9 ]*(\\relax\s*)?$/.test(r.args[0])) { rep = r.args[0].replace(/\\relax\s*$/, "").toUpperCase(); end = r.end; }
     } else if (name === "nicefrac") {
-      // (nicefrac's slanted a/b, its optional font argument read and dropped; braced, so a script after it is the
-      //  fraction's)
+      // (nicefrac's slanted a/b; its optional argument is a font command applied to both, \nicefrac[\mathbb]{R}{Z} is
+      //  the double-struck R/Z; braced, so a script after it is the fraction's)
       const r = args(src, after, 2, 2, false, true);
-      if (r) { const [a, b] = r.args.map(fx); rep = "{{}^{" + a + "}\\!/{}_{" + b + "}}"; end = r.end; }
+      if (r) { const f = (r.opt ?? "").trim(), [a, b] = r.args.map((t) => (f ? f + "{" + fx(t) + "}" : fx(t))); rep = "{{}^{" + a + "}\\!/{}_{" + b + "}}"; end = r.end; }
     }
     if (rep === null) continue;
     out += src.slice(at, m.index) + rep;
