@@ -612,6 +612,52 @@ invisible(sess_state())`);
   const note = "[err]Downloading webR package: glue\n";
   const absent = "[err]Error in library(glue): there is no package called ‘glue’\n";
   await freshR();
+  // Stock webR 0.6.1 (GNU R 4.6.0), before any repository lookup. Exact output
+  // pins the number and attribution of warnings as well as the return values.
+  for (const [code, out] of [
+    ['print(require(stats, lib.loc=stop("lib"), quietly=TRUE))', "[1] TRUE\n"],
+    ['print(require(grid, lib.loc=stop("lib"), quietly=TRUE))', "[1] FALSE\n"],
+    ["print(require(glue, lib.loc=NULL, quietly=TRUE))", "[1] FALSE\n"],
+    ["library(digest, lib.loc=NULL, logical.return=TRUE)", "[err]Warning message in library(digest, lib.loc = NULL, logical.return = TRUE): there is no package called ‘digest’\n[1] FALSE\n"],
+    ['library(crayon, character.only="FALSE")', "[err]Error in !character.only: invalid argument type\n"],
+    ['print(requireNamespace("crayon", quietly=TRUE))', "[1] FALSE\n"],
+    ['print(require(crayon, character.only="FALSE", quietly=TRUE))', "[err]Error in !character.only: invalid argument type\n"],
+    ['library(help=stats, character.only="FALSE")', "[err]Error in !character.only: invalid argument type\n"],
+    ['library(stats, character.only=quote(message("no")), logical.return=TRUE)', "[err]Error in !character.only: invalid argument type\n"],
+    ['local({ n <- 0; tryCatch(library(glue, character.only={n <- n+1; "FALSE"}), error=conditionMessage); print(n) })', "[1] 1\n"],
+    ["tryCatch(library(crayon, character.only=NA), error=conditionMessage)", '[1] "missing value where TRUE/FALSE needed"\n'],
+    ["tryCatch(library(crayon, character.only=c(FALSE,FALSE)), error=conditionMessage)", '[1] "the condition has length > 1"\n'],
+    ["tryCatch(library(crayon, character.only=0), error=conditionMessage)", '[1] "there is no package called ‘crayon’"\n'],
+    ['tryCatch(library("crayon", character.only=1), error=conditionMessage)', '[1] "there is no package called ‘crayon’"\n'],
+    ["options(warnPartialMatchArgs=TRUE); print(require(stats, quiet=TRUE))", "[err]Warning message in require(stats, quiet = TRUE): partial argument match of 'quiet' to 'quietly'\n[1] TRUE\n"],
+    ['library("stats", logical.r=TRUE)', "[err]Warning message in library(\"stats\", logical.r = TRUE): partial argument match of 'logical.r' to 'logical.return'\n[1] TRUE\n"],
+    ["local({ f <- function(...) library(...); f(stats, logical.r=TRUE, lib.loc=NULL) })", "[err]Warning message in library(...): partial argument match of 'logical.r' to 'logical.return'\n[1] TRUE\n"],
+    ["local({ f <- function(...) library(..., lib.loc=NULL, character.only={FALSE}, logical.return=TRUE); f(stats) })", "[1] TRUE\n"],
+    ["getOption('warnPartialMatchArgs'); options(warnPartialMatchArgs=FALSE)", "[1] TRUE\n"],
+    ["local({ f <- function(...) library(...); f(stats, lib.loc=NULL, logical.return=TRUE) })", "[1] TRUE\n"],
+    ["local({ f <- function(...) class(library(...)); f(help=stats) })", '[1] "packageInfo"\n'],
+    ['local({ x <- "stats"; f <- function(...) { x <- "zzz"; library(..., lib.loc=NULL, character.only=TRUE, logical.return=TRUE) }; f(x) })', "[1] TRUE\n"],
+    ['library(glue, include.only="x", exclude="x", character.only=stop("c"))', "[err]Error: only one of 'include.only' and 'exclude' can be used\n"],
+    ['library(stats, lib.loc=stop("lib"), character.only=stop("c"))', '[err]Error in library(stats, lib.loc = stop("lib"), character.only = stop("c")): lib\n'],
+    ['library(glue, verbose=stop("v"))', '[err]Error in library(glue, verbose = stop("v")): v\n'],
+    ['library(glue, verbose="FALSE")', "[err]Error in verbose && quietly: invalid 'x' type in 'x && y'\n"],
+    ['library(stats, verbose=TRUE, quietly=stop("q"), character.only=stop("c"))', '[err]Error in library(stats, verbose = TRUE, quietly = stop("q"), character.only = stop("c")): q\n'],
+    ['library(glue, logical.return=stop("r"))', '[err]Error in library(glue, logical.return = stop("r")): r\n'],
+    ['library(glue, logical.return="FALSE")', "[err]Error in !logical.return: invalid argument type\n"],
+    ['library(glue, logical.return=TRUE, quietly=stop("q"))', '[err]Error in library(glue, logical.return = TRUE, quietly = stop("q")): q\n'],
+    ['print(require(glue, quietly=stop("q")))', '[err]Error in require(glue, quietly = stop("q")): q\n'],
+    ['print(require(glue, quietly="FALSE"))', "[err]Error in !quietly: invalid argument type\n"],
+    ['print(require(stats, quietly=stop("q")))', "[1] TRUE\n"],
+    ['library(stats, quietly=stop("q"), pos=stop("p"), warn.conflicts=stop("w"), include.only=stop("i"), mask.ok=stop("m"), attach.required=stop("a"), help=stop("h"), logical.return=TRUE)', "[1] TRUE\n"],
+    ['library(stats, exclude=stop("e"), logical.return=TRUE)', "[1] TRUE\n"],
+    ['library(stop("p"), character.only=TRUE)', '[err]Error in library(stop("p"), character.only = TRUE): p\n'],
+    ['print(require(stop("p"), character.only=TRUE))', '[err]Error in paste0("package:", package): p\n'],
+  ]) {
+    const result = await R(code);
+    const count = await requests();
+    check(result.info?.error === out.startsWith("[err]Error") && result.out === out && count === "[1] 0\n",
+      "R: no download for " + code, [result, count]);
+  }
   const namespaces = await R(`print(requireNamespace("glue", quietly=TRUE))
     missingPkg <- function(e) inherits(e, "packageNotFoundError")
     print(tryCatch(loadNamespace("glue"), error=missingPkg))

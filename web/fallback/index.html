@@ -1045,11 +1045,12 @@ def forget(names):
           environment(install.packages) <- baseenv()
           # The binary index for this R version. Remember an offline result too, until Restart.
           index <- NULL
+          needs.install <- function(pkg) {
+            is.character(pkg) && length(pkg) == 1L && !is.na(pkg) &&
+              grepl("^[A-Za-z][A-Za-z0-9.]*[A-Za-z0-9]$", pkg) &&
+              !paste0("package:", pkg) %in% search() && !length(find.package(pkg, quiet = TRUE))
+          }
           auto.install <- function(pkg) {
-            if (!is.character(pkg) || length(pkg) != 1L || is.na(pkg) ||
-                !grepl("^[A-Za-z][A-Za-z0-9.]*[A-Za-z0-9]$", pkg) ||
-                paste0("package:", pkg) %in% search() || length(find.package(pkg, quiet = TRUE)))
-              return()
             if (is.null(index)) {
               url <- paste0(repo, "bin/emscripten/contrib/", getRversion()[, 1:2])
               index <<- tryCatch(utils::available.packages(contriburl = url),
@@ -1060,39 +1061,83 @@ def forget(names):
               tryCatch(install.packages(pkg, repos = repo, info = index),
                        warning = function(w) NULL, error = function(e) NULL)
           }
+          flag <- function(x) isTRUE(x) || isFALSE(x)
           wrap <- function(loader) {
-            # Match the documented arguments of each loader, including partial and positional
-            # matches. Forward supplied promises only, preserving package/help's bare names.
+            is.library <- identical(loader, base::library)
             load <- function() {
               original <- sys.call()
-              call <- match.call()
-              call[[1L]] <- quote(loader)
-              for (arg in names(call)[-1L]) call[[arg]] <- as.name(arg)
-              # match.call can abbreviate a name forwarded through ... to ..1.
-              # Use the actual unevaluated argument for nonstandard evaluation.
-              if ("help" %in% names(call) && isFALSE(as.logical(character.only)))
-                call["help"] <- list(substitute(help))
-              if (!missing(package)) {
-                as.string <- as.logical(character.only)
+              # Leave help, explicit search paths (even NULL) and conflicting
+              # selections to R, including the order it forces promises.
+              eligible <- !missing(package) && missing(lib.loc) && (missing(include.only) || missing(exclude))
+              call <- original
+              if (eligible) {
+                # Argument matching has already warned on the original call.
+                old <- options(warnPartialMatchArgs = FALSE)
+                on.exit(options(old))
+                call <- match.call()
+                options(old)
+                on.exit()
+              }
+              # library checks verbose first. Keep checked values for delegation
+              # so even an invalid expression is evaluated only once.
+              if (eligible && is.library) {
+                v <- verbose
+                if (!missing(verbose)) call$verbose <- call("quote", v)
+                if (isTRUE(v)) {
+                  q <- quietly
+                  if (!missing(quietly)) call$quietly <- call("quote", q)
+                }
+                eligible <- isFALSE(v) || (isTRUE(v) && flag(q))
+              }
+              if (eligible) {
+                as.string <- character.only
+                if (!missing(character.only)) call$character.only <- call("quote", as.string)
+                eligible <- flag(as.string)
+              }
+              if (!eligible) {
+                where <- parent.frame()
+                call[[1L]] <- if (is.library) quote(base::library) else quote(base::require)
+              } else {
+                where <- environment()
+                call[[1L]] <- quote(loader)
+                for (arg in names(call)[-1L]) call[[arg]] <- as.name(arg)
                 if (isFALSE(as.string)) {
                   pkg <- substitute(package)
                   call["package"] <- list(pkg)
                   if (is.symbol(pkg)) pkg <- as.character(pkg)
                 }
-                # An explicit lib.loc specifies only where to search.
-                if (is.null(lib.loc) && (missing(include.only) || missing(exclude))) {
-                  if (isTRUE(as.string)) auto.install(package)
-                  if (isFALSE(as.string)) auto.install(pkg)
+                if (is.library) {
+                  if (isTRUE(as.string)) pkg <- package
+                  if (needs.install(pkg)) {
+                    # Only a missing package needs the failure policy here.
+                    ret <- logical.return
+                    if (isTRUE(ret)) q <- quietly
+                    if (isFALSE(ret) || (isTRUE(ret) && flag(q))) auto.install(pkg)
+                  }
+                } else {
+                  # require asks for quietly only after evaluating the name
+                  # and checking whether the package is already attached.
+                  call$quietly <- quote({
+                    q <- quietly
+                    if (isTRUE(as.string)) pkg <- package
+                    if (flag(q) && needs.install(pkg)) auto.install(pkg)
+                    q
+                  })
                 }
               }
               # Keep the person's call on conditions from the loader itself. In particular
               # leave require's nested library warning and conditions from package code alone.
-              withCallingHandlers(eval(call),
+              withCallingHandlers(eval(call, where),
                 error = function(e) if (identical(conditionCall(e), call)) {
                   e$call <- original
                   stop(e)
                 },
                 warning = function(w) if (identical(conditionCall(w), call)) {
+                  # A search-only call keeps ... intact for nonstandard evaluation.
+                  # Its original argument names have already triggered this warning.
+                  if (!eligible && isTRUE(getOption("warnPartialMatchArgs")) &&
+                      startsWith(conditionMessage(w), "partial argument match of '"))
+                    invokeRestart("muffleWarning")
                   w$call <- original
                   warning(w)
                   invokeRestart("muffleWarning")
