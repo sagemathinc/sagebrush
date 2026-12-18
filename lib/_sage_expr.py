@@ -5395,6 +5395,16 @@ _FUNCTION_DOCS = {
         1
         sage: heaviside(-1)
         0""",
+    'arg': """The argument of a complex number, in (-pi, pi]: exact for an exact number
+    the engine decides, symbolic otherwise, a real number for a real one.
+
+    EXAMPLES::
+
+        sage: arg(-2), arg(3), arg(1 + I), arg(-I), arg(-2.5)
+        (pi, 0, 1/4*pi, -1/2*pi, 3.14159265358979)
+        sage: var('a'); arg(a), arg(pi), n(arg(1 + 2*I)), (arg(a)*x).subs(a=-3)
+        a
+        (arg(a), arg(pi), 1.10714871779409, pi*x)""",
     'dirac_delta': """Dirac's delta: 0 away from 0; the derivative of heaviside(x), and half that of sgn(x).
 
     EXAMPLES::
@@ -5538,6 +5548,14 @@ elliptic_kc = _register_special(["elliptic_kc"])
 elliptic_ec = _register_special(["elliptic_ec"])
 sgn = sign = _register(["sgn", "sign"], _sgn)
 heaviside = _register(["heaviside"], lambda t: 1.0 if t > 0 else 0.0)
+
+
+def _arg_float(t):
+    import cmath
+    return cmath.phase(t)
+
+
+arg = _register(["arg"], _arg_float)
 
 
 def _dirac_float(t):

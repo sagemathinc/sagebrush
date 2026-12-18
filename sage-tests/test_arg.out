@@ -1,0 +1,26 @@
+symbolic | arg(a)
+negative integer | pi
+positive integer | 0
+zero | 0
+1 + I | 1/4*pi
+I | 1/2*pi
+-I | -1/2*pi
+1 + I*sqrt(3) | arg(I*sqrt(3) + 1)
+negative rational | pi
+positive rational | 0
+float | 0.000000000000000
+negative float | 3.14159265358979
+CC | 0.785398163397448
+pi | arg(pi)
+-pi | arg(-pi)
+sqrt(2) - 2 | arg(sqrt(2) - 2)
+e^I | arg(e^I)
+subs | pi
+operator | arg
+n | 1.10714871779409
+latex | {\rm arg}\left(a\right)
+type | Expression
+product | x*arg(a) + 1
+relation | x*arg(a) == 0
+subs a | pi*x
+sum | 3/2*pi
