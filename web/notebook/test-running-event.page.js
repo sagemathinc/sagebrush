@@ -23,7 +23,7 @@ window.run = async () => {
   W.registerJournalWriter("boards");
   const w = await W.Workspace.open({ name: "running-event", mainName: "running-event-main" });
   const late = {};
-  for (const action of ["edit", "writer", "during", "after", "superseded", "failure", "race", "rerun", "busy"])
+  for (const action of ["edit", "writer", "during", "after", "superseded", "failure", "race", "rerun", "busy", "reopen", "leaveAgain"])
     late[action] = await leftDuringRunAll(w, (id, doc) => new W.IdbStore(w.main, id, doc), action);
   await w.activateJournal();
   const hdb = await W.openHistoryDb();
@@ -176,7 +176,9 @@ async function leftDuringRunAll(w, make, action) {
   } };
   const other = { on() {} }, nb = createNotebook(root, { kernel: k, reactive: false });
   const cells = ['stop("boom")', "42", "43"].map((code, i) => ({ id: "abc"[i], code }));
-  const unsaved = action === "busy" || action === "refused";
+  const retryAfterOpen = action === "reopen" || action === "leaveAgain";
+  const busy = action === "busy" || retryAfterOpen;
+  const unsaved = busy || action === "refused";
   const fresh = action === "edit" || action === "writer" || unsaved;
   if (!fresh) for (const [i, c] of cells.slice(1).entries()) {
     c.n = String(6 + i);
@@ -195,6 +197,7 @@ async function leftDuringRunAll(w, make, action) {
     const saved = await copy.loadRecord();
     out.recovered = saved.cells[0];
     out.recoveredEdit = saved.cells[2].code;
+    if (unsaved) out.pending.push(nb.leftOutstanding);
   });
   await nb.attach(a);
   nb.setExecCount(fresh ? 0 : 7);
@@ -216,7 +219,7 @@ async function leftDuringRunAll(w, make, action) {
   };
   await nb.saved();
   const key = nb.docKey;
-  if (action === "busy") {
+  if (busy) {
     const ms = W.LOCK_WAIT.ms;
     W.LOCK_WAIT.ms = 100;
     try {
@@ -276,7 +279,13 @@ async function leftDuringRunAll(w, make, action) {
   } else if (action === "failure") {
     a.save = async () => { throw new Error("storage failed"); };
   }
-  if (action === "superseded" || action === "opened") {
+  let off;
+  if (unsaved) {
+    out.failure = nb.saveFailure(key).message;
+    out.pending = [nb.leftOutstanding];
+    off = nb.on("left", (count) => out.pending.push(count));
+  }
+  if (action === "superseded" || action === "opened" || retryAfterOpen) {
     nb.detach();
     nb.setKernel(k, { stale: false });
     const again = make(id), gate = Promise.withResolvers(), read = again.load.bind(again);
@@ -291,6 +300,15 @@ async function leftDuringRunAll(w, make, action) {
     gate.resolve();
     out.superseded = (await pending) === true;
     out.writer = again.writer;
+    if (retryAfterOpen) {
+      // Let autosave commit the reopened notebook without retrying the old edit via saved().
+      nb.setInput(nb.cells()[1], "46");
+      await new Promise((resolve) => {
+        const done = nb.on("saved", () => { done(); resolve(); });
+      });
+      out.autosaved = (await a.loadRecord()).cells;
+      if (action === "leaveAgain") await leave();
+    }
   } else if (action === "during" || action === "after") {
     const entry = await adopt(id, "A");
     await w.remove(entry.path);
@@ -307,18 +325,16 @@ async function leftDuringRunAll(w, make, action) {
     try { out.emptied = await w.emptyTrash(); } finally { w.dropContents = drop; }
     if (action === "after") await finish();
   } else if (unsaved) {
-    out.failure = nb.saveFailure(key).message;
-    const counts = [];
-    const off = nb.on("left", (count) => counts.push(count));
     await finish();
     // Wait for the late write's settlement without asking saved() to retry the edit yet.
     await new Promise((resolve) => {
       const done = nb.on("left", () => { done(); resolve(); });
     });
-    off();
-    out.pending = counts;
-    out.stillFailed = nb.saveFailure(key)?.message === out.failure;
   } else await finish();
+  if (unsaved) {
+    off();
+    out.stillFailed = nb.saveFailure(key)?.message === out.failure;
+  }
   // A failed save is retried by the next saved(), then kept beside the original.
   await nb.saved().catch((e) => { out.error = e.message; });
   out.outstanding = nb.leftOutstanding;

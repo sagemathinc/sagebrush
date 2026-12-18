@@ -86,13 +86,16 @@ try {
   for (const [kind, v] of Object.entries({ superseded, journal }))
     check(v.superseded && boom(v.record[0]) && v.record[1].n === "6" && v.record[2].n === "7" && !v.copy, `${kind}: a superseded reopen still saves the late error to A`, v);
   check(!opened.superseded && opened.writer && boom(opened.record[0]) && !opened.copy, "a successful reopen saves through its own journal writer", opened);
-  for (const kind of ["busy", "refused"]) {
+  for (const [kind, code] of Object.entries({ busy: "42", refused: "45", reopen: "46", leaveAgain: "46" })) {
     const v = r.late[kind];
-    check(v.failure.includes(kind === "busy" ? "busy" : "open for editing in another tab") && v.pending.every((n) => n === 1) && v.stillFailed, `${kind}: the late result leaves the failed edit outstanding until saved()`, v);
+    if (kind === "reopen" || kind === "leaveAgain")
+      check(!v.superseded && boom(v.autosaved[0], "1") && v.autosaved[1].code === code && v.autosaved[2].code === "43",
+        `${kind}: autosave committed the new edit and R error before retry`, v);
+    check(v.failure.includes(kind === "refused" ? "open for editing in another tab" : "busy") && v.pending.every((n) => n === 1) && v.stillFailed, `${kind}: the late result leaves the failed edit outstanding until saved()`, v);
     const recovered = v.recoveredEdit === "44" && v.files.length === 1 && v.files[0] === v.copy;
     check(!v.error && !v.outstanding && [v.record, v.reopened].every((cs) => boom(cs[0], "1") &&
-      cs[1].code === (kind === "refused" ? "45" : "42") && (cs[2].code === "44" || recovered)),
-      `${kind}: the stored error survives retry and the edit survives in the original or a recovery copy`, v);
+      cs[1].code === code && (cs[2].code === "44" || recovered)),
+      `${kind}: the stored error survives retry and the edit survives in the original or a recovery copy`, { record: v.record, recovered, error: v.error });
   }
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {

@@ -3009,9 +3009,6 @@ export function createNotebook(root, opts = {}) {
       try {
         if (reopen) await st.draining;
         const out = await st.updateExisting(merge, { patches: st.patches, recover: reopen ? () => st.load() : null });
-        // A fresh load may omit its revision. Once the record has changed, a retry of
-        // that unversioned edit must compare against revision zero, not write blindly.
-        if (out?.rev !== undefined || out?.conflict) mine.synced.rev ??= 0;
         if (out?.removed || out?.conflict) result.discarded = true;
         else result.rev = out?.rev;
         return out;
@@ -3217,6 +3214,9 @@ export function createNotebook(root, opts = {}) {
         const f = failed.get(m);
         if (!f || m === shown) continue;
         resent.set(m, f.seq);
+        // A fresh load may omit its revision. Guard the whole-document retry even
+        // when a reopen saved the late result instead of the detached writer.
+        if (m.left) m.synced.rev ??= 0;
         queueSave(m, f.st, f.sent, f.json, m.remoteSeen, f.afterMerge);
       }
       await saveChain;
