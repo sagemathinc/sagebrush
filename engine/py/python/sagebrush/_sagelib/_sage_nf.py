@@ -1098,12 +1098,39 @@ def _latex_name(K):
 def _real_to_q(a):
     """a as a Fraction; a real number (a Python float, or an element of RR, RDF or a RealField)
     through QQ, as Sage converts it: the simplest rational at its precision (QQ(0.1) is 1/10),
-    not its binary value."""
+    not its binary value.  QQ's refusals stand (a precision past its bound), except for a decimal
+    literal after x + 0 or x * 1, which Sage may read as the literal or as RR: when the two readings
+    agree (0.5 * 1 is 1/2 either way) that is the value, and otherwise QQ's refusal stands.
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(2)
+        sage: K(0.1 + 0), K([0.5 * 1, 1])
+        (1/10, a + 1/2)
+        sage: K(RealField(16385)(1/3))  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented
+    """
     if isinstance(a, float) or (not isinstance(a, (int, _F)) and _inexact_number(a)):
+        sa = _sa()
         try:
-            return _F(_sa().QQ(a))
+            return _F(sa.QQ(a))
         except (TypeError, ValueError):
             pass
+        except NotImplementedError:
+            lit = getattr(a, "_lit_ambiguous", None)
+            if lit is None:
+                raise
+            # (the literal's decimal value, exactly, against the simplest rational of its double)
+            q = _F(str(lit).lstrip("+"))
+            try:
+                r = _F(sa.QQ(sa.RR(float(a))))
+            except (TypeError, ValueError, NotImplementedError):
+                r = None
+            if q != r:
+                raise
+            return q
     return _F(a)
 
 

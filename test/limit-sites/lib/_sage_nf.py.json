@@ -61,5 +61,20 @@
   "class": "none",
   "owner": "Sage compatibility",
   "reason": "the word Maximal (the maximal order's name as Sage prints it), not a limit: nothing is refused"
+ },
+ "lib/_sage_nf.py :: _real_to_q :: NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "_real_to_q passes QQ's own refusals through unchanged (its precision bound is QQ's class-3 site, row inv-15); the doctest line shows that refusal, and the except clauses only re-raise it or fall back to the previous conversion"
+ },
+ "lib/_sage_nf.py :: _real_to_q :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "_real_to_q passes QQ's own refusals through unchanged (its precision bound is QQ's class-3 site, row inv-15); the doctest line shows that refusal, and the except clauses only re-raise it or fall back to the previous conversion"
+ },
+ "lib/_sage_nf.py :: _real_to_q :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "_real_to_q passes QQ's own refusals through unchanged (its precision bound is QQ's class-3 site, row inv-15); the doctest line shows that refusal, and the except clauses only re-raise it or fall back to the previous conversion"
  }
 }
