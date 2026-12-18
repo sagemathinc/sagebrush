@@ -1502,7 +1502,7 @@ jobs:
     # install stalled on the apt mirror past the old 15-minute job limit,
     # so the install and the test each have their own, and a stall names
     # its step)
-    timeout-minutes: 18
+    timeout-minutes: 23
     env:
       PLAYWRIGHT_VERSION: "1.57.0"
     steps:
