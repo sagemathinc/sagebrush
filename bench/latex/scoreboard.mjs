@@ -107,7 +107,33 @@ function sourceCounts(dir, main) {
 // (and a command KaTeX doesn't know, which it draws in red inside the formula: <span ... style="color:#cc0000;">\name)
 //  in any of its forms: mord, mord text, mtight in a sub/superscript, mathbf and the like)
 const RED_CMD = /<span class="mord[^"]*" style="color:#cc0000;">[^<]*<\/span>/g, RED_OPEN = /<span class="mord[^"]*" style="color:#cc0000;">/;
-const scoreText = (html) => htmlText(html.replace(/<math\b[\s\S]*?<\/math>/g, " ").replace(/<span class="katex-error"[^>]*>[^<]*<\/span>/g, " ").replace(RED_CMD, " "));
+// (and inside a drawn formula, its parts run together as the PDF's text has them: pdftotext gives x_j as "xj", u_\varepsilon
+//  as "uε", \mathrm{SL}_2 as "sl2"; KaTeX's HTML puts the base and the script in spans of their own, which htmlText
+//  would part with spaces and tokens() would then drop as one-letter words, so every subscripted variable counted as
+//  missing. Within each katex-html, tags go without a space, except where KaTeX draws one (mspace) and around a
+//  fraction's line, whose halves the PDF has on lines of their own)
+function katexWords(html) {
+  let out = "", i = 0;
+  for (let k; (k = html.indexOf('<span class="katex-html"', i)) >= 0; ) {
+    out += html.slice(i, k);
+    // (a stack of open spans, each marked when it is a script's (msupsub): a stacked row (vlist's top:) parts words
+    //  everywhere else, a matrix's cells and a fraction's halves)
+    const open = []; let j = k, part = "";
+    for (const re = /<(\/?)span\b[^>]*>|[^<]+|<[^>]*>/g; ; ) {
+      re.lastIndex = j; const m = re.exec(html); if (!m) { j = html.length; break; }
+      j = re.lastIndex;
+      if (m[0].startsWith("<span")) {
+        const script = /class="[^"]*\bmsupsub\b/.test(m[0]) || open.at(-1) === true;
+        open.push(script);
+        if (/class="[^"]*\b(mspace|mfrac|frac-line|arraycolsep|col-align-[lcr])\b/.test(m[0]) || (!script && /style="top:/.test(m[0]))) part += " ";
+      } else if (m[0] === "</span>") { open.pop(); if (!open.length) break; }
+      else if (!m[0].startsWith("<")) part += m[0];
+    }
+    out += " " + part + " "; i = j;
+  }
+  return out + html.slice(i);
+}
+const scoreText = (html) => htmlText(katexWords(html.replace(/<math\b[\s\S]*?<\/math>/g, " ").replace(/<span class="katex-error"[^>]*>[^<]*<\/span>/g, " ").replace(RED_CMD, " ")));
 // the formulas drawn, of the formulas in the preview: a formula KaTeX couldn't parse (katex-error) or drew with a
 // command in red is not drawn; null with none
 const mathScore = (html) => {
@@ -156,6 +182,8 @@ async function one(d) {
     let pdfText = "", pdfImages = 0;
     if (r.tex.pdf) {
       pdfText = spawnSync("pdftotext", ["-enc", "UTF-8", pdf, "-"], { cwd, encoding: "utf8", maxBuffer: 256 << 20 }).stdout ?? "";
+      // (kept beside the preview's HTML, so a run can be scored again without TeX)
+      writeFileSync(join(OUT, "docs", d.id + ".pdf.txt"), pdfText);
       r.tex.pages = Number(/Pages:\s+(\d+)/.exec(spawnSync("pdfinfo", [pdf], { cwd, encoding: "utf8" }).stdout ?? "")?.[1] ?? 0);
       pdfImages = Math.max(0, (spawnSync("pdfimages", ["-list", pdf], { cwd, encoding: "utf8", maxBuffer: 64 << 20 }).stdout ?? "").split("\n").filter((l) => /^\s*\d+\s+\d+\s+image\b/.test(l)).length);
     }
@@ -280,6 +308,8 @@ if (process.argv.includes("--self-test")) {
   ok(cp(0, "").failed && cp(0, '{"problems":[]}', true).failed && cp(2, '{"problems":[]}').failed, "no output, a timeout, a nonzero exit are failures", 0);
   ok(ratio(0, 0) === null && ratio(0, 2) === 0 && ratio(2, 1) === 0.5 && mean([null, 1, 0]) === 0.5, "a part with nothing to count on either side is left out of the mean", [ratio(0, 0), mean([null, 1, 0])]);
   const kx = '<p>Let <span class="katex"><span class="katex-mathml"><math><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math></span><span class="katex-html">x</span></span> and <span class="katex-error" title="ParseError">\\foo{y}</span> hold.</p>';
+  const ks = '<p>Then <span class="katex"><span class="katex-html"><span class="base"><span class="mord"><span class="mord mathnormal">u</span><span class="msupsub"><span class="vlist"><span class="mord mathnormal mtight">ε</span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace"></span><span class="mord"><span class="mfrac"><span class="vlist"><span class="mord">dx</span><span class="frac-line"></span><span class="mord">dt</span></span></span></span></span></span></span> holds.</p>';
+  ok(scoreText(ks).split(/\s+/).filter(Boolean).join(" ") === "Then uε = dx dt holds.", "a formula's base and script are one word, as the PDF's text has them; a fraction's halves and KaTeX's spaces part words", scoreText(ks));
   ok(scoreText(kx).split(/\s+/).filter(Boolean).join(" ") === "Let x and hold.", "scored text: a formula's MathML copy and a red formula's source left out", scoreText(kx));
   const kr = '<p>Price <span class="katex"><span class="katex-html"><span class="mord text" style="color:#cc0000;"><span class="mord" style="color:#cc0000;">\\mathdollar</span></span></span></span> today.</p>';
   for (const cls of ["mord mtight", "mord text mtight", "mord mathbf"]) { const k = '<span class="katex"><span class="katex-html"><span class="mfrac"><span class="' + cls + '" style="color:#cc0000;">\\mathdollar</span></span></span></span>'; ok(mathScore(k).score === 0 && !scoreText(k).includes("mathdollar"), "a red command inside a fraction, subscript or bold (" + cls + ") isn't drawn", mathScore(k)); }
