@@ -280,7 +280,7 @@ class NumberField_absolute:
                 raise TypeError("No compatible natural embeddings found for %s and %s" % (self, x._K))
             return x
         if isinstance(x, (list, tuple)):
-            c = self._from_user([_F(a) for a in x])
+            c = self._from_user([_real_to_q(a) for a in x])
             c += [_F(0)] * (self._n - len(c))
             return self._element_class(self, _reduce(c, self._f))
         from _sage_poly import Polynomial
@@ -295,7 +295,7 @@ class NumberField_absolute:
             c = x[0]
             # (from another field, through QQ: Sage's message names the rational)
             return c if c._K is self else self(c._rational_())
-        return self._element_class(self, [_F(x)] + [_F(0)] * (self._n - 1))
+        return self._element_class(self, [_real_to_q(x)] + [_F(0)] * (self._n - 1))
 
     def has_coerce_map_from(self, S):
         """Whether there is a canonical map from S: the field itself, ZZ and QQ
@@ -1093,6 +1093,18 @@ def _latex_name(K):
         return "\\sqrt{%d}" % (-f[0])
     from _sage_poly import _latex_variable_name
     return _latex_variable_name(K._name)
+
+
+def _real_to_q(a):
+    """a as a Fraction; a real number (a Python float, or an element of RR, RDF or a RealField)
+    through QQ, as Sage converts it: the simplest rational at its precision (QQ(0.1) is 1/10),
+    not its binary value."""
+    if isinstance(a, float) or (not isinstance(a, (int, _F)) and _inexact_number(a)):
+        try:
+            return _F(_sa().QQ(a))
+        except (TypeError, ValueError):
+            pass
+    return _F(a)
 
 
 def _refuse_inexact(a, b, op, rev=False):
