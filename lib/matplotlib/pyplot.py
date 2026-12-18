@@ -3006,7 +3006,18 @@ def _alpha_checked(alpha):
         if not 0 <= alpha <= 1:
             raise ValueError("alpha (%s) is outside 0-1 range" % (alpha,))
         return alpha
+    from array import array
+    if isinstance(alpha, (memoryview, array, bytearray)):
+        # (a buffer's numbers, as numpy reads them: array('d'), bytearray, memoryview)
+        alpha = alpha.tolist() if isinstance(alpha, (memoryview, array)) else list(alpha)
     A = np.asarray(alpha)
+    if A.dtype == object:
+        # (not numbers, an iterator or None among them: Python's own comparison refuses them, as numpy's min does)
+        vals = A.ravel().tolist() if A.ndim else [A.item()]
+        lo, hi = min(vals), max(vals)
+        if not (0 <= lo and hi <= 1):
+            raise ValueError("alpha must be between 0 and 1, inclusive, but min is %s, max is %s" % (lo, hi))
+        return A
     if not (0 <= A.min() and A.max() <= 1):
         raise ValueError("alpha must be between 0 and 1, inclusive, but min is %s, max is %s" % (A.min(), A.max()))
     return A
@@ -4101,6 +4112,17 @@ class Axes:
                 # matplotlib's to_rgba_array reads them)
                 colors = [("none" if isinstance(c, str) else _css_own_alpha((0.0, 0.0, 0.0, 0.0)))
                           if isinstance(v, str) and v.lower() == "none" else _css_own_alpha(v) for v in carr]
+                # (an alpha per point: as many as the colors, or one color for them all, as matplotlib's to_rgba_array
+                # checks it on the colors as given, before one is repeated for every point)
+                # (the alpha checked first, as matplotlib's set_alpha: a number, else values in [0, 1]; then its count
+                # against the colors: 'none' is none of them, a string array its names or gray levels one by one)
+                from numbers import Real
+                if alpha is not None and not isinstance(alpha, Real):
+                    a_n = np.asarray(_alpha_checked(alpha)).size
+                    k = 0 if isinstance(c, str) and c.lower() == "none" else len(_rgba_list(c))
+                    if k != 1 and a_n != k:
+                        raise ValueError("The number of colors must match the number of alpha values if there are more "
+                                         "than one of each.")
                 if not colors:
                     # (no colors at all (c=[]): no point painted, as matplotlib's empty facecolors; an edge color given
                     # still outlines each, unfilled)
