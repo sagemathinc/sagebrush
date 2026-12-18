@@ -88,3 +88,9 @@ for name, grid in [("[[A22,0],[1,A13]]", [[A22, 0], [1, A13]]), ("[[A22,0],[2,A1
                    ("[[A22,1,0],[A12,A12,A12]]", [[A22, 1, 0], [A12, A12, A12]])]:
     for sd in [True, False]:
         show("block_matrix(%s, subdivide=%s)" % (name, sd), lambda: block_matrix(grid, subdivide=sd))
+# (a nonzero scalar's block that is not square: Sage reports a height when its block row has a matrix and a matrix
+# sits above it in its block column, else a width)
+for name, grid in [("[[1,A13],[A22,0]]", [[1, A13], [A22, 0]]), ("[[A22,0],[1,A12]]", [[A22, 0], [1, A12]]),
+                   ("[[A22,0],[1,0],[0,A13]]", [[A22, 0], [1, 0], [0, A13]])]:
+    for sd in [True, False]:
+        show("block_matrix(%s, subdivide=%s)" % (name, sd), lambda: block_matrix(grid, subdivide=sd))
