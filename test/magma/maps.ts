@@ -12,10 +12,55 @@ test("a map applied to a residue ring or vector space points at the call and sti
   assert.equal(r.stdout, domainError(ring) + domainError(space) + "3\n(1 2)\n");
 });
 
-function domainError(line: string) {
+function mapError(line: string, message: string) {
   return "\n>> " + line + "\n" + " ".repeat(3 + line.lastIndexOf("(")) +
-    "^\nRuntime error in map application: Element is not in the domain of the map\n\n";
+    "^\nRuntime error in map application: " + message + "\n\n";
 }
+
+function domainError(line: string) {
+  return mapError(line, "Element is not in the domain of the map");
+}
+
+test("a graph map looks up a structure even when the domain is a large integer range", () => {
+  const { spawnSync } = require("node:child_process");
+  // Magma 2.18-5: f(F) fails at the call, without a domain error.
+  const input = [
+    "F := GF(7);",
+    "f := pmap< [1..2^63] -> Integers() | [] >;",
+    "f(F);",
+    "p := map< [1..1] -> Integers() | 1 -> 2 >;",
+    "p(F);",
+    "p(1);",
+    "q := map< {F} -> Integers() | F -> 4 >; q(F);",
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  const failed = "Application of map failed";
+  assert.equal(r.stdout, mapError("f(F);", failed) + mapError("p(F);", failed) + "2\n4\n");
+});
+
+test("a range rule and its inverse reject structures without taking the range length", () => {
+  const { spawnSync } = require("node:child_process");
+  const calls = [
+    "g := map< [1..10] -> Integers() | x :-> x >; g(F);",
+    "s := map< [1..2^63] -> Integers() | x :-> x >; s(F);",
+    "i := Inverse(r); i(F);",
+  ];
+  const input = ["F := GF(7);", "r := map< Integers() -> [1..2^63] | x :-> x, y :-> y >;", ...calls, "g(7);"].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, calls.map(domainError).join("") + "7\n");
+});
+
+test("a residue ring map rejects a curve and its torsion group at the call", () => {
+  const { spawnSync } = require("node:child_process");
+  const curve = "R := Integers(7); h := hom< R -> R | x :-> x >; E := EllipticCurve([0,0,0,-1,0]); h(E);";
+  const group = "T := TorsionSubgroup(E); h(T);";
+  const input = [curve, group, "h(R!6);"].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, domainError(curve) + domainError(group) + "6\n");
+});
 
 test("a map applied to a field, polynomial ring, order, vector subspace or matrix space gives the domain error", () => {
   const { spawnSync } = require("node:child_process");

@@ -3184,12 +3184,21 @@ class MMap:
             return self.inverse_of._preimage(x, "map application")
         if isinstance(x, MSet) and not _in(x, self.dom):
             return _map_set_image(self, x)
-        if _is_perm_group(x) or _is_ring(x) or isinstance(x, (_smat.MatrixSpace_, _MModSpace, _MFFMatSpace,
-                                                              _MVectorSpace, _MFFVecSpace, _MSubspace)):
-            # Only a collection can contain the structure itself. Some parents
-            # (matrix spaces, for example) have no membership test.
+        structure = _is_perm_group(x) or _is_ring(x) or _is_curve(x) or isinstance(x, (
+            _AbGroup, _smat.MatrixSpace_, _MModSpace, _MFFMatSpace, _MVectorSpace, _MFFVecSpace, _MSubspace))
+        if self.graph is not None:
+            # A structure incompatible with a graph key is a miss, not a domain error.
+            equal = _cmpeq if structure else _eq
+            for source, target in self.graph:
+                if equal(source, x):
+                    return target
+            at = _CALLPOS[-1][0] if structure and _CALLPOS else None
+            raise MagmaError("Application of map failed", "map application", True, at)
+        if structure:
+            # Only sets and explicit sequences can contain a structure.
+            # Ranges hold integers and their length need not fit in an index.
             try:
-                element = isinstance(self.dom, (MSet, MSeq, MRange)) and _in(x, self.dom)
+                element = isinstance(self.dom, (MSet, MSeq)) and _in(x, self.dom)
             except MagmaError:
                 element = False
             if not element:
@@ -3204,11 +3213,6 @@ class MMap:
             return self.parts[1](self.parts[0](x))
         if self.inverse_of is not None:
             return self.inverse_of._preimage(x, "map application")
-        if self.graph is not None:
-            for source, target in self.graph:
-                if _eq(source, x):
-                    return target
-            raise MagmaError("Application of map failed", "map application")
         # Rule application: domain admission, rule, codomain admission,
         # then coercion. Neither failed admission runs the next stage.
         if not _in(x, self.dom):
