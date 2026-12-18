@@ -108,6 +108,7 @@ def make(m, n, rows, cols, vals, combine="sum"):
                 key, vals = key[last], vals[last]
             else:
                 uk, inv = np.unique(key, return_inverse=True)
+                dt = vals.dtype
                 if vals.dtype.kind == "b":
                     vals = np.bincount(inv, weights=vals.astype(np.float64), minlength=uk.size) > 0
                 elif vals.dtype.kind == "c":
@@ -115,6 +116,11 @@ def make(m, n, rows, cols, vals, combine="sum"):
                                     np.bincount(inv, weights=vals.imag, minlength=uk.size))
                 else:
                     vals = np.bincount(inv, weights=vals, minlength=uk.size)
+                if dt in (np.float32, np.complex64):
+                    # (bincount sums in double: single values stay single, each sum rounded once, #16572; a sum
+                    # beyond single's range is Inf, without NumPy's overflow warning)
+                    with np.errstate(over="ignore"):
+                        vals = vals.astype(dt)
                 key = uk
         keep = vals != 0
         if not np.all(keep):
@@ -2467,7 +2473,9 @@ def sparse_(nargout, *args):
     if n not in (3, 5, 6):
         raise _err("Too many input arguments." if n > 6 else "Not enough input arguments.")
     iv, jv, vv = (_ijv(a) for a in args[:3])
-    if _m.class_(args[2]) not in ("double", "logical"):
+    vcls = _m.class_(args[2])
+    # (sparse's page: the values are double, single or logical; single values give a single sparse matrix, #16572)
+    if vcls not in ("double", "single", "logical"):
         raise _err("Undefined function 'sparse' for input arguments of type '%s'." % _m.class_(args[2]), "MATLAB:UndefinedFunction")
     for v in (iv, jv):
         if v.dtype.kind == "c" or (v.size and (np.any(v != np.floor(v)) or np.any(v < 1))):
@@ -2489,7 +2497,7 @@ def sparse_(nargout, *args):
         n0 = int(np.max(jv)) if jv.size else 0
         iv, jv = np.zeros(0), np.zeros(0)
         # (no entries, but logical values still give a logical matrix)
-        vv = np.zeros(0, dtype=bool if _m.class_(args[2]) == "logical" else np.float64)
+        vv = np.zeros(0, dtype={"logical": bool, "single": np.float32}.get(vcls, np.float64))
     else:
         iv, jv, vv = parts
     if n >= 5:
@@ -2671,6 +2679,9 @@ def _expanding(b):
             args = [full(a) if type(a) is Sparse else a for a in args]
         return f(nargout, *args)
     g._expanding = True
+    # (the built-in's documentation stays its own: the documentation search reads the built-in's function, which is
+    # this wrapper once sparse matrices are active; #17190)
+    g.__doc__ = f.__doc__
     return g
 
 
