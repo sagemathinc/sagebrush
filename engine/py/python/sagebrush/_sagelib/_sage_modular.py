@@ -1603,11 +1603,16 @@ def _mf_engine_dims(N, k):
 
 
 _NEWROWS = {}
+# Where the new space is not all of the cusp space, the symbol route
+# needs a Galois orbit of at least this dimension (measured crossover:
+# about 5x faster at r = 12, even at r = 8, slower below).
+_SYMBOL_ORBIT = 9
 
 
 def _cusp_echelon(rows):
     """Admit the rational result and the engine's row-scaled inputs.
-    Clearing denominators costs at most the sum of their bits per row.
+    Clearing a row's denominators multiplies it by their LCM, so its
+    entries take at most the largest numerator's bits plus the LCM's.
     By the determinant expansion a minor uses at most the sum of the
     resulting row bounds plus log2(d!) bits. RREF entries are ratios
     of two such minors. The engine meters its own working storage.
@@ -1615,12 +1620,13 @@ def _cusp_echelon(rows):
     if not rows:
         return []
     import _sage_modsym as ms
+    from math import lcm
     ch = ms._charge()
     d, n = len(rows), len(rows[0])
     bits = d * d.bit_length()
     for r in rows:
         bits += max(abs(x.numerator).bit_length() for x in r)
-        bits += sum(x.denominator.bit_length() for x in r if x.denominator != 1)
+        bits += lcm(*(x.denominator for x in r)).bit_length()
     ms._reserve(ch, 3*d*n, 2*bits)
     return _rref_exact(rows)
 
@@ -1641,7 +1647,20 @@ def _new_cusp_rows(M, k, prec):
     # higher weight (polynomial action per matrix), use the trace route.
     # A one-dimensional new space already has its normalized trace form.
     ch = ms._charge()
-    if dim > 1 and (k == 2 or prec <= _sturm_bound(M, k) * dim):
+    data = None
+    symbols = dim > 1 and (k == 2 or prec <= _sturm_bound(M, k) * dim)
+    if symbols and dim != dims["cusp"] and _SYMBOL_ORBIT > 1:
+        # With old forms, isolating the new symbols costs more than the
+        # traces unless an orbit is large: the translates of its trace
+        # form need about 1.25 r times the precision in traces.
+        taken = ms._reserve(ch, 2 * dim * prec, k * prec.bit_length() + dim.bit_length())
+        data = _mf.newforms(M, k, None, bound=prec)
+        orbits = data["newforms"] if isinstance(data, dict) else data
+        symbols = max(int(o["dim"]) for o in orbits) >= _SYMBOL_ORBIT
+        if symbols:
+            data = None
+            ms._settle_bytes(ch, taken, 0)
+    if symbols:
         start = ch.used
         rows = ms._symbol_basis(M, k, prec, dim, dim != dims["cusp"])
         # Only the result survives into the next divisor's computation.
@@ -1651,8 +1670,9 @@ def _new_cusp_rows(M, k, prec):
             return rows
     # |a_n| <= tau(n) n^((k-1)/2) for each normalized eigenform.
     # Allow for all conjugates in the traces, and for their translates.
-    ms._reserve(ch, 2 * dim * prec, k * prec.bit_length() + dim.bit_length())
-    data = _mf.newforms(M, k, None, bound=prec)
+    if data is None:
+        ms._reserve(ch, 2 * dim * prec, k * prec.bit_length() + dim.bit_length())
+        data = _mf.newforms(M, k, None, bound=prec)
     orbits = data["newforms"] if isinstance(data, dict) else data
     if dim == 1:
         rows = [[_Fr(0)] + [_Fr(x) for x in orbits[0]["traces"][:prec-1]]]

@@ -90,8 +90,11 @@ test("plus boundary, new and old forms, and a nongenerating Hecke vector", () =>
     "    raise AssertionError('unexpected trace fallback')",
     "md._mf.newforms = no_trace",
     "print([str(f) for f in CuspForms(37).q_expansion_basis(8)])",
+    // Old forms present: take the symbol route at any orbit size.
+    "md._SYMBOL_ORBIT = 1",
     "print([str(f) for f in CuspForms(25,4).new_subspace().q_expansion_basis(8)])",
     "print([str(f) for f in CuspForms(54).new_subspace().q_expansion_basis(8)])",
+    "md._SYMBOL_ORBIT = 9",
     "md._mf.newforms = saved",
     "print([str(f) for f in CuspForms(54).q_expansion_basis(8)])",
     "print(ModularSymbols(33, sign=1).cuspidal_submodule().hecke_matrix(2).list())",
@@ -121,6 +124,50 @@ test("plus boundary, new and old forms, and a nongenerating Hecke vector", () =>
     "SagebrushMemoryError True",
     "q^2 - 1/2*q^4 + q^5 - 3/2*q^6 + O(q^8)",
   ]);
+});
+
+test("composite and large levels stay within a 512 MB allowance", () => {
+  // Sage 10.10. Repeated denominators in a row count once, through their
+  // LCM: summing them reserved 4.4 GB at level 778.
+  const code = [
+    "import _sage_modsym as ms",
+    "ch = ms._Charge('test')",
+    "ch.limit = ch.used + 512 * 2**20",
+    "with ms._Charging(ch):",
+    "    for N in [778, 997]:",
+    "        b = CuspForms(N).q_expansion_basis(6)",
+    "        print(N, len(b), b[4], b[5])",
+  ].join("\n");
+  assert.deepEqual(cli("--sage", "-c", code).trim().split("\n"), [
+    "778 96 q^5 + O(q^6) O(q^6)",
+    "997 82 q^5 + O(q^6) O(q^6)",
+  ]);
+});
+
+test("levels with old forms are no slower than the trace route", () => {
+  // The trace route alone is the previous algorithm. Best of two runs
+  // each, on fresh caches; allow 10% and 0.1 s of noise.
+  const code = [
+    "import time, _sage_modular as md, _sage_modsym as ms",
+    "sb = ms._symbol_basis",
+    "def best(N, sym):",
+    "    out = []",
+    "    for i in range(2):",
+    "        md._NEWROWS.clear(); md._QBASIS.clear()",
+    "        ms._symbol_basis = sb if sym else (lambda *a, **kw: None)",
+    "        t = time.time(); b = CuspForms(N).q_expansion_basis(6); out.append(time.time() - t)",
+    "    ms._symbol_basis = sb",
+    "    return min(out), len(b)",
+    "for N in [390, 512]:",
+    "    (a, n), (b, _) = best(N, True), best(N, False)",
+    "    print(N, n, a, b)",
+  ].join("\n");
+  const rows = cli("--sage", "-c", code).trim().split("\n");
+  for (const [row, [level, dim]] of rows.map((r, i) => [r, [[390, 77], [512, 49]][i]] as const)) {
+    const [n, d, now, before] = row.split(" ").map(Number);
+    assert.deepEqual([n, d], [level, dim]);
+    assert.ok(now <= 1.1 * before + 0.1, `level ${level}: ${now} s against ${before} s on the trace route`);
+  }
 });
 
 test("first cusp bases, expansions and plus cuspidal submodule", () => {
