@@ -1,4 +1,4 @@
-// The memory of retired WebAssembly instances, still charged until it is freed (design note sklearn-trees r3 §6,
+// The memory of retired WebAssembly instances, still charged until it is freed (the decision-tree design note r3 §6,
 // LIMITS' L2), for the runtime's own modules other than the engine: the decision-tree kernel
 // (src/runtime/skltree.ts).  The same mechanism as the engine's retired instances (src/runtime/engine.ts, R_ret:
 // addPending, collected, retire), kept here as a class so that a module's debt is its own:

@@ -60,6 +60,7 @@ recorded under its ruling below.
 | `primes(start=25)` (sage-issues 31544) | `2, 3, 5, 7, 11, ...` (start read as a stop) | `29, 31, 37, 41, 43, ...` | a keyword `start` is a start; with no `stop` the iterator runs on. `primes(n)`, `primes(a, b)` and `primes(stop=n)` are unchanged | `lib/sage_all.py` doctest |
 | `EllipticCurve(GF(5), [1, 1]).abelian_group().gens()` | `((3 : 1 : 1),)` | a generator of the same order, here `((0 : 4 : 1),)` | the group, its invariants, the generators' orders and the element arithmetic are Sage's; which points serve as generators (and so the coordinates `list(g)` of a given point) come from a search we cannot match without Sage's internal choice; any valid generators are returned | `sage-tests/test_ec_fix1` (orders, parent, coordinates of multiples, matrix rank) |
 | `((1 + x^2)/x^2).subs({x^2: 42})` (sage-issues 21071); `((1 + x^2)/x^2).subs({x^2: (y + 1)^2000})` | `43/x^2`; `((y + 1)^2000 + 1)/x^2` | `43/42`; `((y + 1)^2000 + 1)/(y + 1)^2000` | substituting `x^2` also replaces its reciprocal `x^(-2)` where it occurs, when the value is proved nonzero by its structure (a bounded proof; undecided leaves Sage's result) | `lib/_sage_expr.py` `Expression.subs` doctest |
+| `assume(x < 1); bool(x < oo)`, `bool(2*x + 1 > -oo)`, `bool(sin(x) < oo)` (sage-issues 29938) | `False` | `True` | an expression proved real and finite lies strictly between `-oo` and `+oo`. Only where both are proved: `1/x`, `oo*x`, `log(x)` and non-real values stay `False` | `lib/_sage_expr.py` `assume` doctest (#17465) |
 
 ## Rulings and agent trials
 

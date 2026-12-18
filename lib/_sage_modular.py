@@ -1184,11 +1184,34 @@ class ModularSymbols:
     def _hecke(self, q):
         q = int(q)
         if q not in self._polys:
-            r = _mf.charpoly(self._N, self._k, q, self._chi, self._sign)
+            from sage_all import is_prime
+            # For prime level and weight two, the two signs have the
+            # same cuspidal Hecke polynomial (Eichler-Shimura). The two
+            # rational cusps give a single Eisenstein line, in the plus
+            # space, with eigenvalue q+1 for a prime q away from the level. Use the
+            # engine's proven plus quotient and divide out that line once.
+            # Respect the input domain of the specialized engine.
+            prime_level = (self._chi is None and self._k == 2 and self._N <= 1 << 31
+                           and 1 < q < 1 << 30 and self._N % q and is_prime(q) and is_prime(self._N, proof=True))
+            if prime_level:
+                from _sagebrush_lib import modsym, poly
+                r = modsym.charpoly_exact(self._N, q)
+            else:
+                r = _mf.charpoly(self._N, self._k, q, self._chi, self._sign)
             if r["status"] != "proven":
                 raise ArithmeticError("the engine could not prove the charpoly of T_%d: %s" % (q, r["checks"]))
-            self._polys[q] = r["coeffs"]
-            self._dim = r["dim"]
+            if prime_level:
+                plus = r["charpoly"]
+                cusp = plus[1:]
+                for j in range(len(cusp) - 1, 0, -1):
+                    cusp[j - 1] += (q + 1) * cusp[j]
+                if plus[0] + (q + 1) * cusp[0]:
+                    raise ArithmeticError("missing Eisenstein factor in T_%d" % q)
+                coeffs = plus if self._sign == 1 else cusp if self._sign == -1 else poly.mul(plus, cusp)
+                self._polys[q] = [[a] for a in coeffs]
+            else:
+                self._polys[q] = r["coeffs"]
+            self._dim = len(self._polys[q]) - 1
         return self._polys[q]
 
     def hecke_polynomial(self, n, var="x"):
