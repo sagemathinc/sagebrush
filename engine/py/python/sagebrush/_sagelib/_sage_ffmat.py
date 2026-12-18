@@ -3895,15 +3895,29 @@ class _Basis(list):
         [(0, 1, 0), (0, 1, 0), (0, 0, 1)]
     """
     _latex_container = True  # (latex() writes it as Sage's plain list: it stands in for one)
+    _display_as_list = True  # (its repr is one vector per line, as Sage's Sequence; displayed as a list: sage_all._pretty_sequences)
 
-    def __str__(self):
+    def __repr__(self):
         return "[\n" + ",\n".join(repr(v) for v in self) + "\n]"
+
+    __str__ = __repr__
 
     def _immutable(self, *a, **k):
         raise ValueError("object is immutable; please change a copy instead.")
 
     __setitem__ = __delitem__ = __iadd__ = __imul__ = _immutable
     append = extend = insert = pop = remove = sort = reverse = clear = _immutable
+
+    def __copy__(self):
+        # (built from its items: the generic copy appends to an empty one, which it refuses)
+        return type(self)(list(self))
+
+    def __deepcopy__(self, memo):
+        # (each vector copied as itself, keeping its own field: a generic deep copy of a finite-field element
+        # rebuilt its field, so GF(9)'s a came back from another field; Sage's deep copy keeps the parents.
+        # Pickling still refuses, as before)
+        import copy
+        return type(self)([copy.copy(v) for v in self])
 
     def is_immutable(self):
         return True
