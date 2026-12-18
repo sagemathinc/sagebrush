@@ -1,0 +1,25 @@
+{
+ "cases": [
+  {
+   "id": "fmtc-18312-fractional-width",
+   "status": 0,
+   "stderr": "Warning message:\nIn formatC(5L, width = 0.5, digits = 100) : 'digits' reduced to 50\nWarning message:\nIn formatC(5L, width = 0.5, format = \"f\", digits = 400) :\n  'digits' reduced to 324\n",
+   "stdout": "ERR: width cannot be zero ERR: width cannot be zero ERR: width cannot be zero ERR: width cannot be zero ERR: width cannot be zero ERR: width cannot be zero \n[5] [ 5] [5 ] [a] \nERR: width cannot be zero ERR: width cannot be zero ERR: width cannot be zero ERR: width cannot be zero [     5] \nERR: width cannot be zero ERR: width cannot be zero [  5] [  5] \nERR: width cannot be zero \nERR: width cannot be zero \n"
+  },
+  {
+   "id": "fmtc-18312-negative-fractional-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[      5] [      5] [-1234567890] [      5] \n[0.333333] [0.333333] [3.333333e-01] [0.333333] \n[      2] [  2] ERR: width cannot be zero \n[1.500000] [-2.250000] [1.234568E+05] [ 123457] [      5] [1,234,567] \n"
+  },
+  {
+   "id": "fmtc-18312-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[5] [-123456789] [-1234567890] [      2] [0.00001] \n[  5] [ 5] [5] [5] \n"
+  }
+ ],
+ "file": "rill-tests/print/test_18312.R",
+ "format": "rill-out",
+ "v": 1
+}
