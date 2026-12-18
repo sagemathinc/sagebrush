@@ -17,9 +17,10 @@ export function engine(mode = "python") {
   return kernelP;
 }
 
-export async function newKernel() {
+export async function newKernel(signal?: AbortSignal) {
   const url = new URL("/sagebrush-notebook.js", location.href).href;
   const m = await import(url);
+  signal?.throwIfAborted();
   const k = new m.WorkerKernel({ createWorker: () => new Worker("/sagebrush-worker.js", { type: "module" }) });
   k.start();
   return k;
@@ -80,6 +81,8 @@ const installed = new WeakMap();
  * to that interpreter or leave names behind for a person's Run. */
 type RunOptions = {
   update?: (r: any) => void; start?: () => void; signal?: AbortSignal; kernel?: any; texture?: boolean;
+  budgetMs?: number;
+  surface?: { setup: string; first: number; target: number; show: (points: number, scene: string) => Promise<void> };
   preview?: { code: string; show: (png: string) => Promise<unknown> };
 };
 
@@ -87,24 +90,60 @@ type RunOptions = {
 // interrupt, so at the deadline terminate its worker, even if it hasn't yielded.
 const RUN_MS = 30000;
 export async function run(code, mode, on: RunOptions = {}): Promise<any> {
-  let kernel, timer;
+  let kernel, timer, cancel;
+  const ms = on.budgetMs ?? RUN_MS;
   const deadline = new AbortController();
   const signal = on.signal ? AbortSignal.any([on.signal, deadline.signal]) : deadline.signal;
-  const timeout = new Promise((resolve) => {
+  const interruption = new Promise((resolve) => {
+    // An import cannot be interrupted. Release the caller now, and let
+    // newKernel's signal check prevent a late import from starting a worker.
+    if (on.surface && on.signal) {
+      cancel = () => resolve({ stopped: "stopped", error: true, displays: [], out: "" });
+      if (on.signal.aborted) cancel();
+      else on.signal.addEventListener("abort", cancel, { once: true });
+    }
     timer = setTimeout(() => {
-      const stopped = `Time limit (${RUN_MS / 1000} s) · interpreter restarted`;
-      resolve({ stopped, error: true, displays: [], out: "" });
+      const stopped = `Time limit (${ms / 1000} s) · interpreter restarted`;
+      resolve({ stopped, timedOut: true, error: true, displays: [], out: "" });
       deadline.abort();
-      kernel?.restart(stopped);
-    }, RUN_MS);
+      if (!on.surface) kernel?.restart(stopped);
+    }, ms);
   });
   try {
     const work = async () => {
-      kernel = on.kernel ?? await engine(mode);
+      // A surface owns its interpreter for all passes. Close it on either kind
+      // of abort. Only shared interpreters need a replacement worker.
+      if (on.surface) {
+        const { setup, first, target, show } = on.surface;
+        kernel = await newKernel(signal);
+        const close = () => { kernel?.close(); kernel = null; };
+        signal.addEventListener("abort", close, { once: true });
+        try {
+          signal.throwIfAborted();
+          const ready = await execute(kernel, setup, "python", {});
+          if (ready.error || ready.stopped) return ready;
+          for (let n = Math.min(first, target); ; n = Math.min(n * 2, target)) {
+            signal.throwIfAborted();
+            const grid = "plot_points = " + n + "\nfrom sage_plot3d import _space_grid\n_space_grid(" + n + ")\ndel _space_grid\n";
+            const r = await execute(kernel, grid + code, mode, {});
+            signal.throwIfAborted();
+            if (r.error || r.stopped) return r;
+            const scene = r.displays.at(-1)?.[SCENE];
+            if (!scene) throw Error("Finish with a 3D plot");
+            await show(n, scene);
+            if (n === target) return r;
+          }
+        } finally {
+          signal.removeEventListener("abort", close);
+          close();
+        }
+      }
+      kernel = await (on.kernel ?? engine(mode));
       return compute(kernel, code, mode, { ...on, signal }, deadline.signal);
     };
-    return await Promise.race([work(), timeout]);
+    return await Promise.race([work(), interruption]);
   } finally {
+    if (cancel) on.signal.removeEventListener("abort", cancel);
     clearTimeout(timer);
   }
 }
@@ -148,7 +187,11 @@ function execute(k, code, mode, on) {
     k.execute(code, { mode }, {
       start() { on.start?.(); },
       out(text, isError) { r.out += text; if (isError) r.error = true; tell(); },
-      display(bundle) { r.displays.push(bundle); tell(); },
+      display(bundle) {
+        if (typeof bundle["text/plain"] === "string" && Object.keys(bundle).length === 1) r.out += bundle["text/plain"] + "\n";
+        else r.displays.push(bundle);
+        tell();
+      },
       interact() {},
       clear() { r.out = ""; r.displays = []; tell(); },
       done(ms) { r.ms = ms; resolve(r); },
@@ -162,13 +205,13 @@ export const SCENE = "application/vnd.sagebrush.scene3d+json";
 
 // a Sagebrush 3D scene (lib/sage_plot3d.py _scene: meshes, lines, points) as three.js objects, fitted into a box of
 // `size` across, its lowest point at z = 0
-export function sceneObject(scene, size = 4.6) {
+export function sceneObject(scene, size = 4.6, centered = false) {
   const g = new THREE.Group(), inner = new THREE.Group();
   const lo = scene.lo ?? [0, 0, 0], hi = scene.hi ?? [1, 1, 1];
   const span = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-9);
   const s = size / span;
   inner.scale.setScalar(s);
-  inner.position.set(-(lo[0] + hi[0]) / 2 * s, -(lo[1] + hi[1]) / 2 * s, -lo[2] * s + 0.15);
+  inner.position.set(-(lo[0] + hi[0]) / 2 * s, -(lo[1] + hi[1]) / 2 * s, centered ? -(lo[2] + hi[2]) / 2 * s : -lo[2] * s + 0.15);
   for (const o of scene.objects ?? []) {
     const pos = new THREE.Float32BufferAttribute(o.pos ?? [], 3);
     if (o.type === "mesh") {

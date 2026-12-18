@@ -13,6 +13,7 @@ import "./struct";
 import "./zlib";
 import "./json";
 import "./memoryview";
+import "./templatelib";
 import "./re";
 import "./numpy";
 import "./numpy_random";
@@ -731,7 +732,8 @@ export function execIn(src: any, globals: any, locals: any, g: any, callerLocals
   const ns = execNamespace(globals, locals, g, callerLocals, bl, { v: closure, src });
   const [text, filename] = sourceOf(src, "exec");
   const sage = src instanceof CodeObject && src.sage;
-  M.loader.exec(text, ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage });
+  // (a code object's source was compiled, and warned of, by compile(): CPython warns there only)
+  M.loader.exec(text, ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage, warned: src instanceof CodeObject });
   return null;
 }
 // (the namespace, its checks and __builtins__ first, then the source, as CPython's builtin_eval_impl; a code object
@@ -741,10 +743,10 @@ export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals
   const [text, filename] = sourceOf(src, "eval");
   const sage = src instanceof CodeObject && src.sage;
   if (src instanceof CodeObject && (src.mode === "exec" || src.mode === "cell")) {
-    M.loader.exec(text, ns, src.mode, filename, { sage });
+    M.loader.exec(text, ns, src.mode, filename, { sage, warned: true });
     return null;
   }
-  return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage });
+  return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage, warned: src instanceof CodeObject });
 }
 function compileSource(src: any, filename: any, mode: any, sage: boolean): CodeObject {
   // ("cell", Sage code only: a notebook cell's rule, its final expression shown through the display hook (compile.ts
@@ -781,6 +783,11 @@ B.builtins.open = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importM
 B.builtins.open.$kw = (pos: any[], names: string[], values: any[]) => Obj.callKw(Obj.getattr(M.importModule("_pyjs_open"), "open"), pos, names, values);
 // (open(F, M).write(S) with plain operands checks open by this identity: file-once.ts)
 FO.setCanonicalOpen(B.builtins.open);
+// (an open(F, "w").write(S) site's truncation, counted by _pyjs_open once that module is loaded: before, no writer exists)
+FO.setTruncated((f: string): void => {
+  const m = Obj.dictGet(M.sysModules, "_pyjs_open");
+  if (m !== undefined && m !== null) Obj.callObj(Obj.getattr(m, "_truncated"), [f]);
+});
 // help(obj), and obj? / obj?? in interactive input: lib/_pyjs_help.py
 B.builtins.help = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importModule("_pyjs_help"), "help"), a), "help");
 // Run interactive input (mode "single": expression values are displayed) in
@@ -832,7 +839,7 @@ B.builtins.__pyjs_displayhook__ = Obj.builtin((v: any) => {
     const record = B.builtins.__pyjs_record_output__;
     if (record !== undefined) Obj.callObj(record, [v]);
     else B.builtins._ = v;
-    displayValue(v, true);
+    displayValue(v, "result");
   }
   return null;
 }, "displayhook");
@@ -1021,7 +1028,6 @@ export function mimeBundle(v: any, plain = false): Record<string, string> | null
   if (Object.keys(meta).length) (out as any)[META] = meta;
   return out;
 }
-// Show v richly if the host can, else print its repr; true if shown richly.
 // A Python function's parameters as the compiler bound them, (args,
 // posonly count, vararg, kwonly, kwarg), for the notebook's IPython display
 // of a function (lib/_pyjs_pretty.py); None for anything else
@@ -1042,7 +1048,9 @@ export function displayText(v: any): string {
 
 // (`result`: a run's value, from the displayhook: told to the host as that (its display's `result`, its text written
 // through host.result), as Jupyter's execute_result)
-function displayValue(v: any, result = false): boolean {
+// Explicit display() publishes even text alone. The displayhook and show() keep their text fallback.
+function displayValue(v: any, kind: "result" | "display" | "show"): boolean {
+  const result = kind === "result";
   const host = R.host;
   // IPython's _ipython_display_ (ipywidgets' widgets draw themselves as
   // controls), where the host can draw them
@@ -1052,10 +1060,10 @@ function displayValue(v: any, result = false): boolean {
     if (ipd !== null && formatterCall(ipd) !== FAILED) return true;
   }
   if (host?.display) {
-    const b = mimeBundle(v, true);
+    // None and types skip the formatters but still have a text representation.
+    const b = mimeBundle(v, true) ?? (kind === "display" ? { "text/plain": displayText(v) } : null);
     if (b !== null) {
-      // (a display if any formatter but the text one gave it something; a value's text alone printed, as before)
-      if ((b as any)[BUNDLED] || Object.keys(b).some((k) => k !== "text/plain")) {
+      if ((b as any)[BUNDLED] || Object.keys(b).some((k) => kind === "display" || k !== "text/plain")) {
         B.stdout.flush();
         if (host.display(b, result)) {
           sayNote();
@@ -1073,7 +1081,7 @@ function displayValue(v: any, result = false): boolean {
   B.stdout.write(displayText(v) + "\n");
   return false;
 }
-B.builtins.__pyjs_display__ = Obj.builtin((v: any) => displayValue(v), "display");
+B.builtins.__pyjs_display__ = Obj.builtin((v: any, plain = false) => displayValue(v, plain ? "display" : "show"), "display");
 B.builtins.__pyjs_host__ = Obj.builtin((op: any, ...args: any[]) => {
   // (an own operation of the host, named by a string: never an inherited
   // JavaScript method like `constructor` or `toString`, design/security.md rule 6)

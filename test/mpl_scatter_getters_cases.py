@@ -252,6 +252,77 @@ print("alpha column array", rows(ca.get_facecolors()), rows(ca.get_edgecolors())
 print("alpha nested list", rows(na.get_facecolors()), rows(na.get_edgecolors()))
 print("alpha float32 to the colormap", rows(fa.get_facecolors()), rows(fa.get_edgecolors()))
 print("plotnonfinite all positions", rows(pa.get_facecolors()), rows(pa.get_edgecolors()))
+# a colormap's own call on a value the norm masks (LogNorm's non-positive one): finite data (1.0), not NaN
+from matplotlib.colors import LogNorm
+
+
+class ValueGray(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        a = np.asarray(X, dtype=float).ravel()
+        return np.array([[1.0, 0.0, 0.0, 1.0] if np.isnan(v) else [v, v, v, 1.0] for v in a])
+
+
+fig, ax = plt.subplots()
+ln1 = ax.scatter([1, float("nan"), 3], [1, 2, 3], c=[1, -1, 10], norm=LogNorm(), cmap=NanRed(["k"]))
+ln2 = ax.scatter([1, 2, 3, 4], [1, 2, 3, 4], c=[1, 0, 10, -2], norm=LogNorm(vmin=1, vmax=100),
+                 cmap=ValueGray(["k"]))
+fig.canvas.draw()
+print("colormap own call log masked", rows(ln1.get_facecolors()), rows(ln2.get_facecolors()))
+# a colormap forwarding to ListedColormap's call: LogNorm's masked values the "bad" color (transparent); a NaN another
+# norm returns stays NaN for a colormap's own call (red here), at 1e308 too
+from matplotlib.colors import Normalize
+
+
+class Forward(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        return super().__call__(X, alpha=alpha, bytes=bytes)
+
+
+class NegNan(Normalize):
+    def __call__(self, value, clip=None):
+        return np.where(np.asarray(value) < 0, np.nan, value)
+
+
+fig, ax = plt.subplots()
+fw = ax.scatter(range(5), range(5), c=[1, 0, -2, 10, 100], norm=LogNorm(1, 100), cmap=Forward(["black", "white"]))
+nn = ax.scatter([1, 2], [1, 2], c=[-1, 0.25], norm=NegNan(0, 1), cmap=ValueGray(["k"]))
+big = ax.scatter([1, 2], [1, 2], c=[-1e308, 1e308], norm=Normalize(-1e308, 1e308), cmap=ValueGray(["k"]))
+fig.canvas.draw()
+print("colormap own call masked kept", rows(fw.get_facecolors()[1:3]), rows(fw.get_edgecolors()[1:3]),
+      rows(nn.get_facecolors()[:1]), rows(nn.get_edgecolors()[:1]), rows(big.get_facecolors()[1:]),
+      rows(big.get_edgecolors()[1:]))
+# a colormap forwarding a slice or a copy (the mask kept in matplotlib): the "bad" color; a LogNorm subclass's own call
+# returning NaN for a finite value: NaN, unmasked (red here)
+
+
+class ForwardSlice(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        return super().__call__(X[:], alpha=alpha, bytes=bytes)
+
+
+class ForwardCopy(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        return super().__call__(X.copy(), alpha=alpha, bytes=bytes)
+
+
+class LogNanBelow2(LogNorm):
+    def __call__(self, X, clip=None):
+        return np.where(np.asarray(X) < 2, np.nan, super().__call__(X, clip=clip))
+
+
+fig, ax = plt.subplots()
+fs = ax.scatter(range(5), range(5), c=[1, 0, -2, 10, 100], norm=LogNorm(1, 100), cmap=ForwardSlice(["black", "white"]))
+fc = ax.scatter(range(5), range(5), c=[1, 0, -2, 10, 100], norm=LogNorm(1, 100), cmap=ForwardCopy(["black", "white"]))
+ls = ax.scatter(range(3), range(3), c=[1, 10, 100], norm=LogNanBelow2(1, 100), cmap=ValueGray(["k"]))
+fig.canvas.draw()
+print("colormap own call masked forwarded", rows(fs.get_facecolors()[1:3]), rows(fs.get_edgecolors()[1:3]),
+      rows(fc.get_facecolors()[1:3]), rows(fc.get_edgecolors()[1:3]), rows(ls.get_facecolors()[:1]),
+      rows(ls.get_edgecolors()[:1]))
+# get_offsets and get_sizes return the collection's own arrays, not copies: a write through either is kept (#4048)
+wt = plt.scatter([1, 2], [3, 4], s=[7, 8])
+wt.get_offsets()[0, 0] = 9
+wt.get_sizes()[0] = 9
+print("getters write through", wt.get_offsets()[0, 0], wt.get_sizes()[0])
 # what .tolist() hides: the sizes' dtype and shape (a float32 buffer stays float32), the colors' shape and dtype
 # ('none' is (0, 4), not (0,)), edges given apart from the faces, before and after the drawing; mapped colors after it
 
@@ -294,3 +365,53 @@ kc.append(("mapped", ax.scatter([1, 2, 3], [1, 2, 3], c=[1, 2, 3])))
 fig.canvas.draw()
 for label, s in kc:
     print("kinds drawn", label, kinds(s))
+# a negative size: the points made, their sizes as given, the negative one not drawn (drawing warns, sqrt's)
+fig, ax = plt.subplots()
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    neg = ax.scatter([1, 2], [3, 4], s=[1, -1], color="r")
+    fig.canvas.draw()
+show("s negative", neg)
+show("s negative scalar", ax.scatter([1, 2], [3, 4], s=-1, color="b"))
+# a NumPy array of gray-level strings: colors one by one, not numbers
+fig, ax = plt.subplots()
+ga = ax.scatter([0, 1], [0, 1], c=np.array(["0.2", "0.8"]))
+fig.canvas.draw()
+print("gray strings array", rows(ga.get_facecolors()), rows(ga.get_edgecolors()))
+# an RGB tuple subclass with a dtype attribute is still one color (not a string array), as color and as edgecolors
+rgb = type("RGB", (tuple,), {"dtype": "float64"})((.2, .4, .6))
+fig, ax = plt.subplots()
+show("rgb tuple with dtype", ax.scatter([0, 1], [0, 1], color=rgb))
+show("rgb tuple with dtype edge", ax.scatter([0, 1], [0, 1], color="red", edgecolors=rgb))
+# a 0-d string array is no sequence: its number is the one point's mapped value; "none" an error
+fig, ax = plt.subplots()
+g0 = ax.scatter([0], [0], c=np.array("0.3"), cmap="gray")
+fig.canvas.draw()
+show("0-d gray string, drawn", g0)
+try:
+    ax.scatter([0], [0], c=np.array("none"))
+    print("0-d none: no error")
+except ValueError:
+    print("0-d none: ValueError")
+# an array-like (not an ndarray) with a string dtype is colors too, never values for the colormap
+class Palette:
+    data = np.array([".2", ".8"])
+    dtype, ndim = data.dtype, data.ndim
+
+    def __len__(self):
+        return len(self.data)
+
+    def __iter__(self):
+        return iter(self.data)
+
+    def __array__(self, dtype=None, copy=None):
+        return np.asarray(self.data, dtype=dtype)
+
+    def tolist(self):
+        return self.data.tolist()
+
+
+fig, ax = plt.subplots()
+pl = ax.scatter([0, 1], [0, 1], c=Palette(), cmap="viridis")
+fig.canvas.draw()
+show("gray strings array-like, drawn", pl)
