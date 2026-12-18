@@ -8,7 +8,7 @@ const cli = (...args: string[]) =>
   execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8", maxBuffer: 1 << 24 });
 
 test("modular symbols: signed relations, rational coordinates and proven polynomials", () => {
-  // Sage 10.10. T_3 at level 13 needs denominators. At level 2, U_2
+  // Sage 10.10. T_3 at level 13 needs denominators and is immutable. At level 2, U_2
   // must not use the good-prime Eisenstein factor.
   const code = [
     "m = ModularSymbols(7, 6, sign=-1)",
@@ -17,7 +17,11 @@ test("modular symbols: signed relations, rational coordinates and proven polynom
     "m = ModularSymbols(13, 4, sign=-1)",
     "a = m.hecke_matrix(3)",
     "print(a.list())",
-    "a[0, 2] = 0",
+    // Immutable, as in Sage: assignment raises and the matrix hashes.
+    "try:",
+    "    a[0, 2] = 0",
+    "except ValueError:",
+    "    print('immutable', a.is_immutable(), hash(a) == hash(m.hecke_matrix(3)), m.cuspidal_submodule().hecke_matrix(3).is_immutable(), m.T(3).matrix().is_immutable())",
     "print(m.hecke_matrix(3)[0, 2])",
     // A failed proof must not populate the polynomial cache.
     "from _sagebrush_lib import modsym",
@@ -41,6 +45,7 @@ test("modular symbols: signed relations, rational coordinates and proven polynom
     "([X^4,(1,1)], [X^4,(1,4)], [X^4,(1,5)])",
     "[10, 16, 0, -8, -1, -7, -20, -16, -10]",
     "[17, -32, 37/2, 18, -31, 31/2, 24, -32, 12]",
+    "immutable True True True True",
     "37/2",
     "refused False",
     "[0, 0, -12, -8, 1, 1]",
