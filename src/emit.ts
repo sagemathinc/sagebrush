@@ -709,7 +709,9 @@ export class Emitter {
     const fn = callee ?? this.ex(f);
     // (a lone *iterable: unpacked when the call is made, after the keywords, as CPython's CALL_FUNCTION_EX)
     const lone = e.args.length === 1 && e.args[0].k === "Starred" ? this.ex(e.args[0].value) : null;
-    const pos = lone ?? this.items(e.args);
+    // (positional pieces with a *iterable among them: CPython's BUILD_LIST and LIST_EXTEND, so each iterable's length
+    // hint is asked, as list_extend's)
+    const pos = lone ?? this.items(e.args, true);
     const names: string[] = [], codes: string[] = [];
     for (const k of e.keywords) {
       if (k.arg !== null) {
@@ -891,7 +893,7 @@ export class Emitter {
       // evaluated, as plainCall's: a later keyword's expression runs after it)
       const pt = this.temp(), nt = this.temp(), vt = this.temp();
       const lone = e.args.length === 1 && e.args[0].k === "Starred";
-      const steps = [`${pt} = ${lone ? this.ex((e.args[0] as any).value) : this.items(e.args)}`, `${nt} = []`, `${vt} = []`];
+      const steps = [`${pt} = ${lone ? this.ex((e.args[0] as any).value) : this.items(e.args, true)}`, `${nt} = []`, `${vt} = []`];
       const builtin = `R.introFn(${q(f.id)})`;
       steps.push(...this.kwSteps(e.keywords, (i) => this.ex(e.keywords[i].value), nt, vt, builtin));
       if (lone) steps.push(`${pt} = R.starArgs(${pt}, ${builtin})`);
