@@ -36,16 +36,18 @@ for (const [name, code] of Object.entries(CODES)) {
 test("matlab-eigs: _matlab's stubs are exactly the built-ins _matlab_eigs registers", () => {
   const r = spawnSync(process.execPath, [CLI, "-c", [
     "import _matlab as m",
-    // (the names _lazy_family recorded for this module, not every lazy stub: a stub filed under another module would
-    // otherwise pass; #17090)
-    "stubs = set(m._LAZY_FAMILIES['_matlab_eigs'])",
+    // (#17090, and the Codex review of #18219: the names _lazy_family declared for this module, the stubs for it
+    // actually in _B before the import, and what the import registers must be the same set; each difference, in both
+    // directions, is a stub filed under another family, a declared name left without a stub, or one the module lacks)
+    "fam = set(m._LAZY_FAMILIES['_matlab_eigs'])",
+    "live = {k for k, v in m._B.items() if getattr(v.f, '_lazy_module', None) == '_matlab_eigs'}",
     "before = {k: v.f for k, v in m._B.items()}",
     "import _matlab_eigs",
     "real = {k for k, v in m._B.items() if before.get(k) is not v.f}",
-    "print(sorted(real - stubs), len(real & stubs), len(real))",
+    "print(sorted(fam ^ live), sorted(fam ^ real), len(real))",
   ].join("\n")], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout.trim(), "[] 1 1");
+  assert.equal(r.stdout.trim(), "[] [] 1");
 });
 
 test("matlab-eigs: the function search still finds eigs, with its documentation", () => {

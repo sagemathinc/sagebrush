@@ -14749,6 +14749,7 @@ def _lazy_builtin(module, name):
         if real.f is g:
             raise _err("%s: %s does not define it." % (name, module))
         return real.call(nargout, list(args))
+    g._lazy_module = module  # (the family it stands for: the registration guards compare it with _LAZY_FAMILIES)
     return Builtin(g, name)
 
 
