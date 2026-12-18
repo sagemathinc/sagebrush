@@ -27,7 +27,7 @@ const factories: Record<string, (m: any) => void> = Object.create(null);
 // before an import returns it (raises to refuse: src/compile.ts).
 export const loader: {
   load: (name: string) => any | null;
-  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean }) => any;
+  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean }) => any;
   graded: (name: string, m: any) => void;
   astTree: (src: string, filename: string, mode: "exec" | "eval") => any;
   resource: (path: string) => string | null;
@@ -651,6 +651,13 @@ newBuiltinModule("sys", (m) => {
       Ty.annotateState.fake = was;
     }
   }, "_sagebrush_fake_annotate");
+  // (a __slots__ member made a CPython T_OBJECT member: unset, it reads None and deletes quietly; the member, or a
+  // TypeError for anything else)
+  m._sagebrush_member_none = builtin((d: any) => {
+    if (!(d instanceof Ty.PyMember)) raise(T.TypeError, "_sagebrush_member_none() argument must be a member_descriptor");
+    d.noneUnset = true;
+    return d;
+  }, "_sagebrush_member_none");
   m._sagebrush_class_cell = builtin((f: any) => (typeof f === "function" && f.$classCell instanceof Object ? f.$classCell : null), "_sagebrush_class_cell");
   sysRef.m = m;
   m.stdout = stdout;

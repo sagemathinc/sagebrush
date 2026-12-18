@@ -91,9 +91,32 @@ assert abs(float(QuadraticField(10, "a").regulator(proof=True)) - 1.818446459232
 assert "beyond the limits" in raises(ValueError, nf.bnf_certify, [10**13 + 3, 0, 1], norm_max=10**6)
 assert QuadraticField(-5, "a").class_number() == 2
 assert ZZ(2**61 - 1).is_prime(proof=True) and not ZZ(2**127 - 3).is_prime(proof=True)
-assert "BPSW" in raises(NotImplementedError, ZZ(2**127 - 1).is_prime, proof=True)
-assert ZZ(2**127 - 1).is_prime() and ZZ(2**127 - 1).is_prime(proof=False)
-raises(NotImplementedError, factor, (2**127 - 1) * 3, proof=True)
+# (audit F6, since #6665: 2^127 - 1 is proved prime by Pocklington's criterion,
+# and the certificate is checked here on its own: N - 1 factors in full by
+# trial division, F = N - 1 > sqrt(N), and each prime q of it has a witness a
+# with a^(N-1) = 1 and gcd(a^((N-1)/q) - 1, N) = 1 mod N)
+N = 2**127 - 1
+assert ZZ(N).is_prime(proof=True) is True
+assert ZZ(N).is_prime() and ZZ(N).is_prime(proof=False)
+assert str(factor(N * 3, proof=True)) == "3 * %d" % N
+qs, r, p = {}, N - 1, 2
+while p * p <= r:
+    while r % p == 0:
+        qs[p], r = qs.get(p, 0) + 1, r // p
+    p += 1
+if r > 1:
+    qs[r] = qs.get(r, 0) + 1
+assert qs == {2: 1, 3: 3, 7: 2, 19: 1, 43: 1, 73: 1, 127: 1, 337: 1, 5419: 1, 92737: 1, 649657: 1, 77158673929: 1}
+from math import gcd
+assert (N - 1) ** 2 > N
+for q in qs:
+    assert any(pow(a, N - 1, N) == 1 and gcd(pow(a, (N - 1) // q, N) - 1, N) == 1 for a in (2, 3, 5, 7, 11, 13)), q
+# (a prime that passes BPSW and that #6665 still can't prove: n - 1 = 174 p q,
+# p and q primes of 101 and 102 bits, too large a cofactor to factor here)
+n = 559214439402128615888602808274787300496943708407782643850777127
+assert ZZ(n).is_prime(proof=False)
+assert "BPSW" in raises(NotImplementedError, ZZ(n).is_prime, proof=True)
+raises(NotImplementedError, factor, n * 3, proof=True)
 assert nf.bnf([5, 0, 1])["assumes"] == ["GRH"]
 # second review R3: a translated model of Q(i), certified roots and signature
 zz = polygen(QQ, "z")
@@ -108,8 +131,11 @@ d = nf.nf_data([-89677, 9416, -531841, 2, 72857, 1])
 assert (d["r1"], d["r2"], d["w"], d["w_proven"]) == (3, 1, 2, True)
 # second review R4: proof=True through rationals (numerator and denominator)
 from sagebrush.sage import QQ
-raises(NotImplementedError, factor, QQ(2**127 - 1) / 2, proof=True)
-raises(NotImplementedError, factor, QQ(2) / (2**127 - 1), proof=True)
+# (2^127 - 1 is proved prime since #6665; F6's n, a BPSW prime it can't prove, is refused)
+assert str(factor(QQ(2**127 - 1) / 2, proof=True)) == "2^-1 * %d" % (2**127 - 1)
+assert str(factor(QQ(2) / (2**127 - 1), proof=True)) == "2 * %d^-1" % (2**127 - 1)
+raises(NotImplementedError, factor, QQ(n) / 2, proof=True)
+raises(NotImplementedError, factor, QQ(2) / n, proof=True)
 assert str(factor(QQ(2**61 - 1) / 6, proof=True)) == "2^-1 * 3^-1 * 2305843009213693951"
 # R5: zero after reduction, composite moduli
 raises(ValueError, nf.factor_mod, [4, 8, 4], 2)
@@ -491,7 +517,7 @@ from sagebrush.sage import taylor, desolve, function, solve, assume, forget, exp
 # periodic families (unlike Sage's generic, principal answers)
 _s = solve(sqrt(_y) == -_exp2(_pa), _y); assert len(_s) == 1 and len(_s[0].conditions()) == 2
 assert str(solve(sqrt(_y) == -_pa, _y)) == "[x == a^2 if -1/2*pi < arg(-a) <= 1/2*pi]"
-assert str(solve(_pa * _y**2 + _y - 1 == 0, _y)[-1]) == "x == 1 if a == 0" and str(solve(_pa * _y == 1, _y)) == "[x == 1/a if a != 0]"
+assert str(solve(_pa * _y**2 + _y - 1 == 0, _y)[-1]) == "x == 1 if a == 0" and str(solve(_pa * _y == 1, _y)) == "[x == (1/a) if a != 0]"
 assert str(solve(sin(_y) == 0, _y)) == "[x == pi*n1 for integer n1]" and str(solve(_y / (_y - _pa) == 0, _y)) == "[x == 0 if a != 0]"
 assert [str(r) for r in (_pa * _y**2 + _y - 1).roots(_y, multiplicities=False)] == ["-1/2*sqrt(4*a + 1)/a - 1/2/a", "1/2*sqrt(4*a + 1)/a - 1/2/a"]
 # the complete-solve review (CSOL-F1..F12)
@@ -640,8 +666,8 @@ assert str(solve(log(_xs)**2 == 2, _xs)) == "[x == e^(-sqrt(2)), x == e^sqrt(2)]
 print("solve trig ok")
 # linear systems with parameters, roots of unity, cubics, log sums, abs for real x, assumption names
 _c, _d = SR.var("c"), SR.var("d")
-assert str(solve([_a + _Y - 1, _a - _Y, _c + _d], [_a, _Y])) == "[[a == 1/2, y == 1/2, c + d == 0]]"  # ask.sagemath 10028
-assert str(solve([_a * _xs + _Y == 1, _xs - _Y == 0], _xs, _Y)) == "[[x == 1/(a + 1), y == 1/(a + 1), a != -1]]"
+assert str(solve([_a + _Y - 1, _a - _Y, _c + _d], [_a, _Y])) == "[[a == (1/2), y == (1/2), c + d == 0]]"  # ask.sagemath 10028
+assert str(solve([_a * _xs + _Y == 1, _xs - _Y == 0], _xs, _Y)) == "[[x == (1/(a + 1)), y == (1/(a + 1)), a != -1]]"
 assert len(solve(_xs**5 == 1, _xs)) == 5 and len(solve(_xs**12 == 1, _xs)) == 12
 assert str(solve(_xs**3 - 3 * _xs + 1 == 0, _xs)) == "[x == 2*cos(8/9*pi), x == 2*cos(4/9*pi), x == 2*cos(2/9*pi)]"
 for _f in (_xs**3 - _xs - 1, _xs**3 + _xs + 1, 2 * _xs**3 + 3 * _xs**2 - QQ(1) / 5):

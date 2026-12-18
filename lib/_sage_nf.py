@@ -1424,12 +1424,28 @@ class NumberFieldElement:
             sage: (a^2).minpoly(), K(3).minpoly()
             (x^2 - 2, x - 3)
         """
-        f = self.charpoly(var)
-        for g, e in f.factor():
-            if hasattr(g, "degree") and g.degree() > 0:
-                if all(t == 0 for t in _eval_at(g, self)._c):
-                    return g / g.leading_coefficient() if g.leading_coefficient() != 1 else g
-        return f
+        # the first linear dependence among 1, self, self^2, ... over QQ (Krylov): the powers'
+        # coordinates are reduced against the earlier ones, and the combination that reaches
+        # zero is the monic minimal polynomial (no characteristic polynomial, no factoring)
+        n = self._K._n
+        rows = []       # (pivot, reduced coordinates, the combination of powers giving them)
+        x = NumberFieldElement(self._K, [1] + [0] * (n - 1))
+        for k in range(n + 1):
+            v = list(x._c) + [_F(0)] * (n - len(x._c))
+            comb = [_F(0)] * k + [_F(1)]
+            for piv, r, rc in rows:
+                f = v[piv]
+                if f:
+                    v = [vi - f * ri for vi, ri in zip(v, r)]
+                    for i, ci in enumerate(rc):
+                        comb[i] -= f * ci
+            piv = next((i for i, vi in enumerate(v) if vi), None)
+            if piv is None:
+                return _sa().QQ[var](comb)
+            f = v[piv]
+            rows.append((piv, [vi / f for vi in v], [ci / f for ci in comb]))
+            x = x * self
+        return self.charpoly(var)   # (unreachable: n + 1 vectors in dimension n are dependent)
 
     def norm(self):
         """The norm to QQ.
@@ -1471,13 +1487,6 @@ class NumberFieldElement:
 
 
 NumberField_absolute._element_class = NumberFieldElement
-
-
-def _eval_at(g, x):
-    r = x._K(0)
-    for c in reversed(g.list()):
-        r = r * x + c
-    return r
 
 
 def _zip_pad(a, b):

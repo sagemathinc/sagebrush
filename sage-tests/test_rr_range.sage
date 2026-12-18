@@ -37,11 +37,15 @@ t('functions of big', lambda: [sin(B), cos(B), tan(S), exp(B.log()), log(B), sqr
 t('n and N', lambda: [n(10^400), N(10^400), (10^400).n(), n(exp(1000)), n(2^-1074), (QQ(1)/3^700).n()])
 t('functions past the doubles', lambda: [sech(RR(1000)), csch(RR(-800)), coth(S), arccot(B), arcsec(B), arccsc(-B), log(-B), sqrt(-B), sqrt(RR(10)^-400), cosh(B), floor(B) == 10^400, ceil(-S), sgn(RR(10)^-400), arcsin(RR(10)^-400), tanh(B)])
 t('special functions', lambda: [gamma(RR(-200.5)), zeta(RR(-2)), zeta(RR(1)), zeta(RR(2)), psi(RR(0)), erfc(RR(3)), log_gamma(RR(2)), gamma(RR(0))])
-t('n of expressions', lambda: [n(pi^-700), n(exp(-1000)), n(e^-800 * e^800), n(2^(-1080)), n(10^-400 * pi), n(log(0)), n(oo), N(e^(1/3), 100)])
+# RR reproduces Sage 10.10's intermediate rounding. The original symbolic
+# inputs are documented deviations from Sage 10.10 in test_rr_range.deviations.md.
+t('n of expressions', lambda: [n(RR(pi)^-700), n(exp(-1000)), n(e^-800 * e^800), n(2^(-1080)), n(10^-400 * pi), n(log(0)), n(oo), N(e^(1/3), 100)])
 # the exact values (printing shows 15 digits; these show every bit)
 t('exact powers', lambda: [r.exact_rational() for r in [B^(1/2), B^0.5, RR(10)^(400.5), RR(10)^(-400.5), RR(1e300)^(1.7), RR(7.5)^(2.25), RR(10)^(1/3), RR(2)^0.5, RR(1.0000001)^(1e12)]])
 t('exact functions', lambda: [r.exact_rational() for r in [exp(RR(1000)), exp(RR(-1000)), sinh(RR(800)), sech(RR(1000)), gamma(RR(200)), gamma(RR(-200.5)), log_gamma(RR(1e308)), gamma(S), arccot(B), arcsec(B), log(B), sqrt(B), tan(S)]])
-t('exact n', lambda: [r.exact_rational() for r in [n(exp(1000)), n(pi^-700), (QQ(1)/3^700).n(), n(10^-400 * pi), n(2^-1074), n(10^400)]])
+# RR reproduces Sage 10.10's exact bits. For the original symbolic inputs
+# and their deviations from Sage 10.10, see test_rr_range.deviations.md.
+t('exact n', lambda: [r.exact_rational() for r in [n(exp(1000)), n(RR(pi)^-700), (QQ(1)/3^700).n(), n(RR(10^-400) * RR(pi)), n(2^-1074), n(10^400)]])
 t('exact arithmetic', lambda: [r.exact_rational() for r in [B * 3, B / 7, B + RR(10)^399, RR(1e300) * RR(1e300) / 3, (m / 3) * 5, S * 3 / 7, RR(1e-320) / 7]])
 t('limits', lambda: [RR(10)^(10^18), RR(2)^(2^62), RR(2)^(-2^62), RR('1e1000000000'), RR('-2.5e-1000000000'), RealField(100)('1.5e123456'), n(exp(10^9)), n(2^(10^9)), log(RR(10)^(10^15)), sin(RR(10)^1000), gamma(RR(10)^20), B^B, exp(-B)])
 # review of d53e591 (CORR-D53-1..6): a literal on the left, the 2^-1022
