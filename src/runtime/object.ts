@@ -1245,7 +1245,7 @@ export function unboundFunction(d: any): any {
 // vectorcall_method: a function (or a builtin type's method) with self
 // first; another object with a __get__ (staticmethod, classmethod, a
 // descriptor) bound by it to self and owner, then called with the rest; any
-// other callable with the rest (astra CORR-96B-1)
+// other callable with the rest (the correctness review CORR-96B-1)
 function callSpecial(f: any, self: any, owner: any, args: any[]): any {
   if (typeof f === "function" && !isType(f) && f.$self === undefined && (typeOf(f) === T.function || f.$builtinMethod === true)) return f(self, ...args);
   const get = lookupType(typeOf(f), "__get__");
@@ -1322,7 +1322,7 @@ export function notForType(o: any, fn: string): void {
   if (isType(o)) raise(T.TypeError, `can't apply this ${fn} to ${typeName(o)} object`);
 }
 // (a slot wrapper's arguments, as CPython's: the receiver, then exactly n
-// more, checked before anything is read or changed, astra CORR-96B-2)
+// more, checked before anything is read or changed, the correctness review CORR-96B-2)
 export function slotArgs(fn: string, owner: string, a: ArrayLike<any>, n: number, receiver?: (x: any) => void): void {
   if (a.length === 0) raise(T.TypeError, `descriptor '${fn}' of '${owner}' object needs an argument`);
   receiver?.(a[0]);
@@ -2272,7 +2272,7 @@ function bucketEntry(d: PyDict, k: any, create: boolean, h: number = keyHash(d, 
 
 // A dict over a class namespace (index.ts's ClassMap) takes str keys
 // only: any other is refused here, before its hash, its __eq__ or any of
-// the dict's own state is touched (daybreak2's HARD-E4A-1)
+// the dict's own state is touched (the hardening review's HARD-E4A-1)
 function strOnly(d: PyDict, k: any): void {
   if ((d as any).$strOnly === true && typeof k !== "string") raise(T.NotImplementedError, "a key other than a str in a class's __classdict__ is not supported yet");
 }

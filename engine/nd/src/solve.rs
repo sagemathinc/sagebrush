@@ -1,5 +1,5 @@
 //! `nd::solve`: X = A \ B for a square real A, one call (numerics-core P2b-2, design 2c8e55e8 §2), in one of two
-//! modes ([`Mode`], @sagebrush's ruling: fidelity first): **gesv** is LAPACK's dgesv as NumPy's `solve` calls
+//! modes ([`Mode`], the coordinator's ruling: fidelity first): **gesv** is LAPACK's dgesv as NumPy's `solve` calls
 //! it: LU with partial pivoting whatever A is, no condition estimate; **MATLAB** is mldivide's: the steps below.
 //!
 //! 1. **One pass over A** ([`structure`]): that every entry is finite, the 1-norm, and the structure:
@@ -458,7 +458,7 @@ mod tests {
         }
     }
 
-    /// Near misses of each structure take the next path (grader: structure near-misses).
+    /// Near misses of each structure take the next path (the test review: structure near-misses).
     #[test]
     fn structure_near_misses() {
         let n = 6;
@@ -682,7 +682,7 @@ mod tests {
         }
     }
 
-    /// rcond exactly eps is not "nearly singular" (0 < rcond < eps, strictly; grader G2): diag(1, eps) has
+    /// rcond exactly eps is not "nearly singular" (0 < rcond < eps, strictly; the test review G2): diag(1, eps) has
     /// ||A^-1||_1 = 1/eps = 2^52 exactly, so rcond = 2^-52 = eps exactly.
     #[test]
     fn rcond_exactly_eps_is_solved() {
@@ -784,8 +784,8 @@ mod tests {
         }
     }
 
-    /// The magic(8) golden fixture (real MATLAB, /scratch/matlab-speed/oracle/matlab-magic8-2026-11-04.txt, sha256
-    /// 25c3fb5b...; grader's notes, @sagebrush's ruling): A = magic(8), b = ones(8, 1). In MATLAB mode it takes
+    /// The magic(8) golden fixture (real MATLAB, a recorded oracle output, sha256
+    /// 25c3fb5b...; the test review's notes, the coordinator's ruling): A = magic(8), b = ones(8, 1). In MATLAB mode it takes
     /// the LU path (not symmetric, not triangular: the dispatch the fixture checks), its 8th pivot is exactly 0
     /// (rcond 0: singular, MATLAB's "Matrix is singular to working precision." is P2c's, from this status), and
     /// back substitution goes through it: x(1:5) NaN (isnan only: MATLAB's display shows no NaN bits), x(6) =

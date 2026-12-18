@@ -71,6 +71,32 @@ try {
   const so = r?.switchOwner, ends = so?.events?.filter((e) => !e.on) ?? [];
   check(so?.shownB === true && ends.length === 1 && ends[0].a === true && ends[0].b === false && ends[0].shownB === true && so.afterAttach === 1 && so.end === 0, "a run started in notebook A that ends after B is attached: still counted once B is shown, and its running false comes after, while B is shown, naming A's store, never B's (#12690)", so);
   check(r?.owned === true, "each running event names the store whose document the cell is in", r?.owned);
+  const boom = (c, n = "8") => c?.n === n && c.metadata?.sagebrush?.failed === true && c.outputs?.some((o) => o.name === "stderr" && o.text === "Error: boom\n");
+  const { edit, writer, during, after, failure, superseded, journal, opened, race, rerun } = r.late;
+  for (const [who, v] of Object.entries({ edit, writer })) {
+    check(v.edited === "44" && [v.record, v.reopened].every((cs) => cs[2].code === "44" && boom(cs[0], "1")) && !v.copy, `${who}: a newer saved edit and the late R error both kept`, v);
+  }
+  check(race.record[2].code === "44" && boom(race.recovered), "a concurrent save wins the revision check and the late error is kept separately", race);
+  check([rerun.record, rerun.reopened].every((cs) => cs[0].n === "9" && cs[0].outputs[0].text === "newer"), "a newer run of the same cell survives the late completion and reopen", rerun);
+  const md = writer.record[0].metadata;
+  check(md?.tags?.[0] === "keep" && md.sagebrush?.manual, "the writer's metadata survives the error mark", md);
+  check(during.waiting && during.emptied === 1 && during.record === null, "completion while Empty Trash holds the lock cannot recreate A", during);
+  for (const v of [during, after]) check(v.emptied === 1 && v.record === null && v.outstanding === 0 && !v.error && !v.copy && !v.files.length, "permanent deletion leaves no outstanding save or recovery copy", v);
+  check(failure.copy === "/A (your changes, not saved there).ipynb" && failure.files.includes(failure.copy) && boom(failure.recovered), "a real save failure still keeps the result in a recovery copy", failure);
+  for (const [kind, v] of Object.entries({ superseded, journal }))
+    check(v.superseded && boom(v.record[0]) && v.record[1].n === "6" && v.record[2].n === "7" && !v.copy, `${kind}: a superseded reopen still saves the late error to A`, v);
+  check(!opened.superseded && opened.writer && boom(opened.record[0]) && !opened.copy, "a successful reopen saves through its own journal writer", opened);
+  for (const [kind, code] of Object.entries({ busy: "42", refused: "45", reopen: "46", leaveAgain: "46" })) {
+    const v = r.late[kind];
+    if (kind === "reopen" || kind === "leaveAgain")
+      check(!v.superseded && boom(v.autosaved[0], "1") && v.autosaved[1].code === code && v.autosaved[2].code === "43",
+        `${kind}: autosave committed the new edit and R error before retry`, v);
+    check(v.failure.includes(kind === "refused" ? "open for editing in another tab" : "busy") && v.pending.every((n) => n === 1) && v.stillFailed, `${kind}: the late result leaves the failed edit outstanding until saved()`, v);
+    const recovered = v.recoveredEdit === "44" && v.files.length === 1 && v.files[0] === v.copy;
+    check(!v.error && !v.outstanding && [v.record, v.reopened].every((cs) => boom(cs[0], "1") &&
+      cs[1].code === code && (cs[2].code === "44" || recovered)),
+      `${kind}: the stored error survives retry and the edit survives in the original or a recovery copy`, { record: v.record, recovered, error: v.error });
+  }
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

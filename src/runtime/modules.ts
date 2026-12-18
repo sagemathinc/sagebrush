@@ -187,7 +187,7 @@ export function importModule(name: string): any {
   if (existing !== undefined) {
     if (existing === null) halted(name);
     // (an import while a grading allowance is armed: a module already loaded is checked too, not only one
-    // being loaded; bit 3 read as src/compile.ts reads it, not an interrupt poll; daybreak3's Q7 ruling on #628)
+    // being loaded; bit 3 read as src/compile.ts reads it, not an interrupt poll; the hardening review's Q7 ruling on #628)
     if (Atomics.load(INTR, 0) & INTR_GRADING) loader.graded(name, existing);
     return existing;
   }
@@ -276,7 +276,7 @@ const childBase = (m: any): string => (typeof m?.[IMPORT_NAME] === "string" ? m[
 // __all__'s names)
 // (each item through the iterator protocol, a list subclass's __iter__
 // included, and validated and imported before the next is asked for, as
-// CPython's `for x in fromlist`: astra's CORR-C0F-1)
+// CPython's `for x in fromlist`: the correctness review's CORR-C0F-1)
 function handleFromlist(m: any, fromlist: any, recursive: boolean): void {
   const it = O.iter(fromlist);
   for (let x = it.$next(); x !== DONE; x = it.$next()) {
@@ -872,7 +872,7 @@ newBuiltinModule("_time", (m) => {
   // (the most a zone file read may ask for: _tzrules.MAX_FILE + 1, the most
   // any caller needs. _read and _tzfile are importable, so a limit is an
   // int in 0..ZONE_READ_MAX, checked before anything is opened or allocated:
-  // daybreak2's HARD-ZI-1)
+  // the hardening review's HARD-ZI-1)
   const ZONE_READ_MAX = (1 << 20) + 1;
   const zoneReadLimit = (fname: string, limit: any, most: number = ZONE_READ_MAX): number => {
     if (!O.isPyInt(limit) || typeof limit === "boolean") raise(T.TypeError, `_time.${fname}: the limit must be an int, not ${typeName(limit)}`);
@@ -887,7 +887,7 @@ newBuiltinModule("_time", (m) => {
   // os.listdir's OSError for what cannot be listed)
   const ZONE_DIR_MAX = (1 << 16) + 1;
   // (and at most chars characters of names in all: past them, None, before
-  // the name that would cross them is kept (daybreak2's HARD-TZB-1: names
+  // the name that would cross them is kept (the hardening review's HARD-TZB-1: names
   // near NAME_MAX each). chars is an int in 0..ZONE_DIR_CHARS_MAX, zoneinfo/
   // _tzpath.py's bound)
   const ZONE_DIR_CHARS_MAX = 1 << 21;
@@ -1559,7 +1559,7 @@ newBuiltinModule("math", (m) => {
     return productOf(factors);
   };
   // (a lower bound on log2(n), n >= 1, in bounded space, no digits of n
-  // made: n may be near the largest BigInt, daybreak2's LIMIT-AF5-1. Below
+  // made: n may be near the largest BigInt, the hardening review's LIMIT-AF5-1. Below
   // 2**1024, n as a number, less a margin for its rounding. Above, the
   // largest s, stepping down from V8's 2**30 bits by 1/64 at a time, with
   // n >> s not 0: a shift past n's bits is 0 at once, and the first that is
@@ -1578,7 +1578,7 @@ newBuiltinModule("math", (m) => {
   // so a k past them is refused without reading n's digits)
   const permCombBig = (n: bigint, k: bigint, comb: boolean): any => {
     // (k of 0 or 1: 1 or n itself, before any size bound, which reads n's
-    // digits: n may be near the largest BigInt; daybreak2's LIMIT-PTREE-1)
+    // digits: n may be near the largest BigInt; the hardening review's LIMIT-PTREE-1)
     if (k === 0n) return 1;
     if (k === 1n) return O.normBig(n);
     const kf = Number(k);
@@ -2539,6 +2539,92 @@ newBuiltinModule("_fs", (m) => {
       return oserr(e, path);
     }
   });
+  // (open()'s reader for what has no end yet, a FIFO or a character device (a pipe, a terminal, /dev/stdin,
+  // /dev/urandom), or such a descriptor (a socket's too): a host descriptor read as the bytes come, as CPython's
+  // FileIO, never read whole at open, which waited for the writer to close or never ended (#6547). null for a
+  // regular file, a directory, a block device or a path that isn't there, which open() reads whole, and raises for, as
+  // before, and always in the browser, whose file system has none of these: no stat added to its open (#10952).
+  // Else (fd, seekable, isatty, path): a terminal's descriptor is opened here and kept; a FIFO's here and closed at its
+  // end; another device's (/dev/null, /dev/zero) by stream_open at the first read, from its real path as found here,
+  // and closed at its end, so that an open() read to its end holds none, with no reference counting to close it
+  // (#14002); a descriptor given is the caller's, counted while a file reads it)
+  const ownFds = new Set<number>();
+  const lentFds = new Map<number, number>();
+  const isatty = (fd: number): boolean => { try { return require("tty").isatty(fd); } catch { return false; } };
+  fn(m, "open_stream", (path: any) => {
+    if (typeof fs.seekFd === "function") return null;
+    if (typeof path !== "string" && typeof path !== "number") return null;
+    let st: any;
+    try {
+      st = typeof path === "number" ? fs.fstatSync(at(path)) : fs.statSync(at(path));
+    } catch {
+      return null;
+    }
+    const chr = !!st.isCharacterDevice?.();
+    if (typeof path === "number") {
+      if (!(chr || st.isFIFO?.() || st.isSocket?.())) return null;
+      lentFds.set(path, (lentFds.get(path) ?? 0) + 1);
+      const tty = chr && isatty(path);
+      return tuple([path, chr && !tty, tty, null]);
+    }
+    // (a socket's path is not opened, as before: ENXIO)
+    if (!(chr || st.isFIFO?.())) return null;
+    try {
+      fs.accessSync(at(path), fs.constants.R_OK);
+      const fd = fs.openSync(at(path), "r");
+      // (a FIFO's descriptor is opened here, waiting for a writer as CPython's open does, and closed at its end (path
+      // given: the reader closes it there), as master's read whole at the open did: with no reference counting to close
+      // a dropped file's, holding it past the end made a later open() wait (#14002))
+      if (!chr) return (ownFds.add(fd), tuple([fd, false, false, path]));
+      if (isatty(fd)) return (ownFds.add(fd), tuple([fd, false, true, null]));
+      const real = fs.realpathSync(at(path));
+      fs.closeSync(fd);
+      return tuple([null, true, false, real]);
+    } catch (e: any) {
+      return oserr(e, path);
+    }
+  });
+  // (nonblock: a FIFO's reopen after its end, for fileno(), returns at once, with no writer to wait for)
+  fn(m, "stream_open", (path: string, nonblock: any = false) => {
+    try {
+      const fd = O.truth(nonblock) ? fs.openSync(at(path), fs.constants.O_RDONLY | fs.constants.O_NONBLOCK) : fs.openSync(at(path), "r");
+      ownFds.add(fd);
+      return fd;
+    } catch (e: any) {
+      return oserr(e, path);
+    }
+  });
+  const streamFd = (fd: any): number => {
+    if (typeof fd !== "number" || !(ownFds.has(fd) || lentFds.has(fd))) throw markRaised(callObj(T.OSError, [9, "Bad file descriptor"]));
+    return fd;
+  };
+  // (at most n bytes, as they come: b"" only at the end, None when a non-blocking descriptor has none yet)
+  fn(m, "read_fd", (fd: any, n: any) => {
+    const f = streamFd(fd);
+    const buf = new Uint8Array(Math.max(0, Math.min(Number(n), 1 << 26)));
+    try {
+      return new PyBytes(buf.slice(0, fs.readSync(f, buf, 0, buf.length, null)));
+    } catch (e: any) {
+      if (e?.$cls !== undefined) throw e;
+      if (e?.code === "EAGAIN" || e?.code === "EWOULDBLOCK") return null;
+      throw markRaised(callObj(T.OSError, [e?.errno ? -e.errno : 0, STRERROR[e?.code] ?? String(e?.message)]));
+    }
+  });
+  // (done with a descriptor: an own one (lent false) closed; a lent one's count down, and closed if close
+  // (closefd=True); a file of a descriptor another file owns never closes it for that one (#10952, round 2))
+  fn(m, "close_fd", (fd: any, lent: any, close: any) => {
+    const f = streamFd(fd);
+    if (!O.truth(lent)) {
+      ownFds.delete(f);
+      close = true;
+    } else {
+      const k = lentFds.get(f)! - 1;
+      if (k > 0 && !O.truth(close)) lentFds.set(f, k);
+      else lentFds.delete(f);
+    }
+    if (O.truth(close)) try { fs.closeSync(f); } catch {}
+    return null;
+  });
   fn(m, "write", (path: string, data: any, append: any) => {
     try {
       const b = O.bufferOf(data)!;
@@ -2581,12 +2667,12 @@ newBuiltinModule("_fs", (m) => {
   // method is, whose result must be a str or bytes; anything else is
   // fname's TypeError. Strict: a str must encode to the file system's UTF-8
   // with surrogateescape (UnicodeEncodeError), and a NUL is a ValueError.
-  // The result is the exact str or bytes: astra's CORR-9C4-1, -2, -4)
+  // The result is the exact str or bytes: the correctness review's CORR-9C4-1, -2, -4)
   fn(m, "path", (p: any, fname: any, allowFd: any, strict: any) => {
     const name = String(fname);
     const fdOk = O.truth(allowFd);
     // (a str or bytes, a subclass's too, is a path before anything else: its
-    // __index__ is never asked; astra's CORR-E51-1)
+    // __index__ is never asked; the correctness review's CORR-E51-1)
     const isPath = isinstance(p, T.str) || isinstance(p, T.bytes);
     if (fdOk && !isPath && (O.isPyInt(p) || lookupType(typeOf(p), "__index__") !== undefined)) {
       const n = O.index(p);
@@ -2633,7 +2719,7 @@ newBuiltinModule("_fs", (m) => {
   fn(m, "read_nofollow", (path: string, max: any) => {
     // (max is checked here, before any open, read or allocation: an integer
     // in 0..READ_NOFOLLOW_MAX, the largest replay read (one entry's 50 MB
-    // cap); anything else is refused (daybreak3, LIMIT-M1-1))
+    // cap); anything else is refused (the hardening review, LIMIT-M1-1))
     const limit = typeof max === "bigint" || typeof max === "number" ? Number(max) : NaN;
     if (!Number.isInteger(limit) || limit < 0 || limit > READ_NOFOLLOW_MAX) return "bad-max";
     let fd = -1;
@@ -2701,7 +2787,7 @@ const STRERROR: Record<string, string> = {
 };
 // (posix, os's C module in CPython (shutil imports it, reading only posix._fcopyfile through hasattr): the same
 // function objects os has, for exactly these names, those CPython 3.14's posix has; no other name, and no native
-// namespace or binding; P3b-2, astra's design review)
+// namespace or binding; P3b-2, the correctness review's design pass)
 const POSIX_NAMES = ["stat", "lstat", "open", "close", "read", "write", "lseek", "fstat", "chmod", "utime", "access", "listdir", "mkdir", "rmdir", "unlink", "remove", "rename", "replace", "getcwd", "chdir", "fspath", "scandir", "DirEntry", "get_terminal_size", "terminal_size", "stat_result", "uname", "getpid", "system", "cpu_count", "urandom", "F_OK", "R_OK", "W_OK", "X_OK", "O_RDONLY", "O_WRONLY", "O_RDWR", "O_CREAT", "O_EXCL", "O_TRUNC", "O_APPEND", "O_NONBLOCK", "O_DIRECTORY", "O_NOFOLLOW", "O_CLOEXEC"];
 newBuiltinModule("posix", (m) => {
   const os = importModule("os");
@@ -2815,7 +2901,7 @@ newBuiltinModule("os", (m) => {
     },
     set: settleFollowSymlinks,
   });
-  // (P3b-2, the design note astra and daybreak2 cleared: file descriptors, chmod, utime, access and the terminal's size,
+  // (P3b-2, the design note the correctness and hardening reviews cleared: file descriptors, chmod, utime, access and the terminal's size,
   // which shutil needs. In the browser worker they are web/shims/fs.ts's own (its descriptor table, its live write
   // checks, metadata kept for the session only); in the CLI, node's on the host's files. No call takes a descriptor in
   // place of a path, or dir_fd: supports_fd and supports_dir_fd are empty, as on a platform without them)
@@ -3029,7 +3115,7 @@ newBuiltinModule("os", (m) => {
     // (a str or bytes, subclasses included, as it is; a bytearray is neither)
     if (isinstance(p, T.str) || isinstance(p, T.bytes)) return p;
     // (looked up on the type and bound to the object once, as a special
-    // method is: astra's CORR-9C4-2)
+    // method is: the correctness review's CORR-9C4-2)
     const f = O.lookupSpecial(p, "__fspath__");
     if (f === undefined) raise(T.TypeError, `expected str, bytes or os.PathLike object, not ${typeName(p)}`);
     // (what __fspath__ returns must be a str or bytes, subclasses included)

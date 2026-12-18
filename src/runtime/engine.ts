@@ -559,7 +559,7 @@ function allowanceOf([bytes, status]: [number, number]): bigint {
 }
 
 /** E for another of the runtime's own WebAssembly modules to admit its memory against (the decision-tree kernel,
- * src/runtime/skltree.ts; design note sklearn-trees r3 §6): the least E of the rows that apply, read as
+ * src/runtime/skltree.ts; the decision-tree design note r3 §6): the least E of the rows that apply, read as
  * creationCheck reads them (the instance row, and the shared row in force: the nominal total when there is neither).
  * A per-instance allowance, not a measure of the session's free memory. */
 export function moduleAllowance(): bigint {
@@ -713,7 +713,7 @@ function pushTotals(e: Engine, t: Totals) {
   }
 }
 // (a Map, not a plain object: an inherited name such as "toString" or
-// "__proto__" is no status; astra2's LIMIT-C2BII-1 r2 finding)
+// "__proto__" is no status; the correctness review's LIMIT-C2BII-1 r2 finding)
 const TOTAL_STATUS: ReadonlyMap<string, number> = new Map([
   ["observed", 0],
   ["zero", 1],
@@ -792,7 +792,7 @@ function memoryTotals(): Totals {
 /** 0 only when _capacity.engine_uncertified() is exactly False
  * (fail-closed: any other error is 1).  A KeyboardInterrupt is rethrown, so
  * memoryTotal's catch sets the Ctrl-C again, as for the other collectors
- * (astra2's CORR-C2A-3: a Ctrl-C the helper consumed is not lost). */
+ * (the correctness review's CORR-C2A-3: a Ctrl-C the helper consumed is not lost). */
 function rowsUncertified(m: any): number {
   try {
     return Obj.unbox(Obj.callObj(Obj.getattr(m, "engine_uncertified"), [])) === false ? 0 : 1;
