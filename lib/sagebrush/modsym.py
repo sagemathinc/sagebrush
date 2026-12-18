@@ -1,5 +1,7 @@
 """Modular symbols for Gamma_0(N), weight 2, sign +1 or a specified sign (sagebrush.modsym)."""
 
+import operator
+
 from ._engine import call
 
 _P = 67108859
@@ -55,15 +57,45 @@ def rational_newforms(n, bound=1000, threads=0, details=False):
     return [[tuple(t) for t in f] for f in r]
 
 
+def _level(n):
+    """The level as an exact integer: like Sage's ModularSymbols, nothing
+    else names a space (not 11.5, 11/2 or 11.0)."""
+    try:
+        return operator.index(n)
+    except TypeError:
+        raise NotImplementedError("computation of requested space of modular symbols not defined or implemented") from None
+
+
+def _integer(x):
+    """x converted as Sage converts to an Integer: an exact integer, or an
+    integral float or rational; refused otherwise, with Sage's message."""
+    try:
+        return operator.index(x)
+    except TypeError:
+        pass
+    if isinstance(x, float) or hasattr(x, "is_integer") and not hasattr(x, "denominator"):
+        if float(x).is_integer():
+            return int(x)
+        raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
+    den = getattr(x, "denominator", None)
+    if den is not None:
+        den = den() if callable(den) else den
+        num = x.numerator() if callable(x.numerator) else x.numerator
+        if den == 1:
+            return int(num)
+        raise TypeError("no conversion of this rational to integer")
+    raise TypeError("unable to convert %r to an integer" % (x,))
+
+
 def farey_space(n, sign):
     """Weight-two dimension, boundary pairs (gens) and counts t, s, r."""
-    return call("farey_space", n=int(n), sign=int(sign))
+    return call("farey_space", n=_level(n), sign=_integer(sign))
 
 
 def farey_coordinates(n, sign):
     """Basis indices and paths in P1List order. For each path (a,b,m),
     add m*x to column j for every (j,x) in terms[a:b]."""
-    f = call("farey_coordinates", n=int(n), sign=int(sign))
+    f = call("farey_coordinates", n=_level(n), sign=_integer(sign))
     for key in ("paths", "terms"):
         f[key] = [tuple(t) for t in f[key]]
     return f
@@ -71,4 +103,4 @@ def farey_coordinates(n, sign):
 
 def farey_hecke(n, sign, p):
     """Exact T_p or U_p, with rows in farey_coordinates basis order."""
-    return call("farey_hecke", n=int(n), sign=int(sign), p=int(p))
+    return call("farey_hecke", n=_level(n), sign=_integer(sign), p=_integer(p))
