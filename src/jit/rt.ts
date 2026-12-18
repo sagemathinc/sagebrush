@@ -233,6 +233,13 @@ export const H = {
     const f = Number(x);
     return Number.isFinite(f) ? f : bail("int too large for float");
   },
+  compareInt(x: number | bigint, numpy: boolean) {
+    if (typeof x === "bigint" && (numpy || !Number.isFinite(Number(x)))) bail("wide integer comparison");
+    return x;
+  },
+  bitArg(x: number | bigint): number {
+    return typeof x === "bigint" ? bail("a bitwise operation past 32 bits") : x;
+  },
   intDiv(a: any, b: any): number {
     if (b === 0) return bail("float division by zero");
     const r = O.truediv(a, b);
@@ -392,7 +399,7 @@ export const H = {
     }
     return out;
   },
-  /** np.sum of a contiguous float64 array: the runtime's pairwise sum, in its order. */
+  /** A contiguous sum with a float64 accumulator (including integer means): the runtime's pairwise sum, in its order. */
   sumF(a: NDArray): number {
     if (!a.isC()) bail("a strided sum");
     // (0 + the pairwise sum, as the interpreter's fold from 0: pairwise starts from -0, so an empty or all -0.0 array
@@ -410,7 +417,9 @@ export const H = {
     let r = 0;
     for (let k = 0; k < n; k++) {
       if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
-      r += d[o + k];
+      const v = d[o + k];
+      if (a.dt === D.bool && v > 1) bail("noncanonical boolean sum");
+      r += v;
       if (r > SAFE || r < -SAFE) bail("int64 sum past 2**53");
     }
     return r + 0;

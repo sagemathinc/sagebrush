@@ -159,7 +159,9 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       case "band": case "bor": case "bxor": case "shl": case "shr": {
         const [x, y] = a;
         const binary = (rk: string) => {
-          const l = num(x), r = num(y);
+          const bits = BOOL_BIT[i.op] || i.op === "shl" || i.op === "shr";
+          const operand = (v: Value) => slow && bits ? `H.bitArg(${num(v)})` : num(v);
+          const l = operand(x), r = operand(y);
           if (rk === "int:py") {
             if (slow && ["add", "sub", "mul", "pow", "mod", "fdiv"].includes(i.op))
               return `H.wide(c, "${i.op}", ${l}, ${r})`;
@@ -169,7 +171,11 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
           }
           const f = ARITH[i.op]?.[rk] ?? refuse(`${i.op} giving ${rk} in the JS backend`);
           if (slow && rk === "f64:py") {
-            if (i.op === "div" && keyOf(x) === "int:py" && keyOf(y) === "int:py") return `H.intDiv(${l}, ${r})`;
+            // The result tag alone cannot distinguish int/int from float division.
+            if (i.op === "div") {
+              const integer = (v: Value) => isU(v) ? `${tag(v)} === "int:py"` : String(keyOf(v) !== "f64:py");
+              return `(${integer(x)} && ${integer(y)} ? H.intDiv(${l}, ${r}) : H.fdiv(H.asFloat(${l}), H.asFloat(${r})))`;
+            }
             return f(`H.asFloat(${l})`, `H.asFloat(${r})`);
           }
           return f(l, r);
@@ -203,14 +209,21 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         if (isU(a[0])) refuse("~ of a union (phase C)");
         // (~True is -2 with a DeprecationWarning: the interpreter's)
         if (members(a[0]).some((m) => m.rep === "bool")) refuse("~ of a bool (it warns)");
-        return [`${v} = H.inv(${num(a[0])});`];
+        return [`${v} = H.inv(${slow ? `H.bitArg(${num(a[0])})` : num(a[0])});`];
       case "not":
         // (Python's truth: a number is false only at zero, so not NaN is False)
         return [`${v} = ${num(a[0])} === 0;`];
       case "cmp": {
         const [x, y] = a, op = CMP[String(i.imm)] ?? refuse(`the comparison ${String(i.imm)}`);
-        // Only numbers and BigInts here. Numeric equality also handles 2**53 == float(2**53).
-        const e = `${num(x)} ${slow ? op.replace("===", "==").replace("!==", "!=") : op} ${num(y)}`;
+        // JS compares a BigInt exactly. NumPy can promote it to a double
+        // first, and Python's runtime handles integers outside float range.
+        const operand = (v: Value, other: Value) => {
+          if (!slow || !members(v).some(m => m.rep === "int")) return num(v);
+          if (members(other).some(m => m.box === "np")) return `H.compareInt(${num(v)}, true)`;
+          if (members(other).some(m => m.rep === "f64")) return `H.compareInt(${num(v)}, false)`;
+          return num(v);
+        };
+        const e = `${operand(x, y)} ${slow ? op.replace("===", "==").replace("!==", "!=") : op} ${operand(y, x)}`;
         if (isU(i)) return [`${tagName(i)} = ${konst(table2(i, x, y))}[${tag(x)} + "|" + ${tag(y)}];`, `${v} = ${e};`];
         return [`${v} = ${e};`];
       }
@@ -290,9 +303,8 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         // (Stop polled before a reduction, as the interpreter's own loops are; an int64 sum also inside)
         const poll = "if (INTR[0] & 17) H.intr(c);";
         if (how === "median") return [poll, `${v} = ${konst(median)}(c, ${name(a[0])}, ${plan.partition.has(i)});`];
-        if (how === "mean" && arr.el.rep !== "f64") return [poll, `${v} = ${name(a[0])}.size ? H.sumI(c, ${name(a[0])}) / ${name(a[0])}.size : H.bail("mean of an empty array");`];
         if (how === "sum") return [poll, `${v} = ${arr.el.rep === "f64" ? `H.sumF(${name(a[0])})` : `H.sumI(c, ${name(a[0])})`};`];
-        if (how === "mean" && arr.el.rep === "f64") return [poll, `${v} = H.meanF(${name(a[0])});`];
+        if (how === "mean") return [poll, `${v} = H.meanF(${name(a[0])});`];
         return refuse(`np.${how} of an array of ${arr.el.rep} (phase C)`);
       }
       case "tuple":

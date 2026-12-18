@@ -353,7 +353,10 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
       const exponent = i.args[1] as Inst;
       if (exponent.op !== "const" || Number(exponent.imm) < 0) {
         // Dynamic powers need the runtime: the result can be an int or float.
-        rules.set(i, () => ({ op: "callRuntime", imm: "power", ty: union([PY_INT, PY_FLOAT]) }));
+        rules.set(i, args => {
+          if (!args.every(t => tyKey(t) === "int:py")) return refuse("changing integer power operands");
+          return { op: "callRuntime", imm: "power", ty: union([PY_INT, PY_FLOAT]) };
+        });
         i.op = "callRuntime";
         i.imm = "power";
         return union([PY_INT, PY_FLOAT]);
