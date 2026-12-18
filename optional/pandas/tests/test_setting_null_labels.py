@@ -466,3 +466,25 @@ for k, kv in UNTYPED_MISSING.items():
             case("dict.untyped.%s.%s.list" % (k, m), lambda kv=kv, mv=mv: dshow(S({kv: 10, TS: 11}, index=[mv, TS])))
             case("dict.untyped.%s.%s.single" % (k, m), lambda kv=kv, mv=mv: dshow(S({kv: 10}, index=[mv])))
             case("dict.untyped.%s.%s.x" % (k, m), lambda kv=kv, mv=mv: dshow(S({kv: 10, "x": 11}, index=[mv, "x"])))
+# (a Series on a DatetimeIndex aligned on string labels (.loc[:] =, Series(Series, index=), df[col] =): pandas parses
+# them all or none, ' ' none, so then finds nothing; 'NaT' is NaT; #18463 Codex round 2)
+ALIGN_DT = lambda: S([10, 20], index=DT("2024-01-01", "2024-02-01"))
+
+
+def align_loc(labels):
+    d = S([1., 2.], index=labels)
+    d.loc[:] = ALIGN_DT()
+    return d.tolist()
+
+
+def align_col(labels):
+    df = D({"a": [1., 2.]}, index=labels)
+    df["b"] = ALIGN_DT()
+    return df["b"].tolist()
+
+
+for name, labels in [("iso", ["2024-01-01", "2024-02-01"]), ("blank", ["2024-01-01", " "]),
+                     ("month-blank", ["2024-01", " "]), ("nat", ["2024-01-01", "NaT"]), ("junk", ["x", "y"])]:
+    case("align.dated.%s.loc" % name, lambda labels=labels: align_loc(labels))
+    case("align.dated.%s.ctor" % name, lambda labels=labels: S(ALIGN_DT(), index=labels).tolist())
+    case("align.dated.%s.column" % name, lambda labels=labels: align_col(labels))

@@ -12,7 +12,7 @@ from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, re
 from ._pd_datetime import DT, NaT, FIELDS
 from .errors import _INPLACE, inplace_given
 from ._pd_index import Index, RangeIndex, DatetimeIndex, default_index, ensure_index, appended, reindexer, join_positions, positions_of, same_labels, \
-    unique_labels, all_tuples, inferred_index, as_times, NAT_STRINGS
+    unique_labels, all_tuples, inferred_index, NAT_STRINGS
 from . import _pd_indexing as X
 from . import _pd_reduce as R
 from . import _pd_repr
@@ -1914,11 +1914,11 @@ def aligned(value, labels):
         # otherwise take the equal-index shortcut and set the repeated values silently)
         raise ValueError("cannot reindex on an axis with duplicate labels")
     if isinstance(src, DatetimeIndex) and not isinstance(labels, DatetimeIndex) and labels.dtype is STR:
-        # (pandas' reindex first parses string labels as dates on a DatetimeIndex: all of them or none (as_times: ' '
-        # is none), a missing one NaT, so it takes the value at NaT; s[mask] = value joins without parsing,
-        # _mask_aligned)
-        strs = [v for v in labels.tolist() if isinstance(v, str)]
-        if not strs or as_times(strs) is not None:
+        # (pandas' reindex first parses string labels as dates on a DatetimeIndex: all of them or none (' ' none), a
+        # missing one NaT, so it takes the value at NaT; s[mask] = value joins without parsing, _mask_aligned.  A
+        # date format Sagebrush doesn't parse ('2024-01', '2024/01/01') stays refused (DatetimeIndex's
+        # NotImplementedError), never looked up as a string)
+        if not any(_reads_nat_alone(v) for v in labels.tolist()):
             try:
                 look = DatetimeIndex(labels.tolist())
             except (TypeError, ValueError):
@@ -1927,6 +1927,18 @@ def aligned(value, labels):
     if positions is None:
         return value if look is labels else _values_at(value, list(range(len(src))), labels)
     return _values_at(value, positions, labels)
+
+
+def _reads_nat_alone(v):
+    # (a string Sagebrush reads as NaT that pandas doesn't parse as a time, ' ' or ' NaT ': pandas then parses none of
+    # the labels)
+    if not isinstance(v, str) or v in NAT_STRINGS:
+        return False
+    from ._pd_datetime import Timestamp
+    try:
+        return Timestamp(v) is NaT
+    except Exception:
+        return False
 
 
 def _by_position(positions, value, n):
