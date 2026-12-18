@@ -139,6 +139,34 @@ Image(data=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUl
     await move(7);
     const fortyNine = await result(), color = await ev(`${cell}.querySelector('.colorpick input[type=text]')?.value`);
     ok(nine === "9" && fortyNine === "49" && color === "#00ff00", "CPython 1: interact return and ColorPicker: " + J([nine, fortyNine, color]));
+    // ipywidgets 8.1.8: each event reaches Python even when the first is still queued behind another cell.
+    const queueCells = [
+      "clicks, moves = [], []\nb = w.Button()\nb.on_click(lambda _: clicks.append(1))\ns = w.IntSlider()\ns.observe(lambda c: moves.append(c['new']), names='value')\ndisplay(b, s)",
+      "import time\nprint('busy', flush=True)\ntime.sleep(1.5)",
+      "print(clicks)\nprint(moves)",
+    ];
+    await ev(`(async () => {
+      const nb = sagebrush.notebook;
+      nb.load({ mode: "cpython", cells: ${J(queueCells.map((code, i) => ({ id: "q" + i, code })))} });
+      await nb.run(nb.cells()[0]);
+      void nb.run(nb.cells()[1]);
+    })()`);
+    await until("sagebrush.notebook.cells()[1].out.textContent.includes('busy') && sagebrush.notebook.cells()[1].el.classList.contains('running')");
+    await ev(`(() => {
+      const button = ${cell}.querySelector('.interact button:not(.play)');
+      const slider = ${cell}.querySelector('input[type=range]');
+      button.click();
+      button.click();
+      for (const value of [4, 7]) { slider.value = value; slider.dispatchEvent(new Event('input')); }
+    })()`);
+    await until("[...sagebrush.notebook.interacts.values()].every(it => !it.busy)");
+    const [clicks, moves] = await ev(`(async () => {
+      const nb = sagebrush.notebook, reader = nb.cells()[2];
+      await nb.run(reader);
+      return reader.out.textContent.trim().split("\\n");
+    })()`);
+    ok(clicks === "[1, 1]", "CPython: both clicks queued during sleep: " + clicks);
+    ok(moves === "[4, 7]", "CPython: both slider moves queued during sleep, in order: " + moves);
     await run("@w.interact(n=(1,10))\ndef partial(n=3): print(n,end='!')");
     const partial = await move(7);
     const [initial] = await run("@w.interact(n=(1,10))\ndef outer(n=3):\n    print(n,end='!')\n    display(w.IntSlider())\n    print('after',n)");

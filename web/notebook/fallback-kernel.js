@@ -273,8 +273,9 @@ export class FallbackKernel {
     const runtime = this.iids.get(iid);
     const f = runtime ? this.frames.get(runtime) : null;
     if (!f || f.failed) { sink.start?.(); sink.out("This interact is gone (the runtime restarted): run its cell again.\n", true); sink.done(0, {}); return; }
+    // The page reuses its values object. Capture this event before the file queue can delay postMessage.
     this.executeNow("", { mode: "cpython" }, sink, {
-      iid: Number(iid.slice(f.prefix.length)), values: values && typeof values === "object" ? values : {},
+      iid: Number(iid.slice(f.prefix.length)), values: values && typeof values === "object" ? structuredClone(values) : {},
     });
   }
   /** The language was chosen: its runtime starts loading now, before a cell runs. */
