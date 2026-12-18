@@ -1927,10 +1927,15 @@ def _dated_labels(keys, labels):
     Timestamps as they are, dates and datetimes as their Timestamps, None,
     NaN, NaT, '' and 'NaT' as NaT (never a key), and strings all or none:
     one that isn't a time as written (one of spaces, ' NaT ', or one
-    Sagebrush can't read) leaves the labels as given, so none is found."""
+    Sagebrush can't read) leaves the labels as given, so none is found, as
+    do strings alongside NaT, Timestamps or dates."""
     from ._pd_datetime import Timestamp
     import datetime
     if not keys or not labels or not all(isinstance(k, Timestamp) and k is not NaT for k in keys):
+        return None
+    if any(isinstance(lab, str) for lab in labels) and \
+            any(lab is NaT or isinstance(lab, (Timestamp, datetime.date)) for lab in labels):
+        # (strings alongside NaT or times: pandas reads none of the strings, the labels are looked up as given)
         return None
     out = []
     for lab in labels:

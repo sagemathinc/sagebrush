@@ -53,3 +53,19 @@ case("ts-keys digit label", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=
 case("ts-keys none value unselected", lambda: vals(pd.Series({TS("2024-01-01"): None, TS("2024-01-02"): 2}, index=["2024-01-01"])))
 case("ts-keys float value unselected", lambda: vals(pd.Series({TS("2024-01-01"): 1, TS("2024-01-02"): 1.5}, index=["2024-01-01"])))
 case("ts-keys repeated label", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=["2024-01-01", "2024-01-01"])))
+
+
+def two_days():
+    return {TS("2024-01-01"): 1.0, TS("2024-01-02"): 2.0}
+
+
+# (strings alongside NaT, a Timestamp or a date: pandas reads none of the strings as times)
+case("ts-keys NaT then string", lambda: vals(pd.Series(two_days(), index=[pd.NaT, "2024-01-01"])))
+case("ts-keys string then NaT", lambda: vals(pd.Series(two_days(), index=["2024-01-01", pd.NaT])))
+case("ts-keys NaT then string dtype float", lambda: vals(pd.Series(two_days(), index=[pd.NaT, "2024-01-01"], dtype="float64")))
+case("ts-keys string then NaT dtype float", lambda: vals(pd.Series(two_days(), index=["2024-01-01", pd.NaT], dtype="float64")))
+case("ts-keys timestamp and string", lambda: vals(pd.Series(two_days(), index=[TS("2024-01-01"), "2024-01-02"])))
+case("ts-keys date and string", lambda: vals(pd.Series(two_days(), index=[datetime.date(2024, 1, 1), "2024-01-02"])))
+case("ts-keys NaT and timestamp", lambda: vals(pd.Series(two_days(), index=[pd.NaT, TS("2024-01-01")])))
+case("ts-keys NaT and date", lambda: vals(pd.Series(two_days(), index=[pd.NaT, datetime.date(2024, 1, 1)])))
+case("ts-keys none then string", lambda: vals(pd.Series(two_days(), index=[None, "2024-01-01"])))

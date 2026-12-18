@@ -58,3 +58,21 @@
 ('float64', [1.0])
 == ts-keys repeated label
 ('int64', [1, 1])
+== ts-keys NaT then string
+('float64', [None, None])
+== ts-keys string then NaT
+('float64', [None, None])
+== ts-keys NaT then string dtype float
+('float64', [None, None])
+== ts-keys string then NaT dtype float
+('float64', [None, None])
+== ts-keys timestamp and string
+('float64', [1.0, None])
+== ts-keys date and string
+('float64', [None, None])
+== ts-keys NaT and timestamp
+('float64', [None, 1.0])
+== ts-keys NaT and date
+('float64', [None, 1.0])
+== ts-keys none then string
+('float64', [None, 1.0])
