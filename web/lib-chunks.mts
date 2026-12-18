@@ -22,8 +22,8 @@
 // matlab-more, magma-more; MATLAB's sparse LU, _matlab_lu and _matlab_colamd,
 // is matlab-lu, and its matrix functions, _matlab_matfun, matlab-matfun) or are a group of their own (mod-<name>: a
 // top-level module or package, its name in lowercase letters, digits and
-// "-"; scipy.special, scipy.stats and scipy.optimize are mod-scipy-special,
-// mod-scipy-stats and mod-scipy-optimize, apart from scipy's other submodules;
+// "-"; scipy.special, scipy.stats, scipy.optimize and scipy.linalg are mod-scipy-special,
+// mod-scipy-stats, mod-scipy-optimize and mod-scipy-linalg, apart from scipy's other submodules; numpy._ufunc_loops is mod-numpy-ufunc-loops;
 // fredapi, yfinance and _sbdata_live together are mod-live-data).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
 // pkg-<name>, its files by "<name>/<path>", with its compiled code too if a
 // mode's start imports it (recorded as "pkg:<name>/<path>"), and in that
@@ -116,18 +116,27 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // (MATLAB mode's sparse LU, imported only by a measured sparse solve: its
   // own group, so the other MATLAB extras' users don't fetch it)
   if (/^_matlab_(lu|colamd)$/.test(top)) return "matlab-lu";
+  // (MATLAB's data analysis and signal functions, imported only by those built-ins' first call: their own group;
+  // one lazy group per MATLAB family, design/matlab.md)
+  if (top === "_matlab_data") return "matlab-data";
+  // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
+  if (top === "_matlab_funfun") return "matlab-funfun";
   // (MATLAB's matrix functions, sqrtm, logm, funm and expm's triangular case, imported only by those built-ins:
   // their own group, so that matlab-more's other users don't fetch them; one lazy group per MATLAB family,
   // design/matlab.md)
   if (top === "_matlab_matfun") return "matlab-matfun";
   if (/^_matlab/.test(top)) return "matlab-more";
   if (/^_magma/.test(top)) return "magma-more";
-  // (scipy.special, scipy.stats and scipy.optimize: each a group of its own,
-  // mod-scipy-special, mod-scipy-stats and mod-scipy-optimize, so that
+  // (scipy.special, scipy.stats, scipy.optimize and scipy.linalg: each a group of its own,
+  // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize and mod-scipy-linalg, so that
   // importing scipy's other submodules (mod-scipy) doesn't fetch them, nor they
   // those)
-  const sub = /^scipy\/(special|stats|optimize)(?:\.py$|\/)/.exec(path);
+  const sub = /^scipy\/(special|stats|optimize|linalg)(?:\.py$|\/)/.exec(path);
   if (sub) return "mod-scipy-" + sub[1];
+  // (numpy._ufunc_loops, the ufunc loop selection, imported by a ufunc call's first dtype=, signature= or casting='no'
+  // or 'equiv': a group of its own, mod-numpy-ufunc-loops, apart from numpy's other lazy files (mod-numpy), so that
+  // neither's users fetch the other)
+  if (path === "numpy/_ufunc_loops.py") return "mod-numpy-ufunc-loops";
   return modGroup(top);
 }
 // Sage-layer modules whose group is their own though they import another at module level: Graph imports sage_plot,

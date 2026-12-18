@@ -227,7 +227,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(other === "Error: Invalid API key · Fix external API key", "SI-3: any other error keeps its own text, after \"Error: \"", other);
   const proto = ["constructor", "__proto__", "toString"].map((c) => errorLine(c, "m"));
   check(proto.every((x) => x === "Error: m"), "SI-4: a code that is an Object property name is just another code", proto);
-  check(errorLine("claude_login_expired", "claude_login_expired") === EXPIRED && errorLine("is_error", "is_error") === "Error: is_error", "SI-5: a mirrored turn's error (its code only) says the same", null);
+  check(errorLine("claude_login_expired", "claude_login_expired") === EXPIRED && errorLine("is_error", "is_error") === "Error: is_error", "SI-5: an error given by its code only says the same", null);
 }
 
 // ---- #1789: a thinking block whose text isn't shown streams deltas with none: no "Thinking" disclosure until some
@@ -297,6 +297,35 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   const t1 = performance.now(), hostile = diffHtml(distinct(20000, "x"), distinct(20000, "y")), ms1 = performance.now() - t1;
   check(noted(hostile) && ms1 < 2000, `diff: 20,000 x 20,000 distinct lines (400 M cells) is refused its table and returns at once (${ms1.toFixed(0)} ms)`);
   check(!/<img/i.test(diffHtml(HOSTILE, HOSTILE + "\n" + HOSTILE)) && !/<img/i.test(diffHtml(distinct(2001, HOSTILE), distinct(2000, HOSTILE))), "diff: lines escaped (no tag survives), in both forms");
+}
+
+// ---- #16907's narrow: a steer that goes in mid-message, then more of that same message: before → steer → after; a
+//      revision starts the message over; an agent's artifact over one the person opened becomes the agent's, with a card
+{
+  const th = newThread("ts", "T");
+  let n = 0;
+  const e2 = (e) => apply(th, { seq: ++n, turn_id: "w1", ...e }, 1000);
+  e2({ type: "turn_started" });
+  e2({ type: "message_revised", message: "m", revision: 1 });
+  e2({ type: "text_delta", message: "m", revision: 1, text: "before" });
+  th.entries.push({ kind: "user", id: "st", text: "the steer", mode: "steer", receipt: "delivered" });
+  const tw = th.entries.find((x) => x.kind === "turn");
+  tw.parts.push({ kind: "steer", id: "st" });
+  e2({ type: "text_delta", message: "m", revision: 1, text: " after" });
+  const order = tw.parts.map((p) => (p.kind === "message" ? "msg:" + p.text : p.kind));
+  check(JSON.stringify(order) === JSON.stringify(["msg:before", "steer", "msg: after"]), "a steer mid-message: the message's later text continues after the steer", order);
+  const html = turnNode(th, tw, hooks).innerHTML;
+  check(html.indexOf("before") < html.indexOf("the steer") && html.indexOf("the steer") < html.indexOf(" after") && html.indexOf("before") >= 0, "…and it's drawn in that order", html);
+  e2({ type: "message_revised", message: "m", revision: 2 });
+  const again = tw.parts.filter((p) => p.kind === "message");
+  check(again.length === 1 && again[0].text === "" && again[0].revision === 2, "a revision starts the message over: its continuation goes, its first part emptied", again);
+  // (an artifact the person opened from the sidebar (turn_id "") that the agent then writes: the agent's, with its card)
+  th.artifacts.push({ id: "/b.board.json", kind: "board", title: "b.board.json", path: "/b.board.json", body: "board", turn_id: "" });
+  e2({ type: "artifact", id: "/b.board.json", kind: "board", title: "b.board.json", path: "/b.board.json", body: "board" });
+  const a = th.artifacts.find((x) => x.id === "/b.board.json");
+  check(a.turn_id === "w1" && tw.parts.some((p) => p.kind === "artifact" && p.id === "/b.board.json"), "an agent's artifact over one the person opened: now the agent's (its turn), with a card in the turn", { a, parts: tw.parts.map((p) => p.kind) });
+  e2({ type: "artifact", id: "/c.md", kind: "markdown", title: "c.md", path: "/c.md", body: "# c" });
+  check(th.artifacts.find((x) => x.id === "/c.md")?.turn_id === "w1", "an agent's artifact whose event names no turn is its turn's", th.artifacts.find((x) => x.id === "/c.md"));
 }
 
 const failed = results.filter(([ok]) => !ok);

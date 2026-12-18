@@ -573,6 +573,25 @@ def _elem_float(v):
     return float(v)
 
 
+def _scatter_column_refused(v, flat):
+    """a column (2-D) x or y with a value that isn't finite, refused as master refuses columns (float()'s TypeError):
+    raveled, its row would be an unmasked point where Matplotlib masks it ([None, None] from get_offsets), so it is
+    refused rather than drawn wrong (#12708's decision, finding 10); a column of finite values is raveled, as
+    Matplotlib's"""
+    np = _sys.modules.get("numpy")
+    nested = (np is not None and isinstance(v, np.ndarray) and v.ndim > 1) or (
+        isinstance(v, (list, tuple)) and any(isinstance(t, (list, tuple)) or getattr(t, "ndim", 0) > 0 for t in v))
+    if not nested:
+        return
+    for t in flat:
+        try:
+            finite = math.isfinite(float(t))
+        except (TypeError, ValueError):
+            finite = True
+        if not finite:
+            raise TypeError("float() argument must be a string or a real number, not 'list'")
+
+
 def _scatter_size(v):
     """v's size as scatter's np.ma.ravel(v).size: an array's, a number's 1, a flat list's length; None where
     unknown here (a list of rows or arrays, another object), which no size check refuses"""
@@ -1317,6 +1336,81 @@ def _one_none(c, n):
     return isinstance(c, (list, tuple)) and len(c) == 1 and c[0] == "none" and n != 1
 
 
+def _color_sequence(color):
+    """whether color= is a sequence of colors (a list, a 2-D array, a tuple of names or rows), not one color"""
+    import numpy as np
+    if isinstance(color, str) or _color_alpha_pair(color):
+        return False
+    if isinstance(color, np.ndarray):
+        return color.ndim == 2 or (color.ndim == 1 and color.dtype.kind in "US")
+    if isinstance(color, list):
+        return True
+    return isinstance(color, tuple) and bool(color) and all(isinstance(v, (str, list, tuple)) for v in color)
+
+
+def _alpha_values(alpha):
+    """an alpha array, list, array.array or buffer as its float values now"""
+    import numpy as np
+    try:
+        return np.asarray(alpha.tolist() if isinstance(alpha, memoryview) else alpha, dtype=float).ravel()
+    except (TypeError, ValueError):
+        return np.array([float(v) for v in alpha], dtype=float)
+
+
+def _face_rows(c):
+    """how many face colors matplotlib's to_rgba_array reads in scatter's colors: 'none' none, one color one"""
+    if isinstance(c, str):
+        return 0 if c.lower() == "none" else 1
+    try:
+        return len(_rgba_list(c.tolist() if hasattr(c, "tolist") else c))
+    except (TypeError, ValueError):
+        return 1
+
+
+def _edge_alpha_count(edgecolors, m):
+    """matplotlib's refusal of m alphas for the edge colors given: a list or tuple of colors takes one alpha or one
+    per color (NumPy's broadcast error otherwise), an array of rows one row or one per alpha"""
+    import numpy as np
+    if m <= 1 or edgecolors is None or isinstance(edgecolors, str) or _color_alpha_pair(edgecolors):
+        return
+    if isinstance(edgecolors, np.ndarray):
+        k = len(edgecolors) if edgecolors.ndim == 2 else 1
+        if k != 1 and k != m:
+            raise ValueError("The number of colors must match the number of alpha values if there are more than one "
+                             "of each.")
+        return
+    if isinstance(edgecolors, tuple) and all(isinstance(v, (int, float)) for v in edgecolors):
+        return  # (one RGB(A) color)
+    if isinstance(edgecolors, (list, tuple)) and len(edgecolors) != m:
+        raise ValueError("could not broadcast input array from shape (%d,) into shape (%d,)" % (m, len(edgecolors)))
+
+
+def _drawn_once(read, fallback):
+    """the colors a drawing reads: read at the first drawing and kept (matplotlib converts an alpha array or buffer
+    then), the colors at creation if it can't be read"""
+    seen = []
+
+    def late():
+        if not seen:
+            try:
+                seen.append(read())
+            except Exception:
+                seen.append(fallback)
+        return seen[0]
+    return late
+
+
+def _css_with_alpha(css, a):
+    """a drawn color ('#rrggbb', '#rrggbbaa', 'rgba(r, g, b, a)' or a name) with its alpha replaced by a"""
+    import re
+    m = re.match(r"rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)", css) if isinstance(css, str) else None
+    if m:
+        r, g, b = (float(v) / 255 for v in m.groups())
+    else:
+        r, g, b = _to_rgba(_opaque(css) if isinstance(css, str) else css)[:3]
+    return _css_own_alpha((r, g, b, a))
+
+
 def _scatter_edge(edgecolors, alpha, n):
     """scatter's one edge color as drawn (None: the faces'); an alpha given replaces the color's own, as matplotlib's"""
     if edgecolors is None or (isinstance(edgecolors, str) and edgecolors.lower() in ("none", "face")) \
@@ -1327,11 +1421,14 @@ def _scatter_edge(edgecolors, alpha, n):
     else:
         # (one color however given: an RGB(A) sequence, (color, alpha), a list or array of one color or of the same one
         # repeated; several different ones, an edge per point, aren't drawn yet)
-        rows = _rgba_list(edgecolors.tolist() if hasattr(edgecolors, "tolist") else edgecolors)
-        if len(set(rows)) > 1:
-            raise NotImplementedError("scatter(): an edge color for each point isn't drawn by Sagebrush yet")
+        given = edgecolors.tolist() if hasattr(edgecolors, "tolist") else edgecolors
+        rows = _rgba_list(given)
         if not rows:
             return None
+        if len(set(rows)) > 1:
+            # (an edge color per point, cycled; 'none' among them no edge)
+            # ('none' among them transparent black, which an alpha paints, as matplotlib's)
+            return [_opaque(_css_own_alpha(r)) if alpha is not None else _css_own_alpha(r) for r in rows]
         css = _css_own_alpha(rows[0])
     return _opaque(css) if alpha is not None else css
 
@@ -2507,6 +2604,79 @@ def _scatter_sizes_given(s):
         return lambda: np.atleast_1d(np.array(items, dtype=dt)).ravel()
 
 
+_BUFFER_KINDS = {"f": "f", "d": "f", "e": "f", "b": "i", "h": "i", "i": "i", "l": "i", "q": "i", "n": "i",
+                 "B": "u", "H": "u", "I": "u", "L": "u", "Q": "u", "N": "u"}
+
+
+def _scatter_s_read(s):
+    """scatter's s read as numpy's asarray reads it, then flattened (matplotlib's np.ma.ravel): its dtype's name, its
+    kind, and its values as Python numbers. Read here, not by numpy, so that any sequence (a deque, a UserList, a
+    bytearray, nested buffers) and 64-bit integers beyond 2**53 are read as numpy reads them; a str or bytes is one
+    value; anything else not a sequence (a generator, a Decimal) an object"""
+    import numpy as np
+    if isinstance(s, np.ndarray):
+        return str(s.dtype), s.dtype.kind, s.ravel().tolist()
+    leaves = []
+
+    def walk(v):
+        """v's shape, its leaves (kind, value, numpy's dtype or None) appended; None when ragged"""
+        if isinstance(v, np.ndarray):
+            leaves.extend((v.dtype.kind, t, v.dtype) for t in v.ravel().tolist())
+            return v.shape
+        if isinstance(v, bytearray):
+            leaves.extend(("u", t, np.dtype("uint8")) for t in v)
+            return (len(v),)
+        fmt = getattr(v, "typecode", None) or (v.format if isinstance(v, memoryview) else None)
+        if fmt in _BUFFER_KINDS and hasattr(v, "tolist"):
+            items = v.tolist()
+            leaves.extend((_BUFFER_KINDS[fmt], t, None) for t in items)
+            return (len(items),)
+        if isinstance(v, memoryview):
+            v = v.tolist()
+        if isinstance(v, np.generic):  # (a numpy scalar: its dtype kept, as numpy's asarray keeps it)
+            leaves.append((v.dtype.kind, v.item(), v.dtype))
+            return ()
+        if isinstance(v, (str, bytes, dict)) or not (hasattr(v, "__len__") and hasattr(v, "__getitem__")):
+            kind = ("b" if isinstance(v, bool) else
+                    "i" if isinstance(v, int) and -2**63 <= v < 2**63 else
+                    "u" if isinstance(v, int) and 0 <= v < 2**64 else
+                    "f" if isinstance(v, float) else "c" if isinstance(v, complex) else
+                    "U" if isinstance(v, str) else "S" if isinstance(v, bytes) else "O")
+            leaves.append((kind, v, None))
+            return ()
+        shapes = {walk(t) for t in v}
+        if len(shapes) > 1 or None in shapes:
+            return None
+        return (len(v),) + (shapes.pop() if shapes else ())
+
+    if walk(s) is None:
+        np.asarray(s)  # (ragged: numpy's own error)
+        return "object", "O", []
+    kinds = {k for k, _, _ in leaves}
+    values = [v for _, v, _ in leaves]
+    if "O" in kinds:
+        return "object", "O", values
+    if kinds == {"U"}:
+        return "<U%d" % max(len(v) for v in values), "U", values
+    if kinds == {"S"}:
+        return "|S%d" % max(len(v) for v in values), "S", values
+    if kinds & {"U", "S"}:
+        try:
+            return str(np.asarray(values).dtype), "U", values
+        except Exception:
+            return "object", "O", values
+    default = {"c": "complex128", "f": "float64", "i": "int64", "u": "uint64", "b": "bool"}
+    kind = next((k for k in "cfiub" if k in kinds), "f")
+    if any(d is not None for _, _, d in leaves):
+        # (numpy's dtypes among them, a uint8 or float32 kept: promoted with the others' as numpy's asarray does)
+        try:
+            dt = np.result_type(*[d if d is not None else default[k] for k, _, d in leaves])
+            return str(dt), dt.kind, values
+        except Exception:  # (a dtype numpy here doesn't hold yet)
+            pass
+    return default[kind], kind, values
+
+
 def _scatter_rows(spec, alpha):
     """the RGBA rows of a color or sequence of colors, as matplotlib's scatter keeps them: 'none' alone no rows, a
     'none' entry transparent black; alpha (one, or one per point) then replacing every row's alpha"""
@@ -2529,6 +2699,9 @@ def _scatter_with_alpha(rows, alpha):
     rows = rows.copy()
     if isinstance(a, float) or a.size == len(rows):
         rows[:, 3] = a
+    elif a.size == 1:
+        # (one alpha in a sequence: every row's, as NumPy broadcasts it)
+        rows[:, 3] = a[0]
     return rows
 
 
@@ -2597,7 +2770,7 @@ def _scatter_watch(p, art, drawn=None, sizes_drawn=False):
     p._refresh = refresh
 
 
-def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker, plotnonfinite=False):
+def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker, plotnonfinite=False, flat_s=None):
     """matplotlib's PathCollection getters on what scatter returns (as matplotlib reports them once drawn): the
     offsets as given (float, n x 2), the sizes as given (36.0 by default), the mapped values (None when colors were
     given), and the face and edge colors as RGBA rows (one for a single color, none for 'none'). Colors given are read
@@ -2636,31 +2809,40 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
     # (a buffer's alphas as the drawings read them: for given colors, for mapped ones; those it had when made before)
     seen = {"given": alpha, "mapped": alpha, "drawn": False}
 
+    nd = isinstance(alpha_given, np.ndarray)
+
     def alpha_now(kind="given"):
         if buf is not None:
             return seen[kind]
-        return flat(alpha_given) if isinstance(alpha_given, np.ndarray) else alpha
+        if nd:
+            # (an array: given colors read at the first drawing and kept, as matplotlib's; before it, and for mapped
+            # colors at every drawing, the array as it is now)
+            return seen["given"] if kind == "given" and seen["drawn"] else flat(alpha_given)
+        return alpha
     sizes = _scatter_sizes_given(s)
     unfilled = _unfilled(marker)
 
-    def given(c):
-        # (read now; a color only the drawing understands, 'currentColor', read when asked, its error then)
+    def given(c, kind="given"):
+        # (read now; a color only the drawing understands, 'currentColor', read when asked, its error then; kind
+        # "mapped": an edge on mapped faces, whose alphas are read at every drawing, as the faces')
         try:
             rows = _scatter_rows(c, None)
-            return lambda: rows if isinstance(c, str) and c.lower() == "none" else _scatter_with_alpha(rows, alpha_now())
+            return lambda: rows if isinstance(c, str) and c.lower() == "none" else _scatter_with_alpha(rows, alpha_now(kind))
         except (ValueError, TypeError):
             try:
                 frozen = copy.deepcopy(c)
             except Exception:
                 frozen = c
-            return lambda: _scatter_rows(frozen, alpha_now())
+            return lambda: _scatter_rows(frozen, alpha_now(kind))
 
     face_now = None if mapped is not None else given(spec)
     edge_now = None if edgecolors is None or unfilled or (isinstance(edgecolors, str) and edgecolors == "face") \
-        else (lambda: np.zeros((1, 4))) if _one_none(edgecolors, len(xy)) else given(edgecolors)
+        else (lambda: np.zeros((1, 4))) if _one_none(edgecolors, len(xy)) else given(
+            edgecolors, "mapped" if mapped is not None else "given")
     if mapped is not None:
         vals0 = np.asarray(values, dtype=float).ravel()
-        sz = None if s is None or not hasattr(s, "__len__") or len(s) != len(vals0) else list(s)
+        # (the sizes flattened, as scatter read them)
+        sz = flat_s if isinstance(flat_s, list) and len(flat_s) == len(vals0) else None
         dropped = np.array([not plotnonfinite and not (math.isfinite(float(x)) and math.isfinite(float(y)))
                             for x, y in xy] +
                            [False] * max(0, len(vals0) - len(xy)), dtype=bool)[:len(vals0)]
@@ -2712,6 +2894,11 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
 
     if buf is not None:
         art._prim._on_draw = on_draw
+    elif nd:
+        def on_draw_array():
+            if not seen["drawn"]:
+                seen["given"], seen["drawn"] = flat(alpha_given).copy(), True
+        art._prim._on_draw = on_draw_array
     art.get_offsets = lambda: art._offsets
     art.get_sizes = sizes
     art.get_array = lambda: None if values is None else np.asarray(values, dtype=float).ravel().copy()
@@ -2913,7 +3100,18 @@ def _alpha_checked(alpha):
         if not 0 <= alpha <= 1:
             raise ValueError("alpha (%s) is outside 0-1 range" % (alpha,))
         return alpha
+    from array import array
+    if isinstance(alpha, (memoryview, array, bytearray)):
+        # (a buffer's numbers, as numpy reads them: array('d'), bytearray, memoryview)
+        alpha = alpha.tolist() if isinstance(alpha, (memoryview, array)) else list(alpha)
     A = np.asarray(alpha)
+    if A.dtype == object:
+        # (not numbers, an iterator or None among them: Python's own comparison refuses them, as numpy's min does)
+        vals = A.ravel().tolist() if A.ndim else [A.item()]
+        lo, hi = min(vals), max(vals)
+        if not (0 <= lo and hi <= 1):
+            raise ValueError("alpha must be between 0 and 1, inclusive, but min is %s, max is %s" % (lo, hi))
+        return A
     if not (0 <= A.min() and A.max() <= 1):
         raise ValueError("alpha must be between 0 and 1, inclusive, but min is %s, max is %s" % (A.min(), A.max()))
     return A
@@ -3828,7 +4026,13 @@ class Axes:
         nx, ny = _scatter_size(x), _scatter_size(y)
         if nx is not None and ny is not None and nx != ny:
             raise ValueError("x and y must be the same size")
-        xs, ys = _list(x), _list(y)
+        # (x and y flattened, as matplotlib ravels them: a point each value; nested sizes compared once flat, as
+        # np.ma.ravel's sizes are)
+        xs, ys = _flat(_list(x)), _flat(_list(y))
+        if (nx is None or ny is None) and len(xs) != len(ys):
+            raise ValueError("x and y must be the same size")
+        _scatter_column_refused(x, xs)
+        _scatter_column_refused(y, ys)
         n = len(xs)
         from matplotlib.colors import _iterable
 
@@ -3842,8 +4046,31 @@ class Axes:
             import numpy as np
             _alpha_checked(float(a) if isinstance(a, np.floating) else a)
             return a
+
+        given_s = flat_s = s
+        if s is not None:
+            import numpy as np
+            if hasattr(s, "__array__") and not isinstance(s, np.ndarray):
+                # (an object numpy reads through its __array__: read once, as matplotlib's asarray, and kept so)
+                s = given_s = np.asarray(s)
+            # (as matplotlib checks s: numbers that aren't bool, one or one per point; its type first, then its size)
+            name, kind, flat_s = _scatter_s_read(s)
+            if kind not in "iuf":
+                raise ValueError("s must be float, but has type %s" % name)
+            if len(flat_s) not in (1, n):
+                raise ValueError("s (size %d) cannot be broadcast to match x and y (size %d)" % (len(flat_s), n))
+            # (flattened; a single size is every point's)
+            s = flat_s[0] if len(flat_s) == 1 and n != 1 else flat_s
+            if not hasattr(given_s, "dtype") and not hasattr(given_s, "itemsize"):
+                # (get_sizes the sizes as read, in the dtype read: numpy here doesn't read every sequence (a deque,
+                # nested buffers) itself)
+                given_s = list(flat_s)
+                try:
+                    given_s = np.array(given_s, dtype=name)
+                except Exception:  # (64-bit integers beyond 2**53: refused when read, as before)
+                    pass
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
-        given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None
+        given_xy, given_alpha, value_array, mapped_by = list(zip(xs, ys)), alpha, None, None
         # (facecolors, or its alias facecolor, as matplotlib 3.11.1's _parse_scatter_color_args takes them (ported,
         # matplotlib License): with c, c wins, with matplotlib's warning; without, they are the points' colors (never
         # values to map), a color given then the edges' unless edgecolors are. The short aliases fc and ec, and
@@ -3872,6 +4099,10 @@ class Axes:
             raise ValueError("Supply a 'c' argument or a 'color' kwarg but not both; they differ but their "
                              "functionalities overlap.")
         c_mappable = True
+        if color is not None and c is None and facecolors is None and _color_sequence(color):
+            # (several colors, or a list of one, in color=: matplotlib's faces and edges, as its kwcolor; one color
+            # keeps the plain path)
+            facecolors = color
         if facecolors is not None:
             if c is not None:
                 import warnings
@@ -3912,7 +4143,7 @@ class Axes:
                           "not necessarily 1 pixel in size. Use the square marker 's' instead to suppress this warning.",
                           UserWarning, stacklevel=2)
             marker = "s"
-        colors = clim = drawn = None
+        colors = clim = kept_idx = mapped_alpha = mapped_t = mapped_cm = drawn = None
         sizes_drawn = False
         if c is not None and color is None:
             # (matplotlib's _parse_scatter_color_args and _combine_masks: numbers as many as the points are mapped
@@ -3971,14 +4202,27 @@ class Axes:
                 t = nrm(vals)
                 colors = _mapped_css(t if vals.size else vals, _cmap_object(cmap or _default_cmap()), alpha)
                 value_array, mapped_by = carr, (nrm, _cmap_object(cmap or _default_cmap()))
+                kept_idx = [i for i, k in enumerate(keep) if k]
+                mapped_t, mapped_cm = (t if vals.size else vals), _cmap_object(cmap or _default_cmap())
                 if per_point:
-                    alpha = None
+                    mapped_alpha, alpha = alpha, None
                 clim = (nrm.vmin, nrm.vmax)
             else:
                 # ('none' alone is no paint; inside a sequence it is transparent black, which an alpha paints, as
                 # matplotlib's to_rgba_array reads them)
                 colors = [("none" if isinstance(c, str) else _css_own_alpha((0.0, 0.0, 0.0, 0.0)))
                           if isinstance(v, str) and v.lower() == "none" else _css_own_alpha(v) for v in carr]
+                # (an alpha per point: as many as the colors, or one color for them all, as matplotlib's to_rgba_array
+                # checks it on the colors as given, before one is repeated for every point)
+                # (the alpha checked first, as matplotlib's set_alpha: a number, else values in [0, 1]; then its count
+                # against the colors: 'none' is none of them, a string array its names or gray levels one by one)
+                from numbers import Real
+                if alpha is not None and not isinstance(alpha, Real):
+                    a_n = np.asarray(_alpha_checked(alpha)).size
+                    k = 0 if isinstance(c, str) and c.lower() == "none" else len(_rgba_list(c))
+                    if k != 1 and a_n != k:
+                        raise ValueError("The number of colors must match the number of alpha values if there are more "
+                                         "than one of each.")
                 if not colors:
                     # (no colors at all (c=[]): no point painted, as matplotlib's empty facecolors; an edge color given
                     # still outlines each, unfilled)
@@ -3990,15 +4234,99 @@ class Axes:
         else:
             col = self._color(color if color is not None else (c if isinstance(c, (str, tuple)) else None), True)
         alpha = check_alpha(alpha)
+        per_point_edges = late = None
+        edge0 = _scatter_edge(edgecolors, None, n)
+        if isinstance(edge0, list) and kept_idx is not None:
+            # (an edge per point stays with its point when points are left out, as matplotlib's)
+            edge0 = [edge0[i % len(edge0)] for i in kept_idx]
+        # (edges matching the faces, drawn as strokes when asked for: edgecolors='face' given, or a width given with
+        # the default edges, as matplotlib strokes each marker in its face color)
+        lw_given = kw.get("linewidths", kw.get("linewidth")) is not None
+        face_edges = not _unfilled(marker) and edge0 is None and (
+            (isinstance(given_edgecolors, str) and given_edgecolors.lower() == "face")
+            or (given_edgecolors is None and lw_given and rcParams.get("scatter.edgecolors", "face") == "face"))
+        buffer_alpha = not isinstance(given_alpha, (list, tuple))  # (a list is copied when the points are made)
+        if alpha is not None and not isinstance(alpha, (int, float)):
+            # (an alpha per point with colors given: checked as matplotlib's set_alpha and to_rgba_array (the counts
+            # of faces, then of edges), then each point's face and edge drawn with its alpha; an array or buffer read
+            # at the first drawing and kept, as matplotlib reads it, a list as it was)
+            import numpy as np
+            a0 = _alpha_values(alpha)
+            lo_a, hi_a = (math.nan, math.nan) if np.isnan(a0).any() else ((a0.min(), a0.max()) if a0.size else (0, 0))
+            if a0.size and not (lo_a >= 0 and hi_a <= 1):
+                raise ValueError("alpha must be between 0 and 1, inclusive, but min is %s, max is %s" % (lo_a, hi_a))
+            k = _face_rows(c) if c is not None else 1
+            if k != 1 and k != a0.size:
+                raise ValueError("The number of colors must match the number of alpha values if there are more "
+                                 "than one of each.")
+            _edge_alpha_count(edgecolors, a0.size)
+            src, base, edges0 = alpha, (colors if colors else [col]), edge0
+
+            def paint(a):
+                if not a.size:
+                    return {}
+                cols = [v if v is None or v == "none" else _css_with_alpha(v, float(a[i % a.size]))
+                        for i, v in ((i, base[i % len(base)]) for i in range(len(xs)))]
+                out = {"colors": cols}
+                if edges0 is not None:
+                    el = edges0 if isinstance(edges0, list) else [edges0]
+                    out["edgecolor"] = [_css_with_alpha(el[i % len(el)], float(a[i % a.size])) for i in range(len(xs))]
+                elif face_edges:
+                    out["edgecolor"] = list(cols)
+                return out
+            first = paint(a0)
+            colors, per_point_edges = first.get("colors", colors), first.get("edgecolor")
+            late = _drawn_once(lambda: paint(_alpha_values(src)), first) if buffer_alpha else None
+            alpha = None
+        elif mapped_alpha is not None:
+            # (mapped colors with an alpha per point: faces and edges take each point's alpha, an array or buffer read
+            # at the first drawing)
+            keep_now = kept_idx if kept_idx is not None else list(range(len(xs)))
+            src_m, el = given_alpha, (None if edge0 is None else edge0 if isinstance(edge0, list) else [edge0])
+
+            def paint_m(ma):
+                cols = _mapped_css(mapped_t, mapped_cm, ma)
+                out = {"colors": cols}
+                if el is not None:
+                    out["edgecolor"] = [_css_with_alpha(el[j % len(el)], float(ma[j % ma.size])) for j in range(len(xs))]
+                elif face_edges:
+                    out["edgecolor"] = list(cols)
+                return out
+            first = paint_m(_alpha_values(mapped_alpha))
+            colors, per_point_edges = first["colors"], first.get("edgecolor")
+            if buffer_alpha:
+                def read_m():
+                    a_all = _alpha_values(src_m)
+                    return paint_m(a_all[keep_now] if a_all.size == len(keep) else _alpha_values(mapped_alpha))
+                late = read_m  # (mapped colors: the alphas read at every drawing, as matplotlib's)
         if alpha is not None:
             col, colors = _opaque(col), colors and [None if v is None else _opaque(v) for v in colors]
+        if per_point_edges is None and face_edges:
+            # (one alpha or none: the strokes are the faces' colors)
+            per_point_edges = list(colors) if colors else [col] * len(xs)
+        # (a negative size is kept as given (get_sizes) but its point not drawn: its radius NaN, as numpy's sqrt
+        # gives matplotlib)
+        def rad(v):
+            v = float(v)
+            return math.sqrt(v) * PT / 2 if v >= 0 else math.nan
         sizes = None
         if s is not None and not isinstance(s, (int, float)):
-            sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
-        r = math.sqrt(36 if s is None or sizes is not None else float(s)) * PT / 2
+            sizes = [rad(v) for v in _list(s)]
+        r = rad(36 if s is None or sizes is not None else s)
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
-                   label=label, edgecolor=_scatter_edge(edgecolors, alpha, n),
+                   label=label, edgecolor=per_point_edges if per_point_edges is not None else (
+                       [None if e is None else _opaque(e) for e in edge0] if isinstance(edge0, list) and alpha is not None
+                       else edge0 if isinstance(edge0, list) else _scatter_edge(edgecolors, alpha, n)),
+                   late=late,
                    linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
+        if clim is None:
+            # (colors given, not mapped: a colormap, norm or limits given are ignored, with matplotlib 3.11.1's warning)
+            extra = [k for k, v in (("cmap", cmap), ("norm", kw.get("norm")), ("vmin", vmin), ("vmax", vmax))
+                     if v is not None]
+            if extra:
+                import warnings
+                warnings.warn("No data for colormapping provided via 'c'. Parameters %s will be ignored"
+                              % ", ".join("'%s'" % k for k in extra), UserWarning, stacklevel=2)
         art = _Artist(self._add(p), "collections.PathCollection")
         # (its alpha, a number, as a colorbar's extensions take it)
         art._alpha = alpha if isinstance(alpha, (int, float)) else None
@@ -4013,8 +4341,21 @@ class Axes:
             specs = self._style.get("_cycle_specs")
             spec = specs[(self._pi - 1) % len(specs)] if specs and self._pi else col
         _scatter_getters(art, given_xy, given_s, value_array, mapped_by, spec, given_alpha, edgecolors, marker,
-                         bool(kw.get("plotnonfinite", False)))
+                         bool(kw.get("plotnonfinite", False)), flat_s)
         _scatter_watch(p, art, drawn, sizes_drawn)
+        if kept_idx is not None and len(kept_idx) < len(given_xy) and (
+                isinstance(p.options.get("edgecolor"), list) or late is not None or mapped_alpha is not None):
+            # (points left out of a mapped scatter, with an edge or an alpha per point: their colors are those of the
+            # kept points only, so new offsets, which draw every row, would give each point another's color; refused
+            # rather than drawn wrong)
+            made, inner = art._offsets, p._refresh
+
+            def refresh_kept_only():
+                if art._offsets is not made:
+                    raise NotImplementedError("scatter(): after set_offsets, a mapped scatter with points left out and "
+                                              "an edge color or alpha for each point isn't drawn by Sagebrush yet")
+                inner()
+            p._refresh = refresh_kept_only
         if clim is not None:
             # (colored by values: a mappable, for colorbar)
             art.cmap, art._clim, art._ax = (cmap or _default_cmap()), clim, self
@@ -5551,9 +5892,10 @@ class Axes:
 
     get_fc = get_facecolor
 
-    def set_title(self, s, fontsize=None, **kw):
+    def set_title(self, label, fontsize=None, **kw):
         # (the title at loc, rcParams['axes.titlelocation'] by default, kept for get_title; None is '', as
-        # matplotlib's Text)
+        # matplotlib's Text; label= by keyword too, as matplotlib's first parameter)
+        s = label
         loc = kw.pop("loc", None)
         loc = rcParams["axes.titlelocation"] if loc is None else loc
         loc = _check_title_loc(loc)
@@ -5561,6 +5903,9 @@ class Axes:
         # (in the options, so clearing the Axes clears them)
         self._opts.setdefault("_titles", {})[loc] = s
         self._opts["title"] = s
+        if "s" in kw:
+            # (s= is not a Text property: matplotlib's error after the title is set, not a second value for the text)
+            raise AttributeError("Text.set() got an unexpected keyword argument 's'")
         size = kw.get("size", (fontsize or {}).get("fontsize") if isinstance(fontsize, dict) else fontsize)
         self._opts["title_size"] = _size_px(size, 12) if size is not None else _rc_size("axes.titlesize", "large")
         # (the title's distance from the Axes, in points, as matplotlib's pad=; tight_layout measures it)
@@ -5571,8 +5916,11 @@ class Axes:
         """the title at loc ('left', 'center' or 'right'), '' when none was set there, as matplotlib's"""
         return self._opts.get("_titles", {}).get(_check_title_loc(loc), "")
 
-    def set_xlabel(self, s, fontsize=None, **kw):
-        self._opts["xlabel"] = "" if s is None else str(s)
+    def set_xlabel(self, xlabel, fontsize=None, **kw):
+        self._opts["xlabel"] = "" if xlabel is None else str(xlabel)
+        if "s" in kw:
+            # (s= is not a Text property: matplotlib's error after the label is set, not a second value for the text)
+            raise AttributeError("'Text' object has no property 's'")
         if (fontsize or kw.get("size")) is not None:
             self._opts["label_size"] = self._opts["_xlabel_size"] = _size_px(fontsize or kw.get("size"), 10)
 
@@ -5582,8 +5930,11 @@ class Axes:
     def get_ylabel(self):
         return self._opts.get("ylabel", "")
 
-    def set_ylabel(self, s, fontsize=None, labelpad=None, **kw):
-        self._opts["ylabel"] = "" if s is None else str(s)
+    def set_ylabel(self, ylabel, fontsize=None, labelpad=None, **kw):
+        self._opts["ylabel"] = "" if ylabel is None else str(ylabel)
+        if "s" in kw:
+            # (s= is not a Text property: matplotlib's error after the label is set, not a second value for the text)
+            raise AttributeError("'Text' object has no property 's'")
         if (fontsize or kw.get("size")) is not None:
             self._opts["label_size"] = self._opts["_ylabel_size"] = _size_px(fontsize or kw.get("size"), 10)
         if labelpad is not None:
@@ -7768,7 +8119,9 @@ class Figure:
         if format not in _SAVE_FORMATS:
             raise ValueError("Format %r is not supported (supported formats: %s)" % (format, ", ".join(sorted(_SAVE_FORMATS))))
         if format not in ("png", "svg"):
-            raise NotImplementedError("savefig: Sagebrush saves PNG and SVG files, not %s" % format)
+            # (the file name's suffix says which format: name the two that work, so the fix is one edit)
+            raise NotImplementedError("savefig: Sagebrush saves PNG and SVG files, not %s; save it as .png or .svg "
+                                      "instead (for example savefig('figure.png'))" % format)
         # the background, as matplotlib's: transparent=True makes the figure's
         # default facecolor "none" (an explicit one still applies) and leaves
         # the axes without their (white) patches

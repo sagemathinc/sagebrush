@@ -350,7 +350,9 @@ try {
   await fresh(1600);
   {
     const b = await ev(`(() => { const b = document.getElementById('files-big'), r = b?.getBoundingClientRect(), nav = document.querySelector('nav.side').getBoundingClientRect(); return b && { text: b.textContent.trim(), w: r.width, h: r.height, fromBottom: nav.bottom - r.bottom, inNav: !!b.closest('nav.side'), shown: r.width > 0 && getComputedStyle(b).visibility === 'visible', font: parseFloat(getComputedStyle(b).fontSize) }; })()`);
-    ok("L2-files-button", b && b.text === "Files…" && b.inNav && b.shown && b.w >= 200 && b.h >= 36 && b.font >= 15 && b.fromBottom < 120, "a big Files… button at the foot of the chat list", b);
+    // (William, Dec 14: the sidebar has two sections, Agents and Files, rather than a Files… button to another page)
+    const secs = await ev(`[...document.querySelectorAll('nav.side .side-sec .sec-h')].map((h) => h.textContent)`);
+    ok("L2-files-section", JSON.stringify(secs) === JSON.stringify(["Agents", "Files"]) && b && !b.shown, "the sidebar's two sections, Agents and Files (no Files… button)", { secs, b });
     await ev(`localStorage.setItem("sagebrush-files-sidebar", "0")`);
     await ev(`document.getElementById('files-big').click()`);
     await until(`location.pathname === "/" && document.readyState === "complete"`);
@@ -380,32 +382,39 @@ try {
     ok("Q1-idle", idle.primary === "Send" && idle.keys === "send" && idle.now === false && !idle.running, "with no turn running: Send, Shift+Enter sends, no Send now", idle);
     // (#1806: the keys aren't said three times: no sidebar line, a plain placeholder, and the row under the prompt only
     //  once there's text; Send's tooltip says its key)
-    const keysOf = () => ev(`(() => { const ph = [...document.querySelectorAll('#editor [data-placeholder], #editor textarea')].map((e) => e.dataset?.placeholder || e.placeholder || '').filter(Boolean); return { hint: getComputedStyle(document.querySelector('.composer .hint')).visibility, side: document.querySelector('nav.side').innerText, ph, sendTitle: document.querySelector('#send').title }; })()`);
+    const keysOf = () => ev(`(() => { const ph = [...document.querySelectorAll('#editor [data-placeholder], #editor textarea')].map((e) => e.dataset?.placeholder || e.placeholder || '').filter(Boolean); return { hint: document.querySelector('.composer .hint')?.checkVisibility?.() ? 'visible' : 'hidden', menu: !document.querySelector('#send-menu').hidden, side: document.querySelector('nav.side').innerText, ph, sendTitle: document.querySelector('#send').title }; })()`);
     const k0 = await keysOf();
     ok("K1-empty", k0.hint === "hidden" && !/Shift\+Enter/.test(k0.side) && k0.ph.length > 0 && k0.ph.every((p) => /^Message .+…$/.test(p) && !/Enter/.test(p)) && /Shift\+Enter/.test(k0.sendTitle), "with nothing typed: no keys under the prompt, none in the chat list, the placeholder plain; Send's tooltip says Shift+Enter (#1806)", k0);
     await type("plot a Fourier series");
     const k1 = await keysOf();
-    ok("K1-typed", k1.hint === "visible", "once there's text, the keys row shows (#1806)", k1);
+    // (the keys are in the send mode's menu, as chat apps keep them: typing doesn't show them; opening the menu does)
+    ok("K1-typed", k1.hint === "hidden" && !k1.menu, "with text typed the composer stays uncluttered: the keys aren't under the prompt", k1);
+    await ev(`document.querySelector('#send-mode').click(), true`);
+    const km = await keysOf();
+    ok("K1-menu", km.menu && /Shift\+Enter[\s\S]*Ctrl\+Enter/.test(await ev(`document.querySelector('#send-menu').innerText`)), "the send mode's menu: each way to send with its key and what it does (C1)", km);
+    await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), true`);
     await shiftEnter();
     await until(`!document.querySelector('#stop').hidden`, 10000);
     await until(`getComputedStyle(document.querySelector('.composer .hint')).visibility === 'hidden'`, 3000).catch(() => {});
     ok("K1-sent", (await keysOf()).hint === "hidden", "after a send clears the prompt, the keys row goes again (#1806)", await keysOf());
     const run0 = await state();
-    ok("Q2-running", run0.primary === "Queue" && run0.keys === "queue" && run0.now === "Send now", "while a turn runs: the primary button is Queue, Shift+Enter queues, Send now beside it", run0);
+    // (William, Dec 15: "make 'send now' the default, not 'queue'": with an agent that can't be steered, the primary
+    //  action during a turn is Send now (it stops the turn and sends); Queue is the menu's other row)
+    ok("Q2-running", run0.primary === "Send now" && run0.keys === "send now" && /^Queue/.test(run0.now || ""), "while a turn runs: the primary button is Send now, Shift+Enter sends now, Queue beside it", run0);
     await type("and a square wave too");
-    await shiftEnter();
+    await ev(`document.querySelector('#send-now').click()`);
     await sleep(300);
     const run1 = await state();
-    ok("Q3-shift-enter", run1.running && run1.interrupted === 0 && run1.queued === "1 queued" && /queued/.test(run1.users.at(-1) ?? ""), "Shift+Enter during a turn queues the message: the turn goes on, 1 queued", run1);
+    ok("Q3-queue", run1.running && run1.interrupted === 0 && run1.queued === "1 queued" && /queued/.test(run1.users.at(-1) ?? ""), "the menu's Queue during a turn queues the message: the turn goes on, 1 queued", run1);
     await type("label the axes");
-    await ev(`document.querySelector('#send').click()`);
+    await ev(`document.querySelector('#send-now').click()`);
     await sleep(300);
     const run2 = await state();
-    ok("Q4-primary", run2.running && run2.interrupted === 0 && run2.queued === "2 queued", "the primary button during a turn queues too: the turn goes on, 2 queued", run2);
+    ok("Q4-queue-again", run2.running && run2.interrupted === 0 && run2.queued === "2 queued", "Queue again: the turn goes on, 2 queued", run2);
     await type("stop and do this instead");
-    await ev(`document.querySelector('#send-now').click()`);
+    await shiftEnter();
     const stopped = await until(`[...document.querySelectorAll('.status')].some((x) => x.textContent === 'Interrupted')`, 10000).then(() => true, () => false);
-    ok("Q5-send-now", stopped, "Send now interrupts the turn and sends", await state());
+    ok("Q5-send-now", stopped, "Shift+Enter (the primary, Send now) interrupts the turn and sends", await state());
   }
   // ---- Files <-> Agents (#1808): nothing moves. The same edge, header row, top bar height and wordmark in both modes,
   //      switched by the switch itself, there and back; no banner above the Agents page
@@ -533,6 +542,70 @@ try {
     await ev(`(document.querySelector('#who').click(), true)`);
     const tight = await place();
     ok("M-popover-tight", inside(tight) && (await w()).chat < 421, "beside a pane, the chat at 420 px: inside the top bar", tight);
+  }
+  // ---- deleting the only chat (#16907's narrow): no page error, a fresh empty chat in its place, and the deleted one
+  //      stays gone after a reload; with a note alone in it, as with a message
+  {
+    await fresh(1400);
+    await ev(`(() => { const r = document.querySelector('#editor').getBoundingClientRect(); return [r.x + 30, r.y + 20]; })()`).then(async ([x, y]) => { for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); });
+    await send("Input.insertText", { text: "a note to delete" });
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 2, windowsVirtualKeyCode: 13 });
+    await until(`[...document.querySelectorAll('.user')].some((u) => /a note to delete/.test(u.textContent))`, 5000).catch(() => {});
+    const before = await ev(`document.querySelectorAll('#threads .thread').length`);
+    exceptions = [];
+    await ev(`(window.confirm = () => true, document.querySelector('#threads .thread-more').click(), true)`);
+    await until(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Delete')`, 3000);
+    await ev(`([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Delete').click(), true)`);
+    await sleep(500);
+    const after = await ev(`({ threads: document.querySelectorAll('#threads .thread').length, note: [...document.querySelectorAll('.user')].some((u) => /a note to delete/.test(u.textContent)), title: document.querySelector('#threads .thread')?.textContent.trim() })`);
+    ok("D-delete-only", before === 1 && after.threads === 1 && !after.note && exceptions.length === 0, "deleting the only chat (a note alone in it): no page error, one fresh empty chat in its place", { before, after, exceptions });
+    await send("Page.reload");
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 20000);
+    await sleep(500);
+    const reloaded = await ev(`({ threads: document.querySelectorAll('#threads .thread').length, note: [...document.querySelectorAll('.user')].some((u) => /a note to delete/.test(u.textContent)) })`);
+    ok("D-delete-only-reload", reloaded.threads === 1 && !reloaded.note, "…and after a reload the deleted chat stays gone", reloaded);
+  }
+  // ---- New chat from the Files page's Agents section (?new) on a first visit (empty storage): the page's own fresh chat is
+  //      the new one, never a second empty chat beside it (#16907's narrow, round 2)
+  {
+    await fresh(1400, { query: "&new" });
+    await until(`!!document.querySelector('#editor .mb')`, 20000).catch(() => {});
+    await sleep(500);
+    const first = await ev(`({ threads: document.querySelectorAll('#threads .thread').length, stored: (JSON.parse(localStorage.getItem('sagebrush-agents-preview-v1') ?? '{}').threads ?? []).length, plain: location.search.includes('new') === false })`);
+    await send("Page.reload");
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 20000).catch(() => {});
+    await sleep(500);
+    const again = await ev(`document.querySelectorAll('#threads .thread').length`);
+    ok("N-new-first", first.threads === 1 && first.stored <= 1 && first.plain && again === 1 && exceptions.length === 0, "?new on a first visit: one chat (shown, stored, and after a reload), the address made plain", { first, again, exceptions });
+  }
+  // ---- #16907's narrow: Escape that closes the send menu doesn't stop the running turn; renaming a chat while a reply
+  //      streams keeps the typing until Enter
+  {
+    await fresh(1400);
+    const at = await ev(`(() => { const r = document.querySelector('#editor').getBoundingClientRect(); return [r.x + 30, r.y + 20]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
+    await send("Input.insertText", { text: "plot a Fourier series" });
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
+    await until(`!document.querySelector('#stop').hidden`, 10000);
+    await ev(`(document.querySelector('#send-mode').click(), true)`);
+    await until(`!document.querySelector('#send-menu').hidden`, 3000);
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await sleep(400);
+    const esc = await ev(`({ menu: !document.querySelector('#send-menu').hidden, running: !document.querySelector('#stop').hidden, interrupted: [...document.querySelectorAll('.status')].some((x) => x.textContent === 'Interrupted') })`);
+    ok("E-escape-menu", !esc.menu && esc.running && !esc.interrupted, "Escape closes the send menu and the turn goes on (not interrupted)", esc);
+    // (rename while the reply streams: the input stays, with what was typed, until Enter)
+    await ev(`(document.querySelector('#threads .thread-more').click(), true)`);
+    await until(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Rename')`, 3000);
+    await ev(`([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Rename').click(), true)`);
+    await until(`!!document.querySelector('#threads input.trename')`, 3000);
+    await ev(`(() => { const i = document.querySelector('#threads input.trename'); i.value = 'Half typ'; return true; })()`);
+    await sleep(1500);
+    const mid = await ev(`({ input: !!document.querySelector('#threads input.trename'), value: document.querySelector('#threads input.trename')?.value ?? null, running: !document.querySelector('#stop').hidden })`);
+    ok("R-rename-streaming", mid.input && mid.value === "Half typ", "renaming while a reply streams: the input stays, with what was typed", mid);
+    await ev(`(() => { const i = document.querySelector('#threads input.trename'); i.value = 'Fourier chat'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
+    await sleep(300);
+    const named = await ev(`({ input: !!document.querySelector('#threads input.trename'), titles: [...document.querySelectorAll('#threads .thread')].map((b) => b.textContent.trim()) })`);
+    ok("R-rename-enter", !named.input && named.titles.includes("Fourier chat"), "…and Enter commits the whole name", named);
   }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
