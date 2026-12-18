@@ -55,6 +55,22 @@ try {
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
+  await ev("prepareTabs()");
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+  const cold = await ev("cold()");
+  check(J(cold) === J(["my_lo    ", 0]), "Tab before a run indents without starting a runtime", cold);
+  const tabs = await ev("tabs()");
+  check(tabs.name === "first\nmy_long_name", "Tab sends only the current line and inserts its match", tabs);
+  check(tabs.empty === "unknown", "a capable completer with no match leaves the input alone", tabs);
+  check(tabs.error === "error    " && tabs.timeout === "timeout    " && tabs.rejected === "reject    ", "failed, timed out and rejected questions indent", tabs);
+  check(tabs.changed === "changed", "a stale timeout never indents edited text", tabs);
+  check(tabs.busy === "my_lo    " && J(tabs.lines.slice(0, 4)) === J(["my_lo", "unknown", "timeout", "error"]), "a busy runtime is never asked", tabs);
+  check(tabs.pair === "pair", "a common prefix never ends in half a character (a surrogate pair kept whole)", J(tabs.pair));
+  check(tabs.wide === "wide_", "Tab inserts the common prefix of every match, not only of those listed (500 at most)", tabs.wide);
+  const tq = tabs.queue;
+  check(J(tq.second) === "{}" && tq.secondMs < 50 && J(tq.third) === "{}" && J(tq.fourth?.matches) === J(["my_long_name"]) && tq.firstTab === "timeout    " && J(tabs.lines.slice(4)) === J(["timeout", "my_lo", "wide", "pair"]), "a question while another is in the runtime (past its deadline too) is declined at once, never queued", tq);
+  check(tabs.context?.key === "c1" && tabs.context?.mangle === false && tabs.context?.above === null, "a question carries its cell's run options (key, mangle, above)", tabs.context);
+  check(tabs.sage === "print", "Sage Tab still asks the inner interpreter", tabs);
   const r = await ev("window.run()", 60000);
   const s = r?.separate;
   check(s?.a === "42" && /NameError/.test(s?.b) && s?.bState === "failed", "separate notebooks: one defines v, the other doesn't see it (NameError, failed)", s);
@@ -98,7 +114,10 @@ try {
   const page = readFileSync(join(web, "index.html"), "utf8");
   const recompute = page.slice(page.indexOf("async function recompute("), page.indexOf("async function recompute(") + 1200);
   check(/restartFallbacks\(nb\.kernel\)/.test(recompute) && /restartFallbacks\(kernel\)/.test(recompute), "the page: a recomputed version restarts the fallback runtimes of the notebook's interpreter (a remote one too) and the page's", recompute.slice(0, 300));
-  check(/const makeFallback = \(\) => new FallbackKernel\(/.test(page) && /routeFallback\(k, makeFallback\)/.test(page), "the page: every interpreter given to the notebook is routed, each with a new fallback kernel");
+  const router = readFileSync(join(here, "fallback-kernel.js"), "utf8");
+  check(/nb\.setKernel = \(k, o\) => set\.call\(nb, routeNotebookKernel\(k, kernel, fallbackStores\), o\)/.test(page) &&
+    /routeFallback\(inner, \(\) => new FallbackKernel\(\{ files \}\)\)/.test(router),
+    "the page: each interpreter gets its own fallback kernel with the notebook's file store");
   check((page.match(/o\.kernel\.close\(\);\s*restartFallbacks\(o\.kernel\)/g) ?? []).length === 2, "the page: an interpreter closed (evicted, or all at once) ends its fallback runtimes too");
   check(/if \(isFallbackMode\(m\) \|\| FALLBACK_ON\) offerFallbacks\(\);\s*else for \(const o of \[\.\.\.modeEl\.options\]\) if \(isFallbackMode\(o\.value\)\) o\.remove\(\);/.test(page), "the page: with the flag off, the options leave every notebook not using one");
 } catch (e) {
