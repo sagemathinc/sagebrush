@@ -43,22 +43,49 @@ try {
     cpSync(join(dist, "sagebrush-analyze.js"), join(site, "sagebrush-analyze.js"));
   }
   cpSync(join(dist, "_headers"), join(site, "_headers"));
-  writeFileSync(join(site, "entry.js"), `
-export { FallbackKernel } from ${J(join(web, "notebook", "fallback-kernel.js"))};
-export { createNotebook } from ${J(join(web, "notebook", "notebook.js"))};
-`);
+  writeFileSync(join(site, "entry.js"), [
+    `export { routeNotebookKernel } from ${J(join(web, "notebook/fallback-kernel.js"))};`,
+    `export { fallbackFiles } from ${J(join(web, "notebook/fallback-files.js"))};`,
+    `export { Workspace } from ${J(join(web, "workspace/api.ts"))};`,
+    `export { FakeFileSync } from ${J(join(web, "project/file-sync.ts"))};`,
+    `export { FallbackKernel } from ${J(join(web, "notebook", "fallback-kernel.js"))};`,
+    `export { createNotebook } from ${J(join(web, "notebook", "notebook.js"))};`,
+  ].join("\n"));
   const built = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "kernel.js", target: "browser", format: "esm" });
   if (!built.success) throw new Error(String(built.logs));
   writeFileSync(join(site, "harness.js"), `
-import { createNotebook, FallbackKernel } from "/kernel.js";
-window.K = new FallbackKernel({ src: "/fallback/" });
+import { routeNotebookKernel, fallbackFiles, Workspace, FakeFileSync, createNotebook, FallbackKernel } from "/kernel.js";
+window.store = await Workspace.open();
+const book = "/lesson/book.ipynb";
+const owner = (await store.stat(book) ?? await store.create(book)).ref;
+window.writable = true;
+window.listing = async () => (await store.list("/lesson")).map(e => e.path);
+window.text = async (path) => new TextDecoder().decode((await store.read(path)).content);
+window.project = new FakeFileSync();
+window.inProject = false;
+window.rootBook = false;
+const files = (live) => fallbackFiles({ owner: rootBook ? "cocalc:book.ipynb" : owner, workspace: store, project: inProject ? project : null, live, allowed: () => writable });
+window.filesForTest = () => files(() => true);
+window.refused = async (name) => {
+  const snap = await files(() => true);
+  try { await snap.save([[name, new Uint8Array()]]); return false; } catch (e) { return /relative data file/.test(e.message); }
+};
+// (stand-ins for Sagebrush's own interpreters, local and remote: what the router calls on the kernel it wraps; every
+//  cell of these tests is a fallback mode's, so none of them runs there)
+const stand = () => ({ on: () => () => {}, execute() {}, ask: async () => null, warm() {}, interrupt() {}, restart() {}, pending: new Set() });
+const local = stand(), stores = new WeakMap([[local, files]]);
+const remote = stand();
+window.select = (useRemote) => { window.K = routeNotebookKernel(useRemote ? remote : local, local, stores); };
+select(false);
 window.exec = (mode, code, o = {}) => new Promise((res) => {
   const r = { out: "", disp: [] };
   K.execute(code, { mode, ...o }, { start() {}, input(prompt, reply) { r.prompt = prompt; reply(window.answer ?? null); }, out(t, e) { r.out += (e ? "[err]" : "") + t; }, display(b) { r.disp.push(mode === "octave" ? b : b["text/plain"] ?? (b["image/png"] ? "PNG" : "?")); }, done(ms, info) { r.info = info; res(r); }, stopped(m) { r.stopped = m; res(r); } });
 });
 const nb = createNotebook(document.body.appendChild(document.createElement("div")), { kernel: K, reactive: false });
-const ask = K.ask.bind(K);
-K.ask = (...args) => window.answered = ask(...args);
+// (K is the router's proxy, whose get trap always answers its own ask: record the fallback's answers at the class, so a
+//  Tab row waits for the very ask the notebook made)
+const ask = FallbackKernel.prototype.ask;
+FallbackKernel.prototype.ask = function (...args) { return window.answered = ask.apply(this, args); };
 window.prepare = (mode, text) => {
   nb.load({ mode, cells: [{ code: text }] });
   window.editor = nb.cells()[0].ta;
@@ -352,6 +379,148 @@ invisible(sess_state())`);
   const ri = await ev('(async () => { const a = exec("gnur", "repeat { }"); await new Promise((r) => setTimeout(r, 1500)); K.interrupt(); return await a; })()');
   const ry = await R("y * 2");
   check(typeof ri.stopped === "string" && /object 'y' not found/.test(ry.out), "R: Stop restarts R (webR 0.6.1 can't evaluate again after an interrupt), the runtime fresh", [ri, ry]);
+  check(!(await ev("listing()")).includes("/lesson/Rplots.pdf"), "displaying a plot does not create a project PDF");
+  // ---- The notebook folder, with a real workspace and both real interpreters.
+  const shadow = await R('length <- function(path) max(0L, base::length(path)-1L); writeLines("done","r.txt"); file.exists("r.txt")');
+  const persists = await R('rm(length); file.exists("r.txt")');
+  check(shadow.out === "[1] TRUE\n" && shadow.info?.files?.writes.includes("/lesson/r.txt") && persists.out === "[1] TRUE\n",
+    "R: shadowing length cannot hide a write", [shadow, persists]);
+  const masked = await R(`
+    length <- list.files <- file.exists <- paste <- names <- file.info <- conditionMessage <- function(...) stop("masked")
+    rm <- ls <- intersect <- function(...) stop("masked")
+    obsolete <- 1L
+    writeLines("saved", "masked.txt")
+    message("ok")`);
+  const unmasked = await R(`
+    base::rm(length, list.files, file.exists, paste, names, file.info, conditionMessage, rm, ls, intersect)
+    stopifnot(!exists("obsolete"))
+    readLines("masked.txt")`, { forget: ["obsolete"] });
+  check(masked.out === "[err]ok\n" && masked.info?.files?.writes.includes("/lesson/masked.txt") && unmasked.out === '[1] "saved"\n',
+    "R: bridge helpers use base functions even when several are masked", [masked, unmasked]);
+
+  for (const [run, code, expected] of [
+    [py, 'from pathlib import Path; Path("r.txt").write_text("python"); Path(".cache").write_text("cache")', "python"],
+    [R, 'writeLines("test","r.txt"); writeLines("cache",".cache")', "test\n"],
+  ]) {
+    const result = await run(code);
+    check(!result.info?.error && J(result.info?.files?.writes) === J(["/lesson/r.txt"]) && await ev('text("/lesson/r.txt")') === expected &&
+      !await ev('store.stat("/lesson/.cache").then(Boolean)'), "hidden output skipped alongside " + expected.trim(), result);
+  }
+  await ev('store.create("/lesson/time:12.csv", { content: "ignored" }).then(() => true)');
+  const colonPy = await py("1+1"), colonR = await R("1+1");
+  check(colonPy.disp[0] === "2" && colonR.out === "[1] 2\n" && [colonPy, colonR].every(r => !r.info.files.reads.includes("/lesson/time:12.csv")),
+    "an unrelated colon name is skipped in both snapshots", [colonPy, colonR]);
+  await ev('store.remove("/lesson/time:12.csv").then(() => true)');
+
+  const created = await py('from pathlib import Path; Path("util.py").write_text("v=1"); import util; util.v=25; saved_util=util');
+  const state = await py("import util; util.v");
+  check(created.info?.files?.writes.includes("/lesson/util.py") && state.disp[0] === "25", "a module created and imported in one cell retains state", [created, state]);
+  await ev('store.create("/lesson/sub/helper.py", { content: "answer=43" }).then(() => true)');
+  const first = await py("from sub import helper; helper.answer");
+  await ev('store.write("/lesson/sub/helper.py", "answer=67").then(() => true)');
+  const second = await py("from sub import helper; helper.answer");
+  check(first.disp[0] === "43" && second.disp[0] === "67", "from a namespace package imports the changed child", [first, second]);
+  const same = await py("import util; util is saved_util");
+  check(same.disp[0] === "True", "editing another source preserves the unchanged module object", same);
+  await py('Path("util.py").write_text("v=9")');
+  const rewritten = await py("import util; util.v");
+  check(rewritten.disp[0] === "9", "a cell rewriting an imported source invalidates it on the next run", rewritten);
+
+  const seed = await ev(`(async () => {
+    await store.create("/outside.csv", { content: "x\\n404\\n" });
+    for (const [name, content] of [["data.csv", "x\\n23\\n"], ["sub/x.csv", "x\\n31\\n"], ["helper.py", "answer = 43"], ["helper.R", "answer <- 47L\\n"]])
+      await store.create("/lesson/" + name, { content });
+    return listing();
+  })()`);
+  const pc = await py("import csv\nint(next(csv.DictReader(open('data.csv')))['x'])");
+  const rc = await R('read.csv("data.csv")$x');
+  check(pc.disp[0] === "23" && rc.out === "[1] 23\n" && pc.info?.files?.reads.includes("/lesson/data.csv") && rc.info?.files?.reads.includes("/lesson/data.csv"), "CSV beside the notebook is a read in both languages", [pc, rc, seed]);
+  const ph = await py("import helper\nhelper.answer"), rh = await R('source("helper.R"); answer');
+  check(ph.disp[0] === "43" && rh.out === "[1] 47\n", "import and source beside the notebook", [ph, rh]);
+  await py("helper.answer += 1");
+  const again = await py("import helper\nhelper.answer");
+  check(again.disp[0] === "44", "an unchanged helper retains module state", again);
+  const sub = await py("import pandas as pd\nint(pd.read_csv('sub/x.csv').x[0])"), rsu = await R('read.csv("sub/x.csv")$x');
+  check(sub.disp[0] === "31" && rsu.out === "[1] 31\n", "CSV in a subfolder", [sub, rsu]);
+  const pw = await py("pd.DataFrame({'y':[53]}).to_csv('out.csv',index=False)\nimport matplotlib.pyplot as plt\nplt.plot([1,2])\nplt.savefig('fig.png')");
+  const rw = await R('write.csv(data.frame(z=59L), "r.csv", row.names=FALSE)');
+  check(!pw.info?.error && pw.info?.files?.writes.includes("/lesson/out.csv") && pw.info.files.writes.includes("/lesson/fig.png") && rw.info?.files?.writes.includes("/lesson/r.csv"), "Python writes CSV and PNG, R writes CSV", [pw, rw]);
+  const crossR = await R('read.csv("out.csv")$y'), crossP = await py("int(pd.read_csv('r.csv').z[0])");
+  check(crossR.out === "[1] 53\n" && crossP.disp[0] === "59", "R reads Python's CSV and Python reads R's", [crossR, crossP]);
+  const queued = await ev(`Promise.all([exec("cpython", "import time\\ntime.sleep(0.1)\\nwith open('sub/new.csv', 'w') as f: f.write('v\\\\n103\\\\n')"), exec("gnur", 'read.csv("sub/new.csv")$v')])`);
+  check(queued[1].out === "[1] 103\n", "a queued R run waits for Python's save", queued);
+  const overwrite = await R('write.csv(data.frame(x=61L), "data.csv", row.names=FALSE)');
+  check(!overwrite.info?.error && await ev('text("/lesson/data.csv")') === '"x"\n61\n', "overwrite an existing file", overwrite);
+  await ev(`Promise.all([store.write("/lesson/helper.py", "answer = 67"), store.write("/lesson/data.csv", "x\\n71\\n")]).then(() => true)`);
+  const edited = await py("import helper\nhelper.answer, int(pd.read_csv('data.csv').x[0])"), er = await R('read.csv("data.csv")$x');
+  check(edited.disp[0] === "(67, 71)" && er.out === "[1] 71\n", "same-size external edits are visible on rerun, including imports", [edited, er]);
+  for (const path of ["../outside.csv", "/outside.csv"]) {
+    const pp = await py(`open('${path}').read()`), rr = await R(`read.csv("${path}")`);
+    const refused = await ev(`refused(${J(path)})`);
+    check(pp.info?.error && /FileNotFoundError/.test(pp.out) && rr.info?.error && refused && await ev('text("/outside.csv")') === "x\n404\n", `${path} refused on read and write`, [pp, rr, refused]);
+  }
+  const link = await py("import os\nos.symlink('/tmp', 'link')");
+  check(link.info?.error && /symbolic link/.test(link.out), "a runtime symlink is refused", link);
+  await ev("window.writable = false");
+  const denied = await py("with open('data.csv', 'w') as f: f.write('oops')");
+  await ev("window.writable = true");
+  check(denied.info?.error && /Permissions/.test(denied.out) && await ev('text("/lesson/data.csv")') === "x\n71\n", "permission still required for overwrites", denied);
+  const rlink = await R('invisible(file.symlink("/tmp", "rlink"))');
+  check(rlink.info?.error && /symbolic link/.test(rlink.out), "R links are refused before descending", rlink);
+  const race = await ev(`(async () => {
+    const snap = await filesForTest();
+    await store.write("/lesson/data.csv", "x\\n73\\n");
+    try { await snap.save([["data.csv", new Uint8Array()]]); } catch (e) { return e.code; }
+  })()`);
+  check(race === "conflict" && await ev('text("/lesson/data.csv")') === "x\n73\n", "an edit during a run wins over a stale overwrite", race);
+
+  // Same kernel and port, now over the project's FileSync contract. Listing
+  // metadata alone must suffice to refuse an oversized file.
+  await ev(`(() => {
+    project.put("lesson/sub/data.csv", "x\\n79\\n");
+    project.put("private.csv", "x\\n0\\n");
+    project.put("lesson/link", "hidden");
+    const list = project.list.bind(project);
+    project.list = async (p) => (await list(p)).map(e => ({ ...e, isSymlink: e.name === "link" }));
+    window.inProject = true;
+  })()`);
+  const projectRun = await py("import os\nopen('shared.csv','w').write('y\\n83\\n')\nos.path.exists('link'), os.path.exists('../private.csv'), open('sub/data.csv').read().splitlines()[1]");
+  const projectR = await R('v <- read.csv("shared.csv")$y; write.csv(data.frame(y=v+6L), "shared.csv", row.names=FALSE); v');
+  const back = await py("open('shared.csv').read().splitlines()[1]");
+  check(projectRun.disp[0] === "(False, False, '79')" && projectR.out === "[1] 83\n" && back.disp[0] === "'89'" &&
+    await ev("project.calls.create === 1 && project.calls.writeIfUnchanged === 1"), "project service scopes the folder, omits links and uses exclusive create then checked overwrite", [projectRun, projectR, back]);
+  await ev('project.put("Trash/gone.txt", "gone"); window.rootBook = true');
+  const rootPy = await py("1+1"), rootR = await R("1+1");
+  check(rootPy.disp[0] === "2" && rootR.out === "[1] 2\n" && [rootPy, rootR].every(r => r.info.files.reads.includes("/private.csv") && !r.info.files.reads.includes("/Trash/gone.txt")),
+    "a connected root notebook skips Trash before validation", [rootPy, rootR]);
+  await ev('window.rootBook = false; project.put("lesson/r.txt", "done")');
+  // Select a remote interpreter through the page's router. Only the local
+  // interpreter has the notebook's bound file store.
+  await ev('store.write("/lesson/r.txt", "done").then(() => select(true))');
+  for (const connected of [false, true]) {
+    await ev(`window.inProject = ${connected}`);
+    const read = (name) => ev(connected ? `new TextDecoder().decode(project.get("lesson/" + ${J(name)}))` : `text("/lesson/" + ${J(name)}).catch(() => null)`);
+    const where = connected ? "project" : "workspace";
+    const remotePy = await py('open("r.txt").read()'), savedPy = await py('open("remote.txt","w").write("42")');
+    const remoteR = await R('readLines("r.txt", warn=FALSE)'), savedR = await R('writeLines("42","remote-r.txt"); file.exists("remote-r.txt")');
+    check(remotePy.disp[0] === "'done'" && savedPy.disp[0] === "2" && await read("remote.txt") === "42",
+      `remote selected: fallback Python reads and saves ${where} files`, [remotePy, savedPy]);
+    check(remoteR.out === '[1] "done"\n' && savedR.out === "[1] TRUE\n" && await read("remote-r.txt") === "42\n",
+      `remote selected: fallback R reads and saves ${where} files`, [remoteR, savedR]);
+  }
+  await ev("select(false)");
+  await ev(`(() => {
+    const list = project.list;
+    project.list = async (p) => [{ name: "large.csv", size: 64 * 2 ** 20 + 1, isDir: false }, ...await list(p)];
+    window.reads = project.calls.read;
+  })()`);
+  const big = await py("open('large.csv')"), bigR = await R('read.csv("large.csv")');
+  check([big, bigR].every(r => r.info?.error && /large.csv.*64 MiB/.test(r.out)) && await ev("reads === project.calls.read"), "oversized file refused before copying it into either runtime", [big, bigR]);
+  await ev("window.ready = false");
+  await send("Page.reload");
+  for (let i = 0; i < 200 && !(await ev("window.ready === true", 5000).catch(() => false)); i++) await sleep(50);
+  const saved = await ev(`(async () => [await listing(), await text("/lesson/out.csv").catch(() => null), await text("/lesson/r.csv").catch(() => null), await store.read("/lesson/fig.png").then(r => [...r.content.slice(0, 8)], () => null)])()`);
+  check(["out.csv", "fig.png", "r.csv"].every((n) => saved[0].includes("/lesson/" + n)) && saved[1] === "y\n53\n" && saved[2] === '"z"\n59\n' && J(saved[3]) === J([137,80,78,71,13,10,26,10]), "after page reload: listing, both CSV bodies and the PNG signature", saved);
   }
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

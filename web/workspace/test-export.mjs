@@ -206,8 +206,18 @@ async function exportOnce(file, { refuseAtReady = false, picked = false, keep = 
   return { name: await ev(`window.__exp.name`), summary, stats: await ev(`window.__SB_EXPORT_TEST__?.stats ?? null`) };
 }
 
-/** The workspace's bytes of a data file, base64 (the real Workspace's read, in the page). */
-const wsBytes = (p) => ev(`${W}.read(${JSON.stringify(p)}).then((r) => { const b = new Uint8Array(r.content); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); })`);
+/** The data files' bytes as the setup seeds them (base64), computed here, outside the page: a member is compared with
+ * what was put in, never with a read through the same code that captured it (a K7 mutant: corrupting readNow, which
+ * read and readLocked share, slipped through a comparison with the workspace's own read). blob.xyz is an LCG's bytes, so a chunk
+ * shifted or dropped shows (K4). */
+const SEEDED = {
+  "/data/primes.csv": Buffer.from("n,p\n1,2\n2,3\n3,5\n".repeat(200)),
+  "/data/pic.png": Buffer.from(new Uint8Array(4096).map((_, i) => (i * 7919) & 255)),
+  "/data/blob.xyz": Buffer.from((() => { let x = 1; return new Uint8Array(100000).map(() => (x = (Math.imul(x, 1103515245) + 12345) >>> 0) >>> 24); })()),
+  "/Ünïcode/naïve résumé.txt": Buffer.from("accents"),
+  "/names/caf\u00e9.txt": Buffer.from("nfc"),
+  "/names2/cafe\u0301.txt": Buffer.from("nfd"),
+};
 /** Each document's member size in a plain export now (the caps' tests set their caps from these). */
 async function docSizes() {
   await hooks();
@@ -255,7 +265,7 @@ try {
     await w.create("/Plan.board.json");
     await w.create("/data/primes.csv", { content: "n,p\\n1,2\\n2,3\\n3,5\\n".repeat(200) });
     await w.create("/data/pic.png", { content: new Uint8Array(4096).map((_, i) => (i * 7919) & 255) });
-    await w.create("/data/blob.xyz", { content: new Uint8Array(100000).fill(65) });
+    await w.create("/data/blob.xyz", { content: (() => { let x = 1; return new Uint8Array(100000).map(() => (x = (Math.imul(x, 1103515245) + 12345) >>> 0) >>> 24); })() });
     await w.mkdir("/empty/inner");
     await w.create("/Ünïcode/naïve résumé.txt", { content: "accents" });
     await w.create("/names/caf\\u00e9.txt", { content: "nfc" });
@@ -327,11 +337,10 @@ try {
       // (what the exporter writes, row by row, is test-export-unit.mjs's (rows 1-3, 9). Kept here: the page's own export
       // whole, through Chromium's CompressionStream and OPFS; what crosses the real Workspace (its readLocked's bytes, its
       // normPath's names), which the unit rows' workspace in memory doesn't; and the manifest last, control C4's check)
-      const want = {};
-      for (const p of ["/data/primes.csv", "/data/pic.png", "/data/blob.xyz", "/Ünïcode/naïve résumé.txt", "/names/caf\u00e9.txt", "/names2/cafe\u0301.txt"]) want[p] = await wsBytes(p);
+      const want = Object.fromEntries(Object.entries(SEEDED).map(([p, b]) => [p, b.toString("base64")]));
       const z = inspect(join(out, "a.zip"), want);
       check(!z.error && z.bad === null && z.unzip === 0 && z.mismatch?.length === 0, "the page's archive: Python's zipfile and unzip -t read it, every manifest entry's member there with its size and SHA-256: " + (z.error ?? z.bad ?? z.unzipOut?.trim()) + " " + JSON.stringify(z.mismatch));
-      check(Object.keys(want).every((p) => z.workspace?.[p] === true), "every data file's member is byte for byte the workspace's bytes (not only the manifest's): " + JSON.stringify(z.workspace));
+      check(Object.keys(want).every((p) => z.workspace?.[p] === true), "every data file's member is byte for byte the bytes the workspace was given (not only the manifest's, nor a read of them): " + JSON.stringify(z.workspace));
       check(z.last_local === "manifest.json" && z.last_central === "manifest.json", "manifest.json is the last local member and its central record the last one: " + z.last_local + " / " + z.last_central);
       check(z.names?.includes("files/Ünïcode/naïve résumé.txt"), "a non-ASCII name keeps its exact characters");
       check(z.names?.includes("files/names/caf\u00e9.txt") && z.names.includes("files/names2/cafe\u0301.txt") && z.entries.some((e) => e.path === "/names/caf\u00e9.txt") && z.entries.some((e) => e.path === "/names2/cafe\u0301.txt"), "NFC and NFD forms of one name keep their exact characters, in zip names and manifest (T9; in two folders: the workspace refuses lookalike siblings)");
@@ -444,6 +453,58 @@ try {
       check(member(join(out, "e.zip"), "files/Algebra.ipynb").equals(dNb), "the notebook's member is byte for byte what Download .ipynb wrote" + label);
       check(member(join(out, "e.zip"), "files/Plan.board.json").equals(dBd), "the board's member (with its picture) is byte for byte what Download JSON wrote" + label);
     }
+  });
+
+  // The dependency runs first. Check the record after a real save, then export it with the editor closed.
+  await scenario("positions", async () => {
+    const path = "/Positions.ipynb";
+    const ref = await ev(`${W}.create("${path}", { content: { mode: "python", cells: [
+      { id: "use", code: "y + 1" }, { id: "define", code: "y = 5" }
+    ] } }).then(e => e.ref)`);
+    await go(base + "?reactive=1&nb=" + encodeURIComponent(ref));
+    if (!(await until(`window.sagebrush?.kernel?.ready && sagebrush.notebook?.cells()[0]?.id === "use"`, 60000))) throw new Error("notebook not ready");
+    const r = await ev(`(async () => {
+      const nb = sagebrush.notebook, w = ${W};
+      await nb.runAll();
+      nb.flush();
+      await nb.saved();
+      const { entry, content } = await w.read("${path}");
+      const { toIpynb } = await import("./sagebrush-notebook.js");
+      return { prompts: nb.cells().map(c => c.n.textContent), record: content.cells,
+        download: await sagebrush.imagesTest.exportIpynb(), folder: toIpynb(await window.__sbTestWs.contents(entry)), file: toIpynb(content) };
+    })()`);
+    check(JSON.stringify(r.prompts) === '["[1]","[2]"]', "reactive prompts in document order");
+    const counts = (cells) => JSON.stringify([cells.map(c => c.n == null ? c.execution_count : Number(c.n)), cells[0].outputs[0]?.execution_count]);
+    check(counts(r.record) === "[[1,2],1]", "workspace record " + counts(r.record));
+    const downloaded = counts(JSON.parse(r.download).cells);
+    check(downloaded === "[[1,2],1]", "Download " + downloaded);
+    check(r.folder === r.download, "folder share from contents matches Download");
+    check(r.file === r.download, "file from workspace.read matches Download");
+    const other = await ev(`${W}.stat("/Algebra.ipynb").then(e => e.ref)`);
+    await go(base + "?nb=" + encodeURIComponent(other));
+    await openFiles();
+    await hooks("reference: true");
+    const file = join(out, "positions.zip"), e = await exportOnce(file);
+    if (e.stopped) throw new Error(e.stopped);
+    const bytes = member(file, "files" + path), zip = counts(JSON.parse(bytes).cells);
+    check(zip === "[[1,2],1]" && bytes.equals(Buffer.from(r.download)), "ZIP matches Download " + zip);
+    check(e.stats?.refs?.[path] === sha(Buffer.from(r.download)), "disk mirror and Git file bytes match Download");
+    // A record written before positional counts. Classic keeps it, reactive updates it without a rerun.
+    await ev(`(async () => {
+      const w = ${W}, { content, rev } = await w.read("${path}");
+      content.cells[0].n = "9";
+      content.cells[0].outputs[0].execution_count = 7;
+      await w.write("${path}", content, { base: rev });
+    })()`);
+    for (const [reactive, expected] of [[0, "[[9,2],7]"], [1, "[[1,2],1]"]]) {
+      await go(base + "?reactive=" + reactive + "&nb=" + encodeURIComponent(ref));
+      if (!(await until(`window.sagebrush?.notebook?.cells()[0]?.id === "use"`))) throw new Error("record not loaded");
+      const cells = await ev(`sagebrush.notebook.saved().then(() => ${W}.read("${path}")).then(r => r.content.cells)`);
+      check(counts(cells) === expected, "loaded record, reactive=" + reactive + " " + counts(cells));
+    }
+    await go(base + "?nb=" + encodeURIComponent(other));
+    await openFiles();
+    await ev(`${W}.remove("${path}").then(() => 1)`);
   });
 
   // ---- 5. files not on this device: left out, the rest exported, and what is left out named in the panel, in the

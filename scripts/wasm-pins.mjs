@@ -1,4 +1,4 @@
-// The pins of the five WebAssembly modules (wasm/pins.json; design/wasm-artifacts.md).
+// The pins of the six WebAssembly modules (wasm/pins.json; design/wasm-artifacts.md).
 //   node scripts/wasm-pins.mjs --check              each module's state: pinned, local build, an earlier pin, unidentified, missing
 //   node scripts/wasm-pins.mjs --verify-committed   pins.json matches the modules committed at HEAD (while they are committed)
 //   node scripts/wasm-pins.mjs --from-committed     write pins.json from the modules committed at HEAD
@@ -12,22 +12,72 @@
 //                                                   pull request; CI then checks them against its build)
 //   node scripts/wasm-pins.mjs --mark-local [name]  record a module built here (wasm/<name>.local.json), for SAGEBRUSH_WASM_LOCAL=1
 //   node scripts/wasm-pins.mjs --verify-published [--base URL]   every pin is in the bucket with matching length and sha256
+//   node scripts/wasm-pins.mjs --pending-age [--max-hours N]   how long the pins have been pending (#16692); exits 1 past N
+//                                                   hours (default 24): master's pin commit never landed
 //   node scripts/wasm-pins.mjs --self-test          the planted controls: each must fail with its own message
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, pinsPath, pinsState, readStamp, runMode, sha256, sourceOf, writeSidecar } from "./wasm-modules.mjs";
+import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, pinsPath, pinsState, readStamp, runMode, sha256, sourceOf, writeSidecar, readPins } from "./wasm-modules.mjs";
 import { DEFAULT_BASE, LIMITS, fetchModules, requireCurrent } from "./wasm-fetch.mjs";
 import { MANIFEST, install, pack, policy, readArtifact } from "./wasm-artifact.mjs";
 import { BUCKET, awsPut, keyOf, publish } from "./wasm-publish.mjs";
 import { masterSync } from "./core-api-stamp.mjs";
 
+// How long this checkout's pins have been pending (#16692): since the first commit after wasm/pins.json last changed (a
+// pins commit is current when it lands, so pending starts with the next source change), or since that change itself
+// when nothing follows it.  Current pins: 0.  Only the first-parent line counts (master's own history: a merged side
+// branch's commits can predate the pins' change).  A history that can't show the pins' last change is at least as old
+// as it reaches: Infinity, past any limit.  That is a history without one, and a shallow one whose boundary commit is
+// the change found (a boundary shows every file added, so it proves nothing; --shallow-since or --depth alike).
+// `state` stands in for readPins (a test's).
+export function pendingAge({ root = ROOT, now = Date.now(), state = () => readPins(root),
+  git = (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) } = {}) {
+  const { state: s, unpinned } = state();
+  if (s === "current") return { state: s, unpinned: [], hours: 0, since: null };
+  const unknown = { state: s, unpinned, hours: Infinity, since: null };
+  const last = git(["log", "--first-parent", "-1", "--format=%H", "--", "wasm/pins.json"]).trim();
+  if (!last) return unknown;
+  if (git(["rev-parse", "--is-shallow-repository"]).trim() === "true") {
+    const file = resolve(root, git(["rev-parse", "--git-path", "shallow"]).trim());
+    const boundary = existsSync(file) ? readFileSync(file, "utf8").split("\n").map((l) => l.trim()) : [];
+    if (boundary.includes(last)) return unknown;
+  }
+  const next = git(["log", "--first-parent", "--reverse", "--format=%ct", `${last}..HEAD`]).trim().split("\n")[0];
+  const since = Number(next || git(["log", "-1", "--format=%ct", last]).trim()) * 1000;
+  return { state: s, unpinned, hours: (now - since) / 3_600_000, since };
+}
+
+// --pending-age's verdict: the line it prints, or throws past the limit (the CLI exits 1)
+export function pendingAgeVerdict({ argv = [], age = () => pendingAge() } = {}) {
+  const i = argv.indexOf("--max-hours");
+  const max = i >= 0 ? Number(argv[i + 1]) : 24;
+  if (!(Number.isFinite(max) && max > 0)) throw new Error("--max-hours needs a finite positive number of hours");
+  const a = age();
+  const what = a.state === "current" ? "current" : `pending for ${Number.isFinite(a.hours) ? `${a.hours.toFixed(1)} h` : `longer than this history reaches`}${a.unpinned.length ? `, omitting ${a.unpinned.join(", ")}` : ""}`;
+  if (a.hours > max) throw new Error(`wasm/pins.json has been ${what}: over ${max} h, so master's pin commit hasn't landed (the wasm-pins job and the pins/auto pull request; design/wasm-artifacts.md section 13)`);
+  return `wasm/pins.json: ${what} (limit ${max} h)`;
+}
+
 // Every pin, fetched from `base` (bounded as wasm-fetch's downloads are) and checked
+// (pending pins may omit a module new in MODULES, readPins: it has no pin to be served yet, and is reported so)
 export async function verifyPublished({ root = ROOT, base = DEFAULT_BASE, limits = LIMITS } = {}) {
-  const pins = loadPins(root);
+  const { pins, unpinned } = readPins(root);
+  if (unpinned.length) {
+    const pinned = MODULES.filter((n) => !unpinned.includes(n));
+    const scratch = mkdtempSync(join(tmpdir(), "wasm-verify-"));
+    try {
+      mkdirSync(join(scratch, "wasm"));
+      writeFileSync(pinsPath(scratch), JSON.stringify({ v: 1, modules: Object.fromEntries(pinned.map((n) => [n, pins[n]])) }));
+      await fetchModules({ root: scratch, base, cacheDir: join(scratch, "cache"), limits, log: () => {}, modules: pinned });
+      return [...pinned.map((n) => `${n}: published, ${pins[n].bytes} bytes, sha256 ${pins[n].sha256}`), ...unpinned.map((n) => `${n}: no pin yet (a module new in MODULES; master's pin commit pins it)`)];
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }
   const scratch = mkdtempSync(join(tmpdir(), "wasm-verify-"));
   try {
     // a fresh root and an empty cache, so only the network can satisfy it
@@ -661,7 +711,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   };
   try {
     if (cmd === "--check") {
-      const pins = loadPins();
+      const { pins } = readPins();
       for (const n of MODULES) {
         const s = moduleState(n, pins[n]);
         console.log(`${n}: ${s.state}${s.sha256 && s.state !== "pinned" ? ` (sha256 ${s.sha256}, ${s.bytes} bytes)` : ""}`);
@@ -670,6 +720,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const bad = committedMismatches({ rev: arg("--rev") ?? "HEAD" });
       if (bad.length) throw new Error(`wasm/pins.json doesn't match the committed modules (run node scripts/wasm-pins.mjs --from-committed):\n${bad.join("\n")}`);
       console.log("wasm/pins.json matches the committed modules");
+    } else if (cmd === "--pending-age") {
+      console.log(pendingAgeVerdict({ argv: rest }));
     } else if (cmd === "--state") {
       console.log(pinsState());
     } else if (cmd === "--pr-check") {

@@ -433,3 +433,152 @@ for name, s, kw, want in json.loads(${JSON.stringify(JSON.stringify(cases))}):
     print(name, all(abs(g - w) <= tol for s2, t in zip(spans, want[4]) for g, w in zip(s2, t)), spans)`]);
   assert.match(out, /^box True\narrow True\n2a True .*\n2b True .*\n3 True .*\n$/);
 });
+
+test("text rotation as matplotlib's Text.set_rotation reads it: 'vertical', 'horizontal', numbers mod 360, None; numeric strings and other names refused; ma checked (issue #13476)", () => {
+  // (Matplotlib 3.11.1's output: ax.text and annotate with rotation 'vertical'/'horizontal' drawn, '90' and 'sideways'
+  // refused with its message, an invalid ma refused; the same names through plt.text, ylabel, xticks, set_xticklabels
+  // and tick_params, and -30 and 450 as numbers)
+  const a = run(["-c", "import matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt, io\ndef t(name, f):\n    try: print(name, f())\n    except Exception as e: print(name, \"!!\", type(e).__name__, str(e)[:110])\ndef save(fig):\n    b = io.BytesIO(); fig.savefig(b, format=\"png\"); return \"saved\"\nfor rot in (\"vertical\", \"horizontal\", \"90\", \"sideways\", None):\n    fig, ax = plt.subplots()\n    t(\"text rot=%r\" % (rot,), lambda: (ax.text(0.5, 0.5, \"x\", rotation=rot), save(fig))[1])\n    fig, ax = plt.subplots()\n    t(\"annotate rot=%r\" % (rot,), lambda: (ax.annotate(\"x\", (0.5, 0.5), rotation=rot), save(fig))[1])\nfor ma in (\"top\", \"middle\"):\n    fig, ax = plt.subplots()\n    t(\"text ma=%s\" % ma, lambda: (ax.text(0, 0, \"a\\nb\", ma=ma), save(fig))[1])\n    t(\"annotate ma=%s\" % ma, lambda: (ax.annotate(\"a\\nb\", (0, 0), ma=ma), save(fig))[1])\n"]);
+  assert.equal(a, "text rot='vertical' saved\nannotate rot='vertical' saved\ntext rot='horizontal' saved\nannotate rot='horizontal' saved\ntext rot='90' !! ValueError rotation must be 'vertical', 'horizontal' or a number, not 90\nannotate rot='90' !! ValueError rotation must be 'vertical', 'horizontal' or a number, not 90\ntext rot='sideways' !! ValueError rotation must be 'vertical', 'horizontal' or a number, not sideways\nannotate rot='sideways' !! ValueError rotation must be 'vertical', 'horizontal' or a number, not sideways\ntext rot=None saved\nannotate rot=None saved\ntext ma=top !! ValueError 'top' is not a valid value for align. Supported values are 'center', 'right', 'left'\nannotate ma=top !! ValueError 'top' is not a valid value for align. Supported values are 'center', 'right', 'left'\ntext ma=middle !! ValueError 'middle' is not a valid value for align. Supported values are 'center', 'right', 'left'\nannotate ma=middle !! ValueError 'middle' is not a valid value for align. Supported values are 'center', 'right', 'left'\n");
+  const b = run(["-c", "import matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt, io\ndef t(name, f):\n    try:\n        f(); b = io.BytesIO(); plt.gcf().savefig(b, format=\"png\"); print(name, \"saved\")\n    except Exception as e: print(name, \"!!\", type(e).__name__, str(e)[:100])\nfor rot in (\"vertical\", \"horizontal\", -30, 450):\n    plt.figure(); t(\"plt.text %r\" % (rot,), lambda: plt.text(0.5, 0.5, \"x\", rotation=rot))\n    plt.figure(); t(\"ylabel %r\" % (rot,), lambda: plt.ylabel(\"y\", rotation=rot))\n    plt.figure(); t(\"xticks %r\" % (rot,), lambda: (plt.plot([1, 2]), plt.xticks(rotation=rot)))\n    plt.figure(); t(\"set_xticklabels %r\" % (rot,), lambda: (plt.plot([1, 2]), plt.gca().set_xticks([1, 2]), plt.gca().set_xticklabels([\"a\", \"b\"], rotation=rot)))\n    plt.figure(); t(\"tick_params %r\" % (rot,), lambda: (plt.plot([1, 2]), plt.gca().tick_params(axis=\"x\", labelrotation=rot)))\n    plt.close(\"all\")\n"]);
+  assert.equal(b, "plt.text 'vertical' saved\nylabel 'vertical' saved\nxticks 'vertical' saved\nset_xticklabels 'vertical' saved\ntick_params 'vertical' !! ValueError 'vertical' is not a valid value for labelrotation. Supported values are 'auto', 'default'\nplt.text 'horizontal' saved\nylabel 'horizontal' saved\nxticks 'horizontal' saved\nset_xticklabels 'horizontal' saved\ntick_params 'horizontal' !! ValueError 'horizontal' is not a valid value for labelrotation. Supported values are 'auto', 'default'\nplt.text -30 saved\nylabel -30 saved\nxticks -30 saved\nset_xticklabels -30 saved\ntick_params -30 saved\nplt.text 450 saved\nylabel 450 saved\nxticks 450 saved\nset_xticklabels 450 saved\ntick_params 450 saved\n");
+});
+
+test("text multialignment and rotation edge cases as matplotlib's (Codex on #16294): ma= checked by membership when given (None refused), multialignment= checked only when drawn, NumPy bools refused, a NaN rotation failing a PNG only", () => {
+  // (Matplotlib 3.11.1's output: an unknown multialignment= draws with its UnboundLocalError, PNG and SVG; an infinite
+  // or NaN rotation fails a PNG ("cannot convert float NaN to integer") and saves an SVG; ma=None refused, a UserString
+  // or 0-d array 'right' taken; np.bool_ refused, True taken)
+  const out = run(["-c", "import matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt, io, collections\nimport numpy as np\ndef t(name, make, fmt=\"png\"):\n    try:\n        fig, ax = plt.subplots(); make(ax)\n    except Exception as e:\n        print(name, \"make !!\", type(e).__name__, str(e)[:100]); plt.close(\"all\"); return\n    try:\n        b = io.BytesIO(); fig.savefig(b, format=fmt); print(name, fmt, \"saved\")\n    except Exception as e:\n        print(name, fmt, \"save !!\", type(e).__name__, str(e)[:100])\n    plt.close(\"all\")\nfor fmt in (\"png\", \"svg\"):\n    t(\"multialignment=top multiline\", lambda ax: ax.text(0, 0, \"a\\nb\", multialignment=\"top\"), fmt)\n    t(\"multialignment=top oneline\", lambda ax: ax.text(0, 0, \"a\", multialignment=\"top\"), fmt)\n    t(\"annotate multialignment=top\", lambda ax: ax.annotate(\"a\\nb\", (0, 0), multialignment=\"top\"), fmt)\n    t(\"rotation inf\", lambda ax: ax.text(0, 0, \"a\", rotation=float(\"inf\")), fmt)\n    t(\"rotation -inf\", lambda ax: ax.text(0, 0, \"a\", rotation=float(\"-inf\")), fmt)\n    t(\"rotation nan\", lambda ax: ax.text(0, 0, \"a\", rotation=float(\"nan\")), fmt)\nt(\"ma=None\", lambda ax: ax.text(0, 0, \"a\", ma=None))\nt(\"multialignment=None\", lambda ax: ax.text(0, 0, \"a\", multialignment=None))\nt(\"ma=UserString\", lambda ax: ax.text(0, 0, \"a\", ma=collections.UserString(\"right\")))\nt(\"ma=np.array\", lambda ax: ax.text(0, 0, \"a\", ma=np.array(\"right\")))\nt(\"ma=UserString multiline\", lambda ax: ax.text(0, 0, \"a\\nbb\", ma=collections.UserString(\"right\")))\nt(\"rotation np.bool_\", lambda ax: ax.text(0, 0, \"a\", rotation=np.bool_(True)))\nt(\"rotation True\", lambda ax: ax.text(0, 0, \"a\", rotation=True))\nt(\"rotation np.float32\", lambda ax: ax.text(0, 0, \"a\", rotation=np.float32(30)))\nt(\"annotate ma=None\", lambda ax: ax.annotate(\"a\", (0, 0), ma=None))\n"]);
+  assert.equal(out, "multialignment=top multiline png save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nmultialignment=top oneline png save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nannotate multialignment=top png save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nrotation inf png save !! ValueError cannot convert float NaN to integer\nrotation -inf png save !! ValueError cannot convert float NaN to integer\nrotation nan png save !! ValueError cannot convert float NaN to integer\nmultialignment=top multiline svg save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nmultialignment=top oneline svg save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nannotate multialignment=top svg save !! UnboundLocalError cannot access local variable 'offset_layout' where it is not associated with a value\nrotation inf svg saved\nrotation -inf svg saved\nrotation nan svg saved\nma=None make !! ValueError None is not a valid value for align. Supported values are 'center', 'right', 'left'\nmultialignment=None png saved\nma=UserString png saved\nma=np.array png saved\nma=UserString multiline png saved\nrotation np.bool_ make !! ValueError rotation must be 'vertical', 'horizontal' or a number, not True\nrotation True png saved\nrotation np.float32 png saved\nannotate ma=None make !! ValueError None is not a valid value for align. Supported values are 'center', 'right', 'left'\n");
+});
+
+test("spaces kept as matplotlib draws them: runs of spaces and spaces at a text's ends, in every text (issue #13693)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, axes off: the columns of the drawn lettering. Before, an SVG text
+  // collapsed the run of five spaces to one and dropped those at the ends: "text" ended at 241 and "lead" began at
+  // 201. Within 2 px)
+  const want: Record<string, [number, number]> = { text: [201, 257], lead: [213, 229], trail: [169, 185], lines: [201, 257], title: [165, 233], math: [201, 246] };
+  const out = run(["-c", `import io
+import matplotlib.pyplot as plt
+import numpy as np
+def png(f):
+    fig = plt.figure(figsize=(4, 4), dpi=100)
+    ax = fig.add_axes([.125, .125, .75, .75])
+    ax.axis("off")
+    f(ax)
+    b = io.BytesIO()
+    fig.savefig(b, format="png", dpi=100)
+    plt.close(fig)
+    b.seek(0)
+    return plt.imread(b)[..., :3]
+cases = [
+    ("text", lambda ax: ax.text(.5, .5, "Q1     Q2", ha="left")),
+    ("lead", lambda ax: ax.text(.5, .5, "   Q1", ha="left")),
+    ("trail", lambda ax: ax.text(.5, .5, "Q1   ", ha="right")),
+    ("lines", lambda ax: ax.text(.5, .5, "Q1     Q2\\nQ", ha="left")),
+    ("title", lambda ax: ax.set_title("Q1     Q2")),
+    ("math", lambda ax: ax.text(.5, .5, "Q  $x$  Q", ha="left")),
+]
+for name, f in cases:
+    r, c = np.nonzero(png(f).sum(axis=2) < 0.9)
+    print(name, int(c.min()), int(c.max()))`]);
+  for (const line of out.trim().split("\n")) {
+    const [name, a, b] = line.split(" ");
+    const [wa, wb] = want[name];
+    assert.ok(Math.abs(+a - wa) <= 2 && Math.abs(+b - wb) <= 2, line + " (Matplotlib: " + wa + " " + wb + ")");
+  }
+  assert.equal(out.trim().split("\n").length, 6);
+  // (the SVG: tick labels and legend entries too; a single space within a text stays a plain space, and mathtext's
+  // own spacing is its own)
+  const svg = run(["-c", fig + `ax.set_xticks([0.25, 0.75], ["a   b", "c d"])
+ax.plot([0, 1], label="  L  ")
+ax.legend()
+ax.text(.5, .5, "$x$ and $y$")
+for t in re.findall(r'<text[^>]*>(.*?)</text>', f._svg(background=False)):
+    if any(k in t for k in "abcdLxy"):
+        print(ascii(t))`]);
+  assert.equal(svg, "'a\\xa0\\xa0\\xa0b'\n'c d'\n" +
+    "'<tspan font-style=\"italic\">x</tspan> and <tspan font-style=\"italic\">y</tspan>'\n'\\xa0\\xa0L\\xa0\\xa0'\n");
+});
+
+test("spaces kept for drawing only: measured as spaces (tick labels, legend 'best'), a multiline title's kept as before (Codex on #16944)", () => {
+  // (Matplotlib 3.11.1 places the legend upper right in both cases, as before the kept spaces; a no-break space is
+  // measured as a space, which DejaVu Sans makes it; a title of several lines, drawn as one SVG text, keeps its plain
+  // spaces, else its lettering runs past the figure's edges)
+  const out = run(["-c", `import io, re
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib._tight_layout import text_metrics
+print(text_metrics("Q1" + "\\u00a0" * 8 + "Q2", 10, 100) == text_metrics("Q1" + " " * 8 + "Q2", 10, 100))
+for x, n in ((.43, 7), (.36, 10)):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+    ax.plot([.5], [.5], "ro", label="Series")
+    ax.text(x, .92, "Q1" + " " * n + "Q2")
+    ax.legend(loc="best")
+    b = io.BytesIO(); f.savefig(b, format="png", dpi=100); plt.close(f); b.seek(0)
+    im = plt.imread(b)[..., :3]
+    r, c = np.nonzero((im[..., 0] > 0.8) & (im[..., 1] < 0.3) & (im[..., 2] < 0.3))
+    far = [(rr, cc) for rr, cc in zip(r, c) if abs(rr - 200) > 15 or abs(cc - 200) > 15]
+    print("upper" if np.mean([p[0] for p in far]) < 200 else "lower", "left" if np.mean([p[1] for p in far]) < 200 else "right")
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.3, .15, .6, .55])
+ax.set_xticks([.5], ["Q1" + " " * 8 + "Q2"], rotation=90)
+ax.tick_params(axis="x", labeltop=True, labelbottom=False)
+ax.set_title("TITLE")
+ax.set_yticks([])
+print([float(y) > 0 for y in re.findall(r'<text x="[^"]*" y="([^"]*)"[^>]*>TITLE<', f._svg(background=False))])
+f = plt.figure(figsize=(2.6, 4), dpi=100)
+ax = f.add_axes([.25, .25, .5, .5]); ax.axis("off")
+ax.set_title("Revenue      2025\\nExpenses    2026")
+print([("\\xa0" in t) for t in re.findall(r'<text[^>]*>([^<]*Revenue[^<]*)<', f._svg(background=False))])`]);
+  assert.equal(out, "True\nupper right\nupper right\n[True]\n[False]\n");
+});
+
+test("Annotation.set_position in textcoords' units, as matplotlib's: points scaled to pixels (issue #13518, item 1)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, axes off: the rows and columns of a "Q" annotated at (.5, .5) from
+  // xytext (0, 0), then moved by set_position. Before, "axes points" and "figure points" took the position as
+  // pixels: (72, 72) axes points drew at columns 123-131. Within 2 px)
+  const want: Record<string, number[]> = {
+    "axes points": [240, 251, 151, 159], "figure points": [290, 301, 201, 209], "axes pixels": [290, 301, 151, 159],
+    "axes fraction": [115, 126, 126, 134], "offset points": [240, 251, 251, 259], "offset fontsize": [162, 173, 243, 251],
+    "points arrow": [202, 251, 151, 197],
+  };
+  const out = run(["-c", `import io
+import matplotlib.pyplot as plt
+import numpy as np
+def png(f):
+    fig = plt.figure(figsize=(4, 4), dpi=100)
+    ax = fig.add_axes([.125, .125, .75, .75])
+    ax.axis("off")
+    f(ax)
+    b = io.BytesIO()
+    fig.savefig(b, format="png", dpi=100)
+    plt.close(fig)
+    b.seek(0)
+    return plt.imread(b)[..., :3]
+def mk(tc, pos, **kw):
+    def f(ax):
+        a = ax.annotate("Q", (.5, .5), xytext=(0, 0), textcoords=tc, **kw)
+        a.set_position(pos)
+    return f
+cases = [
+    ("axes points", mk("axes points", (72, 72))),
+    ("figure points", mk("figure points", (144, 72))),
+    ("axes pixels", mk("axes pixels", (100, 50))),
+    ("axes fraction", mk("axes fraction", (.25, .75))),
+    ("offset points", mk("offset points", (36, -36))),
+    ("offset fontsize", mk("offset fontsize", (3, 2))),
+    ("points arrow", mk("axes points", (72, 72), arrowprops=dict(arrowstyle="-"))),
+]
+for name, f in cases:
+    r, c = np.nonzero(png(f).sum(axis=2) < 0.9)
+    print(name + ":", int(r.min()), int(r.max()), int(c.min()), int(c.max()))`]);
+  const lines = out.trim().split("\n");
+  assert.equal(lines.length, 7);
+  for (const line of lines) {
+    const [name, rest] = line.split(": ");
+    const got = rest.split(" ").map(Number);
+    assert.ok(got.every((g, i) => Math.abs(g - want[name][i]) <= 2), line + " (Matplotlib: " + want[name].join(" ") + ")");
+  }
+});

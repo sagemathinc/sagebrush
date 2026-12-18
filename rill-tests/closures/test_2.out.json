@@ -89,6 +89,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"boom\"\n[1] \"boom\"\n"
+  },
+  {
+   "id": "mapply-empty-result-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "named list()\nnamed list()\nnamed list()\nlist()\nlist()\nlist()\nnamed list()\nnamed list()\nnamed list()\ncharacter(0)\nnamed list()\n"
   }
  ],
  "file": "rill-tests/closures/test_2.R",

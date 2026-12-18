@@ -4,7 +4,7 @@
 
 import { preparse } from "./sagepre";
 import * as A from "./ast";
-import { parse as pyparse, PegenError } from "../pyparse/src/index";
+import { parse as pyparse, PegenError, type ParseWarning } from "../pyparse/src/index";
 import { PySingleton } from "../pyparse/src/helpers";
 import { PyComplex } from "../pyparse/src/pegen";
 import { unparse, UnparseUnsupported } from "./unparse";
@@ -33,15 +33,19 @@ const CMP: Record<string, string> = {
   Eq: "==", NotEq: "!=", Lt: "<", LtE: "<=", Gt: ">", GtE: ">=", Is: "is", IsNot: "is not", In: "in", NotIn: "not in",
 };
 
-/** CPython's own AST of `source` (pyparse's tree, as ast.parse gives it, no Sage syntax), or its PySyntaxError. */
-export function rawTree(source: string, filename: string, mode: "exec" | "eval"): any {
+/** CPython's own AST of `source` (pyparse's tree, as ast.parse gives it, no Sage syntax), or its PySyntaxError.
+ *  `warn` is told the parser's SyntaxWarnings; intMaxStrDigits: sys.get_int_max_str_digits(), the limit on a
+ *  decimal int literal's digits. */
+export function rawTree(source: string, filename: string, mode: "exec" | "eval", warn?: (w: ParseWarning) => void,
+                        intMaxStrDigits = 0): any {
   try {
-    return pyparse(source, mode, {});
+    return pyparse(source, mode, { warn, intMaxStrDigits });
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;
-      // (the line's text with its newline only if the source has one after it, as CPython's for a str source)
-      const lines = source.split("\n");
+      // (the line's text with its newline only if the source has one after it, as CPython's for a str source; the
+      // lines end where the tokenizer's do, at \r\n, \n or a lone \r)
+      const lines = source.split(/\r\n?|\n/);
       let text: string = i.text ?? lines[i.lineno - 1] ?? "";
       if (i.lineno === lines.length && text === lines[i.lineno - 1] + "\n") text = lines[i.lineno - 1];
       throw new PySyntaxError(i.msg, filename, i.lineno, text, i.offset, i.end_lineno, i.end_offset, i.type);
@@ -53,12 +57,13 @@ export function rawTree(source: string, filename: string, mode: "exec" | "eval")
 /** Parse `source` (mode "exec" or "eval") into the compiler's Module. */
 /** opts.sage: Sage syntax (`^` is `**`, `^^` is xor, int/int is a Rational). */
 /** opts.transform: changes pyparse's tree (CPython's AST) before it is lowered (the reactive notebook's renaming of a cell's `_` names). */
-export function parse(source: string, filename: string, mode: "exec" | "eval" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void } = {}): A.Module {
+/** opts.warn: told the parser's SyntaxWarnings (an invalid escape sequence in a literal), as they are found. */
+export function parse(source: string, filename: string, mode: "exec" | "eval" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean } = {}): A.Module {
   if (opts.sage) source = preparse(source);
   const lines = source.split("\n");
   let tree: any;
   try {
-    tree = pyparse(source, mode, { sage: opts.sage });
+    tree = pyparse(source, mode, { sage: opts.sage, warn: opts.warn, interactive: opts.interactive });
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;
@@ -763,6 +768,30 @@ class Convert {
     return parts;
   }
 
+  // A t-string: string.templatelib.Template's strings and, between them,
+  // each interpolation's value, expression text, conversion and format spec
+  // (evaluated, as an f-string's), all in source order (R.$i.tstring,
+  // runtime/templatelib.ts)
+  tstring(e: any): A.Expr {
+    const line = e.lineno;
+    const str = (v: string): A.Expr => ({ k: "Const", line, value: { t: "str", v } });
+    const args: A.Expr[] = [];
+    let text = "";
+    // (its values are the parser's Constants and Interpolations)
+    for (const v of e.values) {
+      if (v._type === "Constant") text += v.value;
+      else {
+        args.push(str(text), this.expr(v.value), str(v.str),
+          v.conversion >= 0 ? str(String.fromCharCode(v.conversion)) : { k: "Const", line, value: { t: "None" } },
+          v.format_spec ? { k: "FString", line, parts: this.fparts(v.format_spec.values) } : str(""));
+        text = "";
+      }
+    }
+    args.push(str(text));
+    // (one array, not one argument each: a literal may have more fields than a call takes arguments)
+    return this.intrinsic("tstring", [{ k: "List", line, elts: args }], line);
+  }
+
   comp(e: any, kind: "list" | "set" | "gen" | "dict"): A.Expr {
     const generators = e.generators.map((g: any) => {
       if (g.is_async) this.unsupported(e, "async comprehensions");
@@ -839,7 +868,7 @@ class Convert {
       case "Await":
         this.unsupported(e, "await");
       case "TemplateStr":
-        this.unsupported(e, "t-strings");
+        return this.tstring(e);
       default:
         this.unsupported(e, e._type);
     }

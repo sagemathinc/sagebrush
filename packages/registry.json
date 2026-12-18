@@ -19,7 +19,7 @@
     "@sagebrush/pypi-mpmath@1.3.0": {
       "dir": "pypi-mpmath",
       "root": "py",
-      "manifest_sha256": "08196ed6f1024bff1b7a2e81acbb4ca8ab22bef9830310844c641d3a5ab76160",
+      "manifest_sha256": "0dade3125cf1ea45170a379abcae8ff3ce256d2df1f88a33fda423eda9b354e0",
       "files": {
         "py/mpmath/__init__.py": "b241584d2c1fc0304b0a1015ea923749d7b0800411dd406dcab7c82bf25d9fe8",
         "py/mpmath/calculus/__init__.py": "500802209d5899a7b24eaa4dce306509919e2332ed51930412997df5558d8eeb",
@@ -36,7 +36,7 @@
         "py/mpmath/ctx_fp.py": "72d523c7f3685348855a4d397170d808bd99b4b64e956b359fa65aa37a5b1b68",
         "py/mpmath/ctx_iv.py": "b6a74cafe1837e4664d4486819e0806a3cbba50bfe456b6b56a8588df23caf88",
         "py/mpmath/ctx_mp_python.py": "de89585a8e259354a743403f21a675f35aaa1bcbb9a7119ab7fbfe2f842d9f76",
-        "py/mpmath/ctx_mp.py": "62a78fa46c22e0a013afd76f7c1793db9318635613a63ae917c54c758b28c541",
+        "py/mpmath/ctx_mp.py": "0dc9c2f0f5271bde28294a6b17280d95c3d987b77eab428778dc3884ba88332f",
         "py/mpmath/function_docs.py": "8383cff27e882d798770bc80e74b312ba4e6a7f678fe944dfb00c4ad4f03d62e",
         "py/mpmath/functions/__init__.py": "61755d86abfee8b2a6e9caf9c71b53353b6e0fdcc33ca19097c1a64b4c73db1a",
         "py/mpmath/functions/bessel.py": "7543cbbbc7eb94afaf99fdfe8ab5ffeeebf0cb0e3171cbfa1088b398867cf243",
@@ -56,7 +56,7 @@
         "py/mpmath/libmp/__init__.py": "5020e32d9c386eb6e495a0a64a2c4270f74b747933f2c17ffba17fc2bd1db808",
         "py/mpmath/libmp/backend.py": "f5c404764bb8490627e71ec317b2b4be47f263edcd712d16cef20919689651b6",
         "py/mpmath/libmp/gammazeta.py": "5ea770e8f328b300da49c6bfb0eb3e220951ba4ddf6fc73da78dccfe56dcae57",
-        "py/mpmath/libmp/libelefun.py": "a17fa2443424a48ebdb46c20a043d3247a86fa7677bdbc209caf82ddad0c504b",
+        "py/mpmath/libmp/libelefun.py": "8adcb59a0d44a49e169a83f62bccb2424b9da2e103cb2a50e1078078bacc3eb1",
         "py/mpmath/libmp/libhyper.py": "27d7e674317abb6ec472cb045af06e55a01ade11633ef3cdd5281182ed5d11b7",
         "py/mpmath/libmp/libintmath.py": "ec449f4f995cff6313627c312dc3153311e609086d54f818f3238951fbee3706",
         "py/mpmath/libmp/libmpc.py": "11eab10aedea12892a84eb8f26e2c977f263c9c7484f2f73d9f6c9fa244f2ae5",
