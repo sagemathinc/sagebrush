@@ -113,7 +113,17 @@ function batch(rows: Row[]) {
     `@njit\ndef f${i}(a, x, y):\n    ${body.replaceAll("\n", "\n    ")}\ncases.append((f${i}, (${args})))\n`).join("");
   const m = moduleOf(code);
   for (const [i, [f, args]] of m.cases.entries()) {
-    try { compare(m, f, args, rows[i][2]); }
+    try {
+      compare(m, f, args, rows[i][2]);
+      // NumPy 2.5.1 on x86-64. Warm calls must preserve the sign of
+      // the invalid quotient, even on two successive interpreter runs.
+      if (/return np\.(mean|median)\(x\)$/.test(rows[i][0]) && args[1].size === 0) {
+        for (const on of [false, true]) {
+          const [r] = m.run(f, args, on);
+          assert.equal(floatBits(r.$v, Number(r.$v)), 0xfff8000000000000n);
+        }
+      }
+    }
     catch (e) { console.error(rows[i]); throw e; }
   }
 }
@@ -205,6 +215,16 @@ function generate(n: number): Row[] {
 test("Python differential gate", async () => {
   await C.initParser();
   C.R.importModule("sys").path.push(C.libDir());
+  const hits = compiled, undos = deopts, skips = refused;
+  const source = readFileSync("numpy-tests/test_njit.py", "utf8");
+  const corpus = moduleOf(source.slice(0, source.indexOf("def run(f, args)")) +
+    "def same(f, *args): cases.append((f, args))\n" + source.slice(source.indexOf("np.random.seed(12345)")));
+  for (const [f, args] of corpus.cases) compare(corpus, f, args, "corpus");
+  console.log(`corpus ${corpus.cases.length}: compiled ${compiled - hits}, deopts ${deopts - undos}, fallbacks ${refused - skips}`);
+  assert.equal(corpus.cases.length, 69);
+  assert.equal(compiled - hits, 67);
+  assert.equal(deopts - undos, 1);
+  assert.equal(refused - skips, 1);
   const rows = edges();
   batch(rows);
   console.log(`edges ${rows.length}, cumulative deopts ${deopts}, fallbacks ${refused}`);
@@ -293,16 +313,6 @@ a = np.ones(1)
     "zero to a negative power",
   ]);
   console.log(`rollback reasons reached and checked: ${reasons.size}`);
-  const hits = compiled, undos = deopts, skips = refused;
-  const source = readFileSync("numpy-tests/test_njit.py", "utf8");
-  const corpus = moduleOf(source.slice(0, source.indexOf("def run(f, args)")) +
-    "def same(f, *args): cases.append((f, args))\n" + source.slice(source.indexOf("np.random.seed(12345)")));
-  for (const [f, args] of corpus.cases) compare(corpus, f, args, "corpus");
-  console.log(`corpus ${corpus.cases.length}: compiled ${compiled - hits}, deopts ${deopts - undos}, fallbacks ${refused - skips}`);
-  assert.equal(corpus.cases.length, 69);
-  assert.equal(compiled - hits, 67);
-  assert.equal(deopts - undos, 1);
-  assert.equal(refused - skips, 1);
   const total = process.env.JIT_LONG ? 10000 : 300;
   const programs = generate(total), before = deopts, firstWide = wide;
   for (let i = 0; i < total; i += 100) batch(programs.slice(i, i + 100));
