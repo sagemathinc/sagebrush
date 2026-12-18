@@ -98,7 +98,7 @@ TABLE = {
     "CRT": (["integers"], "The same as ChineseRemainderTheorem."),
     # numbers in general
     "IsZero": (["integers", "rationals and reals"], "Whether x is zero."),
-    "IsMinusOne": (["integers", "rationals and polynomials"], "Whether x is minus one."),
+    "IsMinusOne": (["integers", "polynomials"], "Whether x is minus one."),
     "IsOne": (["integers", "rationals and reals"], "Whether x is one."),
     "IsUnit": (["integers", "rationals and reals"], "Whether x is a unit of its ring."),
     "Abs": (["integers", "rationals and reals"], "The absolute value."),
