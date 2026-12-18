@@ -4262,14 +4262,15 @@ function likeOrder<R extends NDArray | StrArray>(a: NDArray | StrArray, order: s
 }
 // (a binary ufunc's result for Python, laid out as NumPy's ufunc lays it out: laidOut, B1429)
 // (a complex64 result laid out by complexLayout instead, the layout of the loop NumPy picks for it (#13679): its operands
-// (a sequence converted first, as laidOut converts it) not permuted for it)
+// (a sequence converted first, as laidOut converts it) not permuted for it. Only a complex64 RESULT: a comparison or
+// logical ufunc of complex64 operands gives bool, laid out by laidOut as any other bool result)
 function binaryK(op: string, x: any, y: any, call: ComplexLoop = {}): any {
   const ops = [x, y].map((v) => {
     if (!isSeq(v)) return v;
     const W = operand(v);
     return W.weak === null ? W.arr : v;
   });
-  if (ops.some((v) => v instanceof NDArray && v.ndim > 1) && ops.every((v) => v instanceof NDArray || pyScalar(v) !== null)
+  if (BIN[op]?.out !== "bool" && ops.some((v) => v instanceof NDArray && v.ndim > 1) && ops.every((v) => v instanceof NDArray || pyScalar(v) !== null)
       && resultType(operand(ops[0]), operand(ops[1])) === D.complex64) return binary(op, ops[0], ops[1], null, false, call);
   return laidOut(ops, (o) => binary(op, o[0], o[1], null, false, call));
 }

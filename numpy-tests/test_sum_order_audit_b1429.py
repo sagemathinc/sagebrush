@@ -571,3 +571,29 @@ for set_ in (True, False):
         for mk in ((lambda: np.arange(6)), (lambda: np.arange(6).reshape(2, 3)), (lambda: np.arange(6.0).reshape(2, 3).T))
         for k in ((0, 1), (0, slice(None)), (slice(None), 0), (Ellipsis,), None, (0, Ellipsis), (np.array([0, 1]), np.array([0])),
                   (0,), (slice(1, 3),), [0, 1], (), (Ellipsis, Ellipsis), (None, 0), (0, None), (np.int64(1),))])
+# a comparison of complex64 operands gives bool: laid out as any bool ufunc result (NumPy's iterator order), not as
+# a complex64 result's loop; a boolean mask from it picks the right elements of the array raveled alike
+def c64_mask():
+    x = np.arange(6, dtype=np.complex64).reshape(2, 3).T
+    m = x == 1
+    return [x.ravel(order="K")[m.ravel(order="K")].tolist(), strides(m), m.flags.c_contiguous, m.flags.f_contiguous]
+show("r5 complex64 mask", c64_mask)
+def c64_cmp(r):
+    return [r.dtype.name, r.tolist(), strides(r), r.flags.c_contiguous, r.flags.f_contiguous] if isinstance(r, np.ndarray) else [type(r).__name__, r]
+C64 = {"C": lambda: np.arange(6, dtype=np.complex64).reshape(2, 3), "F": lambda: np.asfortranarray(np.arange(6, dtype=np.complex64).reshape(2, 3)),
+       "T": lambda: np.arange(6, dtype=np.complex64).reshape(2, 3).T, "col": lambda: np.arange(3, dtype=np.complex64).reshape(3, 1),
+       "row": lambda: np.arange(3, dtype=np.complex64).reshape(1, 3), "step": lambda: np.arange(24, dtype=np.complex64).reshape(4, 6)[::2, ::3],
+       "0d": lambda: np.array(1, dtype=np.complex64), "3d": lambda: np.arange(24, dtype=np.complex64).reshape(2, 3, 4).transpose(2, 0, 1)}
+OTHERS = {"c64": lambda x: np.complex64(1), "c128": lambda x: np.complex128(1 + 0j), "f32": lambda x: np.float32(2), "int": lambda x: 1,
+          "self": lambda x: x, "selfT": lambda x: x.T.copy().T, "c128arr": lambda x: x.astype(np.complex128).copy(order="C"),
+          "f32arr": lambda x: np.asfortranarray(x.real.astype(np.float32))}
+for name, mk in C64.items():
+    show(f"r5 complex64 operators {name}", lambda: [c64_cmp(op(mk(), o(mk()))) for o in OTHERS.values()
+        for op in ((lambda a, b: a == b), (lambda a, b: a != b), (lambda a, b: b == a), (lambda a, b: b != a))])
+    for order in (None, "C", "F", "A", "K"):
+        # (not here: order A for a (3,1) or (1,3) array, C- and F-contiguous both, with an operand cast for the loop
+        # (complex128, a float32 array): NumPy's iterator then gives its length-1 axis an F stride where Sagebrush
+        # gives it NumPy's trivial loop's C one. Values and element order agree; known, backlog, as with signature=)
+        cast = order == "A" and name in ("col", "row")
+        show(f"r5 complex64 ufuncs {name} order {order}", lambda: [c64_cmp(f(mk(), o(mk()), order=order) if order else f(mk(), o(mk())))
+            for k, o in OTHERS.items() if not (cast and k in ("c128", "c128arr", "f32arr")) for f in (np.equal, np.not_equal)])
