@@ -23,3 +23,22 @@ for n in names:
             print(n, label, '|', f(*a, **kw))
         except Exception as ex:
             print(n, label, '| ERR', type(ex).__name__, str(ex))
+# floor and ceil bind their argument as Sage's Function_floor.__call__(self, x, **kwds), also through
+# floor(x).operator() (Codex r1 on #18806: the operator took the generic check; floor(x=3/2) and
+# floor(3, x=2) were wrong)
+for name, f in [('floor op foo', lambda: floor(x).operator()(x, foo=True)), ('ceil op foo', lambda: ceil(x).operator()(x, foo=True)),
+                ('floor op two', lambda: floor(x).operator()(x, x)), ('floor op none', lambda: floor(x).operator()()),
+                ('floor op x=3/2', lambda: floor(x).operator()(x=3/2)), ('floor op 3, x=2', lambda: floor(x).operator()(3, x=2)),
+                ('floor op 1.5', lambda: floor(x).operator()(1.5)), ('floor op 1, self=2', lambda: floor(x).operator()(1, self=2)),
+                ('floor x=3/2', lambda: floor(x=3/2)), ('ceil x=3/2', lambda: ceil(x=3/2)), ('floor 3, x=2', lambda: floor(3, x=2)),
+                ('ceil 1, self=3', lambda: ceil(1, self=3)), ('floor self=3', lambda: floor(self=3)), ('floor x=1, self=2', lambda: floor(x=1, self=2)),
+                ('floor 1, 2, x=3', lambda: floor(1, 2, x=3)), ('floor x=x', lambda: floor(x=x)), ('floor x=1, foo=2', lambda: floor(x=1, foo=2)),
+                ('floor 1, 2, self=3', lambda: floor(1, 2, self=3)),
+                # function() of a registered name with another count is a new function of that name (last: function()
+                # rebinds the name in __main__, in Sage and here)
+                ('function exp (x, x)', lambda: function('exp')(x, x)), ('function exp nargs=2', lambda: function('exp', nargs=2)(x, x)),
+                ('function exp foo', lambda: function('exp')(x, foo=1))]:
+    try:
+        print(name, '|', f())
+    except Exception as ex:
+        print(name, '| ERR', type(ex).__name__, str(ex))

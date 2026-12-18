@@ -224,3 +224,24 @@ arg foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
 arg foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
 arg dont_call_method_on_arg | arg(x)
 arg hold | arg(x)
+floor op foo | floor(x)
+ceil op foo | ceil(x)
+floor op two | ERR TypeError Function_floor.__call__() takes 2 positional arguments but 3 were given
+floor op none | ERR TypeError Function_floor.__call__() missing 1 required positional argument: 'x'
+floor op x=3/2 | 1
+floor op 3, x=2 | ERR TypeError Function_floor.__call__() got multiple values for argument 'x'
+floor op 1.5 | 1
+floor op 1, self=2 | ERR TypeError Function_floor.__call__() got multiple values for argument 'self'
+floor x=3/2 | 1
+ceil x=3/2 | 2
+floor 3, x=2 | ERR TypeError Function_floor.__call__() got multiple values for argument 'x'
+ceil 1, self=3 | ERR TypeError Function_ceil.__call__() got multiple values for argument 'self'
+floor self=3 | ERR TypeError Function_floor.__call__() got multiple values for argument 'self'
+floor x=1, self=2 | ERR TypeError Function_floor.__call__() got multiple values for argument 'self'
+floor 1, 2, x=3 | ERR TypeError Function_floor.__call__() got multiple values for argument 'x'
+floor x=x | floor(x)
+floor x=1, foo=2 | 1
+floor 1, 2, self=3 | ERR TypeError Function_floor.__call__() got multiple values for argument 'self'
+function exp (x, x) | exp(x, x)
+function exp nargs=2 | exp(x, x)
+function exp foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
