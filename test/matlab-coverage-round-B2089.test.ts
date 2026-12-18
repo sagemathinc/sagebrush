@@ -62,3 +62,14 @@ test("round(x, n): ties as round's page shows them, on the decimal value, half a
     "-2e-35 2.0150000000000001",
   ]);
 });
+
+test("round(x, n, 'significant'): n must be a positive integer (#16558)", () => {
+  // (round's page: with 'significant', n must be a positive integer; n = 0 rounded 5.18 to 10 and n = -1 to 0, while
+  // 'decimals' takes any integer, 0 and negative ones too)
+  const out = lines(run([
+    "for n = [0 -1 -3], try, round(5.18, n, 'significant'); disp('accepted'), catch e, disp(e.message), end, end",
+    "fprintf('%g %g %g\\n', round(5.18, 1, 'significant'), round(5.18, 0), round(5.18, -1));",
+  ].join("\n")));
+  const msg = "round: with 'significant', the number of digits must be a positive integer.";
+  assert.deepEqual(out, [msg, msg, msg, "5 5 10"]);
+});

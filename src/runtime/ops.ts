@@ -419,7 +419,7 @@ export function ssizeCount(n: any): Count {
 }
 // A repeat count, never below 0: a number while it is exact, else the
 // bigint itself, so a length past Py_ssize_t is told from one within it
-// exactly (sys.maxsize as a number is 2**63; daybreak2's LIMIT-51B-2)
+// exactly (sys.maxsize as a number is 2**63; the hardening review's LIMIT-51B-2)
 export type Count = number | bigint;
 function exactCount(k: number | bigint): Count {
   if (k < 0) return 0;
@@ -1158,7 +1158,7 @@ export function isub(a: any, b: any): any {
 // (OverflowError past it, naming n's type); below 1 the list is emptied;
 // an empty list, or n of 1, is left as it is; else the repeat, a
 // MemoryError past what an array holds, before anything is copied
-// (daybreak2's LIMIT-COL-1)
+// (the hardening review's LIMIT-COL-1)
 // (the count converted first: what its __index__ does to the list is
 // then repeated, CORR-72B-1; list.__imul__ called itself converts it as
 // its slot's wrapper, "cannot be interpreted as an integer")
@@ -1177,7 +1177,7 @@ export function listInplaceRepeat(a: any[], n: any, direct = false): any[] {
 // bytearray *= n as CPython's bytearray_irepeat: in place, the count
 // converted first; a length past Py_ssize_t a MemoryError; then a resize
 // refused under an export, before the new contents are made (a size it
-// already has is no resize, so no export check; daybreak2's LIMIT-51B-1)
+// already has is no resize, so no export check; the hardening review's LIMIT-51B-1)
 export function bytearrayInplaceRepeat(b: PyByteArray, n: any, direct = false): PyByteArray {
   const c = direct ? ssizeCount(n) : seqCount(n);
   if (c === 1) return b;
@@ -1681,7 +1681,7 @@ export function hashExact(x: any): any {
     if (isInt(v)) return normBig(hashIntExact(BigInt(v)));
     return normBig(hashFloatExact(v));
   }
-  // (an instance of a Python class, or a class whose metaclass is one: its __hash__, exactly; grader's
+  // (an instance of a Python class, or a class whose metaclass is one: its __hash__, exactly; the test review's
   // TYPE-HASH-ROUND-1, a metaclass's result was rounded)
   const cls = x !== null && typeof x === "object" && x.$cls !== undefined && !(x instanceof PySet) ? x.$cls : typeof x === "function" && x.$dict !== undefined && x.$meta !== undefined ? x.$meta : undefined;
   if (cls !== undefined) {
@@ -2274,12 +2274,7 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
     paused = !r.done;
     return r;
   } catch (e: any) {
-    if (isExc(e, T.StopIteration) && (live || !isThrow)) {
-      hooks.genRaised(e);
-      const err = markRaised(T.RuntimeError(g.$async ? "coroutine raised StopIteration" : "generator raised StopIteration"));
-      err.__cause__ = e;
-      throw err;
-    }
+    if (isExc(e, T.StopIteration) && (live || !isThrow)) throw genStopped(e, g.$async ? "coroutine" : "generator");
     if (e instanceof TypeError && /already running|is executing/.test(e.message)) raise(T.ValueError, "generator already executing");
     throw e;
   } finally {
@@ -2290,6 +2285,15 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
       if (paused) g.$exc = own;
     }
   }
+}
+// PEP 479: a StopIteration raised inside a generator (or a generator expression run eagerly, R.genStopped) leaves it
+// as RuntimeError("generator raised StopIteration"), the StopIteration its __cause__; anything else unchanged
+export function genStopped(e: any, what: "generator" | "coroutine" = "generator"): any {
+  if (!isExc(e, T.StopIteration)) return e;
+  hooks.genRaised(e);
+  const err = markRaised(T.RuntimeError(`${what} raised StopIteration`));
+  err.__cause__ = e;
+  return err;
 }
 // (out of genStep's line, the rare work: a generator resuming with its own
 // handled exceptions, their tracebacks' new outer frames; an exception
@@ -3041,7 +3045,7 @@ export const bufferHooks: ((x: any) => Uint8Array | undefined)[] = [];
 // reader that reads them once and keeps nothing (int()).  A hook's null:
 // an object whose bytes have no such view (a non-contiguous or released
 // memoryview), not bytes-like for this reader, never copied (CPython's
-// int() refuses it too, daybreak2 PR134-MEM-1).
+// int() refuses it too, the hardening review PR134-MEM-1).
 export const bufferViewHooks: ((x: any) => Uint8Array | null | undefined)[] = [];
 export function bufferViewOf(x: any): Uint8Array | undefined {
   for (const h of bufferViewHooks) {

@@ -295,8 +295,26 @@ try {
 
     // "Delete my synced data" keeps the volume keys (E2E_KEEP), as it keeps the chain they are wrapped under
     const before = (await keys(V0.volume)).keys;
-    ok(before.length === 1 && before[0].wrapped === b64(current) && before[0].commit === COMMIT(V0.volume, V0.keyId) && before[0].previous?.wrapped === b64(previous),
+    ok(before.length === 1 && before[0].key_id === V0.keyId && before[0].wrapped === b64(current) && before[0].commit === COMMIT(V0.volume, V0.keyId) && before[0].previous?.wrapped === b64(previous),
       "before deletion the volume has its current wrap, commitment and previous wrap");
+    const n = state.epoch.n;
+    const ring = (session) => call(session, A, "GET", "/api/sync/v1/e2e/keyring/" + n);
+    const opens = (row, secret) => {
+      if (!row) return false;
+      try {
+        const aad = wrapAad(ctx.account, V0.volume, V0.keyId, row.epoch);
+        return open(wrapKey(secret, ctx.account, row.epoch), Buffer.from(row.wrapped, "base64url"), aad) === V0.mk;
+      } catch { return false; }
+    };
+    // Recover the previous wrap's secret from the served keyring, even though the device also has it cached.
+    const opensPrevious = async (S, { status, epoch, generation, suite, prev, prev_ring, keyring }, wrap) => {
+      if (!S || status !== 200 || epoch !== n || wrap?.epoch !== n - 1) return false;
+      const row = { epoch, generation, suite, prev, prev_ring, bytes: Buffer.from(keyring, "base64url") };
+      const { secret } = await E.openKeyring({ S, account: ctx.account, row, expect: state.epoch.keyring.hash });
+      return opens(wrap, secret);
+    };
+    const original = await ring(s);
+    ok(await opensPrevious(secrets.get(n), original, before[0].previous), "before deletion the current keyring opens the previous volume wrap");
     const gen = (await db.prepare("SELECT generation FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(A)).first())?.generation;
     const del = await at("/api/sync/v1/delete", { method: "POST", headers: { cookie: s, origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete", generation: gen }) });
     const ns = await mf.getDurableObjectNamespace("SYNC_ACCOUNT", "on");
@@ -308,18 +326,33 @@ try {
     }
     const s2 = await enabled(A);
     const kept = await call(s2, A, "GET", "/api/sync/v1/e2e/volume-key/" + V0.volume);
-    ok(del.status === 202 && done && kept.status === 200 && JSON.stringify(kept.keys) === JSON.stringify(before), `deleting the synced data keeps the volume keys, unchanged (${del.status}, ${done}, ${kept.keys?.length})`);
+    ok(del.status === 202 && done && kept.status === 200 && kept.volume === V0.volume && JSON.stringify(kept.keys) === JSON.stringify(before), `deleting the synced data keeps the volume keys, unchanged (${del.status}, ${done}, ${kept.keys?.length})`);
     const key = kept.keys?.[0];
-    const opens = (row) => {
-      if (!row) return false;
-      const n = row.epoch;
-      try {
-        const aad = wrapAad(ctx.account, kept.volume, key.key_id, n);
-        return open(wrapKey(secrets.get(n), ctx.account, n), Buffer.from(row.wrapped, "base64url"), aad) === V0.mk;
-      } catch { return false; }
-    };
-    ok(opens(key), "after re-enabling sync the current wrap opens to the original volume master key");
-    ok(opens(key?.previous), "after re-enabling sync the previous wrap opens to that same master key");
+    const deviceWrap = await call(s2, A, "GET", "/api/sync/v1/e2e/wrapper?kind=device&id=" + nd.id);
+    const got = deviceWrap.status === 200 ? await E.openWrapper({
+      hpke, state, ctx, bytes: new TextEncoder().encode(deviceWrap.wrapper), me: { kind: "device", id: nd.id, recipient: nd.kem }, seen: () => false,
+    }) : null;
+    ok(got?.n === n && opens(key, got.S), `after re-enabling sync the device opens the current wrap to the original volume master key (wrapper ${deviceWrap.status})`);
+    const retained = await ring(s2);
+    ok(retained.status === 200 && retained.keyring === original.keyring, `after re-enabling sync the current keyring is unchanged byte for byte (${retained.status})`);
+    ok(await opensPrevious(got?.S, retained, key?.previous), "the retained keyring opens the previous wrap to that same master key");
+
+    // A cold store has to verify the chain for a signed PUT. The reset replaced genesis, so it needs the checkpoint.
+    await acct.crash().catch(() => {});
+    const chain = await call(s2, A, "GET", "/api/sync/v1/e2e/chain");
+    ok(chain.status === 200 && chain.base === next.seq && chain.entries[0] === text(entry) && chain.head?.hash === state.head, "the retained chain starts at the reset and reaches the same head");
+    const retryPut = () => put(nd, V0.volume, V0.keyId, n, current, { session: s2 });
+    const verified = await retryPut();
+    const replay = await seam(A);
+    ok(verified.status === 200 && verified.stored === "same" && replay.replays === 1 && replay.e2e_checkpoint === 1,
+      `after a restart the signed PUT verifies against the retained checkpoint (${verified.status} ${verified.stored ?? verified.error})`);
+    if (replay.e2e_checkpoint === 1) {
+      const restarted = ns.get(ns.idFromName("acct:" + hashOf(A)));
+      await restarted.testE2E({ corrupt: "state_hash" });
+      await restarted.crash().catch(() => {});
+      const refused = await retryPut();
+      ok(refused.status >= 400 && refused.error === "unavailable", `with the checkpoint state hash corrupted the same PUT is refused after a restart (${refused.status} ${refused.error})`);
+    }
   }
   // an account without a key chain
   const sn = await enabled(N);
