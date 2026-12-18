@@ -471,8 +471,9 @@ def equal(x, y):
 show(divide, 2**53+1, True)
 show(equal, 2**53+1, np.float64(2**53))
 show(equal, np.float64(2**53), 2**53+1)
+fallbacks = _njit.stats(equal)[1]
 equal(10**400, float('inf'))
-print(_njit.stats(equal)[1] > 0)
+print(_njit.stats(equal)[1] > fallbacks)
 `), ["3002399751580331.0", "np.True_", "np.True_", "True"]);
 });
 

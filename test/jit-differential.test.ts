@@ -144,6 +144,9 @@ function edges(): Row[] {
     ["return x, -y, x+y, x*y, x//y, x%y", "np.zeros(0), -0.0, 1.0"],
     ["return x, x != x, y", "np.zeros(0), float('nan'), -0.0"],
     ["return a[1:]", "np.arange(4.), 0, 0"],
+    ["return np.median(a[0][0])", "((np.arange(8., dtype=np.float32),),), 0, 0", "refuse"],
+    ["return np.median(a[0][0])", "((np.arange(1.,9.).reshape(2,2,2),),), 0, 0", "refuse"],
+    ["return np.median(a[0][0])", "((np.arange(1.,9.)[::-2],),), 0, 0"],
     ["return a[::-1], a[1:]", "np.array([True,False,True]), 0, 0"],
     ["b = a.copy()\nreturn b[:2], b[1:]", "np.arange(1,4), 0, 0"],
     ["b = a.copy()\nreturn b[:2,1:], b[1:,:2]", "np.arange(1.,10.).reshape(3,3), 0, 0"],
@@ -165,6 +168,11 @@ function edges(): Row[] {
     ["return np.median(x[np.random.randint(0,1,3)])", "np.array([np.nan]), 0"],
     ["return float(x)", "2**1100, 0"],
     ["return x << y", "2**52, 2"],
+    ["return x >> y", "2**70+3, 64"],
+    ["return x | y", "2**70, 3"],
+    ["return x == y", "2**53+1, np.float64(2**53)"],
+    ["return x == y", "10**400, float('inf')"],
+    ["return x.sum()", "np.frombuffer(bytearray([2,4]),dtype=bool), 0"],
     ["return ~x", "2**53-1, 0"],
     ["return x + y", "np.int64(2**52), 2**52"],
     ["return np.abs(x)", "True, 0"],
@@ -216,7 +224,9 @@ function generate(n: number): Row[] {
     }
     if (family < 10) {
       const rank = family - 6;
-      const a = rank ? `np.arange(1.,9.).reshape(${["", "8", "2,4", "2,2,2"][rank]})` : "np.array(1.)";
+      const offset = pick([1, 2, 7, 11]);
+      const shape = ["", "8", "2,4", "2,2,2"][rank];
+      const a = rank ? `np.arange(${offset}.,${offset+8}.).reshape(${shape})${pick(["", "[::-1]"])}` : `np.array(${offset}.)`;
       return ["return np.median(a[0])", `(${a},), 0, 0`, rank === 1 || rank === 2 ? "compile" : "refuse"];
     }
     if (family === 10) return ["return a, a", `(${wide}, (${pick([1,2,3])},)), 0, 0`];
@@ -328,6 +338,7 @@ a = np.ones(1)
     "integer modulo by zero",
     "mean of an empty array",
     "negative dimensions",
+    "noncanonical boolean sum",
     "np.float64 division by zero",
     "np.float64 floor division by zero",
     "np.float64 modulo by zero",
@@ -338,6 +349,7 @@ a = np.ones(1)
     "shapes that do not broadcast",
     "sqrt of a negative number or NaN",
     "unexpected runtime result",
+    "wide integer comparison",
     "zero median element",
     "zero range step",
     "zero to a negative power",
