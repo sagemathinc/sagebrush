@@ -218,7 +218,7 @@ def refused(f, **kw):
         return True
     return False
 for reason in ["floating point", "h R is near its estimate (uncertified stopping rule)",
-               "618970019642690137449562111 is prime (Baillie-PSW)", "uncertified stopping estimate"]:
+               "559214439402128615888602808274787300496943708407782643850777127 is prime (Baillie-PSW)", "uncertified stopping estimate"]:
     E = EllipticCurve([0,0,1,-7,6])
     if "estimate" in reason:
         E._general_two_descent(algorithm="cubic")
