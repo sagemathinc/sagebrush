@@ -1563,12 +1563,15 @@ jobs:
           if [ "$restored" -gt 0 ] && echo "$out" | grep -q '^kept 0,'; then echo "::warning::no restored .deb matched the apt index: the cache is doing nothing"; fi
           (cd ~/sb-webkit-debs && ls | grep '\.deb$' || true) > "$RUNNER_TEMP/debs-restored"
           mkdir -p ~/sb-webkit-debs/partial  # (after the check, which leaves only verified .debs)
-          printf 'Dir::Cache::Archives "%s/";\nAcquire::Retries "5";\n' ~/sb-webkit-debs | sudo tee /etc/apt/apt.conf.d/99sb-webkit-debs > /dev/null
+          # (a fetch that stalls gives up after 30 s and is retried, moving on to the list's next mirror, instead of holding
+          #  the install step to its timeout: Playwright's own apt-get update hung for 10 minutes after the InRelease files,
+          #  runs on 5696d72f 23:03Z and d72d8dea 00:09Z, Dec 17; Translation files aren't read at all)
+          printf 'Dir::Cache::Archives "%s/";\nAcquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::Languages "none";\n' ~/sb-webkit-debs | sudo tee /etc/apt/apt.conf.d/99sb-webkit-debs > /dev/null
       # (WebKit and Firefox in one install, so apt reads its lists once and Firefox's packages are cached with
       # WebKit's: a second install read them again, uncached, and stalled on a mirror for its whole 10 minutes,
       # run 46642781460, Dec 1)
       - name: "Playwright's WebKit and Firefox, pinned"
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && echo '{"private": true}' > package.json
           npm i --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION" && npx playwright install --with-deps webkit firefox
