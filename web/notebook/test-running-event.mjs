@@ -20,6 +20,7 @@ const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (deta
 try {
   writeFileSync(join(site, "entry.js"), [
     `export * as W from ${J(join(web, "workspace/index.ts"))};`,
+    `export { imageFolder, saveImage } from ${J(join(web, "workspace/image-store.ts"))};`,
     `export * as N from ${J(join(web, "notebook/journal.js"))};`,
     `export * as H from ${J(join(web, "notebook/history.js"))};`,
     `export * as IP from ${J(join(web, "notebook/ipynb.js"))};`,
@@ -86,6 +87,63 @@ try {
   for (const [kind, v] of Object.entries({ superseded, journal }))
     check(v.superseded && boom(v.record[0]) && v.record[1].n === "6" && v.record[2].n === "7" && !v.copy, `${kind}: a superseded reopen still saves the late error to A`, v);
   check(!opened.superseded && opened.writer && boom(opened.record[0]) && !opened.copy, "a successful reopen saves through its own journal writer", opened);
+  for (const kind of ["blankStay", "blank", "blankJournal", "blankOpen", "blankEdit", "blankOpenEdit", "blankRerun", "blankOutput", "blankStop"]) {
+    const v = r.late[kind], both = [v.record, v.reopened];
+    if (kind !== "blankStop") check(both.every(([a, , c]) => a.n === "8" && a.outputs[0]?.text === "[1] 41\n" &&
+      c.n === "9" && c.outputs[0]?.text === "[1] 43\n"), `${kind}: the blank takes no execution count`, v);
+    if (["blankEdit", "blankOpenEdit", "blankRerun", "blankOutput", "blankStop"].includes(kind)) {
+      const code = kind.endsWith("Edit") ? "44" : "", text = kind === "blankOutput" ? "newer" : "[1] 42\n";
+      check(!v.copy && both.every(([, b]) => b.code === code && b.n === (kind === "blankRerun" ? "10" : "6") &&
+        b.outputs[0]?.text === text && b.metadata?.sagebrush?.failed), `${kind}: an edited, rerun or unreached blank is untouched`, v);
+    } else {
+      check(!v.copy && both.every(([, b]) => b.code === "" && b.n === null && b.outputs.length === 0 && b.ms === 120 &&
+        b.metadata?.tags?.[0] === "keep" && !b.metadata.sagebrush), `${kind}: Run all clears the blank's output, count and result flags in storage and on reopen`, v);
+    }
+  }
+  for (const kind of ["blankReadCount", "blankReadEdit", "blankReadOutput", "blankReadTag", "blankTag", "blankRaceCount"]) {
+    const v = r.late[kind], tag = kind.endsWith("Tag");
+    const n = kind.endsWith("Count") ? "10" : "6", text = kind.endsWith("Output") ? "newer" : "[1] 42\n";
+    check(v.wrote && !v.copy && [v.record, v.reopened].every(([a, b, c]) => a.n === "8" && c.n === "9" &&
+      b.code === (kind.endsWith("Edit") ? "44" : "") && (tag
+        ? b.metadata?.tags?.[0] === "changed" && !b.metadata.sagebrush && b.outputs.length === 0 && b.n === null
+        : b.n === n && b.outputs[0]?.text === text && b.metadata?.sagebrush?.failed)),
+      `${kind}: keep a newer result or input, merge a tag with the clear`, v);
+  }
+  for (const suffix of ["", "Journal", "MissedTag"]) {
+    for (const kind of ["blankPaste", "blankMove", "blankFigures"]) {
+      const v = r.late[kind + suffix], copies = [v.live.cells, v.autosaved.cells, v.record, v.reopened];
+      const missed = suffix === "MissedTag";
+      check(!v.earlySave && !v.copy && (missed ? v.wrote : !v.remote) && copies.every(([a, b, ...rest]) => a.n === "8" &&
+        b.n === null && b.outputs.length === 0 && b.ms === 120 && b.metadata?.tags?.[0] === (missed ? "changed" : "keep") && !b.metadata.sagebrush &&
+        rest.find((c) => c.code === "43")?.n === "9" && rest.find((c) => c.code === "44")?.n === "10"),
+        `${kind}${suffix}: clear only the blank result before autosave`, v);
+      if (kind === "blankPaste") {
+        const source = `![image](attachment:${v.image})`;
+        check(copies.every((cs) => cs[4].code === source && cs[4].attachments?.[v.image]?.["sagebrush/file"]?.endsWith("/" + v.image)) &&
+          v.exported.source.join("") === source && v.exported.attachments?.[v.image]?.["image/png"] === v.png,
+          `${kind}${suffix}: keep the pasted attachment and export its bytes`, v.exported);
+      } else if (kind === "blankMove") {
+        check(copies.every((cs) => cs[2].code === "44" && cs[3].code === "43"),
+          `${kind}${suffix}: keep 44 above 43`, copies.map((cs) => cs.map((c) => c.code)));
+      } else {
+        check(v.figures === "svg" && [v.live, v.autosaved].every((doc) => doc.metadata?.sagebrush?.figures === "svg"),
+          `${kind}${suffix}: keep the SVG Figures choice`, v.figures);
+      }
+    }
+  }
+  for (const suffix of ["", "Journal"]) {
+    const v = r.late["blankRestore" + suffix];
+    check(v.state === "ok" && !v.copy && [v.record, v.reopened].every(([, b]) =>
+      b.code === "42" && b.n === "6" && b.outputs[0]?.text === "[1] 42\n"),
+      `blankRestore${suffix}: restoring the executed code keeps its result fresh`, { state: v.state, cell: v.record[1] });
+    for (const kind of ["blankNumber", "blankCRLF"]) {
+      const u = r.late[kind + suffix];
+      check(!u.copy && [u.record, u.reopened].every(([a, b, c]) => a.n === "8" && c.n === "9" &&
+        b.code.replace(/\r\n/g, "\n") === (kind === "blankCRLF" ? " \n" : "") && b.n === null &&
+        b.outputs.length === 0 && b.metadata?.tags?.[0] === "keep" && !b.metadata.sagebrush),
+        `${kind}${suffix}: clear an imported blank with its original count and line endings`, u);
+    }
+  }
   for (const [kind, code] of Object.entries({ busy: "42", refused: "45", reopen: "46", leaveAgain: "46" })) {
     const v = r.late[kind];
     if (kind === "reopen" || kind === "leaveAgain")
