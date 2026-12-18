@@ -176,6 +176,21 @@ test("a for loop takes its collection's value without copying it: a shared one i
   }
 });
 
+test("successive loops over large temporary sequences fit a 96 MiB heap", () => {
+  const { spawnSync } = require("node:child_process");
+  const cases: [string, string][] = [
+    ["n := [0]; for k in [1..4] do for row in [[[i,j] : j in [1..10]] : i in [1..8100]] do n[1] +:= #row; end for; print n[1]; end for;",
+      "81000\n162000\n243000\n324000\n"],
+    ["n := [0]; for k in [1..6] do for row in [[[i,j] : j in [1..5]] : i in [1..15000]] do n[1] +:= #row; end for; print n[1]; end for;",
+      "75000\n150000\n225000\n300000\n375000\n450000\n"],
+  ];
+  for (const [input, expected] of cases) {
+    const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(180000) });
+    assert.equal(r.status, 0, input + "\n" + (r.error?.message ?? r.stdout + r.stderr));
+    assert.equal(r.stdout, expected, input + "\n" + r.stdout + r.stderr);
+  }
+});
+
 test("successive loops over new collections hold one listing at a time, in a small heap", () => {
   const { spawnSync } = require("node:child_process");
   // The smallest row counts at these widths for which root + rows + pairs exceed the 16384-container walk

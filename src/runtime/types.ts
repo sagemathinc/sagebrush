@@ -3316,8 +3316,10 @@ list.$jsBase = ListLayout;
 tupleType.$jsBase = TupleLayout;
 method(list, "__init__", (a: any[], it: any = undefined) => {
   const items = it === undefined ? [] : O.toArray(it);
-  a.length = 0;
-  for (const v of items) a.push(v);
+  // The source is already a private copy, even for a.__init__(a). Size the backing store
+  // once: growing from empty by push reserves 17 slots even for a two-element Magma sequence.
+  a.length = items.length;
+  for (let i = 0; i < items.length; i++) a[i] = items[i];
   return null;
 });
 allocator(tupleType, (cls: PyType, it: any = undefined) => {
