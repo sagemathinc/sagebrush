@@ -8431,6 +8431,15 @@ def _null_coefficients(f):
         return MSeq([])
 
 
+def _coefficient_list(f, where, i=None):
+    # A scalar has the same coordinates in every power basis. An index
+    # beyond the degree likewise gives zero regardless of the generator.
+    coeffs = f.list()
+    if _is_ff(f) and (i is None or i < len(coeffs)) and any(coeffs[1:]):
+        _ffwrap(f.parent())._require_basis(where)
+    return coeffs
+
+
 def Coefficients(f):
     if _cyc_elt(f):
         raise _bad_types("Coefficients", (f,))
@@ -8440,7 +8449,8 @@ def Coefficients(f):
         # (the zero polynomial's are [], in its coefficient ring, as Magma's:
         # Universe(Coefficients(P!0)) is that ring, never a null sequence)
         return _null_coefficients(f)
-    return MSeq((_poly_coeff(f, c) for c in f.list()), CoefficientRing(f) if f.parent().base_ring() == _sp.QQ else None)
+    coeffs = _coefficient_list(f, "'Coefficients'")
+    return MSeq((_poly_coeff(f, c) for c in coeffs), CoefficientRing(f) if f.parent().base_ring() == _sp.QQ else None)
 
 
 def Coefficient(f, i):
@@ -8448,7 +8458,7 @@ def Coefficient(f, i):
         raise _arg_error("Coefficient", "Argument 2 (%d) should be >= 0" % i)
     if isinstance(f, _MFFPoly):
         return f.p._c[i] if i < len(f.p._c) else f.R.F.K(0)
-    l = f.list()
+    l = _coefficient_list(f, "'Coefficient'", i)
     return _poly_coeff(f, l[i] if i < len(l) else 0)
 
 
@@ -10832,9 +10842,9 @@ def Exp(x):
 
 
 def Log(x, b=None):
+    if any(_is_ff(v) and not _ffsub.conway_ok(v.parent()) for v in (x, b)):
+        raise MagmaError("Log in this finite field is not supported yet", "'Log'")
     if _is_ff(x):
-        if not _ffsub.conway_ok(x.parent()):
-            raise MagmaError("Log in this finite field is not supported yet", "'Log'")
         # Log(x): to the primitive element; Log(b, x): to the base b
         base, y = (x, b) if b is not None else (PrimitiveElement(_ffwrap(x.parent())), x)
         if b is not None and not base:
@@ -11981,6 +11991,8 @@ def Sort(s, f=None):
 
 
 def _index_of(name, s, x):
+    if isinstance(s, _MFinField):
+        s._require_basis("'%s'" % name)
     if isinstance(s, str):
         # in a string: where the substring x first starts (0: nowhere)
         if not isinstance(x, str):
@@ -12074,10 +12086,7 @@ def Eltseq(x):
         F = _ffwrap(x.parent())
         if F.n == 1:
             return MSeq([x])
-        coeffs = x.list()
-        if any(coeffs[1:]):
-            F._require_basis("'Eltseq'")
-        return MSeq(coeffs)
+        return MSeq(_coefficient_list(x, "'Eltseq'"))
     if isinstance(x, _MNFElt):
         # (its rational coefficients on 1, a, ..., a^(d-1), in the
         # rationals as Magma's)

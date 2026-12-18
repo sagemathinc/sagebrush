@@ -55,6 +55,50 @@ test("a private quadratic modulus never supplies Magma's generator or a curve tr
   assert.ok(out.includes("EllipticCurve of a singular model is not supported yet"), out);
 });
 
+test("private quadratic coordinates cannot reveal the modulus through either coefficient intrinsic", () => {
+  // With s = x - x^p, both quotients squared give 788 in Sage 10.10's
+  // basis for GF(3163^2), but 2 in the private basis. Neither is promised.
+  const out = run(
+    "p := 3163; F := GF(p,2);",
+    "repeat x := Random(F); until x^p ne x; s := x-x^p;",
+    "(s/Coefficient(s,1))^2;",
+    "(s/Coefficients(s)[2])^2;",
+    "Coefficient(s,0);",
+    "Index(F,s);",
+    "Position(F,s);",
+  ).replace(/\s+/g, " ");
+  const errors = [...out.matchAll(/Runtime error in '(\w+)': the choice of generator for this field is not supported yet/g)];
+  assert.deepEqual(errors.map(m => m[1]), ["Coefficient", "Coefficients", "Coefficient", "Index", "Position"], out);
+});
+
+test("Log refuses a private quadratic field in either argument, including scalar values", () => {
+  const out = run(
+    "F := GF(3163,2); P := GF(3163);",
+    "Log(P!2,F!4);",
+    "Log(2,F!4);",
+    "Log(F!2,P!4);",
+    "Log(F!2,F!4);",
+    "Log(F!4);",
+  ).replace(/\s+/g, " ");
+  assert.equal(out.match(/Runtime error in 'Log': Log in this finite field is not supported yet/g)?.length, 5, out);
+});
+
+test("basis-independent quadratic operations and Conway coordinates still work (Sage 10.10)", () => {
+  const out = run(
+    "p := 3163; F := GF(p,2); P := GF(p);",
+    "repeat x := Random(F); until x^p ne x; s := x-x^p;",
+    "Coefficient(F!3,0); Coefficients(F!3); Eltseq(F!3); Coefficient(s,2);",
+    "Trace(s); Norm(s) eq -s^2; Trace(x,P) eq x+x^p; Norm(x,P) eq x*x^p;",
+    "MinimalPolynomial(x) eq CharacteristicPolynomial(x); Evaluate(MinimalPolynomial(x),x);",
+    "Coefficients(MinimalPolynomial(F!3)); Coefficients(CharacteristicPolynomial(F!3));",
+    "Order(F!2); IsSquare(F!0); Sqrt(F!0); Index([s],s); Position([s],s);",
+    "R<t> := PolynomialRing(F); Coefficient(t+s,0) eq s; Coefficients(t+s)[1] eq s;",
+    "K<a> := GF(5,2); Coefficients(a); Coefficient(a,1); Log(P!2,P!4); Log(a,a^2);",
+  );
+  assert.equal(out, "3\n[ 3, 0 ]\n[ 3, 0 ]\n0\n0\ntrue\ntrue\ntrue\ntrue\n0\n" +
+    "[ 3160, 1 ]\n[ 9, 3157, 1 ]\n1054\ntrue 0\n0\n1\n1\ntrue\ntrue\n[ 0, 1 ]\n1\n2\n2\n");
+});
+
 test("the quadratic nonresidue search shares one ff.work budget across candidates", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "sb-ff-quadratic-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
