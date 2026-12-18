@@ -57,9 +57,13 @@
 == c3.series-str-to_numpy-object
 !! NotImplementedError: pandas.Series.to_numpy(dtype=) with dtype=object (Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
 == c3.series-object-to_numpy
-!! NotImplementedError: pandas.Series.to_numpy() of an object column is not in Sagebrush's pandas 0.x subset
+array(['a', 1], dtype=object)
 == c3.series-object-values
-!! NotImplementedError: pandas.Series.values of an object column is not in Sagebrush's pandas 0.x subset
+array(['a', 1], dtype=object)
+== c3.frame-object-decimal-nan-na-value
+!! NotImplementedError: pandas.DataFrame.to_numpy() of a frame with str/object columns is not in Sagebrush's pandas 0.x subset
+== c3.frame-object-complex-nan-na-value
+!! NotImplementedError: pandas.DataFrame.to_numpy() of a frame with str/object columns is not in Sagebrush's pandas 0.x subset
 == c3.frame-str-to_numpy
 !! NotImplementedError: pandas.DataFrame.to_numpy() of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
 == c3.frame-str-values
@@ -463,8 +467,6 @@ Index: [a, b, b, b, c, c, c, c, d, d, d, d, d, d, d, x, x, x]
 !! NotImplementedError: pandas.DataFrame.sum(axis=None) of a frame with a datetime or category column is not in Sagebrush's pandas 0.x subset
 == param.DataFrame.min-axis-none-category
 !! NotImplementedError: pandas.DataFrame.min(axis=None) of a frame with a datetime or category column is not in Sagebrush's pandas 0.x subset
-== param.DataFrame.sum-axis-none-mixed-missing
-!! NotImplementedError: pandas.DataFrame.sum(axis=None) of a frame of mixed dtypes with missing values is not in Sagebrush's pandas 0.x subset
 == param.DataFrame.mean-axis-none-object
 !! NotImplementedError: pandas.DataFrame.mean(axis=None) of a frame holding Decimal values is not in Sagebrush's pandas 0.x subset
 == param.DataFrame.T-category-missing-int

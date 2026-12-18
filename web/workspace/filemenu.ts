@@ -63,7 +63,7 @@ export type FileMenuOptions = {
   /** Called when an item is chosen (the page closes its menu). */
   chosen?: () => void;
   /** Whether this page has the LaTeX editor (New ▸ LaTeX document): without it the item isn't drawn, as it means
-   * nothing in such a build (web/latex/boot.ts latexOn) */
+   * nothing in such a build (the editor is on wherever it is built) */
   latex?: boolean;
   /** New window (the desktop app only, #1541): its key on this page; none: not drawn (a browser has its own). */
   newWindow?: string;
@@ -144,9 +144,9 @@ export function renderFileMenu(menu: HTMLElement, o: FileMenuOptions) {
   for (const id of NEW_ITEMS) if (id !== "newLatex" || o.latex) item(id, nw);
   if (o.newWindow) item("newWindow", menu);
   item("open", menu);
-  // (Examples…: From an example…, clicked; disabled where it is)
+  // (Examples…: From an example…, clicked; disabled where it is, saying why as it does)
   const fromExample = nw.querySelector<HTMLButtonElement>("[data-item=fromExample]")!;
-  const ex = el("button", { textContent: LABELS.examples, title: TITLES.examples!, disabled: fromExample.disabled });
+  const ex = el("button", { textContent: LABELS.examples, title: (fromExample.disabled && o.why?.fromExample) || TITLES.examples!, disabled: fromExample.disabled });
   ex.setAttribute("role", "menuitem");
   ex.dataset.item = "examples";
   if (ex.disabled) ex.setAttribute("aria-disabled", "true");

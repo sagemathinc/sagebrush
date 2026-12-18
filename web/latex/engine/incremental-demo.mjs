@@ -4,7 +4,7 @@
 // suffix gets (a) every cumulative counter reconciled and (b) unread-but-changed counter-class keys
 // propagated until the first later writer. The correctness oracle compares canonical STRUCTURE
 // (names, tokens, delimiters, flags, register values, group save stacks, reader continuations), not only
-// the fast hashes, against an independent cold run with its own fresh intern (astra4/daybreak2 D4 r1).
+// the fast hashes, against an independent cold run with its own fresh intern (the correctness review/the hardening review D4 r1).
 import { Machine, Intern, BoundError, StopError, setCurrentIntern } from "./demo-machine.mjs";
 import { valueHash } from "../core/pmap.mjs";
 
@@ -44,7 +44,7 @@ function canonGroups(gs, I) {
 }
 function canonReaders(rs) { return JSON.stringify(rs.map((r) => [r.path, r.pos, r.lineStart, r.li, r.st, r.partial, !!r.endinput])); }
 const canonSeen = (m) => JSON.stringify([...m].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
-// every cumulative / continuation field that restore() reads must agree (astra4/daybreak2 D4 r2)
+// every cumulative / continuation field that restore() reads must agree (the correctness review/the hardening review D4 r2)
 const ckCounters = (c) => [c.work, c.srcTokens, c.filesRead, c.memBytes || 0, c.logN || 0, c.nCheckpoints || 0, canonSeen(c.srcSeen)].join("|");
 function readersKey(ck, main) { return ck.readers.map((r) => r.path + "@" + (r.path === main ? "" : r.pos) + ":" + (r.partial ? "p" + r.li + "/" + r.st : "l")).join("|"); }
 const unitDigest = (u) => u.out.h1 + ":" + u.out.h2 + ":" + u.out.n;
@@ -82,7 +82,7 @@ export function incremental(prev, edit) {
   const oldMain = prev.files.get(prev.main);
   // (the line end of a high-water offset, cached: checkpoints come in run order and srcSeen only grows, so while it
   //  stays on the cached line the end is reused; each part of the text is scanned at most once per edit, O(N + C),
-  //  not once per checkpoint (daybreak2 DB2-UX2-R4-1). Counted: lineEndScans, lineEndScanned (characters))
+  //  not once per checkpoint (the hardening review DB2-UX2-R4-1). Counted: lineEndScans, lineEndScanned (characters))
   let lnLo = -1, lnEnd = -1, lineEndScans = 0, lineEndScanned = 0;
   const lineEnd = (seen) => {
     if (seen >= lnLo && seen <= lnEnd) return lnEnd;
@@ -94,7 +94,7 @@ export function incremental(prev, edit) {
     // depends only on text before mainPos, and before the end of the main file's consumed source: when the main file
     // read itself, the outer reader's place is behind text the inner read already took in. srcSeen holds where the
     // last main token STARTS; lines are read whole and a checkpoint is at a line start, so the consumed source ends
-    // with that token's line (astra4 POS-A4-2: an edit inside a control word read just before the checkpoint).
+    // with that token's line (the correctness review POS-A4-2: an edit inside a control word read just before the checkpoint).
     // For any other document this is the same as mainPos <= s: the high-water line ends just before mainPos.
     const seen = ck.srcSeen.get(prev.main);
     if (ck.mainPos <= s && (seen === undefined || lineEnd(seen) < s)) return { ck, i, pos: ck.mainPos, state: "before" };
@@ -134,7 +134,7 @@ export function incremental(prev, edit) {
       // point (main-file offsets shifted by delta); otherwise the suffix's counting could differ from cold
       { const shifted = new Map(old.srcSeen); if (shifted.has(prev.main)) shifted.set(prev.main, shifted.get(prev.main) + delta);
         if (canonSeen(shifted) !== canonSeen(ck.srcSeen)) return decline("srcSeen"); }
-      // EVERY enforced cumulative bound (astra4 D4 r3 R2 audit). All of these counters only grow, so the
+      // EVERY enforced cumulative bound (the correctness review D4 r3 R2 audit). All of these counters only grow, so the
       // shifted FINAL total is the suffix's maximum; per-unit, depth, group, conditional and token-list bounds
       // depend only on state, which is equal here, so the reused suffix meets them as it did before.
       const L = mach.limits, dW = ck.work - old.work;
