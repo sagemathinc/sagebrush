@@ -2274,12 +2274,7 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
     paused = !r.done;
     return r;
   } catch (e: any) {
-    if (isExc(e, T.StopIteration) && (live || !isThrow)) {
-      hooks.genRaised(e);
-      const err = markRaised(T.RuntimeError(g.$async ? "coroutine raised StopIteration" : "generator raised StopIteration"));
-      err.__cause__ = e;
-      throw err;
-    }
+    if (isExc(e, T.StopIteration) && (live || !isThrow)) throw genStopped(e, g.$async ? "coroutine" : "generator");
     if (e instanceof TypeError && /already running|is executing/.test(e.message)) raise(T.ValueError, "generator already executing");
     throw e;
   } finally {
@@ -2290,6 +2285,15 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
       if (paused) g.$exc = own;
     }
   }
+}
+// PEP 479: a StopIteration raised inside a generator (or a generator expression run eagerly, R.genStopped) leaves it
+// as RuntimeError("generator raised StopIteration"), the StopIteration its __cause__; anything else unchanged
+export function genStopped(e: any, what: "generator" | "coroutine" = "generator"): any {
+  if (!isExc(e, T.StopIteration)) return e;
+  hooks.genRaised(e);
+  const err = markRaised(T.RuntimeError(`${what} raised StopIteration`));
+  err.__cause__ = e;
+  return err;
 }
 // (out of genStep's line, the rare work: a generator resuming with its own
 // handled exceptions, their tracebacks' new outer frames; an exception
