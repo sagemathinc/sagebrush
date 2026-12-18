@@ -197,10 +197,10 @@ function printImpl(args: any[], sep: any, end: any, file: any, flush: any) {
 
 function minmax(name: string, args: any[], key: any, dflt: any, wantMax: boolean): any {
   if (args.length === 0) raise(T.TypeError, `${name} expected at least 1 argument, got 0`);
-  // (a default only with one iterable, as CPython's min_max: astra3 A10)
+  // (a default only with one iterable, as CPython's min_max: the correctness review A10)
   if (args.length > 1 && dflt !== undefined) raise(T.TypeError, `Cannot specify a default for ${name}() with multiple positional arguments`);
   // (one item at a time, its key made and compared before the next is
-  // taken, as CPython's min_max: astra3 A32)
+  // taken, as CPython's min_max: the correctness review A32)
   const NONE = {};
   let best: any = NONE, bestKey: any;
   O.forEach(args.length === 1 ? args[0] : args, (v) => {
@@ -393,7 +393,7 @@ function sorted(it: any, key: any = null, reverse: any = false) {
 (sorted as any).$sig = sig(["iterable"], { posonly: 1, kwonly: ["key", "reverse"] });
 
 // (int's and float's __round__: ndigits None, or an integer through
-// __index__, never a float: astra3 A03)
+// __index__, never a float: the correctness review A03)
 function roundImpl(x: any, nd: any = null): any {
   if (O.isPyInt(x)) {
     if (nd === null) return typeof x === "boolean" ? +x : x;
