@@ -2661,7 +2661,10 @@ def activate():
         return
     _active[0] = True
     for name, b in list(_m._B.items()):
-        if name in _NATIVE or name in _PASS:
+        if name in _NATIVE or name in _PASS or getattr(b.f, "_lazy_family", False):
+            # a lazy family's stub stays as it is: its first call imports the family, whose real built-ins late()
+            # wraps, so the real built-in's argument counts are checked before sparse arguments are expanded, as
+            # when the family is loaded first (Codex on #17202: optimget(sparse(1e6,1e5)) must be MATLAB:minrhs)
             continue
         _FULL[name] = b.f
         b.f = _expanding(b)
