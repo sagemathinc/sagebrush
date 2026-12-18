@@ -1,0 +1,13 @@
+1 hash (-4752813967049159065, True, True)
+1 unhashable TypeError unhashable type: 'list'
+2 eq (True, 7, True, True, True)
+3 list del [0]
+4 array del [9]
+5 nan bits ('0100807f', '0100000000000ff0')
+7 subclass (None, [], 'override', [1])
+9 released ValueError operation forbidden on released memoryview object
+13 tuple del TypeError 'tuple' object does not support item deletion
+7 cached site ((None, 2), ('mine', 99), (None, 2))
+7 cached tuple site (1, 'tc')
+clearing index [[], [], [9], [], [], [9]]
+empty array into extended slice ([1, 3], [1.5])

@@ -127,3 +127,13 @@ Index: []
 !! KeyError: 'nope'
 == positional
 !! TypeError: DataFrame.assign() takes 1 positional argument but 2 were given
+== complex-object
+
+   a     b     c     d
+0  1    1j    2j    1j
+1  2     x  True  None
+2  3  True     3   NaT
+== complex-object-dtypes
+[('a', 'int64'), ('b', 'object'), ('c', 'object'), ('d', 'object')]
+== complex-object-dtype
+[('a', 'int64'), ('b', 'object')]

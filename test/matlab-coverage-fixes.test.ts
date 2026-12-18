@@ -804,3 +804,143 @@ test("who and whos -file list a MAT-file's variables, not the workspace's; prope
     "1.0000 + 1.0000i   0.5000 - 0.5000i", "single", "8     1", "{'alpha'}", "1", "0   1",
   ], out.join("\n"));
 });
+
+test("sprintf: the + flag signs NaN; identifiers with numbered widths and precisions, mixed identifiers stop the output, an array argument gives nothing (audit B1836)", () => {
+  const out = lines(run([
+    "disp(['[' sprintf('%+g',NaN) '][' sprintf('%+e',NaN) '][' sprintf('%+g',single(NaN)) '][' sprintf('%+g',Inf) '][' sprintf('%+g',-Inf) '][' sprintf('%g',NaN) '][' sprintf('%+8g|',NaN) ']'])",
+    "disp(['[' sprintf('%1$*2$g',1,5) '][' sprintf('%1$.*2$e',1,2) '][' sprintf('%d %3$d %d %d',1,2,3,4) ']'])",
+    "x = sprintf('%3$.4f %1$.4f %2$.4f',[1.4 2.7 3.1]); disp(size(x))",
+    "disp(sprintf('%3$s %2$s %1$s %2$s','A','B','C'))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, [
+    "[+NaN][+NaN][+NaN][+Inf][-Inf][NaN][    +NaN|]",
+    "[    1][1.00e+00][1 ]",
+    "1     0",
+    "C B A B",
+  ], out.join("\n"));
+});
+
+test("num2hex and format hex keep a NaN's payload bits, as read from a file; the NaN constant's forms unchanged (audit B1326)", () => {
+  const d = mkdtempSync(join(tmpdir(), "sb-nanp-"));
+  try {
+    const f = join(d, "nanp.bin");
+    const b = Buffer.alloc(16);
+    b.writeBigUInt64LE(0xfff8000000001234n, 0);
+    b.writeBigUInt64LE(0x3ff0000000000000n, 8);
+    require("node:fs").writeFileSync(f, b);
+    const out = lines(run([
+      `fid = fopen('${f}','r'); v = fread(fid, [2 1], 'double')'; fclose(fid);`,
+      "disp(num2hex(v)); disp(num2hex([NaN; -NaN]))",
+      "format hex; disp(v); disp([NaN 1])",
+    ].join("\n"))).map((l) => l.trim());
+    assert.deepEqual(out, [
+      "fff8000000001234", "3ff0000000000000", "fff8000000000000", "7ff8000000000000",
+      "fff8000000001234   3ff0000000000000", "fff8000000000000   3ff0000000000000",
+    ], out.join("\n"));
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("regexprep: (?< inside a character class is three characters; an escaped character in the replacement is itself; a * width or precision must be an integer (audit B1852)", () => {
+  const out = lines(run([
+    "disp(['[' regexprep('P','[(?<]','x') '][' regexprep('ab<','[(?<]','x') '][' regexprep('a','a','\\.') ']'])",
+    "disp(regexprep('2024-01-05', '(?<y>\\d+)-(?<m>\\d+)-(?<d>\\d+)', '$3/$2/$1'))",
+    "disp(double(regexprep('a','a','\\\\')))",
+    "try, sprintf('%*d',2.5,7), catch e, disp(e.message), end",
+    "try, sprintf('%.*f',1.5,1.25), catch e, disp(e.message), end",
+    "disp(['[' sprintf('%*d',3,7) '][' sprintf('%.*f',2,1.25) ']'])",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, [
+    "[P][abx][.]", "05/01/2024", "92",
+    "Invalid format: a * width must be an integer.", "Invalid format: a * precision must be an integer.",
+    "[  7][1.25]",
+  ], out.join("\n"));
+});
+
+test("rot90 rotates each page of an N-D array (numeric, char, cell); flip keeps a sparse matrix sparse (audit B1363)", () => {
+  const out = lines(run([
+    "disp([size(rot90(reshape('ab',[1 1 2]))) size(rot90(reshape(1:2,[1 1 2])))])",
+    "A = reshape(1:12,[2 3 2]); B = rot90(A); C = rot90(A,3); disp([size(B) isequal(B(:,:,2), rot90(A(:,:,2))) isequal(C(:,:,1), rot90(A(:,:,1),3))])",
+    "c = rot90(reshape({1,2,3,4},[1 2 2])); disp([size(c) c{2,1,2}])",
+    "S = sparse([1 2;0 0]); disp([issparse(flip(S,3)) issparse(flip(S)) issparse(flip(S,2)) issparse(fliplr(S))]); disp(full(flip(S,2)))",
+    "disp(flip([1 2 3]))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, [
+    "1     1     2     1     1     2",
+    "3     2     2     1     1",
+    "2     1     2     3",
+    "1   1   1   1", "2     1", "0     0",
+    "3     2     1",
+  ], out.join("\n"));
+});
+
+test("rcond of a single matrix is single (audit B1861)", () => {
+  const out = lines(run([
+    "disp({class(rcond(single(eye(2)))), class(rcond(single([]))), class(rcond(single([1 NaN;0 1]))), class(rcond(single(complex(eye(2))))), class(rcond(eye(2)))})",
+    "disp(rcond(single([2 0;0 1])))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["{'single'}    {'single'}    {'single'}    {'single'}    {'double'}", "0.5000"], out.join("\n"));
+});
+
+test("an MException's Correction, which properties lists, reads as empty (audit B1890 #11)", () => {
+  const out = lines(run([
+    "e = MException('A:b','m'); disp([isempty(e.Correction) size(e.Correction)])",
+    "try, error('X:y','z'), catch err, disp(isempty(err.Correction)), end",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["1     0     0", "1"], out.join("\n"));
+});
+
+test("regex: a comment or a class holding [ before a named group; escaped $ and lone \\x, \\o in a replacement; num2hex keeps a signaling NaN's bits (Codex round 1 on #9253)", () => {
+  const d = mkdtempSync(join(tmpdir(), "sb-snan-"));
+  try {
+    const f = join(d, "snan.bin");
+    const b = Buffer.alloc(16);
+    b.writeBigUInt64LE(0x7ff0000000001234n, 0);
+    b.writeBigUInt64LE(0x3ff0000000000000n, 8);
+    require("node:fs").writeFileSync(f, b);
+    const out = lines(run([
+      "disp(regexprep('a','(?# [)(?<key>a)','$1!')); disp(regexp('aZ','[a[](?<key>Z)','once'))",
+      "disp([regexprep('a','a','\\${}') '|' regexprep('a','a','\\x') '|' regexprep('a','a','\\o') '|' regexprep('a','a','\\x41')])",
+      `fid = fopen('${f}','r'); v = fread(fid, Inf, '*double'); fclose(fid); disp(num2hex(v))`,
+    ].join("\n"))).map((l) => l.trim());
+    assert.deepEqual(out, ["a!", "1", "${}|x|o|A", "7ff0000000001234", "3ff0000000000000"], out.join("\n"));
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("regex: a free-spacing (?x) comment before a named group (Codex final round on #9253)", () => {
+  const out = lines(run([
+    "p = sprintf('(?x)# (?# ignored\\n(?<key>a)'); disp(regexp('a',p,'once')); disp(regexprep('a',p,'$1!'))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["1", "a!"], out.join("\n"));
+});
+
+test("regex: (?x inside a character class is not the free-spacing flag (TESTS on #9253)", () => {
+  const out = lines(run([
+    "disp(regexp('(#a','[(?x]#(?<key>a)','once'))",
+    "p = sprintf('(?x)# (?# ignored\\n(?<key>a)'); disp(regexprep('a',p,'$1!'))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["1", "a!"], out.join("\n"));
+});
+
+test("regex: the 'freespacing' option's # comment holding [ before a named group; a single's signaling NaN bits kept by fread, num2hex and format hex (Codex train review on #12160)", () => {
+  const d = mkdtempSync(join(tmpdir(), "sb-snan32-"));
+  try {
+    const f = join(d, "snan32.bin");
+    require("node:fs").writeFileSync(f, Buffer.from([0x34, 0x12, 0x80, 0x7f, 0x00, 0x00, 0x80, 0x3f]));
+    const out = lines(run([
+      "disp(regexp('a',sprintf('# [ inside a comment\\n(?<key>a)'),'freespacing','once'))",
+      "t = regexp('a',sprintf('# [ x\\n(?<key>a)'),'names','freespacing'); disp(t.key)",
+      `fid = fopen('${f}','r'); v = fread(fid, [2 1], '*single'); fclose(fid); disp(class(v)); disp(num2hex(v))`,
+      // (repeated calls keep the payload: the decision is read from the stored word, TESTS on #9253)
+      "for k = 1:8, h = num2hex(v); fprintf('%s ', h(1,:)); end; fprintf('\\n')",
+      "disp(num2hex(single(NaN))); disp(num2hex(NaN))",
+      "format hex; disp(v)",
+    ].join("\n"))).map((l) => l.trim());
+    assert.deepEqual(out, ["1", "a", "single", "7f801234", "3f800000", Array(8).fill("7f801234").join(" "), "ffc00000", "fff8000000000000", "7f801234", "3f800000"], out.join("\n"));
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});

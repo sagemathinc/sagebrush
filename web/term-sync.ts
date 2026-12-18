@@ -209,7 +209,7 @@ export class WorkerChannel {
 // ------------------------------------------------------------------ the page's side (asynchronous)
 
 /** What the page does with one operation: an answer (bytes or JSON), a refusal, or (a write) an admission with a commit. */
-export type Handled = { bytes: Uint8Array } | { json: unknown } | { error: { code: string; message: string } } | { admit: (body: Uint8Array) => Promise<{ json: unknown } | { error: { code: string; message: string } }> };
+export type Handled = { bytes: Uint8Array; taken?: () => void } | { json: unknown } | { error: { code: string; message: string } } | { admit: (body: Uint8Array) => Promise<{ json: unknown } | { error: { code: string; message: string } }> };
 export type Handler = (h: Header) => Promise<Handled>;
 
 export class PageChannel {
