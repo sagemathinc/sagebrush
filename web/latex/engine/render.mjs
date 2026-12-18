@@ -10,7 +10,16 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; }
-import { CAT, isCs, catOf, codeOf, depthOf } from "./demo-machine.mjs";
+import { CAT, isCs, catOf, codeOf, depthOf, setExtKnown } from "./demo-machine.mjs";
+// (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
+const KATEX_KNOWN = new Map();
+setExtKnown((name) => {
+  if (!renderToString || !/^[A-Za-z]+$/.test(name)) return false;
+  let k = KATEX_KNOWN.get(name);
+  // (alone, or with arguments: \mathbb and \frac need them)
+  if (k === undefined) { k = ["", "{a}", "{a}{b}"].some((args) => { try { renderToString("\\" + name + args, { throwOnError: true, strict: "ignore" }); return true; } catch { return false; } }); KATEX_KNOWN.set(name, k); }
+  return k;
+});
 import { needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS } from "./symbols.mjs";
 import { renderTikz, TikzError, TIKZ_LIMITS, utf8Len, designWidth } from "./tikz.mjs";

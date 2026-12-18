@@ -83,6 +83,10 @@ export function setPyResults(p) { PY = p; }
 // file not found or refused, or nested deeper than INPUT_NEST (a cycle)
 // (and \bibliography: the host's \jobname, whose .bbl, made by BibTeX beside the .tex, is read as \input reads)
 let INPUT_RESOLVE = null, INPUT_JOB = null;
+// (the commands the host draws though this machine doesn't define them: the math renderer's (render.mjs setKatex), for
+//  \let to them, core/machine.mjs extMean; none until it is set)
+let EXT_KNOWN = null;
+export function setExtKnown(f) { EXT_KNOWN = f; }
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
 const INPUT_NEST = 16;
 
@@ -93,6 +97,7 @@ const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footn
 export class Machine extends CoreMachine {
   constructor(opts) {
     super(Object.assign({}, opts, { known: ALL_KNOWN }));
+    this.extKnown = (name) => !!EXT_KNOWN && EXT_KNOWN(name);
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
     this.installDemoPrimitives();
   }
@@ -248,6 +253,22 @@ export class Machine extends CoreMachine {
     // (a file may \input itself, guarded by a conditional, as TeX allows; one that never stops is a cycle, stopped here)
     if (open.length > INPUT_NEST) return miss(open.some((f) => f.path === r.key) ? "an \\input cycle: stopped " + INPUT_NEST + " deep" : "nested more than " + INPUT_NEST + " deep");
     this.openFile(r.key);
+  }
+  nextPkg() {
+    const fr = this.pkgFrames?.at(-1);
+    if (!fr) return;
+    const read = (this.styRead ??= new Set());
+    while (fr.keys.length) {
+      const k = fr.keys.shift();
+      if (read.has(k)) continue;
+      if (this.stack.filter((f) => f.kind === "file").length > INPUT_NEST) { this.mark({ k: "err", code: "input", name: k.split("/").pop(), text: "nested more than " + INPUT_NEST + " deep" }); continue; }
+      read.add(k);
+      this.pushList([this.csTok("sb@nextpkg")]);
+      this.openFile(k);
+      return;
+    }
+    this.pkgFrames.pop();
+    this.setS("cat:64", fr.cat, false);
   }
   // push "{s}" back as an argument, for a core primitive that reads it again
   pushArg(s) {
@@ -535,26 +556,25 @@ export class Machine extends CoreMachine {
       //  name as written (\usepackage{\loadme} is a macro's, not said). A package beside the .tex (a conference's style
       //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
       //  and it isn't there; "local" while it is, "pending" until then)
-      const list = names.split(",").map((x) => x.trim()).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {}, reads = [];
+      const list = names.split(",").map((x) => x.trim().replace(/^(\.\/)+/, "")).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {}, reads = [];
       for (const n of list) {
         if (!needsSaying(n)) continue;
         this.mark({ k: "inref", name: n + ".sty" });
         const r = INPUT_RESOLVE ? INPUT_RESOLVE(n + ".sty") : (this.files.has(this.mainDir + n + ".sty") ? { key: 1 } : { why: "not found" });
         // (there, or there but unreadable (too large, a link outside): the document's own; only "not found" is absent)
         if (r.key || (r.why && !/^not found/.test(r.why) && r.why !== "not read yet")) where[n] = "local"; else if (r.why === "not read yet") where[n] = "pending";
-        // (read, as LaTeX reads a package: once, with @ a letter; only a file the host has given, within the \input nesting)
-        if (r.key && this.files.has(r.key) && !(this.styRead ??= new Set()).has(r.key)) { this.styRead.add(r.key); reads.push(r.key); }
+        // (read, as LaTeX reads a package: in order, each once, with @ a letter: only a .sty the host has given)
+        if (r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) reads.push(r.key);
       }
       this.mark({ k: "pkg", names: list, where });
       this.pushArg(names);
       core.call(this, t);
-      // (the document's own packages, read after the line: each file in order, then @ back to what it was)
-      if (reads.length && this.stack.filter((f) => f.kind === "file").length <= INPUT_NEST) {
-        this.pushList(this.str2toks("\\catcode64=" + this.cat(64) + "\\relax "));
-        for (const k of reads.reverse()) this.openFile(k);
-        this.setS("cat:64", CAT.LETTER, false);
-      }
+      if (reads.length) { (this.pkgFrames ??= []).push({ keys: reads, cat: this.cat(64) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
     };
+    // (the next of a \usepackage line's own packages, after the one before it has been read to its end: one file open at a
+    //  time, so a package's own \RequirePackage runs inside it, before its later lines, as in LaTeX; the line's last one
+    //  read, @ goes back to what it was before the line)
+    P.prim("sb@nextpkg", function () { this.nextPkg(); });
     P.prim("usepackage", usePkg(coreUse));
     // (a package file's own declarations, read in the document's own packages above: the preview keeps no options, so
     //  each takes its arguments and does nothing)

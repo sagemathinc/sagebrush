@@ -76,6 +76,7 @@ function computeVh(m) {
     case "char": return Math.imul(canonTok(m.tok) ^ 0x3c6ef372, 2654435761) >>> 0;
     case "count": case "chardef": case "toksdef": return strHash(m.type + ":" + m.n);
     case "prim": case "xprim": return strHash(m.type + ":" + m.name);
+    case "ext": return Math.imul(m.tok ^ 0x2545f491, 2654435761) >>> 0;
     case "data": return strHash(m.type + ":" + JSON.stringify(m.data, (k, v) => (typeof v === "number" && v < 0 && CUR_INTERN ? "\\" + CUR_INTERN.name(v) : v)));
     default: return vhSeq++;
   }
@@ -633,6 +634,7 @@ export class Machine {
       case "char": this.step(m.tok); return;
       case "count": this.skipEquals(); { const v = this.scanInt(); this.regSet(m.n, v, this.prefix & 1); } this.finishAssignment(); return;
       case "chardef": this.emit(mkChar(CAT.OTHER, m.n & 0x1fffff)); return;
+      case "ext": this.emit(m.tok); this.tokensSinceCkpt++; return;
       default: this.emit(t); this.tokensSinceCkpt++; return;
     }
   }
@@ -987,23 +989,28 @@ export class Machine {
     let m;
     if (t === null) m = undefined;
     else if (isCs(t)) {
-      m = this.mean(t);
-      // (\let to a command this machine doesn't define, one the math renderer has (\let\D\Delta): an alias that expands
-      //  to it, so $\D$ is drawn as $\Delta$; \let\x\undefined (or \@undefined, \relax-less) stays a true undefine,
-      //  which \ifx\x\undefined tests rely on)
-      if (m === undefined && !/^@?undefined$|^@@undefined$/.test(this.intern.name(t))) m = meaning("macro", { pre: [], delims: [], body: [t], long: false, prot: false, alias: true });
+      m = this.extMean(t);
     }
     else m = meaning("char", { tok: t });
     this.setS("m:" + this.intern.name(cs), m, global);
   }
+  // (a command this machine leaves undefined but its host draws (the math renderer's \Delta: extKnown, the host's; none in
+  //  the core): it has a meaning of its own, "ext", the command itself, so \let\D\Delta makes \D emit \Delta's token
+  //  whatever \Delta becomes later, \let\Delta\D gives it back, and \ifx\D\Delta is true, as in TeX where \Delta is
+  //  defined. Any other undefined command stays undefined)
+  extMean(t) {
+    const m = this.mean(t);
+    return m === undefined && this.extKnown?.(this.intern.name(t)) ? meaning("ext", { tok: t }) : m;
+  }
   sameMeaning(a, b) {
     if (a === null || b === null) return a === b;
     if (!isCs(a) && !isCs(b)) return a === b;
-    const ma = isCs(a) ? this.mean(a) : meaning("char", { tok: a });
-    const mb = isCs(b) ? this.mean(b) : meaning("char", { tok: b });
+    const ma = isCs(a) ? this.extMean(a) : meaning("char", { tok: a });
+    const mb = isCs(b) ? this.extMean(b) : meaning("char", { tok: b });
     if (ma === undefined || mb === undefined) return ma === mb;
     if (ma === mb) return true;
     if (ma.type !== mb.type) return false;
+    if (ma.type === "ext") return ma.tok === mb.tok;
     if (ma.type === "macro") return ma.vh === mb.vh && ma.long === mb.long && arrEq(ma.body, mb.body) && arrEq(ma.pre, mb.pre) && ma.delims.length === mb.delims.length && ma.delims.every((d, i) => arrEq(d, mb.delims[i]));
     return ma.vh === mb.vh;
   }
