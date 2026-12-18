@@ -152,3 +152,58 @@ drawn("['ec', 'fc'] edge none pair", [1, 2, 3], dict(ec=("none", 0.4), fc="green
 # 5. no face colors (an empty selection's) with edge colors as an array: the markers outlined, unfilled
 # from #7081 (test/mpl_scatter_color_sequences.py row 'empty color array edges')
 drawn("empty color array edges", [1, 2], dict(color=[], edgecolors=np.array(["r", "b"])))
+
+# The ten examples of Codex's HOLD on #18008 (x three points, y two, D = Decimal('0.25')): the getters (the faces'
+# strokes left out where Sagebrush doesn't draw matplotlib's default edges yet) or the strokes drawn, the warnings, an
+# error by its type and message
+import decimal
+import warnings
+D = Decimal("0.25")
+hx, hy = [0, 1, 2], [0, 1]
+
+
+def held(label, x, kw, svg=False, message=True):
+    plt.close("all")
+    fig, ax = plt.subplots()
+    ax.axis("off")
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            s = ax.scatter(x, x, **kw)
+            b = io.StringIO()
+            fig.savefig(b, format="svg")
+            arr = s.get_array()
+            out = [None if arr is None else np.asarray(arr).tolist(), rows(s.get_facecolors()),
+                   rows(s.get_edgecolors())] + ([strokes(b.getvalue())] if svg else [])
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e) if message else type(e).__name__
+    print(label, out, [str(m.message) for m in w])
+
+
+# Codex HOLD #18008 item 1: numbers with a Decimal, as many as the points, are mapped
+held("hold 1 c=(0.5, D)", hy, dict(c=(0.5, D)))
+# Codex HOLD #18008 item 2: a nested or Decimal pair, one color, takes an alpha per point
+held("hold 2 edgecolors nested, alpha list", hx, dict(edgecolors=(("red", .25), .5), alpha=[.2, .6, .8]))
+held("hold 2 color Decimal, alpha list", hx, dict(color=("red", D), alpha=[.2, .6, .8]))
+held("hold 2 edgecolors Decimal, alpha list", hx, dict(edgecolors=("red", D), alpha=[.2, .6, .8]))
+# Codex HOLD #18008 item 3: no faces, NumPy string edges
+held("hold 3 fc none pair, ec strings", hx, dict(fc=("none", .25), ec=np.array(["red", "blue", "green"])), svg=True)
+# Codex HOLD #18008 item 4: a marker of lines ignores the edges given, with the warning quoting them as given
+held("hold 4 marker x, edgecolors bad Decimal pair", hx, dict(marker="x", edgecolors=("badcolor", D)))
+held("hold 4 marker x, edgecolors nested", hx, dict(marker="x", edgecolors=(("red", .25), .5)))
+# Codex HOLD #18008 item 5: a pair nested twice is refused
+held("hold 5 c nested twice", hy, dict(c=((("red", .2), .3), .5)))
+# Codex HOLD #18008 item 6: a Decimal alpha checked as a Decimal
+held("hold 6 c Decimal above 1", hx, dict(c=("red", Decimal("1.00000000000000001"))))
+held("hold 6 c Decimal NaN", hx, dict(c=("red", Decimal("NaN"))))
+# Codex HOLD #18008 item 7: a NaN red, green or blue is refused (by Sagebrush when made, by matplotlib when drawn)
+held("hold 7 NaN blue", hx, dict(color=np.array([[1., 0., np.nan, .5]]), alpha=.5, edgecolors="none"), message=False)
+# Codex HOLD #18008 item 8: an edge from a 'none' pair stays transparent under an alpha
+held("hold 8 ec none Decimal pair, alpha", hx, dict(ec=("none", D), alpha=.7), svg=True)
+held("hold 8 color none nested pair, alpha", hx, dict(color=(("none", .2), .4), alpha=.7), svg=True)
+# Codex HOLD #18008 item 9: edges all 'none', several rows: no stroke
+held("hold 9 edgecolors none, none", hy, dict(color="w", edgecolors=["none", "none"]), svg=True)
+# Codex HOLD #18008 item 10: 'none' in an edge list not one per point stays transparent under an alpha (one per
+# point, matplotlib reads the list as an array: black at the alpha, as 'edge none under alpha' above)
+held("hold 10 three points", hx, dict(color="w", edgecolors=["none", "r"], alpha=.6), svg=True)
+held("hold 10 two points", hy, dict(color="w", edgecolors=["none", "r"], alpha=.6), svg=True)
