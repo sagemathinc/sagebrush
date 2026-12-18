@@ -1,0 +1,25 @@
+{
+ "cases": [
+  {
+   "id": "range-recursive-is-a-repeated-argument",
+   "status": 1,
+   "stderr": "Error in c(..., recursive = TRUE) : repeated formal argument 'recursive'\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stdout": "repeated formal argument 'recursive' \nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \n"
+  },
+  {
+   "id": "range-rec-is-just-a-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4\n"
+  },
+  {
+   "id": "range-factor-recursive-is-summary-factor",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, recursive = TRUE, na.rm = FALSE) : \n  ‘range’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/vec/test_10.R",
+ "format": "rill-out",
+ "v": 1
+}

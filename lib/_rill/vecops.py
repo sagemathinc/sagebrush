@@ -187,6 +187,18 @@ def range_(sess, call, args):
         f = factor_summaries(sess, call, args, "range", ("finite", "na.rm"))
         if f is not None:
             return f
+    if any(name == "recursive" for name, _ in args):
+        # (range.default hands its values to c(..., recursive = TRUE), which a recursive = of its own repeats,
+        # R 4.5.3: range(3:4, recursive = TRUE) is "repeated formal argument 'recursive'" in .rangeNum, whatever
+        # its value or place; Rill took it as one more value, 1. A Date's c.Date says something else: refused;
+        # #16688)
+        firsts = [v for name, v in args if name not in ("na.rm", "finite", "recursive")]
+        if firsts and (has_class(firsts[0], "Date") or has_class(firsts[0], "difftime")):
+            raise NotSupported("range() of a Date or difftime with recursive =")
+        from .parse import parse
+        err = RError("repeated formal argument 'recursive'", parse("c(..., recursive = TRUE)")[0])
+        err.frames = ["range", ".rangeNum"]
+        raise err
     if any(has_class(v, "Date") for name, v in args if name not in ("na.rm", "finite")):
         from . import dates
         if [name for name, _ in args if name != "na.rm"][:1] == ["finite"]:
