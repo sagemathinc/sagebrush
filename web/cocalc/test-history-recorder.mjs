@@ -476,6 +476,8 @@ await row("#16381 a confirmed discard during a disk conflict seals once a queued
   store.noteQueued(doc, store.stamp());
   let done = false;
   const sealing = store.sealHistory().then(() => { done = true; });
+  // (the discard is waiting on the queued save before it is answered)
+  for (let i = 0; i < 10; i++) await Promise.resolve();
   await env.advance(10);
   assert.equal(seals, 0);
   assert.equal(await store.save(doc), "saved");
