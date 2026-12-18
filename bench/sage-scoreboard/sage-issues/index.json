@@ -12456,5 +12456,17 @@
 "area": "ellcurves",
 "updatedAt": "2026-12-16T06:33:31Z",
 "cases": 3
+},
+{
+"number": 43376,
+"area": "polynomials",
+"updatedAt": "2026-12-17T22:29:21Z",
+"cases": 0
+},
+{
+"number": 43380,
+"area": "other",
+"updatedAt": "2026-12-18T07:25:10Z",
+"cases": 0
 }
 ]
