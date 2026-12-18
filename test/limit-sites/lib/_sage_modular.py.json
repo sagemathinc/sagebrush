@@ -139,6 +139,11 @@
   "owner": "curves over QQ",
   "reason": "E.plot()'s x range (xmin/xmax, Sage's ranges), now in lib/_sage_ec_plot.py: matched words, no limit"
  },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.selmer_rank :: raise NotImplementedError(\"the 2-Selmer rank assumes %s\" % \"; \".join(d[\"assumes\"])) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "The Selmer dimension needs a certified cubic count with no outstanding assumptions."
+ },
  "lib/_sage_modular.py :: ModularFormElement.__mul__ :: raise NotImplementedError(\"products of modular forms: not yet\") #0": {
   "class": "coverage",
   "owner": "modular forms (Sage mode)",
