@@ -26,13 +26,15 @@ const here = new URL(".", import.meta.url).pathname;
 // hasn't)
 const LATEX = existsSync(join(here, "..", "dist", "sagebrush-latex.js"));
 if (process.env.AGENTS_LATEX === "1" && !LATEX) throw new Error("AGENTS_LATEX=1 but this web/dist has no sagebrush-latex.js");
-// (and whether this host serves the editor's own page, where the pane frames it (web/agents/page.ts mountTexFrame): a
-// "test" build's, on loopback as here, whose hooks (__sbTexWs) are in its page module; elsewhere the pane has the editor
-// itself, as on the CLI's page)
-const TEXFRAME = LATEX && readFileSync(join(here, "..", "dist", "sagebrush-latex.js"), "utf8").includes("__sbTexWs");
+// (the pane frames the editor's own page wherever the build has it (web/agents/page.ts mountTexFrame; no host list
+// since #18147), so its layout is the frame's in every build with LaTeX. The frame's sections below drive the editor
+// through a "test" build's hooks (__sbTexWs, SAGEBRUSH_LATEX_PREVIEW=test): they run where its page module has them; a
+// default build checks the frame itself, in "latex")
+const TEXFRAME = LATEX;
+const HOOKS = LATEX && readFileSync(join(here, "..", "dist", "sagebrush-latex.js"), "utf8").includes("__sbTexWs");
 // (and whether its editor runs a .tex the agent made once by itself, decided Nov 19 2026: its page module asks the
 // pairing over the site's channel, web/workspace/agent-made-tex.ts)
-const TEXSELF = TEXFRAME && readFileSync(join(here, "..", "dist", "sagebrush-latex.js"), "utf8").includes("tex-may-run");
+const TEXSELF = HOOKS && readFileSync(join(here, "..", "dist", "sagebrush-latex.js"), "utf8").includes("tex-may-run");
 if (process.env.AGENTS_LATEX === "0" && LATEX) throw new Error("AGENTS_LATEX=0 but this web/dist has sagebrush-latex.js: build it with SAGEBRUSH_LATEX_PREVIEW=0");
 // (A14's cases, in a build without LaTeX: AGENTS_LATEX=0 insists they ran to their end)
 let a14Ran = false;
@@ -1681,7 +1683,7 @@ try {
   //  TF2 a write from outside (the agent's) followed without a reload, and Run then runs the new text: its SageTeX
   //  result in the PDF; TF3 Close asks the frame's leave guard first: a held write holds the close, and once written it
   //  closes, the edit in the file; TF4 closed, the frame and the editor's workers are gone)
-  if (want("texframe") && TEXFRAME) {
+  if (want("texframe") && TEXFRAME && HOOKS) {
     await freshPage();
     const T = "/notes/framed.tex";
     const FR = `document.querySelector('${PANE} iframe.tex-frame')`;
@@ -1752,7 +1754,7 @@ try {
   //  kept shown, the sidebar stays hidden, the point at the frame's middle is the editor's, and the person's own
   //  choice (shown) is kept for the notebook page; TF6b and TF6c: the other ways the page shows them, a file dragged
   //  over it and its early script before the workspace opens, in a full-screen pane)
-  if (want("texfiles") && TEXFRAME) {
+  if (want("texfiles") && TEXFRAME && HOOKS) {
     const T = "/notes/files-kept.tex";
     const FR = `document.querySelector('${PANE} iframe.tex-frame')`;
     const FD = `${FR}.contentDocument`;
@@ -1808,6 +1810,9 @@ try {
   // C-e1 the pane's and the chat's widths are what they are without #tex-host-layout (±1 px); C-e2 the chat at least 420 px (1400).
   // C-a..C-d again with the pane forced to 320, 330 and 460 px in a 1400 px window (a test-only style; PR 2's F2: a
   // narrow pane wraps the source to about 37k px, past what a fixed 60 notches reach)
+  // (this section and the three `LATEX && !TEXFRAME` ones below are the pane's own editor's (page.ts mountFile's .tex),
+  //  which since #18147 no build reaches: every build with LaTeX frames the editor's page. They go with that code, a
+  //  follow-up; here they don't run)
   if (want("latex") && LATEX && !TEXFRAME) {
     const path = "/notes/layout.tex";
     const pre = Array.from({ length: 60 }, (_, i) => `\\newcommand{\\cmd${String.fromCharCode(97 + (i % 26))}${i}}{x_{${i}}}`).join("\n");

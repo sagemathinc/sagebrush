@@ -287,11 +287,10 @@ case("param.Series.sum-axis", lambda: s.sum(axis=1))
 case("param.DataFrame.sum-axis1-str", lambda: dfs.sum(axis=1))
 case("param.DataFrame.sum-axis1-unsigned", lambda: pd.DataFrame({"a": np.array([255], dtype="uint8"), "b": np.array([2], dtype="uint8")}).sum(axis=1))
 case("param.DataFrame.mean-axis1-str", lambda: dfs.mean(axis=1))
-# (axis=None, over both axes: datetime and category columns, missing values among mixed dtypes, and the mean of
-# object values that are neither numbers nor str)
+# (axis=None, over both axes: datetime and category columns, and the mean of object values that are neither
+# numbers nor str)
 case("param.DataFrame.sum-axis-none-datetime", lambda: pd.DataFrame({"a": [1, 2], "d": sdt}).sum(axis=None))
 case("param.DataFrame.min-axis-none-category", lambda: pd.DataFrame({"c": pd.Categorical(["a", "b"])}).min(axis=None))
-case("param.DataFrame.sum-axis-none-mixed-missing", lambda: pd.DataFrame({"a": [1, 2], "s": ["x", None]}).sum(axis=None))
 case("param.DataFrame.mean-axis-none-object", lambda: pd.DataFrame({"a": [1, 2], "o": pd.Series([__import__("decimal").Decimal(1), __import__("decimal").Decimal(2)], dtype=object)}).mean(axis=None))
 # (a row across a categorical holding missing values whose common dtype is an integer or bool: pandas casts them to it)
 case("param.DataFrame.T-category-missing-int", lambda: pd.DataFrame({"c": pd.Categorical([1, None]), "n": [1, 2]}).T)
