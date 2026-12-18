@@ -342,6 +342,9 @@ const SIZE_CLASS = [0, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.2, 1.44, 1.728, 2.074, 2.48
 const CHAR_W = new Map();
 /** (how many characters charWidth has typeset alone: each distinct one once, while kept; for the tests) */
 export const charWidthRenders = { n: 0 };
+// (a node's text KaTeX can't typeset: marked as KaTeX's, so a picture's render without the math fix-ups asks for them,
+//  needMath, as a formula in the text does (#18158: a label's \abs{x} drawn only after a formula in the text had fetched them))
+function labelError(text) { const e = new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60)); e.katex = true; return e; }
 export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = { katexErrors: 0, katexErrorSamples: [], katexWarnings: 0 }) {
   const fam = FAMILY[font.family] || "text";
   let src = "", i = 0, buf = "";
@@ -359,7 +362,7 @@ export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = {
   flushText();
   if (!src) return { html: "", w: 0, h: 0, d: 0 };
   const { html, undef } = texMath(src, false, macros, macroSig, stats);
-  if (undef.length || html.includes(KATEX_ERROR)) throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60));
+  if (undef.length || html.includes(KATEX_ERROR)) throw labelError(text);
   if (!renderToHTMLTree) {
     // (no layout tree: an estimate that errs large, half an em a character, a full line's height and depth)
     return { html, w: 5.5 * [...text.replace(/[$\\{}]/g, "")].length, h: 7.5, d: 2.5 };
@@ -367,7 +370,7 @@ export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = {
   let tree;
   // (laid out as texMath drew it: the same source and macros, mathSrc's and mathMacros')
   try { tree = renderToHTMLTree(mathSrc(src, macros), { displayMode: false, throwOnError: true, trust: false, maxSize: 20, maxExpand: 1000, strict: "ignore", macros: mathMacros(macros) }); }
-  catch { throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60)); }
+  catch { throw labelError(text); }
   return { html, w: 10 * treeWidth(tree), h: 10 * Math.max(0, tree.height), d: 10 * Math.max(0, tree.depth) };
 }
 const em = (v) => (typeof v === "string" && /em$/.test(v) ? parseFloat(v) || 0 : 0);
@@ -1111,6 +1114,7 @@ class Renderer {
         try { flow.html(this.drawTikz(this.tikzStr(n.kids), { styles: this.tikzStyles || "", label: (t, f) => tikzLabel(t, f, this.macros, this.macroSig, this.stats) }, this), c2.st); }
         catch (e) {
           if (!isTikzError(e)) throw e;
+          if (e.katex && !mathfix) this.needMath = true;
           this.problem("not-rendered", "tikzpicture (" + e.why + ")");
           flow.block('<div class="placeholder">[tikzpicture: ' + esc(e.why) + "]</div>");
         }
