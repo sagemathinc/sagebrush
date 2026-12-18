@@ -5054,22 +5054,52 @@ def _cc_function(name, args, r):
 _CALL_KEYWORDS = frozenset(("hold", "coerce", "dont_call_method_on_arg"))
 
 
-def _check_call(name, args, kw):
-    """Sage's TypeError for an unknown keyword or a wrong number of arguments
-    (sin(1, 2), exp(1, 2), sin(1, foo=True) are refused, as in Sage)."""
+def _check_keywords(kw):
     for k in kw:
         if k not in _CALL_KEYWORDS:
             raise TypeError("__call__() got an unexpected keyword argument '%s'" % k)
-    n = 2 if name == "arctan2" else 1
+
+
+def _nargs(name):
+    return 2 if name == "arctan2" else 1
+
+
+def _check_call(name, args, kw):
+    """Sage's TypeError for an unknown keyword or a wrong number of arguments
+    (sin(1, 2), exp(1, 2), sin(1, foo=True) are refused, as in Sage)."""
+    _check_keywords(kw)
+    n = _nargs(name)
     if len(args) != n:
         raise TypeError("Symbolic function %s takes exactly %d arguments (%d given)" % (name, n, len(args)))
+
+
+def _floor_ceil_bind(which, args, kw):
+    """The argument of floor or ceil as Sage's Function_floor.__call__(self, x,
+    **kwds) binds it: x by position or by keyword, any other keyword taken,
+    Python's TypeError for a clash or a wrong count (floor(x=3/2) is 1,
+    floor(3, x=2) is refused), the same through floor(x).operator()."""
+    pre = "Function_%s.__call__()" % which
+    given = len(args) + 1
+    for k in kw:
+        if k == "self" or (k == "x" and given >= 2):
+            raise TypeError("%s got multiple values for argument '%s'" % (pre, k))
+    if given > 2:
+        raise TypeError("%s takes 2 positional arguments but %d were given" % (pre, given))
+    if args:
+        return args[0]
+    if "x" in kw:
+        return kw["x"]
+    raise TypeError("%s missing 1 required positional argument: 'x'" % pre)
 
 
 def _function(name, numeric=None, cnumeric=None):
     """A Sage function: numerical on floats, exact or symbolic otherwise
     (sin(0) = 0, sin(pi/6) = 1/2, sin(1) stays sin(1))."""
     def f(*args, **kw):
-        _check_call(name, args, kw)
+        if name in ("floor", "ceil"):
+            args, kw = (_floor_ceil_bind(name, args, kw),), {}
+        else:
+            _check_call(name, args, kw)
         if args and all(_numeric_arg(a) or isinstance(a, int) for a in args) and any(_numeric_arg(a) for a in args):
             if numeric is not None and not any(isinstance(a, complex) for a in args):
                 # RR's elements past the doubles (an _RealBig), and values
@@ -5762,13 +5792,6 @@ def _integer_if_constant(r, which):
     return r
 
 
-def _floor_ceil_count(which, args):
-    if not args:
-        raise TypeError("Function_%s.__call__() missing 1 required positional argument: 'x'" % which)
-    if len(args) > 1:
-        raise TypeError("Function_%s.__call__() takes 2 positional arguments but %d were given" % (which, len(args) + 1))
-
-
 def floor(*args, **kwds):
     """The floor: an Integer for a number or an exact constant, else the symbolic floor(x).
 
@@ -5784,10 +5807,9 @@ def floor(*args, **kwds):
         y
         floor(y)
     """
-    # (*args, **kwds: the signature the Core API recorded for the registered function; Sage's
-    # Function_floor.__call__(x, **kwds) takes any keyword, and words a wrong count its own way)
-    _floor_ceil_count("floor", args)
-    return _integer_if_constant(_floor_sym(args[0]), "floor")
+    # (*args, **kwds: the signature the Core API recorded for the registered function; the
+    # arguments bind as Sage's Function_floor.__call__(x, **kwds): _floor_ceil_bind)
+    return _integer_if_constant(_floor_sym(*args, **kwds), "floor")
 
 
 def ceil(*args, **kwds):
@@ -5801,10 +5823,9 @@ def ceil(*args, **kwds):
         y
         ceil(y + 1)
     """
-    # (*args, **kwds: the signature the Core API recorded for the registered function; Sage's
-    # Function_ceil.__call__(x, **kwds) takes any keyword, and words a wrong count its own way)
-    _floor_ceil_count("ceil", args)
-    return _integer_if_constant(_ceil_sym(args[0]), "ceil")
+    # (*args, **kwds: the signature the Core API recorded for the registered function; the
+    # arguments bind as Sage's Function_ceil.__call__(x, **kwds): _floor_ceil_bind)
+    return _integer_if_constant(_ceil_sym(*args, **kwds), "ceil")
 
 
 ceiling = ceil
@@ -6238,7 +6259,18 @@ def function(name, *, nargs=None, latex_name=None, **kwds):
     out = []
     for n in names:
         if n in _functions:
-            f = _functions[n]
+            b = _functions[n]
+            if b.__name__ in ("floor", "ceil"):
+                f = b
+            else:
+                def f(*args, _n=n, _b=b, **kw):
+                    # (a registered function's name called with another count of arguments: a new
+                    # function of that name, as Sage's function('exp')(x, x) is exp(x, x))
+                    if len(args) != _nargs(_b.__name__):
+                        _check_keywords(kw)
+                        return _one("fun", _n, *[_expr(a)._s for a in args])
+                    return _b(*args, **kw)
+                f.__name__, f.__doc__ = b.__name__, b.__doc__
         else:
             def f(*args, _n=n):
                 return _one("fun", _n, *[_expr(a)._s for a in args])
