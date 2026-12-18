@@ -604,7 +604,7 @@ _R, _S = PolynomialRing(QQ, "x,y"), PolynomialRing(QQ, "y,x"); _a = _R.gen(0) * 
 assert _a == _b and hash(_a) == hash(_b) == hash(SR("x*y")) and len({_a, _b}) == 1  # R2-API-F1 (variable order)
 print("hash order ok")
 
-# Astra's review of the queued batches (6b1c710): equal number fields, exponent strings, Cartan symmetrizability, derivative counts
+# the correctness review of the queued batches (6b1c710): equal number fields, exponent strings, Cartan symmetrizability, derivative counts
 _z = polygen(QQ, "z"); _K1 = NumberField(_z * _z - 2, "a"); _K2 = NumberField(_z * _z - 2, "a")
 assert _K1 is _K2 and _K1.ideal(2) == _K2.ideal(2) and _K1(_K2.gen()) == _K1.gen()
 _F9 = GF(9, "a"); _g9 = _F9.gen(); assert _F9("a^(3)") == _F9("a^(2+1)") == _g9**3 and _F9("a^-1") == _F9("a^(-1)") == 1 / _g9
@@ -636,7 +636,7 @@ assert len(solve([_xs**2 + _Y**2 == 1, _Y == _xs], _xs, _Y)) == 2 and str(solve(
 assert str(solve(tan(_xs) == 1, _xs)) == "[x == pi*n1 + 1/4*pi for integer n1]"
 assert len(solve(diff(exp(_xs * _t) * (_xs - 1)**2, _xs) == 0, _xs)) == 2
 print("solve complaints ok")
-# Astra's review of b644b68 (SOLVE2-F1..F4)
+# the correctness review of b644b68 (SOLVE2-F1..F4)
 _a = SR.var("a")
 _ss = solve(sqrt(_xs) == _a * _xs - 2, _xs)
 assert len(_ss) == 2 and solve(sqrt(_xs) == -2, _xs) == []  # F1: the a == 0 candidate is gone
@@ -871,7 +871,7 @@ assert abs(float(_r64.subs(x0=1.3)) - float(_e64.subs(x0=1.3))) < 1e-12
 print("reduce_trig term bound ok")
 
 
-# PNG (daybreak2's limits review of sage-plot-png-mathtext): the native
+# PNG (the hardening review's limits review of sage-plot-png-mathtext): the native
 # decoder borrows the caller's bytes and refuses more than 256 MiB before
 # reading them; a figure's size and dpi are checked before any arithmetic
 import math
