@@ -1,0 +1,106 @@
+[
+  {
+    "name": "scipy.optimize.brentq",
+    "kind": "function",
+    "signature": "(f, a, b, args=(), xtol=2e-12, rtol=8.881784197001252e-16, maxiter=100, full_output=False, disp=True)",
+    "summary": "A root of f in [a, b], where f(a) and f(b) differ in sign, by Brent's method.",
+    "doc": "The root is within `xtol + rtol*|x|` of a sign change of f. Raises ValueError if f(a) and f(b) have the same sign or f gives NaN, and RuntimeError when maxiter iterations do not converge (with `disp=False` the estimate is returned and the RootResults says so). With `full_output=True`, returns `(x, RootResults)` with the iterations, function calls and a flag.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import brentq\nbrentq(lambda t: t**2 - 2, 0, 2)",
+        "expected": "1.4142135623731364\n"
+      },
+      {
+        "code": "from scipy.optimize import brentq\nbrentq(lambda t: t**2 - 2, 0, 1)",
+        "expected": "ValueError: f(a) and f(b) must have different signs\n"
+      }
+    ],
+    "differs": [
+      "Brent's method from Brent (1973), not SciPy's code: a root can differ from SciPy's in its last bits (within xtol + rtol*|x|), and then, rarely, the iteration count."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.optimize.brenth",
+      "scipy.optimize.bisect",
+      "scipy.optimize.ridder"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "root finding",
+      "optimization"
+    ]
+  },
+  {
+    "name": "scipy.optimize.brenth",
+    "kind": "function",
+    "signature": "(f, a, b, args=(), xtol=2e-12, rtol=8.881784197001252e-16, maxiter=100, full_output=False, disp=True)",
+    "summary": "A root of f in [a, b] by Brent's method with hyperbolic extrapolation.",
+    "doc": "As `brentq`, with the inverse quadratic step replaced by the zero of a rational interpolant.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import brenth\nbrenth(math.cos, 0, 3)",
+        "expected": "1.5707963267948966\n"
+      }
+    ],
+    "differs": [
+      "Written from the literature, not SciPy's code: a root can differ from SciPy's in its last bits (within xtol + rtol*|x|), and then, rarely, the iteration count."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.optimize.brentq"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "root finding",
+      "optimization"
+    ]
+  },
+  {
+    "name": "scipy.optimize.bisect",
+    "kind": "function",
+    "signature": "(f, a, b, args=(), xtol=2e-12, rtol=8.881784197001252e-16, maxiter=100, full_output=False, disp=True)",
+    "summary": "A root of f in [a, b], where f(a) and f(b) differ in sign, by bisection.",
+    "doc": "Errors and `full_output` as for `brentq`.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import bisect\nbisect(lambda t: t**2 - 2, 0, 2, xtol=1e-6)",
+        "expected": "1.4142141342163086\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.optimize.brentq"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "root finding",
+      "optimization"
+    ]
+  },
+  {
+    "name": "scipy.optimize.ridder",
+    "kind": "function",
+    "signature": "(f, a, b, args=(), xtol=2e-12, rtol=8.881784197001252e-16, maxiter=100, full_output=False, disp=True)",
+    "summary": "A root of f in [a, b], where f(a) and f(b) differ in sign, by Ridders' method.",
+    "doc": "Errors and `full_output` as for `brentq`.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import ridder\nridder(lambda x: x - 0.3, 0, 1)",
+        "expected": "0.3\n"
+      }
+    ],
+    "differs": [
+      "Ridders' method from the literature (1979), not SciPy's code: a root can differ from SciPy's in its last bits (within xtol + rtol*|x|), and then, rarely, the iteration count."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.optimize.brentq"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "root finding",
+      "optimization"
+    ]
+  }
+]

@@ -112,6 +112,17 @@ for name in ["str", "rolling", "cumsum", "mode", "map", "nlargest", "plot", "nun
 case("name.Index.sort_values", lambda: getattr(pd.Index([1]), "sort_values"))
 case("name.pd.unknown-is-AttributeError", lambda: getattr(pd, "no_such_name"))
 case("name.DataFrame.unknown-is-AttributeError", lambda: df.no_such_name)
+# (a column named as a pandas method outside the subset: the method's refusal, not the column)
+for name in ["where", "mask"]:
+    case("name.DataFrame.column-" + name, lambda name=name: getattr(pd.DataFrame({name: [-3]}), name))
+
+# clip's refusals: inplace, columns other than numbers, a bool bound (a 2-D one too), a frame bound of other labels
+case("clip.inplace", lambda: pd.Series([0, 5]).clip(1, inplace=True))
+case("clip.bool-column", lambda: pd.Series([True, False]).clip(1))
+case("clip.str-column", lambda: pd.DataFrame({"s": ["a"]}).clip("b"))
+case("clip.bool-bound", lambda: pd.Series([0, 5]).clip(True))
+case("clip.frame-other-labels", lambda: pd.DataFrame({"x": [0]}).clip(pd.DataFrame({"y": [1]})))
+case("clip.bool-2d-bound", lambda: pd.DataFrame({"a": [0]}).clip(np.array([[True]])))
 
 # Sorting and reshaping's refusals: forms of those methods outside the subset, and the dtypes they don't take yet
 su = pd.Series([1, 2]).astype("uint8")
@@ -121,7 +132,6 @@ case("cast.astype-float-below-int8", lambda: pd.Series([-200.0]).astype("int8"))
 case("cast.astype-float32-below-int32", lambda: pd.Series([-3e9], dtype="float32").astype("int32"))
 case("cast.astype-float-beyond-uint8", lambda: pd.Series([300.0]).astype("uint8"))
 case("d1.astype-errors", lambda: s.astype("float64", errors="ignore"))
-case("d1.small-int-from-values", lambda: pd.Series([1, 2], dtype="uint8"))
 case("d1.small-int-setitem", lambda: su.__setitem__(0, 5))
 case("d1.sort_values-key", lambda: s.sort_values(key=lambda v: v))
 case("d1.apply-func-name", lambda: s.apply("sum"))
@@ -197,13 +207,11 @@ case("arith.with-frame", lambda: s + df)
 case("arith.datetime", lambda: sdt - sdt)
 case("arith.level", lambda: s.add(s, level=0))
 case("arith.matmul", lambda: s @ s)
-case("arith.object-add", lambda: pd.Series([1, None], dtype=object) + 1)
-case("arith.object-radd", lambda: 1 + pd.Series([1, None], dtype=object))
-case("arith.object-str", lambda: pd.Series(["a", "b"], dtype=object) + "x")
-case("arith.object-nan", lambda: pd.Series([1, np.nan], dtype=object) + 1)
-case("arith.with-object-series", lambda: s + pd.Series([1, None], dtype=object))
+case("arith.object-numpy-zero-divisor", lambda: pd.Series([np.int8(2), np.uint8(3)]) // 0)
 case("arith.object-neg", lambda: -pd.Series([1, None], dtype=object))
-# (more than 16 repeated str labels out of order against an empty index: numpy's introsort orders their rows)
+# (more than 16 repeated str labels out of order against an empty index: numpy's introsort orders their rows;
+# not refused where only the join's labels count: a frame of those rows takes pandas' ValueError, a zero-column
+# frame the sorted labels)
 sl = pd.Series(np.arange(18.0), index=pd.Index(list("bdxdbcdbdddccxxdac"), dtype="str"))
 se = pd.Series([], dtype=float, index=pd.Index([], dtype="str"))
 case("arith.empty-repeated-unsorted", lambda: pd.Series([], dtype="float64") + pd.Series([1, 2, 3], index=[1, 0, 1]))
@@ -265,7 +273,13 @@ case("frame-arith.repeated-columns", lambda: pd.DataFrame([[1, 2]], columns=["a"
 case("frame-arith.level", lambda: df.add(1, level=0))
 case("frame-arith.3d", lambda: df + np.ones((2, 1, 1)))
 case("frame-arith.matmul", lambda: df @ df)
-case("frame-arith.object-row", lambda: pd.DataFrame({"a": [1], "b": [2]}) + [1, "x"])
+case("frame-arith.object-block-rpow-one", lambda: pd.DataFrame({"a": [None, 2], "b": [1, 3]}, dtype=object).rpow(1))
+case("frame-arith.object-block-pow-zero", lambda: pd.DataFrame({"a": [None, 2], "b": [np.nan, 3]}, dtype=object) ** 0)
+case("frame-arith.object-block-add", lambda: pd.DataFrame({"a": [None, 2], "b": [None, 3]}, dtype=object) + 1)
+case("frame-arith.object-block-frame", lambda: pd.DataFrame({"a": [1], "b": [None]}, dtype=object) + pd.DataFrame({"a": [1], "b": [1]}))
+case("frame-arith.object-block-row", lambda: pd.DataFrame({"a": [1], "b": [None]}, dtype=object) + pd.Series([1, 1], index=["a", "b"]))
+case("frame-arith.object-block-column", lambda: pd.DataFrame({"a": [1], "b": [None]}, dtype=object).add(pd.Series([1]), axis=0))
+case("frame-arith.object-block-object-row", lambda: pd.DataFrame({"a": [1], "b": [2]}) + pd.Series([1, None], index=["a", "b"], dtype=object))
 
 # parameters outside the subset
 case("param.Series.sum-min_count", lambda: s.sum(min_count=1))

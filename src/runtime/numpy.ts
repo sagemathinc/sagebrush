@@ -26,6 +26,7 @@ import * as FD from "./fdlibm";
 import { admitHeap, nativeHost } from "./heap";
 import * as CR from "./crmath";
 import * as RK from "./rk";
+import * as RKO from "./rkode";
 
 const { T, raise, tuple, typeName, NotImplemented } = Obj;
 
@@ -1181,6 +1182,15 @@ function toNum(v: any, dt?: DType): number {
     return v;
   }
   if (typeof v === "boolean") return +v;
+  // (a NumPy complex scalar into a float dtype: its real part, with NumPy's ComplexWarning for each value, as NumPy's
+  // cast of the scalar; a Python complex is refused below)
+  if (dt && dt.kind === "f" && v !== null && typeof v === "object" && (typeName(v) === "complex128" || typeName(v) === "complex64")) {
+    const c = v instanceof PyComplex ? v : v.$npscalar instanceof PyComplex ? v.$npscalar : Obj.unbox(v);
+    if (c instanceof PyComplex) {
+      warnComplexCast();
+      return c.re;
+    }
+  }
   if (typeof v === "bigint") {
     if (dt && dt.isInt) {
       cLongRange(dt, v);
@@ -8286,6 +8296,54 @@ newBuiltinModule("_numpy", (m) => {
     if (axis === null) return concat(arrs.map(ravel), 0);
     return concat(arrs, intNum(axis));
   });
+  // (lib/numpy's hstack (vert false) and vstack (vert true) with no dtype, when every item is a float64 operand that
+  // atleast_1d / atleast_2d and concatenate take as they are: an exact float64 ndarray (1-d for hstack; 1-d, as its
+  // (1, n) row, or 2-d for vstack) or an exact list or tuple of Python floats (for vstack also a list or tuple of such
+  // rows, of one length), every item's shape matching the first's but along the axis. The same concat of the same
+  // arrays as that general path, without its per-item Python calls (a delay-equation solver's history grown by one
+  // row each step, #12139); anything else null, for the general path, its conversions and its errors)
+  fn("_stack_f64", (tup: any, vert: any) => {
+    const tt = Array.isArray(tup) ? Obj.typeOf(tup) : null;
+    if ((tt !== T.list && tt !== T.tuple) || tup.length === 0) return null;
+    const arrs: NDArray[] = new Array(tup.length);
+    for (let i = 0; i < tup.length; i++) {
+      const x = tup[i];
+      let a: NDArray | null = null;
+      if (x instanceof NDArray) {
+        if (Obj.typeOf(x) !== A || x.dt !== D.float64) return null;
+        const nd = x.shape.length;
+        if (nd === 1) a = vert ? new NDArray(D.float64, x.data, [1, x.shape[0]], [x.shape[0] * x.strides[0], x.strides[0]], x.offset, x.base ?? x) : x;
+        else if (nd === 2 && vert === true) a = x;
+        else return null;
+      } else if (Array.isArray(x)) {
+        const r = flatFromPy(x, D.float64);
+        if (r !== null) a = vert ? new NDArray(D.float64, r.data, [1, r.shape[0]], [r.shape[0], 1]) : r;
+        else if (vert === true) {
+          // (rows: an exact list or tuple of exact lists or tuples of floats, all of one length)
+          const tx = Obj.typeOf(x);
+          if ((tx !== T.list && tx !== T.tuple) || x.length === 0) return null;
+          const rows: NDArray[] = [];
+          for (const row of x) {
+            const rr = flatFromPy(row, D.float64);
+            if (rr === null || rr.dt !== D.float64 || (rows.length > 0 && rr.shape[0] !== rows[0].shape[0])) return null;
+            rows.push(rr);
+          }
+          const m = rows[0].shape[0];
+          a = empty([x.length, m], D.float64);
+          for (let k = 0; k < rows.length; k++) (a.data as Float64Array).set(rows[k].data as Float64Array, k * m);
+        }
+        if (a === null || a.dt !== D.float64) return null;
+      } else return null;
+      arrs[i] = a;
+    }
+    // (the shapes as concatenate requires them, else the general path, which raises its error)
+    const s0 = arrs[0].shape;
+    for (let i = 1; i < arrs.length; i++) {
+      const s = arrs[i].shape;
+      if (s.length !== s0.length || (s.length === 2 && s[1] !== s0[1])) return null;
+    }
+    return concat(arrs, 0);
+  });
   fn("broadcast_to", (a: any, shape: any) => {
     // (NumPy's limits on the exact dimensions, with the dtype's own itemsize (a str array's 4 bytes a character),
     // before a dimension a double doesn't hold is refused)
@@ -8441,6 +8499,31 @@ newBuiltinModule("_numpy", (m) => {
     for (let i = 1, p = a.offset; i < n; i++, p += s) if (!(d[p + s] >= d[p])) return false;
     return true;
   });
+  // (lib/scipy's interp1d with copy=True and not assume_sorted, of exact float64 ndarrays x (1-d, n >= 1, ascending as
+  // ascending_f64 reads it) and y (an int axis in range, of length n): x's and y's copies, as np.array(copy=True)
+  // makes them, which are already C-ordered and writeable, so interp1d's sort and second copies are skipped, with
+  // the axis made non-negative and y's shape without it. ascending_f64's admission after the copies, as interp1d's
+  // order. Anything else null, before any allocation (the copies' admission is the general path's own, its
+  // MemoryError), for interp1d's general path and its errors; a delay-equation
+  // solver's history, rebuilt every step, #12139)
+  fn("interp1d_prep", (x: any, y: any, axis: any) => {
+    if (!(x instanceof NDArray) || !(y instanceof NDArray) || Obj.typeOf(x) !== A || Obj.typeOf(y) !== A) return null;
+    if (x.dt !== D.float64 || y.dt !== D.float64 || x.shape.length !== 1 || typeof axis !== "number" || !Number.isSafeInteger(axis)) return null;
+    const nd = y.shape.length, n = x.shape[0];
+    if (nd === 0 || axis < -nd || axis >= nd) return null;
+    const ax = axis < 0 ? axis + nd : axis;
+    if (n < 1 || y.shape[ax] !== n) return null;
+    // (the copies admitted before the scan, as the general path copies before it reads the order: an x too big to
+    // copy, a broadcast one, is its MemoryError at once, not a scan of every element)
+    admitArray(x.shape, D.float64);
+    admitArray(y.shape, D.float64);
+    const d = x.data, s = x.strides[0];
+    for (let i = 1, p = x.offset; i < n; i++, p += s) if (!(d[p + s] >= d[p])) return null;
+    const xc = copy(x), yc = copy(y);
+    if (n > 1) admitArray([n - 1], D.bool);
+    const extra = y.shape.slice(0, ax).concat(y.shape.slice(ax + 1));
+    return tuple([xc, yc, ax, tuple(extra)]);
+  });
   // (lib/scipy's integrators: what a right-hand side returned, when it is exactly a float64 ndarray of the state's n
   // values or a 0-d one, as the list of Python floats asarray, the broadcast of a 0-d one (odeint: its reshape, n = 1)
   // and tolist give; anything else null, for the general path's conversions and errors)
@@ -8455,46 +8538,66 @@ newBuiltinModule("_numpy", (m) => {
     for (let i = 0; i < n; i++) out[i] = pyPlain(D.float64, r.data, r.offset + i * s);
     return out;
   });
-  // np.interp of real values, period None (lib/numpy's, which checks the arguments: xs float64 of any shape; xp
-  // float64 and fp of a real dtype, both 1-d of one length n >= 1; lo and hi left and right, real or None).  xp and fp
-  // read in place through their strides (every real dtype's data holds its values as numbers), never copied, so that
-  // a call costs O(log n) and not O(n).  Each value as lib/numpy's Python loop: NaN for NaN, lo below xp[0], hi above
-  // xp[n-1], else j = bisect_right(xp, v) - 1 (its loop, so that an unsorted or NaN-holding xp gives the same knot),
-  // an exact knot or the last one fp[j], else _interp_part's arithmetic, operation for operation
+  // (scipy.integrate.ode's Runge-Kutta integrators, one integrate() call's solver work, native and bit-identical to
+  // lib/scipy/integrate.py's solver; rkode.ts, #12139)
+  RKO.bindRkOde(A, (n: number) => empty([n], D.float64));
+  fn("_rk_ode", RKO.rkOde);
+  fn("_ode_items", RKO.odeItems);
+  fn("_ode_same_items", RKO.odeSameItems);
+  // np.interp's arr_interp (lib/numpy's interp, which converts and checks the arguments as NumPy's: xs float64 of any
+  // shape; xp float64, fp float32 or float64, both 1-d of one length n; n >= 1 unless xs is empty; lo and hi the left
+  // and right fill values as floats, None for fp's ends).  xp and fp read in place through their strides, never
+  // copied, so that a call costs O(log n) per value.  The slopes precomputed where n <= the values' count, as NumPy's
+  // (the same quotients either way); a NaN value itself, its payload kept, as NumPy's dres[i] = x_val
   fn("interp_f64", (xs: any, xp: any, fp: any, lo: any, hi: any) => {
     const x = ascontig(xs as NDArray), a = xp as NDArray, f = fp as NDArray;
-    const xd = x.data as Float64Array, ad = a.data, fd = f.data;
-    const ao = a.offset, as = a.strides[0], fo = f.offset, fs = f.strides[0];
-    // (left and right None: fp[0] and fp[n-1], as the loop's; given, converted as its array(res, float64))
-    const n = a.shape[0];
-    const L = lo === null ? fd[fo] : toNum(lo, D.float64), H = hi === null ? fd[fo + (n - 1) * fs] : toNum(hi, D.float64);
+    interpAdmit(a, f);
+    const lenx = x.size, n = a.shape[0];
+    // (the output and, where they are precomputed, the slopes, admitted together before either is allocated)
+    admitWork(8 * lenx + (n > 1 && n <= lenx ? 8 * (n - 1) : 0), "interp");
     const out = empty(x.shape, D.float64);
-    const od = out.data as Float64Array;
-    const first = ad[ao], last = ad[ao + (n - 1) * as];
-    for (let i = 0; i < x.size; i++) {
+    if (lenx === 0) return out;
+    const xd = x.data as Float64Array, od = out.data as Float64Array, ad = a.data, fd = f.data;
+    const ao = a.offset, as = a.strides[0], fo = f.offset, fs = f.strides[0];
+    // (left and right None: fp's ends)
+    const L = lo === null ? fd[fo] : toNum(lo, D.float64), H = hi === null ? fd[fo + (n - 1) * fs] : toNum(hi, D.float64);
+    if (n === 1) {
+      // (one knot: no search, and a NaN value neither below nor above it, so fp[0])
+      const xv = ad[ao], fv = fd[fo];
+      for (let i = 0; i < lenx; i++) {
+        const v = xd[i];
+        od[i] = v < xv ? L : v > xv ? H : fv;
+      }
+      return out;
+    }
+    let slopes: Float64Array | null = null;
+    if (n <= lenx) {
+      slopes = new Float64Array(n - 1);
+      for (let k = 0; k < n - 1; k++) slopes[k] = (fd[fo + (k + 1) * fs] - fd[fo + k * fs]) / (ad[ao + (k + 1) * as] - ad[ao + k * as]);
+    }
+    let j = 0;
+    for (let i = 0; i < lenx; i++) {
       const v = xd[i];
-      if (v !== v) od[i] = NaN;
-      else if (v < first) od[i] = L;
-      else if (v > last) od[i] = H;
+      if (v !== v) {
+        od[i] = v;
+        continue;
+      }
+      j = interpSearch(v, ad, ao, as, n, j);
+      if (j === -1) od[i] = L;
+      else if (j === n) od[i] = H;
+      else if (j === n - 1) od[i] = fd[fo + j * fs];
       else {
-        let l = 0, h = n;
-        while (l < h) {
-          const m = l + Math.floor((h - l) / 2);
-          if (v < ad[ao + m * as]) h = m;
-          else l = m + 1;
-        }
-        const j = l - 1;
         const x0 = ad[ao + j * as], y0 = fd[fo + j * fs];
-        if (j >= n - 1 || v === x0) od[i] = y0;
+        // (an exact knot its own value: never through a slope that may not be finite)
+        if (x0 === v) od[i] = y0;
         else {
           const x1 = ad[ao + (j + 1) * as], y1 = fd[fo + (j + 1) * fs];
-          // (from the left knot, else, where that is NaN (an overflowing or infinite slope), from the right one,
-          // else, the two values equal, that value)
-          const slope = (y1 - y0) / (x1 - x0);
+          const slope = slopes !== null ? slopes[j] : (y1 - y0) / (x1 - x0);
+          // (NaN from the left knot: from the right one, else, the two values equal, that value)
           let r = slope * (v - x0) + y0;
           if (r !== r) {
             r = slope * (v - x1) + y1;
-            if (r !== r && y0 === y1) r = y0;
+            if (r !== r) r = y0 === y1 ? y0 : interpNaN(slope, v - x1, y1);
           }
           od[i] = r;
         }
@@ -8502,43 +8605,116 @@ newBuiltinModule("_numpy", (m) => {
     }
     return out;
   });
+  // np.interp's arr_interp_complex: as interp_f64, fp complex128 (its parts at 2p and 2p + 1), the fill values as
+  // their parts lr, li, hr, hi (each pair null for fp's end), each part's slope the parts' difference times the reciprocal
+  // of the knots' distance and each part's NaN retried on its own; a NaN value NaN + 0j with the value's payload
+  fn("interp_c128", (xs: any, xp: any, fp: any, lr: any, li: any, hr: any, hi: any) => {
+    const x = ascontig(xs as NDArray), a = xp as NDArray, f = fp as NDArray;
+    interpAdmit(a, f);
+    const lenx = x.size, n = a.shape[0];
+    // (the output and, where they are precomputed, the slopes' parts, admitted together before either is allocated)
+    admitWork(16 * lenx + (n > 1 && n <= lenx ? 16 * (n - 1) : 0), "interp");
+    const out = empty(x.shape, D.complex128);
+    if (lenx === 0) return out;
+    const xd = x.data as Float64Array, od = out.data as Float64Array, ad = a.data, fd = f.data;
+    const ao = a.offset, as = a.strides[0], fo = f.offset, fs = f.strides[0];
+    const e = 2 * (fo + (n - 1) * fs);
+    const Lr = lr === null ? fd[2 * fo] : toNum(lr, D.float64), Li = li === null ? fd[2 * fo + 1] : toNum(li, D.float64);
+    const Hr = hr === null ? fd[e] : toNum(hr, D.float64), Hi = hi === null ? fd[e + 1] : toNum(hi, D.float64);
+    if (n === 1) {
+      const xv = ad[ao], fr = fd[2 * fo], fi = fd[2 * fo + 1];
+      for (let i = 0; i < lenx; i++) {
+        const v = xd[i];
+        if (v < xv) (od[2 * i] = Lr), (od[2 * i + 1] = Li);
+        else if (v > xv) (od[2 * i] = Hr), (od[2 * i + 1] = Hi);
+        else (od[2 * i] = fr), (od[2 * i + 1] = fi);
+      }
+      return out;
+    }
+    let slopes: Float64Array | null = null;
+    if (n <= lenx) {
+      slopes = new Float64Array(2 * (n - 1));
+      for (let k = 0; k < n - 1; k++) {
+        const p = 2 * (fo + k * fs), q = 2 * (fo + (k + 1) * fs);
+        const inv = 1.0 / (ad[ao + (k + 1) * as] - ad[ao + k * as]);
+        slopes[2 * k] = (fd[q] - fd[p]) * inv;
+        slopes[2 * k + 1] = (fd[q + 1] - fd[p + 1]) * inv;
+      }
+    }
+    let j = 0;
+    for (let i = 0; i < lenx; i++) {
+      const v = xd[i];
+      if (v !== v) {
+        od[2 * i] = v;
+        od[2 * i + 1] = 0.0;
+        continue;
+      }
+      j = interpSearch(v, ad, ao, as, n, j);
+      if (j === -1) (od[2 * i] = Lr), (od[2 * i + 1] = Li);
+      else if (j === n) (od[2 * i] = Hr), (od[2 * i + 1] = Hi);
+      else {
+        const p = 2 * (fo + j * fs), x0 = ad[ao + j * as];
+        if (j === n - 1 || x0 === v) (od[2 * i] = fd[p]), (od[2 * i + 1] = fd[p + 1]);
+        else {
+          const q = 2 * (fo + (j + 1) * fs), x1 = ad[ao + (j + 1) * as];
+          let sr: number, si: number;
+          if (slopes !== null) (sr = slopes[2 * j]), (si = slopes[2 * j + 1]);
+          else {
+            const inv = 1.0 / (x1 - x0);
+            sr = (fd[q] - fd[p]) * inv;
+            si = (fd[q + 1] - fd[p + 1]) * inv;
+          }
+          let r = sr * (v - x0) + fd[p];
+          if (r !== r) {
+            r = sr * (v - x1) + fd[q];
+            if (r !== r) r = fd[p] === fd[q] ? fd[p] : interpNaN(nanMul(fd[q] - fd[p], 1.0 / (x1 - x0)), v - x1, fd[q]);
+          }
+          let m = si * (v - x0) + fd[p + 1];
+          if (m !== m) {
+            m = si * (v - x1) + fd[q + 1];
+            if (m !== m) m = fd[p + 1] === fd[q + 1] ? fd[p + 1] : interpNaN(nanMul(fd[q + 1] - fd[p + 1], 1.0 / (x1 - x0)), v - x1, fd[q + 1]);
+          }
+          od[2 * i] = r;
+          od[2 * i + 1] = m;
+        }
+      }
+    }
+    return out;
+  });
   // np.interp(x, xp, fp) of one Python float x, left, right and period None (lib/numpy's first check): its float64
-  // scalar, as interp_f64 of the 0-d array then r[()] give it; or null where lib/numpy would not take that path or
-  // would convert first: xp not exactly a float64 1-d ndarray, fp not exactly a real-float 1-d ndarray of the same
-  // length n, 0 < n < 2**31
+  // scalar, as interp_f64 of the 0-d array then r[()] give it (one value: the search's guess 0, no slopes); or null
+  // where lib/numpy would not take that path or would convert first: xp not exactly a float64 1-d ndarray, fp not
+  // exactly a float32 or float64 1-d ndarray of the same length n, 0 < n < 2**31
   fn("interp_float", (x: any, xp: any, fp: any) => {
     let v: number;
     if (typeof x === "number" && !Number.isInteger(x)) v = x;
     else if (x instanceof Obj.FloatBox && Obj.typeOf(x) === T.float) v = x.v;
     else return null;
     if (!(xp instanceof NDArray) || Obj.typeOf(xp) !== A || xp.dt !== D.float64 || xp.shape.length !== 1) return null;
-    if (!(fp instanceof NDArray) || Obj.typeOf(fp) !== A || fp.dt.kind !== "f" || fp.dt.cplx || fp.shape.length !== 1) return null;
+    if (!(fp instanceof NDArray) || Obj.typeOf(fp) !== A || !(fp.dt === D.float64 || fp.dt === D.float32) || fp.shape.length !== 1) return null;
     const n = xp.shape[0];
     if (n === 0 || fp.shape[0] !== n || n >= 2 ** 31) return null;
+    interpAdmit(xp, fp);
     const ad = xp.data, fd = fp.data, ao = xp.offset, as = xp.strides[0], fo = fp.offset, fs = fp.strides[0];
-    const first = ad[ao], last = ad[ao + (n - 1) * as];
-    // (interp_f64's steps for one value, lo and hi fp's ends)
+    // (interp_f64's steps for one value, the fill values fp's ends)
     let r: number;
-    if (v !== v) r = NaN;
-    else if (v < first) r = fd[fo];
-    else if (v > last) r = fd[fo + (n - 1) * fs];
+    if (n === 1) r = fd[fo];
+    else if (v !== v) r = v;
     else {
-      let l = 0, h = n;
-      while (l < h) {
-        const m = l + Math.floor((h - l) / 2);
-        if (v < ad[ao + m * as]) h = m;
-        else l = m + 1;
-      }
-      const j = l - 1;
-      const x0 = ad[ao + j * as], y0 = fd[fo + j * fs];
-      if (j >= n - 1 || v === x0) r = y0;
+      const j = interpSearch(v, ad, ao, as, n, 0);
+      if (j === -1) r = fd[fo];
+      else if (j >= n - 1) r = fd[fo + (n - 1) * fs];
       else {
-        const x1 = ad[ao + (j + 1) * as], y1 = fd[fo + (j + 1) * fs];
-        const slope = (y1 - y0) / (x1 - x0);
-        r = slope * (v - x0) + y0;
-        if (r !== r) {
-          r = slope * (v - x1) + y1;
-          if (r !== r && y0 === y1) r = y0;
+        const x0 = ad[ao + j * as], y0 = fd[fo + j * fs];
+        if (x0 === v) r = y0;
+        else {
+          const x1 = ad[ao + (j + 1) * as], y1 = fd[fo + (j + 1) * fs];
+          const slope = (y1 - y0) / (x1 - x0);
+          r = slope * (v - x0) + y0;
+          if (r !== r) {
+            r = slope * (v - x1) + y1;
+            if (r !== r) r = y0 === y1 ? y0 : interpNaN(slope, v - x1, y1);
+          }
         }
       }
     }
@@ -8559,9 +8735,9 @@ newBuiltinModule("_numpy", (m) => {
   // extrapolates, else be its bounds_error and below and above its fill values.  Each point as the Python loop's:
   // bisect_left over x, the interval clipped to the inner ones, its weights a and b and the row a * y[hi] + b * y[lo];
   // then the fills, above before below.  The rows, a new C-order (k, ncols) float64 array; null wherever the loop
-  // returns None (a zero-width interval, a NaN in any row, be not a bool or true with a point out of range, a fill
-  // not exactly a float64 1-d ndarray of 1 or ncols values) or would not run (x or y not exactly float64 ndarrays of
-  // those shapes, a point not a float).
+  // returns None (a zero-width interval, an overflowing subtraction, a NaN in any row, be not a bool or true with a
+  // point out of range, a fill not exactly a float64 1-d ndarray of 1 or ncols values) or would not run (x or y not
+  // exactly float64 ndarrays of those shapes, a point not a float).
   fn("interp1d_linear_rows", (vs: any, xp: any, yp: any, ext: any, be: any, below: any, above: any) => {
     if (!(xp instanceof NDArray && Obj.typeOf(xp) === A && xp.dt === D.float64 && xp.shape.length === 1)) return null;
     if (!(yp instanceof NDArray && Obj.typeOf(yp) === A && yp.dt === D.float64 && yp.shape.length === 2)) return null;
@@ -8593,9 +8769,15 @@ newBuiltinModule("_numpy", (m) => {
       }
       const hi = Math.min(Math.max(l, 1), n - 1), lo = hi - 1;
       const xlo = ad[ao + lo * as], xhi = ad[ao + hi * as];
-      const dx = xhi - xlo;
+      const dx = xhi - xlo, d = v - xlo, e = xhi - v;
       if (dx === 0) return null;
-      const a = (v - xlo) / dx, b = (xhi - v) / dx;
+      // (an overflowing subtraction, an infinite difference of finite values, SciPy's x_hi - x_lo, x_new - x_lo or
+      // x_hi - x_new: _call_linear's to report by the over mode)
+      const fx = Number.isFinite(xlo), fh = Number.isFinite(xhi), fv = Number.isFinite(v);
+      if ((fh && fx && !Number.isFinite(dx)) || (fv && fx && !Number.isFinite(d)) || (fh && fv && !Number.isFinite(e))) {
+        return null;
+      }
+      const a = d / dx, b = e / dx;
       for (let c = 0; c < ncols; c++) {
         const r = a * yd[yo + hi * rs + c * cs] + b * yd[yo + lo * rs + c * cs];
         if (r !== r) return null;
@@ -8651,31 +8833,32 @@ newBuiltinModule("_numpy", (m) => {
     }
     const out = empty([k, 1], D.float64);
     const od = out.data as Float64Array;
+    let j = 0;
     for (let i = 0; i < k; i++) {
       const v = pts[i];
       let r: number;
-      if (fills && v > last) r = hi;
-      else if (fills && v < first) r = lo;
-      else if (v !== v) r = NaN;
-      else if (v < first) r = fd[fo];
-      else if (v > last) r = fd[fo + (n - 1) * fs];
+      // (a filled point's search still run, as np.interp's runs for every point before the fills: its index, n above
+      // and -1 below, the next point's guess)
+      if (fills && v > last) (r = hi), (j = n);
+      else if (fills && v < first) (r = lo), (j = -1);
+      // (np.interp's steps, as interp_f64's: a NaN point itself, its payload kept; the search with the previous
+      // point's index as the guess)
+      else if (v !== v) r = v;
       else {
-        let l = 0, h = n;
-        while (l < h) {
-          const m = l + Math.floor((h - l) / 2);
-          if (v < ad[ao + m * as]) h = m;
-          else l = m + 1;
-        }
-        const j = l - 1;
-        const x0 = ad[ao + j * as], y0 = fd[fo + j * fs];
-        if (j >= n - 1 || v === x0) r = y0;
+        j = interpSearch(v, ad, ao, as, n, j);
+        if (j === -1) r = fd[fo];
+        else if (j >= n - 1) r = fd[fo + (n - 1) * fs];
         else {
-          const x1 = ad[ao + (j + 1) * as], y1 = fd[fo + (j + 1) * fs];
-          const slope = (y1 - y0) / (x1 - x0);
-          r = slope * (v - x0) + y0;
-          if (r !== r) {
-            r = slope * (v - x1) + y1;
-            if (r !== r && y0 === y1) r = y0;
+          const x0 = ad[ao + j * as], y0 = fd[fo + j * fs];
+          if (v === x0) r = y0;
+          else {
+            const x1 = ad[ao + (j + 1) * as], y1 = fd[fo + (j + 1) * fs];
+            const slope = (y1 - y0) / (x1 - x0);
+            r = slope * (v - x0) + y0;
+            if (r !== r) {
+              r = slope * (v - x1) + y1;
+              if (r !== r) r = y0 === y1 ? y0 : interpNaN(slope, v - x1, y1);
+            }
           }
         }
       }
@@ -8824,4 +9007,59 @@ function concat(arrs: NDArray[], axis: number): NDArray {
     at += a.shape[ax];
   }
   return out;
+}
+
+// np.interp's compiled loops, NumPy's arr_interp and arr_interp_complex with their binary_search_with_guess
+// (numpy/_core/src/multiarray/compiled_base.c, NumPy 2.5.1, BSD-3-Clause), step for step, so that an unsorted or
+// NaN-holding xp gives NumPy's knot: the search the index i with d[i] <= key < d[i + 1] (-1 below d[0], len above
+// d[len - 1]), a linear scan for len <= 4, else the previous value's index tried first (it and its neighbours, then
+// 8 either side), then bisection; d read as d[o + i * s]
+function interpSearch(key: number, d: any, o: number, s: number, len: number, guess: number): number {
+  let lo = 0, hi = len;
+  if (key > d[o + (len - 1) * s]) return len;
+  if (key < d[o]) return -1;
+  if (len <= 4) {
+    let i = 1;
+    while (i < len && key >= d[o + i * s]) i++;
+    return i - 1;
+  }
+  if (guess > len - 3) guess = len - 3;
+  if (guess < 1) guess = 1;
+  if (key < d[o + guess * s]) {
+    // (NumPy's comparisons as they are, never inverted: a NaN compares false either way)
+    if (!(key < d[o + (guess - 1) * s])) return guess - 1;
+    hi = guess - 1;
+    if (guess > 8 && key >= d[o + (guess - 8) * s]) lo = guess - 8;
+  } else {
+    if (key < d[o + (guess + 1) * s]) return guess;
+    if (key < d[o + (guess + 2) * s]) return guess + 1;
+    lo = guess + 2;
+    if (guess < len - 8 - 1 && key < d[o + (guess + 8) * s]) hi = guess + 8;
+  }
+  while (lo < hi) {
+    const mid = lo + Math.floor((hi - lo) / 2);
+    if (key >= d[o + mid * s]) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo - 1;
+}
+// (a final NaN's bits as NumPy 2.5.1's compiled loops give them on x86-64, where an operation on a NaN gives that
+// NaN, its first operand's where both are, else the default NaN: the product computed as (x - xp[j + 1]) * slope
+// and the sum as that product + fp[j + 1], a complex part's slope as its difference * the reciprocal, as measured
+// against NumPy over every sign of NaN; the JIT may swap a product's or a sum's operands, so such a NaN is rebuilt
+// here in that order)
+function nanMul(a: number, b: number): number {
+  return a !== a ? a : b !== b ? b : a * b;
+}
+function interpNaN(slope: number, t: number, y: number): number {
+  const m = nanMul(t, slope);
+  return m !== m ? m : y !== y ? y : m + y;
+}
+// (NumPy's contiguous float64 (complex128) copies of xp and fp, where they are not that already: admitted as their
+// allocation would be (a broadcast view of more values than the limits allow refused as NumPy's MemoryError), then
+// read in place, every value as the copy holds it)
+function interpAdmit(a: NDArray, f: NDArray): void {
+  const n = a.shape[0], fdt = f.dt.cplx ? D.complex128 : D.float64;
+  if (a.dt !== D.float64 || (n > 1 && a.strides[0] !== 1)) admitArray([n], D.float64);
+  if (f.dt !== fdt || (n > 1 && f.strides[0] !== 1)) admitArray([n], fdt);
 }

@@ -61,6 +61,9 @@ export type BrowserHost = {
    * LaTeX editor, on the notebook page's /?tex=); true if it took the file. (The notebook page's own hook, __sbTex,
    * is web/latex/boot.ts's.) */
   openFile?(e: Entry, tab: boolean, anyText?: boolean): boolean;
+  /** openFile is asked first, before the LaTeX and code editors' own hooks (the agents page: a file opens beside the
+   *  chat rather than on its own page, and the hooks take only what openFile declines). */
+  openFileFirst?: boolean;
   /** New ▸ LaTeX document, in `folder` (the page's LaTeX editor: web/latex/boot.ts); none: not offered (U0). */
   newLatex?(folder: string): void;
   /** New ▸ From an example… (the page's examples); none: not offered (U0). */
@@ -575,6 +578,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       // (a .tex file: the LaTeX editor, in a build with it and when it is on; web/latex/boot.ts)
       // (both editors open this browser's workspace files: not a project's, whose file the page's own hook, openFile,
       //  takes if it can)
+      if (host.openFileFirst && e.kind === "file" && host.openFile?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
       if (typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && ws && e.kind === "file" && (globalThis as any).__sbTex?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
       // (a code or text file: the code page, where the notebook page has installed it; web/code/boot.ts)
       if (ws && e.kind === "file" && (globalThis as any).__sbCode?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
