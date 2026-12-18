@@ -36,7 +36,8 @@ and runs on a runtime library with MATLAB's semantics:
     `'omitnan'`, filled NaNs are left out). For a vector and no `dim`,
     quantile and prctile return `p`'s orientation ("the same length as
     p"; only generated code follows the data's);
-  - **lib/_matlab_ode.py**: odeset, odeget, ode45, ode23 and deval:
+  - **lib/_matlab_ode.py** (lazy, its own chunk matlab-ode: stubs in lib/_matlab.py
+    import it on the first call): odeset, odeget, ode45, ode23 and deval:
     the Dormand-Prince (1980) and Bogacki-Shampine (1989) pairs, with
     Shampine's (1986) interpolant for ode45 and cubic Hermite
     interpolation for ode23; the step size control is SciPy's (BSD, from
