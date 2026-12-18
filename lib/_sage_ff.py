@@ -21,6 +21,7 @@ import random as _random
 import collections as _collections
 from fractions import Fraction as _F
 import sys as _sys
+import struct as _struct
 
 
 def _inexact_polynomial(x):
@@ -1374,7 +1375,7 @@ _SBW1_LE = _sys.byteorder == "little"
 def _sbw1_u641(words):
     """A U641 payload of an array('Q'), with its u32 length prefix."""
     n = len(words)
-    return b"".join(((12 + 8 * n).to_bytes(4, "little"), b"U641", n.to_bytes(8, "little"), words.tobytes()))
+    return _struct.pack("<I4sQ", 12 + 8 * n, b"U641", n) + words.tobytes()
 
 
 def _sbw1_reply(r):
@@ -1383,6 +1384,30 @@ def _sbw1_reply(r):
     Every field is checked against the bytes present, each result must be
     exactly its declared words, and nothing may follow the last result: a
     truncated or padded reply is an error, never a value."""
+    # (the common case, a well-formed ok reply, read with one unpack per
+    # result; anything else, an error record or a reply that fails any of
+    # the same checks, goes to _sbw1_parse, which raises as before)
+    n = len(r)
+    if n >= 10 and r[:6] == b"SBW1ok":
+        # (the payloads are read through a view: no copy of the reply's words
+        # before the array's own)
+        mv = memoryview(r)
+        count = int.from_bytes(r[6:10], "little")
+        if count <= 8:
+            out, i = [], 10
+            for _ in range(count):
+                if i + 16 > n:
+                    break
+                m, tag, words = _struct.unpack_from("<I4sQ", r, i)
+                if tag != b"U641" or m != 12 + 8 * words or i + 4 + m > n:
+                    break
+                a = _array.array("Q")
+                a.frombytes(mv[i + 16:i + 4 + m])
+                out.append(a)
+                i += 4 + m
+            else:
+                if i == n:
+                    return out
     return _sbw1_parse(r, raising=True)[1]
 
 
@@ -1434,6 +1459,9 @@ def _sbw1_parse(r, raising=False):
     return None, out
 
 
+_SBW1_HEAD = {}
+
+
 def _engine_bin(op, p, *polys):
     """The engine's binary op on polynomials over GF(p) (Polynomial_ff,
     nonzero): its results as arrays('Q') of words, or None when the engine
@@ -1441,12 +1469,61 @@ def _engine_bin(op, p, *polys):
     if not _SBW1_LE:
         return None
     from _sagebrush_lib._engine import call_bin
-    o = op.encode()
-    parts = [b"SBW1", len(o).to_bytes(4, "little"), o, (1 + len(polys)).to_bytes(4, "little"),
-             _sbw1_u641(_array.array("Q", (p,)))]
-    parts.extend(_sbw1_u641(_words(f)) for f in polys)
+    # (the header, the op's name, the argument count and the scalar p are the
+    # same for every call of an op over one field: made once)
+    # (keyed by op, then the argument count, then p: nested dicts of str and
+    # int keys, each level exact, so no two requests share an entry; a tuple
+    # key's hash costs more than the rest of the request)
+    by_count = _SBW1_HEAD.get(op)
+    if by_count is None:
+        by_count = _SBW1_HEAD[op] = {}
+    by_p = by_count.get(len(polys))
+    if by_p is None:
+        by_p = by_count[len(polys)] = {}
+    head = by_p.get(p)
+    if head is None:
+        o = op.encode()
+        head = b"".join([b"SBW1", len(o).to_bytes(4, "little"), o, (1 + len(polys)).to_bytes(4, "little"),
+                         _sbw1_u641(_array.array("Q", (p,)))])
+        if len(by_p) < 64:
+            by_p[p] = head
+    parts = [head]
+    for f in polys:
+        parts.append(_sbw1_u641(_words(f)))
     r = call_bin(b"".join(parts))
     return None if r is None else _sbw1_reply(r)
+
+
+# engine/web bin_ops.rs caps of the composite ops (longer inputs keep the
+# Python paths)
+_ENGINE_POWMOD_MAX_LEN = 1 << 14
+_ENGINE_POWMOD_MAX_EXP = 64
+_ENGINE_IRRED_MAX_LEN = 1 << 12
+
+
+def _engine_bin_op(op, p, *args):
+    """The engine's binary op over GF(p) on polynomials (Polynomial_ff,
+    nonzero) or raw word arrays (array('Q')): its results as arrays('Q'), or
+    None when the engine lacks it: no binary entry point, or an engine
+    older than the op, whose reply is the wire's unknown-op error (code 3).
+    Any other error record raises as _sbw1_reply's do."""
+    if not _SBW1_LE:
+        return None
+    from _sagebrush_lib._engine import call_bin
+    o = op.encode()
+    parts = [b"SBW1", len(o).to_bytes(4, "little"), o, (1 + len(args)).to_bytes(4, "little"),
+             _sbw1_u641(_array.array("Q", (p,)))]
+    for a in args:
+        parts.append(_sbw1_u641(a if isinstance(a, _array.array) else _words(a)))
+    r = call_bin(b"".join(parts))
+    if r is None:
+        return None
+    err, out = _sbw1_parse(r)
+    if err is None:
+        return out
+    if err[0] == 3:
+        return None
+    raise (RuntimeError if err[0] == 8 else ValueError)(err[2])
 
 
 def _words(f):
@@ -4823,6 +4900,22 @@ class Polynomial_ff:
         if mod is not None:
             mod = self._coerce(mod)
             b = b % mod
+            # in Rust (engine/web nmod_poly_powmod: one call for the whole
+            # power) over a prime field within its caps; an engine without the
+            # op, e = 0, a constant modulus or b = 0 keep the loop below
+            B = self._ring._base
+            p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
+            lf, lb = _flen(mod), _flen(b)
+            if p and e > 0 and lb and 2 <= lf <= _ENGINE_POWMOD_MAX_LEN and lb <= _ENGINE_POWMOD_MAX_LEN \
+                    and e.bit_length() <= 64 * _ENGINE_POWMOD_MAX_EXP:
+                ew = _array.array("Q")
+                t = e
+                while t:
+                    ew.append(t & 0xFFFFFFFFFFFFFFFF)
+                    t >>= 64
+                w = _engine_bin_op("nmod_poly_powmod", p, b, ew, mod)
+                if w is not None:
+                    return _from_words(self._ring, w[0])
         while e:
             if e & 1:
                 r = r * b
@@ -5654,6 +5747,14 @@ class Polynomial_ff:
             return False
         if n == 1:
             return True
+        # in Rust (engine/web nmod_poly_is_irreducible: Rabin's test in one
+        # call) over a prime field within its cap; an engine without the op
+        # keeps the Ben-Or loop below
+        p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
+        if p and _flen(self) <= _ENGINE_IRRED_MAX_LEN:
+            w = _engine_bin_op("nmod_poly_is_irreducible", p, self)
+            if w is not None:
+                return bool(w[0][0])
         f = self.monic()
         q = int(self._ring._base.order())
         x = self._ring.gen()

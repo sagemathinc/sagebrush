@@ -14752,6 +14752,27 @@ def _lazy_builtin(module, name):
     return Builtin(g, name)
 
 
+_LAZY_FAMILIES = {}
+
+
+def _lazy_family(module, names):
+    """the built-ins of a family moved out of MATLAB mode's start into a lazy chunk (matlab.pre audit): stubs that
+    import it on the first call; its names are kept so that, loaded after a sparse matrix has activated the
+    expanding wrappers, it is wrapped as the start's built-ins are (_lazy_loaded)"""
+    _LAZY_FAMILIES[module] = tuple(names)
+    for n in names:
+        b = _B[n] = _lazy_builtin(module, n)
+        b.f._lazy_family = True  # left unwrapped by _matlab_sparse.activate(): _lazy_loaded wraps the real one
+
+
+def _lazy_loaded(module):
+    """called at the end of a lazy family's module: its real built-ins wrapped as the start's are, if sparse
+    matrices are already active (else activate() will wrap them with the rest)"""
+    sp = _sys.modules.get("_matlab_sparse")
+    if sp is not None:
+        sp.late(_LAZY_FAMILIES.get(module, ()))
+
+
 # (lib/_matlab_files.py, the search path's built-ins: in the lazy matlab-more chunk too)
 for _n in ("addpath", "rmpath", "genpath", "path", "pkg", "import"):
     _B[_n] = _lazy_builtin("_matlab_files", _n)
@@ -14992,17 +15013,17 @@ import _matlab_sparse as _sp  # noqa: E402  (it registers its built-ins)
 import _matlab_numeric  # noqa: E402,F401  (more numerical built-ins)
 # (lib/_matlab_data.py, data analysis and signal functions: lazy, its own chunk matlab-data (web/lib-chunks.mts),
 # imported by the first call of one of its built-ins; design/matlab.md, one lazy group per family)
-for _n in ("filter", "conv2", "filter2", "gradient", "del2", "detrend", "cov", "corrcoef", "prctile", "quantile",
+_lazy_family("_matlab_data", ("filter", "conv2", "filter2", "gradient", "del2", "detrend", "cov", "corrcoef", "prctile", "quantile",
            "normalize", "rescale", "zscore", "smoothdata", "fillmissing", "rmmissing", "curl", "divergence",
            "writematrix", "movsum", "movmean", "movprod", "movmax", "movmin", "movmedian", "movvar", "movstd",
-           "maxk", "mink"):
-    _B[_n] = _lazy_builtin("_matlab_data", _n)
-import _matlab_ode  # noqa: E402,F401  (odeset, odeget, ode45, ode23, deval)
+           "maxk", "mink"))
+# (lib/_matlab_ode.py, odeset, odeget, ode45, ode23 and deval: lazy, its own chunk matlab-ode (web/lib-chunks.mts))
+_lazy_family("_matlab_ode", ("deval", "ode23", "ode45", "odeget", "odeset"))
 # (lib/_matlab_funfun.py, the function functions, optimization options and solvers: lazy, its own chunk
 # matlab-funfun (web/lib-chunks.mts), imported by the first call of one of its built-ins)
-for _n in ("fminbnd", "fminsearch", "fzero", "integral", "integral2", "integral3", "lsqnonneg", "optimget",
-           "optimset", "quad", "quadgk"):
-    _B[_n] = _lazy_builtin("_matlab_funfun", _n)
-import _matlab_eigs  # noqa: E402,F401  (eigs)
+_lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "integral2", "integral3", "lsqnonneg", "optimget",
+           "optimset", "quad", "quadgk"))
+# (lib/_matlab_eigs.py, eigs: lazy, its own chunk matlab-eigs (web/lib-chunks.mts), imported by its first call)
+_lazy_family("_matlab_eigs", ("eigs",))
 import _matlab_special  # noqa: E402,F401  (special functions)
 import _matlab_more  # noqa: E402,F401  (split, replace, dec2bin and the others, sub2ind, ind2sub, mat2cell)

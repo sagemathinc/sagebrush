@@ -974,7 +974,8 @@ def ring_names(names, n=None):
         sage: _sage_poly.ring_names('x,y'), _sage_poly.ring_names(('t',)), _sage_poly.ring_names('x', 2)  # sagebrush only
         (['x', 'y'], ['t'], ['x0', 'x1'])
     """
-    import _sage_mpoly
+    if n is not None:
+        import _sage_mpoly
     if isinstance(names, (list, tuple)):
         out = [str(t) for t in names]
         if n is not None:
@@ -1042,7 +1043,6 @@ def PolynomialRing(base, *args, **kwds):
         sage: PolynomialRing(QQ, 3, 'x'), PolynomialRing(QQ, 'a,b')
         (Multivariate Polynomial Ring in x0, x1, x2 over Rational Field, Multivariate Polynomial Ring in a, b over Rational Field)
     """
-    import _sage_ff
     internal = kwds.pop("_internal", False)
     n = None
     names = kwds.get("names", kwds.get("name"))
@@ -1069,6 +1069,14 @@ def PolynomialRing(base, *args, **kwds):
         ring_names(names)
     names = str(names).strip()
     _check_implementation(base, kwds.get("implementation"), kwds.get("sparse"))
+    # A rational Hecke polynomial, for example, needs none of the
+    # other coefficient rings. Keep their modules lazy.
+    if base is ZZ or base is QQ:
+        key = (base._name, names)
+        if key not in _RINGS:
+            _RINGS[key] = PolynomialRing_(base, names)
+        return _RINGS[key]
+    import _sage_ff
     if _sage_ff._is_ff_base(base):
         # (an internal ring, _t, is built without the user-name check)
         return _sage_ff.PolynomialRing_ff(base, names) if internal else _sage_ff._poly_ring_from_names(base, names)
@@ -1081,12 +1089,7 @@ def PolynomialRing(base, *args, **kwds):
     import _sage_rpoly
     if _sage_rpoly.is_inexact_field(base):
         return _sage_rpoly.PolynomialRing_inexact(base, names)
-    if base is not ZZ and base is not QQ:
-        raise NotImplementedError("polynomial rings over %r are not available in sagebrush yet" % (base,))
-    key = (base._name, names)
-    if key not in _RINGS:
-        _RINGS[key] = PolynomialRing_(base, names)
-    return _RINGS[key]
+    raise NotImplementedError("polynomial rings over %r are not available in sagebrush yet" % (base,))
 
 
 def polygen(base=None, name="x"):
@@ -1993,6 +1996,145 @@ class Polynomial:
         """
         return (self * other).quo_rem(self.gcd(other))[0]
 
+    def xgcd(self, other):
+        """(g, s, t) with g = s*self + t*other: g the monic gcd, and s, t the
+        cofactors of least degree (deg s < deg other - deg g, deg t <
+        deg self - deg g), the unique pair, as Sage's over QQ.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]
+            sage: xgcd(x^2 + 1, x^3)
+            (1, -x^2 + 1, x)
+            sage: (x^4 - 1).xgcd(x^6 - 1), xgcd(R(0), x + 1), xgcd(R(0), R(0))
+            ((x^2 - 1, -x^2, 1), (x + 1, 0, 1), (0, 0, 0))
+
+        Over ZZ, Sage's cofactors come from the resultant, not the gcd over
+        QQ; those aren't available yet::
+
+            sage: S.<y> = ZZ[]
+            sage: try:  # sagebrush only
+            ....:     xgcd(y^2 + 1, 3*y)
+            ....: except NotImplementedError as e:
+            ....:     print(e)
+            xgcd of polynomials over Integer Ring is not available in sagebrush yet
+        """
+        o = self._coerce(other)
+        if o is None:
+            raise TypeError("unsupported operand for xgcd")
+        if self._ring._base is not QQ and o._ring._base is not QQ:
+            raise NotImplementedError("xgcd of polynomials over %s is not available in sagebrush yet" % (self._ring._base,))
+        R = self._qq_ring()
+        a, b = R(self._c), R(o._c)
+        zero, one = R(0), R(1)
+        if not a._c and not b._c:
+            return zero, zero, zero
+        # (the extended Euclidean algorithm over QQ, then the cofactors made
+        # unique: s reduced mod b/g, t = (g - s*a)/b)
+        r0, r1, s0, s1 = a, b, one, zero
+        while r1._c:
+            q, r = r0.quo_rem(r1)
+            r0, r1 = r1, r
+            s0, s1 = s1, s0 - q * s1
+        lc = r0.leading_coefficient()
+        g, s = r0 * (1 / _F(lc)), s0 * (1 / _F(lc))
+        if b._c:
+            bg = b.quo_rem(g)[0]
+            s = s.quo_rem(bg)[1]
+            t = (g - s * a).quo_rem(b)[0]
+        else:
+            t = zero
+        return g, s, t
+
+    def reverse(self, degree=None):
+        """The polynomial with its coefficients reversed: x^d * f(1/x), d the
+        degree (or `degree`, the terms past it dropped).
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]
+            sage: (x^3 + 2*x + 5).reverse(), (x^3 + 2*x + 5).reverse(5), (x^3 + 2*x + 5).reverse(1)
+            (5*x^3 + 2*x^2 + 1, 5*x^5 + 2*x^4 + x^2, 5*x + 2)
+        """
+        c = list(self._c)
+        if degree is not None:
+            # (as Sage's: over ZZ a nonnegative integer; over QQ anything int() takes, truncated, -1 the zero polynomial)
+            if self._ring._base is ZZ:
+                if isinstance(degree, str) or _F(degree).denominator != 1 or degree < 0:
+                    raise ValueError("degree argument must be a nonnegative integer, got %s" % (degree,))
+                d = int(degree)
+            else:
+                if isinstance(degree, str):
+                    raise ValueError("degree must be convertible to long")
+                d = int(degree)
+                if d == -1:
+                    return Polynomial(self._ring, [])
+                if d < 0:
+                    raise OverflowError("can't convert negative value to unsigned long")
+            _admit_terms(d + 1, "Reversing a polynomial to degree %d" % d)
+            c = (c + [0] * (d + 1 - len(c)))[:d + 1]
+        return Polynomial(self._ring, c[::-1])
+
+    def truncate(self, n):
+        """The terms of degree below n.
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]
+            sage: (x^6 + 4*x^4 - x^2 + 9).truncate(3), (x^2 + 1).truncate(0)
+            (-x^2 + 9, 0)
+        """
+        if isinstance(n, str):
+            raise TypeError("an integer is required")
+        return Polynomial(self._ring, self._c[:max(int(n), 0)])
+
+    def shift(self, n):
+        """self times x^n; for n < 0 the terms of degree -n and up, divided by
+        x^-n (the others dropped).
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]
+            sage: (x^2 + 1).shift(3), (x^5 + x^3 + x).shift(-2), (x^2 + 1).shift(-5)
+            (x^5 + x^3, x^3 + x, 0)
+            sage: (x^2 + 1) << 2, (x^5 + x^3 + x) >> 2
+            (x^4 + x^2, x^3 + x)
+        """
+        import operator
+        try:
+            # (an integer only, as Sage's: shift(3/2), shift(2.0) and shift('2') are refused)
+            n = operator.index(n)
+        except TypeError:
+            raise TypeError("the shift must be an integer, not %r" % (n,)) from None
+        if n >= 0:
+            if not self._c:
+                return Polynomial(self._ring, [])
+            _admit_terms(len(self._c) + n, "Shifting a polynomial of degree %d by %d" % (len(self._c) - 1, n))
+            return Polynomial(self._ring, [0] * n + self._c)
+        return Polynomial(self._ring, self._c[-n:])
+
+    def __lshift__(self, n):
+        return self.shift(n)
+
+    def __rshift__(self, n):
+        # (Sage's >> takes what int() takes: y >> 2.0 is y >> 2)
+        return self.shift(-int(n))
+
+    def change_variable_name(self, var):
+        """The same polynomial in a ring with the variable named var.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]
+            sage: f = (x^2 + 1).change_variable_name('z'); f, f.parent()
+            (z^2 + 1, Univariate Polynomial Ring in z over Rational Field)
+        """
+        if isinstance(var, (list, tuple)):
+            if len(var) != 1:
+                raise TypeError("Could not find a mapping of the passed element to this ring.")
+            var = var[0]
+        return _sa().PolynomialRing(self._ring._base, str(var))(self._c)
+
     def resultant(self, other):
         """The resultant, by the Euclidean algorithm over QQ.
 
@@ -2520,6 +2662,15 @@ def _resultant_pow_peak(c, e):
             product(-(-(j * cb) // 64), k)
             j += 1
     return max(peak, 8 * (k + 2 * cap + cap // 8 + 2))
+
+
+def _admit_terms(n, what):
+    """Refuse, before any coefficient list is built, a dense polynomial of more
+    than _MAX_DENSE_COEFFS coefficients (the memory guard's error, at 8 bytes a
+    coefficient, a lower bound): reverse(degree) and shift(n) of a large n."""
+    if n > _MAX_DENSE_COEFFS:
+        import _memguard
+        raise _memguard.memory_guard(what, n * 8, _MAX_DENSE_COEFFS * 8, "one polynomial", fixed=True)
 
 
 def _admit_resultant(A, B):

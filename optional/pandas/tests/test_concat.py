@@ -82,3 +82,19 @@ case("one-frame", lambda: pd.concat(a))
 case("bad-join", lambda: pd.concat([a, a], join="left"))
 case("bad-axis", lambda: pd.concat([a, a], axis=2))
 case("originals-kept", lambda: (pd.concat([a, b]), a, b)[1:])
+
+# missing row labels of object indexes: None, NaN and NaT are distinct labels (pandas' object hashtable), and the
+# outer union's labels, inferred as str when they can be, hold NaN for None
+def labels_of(r):
+    return (r.shape, str(r.index.dtype), [(type(v).__name__, v) for v in r.index])
+
+
+xo = pd.DataFrame({"x": [1, 2]}, index=pd.Index([None, "a"], dtype=object))
+yo = pd.DataFrame({"y": [3, 4]}, index=pd.Index([np.nan, "b"], dtype=object))
+to = pd.DataFrame({"t": [5, 6]}, index=pd.Index([pd.NaT, "c"], dtype=object))
+case("columns-none-nan", lambda: pd.concat([xo, yo], axis=1))
+case("columns-none-nan.labels", lambda: labels_of(pd.concat([xo, yo], axis=1)))
+case("columns-none-nan-sort", lambda: labels_of(pd.concat([xo, yo], axis=1, sort=True)))
+case("columns-none-nan-inner", lambda: labels_of(pd.concat([xo, yo], axis=1, join="inner")))
+case("columns-nat-nan", lambda: labels_of(pd.concat([yo, to], axis=1)))
+case("columns-series-none-nan", lambda: pd.concat([xo["x"], yo["y"]], axis=1))
