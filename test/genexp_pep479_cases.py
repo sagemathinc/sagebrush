@@ -44,3 +44,19 @@ for label, f in cases:
 
 # a KeyError or other exception is unchanged
 run("other exception", lambda: tuple({}[k] for k in [1]))
+
+# the reviews' rows: next() with a default around a join, a filter, a StopIteration subclass, map driving it
+it = iter("a")
+class Row:
+    def __next__(self):
+        return ",".join(next(it) for _ in range(2))
+run("next(Row(), default)", lambda: next(Row(), "EOF"))
+it2 = iter([])
+run("join filter", lambda: ",".join(s for s in "ab" if next(it2)))
+class MyStop(StopIteration):
+    pass
+def mystop():
+    raise MyStop("sub")
+run("StopIteration subclass", lambda: ",".join(mystop() for _ in "a"))
+it3 = iter(["a"])
+run("join under map", lambda: list(map(lambda _: ",".join(next(it3) for _ in range(2)), range(3))))

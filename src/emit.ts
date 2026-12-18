@@ -933,6 +933,7 @@ export class Emitter {
     const kind = kinds[f.id];
     if (kind === undefined || resolve(this.fn.scope, f.id).kind !== "global" || this.moduleBinds(f.id)) return null;
     const comp = e.args[0];
+    if (hasEagerCall(comp)) return null;
     const fn = this.temp();
     const fast = this.comprehension(comp, kind);
     const slow = this.comprehension(comp);
@@ -949,9 +950,10 @@ export class Emitter {
   joinCall(e: Extract<A.Expr, { k: "Call" }>): string | null {
     const f = e.func;
     if (f.k !== "Attribute" || f.attr !== "join" || e.args.length !== 1 || e.keywords.length !== 0 || e.args[0].k !== "Comp" || e.args[0].kind !== "gen") return null;
+    const comp = e.args[0];
+    if (hasEagerCall(comp)) return null;
     const s = this.site("siteCall", "join", 1);
     const t = this.temp();
-    const comp = e.args[0];
     return `((${t} = ${this.attrBase(f.value)}), typeof ${t} === "string" ? ${s}(${t}, ${this.comprehension(comp, "list")}) : ${s}(${t}, ${this.comprehension(comp)}))`;
   }
 
@@ -1840,3 +1842,25 @@ export function namesStack(e: any): boolean {
 }
 // (a marked function's JS name ends with LIVE_MARK, which no Python name's can: runtime pyFrames reads it)
 export const LIVE_MARK = "$F$";
+
+// A call consumingCall or joinCall would run eagerly: `name(<genexp>)` or `X.join(<genexp>)` (by shape, before any
+// name resolution, so it over-counts, which only lowers less). Each such call emits its generator expression twice
+// (the eager loop and the generator), so one nested inside another would double the code at each level; only the
+// innermost is lowered, and the code stays linear in the nesting.
+const EAGER_NAMES = new Set(["tuple", "list", "set", "frozenset", "sum", "any", "all", "sorted", "min", "max"]);
+function isEagerShape(n: any): boolean {
+  if (n.k !== "Call" || n.args.length !== 1 || n.keywords.length !== 0 || n.args[0].k !== "Comp" || n.args[0].kind !== "gen") return false;
+  return (n.func.k === "Name" && EAGER_NAMES.has(n.func.id)) || (n.func.k === "Attribute" && n.func.attr === "join");
+}
+function hasEagerCall(root: any): boolean {
+  const stack: any[] = [root];
+  while (stack.length) {
+    const n = stack.pop();
+    // (plain AST objects and arrays only: never a Scope or another class instance hung on a node)
+    if (n === null || typeof n !== "object" || (!Array.isArray(n) && Object.getPrototypeOf(n) !== Object.prototype)) continue;
+    if (Array.isArray(n)) { for (const c of n) stack.push(c); continue; }
+    if (n !== root && typeof n.k === "string" && isEagerShape(n)) return true;
+    for (const key in n) if (key !== "line" && key !== "col") stack.push(n[key]);
+  }
+  return false;
+}

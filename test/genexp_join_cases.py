@@ -66,3 +66,11 @@ try:
     (5).join(x for x in "a")
 except AttributeError as e:
     print("AttributeError:", e)
+
+# nested eagerly-run calls stay linear in code size (only the innermost is lowered): 12 levels around a large literal
+for wrap in ["''.join(%s for _ in 'a')", "tuple(%s for _ in 'a')", "''.join(s for s in tuple(%s for _ in 'a'))"]:
+    src = repr("x" * 131072)
+    for _ in range(12):
+        src = wrap % src
+    r = eval(src)
+    print(wrap.split("(")[0], len(r) if isinstance(r, str) else type(r).__name__)

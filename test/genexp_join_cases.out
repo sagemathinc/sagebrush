@@ -16,3 +16,6 @@ eval item
 a|b
 1,2,3 3
 AttributeError: 'int' object has no attribute 'join'
+''.join 131072
+tuple tuple
+''.join 131072

@@ -18,3 +18,7 @@ first iterable -> StopIteration inner | cause: None
 normal end -> (1, 2)
 join normal -> 'a-b'
 other exception -> KeyError 1 | cause: None 
+next(Row(), default) -> RuntimeError generator raised StopIteration | cause: StopIteration ''
+join filter -> RuntimeError generator raised StopIteration | cause: StopIteration ''
+StopIteration subclass -> RuntimeError generator raised StopIteration | cause: MyStop 'sub'
+join under map -> RuntimeError generator raised StopIteration | cause: StopIteration ''
