@@ -33,11 +33,11 @@
 //   Remounting replays the latest outputs, as a new generation to a fresh renderer.
 //
 // The bounds are phase-1 measurement candidates (frozen with their provenance from the
-// 50/200-area measurements, daybreak3's ruling, Nov 7), not approved defaults.
+// 50/200-area measurements, the hardening review's ruling, Nov 7), not approved defaults.
 import { LIMITS, decode, encode } from "../output-shell/protocol.js";
 
 // (loadMs: the shell must say ready within this; commitMs: a render must commit within this after it is sent;
-// initialPx: a placeholder's height before any commit; cap: live frames a page, the frozen initial value (daybreak3,
+// initialPx: a placeholder's height before any commit; cap: live frames a page, the frozen initial value (the hardening review,
 // Nov 7) from the dense 50/200 measurements of web/test-output-frames.mjs: about 32-34 MB and 0.3-0.36 s at most in
 // Chromium and Firefox; WebKit's figures come before any raise)
 export const FRAME_LIMITS = Object.freeze({ loadMs: 10000, commitMs: 6000, initialPx: 120, cap: 24, heightHz: 30 });

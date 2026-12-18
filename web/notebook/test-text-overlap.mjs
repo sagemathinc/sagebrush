@@ -3,7 +3,7 @@
 // the shared vectors (merge3-vectors.json's textOverlap) and a few properties: symmetric in the two sides; the
 // work charged is exact (one unit less is "exhausted", nothing guessed); one diff past TEXT_DIFF_PRODUCT_LIMIT is
 // "exhausted" whatever the ledger; lineMerge3's answer is tagged, so a merged text equal to "exhausted" is a text
-// (astra's HOLD on #197).
+// (the correctness review's HOLD on #197).
 //   bun web/notebook/test-text-overlap.mjs
 import { readFileSync } from "node:fs";
 import { textOverlap, lineMerge3, TEXT_DIFF_PRODUCT_LIMIT } from "./text-overlap.ts";
@@ -60,7 +60,7 @@ check(lm(lineMerge3("a\n", "a\n", "b\n", { left: 0 })) === "b\n" && lm(lineMerge
   check(asym === 0, `2,000 random edits: overlap and merge symmetric (${asym} not)`);
   check(lost === 0, `…and every line either side added is in the merge (${lost} missing)`);
 }
-// (the hard bound exactly (daybreak2 on #197): a diff of exactly TEXT_DIFF_PRODUCT_LIMIT units is made and charged
+// (the hard bound exactly (the hardening review on #197): a diff of exactly TEXT_DIFF_PRODUCT_LIMIT units is made and charged
 // exactly that; with one unit less in the ledger it is "exhausted"; one past the limit is "exhausted" uncharged)
 {
   const n = 2000, base = Array.from({ length: n }, (_, i) => `b${i}\n`).join(""), a = Array.from({ length: n }, (_, i) => `a${i}\n`).join("");
@@ -72,7 +72,7 @@ check(lm(lineMerge3("a\n", "a\n", "b\n", { left: 0 })) === "b\n" && lm(lineMerge
   const l3 = { left: big }, a2 = a + "a2000\n";
   check(textOverlap(base, a2, base, l3) === "exhausted" && l3.left === big, "2,000 × 2,001 lines, past the limit: \"exhausted\", nothing charged");
 }
-// (astra's repro on #197: separate edits whose merged text is the word "exhausted", both orders; and a merged
+// (the correctness review's repro on #197: separate edits whose merged text is the word "exhausted", both orders; and a merged
 // text equal to "overlap" or empty, likewise only a text)
 {
   const r1 = lineMerge3("x\nexhausteD", "exhausteD", "x\nexhausted", { left: big }), r2 = lineMerge3("x\nexhausteD", "x\nexhausted", "exhausteD", { left: big });
