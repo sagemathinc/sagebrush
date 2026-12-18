@@ -1,0 +1,22 @@
+1 [1180591620717411303425] [[0.5], [1180591620717411303425]]
+1 {'dtype': 'f8', 'bdata': 'AAAAAAAA4EM='} [{'dtype': 'f8', 'bdata': 'AAAAAAAA4D8='}, {'dtype': 'f8', 'bdata': 'AAAAAAAA4EM='}]
+1 {'dtype': 'f8', 'bdata': 'AAAAAAAA8D8='} [{'dtype': 'f8', 'bdata': 'AAAAAAAA4D8='}, {'dtype': 'f8', 'bdata': 'AAAAAAAA8D8='}, {'dtype': 'f8', 'bdata': 'AAAAAAAA+H8='}]
+1 {'dtype': 'f8', 'bdata': 'AAAAAAAA8D8='} [{'dtype': 'f8', 'bdata': 'AAAAAAAAAAA='}, {'dtype': 'f8', 'bdata': 'AAAAAAAA8D8='}, {'dtype': 'f8', 'bdata': 'AAAAAAAA+H8='}]
+6 {'dtype': 'f8', 'bdata': 'AAAAAAAAAAAAAAAAAADwPwAAAAAAAPh/'}
+3 [None, None] 2
+3 [None, None]
+4 {'dtype': 'i1', 'bdata': 'AQI='} [1, 2]
+4 ['2023-01-01', '2023-01-01T05:00:00']
+8 ['legend', 'margin', 'scene', 'template']
+8 ['hovertemplate', 'legendgroup', 'line', 'marker', 'mode', 'name', 'scene', 'showlegend', 'x', 'y', 'z', 'type', 'opacity', 'connectgaps', 'visible']
+8 ['hovertemplate', 'legendgroup', 'line', 'marker', 'mode', 'name', 'scene', 'showlegend', 'x', 'y', 'z', 'type', 'connectgaps', 'opacity', 'visible']
+9 ['legend', 'margin', 'scene', 'template'] ['hovertemplate', 'legendgroup', 'line', 'marker', 'mode', 'name', 'scene', 'showlegend', 'x', 'y', 'z', 'type']
+9 False
+9 True
+10 {"color":"#636efa","dash":"solid"}
+10 ValueError: The fig parameter must be a dict or Figure.
+11 ValueError: The orjson engine requires the orjson package ValueError: Invalid json engine: x True
+12 ValueError: The 'file' argument '9' is not a string, pathlib.Path object, or file descriptor.
+12 ValueError: The 'file' argument '<p>' is not a string, pathlib.Path object, or file descriptor. False
+12 True
+5 ValueError: Invalid named renderer(s) received: ['nonexistent'] ValueError: Invalid named renderer(s) received: ['bogus']

@@ -211,8 +211,13 @@ def parse_list(s):
         depth += (c == "(") - (c == ")")
         if c in "[]{}" or (c == "," and depth > 0):
             raise ValueError("parse_list: a list inside a list is not read")
+    items = t.split(",")
+    # (one comma after the last item ends the list, as Python's and Sage's '(1,)', '[1,]' and '1,'; an empty item
+    # anywhere else stays text, B1931)
+    if len(items) > 1 and not items[-1].strip():
+        items.pop()
     out = []
-    for item in t.split(","):
+    for item in items:
         item = item.strip()
         try:
             out.append(parse_number(item))
@@ -328,6 +333,9 @@ class _Parser:
                     raise ValueError("parse_expression: division by 0")
                 v = v * w if t[1] == "*" else v / w
             elif t[0] in ("num", "name") or t == ("op", "("):
+                # (two numerals side by side, "2 3", are an error, as Sage's: never read as 2*3, B1320)
+                if t[0] == "num" and self.k > 0 and self.toks[self.k - 1][0] == "num":
+                    raise ValueError("parse_expression: two numbers side by side: write 2*3")
                 v = v * self.power()  # (2x, 2(x+1), (x+1)(x-1))
             else:
                 return v
@@ -465,11 +473,17 @@ def close(answer, expected, rel=None, abs=None):
     ia, ie = _infinite(answer), _infinite(expected)
     if ia or ie:
         if ia and ie:
-            try:
-                same = complex(answer) == complex(expected)
-            except Exception:
+            # (part by part, exactly: an infinite part is its sign, a finite one its exact value, never rounded to a
+            # float, so C(oo, 1) and C(oo, 1 + 2^-53) differ, B1320)
+            pa, pe = _infinite_parts(answer), _infinite_parts(expected)
+            if pa is None or pe is None:
                 return Verdict(None, "the check could not compare these infinities")
-            return _right() if same else _wrong("it is %s, not %s" % (_inf(complex(answer)), _inf(complex(expected))))
+            if pa == pe:
+                return _right()
+            try:
+                return _wrong("it is %s, not %s" % (_inf(complex(answer)), _inf(complex(expected))))
+            except Exception:
+                return _wrong("it is a different infinity")
         return _wrong("it is %s, not %s" % ("infinite" if ia else "finite", "finite" if ia else "infinite"))
     # (exactly, when both are numbers with rational parts, complex ones too,
     # Sage reals as the dyadic rationals they are: |d|^2 <= max(rel^2 |e|^2,
@@ -581,7 +595,9 @@ def _exact_complex(v):
     q = _rational(v)
     if q is not None:
         return (q, Fraction(0))
-    if isinstance(v, (int, float, str, bool)):
+    # (a Sage real is a float subclass; one past a float's range, RR(2^1024), is still the finite dyadic rational it
+    # is, read below by exact_rational, B1320)
+    if isinstance(v, (int, str, bool)) or type(v) is float:
         return None
     re_im = None
     if callable(getattr(v, "exact_rational", None)):
@@ -612,6 +628,15 @@ def _exact_complex(v):
 
 def _infinite(v):
     """whether v is an infinity itself (not a finite number a float can't hold)"""
+    # (a Sage real asked first: RR's elements are floats, and one past a float's range, RR(2**1024), is a float
+    # infinity while being a finite real, B1320)
+    if type(v) not in (float, complex):
+        f = getattr(v, "is_infinity", None)
+        if callable(f):
+            try:
+                return bool(f())
+            except Exception:
+                return False
     if isinstance(v, (float, complex)):
         return math.isinf(v.real) or math.isinf(v.imag) if isinstance(v, complex) else math.isinf(v)
     f = getattr(v, "is_infinity", None)
@@ -621,6 +646,52 @@ def _infinite(v):
         except Exception:
             return False
     return str(v) in ("+Infinity", "-Infinity", "Infinity")
+
+
+def _infinite_parts(v):
+    """an infinite value's (real, imaginary) parts, each ("inf", sign) or ("fin", exact value: an odd mantissa and
+    binary exponent for a dyadic rational, else a Fraction); None if a part can't be read exactly"""
+    def dyadic(m, e):
+        if m == 0:
+            return (0, 0)
+        # (m's trailing zero bits, counted at once: at ComplexField(1048576) a bit at a time ran out of time, B1320)
+        z = (m & -m).bit_length() - 1
+        return (m >> z, e + z)
+
+    def part(p):
+        if p is None:
+            return ("fin", (0, 0))
+        if _infinite(p):
+            try:
+                return ("inf", 1 if float(p) > 0 else -1)
+            except Exception:
+                return None
+        # (a Sage real past 2^(2^20), whose exact rational sagebrush can't form, by its mantissa and exponent:
+        # C(oo, 2^1048680) is itself, B1320)
+        m, e = getattr(p, "_m", None), getattr(p, "_e", None)
+        if isinstance(m, int) and isinstance(e, int) and not getattr(p, "_special", None):
+            return ("fin", dyadic(m, e))
+        q = _exact_complex(p)
+        if q is None or q[1] != 0:
+            return None
+        q = q[0]
+        d = q.denominator
+        if d & (d - 1) == 0:
+            return ("fin", dyadic(q.numerator, -(d.bit_length() - 1)))
+        return ("fin", q)
+    if isinstance(v, complex):
+        parts = (v.real, v.imag)
+    elif isinstance(v, float):
+        parts = (v, None)
+    elif callable(getattr(v, "real", None)) and callable(getattr(v, "imag", None)) and type(v).__name__.startswith("Complex"):
+        try:
+            parts = (v.real(), v.imag())
+        except Exception:
+            return None
+    else:
+        parts = (v, None)
+    out = tuple(part(p) for p in parts)
+    return None if None in out else out
 
 
 def _sci_exact(q, root=False, rounded=False):

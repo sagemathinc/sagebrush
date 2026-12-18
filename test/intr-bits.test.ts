@@ -47,8 +47,11 @@ test("no source stores to INTR[0]: producers or, consumers and (the census)", ()
   // (`epoch`), which worker-kernel.js binds as `this.epochWord`, never the interrupt word; and the native engine's
   // control words, src/runtime/engine.ts startNative's `native`: a Uint32Array at NATIVE_CONTROL_BYTE of the same
   // buffer, past the interrupt word's two Int32 words, whose word 0 is their VERSION, never the interrupt word; and a project
-  // file request's state word, web/file-relay.ts writeAnswer's `ctl`, a view of the request's own SharedArrayBuffer)
-  const OTHER = new Set(["web/broker-fetch.ts ctrl", "web/runner/index.html ctrl", "web/notebook/worker-kernel.js ctl", "web/runner/index.html ctl", "web/worker.ts writableWord", "web/runner/index.html writable", "web/notebook/worker-kernel.js this.writableWord", "src/live-data.ts ctl", "web/worker.ts epochWord", "web/notebook/worker-kernel.js this.epochWord", "src/runtime/engine.ts native", "web/file-relay.ts ctl"]);
+  // file request's state word, web/file-relay.ts writeAnswer's `ctl`, a view of the request's own SharedArrayBuffer; and the
+  // fallback runtimes' page, web/fallback/index.html: `pyIntr`, Pyodide's own interrupt buffer (setInterruptBuffer), and
+  // `pyThrough`, the last run a Stop covers, SharedArrayBuffers the frame makes for its Pyodide worker, never Sagebrush's
+  // interrupt word, which no page of an opaque origin is ever given)
+  const OTHER = new Set(["web/broker-fetch.ts ctrl", "web/runner/index.html ctrl", "web/notebook/worker-kernel.js ctl", "web/runner/index.html ctl", "web/worker.ts writableWord", "web/runner/index.html writable", "web/notebook/worker-kernel.js this.writableWord", "src/live-data.ts ctl", "web/worker.ts epochWord", "web/notebook/worker-kernel.js this.epochWord", "src/runtime/engine.ts native", "web/file-relay.ts ctl", "web/fallback/index.html pyIntr", "web/fallback/index.html pyThrough"]);
   const bad: string[] = [];
   for (const [f, t] of text)
     t.split("\n").forEach((line, i) => {

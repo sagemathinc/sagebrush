@@ -26,6 +26,7 @@ import _graphics
 from . import fmt
 from .args import match
 from .eval import NotSupported, RError, MISSING
+from .mat import dimnames, dims
 from .values import NULL, Lang, RList, RVector, Sym, has_class, sym
 
 # the page size, in pixels: R's default device is 7 inches square
@@ -220,8 +221,12 @@ def _lim(v, what, which=None):
 _PALETTE = ("#000000", "#DF536B", "#61D04F", "#2297E6", "#28E2E5", "#CD0BBC", "#F5C710", "#9E9E9E")
 
 
+# colour 0: the background colour (?par, ?col2rgb), which is transparent on R's devices by default: drawn as nothing
+_BACKGROUND = "transparent"
+
+
 def _colour(v, fn, call_text, frames):
-    """col as a CSS colour (one for every point), or None for R's default (the page's ink)."""
+    """col as a CSS colour (one for every point), None for R's default (the page's ink), or _BACKGROUND (0)."""
     if v is MISSING or v is NULL:
         return None
     if not isinstance(v, RVector) or len(v.data) != 1 or v.data[0] is None:
@@ -526,7 +531,11 @@ def _label(call, formal, sig):
     e = _expression(call, formal, sig)
     if e is None:
         raise NotSupported("plot() of arguments passed through ... without xlab and ylab")
-    return fmt.deparse(e)
+    # (deparse1(substitute(x)), as ?plot.default's labels: a name without backticks, and a deparse of more than one
+    #  line joined by spaces, at a width cutoff of 500)
+    if isinstance(e, Sym):
+        return e.name
+    return " ".join(fmt.deparse_lines(e, cutoff=500))
 
 
 def _type(args, default, fn, call_text, frames):
@@ -674,7 +683,7 @@ def _low_level(sess, call, args, fn, default_type):
     _open(sess)
     page = _page(sess)
     _check_dots(args, ("x", "y", "type"), fn)
-    xs, ys, _ = _xy(sess, call, args, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
+    xs, ys, _, _ = _xy(sess, call, args, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
     t = _type(args, default_type, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
     style = _style(args, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
     _check_marker_lwd(style, t, fn)
@@ -828,6 +837,9 @@ def _panel(page):
     x0, x1, y0, y1 = usr
     prims = []
     for item in page.items:
+        if item[-1]["col"] == _BACKGROUND:
+            # (in the background colour: invisible, so the page is the one without it, as R's)
+            continue
         if item[0] == "xy":
             _, pairs, t, style = item
             prims.extend(_xy_prims(G, pairs, t, style, usr))

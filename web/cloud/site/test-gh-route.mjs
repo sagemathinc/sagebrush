@@ -3,7 +3,7 @@
 // page's asset (/s/), never indexed, and never fetches GitHub itself. Checked on handleGhPage (web/cloud/site/src/preview.ts)
 // and through the Worker's own fetch (web/cloud/site/src/index.ts), its `cloudflare:workers` env stood in for here, so a
 // dispatch that no longer reaches handleGhPage fails as surely as a handleGhPage that answers nothing.
-//   bun web/cloud/site/test-gh-route.mjs
+//   bun web/cloud/site/test-gh-route.mjs     (after the site build: src/build-id.ts exists)
 import { plugin } from "bun";
 
 let checks = 0;
@@ -21,7 +21,10 @@ const GH_CONNECT = "connect-src 'self' data: blob: ws://127.0.0.1:* ws://localho
 const connectOf = (r) => /connect-src [^;]+/.exec(r?.headers.get("Content-Security-Policy") ?? "")?.[0];
 const restOf = (csp) => (csp ?? "").replace(/connect-src [^;]+/, "");
 globalThis.__siteEnv = { ASSETS };
-plugin({ name: "cloudflare-workers-env", setup(b) { b.module("cloudflare:workers", () => ({ exports: { env: globalThis.__siteEnv }, loader: "object" })); } });
+// (with the base classes the Worker's modules extend: index.ts re-exports the key signer's SignerGate, a WorkerEntrypoint)
+class WorkerEntrypoint { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }
+class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }
+plugin({ name: "cloudflare-workers-env", setup(b) { b.module("cloudflare:workers", () => ({ exports: { env: globalThis.__siteEnv, WorkerEntrypoint, DurableObject }, loader: "object" })); } });
 const { handleGhPage } = await import("./src/preview.ts");
 const worker = (await import("./src/index.ts")).default;
 

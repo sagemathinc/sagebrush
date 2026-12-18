@@ -21,11 +21,11 @@ What R gives, observed:
   (low, high or usual) median of the absolute deviations from the centre, which defaults to the median of x after
   its NAs are dropped.
 - summary: a numeric vector's quartiles, mean and NA count (class summaryDefault), printed with digits =
-  max(3, digits - 3): the finite values rounded to digits + 4 decimal digits below the largest (zapsmall), then a
-  named numeric vector whose NA and NaN print blank, or with an NA count, each value formatted and the count
-  apart; a logical vector's counts; anything else's length, class and mode.  round() of R 4: the nearer of
-  floor(x 10^d) / 10^d and the next, ties to the even one, and x itself when 10^-d is within about six units in
-  the last place of x.
+  max(3, digits - 3): the finite values rounded to digits + 4 decimal digits below the largest, an NA count
+  among them (zapsmall), then a named numeric vector whose NA and NaN print blank, or with an NA count, each
+  value formatted and the count apart; a logical vector's counts; anything else's length, class and mode.
+  round() of R 4: the nearer of floor(x 10^d) / 10^d and the next, ties to the even one, and x itself when 10^-d
+  is within about six units in the last place of x.
 
 Memory (design §8.5): each reserves its peak before it computes: a sorted copy of x as doubles and the result.
 """
@@ -105,9 +105,11 @@ def _as_double(sess, x, call):
         return out
     if x.type == "complex":
         from .values import cplx_na
-        if any(not cplx_na(z) and z.imag != 0 for z in x.data):
+        # (only a value that isn't NA, by is.na(): one with a NaN part is NA, its imaginary part not "discarded")
+        if any(not cplx_na(z) and z.real == z.real and z.imag == z.imag and z.imag != 0 for z in x.data):
             sess.warn("imaginary parts discarded in coercion", call)
-        return [None if cplx_na(z) else z.real for z in x.data]
+        # (a NaN in either part is NA, as R's as.double: as.double(complex(real = 1, imaginary = NaN)) is NA)
+        return [None if cplx_na(z) or z.real != z.real or z.imag != z.imag else z.real for z in x.data]
     return _numeric_elements(x)
 
 
@@ -426,7 +428,9 @@ def _median_other(sess, x, na_rm):
     """median() of strings (in R's collation; an even count is mean's warning and NA) or complex numbers (ordered
     by real, then imaginary part; an even count's two middle ones averaged part by part)."""
     from .values import cplx_na, cplx_of
-    missing = (lambda e: e is None) if x.type == "character" else cplx_na
+    # (a complex number with a NaN part is missing too, as is.na() says: median(complex(real = 1, imaginary = NaN)) is NA)
+    missing = (lambda e: e is None) if x.type == "character" else \
+        (lambda z: cplx_na(z) or z.real != z.real or z.imag != z.imag)
     with mem.reserve(1, x.type, (len(x.data), x.type)):
         data = [e for e in x.data if not missing(e)] if na_rm else x.data
         if not data or any(missing(e) for e in data):
@@ -831,12 +835,13 @@ def fivenum(sess, call, args):
     names = x.attrs.get("names") if x.attrs else None
     with mem.reserve(5, "double", (len(vals), "double"), *([(5, "character")] if names is not None else [])):
         keep = [i for i, e in enumerate(vals) if not _missing(e)]
+        # (R 4.5.3's rep.int(NA, 5): logical, for a missing value kept or nothing left)
         if len(keep) < len(vals) and not na_rm:
-            return RVector("double", [None] * 5)
+            return RVector("logical", [None] * 5)
         order = sorted(keep, key=lambda i: vals[i])
         n = len(order)
         if n == 0:
-            return RVector("double", [None] * 5)
+            return RVector("logical", [None] * 5)
         n4 = math.floor((n + 3) / 2) / 2
         d = (1.0, n4, (n + 1) / 2, n + 1 - n4, float(n))
         out = []
@@ -901,8 +906,11 @@ def mad(sess, call, args):
             c = None if any(_missing(e) for e in vals) else _median_values(vals, "double")[1]
         else:
             c = _number(center, "mad(center =)")
-        if low and high:
+        # (low and high both TRUE is an error only where they apply, an even count, R 4.5.3)
+        if low and high and len(vals) % 2 == 0:
             raise RError("'low' and 'high' cannot be both TRUE", call)
+        if len(vals) % 2:
+            low = high = False
         if c is None or any(_missing(e) for e in vals):
             if low or high:
                 raise NotSupported("mad(low =, high =) with missing values")
@@ -912,8 +920,19 @@ def mad(sess, call, args):
         if n == 0:
             return RVector("double", [None])
         if low or high:
-            dev.sort()
-            m = dev[n // 2] if n % 2 or high else dev[n // 2 - 1]
+            # (an even count's low or high median: element n/2 or n/2 + 1 of the deviations sorted, a NaN one (Inf - Inf)
+            # dropped as sort() drops it; past their end, sort()'s error, R 4.5.3: mad(c(1, Inf), high = TRUE))
+            k = n // 2 + (1 if high else 0)
+            kept = sorted(e for e in dev if e == e)
+            if k > len(kept):
+                err = RError("'partial' index %d outside bounds" % k,
+                             _inner("sort.int(x, na.last = na.last, decreasing = decreasing, ...)"))
+                err.frames = ("mad", "sort", "sort.default", "sort.int")
+                raise err
+            m = kept[k - 1]
+        elif any(e != e for e in dev):
+            # (a NaN deviation makes median()'s anyNA true: NA, not NaN, R 4.5.3: mad(c(Inf, -Inf)) is NA)
+            return RVector("double", [None])
         else:
             m = _median_values(dev, "double")[1]
         return RVector("double", [constant * m])
@@ -1070,13 +1089,24 @@ def _is_data_frame(v):
     return cls is not None and "data.frame" in cls.data
 
 
-def _numeric_strings(vals, nas, d, scipen):
-    """format.summaryDefault's strings: the six values zapped and formatted together, an NA count apart."""
+def _numeric_strings(vals, nas, d, scipen, shown=None):
+    """format.summaryDefault's strings: the six values zapped and formatted together, an NA count apart (shown
+    when nas is nonzero, or when shown is True: a printed summary whose last name is NA's)."""
     from . import fmt
-    vals = zapsmall(vals, d + 4)
+    if shown is None:
+        shown = bool(nas)
+    # (the NA count is one of the values zapsmall scales to, R 4.5.3: summary(c(1e-12, 0, NA)) prints six 0s, as
+    # its largest is the count 1, while summary(c(1e-12, 0)) keeps 2.5e-13 and the rest)
+    counted = shown and nas is not None and nas == nas
+    vals = zapsmall(list(vals) + [float(nas)], d + 4)[:-1] if counted else zapsmall(vals, d + 4)
     strs = fmt.format_real(vals, d, scipen)
     w = max(fmt.width(t) for t in strs)
-    return [t.rjust(w) for t in strs] + (fmt.format_real([float(nas)], d, scipen) if nas else [])
+    if not shown:
+        return [t.rjust(w) for t in strs]
+    # (the count formatted on its own at full precision, R 4.5.3: NA's 100001, 10000001 and 2.5 show whole, 1e+05
+    # for 100000, 1e+00 at options(scipen = -5); a count set to NA shows blank)
+    count = "" if nas is None else fmt.format_real([float(nas)], 15, scipen)[0]
+    return [t.rjust(w) for t in strs] + [count]
 
 
 def _summary_df(sess, df, digits, maxsum, qtype, call):
@@ -1241,7 +1271,7 @@ def print_summary_default(sess, v, digits=None):
         elif v.type == "double":
             has_na = bool(names) and names[-1] == "NA's"
             if has_na:
-                strs = _numeric_strings(v.data[:-1], v.data[-1], d, opts.scipen)
+                strs = _numeric_strings(v.data[:-1], v.data[-1], d, opts.scipen, True)
             else:
                 vals = zapsmall(v.data, d + 4)
                 strs = ["" if _missing(e) else s for e, s in zip(vals, fmt.format_real(vals, d, opts.scipen))]

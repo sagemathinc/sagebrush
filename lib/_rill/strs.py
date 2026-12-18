@@ -235,7 +235,10 @@ def str_lines(x, scipen=0, width=WIDTH):
             if v.attrs and set(v.attrs) != {"names"}:
                 raise NotSupported("str() of a list with attributes other than names")
             if not v.data:
-                out.append(" list()" if top else prefix + " list()")
+                # (an empty list with a names attribute, even a zero-length one, is "Named list()", R 4.5.3:
+                # str(Filter(is.numeric, list(a = "x"))), at the top or nested)
+                word = " Named list()" if v.attrs and "names" in v.attrs else " list()"
+                out.append(word if top else prefix + word)
                 continue
             out.append(("" if top else prefix) + "List of %d" % len(v.data))
             _push_children(stack, v, depth + 1, False)
@@ -259,7 +262,7 @@ _TRUNCATED = object()
 
 def _push_children(stack, lst, depth, in_df):
     names = lst.attrs.get("names").data if lst.attrs and lst.attrs.get("names") is not None else [""] * len(lst.data)
-    names = ["" if nm is None else nm for nm in names[:LIST_SHOWN]]
+    names = ["NA" if nm is None else nm for nm in names[:LIST_SHOWN]]
     w = max((fmt.width(nm) for nm in names), default=0)
     lead = " " + " .." * (depth - 1) + "$ "
     if len(lst.data) > LIST_SHOWN:

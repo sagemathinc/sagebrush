@@ -4,7 +4,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "Sage mode preparser (@sagebrush-sage)",
+  "owner": "Sage mode preparser",
   "reason": "Python's tokenizer limit on nested brackets (its MAXLEVEL, 200): code nested deeper is left to Python, which refuses it whatever the preparser does; parser protection that bounds the ellipsis rewrite's bracket stack, not a cap of a user's computation"
  },
  "src/sagepre.ts :: parseEllipsis :: if (depth === PY_MAX_NESTING) return code; #0": {
@@ -12,7 +12,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "Sage mode preparser (@sagebrush-sage)",
+  "owner": "Sage mode preparser",
   "reason": "Python's tokenizer limit on nested brackets (its MAXLEVEL, 200): code nested deeper is left to Python, which refuses it whatever the preparser does; parser protection that bounds the ellipsis rewrite's bracket stack, not a cap of a user's computation"
  },
  "src/sagepre.ts :: preparseFString :: const PY_MAX_NESTING = 200; #0": {
@@ -20,7 +20,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "Sage mode preparser (@sagebrush-sage)",
+  "owner": "Sage mode preparser",
   "reason": "Python's tokenizer limit on nested brackets (its MAXLEVEL, 200): code nested deeper is left to Python, which refuses it whatever the preparser does; parser protection that bounds the ellipsis rewrite's bracket stack, not a cap of a user's computation"
  }
 }

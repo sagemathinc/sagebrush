@@ -1,0 +1,37 @@
+{
+ "cases": [
+  {
+   "id": "fuzz-14676-summary-zap",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      0       0       0       0       0       0       1 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n 0.0000  0.0000  0.0000  0.3333  0.5000  1.0000 \n"
+  },
+  {
+   "id": "fuzz-14676-summary-zap-na-count",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n0.0e+00 2.5e-13 5.0e-13 5.0e-13 7.5e-13 1.0e-12 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      0       0       0       0       0       0       1 \n    Min.  1st Qu.   Median     Mean  3rd Qu.     Max.     NA's \n0.00e+00 3.10e-07 6.20e-07 6.20e-07 9.30e-07 1.23e-06        1 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n  0e+00   0e+00   0e+00   0e+00   1e-08   1e-08       1 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      0       0       0       0       0       0   20000 \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max.      NA's \n-5.00e+00 -3.75e+00 -2.50e+00 -2.50e+00 -1.25e+00 -1.20e-06         1 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n   -Inf    -Inf   1.500    -Inf   1.875   2.250       1 \n"
+  },
+  {
+   "id": "fuzz-14676-summary-zap-print-and-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n0.0e+00 3.0e-07 6.0e-07 6.0e-07 9.0e-07 1.2e-06       1 \n       x    \n Min.   :0  \n 1st Qu.:0  \n Median :0  \n Mean   :0  \n 3rd Qu.:0  \n Max.   :0  \n NA's   :1  \n       x                  y      \n Min.   :0.00e+00   Min.   :0.0  \n 1st Qu.:3.10e-07   1st Qu.:0.5  \n Median :6.20e-07   Median :1.0  \n Mean   :6.20e-07   Mean   :1.0  \n 3rd Qu.:9.30e-07   3rd Qu.:1.5  \n Max.   :1.23e-06   Max.   :2.0  \n NA's   :1                       \n"
+  },
+  {
+   "id": "fuzz-14676-summary-na-count-whole",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      0       0       0       0       0       0       3 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      1       1       1       1       1       1  100001 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      0       0       0       0       0       0  123456 \n       x         \n Min.   :1       \n 1st Qu.:1       \n Median :1       \n Mean   :1       \n 3rd Qu.:1       \n Max.   :1       \n NA's   :100001  \n"
+  },
+  {
+   "id": "fuzz-14676-summary-na-count-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      1       1       1       1       1       1   1e+05 \n       x        \n Min.   :1      \n 1st Qu.:1      \n Median :1      \n Mean   :1      \n 3rd Qu.:1      \n Max.   :1      \n NA's   :1e+05  \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      0       0       0       0       0       0      10 \n    Min.  1st Qu.   Median     Mean  3rd Qu.     Max.     NA's \n       1        1        1        1        1        1 10000001 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      1       1       1       1       1       1     2.5 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      1       1       1       1       1       1       0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n   10.0    12.5    15.0    15.0    17.5    20.0         \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n  1e+00   1e+00   1e+00   1e+00   1e+00   1e+00   1e+00 \n"
+  }
+ ],
+ "file": "rill-tests/fuzz/test_14676.R",
+ "format": "rill-out",
+ "v": 1
+}

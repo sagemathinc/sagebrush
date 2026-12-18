@@ -34,6 +34,8 @@ ws.onmessage = (ev) => {
   if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? JSON.stringify(m.params.exceptionDetails));
   if (m.method === "Page.javascriptDialogOpening") { dialogs.push(m.params); send("Page.handleJavaScriptDialog", { accept: true, ...(m.params.type === "prompt" ? { promptText } : {}) }); }
+  // (the site's account, signed in, as this test answers it while it asks the Fetch domain for /api/share/me)
+  if (m.method === "Fetch.requestPaused") send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }], body: Buffer.from(JSON.stringify({ account_id: "ada0ada0-ada0-4ada-8ada-ada0ada0ada0", name: "Ada Lovelace", email: "ada@example.org" })).toString("base64") });
 };
 const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 1500)); return r.result?.value; };
@@ -52,6 +54,32 @@ const W = "window.sagebrush?.workspace";
 // (the notebook page's menu: #filemenu; the board page's: [data-sbb=filemenu])
 const NB = "#filemenu", BD = "[data-sbb=filemenu]";
 const shape = (menu) => ev(`[...document.querySelector(${JSON.stringify(menu)}).children].map((x) => x.tagName === "HR" ? "-" : x.dataset.group ? x.dataset.group + "▸[" + [...x.nextElementSibling.querySelectorAll("button")].map((b) => b.dataset.item ?? b.textContent).join(",") + "]" : x.dataset.item ?? "").filter(Boolean)`);
+// (where a person's click lands on an element: drawn, scrolled into its menu's view, with an area, and on top at its
+// centre; null when nothing of it can be clicked: hidden by a style, clipped by its group, or covered. #4172, #8430)
+const REACH = `((b) => { if (!b?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null; b.scrollIntoView({ block: "nearest" });
+  const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  return r.width > 0 && r.height > 0 && b.contains(document.elementFromPoint(x, y)) ? { x, y } : null; })`;
+// (a mouse click where the element sel names is drawn, as a person's; false, and nothing clicked, when it can't be)
+const press = async (sel) => {
+  const at = await ev(`${REACH}(document.querySelector(${JSON.stringify(sel)}))`);
+  if (at) { for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 }); await sleep(50); }
+  return !!at;
+};
+// (what a person sees of a group: the menu and the group opened by mouse clicks, then the entries in it a click
+// reaches, named as shape() names them; then both closed again. shape() lists the DOM, which a style can hide an entry,
+// or the group's toggle, from without changing: #4172)
+const shown = async (btn, menu, group) => {
+  const M = JSON.stringify(menu), G = JSON.stringify(`${menu} [data-group=${group}]`);
+  const was = await ev(`document.querySelector(${M}).hidden`);
+  if (was) await press(btn);
+  const closed = await ev(`document.querySelector(${G}).nextElementSibling.hidden`);
+  if (closed) await press(`${menu} [data-group=${group}]`);
+  const r = await ev(`[...document.querySelector(${G}).nextElementSibling.querySelectorAll("button")].filter((b) => ${REACH}(b)).map((b) => b.dataset.item ?? b.textContent)`);
+  await ev(`(() => { const g = document.querySelector(${G}); if (${closed} && !g.nextElementSibling.hidden) g.click(); if (${was} && !document.querySelector(${M}).hidden) document.querySelector(${JSON.stringify(btn)}).click(); return 1; })()`);
+  return r;
+};
+// (a group's entries in shape()'s list: "download▸[a,b]" → "a,b")
+const inShape = (sh, group) => sh.find((x) => x.startsWith(group + "▸["))?.slice(group.length + 2, -1);
 // (File ▸ Examples…, sim run 12: the gallery's catalog as a site with the gallery serves it (this test's server has
 // none): one notebook and one board, as each page's panel opens on its own kind)
 const STUB_CATALOG = `(() => { const f0 = window.__sbFetch0 ??= window.fetch; window.fetch = (u, o) => new URL(String(u?.url ?? u), location.href).pathname === "/examples/index.json" ? Promise.resolve(new Response(JSON.stringify({ examples: [{ id: "notebook/stub", kind: "notebook", title: "Stub notebook", summary: "" }, { id: "board/stub", kind: "board", title: "Stub board", summary: "" }] }), { headers: { "content-type": "application/json" } })) : f0(u, o); return 1; })()`;
@@ -80,6 +108,11 @@ try {
   // the same items in the same order, on both pages
   const nbShape = await shape(NB), nbLabels = await labels(NB);
   check(JSON.stringify(nbShape) === JSON.stringify(["new▸[newNotebook,newBoard,newFolder,fromExample]", "open", "examples", "recent▸[]", "upload", "-", "saveCopy", "rename", "download▸[.ipynb,.py,marimo (.py),with its files (.zip),with history (.sbreplay),Gradescope template…,Everything (.zip)…]", "print", "share", "-", "delete"]), "the notebook page's File menu: " + JSON.stringify(nbShape));
+  // (and each of Download's entries drawn when a person opens it, as listed)
+  const nbDl = await shown("#filebtn", NB, "download");
+  check(nbDl.join(",") === inShape(nbShape, "download"), "the notebook page's Download ▸, opened, shows each of its entries: " + JSON.stringify(nbDl));
+  const nbNew = await shown("#filebtn", NB, "new");
+  check(nbNew.join(",") === inShape(nbShape, "new"), "the notebook page's New ▸, opened, shows each of its entries: " + JSON.stringify(nbNew));
   // (Download ▸ the script, named as the file the notebook's mode downloads: .R in an R notebook, .py again in Python)
   const scriptLabel = async (mode) => {
     await ev(`(sagebrush.notebook.setMode(${JSON.stringify(mode)}, false), document.querySelector("#filebtn").click(), 1)`);
@@ -245,6 +278,10 @@ try {
   const bdLabels = await labels(BD), bdShape = await shape(BD);
   check(JSON.stringify(bdLabels) === JSON.stringify(nbLabels.filter((l) => l)), "the board page's File menu: the same items, in the same order: " + JSON.stringify([bdLabels, nbLabels]));
   check(bdShape[8]?.startsWith("download▸[.board.json,HTML (one file),JSON Canvas,Copy JSON,Everything (.zip)…]") && (await ev(`(() => { const b = document.querySelector("[data-sbb=filemenu] [data-item=share]"); return b.disabled && !b.hidden; })()`)), "…its own downloads; Share… shown, disabled (Sagebrush's board page: disabled, not hidden, design §3): " + JSON.stringify(bdShape));
+  const bdDl = await shown("[data-sbb=filebtn]", BD, "download");
+  check(bdDl.join(",") === inShape(bdShape, "download"), "the board page's Download ▸, opened, shows each of its entries: " + JSON.stringify(bdDl));
+  const bdNew = await shown("[data-sbb=filebtn]", BD, "new");
+  check(bdNew.join(",") === inShape(bdShape, "new"), "the board page's New ▸, opened, shows each of its entries: " + JSON.stringify(bdNew));
   // (why Share… is disabled, said where it is: run 12, X01 clicked it and got nothing)
   check(await ev(`/isn't available yet.*HTML \\(one file\\)/.test(document.querySelector("[data-sbb=filemenu] [data-item=share]").title)`), "…its disabled Share… says why, and what to do instead (Download ▸ HTML)");
   // File ▸ Examples… on the board page: said here, without the gallery; the gallery's panel where the site has it
@@ -322,6 +359,20 @@ try {
   await ev(STUB_CATALOG);
   await ev(`(() => { document.querySelector("[data-sbb=filemenu] [data-item=examples]").click(); return 1; })()`);
   check(await until(`/The examples aren't available here\./.test(document.querySelector("[data-sbb=say]")?.textContent ?? "")`) && !(await ev(`!!document.querySelector("[data-sbb=exdlg], dialog.sb-examples")`)), "a page with no workspace: File ▸ Examples… says the examples aren't available here, not the gallery (nowhere to copy into)");
+  // (#6304: the board page signed in, Account open, the focus on its Done: Account keeps every key from the page behind
+  //  it, so only the board's listener as the key comes in (capture) prevents the browser's own Open; Ctrl+O and
+  //  Ctrl+Alt+N there: their defaults prevented, nothing opened behind it, Account still open)
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*", requestStage: "Request" }] });
+  await go(base + "board/?new=python");
+  await until(`!!window.sagebrush?.board?.snapshot()?.doc && !!document.querySelector("[data-sbb=acct] .sbacct-btn")`, 60000);
+  await ev(`(() => { document.querySelector("[data-sbb=acct] .sbacct-btn").click(); [...document.querySelectorAll("[data-sbb=acct] .sbacct-menu button")].find((b) => b.textContent === "Account…").click(); return 1; })()`);
+  const acct = await until(`document.querySelector("dialog.sbacct-dlg[open]")?.contains(document.activeElement) && document.activeElement.textContent === "Done"`, 5000);
+  const acctHref = await ev("location.href");
+  const acctKeys = await ev(`[{ key: "o" }, { key: "n", altKey: true }].map((k) => { const e = new KeyboardEvent("keydown", { ...k, ctrlKey: true, bubbles: true, cancelable: true }); document.activeElement.dispatchEvent(e); return e.defaultPrevented; })`);
+  await sleep(600);
+  check(acct && JSON.stringify(acctKeys) === "[true,true]" && (await ev(`!document.querySelector(".sbfopen") && !!document.querySelector("dialog.sbacct-dlg[open]") && location.href === ${JSON.stringify(acctHref)}`)), "the board page, signed in, Account open, the focus on its Done: Ctrl+O's and Ctrl+Alt+N's own defaults (the browser's Open) prevented, nothing opened behind it: " + JSON.stringify({ acct, acctKeys }));
+  await ev(`(() => { [...document.querySelectorAll("dialog.sbacct-dlg button")].find((b) => b.textContent === "Done").click(); return 1; })()`);
+  await send("Fetch.disable");
 } catch (e) {
   fails.push("threw: " + (e?.stack ?? e));
 } finally {

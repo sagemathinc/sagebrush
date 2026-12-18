@@ -279,8 +279,9 @@ export async function openPreview(w: Workspace, e0: Entry, host: PreviewHost): P
       const r = await w.readUpTo(e.path, kind === "image" ? PREVIEW.imageBytes : PREVIEW.readBytes);
       if (closed) return;
       if (r.entry.fid !== e.fid) return note("This file was replaced while it was opened: open it again.");
-      shown = renderPreview(name, r.content);
-      body.replaceChildren(shown.el);
+      const p = renderPreview(name, r.content);
+      shown = p;
+      body.replaceChildren(p.el);
     } catch (err) {
       if (err instanceof WorkspaceError && err.code === "limit") note("This file grew too large to preview here: download it.");
       else note(err instanceof WorkspaceError ? err.message : String((err as Error)?.message ?? err));

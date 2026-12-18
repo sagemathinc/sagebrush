@@ -1,0 +1,25 @@
+1 mutated args 'original'
+2 send list AttributeError 'list_iterator' object has no attribute 'send' 
+2 throw stop list StopIteration 7 7
+2 throw value list ValueError v 
+2 send None list (20, [])
+2 send tuple AttributeError 'tuple_iterator' object has no attribute 'send' 
+2 throw stop tuple StopIteration 7 7
+2 throw value tuple ValueError v 
+2 send None tuple (20, [])
+2 send range AttributeError 'range_iterator' object has no attribute 'send' 
+2 throw stop range StopIteration 7 7
+2 throw value range ValueError v 
+2 send None range (20, [])
+2 send iter AttributeError 'list_iterator' object has no attribute 'send' 
+2 throw stop iter StopIteration 7 7
+2 throw value iter ValueError v 
+2 send None iter (20, [])
+tuple iterator type ('tuple_iterator', 'tuple_iterator', 'list_iterator')
+5 value property ('stored', 'stored', 'changed')
+5 value property, thrown in 'stored'
+6 stored value, not instance metadata ('payload', 5, False, "'list_iterator' object has no attribute 'send'")
+6 value through copy and pickle (4, 4, 4, (<class 'StopIteration'>, (4,)), 4, 'n', ((4,), {'note': 'n'}), None, 'S', 5)
+7 shadowing metadata through copy and pickle ('payload', 'metadata', 'metadata', 'metadata')
+7 str-subclass state key ('metadata', 'metadata', 'metadata')
+7 str-subclass key reaches a custom __setattr__ ('metadata', 'metadata', 'metadata')

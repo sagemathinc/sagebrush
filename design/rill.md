@@ -128,7 +128,14 @@ The remaining tail, from the spike report's held-out misses, is scheduled in A1/
 
 ### 5.4 Random numbers
 
-- `set.seed` + `runif`/`rnorm` are already bit-identical (LCG seeding fitted from `.Random.seed`; the Mersenne Twister; two-uniform inversion).
+- `set.seed`, `runif` and `rnorm` are bit-identical to R's default kinds (`lib/_rill/rng.py`, `rill-tests/rng/test_2.R`), fitted from `.Random.seed` and the draws:
+  - **Seeding:** $s \equiv$ seed mod $2^{32}$, 50 rounds of $s \leftarrow 69069\,s + 1$, then 625 more, each giving a word; the first word is replaced by the position 624. `.Random.seed` is `c(10403, position, 624 words)`.
+  - **Uniforms:** a 32-bit Mersenne-Twister output times $2^{-32}$, on the runtime's MT19937 (`src/runtime/numpy_random.ts`, NumPy's legacy generator). A 0 is moved to half of $1/(2^{32}-1)$, as R rounds it.
+  - **Normals (Inversion):** $\Phi^{-1}(u/2^{27})$ with $u = \lfloor 2^{27} u_1 \rfloor + u_2$, through Rill's `qnorm`.
+  - **State:** read from the global environment's `.Random.seed` before each call's draws and written back after, so saving and restoring it replays a stream. R's warnings for an invalid `.Random.seed` are kept. Another kind's code is refused, and so is a position R reads outside the state.
+  - **`sample` and `sample.int` (Rejection):** an index below $n$ takes $\lfloor b/16 \rfloor + 1$ uniforms for $b = \lceil \log_2 n \rceil$ bits, each giving 16 bits ($\lfloor 65536\,u \rfloor$), masked to $b$ bits and drawn again while not below $n$. Without replacement, each draw is from the population left, and the last element moves into the drawn one's place. A population over $10^7$ with at most half drawn draws indices again while already taken. Under the Rounding sample kind (kept from `.Random.seed`), the index is $\lfloor n\,u \rfloor$. `prob =` is the next PR.
+  - **Kinds:** `RNGkind()` reports the session's kinds, which are kept when `.Random.seed` is removed and reset by an ignored one. Changing a kind is refused.
+  - **Unseeded streams** are seeded from 32 bits of Sagebrush's `random` module (the gate `import:random`): true entropy, or a reactive notebook cell's seed, so a rerun repeats. R seeds from the clock, which Rill doesn't read.
 - Per William's decision 1, `sample` (rejection sampling), `rbinom`, `rpois`, `rexp`, `rgamma`, `rbeta`, `rt` and `rchisq` are fitted to R's outputs where we can. Where a generator isn't matched yet, it is a correct generator of the right distribution, and the PR says it isn't R's stream.
 - Each generator lists its status in `rill-tests/RNG.md`.
 - Draws are Python today, about 17 µs each; §10 moves them to a native generator.
@@ -244,7 +251,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   - `rill.src` and `rill.pre` (the start is precompiled);
   - `rill-more.src`, plus `.pre` only if the build makes one; it doesn't for files no start compiles;
   - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`).
-- **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.21.0, bun 1.4.4, equal-length paths) against current master.
+- **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.22.3, bun 1.4.4, equal-length paths) against current master.
 
 ### 6.3 The CLI pays from A1, so it is measured and kept lazy
 

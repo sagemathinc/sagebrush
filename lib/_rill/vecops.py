@@ -24,7 +24,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector, has_class
+from .values import NULL, PartNA, RList, RVector, has_class
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 INT_MAX = 2147483647
@@ -105,6 +105,8 @@ def _which_arr(x, dim, use_names):
     nr = dim.data[0]
     count = sum(1 for e in x.data if e)
     dn = x.attrs.get("dimnames")
+    if dn is not None and dn.attrs and "names" in dn.attrs:
+        raise NotSupported("which(arr.ind = TRUE) of a matrix with named dimnames")
     rn = dn.data[0] if dn is not None and dn.data[0] is not NULL else None
     # (the result, the hits' positions, and the two columns built before they are joined)
     with mem.reserve(2 * count, "integer", (count, "integer"), (2 * count, "integer"),
@@ -408,6 +410,8 @@ def _diff_matrix(sess, x, dim, lag, times):
         return _with(x.type, [], None)
     rtype = "double" if x.type == "double" else "integer"
     dn = x.attrs.get("dimnames")
+    if dn is not None and dn.attrs and "names" in dn.attrs:
+        raise NotSupported("diff() of a matrix with named dimnames")
     # (the whole peak: the working copy and the next difference, alive together, and the result's row names)
     with mem.reserve(nr * nc, rtype, (nr * nc, rtype), *([(left, "character")] if dn is not None else [])):
         out = []
@@ -442,7 +446,10 @@ def _part(v):
 def _key(e, t):
     """An element as a matching key: NA and NaN each match only themselves; a complex number by its parts, an NaN
     part matching an NaN part (match(NaN+1i, NaN+1i) is 1) and -0 matching 0."""
-    if e is None:
+    # (a complex with an NA part is NA, matching any NA, R 4.5.3: match(c(1i, NA_complex_), NA) is NA 1 and
+    # match(complex(real = NA, imaginary = 1), NA) is 1; a NaN part is not NA, so complex(real = NaN, imaginary = 0)
+    # doesn't match NA)
+    if e is None or type(e) is PartNA:
         return ("NA",)
     if isinstance(e, complex):
         return ("C", _part(e.real), _part(e.imag))
@@ -471,7 +478,8 @@ def _match_positions(x, table):
 def _match_reserve(x, table, rtype):
     """match's whole peak: the result, both operands coerced to the common type, and the table's index."""
     t = x.type if ORDER.index(x.type) >= ORDER.index(table.type) else table.type
-    return mem.reserve(len(x.data), rtype, (len(x.data), t), (len(table.data), t), (len(table.data), "integer"))
+    return mem.reserve(len(x.data), rtype, (len(x.data), t), (len(table.data), t), (len(table.data), "integer"),
+                       extra_bytes=mem.text_extra(x, t) + mem.text_extra(table, t))
 
 
 def _as_int1(sess, v, call):
@@ -567,10 +575,18 @@ def _match(sess, call, args, x, table):
         # incomparables coerced to the comparison's type, and their keys reserved with the rest)
         t = x.type if ORDER.index(x.type) >= ORDER.index(table.type) else table.type
         with mem.reserve(len(x.data), "integer", (len(x.data), t), (len(x.data), t), (len(table.data), t),
-                         (len(table.data), "integer"), (len(inc.data), t)):
+                         (len(table.data), "integer"), (len(inc.data), t),
+                         extra_bytes=2 * mem.text_extra(x, t) + mem.text_extra(table, t) + mem.text_extra(inc, t)):
             bad = _incomparable_keys(inc, t)
             from .base import coerce
             xs = x.data if x.type == t else coerce(x, t)
+            # (with two or more incomparables, match()'s exclusion of an x element that is one of them depends on their
+            # order and on the table, R 4.5.3: match(2, c(3, 2), incomparables = c(3, 2)) is 2, and
+            # match(NaN, c(NA, NaN), incomparables = c(NA, NaN)) is 2 but with c(NaN, NA) is NA; refused there only.
+            # An element that isn't one of them matches as usual, and a single incomparable is exact, in a sweep of
+            # 8,000 cases. duplicated() and unique() exclude every one of them, in any order, as here)
+            if len(bad) > 1 and any(_key(e, t) in bad for e in xs):
+                raise NotSupported("match() of a value among two or more incomparables")
             return RVector("integer", [nm if _key(e, t) in bad or p is None else p
                                        for e, p in zip(xs, _match_positions(x, table))])
     with _match_reserve(x, table, "integer"):
