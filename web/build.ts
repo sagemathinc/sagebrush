@@ -11,6 +11,7 @@ import { previewHost } from "./latex/preview-host.mjs";
 import { latexModeName } from "./latex/build-mode.mjs";
 import { bundledPackageDir } from "./build-package-dir.mjs";
 import { builtAt } from "./build-time.mjs";
+import { checkCloudCoreDefine } from "./cloud-core-define.mts";
 
 /** A site page with the early-alpha notice's script (web/alpha-banner.js), just before </head>. */
 // (the same tag that board/export.ts's assemble() takes out of every board it makes from a page)
@@ -171,6 +172,10 @@ let outputShellScriptHashes: string[] = [];
   const build0 = async (o: any) => {
     const r = await bunBuild({ ...o, metafile: true });
     if (r.success) assertNoCloudInputs(Object.keys(r.metafile?.inputs ?? {}), String(o.entrypoints?.[0] ?? "a bundle"));
+    if (r.success) {
+      const name = typeof o.naming === "string" ? o.naming : o.naming?.entry ?? relative(here, o.entrypoints[0]);
+      await checkCloudCoreDefine(name, Object.keys(r.metafile?.inputs ?? {}), r.outputs, cloudCoreSha256, o.define);
+    }
     return r;
   };
   // (the isolated output renderer, OUT-ISO phase 1: its packaged form is every bundle's __SB_OUTPUT_SHELL__, and its
