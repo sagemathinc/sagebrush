@@ -12,7 +12,10 @@ const ok = (c, what) => { checks++; if (!c) { fails++; console.log("FAIL " + wha
 const mod = (path) => ({ path, code: "(function ($g, R) {})", lineMap: [] });
 const lib = { "core.py": "C = 1\n", "_matlab.py": "M = 1\n", "scipy/__init__.py": "\n", "other.py": "O = 1\n" };
 const packages = {
-  registry: { format: 1, modules: { "scipy.io": "@sagebrush/scipy-io@0.1.0", spare: "@sagebrush/spare@0.1.0" }, packages: {} },
+  registry: { format: 1, modules: { "scipy.io": "@sagebrush/scipy-io@0.1.0", spare: "@sagebrush/spare@0.1.0" }, packages: {
+    "@sagebrush/scipy-io@0.1.0": { dir: "scipy-io", root: "py", manifest_sha256: "0".repeat(64), files: { "py/scipy/io/__init__.py": "a".repeat(64), "py/scipy/io/matlab.py": "b".repeat(64) } },
+    "@sagebrush/spare@0.1.0": { dir: "spare", root: "py", manifest_sha256: "1".repeat(64), files: { "py/spare.py": "c".repeat(64) } },
+  } },
   files: { "scipy-io/py/scipy/io/__init__.py": "from .matlab import loadmat\n", "scipy-io/py/scipy/io/matlab.py": "def loadmat(): pass\n", "spare/py/spare.py": "S = 1\n" },
 };
 const rec = (modules) => ({ build: "b", modules });
@@ -41,7 +44,13 @@ ok(manifest.modes.matlab.at(-1) === "pkg-scipy-io" && manifest.modes.matlab.incl
 ok(!manifest.modes.matlab.includes("pkg-spare") && !manifest.modes.matlab.some((x) => /ghost/.test(x)), "...and no package it didn't import, nor one that doesn't exist");
 const allPre = Object.values(manifest.chunks).filter((c) => c.pre).flatMap((c) => Object.keys(body(c.pre).modules));
 ok(!allPre.includes("py|ghost") && !allPre.includes("py|io2"), "recorded code for a file no package or library has is in no chunk: " + JSON.stringify(allPre));
-ok(manifest.packages.files["scipy-io/py/scipy/io/matlab.py"] === "pkg-scipy-io", "the manifest maps each package file to its group");
+ok(manifest.packages.dirs["scipy-io"] === "pkg-scipy-io" && !("files" in manifest.packages), "the manifest maps each package's directory to its group, not each file");
+ok(Object.values(manifest.packages.registry.packages).every((e) => !("files" in e)) && manifest.packages.registry.packages["@sagebrush/scipy-io@0.1.0"].manifest_sha256 === "0".repeat(64), "the manifest's registry has no per-file pins, its other members kept");
+ok(JSON.stringify(body(g.src).pins) === JSON.stringify({ id: "@sagebrush/scipy-io@0.1.0", files: packages.registry.packages["@sagebrush/scipy-io@0.1.0"].files }), "the package's src chunk carries its id and pins: " + JSON.stringify(body(g.src).pins));
+ok(JSON.stringify(packages.registry.packages["@sagebrush/scipy-io@0.1.0"].files) === JSON.stringify({ "py/scipy/io/__init__.py": "a".repeat(64), "py/scipy/io/matlab.py": "b".repeat(64) }), "the registry passed in (the CLI's) is unchanged");
+let noEntry = "";
+try { libChunks(lib, recordings, "b", { registry: { packages: {} }, files: packages.files }); } catch (e) { noEntry = String(e.message); }
+ok(/has files but no registry entry/.test(noEntry), "a package's files without its registry entry are refused: " + noEntry);
 // (without packages: the library's chunks and modes as before)
 const plain = libChunks(lib, { py: recordings.py, matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
 ok(JSON.stringify(plain.manifest.modes.matlab) === JSON.stringify(["core", "matlab"]) && JSON.stringify(manifest.modes.matlab) === JSON.stringify(["core", "matlab", "mod-scipy", "pkg-scipy-io"]), "without packages, the library's start as before; with them, the same plus scipy's own group (not MATLAB's) and the package's: " + JSON.stringify([plain.manifest.modes.matlab, manifest.modes.matlab]));

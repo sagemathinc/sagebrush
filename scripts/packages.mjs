@@ -141,6 +141,9 @@ export function readPackages(root) {
       if (existsSync(join(lib, rel + ".py")) || existsSync(join(lib, rel, "__init__.py"))) bad(`module ${mod} is also in lib/, which would shadow it`);
       modules[mod] = id;
     }
+    // (its files are "<dir>/<path>" to the browser's worker, matched by directory: web/lib-lazy.ts; never a name the
+    // library has at its top level, whose paths a package's chunk could otherwise claim)
+    if (existsSync(join(root, "lib", dir)) || existsSync(join(root, "lib", dir + ".py"))) bad(`lib/ has ${dir} too: a package's directory may not be one of the library's names`);
     packages[id] = { dir, root: py.root, manifest_sha256: sha256(raw), files: pins, ...(m.source?.pypi ? { pypi: { project: m.source.pypi.project, version: m.source.pypi.version, known, ...(typeof m.source.pypi.entry_points === "string" ? { entry_points: m.source.pypi.entry_points } : {}) } } : {}) };
   }
   const sorted = (o) => Object.fromEntries(Object.entries(o).sort((a, b) => a[0].localeCompare(b[0])));
