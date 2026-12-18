@@ -621,9 +621,29 @@ def _pick_reservation(df, ilen, cbound, *extra, extra_bytes=0):
                        (cbound, "integer"), (most * cbound, "list"), *extra, extra_bytes=extra_bytes)
 
 
+def _absent_column(df, j):
+    """Whether j is one column subscript that names no column: a name not among the columns (NA and "" too), or a
+    position past the last column, NA, NaN, Inf or -Inf."""
+    if not isinstance(j, RVector) or len(j.data) != 1 or (j.attrs and set(j.attrs) != {"names"}):
+        return False
+    e = j.data[0]
+    if j.type == "character":
+        # ("" never names a column, even one named "": R 4.5.3)
+        return e is None or e == "" or e not in df.attrs["names"].data
+    if j.type in ("integer", "double"):
+        # (NA too: d[1, match("q", names(d))] is NULL, R 4.5.3)
+        return e is None or e != e or math.isinf(e) or int(e) > len(df.data)
+    return False
+
+
 def _pick(df, i, j, drop, call):
     """df[i, j] inside its reservation."""
     names = df.attrs["names"].data
+    if i is not MISSING and drop is not False and _absent_column(df, j):
+        # (with rows given, one column that names nothing is NULL, whatever the rows are: m[c("x", "absent"), "g"]
+        # after merge() renamed g to g.x and g.y; without rows, or with drop = FALSE or several columns, it is
+        # "undefined columns selected", R 4.5.3)
+        return NULL
     cs = _cols_index(df, j, call)
     rows = _rows_index(df, i, call)
     if rows is None:
