@@ -2,7 +2,7 @@
 engine engine/classgroup, clean-room and MIT/Apache-licensed.
 
 Polynomials are integer coefficient lists, constant term first; a number
-field is Q[x]/(f) for f monic irreducible.  Results assume GRH where noted.
+field is Q[x]/(f) for f monic irreducible.  For the proof policy see lib/_erh.py.
 
     from sagebrush import nf
     nf.factor_integer(2**64 + 1)          # [(274177, 1), (67280421310721, 1)]
@@ -34,14 +34,14 @@ def _mat(m):
 
 def factor_integer(n):
     """The factorization of n != 0 as [(p, e)], primes ascending (probable
-    primes beyond 3.3e24).  A composite is never reported as a prime: one
-    that cannot be split (beyond 1024 bits) raises ValueError."""
+    primes above 2**64). A known composite that cannot be split raises
+    ValueError."""
     return [(int(p), e) for p, e in call("factor_integer", n=str(int(n)))]
 
 
 def is_prime(n):
-    """Whether n is prime (Miller-Rabin; deterministic below 3.3e24); False
-    for n < 2."""
+    """Test n for primality. Deterministic below 2**64, Baillie-PSW
+    (probable prime) above it. False always proves non-primality."""
     return call("is_prime", n=str(int(n)))
 
 
@@ -70,10 +70,11 @@ def primes_above(f, p):
 
 
 def bnf(f):
-    """Class group and regulator of Q[x]/(f), assuming GRH: dict with h,
+    """Class group and regulator of Q[x]/(f). Returns a dict with h,
     cyc (invariants, largest first), regulator (a decimal string with
     proven digits when certified), w, r1, r2, disc, certified and assumes (what the
-    result depends on). The analytic certificate proves h and R under GRH
+    result depends on). See lib/_erh.py for why GRH alone is covered.
+    The analytic certificate proves h and R
     by placing h* R* below twice a proven lower bound for h R (Belabas and
     Friedman). An uncertified result also assumes the stopping estimate.
     Even when certified, assumes can additionally record incomplete roots
@@ -87,8 +88,10 @@ def bnf(f):
 
 def bnf_certify(f, norm_max=None, index_max=None):
     """Class group and regulator of Q[x]/(f) proven without GRH (the
-    engine's unconditional certificate, engine/classgroup/src/nf/proof.rs):
-    dict with h, cyc, regulator, w, r1, r2, disc and what the proof used
+    independent certificate selected by proof=True, unconditional=True
+    in Sage mode, see lib/_erh.py and engine/classgroup/src/nf/proof.rs).
+    The caller must separately check the maximal order for probable primes.
+    Returns a dict with h, cyc, regulator, w, r1, r2, disc and what the proof used
     (norm_bound and norm_bound_kind, Minkowski's or Zimmert's; fb_bound,
     primes_shown, reg_lower, index_bound, unit_primes, class_primes).
     norm_max and index_max are opt-in limits on norm_bound and index_bound
@@ -112,7 +115,7 @@ def bnf_certify(f, norm_max=None, index_max=None):
 def quadratic_class_group(d):
     """(h, cyc, regulator) for the quadratic field of fundamental
     discriminant d (regulator a decimal string for d > 0, else None);
-    assumes GRH.  quadratic_class_group_data(d) also says whether the
+    see lib/_erh.py. quadratic_class_group_data(d) also says whether the
     result is certified (see bnf)."""
     r = call("quadratic_class_group", d=str(int(d)))
     return int(r["h"]), [int(c) for c in r["cyc"]], r["regulator"]
@@ -123,7 +126,7 @@ def quadratic_class_group_data(d, certify=True):
     status and assumes.
 
     certify=False skips the analytic certificate (faster, much so for small
-    |d|): the result is then conditional on GRH and on the stopping rule's
+    |d|). The result can then depend on the stopping rule's
     estimate, like PARI's quadclassunit, and says so: certified False,
     status "conditional on GRH and the stopping rule's estimate, not
     certified" (except where h is proven without the certificate), and the
