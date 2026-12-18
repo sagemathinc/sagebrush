@@ -155,6 +155,15 @@ export function buildTree(events, items = []) {
   // (an \input file's line, {k:"fpos", file, line}, or back in the main file, {file: null}: on the next node as n.fp)
   let fp;
   const top = () => st[st.length - 1];
+  // (the \begin's that no \end ever closes, the tree's way: an \end closes the latest open one of its name and any
+  //  begun after it; such a one begun in a brace group ends with the group, below)
+  const open = [], unended = new Set();
+  for (const e of events) {
+    if (typeof e !== "object") continue;
+    if (e.k === "be") open.push(e);
+    else if (e.k === "ee") { let i = open.length - 1; while (i >= 0 && open[i].env !== e.env) i--; if (i >= 0) open.length = i; }
+  }
+  for (const e of open) unended.add(e);
   for (const e of events) {
     const before = top().kids.length, at = top();
     if (typeof e === "number") { top().kids.push({ t: "x", v: e }); if (pos >= 0) { at.kids[before].p = pos; pos = -1; } if (fp !== undefined) { at.kids[before].fp = fp; fp = undefined; } continue; }
@@ -162,8 +171,11 @@ export function buildTree(events, items = []) {
     if (e.k === "fpos") { fp = e.file ? { file: e.file, line: e.line } : null; continue; }
     switch (e.k) {
       case "o": { const g = { t: "g", kids: [] }; top().kids.push(g); st.push(g); break; }
-      case "c": if (st.length > 1 && top().t === "g") st.pop(); break;
-      case "be": { const n = { t: "e", env: e.env, user: !!e.user, kids: [] }; top().kids.push(n); st.push(n); break; }
+      // (a group's end closes it, and the environments begun in it that no \end ever closes: \author{A\begin{x} B}, as
+      //  IEEEtran's \linebreakand writes it, else such an environment took the rest of the document into the group. One
+      //  that an \end closes later stays open, as LaTeX keeps it: beamer's \only<1>{\begin{description}} ... \end)
+      case "c": { let i = st.length - 1; while (i > 0 && st[i].t === "e" && st[i].unended) i--; if (i > 0 && st[i].t === "g") st.length = i; break; }
+      case "be": { const n = { t: "e", env: e.env, user: !!e.user, kids: [] }; if (unended.has(e)) n.unended = true; top().kids.push(n); st.push(n); break; }
       case "ee": { let i = st.length - 1; while (i > 0 && !(st[i].t === "e" && st[i].env === e.env)) i--; if (i > 0) st.length = i; break; }
       case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, num: e.num, lvl: e.lvl, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s") i--; if (i > 0) st.length = i; break; }
