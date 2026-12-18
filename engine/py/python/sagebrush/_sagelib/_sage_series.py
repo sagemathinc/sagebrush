@@ -799,6 +799,41 @@ def _series_engine(B, a, b, n, k=None):
     return [B(x) for x in r]
 
 
+_SQRT_NEWTON_MIN = 64
+
+
+def _mul_trunc(R, a, b, n):
+    """The first n coefficients of a * b (lists of coefficients in R's base), by the engine's
+    series_mul when _series_engine takes them, else by the schoolbook product."""
+    c = _series_engine(R._base, a, b, n)
+    if c is None:
+        z = R._zero()
+        c = [z] * n
+        for i, x in enumerate(a[:n]):
+            if _is_zero(x):
+                continue
+            for j, y in enumerate(b[:n - i]):
+                c[i + j] = c[i + j] + x * y
+    return list(c[:n]) + [R._zero()] * (n - len(c))
+
+
+def _sqrt_newton(R, a, s0, n):
+    """The first n coefficients of the square root of the series with coefficients a (constant
+    term a[0] = s0^2, nonzero), with constant term s0: Newton's iteration h <- h + h(1 - a h^2)/2
+    for a^(-1/2), which doubles the number of exact coefficients each step (over QQ every step is
+    exact), with products by _mul_trunc; then the root is a * h."""
+    half = R._div(R._one(), R._base(2))
+    h = [R._div(R._one(), s0)]
+    k = 1
+    while k < n:
+        k = min(2 * k, n)
+        e = _mul_trunc(R, a[:k], _mul_trunc(R, h, h, k), k)
+        d = [R._zero()] + [-x for x in e[1:]]
+        hd = _mul_trunc(R, h, d, k)
+        h = [(h[i] if i < len(h) else R._zero()) + hd[i] * half for i in range(k)]
+    return _mul_trunc(R, a, h, n)
+
+
 class Series:
     """A power series or Laurent series.
 
@@ -2234,14 +2269,17 @@ class Series:
         rel = p - self._v
         self._admit_terms(rel, "sqrt")
         a = self._c + [R._zero()] * rel
-        b = [R._zero()] * rel
-        b[0] = s0
-        two_b0 = 2 * b[0]
-        for n in range(1, rel):
-            s = a[n]
-            for k in range(1, n):
-                s = s - b[k] * b[n - k]
-            b[n] = R._div(s, two_b0)
+        if R._base is _sa().QQ and rel >= _SQRT_NEWTON_MIN:
+            b = _sqrt_newton(R, a[:rel], s0, rel)
+        else:
+            b = [R._zero()] * rel
+            b[0] = s0
+            two_b0 = 2 * b[0]
+            for n in range(1, rel):
+                s = a[n]
+                for k in range(1, n):
+                    s = s - b[k] * b[n - k]
+                b[n] = R._div(s, two_b0)
         if exact:
             # (Sage's exact answer: the root's terms, exactly, when only the
             # leading one was asked for, or when their square is the series'
