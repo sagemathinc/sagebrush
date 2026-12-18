@@ -163,7 +163,8 @@ def _exact_int(x, what):
         raise TypeError("%s must be an integer, not %s" % (what, x))
     return int(q.numerator)
 
-class NumberField_absolute:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class NumberField_absolute(_ParentMethods):
     """K = Q[x]/(f), f irreducible over Q; the arithmetic on the integral
     monic model h of f (_monic_model), the generator a = y/d for h's root y.
 
@@ -442,6 +443,16 @@ class NumberField_absolute:
             0
         """
         return _sa().Integer(0)
+
+    def base_ring(self):
+        """QQ: an absolute number field is a vector space over QQ.
+
+        EXAMPLES::
+
+            sage: QuadraticField(2, 'a').base_ring()
+            Rational Field
+        """
+        return _sa().QQ
 
     def is_field(self, proof=True):
         """True.
