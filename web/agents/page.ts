@@ -439,7 +439,7 @@ function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
   row.replaceWith(input);
   input.focus(); input.select();
   let done = false;
-  const finish = (keep: boolean) => { if (done) return; done = true; const v = input.value.trim().slice(0, 120); if (keep && v) { t.title = v; save(); } input.remove(); renderSidebar(); };
+  const finish = (keep: boolean) => { if (done) return; done = true; const v = input.value.trim().slice(0, 120); if (keep && v) { t.title = v; save(); } input.remove(); sidebarKey = ""; renderSidebar(); };
   input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); finish(false); } };
   input.onblur = () => finish(true);
 }
@@ -456,11 +456,19 @@ async function deleteThread(t: Thread) {
   renderAll();
 }
 
+// The chat list is drawn again only when what it shows changes (the chats, their names, order, pins, which is shown and
+// which is working): a streaming reply asks for a redraw on every chunk, and a redraw replaces every row's buttons, so a
+// press on a chat or its ⋯ would lose its button before the release and the browser would dispatch no click (#18052).
+// And while the pointer is pressed in the list, a redraw waits for the release.
+let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
 function renderSidebar() {
   const list = $("#threads");
-  // (a chat being renamed: the list isn't redrawn under the person's typing (a streaming reply redraws it on every chunk);
-  //  the rename's own end redraws it)
+  // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
+  if (sidebarPressed) { sidebarPending = true; return; }
+  const key = JSON.stringify([state.current, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t)])]);
+  if (key === sidebarKey) return;
+  sidebarKey = key;
   list.innerHTML = "";
   // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
   const all = [...state.threads].reverse(), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
@@ -495,6 +503,18 @@ function renderSidebar() {
     wrap.append(more);
     list.append(wrap);
   }
+}
+{
+  // (a press in the list holds its redraws; the release lets the one asked for meanwhile happen, after the click the
+  //  release makes has been dispatched to the button it was pressed on)
+  $("#threads").addEventListener("pointerdown", () => { sidebarPressed = true; }, true);
+  const up = () => {
+    if (!sidebarPressed) return;
+    sidebarPressed = false;
+    if (sidebarPending) { sidebarPending = false; setTimeout(renderSidebar, 0); }
+  };
+  addEventListener("pointerup", up, true);
+  addEventListener("pointercancel", up, true);
 }
 
 // What's in the DOM, by entry, so a streaming turn re-renders alone.

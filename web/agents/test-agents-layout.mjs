@@ -596,6 +596,20 @@ try {
     await sleep(400);
     const esc = await ev(`({ menu: !document.querySelector('#send-menu').hidden, running: !document.querySelector('#stop').hidden, interrupted: [...document.querySelectorAll('.status')].some((x) => x.textContent === 'Interrupted') })`);
     ok("E-escape-menu", !esc.menu && esc.running && !esc.interrupted, "Escape closes the send menu and the turn goes on (not interrupted)", esc);
+    // (a real click on the chat's ⋯ while the reply streams: a press, the reply advancing, the release 80 ms later at the
+    //  same place; a redraw between them would take the button away and no click would happen, #18052)
+    {
+      const at = await ev(`(() => { const r = document.querySelector('#threads .thread-more').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      const before = await ev(`(document.querySelector('#log')?.innerText ?? '').length`);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0], y: at[1] });
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: at[0], y: at[1], button: "left", clickCount: 1 });
+      await sleep(80);
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at[0], y: at[1], button: "left", clickCount: 1 });
+      await until(`!!document.querySelector('.tmenu')`, 2000).catch(() => {});
+      const real = await ev(`({ menu: !!document.querySelector('.tmenu'), rename: [...document.querySelectorAll('.tmenu button')].some((b) => b.textContent === 'Rename'), running: !document.querySelector('#stop').hidden, grew: (document.querySelector('#log')?.innerText ?? '').length - ${before} })`);
+      ok("M-more-real-click", real.menu && real.rename && real.running && real.grew > 0, "a real press and release on ⋯ while the reply streams (and advances): the menu opens, with Rename", real);
+      await ev(`(document.querySelector('.tmenu')?.remove(), true)`);
+    }
     // (rename while the reply streams: the input stays, with what was typed, until Enter)
     await ev(`(document.querySelector('#threads .thread-more').click(), true)`);
     await until(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Rename')`, 3000);
@@ -613,6 +627,30 @@ try {
     await until(`document.querySelector('#stop').hidden`, 30000).catch(() => {});
     const end = await ev(`({ running: !document.querySelector('#stop').hidden, interrupted: [...document.querySelectorAll('.status')].some((x) => x.textContent === 'Interrupted') })`);
     ok("E-escape-menu-end", !end.running && !end.interrupted, "…and that turn ends as it would have, never Interrupted", end);
+    // (Rename from a menu whose row has been drawn again since it opened, #18026: a second reply, the menu opened while it
+    //  runs, then its end, which draws the list again (the chat isn't working any more): the row the menu was opened
+    //  from is gone by the click, and the rename is still the chat's)
+    {
+      const e2 = await ev(`(() => { const r = document.querySelector('#editor').getBoundingClientRect(); return [r.x + 30, r.y + 20]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: e2[0], y: e2[1], button: "left", clickCount: 1 });
+    }
+    await send("Input.insertText", { text: "plot a Fourier series" });
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
+    await until(`!document.querySelector('#stop').hidden`, 10000);
+    await ev(`(window.__menuRow = document.querySelector('#threads .thread'), document.querySelector('#threads .thread-more').click(), true)`);
+    await until(`!!document.querySelector('.tmenu')`, 3000);
+    const opened = await ev(`!document.querySelector('#stop').hidden && window.__menuRow.isConnected`);
+    await until(`document.querySelector('#stop').hidden`, 30000).catch(() => {});
+    await until(`!window.__menuRow.isConnected`, 3000).catch(() => {});
+    const detached = opened && (await ev(`!window.__menuRow.isConnected && !!document.querySelector('.tmenu')`));
+    await ev(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Rename')?.click(), true)`);
+    await until(`!!document.querySelector('#threads input.trename')`, 3000).catch(() => {});
+    const re = await ev(`({ input: !!document.querySelector('#threads input.trename'), value: document.querySelector('#threads input.trename')?.value ?? null })`);
+    ok("R-rename-detached-row", detached && re.input && re.value === "Fourier chat", "Rename from a menu whose row was drawn again since it opened: the chat's name, in place to edit", { detached, ...re });
+    await ev(`(() => { const i = document.querySelector('#threads input.trename'); i?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`);
+    await sleep(200);
+    const back = await ev(`({ input: !!document.querySelector('#threads input.trename'), titles: [...document.querySelectorAll('#threads .thread')].map((b) => b.textContent.trim()) })`);
+    ok("R-rename-escape", !back.input && back.titles.includes("Fourier chat"), "…and Escape leaves it as it was, the list drawn again", back);
   }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
