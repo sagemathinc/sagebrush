@@ -21,7 +21,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, pinsPath, pinsState, readStamp, runMode, sha256, sourceOf, writeSidecar, readPins } from "./wasm-modules.mjs";
+import { MODULES, ROOT, SOURCE_PATHS, pinsDoc, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, pinsPath, pinsState, readStamp, runMode, sha256, sourceOf, writeSidecar, readPins } from "./wasm-modules.mjs";
 import { DEFAULT_BASE, LIMITS, fetchModules, requireCurrent } from "./wasm-fetch.mjs";
 import { MANIFEST, install, pack, policy, readArtifact } from "./wasm-artifact.mjs";
 import { BUCKET, awsPut, keyOf, publish } from "./wasm-publish.mjs";
@@ -38,6 +38,7 @@ import { masterSync } from "./core-api-stamp.mjs";
 // first-parent line counts (master's own history: a merged side branch's commits can predate the pins' change).  A history that can't show the pins' last change is at least as old
 // as it reaches: Infinity, past any limit.  That is a history without one, and a shallow one whose boundary commit is
 // the change found (a boundary shows every file added, so it proves nothing; --shallow-since or --depth alike).
+// Pins pending where they were written (no source, another source's, a module unpinned) are pending since that commit.
 // `state` stands in for readPins (a test's).
 export const PIN_RULES = ["scripts/wasm-modules.mjs", "scripts/wasm-pins.mjs"];
 export function pendingAge({ root = ROOT, now = Date.now(), state = () => readPins(root), source = (rev) => sourceOf(root, rev),
@@ -56,8 +57,22 @@ export function pendingAge({ root = ROOT, now = Date.now(), state = () => readPi
   //  old source change starts the clock when it reached master)
   const cands = git(["log", "--first-parent", "--reverse", "--format=%H %ct", `${last}..HEAD`, "--", ...SOURCE_PATHS, ...PIN_RULES]).trim().split("\n").filter(Boolean);
   const pinned = source(last);
+  // (pins already pending where they were written: no source, another source's, or a module of that commit's MODULES
+  //  without a pin. --state was pending from that commit on, so the clock starts there, whatever follows (the Codex
+  //  review of #18053). A pins file or rules that can't be read count as pending: the clock older, never a false green)
+  let pendingAtLast = true;
+  try {
+    const doc = pinsDoc(git(["show", `${last}:wasm/pins.json`]));
+    let mods = MODULES;
+    try {
+      const m = /^export const MODULES = \[([^\]]*)\];$/m.exec(git(["show", `${last}:scripts/wasm-modules.mjs`]));
+      if (m) mods = [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+    } catch {}
+    const names = doc?.modules && typeof doc.modules === "object" ? Object.keys(doc.modules) : [];
+    pendingAtLast = !(pinned !== null && typeof doc?.source === "string" && doc.source === pinned && mods.every((n) => names.includes(n)));
+  } catch {}
   let next = null;
-  for (const line of cands) {
+  for (const line of pendingAtLast ? [] : cands) {
     const [h, ct] = line.split(" ");
     const rules = git(["diff", "--name-only", `${h}^1`, h, "--", ...PIN_RULES]).trim();
     const src = source(h);
