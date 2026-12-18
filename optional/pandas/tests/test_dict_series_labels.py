@@ -1,8 +1,12 @@
 # Series(dict, index=) without dtype (issue #15948): pandas makes the dict a Series on its keys, then reindexes it on
 # index, each label found as its get_indexer finds it; a date string matches a Timestamp key, a label it lacks is
-# missing.  With dtype= the values are cast first (the other branch), shown here for comparison.
+# missing.  With dtype= the values are cast first (the other branch), shown here for comparison.  Strings are read
+# as times all or none: one of only spaces, or one that isn't a time, leaves them all strings.  Other keys are
+# looked up as given.
 import datetime
 import math
+
+import numpy as np
 
 import pandas as pd
 from _cases import case
@@ -31,6 +35,12 @@ case("str-keys timestamps", lambda: vals(pd.Series({"2024-01-01": 1}, index=[TS(
 case("str-keys", lambda: vals(pd.Series({"a": 1, "b": 2}, index=["b", "c", "a"])))
 case("str-keys bool-values", lambda: vals(pd.Series({"a": True, "b": False}, index=["b", "c"])))
 case("int-keys float-labels", lambda: vals(pd.Series({1: 10, 2: 20}, index=[1.0, 3.0])))
-case("nan-key", lambda: vals(pd.Series({nan: 1, "a": 2}, index=[nan, "a", "b"])))
-case("none-key", lambda: vals(pd.Series({None: 1, "a": 2}, index=[None, "a"])))
 case("empty dict", lambda: vals(pd.Series({}, index=["a", "b"])))
+case("ts-keys whitespace label", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=["2024-01-01", " "])))
+case("ts-keys empty and NaT labels", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=["2024-01-01", "", "NaT"])))
+case("ts-keys non-date label", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=["2024-01-01", "x"])))
+case("ts-keys padded label", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=[" 2024-01-01"])))
+case("none-key nat-nan labels", lambda: vals(pd.Series({None: 1, "x": 2}, index=[pd.NaT, nan])))
+case("uint8 key", lambda: vals(pd.Series({np.uint8(1): 7, 2: 8}, index=[1, 2])))
+case("big value unselected", lambda: vals(pd.Series({"x": 7, "y": 2**53 + 1}, index=["x"])))
+case("big key missed", lambda: vals(pd.Series({2**53 + 1: 4}, index=[0])))

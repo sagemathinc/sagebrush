@@ -168,14 +168,11 @@ class Series(object):
                 # dtype's way, so bool becomes object and int64 float64)
                 idx = ensure_index(index)
                 col = Series._pd_new(column_from(list(data.values()), dtype), Index(keys))._pd_reindexed_column(idx)
-            elif keys:
-                # (pandas makes the dict a Series on its keys, then reindexes it on index: each label found as its
-                # get_indexer finds it, a string label parsed as a date against Timestamp keys)
-                idx = ensure_index(index)
-                col = aligned(Series._pd_new(column_from(list(data.values()), dtype), Index(keys)), idx)._pd_col
             else:
                 idx = ensure_index(index)
-                col = column_from([float("nan")] * len(idx), dtype)
+                labs = _dated_labels(keys, idx.tolist())
+                vals = [data[k] if k in data else float("nan") for k in labs]
+                col = column_from(vals, dtype)
             if dtype is None:
                 # (pandas infers the dtype from all of the dict's values, then selects the index's labels)
                 refuse_complex(list(data.values()))
@@ -1914,6 +1911,33 @@ def _mask_aligned(value, labels, partial):
     if any(len(r) > 1 for r in rows):
         return None
     return _values_at(value, [r[0] if r else -1 for r in rows], labels)
+
+
+def _dated_labels(keys, labels):
+    """The labels Series(dict, index=labels) looks up in the dict: as given,
+    except where pandas reads them as times.  Its dict keys all Timestamps
+    make a DatetimeIndex, and its reindex then parses the labels: strings
+    all or none (one of only spaces, or that doesn't read as a time, leaves
+    them all strings, so none is found; '' and 'NaT' are NaT, never a key),
+    dates and datetimes each as their Timestamp."""
+    from ._pd_datetime import Timestamp, DateParseError
+    import datetime
+    if not keys or not labels or not all(isinstance(k, Timestamp) and k is not NaT for k in keys):
+        return labels
+    if all(isinstance(lab, str) for lab in labels):
+        out = []
+        for lab in labels:
+            if lab and not lab.strip():
+                return labels
+            try:
+                # (a form Sagebrush doesn't read is its NotImplementedError, not a silent miss)
+                out.append(Timestamp(lab))
+            except (DateParseError, ValueError, TypeError):
+                return labels
+        return out
+    if all(isinstance(lab, datetime.date) and not isinstance(lab, Timestamp) for lab in labels):
+        return [Timestamp(lab) for lab in labels]
+    return labels
 
 
 def _as_array(value):
