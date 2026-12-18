@@ -23,12 +23,30 @@ test("finite field vector rows and evaluation preserve the matrix algebra", () =
   assert.equal(r.stdout, "[3 4]\n[1 2]\ntrue\ntrue\n[0 0]\n[0 0]\n[2 0]\n[0 2]\n[1 2]\n[3 4]\n" + "true\n".repeat(5));
 });
 
-test("Matrix with a field and a sequence of vectors requires dimensions (Magma 2.18-5)", () => {
-  const input = "F := GF(5); A := Matrix(F,2,2,[1,2,3,4]); Matrix(F,[A[1],A[2]]) eq A;\n";
+test("Matrix with a ring and vector rows requires both dimensions (Magma 2.18-5)", () => {
+  const error = (stmt: string, msg: string) => [stmt, `\n>> ${stmt}\n         ^\nRuntime error in 'Matrix': ${msg}\n\n`];
+  const bad = (stmt: string, types: string) => error(stmt, "Bad argument types\nArgument types given: " + types);
+  const rows = [
+    ["F := GF(5); A := Matrix(F,2,2,[1,2,3,4]);", ""],
+    ["Matrix(F,2,2,[A[2],A[1]]);", "[3 4]\n[1 2]\n"],
+    ["Matrix([A[1],A[2]]) eq A;", "true\n"],
+    ["Matrix(F,[[1,2],[3,4]]) eq A;", "true\n"],
+    bad("Matrix(F,[A[1],A[2]]) eq A;", "FldFin, SeqEnum[ModTupFldElt[FldFin]]"),
+    bad("Matrix(Integers(),[A[1],A[2]]);", "RngInt, SeqEnum[ModTupFldElt[FldFin]]"),
+    bad("Matrix(F,2,[A[1],A[2]]);", "FldFin, RngIntElt, SeqEnum[ModTupFldElt[FldFin]]"),
+    ["B := Matrix(Integers(),2,2,[1,2,3,4]);", ""],
+    bad("Matrix(Integers(),[B[1],B[2]]);", "RngInt, SeqEnum[ModTupRngElt[RngInt]]"),
+    ["Matrix(Integers(),2,2,[B[1],B[2]]);", "[1 2]\n[3 4]\n"],
+    ["C := Matrix(Rationals(),2,2,[1,2,3,4]);", ""],
+    bad("Matrix(Rationals(),[C[1],C[2]]);", "FldRat, SeqEnum[ModTupFldElt[FldRat]]"),
+    ["Matrix(Rationals(),2,2,[C[1],C[2]]);", "[1 2]\n[3 4]\n"],
+    error("Matrix(F,1,4,[A[1],A[2]]);", "Length of argument 4 is not 1"),
+    error("Matrix(F,2,2,[A[1]]);", "Length of argument 4 is not 2"),
+  ];
+  const input = rows.map(([stmt]) => stmt).join("\n") + "\n";
   const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(r.stdout.includes("Runtime error in 'Matrix': Bad argument types\n" +
-    "Argument types given: FldFin, SeqEnum[ModTupFldElt[FldFin]]"), r.stdout);
+  assert.equal(r.stdout, rows.map(([, expected]) => expected).join(""));
 });
 
 test("finite field matrix rows share the vector coercion budget across entries and rows", (t) => {

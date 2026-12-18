@@ -13782,6 +13782,13 @@ def _matrix_entries(m, n, ent, err, fits=None):
         return ent
     size = lambda r: r.size() if isinstance(r, MRange) else len(r)
     items = list(ent)
+    # A sequence of vectors has one element per row. Check its length
+    # before treating the vectors as lists of entries (Magma 2.18-5).
+    if items and all(isinstance(r, (_MVector, _MFFVec)) for r in items):
+        if len(items) != m:
+            raise err("Length of argument 4 is not %d" % m)
+        if isinstance(items[0], _MFFVec):
+            items = [r.v for r in items]
     if items and all(isinstance(t, MTuple) and len(t) == 3 for t in items):
         if any(isinstance(t[2], (MSeq, MRange, MSet, MTuple, list)) for t in items):
             # (a collection as an entry: the triples' universe isn't one,
@@ -13817,8 +13824,12 @@ def _matrix_fits(R, x):
 
 def Matrix(*args):
     R = None
+    # Integer and rational vectors are lists underneath, but only the
+    # one- and four-argument signatures take vector rows.
+    if len(args) in (2, 3) and isinstance(args[-1], MSeq) and args[-1] and all(isinstance(r, _MVector) for r in args[-1]):
+        raise _bad_types("Matrix", args)
     if len(args) == 1 and isinstance(args[0], MSeq) and args[0] and isinstance(args[0][0], _MFFVec):
-        return _ffm_matrix(args[0][0].F, args)
+        return _ffm_matrix(args[0][0].F, ([r.v for r in args[0]],))
     if args and isinstance(args[0], _MFinField):
         return _ffm_matrix(args[0], args[1:])
     if args and args[0] in (_ZZ, _QQ):
@@ -14342,10 +14353,6 @@ def _ffm_matrix(F, args):
     """Matrix(F, m, n, Q) and Matrix(F, Q) (Q a sequence of rows), F a
     finite field: each entry coerced into F, as Magma's (its words)."""
     err = lambda msg: MagmaError(msg, "'Matrix'", True)
-    # The argument guard admits vector rows only as a sequence of
-    # vectors. Share their entry lists until the shape has been checked.
-    if args and isinstance(args[-1], MSeq) and args[-1] and isinstance(args[-1][0], _MFFVec):
-        args = args[:-1] + ([r.v for r in args[-1]],)
     if F.n > 1 and F.q > _FF_POWERS_MAX:
         # (Magma prints their entries as polynomials in the generator, in
         # widths not modelled)
@@ -14722,13 +14729,15 @@ def _ff_collection(args):
 
 def _ff_matrix_sig(args):
     # Magma 2.18-5 takes vector rows with both dimensions or with
-    # the field and dimensions all inferred, but not with just the field.
+    # the field and dimensions all inferred.
     if not args or not isinstance(args[-1], MSeq) or not all(isinstance(r, _MFFVec) for r in args[-1]):
         return None
     if len(args) == 1:
         return True
-    if len(args) in (2, 4) and isinstance(args[0], _MFinField) and all(_int(k) for k in args[1:-1]):
-        return len(args) == 4
+    if len(args) in (2, 3):
+        return False
+    if len(args) == 4 and isinstance(args[0], _MFinField) and all(_int(k) for k in args[1:-1]):
+        return True
     return None
 
 
