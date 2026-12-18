@@ -1,4 +1,4 @@
-// The LaTeX editor as a component (for @sagebrush-sage's "LaTeX proof" answers on the questions site): the editor and
+// The LaTeX editor as a component (for the Sage agent's "LaTeX proof" answers on the questions site): the editor and
 // its live preview in a box of the host's page, with no files, no Save and no title bar. The host keeps the text
 // (onChange) and may read the preview's groups and their source ranges, to anchor a grader's annotations.
 // Offsets are JS string indices into getText() (UTF-16 code units, as a textarea's selectionStart).
