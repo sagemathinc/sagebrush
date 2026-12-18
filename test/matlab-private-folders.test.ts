@@ -155,3 +155,9 @@ test("an anonymous function's captured name takes an import before the private f
   };
   assert.deepEqual(ok(files, "import tools.score\nf = @(x) score(x);\ndisp([score(5) f(5)])\ndisp(g())"), ["10    10", "10    10"]);
 });
+
+test("a handle made in the program's script takes the script's imports before the private folder's function (TESTS review on #18631)", () => {
+  const files = { "+pk/foo.m": fnFile("foo", 77), "private/foo.m": fnFile("foo", 33), "foo.m": fnFile("foo", 44) };
+  assert.deepEqual(ok(files, "import pk.*\nh = @foo;\ndisp([foo(1) h(1)])"), ["77    77"]);
+  assert.deepEqual(ok(files, "import pk.foo\nh = @foo;\ndisp([foo(1) h(1)])"), ["77    77"]);
+});

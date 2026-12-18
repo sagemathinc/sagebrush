@@ -1911,7 +1911,7 @@ class Emitter {
     return this.pv && scope.imports ? `, imports=(${scope.imports.map((i) => JSON.stringify(i)).join(", ")},)` : "";
   }
 
-  /** a captured name's lookup (_m.capf) beside a private folder: the code's import list, or at the top level the
+  /** a captured name's or a handle's lookup (_m.capf, _m.handle) beside a private folder: the code's import list, or at the top level the
    * workspace's (import statements there are run, _m._base_imports), which come before the private folder's functions */
   capImp(scope: Scope): string {
     if (!this.pv) return "";
@@ -2049,7 +2049,7 @@ class Emitter {
         if (this.isFn(e.name, scope)) return `_m.Handle(${this.lookup(e.name, scope)}, ${JSON.stringify(e.name)})`;
         // (a handle made in a class's methods resolves with the class's access)
         // (beside a private folder, with the code's imports, which come before the private folder's functions)
-        const himp = this.impArg(scope);
+        const himp = this.capImp(scope);
         return this.classCtx ? `_m.handle(${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)}${this.pvArg()}${himp})` : `_m.handle(${JSON.stringify(e.name)}${this.pvArg()}${himp})`;
       }
     }

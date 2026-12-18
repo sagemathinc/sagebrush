@@ -2316,15 +2316,15 @@ def _handle_target(name):
     return _fn_tail(name)
 
 
-def handle(name, cls=None, pv=None, imports=None):
+def handle(name, cls=None, pv=None, imports=None, top=False):
     """@name: resolved when it is made, if the name is a function then, so the handle keeps that function even if the
     search path changes before its first call (MATLAB's handle stores the file it found, Codex round 1 on #9949); a
     name that isn't one yet (a class's method only, say) is resolved at the first call, as before"""
     h = Handle(None, name, cls)
     if pv is not None:
         # (an imported function, else a private function of the code making it: the handle keeps it, wherever it is
-        # called)
-        f = _imported_or_private(name, False, imports, pv)
+        # called; with top, made at the top level, the workspace's imports, TESTS review on #18631)
+        f = _imported_or_private(name, top, imports, pv)
         if f is not None:
             h.target = f
             return h
