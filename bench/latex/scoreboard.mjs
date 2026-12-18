@@ -52,15 +52,23 @@ const mean = (xs) => { const v = xs.filter((x) => x !== null); return v.length ?
 const count = (s, re) => (s.match(re) ?? []).length;
 
 // the source's own counts: the main file and what it \input's or \include's (recursively, as TeX reads them, relative to
-// the main file's folder; braced or not; each time it's read), with \verb, verbatim and filecontents environments (written out, not typeset)
-// and comments dropped (in that order, so a % inside \verb isn't a comment); a folder's other examples aren't read
-const clean = (t) => t.replace(/\\verb\*?([^A-Za-z\s*])[^\n]*?\1/g, " ").replace(/\\begin\{(verbatim|lstlisting|minted|Verbatim|filecontents)\*?\}[\s\S]*?\\end\{\1\*?\}/g, " ").replace(/(^|[^\\])((?:\\\\)*)%.*$/gm, "$1$2");
+// the main file's folder; braced, bare or quoted; each time it's read; a file a filecontents environment writes is read
+// from that body when it isn't there already), with \verb, verbatim and filecontents environments (written out, not
+// typeset) and comments dropped in one left-to-right pass, so whichever starts first wins: a % inside \verb isn't a
+// comment, and a commented \begin{verbatim} doesn't open one
+const LITERAL = /\\\\|\\%|\\verb\*?([^A-Za-z\s*])[^\n]*?\1|\\begin\{(verbatim|lstlisting|minted|Verbatim|filecontents)(\*?)\}[\s\S]*?\\end\{\2\3\}|%[^\n]*/g;
+const clean = (t) => t.replace(LITERAL, (m) => (m === "\\\\" || m === "\\%" ? m : " "));
+const GENERATED = /\\begin\{filecontents\*?\}(?:\[[^\]]*\])?\{([^}]+)\}\n?([\s\S]*?)\\end\{filecontents\*?\}/g;
 function sourceText(dir, main) {
-  const base = join(dir, dirname(main));
+  const base = join(dir, dirname(main)), written = new Map();
   const read = (rel, depth) => {
+    if (depth > 12) return "";
     const f = [rel, rel + ".tex"].map((x) => join(base, x)).find((x) => existsSync(x) && statSync(x).isFile());
-    if (!f || depth > 12) return "";
-    return clean(readFileSync(f, "utf8")).replace(/\\(?:input|include|subfile)(?![A-Za-z])\s*(?:\{([^}]+)\}|([^\s{}\\%]+))/g, (m, x, y) => "\n" + read((x ?? y).trim(), depth + 1) + "\n");
+    const raw = f ? readFileSync(f, "utf8") : written.get(rel) ?? written.get(rel + ".tex");
+    if (raw == null) return "";
+    // (a filecontents body, outside comments: what TeX writes when the file isn't there)
+    for (const m of raw.replace(/(^|[^\\])((?:\\\\)*)%[^\n]*/g, "$1$2").matchAll(GENERATED)) if (!written.has(m[1].trim())) written.set(m[1].trim(), m[2]);
+    return clean(raw).replace(/\\(?:input|include|subfile)(?![A-Za-z])\s*(?:\{([^}]+)\}|"([^"\n]+)"|([^\s{}\\%"]+))/g, (m, x, y, z) => "\n" + read((x ?? y ?? z).trim(), depth + 1) + "\n");
   };
   return read(basename(main), 0);
 }
@@ -155,12 +163,14 @@ async function one(d) {
 // check --json's problems; a run that failed, timed out, said ok:false or has no problems list is a failure, never "none"
 function checkProblems(chk) {
   const fail = (why) => ({ problems: [], failed: `check --json: rc ${chk.rc}${chk.timeout ? ", timeout" : ""}, ${String(why).slice(0, 80)}` });
-  if (chk.timeout || chk.rc !== 0) return fail("the run failed");
+  // (check exits 1 with ok:false when it found an error, its problems listed: that's a result, not a failure)
+  if (chk.timeout || (chk.rc !== 0 && chk.rc !== 1)) return fail("the run failed");
   let j;
   try { j = JSON.parse(chk.out.slice(chk.out.indexOf("{"))); } catch (e) { return fail(e.message); }
-  if (j?.ok === false || j?.check?.ok === false) return fail("ok: false");
   const ps = Array.isArray(j?.problems) ? j.problems : Array.isArray(j?.check?.problems) ? j.check.problems : null;
-  return ps ? { problems: ps, failed: null } : fail("no problems list");
+  if (!ps) return fail("no problems list");
+  const notOk = chk.rc === 1 || j?.ok === false || j?.check?.ok === false;
+  return notOk && !ps.length ? fail("ok: false with no problems") : { problems: ps, failed: null };
 }
 
 // the pinned archive, unpacked as corpus-build.mjs does: an arXiv e-print is a gzipped tar or one gzipped .tex (main.tex);
@@ -196,6 +206,11 @@ if (process.argv.includes("--self-test")) {
     writeFileSync(join(d, "a.tex"), "\\documentclass{article}\\begin{document}Words.\n\\input part.tex\n\\input{part}\\input{part}\n\\verb|50%| \\section{Methods}\n\\end{document}\n");
     const sa = sourceCounts(d, "a.tex");
     ok(sa.headings === 4, "headings: unbraced and repeated inclusions, and a % inside \\verb isn't a comment", sa);
+    // (the narrow on 5610fddb: a commented verbatim delimiter, a file written by filecontents and not there, a quoted name)
+    writeFileSync(join(d, "c.tex"), "Words.\n% \\begin{verbatim}\n\\section{Results}\n% \\end{verbatim}\n\\input \"part.tex\"\n");
+    ok(sourceCounts(d, "c.tex").headings === 2, "a commented \\begin{verbatim} opens nothing; a quoted \\input name is read", sourceCounts(d, "c.tex"));
+    writeFileSync(join(d, "g.tex"), "\\begin{filecontents*}{gen.tex}\n\\section{Generated}\n\\end{filecontents*}\n\\input gen.tex\n% \\begin{filecontents}{gen2.tex}\n");
+    ok(sourceCounts(d, "g.tex").headings === 1, "a file filecontents writes, not there before, is read from its body where it's included", sourceCounts(d, "g.tex"));
     // the pinned archive, unpacked fresh: a gzipped tar, one gzipped .tex, a talk's tarball with its top folder
     mkdirSync(join(d, "t", "top"), { recursive: true }); writeFileSync(join(d, "t", "top", "m.tex"), "x");
     spawnSync("tar", ["-czf", join(d, "x.eprint"), "-C", join(d, "t", "top"), "m.tex"]);
@@ -209,10 +224,12 @@ if (process.argv.includes("--self-test")) {
   const cp = (rc, out, timeout = false) => checkProblems({ rc, out, timeout });
   ok(!cp(0, '{"ok":true,"problems":[{"kind":"tikz","name":"x"}]}').failed && cp(0, '{"ok":true,"problems":[{"kind":"tikz","name":"x"}]}').problems.length === 1, "a problems list is read", cp(0, '{"problems":[1]}'));
   ok(!cp(0, '{"check":{"problems":[]}}').failed, "an empty nested problems list is clean", cp(0, '{"check":{"problems":[]}}'));
-  ok(cp(1, '{"ok":false,"error":"check failed"}').failed, "ok:false with exit 1 is a failure", cp(1, '{"ok":false}'));
-  ok(cp(0, '{"ok":false,"problems":[]}').failed, "ok:false is a failure even with exit 0", 0);
+  ok(cp(1, '{"ok":false,"error":"check failed"}').failed, "ok:false with exit 1 and no problems list is a failure", cp(1, '{"ok":false}'));
+  ok(cp(0, '{"ok":false,"problems":[]}').failed, "ok:false with no problems is a failure even with exit 0", 0);
+  ok(!cp(1, '{"ok":false,"problems":[{"kind":"nopkg","name":"x"}]}').failed && cp(1, '{"ok":false,"problems":[{"kind":"nopkg","name":"x"}]}').problems.length === 1, "exit 1 with ok:false and its problems is check's ordinary answer for an error: kept", 0);
   ok(cp(0, '{"ok":true,"diagnostics":[{"kind":"tikz"}]}').failed, "a renamed problems field is a failure", 0);
   ok(cp(0, "").failed && cp(0, '{"problems":[]}', true).failed && cp(2, '{"problems":[]}').failed, "no output, a timeout, a nonzero exit are failures", 0);
+  ok(ratio(0, 0) === null && ratio(0, 2) === 0 && ratio(2, 1) === 0.5 && mean([null, 1, 0]) === 0.5, "a part with nothing to count on either side is left out of the mean", [ratio(0, 0), mean([null, 1, 0])]);
   const pc = previewCounts('<div class="toc"><h2>Contents</h2></div><h2>Hello</h2><div class="tikz"><span class="tikz-n">A</span></div><span class="imgph">x</span>');
   ok(pc.headings === 1, "the contents heading isn't a section", pc);
   ok(pc.tikz === 1, "a picture's node isn't a picture", pc);
