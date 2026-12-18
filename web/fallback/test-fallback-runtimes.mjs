@@ -678,13 +678,13 @@ invisible(sess_state())`);
   }
   // Reject in the worker, outside Python's promise handling. Only Pyodide's
   // fatal marker should end a pending run.
-  const ordinary = await py(`import asyncio, js
+  const pyOrdinary = await py(`import asyncio, js
 def reject(err):
     js.setTimeout(js.Promise.reject.bind(js.Promise, err), 0)
 reject(js.Error.new('ordinary rejection'))
 await asyncio.sleep(0.1)
 42`);
-  check(ordinary.disp[0] === "42", "Python: an ordinary rejected promise leaves the runtime usable", ordinary);
+  check(pyOrdinary.disp[0] === "42", "Python: an ordinary rejected promise leaves the runtime usable", pyOrdinary);
   const fatal = await within("cpython", `err = js.Error.new('runtime failed')
 err.js_error.pyodide_fatal_error = True
 reject(err)
