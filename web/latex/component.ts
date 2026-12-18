@@ -48,7 +48,7 @@ body.wsfiles .tex-page.tex-embed { left: auto; }
 let styled = false;
 
 /** The editor in `root` (its children replaced), with `opts.text`. `onChange` is called after the person's edits
- * (debounced, 300 ms; not after the host's own setText); `readOnly` makes the source read only; `layout: "preview"` shows the preview alone (a grader's view).
+ * (debounced, 300 ms; not after the host's own setText); `readOnly` makes the source read only; `layout: "preview"` shows the preview alone (a the test review's view).
  * `inputs`: the files \input and \include read, for a text at `docPath` whose files never change (the share page's):
  * `read(path)` gives a path's bytes, null if there is no such file, or throws why it isn't given. */
 export function mountEditor(root: HTMLElement, opts: { text: string; onChange?(text: string): void; readOnly?: boolean; layout?: "split" | "preview"; sage?: { wrapper: string | null; saved: unknown[] }; inputs?: { docPath: string; read(path: string): Promise<Uint8Array | null> } }): LatexEditor {

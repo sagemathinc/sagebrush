@@ -62,7 +62,7 @@ const MOUNT = [["talks/st.tex", { url: "https://files.example/c/1/aa", sha256: "
   const tp = t(); await tick(); const tk = made.at(-1); const w = tk.worker; tk.becomeReady(); await tp;
   t.dispose();
   check("dispose: a started kernel's worker is stopped", w.terminated === true && tk.worker === null && t.kernel === null, { terminated: w.terminated });
-  // (daybreak3's E1 A: ready, then disposed: a later call rejects, never the ended kernel, and makes none)
+  // (the hardening review's E1 A: ready, then disposed: a later call rejects, never the ended kernel, and makes none)
   const m1 = made.length;
   const after = await t().then((k) => (k === tk ? "the ended kernel" : "a kernel"), (e) => e.message);
   check("dispose: after a ready kernel is disposed, a call rejects and returns no kernel", after === SANDBOX_FAILED && made.length === m1, { after, made: made.length - m1 });
@@ -76,7 +76,7 @@ const MOUNT = [["talks/st.tex", { url: "https://files.example/c/1/aa", sha256: "
   loaded();
   const sr = await sp;
   check("dispose: while the engine loads, no kernel is made when it has loaded", sr === SANDBOX_FAILED && made.length === m2, { sr, made: made.length - m2 });
-  // (astra: disposed while the kernel waits to be ready: its worker ended at once, the start settled long before its deadline)
+  // (the correctness review: disposed while the kernel waits to be ready: its worker ended at once, the start settled long before its deadline)
   const waitS = sessionOf(eng, 60_000, MOUNT);
   const t0 = Date.now(), wp = waitS().then(() => "returned", (e) => e.message);
   await tick();
@@ -131,7 +131,7 @@ const MOUNT = [["talks/st.tex", { url: "https://files.example/c/1/aa", sha256: "
   check("runInMemory: a Run whose view was replaced while its interacts were checked gives no results", ia.stale === true && !ia.states, ia);
 }
 
-// ---- the share view's folder boundary (share.ts folderOf, mountIn; grader's T1): only a plain relative path, and of
+// ---- the share view's folder boundary (share.ts folderOf, mountIn; the test review's T1): only a plain relative path, and of
 // the shared files only those under the .tex's folder (never a sibling folder whose name starts the same)
 {
   const cases = [["talks/st.tex", "talks"], ["st.tex", ""], ["a/b/c.tex", "a/b"], ["/talks/st.tex", null], ["talks/../st.tex", null], ["../st.tex", null], ["talks/./st.tex", null], ["talks//st.tex", null], ["talks\\st.tex", null], ["", null], ["talks/", null]];
@@ -160,14 +160,14 @@ const MOUNT = [["talks/st.tex", { url: "https://files.example/c/1/aa", sha256: "
   const two = [["/r/talks/a.py", g], ["/s/talks/b.py", g]], prefix = [["/r/talks/a.py", g], ["/rx/talks/b.py", g]], mixed = [["talks/a.py", r], ["/r/talks/b.py", g]];
   check("mountIn: no common root, nothing absolute given", mountIn(two, "talks").length === 0 && mountIn(prefix, "talks").length === 0 && JSON.stringify(mountIn(mixed, "talks").map((e) => e[0])) === JSON.stringify(["talks/a.py"]),
     { two: mountIn(two, "talks"), prefix: mountIn(prefix, "talks"), mixed: mountIn(mixed, "talks") });
-  // (the author's results: the editor's results file only (grader's T3 S7))
+  // (the author's results: the editor's results file only (the test review's T3 S7))
   const ok = { format: "sagebrush-latex-results", version: 1, wrapper: "W", items: [{ key: "k", s: "ok" }] };
   check("savedOf: the editor's results file read as the renderer reads it", JSON.stringify(savedOf(ok)) === JSON.stringify({ wrapper: "W", saved: ok.items }));
   const none = [null, {}, { ...ok, format: "other" }, { ...ok, version: 2 }, { ...ok, wrapper: 1 }, { ...ok, items: {} }].filter((j) => JSON.stringify(savedOf(j)) !== JSON.stringify({ wrapper: null, saved: [] }));
   check("savedOf: anything else is no results (a wrong format, version, wrapper or items)", none.length === 0, none);
 }
 
-// ---- the editor's Run admitted again after its folder is put in, just before its script (astra's S2-RUN-ADMIT-1): a Run
+// ---- the editor's Run admitted again after its folder is put in, just before its script (the correctness review's S2-RUN-ADMIT-1): a Run
 // replaced or stopped in that last wait runs nothing
 {
   const items = [item("sage", "1")];
