@@ -2210,6 +2210,12 @@ def n(x, prec=None, digits=None, algorithm=None):
     RealField(prec) / ComplexField(prec) for prec bits or digits decimal
     digits.
 
+    For constant symbolic expressions built from supported ball operations,
+    N certifies rounding in each component or raises if refinement fails.
+    If any function lacks an enclosure (for example erf or zeta), N uses
+    the original numerical evaluator for the entire expression. Its digits
+    have no rounding guarantee.
+
     EXAMPLES::
 
         sage: n(pi)
@@ -5102,24 +5108,37 @@ if isinstance(Integer, type):
 #   [0 1 0]  [1 0]
 #   [0 0 1], [0 1]
 #   )
-def _has_sequence(v, depth=0):
-    # (a Sage sequence, one that prints one item per line, inside lists and
-    # tuples: lib/_sage_ffmat_more.py's _Sequence marks itself)
+def _has_sequence(v, depth=0, seen=()):
+    # (a Sage sequence, one that prints one item per line, inside lists,
+    # tuples and dict values: lib/_sage_ffmat_more.py's _Sequence marks
+    # itself; a container inside itself is looked into once)
     if getattr(v, "_display_as_list", False):
         return True
-    if type(v) in (list, tuple) and depth < 8:
-        return any(_has_sequence(x, depth + 1) for x in v)
+    if type(v) in (list, tuple, dict) and depth < 8 and id(v) not in seen:
+        seen = seen + (id(v),)
+        return any(_has_sequence(x, depth + 1, seen) for x in (v.values() if type(v) is dict else v))
     return False
 
 
-def _pretty(v, indent):
-    # IPython's pretty printing, as Sage's display: a list or tuple on one
-    # line when it fits in 79 columns and its items are one line each, else
-    # one item per line, indented by the nesting depth
+def _pretty(v, indent, seen=()):
+    # IPython's pretty printing, as Sage's display: a list, tuple or dict
+    # (its keys sorted) on one line when it fits in 79 columns and its items
+    # are one line each, else one item per line, indented by the nesting
+    # depth; one inside itself as [...], (...) or {...}, as IPython shows it
     seq = getattr(v, "_display_as_list", False)
-    if seq or type(v) in (list, tuple):
-        o, c = ("(", ")") if type(v) is tuple else ("[", "]")
-        parts = [_pretty(x, indent + 1) for x in v]
+    if seq or type(v) in (list, tuple, dict):
+        o, c = ("(", ")") if type(v) is tuple else ("{", "}") if type(v) is dict else ("[", "]")
+        if id(v) in seen:
+            return o + "..." + c
+        seen = seen + (id(v),)
+        if type(v) is dict:
+            try:
+                keys = sorted(v)
+            except TypeError:
+                keys = list(v)
+            parts = ["%r: %s" % (k, _pretty(v[k], indent + 1, seen)) for k in keys]
+        else:
+            parts = [_pretty(x, indent + 1, seen) for x in v]
         tail = "," if type(v) is tuple and len(v) == 1 else ""
         flat = o + ", ".join(parts) + tail + c
         if "\n" not in flat and indent + len(flat) <= 79:

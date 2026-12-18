@@ -99,11 +99,6 @@
   "owner": "modular symbols/runtime memory",
   "reason": "the Hecke cache trimmed to half the allowance by evicting its oldest unpinned matrices: a cache policy, never a refusal"
  },
- "lib/_sage_modsym.py :: Space.coordinates :: self._pivbits = {p: _maxbits(r) for p, r in self._pivrow.items()} #0": {
-  "class": "none",
-  "owner": "modular symbols/runtime memory",
-  "reason": "bit-size bounds of the rows about to be computed (sums of products: the bits of all their terms), reserved against the allowance before the arithmetic (the admission's need), not a limit"
- },
  "lib/_sage_modsym.py :: Space.hecke_matrix :: self._evict(ch.limit // 2 - size) #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
