@@ -14998,7 +14998,11 @@ for _n in ("filter", "conv2", "filter2", "gradient", "del2", "detrend", "cov", "
            "maxk", "mink"):
     _B[_n] = _lazy_builtin("_matlab_data", _n)
 import _matlab_ode  # noqa: E402,F401  (odeset, odeget, ode45, ode23, deval)
-import _matlab_funfun  # noqa: E402,F401  (function functions: optimization options and solvers)
+# (lib/_matlab_funfun.py, the function functions, optimization options and solvers: lazy, its own chunk
+# matlab-funfun (web/lib-chunks.mts), imported by the first call of one of its built-ins)
+for _n in ("fminbnd", "fminsearch", "fzero", "integral", "integral2", "integral3", "lsqnonneg", "optimget",
+           "optimset", "quad", "quadgk"):
+    _B[_n] = _lazy_builtin("_matlab_funfun", _n)
 import _matlab_eigs  # noqa: E402,F401  (eigs)
 import _matlab_special  # noqa: E402,F401  (special functions)
 import _matlab_more  # noqa: E402,F401  (split, replace, dec2bin and the others, sub2ind, ind2sub, mat2cell)

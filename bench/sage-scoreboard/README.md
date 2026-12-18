@@ -67,6 +67,7 @@ recorded under its ruling below.
 | `assume(x != 0); solve(sin(x) == 0, x)`; `assume(x != 2*pi); solve(sin(x) == 0, x, solution_dict=True)` | `[]`; `[{x: 0}]` | `[x == pi*z1 if pi*z1 != 0]`; `[{x: pi*z1} if pi*z1 != 2*pi]` | an exclusion assumed on `x` stays as a condition on the family (R1; ruling Dec 17) | `sage-tests/test_solve_assumptions` |
 | `assume(x, 'real'); solve(x == a, x)` | `[x == a]` | `[x == a if imag_part(a) == 0]` | under `x` real, a root not proved real keeps its realness as a condition, exactly (ruling Dec 17) | `sage-tests/test_solve_assumptions`, `engine/py/test_audit.py` |
 | `assume(x, 'real'); solve(exp(2*x) + exp(x) == 0, x)`; `solve((exp(x) - 1)^2 == 0, x, multiplicities=True)` | `[]`; `([x == 0], [2])` | the equation unsolved; `([0 == e^(2*x) - 2*e^x + 1], [1])` | a family's realness, or its members' multiplicity, isn't proved: refused rather than a wrong family or multiplicity (Codex round 2 of the solve PR) | `lib/_sage_expr.py` solve doctest, `sage-tests/test_solve_assumptions` |
+| `((1 + x^2)/x^2).subs({x^2: 42})` (sage-issues 21071); `((1 + x^2)/x^2).subs({x^2: (y + 1)^2000})` | `43/x^2`; `((y + 1)^2000 + 1)/x^2` | `43/42`; `((y + 1)^2000 + 1)/(y + 1)^2000` | substituting `x^2` also replaces its reciprocal `x^(-2)` where it occurs, when the value is proved nonzero by its structure (a bounded proof; undecided leaves Sage's result) | `lib/_sage_expr.py` `Expression.subs` doctest |
 
 ## Rulings and agent trials
 
