@@ -5602,6 +5602,13 @@ const copyMode = (c: any): CopyMode => (c === null || c === undefined ? "ifneede
 function arrayOf(a: NDArray, dtype: any, mode: CopyMode, order: string): NDArray {
   const dt = dtype === null ? a.dt : toDtype(dtype);
   const same = dt === a.dt;
+  // (a computed complex64 scalar is a NumPy scalar: converting it, whatever the order or copy asked, materializes a new
+  // array, as asarray's does (never the scalar itself, which writes through it would change), and copy=False is
+  // NumPy's error, as for any scalar)
+  if (computed64.has(a) && same) {
+    if (mode === "never") raise(T.ValueError, NO_COPY_ERROR);
+    return copy(a);
+  }
   if (mode !== "always" && same && fitsOrder(a, order)) return longlongSpec(dtype) ? sameView(a) : a;
   if (mode === "never") raise(T.ValueError, same && dtype !== null ? "Unable to avoid copy while creating a new array." : NO_COPY_ERROR);
   return copyOrder(a, dt, order);
