@@ -6,6 +6,21 @@
 # the list behind it. apt still checks every index against Ubuntu's signing keys.
 # Where that file doesn't exist (a self-hosted runner, another image), this does nothing.
 set -euo pipefail
+f=/etc/apt/apt-mirrors.txt
+conf=/etc/apt/apt.conf.d/98sb-ci-net
+# `ci-apt-mirror.sh --restore` puts back the runner's own mirror list, as it was before this script reordered it, for a
+# step whose install failed on the preferred mirror to try again on (kernel.org's mirror answered the probe and then
+# timed out mid-install, three trains on Dec 18: webkit 13:3xZ, app + webkit 14:56Z, webkit 15:43Z).
+if [ "${1:-}" = --restore ]; then
+  if [ -f "$f.orig" ]; then
+    sudo cp "$f.orig" "$f"
+    echo "apt mirrors restored to the runner's own list:"
+    cat "$f"
+  else
+    echo "no saved mirror list: apt mirrors left as they are"
+  fi
+  exit 0
+fi
 # Hosted images also carry Microsoft's package source (packages.microsoft.com). Its 403s fail `apt-get update`
 # before any job's own step runs (the webkit job, Dec 15 14:11Z and 14:43Z). No CI step installs from it, so
 # it's disabled here, by a rename the runner's image restores on the next job.
@@ -15,11 +30,16 @@ for ms in /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/mi
     echo "disabled $ms (packages.microsoft.com: no CI step installs from it)"
   fi
 done
-f=/etc/apt/apt-mirrors.txt
 if [ ! -f "$f" ]; then
   echo "no $f: apt mirrors left as they are"
   exit 0
 fi
+# Every apt run after this one, on a hosted runner (the mirror list is its mark): a fetch that stalls gives up after
+# 30 s and is retried (moving on to the list's next mirror), and it connects over IPv4 only, since the hosted runners
+# have no IPv6 route (each try's first attempt failed "connect (101: Network is unreachable)" before the IPv4 one).
+printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::ForceIPv4 "true";\n' | sudo tee "$conf" > /dev/null
+# (the runner's own list, kept once, for --restore)
+[ -f "$f.orig" ] || sudo cp "$f" "$f.orig"
 # kernel.org's mirror can be down too (Nov 12). Put it first only if it answers
 # now; otherwise leave the runner's list as it is, so apt doesn't spend each
 # step waiting on a mirror that is gone.

@@ -287,11 +287,10 @@ case("param.Series.sum-axis", lambda: s.sum(axis=1))
 case("param.DataFrame.sum-axis1-str", lambda: dfs.sum(axis=1))
 case("param.DataFrame.sum-axis1-unsigned", lambda: pd.DataFrame({"a": np.array([255], dtype="uint8"), "b": np.array([2], dtype="uint8")}).sum(axis=1))
 case("param.DataFrame.mean-axis1-str", lambda: dfs.mean(axis=1))
-# (axis=None, over both axes: datetime and category columns, missing values among mixed dtypes, and the mean of
-# object values that are neither numbers nor str)
+# (axis=None, over both axes: datetime and category columns, and the mean of object values that are neither
+# numbers nor str)
 case("param.DataFrame.sum-axis-none-datetime", lambda: pd.DataFrame({"a": [1, 2], "d": sdt}).sum(axis=None))
 case("param.DataFrame.min-axis-none-category", lambda: pd.DataFrame({"c": pd.Categorical(["a", "b"])}).min(axis=None))
-case("param.DataFrame.sum-axis-none-mixed-missing", lambda: pd.DataFrame({"a": [1, 2], "s": ["x", None]}).sum(axis=None))
 case("param.DataFrame.mean-axis-none-object", lambda: pd.DataFrame({"a": [1, 2], "o": pd.Series([__import__("decimal").Decimal(1), __import__("decimal").Decimal(2)], dtype=object)}).mean(axis=None))
 # (a row across a categorical holding missing values whose common dtype is an integer or bool: pandas casts them to it)
 case("param.DataFrame.T-category-missing-int", lambda: pd.DataFrame({"c": pd.Categorical([1, None]), "n": [1, 2]}).T)
@@ -308,11 +307,12 @@ def rc(text, **kw):
 
 case("csv.sep-regex", lambda: rc("a  b\n1  2\n", sep=r"\s+"))
 case("csv.sep-none", lambda: rc("a,b\n1,2\n", sep=None))
-# (an implicit index of more than one column is pandas' MultiIndex; with usecols, a label as index_col or a position
-# past the labels, pandas' results depend on its internals)
+# (an implicit index of more than one column is pandas' MultiIndex; with usecols by position, a label as index_col or
+# a position past the labels, pandas' results depend on its internals)
 case("csv.implicit-multiindex", lambda: rc("a\n1,2,3\n"))
 case("csv.implicit-index-label", lambda: rc("a\n1,2\n", index_col="a"))
-case("csv.implicit-index-usecols", lambda: rc("a,b\n1,2,3\n", usecols=["a"]))
+case("csv.implicit-index-usecols", lambda: rc("a,b\n1,2,3\n", usecols=[1]))
+case("csv.implicit-index-usecols-empty", lambda: rc("a,b\n1,2,3\n", usecols=[]))
 case("csv.implicit-index-label-dtype", lambda: rc("a\n1,false\n", index_col=1, dtype={"a": "object"}))
 case("csv.usecols-negative", lambda: rc("a\n1\n", usecols=[-1]))
 case("csv.usecols-past-labels", lambda: rc("a\n1,2\n", usecols=[1]))

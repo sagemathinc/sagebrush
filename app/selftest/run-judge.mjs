@@ -1,5 +1,5 @@
 // run.mjs's capture of the desktop app's output and its verdict, apart so that
-// test-run-judge.mjs can drive them with a fake child (astra's NC-R1-A2).
+// test-run-judge.mjs can drive them with a fake child (the security review's NC-R1-A2).
 //
 // capture(): everything the app writes, to the END of both streams.  A child's
 // "exit" may come before its stdout/stderr are drained (Node's child_process,

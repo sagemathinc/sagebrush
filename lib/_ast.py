@@ -16,6 +16,5 @@ __all__ += sorted(_NOT_YET)
 
 def __getattr__(name):
     if name in _NOT_YET:
-        raise NotImplementedError(f"_ast.{name} is not supported yet: Sagebrush's ast has literal_eval and the node "
-                                  "classes so far")
+        raise NotImplementedError(f"_ast.{name} is not supported yet: compile() takes no PyCF_* flags in Sagebrush")
     raise AttributeError(f"module '_ast' has no attribute '{name}'", name=name, obj=_sys.modules[__name__])

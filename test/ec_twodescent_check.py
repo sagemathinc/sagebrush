@@ -11,7 +11,7 @@ except ImportError:
     pass
 import _sage_ec as ec
 lo, hi, step = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
-n = bad = exact = big = grh = 0
+n = bad = exact = big = conditional = 0
 t0 = time.time()
 slow = (0, None)
 for i, line in enumerate(open('/scratch/ec/allbsd.00000-09999').read().split('\n')):
@@ -36,7 +36,7 @@ for i, line in enumerate(open('/scratch/ec/allbsd.00000-09999').read().split('\n
     if dt > slow[0]:
         slow = (dt, f[0] + f[1] + f[2], d.get("work"))
     n += 1
-    grh += bool(d.get("grh"))
+    conditional += bool(d["assumes"])
     l, u = d["rank_bounds"]
     sel = r + (2 if sha % 2 == 0 else 0)
     if u != sel or not (l <= r <= u) or not d["closed"]:
@@ -45,4 +45,4 @@ for i, line in enumerate(open('/scratch/ec/allbsd.00000-09999').read().split('\n
             print("MISMATCH", f[0] + f[1] + f[2], "r=%d sha=%d" % (r, sha), d["rank_bounds"], d["selmer"], d["closed"], d["undecided"])
     elif l == u:
         exact += 1
-print("curves %d (no 2-torsion): Selmer rank right %d, rank determined %d, mismatches %d, too large %d, upper bound from the cubic field (GRH) %d; %.1fs; slowest %s" % (n, n - bad, exact, bad, big, grh, time.time() - t0, slow))
+print("curves %d (no 2-torsion): Selmer rank right %d, rank determined %d, mismatches %d, too large %d, conditional upper bound %d; %.1fs; slowest %s" % (n, n - bad, exact, bad, big, conditional, time.time() - t0, slow))

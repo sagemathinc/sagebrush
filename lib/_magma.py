@@ -1973,6 +1973,140 @@ def _keep_wit(t, s):
     return t
 
 
+# The collections running for statements iterate over, innermost last: [the collection, the ids of the
+# writable containers in it, found at the first write any loop body makes, else None]. _assign_path copies such a
+# container before writing into it (_cow), so the loop goes on seeing the value it started with.
+_ACTIVE = []
+# Universes whose elements are never containers: their sequences' elements need no look.
+_PLAIN_UNIVERSES = ()
+_WRITABLE = ()  # (MSeq, MList, MRec): the containers _assign_path writes into in place
+
+
+# How many containers a loop's collection lists for _cow, at most: the levels of the collection are listed whole,
+# outermost first, while they fit. A deeper level is not, so a write reaching one of its containers by another
+# name is seen by the loop (a collection of more than this many writable containers below its first levels).
+_WRITABLE_BUDGET = 1 << 14
+
+
+def _parts_to_look_at(x):
+    """The containers directly in x that _writable_in looks into: none in a sequence over a ring of numbers or a
+    finite field, and no pair of plain values (checked in place: not even a temporary record for each)."""
+    if isinstance(x, MSeq) and _PLAIN_UNIVERSES and isinstance(x.universe, _PLAIN_UNIVERSES):
+        return
+    for y in _copied_parts(x):
+        if not _is_copied(y):
+            continue
+        if isinstance(y, MTuple) and len(y) == 2 and not _is_copied(y[0]) and not _is_copied(y[1]):
+            continue
+        yield y
+
+
+def _writable_in(v):
+    """The ids of the sequences, lists and records in v (v too), each shared one looked into once, level by level
+    from v while a whole level fits _WRITABLE_BUDGET (its containers counted first, none recorded past the
+    budget; at most one more is held while counting). Tuples and sets are looked through but not listed: no write
+    goes into them in place."""
+    # Use the visited set itself for the result. On a large level, a separate result and another set
+    # for the next level can exhaust a small heap while the previous collection's listing is still cached.
+    seen, skip, level = {id(v)}, [], [v]
+    while level:
+        room = _WRITABLE_BUDGET - len(seen)
+        nxt = []
+        for x in level:
+            if not isinstance(x, _WRITABLE):
+                skip.append(id(x))
+        for x in level:
+            for y in _parts_to_look_at(x):
+                key = id(y)
+                if key not in seen:
+                    if len(nxt) == room:
+                        # This level does not fit. Undo just its additions, leaving all earlier levels intact.
+                        seen.difference_update(skip, (id(z) for z in nxt))
+                        return seen
+                    seen.add(key)
+                    nxt.append(y)
+        level = nxt
+    seen.difference_update(skip)
+    return seen
+
+
+def _loop_iter(s):
+    """A for statement sees the collection's value at loop entry: the collection is held until the loop ends (by
+    its end, a break or an error), and a write into a container in it copies that container first (_cow). Nothing
+    is looked at or copied until a write."""
+    if not _is_copied(s):
+        yield from _iter(s)
+        return
+    entry = [s, None]
+    _ACTIVE.append(entry)
+    try:
+        yield from _iter(s)
+    finally:
+        for k in range(len(_ACTIVE) - 1, -1, -1):
+            if _ACTIVE[k] is entry:
+                del _ACTIVE[k]
+                break
+
+
+# The last collection listed by _writable_in, as [its id, its writable ids], or nothing. A loop entered again over
+# the same collection (an inner loop, each pass of an outer one) reuses its list. It goes when a write lands in
+# place in one of its listed containers (_listed_write), the only way what it lists can change, and before another
+# collection is listed: no more than one listing is ever held, the one being made included.
+_LISTED = []
+
+
+def _listing(v):
+    """_writable_in(v), from _LISTED when v was the last collection listed and nothing listed in it has been written
+    into since."""
+    # The runtime gives objects monotonically increasing ids (src/runtime/ops.ts). Holding v itself here
+    # would keep whole temporary collections alive after their loops. Elsewhere ids may be reused.
+    if _sys.implementation.name != "pyjs":
+        return _writable_in(v)
+    key = id(v)
+    if _LISTED and _LISTED[0][0] == key:
+        return _LISTED[0][1]
+    _LISTED.clear()  # (before the new listing is made: one at a time)
+    ids = _writable_in(v)
+    _LISTED.append([key, ids])
+    return ids
+
+
+def _listed_write(obj):
+    """obj is about to be written into in place: forget the listings that list it."""
+    if _LISTED:
+        k = id(obj)
+        _LISTED[:] = [e for e in _LISTED if k not in e[1]]
+
+
+def _cow(obj):
+    """obj, or a copy of it to write into when a running loop's collection holds it (_loop_iter): a sequence or
+    list part by part, sharing its elements (each copied in turn if written into); a record whole. (The ids stay
+    valid: the collection, never written into itself, keeps every container in it alive.)"""
+    if not isinstance(obj, _WRITABLE):
+        return obj
+    if not _ACTIVE:
+        _listed_write(obj)
+        return obj
+    for entry in _ACTIVE:
+        if entry[1] is None:
+            entry[1] = _listing(entry[0])
+        if id(obj) in entry[1]:
+            break
+    else:
+        _listed_write(obj)
+        return obj
+    if isinstance(obj, MList):
+        return MList(list(obj))
+    if isinstance(obj, MSeq):
+        t = MSeq(list(obj), obj.universe, getattr(obj, "sample", None))
+        _keep_inf(t, obj, obj[0] if len(obj) else _UNDEF)
+        copy = getattr(type(obj), "_table_copy", None)
+        return copy(obj, t) if copy is not None else t
+    if isinstance(obj, MRec):
+        return _own(obj)
+    return obj
+
+
 def _iter(s):
     if isinstance(s, (MSeq, MRange, MTuple, list, tuple)):
         return iter(s)
@@ -2448,6 +2582,7 @@ def _assign_path(obj, path, val):
     if kind == "midx" and not isinstance(obj, (_smat.Matrix, _MFFMat)):
         # S[i, j] := v is S[i][j] := v (a matrix takes the indices together)
         return _assign_path(obj, [("idx", j, pos) for j in i] + list(path[1:]), val)
+    obj = _cow(obj)
     if kind == "attr":
         if isinstance(obj, MRec):
             if len(path) == 1:
@@ -7082,7 +7217,7 @@ _CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum RngIntElt
                "GrpPermElt GrpPerm RngIntResElt RngIntRes ModTupRngElt ModTupFldElt ModTupRng ModTupFld AlgMatElt ModMatRngElt ModMatFldElt MtrxS Mtrx RngElt FldElt FldAlgElt FldNumElt FldQuadElt "
                "FldNum FldQuad FldCyc FldCycElt FldAlg FldRe FldFunRat FldFunRatUElt FldFunRatElt RngOrd RngQuad Rng Fld Str Cat Any "
                # (group categories CyclicGroup takes, refused in words: _cyclic_group_cat)
-               "GrpAb GrpPC GrpFP GrpGPC").split()
+               "GrpAb GrpPC GrpFP GrpGPC RngCyc").split()
 for _c in _CATEGORIES:
     globals()[_c] = _Cat(_c)
 
@@ -7121,7 +7256,7 @@ def _type_name(x):
     if isinstance(x, _MNumberField):
         return "FldQuad" if x._quadratic else "FldNum"
     if isinstance(x, _MOrder):
-        return "RngQuad" if x.K._quadratic else "RngOrd"
+        return "RngQuad" if x.K._quadratic else "RngCyc" if isinstance(x.K, _MCycField) else "RngOrd"
     if isinstance(x, _MNFElt):
         if isinstance(x.parent(), _MCycField):
             return "FldCycElt"
@@ -7281,6 +7416,8 @@ def _ext_type(x):
         return "%s[RngInt]" % _type_name(x)  # (RngOrd[RngInt], RngQuad[RngInt])
     if isinstance(x, _MFFPoly):
         return "RngUPolElt[FldFin]"
+    if isinstance(x, _MOrder):
+        return "%s[RngInt]" % _type_name(x)  # (a number field's ring of integers, over the integers: RngOrd[RngInt])
     if isinstance(x, _MFFPolyRing):
         return "RngUPol[FldFin]"
     if isinstance(x, _MFunRat):
@@ -7406,7 +7543,7 @@ _ISA_UP = {t: frozenset(s.split()) for t, s in {
     "Map": "Str",
     "RngInt": "Rng Str", "FldRat": "Fld Rng Str", "FldRe": "Fld Rng Str", "FldFin": "Fld Rng Str",
     "FldNum": "FldAlg Fld Rng Str", "FldQuad": "FldNum FldAlg Fld Rng Str", "FldFunRat": "Fld Rng Str",
-    "RngOrd": "Rng Str", "RngQuad": "RngOrd Rng Str", "RngUPol": "Rng Str",
+    "RngOrd": "Rng Str", "RngQuad": "RngOrd Rng Str", "RngCyc": "RngOrd Rng Str", "RngUPol": "Rng Str",
 }.items()}
 # (every type the table names: ISA of another is not known here)
 _ISA_KNOWN = frozenset(_ISA_UP) | frozenset().union(*_ISA_UP.values()) | {"Any"}
@@ -10116,7 +10253,8 @@ _CALL_POS_NAMES = frozenset((
     "NthPrime PrimesInInterval PrimesUpTo "
     "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
-    "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate NumberField").split())
+    "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate NumberField"
+    " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition").split())
 _CALLPOS = []
 
 
@@ -11357,6 +11495,10 @@ class _MFinField:
         return powers()
 
 
+# (the universes whose sequences hold no containers: _writable_in doesn't look into them)
+_PLAIN_UNIVERSES = (_IntegerRing, _RationalField, RealField_, _MFinField)
+
+
 def _ffwrap(K):
     w = _FF.get(id(K))
     if w is None:
@@ -12269,10 +12411,12 @@ class MList(list):
         return _str(self)
 
 
+# (the containers _assign_path writes into in place: _cow copies one a running loop holds)
+_WRITABLE = (MSeq, MList, MRec)
+
+
 def _list(items):
-    """[* a, b, ... *] and [* e : x in S *]: a list of the values, copied when the list is assigned or passed, as
-    a sequence literal's and comprehension's are (_own), so that a large one fits the heap. (A loop over a literal
-    sees a later change to a variable in it, as a loop over a sequence literal does: tracked in the backlog.)"""
+    """Like sequences, lists are copied when assigned, passed or used in a for statement."""
     return MList(items)
 
 
@@ -12616,12 +12760,26 @@ class _MOrder:
         return self.K._magma_discriminant() if self.K._quadratic else self.K.discriminant()
 
 
-def _field(x):
+def _field(x, name, args=None):
+    """The number field of x (a number field or its maximal order) for the
+    intrinsic `name`; for anything else Magma's errors (checked against
+    Magma 2.18): an integer or a polynomial is Bad argument types, except
+    where Magma has a signature for it (MaximalOrder(f), the equation
+    order's; ClassNumber(n)), refused in words, as is the rest."""
     if isinstance(x, _MOrder):
         return x.K
     if isinstance(x, _snf.NumberField_absolute):
         return x
-    raise MagmaError("Bad argument types: a number field or its maximal order is expected")
+    args = (x,) if args is None else args
+    poly = isinstance(x, (_sp.Polynomial, _MFFPoly))
+    if isinstance(x, _MFFPoly) and name == "MaximalOrder":
+        # (a polynomial over a finite field: Magma's own words for it)
+        raise MagmaError("Argument 1 must be a monic irreducible integer polynomial", "'MaximalOrder'", True, _located("MaximalOrder"))
+    if (name == "MaximalOrder" and poly) or (name == "ClassNumber" and _int(x)):
+        raise MagmaError("%s of %s is not supported yet" % (name, "a polynomial" if poly else "an integer"), "'%s'" % name)
+    if poly or _int(x) or isinstance(x, (bool, str)):
+        raise _bad_types(name, args, _located(name))  # (ClassGroup(true), ClassGroup("five"): Magma's)
+    raise MagmaError("%s of a %s is not supported yet" % (name, _type_of(x)), "'%s'" % name)
 
 
 def NumberField(f, *, Check=True):
@@ -13007,21 +13165,21 @@ def Basis(K):
 def MaximalOrder(K):
     if isinstance(K, _MOrder):
         return K
-    return _field(K)._maximal_order()
+    return _field(K, "MaximalOrder")._maximal_order()
 
 
 RingOfIntegers = IntegerRing_ = MaximalOrder
 
 
 def Signature(K):
-    r1, r2 = _field(K).signature()
+    r1, r2 = _field(K, "Signature").signature()
     return _multi([r1, r2])
 
 
 def IntegralBasis(K):
     """Magma's integral basis: lower triangular over 1, a, a^2, ... (the
     denominators at the high powers)."""
-    F = _field(K)
+    F = _field(K, "IntegralBasis")
     d = F._nfdata()
     rows = d["basis"]
     from _sagebrush_lib import nf as _nfm
@@ -13032,7 +13190,7 @@ def IntegralBasis(K):
 
 
 def ClassNumber(K):
-    return _field(K).class_number()
+    return _field(K, "ClassNumber").class_number(proof=True)
 
 
 class _ClassGroupMap:
@@ -13047,35 +13205,38 @@ class _ClassGroupMap:
 
 
 def ClassGroup(K, *, Bound=None, Proof=None):
+    F = _field(K, "ClassGroup")  # (the argument first: ClassGroup(5 : Bound := 100) is Magma's Bad argument types)
     if isinstance(Proof, str) and Proof.lower() not in ("full", "grh", "bound", "subgroup", "current"):
         raise MagmaError("Bad value for parameter 'Proof' (%s)\nArgument types given: %s" % (Proof, _ext_type(K)), "'ClassGroup'")
     if Bound is not None:
         # Magma's bound for the generators isn't modelled
         raise MagmaError("ClassGroup with the parameter Bound is not supported yet")
-    F = _field(K)
-    # Proof (true or "Full") is forwarded: proven or an error ("GRH",
-    # "Subgroup" or none: the GRH result)
-    proof = True if Proof is True or (isinstance(Proof, str) and Proof.lower() in ("full", "bound")) else None
-    G = _AbGroup(list(F.class_group(proof=proof).invariants()))
+    # The default, true, Full and Bound all use the analytic proof
+    # (see lib/_erh.py). No unconditional switch in Magma mode.
+    G = _AbGroup(list(F.class_group(proof=True).invariants()))
     return _multi([G, _ClassGroupMap(G, F._maximal_order())])
 
 
 def UnitGroup(K):
-    F = _field(K)
-    G = _AbGroup([F.number_of_roots_of_unity()] + [0] * F.unit_rank())
+    F = _field(K, "UnitGroup")
+    U = F.unit_group(proof=True)
+    G = _AbGroup([U.torsion_generator_order()] + [0] * U.rank())
     return _multi([G, _ClassGroupMap(G, F._maximal_order(), ideals=False)])
 
 
 def Regulator(K):
     # the regulator as a decimal string; printed to the digits it has, less
     # two kept back for its rounding
-    s = str(_field(K)._bnfdata()["regulator"])
+    F = _field(K, "Regulator")
+    # (rank zero: 1 exactly, without the class group, as Sage mode's
+    # regulator; the order's assumptions still refuse a proof)
+    s = (F.regulator(proof=True) and "1") if F.unit_rank() == 0 else str(F._bnf_checked(True, "regulator")["regulator"])
     digits = len(_re.sub(r"[^0-9]", "", s).lstrip("0"))
     return MReal.of(_Fraction(s), max(digits - 2, 10))
 
 
 def UnitRank(K):
-    return _field(K).unit_rank()
+    return _field(K, "UnitRank").unit_rank()
 
 
 class _MPrime:
@@ -13095,8 +13256,11 @@ def _vec_str(v):
     return "[" + ", ".join(repr(x) for x in v) + "]"
 
 
-def Decomposition(O, p):
-    F = _field(O)
+def Decomposition(*args):
+    if len(args) != 2:
+        raise _bad_types("Decomposition", args, _located("Decomposition"))  # (Decomposition(5): Magma's)
+    O, p = args
+    F = _field(O, "Decomposition", (O, p))
     return MSeq(MTuple([_MPrime(P, F._maximal_order()), P.ramification_index()]) for P in F.primes_above(int(p)))
 
 
@@ -14631,6 +14795,11 @@ for _n in ("Gcd", "GCD", "GreatestCommonDivisor", "Lcm", "LCM", "LeastCommonMult
                                                                  (isinstance(x, MSeq) and _held(k) is not None) for k, x in enumerate(a)) else False)
 for _n in ("Parent", "Type", "ISA", "Sprint", "Sprintf"):
     _FF_SIGS[_n] = lambda a: True
+# (number-field intrinsics: a polynomial over a finite field is Magma's Bad argument types; MaximalOrder's own error
+# is said by _field)
+for _n in ("Signature", "IntegralBasis", "ClassNumber", "ClassGroup", "UnitGroup", "Regulator", "UnitRank", "Decomposition"):
+    _FF_SIGS[_n] = lambda a: False
+_FF_SIGS["MaximalOrder"] = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly)
 for _n in ("BaseRing", "CoefficientRing"):
     _FF_SIGS[_n] = lambda a: len(a) == 1 and isinstance(a[0], (_MFFPolyRing, _MFFPoly, _MFFMat, _MFFMatSpace, _MFFVecSpace))
 for _n in ("Basis", "Zero"):
@@ -15487,7 +15656,7 @@ def _param_real(v):
 _PARAMS = {
     "IsPrime": {"Proof": _param_bool}, "NextPrime": {"Proof": _param_bool}, "PreviousPrime": {"Proof": _param_bool},
     "IsProbablePrime": {"Bases": _param_int}, "NumberField": {"Check": _param_bool},
-    "ClassGroup": {"Proof": lambda v: isinstance(v, str), "Bound": _param_int}, "LLL": {"Delta": _param_real},
+    "ClassGroup": {"Proof": lambda v: v is True or isinstance(v, str), "Bound": _param_int}, "LLL": {"Delta": _param_real},
     "Roots": {"Max": _param_int}, "Determinant": {"Divisor": _param_int, "Proof": _param_bool},
     "Rank": {"Proof": _param_bool},
     "Factorization": {"Al": lambda v: isinstance(v, str), "Proof": _param_bool},
@@ -15521,6 +15690,13 @@ def _check_params(name, f, args, kw):
             raise MagmaError("Bad type for parameter '%s'\nArgument types given: %s" % (p, types), "'%s'" % name)
 
 
+# Intrinsics whose argument Magma checks before its parameters: the check,
+# run first when parameters are given (each raises Magma's error, or returns)
+_ARGS_BEFORE_PARAMS = {
+    "ClassGroup": lambda args: _field(args[0], "ClassGroup") if len(args) == 1 else None,
+}
+
+
 # The arguments an intrinsic with parameters takes, checked before a
 # parameter's type (Magma reports a wrong argument first)
 _ARGS_FIRST = {
@@ -15538,6 +15714,9 @@ def _guarded(name, f):
     ints = _INT_ARGS.get(name, ())
 
     def intrinsic(*args, **kw):
+        pre = _ARGS_BEFORE_PARAMS.get(name)
+        if pre is not None and kw:
+            pre(args)  # (its argument's error first, as Magma's: ClassGroup(5 : Proof := 3))
         if name not in _FF_PLAIN:
             try:
                 held = _ff_scan(args)

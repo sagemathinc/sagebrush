@@ -21,20 +21,27 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, pinsPath, pinsState, readStamp, runMode, sha256, sourceOf, writeSidecar, readPins } from "./wasm-modules.mjs";
+import { MODULES, ROOT, SOURCE_PATHS, SOURCE_RULES, pinsDoc, sourceRulesOf, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, pinsPath, pinsState, readStamp, runMode, sha256, sourceOf, writeSidecar, readPins } from "./wasm-modules.mjs";
 import { DEFAULT_BASE, LIMITS, fetchModules, requireCurrent } from "./wasm-fetch.mjs";
 import { MANIFEST, install, pack, policy, readArtifact } from "./wasm-artifact.mjs";
 import { BUCKET, awsPut, keyOf, publish } from "./wasm-publish.mjs";
 import { masterSync } from "./core-api-stamp.mjs";
 
-// How long this checkout's pins have been pending (#16692): since the first commit after wasm/pins.json last changed (a
-// pins commit is current when it lands, so pending starts with the next source change), or since that change itself
-// when nothing follows it.  Current pins: 0.  Only the first-parent line counts (master's own history: a merged side
-// branch's commits can predate the pins' change).  A history that can't show the pins' last change is at least as old
+// How long this checkout's pins have been pending (#16692): since the first first-parent commit after wasm/pins.json
+// last changed that makes them pending, or since that change itself when none follows it.  A commit makes them pending
+// when it changes the pinning rules (PIN_RULES: MODULES and sourceOf are wasm-modules.mjs's, the pins wasm-pins.mjs's)
+// or the source the pins are the build of: sourceOf at that commit, its own tree with the exclusions applied there, isn't
+// sourceOf at the pins' change.  A README's change starts nothing (the Codex review of #18022), a rule's change always
+// does, and an excluded file deleted or renamed doesn't (the Codex review of #18053).  The candidates are the commits
+// touching SOURCE_PATHS or the rules, exclusions not applied (git log's pathspecs, so the walk stays small); a
+// sourceOf that fails counts as a change (the clock older, never a false green).  Current pins: 0.  Only the
+// first-parent line counts (master's own history: a merged side branch's commits can predate the pins' change).  A history that can't show the pins' last change is at least as old
 // as it reaches: Infinity, past any limit.  That is a history without one, and a shallow one whose boundary commit is
 // the change found (a boundary shows every file added, so it proves nothing; --shallow-since or --depth alike).
+// Pins pending where they were written (no source, another source's, a module unpinned) are pending since that commit.
 // `state` stands in for readPins (a test's).
-export function pendingAge({ root = ROOT, now = Date.now(), state = () => readPins(root),
+export const PIN_RULES = ["scripts/wasm-modules.mjs", "scripts/wasm-pins.mjs"];
+export function pendingAge({ root = ROOT, now = Date.now(), state = () => readPins(root), source = (rev, rules) => sourceOf(root, rev, rules),
   git = (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) } = {}) {
   const { state: s, unpinned } = state();
   if (s === "current") return { state: s, unpinned: [], hours: 0, since: null };
@@ -46,7 +53,41 @@ export function pendingAge({ root = ROOT, now = Date.now(), state = () => readPi
     const boundary = existsSync(file) ? readFileSync(file, "utf8").split("\n").map((l) => l.trim()) : [];
     if (boundary.includes(last)) return unknown;
   }
-  const next = git(["log", "--first-parent", "--reverse", "--format=%ct", `${last}..HEAD`]).trim().split("\n")[0];
+  // The rules at the pins' commit, its own scripts/wasm-modules.mjs read as data (sourceRulesOf, never run): its source
+  // is hashed as they hashed it, not as today's rules would (a module and its SOURCE_PATHS added since would make
+  // current pins read pending, the Codex review of #18053).  Every later candidate is hashed by the same rules: a
+  // commit that changes them starts the clock itself (PIN_RULES), so none before it has other rules.  A tree without
+  // the file (a test's fixture) has today's; one whose file can't be read is pending from the pins' commit.
+  let rules = SOURCE_RULES;
+  try {
+    rules = sourceRulesOf(git(["show", `${last}:scripts/wasm-modules.mjs`]));
+  } catch {}
+  const pinned = rules && source(last, rules);
+  // Pins already pending where they were written (no source, another source's, or a module of that commit's MODULES
+  // without a pin) are pending from that commit on: the clock starts there, whatever follows (the Codex review of
+  // #18053).  A pins file that can't be read counts as pending: the clock older, never a false green.
+  let pendingAtLast = true;
+  try {
+    const doc = pinsDoc(git(["show", `${last}:wasm/pins.json`]));
+    const names = doc?.modules && typeof doc.modules === "object" ? Object.keys(doc.modules) : [];
+    pendingAtLast = !(rules && pinned && typeof doc?.source === "string" && doc.source === pinned && rules.modules.every((n) => names.includes(n)));
+  } catch {}
+  // (first-parent: a merge counts by its diff with its first parent, at the merge's own time, so a merged side branch's
+  //  old source change starts the clock when it reached master)
+  const paths = [...new Set([...(rules?.paths ?? []), ...SOURCE_PATHS, ...PIN_RULES])];
+  const cands = pendingAtLast ? [] : git(["log", "--first-parent", "--reverse", "--format=%H %ct", `${last}..HEAD`, "--", ...paths]).trim().split("\n").filter(Boolean);
+  // (the clock is the start of the CURRENT pending stretch: a later commit whose source is the pinned one again (a
+  //  change reverted) makes the pins current there, and the stretch restarts at the next change, the Codex review
+  //  of #18053 (#18065).  A rule change ends the walk: later commits' sources can't be compared by these rules)
+  let next = null;
+  for (const line of cands) {
+    const [h, ct] = line.split(" ");
+    const changed = git(["diff", "--name-only", `${h}^1`, h, "--", ...PIN_RULES]).trim();
+    if (changed) { next ??= ct; break; }
+    const src = source(h, rules);
+    if (src !== null && src === pinned) next = null;
+    else next ??= ct;
+  }
   const since = Number(next || git(["log", "-1", "--format=%ct", last]).trim()) * 1000;
   return { state: s, unpinned, hours: (now - since) / 3_600_000, since };
 }

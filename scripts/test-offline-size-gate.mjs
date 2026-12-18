@@ -54,8 +54,9 @@ function dist({ files = 3, stored = 300, maxEntry = 200, transfer = 100, invRaw,
   writeFileSync(join(d, "docs-index-python.json"), docs);
   const inv = `{"format":"sagebrush-offline-1","items":[],"totals":{"files":${files},"stored":${stored},"transfer":${transfer},"maxEntry":${maxEntry}},"c":"${commit}"`;
   writeFileSync(join(d, "offline-inventory.json"), sized({ prefix: inv + ',"pad":"', suffix: '"}\n', raw: invRaw ?? inv.length + 20, gz: invGz }));
-  const digests = { "docs-index-python.json": { sha256: sha(docs), size: docs.length, headers: {} }, "offline-inventory.json": { sha256: sha(readFileSync(join(d, "offline-inventory.json"))), size: 1, headers: {} },
-    ...Object.fromEntries(lazy.map((p, i) => [p, { sha256: build == null ? "0".repeat(64) : h(`s${i}`, 64), size: sizes[i], headers: {} }])),
+  // (in the short form web/build.ts writes, web/sw-digests.mjs: { sha256, size } for every entry but the page)
+  const digests = { "docs-index-python.json": { sha256: sha(docs), size: docs.length }, "offline-inventory.json": { sha256: sha(readFileSync(join(d, "offline-inventory.json"))), size: 1 },
+    ...Object.fromEntries(lazy.map((p, i) => [p, { sha256: build == null ? "0".repeat(64) : h(`s${i}`, 64), size: sizes[i] }])),
     ...(build == null ? {} : { "./": { sha256: h(".", 64), size: 10, headers: { "Content-Security-Policy": `script-src 'self' 'sha256-${createHash("sha256").update(build).digest("base64")}'` } } }) };
   const shell = build == null ? [] : ["./", `sagebrush-engine.wasm?h=${h("w", 16)}`, `lib/core.pre.${h("p", 16)}.json`, `lib/tzdata/${h("t", 64)}.tzif`, `lib/tzdata/index-${h("i", 64)}.json`];
   const swHead = `const VERSION = "${sha(commit).slice(0, 16)}";\nconst SHELL = ${JSON.stringify(shell)};\nconst LAZY = ${JSON.stringify(lazy)};\nconst DIGESTS = ${JSON.stringify(digests)};\nconst CACHE = "sagebrush-" + VERSION;\n//`;
@@ -164,7 +165,7 @@ for (const [k, v] of [["topology", undefined], ["topology", "legacy-2span"], ["b
     const n1 = named("icons/1111111111111111.png"), n2 = named("icons/0123456789abcdef.png"), n3 = named("icons/0123456789abcdef-large.png");
     ok(n1.equals(n2) && n3.length > n2.length && gzip9(n3) > gzip9(n2), "two hex-looking names normalize the same; a longer name still measures larger");
     // (the containment guard: an authenticated digest found outside the three literals, as in a comment, is refused)
-    const outside = sp.replace(/"docs-index-python\.json":\{"sha256":"[0-9a-f]{64}","size":\d+,"headers":\{\}\},/, "") + `//"docs-index-python.json":{"sha256":"${createHash("sha256").update(readFileSync(join(p, "docs-index-python.json"))).digest("hex")}"\n`;
+    const outside = sp.replace(/"docs-index-python\.json":\{"sha256":"[0-9a-f]{64}","size":\d+},/, "") + `//"docs-index-python.json":{"sha256":"${createHash("sha256").update(readFileSync(join(p, "docs-index-python.json"))).digest("hex")}"\n`;
     ok(outside !== sp && refuses(() => normalizeSw(Buffer.from(outside), rd(p)), /normalization touched other than its spans' bytes/), "refused: an authenticated digest outside the literals (the containment guard)");
     // (the literal's end: brackets inside strings, escaped quotes included, don't count)
     const lit = '["a]b", "c\\"]d", {"e": "}"}]';
@@ -213,7 +214,7 @@ for (const [k, v] of [["topology", undefined], ["topology", "legacy-2span"], ["b
   // (the topology is pinned per ceiling record, never inferred, daybreak3: inventory-3span needs the inventory's file
   // and entry, legacy-2span needs both absent; any mismatch or an unknown topology fails closed)
   {
-    const noEntry = (s) => s.replace(/"offline-inventory\.json":\{"sha256":"[0-9a-f]{64}","size":1,"headers":\{\}\},/, "");
+    const noEntry = (s) => s.replace(/"offline-inventory\.json":\{"sha256":"[0-9a-f]{64}","size":1},/, "");
     const rdNoFile = (n) => { if (n === "offline-inventory.json") throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); return rd(a)(n); };
     ok(noEntry(t) !== t, "(the fixture's inventory entry can be removed)");
     ok(refuses(() => normalizeSw(sw, rdNoFile, "inventory-3span"), /ENOENT/), "inventory-3span: the inventory's file deleted fails closed");
