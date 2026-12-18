@@ -1,6 +1,6 @@
 // ci: checks.3 order=80
 // The comments core (comments-core.mjs; plan latex-comments r4.2): the merge, the anchors, the limits, the retries.
-// Named after the reviews' implementation tests (astra LC-T1..T7, daybreak3 DB3-IMPL-1..4).
+// Named after the reviews' implementation tests (the correctness review LC-T1..T7, the hardening review DB3-IMPL-1..4).
 //   bun web/latex/test-comments-core.mjs
 import * as C from "./comments-core.mjs";
 import { createHash } from "node:crypto";
@@ -306,7 +306,7 @@ const at = (s) => [TEX.indexOf(s), TEX.indexOf(s) + s.length];
   check("r6-hash-steps-fixtures", fixtures.every((f) => run(f, 256, 1 << 13).d === node(f)));
 }
 
-// ---- (astra, #316 r2) the first pass over the text is admitted too: a budget below it reads nothing (no hash, no
+// ---- (the correctness review, #316 r2) the first pass over the text is admitted too: a budget below it reads nothing (no hash, no
 // copy), and every anchor is unresolved, the work 0; at exactly it, the text is read
 {
   const big = "x".repeat(2 << 20), copies = [];
