@@ -2944,7 +2944,7 @@ export function createNotebook(root, opts = {}) {
   // A move changes execution_count alone. Don't replace or mark a local result stale on that account.
   const outputKey = (outs = []) => JSON.stringify(reactive() ? outs.map((o) =>
     o.output_type === "execute_result" ? { ...o, execution_count: null } : o) : outs);
-  const cellKey = (c) => ({ code: c.code ?? "", outputs: outputKey(c.outputs ?? []), type: cellType(c), metadata: JSON.stringify(c.metadata ?? null), ms: c.ms ?? null });
+  const cellKey = (c) => ({ code: c.code ?? "", attachments: c.attachments ?? null, outputs: outputKey(c.outputs ?? []), type: cellType(c), metadata: JSON.stringify(c.metadata ?? null), ms: c.ms ?? null });
   // (`doc`: the versioned part of that document, exactly: the base a version of what is typed here is merged from
   // (web/notebook/history.js record), so a change the history has and this page doesn't show yet is never recorded
   // back out)
@@ -2952,10 +2952,10 @@ export function createNotebook(root, opts = {}) {
   // A revision can have independent cell and result counts, or none. Remember just the
   // numbers beside the merge keys, without retaining another copy of the output bundles.
   const countsOf = (c) => ({ n: c.n ?? null, results: c.outputs?.map((o) => o.execution_count) });
-  const syncedOf = (rev, list, m, stored = list) => ({
+  const syncedOf = (rev, { cells: list, mode: m, metadata }, stored = list) => ({
+    figures: metadata?.sagebrush?.figures,
     rev, cells: new Map((list ?? []).map((c, i) => [c.id, { ...cellKey(c), ...countsOf(stored[i] ?? c) }])), doc: baseOf(m, list),
   });
-  const setSynced = (rev, list, m) => { shown.synced = syncedOf(rev, list, m); };
   // How this notebook's figures are shown (the page's Figures choice, in every language): "auto" (an SVG, or a sharp
   // PNG for one whose SVG would be over 1 MiB), "svg" or "png"; kept in the notebook's metadata, sagebrush.figures,
   // only when it isn't "auto", and given to the interpreter with each run (lib/_graphics.py figures).
@@ -3053,16 +3053,23 @@ export function createNotebook(root, opts = {}) {
           return;
         }
         if (!out?.saved) return out;
-        // Only a committed clear can forget the run. A queued editor save must also see
-        // this revision, including any edits missed by the opening read.
+        // Only a committed clear can forget the run.
         if (store !== writer) {
           result.kernel?.ran?.delete(cell.id);
           result.kernel?.ended?.delete(cell.id);
         } else {
           const c = liveBlank();
-          if (c) {
-            execCell(c, "");
-            applyRemote({ ...(out.doc ?? proposed), rev: out.rev });
+          if (c) execCell(c, "");
+          // A save queued behind this clear must take a fresh snapshot, including edits
+          // made while the write was in flight. Leave the editor's autosave pending.
+          shown.remoteSeen++;
+          // Advance only over our own change. A revision missed on open or a journal
+          // merge still needs the editor's normal conflict handling on its next save.
+          if (proposed.rev === shown.synced.rev && (!out.doc ||
+              JSON.stringify(baseOf(out.doc.mode, out.doc.cells)) === JSON.stringify(shown.synced.doc))) {
+            const cleared = proposed.cells.find((item) => item.id === cell.id);
+            shown.synced.rev = out.rev;
+            shown.synced.cells.set(cell.id, { ...cellKey(cleared), ...countsOf(cleared) });
           }
         }
         return out;
@@ -3234,7 +3241,7 @@ export function createNotebook(root, opts = {}) {
         if (newer && kept !== sent && mine === shown && store === st && JSON.stringify(baseOf(kept.mode, kept.cells)) !== JSON.stringify(baseOf(sent.mode, sent.cells))) {
           if (lastJson === json) lastJson = null;
           applyRemote({ ...kept, rev: r }, true, true);
-        } else if (newer) mine.synced = syncedOf(r, kept.cells, kept.mode);
+        } else if (newer) mine.synced = syncedOf(r, kept);
         saveSucceeded(mine, seq);
         if (mine !== shown || store !== st) return;
         emit("saved", (t && typeof t === "object" ? t.saved : t) ?? "saved");
@@ -3376,7 +3383,7 @@ export function createNotebook(root, opts = {}) {
     lastJson = JSON.stringify(snap);
     // (the base: the document as loaded, not as shown: an empty one is shown with a blank cell it doesn't have; and
     // its cells as stored, without the ids given here, so the save that stores them is a change of the base)
-    shown.synced = { ...syncedOf(rev, snap.cells, snap.mode, given), doc: baseOf(snap.mode, list ?? []) };
+    shown.synced = { ...syncedOf(rev, snap, given), doc: baseOf(snap.mode, list ?? []) };
     Promise.resolve().then(() => {
       loading = false;
       showParked();
@@ -3456,17 +3463,20 @@ export function createNotebook(root, opts = {}) {
     loading = true;
     const base = keepLocal ? shown.synced?.cells ?? null : null;
     let dirty = false;
+    // An opening read can miss another write. When merging revisions, keep a local
+    // Figures choice, move or paste if that field is unchanged from the merge base.
+    // An unversioned update can explicitly request the old order or settings.
+    const prior = base && rev !== undefined ? shown.synced : null;
+    const local = meta.metadata?.sagebrush?.figures, incoming = rest.metadata?.sagebrush?.figures;
+    const choice = prior && prior.figures === incoming ? local : incoming;
+    if (choice !== incoming) dirty = true;
     meta = { ...meta, ...rest };
     gateCfg = null;
-    // (how its figures are shown is the incoming document's alone: none there is Auto, never the old choice kept)
-    const incoming = rest.metadata?.sagebrush?.figures;
-    if (meta.metadata?.sagebrush?.figures !== incoming) {
-      meta = withFigures(meta, incoming);
-      gateCfg = null;
-    }
+    if (meta.metadata?.sagebrush?.figures !== choice) meta = withFigures(meta, choice);
     if (!keepLocal) kernel?.remoteGate?.documentReplaced(); // (a revert replaces the document)
     if (m && m !== mode) setMode(m, false);
     const order = cells().map((c) => c.id);
+    const sameOrder = prior && prior.doc.cells.length === list?.length && prior.doc.cells.every((c, i) => c.id === list[i].id);
     const mine = new Map(cells().map((c) => [c.id, c]));
     let prev = null;
     for (const rc of list ?? []) {
@@ -3538,7 +3548,10 @@ export function createNotebook(root, opts = {}) {
         if (sel && document.activeElement === c.ta) c.ta.setSelectionRange(sel[0], sel[1], dir);
       }
       if (c.type === "markdown") {
-        c.attachments = rc.attachments ?? null;
+        const attachments = rc.attachments ?? null;
+        if (prior && b && c.attachments !== b.attachments && JSON.stringify(b.attachments) === JSON.stringify(attachments) &&
+            JSON.stringify(c.attachments ?? null) !== JSON.stringify(attachments)) dirty = true;
+        else c.attachments = attachments;
         if (textChanged && c.el.classList.contains("rendered")) renderMd(c);
       } else if (c.type === "code" && !c.el.classList.contains("running") && !c.el.classList.contains("queued")) {
         const lo = outputKey(cellOutputs(c)), ro = outputKey(rc.outputs ?? []);
@@ -3568,7 +3581,10 @@ export function createNotebook(root, opts = {}) {
         }
         if (JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null) && "metadata" in rc) dirty = true;
       } else if (c.type === "code") setHostOutputs(c, localMark); // (running here: its own outputs and mark stay)
-      if (c.el.previousElementSibling !== prev) prev ? prev.after(c.el) : cellsEl.prepend(c.el);
+      if (c.el.previousElementSibling !== prev) {
+        if (sameOrder) dirty = true;
+        else prev ? prev.after(c.el) : cellsEl.prepend(c.el);
+      }
       prev = c.el;
       if (conflictText !== null) {
         const k = addCell(conflictText, { after: c.el }, false, c.type);
@@ -3601,7 +3617,7 @@ export function createNotebook(root, opts = {}) {
     if (!cells().length) addCell("");
     relabel();
     // (a revert is not the store's document: the base stays until it is saved)
-    if (keepLocal) setSynced(rev, list, mode);
+    if (keepLocal) shown.synced = syncedOf(rev, { ...doc, mode });
     lastJson = dirty ? null : JSON.stringify(snapshot()); // a merged change still has to be saved
     Promise.resolve().then(() => { loading = false; if (dirty) schedule(); });
     // (a mode from there that the reactive notebook takes, out of R, with no scheduler yet: started, as load does it)
@@ -3623,7 +3639,7 @@ export function createNotebook(root, opts = {}) {
   // was discarded. Nothing to save: it is the store's document.
   function adopt(doc) {
     applyRemote(doc, false);
-    setSynced(doc.rev, doc.cells, doc.mode ?? mode);
+    shown.synced = syncedOf(doc.rev, { ...doc, mode: doc.mode ?? mode });
   }
   // Set a cell's text, keeping the caret where it was if it is being edited.
   function setInput(cell, text, agent) {

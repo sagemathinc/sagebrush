@@ -20,6 +20,7 @@ const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (deta
 try {
   writeFileSync(join(site, "entry.js"), [
     `export * as W from ${J(join(web, "workspace/index.ts"))};`,
+    `export { imageFolder, saveImage } from ${J(join(web, "workspace/image-store.ts"))};`,
     `export * as N from ${J(join(web, "notebook/journal.js"))};`,
     `export * as H from ${J(join(web, "notebook/history.js"))};`,
     `export * as IP from ${J(join(web, "notebook/ipynb.js"))};`,
@@ -107,6 +108,28 @@ try {
         ? b.metadata?.tags?.[0] === "changed" && !b.metadata.sagebrush && b.outputs.length === 0 && b.n === null
         : b.n === n && b.outputs[0]?.text === text && b.metadata?.sagebrush?.failed)),
       `${kind}: keep a newer result or input, merge a tag with the clear`, v);
+  }
+  for (const suffix of ["", "Journal", "MissedTag"]) {
+    for (const kind of ["blankPaste", "blankMove", "blankFigures"]) {
+      const v = r.late[kind + suffix], copies = [v.live.cells, v.autosaved.cells, v.record, v.reopened];
+      const missed = suffix === "MissedTag";
+      check(!v.earlySave && !v.copy && (missed ? v.wrote : !v.remote) && copies.every(([a, b, ...rest]) => a.n === "8" &&
+        b.n === null && b.outputs.length === 0 && b.ms === 120 && b.metadata?.tags?.[0] === (missed ? "changed" : "keep") && !b.metadata.sagebrush &&
+        rest.find((c) => c.code === "43")?.n === "9" && rest.find((c) => c.code === "44")?.n === "10"),
+        `${kind}${suffix}: clear only the blank result before autosave`, v);
+      if (kind === "blankPaste") {
+        const source = `![image](attachment:${v.image})`;
+        check(copies.every((cs) => cs[4].code === source && cs[4].attachments?.[v.image]?.["sagebrush/file"]?.endsWith("/" + v.image)) &&
+          v.exported.source.join("") === source && v.exported.attachments?.[v.image]?.["image/png"] === v.png,
+          `${kind}${suffix}: keep the pasted attachment and export its bytes`, v.exported);
+      } else if (kind === "blankMove") {
+        check(copies.every((cs) => cs[2].code === "44" && cs[3].code === "43"),
+          `${kind}${suffix}: keep 44 above 43`, copies.map((cs) => cs.map((c) => c.code)));
+      } else {
+        check(v.figures === "svg" && [v.live, v.autosaved].every((doc) => doc.metadata?.sagebrush?.figures === "svg"),
+          `${kind}${suffix}: keep the SVG Figures choice`, v.figures);
+      }
+    }
   }
   for (const suffix of ["", "Journal"]) {
     const v = r.late["blankRestore" + suffix];
