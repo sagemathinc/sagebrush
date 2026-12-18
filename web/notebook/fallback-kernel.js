@@ -66,9 +66,9 @@ async function packageRequest(f, d) {
       if (d.action === "download" && f.install === d.id) {
         url = new URL(d.url);
         if (!(url.origin === "https://pypi.org" && /^\/(pypi|simple)\//.test(url.pathname) ||
-              url.origin === "https://files.pythonhosted.org" && url.pathname.startsWith("/packages/") && url.pathname.endsWith(".whl")))
+              url.origin === "https://files.pythonhosted.org" && /^\/packages\/.*\.whl$/.test(url.pathname)))
           throw new Error("Only PyPI wheels are supported");
-        if (url.pathname.startsWith("/simple/")) headers = { Accept: "application/vnd.pypi.simple.v1+json" };
+        if (/^\/simple\//.test(url.pathname)) headers = { Accept: "application/vnd.pypi.simple.v1+json" };
       } else if (d.action === "numba") url = "/fallback/numba.json";
       else if (Object.hasOwn(wheels, d.action)) {
         const wheel = wheels[d.action];
