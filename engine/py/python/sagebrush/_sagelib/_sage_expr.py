@@ -1462,18 +1462,15 @@ class Expression:
             return _one("rel", _relop(self._op()[0][4:]), _expr(self.lhs().n())._s, _expr(self.rhs().n())._s)
         if self._names():
             return self._n_partial()
+        import _sage_real
         if digits is not None or (prec is not None and int(prec) != 53):
-            # any precision: _sage_real evaluates the expression tree
-            import _sage_real
             return _sage_real.N(self, prec, digits)
-        if _arc_hyp_shape(self):
-            # (arctanh or arccosh of an exact rational or an infinity, maybe times a rational, by the MP
-            # evaluator, as Sage's values: exactly near the pole, arctanh(1 + 2^-53) is finite, and past
-            # the doubles, arccosh(-2^1024); the doubles gave +infinity and -infinity (audit B1901). Any
-            # other expression keeps the double evaluator: routing every expression that names them
-            # broke complex and nested arguments and sums (Codex's review of #9978))
-            import _sage_real
-            return _sage_real.N(self, 53)
+        v = _sage_real._certified_n(self, 53)
+        if v is not None:
+            return v
+        # A function without an enclosure selects the original evaluator
+        # for the whole expression, including its range checks.
+        self = self._base_conjugates()
         re, im = _call("n", _lower_special(self._s))
         re, im = float(re), float(im)
         if re != re or im != im:
@@ -1518,6 +1515,21 @@ class Expression:
             return RealNumber(re)
         from _sage_matrix import ComplexNumber
         return ComplexNumber(re, im)
+
+    def _base_conjugates(self):
+        # The original evaluator formed constant conjugates from the two
+        # parts before approximation, even at higher requested precision.
+        if "F9:conjugate1{" not in self._s:
+            return self
+        op = self._op()
+        if op[0] == "fun:conjugate":
+            x = Expression(op[1])._base_conjugates()
+            return x.real() - Expression(_call("const", "I")[0]) * x.imag()
+        rules = []
+        for s in op[1:]:
+            if "F9:conjugate1{" in s:
+                rules.extend((s, Expression(s)._base_conjugates()._s))
+        return _one("subs", self._s, *rules)
 
     def _n_partial(self):
         # numerical approximation of the constants of an expression with variables
@@ -2363,6 +2375,10 @@ class Expression:
             sage: (1 + I).conjugate(), (2 - 3*I).conjugate()
             (-I + 1, 3*I + 2)
         """
+        if not self.is_numeric() and self.is_constant():
+            # Keep the operation symbolic even when the first rectangle
+            # straddles a cut. Conjugate the result of each refinement.
+            return _one("fun", "conjugate", self._s)
         return self.real() - Expression(_call("const", "I")[0]) * self.imag()
 
     def abs(self):
@@ -2448,15 +2464,6 @@ def _real_imag(e, k):
         return parts[k]
     c = complex(e)
     return _expr(c.imag if k else c.real)
-
-
-def _arc_hyp_shape(e):
-    """Whether e is arctanh(a) or arccosh(a), a an exact rational or an infinity, or a rational multiple
-    of one."""
-    op = e._op()
-    if op[0] == "mul" and len(op) == 3 and op[1].startswith("n"):
-        return _arc_hyp_shape(Expression(op[2]))
-    return len(op) == 2 and op[0] in ("fun:arctanh", "fun:arccosh") and (op[1].startswith("n") or op[1] in ("c+", "c-"))
 
 
 def _arc_hyp_parts(e):
@@ -6935,7 +6942,7 @@ def solve(f, *args, **kw):
         sage: solve(a*x^2 + x - 1 == 0, x)  # sagebrush only
         [x == -1/2*sqrt(4*a + 1)/a - 1/2/a if a != 0, x == 1/2*sqrt(4*a + 1)/a - 1/2/a if a != 0, x == 1 if a == 0]
         sage: solve(sqrt(x) == -1, x), solve(a*x == 1, x)  # sagebrush only
-        ([], [x == 1/a if a != 0])
+        ([], [x == (1/a) if a != 0])
         sage: solve(sqrt(x) == x - 2, x)  # sagebrush only
         [x == 4]
         sage: solve([x^2 + y^2 == 1, y == x], x, y)  # sagebrush only

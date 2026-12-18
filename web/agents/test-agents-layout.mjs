@@ -54,9 +54,11 @@ try {
   await send("Page.enable");
 
   /** A fresh page at `width`: chats and the stored layout cleared, then `stored` (a raw string) put back if given. */
-  const fresh = async (width, { stored = null, query = "" } = {}) => {
+  // (speed: the scripted preview's pace; 20 by default, so its replies are over at once; a case that needs a turn still
+  //  running when it looks gives a slower one)
+  const fresh = async (width, { stored = null, query = "", speed = 20 } = {}) => {
     await size(width);
-    const url = `${origin}/agents/?speed=20${query}`;
+    const url = `${origin}/agents/?speed=${speed}${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
     await ev(`(() => { localStorage.clear(); ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} })()`);
@@ -579,9 +581,10 @@ try {
     ok("N-new-first", first.threads === 1 && first.stored <= 1 && first.plain && again === 1 && exceptions.length === 0, "?new on a first visit: one chat (shown, stored, and after a reload), the address made plain", { first, again, exceptions });
   }
   // ---- #16907's narrow: Escape that closes the send menu doesn't stop the running turn; renaming a chat while a reply
-  //      streams keeps the typing until Enter
+  //      streams keeps the typing until Enter. (The scripted reply at its own pace, seconds long: at speed 20 it could
+  //      end before the checks looked, #18026.)
   {
-    await fresh(1400);
+    await fresh(1400, { speed: 1 });
     const at = await ev(`(() => { const r = document.querySelector('#editor').getBoundingClientRect(); return [r.x + 30, r.y + 20]; })()`);
     for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
     await send("Input.insertText", { text: "plot a Fourier series" });
@@ -593,6 +596,20 @@ try {
     await sleep(400);
     const esc = await ev(`({ menu: !document.querySelector('#send-menu').hidden, running: !document.querySelector('#stop').hidden, interrupted: [...document.querySelectorAll('.status')].some((x) => x.textContent === 'Interrupted') })`);
     ok("E-escape-menu", !esc.menu && esc.running && !esc.interrupted, "Escape closes the send menu and the turn goes on (not interrupted)", esc);
+    // (a real click on the chat's ⋯ while the reply streams: a press, the reply advancing, the release 80 ms later at the
+    //  same place; a redraw between them would take the button away and no click would happen, #18052)
+    {
+      const at = await ev(`(() => { const r = document.querySelector('#threads .thread-more').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      const before = await ev(`(document.querySelector('#log')?.innerText ?? '').length`);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0], y: at[1] });
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: at[0], y: at[1], button: "left", clickCount: 1 });
+      await sleep(80);
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at[0], y: at[1], button: "left", clickCount: 1 });
+      await until(`!!document.querySelector('.tmenu')`, 2000).catch(() => {});
+      const real = await ev(`({ menu: !!document.querySelector('.tmenu'), rename: [...document.querySelectorAll('.tmenu button')].some((b) => b.textContent === 'Rename'), running: !document.querySelector('#stop').hidden, grew: (document.querySelector('#log')?.innerText ?? '').length - ${before} })`);
+      ok("M-more-real-click", real.menu && real.rename && real.running && real.grew > 0, "a real press and release on ⋯ while the reply streams (and advances): the menu opens, with Rename", real);
+      await ev(`(document.querySelector('.tmenu')?.remove(), true)`);
+    }
     // (rename while the reply streams: the input stays, with what was typed, until Enter)
     await ev(`(document.querySelector('#threads .thread-more').click(), true)`);
     await until(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Rename')`, 3000);
@@ -606,6 +623,73 @@ try {
     await sleep(300);
     const named = await ev(`({ input: !!document.querySelector('#threads input.trename'), titles: [...document.querySelectorAll('#threads .thread')].map((b) => b.textContent.trim()) })`);
     ok("R-rename-enter", !named.input && named.titles.includes("Fourier chat"), "…and Enter commits the whole name", named);
+    // (and the turn Escape left alone ends as it would have: done, never Interrupted)
+    await until(`document.querySelector('#stop').hidden`, 30000).catch(() => {});
+    const end = await ev(`({ running: !document.querySelector('#stop').hidden, interrupted: [...document.querySelectorAll('.status')].some((x) => x.textContent === 'Interrupted') })`);
+    ok("E-escape-menu-end", !end.running && !end.interrupted, "…and that turn ends as it would have, never Interrupted", end);
+    // (Rename from a menu whose row has been drawn again since it opened, #18026: a second reply, the menu opened while it
+    //  runs, then its end, which draws the list again (the chat isn't working any more): the row the menu was opened
+    //  from is gone by the click, and the rename is still the chat's)
+    {
+      const e2 = await ev(`(() => { const r = document.querySelector('#editor').getBoundingClientRect(); return [r.x + 30, r.y + 20]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: e2[0], y: e2[1], button: "left", clickCount: 1 });
+    }
+    await send("Input.insertText", { text: "plot a Fourier series" });
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
+    await until(`!document.querySelector('#stop').hidden`, 10000);
+    await ev(`(window.__menuRow = document.querySelector('#threads .thread'), document.querySelector('#threads .thread-more').click(), true)`);
+    await until(`!!document.querySelector('.tmenu')`, 3000);
+    const opened = await ev(`!document.querySelector('#stop').hidden && window.__menuRow.isConnected`);
+    await until(`document.querySelector('#stop').hidden`, 30000).catch(() => {});
+    await until(`!window.__menuRow.isConnected`, 3000).catch(() => {});
+    const detached = opened && (await ev(`!window.__menuRow.isConnected && !!document.querySelector('.tmenu')`));
+    await ev(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Rename')?.click(), true)`);
+    await until(`!!document.querySelector('#threads input.trename')`, 3000).catch(() => {});
+    const re = await ev(`({ input: !!document.querySelector('#threads input.trename'), value: document.querySelector('#threads input.trename')?.value ?? null })`);
+    ok("R-rename-detached-row", detached && re.input && re.value === "Fourier chat", "Rename from a menu whose row was drawn again since it opened: the chat's name, in place to edit", { detached, ...re });
+    await ev(`(() => { const i = document.querySelector('#threads input.trename'); i?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`);
+    await sleep(200);
+    const back = await ev(`({ input: !!document.querySelector('#threads input.trename'), titles: [...document.querySelectorAll('#threads .thread')].map((b) => b.textContent.trim()) })`);
+    ok("R-rename-escape", !back.input && back.titles.includes("Fourier chat"), "…and Escape leaves it as it was, the list drawn again", back);
+    // (an artifact opening while ⋯ is pressed, at 960 px, where an open pane narrows the chat list: the press still makes
+    //  its click, and the artifact opens on the release, #18052 (Codex on #18098))
+    {
+      await size(960);
+      await sleep(300);
+      await ev(`(document.querySelector('#artifacts #close')?.click(), true)`);
+      await until(`!document.body.classList.contains('has-artifact')`, 3000).catch(() => {});
+      const at = await ev(`(() => { const r = document.querySelector('#threads .thread-more').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      const w0 = await ev(`Math.round(document.querySelector('nav.side').getBoundingClientRect().width)`);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0], y: at[1] });
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: at[0], y: at[1], button: "left", clickCount: 1 });
+      await ev(`(document.querySelector('#log .artifact-card').click(), true)`);
+      await sleep(80);
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at[0], y: at[1], button: "left", clickCount: 1 });
+      await until(`!!document.querySelector('.tmenu')`, 2000).catch(() => {});
+      await until(`document.body.classList.contains('has-artifact')`, 2000).catch(() => {});
+      const mid = await ev(`({ menu: !!document.querySelector('.tmenu'), items: [...document.querySelectorAll('.tmenu button')].map((b) => b.textContent), pane: document.body.classList.contains('has-artifact') })`);
+      ok("M-more-pane-opening", mid.menu && mid.items.includes("Rename") && mid.pane, "⋯ pressed as an artifact opens (960 px, the pane narrows the list): the menu opens, and the artifact on the release", { w0, ...mid });
+      await ev(`(document.querySelector('.tmenu')?.remove(), true)`);
+      // (a press that never gets its release holds nothing (Codex on #18098): a right-click on ⋯ whose menu is
+      //  dismissed with Escape, then an artifact opened: the pane opens)
+      const closePane = async () => { await ev(`(document.querySelector('#artifacts #close')?.click(), true)`); await until(`!document.body.classList.contains('has-artifact')`, 3000).catch(() => {}); };
+      await closePane();
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: at[0], y: at[1], button: "right", clickCount: 1 });
+      for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await ev(`(document.querySelector('#log .artifact-card').click(), true)`);
+      const right = await until(`document.body.classList.contains('has-artifact')`, 2000).then(() => true, () => false);
+      ok("M-more-right-click", right, "a right-click on ⋯ never released (its menu dismissed), then an artifact opened: the pane opens");
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at[0], y: at[1], button: "right", clickCount: 1 });
+      // (the left button held on ⋯ and let go in another tab: the window's blur ends the hold; an artifact opened then: the pane opens)
+      await closePane();
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: at[0], y: at[1], button: "left", clickCount: 1 });
+      await ev(`(window.dispatchEvent(new Event('blur')), true)`);
+      await ev(`(document.querySelector('#log .artifact-card').click(), true)`);
+      const away = await until(`document.body.classList.contains('has-artifact')`, 2000).then(() => true, () => false);
+      ok("M-more-left-away", away, "⋯ held and the window left (blur) before the release, then an artifact opened: the pane opens");
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 5, y: 5, button: "left", clickCount: 1 });
+      await ev(`(document.querySelector('.tmenu')?.remove(), true)`);
+    }
   }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
