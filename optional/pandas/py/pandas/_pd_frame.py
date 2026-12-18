@@ -11,12 +11,12 @@ import operator
 import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
-from ._pd_column import Column, column_from, refuse_complex_column, set_values, check_hold, enlarge_column, enlarge_empty, enlarge_warn
+from ._pd_column import Column, column_from, column_of_rows, refuse_complex_column, set_values, check_hold, enlarge_column, enlarge_empty, enlarge_warn
 from ._pd_dtypes import STR, INTS, SMALL_INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed
 from ._pd_index import Index, RangeIndex, default_index, ensure_index, appended
 from ._pd_series import Series, aligned, _hold_value, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
     with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
-from ._pd_datetime import DT, Timestamp, NaT, to_us
+from ._pd_datetime import DT, NAT_INT, Timestamp, NaT, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
 from . import _pd_reduce as R
@@ -55,6 +55,23 @@ def _union(indexes):
     except TypeError:
         pass
     return Index(labels)
+
+
+def _missing_like(col, m):
+    """m missing values in col's dtype as pandas 3.1 fills a reindexed one:
+    a float, datetime, str or category column keeps its dtype, an integer
+    one is float64, any other object."""
+    from ._pd_category import CatColumn
+    if isinstance(col, CatColumn):
+        return CatColumn(col.dtype, np.full(m, -1, dtype=col._pd_codes.dtype))
+    d = col.dtype
+    if d is DT:
+        return Column(DT, np.full(m, NAT_INT, dtype=np.int64))
+    if d is STR:
+        return Column(STR, [float("nan")] * m)
+    if d in FLOATS:
+        return column_from([float("nan")] * m, d)
+    return column_from([float("nan")] * m, "float64" if d in INTS else "object")
 
 
 def _promoted(ds, floats_first=False):
@@ -139,13 +156,6 @@ def _row_values(cols, i, dtype, python=False):
     return [c.value(i) for c in cols]
 
 
-def _fits(a, want):
-    # (every value of the array a within the integer dtype want's range)
-    from ._pd_column import _int_range
-    lo, hi = _int_range(want)
-    return not len(a) or (int(a.min()) >= lo and int(a.max()) <= hi)
-
-
 def _rows_column(values, want):
     """One column of records or rows: pandas makes the rows an object
     array, infers each column's dtype, then casts it to the dtype given (so
@@ -153,6 +163,10 @@ def _rows_column(values, want):
     from ._pd_category import is_category
     if want is None or want == "object" or is_category(want):
         return column_from(values, want)
+    if want in INTS:
+        # (an integer dtype: the inferred array's cast, with pandas' rules for an array (column_of_rows): its
+        # errors in pandas' order, a NaN or None, an object array's values, a negative into an unsigned dtype)
+        return column_of_rows(values, want)
     try:
         col = column_from(values)
     except NotImplementedError:
@@ -160,27 +174,6 @@ def _rows_column(values, want):
         # column is int64, whose cast is the values' own)
         if any(is_missing(v) for v in values):
             raise
-        return column_from(values, want)
-    if want in SMALL_INTS and want.startswith("u") and (col.dtype in INTS or col.dtype in FLOATS) \
-            and bool((col._pd_values < 0).any()):
-        # (pandas' cast to an unsigned dtype checks the sign first, before NaN, inf or a fraction)
-        raise OverflowError("Trying to coerce negative values to unsigned integers")
-    if want in INTS and col.dtype in FLOATS:
-        if not bool(np.isfinite(col._pd_values).all()):
-            from .errors import IntCastingNaNError
-            raise IntCastingNaNError("Cannot convert non-finite values (NA or inf) to integer")
-        if not bool((col._pd_values == np.floor(col._pd_values)).all()):
-            # (pandas' cast of a fractional float: no truncation)
-            raise ValueError("Trying to coerce float values to integers")
-        if want in SMALL_INTS and not _fits(col._pd_values, want):
-            # (an integral float outside the dtype: the same error, never wrapped)
-            raise ValueError("Trying to coerce float values to integers")
-    if want in SMALL_INTS and col.dtype in INTS and not _fits(col._pd_values, want):
-        # (an integer outside a smaller integer dtype: pandas' error, never wrapped)
-        raise ValueError("Values are too large to be losslessly converted to %s. To cast anyway, use "
-                         "pd.Series(values).astype(%s)" % (want, want))
-    if want == "int64" and col.dtype not in INTS and col.dtype not in FLOATS:
-        # (an object column (None): the values' own cast, with its errors, as before inference)
         return column_from(values, want)
     return _astype(col, want)
 
@@ -642,7 +635,7 @@ class DataFrame(object):
             return
         if any(isinstance(r, (list, tuple, dict, Series, np.ndarray)) for r in rows):
             raise _unsupported("DataFrame of a list mixing rows and values")
-        cols = [column_from(rows, want)]
+        cols = [column_of_rows(rows, want)]
         self._pd_init_checked(cols, columns, index, len(rows))
         _refuse_complex_columns(cols, want)
 
@@ -2102,47 +2095,71 @@ class DataFrame(object):
             raise _unsupported("DataFrame[list of labels] = value")
         self._pd_set_column(key, value)
 
+    def _pd_grow_rows(self, index):
+        """A frame without rows given index's rows, each column missing on
+        them."""
+        if self._pd_index.name is not None:
+            index.name = self._pd_index.name
+        self._pd_cols = [_missing_like(c, len(index)) for c in self._pd_cols]
+        self._pd_index = index
+
     def _pd_set_column(self, label, value):
-        """df[label] = value: replace (or add) the whole column."""
+        """df[label] = value: replace (or add) the whole column.  Nothing
+        changes unless it succeeds (a frame without rows takes its rows from
+        the value only then)."""
         n = len(self)
         if isinstance(value, DataFrame):
             raise _unsupported("DataFrame[label] = DataFrame")
-        if isinstance(value, Series):
-            s = value if value.index.equals(self._pd_index) else value._pd_reindex(self._pd_index)
-            col = s._pd_col.copy()
-        elif _is_scalar(value):
-            refuse_complex([value])
-            col = column_from([value] * n)
-        else:
-            col = column_from(value)
-            if (len(self._pd_cols) or n) and len(col) != n:
-                raise ValueError("Length of values (%d) does not match length of index (%d)" % (len(col), n))
-            if not isinstance(value, Index):
-                # (an Index keeps its own dtype, object included)
-                refuse_complex_column(col)
-            if not len(self._pd_cols) and not n:
-                # (the first column of an empty frame sets its length)
-                self._pd_index = default_index(len(col))
         try:
             p = self._pd_columns._pd_positions(label)
         except KeyError:
             p = None
+        if isinstance(p, list):
+            raise _unsupported("setting a duplicated column label")
+        rows = None
+        if isinstance(value, Series) and not n and len(value):
+            # (a frame without rows takes a Series' rows: its index, named as the frame's when that has a name, and
+            # the frame's columns all missing on them, as pandas 3.1's _ensure_valid_index)
+            rows = value.index.copy()
+            col = value._pd_col.copy()
+        elif isinstance(value, Series):
+            s = value if value.index.equals(self._pd_index) else value._pd_reindex(self._pd_index)
+            col = s._pd_col.copy()
+        elif _is_scalar(value):
+            refuse_complex([value])
+            # (a numpy scalar keeps its dtype, as pandas' column of it; no rows: still the scalar's dtype)
+            if isinstance(value, np.generic) and str(value.dtype) in INTS + FLOATS + ("bool",):
+                col = column_from(np.full(n, value, dtype=value.dtype))
+            else:
+                col = column_from([value] * n) if n else column_from([value]).take([])
+        else:
+            # (an empty list is float64, numpy's empty array, as in the constructor)
+            col = column_from(value, "float64" if isinstance(value, (list, tuple)) and not len(value) else None)
+            if not n and len(col):
+                # (values for a frame without rows set its length, likewise)
+                rows = default_index(len(col))
+            elif len(col) != n:
+                raise ValueError("Length of values (%d) does not match length of index (%d)" % (len(col), n))
+            if not isinstance(value, Index):
+                # (an Index keeps its own dtype, object included)
+                refuse_complex_column(col)
         # (the new column is a block of its own beside the others. The layout stays known only where it was: a
-        # frame derived from another, even of one column, stays not known)
+        # frame derived from another, even of one column, stays not known. Both read before a frame without rows
+        # takes the Series' rows: pandas reindexes each block as it is, so its blocks stay those it held)
         known = self._pd_layout is not None and self._pd_layout_known()
         groups = list(self._pd_groups())
         fresh = max(groups) + 1 if groups else 0
         if p is None:
             groups.append(fresh)
-        elif not isinstance(p, list):
+        else:
             groups[p] = fresh
+        if rows is not None:
+            self._pd_grow_rows(rows)
         if p is None:
             self._pd_cols.append(col)
             # (pandas' columns.insert: the name kept, an object Index stays object, a RangeIndex one while the label
             # is its next)
             self._pd_columns = appended(self._pd_columns, label, "insert")
-        elif isinstance(p, list):
-            raise _unsupported("setting a duplicated column label")
         else:
             if self._pd_rowblk and any(c is self._pd_cols[p] for c in self._pd_rowblk):
                 # (pandas splits the block of contiguous rows around the column it replaces: no longer one block)
