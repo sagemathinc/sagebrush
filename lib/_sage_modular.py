@@ -1426,8 +1426,8 @@ class HeckeOperator:
 # The bases of M_k(Gamma0(N)), its cuspidal and Eisenstein subspaces and their
 # new parts, as q-expansions over QQ, in Sage's convention: each part (cusp
 # forms, Eisenstein series) in reduced echelon form, the cusp forms first.
-# Built from the engine's newform orbits (sagebrush.mf: each orbit's trace
-# form): an orbit's span over QQ is a simple module over the Hecke algebra
+# Built from plus modular symbols or from the engine's newform orbits
+# (sagebrush.mf: each orbit's trace form): an orbit's span over QQ is a simple module over the Hecke algebra
 # and its trace form is not 0, so the Hecke translates T_m of the trace form
 # span it; old forms are f(q^d); the Eisenstein series are the E_k^(chi,
 # chibar)(q^t), split into their components over QQ(chi).  Every part's rank
@@ -1603,27 +1603,90 @@ def _mf_engine_dims(N, k):
 
 
 _NEWROWS = {}
+# Where the new space is not all of the cusp space, the symbol route
+# needs a Galois orbit of at least this dimension (measured crossover:
+# about 5x faster at r = 12, even at r = 8, slower below).
+_SYMBOL_ORBIT = 9
+
+
+def _cusp_echelon(rows):
+    """Admit the rational result and the engine's row-scaled inputs.
+    Clearing a row's denominators multiplies it by their LCM, so its
+    entries take at most the largest numerator's bits plus the LCM's.
+    By the determinant expansion a minor uses at most the sum of the
+    resulting row bounds plus log2(d!) bits. RREF entries are ratios
+    of two such minors. The engine meters its own working storage.
+    """
+    if not rows:
+        return []
+    import _sage_modsym as ms
+    from math import lcm
+    ch = ms._charge()
+    d, n = len(rows), len(rows[0])
+    bits = d * d.bit_length()
+    for r in rows:
+        bits += max(abs(x.numerator).bit_length() for x in r)
+        bits += lcm(*(x.denominator for x in r)).bit_length()
+    ms._reserve(ch, 3*d*n, 2*bits)
+    return _rref_exact(rows)
 
 
 def _new_cusp_rows(M, k, prec):
-    """A basis over QQ of S_k^new(Gamma0(M)) to precision prec (not echelon):
-    for each newform orbit, the Hecke translates of its trace form until
-    their rank is the orbit's dimension."""
+    """Echelon basis over QQ of S_k^new(Gamma0(M)) to precision prec."""
+    import _sage_modsym as ms
     key = (M, k)
     have = _NEWROWS.get(key)
     if have is not None and have[0] >= prec:
+        ms._charge().take(sum(ms._row_bytes(r) for r in have[1]))
         return [r[:prec] for r in have[1]]
-    if k % 2 or k < 2 or _mf_engine_dims(M, k)["new"] == 0:
-        _NEWROWS[key] = (prec, [])
+    dims = _mf_engine_dims(M, k)
+    dim = dims["new"]
+    if not dim:
         return []
-    data = _mf.newforms(M, k, None, bound=prec)
+    # Merel's sum grows quadratically with precision. For long tails in
+    # higher weight (polynomial action per matrix), use the trace route.
+    # A one-dimensional new space already has its normalized trace form.
+    ch = ms._charge()
+    data = None
+    symbols = dim > 1 and (k == 2 or prec <= _sturm_bound(M, k) * dim)
+    if symbols and dim != dims["cusp"] and _SYMBOL_ORBIT > 1:
+        # With old forms, isolating the new symbols costs more than the
+        # traces unless an orbit is large: the translates of its trace
+        # form need about 1.25 r times the precision in traces.
+        taken = ms._reserve(ch, 2 * dim * prec, k * prec.bit_length() + dim.bit_length())
+        data = _mf.newforms(M, k, None, bound=prec)
+        orbits = data["newforms"] if isinstance(data, dict) else data
+        symbols = max(int(o["dim"]) for o in orbits) >= _SYMBOL_ORBIT
+        if symbols:
+            data = None
+            ms._settle_bytes(ch, taken, 0)
+    if symbols:
+        start = ch.used
+        rows = ms._symbol_basis(M, k, prec, dim, dim != dims["cusp"])
+        # Only the result survives into the next divisor's computation.
+        ms._settle_bytes(ch, ch.used - start, sum(ms._row_bytes(r) for r in rows) if rows else 0)
+        if rows is not None:
+            _NEWROWS[key] = (prec, rows)
+            return rows
+    # |a_n| <= tau(n) n^((k-1)/2) for each normalized eigenform.
+    # Allow for all conjugates in the traces, and for their translates.
+    if data is None:
+        ms._reserve(ch, 2 * dim * prec, k * prec.bit_length() + dim.bit_length())
+        data = _mf.newforms(M, k, None, bound=prec)
     orbits = data["newforms"] if isinstance(data, dict) else data
+    if dim == 1:
+        rows = [[_Fr(0)] + [_Fr(x) for x in orbits[0]["traces"][:prec-1]]]
+        if len(rows[0]) != prec or rows[0][1] != 1:
+            raise ArithmeticError("incomplete normalized newform")
+        _NEWROWS[key] = (prec, rows)
+        return rows
     # (the translates T_1, ..., T_m of an orbit of dimension r reached rank r
     # by m = 1.3 r at most on levels 23, 37, 389, weights 2 and 4; the bound
     # doubles when they don't)
     r_max = max(int(o["dim"]) for o in orbits)
     bound = (prec - 1) * (r_max + r_max // 4 + 8) + 1
     while True:
+        ms._reserve(ch, 3 * dim * bound, 2*k*bound.bit_length() + dim.bit_length())
         data = _mf.newforms(M, k, None, bound=bound)
         orbits = data["newforms"] if isinstance(data, dict) else data
         rows, short = [], False
@@ -1649,8 +1712,11 @@ def _new_cusp_rows(M, k, prec):
         if not short:
             break
         bound *= 2
+    rows = _cusp_echelon(rows)
+    if len(rows) != dim:
+        raise ArithmeticError("unexpected dimension of the new cusp forms")
     _NEWROWS[key] = (prec, rows)
-    return [r[:prec] for r in rows]
+    return rows
 
 
 def _char_table(L):
@@ -1803,24 +1869,32 @@ def _qbasis(N, k, which, prec):
     key = (N, k, which)
     have = _QBASIS.get(key)
     if have is not None and have[0] >= prec:
+        if which in ("cusp", "cusp_new"):
+            import _sage_modsym as ms
+            ms._charge().take(len(have[1]) * (prec+1) * ms._SLOT)
         return [r[:prec] for r in have[1]]
     work = max(prec, _sturm_bound(N, k) + 2)
     d = _mf_engine_dims(N, k)
-    if which == "cusp":
-        rows, want = [], d["cusp"]
-        for M in _divisors(N):
-            new = _new_cusp_rows(M, k, work)
-            for t in _divisors(N // M):
-                rows += [_subs_qd(v, t, work) for v in new]
-    elif which == "cusp_new":
-        rows, want = _new_cusp_rows(N, k, work), d["new"]
+    if which in ("cusp", "cusp_new"):
+        import _sage_modsym as ms
+        with ms._Charging(ms._Charge("The cuspidal q-expansion basis")) as ch:
+            want = d["cusp"] if which == "cusp" else d["new"]
+            ms._reserve(ch, want * (work+1), k * work.bit_length())
+            if want == d["new"]:
+                basis = _new_cusp_rows(N, k, work)
+            else:
+                rows = []
+                for M in _divisors(N):
+                    new = _new_cusp_rows(M, k, work)
+                    for t in _divisors(N // M):
+                        rows += [_subs_qd(v, t, work) for v in new]
+                basis = _cusp_echelon(rows)
     elif which == "eis":
-        rows, want = _eis_rows(N, k, work), d["eisenstein"]
+        basis, want = _rref_exact(_eis_rows(N, k, work)), d["eisenstein"]
     elif which == "eis_new":
-        rows, want = _eis_rows(N, k, work, new=True), _part_dim(N, k, "eis_new")
+        basis, want = _rref_exact(_eis_rows(N, k, work, new=True)), _part_dim(N, k, "eis_new")
     else:
         raise ValueError(which)
-    basis = _rref_exact(rows)
     if want is not None and len(basis) != want:
         raise RuntimeError("internal error: the q-expansion basis of %s of weight %d level %d has rank %d, the dimension is %d"
                            % (which, k, N, len(basis), want))
@@ -1839,10 +1913,12 @@ class _Basis(list):
 
 
 def _series(coeffs, prec):
-    from sage_all import QQ
+    from sage_all import QQ, Rational
     from _sage_series import PowerSeriesRing, Series
     v = next((i for i, x in enumerate(coeffs[:prec]) if x), prec)
-    return Series(PowerSeriesRing(QQ, "q"), v, [QQ(x) for x in coeffs[v:prec]], prec)
+    # The rows already consist of reduced Fractions.
+    return Series(PowerSeriesRing(QQ, "q"), v,
+                  [Rational._from_coprime_ints(x.numerator, x.denominator) for x in coeffs[v:prec]], prec)
 
 
 def _prec_arg(prec):
@@ -2111,7 +2187,13 @@ class _QSpace:
             ...
             NotImplementedError: spaces with a nontrivial character need the engine's forms over Q(chi); not yet
         """
-        n = len(self._qrows(1))
+        # These are coordinate vectors. Only expanding an element needs
+        # the actual q-series, at the precision requested there.
+        self._check_trivial()
+        n = self.dimension()
+        if n:
+            import _sage_modsym as ms
+            ms._reserve(ms._charge(), n*(n+1), 1)
         return _Basis(ModularFormElement(self, [1 if j == i else 0 for j in range(n)]) for i in range(n))
 
     def gens(self):
@@ -2179,6 +2261,7 @@ class _QSpace:
 
     def hecke_matrix(self, n):
         """The matrix of T_n on the basis: its rows are the images of the basis elements.
+        As in Sage, it is immutable.
 
         EXAMPLES::
 
@@ -2189,7 +2272,18 @@ class _QSpace:
             [ 0  0  0]
             [ 1 -2  0]
             [ 0  0  3]
+            sage: H = ModularForms(11, 2).hecke_matrix(2); H.is_immutable(), CuspForms(37).T(3).matrix().is_immutable()
+            (True, True)
+            sage: H[0, 0] = 5
+            Traceback (most recent call last):
+            ...
+            ValueError: matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
         """
+        M = self._hecke_matrix(n)
+        M.set_immutable()
+        return M
+
+    def _hecke_matrix(self, n):
         from sage_all import ZZ, QQ, matrix
         n = int(ZZ(n))
         if n < 1:
@@ -2726,6 +2820,43 @@ def _legendre(a, p):
     return 1 if pow(a, (p - 1) // 2, p) == 1 else -1
 
 
+def _minimal_by_gcd(a):
+    """A sufficient test that an integral model is minimal, without loading
+    the elliptic-curve module: a model that is not minimal at p scales by
+    u = p to an integral model, so p^4 divides both c4 and c6.  When
+    0 < |gcd(c4, c6)| < 16 no fourth power of a prime divides it, and the
+    model is minimal at every prime.  The primes below 100 are divided out
+    and checked; a cofactor below 100^4 has no fourth power of a larger
+    prime in it.  False means "not decided here".
+
+    EXAMPLES::
+
+        sage: import _sage_modular  # sagebrush only
+        sage: _sage_modular._minimal_by_gcd([0, 1, 1, -2, 0]), _sage_modular._minimal_by_gcd([0, 0, 1, -1, 0]), _sage_modular._minimal_by_gcd([0, 0, 0, -432*16, 0])  # sagebrush only
+        (True, True, False)
+    """
+    try:
+        a1, a2, a3, a4, a6 = (int(x) for x in a)
+        if any(int(x) != x for x in a):
+            return False
+    except (TypeError, ValueError):
+        return False
+    b2, b4, b6 = a1 * a1 + 4 * a2, 2 * a4 + a1 * a3, a3 * a3 + 4 * a6
+    c4 = b2 * b2 - 24 * b4
+    c6 = -b2 ** 3 + 36 * b2 * b4 - 216 * b6
+    g = abs(_gcd(c4, c6))
+    if g == 0:
+        return False
+    for q in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97):
+        e = 0
+        while g % q == 0:
+            g //= q
+            e += 1
+        if e >= 4:
+            return False
+    return g < 100 ** 4
+
+
 class EllipticCurve_rational_field:
     """y^2 + a1 xy + a3 y = x^3 + a2 x^2 + a4 x + a6 over QQ.  a_p at good
     primes comes from the engine; at bad primes a_p = p - #{affine points
@@ -2943,7 +3074,7 @@ class EllipticCurve_rational_field:
     # ---- local and global arithmetic (lib/_sage_ec.py)
     def _ld(self):
         if getattr(self, "_local", None) is None:
-            import _sage_ec as _ec
+            import _sage_ec_local as _ec
             self._local = _ec.local_data(self.minimal_model()._a if not self._is_minimal() else self._a)
         return self._local
 
@@ -2952,7 +3083,10 @@ class EllipticCurve_rational_field:
         # a model that is not the reduced representative can still be minimal
         # ([1, 2, 3, 4, 5]: the systematic review's EC-F5)
         if getattr(self, "_minimal", None) is None:
-            import _sage_ec as _ec
+            if _minimal_by_gcd(self._a):
+                self._minimal = True
+                return True
+            import _sage_ec_local as _ec
             self._minimal = abs(_ec._disc(_ec.minimal_model(self._a))) == abs(_ec._disc(self._a))
         return self._minimal
 
@@ -2966,7 +3100,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([1, 2, 3, 4, 5]).minimal_model()
             Elliptic Curve defined by y^2 + x*y = x^3 - x^2 + 4*x + 3 over Rational Field
         """
-        import _sage_ec as _ec
+        import _sage_ec_local as _ec
         m = _ec.minimal_model(self._a)
         return self if m == self._a else EllipticCurve_rational_field(m)
 
@@ -3444,7 +3578,7 @@ class EllipticCurve_rational_field:
         return [EllipticCurvePoint(self, P) for P in _ec.point_search(self._a, float(height_limit))]
 
     def _bad(self):
-        import _sage_ec as _ec
+        import _sage_ec_local as _ec
         return [p for p, _ in _ec._factor_int(self.minimal_model().discriminant())]
 
     def height_pairing_matrix(self, points):
@@ -3914,7 +4048,7 @@ class EllipticCurve_rational_field:
             12
         """
         if getattr(self, "_tors", None) is None:
-            import _sage_ec as _ec
+            import _sage_ec_local as _ec
             # (the bound from the minimal model's a_p, which every model of the
             # curve shares: a translated model's coefficients can exceed the
             # engine's 64-bit integers, ECTORS-ENG-1)
