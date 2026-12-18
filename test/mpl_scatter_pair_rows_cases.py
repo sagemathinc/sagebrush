@@ -195,3 +195,78 @@ drawn("mapped ec pair alpha list", X3, dict(c=X3, ec=("red", .5), alpha=[.1, .2,
 drawn("mapped ec list two points", [1, 2], dict(c=[1, 2], ec=["r", "b"], alpha=[.1, .2]))
 drawn("mapped ec list alpha list marker x", X3, dict(c=X3, ec=["r", "b"], alpha=[.1, .2, .3], marker="x"),
       svg=False)
+
+# The examples of Codex's HOLD on #18766 (x = [1, 2, 3], a = [.1, .2, .3], d = Decimal('.25'))
+from fractions import Fraction
+a3, d = [.1, .2, .3], Decimal(".25")
+# Codex HOLD #18766 item 1: the second edge color dropped under an alpha leaves no transparency behind
+drawn("hold 1 ec r none alpha list", X3, dict(ec=("r", "none"), alpha=a3), svg=False)
+drawn("hold 1 ec r none alpha list mapped", X3, dict(c=X3, ec=("r", "none"), alpha=a3), svg=False)
+drawn("hold 1 ec r none alpha", X3, dict(ec=("r", "none"), alpha=.6), svg=False)
+# Codex HOLD #18766 item 2: an RGBA edge color of Fractions is one color
+drawn("hold 2 ec Fraction list mapped", X3, dict(c=X3, ec=[Fraction(1, 2), 0, 1, 1], alpha=a3))
+drawn("hold 2 ec Fraction tuple mapped", X3, dict(c=X3, ec=(Fraction(1, 2), 0, 1, 1), alpha=a3))
+drawn("hold 2 ec Fraction list", X3, dict(color="g", ec=[Fraction(1, 2), 0, 1, 1], alpha=a3))
+# Codex HOLD #18766 item 3: an array color's own alpha in a pair in a pair, replaced by the outer one unchecked
+drawn("hold 3 ec array alpha 2 pair in a pair", X3, dict(ec=((np.array([1., 0., 0., 2.]), .2), .5)), svg=False)
+drawn("hold 3 c array alpha 2 pair in a pair", X3, dict(c=((np.array([1., 0., 0., 2.]), .2), .5)), svg=False)
+drawn("hold 3 c rgba alpha 2 pair in a pair", X3, dict(c=(((1, 0, 0, 2), .2), .5)), svg=False)
+# Codex HOLD #18766 item 4: a Decimal alpha replaces an RGBA color's own, out of range too
+drawn("hold 4 c rgba 2 Decimal", X3, dict(c=((1, 0, 0, 2), d)), svg=False)
+drawn("hold 4 fc rgba 2 Decimal", X3, dict(fc=((1, 0, 0, 2), d)), svg=False)
+drawn("hold 4 color rgba 2 Decimal", X3, dict(color=((1, 0, 0, 2), d)), svg=False)
+drawn("hold 4 ec rgba 2 Decimal", X3, dict(ec=((1, 0, 0, 2), d)), svg=False)
+drawn("hold 4 c rgb 2 Decimal", X3, dict(c=((1, 0, 2), d)))
+# Codex HOLD #18766 item 5: an array color first of two edge colors under an alpha
+drawn("hold 5 ec array b alpha list mapped", X3, dict(c=X3, ec=(np.array([1., 0., 0.]), "b"), alpha=a3), svg=False)
+drawn("hold 5 ec array b alpha", X3, dict(ec=(np.array([1., 0., 0.]), "b"), alpha=.6))
+drawn("hold 5 ec row array b alpha", X3, dict(ec=(np.array([[1., 0., 0.]]), "b"), alpha=.6))
+drawn("hold 5 ec r row array alpha", X3, dict(ec=("r", np.array([[0., 0., 1.]])), alpha=.6))
+drawn("hold 5 ec r None alpha", X3, dict(ec=("r", None), alpha=.6))
+
+
+def hollow(label, kw):
+    # (markers.fillstyle 'none': every marker hollow, its edges the faces' color; the edges and the warnings only, as
+    # Sagebrush still reports the faces of hollow markers)
+    plt.close("all")
+    fig, ax = plt.subplots()
+    with matplotlib.rc_context({"markers.fillstyle": "none"}), warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            s = ax.scatter(X3, X3, **kw)
+            fig.savefig(io.StringIO(), format="svg")
+            out = rows(s.get_edgecolors())
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e)
+    print(label, out, [str(m.message) for m in w])
+
+
+# Codex HOLD #18766 item 6: hollow markers never read the edges given
+hollow("hold 6 hollow ec r bad alpha", dict(ec=("r", "bad"), alpha=.5))
+hollow("hold 6 hollow ec r b alpha", dict(ec=("r", "b"), alpha=.5))
+# Codex HOLD #18766 item 7: an edge that is no color refused before the edges' count
+drawn("hold 7 ec bad r alpha list mapped", X3, dict(c=X3, ec=["bad", "r"], alpha=a3))
+drawn("hold 7 ec r bad alpha list mapped", X3, dict(c=X3, ec=["r", "bad"], alpha=a3))
+# Codex HOLD #18766 item 8: the faces' errors quote them as given
+drawn("hold 8 fc bad Decimal", X3, dict(fc=("bad", d)))
+drawn("hold 8 fc bad pair in a pair", X3, dict(fc=(("bad", .2), .3)))
+drawn("hold 8 c bad pair in a pair", X3, dict(c=(("bad", .2), .3)))
+drawn("hold 8 c bad Decimal", X3, dict(c=("bad", d)))
+drawn("hold 8 color bad pair in a pair", X3, dict(color=(("bad", .2), .3)))
+drawn("hold 8 fc bad pair in a pair, color bad", X3, dict(fc=(("bad", .2), .3), color="worse"))
+# Codex HOLD #18766 item 9: a Decimal outer alpha: the inner pair checked first
+drawn("hold 9 ec inner alpha 1.5 Decimal", X3, dict(ec=(("red", 1.5), d)))
+drawn("hold 9 ec inner bad Decimal", X3, dict(ec=(("bad", .2), d)))
+drawn("hold 9 c inner bad Decimal", X3, dict(c=(("bad", .2), d)))
+drawn("hold 9 ec bad Decimal", X3, dict(ec=("bad", d)))
+# Codex HOLD #18766 item 10: c and color= both given, and c's count, refused first
+drawn("hold 10 c and color pair in a pair 1.5", X3, dict(c=X3, color=(("red", .5), 1.5)))
+drawn("hold 10 c and color Decimal pair", X3, dict(c=X3, color=("red", Decimal("2"))))
+drawn("hold 10 c count, ec blue bad alpha", X3, dict(c=["red", "blue"], ec=("blue", "bad"), alpha=.5))
+drawn("hold 10 c mapped count, ec blue bad alpha", X3, dict(c=[1, 2], ec=("blue", "bad"), alpha=.5))
+# Codex HOLD #18766 item 5 (its neighbours: each of the two checked as to_rgba checks one color, its alpha in range)
+drawn("hold 5 ec rgba 2 rgb alpha", X3, dict(ec=((1, 0, 0, 2), (0, 0, 1)), alpha=.6))
+drawn("hold 5 ec r rgba 2 alpha", X3, dict(ec=("r", (0, 0, 1, 2)), alpha=.6))
+# Codex HOLD #18766 item 9 (its neighbour: the inner color's own alpha replaced by the inner one, then the Decimal)
+drawn("hold 9 ec inner rgba 2 Decimal", X3, dict(ec=(((1, 0, 0, 2), .2), d)))
+drawn("hold 9 c inner rgba 2 Decimal", X3, dict(c=(((1, 0, 0, 2), .2), d)))
