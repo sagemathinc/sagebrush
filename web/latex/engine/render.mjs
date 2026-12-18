@@ -18,6 +18,9 @@ import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, stateOf, savedStates, mathPart, in
 // ------------------------------------------------------------------ helpers
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" };
 // eslint-disable-next-line no-control-regex
+// (KaTeX's error, as its class attribute: a formula whose text says "katex-error" (\texttt{katex-error}) is no error, as
+//  KaTeX writes text with its quotes escaped and never as this attribute)
+const KATEX_ERROR = 'class="katex-error"';
 export const esc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/[&<>"']/g, (c) => ESC[c]);
 // (esc's inverse, for HTML made here turned back into text)
 const UNESC = Object.fromEntries(Object.entries(ESC).map(([c, e]) => [e, c]));
@@ -347,7 +350,7 @@ export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = {
   flushText();
   if (!src) return { html: "", w: 0, h: 0, d: 0 };
   const { html, undef } = texMath(src, false, macros, macroSig, stats);
-  if (undef.length || html.includes("katex-error")) throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60));
+  if (undef.length || html.includes(KATEX_ERROR)) throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60));
   if (!renderToHTMLTree) {
     // (no layout tree: an estimate that errs large, half an em a character, a full line's height and depth)
     return { html, w: 5.5 * [...text.replace(/[$\\{}]/g, "")].length, h: 7.5, d: 2.5 };
@@ -473,14 +476,14 @@ function texMath(src, display, macros, macroSig, stats) {
       }
       warnings = 0;
       try { html = renderToString(src, opts(false)); } catch (e) { html = '<span class="katex-error">' + esc(String(e && e.message || e).slice(0, 200)) + "</span>"; }
-      if (!html.includes("katex-error")) undef = found;
+      if (!html.includes(KATEX_ERROR)) undef = found;
     }
     stats.katexWarnings += warnings;
     hit = { html, undef };
     if (KCACHE.size > 20000) KCACHE.clear();
     KCACHE.set(key, hit);
   }
-  if (hit.html.includes("katex-error")) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); }
+  if (hit.html.includes(KATEX_ERROR)) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); }
   return hit;
 }
 
@@ -749,7 +752,7 @@ class Renderer {
     const sig = this.inPreamble ? macroHash(Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";")) : this.macroSig;
     const { html: h, undef } = texMath(src, display, this.macros, sig, this.stats);
     const cs = this.mCs; this.mCur = this.mCs = null;
-    if (h.includes("katex-error")) this.problem("math", String(src).slice(0, 120));
+    if (h.includes(KATEX_ERROR)) this.problem("math", String(src).slice(0, 120));
     // (each control sequence KaTeX doesn't know: shown in red, and said as text mode says one, at its own line; a typo
     //  to pdfLaTeX, or a command the preview doesn't have, so a warning; a character that doesn't show, as U+hex)
     else for (const u of undef) this.problem("mathcommand", u.slice(1).replace(/[^\p{L}\p{N}\p{P}\p{S}]/gu, (c) => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")),
