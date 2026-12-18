@@ -1,5 +1,5 @@
 // run.mjs's capture and verdict (run-judge.mjs) with a fake child, in the
-// order Node allows (astra's NC-R1-A2): the child's "exit", THEN its last
+// order Node allows (the security review's NC-R1-A2): the child's "exit", THEN its last
 // output, then the streams' end and "close".  The production capture must
 // read through the close: a worker marker that arrives after the exit is in
 // the captured log and FAILS the verdict (probe-log.py's rule 6), and a "done"

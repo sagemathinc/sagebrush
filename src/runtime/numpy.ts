@@ -365,7 +365,7 @@ function keepExact(st: number[], dims: readonly number[], f: boolean, skipZero: 
 const prod = (a: number[]) => a.reduce((x, y) => x * y, 1);
 
 // Every array's storage is admitted before it is allocated (empty, which
-// every constructor uses; daybreak2's LIMIT-PR55-1): at most ARRAY_LIMITS.elements
+// every constructor uses; the hardening review's LIMIT-PR55-1): at most ARRAY_LIMITS.elements
 // elements and ARRAY_LIMITS.bytes bytes, both inclusive, the bytes counting any
 // scratch the caller reserves too. Counted exactly (BigInt), so no product
 // overflows. Past intp it is NumPy's own ValueError, as NumPy refuses on any
@@ -422,7 +422,7 @@ export function admitArray(shape: readonly (number | bigint)[], dt: DType, scrat
 
 // An operation's working memory: the outputs it makes and its scratch
 // together (typed arrays, JS arrays of indices, WebAssembly buffers),
-// admitted at its start, before any of them is allocated (daybreak2's
+// admitted at its start, before any of them is allocated (the hardening review's
 // LIMIT-PR55-3): at most ARRAY_LIMITS.bytes. `bytes` is computed from the
 // operands' sizes, never less than what the operation allocates; an
 // infinite or NaN estimate is refused too.
@@ -947,7 +947,7 @@ function nestedTooDeep(): never {
 
 // Shape and dtype of nested Python data. (shapeOnly: a dtype was given, so
 // an element is converted once, by fill, through that dtype's protocol
-// alone, as NumPy's: no other numeric protocol called here first, astra
+// alone, as NumPy's: no other numeric protocol called here first, the correctness review
 // CORR-76A-1)
 function discover(x: any, depth: number, shape: number[] & { leaf?: number }, kinds: { dt: DType | null }, shapeOnly = false) {
   if (x instanceof NDArray) {
@@ -1345,8 +1345,9 @@ const NO_COPY_ERROR =
 // int64, with no dtype or one naming that dtype read without any call
 // (flatDtype): one pass that checks each element and stores it, as discover
 // and fill would (a float's value as toNum gives it, NaN's payload included;
-// an int's as admitWide's v + 0). Anything else (an empty one, a bool, a
-// subclass, a NumPy scalar, a bigint, ints and floats mixed, a nested
+// an int's as admitWide's v + 0); exact np.float64 scalars count as floats.
+// Anything else (an empty one, a bool, a subclass, another NumPy scalar, a
+// bigint, ints and floats mixed, a nested
 // sequence, a limit the array would pass) gives null at once: the general
 // path, from the start, as before (nothing is allocated here before every
 // element is checked)
@@ -1367,16 +1368,26 @@ function flatFromPy(x: any, dtype: any): NDArray | null {
       if (typeof v !== "number" || !Number.isSafeInteger(v)) return null;
     }
   } else {
+    // (an exact np.float64 scalar too, alone or among Python floats: float64 as NumPy discovers it, its value the one
+    // the general path's pyScalar reads from $v; a delay-equation solver's history list, rebuilt into an array every
+    // step, holds them, #16529)
+    const f64 = scalarCtors.float64;
     for (let k = 0; k < n; k++) {
       const v = x[k];
-      if (typeof v === "number" ? Number.isInteger(v) : !(v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float)) return null;
+      if (typeof v === "number" ? Number.isInteger(v)
+        : !((v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float)
+          || (f64 !== undefined && v instanceof Obj.PrimBox && Obj.typeOf(v) === f64 && (v as any).$f32 === undefined))) return null;
     }
   }
   const out = empty([n], dt), d = out.data;
   if (ints) for (let k = 0; k < n; k++) d[k] = x[k] + 0;
   else for (let k = 0; k < n; k++) {
     const v = x[k];
-    d[k] = typeof v === "number" ? v : v.v;
+    if (typeof v === "number") d[k] = v;
+    else if (v instanceof Obj.PrimBox) {
+      const w = v.$v;
+      d[k] = typeof w === "number" ? w : w.v;
+    } else d[k] = v.v;
   }
   return out;
 }
@@ -4221,7 +4232,7 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
   }
   if (a.dt.cplx) {
     // (the whole complex sum admitted first: the real and imaginary sums,
-    // each with its accumulator, and the combined result; daybreak2's
+    // each with its accumulator, and the combined result; the hardening review's
     // LIMIT-PR56-1; the parts are views, not copies)
     admitWork(outN * (2 * (8 + 8) + 16), "sum");
     const re = realPart(a), im = imagPart(a);
@@ -4814,7 +4825,7 @@ function mulIn(rt: DType, what: string): (p: number, x: number) => number {
 // order NumPy's reduction iterator visits them (iterAxisOrder, a
 // broadcast axis's zero stride included), each walked in its own
 // direction, a negative stride not reversed (the reduction's
-// NPY_ITER_DONT_NEGATE_STRIDES: astra CORR-76A-2, CORR-3D5-1, CORR-948-1)
+// NPY_ITER_DONT_NEGATE_STRIDES: the correctness review CORR-76A-2, CORR-3D5-1, CORR-948-1)
 function prodOrder(a: NDArray, ax: number[], rt: DType, mask: NDArray | null = null): { off: number; rshape: number[]; rst: number[]; order: number[] } {
   if (rt === D.float32 || rt.name === "float16" || rt === D.complex64) {
     const rshape = ax.map((i) => a.shape[i]), rst = ax.map((i) => a.strides[i]);
@@ -8224,7 +8235,7 @@ newBuiltinModule("_numpy", (m) => {
     // (num as operator.index takes it: an int, not a float; admitted before
     // anything is allocated or computed)
     // (a NumPy scalar refused by its NumPy name, as NumPy's TypeError says it,
-    // 'numpy.float32'; NumPy 2's bool has no __index__; astra's CORR-PR55-1)
+    // 'numpy.float32'; NumPy 2's bool has no __index__; the correctness review's CORR-PR55-1)
     const nt = Obj.typeOf(num);
     const npName = nt.$module === "numpy" ? `numpy.${nt.$qualname}` : null;
     const notIndex = () => raise(T.TypeError, `'${npName}' object cannot be interpreted as an integer`);
@@ -8556,7 +8567,7 @@ newBuiltinModule("_numpy", (m) => {
       if (cnt * BigInt(isz) > INTP_MAX) raise(T.ValueError, "array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.");
       n = Number(cnt);
     }
-    // (admitted before anything is allocated, as every array: daybreak2's
+    // (admitted before anything is allocated, as every array: the hardening review's
     // LIMIT-PR55-2; int64 and uint64 in one allocation, the output, read
     // from the buffer in place, each value kept only if a double holds it
     // exactly (admitWide), never rounded)
@@ -8715,6 +8726,12 @@ newBuiltinModule("_numpy", (m) => {
     const b = typeof nbytes === "bigint" ? Number(nbytes) : nbytes;
     if (typeof b !== "number" || typeof what !== "string") raise(T.TypeError, "_admit_work: a byte count and a name are required");
     admitWork(b, what);
+    return null;
+  });
+  // (a library's admission of an array it will make, as empty() admits it, before the work that leads up to it:
+  // lib/numpy/fft.py's real inverse result, refused with NumPy's MemoryError before its input is converted)
+  fn("_admit_array", (shape: any, dtype: any) => {
+    admitArray(shapeBig(shape), toDtype(dtype));
     return null;
   });
   fn("where3", (c: any, x: any, y: any, ufunc = false) => {

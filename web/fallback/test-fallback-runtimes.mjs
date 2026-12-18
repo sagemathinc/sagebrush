@@ -7,7 +7,8 @@
 //    page-order scoping's names shown as written; NumPy and a matplotlib figure; Stop: KeyboardInterrupt with every
 //    variable kept, the queued run skipped; a run that can't be interrupted (time.sleep) restarted.
 //  - R (GNU R): output before an error kept, the error failing the run; a message isn't an error; a warning as R says
-//    it; a base plot as PNG; Stop restarts R (webR 0.6.1 can't evaluate again after its interrupt).
+//    it; a base plot as PNG; add-on packages and the repository policy; Stop restarts R (webR 0.6.1 can't evaluate
+//    again after its interrupt).
 // Needs a built site (bun web/build.ts).  CHROME=google-chrome bun web/fallback/test-fallback-runtimes.mjs
 // Set NO_JSPI=1 to exercise browsers without WebAssembly stack switching.
 import { spawn } from "node:child_process";
@@ -75,7 +76,7 @@ window.select = (useRemote) => { window.K = routeNotebookKernel(useRemote ? remo
 select(false);
 window.exec = (mode, code, o = {}) => new Promise((res) => {
   const r = { out: "", disp: [] };
-  K.execute(code, { mode, ...o }, { start() {}, out(t, e) { r.out += (e ? "[err]" : "") + t; }, display(b) { r.disp.push(b["text/plain"] ?? (b["image/png"] ? "PNG" : "?")); }, done(ms, info) { r.info = info; res(r); }, stopped(m) { r.stopped = m; res(r); } });
+  K.execute(code, { mode, ...o }, { start() {}, out(t, e) { r.out += (e ? "[err]" : "") + t; }, display(b) { r.disp.push(b["text/plain"] ?? (b["image/png"] ? "PNG" : "?")); }, done(ms, info) { r.info = info; res(r); }, stopped(m) { r.stopped = m; res(r); }, skipped() { r.skipped = true; res(r); } });
 });
 // Observe package traffic at the notebook boundary, without changing the runtime's CSP.
 window.requests = [];
@@ -111,10 +112,10 @@ window.ready = true;
   let n = 0;
   const pending = new Map();
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) pending.get(m.id)?.(m); };
-  const send = (method, params = {}, ms = 15000) => new Promise((ok, no) => {
+  const send = (method, params = {}, ms = 15000, sessionId) => new Promise((ok, no) => {
     const id = ++n, t = setTimeout(() => { pending.delete(id); no(new Error("CDP timeout " + method)); }, ms);
     pending.set(id, (m) => { clearTimeout(t); pending.delete(id); ok(m.result ?? m.error); });
-    ws.send(J({ id, method, params }));
+    ws.send(J({ id, method, params, sessionId }));
   });
   const ev = async (expression, ms = 300000) => { const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, ms); if (r.exceptionDetails) throw new Error(J(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
   // (localhost: a secure context, as the site is)
@@ -467,11 +468,82 @@ invisible(sess_state())`);
   check(r4.out === "[err]Warning message: careful\n[1] 1\n" && !r4.info?.error, "R: a warning as R says it", r4);
   const r5 = await R("y <- 5\nplot(1:3)");
   check(J(r5.disp) === J(["PNG"]), "R: a base plot as PNG", r5);
+  const repos = await R('identical(getOption("repos"), c(CRAN = "https://repo.r-wasm.org/")) && identical(getOption("webr_pkg_repos"), "https://repo.r-wasm.org/")');
+  check(repos.out === "[1] TRUE\n", "R: both repository options name only the webR binary repository", repos);
+  // Stock webR 0.6.1 loading, including nonstandard evaluation and invisible results.
+  for (const [code, expected] of [
+    ["identical(library, base::library) && identical(require, base::require) && identical(requireNamespace, base::requireNamespace)", "[1] TRUE\n"],
+    ['do.call(function() warning("careful"), list())', "[err]Warning message: careful\n"],
+    ['stats <- "splines"; library(stats, character.only=TRUE); print("package:splines" %in% search())', "[1] TRUE\n"],
+    ['stats <- "grid"; print(require(stats, character.only=TRUE, quietly=TRUE)); print("package:grid" %in% search())', "[1] TRUE\n[1] TRUE\n"],
+    ["is.matrix(library()$results)", "[1] TRUE\n"],
+    ['class(library(help="stats"))', '[1] "packageInfo"\n'],
+    ['library(package="stats", logical.return=TRUE)', "[1] TRUE\n"],
+    ['print(require(package="stats", quietly=TRUE))', "[1] TRUE\n"],
+    ["library(stats, verbose=TRUE, logical.return=TRUE)", "[err]Warning message in library(stats, verbose = TRUE, logical.return = TRUE): package ‘stats’ already present in search()\n[1] TRUE\n"],
+    ['if (!requireNamespace("sagebrushNoSuchPkg", quietly=TRUE)) print("fallback")', '[1] "fallback"\n'],
+    ['print(requireNamespace("sagebrushNoSuchPkg", quietly=TRUE))', "[1] FALSE\n"],
+    ["print(require(sagebrushNoSuchPkg, quietly=TRUE))", "[1] FALSE\n"],
+    ["library(sagebrushNoSuchPkg, logical.return=TRUE)", "[err]Warning message in library(sagebrushNoSuchPkg, logical.return = TRUE): there is no package called ‘sagebrushNoSuchPkg’\n[1] FALSE\n"],
+    ['tryCatch({library(sagebrushNoSuchPkg); "loaded"}, error=function(e) "caught")', '[1] "caught"\n'],
+  ]) {
+    const result = await R(code);
+    check(result.info?.error === false && result.out === expected, "R: " + code, { error: result.info?.error, length: result.out.length });
+  }
+  const missing = await R("m <- 0; library(sagebrushNoSuchPkg); m <- 1; print(m)");
+  const m = await R("m");
+  check(missing.info?.error === true && missing.out === "[err]Error in library(sagebrushNoSuchPkg): there is no package called ‘sagebrushNoSuchPkg’\n" && m.out === "[1] 0\n",
+    "R: missing library stops the cell before the assignment", [missing, m]);
+
+  const installGlue = async (code) => {
+    const before = await R('length(find.package("glue", quiet = TRUE))');
+    const install = await R(code);
+    const glue = await R('library(glue); glue("a{1+1}")');
+    check(before.out === "[1] 0\n" && install.info?.error === false && glue.out === "a2\n", "R: " + code + " installs glue in a fresh library", [before, install, glue]);
+  };
+  await installGlue('install.packages("glue")');
+  const dplyr = await R('install.packages("dplyr", dependencies=TRUE); library(dplyr)');
+  const total = await R("data.frame(x = 1:3) |> mutate(y = x * 2) |> summarise(total = sum(y))");
+  check(dplyr.info?.error === false && total.out === "  total\n1    12\n", "R: install dplyr with dependencies, mutate and summarise", [dplyr, total]);
+
+  for (const code of [
+    'lapply("sagebrushNoSuchPkg", install.packages)',
+    'inst <- install.packages; inst("sagebrushNoSuchPkg")',
+    'suppressWarnings(install.packages("sagebrushNoSuchPkg"))',
+    'install.packages(c("glue", "sagebrushNoSuchPkg"))',
+  ]) {
+    const [failed, next] = await ev(`Promise.all([exec("gnur", ${J(code + "; print(88)")}, {stopGroup: "install"}), exec("gnur", "print(99)", {stopGroup: "install"})])`);
+    check(failed.info?.error === true && failed.out === "[err]Error: Requested package sagebrushNoSuchPkg not found in webR binary repo.\n" && next.skipped && next.out === "",
+      "R: Run all stops inside the cell and skips the next after " + code, [failed, next]);
+  }
+  const caughtInstall = await R('tryCatch({install.packages("sagebrushNoSuchPkg"); "installed"}, error=function(e) "caught")');
+  check(caughtInstall.info?.error === false && caughtInstall.out === '[1] "caught"\n', "R: tryCatch handles a failed install", caughtInstall);
+  const ordinary = await R('warning(simpleWarning("Requested package example not found in webR binary repo.", quote(install.packages("example"))))');
+  check(ordinary.info?.error === false, "R: the same text outside the installer is still just a warning", ordinary);
+  const baseMissing = await R("base::library(sagebrushNoSuchPkg)");
+  check(baseMissing.info?.error === true && baseMissing.out === "[err]Error in base::library(sagebrushNoSuchPkg): there is no package called ‘sagebrushNoSuchPkg’\n", "R: explicit base::library keeps R's own missing-package error", baseMissing);
+  const blocked = await R('install.packages("digest", repos = "https://blocked.invalid/")');
+  check(blocked.info?.error === true && /\[err\].*Download failed/.test(blocked.out), "R: a blocked repository fails the cell visibly", blocked);
+
+  const blockedCaught = await R('tryCatch({suppressWarnings(install.packages("digest", repos="https://blocked.invalid/")); "installed"}, error=function(e) "caught")');
+  check(blockedCaught.info?.error === false && blockedCaught.out === '[1] "caught"\n', "R: an inaccessible repository raises a catchable error even with warnings suppressed", blockedCaught);
+
+  // Ask the sandboxed frame itself. A DNS or CORS failure wouldn't prove the policy refused the fetch.
+  const frame = (await send("Target.getTargets")).targetInfos.find(t => t.type === "iframe" && t.url.endsWith("/fallback/"));
+  const { sessionId } = await send("Target.attachToTarget", { targetId: frame.targetId, flatten: true });
+  const refused = await send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `new Promise(resolve => {
+    document.addEventListener("securitypolicyviolation", e => resolve([e.effectiveDirective, e.blockedURI]), { once: true });
+    fetch("https://blocked.invalid/").catch(() => {});
+    setTimeout(() => resolve(null), 3000);
+  })` }, 5000, sessionId);
+  check(J(refused.result?.value) === J(["connect-src", "https://blocked.invalid/"]), "fallback: connect-src refuses another HTTPS origin", refused);
+
   // (Stop during a short R call: restarted at once, so the call never finishes and sets nothing)
   const rs = await ev('(async () => { const a = exec("gnur", "Sys.sleep(1); x80 <- 80L; x80"); await new Promise((r) => setTimeout(r, 300)); K.interrupt(); return await a; })()');
   await new Promise((r) => setTimeout(r, 1500));
   const rs2 = await R("exists(\"x80\")");
   check(typeof rs.stopped === "string" && rs2.out === "[1] FALSE\n", "R: Stop during a short call restarts R at once: the call never finishes", [rs, rs2]);
+  await installGlue('install.packages(pkgs="glue", repos="https://repo.r-wasm.org/", dependencies=TRUE)');
   const ri = await ev('(async () => { const a = exec("gnur", "repeat { }"); await new Promise((r) => setTimeout(r, 1500)); K.interrupt(); return await a; })()');
   const ry = await R("y * 2");
   check(typeof ri.stopped === "string" && /object 'y' not found/.test(ry.out), "R: Stop restarts R (webR 0.6.1 can't evaluate again after an interrupt), the runtime fresh", [ri, ry]);
@@ -631,6 +703,38 @@ await asyncio.Future()`, 5000);
   for (let i = 0; i < 200 && !(await ev("window.ready === true", 5000).catch(() => false)); i++) await sleep(50);
   const saved = await ev(`(async () => [await listing(), await text("/lesson/out.csv").catch(() => null), await text("/lesson/r.csv").catch(() => null), await store.read("/lesson/fig.png").then(r => [...r.content.slice(0, 8)], () => null)])()`);
   check(["out.csv", "fig.png", "r.csv"].every((n) => saved[0].includes("/lesson/" + n)) && saved[1] === "y\n53\n" && saved[2] === '"z"\n59\n' && J(saved[3]) === J([137,80,78,71,13,10,26,10]), "after page reload: listing, both CSV bodies and the PNG signature", saved);
+
+  // Fresh R sessions over the persisted workspace. Don't let a previous installation
+  // or a loaded namespace satisfy a later check.
+  for (const type of ["binary", "both"]) {
+    await ev("K.restart()");
+    await installGlue(`install.packages("glue", type="${type}")`);
+  }
+  const reinstall = await R('install.packages("glue", lib=tempdir()); length(find.package("glue", lib.loc=tempdir(), quiet=TRUE))');
+  check(reinstall.info?.error === false && reinstall.out.startsWith("[err]Warning message: webR did not install glue in ") && reinstall.out.endsWith("\n[1] 0\n"),
+    "R: webR skips a second library, with a warning", reinstall);
+
+  const listed = await R('"install.packages" %in% ls()');
+  const cleared = await R('rm(list=ls()); install.packages("crayon")');
+  const crayon = await R('print(requireNamespace("crayon", quietly=TRUE))');
+  check(listed.out === "[1] FALSE\n" && cleared.info?.error === false && crayon.out === "[1] TRUE\n",
+    "R: the installer stays out of ls() and survives clearing the workspace", [listed, cleared, crayon]);
+
+  for (const [dir, code, load] of [
+    ["lib", 'dir.create("lib"); install.packages("glue", lib="lib")', 'library(glue, lib.loc="lib")'],
+    ["other", 'dir.create("other"); .libPaths("other"); install.packages("glue")', "library(glue)"],
+  ]) {
+    await ev("K.restart()");
+    const install = await R(code);
+    const two = await R("1+1"), answer = await R("print(42)");
+    const save = await R(`writeLines("${dir}", "note.txt")`);
+    const loaded = await R(`${load}; glue("a{1+1}")`);
+    const description = `/lesson/${dir}/glue/DESCRIPTION`;
+    check([install, two, answer, save, loaded].every(r => r.info?.error === false) &&
+      install.info.files.writes.includes(description) && two.out === "[1] 2\n" && answer.out === "[1] 42\n" &&
+      save.info.files.writes.includes("/lesson/note.txt") && loaded.info.files.reads.includes(description) && loaded.out === "a2\n",
+      "R: later cells run and load the saved package after " + code, [install, two, answer, save, loaded]);
+  }
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
 } finally {
