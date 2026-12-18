@@ -11,6 +11,9 @@ positive rational | 0
 float | 0.000000000000000
 negative float | 3.14159265358979
 CC | 0.785398163397448
+negative zero | 3.14159265358979
+RDF negative zero | 0.0
+CC -1 - 0.0*I | -3.14159265358979
 pi | arg(pi)
 -pi | arg(-pi)
 sqrt(2) - 2 | arg(sqrt(2) - 2)
