@@ -140,7 +140,9 @@ export class InputJournal {
   }
 
   agent(name, id, from, to) {
-    this.add(null, "agent:" + name, id, this.recorder.history.changedChars(from, to));
+    // (counted as the editor holds the text: its line endings normalized to \n, as a paste's are)
+    const lf = (s) => String(s).replace(/\r\n?/g, "\n");
+    this.add(null, "agent:" + name, id, this.recorder.history.changedChars(lf(from), lf(to)));
   }
 
   run(cell, failed) {
@@ -148,8 +150,10 @@ export class InputJournal {
     const lines = new Set();
     if (failed) for (const el of cell.out.querySelectorAll("pre.txt")) {
       if (el.sbKind !== "error" && !el.querySelector(".e")) continue;
-      for (const m of el.textContent.matchAll(/(?:^\s*File ".+?", |^Cell [^\n]*?, |\()line (\d+)\b/gm)) {
-        const n = Number(m[1]);
+      // (a location line only: a traceback frame, an IPython cell header, MATLAB's "Error in f (line N)" or a Magma
+      // syntax error's "(line N)"; never "(line N)" inside an error's message or other output text)
+      for (const m of el.textContent.matchAll(/(?:^\s*File ".+?", |^Cell [^\n]*?, )line (\d+)\b|^Error in [^\n]*? \(line (\d+)\)$|^User error: bad syntax: [^\n]* \(line (\d+)\)$/gm)) {
+        const n = Number(m[1] ?? m[2] ?? m[3]);
         if (Number.isSafeInteger(n) && n > 0) lines.add(n);
       }
     }

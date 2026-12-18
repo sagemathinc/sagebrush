@@ -144,6 +144,14 @@ await row("H-38 named edit counts disjoint changes", async () => {
   t.input.flush();
   assert.deepEqual(t.events(), [[0, "agent:test", "c1", 2]]);
 });
+await row("#16226 named edit counts line endings as the editor holds them (CRLF and CR are one character)", async () => {
+  const t = await setup();
+  t.input.agent("test", "c1", "", "a\r\nb");
+  t.input.agent("test", "c1", "x\r\ny", "x\ny");
+  t.input.agent("test", "c1", "p\rq", "p\nq!");
+  t.input.flush();
+  assert.deepEqual(t.events(), [[0, "agent:test", "c1", 3], [0, "agent:test", "c1", 0], [0, "agent:test", "c1", 1]]);
+});
 await row("2 s batches, journal metadata, no versions", async () => {
   const t = await setup();
   t.edit(); await t.advance(1999); t.edit();
@@ -206,6 +214,18 @@ await row("focus, cursor jumps only, visibility and run error lines", async () =
   t.input.flush();
   assert.deepEqual(t.events(), [[0, "focus"], [0, "cursor", "c0", 0], [0, "insertText", "c0", 1],
     [0, "cursor", "c0", 0], [0, "blur"], [0, "hidden"], [0, "visible"], [0, "run", "c0", [2, 10]], [0, "run", "c0", []]]);
+});
+await row("#16225 run error lines come from location lines only, never from message or output text", async () => {
+  const t = await setup(), cell = t.ta.closest().cell;
+  const out = (sbKind, textContent) => ({ querySelectorAll: () => [{ sbKind, textContent, querySelector: () => sbKind === "stderr" }] });
+  for (const [kind, text] of [
+    ["error", 'Traceback (most recent call last):\n  File "<cell>", line 1, in <module>\nValueError: bad data (line 99)'],
+    ["stderr", "bad data (line 99)"],
+    ["error", "Error using f\nboom\nError in f (line 7)\nError in script (line 12)"],
+    ["error", ">> x =\n     ^\nUser error: bad syntax: unexpected end (line 3)"],
+  ]) { cell.out = out(kind, text); t.input.run(cell, true); }
+  t.input.flush();
+  assert.deepEqual(t.events(), [[0, "run", "c0", [1]], [0, "run", "c0", []], [0, "run", "c0", [7, 12]], [0, "run", "c0", [3]]]);
 });
 await row("H-40 20,000 keystrokes in real gzip segments", async () => {
   const t = await setup();
