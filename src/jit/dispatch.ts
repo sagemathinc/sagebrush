@@ -72,16 +72,16 @@ interface Dispatcher {
   bigints: number;
   why: Map<string, number>;
 }
-const all: Dispatcher[] = [];
+const all = new Set<WeakRef<Dispatcher>>();
+const remove = new FinalizationRegistry<WeakRef<Dispatcher>>(ref => all.delete(ref));
 const active = new Set<Dispatcher>();
 const dispatchers = new WeakMap<object, Dispatcher>();
 function specialize(d: Dispatcher, types: Ty[]): Spec {
   const key = types.map(tyKey).join(",");
   const old = d.specs.get(key);
-  if (old) return old;
-  if (active.has(d)) return refuse("recursion");
-  active.add(d);
+  if (old && (old.code || old.guards.every(check => check()))) return old;
   const guards: Guard[] = [], spec: Spec = { types, guards };
+  const dependencies: Guard[] = [];
   const g = d.py.$globals;
   function resolve(e: Expr, guard: boolean): Binding {
     let get: () => any;
@@ -92,13 +92,18 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
       get = () => value[e.attr];
     } else return refuse("computed callable");
     const value = get();
+    // A successful scalar read reloads its global. A refusal has no such
+    // read, so guard even missing and non-numeric bindings in that cache.
+    (guard ? guards : dependencies).push(() => Object.is(get(), value));
     if (value === undefined) return refuse("unbound global or attribute");
-    if (guard) guards.push(() => Object.is(get(), value));
     const math = mathIntrinsics.get(value);
     const kind = known.get(value) ?? (math ? "math." + math : dispatchers.has(value) ? "jit" : "unknown");
     return { kind, value };
   }
+  const recursive = active.has(d);
   try {
+    if (recursive) return refuse("recursion");
+    active.add(d);
     const { def, bound } = definition(d.py);
     const fn = lower(def, types, bound, {
       lookup: e => resolve(e, true),
@@ -120,28 +125,39 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
       },
       callee(f, ts) {
         const s = specialize(dispatchers.get(f)!, ts);
-        if (!s.code) return refuse("callee: " + s.reason);
         guards.push(...s.guards);
+        if (!s.code) return refuse("callee: " + s.reason);
         return { ty: s.code.fn.ret!, run: s.code.run };
       },
     });
     spec.code = emitJs(fn, PYTHON, true);
     if (typeof process !== "undefined" && process.env.SAGEBRUSH_JIT_DUMP) console.error(spec.code.src);
   } catch (e) {
+    guards.push(...dependencies);
     spec.reason = e instanceof Refusal ? e.message : "compiler: " + (e as Error).message;
   } finally {
-    active.delete(d);
+    if (!recursive) active.delete(d);
   }
-  d.specs.set(key, spec);
+  if (!recursive) d.specs.set(key, spec);
   return spec;
 }
 
 let enabled = typeof process === "undefined" || process.env.SAGEBRUSH_NJIT !== "0";
+// The shim already checks config.DISABLE_JIT. Also observe changes to
+// Python's environment between import and decoration, including jit_module.
+function disabled() {
+  const env = Obj.dictGet(R.sysModules, "os")?.environ;
+  const flag = env instanceof Obj.PyDict && Obj.dictGet(env, "NUMBA_DISABLE_JIT");
+  return typeof flag === "string" && /^[+-]?\d(?:_?\d)*$/.test(flag.trim()) && /[1-9]/.test(flag);
+}
 function dispatcher(py: any) {
   if (typeof py !== "function" || !py.$pyfn || py.$self !== undefined)
     return Obj.raise(Obj.T.TypeError, "njit() takes a Python function");
+  if (disabled()) return py;
   const d: Dispatcher = { py, specs: new Map(), jit: 0, python: 0, deopts: 0, bigints: 0, why: new Map() };
-  all.push(d);
+  const ref = new WeakRef(d);
+  all.add(ref);
+  remove.register(d, ref);
   const f: any = (...args: any[]) => {
     if (enabled && args.length === py.$sig?.args.length) {
       const ts = args.map(typeOf);
@@ -177,7 +193,9 @@ const signatures = (d: Dispatcher) => [...d.specs.values()].map(s =>
   Obj.tuple([s.types.map(describe).join(", "), !!s.code, s.code ? describe(s.code.fn.ret!) : s.reason]));
 function report() {
   const lines: string[] = [];
-  for (const d of all) {
+  for (const ref of all) {
+    const d = ref.deref();
+    if (!d) continue;
     lines.push(`${d.py.__qualname__}: ${d.jit} specialised calls, ${d.python} Python calls, ${d.deopts} deopts`);
     for (const [sig, ok, why] of signatures(d))
       lines.push(ok ? `  (${sig}) -> ${why}: compiled` : `  (${sig}): unsupported: ${why}`);
@@ -187,6 +205,7 @@ function report() {
 }
 newBuiltinModule("_njit", m => {
   m.jit_module = Obj.builtin(() => {
+    if (disabled()) return null;
     const ns: Obj.PyDict = Obj.getattr(sysExtras._getframe(1), "f_globals");
     for (const [name, f] of [...ns.$m]) {
       if (typeof f === "function" && f.$pyfn && f.$globals && Obj.globalsDict(f.$globals) === ns && !dispatchers.has(f))
@@ -196,7 +215,16 @@ newBuiltinModule("_njit", m => {
   }, "jit_module");
   m.dispatcher = Obj.builtin(dispatcher, "dispatcher");
   m.enable = Obj.builtin((on: any) => { const old = enabled; enabled = truth(on); return old; }, "enable");
-  m.register_range = Obj.builtin((r: any) => { known.set(r, "range"); return null; }, "register_range");
+  let registered = false;
+  m.register_range = Obj.builtin((r: any) => {
+    if (r === R.builtins.range && known.get(r) === "range") return null;
+    const mod = Obj.dictGet(R.sysModules, "numba");
+    if (registered || !mod || mod.prange !== r || Obj.getattr(sysExtras._getframe(0), "f_globals") !== Obj.globalsDict(mod))
+      return Obj.raise(Obj.T.TypeError, "only numba can register prange");
+    registered = true;
+    known.set(r, "range");
+    return null;
+  }, "register_range");
   m.signatures = Obj.builtin((f: any) => signatures(get(f)), "signatures");
   m.bigints = Obj.builtin((f: any) => get(f).bigints, "bigints");
   m.stats = Obj.builtin((f: any) => {
