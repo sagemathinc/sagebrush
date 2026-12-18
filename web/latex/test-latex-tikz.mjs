@@ -473,6 +473,15 @@ section("polygons", () => {
   check("poly-starts-at-corner-1", near(s3[0], 0) && near(s3[1], 21) && near(s4[0], 14.84944) && near(s4[1], 14.84944) && near(s6[0], 10.5) && near(s6[1], 18.18653), [s3, s4, s6]);
   const rd = draw("\\node[draw, regular polygon, regular polygon sides=3, rounded corners=4pt, minimum size=40pt] {};");
   check("poly-rounded-every-corner", (/d="([^"]+)"/.exec(rd)[1].match(/C/g) || []).length === 3, rd);
+  // (Codex on #18857: each cutback measured from the polygon's own corners, so all six are equal (4pt, a straight 2pt left
+  //  of each 10pt side), and the path starts just after corner 1, as pgf's does: its on-curve points, M, L and each
+  //  curve's end, in order)
+  const onCurve = (h) => { const [x0, , , y1] = box(h); return [.../d="([^"]+)"/.exec(h)[1].matchAll(/([MLC])([^MLCZ]+)/g)].map((m) => m[2].trim().split(" ").pop().split(",").map(Number)).map((q) => [q[0] + x0, y1 - q[1]]); };
+  const h6 = onCurve(draw("\\node[draw, regular polygon, regular polygon sides=6, rounded corners, minimum size=20pt] {};"));
+  const w6 = [[1, 8.6604], [-1, 8.6604], [-7, 5.1963], [-8, 3.4641], [-8, -3.4641], [-7, -5.1963], [-1, -8.6604], [1, -8.6604], [7, -5.1963], [8, -3.4641], [8, 3.4641], [7, 5.1963], [1, 8.6604]];
+  check("poly-rounded-equal-cutbacks", h6.length === w6.length && h6.every((q, k) => near(q[0], w6[k][0], 0.03) && near(q[1], w6[k][1], 0.03)), h6);
+  const d6 = start("\\node[draw, dashed, regular polygon, regular polygon sides=6, rounded corners=2pt, minimum size=42pt] {};");
+  check("poly-rounded-dash-start", near(d6[0], 8.5) && near(d6[1], 18.1868), d6);
   const h = draw("\\node[regular polygon, regular polygon sides=3, draw, minimum width=0.9cm] (a) at (0,0) {}; \\coordinate (t) at (0,2); \\draw (a) -- (2,0) (a) -- (t) (a) -- (-1.5,-1);"), [x0, , , y1] = box(h);
   const ms = [...[...h.matchAll(/ d="([^"]+)"/g)].pop()[1].matchAll(/M(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [+m[1] + x0, y1 - +m[2]]);
   const want = [[7.62374, 0], [0, 13.20442], [-9.90349, -6.60237]];

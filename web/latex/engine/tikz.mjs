@@ -996,11 +996,11 @@ class Picture {
       // (a rectangle from the middle of its bottom edge, so each of its four corners joins two lines: rounded corners
       //  round all four, as TikZ's do)
       if (nd.shape === "rectangle") segs = [["M", [cx, cy - nd.hh]], ["L", [cx + nd.hw, cy - nd.hh]], ["L", [cx + nd.hw, cy + nd.hh]], ["L", [cx - nd.hw, cy + nd.hh]], ["L", [cx - nd.hw, cy - nd.hh]], ["L", [cx, cy - nd.hh]], ["Z"]];
-      // (a polygon from corner 1, as TikZ draws it, so a dash pattern starts where TikZ's does; rounded, from the middle of
-      //  its first side instead, so that every corner joins two lines)
+      // (a polygon from corner 1, as TikZ draws it, so a dash pattern starts where TikZ's does; back to corner 1 and closed
+      //  as a ring, so rounded corners round corner 1 too and start just after it, as TikZ's do)
       else if (nd.shape === "regular polygon") {
-        const P = polyCorners(nd, nd.r).map((q) => [cx + q[0], cy + q[1]]), mid = [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2];
-        segs = st.rounded > 0 ? [["M", mid], ...P.slice(1).map((q) => ["L", q]), ["L", P[0]], ["L", mid], ["Z"]] : P.map((q, k) => [k ? "L" : "M", q]).concat([["Z"]]);
+        const P = polyCorners(nd, nd.r).map((q) => [cx + q[0], cy + q[1]]);
+        segs = P.map((q, k) => [k ? "L" : "M", q]).concat([["L", P[0]], ["Z"]]); segs.ring = true;
       }
       else {
         const rx = nd.shape === "circle" ? nd.r : nd.rx, ry = nd.shape === "circle" ? nd.r : nd.ry;
@@ -1432,20 +1432,25 @@ function ellipseArc(c, rx, ry, a0, a1) {
   }
   return out;
 }
-// rounded corners: each corner between two straight segments cut back by r (at most half of either) and joined by a curve
+// rounded corners: each corner between two straight segments cut back by r (at most half of either, each measured from
+// the corners as given, not from a neighbour's cut, so equal sides round alike) and joined by a curve. A ring (a path
+// back to its start, then closed: a regular polygon) rounds its first corner too, starting just after it
 function roundCorners(segs, r) {
-  const out = [];
-  for (let k = 0; k < segs.length; k++) {
+  const out = [], end = (sg) => (sg[0] === "C" ? sg[3] : sg[1]);
+  const corner = (a, b, c) => {
+    const l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]), q = Math.min(r, l1 / 2, l2 / 2);
+    if (!(q > 0 && l1 > 0 && l2 > 0)) return null;
+    const p1 = [b[0] + ((a[0] - b[0]) * q) / l1, b[1] + ((a[1] - b[1]) * q) / l1], p2 = [b[0] + ((c[0] - b[0]) * q) / l2, b[1] + ((c[1] - b[1]) * q) / l2];
+    return [["L", p1], ["C", [(p1[0] + 2 * b[0]) / 3, (p1[1] + 2 * b[1]) / 3], [(p2[0] + 2 * b[0]) / 3, (p2[1] + 2 * b[1]) / 3], p2]];
+  };
+  const n = segs.length, first = segs.ring && n > 3 ? corner(segs[n - 3][1], segs[0][1], segs[1][1]) : null;
+  for (let k = 0; k < n; k++) {
     const s = segs[k], next = segs[k + 1];
-    if (s[0] === "L" && next && next[0] === "L") {
-      const prev = out[out.length - 1], a = prev[0] === "C" ? prev[3] : prev[1], b = s[1], c = next[1];
-      const l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]);
-      const q = Math.min(r, l1 / 2, l2 / 2);
-      if (q > 0 && l1 > 0 && l2 > 0) {
-        const p1 = [b[0] + ((a[0] - b[0]) * q) / l1, b[1] + ((a[1] - b[1]) * q) / l1], p2 = [b[0] + ((c[0] - b[0]) * q) / l2, b[1] + ((c[1] - b[1]) * q) / l2];
-        out.push(["L", p1], ["C", [(p1[0] + 2 * b[0]) / 3, (p1[1] + 2 * b[1]) / 3], [(p2[0] + 2 * b[0]) / 3, (p2[1] + 2 * b[1]) / 3], p2]);
-        continue;
-      }
+    if (k === 0 && first) { out.push(["M", first[1][3]]); continue; }
+    if (first && k === n - 2) { out.push(...first); continue; }
+    if (s[0] === "L" && next && next[0] === "L" && k > 0) {
+      const rc = corner(end(segs[k - 1]), s[1], next[1]);
+      if (rc) { out.push(...rc); continue; }
     }
     out.push(s);
   }
