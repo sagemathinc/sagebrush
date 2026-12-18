@@ -9,12 +9,11 @@ import { splitChunk, PIECE_MAX, CHUNK_MAX, SPLIT_DEPTH, bytes, weight, tooLargeP
 import { watchdog, WATCHDOG_MS, LATE_MS } from "./watchdog.ts";
 import { autoClose } from "./envclose.ts";
 import { tokenizeLine } from "./highlight.ts";
-import { latexOn, latexHereFor, desktopApp, APP_NO_RUN, texSandboxFor } from "./boot.ts";
+import { desktopApp, APP_NO_RUN, texSandboxFor } from "./boot.ts";
 import { latexChecks, LATEX_CHECKS } from "../notebook/selftest-latex.js";
 import { readFileSync } from "node:fs";
 import { RenderGate } from "./gate.ts";
 import { boxClass } from "./boxclass.mjs";
-import { previewHost } from "./preview-host.mjs";
 import { EXAMPLES } from "../../scripts/latex-examples.mjs";
 import { makeAnchor, locate } from "./comments.ts";
 import { Engine, withBeamer, once, declaresBeamer } from "./engine/pipeline.mjs";
@@ -1064,19 +1063,12 @@ check("box-file-bad-refused-even-with-env", !!boxClass("timing", "fast\n").error
 check("box-no-file-env", boxClass("build", null).box === "build" && boxClass("timing", null).box === "timing", null);
 check("box-none-refused", !!boxClass(undefined, null).error && !!boxClass("", null).error && !!boxClass("fast", null).error, null);
 
-// ---- boot.ts: on by default, on the hosts that serve the editor (William, Nov 2: no flag)
-const SITE = ["sagebrush.space", "dev.sagebrush.space"];   // (the site build's hosts, as web/build.ts defines them)
-check("on-site-hosts", latexOn("sagebrush.space", SITE) && latexOn("dev.sagebrush.space", SITE), null);
-check("off-elsewhere", !latexOn("127.0.0.1", SITE) && !latexOn("localhost", SITE) && !latexOn("tauri.localhost", SITE), null);
-check("off-lookalike-hosts", !latexOn("x.dev.sagebrush.space", SITE) && !latexOn("dev.sagebrush.space.evil", SITE) && !latexOn("sagebrush.space.evil", SITE), null);
-check("test-hosts-only-in-list", latexOn("127.0.0.1", [...SITE, "127.0.0.1"]) && !latexOn("127.0.0.1", SITE), null);
-// (the desktop app: on, by the flag only its desktop build sets (app/src-tauri/src/lib.rs, cfg(desktop)); not the phone
-// apps (window.__TAURI__ alone), not the CLI's page on the same 127.0.0.1 (neither), not a flag without the app's bridge)
+// ---- boot.ts: the editor has no host list: it is on wherever a build has it (William, Nov 2 2026 and Dec 17); the
+// guard against its return is test-latex-app's (the page on 127.0.0.1) and test-cli-assets' (the CLI's page)
+// (the desktop app: the flag only its desktop build sets (app/src-tauri/src/lib.rs, cfg(desktop)); not the phone apps
+// (window.__TAURI__ alone), not the CLI's page on the same 127.0.0.1 (neither), not a flag without the app's bridge)
 const T = {};
 check("desktop-app-flag", desktopApp({ __TAURI__: T, __SB_DESKTOP_APP__: true }) && !desktopApp({ __TAURI__: T }) && !desktopApp({ __SB_DESKTOP_APP__: true }) && !desktopApp({}) && !desktopApp({ __TAURI__: T, __SB_DESKTOP_APP__: "true" }) && !desktopApp({ __TAURI__: T, __SB_DESKTOP_APP__: 1 }), null);
-check("on-in-desktop-app", latexHereFor("127.0.0.1", true, SITE), null);
-check("off-cli-and-phone", !latexHereFor("127.0.0.1", false, SITE) && !latexHereFor("localhost", false, SITE) && !latexHereFor("tauri.localhost", false, SITE), null);
-check("site-unchanged", latexHereFor("sagebrush.space", false, SITE) && latexHereFor("dev.sagebrush.space", false, SITE) && !latexHereFor("sagebrush.space.evil", false, SITE), null);
 check("app-run-why", /desktop app/.test(APP_NO_RUN) && /sagebrush\.space/.test(APP_NO_RUN), APP_NO_RUN);
 // (Run's sandbox, index.html texSandbox (#4317): the runner's worker with the runner; in the desktop app without it, the
 // app's engine, never the browser runner's worker; neither: none. The runner wins, and the kernel is the page's in both)
@@ -1146,18 +1138,6 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const far = makeAnchor(T, T.lastIndexOf("Then"), T.lastIndexOf("Then") + 4);
   check("cm-locate-nearest-of-two", locate(far, "x" + T).start === ("x" + T).lastIndexOf("Then"), locate(far, "x" + T));
   check("cm-locate-gone", locate(a, "Nothing of it here.") === null);
-}
-
-// ---- preview-host.mjs: the preview deploy's one extra host (web/build.ts), only under .sagebrush.cloud, only with =1
-{
-  check("host-preview", previewHost("1", "latex.sagebrush.cloud") === "latex.sagebrush.cloud");
-  check("host-unset", previewHost("1", undefined) === null && previewHost("1", "") === null);
-  check("host-ignored-without-1", previewHost("", "latex.sagebrush.cloud") === null && previewHost("test", "latex.sagebrush.cloud") === null && previewHost("test", "evil.example") === null);
-  const bad = ["sagebrush.cloud", ".sagebrush.cloud", "dev.sagebrush.space", "latex.sagebrush.space", "cocalc.com", "x.cocalc.com", "*.sagebrush.cloud", "Latex.sagebrush.cloud",
-    "latex.sagebrush.cloud.", "latex.sagebrush.cloud:443", "https://latex.sagebrush.cloud", "latex.sagebrush.cloud/x", "a..sagebrush.cloud", "-a.sagebrush.cloud", "a-.sagebrush.cloud",
-    "latex.sagebrush.cloud,evil.com", "latex.sagebrush.cloud evil.com", "evilsagebrush.cloud", "latex.sagebrush.cloud.evil.com", "a".repeat(64) + ".sagebrush.cloud"];
-  const passed = bad.filter((h) => { try { previewHost("1", h); return true; } catch { return false; } });
-  check("host-refused", passed.length === 0, passed);
 }
 
 // ---- gate.ts
