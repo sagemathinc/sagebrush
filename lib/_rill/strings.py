@@ -1196,6 +1196,10 @@ def formatC(sess, call, args):
     form = _arg(args, "format")
     form = None if form is MISSING or form is NULL else _string1(form, "formatC(format =)", call)
     mark = _big_mark(args, "formatC", call)
+    # (a given mark, even one that marks nothing, keeps the combinations refused below)
+    given = _arg(args, "big.mark")
+    mark_given = bool(mark) or (isinstance(given, RVector) and given.type == "character" and len(given.data) == 1
+                                and given.data[0] not in (None, ""))
     if form is None:
         form = {"integer": "d", "double": "g", "character": "s"}[x.type]
     if form not in ("d", "f", "e", "E", "g", "G", "fg", "s"):
@@ -1254,7 +1258,7 @@ def formatC(sess, call, args):
     # (a negative width with the 0 flag pads a double's text with zeros on its right, R 4.5.3: formatC(5, width = -8,
     # flag = "0") is "50000000"; an integer's is left-justified with spaces, formatC(5L, ...) "5       ")
     zeros_right = width < 0 and "0" in flag and "-" not in flag and form != "d"
-    if mark and (form == "s" or any(c in flag for c in "-0") or width < 0):
+    if mark_given and (form == "s" or any(c in flag for c in "-0") or width < 0):
         raise NotSupported("formatC(big.mark =) with character input, left justification or zero padding")
     if width < 0:
         flag, width = flag + "-", -width
@@ -1289,10 +1293,6 @@ def formatC(sess, call, args):
             if cut and _pieces_len(result) > 10:
                 result = ["".join(_piece(p) for p in result)[:10]]
         elif form == "fg":
-            if prec == 0 and e != 0 and abs(e) < 1e-4:
-                # (R 4.5.3 shows these as "0." or "0.0001" by a rule not modelled, ignoring the width:
-                # formatC(1e-5, digits = 0, format = "fg") is "0.", 5e-5 "0.0001"; refused, never another text)
-                raise NotSupported("formatC(format = \"fg\", digits = 0) of a value below 1e-4")
             result = _fixed_significant(float(e), flag, field, prec)
         else:
             result = _float_pieces(float(e), flag, field, prec, form)

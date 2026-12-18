@@ -1,5 +1,5 @@
 # Backlog #17230 (found reviewing #17204): formatC()'s grouping with the space flag, a backslash big.mark, a negative
-# width with the 0 flag, format "d" of doubles outside the integer range, and "fg" at digits 0 (R 4.5.3).
+# width with the 0 flag and format "d" of doubles outside the integer range; "fg" controls, unchanged (R 4.5.3).
 #-- fmtc-17230-grouping-space
 cat(sprintf("[%s]", formatC(c(1234567890L, 12345L, -12345L, 5L), digits = 0L, flag = " ", big.mark = ",")), "\n")
 cat(sprintf("[%s]", formatC(c(12345L, 5L), flag = " ", big.mark = ",")), sprintf("[%s]", formatC(12345L, flag = "+", big.mark = ",")), sprintf("[%s]", formatC(12345.5, flag = " ", big.mark = ",", format = "f", digits = 1)), "\n")
@@ -19,3 +19,4 @@ print(formatC(c(1234567890, 12345678901), format = "d")); print(formatC(c(123456
 print(formatC(c(2.5, -2.5, 3.5, 2.7, -2.7), format = "d")); print(formatC(2147483647.6, format = "d")); print(formatC(-2147483648, format = "d"))
 #-- fmtc-17230-fg-zero-controls
 cat(sprintf("[%s]", formatC(c(1e-4, 0.0004, 0.004, 0.4, 0, 3), digits = 0L, format = "fg")), sprintf("[%s]", formatC(1e-7, digits = 1L, format = "fg")), sprintf("[%s]", formatC(c(0.4, 3), digits = 0L, format = "fg", width = 6)), "\n")
+print(formatC(c(9.9e-5, -9.9e-5, 9.5e-5, 9.6e-5), format = "fg", digits = 0)); print(formatC(1e-5, format = "fg", digits = -0.5))
