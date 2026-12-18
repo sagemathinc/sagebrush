@@ -800,12 +800,19 @@ def _series_engine(B, a, b, n, k=None):
 
 
 _SQRT_NEWTON_MIN = 64
+# (the coefficient size, in bits, past which the engine's series_mul refuses: Newton's inverse
+# root then has nothing fast to multiply with, and the term-by-term solution is the faster one)
+_SQRT_NEWTON_BITS = 4096
 
 
-def _mul_trunc(R, a, b, n):
+def _mul_trunc(R, a, b, n, strict=False):
     """The first n coefficients of a * b (lists of coefficients in R's base), by the engine's
-    series_mul when _series_engine takes them, else by the schoolbook product."""
+    series_mul when _series_engine takes them, else by the schoolbook product; with strict,
+    None instead when the engine refuses a product it was offered (n and both sides of
+    _SERIES_ENGINE_MIN terms or more; shorter ones are not offered and go to the schoolbook)."""
     c = _series_engine(R._base, a, b, n)
+    if c is None and strict and min(n, len(a), len(b)) >= _SERIES_ENGINE_MIN:
+        return None
     if c is None:
         z = R._zero()
         c = [z] * n
@@ -821,17 +828,34 @@ def _sqrt_newton(R, a, s0, n):
     """The first n coefficients of the square root of the series with coefficients a (constant
     term a[0] = s0^2, nonzero), with constant term s0: Newton's iteration h <- h + h(1 - a h^2)/2
     for a^(-1/2), which doubles the number of exact coefficients each step (over QQ every step is
-    exact), with products by _mul_trunc; then the root is a * h."""
+    exact), with products by _mul_trunc; then the root is a * h.  None when its coefficients
+    would outgrow the engine (the k-th coefficient of a^(-1/2) has about k times the bits of
+    a/a[0]'s), judged first from a and then by any product the engine refuses: the caller then
+    solves term by term."""
+    from fractions import Fraction
+    from _sagebrush_lib import linalg
+    c0 = Fraction(*linalg._num_den(a[0]))
+    bits = 1
+    for x in a:
+        q = Fraction(*linalg._num_den(x)) / c0
+        bits = max(bits, q.numerator.bit_length(), q.denominator.bit_length())
+    if n * (bits + 2) > _SQRT_NEWTON_BITS:
+        return None
     half = R._div(R._one(), R._base(2))
     h = [R._div(R._one(), s0)]
     k = 1
     while k < n:
         k = min(2 * k, n)
-        e = _mul_trunc(R, a[:k], _mul_trunc(R, h, h, k), k)
+        h2 = _mul_trunc(R, h, h, k, True)
+        e = h2 and _mul_trunc(R, a[:k], h2, k, True)
+        if e is None:
+            return None
         d = [R._zero()] + [-x for x in e[1:]]
-        hd = _mul_trunc(R, h, d, k)
+        hd = _mul_trunc(R, h, d, k, True)
+        if hd is None:
+            return None
         h = [(h[i] if i < len(h) else R._zero()) + hd[i] * half for i in range(k)]
-    return _mul_trunc(R, a, h, n)
+    return _mul_trunc(R, a, h, n, True)
 
 
 class Series:
@@ -2269,9 +2293,8 @@ class Series:
         rel = p - self._v
         self._admit_terms(rel, "sqrt")
         a = self._c + [R._zero()] * rel
-        if R._base is _sa().QQ and rel >= _SQRT_NEWTON_MIN:
-            b = _sqrt_newton(R, a[:rel], s0, rel)
-        else:
+        b = _sqrt_newton(R, a[:rel], s0, rel) if R._base is _sa().QQ and rel >= _SQRT_NEWTON_MIN else None
+        if b is None:
             b = [R._zero()] * rel
             b[0] = s0
             two_b0 = 2 * b[0]
