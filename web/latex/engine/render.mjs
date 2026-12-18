@@ -536,9 +536,9 @@ const SKIPS = new Set(["baselineskip", "parskip", "lineskip", "topskip", "parfil
   "floatsep", "textfloatsep", "intextsep", "dblfloatsep", "dbltextfloatsep", "medskipamount", "bigskipamount", "multicolsep", "headwidth"]);
 // commands whose arguments are consumed silently: name -> [optional count, mandatory count]
 // (saved boxes: their copies, all \usebox's together, at most BOX_MAX: each copy's HTML characters, and BOX_KEY for each
-//  of its SageTeX items, which a box with no HTML still copies (astra, BOX653-EXPAND-1's residual))
+//  of its SageTeX items, which a box with no HTML still copies (the correctness review, BOX653-EXPAND-1's residual))
 // (a \nameref's title as text: at most NAME_MAX characters each, NAME_TOTAL for all the \nameref's of a document
-//  together, and titles naming titles at most NAME_DEPTH deep (astra, REF682-EXPAND-1))
+//  together, and titles naming titles at most NAME_DEPTH deep (the correctness review, REF682-EXPAND-1))
 export const NAME_MAX = 4096, NAME_TOTAL = 1 << 20, NAME_DEPTH = 64;
 // (the distinct keys a document's citations name, kept for its .bib's .bbl: a bound on what is kept, not on the document)
 export const CITE_KEYS = 4096;
@@ -1582,7 +1582,7 @@ class Renderer {
     return "[" + out.join(", ") + note + "]";
   }
   // (a label's \nameref text: its title with the references in it resolved, as text (no link inside the link): the final
-  //  pass replaces each placeholder once, so one \nameref brings in is resolved here (daybreak3, #682); null if the title
+  //  pass replaces each placeholder once, so one \nameref brings in is resolved here (the hardening review, #682); null if the title
   //  names itself, directly or through others (TeX: "??"))
   nameText(key, plain, seen = new Set()) {
     const L = this.labels.get(key);
@@ -1592,10 +1592,10 @@ class Renderer {
     if (seen.size >= NAME_DEPTH) { this.nameSaid("titles naming titles past " + NAME_DEPTH + " deep: the rest left out"); this.nameTaint = (this.nameTaint ?? 0) + 1; return "??"; }
     // (each label's title as text, worked out once (a label reached through many titles isn't worked out again: whether it
     //  reaches a cycle doesn't depend on where it's reached from), at most NAME_MAX characters, checked before each piece
-    //  is added (titles naming others twice each doubled per level: astra, REF682-EXPAND-1); past it, cut and said once.
+    //  is added (titles naming others twice each doubled per level: the correctness review, REF682-EXPAND-1); past it, cut and said once.
     //  A title whose working out met the depth cut depends on how deep it was reached: kept only for that depth left
     //  (nameMemoAt), so the same label named directly, or less deep, is worked out again and gets its whole title
-    //  (daybreak3, #682 r3); at most NAME_DEPTH of those per label, so the work stays bounded)
+    //  (the hardening review, #682 r3); at most NAME_DEPTH of those per label, so the work stays bounded)
     const memo = (this.nameMemo ??= new Map()), memoAt = (this.nameMemoAt ??= new Map()), left = NAME_DEPTH - seen.size;
     let m = memo.get(key);
     if (m === undefined) {
@@ -1622,12 +1622,12 @@ class Renderer {
     }
     // (in HTML: the title as made, its markup kept; one with references in it, as its text, escaped once)
     //  (and a title cut at NAME_MAX, references in it or not, as the text it was cut to: what is shown is what was said,
-    //  astra's #682 r3 note)
+    //  the correctness review's #682 r3 note)
     return m === null ? null : plain ? m : /\u0001R/.test(L.name) || m.length > NAME_MAX ? esc(m) : L.name;
   }
   // (each kind of cut said once, as a problem)
   nameSaid(why) { (this.nameWhy ??= new Set()).has(why) || (this.nameWhy.add(why), this.problem("expansion", "\\nameref: " + why)); }
-  // cleveref's \cref and \Cref, with its defaults (TeX Live's; astra4's digest, gap 2): each kind named ("section 1",
+  // cleveref's \cref and \Cref, with its defaults (TeX Live's; the correctness review's digest, gap 2): each kind named ("section 1",
   // "eq. (1)", "fig. 1"), the keys of one kind together, the kinds in the order they first come, each kind's sorted,
   // runs of three or more as "a to c"; "and" between two, commas and a last "and" between more (between kinds, ", and");
   // \Cref names the first kind capitalized; keys with no label, "??" each
@@ -1652,7 +1652,7 @@ class Renderer {
       const th = this.thms[kind]?.title.toLowerCase(), nm = CREF[kind] ?? (th ? [th, th + "s"] : null);
       let name = nm ? nm[Ls.length > 1 ? 1 : 0] : "";
       if (name && r.cmd === "Cref" && g === 0) name = CREF_CAP[name] ?? name[0].toUpperCase() + name.slice(1);
-      // (a theorem's name is the document's own text: escaped in HTML (astra, REF682-HTML-1))
+      // (a theorem's name is the document's own text: escaped in HTML (the correctness review, REF682-HTML-1))
       return (name ? (plain ? name : esc(name)) + " " : "") + and(items, false);
     });
     return and(parts, true);
@@ -1715,7 +1715,7 @@ class Renderer {
     this.flushFootnotes(flow);
     let chunks = flow.finish();
     this.chunkPos = chunks.map((_, k) => flow.rootPos[k] ?? -1);
-    // SageTeX S1 (astra4 S1E01-A3): an item the preview never showed (in an argument the renderer drops, the
+    // SageTeX S1 (the correctness review S1E01-A3): an item the preview never showed (in an argument the renderer drops, the
     // preamble, ...) is never run: it becomes an error (so every later item is blocked), said once at the top
     // (a title field's items are shown if the title block is printed (a \maketitle or \titlepage chunk) and has that
     //  field, as titleHtml writes it)
@@ -1837,7 +1837,7 @@ const CMDS = {
   ovalbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox oval">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
   Ovalbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox oval">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
   makebox: box(function (nodes, i, ctx, flow) { return this.makebox(nodes, i, ctx, flow, false); }),
-  // saved boxes (astra4's digest, gap 3: they were dropped, silently): \sbox{\name}{text}, \savebox{\name}[width][pos]{text}
+  // saved boxes (the correctness review's digest, gap 3: they were dropped, silently): \sbox{\name}{text}, \savebox{\name}[width][pos]{text}
   // (as \makebox), and lrbox (the environments) kept, and \usebox{\name} shows the box; one never saved shows nothing,
   // as TeX's empty box, and check says so
   sbox: function (nodes, i, ctx) { const [a, j0] = this.arg(nodes, i), [b, j] = this.arg(nodes, j0); this.saveBox(a, () => this.inline(b, ctx)); return j; },
@@ -1846,13 +1846,13 @@ const CMDS = {
     const [a, j] = this.arg(nodes, i), b = this.boxes.get(this.boxName(a));
     if (!b) { this.problem("box", "\\usebox of a box not saved: " + this.boxName(a)); return j; }
     // (every copy within one budget, BOX_MAX, checked before it's made: a box copied into a box, again and again, would
-    //  double each time (astra, BOX653-EXPAND-1); its SageTeX items too, each once in the box (a box doubled into itself
+    //  double each time (the correctness review, BOX653-EXPAND-1); its SageTeX items too, each once in the box (a box doubled into itself
     //  with no HTML still doubled them, BOX653-EXPAND-1's residual); past it, left out, said once)
     const cost = boxCost(b);
     if (!fitsBoxes(this.boxUsed, cost)) { if (!this.boxOver) { this.boxOver = true; this.problems.push({ kind: "box", name: "saved boxes left out from here on: over the budget for their copies", at: this.lastPos }); } return j; }
     this.boxUsed += cost;
     // (its SageTeX seen as where it's used is: shown in the body, held in a field or another box until those are, never
-    //  in the preamble (daybreak3, BOX653-SAGE-CAPTURE-1))
+    //  in the preamble (the hardening review, BOX653-SAGE-CAPTURE-1))
     for (const k of b.keys) this.sageSeen(k);
     flow.html(b.h, ctx.st); return j;
   },

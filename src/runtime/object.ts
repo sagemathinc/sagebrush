@@ -2307,10 +2307,11 @@ export function dictKeyHash(d: PyDict, k: any): number | undefined {
   return primitiveKey(k) !== undefined ? undefined : keyHash(d, k);
 }
 
-// (a str key not stored as such may be stored as a str subclass key with its own __hash__ and __eq__ that hashes
-// and compares as it: S('x') is found by 'x', as CPython's lookup compares them)
-export function strBucket(d: PyDict, k: string): any {
-  return d.$buckets === null ? undefined : bucketEntry(d, k, false, hooks.hash(k));
+// (a str key, or one that is the key of its str (k, s by default), not stored as such: a key held by its hash (a str
+// subclass with its own __eq__ or __hash__) that hashes as it and compares equal to it, as CPython's lookup compares
+// any key of the same hash: S('x') is found by 'x', and K('ab') whose __eq__ declines by 'ab' through str's reflected ==)
+export function strBucket(d: PyDict, s: string, k: any = s): any {
+  return d.$buckets === null ? undefined : bucketEntry(d, k, false, hooks.hash(s));
 }
 
 export function dictGet(d: PyDict, k: any, kh?: number): any {
@@ -2327,7 +2328,7 @@ export function dictGet(d: PyDict, k: any, kh?: number): any {
   if (p !== undefined) {
     const v = d.$m.get(p);
     if (v !== undefined || d.$buckets === null || p === null) return v;
-    const e = bucketEntry(d, k, false);
+    const e = typeof p === "string" ? strBucket(d, p, k) : bucketEntry(d, k, false);
     return e === undefined ? undefined : d.$m.get(e);
   }
   const h = kh ?? keyHash(d, k); // (unhashable keys raise even on a miss)
@@ -2374,7 +2375,7 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   const p = primitiveKey(k);
   if (p !== undefined) {
     if (p !== null && d.$buckets !== null && !d.$m.has(p)) {
-      const e = bucketEntry(d, k, false);
+      const e = typeof p === "string" ? strBucket(d, p, k) : bucketEntry(d, k, false);
       if (e !== undefined) {
         const x = d.$it;
         if (x === null) d.$m.set(e, v);
@@ -2436,6 +2437,15 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
       return true;
     }
     if (p === null || d.$buckets === null) return false;
+    if (typeof p === "string") {
+      const e = strBucket(d, p, k);
+      if (e === undefined) return false;
+      // (an entry the key's __eq__ removed meanwhile, the dict cleared or the key re-inserted: restarted, as below)
+      const list = d.$buckets?.get(e.h);
+      if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
+      list.splice(list.indexOf(e), 1);
+      return d.$m.delete(e);
+    }
   }
   const h = kh ?? keyHash(d, k);
   const e = d.$buckets === null ? undefined : bucketEntry(d, k, false, h);
