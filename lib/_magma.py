@@ -809,6 +809,44 @@ class MSeq(list):
         return _str(self)
 
 
+class _MPairUniverse:
+    """The product R x Z of a root or factor and its multiplicity."""
+
+    _magma_nowrap = True
+
+    def __init__(self, R):
+        self.ring = R
+
+    def __repr__(self):
+        return "Cartesian Product<%r, Integer Ring>" % self.ring
+
+    def __eq__(self, other):
+        return isinstance(other, _MPairUniverse) and self.ring is other.ring
+
+    def coerce(self, x, budget=None):
+        if not isinstance(x, MTuple) or len(x) != 2 or isinstance(x[0], (MSeq, MRange, MSet, MTuple)):
+            return _NOCOERCE
+        a = _ff_into(self.ring, x[0], budget) if isinstance(self.ring, _MFinField) else _coerce_struct(x[0], self.ring)
+        b = _coerce_struct(x[1], _ZZ)
+        return _NOCOERCE if a is None or a is _NOCOERCE or b is _NOCOERCE else MTuple([a, b])
+
+    def cat(self, a, b, pos):
+        # An empty sequence has no first tuple to check against. Coerce
+        # the other side into the product, sharing one field work budget.
+        budget = [_ffsub.WORK]
+
+        def pair(x):
+            y = x if x is _UNDEF else self.coerce(x, budget)
+            if y is _NOCOERCE:
+                raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+            return y
+
+        def side(s):
+            return list(s) if getattr(s, "universe", None) == self else _collect(pair(x) for x in s)
+
+        return MSeq(side(a) + side(b), self)
+
+
 class _MIntFact(MSeq):
     """An integer's factorization, Magma's RngIntEltFact: the sequence of
     <prime, exponent> pairs, printed and indexed as that sequence."""
@@ -818,7 +856,7 @@ class _MIntFact(MSeq):
     @staticmethod
     def _table_copy(v, t):
         # (an assigned copy, F := Factorization(n), is a factorization too)
-        return _MIntFact(t)
+        return _MIntFact(t, v.universe)
 
 
 def _fact_ok(F):
@@ -2254,6 +2292,8 @@ def _coerce_struct(x, u):
     takes integers, rationals prime to p and its subfields' elements
     (_ff_into); the integers take a prime field's elements, the rationals
     none (as Magma does, CORR-A6D-1)."""
+    if isinstance(u, _MPairUniverse):
+        return u.coerce(x)
     if isinstance(u, _MFinField):
         y = _ff_into(u, x)
         return _NOCOERCE if y is None else y
@@ -5416,6 +5456,10 @@ def _cat(a, b, pos=None, replacing=False):
     if isinstance(a, str) and isinstance(b, str):
         return a + b
     if isinstance(a, (MSeq, MRange)) and isinstance(b, (MSeq, MRange)):
+        for s in (a, b):
+            u = getattr(s, "universe", None)
+            if isinstance(u, _MPairUniverse):
+                return u.cat(a, b, pos)
         old = len(a) if replacing and isinstance(a, MSeq) else 0
         # S cat:= [F!i] needs no coercions or scan of S: its declared
         # universe is enforced on every write. Keep the operands intact.
@@ -8697,7 +8741,7 @@ def Roots(f, R=None, *, Max=None):
     if Max is not None and not 0 <= Max < 2 ** 30:
         raise MagmaError("Bad value for parameter 'Max': value not small non-negative", "'Roots'")
     if Max == 0 and R is None and isinstance(f, (_MFFPoly, _sp.Polynomial)) and (f.p._c if isinstance(f, _MFFPoly) else not f.is_zero()):
-        return MSeq([])  # (none asked for: nothing factored, as Magma's)
+        return MSeq([], _MPairUniverse(CoefficientRing(f)))  # (none asked for: nothing factored, as Magma's)
     return _roots_upto(_roots(f, R), Max)
 
 
@@ -8732,7 +8776,8 @@ def _roots(f, R=None):
         f = _sp.PolynomialRing_(_sp.QQ, "$.1")(f.list())
     rs = [(r, m) for r, m in f.roots() if R is _QQ or _Fraction(r).denominator == 1]
     # (each root in R: over the rationals a FldRatElt, integral too)
-    return MSeq(sorted((MTuple([_qelt(r) if R is _QQ else _m_num(r), m]) for r, m in rs), key=lambda t: t[0]))
+    pairs = sorted((MTuple([_qelt(r) if R is _QQ else _m_num(r), m]) for r, m in rs), key=lambda t: t[0])
+    return MSeq(pairs, _MPairUniverse(R))
 
 
 def _factorization(n):
@@ -8768,13 +8813,13 @@ def _factorization(n):
             u = _qelt(lc)  # (the leading coefficient, a FldRatElt, as Magma's)
         else:
             u = _m_num(lc)
-        return _multi([MSeq(consts + out), u], show=1)
+        return _multi([MSeq(consts + out, _MPairUniverse(R)), u], show=1)
     if isinstance(n, bool) or not isinstance(n, (int, _Fraction)) or not _Fraction(n).denominator == 1:
         raise _bad_types("Factorization", [n])
     if n == 0:
         raise _arg_error("Factorization", "Argument 1 is not non-zero")
     F = _sa.factor(abs(n))
-    return _multi([_MIntFact(MTuple([p, e]) for p, e in F), 1 if n > 0 else -1], show=1)
+    return _multi([_MIntFact((MTuple([p, e]) for p, e in F), _MPairUniverse(_ZZ)), 1 if n > 0 else -1], show=1)
 
 
 def _factorization_al(name, args, Al, Proof):
@@ -9265,17 +9310,21 @@ def _ffp_factorization(f):
         ks = [_ff_key(c) for c in reversed(t[0]._c)]
         return None if None in ks else (t[0].degree(), ks)
     items = _ffp_sorted(items, key, "Factorization")
-    return _multi([MSeq(MTuple([_MFFPoly(f.R, g), e]) for g, e in items), f.p._c[-1]], show=1)
+    factors = MSeq((MTuple([_MFFPoly(f.R, g), e]) for g, e in items), _MPairUniverse(f.R))
+    return _multi([factors, f.p._c[-1]], show=1)
 
 
 def _ffp_roots(f, R=None):
     if R is not None and R is not f.R.F:
-        raise MagmaError("Roots in a ring other than the coefficient field is not supported yet", "'Roots'")
+        if not isinstance(R, _MFinField) or R.p != f.R.F.p or R.n % f.R.F.n:
+            raise MagmaError("Roots outside the coefficient field or its extensions is not supported yet", "'Roots'")
+        # Factor over the requested field: an irreducible factor can split there.
+        f = _cr_poly(f, R)
     if not f.p._c:
         raise _arg_error("Roots", "Argument 1 is not non-zero")
     rs = [(-g._c[0] / g._c[1], e) for g, e in _ffp_factor(f, "Roots") if g.degree() == 1]
     rs = _ffp_sorted(rs, lambda t: _ff_key(t[0]), "Roots")
-    return MSeq(MTuple([r, e]) for r, e in rs)
+    return MSeq((MTuple([r, e]) for r, e in rs), _MPairUniverse(f.R.F))
 
 
 def _ffp_is_irreducible(f):
@@ -11784,7 +11833,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
     Insert (the declared universe, else that of an element); Magma's
     errors if not."""
     w = _universe(s, True)
-    if isinstance(getattr(s, "universe", None), (_MFinField, _MFFPolyRing, _MResRing)):
+    if isinstance(getattr(s, "universe", None), (_MFinField, _MFFPolyRing, _MResRing, _MPairUniverse)):
         # (declared, and known to _coerce_struct: Integers(5) too, so that 7
         # appended is 2, never 7, CORR-3FA-1)
         w = ("struct", s.universe)
@@ -14816,6 +14865,7 @@ _FF_SIGS = {
     "Dimension": lambda a: (len(a) == 1 and isinstance(a[0], _MFFVecSpace)) or None,
     "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFVecSpace)), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1,
     "Factorization": _P1, "Factorisation": _P1,
+    "Universe": lambda a: (len(a) == 1 and isinstance(getattr(a[0], "universe", None), _MPairUniverse)) or None,
     "Coefficient": lambda a: len(a) == 2 and isinstance(a[0], _MFFPoly) and _int(a[1]),
     "Derivative": lambda a: 1 <= len(a) <= 2 and isinstance(a[0], _MFFPoly) and (len(a) == 1 or _int(a[1])),
     "Integral": _P1,  # (refused in Magma's words: the characteristic is not 0)

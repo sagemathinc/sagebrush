@@ -110,3 +110,52 @@ test("the Resultant catalog entry includes finite fields among the supported cas
   assert.ok(entry.examples.some((e: { code: string }) => e.code.includes("GF(")));
   assert.doesNotMatch(entry.differs.join(" "), /refused for polynomials over a finite field/i);
 });
+
+test("Roots and factorization selections retain their product universes (Magma 2.18-5)", () => {
+  const input = [
+    "R<t> := PolynomialRing(GF(7)); Universe(Roots(t^2+1));",
+    "B := Factorization(t^2-1); Universe(B[[]]);",
+    "Roots(t^2+1);",
+    "P<x> := PolynomialRing(Rationals()); Universe(Roots(x^2+1)); Universe(Roots(x^2-2));",
+    "Z<y> := PolynomialRing(Integers()); Universe(Roots(y^2+1));",
+    "Universe(Roots(t^2+1, GF(49)));",
+    "r := Roots(x^2+1); #r; r cat [<1,1>];",
+    "Universe(Roots(t^2-1));",
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, [
+    "Cartesian Product<Finite field of size 7, Integer Ring>",
+    "Cartesian Product<Univariate Polynomial Ring in t over GF(7), Integer Ring>",
+    "[]",
+    "Cartesian Product<Rational Field, Integer Ring>",
+    "Cartesian Product<Rational Field, Integer Ring>",
+    "Cartesian Product<Integer Ring, Integer Ring>",
+    "Cartesian Product<Finite field of size 7^2, Integer Ring>",
+    "0",
+    "[ <1, 1> ]",
+    "Cartesian Product<Finite field of size 7, Integer Ring>",
+  ].join("\n") + "\n");
+});
+
+test("empty ranges, units, Max and explicit root fields keep the same universe as full results", () => {
+  const input = [
+    "R<t> := PolynomialRing(GF(7)); B := Factorization(t^2-1); F,u := Factorization(R!1);",
+    "Universe(B[2..1]) eq Universe(B) and Universe(B[[1]][[]]) eq Universe(F);",
+    "Universe(Roots(t : Max := 0)) eq Universe(Roots(t^2+1));",
+    "K := GF(49); S<s> := PolynomialRing(K); r := Roots(t^3-2,K);",
+    "#r eq 0 and Universe(r) eq Universe(Roots(s^3-2));",
+    "a := Roots(t^2+1,K); #a eq 2 and Parent(a[1][1]) eq K and Universe(a) eq Universe(r);",
+    "P<x> := PolynomialRing(Rationals()); Z<y> := PolynomialRing(Integers());",
+    "Universe(Roots(x^2+1,Integers())) eq Universe(Roots(y));",
+    "Universe(Roots(y^2+1,Rationals())) eq Universe(Roots(x : Max := 0));",
+    "Universe(Factorization(x)[[]]) eq Universe(Factorization(P!1));",
+    "Universe(Factorization(y)[2..1]) eq Universe(Factorization(Z!1));",
+    "F := Factorization(12); Universe(F[[]]) eq Universe(Roots(y));",
+    "q := Roots(x^2+1); Parent((q cat [<1,1>])[1][1]) eq Rationals() and #q eq 0;",
+    "b := Roots(t^2+1); Append(~b,<9,1>); b[1][1] eq GF(7)!2 and Universe(b) eq Universe(Roots(t));",
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "true\n".repeat(11));
+});
