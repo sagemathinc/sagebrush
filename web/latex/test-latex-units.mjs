@@ -915,6 +915,17 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   check("tag-formatted-in-ref", tdoc("\\begin{equation}a\\tag{$\\ast$}\\label{e}\\end{equation}\nSee \\ref{e}, \\eqref{e}.").startsWith("See ∗, (∗)."), tdoc("\\begin{equation}a\\tag{$\\ast$}\\label{e}\\end{equation}\nSee \\ref{e}, \\eqref{e}."));
   check("tag-with-escaped-amp-in-ref", tdoc("\\begin{equation}a\\tag{A\\&B}\\label{e}\\end{equation}\nSee \\ref{e}.").startsWith("See A&B."), tdoc("\\begin{equation}a\\tag{A\\&B}\\label{e}\\end{equation}\nSee \\ref{e}."));
   check("tag-with-a-ref-in-ref", tdoc("\\begin{equation}q\\label{a}\\end{equation}\\begin{equation}b\\tag{\\ref{a}a}\\label{e}\\end{equation}\nSee \\ref{e}.").startsWith("See 1a."), tdoc("\\begin{equation}q\\label{a}\\end{equation}\\begin{equation}b\\tag{\\ref{a}a}\\label{e}\\end{equation}\nSee \\ref{e}."));
+  // (a tag's reference in math: the tag typeset as written, its subscript kept: pdfLaTeX "See H₀, (H₀)." (it was "(H0)");
+  //  in text and in math alike; and a section title's control character never reads as the tag's mark)
+  {
+    const mdoc = (body, pk = "") => { const h = new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}" + pk + "\n\\begin{document}\n" + body + "\n\\end{document}\n").chunks.join(""); const see = h.slice(h.indexOf("See")); return [...see.matchAll(/annotation encoding="application\/x-tex">([^<]*)</g)].map((m) => m[1]).join(" | ") + (see.includes("katex-error") ? " ERR" : ""); };
+    const m1 = mdoc("\\begin{equation}a\\tag{$H_0$}\\label{e}\\end{equation} See \\ref{e}, $\\eqref{e}$ and $\\ref{e}$.");
+    check("tag-math-in-a-math-ref", m1 === "\\text{$H_0$} | \\text{($H_0$)} | \\text{$H_0$}", m1);
+    const m2 = mdoc("\\section{S}\\begin{equation}a\\tag{A\\&B}\\label{e}\\end{equation} See $\\cref{e}$, $\\autoref{e}$.", "\n\\usepackage{hyperref}\n\\usepackage{cleveref}");
+    check("tag-in-math-cref-and-autoref", m2 === "\\text{eq. (A\\&amp;B)} | \\text{Equation A\\&amp;B}", m2);
+    const m3 = mdoc("\\section{A\u0001B}\\label{s}\\begin{equation}a\\tag{Z}\\label{e}\\end{equation} See $\\nameref{s}\\eqref{e}$.", "\n\\usepackage{hyperref}");
+    check("tag-mark-not-in-text", m3 === "\\text{AB}\\text{(Z)}", m3);
+  }
   check("tag-one-token", tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}.").startsWith("See Z."), tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}."));
   check("tag-empty", tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}.").startsWith("See [], ()."), tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}."));
   check("tag-starred-display-is-an-equation", tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}").startsWith("See Equation Z.") && tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}").startsWith("See eq. (Z)."), [tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}"), tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}")]);

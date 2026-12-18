@@ -22,6 +22,8 @@ const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39
 //  KaTeX writes text with its quotes escaped and never as this attribute)
 const KATEX_ERROR = 'class="katex-error"';
 // (a KaTeX rendering's visible text: its MathML copy and tags left out)
+// (the marks around a \tag's TeX in a reference's text for math, U+0001: never in a document's text, which drops controls)
+const TAG_MARK = "\u0001", TAG_TEX = /\u0001/;
 const htmlPlain = (h) => h.replace(/<math\b[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").trim();
 export const esc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/[&<>"']/g, (c) => ESC[c]);
 // (esc's inverse, for HTML made here turned back into text)
@@ -721,7 +723,8 @@ class Renderer {
         case "v": s += "\\texttt{" + n.text.replace(/[\\{}$&#^_%~]/g, (c) => "\\" + (c === "\\" ? "backslash " : c === "~" ? "textasciitilde " : c === "^" ? "textasciicircum " : c)) + "}"; break;
         case "K": this.counterTarget(n); break;
         case "L": this.label(n.key); break;
-        case "R": { this.cited(n); s += "\\text{" + texText(this.mathRef(n)) + "}"; break; }
+        // (a reference's text as text; a \tag's own TeX, which mathRef marks, kept as written (\tag{$H_0$}: H with its subscript))
+        case "R": { this.cited(n); s += "\\text{" + this.mathRef(n).split(TAG_TEX).map((x, k) => (k % 2 ? x : texText(x))).join("") + "}"; break; }
         case "S": {
           const st = stateOf(this.sageStates, n.n, n.it, this.opts.run);
           this.sageSeen(n.n); this.magmaUsed(n.it);
@@ -1171,6 +1174,8 @@ class Renderer {
   }
   // (a tag's text as the reference shows it: typeset as the tag is (text mode, KaTeX); plain: its words)
   tagRef(L, plain) {
+    // (in math (mathRef's "tex"): the tag's own TeX, between TAG_TEX marks, for KaTeX to typeset in place)
+    if (plain === "tex") return TAG_MARK + L.tex + TAG_MARK;
     const html = this.math("\\text{" + L.tex + "}", false);
     return plain ? htmlPlain(html) : html;
   }
@@ -1540,11 +1545,11 @@ class Renderer {
       if (this.prior) {
         const now = [this.labels, this.bib];
         [this.labels, this.bib] = [this.prior.labels, this.prior.bib];
-        try { return this.resolveRef(n, true); } finally { [this.labels, this.bib] = now; }
+        try { return this.resolveRef(n, "tex"); } finally { [this.labels, this.bib] = now; }
       }
       (this.mathAhead ??= []).push(n);
     }
-    return this.resolveRef(n, true);
+    return this.resolveRef(n, "tex");
   }
   // (its keys: a citation's and \cref's a list, a \ref's one key, commas and all (\eqref{eq:x,y}))
   refKeys(n) {
