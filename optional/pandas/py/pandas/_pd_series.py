@@ -11,7 +11,7 @@ from ._pd_column import Column, column_from, set_values, check_hold, astype_colu
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed
 from ._pd_datetime import DT, NaT, FIELDS
 from .errors import _INPLACE, inplace_given
-from ._pd_index import Index, RangeIndex, default_index, ensure_index, appended, reindexer, join_positions, positions_of, same_labels, \
+from ._pd_index import Index, RangeIndex, DatetimeIndex, default_index, ensure_index, appended, reindexer, join_positions, positions_of, same_labels, \
     unique_labels, all_tuples
 from . import _pd_indexing as X
 from . import _pd_reduce as R
@@ -170,8 +170,16 @@ class Series(object):
                 col = Series._pd_new(column_from(list(data.values()), dtype), Index(keys))._pd_reindexed_column(idx)
             else:
                 idx = ensure_index(index)
-                vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
-                col = column_from(vals, dtype)
+                times = _dated_labels(keys, idx.tolist())
+                if times is None:
+                    vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
+                    col = column_from(vals, dtype)
+                else:
+                    # (pandas infers the dtype from all of the dict's values, then reindexes them on the times)
+                    at = {k: i for i, k in enumerate(keys)}
+                    positions = [-1 if t is NaT else at.get(t, -1) for t in times]
+                    whole = Series._pd_new(column_from(list(data.values()), dtype), default_index(len(keys)))
+                    col = _values_at(whole, positions, idx)._pd_col
             if dtype is None:
                 # (pandas infers the dtype from all of the dict's values, then selects the index's labels)
                 refuse_complex(list(data.values()))
@@ -1049,8 +1057,23 @@ class Series(object):
             refuse_complex([value])
         # (an empty Series takes the value's own dtype where its dtype can't hold it: enlarge_empty)
         col, warn = (enlarge_column if len(self) else enlarge_empty)(self._pd_col, value, False)
+        datetime_label = False
+        if isinstance(self._pd_index, DatetimeIndex) and isinstance(label, str) and (label == "" or label.strip()):
+            from ._pd_datetime import Timestamp
+            try:
+                parsed = Timestamp(label)
+                # Padded NaT tokens are literal labels, unlike padded date strings or the empty token.
+                if parsed is not NaT or label == label.strip():
+                    label = parsed
+                    datetime_label = True
+            except (TypeError, ValueError):
+                pass
         self._pd_col = col
-        self._pd_index = appended(self._pd_index, label, "insert")
+        if datetime_label:
+            # (a date string on a DatetimeIndex is a Timestamp label, the index still datetime64)
+            self._pd_index = Index(column_from(self._pd_index.tolist() + [label], DT), name=self._pd_index.name)
+        else:
+            self._pd_index = appended(self._pd_index, label, "insert")
         if warn:
             enlarge_warn(str(dtype_object(old)), warn)
 
@@ -1870,9 +1893,24 @@ def aligned(value, labels):
     (an int64 Series becomes float64, a bool one object; a datetime or
     str one keeps its dtype); a ValueError where the value's labels
     repeat."""
-    positions = reindexer(value._pd_index, labels)
-    if positions is None:
+    src = value._pd_index
+    look = labels
+    if same_labels(src, labels):
         return value
+    if not unique_labels(src):
+        # (checked on the labels as given, before any date parsing: parsed labels equal to repeated dates would
+        # otherwise take the equal-index shortcut and set the repeated values silently)
+        raise ValueError("cannot reindex on an axis with duplicate labels")
+    if isinstance(src, DatetimeIndex) and not isinstance(labels, DatetimeIndex) and labels.dtype is STR:
+        # (pandas' reindex first parses string labels as dates on a DatetimeIndex: all of them or none, a missing
+        # one NaT, so it takes the value at NaT; s[mask] = value joins without parsing, _mask_aligned)
+        try:
+            look = DatetimeIndex(labels.tolist())
+        except (TypeError, ValueError):
+            pass
+    positions = reindexer(src, look)
+    if positions is None:
+        return value if look is labels else _values_at(value, list(range(len(src))), labels)
     return _values_at(value, positions, labels)
 
 
@@ -1910,6 +1948,52 @@ def _mask_aligned(value, labels, partial):
     if any(len(r) > 1 for r in rows):
         return None
     return _values_at(value, [r[0] if r else -1 for r in rows], labels)
+
+
+# (the strings pandas reads as NaT: tslibs' nat_strings, and the empty string)
+_NAT_STRINGS = frozenset(['', 'NaT', 'nat', 'NAT', 'nan', 'NaN', 'NAN'])
+
+
+def _dated_labels(keys, labels):
+    """The labels Series(dict, index=labels) looks up as times, or None
+    where it looks them up as given.  Its dict keys all Timestamps make a
+    DatetimeIndex, and pandas' reindex then reads the labels as times:
+    Timestamps as they are, dates and datetimes as their Timestamps, None,
+    NaN, NaT and the strings '', 'NaT', 'nat', 'NAT', 'nan', 'NaN' and
+    'NAN' as NaT (never a key), and strings all or none:
+    one that isn't a time as written (one of spaces, ' NaT ', or one
+    Sagebrush can't read) leaves the labels as given, so none is found, as
+    do strings alongside NaT, Timestamps or dates."""
+    from ._pd_datetime import Timestamp
+    import datetime
+    if not keys or not labels or not all(isinstance(k, Timestamp) and k is not NaT for k in keys):
+        return None
+    if any(isinstance(lab, str) for lab in labels) and \
+            any(lab is NaT or isinstance(lab, (Timestamp, datetime.date)) for lab in labels):
+        # (strings alongside NaT or times: pandas reads none of the strings, the labels are looked up as given)
+        return None
+    out = []
+    for lab in labels:
+        if lab is None or lab is NaT or (isinstance(lab, float) and lab != lab):
+            out.append(NaT)
+        elif isinstance(lab, Timestamp):
+            out.append(lab)
+        elif isinstance(lab, datetime.date):
+            out.append(Timestamp(lab))
+        elif isinstance(lab, str):
+            if lab in _NAT_STRINGS:
+                out.append(NaT)
+                continue
+            try:
+                t = Timestamp(lab)
+            except (ValueError, TypeError, NotImplementedError):
+                return None
+            if t is NaT:
+                return None
+            out.append(t)
+        else:
+            return None
+    return out
 
 
 def _as_array(value):

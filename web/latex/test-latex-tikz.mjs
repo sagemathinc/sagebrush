@@ -35,6 +35,15 @@ const named = (src) => { try { draw(src); return null; } catch (e) { return e in
   const plain = new Engine().update(doc("no picture"));
   check("figures-chunk-not-needed", plain.needFigures === false, plain.needFigures);
   check("figures-declared", declaresFigures(pic) && !declaresFigures(doc("\\tikz is not a picture")) && !declaresFigures("\\begin{tikzpicturex}x"), null);
+  // (#18030: a picture after a % on its line is a comment's, and fetches nothing; \% is a percent sign, \\% a line
+  //  break then a comment; a real picture on the next line, or later on a line after another, is declared)
+  const declared = { "% \\begin{tikzpicture}\nplain text": false, "a % b \\begin{tikzpicture}": false, "a \\\\% \\begin{tikzpicture}": false,
+    "50\\% \\begin{tikzpicture}": true, "% \\begin{tikzpicture}\n\\begin{tikzpicture}": true, "\\begin{tikzpicture} % \\begin{tikzpicture}": true,
+    "x % \\begin{tikzpicture} \\begin{tikzpicture}": false };
+  const wrong = Object.entries(declared).filter(([t, want]) => declaresFigures(doc(t)) !== want);
+  check("figures-declared-not-in-comments", wrong.length === 0, wrong);
+  { const long = "% " + "\\begin{tikzpicture}".repeat(200_000), t0 = performance.now(), d = declaresFigures(long);
+    check("figures-declared-linear", d === false && performance.now() - t0 < 500, performance.now() - t0); }
   let failed;
   withFigures(new Engine().update(pic), () => Promise.reject(new Error("HTTP 404")), () => null).then((r) => { failed = r; });
   await Promise.resolve(); await Promise.resolve(); await new Promise((f) => setTimeout(f, 0));
@@ -42,6 +51,11 @@ const named = (src) => { try { draw(src); return null; } catch (e) { return e in
   installFigures(figuresCode);
   const after = eng.update(pic), ah = after.chunks.join("");
   check("figures-chunk-installed", after.needFigures === false && after.stats.mode === "unchanged" && /class="tikz"/.test(ah) && !ah.includes('<div class="placeholder">[tikzpicture]</div>'), { need: after.needFigures, mode: after.stats.mode });
+  // (#18057: what a picture paints outside its box is shown, not clipped: TeX paints it in full (an arrow's tip, a
+  //  label wider in the browser than KaTeX's metrics). The svg and every arrow marker are overflow:visible)
+  { const h = draw("\\draw[->] (0,0) -- (1,0) node[right] {$x$};");
+    const svgs = h.match(/<svg[^>]*>/g) || [], markers = h.match(/<marker[^>]*>/g) || [];
+    check("overflow-visible", svgs.length === 1 && /style="[^"]*overflow:visible/.test(svgs[0]) && markers.length > 0 && markers.every((m) => /overflow="visible"/.test(m)), { svgs, markers }); }
 }
 // a hostile case in its own process (tikz-case.mjs), killed at a real deadline: {why, ms}, ms the child's own time
 const CASE = new URL("./tikz-case.mjs", import.meta.url).pathname;
@@ -61,6 +75,10 @@ const CM = 72.27 / 2.54, near = (a, b, e = 0.02) => Math.abs(a - b) <= e;
 // ---- the bounding box as TeX's: [name, source, TeX's x0 y0 x1 y1 in pt], within 0.05 pt (our numbers are to 0.01)
 const TEX = [
   ["line", "\\draw (0,0) -- (2,1);", [-0.2, -0.2, 57.10548, 28.65274]],
+  // (Dec 18 2026: \par in a picture, a blank line or written, is nothing to TikZ (32 scoreboard documents had a picture
+  //  the preview stopped on for it))
+  ["par-blank-line", "\\draw (0,0) -- (2,1);\n\n\\draw (3,0) -- (4,2);", [-0.2, -0.2, 114.01097, 57.10548]],
+  ["par-written", "\\par\\draw (0,0) -- (1,1);\\par\\par", [-0.2, -0.2, 28.65274, 28.65274]],
   // (plot, Nov 27 2026: the bounding box as pgf's, its curves' control points in it; \x^2 at -1 is -1, as pgfmath
   //  reads -1^2; a stray ) as pgfmath reads it)
   ["plot-smooth-stray", "\\draw[smooth, samples=9, domain=-1.5:1.5] plot (\\x, {(\\x)^2)});", [-42.8791, -0.2, 42.8791, 64.21866]],
@@ -142,7 +160,7 @@ section("tex-boxes", () => {
     const d = Math.max(...b.map((v, q) => Math.abs(v - t[q])));
     if (!(d <= 0.05)) bad.push([name, b, t, +d.toFixed(3)]);
   }
-  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 61, bad);
+  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 63, bad);
   // (the transform order TeX applies: the last option first. shift then rotate is not rotate then shift)
   const tb = (n) => TEX.find((r) => r[0] === n)[2];
   check("transform-order-pinned", tb("shift-rotate")[1] > 28 && tb("rotate-shift")[1] > 56 && tb("scale-xshift")[0] > 113 && tb("xshift-scale")[0] < 86, null);
@@ -463,6 +481,11 @@ section("engine", () => {
   const r2 = new Engine().update(doc("\\begin{tikzpicture}\n\\draw (0,0) -- (1,1) node[right, text width=2cm] {x};\n\\end{tikzpicture}"));
   const h2 = r2.chunks.join("");
   check("engine-placeholder-named", !/class="tikz"/.test(h2) && /\[tikzpicture: a node(?:'|&#39;)s text width isn(?:'|&#39;)t drawn by the preview yet\]/.test(h2) && (r2.problems || []).some((p) => p.kind === "not-rendered" && /text width/.test(p.name)), r2.problems);
+  // (\par in a picture, as a blank line in the document makes it (32 scoreboard documents): nothing to TikZ, the picture
+  //  drawn whole; before Dec 18 2026 the preview stopped on it)
+  const rp = new Engine().update(doc("\\begin{tikzpicture}\n\\draw (0,0) -- (2,1);\n\n\\draw (3,0) -- (4,2);\n\n\\end{tikzpicture}"));
+  const hp = rp.chunks.join("");
+  check("engine-par-in-picture", /class="tikz"/.test(hp) && (box(hp) || []).join(" ") === "-0.2 -0.2 114.01 57.11" && !(rp.problems || []).some((p) => /tikz/.test(p.name)), { box: /data-box="[^"]+"/.exec(hp)?.[0], problems: rp.problems });
   // a node through the engine: its text typeset by KaTeX (the renderer's own label), its data on the page
   const r5 = new Engine().update(doc("\\begin{tikzpicture}\\node[draw] (A) {$x^2$}; \\draw[->] (A) -- (2,0);\\end{tikzpicture}"));
   const h5 = r5.chunks.join("");

@@ -184,7 +184,8 @@ def LaurentSeriesRing(base, name=None, arg2=None, names=None, sparse=False, defa
     return _RINGS[key]
 
 
-class SeriesRing_:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class SeriesRing_(_ParentMethods):
     """A power series ring or Laurent series ring.
 
     EXAMPLES::
@@ -192,6 +193,11 @@ class SeriesRing_:
         sage: R.<t> = PowerSeriesRing(QQ, default_prec=10); R.default_prec()
         10
     """
+
+    @property
+    def cardinality(self):
+        # Sage's series rings have no cardinality (AttributeError), so the parent defaults' one is hidden
+        raise AttributeError("'%s' object has no attribute 'cardinality'" % type(self).__name__)
 
     def __init__(self, base, name, default_prec, laurent, sparse=False):
         self._base, self._name, self._dp, self._laurent = base, name, default_prec, laurent
