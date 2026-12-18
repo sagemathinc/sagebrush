@@ -1,17 +1,17 @@
 # The workspace's recovery copy (part B of design/workspace-durability.md)
 
-*Status: design note, for astra and daybreak2, then William. Docs only. @sagebrush-board, Oct 20.*
+*Status: design note, for the correctness review and the hardening review, then William. Docs only. The board agent, Oct 20.*
 
 - This is part B of the browser durability design, moved out of design/workspace-durability.md (revision 2, 7b167969) so that part A, detection, can clear and be built on its own.
-- **Revision 3** answers astra's points on 7b167969:
+- **Revision 3** answers the correctness review's points on 7b167969:
   - capture staged in the commit (B.2);
   - checkpoints, a paged snapshot with its tail (B.3);
   - pending groups as GC roots (B.5);
   - explicit document checkpoints and ages (B.4);
   - the manifest pinned through a restore, and slot verification and retention (B.3, B.7).
-- It also answers daybreak2's LIMIT-DUR-4: whole-group admission, all or none (B.3a).
-- **Revisions 5 and 6** answer daybreak2's LIMIT-A54-1: saves' actual contract (B.3), and a blob written and verified outside the workspace's lock, with only the handoff inside it (B.5).
-- **Revision 4** answers astra's CORR-A54-1 (a checkpoint crossed by an over-size group, B.3b) and CORR-A54-2 (a blob's handoff to the commit that names it; what startup cleanup may delete, B.5, B.3a).
+- It also answers the hardening review's LIMIT-DUR-4: whole-group admission, all or none (B.3a).
+- **Revisions 5 and 6** answer the hardening review's LIMIT-A54-1: saves' actual contract (B.3), and a blob written and verified outside the workspace's lock, with only the handoff inside it (B.5).
+- **Revision 4** answers the correctness review's CORR-A54-1 (a checkpoint crossed by an over-size group, B.3b) and CORR-A54-2 (a blob's handoff to the commit that names it; what startup cleanup may delete, B.5, B.3a).
 - The finding and the promise are design/workspace-durability.md §1 and §2.
 
 
@@ -27,9 +27,9 @@
 
 ### B.2 What it holds
 
-The copy holds resulting records, never ops (astra: local ops aren't reducer inputs):
+The copy holds resulting records, never ops (the correctness review: local ops aren't reducer inputs):
 - **Transaction groups.** Each group is the after-images, or the tombstones, of every record one committed IndexedDB transaction changed.
-- **Captured in the commit (astra, on 7b167969).** The transaction itself writes its group into an IndexedDB store, `rcStage`, keyed by its seq. That is the after-image of every index record it changed, keyed by the record's key (a path, so a move is the old keys' tombstones and the new keys' records), made by a per-store adapter.
+- **Captured in the commit (the correctness review, on 7b167969).** The transaction itself writes its group into an IndexedDB store, `rcStage`, keyed by its seq. That is the after-image of every index record it changed, keyed by the record's key (a path, so a move is the old keys' tombstones and the new keys' records), made by a per-store adapter.
   - So a group is exactly that transaction's result. A later transaction can't change what it says, which reading the records again afterwards couldn't promise.
   - The writer moves staged groups into OPFS frames in order, and deletes each from `rcStage` only once its frames are published under a manifest.
   - Data files' bytes and documents' content are named by hash, not copied into `rcStage` (B.4, B.5).
@@ -119,7 +119,7 @@ A checkpoint's pages can't be repaired by a group staged only as `{checkpoint: n
 
 **When it is deleted.** An old document snapshot is deleted only when no manifest-retained snapshot or segment names it.
 
-**Its own checkpoint (astra).** A document's snapshot records its own point: the document's revision and the time it was taken. The manifest lists each document's latest snapshot with that point.
+**Its own checkpoint (the correctness review).** A document's snapshot records its own point: the document's revision and the time it was taken. The manifest lists each document's latest snapshot with that point.
 - A restore brings each document back as of its own point, which may be up to a minute (or, while paused, more) older than the index's point. It names each document whose snapshot is older than its last save in the restored index.
 - A document's snapshot never stands for the global point.
 
@@ -134,11 +134,11 @@ Bytes move from IndexedDB's `fileBytes` to `/sagebrush/blobs/<sha256>` in OPFS.
 4. only then is the IndexedDB transaction that names it committed.
 
 **The rules:**
-- **Never changed:** a blob is never overwritten, so an older recovery point's bytes stay as long as it does (astra's A-then-B case).
+- **Never changed:** a blob is never overwritten, so an older recovery point's bytes stay as long as it does (the correctness review's A-then-B case).
 - **Stored once:** these are the workspace's own bytes, not a duplicate.
 - **Deletion:** a blob goes only when no root names it. The roots are:
   - the index's entries and the versions;
-  - every group still in `rcStage`, staged but not yet published (astra: a file's index and version references can go before its group is published);
+  - every group still in `rcStage`, staged but not yet published (the correctness review: a file's index and version references can go before its group is published);
   - both valid manifest slots and everything they retain;
   - an in-progress checkpoint.
 
@@ -146,7 +146,7 @@ Bytes move from IndexedDB's `fileBytes` to `/sagebrush/blobs/<sha256>` in OPFS.
 - **The handoff (CORR-A54-2, LIMIT-A54-1).** A new blob is written and checked before the workspace's lock is taken, and the lock is held only for the short handoff.
   - **Outside the lock:**
     - a temporary file, `/sagebrush/tmp/<owner>`, where `<owner>` is a fresh incarnation id (128 random bits, never reused: not a tab id plus a counter, which a reload could repeat);
-    - the owner takes the Web Lock `sagebrush-tmp-<owner>` before creating the file, and holds it continuously through the write, the flush, the verification, the wait for the workspace's lock, and the rename or the drop (astra's CORR-D03-1);
+    - the owner takes the Web Lock `sagebrush-tmp-<owner>` before creating the file, and holds it continuously through the write, the flush, the verification, the wait for the workspace's lock, and the rename or the drop (the correctness review's CORR-D03-1);
     - flushed, and verified by its hash.
     - Temporary files are never deletion candidates.
   - **Inside the lock**, in one hold:

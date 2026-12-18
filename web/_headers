@@ -49,10 +49,13 @@
 /badge/*
   Cross-Origin-Resource-Policy: cross-origin
   Cache-Control: public, max-age=86400
-# File > Examples… shows an example's page in an <iframe sandbox>, an opaque origin: what that page loads from
-# here (KaTeX, the banner) is cross-origin to it, so needs CORP (all static, public)
+# File > Examples… shows an example's page in an <iframe sandbox>, an opaque origin, and the gallery's pages are
+# sandboxed by their own policy (web/csp-policy.mts examplesPolicy): what such a page loads from here (KaTeX, the
+# banner) is cross-origin to it, so needs CORP, and KaTeX's fonts, fetched with CORS from origin null, need
+# Access-Control-Allow-Origin (all static, public)
 /katex/*
   Cross-Origin-Resource-Policy: cross-origin
+  Access-Control-Allow-Origin: *
 /alpha-banner.js
   Cross-Origin-Resource-Policy: cross-origin
 /lib/*
