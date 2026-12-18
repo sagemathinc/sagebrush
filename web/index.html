@@ -4288,7 +4288,8 @@ function drawFileMenu() {
     keys: { newNotebook: "new", newBoard: "whiteboard", newLatex: "newlatex", newFolder: "newfolder", fromExample: "examples", open: "open", upload: "import", saveCopy: "duplicate", rename: "rename", print: "print", share: "share", delete: "delete" },
     // (the examples are the gallery's, which `sagebrush notebook`'s page doesn't carry: disabled there, saying where they are)
     disabled: { newFolder: none, fromExample: none || !!LOCAL, share: !!TAURI },
-    why: LOCAL || TAURI ? { ...(LOCAL ? { fromExample: "The examples are on sagebrush.space and in the Sagebrush app" } : {}), ...(TAURI ? { share: APP_SHARE_WHY } : {}) } : undefined,
+    // (both entries, From an example… and Examples…, show it: coming to this page, #18145)
+    why: LOCAL || TAURI ? { ...(LOCAL ? { fromExample: "The examples are coming to this page (#18145); meanwhile they are on sagebrush.space and in the Sagebrush app" } : {}), ...(TAURI ? { share: APP_SHARE_WHY } : {}) } : undefined,
     downloads: [
       { key: "ipynb", label: ".ipynb" },
       { key: "py", label: ".py" },
@@ -4747,7 +4748,7 @@ fileMenu.addEventListener("click", async (e) => {
     case "rename": nbName.focus(); nbName.select(); break;
     case "examples":
       // (the gallery's panel, the only list of examples; where this page can't reach it, said)
-      if (!(await openGallery(ws, (e) => openEntry(e), "notebook"))) announce(statusEl.textContent = cliPage ? "Examples are coming to this page (#18145)." : "The examples aren't available here.");
+      if (!(await openGallery(ws, (e) => openEntry(e), "notebook"))) announce(statusEl.textContent = "The examples aren't available here.");
       break;
     case "new": saveNow(); await openNew("Untitled", nb.mode, [""], true); cells()[0].ta.focus(); break;
     case "newlatex": if (ws) { saveNow(); await texNew(ws); } break;
@@ -6517,9 +6518,13 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
   // (the code page's hooks for the file panel and the preview first: on the LaTeX editor's page too, a code file opens
   //  on its own page (/?code=) as from a notebook, by this page's way out, which has the editor write its edit first)
   codeHooks((url, fromCodePage) => leaveTo(url, !fromCodePage));
-  if (latexHere && (await latexBoot(ws, texSandbox(), { share: texShare }))) return void dispatchEvent(new Event("sb-term-place"));
+  if (latexHere && (await latexBoot(ws, texSandbox(), { share: texShare, agent: agentHere }))) return void dispatchEvent(new Event("sb-term-place"));
   // (a .tex on the CLI's page: one line, until its server serves the editor's files (#18145))
-  if (cliPage && editorQ.has("tex")) { const d = document.createElement("p"); d.textContent = "The LaTeX editor is coming to this page (#18145)."; document.body.prepend(d); }
+  if (cliPage && editorQ.has("tex")) {
+    const d = document.createElement("p"), a = Object.assign(document.createElement("a"), { href: "https://github.com/sagemathinc/sagebrush/pull/18145", target: "_blank", rel: "noopener noreferrer", textContent: "#18145" });
+    d.append("The LaTeX editor is coming to this page (", a, ").");
+    document.body.prepend(d);
+  }
   // (a code or text file's own page, /?code=<fid> (1a): web/code/boot.ts; its hooks for the file browser and the preview either way)
   if (await codeBoot(ws, (e, how) => openEntry(e, how), agentHere && ws ? codeAgent(ws) : null, (url, fromCodePage) => leaveTo(url, !fromCodePage))) {
     codePageUp = true;

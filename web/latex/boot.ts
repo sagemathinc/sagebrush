@@ -103,7 +103,9 @@ export const TEX_SHARE_WHY = "Sharing isn't available here: upload this file, an
  * and kernel classes where it runs code in the runner (index.html's RUNNER), for the editor's Run; null elsewhere.
  * `opts.share`: the page's Share dialog for a .tex (File ▸ Share…); null where the page has no sharing at all; left
  * out, the item is disabled, as before. */
-export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | null = null, opts: { share?: TexShare | null } = {}) {
+// (opts.agent false: no Agent button or pairing, as the hosting notebook page has none: a phone app's, whose origin the
+//  pairing doesn't accept, or the CLI's page; index.html's agentHere)
+export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | null = null, opts: { share?: TexShare | null; agent?: boolean } = {}) {
   const p = new URLSearchParams(location.search), tex = p.get("tex");
   const el = (t: string, s = "") => { const e = document.createElement(t); e.textContent = s; return e; };
   // the file browser: a .tex row with a fid opens the editor; without one, its preview (which says why)
@@ -137,13 +139,13 @@ export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: u
   //  wins over the page's, so the editor's own test stays the editor's)
   const share = typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__ && "__sbTexShare" in g ? g.__sbTexShare : opts.share;
   // (?embed=1: the Agents page's pane, a frame of this site's own (the page's frame-ancestors 'self'): web/latex/page.ts's embed)
-  await mountTex(root, ws, tex, sandbox, share, p.get("embed") === "1" && parent !== window);
+  await mountTex(root, ws, tex, sandbox, share, p.get("embed") === "1" && parent !== window, opts.agent === false);
   return true;
 }
 
 /** The editor for file `fid` mounted in `root`, as /?tex=<fid> has it (latexBoot); the app's self-test mounts it the same
  * way (web/notebook/selftest-latex.js). In the desktop app (`desktop`): no Agent, as on its notebook page; Run runs in
  * the app's engine (`sandbox`, index.html texSandbox), and only without one says why it doesn't (`app`). */
-export async function mountTex(root: HTMLElement, ws: Workspace, fid: string, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | null, share: TexShare | null | undefined, embed = false) {
-  await (await import(PAGE)).mount(root, { ws, fid, back: () => leave("/"), sandbox, site: siteHref(""), ...(desktopApp() ? { desktop: true, ...(sandbox ? {} : { app: APP_NO_RUN }) } : {}), ...(embed ? { embed: true } : {}), fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null; save(): Promise<void> }) => texFileMenu(ws, menu, { ...o, fid, share }), markdown: commentMarkdown });
+export async function mountTex(root: HTMLElement, ws: Workspace, fid: string, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | null, share: TexShare | null | undefined, embed = false, noAgent = false) {
+  await (await import(PAGE)).mount(root, { ws, fid, back: () => leave("/"), sandbox, site: siteHref(""), ...(desktopApp() ? { desktop: true, ...(sandbox ? {} : { app: APP_NO_RUN }) } : {}), ...(embed ? { embed: true } : {}), ...(noAgent ? { noAgent: true } : {}), fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null; save(): Promise<void> }) => texFileMenu(ws, menu, { ...o, fid, share }), markdown: commentMarkdown });
 }
