@@ -167,6 +167,12 @@ class Axes3D(Axes):
 
     clear = cla
 
+    @property
+    def axison(self):
+        """False, as Matplotlib's: its Axes3D turns the 2-D axes off when made (its own panes and axes are
+        _axis3don), and set_axis_on/off, axis('on'/'off') and cla leave that so."""
+        return False
+
     def set_axis_off(self):
         """The panes, grid, axis lines, ticks and labels hidden (the surfaces and title still drawn), as
         Matplotlib's Axes3D.set_axis_off; axis('off') too."""

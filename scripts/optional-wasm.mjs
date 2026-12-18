@@ -20,10 +20,13 @@ export const SKIPPED = "skipped (track pin unpublished)";
 export const SKIPPED_PENDING = "skipped (new module's pin pending)";
 // Whether a fetch failed only because pending pins omit a module just added: wasm-fetch's one-line refusal, naming only
 // modules of MODULES, and nothing else
+// (the whole message, exactly as wasm-fetch.mjs words it: one line, no carriage return, nothing before or after)
+const PENDING = /^wasm-fetch: ([^\s,]+(?:, [^\s,]+)*) has no pin yet \(a module new in MODULES, pinned by master's pin commit after the merge\): build this commit's modules instead \(node scripts\/build-engine\.mjs\)$/;
 export function pinPending(error) {
-  const m = /^wasm-fetch: (\S+(?:, \S+)*) has no pin yet \(/.exec(String(error?.message ?? ""));
-  if (!m || String(error.message).includes("\n")) return false;
-  return m[1].split(", ").every((n) => MODULES.includes(n));
+  const message = String(error?.message ?? "");
+  if (/[\r\n]/.test(message)) return false;
+  const m = PENDING.exec(message);
+  return m !== null && m[1].split(", ").every((n) => MODULES.includes(n));
 }
 
 export async function optionalModules({ fetch = fetchModules, env = process.env, log = (line) => console.log(line) } = {}) {
