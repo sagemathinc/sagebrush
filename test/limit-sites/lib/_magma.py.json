@@ -742,5 +742,43 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "Loop snapshot bookkeeping limits the cached listings and records whole levels that fit. It refuses no input or operation."
+ },
+ "lib/_magma.py :: _zq_power :: allow = _COLLECT_MAX * _COLLECT_COST #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma.py :: _zq_power :: err = _memory_error(_memguard.memory_guard(what, need, allow, \"one collection\", fixed=_COLLECT_MAX == 10 ** 6)) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma.py :: _zq_power :: if d > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma.py :: _zq_power :: raise MagmaError(\"a polynomial of degree more than %d is not supported yet\" % _COLLECT_MAX, \"'%s'\" % op, True, pos) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory"
  }
 }

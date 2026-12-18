@@ -52,6 +52,12 @@ class _UserError(MagmaError):
     """Raised by Magma's `error` statement: reported without the source line."""
 
 
+class _UserErrorAt(MagmaError):
+    """A runtime error Magma reports as "User error: ..." (not "Runtime
+    error"), at its source line, as a collection literal with no valid
+    universe is: a file stops there, as at a runtime error."""
+
+
 _pos = [0, 0]
 
 
@@ -438,7 +444,8 @@ def _report(e, line, col):
         frames, body, lines = _frames(e)
         line, col = getattr(e, "pos", None) or body or (line, col)
         # Magma wraps the message at 80 columns, as it prints values
-        text = "Runtime error%s: %s" % (" in " + where if where else "", msg)
+        text = ("User error: %s" % msg if isinstance(e, _UserErrorAt)
+                else "Runtime error%s: %s" % (" in " + where if where else "", msg))
         _sys.stdout.write("%s%s\n%s" % (_where(line, col, _frames_text(frames), lines if frames else None), _wrap(text, 0, 0), blank))
     if _src[2] != "session":
         raise SystemExit(1)
@@ -1395,9 +1402,30 @@ def _cyc_items(items, where):
     return _nf_items(items, c.parent(), "seq")
 
 
+def _no_common_universe(items, kind):
+    """Magma refuses a collection literal (or comprehension) written without
+    a universe whose elements have none in common (#2961): strings,
+    categories, booleans and sequences (ranges among them) coerce into
+    nothing else, so one of them beside an element of another kind has no
+    universe ([3, "4"], [3, true], [3, [4]], [3, [4..5]], ["a", Type(3)])."""
+    seen = None
+    for x in items:
+        if x is _UNDEF:
+            continue
+        # (a range is a sequence of integers, SeqEnum[RngIntElt] as Magma has it; a category, Type(3), is no
+        # string, though Sagebrush keeps its name as one)
+        f = ("str" if type(x) is str else "cat" if isinstance(x, _Cat) else "bool" if isinstance(x, bool)
+             else "seq" if isinstance(x, (MSeq, MRange)) else "other")
+        if seen is None:
+            seen = f
+        elif f != seen:
+            raise _UserErrorAt("Could not find a valid universe for the %s" % kind)
+
+
 def _seq(items, universe=None):
     items = list(items)
     if universe is None:
+        _no_common_universe(items, "sequence")
         items = _cyc_items(items, "[ ... ]")
     if universe is None and any(isinstance(x, _MResElt) for x in items):
         items = _res_items(items, None, "seq")
@@ -1440,6 +1468,7 @@ def _set_universe(items):
 def _set(items, universe=None, derived=False):
     items = list(items)
     if universe is None:
+        _no_common_universe(items, "set")
         items = _zq_items(_cyc_items(items, "{ ... }"), "{ ... }")
     items = _into_universe(list(items), universe, "set")
     inf = _infer_from(items) if universe is None else None
@@ -1454,6 +1483,7 @@ def _set(items, universe=None, derived=False):
 def _iset(items, universe=None, derived=False):
     items = list(items)
     if universe is None:
+        _no_common_universe(items, "indexed set")
         items = _zq_items(_cyc_items(items, "{@ ... @}"), "{@ ... @}")
     items = _into_universe(list(items), universe, "indexed")
     inf = _infer_from(items) if universe is None else None
@@ -1468,6 +1498,7 @@ def _iset(items, universe=None, derived=False):
 def _mset(items, universe=None, derived=False):
     items = list(items)
     if universe is None:
+        _no_common_universe(items, "multiset")
         items = _zq_items(_cyc_items(items, "{* ... *}"), "{* ... *}")
     items = _into_universe(list(items), universe, "multi")
     inf = _infer_from(items) if universe is None else None
@@ -4212,7 +4243,57 @@ def _pow(a, b, pos=None, op="^"):
         if a._base is _sa.ZZ:
             r = _MMatrix(_sa.ZZ, [[int(x) for x in row] for row in r._rows], r.ncols())
         return _mod_result(r, "^", a, b)
+    if _zq_poly(a) and _int(b) and b >= 2:
+        return _zq_power(a, b, op, pos)
+    if _zq_poly(a) and _int(b) and b == 1:
+        return a  # (no work: f^1 of a large constant would otherwise go through the engine's scaling)
     return _mod_result(a ** b, "^", a, b)
+
+
+def _zq_power(f, e, op, pos):
+    """Admit f^e over the integers or rationals before the first square."""
+    if not f._c:
+        return f
+    d = f.degree() * e
+    if d > _COLLECT_MAX:
+        raise MagmaError("a polynomial of degree more than %d is not supported yet" % _COLLECT_MAX, "'%s'" % op, True, pos)
+
+    # Bound the coefficients of L*f, L the lcm of the denominators, without
+    # making them: n/d becomes n*(L/d), of at most bits(n) + bits(L) bits.
+    # Each result numerator is a sum of at most terms**e products, and the
+    # common denominator divides L**e.
+    terms, nbits, L = 0, 0, 1
+    for c in f._c:
+        if c:
+            terms += 1
+            nbits = max(nbits, abs(c.numerator).bit_length())
+            q = c.denominator
+            if L % q:
+                L = L // _math.gcd(L, q) * q
+    if L > 1:  # With integral coefficients, clearing costs no extra bits.
+        nbits += L.bit_length()
+    bits = e * (nbits + (terms - 1).bit_length() + 1)
+    if terms == 1 and f._c[-1] in (1, -1):
+        bits = 1  # +/- x^k stays a signed unit times a power of x
+
+    # The dense list and its integers live on the host heap. Allow for
+    # intermediate squares, hex transfers and engine workspace too. On
+    # Node 24 (256 MiB heap), (x+1)^2048 peaked 41 MiB above load for
+    # 1.5 MiB of bounded coefficients (27x), ^4095 about 49 MiB for 6.
+    need = 32 * (d + 1) * (8 + (bits + 7) // 8)
+    allow = _COLLECT_MAX * _COLLECT_COST
+    what = "A polynomial power of degree %d" % d
+    if need > allow:
+        import _capacity
+        err = _memory_error(_memguard.memory_guard(what, need, allow, "one collection", fixed=_COLLECT_MAX == 10 ** 6))
+        err.capacity = _capacity.capacity()
+        raise err
+    if need >= _HEAP_CHECK_BYTES:
+        _heap_admit(need, what)
+    if terms == 1:
+        # No convolution (or final unused square) even for a large constant.
+        return f._make([0] * d + [f._c[-1] ** e])
+    return f ** e
 
 
 def _rat_pow(a, b, op, pos):
@@ -8977,6 +9058,12 @@ def _ffpoly_check(op, a, b, pos):
                 raise MagmaError("Bad argument types\nArgument types given: RngUPolElt[FldFin], RngUPolElt[FldFin]", "'%s'" % o, True, pos)
             raise _bad_types(op, (a, b), pos)
         if _int(y):
+            if y < 0 and op == "^:=" and x.p.degree() != 0:
+                # (f ^:= -1 asks for an inverse, which a polynomial of
+                # positive degree (or 0) doesn't have: Magma's words there
+                # differ from f^-1's, #2961; a nonzero constant's stay
+                # f^-1's below)
+                raise MagmaError("Argument 1 is not invertible", "'^:='", True, pos)
             if y < 0:
                 raise MagmaError("Argument 2 (%d) should be >= 0" % y, "'%s'" % o, True, pos)
             return
@@ -9684,7 +9771,10 @@ def _lcm(name, args):
         args = tuple(args[0])
     if any(isinstance(a, _MFFPoly) for a in args):
         return _ffp_gcd(args, lcm=True, name=name)
-    if not all(_int(a) or isinstance(a, _sp.Polynomial) for a in args):
+    # (a rational beside a polynomial over the rationals is the ring's
+    # constant: LCM(z, 1/2) is z, as Magma's, #2961)
+    qx = any(isinstance(a, _sp.Polynomial) and a.parent().base_ring() == _sp.QQ for a in args)
+    if not all(_int(a) or isinstance(a, _sp.Polynomial) or (qx and isinstance(a, (_Fraction, _sa.Rational))) for a in args):
         raise _bad_types(name, given)
     if any(isinstance(a, _sp.Polynomial) for a in args):
         args = _zq_lift(_zq_items(list(args), "'%s'" % name))  # (Z[x]'s with Q[x]'s: in Q[x])

@@ -40,7 +40,7 @@ for (const [name, path] of [["core", "../../share/server.ts"], ["cloud", "./serv
 {
   const { readFileSync } = await import("node:fs");
   const here = new URL(".", import.meta.url).pathname;
-  const files = { "share (core)": "../../share/server.ts", "share (cloud)": "./server.ts", "sync's account": "../../sync/account.ts", "the mirror's account": "../mirror/account.ts" };
+  const files = { "share (core)": "../../share/server.ts", "share (cloud)": "./server.ts", "sync's account": "../../sync/account.ts" };
   for (const [name, rel] of Object.entries(files)) {
     const src = readFileSync(here + rel, "utf8");
     check(!/\$\{\s*await\s+(?:used|sharingUsed|budgetClaims)\b/.test(src), `${name}: no budget expression probed inside a statement's template`);

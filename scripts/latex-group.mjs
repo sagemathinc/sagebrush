@@ -140,7 +140,9 @@ export const LATEX_LAZY_CAPS = {
   // (71,819 / 24,544: Dec 4 2026, board pictures as workspace files (#1964) merged with master f3dfe3e5: the board-pictures
   //  helpers the agent pairing's copy carries; measured on a fresh build of the merge with bun 1.4.4 and node 24.21.0:
   //  71,755 / 24,480, + 64)
-  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 71819, gzip: 24544 },
+  // (71,996 / 24,544: Dec 16 2026, #16907 the Agents page's composer and steering in agent-chat: CI's 71,932 / 24,527 on
+  //  train auto-1216-0909, + 64; was 71,819 / 24,544)
+  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 71996, gzip: 24544 },
   // (the agent tools' work: web/latex/tools.ts, latex_check's report and latex_render's pictures, on an agent's first call)
   // (16,546 / 6,950: Nov 11 2026: latex_build's own code (build.ts, the
   //  engine driven from a snapshot, and the pages' fit) here, out of the eager group, its shared rules handed in by the
@@ -157,7 +159,15 @@ export const LATEX_LAZY_CAPS = {
   //  17,954 / 7,482 measured over master 0f42e0b8 with it, + 64)
   // (18,228 / 7,640: Dec 4 2026, both messages, "cites" and "lengthexpr": 18,164 / 7,576 measured on the merge with
   //  master 20fa7425, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18228, gzip: 7640 },
+  // (18,359 / 7,685: Dec 10 2026, latex_check's message for a control sequence KaTeX doesn't know in math ("mathcommand",
+  //  #5907): 18,295 / 7,621 measured over master 40059c08's 18,171 / 7,582, + 64)
+  // (18,365 / 7,690: Dec 15 2026, that change merged with master after #5734: 18,301 / 7,626 measured on the shipped
+  //  build, + 64)
+  // (18,552 / 7,734: Dec 13 2026, the TeX Live class names check.ts warns against (#10220): 18,488 / 7,670 measured,
+  //  + 64)
+  // (18,682 / 7,776: Dec 16 2026, the TeX Live class names check merged with master after #5907 and #5734: 18,618 / 7,712
+  //  measured on the shipped build, + 64)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18682, gzip: 7776 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';

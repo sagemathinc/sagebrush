@@ -2,7 +2,8 @@
 # closed at the statement, as CPython's dropped temporary is; python3 and Sagebrush
 # print the same lines (test/file-once.test.ts).  Held files and the
 # same-path cases: a held file's data is visible at its close, as CPython's
-# buffer is.  (plan-pyjs-file-visibility r5 to r7)
+# buffer is, or at the next open() of its path (a dropped file's, as CPython's
+# reference counting closes it).  (plan-pyjs-file-visibility r5 to r7)
 import os, tempfile
 
 d = tempfile.mkdtemp()
@@ -67,8 +68,10 @@ print("12 then imported:", fvmod.VALUE)
 p = P("a"); open(p, "w").close()
 g = open(p, "a"); g.write("A"); open(p, "a").write("B"); g.close()
 print("13 held appender, temporary append, close:", repr(open(p).read()))
-p = P("r"); h = open(p, "w"); h.write("x"); print("14 held writer, then read:", repr(open(p).read())); h.close()
+p = P("r"); h = open(p, "w"); h.write("x"); h.close()
 print("14b after close:", repr(open(p).read()))
+# (a held writer read back before its close: Sagebrush writes it at the open, as it does a dropped file's; the
+# divergence test in test/file-once.test.ts)
 p = P("o2"); f = open(p, "w"); f.write("AAAA"); open(p, "w").write("B"); f.close()
 print("15 held 'AAAA', temporary 'B', close:", repr(open(p).read()))
 with open(P("wb"), "w") as f:
