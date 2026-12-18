@@ -60,3 +60,19 @@ for bad in [(3, 0), (0, 5), (1.5, 0)]:
 H = matrix(GF(1000003), 2, 2, [1, -1, 999999999, 5])
 print(H, H.det(), H.rank())
 print(matrix(F, 0, 3, []), matrix(F, 2, 0, []), matrix(F, 0, 3, []).rank())
+# a value whose conversion reads the matrix, assigned into it
+A2 = matrix(F, 2, 2, [1, 2, 3, 4])
+class RowSum:
+    def __int__(self):
+        return int(sum(A2.row(0)))
+    def _integer_(self, ring):
+        return ring(int(self))
+A2[1, 1] = RowSum()
+print(A2[1, 1], A2.list())
+# the type, copies and pickling of a packed matrix
+import pickle
+A3 = matrix(F, 2, 2, [1, 2, 3, 4])
+print(type(A3) is type(copy(A3)), type(A3) is type(matrix(F, [[F(1)]])), pickle.loads(pickle.dumps(A3)) == A3)
+print(pickle.loads(pickle.dumps(A3.echelon_form())) == A3.echelon_form(), A3.nrows(), A3[1, 0])
+# a huge composite modulus: built as before, without testing its primality
+print(matrix(Zmod(2^16384 + 1), 1, 1, [1])[0, 0], matrix(Zmod(2^16384 + 1), 1, 1, [1]).nrows())

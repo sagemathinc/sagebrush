@@ -94,3 +94,7 @@ TypeError index must be an integer
 [      1 1000002]
 [ 997002       5] 997007 2
 [] [] 0
+3 [1, 2, 3, 3]
+True True True
+True 2 3
+1 1
