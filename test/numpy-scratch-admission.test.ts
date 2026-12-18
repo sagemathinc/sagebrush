@@ -63,6 +63,8 @@ test("each widening operation is refused one byte under the typed buffers it all
       "BT = np.ones((5, 6, 1, 1)).swapaxes(0, 1); ONE = np.ones((1, 1)); CBT = (np.ones((5, 6, 2, 2)) + 1j).swapaxes(0, 1); CTWO = np.ones((2, 2), complex)",
       // (upper_inverse, Rill's chol2inv: a contiguous U and a transposed view of one, which view() copies)
       "UT = rng.standard_normal((70, 70)) + 70 * np.eye(70); UTV = UT.T.copy().T",
+      // (np.interp's witness in the Codex review of #9994: eight values on eight knots, so the slopes are precomputed)
+      "IX = np.arange(8.); IF = 2 * IX; IC = IF + 1j * IF",
     ].join("\n"),
   });
   const main = Obj.getattr(require("../src/runtime").R.importModule("__main__"), "__dict__");
@@ -113,6 +115,8 @@ test("each widening operation is refused one byte under the typed buffers it all
     ["svd tall", () => call("L", "svd", [g("TALL"), false, true])],
     ["svd tall full", () => call("L", "svd", [g("TALL"), true, true])],
     ["svd wide full", () => call("L", "svd", [g("WIDE"), true, true])],
+    ["interp, the output and slopes", () => call("N", "interp_f64", [g("IX"), g("IX"), g("IF"), null, null])],
+    ["interp complex, the output and slopes", () => call("N", "interp_c128", [g("IX"), g("IX"), g("IC"), null, null, null, null])],
   ];
   const saved = { ...np.ARRAY_LIMITS };
   try {

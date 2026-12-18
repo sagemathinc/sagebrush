@@ -98,7 +98,10 @@ try {
   const page = readFileSync(join(web, "index.html"), "utf8");
   const recompute = page.slice(page.indexOf("async function recompute("), page.indexOf("async function recompute(") + 1200);
   check(/restartFallbacks\(nb\.kernel\)/.test(recompute) && /restartFallbacks\(kernel\)/.test(recompute), "the page: a recomputed version restarts the fallback runtimes of the notebook's interpreter (a remote one too) and the page's", recompute.slice(0, 300));
-  check(/const makeFallback = \(\) => new FallbackKernel\(/.test(page) && /routeFallback\(k, makeFallback\)/.test(page), "the page: every interpreter given to the notebook is routed, each with a new fallback kernel");
+  const router = readFileSync(join(here, "fallback-kernel.js"), "utf8");
+  check(/nb\.setKernel = \(k, o\) => set\.call\(nb, routeNotebookKernel\(k, kernel, fallbackStores\), o\)/.test(page) &&
+    /routeFallback\(inner, \(\) => new FallbackKernel\(\{ files \}\)\)/.test(router),
+    "the page: each interpreter gets its own fallback kernel with the notebook's file store");
   check((page.match(/o\.kernel\.close\(\);\s*restartFallbacks\(o\.kernel\)/g) ?? []).length === 2, "the page: an interpreter closed (evicted, or all at once) ends its fallback runtimes too");
   check(/if \(isFallbackMode\(m\) \|\| FALLBACK_ON\) offerFallbacks\(\);\s*else for \(const o of \[\.\.\.modeEl\.options\]\) if \(isFallbackMode\(o\.value\)\) o\.remove\(\);/.test(page), "the page: with the flag off, the options leave every notebook not using one");
 } catch (e) {
