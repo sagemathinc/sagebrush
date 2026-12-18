@@ -529,7 +529,12 @@ class NumberField_absolute:
             sage: x = polygen(QQ, 'x')
             sage: NumberField(x^2 - 5, 'a').discriminant(), NumberField(x^3 - 2, 'a').discriminant()
             (5, -108)
+            sage: CyclotomicField(12).discriminant(), CyclotomicField(9).discriminant()
+            (144, -19683)
         """
+        n = getattr(self, "_cyclotomic_order", None)
+        if n is not None and n >= 1:
+            return _cyclotomic_disc(n)
         return self._nfdata()["disc"]
 
     disc = discriminant
@@ -2122,11 +2127,41 @@ def CyclotomicField(n, name="zeta", names=None):
         sage: z^5, K.degree(), K.discriminant()
         (1, 4, 125)
     """
+    # (Sage's conversion: a TypeError for an order that is not an integer, as 7/2 or 3.5; and its
+    # refusal of a negative one; Sage's order 0, its universal cyclotomic field, is not this field)
+    n = int(_sa().ZZ(n))
+    if n < 0:
+        raise ValueError("n (=%s) must be a positive integer" % n)
     if names is not None:
         name = names[0] if isinstance(names, (list, tuple)) else names
     K = NumberField_absolute(_cyclotomic(int(n)), str(name) + ("%d" % n if name == "zeta" else ""))
     K._cyclotomic_order = int(n)
     return _unique(K)
+
+
+def _cyclotomic_disc(n):
+    """The discriminant of Q(zeta_n), by its closed form: for m = n (or n/2 when n is 2 mod 4,
+    the same field) and phi = phi(m), (-1)^(phi/2) * m^phi / prod_{p | m} p^(phi/(p-1));
+    1 when phi is 1 (Washington, Introduction to Cyclotomic Fields, Proposition 2.7)."""
+    m = n // 2 if n % 4 == 2 else n
+    ps, k, p = [], m, 2
+    while p * p <= k:
+        if k % p == 0:
+            ps.append(p)
+            while k % p == 0:
+                k //= p
+        p += 1
+    if k > 1:
+        ps.append(k)
+    phi = m
+    for p in ps:
+        phi = phi // p * (p - 1)
+    if phi == 1:
+        return 1
+    d = m ** phi
+    for p in ps:
+        d //= p ** (phi // (p - 1))
+    return -d if (phi // 2) % 2 else d
 
 
 def _cyclotomic(n):
