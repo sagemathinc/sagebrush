@@ -1,0 +1,59 @@
+diff-poly	5*x^4 + 6*x
+diff-higher	-cos(x)
+diff-chain	2*x*cos(x^2)
+diff-product-quotient	(x*e^x + e^x, 1/(x + 1) - x/(x + 1)^2)
+diff-partial	6*x*y^2
+diff-implicit-function	2*x*D[0](f)(x^2)
+derivative-method	6*x
+gradient	(x, y) |--> (2*x*y, x^2 + 3*y^2)
+hessian	[(x, y) |--> 2*y (x, y) |--> 2*x]\n[(x, y) |--> 2*x (x, y) |--> 6*y]
+jacobian	[y x]\n[1 1]
+diff-abs	1/2*(x + conjugate(x))/abs(x)
+integrate-poly	1/4*x^4 + x^2
+integrate-definite	9
+integrate-trig	1/2*x - 1/4*sin(2*x)
+integrate-exp	(x - 1)*e^x
+integrate-rational	arctan(x)
+integrate-partial-fractions	-1/2*log(x + 1) + 1/2*log(x - 1)
+integrate-log	x*log(x) - x
+integrate-improper	1
+integrate-gaussian	sqrt(pi)
+integrate-divergent	!ValueError
+integrate-sqrt	1/2*pi
+integrate-substitution	sin(x^2)
+integrate-by-parts	-(x^2 - 2)*cos(x) + 2*x*sin(x)
+integrate-numerical	0.6593299064355119
+integrate-numerical-n	0.746824132812427
+integrate-double	1/8
+integrate-symbolic-bounds	1/2*a^2
+integrate-assume-needed	!ValueError
+limit-basic	1
+limit-infinity	e
+limit-rational-infinity	2
+limit-one-sided	(+Infinity, -Infinity)
+limit-two-sided-und	Infinity
+limit-oscillating	ind
+limit-exp-log	0
+limit-lhopital	1/2
+limit-sequence	e^2
+taylor-sin	-1/5040*x^7 + 1/120*x^5 - 1/6*x^3 + x
+taylor-at-point	-1/4*(x - 1)^4 + 1/3*(x - 1)^3 - 1/2*(x - 1)^2 + x - 1
+taylor-multivar	1/2*x^2 + x*y + 1/2*y^2 + x + y + 1
+series-method	1 + 1*x + 1*x^2 + 1*x^3 + 1*x^4 + Order(x^5)
+series-laurent	1*x^(-1) + 1/6*x + 7/360*x^3 + Order(x^4)
+series-truncate	1/6*x^3 + 1/2*x^2 + x + 1
+sum-finite	5050
+sum-closed-form	1/4*(m + 1)^2*m^2
+sum-basel	1/6*pi^2
+sum-divergent	!ValueError
+desolve-first-order	_C*e^x
+desolve-ivp	(x*e^x - e^x + 2)*e^(-x)
+desolve-second-order	_K2*cos(x) + _K1*sin(x)
+desolve-rk4	5
+laplace	2/(s^3 + 3*s^2 + 3*s + 1)
+inverse-laplace	sin(t)
+critical-points	[x == -1, x == 1]
+find-local-minimum	(-1.0, 1.0)
+minimize-scalar	0.0
+curl-divergence	(x + y + z, (-y, -z, -x))
+arc-length	1/2*sqrt(5) + 1/4*arcsinh(2)

@@ -1801,9 +1801,24 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
             e += 1
         else:
             break
-    m = int(m)
+    return _simplest_dyadic(int(-m if neg else m), e, p, rnd, lit, conversion=True)
+
+
+def _simplest_dyadic(m, e, p, rnd, lit, conversion=False):
+    """Search the rounding interval of m * 2^e, m a nonzero p-bit significand."""
+    neg = m < 0
+    m = abs(m)
     ulp = QQ(2) ** e
+    A = m * ulp
     below = ulp / 2 if m == 2 ** (p - 1) else ulp  # the gap under A
+    # Sage 10.10 includes the ends when the lower signed midpoint
+    # rounds back to x. At one bit this holds only for positive x.
+    # (closed when the p-bit mantissa is even. Some literals of 16 to 18
+    # digits differ from Sage under this rule, QQ(5000000000000000.1)
+    # among them; a half-open variant fixed those and broke ordinary
+    # ones, QQ(89.99999999999999) (Codex's final round on #12814), so
+    # those stay a backlog item)
+    closed = m % 2 == 0 if p > 1 else not neg
     if lit is not None:
         # A decimal literal not yet used in arithmetic (QQ(1e-20)), as Sage
         # converts one (found by experiment, not from its source): the
@@ -1818,14 +1833,18 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
         except (ValueError, ZeroDivisionError):
             D = None
         if D:
-            A = _round_to_bits(D, p + 1)
+            centre = _round_to_bits(D, p + 1)
+            if centre != A:
+                # A shift upward in signed order puts the lower endpoint
+                # at x itself, a shift downward at its neighbour.
+                closed = (centre > A) != neg
+                if not conversion:
+                    # The shifted centre is halfway to one neighbour.
+                    # Use that side's spacing at both ends, even at a
+                    # power of two. Leave QQ conversion unchanged.
+                    below = ulp = below if centre < A else ulp
+            A = centre
     if rnd == "RNDN":
-        # (closed when the p-bit mantissa is even. Some literals of 16 to 18
-        # digits differ from Sage under this rule, QQ(5000000000000000.1)
-        # among them; a half-open variant fixed those and broke ordinary
-        # ones, QQ(89.99999999999999) (Codex's final round on #12814), so
-        # those stay a backlog item)
-        closed = m % 2 == 0
         r = _simplest_in(A - below / 2, A + ulp / 2, closed, closed)
     elif rnd == "RNDZ" or (rnd == "RNDD" and not neg) or (rnd == "RNDU" and neg):
         # toward zero in magnitude: [A, A + ulp)
@@ -2339,8 +2358,9 @@ def is_prime(n, proof=None):
     """Whether n is prime: proven below 3.3e24 (Miller-Rabin to the first 13
     prime bases is deterministic there), by BPSW above (no counterexample is
     known, but it is not a proof).  "Composite" is always proven.  With
-    proof=True, a prime above 3.3e24 is NotImplementedError: no primality
-    proof (ECPP, APR-CL) is implemented yet.
+    proof=True, a prime above 3.3e24 is proved by Pocklington's criterion
+    when n - 1 factors far enough (_pocklington); otherwise it is
+    NotImplementedError (no ECPP or APR-CL yet).
 
     EXAMPLES::
 
@@ -2350,15 +2370,39 @@ def is_prime(n, proof=None):
         [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
         sage: ZZ(2^61 - 1).is_prime(proof=True), ZZ(2^127 - 3).is_prime(proof=True)
         (True, False)
-        sage: factor(QQ(2^127 - 1)/2, proof=True)  # sagebrush only
+        sage: ZZ(2^89 - 1).is_prime(proof=True), ZZ(2^127 - 1).is_prime(proof=True)
+        (True, True)
+        sage: factor(QQ(2^127 - 1)/2, proof=True)
+        2^-1 * 170141183460469231731687303715884105727
+        sage: ZZ(2722258935367507707706996859454145693607).is_prime(proof=True)  # 2 q + 1, q a 131-bit prime proved in turn
+        True
+        sage: ZZ(46111359278910368495062042946635121401).is_prime(proof=True)  # no witness needed for 2: (n - 1)/8 is enough
+        True
+        sage: import sage_all  # sagebrush only
+        sage: n = 1296005097246682578520326409  # a Carmichael number (6k+1)(12k+1)(18k+1), k = 100000131
+        sage: sage_all._pocklington(n) is None  # sagebrush only: its n - 1 factors in full, no a passes the gcd condition
+        True
+        sage: from decimal import Decimal
+        sage: is_prime(Decimal("618970019642690137449562111.5"))
         Traceback (most recent call last):
         ...
-        NotImplementedError: a primality proof above 3.3e24 is not implemented: n passes BPSW, which is not a proof (call is_prime with proof=False)
-        sage: ZZ(2^127 - 1).is_prime(proof=True)  # sagebrush only
+        TypeError: unable to coerce <class 'decimal.Decimal'> to an integer
+        sage: class Measurement(Decimal): pass
+        sage: is_prime(Measurement("618970019642690137449562111.5"), proof=True)
         Traceback (most recent call last):
         ...
-        NotImplementedError: a primality proof above 3.3e24 is not implemented: n passes BPSW, which is not a proof (call is_prime with proof=False)
+        TypeError: unable to coerce <class 'decimal.Decimal'> to an integer
+        sage: n = 174 * next_prime(2^100) * next_prime(2^101) + 1; is_prime(n)
+        True
+        sage: is_prime(n, proof=True)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does not factor far enough here, or no witness was found, for Pocklington's criterion (call is_prime with proof=False)
     """
+    if any(c.__name__ == "Decimal" and c.__module__ in ("decimal", "_decimal", "_pydecimal") for c in type(n).__mro__):
+        # (Sage's: a Decimal, or an instance of a subclass, is no integer,
+        # integral or not; int() would truncate one)
+        raise TypeError("unable to coerce <class 'decimal.Decimal'> to an integer")
     if isinstance(n, _Fraction):
         import warnings
         warnings.warn("Testing primality in Rational Field, which is a field, hence the result will always be False. To test whether n is a prime integer, use is_prime(ZZ(n)) or ZZ(n).is_prime(). Using n.is_prime() instead will silence this warning.", UserWarning)
@@ -2386,8 +2430,75 @@ def is_prime(n, proof=None):
     if not (_sprp(n, 2) and _lucas_prp(n)):
         return False
     if proof:
-        raise NotImplementedError("a primality proof above 3.3e24 is not implemented: n passes BPSW, which is not a proof (call is_prime with proof=False)")
+        r = _pocklington(n)
+        if r is None:
+            raise NotImplementedError("a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does "
+                                      "not factor far enough here, or no witness was found, for Pocklington's criterion (call is_prime with proof=False)")
+        return r
     return True
+
+
+# (the cofactor of n - 1, past the primes below 2^16, that _pocklington factors in full: 192 bits take about a second)
+_POCKLINGTON_FACTOR_BITS = 192
+
+
+def _pocklington(n):
+    """A primality proof of n (above 3.3e24, passing BPSW) by Pocklington's
+    criterion (H. C. Pocklington, 1914; Brillhart, Lehmer
+    and Selfridge, Math. Comp. 29 (1975) 620-647, Theorem 4): if F divides
+    n - 1, F^2 > n, and for each prime q dividing F some a has a^(n-1) = 1 and
+    gcd(a^((n-1)/q) - 1, n) = 1 (mod n), then n is prime.  F is n - 1's part
+    over the primes below 2^16, times its cofactor's prime factors when the
+    cofactor has at most _POCKLINGTON_FACTOR_BITS bits (or is a probable
+    prime), each of them proved in turn; the criterion is applied to the part
+    of F whose primes have a witness among the primes below 100, largest
+    first.  True: proved prime; False: a witness a^(n-1) != 1 shows n
+    composite; None: n - 1 did not factor far enough, or no witnesses were
+    found for enough of it."""
+    m = n - 1
+    # (F's primes, each with its exponent in F)
+    F, R, qs = 1, m, {}
+    for p in prime_range(1 << 16):
+        if R % p == 0:
+            e = 0
+            while R % p == 0:
+                R //= p
+                e += 1
+            qs[p] = e
+            F *= p ** e
+    if R > 1 and F * F <= n:
+        if R.bit_length() <= _POCKLINGTON_FACTOR_BITS:
+            parts = [int(q) for q, _ in factor(R, proof=False)]
+        else:
+            parts = [R] if is_prime(R, proof=False) else []
+        for q in parts:
+            try:
+                proved = is_prime(q, proof=True)
+            except NotImplementedError:
+                proved = False
+            if proved:
+                # (the exponent by division, not as the factorization reports it)
+                e = 0
+                while R % q == 0:
+                    R //= q
+                    e += 1
+                qs[q] = e
+                F *= q ** e
+    if F * F <= n:
+        return None
+    # (a witness for each prime of F, largest first; only the primes whose
+    # witnesses were found count, and enough of them for G^2 > n prove n)
+    G = 1
+    for q in sorted(qs, reverse=True):
+        for a in _SMALL:
+            if pow(a, m, n) != 1:
+                return False
+            if _math.gcd(pow(a, m // q, n) - 1, n) == 1:
+                G *= q ** qs[q]
+                break
+        if G * G > n:
+            return True
+    return None
 
 
 def next_prime(n, proof=None):
