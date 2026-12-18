@@ -31,13 +31,16 @@ function fileLine(a: Artifact, o: TranscriptOptions): string {
 
 /** What the person wrote, as Markdown. */
 export function userMarkdown(e: UserEntry): string {
+  if (e.marker) return `--- ${e.text.trim()} ---`;
   const tag = e.mode === "note" ? " (a note, not sent to the agent)" : e.mode === "queued" ? " (queued)" : "";
   return `**You${tag}:**\n\n${e.text.trim()}`;
 }
 
 /** One turn of the agent's, as Markdown: its messages, a line per tool call and per file, a line per prompt. */
 export function turnMarkdown(thread: Thread, turn: Turn, o: TranscriptOptions): string {
-  const blocks: string[] = [`**${o.agent}:**`];
+  // (each turn under the agent that answered it: a chat can switch agents part way)
+  //  (an agent in the browser's Linux is named as the chat view names it: "Claude", not "Claude in browser")
+  const blocks: string[] = [`**${(turn.agent ?? o.agent).replace(/ in browser$/, "")}:**`];
   // (list lines next to each other are one list)
   const push = (s: string) => {
     const last = blocks[blocks.length - 1];
@@ -53,6 +56,10 @@ export function turnMarkdown(thread: Thread, turn: Turn, o: TranscriptOptions): 
     } else if (p.kind === "artifact") {
       const a = thread.artifacts.find((x) => x.id === p.id);
       if (a) push(fileLine(a, o));
+    } else if (p.kind === "steer") {
+      // (the person's steer, in its place in the turn)
+      const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id);
+      if (u) blocks.push(userMarkdown(u).replace(/^\*\*You:\*\*/, "**You (steering):**"));
     } else if (p.kind === "attention") {
       const a = own(turn.attention, p.id);
       if (a) push(`- asked: ${oneLine(a.title)} (${a.state === "approved" ? "allowed" : a.state === "denied" ? "denied" : "no answer"})`);
@@ -62,8 +69,20 @@ export function turnMarkdown(thread: Thread, turn: Turn, o: TranscriptOptions): 
   return blocks.join("\n\n");
 }
 
+/** What a new agent is given when the person switches a chat to it (C7): the conversation the old agent had, as
+ *  Markdown: only what came after the last Clear, without notes (never sent), lines across the chat (markers), or
+ *  messages still waiting in the queue (they go to the new agent themselves). */
+export function handoffMarkdown(thread: Thread, o: TranscriptOptions): string {
+  const cleared = thread.entries.map((e) => e.kind === "user" && e.marker === "context-cleared").lastIndexOf(true);
+  const entries = thread.entries.slice(cleared + 1).filter((e) => !(e.kind === "user" && (e.marker || e.mode === "note" || e.mode === "queued")));
+  // (under a plain heading: the chat's title can be a note's first line, or a message from before the Clear)
+  return threadMarkdown({ ...thread, title: "Conversation so far", entries }, o);
+}
+
 /** The whole chat, as Markdown: its title, then each entry in order. */
 export function threadMarkdown(thread: Thread, o: TranscriptOptions): string {
-  const entries = thread.entries.map((e) => (e.kind === "user" ? userMarkdown(e) : turnMarkdown(thread, e, o)));
+  // (a steer shown inside its turn isn't said again on its own)
+  const inline = new Set(thread.entries.flatMap((e) => (e.kind === "turn" ? e.parts.filter((p) => p.kind === "steer").map((p) => (p as { id: string }).id) : [])));
+  const entries = thread.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => (e.kind === "user" ? userMarkdown(e) : turnMarkdown(thread, e, o)));
   return [`# ${oneLine(thread.title) || "Chat"}`, ...entries].join("\n\n") + "\n";
 }
