@@ -23,9 +23,9 @@ function hash32(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h 
 
 // A result that needs beamer's code (needBeamer: engine/beamer.mjs, the worker's chunk of its own): load() it, then
 // again(), the same text rendered with it. If it can't be loaded, the result without it, saying why at its top and that
-// a reload tries again (a browser keeps a module that failed to load as failed: astra, #637)
-// (a source that declares the class beamer as its first content, read from its first KiB only (@sagebrush's ruling on
-//  daybreak3's BEAMER641-DECL-1 and astra's BEAMER641-SCAN-1): blank and % lines skipped, and \RequirePackage[..]{..}
+// a reload tries again (a browser keeps a module that failed to load as failed: the correctness review, #637)
+// (a source that declares the class beamer as its first content, read from its first KiB only (the coordinator's ruling on
+//  the hardening review's BEAMER641-DECL-1 and the correctness review's BEAMER641-SCAN-1): blank and % lines skipped, and \RequirePackage[..]{..}
 //  and \PassOptionsToClass{..}{..} lines; then \documentclass at a line's start, its class exactly beamer. Not a
 //  declaration quoted or stored before (a \verb, a verbatim, a macro's body) or after a \\: false, as is anything
 //  else, and needBeamer finds those (an overlay command, an \input). Each pattern's repeats don't overlap, on 1 KiB)

@@ -326,9 +326,9 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
     "% a talk\n\n  %% (draft)\n\\documentclass{beamer}", "\ufeff\\documentclass{beamer}",
     "\\RequirePackage{fix-cm}\n\\PassOptionsToClass{t}{beamer} % for the slides\n\\RequirePackage[l2tabu]{nag}\n\\documentclass{beamer}",
     "% my talk\n\\documentclass{beamer}", "\\documentclass{beamer} % x"].map(declaresBeamer);
-  // (and daybreak3's, BEAMER641-DECL-1: a declaration quoted or stored before the file's own, or after a \\; anything
+  // (and the hardening review's, BEAMER641-DECL-1: a declaration quoted or stored before the file's own, or after a \\; anything
   //  else first (\listfiles), or on \RequirePackage's line, isn't known either: needBeamer's; nor a class beamerx, nor {beamer}
-  //  later after another class (grader S7), nor { beamer }, which TeX's own reading fails (it looks for "beamer .cls"))
+  //  later after another class (the test review S7), nor { beamer }, which TeX's own reading fails (it looks for "beamer .cls"))
   const notDecl = ["% \\documentclass{beamer}", "\\documentclass{article}\n\\usepackage{beamerarticle}", "\\documentclass{beamerposter}", "beamer", "x % y \\documentclass{beamer}",
     "\\verb|\\documentclass{beamer}|\n\\documentclass{article}", "\\newcommand{\\x}{%\n\\documentclass{beamer}}\n\\documentclass{article}", "\\\\documentclass{beamer}",
     "x\\\\\n\\documentclass{beamer}", "\\begin{verbatim}\n\\documentclass{beamer}\n\\end{verbatim}\n\\documentclass{article}", "%\\documentclass{beamer}",
@@ -337,7 +337,7 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
     "\\\\documentclass{beamer}\n\\documentclass{article}", "\\documentclass{article}\\title{beamer}", "\\documentclass{article}\n\\title{beamer}",
     "\\documentclass{ beamer }"].map(declaresBeamer);
   check("beamer-chunk-declared", decl.every(Boolean) && !notDecl.some(Boolean), { decl, notDecl });
-  // (linear on malformed declarations a MiB long (astra BEAMER641-SCAN-1: the regex before was quadratic in them, over 3 s
+  // (linear on malformed declarations a MiB long (the correctness review BEAMER641-SCAN-1: the regex before was quadratic in them, over 3 s
   //  at 64 KiB): spaces with no class, an option list never closed, a class brace never closed)
   const MiB = 1 << 20, bad = ["\n".repeat(MiB) + "x\\documentclass{beamer}", "%\n".repeat(MiB / 2) + "\\documentclass" + " ".repeat(MiB), "\\documentclass" + " ".repeat(MiB) + "x", "\\documentclass[" + "a ".repeat(MiB / 2), "\\documentclass  {" + " ".repeat(MiB), " ".repeat(MiB) + "\\documentclass" + " \t".repeat(MiB / 2)];
   const t0 = performance.now(), badRes = bad.map(declaresBeamer), scanMs = performance.now() - t0;
@@ -349,8 +349,8 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   check("beamer-chunk-installed", !after.needBeamer && after.stats.mode === "unchanged" && after.frames.length === 1 && after.frames[0].steps === 2 && after.chunks.join("").includes('class="slide'), { need: after.needBeamer, mode: after.stats.mode, frames: after.frames });
 }
 
-// ---- saved boxes (astra4's fidelity digest, gap 3: \sbox, \savebox and \usebox were dropped, with no problem said). The
-//      first is astra4's M14 as is; TeX's text for it: "VisibleText"
+// ---- saved boxes (the correctness review's fidelity digest, gap 3: \sbox, \savebox and \usebox were dropped, with no problem said). The
+//      first is the correctness review's M14 as is; TeX's text for it: "VisibleText"
 {
   setKatex((src) => src);
   const run = (body, pre = "") => new Engine().update("\\documentclass{article}\n" + pre + "\\begin{document}\n" + body + "\n\\end{document}\n");
@@ -374,19 +374,19 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   const sageBox = (use) => run("\\newsavebox{\\sb}\\sbox{\\sb}{\\sage{1+1}}" + (use ? "\\usebox{\\sb}" : "Z"), "\\usepackage{sagetex}\n").sageItems.map((x) => x.err ?? "ok");
   check("savebox-sage", sageBox(true).join() === "ok" && sageBox(false).join() === "hidden", [sageBox(true), sageBox(false)]);
   // (a box's SageTeX is shown only where the box is: not by a \usebox inside a box never used, nor in a title never
-  //  printed, nor in the preamble (daybreak3 BOX653-SAGE-CAPTURE-1, astra BOX653-HIDDEN-2); controls: used in the body,
+  //  printed, nor in the preamble (the hardening review BOX653-SAGE-CAPTURE-1, the correctness review BOX653-HIDDEN-2); controls: used in the body,
   //  in a printed title)
   const sageOf = (pre, body) => run(body, "\\usepackage{sagetex}\n\\newsavebox{\\a}\\newsavebox{\\b}\\sbox{\\a}{\\sage{1+1}}\n" + pre).sageItems.map((x) => x.err ?? "ok").join();
   const capture = { nested: sageOf("", "\\sbox{\\b}{\\usebox{\\a}}Z"), nestedUsed: sageOf("", "\\sbox{\\b}{\\usebox{\\a}}\\usebox{\\b}"),
     title: sageOf("\\title{\\usebox{\\a}}\n", "Z"), titlePrinted: sageOf("\\title{\\usebox{\\a}}\n", "\\maketitle Z"), preamble: sageOf("\\usebox{\\a}\n", "Z") };
-  // (a box saved again holds its new content, as in TeX, and the old content's SageTeX isn't shown by its use (grader
+  // (a box saved again holds its new content, as in TeX, and the old content's SageTeX isn't shown by its use (the test review
   //  X7); the name as written, spaces around it aside (X3))
   const redef = run("\\newsavebox{\\s}\\sbox{\\s}{\\sage{1+1}A}\\sbox{\\s}{B}\\usebox{\\s}", "\\usepackage{sagetex}\n");
   const trim = text(run("\\newsavebox{\\saved}\\sbox{\\saved}{T}\\usebox{ \\saved }"));
   const body = (r) => r.chunks.filter((c) => !c.includes('class="sagestate"')).join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   check("savebox-redefined-and-trimmed", body(redef) === "B" && redef.sageItems.map((x) => x.err).join() === "hidden" && trim === "T", [body(redef), redef.sageItems.map((x) => x.err), trim]);
   check("savebox-sage-where-shown", capture.nested === "hidden" && capture.nestedUsed === "ok" && capture.title === "hidden" && capture.titlePrinted === "ok" && capture.preamble === "hidden", capture);
-  // (the copies' budget (astra BOX653-EXPAND-1): exactly BOX_MAX fits, one over doesn't; a box doubled into itself 12
+  // (the copies' budget (the correctness review BOX653-EXPAND-1): exactly BOX_MAX fits, one over doesn't; a box doubled into itself 12
   //  times (16.8M characters before) stops within it, said once; repeated uses count too)
   check("savebox-budget-edge", fitsBoxes(BOX_MAX - 10, 10) && !fitsBoxes(BOX_MAX - 10, 11) && fitsBoxes(0, BOX_MAX) && !fitsBoxes(0, BOX_MAX + 1));
   const dbl = run("\\newsavebox{\\s}\\sbox{\\s}{" + "x".repeat(4096) + "}" + "\\sbox{\\s}{\\usebox{\\s}\\usebox{\\s}}".repeat(12) + "\\usebox{\\s}");
@@ -394,7 +394,7 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   const dblH = dbl.chunks.join(""), manyH = many.chunks.join(""), over = (r) => r.problems.filter((p) => p.kind === "box" && /over the budget/.test(p.name)).length;
   check("savebox-budget-copies", dbl.stats.outcome === "ok" && dblH.length < 2 * 2 ** 20 && over(dbl) === 1 && manyH.length < 2 * 2 ** 20 && over(many) === 1 && manyH.includes("End.") && (manyH.match(/y{4096}/g) || []).length === Math.floor(BOX_MAX / 4096),
     { dbl: dblH.length, many: manyH.length, copies: (manyH.match(/y{4096}/g) || []).length, overs: [over(dbl), over(many)] });
-  // (a box's SageTeX items count too, each once in the box (astra, BOX653-EXPAND-1's residual): a box with no HTML, a
+  // (a box's SageTeX items count too, each once in the box (the correctness review, BOX653-EXPAND-1's residual): a box with no HTML, a
   //  completed sagesilent in an lrbox, doubled into itself 18 times held 262,144 keys before, and now holds 1. A key
   //  costs BOX_KEY: 256 completed items in a box, no HTML, cost exactly 4,096, so 256 uses fit BOX_MAX exactly and a 257th
   //  is left out, said once)
@@ -469,7 +469,7 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   // (a template set in the document's body: its argument read, not shown)
   const body = html(deck("\\usetheme{Warsaw}\n", "\\setbeamertemplate{footline}{mine}\n" + one));
   check("beamer-furniture-template-in-body", !body.includes("mine") && !/slide-foot/.test(frameOf(body, 2)), frameOf(body, 2).slice(0, 300));
-  // (SageTeX in the furniture's fields (daybreak3, FURN644-SAGE-1): a field the furniture shows, long or short, is shown,
+  // (SageTeX in the furniture's fields (the hardening review, FURN644-SAGE-1): a field the furniture shows, long or short, is shown,
   //  not hidden, and its saved result drawn; one the theme doesn't draw stays hidden, as before)
   const sageDeck = (theme, title) => "\\documentclass{beamer}\n\\usetheme{" + theme + "}\n\\usepackage{sagetex}\n" + title + "\n\\begin{document}\n\\begin{frame}{F}x\\end{frame}\n\\end{document}\n";
   const sageRun = (src) => { const it = new Engine().update(src).sageItems; return new Engine({ sage: { saved: it.map((x) => ({ key: itemKey(x), s: "ok", latex: "42" })) } }).update(src); };
@@ -484,14 +484,14 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   const dateDoc = (cls) => "\\documentclass{" + cls + "}\n\\usepackage{sagetex}\n\\title{T}\\author{A}\\date{Computed $\\sage{2+3}$}\n\\begin{document}\n\\maketitle\nBody value $\\sage{2+3}$.\n\\end{document}\n";
   const dRun = (cls) => { const its = new Engine().update(dateDoc(cls)).sageItems.map((x, k) => ({ ...x, key: "k" + k })); const q = runnable(its); return q.length + ":" + statesOf(its, q.map(() => ({ s: "ok", latex: "5" })), "").map((x) => x.s).join(); };
   check("title-date-sage-never-blocks-body", ["acmart", "IEEEtran", "article"].every((c) => dRun(c) === "2:ok,ok") && !/Computed/.test(new Engine().update(dateDoc("acmart")).chunks.join("")), ["acmart", "IEEEtran", "article"].map(dRun));
-  // (the frame number is beamer's counter, which [noframenumbering] doesn't step (daybreak3, FURN644-FRAME-NO-1): TeX's
+  // (the frame number is beamer's counter, which [noframenumbering] doesn't step (the hardening review, FURN644-FRAME-NO-1): TeX's
   //  1/2, 1/2, 2/2; a plain frame steps it, unless [noframenumbering] too; data-frame stays the frame's index)
   const nums = (src) => [...html(src).matchAll(/<span class="fno">([^<]*)<\/span>/g)].map((m) => m[1]);
   const nf = nums(deck("\\usetheme{Madrid}\n", "\\begin{frame}{A}a\\end{frame}\n\\begin{frame}[noframenumbering]{B}b\\end{frame}\n\\begin{frame}{C}c\\end{frame}\n"));
   const pf = nums(deck("\\usetheme{Madrid}\n", "\\begin{frame}[plain]{A}a\\end{frame}\n\\begin{frame}[plain,noframenumbering]{B}b\\end{frame}\n\\begin{frame}{C}c\\end{frame}\n"));
   const ids = html(deck("\\usetheme{Madrid}\n", "\\begin{frame}{A}a\\end{frame}\n\\begin{frame}[noframenumbering]{B}b\\end{frame}\n")).match(/data-frame="\d+"/g);
   check("beamer-furniture-frame-numbers", nf.join(",") === "1 / 2,1 / 2,2 / 2" && pf.join(",") === "2 / 2" && ids.join(",") === 'data-frame="1",data-frame="2"', { nf, pf, ids });
-  // (the furniture's budget (astra, BEAMER644-FURN-1): exactly FURN_MAX fits, one byte over doesn't; a deck whose full
+  // (the furniture's budget (the correctness review, BEAMER644-FURN-1): exactly FURN_MAX fits, one byte over doesn't; a deck whose full
   //  headlines would be frames x sections of long names gets the short form, a problem saying so, its HTML bounded)
   check("beamer-furniture-budget-edge", beamerCode.fitsFurniture(beamerCode.FURN_MAX / 4, 4) && !beamerCode.fitsFurniture(beamerCode.FURN_MAX / 4 + 1, 4) && beamerCode.fitsFurniture(1, beamerCode.FURN_MAX) && !beamerCode.fitsFurniture(1, beamerCode.FURN_MAX + 1));
   const big = Array.from({ length: 384 }, (_, k) => "\\section{" + ("Section" + k + " ").padEnd(128, "x") + "}\n\\begin{frame}{F" + k + "}b\\end{frame}\n").join("");
@@ -500,9 +500,9 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   check("beamer-furniture-budget-short-form", bigR.stats.outcome === "ok" && bigH.length < 3 * 2 ** 20 && (f1.match(/<span/g) || []).length === 1 && /Section0 x+\u2026/.test(f1)
     && bigR.problems.some((p) => p.kind === "furniture") && !new Engine().update(deck("\\usetheme{Berlin}\n")).problems.some((p) => p.kind === "furniture") && /SecOneShort<\/span> <span>SectionTwo/.test(small),
     { len: bigH.length, f1: f1.slice(0, 300), problems: bigR.problems.filter((p) => p.kind === "furniture") });
-  // (the furniture's budget is for all of it, as built, escaping included (astra, FURN-1 residual): 10,000 Madrid frames
+  // (the furniture's budget is for all of it, as built, escaping included (the correctness review, FURN-1 residual): 10,000 Madrid frames
   //  with four fields of 80 "&" each was 19 MB; now the furniture stops within FURN_MAX, one problem saying from which
-  //  frame. And SageTeX in a field the short form cuts stays hidden, the notice said (daybreak3, FURN644-SAGE-CUT-1); one
+  //  frame. And SageTeX in a field the short form cuts stays hidden, the notice said (the hardening review, FURN644-SAGE-CUT-1); one
   //  within the cut is shown)
   const amp = "&".repeat(80), tenK = "\\title{" + amp + "}\\author{" + amp + "}\\institute{" + amp + "}\\date{" + amp + "}\n";
   const huge = new Engine().update(deck("\\usetheme{Madrid}\n" + tenK, "\\begin{frame}{F}Body\\end{frame}\n".repeat(10000))), hugeH = huge.chunks.join("");
@@ -523,17 +523,17 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   const fnums = (src) => [...html(src).matchAll(/<div class="fno">([^<]*)<\/div>/g)].map((m) => m[1]).join(",");
   const fno = fnums(deck("\\setbeamertemplate{footline}[frame number]\n", "\\begin{frame}[noframenumbering]{A}a\\end{frame}\n\\begin{frame}{B}b\\end{frame}\n"));
   // ([page number] on a frame of 2 steps: "2/4" on step 1 and "3/4" on step 2, each an overlay of its step, as Present
-  //  and each step's picture show them (daybreak3, PAGE644-OVERLAY-1))
+  //  and each step's picture show them (the hardening review, PAGE644-OVERLAY-1))
   const pnoH = html(deck("\\setbeamertemplate{footline}[page number]\n", "\\begin{frame}[noframenumbering]{A}a\\end{frame}\n\\begin{frame}{B}b \\pause c\\end{frame}\n\\begin{frame}{C}d\\end{frame}\n"));
   const pno = [...pnoH.matchAll(/<div class="fno">([\s\S]*?)<\/div>/g)].map((m) => m[1]).join(",");
   check("beamer-furniture-number-templates", fno === "0/1,1/1" && pno === '1/4,<span class="ov" data-ov="1" data-ovm="only">2/4</span> <span class="ov" data-ov="2" data-ovm="only">3/4</span>,4/4', { fno, pno });
-  // (the pages counted once a render, not once a frame (astra): 10,000 frames of [page number] take about as long as of
+  // (the pages counted once a render, not once a frame (the correctness review): 10,000 frames of [page number] take about as long as of
   //  [frame number]; counted per frame they took about 3 times as long)
   const tenKFrames = "\\begin{frame}{F}b\\end{frame}\n".repeat(10000), timeOf = (tpl) => { const t0 = performance.now(); new Engine().update(deck("\\setbeamertemplate{footline}[" + tpl + "]\n", tenKFrames)); return performance.now() - t0; };
   timeOf("frame number");
   const msFrame = timeOf("frame number"), msPage = timeOf("page number");
   check("beamer-furniture-page-numbers-linear", msPage < 1.6 * msFrame + 100, { frameMs: Math.round(msFrame), pageMs: Math.round(msPage) });
-  // (the short form's cut text is escaped (grader F8: a field over the cut, decoded to measure it, is never HTML again)
+  // (the short form's cut text is escaped (the test review F8: a field over the cut, decoded to measure it, is never HTML again)
   //  and cut to exactly 80 characters, the last "\u2026" (F10))
   const evil = "\\title{<img src=x onerror=alert(1)> \\& " + "B".repeat(100) + "}\\author{" + "C".repeat(100) + "}\n";
   const evilH = new Engine().update("\\documentclass{beamer}\n\\usetheme{Madrid}\n" + evil + "\\begin{document}\n" + bigSecs + "\\end{document}\n").chunks.join(""), evilF = frameOf(evilH, 1);
@@ -547,8 +547,8 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   check("beamer-furniture-other-class", !/Madrid|>F</.test(art) && !/slide-(head|foot)/.test(art) && art.includes("X") && /<div class="title">\[<\/div>/.test(art), art.slice(0, 300));
 }
 
-// ---- counters (astra4's fidelity digest, gap 1: the renderer's numbering ignored \setcounter and \footnote[n], silently).
-//      M01..M06 as astra4 reduced them, with TeX Live's text for each; then \addtocounter, enumii, a footnote after [n]
+// ---- counters (the correctness review's fidelity digest, gap 1: the renderer's numbering ignored \setcounter and \footnote[n], silently).
+//      M01..M06 as the correctness review reduced them, with TeX Live's text for each; then \addtocounter, enumii, a footnote after [n]
 {
   setKatex((src, o) => '<span class="K' + (o.displayMode ? "D" : "I") + '">' + src + "</span>");
   const text = (body) => new Engine().update("\\documentclass{article}\n\\begin{document}\n" + body + "\n\\end{document}\n").chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -565,8 +565,8 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
     ["ctr-footnote-after-optional", "A\\footnote[7]{N7.}B\\footnote{N1.}", (t) => /A 7 B 1 .*7 N7\. .*1 N1\./.test(t)],
   ];
   for (const [name, body, ok] of cases) { const t = text(body); check(name, ok(t), t); }
-  // (#673 r2, each against TeX Live 2025's text for it: daybreak3 CTR673-FOOTNOTE-SIGNED-1, a signed \footnote[n] and the
-  //  ordinary one after it, not stepped by it; CTR673-SECNUMDEPTH-1, secnumdepth both ways; grader's R7, enumi from an
+  // (#673 r2, each against TeX Live 2025's text for it: the hardening review CTR673-FOOTNOTE-SIGNED-1, a signed \footnote[n] and the
+  //  ordinary one after it, not stepped by it; CTR673-SECNUMDEPTH-1, secnumdepth both ways; the test review's R7, enumi from an
   //  enumerate inside an itemize; enumiii and enumiv; TeX's limit: 99999999999 is "Number too big", 2147483647, and the
   //  \section's step after it wraps as TeX's does)
   const texCases = [
@@ -583,7 +583,7 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
     ["ctr-number-too-big-negative", "\\setcounter{section}{-99999999999}\\section{BigNeg}", "-2147483646 BigNeg"],
   ];
   for (const [name, body, want] of texCases) { const t = text(body); check(name, t === want, [t, want]); }
-  // (#673 r3, against TeX Live 2025: daybreak3 CTR673-CLASS-DEPTH-2, secnumdepth from the class (book, report 2, memoir
+  // (#673 r3, against TeX Live 2025: the hardening review CTR673-CLASS-DEPTH-2, secnumdepth from the class (book, report 2, memoir
   //  1), so \addtocounter on it starts there; CTR673-PART-STEP-2, \part's step wraps as TeX's, and a part numbered 0 or
   //  less says "Part" with no numeral)
   const clsText = (cls, body) => new Engine().update("\\documentclass{" + cls + "}\n\\begin{document}\n" + body + "\n\\end{document}\n").chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -598,24 +598,24 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
     ["ctr-part-starred", "article", "\\part{One}\\part*{Star}", "Part I One Star"],
   ];
   for (const [name, cls, body, want] of clsCases) { const t = clsText(cls, body); check(name, t === want, [t, want]); }
-  // (grader's r2 pins: \footnote[n] past TeX's limit is "Number too big", clamped both ways, as TeX Live 2025 sets it; and a
+  // (the test review's r2 pins: \footnote[n] past TeX's limit is "Number too big", clamped both ways, as TeX Live 2025 sets it; and a
   //  fragment with no \documentclass starts from article's secnumdepth, 3)
   check("ctr-footnote-too-big", text("A\\footnote[99999999999]{Big.}") === "A 2147483647 2147483647 Big.", text("A\\footnote[99999999999]{Big.}"));
   check("ctr-footnote-too-big-negative", text("A\\footnote[-99999999999]{Neg.}") === "A -2147483647 -2147483647 Neg.", text("A\\footnote[-99999999999]{Neg.}"));
   const frag = new Engine().update("\\addtocounter{secnumdepth}{-2}\\section{A}\\subsection{B}\n").chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   check("ctr-secnumdepth-no-class", frag === "1 A B", frag);
-  // (grader K6: KOMA's scrbook and scrreprt are 2 deep too: TeX's "1 C 1.1 S 1.1.1 T U". The numbering only: KOMA's chapter
+  // (the test review K6: KOMA's scrbook and scrreprt are 2 deep too: TeX's "1 C 1.1 S 1.1.1 T U". The numbering only: KOMA's chapter
   //  heading has no "Chapter" word, which the preview still prints, a separate gap)
   for (const c of ["scrbook", "scrreprt"]) { const t = clsText(c, "\\chapter{C}\\section{S}\\subsection{T}\\subsubsection{U}"); check("ctr-class-depth-" + c, t.endsWith("1 C 1.1 S 1.1.1 T U"), t); }
-  // (grader's R6: an optional argument that isn't a whole signed number is the counter, as before, and check says so; TeX
+  // (the test review's R6: an optional argument that isn't a whole signed number is the counter, as before, and check says so; TeX
   //  would read its leading digits, \footnote[2a] as 2, and set the "a" as text)
   const notNum = new Engine().update("\\documentclass{article}\n\\begin{document}\nA\\footnote[2a]{X}B\n\\end{document}\n");
   const notNumT = notNum.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   check("ctr-footnote-not-a-number", notNumT === "A 1 B 1 X" && notNum.problems.filter((p) => p.kind === "footnote" && /\\footnote\[2a\]: not a number/.test(p.name)).length === 1, [notNumT, notNum.problems]);
 }
 
-// ---- references (astra4's fidelity digest, gap 2: \\nameref gave a number, \\cref{a,b} and a \\label after \\section* gave ??,
-//      silently). astra4's M07..M09, then two documents' every reference against TeX Live 2025's text for them (hyperref,
+// ---- references (the correctness review's fidelity digest, gap 2: \\nameref gave a number, \\cref{a,b} and a \\label after \\section* gave ??,
+//      silently). the correctness review's M07..M09, then two documents' every reference against TeX Live 2025's text for them (hyperref,
 //      cleveref with its defaults; pdftotext, 2026-11-04)
 {
   setKatex((src) => src);
@@ -634,7 +634,7 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   check("ref-starred-link", /<h2 id="(sec-\d+)">[\s\S]*<a class="ref" href="#\1">1<\/a>/.test(link), link.slice(0, 400));
   // (a reference in math: KaTeX stubbed, so its source, \\text{..})
   for (const [k, [src, want]] of Object.entries(tex)) { const t = text(src).replace(/\\text\{([^}]*)\}/g, "$1"); check("ref-as-tex-" + k, t.slice(t.indexOf("A[")) === want, t.slice(t.indexOf("A["))); }
-  // (#682 r2, each against TeX Live 2025 with hyperref and cleveref: daybreak3, a heading with a \ref in it, named by
+  // (#682 r2, each against TeX Live 2025 with hyperref and cleveref: the hardening review, a heading with a \ref in it, named by
   //  \nameref: its reference resolved ("See 1"), no placeholder left; a nested \nameref ("Cf. Beta"); a title that names
   //  itself is "??" (TeX: the heading "Loop ??", the \nameref "??"))
   const refDoc = (pre, body) => new Engine().update("\\documentclass{article}\n\\usepackage{hyperref}\n\\usepackage{cleveref}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n");
@@ -647,7 +647,7 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   // (and the text a \nameref brings in is escaped as the rest: "A \& B" named through another title)
   { const r = refDoc("", "\\section{A \\& B}\\label{a}\\section{Cf.\\ \\nameref{a}}\\label{b}X \\nameref{b} Y"), h = r.chunks.join("");
     check("ref-nameref-nested-escaped", refText(r).replace(/&amp;/g, "&") === "1 A & B 2 Cf. A & B X Cf. A & B Y" && !/A & B/.test(h), [refText(r), h.match(/Cf\.[^<]{0,20}/g)]); }
-  // (astra REF682-EXPAND-1: \nameref's titles within bounds. Titles naming the one before twice each would double per level
+  // (the correctness review REF682-EXPAND-1: \nameref's titles within bounds. Titles naming the one before twice each would double per level
   //  (depth 18: 3.1 MB before): each title at most NAME_MAX, cut and said once; titles that stay empty are worked out
   //  once each (depth 20: about 4 s without that, milliseconds with it); a chain of titles naming titles deeper than
   //  NAME_DEPTH is refused by name, and one within it resolves; all of a document's \nameref's together at most
@@ -661,17 +661,17 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
     const t0 = performance.now(), d20 = refDoc("", dbl(20, "", "")), ms = performance.now() - t0;
     check("ref-nameref-empty-titles-once", ms < 1500 && refText(d20).endsWith("X Y"), { ms: Math.round(ms), tail: refText(d20).slice(-20) });
     const deep = refDoc("", fwd(100)), within = refDoc("", fwd(63));
-    // (the boundary (grader #682 R7): the first heading works its title out from the next label down, so a chain of 64
+    // (the boundary (the test review #682 R7): the first heading works its title out from the next label down, so a chain of 64
     //  below it is 64 titles deep, resolved, nothing said; 65 is one past the cut, refused there and said once)
     const at64 = refDoc("", fwd(64)), at65 = refDoc("", fwd(65));
     check("ref-nameref-depth-boundary", !at64.problems.length && refText(at64).endsWith("X End Y") && said(at65, /titles naming titles past 64 deep/) === 1 && !within.problems.length,
       [at64.problems.map((p) => p.name), at65.problems.map((p) => p.name)]);
     // (the cut is met, and said once, where the first heading works its title out from the top; the body's \nameref{f0},
     //  worked out after the headings below it have their titles whole, is "End", as TeX gives it: a title cut by depth
-    //  is never kept for a shallower use (#682 r3, daybreak3))
+    //  is never kept for a shallower use (#682 r3, the hardening review))
     check("ref-nameref-deep-refused", refText(deep).endsWith("X End Y") && said(deep, /titles naming titles past 64 deep/) === 1 && refText(within).endsWith("X End Y") && !within.problems.length,
       [refText(deep).slice(-12), deep.problems.map((p) => p.name), refText(within).slice(-12), within.problems]);
-    // (daybreak3, #682 r3: a title worked out where the depth cut met it is kept only for that depth: the first heading's
+    // (the hardening review, #682 r3: a title worked out where the depth cut met it is kept only for that depth: the first heading's
     //  chain reaches x with one level left and cuts x's own \nameref{y} (??); x named directly afterwards is only two
     //  titles deep, so it is x's whole title, "End", as TeX gives it (with the cut kept for every depth: "P ?? Q");
     //  the other order too)
@@ -679,7 +679,7 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
       b += "\\section{\\nameref{y}}\\label{x}\\section{End}\\label{y}"; const deepRef = "D \\nameref{c0} E", direct = "P \\nameref{x} Q"; return b + (first === "deep" ? deepRef + " " + direct : direct + " " + deepRef); };
     const dFirst = refText(refDoc("", chain("deep"))), sFirst = refText(refDoc("", chain("direct")));
     check("ref-nameref-depth-cut-not-kept", /D End E P End Q$/.test(dFirst) && /P End Q D End E$/.test(sFirst), [dFirst.slice(-24), sFirst.slice(-24)]);
-    // (daybreak3 R29, #682 r4: a hit on a title kept for its depth is depth-bound for the title that used it too. p0,
+    // (the hardening review R29, #682 r4: a hit on a title kept for its depth is depth-bound for the title that used it too. p0,
     //  the first heading, reaches x with one level left, its \nameref{y} cut, x kept for that depth; the q chain's
     //  heading, next, reaches x through b at that same depth and hits it, so b's title is kept for that depth only, not
     //  as b's whole title; b named directly is "End" (b kept as clean: "Q ?? R"). The lengths are exact: p0..p63 to x,
@@ -690,19 +690,19 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
       return refDoc("", b + "\\section{\\nameref{y}}\\label{x}\\section{End}\\label{y}\\section{\\nameref{x}}\\label{b}Q \\nameref{b} R"); })();
     check("ref-nameref-depth-hit-taints-caller", refText(r29).endsWith("Q End R") && said(r29, /titles naming titles past 64 deep/) === 1, [refText(r29).slice(-12), r29.problems.map((p) => p.name)]);
     const many = refDoc("", "\\section{" + "W ".repeat(3000) + "}\\label{w}" + "\\nameref{w} ".repeat(400)), manyH = many.chunks.join("");
-    // (a literal title past NAME_MAX, no reference in it: shown cut, as said (astra, #682 r3))
+    // (a literal title past NAME_MAX, no reference in it: shown cut, as said (the correctness review, #682 r3))
     const lit = refDoc("", "\\section{" + "L".repeat(6000) + "}\\label{l}X \\nameref{l} Y"), litA = (lit.chunks.join("").match(/<a class="ref"[^>]*>([^<]*)<\/a>/) || [])[1] ?? "";
     check("ref-nameref-literal-cut-shown", litA.length === NAME_MAX + 1 && litA.endsWith("\u2026") && said(lit, /a title past 4096 characters, cut/) === 1, { len: litA.length, problems: lit.problems.map((p) => p.name) });
     check("ref-nameref-total-bounded", manyH.length < NAME_TOTAL + 64 * 1024 && said(many, /past 1048576 characters of titles in all/) === 1, { len: manyH.length, problems: many.problems.map((p) => p.name) });
   }
   // (a title naming another that has markup: the outer one's text is the inner's text, its markup stripped, never its
-  //  HTML escaped as text (grader #682 R13))
+  //  HTML escaped as text (the test review #682 R13))
   { const h = refDoc("", "\\section{An \\emph{Em} title}\\label{a}\\section{Cf.\\ \\nameref{a}}\\label{b}Z \\nameref{b} Q").chunks.join("");
     check("ref-nameref-nested-markup-stripped", /Z <a class="ref" href="#[^"]+">Cf\. An Em title<\/a> Q/.test(h) && !/&lt;span/.test(h), h.match(/Z .{0,120}/)); }
   // (and a title with no references in it keeps its markup in \nameref's link, as hyperref keeps it: \emph's italic)
   { const h = refDoc("", "\\section{An \\emph{Em} title}\\label{e}X \\nameref{e} Y").chunks.join("");
     check("ref-nameref-keeps-markup", /<a class="ref" href="#[^"]+">An <span class="it">Em<\/span> title<\/a>/.test(h), h.match(/X .{0,120}/)); }
-  // (astra REF682-HTML-1: a theorem's name is the document's own text, escaped wherever \cref and \Cref name it, singular
+  // (the correctness review REF682-HTML-1: a theorem's name is the document's own text, escaped wherever \cref and \Cref name it, singular
   //  and plural; and a plain one named as TeX names it ("lemma 1", "Lemma 1", "lemmas 1 and 2", "Lemmas 1 and 2"))
   const evil = refDoc("\\newtheorem{evil}{<img src=x onerror=alert(1)>}", "\\begin{evil}\\label{x}A\\end{evil}\\begin{evil}\\label{y}B\\end{evil}P \\cref{x} Q \\Cref{x} R \\cref{x,y} S \\Cref{x,y}").chunks.join("");
   const lem = refText(refDoc("\\newtheorem{lemma}{Lemma}", "\\begin{lemma}\\label{l}A\\end{lemma}\\begin{lemma}\\label{m}B\\end{lemma}P \\cref{l} Q \\Cref{l} R \\cref{l,m} S \\Cref{l,m}"));
@@ -733,7 +733,7 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
     ["pagebreak-in-par", "One.\\pagebreak Two.\\clearpage Three.", (h) => count(h, NEWPAGE) === 1 && h.includes('One.Two.</div>' + NEWPAGE + '<div class="p">Three.')],
     // (no blank page: a break before anything, two in a row, or one after everything, is none, as in TeX)
     ["newpage-collapse", "\\newpage\\clearpage A.\\newpage\\newpage\n\n\\clearpage B.\\newpage", (h) => count(h, NEWPAGE) === 1 && h.includes('A.</div>' + NEWPAGE + '<div class="p">B.</div>') && !h.trimEnd().endsWith(NEWPAGE)],
-    // (grader's #816 pins, each page layout TeX Live 2025's (pdflatex): "One.\pagebreak Two." then "Three." is 2 pages,
+    // (the test review's #816 pins, each page layout TeX Live 2025's (pdflatex): "One.\pagebreak Two." then "Three." is 2 pages,
     //  "One.Two." | "Three." (N5); "A." then a paragraph of a tie and \pagebreak, then "B.", is 2 pages, "A." | "B.": the
     //  paragraph left empty, its break kept (N6); \mbox{C\pagebreak D}: one page, no break (N9). \newpage in a box
     //  isn't pinned: TeX errs ("Missing } inserted") and then breaks, which this doesn't (a known gap, in #816's body))
@@ -928,7 +928,7 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   const c2 = coldRun(new Map([["main.tex", reread]]), "main.tex", { Tmin: 100 });
   const a2 = posAts(c2);
   check("pos-unique-main-reread", dups(a2).length === 0, { outcome: c2.outcome, dups: dups(a2) });
-  // the combination (astra4 POS-A4-1): the main file reads itself once, the inner read takes in many lines and returns
+  // the combination (the correctness review POS-A4-1): the main file reads itself once, the inner read takes in many lines and returns
   // by \endinput (no \end{document} inside it), and the outer continuation reads those lines again. An edit then
   // resumes (A) from a checkpoint in the outer second pass, behind the lines the inner read marked; (B) from a
   // checkpoint inside the inner read. (Edits of the same length: offsets after them don't move, so reused events
@@ -953,9 +953,9 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
     check(name, r.stats.mode !== "full" && ck && mains(ck) === want && r.res.outcome === "ok" && cold.outcome === "ok" && dups(ai).length === 0 && sorted(ai) === sorted(ac),
       { mode: r.stats.mode, resumedFrom: r.stats.resumedFrom, mains: ck && mains(ck), outcome: r.res.outcome, dups: dups(ai).slice(0, 5), n: [ai.length, ac.length] });
   }
-  // (astra4 POS-A4-2) the resume base must precede the END of the main file's consumed source, not the start of its
+  // (the correctness review POS-A4-2) the resume base must precede the END of the main file's consumed source, not the start of its
   // last token. Two edits in the inner pass, each just before a checkpoint, compared by rendered HTML with a cold run:
-  //   - inside a control word (\oldname -> \olxname): astra4's case. In this core a line ending in a control word (or
+  //   - inside a control word (\oldname -> \olxname): the correctness review's case. In this core a line ending in a control word (or
   //     a comment) loads the next line inside readTok, so no checkpoint follows it: the case is guarded but not
   //     reachable, and the r3 guard passes it too (run-mutations.txt)
   //   - inside a line's trailing spaces: loadLine trims them, so the line-end token's offset is before them and
@@ -983,7 +983,7 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
         { mode: r.stats.mode, resumedFrom: r.stats.resumedFrom, mains: ck && mains(ck), outcome: r.res.outcome, same: hi === hc, inc: hi.slice(0, 260), cold: hc.slice(0, 260) });
     }
   }
-  // (daybreak2 DB2-UX2-R4-1) many checkpoints whose high-water mark is on one long main line (an \input at its start
+  // (the hardening review DB2-UX2-R4-1) many checkpoints whose high-water mark is on one long main line (an \input at its start
   // reads a file with many paragraphs): the line's end is found once per edit, not once per checkpoint
   {
     const longLine = "\\input{b}" + " word".repeat(100000);
@@ -1010,7 +1010,7 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
     check("pos-aligned", Array.isArray(r1.chunkPos) && r1.chunkPos.length === r1.chunks.length, { n: r1.chunks.length, p: r1.chunkPos?.length });
     check("pos-paragraph", a.k >= 0 && a.pos === a.want, a);
     check("pos-heading", b.k >= 0 && b.pos === text.indexOf("\\section{Start}"), b);
-    // (grader's N12: a page break's chunk begins where its \newpage is)
+    // (the test review's N12: a page break's chunk begins where its \newpage is)
     {
       const t = "\\documentclass{article}\n\\begin{document}\nFirst words.\n\n\\newpage\nSecond words.\n\\end{document}\n";
       const r = new Engine().update(t), k = r.chunks.findIndex((c) => c === NEWPAGE);
@@ -1658,7 +1658,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("envclose-only-on-brace", autoClose("\\begin{x", 8) === null && ac("\\begin{x}{cc}|") === null && ac("\\end{x}|") === null, null);
 }
 
-// ---- doc.ts's readCapped (#656, astra DOC656-FETCH-1): a published document's body read at most `max` bytes, chunk by
+// ---- doc.ts's readCapped (#656, the correctness review DOC656-FETCH-1): a published document's body read at most `max` bytes, chunk by
 //      chunk, cancelled at the chunk that crosses it, never read whole first; Content-Length an early refusal only.
 //      Each case: what it returns, how many chunks were pulled, and whether the stream was cancelled
 {
@@ -1679,7 +1679,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const chunked = await at(16, 2 ** 20, 4 * 2 ** 20);
   check("doc-read-capped-chunked-no-length", chunked.n === null && chunked.pulled === 5 && chunked.cancelled, chunked);
   // (a header that understates the body: counted, not trusted; one over the cap: refused before any pull; one exactly at
-  //  it: read (grader C5))
+  //  it: read (the test review C5))
   const lies = await at(16, 2 ** 20, 4 * 2 ** 20, 1000), says = await at(16, 2 ** 20, 4 * 2 ** 20, 16 * 2 ** 20), atCap = await at(4, 256, 1024, 1024);
   check("doc-read-capped-false-and-oversize-header", lies.n === null && lies.pulled === 5 && lies.cancelled && says.n === null && says.pulled === 0 && says.cancelled && atCap.n === 1024 && !atCap.cancelled, { lies, says, atCap });
   // (the bytes kept, in order, across chunks; an empty body)
