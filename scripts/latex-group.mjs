@@ -207,7 +207,8 @@ export const LATEX_LAZY_CAPS = {
   //  + 64)
   //  10,865 / 4,076: Dec 18, Codex round 1 on #18181 (spans keep their columns, nested matrices and tabulars, text
   //  arguments, row-break options, rule arguments, \tabularnewline): 10,801 / 4,012 measured + 64)
-  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 10865, gzip: 4076 },
+  //  10,868 / 4,077: Dec 18, Codex round 2 on #18181 (a booktabs [width] after a space): 10,804 / 4,013 measured + 64)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 10868, gzip: 4077 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
