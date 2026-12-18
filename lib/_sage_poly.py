@@ -990,7 +990,8 @@ def ring_names(names, n=None):
         sage: _sage_poly.ring_names('x,y'), _sage_poly.ring_names(('t',)), _sage_poly.ring_names('x', 2)  # sagebrush only
         (['x', 'y'], ['t'], ['x0', 'x1'])
     """
-    import _sage_mpoly
+    if n is not None:
+        import _sage_mpoly
     if isinstance(names, (list, tuple)):
         out = [str(t) for t in names]
         if n is not None:
@@ -1058,7 +1059,6 @@ def PolynomialRing(base, *args, **kwds):
         sage: PolynomialRing(QQ, 3, 'x'), PolynomialRing(QQ, 'a,b')
         (Multivariate Polynomial Ring in x0, x1, x2 over Rational Field, Multivariate Polynomial Ring in a, b over Rational Field)
     """
-    import _sage_ff
     internal = kwds.pop("_internal", False)
     n = None
     names = kwds.get("names", kwds.get("name"))
@@ -1085,6 +1085,14 @@ def PolynomialRing(base, *args, **kwds):
         ring_names(names)
     names = str(names).strip()
     _check_implementation(base, kwds.get("implementation"), kwds.get("sparse"))
+    # A rational Hecke polynomial, for example, needs none of the
+    # other coefficient rings. Keep their modules lazy.
+    if base is ZZ or base is QQ:
+        key = (base._name, names)
+        if key not in _RINGS:
+            _RINGS[key] = PolynomialRing_(base, names)
+        return _RINGS[key]
+    import _sage_ff
     if _sage_ff._is_ff_base(base):
         # (an internal ring, _t, is built without the user-name check)
         return _sage_ff.PolynomialRing_ff(base, names) if internal else _sage_ff._poly_ring_from_names(base, names)
@@ -1097,12 +1105,7 @@ def PolynomialRing(base, *args, **kwds):
     import _sage_rpoly
     if _sage_rpoly.is_inexact_field(base):
         return _sage_rpoly.PolynomialRing_inexact(base, names)
-    if base is not ZZ and base is not QQ:
-        raise NotImplementedError("polynomial rings over %r are not available in sagebrush yet" % (base,))
-    key = (base._name, names)
-    if key not in _RINGS:
-        _RINGS[key] = PolynomialRing_(base, names)
-    return _RINGS[key]
+    raise NotImplementedError("polynomial rings over %r are not available in sagebrush yet" % (base,))
 
 
 def polygen(base=None, name="x"):
