@@ -639,12 +639,39 @@ fn powmod(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
     let _r = reserve(POWMOD, powmod_reservation(a.count, e.count, fv.count))?;
     let m = Modulus::new(p);
     let (a, e, fd) = (decode(&a), decode(&e), decode(&fv));
-    let lt = ntt::LocalTables::new(&m, fd.len().saturating_mul(2));
-    let pm = nmod_poly::PolyModulus::new_in(&fd, &m, &lt);
+    let lt = modulus_tables_for(&m, fd.len());
+    let pm = poly_modulus(&fd, &m, lt.as_ref());
     drop(fd);
-    let r = nmod_poly::trim(pm.powmod_in(&a, &e, &lt));
+    let r = nmod_poly::trim(match &lt {
+        Some(lt) => pm.powmod_in(&a, &e, lt),
+        None => pm.powmod(&a, &e),
+    });
     drop((a, e, pm, lt));
     reply_one(&r)
+}
+
+// (below MUL_CUTOFF every product of factors shorter than lf is schoolbook,
+// and below DIV_CUTOFF every reduction modulo f is classical)
+const _: () = assert!(nmod_poly::MUL_CUTOFF <= nmod_poly::DIV_CUTOFF);
+
+/// The transform tables for arithmetic modulo f of lf coefficients
+/// (products shorter than 2 lf), or None when lf < MUL_CUTOFF: then no
+/// product or reduction transforms, and building tables could still search
+/// for a primitive root of p, which takes about a second for some primes
+/// near 2^62.
+pub fn modulus_tables_for(m: &Modulus, lf: usize) -> Option<ntt::LocalTables> {
+    if lf < nmod_poly::MUL_CUTOFF {
+        None
+    } else {
+        Some(ntt::LocalTables::new(m, lf.saturating_mul(2)))
+    }
+}
+
+fn poly_modulus(f: &[u64], m: &Modulus, lt: Option<&ntt::LocalTables>) -> nmod_poly::PolyModulus {
+    match lt {
+        Some(lt) => nmod_poly::PolyModulus::new_in(f, m, lt),
+        None => nmod_poly::PolyModulus::new(f, m),
+    }
 }
 
 /// The distinct primes dividing n >= 1, by trial division (n < 2^12 here).
@@ -688,8 +715,8 @@ fn irreducible(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
     } else {
         let m = Modulus::new(p);
         let fd = nmod_poly::monic(&decode(&fv), &m);
-        let lt = ntt::LocalTables::new(&m, fd.len().saturating_mul(2));
-        let pm = nmod_poly::PolyModulus::new_in(&fd, &m, &lt);
+        let lt = modulus_tables_for(&m, fd.len());
+        let pm = poly_modulus(&fd, &m, lt.as_ref());
         let gcd_len = nmod_poly::gcd_table_len(fd.len(), fd.len());
         let x: Vec<u64> = vec![0, 1];
         let checks: Vec<usize> = prime_divisors(n).into_iter().map(|r| n / r).collect();
@@ -697,14 +724,16 @@ fn irreducible(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
         let mut h = x.clone();
         let mut ok = true;
         for k in 1..=n {
-            h = pm.powmod_in(&h, &[p], &lt);
+            h = match &lt {
+                Some(lt) => pm.powmod_in(&h, &[p], lt),
+                None => pm.powmod(&h, &[p]),
+            };
             sagebrush_interrupt::check_coarse();
             if checks.contains(&k) {
                 let d = nmod_poly::trim(nmod_poly::sub(&h, &x, &m));
-                let g = if gcd_len == 0 {
-                    nmod_poly::gcd_classical(d, fd.clone(), &m)
-                } else {
-                    nmod_poly::gcd_in(d, fd.clone(), &m, &lt)
+                let g = match (&lt, gcd_len) {
+                    (Some(lt), 1..) => nmod_poly::gcd_in(d, fd.clone(), &m, lt),
+                    _ => nmod_poly::gcd_classical(d, fd.clone(), &m),
                 };
                 if g.len() > 1 {
                     ok = false;

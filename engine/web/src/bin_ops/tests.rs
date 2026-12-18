@@ -815,3 +815,30 @@ fn powmod_and_irreducibility_reservations_are_their_sums() {
     assert_eq!(powmod_reservation(usize::MAX, 1, 1), None);
     assert_eq!(irreducible_reservation(usize::MAX), None);
 }
+
+/// Short moduli build no transform tables: over a prime whose primitive-root
+/// search is slow (about a second each), many small calls stay fast.
+#[test]
+fn short_moduli_build_no_transform_tables() {
+    const SLOW_ROOT: u64 = 4611686018427387113;
+    let m = Modulus::new(SLOW_ROOT);
+    assert!(crate::bin_ops::modulus_tables_for(&m, nmod_poly::MUL_CUTOFF - 1).is_none());
+    let t0 = std::time::Instant::now();
+    for k in 0..50u64 {
+        let f = [k + 1, 0, 1];
+        let got = results(&call_bin(&powmod_req(SLOW_ROOT, &[1, 1], &[2], &f))).expect("ok")[0].clone();
+        assert_eq!(got, ref_powmod(&[1, 1], &[2], &f, SLOW_ROOT));
+        let flag = results(&call_bin(&req("nmod_poly_is_irreducible", SLOW_ROOT, &[&f]))).expect("ok")[0][0];
+        // (x^2 + c is irreducible iff -c is a non-residue: Euler's criterion)
+        let (mut b, mut x, mut r) = ((SLOW_ROOT - (k + 1)) as u128, (SLOW_ROOT - 1) / 2, 1u128);
+        while x > 0 {
+            if x & 1 == 1 {
+                r = r * b % SLOW_ROOT as u128;
+            }
+            b = b * b % SLOW_ROOT as u128;
+            x >>= 1;
+        }
+        assert_eq!(flag, u64::from(r != 1), "x^2 + {}", k + 1);
+    }
+    assert!(t0.elapsed().as_secs() < 20, "100 small calls took {:?}", t0.elapsed());
+}
