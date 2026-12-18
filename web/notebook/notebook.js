@@ -3958,7 +3958,7 @@ export function createNotebook(root, opts = {}) {
     detach() {
       attachSeq++; attaching = null;
       if (timer) flush();
-      if (store?.updateExisting && store.id === meta.id && [...runsUnderWay.values()].includes(store)) shown.left = { st: store, doc: snapshot() };
+      if (store?.updateExisting && store.id === meta.id && [...runsUnderWay.values()].includes(store)) shown.left = { st: store, doc: storeSnapshot() };
       unsubscribe?.(); unsubscribe = null;
       if (store?.journaled) store.onremote = null;
       store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard();
