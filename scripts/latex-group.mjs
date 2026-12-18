@@ -191,9 +191,9 @@ export const LATEX_LAZY_CAPS = {
   //  19,359 measured + 64)
   FIGURES: { label: "the LaTeX figures chunk", raw: 50991, gzip: 19423 },
   // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
-  //  aastex or elsarticle; lazy: an article never pays for it. 8,872 / 3,438: Dec 18 2026, the review's second round:
-  //  8,808 / 3,374 measured with bun 1.4.4 + 64 (the review's measurement of the previous head equalled this one's))
-  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 8872, gzip: 3438 },
+  //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
+  //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
+  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 8972, gzip: 3498 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
