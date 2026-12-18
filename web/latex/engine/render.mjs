@@ -18,7 +18,9 @@ import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, stateOf, savedStates, mathPart, in
 // ------------------------------------------------------------------ helpers
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" };
 // eslint-disable-next-line no-control-regex
-export const esc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/[&<>"']/g, (c) => ESC[c]);
+export // (a KaTeX rendering's visible text: its MathML copy and tags left out)
+const htmlPlain = (h) => h.replace(/<math\b[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").trim();
+const esc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/[&<>"']/g, (c) => ESC[c]);
 // (esc's inverse, for HTML made here turned back into text)
 const UNESC = Object.fromEntries(Object.entries(ESC).map(([c, e]) => [e, c]));
 const unesc = (s) => s.replace(/&(?:amp|lt|gt|quot|#39|#x27|apos);/g, (e) => UNESC[e] ?? e);
@@ -1147,17 +1149,27 @@ class Renderer {
     }
     return parts.length ? parts.join(",") : null;
   }
-  // (a tagged row's labels made since `had`: their text is the \tag's (its braces' content in the row's source made),
-  //  and the target goes back to `before`, so a \label after the display is the section's, as LaTeX's group gives)
+  // (a tagged row's labels made since `had`: their text is the \tag's, its argument in the row's source made (braced, or
+  //  one token: \tag Z), kept as TeX for the reference to typeset as the tag is (math, \&, \textbf), and they are
+  //  equations' (\autoref, \cref), even in a starred display; the target goes back to `before`, so a \label after the
+  //  display is the section's, as LaTeX's group gives)
   tagLabels(src, had, id, before) {
-    const m = /\\tag\s*\*?\s*\{/.exec(src);
+    const m = /\\tag\s*\*?\s*(?:(\{)|(\\[A-Za-z]+|\\.|[^\s\\{}]))/.exec(src);
     if (m) {
-      let d = 1, k = m.index + m[0].length;
-      for (; k < src.length && d; k++) { if (src[k] === "\\") k++; else if (src[k] === "{") d++; else if (src[k] === "}") d--; }
-      const text = src.slice(m.index + m[0].length, k - 1).trim();
-      for (const [key, v] of this.labels) if (!had.has(key)) this.labels.set(key, Object.assign({}, v, { text, id }));
+      let tex = m[2] ?? "";
+      if (m[1]) {
+        let d = 1, k = m.index + m[0].length;
+        for (; k < src.length && d; k++) { if (src[k] === "\\") k++; else if (src[k] === "{") d++; else if (src[k] === "}") d--; }
+        tex = src.slice(m.index + m[0].length, k - 1).trim();
+      }
+      for (const [key, v] of this.labels) if (!had.has(key)) this.labels.set(key, Object.assign({}, v, { text: tex, tex, id, kind: "equation" }));
     }
     this.target = before;
+  }
+  // (a tag's text as the reference shows it: typeset as the tag is (text mode, KaTeX); plain: its words)
+  tagRef(L, plain) {
+    const html = this.math("\\text{" + L.tex + "}", false);
+    return plain ? htmlPlain(html) : html;
   }
   mathEnv(n, ctx, flow) {
     const env = n.env, base = env.replace(/\*$/, ""), numbered = !env.endsWith("*") && env !== "displaymath" && env !== "math";
@@ -1557,6 +1569,11 @@ class Renderer {
       if ((this.nameOut = (this.nameOut ?? 0) + nm.length) > NAME_TOTAL) { this.nameSaid("past " + NAME_TOTAL + " characters of titles in all: the rest left out"); return "\u2026"; }
       return plain ? nm : L.id ? '<a class="ref" href="#' + L.id + '">' + nm + "</a>" : nm;
     }
+    // (an equation's \tag: typeset, and an empty one is empty, as LaTeX prints it)
+    if (L.tex !== undefined && r.cmd !== "pageref") {
+      const t = this.tagRef(L, plain), pre = r.cmd === "autoref" ? "Equation " : "", body = r.cmd === "eqref" ? "(" + t + ")" : t;
+      return plain ? pre + body : L.id ? '<a class="ref" href="#' + L.id + '">' + pre + body + "</a>" : pre + body;
+    }
     let txt = L.text || "??";
     if (r.cmd === "eqref") txt = "(" + txt + ")";
     if (r.cmd === "pageref") txt = "↑";
@@ -1661,7 +1678,11 @@ class Renderer {
       // (keys with no label: "??" each, together, as cleveref prints them: "????" for two)
       if (kind === "\u0000") return Ls.map((x) => plain ? "??" : '<span class="missing" title="' + esc(x.missing) + '">??</span>').join("");
       Ls.sort(cmp);
-      const show = (L) => { const t = kind === "equation" ? "(" + L.text + ")" : L.text; return plain ? t : L.id ? '<a class="ref" href="#' + L.id + '">' + esc(t) + "</a>" : esc(t); };
+      const show = (L) => {
+        // (an equation's \tag: typeset, as \ref does)
+        if (L.tex !== undefined) { const h = "(" + this.tagRef(L, plain) + ")"; return plain ? h : L.id ? '<a class="ref" href="#' + L.id + '">' + h + "</a>" : h; }
+        const t = kind === "equation" ? "(" + L.text + ")" : L.text; return plain ? t : L.id ? '<a class="ref" href="#' + L.id + '">' + esc(t) + "</a>" : esc(t);
+      };
       const items = [];
       for (let i = 0; i < Ls.length; ) { let j = i; while (j + 1 < Ls.length && next(Ls[j], Ls[j + 1])) j++; if (j - i >= 2) items.push(show(Ls[i]) + " to " + show(Ls[j])); else for (let k = i; k <= j; k++) items.push(show(Ls[k])); i = j + 1; }
       const th = this.thms[kind]?.title.toLowerCase(), nm = CREF[kind] ?? (th ? [th, th + "s"] : null);
