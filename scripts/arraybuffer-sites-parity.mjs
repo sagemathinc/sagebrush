@@ -296,8 +296,9 @@ export function reusesEarly(flagged, expected) {
 // again on exactly the flagged sites, as before.  So the result is the sequential check's, in either case.
 export async function checkParity(root = ROOT, opts = {}) {
   // (each phase's wall time, in ms, and how many pass-3 checks ran: the test prints them, so a run's cost is in its log)
+  // (opts.files: the scoped check, only these repository-relative files' sites, in the whole program)
   const t0 = Date.now(), timing = {};
-  const c = census(root);
+  const c = census(root, opts.files ? { only: new Set(opts.files) } : {});
   timing.census = Date.now() - t0;
   const known = new Set(Object.keys(readTable(root).parity ?? {}));
   const expected = c.spans.filter((s) => known.has(s.key) && !s.skip);
