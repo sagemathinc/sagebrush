@@ -91,8 +91,8 @@ export const frameConnect = (src) => (runtime, opened) => {
     iframe.contentWindow?.postMessage({ sagebrushFallback: 1, runtime }, "*", [ch.port2]);
     opened();
     if (runtime === "octave") octaveFiles(loading.signal).then(
-      (files) => ch.port1.postMessage({ op: "files", files }, Object.values(files)),
-      (err) => ch.port1.postMessage({ op: "files", error: String(err.message ?? err) }),
+      (files) => ch.port1.postMessage({ op: "octave-files", files }, Object.values(files)),
+      (err) => ch.port1.postMessage({ op: "octave-files", error: String(err.message ?? err) }),
     );
   }, { once: true });
   document.body.append(iframe);

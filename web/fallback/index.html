@@ -26,7 +26,7 @@ checked at build time (the CSP's two CDN entries then become 'self' paths).
 Licenses: Pyodide is MPL-2.0 and webR ships GNU R (GPL), both as separate, unmodified downloads (William, Dec 11 2026).
 
 Protocol: the page posts {sagebrushFallback: 1, runtime: "pyodide" | "webr" | "octave"} with one MessagePort. Then, on the port:
-Octave also takes {op: "files", files?, error?} and {op: "answer", value} for {t: "input", id, prompt}.
+Octave also takes {op: "octave-files", files?, error?} (its runtime's own files, once) and {op: "answer", value} for {t: "input", id, prompt}.
 in: {op: "complete", id, line, key, mangle, above}
     | {op: "files", id, files: [[relative name, Uint8Array]], dirs, budget, count} (optional, immediately before run)
     | {op: "run", id, code, key, seed, mangle, above, scoped} | {op: "forget", id, names} | {op: "interrupt", through}
@@ -1505,7 +1505,7 @@ def forget(names):
       }
       else if (msg.op === "forget" && Array.isArray(msg.names)) rt.send({ op: "forget", id: msg.id, names: msg.names.filter((n) => typeof n === "string") });
       else if (msg.op === "interrupt" && Number.isSafeInteger(msg.through)) rt.interrupt(msg.through);
-      else if (msg.op === "files") rt.files?.(msg);
+      else if (msg.op === "octave-files") rt.files?.(msg);
       else if (msg.op === "answer") rt.answer?.(msg.value);
       else if (msg.op === "close") rt.close();
     };
