@@ -3300,6 +3300,13 @@ test("#17046: sequences of sequences: their elements need a common universe, int
     ["[[[true]], [[1]]];", "User error: Could not find a valid universe for the sequence"],
     ["V := [[1..2]]; Append(~V, [1/2]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
     ["Y := [[1, 2], [3]]; Y[1][1] := 1/2;", "Runtime error in :=: Sequence mutation failed"],
+    // (Codex round 1 on #18765: an empty first child, a declared or an emptied integer sequence, an append
+    // after an empty first element, the elements made bounded as one collection is)
+    ["#[[[], [true]], [[1]]];", "User error: Could not find a valid universe for the sequence"],
+    ["#[[Integers() | 1], [true]];", "User error: Could not find a valid universe for the sequence"],
+    ["A := [1]; Remove(~A, 1); #[A, [true]];", "User error: Could not find a valid universe for the sequence"],
+    ["S := [[], [1], [1/2]]; Append(~S, [true]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["A := [[1..10000] : i in [1..200]]; #[A, [[1/2]]];", "a sequence of more than"],
   ];
   // [statement, its value]
   const vals = [
@@ -3307,6 +3314,13 @@ test("#17046: sequences of sequences: their elements need a common universe, int
     ["S := [[[1]], [[1/2]]]; S[1][1][1] := 1/3; S[1];", "[\n    [ 1/3 ]\n]"],
     ["S := [[1..2], [1/2]]; S[1][1] := 1/5; S[1];", "[ 1/5, 2 ]"],
     ["A := [1]; S := [A, [1/2]]; S[1][1] := 1/3; A;", "[ 1 ]"],
+    ["A := [1]; S := [A, [1/2]]; Universe(A), Universe(S[1]);", "Integer Ring\nRational Field"],
+    ["S := [[[1]], [[1/2]]]; S[1][1] := [3]; Universe(S[1][1]); S[1][1] := [1/3]; S[1];", "Rational Field\n[\n    [ 1/3 ]\n]"],
+    ["A := Sort([2, 1]); Universe([A, [1/2]][1]), Universe([Divisors(6), [1/2]][1]), Universe([Setseq({1, 2}), [1/2]][1]);", "Rational Field\nRational Field\nRational Field"],
+    ["A := [1]; Remove(~A, 1); Universe([A, [1/2]][1]);", "Rational Field"],
+    ["S := [[], [1], [1/2]]; Append(~S, [3]); Universe(S[4]);", "Rational Field"],
+    ["#[[1..10^20]];", "1"],
+    ["A := [[1] : i in [1..2000]]; #[A : j in [1..4000]];", "4000"],
     ["S := [[1..2]]; Append(~S, [3, 4]); #S;", "2"],
     ["S := [[1..2]]; Append(~S, [3, 4]); S[2];", "[ 3, 4 ]"],
     ["#[[], [1/2], [1]];", "3"],
