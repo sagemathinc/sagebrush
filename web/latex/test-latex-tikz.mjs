@@ -207,6 +207,12 @@ section("tex-boxes", () => {
     if (!(d <= 0.05)) bad.push([name, b, t, +d.toFixed(3)]);
   }
   check("tex-bounding-boxes", bad.length === 0 && TEX.length === 97, bad);
+  // (Codex on #18630: a doubled tip is painted as two heads whatever the default tip, as master paints it and TeX does:
+  //  ->> under >=Stealth, >=stealth, >=Latex, >=latex or >=| draws the same markers as plain ->>, never ->'s one head)
+  const markers = (src) => (draw(src).match(/<marker[\s\S]*?<\/marker>/g) || []).map((m) => m.replace(/id="[^"]+"/, "")).join("");
+  const twoHeads = markers("\\draw[->>] (0,0) -- (1,0);"), oneHead = markers("\\draw[->] (0,0) -- (1,0);");
+  const singled = ["Stealth", "stealth", "Latex", "latex", "|"].filter((d) => markers("\\draw[>=" + d + ",->>] (0,0) -- (1,0);") !== twoHeads || markers("\\draw[>=" + d + ",<<-] (0,0) -- (1,0);") === oneHead);
+  check("doubled-tip-two-heads", twoHeads !== oneHead && singled.length === 0, singled);
   // (what is painted, not only the box (Codex on #18032: a change that painted no bounding path passed the boxes):
   //  \useasboundingbox paints nothing, its draw or a style's draw paints it, a path outside the fixed box is painted)
   const painted = (src) => (draw(src).match(/<path /g) || []).length;

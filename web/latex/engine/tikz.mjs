@@ -1020,11 +1020,11 @@ class Picture {
     const pad = st.doDraw ? st.lw / 2 : 0;
     bx = [bx[0] - pad, bx[1] - pad, bx[2] + pad, bx[3] + pad];
     if (st.doDraw) for (const [name, at] of [[st.arrows.end, endTangent(segs, false)], [st.arrows.start, endTangent(segs, true)]]) {
-      const [tip, wide] = this.tipOf(name, st);
+      const [tip, wide, size] = this.tipOf(name, st);
       if (!tip || !wide || !at) continue;
       const E = apply(m, at[0]), B = apply(m, at[1]), dx = E[0] - B[0], dy = E[1] - B[1], len = Math.hypot(dx, dy);
       if (!(len > 0)) continue;
-      const ux = dx / len, uy = dy / len, { hw, back } = tipSize(tip, st.lw);
+      const ux = dx / len, uy = dy / len, { hw, back } = tipSize(size, st.lw);
       for (const sgn of [1, -1]) { const q = [E[0] - ux * back - sgn * uy * (hw + st.lw / 2), E[1] - uy * back + sgn * ux * (hw + st.lw / 2)]; bx = [Math.min(bx[0], q[0]), Math.min(bx[1], q[1]), Math.max(bx[2], q[0]), Math.max(bx[3], q[1])]; }
     }
     // (a fixed box takes nothing more; the path is painted only if drawn or filled)
@@ -1034,15 +1034,16 @@ class Picture {
   // an arrow spec's tips, kept by name until the path is drawn (the default tip, >=, is the path's last one, Codex on
   //  #18630): its {start, end}, each a name or ""
   arrows(a) { return { start: a.start || null, end: a.end || null }; }
-  // a tip's name at draw time: [its shape, whether it widens the box]. > and < are the default tip (>=, "to" unless set),
-  //  >> and << it doubled (its width, to2's shape when it's to)
+  // a tip's name at draw time: [the shape painted, whether it widens the box, the shape whose size the box takes]. > and <
+  //  are the default tip (>=, "to" unless set); >> and << it doubled: painted as two heads (to2, as before, Codex on
+  //  #18630), the box as wide as the default tip
   tipOf(name, st) {
-    if (!name) return [null, false];
+    if (!name) return [null, false, null];
     // (st.defaultName: the >= option's tip, unset for TikZ's own default, arrows.meta's > when that library is loaded)
     const def = st.defaultName;
-    if (name === ">" || name === "<") return !def || def === ">" || def === "<" ? ["to", true] : this.tipOf(def, { ...st, defaultName: null });
-    if (name === ">>" || name === "<<") { const [shape, wide] = this.tipOf(">", st); return [shape === "to" ? "to2" : shape, wide]; }
-    return [TIPS[name], !LEGACY_TIPS.has(name)];
+    if (name === ">" || name === "<") return !def || def === ">" || def === "<" ? ["to", true, "to"] : this.tipOf(def, { ...st, defaultName: null });
+    if (name === ">>" || name === "<<") { const [, wide, size] = this.tipOf(">", st); return ["to2", wide, size]; }
+    return [TIPS[name], !LEGACY_TIPS.has(name), TIPS[name]];
   }
   marker(tip, color, lw) {
     const key = tip + "|" + color + "|" + fmtNum(lw);
