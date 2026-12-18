@@ -823,6 +823,10 @@ def _big_mark(args, function, call):
     if mark is MISSING:
         return ""
     mark = _string1(mark, function + "(big.mark =)", call)
+    if mark == "\\":
+        # (a lone backslash marks nothing: R 4.5.3 inserts the mark as a replacement text, where a backslash escapes
+        # the next character, so formatC(12345L, big.mark = "\\"), prettyNum and format give "12345")
+        return ""
     if mark and (len(mark) != 1 or not mark.isascii() or not mark.isprintable() or mark in "0123456789.+-"):
         raise NotSupported(function + "() with this 'big.mark'")
     return mark
@@ -1192,15 +1196,28 @@ def formatC(sess, call, args):
     form = _arg(args, "format")
     form = None if form is MISSING or form is NULL else _string1(form, "formatC(format =)", call)
     mark = _big_mark(args, "formatC", call)
+    # (a given mark, even one that marks nothing, keeps the combinations refused below)
+    given = _arg(args, "big.mark")
+    mark_given = bool(mark) or (isinstance(given, RVector) and given.type == "character" and len(given.data) == 1
+                                and given.data[0] not in (None, ""))
     if form is None:
         form = {"integer": "d", "double": "g", "character": "s"}[x.type]
     if form not in ("d", "f", "e", "E", "g", "G", "fg", "s"):
         raise NotSupported("formatC(format = \"%s\")" % form)
     if form == "s" and x.type != "character" or form != "s" and x.type == "character":
         raise NotSupported("formatC() of %s with format \"%s\"" % (x.type, form))
-    if form == "d" and x.type == "double" and any(
-            e is not None and math.isfinite(e) and not -_INT_MAX <= int(e) <= _INT_MAX for e in x.data):
-        raise NotSupported("formatC(format = \"d\") of values outside the integer range")
+    data = x.data
+    if form == "d" and x.type == "double":
+        # (format "d" takes doubles as integers, truncated: an infinite value or one outside the integer range is NA,
+        # with one warning for the call, NaN quietly NA; R 4.5.3, formatC(c(Inf, 2.7), format = "d") is "NA" "2"
+        # and warns "NAs introduced by coercion to integer range" in storage.mode(x) <- "integer")
+        data = [None if e is not None and e == e and (abs(e) == math.inf or not -_INT_MAX <= int(e) <= _INT_MAX)
+                else e for e in x.data]
+        if any(a is None and b is not None and b == b for a, b in zip(data, x.data)):
+            from .values import Lang, sym
+            sess.warn("NAs introduced by coercion to integer range",
+                      Lang(sym("<-"), [(None, Lang(sym("storage.mode"), [(None, sym("x"))])),
+                                       (None, RVector("character", ["integer"]))]))
     # (a double's precision is 4 when digits isn't given, in every format: R 4.5.3, formatC(3.14159) is "3.142",
     # formatC(1/3, format = "f") "0.3333", format = "e" "3.3333e-01")
     if form not in ("s", "d") and digits is None:
@@ -1238,8 +1255,10 @@ def formatC(sess, call, args):
     # (strings, NA, NaN and Inf are left-justified only by a flag of exactly "-" or a negative width: R 4.5.3,
     # formatC(c(1, NA), flag = "-0", width = 5) is "1    " "   NA", flag = "-" "1    " "NA   ")
     words_left = flag == "-" or width < 0
-    zeros_right = width < 0 and "0" in flag and "-" not in flag
-    if mark and (form == "s" or any(c in flag for c in "-0") or width < 0):
+    # (a negative width with the 0 flag pads a double's text with zeros on its right, R 4.5.3: formatC(5, width = -8,
+    # flag = "0") is "50000000"; an integer's is left-justified with spaces, formatC(5L, ...) "5       ")
+    zeros_right = width < 0 and "0" in flag and "-" not in flag and form != "d"
+    if mark_given and (form == "s" or any(c in flag for c in "-0") or width < 0):
         raise NotSupported("formatC(big.mark =) with character input, left justification or zero padding")
     if width < 0:
         flag, width = flag + "-", -width
@@ -1258,13 +1277,13 @@ def formatC(sess, call, args):
     # more: R 4.5.3, formatC(c(1, -Inf, NA)) is "1" "-Inf" "  NA", formatC(c(1L, NA), width = 4) "   1" "  NA")
     # (strings, NA as "NA", are padded to the widest of them: formatC(c("abc", "d", NA)) is "abc" "  d" " NA")
     words = 0
-    for e in x.data:
+    for e in data:
         word = ("NA" if e is None else e) if form == "s" else nonfinite(e)
         if word is not None:
             words = max(words, _columns(word))
 
     def pieces(i):
-        e = x.data[i]
+        e = data[i]
         word = ("NA" if e is None else e) if form == "s" else nonfinite(e)
         if word is not None:
             return _padded([word], max(width, words), words_left, used=_columns(word))
@@ -1280,7 +1299,12 @@ def formatC(sess, call, args):
         if mark:
             # At zero field width, the pieces are bounded numeric text.
             raw = "".join(_piece(p) for p in result)
-            return _padded([_group_digits(raw, mark)], width, False)
+            grouped = _group_digits(raw, mark)
+            # (a mark put in drops the space flag's blank, R 4.5.3: formatC(12345L, flag = " ", big.mark = ",") is
+            # "12,345", where 5L keeps " 5")
+            if grouped != raw:
+                grouped = grouped.lstrip(" ")
+            return _padded([grouped], width, False)
         return result + [(max(0, width - _pieces_len(result)), "0")] if zeros_right else result
     held, build = _built(len(x.data), pieces)
     with held:

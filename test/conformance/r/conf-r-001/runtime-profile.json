@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "profile": "rill",
-  "runtime_revision": "fdad503cd21422c0f79a4c181b9fe0a003d314a9",
+  "runtime_revision": "f0b6cdb41abf065381a4c8c9782d84fcf2e30f3f",
   "runtime_identity": "loader-executed-source-sha256-v1",
   "observation_revisions": [
     "0784b1aaf153d2d5b6b05078d05898a33940ffc9",
-    "fdad503cd21422c0f79a4c181b9fe0a003d314a9"
+    "f0b6cdb41abf065381a4c8c9782d84fcf2e30f3f"
   ],
   "owner": "R",
   "modules": {
@@ -27,7 +27,7 @@
     "_rill.packages": "50323d73170639b51ba7a53170a794c805f2dc46b093dc685c198f9b8d3ee317",
     "_rill.parse": "72285bdfd3a58aebfab60154b2b65d2317571afbfb7ba48a4aff58f63d98f80a",
     "_rill.seqrep": "02496484ca043c21b1a53d7436a0cea126ee5216c40343e0a7dba4eee0a1c869",
-    "_rill.strings": "d819ea629f606966caf717e8b46936c99d575bdbbd0173418e1ccbf87aa9c482",
+    "_rill.strings": "69369744ed8721d520b4e082e5bc70e9b0b478db57b99f2419c312146047e672",
     "_rill.summary": "9a545b18f6f6e22055adfae0156efbbbf7b53829d439ab584b84f5c4ecc325c2",
     "_rill.values": "42230bbb54a31c0d3d6ad27683fa036b29aa1300195dc80244b90d6c7bb1c712",
     "_rill.vecops": "ce2917926d5a5a52a49ba46ee0a6927cb6e386a458d8db7747a8df9f6084c71e"

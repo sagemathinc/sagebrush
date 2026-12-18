@@ -1,0 +1,37 @@
+{
+ "cases": [
+  {
+   "id": "fmtc-17230-grouping-space",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[123,456,789] [12,345] [-12,345] [ 5] \n[12,345] [ 5] [+12,345] [12,345.5] \n[    12,345] [    12,345] [-5] \n"
+  },
+  {
+   "id": "fmtc-17230-backslash-mark",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[12345] [123] [1234567] [12345.2500] \n[1] \"12345\"\n[1] \"12345\"\n[1] \"123\"      \"12345678\"\n[1] \"       123\" \"  12345678\"\n[1] \" 12345\"\n"
+  },
+  {
+   "id": "fmtc-17230-negative-width-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[5       ] [-5      ] [00000005] [5     ] [NA    ] [+5 ] \n[5.000000] [5.000000] [5.0e+000] [50000000] \n"
+  },
+  {
+   "id": "fmtc-17230-d-of-nonfinite",
+   "status": 0,
+   "stderr": "Warning message:\nIn storage.mode(x) <- \"integer\" :\n  NAs introduced by coercion to integer range\nWarning message:\nIn storage.mode(x) <- \"integer\" :\n  NAs introduced by coercion to integer range\nWarning message:\nIn storage.mode(x) <- \"integer\" :\n  NAs introduced by coercion to integer range\nWarning message:\nIn storage.mode(x) <- \"integer\" :\n  NAs introduced by coercion to integer range\nWarning message:\nIn storage.mode(x) <- \"integer\" :\n  NAs introduced by coercion to integer range\nWarning message:\nIn storage.mode(x) <- \"integer\" :\n  NAs introduced by coercion to integer range\n",
+   "stdout": "[1] \"NA\"\n[1] \"NA\" \"NA\" \"NA\" \"2\" \n[1] \"   NA\" \"    1\"\n[1] \"NA\"\n[1] \"  NA\" \"   1\"\n[1] \"1234567890\" \"NA\"        \n[1] \"1,234,567,890\" \"NA\"           \n[1] \"2\"  \"-2\" \"3\"  \"2\"  \"-2\"\n[1] \"2147483647\"\n[1] \"NA\"\n"
+  },
+  {
+   "id": "fmtc-17230-fg-zero-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[0.0001] [0.0004] [0.004] [0.4] [0] [3] [0.0000001] [   0.4] [     3] \n[1] \"0.0001\"  \"-0.0001\" \"0.0001\"  \"0.0001\" \n[1] \"0.00001\"\n"
+  }
+ ],
+ "file": "rill-tests/print/test_17230.R",
+ "format": "rill-out",
+ "v": 1
+}
