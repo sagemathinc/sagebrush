@@ -505,17 +505,24 @@ function renderSidebar() {
   }
 }
 {
-  // (a press in the list holds its redraws; the release lets the one asked for meanwhile happen, after the click the
-  //  release makes has been dispatched to the button it was pressed on)
-  $("#threads").addEventListener("pointerdown", () => { sidebarPressed = true; }, true);
+  // (a primary-button press in the list holds its redraws and the pane; the release lets what was asked for meanwhile
+  //  happen, after the click the release makes has been dispatched to the button it was pressed on. A press that never
+  //  gets its release (a right-click's menu dismissed, the button let go in another tab or window) holds nothing: only
+  //  the primary button holds, and the window losing focus, the page hidden, or the next press end the hold)
   const up = () => {
     if (!sidebarPressed) return;
     sidebarPressed = false;
     if (sidebarPending) { sidebarPending = false; setTimeout(renderSidebar, 0); }
     if (artifactsPending) { artifactsPending = false; setTimeout(renderArtifacts, 0); }
   };
+  addEventListener("pointerdown", (e) => {
+    up();
+    if (e.button === 0 && e.target instanceof Node && $("#threads").contains(e.target)) sidebarPressed = true;
+  }, true);
   addEventListener("pointerup", up, true);
   addEventListener("pointercancel", up, true);
+  addEventListener("blur", up);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) up(); });
 }
 
 // What's in the DOM, by entry, so a streaming turn re-renders alone.

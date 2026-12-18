@@ -670,6 +670,25 @@ try {
       const mid = await ev(`({ menu: !!document.querySelector('.tmenu'), items: [...document.querySelectorAll('.tmenu button')].map((b) => b.textContent), pane: document.body.classList.contains('has-artifact') })`);
       ok("M-more-pane-opening", mid.menu && mid.items.includes("Rename") && mid.pane, "⋯ pressed as an artifact opens (960 px, the pane narrows the list): the menu opens, and the artifact on the release", { w0, ...mid });
       await ev(`(document.querySelector('.tmenu')?.remove(), true)`);
+      // (a press that never gets its release holds nothing (Codex on #18098): a right-click on ⋯ whose menu is
+      //  dismissed with Escape, then an artifact opened: the pane opens)
+      const closePane = async () => { await ev(`(document.querySelector('#artifacts #close')?.click(), true)`); await until(`!document.body.classList.contains('has-artifact')`, 3000).catch(() => {}); };
+      await closePane();
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: at[0], y: at[1], button: "right", clickCount: 1 });
+      for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await ev(`(document.querySelector('#log .artifact-card').click(), true)`);
+      const right = await until(`document.body.classList.contains('has-artifact')`, 2000).then(() => true, () => false);
+      ok("M-more-right-click", right, "a right-click on ⋯ never released (its menu dismissed), then an artifact opened: the pane opens");
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at[0], y: at[1], button: "right", clickCount: 1 });
+      // (the left button held on ⋯ and let go in another tab: the window's blur ends the hold; an artifact opened then: the pane opens)
+      await closePane();
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: at[0], y: at[1], button: "left", clickCount: 1 });
+      await ev(`(window.dispatchEvent(new Event('blur')), true)`);
+      await ev(`(document.querySelector('#log .artifact-card').click(), true)`);
+      const away = await until(`document.body.classList.contains('has-artifact')`, 2000).then(() => true, () => false);
+      ok("M-more-left-away", away, "⋯ held and the window left (blur) before the release, then an artifact opened: the pane opens");
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 5, y: 5, button: "left", clickCount: 1 });
+      await ev(`(document.querySelector('.tmenu')?.remove(), true)`);
     }
   }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
