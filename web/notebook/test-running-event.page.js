@@ -23,7 +23,7 @@ window.run = async () => {
   W.registerJournalWriter("boards");
   const w = await W.Workspace.open({ name: "running-event", mainName: "running-event-main" });
   const late = {};
-  for (const action of ["edit", "writer", "during", "after", "superseded", "failure", "race", "rerun"])
+  for (const action of ["edit", "writer", "during", "after", "superseded", "failure", "race", "rerun", "busy"])
     late[action] = await leftDuringRunAll(w, (id, doc) => new W.IdbStore(w.main, id, doc), action);
   await w.activateJournal();
   const hdb = await W.openHistoryDb();
@@ -158,6 +158,7 @@ window.run = async () => {
   const journal = (id, doc) => new Kit.JournalStore(w.main, hdb, id, doc, H);
   late.journal = await leftDuringRunAll(w, journal, "superseded");
   late.opened = await leftDuringRunAll(w, journal, "opened");
+  late.refused = await leftDuringRunAll(w, journal, "refused");
   return out;
 };
 window.ready = true;
@@ -175,7 +176,8 @@ async function leftDuringRunAll(w, make, action) {
   } };
   const other = { on() {} }, nb = createNotebook(root, { kernel: k, reactive: false });
   const cells = ['stop("boom")', "42", "43"].map((code, i) => ({ id: "abc"[i], code }));
-  const fresh = action === "edit" || action === "writer";
+  const unsaved = action === "busy" || action === "refused";
+  const fresh = action === "edit" || action === "writer" || unsaved;
   if (!fresh) for (const [i, c] of cells.slice(1).entries()) {
     c.n = String(6 + i);
     c.outputs = [{ output_type: "stream", name: "stdout", text: `[1] ${c.code}\n` }];
@@ -190,7 +192,9 @@ async function leftDuringRunAll(w, make, action) {
     await copy.load();
     await copy.release?.();
     out.copy = (await adopt(copy.id, name)).path;
-    out.recovered = (await copy.loadRecord()).cells[0];
+    const saved = await copy.loadRecord();
+    out.recovered = saved.cells[0];
+    out.recoveredEdit = saved.cells[2].code;
   });
   await nb.attach(a);
   nb.setExecCount(fresh ? 0 : 7);
@@ -204,14 +208,42 @@ async function leftDuringRunAll(w, make, action) {
   };
   const leave = async () => {
     const prev = nb.store;
-    nb.detach();
+    if (prev) nb.detach();
     nb.setKernel(other, { stale: false });
     await nb.attach(b);
     await prev?.release?.();
-    await nb.saved();
+    if (!unsaved) await nb.saved();
   };
   await nb.saved();
-  await leave();
+  const key = nb.docKey;
+  if (action === "busy") {
+    const ms = W.LOCK_WAIT.ms;
+    W.LOCK_WAIT.ms = 100;
+    try {
+      await w.locked(async () => {
+        nb.setInput(nb.cells()[2], "44");
+        nb.detach();
+        while (!nb.saveFailure(key)) await sleep(1);
+      });
+    } finally { W.LOCK_WAIT.ms = ms; }
+    await leave();
+  } else if (action === "refused") {
+    // Hold the first acknowledgement until the writer has been released with the second edit queued.
+    const saved = Promise.withResolvers(), gate = Promise.withResolvers(), save = a.save.bind(a);
+    a.save = async (...args) => {
+      const result = await save(...args);
+      saved.resolve();
+      await gate.promise;
+      return result;
+    };
+    nb.setInput(nb.cells()[1], "45");
+    nb.flush();
+    await saved.promise;
+    nb.setInput(nb.cells()[2], "44");
+    await leave();
+    gate.resolve();
+    while (!nb.saveFailure(key)) await sleep(1);
+  } else await leave();
   if (action === "edit") {
     nb.detach();
     nb.setKernel(k, { stale: false });
@@ -274,6 +306,18 @@ async function leftDuringRunAll(w, make, action) {
     };
     try { out.emptied = await w.emptyTrash(); } finally { w.dropContents = drop; }
     if (action === "after") await finish();
+  } else if (unsaved) {
+    out.failure = nb.saveFailure(key).message;
+    const counts = [];
+    const off = nb.on("left", (count) => counts.push(count));
+    await finish();
+    // Wait for the late write's settlement without asking saved() to retry the edit yet.
+    await new Promise((resolve) => {
+      const done = nb.on("left", () => { done(); resolve(); });
+    });
+    off();
+    out.pending = counts;
+    out.stillFailed = nb.saveFailure(key)?.message === out.failure;
   } else await finish();
   // A failed save is retried by the next saved(), then kept beside the original.
   await nb.saved().catch((e) => { out.error = e.message; });

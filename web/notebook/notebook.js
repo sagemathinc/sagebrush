@@ -2897,7 +2897,7 @@ export function createNotebook(root, opts = {}) {
   // is held for them is bounded, LIMIT-900-2)
   const MAX_LEFT = 4;
   const outstanding = new Set();
-  const leftCount = () => [...outstanding].filter((s) => s !== shown).length;
+  const leftCount = () => new Set([...outstanding].filter((s) => s !== shown).map((s) => s.departure ?? s)).size;
   // ("left": how many, said whenever it may have changed: the page asks
   // before closing while there are any, their saves only here)
   const leftChanged = () => emit("left", leftCount());
@@ -3009,6 +3009,9 @@ export function createNotebook(root, opts = {}) {
       try {
         if (reopen) await st.draining;
         const out = await st.updateExisting(merge, { patches: st.patches, recover: reopen ? () => st.load() : null });
+        // A fresh load may omit its revision. Once the record has changed, a retry of
+        // that unversioned edit must compare against revision zero, not write blindly.
+        if (out?.rev !== undefined || out?.conflict) mine.synced.rev ??= 0;
         if (out?.removed || out?.conflict) result.discarded = true;
         else result.rev = out?.rev;
         return out;
@@ -3016,7 +3019,9 @@ export function createNotebook(root, opts = {}) {
         if (reopen) await st.release();
       }
     } };
-    queueSave(mine, destination, next, JSON.stringify(next), mine.remoteSeen);
+    // Serialize with the edits, but give each cell write its own retry state. It cannot
+    // supersede a whole document (or another cell), even when it succeeds.
+    queueSave({ departure: mine }, destination, next, JSON.stringify(next));
     const pending = saveChain;
     lateSaves.set(doc.id, pending);
     pending.then(() => { if (lateSaves.get(doc.id) === pending) lateSaves.delete(doc.id); });
@@ -3131,7 +3136,7 @@ export function createNotebook(root, opts = {}) {
       savesPending++;
       saveChain = p.then((t) => {
         // (an older busy one, superseded by this save: its error no longer stands, and it isn't sent again)
-        if ((busy.get(mine)?.seq ?? Infinity) <= seq) busy.delete(mine);
+        if ((busy.get(mine) ?? Infinity) <= seq) busy.delete(mine);
         if (mine.busyError && mine.busySeq <= seq) mine.busyError = null;
         if (t && typeof t === "object" && t.policy === "ask") {
           // (a store that asks rather than merges: a notebook opened from a cocalc.ai project, web/cocalc/store.js.
@@ -3188,7 +3193,7 @@ export function createNotebook(root, opts = {}) {
         if (lastJson === json) lastJson = null;
         // (a busy one superseded by a later save of this document, asked for since: that one answers for it)
         if (e?.busy && seq !== mine.saveSeq) return;
-        if (e?.busy) { busy.set(mine, { st, sent, json, seq, afterMerge }); mine.busyError = e; mine.busySeq = seq; }
+        if (e?.busy) { busy.set(mine, seq); mine.busyError = e; mine.busySeq = seq; }
         saveFailed(mine, st, sent, json, seq, afterMerge, e ?? new Error("not saved"));
         emit("saved", "not saved: " + (e?.message ?? e));
       }).finally(() => { savesPending--; mine.inflight--; leftSettled(mine); guard(); });
@@ -3202,13 +3207,18 @@ export function createNotebook(root, opts = {}) {
   async function saved() {
     for (let i = 0; i < 5; i++) {
       flush();
-      // (busy ones sent again, the shown document's by flush already)
-      for (const [m, b] of [...busy]) if (busy.get(m) === b && m !== shown) queueSave(m, b.st, b.sent, b.json, m.remoteSeen, b.afterMerge);
       // (failed ones of documents left sent again once, as they were, through their own store: a refusal that has
       // passed recovers here; one that fails again (refused, or a store that can no longer write it) is kept as a
       // copy beside it, as a conflict's is, never written over it; a copy not kept is unkept, tried again below)
       const resent = new Map();
-      for (const [m, f] of [...failed]) if (failed.get(m) === f && m !== shown && !busy.has(m)) { resent.set(m, f.seq); queueSave(m, f.st, f.sent, f.json, m.remoteSeen, f.afterMerge); }
+      // Keep the busy retries first, in lock refusal order. A busy save is also in failed:
+      // queue it just once, even though queueSave clears its busy flag.
+      for (const m of new Set([...busy.keys(), ...failed.keys()])) {
+        const f = failed.get(m);
+        if (!f || m === shown) continue;
+        resent.set(m, f.seq);
+        queueSave(m, f.st, f.sent, f.json, m.remoteSeen, f.afterMerge);
+      }
       await saveChain;
       for (const [m, seq] of resent) {
         const f = failed.get(m);
@@ -3966,7 +3976,12 @@ export function createNotebook(root, opts = {}) {
     get store() { return store; },
     /** Forget every unsaved document, shown or left, and what its failed saves sent (a confirmed discard: signing out
      *  of a CoCalc project): nothing of it is kept, sent again or asked about before leaving. */
-    discardUnsaved() { if (timer) { clearTimeout(timer); timer = null; } discarded.add(shown); for (const k of outstanding) discarded.add(k); failed.clear(); unkept.clear(); busy.clear(); outstanding.clear(); leftChanged(); guard(); },
+    discardUnsaved() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      discarded.add(shown);
+      for (const k of outstanding) { discarded.add(k); if (k.departure) discarded.add(k.departure); }
+      failed.clear(); unkept.clear(); busy.clear(); outstanding.clear(); leftChanged(); guard();
+    },
     on(event, f) { (listeners[event] ??= []).push(f); return () => { listeners[event] = listeners[event].filter((g) => g !== f); }; },
     showKeys() { keysDlg.showModal(); },
     setReadOnly(ro) { wantReadOnly = !!ro; applyReadOnly(); },
