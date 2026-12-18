@@ -3510,12 +3510,13 @@ def _hessenberg(a, base):
 
 # ------------------------------------------------------------------ spaces
 
-try:
-    import threading as _threading
-    _MATERIALIZE_LOCK = _threading.Lock()
-except ImportError:
-    # (pyjs: one thread, nothing to exclude)
+# (pyjs runs one thread: no lock, and no threading module fetched for one; elsewhere _thread's own lock,
+# a builtin module, so the GF(p) matrix path loads nothing more)
+if _sys.implementation.name == "pyjs":
     _MATERIALIZE_LOCK = None
+else:
+    import _thread
+    _MATERIALIZE_LOCK = _thread.allocate_lock()
 
 
 def _packed(base, nrows, ncols, w):
