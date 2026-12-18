@@ -914,6 +914,24 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
     const see = h.slice(h.indexOf("See"), h.indexOf("See") + 20);
     check("label-after-a-numbered-display-is-the-section", see.startsWith("See 3, 3, 1, 3."), see);
   }
+  // (the label text is local to every group and environment, as \@currentlabel is, and cleveref's type with it; hyperref's
+  //  link and \autoref's type are global: each row as pdfLaTeX prints it, with section 3 so no number coincides (the
+  //  review of #18733: restoring the whole target gave "Section 3" for \autoref, and a closed list's or group's number))
+  {
+    const P = "\\documentclass{article}\n\\usepackage{amsmath}\\usepackage{amsthm}\\usepackage{hyperref}\\usepackage{cleveref}\n\\begin{document}\n\\section{A}\\section{B}\\section{C}\n";
+    const see = (b) => { const h = new Engine().update(P + b + "\n\\end{document}\n").chunks.join(""); const t = h.replace(/<math\b[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, "").replace(/\s+/g, " "); const i = t.indexOf("See "); return [t.slice(i, t.indexOf(".", i) + 1), [...h.slice(h.indexOf("See ")).matchAll(/class="ref" href="#([^"-]+)-/g)].map((m) => m[1]).join(",")]; };
+    const rows = [
+      ["autoref-after-an-equation", "\\begin{equation}x\\end{equation}\\label{s}\nSee \\autoref{s}.", "See Equation 3.", "eq"],
+      ["autoref-after-an-align", "\\begin{align}x\\end{align}\\label{s}\nSee \\autoref{s}.", "See Equation 3.", "eq"],
+      ["cref-after-an-equation", "\\begin{equation}x\\end{equation}\\label{s}\nSee \\cref{s}.", "See section 3.", "eq"],
+      ["label-after-a-list", "\\begin{enumerate}\\item X\\item Y\\end{enumerate}\\label{s}\nSee \\ref{s}.", "See 3.", "it"],
+      ["a-list-then-an-equation", "\\begin{enumerate}\\item X\\item Y\\end{enumerate}\n\\begin{equation}x\\end{equation}\\label{s}\nSee \\ref{s}.", "See 3.", "eq"],
+      ["a-grouped-subsection-then-an-equation", "{\\subsection{B}Text}\n\\begin{equation}x\\end{equation}\\label{s}\nSee \\ref{s}.", "See 3.", "eq"],
+      ["label-after-a-figure", "\\begin{figure}\\caption{C}\\end{figure}\\label{s}\nSee \\ref{s}.", "See 3.", "figure"],
+      ["label-in-an-item-is-the-item", "\\begin{enumerate}\\item X\\item Y\\label{s}\\end{enumerate}\nSee \\ref{s}.", "See 2.", "it"],
+    ];
+    for (const [name, body, text, link] of rows) { const [t, l] = see(body); check(name, t === text && l === link, [t, l]); }
+  }
   const tc = new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\begin{equation}x\\cite{b}\\tag{Y\\cite{a}}\\end{equation}\n\\end{document}\n");
   check("a-tag-keeps-the-citation-order", JSON.stringify(tc.cites?.keys) === '["b","a"]', tc.cites);
   // (Codex round 2: a tag's text typeset in the reference as the tag is; one-token and empty tags; an equation's
