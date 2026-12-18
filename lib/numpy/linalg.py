@@ -533,7 +533,7 @@ def _complex_svals(A, hermitian=False):
     if not hermitian and _np.any(bad):
         if _np.any((_np.isnan(re) | _np.isnan(im)) & ~(_np.isinf(re) | _np.isinf(im))):
             raise LinAlgError("SVD did not converge")
-        nonfinite = _np.any(bad, axis=(-2, -1))
+        nonfinite = _np.asarray(_np.any(bad, axis=(-2, -1)))  # (an array for one matrix too, to index below)
         re, im = _np.where(bad, 0.0, re), _np.where(bad, 0.0, im)
     top = _np.concatenate([re, -im], axis=-1)
     bottom = _np.concatenate([im, re], axis=-1)
