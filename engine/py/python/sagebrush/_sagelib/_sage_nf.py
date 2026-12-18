@@ -533,7 +533,7 @@ class NumberField_absolute:
             (144, -19683)
         """
         n = getattr(self, "_cyclotomic_order", None)
-        if n is not None:
+        if n is not None and n >= 1:
             return _cyclotomic_disc(n)
         return self._nfdata()["disc"]
 
@@ -2118,6 +2118,11 @@ def CyclotomicField(n, name="zeta", names=None):
         sage: z^5, K.degree(), K.discriminant()
         (1, 4, 125)
     """
+    # (Sage's conversion: a TypeError for an order that is not an integer, as 7/2 or 3.5; and its
+    # refusal of a negative one; Sage's order 0, its universal cyclotomic field, is not this field)
+    n = int(_sa().ZZ(n))
+    if n < 0:
+        raise ValueError("n (=%s) must be a positive integer" % n)
     if names is not None:
         name = names[0] if isinstance(names, (list, tuple)) else names
     K = NumberField_absolute(_cyclotomic(int(n)), str(name) + ("%d" % n if name == "zeta" else ""))
