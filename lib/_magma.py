@@ -13850,12 +13850,13 @@ def Matrix(*args):
             # (rows and columns bounded too: a matrix with no columns has no
             # entries but still a row for each, HARD-DE1-1)
             raise MagmaError("a matrix of more than %d entries, rows or columns is not supported yet" % _COLLECT_MAX, "'Matrix'")
-        if R is None and isinstance(ent, MSeq) and ent:
+        if R is None and isinstance(ent, MSeq) and ent and isinstance(ent[0], (_MVector, _MFFVec)):
+            # Count vectors before stripping their ring and treating them as lists.
+            if len(ent) != m:
+                raise err("Length of argument 3 is not %d" % m)
             if isinstance(ent[0], _MFFVec):
                 return _ffm_matrix(ent[0].F, (m, n, [r.v for r in ent]))
-            if isinstance(ent[0], _MVector):
-                # Even integral entries can be rows over the rationals.
-                base = ent[0]._base
+            base = ent[0]._base
         ent = _matrix_entries(m, n, ent, err, None if R is None else (lambda x: _matrix_fits(R, x)))
         k = size(ent)
         if k == 0:
@@ -13885,6 +13886,9 @@ def Matrix(*args):
                 raise err("Element %d of sequence does not have length %d" % (k + 1, w))
         if len(Q) * w > _COLLECT_MAX:
             raise MagmaError("a matrix of more than %d entries is not supported yet" % _COLLECT_MAX, "'Matrix'")
+        # Rational rows keep their ring even when every entry is integral.
+        if R is None and Q and all(isinstance(r, _MVector) and r._base is _sa.QQ for r in Q):
+            base = _sa.QQ
         rows = [list(r) for r in Q]
     else:
         raise MagmaError("Matrix with these arguments is not supported yet", "'Matrix'")
