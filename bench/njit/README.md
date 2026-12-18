@@ -9,6 +9,8 @@ and MT19937 first. Set `NUMBA_DISABLE_JIT=1` before decoration or `SAGEBRUSH_NJI
 Build with `pnpm run build` and `node scripts/build-cli.mjs`. Run the fast tier with
 `node --test --test-concurrency=2 dist/test/jit-*.test.js dist/test/njit.test.js`.
 Run `JIT_LONG=1 node --test dist/test/jit-differential.test.js` for 10,000 generated cases.
+The summary counts successful specializations, refused signatures and deopts separately.
+Each generated case checks both the result and the expected execution path.
 
 | Requirement | Evidence |
 | --- | --- |
@@ -18,6 +20,9 @@ Run `JIT_LONG=1 node --test dist/test/jit-differential.test.js` for 10,000 gener
 | njit, jit, jit_module and config | optional numba tests test_api, test_jit and test_module |
 | Checked integers, floor, modulo, power and canonical boxing | njit overflow test and differential edge cases. The small loop records zero wide operations. The crossing loop requires wide operations and zero deopts. |
 | Result bits, representations, output, errors, arrays, RNG and aliasing | jit-differential compares both executions and writes through every returned element. Includes a tail view and two overlapping views of a private copy. |
+| Wide integers and NumPy promotion | njit and jit-differential cover division after a join, changing exponents, wide comparisons, shifts, pairwise means and boolean sums. |
+| Argument identity and nested arrays | jit-differential compares references within the return and back to the inputs. Generated tuple arguments exercise array ranks 0 through 3. |
+| Dispatcher lifetime and fallback | njit counts weakly held captures after five collections and checks shadowing, recursion, changed bindings, range registration and decoration after import. |
 | Random programs and prototype cases | jit-differential reuses the NumPy corpus and generates 300 programs by default, seeded with `0x1a51`. |
 
 ## Paired resampling benchmark
