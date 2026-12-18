@@ -117,8 +117,10 @@ def make(m, n, rows, cols, vals, combine="sum"):
                 else:
                     vals = np.bincount(inv, weights=vals, minlength=uk.size)
                 if dt in (np.float32, np.complex64):
-                    # (bincount sums in double: single values stay single, each sum rounded once, #16572)
-                    vals = vals.astype(dt)
+                    # (bincount sums in double: single values stay single, each sum rounded once, #16572; a sum
+                    # beyond single's range is Inf, without NumPy's overflow warning)
+                    with np.errstate(over="ignore"):
+                        vals = vals.astype(dt)
                 key = uk
         keep = vals != 0
         if not np.all(keep):
