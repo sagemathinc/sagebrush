@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "profile": "rill",
-  "runtime_revision": "10c1c94ebef21aec56f0beeba01c5ff3d7787c3d",
+  "runtime_revision": "bfcc057bc7ddc68152b6f0ddb68b3106227bc4bb",
   "runtime_identity": "loader-executed-source-sha256-v1",
   "observation_revisions": [
     "0784b1aaf153d2d5b6b05078d05898a33940ffc9",
-    "10c1c94ebef21aec56f0beeba01c5ff3d7787c3d"
+    "bfcc057bc7ddc68152b6f0ddb68b3106227bc4bb"
   ],
   "owner": "R",
   "modules": {
@@ -30,6 +30,6 @@
     "_rill.strings": "d819ea629f606966caf717e8b46936c99d575bdbbd0173418e1ccbf87aa9c482",
     "_rill.summary": "9a545b18f6f6e22055adfae0156efbbbf7b53829d439ab584b84f5c4ecc325c2",
     "_rill.values": "42230bbb54a31c0d3d6ad27683fa036b29aa1300195dc80244b90d6c7bb1c712",
-    "_rill.vecops": "46fb44203d7e3031dac11c8cda94f2036e6fe97e2cd77628f26c7d22b394b94e"
+    "_rill.vecops": "32f4bc8b98d221c059943bc089f12ecb730133eec54467276f52f49e94d1fd98"
   }
 }
