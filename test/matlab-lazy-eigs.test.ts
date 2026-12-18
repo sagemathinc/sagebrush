@@ -19,6 +19,9 @@ const CODES: Record<string, string> = {
   "a sparse A and B": "disp(eigs(sparse(6), sparse(2)))",
   "a full A and a sparse B": "disp(eigs(diag(1:4), sparse(2))')",
   "single sparse A and B with a shift": "A = sparse(single(diag(1:4))); B = sparse(single(eye(4))); disp(eigs(A, B, 1, 1 + 1e-8))",
+  // (activation leaves the stubs unwrapped, so an argument-count error comes before a huge sparse argument is
+  // expanded, through the stub as directly; Codex on #17202)
+  "an argument count with a huge sparse argument": "s = sparse(1000000, 100000); try, eigs(s, 1, 'lm', 1, 2, 3, 4), catch e, disp(e.identifier), end",
   "a handle to a built-in": "f = @eigs; disp(func2str(f)); disp(f(diag([5 4 9]), 1))",
 };
 
