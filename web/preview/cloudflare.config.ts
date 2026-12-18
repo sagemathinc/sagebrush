@@ -1,4 +1,5 @@
-// cf deploy config: default-only entry, with the reviewed route and sole bucket binding.
+// cf deploy config: default-only entry, with the reviewed route and its two bucket bindings (PREVIEWS, and RELEASES,
+// which worker.mjs only reads, for the agents host's release tarballs).
 import { bindings, defineConfig } from "cf/config";
 import * as entrypoint from "./entry.mjs" with { type: "cf-worker" };
 
@@ -12,6 +13,8 @@ export default defineConfig({
     previewUrls: false,
     env: {
       PREVIEWS: bindings.r2({ name: "sagebrush-preview" }),
+      // (the agents host's release tarballs, read only by the Worker: worker.mjs AGENT_RELEASE)
+      RELEASES: bindings.r2({ name: "sagebrush-releases" }),
     },
   },
 });

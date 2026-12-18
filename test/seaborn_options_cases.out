@@ -1,0 +1,31 @@
+norm density [0.333333333, 0.666666667]
+norm probability [0.333333333, 0.666666667]
+norm proportion [0.333333333, 0.666666667]
+norm percent [33.333333333, 66.666666667]
+norm none counted [nan, nan]
+kde singular [3.0] 0 ['Dataset has 0 variance; skipping density estimate. Pass `warn_singular=False` to disable this warning.']
+hist kde singular [3.0] 0 [1.0]
+kde singular [3.0, 3, 3] 0 ['Dataset has 0 variance; skipping density estimate. Pass `warn_singular=False` to disable this warning.']
+hist kde singular [3.0, 3, 3] 0 [3.0]
+kde fill [('fill', 0.8)]
+order [(0.0, 1.0), (0.0, 3.0), (1.0, 2.0), (1.0, 4.0)] ['A', 'B']
+box labels ['group', 'value'] ['B', 'A']
+numeric categories [(0.0, 2.0), (0.0, 4.0), (1.0, 1.0), (1.0, 3.0)] ['10', '20']
+missing category [(0.0, 1.0), (1.0, 3.0)] ['A', 'B']
+lone points [(0.0, 1.0), (1.0, 2.0)]
+wide order [(0.0, 10.0), (0.0, 20.0), (1.0, 1.0), (1.0, 2.0)] ['1', '0']
+wide same name [(0.0, 1.0), (0.0, 2.0), (0.0, 10.0), (0.0, 20.0)] ['1']
+fliers [0]
+violin singular [([3.0], [0.4])]
+violin singular [([3.0], [0.4])]
+line nan [1.0, 3.0] [1.0, 3.0]
+line orient y [2.0, 3.0, 1.0] [1.0, 2.0, 3.0]
+joint margins 2.0 2.0
+joint shared [0.0, 10.0] [0.0, 20.0]
+joint limits [0.0, 10.0] [0.0, 10.0] [0.0, 20.0]
+joint bins 1 1
+theme rc pink 30.0
+style rc pink
+theme rc no style pink 30.0
+style rc filtered pink True
+style rc no style pink

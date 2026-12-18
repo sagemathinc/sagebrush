@@ -31,10 +31,54 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nowS = () => Math.floor(Date.now() / 1000);
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 
-const script = buildEntry("test-entry.ts");
+// Only this Miniflare entry adds these probes to the bundled Worker.
+const script = buildEntry("test-entry.ts") + `
+export class DeadlineAccount extends SyncAccount {
+  testRevocations(sessions) {
+    return sessions.map((session) => ({
+      recorded: this.ctx.storage.sql.exec("SELECT 1 FROM revoked_sessions WHERE session_hash = ? AND expires > ?", session, Date.now()).toArray().length === 1,
+      open: this.ctx.getWebSockets("s:" + session).filter((ws) => ws.readyState < 2).length,
+    }));
+  }
+}
+
+// Tell the test when the request actually reaches a held gate, before it starts polling.
+const runGate = gate;
+gate = async (env, name) => {
+  if (gateOn(env, name)) await env.AT_GATE.fetch(env.SYNC_SITE_ORIGIN + "/" + name);
+  return runGate(env, name);
+};
+
+// A reply on another socket orders sends, but can beat a timer scheduled by the closing turn.
+// Keep that turn open through its timers, including a callback that schedules another one.
+import { AsyncLocalStorage } from "node:async_hooks";
+const turn = new AsyncLocalStorage();
+function setTimeout(fn, ms, ...args) {
+  const timers = turn.getStore();
+  if (!timers) return globalThis.setTimeout(fn, ms, ...args);
+  const { promise, resolve } = Promise.withResolvers();
+  timers.push(promise);
+  return globalThis.setTimeout(() => resolve(fn(...args)), ms);
+}
+export class DeadlineDoc extends SyncDoc {
+  testExpire(session, end) {
+    const [ws] = this.ctx.getWebSockets("s:" + session);
+    ws.serializeAttachment({ ...ws.deserializeAttachment(), session_expires: end });
+    this.expired = session;
+  }
+  async webSocketMessage(ws, raw) {
+    if (ws.deserializeAttachment().session !== this.expired) return super.webSocketMessage(ws, raw);
+    const timers = [];
+    await this.ctx.blockConcurrencyWhile(async () => {
+      await turn.run(timers, () => super.webSocketMessage(ws, raw));
+      for (const timer of timers) await timer;
+    });
+  }
+}
+`;
 const PLAN = JSON.stringify({ storage_bytes: 1 << 24, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: 1 << 24 } });
 const bindings = (extra) => ({ AUTH_PROVIDER: "local", DEFAULT_LIMITS: JSON.stringify({ storage_bytes: 1 << 24, max_file_bytes: 50_000 }), SYNC_PLAN: PLAN, SYNC_ADMIT: "all", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", ...extra });
-const worker = (extra = {}) => new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "sync", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings: bindings(extra), routes: ["sagebrush.test/*"], durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } }, ratelimits: { SYNC_PREAUTH: { namespace_id: "1", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "2", simple: { limit: 100000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "3", simple: { limit: 100000, period: 60 } } } }] }));
+const worker = (extra, atGate) => new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "sync", modules: true, script, serviceBindings: { AT_GATE: atGate }, compatibilityFlags: ["nodejs_als"], compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings: bindings(extra), routes: ["sagebrush.test/*"], durableObjects: { SYNC_ACCOUNT: { className: "DeadlineAccount", useSQLite: true }, SYNC_DOC: { className: "DeadlineDoc", useSQLite: true } }, ratelimits: { SYNC_PREAUTH: { namespace_id: "1", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "2", simple: { limit: 100000, period: 60 } } } }] }));
 
 /** A 'local' session row ending `ends` seconds from now: an idle limit of max(600, ends + 60) s, its last use that long
  * before the end (in the past, as a real row's is); for a short one the absolute end is the end too, so no touch (the
@@ -50,7 +94,11 @@ async function session(db, account, ends) {
 }
 
 async function setup(extra) {
-  const mf = worker(extra);
+  const reached = new Map();
+  const mf = worker(extra, (req) => {
+    reached.get(new URL(req.url).pathname.slice(1))?.resolve();
+    return new Response(null);
+  });
   const db = await mf.getD1Database("SHARE_DB");
   await migrate(db);
   const fetchAt = (origin, path, init = {}) => dispatch(mf, origin + path, { redirect: "manual", ...init });
@@ -62,8 +110,25 @@ async function setup(extra) {
     await s.next((m) => m.t === "index");
     return w;
   };
-  return { mf, db, fetchAt, socket, post, hello };
+  const gs = async (name, on) => {
+    if (on) reached.set(name, Promise.withResolvers());
+    await fetchAt(SITE, `/__test/gate?name=${name}&on=${on ? 1 : 0}`, { method: "POST" });
+  };
+  const atGate = (name, pending) => Promise.race([reached.get(name).promise, pending.then(() => { throw new Error("sign-out missed " + name); })]);
+  return { mf, db, fetchAt, socket, post, hello, gs, atGate };
 }
+const sessionHash = (cookie) => sha(cookie.split("=")[1]);
+/** One snapshot at the response, before waiting for any client. Check the record and the sockets separately:
+ * sending the revocation frame doesn't mean the object has closed the socket. */
+async function revokedAtResponse(acct, row, ...cookies) {
+  const states = await acct.testRevocations(cookies.map(sessionHash));
+  for (const i of cookies.keys()) {
+    const state = states[i];
+    ok(state.recorded, `${row} session ${i + 1}: revocation recorded at response`);
+    ok(state.open === 0, `${row} session ${i + 1}: no open account sockets at response (got ${state.open})`);
+  }
+}
+const atOnce = (...sockets) => Promise.all(sockets.map((s) => s.whenClosed()));
 const op = (dseq, path) => ({ dseq, t: 5000 + dseq, by: "person", kind: "folder", op: "mkdir", path });
 const hashOf = (id) => createHash("sha256").update("sagebrush-account\n" + id).digest("hex");
 const pid = (t, client) => t.toString(36).padStart(11, "0") + "_" + client;
@@ -106,7 +171,8 @@ function batch(doc, epoch, patches, extra = {}) {
   }
   await sleep(320);
   await b.ask({ t: "ops", ops: [op(2, "/after")] });
-  await sleep(400);
+  // (the close is awaited, not slept for: a slow box closes later, never differently)
+  await a.whenClosed();
   ok(!a.queue.some((m) => m.t === "index_changed"), "past its end (alarm held off), the notice another device caused is not sent");
   ok(a.closed === 4411, `and the socket is closed to connect again, 4411 (got ${a.closed})`);
 
@@ -116,7 +182,7 @@ function batch(doc, epoch, patches, extra = {}) {
   await hello(c, "device-dl-cccc");
   await sleep(2600);
   c.send({ t: "pull_index", req: 1, after: 0 });
-  await sleep(400);
+  await c.whenClosed();
   ok(!c.queue.some((m) => m.t === "index" && m.req === 1), "a request sent past its end is not answered");
   ok(c.closed === 4401, `and the socket is closed as revoked, 4401 (got ${c.closed})`);
   ok(!c.queue.some((m) => m.t === "revoked"), "past its end, even the revocation is not sent: closed with no frame");
@@ -161,8 +227,9 @@ function batch(doc, epoch, patches, extra = {}) {
   await sleep(1300);
   // (an expired socket still open and unswept (the alarm's sweep held off, nothing sent to it yet) never makes the alarm fire in a loop: at most once a
   // second)
+  const ns = await mf.getDurableObjectNamespace("SYNC_DOC");
+  const d = ns.get(ns.idFromName(`doc:${hashOf(W)}:${doc}`));
   {
-    const d = await (await mf.getDurableObjectNamespace("SYNC_DOC")).get((await mf.getDurableObjectNamespace("SYNC_DOC")).idFromName(`doc:${hashOf(W)}:${doc}`));
     const n0 = await d.testAlarmRuns();
     await sleep(3000);
     const n1 = await d.testAlarmRuns();
@@ -170,23 +237,32 @@ function batch(doc, epoch, patches, extra = {}) {
   }
   dS.queue.splice(0);
   dL.send({ t: "presence", state: { cursor: [2, 2] } });
-  await sleep(500);
+  const roundTrip = async () => {
+    const reply = await dL.ask({ t: "doc_claim", doc, epoch: 1, client: "clientDL02" });
+    ok(reply?.t === "ack", "the live document socket's claim is answered");
+  };
+  await roundTrip();
   ok(!dS.queue.some((m) => m.t === "presence"), "past its end (alarm held off), another device's presence is not relayed to it");
   // (the server closes it then, 4411; Miniflare doesn't deliver a close started inside another socket's handler to this
   // test's client, so what is checked is what matters: nothing more reaches it, and its next message is not answered)
   const late = await dS.ask({ t: "pull", owner: hashOf(W), doc, epoch: 1, after: 0 }, { ms: 4000 }).catch(() => null);
-  await sleep(300);
+  const ended = (await d.testSockets()).find((x) => x.session === sessionHash(short));
+  ok(!ended || ended.readyState >= 2, "the expired document socket is gone or closing after the late pull");
   ok((!late || late.t === "error") && !dS.queue.some((m) => m.t === "batches" || m.t === "presence"), `and it gets nothing more: its next request isn't answered with data (${JSON.stringify(late)?.slice(0, 80)}; closed ${dS.closed})`);
   // (a message sent past the end, the session gone from D1: refused as revoked)
-  const short2 = await session(db, W, 3);
+  const short2 = await session(db, W, 3600);
   const as2 = await socket(short2);
   await hello(as2, "device-dd-tttt");
   const dT = await socket(short2, SITE, docPath((await as2.ask({ t: "ticket", doc })).ticket));
-  await sleep(3300);
+  // D1 alone doesn't move the attachment, and the write clock doesn't govern incoming presence.
+  const end = nowS() - 1;
+  await db.prepare("UPDATE sessions SET expires = ?2, abs_expires = ?2, last_used = ?2 - idle_s WHERE token_hash = ?1").bind(sessionHash(short2), end).run();
+  await d.testExpire(sessionHash(short2), end * 1000);
   dT.send({ t: "presence", state: { cursor: [3, 3] } });
-  await sleep(500);
+  await dT.whenClosed();
   ok(dT.closed === 4401, `a document socket's message past its end, the session gone: closed as revoked, 4401 (got ${dT.closed})`);
   ok(!dT.queue.some((m) => m.t === "revoked"), "past its end, the document socket gets no revoked frame either");
+  await roundTrip();
   ok(!dL.queue.some((m) => m.t === "presence" && m.state?.cursor?.[0] === 3), "and its presence is not relayed");
   await mf.dispose();
 }
@@ -495,7 +571,7 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
     await db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated) VALUES (?1, ?2, ?3, ?4, 'workos', ?5, ?3)").bind(sha(token), account, t, t + 3600, t + 30 * 86400).run();
     return `__Host-sb_session=${token}`;
   };
-  const { mf, db, socket, post, hello, fetchAt } = await setup({ AUTH_PROVIDER: "workos", SHARE_DEV: "1" });
+  const { mf, db, socket, post, hello, fetchAt, gs, atGate } = await setup({ AUTH_PROVIDER: "workos", SHARE_DEV: "1" });
   const X = crypto.randomUUID(), Y = crypto.randomUUID();
   const x1 = await wsession(db, X), x2 = await wsession(db, X), y1 = await wsession(db, Y);
   const ex = await post(x1, "/api/sync/v1/enable", {}), ey = await post(y1, "/api/sync/v1/enable", {});
@@ -520,23 +596,23 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
 
   // (from another site: nothing revoked)
   await fetchAt(SITE, "/auth/logout-everywhere", { method: "POST", headers: { cookie: x1, origin: "https://elsewhere.test", "content-type": "application/json" }, body: "{}" });
-  await sleep(300);
-  ok(a.closed === null && b.closed === null, "a cross-site sign-out everywhere revokes nothing");
+  const untouched = await acct.testRevocations([sessionHash(x1), sessionHash(x2)]);
+  ok(untouched.every((s) => !s.recorded && s.open === 1) && a.closed === null && b.closed === null, "a cross-site sign-out everywhere revokes nothing");
 
   // (the retry, with a sign-in landing while its first round of revocations is awaited: held after that round, a new
   // session of the account is made and its socket opened; then the round goes on)
-  const gs = (name, on) => fetchAt(SITE, `/__test/gate?name=${name}&on=${on ? 1 : 0}`, { method: "POST" });
   await gs("logout-everywhere-round", true);
   const pending = post(x1, "/auth/logout-everywhere", {});
-  await sleep(600);
+  await atGate("logout-everywhere-round", pending);
   const x3 = await wsession(db, X);
   const n = await socket(x3);
   ok((await hello(n, "device-lo-nnnn"))?.t === "welcome", "a session signed in during the sign-out opens its socket");
   await gs("logout-everywhere-round", false);
   const r = await pending;
-  await sleep(500);
+  await revokedAtResponse(acct, "sign-out everywhere", x1, x2, x3);
   const left = (await db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?1").bind(X).first()).n;
   ok(r.status === 200 && left === 0, `retried after the 503, signing out everywhere completes: both of the account's sessions end in D1 (${r.status}, ${left} left)`);
+  await atOnce(a, b, n);
   ok(a.closed === 4401 && b.closed === 4401, `both of its sockets are closed as revoked at once, the asking session's and the other one's (${a.closed}, ${b.closed})`);
   ok(n.closed === 4401, `the session signed in during the sign-out is revoked too: its socket is closed at once (${n.closed})`);
   {
@@ -581,14 +657,13 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
     return `__Host-sb_session=${token}`;
   };
   const RECHECK = 1500;
-  const { mf, db, socket, post, hello, fetchAt } = await setup({ AUTH_PROVIDER: "workos", SHARE_DEV: "1", SYNC_TEST_RECHECK_MS: String(RECHECK) });
-  const gs = (name, on) => fetchAt(SITE, `/__test/gate?name=${name}&on=${on ? 1 : 0}`, { method: "POST" });
+  const { mf, db, socket, post, hello, fetchAt, gs, atGate } = await setup({ AUTH_PROVIDER: "workos", SHARE_DEV: "1", SYNC_TEST_RECHECK_MS: String(RECHECK) });
   const ns = await mf.getDurableObjectNamespace("SYNC_ACCOUNT");
   // (sign-out everywhere held after its last round; a session signed in then, with its socket open; then the delete)
   const signedInDuring = async (X, x1, beforeRelease) => {
     await gs("logout-everywhere-final", true);
     const pending = post(x1, "/auth/logout-everywhere", {});
-    await sleep(600);
+    await atGate("logout-everywhere-final", pending);
     const late = await wsession(db, X);
     const n = await socket(late);
     const w = await hello(n, "device-sl-" + X.slice(0, 4));
@@ -597,13 +672,15 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
     return { r: await pending, n, late, w };
   };
 
-  // S1: the late session's socket is closed at once, well inside the recheck interval
+  // S1: the late session's socket is closed at the response, without a recheck
   {
     const X = crypto.randomUUID();
     const x1 = await wsession(db, X);
     ok((await post(x1, "/api/sync/v1/enable", {})).status === 200, "(S1 sync on)");
-    const { r, n, w } = await signedInDuring(X, x1);
-    await sleep(400);
+    const acct = ns.get(ns.idFromName("acct:" + hashOf(X)));
+    const { r, n, w, late } = await signedInDuring(X, x1);
+    await revokedAtResponse(acct, "S1", x1, late);
+    await atOnce(n);
     ok(w?.t === "welcome" && r.status === 200 && n.closed === 4401, `S1 a session signed in between the last round and sharing's delete is revoked after the delete: its socket closed at once (${r.status}, ${n.closed})`);
   }
 
@@ -622,7 +699,7 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
     ok(again.status !== 101, `S2 the late session opens no new socket (${again.status})`);
     await sleep(RECHECK + 300);
     const wr = await n.ask({ t: "ops", ops: [op(1, "/after-delete")] }, { ms: 3000 }).catch(() => null);
-    await sleep(300);
+    await n.whenClosed();
     ok((!wr || wr.t === "error") && n.closed === 4401, `S2 its write after the delete, once the recheck is due, is refused and the socket closed as revoked (${JSON.stringify(wr)?.slice(0, 80)}; ${n.closed})`);
     await acct.setFailRevoke({ on: false });
     const other = await wsession(db, X);
@@ -641,16 +718,17 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
     await gs("logout-everywhere-round", true);
     await gs("logout-everywhere-final", true);
     const pending = post(x1, "/auth/logout-everywhere", {});
-    await sleep(600);
+    await atGate("logout-everywhere-round", pending);
     const mid = await wsession(db, X);
     const m = await socket(mid);
     await hello(m, "device-s3-mmmm");
     await gs("logout-everywhere-round", false);
-    await sleep(600);
+    await atGate("logout-everywhere-final", pending);
     await acct.setFailRevoke({ on: true });
     await gs("logout-everywhere-final", false);
     const r = await pending;
-    await sleep(300);
+    await revokedAtResponse(acct, "S3", x1, mid);
+    await atOnce(m);
     ok(r.status === 200 && m.closed === 4401, `S3 a session signed in during a round is revoked by the next round, before the delete: closed at once though every post-delete revoke fails (${r.status}, ${m.closed})`);
     await acct.setFailRevoke({ on: false });
   }
@@ -664,8 +742,10 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
     const a = await socket(x1), b = await socket(x2);
     await hello(a, "device-di-aaaa");
     await hello(b, "device-di-bbbb");
+    const acct = ns.get(ns.idFromName("acct:" + hashOf(X)));
     const yes = await fetchAt(SITE, `/__test/disable?account=${X}`, { method: "POST" });
-    await sleep(400);
+    await revokedAtResponse(acct, "D1", x1, x2);
+    await atOnce(a, b);
     const st = await db.prepare("SELECT disabled, (SELECT COUNT(*) FROM sessions WHERE account_id = ?1) AS n FROM accounts WHERE account_id = ?1").bind(X).first();
     ok(yes.status === 200 && st.disabled !== null && st.n === 0 && a.closed === 4401 && b.closed === 4401, `D1 a disable revokes every session's socket at once, then disables the account (${yes.status}, ${a.closed}, ${b.closed}, ${JSON.stringify(st)})`);
   }
@@ -687,6 +767,65 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
     ok((!wr || wr.t === "error") && a.closed === 4401, `D2 its write after the disable, once the recheck is due, is refused and the socket closed as revoked (${JSON.stringify(wr)?.slice(0, 80)}; ${a.closed})`);
     await acct.setFailRevoke({ on: false });
   }
+  await mf.dispose();
+}
+
+// ---- classes (sagebrush#4692): with production's interim plan (WorkOS sign-in, no CoCalc, no SHARE_DEV) and SYNC_ADMIT
+// "all", a student who loses their last class goes read-only even when its plan wasn't confirmed for longer than the TTL
+// (2 s in test mode); relisted, the deadline's alarm renews it instead of purging it, however idle it was
+{
+  const wsession = async (db, account) => {
+    const token = randomBytes(32).toString("base64url");
+    const t = nowS();
+    await db.prepare("INSERT OR IGNORE INTO accounts (account_id, email, name, created, last_login) VALUES (?1, ?2, 'X', ?3, ?3)").bind(account, `${account}@example.com`, t).run();
+    await db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated) VALUES (?1, ?2, ?3, ?4, 'workos', ?5, ?3)").bind(sha(token), account, t, t + 3600, t + 30 * 86400).run();
+    return `__Host-sb_session=${token}`;
+  };
+  const { mf, db, socket, post, hello, fetchAt } = await setup({ AUTH_PROVIDER: "workos" });
+  const K = crypto.randomUUID(), CLS = "k".repeat(26), t = nowS();
+  const k1 = await wsession(db, K);
+  await db.prepare("INSERT INTO identities (identity_id, issuer, subject, account_id, created, email, email_at, email_obs) VALUES ('ident-k', 'https://auth.example.test', 'user_k', ?1, ?2, 'kid@uni.test', ?2, 1)").bind(K, t).run();
+  await db.prepare("INSERT INTO accounts (account_id, created) VALUES ('holder-k', ?1) ON CONFLICT DO NOTHING").bind(t).run();
+  await db.prepare("INSERT INTO grants (id, account_id, seats, valid_from, valid_until, source, source_ref, created_at, created_by) VALUES (?1, 'holder-k', 5, ?2, ?3, 'admin', ?1, ?2, 'admin')").bind(CLS, t - 600, t + 86400).run();
+  await db.prepare("INSERT INTO grant_classes (grant_id, term_ends_at, storage_bytes, created_at) VALUES (?1, ?2, ?3, ?2)").bind(CLS, t, 1 << 24).run();
+  await db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by, added_edit) VALUES (?1, 'kid@uni.test', ?2, 'admin', 'seed')").bind(CLS, t).run();
+  const status = async () => (await (await fetchAt(SITE, "/api/sync/v1/status", { headers: { cookie: k1, origin: SITE } })).json());
+  const en = await post(k1, "/api/sync/v1/enable", {});
+  ok(en.status === 200 && (await status()).state === "active", `classes: a listed student turns sync on (${en.status})`);
+  // (a socket open while listed; the class revoked, then nothing asked for longer than the TTL: the first request after
+  // it is a write on that socket, as in Codex's case.  It must not be taken, and the account is read-only after)
+  const s1 = await socket(k1);
+  await hello(s1, "device-kd-aaaa");
+  await db.prepare("UPDATE grants SET revoked_at = ?2, revoked_by = 'admin' WHERE id = ?1").bind(CLS, nowS()).run();
+  await sleep(2600);
+  const w = await s1.ask({ t: "ops", ops: [op(1, "/after-lapse")] });
+  const st = await status();
+  ok(!JSON.stringify(w).includes('"seq":') && st.state === "readonly", `classes: losing the last class, with the plan unconfirmed past its TTL, the next write on an open socket isn't taken and the account is read-only (${JSON.stringify(w)?.slice(0, 140)}; ${st.state})`);
+  const w2 = await s1.ask({ t: "ops", ops: [op(2, "/after-lapse-2")] });
+  ok(JSON.stringify(w2).includes("readonly"), `classes: a later write is refused as read-only (${JSON.stringify(w2)?.slice(0, 140)})`);
+  s1.close?.();
+  // (read-only, then nothing confirmed for longer than the TTL: a reader that consults no source still finds the lapsed
+  // plan (its storage, so downloads keep their budget), never no plan)
+  {
+    const ns0 = await mf.getDurableObjectNamespace("SYNC_ACCOUNT");
+    await sleep(2600);
+    const l = await ns0.get(ns0.idFromName("acct:" + hashOf(K))).testLimitsNow();
+    ok(l && l.sync?.enabled === false && l.storage_bytes === 256 * 1024 * 1024, `classes: a lapsed plan past its TTL is kept (read-only, its storage), never dropped (${JSON.stringify(l)?.slice(0, 140)})`);
+  }
+  // (relisted with no request at all; at the deadline the alarm's retention step asks the lists and renews, never purges)
+  await db.prepare("UPDATE grants SET revoked_at = NULL, revoked_by = NULL WHERE id = ?1").bind(CLS).run();
+  const ns = await mf.getDurableObjectNamespace("SYNC_ACCOUNT");
+  const acct = ns.get(ns.idFromName("acct:" + hashOf(K)));
+  const at = await acct.retentionPurgeAt();
+  const r = await acct.retainAt({ at: at + 1 });
+  const after = await status();
+  ok(r === "renewed" && after.state === "active", `classes: relisted before the alarm, the deadline renews it, never purges (${r}, ${after.state})`);
+  // (the control: still delisted at the deadline, the purge runs)
+  await db.prepare("UPDATE grants SET revoked_at = ?2, revoked_by = 'admin' WHERE id = ?1").bind(CLS, nowS()).run();
+  await sleep(2600);
+  ok((await status()).state === "readonly", "classes: delisted again, read-only again");
+  const at2 = await acct.retentionPurgeAt();
+  ok((await acct.retainAt({ at: at2 + 1 })) === "purge", "classes: still delisted at the deadline: the purge runs");
   await mf.dispose();
 }
 

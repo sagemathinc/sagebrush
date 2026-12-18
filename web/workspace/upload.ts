@@ -5,7 +5,7 @@
 // - everything else is kept as a data file, under its own name (one already
 //   there is written over, its bytes before kept as a version, §2.5);
 // - a data file whose kind is recognised can then be opened as what it can
-//   be (openableAs): `.py` (and `.sage`, `.m`, `.mag`) as a notebook;
+//   be (openableAs): `.py` (and `.sage`, `.m`, `.mag`, `.r`) as a notebook;
 //   `.json`, `.canvas`, `.mmd`, `.md`, a board `.html`, a CoCalc `.board` (or
 //   `.slides`) as a board.  Opening it makes a converted copy beside it (convertCopy), and
 //   the original stays.

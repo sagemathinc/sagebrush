@@ -17,7 +17,11 @@ npx sagebrush notebook        # the Sagebrush notebook in your browser, running 
 
 `sagebrush --help` lists every option, including the `board` and `latex` commands.
 
-or `npm install -g sagebrush`, then `sagebrush`.
+or `npm install -g sagebrush`, then `sagebrush` (Node 22 or newer).
+
+Without Node, as on a GPU pod: `curl -fsSL https://get.sagebrush.space/install.sh | sh` installs the self-contained
+executable for Linux or macOS in `~/.local/bin` (checked against the release's SHA256SUMS), and
+`pip install sagebrush` is the route from Python.
 
 On Linux with a small user virtual-address range (for example, browser Linux
 guests), the Node launcher enables inline WebAssembly bounds checks before
@@ -32,7 +36,7 @@ with a Node version that supports that option. Bounds checks can be slower.
 
 ```
 npx sagebrush --install-jupyter-kernel                 # "Sagebrush (Sage)"
-npx sagebrush --install-jupyter-kernel --mode all      # + "Sagebrush (Python)", "Sagebrush (Magma)", "Sagebrush (MATLAB)"
+npx sagebrush --install-jupyter-kernel --mode all      # + "Sagebrush (Python)", "Sagebrush (Magma)", "Sagebrush (MATLAB)", "Sagebrush (R)"
 ```
 
 It works in JupyterLab, Notebook, VS Code and any other Jupyter client, and

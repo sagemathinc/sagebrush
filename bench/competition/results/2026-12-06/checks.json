@@ -1,0 +1,640 @@
+{
+ "zmul": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.023443729999999885,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "ok",
+   "time": 0.004726198,
+   "verdict": "ok"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 0.073660958,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 0.0009391089997734525,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.0008636909997221665,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "zgcd": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.015631380000000084,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "timeout"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 0.005386117,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 0.0007221930000014254,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.0008860140001161199,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "zfactor.a": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.19894630800000024,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "ok",
+   "time": 0.200846845,
+   "verdict": "ok"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 0.115367457,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 0.005243141999926593,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.009704173000045557,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "zfactor.b": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.005647610000000025,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "ok",
+   "time": 0.237977075,
+   "verdict": "ok"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 0.220923475,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 3.1039000077726087e-05,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.0035661880001498503,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "zfactor.c": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.027201959999999747,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "ok",
+   "time": 0.010479322,
+   "verdict": "ok"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 0.089767361,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 0.002181150000069465,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.0023623950000910554,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "fpfactor": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.68189671,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "timeout"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 2.9185486000000003,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 0.03668297999956849,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.04018641500033482,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "fpmul": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.05067704999999956,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "ok",
+   "time": 0.817636843,
+   "verdict": "ok"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 1.188372211,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "not supported"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.005016750999857322,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "det": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.029308938999999867,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "ok",
+   "time": 0.135858821,
+   "verdict": "ok"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 0.06688897,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 0.005516752999938035,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.004097227999864117,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "rank": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.8847905060000008,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "ok",
+   "time": 70.264883783,
+   "verdict": "ok"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 2.987326013,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 0.25302377400021214,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.20083985299970664,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "snf": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.025134068999999926,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "not supported"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 0.03460044,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "not supported"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.008923021000100562,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "lll40": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.08370452199999989,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "ok",
+   "time": 1.413136524,
+   "verdict": "ok"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 17.730563694,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 0.3292708520002634,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.03788754900006097,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "ok",
+   "time": 0.03829323600029966,
+   "verdict": "ok"
+  }
+ },
+ "lll80": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.3481564909999997,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "ok",
+   "time": 8.464783637,
+   "verdict": "ok"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 63.98674302,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 2.9360691510000834,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.19919059599988032,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "ok",
+   "time": 0.22383616699971753,
+   "verdict": "ok"
+  }
+ },
+ "mgcd": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.05518806600000126,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "not supported"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 0.004117377,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 0.0035754620002990123,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.003676129000268702,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "mfactor": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.06870827000000013,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "not supported"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 2.086795356,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 0.003374259999873175,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.005064135000338865,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "cyclic5": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.02428829500000007,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "not supported"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 0.02478991,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 0.002278177999869513,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.001470472000164591,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "cyclic6": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.14733228399999998,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "not supported"
+  },
+  "symplex": {
+   "status": "not supported"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 0.01673380200008978,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.07445643599976393,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "integrate": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.01837251399999995,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "not supported"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 0.005725061,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 0.0040248840000458586,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.004824590000225726,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "factorint": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.3659398599999999,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "not supported"
+  },
+  "symplex": {
+   "status": "ok",
+   "time": 11.832209087,
+   "verdict": "ok"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 0.030793800000083138,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.0233621120000862,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "isprime": {
+  "sagebrush": {
+   "status": "not supported"
+  },
+  "hex": {
+   "status": "timeout"
+  },
+  "symplex": {
+   "status": "not supported"
+  },
+  "alkahest": {
+   "status": "ok",
+   "time": 1.8182898669997485,
+   "verdict": "ok"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 1.584143694999966,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "classgroup": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.12719986699999963,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "not supported"
+  },
+  "symplex": {
+   "status": "not supported"
+  },
+  "alkahest": {
+   "status": "not supported"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.024344881999695644,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "classnum3": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.4885561680000001,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "not supported"
+  },
+  "symplex": {
+   "status": "not supported"
+  },
+  "alkahest": {
+   "status": "not supported"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.02916174800020599,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "s2_389": {
+  "sagebrush": {
+   "status": "ok",
+   "time": 0.5102117969999997,
+   "verdict": "ok"
+  },
+  "hex": {
+   "status": "not supported"
+  },
+  "symplex": {
+   "status": "not supported"
+  },
+  "alkahest": {
+   "status": "not supported"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.37056475100007447,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ },
+ "unit94": {
+  "sagebrush": {
+   "status": "not supported"
+  },
+  "hex": {
+   "status": "not supported"
+  },
+  "symplex": {
+   "status": "not supported"
+  },
+  "alkahest": {
+   "status": "not supported"
+  },
+  "sage": {
+   "status": "ok",
+   "time": 0.007212693999917974,
+   "verdict": "ok"
+  },
+  "fplll": {
+   "status": "not run"
+  }
+ }
+}

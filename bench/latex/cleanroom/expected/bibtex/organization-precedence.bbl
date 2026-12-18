@@ -1,0 +1,30 @@
+\begin{thebibliography}{1}
+
+\bibitem{editor}
+Jo~Alpha, editor.
+\newblock {\em T}. The Zebra, 2000.
+
+\bibitem{author}
+Jo~Alpha.
+\newblock {\em T}.
+\newblock The Zebra, 2000.
+
+\bibitem{an}
+An Armadillo.
+\newblock {\em T}, 2000.
+
+\bibitem{key}
+{\em T}, 2000.
+
+\bibitem{empty}
+{\em T}, 2000.
+
+\bibitem{lower}
+the Aardvark.
+\newblock {\em T}, 2000.
+
+\bibitem{org}
+The Zebra.
+\newblock {\em T}, 2000.
+
+\end{thebibliography}

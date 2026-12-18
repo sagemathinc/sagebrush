@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "reason": "seaborn's scatterplot, barplot (bootstrap intervals), heatmap with seaborn's rocket and icefire colormap tables (lib/seaborn/_cm.py), color_palette, set_palette, set_context, despine and load_dataset, added to master's seaborn: the seaborn group (engine/lib/mod-seaborn.src) is fetched only when a notebook imports seaborn. Figures from CI's size gate at the tested merge ee802d54 of head 4eb86987 with master 155a2707: engine/lib/mod-seaborn.src 42031 -> 119677, +77646, marked +64 over it. cli/lib.gen.js (+33643), cli/pyjs.cjs (+34106) and engine/sagebrush-worker.js (+398) stay under their limits.",
+  "bytes": {
+    "engine/lib/mod-seaborn.src": 77710
+  }
+}

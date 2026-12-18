@@ -634,8 +634,10 @@ def _estimate_factor(n, proof=None, **kwds):
     return _no_estimator("factor")
 
 
-@estimator("_magma._factorization")
-def _estimate_magma_factorization(n):
+@estimator("_magma._factorization", "_magma.Factorization", "_magma.Factorisation")
+def _estimate_magma_factorization(n, Al=None, Proof=None):
+    # (Factorization and Factorisation take Magma's parameters Al and Proof
+    # and call _factorization: the same factorization, the same estimate)
     if isinstance(n, int) and not isinstance(n, bool) and n != 0:
         return _factor_record(n, "Factorization")
     return _no_estimator("Factorization")

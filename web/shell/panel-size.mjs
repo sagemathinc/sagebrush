@@ -49,7 +49,13 @@ import { readPage } from "../../scripts/notebook-page.mjs";
 // Dec 2 2026, a Codex review's findings on it: rmdir refuses what replaced the folder, and a redirected notebook as
 // the .ipynb import takes it (nbformat 3's worksheets; every cell an object): measured 473 262 / 132 200 on master
 // 5c0c3d3a's 472 542 / 131 964 (+720 / +236); the ceilings at that measurement + 64)
-const LIMIT_RAW = 473326, LIMIT_GZIP = 132264;
+// Dec 4 2026, board pictures as workspace files (#1964) merged with master f3dfe3e5: the terminal's cp, rm and redirections
+// copy a board's picture files with it (per-picture charging, the content-named check): measured 476 090 / 133 316
+// (+2 828 / +1 115 over master's 473 262 / 132 201 measured Dec 3); the ceilings at that measurement + 64
+// Dec 16 2026, notebook sync's shared pending room (#16663: web/notebook/stores.js's page-wide release subscribers and
+// the drop's awaited notice, which the workspace reaches in this chunk): measured by CI 476 230 / 133 382 in train
+// #16896 against 476 090 / 133 316 (+140 / +66); the ceilings at that measurement + 64
+const LIMIT_RAW = 476294, LIMIT_GZIP = 133446;
 const root = join(import.meta.dir, "..", "..");
 const dist = join(root, "web", "dist");
 const fails = [];

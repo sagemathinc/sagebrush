@@ -6,7 +6,7 @@
     "route": "skltree-footprint"
    }
   },
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "the decision-tree kernel's footprint bound B = min(4 GiB, ARRAY_LIMITS.bytes, the engine's E), retired debt included (fails closed on an inexact sum): MemoryError through memoryGuard before anything is made (design note sklearn-trees r3 section 6)"
  },
  "src/runtime/skltree.ts :: skltreeBound :: const arr = BigInt(ARRAY_LIMITS.bytes), e = moduleAllowance(); #0": {
@@ -16,7 +16,7 @@
     "route": "skltree-footprint"
    }
   },
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "the decision-tree kernel's footprint bound B = min(4 GiB, ARRAY_LIMITS.bytes, the engine's E), retired debt included (fails closed on an inexact sum): MemoryError through memoryGuard before anything is made (design note sklearn-trees r3 section 6)"
  }
 }

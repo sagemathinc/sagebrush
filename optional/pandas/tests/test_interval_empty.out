@@ -1,0 +1,50 @@
+== inside-right
+'ok'
+== inside-reversed-right
+'ok'
+== empty-between-right
+'ok'
+== empty-twice-right
+'ok'
+== empty-at-ends-right
+'ok'
+== empties-inside-right
+'ok'
+== empty-missing-right
+'ok'
+== inside-left
+'ok'
+== inside-reversed-left
+'ok'
+== empty-between-left
+'ok'
+== empty-twice-left
+'ok'
+== empty-at-ends-left
+'ok'
+== empties-inside-left
+'ok'
+== empty-missing-left
+'ok'
+== inside-neither
+'ok'
+== inside-reversed-neither
+'ok'
+== empty-between-neither
+'ok'
+== empty-twice-neither
+'ok'
+== empty-at-ends-neither
+'ok'
+== empties-inside-neither
+'ok'
+== empty-missing-neither
+'ok'
+== inside-both
+'ok'
+== empty-twice-both
+'ok'
+== empty-at-end-both
+'ok'
+== points-apart-both
+'ok'

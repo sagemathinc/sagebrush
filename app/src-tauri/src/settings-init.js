@@ -5,6 +5,9 @@
 // written back (that key alone).  Only the settings disk.rs lists (SETTINGS_KEYS, put in below; disk.rs refuses any other):
 // localStorage also holds documents' drafts, journals and the like, which are no settings.
 (() => {
+  // (the app's IPC: Tauri's own __TAURI_INTERNALS__, which every page of the app has; there is no window.__TAURI__
+  // global, tauri.conf.json withGlobalTauri, web/tauri-ipc.ts)
+  const ipc = () => window.__TAURI_INTERNALS__;
   const KEYS = new Set(/*KEYS*/[]);
   const saved = /*SETTINGS*/null;
   try {
@@ -35,7 +38,7 @@
       dirty.clear();
       const set = {}, remove = [];
       for (const [k, v] of sent) if (v === null) remove.push(k); else set[k] = v;
-      last = last.then(() => window.__TAURI__?.core.invoke("settings_write", { set, remove })).then(
+      last = last.then(() => ipc()?.invoke("settings_write", { set, remove })).then(
         (given) => {
           failed = null;
           for (const [k, v] of Object.entries(given ?? {})) if (later(k, v)) seen.set(k, v);
@@ -72,7 +75,7 @@
     await last.catch(() => {});
     const before = new Map(gen);
     let now;
-    try { now = await window.__TAURI__.core.invoke("settings_read"); } catch (e) { console.warn("settings.json:", e); return; }
+    try { now = await ipc().invoke("settings_read"); } catch (e) { console.warn("settings.json:", e); return; }
     const values = now?.values, versions = now?.versions;
     if (!values || typeof values !== "object" || !versions || typeof versions !== "object") return;
     for (const k of KEYS) {
@@ -83,8 +86,9 @@
     }
   }));
   const listen = () => {
-    const me = window.__TAURI_INTERNALS__?.metadata?.currentWebview?.label;
-    window.__TAURI__?.event?.listen?.("sb-settings-changed", (ev) => { if (me && ev?.payload?.from !== me) void take(); })?.catch?.(() => {});
+    const i = ipc(), me = i?.metadata?.currentWebview?.label;
+    // (Tauri's event listen, as @tauri-apps/api makes it)
+    i?.invoke("plugin:event|listen", { event: "sb-settings-changed", target: { kind: "Any" }, handler: i.transformCallback((ev) => { if (me && ev?.payload?.from !== me) void take(); }) })?.catch?.(() => {});
   };
   // (the window's own page only, once its document is there: a frame of it (Windows runs this script in every frame,
   // the self-test's board in one) never listens, and no IPC is made while a document is still being created)

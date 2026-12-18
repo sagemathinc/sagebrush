@@ -19,7 +19,7 @@ export interface Cell {
   type?: "code" | "markdown" | "raw";
   code: string;
   outputs?: Output[];
-  /** The execution count, the n of the prompt [n]:. */
+  /** The prompt number. Reactive notebooks use the one-based code position, classic notebooks the run count. */
   n?: number | string | null;
   attachments?: Record<string, Record<string, string>> | null;
   /** A code cell's last run time in ms (estimates of stale cells; the time
@@ -46,7 +46,7 @@ export interface InputReply {
 export interface OutputSink {
   start?(): void;
   out(text: string, isError: boolean): void;
-  /** A MIME bundle: image/svg+xml, image/png, text/latex, application/vnd.sagebrush.scene3d+json, text/plain, ... */
+  /** A MIME bundle: image/svg+xml, image/png, text/latex, application/vnd.sagebrush.scene3d+json, application/vnd.plotly.v1+json, text/plain, ... */
   display(bundle: Record<string, string>): void;
   /** Controls of an @interact (Sagebrush's protocol). */
   interact(spec: object): void;
@@ -97,6 +97,8 @@ export interface Notebook {
   setInput(cell: any, text: string): void;
   load(doc: NotebookDoc): void;
   snapshot(): NotebookDoc;
+  /** As saved in the current store, for equality and revision checks. */
+  storeSnapshot(): NotebookDoc;
   /** Every image file the Markdown cells refer to, loaded: before an export (#1872). */
   imagesReady(): Promise<void>;
   /** A document with its file images embedded for export, and the attachment names that couldn't be. */
@@ -104,14 +106,16 @@ export interface Notebook {
   applyRemote(doc: NotebookDoc): void;
   /** Every change so far saved: resolves once every save asked for is done; rejects with why, if the last one failed. */
   saved(): Promise<void>;
-  /** Like applyRemote, but a change made here: saved and recorded (reverting to an old version). */
-  replace(doc: NotebookDoc): void;
+  /** Saved and recorded here (a revert). A whole workspace write passes stored to preserve its supplied counts. */
+  replace(doc: NotebookDoc, opts?: { stored?: boolean }): void;
   attach(store: Store): Promise<NotebookDoc>;
   detach(): void;
   setMeta(patch: object): void;
   /** change: the document changed here (a snapshot); remote: a change from elsewhere was applied; saved: the store's status; dirty: an edit, not yet saved; mode: the language changed; conflict: a cell changed here and elsewhere ({id, copy}: this side's text is in the new cell copy). */
   on(event: "change" | "remote" | "saved" | "dirty" | "mode" | "conflict", f: (...args: any[]) => void): () => void;
   setReadOnly(readOnly: boolean): void;
+  /** Hold the editor read-only (true) or let one hold go (false): read-only while any is held, then as setReadOnly asked. */
+  lockEdits(on: boolean): void;
   /** Measure every editor again (after the notebook was hidden). */
   resize(): void;
   destroy(): void;

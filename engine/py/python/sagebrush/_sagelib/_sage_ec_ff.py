@@ -7,9 +7,9 @@ Weierstrass form, and the number of points:
 - p < 4096: counted, x by x (a Legendre symbol per x);
 - j = 0 or j = 1728 (on the short model): the complex-multiplication
   candidates (Cornacchia), told apart by points; any p, so secp256k1's;
-- otherwise, p < 2^64: Mestre's baby-step giant-step on the curve and its
-  quadratic twist, in the Hasse interval.  Beyond 2^64 Sage uses PARI's SEA;
-  Sagebrush refuses.
+- otherwise: Mestre's baby-step giant-step on the curve and its quadratic
+  twist, in the Hasse interval (O(p^(1/4)) steps; Sage uses PARI's SEA),
+  its baby-step table admitted against the memory figure.
 
 EllipticCurve() (in _sage_modular) comes here when the base ring is a prime
 field or Zmod(p), or a coefficient is an element of one.
@@ -123,6 +123,47 @@ class _Curve:
                 P = self.add(P, P)
         return R
 
+    def miller(self, n, P, X):
+        """f_{n,P}(X) for n >= 1, an affine P and an affine X: f_{n,P} has the
+        divisor n(P) - (nP) - (n - 1)(O) and is normalized at O (its lines
+        y - lam*x - nu and x - c are monic in the uniformizer x/y).  Miller's
+        algorithm, V. S. Miller, "The Weil pairing, and its efficient
+        calculation", J. Cryptology 17 (2004), section 3.  None when a line
+        vanishes at X: then X is a multiple of P."""
+        p = self.p
+        a1, a2, a3, a4, a6 = self.a
+        xq, yq = X
+
+        def step(T, S):
+            # (the line through T and S over the vertical line through T + S,
+            # at X, as (numerator, denominator); and T + S)
+            if T is None or S is None:
+                return 1, 1, self.add(T, S)
+            x1, y1 = T
+            x2, y2 = S
+            if x1 == x2 and (y1 + y2 + a1 * x2 + a3) % p == 0:
+                return (xq - x1) % p, 1, None
+            if x1 == x2:
+                lam = (3 * x1 * x1 + 2 * a2 * x1 + a4 - a1 * y1) * pow(2 * y1 + a1 * x1 + a3, -1, p) % p
+            else:
+                lam = (y2 - y1) * pow(x2 - x1, -1, p) % p
+            U = self.add(T, S)
+            return (yq - y1 - lam * (xq - x1)) % p, (xq - U[0]) % p, U
+
+        num, den = 1, 1
+        T = P
+        for bit in bin(n)[3:]:
+            a, b, T = step(T, T)
+            num, den = num * num * a % p, den * den * b % p
+            if bit == "1":
+                a, b, T = step(T, P)
+                num, den = num * a % p, den * b % p
+            if num == 0 or den == 0:
+                return None
+        if num == 0 or den == 0:
+            return None
+        return num * pow(den, -1, p) % p
+
     def ys(self, x):
         """The y with (x, y) on the curve, ascending."""
         p = self.p
@@ -235,6 +276,14 @@ def _crt_count(M, Mt, p, lo, hi):
     return first, first + L > hi
 
 
+def _table_bytes(p):
+    """About the bytes of a baby-step table of _mestre over GF(p): about
+    sqrt(hi - lo) points of the Hasse interval, about 600 bytes each in pyjs
+    (230 in CPython) and two ints of bits(p) bits."""
+    lo, hi = _hasse(p)
+    return (_m.isqrt(hi - lo) + 1) * (600 + 8 * ((p.bit_length() + 29) // 30))
+
+
 def _mestre(C):
     p = C.p
     A, B = C.short()
@@ -244,6 +293,16 @@ def _mestre(C):
         d += 1
     T = _Curve((0, 0, 0, A * d * d, B * d * d * d), p)
     lo, hi = _hasse(p)
+    # (the baby-step table is admitted before the loop against a quarter of
+    # the memory figure; one no larger than for p < 2^64, about 80 MB, is
+    # always built, as it was before the guard, whatever the figure)
+    need = _table_bytes(p)
+    import _capacity
+    limit = max(_capacity.heap_figure() // 4, _table_bytes(2 ** 64 - 1))
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("Counting the points of an elliptic curve over GF(%d) by baby-step giant-step" % p,
+                                     need, limit, "one table")
     M, Mt = 1, 1
     gs, gt = S.points_from(0), T.points_from(0)
     for _ in range(400):
@@ -299,10 +358,6 @@ def _count(C):
     N = _cm_count(C)
     if N is not None:
         return N
-    if p >= 2 ** 64:
-        raise NotImplementedError("the number of points of an elliptic curve over GF(p) with p >= 2^64 "
-                                  "(Sage counts them with PARI's SEA) is not available in Sagebrush yet, "
-                                  "except for j-invariant 0 or 1728")
     return _mestre(C)
 
 
@@ -454,11 +509,12 @@ class EllipticCurvePoint_finite_field:
         ((0 : 1 : 0), 7, 8, 1)
     """
 
-    __slots__ = ("_E", "_P")
+    __slots__ = ("_E", "_P", "_order")
 
     def __init__(self, E, P):
         self._E = E
         self._P = P
+        self._order = None
 
     def __repr__(self):
         if self._P is None:
@@ -583,24 +639,236 @@ class EllipticCurvePoint_finite_field:
     def __hash__(self):
         return hash(("ecpt", self._P))
 
-    def order(self):
+    def order(self, algorithm=None):
         """The order of the point in the group of points.
+
+        ``algorithm`` is one of Sage's names: None or ``'pari'`` (from the
+        curve's order), ``'generic_small'`` or ``'hybrid'`` (baby-step
+        giant-step on the point alone, without counting the curve: fast for
+        a point of small order).  As in Sage 10.10, the identity's order and
+        an order already computed for the point are returned whatever the
+        name; otherwise ``'generic'`` and an unknown name are refused (the
+        error Sage 10.10 raises).
 
         EXAMPLES::
 
             sage: E = EllipticCurve(GF(42997061), [32122457, 12623843]); E((22035006, 41971927)).order()
             42994062
+            sage: EllipticCurve(GF(101), [2, 3])(1, 39).order(algorithm='generic_small')
+            96
         """
         if self._P is None:
             return _sa().Integer(1)
+        if self._order is not None:
+            return self._order
         C = self._E._C
-        N = int(self._E.order())
-        return _sa().Integer(_order_from_multiple(C, self._P, N))
+        if algorithm is None or algorithm == "pari":
+            o = _order_from_multiple(C, self._P, int(self._E.order()))
+        elif algorithm in ("generic_small", "hybrid"):
+            # (an order with only small prime factors first, then, for
+            # 'hybrid', the curve's count when it can be had, so that a
+            # large smooth order or a countable curve isn't left to the
+            # sqrt(order) search)
+            o = _order_smooth(C, self._P)
+            if o is None and algorithm == "hybrid":
+                try:
+                    o = _order_from_multiple(C, self._P, int(self._E.order()))
+                except NotImplementedError:
+                    pass
+            if o is None:
+                o = _order_bsgs(C, self._P)
+        else:
+            _check_order_algorithm(algorithm)
+            raise NotImplementedError("algorithm %r is not available for a point whose order is not known" % (algorithm,))
+        self._order = _sa().Integer(o)
+        return self._order
 
     additive_order = order
 
+    def _pairing_args(self, Q, n, negative=False):
+        if not isinstance(Q, EllipticCurvePoint_finite_field) or not (Q._E == self._E):
+            raise ValueError("points must both be on the same curve")
+        k = _exact_integer(n)
+        if negative and k is not None and k < 0:
+            return k
+        if k is None or k <= 0:
+            raise ValueError("n must be a positive integer")
+        return k
+
+    def weil_pairing(self, Q, n, algorithm=None):
+        """The Weil pairing e_n(P, Q) of n-torsion points P = self and Q: an
+        n-th root of unity in the base field; 1 when P and Q are linearly
+        dependent.  (algorithm, None, 'pari' or 'sage' as in Sage, picks no
+        other method here: the value is the same, except for a negative n,
+        which pairs as -n, inverted with 'sage' as in Sage 10.10.)
+
+        e_n(P, Q) = (-1)^n f_{n,P}(Q) / f_{n,Q}(P), with f_{n,P} of divisor
+        n(P) - n(O) normalized at O: Proposition 8 of V. S. Miller, "The Weil
+        pairing, and its efficient calculation", J. Cryptology 17 (2004).
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(GF(5), [-1, 0]); P = E(0, 0); Q = E(1, 0)
+            sage: P.weil_pairing(Q, 2), Q.weil_pairing(P, 2), P.weil_pairing(P, 2), P.weil_pairing(E(0), 2)
+            (4, 4, 1, 1)
+            sage: P.weil_pairing(E(2, 1), 2)
+            Traceback (most recent call last):
+            ...
+            ValueError: points must both be n-torsion
+            sage: E = EllipticCurve(GF(7), [0, 2]); P = E(0, 3); Q = E(3, 1)
+            sage: P.weil_pairing(Q, 3), P.weil_pairing(Q, -3), P.weil_pairing(Q, -3, algorithm='sage')
+            (4, 4, 2)
+        """
+        if algorithm not in (None, "pari", "sage"):
+            raise ValueError("unknown algorithm")
+        n = self._pairing_args(Q, n, negative=True)
+        invert = n < 0 and algorithm == "sage"
+        n = abs(n)
+        C = self._E._C
+        if C.mul(n, self._P) is not None or C.mul(n, Q._P) is not None:
+            raise ValueError("points must both be n-torsion")
+        R = self._E._R
+        if self._P is None or Q._P is None or self._P == Q._P:
+            return R(1)
+        fp = C.miller(n, self._P, Q._P)
+        fq = C.miller(n, Q._P, self._P)
+        if fp is None or fq is None:
+            # (a line of the loop vanishes at Q or P: they are dependent)
+            return R(1)
+        p = self._E._p
+        w = (-1) ** n * fp * pow(fq, -1, p) % p
+        return R(pow(w, -1, p) if invert else w)
+
+    def tate_pairing(self, Q, n, k, q=None):
+        """The reduced Tate pairing of the n-torsion point P = self with Q:
+        f_{n,P}(Q)^((q^k - 1)/n), with f_{n,P} of divisor n(P) - n(O)
+        normalized at O, k the embedding degree and q the size of the base
+        field (deduced when None).  When Q is a multiple of P, f_{n,P} is
+        evaluated at the divisor (Q + R) - (R) instead, for a point R off the
+        multiples of P (the same value).  Miller's algorithm, as in
+        weil_pairing.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(GF(5), [-1, 0]); P = E(0, 0); Q = E(1, 0)
+            sage: P.tate_pairing(Q, 2, 1), P.tate_pairing(E(2, 1), 2, 1), P.tate_pairing(P, 2, 1)
+            (1, 4, 1)
+        """
+        n = self._pairing_args(Q, n)
+        k = _exact_integer(k)
+        if k is None or k <= 0:
+            raise ValueError("k must be a positive integer")
+        C = self._E._C
+        if C.mul(n, self._P) is not None:
+            raise ValueError("The point P must be n-torsion")
+        p = self._E._p
+        q = p if q is None else _exact_integer(q)
+        if q is None or q <= 1:
+            raise ValueError("q must be an integer greater than 1")
+        # (the value is in GF(p)^*: the exponent (q^k - 1)/n matters mod p - 1)
+        M = n * (p - 1)
+        t = (pow(q, k, M) - 1) % M
+        if t % n:
+            raise ValueError("n must divide q^k - 1")
+        e = t // n
+        Rg = self._E._R
+        if self._P is None or Q._P is None or e == 0:
+            return Rg(1)
+        f = C.miller(n, self._P, Q._P)
+        if f is None:
+            # (Q is a multiple of P: (Q + R) - (R) is equivalent to (Q) - (O))
+            for S in C.points_from(0):
+                for T in (S, C.neg(S)):
+                    U = C.add(Q._P, T)
+                    if U is None:
+                        continue
+                    a, b = C.miller(n, self._P, U), C.miller(n, self._P, T)
+                    if a is not None and b is not None:
+                        f = a * pow(b, -1, p) % p
+                        break
+                if f is not None:
+                    break
+            if f is None:
+                raise NotImplementedError("the Tate pairing when every point of the curve over GF(%d) is a "
+                                          "multiple of P is not available in Sagebrush yet" % p)
+        return Rg(pow(f, e, p))
+
     def __reduce__(self):
         return (_rebuild_point, (self._E, self._P))
+
+
+def _order_smooth(C, P, B=1024):
+    """The order of P != O when all its prime factors are at most B, else
+    None: M*P with M the product of the largest powers q^e <= the Hasse
+    bound of the primes q <= B, then M reduced prime by prime (the
+    order divides M exactly when M*P = O)."""
+    H = C.p + 1 + 2 * _m.isqrt(C.p) + 2
+    sieve = bytearray([1]) * (B + 1)
+    primes = []
+    for q in range(2, B + 1):
+        if sieve[q]:
+            primes.append(q)
+            sieve[q * q::q] = bytearray(len(sieve[q * q::q]))
+    M, Q, used = 1, P, []
+    for q in primes:
+        e = q
+        while e * q <= H:
+            e *= q
+        Q = C.mul(e, Q)
+        M *= e
+        used.append((q, e))
+        if Q is None:
+            break
+    if Q is not None:
+        return None
+    # the q-part of the order: the least q^k with q^k (M/q^e) P = O
+    o = 1
+    for q, e in used:
+        R = C.mul(M // e, P)
+        while R is not None:
+            R = C.mul(q, R)
+            o *= q
+    return o
+
+
+def _order_bsgs(C, P):
+    """The order of P != O by baby-step giant-step on P alone (Shanks), the
+    bound m doubling until m^2 passes the Hasse bound: about sqrt(order)
+    additions, so a point of small order is fast even on a curve that
+    can't be counted.  With baby steps jP (0 <= j < m) and giant steps imP, the first
+    i with imP = jP gives the order im - j."""
+    H = C.p + 1 + 2 * _m.isqrt(C.p) + 2
+    m = 16
+    while True:
+        baby = {}
+        R = None
+        for j in range(m):
+            if j and R is None:
+                return j
+            baby[R] = j
+            R = C.add(R, P)
+        # (R = mP now, and no jP with 0 < j < m is O)
+        G = R
+        for i in range(1, m + 1):
+            j = baby.get(G)
+            if j is not None:
+                return i * m - j
+            G = C.add(G, R)
+        if m * m >= H:
+            raise ArithmeticError("no order found for a point within the Hasse bound")
+        m *= 2
+
+
+def _check_order_algorithm(algorithm):
+    """Refuse an algorithm name a point's order() doesn't know (Sage's
+    documented choices; shared with the points over QQ), with the error
+    Sage 10.10 raises."""
+    if algorithm is not None and not (isinstance(algorithm, str) and
+                                      algorithm in _ORDER_ALGORITHMS):
+        raise NotImplementedError("unknown algorithm %r" % (algorithm,))
+
+
+_ORDER_ALGORITHMS = ("pari", "generic", "generic_small", "hybrid")
 
 
 def _rebuild_point(E, P):

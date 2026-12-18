@@ -1,0 +1,17 @@
+# Symplex's driver: one binary per problem family, so that an API mismatch in
+# one (this crate was written without compiling it) doesn't stop the others.
+# Built and run only on the benchmark VM (vm-run.sh). Untested until the VM run.
+[package]
+name = "symplex-bench"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.93"
+publish = false
+
+[dependencies]
+# = tag v0.60.1
+symplex = { git = "https://github.com/cgorski/symplex", rev = "e70d9464f417afa7963de4b0ef055dfea2acc85c" }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3

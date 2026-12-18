@@ -30,12 +30,13 @@ import type { sessionOf } from "./run-core.mjs";
 import { seenOf, checkedResults } from "./results-check.mjs";
 import { staleWhy } from "./engine/sagetex.mjs";
 import { MADE_CHANNEL } from "../workspace/agent-made-tex";
+import { safePreviewHtml } from "../safe-preview";
 // (the embeddable editor, for the questions site: component.ts)
 export { mountEditor, type LatexEditor } from "./component";
 /** latex_build's dependencies (tools.ts latexBuild, build.ts): this module's own styles and input and image rules, so
- *  the agent tools' chunk doesn't bundle them again (daybreak2's Q1 ruling). */
+ *  the agent tools' chunk doesn't bundle them again (the hardening review's Q1 ruling). */
 //  (a list, in build.ts BuildDeps's order: what an object's names would cost every .tex open is kept out of the group)
-export const buildDeps = [PAGE_CSS, imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, engineInputs, admitInput] as const;
+export const buildDeps = [PAGE_CSS, imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, engineInputs, admitInput, safePreviewHtml] as const;
 import { viewOf } from "./component";
 // (comments on the preview: comments.ts, its own chunk, /sagebrush-latex-comments.js, fetched on the first call;
 // a document without comments never loads it)
@@ -60,7 +61,7 @@ const loadPresent = () => (presentMod ??= (import(presentTries++ ? `${presentUrl
 let sageSession: ReturnType<typeof sessionOf> | null = null;
 // (the interacts this page's Sage session made, by id: the last Run's, live in the preview (interact.ts live), only in
 //  the document that Run was of (liveFid): another document's results, from another session, have ids of their own;
-//  with the interpreter's generation then (run-core), and ended (`over`) when the page leaves the document (astra))
+//  with the interpreter's generation then (run-core), and ended (`over`) when the page leaves the document (the correctness review))
 let liveIds: Set<number> & { over?: number } = new Set(), liveFid = "";
 // (Run's code, run-core.mjs: a chunk of its own, /sagebrush-latex-run.js, fetched on the first Run (it is first-use
 //  code: the editor loads without it); a failed fetch is tried again by a URL of its own)
@@ -186,7 +187,7 @@ let current: { dispose(): void; close(): Promise<unknown>; dirty(): boolean; pen
 // lookup), and stops at its next step, before it sets the title, makes an editor or becomes current
 let mounts = 0;
 // (every editor closed goes through this one barrier, in order: a mount waits for all those closed before it, its
-//  number taken before it waits, and only the newest mount goes on (astra U8-SWITCH-1))
+//  number taken before it waits, and only the newest mount goes on (the correctness review U8-SWITCH-1))
 let closing: Promise<unknown> = Promise.resolve();
 // (a controlled switch waits for the editor shown to settle first, held read-only, and only the newest intent goes on:
 //  leave.ts)
@@ -203,17 +204,17 @@ const navApi = (): any => (globalThis as any).navigation;
 const entryId = () => Math.random().toString(36).slice(2, 12);
 const noteShown = () => { const st = history.state; shownAt = st.sbTex; shownId = st.sbTexId; shownUrl = location.href; shownKey = navApi()?.currentEntry?.key; };
 // (a popstate while a return is under way: that return's landing, or a newer Back or Forward that goes on in its place
-//  (astra U8-SWITCH-6))
+//  (the correctness review U8-SWITCH-6))
 const landsHere = (st: any) => history.state?.sbTexId === shownId && location.href === shownUrl
   || returnBy === "go" && (typeof st?.sbTex !== "number" || st.sbTex === shownAt);
 // (a return superseded by a newer Back or Forward: its traversal, if it lands after all, is taken back to the entry
-//  shown instead of opening that file again. Known by the traversal itself, not by where it lands (astra U8-SWITCH-7:
+//  shown instead of opening that file again. Known by the traversal itself, not by where it lands (the correctness review U8-SWITCH-7:
 //  a Back or Forward of the person's own to that same entry goes on as asked): each return by key carries a token in
 //  its navigation's info, which the Navigation API's navigate event, fired before that traversal's popstate, hands
 //  back; a superseded return's token is stale. A return by position needs none: its history.go was queued before the
 //  Back or Forward that superseded it, so it has landed already. A traversal given up never lands: its token goes)
 let retTok = 0, retPending = 0, staleTok = 0, staleLanding = false, fenceHooked = false;
-// (the fence's own take-back (grader W8): it goes to the entry the stale traversal left, which is where the person
+// (the fence's own take-back (the test review W8): it goes to the entry the stale traversal left, which is where the person
 //  last went: the entry shown, or a decided switch's whose mount hasn't taken it yet (the stale return went to the
 //  entry shown, so taking it back there would go nowhere, and no landing would ever come). Its landing is the fence's:
 //  it ends the return and runs what waited for it, nothing pushed or noted; until then a mount waits before it takes
@@ -282,7 +283,7 @@ const fenceStale = (ev: PopStateEvent) => {
   if (!staleLanding) {
     // (the navigation owner, for the window past a switch's decision: no editor current, the next mount waiting on
     //  the close or a take-back, no return landing but the fence's. Every untagged Back or Forward there is the
-    //  person's latest intent, taken here and by nothing else (astra R16-FENCE-2): a take-back under way given up
+    //  person's latest intent, taken here and by nothing else (the correctness review R16-FENCE-2): a take-back under way given up
     //  (marked stale: landing after all, it is taken back to this entry; refused, it does nothing), what waited for a
     //  return dropped, the waiting mount superseded, and this entry's file opened, nothing asked)
     if (current !== null || returning && !fencing) return;
@@ -301,7 +302,7 @@ const fenceStale = (ev: PopStateEvent) => {
   returning = true; returnBy = "key";
   if (!fencing) { fencing = true; fenceSettled = new Promise<void>((r) => (fenceEnd = r)); }
   // (the take-back impossible, or refused: the entry it went to pushed again, its URL: the entry shown, noted, or a
-  //  decided switch's, which its mount takes once the fence is done (astra, r16); then what waited for the return runs)
+  //  decided switch's, which its mount takes once the fence is done (the correctness review, r16); then what waited for the return runs)
   const fallback = () => {
     if (returning) {
       returning = false; history.pushState({ sbTex: shownAt + 1, sbTexId: entryId() }, "", toUrl);
@@ -330,7 +331,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   const prev = current; current = null;
   closing = closing.then(() => prev?.close()).catch(() => {});
   await closing;
-  // (a fence's take-back under way: the history isn't back where the person went yet (grader W8))
+  // (a fence's take-back under way: the history isn't back where the person went yet (the test review W8))
   while (fencing) await fenceSettled;
   if (my !== mounts) return;
   const life = new AbortController(), on = { signal: life.signal };
@@ -488,7 +489,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   g.__sbTex = (e: Entry, tab?: boolean) => {
     if (tab || !/\.tex$/i.test(e.path) || !e.fid) return bootHook(e, tab);
     // (the file shown, asked for again: a newer intent, so a switch still settling does nothing; and if Back or
-    //  Forward had already moved the history away from it, it is taken back to the entry shown (daybreak3
+    //  Forward had already moved the history away from it, it is taken back to the entry shown (the hardening review
     //  DB3-U8-SWITCH-3), so the URL is this file's)
     if (e.fid === host.fid) {
       intent();
@@ -507,7 +508,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     };
     // (a switch past its decision, its mount waiting on this editor's close: nothing of this mount is left to settle,
     //  so the newest file asked for goes on, the waiting mount superseded, and a return still under way waits for it
-    //  instead of the stale one (astra U8-SWITCH-5): the file opened is the last one asked for)
+    //  instead of the stale one (the correctness review U8-SWITCH-5): the file opened is the last one asked for)
     if (current !== mine) { intent(); mounts++; whenBack(go); return true; }
     void leaveOk().then((ok) => {
       if (!ok || !live()) return;
@@ -530,7 +531,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (a listener of its own for the landing, not this editor's: a fast close can dispose of this editor, and its
   //  listeners, before the history lands; whichever sees the landing first runs what waits, once)
   // (a newer Back or Forward than the return under way: the return given up, what waited for it dropped, and its
-  //  traversal, if it went by key, marked stale (astra U8-SWITCH-6, -7))
+  //  traversal, if it went by key, marked stale (the correctness review U8-SWITCH-6, -7))
   const supersede = () => { if (returnBy === "key" && retPending) staleTok = retPending; retPending = 0; returning = false; landOff?.(); landOff = null; afterReturn = null; intent(); };
   const listenLand = () => {
     landOff?.();
@@ -546,7 +547,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     landOff = () => { window.removeEventListener("popstate", onLand); if (fenceWake === wake) fenceWake = fenceOff = null; };
   };
   // (`go` once the history is back on the entry shown: at once when no return is under way, else when it lands, in
-  //  place of whatever waited for it: a newer intent replaces an older one (astra U8-SWITCH-5))
+  //  place of whatever waited for it: a newer intent replaces an older one (the correctness review U8-SWITCH-5))
   const whenBack = (go: () => void) => { if (!returning) { go(); return; } afterReturn = go; listenLand(); };
   const returnToShown = (then?: () => void) => {
     // (a fence's take-back under way: this return goes once it has landed, from where it lands)
@@ -662,7 +663,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       }
       if (!live()) return;
       // (the file counted as seen only once it was read and parsed, and checked with nothing changing meanwhile: one
-      //  that failed or was malformed is read again at the next chance, astra's #519 advisory)
+      //  that failed or was malformed is read again at the next chance, the correctness review's #519 advisory)
       resultsDeps = checked.deps;
       resultsSeen = checked.seen ?? undefined;
       results.wrapper = next.wrapper; results.saved = next.saved;
@@ -760,7 +761,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     title.replaceWith(input); input.focus(); input.setSelectionRange(0, input.value.replace(/\.tex$/i, "").length);
     let done = false;
     // (every end but a rename done: the name the file has now, found again, since it may have been renamed elsewhere
-    //  while the field was open, daybreak3's M0-SEM-1)
+    //  while the field was open, the hardening review's M0-SEM-1)
     const finish = async (keep: boolean) => {
       if (done) return; done = true;
       let renamed = false;
@@ -777,7 +778,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       const to = join(parentOf(now.path), name);
       if (to === now.path) return false;
       try {
-        // (its results and comments files, as they are BEFORE the rename (astra LATEX-RENAME-1): once the .tex has moved,
+        // (its results and comments files, as they are BEFORE the rename (the correctness review LATEX-RENAME-1): once the .tex has moved,
         //  its old name is free, and another document's files made there meanwhile must never be taken along)
         const companions: { ext: string; e: Entry }[] = [];
         for (const ext of [".results.json", ".comments.json"]) {
@@ -826,7 +827,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   }, () => say("Couldn't load the presenter. Check the network, then click Present to try again."));
   E.onRendered(() => { presentBtn.hidden = slidesNow().length === 0; });
   // (one wait for the chunk per page at most: renders while it comes add none, and once it comes the preview as it is
-  //  then is coloured; astra's SEC on #1009)
+  //  then is coloured; the correctness review's SEC on #1009)
   let hlWait = false;
   E.onRendered(() => { if (!hlWait && preview.querySelector("pre.sageblock:not([data-hl])")) { hlWait = true; (hlMod ??= import(hlUrl).catch(() => null)).then((m) => { hlWait = false; if (m && live()) m.colour(preview, life.signal); }); } });
   // (the preview's interacts, drawn after each render that has one not drawn yet; the slide being presented shown again,
@@ -842,7 +843,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // open); their states written as the results file beside the .tex, then read and shown as the CLI's are. A second
   // click while it runs stops it.
   let running = false;
-  // (the Run under way's own Stop: a second click stops that Run, and only it (astra's LATEX-QUEUE-STOP-1): waiting for
+  // (the Run under way's own Stop: a second click stops that Run, and only it (the correctness review's LATEX-QUEUE-STOP-1): waiting for
   //  another Run in the session, it runs nothing; running, its script is interrupted)
   let runStop: AbortController | null = null;
   // (the document's code languages, in the order Sage, Python, Magma: with any but Sage, "code item"; Run's title names
@@ -859,7 +860,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     // (the test build only: the page test holds Run's code loading here; elsewhere this folds away)
     if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) await (globalThis as any).__sbTexRunLoaded?.();
     // (the page replaced or closed while Run's code loaded: this Run never starts, so nothing of the old document's
-    //  folder is listed or read (daybreak3, #824))
+    //  folder is listed or read (the hardening review, #824))
     if (!live() || running) return;
     if (!host.sandbox) { say(host.app ?? rc.NO_SANDBOX); return; }
     const session = (sageSession ??= rc.sessionOf(rc.sandboxEngine(host.sandbox, new URL(".", import.meta.url))));
@@ -869,7 +870,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (!items.length) { say("No SageTeX, PythonTeX or Magma code to run"); return; }
     running = true; presenting?.running(true); runBtn.textContent = "Starting Sage…"; runBtn.title = "Stop"; say("");
     const my = ++runGen, run = new AbortController(), stop = () => run.abort(), stopRun = new AbortController();
-    // (the last Run's widgets end here, before this one takes the session's turn (astra, daybreak3, #937))
+    // (the last Run's widgets end here, before this one takes the session's turn (the correctness review, the hardening review, #937))
     liveIds.over = 1;
     runStop = stopRun;
     life.signal.addEventListener("abort", stop, { once: true });
@@ -902,10 +903,10 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   };
   // Shift+Enter runs, as Run does (William, Nov 3: "make 'shift+enter' run the code"), in the source and in Present. A
   // Run under way is left alone (the button's second click is its Stop, never the key's). Whether the document has
-  // SageTeX code is the text's now, never the last render's (daybreak3, #874): the preview caught up, its items decide
+  // SageTeX code is the text's now, never the last render's (the hardening review, #874): the preview caught up, its items decide
   // (none: the source's Shift+Enter is a newline, as before); behind (an edit just made), the key waits for this text's
   // render, then runs, or, with no code, puts the newline where it was asked for. Only for the text it was pressed on:
-  // the text changed before that render, the key does nothing (astra, #874: never a Run of code typed after it)
+  // the text changed before that render, the key does nothing (the correctness review, #874: never a Run of code typed after it)
   const hasCode = (c: any) => Array.isArray(c?.sage) && c.sage.length > 0;
   const runKey = (fromSource: boolean): boolean => {
     if (running) return true;
@@ -925,7 +926,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   };
   src.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.isComposing && runKey(true)) ev.preventDefault(); });
   // (the items kept from the last Run while their code has changed, their values shown marked stale, sagetex.mjs
-  //  savedStates: said after a render when the status is empty, as every edit leaves it (daybreak3, #874), so the
+  //  savedStates: said after a render when the status is empty, as every edit leaves it (the hardening review, #874), so the
   //  count follows the edits; never over another message (a Run's "Ran ...", until the next edit), and never while a
   //  Run is under way, whose own results come next)
   E.onRendered(() => {

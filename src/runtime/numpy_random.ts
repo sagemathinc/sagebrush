@@ -8,7 +8,7 @@
 import * as Obj from "./object";
 import * as O from "./ops";
 import { newBuiltinModule } from "./modules";
-import { NDArray, empty, toDtype } from "./numpy";
+import { NDArray, StrArray, ObjArray, admitArray, admitWork, empty, take1d, toDtype } from "./numpy";
 import { glibcLog as crlog, glibcExp, glibcLog1p, glibcPow, LOG_TABLES, EXP_TABLES } from "./libm";
 import { KI, WI, FI, KE, WE, FE, ZIGGURAT_NOR_R, ZIGGURAT_NOR_INV_R, ZIGGURAT_EXP_R } from "./ziggurat_data";
 import { wasmRandom } from "./kernels";
@@ -101,7 +101,7 @@ const PCG_MULT = 0x2360ed051fc65da44385df649fcc_f645n;
 class PCG64 {
   state = 0n;
   inc = 0n;
-  hasU32 = false;
+  hasU32 = 0;
   u32 = 0;
   setSeed(s: bigint, initseq: bigint) {
     this.state = 0n;
@@ -122,11 +122,11 @@ class PCG64 {
   }
   next32(): number {
     if (this.hasU32) {
-      this.hasU32 = false;
+      this.hasU32 = 0;
       return this.u32;
     }
     const n = this.next64();
-    this.hasU32 = true;
+    this.hasU32 = 1;
     this.u32 = Number(n >> 32n);
     return Number(n & 0xffffffffn);
   }
@@ -333,15 +333,16 @@ function loggam(x: number): number {
   }
   return gl;
 }
-// RandomState's gamma (NumPy's legacy_standard_gamma): Marsaglia and Tsang's method from the legacy gauss for a
-// shape of at least 1, the legacy rejection method below 1 (its pow and log glibc's), the exponential at 1
-function legacyStandardGamma(g: MT19937, shape: number): number {
-  if (shape === 1.0) return -crlog(1.0 - g.nextDouble());
+// NumPy's standard_gamma and legacy_standard_gamma. Marsaglia and Tsang's
+// method above 1 uses each generator's normal stream.
+function standardGamma(g: Gen, shape: number): number {
+  const exponential = () => g instanceof PCG64 ? zigExponential(g) : -crlog(1.0 - g.nextDouble());
+  if (shape === 1.0) return exponential();
   if (shape === 0.0) return 0.0;
   if (shape < 1.0) {
     for (;;) {
       const U = g.nextDouble();
-      const V = -crlog(1.0 - g.nextDouble());
+      const V = exponential();
       if (U <= 1.0 - shape) {
         const X = glibcPow(U, 1.0 / shape);
         if (X <= V) return X;
@@ -357,13 +358,69 @@ function legacyStandardGamma(g: MT19937, shape: number): number {
   for (;;) {
     let X: number, V: number;
     do {
-      X = legacyGauss(g);
+      X = g instanceof PCG64 ? zigNormal(g) : legacyGauss(g);
       V = 1.0 + c * X;
     } while (V <= 0.0);
     V = V * V * V;
     const U = g.nextDouble();
     if (U < 1.0 - 0.0331 * (X * X) * (X * X)) return b * V;
     if (crlog(U) < 0.5 * X * X + b * (1.0 - V + crlog(V))) return b * V;
+  }
+}
+
+// NumPy's random_beta: Johnk's algorithm at small shapes, with the
+// limiting Bernoulli draw when both shapes are too small for a ratio.
+function beta(g: PCG64, a: number, b: number): number {
+  if (a <= 1 && b <= 1) {
+    if (a < 3e-103 && b < 3e-103) return g.nextDouble() * (a + b) < a ? 1 : 0;
+    for (;;) {
+      const u = g.nextDouble(), v = g.nextDouble();
+      const x = glibcPow(u, 1 / a), y = glibcPow(v, 1 / b);
+      if (x + y > 1 || u + v === 0) continue;
+      if (x > 0 && y > 0) return x / (x + y);
+      const lx = crlog(u) / a, ly = crlog(v) / b;
+      return lx > ly ? 1 / (1 + glibcExp(ly - lx)) : glibcExp(lx - ly) / (1 + glibcExp(lx - ly));
+    }
+  }
+  const x = standardGamma(g, a), y = standardGamma(g, b);
+  return x / (x + y);
+}
+
+// NumPy's random_hypergeometric: direct sampling without replacement for
+// fewer than ten draws (including the complement), HRUA otherwise.
+function hypergeometric(g: PCG64, good: number, bad: number, sample: number): number {
+  const total = good + bad, draws = Math.min(sample, total - sample);
+  if (draws < 10) {
+    let remaining = total, successes = good;
+    for (let i = 0; i < draws; i++) {
+      if (successes === 0) break;
+      if (successes === remaining) {
+        successes -= draws - i;
+        break;
+      }
+      if (randomInterval(g, remaining - 1) < successes) successes--;
+      remaining--;
+    }
+    return draws === sample ? good - successes : successes;
+  }
+  const few = Math.min(good, bad), many = Math.max(good, bad);
+  const p = few / total, q = many / total;
+  const a = draws * p + 0.5;
+  const c = Math.sqrt((total - draws) * draws * p * q / (total - 1) + 0.5);
+  const h = 1.7155277699214135 * c + 0.8989161620588988;
+  const mode = Math.floor((draws + 1) * (few + 1) / (total + 2));
+  const logWeight = (k: number) => loggam(k + 1) + loggam(few - k + 1) + loggam(draws - k + 1) + loggam(many - draws + k + 1);
+  const modeWeight = logWeight(mode), bound = Math.min(draws, few) + 1;
+  const limit = Math.min(bound, Math.floor(a + 16 * c));
+  for (;;) {
+    const u = g.nextDouble(), v = g.nextDouble();
+    const x = a + h * (v - 0.5) / u;
+    if (!(x >= 0 && x < limit)) continue;
+    const k = Math.floor(x), t = modeWeight - logWeight(k);
+    if (u * (4 - u) - 3 <= t || (u * (u - t) < 1 && 2 * crlog(u) <= t)) {
+      const n = good > bad ? draws - k : k;
+      return draws === sample ? n : good - n;
+    }
   }
 }
 
@@ -497,8 +554,11 @@ newBuiltinModule("_nprandom", (m) => {
   const fn = (name: string, f: any) => (m[name] = Obj.builtin(f, name));
   const shape = (size: any): number[] | null => (size === null || size === undefined ? null : Array.isArray(size) ? size.map(Number) : [Number(size)]);
   // the WebAssembly kernels for big fills (the same streams), else f()
+  // (a small fill is JavaScript's: the same stream, without copying the generator's state in and out of the module,
+  //  which costs more than the draws below a few hundred)
+  const WASM_MIN = 256;
   const wasm = (g: Gen, dist: number, a: NDArray, lo = 0, rng = 0): boolean => {
-    if (!(a.data instanceof Float64Array)) return false;
+    if (!(a.data instanceof Float64Array) || a.data.length < WASM_MIN) return false;
     if (g instanceof MT19937) {
       // (the key a copy, as the PCG words are: the generator changes only when every chunk is made, so a fill that
       //  falls back to JavaScript starts from the generator as it was)
@@ -508,11 +568,12 @@ newBuiltinModule("_nprandom", (m) => {
       [g.pos, g.hasGauss, g.gauss] = [meta[0], meta[1] !== 0, meta[2]];
       return true;
     }
+    if (g.hasU32 !== 0 && g.hasU32 !== 1) return false;
     const words = BigUint64Array.of(g.state & M64, g.state >> 64n, g.inc & M64, g.inc >> 64n);
     const meta = Float64Array.of(g.hasU32 ? 1 : 0, g.u32);
     if (!inChunks(a.data, (out) => wasmRandom("pcg", words, meta, dist, out, lo, rng, RANDOM_TABLES))) return false;
     g.state = words[0] | (words[1] << 64n);
-    [g.hasU32, g.u32] = [meta[0] !== 0, meta[1]];
+    [g.hasU32, g.u32] = [meta[0], meta[1]];
     return true;
   };
   // (the module's memory holds one chunk of the output at a time, never all of it, so an array of more than 4 GiB of
@@ -546,10 +607,71 @@ newBuiltinModule("_nprandom", (m) => {
     g.setSeed((s0 << 64n) | s1, (i0 << 64n) | i1);
     return g;
   });
+  fn("pcg_state", (g: PCG64) => [O.normBig(g.state), O.normBig(g.inc), g.hasU32, g.u32]);
+  fn("pcg_set_state", (g: PCG64, state: any, inc: any, hasU32: number, u32: number) => {
+    [g.state, g.inc, g.hasU32, g.u32] = [BigInt(state), BigInt(inc), hasU32, u32];
+    return null;
+  });
   fn("doubles", (g: Gen, size: any) => fill(size, "float64", () => g.nextDouble(), g, 0));
   fn("legacy_gauss", (g: MT19937, size: any) => fill(size, "float64", () => legacyGauss(g), g, 1));
   fn("legacy_exponential", (g: MT19937, size: any) => fill(size, "float64", () => -crlog(1.0 - g.nextDouble()), g, 2));
-  fn("legacy_gamma", (g: MT19937, shape: any, size: any) => fill(size, "float64", () => legacyStandardGamma(g, O.fv(shape) ?? Number(shape))));
+  fn("legacy_gamma", (g: MT19937, shape: any, size: any) => fill(size, "float64", () => standardGamma(g, O.fv(shape) ?? Number(shape))));
+  fn("hypergeometric", hypergeometric);
+  fn("hypergeometric_array", (g: PCG64, out: NDArray, good: NDArray, bad: NDArray, sample: NDArray) => {
+    for (let k = 0; k < out.size; k++) {
+      let j = k, p = good.offset, q = bad.offset, r = sample.offset;
+      for (let d = out.ndim - 1; d >= 0; d--) {
+        const i = j % out.shape[d];
+        j = Math.floor(j / out.shape[d]);
+        p += i * good.strides[d];
+        q += i * bad.strides[d];
+        r += i * sample.strides[d];
+      }
+      out.data[k] = hypergeometric(g, good.data[p], bad.data[q], sample.data[r]);
+      if ((k & 1023) === 0) O.pollInterrupt();
+    }
+    return out;
+  });
+  fn("dirichlet", (g: PCG64, alpha: NDArray, out: NDArray) => {
+    const n = alpha.size, data = out.data;
+    if (!out.size) return out;
+    const at = (i: number): number => alpha.data[alpha.offset + i * alpha.strides[0]];
+    let max = 0;
+    for (let i = 0; i < n; i++) max = Math.max(max, at(i));
+    if (max === 0) return out;
+    if (max < 0.1) {
+      // Stick breaking using reverse cumulative sums avoids normalizing
+      // gamma variates that would all underflow for very small alphas.
+      admitWork(out.size * 8 + n * 8, "dirichlet");
+      const tail = new Float64Array(n);
+      tail[n - 1] = at(n - 1);
+      for (let i = n - 2; i >= 0; i--) tail[i] = tail[i + 1] + at(i);
+      for (let k = 0; k < out.size; k += n) {
+        let left = 1;
+        for (let i = 0; i < n - 1; i++) {
+          const v = beta(g, at(i), tail[i + 1]);
+          data[k + i] = left * v;
+          left *= 1 - v;
+          if (tail[i + 1] === 0) break;
+        }
+        data[k + n - 1] = left;
+        if ((k & 1023) === 0) O.pollInterrupt();
+      }
+    } else {
+      for (let k = 0; k < out.size; k += n) {
+        let sum = 0;
+        for (let i = 0; i < n; i++) {
+          const x = standardGamma(g, at(i));
+          data[k + i] = x;
+          sum += x;
+        }
+        const inv = 1 / sum;
+        for (let i = 0; i < n; i++) data[k + i] *= inv;
+        if ((k & 1023) === 0) O.pollInterrupt();
+      }
+    }
+    return out;
+  });
   fn("poisson", (g: Gen, lam: any, size: any) => fill(size, "int64", () => poisson(g, O.fv(lam) ?? Number(lam))));
   // (n an int64, exactly; a scalar result exactly, a Python int; with a size, n below 2**53, where every draw is a
   // double (numpy.random draws past that one by one, into int64 storage's own admission))
@@ -565,6 +687,47 @@ newBuiltinModule("_nprandom", (m) => {
     const f = lemire ? () => lo + lemireBounded(g, rng) : () => lo + maskedBounded(g, rng);
     return rng <= 0xffffffff ? fill(size, "int64", f, g, lemire ? 4 : 3, lo, rng) : fill(size, "int64", f);
   });
+  // choice(a, size) with replacement and no p, for a 1-D array a (real numeric or string) of n > 0 elements: the
+  // indices drawn exactly as bounded(g, 0, n - 1, size, lemire) draws them (the same kernel or loop, the same stream),
+  // into a scratch buffer reused from call to call rather than an int64 array, then a[indices]; null (nothing drawn)
+  // for any other operand. The size is checked and the draws and the output admitted (its dimensions, elements and
+  // bytes, as bounded's int64 array is) before any number is drawn or any buffer made, so a refused call leaves the
+  // generator as it was; and a pending Stop is taken before the draws.
+  fn("choice_take", (g: Gen, pop: any, size: any, lemire: any) => {
+    if (!((pop instanceof NDArray && !pop.dt.cplx) || pop instanceof StrArray) || pop.shape.length !== 1) return null;
+    // (a dimension past 2**53, which a number would round, refused before any draw: past int64 in NumPy's words, else
+    // as int64 values beyond 2**53 are, so (0, 2**53 + 1) is never made as (0, 2**53))
+    for (const d of Array.isArray(size) ? size : size === null || size === undefined ? [] : [size]) {
+      if (typeof d === "number" ? Math.abs(d) <= 2 ** 53 : BigInt(d) >= -(2n ** 53n) && BigInt(d) <= 2n ** 53n) continue;
+      if (BigInt(d) > 2n ** 63n - 1n || BigInt(d) < -(2n ** 63n)) raise(T.OverflowError, "Python int too large to convert to C long");
+      raise(T.NotImplementedError, "int64 values beyond 2**53 are not supported yet");
+    }
+    const n = pop.shape[0], sh = shape(size);
+    if (sh === null || n === 0 || n - 1 > 0xffffffff) return null;
+    admitArray(sh, toDtype("int64"));
+    admitArray(sh, pop.dt as any);
+    let m = 1;
+    for (const d of sh) m *= d;
+    admitWork(m * (8 + pop.dt.itemsize), "choice");
+    O.pollInterrupt();
+    // (the scratch replaced by one of exactly m, within what was admitted, when it is too small: never a larger one)
+    if (m <= CHOICE_SCRATCH_ELEMS && choiceScratch.length < m) {
+      choiceScratch = EMPTY_SCRATCH;
+      choiceScratch = new Float64Array(m);
+    }
+    const idx = m <= CHOICE_SCRATCH_ELEMS ? choiceScratch.subarray(0, m) : new Float64Array(m);
+    const rng = n - 1;
+    // (the JavaScript draws a block of 1,024 at a time, Stop polled after each, as the gathers poll)
+    if (!wasm(g, lemire ? 4 : 3, { data: idx } as NDArray, 0, rng)) {
+      for (let i0 = 0; i0 < m; i0 += 1024) {
+        const e = Math.min(m, i0 + 1024);
+        if (lemire) for (let i = i0; i < e; i++) idx[i] = lemireBounded(g, rng);
+        else for (let i = i0; i < e; i++) idx[i] = maskedBounded(g, rng);
+        O.pollInterrupt();
+      }
+    }
+    return take1d(pop, idx, sh);
+  });
   // in-place Fisher-Yates shuffle of an array's first axis, as NumPy (legacy: masked; Generator: Lemire)
   fn("shuffle_order", (g: Gen, n: any, lemire: any) => {
     const N = Number(n);
@@ -572,6 +735,35 @@ newBuiltinModule("_nprandom", (m) => {
     for (let i = N - 1; i >= 1; i--) js.push(lemire ? lemireBounded(g, i) : randomInterval(g, i));
     return js;
   });
+  // the same Fisher-Yates swaps made in place on a writable 1-D array's storage (numeric, complex by its pairs, string
+  // or object), each draw as shuffle_order's, in its order; false (nothing drawn) for any other operand
+  fn("shuffle_1d", (g: Gen, x: any, lemire: any) => {
+    if (!(x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray) || x.shape.length !== 1 || x.ro) return false;
+    O.pollInterrupt();
+    // (float and complex storage moved as its raw words, so every bit is kept, a signalling NaN's too (a float32 read
+    // as a JS number is quieted): float32 one Uint32 an element, float64 two, a complex number twice its part's;
+    // integer and bool storage holds no NaN and moves as numbers, exactly)
+    const n = x.shape[0], o = x.offset, st = x.strides[0], raw = x.data;
+    const fl = x instanceof NDArray && (x.dt.kind === "f" || x.dt.kind === "c");
+    let d: any = raw, w = x instanceof NDArray && x.dt.cplx ? 2 : 1;
+    if (fl && raw instanceof Float32Array) d = new Uint32Array(raw.buffer, raw.byteOffset, raw.length);
+    else if (fl && raw instanceof Float64Array) {
+      d = new Uint32Array(raw.buffer, raw.byteOffset, 2 * raw.length);
+      w *= 2;
+    }
+    for (let i = n - 1; i >= 1; i--) {
+      const j = lemire ? lemireBounded(g, i) : randomInterval(g, i);
+      const p = w * (o + i * st), q = w * (o + j * st);
+      for (let c = 0; c < w; c++) {
+        const t = d[p + c];
+        d[p + c] = d[q + c];
+        d[q + c] = t;
+      }
+      if ((i & 1023) === 0) O.pollInterrupt();
+    }
+    return true;
+  });
+  fn("shuffle_index", (g: PCG64, i: number) => randomInterval(g, i));
   // Generator.choice(replace=False): Floyd's algorithm (or a tail shuffle for
   // large populations), then a shuffle, as numpy/random/_generator.pyx
   fn("choice_noreplace", (g: Gen, popSize: any, size: any, shuffle: any) => {
@@ -638,14 +830,22 @@ newBuiltinModule("_nprandom", (m) => {
   fn("zig_exponential", (g: PCG64, size: any) => fill(size, "float64", () => zigExponential(g), g, 7));
   fn("get_state", (g: MT19937) => [Array.from(g.key), g.pos, g.hasGauss ? 1 : 0, g.gauss]);
   fn("set_state", (g: MT19937, key: any, pos: any, hasGauss: any, gauss: any) => {
-    g.key.set(key.map(Number));
-    g.pos = Number(pos);
-    g.hasGauss = !!Number(hasGauss);
-    g.gauss = Number(gauss);
+    // (O.fv: an integral float, such as a gauss of 0.0 or a pos of 3.0, is a FloatBox, which Number makes NaN)
+    const num = (x: any) => O.fv(x) ?? Number(x);
+    g.key.set(key.map(num));
+    g.pos = num(pos);
+    g.hasGauss = !!num(hasGauss);
+    g.gauss = num(gauss);
     return null;
   });
   fn("next32", (g: Gen) => g.next32());
 });
+
+// choice_take's index buffer, reused by the draws of up to 2**17 elements (1 MiB), replaced by one of the size a draw
+// needs when it is too small; a larger draw has its own
+const CHOICE_SCRATCH_ELEMS = 2 ** 17;
+const EMPTY_SCRATCH = new Float64Array(0);
+let choiceScratch = EMPTY_SCRATCH;
 
 // Draws made by the WebAssembly kernel a chunk at a time: 2**24 draws (128 MiB) a chunk, the last part up to 2**25 (256 MiB)
 let randomChunk = 2 ** 24;

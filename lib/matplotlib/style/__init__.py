@@ -128,3 +128,9 @@ def _context(style, after_reset):
     finally:
         dict.clear(_mpl.rcParams)
         dict.update(_mpl.rcParams, orig)
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

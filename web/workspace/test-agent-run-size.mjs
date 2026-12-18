@@ -33,7 +33,10 @@ const CEILING_RAW = 64 * 1024, CEILING_GZIP = 24 * 1024;
 //  measured by CI on the shipped build, the head merged with master 79d8ac8a; + 64)
 // (28,377 / 10,626: Nov 20 2026, a page's run_notebook handed to today's run when the page takes it and then can't
 //  (PageRun.inputs()'s "fallback"), master 595eb958: 28,313 / 10,562 measured on the shipped build, + 64)
-const CAP_RAW = 28377, CAP_GZIP = 10626;
+// (28,504 / 10,692: Dec 14 2026, reactive notebooks numbered by position (run-verbs.ts reports each code cell's n and
+//  maps ids to numbers), PR #15106: 28,440 / 10,628 measured by CI on the shipped build at 66bf9034 (+127 / +66 over
+//  28,313 / 10,562), + 64)
+const CAP_RAW = 28504, CAP_GZIP = 10692;
 // (latex_build's first use: this chunk and the three LaTeX chunks it fetches (the page module, its tools, Run's code),
 //  together, so that moving code between them can't hide growth (daybreak2's Q1 aggregate cap: the landing measurement
 //  + 64 each), measured on master 4d4225f9 after the review's fixes: 23,171 + 88,703 + 16,494 + 17,241 = 145,609 raw,
@@ -104,7 +107,48 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  161,237 / 58,769), + 64)
 // (161,940 / 59,032: Dec 2 2026, latex_check's message for a length assigned by \\dimexpr or \\glueexpr: 161,876 / 58,968
 //  measured on the shipped build of its merge with master 908c769c (+161 / +76 over 161,715 / 58,892), + 64)
-const AGG_RAW = 161940, AGG_GZIP = 59032;
+// (161,667 / 58,992: Nov 27 2026, a .bib read when there is no .bbl: the expander's request for each \bibliography
+//  name's .bib, the inputs' .bib lookup and the "?" mark, in the page module and the worker (the .bib's own reading is its
+//  lazy chunk, outside this aggregate): 161,603 / 58,928 measured by CI on the shipped build of its merge with master
+//  bd4a014f (+366 / +159 over master's 161,237 / 58,769), + 64)
+// (162,391 / 59,227: Dec 2 2026, the .bib read above, its .bbl made for the keys the render cites (the render's cited
+//  keys, bounded, a second render when they differ, the inputs' version with the .bbl's hash): 162,327 / 59,163 measured
+//  on the shipped build over master 0f42e0b8 (+612 / +271 over master's 161,715 / 58,892), + 64)
+// (162,601 / 59,321: Dec 4 2026, the .bib read above on the merge with master 20fa7425, after the length registers:
+//  162,537 / 59,257 measured on its shipped build (+661 / +289 over master's 161,876 / 58,968), + 64)
+// (173,961 / 63,693: Dec 7 2026, the LaTeX preview's last pass before the page (R0, safe-preview.ts and the rules it
+//  shares with the site's sanitizer, its caches bounded and holding copies of their own) and its paint contained, the
+//  page scrolling across inside its clip, in the page module: 173,897 / 63,629 measured on the shipped build at 4548a0ba
+//  plus that CSS (+11,360 / +4,372 over master's 162,537 / 59,257), + 64)
+// (174,337 / 63,774: Dec 9 2026, beamer's columns as a talk writes them (a column's own alignment's CSS in the page's
+//  styles): 174,273 / 63,710 measured on the shipped build at 2026-12-10's head (+376 / +81 over 173,897 / 63,629), + 64)
+// (174,660 / 63,932: Dec 13 2026, #10125's LaTeX parser change on its merge with master 1c6d53d6: 174,596 / 63,868
+//  measured on the shipped build (bun 1.4.5, node 24.21.0; +323 / +158 over 174,273 / 63,710), + 64)
+// (176,236 / 64,164: Dec 9 2026, beamer's metropolis theme (its slides' styles in the page's): 176,172 / 64,100 measured
+//  on the shipped build of its merge with master 7052dae8 (after #7878) + 64 (the cap before: 173,961 / 63,693))
+// (176,559 / 64,323: Dec 14 2026, notebook HTML's integer attributes in safe-markup.ts merged with master (beamer's metropolis theme above): 176,495 / 64,259
+//  measured on the shipped build, + 64)
+// (174,467 / 63,818: Dec 13 2026, a control sequence KaTeX doesn't know in math said at its line (#5907, render.mjs and
+//  latex_check's message): 174,403 / 63,754 measured on the shipped build of its merge with master (+130 / +44 over
+//  174,273 / 63,710), + 64)
+// (176,689 / 64,323: Dec 15 2026, a control sequence KaTeX doesn't know in math said at its line merged with master (after
+//  the parser change and notebook HTML's integer attributes above): 176,625 / 64,303 measured on the shipped build, + 64 raw;
+//  the gzip fits master's cap)
+// (176,734 / 64,395: Dec 15 2026, a control sequence KaTeX doesn't know in math said at its line merged with master after
+//  the .bib stop after its last line (#5734): 176,670 / 64,331 measured on the shipped build, + 64)
+// (174,943 / 63,977: Dec 13 2026, the TeX Live class names a \documentclass is checked against (#10220): 174,879 /
+//  63,913 measured on the shipped build (+542 / +139 over 174,337 / 63,774), + 64)
+// (177,193 / 64,605: Dec 16 2026, the TeX Live class names a \documentclass is checked against merged with master after
+//  #5907 and #5734: 177,129 / 64,541 measured on the shipped build (master 321d08ee: 176,523 / 64,353), + 64)
+// (176,411 / 64,278: Dec 14 2026, reactive notebooks numbered by position (PR #15106: run-verbs.ts reports each code
+//  cell's n) in sagebrush-agent-run.js: 176,347 / 64,214 measured by CI on the shipped build of its merge with master
+//  81d9657a, 31b35b03 (+175 / +114 over 176,172 / 64,100), + 64)
+// (176,574 / 64,429: Dec 16 2026, PR #15106 (reactive notebooks numbered by position) on its merge with master ee55da45,
+//  f774eed970: 176,510 / 64,365 measured on the shipped build (bun web/build.ts on a VM; +15 / +106 over master's 176,495 /
+//  64,259 above), + 64)
+// (177,310 / 64,661: Dec 17 2026, PR #15106 (reactive notebooks numbered by position) merged with master 0aa95005 after
+//  #10220 above: 177,246 / 64,597 measured by CI on the shipped build (checks job 154117439703), + 64)
+const AGG_RAW = 177310, AGG_GZIP = 64661;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

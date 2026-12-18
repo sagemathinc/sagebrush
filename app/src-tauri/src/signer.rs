@@ -84,7 +84,7 @@ pub const PROBE_CODES: [&str; 6] = ["no-probe", "no-tauri", "no-script", "refuse
 /// The check Rust runs in the signer window after its page loads, in a self-test only: if the probe's global or the
 /// IPC global is missing, or the page's own script didn't run (signer.js marks that first), the page reloads itself
 /// once with ?probe=<code> (the navigation guard logs the code).
-const PROBE_CHECK: &str = "(function(){if(location.search.indexOf('probe=')>=0)return;var c=!window.__SB_SIGNER_PROBE__?'no-probe':!(window.__TAURI__&&window.__TAURI__.core&&typeof window.__TAURI__.core.invoke==='function')?'no-tauri':!window.__SB_SIGNER_RAN__?'no-script':null;if(c)location.replace(location.pathname+'?probe='+c);})()";
+const PROBE_CHECK: &str = "(function(){if(location.search.indexOf('probe=')>=0)return;var c=!window.__SB_SIGNER_PROBE__?'no-probe':!(window.__TAURI_INTERNALS__&&typeof window.__TAURI_INTERNALS__.invoke==='function')?'no-tauri':!window.__SB_SIGNER_RAN__?'no-script':null;if(c)location.replace(location.pathname+'?probe='+c);})()";
 
 /// A self-test diagnostic report: the signer page's own URL with ?probe=<code>, the code one of PROBE_CODES.
 pub fn probe_report(url: &Url, control: Option<&str>) -> Option<&'static str> {
@@ -99,7 +99,7 @@ pub fn probe_report(url: &Url, control: Option<&str>) -> Option<&'static str> {
 /// a fixed expression, read and logged by Rust as fixed codes only ("[signer] state: …"), or "no-answer" if no answer
 /// arrives within STATE_WAIT, or "eval-failed" if it couldn't be sent; on any other page the window loads, it isn't
 /// sent ("not-signer-page").  It never navigates and never calls a command.
-const STATE_CHECK: &str = "(function(){try{var s=document.readyState,p=location.protocol,t=window.__TAURI__;return [s==='loading'?1:s==='interactive'?2:s==='complete'?3:0,window.__SB_SIGNER_PROBE__?1:0,(t&&t.core&&typeof t.core.invoke==='function')?1:0,window.__SB_SIGNER_RAN__===true?1:0,p==='tauri:'?1:p==='http:'?2:0,document.getElementById('status')?1:0];}catch(e){return [];}})()";
+const STATE_CHECK: &str = "(function(){try{var s=document.readyState,p=location.protocol,t=window.__TAURI_INTERNALS__;return [s==='loading'?1:s==='interactive'?2:s==='complete'?3:0,window.__SB_SIGNER_PROBE__?1:0,(t&&typeof t.invoke==='function')?1:0,window.__SB_SIGNER_RAN__===true?1:0,p==='tauri:'?1:p==='http:'?2:0,document.getElementById('status')?1:0];}catch(e){return [];}})()";
 pub const STATE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// Every code a state line can hold, field by field (nothing the page says is ever logged as text).
 pub const STATE_CODES: [(&str, &[&str]); 6] = [

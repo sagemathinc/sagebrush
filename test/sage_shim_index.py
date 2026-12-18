@@ -69,7 +69,7 @@ def main():
     for code, name, table in cases:
         mod = table[name]
         loaded, _ = run(code)
-        want = closure(mod, deps) | {"_sage_names"}
+        want = closure(mod, deps) | {"_sage_module_paths", "_sage_names"}
         # (a module may import other Sage-layer modules at module level beyond
         # DEPS only if DEPS is stale; sage_names.py --check keeps it current)
         if set(loaded) != want:

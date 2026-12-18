@@ -1,0 +1,418 @@
+{
+  "SP1180-O3-degenerate-grid-001": {
+    "owner": "numeric",
+    "backlog": "CONF-ODE003-K01",
+    "reason": "Empty scalar-output time grid: reference returns float64 shape [0,1]; target refuses with ValueError.",
+    "observed": {
+      "error": {
+        "class": "ValueError",
+        "message": "odeint: t must contain at least one time",
+        "phase": "expression"
+      },
+      "id": "SP1180-O3-degenerate-grid-001",
+      "warnings": []
+    }
+  },
+  "SP1180-O3-degenerate-grid-002": {
+    "owner": "numeric",
+    "backlog": "CONF-ODE003-K02",
+    "reason": "Empty two-component time grid: reference returns float64 shape [0,2]; target refuses with ValueError.",
+    "observed": {
+      "error": {
+        "class": "ValueError",
+        "message": "odeint: t must contain at least one time",
+        "phase": "expression"
+      },
+      "id": "SP1180-O3-degenerate-grid-002",
+      "warnings": []
+    }
+  },
+  "SP1180-O3-full-output-001": {
+    "owner": "numeric",
+    "backlog": "CONF-ODE003-K03",
+    "reason": "full_output info dictionary omits documented keys; solution meets its numeric tolerance and success message matches.",
+    "observed": {
+      "id": "SP1180-O3-full-output-001",
+      "value": {
+        "info_keys": [
+          "hu",
+          "message",
+          "nfe",
+          "nje",
+          "nqu",
+          "nst",
+          "tcur"
+        ],
+        "kind": "full-output",
+        "message": {
+          "kind": "str",
+          "value": "Integration successful."
+        },
+        "solution": {
+          "dtype": "float64",
+          "kind": "array",
+          "shape": [
+            3,
+            1
+          ],
+          "values": {
+            "items": [
+              {
+                "items": [
+                  {
+                    "bits": "3ff4000000000000",
+                    "kind": "float"
+                  }
+                ],
+                "kind": "list"
+              },
+              {
+                "items": [
+                  {
+                    "bits": "3feb7dd798d1cd4d",
+                    "kind": "float"
+                  }
+                ],
+                "kind": "list"
+              },
+              {
+                "items": [
+                  {
+                    "bits": "3fe2e50894da6bb2",
+                    "kind": "float"
+                  }
+                ],
+                "kind": "list"
+              }
+            ],
+            "kind": "list"
+          }
+        }
+      },
+      "warnings": []
+    }
+  },
+  "SP1180-O3-full-output-002": {
+    "owner": "numeric",
+    "backlog": "CONF-ODE003-K04",
+    "reason": "full_output descending two-component integration omits documented info keys; solution meets its numeric tolerance.",
+    "observed": {
+      "id": "SP1180-O3-full-output-002",
+      "value": {
+        "info_keys": [
+          "hu",
+          "message",
+          "nfe",
+          "nje",
+          "nqu",
+          "nst",
+          "tcur"
+        ],
+        "kind": "full-output",
+        "message": {
+          "kind": "str",
+          "value": "Integration successful."
+        },
+        "solution": {
+          "dtype": "float64",
+          "kind": "array",
+          "shape": [
+            3,
+            2
+          ],
+          "values": {
+            "items": [
+              {
+                "items": [
+                  {
+                    "bits": "3ff0000000000000",
+                    "kind": "float"
+                  },
+                  {
+                    "bits": "4000000000000000",
+                    "kind": "float"
+                  }
+                ],
+                "kind": "list"
+              },
+              {
+                "items": [
+                  {
+                    "bits": "3ff48b5e3f59fdd1",
+                    "kind": "float"
+                  },
+                  {
+                    "bits": "3ffc3d6a24c7ea35",
+                    "kind": "float"
+                  }
+                ],
+                "kind": "list"
+              },
+              {
+                "items": [
+                  {
+                    "bits": "3ffa61298f59ee59",
+                    "kind": "float"
+                  },
+                  {
+                    "bits": "3ff8ebef9eb2fbcb",
+                    "kind": "float"
+                  }
+                ],
+                "kind": "list"
+              }
+            ],
+            "kind": "list"
+          }
+        }
+      },
+      "warnings": []
+    }
+  },
+  "SP1180-O3-full-output-003": {
+    "owner": "numeric",
+    "backlog": "CONF-ODE003-K05",
+    "reason": "Singleton full_output reports success instead of reference nothing-done message and omits info keys.",
+    "observed": {
+      "id": "SP1180-O3-full-output-003",
+      "value": {
+        "info_keys": [
+          "hu",
+          "message",
+          "nfe",
+          "nje",
+          "nqu",
+          "nst",
+          "tcur"
+        ],
+        "kind": "full-output",
+        "message": {
+          "kind": "str",
+          "value": "Integration successful."
+        },
+        "solution": {
+          "dtype": "float64",
+          "kind": "array",
+          "shape": [
+            1,
+            1
+          ],
+          "values": {
+            "items": [
+              {
+                "items": [
+                  {
+                    "bits": "3ff4000000000000",
+                    "kind": "float"
+                  }
+                ],
+                "kind": "list"
+              }
+            ],
+            "kind": "list"
+          }
+        }
+      },
+      "warnings": []
+    }
+  },
+  "SP1180-O3-full-output-004": {
+    "owner": "numeric",
+    "backlog": "CONF-ODE003-K06",
+    "reason": "Empty full_output grid raises a different ValueError diagnostic (reference negative dimensions; target empty-time refusal).",
+    "observed": {
+      "error": {
+        "class": "ValueError",
+        "message": "odeint: t must contain at least one time",
+        "phase": "expression"
+      },
+      "id": "SP1180-O3-full-output-004",
+      "warnings": []
+    }
+  },
+  "SP1180-O3-full-output-005": {
+    "owner": "numeric",
+    "backlog": "CONF-ODE003-K07",
+    "reason": "Repeated-only full_output reports success instead of reference nothing-done message and omits info keys.",
+    "observed": {
+      "id": "SP1180-O3-full-output-005",
+      "value": {
+        "info_keys": [
+          "hu",
+          "message",
+          "nfe",
+          "nje",
+          "nqu",
+          "nst",
+          "tcur"
+        ],
+        "kind": "full-output",
+        "message": {
+          "kind": "str",
+          "value": "Integration successful."
+        },
+        "solution": {
+          "dtype": "float64",
+          "kind": "array",
+          "shape": [
+            3,
+            1
+          ],
+          "values": {
+            "items": [
+              {
+                "items": [
+                  {
+                    "bits": "3ff4000000000000",
+                    "kind": "float"
+                  }
+                ],
+                "kind": "list"
+              },
+              {
+                "items": [
+                  {
+                    "bits": "3ff4000000000000",
+                    "kind": "float"
+                  }
+                ],
+                "kind": "list"
+              },
+              {
+                "items": [
+                  {
+                    "bits": "3ff4000000000000",
+                    "kind": "float"
+                  }
+                ],
+                "kind": "list"
+              }
+            ],
+            "kind": "list"
+          }
+        }
+      },
+      "warnings": []
+    }
+  },
+  "SP1180-O3-errors-002": {
+    "owner": "numeric",
+    "backlog": "CONF-ODE003-K08",
+    "reason": "Non-1D time array is flattened by target; reference raises ValueError with one-dimensional-time diagnostic.",
+    "observed": {
+      "id": "SP1180-O3-errors-002",
+      "value": {
+        "dtype": "float64",
+        "kind": "array",
+        "shape": [
+          2,
+          1
+        ],
+        "values": {
+          "items": [
+            {
+              "items": [
+                {
+                  "bits": "3ff4000000000000",
+                  "kind": "float"
+                }
+              ],
+              "kind": "list"
+            },
+            {
+              "items": [
+                {
+                  "bits": "3fe2e50894da6bb2",
+                  "kind": "float"
+                }
+              ],
+              "kind": "list"
+            }
+          ],
+          "kind": "list"
+        }
+      },
+      "warnings": []
+    }
+  },
+  "SP1180-O3-errors-003": {
+    "owner": "numeric",
+    "backlog": "CONF-ODE003-K09",
+    "reason": "Non-1D initial state is flattened by target; reference raises ValueError with one-dimensional-initial-state diagnostic.",
+    "observed": {
+      "id": "SP1180-O3-errors-003",
+      "value": {
+        "dtype": "float64",
+        "kind": "array",
+        "shape": [
+          2,
+          1
+        ],
+        "values": {
+          "items": [
+            {
+              "items": [
+                {
+                  "bits": "3ff4000000000000",
+                  "kind": "float"
+                }
+              ],
+              "kind": "list"
+            },
+            {
+              "items": [
+                {
+                  "bits": "3fe2e50894da6bb2",
+                  "kind": "float"
+                }
+              ],
+              "kind": "list"
+            }
+          ],
+          "kind": "list"
+        }
+      },
+      "warnings": []
+    }
+  },
+  "SP1180-O3-errors-004": {
+    "owner": "numeric",
+    "backlog": "CONF-ODE003-K10",
+    "reason": "Scalar args is accepted as a singleton tuple by target; reference raises error: Extra arguments must be in a tuple.",
+    "observed": {
+      "id": "SP1180-O3-errors-004",
+      "value": {
+        "dtype": "float64",
+        "kind": "array",
+        "shape": [
+          2,
+          1
+        ],
+        "values": {
+          "items": [
+            {
+              "items": [
+                {
+                  "bits": "3ff4000000000000",
+                  "kind": "float"
+                }
+              ],
+              "kind": "list"
+            },
+            {
+              "items": [
+                {
+                  "bits": "3fe2e50894da6bb2",
+                  "kind": "float"
+                }
+              ],
+              "kind": "list"
+            }
+          ],
+          "kind": "list"
+        }
+      },
+      "warnings": []
+    }
+  }
+}

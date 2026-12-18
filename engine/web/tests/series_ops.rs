@@ -33,6 +33,7 @@ fn values_through_the_dispatcher() {
     assert_eq!(ok(r#"{"fn":"series_euler","n":8}"#), serde_json::json!("1,-1,-1,0,0,1,0,1"));
     // sigma_1(1..6) = 1, 3, 4, 7, 6, 12
     assert_eq!(ok(r#"{"fn":"sigma_table","k":1,"n":6}"#), serde_json::json!("1,3,4,7,6,c"));
+    assert_eq!(ok(r#"{"fn":"poly_compose","a":"1/2,0,1","b":"-1/2,1/3"}"#), serde_json::json!("3/4,-1/3,1/9"));
 }
 
 #[test]
@@ -77,6 +78,7 @@ fn the_strict_schema() {
     assert!(e.contains("is not a hex rational"), "{}", e);
     let e = err(r#"{"fn":"series_mul","a":"1","a":"2","b":"1","n":1}"#);
     assert!(e.contains("twice"), "{}", e);
+    assert!(err(r#"{"fn":"poly_compose","a":"","b":"1/0"}"#).contains("is not a hex rational"));
     let e = err(r#"{"fn":"series_mul","fn":"series_mul","a":"1","b":"1","n":1}"#);
     assert!(e.contains("twice"), "{}", e);
     // (an escaped "1": a backslash, then u0031)

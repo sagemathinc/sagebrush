@@ -1,8 +1,9 @@
 // ci: web-sync.1 order=18
 // Sagebrush-owned identity with WorkOS AuthKit sign-in (AUTH_PROVIDER "workos"), in Miniflare with a real D1 and a
 // fake WorkOS: the token check's rows in the Workers runtime; sign-in, the account mapping (never by email, never an
-// orphaned account when two sign-ins race), state used once, the session's hour and absolute end; and CoCalc as no
-// authority at all in this mode (no sign-in, purge call, plan or tier from it, its sessions refused, no fallback).
+// orphaned account when two sign-ins race), state used once, the session's hour and absolute end, the sign-in counted
+// active on its day; and in this mode no admin purge call, Sagebrush's own free plan, old 'legacy' sessions refused, and
+// each mode (WorkOS, no sign-in provider, an unknown one) counting only its own sessions.
 //
 //   node web/cloud/share/test-identity.mjs
 import { createHash, createHmac, createSign, generateKeyPairSync, randomBytes } from "node:crypto";
@@ -23,7 +24,6 @@ const WORKOS = "https://api.workos.test";
 const CLIENT = "client_01TESTCLIENT";
 const ISSUER = `${WORKOS}/user_management/${CLIENT}`;
 const API_KEY = "sk_test_identity_rows";
-const COCALC = "https://cocalc.test";
 
 let failures = 0, count = 0;
 function ok(cond, what) {
@@ -41,7 +41,7 @@ const k1 = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const k2 = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const stranger = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const jwk = (k, kid) => ({ ...k.publicKey.export({ format: "jwk" }), kid, alg: "RS256", use: "sig" });
-const fake = { keys: [jwk(k1, "k1")], jwksDown: false, jwksGate: null, jwksHuge: false, authStatus: 0, jwksFetches: 0, codes: new Map(), authDown: false, revoked: [], revokeAuthBad: 0, cocalcCalls: 0, authCalls: 0,
+const fake = { keys: [jwk(k1, "k1")], jwksDown: false, jwksGate: null, jwksHuge: false, authStatus: 0, jwksFetches: 0, codes: new Map(), authDown: false, revoked: [], revokeAuthBad: 0, authCalls: 0,
   // (refresh tokens: live ones map to their user and session; a refresh rotates the token, and the old one is refused)
   rts: new Map(), refreshDown: false, refreshCalls: 0, refreshGate: null, refreshAs: null, revokeDown: false, revokeCalls: 0,
   // (an exact refresh answer, a revoke held at the fake or answered 404 like a route that doesn't exist)
@@ -64,10 +64,7 @@ const claimsFor = (subject, sid, extra = {}) => ({ iss: ISSUER, sub: subject, si
 
 async function outbound(req) {
   const u = new URL(req.url);
-  if (u.origin !== WORKOS) {
-    fake.cocalcCalls++;
-    return new Response("not found", { status: 404 });
-  }
+  if (u.origin !== WORKOS) return new Response("not found", { status: 404 });
   if (u.pathname === `/sso/jwks/${CLIENT}` || u.pathname.startsWith("/sso/jwks/")) {
     fake.jwksFetches++;
     if (fake.jwksGate) await fake.jwksGate;
@@ -124,7 +121,7 @@ async function outbound(req) {
     if (c.failAfter) return new Response("bad gateway", { status: c.failAfter });
     const rt = "rt_" + randomBytes(9).toString("hex");
     fake.rts.set(rt, { subject: c.subject, sid: c.sid });
-    return Response.json({ access_token: c.token ?? sign(claimsFor(c.subject, c.sid)), ...(c.noRefresh ? {} : { refresh_token: rt }), authentication_method: "MagicAuth", user: "user" in c ? c.user : { id: c.subject, email: "someone@example.test" } });
+    return Response.json({ access_token: c.token ?? sign(claimsFor(c.subject, c.sid)), ...(c.noRefresh ? {} : { refresh_token: rt }), authentication_method: c.method ?? "MagicAuth", user: "user" in c ? c.user : { id: c.subject, email: "someone@example.test" } });
   }
   if (u.pathname === "/user_management/sessions/revoke" && req.method === "POST") {
     fake.revokeCalls++;
@@ -152,9 +149,7 @@ async function outbound(req) {
 
 const script = execFileSync("bun", ["build", join(here, "test-identity-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
 const REFRESH_KEYS = `v1:${randomBytes(32).toString("base64")}`;
-const bindings = { AUTH_PROVIDER: "workos", AUTH_ENV: "test", AUTH_ORIGIN: SITE, WORKOS_CLIENT_ID: CLIENT, WORKOS_ISSUER: ISSUER, WORKOS_API_KEY: API_KEY, WORKOS_API: WORKOS, REFRESH_KEYS, SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test",
-  // (CoCalc configured too, as on a deployment moving over: with AUTH_PROVIDER "workos" none of it may be used)
-  COCALC_ORIGIN: COCALC, COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key" };
+const bindings = { AUTH_PROVIDER: "workos", AUTH_ENV: "test", AUTH_ORIGIN: SITE, WORKOS_CLIENT_ID: CLIENT, WORKOS_ISSUER: ISSUER, WORKOS_API_KEY: API_KEY, WORKOS_API: WORKOS, REFRESH_KEYS, SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test" };
 const worker = (b) => new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "share", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings: b, outboundService: outbound }] }));
 const without = (k) => Object.fromEntries(Object.entries(bindings).filter(([n]) => n !== k));
 const mf = worker(bindings);
@@ -308,6 +303,18 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   const mb = await (await me(bob.session)).json();
   ok(mb.account_id && mb.account_id !== m.account_id, "S7 another identity has another account");
 
+  // (active users AU-4: a WorkOS sign-in's callback counts its account active on its day; a fresh account is new, and
+  // counted once: its second sign-in that day changes neither count)
+  const today = () => new Date().toISOString().slice(0, 10);
+  const day = async () => (await db.prepare("SELECT new_accounts, first_day FROM activity_days WHERE day = ?1 AND population = 'account' AND client = 'all'").bind(today()).first()) ?? { new_accounts: 0, first_day: 0 };
+  const d0 = await day();
+  const fresh = await signIn("user_01AUFOUR", "session_01AU1");
+  const d1 = await day();
+  ok(!!fresh.session && d1.new_accounts === d0.new_accounts + 1 && d1.first_day === d0.first_day + 1, `S7b a fresh account's first WorkOS sign-in counts it new and active today (${JSON.stringify(d0)} -> ${JSON.stringify(d1)})`);
+  const second = await signIn("user_01AUFOUR", "session_01AU2");
+  const d2 = await day();
+  ok(!!second.session && d2.new_accounts === d1.new_accounts && d2.first_day === d1.first_day, `S7b its second WorkOS sign-in that day changes neither (${JSON.stringify(d1)} -> ${JSON.stringify(d2)})`);
+
   const b2 = await begin();
   const wrong = await fetchSite(mf, `/auth/callback?code=x&state=nope`, { headers: { cookie: b2.oauth } });
   ok(wrong.status === 400, `S8 a state that doesn't match: refused (${wrong.status})`);
@@ -410,23 +417,20 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   ok(dv.validated >= nowS() - 5 && dv.expires > nowS() + 3500, `R4 and its validation and hour start again (${JSON.stringify(dv)})`);
 }
 
-// ---- 5. CoCalc is no authority: no sign-in, no purge call, no plans or tiers, its sessions refused, no fallback
+// ---- 5. with WorkOS: old 'legacy' sessions refused, no admin purge call, no sign-in without WorkOS's configuration
 {
   const legacyToken = "legacy-token-123";
   const lh = createHash("sha256").update(legacyToken).digest("hex");
   await db.prepare("INSERT INTO accounts (account_id, created) VALUES ('33333333-3333-4333-8333-333333333333', 1)").run();
   await db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires) VALUES (?1, '33333333-3333-4333-8333-333333333333', ?2, ?3)").bind(lh, nowS(), nowS() + 86400).run();
-  ok((await me(`__Host-sb_session=${legacyToken}`)).status === 401, "C1 a CoCalc sign-in's session (kind legacy) is refused");
+  ok((await me(`__Host-sb_session=${legacyToken}`)).status === 401, "C1 an old session of kind legacy is refused");
   const body = JSON.stringify({ account_id: "33333333-3333-4333-8333-333333333333", request_id: "11111111-2222-4333-8444-555555555555" });
   const purge = await fetchSite(mf, "/api/admin/purge", { method: "POST", headers: { "content-type": "application/json" }, body });
-  ok(purge.status === 404, `C2 CoCalc's purge call is gone (${purge.status})`);
+  ok(purge.status === 404, `C2 the signed admin purge call doesn't exist (it is gone in every mode) (${purge.status})`);
   const status = await fetchSite(mf, "/api/admin/purge/11111111-2222-4333-8444-555555555555");
   ok(status.status === 404, `C2 and its status (${status.status})`);
-  ok(fake.cocalcCalls === 0, `C3 CoCalc was never asked anything: no sign-in, plan or tier (${fake.cocalcCalls} calls)`);
-  const login = await fetchSite(mf, "/auth/login");
-  ok(!(login.headers.get("location") ?? "").startsWith(COCALC), "C4 sign-in never goes to CoCalc");
 
-  // (WorkOS configuration missing: unavailable, never CoCalc's sign-in)
+  // (WorkOS configuration missing: unavailable, no fallback)
   const half = worker(without("WORKOS_ISSUER"));
   const hdb = await half.getD1Database("SHARE_DB");
   await migrate(hdb);
@@ -464,9 +468,10 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   await prodLike.dispose();
 }
 
-// ---- 7. session kinds are exclusive in both modes; /auth/dev's sessions count only while its gates are on
+// ---- 7. session kinds are exclusive across modes; /auth/dev's sessions count only while its gates are on
 {
-  const legacyBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test" };
+  // (no AUTH_PROVIDER: no sign-in provider at all, only /auth/dev's sessions under DEV's gates)
+  const unsetBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test" };
   const seed = async (d, kind, opts = {}) => {
     // (a session token as the site makes it: 32 random bytes, base64url, 43 characters; any other shape is no session)
     const token = randomBytes(32).toString("base64url");
@@ -476,21 +481,31 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
     return `__Host-sb_session=${token}`;
   };
   const mine = (m, s) => fetchSite(m, "/api/share/mine", { headers: { cookie: s } });
-  const legacy = worker(legacyBindings);
-  const ldb = await legacy.getD1Database("SHARE_DB");
+  const unset = worker(unsetBindings);
+  const ldb = await unset.getD1Database("SHARE_DB");
   await migrate(ldb);
-  ok((await mine(legacy, await seed(ldb, "legacy"))).status === 200, "K-M1 CoCalc sign-in mode: a legacy session still counts");
-  ok((await mine(legacy, await seed(ldb, "workos"))).status === 401, "K-M1 CoCalc sign-in mode: a WorkOS session never counts");
-  ok((await mine(legacy, await seed(ldb, "legacy", { disabled: true }))).status === 401, "K-M1 CoCalc sign-in mode: a disabled account's session is refused");
-  ok((await mine(legacy, await seed(ldb, "legacy", { abs: nowS() - 1 }))).status === 401, "K-M1 CoCalc sign-in mode: a session past its absolute end is refused");
-  ok((await mine(legacy, await seed(ldb, "dev"))).status === 200, "K-M2 with DEV's gates on, a /auth/dev session counts");
-  const ld = await fetchSite(legacy, "/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: "55555555-5555-4555-8555-555555555555" }) });
-  ok(ld.status === 200 && (await ldb.prepare("SELECT kind FROM sessions WHERE account_id = '55555555-5555-4555-8555-555555555555'").first())?.kind === "dev", "K-M2 /auth/dev in CoCalc sign-in mode makes a session of kind dev");
-  await legacy.dispose();
-  const ungated = worker({ ...legacyBindings, SHARE_DEV: "0" });
+  ok((await fetchSite(unset, "/auth/login")).status === 404, "K-M1 no sign-in provider: /auth/login doesn't exist");
+  ok((await fetchSite(unset, "/auth/callback?code=x&state=y")).status === 404, "K-M1 no sign-in provider: nor /auth/callback");
+  ok((await mine(unset, await seed(ldb, "legacy"))).status === 401, "K-M1 no sign-in provider: an old legacy session never counts");
+  ok((await mine(unset, await seed(ldb, "workos"))).status === 401, "K-M1 no sign-in provider: a WorkOS session never counts");
+  ok((await mine(unset, await seed(ldb, "dev", { disabled: true }))).status === 401, "K-M1 no sign-in provider: a disabled account's /auth/dev session is refused");
+  ok((await mine(unset, await seed(ldb, "dev", { abs: nowS() - 1 }))).status === 401, "K-M1 no sign-in provider: a session past its absolute end is refused");
+  ok((await mine(unset, await seed(ldb, "dev"))).status === 200, "K-M2 with DEV's gates on, a /auth/dev session counts");
+  const ld = await fetchSite(unset, "/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: "55555555-5555-4555-8555-555555555555" }) });
+  ok(ld.status === 200 && (await ldb.prepare("SELECT kind FROM sessions WHERE account_id = '55555555-5555-4555-8555-555555555555'").first())?.kind === "dev", "K-M2 /auth/dev with no sign-in provider makes a session of kind dev");
+  await unset.dispose();
+  // (an unknown AUTH_PROVIDER: no session of any kind counts, never a fallback to another mode's)
+  const unknown = worker({ ...unsetBindings, AUTH_PROVIDER: "cocalc" }); // (the removed mode's name is now unknown too)
+  const kdb = await unknown.getD1Database("SHARE_DB");
+  await migrate(kdb);
+  const counted = [];
+  for (const kind of ["dev", "workos", "legacy", "local"]) if ((await mine(unknown, await seed(kdb, kind, { abs: nowS() + 86400 }))).status !== 401) counted.push(kind);
+  ok(counted.length === 0, `K-M4 an unknown AUTH_PROVIDER: no session counts (${counted})`);
+  await unknown.dispose();
+  const ungated = worker({ ...unsetBindings, SHARE_DEV: "0" });
   const udb = await ungated.getD1Database("SHARE_DB");
   await migrate(udb);
-  ok((await mine(ungated, await seed(udb, "dev"))).status === 401, "K-M3 DEV's gates off: a stale /auth/dev session no longer counts (CoCalc sign-in mode)");
+  ok((await mine(ungated, await seed(udb, "dev"))).status === 401, "K-M3 DEV's gates off: a stale /auth/dev session no longer counts (no sign-in provider)");
   await ungated.dispose();
   const wUngated = worker(without("DEV_AUTH_TOKEN"));
   const wdb = await wUngated.getD1Database("SHARE_DB");
@@ -854,8 +869,8 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   }
 }
 
-// ---- 11. guards a row must see on its own: the state compare, the callback's origin, unavailable never invalid, the
-// enrollment tier, one shared key fetch, the streamed key-set cap, the state cleanup's paging
+// ---- 11. guards a row must see on its own: the state compare, the callback's origin, unavailable never invalid, one
+// shared key fetch, the streamed key-set cap, the state cleanup's paging
 {
   const statesN = async () => (await db.prepare("SELECT COUNT(*) n FROM auth_states").first()).n;
   const codeFor = (b, subject, sid, opts = {}) => {
@@ -891,19 +906,6 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   const busy = await signIn("user_01G429", "session_01G4");
   fake.authStatus = 0;
   ok(busy.cb.status === 503 && !busy.session, `G4 the exchange answered 429: 503 (unavailable), not 400 (${busy.cb.status})`);
-
-  // the enrollment tier: with WorkOS sign-in no CoCalc tier counts, even a fresh cached one
-  const acct = crypto.randomUUID();
-  const tierRow = (d) => d.prepare("INSERT INTO limits_cache (account_id, limits, fetched) VALUES (?1, ?2, ?3)").bind(acct, JSON.stringify({ tier: "member", storage_bytes: 1, max_file_bytes: 1, private_links: false }), nowS()).run();
-  await tierRow(db);
-  const wt = await (await fetchSite(mf, "/__authTier", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account: acct }) })).json();
-  const legacy = worker(without("AUTH_PROVIDER"));
-  const ldb = await legacy.getD1Database("SHARE_DB");
-  await migrate(ldb);
-  await tierRow(ldb);
-  const lt = await (await fetchSite(legacy, "/__authTier", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account: acct }) })).json();
-  await legacy.dispose();
-  ok(wt.tier === null && lt.tier === "member", `G5 a fresh cached CoCalc tier: none with WorkOS sign-in, the tier without it (${wt.tier}, ${lt.tier})`);
 
   // one key fetch shared: a fresh cache, a slow key set, eight concurrent checks
   const good = claimsFor("user_01GSHARE", "session_01GH");
@@ -1423,6 +1425,69 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   const d0 = Date.now();
   const dv = await fetchSite(mf, "/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: "55555555-5555-4555-8555-555555555555" }) });
   ok(dv.status === 200 && within((await rowOf(cookieOf(dv, "__Host-sb_session")))?.reauth_ms, d0, Date.now()), "RA7 /auth/dev's session is re-authenticated now");
+
+  // ---- fresh auth's grant (fresh-auth r1.2 §2, §3; PR 1a): sessions.fresh_until, fresh_ms, fresh_factor, fresh_ua
+  const grantOf = (c) => db.prepare("SELECT reauth_ms, fresh_until, fresh_ms, fresh_factor, fresh_ua FROM sessions WHERE token_hash = ?1").bind(createHash("sha256").update(tok(c)).digest("hex")).first();
+  const H = 3600_000, M15 = 15 * 60_000;
+  const granted = async (q, method, sid) => {
+    const b = await login(q);
+    if (b.r.status !== 302) return { status: b.r.status };
+    const r = await callback(b, "user_01REAUTH", sid, { method });
+    const c = cookieOf(r, "__Host-sb_session");
+    return { status: r.status, st: stateOf(b), row: c ? await grantOf(c) : null };
+  };
+  // the pin (the coordinator, Dec 12): no fresh= asked, today's 15 minutes exactly, whatever the sign-in
+  for (const method of ["Passkey", "GoogleOAuth", "Password", "MagicAuth", "SSO", undefined]) {
+    const g = await granted("&reauth=1", method, "session_01FA" + (method ?? "none"));
+    ok(g.status === 302 && !("fresh" in g.st) && g.row?.fresh_ms === M15 && g.row.fresh_until === g.row.reauth_ms + M15, `FA1 no fresh= asked, ${method ?? "no method"}: the grant is 15 minutes exactly (${g.row?.fresh_ms}, ${g.row && g.row.fresh_until - g.row.reauth_ms})`);
+  }
+  // a longer grant only with a passkey or Google sign-in
+  const want = { Passkey: 24 * H, GoogleOAuth: 24 * H, Password: M15, MagicAuth: M15, SSO: M15, Other: M15 };
+  for (const [method, ms] of Object.entries(want)) {
+    const g = await granted("&reauth=1&fresh=24h", method, "session_01FB" + method);
+    ok(g.status === 302 && g.st.fresh === "24h" && g.row?.fresh_ms === ms && g.row.fresh_until === g.row.reauth_ms + ms, `FA2 fresh=24h with ${method}: ${ms / 60_000} minutes (${g.row?.fresh_ms})`);
+  }
+  const g72 = await granted("&reauth=1&fresh=72h", "Passkey", "session_01FC72");
+  const g8 = await granted("&reauth=1&fresh=8h", "GoogleOAuth", "session_01FC8");
+  ok(g72.row?.fresh_ms === 72 * H && g72.row.fresh_factor === "passkey" && g8.row?.fresh_ms === 8 * H && g8.row.fresh_factor === "google", `FA3 72h with a passkey, 8h with Google (${g72.row?.fresh_ms}, ${g8.row?.fresh_ms})`);
+  const gp = await granted("&reauth=1", "Password", "session_01FCpw");
+  ok(gp.row?.fresh_factor === "password", `FA3 the factor is recorded: password (${gp.row?.fresh_factor})`);
+  // a duration that isn't a choice is refused before WorkOS is asked; an ask without a re-authentication is ignored
+  for (const q of ["&reauth=1&fresh=48h", "&reauth=1&fresh=", "&reauth=1&fresh=default", "&reauth=1&fresh=default2", "&reauth=1&fresh=__proto__", "&reauth=1&fresh=toString"]) {
+    const b = await login(q);
+    ok(b.r.status === 400 && !b.oauth, `FA4 ${q}: refused, no sign-in started (${b.r.status})`);
+  }
+  const plainAsk = await login("&fresh=24h");
+  ok(plainAsk.r.status === 302 && !("fresh" in stateOf(plainAsk)) && !("reauth" in stateOf(plainAsk)), "FA4 fresh=24h without reauth=1: an ordinary sign-in, nothing asked");
+  const plainRow = cookieOf(await callback(plainAsk, "user_01REAUTH", "session_01FD1", { method: "Passkey" }), "__Host-sb_session");
+  const pr = plainRow && (await grantOf(plainRow));
+  ok(pr && pr.reauth_ms === null && pr.fresh_until === null && pr.fresh_ms === null && pr.fresh_factor === null && pr.fresh_ua === null, "FA4 an ordinary sign-in's session: no grant at all");
+  // the state is signed: a forged ask is refused with the state
+  const st1 = stateOf(await login("&reauth=1"));
+  const forgedFresh = await fetchSite(mf, `/auth/callback?code=x&state=${st1.state}`, { headers: { cookie: signed({ ...st1, fresh: "72h" }).replace(/\.[0-9a-f]+$/, ".00") } });
+  ok(forgedFresh.status === 400 && !cookieOf(forgedFresh, "__Host-sb_session"), `FA5 a state claiming 72h under a bad signature: refused, no session (${forgedFresh.status})`);
+  // the user agent at the grant, cut to 80 characters
+  {
+    const b = await login("&reauth=1");
+    const code = b64url(Buffer.from(Math.random().toString()));
+    fake.codes.set(code, { subject: "user_01REAUTH", sid: "session_01FUA", challenge: b.to.searchParams.get("code_challenge"), method: "Passkey" });
+    const r = await fetchSite(mf, `/auth/callback?code=${code}&state=${b.to.searchParams.get("state")}`, { headers: { cookie: b.oauth, "user-agent": "U".repeat(200) } });
+    const row = await grantOf(cookieOf(r, "__Host-sb_session"));
+    ok(row?.fresh_ua === "U".repeat(80), `FA6 the grant's user agent, at most 80 characters (${row?.fresh_ua?.length})`);
+  }
+  // /auth/dev: 15 minutes
+  const dv2 = await fetchSite(mf, "/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: "5ea1ed00-0000-4000-8000-00000000fa07" }) });
+  const dr = await grantOf(cookieOf(dv2, "__Host-sb_session"));
+  ok(dr && dr.fresh_ms === M15 && dr.fresh_until === dr.reauth_ms + M15 && dr.fresh_factor === "other", `FA7 /auth/dev's session: a 15-minute grant (${dr?.fresh_ms})`);
+  // (and never past its own end: a 300-second session's grant ends with it)
+  const dv3 = await fetchSite(mf, "/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: "5ea1ed00-0000-4000-8000-00000000fa08", ttl: 300 }) });
+  const dr3 = await db.prepare("SELECT fresh_until, expires FROM sessions WHERE token_hash = ?1").bind(createHash("sha256").update(tok(cookieOf(dv3, "__Host-sb_session"))).digest("hex")).first();
+  ok(dv3.status === 200 && dr3 && dr3.fresh_until <= dr3.expires * 1000, `FA7 a 300-second /auth/dev session's grant ends with it (${dr3?.fresh_until} <= ${dr3 && dr3.expires * 1000})`);
+  // the CHECKs
+  const tokRow = createHash("sha256").update(tok(cookieOf(dv2, "__Host-sb_session"))).digest("hex");
+  const setCol = (col, v) => db.prepare(`UPDATE sessions SET ${col} = ?2 WHERE token_hash = ?1`).bind(tokRow, v).run().then(() => "ok", () => "refused");
+  const checks = [await setCol("fresh_factor", "totp"), await setCol("fresh_ms", 72 * H + 1), await setCol("fresh_until", -1), await setCol("fresh_ua", "x".repeat(321)), await setCol("fresh_factor", "google"), await setCol("fresh_ms", 72 * H)];
+  ok(JSON.stringify(checks) === JSON.stringify(["refused", "refused", "refused", "refused", "ok", "ok"]), `FA8 the columns' CHECKs (${checks})`);
 }
 
 // ---- the bulk-end hooks (onSessionsEnded): the sessions each bulk end deleted go to `ended`, exactly; a disable runs

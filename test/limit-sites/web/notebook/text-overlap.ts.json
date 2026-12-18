@@ -4,7 +4,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "notebook/board text merge (@sagebrush-sync-client, @sagebrush-board)",
+  "owner": "notebook/board text merge",
   "reason": "the shared 3-way text merge diff-work bound: past it lineMerge3 returns tagged exhaustion; notebook records a too-large clash, while board refuses the whole merge as work with no partial records; neither guesses nor loses data."
  },
  "web/notebook/text-overlap.ts :: hunks :: if (work > TEXT_DIFF_PRODUCT_LIMIT || work > ledger.left) return \"exhausted\"; #0": {
@@ -12,7 +12,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "notebook/board text merge (@sagebrush-sync-client, @sagebrush-board)",
+  "owner": "notebook/board text merge",
   "reason": "the shared 3-way text merge diff-work bound: past it lineMerge3 returns tagged exhaustion; notebook records a too-large clash, while board refuses the whole merge as work with no partial records; neither guesses nor loses data."
  }
 }

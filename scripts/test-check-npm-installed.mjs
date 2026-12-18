@@ -2,12 +2,13 @@
 // ci: inline (ci.yml)
 // scripts/check-npm-installed.mjs on small made-up installs: a complete one passes, and each way an install can be
 // incomplete fails, naming the package, so a check that lets everything through (or nothing) can't pass.
+// Then scripts/ci-npm-ci.sh, the wrapper that runs it, with a stand-in npm: an incomplete install is retried once.
 //   node scripts/test-check-npm-installed.mjs
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { check } from "./check-npm-installed.mjs";
+import { delimiter, dirname, join } from "node:path";
+import { check, forThisMachine } from "./check-npm-installed.mjs";
 
 let checks = 0;
 const fails = [];
@@ -82,11 +83,119 @@ try {
   ok(/lockfileVersion 1/.test(first(install(FULL, { lock: { lockfileVersion: 1, dependencies: {} } }))), "a version-1 lockfile (no packages) fails rather than passing unchecked");
   const many = check(install([]));
   ok(many.length === 3 && many.every((p) => /missing/.test(p)), `an empty node_modules reports every non-optional package: ${JSON.stringify(many)}`);
+  {
+    // (Codex review, claim 1: a package.json kept with the files it names gone, as a cut-short install leaves it;
+    //  Node's import then fails ERR_MODULE_NOT_FOUND)
+    const ENTRY = { ...LOCK, packages: { "": LOCK.packages[""], "node_modules/miniflare": { version: "4.1.0", dev: true } } };
+    const pkg = (meta, files = []) => {
+      const dir = install([], { lock: ENTRY, links: [] });
+      mkdirSync(join(dir, "node_modules/miniflare/dist"), { recursive: true });
+      writeFileSync(join(dir, "node_modules/miniflare/package.json"), JSON.stringify({ version: "4.1.0", ...meta }));
+      for (const f of files) writeFileSync(join(dir, "node_modules/miniflare", f), "");
+      return first(dir);
+    };
+    ok(pkg({ main: "./dist/index.js" }, ["dist/index.js"]) === "ok", "a package whose main is there passes");
+    ok(/miniflare: entry point \.\/dist\/index\.js missing/.test(pkg({ main: "./dist/index.js" })), "a package whose main is gone fails, named (Codex review: Miniflare's entry point removed)");
+    ok(pkg({ main: "dist/index" }, ["dist/index.js"]) === "ok", "a main without its extension resolves as Node does");
+    ok(pkg({ exports: { ".": { import: "./dist/index.mjs", require: "./dist/index.cjs" } } }, ["dist/index.mjs"]) === "ok", "exports with one of its node/import/require/default files there passes");
+    ok(/entry point \.\/dist\/index\.mjs missing/.test(pkg({ exports: { ".": { import: "./dist/index.mjs", require: "./dist/index.cjs", types: "./dist/index.d.ts" } } }, ["dist/index.d.ts"])), "exports with none of them there fails (a types file alone doesn't count)");
+    ok(/entry point/.test(pkg({ exports: "./dist/index.js" })), "a string exports whose file is gone fails");
+    ok(pkg({ exports: { "./sub/*": "./dist/*.js" } }) === "ok", "exports with only subpath patterns names no entry point to check");
+    ok(pkg({}) === "ok", "a package naming no entry point passes");
+    ok(pkg({ main: "./dist/index.js" }, ["index.js"]) === "ok", "a main that's absent with a root index.js passes, as Node's require falls back to it (Codex review, final round)");
+    ok(/entry point/.test(pkg({ exports: "./dist/index.js" }, ["index.js"])), "but with exports there's no index.js fallback: still fails");
+    ok(/entry point entry\.js missing/.test(pkg({ main: "entry.js" }, ["index.js.js"])), "an index.js.js is not the index.js fallback (Codex review)");
+  }
+  {
+    // (Codex review, claim 2: an optional native binding for THIS machine, which npm installs here, gone: Rolldown
+    //  then can't find its native binding)
+    const here = { os: process.platform, cpu: process.arch };
+    // (its consumer, installed, lists it as an optional dependency, as Rolldown lists its bindings)
+    const lock = (extra, consumer = { version: "1.2.3", optionalDependencies: { "@rolldown/binding-here": "1.0.0" } }) => ({ ...LOCK, packages: { ...LOCK.packages, "node_modules/@scope/tool": consumer, "node_modules/@rolldown/binding-here": { version: "1.0.0", optional: true, ...extra } } });
+    ok(/binding-here: missing \(optional, but for this machine/.test(first(install(FULL, { lock: lock(here) }))), "a missing optional package whose os and cpu are this machine's fails, named");
+    ok(first(install([...FULL, ["node_modules/@rolldown/binding-here", "1.0.0"]], { lock: lock(here) })) === "ok", "and passes when it's there");
+    ok(first(install(FULL, { lock: lock({ os: [process.platform === "aix" ? "sunos" : "aix"], cpu: [process.arch] }) })) === "ok", "a missing optional package for another os passes (npm skips it)");
+    ok(first(install(FULL, { lock: lock({ os: ["!" + process.platform] }) })) === "ok", "one excluding this os (\"!os\") passes when missing");
+    // (Codex review, final round: npm drops some optional packages for this machine on purpose)
+    ok(first(install(FULL, { lock: lock(here, { version: "1.2.3" }) })) === "ok", "a missing optional package for this machine that no installed package asks for passes (its optional parent, for another platform, was skipped)");
+    {
+      const parentSkipped = lock(here, { version: "1.2.3" });
+      parentSkipped.packages["node_modules/darwin-only"] = { version: "1.0.0", optional: true, os: [process.platform === "darwin" ? "win32" : "darwin"], optionalDependencies: { "@rolldown/binding-here": "1.0.0" } };
+      ok(first(install(FULL, { lock: parentSkipped })) === "ok", "one asked for only by a skipped optional parent for another os passes");
+      const rootWants = lock(here, { version: "1.2.3" });
+      rootWants.packages[""] = { ...rootWants.packages[""], optionalDependencies: { "@rolldown/binding-here": "1.0.0" } };
+      ok(/binding-here: missing \(optional, but for this machine/.test(first(install(FULL, { lock: rootWants }))), "one the project itself lists as optional fails when missing");
+    }
+    {
+      // (Codex review: two optional packages of one name; each request resolved from its own parent, as Node does)
+      const two = lock(here, { version: "1.2.3" });
+      two.packages[""] = { ...two.packages[""], optionalDependencies: { "@rolldown/binding-here": "1.0.0" } };
+      two.packages["node_modules/darwin-only"] = { version: "1.0.0", optional: true, os: [process.platform === "darwin" ? "win32" : "darwin"], optionalDependencies: { "@rolldown/binding-here": "2.0.0" } };
+      two.packages["node_modules/darwin-only/node_modules/@rolldown/binding-here"] = { version: "2.0.0", optional: true, ...here };
+      ok(first(install([...FULL, ["node_modules/@rolldown/binding-here", "1.0.0"]], { lock: two })) === "ok", "the project's binding v1 installed, a skipped other-os parent's nested v2 absent: passes");
+      const nested = lock(here, { version: "1.2.3", optionalDependencies: { "@rolldown/binding-here": "2.0.0" } });
+      nested.packages["node_modules/@scope/tool/node_modules/@rolldown/binding-here"] = { version: "2.0.0", optional: true, ...here };
+      ok(/@scope\/tool\/node_modules\/@rolldown\/binding-here: missing \(optional, but for this machine/.test(first(install([...FULL, ["node_modules/@rolldown/binding-here", "1.0.0"]], { lock: nested }))), "an installed parent's own nested binding missing fails, though a same-named one is hoisted");
+      // (an intermediate node_modules: inner@2, nested under middle, asks for binding@2, which npm puts under middle,
+      //  not under inner@2 itself; Node loads it from there, before the root's binding@1, so its absence fails)
+      const mid = lock(here);
+      mid.packages["node_modules/inner"] = { version: "1.0.0", optionalDependencies: { "@rolldown/binding-here": "1.0.0" } };
+      mid.packages["node_modules/middle"] = { version: "1.0.0", dependencies: { inner: "2.0.0" } };
+      mid.packages["node_modules/middle/node_modules/inner"] = { version: "2.0.0", optionalDependencies: { "@rolldown/binding-here": "2.0.0" } };
+      mid.packages["node_modules/middle/node_modules/@rolldown/binding-here"] = { version: "2.0.0", optional: true, ...here };
+      const midFull = [...FULL, ["node_modules/@rolldown/binding-here", "1.0.0"], ["node_modules/inner", "1.0.0"], ["node_modules/middle", "1.0.0"], ["node_modules/middle/node_modules/inner", "2.0.0"]];
+      ok(first(install([...midFull, ["node_modules/middle/node_modules/@rolldown/binding-here", "2.0.0"]], { lock: mid })) === "ok", "a binding@2 in an intermediate node_modules, asked for from below it, passes when it's there");
+      ok(/^node_modules\/middle\/node_modules\/@rolldown\/binding-here: missing \(optional, but for this machine/.test(first(install(midFull, { lock: mid }))), "and fails when it's gone, though the root's binding@1 is there (resolved from inner@2 up through middle's node_modules, not straight to the root)");
+    }
+    ok(first(install(FULL, { lock: lock({ ...here, hasInstallScript: true }) })) === "ok", "a missing optional package for this machine with an install script passes (npm removes one whose script failed)");
+    const linux = { os: "linux", cpu: "x64", libc: "glibc" };
+    ok(forThisMachine({ os: ["linux"], cpu: ["x64"], libc: ["glibc"] }, linux) === true, "linux x64 glibc fits a linux-x64-gnu binding");
+    ok(forThisMachine({ os: ["linux"], cpu: ["x64"], libc: ["musl"] }, linux) === false, "but not a musl one");
+    ok(forThisMachine({ os: ["linux"], cpu: ["arm64"] }, linux) === false, "nor another cpu");
+    ok(forThisMachine({ os: ["darwin"], libc: ["glibc"] }, { os: "darwin", cpu: "arm64", libc: null }) === false, "a libc-bound package doesn't fit a machine with no libc (not Linux)");
+    ok(forThisMachine({}, linux) === false, "an optional package with no os/cpu/libc isn't required (npm may skip it for other reasons)");
+  }
   // the command itself: its exit status and what it says (CI runs it, not check())
   const cli = (dir) => spawnSync(process.execPath, [join(import.meta.dirname, "check-npm-installed.mjs"), dir], { encoding: "utf8" });
   const good = cli(install(FULL)), bad = cli(install(without("node_modules/@scope/tool")));
   ok(good.status === 0 && /every locked package installed/.test(good.stdout), `the command exits 0 on a complete install: ${good.status} ${good.stdout}`);
   ok(bad.status === 1 && /::error title=npm ci::/.test(bad.stdout) && /@scope\/tool: missing/.test(bad.stdout), `and 1 on an incomplete one, naming what's missing: ${bad.status} ${bad.stdout}`);
+  {
+    // the wrapper CI runs, scripts/ci-npm-ci.sh, with a stand-in npm on PATH that installs the one locked package only
+    // on its call number `installOn` (0: never) and exits `codes[call - 1]` (default 0): an attempt counts only once
+    // the check passes, so an npm ci that exits 0 leaving node_modules incomplete gets the retry (issue #4146).
+    // It logs each call's arguments and does nothing but exit 2 for any subcommand other than ci, so every attempt,
+    // the retry too, must be `npm ci` (Codex review: an `npm install` retry rewrites the lockfile, and passed)
+    const bin = join(root, "bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "npm"), `#!/bin/sh
+echo "$*" >> argv; n=$(wc -l < argv | tr -d " ")
+[ "$1" = ci ] || exit 2
+if [ "$n" = "$INSTALL_ON" ]; then mkdir -p node_modules/a && echo '{"version":"1.0.0"}' > node_modules/a/package.json; fi
+code=$(echo "$CODES" | cut -d" " -f"$n" -s); exit $((code + 0))
+`, { mode: 0o755 });
+    const wrapper = (installOn, codes = []) => {
+      const dir = install([], { lock: { lockfileVersion: 3, packages: { "": { name: "proj" }, "node_modules/a": { version: "1.0.0" } } }, links: [] });
+      const env = { ...process.env, PATH: [bin, dirname(process.execPath), process.env.PATH].join(delimiter), INSTALL_ON: String(installOn), CODES: codes.join(" ") + " " };
+      const r = spawnSync("bash", [join(import.meta.dirname, "ci-npm-ci.sh"), dir], { encoding: "utf8", env });
+      let argv = [];
+      try {
+        argv = readFileSync(join(dir, "argv"), "utf8").split("\n").filter(Boolean);
+      } catch {}
+      ok(argv.every((a) => /^ci( |$)/.test(a)), `the wrapper runs npm ci on every attempt, never another subcommand: ${JSON.stringify(argv)}`);
+      return { status: r.status, calls: argv.length, out: r.stdout + r.stderr };
+    };
+    let w = wrapper(1);
+    ok(w.status === 0 && w.calls === 1, `the wrapper: a complete first install exits 0 after 1 attempt: ${w.status} ${w.calls} ${w.out}`);
+    w = wrapper(2);
+    ok(w.status === 0 && w.calls === 2 && /node_modules\/a: missing/.test(w.out) && /attempt 1 of 2/.test(w.out), `npm ci exiting 0 with node_modules incomplete is retried: exit 0 after exactly 2 attempts: ${w.status} ${w.calls} ${w.out}`);
+    w = wrapper(0);
+    ok(w.status === 1 && w.calls === 2 && /attempt 2 of 2/.test(w.out), `two incomplete installs (each exiting 0) exit 1 after 2 attempts: ${w.status} ${w.calls} ${w.out}`);
+    w = wrapper(2, [1]);
+    ok(w.status === 0 && w.calls === 2, `an npm ci that exits 1 is retried: ${w.status} ${w.calls} ${w.out}`);
+    w = wrapper(1, [1, 1]);
+    ok(w.status === 1 && w.calls === 2, `npm ci exiting 1 twice exits 1, though node_modules is complete: ${w.status} ${w.calls} ${w.out}`);
+  }
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

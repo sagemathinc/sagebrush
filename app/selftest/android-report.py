@@ -68,6 +68,8 @@ DESKTOP_FILES = [
     "a grant the app didn't make reaches nothing",
     "a name outside the notebook's folder is refused",
     "the page has no fs plugin",
+    "the page's policy keeps a slipped-in script from running",
+    "the page has no window.__TAURI__",
     "Share isn't offered in the app",
 ]
 # (none is a prefix of another)
@@ -99,7 +101,7 @@ CHECK3_DETAIL = re.compile(
 
 
 def check3_problems(line, engine):
-    """The Terminal's check 3, ok, judged again with the caller's engine (the grader's conditions, astra's NC-R1-A1)."""
+    """The Terminal's check 3, ok, judged again with the caller's engine (the test review's conditions, the security review's NC-R1-A1)."""
     m = CHECK3_DETAIL.fullmatch(line[len("ok   " + CHECK3 + ": "):])
     if not m:
         return [f"check 3's detail is not the grammar: {line[:300]!r}"]

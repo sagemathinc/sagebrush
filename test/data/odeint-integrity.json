@@ -1,0 +1,13 @@
+{
+ "helpers": {
+  "scripts/gen-odeint-refs.py": "669a8ba7e4529ceeb7c4656765d0df216bf112eabba7eaae4feafff0af4d8ebb",
+  "scipy-tests/_odeint_fixtures.py": "83b5e9b79fecccd8ef768d5f7d19edd4bbe3a8edbdd20aef1f154c6275f84ed7",
+  "scipy-tests/_odeint_record.py": "da726739f2f6f0277543b8472fc15e0baf2a35b35df683fda52be8e418613b83"
+ },
+ "goldens": {
+  "test/data/odeint-counts.json": "f563331f326f8b4274ba1105c510893535138d8dd80363035264f391d4a842c2",
+  "test/data/odeint-lu.json": "bc205dc2b111536e521d41ba76076ec9e6f07b1b4f860e958ca7d0de72d18268",
+  "scipy-tests/data/odeint-f19.json": "e6c512d34c7946f3b39495fc464263f433aa48b20c9c17ed5cceb32eff056595",
+  "scipy-tests/data/odeint-refs.json": "bd3bf5da879365183640402e70dec6bf0f12b148ca54167e19fa4a51c71e2d8e"
+ }
+}

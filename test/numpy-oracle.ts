@@ -12,7 +12,9 @@ import { execFileSync } from "node:child_process";
 // float ** float's (glibc's) element for element. A NumPy that doesn't is
 // refused with that reason, not reported as a digest mismatch.
 export const NO_AVX512 = "X86_V4 AVX512_ICL AVX512_SPR";
-const env = { ...process.env, NPY_DISABLE_CPU_FEATURES: NO_AVX512 };
+// (OpenBLAS also picks its kernels by CPU; on AVX-512 its dot/gemm sum in another order. Haswell's kernels give every
+// x86-64 host the AVX2 runners' results; a caller's own setting wins.)
+const env = { ...process.env, NPY_DISABLE_CPU_FEATURES: NO_AVX512, OPENBLAS_CORETYPE: process.env.OPENBLAS_CORETYPE ?? "Haswell" };
 let checked = false;
 export function numpyOracle(script: string): string[] {
   if (!checked) {

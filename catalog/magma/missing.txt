@@ -45,6 +45,7 @@ IsProbablePrime
 IsUnit
 IsZero
 jInvariant
+Kernel
 LLL
 MaximalOrder
 Maximum
@@ -59,6 +60,8 @@ Newforms
 NewSubspace
 Nrows
 NthPrime
+Nullspace
+NullSpace
 NumberField
 NumberOfColumns
 NumberOfDivisors

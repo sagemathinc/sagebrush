@@ -58,15 +58,16 @@ test("show() and latex() stay within the display's budget; the session goes on",
   assert.equal(r.out, "7 \\left[7\\right] \\text{\\texttt{[1]}} \\text{\\texttt{[1,{ }2]}}\n");
 
   // one past the step budget (2 steps an entry, 1 the list), and the characters'
-  // (32 charged beside the string's own, for the brackets, a separator and
-  // \\text{\\texttt{}}: 3 more than the 29 they take, a conservative charge)
+  // (29 charged beside the string's own, for the brackets and
+  // \\text{\\texttt{}}: exactly the 29 they take, so the result at the limit
+  // is shown and one more character is refused)
   r = await run("print(len(latex(list(range(999)))))");
   assert.equal(r.err, "");
   r = await run("latex(list(range(1000)))");
   assert.match(r.err, LIMIT);
-  r = await run("print(len(latex(['x' * 65504])))");
-  assert.equal(r.out, "65533\n");
-  r = await run("latex(['x' * 65505])");
+  r = await run("print(len(latex(['x' * 65507])))");
+  assert.equal(r.out, "65536\n");
+  r = await run("latex(['x' * 65508])");
   assert.match(r.err, LIMIT);
 
   // a list subclass, written as its text: its repr walked and charged

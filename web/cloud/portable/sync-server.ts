@@ -24,7 +24,7 @@ export interface SyncServerOptions {
   dataDir: string;
   stateDir: string;
   bucket: PortableR2Bucket;
-  /** the Worker's text bindings and secrets (SESSION_KEY, SYNC_ACCOUNTS, COCALC_ORIGIN, ...) */
+  /** the Worker's text bindings and secrets (SESSION_KEY, SYNC_ACCOUNTS, ...) */
   vars: Record<string, string>;
   hostname?: string;
   port?: number;
@@ -34,7 +34,7 @@ export interface SyncServerOptions {
   /** the address the client-IP header may be trusted from (a reverse proxy); otherwise the socket's peer */
   trustedProxy?: string;
   /** rate-limit bindings: [limit, period seconds] each, over the single-node defaults */
-  limits?: Partial<Record<"SYNC_INGRESS_IP" | "SYNC_PREAUTH" | "SYNC_ACCOUNT_INGRESS" | "SYNC_ADMIN_LIMIT" | "SYNC_FILES_LIMIT" | "SYNC_AGENT_FAIL", [number, number]>>;
+  limits?: Partial<Record<"SYNC_INGRESS_IP" | "SYNC_PREAUTH" | "SYNC_ACCOUNT_INGRESS" | "SYNC_FILES_LIMIT" | "SYNC_AGENT_FAIL", [number, number]>>;
   /** serve GET /__portable/metrics (benchmarks; never on a public port) */
   metrics?: boolean;
   /** group commit across events (default on); off only for the benchmark's comparison */
@@ -104,7 +104,6 @@ export async function startSyncServer(opts: SyncServerOptions) {
     SYNC_INGRESS_IP: lim("SYNC_INGRESS_IP", [1_000_000, 60]),
     SYNC_PREAUTH: lim("SYNC_PREAUTH", [600, 60]),
     SYNC_ACCOUNT_INGRESS: lim("SYNC_ACCOUNT_INGRESS", [3000, 60]),
-    SYNC_ADMIN_LIMIT: lim("SYNC_ADMIN_LIMIT", [60, 60]),
     SYNC_FILES_LIMIT: lim("SYNC_FILES_LIMIT", [6000, 60]),
     SYNC_AGENT_FAIL: lim("SYNC_AGENT_FAIL", [20, 60]),
   };

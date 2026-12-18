@@ -301,8 +301,8 @@ pub struct L2Route {
 /// most `e` bits, when the caller's rows are charged `held` bytes and a
 /// kept row set of entries of at most c bits is charged `rows(d, w, c)`;
 /// None for the exact LLL. Chosen when its whole peak (the rows held with
-/// L^2's state; that state with the kept rows and the cut's; those with the
-/// cut's exact stage) is at most the exact LLL's (the rows held with its
+/// L^2's peak, `l2_peak_bytes`; that with the kept rows and the cut's; those
+/// with the cut's exact stage) is at most the exact LLL's (the rows held with its
 /// state; its state with the kept rows and determinants), so a memory limit
 /// that admits the exact LLL admits it. Every term is checked: one that
 /// doesn't fit in u64 gives the exact LLL (its own terms then refuse as
@@ -313,10 +313,14 @@ pub fn l2_route(d: usize, w: usize, e: u64, held: u64, rows: impl Fn(usize, usiz
         return None;
     }
     let cap = l2_cap(d, e)?;
+    // (the admission reserved, `state`; the route compared at L^2's whole
+    // peak, its exact check counted at the cap, which the admission plus the
+    // check's own run-time reservation never exceeds)
     let state = crate::l2::l2_bytes(d, w, cap)?;
+    let peak = crate::l2::l2_peak_bytes(d, w, cap)?;
     let kept = rows(d, w, cap)?.checked_add(cut_bytes(d, w, cap)?)?;
     let cx = cut_exact_bytes(d, w, cap)?;
-    let p2 = held.checked_add(state)?.max(state.checked_add(kept)?).max(kept.checked_add(cx)?);
+    let p2 = held.checked_add(peak)?.max(peak.checked_add(kept)?).max(kept.checked_add(cx)?);
     let capx = cap_bits(d, e)?;
     let lx = lattice_bytes(d, w, capx)?;
     let kx = rows(d, w, capx)?.checked_add(big_bytes(capx)?.checked_mul((d as u64).checked_add(1)?)?)?;
@@ -329,8 +333,9 @@ pub fn l2_route(d: usize, w: usize, e: u64, held: u64, rows: impl Fn(usize, usiz
 
 /// The L^2 route for a caller with no cut (`reduce`), or None for the exact
 /// LLL. The caller's rows stay charged through either route, so their whole
-/// peaks are the rows with L^2's state and the rows with the exact LLL's
-/// state: L^2 is chosen when its state is no larger. The choice is made
+/// peaks are the rows with L^2's peak (`l2_peak_bytes`, its exact check
+/// counted at the cap) and the rows with the exact LLL's state: L^2 is
+/// chosen when its whole peak is no larger. The choice is made
 /// before L^2 runs, never by retrying after a refusal. Every term is
 /// checked; one that doesn't fit in u64 gives the exact LLL. (`kept` is 0:
 /// there is no cut.)
@@ -340,9 +345,11 @@ pub fn l2_route_plain(d: usize, w: usize, e: u64) -> Option<L2Route> {
         return None;
     }
     let cap = l2_cap(d, e)?;
+    // (compared at L^2's whole peak, as in `l2_route`; only `state`, the
+    // admission, is reserved)
     let state = crate::l2::l2_bytes(d, w, cap)?;
     let lx = lattice_bytes(d, w, cap_bits(d, e)?)?;
-    if state > lx {
+    if crate::l2::l2_peak_bytes(d, w, cap)? > lx {
         return None;
     }
     forced(L2Route { cap, state, kept: 0 }, e)
@@ -983,6 +990,58 @@ mod tests {
         assert_eq!(b.live(), 0);
     }
 
+    /// A basis that L^2 reduces within a limit on master still does: rows
+    /// (1, 0, 0 | 0 0 0), (0, 1, 0 | ...), (0, 0, 2^339 | ...) under exactly
+    /// master's need, the rows plus L^2's whole peak. Its peak (29,448 bytes
+    /// with the rows' cap) is within the exact LLL's lattice (29,568), so the
+    /// route is L^2, as on master. A route figure counting the exact check's
+    /// stage beside the whole admitted stage (31,050) sent it to the exact
+    /// LLL, which this limit refuses (the review's case, at another size).
+    #[test]
+    fn a_basis_reduced_within_a_limit_on_master_still_is() {
+        let m: Vec<Vec<BigInt>> = (0..3)
+            .map(|i| (0..6).map(|j| if j != i { BigInt::zero() } else if i == 2 { BigInt::from(1u8) << 339usize } else { BigInt::from(1u8) }).collect())
+            .collect();
+        let (d, w) = (3, 6);
+        let e = m.iter().map(|x| crate::maxbits(x)).max().unwrap();
+        let rt = l2_route_plain(d, w, e).expect("the L^2 route, as on master");
+        let peak = crate::l2::l2_peak_bytes(d, w, rt.cap).unwrap();
+        assert!(peak <= lattice_bytes(d, w, cap_bits(d, e).unwrap()).unwrap());
+        let limit = basis_bytes(d, w, e).unwrap() + peak;
+        let b = Budget::new(Limits { memory: limit, ..Limits::UNLIMITED });
+        let out = reduce(&b, m.clone()).unwrap_or_else(|e| panic!("limit {limit}: {e}"));
+        assert_eq!(out, m);
+        assert_eq!(b.live(), 0);
+    }
+
+    /// The route's promise, with the exact check's own reservation: where
+    /// L^2 is chosen, a memory limit that admits the exact LLL (the rows held
+    /// with its lattice) admits L^2 even when its result goes through the
+    /// exact check, which reserves `exact_check_bytes` for the reduced rows
+    /// when it runs; nothing stays reserved.
+    #[test]
+    fn l2_route_admits_its_exact_check_within_the_exact_lll() {
+        let mut seed = 0x0e_7a_c7_u64;
+        for (d, bits) in [(24usize, 300u32), (30, 400)] {
+            let m = knapsack(d, bits, &mut seed);
+            let (d, w) = (m.len(), m[0].len());
+            let e = m.iter().flatten().map(|x| x.bits()).max().unwrap();
+            let rt = l2_route_plain(d, w, e).expect("an L^2 shape");
+            let h = basis_bytes(d, w, e).unwrap();
+            let lx = lattice_bytes(d, w, cap_bits(d, e).unwrap()).unwrap();
+            let b = Budget::new(Limits { memory: h + lx, ..Limits::UNLIMITED });
+            let held = b.reserve(Some(h)).unwrap();
+            let state = b.reserve(Some(rt.state)).unwrap();
+            let (r, rep) = crate::l2::l2_budgeted_path(&b, m.clone(), rt.cap, crate::l2::ProofPath::Exact);
+            let out = r.unwrap_or_else(|e| panic!("d {d}: {e}"));
+            assert!(rep.check.ends_with("exact"), "d {d}: proved by {:?}", rep.check);
+            assert!(b.peak() >= h + rt.state, "d {d}");
+            drop((state, held));
+            assert_eq!(b.live(), 0);
+            assert_eq!(crate::lll_cert::certify(&m, &out, (51, 100), (99, 100)), Ok(()), "d {d}");
+        }
+    }
+
     /// `reduce`'s memory admission is never worse than the exact LLL's: for
     /// each shape, the exact LLL's whole peak (the rows held with its state)
     /// admits; so does the chosen route's own peak, and exactly that peak is
@@ -1176,6 +1235,44 @@ mod tests {
         let b = Budget::new(Limits { work: 10, ..Limits::DEFAULT });
         let m = z(&[&[1, 0, 1 << 20], &[0, 1, (1 << 20) + 7], &[0, 0, 1 << 25]]);
         assert_eq!(lll(&b, m, cap_bits(3, 26).unwrap()).err().unwrap().what, "work");
+    }
+
+    /// A work refusal needs more than it reports remaining (#5993): [I_8 | a],
+    /// a = (0, ..., 0, 2^256), under 3,570,000 is refused at L^2's proof
+    /// check admission, with most of the work still left; that refusal
+    /// reported need 1212 against 3,569,778 remaining. And so for every limit
+    /// on the way, whichever stop refuses.
+    #[test]
+    fn work_refusal_needs_more_than_remains() {
+        let rows = || -> Vec<Vec<BigInt>> {
+            (0..8).map(|i| (0..9).map(|j| if j == i { BigInt::from(1) } else if i == 7 && j == 8 { BigInt::from(1) << 256usize } else { BigInt::zero() }).collect()).collect()
+        };
+        let b = Budget::new(Limits { work: 3_570_000, ..Limits::UNLIMITED });
+        let e = reduce(&b, rows()).err().unwrap();
+        assert_eq!(e.what, "l2 work", "{e}");
+        assert!(e.need > e.remaining, "{e}");
+        // and the need is the admission's boundary: with that much at L^2's
+        // entry the proof check is admitted, with one unit less it is
+        // refused again, needing the same
+        let short = e.need - e.remaining;
+        let b = Budget::new(Limits { work: 3_570_000 + short - 1, ..Limits::UNLIMITED });
+        let e1 = reduce(&b, rows()).err().unwrap();
+        assert_eq!((e1.what, e1.need, e1.remaining), ("l2 work", e.need, e.need - 1), "{e1}");
+        let b = Budget::new(Limits { work: 3_570_000 + short, ..Limits::UNLIMITED });
+        if let Err(e2) = reduce(&b, rows()) {
+            assert_ne!(e2.what, "l2 work", "admitted with its need: {e2}");
+        }
+        let mut refused = 0;
+        let mut work = 1000u64;
+        while work < 8_000_000 {
+            let b = Budget::new(Limits { work, ..Limits::UNLIMITED });
+            if let Err(e) = reduce(&b, rows()) {
+                assert!(e.need > e.remaining, "work {work}: {e}");
+                refused += 1;
+            }
+            work += work / 8;
+        }
+        assert!(refused > 0);
     }
 
     /// The leading principal minors of the Gram matrix, by fraction-free

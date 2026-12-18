@@ -1,0 +1,652 @@
+z1 ['DEF_BUF_SIZE', 'DEF_MEM_LEVEL', 'Z_BEST_COMPRESSION', 'Z_BEST_SPEED', 'Z_BLOCK', 'Z_DEFAULT_COMPRESSION', 'Z_DEFAULT_STRATEGY', 'Z_FILTERED', 'Z_FINISH', 'Z_FIXED', 'Z_FULL_FLUSH', 'Z_HUFFMAN_ONLY', 'Z_NO_COMPRESSION', 'Z_NO_FLUSH', 'Z_PARTIAL_FLUSH', 'Z_RLE', 'Z_SYNC_FLUSH', 'Z_TREES']
+z1 2 3 4 0 8 16384
+z2 1f8b0800000000000403010300fcff616263c241243503000000 010300fcff616263
+z2 010000ffff 284861c570110100
+z2h ['789c', '7801', '7801', '785e', '785e', '785e', '785e', '789c', '78da', '78da', '78da'] 789c 789c 1895
+z2h ['789c', '7801', '7801', '785e', '785e', '785e', '785e', '789c', '78da', '78da', '78da']
+z2h ['1895', '1895', '1819', '1819', '1819', '4889', '4889', '480d', '480d', '480d', '789c', '789c', '7801', '7801', '7801', '1819', '1819', '1819', '1819', '1819', '480d', '480d', '480d', '480d', '480d', '7801', '7801', '7801', '7801', '7801', '1857', '1857', '1819', '1819', '1819', '484b', '484b', '480d', '480d', '480d', '785e', '785e', '7801', '7801', '7801', '1895', '1895', '1819', '1819', '1819', '4889', '4889', '480d', '480d', '480d', '789c', '789c', '7801', '7801', '7801', '18d3', '18d3', '1819', '1819', '1819', '48c7', '48c7', '480d', '480d', '480d', '78da', '78da', '7801', '7801', '7801']
+z3 9 -1 True
+z3 9 0 True
+z3 9 1 True
+z3 9 6 True
+z3 9 9 True
+z3 15 -1 True
+z3 15 0 True
+z3 15 1 True
+z3 15 6 True
+z3 15 9 True
+z3 -9 -1 True
+z3 -9 0 True
+z3 -9 1 True
+z3 -9 6 True
+z3 -9 9 True
+z3 -15 -1 True
+z3 -15 0 True
+z3 -15 1 True
+z3 -15 6 True
+z3 -15 9 True
+z3 25 -1 True
+z3 25 0 True
+z3 25 1 True
+z3 25 6 True
+z3 25 9 True
+z3 31 -1 True
+z3 31 0 True
+z3 31 1 True
+z3 31 6 True
+z3 31 9 True
+z4 error Bad compression level
+z4 error Bad compression level
+z4 error Bad compression level
+z5 (10,) ValueError Invalid initialization option
+z5 (-2,) ValueError Invalid initialization option
+z5 (6, 9) ValueError Invalid initialization option
+z5 (6, 8, 7) ValueError Invalid initialization option
+z5 (6, 8, 32) ValueError Invalid initialization option
+z5 (6, 8, 15, 0) ValueError Invalid initialization option
+z5 (6, 8, 15, 10) ValueError Invalid initialization option
+z5 (6, 8, 15, 8, 5) ValueError Invalid initialization option
+z6 7801000300fcff616263000000ffff010200fdff646505c801f0
+z6 000300fcff616263000000ffff010000ffff
+z6 1f8b0800000000000403010300fcff616263c241243503000000
+z7 True 1f8b0800000000000003
+z7 error Error -2 while compressing data: inconsistent stream state
+z7 error Error -2 while flushing: inconsistent stream state
+z8 -1 0 0
+z8 -1 1 0
+z8 -1 2 4
+z8 -1 3 4
+z8 -1 4 4
+z8 0 0 4
+z8 0 1 4
+z8 0 2 4
+z8 0 3 4
+z8 0 4 4
+z8 1 0 4
+z8 1 1 4
+z8 1 2 4
+z8 1 3 4
+z8 1 4 4
+z8 2 0 0
+z8 2 1 0
+z8 2 2 4
+z8 2 3 4
+z8 2 4 4
+z8 6 0 0
+z8 6 1 0
+z8 6 2 4
+z8 6 3 4
+z8 6 4 4
+z8 9 0 2
+z8 9 1 2
+z8 9 2 2
+z8 9 3 2
+z8 9 4 2
+z9 b'hello' False False
+z9 2 True False
+z9 473 True b'XYZ' False
+z9 EOFError End of stream already reached
+z9 True b''
+z10 100 False False
+z10 [100, 4000, False, 4000, False, 1900, False] True
+z12 10000 True b''
+z11 True True
+z11 True
+z9 b'gz' True
+b1 b'h' b'he' b'llo\n' b'wor' b'ld\nxyz' b''
+b2 4 bytearray(b'efcd') 2 bytearray(b'efcd')
+b2 7 bytearray(b'abcdefg')
+b3 ['l1\n', 'l2\n']
+b4 b'012' 3 1 b'12' True True False BytesIO
+b5 ValueError buffer size must be strictly positive
+b5 TypeError BufferedReader() missing required argument 'raw' (pos 1)
+b5 ValueError buffer size must be strictly positive
+b5 TypeError BufferedReader() takes at most 2 arguments (3 given)
+b6 ValueError read of closed file
+b6 ValueError peek of closed file
+b6 ValueError readinto of closed file
+b7 b'ab\n' b'cd' b'ef\n' b'g' b'' b''
+b7 b'ab\n' b''
+b7 b'xyxyxyxyxyxyxyxyxyxy\n' b'z' b''
+b7 TypeError argument should be integer or None, not 'float'
+b7 TypeError argument should be integer or None, not 'str'
+b7 b'a'
+b7 ValueError readline of closed file
+b7 [b'a\n', b'b\n', b'c'] []
+b7 [b'a\n', b'b\n']
+b7 b'01' b'23\n' 5 b'456' 8
+g1 0 0 1f8b08000000000004ff True 563
+g1 0 123456789 1f8b080015cd5b0704ff True 563
+g1 1 0 1f8b08000000000004ff True -
+g1 1 123456789 1f8b080015cd5b0704ff True -
+g1 6 0 1f8b08000000000000ff True -
+g1 6 123456789 1f8b080015cd5b0700ff True -
+g1 9 0 1f8b08000000000002ff True -
+g1 9 123456789 1f8b080015cd5b0702ff True -
+g2 1f8b08000000000004ff010300fcff616263c241243503000000
+g3 True b'tail'
+g3 b'' True
+g4 EOFError Compressed file ended before the end-of-stream marker was reached
+g4 EOFError Compressed file ended before the end-of-stream marker was reached
+g4 BadGzipFile Not a gzipped file (b'ga')
+g4 BadGzipFile Not a gzipped file (b'no')
+g4 BadGzipFile CRC check failed
+g4 BadGzipFile Incorrect length of data produced
+g5 True rb wb
+f1 11 6 wb data.txt True False
+f1 1f8b08080000000000ff646174612e74787400011100eeff616c7068610a626574610a67616d6d610a83bb9ead11000000
+f2 rb True True b'a' b'alpha\n' 6 [b'beta\n', b'gamma\n']
+f2 2 b'pha' 5 b'\nbet' 0
+f2 OSError [Errno 9] write() on read-only GzipFile object
+f3 ValueError I/O operation on closed file
+f4 True
+f5 12
+f5 'x,y\n' ['1,2\n', '3,4\n']
+f5 b'x,y\n1,2\n3,4\n' x.csv.gz rb
+f6 ['x,y\n', '1,2\n', '3,4\n', '5,6\r\n']
+f6 b'5,6\r\n'
+f7 ValueError Invalid mode: 'rbt'
+f7 ValueError Argument 'encoding' not supported in binary mode
+f7 ValueError invalid mode: 'qb'
+f7 TypeError filename must be a str or bytes object, or a file
+f7 FileExistsError
+f7 ValueError Invalid mode: 'zb'
+f7 ValueError Invalid initialization option
+f8 b'' b''
+f9 True 232
+f9 60 540
+f9 EOFError Compressed file ended before the end-of-stream marker was reached
+4 (b'', False, False, b'abc', True)
+10 TypeError 'NoneType' object cannot be interpreted as an integer
+11 c -8 error Bad compression level
+11 o -8 ValueError Invalid initialization option
+11 c 24 error Bad compression level
+11 o 24 ValueError Invalid initialization option
+11 c 8 '1819010300fcff616263024d0127'
+11 o 8 '1819010000ffff00000001'
+11 c -9 '010300fcff616263'
+11 o -9 '010000ffff'
+11 c 25 '1f8b0800000000000403010300fcff616263c241243503000000'
+11 o 25 '1f8b0800000000000403010000ffff0000000000000000'
+11 c 16 error Bad compression level
+11 o 16 ValueError Invalid initialization option
+11 c 32 error Bad compression level
+11 o 32 ValueError Invalid initialization option
+11 c 7 error Bad compression level
+11 o 7 ValueError Invalid initialization option
+12a TypeError 'float' object cannot be interpreted as an integer
+12b TypeError 'NoneType' object cannot be interpreted as an integer
+12c TypeError 'NoneType' object cannot be interpreted as an integer
+12e TypeError compress() takes exactly 1 positional argument (0 given)
+12f TypeError flush() got an unexpected keyword argument 'mode'
+13a error Error -2 while flushing: inconsistent stream state
+13b error Error -2 while flushing: inconsistent stream state
+13c error Error -2 while flushing: inconsistent stream state
+13d 000300fcff616263000000ffff  000000ffff  000100feff64000000ffff 010000ffff03d8018b
+13e 7801000000ffff  010000ffff00000001
+13f  7801 000000ffff
+13g 000300fcff616263000000ffff  000000ffff  000000ffff 010000ffff024d0127
+13h 000300fcff616263000000ffff  000000ffff  
+14 16000 11 23
+14 16379 11 23
+14 16380 11 23
+14 16384 11 23
+14 30000 11 23
+14 32768 11 23
+14 65000 11 23
+14 65530 11 23
+14 65531 11 23
+14 65532 16 28
+14 65535 16 28
+15 True <class 'zlib.Compress'> zlib
+15 set eof AttributeError readonly attribute
+15 set unused_data AttributeError readonly attribute
+15 set needs_input AttributeError readonly attribute
+15 f TypeError 'float' object cannot be interpreted as an integer
+15 n TypeError 'NoneType' object cannot be interpreted as an integer
+15 kw b''
+16a BufferError memoryview: underlying buffer is not C-contiguous
+16b BufferError memoryview: underlying buffer is not C-contiguous
+16c BufferError memoryview: underlying buffer is not C-contiguous
+16d TypeError a bytes-like object is required, not 'str'
+3a TypeError argument should be integer or None, not 'float'
+3a 0 b'abcdef'
+3b TypeError readinto() argument must be read-write bytes-like object, not bytes
+3b 0 b'abcdef'
+9 read b'abc'
+9n read b'abcdef'
+9s read TypeError argument should be integer or None, not 'str'
+9 read1 b'abc'
+9n read1 TypeError 'NoneType' object cannot be interpreted as an integer
+9s read1 TypeError 'str' object cannot be interpreted as an integer
+9 peek b'abcdef'
+9n peek TypeError 'NoneType' object cannot be interpreted as an integer
+9s peek TypeError 'str' object cannot be interpreted as an integer
+9 readinto b'' TypeError readinto() argument must be read-write bytes-like object, not bytes
+9 readinto1 bytes TypeError readinto1() argument must be read-write bytes-like object, not bytes
+9c readinto [::2] TypeError readinto() argument must be read-write bytes-like object, not memoryview
+9c 0 [0, 0, 0]
+9c readinto [::-1] TypeError readinto() argument must be read-write bytes-like object, not memoryview
+9c 0 [0, 0, 0]
+9c readinto empty [::2] TypeError readinto() argument must be read-write bytes-like object, not memoryview
+9c 0 []
+9c readinto int [::2] TypeError readinto() argument must be read-write bytes-like object, not memoryview
+9c 0 [0, 0]
+9c readinto readonly [::2] TypeError readinto() argument must be read-write bytes-like object, not memoryview
+9c 0 [97, 99, 101]
+9c readinto 1 of [::2] 1
+9c 1 [97]
+9c readinto1 [::2] TypeError readinto1() argument must be read-write bytes-like object, not memoryview
+9c 0 [0, 0, 0]
+9c readinto1 [::-1] TypeError readinto1() argument must be read-write bytes-like object, not memoryview
+9c 0 [0, 0, 0]
+9c readinto1 empty [::2] TypeError readinto1() argument must be read-write bytes-like object, not memoryview
+9c 0 []
+9c readinto1 int [::2] TypeError readinto1() argument must be read-write bytes-like object, not memoryview
+9c 0 [0, 0]
+9c readinto1 readonly [::2] TypeError readinto1() argument must be read-write bytes-like object, not memoryview
+9c 0 [97, 99, 101]
+9c readinto1 1 of [::2] 1
+9c 1 [97]
+9 read -2 ValueError read length must be non-negative or -1
+9 read1 -1 b'abcdef'
+9 peek -5 b''
+7a None
+7b None
+7c None
+7c2 b'ab'
+7c3 b'cdefgh'
+7d None
+8a b'abcdef' [6]
+8b b'ab' b'ab' [5]
+8c b'a' b'bc' b'de' [1, 5, 5]
+8e 9 bytearray(b'abcdefghi') [9, 6, 4]
+8f 3 bytearray(b'abc\x00\x00\x00\x00\x00\x00') [9]
+8g b'abc' b'abc' [4]
+5a UnsupportedOperation File or stream is not seekable.
+5b UnsupportedOperation File or stream is not seekable.
+5c TypeError 'float' object cannot be interpreted as an integer
+5c 2
+5d ValueError invalid whence (3, should be 0, 1 or 2)
+5e ValueError negative seek value -1
+5f 6
+5f 6
+5g b'a' 3 b'd' 2 b'cdef' 6
+8h b'abcde' b'fghijklmn' b'o' [4, 4, 8, 4, 4]
+2c -1 '00000000'
+2w -1 '00000000'
+2c 4294967296 '00000000'
+2w 4294967296 '00000000'
+2c 4294967295 'ffffffff'
+2w 4294967295 'ffffffff'
+2c 0 '00000000'
+2w 0 '00000000'
+3a TypeError argument should be integer or None, not 'float'
+3a 0 b'abcdef'
+3b TypeError readinto() argument must be read-write bytes-like object, not bytes
+3b 0 b'abcdef'
+3c TypeError '<' not supported between instances of 'str' and 'int'
+3d TypeError 'NoneType' object cannot be interpreted as an integer
+3cd 0 b'abcdef'
+5a (b'abcd', 2, b'cd')
+5b TypeError 'float' object cannot be interpreted as an integer
+5b 2
+5c b'a' 4 b'ef' 0 b'abc' 2 b'cdef'
+5d 6
+(b'', True, False, b'tail')
+(b'', False, True, b'')
+(b'', False, True, b'') (b'', True, False, b'')
+(b'', False, False, b'') (b'', False, False, b'') (b'ab', False, False, b'') (b'c', True, False, b'')
+(b'', True, False, b'x')
+(b'', True, False, b'rest')
+(b'', False, True, b'') (b'', True, False, b'')
+zd1 15 3 783f024d0127010000ffff00000001
+zd1 15 0 7801010000ffff00000001
+zd1 15 40000 783f57c04248010000ffff00000001
+zd1 15 4 783f040901a5010000ffff00000001
+zd1 9 3 1838024d0127010000ffff00000001
+zd1 9 0 1819010000ffff00000001
+zd1 9 40000 183857c04248010000ffff00000001
+zd1 9 4 1838040901a5010000ffff00000001
+zd1 8 3 1838024d0127010000ffff00000001
+zd1 8 0 1819010000ffff00000001
+zd1 8 40000 183857c04248010000ffff00000001
+zd1 8 4 1838040901a5010000ffff00000001
+zd1 -15 3 010000ffff
+zd1 -15 0 010000ffff
+zd1 -15 40000 010000ffff
+zd1 -15 4 010000ffff
+zd1 -9 3 010000ffff
+zd1 -9 0 010000ffff
+zd1 -9 40000 010000ffff
+zd1 -9 4 010000ffff
+zd2 783f00650065000200fdff6162000000ffff010100feff63024d0127
+zd2 783f024d0127 010500faff68656c6c6f062c0215
+zd3 3 ValueError Invalid dictionary
+zd3 0 ValueError Invalid dictionary
+zd4 'NoneType' TypeError a bytes-like object is required, not 'NoneType'
+zd4 'str' TypeError a bytes-like object is required, not 'str'
+zd4 'int' TypeError a bytes-like object is required, not 'int'
+zd4 'memoryview' BufferError memoryview: underlying buffer is not C-contiguous
+zd5 TypeError a bytes-like object is required, not 'str'
+zd5 ValueError Invalid initialization option
+zd5 TypeError 'str' object cannot be interpreted as an integer
+zd6 024d0127
+zb buffer 0
+zb release
+zb1 783f024d0127010000ffff00000001
+zb1 783f024d0127010000ffff00000001
+zb2 TypeError __buffer__ returned non-memoryview object
+zb2 BufferError memoryview: underlying buffer is not C-contiguous
+zb buffer 0
+zb release
+zb3 7801010600f9ff616263616263080c024d
+zb buffer 0
+zb release
+zb4 7801010300fcff616263024d0127
+zb4 010300fcff616263
+zb buffer 0
+zb release
+zb4 b'abc'
+zi1 level 2147483648 OverflowError Python int too large to convert to C int
+zi1 level -2147483649 OverflowError Python int too large to convert to C int
+zi1 level 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 level -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 level 18446744073709551616 OverflowError Python int too large to convert to C int
+zi1 method 2147483648 OverflowError Python int too large to convert to C int
+zi1 method -2147483649 OverflowError Python int too large to convert to C int
+zi1 method 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 method -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 method 18446744073709551616 OverflowError Python int too large to convert to C int
+zi1 wbits 2147483648 OverflowError Python int too large to convert to C int
+zi1 wbits -2147483649 OverflowError Python int too large to convert to C int
+zi1 wbits 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 wbits -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 wbits 18446744073709551616 OverflowError Python int too large to convert to C int
+zi1 memLevel 2147483648 OverflowError Python int too large to convert to C int
+zi1 memLevel -2147483649 OverflowError Python int too large to convert to C int
+zi1 memLevel 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 memLevel -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 memLevel 18446744073709551616 OverflowError Python int too large to convert to C int
+zi1 strategy 2147483648 OverflowError Python int too large to convert to C int
+zi1 strategy -2147483649 OverflowError Python int too large to convert to C int
+zi1 strategy 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 strategy -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 strategy 18446744073709551616 OverflowError Python int too large to convert to C int
+zi2 OverflowError Python int too large to convert to C int
+zi2 OverflowError Python int too large to convert to C int
+zi2 OverflowError Python int too large to convert to C int
+zi2 error Bad compression level
+zi3 OverflowError Python int too large to convert to C int
+zi3 error Error -2 while flushing: inconsistent stream state
+zr1 D1 b'abc'
+zr2 D1 7801010300fcff78797a02d7016c
+zr3 D1 7801010300fcff78797a02d7016c
+zr4 D1 783f02d7016c010000ffff00000001
+zr1 D2 b'abc'
+zr2 D2 7801010300fcff616263024d0127
+zr3 D2 7801010300fcff616263024d0127
+zr4 D2 783f024d0127010000ffff00000001
+zr release memoryview
+zr1 D3 b'abc'
+zr release memoryview
+zr2 D3 7801010300fcff616263024d0127
+zr release memoryview
+zr3 D3 7801010300fcff616263024d0127
+zr release memoryview
+zr4 D3 783f024d0127010000ffff00000001
+zr1 D4 b'abc'
+zr2 D4 7801010300fcff616263024d0127
+zr3 D4 7801010300fcff616263024d0127
+zr4 D4 783f024d0127010000ffff00000001
+6401 read((), {'size': 2}) TypeError BufferedReader.read() takes no keyword arguments
+6401 read((1,), {'size': 2}) TypeError BufferedReader.read() takes no keyword arguments
+6401 read((), {'n': 2}) TypeError BufferedReader.read() takes no keyword arguments
+6401 peek((), {'size': 1}) TypeError BufferedReader.peek() takes no keyword arguments
+6401 read1((), {'size': 1}) TypeError BufferedReader.read1() takes no keyword arguments
+6401 readline((), {'size': 1}) TypeError BufferedReader.readline() takes no keyword arguments
+6401 seek((0,), {'whence': 0}) TypeError BufferedReader.seek() takes no keyword arguments
+6401 seek((), {'pos': 0}) TypeError BufferedReader.seek() takes no keyword arguments
+6401 seek((), {}) TypeError seek expected at least 1 argument, got 0
+6401 truncate((), {'pos': 0}) TypeError truncate() got an unexpected keyword argument 'pos'
+6401 truncate((0,), {'pos': 0}) TypeError truncate() takes at most 1 argument (2 given)
+6401 truncate((), {'x': 1, 'y': 2}) TypeError truncate() takes at most 1 keyword argument (2 given)
+6401 read((2,), {}) b'ab'
+6401 peek((1,), {}) b'abc\ndef'
+6401 read1((1,), {}) b'a'
+6401 readline((1,), {}) b'a'
+6401 seek((1, 0), {}) 1
+6401 subclass TypeError BufferedReader.read() takes no keyword arguments
+6401 subclass seek TypeError BufferedReader.seek() takes no keyword arguments
+6401b read(1, 2, size=3) TypeError BufferedReader.read() takes no keyword arguments
+6401b seek(1, 2, 3, whence=0) TypeError BufferedReader.seek() takes no keyword arguments
+6401b read(1, 2) TypeError read expected at most 1 argument, got 2
+6401b seek(1, 2, 3) TypeError seek expected at most 2 arguments, got 3
+6401b truncate(self=0) TypeError truncate() got an unexpected keyword argument 'self'
+6401b truncate(0, self=0) TypeError truncate() takes at most 1 argument (2 given)
+6401b readinto(b=) TypeError BufferedReader.readinto() takes no keyword arguments
+6401b readinto bytearray(b'\x00\x00') 0
+6401b readinto() TypeError BufferedReader.readinto() takes exactly one argument (0 given)
+6401b readinto(buf, buf) TypeError BufferedReader.readinto() takes exactly one argument (2 given)
+6401b readinto(buf) (2, b'ab')
+6401b readinto1(b=) TypeError BufferedReader.readinto1() takes no keyword arguments
+6401b readinto1 bytearray(b'\x00\x00') 0
+6401b readinto1() TypeError BufferedReader.readinto1() takes exactly one argument (0 given)
+6401b readinto1(buf, buf) TypeError BufferedReader.readinto1() takes exactly one argument (2 given)
+6401b readinto1(buf) (2, b'ab')
+6401b bind TypeError TypeError 1 TypeError TypeError TypeError
+6401b unbound TypeError unbound method BufferedReader.read() needs an argument
+c1 True False 7801010300fcff616263024d0127 7801010600f9ff616263646566081e0256
+c2 b'abc' b'abcdef'
+c3 15 7801010000ffff00000001 7801 010200fdff7879016b00f2
+c3 -15 010000ffff  010200fdff7879
+c3 31 1f8b0800000000000403010000ffff0000000000000000 1f8b0800000000000403 010200fdff78799928e68f02000000
+c4 True True b'' 000000ffff
+c4 True True b' hello world 3'
+c5 65536 True
+c6a TypeError copy() takes no arguments
+c6b TypeError __copy__() takes no arguments
+c6c TypeError __deepcopy__() takes exactly 1 positional argument (0 given)
+c6d TypeError copy() takes no arguments
+c6e <class 'zlib.Compress'>
+c7a <class 'zlib.Compress'>
+c7b ValueError Inconsistent stream state
+c7c ValueError Inconsistent stream state
+c7d ValueError Inconsistent stream state
+c8 Return a copy of the compression object. Compress zlib
+c9a 1f8b0800000000000403010600f9ff7072656669788e86b19306000000 b'prefix-copy'
+c9b 1f8b0800000000000403010600f9ff7072656669788e86b19306000000 b'prefix-copy'
+c9c 1f8b0800000000000403010600f9ff7072656669788e86b19306000000 b'prefix-copy'
+c10a TypeError __deepcopy__() takes at most 1 argument (2 given)
+c10b TypeError __deepcopy__() takes at most 1 argument (2 given)
+c10c TypeError __deepcopy__() takes exactly 1 positional argument (0 given)
+c10d TypeError copy() takes no arguments
+c10e TypeError __copy__() takes no arguments
+c11 () () (memo, /)
+c12 False b'prefix-later' b'prefix' True
+c1 gzip [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c1 gzip [::2] b''
+c2 BufferedWriter [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO [::2] b'xy'
+c4 BytesIO() [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c5 writelines [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 file [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 raw file [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 [::2] b''
+c1 gzip [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c1 gzip [::-1] b''
+c2 BufferedWriter [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO [::-1] b'xy'
+c4 BytesIO() [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c5 writelines [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c6 file [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c6 raw file [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c6 [::-1] b''
+c1 gzip empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c1 gzip empty [::2] b''
+c2 BufferedWriter empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO empty [::2] b'xy'
+c4 BytesIO() empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c5 writelines empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 file empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 raw file empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 empty [::2] b''
+c1 gzip one [::2] 1
+c1 gzip one [::2] b'a'
+c2 BufferedWriter one [::2] 1
+c3 BytesIO one [::2] 1
+c3 BytesIO one [::2] b'ay'
+c4 BytesIO() one [::2] b'a'
+c5 writelines one [::2] None
+c6 file one [::2] 1
+c6 raw file one [::2] 1
+c6 one [::2] b'aa'
+c1 gzip [1:3] 2
+c1 gzip [1:3] b'bc'
+c2 BufferedWriter [1:3] 2
+c3 BytesIO [1:3] 2
+c3 BytesIO [1:3] b'bc'
+c4 BytesIO() [1:3] b'bc'
+c5 writelines [1:3] None
+c6 file [1:3] 2
+c6 raw file [1:3] 2
+c6 [1:3] b'bcbc'
+c1 gzip bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c1 gzip bytearray [::3] b''
+c2 BufferedWriter bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO bytearray [::3] b'xy'
+c4 BytesIO() bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c5 writelines bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c6 file bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c6 raw file bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c6 bytearray [::3] b''
+c7 BytesIO(None) b''
+c7 BytesIO('x') TypeError a bytes-like object is required, not 'str'
+c7 BytesIO(5) TypeError a bytes-like object is required, not 'int'
+c7 BytesIO([1]) TypeError a bytes-like object is required, not 'list'
+c7 BytesIO(bytearray(b'q')) b'q'
+r1 ab BufferError memoryview: underlying buffer is not C-contiguous
+r1 ab b'seed'
+r1 ab 2 b'seedbc'
+r1 wb BufferError memoryview: underlying buffer is not C-contiguous
+r1 wb b''
+r1 wb 2 b'bc'
+r1 a TypeError write() argument must be str, not memoryview
+r1 a b'seed'
+r1 a 2 b'seedbc'
+r1 w TypeError write() argument must be str, not memoryview
+r1 w b''
+r1 w 2 b'bc'
+r2 __buffer__ 8
+r2 BytesIO E ok b'ok'
+r2 __buffer__ 8
+r2 write E ok 2
+r2 __buffer__ 0
+r2 BufferedWriter E ok 2
+r2 __buffer__ 8
+r2 __release_buffer__ b'ok'
+r2 BytesIO R ok b'ok'
+r2 __buffer__ 8
+r2 __release_buffer__ b'ok'
+r2 write R ok 2
+r2 __buffer__ 0
+r2 __release_buffer__ b'ok'
+r2 BufferedWriter R ok 2
+r2 __buffer__ 8
+r2 BytesIO E [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 8
+r2 write E [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 0
+r2 BufferedWriter E [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 8
+r2 BytesIO R [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 8
+r2 write R [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 0
+r2 BufferedWriter R [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 8
+r2 BytesIO E bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 8
+r2 write E bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 0
+r2 BufferedWriter E bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 8
+r2 BytesIO R bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 8
+r2 write R bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 0
+r2 BufferedWriter R bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 8
+r2 BytesIO E rw b'rw'
+r2 __buffer__ 8
+r2 write E rw 2
+r2 __buffer__ 0
+r2 BufferedWriter E rw 2
+r2 __buffer__ 8
+r2 __release_buffer__ b'rw'
+r2 BytesIO R rw b'rw'
+r2 __buffer__ 8
+r2 __release_buffer__ b'rw'
+r2 write R rw 2
+r2 __buffer__ 0
+r2 __release_buffer__ b'rw'
+r2 BufferedWriter R rw 2
+r2 raises KeyError 'k'
+r3 view BufferError memoryview: underlying buffer is not C-contiguous
+r3 0 b''
+r3 5 TypeError a bytes-like object is required, not 'int'
+r3 0 b''
+r3 'x' TypeError a bytes-like object is required, not 'str'
+r3 0 b''
+r3 None None
+r3 0 b''
+r3 b'new' None
+r3 0 b'new'
+r3 closed TypeError a bytes-like object is required, not 'int'
+r3 closed ValueError I/O operation on closed file.
+r3 closed None
+r3 closed False b'x'
+x1 BytesIO list b'ok'
+x2 reinit list (None, 0, b'ok')
+x3 write list (2, b'ok')
+x4 BufferedWriter list 2
+x5 plain list TypeError a bytes-like object is required, not 'list'
+x1 BytesIO tuple b'ok'
+x2 reinit tuple (None, 0, b'ok')
+x3 write tuple (2, b'ok')
+x4 BufferedWriter tuple 2
+x5 plain tuple TypeError a bytes-like object is required, not 'tuple'
+x1 BytesIO int b'ok'
+x2 reinit int (None, 0, b'ok')
+x3 write int (2, b'ok')
+x4 BufferedWriter int 2
+x5 plain int TypeError a bytes-like object is required, not 'int'
+x1 BytesIO str b'ok'
+x2 reinit str (None, 0, b'ok')
+x3 write str (2, b'ok')
+x4 BufferedWriter str 2
+x5 plain str TypeError a bytes-like object is required, not 'str'
+x1 BytesIO float b'ok'
+x2 reinit float (None, 0, b'ok')
+x3 write float (2, b'ok')
+x4 BufferedWriter float 2
+x5 plain float TypeError a bytes-like object is required, not 'float'
+x1 BytesIO complex b'ok'
+x2 reinit complex (None, 0, b'ok')
+x3 write complex (2, b'ok')
+x4 BufferedWriter complex 2
+x5 plain complex TypeError a bytes-like object is required, not 'complex'
+x1 BytesIO dict b'ok'
+x2 reinit dict (None, 0, b'ok')
+x3 write dict (2, b'ok')
+x4 BufferedWriter dict 2
+x5 plain dict TypeError a bytes-like object is required, not 'dict'
+x1 BytesIO set b'ok'
+x2 reinit set (None, 0, b'ok')
+x3 write set (2, b'ok')
+x4 BufferedWriter set 2
+x5 plain set TypeError a bytes-like object is required, not 'set'

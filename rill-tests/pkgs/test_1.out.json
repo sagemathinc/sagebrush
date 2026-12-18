@@ -1,0 +1,205 @@
+{
+ "cases": [
+  {
+   "id": "library-default-silent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "library-default-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "library-every-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "library-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"stats\"     \"graphics\"  \"grDevices\" \"utils\"     \"datasets\"  \"methods\"  \n[7] \"base\"     \n"
+  },
+  {
+   "id": "library-value-assigned",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"stats\"     \"graphics\"  \"grDevices\" \"utils\"     \"datasets\"  \"methods\"  \n[7] \"base\"     \n"
+  },
+  {
+   "id": "library-character-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "library-character-only-unbound",
+   "status": 1,
+   "stderr": "Error: object 'stats' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-symbol-not-its-value",
+   "status": 1,
+   "stderr": "Error in library(p) : there is no package called ‘p’\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-missing",
+   "status": 1,
+   "stderr": "Error in library(nopkg) : there is no package called ‘nopkg’\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-missing-string",
+   "status": 1,
+   "stderr": "Error in library(\"nopkg\") : there is no package called ‘nopkg’\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-missing-quietly",
+   "status": 1,
+   "stderr": "Error in library(nopkg, quietly = TRUE) : \n  there is no package called ‘nopkg’\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-missing-in-function",
+   "status": 1,
+   "stderr": "Error in library(nopkg) : there is no package called ‘nopkg’\nCalls: f -> library\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-missing-logical-return",
+   "status": 0,
+   "stderr": "Warning message:\nIn library(nopkg, logical.return = TRUE) :\n  there is no package called ‘nopkg’\n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "library-missing-logical-return-assigned",
+   "status": 0,
+   "stderr": "Warning message:\nIn library(nopkg, logical.return = TRUE) :\n  there is no package called ‘nopkg’\n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "library-default-logical-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "library-missing-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "caught: there is no package called ‘nopkg’ \n"
+  },
+  {
+   "id": "library-na",
+   "status": 1,
+   "stderr": "Error in library(NA) : invalid package name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-empty",
+   "status": 1,
+   "stderr": "Error in library(\"\") : invalid package name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-empty-in-function",
+   "status": 1,
+   "stderr": "Error in library(\"\") : invalid package name\nCalls: f -> library\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-unused-argument",
+   "status": 1,
+   "stderr": "Error in library(pkg = \"stats\") : unused argument (pkg = \"stats\")\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-partial-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "require-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "require-default-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "require-missing",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stdout": ""
+  },
+  {
+   "id": "require-missing-value",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "require-missing-quietly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "require-missing-in-function",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stdout": ""
+  },
+  {
+   "id": "require-missing-named",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stdout": ""
+  },
+  {
+   "id": "require-empty",
+   "status": 0,
+   "stderr": "Loading required package: \nFailed with error:  ‘invalid package name’\n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "require-in-if",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stdout": "fallback\n"
+  },
+  {
+   "id": "require-character-only",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "search-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \".GlobalEnv\"        \"package:stats\"     \"package:graphics\" \n[4] \"package:grDevices\" \"package:utils\"     \"package:datasets\" \n[7] \"package:methods\"   \"Autoloads\"         \"package:base\"     \n"
+  },
+  {
+   "id": "search-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  }
+ ],
+ "file": "rill-tests/pkgs/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

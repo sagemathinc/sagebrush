@@ -1579,7 +1579,9 @@ try {
     const turnJs = `[...document.querySelectorAll('.turn')].find((d) => d.textContent.includes(${JSON.stringify(mine)}))`;
     await until(`!!${turnJs} && !/The connection to the agent was lost/.test(${turnJs}.textContent)`);
     const back = await ev(`({ stop: !document.querySelector('#stop').hidden, send: document.querySelector('#send').textContent, working: /Working/.test(${turnJs}.querySelector('.status')?.textContent ?? '') })`);
-    ok(back.stop && back.send === "Queue" && back.working, "resume (step 2): the agent says the turn still runs: it is running again, Stop shown", back);
+    // (an agent that doesn't take steers: the primary action during its running turn is Send now, Queue the menu's other
+    //  row (William, Dec 15: Send now the default))
+    ok(back.stop && back.send === "Send now" && back.working, "resume (step 2): the agent says the turn still runs: it is running again, Stop shown, Send now the primary", back);
     event(tS, { type: "text_delta", message: "m2", revision: 1, text: " and done" });
     event(tS, { type: "turn_finished", outcome: "completed" });
     await until(`document.body.innerText.includes(${JSON.stringify(mine + " and done")}) && document.querySelector('#stop').hidden`);
@@ -1606,7 +1608,7 @@ try {
     ok(true, "resume (step 2): Reconnect: the agent says it still runs: running again, Stop shown");
     // (step 3, Steer: with an agent that takes steers, the running turn's composer says Steer, with Queue beside it;
     //  Shift+Enter sends the message into the turn (steer: true), nothing interrupted; the agent's receipts show under it)
-    const sc = await ev(`({ send: document.querySelector('#send').textContent, second: document.querySelector('#send-now').textContent, keys: document.querySelector('#keys').textContent })`);
+    const sc = await ev(`({ send: document.querySelector('#send').textContent, second: document.querySelector('#send-now-t').textContent, keys: document.querySelector('#keys').textContent })`);
     ok(sc.send === "Steer" && sc.second === "Queue" && sc.keys === "steer", "steer (step 3): a running turn of an agent that takes steers: Steer, with Queue beside it", sc);
     await ev(`document.querySelector('#editor textarea')?.focus()`);
     for (let k = 0; k < 20 && !(await ev(`document.activeElement === document.querySelector('#editor textarea')`)); k++) {
@@ -1627,7 +1629,7 @@ try {
     };
     const smJs = `[...document.querySelectorAll('.user')].find((d) => /go left instead/.test(d.textContent))`;
     receipt("steering");
-    await until(`/Steering: Claude reads it at its next step/.test(${smJs}?.textContent ?? '')`);
+    await until(`/Steering: the agent reads it at its next step/.test(${smJs}?.textContent ?? '')`);
     receipt("delivered");
     await until(`/Delivered to the running turn/.test(${smJs}?.textContent ?? '')`);
     ok(!(await ev(`document.querySelector('#stop').hidden`)), "steer (step 3): the agent's receipts show under the message (steering, then delivered), the turn still running");

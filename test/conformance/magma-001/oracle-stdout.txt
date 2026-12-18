@@ -1,0 +1,684 @@
+__CONF_BEGIN__ M001-eval-zz-c0-zero
+RngUPolElt true 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c0-one
+RngUPolElt true 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c0-generator
+RngUPolElt true 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c0-quadratic
+RngUPolElt true 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c0-integer
+RngIntElt 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c1-zero
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c1-one
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c1-generator
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c1-quadratic
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c1-integer
+RngIntElt 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c-1-zero
+RngUPolElt true -1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c-1-one
+RngUPolElt true -1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c-1-generator
+RngUPolElt true -1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c-1-quadratic
+RngUPolElt true -1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c-1-integer
+RngIntElt -1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c2-zero
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c2-one
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c2-generator
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c2-quadratic
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c2-integer
+RngIntElt 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c7-zero
+RngUPolElt true 7
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c7-one
+RngUPolElt true 7
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c7-generator
+RngUPolElt true 7
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c7-quadratic
+RngUPolElt true 7
+__CONF_END__
+__CONF_BEGIN__ M001-eval-zz-c7-integer
+RngIntElt 7
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c0-zero
+RngUPolElt true 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c0-one
+RngUPolElt true 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c0-generator
+RngUPolElt true 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c0-quadratic
+RngUPolElt true 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c0-integer
+FldRatElt 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c1-zero
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c1-one
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c1-generator
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c1-quadratic
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c1-integer
+FldRatElt 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c-1-zero
+RngUPolElt true -1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c-1-one
+RngUPolElt true -1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c-1-generator
+RngUPolElt true -1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c-1-quadratic
+RngUPolElt true -1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c-1-integer
+FldRatElt -1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c2-zero
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c2-one
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c2-generator
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c2-quadratic
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c2-integer
+FldRatElt 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c7-zero
+RngUPolElt true 7
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c7-one
+RngUPolElt true 7
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c7-generator
+RngUPolElt true 7
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c7-quadratic
+RngUPolElt true 7
+__CONF_END__
+__CONF_BEGIN__ M001-eval-qq-c7-integer
+FldRatElt 7
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c0-zero
+RngUPolElt true 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c0-one
+RngUPolElt true 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c0-generator
+RngUPolElt true 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c0-quadratic
+RngUPolElt true 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c0-integer
+FldFinElt 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c1-zero
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c1-one
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c1-generator
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c1-quadratic
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c1-integer
+FldFinElt 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c-1-zero
+RngUPolElt true 4
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c-1-one
+RngUPolElt true 4
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c-1-generator
+RngUPolElt true 4
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c-1-quadratic
+RngUPolElt true 4
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c-1-integer
+FldFinElt 4
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c2-zero
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c2-one
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c2-generator
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c2-quadratic
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c2-integer
+FldFinElt 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c7-zero
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c7-one
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c7-generator
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c7-quadratic
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f5-c7-integer
+FldFinElt 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c0-zero
+RngUPolElt true 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c0-one
+RngUPolElt true 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c0-generator
+RngUPolElt true 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c0-quadratic
+RngUPolElt true 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c0-integer
+FldFinElt 0
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c1-zero
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c1-one
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c1-generator
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c1-quadratic
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c1-integer
+FldFinElt 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c-1-zero
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c-1-one
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c-1-generator
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c-1-quadratic
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c-1-integer
+FldFinElt 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c2-zero
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c2-one
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c2-generator
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c2-quadratic
+RngUPolElt true 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c2-integer
+FldFinElt 2
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c7-zero
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c7-one
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c7-generator
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c7-quadratic
+RngUPolElt true 1
+__CONF_END__
+__CONF_BEGIN__ M001-eval-f9-c7-integer
+FldFinElt 1
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d2-e0
+0 1 [ 1, 1 ]
+[ 1, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d2-e1
+1 1 [ 1, 1, 1 ]
+[ 1, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d2-e2
+1 1 [ 1, 1, 1 ]
+[ 1, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d2-e3
+0 0 [ 0, 1 ]
+[ 0, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d2-e4
+1 1 [ 1, 1, 1 ]
+[ 1, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d2-e5
+1 1 [ 1, 1, 1 ]
+[ 1, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d2-e6
+0 1 [ 1, 1 ]
+[ 1, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d2-e7
+1 1 [ 1, 1, 1 ]
+[ 1, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d2-e8
+1 1 [ 1, 1, 1 ]
+[ 1, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d2-e9
+0 0 [ 0, 1 ]
+[ 0, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d3-e0
+1 1 [ 1, 1 ]
+[ 1, 1, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d3-e1
+1 1 [ 1, 0, 1, 1 ]
+[ 1, 0, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d3-e2
+0 1 [ 1, 1, 0, 1 ]
+[ 1, 1, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d3-e3
+0 1 [ 1, 1, 0, 1 ]
+[ 1, 1, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d3-e4
+0 1 [ 1, 1, 0, 1 ]
+[ 1, 1, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d3-e5
+0 1 [ 1, 1, 0, 1 ]
+[ 1, 1, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d3-e6
+1 1 [ 1, 0, 1, 1 ]
+[ 1, 0, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d3-e7
+0 0 [ 0, 1 ]
+[ 0, 0, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d3-e8
+0 1 [ 1, 1, 0, 1 ]
+[ 1, 1, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d3-e9
+1 1 [ 1, 0, 1, 1 ]
+[ 1, 0, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d4-e0
+0 1 [ 1, 1 ]
+[ 1, 0, 0, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d4-e1
+0 1 [ 1, 1, 0, 0, 1 ]
+[ 1, 1, 0, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d4-e2
+0 1 [ 1, 1, 0, 0, 1 ]
+[ 1, 1, 0, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d4-e3
+1 1 [ 1, 0, 0, 1, 1 ]
+[ 1, 0, 0, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d4-e4
+0 1 [ 1, 1, 0, 0, 1 ]
+[ 1, 1, 0, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d4-e5
+0 1 [ 1, 1, 1 ]
+[ 1, 0, 1, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d4-e6
+1 1 [ 1, 1, 1, 1, 1 ]
+[ 1, 1, 1, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d4-e7
+1 1 [ 1, 1, 1, 1, 1 ]
+[ 1, 1, 1, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d4-e8
+0 1 [ 1, 1, 0, 0, 1 ]
+[ 1, 1, 0, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p2-d4-e9
+1 1 [ 1, 0, 0, 1, 1 ]
+[ 1, 0, 0, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d2-e0
+2 1 [ 2, 1 ]
+[ 1, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d2-e1
+0 1 [ 1, 0, 1 ]
+[ 1, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d2-e2
+1 2 [ 2, 2, 1 ]
+[ 2, 2, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d2-e3
+1 2 [ 2, 2, 1 ]
+[ 2, 2, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d2-e4
+0 0 [ 0, 1 ]
+[ 0, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d2-e5
+0 1 [ 1, 0, 1 ]
+[ 1, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d2-e6
+0 1 [ 1, 0, 1 ]
+[ 1, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d2-e7
+1 2 [ 2, 2, 1 ]
+[ 2, 2, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d2-e8
+0 0 [ 0, 1 ]
+[ 0, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d2-e9
+1 2 [ 2, 2, 1 ]
+[ 2, 2, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d3-e0
+0 1 [ 2, 1 ]
+[ 2, 0, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d3-e1
+0 2 [ 1, 2, 0, 1 ]
+[ 1, 2, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d3-e2
+2 1 [ 2, 0, 1, 1 ]
+[ 2, 0, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d3-e3
+0 2 [ 1, 2, 0, 1 ]
+[ 1, 2, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d3-e4
+2 1 [ 2, 1, 1, 1 ]
+[ 2, 1, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d3-e5
+1 1 [ 2, 2, 2, 1 ]
+[ 2, 2, 2, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d3-e6
+2 1 [ 2, 1, 1, 1 ]
+[ 2, 1, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d3-e7
+2 1 [ 2, 0, 1, 1 ]
+[ 2, 0, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d3-e8
+1 2 [ 1, 0, 2, 1 ]
+[ 1, 0, 2, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p3-d3-e9
+0 2 [ 1, 2, 0, 1 ]
+[ 1, 2, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p5-d2-e0
+2 1 [ 4, 1 ]
+[ 1, 3, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p5-d2-e1
+3 4 [ 4, 2, 1 ]
+[ 4, 2, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p5-d2-e2
+1 2 [ 2, 4, 1 ]
+[ 2, 4, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p5-d2-e3
+1 2 [ 2, 4, 1 ]
+[ 2, 4, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p5-d2-e4
+4 1 [ 1, 1, 1 ]
+[ 1, 1, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p5-d2-e5
+1 2 [ 2, 4, 1 ]
+[ 2, 4, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p5-d2-e6
+1 4 [ 2, 1 ]
+[ 4, 4, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p5-d2-e7
+1 1 [ 1, 4, 1 ]
+[ 1, 4, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p5-d2-e8
+0 2 [ 2, 0, 1 ]
+[ 2, 0, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-ff-p5-d2-e9
+3 3 [ 3, 2, 1 ]
+[ 3, 2, 1 ]
+__CONF_END__
+__CONF_BEGIN__ M001-poly-zz-deriv0
+[ -1, 1 ]
+[ -1, 7, -7, 1 ]
+0
+512
+__CONF_END__
+__CONF_BEGIN__ M001-poly-zz-deriv1
+[ 1 ]
+[ 0, -4, 0, 4 ]
+64
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-zz-deriv2
+[ -1, 1 ]
+[ 16, -48, 12, 20 ]
+0
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-zz-deriv3
+[ 1 ]
+[ -156, 456, -420, 120 ]
+7424
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-zz-deriv4
+[ -1, 1 ]
+[ -120, 720, -1440, 840 ]
+0
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-zz-deriv5
+[ 1 ]
+[ -10320, 28800, -25200, 6720 ]
+188416
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-qq-deriv0
+[ -1, 1 ]
+[ -1, -3, 3, 1 ]
+0
+432
+__CONF_END__
+__CONF_BEGIN__ M001-poly-qq-deriv1
+[ 1 ]
+[ -7, 24, -21, 4 ]
+1072
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-qq-deriv2
+[ -1, 1 ]
+[ 10, -30, 0, 20 ]
+0
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-qq-deriv3
+[ 1 ]
+[ -84, 264, -300, 120 ]
+1792
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-qq-deriv4
+[ -1, 1 ]
+[ -1080, 3120, -2880, 840 ]
+0
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-qq-deriv5
+[ 1 ]
+[ -8520, 24480, -22680, 6720 ]
+118784
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-f5-deriv0
+[ 4, 1 ]
+[ 4, 4, 1, 1 ]
+0
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-f5-deriv1
+[ 1 ]
+[ 3, 4, 4, 4 ]
+2
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-f5-deriv2
+[ 4, 1 ]
+[ 1, 2, 2 ]
+0
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-f5-deriv3
+[ 1 ]
+[ 3, 2 ]
+1
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-f5-deriv4
+[ 4, 1 ]
+[]
+0
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-f5-deriv5
+[ 1 ]
+[]
+2
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-f9-deriv0
+[ 1, 1, 1 ]
+[ 2, 0, 0, 1 ]
+0
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-f9-deriv1
+[ 1 ]
+[ 1, 1, 0, 1 ]
+2
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-f9-deriv2
+[ 1, 1, 1 ]
+[ 1, 0, 0, 2 ]
+0
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-f9-deriv3
+[ 1 ]
+[]
+2
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-f9-deriv4
+[ 1, 1, 1 ]
+[]
+0
+0
+__CONF_END__
+__CONF_BEGIN__ M001-poly-f9-deriv5
+[ 1 ]
+[]
+1
+0
+__CONF_END__

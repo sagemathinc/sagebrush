@@ -1,5 +1,6 @@
 // "PDF for Gradescope": which cells make up each exercise of a notebook, and the outline the instructor saves in the
-// handout (`metadata.sagebrush.gradescope`), so that every student's PDF has the same pages as the template.
+// handout (`metadata.gradescope`, a key shared with CoCalc; Sagebrush's earlier `metadata.sagebrush.gradescope` is
+// still read), so that every student's PDF has the same pages as the template.
 //
 // An outline names each exercise's first cell and its page budget.  Without one, exercises are detected from
 // headings: a markdown cell whose first visible words are "Exercise 5.", "Question 2:", "Problem 3)" or "Part 1."
@@ -53,14 +54,24 @@ export function detect(cells: Cell[]): Exercise[] {
   return out;
 }
 
-/** The outline in a notebook's metadata, checked strictly; null if there is none; a reason if it's malformed. */
+// (the fields an outline and its exercises have; others, a later version's or another implementation's, are kept)
+const FIELDS = ["v", "paper", "exercises"], EXERCISE_FIELDS = ["id", "title", "cell", "pages"];
+const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+
+/** The stored outline as found: `metadata.gradescope` first, else Sagebrush's earlier `metadata.sagebrush.gradescope`. */
+function stored(metadata: unknown): unknown {
+  const m = metadata as { gradescope?: unknown; sagebrush?: { gradescope?: unknown } } | undefined;
+  return m?.gradescope !== undefined ? m.gradescope : m?.sagebrush?.gradescope;
+}
+
+/** The outline in a notebook's metadata, checked strictly (unknown fields ignored); null if there is none; a reason if
+ * it's malformed or of a version this code doesn't know. */
 export function readOutline(metadata: unknown): Outline | null | { error: string } {
-  const g = (metadata as { sagebrush?: { gradescope?: unknown } } | undefined)?.sagebrush?.gradescope;
+  const g = stored(metadata);
   if (g === undefined) return null;
   const bad = (why: string) => ({ error: `the notebook's Gradescope outline ${why}` });
   if (!g || typeof g !== "object" || Array.isArray(g)) return bad("isn't an object");
   const o = g as Record<string, unknown>;
-  if (Object.keys(o).some((k) => !["v", "paper", "exercises"].includes(k))) return bad("has an unknown field");
   if (o.v !== 1) return bad("has an unknown version");
   if (o.paper !== "letter" && o.paper !== "a4") return bad("names an unknown paper size");
   if (!Array.isArray(o.exercises) || o.exercises.length === 0 || o.exercises.length > LIMITS.exercises) return bad("has no exercises, or too many");
@@ -68,7 +79,6 @@ export function readOutline(metadata: unknown): Outline | null | { error: string
   for (const e of o.exercises as unknown[]) {
     if (!e || typeof e !== "object" || Array.isArray(e)) return bad("has an exercise that isn't an object");
     const x = e as Record<string, unknown>;
-    if (Object.keys(x).some((k) => !["id", "title", "cell", "pages"].includes(k))) return bad("has an exercise with an unknown field");
     if (typeof x.id !== "string" || !/^[a-z0-9-]{1,40}$/.test(x.id) || ids.has(x.id)) return bad("has a missing or repeated exercise id");
     if (typeof x.title !== "string" || !x.title.trim() || x.title.length > LIMITS.title) return bad(`has a bad title for ${x.id}`);
     if (typeof x.cell !== "string" || !x.cell || cellIds.has(x.cell)) return bad(`has a missing or repeated first cell for ${x.id}`);
@@ -79,13 +89,31 @@ export function readOutline(metadata: unknown): Outline | null | { error: string
   return { v: 1, paper: o.paper, exercises: (o.exercises as Exercise[]).map((e) => ({ id: e.id, title: e.title, cell: e.cell, pages: e.pages })) };
 }
 
-/** `metadata` with `outline` stored (or removed, for null), leaving everything else as it was. */
+/**
+ * `metadata` with `outline` stored at `metadata.gradescope` (or removed, for null), leaving everything else as it was.
+ * The earlier `metadata.sagebrush.gradescope` is removed (and `sagebrush`, if nothing else is left in it); unknown
+ * fields of the stored outline, and of each exercise (by its first cell, else its id), are kept.
+ */
 export function withOutline(metadata: Record<string, unknown> | undefined, outline: Outline | null): Record<string, unknown> {
   const md = { ...(metadata ?? {}) };
-  const sb = { ...((md.sagebrush as Record<string, unknown> | undefined) ?? {}) };
-  if (outline) sb.gradescope = outline;
-  else delete sb.gradescope;
-  md.sagebrush = sb;
+  const before = stored(md);
+  if (plain(md.sagebrush) && "gradescope" in md.sagebrush) {
+    const { gradescope: _earlier, ...rest } = md.sagebrush;
+    if (Object.keys(rest).length) md.sagebrush = rest;
+    else delete md.sagebrush;
+  }
+  if (!outline) {
+    delete md.gradescope;
+    return md;
+  }
+  const extra = (o: unknown, known: string[]) => (plain(o) ? Object.fromEntries(Object.entries(o).filter(([k]) => !known.includes(k))) : {});
+  // (an exercise's own extra fields follow its first cell, which stays with the question when headings are renumbered and
+  // the outline found again; else its id, but only an exercise whose first cell no exercise starts at now: a new exercise
+  // inserted above takes the next one's id, not its fields)
+  const olds = (plain(before) && Array.isArray(before.exercises) ? before.exercises : []).filter(plain);
+  const starts = new Set(outline.exercises.map((e) => e.cell));
+  const byCell = new Map(olds.map((e) => [e.cell, e])), byId = new Map(olds.filter((e) => !starts.has(e.cell as string)).map((e) => [e.id, e]));
+  md.gradescope = { ...extra(before, FIELDS), ...outline, exercises: outline.exercises.map((e) => ({ ...extra(byCell.get(e.cell) ?? byId.get(e.id), EXERCISE_FIELDS), ...e })) };
   return md;
 }
 

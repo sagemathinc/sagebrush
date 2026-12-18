@@ -316,7 +316,7 @@ let cur = 2; // (after the disconnect above)
 {
   // (the control: a transient failure read by an open leaves an attached page and its generation be)
   const t1 = await openAt("nbT", cur);
-  for (const q of ["throw=1", "reason=cocalc_unreachable"]) {
+  for (const q of ["throw=1", "reason=plan_unavailable"]) {
     await setSync(q);
     x = await dialEngine(sa, r1.rid, { nb: "nbU" });
     ok(x.status === 503, `H5: an open reading ${q} -> 503 (${x.status} ${x.error})`);
@@ -405,7 +405,7 @@ let cur = 2; // (after the disconnect above)
   for (const [q, status, what] of [
     ["state=off", 403, "sync off"], ["state=readonly", 403, "sync read-only"], ["state=registering", 403, "sync registering"],
     ["reason=plan_has_no_sync", 403, "a plan without sync"], ["reason=not_allowlisted", 403, "an account not allowed"],
-    ["reason=cocalc_unreachable", 503, "CoCalc unreachable"], ["throw=1", 503, "a failed status read"],
+    ["reason=plan_unavailable", 503, "the plan can't be checked now"], ["reason=cocalc_unreachable", 503, "core's older name for it, cocalc_unreachable"], ["throw=1", 503, "a failed status read"],
   ]) {
     await setSync(q);
     x = await dialEngine(sa, r1.rid, { nb: "nbQ" });
@@ -435,6 +435,10 @@ ok(x.status === 403 && x.error === "sync_unavailable", `H5: no sync binding (pro
 await site(`/__relay/__nosync?remote=${r1.rid}&on=0`);
 // (no binding fenced the generation too: an active read then clears the transition)
 {
+  // (the runner hears the new generation over its socket, after the refused open has answered: wait for it, as the
+  // durability rows do, before reading what came. Read at once, a cgen still in flight was missed here and then
+  // taken by the next openAt as its page-open, every later read one message off: #7863's CI at a0143de1)
+  await until(async () => p.got.some((t) => t.startsWith('{"relay":"cgen"')));
   const seen = [];
   while (p.got.length) seen.push(J(p.got.shift()));
   ok(seen.some((m) => m?.relay === "cgen" && m.cgen === cur + 1), `H5: no binding is definitive: cgen ${cur + 1} (${JSON.stringify(seen)})`);
@@ -459,10 +463,12 @@ await site("/__synccalls");
 await alarm(r1.rid);
 ok((await json(await site("/__synccalls"))).body.calls.length === 1, "H5: the alarm read sync once");
 ok((await engineState(r1.rid)).length === 1 && w1.leg.closed === null, "H5: a failed read leaves the engine page attached");
-await setSync("reason=cocalc_unreachable");
-await tick(r1.rid, syncEvery);
-await alarm(r1.rid);
-ok((await engineState(r1.rid)).length === 1, "H5: cocalc_unreachable leaves it attached too");
+for (const q of ["plan_unavailable", "cocalc_unreachable"]) {
+  await setSync("reason=" + q);
+  await tick(r1.rid, syncEvery);
+  await alarm(r1.rid);
+  ok((await engineState(r1.rid)).length === 1, `H5: ${q} leaves it attached too`);
+}
 // (not due yet: no read)
 await setSync("state=off");
 await tick(r1.rid, 1000);
@@ -497,6 +503,9 @@ await setSync("state=active&gen=9");
 const i2 = await dialEngine(sa, r1.rid, { nb: "nbB", cgen: cur });
 ok(i2.status === 409, `H5: an open that finds a new sync generation advances it first, so its cgen is stale -> 409 (${i2.status} ${i2.error})`);
 ok(await closedOr(i1.leg, 4412) && (await engineState(r1.rid)).length === 0, "H5: ... and the old generation's page ended");
+// (the generation that open advanced reaches the runner after its 409: waited for before the queue is cleared, so it
+// isn't left to arrive later and be taken by the next read as something else)
+ok(await until(async () => p.got.some((t) => { const m = J(t); return m?.relay === "cgen" && m.cgen === cur + 1; })), `H5: ... and the runner heard cgen ${cur + 1}`);
 while (p.got.length) p.got.shift();
 cur++;
 

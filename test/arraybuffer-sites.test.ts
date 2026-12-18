@@ -12,6 +12,9 @@ import { dirname, join } from "node:path";
 // two trees' records (scripts/records.mjs: the frozen base census and its
 // deltas ledger are retired, Dec 1 2026), and the controls the plan names, each
 // against a small fixture.
+// The checks over this whole tree are in arraybuffer-sites-tree.test.ts, apart
+// from these fixtures: its census holds about 1 GB, and V8 kept that much heap
+// for the fixtures after it (#6693).
 const ROOT = join(__dirname, "..", "..");
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const S = require(join(ROOT, "scripts/arraybuffer-sites.mjs"));
@@ -45,20 +48,10 @@ const one = (c: any, text: string) => {
   return rs[0];
 };
 
-test("the gate passes on this tree: every record classified, nothing stale", () => {
-  const g = G.gate(ROOT);
-  assert.deepEqual(g.problems.slice(0, 20), []);
-  // r5 5b: the inventory's counts, per class
-  const by: Record<string, number> = {};
-  for (const v of g.classes.values()) by[v.class] = (by[v.class] ?? 0) + 1;
-  for (const k of ["allocates", "view", "no-new-store", "delegating", "unproved-generated"]) assert.ok(by[k] > 0, k);
-  assert.equal(g.classes.size, g.cur.records.length);
-});
-
 // (train-16, r9, r10) the tracked tree only: each kind of reference into build/, built and not
 const GEN = "scripts/build-cli.mjs";
 const LM = "build/cli/lib-meta.gen.js";
-const GEN_INPUTS: { path: string; text: string }[] = ["scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/sandbox-env.mjs"].map((path) => ({ path, text: readFileSync(join(ROOT, path), "utf8") }));
+const GEN_INPUTS: { path: string; text: string }[] = ["scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/plotly-notices.mjs", "scripts/sandbox-env.mjs"].map((path) => ({ path, text: readFileSync(join(ROOT, path), "utf8") }));
 const GEN_FILES = Object.fromEntries(GEN_INPUTS.map((i) => [i.path, i.text]));
 const LIB_META = 'globalThis.__SAGEBRUSH_BUILD_ID__ = "b";\nglobalThis.__SAGEBRUSH_VERSION__ = "v";\nglobalThis.__SAGEBRUSH_NOTICES__ = [];\n';
 const FX_OPTS = JSON.parse(readFileSync(join(ROOT, "tsconfig.json"), "utf8")).compilerOptions;
@@ -268,7 +261,7 @@ test("train-16: a generated module is bound to its generator's whole input closu
     writeFileSync(join(dir, GEN), `import "./extra.mjs";\n${main}`);
     writeFileSync(join(dir, "scripts/extra.mjs"), 'import "./deeper.mjs";\n');
     const c = S.generatorClosure(dir, GEN);
-    assert.deepEqual(c.inputs.map((i: any) => i.path), ["scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/extra.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/sandbox-env.mjs"]);
+    assert.deepEqual(c.inputs.map((i: any) => i.path), ["scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/extra.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/plotly-notices.mjs", "scripts/sandbox-env.mjs"]);
     assert.deepEqual(c.missing, ["scripts/deeper.mjs"]);
     // an input that's a link into build/ is missing, never read
     mkdirSync(join(dir, "build"));
@@ -283,7 +276,7 @@ test("train-16: a generated module is bound to its generator's whole input closu
   // the gate: each way it fails, and the reviewed one passing
   const cur = (g: object) => ({ header: { generated: [{ path: LM, from: ["web/worker.ts"], generator: GEN, inputs: GEN_INPUTS.map((i) => i.path), generator_sha256: want, contract: null, ...g }] } });
   assert.deepEqual(G.generatedProblems(cur({})), []);
-  assert.match(G.generatedProblems(cur({ generator_sha256: "0".repeat(64) }))[0].detail, /its generator changed \(closure scripts\/build-cli\.mjs, scripts\/build-id\.mjs, scripts\/check-no-server-imports\.mjs, scripts\/lazy-lib\.mjs, scripts\/packages\.mjs, scripts\/sandbox-env\.mjs: sha256 0+, reviewed \w+\): review it and renew GENERATED/);
+  assert.match(G.generatedProblems(cur({ generator_sha256: "0".repeat(64) }))[0].detail, /its generator changed \(closure scripts\/build-cli\.mjs, scripts\/build-id\.mjs, scripts\/check-no-server-imports\.mjs, scripts\/lazy-lib\.mjs, scripts\/packages\.mjs, scripts\/plotly-notices\.mjs, scripts\/sandbox-env\.mjs: sha256 0+, reviewed \w+\): review it and renew GENERATED/);
   assert.match(G.generatedProblems(cur({ contract: "x" }))[0].detail, /breaks the contract \(x\)/);
   assert.match(G.generatedProblems(cur({ generator: null }))[0].detail, /with no reviewed generator/);
   assert.match(G.generatedProblems({ header: { generated: [{ path: "build/cli/other.gen.js", from: ["web/worker.ts"], generator: GEN, inputs: [], generator_sha256: want, contract: null }] } })[0].detail, /with no reviewed generator/);
@@ -442,13 +435,6 @@ test("section 3.1: a same-file producer change stales a sink; every non-constant
   assert.equal(ra.decl, rb.decl, "and so is its enclosing declaration");
   assert.notEqual(ra.producer, rb.producer, "the table's change stales its producer fingerprint");
   assert.equal(ra.fingerprint, "local-incomplete");
-  // over this tree: every non-constant sink says so, and is unproved-generated
-  const table = G.readTable(ROOT);
-  const cur = S.census(ROOT);
-  for (const r of cur.records.filter((x: any) => x.kind === "code-sink" && x.origin !== "constant")) {
-    assert.equal(r.fingerprint, "local-incomplete", r.key);
-    assert.equal(table.sites[r.key]?.class, "unproved-generated", r.key);
-  }
 });
 
 // section 1 (since Dec 1 2026): two trees' generated records compared, as CI does for a pull request and its base
@@ -487,14 +473,6 @@ test("section 1: an edited declaration whose name a twin shares still signs off 
   const two = (l: string) => `export function left(): any {\n  function helper(): any { return ${l}; }\n  return helper();\n}\nexport function right(): any {\n  function helper(): any { return new Uint8Array(4); }\n  return helper();\n}\n`;
   const base = recordOf(two("1")), head = recordOf(two("new Uint8Array(8)"));
   assert.ok(G.compareRecords(base, head)["arraybuffer:allocates"].some((x: string) => x.startsWith("src/runtime/probe.ts :: helper")), JSON.stringify(G.compareRecords(base, head)));
-});
-
-// the record of this tree: every record by its kind, and the derived entries the gate computes
-test("record(): this tree's records and derived entries, as the gate computes them", () => {
-  const r = G.record(ROOT);
-  const g = G.gate(ROOT);
-  assert.equal(Object.keys(r.records).length, g.cur.records.length);
-  assert.deepEqual(r.derived, g.derived);
 });
 
 test("section 4: pyparse's closure stays in pyparse/src; a dynamic edge leaves the group for its own record", () => {
@@ -824,11 +802,13 @@ test("E1.1: typescript-api is named only by the gates' scripts and their tests (
   // (test/local-gateway.test.ts: test-only static analysis with the pinned typescript-api, its L41 import-closure check;
   // scripts/test-blob-census.mjs: test-only too, the workspace blob stores' static census;
   // test/magma-malformed.test.ts: the same, the Magma parser's recursion audit;
+  // web/preview/test-preview.mjs: the same, the preview Worker's deploy configs (wrangler.jsonc as JSONC, and the R2
+  // bindings cloudflare.config.ts wires into defineConfig's worker.env), parsed to compare them with the deploy guide;
   // and, in the MS-RSL tree (CLOUD; this MIT file may not spell its path), the keys Worker's test-session-lookup-census.mjs
   // and test-signer-gate-census.mjs: test-only too, the signer gate's two static censuses (the one session lookup and its
   // kind sets; SignerGate's binding and its context's maker and sinks), which read every SQL statement and config whole
   // with the parser)
-  assert.deepEqual(out.filter((p) => !CLOUD.test(p)), ["scripts/arraybuffer-sites.mjs", "scripts/site-asset-budget.mjs", "scripts/test-blob-census.mjs", "scripts/test-line3-measure.mjs", "scripts/test-line3-size.mjs", "test/arraybuffer-sites.test.ts", "test/local-gateway.test.ts", "test/magma-malformed.test.ts"]);
+  assert.deepEqual(out.filter((p) => !CLOUD.test(p)), ["scripts/arraybuffer-sites.mjs", "scripts/site-asset-budget.mjs", "scripts/test-blob-census.mjs", "scripts/test-line3-measure.mjs", "scripts/test-line3-size.mjs", "test/arraybuffer-sites.test.ts", "test/local-gateway.test.ts", "test/magma-malformed.test.ts", "web/preview/test-preview.mjs"]);
   assert.deepEqual(out.filter((p) => CLOUD.test(p)).map((p) => p.split("/").slice(2).join("/")), ["keys/test-session-lookup-census.mjs", "keys/test-signer-gate-census.mjs"]);
   const pkg = JSON.parse(readFileSync(join(ROOT, "node_modules/typescript-api/package.json"), "utf8"));
   assert.equal(pkg.version, "5.9.3");

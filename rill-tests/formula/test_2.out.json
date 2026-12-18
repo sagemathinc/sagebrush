@@ -1,0 +1,295 @@
+{
+ "cases": [
+  {
+   "id": "mf-mtcars",
+   "status": 0,
+   "stderr": "",
+   "stdout": "               mpg    wt  hp cyl\nMazda RX4     21.0 2.620 110   6\nMazda RX4 Wag 21.0 2.875 110   6\nDatsun 710    22.8 2.320  93   4\n[1] \"data.frame\"\n[1] 32  4\n[1] \"mpg\" \"wt\"  \"hp\"  \"cyl\"\n[1] \"Mazda RX4\"     \"Mazda RX4 Wag\" \"Datsun 710\"   \nNULL\n"
+  },
+  {
+   "id": "mf-mtcars-terms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mpg ~ wt + hp + cyl\nattr(,\"variables\")\nlist(mpg, wt, hp, cyl)\nattr(,\"factors\")\n    wt hp cyl\nmpg  0  0   0\nwt   1  0   0\nhp   0  1   0\ncyl  0  0   1\nattr(,\"term.labels\")\n[1] \"wt\"  \"hp\"  \"cyl\"\nattr(,\"order\")\n[1] 1 1 1\nattr(,\"intercept\")\n[1] 1\nattr(,\"response\")\n[1] 1\nattr(,\".Environment\")\n<environment: R_GlobalEnv>\nattr(,\"predvars\")\nlist(mpg, wt, hp, cyl)\nattr(,\"dataClasses\")\n      mpg        wt        hp       cyl \n\"numeric\" \"numeric\" \"numeric\" \"numeric\" \n"
+  },
+  {
+   "id": "mf-na-omit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y x g\n1 1 2 a\n4 4 5 b\n2 3 \n2 3 \nattr(,\"class\")\n[1] \"omit\"\n[1] 1 4\n[1] a b\nLevels: a b\n[1] \"a\" \"b\"\n        y         x         g \n\"numeric\" \"numeric\"  \"factor\" \nlist(y, x, g)\n"
+  },
+  {
+   "id": "mf-na-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y s    b\n1 1 p TRUE\n2 3 4 \n2 3 4 \nattr(,\"class\")\n[1] \"omit\"\n"
+  },
+  {
+   "id": "mf-na-all",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] y x\n<0 rows> (or 0-length row.names)\n1 2 \n1 2 \nattr(,\"class\")\n[1] \"omit\"\n"
+  },
+  {
+   "id": "mf-na-actions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   y x\n1  1 1\n2 NA 2\n3  3 3\n  y x\n1 1 1\n3 3 3\n  y x\n1 1 1\n3 3 3\n2 \n2 \nattr(,\"class\")\n[1] \"exclude\"\n"
+  },
+  {
+   "id": "mf-row-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y x\na 1 1\nc 3 3\nb \n2 \nattr(,\"class\")\n[1] \"omit\"\n[1] \"a\" \"c\"\n"
+  },
+  {
+   "id": "mf-asis",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y I(x * 2) I(x^2)\n1 1        4      4\n4 4       10     25\n[1] \"y\"        \"I(x * 2)\" \"I(x^2)\"  \n[1] \"AsIs\"\n        y  I(x * 2)    I(x^2) \n\"numeric\" \"numeric\" \"numeric\" \n"
+  },
+  {
+   "id": "mf-data-classes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          y           g           o           s           b           i \n  \"numeric\"    \"factor\"   \"ordered\" \"character\"   \"logical\"   \"numeric\" \n"
+  },
+  {
+   "id": "mf-dot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y x g\n1 1 1 4\n3 3 3 6\n[1] \"y\" \"x\" \"g\"\n[1] \"y\" \"x\" \"g\"\n"
+  },
+  {
+   "id": "mf-globals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y x\n1 2 1\n2 4 2\n3 7 3\n  y x z\n1 1 1 7\n3 3 3 9\n"
+  },
+  {
+   "id": "mf-named-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y x\n1 1 1\n2 2 2\n3 3 3\n[1] \"a\" \"b\" \"c\"\n"
+  },
+  {
+   "id": "mf-intercept-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y\n1 1\n2 2\ndata frame with 0 columns and 2 rows\n"
+  },
+  {
+   "id": "mf-interaction-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"y\" \"x\" \"g\"\n[1] \"y\" \"x\" \"g\"\n"
+  },
+  {
+   "id": "mf-terms-object",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y x\n1 1 1\n3 3 3\n"
+  },
+  {
+   "id": "mf-positional",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y x\n1 1 1\n3 3 3\n  y x\n1 1 1\n3 3 3\n"
+  },
+  {
+   "id": "mf-object-not-found",
+   "status": 1,
+   "stderr": "Error in eval(predvars, data, env) : object 'z' not found\nCalls: model.frame -> model.frame.default -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mf-no-data-not-found",
+   "status": 1,
+   "stderr": "Error in eval(predvars, data, env) : object 'y' not found\nCalls: model.frame -> model.frame.default -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mf-null-data",
+   "status": 1,
+   "stderr": "Error in eval(predvars, data, env) : object 'y' not found\nCalls: model.frame -> model.frame.default -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mf-lengths-differ",
+   "status": 1,
+   "stderr": "Error in model.frame.default(y ~ z, d) : \n  variable lengths differ (found for 'z')\nCalls: model.frame -> model.frame.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mf-error-in-variable",
+   "status": 1,
+   "stderr": "Error in sum(s) : invalid 'type' (character) of argument\nCalls: model.frame -> model.frame.default -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mf-terms-error",
+   "status": 1,
+   "stderr": "Error in terms.formula(formula, data = data) : invalid power in formula\nCalls: model.frame -> model.frame.default -> terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "asis",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] \"AsIs\"\n[1] \"AsIs\"   \"factor\"\n[1] \"a\"\na \n1 \n[1] \"AsIs\"\n"
+  },
+  {
+   "id": "terms-data-dot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ x + g\nattr(,\"variables\")\nlist(y, x, g)\nattr(,\"factors\")\n  x g\ny 0 0\nx 1 0\ng 0 1\nattr(,\"term.labels\")\n[1] \"x\" \"g\"\nattr(,\"order\")\n[1] 1 1\nattr(,\"intercept\")\n[1] 1\nattr(,\"response\")\n[1] 1\nattr(,\".Environment\")\n<environment: R_GlobalEnv>\ny ~ (x + g)^2\ny ~ a - (x + g)\ny ~ a:(x + g)\ny ~ log(.)\n[1] \"log(.)\"\ny ~ x + g + (x + g)\ny ~ a + (x + g)\ny ~ (x + g)\ny ~ a * (x + g)\ny ~ x\n~y + x + g\n[1] \"x\" \"g\"\n[1] \"x\"\n"
+  },
+  {
+   "id": "terms-data-dot-one-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ a - x\ny ~ x^2\n"
+  },
+  {
+   "id": "terms-data-dot-no-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ a + .\n[1] \"a\"\nlist(y, a)\ny ~ .\ncharacter(0)\n"
+  },
+  {
+   "id": "na-action-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "p r \n1 3 \nattr(,\"class\")\n[1] \"omit\"\n"
+  },
+  {
+   "id": "terms-data-dot-then-calls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"      \"z\"      \"I(x^2)\"\n[1] \"x\"      \"z\"      \"log(w)\"\n"
+  },
+  {
+   "id": "terms-data-dot-duplicated-names",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ ., data = d) : \n  duplicated name 'x' in data frame using '.'\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mf-duplicated-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y x\n1 1 2\n2 2 3\n"
+  },
+  {
+   "id": "mf-na-action-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y  x\n1 1  2\n2 2 NA\n3 3  4\n"
+  },
+  {
+   "id": "asis-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n[1] \"AsIs\"\n"
+  },
+  {
+   "id": "mf-dup-names-dot",
+   "status": 1,
+   "stderr": "Error in terms.formula(formula, data = data) : \n  duplicated name 'x' in data frame using '.'\nCalls: model.frame -> model.frame.default -> terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-dup-names-no-dot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"\n  y x\n1 1 2\n2 2 3\n"
+  },
+  {
+   "id": "terms-dup-names-dot",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ ., data = d) : \n  duplicated name 'x' in data frame using '.'\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mf-variable-loop-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 5 6\n"
+  },
+  {
+   "id": "mf-variable-unrun-assignment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 5 6\n[1] 7 8 9\n"
+  },
+  {
+   "id": "mf-nested-assignment-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4 5\n"
+  },
+  {
+   "id": "mf-with-inside-variable",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7 8 9\n  (Intercept) I(with(list(x = 7:9), x))\n1           1                         7\n2           1                         8\n3           1                         9\nattr(,\"assign\")\n[1] 0 1\n"
+  },
+  {
+   "id": "mf-inside-with-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 5 6\n"
+  },
+  {
+   "id": "mf-formula-from-with-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7 8 9\n"
+  },
+  {
+   "id": "formula-with-null-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ x\ny ~ x\nattr(,\"variables\")\nlist(y, x)\nattr(,\"factors\")\n  x\ny 0\nx 1\nattr(,\"term.labels\")\n[1] \"x\"\nattr(,\"order\")\n[1] 1\nattr(,\"intercept\")\n[1] 1\nattr(,\"response\")\n[1] 1\nattr(,\".Environment\")\n<environment: R_GlobalEnv>\n"
+  },
+  {
+   "id": "mf-as-formula-from-with-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7 8 9\n"
+  },
+  {
+   "id": "mf-formula-text-from-with-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7 8 9\n"
+  },
+  {
+   "id": "mf-as-formula-quote-from-with-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) x\n1           1 7\n2           1 8\n3           1 9\nattr(,\"assign\")\n[1] 0 1\n"
+  },
+  {
+   "id": "formula-of-terms-in-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ x\n"
+  },
+  {
+   "id": "mf-in-with-null-variable-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7 8 9\n"
+  },
+  {
+   "id": "mm-in-with-null-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) I(x)\n1           1   10\n2           1   11\n3           1   12\nattr(,\"assign\")\n[1] 0 1\n"
+  }
+ ],
+ "file": "rill-tests/formula/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

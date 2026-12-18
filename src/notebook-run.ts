@@ -12,8 +12,8 @@
 // imports, data it reads) are there, as in `sagebrush notebook`.
 //
 // What --write writes, per code cell: its outputs as the notebook keeps them (board-run.ts collect: streams joined,
-// displays, under the same caps), its run time (metadata.sagebrush.ms) and its execution count (the order cells
-// finished in); a cell not run gets no outputs and no count.  Everything else in the file is written back as it was
+// displays, under the same caps), its run time (metadata.sagebrush.ms) and its position among code cells, even
+// for a cell not run (no outputs).  Everything else in the file is written back as it was
 // read.  The file is replaced whole (src/fs-write.ts), and only if it is still as it was read: a file changed while
 // the cells ran is left alone, and said.
 //
@@ -29,7 +29,7 @@ import { readFileSync, realpathSync } from "fs";
 import { basename, dirname, resolve } from "path";
 import { createHash, randomBytes } from "crypto";
 import { startInterpreter, runCells, type Mode } from "./reactive-session";
-import { collect, interactError, outputLine } from "./board-run";
+import { collect, interactError, reportText, summary } from "./board-run";
 import { oneLine, textLines } from "./terminal-text";
 import { writeReplacing } from "./fs-write";
 import { confinedPath, setConfine } from "./runtime/modules";
@@ -88,7 +88,12 @@ export interface CellReport {
 export function modeOf(metadata: any): Mode {
   const k = metadata?.kernelspec ?? {};
   const lang = `${k.name ?? ""} ${k.language ?? ""} ${metadata?.language_info?.name ?? ""}`;
-  return /magma/i.test(lang) ? "magma" : /matlab|octave/i.test(lang) ? "matlab" : /sage/i.test(lang) ? "sage" : "python";
+  // (R: by an exact signal only, nbformat.js isRKernel: the language R, or the kernel IRkernel's "ir" or Sagebrush's own
+  // "sagebrush-r"; a Python language wins;
+  // before Sage, whose test Sagebrush's own sagebrush-r would also pass)
+  const langs = [k.language, metadata?.language_info?.name].map((v) => (typeof v === "string" ? v.trim().toLowerCase() : ""));
+  const r = !langs.some((l) => /^python\d*$/.test(l)) && (langs.includes("r") || k.name === "ir" || k.name === "sagebrush-r");
+  return /magma/i.test(lang) ? "magma" : /matlab|octave/i.test(lang) ? "matlab" : r ? "r" : /sage/i.test(lang) ? "sage" : "python";
 }
 const joinText = (t: unknown) => (Array.isArray(t) ? t.join("") : typeof t === "string" ? t : "");
 
@@ -192,13 +197,12 @@ async function notebookRunInner(argv: string[], life: { held: boolean }): Promis
     let now: Buffer | null = null;
     try { now = readFileSync(at(file)); } catch {}
     if (!now || !now.equals(bytes)) { say(`${file} changed while its cells ran: not written`); return 1; }
-    const order = [...run.finished];
     for (const { key, index } of cells) {
       const c = nb.cells[index], r = run.reports.get(key)!;
       c.id = key;
       const ran = r.status === "ok" || r.status === "failed" || r.status === "timeout";
       c.outputs = ran ? run.outputs.get(key) ?? [] : [];
-      c.execution_count = ran && order.includes(key) ? order.indexOf(key) + 1 : null;
+      c.execution_count = r.n;
       const md = c.metadata && typeof c.metadata === "object" && !Array.isArray(c.metadata) ? c.metadata : {};
       const sb = md.sagebrush && typeof md.sagebrush === "object" && !Array.isArray(md.sagebrush) ? { ...md.sagebrush } : {};
       if (ran && r.ms !== undefined) sb.ms = r.ms;
@@ -225,7 +229,7 @@ async function notebookRunInner(argv: string[], life: { held: boolean }): Promis
     if (!list.length) w.write(`${oneLine(file)}: no code cells\n`);
     for (const r of list) {
       w.write(`${String(r.n).padStart(3)}  ${r.status.toUpperCase().padEnd(8)} (${oneLine(JSON.stringify(r.id))})${r.ms !== undefined ? `  ${r.ms} ms` : ""}\n`);
-      const body = r.status === "ok" ? [r.stdout, ...r.outputs.map(outputLine)].filter(Boolean).join("\n") : r.error ?? "";
+      const body = r.status === "ok" ? reportText(run.outputs.get(r.id) ?? [], r.outputs) : r.error ?? "";
       if (body.trim()) w.write(indent(cutLines(textLines(body.replace(/\n+$/, "")), 40)) + "\n");
     }
     const count = (s: Status) => list.filter((r) => r.status === s).length;
@@ -238,25 +242,23 @@ async function notebookRunInner(argv: string[], life: { held: boolean }): Promis
 }
 
 /** A notebook's code cells run as the reactive notebook runs them, in `dir`: each cell's report and outputs (as the
- * notebook keeps them), and the order cells finished in. */
+ * notebook keeps them). */
 export async function runNotebook(cells: { key: string; code: string }[], o: { mode: Mode; seed: string; timeout: number; dir: string; confine?: string[] }) {
   const reports = new Map<string, CellReport>(cells.map(({ key }, i) => [key, { n: i + 1, id: key, status: "not run" as Status, stdout: "", stderr: "", outputs: [] }]));
   const label = (k: string) => { const r = reports.get(k); return r ? `cell ${r.n}` : "a cell"; };
   const outputs = new Map<string, any[]>(), kept = { run: 0 };
-  const finished = new Set<string>();
-  if (!cells.length) return { reports, outputs, finished, dead: null as string | null, workerErr: [] as string[] };
+  if (!cells.length) return { reports, outputs, dead: null as string | null, workerErr: [] as string[] };
   const interp = await startInterpreter({ mode: o.mode, label, dir: o.dir, ...(o.confine ? { confine: o.confine } : {}) });
   try {
     const r = await runCells(interp, cells, {
       mode: o.mode, seedOf: (k) => hex(`${o.seed}:${k}`), timeoutMs: o.timeout * 1000, label, noun: "cell",
       onMessage: (k, m) => { let l = outputs.get(k); if (!l) outputs.set(k, (l = [])); collect(l, m, kept); },
     });
-    for (const k of r.reactive.times.keys()) finished.add(k);
     const dead = interp.dead();
     const late = r.reactive.graph.closure([...r.timedOut]);
     for (const { key } of cells) {
       const rep = reports.get(key)!, list = outputs.get(key) ?? [];
-      Object.assign(rep, summary(list));
+      Object.assign(rep, summary(list, false));
       const ms = r.reactive.times.get(key);
       if (ms !== undefined && r.reactive.outcome.has(key)) rep.ms = Math.round(ms);
       if (r.errors.has(key)) { rep.status = "error"; rep.error = r.errors.get(key); rep.stdout = rep.stderr = ""; rep.outputs = []; outputs.set(key, []); }
@@ -273,26 +275,10 @@ export async function runNotebook(cells: { key: string; code: string }[], o: { m
         outputs.set(key, []);
       }
     }
-    return { reports, outputs, finished, dead, workerErr: interp.err };
+    return { reports, outputs, dead, workerErr: interp.err };
   } finally {
     await interp.close();
   }
-}
-
-// stdout, stderr, and each display's text (or its kind and size)
-function summary(list: any[]): Pick<CellReport, "stdout" | "stderr" | "outputs"> {
-  let stdout = "", stderr = "";
-  const outputs: CellReport["outputs"] = [];
-  for (const o of list) {
-    if (o.output_type === "stream") (o.name === "stderr" ? (stderr += o.text) : (stdout += o.text));
-    else {
-      const d = o.data ?? {}, text = d["text/plain"] ?? d["text/markdown"] ?? d["text/latex"];
-      const other = Object.keys(d).find((t) => !t.startsWith("text/"));
-      if (other) outputs.push({ type: other, bytes: String(d[other]).length, ...(typeof text === "string" ? { text } : {}) });
-      else if (typeof text === "string") outputs.push({ type: d["text/plain"] !== undefined ? "text/plain" : Object.keys(d)[0], text });
-    }
-  }
-  return { stdout, stderr, outputs };
 }
 
 /**

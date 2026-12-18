@@ -28,7 +28,7 @@ except BaseException as e:
 t_import = time.perf_counter() - t0
 import pytest
 from mpmath import mp
-passed, failed, skipped, failures = 0, 0, 0, []
+passed, failed, skipped, failures, passed_tests = 0, 0, 0, [], []
 t1 = time.perf_counter()
 for fname in sorted(vars(mod)):
     f = getattr(mod, fname)
@@ -58,6 +58,7 @@ for fname in sorted(vars(mod)):
         try:
             f(**kw)
             passed += 1
+            passed_tests.append(fname)
         except pytest.Skipped:
             skipped += 1
         except BaseException as e:
@@ -69,4 +70,5 @@ for fname in sorted(vars(mod)):
             tb = traceback.format_exception(e)
             failures.append({"test": fname, "seed": seed, "error": ("%s: %s" % (type(e).__name__, e))[:300], "where": "".join(tb[-3:])[-400:]})
 print(json.dumps({"module": name, "passed": passed, "failed": failed, "skipped": skipped,
-                  "import_s": round(t_import, 3), "test_s": round(time.perf_counter() - t1, 3), "failures": failures}))
+                  "import_s": round(t_import, 3), "test_s": round(time.perf_counter() - t1, 3), "failures": failures,
+                  "passed_tests": sorted(set(passed_tests))}))

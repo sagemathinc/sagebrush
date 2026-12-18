@@ -325,6 +325,12 @@ impl Budget {
         self.phase.get()
     }
 
+    /// Whether no work limit was set (the default): the limit, not what is
+    /// left, which earlier debits lower.
+    pub fn work_unlimited(&self) -> bool {
+        self.limits.work == u64::MAX
+    }
+
     /// The work left, in limb operations.
     pub fn work_left(&self) -> u64 {
         self.work.get()

@@ -83,6 +83,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 1.666667\n"
+  },
+  {
+   "id": "cor-cov-matrix-errors-catchable",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n[1] 42\n[1] \"'x' must be numeric\"\n[1] \"is.numeric(x) || is.logical(x) is not TRUE\"\n[1] \"missing observations in cov/cor\"\n[1] \"missing observations in cov/cor\"\n"
   }
  ],
  "file": "rill-tests/stats/test_1.R",

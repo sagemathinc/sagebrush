@@ -25,5 +25,5 @@ with warnings.catch_warnings(record=True) as w:
     print(ax.get_xlim())
     ax.set_xlim(-1, 5)
     print(ax.get_xlim(), len(w))`]);
-  assert.equal(out, "(1.0, 10.0)\n(-1.0, 5.0) 0\n");
+  assert.equal(out, "(np.float64(1.0), np.float64(10.0))\n(np.float64(-1.0), np.float64(5.0)) 0\n");
 });

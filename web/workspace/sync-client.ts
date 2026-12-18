@@ -638,7 +638,7 @@ export class SyncClient {
         if (!st.ok) throw new Retry(st.retryAfter);
         const b = st.body as { available?: boolean; reason?: string; message?: unknown; state?: string; generation?: number; retry_after?: number };
         if (!b.available) {
-          if (b.reason === "cocalc_unreachable") throw new Retry(isNat(b.retry_after) ? b.retry_after : undefined);
+          if (b.reason === "plan_unavailable" || b.reason === "cocalc_unreachable") throw new Retry(isNat(b.retry_after) ? b.retry_after : undefined);
           return this.offWith(b.reason ?? "unavailable", typeof b.message === "string" ? b.message : undefined);
         }
         if (b.state === "off" || !isNat(b.generation) || b.generation < 1) return this.offWith("sync is off for this account");
@@ -2445,7 +2445,7 @@ export class SyncClient {
   /** (P0 #3) The network is back, or the page shown again: the connection's own wait ended at once (its timer due
    * now, here and in meta) and woken.  Its step is kept: a try that fails again goes on doubling from where it was,
    * so a server that is down isn't asked again at 1 s each time a tab is shown (sync-docs' RW-1); a welcome clears it
-   * (timerOk).  A timer the server set (retry_after: 429, 503, cocalc_unreachable) is kept: the server asked for that
+   * (timerOk).  A timer the server set (retry_after: 429, 503, plan_unavailable or cocalc_unreachable) is kept: the server asked for that
    * wait. */
   private async netBack() {
     if (this.stopped) return;

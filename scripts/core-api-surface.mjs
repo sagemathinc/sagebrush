@@ -19,7 +19,8 @@
 //                                                parent's (a stamp pull request, its merge commit checked out): it is
 //                                                exactly what --stamp makes from the parent's on this build, at the
 //                                                parent's level + 1 (CI recomputes the stamp rather than trusting the
-//                                                job that made it, as wasm-pins' "current" check does)
+//                                                job that made it, as wasm-pins' "current" check does); a master sync
+//                                                (core-api-stamp.mjs masterSync) carries master's stamp and passes
 //
 // Public modules: the library's and bundled packages' modules with no part
 // starting with "_", and public builtin modules; their non-underscore names;
@@ -50,13 +51,17 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { masterSync } from "./core-api-stamp.mjs";
 
 // (CORE_API_ROOT and CORE_API_GENERATED, a folder holding core-api-surface.json and src/pkgset.ts and a generated
 // surface's JSON in place of the built CLI's, are for the script's own tests: scripts/test-core-api-surface.mjs)
 const root = process.env.CORE_API_ROOT ?? join(dirname(fileURLToPath(import.meta.url)), "..");
 const FILE = join(root, "core-api-surface.json");
 const CHANGES = join(root, "core-api-changes.json");
-const LIMITS = { bytes: 2 * 1024 * 1024, entries: 50_000 };
+// (bytes 2 MiB -> 4 MiB, Dec 16: core-api-surface.json reached 2,035,084 B on master and the newest-head job wrote
+//  2,136,356 B, over the old 2 MiB cap, so every newest master commit failed core-api-surface and no Core API stamp
+//  landed after level 131.  The entry cap (50,000) is far from the 15,138 in use and stays)
+const LIMITS = { bytes: 4 * 1024 * 1024, entries: 50_000 };
 
 // The public module names (top-level and their public submodules are found by the introspection)
 function publicModules() {
@@ -437,7 +442,15 @@ export function merge(recorded, gen, newLevel, changes = []) {
     if (!r) added++;
     const e = { kind: g.kind, since };
     // (a kind change's parameters are new, at the new level, though the name keeps its own)
-    if (g.params !== undefined) e.params = mergeParams(where, r?.params, g.params, r || !prev ? since : newLevel);
+    let pSince = r || !prev ? since : newLevel;
+    // (a recorded name whose signature was opaque (or not recorded) and is explicit now: its parameters are newly
+    //  addressable (np.int64.conjugate(self=...) raises TypeError on an engine without them), so they get the new
+    //  level, not the name's own; else an older engine admits a package that uses them, Codex on #17301)
+    if (r && Array.isArray(g.params) && !Array.isArray(r.params)) {
+      pSince = newLevel;
+      added++;
+    }
+    if (g.params !== undefined) e.params = mergeParams(where, r?.params, g.params, pSince);
     if (g.members !== undefined) {
       e.members = {};
       for (const [n, gm] of Object.entries(g.members)) e.members[n] = mergeEntry(`${where}.${n}`, r?.members?.[n], gm);
@@ -530,6 +543,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
     if (parent === now) {
       console.log("core-api-surface.json: unchanged from the first parent (no stamp to verify)");
+      process.exit(0);
+    }
+    // (a track's master sync carries master's own record, verified when master's stamp merged: the same predicate as
+    //  core-api-stamp.mjs --pr-check, so the two checks agree; Codex #6215 r1, 1.  CI deepens the checkout first)
+    const git = (a) => execFileSync("git", ["-C", root, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    if (masterSync(git, process.env.CORE_API_MASTER_REF ?? "origin/master")) {
+      console.log("core-api-surface.json and src/pkgset.ts: master's at this merge's merge base (a master sync carries master's own stamp)");
       process.exit(0);
     }
     const base = JSON.parse(parent);

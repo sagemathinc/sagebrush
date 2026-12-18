@@ -107,6 +107,122 @@ def test_values_output_errors():
     assert out == "10\n", out
 
 
+def untagged_line(m):
+    # (a chunk's line as it would be without its tag: what WIRE_MAX bounds, the tag riding on top)
+    return len(json.dumps({k: v for k, v in m.items() if k not in ("exception", "result", "mark")})) + 1
+
+
+def test_capture_cuts_tagged_text_as_untagged():
+    # (tagged text is cut where the same text untagged is, so a gateway retains the same chunks as before tags;
+    #  astral characters, which escape to 12 bytes each, and a 4096-point evalue in the first chunk's tag)
+    import threading
+    from sagebrush import session as S
+
+    class Sender:
+        def __init__(self):
+            self.lock, self.dumps, self.sent = threading.RLock(), json.dumps, []
+
+        def send(self, msg, committed=None):
+            self.sent.append(msg)
+            if committed:
+                committed()
+
+    text = "Traceback (most recent call last):\n" + "\U0001F600" * 1045990 + "x" * 70000 + "\n"
+    cuts = []
+    for tag in (None, {"exception": {"ename": "ValueError", "evalue": "\U0001F600" * 4096}, "mark": 1,
+                       "rest": {"exception": {"ename": "", "evalue": ""}, "mark": 1}}):
+        s = Sender()
+        c = S._Capture(s, "r")
+        c.write(text, "stderr", tag)
+        c.flush()
+        assert "".join(m["out"] for m in s.sent) == text
+        cuts.append([len(m["out"]) for m in s.sent])
+        if tag:
+            assert s.sent[0]["exception"]["evalue"] == "\U0001F600" * 4096 and all(m["exception"]["evalue"] == "" for m in s.sent[1:])
+    assert cuts[0] == cuts[1], (len(cuts[0]), len(cuts[1]))
+
+
+def test_error_and_value_marked():
+    # (the run's error and its value are said apart, as src/notebook-session.ts's tagged: each chunk of a traceback
+    #  carries exception {ename, evalue} and one mark; a value's text carries result and its own mark; printed text,
+    #  display() and show() carry nothing, so the page saves Jupyter's error, execute_result and streams)
+    k = kernel()
+
+    def msgs(rid):
+        with k.cv:
+            return [m for m in k.msgs if m.get("id") == rid and ("stream" in m or "display" in m)]
+
+    k.run("print('p')\n6 * 7")
+    ms = msgs("r%d" % k.n)
+    assert [(m["out"], m.get("result"), "exception" in m) for m in ms] == [("p\n", None, False), ("42\n", True, False)], ms
+    first = ms[1]["mark"]
+    k.run("6 * 7")
+    ms = msgs("r%d" % k.n)
+    assert ms[0].get("result") is True and ms[0]["mark"] > first, ms  # (two values in a row: two outputs)
+    _, err, _, done = k.run("raise ValueError('bad')")
+    ms = msgs("r%d" % k.n)
+    assert ms and all(m["stream"] == "stderr" and m["exception"] == {"ename": "ValueError", "evalue": "bad"} for m in ms), ms
+    assert len({m["mark"] for m in ms}) == 1 and "ValueError: bad" in err and done.get("ename") == "ValueError", (ms, done)
+    # (a long one: every chunk tagged, the same mark, each line within the wire's bound; the evalue, clipped, in the
+    #  first chunk only, the rest say "", so the retained events carry no copies of it)
+    k.run("raise ValueError('x' * 200000)")
+    ms = msgs("r%d" % k.n)
+    assert len(ms) > 2 and len({m["mark"] for m in ms}) == 1, len(ms)
+    assert ms[0]["exception"] == {"ename": "ValueError", "evalue": "x" * 4096}, ms[0]["exception"]
+    assert all(m["exception"] == {"ename": "", "evalue": ""} for m in ms[1:])  # (ename and evalue in the first only)
+    assert max(untagged_line(m) for m in ms) <= 64 * 1024, max(untagged_line(m) for m in ms)  # (cut as untagged)
+    k.run("raise ValueError('\\U0001F600' * 4096)")  # (the clip counts code points: all 4096, none cut in two)
+    ms = msgs("r%d" % k.n)
+    assert ms[0]["exception"]["evalue"] == "\U0001F600" * 4096 and max(untagged_line(m) for m in ms) <= 64 * 1024
+    # (an error whose str() raises: traceback's own text for it, str() run once, as the traceback shows it)
+    k.run("calls = []\nclass E(Exception):\n    def __str__(self):\n        calls.append(1)\n        raise RuntimeError\nraise E()")
+    ms = msgs("r%d" % k.n)
+    assert ms and ms[0]["exception"] == {"ename": "E", "evalue": "<exception str() failed>"}, ms
+    out, _, _, _ = k.run("len(calls)")
+    assert out == "1\n", out
+    k.run("calls = []\nclass Counted(Exception):\n    def __str__(self):\n        calls.append(None)\n        return str(len(calls))\nraise Counted()")
+    ms = msgs("r%d" % k.n)
+    assert ms[0]["exception"] == {"ename": "Counted", "evalue": "1"} and "Counted: 1" in "".join(m["out"] for m in ms), ms[0]
+    out, _, _, _ = k.run("len(calls)")
+    assert out == "1\n", out  # (its __str__ ran once: for the traceback and the evalue both)
+    # (one whose str() raises SystemExit: the kernel survives, as before)
+    _, err, _, done = k.run("class Bad(Exception):\n    def __str__(self):\n        raise SystemExit(7)\nraise Bad()")
+    assert done.get("ename") == "Bad" and "Bad" in err, (err, done)
+    out, _, _, done = k.run("42")
+    assert out == "42\n" and "error" not in done, (out, done)
+    # (a KeyboardInterrupt raised, as a Stop's: the run's error, its str() its evalue, the text as before)
+    _, err, _, done = k.run("raise KeyboardInterrupt('manual')")
+    ms = msgs("r%d" % k.n)
+    assert [m.get("exception") for m in ms] == [{"ename": "KeyboardInterrupt", "evalue": "manual"}], ms
+    assert err == "KeyboardInterrupt: the computation was interrupted\n" and done.get("ename") == "KeyboardInterrupt", (err, done)
+    # (a reactive cell's renamed `_` names: as written in ename and evalue, as the traceback shows them)
+    k.run("_nope_q + 1", mangle="c9")
+    ms = msgs("r%d" % k.n)
+    assert ms[0]["exception"] == {"ename": "NameError", "evalue": "name '_nope_q' is not defined"}, ms[0]
+    k.run("class _Oops(Exception):\n    pass\nraise _Oops('x')", mangle="c9")
+    ms = msgs("r%d" % k.n)
+    assert ms[0]["exception"] == {"ename": "_Oops", "evalue": "x"} and "_cell_" not in "".join(m["out"] for m in ms), ms[0]
+    # (only this run's own renamed names: text that merely looks like one, mangled or not, is kept as written)
+    for mangle in (None, "c9"):
+        k.run("raise ValueError('_cell_demo_name')", **({"mangle": mangle} if mangle else {}))
+        ms = msgs("r%d" % k.n)
+        assert ms[0]["exception"] == {"ename": "ValueError", "evalue": "_cell_demo_name"}, (mangle, ms[0])
+        k.run("raise type('_cell_demo_error', (Exception,), {})('literal')", **({"mangle": mangle} if mangle else {}))
+        ms = msgs("r%d" % k.n)
+        assert ms[0]["exception"] == {"ename": "_cell_demo_error", "evalue": "literal"}, (mangle, ms[0])
+    # (a KeyboardInterrupt's subclass: its own name, as Jupyter's ename; done still says KeyboardInterrupt, a Stop's)
+    _, _, _, done = k.run("class Cancelled(KeyboardInterrupt):\n    pass\nraise Cancelled('manual')")
+    ms = msgs("r%d" % k.n)
+    assert ms[0]["exception"] == {"ename": "Cancelled", "evalue": "manual"} and done.get("ename") == "KeyboardInterrupt", (ms, done)
+    # (a rich value: its display says result; display() and a value's show() don't)
+    k.run("class R:\n    def _repr_html_(self):\n        return '<b>r</b>'\ndisplay(R())\nR()")
+    ms = msgs("r%d" % k.n)
+    assert [("display" in m, m.get("result")) for m in ms] == [(True, None), (True, True)], ms
+    k.run("shown = __pyjs_display__(R())")  # (show()'s path; a statement, so no value of its own)
+    ms = msgs("r%d" % k.n)
+    assert [("display" in m, m.get("result")) for m in ms] == [(True, None)], ms
+
+
 def test_sage_mode():
     k = kernel()
     out, err, _, done = k.run("2^10", mode="sage")
