@@ -1,0 +1,73 @@
+# scatter's color= and edgecolors= as color sequences: the rows of #18009 (from #7081's test program,
+# test/mpl_scatter_color_sequences.py on branch lane/fix-4050) Sagebrush read differently from Matplotlib 3.11.1:
+# (color, alpha) pairs as the entries of a sequence refused, a UserList of colors, the edges of points left out.
+# test/mpl-scatter-seq-rows.test.ts reads the output.
+import collections
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+nan = float("nan")
+
+
+def rows(a):
+    return [[round(float(v), 6) for v in r] for r in np.asarray(a).tolist()]
+
+
+def tried(label, f):
+    try:
+        print(label, f())
+    except Exception as e:
+        print(label, type(e).__name__)
+
+
+def said(label, f):
+    try:
+        print(label, f())
+    except Exception as e:
+        print(label, type(e).__name__, e)
+
+
+fig, ax = plt.subplots()
+# from #7081 (test/mpl_scatter_color_sequences.py row 'color alpha pairs')
+tried("color alpha pairs", lambda: ax.scatter([1, 2], [1, 2], color=[("r", .2), ("b", .7)]))
+# from #7081 (test/mpl_scatter_color_sequences.py row 'edge alpha pairs')
+tried("edge alpha pairs", lambda: ax.scatter([1, 2], [1, 2], edgecolors=[("r", .2), ("b", .7)]))
+# from #7081 (test/mpl_scatter_color_sequences.py rows 'color alpha pairs' and 'edge alpha pairs'): the error's text,
+# and the pairs not one per point, or under a marker of lines, which Matplotlib accepts
+said("color alpha pairs, message", lambda: ax.scatter([1, 2], [1, 2], color=[("r", .2), ("b", .7)]))
+said("edge alpha pairs, message", lambda: ax.scatter([1, 2], [1, 2], edgecolors=[("r", .2), ("b", .7)]))
+said("edge alpha pairs, mapped", lambda: ax.scatter([1, 2], [1, 2], c=[1, 2], edgecolors=(("r", .2), ("b", .7))))
+said("edge alpha pairs, three points", lambda: rows(ax.scatter([1, 2, 3], [1, 2, 3], edgecolors=[("r", .2), ("b", .7)])
+                                                   .get_edgecolors()))
+said("color alpha pairs, marker x", lambda: rows(ax.scatter([1, 2], [1, 2], color=[("r", .2), ("b", .7)], marker="x")
+                                                .get_facecolors()))
+fig, ax = plt.subplots()
+# from #7081 (test/mpl_scatter_color_sequences.py row 'every point left out')
+m = ax.scatter([1, 2], [1, 2], c=[nan, nan], edgecolors=["r", "b"])
+fig.canvas.draw()
+print("every point left out", rows(m.get_edgecolors()))
+# from #7081 (test/mpl_scatter_color_sequences.py row 'every point left out'): its faces
+print("every point left out, faces", rows(m.get_facecolors()))
+# from #7081 (test/mpl_scatter_color_sequences.py row 'every point left out'): one point of two left out, every one
+# under an alpha, and edges as RGB rows, which stay as given; three or four points, whose edges Matplotlib unmasks;
+# a position left out, plotnonfinite
+for label, kw in (("one of two", dict(c=[1, nan], edgecolors=["r", "b"])),
+                  ("alpha", dict(c=[nan, nan], edgecolors=("r", "b"), alpha=.5)),
+                  ("rgb rows", dict(c=[nan, nan], edgecolors=[(1, 0, 0), (0, 0, 1)])),
+                  ("three of three", dict(c=[nan, nan, nan], edgecolors=["r", "g", "b"])),
+                  ("one of four", dict(c=[1, nan, 3, 4], edgecolors=["r", "g", "b", "y"])),
+                  ("one of five", dict(c=[1, nan, 3, 4, 5], edgecolors=["r", "g", "b", "y", "m"])),
+                  ("position, two", dict(x=[nan, 2], c=[1, 2], edgecolors=["r", "b"])),
+                  ("plotnonfinite", dict(c=[1, nan], edgecolors=["r", "b"], plotnonfinite=True)),
+                  ("plotnonfinite, position", dict(x=[nan, 2], c=[1, nan], edgecolors=["r", "b"], plotnonfinite=True)),
+                  ("string array", dict(c=[nan, 1], edgecolors=np.array(["r", "b"])))):
+    fig, ax = plt.subplots()
+    x = kw.pop("x", list(range(1, len(kw["c"]) + 1)))
+    m = ax.scatter(x, list(range(1, len(x) + 1)), **kw)
+    fig.canvas.draw()
+    print("points left out,", label, rows(m.get_edgecolors()))
+fig, ax = plt.subplots()
+# from #7081 (test/mpl_scatter_color_sequences.py row 'UserList color')
+print("UserList color", rows(ax.scatter([1, 2], [1, 2], color=collections.UserList(["r", "b"])).get_facecolors()))

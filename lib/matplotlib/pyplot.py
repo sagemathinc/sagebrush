@@ -2971,6 +2971,18 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
                            [False] * max(0, len(vals0) - len(xy)), dtype=bool)[:len(vals0)]
         if sz is not None and not plotnonfinite:
             dropped |= np.array([not math.isfinite(float(v)) for v in sz], dtype=bool)
+    # (edge names one per point on mapped faces: matplotlib's _combine_masks masks those of the points left out, and
+    # unmasks them again for 3 or 4 points, as if one RGB(A) color)
+    out_edges = None
+    if mapped is not None and edge_now is not None and len(vals0) == len(xy) not in (3, 4) and (
+            isinstance(edgecolors, (list, tuple)) and any(isinstance(v, str) for v in edgecolors)
+            or _string_array(edgecolors) and np.ndim(edgecolors) == 1) and len(edgecolors) == len(xy):
+        # (a position or size not finite masks them under plotnonfinite too, a value only without it)
+        out_edges = np.array([not (math.isfinite(float(x)) and math.isfinite(float(y))) for x, y in xy], dtype=bool)
+        if sz is not None:
+            out_edges |= np.array([not math.isfinite(float(v)) for v in sz], dtype=bool)
+        if not plotnonfinite:
+            out_edges |= ~np.isfinite(vals0)
 
     def face():
         if mapped is not None:
@@ -3003,6 +3015,11 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
         if edge_clear and len(rows):
             # (an edge kept transparent under an alpha: a 'none' pair's, a 'none' in a list not one per point)
             rows[np.array([edge_clear[i % len(edge_clear)] for i in range(len(rows))], dtype=bool), 3] = 0.0
+        if out_edges is not None and len(rows) == len(out_edges):
+            # (the edges of points left out: rows of transparent black, which an alpha paints)
+            rows[out_edges, :3] = 0.0
+            if alpha_now("mapped") is None:
+                rows[out_edges, 3] = 0.0
         return rows
 
     def on_draw():
@@ -4234,6 +4251,9 @@ class Axes:
             for k in ("facecolor", "facecolors", "edgecolor"):
                 if k in kw:
                     kw[k] = from_data(kw[k])
+        from collections import UserList
+        if isinstance(color, UserList):
+            color = list(color)  # (a UserList of colors read as the list it holds, as matplotlib's to_rgba_array)
         facecolors = kw.pop("facecolor", kw.pop("facecolors", None))
         given_edgecolors = edgecolors if edgecolors is not None else kw.get("edgecolor")
         edgecolors = kw.pop("edgecolor", edgecolors)
@@ -4306,6 +4326,11 @@ class Axes:
             edgecolors = "face"
         if isinstance(edgecolors, str) and edgecolors.lower() in ("face", "none"):
             edgecolors = edgecolors.lower()
+        if isinstance(edgecolors, (list, tuple)) and n and len(edgecolors) == n and all(
+                isinstance(v, tuple) and len(v) == 2 and isinstance(v[0], str) for v in edgecolors):
+            # (edges (or color=) of one (name, alpha) pair per point: matplotlib's _combine_masks makes them an n x 2
+            # array of strings, whose rows its to_rgba_array refuses)
+            raise ValueError("RGBA sequence should have length 3 or 4")
         if marker == ",":  # (as matplotlib's scatter: a square, with its warning)
             import warnings
             warnings.warn("The pixel maker ',' is not supported on scatter(); using a finite-sized square instead, which is "
