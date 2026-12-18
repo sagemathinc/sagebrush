@@ -6935,7 +6935,7 @@ def solve(f, *args, **kw):
         sage: solve(a*x^2 + x - 1 == 0, x)  # sagebrush only
         [x == -1/2*sqrt(4*a + 1)/a - 1/2/a if a != 0, x == 1/2*sqrt(4*a + 1)/a - 1/2/a if a != 0, x == 1 if a == 0]
         sage: solve(sqrt(x) == -1, x), solve(a*x == 1, x)  # sagebrush only
-        ([], [x == 1/a if a != 0])
+        ([], [x == (1/a) if a != 0])
         sage: solve(sqrt(x) == x - 2, x)  # sagebrush only
         [x == 4]
         sage: solve([x^2 + y^2 == 1, y == x], x, y)  # sagebrush only
