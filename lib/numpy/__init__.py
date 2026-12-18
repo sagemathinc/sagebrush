@@ -2602,17 +2602,12 @@ def _default_admit(name, args, dt):
     """_default_operands' operands admitted to the loop of dtype dt (_admit, same_kind casting) as (array, dtype)
     pairs; a Python int going to a float or complex loop converted as float() or complex() converts it, never
     through int64, so one past 2**53 is the float nearest it and one past float64's range float()'s OverflowError,
-    as NumPy's; a finite one past float32's range going to a float32 loop NumPy's overflow in cast, under np.errstate
-    (#14703, #14704)"""
+    as NumPy's; a finite one past float32's range going to a float32 loop NumPy's overflow in cast, under np.errstate,
+    which _admit's cast reports, once (#14674) (#14703, #14704)"""
     if dt.kind in "fc":
         conv = _builtins.float if dt.kind == "f" else _builtins.complex
         args = tuple(conv(x) if type(x) is _builtins.int else x for x in args)
-    pairs = ufunc(name, 2)._admit(args, [dt, dt], "same_kind")
-    if dt == _dtype_of("float32"):
-        _fp_report("cast", over=_builtins.any(type(x) is _builtins.float and _math.isfinite(x)
-                                              and _math.isinf(_builtins.float(asarray(a).astype(dt)))
-                                              for x, (a, _) in zip(args, pairs)))
-    return pairs
+    return ufunc(name, 2)._admit(args, [dt, dt], "same_kind")
 
 
 def float_power(x, y):
