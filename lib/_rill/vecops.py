@@ -158,16 +158,21 @@ def _range_recursive(call, args):
     'recursive'" in .rangeNum, whatever its value. A recursive = NULL is dropped first unless it is the first of
     the arguments other than na.rm and finite (use.names counts): range(3:4, recursive = NULL) is 3 4,
     range(na.rm = TRUE, recursive = NULL, 3:4) the error. The method is that first argument's, recursive's own
-    value included: an unordered factor keeps Summary.factor's error (factor_summaries); a Date, a difftime, an
-    ordered factor, a data frame or any other classed value first is refused (R's text or frames differ), as is
-    a factor elsewhere. The arguments, NULL recursive = dropped."""
+    value included: a factor first keeps Summary.factor's or Summary.ordered's error (factor_summaries); a Date, a
+    difftime, a data frame or any other classed value first is refused (R's text or frames differ). The arguments, NULL recursive = dropped."""
     from .factors import is_factor
     if not any(name == "recursive" for name, _ in args):
         return args
     head = [v for name, v in args if name not in ("na.rm", "finite")]
-    if head and is_factor(head[0]) and not has_class(head[0], "ordered"):
-        # (an unordered factor first is Summary.factor's error, recursive = NULL kept in its call:
-        # Summary.factor(1L, recursive = NULL, na.rm = FALSE))
+    rec = [v for name, v in args if name == "recursive"]
+    if head and has_class(head[0], "ordered") and any(is_factor(v) for v in rec):
+        # (an ordered factor's recursive = another factor: Summary.ordered passes the check and range.default
+        # meets the repeated argument, with Summary.ordered -> do.call frames Rill doesn't write: refused)
+        raise NotSupported("range() of an ordered factor with a factor as recursive =")
+    if head and is_factor(head[0]):
+        # (a factor first is Summary.factor's or Summary.ordered's, recursive = included as given, NULL too:
+        # Summary.factor(1L, recursive = NULL, na.rm = FALSE); an ordered factor's is the "same level sets"
+        # error; factor_summaries writes both)
         return args
     out, k = [], 0
     for name, v in args:
@@ -182,9 +187,8 @@ def _range_recursive(call, args):
         return out
     firsts = [v for name, v in out if name not in ("na.rm", "finite")]
     first = firsts[0]
-    if (isinstance(first, (RVector, RList)) and first.attrs and "class" in first.attrs) or \
-            any(is_factor(v) for v in firsts[1:]):
-        raise NotSupported("range() with recursive = and a classed value")
+    if isinstance(first, (RVector, RList)) and first.attrs and "class" in first.attrs:
+        raise NotSupported("range() with recursive = and a classed value first")
     from .parse import parse
     err = RError("repeated formal argument 'recursive'", parse("c(..., recursive = TRUE)")[0])
     err.frames = ["range", ".rangeNum"]

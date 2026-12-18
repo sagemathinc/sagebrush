@@ -27,3 +27,10 @@ f(range(na.rm = TRUE, recursive = NULL, 3:4)); f(range(finite = TRUE, recursive 
 range(recursive = TRUE, as.Date(4))
 #-- range-factor-keeps-recursive-null-in-its-call
 range(factor("a"), recursive = NULL)
+#-- range-recursive-with-factors
+# (#18758 final review: a factor first keeps its method's error, recursive = NULL included; a factor after a
+# plain first value is the plain repeated argument)
+f <- function(e) tryCatch(e, error = function(c) cat(conditionMessage(c), "\n"))
+f(range(ordered(c("a", "b")), recursive = NULL)); f(range(ordered(c("a", "b")), recursive = TRUE))
+f(range(3:4, factor("a"), recursive = TRUE))
+range(recursive = TRUE, factor("a"))

@@ -41,6 +41,12 @@
    "status": 1,
    "stderr": "Error in Summary.factor(1L, recursive = NULL, na.rm = FALSE) : \n  ‘range’ not meaningful for factors\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "range-recursive-with-factors",
+   "status": 1,
+   "stderr": "Error in c(..., recursive = TRUE) : repeated formal argument 'recursive'\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stdout": "'range' is only meaningful for ordered factors if all arguments have the same level sets \n'range' is only meaningful for ordered factors if all arguments have the same level sets \nrepeated formal argument 'recursive' \n"
   }
  ],
  "file": "rill-tests/vec/test_10.R",
