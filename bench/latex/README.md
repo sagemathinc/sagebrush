@@ -129,18 +129,27 @@ A corpus entry's forms (`run.mjs`, `source()`):
 
 ## The scoreboard
 
-`scoreboard.mjs` scores the preview on a larger corpus (`corpus-large.json`: 100 arXiv papers across ten fields whose license allows redistribution, and 9 beamer talks; `corpus-build.mjs` makes it, `LICENSES.md` lists each one). Each document is typeset once by TeX Live and previewed once by the CLI, then scored:
+`scoreboard.mjs` scores the preview on the redistributable papers and beamer talks in `corpus-large.json`. `LICENSES.md` lists each source and license. Each document is typeset once by TeX Live and previewed once by the CLI, then scored:
 
 - **renders**: the CLI's preview came out, with no crash and within its time limit;
 - **text**: the PDF's words against the preview's, Dice (as above);
 - **struct**: headings, displays (environments, `\[`, `$$`), captions, list items and beamer frames, counted in the source and in the preview;
 - **visual**: TikZ pictures and included graphics (the CLI shows an image file as a placeholder, counted as present and reported apart).
 
-Source counts read the commands as written, so a heading made by a macro of the document's own (`\\newcommand{\\mysection}[1]{\\section{#1}}`) isn't counted in the source; that is a limit of the counting, not of the preview. Each cached archive is checked against its pinned sha256 first and unpacked fresh for scoring (the cache's extracted folder isn't used), `check --json` counts only as a clean run with a problems list (anything else is a recorded check failure), and a TeX run that times out or makes no fresh PDF leaves the document out of the rates. A document passes with all four (text >= 0.85, struct >= 0.9, visual >= 0.8). `clusters.md` groups the failures by check's problems and by the parts below their bar; `clusters-by-slice.md` sorts them by owner. Run it on a spot VM (`--jobs 10` on 16 cores takes about 4 minutes), not on a shared host:
+Source counts read the commands as written, so a heading made by a macro of the document's own (`\newcommand{\mysection}[1]{\section{#1}}`) isn't counted in the source; that is a limit of the counting, not of the preview. Each cached archive is checked against its pinned sha256 first and unpacked fresh for scoring (the cache's extracted folder isn't used), `check --json` counts only with a problems list (exit 0, or exit 1 with `ok: false` and the problems that made it so; anything else is a recorded check failure), and a TeX run that times out or makes no fresh PDF leaves the document out of the rates. Text leaves out KaTeX's MathML copy of each formula (the TeX source is in its annotation) and the source a red KaTeX error shows, so a formula that isn't drawn counts as missing text; *math* (formulas drawn of those in the preview) and *red* (the errors) are reported beside it, not part of the pass. A document passes with all four (text >= 0.85, struct >= 0.9, visual >= 0.8). `clusters.md` groups the failures by check's problems and by the parts below their bar; `clusters-by-slice.md` sorts them by owner. Run the scoreboard on a spot VM. Restore both sets of pinned archives first. The builders check each SHA-256 and main file in `corpus-cache/arxiv`.
 
 ```sh
-node bench/latex/corpus-build.mjs --from 2026-10-05 --until 2026-10-09   # the arXiv part, into corpus-cache/arxiv
-node bench/latex/scoreboard.mjs --jobs 10 --out bench/latex/results/<date>-scoreboard
+node bench/latex/corpus-build.mjs --restore
+node bench/latex/corpus-talks.mjs --restore
+node bench/latex/scoreboard.mjs --jobs 10 --out bench/latex/results/$(date +%F)-scoreboard
 node bench/latex/scoreboard.mjs --self-test     # its counting rules on small cases
 ```
 
+To grow the corpus, run the builders without `--restore`. Both append new IDs and license rows and keep the old pins. Run them one at a time.
+
+```sh
+node bench/latex/corpus-build.mjs --windows 2024-03-04:2024-03-08,2025-06-02:2025-06-05,2026-03-02:2026-03-06
+node bench/latex/corpus-talks.mjs --total 40
+```
+
+The paper quotas total 430 across twelve fields, including gr-qc. Use `--per math=110,cs=90` to override individual totals, including papers already present. The builder interleaves the OAI date windows, skips duplicate arXiv IDs and sources without a main, and gives priority to beamer, pgfplots and TikZ, in that order. The talks search requires a signed-in `gh`. It looks for licensed TeX repositories with more than 20 stars and selects a named demo or a sole beamer main. Classification uses only document files, so packages loaded indirectly by a class or theme can go undetected.

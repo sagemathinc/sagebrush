@@ -1981,7 +1981,7 @@ function scanInt(t: IntText, base: number): IntScan {
   const r: IntScan = { ok: false, neg: false, base, digits: 0, start: 0, end: 0, plain: true, single: false, double: false };
   // (Stop tested every POLL characters inspected, counted across all the
   // passes, leading, trailing and body: never by a position, which the
-  // trailing pass counts from the other end, daybreak2 PR134-INTR-1)
+  // trailing pass counts from the other end, the hardening review PR134-INTR-1)
   let work = 0;
   const poll = () => {
     if (++work >= POLL) {
@@ -2202,7 +2202,7 @@ method(int, "as_integer_ratio", (x: any) => tuple([exactInt(x), 1]));
 // CPython's argument clinic and int_to_bytes_impl check it)
 // (in the order CPython's argument clinic and then the method's body check
 // them: byteorder's type, signed's truth, once, then byteorder's value;
-// astra's CORR-E6D-2)
+// the correctness review's CORR-E6D-2)
 const byteorderStr = (fn: string, byteorder: any): string => {
   if (typeof byteorder !== "string" && !isinstance(byteorder, T.str)) raise(T.TypeError, `${fn}() argument 'byteorder' must be str, not ${typeName(byteorder)}`);
   return unbox(byteorder);
@@ -2231,7 +2231,7 @@ method(int, "to_bytes", (x: any, length: any = 1, byteorder: any = "big", signed
   if (v < 0n && !isSigned) raise(T.OverflowError, "can't convert negative int to unsigned");
   // (the digits of the value's magnitude only, never of the padding: a
   // negative value's two's complement in 8n bits is ~(-v - 1), which must
-  // fit in 8n - 1 bits; daybreak2's limits finding on 6ce60e6b)
+  // fit in 8n - 1 bits; the hardening review's limits finding on 6ce60e6b)
   const neg = v < 0n;
   const hex = (neg ? -v - 1n : v).toString(16);
   const bits = hexBits(hex);
@@ -2427,7 +2427,7 @@ method(T.bool, "__repr__", (x: any) => (x ? "True" : "False"));
 const S = builtinType("str", [object], (x: any = "", encoding: any = undefined, errors: any = undefined) => {
   // (an encoding or errors: each a str, then the object decoded, which must
   // be bytes-like, as CPython's unicode_new and PyUnicode_FromEncodedObject;
-  // astra3 A11)
+  // the correctness review A11)
   if (encoding !== undefined || errors !== undefined) {
     const strOf = (v: any, n: string): string => {
       const u = unbox(v);
@@ -2737,7 +2737,7 @@ function padTo(s: string, w: any, fill: string, where: string): string {
   return SP.glue(SP.glue(fill.repeat(left), s), fill.repeat(n - left));
 }
 // (the width through __index__, then the fill character checked, padding
-// needed or not: astra3 A08)
+// needed or not: the correctness review A08)
 method(S, "center", (s: string, w: any, fill: any = " ") => padTo(s, AC.ssizeArg(w), AC.fillCharArg(fill), "c"));
 method(S, "ljust", (s: string, w: any, fill: any = " ") => padTo(s, AC.ssizeArg(w), AC.fillCharArg(fill), "l"));
 method(S, "rjust", (s: string, w: any, fill: any = " ") => padTo(s, AC.ssizeArg(w), AC.fillCharArg(fill), "r"));
@@ -2897,7 +2897,7 @@ method(S, "rpartition", (self: any, sepArg: any) => {
 });
 // (the separator kept as it was passed, a str subclass's instance too, for a subclass's receiver as well)
 for (const name of ["partition", "rpartition"]) (S.$dict.get(name) as any).$keepArgs = true;
-// (a str argument only: astra3 A09)
+// (a str argument only: the correctness review A09)
 method(S, "removeprefix", (s: string, p: any) => ((p = AC.strArg("removeprefix", "argument", p)), s.startsWith(p) && SP.onBoundaries(s, 0, p.length) ? s.slice(p.length) : s));
 method(S, "removesuffix", (s: string, p: any) => ((p = AC.strArg("removesuffix", "argument", p)), p && s.endsWith(p) && SP.onBoundaries(s, s.length - p.length, p.length) ? s.slice(0, -p.length) : s));
 method(S, "encode", (s: string, encoding: any = "utf-8", errors: any = "strict") => encode(s, encoding, errors), sig(["self", "encoding", "errors"]));
@@ -3261,8 +3261,10 @@ list.$jsBase = ListLayout;
 tupleType.$jsBase = TupleLayout;
 method(list, "__init__", (a: any[], it: any = undefined) => {
   const items = it === undefined ? [] : O.toArray(it);
-  a.length = 0;
-  for (const v of items) a.push(v);
+  // The source is already a private copy, even for a.__init__(a). Size the backing store
+  // once: growing from empty by push reserves 17 slots even for a two-element Magma sequence.
+  a.length = items.length;
+  for (let i = 0; i < items.length; i++) a[i] = items[i];
   return null;
 });
 allocator(tupleType, (cls: PyType, it: any = undefined) => {
@@ -3510,7 +3512,7 @@ method(dict, "pop", (d: PyDict, k: any, dflt: any = undefined) => {
   // (an empty dict's: the default or KeyError, the key never hashed, as
   // CPython's dict_pop)
   // (but a class namespace's dict refuses a key other than a str even
-  // when empty, daybreak2's HARD-E4A-1)
+  // when empty, the hardening review's HARD-E4A-1)
   const empty = d.$m.size === 0 && (d as any).$strOnly !== true;
   // (a str key not stored as itself: the entry an equal str-subclass key holds found in one comparison pass and that
   // entry removed, or none: one lookup, as CPython's dict_pop)
@@ -4008,7 +4010,7 @@ function objectBytes(x: any): Uint8Array {
   // (the type's __bytes__ as a special method: a staticmethod, a
   // classmethod, a property or any descriptor bound as CPython binds it, a
   // metaclass's for a class, a None one a TypeError when called;
-  // astra's CORR-E6D-1)
+  // the correctness review's CORR-E6D-1)
   const f = O.lookupSpecial(x, "__bytes__");
   if (f !== undefined) {
     const r = f(x);
@@ -4948,7 +4950,7 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
         }
         // (each argument converted as CPython's clinic does, whether or not
         // it is needed: bytes-like ones through the buffer protocol, a
-        // fill byte, None where it means the default; astra3 A08, A09)
+        // fill byte, None where it means the default; the correctness review A08, A09)
         const kinds = BYTES_ARGS[name];
         if (kinds !== undefined) {
           // (a bytes-like argument held as its live view, a bytearray's
@@ -4957,7 +4959,7 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
           // (a memoryview's or array's bytes are a copy, with no export
           // held: one taken before an argument whose conversion runs Python
           // code, which could write into or release its exporter, is
-          // refused, never an answer from the copy, astra CORR-3C7-5)
+          // refused, never an answer from the copy, the correctness review CORR-3C7-5)
           const out = args.slice();
           const held: any[] = [];
           let copied = false;
@@ -5243,7 +5245,7 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
       method(cls, "__invert__", (a: any) => O.invert(intValue(unbox(a))));
     }
     // (int's take only ints, float's ints and floats: int.__eq__(1, 1.0) is
-    // NotImplemented, as CPython's long_richcompare; astra3 A01)
+    // NotImplemented, as CPython's long_richcompare; the correctness review A01)
     for (const [n, f] of [["eq", O.eq], ["ne", O.ne], ["lt", O.lt], ["le", O.le], ["gt", O.gt], ["ge", O.ge]] as const) {
       method(cls, `__${n}__`, (a: any, b: any) => ((b = operandValue(b)), ok(b) ? f(unbox(a), b) : NotImplemented));
     }
@@ -5339,12 +5341,10 @@ export function subclassable(P: PyType, jsClass: any, fields: string[] = [], cop
 }
 subclassable(bytesType, PyBytes, ["a", "n"]);
 subclassable(bytearray, PyByteArray, ["a", "n"]);
-// (bytes' and bytearray's own buffer methods, as CPython 3.12+'s: a view of the object's own storage, so a subclass's
-// __buffer__ may call super().__buffer__(flags); bytearray's release releases the view (its views not counted as exports
+// (bytes' and bytearray's own __buffer__ are memoryview.ts's: a view of the object's own storage, made there without
+// the type's __buffer__. bytearray's release releases the view (its views not counted as exports
 // (design/python-deviations.md). The runtime reads a builtin's storage directly: only a class statement's own
 // __buffer__ is a Python-level exporter, pyExporter)
-method(bytesType, "__buffer__", (b: any, _flags: any) => callObj(T.memoryview, [b]));
-method(bytearray, "__buffer__", (b: any, _flags: any) => callObj(T.memoryview, [b]));
 // (a view released, as bytearray_releasebuffer ends the export: the memoryview its own __buffer__ gave is released, so it
 // compares unequal and refuses use after, as CPython's)
 method(bytearray, "__release_buffer__", (_b: any, view: any) => {
