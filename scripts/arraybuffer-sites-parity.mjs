@@ -294,15 +294,42 @@ export function reusesEarly(flagged, expected) {
 // the table's reviewed parity sites, which are what pass 1 flags on a tree that agrees, and the plain pass too.  If pass
 // 1 flags exactly those sites, that pass 2 is the program the sequential check would have built; if not, pass 2 runs
 // again on exactly the flagged sites, as before.  So the result is the sequential check's, in either case.
-// The scoped check's file list (the PR's changed files, one repository-relative path a line, as `git diff
-// --name-only` prints them): the census-tracked ones, TypeScript and JavaScript under src/runtime/ or web/;
-// blank lines and duplicates dropped. Its source is the caller's; an empty result is a scope with nothing to check.
+// The scoped check's candidate files (the PR's changed files, one repository-relative path a line, as `git diff
+// --name-only` prints them): every TypeScript or JavaScript source (.ts .tsx .mts .cts .js .jsx .mjs .cjs, not a
+// declaration file), git's C-quoted names ("caf\303\251.ts") decoded; blank lines, comments, CRLF and duplicates
+// dropped. Which of them the census tracks is the census program's own file list (checkParity's censusFiles), never
+// a path heuristic: src/compile.ts and web/lib-chunks.mts are census files too.
+const SOURCE_EXT = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+const DECL_EXT = /\.d\.(ts|mts|cts)$/;
+export function unquoteGitPath(f) {
+  if (!(f.length >= 2 && f.startsWith('"') && f.endsWith('"'))) return f;
+  const bytes = [];
+  const body = f.slice(1, -1);
+  const esc = { n: 10, t: 9, r: 13, '"': 34, "\\": 92, a: 7, b: 8, f: 12, v: 11 };
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (ch !== "\\") {
+      for (const b of Buffer.from(ch, "utf8")) bytes.push(b);
+      continue;
+    }
+    const nx = body[i + 1];
+    if (/[0-7]/.test(nx ?? "")) {
+      bytes.push(parseInt(body.slice(i + 1, i + 4), 8));
+      i += 3;
+    } else {
+      bytes.push(esc[nx] ?? nx.charCodeAt(0));
+      i += 1;
+    }
+  }
+  return Buffer.from(bytes).toString("utf8");
+}
 export function scopedFiles(text) {
   const out = new Set();
-  for (const raw of String(text).split("\n")) {
-    const f = raw.trim();
-    if (!f || f.startsWith("#")) continue;
-    if (!/^(src\/runtime\/|web\/)/.test(f) || !/\.(ts|js|mjs|cjs)$/.test(f) || f.endsWith(".d.ts")) continue;
+  for (const raw of String(text).split(/\r?\n/)) {
+    const t = raw.trim();
+    if (!t || t.startsWith("#")) continue;
+    const f = unquoteGitPath(t);
+    if (!SOURCE_EXT.test(f) || DECL_EXT.test(f)) continue;
     out.add(f);
   }
   return [...out].sort();
@@ -361,7 +388,7 @@ export async function checkParity(root = ROOT, opts = {}) {
   for (const u of unresolved) u.key = flagged.find((w) => atOf(w) === u.at)?.key;
   timing.pass3_ms = Date.now() - t;
   timing.whole = Date.now() - t0;
-  return { p1, kinds, unresolved, disagree, unplaced, environment: base.errors.length, early: same, timing };
+  return { p1, kinds, unresolved, disagree, unplaced, environment: base.errors.length, early: same, timing, censusFiles: c.files };
 }
 
 // tsc 7's kind at the given sites: each wrapped in a reveal whose type error names it

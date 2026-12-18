@@ -25,19 +25,39 @@ test("the scoped parity check: tsc 7 agrees with every kind in the changed censu
   t.diagnostic(`scoped parity files: ${JSON.stringify(files)}`);
   if (!files.length) return;
   const r = await P.checkParity(ROOT, { files });
+  // (in scope: the changed files the census program has; the others are reported, never checked by a guess)
+  const tracked = new Set<string>(r.censusFiles);
+  const inScope = files.filter((f: string) => tracked.has(f));
+  t.diagnostic(`scoped parity: census files ${JSON.stringify(inScope)}, not in the census ${JSON.stringify(files.filter((f: string) => !tracked.has(f)))}`);
   t.diagnostic(`scoped parity timing (ms): ${JSON.stringify(r.timing)}, wrapped ${r.p1.wrapped}`);
   assert.deepEqual(r.disagree, [], "a disagreement between TypeScript 5.9's walk and tsc 7 in a changed file");
   assert.deepEqual(r.unplaced.map((e: any) => e.line), [], "an error the wrapping caused away from any site");
-  const want = P.parityEntriesFor(G.readTable(ROOT), files).map(([k, v]: [string, any]) => `${k} ${v.kind59} ${v.tsc7}`).sort();
+  const entries = P.parityEntriesFor(G.readTable(ROOT), inScope);
+  const want = entries.map(([k, v]: [string, any]) => `${k} ${v.kind59} ${v.tsc7}`).sort();
   const got = r.unresolved.map((u: any) => `${u.key} ${u.kind59} ${u.tsc7}`).sort();
   assert.deepEqual(got, want, "the changed files' sites tsc 7 can't finish are exactly their reviewed parity entries (add, rekey or drop them in test/arraybuffer-sites.json)");
+  // (each in-scope entry's reason is the reviewed one, as the full check requires)
+  for (const [k, v] of entries as [string, any][]) assert.ok(P.PARITY_REASONS[v.tsc7] && v.reason === P.PARITY_REASONS[v.tsc7], k);
 });
 
-test("scopedFiles: census-tracked TypeScript and JavaScript under src/runtime/ and web/, deduplicated and sorted; anything else, blank lines and comments dropped", () => {
+test("scopedFiles: every TypeScript or JavaScript source, git's quoted names decoded; declaration files, blank lines, comments, CRLF and duplicates dropped", () => {
   assert.deepEqual(P.scopedFiles(""), []);
-  assert.deepEqual(P.scopedFiles("\n\n  \n"), []);
-  assert.deepEqual(P.scopedFiles("README.md\nlib/_sage_expr.py\nsrc/compile.ts\ntest/x.test.ts\n"), []);
-  assert.deepEqual(P.scopedFiles("src/runtime/b.ts\nweb/worker.ts\n# a comment\nsrc/runtime/a.ts\nsrc/runtime/b.ts\nsrc/runtime/types.d.ts\nweb/x.mjs\n"), ["src/runtime/a.ts", "src/runtime/b.ts", "web/worker.ts", "web/x.mjs"]);
+  assert.deepEqual(P.scopedFiles("\n\r\n  \n"), []);
+  assert.deepEqual(P.scopedFiles("README.md\nlib/_sage_expr.py\nsrc/runtime/types.d.ts\nweb/x.d.mts\n"), []);
+  assert.deepEqual(P.scopedFiles("src/runtime/b.ts\r\nweb/worker.ts\n# a comment\nsrc/compile.ts\nsrc/runtime/b.ts\nweb/lib-chunks.mts\nweb/x.mjs\nscripts/y.cjs\n"),
+    ["scripts/y.cjs", "src/compile.ts", "src/runtime/b.ts", "web/lib-chunks.mts", "web/worker.ts", "web/x.mjs"]);
+  // (git's default core.quotePath: a non-ASCII name is C-quoted, octal bytes)
+  assert.deepEqual(P.scopedFiles('"src/runtime/caf\\303\\251.ts"\n'), ["src/runtime/café.ts"]);
+  assert.equal(P.unquoteGitPath('"a\\tb\\"c.ts"'), 'a\tb"c.ts');
+});
+
+test("the scope is the census's own file list: src/compile.ts and web/lib-chunks.mts are census files, wrapped and checked (Codex on #18510)", async () => {
+  const r = await P.checkParity(ROOT, { files: ["src/compile.ts", "web/lib-chunks.mts", "README.md"] });
+  const tracked = new Set<string>(r.censusFiles);
+  assert.ok(tracked.has("src/compile.ts") && tracked.has("web/lib-chunks.mts"), "both are census program files");
+  assert.ok(!tracked.has("README.md"));
+  assert.ok(r.p1.wrapped > 100, `their sites are wrapped (${r.p1.wrapped})`);
+  assert.deepEqual([...new Set(r.p1.wrappedSites.map((w: any) => w.file))].sort(), ["src/compile.ts", "web/lib-chunks.mts"], "exactly these files' sites");
 });
 
 test("parityEntriesFor: the reviewed entries whose key's file is in scope", () => {
