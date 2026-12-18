@@ -1358,22 +1358,41 @@ def _pair_rgba(v):
     import numbers
     from decimal import Decimal
 
-    def color_like(u):  # (a name, or an RGB(A) sequence of numbers: never a number, nor a pair)
+    import numpy as np
+
+    def color_like(u):  # (a name, or an RGB(A) sequence (an array too) of numbers: never a number, nor a pair)
+        if isinstance(u, np.ndarray) and u.dtype.kind in "iuf" and (u.ndim == 1 or u.ndim == 2 and len(u) == 1):
+            u = u.ravel().tolist()  # (a row of one, as its to_rgba reshapes it)
         return isinstance(u, str) or (isinstance(u, (tuple, list)) and len(u) in (3, 4)
                                       and all(isinstance(x, numbers.Real) for x in u))
     if not (isinstance(v, tuple) and len(v) == 2):
         return v
     col, a = v
-    if isinstance(col, tuple) and len(col) == 2 and color_like(col[0]) and isinstance(a, numbers.Real):
+    if isinstance(col, tuple) and len(col) == 2 and color_like(col[0]) and isinstance(a, (numbers.Real, Decimal)):
+        # (the outer alpha checked as its to_rgba checks it; a Decimal one then read as a color, refused)
+        if not 0 <= a <= 1:
+            raise ValueError("'alpha' must be between 0 and 1, inclusive")
+        if isinstance(a, Decimal):
+            raise ValueError("Invalid RGBA argument: %r" % (a,))
         col = col[0]
-    elif isinstance(col, str) and isinstance(a, Decimal):
+    elif color_like(col) and isinstance(a, Decimal):
         if not 0 <= a <= 1:
             raise ValueError("'alpha' must be between 0 and 1, inclusive")
     else:
         return v
+    if isinstance(col, np.ndarray):
+        col = tuple(col.ravel().tolist())
     if isinstance(col, str) and col.lower() == "none":
         return "#00000000"
     return (col, float(a))
+
+
+def _two_colors(v):
+    """a tuple of two colors, the second no number: matplotlib's to_rgba with an alpha reads it as its first color"""
+    import numbers
+    return isinstance(v, tuple) and len(v) == 2 and not isinstance(v[1], numbers.Real) and (
+        isinstance(v[0], str) or isinstance(v[0], (tuple, list)) and len(v[0]) in (3, 4)
+        and all(isinstance(x, numbers.Real) for x in v[0]))
 
 
 def _none_pair(v):
@@ -1434,8 +1453,8 @@ def _edge_alpha_count(edgecolors, m):
             raise ValueError("The number of colors must match the number of alpha values if there are more than one "
                              "of each.")
         return
-    if isinstance(edgecolors, tuple) and all(isinstance(v, (int, float)) for v in edgecolors):
-        return  # (one RGB(A) color)
+    if isinstance(edgecolors, (list, tuple)) and all(isinstance(v, (int, float)) for v in edgecolors):
+        return  # (one RGB(A) color, or none at all)
     if isinstance(edgecolors, (list, tuple)) and len(edgecolors) != m:
         raise ValueError("could not broadcast input array from shape (%d,) into shape (%d,)" % (m, len(edgecolors)))
 
@@ -4247,9 +4266,11 @@ class Axes:
             edge_src, (list, tuple)) and len(edge_src) != n and not _color_alpha_pair(edge_src) else None
         try:
             c = _pair_rgba(c)
+            # (the faces too, as c when no c is given: never read, nor checked, with it)
+            facecolors = _pair_rgba(facecolors) if c is None else facecolors
         except ValueError as err:
             raise ValueError("'c' argument must be a color, a sequence of colors, or a sequence of numbers, not %r"
-                             % (c,)) from err
+                             % (c if c is not None else facecolors,)) from err
         if n != 2:
             try:
                 color = _pair_rgba(color)
@@ -4258,6 +4279,14 @@ class Axes:
                                  "to be color-mapped, use the 'c' argument instead.") from err
             if not _unfilled(marker if marker is not None else rcParams["scatter.marker"]):
                 edgecolors = _pair_rgba(edgecolors)
+                if alpha is not None and _two_colors(edgecolors):
+                    # (two edge colors in a tuple, under an alpha: each checked as a color, as matplotlib's collection
+                    # takes them before its alpha, then the first alone, as its to_rgba reads a 2-tuple with an alpha;
+                    # 'none' transparent black, which the alpha leaves so)
+                    _rgba_list(edgecolors)
+                    edgecolors = edgecolors[0]
+                    if isinstance(edgecolors, str) and edgecolors.lower() == "none":
+                        edgecolors, clear = "#00000000", [True]
         clear = clear if clear and any(clear) else None
         if color is not None and c is not None:
             raise ValueError("Supply a 'c' argument or a 'color' kwarg but not both; they differ but their "
@@ -4351,6 +4380,7 @@ class Axes:
                     if alpha.size and not (lo_a >= 0 and hi_a <= 1):
                         raise ValueError("alpha must be between 0 and 1, inclusive, but min is %s, max is %s"
                                          % (lo_a, hi_a))
+                    _edge_alpha_count(edgecolors, alpha.size)  # (the edges' count, as the collection's set_alpha)
                     if alpha.size != len(keep):
                         raise ValueError("Data array shape, (%d,) is incompatible with alpha array shape, (%d,). This can "
                                          "occur with the deprecated behavior of the \"flat\" shading option, in which a "
