@@ -1,7 +1,7 @@
 // The page for test-running-event.mjs: cells run through the real WorkerKernel (a stand-in worker that answers each
 // run 40 ms later, an interact's rerun 150 ms later; code "interact" answers with an @interact of one button) in the
 // real notebook component over the real journal store, the "running" events recorded.
-import { W, N, H, createNotebook, WorkerKernel, analyzeCell, analysisToWire } from "./all.js";
+import { W, N, H, IP, createNotebook, WorkerKernel, analyzeCell, analysisToWire } from "./all.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -24,7 +24,8 @@ window.run = async () => {
   const w = await W.Workspace.open({ name: "running-event", mainName: "running-event-main" });
   const late = {};
   for (const action of ["edit", "writer", "during", "after", "superseded", "failure", "race", "rerun", "busy", "reopen", "leaveAgain",
-    "blankStay", "blank", "blankEdit", "blankRerun", "blankOutput", "blankStop", "blankOpenEdit"])
+    "blankStay", "blank", "blankEdit", "blankRerun", "blankOutput", "blankStop", "blankOpenEdit",
+    "blankReadCount", "blankReadEdit", "blankReadOutput", "blankReadTag", "blankRestore", "blankNumber", "blankCRLF", "blankTag", "blankRaceCount"])
     late[action] = await leftDuringRunAll(w, (id, doc) => new W.IdbStore(w.main, id, doc), action);
   await w.activateJournal();
   const hdb = await W.openHistoryDb();
@@ -162,6 +163,8 @@ window.run = async () => {
   late.refused = await leftDuringRunAll(w, journal, "refused");
   late.blankJournal = await leftDuringRunAll(w, journal, "blank");
   late.blankOpen = await leftDuringRunAll(w, journal, "blankOpen");
+  for (const action of ["blankRestore", "blankNumber", "blankCRLF"])
+    late[action + "Journal"] = await leftDuringRunAll(w, journal, action);
   return out;
 };
 window.ready = true;
@@ -171,15 +174,21 @@ window.ready = true;
 async function leftDuringRunAll(w, make, action) {
   const id = crypto.randomUUID(), root = document.body.appendChild(document.createElement("div"));
   const blank = action.startsWith("blank"), success = blank && action !== "blankStop";
-  const openingBlank = action === "blankOpen" || action === "blankOpenEdit";
+  const restore = action === "blankRestore", afterRead = action.startsWith("blankRead");
+  const openingBlank = action === "blankOpen" || action === "blankOpenEdit" || afterRead;
   const queued = Promise.withResolvers(), sinks = [];
   const k = { on() {}, execute(code, opts, sink) {
     if (!opts.cell) return sink.done(0, {});
+    if (restore && code === "42") {
+      sink.start();
+      sink.out("[1] 42\n");
+      return sink.done(120, {});
+    }
     sinks.push(sink);
     if (sinks.length === 1) sink.start();
     if (sinks.length === (blank ? 2 : 3)) queued.resolve();
   } };
-  const other = { on() {} }, nb = createNotebook(root, { kernel: k, reactive: false });
+  const other = { on() {} }, nb = createNotebook(root, { kernel: k, reactive: false, staleOnLoad: restore });
   const cells = [success ? "41" : 'stop("boom")', "42", "43"].map((code, i) => ({ id: "abc"[i], code }));
   const retryAfterOpen = action === "reopen" || action === "leaveAgain";
   const busy = action === "busy" || retryAfterOpen;
@@ -189,8 +198,11 @@ async function leftDuringRunAll(w, make, action) {
     c.n = String(6 + i);
     c.outputs = [{ output_type: "stream", name: "stdout", text: `[1] ${c.code}\n` }];
   }
-  if (blank) Object.assign(cells[1], { code: "", ms: 120, metadata: { tags: ["keep"], sagebrush: { failed: true, hostOutputs: true } } });
-  const a = make(id, { name: "A", mode: "r", cells });
+  if (blank && !restore) Object.assign(cells[1], { code: "", ms: 120, metadata: { tags: ["keep"], sagebrush: { failed: true, hostOutputs: true } } });
+  const imported = action === "blankNumber" || action === "blankCRLF";
+  if (action === "blankCRLF") Object.assign(cells[1], { code: " \r\n", n: null });
+  const doc = { name: "A", mode: "r", cells };
+  const a = make(id, imported ? IP.fromFile("A.ipynb", IP.toIpynb(doc)) : doc);
   const b = make(crypto.randomUUID(), { name: "B", mode: "python", cells: [{ id: "a", code: "0" }] });
   const adopt = (ref, name) => w.locked(() => w.adopt("/", name, ".ipynb", { kind: "notebook", ref, mode: "r" }));
   const out = {};
@@ -206,9 +218,15 @@ async function leftDuringRunAll(w, make, action) {
     if (unsaved) out.pending.push(nb.leftOutstanding);
   });
   await nb.attach(a);
+  if (restore) {
+    nb.setExecCount(5);
+    await nb.run(nb.cells()[1]);
+    nb.setInput(nb.cells()[1], "");
+  }
   nb.setExecCount(fresh ? 0 : 7);
   const run = nb.runAll();
   await queued.promise;
+  if (restore) nb.setInput(nb.cells()[1], "42");
   const finish = () => {
     if (success) {
       sinks[0].out("[1] 41\n");
@@ -261,7 +279,22 @@ async function leftDuringRunAll(w, make, action) {
     gate.resolve();
     while (!nb.saveFailure(key)) await sleep(1);
   } else if (action !== "blankStay") await leave();
-  if (action === "edit") {
+  const changeBlank = async () => {
+    const writer = make(id), current = await writer.load(), c = current.cells[1];
+    if (action.endsWith("Count")) c.n = "10";
+    else if (action.endsWith("Edit")) c.code = "44";
+    else if (action.endsWith("Output")) c.outputs[0].text = "newer";
+    else c.metadata.tags = ["changed"];
+    out.wrote = (await writer.save({ ...current, baseRev: current.rev })).rev;
+  };
+  if (action === "blankTag" || action === "blankRaceCount") {
+    // Commit only when the blank itself is about to be written, after its read.
+    const save = a.save.bind(a);
+    a.save = async (doc, opts) => {
+      if (!out.wrote && doc.cells[1].n === null) await changeBlank();
+      return save(doc, opts);
+    };
+  } else if (action === "edit") {
     nb.detach();
     nb.setKernel(k, { stale: false });
     await nb.attach(make(id));
@@ -309,8 +342,16 @@ async function leftDuringRunAll(w, make, action) {
     nb.detach();
     nb.setKernel(k, { stale: false });
     const again = make(id), gate = Promise.withResolvers(), read = again.load.bind(again);
-    again.load = async () => { await gate.promise; return read(); };
+    const loaded = Promise.withResolvers();
+    again.load = async () => {
+      if (!afterRead) { await gate.promise; return read(); }
+      const doc = await read();
+      loaded.resolve();
+      await gate.promise;
+      return doc;
+    };
     const pending = nb.attach(again).catch((e) => e.navWon);
+    if (afterRead) { await loaded.promise; await changeBlank(); }
     await finish();
     if (action === "superseded") {
       nb.detach();
@@ -369,6 +410,7 @@ async function leftDuringRunAll(w, make, action) {
     await nb.saved();
     out.reopened = nb.snapshot().cells;
   }
+  if (restore) out.state = nb.graph()[1].state;
   if (out.copy) { await w.remove(out.copy); await w.emptyTrash(); }
   await nb.store?.release?.();
   nb.destroy();

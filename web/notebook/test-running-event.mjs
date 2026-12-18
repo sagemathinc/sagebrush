@@ -99,6 +99,28 @@ try {
         b.metadata?.tags?.[0] === "keep" && !b.metadata.sagebrush), `${kind}: Run all clears the blank's output, count and result flags in storage and on reopen`, v);
     }
   }
+  for (const kind of ["blankReadCount", "blankReadEdit", "blankReadOutput", "blankReadTag", "blankTag", "blankRaceCount"]) {
+    const v = r.late[kind], tag = kind.endsWith("Tag");
+    const n = kind.endsWith("Count") ? "10" : "6", text = kind.endsWith("Output") ? "newer" : "[1] 42\n";
+    check(v.wrote && !v.copy && [v.record, v.reopened].every(([a, b, c]) => a.n === "8" && c.n === "9" &&
+      b.code === (kind.endsWith("Edit") ? "44" : "") && (tag
+        ? b.metadata?.tags?.[0] === "changed" && !b.metadata.sagebrush && b.outputs.length === 0 && b.n === null
+        : b.n === n && b.outputs[0]?.text === text && b.metadata?.sagebrush?.failed)),
+      `${kind}: keep a newer result or input, merge a tag with the clear`, v);
+  }
+  for (const suffix of ["", "Journal"]) {
+    const v = r.late["blankRestore" + suffix];
+    check(v.state === "ok" && !v.copy && [v.record, v.reopened].every(([, b]) =>
+      b.code === "42" && b.n === "6" && b.outputs[0]?.text === "[1] 42\n"),
+      `blankRestore${suffix}: restoring the executed code keeps its result fresh`, { state: v.state, cell: v.record[1] });
+    for (const kind of ["blankNumber", "blankCRLF"]) {
+      const u = r.late[kind + suffix];
+      check(!u.copy && [u.record, u.reopened].every(([a, b, c]) => a.n === "8" && c.n === "9" &&
+        b.code.replace(/\r\n/g, "\n") === (kind === "blankCRLF" ? " \n" : "") && b.n === null &&
+        b.outputs.length === 0 && b.metadata?.tags?.[0] === "keep" && !b.metadata.sagebrush),
+        `${kind}${suffix}: clear an imported blank with its original count and line endings`, u);
+    }
+  }
   for (const [kind, code] of Object.entries({ busy: "42", refused: "45", reopen: "46", leaveAgain: "46" })) {
     const v = r.late[kind];
     if (kind === "reopen" || kind === "leaveAgain")

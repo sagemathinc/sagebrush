@@ -1620,7 +1620,7 @@ export function createNotebook(root, opts = {}) {
         runs.push(Promise.all(runs).then((rs) => {
           if (rs.some((r) => r?.ok === false)) return { ok: false, ms: 0, stopped: true };
           if (owner === shown) return execCell(c, "", [], null, extra);
-          if (owner.left) parkBlank(owner, k, c, blank);
+          if (owner.left) saveParked(owner, c, { blank, kernel: k, failed: false, host: !!k?.remote });
           return { ok: true, ms: 0 };
         }));
       } else runs.push(run(c, false, false, extra));
@@ -2984,23 +2984,11 @@ export function createNotebook(root, opts = {}) {
   // cell in the current record, preserving edits, other results and unrelated cell metadata.
   const lateSaves = new Map();
   const resultOf = (c) => ({ code: c.ta.value, outputs: cellOutputs(c), n: countOfCell(c)?.toString() ?? null });
-  const sameResult = (target, before) => target.code === before.code && (target.n ?? null) === before.n &&
+  // Imported counts can be numbers. A textarea normalizes line endings before Run all sees the blank.
+  const countKey = (n) => n?.toString() ?? null;
+  const sameResult = (target, before) => (target.code === before.code ||
+    (!before.code.trim() && !(target.code ?? "").trim())) && countKey(target.n) === countKey(before.n) &&
     JSON.stringify(target.outputs ?? []) === JSON.stringify(before.outputs);
-  // A blank has no kernel completion. Clear it on its original interpreter and save it like
-  // a late result. Only a reopen already reading the old record needs it in showParked.
-  function parkBlank(owner, k, c, blank) {
-    const { doc } = owner.left;
-    const result = { blank, doc: doc.id, mode: doc.mode, n: null, failed: false, host: !!k?.remote };
-    if (store?.id === doc.id) return clearReopened(cellById(c.id), result);
-    k?.ran?.delete(c.id);
-    k?.ended?.delete(c.id);
-    if (k && attaching?.store.id === doc.id) (k.parked ??= new Map()).set(c.id, result);
-    saveParked(owner, c, result);
-  }
-  function clearReopened(c, result) {
-    if (!reactive() && mode === result.mode && c?.type === "code" && !c.execs && sameResult(resultOf(c), result.blank))
-      execCell(c, "");
-  }
   function saveParked(mine, cell, result) {
     const { st, doc } = mine.left;
     if (discarded.has(mine)) return;
@@ -3026,24 +3014,60 @@ export function createNotebook(root, opts = {}) {
     const next = merge(doc);
     if (!next) return;
     mine.left.doc = next;
-    // A reopen that actually shows the result saves it through showParked. If its read loses
-    // the race, wait for it to release its writer before resuming the detached save.
+    // A reopened editor shows computed results through showParked. A blank has no kernel
+    // result to show: its clear must pass the same revision check even on the new writer.
     const opening = attaching?.store.id === doc.id ? attaching : null;
     const destination = { async save() {
-      if (opening && await opening.done) return;
-      const reopen = st.journaled && st.released;
+      if (opening && await opening.done && !result.blank) return;
+      const writer = result.blank && store?.id === doc.id ? store : st;
+      const reopen = writer.journaled && writer.released;
       try {
-        if (reopen) await st.draining;
-        const out = await st.updateExisting(merge, { patches: st.patches, recover: reopen ? () => st.load() : null });
+        if (reopen) await writer.draining;
+        const opts = { patches: writer.patches, recover: reopen ? () => writer.load() : null };
+        if (result.blank) return await saveBlank(writer, opts);
+        const out = await writer.updateExisting(merge, opts);
         if (out?.removed || out?.conflict) result.discarded = true;
         else result.rev = out?.rev;
-        // A superseded clear has no computed output to keep in a recovery copy.
-        if (result.blank && out?.conflict) return;
         return out;
       } finally {
-        if (reopen) await st.release();
+        if (reopen) await writer.release();
       }
     } };
+    function liveBlank() {
+      const c = cellById(cell.id);
+      return !reactive() && mode === doc.mode && c?.type === "code" && !c.execs && sameResult(resultOf(c), before) ? c : null;
+    }
+    async function saveBlank(writer, opts) {
+      for (;;) {
+        let proposed;
+        const out = await writer.updateExisting((current) => {
+          if (store === writer && !liveBlank()) return null;
+          proposed = merge(current);
+          return proposed;
+        }, opts);
+        if (out?.conflict) {
+          // A concurrent edit won the compare and swap. Re-read and recheck the original
+          // result so an unrelated edit survives alongside the clear. A failed match is final.
+          if (proposed && out.conflict.rev > (proposed.rev ?? 0)) continue;
+          if (store === writer) applyRemote(out.conflict);
+          return;
+        }
+        if (!out?.saved) return out;
+        // Only a committed clear can forget the run. A queued editor save must also see
+        // this revision, including any edits missed by the opening read.
+        if (store !== writer) {
+          result.kernel?.ran?.delete(cell.id);
+          result.kernel?.ended?.delete(cell.id);
+        } else {
+          const c = liveBlank();
+          if (c) {
+            execCell(c, "");
+            applyRemote({ ...(out.doc ?? proposed), rev: out.rev });
+          }
+        }
+        return out;
+      }
+    }
     // Serialize with the edits, but give each cell write its own retry state. It cannot
     // supersede a whole document (or another cell), even when it succeeds.
     queueSave({ departure: mine }, destination, next, JSON.stringify(next));
@@ -3382,7 +3406,6 @@ export function createNotebook(root, opts = {}) {
       if (r.discarded || (r.rev !== undefined && r.rev !== shown.synced?.rev)) continue;
       const c = cellById(id);
       if (!c) continue;
-      if (r.blank) { clearReopened(c, r); continue; }
       forgetInteracts(c.out);
       c.out.replaceChildren(...r.nodes);
       setHostOutputs(c, r.host); // (marked as the kernel that ran it was, whatever the copy loaded says)
@@ -3533,7 +3556,10 @@ export function createNotebook(root, opts = {}) {
           }
         } else {
           // An unchanged result can arrive with its position as the count. Keep the local run prompt.
-          if (!reactive() || !keepLocal || textChanged) setPrompt(c, rc.n != null ? `[${rc.n}]` : "[ ]");
+          // A classic rerun can have identical output and only a new count. Keep that local
+          // change when merging an unrelated revision, just as for changed output above.
+          if (!reactive() && !textChanged && b && countKey(rc.n) === countKey(b.n) && countKey(rc.n) !== countKey(countOfCell(c))) dirty = true;
+          else if (!reactive() || !keepLocal || textChanged) setPrompt(c, rc.n != null ? `[${rc.n}]` : "[ ]");
           const mark = baseMark === null ? localMark || remoteMark : localMark !== baseMark ? localMark : remoteMark;
           // (set even when unchanged: the metadata merged above may be the other side's; the same outputs, now marked
           //  otherwise than they were drawn: drawn again as the mark says (redrawAs))
