@@ -39,14 +39,19 @@ if (isMainThread) {
   g.__SAGEBRUSH_FETCH_SYNC__ = read;
   g.fetch = async url => new Response(read(url));
   Object.defineProperty(g.navigator, "onLine", { value: workerData !== "offline" });
+  // The minifier may drop the optional "new" on a Function constructor.
   g.Function = new Proxy(Function, {
+    apply(target, receiver, args) {
+      if (args[0] === "jitHost") evaluations++;
+      return Reflect.apply(target, receiver, args);
+    },
     construct(target, args) {
       if (args[0] === "jitHost") evaluations++;
       return Reflect.construct(target, args);
     },
   });
   // As in the desktop engine, use browser globals and load the bundle as ESM.
-  registerHooks({ load: (url, ctx, next) => ({ ...next(url, ctx), format: "module" }) });
+  registerHooks({ load: (url, ctx, next) => url === bundle.href ? { ...next(url, ctx), format: "module" } : next(url, ctx) });
   delete g.process;
   delete g.Buffer;
   await import(bundle.href);
@@ -83,6 +88,7 @@ if (isMainThread) {
       "9007199254740992 6 " + (hot ? "(1, 0, 0)" : "(0, 1, 0)"));
     assert.deepEqual(counts(), [1, +hot]);
     assert.equal(g.unverified, undefined);
+    if (!hot) await cell("print(_njit.signatures(f), _njit.signatures(total))", "[] []");
     const notices = messages.filter(m => m.offlineMissing);
     assert.equal(notices.length, hot ? 0 : 1);
     const stderr = messages.filter(m => m.stream === "stderr").map(m => m.text).join("");
