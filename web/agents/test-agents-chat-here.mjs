@@ -250,7 +250,8 @@ try {
 
   // a chat turn through the leg
   await ev(`document.querySelector('#new').click()`);
-  await until(`!!document.querySelector('[data-try]')?.offsetParent`);
+  // (the example buttons must be visible: a hidden one would still take a programmatic click below (#16369))
+  ok(await until(`!!document.querySelector('[data-try]')?.offsetParent`), "a new chat shows its example buttons", await ev(`(() => { const b = document.querySelector('[data-try]'); return b ? getComputedStyle(b).display + ' ' + !!b.offsetParent : 'no [data-try]'; })()`).catch((e) => String(e)));
   await ev(`document.querySelector('[data-try]').click()`);
   ok(await until(`document.body.innerText.includes('hello from laptop')`), "a message goes to the agent on laptop, and its turn comes back");
 
