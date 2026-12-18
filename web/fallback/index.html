@@ -25,10 +25,12 @@ checked at build time (the CSP's two CDN entries then become 'self' paths).
 Licenses: Pyodide is MPL-2.0 and webR ships GNU R (GPL), both as separate, unmodified downloads (William, Dec 11 2026).
 
 Protocol: the page posts {sagebrushFallback: 1, runtime: "pyodide" | "webr"} with one MessagePort. Then, on the port:
-in: {op: "complete", id, line, key, mangle, above} | {op: "run", id, code, key, seed, mangle, above, scoped} | {op: "forget", id, names} | {op: "interrupt", through}
+in: {op: "complete", id, line, key, mangle, above}
+    | {op: "files", id, files: [[relative name, Uint8Array]], dirs, budget, count} (optional, immediately before run)
+    | {op: "run", id, code, key, seed, mangle, above, scoped} | {op: "forget", id, names} | {op: "interrupt", through}
     (Stop: the run going and every run up to `through` stopped) | {op: "close"} (the runtime ended, before the frame goes)
 out: {t: "complete", id, prefix?, matches?, common?} (no matches: unavailable; common: of every match, before the 500 cut) | {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "display", id, bundle}
-     | {t: "done", id, ms, error, shown, interrupted} | {t: "failed", text}
+     | {t: "done", id, ms, error, shown, interrupted, changes?: [[relative name, Uint8Array]]} | {t: "failed", text}
      | {t: "uninterruptible"} (Stop reached a run this runtime can't interrupt: restart it now) (the runtime didn't load)
 -->
 <script>
@@ -77,11 +79,70 @@ out: {t: "complete", id, prefix?, matches?, common?} (no matches: unavailable; c
   // run() gives ["value", repr] | ["", None] | ["error", traceback from the cell on] | ["interrupted", text] (Stop).
   const PY_HELPER = String.raw`
 import ast, builtins, re, rlcompleter, sys, types, traceback
+from importlib import machinery
+from importlib.util import source_hash
 from pyodide.code import CodeRunner
 OUT = ("_", "__", "___")
 shown = {}
 recent = []
 keys = set()
+
+# Fingerprint the bytes Python actually compiles. A cell can create, import
+# and even rewrite a module between two snapshots.
+class ProjectLoader(machinery.SourceFileLoader):
+    def source_to_code(self, data, path, **kwargs):
+        self.source_hash = source_hash(data)
+        return super().source_to_code(data, path, **kwargs)
+
+def project_finder(path):
+    if path != "/project" and not path.startswith("/project/"):
+        raise ImportError
+    return machinery.FileFinder.path_hook(
+        (machinery.ExtensionFileLoader, machinery.EXTENSION_SUFFIXES),
+        (ProjectLoader, machinery.SOURCE_SUFFIXES),
+        (machinery.SourcelessFileLoader, machinery.BYTECODE_SUFFIXES),
+    )(path)
+
+def reset_project():
+    import os, shutil
+    root = "/project"
+    os.chdir("/")
+    if os.path.islink(root):
+        os.unlink(root)
+    elif os.path.exists(root):
+        shutil.rmtree(root)
+    os.mkdir(root)
+    os.chdir(root)
+    sys.dont_write_bytecode = True
+    if project_finder not in sys.path_hooks:
+        sys.path_hooks.insert(0, project_finder)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+
+def refresh_imports():
+    # Only read the fresh snapshot, never a path supplied by a module.
+    import os, importlib
+    sources = {}
+    for folder, _, files in os.walk("/project"):
+        for leaf in files:
+            if leaf.endswith(".py"):
+                path = os.path.join(folder, leaf)
+                with open(path, "rb") as f:
+                    sources[path] = source_hash(f.read())
+    for name, module in list(sys.modules.items()):
+        loader = getattr(module, "__loader__", None)
+        if not isinstance(loader, ProjectLoader):
+            continue
+        if loader.path in sources and sources[loader.path] == getattr(loader, "source_hash", None):
+            continue
+        sys.modules.pop(name, None)
+        # "from pkg import child" looks on pkg first, even when pkg is
+        # a namespace package with no source of its own.
+        parent, _, child = name.rpartition(".")
+        package = sys.modules.get(parent)
+        if package is not None and vars(package).get(child) is module:
+            delattr(package, child)
+    importlib.invalidate_caches()
 
 def is_local(n):
     return n == "__" or (n.startswith("_") and not n.startswith("__"))
@@ -602,13 +663,44 @@ def forget(names):
         G.pop(n, None)
 `;
 
+  // Each run gets a fresh working tree inside the runtime's private filesystem.
+  // Return only new/changed regular files. Never traverse a link, export a
+  // deletion, or copy an oversized output into the message.
+  async function withFiles(snapshot, fs, run) {
+    if (!snapshot) return run();
+    const root = "/project";
+    await fs.reset();
+    for (const dir of snapshot.dirs) await fs.mkdir(root + "/" + dir);
+    const before = new Map(snapshot.files);
+    for (const [name, bytes] of before) await fs.write(root + "/" + name, bytes);
+    await fs.refresh?.();
+    const end = await run();
+    if (end.interrupted) return end;
+    const changes = [], dirs = [""];
+    let room = snapshot.budget, left = snapshot.count;
+    for (const dir of dirs) {
+      for (const [leaf, kind, size] of await fs.list(root + dir)) {
+        if (leaf.startsWith(".")) continue;
+        const rel = dir + "/" + leaf, name = rel.slice(1);
+        if (--left < 0) throw new Error(`Too many fallback files (limit ${snapshot.count})`);
+        if (kind === "dir") { dirs.push(rel); continue; }
+        if (kind !== "file") throw new Error(`${name}: symbolic links and special files cannot be saved`);
+        if (!Number.isSafeInteger(size) || size < 0 || (room -= size) < 0)
+          throw new Error(`${name}: fallback files exceed the ${snapshot.budget / 2 ** 20} MiB notebook folder limit`);
+        const b = await fs.read(root + rel), a = before.get(name);
+        if (!a || a.length !== b.length || !b.every((x, i) => a[i] === x)) changes.push([name, b]);
+      }
+    }
+    return { ...end, changes };
+  }
+
   // CPython runs in a worker of this frame (never on its own thread: a loop that never ends can't stop the frame
   // hearing Stop, and a new runtime never waits behind an old one), and the worker loads Pyodide itself, by the same
   // pinned, checked entry. Stop: KeyboardInterrupt through Pyodide's interrupt buffer (shared memory: this frame is
   // cross-origin isolated), every variable kept; the runs queued behind it are skipped; a run that doesn't stop (deep
   // in C, as a long NumPy call can be) is ended with its worker by the kernel 2 s later, a restart.
   // (the worker is given the entry module's bytes, checked here: a worker of this frame has no crypto.subtle)
-  function pyWorker(PIN, PY_HELPER) {
+  function pyWorker(PIN, PY_HELPER, withFiles) {
     const say = (text) => postMessage({ t: "loading", text: String(text) });
     // (the runs: in order, behind the start, which init begins)
     let begin, pyIntr = null, pyThrough = null, pyAsk = null, id = null;
@@ -631,6 +723,23 @@ def forget(names):
       py.runPython(PY_HELPER, { globals: H });
       postMessage({ t: "ready", ms: Math.round(performance.now() - t0) });
       return { py, H, complete: H.get("complete") };
+    }
+    function pythonFiles({ py, H }) {
+      const fs = py.FS;
+      return {
+        reset: () => py.runPython("reset_project()", { globals: H }),
+        refresh: () => py.runPython("refresh_imports()", { globals: H }),
+        mkdir: (p) => fs.mkdir(p),
+        write: (p, b) => fs.writeFile(p, b),
+        read: (p) => fs.readFile(p),
+        list(p) {
+          if (!fs.isDir(fs.lstat(p).mode)) throw new Error("Cannot save through a symbolic link");
+          return fs.readdir(p).filter((s) => s !== "." && s !== "..").map((s) => {
+            const { mode, size } = fs.lstat(p + "/" + s);
+            return [s, fs.isDir(mode) ? "dir" : fs.isFile(mode) ? "file" : "other", size];
+          });
+        },
+      };
     }
     async function run({ py, H }, o) {
       id = o.id;
@@ -702,8 +811,8 @@ def forget(names):
         if (pyIntr) Atomics.store(pyIntr, 0, 0);
         const s = performance.now();
         let end = { error: true };
-        try { end = await run(rt, msg); } catch (err) { postMessage({ t: "out", id: msg.id, text: `${err?.message ?? err}\n`, err: true }); }
-        postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: !!end.error, shown: !!end.shown, interrupted: !!end.interrupted });
+        try { end = await withFiles(msg.snapshot, pythonFiles(rt), () => run(rt, msg)); } catch (err) { postMessage({ t: "out", id: msg.id, text: `${err?.message ?? err}\n`, err: true }); }
+        postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: !!end.error, shown: !!end.shown, interrupted: !!end.interrupted, changes: end.changes });
         return rt;
       });
       chain.catch(() => {});
@@ -716,7 +825,7 @@ def forget(names):
     const pyThrough = shared ? new Int32Array(new SharedArrayBuffer(4)) : null;
     const pyAsk = shared ? new Int32Array(new SharedArrayBuffer(4)) : null; // (the completion running, 0 when none)
     const asking = new Set();
-    const src = `(${pyWorker.toString()})(${JSON.stringify(PIN.pyodide)}, ${JSON.stringify(PY_HELPER)});`;
+    const src = `(${pyWorker.toString()})(${JSON.stringify(PIN.pyodide)}, ${JSON.stringify(PY_HELPER)}, ${withFiles.toString()});`;
     const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
     w.onmessage = (e) => {
       if (e.data?.t === "complete") asking.delete(e.data.id);
@@ -755,7 +864,7 @@ def forget(names):
   // 0.6.1's interrupt() the run ends, but the next evaluation never answers (checked, Dec 11 2026), so the runs
   // queued behind the Stop are skipped and the run going is left to the kernel's restart (2 s later).
   // (a condition as R's console prints it: "Error in f(x) : ..." or "Error: ...", "Warning message: ...", a message as is)
-  const R_CONDITION = `local({
+  const R_CONDITION = `base::local({
     call <- conditionCall(c)
     # (webR's own top-level evaluation isn't the person's call)
     if (!is.null(call) && identical(deparse(call)[1], "eval(ei, envir)")) call <- NULL
@@ -765,7 +874,7 @@ def forget(names):
       head <- if (kind == "error") "Error" else "Warning message"
       if (is.null(call)) paste0(head, ": ", msg) else paste0(head, " in ", paste(deparse(call), collapse = " "), ": ", msg)
     }
-  })`;
+  }, envir = base::list2env(base::list(c = c, kind = kind), parent = base::baseenv()))`;
 
   // R's own completion (utils), given only a simple name, namespace or $ chain, and, for argument names, the enclosing
   // call: its function's name, the names of the arguments before (each argument's value only NULL) and whether the
@@ -892,9 +1001,42 @@ def forget(names):
       R = new WebR({ baseUrl: PIN.webr.base, channelType: self.crossOriginIsolated ? ChannelType.SharedArrayBuffer : ChannelType.PostMessage, interactive: false });
       say(`R channel: ${self.crossOriginIsolated ? "SharedArrayBuffer" : "PostMessage"}`);
       await R.init();
+      // An implicit graphics device must not open Rplots.pdf in the notebook.
+      // Explicit pdf() calls keep their usual output.
+      await R.evalRVoid("base::options(device = function(...) grDevices::pdf(file = NULL, ...))");
       port.postMessage({ t: "ready", ms: Math.round(performance.now() - t0) });
     })();
     chain.catch((err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
+    const rFiles = {
+      reset: () => R.evalRVoid(`base::local({
+        setwd("/")
+        unlink("/project", recursive = TRUE, force = TRUE)
+        if (!dir.create("/project")) stop("Cannot prepare the notebook folder")
+        setwd("/project")
+      }, envir = base::new.env(parent = base::baseenv()))`),
+      mkdir: (p) => R.FS.mkdir(p),
+      write: (p, b) => R.FS.writeFile(p, b),
+      read: (p) => R.FS.readFile(p),
+      async list(p) {
+        // Names are data, never interpolated into code. Check a single level
+        // before descending, including a link replacing the working directory.
+        const result = await R.evalR(`base::local({
+          if (nzchar(Sys.readlink(dir))) stop("Cannot save through a symbolic link")
+          n <- list.files(dir, all.files = TRUE, no.. = TRUE)
+          if (!length(n)) character() else {
+            f <- file.path(dir, n)
+            if (any(nzchar(Sys.readlink(f)))) stop("Cannot save a symbolic link")
+            info <- file.info(f)
+            as.vector(rbind(n, ifelse(info$isdir, "dir", "file"), as.character(info$size)))
+          }
+        }, envir = base::list2env(base::list(dir = dir), parent = base::baseenv()))`, { env: { dir: p } });
+        try {
+          const rows = await result.toArray(), entries = [];
+          for (let i = 0; i < rows.length; i += 3) entries.push([rows[i], rows[i + 1], Number(rows[i + 2])]);
+          return entries;
+        } finally { await R.destroy(result); }
+      },
+    };
     async function run(id, code, seed) {
       const shelter = await new R.Shelter();
       // (conditions captured: an error fails the cell (it isn't only printed), and messages, warnings and errors are
@@ -939,16 +1081,19 @@ def forget(names):
             return;
           }
           if (msg.op === "forget") {
-            try { await R.evalRVoid(`rm(list = intersect(${JSON.stringify(msg.names).replace(/^\[/, "c(").replace(/\]$/, ")")}, ls(globalenv())), envir = globalenv())`); } catch { /* (nothing to remove) */ }
+            const names = msg.names.map((n) => JSON.stringify(n)).join(",");
+            try { await R.evalRVoid(`base::rm(list = base::intersect(base::c(${names}), base::ls(base::globalenv())), envir = base::globalenv())`); } catch { /* (nothing to remove) */ }
             port.postMessage({ t: "done", id: msg.id, ms: 0 });
             return;
           }
           if (msg.id <= through) { port.postMessage({ t: "done", id: msg.id, ms: 0, interrupted: true }); return; }
           const s = performance.now();
           current = msg.id;
-          let end;
-          try { end = await run(msg.id, msg.code, msg.seed); } finally { current = null; }
-          port.postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: end.error, shown: false });
+          let end = { error: true };
+          try { end = await withFiles(msg.snapshot, rFiles, () => run(msg.id, msg.code, msg.seed)); }
+          catch (e) { port.postMessage({ t: "out", id: msg.id, text: `${e?.message ?? e}\n`, err: true }); }
+          finally { current = null; }
+          port.postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: end.error, shown: false, changes: end.changes });
         });
         chain.catch(() => {});
       },
@@ -972,12 +1117,14 @@ def forget(names):
     let rt;
     try { rt = (e.data.runtime === "pyodide" ? pyodide : webr)(port, say, t0); } catch (err) { port.postMessage({ t: "failed", text: String(err?.message ?? err) }); return; }
     // (runs in order, one at a time, in the runtime; Stop and closing heard at once, whatever runs)
+    let snapshot;
     port.onmessage = (m) => {
       const msg = m.data;
       if (!msg || typeof msg !== "object" || !Number.isSafeInteger(msg.id ?? msg.through ?? 0)) return;
+      if (msg.op === "files") { snapshot = msg; return; }
       if (msg.op === "run" && typeof msg.code === "string") {
         rt.send({
-          op: "run", id: msg.id, code: msg.code,
+          op: "run", id: msg.id, code: msg.code, snapshot: snapshot?.id === msg.id ? snapshot : null,
           seed: typeof msg.seed === "string" && /^[0-9a-f]{64}$/i.test(msg.seed) ? msg.seed : null,
           // (the run's options, as Sagebrush's own kernel gets them: its cell's key, mangle, above, scoped)
           key: String(msg.key ?? "").replace(/[^A-Za-z0-9]/g, "") || "cell",
@@ -986,6 +1133,7 @@ def forget(names):
           // (an empty name is no name: dropped, never replaced everywhere in a traceback)
           scoped: msg.scoped && typeof msg.scoped === "object" ? Object.fromEntries(Object.entries(msg.scoped).map(([k, v]) => [String(k), String(v)]).filter(([k]) => k)) : null,
         });
+        snapshot = null;
       } else if (msg.op === "complete" && typeof msg.line === "string") {
         // (the cell's own names, as its run would see them: its key, mangle, above)
         rt.send({ op: "complete", id: msg.id, line: msg.line, key: String(msg.key ?? "").replace(/[^A-Za-z0-9]/g, "") || "cell", mangle: msg.mangle === true, above: Array.isArray(msg.above) ? msg.above.map(String) : null });
