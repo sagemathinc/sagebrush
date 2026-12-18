@@ -39,7 +39,7 @@ try {
   const built = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "kernel.js", target: "browser", format: "esm" });
   if (!built.success) throw new Error(String(built.logs));
   writeFileSync(join(site, "harness.js"), `
-import { routeNotebookKernel, fallbackFiles, Workspace, FakeFileSync, createNotebook } from "/kernel.js";
+import { routeNotebookKernel, fallbackFiles, Workspace, FakeFileSync, createNotebook, FallbackKernel } from "/kernel.js";
 window.store = await Workspace.open();
 const book = "/lesson/book.ipynb";
 const owner = (await store.stat(book) ?? await store.create(book)).ref;
@@ -55,8 +55,11 @@ window.refused = async (name) => {
   const snap = await files(() => true);
   try { await snap.save([[name, new Uint8Array()]]); return false; } catch (e) { return /relative data file/.test(e.message); }
 };
-const local = {}, stores = new WeakMap([[local, files]]);
-const remote = {};
+// (stand-ins for Sagebrush's own interpreters, local and remote: what the router calls on the kernel it wraps; every
+//  cell of these tests is a fallback mode's, so none of them runs there)
+const stand = () => ({ on: () => () => {}, execute() {}, ask: async () => null, warm() {}, interrupt() {}, restart() {}, pending: new Set() });
+const local = stand(), stores = new WeakMap([[local, files]]);
+const remote = stand();
 window.select = (useRemote) => { window.K = routeNotebookKernel(useRemote ? remote : local, local, stores); };
 select(false);
 window.exec = (mode, code, o = {}) => new Promise((res) => {
@@ -64,8 +67,10 @@ window.exec = (mode, code, o = {}) => new Promise((res) => {
   K.execute(code, { mode, ...o }, { start() {}, out(t, e) { r.out += (e ? "[err]" : "") + t; }, display(b) { r.disp.push(b["text/plain"] ?? (b["image/png"] ? "PNG" : "?")); }, done(ms, info) { r.info = info; res(r); }, stopped(m) { r.stopped = m; res(r); } });
 });
 const nb = createNotebook(document.body.appendChild(document.createElement("div")), { kernel: K, reactive: false });
-const ask = K.ask.bind(K);
-K.ask = (...args) => window.answered = ask(...args);
+// (K is the router's proxy, whose get trap always answers its own ask: record the fallback's answers at the class, so a
+//  Tab row waits for the very ask the notebook made)
+const ask = FallbackKernel.prototype.ask;
+FallbackKernel.prototype.ask = function (...args) { return window.answered = ask.apply(this, args); };
 window.prepare = (mode, text) => {
   nb.load({ mode, cells: [{ code: text }] });
   window.editor = nb.cells()[0].ta;
