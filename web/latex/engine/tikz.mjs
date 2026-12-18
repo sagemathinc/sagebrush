@@ -425,6 +425,8 @@ class Picture {
     while (i < hi) {
       const tk = toks[i];
       if (tk.t === "ch" && tk.v === ";") { i++; continue; }
+      // (\par, a blank line in the picture or written: nothing to TikZ between its commands)
+      if (tk.t === "cs" && tk.v === "par") { i++; continue; }
       if (tk.t !== "cs") fail(tk.t === "ch" ? "text the preview can't read in a picture: " + tk.v : "a group the preview can't read in a picture");
       const name = tk.v;
       i++;
